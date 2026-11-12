@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `KNOWN_PYTHON_FAULTS.md`: 498 faults of the Python version (204 of them found while the package briefs were written), each with the correct behaviour that the native build must have and the package that has to prove it. Open security holes are listed by category only.
 - `docs/requirements/`: 2,340 requirements taken from the plans and the documents of the Python version, each with its source line and the work package that owns it.
 - The check of the requirements register and its test now run in `tools/gate.sh` (`tools/register.sh`), so a register that disagrees with itself or with its sources fails the build.
+- Test bed, part one (for developers): a fake clock, a private home and temporary folder for every test binary that fails the test when something is left behind, throwaway path tables, re-executed test children, made-up secrets with a guard against them reaching a log, capability profiles of the recorded base systems, a recorded command runner, tier declarations with a report of the tests that did not run, a checker that refuses tests depending on the machine they run on (`tools/hermeticcheck`), and a clock-jump check that ends (`tools/clockjump`). The shapes of the clock and of the command runner (`internal/clock`, `platform`) are fixed as types only; the real clock and runner come later.
 
 ### Fixed
 

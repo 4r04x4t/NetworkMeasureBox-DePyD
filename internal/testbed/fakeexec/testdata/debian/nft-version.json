@@ -1,0 +1,1 @@
+{"source": "I-06 section 7, build B root: nft --version", "tool": "nft", "args": ["--version"], "exit": 0, "stdout": "nftables v1.1.3 (Commodore Bullmoose #4)\n", "stderr": ""}

@@ -1,0 +1,1 @@
+{"source": "I-01 section 7, x86-64 guest: nft --version", "tool": "nft", "args": ["--version"], "exit": 0, "stdout": "nftables v1.1.6 (Commodore Bullmoose #7)\n", "stderr": ""}
