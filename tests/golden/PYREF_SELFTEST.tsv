@@ -1,11 +1,11 @@
 # The last result of tools/pyref.sh selftest (brief F-05 5.3 point 9); T-CASE-5 checks it in every gate.
-meta	native_commit	aeffaad27f4db1c71a110dae57e43343a8603486
+meta	native_commit	10e045852b08598bd96129783107c2582d314ce4
 meta	reference	ad3758c25f85f589bf870ac5002fb9442a5352df
 meta	python	3.13.5
 meta	packages	python3 3.13.5-1, python3.13 3.13.5-2+deb13u5, libsqlite3-0 3.46.1-7+deb13u2, tzdata 2026c-0+deb13u1
 meta	snapshot	20261110T000000Z
 meta	date	2026-11-12
-meta	harness_sha256	5d25e12ebb35fdef8ea86c4e5f5d72a449a3c2c4f72231710ba75cd426e87f3e
+meta	harness_sha256	cbd0099b3e9929d8136638247768de243209a99ab3efb4614d0ac10a18f0c4bd
 test	T-CAP-1	pass
 test	T-CAP-2	pass
 test	T-CAP-3	pass
