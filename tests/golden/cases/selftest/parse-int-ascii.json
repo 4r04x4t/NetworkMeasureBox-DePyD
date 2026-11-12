@@ -1,0 +1,60 @@
+{
+  "expected": {
+    "encoding": "json",
+    "output": -12
+  },
+  "group": "selftest",
+  "id": "selftest/parse-int-ascii",
+  "input": {
+    "call": "parse_int",
+    "kind": "text",
+    "text": " -12\n"
+  },
+  "owner": "F-05",
+  "phase0": [],
+  "provenance": {
+    "driver": "aeffaad",
+    "host": "default",
+    "python": "3.13.5",
+    "python_pkg": "python3.13 3.13.5-2+deb13u5",
+    "ref": "ad3758c",
+    "root": "debian 13, mmdebstrap essential + python3 tzdata mount",
+    "runs": [
+      [
+        "UTC",
+        0
+      ],
+      [
+        "UTC",
+        1
+      ],
+      [
+        "Pacific/Chatham",
+        0
+      ],
+      [
+        "Pacific/Chatham",
+        1
+      ]
+    ],
+    "snapshot": "20261110T000000Z",
+    "sqlite": "3.46.1",
+    "stale": null
+  },
+  "python": {
+    "encoding": "json",
+    "events": [],
+    "exception": null,
+    "log": [],
+    "output": -12
+  },
+  "review": {
+    "checked_kf": [],
+    "kf": [],
+    "note": "harness self-test case, reviewed by the F-05a implementer (no component owns it); the verifier re-reads it",
+    "python_sha256": "81532b0748a7510c2a8ebaaedcf414a674ce242375931d5f8f7b100582a5a170",
+    "register": "c7f90f3",
+    "register_hashes": {},
+    "verdict": "same"
+  }
+}

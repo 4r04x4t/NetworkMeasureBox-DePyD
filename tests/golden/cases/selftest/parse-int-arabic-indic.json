@@ -1,0 +1,63 @@
+{
+  "expected": {
+    "encoding": "none",
+    "error_kind": "refused",
+    "output": null
+  },
+  "group": "selftest",
+  "id": "selftest/parse-int-arabic-indic",
+  "input": {
+    "call": "parse_int",
+    "kind": "text",
+    "text": "١٢"
+  },
+  "owner": "F-05",
+  "phase0": [],
+  "provenance": {
+    "driver": "aeffaad",
+    "host": "default",
+    "python": "3.13.5",
+    "python_pkg": "python3.13 3.13.5-2+deb13u5",
+    "ref": "ad3758c",
+    "root": "debian 13, mmdebstrap essential + python3 tzdata mount",
+    "runs": [
+      [
+        "UTC",
+        0
+      ],
+      [
+        "UTC",
+        1
+      ],
+      [
+        "Pacific/Chatham",
+        0
+      ],
+      [
+        "Pacific/Chatham",
+        1
+      ]
+    ],
+    "snapshot": "20261110T000000Z",
+    "sqlite": "3.46.1",
+    "stale": null
+  },
+  "python": {
+    "encoding": "json",
+    "events": [],
+    "exception": null,
+    "log": [],
+    "output": 12
+  },
+  "review": {
+    "checked_kf": [],
+    "kf": [
+      "F05-P5"
+    ],
+    "note": "harness self-test case, reviewed by the F-05a implementer (no component owns it); the verifier re-reads it. F05-P5 is the fault of parse_export_range (non-ASCII digits accepted); it is named here by analogy, for the planted parser parse_int, which has the same fault",
+    "python_sha256": "3b8e93092041fd726256e1ec0d17af1ed103f269643936390a44bd5b5a662791",
+    "register": "c7f90f3",
+    "register_hashes": {},
+    "verdict": "python_wrong"
+  }
+}
