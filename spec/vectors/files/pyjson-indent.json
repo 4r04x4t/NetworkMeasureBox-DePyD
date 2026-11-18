@@ -1,0 +1,97 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "files",
+  "desc": "json.dumps with an indent (netd_state.json uses 2): ',' plus newline and indentation. Expected: CPython 3.12.3 json.dumps on the PC; F-05 capture pending.",
+  "format": 1,
+  "op": "pyjson",
+  "vectors": [
+    {
+      "desc": "null and a list of strings",
+      "expect": {
+        "output": {
+          "text": "{\n  \"active_mode\": \"mode_a\",\n  \"auto_decision\": null,\n  \"details\": {\n    \"links\": [\n      \"eth0\",\n      \"eth1\"\n    ]\n  }\n}"
+        }
+      },
+      "id": "files.pyjson.indent-auto-decision-null",
+      "input": {
+        "indent": 2,
+        "value": "{\"active_mode\": \"mode_a\", \"auto_decision\": null, \"details\": {\"links\": [\"eth0\", \"eth1\"]}}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "indentation of nested levels and empty containers",
+      "expect": {
+        "output": {
+          "text": "{\n  \"a\": [\n    1,\n    {\n      \"b\": [\n        [],\n        {}\n      ]\n    }\n  ],\n  \"c\": [\n    {\n      \"d\": 0.5\n    }\n  ]\n}"
+        }
+      },
+      "id": "files.pyjson.indent-deep",
+      "input": {
+        "indent": 2,
+        "value": "{\"a\": [1, {\"b\": [[], {}]}], \"c\": [{\"d\": 0.5}]}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "indent=0 still breaks lines, without indentation",
+      "expect": {
+        "output": {
+          "text": "{\n\"a\": [\n1,\n2\n]\n}"
+        }
+      },
+      "id": "files.pyjson.indent-indent-0",
+      "input": {
+        "indent": 0,
+        "value": "{\"a\": [1, 2]}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "the shape of netd_state.json",
+      "expect": {
+        "output": {
+          "text": "{\n  \"active_mode\": \"standalone\",\n  \"configured_mode\": \"auto\",\n  \"auto_decision\": {\n    \"mode\": \"standalone\",\n    \"reason\": \"no_uplink\",\n    \"passthrough_ports\": [],\n    \"pppoe\": false\n  },\n  \"timestamp_ms\": 1731340000123,\n  \"details\": {}\n}"
+        }
+      },
+      "id": "files.pyjson.indent-netd-state",
+      "input": {
+        "indent": 2,
+        "value": "{\"active_mode\": \"standalone\", \"configured_mode\": \"auto\", \"auto_decision\": {\"mode\": \"standalone\", \"reason\": \"no_uplink\", \"passthrough_ports\": [], \"pppoe\": false}, \"timestamp_ms\": 1731340000123, \"details\": {}}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    }
+  ]
+}

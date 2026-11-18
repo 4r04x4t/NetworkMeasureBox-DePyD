@@ -1,0 +1,114 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "files",
+  "desc": "float repr: shortest digits, fixed for exponents -4 to 15, else d[.ddd]e±XX. Expected: CPython 3.12.3 json.dumps on the PC; F-05 capture pending.",
+  "format": 1,
+  "op": "pyjson",
+  "vectors": [
+    {
+      "desc": "seconds with and without a fraction",
+      "expect": {
+        "output": {
+          "text": "[1731340000.5, 1731340000.0]"
+        }
+      },
+      "id": "files.pyjson.float-epoch-half",
+      "input": {
+        "value": "[1731340000.5, 1731340000.0]"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "the switch at 1e16 and below 1e-4",
+      "expect": {
+        "output": {
+          "text": "[1e+16, 1000000000000000.0, 9999999999999998.0, 1e-05, 0.0001, 0.00011]"
+        }
+      },
+      "id": "files.pyjson.float-exponent-boundaries",
+      "input": {
+        "value": "[1e16, 1e15, 9999999999999998.0, 1e-05, 0.0001, 0.00011]"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "subnormal, smallest normal, largest",
+      "expect": {
+        "output": {
+          "text": "[5e-324, 2.2250738585072014e-308, 1.7976931348623157e+308, -1.5e-07]"
+        }
+      },
+      "id": "files.pyjson.float-extremes",
+      "input": {
+        "value": "[5e-324, 2.2250738585072014e-308, 1.7976931348623157e308, -1.5e-07]"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "shortest digits that read back",
+      "expect": {
+        "output": {
+          "text": "[123456789012345.6, 0.1, 0.3333333333333333, 2.5e-05, 1e+22, 1.5e+300]"
+        }
+      },
+      "id": "files.pyjson.float-shortest-digits",
+      "input": {
+        "value": "[123456789012345.6, 0.1, 0.3333333333333333, 2.5e-05, 1e22, 1.5e300]"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "zero and negative zero",
+      "expect": {
+        "output": {
+          "text": "[0.0, -0.0]"
+        }
+      },
+      "id": "files.pyjson.float-zero",
+      "input": {
+        "value": "[0.0, -0.0]"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    }
+  ]
+}

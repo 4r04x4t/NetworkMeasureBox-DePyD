@@ -1,0 +1,135 @@
+package ipc
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+)
+
+// errTooLong is a frame that passed its read limit before its newline.
+var errTooLong = errors.New("frame over the read limit")
+
+// The frames of F-04c 3.10.1, as written.
+type requestFrame struct {
+	V    int             `json:"v"`
+	ID   int64           `json:"id"`
+	Verb string          `json:"verb"`
+	Args json.RawMessage `json:"args"`
+}
+
+type answerFrame struct {
+	V      int             `json:"v"`
+	ID     int64           `json:"id"`
+	OK     bool            `json:"ok"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  *Error          `json:"error,omitempty"`
+}
+
+type eventFrame struct {
+	V     int             `json:"v"`
+	ID    int64           `json:"id"`
+	Event json.RawMessage `json:"event"`
+}
+
+// Marshal encodes v as the frames do (O-F04-354, C-03's half; the form of the log encoder of
+// brief 3.1.1): no HTML escaping (encoding/json escapes <, > and & by default, which grows a text
+// by six bytes per character), U+2028 and U+2029 written as they are (encoding/json escapes them
+// for JavaScript), no newline. The size of a frame is measured after this encoding.
+func Marshal(v any) ([]byte, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return lineSeparatorsAsIs(bytes.TrimSuffix(b.Bytes(), []byte("\n"))), nil
+}
+
+// lineSeparatorsAsIs turns encoding/json's escapes \u2028 and \u2029 back into the characters.
+// In encoding/json's output every backslash starts an escape, so an escape is found by walking
+// them in pairs (a text holding a backslash and "u2028" is "\\u2028" and stays).
+func lineSeparatorsAsIs(b []byte) []byte {
+	if !bytes.Contains(b, []byte(`\u202`)) {
+		return b
+	}
+	out := make([]byte, 0, len(b))
+	for i := 0; i < len(b); i++ {
+		if b[i] != '\\' || i+1 >= len(b) {
+			out = append(out, b[i])
+			continue
+		}
+		if lit, ok := separator(string(b[i:min(i+6, len(b))])); ok {
+			out = append(out, lit...)
+			i += 5
+			continue
+		}
+		out = append(out, b[i], b[i+1])
+		i++
+	}
+	return out
+}
+
+// separator is the character of encoding/json's escape of a line separator.
+func separator(esc string) (string, bool) {
+	switch esc {
+	case `\u2028`:
+		return "\u2028", true
+	case `\u2029`:
+		return "\u2029", true
+	}
+	return "", false
+}
+
+// frame encodes one frame with its newline.
+func frame(v any) ([]byte, error) {
+	b, err := Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
+// rawResult encodes a handler's result; nil is the empty object.
+func rawResult(v any) (json.RawMessage, error) {
+	switch r := v.(type) {
+	case nil:
+		return json.RawMessage(`{}`), nil
+	case json.RawMessage:
+		return r, nil
+	}
+	return Marshal(v)
+}
+
+// frameReader reads frames of at most a limit each, the newline included. It never holds more
+// than the limit of a frame: a frame that reaches the limit without its newline is errTooLong,
+// and the reader is not used again (the connection is closed).
+type frameReader struct {
+	r   *bufio.Reader
+	buf []byte
+}
+
+func newFrameReader(r io.Reader) *frameReader {
+	return &frameReader{r: bufio.NewReaderSize(r, readBufBytes)}
+}
+
+func (fr *frameReader) next(limit int) ([]byte, error) {
+	fr.buf = fr.buf[:0]
+	for {
+		chunk, err := fr.r.ReadSlice('\n')
+		if len(fr.buf)+len(chunk) > limit {
+			return nil, errTooLong
+		}
+		fr.buf = append(fr.buf, chunk...)
+		if err == nil {
+			return fr.buf, nil
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			if errors.Is(err, io.EOF) && len(fr.buf) > 0 {
+				return nil, io.ErrUnexpectedEOF
+			}
+			return nil, err
+		}
+	}
+}

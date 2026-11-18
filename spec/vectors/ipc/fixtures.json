@@ -1,0 +1,11 @@
+{
+  "$schema": "meta/vector-fixtures.schema.json",
+  "fixtures": [
+    {
+      "path": "fixtures/quotes-1mib.txt",
+      "sha256": "afaff083335c0eb2e53795b0da1b1cea9f38358edae92e21ca3442e2e2a4f1d5",
+      "source": "generated: 1048576 times the byte 0x22"
+    }
+  ],
+  "format": 1
+}

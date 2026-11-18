@@ -1,0 +1,135 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "files",
+  "desc": "json.dumps without indent: separators ', ' and ': ', member order kept. Expected: CPython 3.12.3 json.dumps on the PC; F-05 capture pending.",
+  "format": 1,
+  "op": "pyjson",
+  "vectors": [
+    {
+      "desc": "a Python int beyond 2^53 is written in decimal",
+      "expect": {
+        "output": {
+          "text": "{\"n\": 9007199254740993, \"neg\": -12}"
+        }
+      },
+      "id": "files.pyjson.separators-big-int",
+      "input": {
+        "value": "{\"n\": 9007199254740993, \"neg\": -12}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "nested and empty containers, null, booleans",
+      "expect": {
+        "output": {
+          "text": "{\"a\": [], \"b\": {}, \"c\": [1, [2, {\"d\": null}]], \"e\": true, \"f\": false}"
+        }
+      },
+      "id": "files.pyjson.separators-nested-and-empty",
+      "input": {
+        "value": "{\"a\": [], \"b\": {}, \"c\": [1, [2, {\"d\": null}]], \"e\": true, \"f\": false}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "the Ookla pause file of anti_ban.py@ad3758c:155-156",
+      "expect": {
+        "output": {
+          "text": "{\"until\": 1731340000.5, \"length\": 1800, \"last\": 1731339000.25}"
+        }
+      },
+      "id": "files.pyjson.separators-ookla-cooldown",
+      "input": {
+        "value": "{\"until\": 1731340000.5, \"length\": 1800, \"last\": 1731339000.25}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "members in the order given, not sorted",
+      "expect": {
+        "output": {
+          "text": "{\"z\": 1, \"a\": 2, \"m\": {\"y\": 1, \"b\": 2}}"
+        }
+      },
+      "id": "files.pyjson.separators-order-kept",
+      "input": {
+        "value": "{\"z\": 1, \"a\": 2, \"m\": {\"y\": 1, \"b\": 2}}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "a list at the top",
+      "expect": {
+        "output": {
+          "text": "[1, \"two\", 3.0]"
+        }
+      },
+      "id": "files.pyjson.separators-top-level-list",
+      "input": {
+        "value": "[1, \"two\", 3.0]"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "the update status the root helper greps with '\"state\": \"running\"' (bin/nmb-helper@ad3758c:519)",
+      "expect": {
+        "output": {
+          "text": "{\"state\": \"running\", \"step\": \"fetch\", \"step_no\": 2, \"steps\": 6, \"ts\": 1731340000}"
+        }
+      },
+      "id": "files.pyjson.separators-update-status-running",
+      "input": {
+        "value": "{\"state\": \"running\", \"step\": \"fetch\", \"step_no\": 2, \"steps\": 6, \"ts\": 1731340000}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    }
+  ]
+}

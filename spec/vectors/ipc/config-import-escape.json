@@ -1,0 +1,102 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "ipc",
+  "desc": "ipc.TextArg: text or text_b64 by the frame limit after JSON escaping (O-F04-354)",
+  "format": 1,
+  "op": "text_arg",
+  "vectors": [
+    {
+      "desc": "1 MiB of '\"' escapes to 2 MiB: text_b64 (1.34 MiB), which fits config.import's 1,536 KiB",
+      "expect": {
+        "output": {
+          "encoded_bytes": 1398106,
+          "member": "text_b64"
+        }
+      },
+      "id": "ipc.text_arg.config-import-escape",
+      "input": {
+        "max_frame": 1572864,
+        "text_fixture": "fixtures/quotes-1mib.txt"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "ref": "1048576 times the byte 0x22",
+        "source": "generated"
+      },
+      "req": [
+        "REQ-WP-0019"
+      ]
+    },
+    {
+      "desc": "bytes that are not UTF-8 always go as text_b64",
+      "expect": {
+        "output": {
+          "encoded_bytes": 6,
+          "member": "text_b64"
+        }
+      },
+      "id": "ipc.text_arg.not-utf8",
+      "input": {
+        "max_frame": 65536,
+        "text_hex": "ff"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-WP-0019"
+      ]
+    },
+    {
+      "desc": "UTF-8 text that fits after escaping stays a JSON string",
+      "expect": {
+        "output": {
+          "encoded_bytes": 10,
+          "member": "text"
+        }
+      },
+      "id": "ipc.text_arg.plain-text",
+      "input": {
+        "max_frame": 65536,
+        "text_hex": "48c3a96c6c6f22"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-WP-0019"
+      ]
+    },
+    {
+      "desc": "a text that fits the frame in neither form is refused",
+      "expect": {
+        "error": {
+          "code": "invalid"
+        }
+      },
+      "id": "ipc.text_arg.too-large",
+      "input": {
+        "max_frame": 65536,
+        "text_fixture": "fixtures/quotes-1mib.txt"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "ref": "1048576 times the byte 0x22",
+        "source": "generated"
+      },
+      "req": [
+        "REQ-WP-0019"
+      ]
+    }
+  ]
+}

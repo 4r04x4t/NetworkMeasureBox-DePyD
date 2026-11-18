@@ -1,0 +1,114 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "files",
+  "desc": "ensure_ascii: lower-case \\uxxxx escapes, surrogate pairs outside the BMP. Expected: CPython 3.12.3 json.dumps on the PC; F-05 capture pending.",
+  "format": 1,
+  "op": "pyjson",
+  "vectors": [
+    {
+      "desc": "control characters and DEL",
+      "expect": {
+        "output": {
+          "text": "{\"c\": \"\\u0000\\u0001\\b\\f\\n\\r\\t\\u001f\\u007f\"}"
+        }
+      },
+      "id": "files.pyjson.ascii-controls",
+      "input": {
+        "value": "{\"c\": \"\\u0000\\u0001\\b\\f\\n\\r\\t\\u001f\\u007f\"}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "characters of the Latin-1 range",
+      "expect": {
+        "output": {
+          "text": "{\"name\": \"Gr\\u00fc\\u00dfe \\u00e9\"}"
+        }
+      },
+      "id": "files.pyjson.ascii-latin",
+      "input": {
+        "value": "{\"name\": \"Gr\\u00fc\\u00dfe \\u00e9\"}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "U+2028, U+2029 and a non-ASCII member name",
+      "expect": {
+        "output": {
+          "text": "{\"ls\": \"\\u2028\\u2029\", \"key \\u00e9\": 1}"
+        }
+      },
+      "id": "files.pyjson.ascii-line-separators",
+      "input": {
+        "value": "{\"ls\": \"\\u2028\\u2029\", \"key \\u00e9\": 1}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "a character outside the BMP as a surrogate pair",
+      "expect": {
+        "output": {
+          "text": "{\"emoji\": \"\\ud83d\\ude00\", \"cjk\": \"\\u4e2d\"}"
+        }
+      },
+      "id": "files.pyjson.ascii-non-bmp",
+      "input": {
+        "value": "{\"emoji\": \"\\ud83d\\ude00\", \"cjk\": \"\\u4e2d\"}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    },
+    {
+      "desc": "quote and backslash escaped, slash not",
+      "expect": {
+        "output": {
+          "text": "{\"q\": \"a\\\"b\\\\c/d\"}"
+        }
+      },
+      "id": "files.pyjson.ascii-quote-backslash-slash",
+      "input": {
+        "value": "{\"q\": \"a\\\"b\\\\c/d\"}"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1466"
+      ]
+    }
+  ]
+}
