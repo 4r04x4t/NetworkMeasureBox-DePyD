@@ -1,0 +1,41 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "rule R-WU in an import: only the keys that break it are refused",
+  "format": 1,
+  "op": "import",
+  "vectors": [
+    {
+      "desc": "an import that breaks the rule and changes another key",
+      "expect": {
+        "output": {
+          "changed": [
+            "network.lan_ipv6"
+          ],
+          "kept": [],
+          "refused": [
+            {
+              "code": "rule:R-WU",
+              "key": "wifi_uplink.enabled"
+            }
+          ]
+        }
+      },
+      "id": "config.import.wu-import",
+      "input": {
+        "channel": "usb",
+        "current": "[wifi_uplink]\n",
+        "mode": "partial",
+        "text": "[wifi_uplink]\nenabled = true\n[network]\nlan_ipv6 = false\n"
+      },
+      "local": [
+        "F04a-R16"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

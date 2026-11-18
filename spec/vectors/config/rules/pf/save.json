@@ -1,0 +1,82 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "rule R-PF through a change set (F-04a 3.9.3, 6.2 rules/)",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "broken through api: refused, nothing written",
+      "expect": {
+        "error": {
+          "code": "rule:R-PF",
+          "params": {
+            "issues": [
+              {
+                "code": "rule:R-PF",
+                "details": {
+                  "id": "R-PF"
+                },
+                "key": "port_forward.rules",
+                "severity": "error"
+              }
+            ]
+          }
+        }
+      },
+      "id": "config.save.pf-broken",
+      "input": {
+        "changes": [
+          {
+            "key": "port_forward.rules",
+            "op": "set",
+            "value": "[{\"name\":\"a\",\"proto\":\"tcp\",\"ext\":\"8080\",\"ip\":\"192.168.100.20\",\"port\":80,\"on\":true},{\"name\":\"b\",\"proto\":\"tcp\",\"ext\":\"8080\",\"ip\":\"192.168.100.21\",\"port\":81,\"on\":true}]"
+          }
+        ],
+        "channel": "api",
+        "file": "[port_forward]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918)",
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the rule kept: saved",
+      "expect": {
+        "output": {
+          "saved_keys": [
+            "port_forward.rules"
+          ],
+          "warnings": []
+        }
+      },
+      "id": "config.save.pf-ok",
+      "input": {
+        "changes": [
+          {
+            "key": "port_forward.rules",
+            "op": "set",
+            "value": "[{\"name\":\"a\",\"proto\":\"tcp\",\"ext\":\"8080\",\"ip\":\"192.168.100.20\",\"port\":80,\"on\":true}]"
+          }
+        ],
+        "channel": "api",
+        "file": "[port_forward]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918)",
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

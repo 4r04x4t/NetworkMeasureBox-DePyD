@@ -1,0 +1,36 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-TS-0125 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "web public_results default false",
+      "expect": {
+        "output": {
+          "keys": {
+            "web.public_results": {
+              "default": "false",
+              "type": "bool"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-ts-0125",
+      "input": {
+        "keys": [
+          "web.public_results"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-TS-0125"
+      ]
+    }
+  ]
+}

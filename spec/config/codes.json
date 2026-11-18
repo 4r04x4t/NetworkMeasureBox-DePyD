@@ -1,0 +1,320 @@
+{
+  "$schema": "meta/config-codes.schema.json",
+  "codes": {
+    "bom_removed": {
+      "desc": "a leading byte order mark removed",
+      "key": "config.error.bom_removed",
+      "kind": "issue",
+      "severity": "info"
+    },
+    "boot_copy_ini_ignored": {
+      "desc": "a Python nmb.ini drive file is not read",
+      "details": ["name"],
+      "key": "config.error.boot_copy_ini_ignored",
+      "kind": "notice",
+      "severity": "info"
+    },
+    "bridge_state_invalid": {
+      "desc": "no valid bridge state; the store reads only",
+      "details": ["reason"],
+      "key": "config.error.bridge_state_invalid",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "confirm_pending": {
+      "desc": "a timed change while another is pending",
+      "details": ["change_id", "deadline"],
+      "key": "config.error.confirm_pending",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "conflict": {
+      "desc": "the key changed after the writer's base snapshot",
+      "key": "config.error.conflict",
+      "kind": "issue",
+      "severity": "warn"
+    },
+    "control_char": {
+      "desc": "a control character",
+      "key": "config.error.control_char",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "default_section": {
+      "desc": "a [DEFAULT] section: an ordinary unknown section natively",
+      "key": "config.error.default_section",
+      "kind": "issue",
+      "severity": "warn"
+    },
+    "duplicate": {
+      "desc": "a section or key seen again",
+      "details": ["detail"],
+      "key": "config.error.duplicate",
+      "kind": "issue",
+      "severity": "warn"
+    },
+    "encoding": {
+      "desc": "invalid UTF-8; the line is ignored",
+      "key": "config.error.encoding",
+      "kind": "issue",
+      "severity": "warn"
+    },
+    "file_too_large": {
+      "desc": "over the size limit",
+      "details": ["max"],
+      "key": "config.error.file_too_large",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "file_unreadable": {
+      "desc": "the file cannot be read; every save refused",
+      "details": ["reason"],
+      "key": "config.error.file_unreadable",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "generated_missing": {
+      "desc": "a generated key missing or invalid; its feature stays off",
+      "details": ["key"],
+      "key": "config.error.generated_missing",
+      "kind": "notice",
+      "severity": "warn"
+    },
+    "header_trailing_text": {
+      "desc": "text after the closing ] of a section header",
+      "key": "config.error.header_trailing_text",
+      "kind": "issue",
+      "severity": "warn"
+    },
+    "ignored_line": {
+      "desc": "a line that is neither comment, header nor option",
+      "details": ["detail"],
+      "key": "config.error.ignored_line",
+      "kind": "issue",
+      "severity": "warn"
+    },
+    "invalid": {
+      "desc": "a request whose parts do not fit together (a config.import mode and channel pair)",
+      "key": "config.error.invalid",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "isp_example_values": {
+      "desc": "the example's [isp] values are present; results are marked contract not confirmed until the owner answers",
+      "key": "config.error.isp_example_values",
+      "kind": "notice",
+      "severity": "warn"
+    },
+    "keep_mark": {
+      "desc": "the mark __KEEP_CURRENT__ stored as a value",
+      "key": "config.error.keep_mark",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "length": {
+      "desc": "too long",
+      "details": ["max"],
+      "key": "config.error.length",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "line_too_long": {
+      "desc": "a line over 64 KiB; ignored",
+      "key": "config.error.line_too_long",
+      "kind": "issue",
+      "severity": "warn"
+    },
+    "multiline": {
+      "desc": "a multi-line value; no key takes one",
+      "key": "config.error.multiline",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "not_allowed": {
+      "desc": "not one of the allowed words",
+      "details": ["allowed"],
+      "key": "config.error.not_allowed",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "not_found": {
+      "desc": "no such version or pending change",
+      "key": "config.error.not_found",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "python_writes": {
+      "desc": "a write while Python writes nmb.conf",
+      "details": ["state_id"],
+      "key": "config.error.python_writes",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "range": {
+      "desc": "outside min..max",
+      "details": ["min", "max"],
+      "key": "config.error.range",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "rule": {
+      "desc": "a cross-key rule; written rule:<id>",
+      "details": ["id"],
+      "key": "config.error.rule",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "save_failed": {
+      "desc": "a save step failed; nothing written",
+      "details": ["reason"],
+      "key": "config.error.save_failed",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "schedule_converted": {
+      "desc": "a Python schedule shorthand converted to cron",
+      "details": ["key", "old", "new", "rounded", "python_read_as", "python_ran"],
+      "key": "config.error.schedule_converted",
+      "kind": "notice",
+      "severity": "info"
+    },
+    "secret_empty_use_clear": {
+      "desc": "Set with \"\" on a secret; clearing is Clear",
+      "key": "config.error.secret_empty_use_clear",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "shorthand_refused": {
+      "desc": "a Python schedule text outside the conversion table",
+      "details": ["key", "old", "python_ran", "default"],
+      "key": "config.error.shorthand_refused",
+      "kind": "notice",
+      "severity": "warn"
+    },
+    "time_zone_unknown": {
+      "desc": "a time written without a zone offset (Python's isoformat)",
+      "details": ["key"],
+      "key": "config.error.time_zone_unknown",
+      "kind": "notice",
+      "severity": "info"
+    },
+    "trust_fold_full": {
+      "desc": "the migrated uplink trust does not fit into 32 entries; nothing folded",
+      "details": ["count"],
+      "key": "config.error.trust_fold_full",
+      "kind": "notice",
+      "severity": "warn"
+    },
+    "type": {
+      "desc": "not of the key's type",
+      "key": "config.error.type",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "unavailable": {
+      "desc": "the store does not answer or reads only",
+      "details": ["issue"],
+      "key": "config.error.unavailable",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "unknown_key": {
+      "desc": "a key no row names; kept, masked as secret",
+      "key": "config.error.unknown_key",
+      "kind": "issue",
+      "severity": "info"
+    },
+    "unknown_section": {
+      "desc": "a section the table does not know; kept",
+      "key": "config.error.unknown_section",
+      "kind": "issue",
+      "severity": "info"
+    },
+    "user_agent_invalid": {
+      "desc": "a custom user agent outside C-05's ParseCustom grammar",
+      "key": "config.error.user_agent_invalid",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "user_agent_not_custom": {
+      "desc": "a Python user_agent ignored: the mode line is not custom",
+      "key": "config.error.user_agent_not_custom",
+      "kind": "issue",
+      "severity": "warn"
+    },
+    "weak_value": {
+      "desc": "on the weak list",
+      "key": "config.error.weak_value",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "whitespace": {
+      "desc": "surrounding white space given through the API or the CLI",
+      "key": "config.error.whitespace",
+      "kind": "issue",
+      "severity": "error"
+    },
+    "writer_not_allowed": {
+      "desc": "the change's channel may not write the key",
+      "details": ["channel"],
+      "key": "config.error.writer_not_allowed",
+      "kind": "issue",
+      "severity": "error"
+    }
+  },
+  "desc": "Codes of F-04a 3.9.1 and those C-01 adds (C-01 brief sections 3.4 and 10), with their translation keys and detail fields; the code lists the store writes into events, versions and the status.",
+  "format": 1,
+  "lists": {
+    "box_uid_replaced_reason": ["format", "length", "charset"],
+    "box_uid_status": [
+      "ok",
+      "created",
+      "migrated",
+      "python_file",
+      "python_side",
+      "unreadable",
+      "replaced",
+      "write_failed",
+      "waiting"
+    ],
+    "config_channel": [
+      "api",
+      "cli",
+      "bot",
+      "bootcopy",
+      "usb",
+      "restore",
+      "firststart",
+      "migration",
+      "system",
+      "revert",
+      "reset",
+      "collector"
+    ],
+    "config_duplicate_detail": ["section", "key"],
+    "config_ignored_line_detail": ["before_section", "no_delimiter", "empty_key", "empty_section"],
+    "config_notice": [
+      "schedule_converted",
+      "shorthand_refused",
+      "boot_copy_ini_ignored",
+      "generated_missing",
+      "isp_example_values",
+      "time_zone_unknown",
+      "trust_fold_full"
+    ],
+    "config_revert_reason": ["request", "timeout", "startup"],
+    "config_store_mode": ["writes", "reads_only"],
+    "config_user_agent_mode_ignored": ["auto_fresh", "custom", "preset", "other"],
+    "config_version_reason": [
+      "save",
+      "import-boot",
+      "import-usb",
+      "restore",
+      "revert",
+      "migration",
+      "reset",
+      "firststart",
+      "unreadable"
+    ]
+  }
+}

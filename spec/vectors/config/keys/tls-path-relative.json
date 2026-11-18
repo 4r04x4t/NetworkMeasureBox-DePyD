@@ -1,0 +1,92 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "TLS file names are relative to STATE/web/tls/ (F-04a 3.5.13)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "an absolute path other than Python's default is invalid",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "type",
+              "key": "web.tls_cert",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "web.tls_cert": "server.crt"
+          }
+        }
+      },
+      "id": "config.load.tls-path-absolute",
+      "input": {
+        "file": "[web]\ntls_cert = /srv/certs/box.crt\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a plain file name",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "web.tls_cert": "box.crt"
+          }
+        }
+      },
+      "id": "config.load.tls-path-name",
+      "input": {
+        "file": "[web]\ntls_cert = box.crt\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a name with a folder part is invalid",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "type",
+              "key": "web.tls_key",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "web.tls_key": "server.key"
+          }
+        }
+      },
+      "id": "config.load.tls-path-slash",
+      "input": {
+        "file": "[web]\ntls_key = sub/box.key\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

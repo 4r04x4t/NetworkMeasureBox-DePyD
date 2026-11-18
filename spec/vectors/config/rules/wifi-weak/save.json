@@ -1,0 +1,80 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "rule R-WIFI through a change set (F-04a 3.9.3, 6.2 rules/)",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "broken through api: saved with a warning",
+      "expect": {
+        "output": {
+          "saved_keys": [
+            "network.wifi_security"
+          ],
+          "warnings": [
+            {
+              "code": "rule:R-WIFI",
+              "details": {
+                "id": "R-WIFI"
+              },
+              "key": "network.wifi_psk",
+              "severity": "warn"
+            }
+          ]
+        }
+      },
+      "id": "config.save.wifi-weak-broken",
+      "input": {
+        "changes": [
+          {
+            "key": "network.wifi_security",
+            "op": "set",
+            "value": "wpa3"
+          }
+        ],
+        "channel": "api",
+        "file": "[network]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the rule kept: saved",
+      "expect": {
+        "output": {
+          "saved_keys": [
+            "network.wifi_security"
+          ],
+          "warnings": []
+        }
+      },
+      "id": "config.save.wifi-weak-ok",
+      "input": {
+        "changes": [
+          {
+            "key": "network.wifi_security",
+            "op": "set",
+            "value": "open"
+          }
+        ],
+        "channel": "api",
+        "file": "[network]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

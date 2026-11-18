@@ -1,0 +1,45 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "no ISP default: contract speeds 0 = not set, no name, no connection type (REQ-CL-0099, REQ-RE-0338, REQ-CL-0203, REQ-RM-1100)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "an empty [isp] section",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "isp.connection_type": "",
+            "isp.contract_down_mbps": "0.0",
+            "isp.contract_up_mbps": "0.0",
+            "isp.example_values_confirmed": "false",
+            "isp.guaranteed_down_mbps": "0.0",
+            "isp.guaranteed_up_mbps": "0.0",
+            "isp.name": "",
+            "isp.network_operator": ""
+          }
+        }
+      },
+      "id": "config.load.isp-defaults-empty-section",
+      "input": {
+        "file": "[isp]\n"
+      },
+      "kf": [
+        "KF-0295"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0099",
+        "REQ-RE-0338",
+        "REQ-CL-0203",
+        "REQ-RM-1100"
+      ]
+    }
+  ]
+}

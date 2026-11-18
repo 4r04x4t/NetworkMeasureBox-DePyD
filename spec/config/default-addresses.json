@@ -1,0 +1,83 @@
+{
+  "$schema": "meta/config-default-addresses.schema.json",
+  "desc": "T-21's list (O-F04-201): the ranges whose addresses a default of keys.json may hold, and the public service addresses the defaults use, each with its reason. Mirrored by tools/privscan's allow entries (F-04.md section 7).",
+  "format": 1,
+  "names": [
+    {
+      "name": "localhost",
+      "reason": "[smtp] host: the box itself"
+    }
+  ],
+  "public": [
+    {
+      "address": "1.1.1.1",
+      "reason": "Cloudflare's public anycast DNS resolver, a Python default"
+    },
+    {
+      "address": "8.8.8.8",
+      "reason": "Google Public DNS, a Python default"
+    },
+    {
+      "address": "9.9.9.9",
+      "reason": "Quad9 public DNS, a Python default"
+    },
+    {
+      "address": "185.222.222.222",
+      "reason": "DNS.SB public DNS, a Python default"
+    },
+    {
+      "address": "208.67.222.222",
+      "reason": "OpenDNS public DNS, the fourth Python fallback resolver"
+    },
+    {
+      "address": "2606:4700:4700::1111",
+      "reason": "Cloudflare's public IPv6 resolver, the Python default DNS of the VPN servers and the proxy"
+    }
+  ],
+  "ranges": [
+    {
+      "range": "0.0.0.0/32",
+      "reason": "unspecified: [web] host listens on every address"
+    },
+    {
+      "range": "::/128",
+      "reason": "unspecified (IPv6)"
+    },
+    {
+      "range": "10.0.0.0/8",
+      "reason": "private (RFC 1918): VPN subnets"
+    },
+    {
+      "range": "172.16.0.0/12",
+      "reason": "private (RFC 1918)"
+    },
+    {
+      "range": "192.168.0.0/16",
+      "reason": "private (RFC 1918): the router LAN and the LAN share"
+    },
+    {
+      "range": "100.64.0.0/10",
+      "reason": "shared address space (RFC 6598)"
+    },
+    {
+      "range": "192.0.2.0/24",
+      "reason": "documentation (RFC 5737)"
+    },
+    {
+      "range": "198.51.100.0/24",
+      "reason": "documentation (RFC 5737)"
+    },
+    {
+      "range": "203.0.113.0/24",
+      "reason": "documentation (RFC 5737)"
+    },
+    {
+      "range": "2001:db8::/32",
+      "reason": "documentation (RFC 3849)"
+    },
+    {
+      "range": "fc00::/7",
+      "reason": "unique local (RFC 4193): VPN subnets"
+    }
+  ]
+}

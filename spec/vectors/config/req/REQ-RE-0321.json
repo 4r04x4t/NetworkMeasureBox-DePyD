@@ -1,0 +1,50 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RE-0321 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "memory_profile enum and aliases",
+      "expect": {
+        "output": {
+          "keys": {
+            "system.memory_profile": {
+              "aliases": {
+                "embedded": "low",
+                "high": "performance",
+                "medium": "standard",
+                "perf": "performance",
+                "router": "low",
+                "std": "standard"
+              },
+              "allowed": [
+                "auto",
+                "low",
+                "standard",
+                "performance"
+              ],
+              "default": "auto",
+              "type": "enum"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-re-0321",
+      "input": {
+        "keys": [
+          "system.memory_profile"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0321"
+      ]
+    }
+  ]
+}

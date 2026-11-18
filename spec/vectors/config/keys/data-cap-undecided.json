@@ -1,0 +1,106 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "no cap decision and no cap number by default; Python's 0 is no number, its 1024 a plain value (KF-0294, O-F04-161, O-F04-162)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "a new file",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "data_cap.decision_lag": "",
+            "data_cap.decision_usb": "",
+            "data_cap.decision_wifi": "",
+            "data_cap.decision_wired": "",
+            "data_cap.lag_mb": "",
+            "data_cap.usb_mb": "",
+            "data_cap.wifi_mb": "",
+            "data_cap.wired_mb": "",
+            "usb_uplink.daily_limit_mb": ""
+          }
+        }
+      },
+      "id": "config.load.data-cap-new-file",
+      "input": {
+        "file": "[data_cap]\n"
+      },
+      "kf": [
+        "KF-0294"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0056",
+        "REQ-RE-0053",
+        "REQ-RM-0170"
+      ]
+    },
+    {
+      "desc": "a migrated Python file",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "data_cap.decision_usb": "",
+            "data_cap.lag_mb": "",
+            "data_cap.usb_mb": "",
+            "data_cap.wifi_mb": "",
+            "data_cap.wired_mb": "",
+            "usb_uplink.daily_limit_mb": "1024"
+          }
+        }
+      },
+      "id": "config.load.data-cap-python-file",
+      "input": {
+        "file": "[usb_uplink]\ndaily_limit_mb = 1024\n[data_cap]\nwired_mb = 0\nwifi_mb = 0\nusb_mb = 0\nlag_mb = 0\n"
+      },
+      "kf": [
+        "KF-0294"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0056",
+        "REQ-RE-0053",
+        "REQ-RM-0170"
+      ]
+    },
+    {
+      "desc": "Python's 0 = no limit reads as not set",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "usb_uplink.daily_limit_mb": ""
+          }
+        }
+      },
+      "id": "config.load.data-cap-python-zero-limit",
+      "input": {
+        "file": "[usb_uplink]\ndaily_limit_mb = 0\n"
+      },
+      "kf": [
+        "KF-0294"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0056",
+        "REQ-RE-0053",
+        "REQ-RM-0170"
+      ]
+    }
+  ]
+}

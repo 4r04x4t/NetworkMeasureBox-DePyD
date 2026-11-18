@@ -1,0 +1,54 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-CL-0066 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "[storage] keys",
+      "expect": {
+        "output": {
+          "keys": {
+            "storage.auto_cleanup": {
+              "default": "true",
+              "type": "bool"
+            },
+            "storage.keep_days": {
+              "default": "7",
+              "max": 3650,
+              "min": 1,
+              "type": "int"
+            },
+            "storage.min_free_mb": {
+              "default": "0"
+            },
+            "storage.usb_copy_enabled": {
+              "access_key": true,
+              "default": "true",
+              "failsafe": "false",
+              "type": "bool"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-cl-0066",
+      "input": {
+        "keys": [
+          "storage.auto_cleanup",
+          "storage.keep_days",
+          "storage.min_free_mb",
+          "storage.usb_copy_enabled"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0066"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,201 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "the bot may not switch a share on (B3, F-04a 3.9.2)",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "the same through api is saved",
+      "expect": {
+        "output": {
+          "file": "[telegram]\nshare_wireguard_qr = true\n",
+          "saved_keys": [
+            "telegram.share_wireguard_qr"
+          ],
+          "warnings": []
+        }
+      },
+      "id": "config.save.telegram-share-api",
+      "input": {
+        "changes": [
+          {
+            "key": "telegram.share_wireguard_qr",
+            "op": "set",
+            "value": "true"
+          }
+        ],
+        "channel": "api",
+        "file": "[telegram]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a bot write of telegram.share_openvpn",
+      "expect": {
+        "error": {
+          "code": "writer_not_allowed",
+          "params": {
+            "issues": [
+              {
+                "code": "writer_not_allowed",
+                "details": {
+                  "channel": "bot"
+                },
+                "key": "telegram.share_openvpn",
+                "severity": "error"
+              }
+            ]
+          }
+        }
+      },
+      "id": "config.save.telegram-share-share-openvpn-bot",
+      "input": {
+        "changes": [
+          {
+            "key": "telegram.share_openvpn",
+            "op": "set",
+            "value": "true"
+          }
+        ],
+        "channel": "bot",
+        "file": "[telegram]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a bot write of telegram.share_wifi_password",
+      "expect": {
+        "error": {
+          "code": "writer_not_allowed",
+          "params": {
+            "issues": [
+              {
+                "code": "writer_not_allowed",
+                "details": {
+                  "channel": "bot"
+                },
+                "key": "telegram.share_wifi_password",
+                "severity": "error"
+              }
+            ]
+          }
+        }
+      },
+      "id": "config.save.telegram-share-share-wifi-password-bot",
+      "input": {
+        "changes": [
+          {
+            "key": "telegram.share_wifi_password",
+            "op": "set",
+            "value": "true"
+          }
+        ],
+        "channel": "bot",
+        "file": "[telegram]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a bot write of telegram.share_wireguard_conf",
+      "expect": {
+        "error": {
+          "code": "writer_not_allowed",
+          "params": {
+            "issues": [
+              {
+                "code": "writer_not_allowed",
+                "details": {
+                  "channel": "bot"
+                },
+                "key": "telegram.share_wireguard_conf",
+                "severity": "error"
+              }
+            ]
+          }
+        }
+      },
+      "id": "config.save.telegram-share-share-wireguard-conf-bot",
+      "input": {
+        "changes": [
+          {
+            "key": "telegram.share_wireguard_conf",
+            "op": "set",
+            "value": "true"
+          }
+        ],
+        "channel": "bot",
+        "file": "[telegram]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a bot write of telegram.share_wireguard_qr",
+      "expect": {
+        "error": {
+          "code": "writer_not_allowed",
+          "params": {
+            "issues": [
+              {
+                "code": "writer_not_allowed",
+                "details": {
+                  "channel": "bot"
+                },
+                "key": "telegram.share_wireguard_qr",
+                "severity": "error"
+              }
+            ]
+          }
+        }
+      },
+      "id": "config.save.telegram-share-share-wireguard-qr-bot",
+      "input": {
+        "changes": [
+          {
+            "key": "telegram.share_wireguard_qr",
+            "op": "set",
+            "value": "true"
+          }
+        ],
+        "channel": "bot",
+        "file": "[telegram]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

@@ -1,0 +1,172 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "the access point password: weak, short, non-ASCII and factory values are invalid and leave no value (REQ-TS-0182, REQ-CL-0317)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "63 printable characters",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "network.wifi_psk": "x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7y"
+          }
+        }
+      },
+      "id": "config.load.wifi-psk-63",
+      "input": {
+        "file": "[network]\nwifi_psk = x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7y\n"
+      },
+      "kf": [
+        "KF-0409"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "64 hex digits are the raw form",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "network.wifi_psk": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          }
+        }
+      },
+      "id": "config.load.wifi-psk-64-hex",
+      "input": {
+        "file": "[network]\nwifi_psk = 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"
+      },
+      "kf": [
+        "KF-0409"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the public factory password of the Python version is on the weak list",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "weak_value",
+              "key": "network.wifi_psk",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "notices": [
+            {
+              "code": "generated_missing",
+              "key": "network.wifi_psk",
+              "params": {
+                "key": "network.wifi_psk"
+              }
+            }
+          ],
+          "values": {
+            "network.wifi_psk": null
+          }
+        }
+      },
+      "id": "config.load.wifi-psk-factory",
+      "input": {
+        "file": "[network]\nwifi_psk = NetworkMeasureBox123\n"
+      },
+      "kf": [
+        "KF-0409"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a non-ASCII character",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "type",
+              "key": "network.wifi_psk",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "notices": [
+            {
+              "code": "generated_missing",
+              "key": "network.wifi_psk",
+              "params": {
+                "key": "network.wifi_psk"
+              }
+            }
+          ],
+          "values": {
+            "network.wifi_psk": null
+          }
+        }
+      },
+      "id": "config.load.wifi-psk-non-ascii",
+      "input": {
+        "file": "[network]\nwifi_psk = pässwörd-long\n"
+      },
+      "kf": [
+        "KF-0409"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "seven characters",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "type",
+              "key": "network.wifi_psk",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "notices": [
+            {
+              "code": "generated_missing",
+              "key": "network.wifi_psk",
+              "params": {
+                "key": "network.wifi_psk"
+              }
+            }
+          ],
+          "values": {
+            "network.wifi_psk": null
+          }
+        }
+      },
+      "id": "config.load.wifi-psk-short",
+      "input": {
+        "file": "[network]\nwifi_psk = abcdefg\n"
+      },
+      "kf": [
+        "KF-0409"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

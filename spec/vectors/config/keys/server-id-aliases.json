@@ -1,0 +1,200 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "Python's words for the automatic server read as auto (F-04a 3.11.2)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "server_id = 0",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "speedtest.server_id": "auto"
+          }
+        }
+      },
+      "id": "config.load.server-id-0",
+      "input": {
+        "file": "[speedtest]\nserver_id = 0\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0058"
+      ]
+    },
+    {
+      "desc": "server_id = closest",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "speedtest.server_id": "auto"
+          }
+        }
+      },
+      "id": "config.load.server-id-closest",
+      "input": {
+        "file": "[speedtest]\nserver_id = closest\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0058"
+      ]
+    },
+    {
+      "desc": "server_id = dynamic",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "speedtest.server_id": "auto"
+          }
+        }
+      },
+      "id": "config.load.server-id-dynamic",
+      "input": {
+        "file": "[speedtest]\nserver_id = dynamic\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0058"
+      ]
+    },
+    {
+      "desc": "server_id = \"\"",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "speedtest.server_id": "auto"
+          }
+        }
+      },
+      "id": "config.load.server-id-empty",
+      "input": {
+        "file": "[speedtest]\nserver_id = \n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0058"
+      ]
+    },
+    {
+      "desc": "a negative number is out of range",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "range",
+              "key": "speedtest.server_id",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "speedtest.server_id": "auto"
+          }
+        }
+      },
+      "id": "config.load.server-id-negative",
+      "input": {
+        "file": "[speedtest]\nserver_id = -5\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0058"
+      ]
+    },
+    {
+      "desc": "server_id = none",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "speedtest.server_id": "auto"
+          }
+        }
+      },
+      "id": "config.load.server-id-none",
+      "input": {
+        "file": "[speedtest]\nserver_id = none\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0058"
+      ]
+    },
+    {
+      "desc": "server_id = null",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "speedtest.server_id": "auto"
+          }
+        }
+      },
+      "id": "config.load.server-id-null",
+      "input": {
+        "file": "[speedtest]\nserver_id = null\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0058"
+      ]
+    },
+    {
+      "desc": "a server number",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "speedtest.server_id": "12345"
+          }
+        }
+      },
+      "id": "config.load.server-id-number",
+      "input": {
+        "file": "[speedtest]\nserver_id = 12345\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0058"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "meta/config-migrate-schedule.schema.json",
+  "desc": "The schedule shorthand conversion of F-04a 3.11.5 (migration only, never the reader of 3.3): Python's suffix words (speed/scheduler.py@ad3758c:72, 96), compared case-insensitively as a whole word; max_digits is O-F04-187 (d).",
+  "every": "every",
+  "format": 1,
+  "max_digits": 6,
+  "minutes": ["m", "min", "mins", "minute", "minutes", "perc", "percenként", "percenkent"],
+  "python_trailing_s": ["minutes"],
+  "seconds": [
+    "s",
+    "sec",
+    "secs",
+    "second",
+    "seconds",
+    "mp",
+    "masodperc",
+    "másodperc",
+    "másodpercenként",
+    "masodpercenkent"
+  ]
+}

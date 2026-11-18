@@ -1,0 +1,40 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "rule R-ISP in an import: only the keys that break it are refused",
+  "format": 1,
+  "op": "import",
+  "vectors": [
+    {
+      "desc": "an import that breaks the rule and changes another key",
+      "expect": {
+        "output": {
+          "changed": [
+            "isp.guaranteed_down_mbps",
+            "network.lan_ipv6"
+          ],
+          "kept": [],
+          "refused": []
+        }
+      },
+      "id": "config.import.isp-import",
+      "input": {
+        "channel": "usb",
+        "current": "[isp]\ncontract_down_mbps = 500\n",
+        "mode": "partial",
+        "text": "[isp]\nguaranteed_down_mbps = 600\n[network]\nlan_ipv6 = false\n"
+      },
+      "local": [
+        "F04a-R16"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0203"
+      ]
+    }
+  ]
+}

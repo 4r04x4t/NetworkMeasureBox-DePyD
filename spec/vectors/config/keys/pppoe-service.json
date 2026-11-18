@@ -1,0 +1,85 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "the PPPoE service name is the named type pppoe_service (O-F04-119, REQ-RM-1101)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "empty: none",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "network.pppoe_service_name": ""
+          }
+        }
+      },
+      "id": "config.load.pppoe-service-empty",
+      "input": {
+        "file": "[network]\npppoe_service_name =\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1101"
+      ]
+    },
+    {
+      "desc": "a service name",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "network.pppoe_service_name": "EXAMPLE-SERVICE_1"
+          }
+        }
+      },
+      "id": "config.load.pppoe-service-name",
+      "input": {
+        "file": "[network]\npppoe_service_name = EXAMPLE-SERVICE_1\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1101"
+      ]
+    },
+    {
+      "desc": "a double quote is not part of the type",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "type",
+              "key": "network.pppoe_service_name",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "network.pppoe_service_name": ""
+          }
+        }
+      },
+      "id": "config.load.pppoe-service-quote",
+      "input": {
+        "file": "[network]\npppoe_service_name = a\"b\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1101"
+      ]
+    }
+  ]
+}

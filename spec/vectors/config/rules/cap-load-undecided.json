@@ -1,0 +1,39 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "a loaded decision cap without its number is undecided (O-F04-161)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "decision_wifi = cap, no wifi_mb",
+      "expect": {
+        "output": {
+          "issues": [],
+          "rules": [
+            {
+              "id": "R-CAP",
+              "severity": "warn"
+            }
+          ],
+          "values": {
+            "data_cap.decision_wifi": "",
+            "data_cap.wifi_mb": ""
+          }
+        }
+      },
+      "id": "config.load.cap-load-undecided",
+      "input": {
+        "file": "[network]\nwifi_psk = x7x7x7x7x7x7\n[speedtest]\nautomated_engine = cloudflare\n[data_cap]\ndecision_wifi = cap\n"
+      },
+      "kf": [
+        "KF-0294"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

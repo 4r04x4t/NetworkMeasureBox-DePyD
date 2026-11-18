@@ -1,0 +1,79 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "rule R-CAP in an import: only the keys that break it are refused (decision_<link> has no import writer; the cap numbers have)",
+  "format": 1,
+  "op": "import",
+  "vectors": [
+    {
+      "desc": "an import that empties the number of a link decided as cap breaks the rule; the other key is applied",
+      "expect": {
+        "output": {
+          "changed": [
+            "network.lan_ipv6"
+          ],
+          "kept": [],
+          "refused": [
+            {
+              "code": "rule:R-CAP",
+              "key": "data_cap.wired_mb"
+            }
+          ]
+        }
+      },
+      "id": "config.import.cap-import-empty",
+      "input": {
+        "channel": "usb",
+        "current": "[data_cap]\ndecision_wired = cap\nwired_mb = 50000\n",
+        "mode": "partial",
+        "text": "[data_cap]\nwired_mb =\n[network]\nlan_ipv6 = false\n"
+      },
+      "kf": [
+        "KF-0294"
+      ],
+      "local": [
+        "F04a-R16"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "an import of 0 (which reads as no number, KF-0294) under decision cap breaks the rule",
+      "expect": {
+        "output": {
+          "changed": [
+            "network.lan_ipv6"
+          ],
+          "kept": [],
+          "refused": [
+            {
+              "code": "rule:R-CAP",
+              "key": "data_cap.wired_mb"
+            }
+          ]
+        }
+      },
+      "id": "config.import.cap-import-zero",
+      "input": {
+        "channel": "usb",
+        "current": "[data_cap]\ndecision_wired = cap\nwired_mb = 50000\n",
+        "mode": "partial",
+        "text": "[data_cap]\nwired_mb = 0\n[network]\nlan_ipv6 = false\n"
+      },
+      "kf": [
+        "KF-0294"
+      ],
+      "local": [
+        "F04a-R16"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-CL-0035 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "isp_first_hop default true",
+      "expect": {
+        "output": {
+          "keys": {
+            "probe.isp_first_hop": {
+              "default": "true",
+              "type": "bool"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-cl-0035",
+      "input": {
+        "keys": [
+          "probe.isp_first_hop"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0035"
+      ]
+    }
+  ]
+}

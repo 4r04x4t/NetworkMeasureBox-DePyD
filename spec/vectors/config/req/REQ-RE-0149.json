@@ -1,0 +1,51 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RE-0149 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "telegram alert keys",
+      "expect": {
+        "output": {
+          "keys": {
+            "telegram.alert_jitter_threshold_ms": {
+              "type": "float"
+            },
+            "telegram.alert_latency_threshold_ms": {
+              "type": "float"
+            },
+            "telegram.alert_loss_threshold_pct": {
+              "type": "float"
+            },
+            "telegram.alert_on_latency": {
+              "type": "bool"
+            },
+            "telegram.alert_on_loss": {
+              "type": "bool"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-re-0149",
+      "input": {
+        "keys": [
+          "telegram.alert_jitter_threshold_ms",
+          "telegram.alert_latency_threshold_ms",
+          "telegram.alert_loss_threshold_pct",
+          "telegram.alert_on_latency",
+          "telegram.alert_on_loss"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0149"
+      ]
+    }
+  ]
+}

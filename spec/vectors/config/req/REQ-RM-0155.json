@@ -1,0 +1,49 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RM-0155 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "fastcom_interval_min and fastcom in mixed_engines",
+      "expect": {
+        "output": {
+          "keys": {
+            "speedtest.fastcom_interval_min": {
+              "default": "0",
+              "max": 10080,
+              "min": 0,
+              "type": "int"
+            },
+            "speedtest.mixed_engines": {
+              "allowed": [
+                "ookla",
+                "cloudflare",
+                "fastcom",
+                "rtr",
+                "iperf3"
+              ],
+              "type": "list<enum>"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-rm-0155",
+      "input": {
+        "keys": [
+          "speedtest.fastcom_interval_min",
+          "speedtest.mixed_engines"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-0155"
+      ]
+    }
+  ]
+}

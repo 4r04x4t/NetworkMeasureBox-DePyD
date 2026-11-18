@@ -1,0 +1,98 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "rule R-COL through a change set (F-04a 3.9.3, 6.2 rules/)",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "broken through api: refused, nothing written",
+      "expect": {
+        "error": {
+          "code": "rule:R-COL",
+          "params": {
+            "issues": [
+              {
+                "code": "rule:R-COL",
+                "details": {
+                  "id": "R-COL"
+                },
+                "key": "collector.enabled",
+                "severity": "error"
+              }
+            ]
+          }
+        }
+      },
+      "id": "config.save.col-broken",
+      "input": {
+        "changes": [
+          {
+            "key": "collector.enabled",
+            "op": "set",
+            "value": "true"
+          }
+        ],
+        "channel": "api",
+        "file": "[collector]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0165"
+      ]
+    },
+    {
+      "desc": "the rule kept: saved",
+      "expect": {
+        "output": {
+          "saved_keys": [
+            "collector.enabled",
+            "collector.token",
+            "collector.url"
+          ],
+          "warnings": []
+        }
+      },
+      "id": "config.save.col-ok",
+      "input": {
+        "changes": [
+          {
+            "key": "collector.enabled",
+            "op": "set",
+            "value": "true"
+          },
+          {
+            "key": "collector.url",
+            "op": "set",
+            "value": "https://collector.example.com/api"
+          },
+          {
+            "key": "collector.token",
+            "op": "set",
+            "value": "tok-example-1"
+          }
+        ],
+        "channel": "api",
+        "file": "[collector]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0165"
+      ]
+    }
+  ]
+}

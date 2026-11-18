@@ -1,0 +1,35 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "the four share switches default false (B3)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "an empty [telegram] section",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "telegram.share_openvpn": "false",
+            "telegram.share_wifi_password": "false",
+            "telegram.share_wireguard_conf": "false",
+            "telegram.share_wireguard_qr": "false"
+          }
+        }
+      },
+      "id": "config.load.telegram-share-defaults",
+      "input": {
+        "file": "[telegram]\n"
+      },
+      "local": [
+        "F04a-R22"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

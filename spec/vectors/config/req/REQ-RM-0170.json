@@ -1,0 +1,45 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RM-0170 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "usb_uplink daily_limit_mb int[1..1000000] or empty, default empty, a Python 0 read as empty (KF-0294)",
+      "expect": {
+        "output": {
+          "keys": {
+            "usb_uplink.daily_limit_mb": {
+              "alternatives": [
+                {
+                  "means": "",
+                  "word": "0"
+                }
+              ],
+              "default": "",
+              "empty_allowed": true,
+              "max": 1000000,
+              "min": 1,
+              "type": "int"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-rm-0170",
+      "input": {
+        "keys": [
+          "usb_uplink.daily_limit_mb"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-0170"
+      ]
+    }
+  ]
+}

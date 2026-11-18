@@ -1,0 +1,62 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "the collector address is https only (O-F04-133, Q-O21)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "http",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "type",
+              "key": "collector.url",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "collector.url": ""
+          }
+        }
+      },
+      "id": "config.load.collector-url-http",
+      "input": {
+        "file": "[collector]\nurl = http://collector.example.com/api\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "https",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "collector.url": "https://collector.example.com/api"
+          }
+        }
+      },
+      "id": "config.load.collector-url-https",
+      "input": {
+        "file": "[collector]\nurl = https://collector.example.com/api\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "an unknown engine in mixed_engines is dropped with one issue (REQ-RE-0058)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "words in any case, written lower case",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "speedtest.mixed_engines": "cloudflare,fastcom"
+          }
+        }
+      },
+      "id": "config.load.mixed-engines-case",
+      "input": {
+        "file": "[speedtest]\nmixed_engines = Cloudflare,FASTCOM\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0058",
+        "REQ-RM-0155"
+      ]
+    },
+    {
+      "desc": "speedof is no engine",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "not_allowed",
+              "key": "speedtest.mixed_engines",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "speedtest.mixed_engines": "ookla,rtr"
+          }
+        }
+      },
+      "id": "config.load.mixed-engines-unknown-item",
+      "input": {
+        "file": "[speedtest]\nmixed_engines = ookla, speedof, rtr\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0058",
+        "REQ-RM-0155"
+      ]
+    }
+  ]
+}

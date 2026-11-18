@@ -1,0 +1,55 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-CL-0077 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "[wifi_uplink] section",
+      "expect": {
+        "output": {
+          "keys": {
+            "wifi_uplink.enabled": {
+              "default": "false",
+              "type": "bool"
+            },
+            "wifi_uplink.hidden": {
+              "default": "false",
+              "type": "bool"
+            },
+            "wifi_uplink.interface": {
+              "default": "auto"
+            },
+            "wifi_uplink.password": {
+              "maxlen": 128,
+              "type": "str"
+            },
+            "wifi_uplink.ssid": {
+              "default": "",
+              "type": "ssid"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-cl-0077",
+      "input": {
+        "keys": [
+          "wifi_uplink.enabled",
+          "wifi_uplink.hidden",
+          "wifi_uplink.interface",
+          "wifi_uplink.password",
+          "wifi_uplink.ssid"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0077"
+      ]
+    }
+  ]
+}

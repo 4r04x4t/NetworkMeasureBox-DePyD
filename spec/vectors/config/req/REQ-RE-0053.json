@@ -1,0 +1,36 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RE-0053 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "usb daily_limit_mb has no default number",
+      "expect": {
+        "output": {
+          "keys": {
+            "usb_uplink.daily_limit_mb": {
+              "default": "",
+              "empty_allowed": true
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-re-0053",
+      "input": {
+        "keys": [
+          "usb_uplink.daily_limit_mb"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0053"
+      ]
+    }
+  ]
+}

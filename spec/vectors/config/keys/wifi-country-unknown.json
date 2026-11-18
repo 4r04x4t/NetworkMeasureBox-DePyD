@@ -1,0 +1,88 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "an unknown country code is automatic; codes are written in upper case (REQ-CL-0027)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "AUTO reads as auto (F-04a 3.11.2)",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "network.wifi_country_code": "auto"
+          }
+        }
+      },
+      "id": "config.load.wifi-country-auto-any-case",
+      "input": {
+        "file": "[network]\nwifi_country_code = AUTO\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0027",
+        "REQ-CL-0109"
+      ]
+    },
+    {
+      "desc": "a known code in lower case is written upper case",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "network.wifi_country_code": "DE"
+          }
+        }
+      },
+      "id": "config.load.wifi-country-lower-case",
+      "input": {
+        "file": "[network]\nwifi_country_code = de\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0027",
+        "REQ-CL-0109"
+      ]
+    },
+    {
+      "desc": "ZZ is not in the regulatory database: auto, one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "not_allowed",
+              "key": "network.wifi_country_code",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "network.wifi_country_code": "auto"
+          }
+        }
+      },
+      "id": "config.load.wifi-country-unknown-zz",
+      "input": {
+        "file": "[network]\nwifi_country_code = ZZ\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0027",
+        "REQ-CL-0109"
+      ]
+    }
+  ]
+}

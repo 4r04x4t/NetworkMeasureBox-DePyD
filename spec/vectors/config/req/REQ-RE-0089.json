@@ -1,0 +1,36 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RE-0089 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "traffic_gate experimental_stop",
+      "expect": {
+        "output": {
+          "keys": {
+            "traffic_gate.experimental_stop": {
+              "default": "false",
+              "type": "bool"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-re-0089",
+      "input": {
+        "keys": [
+          "traffic_gate.experimental_stop"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0089"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "meta/config-migrate-example.schema.json",
+  "answer_key": "isp.example_values_confirmed",
+  "desc": "The [isp] values of the shipped Python example (config/nmb.conf.example@ad3758c:111-115), fictitious placeholders: a migrated file that holds all five unchanged together gives the notice isp_example_values until the owner answers (decision Q2, C-01 brief 3.11). Text compared after trimming, numbers by value.",
+  "format": 1,
+  "values": [
+    {
+      "key": "isp.name",
+      "kind": "text",
+      "value": "Example Fiber Internet"
+    },
+    {
+      "key": "isp.account_id",
+      "kind": "text",
+      "value": "CUST-104928"
+    },
+    {
+      "key": "isp.circuit_id",
+      "kind": "text",
+      "value": "CKT-FIBER-01"
+    },
+    {
+      "key": "isp.contract_down_mbps",
+      "kind": "number",
+      "value": "1000"
+    },
+    {
+      "key": "isp.contract_up_mbps",
+      "kind": "number",
+      "value": "500"
+    }
+  ]
+}

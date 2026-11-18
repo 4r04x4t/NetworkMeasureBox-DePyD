@@ -1,0 +1,35 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-CL-0105 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "iperf3_interval_min default 60",
+      "expect": {
+        "output": {
+          "keys": {
+            "speedtest.iperf3_interval_min": {
+              "default": "60"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-cl-0105",
+      "input": {
+        "keys": [
+          "speedtest.iperf3_interval_min"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0105"
+      ]
+    }
+  ]
+}

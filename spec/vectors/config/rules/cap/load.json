@@ -1,0 +1,39 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "rule R-CAP broken in a loaded file: a status warning, never a refusal",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "the file breaks the rule",
+      "expect": {
+        "output": {
+          "issues": [],
+          "rules": [
+            {
+              "id": "R-CAP",
+              "severity": "warn"
+            }
+          ],
+          "values": {}
+        }
+      },
+      "id": "config.load.cap-loaded",
+      "input": {
+        "file": "[network]\nwifi_psk = x7x7x7x7x7x7\n[speedtest]\nautomated_engine = cloudflare\n[data_cap]\ndecision_wired = cap\n"
+      },
+      "kf": [
+        "KF-0294"
+      ],
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

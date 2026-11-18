@@ -1,0 +1,66 @@
+{
+  "$schema": "meta/file-openers.schema.json",
+  "desc": "T-30's allow-list (F-04a 6.3, O-F04-198, O-F04-199): the only packages that may name nmb.conf, its lock, its temporary files or a path table entry of the file. entries: every entry of the path table that names the file (the native CONFIG entries and the Python entries python.conf and python.conf.lock of the migrating box, F-04d 4.9.6, F-06 internal/testbed/host.DefaultPython); names: the file names and the temporary prefix. One row per opener and entry {package, entry, mode, reading_rules, reason, owner}: a package names only the entries of its rows; only C-01's store writes; a file of a read-only opener that names the file holds no write. pending:<package> holds the place of a package not built yet; it allows no Go package until its owner replaces it with the package path through review. P-03 never opens the file.",
+  "entries": [
+    "CONFIG/nmb.conf",
+    "CONFIG/nmb.conf.lock",
+    "python.conf",
+    "python.conf.lock"
+  ],
+  "format": 1,
+  "names": [
+    "nmb.conf",
+    "nmb.conf.lock",
+    ".nmb.conf."
+  ],
+  "openers": [
+    {
+      "entry": "CONFIG/nmb.conf",
+      "mode": "write",
+      "owner": "C-01",
+      "package": "nmb/internal/config",
+      "reading_rules": true,
+      "reason": "the configuration store: the one writer of nmb.conf (F-04a 3.1, 3.10)"
+    },
+    {
+      "entry": "CONFIG/nmb.conf.lock",
+      "mode": "write",
+      "owner": "C-01",
+      "package": "nmb/internal/config",
+      "reading_rules": true,
+      "reason": "the configuration store: the one writer of nmb.conf's lock (F-04a 3.10)"
+    },
+    {
+      "entry": "CONFIG/nmb.conf",
+      "mode": "read",
+      "owner": "P-06",
+      "package": "pending:P-06",
+      "reading_rules": true,
+      "reason": "boot-copy-sync: reads nmb.conf as untrusted input and masks it (F-04a 3.7.2)"
+    },
+    {
+      "entry": "CONFIG/nmb.conf",
+      "mode": "read",
+      "owner": "P-06",
+      "package": "pending:P-06",
+      "reading_rules": true,
+      "reason": "bridge-config-read: read only, only while Python writes nmb.conf (F-04d 4.10.4)"
+    },
+    {
+      "entry": "CONFIG/nmb.conf",
+      "mode": "read",
+      "owner": "P-06",
+      "package": "pending:P-06",
+      "reading_rules": true,
+      "reason": "backup-create: the archive member config/nmb.conf (F-04b 3.12)"
+    },
+    {
+      "entry": "CONFIG/nmb.conf",
+      "mode": "read",
+      "owner": "P-13",
+      "package": "pending:P-13",
+      "reading_rules": true,
+      "reason": "the owner-handover check: SHA-256 of the content (F-04a 3.11.1)"
+    }
+  ]
+}

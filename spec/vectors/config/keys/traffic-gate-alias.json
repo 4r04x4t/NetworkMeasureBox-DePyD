@@ -1,0 +1,81 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "the canonical [traffic_gate] line wins over its [speedtest] alias; the alias counts only alone (O-F04-004, O-F04-143)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "both lines, different values",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "traffic_gate.mode": "fixed"
+          }
+        }
+      },
+      "id": "config.load.traffic-gate-alias-disagree",
+      "input": {
+        "file": "[speedtest]\nidle_threshold_mode = percent\n[traffic_gate]\nmode = fixed\n"
+      },
+      "local": [
+        "F04a-R03"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "neither line: the defaults",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "traffic_gate.mode": "percent",
+            "traffic_gate.threshold_kbps": "500",
+            "traffic_gate.threshold_percent": "2.0"
+          }
+        }
+      },
+      "id": "config.load.traffic-gate-alias-none",
+      "input": {
+        "file": "[speedtest]\n"
+      },
+      "local": [
+        "F04a-R03"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "only the alias line",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "traffic_gate.mode": "percent",
+            "traffic_gate.threshold_kbps": "800"
+          }
+        }
+      },
+      "id": "config.load.traffic-gate-alias-only",
+      "input": {
+        "file": "[speedtest]\nidle_threshold_kbps = 800\n"
+      },
+      "local": [
+        "F04a-R03"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

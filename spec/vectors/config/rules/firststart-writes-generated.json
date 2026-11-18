@@ -1,0 +1,204 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "first start writes the generated keys through firststart only (O-F04-647; F-04a 3.8.3, 3.9.2): from a boot copy or a USB stick they are refused, a firststart change naming auth_enabled is refused, and after a 3.8.3 restore the merge through restore takes none of them while firststart writes them",
+  "format": 1,
+  "op": "import",
+  "vectors": [
+    {
+      "desc": "after the 3.8.3 restore merge the generated keys arrive as a second change through firststart",
+      "expect": {
+        "output": {
+          "changed": [
+            "network.wifi_psk",
+            "network.wifi_ssid",
+            "web.admin_password_hash"
+          ],
+          "kept": [],
+          "refused": []
+        }
+      },
+      "id": "config.import.firststart-after-restore",
+      "input": {
+        "channel": "firststart",
+        "current": "[network]\nlan_ipv6 = false\n",
+        "mode": "partial",
+        "text": "[network]\nwifi_ssid = ExampleBox-1234\nwifi_psk = first-start-psk-2\n[web]\nadmin_password_hash = $pbkdf2-sha256$i=600000$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g\n"
+      },
+      "local": [
+        "F04a-R22"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a firststart change naming auth_enabled is refused",
+      "expect": {
+        "output": {
+          "changed": [],
+          "kept": [],
+          "refused": [
+            {
+              "code": "writer_not_allowed",
+              "key": "web.auth_enabled"
+            }
+          ]
+        }
+      },
+      "id": "config.import.firststart-auth-enabled",
+      "input": {
+        "channel": "firststart",
+        "current": "",
+        "mode": "partial",
+        "text": "[web]\nauth_enabled = false\n"
+      },
+      "local": [
+        "F04a-R16"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the same keys from a boot copy are refused",
+      "expect": {
+        "output": {
+          "changed": [],
+          "kept": [],
+          "refused": [
+            {
+              "code": "writer_not_allowed",
+              "key": "network.wifi_psk"
+            },
+            {
+              "code": "writer_not_allowed",
+              "key": "web.admin_password_hash"
+            }
+          ]
+        }
+      },
+      "id": "config.import.firststart-from-bootcopy",
+      "input": {
+        "channel": "bootcopy",
+        "current": "",
+        "mode": "partial",
+        "text": "[network]\nwifi_psk = first-start-psk-1\n[web]\nadmin_password_hash = $pbkdf2-sha256$i=600000$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g\n"
+      },
+      "local": [
+        "F04a-R16"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the same keys from a USB stick are refused",
+      "expect": {
+        "output": {
+          "changed": [],
+          "kept": [],
+          "refused": [
+            {
+              "code": "writer_not_allowed",
+              "key": "network.wifi_psk"
+            },
+            {
+              "code": "writer_not_allowed",
+              "key": "web.admin_password_hash"
+            }
+          ]
+        }
+      },
+      "id": "config.import.firststart-from-usb",
+      "input": {
+        "channel": "usb",
+        "current": "",
+        "mode": "partial",
+        "text": "[network]\nwifi_psk = first-start-psk-1\n[web]\nadmin_password_hash = $pbkdf2-sha256$i=600000$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g\n"
+      },
+      "local": [
+        "F04a-R16"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the generated wifi_psk and admin_password_hash through firststart",
+      "expect": {
+        "output": {
+          "changed": [
+            "network.wifi_psk",
+            "web.admin_password_hash"
+          ],
+          "kept": [],
+          "refused": []
+        }
+      },
+      "id": "config.import.firststart-generated",
+      "input": {
+        "channel": "firststart",
+        "current": "",
+        "mode": "partial",
+        "text": "[network]\nwifi_psk = first-start-psk-1\n[web]\nadmin_password_hash = $pbkdf2-sha256$i=600000$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g\n"
+      },
+      "local": [
+        "F04a-R22"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a 3.8.3 restore: the merge through restore takes no access key from the boot copy's text, the other key is applied",
+      "expect": {
+        "output": {
+          "changed": [
+            "network.lan_ipv6"
+          ],
+          "kept": [],
+          "refused": [
+            {
+              "code": "writer_not_allowed",
+              "key": "network.wifi_psk"
+            },
+            {
+              "code": "writer_not_allowed",
+              "key": "web.admin_password_hash"
+            },
+            {
+              "code": "writer_not_allowed",
+              "key": "web.auth_enabled"
+            }
+          ]
+        }
+      },
+      "id": "config.import.firststart-restore-merge",
+      "input": {
+        "channel": "restore",
+        "current": "",
+        "mode": "partial",
+        "text": "[network]\nwifi_psk = first-start-psk-1\nlan_ipv6 = false\n[web]\nadmin_password_hash = $pbkdf2-sha256$i=600000$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g\nauth_enabled = false\n"
+      },
+      "local": [
+        "F04a-R16"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

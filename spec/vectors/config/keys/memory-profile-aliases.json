@@ -1,0 +1,200 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "Python's memory profile words (O-F04-138, REQ-RE-0321)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "embedded reads as low",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "system.memory_profile": "low"
+          }
+        }
+      },
+      "id": "config.load.memory-profile-embedded",
+      "input": {
+        "file": "[system]\nmemory_profile = embedded\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0321"
+      ]
+    },
+    {
+      "desc": "high reads as performance",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "system.memory_profile": "performance"
+          }
+        }
+      },
+      "id": "config.load.memory-profile-high",
+      "input": {
+        "file": "[system]\nmemory_profile = high\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0321"
+      ]
+    },
+    {
+      "desc": "medium reads as standard",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "system.memory_profile": "standard"
+          }
+        }
+      },
+      "id": "config.load.memory-profile-medium",
+      "input": {
+        "file": "[system]\nmemory_profile = medium\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0321"
+      ]
+    },
+    {
+      "desc": "perf reads as performance",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "system.memory_profile": "performance"
+          }
+        }
+      },
+      "id": "config.load.memory-profile-perf",
+      "input": {
+        "file": "[system]\nmemory_profile = perf\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0321"
+      ]
+    },
+    {
+      "desc": "Performance reads as performance",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "system.memory_profile": "performance"
+          }
+        }
+      },
+      "id": "config.load.memory-profile-performance-mixed-case",
+      "input": {
+        "file": "[system]\nmemory_profile = Performance\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0321"
+      ]
+    },
+    {
+      "desc": "router reads as low",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "system.memory_profile": "low"
+          }
+        }
+      },
+      "id": "config.load.memory-profile-router",
+      "input": {
+        "file": "[system]\nmemory_profile = router\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0321"
+      ]
+    },
+    {
+      "desc": "std reads as standard",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "system.memory_profile": "standard"
+          }
+        }
+      },
+      "id": "config.load.memory-profile-std",
+      "input": {
+        "file": "[system]\nmemory_profile = std\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0321"
+      ]
+    },
+    {
+      "desc": "an unknown word",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "not_allowed",
+              "key": "system.memory_profile",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "system.memory_profile": "auto"
+          }
+        }
+      },
+      "id": "config.load.memory-profile-unknown",
+      "input": {
+        "file": "[system]\nmemory_profile = turbo\n"
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0321"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "detection_targets and dns_fallback_servers need one item: empty gives the default list (O-F04-142)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "empty detection_targets",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "length",
+              "key": "network.detection_targets",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "network.detection_targets": "1.1.1.1,8.8.8.8,9.9.9.9"
+          }
+        }
+      },
+      "id": "config.load.list-min-one-detection",
+      "input": {
+        "file": "[network]\ndetection_targets =\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "empty dns_fallback_servers",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "length",
+              "key": "network.dns_fallback_servers",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "network.dns_fallback_servers": "1.1.1.1,8.8.8.8,9.9.9.9,208.67.222.222"
+          }
+        }
+      },
+      "id": "config.load.list-min-one-fallback",
+      "input": {
+        "file": "[network]\ndns_fallback_servers = ,\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

@@ -1,0 +1,431 @@
+{
+  "$schema": "meta/config-rules.schema.json",
+  "desc": "Cross-key rules of F-04a 3.9.3 and the C-01 settlements R-PSK, R-GUEST-PSK, R-PF-LAN. Operators and check names: spec/config/README.md. Evaluated on the merged result of a change and on load.",
+  "format": 1,
+  "rules": [
+    {
+      "code": "rule:R-DHCP",
+      "effect": "refuse",
+      "id": "R-DHCP",
+      "keys": ["network.dhcp_range_start", "network.dhcp_range_end", "network.gateway_ip", "network.gateway_netmask"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "key": "network.dhcp_range_start",
+          "op": "le",
+          "other": "network.dhcp_range_end"
+        },
+        {
+          "check": "dhcp_range_in_lan",
+          "keys": [
+            "network.dhcp_range_start",
+            "network.dhcp_range_end",
+            "network.gateway_ip",
+            "network.gateway_netmask"
+          ]
+        },
+        {
+          "check": "gateway_outside_range",
+          "keys": ["network.gateway_ip", "network.dhcp_range_start", "network.dhcp_range_end"]
+        }
+      ],
+      "source": "derived (N-05 confirms)",
+      "when": []
+    },
+    {
+      "code": "rule:R-ISP",
+      "effect": "warn",
+      "id": "R-ISP",
+      "keys": ["isp.guaranteed_down_mbps", "isp.contract_down_mbps", "isp.guaranteed_up_mbps", "isp.contract_up_mbps"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "check": "guaranteed_not_above_contract",
+          "keys": ["isp.guaranteed_down_mbps", "isp.contract_down_mbps"]
+        },
+        {
+          "check": "guaranteed_not_above_contract",
+          "keys": ["isp.guaranteed_up_mbps", "isp.contract_up_mbps"]
+        }
+      ],
+      "source": "derived",
+      "when": []
+    },
+    {
+      "code": "rule:R-RADIO",
+      "effect": "refuse",
+      "id": "R-RADIO",
+      "keys": ["guest_wifi.interface", "wifi_uplink.interface"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "key": "guest_wifi.interface",
+          "op": "ne_key",
+          "other": "wifi_uplink.interface"
+        }
+      ],
+      "source": "web/server.py@ad3758c:2460-2463",
+      "when": [
+        {
+          "key": "guest_wifi.interface",
+          "op": "set"
+        },
+        {
+          "key": "wifi_uplink.interface",
+          "op": "ne",
+          "value": "auto"
+        }
+      ]
+    },
+    {
+      "code": "rule:R-PROXY",
+      "effect": "refuse",
+      "id": "R-PROXY",
+      "keys": ["proxy.enabled", "proxy.auth_enabled", "proxy.username", "proxy.password"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "key": "proxy.auth_enabled",
+          "op": "eq",
+          "value": "true"
+        },
+        {
+          "key": "proxy.username",
+          "op": "set"
+        },
+        {
+          "key": "proxy.password",
+          "op": "set"
+        }
+      ],
+      "source": "web/server.py@ad3758c:2970-2972",
+      "when": [
+        {
+          "key": "proxy.enabled",
+          "op": "eq",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "code": "rule:R-COL",
+      "effect": "refuse",
+      "id": "R-COL",
+      "keys": ["collector.enabled", "collector.url", "collector.token"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "key": "collector.url",
+          "op": "set"
+        },
+        {
+          "key": "collector.token",
+          "op": "set"
+        }
+      ],
+      "source": "N: Python silently stored false (web/server.py@ad3758c:2715)",
+      "when": [
+        {
+          "key": "collector.enabled",
+          "op": "eq",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "code": "rule:R-WU",
+      "effect": "refuse",
+      "id": "R-WU",
+      "keys": ["wifi_uplink.enabled", "wifi_uplink.ssid"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "key": "wifi_uplink.ssid",
+          "op": "set"
+        }
+      ],
+      "source": "N: Python silently stored false (web/server.py@ad3758c:2606)",
+      "when": [
+        {
+          "key": "wifi_uplink.enabled",
+          "op": "eq",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "code": "rule:R-SMTP",
+      "effect": "refuse",
+      "id": "R-SMTP",
+      "keys": ["smtp.enabled", "smtp.host", "smtp.from_addr", "smtp.to_addrs"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "key": "smtp.host",
+          "op": "set"
+        },
+        {
+          "key": "smtp.from_addr",
+          "op": "set"
+        },
+        {
+          "key": "smtp.to_addrs",
+          "op": "set"
+        }
+      ],
+      "source": "derived (R-05 confirms)",
+      "when": [
+        {
+          "key": "smtp.enabled",
+          "op": "eq",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "code": "rule:R-TG",
+      "effect": "warn",
+      "id": "R-TG",
+      "keys": ["telegram.enabled", "telegram.token", "telegram.allowed_chat_ids"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "key": "telegram.token",
+          "op": "set"
+        },
+        {
+          "key": "telegram.allowed_chat_ids",
+          "op": "set"
+        }
+      ],
+      "source": "KF-0191; config/nmb.conf.example@ad3758c:131",
+      "when": [
+        {
+          "key": "telegram.enabled",
+          "op": "eq",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "code": "rule:R-DD",
+      "effect": "warn",
+      "id": "R-DD",
+      "keys": ["duckdns.enabled", "duckdns.domain", "duckdns.token"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "key": "duckdns.domain",
+          "op": "set"
+        },
+        {
+          "key": "duckdns.token",
+          "op": "set"
+        }
+      ],
+      "source": "KF-0191",
+      "when": [
+        {
+          "key": "duckdns.enabled",
+          "op": "eq",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "code": "rule:R-PF",
+      "effect": "refuse",
+      "id": "R-PF",
+      "keys": ["port_forward.rules"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "check": "pf_no_overlap",
+          "keys": ["port_forward.rules"]
+        },
+        {
+          "check": "pf_not_box_port",
+          "keys": ["port_forward.rules"]
+        }
+      ],
+      "source": "netd/port_forward.py@ad3758c:94-117; the box's open ports are N-11's input",
+      "when": []
+    },
+    {
+      "code": "rule:R-WIFI",
+      "desc": "the access point stays off",
+      "effect": "warn",
+      "id": "R-WIFI",
+      "keys": ["network.wifi_enabled", "network.wifi_psk", "network.wifi_security"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "key": "network.wifi_psk",
+          "op": "set"
+        },
+        {
+          "check": "not_weak",
+          "keys": ["network.wifi_psk"]
+        }
+      ],
+      "source": "KF-0076",
+      "when": [
+        {
+          "key": "network.wifi_enabled",
+          "op": "eq",
+          "value": "true"
+        },
+        {
+          "key": "network.wifi_security",
+          "op": "ne",
+          "value": "open"
+        }
+      ]
+    },
+    {
+      "code": "rule:R-OOKLA",
+      "desc": "Ookla skipped",
+      "effect": "warn",
+      "id": "R-OOKLA",
+      "keys": ["speedtest.automated_engine", "speedtest.mixed_engines", "speedtest.ookla_terms_accepted"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "key": "speedtest.ookla_terms_accepted",
+          "op": "eq",
+          "value": "true"
+        }
+      ],
+      "source": "REQ-CL-0102; B26 (the add-on missing is a run-time fact of M-04/M-10)",
+      "when": [
+        {
+          "check": "uses_ookla",
+          "keys": ["speedtest.automated_engine", "speedtest.mixed_engines"]
+        }
+      ]
+    },
+    {
+      "code": "rule:R-CAP",
+      "effect": "refuse",
+      "id": "R-CAP",
+      "keys": [
+        "data_cap.decision_wired",
+        "data_cap.wired_mb",
+        "data_cap.decision_wifi",
+        "data_cap.wifi_mb",
+        "data_cap.decision_usb",
+        "data_cap.usb_mb",
+        "data_cap.decision_lag",
+        "data_cap.lag_mb"
+      ],
+      "load": "a broken R-CAP on load reads as undecided (O-F04-161)",
+      "require": [
+        {
+          "check": "cap_needs_number",
+          "keys": ["data_cap.decision_wired", "data_cap.wired_mb"]
+        },
+        {
+          "check": "cap_needs_number",
+          "keys": ["data_cap.decision_wifi", "data_cap.wifi_mb"]
+        },
+        {
+          "check": "cap_needs_number",
+          "keys": ["data_cap.decision_usb", "data_cap.usb_mb"]
+        },
+        {
+          "check": "cap_needs_number",
+          "keys": ["data_cap.decision_lag", "data_cap.lag_mb"]
+        }
+      ],
+      "source": "KF-0294 (coordinator)",
+      "when": []
+    },
+    {
+      "code": "rule:R-LOG",
+      "desc": "no remote log sent; maintenance mode refuses with maint_no_remote_target",
+      "effect": "warn",
+      "id": "R-LOG",
+      "keys": ["logging.remote_target", "collector.enabled", "collector.share_diagnostics"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "key": "collector.enabled",
+          "op": "eq",
+          "value": "true"
+        },
+        {
+          "key": "collector.share_diagnostics",
+          "op": "eq",
+          "value": "true"
+        }
+      ],
+      "source": "derived (round 5)",
+      "when": [
+        {
+          "key": "logging.remote_target",
+          "op": "eq",
+          "value": "collector"
+        }
+      ]
+    },
+    {
+      "code": "rule:R-PSK",
+      "desc": "a raw 64-hex PSK needs WPA2 and no 6 GHz band (SAE takes no raw PSK)",
+      "effect": "refuse",
+      "id": "R-PSK",
+      "keys": ["network.wifi_psk", "network.wifi_security", "network.wifi_band"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "key": "network.wifi_security",
+          "op": "eq",
+          "value": "wpa2"
+        },
+        {
+          "key": "network.wifi_band",
+          "op": "ne",
+          "value": "6ghz"
+        }
+      ],
+      "source": "O-F04-139 (C-01 brief section 9); N-07 confirms",
+      "when": [
+        {
+          "check": "raw_psk",
+          "keys": ["network.wifi_psk"]
+        }
+      ]
+    },
+    {
+      "code": "rule:R-GUEST-PSK",
+      "desc": "wpa2 or auto: 8-63 characters or 64 hex; wpa3: 1-128, no raw form; open: empty",
+      "effect": "refuse",
+      "id": "R-GUEST-PSK",
+      "keys": ["guest_wifi.password", "guest_wifi.security"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "check": "guest_psk_fits_security",
+          "keys": ["guest_wifi.password", "guest_wifi.security"]
+        }
+      ],
+      "source": "O-F04-140 (C-01 brief section 9); N-08 confirms",
+      "when": []
+    },
+    {
+      "code": "rule:R-PF-LAN",
+      "desc": "each rule's ip lies inside the router's LAN, not its network, broadcast or gateway address",
+      "effect": "refuse",
+      "id": "R-PF-LAN",
+      "keys": ["port_forward.rules", "network.gateway_ip", "network.gateway_netmask"],
+      "load": "status warning, never a refusal",
+      "require": [
+        {
+          "check": "pf_ip_in_lan",
+          "keys": ["port_forward.rules", "network.gateway_ip", "network.gateway_netmask"]
+        }
+      ],
+      "source": "O-F04-160 (C-01 brief section 9); N-11 leaves such rules out at run time",
+      "when": []
+    }
+  ]
+}

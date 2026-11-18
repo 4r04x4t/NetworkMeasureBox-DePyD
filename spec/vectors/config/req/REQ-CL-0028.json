@@ -1,0 +1,60 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-CL-0028 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "[data_cap] keys",
+      "expect": {
+        "output": {
+          "keys": {
+            "data_cap.lag_mb": {
+              "default": ""
+            },
+            "data_cap.period": {
+              "default": "month",
+              "type": "enum"
+            },
+            "data_cap.reset_day": {
+              "default": "1",
+              "max": 28,
+              "min": 1,
+              "type": "int"
+            },
+            "data_cap.usb_mb": {
+              "default": ""
+            },
+            "data_cap.wifi_mb": {
+              "default": ""
+            },
+            "data_cap.wired_mb": {
+              "default": "",
+              "type": "int"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-cl-0028",
+      "input": {
+        "keys": [
+          "data_cap.lag_mb",
+          "data_cap.period",
+          "data_cap.reset_day",
+          "data_cap.usb_mb",
+          "data_cap.wifi_mb",
+          "data_cap.wired_mb"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0028"
+      ]
+    }
+  ]
+}

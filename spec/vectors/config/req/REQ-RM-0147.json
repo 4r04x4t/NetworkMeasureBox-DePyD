@@ -1,0 +1,50 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RM-0147 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "ookla_interval_min int[60..10080] default 60; rtr_ and cloudflare_interval_min 0..10080",
+      "expect": {
+        "output": {
+          "keys": {
+            "speedtest.cloudflare_interval_min": {
+              "max": 10080,
+              "min": 0,
+              "type": "int"
+            },
+            "speedtest.ookla_interval_min": {
+              "default": "60",
+              "max": 10080,
+              "min": 60,
+              "type": "int"
+            },
+            "speedtest.rtr_interval_min": {
+              "max": 10080,
+              "min": 0,
+              "type": "int"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-rm-0147",
+      "input": {
+        "keys": [
+          "speedtest.cloudflare_interval_min",
+          "speedtest.ookla_interval_min",
+          "speedtest.rtr_interval_min"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-0147"
+      ]
+    }
+  ]
+}

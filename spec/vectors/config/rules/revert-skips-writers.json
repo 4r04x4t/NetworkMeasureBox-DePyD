@@ -1,0 +1,45 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "a timed revert writes back through revert: no writer check, no cross-key refusal (O-F04-001)",
+  "format": 1,
+  "op": "revert",
+  "vectors": [
+    {
+      "desc": "a timed [web] port change reverted at the deadline",
+      "expect": {
+        "output": {
+          "channel": "revert",
+          "file": "[web]\nport = 80\n",
+          "warnings": []
+        }
+      },
+      "id": "config.revert.revert-skips-writers",
+      "input": {
+        "file": "[web]\nport = 8080\n",
+        "pending": {
+          "change_id": "c-1",
+          "keys": [
+            "web.port"
+          ],
+          "version": "nmb.conf.1.20260102T030405Z.save"
+        },
+        "reason": "timeout",
+        "versions": [
+          {
+            "name": "nmb.conf.1.20260102T030405Z.save",
+            "text": "[web]\nport = 80\n"
+          }
+        ]
+      },
+      "local": [
+        "F04a-R19"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

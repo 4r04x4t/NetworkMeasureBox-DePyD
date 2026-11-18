@@ -1,0 +1,38 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-PP-0146 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "[remote_hub] is reserved with nothing built in",
+      "expect": {
+        "output": {
+          "keys": {},
+          "sections": {
+            "remote_hub": {
+              "keys": 0,
+              "reserved": true
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-pp-0146",
+      "input": {
+        "keys": [],
+        "sections": [
+          "remote_hub"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-PP-0146"
+      ]
+    }
+  ]
+}

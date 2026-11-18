@@ -1,0 +1,33 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "Python's own default paths are a silent alias of the default names (O-F04-153)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "both of Python's defaults",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "web.tls_cert": "server.crt",
+            "web.tls_key": "server.key"
+          }
+        }
+      },
+      "id": "config.load.tls-python-default",
+      "input": {
+        "file": "[web]\ntls_cert = /etc/nmb/server.crt\ntls_key = /etc/nmb/server.key\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

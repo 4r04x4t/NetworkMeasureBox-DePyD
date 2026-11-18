@@ -1,0 +1,86 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "rule R-OOKLA through a change set (F-04a 3.9.3, 6.2 rules/)",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "broken through api: saved with a warning",
+      "expect": {
+        "output": {
+          "saved_keys": [
+            "speedtest.automated_engine"
+          ],
+          "warnings": [
+            {
+              "code": "rule:R-OOKLA",
+              "details": {
+                "id": "R-OOKLA"
+              },
+              "key": "speedtest.ookla_terms_accepted",
+              "severity": "warn"
+            }
+          ]
+        }
+      },
+      "id": "config.save.ookla-terms-broken",
+      "input": {
+        "changes": [
+          {
+            "key": "speedtest.automated_engine",
+            "op": "set",
+            "value": "ookla"
+          }
+        ],
+        "channel": "api",
+        "file": "[speedtest]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0102"
+      ]
+    },
+    {
+      "desc": "the rule kept: saved",
+      "expect": {
+        "output": {
+          "saved_keys": [
+            "speedtest.automated_engine"
+          ],
+          "warnings": []
+        }
+      },
+      "id": "config.save.ookla-terms-ok",
+      "input": {
+        "changes": [
+          {
+            "key": "speedtest.automated_engine",
+            "op": "set",
+            "value": "cloudflare"
+          }
+        ],
+        "channel": "api",
+        "file": "[speedtest]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0102"
+      ]
+    }
+  ]
+}

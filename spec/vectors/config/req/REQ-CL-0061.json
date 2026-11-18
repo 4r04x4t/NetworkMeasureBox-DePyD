@@ -1,0 +1,46 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-CL-0061 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "[usb_uplink] keys",
+      "expect": {
+        "output": {
+          "keys": {
+            "usb_uplink.daily_limit_mb": {
+              "default": "",
+              "type": "int"
+            },
+            "usb_uplink.enabled": {
+              "default": "false",
+              "type": "bool"
+            },
+            "usb_uplink.interface": {
+              "default": "auto",
+              "type": "ifname"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-cl-0061",
+      "input": {
+        "keys": [
+          "usb_uplink.daily_limit_mb",
+          "usb_uplink.enabled",
+          "usb_uplink.interface"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0061"
+      ]
+    }
+  ]
+}

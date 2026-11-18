@@ -1,0 +1,51 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RE-0030 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "port role keys typed ifname",
+      "expect": {
+        "output": {
+          "keys": {
+            "guest_wifi.interface": {
+              "type": "ifname"
+            },
+            "network.dmz_interface": {
+              "type": "ifname"
+            },
+            "network.lan_ports": {
+              "type": "list<ifname>"
+            },
+            "network.wan2_interface": {
+              "type": "ifname"
+            },
+            "network.wan_interface": {
+              "type": "ifname"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-re-0030",
+      "input": {
+        "keys": [
+          "guest_wifi.interface",
+          "network.dmz_interface",
+          "network.lan_ports",
+          "network.wan2_interface",
+          "network.wan_interface"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0030"
+      ]
+    }
+  ]
+}

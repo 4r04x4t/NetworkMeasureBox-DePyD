@@ -1,0 +1,6 @@
+{
+  "$schema": "meta/config-weak-values.schema.json",
+  "desc": "Values never accepted as a password or passphrase (F-04a 3.5.4, KF-0076): the public factory Wi-Fi password of the Python version (config.py@ad3758c:111).",
+  "format": 1,
+  "values": ["NetworkMeasureBox123"]
+}

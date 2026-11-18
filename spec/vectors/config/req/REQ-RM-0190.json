@@ -1,0 +1,59 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RM-0190 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "mode, lan_passthrough_enabled and the lag keys are ordinary keys a load never rewrites (F04a-R03)",
+      "expect": {
+        "output": {
+          "keys": {
+            "network.lag_enabled": {
+              "default": "false",
+              "type": "bool"
+            },
+            "network.lag_hash_policy": {
+              "type": "enum"
+            },
+            "network.lag_mode": {
+              "type": "enum"
+            },
+            "network.lag_ports": {
+              "type": "list<ifname>"
+            },
+            "network.lan_passthrough_enabled": {
+              "default": "false",
+              "type": "bool"
+            },
+            "network.mode": {
+              "default": "auto",
+              "status": "active",
+              "type": "enum"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-rm-0190",
+      "input": {
+        "keys": [
+          "network.lag_enabled",
+          "network.lag_hash_policy",
+          "network.lag_mode",
+          "network.lag_ports",
+          "network.lan_passthrough_enabled",
+          "network.mode"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-0190"
+      ]
+    }
+  ]
+}

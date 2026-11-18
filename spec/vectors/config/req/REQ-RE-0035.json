@@ -1,0 +1,38 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RE-0035 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "storage min_free_mb int[0..100000], 0 = from the disk size",
+      "expect": {
+        "output": {
+          "keys": {
+            "storage.min_free_mb": {
+              "default": "0",
+              "max": 100000,
+              "min": 0,
+              "type": "int"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-re-0035",
+      "input": {
+        "keys": [
+          "storage.min_free_mb"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0035"
+      ]
+    }
+  ]
+}

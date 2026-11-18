@@ -1,0 +1,80 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "rule R-PSK through a change set (F-04a 3.9.3, 6.2 rules/)",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "broken through api: refused, nothing written",
+      "expect": {
+        "error": {
+          "code": "rule:R-PSK",
+          "params": {
+            "issues": [
+              {
+                "code": "rule:R-PSK",
+                "details": {
+                  "id": "R-PSK"
+                },
+                "key": "network.wifi_psk",
+                "severity": "error"
+              }
+            ]
+          }
+        }
+      },
+      "id": "config.save.psk-broken",
+      "input": {
+        "changes": [
+          {
+            "key": "network.wifi_psk",
+            "op": "set",
+            "value": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+          }
+        ],
+        "channel": "api",
+        "file": "[network]\nwifi_security = wpa3\n[speedtest]\nautomated_engine = cloudflare\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the rule kept: saved",
+      "expect": {
+        "output": {
+          "saved_keys": [
+            "network.wifi_psk"
+          ],
+          "warnings": []
+        }
+      },
+      "id": "config.save.psk-ok",
+      "input": {
+        "changes": [
+          {
+            "key": "network.wifi_psk",
+            "op": "set",
+            "value": "x7x7x7x7x7x7"
+          }
+        ],
+        "channel": "api",
+        "file": "[network]\nwifi_security = wpa3\n[speedtest]\nautomated_engine = cloudflare\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

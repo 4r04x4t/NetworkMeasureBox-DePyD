@@ -1,0 +1,73 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "no value shared by every box: the per-box values are generated at first start and missing ones have no effective value (O-F04-007, KF-0409)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "a file without them",
+      "expect": {
+        "output": {
+          "issues": [],
+          "notices": [
+            {
+              "code": "generated_missing",
+              "key": "network.wifi_ssid",
+              "params": {
+                "key": "network.wifi_ssid"
+              }
+            },
+            {
+              "code": "generated_missing",
+              "key": "network.wifi_psk",
+              "params": {
+                "key": "network.wifi_psk"
+              }
+            },
+            {
+              "code": "generated_missing",
+              "key": "web.admin_password_hash",
+              "params": {
+                "key": "web.admin_password_hash"
+              }
+            },
+            {
+              "code": "generated_missing",
+              "key": "system.box_id",
+              "params": {
+                "key": "system.box_id"
+              }
+            },
+            {
+              "code": "generated_missing",
+              "key": "tailscale.hostname",
+              "params": {
+                "key": "tailscale.hostname"
+              }
+            }
+          ],
+          "values": {
+            "network.wifi_psk": null,
+            "network.wifi_ssid": null,
+            "system.box_id": null,
+            "tailscale.hostname": null,
+            "web.admin_password_hash": null
+          }
+        }
+      },
+      "id": "config.load.per-box-defaults-missing",
+      "input": {
+        "file": "[system]\n"
+      },
+      "kf": [
+        "KF-0409"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

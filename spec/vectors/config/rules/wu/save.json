@@ -1,0 +1,86 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "rule R-WU through a change set (F-04a 3.9.3, 6.2 rules/)",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "broken through api: refused, nothing written",
+      "expect": {
+        "error": {
+          "code": "rule:R-WU",
+          "params": {
+            "issues": [
+              {
+                "code": "rule:R-WU",
+                "details": {
+                  "id": "R-WU"
+                },
+                "key": "wifi_uplink.enabled",
+                "severity": "error"
+              }
+            ]
+          }
+        }
+      },
+      "id": "config.save.wu-broken",
+      "input": {
+        "changes": [
+          {
+            "key": "wifi_uplink.enabled",
+            "op": "set",
+            "value": "true"
+          }
+        ],
+        "channel": "api",
+        "file": "[wifi_uplink]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the rule kept: saved",
+      "expect": {
+        "output": {
+          "saved_keys": [
+            "wifi_uplink.enabled",
+            "wifi_uplink.ssid"
+          ],
+          "warnings": []
+        }
+      },
+      "id": "config.save.wu-ok",
+      "input": {
+        "changes": [
+          {
+            "key": "wifi_uplink.enabled",
+            "op": "set",
+            "value": "true"
+          },
+          {
+            "key": "wifi_uplink.ssid",
+            "op": "set",
+            "value": "ExampleNet"
+          }
+        ],
+        "channel": "api",
+        "file": "[wifi_uplink]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

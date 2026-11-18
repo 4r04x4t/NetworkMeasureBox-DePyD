@@ -1,0 +1,35 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-CL-0109 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "wifi_country_code default auto",
+      "expect": {
+        "output": {
+          "keys": {
+            "network.wifi_country_code": {
+              "default": "auto"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-cl-0109",
+      "input": {
+        "keys": [
+          "network.wifi_country_code"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0109"
+      ]
+    }
+  ]
+}

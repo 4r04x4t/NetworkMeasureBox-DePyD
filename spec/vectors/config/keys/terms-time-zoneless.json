@@ -1,0 +1,64 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "a zone-less Python time of the Ookla terms is kept as written (O-F04-147)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "a time with an offset is written UTC",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "speedtest.ookla_terms_accepted_at": "2026-01-02T03:04:05Z"
+          }
+        }
+      },
+      "id": "config.load.terms-time-utc",
+      "input": {
+        "file": "[speedtest]\nookla_terms_accepted_at = 2026-01-02T04:04:05+01:00\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "Python's isoformat",
+      "expect": {
+        "output": {
+          "issues": [],
+          "notices": [
+            {
+              "code": "time_zone_unknown",
+              "key": "speedtest.ookla_terms_accepted_at",
+              "params": {
+                "key": "speedtest.ookla_terms_accepted_at"
+              }
+            }
+          ],
+          "values": {
+            "speedtest.ookla_terms_accepted_at": "2026-01-02T03:04:05"
+          }
+        }
+      },
+      "id": "config.load.terms-time-zoneless",
+      "input": {
+        "file": "[speedtest]\nookla_terms_accepted_at = 2026-01-02T03:04:05\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

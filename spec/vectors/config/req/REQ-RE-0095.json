@@ -1,0 +1,43 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RE-0095 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "interval keys, fastcom_interval_min default 0",
+      "expect": {
+        "output": {
+          "keys": {
+            "speedtest.fastcom_interval_min": {
+              "default": "0"
+            },
+            "speedtest.iperf3_interval_min": {
+              "default": "60"
+            },
+            "speedtest.ookla_interval_min": {
+              "default": "60"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-re-0095",
+      "input": {
+        "keys": [
+          "speedtest.fastcom_interval_min",
+          "speedtest.iperf3_interval_min",
+          "speedtest.ookla_interval_min"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0095"
+      ]
+    }
+  ]
+}

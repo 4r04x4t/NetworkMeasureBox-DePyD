@@ -1,0 +1,42 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RM-1258 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "iperf schedule_cron 0 */12 * * * and automated_enabled stored as keys",
+      "expect": {
+        "output": {
+          "keys": {
+            "iperf.automated_enabled": {
+              "status": "active",
+              "type": "bool"
+            },
+            "iperf.schedule_cron": {
+              "default": "0 */12 * * *",
+              "status": "active",
+              "type": "cron"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-rm-1258",
+      "input": {
+        "keys": [
+          "iperf.automated_enabled",
+          "iperf.schedule_cron"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1258"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RE-0069 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "probe targets default list",
+      "expect": {
+        "output": {
+          "keys": {
+            "probe.targets": {
+              "class": "personal",
+              "default": "1.1.1.1,8.8.8.8,9.9.9.9,185.222.222.222",
+              "type": "list<host>"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-re-0069",
+      "input": {
+        "keys": [
+          "probe.targets"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0069"
+      ]
+    }
+  ]
+}

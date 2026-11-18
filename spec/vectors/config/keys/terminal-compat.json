@@ -1,0 +1,35 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "terminal_enabled is compat-ignored: read, reported as not used, opens nothing (F-04a 3.5.13)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "a Python terminal_enabled = true",
+      "expect": {
+        "output": {
+          "issues": [],
+          "status": {
+            "compat_ignored": [
+              "web.terminal_enabled"
+            ]
+          },
+          "values": {}
+        }
+      },
+      "id": "config.load.terminal-compat",
+      "input": {
+        "file": "[web]\nterminal_enabled = true\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

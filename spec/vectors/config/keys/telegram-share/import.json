@@ -1,0 +1,51 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "a boot copy cannot switch a share on (B3)",
+  "format": 1,
+  "op": "import",
+  "vectors": [
+    {
+      "desc": "every switch from the boot copy is refused by name",
+      "expect": {
+        "output": {
+          "changed": [],
+          "kept": [],
+          "refused": [
+            {
+              "code": "writer_not_allowed",
+              "key": "telegram.share_wireguard_qr"
+            },
+            {
+              "code": "writer_not_allowed",
+              "key": "telegram.share_wireguard_conf"
+            },
+            {
+              "code": "writer_not_allowed",
+              "key": "telegram.share_openvpn"
+            },
+            {
+              "code": "writer_not_allowed",
+              "key": "telegram.share_wifi_password"
+            }
+          ]
+        }
+      },
+      "id": "config.import.telegram-share-bootcopy",
+      "input": {
+        "channel": "bootcopy",
+        "current": "[telegram]\n",
+        "mode": "partial",
+        "text": "[telegram]\nshare_wireguard_qr = true\nshare_wireguard_conf = true\nshare_openvpn = true\nshare_wifi_password = true\n"
+      },
+      "local": [
+        "F04a-R16"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

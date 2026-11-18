@@ -1,0 +1,36 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "rule R-GUEST-PSK broken in a loaded file: a status warning, never a refusal",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "the file breaks the rule",
+      "expect": {
+        "output": {
+          "issues": [],
+          "rules": [
+            {
+              "id": "R-GUEST-PSK",
+              "severity": "warn"
+            }
+          ],
+          "values": {}
+        }
+      },
+      "id": "config.load.guest-psk-loaded",
+      "input": {
+        "file": "[network]\nwifi_psk = x7x7x7x7x7x7\n[speedtest]\nautomated_engine = cloudflare\n[guest_wifi]\nsecurity = wpa2\npassword = short\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

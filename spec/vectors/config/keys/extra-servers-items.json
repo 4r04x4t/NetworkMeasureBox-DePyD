@@ -1,0 +1,72 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "invalid iperf extra servers are dropped with a warning, ; is a read separator, at most 8 (O-F04-149)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "one bad item",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "type",
+              "key": "iperf.extra_servers",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "iperf.extra_servers": "a.example.com:5201,b.example.net"
+          }
+        }
+      },
+      "id": "config.load.extra-servers-bad-item",
+      "input": {
+        "file": "[iperf]\nextra_servers = a.example.com:5201; bad host!, b.example.net\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "nine items",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "length",
+              "details": {
+                "max": 8
+              },
+              "key": "iperf.extra_servers",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "iperf.extra_servers": "s0.example.org,s1.example.org,s2.example.org,s3.example.org,s4.example.org,s5.example.org,s6.example.org,s7.example.org"
+          }
+        }
+      },
+      "id": "config.load.extra-servers-nine",
+      "input": {
+        "file": "[iperf]\nextra_servers = s0.example.org,s1.example.org,s2.example.org,s3.example.org,s4.example.org,s5.example.org,s6.example.org,s7.example.org,s8.example.org\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

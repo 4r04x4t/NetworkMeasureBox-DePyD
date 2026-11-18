@@ -1,0 +1,65 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "[sandbox] is reserved: no key exists yet, so no level and no third-party engine key can be set (F-04a 3.5.27, 6B.5)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "a key for a third-party engine",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "unknown_key",
+              "key": "sandbox.default_ookla",
+              "line": 2,
+              "severity": "info"
+            }
+          ],
+          "values": {}
+        }
+      },
+      "id": "config.load.sandbox-engine-key",
+      "input": {
+        "file": "[sandbox]\ndefault_ookla = standard\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a level off",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "unknown_key",
+              "key": "sandbox.default_web",
+              "line": 2,
+              "severity": "info"
+            }
+          ],
+          "values": {}
+        }
+      },
+      "id": "config.load.sandbox-off",
+      "input": {
+        "file": "[sandbox]\ndefault_web = off\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

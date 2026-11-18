@@ -1,0 +1,115 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "the agent lines in the bridge form, forward and back (F-04a 3.5.8, O-F04-188)",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "a native clear writes nmb_identity plus the own identity for Python",
+      "expect": {
+        "output": {
+          "file": "[speedtest]\nuser_agent_mode = nmb_identity\nuser_agent = NetworkMeasureBox/1.0 (python)\n",
+          "saved_keys": [
+            "speedtest.user_agent"
+          ],
+          "warnings": []
+        }
+      },
+      "id": "config.save.user-agent-bridge-clear",
+      "input": {
+        "bridge": {
+          "python_reader": true,
+          "state_id": "bridge-test",
+          "writer": "native"
+        },
+        "changes": [
+          {
+            "key": "speedtest.user_agent",
+            "op": "clear"
+          }
+        ],
+        "channel": "api",
+        "file": "[speedtest]\nuser_agent_mode = custom\nuser_agent = ExampleAgent/2.0\n",
+        "version_text": "1.0"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a native set writes custom plus the value",
+      "expect": {
+        "output": {
+          "file": "[speedtest]\nuser_agent_mode = custom\nuser_agent = ExampleAgent/2.0\n",
+          "saved_keys": [
+            "speedtest.user_agent"
+          ],
+          "warnings": []
+        }
+      },
+      "id": "config.save.user-agent-bridge-set",
+      "input": {
+        "bridge": {
+          "python_reader": true,
+          "state_id": "bridge-test",
+          "writer": "native"
+        },
+        "changes": [
+          {
+            "key": "speedtest.user_agent",
+            "op": "set",
+            "value": "ExampleAgent/2.0"
+          }
+        ],
+        "channel": "api",
+        "file": "[speedtest]\nuser_agent_mode = auto_fresh\n"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "without a Python reader a native set removes the mode line",
+      "expect": {
+        "output": {
+          "file": "[speedtest]\nuser_agent = ExampleAgent/2.0\n",
+          "saved_keys": [
+            "speedtest.user_agent"
+          ],
+          "warnings": []
+        }
+      },
+      "id": "config.save.user-agent-native-set",
+      "input": {
+        "changes": [
+          {
+            "key": "speedtest.user_agent",
+            "op": "set",
+            "value": "ExampleAgent/2.0"
+          }
+        ],
+        "channel": "api",
+        "file": "[speedtest]\nuser_agent_mode = auto_fresh\n"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

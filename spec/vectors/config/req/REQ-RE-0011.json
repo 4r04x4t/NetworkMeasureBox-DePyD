@@ -1,0 +1,41 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RE-0011 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "mode default auto",
+      "expect": {
+        "output": {
+          "keys": {
+            "network.mode": {
+              "allowed": [
+                "auto",
+                "standalone",
+                "mode_a",
+                "mode_b"
+              ],
+              "default": "auto"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-re-0011",
+      "input": {
+        "keys": [
+          "network.mode"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0011"
+      ]
+    }
+  ]
+}

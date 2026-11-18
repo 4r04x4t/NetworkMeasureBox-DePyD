@@ -1,0 +1,112 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "a Python box_id outside [A-Za-z0-9._-]{1,64} is invalid and kept; none is generated on a migrated box (O-F04-144)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "a non-ASCII letter",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "type",
+              "key": "system.box_id",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "notices": [
+            {
+              "code": "generated_missing",
+              "key": "system.box_id",
+              "params": {
+                "key": "system.box_id"
+              }
+            }
+          ],
+          "values": {
+            "system.box_id": null
+          }
+        }
+      },
+      "id": "config.load.box-id-non-ascii",
+      "input": {
+        "file": "[system]\nbox_id = Büro\n",
+        "origin": "python"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a space",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "type",
+              "key": "system.box_id",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "notices": [
+            {
+              "code": "generated_missing",
+              "key": "system.box_id",
+              "params": {
+                "key": "system.box_id"
+              }
+            }
+          ],
+          "values": {
+            "system.box_id": null
+          }
+        }
+      },
+      "id": "config.load.box-id-space",
+      "input": {
+        "file": "[system]\nbox_id = My Box\n",
+        "origin": "python"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a valid name",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "system.box_id": "office_box-2.a"
+          }
+        }
+      },
+      "id": "config.load.box-id-valid",
+      "input": {
+        "file": "[system]\nbox_id = office_box-2.a\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

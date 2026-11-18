@@ -1,0 +1,95 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "the guest Wi-Fi password: printable ASCII without a double quote, at most 128 bytes (O-F04-140)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "129 bytes",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "length",
+              "details": {
+                "max": 128
+              },
+              "key": "guest_wifi.password",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "guest_wifi.password": ""
+          }
+        }
+      },
+      "id": "config.load.guest-psk-129",
+      "input": {
+        "file": "[guest_wifi]\npassword = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a double quote",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "type",
+              "key": "guest_wifi.password",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "guest_wifi.password": ""
+          }
+        }
+      },
+      "id": "config.load.guest-psk-quote",
+      "input": {
+        "file": "[guest_wifi]\npassword = abc\"defgh\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "eight characters with wpa2",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "guest_wifi.password": "guest-pw"
+          }
+        }
+      },
+      "id": "config.load.guest-psk-valid",
+      "input": {
+        "file": "[guest_wifi]\nsecurity = wpa2\npassword = guest-pw\n"
+      },
+      "local": [
+        "F04a-R04"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

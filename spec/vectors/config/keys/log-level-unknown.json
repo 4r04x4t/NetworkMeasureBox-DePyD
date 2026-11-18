@@ -1,0 +1,85 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "an unknown log level is not_allowed and gives INFO; words in any case (KF-0302)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "debug",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "logging.level": "DEBUG"
+          }
+        }
+      },
+      "id": "config.load.log-level-debug",
+      "input": {
+        "file": "[logging]\nlevel = debug\n"
+      },
+      "kf": [
+        "KF-0302"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "verbose",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "not_allowed",
+              "key": "logging.level",
+              "line": 2,
+              "severity": "error"
+            }
+          ],
+          "values": {
+            "logging.level": "INFO"
+          }
+        }
+      },
+      "id": "config.load.log-level-unknown",
+      "input": {
+        "file": "[logging]\nlevel = verbose\n"
+      },
+      "kf": [
+        "KF-0302"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "warn",
+      "expect": {
+        "output": {
+          "issues": [],
+          "values": {
+            "logging.level": "WARNING"
+          }
+        }
+      },
+      "id": "config.load.log-level-warn",
+      "input": {
+        "file": "[logging]\nlevel = warn\n"
+      },
+      "kf": [
+        "KF-0302"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

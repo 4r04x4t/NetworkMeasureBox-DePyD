@@ -1,0 +1,62 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RE-0056 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "[data_cap] keys with decision_<link> undecided by default and the by_type schema",
+      "expect": {
+        "output": {
+          "keys": {
+            "data_cap.by_type": {
+              "default": "{}",
+              "type": "json:by_type"
+            },
+            "data_cap.decision_lag": {
+              "default": ""
+            },
+            "data_cap.decision_usb": {
+              "default": ""
+            },
+            "data_cap.decision_wifi": {
+              "default": ""
+            },
+            "data_cap.decision_wired": {
+              "allowed": [
+                "cap",
+                "unlimited"
+              ],
+              "default": "",
+              "type": "enum"
+            },
+            "data_cap.wired_mb": {
+              "default": "",
+              "empty_allowed": true
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-re-0056",
+      "input": {
+        "keys": [
+          "data_cap.by_type",
+          "data_cap.decision_lag",
+          "data_cap.decision_usb",
+          "data_cap.decision_wifi",
+          "data_cap.decision_wired",
+          "data_cap.wired_mb"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0056"
+      ]
+    }
+  ]
+}

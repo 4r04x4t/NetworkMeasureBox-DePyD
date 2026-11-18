@@ -1,0 +1,80 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "rule R-SMTP through a change set (F-04a 3.9.3, 6.2 rules/)",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "broken through api: refused, nothing written",
+      "expect": {
+        "error": {
+          "code": "rule:R-SMTP",
+          "params": {
+            "issues": [
+              {
+                "code": "rule:R-SMTP",
+                "details": {
+                  "id": "R-SMTP"
+                },
+                "key": "smtp.enabled",
+                "severity": "error"
+              }
+            ]
+          }
+        }
+      },
+      "id": "config.save.smtp-broken",
+      "input": {
+        "changes": [
+          {
+            "key": "smtp.enabled",
+            "op": "set",
+            "value": "true"
+          }
+        ],
+        "channel": "api",
+        "file": "[smtp]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the rule kept: saved",
+      "expect": {
+        "output": {
+          "saved_keys": [
+            "smtp.enabled"
+          ],
+          "warnings": []
+        }
+      },
+      "id": "config.save.smtp-ok",
+      "input": {
+        "changes": [
+          {
+            "key": "smtp.enabled",
+            "op": "set",
+            "value": "false"
+          }
+        ],
+        "channel": "api",
+        "file": "[smtp]\n"
+      },
+      "local": [
+        "F04a-R06"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

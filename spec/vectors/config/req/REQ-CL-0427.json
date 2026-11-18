@@ -1,0 +1,35 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-CL-0427 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "schedule default hourly",
+      "expect": {
+        "output": {
+          "keys": {
+            "speedtest.schedule_cron": {
+              "default": "0 * * * *"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-cl-0427",
+      "input": {
+        "keys": [
+          "speedtest.schedule_cron"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0427"
+      ]
+    }
+  ]
+}

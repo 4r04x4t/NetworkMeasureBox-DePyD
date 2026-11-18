@@ -1,0 +1,51 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-CL-0087 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "per-engine interval keys",
+      "expect": {
+        "output": {
+          "keys": {
+            "speedtest.cloudflare_interval_min": {
+              "type": "int"
+            },
+            "speedtest.fastcom_interval_min": {
+              "type": "int"
+            },
+            "speedtest.iperf3_interval_min": {
+              "type": "int"
+            },
+            "speedtest.ookla_interval_min": {
+              "type": "int"
+            },
+            "speedtest.rtr_interval_min": {
+              "type": "int"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-cl-0087",
+      "input": {
+        "keys": [
+          "speedtest.cloudflare_interval_min",
+          "speedtest.fastcom_interval_min",
+          "speedtest.iperf3_interval_min",
+          "speedtest.ookla_interval_min",
+          "speedtest.rtr_interval_min"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0087"
+      ]
+    }
+  ]
+}

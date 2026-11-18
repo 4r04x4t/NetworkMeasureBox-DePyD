@@ -1,0 +1,41 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "rule R-PSK in an import: only the keys that break it are refused",
+  "format": 1,
+  "op": "import",
+  "vectors": [
+    {
+      "desc": "an import of the 6 GHz band over a raw 64-hex PSK breaks the rule; the other key is applied",
+      "expect": {
+        "output": {
+          "changed": [
+            "network.lan_ipv6"
+          ],
+          "kept": [],
+          "refused": [
+            {
+              "code": "rule:R-PSK",
+              "key": "network.wifi_band"
+            }
+          ]
+        }
+      },
+      "id": "config.import.psk-import",
+      "input": {
+        "channel": "usb",
+        "current": "[network]\nwifi_psk = 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n",
+        "mode": "partial",
+        "text": "[network]\nwifi_band = 6ghz\nlan_ipv6 = false\n"
+      },
+      "local": [
+        "F04a-R16"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

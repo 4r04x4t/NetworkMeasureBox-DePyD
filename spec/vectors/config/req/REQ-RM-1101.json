@@ -1,0 +1,42 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RM-1101 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "ISP needs as neutral settings: the PPPoE service name and the first-hop probe, no ISP default",
+      "expect": {
+        "output": {
+          "keys": {
+            "network.pppoe_service_name": {
+              "default": "",
+              "empty_allowed": true,
+              "type": "pppoe_service"
+            },
+            "probe.isp_first_hop": {
+              "default": "true",
+              "type": "bool"
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-rm-1101",
+      "input": {
+        "keys": [
+          "network.pppoe_service_name",
+          "probe.isp_first_hop"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1101"
+      ]
+    }
+  ]
+}

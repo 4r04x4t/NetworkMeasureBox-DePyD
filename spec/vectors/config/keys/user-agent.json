@@ -1,0 +1,392 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "a Python user_agent counts only with the mode line custom; the mode line is removed (F-04a 3.5.8, KF-0313, O-F04-148)",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "auto_fresh with a leftover string",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "user_agent_not_custom",
+              "key": "speedtest.user_agent",
+              "line": 3,
+              "severity": "warn"
+            }
+          ],
+          "status": {
+            "user_agent_mode_ignored": "auto_fresh"
+          },
+          "values": {
+            "speedtest.user_agent": ""
+          }
+        }
+      },
+      "id": "config.load.user-agent-auto-fresh",
+      "input": {
+        "file": "[speedtest]\nuser_agent_mode = auto_fresh\nuser_agent = ExampleAgent/2.0\n",
+        "origin": "python"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "auto_fresh without a string",
+      "expect": {
+        "output": {
+          "issues": [],
+          "status": {
+            "user_agent_mode_ignored": "auto_fresh"
+          },
+          "values": {
+            "speedtest.user_agent": ""
+          }
+        }
+      },
+      "id": "config.load.user-agent-auto-fresh-no-string",
+      "input": {
+        "file": "[speedtest]\nuser_agent_mode = auto_fresh\n",
+        "origin": "python"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the bridge word is the own identity, silently",
+      "expect": {
+        "output": {
+          "issues": [],
+          "status": {},
+          "values": {
+            "speedtest.user_agent": ""
+          }
+        }
+      },
+      "id": "config.load.user-agent-bridge-word",
+      "input": {
+        "file": "[speedtest]\nuser_agent_mode = nmb_identity\nuser_agent = NetworkMeasureBox/1.0 (python)\n",
+        "origin": "python"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a comment without its closing parenthesis is outside the grammar: user_agent_invalid, the own identity",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "user_agent_invalid",
+              "key": "speedtest.user_agent",
+              "line": 3,
+              "severity": "error"
+            }
+          ],
+          "status": {
+            "user_agent_mode_ignored": "custom"
+          },
+          "values": {
+            "speedtest.user_agent": ""
+          }
+        }
+      },
+      "id": "config.load.user-agent-broken-comment",
+      "input": {
+        "file": "[speedtest]\nuser_agent_mode = custom\nuser_agent = ExampleAgent/2.0 (unclosed\n",
+        "origin": "python"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "custom, any case",
+      "expect": {
+        "output": {
+          "issues": [],
+          "status": {
+            "user_agent_mode_ignored": "custom"
+          },
+          "values": {
+            "speedtest.user_agent": "ExampleAgent/2.0"
+          }
+        }
+      },
+      "id": "config.load.user-agent-custom",
+      "input": {
+        "file": "[speedtest]\nuser_agent_mode = Custom\nuser_agent = ExampleAgent/2.0\n",
+        "origin": "python"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a value with a non-ASCII byte",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "user_agent_invalid",
+              "key": "speedtest.user_agent",
+              "line": 3,
+              "severity": "error"
+            }
+          ],
+          "status": {
+            "user_agent_mode_ignored": "custom"
+          },
+          "values": {
+            "speedtest.user_agent": ""
+          }
+        }
+      },
+      "id": "config.load.user-agent-invalid",
+      "input": {
+        "file": "[speedtest]\nuser_agent_mode = custom\nuser_agent = Agenté/1\n",
+        "origin": "python"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "no mode line: Python sent its fresh agent",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "user_agent_not_custom",
+              "key": "speedtest.user_agent",
+              "line": 2,
+              "severity": "warn"
+            }
+          ],
+          "status": {},
+          "values": {
+            "speedtest.user_agent": ""
+          }
+        }
+      },
+      "id": "config.load.user-agent-no-mode-line",
+      "input": {
+        "file": "[speedtest]\nuser_agent = ExampleAgent/2.0\n",
+        "origin": "python"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a browser preset",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "user_agent_not_custom",
+              "key": "speedtest.user_agent",
+              "line": 3,
+              "severity": "warn"
+            }
+          ],
+          "status": {
+            "user_agent_mode_ignored": "preset"
+          },
+          "values": {
+            "speedtest.user_agent": ""
+          }
+        }
+      },
+      "id": "config.load.user-agent-preset",
+      "input": {
+        "file": "[speedtest]\nuser_agent_mode = chrome_linux\nuser_agent = ExampleAgent/2.0\n",
+        "origin": "python"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "chrome_android is one of Python's ten presets (common/user_agent.py@ad3758c:66)",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "user_agent_not_custom",
+              "key": "speedtest.user_agent",
+              "line": 3,
+              "severity": "warn"
+            }
+          ],
+          "status": {
+            "user_agent_mode_ignored": "preset"
+          },
+          "values": {
+            "speedtest.user_agent": ""
+          }
+        }
+      },
+      "id": "config.load.user-agent-preset-android",
+      "input": {
+        "file": "[speedtest]\nuser_agent_mode = chrome_android\nuser_agent = ExampleAgent/2.0\n",
+        "origin": "python"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "nmb_native is one of Python's ten presets (common/user_agent.py@ad3758c:72)",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "user_agent_not_custom",
+              "key": "speedtest.user_agent",
+              "line": 3,
+              "severity": "warn"
+            }
+          ],
+          "status": {
+            "user_agent_mode_ignored": "preset"
+          },
+          "values": {
+            "speedtest.user_agent": ""
+          }
+        }
+      },
+      "id": "config.load.user-agent-preset-nmb-native",
+      "input": {
+        "file": "[speedtest]\nuser_agent_mode = nmb_native\nuser_agent = ExampleAgent/2.0\n",
+        "origin": "python"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "513 bytes",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "user_agent_invalid",
+              "key": "speedtest.user_agent",
+              "line": 3,
+              "severity": "error"
+            }
+          ],
+          "status": {
+            "user_agent_mode_ignored": "custom"
+          },
+          "values": {
+            "speedtest.user_agent": ""
+          }
+        }
+      },
+      "id": "config.load.user-agent-too-long",
+      "input": {
+        "file": "[speedtest]\nuser_agent_mode = custom\nuser_agent = A/1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111\n",
+        "origin": "python"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "an unknown mode word",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "user_agent_not_custom",
+              "key": "speedtest.user_agent",
+              "line": 3,
+              "severity": "warn"
+            }
+          ],
+          "status": {
+            "user_agent_mode_ignored": "other"
+          },
+          "values": {
+            "speedtest.user_agent": ""
+          }
+        }
+      },
+      "id": "config.load.user-agent-unknown-word",
+      "input": {
+        "file": "[speedtest]\nuser_agent_mode = fancy\nuser_agent = ExampleAgent/2.0\n",
+        "origin": "python"
+      },
+      "kf": [
+        "KF-0313"
+      ],
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      }
+    }
+  ]
+}

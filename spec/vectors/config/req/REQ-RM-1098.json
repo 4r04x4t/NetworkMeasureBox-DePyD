@@ -1,0 +1,39 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RM-1098 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "[system] country and time_zone default empty",
+      "expect": {
+        "output": {
+          "keys": {
+            "system.country": {
+              "default": ""
+            },
+            "system.time_zone": {
+              "default": ""
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-rm-1098",
+      "input": {
+        "keys": [
+          "system.country",
+          "system.time_zone"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1098"
+      ]
+    }
+  ]
+}

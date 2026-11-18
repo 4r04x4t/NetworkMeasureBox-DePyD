@@ -1,0 +1,43 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RM-1107 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "no country, zone, language or currency default",
+      "expect": {
+        "output": {
+          "keys": {
+            "system.country": {
+              "default": ""
+            },
+            "system.time_zone": {
+              "default": ""
+            },
+            "web.language": {
+              "default": ""
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-rm-1107",
+      "input": {
+        "keys": [
+          "system.country",
+          "system.time_zone",
+          "web.language"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1107"
+      ]
+    }
+  ]
+}

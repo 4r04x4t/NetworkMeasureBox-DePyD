@@ -1,0 +1,41 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "key-row share of REQ-RE-0093 (brief C-01 2.1)",
+  "format": 1,
+  "op": "schema",
+  "vectors": [
+    {
+      "desc": "ooni enabled default false, an access key",
+      "expect": {
+        "output": {
+          "keys": {
+            "ooni.enabled": {
+              "access_key": true,
+              "default": "false",
+              "type": "bool",
+              "writers": [
+                "api",
+                "cli"
+              ]
+            }
+          }
+        }
+      },
+      "id": "config.schema.req-re-0093",
+      "input": {
+        "keys": [
+          "ooni.enabled"
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "C-01c",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RE-0093"
+      ]
+    }
+  ]
+}
