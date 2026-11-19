@@ -8,11 +8,21 @@
 #                 sectors, snapshot=on), read in the guest with head -c SIZE /dev/sda to /tmp/nmb.ipk,
 #                 and its SHA-256 in the guest equals the one on the PC. (RT-1043c2: the console
 #                 base64 route ran at about 195 B/s on the real guest, about 77 minutes for the package.)
-#   system:opkg   opkg install /tmp/nmb.ipk exits 0
-#   system:procd  /etc/init.d/nmbd start, then the same nmbd PIDs are there twice, STABLE_S apart
-#                 (RT-1043c2: a single pidof right after start saw PIDs of a jail procd was respawning)
-#   system:rss    VmRSS of each nmbd PID from /proc/<pid>/status; the largest is printed as
-#                 'nmbd rss: N kB' (RT-1043c2: several PIDs made /proc/$(pidof nmbd) a bad path)
+#   system:place  a test vehicle, not an install route (nmbd ships only inside the image, brief
+#                 RT-1043a3 6.1): opkg install /tmp/nmb.ipk, judged by state and never by opkg's exit
+#                 code: SHA-256 of /usr/sbin/nmbd and the init script equal --bin and --init, the
+#                 passwd and group lines of nmb exact, one well-formed status stanza, root not full
+#   system:procd  /etc/init.d/nmbd start, then exactly one process whose /proc/<pid>/exe is
+#                 /usr/sbin/nmbd (never by name: ujail's parent carries the jail name), and the same
+#                 PID again STABLE_S later (RT-1043c2: a single look right after start saw PIDs of a
+#                 jail procd was respawning)
+#   system:jail   that process and each of its threads: uid/gid 372, groups 372 only, every
+#                 capability set 0x2000 (CAP_NET_RAW), NoNewPrivs 1, Seccomp as JAIL_SECCOMP, the
+#                 parent's exe /sbin/ujail
+#   system:limits /proc/<pid>/limits: core 0, open files 64, file size 1048576 (data once measured)
+#   system:rss    VmRSS of that nmbd from /proc/<pid>/status; printed as 'nmbd rss: N kB'
+#   system:respawn the process is killed seven times; each time a new PID appears within 40 s
+#   system:user-clash with a foreign uid 372 in /etc/passwd the init script starts no process
 #   system:fw     fw4 restart exits 0 and the loaded ruleset names nmb (the package's firewall include)
 #   system:stop   the guest powers off by itself; on a timeout only this guest's PID is stopped
 # A kernel panic or 'System halted' on the console ends the wait at once (RT-1043c2: at 32 MiB the
@@ -22,7 +32,8 @@
 # runner or its guest lives: a SIGKILLed runner cannot leave an orphan guest without the lock.
 # The malta image is not in the firmware set yet (brief RT-1043 Q-6: the owner has not approved the
 # download). This script never downloads anything: the image path is an input.
-# Usage: tools/router/qemu-system.sh --image FILE --sha256 HEX [--ipk FILE] [--ram MIB] [--timeout S] [--work DIR]
+# Usage: tools/router/qemu-system.sh --image FILE --sha256 HEX [--ipk FILE --bin NMBD --init INITSCRIPT]
+#                                    [--ram MIB] [--timeout S] [--work DIR]
 # Environment: NMB_QEMU_SYSTEM (default qemu-system-mips; a fake in the self-test),
 #              NMB_QEMU_LOCK (default ~/nmb-work/qemu.lock).
 # Exit: 0 all steps passed, 1 a step failed, 2 usage error or the lock is held.
@@ -39,18 +50,35 @@ readonly SECTOR=512
 readonly STABLE_S=6
 readonly IPK_DISK=/dev/sda
 readonly HALT_RE='Kernel panic|System halted'
+# The program procd starts and the parent it must have (brief RT-1043a3 4.4).
+readonly GUEST_EXE=/usr/sbin/nmbd
+readonly GUEST_JAIL_EXE=/sbin/ujail
+readonly GUEST_INIT=/etc/init.d/nmbd
+# /proc/<pid>/status rows of a jailed nmbd; Seccomp stays 0 until nmbd installs its own filter
+# (package RT-1043a3-2).
+readonly JAIL_ROWS=$'Uid:\t372\t372\t372\t372\nGid:\t372\t372\t372\t372\nGroups:\t372
+CapInh:\t0000000000002000\nCapPrm:\t0000000000002000\nCapEff:\t0000000000002000
+CapBnd:\t0000000000002000\nCapAmb:\t0000000000002000\nNoNewPrivs:\t1\nSeccomp:\t0'
+readonly LIMIT_ROWS='^Max core file size +0 +0 +bytes$
+^Max open files +64 +64 +files$
+^Max file size +1048576 +1048576 +bytes$'
+readonly USER_LINES=$'nmb:x:372:372:nmb:/var/run/nmb:/bin/false\nnmb:x:372:nmb'
+readonly RESPAWN_KILLS=7
+readonly RESPAWN_WAIT=40
 
 die() {
 	printf 'qemu-system: %s\n' "$*" >&2
 	exit 2
 }
 
-image='' sha='' ipk='' ram=$RAM_DEFAULT timeout_s=$TIMEOUT_DEFAULT work=''
+image='' sha='' ipk='' bin='' init='' ram=$RAM_DEFAULT timeout_s=$TIMEOUT_DEFAULT work=''
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 	--image) image=${2:?}; shift 2 ;;
 	--sha256) sha=${2:?}; shift 2 ;;
 	--ipk) ipk=${2:?}; shift 2 ;;
+	--bin) bin=${2:?}; shift 2 ;;
+	--init) init=${2:?}; shift 2 ;;
 	--ram) ram=${2:?}; shift 2 ;;
 	--timeout) timeout_s=${2:?}; shift 2 ;;
 	--work) work=${2:?}; shift 2 ;;
@@ -65,6 +93,7 @@ QEMU=${NMB_QEMU_SYSTEM:-qemu-system-mips}
 LOCK=${NMB_QEMU_LOCK:-$HOME/nmb-work/qemu.lock}
 command -v -- "$QEMU" >/dev/null || die "$QEMU is needed"
 [ -z "$ipk" ] || [ -f "$ipk" ] || die "--ipk $ipk is not a file"
+[ -z "$ipk" ] || { [ -f "$bin" ] && [ -f "$init" ]; } || die "--ipk needs --bin and --init (the files the guest must end up with)"
 [ "$ram" -le "$DEVICE_RAM" ] || printf 'qemu-system: warning: %s MiB is more than the device has (%s MiB)\n' "$ram" "$DEVICE_RAM" >&2
 own_work=0
 if [ -z "$work" ]; then
@@ -183,33 +212,152 @@ send_ipk() {
 	[ "$got" = "$want" ] || { echo "guest sha256 '$got', expected $want"; return 1; }
 }
 
-step_rss() {
+# guest_out NAME COMMAND: like guest, and sets 'out' to the console lines this command produced.
+guest_out() {
+	local start rc=0
+	start=$(wc -l <"$log")
+	guest "$1" "$2" || rc=$?
+	out=$(tail -n "+$((start + 1))" -- "$log" | tr -d '\r')
+	return "$rc"
+}
+
+# The guest lists every PID whose exe is GUEST_EXE as NMB-PID-<pid> (the marker is built by the
+# guest, so the echoed command line never matches ^NMB-PID-[0-9]+$).
+# shellcheck disable=SC2016 # expanded by the guest shell
+readonly LIST_PIDS='for p in /proc/[0-9]*; do [ "$(readlink $p/exe)" = '"$GUEST_EXE"' ] && echo NMB-PID-${p#/proc/}; done'
+
+# pids_in TEXT: the PIDs listed in TEXT, one per line.
+pids_in() {
+	grep -oE '^NMB-PID-[0-9]+$' <<<"$1" | cut -d- -f3 || true
+}
+
+# one_pid NAME COMMAND: runs COMMAND then LIST_PIDS; sets 'npid' when exactly one PID is listed.
+one_pid() {
+	local pids n
+	guest_out "$1" "$2; $LIST_PIDS" || true
+	pids=$(pids_in "$out")
+	n=$(grep -c . <<<"$pids" || true)
+	[ "$n" -eq 1 ] || { echo "$n processes with exe $GUEST_EXE: ${pids//$'\n'/ }"; return 1; }
+	npid=$pids
+	echo "nmbd pid $npid (by /proc/<pid>/exe)"
+}
+
+# place_state: the state opkg left, never its exit code (fault hunt: opkg exited 0 after damaging
+# its status file).
+place_state() {
+	local want_bin want_init got stanza use bad=0
+	want_bin=$(sha256sum -- "$bin" | cut -d' ' -f1)
+	want_init=$(sha256sum -- "$init" | cut -d' ' -f1)
+	guest_out place-opkg 'opkg install /tmp/nmb.ipk' || echo "opkg exit code $? (not used)"
+	guest_out place-sha "sha256sum $GUEST_EXE $GUEST_INIT" || true
+	got=$(grep -E "^[0-9a-f]{64}  $GUEST_EXE\$" <<<"$out" | cut -d' ' -f1 || true)
+	[ "$got" = "$want_bin" ] || { echo "guest $GUEST_EXE sha256 '$got', expected $want_bin"; bad=1; }
+	got=$(grep -E "^[0-9a-f]{64}  $GUEST_INIT\$" <<<"$out" | cut -d' ' -f1 || true)
+	[ "$got" = "$want_init" ] || { echo "guest $GUEST_INIT sha256 '$got', expected $want_init"; bad=1; }
+	guest_out place-user "grep -h '^nmb:' /etc/passwd /etc/group" || true
+	got=$(grep -E '^nmb:' <<<"$out" | grep -v grep || true)
+	[ "$got" = "$USER_LINES" ] || { printf 'guest nmb lines:\n%s\nexpected:\n%s\n' "$got" "$USER_LINES"; bad=1; }
+	guest_out place-status "sed -n '/^Package: nmbd\$/,/^\$/p' /usr/lib/opkg/status" || true
+	stanza=$(sed -n '/^Package: nmbd$/,/^$/p' <<<"$out")
+	if [ "$(grep -c '^Package: nmbd$' <<<"$stanza")" -ne 1 ] || ! grep -q '^Version: ' <<<"$stanza" ||
+		! grep -qx 'Status: install ok installed' <<<"$stanza"; then
+		printf 'status stanza of nmbd not present once and well-formed:\n%s\n' "$stanza"
+		bad=1
+	fi
+	guest_out place-df 'df /' || true
+	use=$(grep -oE '[0-9]+% /$' <<<"$out" | sed -n '$s/% \/$//p')
+	{ [ -n "$use" ] && [ "$use" -lt 100 ]; } || { echo "guest root use '${use:-none}%': full or unknown"; bad=1; }
+	[ "$bad" -eq 0 ] && echo 'placed: test vehicle only, judged by state'
+	return "$bad"
+}
+
+# jail_rows: every /proc/<pid>/status and task status of npid has JAIL_ROWS; the parent is ujail.
+jail_rows() {
+	local row n bad=0 ppexe
 	# shellcheck disable=SC2016 # expanded by the guest shell
-	guest rss 'for p in $(pidof nmbd); do grep "^VmRSS:" /proc/$p/status; done' || return 1
+	guest_out jail "for f in /proc/$npid/status /proc/$npid/task/*/status; do echo NMB-FILE; cat \$f; done; readlink /proc/\$(awk '/^PPid:/ {print \$2}' /proc/$npid/status)/exe | sed 's/^/NMB-PPEXE /'" || true
+	n=$(grep -c '^NMB-FILE$' <<<"$out" || true)
+	[ "$n" -ge 2 ] || { echo "status files read: $n (process and at least one thread expected)"; return 1; }
+	while IFS= read -r row; do
+		[ "$(grep -cxF -- "$row" <<<"$out")" -eq "$n" ] || { echo "not on all $n status files: ${row//$'\t'/ }"; bad=1; }
+	done <<<"$JAIL_ROWS"
+	ppexe=$(sed -n 's/^NMB-PPEXE //p' <<<"$out" | sed -n '$p')
+	[ "$ppexe" = "$GUEST_JAIL_EXE" ] || { echo "parent exe '$ppexe', expected $GUEST_JAIL_EXE"; bad=1; }
+	return "$bad"
+}
+
+limit_rows() {
+	local row bad=0
+	guest_out limits "cat /proc/$npid/limits" || true
+	while IFS= read -r row; do
+		grep -qE -- "$row" <<<"$out" || { echo "no limits row /$row/"; bad=1; }
+	done <<<"$LIMIT_ROWS"
+	echo 'data limit not set: not measured (brief RT-1043a3 8.1, U-8)'
+	return "$bad"
+}
+
+step_rss() {
+	guest_out rss "grep '^VmRSS:' /proc/$npid/status" || return 1
 	local kb
-	kb=$(tr -d '\r' <"$log" | grep -oE '^VmRSS:[[:space:]]+[0-9]+ kB' | grep -oE '[0-9]+' | sort -n | sed -n '$p')
+	kb=$(grep -oE '^VmRSS:[[:space:]]+[0-9]+ kB' <<<"$out" | sed -n '$p' | grep -oE '[0-9]+')
 	[ -n "$kb" ] || { echo 'no VmRSS line'; return 1; }
 	printf 'nmbd rss: %s kB\n' "$kb"
 }
 
-package_steps() {
+# respawn_kills: procd must start a new process after every one of RESPAWN_KILLS kills (one more
+# than the old limit of respawn 3600 5 5).
+respawn_kills() {
+	local i old
+	for i in $(seq "$RESPAWN_KILLS"); do
+		old=$npid
+		# shellcheck disable=SC2016 # expanded by the guest shell
+		one_pid "respawn$i" "kill -9 $old; n=0; while [ \$n -lt $RESPAWN_WAIT ]; do sleep 1; n=\$((n+1)); [ \"\$(readlink /proc/$old/exe)\" ] || for p in /proc/[0-9]*; do [ \"\$(readlink \$p/exe)\" = $GUEST_EXE ] && n=$RESPAWN_WAIT; done; done" >/dev/null ||
+			{ echo "kill $i: no single new process within $RESPAWN_WAIT s"; return 1; }
+		[ "$npid" != "$old" ] || { echo "kill $i: pid $old still there"; return 1; }
+		echo "kill $i: pid $old -> $npid"
+	done
+}
+
+# user_clash: with a foreign uid 372 the init script must refuse; passwd is restored afterwards.
+user_clash() {
+	local pids rc=0
+	guest_out clash "$GUEST_INIT stop; sleep 2; cp /etc/passwd /tmp/passwd.nmb; echo other:x:372:100::/:/bin/false >>/etc/passwd; $GUEST_INIT start; sleep 5; $LIST_PIDS; cp /tmp/passwd.nmb /etc/passwd" || true
+	pids=$(pids_in "$out")
+	[ -z "$pids" ] || { echo "the init script started nmbd with a foreign uid 372: ${pids//$'\n'/ }"; rc=1; }
+	grep -q 'refusing to start' <<<"$out" || { echo 'no refusal message on the console'; rc=1; }
+	[ "$rc" -eq 1 ] || echo 'foreign uid 372: refused, no process'
+	return "$rc"
+}
+
+# run_step NAME FUNCTION: runs FUNCTION and records the result; returns its code.
+run_step() {
 	local rc=0
-	send_ipk || rc=1
-	result system:ipk "$rc"
-	[ "$rc" -eq 0 ] || return 0
-	guest opkg 'opkg install /tmp/nmb.ipk' || rc=1
-	result system:opkg "$rc"
-	[ "$rc" -eq 0 ] || return 0
-	# shellcheck disable=SC2016 # expanded by the guest shell
-	guest procd "/etc/init.d/nmbd start && sleep 3 && a=\$(pidof nmbd) && sleep $STABLE_S && [ \"\$(pidof nmbd)\" = \"\$a\" ] && echo \"\$a\"" || rc=1
-	result system:procd "$rc"
-	[ "$rc" -eq 0 ] || return 0
-	step_rss || rc=1
-	result system:rss "$rc"
-	rc=0
+	"$2" || rc=1
+	result "$1" "$rc"
+	return "$rc"
+}
+
+package_steps() {
+	local npid='' out=''
+	run_step system:ipk send_ipk || return 0
+	run_step system:place place_state || return 0
+	start_one() {
+		local first
+		one_pid procd "$GUEST_INIT start; sleep 10" || return 1
+		first=$npid
+		one_pid procd-stable "sleep $STABLE_S" >/dev/null || { echo "second look after $STABLE_S s failed"; return 1; }
+		[ "$npid" = "$first" ] || { echo "pid $first changed to $npid within $STABLE_S s (respawning)"; return 1; }
+		echo "nmbd pid $npid stable for $STABLE_S s"
+	}
+	run_step system:procd start_one || return 0
+	run_step system:jail jail_rows || true
+	run_step system:limits limit_rows || true
+	run_step system:rss step_rss || true
 	# restart, not reload: reload exits 1 when fw4 is not loaded yet (RT-1043c2, the malta guest)
-	guest fw 'fw4 restart && nft list ruleset | grep -q nmb' || rc=1
-	result system:fw "$rc"
+	fw_include() { guest fw 'fw4 restart && nft list ruleset | grep -q nmb'; }
+	run_step system:fw fw_include || true
+	run_step system:respawn respawn_kills || true
+	run_step system:user-clash user_clash || true
 }
 
 rc=0

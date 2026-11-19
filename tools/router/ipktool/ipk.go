@@ -24,6 +24,9 @@ var (
 )
 
 const (
+	// Control fields without personal data (brief RT-1043a3 8.4): the project, not a person.
+	pkgMaintainer = "NetworkMeasureBox contributors"
+	pkgLicense    = "MIT"
 	debianBinary  = "2.0\n"
 	maxFileBytes  = 16 << 20 // no file of this package is near this; a larger one is a mistake
 	maxDescLength = 200
@@ -80,6 +83,7 @@ func (m Meta) controlText(installed int64) string {
 	if m.RequireUser != "" {
 		fmt.Fprintf(&b, "Require-User: %s\n", m.RequireUser)
 	}
+	fmt.Fprintf(&b, "Maintainer: %s\nLicense: %s\n", pkgMaintainer, pkgLicense)
 	fmt.Fprintf(&b, "Source: NetworkMeasureBox\nSection: net\nArchitecture: %s\nInstalled-Size: %d\nDescription: %s\n",
 		m.Arch, installed, m.Description)
 	return b.String()

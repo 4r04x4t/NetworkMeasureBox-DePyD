@@ -39,7 +39,7 @@ Exit status: 0 for --help and --version, 2 for any other use,
 `
 
 func main() {
-	applyProfile(os.Getenv, runtime.GOMAXPROCS, debug.SetMemoryLimit, os.Stderr)
+	applyProfile(os.Getenv, runtime.GOMAXPROCS, debug.SetMemoryLimit, debug.SetGCPercent, os.Stderr)
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, debug.ReadBuildInfo))
 }
 

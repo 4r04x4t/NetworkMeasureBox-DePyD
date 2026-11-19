@@ -61,7 +61,7 @@ cp -- "$HERE/files/etc/init.d/nmbd" "$tmp/init"
 # shellcheck disable=SC2016 # sed text: $RUNDIR is expanded by the init script, not here
 sed 's/^\trundir_ready || return 1$/\tmkdir -p "$RUNDIR"; chown nmb:nmb "$RUNDIR"; chmod 0750 "$RUNDIR"/' \
 	"$tmp/init" >"$tmp/init-nosym"
-sed 's/respawn 3600 5 5/respawn 0 0 0/' "$tmp/init" >"$tmp/init-bad"
+sed 's/respawn 3600 30 0/respawn 3600 5 5/' "$tmp/init" >"$tmp/init-bad"
 
 expect user-rootfs-needs-loader 1 'has no lib/ld-musl-mips-sf.so.1' \
 	"$USER_SH" --rootfs "$tmp" --bin "$tmp/nmbd" --work "$tmp/w1"
@@ -86,8 +86,51 @@ expect user-init-symlink-refused 0 'planted symlink at the run folder refused' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6l"
 expect user-init-symlink-followed-fails 1 'was not refused' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-nosym" --work "$tmp/w6n"
-expect user-init-differs 1 'user:init	FAILED' \
+expect user-init-differs 1 '^-procd_set_param respawn 3600 30 0' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-bad" --work "$tmp/w7"
+
+# RT-1043a3 A3-R01: each namespace word put back into the jail, and each dropped parameter put
+# back, fails user:init (the want-file is replaced by the record itself, so only the word check
+# can catch it).
+init_case() {
+	local name=$1 expr=$2 pat=$3
+	sed "$expr" "$tmp/init" >"$tmp/init-$name"
+	run_rec "$tmp/init-$name" "$tmp/want-$name"
+	expect "user-init-$name" 1 "$pat" env NMB_QEMU_INIT_WANT="$tmp/want-$name" \
+		"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-$name" --work "$tmp/wi-$name"
+}
+# run_rec INIT OUT: the shim's record of INIT (with good id fixtures), as the want-file of a case.
+run_rec() {
+	local e="$tmp/etc-rec"
+	mkdir -p -- "$e"
+	printf 'nmb:x:372:372:nmb:/var/run/nmb:/bin/false\n' >"$e/passwd"
+	printf 'nmb:x:372:\n' >"$e/group"
+	NMB_SHIM_RUNDIR="$tmp/rec-rundir" NMB_SHIM_ETC=$e bash "$HERE/qemu-init-shim.sh" "$1" 2>&1 |
+		sed "s|$tmp/rec-rundir|/tmp/nmb|g" >"$2" || true
+}
+for w in log procfs sysfs ubus ronly netns userns cgroupsns; do
+	init_case "ns-$w" "s/procd_add_jail nmbd-jail requirejail/procd_add_jail nmbd-jail $w requirejail/" "namespace option '$w'"
+done
+init_case mount-back 's|^\tprocd_add_jail nmbd-jail requirejail$|&\n\tprocd_add_jail_mount /etc/passwd|' 'dropped parameter'
+init_case seccomp-back 's|^\tprocd_set_param no_new_privs 1$|&\n\tprocd_set_param seccomp /etc/seccomp/nmbd.json|' 'dropped parameter'
+init_case env-back 's|^\tprocd_set_param no_new_privs 1$|&\n\tprocd_set_param env GOGC=50|' 'dropped parameter'
+# A3-R02: each required line removed in turn; the jail renamed back to nmbd.
+init_case no-user '/^\tprocd_set_param user nmb$/d' 'required line missing: procd_set_param user nmb'
+init_case no-group '/^\tprocd_set_param group nmb$/d' 'required line missing: procd_set_param group nmb'
+init_case no-nnp '/^\tprocd_set_param no_new_privs 1$/d' 'required line missing: procd_set_param no_new_privs'
+init_case no-caps '/^\tprocd_set_param capabilities /d' 'required line missing: procd_set_param capabilities'
+init_case no-requirejail 's/nmbd-jail requirejail/nmbd-jail/' 'required line missing: procd_add_jail'
+init_case jail-named-nmbd 's/nmbd-jail requirejail/nmbd requirejail/' 'required line missing: procd_add_jail'
+# A3-R29: start_service refuses the bad id fixtures; with the check removed it does not.
+expect user-init-ids-refused 0 "id fixture 'missing' refused" \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/wid"
+sed 's/^\tids_ok || return 1$/\t:/' "$tmp/init" >"$tmp/init-noids"
+expect user-init-ids-check-removed 1 "id fixture 'uid' not refused" \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-noids" --work "$tmp/wid2"
+# A3-R22, A3-R30: the old respawn and START are caught by the want-file.
+sed 's/^START=99$/START=95/' "$tmp/init" >"$tmp/init-start95"
+expect user-init-start-95 1 '^-USE_PROCD=1 START=99' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-start95" --work "$tmp/w7s"
 
 mkdir -p -- "$tmp/tests-mixed" "$tmp/tests-nr" "$tmp/src/internal"
 cp -- "$tmp/tests-bad/nmb_internal_clock.test" "$tmp/tests-mixed/"
@@ -123,26 +166,61 @@ expect system-hang-stopped-by-pid 1 'system:boot	FAILED' \
 	timeout 30 env FAKE_MODE=hang "$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 3 --work "$tmp/s6"
 ipk="$tmp/nmbd.ipk"
 head -c 3000 /dev/urandom >"$ipk"
-expect system-ipk-opkg-procd-rss-fw 0 'nmbd rss: 4321 kB' \
-	"$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s8"
+export FAKE_BIN="$tmp/nmbd" FAKE_INIT="$tmp/init"
+pkg=(--ipk "$ipk" --bin "$tmp/nmbd" --init "$tmp/init")
+expect system-ipk-needs-bin-init 2 'needs --bin and --init' \
+	"$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s8u"
+expect system-ipk-place-procd-rss-fw 0 'nmbd rss: 4321 kB' \
+	"$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s8"
 expect system-fw-step 0 'system:fw	ok' \
-	"$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s9"
-expect system-opkg-failure-seen 1 'system:opkg	FAILED' \
-	env FAKE_FAIL=opkg "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s10"
+	"$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s9"
+# RT-1043a3 A3-R33: system:place is judged by state; opkg's exit code is neither trusted nor needed.
+expect system-place-opkg-rc-ignored 0 'opkg exit code 1 \(not used\)' \
+	env FAKE_FAIL=place-opkg "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s10"
+expect system-place-label 0 'test vehicle only' \
+	"$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s10l"
+for f in sha user stanza full; do
+	expect "system-place-$f-seen" 1 'system:place	FAILED' \
+		env FAKE_PLACE=$f "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s10$f"
+done
 expect system-fw-failure-seen 1 'system:fw	FAILED' \
-	env FAKE_FAIL=fw "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s11"
+	env FAKE_FAIL=fw "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s11"
 expect system-fw-include-missing-seen 1 'system:fw	FAILED' \
-	env FAKE_FW_INCLUDE=missing "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s14"
-expect system-procd-failure-seen 1 'system:procd	FAILED' \
-	env FAKE_FAIL=procd "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s12"
+	env FAKE_FW_INCLUDE=missing "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s14"
 expect system-ipk-corrupt-seen 1 'system:ipk	FAILED' \
-	env FAKE_CORRUPT=1 "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s13"
+	env FAKE_CORRUPT=1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s13"
+# A3-R05: the process is chosen by /proc/<pid>/exe; two matches fail.
+expect system-procd-one-pid 0 'nmbd pid 1234 \(by /proc/<pid>/exe\)' \
+	"$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s12"
+expect system-procd-two-pids-fail 1 '2 processes with exe /usr/sbin/nmbd' \
+	env FAKE_PIDS=2 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s12b"
+# A3-R02..R04 (fake guest): each row of system:jail.
+expect system-jail-ok 0 'system:jail	ok' \
+	"$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/sj"
+for f in uid0:Uid groups:Groups cap:CapInh nnp:NoNewPrivs seccomp:Seccomp thread:CapInh ppid:'parent exe'; do
+	expect "system-jail-${f%%:*}-seen" 1 "${f#*:}" \
+		env FAKE_JAIL="${f%%:*}" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/sj${f%%:*}"
+done
+# A3-R24, A3-R22, A3-R29 (fake guest).
+expect system-limits-ok 0 'system:limits	ok' \
+	"$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/sl"
+expect system-limits-nofile-seen 1 'no limits row /\^Max open files' \
+	env FAKE_LIMITS=nofile "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/sl2"
+expect system-respawn-seven 0 'kill 7: pid 1240 -> 1241' \
+	"$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/sr"
+expect system-respawn-stop-seen 1 'kill 7: no single new process' \
+	env FAKE_RESPAWN=stop "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/sr2"
+expect system-user-clash-refused 0 'foreign uid 372: refused, no process' \
+	"$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/su"
+expect system-user-clash-start-seen 1 'started nmbd with a foreign uid 372' \
+	env FAKE_CLASH=starts "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/su2"
 
 # RT-1043c2 fixes (found by the first real guest run, docs/briefs/RT-1043c2-notes.md)
 expect system-panic-ends-wait 1 'guest halted: Kernel panic' \
 	timeout 30 env FAKE_MODE=panic "$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 120 --work "$tmp/s15"
 head -c 1000 /dev/urandom >"$tmp/odd.ipk"
-FAKE_ARGS_OUT="$tmp/args2" "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$tmp/odd.ipk" --timeout 20 \
+FAKE_ARGS_OUT="$tmp/args2" "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$tmp/odd.ipk" --bin "$tmp/nmbd" --init "$tmp/init" \
+	--timeout 20 \
 	--work "$tmp/s16" >"$tmp/s16.out" 2>&1 || true
 expect system-ipk-by-disk 0 '^file=.*/ipk\.img,format=raw,if=ide,index=0,media=disk,snapshot=on$' \
 	grep -A1 -x -- '-drive' "$tmp/args2"
@@ -150,12 +228,14 @@ expect system-ipk-disk-padded-size-kept 0 'system:ipk	ok' cat "$tmp/s16.out"
 expect system-ipk-disk-sector-multiple 0 '^1024$' stat -c %s -- "$tmp/s16/ipk.img"
 
 expect system-procd-respawn-seen 1 'system:procd	FAILED' \
-	env FAKE_PROCD=respawn "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s17"
-expect system-rss-several-pids 0 'nmbd rss: 4321 kB' \
-	env FAKE_PIDS='1156 1179 1180' "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s18"
+	env FAKE_PROCD=respawn "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s17"
+# several PIDs named nmbd (RT-1043c2) cannot reach rss any more: the PID is found by exe, and
+# more than one is a procd failure (system-procd-two-pids-fail)
+expect system-procd-stable 0 'nmbd pid 1234 stable for 6 s' \
+	"$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s18"
 
 expect system-fw-not-loaded-at-boot 0 'system:fw	ok' \
-	env FAKE_FW_LOADED=no "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s19"
+	env FAKE_FW_LOADED=no "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s19"
 
 # kill_case: the runner is SIGKILLed (no trap runs) while its guest hangs; the lock must stay held
 # while that orphan guest lives, and be free once this test stops the guest by its PID.

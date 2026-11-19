@@ -8,10 +8,16 @@
 # FAKE_FW_INCLUDE=missing: fw4 loads a ruleset without the nmb table (include not loaded).
 # FAKE_MODE=panic: the kernel panics and the fake stays up halted, as QEMU does with -no-reboot.
 # The package comes as -drive file=IMG (raw IDE disk); 'head -c N /dev/sda' reads its first N bytes.
-# FAKE_PROCD=respawn: the nmbd PIDs change between the two looks (procd respawning a failing jail).
-# FAKE_PIDS="A B ...": the nmbd PIDs (default 1234); VmRSS is 4321 kB for the last and 1000 for the rest.
+# FAKE_PROCD=respawn: the nmbd PID changes between the two looks after start (procd respawning a
+# failing jail).
 # FAKE_FW_LOADED=no: fw4 is not loaded at boot; 'fw4 reload' exits 1, 'fw4 restart' loads it.
 # FAKE_CORRUPT=1: the received package loses its last byte (a damaged transfer).
+# Package RT-1043a3: the guest's /proc is simulated for one nmbd (pid from 1234, one more after
+# every 'kill -9'): FAKE_BIN and FAKE_INIT are the files the placed package holds (their SHA-256 is
+# printed). Planted faults: FAKE_PLACE=sha|user|stanza|full (opkg still exits 0);
+# FAKE_PIDS=2 (two processes with the nmbd exe); FAKE_JAIL=uid0|groups|cap|nnp|seccomp|ppid|thread;
+# FAKE_LIMITS=nofile; FAKE_RESPAWN=stop (no new process after the sixth kill);
+# FAKE_CLASH=starts (the init script starts nmbd despite a foreign uid 372).
 # A marked command the fake does not know exactly exits 127, as an unknown command would.
 set -euo pipefail
 [ -z "${FAKE_ARGS_OUT:-}" ] || printf '%s\n' "$@" >"$FAKE_ARGS_OUT"
@@ -32,7 +38,30 @@ fi
 guestfs=$(mktemp -d)
 trap 'rm -rf -- "$guestfs"' EXIT
 echo 'Please press Enter to activate this console.'
-heredoc=''
+heredoc='' pid=1234 kills=0 running=1
+
+# status_file: /proc/<pid>/status of the fake nmbd (or of one of its threads).
+status_file() {
+	local uid=372 groups=372 cap=0000000000002000 nnp=1 sec=0
+	case "${FAKE_JAIL:-}" in
+	uid0) uid=0 ;;
+	groups) groups='372 0' ;;
+	cap) cap=0000000000003000 ;;
+	nnp) nnp=0 ;;
+	seccomp) sec=2 ;;
+	esac
+	[ "${FAKE_JAIL:-}:$1" != thread:task ] || cap=0000000000000000
+	printf 'Name:\tnmbd\nPPid:\t900\nUid:\t%s\t%s\t%s\t%s\nGid:\t372\t372\t372\t372\nGroups:\t%s\n' "$uid" "$uid" "$uid" "$uid" "$groups"
+	printf 'VmRSS:\t    4321 kB\n'
+	printf 'CapInh:\t%s\nCapPrm:\t%s\nCapEff:\t%s\nCapBnd:\t%s\nCapAmb:\t%s\nNoNewPrivs:\t%s\nSeccomp:\t%s\n' \
+		"$cap" "$cap" "$cap" "$cap" "$cap" "$nnp" "$sec"
+}
+
+list_pids() {
+	[ "$running" -eq 1 ] || return 0
+	echo "NMB-PID-$pid"
+	[ "${FAKE_PIDS:-1}" != 2 ] || echo "NMB-PID-$((pid + 1))"
+}
 while IFS= read -r line; do
 	if [ -n "$heredoc" ]; then
 		if [ "$line" = NMBEOF ]; then
@@ -64,17 +93,59 @@ while IFS= read -r line; do
 		echo 'Mem:          27216       14820        6604          60        5792        9800'
 		;;
 	grep*meminfo) printf 'MemTotal:          27216 kB\nMemAvailable:       9800 kB\n' ;;
-	sha256sum*) (cd "$guestfs" && sha256sum nmb.ipk) | sed 's|  nmb.ipk|  /tmp/nmb.ipk|' || rc=1 ;;
-	opkg*) [ -s "$guestfs/nmb.ipk" ] && echo 'Installing nmbd (fake) to root...' || rc=255 ;;
-	'/etc/init.d/nmbd start && sleep 3 && '*'; echo NMB-RC-'*)
-		# A respawning jail has PIDs at any one look; only a second look finds them changed.
-		if [ "${FAKE_PROCD:-}" = respawn ] && [[ "$line" == *'= "$a" ]'* ]]; then rc=1; else echo "${FAKE_PIDS:-1234}"; fi
+	'sha256sum /tmp/nmb.ipk'*) (cd "$guestfs" && sha256sum nmb.ipk) | sed 's|  nmb.ipk|  /tmp/nmb.ipk|' || rc=1 ;;
+	'opkg install /tmp/nmb.ipk; echo NMB-RC-'*)
+		# the exit code is what the fault hunt saw: 0 whatever happened (FAKE_FAIL=place-opkg: 1)
+		[ -s "$guestfs/nmb.ipk" ] && echo 'Installing nmbd (fake) to root...'
 		;;
-	'for p in $(pidof nmbd); do grep "^VmRSS:" /proc/$p/status; done; echo NMB-RC-'*)
-		# shellcheck disable=SC2086 # the PID list is split on purpose
-		set -- ${FAKE_PIDS:-1234}
-		while [ "$#" -gt 1 ]; do echo 'VmRSS:	    1000 kB'; shift; done
-		echo 'VmRSS:	    4321 kB'
+	'sha256sum /usr/sbin/nmbd /etc/init.d/nmbd; echo NMB-RC-'*)
+		b=$(sha256sum <"${FAKE_BIN:?}" | cut -d' ' -f1)
+		[ "${FAKE_PLACE:-}" != sha ] || b=$(printf '%064d' 1)
+		printf '%s  /usr/sbin/nmbd\n%s  /etc/init.d/nmbd\n' "$b" "$(sha256sum <"${FAKE_INIT:?}" | cut -d' ' -f1)"
+		;;
+	"grep -h '^nmb:' /etc/passwd /etc/group; echo NMB-RC-"*)
+		echo 'nmb:x:372:372:nmb:/var/run/nmb:/bin/false'
+		[ "${FAKE_PLACE:-}" = user ] || echo 'nmb:x:372:nmb'
+		;;
+	"sed -n '/^Package: nmbd\$/,/^\$/p' /usr/lib/opkg/status; echo NMB-RC-"*)
+		printf 'Package: nmbd\nVersion: 0.0.0~20261119083000.g6c21c6fc4bc7\n'
+		[ "${FAKE_PLACE:-}" = stanza ] || printf 'Status: install ok installed\n'
+		printf '\n'
+		;;
+	'df /; echo NMB-RC-'*)
+		echo 'Filesystem           1K-blocks      Used Available Use% Mounted on'
+		u=41; [ "${FAKE_PLACE:-}" != full ] || u=100
+		echo "tmpfs                    13608      5579      8029  $u% /"
+		;;
+	'/etc/init.d/nmbd start; sleep 10; for p in /proc/'*) list_pids ;;
+	'sleep '*'; for p in /proc/'*)
+		# the second look after start: a respawning jail has a new PID by then
+		[ "${FAKE_PROCD:-}" != respawn ] || pid=$((pid + 1))
+		list_pids
+		;;
+	'for f in /proc/'*'/status /proc/'*)
+		printf 'NMB-FILE\n'; status_file main
+		printf 'NMB-FILE\n'; status_file task
+		pp=/sbin/ujail; [ "${FAKE_JAIL:-}" != ppid ] || pp=/sbin/procd
+		echo "NMB-PPEXE $pp"
+		;;
+	'cat /proc/'*'/limits; echo NMB-RC-'*)
+		of=64; [ "${FAKE_LIMITS:-}" != nofile ] || of=1024
+		printf 'Limit                     Soft Limit           Hard Limit           Units\n'
+		printf 'Max file size             1048576              1048576              bytes\n'
+		printf 'Max core file size        0                    0                    bytes\n'
+		printf 'Max open files            %-20s %-20s files\n' "$of" "$of"
+		;;
+	"grep '^VmRSS:' /proc/"*) echo 'VmRSS:	    4321 kB' ;;
+	'kill -9 '*)
+		kills=$((kills + 1)) pid=$((pid + 1))
+		if [ "${FAKE_RESPAWN:-}" = stop ] && [ "$kills" -gt 6 ]; then running=0; fi
+		list_pids
+		;;
+	'/etc/init.d/nmbd stop; '*)
+		if [ "${FAKE_CLASH:-}" = starts ]; then list_pids; else
+			echo 'nmbd: user and group nmb must be 372 and the only names with that id; refusing to start'
+		fi
 		;;
 	'fw4 reload && nft list ruleset | grep -q nmb; echo NMB-RC-'*)
 		if [ "${FAKE_FW_LOADED:-}" = no ]; then echo 'The fw4 firewall does not appear to be loaded.'; rc=1; fi
@@ -89,7 +160,7 @@ while IFS= read -r line; do
 	poweroff) echo 'reboot: Power down'; exit 0 ;;
 	*) rc=127 ;;
 	esac
-	if [[ "$line" =~ echo\ NMB-RC-([a-z]+)- ]]; then
+	if [[ "$line" =~ echo\ NMB-RC-([a-z0-9-]+)-\$\(\( ]]; then
 		[ "${FAKE_FAIL:-}" != "${BASH_REMATCH[1]}" ] || rc=1
 		echo "NMB-RC-${BASH_REMATCH[1]}-$rc"
 	fi

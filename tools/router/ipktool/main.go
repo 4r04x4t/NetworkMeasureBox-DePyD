@@ -5,6 +5,7 @@
 //	ipktool build  -bin FILE -files DIR -control DIR -version V -arch A -mtime UNIX -out DIR
 //	ipktool sign   -key SECRETKEY -in FILE -out SIGFILE
 //	ipktool verify -pub PUBLICKEY -in FILE -sig SIGFILE
+//	ipktool version -time UNIX -hash HEX
 package main
 
 import (
@@ -25,7 +26,7 @@ const (
 	binPath    = "/usr/sbin/nmbd"
 	pkgName    = "nmbd"
 	pkgUser    = "nmb=372:nmb=372"
-	pkgDepends = "libc, procd-ujail, procd-seccomp"
+	pkgDepends = "libc, procd-ujail" // no procd-seccomp: nmbd installs its own filter (RT-1043a3 B2)
 	pkgDesc    = "NetworkMeasureBox measuring probe (Go test vehicle, RT-1043a)"
 )
 
@@ -35,10 +36,10 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: ipktool build|sign|verify [flags]")
+		fmt.Fprintln(stderr, "usage: ipktool build|sign|verify|version [flags]")
 		return exitUsage
 	}
-	cmds := map[string]func([]string, io.Writer) error{"build": cmdBuild, "sign": cmdSign, "verify": cmdVerify}
+	cmds := map[string]func([]string, io.Writer) error{"build": cmdBuild, "sign": cmdSign, "verify": cmdVerify, "version": cmdVersion}
 	cmd, ok := cmds[args[0]]
 	if !ok {
 		fmt.Fprintf(stderr, "ipktool: unknown command %q\n", args[0])

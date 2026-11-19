@@ -83,10 +83,15 @@ func checkData(t *testing.T, inner map[string]*tar.Header) {
 func checkControl(t *testing.T, ctl map[string]*tar.Header) {
 	t.Helper()
 	c := ctl["./control"].PAXRecords["body"]
-	for _, want := range []string{"Package: nmbd\n", "Architecture: mips_24kc\n", "Require-User: nmb=372:nmb=372\n", "Installed-Size: 12\n"} {
+	for _, want := range []string{"Package: nmbd\n", "Architecture: mips_24kc\n", "Require-User: nmb=372:nmb=372\n", "Installed-Size: 12\n",
+		"Maintainer: NetworkMeasureBox contributors\n", "License: MIT\n"} {
 		if !strings.Contains(c, want) {
 			t.Fatalf("control lacks %q:\n%s", want, c)
 		}
+	}
+	// RT-1043a3 A3-R34: no personal data (no mail address or person in angle brackets).
+	if strings.ContainsAny(c, "@<>") {
+		t.Fatalf("control has an address-like field:\n%s", c)
 	}
 	if ctl["./postinst"] == nil || ctl["./postinst"].Mode != 0o755 {
 		t.Fatal("postinst missing or not executable")
