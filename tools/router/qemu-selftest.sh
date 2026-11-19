@@ -45,12 +45,22 @@ mkbin() {
 	printf '#!/bin/sh\n%s\n' "$2" >"$1"
 	chmod +x "$1"
 }
-mkbin "$tmp/nmbd" 'printf "arch: mips\ngomips: softfloat\n"'
+# shellcheck disable=SC2016 # the fakes' $1 is expanded by the fake, not here
+# The fake nmbd answers --version and, like today's nmbd, refuses any other flag with exit 2.
+mkbin "$tmp/nmbd" 'case "$1" in --version) printf "arch: mips\ngomips: softfloat\n" ;; *) echo "nmbd: flag provided but not defined: $1" >&2; exit 2 ;; esac'
+# shellcheck disable=SC2016 # expanded by the fake
+mkbin "$tmp/nmbd-daemon" 'case "$1" in --version) printf "arch: mips\ngomips: softfloat\n" ;; --daemon) exit 0 ;; *) exit 2 ;; esac'
 mkbin "$tmp/nmbd-le" 'printf "arch: mipsle\ngomips: softfloat\n"'
 mkdir -p -- "$tmp/tests-ok" "$tmp/tests-bad"
 mkbin "$tmp/tests-ok/nmb_internal_clock.test" 'exit 0'
 mkbin "$tmp/tests-bad/nmb_internal_clock.test" 'echo "--- FAIL: TestX"; exit 1'
-cp -- "$HERE/qemu-init.fixture" "$tmp/init"
+# The merged package file itself (no copy that could drift from it).
+cp -- "$HERE/files/etc/init.d/nmbd" "$tmp/init"
+# Planted fault of the init script: the run folder made as before RT-1043a2 (mkdir -p, chown
+# that follows a symlink).
+# shellcheck disable=SC2016 # sed text: $RUNDIR is expanded by the init script, not here
+sed 's/^\trundir_ready || return 1$/\tmkdir -p "$RUNDIR"; chown nmb:nmb "$RUNDIR"; chmod 0750 "$RUNDIR"/' \
+	"$tmp/init" >"$tmp/init-nosym"
 sed 's/respawn 3600 5 5/respawn 0 0 0/' "$tmp/init" >"$tmp/init-bad"
 
 expect user-rootfs-needs-loader 1 'has no lib/ld-musl-mips-sf.so.1' \
@@ -65,6 +75,17 @@ expect user-tests-fail 1 'FAIL	nmb_internal_clock	rc 1' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --tests "$tmp/tests-bad" --work "$tmp/w5"
 expect user-init-matches 0 'user:init	ok' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6"
+expect user-init-xfail-daemon 0 'not run/expected: --daemon waits for RT-1043b' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6x"
+: >"$tmp/xfail-empty"
+expect user-init-refused-flag-fails 1 'nmbd refuses the recorded arguments: --daemon' \
+	env NMB_QEMU_XFAIL="$tmp/xfail-empty" "$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6e"
+expect user-init-stale-xfail-fails 1 'still lists it' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-daemon" --init "$tmp/init" --work "$tmp/w6s"
+expect user-init-symlink-refused 0 'planted symlink at the run folder refused' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6l"
+expect user-init-symlink-followed-fails 1 'was not refused' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-nosym" --work "$tmp/w6n"
 expect user-init-differs 1 'user:init	FAILED' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-bad" --work "$tmp/w7"
 

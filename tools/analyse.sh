@@ -79,6 +79,8 @@ step_cleancode() {
 step_shellcheck() {
 	local -a files
 	nmb_file_array files '*.sh'
+	# the QEMU runners of RT-1043c must be in the list (RT-1043a2)
+	[[ " ${files[*]} " == *" tools/router/qemu-user.sh "* ]] || { echo 'shellcheck: tools/router/qemu*.sh not listed'; return 1; }
 	shellcheck --version | sed -n 2p
 	shellcheck -x --severity=style -- "${files[@]}"
 }

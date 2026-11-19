@@ -4,6 +4,8 @@
 # that would change the host (mkdir, chown, chmod run as the PC user, outside any rootfs), calls
 # start_service and prints one line per recorded call. procd itself (ubus) does not run in user mode.
 # Usage: busybox sh qemu-init-shim.sh INITSCRIPT
+# Environment: NMB_SHIM_RUNDIR replaces the script's RUNDIR (a path in the runner's work folder, so
+# the real checks on it, [ -L ] and ls -ld, never look at the PC's own /tmp).
 # busybox ash of OpenWrt 22.03.7 has pipefail (the self-test runs this file in bash).
 set -euo pipefail
 [ "$#" -eq 1 ] || { echo 'usage: qemu-init-shim.sh INITSCRIPT' >&2; exit 2; }
@@ -20,5 +22,7 @@ procd_add_jail_mount() { rec "procd_add_jail_mount $*"; }
 procd_add_jail_mount_rw() { rec "procd_add_jail_mount_rw $*"; }
 # shellcheck disable=SC1090 # the init script under test is given at run time
 . "$1"
+# shellcheck disable=SC2034 # read by the sourced init script
+[ -z "${NMB_SHIM_RUNDIR:-}" ] || RUNDIR=$NMB_SHIM_RUNDIR
 rec "USE_PROCD=${USE_PROCD:-} START=${START:-} STOP=${STOP:-} PROG=${PROG:-}"
 start_service

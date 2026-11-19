@@ -2,10 +2,18 @@
 
 package main
 
+import (
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+)
+
 // The router profile (package RT-1043a, brief RT-1043 5.2): the Go build for the 32 MiB
-// TL-WR1043ND v1 runs with one P and a 5 MiB soft memory limit unless the environment sets
-// GOMAXPROCS or GOMEMLIMIT itself. Only the modules of the brief's 3.4 set are linked into
-// this build; files that need net/http or TLS carry //go:build !router.
+// TL-WR1043ND v1 runs with one P and a 5 MiB soft memory limit unless the environment sets a
+// valid GOMAXPROCS or GOMEMLIMIT itself. An invalid value does not drop the router limit: the
+// router value is applied and a warning written (package RT-1043a2). Only the modules of the
+// brief's 3.4 set are linked into this build; files that need net/http or TLS carry //go:build !router.
 
 const (
 	profileName        = "router"
@@ -14,12 +22,42 @@ const (
 )
 
 // applyProfile sets the router limits through the given setters; getenv decides whether the
-// environment already chose a value (an explicit setting always wins).
-func applyProfile(getenv func(string) string, setProcs func(int) int, setLimit func(int64) int64) {
-	if getenv("GOMAXPROCS") == "" {
+// environment already chose a valid value (a valid explicit setting always wins).
+func applyProfile(getenv func(string) string, setProcs func(int) int, setLimit func(int64) int64, warn io.Writer) {
+	if v := getenv("GOMAXPROCS"); !validMaxProcs(v) {
+		warnInvalid(warn, "GOMAXPROCS", v, strconv.Itoa(routerMaxProcs))
 		setProcs(routerMaxProcs)
 	}
-	if getenv("GOMEMLIMIT") == "" {
+	if v := getenv("GOMEMLIMIT"); !validMemLimit(v) {
+		warnInvalid(warn, "GOMEMLIMIT", v, strconv.Itoa(routerMemoryLimitB)+"B")
 		setLimit(routerMemoryLimitB)
 	}
+}
+
+// warnInvalid reports a set but unusable value; an unset one is the normal case and silent.
+func warnInvalid(warn io.Writer, name, value, used string) {
+	if value == "" {
+		return
+	}
+	_, _ = fmt.Fprintf(warn, "nmbd: %s=%q is not valid; using the router value %s\n", name, value, used)
+}
+
+func validMaxProcs(v string) bool {
+	n, err := strconv.Atoi(v)
+	return err == nil && n > 0
+}
+
+func validMemLimit(v string) bool {
+	if v == "off" {
+		return true
+	}
+	// the unit suffixes the Go runtime accepts in GOMEMLIMIT (longest first)
+	for _, s := range []string{"KiB", "MiB", "GiB", "TiB", "B"} {
+		if strings.HasSuffix(v, s) {
+			v = strings.TrimSuffix(v, s)
+			break
+		}
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	return err == nil && n >= 0
 }

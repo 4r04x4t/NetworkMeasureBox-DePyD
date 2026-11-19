@@ -137,10 +137,20 @@ func withDesc(v string) Meta { m := testMeta; m.Description = v; return m }
 func withDepends(v string) Meta { m := testMeta; m.Depends = v; return m }
 
 // parentDirs ends on a relative path too (it used to loop for ever on one).
+// parentDirsDeadline bounds parentDirs on relative paths: a loop that never reaches "." or "/"
+// fails the test with a message instead of hanging until the go test timeout.
+const parentDirsDeadline = 5 * time.Second
+
 func TestParentDirsRelative(t *testing.T) {
-	got := parentDirs([]File{{Path: "a/b/c"}, {Path: "/x/y"}})
-	if strings.Join(got, ",") != "/x,a,a/b" {
-		t.Fatalf("parentDirs: %v", got)
+	done := make(chan []string, 1)
+	go func() { done <- parentDirs([]File{{Path: "a/b/c"}, {Path: "/x/y"}}) }()
+	select {
+	case got := <-done:
+		if strings.Join(got, ",") != "/x,a,a/b" {
+			t.Fatalf("parentDirs: %v", got)
+		}
+	case <-time.After(parentDirsDeadline):
+		t.Fatalf("parentDirs did not return within %s for a relative path (loop does not end at \".\")", parentDirsDeadline)
 	}
 }
 

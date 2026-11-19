@@ -46,6 +46,8 @@ if [ -n "${NMB_ROUTER_ROOTFS:-}" ]; then
 else
 	script router/build.sh
 fi
+# RT-1043c/RT-1043a2: the QEMU runners against fakes (hermetic; init script, flags, symlink case).
+script router/qemu-selftest.sh
 script analyse.sh
 script test.sh
 script fuzz.sh

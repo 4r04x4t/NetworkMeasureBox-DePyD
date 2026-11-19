@@ -263,3 +263,9 @@ Waiting: the rest of M, N, R, S, U, P.
   - the gate runs router/qemu-selftest.sh;
   - shellcheck asserts that the qemu scripts are covered.
   Every fix was planted and caught. Open: a narrow window between the check and chmod (a fresh folder under /var/run would close it); the "folder exists, owned by nmb" path is untested. Review round 1 (three lenses) has started.
+- 2026-11-19: RT-1043a2 review round 1 (three lenses) PASS, no blocking finding. RT-1043a2 accepted and squash-merged (17 files; gate exit 0 at a1f1963). Citation check: 1 hit, added to the pre-push cleanup. Minors to carry into RT-1043a3:
+  - M1: a check-then-chmod window that only nmb code outside the jail could use;
+  - M2: user:init counts only exit 2 as refused and splits arguments on spaces;
+  - M3: the shim's ls and awk resolve to the PC's GNU tools, not busybox;
+  - M4: validMaxProcs parses 64-bit on amd64.
+  RT-1043a3 code may start once its brief is accepted.

@@ -22,7 +22,7 @@ No Go code, no shared file touched. Shellcheck of all of them: exit 0.
 
 1. `tools/router/qemu-selftest.sh`: exit 0, 15 of 15 cases passed.
 2. Real user-mode run, exit 0:
-   `tools/router/qemu-user.sh --image <firmware set>/openwrt-22.03.7-ath79-generic-tplink_tl-wr1043nd-v1-squashfs-sysupgrade.bin --bin <scratch>/nmbd --tests <scratch>/t --src <worktree> --init tools/router/qemu-init.fixture`
+   `tools/router/qemu-user.sh --image <firmware set>/openwrt-22.03.7-ath79-generic-tplink_tl-wr1043nd-v1-squashfs-sysupgrade.bin --bin <scratch>/nmbd --tests <scratch>/t --src <worktree> --init tools/router/files/etc/init.d/nmbd`
    - `user:rootfs` ok: squashfs found at byte 2,276,888 (0x22BE18, equals the I-10 record), unpacked without root
      (`unsquashfs` rc 2 only for the device nodes, accepted); the image's busybox runs on its musl loader.
    - `user:version` ok: main's `nmbd` (linux/mips softfloat, `-trimpath -s -w`, built from `a21a6d9`) prints

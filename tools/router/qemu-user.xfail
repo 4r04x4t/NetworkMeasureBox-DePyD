@@ -1,0 +1,4 @@
+# Arguments of the recorded nmbd command line that nmbd refuses today, with the package that
+# brings them (package RT-1043a2). Format: ARG<TAB>REASON. user:init prints "not run/expected"
+# while nmbd refuses them, and fails once nmbd accepts a listed argument (the entry is stale).
+--daemon	waits for RT-1043b
