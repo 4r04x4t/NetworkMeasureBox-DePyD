@@ -166,3 +166,4 @@ Waiting: the rest of M, N, R, S, U, P.
   - DONE_MARK has no guard;
   - RT-1043e and N-02 must fill in qemu-user.notrun.
   Gate requests still open: a router:qemu-selftest step and shellcheck of tools/router/qemu*. The real malta guest waits for Q-6.
+- 2026-11-19: F-07a full gate on 7c64a9b: exit 0, 0 failed entries. Review round 3 (the last) started.
