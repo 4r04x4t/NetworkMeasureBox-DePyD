@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds every package and the nmbd binary for the five targets of the work plan (2.4) with
-# CGO_ENABLED=0, checks the recorded build settings of each binary and records its size.
+# CGO_ENABLED=0, checks the recorded build settings of each binary, checks that it links no module
+# that docs/DEPENDENCIES.md lists "test only" (brief F-06 5.10 point 8) and records its size.
 # Usage: tools/build-matrix.sh [TARGET...]   targets: linux-amd64 linux-arm64 linux-armv7 linux-mips linux-mipsle
 # Output: dist/<target>/nmbd (git-ignored) and sizes.tsv in the result folder.
 set -euo pipefail
@@ -40,6 +41,7 @@ step_build() {
 			return 1
 		}
 	done
+	"$NMB_BIN/depcheck" -list docs/DEPENDENCIES.md nmbd "$out"
 	size=$(stat -c %s -- "$out")
 	[ "$size" -gt 0 ]
 	printf '%s\t%s\n' "$target" "$size" >>"$NMB_OUT/sizes.tsv"
@@ -62,6 +64,7 @@ for t in "${targets[@]}"; do
 	target_env "$t" >/dev/null || nmb_die "unknown target $t"
 done
 : >"$NMB_OUT/sizes.tsv"
+nmb_build_helper depcheck || nmb_die "cannot build tools/depcheck"
 for t in "${targets[@]}"; do
 	nmb_run_step "build:$t" "PC (cross build, CGO_ENABLED=0)" step_build "$t"
 done

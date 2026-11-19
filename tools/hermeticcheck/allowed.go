@@ -29,7 +29,7 @@ func Allowed() []Place {
 		{"internal/testbed/clock", KindProduct, []string{RuleRealClock}, "BlockUntilWaiters waits in real time, bounded by its limit (5.1.2)"},
 		{"internal/testbed/tier", KindProduct, []string{RuleRealClock, RuleGetenv}, "RealDeadline fails a hung test; reading NMB_TESTBED_TIERS and NMB_TESTBED_ON_BOX is its job (5.7.2)"},
 		{"internal/testbed/host", KindProduct, []string{RuleExec, RuleGetenv}, "Main, Guard and ReExec set and check HOME, TMPDIR, GOTMPDIR, XDG_* and the role variable, and re-execute the test binary only (5.2.2, 5.2.6)"},
-		{"internal/testbed/netns", KindProduct, []string{RuleExec, RuleGetenv}, "making and checking the bed: re-exec of the test binary, newuidmap/newgidmap by absolute path, its marker and NMB_TESTBED_ALLOW_MODULE_LOAD (5.4.1, 5.4.7; part F-06b)"},
+		{"internal/testbed/netns", KindProduct, []string{RuleExec, RuleGetenv}, "making and checking the bed: re-exec of the test binary, newuidmap/newgidmap by absolute path, programs that are not ours by absolute path in a node (Node.Exec, 5.4.2), its marker, NMB_TESTBED_ALLOW_MODULE_LOAD, NMB_TESTBED_ON_BOX (no module loading in box mode) and NMB_TESTBED_ARM_PROBES (run N-arm) (5.4.1, 5.4.4, 5.4.7; part F-06b)"},
 		{"internal/testbed/guest", KindProduct, []string{RuleExec, RuleRealClock, RuleGetenv}, "one real guest with its lock, memory check, limits and knobs (5.6; part F-06c)"},
 		{"internal/testbed/fakesys", KindBoth, []string{RuleAbsPath}, "absolute /proc, /sys, /dev and /etc strings are names inside fixture trees; nothing is opened on the host (5.2.4)"},
 		{"tools/guestrun", KindBoth, []string{RuleExec, RuleRealClock, RuleGetenv}, "the command-line guest runner for the gate and for people, as internal/testbed/guest (part F-06c)"},
@@ -45,7 +45,7 @@ func Allowed() []Place {
 		{"tools/privscan", KindBoth, append(f00Rules(), RuleLiteral, RuleBareSkip), "F-00's tool, written before the test bed and checked by F-00's own gate; the privacy scanner's tests need addresses and MACs that are not reserved, and skip the history case without git"},
 		{"tools/cleancode", KindBoth, f00Rules(), "F-00's tool, written before the test bed and checked by F-00's own gate"},
 		{"tools/gosecvet", KindBoth, f00Rules(), "F-00's tool, written before the test bed and checked by F-00's own gate"},
-		{"internal/testbed/netns", KindTest, []string{RuleAbsPath}, "the isolation tests must read /proc/self/ns/*, /proc/<pid>/ns/*, /proc/self/uid_map, /proc/net/route, /proc/net/ipv6_route and /sys/class/net of the bed and its parent"},
+		{"internal/testbed/netns", KindTest, []string{RuleAbsPath}, "the isolation tests must read /proc/self/ns/*, /proc/<pid>/ns/*, /proc/self/uid_map, /proc/net/route, /proc/net/ipv6_route and /sys/class/net of the bed and its parent; the Users, time-namespace and ICMP tests read /proc/self/status, /proc/uptime and /proc/sys/net/ipv4/ping_group_range; the process tests read /proc/<pid>/stat and /proc/<pid>/cmdline of the bed's own PID namespace and run /bin/sh and /bin/sleep through Node.Exec (docs/DEPENDENCIES.md)"},
 		{"internal/testbed/clock", KindTest, []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Since"}, "TestNoRealSleep proves that 100 virtual hours take under 1 s of real time: one real reading before and after; no other real-clock call"},
 		{"internal/testbed/tier", KindTest, []string{RuleRealClock + ":time.Sleep"}, "TestRealDeadlineFailsHungTest needs a test that really hangs, bounded by the 200 ms deadline under test; no other real-clock call"},
 		{"internal/testbed/guest", KindTest, []string{RuleAbsPath}, "TestBoot* check that QEMU's /proc/<pid>/fd holds the lock file (5.6.1)"},
@@ -55,12 +55,86 @@ func Allowed() []Place {
 	}
 }
 
+// NamePlace relaxes one rule in one place for the named selectors only ("import/path.Name"),
+// where relaxing the whole rule would allow more than the place needs.
+type NamePlace struct {
+	Dir    string
+	Kind   string
+	Rule   string
+	Names  []string
+	Reason string
+}
+
+// AllowedNames lists the places that are allowed single names of a rule.
+func AllowedNames() []NamePlace {
+	return []NamePlace{
+		{"internal/testbed/netns", KindBoth, RuleRealClock, []string{unixPath + ".ClockGettime"},
+			"the offsets of a new time namespace are the wanted uptime minus the clocks' reading now (newTimeNS, time_namespaces(7)), and the role of TestTimeNamespaceUptime reads CLOCK_MONOTONIC of the time namespace it measures (5.1.4)"},
+	}
+}
+
+// FilePlace relaxes rules for one file only (repository path), where a package-wide place would
+// allow more than the file needs. A rule written "rule:pkg.Name" is relaxed for that one call only.
+type FilePlace struct {
+	File   string
+	Rules  []string
+	Reason string
+}
+
+// AllowedFiles lists the single files of F-05a's golden harness (tests/golden): it drives the
+// Python reference and the golden capture, so these files hold what the rules refuse elsewhere.
+// No folder of tests/ is relaxed as a whole. INT-1 adds single files of nmbd's entry point and of
+// build tools merged after F-06b, each for the rule or call it needs.
+func AllowedFiles() []FilePlace {
+	const ref = "it drives the Python reference / the golden capture (F-05a)"
+	return []FilePlace{
+		{"tests/golden/p0_test.go", []string{RuleExec, RuleBareSkip, RuleInit, RuleGetenv + ":os.Getenv", RuleGetenv + ":os.Environ"},
+			ref + ": TestP0 re-executes the test binary as the planted gate package with its case folder in the environment; TestP0Helper is that child and skips outside it; init registers the planted group"},
+		{"tests/golden/goldenfile/suite.go", []string{RuleGetenv + ":os.Getenv"}, ref + ": the gate names the package under test in NMB_GATE_PACKAGE"},
+		{"tests/golden/goldenfile/run.go", []string{RuleInit}, ref + ": the differential run's -nmb.diff.* flags are declared at package level, as the flag package needs"},
+		{"tests/golden/goldentool/main.go", []string{RuleGetenv + ":os.Getenv"}, ref + ": NMB_GOLDEN_DIR points the capture tool at a golden folder"},
+		{"tests/golden/goldentool/newcase.go", []string{RuleGetenv + ":os.Getenv"}, ref + ": plant-review runs only inside the reference self-test (NMB_PYREF_SELFTEST)"},
+		{"tests/golden/goldentool/merge.go", []string{RuleRealClock + ":time.Now"}, ref + ": a capture marks a stale case with the real date it was found"},
+		{"tests/golden/exchange_test.go", []string{RuleInit}, ref + ": init registers the planted exchange group"},
+		{"tests/golden/selftest/golden_test.go", []string{RuleInit}, ref + ": init registers the self-test's group"},
+		{"tests/golden/check_test.go", []string{RuleAbsPath}, ref + ": a patch path the case check must refuse (data, never opened)"},
+		{"tests/golden/help_test.go", []string{RuleAbsPath}, ref + ": the Python reference's recorded event paths (data, never opened)"},
+		{"tests/golden/limits_test.go", []string{RuleAbsPath}, ref + ": a sink path the case check must refuse (data, never opened)"},
+		{"tests/golden/goldenfile/limits_test.go", []string{RuleAbsPath}, ref + ": the path limits' own accepted and refused paths (data, never opened)"},
+		{"tests/golden/goldenfile/pair_test.go", []string{RuleAbsPath}, ref + ": a recorded event path of the reference (data, never opened)"},
+		{"tests/golden/goldenfile/protocol_test.go", []string{RuleAbsPath}, ref + ": a path the protocol must refuse (data, never opened)"},
+		{"cmd/nmbd/main.go", []string{RuleGetenv + ":os.Getenv"}, "main is the composition root: it hands os.Getenv to applyProfile as a function, which its tests replace (INT-1)"},
+		{"tools/router/ipktool/usign_interop_test.go", []string{RuleExec, RuleBareSkip, RuleGetenv + ":os.Getenv"},
+			"TestUsignInterop runs OpenWrt's real usign under qemu-mips-static when tools/router/build.sh names the rootfs in NMB_ROUTER_ROOTFS, and skips without it (INT-1)"},
+		{"tools/router/ipktool/ipktool_test.go", []string{RuleAbsPath}, "paths inside the .ipk under test (/etc/init.d/nmbd): data of the package, never opened (INT-1)"},
+		{"tools/router/ipktool/files_test.go", []string{RuleAbsPath}, "the sysupgrade keep.d entry /etc/nmb/ is the file's expected text, never opened (INT-1)"},
+		{"tools/openercheck/bypass_test.go", []string{RuleAbsPath}, "the planted embedded file names /etc/nmb/nmb.conf as text the checker must find, never opened (INT-1)"},
+		{"tools/openercheck/main_test.go", []string{RuleAbsPath}, "/etc/nmb/nmb.conf is an input of containsToken, never opened (INT-1)"},
+		{"tools/speccheck/hostile_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Since", RuleRealClock + ":time.After"},
+			"measured compares the real time of hostile work with the same work on a harmless input, and bounds each run by its own limit (tier.RealDeadline lasts the whole test); a fake clock measures nothing (INT-1)"},
+		{"tools/speccheck/schema/bounds_test.go", []string{RuleRealClock + ":time.After"},
+			"within bounds each of several runs in one test by its own real limit; tier.RealDeadline would last the whole test (INT-1)"},
+	}
+}
+
+// relaxedForFile returns the rules relaxed for one file by AllowedFiles.
+func relaxedForFile(name string) []string {
+	var out []string
+	for _, p := range AllowedFiles() {
+		if p.File == name {
+			out = append(out, p.Rules...)
+		}
+	}
+	return out
+}
+
 // f00Rules are the rules F-00's tools are not held to.
 func f00Rules() []string {
 	return []string{RuleExec, RuleRealClock, RuleGetenv, RuleAbsPath, RuleTestMain}
 }
 
-// relaxedFor returns the rules relaxed for a file of the package folder dir.
+// relaxedFor returns the rules relaxed for a file of the package folder dir, and the single
+// names relaxed there as "rule:import/path.Name".
 func relaxedFor(dir string, test bool) []string {
 	var out []string
 	for _, p := range Allowed() {
@@ -68,6 +142,13 @@ func relaxedFor(dir string, test bool) []string {
 			continue
 		}
 		out = append(out, p.Rules...)
+	}
+	for _, p := range AllowedNames() {
+		if (Place{Dir: p.Dir, Kind: p.Kind}).covers(dir, test) {
+			for _, n := range p.Names {
+				out = append(out, p.Rule+":"+n)
+			}
+		}
 	}
 	return out
 }
@@ -102,8 +183,27 @@ func validatePlaces(places []Place) error {
 	return nil
 }
 
-// printAllowed writes the list for the verifier (-allowed).
-func printAllowed(places []Place) string {
+// validateNames checks the single-name list as validatePlaces checks the places, and that each
+// name is an import path and a name.
+func validateNames(places []NamePlace) error {
+	for _, p := range places {
+		if err := validatePlaces([]Place{{Dir: p.Dir, Kind: p.Kind, Rules: []string{p.Rule}, Reason: p.Reason}}); err != nil {
+			return err
+		}
+		if len(p.Names) == 0 {
+			return fmt.Errorf("allowed names of %s: no name", p.Dir)
+		}
+		for _, n := range p.Names {
+			if i := strings.LastIndexByte(n, '.'); i <= 0 || i == len(n)-1 {
+				return fmt.Errorf("allowed names of %s: %q is not import/path.Name", p.Dir, n)
+			}
+		}
+	}
+	return nil
+}
+
+// printAllowed writes the list for the verifier (-allowed): the places, then the single names.
+func printAllowed(places []Place, names []NamePlace) string {
 	var b strings.Builder
 	for _, p := range places {
 		rules := strings.Join(p.Rules, ",")
@@ -111,6 +211,32 @@ func printAllowed(places []Place) string {
 			rules = "none"
 		}
 		fmt.Fprintf(&b, "%s\t%s\t%s\t%s\n", p.Dir, p.Kind, rules, p.Reason)
+	}
+	for _, p := range names {
+		fmt.Fprintf(&b, "%s\t%s\t%s for %s only\t%s\n", p.Dir, p.Kind, p.Rule, strings.Join(p.Names, ","), p.Reason)
+	}
+	return b.String()
+}
+
+// validateFiles checks the single-file list as validatePlaces checks the places, and that each
+// entry names a file.
+func validateFiles(places []FilePlace) error {
+	for _, p := range places {
+		if !strings.HasSuffix(p.File, ".go") {
+			return fmt.Errorf("allowed file %q is not a Go file", p.File)
+		}
+		if err := validatePlaces([]Place{{Dir: p.File, Kind: KindBoth, Rules: p.Rules, Reason: p.Reason}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// printFiles writes the single-file list for the verifier (-allowed).
+func printFiles(places []FilePlace) string {
+	var b strings.Builder
+	for _, p := range places {
+		fmt.Fprintf(&b, "%s\tfile\t%s\t%s\n", p.File, strings.Join(p.Rules, ","), p.Reason)
 	}
 	return b.String()
 }

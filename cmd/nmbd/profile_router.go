@@ -12,18 +12,21 @@ import (
 // The router profile (package RT-1043a, brief RT-1043 5.2): the Go build for the 32 MiB
 // TL-WR1043ND v1 runs with one P and a 5 MiB soft memory limit unless the environment sets a
 // valid GOMAXPROCS or GOMEMLIMIT itself. An invalid value does not drop the router limit: the
-// router value is applied and a warning written (package RT-1043a2). Only the modules of the
+// router value is applied and a warning written (package RT-1043a2). GOGC 50 is set here too, not
+// in the init script: under ujail only named variables reach the program, and one place cannot
+// drift from another (package RT-1043a3, brief 8.1). Only the modules of the
 // brief's 3.4 set are linked into this build; files that need net/http or TLS carry //go:build !router.
 
 const (
 	profileName        = "router"
 	routerMaxProcs     = 1
 	routerMemoryLimitB = 5 << 20
+	routerGCPercent    = 50
 )
 
 // applyProfile sets the router limits through the given setters; getenv decides whether the
 // environment already chose a valid value (a valid explicit setting always wins).
-func applyProfile(getenv func(string) string, setProcs func(int) int, setLimit func(int64) int64, warn io.Writer) {
+func applyProfile(getenv func(string) string, setProcs func(int) int, setLimit func(int64) int64, setGC func(int) int, warn io.Writer) {
 	if v := getenv("GOMAXPROCS"); !validMaxProcs(v) {
 		warnInvalid(warn, "GOMAXPROCS", v, strconv.Itoa(routerMaxProcs))
 		setProcs(routerMaxProcs)
@@ -32,6 +35,19 @@ func applyProfile(getenv func(string) string, setProcs func(int) int, setLimit f
 		warnInvalid(warn, "GOMEMLIMIT", v, strconv.Itoa(routerMemoryLimitB)+"B")
 		setLimit(routerMemoryLimitB)
 	}
+	if v := getenv("GOGC"); !validGOGC(v) {
+		warnInvalid(warn, "GOGC", v, strconv.Itoa(routerGCPercent))
+		setGC(routerGCPercent)
+	}
+}
+
+// validGOGC: the values the Go runtime accepts in GOGC ("off" or a whole number).
+func validGOGC(v string) bool {
+	if v == "off" {
+		return true
+	}
+	_, err := strconv.Atoi(v)
+	return err == nil
 }
 
 // warnInvalid reports a set but unusable value; an unset one is the normal case and silent.

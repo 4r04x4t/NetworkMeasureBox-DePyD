@@ -1,0 +1,31 @@
+{
+  "desc": "The non-empty defaults of every type outside fixedGrammar, each read for site, ISP, country, zone, language, currency and personal text (T-21, review round 1): none holds any. A new or changed text default fails until it is reviewed and listed here. Kept as test data, not in defaults_test.go, because the reviewed texts are the real defaults (public resolver addresses, machine paths) that hermeticcheck refuses as literals in Go source.",
+  "defaults": {
+    "data_cap.by_type": "{}",
+    "iperf.schedule_cron": "0 */12 * * *",
+    "logging.file_path": "/var/log/nmb/nmb_developer.log",
+    "network.bridge_interface": "br0",
+    "network.detection_targets": "1.1.1.1,8.8.8.8,9.9.9.9",
+    "network.dhcp_lease_time": "12h",
+    "network.dns_fallback_servers": "1.1.1.1,8.8.8.8,9.9.9.9,208.67.222.222",
+    "network.measurement_interface": "wan",
+    "network.wifi_country_code": "auto",
+    "openvpn.dns": "1.1.1.1,2606:4700:4700::1111",
+    "port_forward.rules": "[]",
+    "probe.targets": "1.1.1.1,8.8.8.8,9.9.9.9,185.222.222.222",
+    "proxy.dns": "1.1.1.1,2606:4700:4700::1111",
+    "smtp.host": "localhost",
+    "speedtest.schedule_cron": "0 * * * *",
+    "system.data_dir": "/var/lib/nmb",
+    "system.log_dir": "/var/log/nmb",
+    "system.run_dir": "/run/nmb",
+    "uplink_trust.networks": "[]",
+    "usb_uplink.interface": "auto",
+    "web.admin_username": "admin",
+    "web.theme": "amoled",
+    "web.tls_cert": "server.crt",
+    "web.tls_key": "server.key",
+    "wifi_uplink.interface": "auto",
+    "wireguard.dns": "1.1.1.1,2606:4700:4700::1111"
+  }
+}

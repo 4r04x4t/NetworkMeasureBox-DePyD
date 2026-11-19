@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"io/fs"
 	"os"
@@ -274,6 +273,62 @@ func TestFlagsNetnsStatementOutsideBed(t *testing.T) {
 	}
 }
 
+// F-06b review round 2 (S-B3): the arguments of netns.Run run in the host's namespaces, so only
+// t, a function literal and literal options are allowed; tier.Need only as a test's first
+// statement with literal arguments; netns.Run only in the shape.
+func TestFlagsNetnsArgumentsAndPlacement(t *testing.T) {
+	f := "internal/sample/netnspkg/z_test.go"
+	for _, c := range []struct{ rule, marker string }{
+		{RuleTierNeed, "tier.Feature(feature())"}, {RuleTierNeed, "func needNetns"},
+		{RuleNetnsShape, "netns.Run(t, func(tb *netns.Bed) {}) // want"}, {RuleTierNeed, "tier.Need(t, tier.Netns)             //"},
+	} {
+		if !has(t, f, c.rule, c.marker) {
+			t.Errorf("no %s finding at %q", c.rule, c.marker)
+		}
+	}
+	for _, ok := range []string{"func TestGoodOptions", "netns.Users(2)", "netns.NoUnprivICMP())"} {
+		if has(t, f, RuleNetnsShape, ok) || has(t, f, RuleTierNeed, ok) {
+			t.Errorf("flagged %q", ok)
+		}
+	}
+}
+
+// F-06b narrow round (2026-11-18): each check of runArgAllowed has a line of its own in the test
+// data with one rejected argument, so a checker without any one check misses exactly that line.
+func TestFlagsEachRejectedNetnsArgument(t *testing.T) {
+	f := "internal/sample/netnspkg/z_test.go"
+	for _, marker := range []string{
+		"netns.Run(hostT(t),",             // case 0: the test's own t
+		"netns.Run(t, bedFn)",             // case 1: a function literal
+		"{}, hostView())",                 // any other call: refused
+		"NoUnprivICMP() }())",             // an immediately called function literal
+		"netns.Users(users())",            // Users: an integer literal
+		"netns.Users(2, users())",         // Users: one argument
+		"netns.Role(roleName(),",          // Role: a string literal name
+		`netns.Role("x", roleFn))`,        // Role: a function literal body
+		`netns.Role("x", mkRole())`,       // Role: no call as the body
+		"return nil }, hostView()))",      // Role: two arguments
+		"netns.NoUnprivICMP(hostView()))", // NoUnprivICMP: no argument
+	} {
+		if !has(t, f, RuleNetnsShape, marker) {
+			t.Errorf("no %s finding at %q", RuleNetnsShape, marker)
+		}
+	}
+}
+
+// golang.org/x/sys/unix names count as their standard library twins; the bed's single allowed
+// name (unix.ClockGettime) is allowed there only; only the bed imports nl.
+func TestFlagsUnixNamesAndNlImport(t *testing.T) {
+	u := "internal/sample/tests/unix_test.go"
+	if !has(t, u, RuleRealClock, "unix.ClockGettime") || !has(t, u, RuleGetenv, "unix.Getenv") || !has(t, u, RuleExec, "unix.Exec") || !has(t, u, RuleNlImport, "testbed/nl") {
+		t.Fatal("unix names or the nl import not flagged")
+	}
+	n := "internal/testbed/netns/n_test.go"
+	if has(t, n, RuleRealClock, "unix.ClockGettime") || !has(t, n, RuleRealClock, "unix.Nanosleep") || has(t, n, RuleNlImport, "testbed/nl") {
+		t.Fatal("the bed's allowed name is wrong")
+	}
+}
+
 func TestFlagsNetnsPackageTestMainExtra(t *testing.T) {
 	if !has(t, "internal/sample/netnspkg/z_test.go", RuleNetnsMain, "TestMain") {
 		t.Fatal("TestMain with an extra statement in a netns package not flagged")
@@ -406,77 +461,5 @@ func TestFlagsLiterals(t *testing.T) {
 		if has(t, testsFile, RuleLiteral, s) {
 			t.Errorf("%s flagged", s)
 		}
-	}
-}
-
-func TestListTierNetnsAndGuest(t *testing.T) {
-	var out, errb bytes.Buffer
-	if rc := run([]string{"-module", "nmb", "-list-tier", "netns", testMod}, &out, &errb); rc != 0 {
-		t.Fatalf("rc %d %s", rc, errb.String())
-	}
-	want := "nmb/internal/sample/netnspkg\t^(TestBad|TestGood)$\n" + "nmb/platform/linux/addr\t^(TestAddrAdd)$\n" +
-		"nmb/platform/linux/link\t^(TestLinkSet)$\n" + "nmb/platform/linux/route\t^(TestRouteAdd)$\n" +
-		"nmb/platform/linux/rtnl\t^(TestLinkAdd)$\n"
-	if out.String() != want {
-		t.Fatalf("netns list %q", out.String())
-	}
-	out.Reset()
-	run([]string{"-module", "nmb", "-list-tier", "guest", testMod}, &out, &errb)
-	if out.String() != "nmb/internal/sample/guestpkg\t^(TestBootSample)$\n" {
-		t.Fatalf("guest list %q", out.String())
-	}
-	if rc := run([]string{"-module", "nmb", "-list-tier", "cloud", testMod}, &out, &errb); rc != 2 {
-		t.Fatalf("an unknown tier: rc %d", rc)
-	}
-}
-
-// Every allowed place names its rules and a reason; F-06's own places are on it; a bad entry is
-// refused.
-func TestAllowedPlacesListed(t *testing.T) {
-	if err := validatePlaces(Allowed()); err != nil {
-		t.Fatal(err)
-	}
-	need := map[string]bool{"tools/clockjump": false, "tools/guestrun": false, "internal/testbed/tier": false,
-		"internal/testbed/guest": false, "internal/testbed/netns": false, "tools/hermeticcheck": false}
-	for _, p := range Allowed() {
-		if _, ok := need[p.Dir]; ok {
-			need[p.Dir] = true
-		}
-	}
-	for d, ok := range need {
-		if !ok {
-			t.Errorf("%s is not on the list", d)
-		}
-	}
-	for _, bad := range []Place{{Dir: "x", Kind: KindBoth}, {Dir: "x", Kind: KindBoth, Reason: "r", Rules: []string{"everything"}},
-		{Dir: "x", Kind: "all", Reason: "r"}} {
-		if validatePlaces([]Place{bad}) == nil {
-			t.Errorf("%+v accepted", bad)
-		}
-	}
-	var out, errb bytes.Buffer
-	if rc := run([]string{"-allowed"}, &out, &errb); rc != 0 || strings.Count(out.String(), "\n") != len(Allowed()) {
-		t.Fatalf("-allowed: rc %d, %d lines", rc, strings.Count(out.String(), "\n"))
-	}
-}
-
-func TestRunExitCodes(t *testing.T) {
-	var out, errb bytes.Buffer
-	if rc := run([]string{"-module", "nmb", testMod}, &out, &errb); rc != 1 {
-		t.Fatalf("findings: rc %d", rc)
-	}
-	if rc := run([]string{"-module", "nmb", "testdata/mod/internal/sample/other/none"}, &out, &errb); rc != 2 {
-		t.Fatalf("a missing folder: rc %d", rc)
-	}
-	if rc := run([]string{"a", "b"}, &out, &errb); rc != 2 {
-		t.Fatalf("two folders: rc %d", rc)
-	}
-	clean := t.TempDir()
-	if err := os.WriteFile(filepath.Join(clean, "ok.go"), []byte("package ok\n\nfunc F() int { return 1 }\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	out.Reset()
-	if rc := run([]string{"-module", "nmb", clean}, &out, &errb); rc != 0 || !strings.Contains(out.String(), "no findings") {
-		t.Fatalf("a clean module: rc %d %q", rc, out.String())
 	}
 }

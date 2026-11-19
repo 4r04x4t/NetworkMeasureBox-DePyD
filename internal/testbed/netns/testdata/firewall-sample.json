@@ -1,0 +1,14 @@
+{
+  "source": "made up for F-06b's TestFirewallCriteriaExpressible (brief F-06 6.2, REQ-RM-1464); not N-02's rule set",
+  "table": "nmb-sample",
+  "chain": "input",
+  "policy": "drop",
+  "rules": [
+    {"iif": "br-lan", "proto": "tcp", "dport": 22, "verdict": "accept"},
+    {"iif": "br-lan", "proto": "udp", "dport": 53, "verdict": "accept"},
+    {"proto": "icmp", "verdict": "accept"},
+    {"iif": "wan0", "proto": "udp", "dport": 51820, "verdict": "accept"},
+    {"proto": "tcp", "verdict": "reject"},
+    {"proto": "udp", "verdict": "reject"}
+  ]
+}

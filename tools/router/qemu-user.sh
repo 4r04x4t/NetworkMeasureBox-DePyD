@@ -10,14 +10,20 @@
 #                 recording procd_* stubs; the recorded instance is compared with qemu-user.init.want;
 #                 a symlink planted at the run folder must make start_service refuse without a
 #                 chown; the recorded nmbd arguments are run against --bin, and a refusal fails
-#                 unless every argument is listed in qemu-user.xfail (then "not run/expected")
+#                 unless every argument is listed in qemu-user.xfail (then "not run/expected");
+#                 the jail has no namespace option and keeps user, group, no_new_privs,
+#                 capabilities and requirejail; start_service refuses passwd/group fixtures where
+#                 another name holds uid or gid 372, nmb has another id, or nmb is missing
+#                 (package RT-1043a3)
 # Usage: tools/router/qemu-user.sh (--image SYSUPGRADE.bin | --rootfs DIR) --bin NMBD
 #                                  [--tests DIR [--src REPO]] [--init INITSCRIPT] [--work DIR]
 # --src: a test binary NAME (nmb_internal_clock) runs in REPO/internal/clock, as go test runs it,
 # so its testdata and spec vectors are found; without it, tests run in --work.
 # Environment: NMB_QEMU_USER (default qemu-mips-static; a fake in the self-test),
 #              NMB_QEMU_NOTRUN (default tools/router/qemu-user.notrun),
-#              NMB_QEMU_XFAIL (default tools/router/qemu-user.xfail).
+#              NMB_QEMU_XFAIL (default tools/router/qemu-user.xfail),
+#              NMB_QEMU_INIT_WANT (default tools/router/qemu-user.init.want; the self-test's planted
+#              init scripts bring their own record so that only the explicit checks can catch them).
 # Exit: 0 all steps passed, 1 a step failed, 2 usage error. Nothing is written outside --work.
 set -euo pipefail
 
@@ -158,11 +164,21 @@ step_tests() {
 	return "$bad"
 }
 
-# run_shim RUNDIR: start_service of --init in the rootfs's busybox with RUNDIR as the run folder;
-# the work folder path is printed as /tmp/nmb, so the record does not depend on --work.
+# Words that would give the jail a namespace (and so make ujail refuse a static binary, brief
+# RT-1043a3 B1), and parameters the package dropped; any of them in the record fails user:init.
+readonly JAIL_FORBIDDEN='log procfs sysfs ubus ronly netns userns cgroupsns'
+readonly PARAM_FORBIDDEN='^procd_add_jail_mount|^procd_set_param (seccomp|env) '
+# Lines the record must hold (brief RT-1043a3 4.2, A3-R02).
+readonly INIT_REQUIRED=$'procd_set_param user nmb\nprocd_set_param group nmb\nprocd_set_param no_new_privs 1
+procd_set_param capabilities /etc/capabilities/nmbd.json\nprocd_add_jail nmbd-jail requirejail'
+readonly NMB_ID=372
+
+# run_shim RUNDIR [ETCDIR]: start_service of --init in the rootfs's busybox with RUNDIR as the run
+# folder and ETCDIR (default: the good fixtures) as the folder of passwd and group; the work
+# folder path is printed as /tmp/nmb, so the record does not depend on --work.
 run_shim() {
 	local out rc=0 shown=/tmp/nmb
-	out=$(NMB_SHIM_RUNDIR=$1 timeout "$STEP_TIMEOUT" "$QEMU" -L "$rootfs" "$rootfs/bin/busybox" sh "$HERE/qemu-init-shim.sh" "$init" 2>&1) || rc=$?
+	out=$(NMB_SHIM_RUNDIR=$1 NMB_SHIM_ETC=${2:-$work/etc-good} timeout "$STEP_TIMEOUT" "$QEMU" -L "$rootfs" "$rootfs/bin/busybox" sh "$HERE/qemu-init-shim.sh" "$init" 2>&1) || rc=$?
 	printf '%s\n' "${out//"$1"/"$shown"}"
 	return "$rc"
 }
@@ -216,11 +232,61 @@ init_args_accepted() {
 	echo "nmbd accepts the recorded arguments: ${args[*]} (rc $rc)"
 }
 
+# make_etc NAME PASSWD_EXTRA GROUP_EXTRA: a fixture folder: the rootfs's passwd and group (or a
+# root line when the rootfs has none) plus the given lines.
+make_etc() {
+	local d="$work/etc-$1" f
+	mkdir -p -- "$d"
+	for f in passwd group; do
+		if [ -f "$rootfs/etc/$f" ]; then cat -- "$rootfs/etc/$f" >"$d/$f"; else echo 'root:x:0:0:root:/root:/bin/ash' >"$d/$f"; fi
+	done
+	[ -z "$2" ] || printf '%s\n' "$2" >>"$d/passwd"
+	[ -z "$3" ] || printf '%s\n' "$3" >>"$d/group"
+}
+
+# init_jail_words GOT: no namespace word in the jail, no dropped parameter, every required line.
+init_jail_words() {
+	local w line bad=0
+	line=$(grep -m1 '^procd_add_jail ' <<<"$1") || { echo 'no procd_add_jail recorded'; return 1; }
+	for w in $JAIL_FORBIDDEN; do
+		if [[ " $line " == *" $w "* ]]; then echo "jail has the namespace option '$w': $line"; bad=1; fi
+	done
+	if grep -E -- "$PARAM_FORBIDDEN" <<<"$1"; then echo 'dropped parameter recorded (above)'; bad=1; fi
+	while IFS= read -r w; do
+		grep -qxF -- "$w" <<<"$1" || { echo "required line missing: $w"; bad=1; }
+	done <<<"$INIT_REQUIRED"
+	return "$bad"
+}
+
+# init_ids_refused: start_service refuses every bad id fixture before it makes or starts anything.
+init_ids_refused() {
+	local c out rc bad=0 pw="nmb:x:$NMB_ID:$NMB_ID:nmb:/var/run/nmb:/bin/false" gr="nmb:x:$NMB_ID:nmb"
+	make_etc uid "$pw"$'\n'"other:x:$NMB_ID:100::/:/bin/false" "$gr"
+	make_etc gid "$pw" "$gr"$'\n'"other:x:$NMB_ID:"
+	make_etc nmbid "nmb:x:373:373:nmb:/var/run/nmb:/bin/false" "nmb:x:373:"
+	make_etc missing '' ''
+	for c in uid gid nmbid missing; do
+		rc=0
+		out=$(run_shim "$work/rundir-$c" "$work/etc-$c") || rc=$?
+		if [ "$rc" -eq 0 ] || grep -qE '^(mkdir|chown|procd_open_instance)' <<<"$out"; then
+			echo "id fixture '$c' not refused (rc $rc):"
+			printf '%s\n' "$out"
+			bad=1
+		else
+			echo "id fixture '$c' refused"
+		fi
+	done
+	return "$bad"
+}
+
 step_init() {
 	local got bad=0
-	got=$(run_shim "$work/rundir") || return 1
+	make_etc good "nmb:x:$NMB_ID:$NMB_ID:nmb:/var/run/nmb:/bin/false" "nmb:x:$NMB_ID:nmb"
+	got=$(run_shim "$work/rundir") || { printf 'start_service failed with the good fixtures\n'; return 1; }
 	printf '%s\n' "$got" >"$work/init.got"
-	diff -u -- "$HERE/qemu-user.init.want" "$work/init.got" || bad=1
+	diff -u -- "${NMB_QEMU_INIT_WANT:-$HERE/qemu-user.init.want}" "$work/init.got" || bad=1
+	init_jail_words "$got" || bad=1
+	init_ids_refused || bad=1
 	init_symlink_refused || bad=1
 	init_args_accepted "$got" || bad=1
 	return "$bad"

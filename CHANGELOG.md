@@ -28,8 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Router build for the TP-Link TL-WR1043ND v1 (RT-1043a): linux/mips soft-float build of nmbd with a router profile (one CPU thread, 5 MiB memory limit), a size budget, every unit test run under qemu-mips-static in the gate, and a signed OpenWrt .ipk (usign format, checked against the router's own usign) with a procd init script that runs nmbd jailed as its own user with only CAP_NET_RAW. Not yet for a real router: the daemon mode comes with RT-1043b.
 - Native build, configuration keys (C-01c): the generated table of every configuration key with its default, limits and allowed writers (security defaults and data-cap decision writers pinned by tests), the config vectors, and the opener check that lets only C-01 write the configuration file.
 - Native build, core libraries (C-03a): the state-file library (checked folder descriptors, atomic replacement with the exact owner and mode, strict reads, the start-up sweep), the local IPC between components (peer checks both ways, frame, connection and stream limits) and the status record of every component.
+- Native build, log redaction (C-04a): masking of secrets, tokens, addresses and host names in every log line, with fuzz tests of the address parsers.
+- OpenWrt 22.03.7 package and signing-key check (I-11): the downloaded base packages are checked against the release's gpg and usign signatures before use.
+- Router QEMU follow-up (RT-1043c2) and router sandbox, part one (RT-1043a3-1): no_new_privs and the seccomp setup in the router profile.
+- Minimal TL-WR1043ND v1 image recipe (RT-1043g): OpenWrt 22.03.7 image without dnsmasq, opkg, wpad or uboot-envtools; Wi-Fi client, USB storage (FAT) and USB tethering kept; checked to leave u-boot and art untouched. Not flashed.
+- Test bed integration (F-06b-int).
 
 ### Fixed
 
 - `tools/gate.sh` failed on `main`: shellcheck found unquoted variables and an `A && B || C` test in the register's check scripts. Both scripts are fixed and can now be called from any folder.
 - F-07c: spec tree catch-up: strict meta-schemas for config, files and vectors, kinds.json rows, ipc fixture rule, reference copies of the F-04a/F-04/C-05 briefs; main's spec checks pass again.
+- INT-1: the combined test run of the batch passes: IPv6 parsing refuses a leading-zero embedded IPv4 octet, tests merged after the test bed pass the hermetic check.

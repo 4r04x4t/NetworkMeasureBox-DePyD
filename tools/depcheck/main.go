@@ -4,12 +4,16 @@
 //
 //	depcheck -list FILE [-tools DIR] check GOMOD...   check the list against these go.mod files
 //	depcheck -list FILE gate-tools                     print "name<TAB>package<TAB>version" per gate tool
+//	depcheck -list FILE nmbd BINARY...                 check what built nmbd binaries link
 //
 // check fails when a go.mod requires a module that is not listed or listed with another version,
 // a module row is in no go.mod, a licence is unknown or not allowed for a part built into nmbd,
 // a licence file is missing or its SHA-256 differs, the toolchain row differs from a go.mod or
 // from the running go command, or an installed gate tool is not the listed version built with the
 // listed toolchain. Gate tools live in DIR/<toolchain>/<name>@<version>/<name> (tools/lib.sh).
+// nmbd fails when a binary links a module (a dep line of go version -m) that the list marks
+// "test only" (brief F-06 5.10 point 8: such a row becomes "built in" with the first product
+// import, in the same commit).
 // Exit status: 0 complete and correct, 1 problems found, 2 usage or read error.
 package main
 
@@ -55,7 +59,7 @@ func run(args []string, goCmd goRunner, stdout, stderr io.Writer) int {
 	list := fl.String("list", "", "dependency list (Markdown)")
 	tools := fl.String("tools", "", "folder of the gate tools")
 	if err := fl.Parse(args); err != nil || *list == "" || fl.NArg() == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: depcheck -list FILE [-tools DIR] check GOMOD... | gate-tools")
+		_, _ = fmt.Fprintln(stderr, "usage: depcheck -list FILE [-tools DIR] check GOMOD... | gate-tools | nmbd BINARY...")
 		return exitError
 	}
 	doc, err := os.ReadFile(filepath.Clean(*list))
@@ -78,6 +82,8 @@ func run(args []string, goCmd goRunner, stdout, stderr io.Writer) int {
 		return exitOK
 	case "check":
 		return runCheck(rows, fl.Args()[1:], *tools, goCmd, stdout, stderr)
+	case "nmbd":
+		return runBinaries(rows, fl.Args()[1:], goCmd, stdout, stderr)
 	}
 	_, _ = fmt.Fprintf(stderr, "depcheck: unknown command %q\n", fl.Arg(0))
 	return exitError

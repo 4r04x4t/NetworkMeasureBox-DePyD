@@ -41,6 +41,149 @@ nmb_knobs() {
 	"$NMB_ROOT"/*) nmb_die "NMB_TOOLS_DIR must lie outside the repository" ;;
 	esac
 	export NMB_GATE_JOBS NMB_FUZZTIME NMB_TOOLS_DIR
+	nmb_testbed_knobs
+}
+
+# nmb_testbed_knobs: the test bed's variables belong to the gate (brief F-06 5.7.2, 5.4.7). Every
+# run is the unit tier unless the run itself names another (runs N, N-box, N-arm); box mode
+# (P-02's runner on the box; the gate's run N-box), module loading (run N), the ARM probes (run
+# N-arm) and the bed's own markers (never set by anyone but the bed) are never taken from the caller.
+nmb_testbed_knobs() {
+	local v
+	for v in NMB_TESTBED_TIERS NMB_TESTBED_ON_BOX NMB_TESTBED_ALLOW_MODULE_LOAD NMB_TESTBED_ARM_PROBES \
+		NMB_TESTBED_NETNS NMB_TESTBED_NETNS_ROLE NMB_TESTBED_ROLE NMB_TESTBED_POINTS; do
+		if [ -n "${!v+set}" ] && [ "$v=${!v}" != NMB_TESTBED_TIERS=unit ]; then
+			printf 'gate: %s=%s from the caller is ignored; the gate sets it per run\n' "$v" "${!v}" >&2
+		fi
+	done
+	unset NMB_TESTBED_ON_BOX NMB_TESTBED_ALLOW_MODULE_LOAD NMB_TESTBED_ARM_PROBES NMB_TESTBED_NETNS \
+		NMB_TESTBED_NETNS_ROLE NMB_TESTBED_ROLE NMB_TESTBED_POINTS
+	export NMB_TESTBED_TIERS=unit
+}
+
+# nmb_host_facts: the PC's own interfaces and loaded modules, one per line, sorted.
+nmb_host_facts() {
+	local -a ifs=(/sys/class/net/*)
+	local name rest
+	{
+		printf 'interface %s\n' "${ifs[@]##*/}"
+		while read -r name rest; do
+			printf 'module %s\n' "$name"
+		done </proc/modules
+	} | sort
+}
+
+# nmb_module_name PATH: a module's name as the kernel lists it (the file name without .ko and
+# compression suffix, dashes as underscores).
+nmb_module_name() {
+	local n=${1##*/}
+	n=${n%%.ko*}
+	printf '%s\n' "${n//-/_}"
+}
+
+# nmb_accepted_modules: the modules that link creation in the namespace tier may load (brief F-06
+# 5.4.4: the kinds internal/testbed/netns/modules.go makes) and every module they need by the
+# kernel's modules.dep, one per line. bonding, ifb and wireguard are not among them: no builder
+# makes those kinds (F-06b notes, section 2 point 11).
+nmb_accepted_modules() {
+	local dep line target name d
+	local -a am_deps
+	local -A am_needs=() am_ok=()
+	local -a am_queue=(veth bridge sch_netem tun nf_tables nft_reject_inet dummy macvlan 8021q)
+	dep="/lib/modules/$(uname -r)/modules.dep"
+	if [ -r "$dep" ]; then
+		while IFS= read -r line; do
+			target=${line%%:*}
+			target=${target##*/}
+			target=${target%%.ko*}
+			am_needs[${target//-/_}]=${line#*:}
+		done <"$dep"
+	fi
+	while [ "${#am_queue[@]}" -gt 0 ]; do
+		name=${am_queue[0]}
+		am_queue=("${am_queue[@]:1}")
+		[ -z "${am_ok[$name]:-}" ] || continue
+		am_ok[$name]=1
+		read -ra am_deps <<<"${am_needs[$name]:-}"
+		for d in "${am_deps[@]}"; do
+			am_queue+=("$(nmb_module_name "$d")")
+		done
+	done
+	printf '%s\n' "${!am_ok[@]}"
+}
+
+# nmb_host_check RUN BEFORE AFTER: compares two nmb_host_facts lists of a namespace run. Box mode
+# (run N-box) accepts no change at all. Runs N and N-arm accept only the side effect of brief F-06
+# 5.4.4: modules of nmb_accepted_modules loaded, and the interface dummy0 that the dummy module
+# creates in the PC's namespace when it is loaded. Anything else (another interface appeared, an
+# interface or a module went away) fails: a bed must change nothing else on the PC. A comparison
+# that cannot be made fails too.
+nmb_host_check() {
+	local run=$1 line kind name mods diffs rc=0
+	local -a hc_bad=() hc_fine=()
+	local -A hc_accepted=()
+	if [ "$run" != N-box ]; then
+		mods=$(nmb_accepted_modules) || {
+			printf 'FAILED: run %s: the accepted modules could not be listed\n' "$run"
+			return 1
+		}
+		while IFS= read -r name; do
+			[ -z "$name" ] || hc_accepted["module $name"]=1
+		done <<<"$mods"
+		hc_accepted["interface dummy0"]=1
+	fi
+	diffs=$(diff -- <(printf '%s\n' "$2") <(printf '%s\n' "$3")) || rc=$?
+	if [ "$rc" -gt 1 ]; then
+		printf 'FAILED: run %s: the PC facts before and after could not be compared (diff exit %s)\n' "$run" "$rc"
+		return 1
+	fi
+	while IFS= read -r line; do
+		case "$line" in
+		'> '*) kind=+ ;;
+		'< '*) kind=- ;;
+		*) continue ;;
+		esac
+		name=${line:2}
+		if [ "$kind" = '+' ] && [ -n "${hc_accepted[$name]:-}" ]; then
+			hc_fine+=("$name")
+		else
+			hc_bad+=("$kind $name")
+		fi
+	done <<<"$diffs"
+	if [ "${#hc_bad[@]}" -gt 0 ]; then
+		printf 'FAILED: changed on the PC during run %s, not the side effect brief F-06 5.4.4 accepts: %s\n' "$run" "$(IFS=,; printf '%s' "${hc_bad[*]}")"
+		return 1
+	fi
+	if [ "${#hc_fine[@]}" -gt 0 ]; then
+		printf 'accepted side effect of brief F-06 5.4.4 during run %s: %s\n' "$run" "$(IFS=,; printf '%s' "${hc_fine[*]}")"
+	else
+		printf 'the PC kept its interfaces and loaded modules during run %s\n' "$run"
+	fi
+}
+
+# nmb_bed_leftovers RUN TOKEN: after a namespace run, the processes that still carry the run's
+# token NMB_GATE_BED_RUN in their environment (netns_go sets it; every process of every bed
+# inherits it) outlived their test (brief F-06 5.4.7: each namespace is removed when its test
+# ends). They are named, killed, and the run fails. A process of a bed is the PC user's, or one of
+# the user's subordinate ids in a user namespace the user owns, so its environ is readable.
+nmb_bed_leftovers() {
+	local run=$1 token=$2 p pid
+	local -a left=()
+	for p in /proc/[0-9]*; do
+		pid=${p#/proc/}
+		case "$pid" in
+		"$$" | "$BASHPID") continue ;;
+		esac
+		if { tr '\0' '\n' <"$p/environ"; } 2>/dev/null | grep -qxF -- "NMB_GATE_BED_RUN=$token"; then
+			left+=("$pid ($({ tr '\0' ' ' <"$p/cmdline"; } 2>/dev/null | cut -c1-80))")
+			kill -KILL "$pid" 2>/dev/null || true
+		fi
+	done
+	if [ "${#left[@]}" -gt 0 ]; then
+		printf 'FAILED: run %s left %s processes of its beds running, now killed: %s\n' "$run" "${#left[@]}" "$(IFS=,; printf '%s' "${left[*]}")"
+		return 1
+	fi
+	printf 'no process of run %s outlived its test\n' "$run"
 }
 
 # nmb_toolchain fixes the Go toolchain to the toolchain line of go.mod and refuses settings that
@@ -77,6 +220,15 @@ nmb_outdir() {
 	export NMB_GATE_OUT="$NMB_OUT"
 }
 
+# nmb_step_mark WHERE: the word for a step that ended with rc 0: "not-run" when its WHERE says it
+# did not run (", not run: REASON", as run N-arm without binfmt handlers), "ok" otherwise.
+nmb_step_mark() {
+	case "$1" in
+	*", not run: "*) printf 'not-run' ;;
+	*) printf 'ok' ;;
+	esac
+}
+
 # nmb_run_step NAME WHERE COMMAND...: runs the command with its output in NAME.log and records
 # NAME, WHERE, the exit code and the seconds in summary.tsv. The command runs in a subshell with
 # errexit on; it is not called as an if condition, because bash ignores errexit inside a function
@@ -96,7 +248,7 @@ nmb_run_step() {
 	printf '%s\t%s\t%s\t%s\n' "$name" "$where" "$rc" "$((SECONDS - start))" >>"$NMB_OUT/summary.tsv"
 	NMB_STEPS_RUN=$((NMB_STEPS_RUN + 1))
 	if [ "$rc" -eq 0 ]; then
-		printf '== %-28s ok      %4ss  %s\n' "$name" "$((SECONDS - start))" "$where"
+		printf '== %-28s %-7s %4ss  %s\n' "$name" "$(nmb_step_mark "$where")" "$((SECONDS - start))" "$where"
 	else
 		NMB_FAILED=$((NMB_FAILED + 1))
 		printf '== %-28s FAILED  rc %s  %s  (log: %s)\n' "$name" "$rc" "$where" "$log"
@@ -190,7 +342,9 @@ nmb_tool() {
 
 # nmb_hermetic COMMAND...: runs the command with a fresh empty HOME and TMPDIR. Go's own folders
 # are kept explicitly; the go command's work files and its configuration go to folders of their
-# own, so HOME and TMPDIR stay empty. Call nmb_hermetic_init first.
+# own, so HOME and TMPDIR stay empty. The run fails when anything is left in its HOME, TMPDIR or
+# GOTMPDIR afterwards (fault KF-0290, brief F-06 5.2.2 point 3); that list goes to stderr, so the
+# command's own output (go test -json) stays clean. Call nmb_hermetic_init first.
 nmb_hermetic_init() {
 	NMB_GOCACHE=$(go env GOCACHE) || return 1
 	NMB_GOMODCACHE=$(go env GOMODCACHE) || return 1
@@ -203,8 +357,30 @@ nmb_hermetic() {
 	mkdir -p -- "$t/home" "$t/tmp" "$t/gotmp" "$t/config" || return 1
 	GOCACHE=$NMB_GOCACHE GOMODCACHE=$NMB_GOMODCACHE GOPATH=$NMB_GOPATH GOTMPDIR="$t/gotmp" \
 		XDG_CONFIG_HOME="$t/config" HOME="$t/home" TMPDIR="$t/tmp" "$@" || rc=$?
+	if ! nmb_hermetic_leftovers "$t" >&2; then
+		[ "$rc" -ne 0 ] || rc=1
+	fi
 	rm -rf -- "$t"
 	return "$rc"
+}
+
+# nmb_hermetic_leftovers DIR: lists what a run left in the HOME, TMPDIR and GOTMPDIR folders of
+# DIR (type, bytes, path); fails when anything is left or a folder cannot be read.
+nmb_hermetic_leftovers() {
+	local name var list found=0
+	for name in home tmp gotmp; do
+		case "$name" in
+		home) var=HOME ;;
+		tmp) var=TMPDIR ;;
+		*) var=GOTMPDIR ;;
+		esac
+		list=$(find "$1/$name" -mindepth 1 -printf '%y %s %P\n') || return 1
+		if [ -n "$list" ]; then
+			found=1
+			printf 'nmb_hermetic: the run left files in its %s (fault KF-0290; type, bytes, path):\n%s\n' "$var" "$list"
+		fi
+	done
+	[ "$found" -eq 0 ]
 }
 
 # Offline runs: a new network namespace with only loopback, inside a second user namespace mapped

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Static analysis of the work plan's gate (2.4): gofmt, go vet, staticcheck, gosec (through the
 # tools/gosecvet driver), govulncheck (source and the built binaries), gocyclo, the clean-code
-# limits, shellcheck and the rules of the gate scripts themselves. Warnings fail.
+# limits, tools/hermeticcheck (tests and product code that depend on the machine, brief F-06
+# 5.8), shellcheck and the rules of the gate scripts themselves. Warnings fail.
 # Usage: tools/analyse.sh [STEP...]
-# Steps: gofmt vet staticcheck gosec govulncheck gocyclo cleancode shellcheck scriptrules nosec gosecvet-module
+# Steps: gofmt vet staticcheck gosec govulncheck gocyclo cleancode hermeticcheck shellcheck
+#        scriptrules nosec gosecvet-module
 set -euo pipefail
 # shellcheck source=tools/lib.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
@@ -76,6 +78,15 @@ step_cleancode() {
 	printf 'cleancode: %s files within the limits\n' "${#files[@]}"
 }
 
+# step_hermeticcheck: every package of the product module and its tests (brief F-06 5.8, 5.10
+# point 5); the allowed places are printed first, so the verifier reads them in the log.
+step_hermeticcheck() {
+	nmb_build_helper hermeticcheck
+	printf 'allowed places (folder, kind of file, rules relaxed, reason):\n'
+	"$NMB_BIN/hermeticcheck" -allowed
+	"$NMB_BIN/hermeticcheck" .
+}
+
 step_shellcheck() {
 	local -a files
 	nmb_file_array files '*.sh'
@@ -136,7 +147,7 @@ step_gosecvet-module() {
 	(cd tools/gosecvet && go vet ./... && "$(nmb_tool staticcheck)" -checks all ./... && "$(nmb_tool gosecvet)" ./...)
 }
 
-all=(gofmt vet staticcheck gosec govulncheck gocyclo cleancode shellcheck scriptrules nosec gosecvet-module)
+all=(gofmt vet staticcheck gosec govulncheck gocyclo cleancode hermeticcheck shellcheck scriptrules nosec gosecvet-module)
 nmb_load_tools
 steps=("$@")
 [ "${#steps[@]}" -gt 0 ] || steps=("${all[@]}")

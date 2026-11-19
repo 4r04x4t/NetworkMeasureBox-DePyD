@@ -1,5 +1,17 @@
 #!/bin/sh
 [ "${IPKG_NO_SCRIPT}" = "1" ] && exit 0
 [ -s "${IPKG_INSTROOT}/lib/functions.sh" ] || exit 0
+# The stock default_postinst adds user and group nmb by name only and never looks at the numbers
+# (brief RT-1043a3 8.3): refuse first when another name holds uid or gid 372 or nmb has another
+# id, so no two names ever share 372.
+nmb_clash() {
+	[ ! -f "$1" ] || awk -F: -v id=372 "$2"' { print FILENAME ": " $0; bad = 1 } END { exit bad }' "$1"
+}
+# shellcheck disable=SC2016 # awk programs
+if ! nmb_clash "${IPKG_INSTROOT}/etc/passwd" '($1 == "nmb" && ($3 != id || $4 != id)) || ($1 != "nmb" && $3 == id)' ||
+	! nmb_clash "${IPKG_INSTROOT}/etc/group" '($1 == "nmb" && $3 != id) || ($1 != "nmb" && $3 == id)'; then
+	echo "nmbd: uid or gid 372 is held by another name, or nmb has another id; not installed" >&2
+	exit 1
+fi
 . "${IPKG_INSTROOT}/lib/functions.sh"
 default_postinst "$0" "$@"

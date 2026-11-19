@@ -1,24 +1,54 @@
 package statefile
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
+	"nmb/internal/testbed/netns"
 	"nmb/internal/testbed/tier"
 )
 
-// The halves of T-C03-76, T-C03-45 and T-C03-78 that need a second real user are declared here so
-// every run reports them as not run (NMB-NOT-RUN, tier netns, feature users) instead of leaving
-// them only in the notes (review round 2, contract minor 1, security minor 1). They need F-06b's
-// netns.Users, which is not on this branch, and are written when F-06b is merged; the unit-tier
-// stand-ins prove the same comparisons with an expected uid that is not the test user's, and the
-// owner a root writer gives through the system-call seam.
-
-// T-C03-76 and T-C03-45 with a file and a folder of another real owner (refused wrong_owner), and
-// T-C03-78 with root writing a file for another real user (F-04c 3.9.4: fchown to the rule's
-// owner, then the strict read of the same rule takes it). Stand-ins:
+// The halves of T-C03-76, T-C03-45 and T-C03-78 that need a second real user run in the namespace
+// tier on F-06b's netns.Users: the bed's uid 0 holds CAP_CHOWN over its user namespace, so files
+// and folders it hands to uid 1 are owned by another real user of the kernel. Unit stand-ins:
 // TestPrimitiveRefusesPlantedEntries/other-owner, TestUnsafeRootsRefused, TestWriteGivesTheRuleOwner,
 // TestAppendGivesTheRuleOwner.
+
+// T-C03-76 and T-C03-45: a file and a folder of another real owner are refused wrong_owner;
+// T-C03-78: root writing a file for another real user (F-04c 3.9.4) gives it that owner, and the
+// strict read of the same rule takes it.
 func TestOwnerOfAnotherRealUser(t *testing.T) {
-	tier.NotRun(t, tier.TierNetns, "users", tier.ReasonTierNotInRun,
-		"a second real user needs F-06b's netns.Users (not on this branch); unit stand-ins TestPrimitiveRefusesPlantedEntries/other-owner, TestWriteGivesTheRuleOwner")
+	tier.Need(t, tier.Netns, tier.Feature("box"), tier.Feature("users"))
+	netns.Run(t, func(b *netns.Bed) {
+		f := newFixture(t)
+		if err := f.dir.WriteAtomic("theirs.json", []byte("{}"), fileRule()); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Lchown(filepath.Join(f.path, "theirs.json"), 1, 1); err != nil {
+			t.Fatal(err)
+		}
+		_, err := f.dir.Read("theirs.json", fileRule())
+		wantReason(t, err, ReasonWrongOwner)
+
+		other := FileRule{UID: 1, GID: AnyGroup, Mode: 0o644, MaxBytes: 64}
+		if err := f.dir.WriteAtomic("given.json", []byte("{}"), other); err != nil {
+			t.Fatalf("root writing for uid 1: %v", err)
+		}
+		if st := stat(t, filepath.Join(f.path, "given.json")); st.Uid != 1 {
+			t.Fatalf("the written file is owned by %d, want 1", st.Uid)
+		}
+		if data, err := f.dir.Read("given.json", other); err != nil || string(data) != "{}" {
+			t.Fatalf("the strict read of the rule's owner: %q %v", data, err)
+		}
+
+		if err := os.Mkdir(filepath.Join(f.path, "..", "foreign"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Lchown(filepath.Join(f.path, "..", "foreign"), 1, 1); err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.root.Sub("foreign", compRule())
+		wantReason(t, err, ReasonWrongOwner)
+	}, netns.Users(2))
 }

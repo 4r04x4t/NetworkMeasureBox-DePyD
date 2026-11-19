@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"net/netip"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -25,6 +26,8 @@ const (
 	RuleTestMain      = "testmain"
 	RuleNetnsShape    = "netnsshape"
 	RuleNetnsMain     = "netnsmain"
+	RuleTierNeed      = "tierneed"
+	RuleNlImport      = "nlimport"
 	RuleInit          = "init"
 	RuleManualSource  = "manualsource"
 	RuleDotImport     = "dotimport"
@@ -33,8 +36,8 @@ const (
 // Rules lists every rule.
 func Rules() []string {
 	return []string{RuleRealClock, RuleExec, RuleAbsPath, RuleDial, RuleGetenv, RuleTestbedImport,
-		RuleBareSkip, RuleLiteral, RuleTestMain, RuleNetnsShape, RuleNetnsMain, RuleInit, RuleManualSource,
-		RuleDotImport}
+		RuleBareSkip, RuleLiteral, RuleTestMain, RuleNetnsShape, RuleNetnsMain, RuleTierNeed, RuleNlImport,
+		RuleInit, RuleManualSource, RuleDotImport}
 }
 
 // Finding is one refused place.
@@ -69,20 +72,36 @@ func (r reporter) addCall(pos token.Pos, rule, call, msg string) {
 	r.add(pos, rule, msg)
 }
 
+// unixPath is the import path of golang.org/x/sys/unix, whose names reach the clock, the
+// environment and execve as the standard library's do.
+const unixPath = "golang.org/x/sys/unix"
+
 // selector lists of the rules.
 func realClockCalls() map[string][]string {
 	return map[string][]string{
 		"time":    {"Now", "Sleep", "After", "AfterFunc", "Tick", "NewTimer", "NewTicker", "Since", "Until"},
 		"context": {"WithTimeout", "WithDeadline", "WithTimeoutCause", "WithDeadlineCause"},
+		"syscall": {"Gettimeofday", "Time"},
+		unixPath:  {"ClockGettime", "Gettimeofday", "Time", "Nanosleep", "ClockNanosleep"},
 	}
 }
 
 func execCalls() map[string][]string {
-	return map[string][]string{"os": {"StartProcess"}, "syscall": {"Exec", "ForkExec", "StartProcess"}}
+	return map[string][]string{"os": {"StartProcess"}, "syscall": {"Exec", "ForkExec", "StartProcess"}, unixPath: {"Exec"}}
 }
 
 func getenvCalls() map[string][]string {
-	return map[string][]string{"os": {"Getenv", "LookupEnv", "Environ", "ExpandEnv"}, "syscall": {"Getenv", "Environ"}}
+	return map[string][]string{"os": {"Getenv", "LookupEnv", "Environ", "ExpandEnv"}, "syscall": {"Getenv", "Environ"}, unixPath: {"Getenv"}}
+}
+
+// nlPath is the test bed's own netlink package: a test that used it directly would make links
+// past the builders' module check (box mode, brief F-06 5.4.7), so only the bed and nl itself
+// import it.
+const nlPath = "nmb/internal/testbed/nl"
+
+// nlImporters are the folders that may import nlPath.
+func nlImporters() []string {
+	return []string{"internal/testbed/nl", "internal/testbed/netns", "internal/testbed/netns/armprobe"}
 }
 
 // absPrefixes are the machine folders a test file may not name (5.8).
@@ -95,19 +114,7 @@ func inList(lists map[string][]string, p, name string) bool {
 // checkFile runs the per-file rules.
 func checkFile(r reporter) {
 	f := r.f
-	for _, im := range f.ast.Imports {
-		if im.Name != nil && im.Name.Name == "." {
-			r.add(im.Pos(), RuleDotImport, "a dot import hides which package a name comes from, so no rule could see it")
-		}
-	}
-	for _, p := range f.imports {
-		if p == "os/exec" {
-			r.add(importPos(f, p), RuleExec, "imports os/exec")
-		}
-		if !f.test && isTestbed(p) && isProduct(f.name) {
-			r.add(importPos(f, p), RuleTestbedImport, "product code imports the test bed ("+p+")")
-		}
-	}
+	checkImports(r)
 	ast.Inspect(f.ast, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.SelectorExpr:
@@ -123,6 +130,27 @@ func checkFile(r reporter) {
 		}
 		return true
 	})
+}
+
+// checkImports runs the per-import rules of a file.
+func checkImports(r reporter) {
+	f := r.f
+	for _, im := range f.ast.Imports {
+		if im.Name != nil && im.Name.Name == "." {
+			r.add(im.Pos(), RuleDotImport, "a dot import hides which package a name comes from, so no rule could see it")
+		}
+	}
+	for _, p := range f.imports {
+		if p == "os/exec" {
+			r.add(importPos(f, p), RuleExec, "imports os/exec")
+		}
+		if p == nlPath && !slices.Contains(nlImporters(), filepath.ToSlash(filepath.Dir(f.name))) {
+			r.add(importPos(f, p), RuleNlImport, "imports the test bed's netlink package; make links through netns.Bed, whose builders check the kernel modules (5.4.7)")
+		}
+		if !f.test && isTestbed(p) && isProduct(f.name) {
+			r.add(importPos(f, p), RuleTestbedImport, "product code imports the test bed ("+p+")")
+		}
+	}
 }
 
 // isProduct reports whether a non-test file belongs to the product: everything except the test
@@ -154,9 +182,9 @@ func checkSelector(r reporter, s *ast.SelectorExpr) {
 	case inList(realClockCalls(), p, s.Sel.Name):
 		r.addCall(s.Pos(), RuleRealClock, name, name+" reads the real clock; use the Clock (FakeClock in tests)")
 	case inList(execCalls(), p, s.Sel.Name):
-		r.add(s.Pos(), RuleExec, name+" starts a process")
+		r.addCall(s.Pos(), RuleExec, name, name+" starts a process")
 	case inList(getenvCalls(), p, s.Sel.Name):
-		r.add(s.Pos(), RuleGetenv, name+" reads the environment; tests set values, components get configuration")
+		r.addCall(s.Pos(), RuleGetenv, name, name+" reads the environment; tests set values, components get configuration")
 	case p == "nmb/internal/clock" && s.Sel.Name == "NewManualSource":
 		r.add(s.Pos(), RuleManualSource, "clock.NewManualSource is for the test bed's fakes only")
 	}

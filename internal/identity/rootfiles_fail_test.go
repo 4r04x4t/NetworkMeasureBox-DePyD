@@ -8,15 +8,16 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+
+	"nmb/internal/testbed/tier"
 )
 
-// skipAsRoot: the permission bits do not bind root, so a permission case proves nothing there.
-func skipAsRoot(t *testing.T) {
-	t.Helper()
-	if os.Geteuid() == 0 {
-		t.Skip("permission bits do not bind root")
-	}
-}
+// asRoot: the permission bits do not bind root, so a permission case proves nothing there and
+// the test skips with that reason after its tier.Need.
+func asRoot() bool { return os.Geteuid() == 0 }
+
+// rootSkipReason is the skip reason of the permission cases under root.
+const rootSkipReason = "permission bits do not bind root"
 
 // dropWrite takes the write bits off a test folder and gives its own mode back at cleanup, so
 // the folder stays readable and searchable but nothing can be made in it.
@@ -33,7 +34,10 @@ func dropWrite(t *testing.T, dir string) {
 // file the store may not read is unreadable (permission) on the real reader; no id, no event of
 // a new id, and the file is left as it was.
 func TestBoxUIDUnreadableNativeKept(t *testing.T) {
-	skipAsRoot(t)
+	tier.Need(t, tier.Unit)
+	if asRoot() {
+		t.Skip(rootSkipReason)
+	}
 	native, python, nativeDir, _ := roots(t)
 	p := filepath.Join(nativeDir, uidFile)
 	mustWrite(t, p, "nmb-k7q2-x9mf-3hwd\n")
@@ -54,7 +58,10 @@ func TestBoxUIDUnreadableNativeKept(t *testing.T) {
 // TestBoxUIDPythonUnreadable (brief 6.3 "Python-unreadable"): Python's file the store may not
 // read is unreadable (permission); no id is made over it.
 func TestBoxUIDPythonUnreadable(t *testing.T) {
-	skipAsRoot(t)
+	tier.Need(t, tier.Unit)
+	if asRoot() {
+		t.Skip(rootSkipReason)
+	}
 	native, python, nativeDir, pythonDir := roots(t)
 	p := filepath.Join(pythonDir, uidFile)
 	mustWrite(t, p, "nmb-0000-test-1\n")
@@ -74,7 +81,10 @@ func TestBoxUIDPythonUnreadable(t *testing.T) {
 // TestBoxUIDWriteFails (brief 6.3 "write fails -> no id", REQ-RE-0169, KF-0296): a native
 // folder the store cannot write gives write_failed, no new id, and nothing in the folder.
 func TestBoxUIDWriteFails(t *testing.T) {
-	skipAsRoot(t)
+	tier.Need(t, tier.Unit)
+	if asRoot() {
+		t.Skip(rootSkipReason)
+	}
 	native, python, nativeDir, pythonDir := roots(t)
 	dropWrite(t, nativeDir)
 	files := newFiles(t, native, python)

@@ -6,7 +6,13 @@
 #   router:test     every package's unit tests run under qemu-mips-static (big-endian, soft float)
 #   router:rootfs   nmbd --version under qemu-mips-static -L <22.03.7 rootfs>   (only with --rootfs)
 #   router:ipk      the .ipk, its manifest and the Packages index, without the OpenWrt SDK
-#   router:opkg     the image's own opkg installs the .ipk into an empty offline root (only with --rootfs)
+#   router:version  the image's own opkg orders two generated versions and a release (only with --rootfs)
+#   router:opkg     the image's own opkg installs the .ipk into an offline root, as the ImageBuilder
+#                   does for the NMB image (only with --rootfs); nmbd is never installed on a device
+#   router:user     the package's postinst creates nmb in a copy of the rootfs's passwd/group/shadow
+#                   and refuses roots where uid/gid 372 belong to another name; prerm's guard (--rootfs)
+#   router:init     qemu-user.sh's user:init against the rootfs's own busybox (only with --rootfs)
+#   router:docs     no document tells to opkg install nmbd; brief RT-1043's text of RT-1043a3 6.5
 #   router:sign     NMB signature over the manifest and usign signature over Packages (only with --key)
 # Usage: tools/router/build.sh [--rootfs DIR] [--key SECRETKEY --pub PUBLICKEY] [--no-test]
 # The real NMB key never comes here unless the owner passes it; without --key the package is
@@ -15,12 +21,15 @@ set -euo pipefail
 # shellcheck source=tools/lib.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/../lib.sh"
 
-# Budget (bytes). Brief RT-1043 3.2: about 2.0 MB of JFFS2 overlay in all; 5.2: the headless Go
-# probe must stay near the skeleton's 1,835,199 B stripped / 493,220 B xz. 2 MiB stripped and
-# 512 KiB in xz leave the rest of the overlay to config, logs and the C tier.
+# Budget (bytes), an early warning per binary: brief RT-1043 5.2, the headless Go probe must stay
+# near the skeleton's 1,835,199 B stripped / 493,220 B xz. nmbd lives in the squashfs of the NMB
+# image (RT-1043a3 6.1), so this is no longer an overlay figure; the image size rule is RT-1043a3 6.4.
 readonly BUDGET_STRIPPED=2097152
 readonly BUDGET_XZ=524288
 readonly ARCH_OPKG=mips_24kc
+# The lines the package's postinst must add (Require-User nmb=372:nmb=372, lib/functions.sh
+# group_add, user_add; user_add also names nmb as a member of its group).
+readonly USER_LINES=$'passwd\tnmb:x:372:372:nmb:/var/run/nmb:/bin/false\ngroup\tnmb:x:372:nmb\nshadow\tnmb:x:0:0:99999:7:::'
 readonly FORBIDDEN_DEPS='^(net/http|crypto/tls|crypto/x509|net/http/.*)$'
 
 rootfs='' key='' pub='' tests=1
@@ -132,12 +141,66 @@ step_rootfs() {
 step_ipk() {
 	local tool="$NMB_BIN/ipktool" version mtime
 	env -u GOOS -u GOARCH -u GOMIPS go build -o "$tool" ./tools/router/ipktool
-	version="0.0.0~git$(git rev-parse --short=12 HEAD)"
 	mtime=$(git log -1 --format=%ct)
+	version=$("$tool" version -time "$mtime" -hash "$(git rev-parse --short=12 HEAD)")
 	rm -f -- "$OUTDIR"/*.ipk "$OUTDIR"/*.manifest "$OUTDIR"/*.sig "$OUTDIR/Packages"
 	"$tool" build -bin "$BIN" -files tools/router/files -control tools/router/control \
 		-version "$version" -arch "$ARCH_OPKG" -mtime "$mtime" -out "$OUTDIR" >>"$NMB_OUT/router-sizes.tsv"
 	tail -n 1 -- "$NMB_OUT/router-sizes.tsv"
+}
+
+# opkg_root DIR: an offline root for the image's opkg; the dependencies are marked installed so
+# opkg checks the package itself (format, architecture, files, control scripts), not the image.
+opkg_root() {
+	local p
+	mkdir -p -- "$1/usr/lib/opkg/info" "$1/tmp" "$1/var/lock"
+	printf 'dest root /\narch all 1\narch noarch 1\narch %s 10\nlists_dir ext /tmp/lists\n' "$ARCH_OPKG" >"$1/opkg.conf"
+	for p in libc procd-ujail; do
+		printf 'Package: %s\nVersion: 1\nStatus: install ok installed\nArchitecture: %s\n\n' "$p" "$ARCH_OPKG"
+		: >"$1/usr/lib/opkg/info/$p.list"
+	done >"$1/usr/lib/opkg/status"
+}
+
+# postinst_in ROOT: the installed postinst run as the ImageBuilder runs it after its offline opkg
+# install (opkg itself does not run scripts with --offline-root), with the image's busybox ash.
+postinst_in() {
+	IPKG_INSTROOT=$1 qemu-mips-static -L "$rootfs" "$rootfs/bin/busybox" sh "$1/usr/lib/opkg/info/nmbd.postinst" configure
+}
+
+# opkg_in ROOT ARGS...: the image's own opkg on the offline root ROOT.
+opkg_in() {
+	local root=$1
+	shift
+	qemu-mips-static -L "$rootfs" "$rootfs/bin/opkg" -f "$root/opkg.conf" --offline-root "$root" "$@"
+}
+
+# step_version: the image's opkg orders the versions ipktool makes (brief RT-1043a3 6.3).
+step_version() {
+	local tool="$NMB_BIN/ipktool" root early late other
+	root=$(mktemp -d)
+	trap 'rm -rf -- "$root"' RETURN
+	opkg_root "$root"
+	early=$("$tool" version -time 1795000000 -hash 6c21c6fc4bc7)
+	late=$("$tool" version -time 1795000001 -hash 000000000000)
+	other=$("$tool" version -time 1795000000 -hash fffffffffff0)
+	printf '%s\n%s\n%s\n' "$early" "$late" "$other"
+	opkg_in "$root" compare-versions "$early" '<<' "$late" || { echo "$early is not older than $late"; return 1; }
+	! opkg_in "$root" compare-versions "$late" '<<' "$early" || { echo "$late is older than $early"; return 1; }
+	! opkg_in "$root" compare-versions "$early" = "$other" || { echo "$early equals $other"; return 1; }
+	opkg_in "$root" compare-versions "$late" '<<' 0.1.0 || { echo "$late is not older than 0.1.0"; return 1; }
+}
+
+# keep_listed ROOT: the lines of sbin/sysupgrade's list_static_conffiles (sed of keep.d, then
+# find of files and links), run with the image's busybox inside ROOT, list a file in /etc/nmb/.
+keep_listed() {
+	local bb="qemu-mips-static -L $rootfs $rootfs/bin/busybox" paths got
+	mkdir -p -- "$1/etc/nmb"
+	: >"$1/etc/nmb/probe.conf"
+	paths=$(cd -- "$1" && $bb sed -ne '/^[[:space:]]*$/d; /^#/d; s|^/||; p' lib/upgrade/keep.d/nmbd)
+	# shellcheck disable=SC2086 # the path list is split as sysupgrade splits it
+	got=$(cd -- "$1" && $bb find $paths \( -type f -o -type l \))
+	[ "$got" = etc/nmb/probe.conf ] || { echo "keep.d/nmbd lists '$got', want etc/nmb/probe.conf"; return 1; }
+	echo 'sysupgrade keeps etc/nmb/ (list_static_conffiles lines)'
 }
 
 step_opkg() {
@@ -145,18 +208,19 @@ step_opkg() {
 	root=$(mktemp -d)
 	trap 'rm -rf -- "$root"' RETURN
 	ipk=$(ls -- "$OUTDIR"/*.ipk)
-	mkdir -p -- "$root/usr/lib/opkg/info" "$root/tmp" "$root/var/lock"
-	printf 'dest root /\narch all 1\narch noarch 1\narch %s 10\nlists_dir ext /tmp/lists\n' "$ARCH_OPKG" >"$root/opkg.conf"
-	# The offline root is empty: the dependencies are marked installed so opkg checks the
-	# package itself (format, architecture, files, control scripts), not the image.
-	for p in libc procd-ujail procd-seccomp; do
-		printf 'Package: %s\nVersion: 1\nStatus: install ok installed\nArchitecture: %s\n\n' "$p" "$ARCH_OPKG"
-		: >"$root/usr/lib/opkg/info/$p.list"
-	done >"$root/usr/lib/opkg/status"
-	qemu-mips-static -L "$rootfs" "$rootfs/bin/opkg" -f "$root/opkg.conf" --offline-root "$root" install "$ipk"
-	for p in usr/sbin/nmbd etc/init.d/nmbd etc/seccomp/nmbd.json etc/capabilities/nmbd.json; do
+	opkg_root "$root"
+	opkg_in "$root" install "$ipk"
+	for p in usr/sbin/nmbd etc/init.d/nmbd etc/capabilities/nmbd.json lib/upgrade/keep.d/nmbd; do
 		[ -f "$root/$p" ] || { echo "opkg did not install $p"; return 1; }
 	done
+	[ ! -e "$root/etc/seccomp" ] || { echo 'the package still installs etc/seccomp'; return 1; }
+	if grep -E '^Depends:.*seccomp' "$root/usr/lib/opkg/info/nmbd.control"; then
+		echo 'the package depends on procd-seccomp'
+		return 1
+	fi
+	grep -qx 'Maintainer: NetworkMeasureBox contributors' "$root/usr/lib/opkg/info/nmbd.control"
+	grep -qx 'License: MIT' "$root/usr/lib/opkg/info/nmbd.control"
+	keep_listed "$root"
 	if [ ! -x "$root/usr/sbin/nmbd" ] || [ ! -x "$root/etc/init.d/nmbd" ]; then
 		echo "binary or init script installed without the executable bit"
 		return 1
@@ -164,6 +228,95 @@ step_opkg() {
 	cmp -- "$BIN" "$root/usr/sbin/nmbd"
 	grep -q '^Require-User: nmb=372:nmb=372$' "$root/usr/lib/opkg/info/nmbd.control"
 	awk -v RS= '/(^|\n)Package: nmbd\n/ && /\nStatus: install [a-z]+ installed(\n|$)/ {found=1} END {exit !found}' "$root/usr/lib/opkg/status"
+}
+
+# user_root DIR: an offline root with the rootfs's lib/functions.sh and a copy of its
+# etc/passwd, group and shadow (contents only: the rootfs files are read-only).
+user_root() {
+	local f
+	opkg_root "$1"
+	mkdir -p -- "$1/lib/functions" "$1/etc/rc.d"
+	cat -- "$rootfs/lib/functions.sh" >"$1/lib/functions.sh"
+	for f in service.sh procd.sh; do cat -- "$rootfs/lib/functions/$f" >"$1/lib/functions/$f"; done
+	mkdir -p -- "$1/usr/share/libubox"
+	cat -- "$rootfs/usr/share/libubox/jshn.sh" >"$1/usr/share/libubox/jshn.sh"
+	for f in passwd group shadow rc.common; do cat -- "$rootfs/etc/$f" >"$1/etc/$f"; done
+}
+
+# user_planted NAME PASSWD_LINE GROUP_LINE: postinst must refuse the root and append nothing.
+user_planted() {
+	local root=$1/$2 f
+	user_root "$root"
+	[ -z "$3" ] || printf '%s\n' "$3" >>"$root/etc/passwd"
+	[ -z "$4" ] || printf '%s\n' "$4" >>"$root/etc/group"
+	for f in passwd group shadow; do cp -- "$root/etc/$f" "$root/etc/$f.before"; done
+	{ opkg_in "$root" install "$5" && postinst_in "$root"; } >"$1/$2.log" 2>&1 || true
+	for f in passwd group shadow; do
+		cmp -s -- "$root/etc/$f.before" "$root/etc/$f" || { echo "$2: postinst changed etc/$f"; return 1; }
+	done
+	grep -q 'uid or gid 372 is held by another name' "$1/$2.log" || { echo "$2: postinst did not refuse:"; cat -- "$1/$2.log"; return 1; }
+	echo "$2: refused, nothing appended"
+}
+
+# prerm_guard DIR: with IPKG_NO_SCRIPT=1 prerm calls nothing; without it the recorder runs.
+prerm_guard() {
+	local root=$1/prerm
+	mkdir -p -- "$root/lib"
+	# shellcheck disable=SC2016 # expanded by the prerm's shell
+	printf 'default_prerm() { : >"$IPKG_INSTROOT/called"; }\n' >"$root/lib/functions.sh"
+	IPKG_NO_SCRIPT=1 IPKG_INSTROOT=$root qemu-mips-static -L "$rootfs" "$rootfs/bin/busybox" sh tools/router/control/prerm
+	[ ! -e "$root/called" ] || { echo 'prerm ran with IPKG_NO_SCRIPT=1'; return 1; }
+	IPKG_INSTROOT=$root qemu-mips-static -L "$rootfs" "$rootfs/bin/busybox" sh tools/router/control/prerm
+	[ -e "$root/called" ] || { echo 'prerm recorder never ran (the guard test proves nothing)'; return 1; }
+	echo 'prerm: guard stops it with IPKG_NO_SCRIPT=1'
+}
+
+# step_user: brief RT-1043a3 8.3 (S6) and 8.4 (prerm).
+step_user() {
+	local d ipk f want line bad=0
+	d=$(mktemp -d)
+	trap 'rm -rf -- "$d"' RETURN
+	ipk=$(ls -- "$OUTDIR"/*.ipk)
+	user_root "$d/good"
+	opkg_in "$d/good" install "$ipk"
+	postinst_in "$d/good"
+	while IFS=$'\t' read -r f want; do
+		line=$(grep '^nmb:' "$d/good/etc/$f" || true)
+		[ "$line" = "$want" ] || { printf 'etc/%s: %s, want %s\n' "$f" "${line:-nothing}" "$want"; bad=1; }
+	done <<<"$USER_LINES"
+	[ "$bad" -eq 0 ] && echo 'good root: the three lines are exact'
+	# rc.common enable of the image (run by default_postinst): START=99, STOP=10 (A3-R30)
+	for f in S99nmbd K10nmbd; do
+		[ -L "$d/good/etc/rc.d/$f" ] || { echo "no etc/rc.d/$f after enable: $(ls "$d/good/etc/rc.d")"; bad=1; }
+	done
+	user_planted "$d" uid "other:x:372:100::/:/bin/false" '' "$ipk" || bad=1
+	user_planted "$d" gid '' "other:x:372:" "$ipk" || bad=1
+	user_planted "$d" nmbid "nmb:x:373:373:nmb:/var/run/nmb:/bin/false" "nmb:x:373:" "$ipk" || bad=1
+	prerm_guard "$d" || bad=1
+	return "$bad"
+}
+
+step_init() {
+	"$NMB_ROOT/tools/router/qemu-user.sh" --rootfs "$rootfs" --bin "$BIN" --init tools/router/files/etc/init.d/nmbd
+}
+
+# step_docs: brief RT-1043a3 A3-R16. Notes of earlier packages, the requirement extracts and the
+# a3 brief itself record history or quote it; every other document must not tell to opkg install nmbd.
+step_docs() {
+	local hits p
+	hits=$(grep -rnIiE 'opkg install' docs README.md |
+		grep -vE '^docs/(briefs/[^:]*-notes\.md|briefs/RT-1043a3\.md|requirements/)' |
+		grep -iE 'nmb|\.ipk' || true)
+	if [ -n "$hits" ]; then
+		printf 'documents still tell to opkg install nmbd:\n%s\n' "$hits"
+		return 1
+	fi
+	# shellcheck disable=SC2016 # the backquotes are Markdown text
+	for p in 'used only as the ImageBuilder input of the NMB image' '`sysupgrade` of a signed NMB image only' \
+		'the seccomp filter is installed by nmbd itself (RT-1043a3)' '| **RT-1043a3** |'; do
+		grep -qF -- "$p" docs/briefs/RT-1043.md || { echo "brief RT-1043 lacks: $p"; return 1; }
+	done
+	echo 'no document tells to opkg install nmbd; RT-1043 has the RT-1043a3 6.5 text'
 }
 
 step_sign() {
@@ -191,8 +344,12 @@ if [ -n "$rootfs" ]; then
 	nmb_run_step router:rootfs "PC, qemu-mips-static -L OpenWrt 22.03.7 rootfs" step_rootfs
 fi
 nmb_run_step router:ipk "PC" step_ipk
+nmb_run_step router:docs "PC" step_docs
 if [ -n "$rootfs" ]; then
+	nmb_run_step router:version "PC, qemu-mips-static, OpenWrt 22.03.7 opkg" step_version
 	nmb_run_step router:opkg "PC, qemu-mips-static, OpenWrt 22.03.7 opkg, offline root" step_opkg
+	nmb_run_step router:user "PC, qemu-mips-static, OpenWrt 22.03.7 opkg and busybox, copy of its passwd/group/shadow" step_user
+	nmb_run_step router:init "PC, qemu-mips-static, OpenWrt 22.03.7 busybox ash" step_init
 fi
 if [ -n "$key" ]; then
 	nmb_run_step router:sign "PC" step_sign

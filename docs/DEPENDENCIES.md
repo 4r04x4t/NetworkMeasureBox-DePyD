@@ -16,7 +16,9 @@ exactly these columns. The gate fails when:
 - the licence file (`LICENSE`, `LICENSE.txt`, `LICENSE.md`, `LICENCE` or `COPYING`) of a module, gate tool or the
   toolchain is missing or its SHA-256 differs from the row (a changed licence text is noticed);
 - the `toolchain` row differs from the `toolchain` line of any `go.mod`, or from the go command that runs;
-- an installed gate tool is not the listed version or was not built with the listed toolchain.
+- an installed gate tool is not the listed version or was not built with the listed toolchain;
+- a built `nmbd` links a module that its row lists `test only` (`tools/build-matrix.sh`, through `depcheck nmbd`):
+  such a row becomes `built in` in the same commit as the first product import (brief F-06, section 5).
 
 `tools/prepare.sh` installs the gate tools from their rows; there is no second copy of their versions.
 
@@ -37,12 +39,16 @@ as found on the development PC on the date in **Checked**; the gate does not che
 | Go module support | module | `golang.org/x/mod` | `v0.42.0` | BSD-3-Clause | https://go.googlesource.com/mod | build only | `911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad` | F-00 | 2026-11-11 |
 | Go sync extras | module | `golang.org/x/sync` | `v0.24.0` | BSD-3-Clause | https://go.googlesource.com/sync | build only | `911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad` | F-00 | 2026-11-11 |
 | Password strength estimator (used by a gosec rule) | module | `github.com/ccojocar/zxcvbn-go` | `v1.0.4` | MIT | https://github.com/ccojocar/zxcvbn-go | build only | `cf0492a938bfb94aeff5261fe47da430ae8742ae0363e11894f99f0bb6ddbdf5` | F-00 | 2026-11-11 |
+| Go system calls (namespaces, netlink and tc constants of the test bed) | module | `golang.org/x/sys` | `v0.50.0` | BSD-3-Clause | https://go.googlesource.com/sys | test only | `911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad` | F-06 | 2026-11-12 |
 | staticcheck | gate-tool | `honnef.co/go/tools/cmd/staticcheck` | `v0.8.2` | MIT | https://staticcheck.dev | build only | `f221780eca6d16dc9dce29ce46cd089ce1ca1178998b31ebbcc89ff822c6072b` | F-00 | 2026-11-11 |
 | govulncheck | gate-tool | `golang.org/x/vuln/cmd/govulncheck` | `v1.9.0` | BSD-3-Clause | https://go.googlesource.com/vuln | build only | `911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad` | F-00 | 2026-11-11 |
 | gocyclo | gate-tool | `github.com/fzipp/gocyclo/cmd/gocyclo` | `v0.6.0` | BSD-3-Clause | https://github.com/fzipp/gocyclo | build only | `3fee689d85fe208d5e9a809fd8a2790e2012e054ff8961661792311b01924c91` | F-00 | 2026-11-11 |
 | QEMU user-mode emulators (qemu-aarch64-static, qemu-arm-static) | system | qemu-user-static | 8.2.2 | GPL-2.0-only | https://www.qemu.org | test only | - | F-00 | 2026-11-11 |
 | unshare (offline test runs) | system | util-linux | 2.39.3 | GPL-2.0-or-later | https://github.com/util-linux/util-linux | test only | - | F-00 | 2026-11-11 |
 | ip (loopback inside the test namespace) | system | iproute2 | 6.1.0 | GPL-2.0-only | https://wiki.linuxfoundation.org/networking/iproute2 | test only | - | F-00 | 2026-11-11 |
+| newuidmap, newgidmap (several uids in one namespace bed of run N) | system | uidmap | 4.13 | BSD-3-Clause | https://github.com/shadow-maint/shadow | test only | - | F-06 | 2026-11-12 |
+| sh (a program that detaches inside a namespace bed) | system | dash | 0.5.12 | BSD-3-Clause | https://git.kernel.org/pub/scm/utils/dash/dash.git | test only | - | F-06 | 2026-11-13 |
+| sleep (the detached program in a namespace bed) | system | coreutils | 9.4 | GPL-3.0-or-later | https://www.gnu.org/software/coreutils/ | test only | - | F-06 | 2026-11-13 |
 | git (file lists, history scan) | system | git | 2.43.0 | GPL-2.0-only | https://git-scm.com | build only | - | F-00 | 2026-11-11 |
 | C compiler (only for the race detector run) | system | gcc | 13.3.0 | GPL-3.0-or-later WITH GCC-exception-3.1 | https://gcc.gnu.org | test only | - | F-00 | 2026-11-11 |
 | shellcheck (gate scripts) | system | shellcheck | 0.9.0 | GPL-3.0-only | https://www.shellcheck.net | build only | - | F-00 | 2026-11-11 |
@@ -58,4 +64,11 @@ Notes:
   they are not built and not listed (`go mod tidy -diff` in `tools/deps.sh` keeps the require lists exact).
 - staticcheck, govulncheck and gocyclo are installed with `go install <package>@<version>`, each with its own
   released dependency set; their dependencies are part of the tool and not listed separately.
-- The product module `nmb` has no requirement yet: `nmbd` is the standard library only.
+- The product module `nmb` requires one module, `golang.org/x/sys` `v0.50.0` (the newest release on the Go proxy on
+  2026-11-12, fetched with `go get` through the checksum database; its `LICENSE` is the Go project's BSD-3-Clause
+  text, the same SHA-256 as the toolchain row). It is `test only`: the namespace tier of the test bed
+  (`internal/testbed/nl`, `internal/testbed/netns`, part F-06b) needs `unix.Setns`, `unix.Unshare` and the
+  netlink and tc constants, which the `syscall` package lacks (brief F-06, section 5). `nmbd` is still the standard
+  library only, and `depcheck nmbd` checks that on every build. The row becomes `built in` in the commit of the
+  first product import; a version change is one commit for product and test bed together, with `go mod tidy -diff`
+  clean.

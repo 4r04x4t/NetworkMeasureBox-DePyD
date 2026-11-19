@@ -3,10 +3,14 @@
 # this work tree), each planted fault must make its step fail, and the clean copy must pass.
 # Usage: tools/gate-selftest.sh [CASE...]
 # Cases: clean offlinevar gofmt nesting gosec depcheck email testfail testwrites testwritesignored
-#        root summary matrix pipe register
+#        root summary matrix pipe register leftover tierline testonly hermeticcheck hostcheck
+#        netnsfail netnsnoresult netnsunlisted netnswrites boxnobed callerknobs offlinen listerror
+#        netnsnotrun netnssubnotrun bedleftover usersbedkilled netnsarmfail
 set -euo pipefail
 # shellcheck source=tools/lib.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=tools/selftest-netns.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/selftest-netns.sh"
 nmb_init
 
 WORK=$(mktemp -d)
@@ -84,11 +88,31 @@ func TestHermetic(t *testing.T) {
 GO
 }
 
+# plant_tier_probe DIR: a test that declares the namespace tier and does nothing else, so run N
+# lists it, runs it and finds its NMB-TIER line (outside run N it is skipped as not run).
+plant_tier_probe() {
+	plant "$1" internal/selftestprobe/tier_test.go <<'GO'
+package selftestprobe
+
+import (
+	"testing"
+
+	"nmb/internal/testbed/tier"
+)
+
+func TestPlantedNetnsTier(t *testing.T) {
+	tier.Need(t, tier.Netns)
+}
+GO
+}
+
 case_clean() {
 	local d
 	d=$(copy_repo clean)
+	expect 0 "analyse:hermeticcheck" "$d" tools/analyse.sh hermeticcheck
 	plant_probe "$d"
-	expect 0 "test:B" "$d" tools/test.sh B
+	plant_tier_probe "$d"
+	expect 0 "run N: packages with netns tests:" "$d" tools/test.sh N B
 	expect 0 "analyse:scriptrules" "$d" tools/analyse.sh gofmt cleancode scriptrules gosec
 	expect 0 "scan:tree" "$d" tools/scan.sh tree
 	expect 0 "deps:depcheck" "$d" tools/deps.sh
@@ -282,7 +306,96 @@ case_register() {
 	expect fail "FAIL: REQ-CL-0001 defined twice" "$d" tools/register.sh check
 }
 
-all=(clean offlinevar gofmt nesting gosec depcheck email testfail testwrites testwritesignored root summary matrix pipe register)
+# leftover: a test binary without host.Main that leaves a file in the run's HOME fails the run
+# (nmb_hermetic, fault KF-0290, brief F-06 5.2.2 point 3).
+case_leftover() {
+	local d
+	d=$(copy_repo leftover)
+	plant "$d" internal/selftestleftover/leftover.go <<<'package selftestleftover'
+	plant "$d" internal/selftestleftover/leftover_test.go <<'GO'
+package selftestleftover
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestPlantedLeftover(t *testing.T) {
+	if err := os.WriteFile(filepath.Join(os.Getenv("HOME"), "planted-leftover.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+GO
+	expect fail "the run left files in its HOME" "$d" tools/test.sh B
+}
+
+# tierline: a test that run N lists but that ran without its NMB-TIER netns line fails run N
+# (brief F-06 5.4.1 (c)); this one drops the line by wrapping its testing.TB.
+case_tierline() {
+	local d
+	d=$(copy_repo tierline)
+	plant "$d" internal/selftestprobe/probe.go <<<'package selftestprobe'
+	plant "$d" internal/selftestprobe/quiet_test.go <<'GO'
+package selftestprobe
+
+import (
+	"testing"
+
+	"nmb/internal/testbed/tier"
+)
+
+// quiet drops the test's log lines, and with them the NMB-TIER line of tier.Need.
+type quiet struct{ testing.TB }
+
+func (quiet) Logf(string, ...any) {}
+
+func TestPlantedNoTierLine(t *testing.T) {
+	tier.Need(quiet{t}, tier.Netns)
+}
+GO
+	expect fail "ran without its NMB-TIER netns line" "$d" tools/test.sh N
+}
+
+# testonly: nmbd linking a module that docs/DEPENDENCIES.md lists "test only" fails the build
+# matrix (brief F-06 5.10 point 8).
+case_testonly() {
+	local d row
+	d=$(copy_repo testonly)
+	plant "$d" third_party/plantedtestonly/go.mod <<<'module example.com/plantedtestonly'
+	plant "$d" third_party/plantedtestonly/LICENSE <<<'Permission is granted.'
+	plant "$d" third_party/plantedtestonly/planted.go <<<$'// Package plantedtestonly exists only in the gate self-test copy.\npackage plantedtestonly\n\n// Mark is linked into nmbd.\nvar Mark = 1'
+	printf '\nrequire example.com/plantedtestonly v0.0.0\n\nreplace example.com/plantedtestonly => ./third_party/plantedtestonly\n' >>"$d/go.mod"
+	printf 'package main\n\nimport "example.com/plantedtestonly"\n\nvar _ = plantedtestonly.Mark\n' >"$d/cmd/nmbd/planted.go"
+	row="| Planted test-only module | module | \`example.com/plantedtestonly\` | \`v0.0.0\` | MIT | https://example.com | test only | \`$(printf '%064d' 0)\` | F-06 | 2026-11-12 |"
+	sed -i "/^| Go toolchain and standard library |/a $row" "$d/docs/DEPENDENCIES.md"
+	expect fail 'listed "test only", but dist/linux-amd64/nmbd links it' "$d" tools/build-matrix.sh linux-amd64
+}
+
+# hermeticcheck: a test that reads the real clock fails the analysis (brief F-06 5.8).
+case_hermeticcheck() {
+	local d
+	d=$(copy_repo hermeticcheck)
+	plant "$d" internal/buildinfo/planted_test.go <<'GO'
+package buildinfo
+
+import (
+	"testing"
+	"time"
+)
+
+func TestPlantedRealClock(t *testing.T) {
+	if time.Now().IsZero() {
+		t.Fatal("zero time")
+	}
+}
+GO
+	expect fail "internal/buildinfo/planted_test.go:9: realclock" "$d" tools/analyse.sh hermeticcheck
+}
+
+all=(clean offlinevar gofmt nesting gosec depcheck email testfail testwrites testwritesignored root summary matrix pipe register
+	leftover tierline testonly hermeticcheck hostcheck netnsfail netnsnoresult netnsunlisted netnswrites boxnobed callerknobs
+	offlinen listerror netnsnotrun netnssubnotrun bedleftover usersbedkilled netnsarmfail)
 cases=("$@")
 [ "${#cases[@]}" -gt 0 ] || cases=("${all[@]}")
 for c in "${cases[@]}"; do

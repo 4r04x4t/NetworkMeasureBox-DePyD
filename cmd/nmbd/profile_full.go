@@ -8,4 +8,4 @@ import "io"
 
 const profileName = "full"
 
-func applyProfile(func(string) string, func(int) int, func(int64) int64, io.Writer) {}
+func applyProfile(func(string) string, func(int) int, func(int64) int64, func(int) int, io.Writer) {}
