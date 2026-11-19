@@ -233,3 +233,4 @@ Waiting: the rest of M, N, R, S, U, P.
   - nothing keeps the owner's ssh key out of git or the logs;
   - the claim "errno default shows as a failing function" is wrong for Go runtime calls, and the reserve list misses the runtime's rare-path syscalls (kill for raiseproc among them).
   Confirmed against source: B1 jail semantics, the procd caps drop without ujail, the seccomp constants and TSYNC, respawn, limits, the size arithmetic, the version ordering, the minimal image under the owner answers. Fix round 1 sent to the analyst, with the owner answers written in as decided.
+- 2026-11-19: OWNER: "we need usb support too". USB stays in the router image (reverses the brief's USB removal, Q-A3-9). The USB classes needed are to be asked from the owner; the default until answered is the profile's USB core packages kept. The RT-1043g trial build (workflow wf_4beda490-b8e) may still remove USB; its minimal-image result must be re-run with USB kept before it counts.
