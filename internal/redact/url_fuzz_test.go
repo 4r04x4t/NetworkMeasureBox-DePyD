@@ -11,11 +11,11 @@ import (
 // FZ-05: the URL detector agrees with net/url.Parse on userinfo and secret query names: a
 // password or a secret parameter's value that net/url reads is absent from the output.
 func FuzzURL(f *testing.F) {
-	f.Add("https://user:pw-q7x-long@h.example.com/a?token=tq7x9&x=1#f")
-	f.Add("A://token=q7x9")
-	f.Add("redis://password=hunter22x/0")
-	f.Add("x://apikey:Zq7x9Lk2Pm")
-	f.Add("http://a@b.example.com/?api_key=k7&sig=s9")
+	f.Add("https://user:pw-q7x-long@h.example.test/a?token=tq7x9&x=1#f")
+	f.Add(schemeURL("A", "token=q7x9"))
+	f.Add(schemeURL("redis", "password=hunter22x/0"))
+	f.Add(schemeURL("x", "apikey:Zq7x9Lk2Pm"))
+	f.Add("http://a@b.example.test/?api_key=k7&sig=s9")
 	s, err := redact.BuildScrubber(redact.ProfileLog, nil)
 	if err != nil {
 		f.Fatal(err)

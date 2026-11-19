@@ -28,7 +28,7 @@ func TestLLMSnapshot(t *testing.T) {
 		"| v6 | 2001:0DB8:0005:0000:0000:0000:0000:0010 | [2001:db8:5::10]:443 |\n" +
 		"| city | Ulm | ssid Q7-Home | user dsl-q7x | acct ACC-4711-Q |\n" +
 		"| ts | " + tailscaleV4() + " | tailnet.example.net | other " + sharedV4(3) + " |\n" +
-		"| hops | 198.51.100.1 192.0.2.77 9.9.9.9 2001:db8:2::1 |\n"
+		"| hops | 198.51.100.1 192.0.2.77 203.0.113.9 2001:db8:2::1 |\n"
 	out := scrub(build(t, redact.ProfileLLM, n), text)
 	for _, gone := range []string{"192.0.2.10", "2001:db8:1:", "0DB8:0005", "2001:db8:5::10", "Ulm",
 		"Q7-Home", "dsl-q7x", "ACC-4711-Q", tailscaleV4(), "tailnet.example.net"} {
@@ -37,7 +37,7 @@ func TestLLMSnapshot(t *testing.T) {
 				"2001:db8:5::10", "Ulm", "Q7-Home", "dsl-q7x", "ACC-4711-Q", tailscaleV4(), "tailnet.example.net"}, gone))
 		}
 	}
-	for _, kept := range []string{sharedV4(3), "198.51.100.1", "192.0.2.77", "9.9.9.9", "2001:db8:2::1"} {
+	for _, kept := range []string{sharedV4(3), "198.51.100.1", "192.0.2.77", "203.0.113.9", "2001:db8:2::1"} {
 		if !strings.Contains(out, kept) {
 			t.Errorf("unregistered address %s masked", kept)
 		}

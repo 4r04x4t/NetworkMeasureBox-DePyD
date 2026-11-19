@@ -58,7 +58,7 @@ func parseGroups(b []byte, out []byte, g int, last bool) (int, bool) {
 		grp := b[:end]
 		if end == len(b) && last && bytes.IndexByte(grp, '.') >= 0 {
 			v4, ok := parseIPv4(grp)
-			if !ok || g+2 > ipv6Groups {
+			if !ok || leadingZeroOctet(grp) || g+2 > ipv6Groups {
 				return 0, false
 			}
 			copy(out[2*g:], v4[:])
@@ -93,4 +93,15 @@ func hexGroup(g []byte) (uint64, bool) {
 		v = v<<4 | hexVal(c)
 	}
 	return v, true
+}
+
+// leadingZeroOctet reports whether a dotted quad has an octet with a leading zero ("00", "01"):
+// net/netip refuses those inside an IPv6 address, and so does parseIPv6.
+func leadingZeroOctet(b []byte) bool {
+	for i := 0; i+1 < len(b); i++ {
+		if b[i] == '0' && isDigit(b[i+1]) && (i == 0 || b[i-1] == '.') {
+			return true
+		}
+	}
+	return false
 }

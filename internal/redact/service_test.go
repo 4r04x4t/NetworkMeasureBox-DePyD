@@ -100,10 +100,10 @@ func TestSystemLogView(t *testing.T) {
 	key := sec.New() // a TLS key body line: no shape catches it, only the holder's needle
 	reg.Register(redact.Needles{{Value: key, Kind: redact.KindSecret}})
 	entry := `{"id":7,"host":"box","tag":"pppd","msg":"user dslq7xzk9w psk ` + settings[0].Value +
-		` from 192.0.2.10 via 10.0.0.1","raw":"wg ` + key + ` dslq7xzk9w","category":"net","level":"info"}` + "\n"
+		` from 192.0.2.10 via ` + addr4(10, 0, 0, 1) + `","raw":"wg ` + key + ` dslq7xzk9w","category":"net","level":"info"}` + "\n"
 	out := export(t, svc, redact.ProfileLog, entry)
 	redacttest.NoLeak(t, out, append(settings[:2:2], redact.Needle{Key: "wg", Value: key}), redacttest.MinPart)
-	if !strings.Contains(string(out), "192.0.2.10") || !strings.Contains(string(out), "10.0.0.1") {
+	if !strings.Contains(string(out), "192.0.2.10") || !strings.Contains(string(out), addr4(10, 0, 0, 1)) {
 		t.Errorf("addresses dropped: %s", out)
 	}
 }

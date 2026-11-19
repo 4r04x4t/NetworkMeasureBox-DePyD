@@ -21,14 +21,14 @@ func TestErrText(t *testing.T) {
 		{Key: "duckdns.token", Value: dd, Kind: redact.KindSecret}}
 	s := build(t, redact.ProfileLog, nil)
 	inner := errors.New("connection refused")
-	ue := &url.Error{Op: "Post", URL: "https://api.telegram.org/bot" + tok + "/sendMessage", Err: inner}
-	if got := redact.ErrText(ue, s); got != "Post https://api.telegram.org/...: connection refused" {
+	ue := &url.Error{Op: "Post", URL: "https://api.telegram.example/bot" + tok + "/sendMessage", Err: inner}
+	if got := redact.ErrText(ue, s); got != "Post https://api.telegram.example/...: connection refused" {
 		t.Errorf("url.Error: %q", got)
 	}
 	wrapped := fmt.Errorf("dyndns update: %w",
-		&url.Error{Op: "Get", URL: "https://www.duckdns.org/update?domains=x&token=" + dd, Err: inner})
+		&url.Error{Op: "Get", URL: "https://www.duckdns.example/update?domains=x&token=" + dd, Err: inner})
 	got := redact.ErrText(wrapped, s)
-	if got != "dyndns update: Get \"https://www.duckdns.org/...\": connection refused" {
+	if got != "dyndns update: Get \"https://www.duckdns.example/...\": connection refused" {
 		t.Errorf("wrapped: %q", got)
 	}
 	redacttest.NoLeak(t, []byte(got+redact.ErrText(ue, s)), planted, redacttest.MinPart)

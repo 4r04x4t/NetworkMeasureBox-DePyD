@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"nmb/internal/testbed/host"
+	"nmb/internal/testbed/tier"
 )
 
 func TestMain(m *testing.M) { host.Main(m) }
@@ -128,13 +129,14 @@ func TestReadRefusesFIFO(t *testing.T) {
 		_, err = r.ReadHead("spec/fifo.json", 10)
 		done <- err
 	}()
+	hung := tier.RealDeadline(t, 20*time.Second)
 	for range 2 {
 		select {
 		case err := <-done:
 			if err == nil || !strings.Contains(err.Error(), "not a regular file") {
 				t.Fatalf("a FIFO read: %v", err)
 			}
-		case <-time.After(20 * time.Second):
+		case <-hung.Done():
 			t.Fatal("reading a FIFO waited for a writer")
 		}
 	}
