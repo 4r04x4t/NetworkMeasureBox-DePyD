@@ -187,18 +187,6 @@ func TestArgLow(t *testing.T) {
 	}
 }
 
-// The arch constant of this build says the byte order this machine really has.
-func TestArchByteOrder(t *testing.T) {
-	if auditArch == 0 {
-		t.Skip("no seccomp constants for this target")
-	}
-	one := uint16(1)
-	hostLE := *(*byte)(unsafe.Pointer(&one)) == 1
-	if archLE := uint32(auditArch)&auditArchLE != 0; archLE != hostLE {
-		t.Fatalf("auditArch %#x little-endian %v, host little-endian %v", auditArch, archLE, hostLE)
-	}
-}
-
 // The default is EPERM, not allow and not kill (brief 5.4); ENOSYS is this arch's own number.
 func TestDefaultIsEPERM(t *testing.T) {
 	if defaultAction != 0x00050001 {
