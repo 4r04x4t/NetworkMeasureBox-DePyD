@@ -1,0 +1,7 @@
+# NMB image (brief RT-1043a3 9.5, K5; owner decision 2026-11-19): key login only. The owner's
+# public key is staged into /etc/dropbear/authorized_keys at build time; password login is off.
+config dropbear
+	option PasswordAuth 'off'
+	option RootPasswordAuth 'off'
+	option Port '22'
+	option BannerFile '/etc/banner'

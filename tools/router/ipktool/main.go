@@ -6,6 +6,9 @@
 //	ipktool sign   -key SECRETKEY -in FILE -out SIGFILE
 //	ipktool verify -pub PUBLICKEY -in FILE -sig SIGFILE
 //	ipktool version -time UNIX -hash HEX
+//	ipktool check  -manifest MANIFEST -ipk FILE
+//	ipktool pubkey -in SSHPUBKEY -out STAGED -body BODYFILE
+//	ipktool imagesize -in IMAGE [-overlay-min BYTES]
 package main
 
 import (
@@ -36,10 +39,11 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: ipktool build|sign|verify|version [flags]")
+		fmt.Fprintln(stderr, "usage: ipktool build|sign|verify|version|check|pubkey|imagesize [flags]")
 		return exitUsage
 	}
-	cmds := map[string]func([]string, io.Writer) error{"build": cmdBuild, "sign": cmdSign, "verify": cmdVerify, "version": cmdVersion}
+	cmds := map[string]func([]string, io.Writer) error{"build": cmdBuild, "sign": cmdSign, "verify": cmdVerify, "version": cmdVersion,
+		"check": cmdCheck, "pubkey": cmdPubkey, "imagesize": cmdImageSize}
 	cmd, ok := cmds[args[0]]
 	if !ok {
 		fmt.Fprintf(stderr, "ipktool: unknown command %q\n", args[0])

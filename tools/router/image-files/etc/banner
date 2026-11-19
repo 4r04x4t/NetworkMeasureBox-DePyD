@@ -1,0 +1,3 @@
+ NetworkMeasureBox probe @NMB_VERSION@
+ built on OpenWrt 22.03.7 (r20341-591b7e93d3), https://openwrt.org
+ release data: /etc/nmb_release

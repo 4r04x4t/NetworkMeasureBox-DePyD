@@ -1,0 +1,32 @@
+# NMB identity and probe-role defaults, first boot (brief RT-1043a3 9.4; owner decisions
+# 2026-11-19): hostname nmb; the LAN bridge is a DHCP client (no DHCP server in the image, no
+# fixed fallback address: failsafe is the way in); interface mob for a USB tethering uplink and
+# wwan for the Wi-Fi station uplink, both DHCP clients with a higher metric than the wired ones,
+# in the firewall's wan zone. /etc/openwrt_release and /etc/os-release are not touched.
+uci -q batch <<'UCI'
+set system.@system[0].hostname='nmb'
+set network.lan.proto='dhcp'
+set network.lan.hostname='nmb'
+delete network.lan.ipaddr
+delete network.lan.netmask
+delete network.lan.ip6assign
+set network.mob=interface
+set network.mob.proto='dhcp'
+set network.mob.hostname='nmb'
+set network.mob.metric='20'
+set network.wwan=interface
+set network.wwan.proto='dhcp'
+set network.wwan.hostname='nmb'
+set network.wwan.metric='30'
+UCI
+i=0
+while zone=$(uci -q get "firewall.@zone[$i].name"); do
+	if [ "$zone" = wan ]; then
+		uci -q del_list "firewall.@zone[$i].network=mob"
+		uci -q del_list "firewall.@zone[$i].network=wwan"
+		uci add_list "firewall.@zone[$i].network=mob"
+		uci add_list "firewall.@zone[$i].network=wwan"
+	fi
+	i=$((i + 1))
+done
+exit 0

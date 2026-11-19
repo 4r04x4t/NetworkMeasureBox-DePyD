@@ -107,3 +107,82 @@ changed to 373 (`router:user`: lines differ); hash-only version (`router:version
 
 `router:docs` caught this part's first `docs/DEVELOPMENT.md` text, which named the forbidden phrase while
 describing the check; the text was reworded.
+
+## Part RT-1043a3-3: the image recipe
+
+Branch `pkg/RT-1043a3-3` from `pkg/int-batch1` `882a49c`. Requirements: A3-R17, R18, R20, R35..R37, R39..R41,
+R43..R45, R48 (R46, R47 go to the package that writes the archive). Nothing was flashed; no router was touched.
+
+### Files
+
+| File | Change |
+| :--- | :--- |
+| `tools/router/imagebuilder.sh` | rewritten: verify step (one signed `.ipk`, `ipktool verify`, `ipktool check`, ImageBuilder archive SHA-256), throw-away ImageBuilder copy in a 0700 staging folder with traps, `BIN_DIR=--out`, key rules K1-K5, the minimal package list as two commented arrays, `--offline` (make in a user + network namespace), size rule and manifest check after the build. Builds only the minimal NMB image; `NMB_IB_PROFILE` other than `minimal` is refused |
+| `tools/router/image-packages.tsv` | the package table with decision and reason per row |
+| `tools/router/image-files/` | `etc/banner`, `etc/banner.failsafe`, `etc/config/dropbear` (password login off), `etc/shadow` (root `*`), `etc/uci-defaults/90-nmb-identity` (hostname `nmb`, LAN DHCP client, interfaces `mob` and `wwan` in the wan zone), `etc/hotplug.d/ieee80211/20-nmb-wifi-sta` (station only, radio disabled, no SSID or key), `etc/hotplug.d/net/50-nmb-mob` (tethering device by driver), `etc/hotplug.d/block/50-nmb-data` and `usr/libexec/nmb-data-worker` (data stick) |
+| `tools/router/ipktool/` | commands `check` (A3-R18), `pubkey` (K4), `imagesize` (A3-R20); tests and two fuzz targets in `recipe_test.go` |
+| `tools/router/imagebuilder-selftest.sh` | the recipe against a fake ImageBuilder and make, 35 cases |
+| `tools/router/hotplug-selftest.sh`, `hotplug-cases.sh` | `hotplug-repair`: 18 cases in a rootfs copy (user namespace + chroot, the image's busybox through binfmt qemu-mips) |
+| `tools/router/build.sh` | steps `router:recipe`, `router:nokey`, `router:hotplug` (with `--rootfs`) |
+| `.gitignore` | `authorized_keys`, `tools/router/image-files/etc/dropbear/` |
+
+### Owner decisions applied that differ from the brief text
+
+- `--ssh-key` defaults to `~/.ssh/id_ed25519.pub` (owner, 2026-11-19); brief 9.5 said "no default path". The file
+  is read only by `ipktool pubkey`.
+- The release file is `/etc/nmb_release` (owner's name), not `/etc/nmb-release` (brief 6.3, 9.4).
+- `block-mount` is not in the image (brief 9.6); RT-1043g's list had it.
+- `procd-seccomp` is removed (B2); RT-1043g's minimal list still added it.
+
+### Differences from the brief, found while implementing
+
+- Root's shadow entry is `root:*:...`, not `!`: dropbear 2022.82 takes the shadow hash for its account check and
+  refuses every login, key login too, when it starts with `!` (`svr-auth.c` checkusername; read from memory of
+  the source, not re-read here: U-24). `*` is no usable password and does not lock the account.
+- The worker's status files are in the root-owned `/var/run/nmb-data/` (checked root 0755, not a link), not in
+  `/tmp/nmb/`: that folder belongs to uid 372, and root writing named files there would follow a link nmbd
+  planted. nmbd (RT-1043b or later) reads them there.
+- The worker writes its own pid file after it holds its `flock` and the hook starts it with `start-stop-daemon -S
+  -b -p` without `-m`: with `-m`, a second start whose worker then lost the lock overwrote the pid file, and
+  `remove` stopped the wrong process (found by `one-worker` + `hook-detached-and-remove`).
+- The ImageBuilder's own `packages/` folder held an older `nmbd_0.0.0~git8755a5c03d82` from RT-1043g; the
+  ImageBuilder chose it over the new one, and its `Depends` pulled `procd-seccomp` back. The recipe now empties
+  `packages/` of `.ipk` and index files in the throw-away copy before adding the verified package, and checks
+  after the build that the manifest names `nmbd <version>` and none of the removed packages (selftest
+  `removed-package-in-image`). The original ImageBuilder was not changed.
+- Because the recipe never holds the key in a shell variable (only paths), `bash -x` cannot show it; the
+  plant for key-not-in-log is therefore a recipe that prints the staged file.
+- busybox `sleep` takes whole seconds only.
+
+### Trial build (2026-11-19, test key, not for flashing)
+
+Inputs: the ImageBuilder above (archive SHA-256 fba44e8d...2d checked by the recipe), nmbd `.ipk`
+`0.0.0~20261119142350.g882a49ccae03` (676,544 B, sha256 6fc09acc...1ffa0) from `build.sh --no-test`, its manifest
+signed with a throw-away usign key; a throw-away ed25519 ssh key made in the scratch folder. `--offline`: the
+build ran without a network; every package came from the `dl/` cache. Results:
+
+| Item | Value |
+| :--- | ---: |
+| sysupgrade | 5,374,781 B, sha256 cf6a3e19d4a3ea0ff260df7ea4c0572f6c04e95d9b1236485d1967959cb6883b |
+| factory | 8,126,464 B, sha256 7bf963b3a9851d5829ee546e04f2d717c8d7ac90f303b79a1f74ada4a6984402 |
+| manifest | 104 packages, sha256 820f1c2a84191a8eea4ee0bd675a0941b54e1b3baf956b999326e50e808aa380 |
+| squashfs | 3,033,265 B at 0x22BE18 (limit of 6.4: 4,801,000 B) |
+| rounded end / fw_length | 0x520000 / 0x7C0000 |
+| overlay estimate | 2,752,512 B = 42 erase blocks of 64 KiB (upper bound, JFFS2 overhead not subtracted) |
+
+Checked in the unpacked squashfs: `authorized_keys` equals the test key's type and body (comment dropped), 0600
+in a 0700 folder; `root:*`; dropbear `PasswordAuth 'off'`, `RootPasswordAuth 'off'`; `/etc/nmb_release`;
+`/mnt/nmb-data` 0755; no dnsmasq, odhcpd, opkg, block. The key body was not in the build log, the recipe's
+output, the worktree or the repository, and not in any process's argv or environment during the build (a poller
+over `/proc/*/cmdline` and `/proc/*/environ`, body read from a file; its positive control with the body in an
+argv was seen). The original ImageBuilder tree was unchanged (stat and SHA-256 lists before and after); the
+staging folder was gone. flashcheck (pkg/RT-1043f-prep c1e2ac2): sysupgrade ACCEPTED for openwrt-sysupgrade
+(exit 0), REFUSED for stock-webui (exit 1); factory ACCEPTED for stock-webui.
+
+### Not done here
+
+- No boot: ath79 has no QEMU machine. The first-boot scripts (uci-defaults, Wi-Fi station hook, tethering hook)
+  are content-tested only; their run on a device is RT-1043f.
+- U-24 (dropbear `!` rule) not re-read from the source.
+- The data stick cases run with stub `mount`/`fsck.fat`; the real vfat mount and fsck.fat exit codes are U-18,
+  U-23 (guest or device).

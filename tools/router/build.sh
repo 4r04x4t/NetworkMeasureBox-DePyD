@@ -14,6 +14,10 @@
 #   router:init     qemu-user.sh's user:init against the rootfs's own busybox (only with --rootfs)
 #   router:docs     no document tells to opkg install nmbd; brief RT-1043's text of RT-1043a3 6.5
 #   router:sign     NMB signature over the manifest and usign signature over Packages (only with --key)
+#   router:recipe   imagebuilder-selftest.sh: the image recipe against a fake ImageBuilder and make
+#                   (verify step, key rules K1-K5, package table, identity files; RT-1043a3-3)
+#   router:nokey    no tracked authorized_keys and no tracked line holding an OpenSSH public key (K2)
+#   router:hotplug  hotplug-selftest.sh: the data stick hook and worker in the rootfs's busybox (--rootfs)
 # Usage: tools/router/build.sh [--rootfs DIR] [--key SECRETKEY --pub PUBLICKEY] [--no-test]
 # The real NMB key never comes here unless the owner passes it; without --key the package is
 # built unsigned and the summary says so.
@@ -30,6 +34,8 @@ readonly ARCH_OPKG=mips_24kc
 # The lines the package's postinst must add (Require-User nmb=372:nmb=372, lib/functions.sh
 # group_add, user_add; user_add also names nmb as a member of its group).
 readonly USER_LINES=$'passwd\tnmb:x:372:372:nmb:/var/run/nmb:/bin/false\ngroup\tnmb:x:372:nmb\nshadow\tnmb:x:0:0:99999:7:::'
+# An OpenSSH public key line (brief RT-1043a3 9.5.1 K2).
+readonly SSH_KEY_RE='^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com) [A-Za-z0-9+/=]{40,}'
 readonly FORBIDDEN_DEPS='^(net/http|crypto/tls|crypto/x509|net/http/.*)$'
 
 rootfs='' key='' pub='' tests=1
@@ -328,6 +334,47 @@ step_sign() {
 	"$tool" verify -pub "$pub" -in "$OUTDIR/Packages" -sig "$OUTDIR/Packages.sig"
 }
 
+step_recipe() {
+	"$NMB_ROOT/tools/router/imagebuilder-selftest.sh" "$NMB_BIN/ipktool"
+}
+
+# nokey_scan: reads NUL-separated paths on stdin; fails on a file named authorized_keys or a file
+# with an OpenSSH public key line.
+nokey_scan() {
+	local f bad=0
+	while IFS= read -r -d '' f; do
+		case "$f" in
+		authorized_keys | */authorized_keys) printf '%s: an authorized_keys file\n' "$f"; bad=1 ;;
+		esac
+		if [ -f "$f" ] && grep -qE -- "$SSH_KEY_RE" "$f"; then
+			printf '%s: holds an OpenSSH public key line\n' "$f"
+			bad=1
+		fi
+	done
+	return "$bad"
+}
+
+# step_nokey (K2, A3-R40): the tracked files, then a plant (a generated key line and a file named
+# authorized_keys in a temporary folder) that the scan must catch.
+step_nokey() {
+	local d rc=0
+	git ls-files -z | nokey_scan || return 1
+	echo 'no tracked authorized_keys, no tracked public key line'
+	d=$(mktemp -d)
+	trap 'rm -rf -- "$d"' RETURN
+	ssh-keygen -q -t ed25519 -N '' -C '' -f "$d/k"
+	cp -- "$d/k.pub" "$d/notes.txt"
+	printf 'x\n' >"$d/authorized_keys"
+	printf '%s\0' "$d/notes.txt" | nokey_scan >/dev/null || rc=$((rc + 1))
+	printf '%s\0' "$d/authorized_keys" | nokey_scan >/dev/null || rc=$((rc + 2))
+	[ "$rc" -eq 3 ] || { echo "the scan missed a plant ($rc)"; return 1; }
+	echo 'plants caught: a generated key line, a file named authorized_keys'
+}
+
+step_hotplug() {
+	"$NMB_ROOT/tools/router/hotplug-selftest.sh" --rootfs "$rootfs"
+}
+
 : >"$NMB_OUT/router-sizes.tsv"
 nmb_run_step router:deps "PC" step_deps
 nmb_run_step router:build "PC (cross build linux/mips softfloat, CGO_ENABLED=0)" step_build
@@ -345,11 +392,14 @@ if [ -n "$rootfs" ]; then
 fi
 nmb_run_step router:ipk "PC" step_ipk
 nmb_run_step router:docs "PC" step_docs
+nmb_run_step router:recipe "PC, fake ImageBuilder and make, throw-away keys" step_recipe
+nmb_run_step router:nokey "PC" step_nokey
 if [ -n "$rootfs" ]; then
 	nmb_run_step router:version "PC, qemu-mips-static, OpenWrt 22.03.7 opkg" step_version
 	nmb_run_step router:opkg "PC, qemu-mips-static, OpenWrt 22.03.7 opkg, offline root" step_opkg
 	nmb_run_step router:user "PC, qemu-mips-static, OpenWrt 22.03.7 opkg and busybox, copy of its passwd/group/shadow" step_user
 	nmb_run_step router:init "PC, qemu-mips-static, OpenWrt 22.03.7 busybox ash" step_init
+	nmb_run_step router:hotplug "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips" step_hotplug
 fi
 if [ -n "$key" ]; then
 	nmb_run_step router:sign "PC" step_sign
