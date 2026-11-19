@@ -168,3 +168,7 @@ Waiting: the rest of M, N, R, S, U, P.
   Gate requests still open: a router:qemu-selftest step and shellcheck of tools/router/qemu*. The real malta guest waits for Q-6.
 - 2026-11-19: F-07a full gate on 7c64a9b: exit 0, 0 failed entries. Review round 3 (the last) started.
 - 2026-11-19: RT-1043a2 (router follow-up: /tmp/nmb symlink-safe init, test deadline, profile limits on bad env, init fixture read from the merged script, user:init checks nmbd's flags with --daemon listed as expected until RT-1043b, gate gets router:qemu-selftest and shellcheck of qemu scripts) started on pkg/RT-1043a2 from main. RT-1043b waits for M-01 code (brief only so far).
+- 2026-11-19: F-07a review round 3 FAIL and HELD. N3 passed; N1 and N2 still fail in one place each:
+  - N1: enumCopies in nolocal.go builds every pointer eagerly (64 KB names took 58 s and 7.9 GB);
+  - N2: the index copies the merged Metas for every file (a 41 KB kinds.json plus 20,000 files took 3 min 12 s and 16.7 GB).
+  Narrow round under the owner rule (those two only, each with a test and a plant, then the gate) sent to the implementer; one independent check follows. Still open: maxTuple padding and item member names escape nolocalcopies. Process fix: count gates with pgrep -x -f, because -fc also counts the waiting loop itself.
