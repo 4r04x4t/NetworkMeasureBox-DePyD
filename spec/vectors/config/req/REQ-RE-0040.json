@@ -26,20 +26,14 @@
       },
       "id": "config.schema.req-re-0040",
       "input": {
-        "keys": [
-          "wifi_uplink.enabled",
-          "wifi_uplink.password",
-          "wifi_uplink.ssid"
-        ]
+        "keys": ["wifi_uplink.enabled", "wifi_uplink.password", "wifi_uplink.ssid"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0040"
-      ]
+      "req": ["REQ-RE-0040"]
     }
   ]
 }

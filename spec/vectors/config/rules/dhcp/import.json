@@ -9,9 +9,7 @@
       "desc": "an import that breaks the rule and changes another key",
       "expect": {
         "output": {
-          "changed": [
-            "network.lan_ipv6"
-          ],
+          "changed": ["network.lan_ipv6"],
           "kept": [],
           "refused": [
             {
@@ -28,9 +26,7 @@
         "mode": "partial",
         "text": "[network]\ndhcp_range_start = 192.168.100.250\nlan_ipv6 = false\n"
       },
-      "local": [
-        "F04a-R16"
-      ],
+      "local": ["F04a-R16"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918)",
       "provenance": {
         "added": "2026-11-13",

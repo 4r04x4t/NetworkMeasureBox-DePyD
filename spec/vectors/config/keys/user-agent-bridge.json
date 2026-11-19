@@ -10,9 +10,7 @@
       "expect": {
         "output": {
           "file": "[speedtest]\nuser_agent_mode = nmb_identity\nuser_agent = NetworkMeasureBox/1.0 (python)\n",
-          "saved_keys": [
-            "speedtest.user_agent"
-          ],
+          "saved_keys": ["speedtest.user_agent"],
           "warnings": []
         }
       },
@@ -33,9 +31,7 @@
         "file": "[speedtest]\nuser_agent_mode = custom\nuser_agent = ExampleAgent/2.0\n",
         "version_text": "1.0"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -47,9 +43,7 @@
       "expect": {
         "output": {
           "file": "[speedtest]\nuser_agent_mode = custom\nuser_agent = ExampleAgent/2.0\n",
-          "saved_keys": [
-            "speedtest.user_agent"
-          ],
+          "saved_keys": ["speedtest.user_agent"],
           "warnings": []
         }
       },
@@ -70,9 +64,7 @@
         "channel": "api",
         "file": "[speedtest]\nuser_agent_mode = auto_fresh\n"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -84,9 +76,7 @@
       "expect": {
         "output": {
           "file": "[speedtest]\nuser_agent = ExampleAgent/2.0\n",
-          "saved_keys": [
-            "speedtest.user_agent"
-          ],
+          "saved_keys": ["speedtest.user_agent"],
           "warnings": []
         }
       },
@@ -102,9 +92,7 @@
         "channel": "api",
         "file": "[speedtest]\nuser_agent_mode = auto_fresh\n"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

@@ -18,18 +18,14 @@
       },
       "id": "config.schema.req-re-0073",
       "input": {
-        "keys": [
-          "speedtest.ookla_interval_min"
-        ]
+        "keys": ["speedtest.ookla_interval_min"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0073"
-      ]
+      "req": ["REQ-RE-0073"]
     }
   ]
 }

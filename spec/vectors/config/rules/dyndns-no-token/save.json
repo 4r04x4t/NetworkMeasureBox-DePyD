@@ -9,9 +9,7 @@
       "desc": "broken through api: saved with a warning",
       "expect": {
         "output": {
-          "saved_keys": [
-            "duckdns.enabled"
-          ],
+          "saved_keys": ["duckdns.enabled"],
           "warnings": [
             {
               "code": "rule:R-DD",
@@ -36,12 +34,8 @@
         "channel": "api",
         "file": "[duckdns]\n"
       },
-      "kf": [
-        "KF-0191"
-      ],
-      "local": [
-        "F04a-R06"
-      ],
+      "kf": ["KF-0191"],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -52,9 +46,7 @@
       "desc": "the rule kept: saved",
       "expect": {
         "output": {
-          "saved_keys": [
-            "duckdns.enabled"
-          ],
+          "saved_keys": ["duckdns.enabled"],
           "warnings": []
         }
       },
@@ -70,12 +62,8 @@
         "channel": "api",
         "file": "[duckdns]\n"
       },
-      "kf": [
-        "KF-0191"
-      ],
-      "local": [
-        "F04a-R06"
-      ],
+      "kf": ["KF-0191"],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

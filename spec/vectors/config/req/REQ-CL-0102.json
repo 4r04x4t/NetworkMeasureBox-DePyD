@@ -13,27 +13,21 @@
             "speedtest.ookla_terms_accepted": {
               "default": "false",
               "type": "bool",
-              "writers": [
-                "api"
-              ]
+              "writers": ["api"]
             }
           }
         }
       },
       "id": "config.schema.req-cl-0102",
       "input": {
-        "keys": [
-          "speedtest.ookla_terms_accepted"
-        ]
+        "keys": ["speedtest.ookla_terms_accepted"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0102"
-      ]
+      "req": ["REQ-CL-0102"]
     }
   ]
 }

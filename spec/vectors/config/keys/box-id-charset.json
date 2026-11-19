@@ -36,9 +36,7 @@
         "file": "[system]\nbox_id = Büro\n",
         "origin": "python"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -76,9 +74,7 @@
         "file": "[system]\nbox_id = My Box\n",
         "origin": "python"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -99,9 +95,7 @@
       "input": {
         "file": "[system]\nbox_id = office_box-2.a\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

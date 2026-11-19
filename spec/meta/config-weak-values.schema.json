@@ -1,0 +1,32 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "additionalProperties": false,
+  "description": "spec/config/weak-values.json: values never accepted as a password or passphrase (F-04a 3.5.4). Written by F-07c from the file.",
+  "properties": {
+    "$schema": {
+      "const": "meta/config-weak-values.schema.json",
+      "type": "string"
+    },
+    "desc": {
+      "description": "English, for people",
+      "type": "string",
+      "x-maxBytes": 1000
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "values": {
+      "items": {
+        "type": "string",
+        "x-maxBytes": 256
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    }
+  },
+  "required": ["$schema", "format", "desc", "values"],
+  "type": "object"
+}

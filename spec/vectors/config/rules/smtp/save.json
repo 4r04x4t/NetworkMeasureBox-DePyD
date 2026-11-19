@@ -36,9 +36,7 @@
         "channel": "api",
         "file": "[smtp]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -49,9 +47,7 @@
       "desc": "the rule kept: saved",
       "expect": {
         "output": {
-          "saved_keys": [
-            "smtp.enabled"
-          ],
+          "saved_keys": ["smtp.enabled"],
           "warnings": []
         }
       },
@@ -67,9 +63,7 @@
         "channel": "api",
         "file": "[smtp]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

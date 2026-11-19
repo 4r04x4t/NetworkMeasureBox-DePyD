@@ -1,0 +1,317 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "$defs": {
+    "key": {
+      "additionalProperties": false,
+      "properties": {
+        "access_key": {
+          "type": "boolean"
+        },
+        "alias_of": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "aliases": {
+          "additionalProperties": {
+            "type": "string",
+            "x-maxBytes": 256
+          },
+          "description": "read form to a word of allowed (F-04a 3.11.2)",
+          "type": "object",
+          "x-keys": "member_name",
+          "x-maxMembers": 64
+        },
+        "allowed": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 256
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "alternatives": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "means": {
+                "type": "string",
+                "x-maxBytes": 256
+              },
+              "word": {
+                "type": "string",
+                "x-maxBytes": 256
+              }
+            },
+            "required": ["means", "word"],
+            "type": "object"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "api_aliases": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 64
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "api_name": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "apply": {
+          "description": "live or restart:<component> (F-04a 3.5.26)",
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "checks": {
+          "items": {
+            "enum": [
+              "addon_id",
+              "addon_installed",
+              "characters_12_256",
+              "country_alpha2",
+              "country_data",
+              "matches_provider",
+              "name_chars",
+              "network_address_24",
+              "no_double_quote",
+              "no_surrounding_space",
+              "not_broadcast_address",
+              "not_network_address",
+              "not_weak",
+              "printable_ascii",
+              "private_v4",
+              "remote_log_target",
+              "ula",
+              "unicast_host",
+              "wifi_country",
+              "zone_chars",
+              "zone_known"
+            ],
+            "type": "string"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "cidr_form": {
+          "enum": ["interface", "network"],
+          "type": "string"
+        },
+        "class": {
+          "enum": ["personal", "plain", "secret"],
+          "type": "string"
+        },
+        "confirm": {
+          "enum": ["none", "timed"],
+          "type": "string"
+        },
+        "default": {
+          "description": "the effective value as canonical nmb.conf text",
+          "type": "string",
+          "x-maxBytes": 1024
+        },
+        "default_rule": {
+          "enum": ["detect", "generated"],
+          "type": "string"
+        },
+        "desc": {
+          "description": "English, for people",
+          "type": "string",
+          "x-maxBytes": 1000
+        },
+        "doc": {
+          "description": "translation key base config.<section>.<key>",
+          "type": "string",
+          "x-maxBytes": 96
+        },
+        "empty_allowed": {
+          "type": "boolean"
+        },
+        "failsafe": {
+          "type": "string",
+          "x-maxBytes": 1024
+        },
+        "max": {
+          "type": "number"
+        },
+        "maxitems": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maxlen": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "min": {
+          "type": "number"
+        },
+        "minitems": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "minlen": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "own_action": {
+          "type": "boolean"
+        },
+        "owner": {
+          "description": "package id",
+          "type": "string",
+          "x-maxBytes": 16
+        },
+        "prefix_max": {
+          "maximum": 128,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "prefix_min": {
+          "maximum": 128,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "proposed": {
+          "type": "boolean"
+        },
+        "python": {
+          "description": "Python source reference, or none",
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "schemes": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 16
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "separators": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 4
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "status": {
+          "enum": ["active", "alias", "compat-ignored", "removed"],
+          "type": "string"
+        },
+        "type": {
+          "description": "type name, list<T>, json:<schema> or a named type (spec/config/README.md)",
+          "type": "string",
+          "x-maxBytes": 128
+        },
+        "unknown_items": {
+          "enum": ["drop", "refuse"],
+          "type": "string"
+        },
+        "write_rule": {
+          "enum": ["migration_only", "removed_with_user_agent_or_bridge_form"],
+          "type": "string"
+        },
+        "writers": {
+          "items": {
+            "enum": [
+              "api",
+              "bootcopy",
+              "bot",
+              "cli",
+              "collector",
+              "firststart",
+              "migration",
+              "reset",
+              "restore",
+              "revert",
+              "system",
+              "usb"
+            ],
+            "type": "string"
+          },
+          "maxItems": 16,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": ["apply", "class", "confirm", "doc", "owner", "python", "status", "type", "writers"],
+      "type": "object"
+    },
+    "section": {
+      "additionalProperties": false,
+      "properties": {
+        "desc": {
+          "description": "English, for people",
+          "type": "string",
+          "x-maxBytes": 1000
+        },
+        "doc": {
+          "description": "translation key base config.<section>",
+          "type": "string",
+          "x-maxBytes": 96
+        },
+        "owner": {
+          "description": "package id",
+          "type": "string",
+          "x-maxBytes": 16
+        },
+        "status": {
+          "enum": ["known", "reserved"],
+          "type": "string"
+        }
+      },
+      "required": ["doc", "owner", "status"],
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "spec/config/keys.json: every key of nmb.conf by <section>.<key> and the known and reserved sections (F-04a 3.5 and section 5; the members as spec/config/README.md describes them). Written by F-07c from the file.",
+  "properties": {
+    "$schema": {
+      "const": "meta/config-keys.schema.json",
+      "type": "string"
+    },
+    "desc": {
+      "description": "English, for people",
+      "type": "string",
+      "x-maxBytes": 1000
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "keys": {
+      "additionalProperties": {
+        "$ref": "spec/meta/config-keys.schema.json#/$defs/key"
+      },
+      "type": "object",
+      "x-keys": "member_name",
+      "x-maxMembers": 4096
+    },
+    "sections": {
+      "additionalProperties": {
+        "$ref": "spec/meta/config-keys.schema.json#/$defs/section"
+      },
+      "type": "object",
+      "x-keys": "member_name",
+      "x-maxMembers": 256
+    }
+  },
+  "required": ["$schema", "format", "desc", "keys", "sections"],
+  "type": "object"
+}

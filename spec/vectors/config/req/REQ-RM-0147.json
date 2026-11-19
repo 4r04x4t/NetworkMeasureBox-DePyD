@@ -31,20 +31,14 @@
       },
       "id": "config.schema.req-rm-0147",
       "input": {
-        "keys": [
-          "speedtest.cloudflare_interval_min",
-          "speedtest.ookla_interval_min",
-          "speedtest.rtr_interval_min"
-        ]
+        "keys": ["speedtest.cloudflare_interval_min", "speedtest.ookla_interval_min", "speedtest.rtr_interval_min"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RM-0147"
-      ]
+      "req": ["REQ-RM-0147"]
     }
   ]
 }

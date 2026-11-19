@@ -25,9 +25,7 @@
         "ref": "1048576 times the byte 0x22",
         "source": "generated"
       },
-      "req": [
-        "REQ-WP-0019"
-      ]
+      "req": ["REQ-WP-0019"]
     },
     {
       "desc": "bytes that are not UTF-8 always go as text_b64",
@@ -48,9 +46,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-WP-0019"
-      ]
+      "req": ["REQ-WP-0019"]
     },
     {
       "desc": "UTF-8 text that fits after escaping stays a JSON string",
@@ -71,9 +67,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-WP-0019"
-      ]
+      "req": ["REQ-WP-0019"]
     },
     {
       "desc": "a text that fits the frame in neither form is refused",
@@ -94,9 +88,7 @@
         "ref": "1048576 times the byte 0x22",
         "source": "generated"
       },
-      "req": [
-        "REQ-WP-0019"
-      ]
+      "req": ["REQ-WP-0019"]
     }
   ]
 }

@@ -11,12 +11,7 @@
         "output": {
           "keys": {
             "network.mode": {
-              "allowed": [
-                "auto",
-                "standalone",
-                "mode_a",
-                "mode_b"
-              ],
+              "allowed": ["auto", "standalone", "mode_a", "mode_b"],
               "default": "auto"
             }
           }
@@ -24,18 +19,14 @@
       },
       "id": "config.schema.req-re-0011",
       "input": {
-        "keys": [
-          "network.mode"
-        ]
+        "keys": ["network.mode"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0011"
-      ]
+      "req": ["REQ-RE-0011"]
     }
   ]
 }

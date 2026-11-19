@@ -47,9 +47,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0077"
-      ]
+      "req": ["REQ-CL-0077"]
     }
   ]
 }

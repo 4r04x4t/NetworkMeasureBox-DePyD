@@ -9,10 +9,7 @@
       "desc": "an import that breaks the rule and changes another key",
       "expect": {
         "output": {
-          "changed": [
-            "network.lan_ipv6",
-            "speedtest.automated_engine"
-          ],
+          "changed": ["network.lan_ipv6", "speedtest.automated_engine"],
           "kept": [],
           "refused": []
         }
@@ -24,17 +21,13 @@
         "mode": "partial",
         "text": "[speedtest]\nautomated_engine = ookla\n[network]\nlan_ipv6 = false\n"
       },
-      "local": [
-        "F04a-R16"
-      ],
+      "local": ["F04a-R16"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0102"
-      ]
+      "req": ["REQ-CL-0102"]
     }
   ]
 }

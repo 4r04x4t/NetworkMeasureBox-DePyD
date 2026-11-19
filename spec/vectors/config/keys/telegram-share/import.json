@@ -38,9 +38,7 @@
         "mode": "partial",
         "text": "[telegram]\nshare_wireguard_qr = true\nshare_wireguard_conf = true\nshare_openvpn = true\nshare_wifi_password = true\n"
       },
-      "local": [
-        "F04a-R16"
-      ],
+      "local": ["F04a-R16"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

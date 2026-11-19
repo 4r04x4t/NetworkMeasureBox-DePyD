@@ -19,18 +19,14 @@
       },
       "id": "config.schema.req-re-0053",
       "input": {
-        "keys": [
-          "usb_uplink.daily_limit_mb"
-        ]
+        "keys": ["usb_uplink.daily_limit_mb"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0053"
-      ]
+      "req": ["REQ-RE-0053"]
     }
   ]
 }

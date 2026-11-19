@@ -9,9 +9,7 @@
       "desc": "start and end both moved so that start > end: both refused",
       "expect": {
         "output": {
-          "changed": [
-            "network.lan_ipv6"
-          ],
+          "changed": ["network.lan_ipv6"],
           "kept": [],
           "refused": [
             {
@@ -32,9 +30,7 @@
         "mode": "partial",
         "text": "[network]\ndhcp_range_start = 192.168.100.240\ndhcp_range_end = 192.168.100.230\nlan_ipv6 = false\n"
       },
-      "local": [
-        "F04a-R16"
-      ],
+      "local": ["F04a-R16"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918)",
       "provenance": {
         "added": "2026-11-13",
@@ -46,9 +42,7 @@
       "desc": "a cascade: the new gateway leaves a forwarding rule's ip outside the LAN (R-PF-LAN refuses gateway_ip); the range moved with it then lies outside the LAN kept, so R-DHCP refuses start and end in the second round",
       "expect": {
         "output": {
-          "changed": [
-            "network.lan_ipv6"
-          ],
+          "changed": ["network.lan_ipv6"],
           "kept": [],
           "refused": [
             {
@@ -73,9 +67,7 @@
         "mode": "partial",
         "text": "[network]\ngateway_ip = 192.168.50.1\ndhcp_range_start = 192.168.50.100\ndhcp_range_end = 192.168.50.200\nlan_ipv6 = false\n"
       },
-      "local": [
-        "F04a-R16"
-      ],
+      "local": ["F04a-R16"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918)",
       "provenance": {
         "added": "2026-11-13",
@@ -87,9 +79,7 @@
       "desc": "an import that sets the ssid of an enabled uplink is applied",
       "expect": {
         "output": {
-          "changed": [
-            "wifi_uplink.ssid"
-          ],
+          "changed": ["wifi_uplink.ssid"],
           "kept": [],
           "refused": []
         }
@@ -101,9 +91,7 @@
         "mode": "partial",
         "text": "[wifi_uplink]\nssid = ExampleNet\n"
       },
-      "local": [
-        "F04a-R16"
-      ],
+      "local": ["F04a-R16"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -114,9 +102,7 @@
       "desc": "the current file breaks R-WU; an import of another key is applied",
       "expect": {
         "output": {
-          "changed": [
-            "network.lan_ipv6"
-          ],
+          "changed": ["network.lan_ipv6"],
           "kept": [],
           "refused": []
         }
@@ -128,9 +114,7 @@
         "mode": "partial",
         "text": "[network]\nlan_ipv6 = false\n"
       },
-      "local": [
-        "F04a-R16"
-      ],
+      "local": ["F04a-R16"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

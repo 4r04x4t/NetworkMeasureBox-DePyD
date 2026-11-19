@@ -10,9 +10,7 @@
       "expect": {
         "output": {
           "file": "[telegram]\nshare_wireguard_qr = true\n",
-          "saved_keys": [
-            "telegram.share_wireguard_qr"
-          ],
+          "saved_keys": ["telegram.share_wireguard_qr"],
           "warnings": []
         }
       },
@@ -28,9 +26,7 @@
         "channel": "api",
         "file": "[telegram]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -68,9 +64,7 @@
         "channel": "bot",
         "file": "[telegram]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -108,9 +102,7 @@
         "channel": "bot",
         "file": "[telegram]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -148,9 +140,7 @@
         "channel": "bot",
         "file": "[telegram]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -188,9 +178,7 @@
         "channel": "bot",
         "file": "[telegram]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

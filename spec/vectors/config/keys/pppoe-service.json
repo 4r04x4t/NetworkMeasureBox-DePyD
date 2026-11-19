@@ -24,9 +24,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1101"
-      ]
+      "req": ["REQ-RM-1101"]
     },
     {
       "desc": "a service name",
@@ -47,9 +45,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1101"
-      ]
+      "req": ["REQ-RM-1101"]
     },
     {
       "desc": "a double quote is not part of the type",
@@ -77,9 +73,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1101"
-      ]
+      "req": ["REQ-RM-1101"]
     }
   ]
 }

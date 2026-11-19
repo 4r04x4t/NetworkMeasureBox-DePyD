@@ -9,10 +9,7 @@
       "desc": "an import that breaks the rule and changes another key",
       "expect": {
         "output": {
-          "changed": [
-            "isp.guaranteed_down_mbps",
-            "network.lan_ipv6"
-          ],
+          "changed": ["isp.guaranteed_down_mbps", "network.lan_ipv6"],
           "kept": [],
           "refused": []
         }
@@ -24,17 +21,13 @@
         "mode": "partial",
         "text": "[isp]\nguaranteed_down_mbps = 600\n[network]\nlan_ipv6 = false\n"
       },
-      "local": [
-        "F04a-R16"
-      ],
+      "local": ["F04a-R16"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0203"
-      ]
+      "req": ["REQ-CL-0203"]
     }
   ]
 }

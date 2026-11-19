@@ -36,12 +36,8 @@
         "channel": "api",
         "file": "[data_cap]\n"
       },
-      "kf": [
-        "KF-0294"
-      ],
-      "local": [
-        "F04a-R06"
-      ],
+      "kf": ["KF-0294"],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -52,10 +48,7 @@
       "desc": "the rule kept: saved",
       "expect": {
         "output": {
-          "saved_keys": [
-            "data_cap.decision_wired",
-            "data_cap.wired_mb"
-          ],
+          "saved_keys": ["data_cap.decision_wired", "data_cap.wired_mb"],
           "warnings": []
         }
       },
@@ -76,12 +69,8 @@
         "channel": "api",
         "file": "[data_cap]\n"
       },
-      "kf": [
-        "KF-0294"
-      ],
-      "local": [
-        "F04a-R06"
-      ],
+      "kf": ["KF-0294"],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

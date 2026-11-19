@@ -24,19 +24,14 @@
       },
       "id": "config.schema.req-rm-1258",
       "input": {
-        "keys": [
-          "iperf.automated_enabled",
-          "iperf.schedule_cron"
-        ]
+        "keys": ["iperf.automated_enabled", "iperf.schedule_cron"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1258"
-      ]
+      "req": ["REQ-RM-1258"]
     }
   ]
 }

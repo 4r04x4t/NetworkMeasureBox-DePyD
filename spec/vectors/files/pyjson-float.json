@@ -22,9 +22,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "the switch at 1e16 and below 1e-4",
@@ -43,9 +41,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "subnormal, smallest normal, largest",
@@ -64,9 +60,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "shortest digits that read back",
@@ -85,9 +79,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "zero and negative zero",
@@ -106,9 +98,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     }
   ]
 }

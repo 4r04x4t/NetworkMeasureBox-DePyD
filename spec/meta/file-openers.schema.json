@@ -1,0 +1,87 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "$defs": {
+    "opener": {
+      "additionalProperties": false,
+      "properties": {
+        "entry": {
+          "description": "a path table entry of the file, one of entries",
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "mode": {
+          "enum": ["read", "write"],
+          "type": "string"
+        },
+        "owner": {
+          "description": "package id",
+          "type": "string",
+          "x-maxBytes": 16
+        },
+        "package": {
+          "description": "Go package path, or pending:<package id> for a package not built yet",
+          "type": "string",
+          "x-maxBytes": 128
+        },
+        "reading_rules": {
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "English, for people",
+          "type": "string",
+          "x-maxBytes": 200
+        }
+      },
+      "required": ["entry", "mode", "owner", "package", "reading_rules", "reason"],
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "spec/files/openers.json: T-30's allow-list of the packages that may name nmb.conf, its lock, its temporary files or a path table entry of the file (F-04a 6.3, O-F04-198, O-F04-199; C-01c). Written by F-07c from the file.",
+  "properties": {
+    "$schema": {
+      "const": "meta/file-openers.schema.json",
+      "type": "string"
+    },
+    "desc": {
+      "description": "English, for people",
+      "type": "string",
+      "x-maxBytes": 1000
+    },
+    "entries": {
+      "items": {
+        "type": "string",
+        "x-maxBytes": 64
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "names": {
+      "items": {
+        "type": "string",
+        "x-maxBytes": 64
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "openers": {
+      "items": {
+        "$ref": "spec/meta/file-openers.schema.json#/$defs/opener"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    }
+  },
+  "required": ["$schema", "format", "desc", "entries", "names", "openers"],
+  "type": "object"
+}

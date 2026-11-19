@@ -34,21 +34,14 @@
       },
       "id": "config.schema.req-cl-0066",
       "input": {
-        "keys": [
-          "storage.auto_cleanup",
-          "storage.keep_days",
-          "storage.min_free_mb",
-          "storage.usb_copy_enabled"
-        ]
+        "keys": ["storage.auto_cleanup", "storage.keep_days", "storage.min_free_mb", "storage.usb_copy_enabled"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0066"
-      ]
+      "req": ["REQ-CL-0066"]
     }
   ]
 }

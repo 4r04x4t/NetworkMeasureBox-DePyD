@@ -11,9 +11,7 @@
         "output": {
           "issues": [],
           "status": {
-            "compat_ignored": [
-              "web.terminal_enabled"
-            ]
+            "compat_ignored": ["web.terminal_enabled"]
           },
           "values": {}
         }
@@ -22,9 +20,7 @@
       "input": {
         "file": "[web]\nterminal_enabled = true\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

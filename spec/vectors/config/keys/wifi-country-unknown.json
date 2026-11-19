@@ -24,10 +24,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0027",
-        "REQ-CL-0109"
-      ]
+      "req": ["REQ-CL-0027", "REQ-CL-0109"]
     },
     {
       "desc": "a known code in lower case is written upper case",
@@ -48,10 +45,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0027",
-        "REQ-CL-0109"
-      ]
+      "req": ["REQ-CL-0027", "REQ-CL-0109"]
     },
     {
       "desc": "ZZ is not in the regulatory database: auto, one issue",
@@ -79,10 +73,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0027",
-        "REQ-CL-0109"
-      ]
+      "req": ["REQ-CL-0027", "REQ-CL-0109"]
     }
   ]
 }

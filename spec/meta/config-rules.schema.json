@@ -1,0 +1,142 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "$defs": {
+    "condition": {
+      "additionalProperties": false,
+      "description": "{key, op, value?, other?} or {check, keys} (spec/config/README.md); the subset has no union, so the generator refuses a mix",
+      "properties": {
+        "check": {
+          "enum": [
+            "cap_needs_number",
+            "dhcp_range_in_lan",
+            "gateway_outside_range",
+            "guaranteed_not_above_contract",
+            "guest_psk_fits_security",
+            "not_weak",
+            "pf_ip_in_lan",
+            "pf_no_overlap",
+            "pf_not_box_port",
+            "raw_psk",
+            "uses_ookla"
+          ],
+          "type": "string"
+        },
+        "key": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "keys": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 64
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "op": {
+          "enum": ["eq", "le", "ne", "ne_key", "set"],
+          "type": "string"
+        },
+        "other": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "value": {
+          "type": "string",
+          "x-maxBytes": 256
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "rule": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "rule:<id>",
+          "type": "string",
+          "x-maxBytes": 32
+        },
+        "desc": {
+          "description": "English, for people",
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "effect": {
+          "enum": ["refuse", "warn"],
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "x-maxBytes": 32
+        },
+        "keys": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 64
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "load": {
+          "description": "English, for people",
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "require": {
+          "items": {
+            "$ref": "spec/meta/config-rules.schema.json#/$defs/condition"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array"
+        },
+        "source": {
+          "description": "English, for people",
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "when": {
+          "items": {
+            "$ref": "spec/meta/config-rules.schema.json#/$defs/condition"
+          },
+          "maxItems": 16,
+          "type": "array"
+        }
+      },
+      "required": ["code", "effect", "id", "keys", "load", "require", "source", "when"],
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "spec/config/rules.json: the cross-key rules of F-04a 3.9.3 and C-01's settlements, each with its keys, conditions, effect and load behaviour (spec/config/README.md). Written by F-07c from the file.",
+  "properties": {
+    "$schema": {
+      "const": "meta/config-rules.schema.json",
+      "type": "string"
+    },
+    "desc": {
+      "description": "English, for people",
+      "type": "string",
+      "x-maxBytes": 1000
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "rules": {
+      "items": {
+        "$ref": "spec/meta/config-rules.schema.json#/$defs/rule"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": ["$schema", "format", "desc", "rules"],
+  "type": "object"
+}

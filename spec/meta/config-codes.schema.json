@@ -1,0 +1,84 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "$defs": {
+    "code": {
+      "additionalProperties": false,
+      "properties": {
+        "desc": {
+          "description": "English, for people",
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "details": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 32
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "key": {
+          "description": "translation key config.error.<code>",
+          "type": "string",
+          "x-maxBytes": 96
+        },
+        "kind": {
+          "description": "notice: an entry of the status member notices",
+          "enum": ["issue", "notice"],
+          "type": "string"
+        },
+        "severity": {
+          "enum": ["error", "info", "warn"],
+          "type": "string"
+        }
+      },
+      "required": ["desc", "key", "kind", "severity"],
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "spec/config/codes.json: the codes of F-04a 3.9.1 and those C-01 adds, with translation key, severity, kind and detail names, and the code lists the store writes (spec/config/README.md). Written by F-07c from the file.",
+  "properties": {
+    "$schema": {
+      "const": "meta/config-codes.schema.json",
+      "type": "string"
+    },
+    "codes": {
+      "additionalProperties": {
+        "$ref": "spec/meta/config-codes.schema.json#/$defs/code"
+      },
+      "type": "object",
+      "x-keys": "member_name",
+      "x-maxMembers": 1000
+    },
+    "desc": {
+      "description": "English, for people",
+      "type": "string",
+      "x-maxBytes": 1000
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "lists": {
+      "additionalProperties": {
+        "items": {
+          "type": "string",
+          "x-maxBytes": 32
+        },
+        "maxItems": 256,
+        "minItems": 1,
+        "type": "array",
+        "uniqueItems": true
+      },
+      "description": "code list name to its codes",
+      "type": "object",
+      "x-keys": "member_name",
+      "x-maxMembers": 256
+    }
+  },
+  "required": ["$schema", "format", "codes", "desc", "lists"],
+  "type": "object"
+}

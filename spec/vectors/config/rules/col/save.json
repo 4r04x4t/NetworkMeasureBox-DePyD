@@ -36,27 +36,19 @@
         "channel": "api",
         "file": "[collector]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0165"
-      ]
+      "req": ["REQ-RE-0165"]
     },
     {
       "desc": "the rule kept: saved",
       "expect": {
         "output": {
-          "saved_keys": [
-            "collector.enabled",
-            "collector.token",
-            "collector.url"
-          ],
+          "saved_keys": ["collector.enabled", "collector.token", "collector.url"],
           "warnings": []
         }
       },
@@ -82,17 +74,13 @@
         "channel": "api",
         "file": "[collector]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0165"
-      ]
+      "req": ["REQ-RE-0165"]
     }
   ]
 }

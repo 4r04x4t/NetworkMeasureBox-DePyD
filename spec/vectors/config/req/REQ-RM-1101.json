@@ -24,19 +24,14 @@
       },
       "id": "config.schema.req-rm-1101",
       "input": {
-        "keys": [
-          "network.pppoe_service_name",
-          "probe.isp_first_hop"
-        ]
+        "keys": ["network.pppoe_service_name", "probe.isp_first_hop"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1101"
-      ]
+      "req": ["REQ-RM-1101"]
     }
   ]
 }

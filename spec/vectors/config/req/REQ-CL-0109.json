@@ -18,18 +18,14 @@
       },
       "id": "config.schema.req-cl-0109",
       "input": {
-        "keys": [
-          "network.wifi_country_code"
-        ]
+        "keys": ["network.wifi_country_code"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0109"
-      ]
+      "req": ["REQ-CL-0109"]
     }
   ]
 }

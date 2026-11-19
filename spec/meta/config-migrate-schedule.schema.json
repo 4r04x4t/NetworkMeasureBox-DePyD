@@ -1,0 +1,61 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "additionalProperties": false,
+  "description": "spec/config/migrate-schedule.json: the schedule shorthand conversion of F-04a 3.11.5 (migration only): Python's suffix words, the leading word, the digit limit and the words Python reads with its trailing-s rule. Written by F-07c from the file.",
+  "properties": {
+    "$schema": {
+      "const": "meta/config-migrate-schedule.schema.json",
+      "type": "string"
+    },
+    "desc": {
+      "description": "English, for people",
+      "type": "string",
+      "x-maxBytes": 1000
+    },
+    "every": {
+      "type": "string",
+      "x-maxBytes": 32
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "max_digits": {
+      "maximum": 18,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "minutes": {
+      "items": {
+        "type": "string",
+        "x-maxBytes": 64
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "python_trailing_s": {
+      "items": {
+        "type": "string",
+        "x-maxBytes": 64
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "seconds": {
+      "items": {
+        "type": "string",
+        "x-maxBytes": 64
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    }
+  },
+  "required": ["$schema", "format", "desc", "every", "max_digits", "minutes", "python_trailing_s", "seconds"],
+  "type": "object"
+}

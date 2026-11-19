@@ -26,9 +26,7 @@
       "input": {
         "file": "[collector]\nurl = http://collector.example.com/api\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -49,9 +47,7 @@
       "input": {
         "file": "[collector]\nurl = https://collector.example.com/api\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

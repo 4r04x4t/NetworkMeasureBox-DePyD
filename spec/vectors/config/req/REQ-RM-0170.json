@@ -28,18 +28,14 @@
       },
       "id": "config.schema.req-rm-0170",
       "input": {
-        "keys": [
-          "usb_uplink.daily_limit_mb"
-        ]
+        "keys": ["usb_uplink.daily_limit_mb"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RM-0170"
-      ]
+      "req": ["REQ-RM-0170"]
     }
   ]
 }

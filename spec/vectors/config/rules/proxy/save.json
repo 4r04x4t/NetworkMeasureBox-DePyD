@@ -36,9 +36,7 @@
         "channel": "api",
         "file": "[proxy]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -49,12 +47,7 @@
       "desc": "the rule kept: saved",
       "expect": {
         "output": {
-          "saved_keys": [
-            "proxy.auth_enabled",
-            "proxy.enabled",
-            "proxy.password",
-            "proxy.username"
-          ],
+          "saved_keys": ["proxy.auth_enabled", "proxy.enabled", "proxy.password", "proxy.username"],
           "warnings": []
         }
       },
@@ -85,9 +78,7 @@
         "channel": "api",
         "file": "[proxy]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

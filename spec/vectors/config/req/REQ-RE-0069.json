@@ -20,18 +20,14 @@
       },
       "id": "config.schema.req-re-0069",
       "input": {
-        "keys": [
-          "probe.targets"
-        ]
+        "keys": ["probe.targets"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0069"
-      ]
+      "req": ["REQ-RE-0069"]
     }
   ]
 }

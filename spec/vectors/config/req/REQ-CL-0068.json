@@ -11,11 +11,7 @@
         "output": {
           "keys": {
             "wifi_share.address": {
-              "checks": [
-                "private_v4",
-                "not_network_address",
-                "not_broadcast_address"
-              ],
+              "checks": ["private_v4", "not_network_address", "not_broadcast_address"],
               "cidr_form": "interface",
               "default": "192.168.77.1/24",
               "type": "cidr4"
@@ -32,20 +28,14 @@
       },
       "id": "config.schema.req-cl-0068",
       "input": {
-        "keys": [
-          "wifi_share.address",
-          "wifi_share.enabled",
-          "wifi_share.lan_interface"
-        ]
+        "keys": ["wifi_share.address", "wifi_share.enabled", "wifi_share.lan_interface"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0068"
-      ]
+      "req": ["REQ-CL-0068"]
     }
   ]
 }

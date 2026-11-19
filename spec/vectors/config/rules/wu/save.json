@@ -36,9 +36,7 @@
         "channel": "api",
         "file": "[wifi_uplink]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -49,10 +47,7 @@
       "desc": "the rule kept: saved",
       "expect": {
         "output": {
-          "saved_keys": [
-            "wifi_uplink.enabled",
-            "wifi_uplink.ssid"
-          ],
+          "saved_keys": ["wifi_uplink.enabled", "wifi_uplink.ssid"],
           "warnings": []
         }
       },
@@ -73,9 +68,7 @@
         "channel": "api",
         "file": "[wifi_uplink]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

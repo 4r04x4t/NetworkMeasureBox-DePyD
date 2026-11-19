@@ -18,18 +18,14 @@
       },
       "id": "config.schema.req-cl-0105",
       "input": {
-        "keys": [
-          "speedtest.iperf3_interval_min"
-        ]
+        "keys": ["speedtest.iperf3_interval_min"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0105"
-      ]
+      "req": ["REQ-CL-0105"]
     }
   ]
 }

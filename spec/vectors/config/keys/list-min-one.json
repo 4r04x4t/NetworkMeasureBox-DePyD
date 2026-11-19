@@ -26,9 +26,7 @@
       "input": {
         "file": "[network]\ndetection_targets =\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -56,9 +54,7 @@
       "input": {
         "file": "[network]\ndns_fallback_servers = ,\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

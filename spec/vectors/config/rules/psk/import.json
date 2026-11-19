@@ -9,9 +9,7 @@
       "desc": "an import of the 6 GHz band over a raw 64-hex PSK breaks the rule; the other key is applied",
       "expect": {
         "output": {
-          "changed": [
-            "network.lan_ipv6"
-          ],
+          "changed": ["network.lan_ipv6"],
           "kept": [],
           "refused": [
             {
@@ -28,9 +26,7 @@
         "mode": "partial",
         "text": "[network]\nwifi_band = 6ghz\nlan_ipv6 = false\n"
       },
-      "local": [
-        "F04a-R16"
-      ],
+      "local": ["F04a-R16"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

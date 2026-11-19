@@ -21,18 +21,14 @@
       "id": "config.schema.req-pp-0146",
       "input": {
         "keys": [],
-        "sections": [
-          "remote_hub"
-        ]
+        "sections": ["remote_hub"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-PP-0146"
-      ]
+      "req": ["REQ-PP-0146"]
     }
   ]
 }

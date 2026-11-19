@@ -26,9 +26,7 @@
       "input": {
         "file": "[network]\ndhcp_lease_time = 10000000000\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -56,9 +54,7 @@
       "input": {
         "file": "[network]\ndhcp_lease_time = 1m\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -79,9 +75,7 @@
       "input": {
         "file": "[network]\ndhcp_lease_time = 2M\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -102,9 +96,7 @@
       "input": {
         "file": "[network]\ndhcp_lease_time = 52w\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -132,9 +124,7 @@
       "input": {
         "file": "[network]\ndhcp_lease_time = 53w\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -155,9 +145,7 @@
       "input": {
         "file": "[network]\ndhcp_lease_time = infinite\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

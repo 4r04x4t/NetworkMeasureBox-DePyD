@@ -19,9 +19,7 @@
       "input": {
         "file": "[logging]\nlevel = debug\n"
       },
-      "kf": [
-        "KF-0302"
-      ],
+      "kf": ["KF-0302"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -49,9 +47,7 @@
       "input": {
         "file": "[logging]\nlevel = verbose\n"
       },
-      "kf": [
-        "KF-0302"
-      ],
+      "kf": ["KF-0302"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -72,9 +68,7 @@
       "input": {
         "file": "[logging]\nlevel = warn\n"
       },
-      "kf": [
-        "KF-0302"
-      ],
+      "kf": ["KF-0302"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

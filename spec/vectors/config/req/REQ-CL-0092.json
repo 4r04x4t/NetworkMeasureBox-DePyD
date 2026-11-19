@@ -18,18 +18,14 @@
       },
       "id": "config.schema.req-cl-0092",
       "input": {
-        "keys": [
-          "web.public_results"
-        ]
+        "keys": ["web.public_results"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0092"
-      ]
+      "req": ["REQ-CL-0092"]
     }
   ]
 }

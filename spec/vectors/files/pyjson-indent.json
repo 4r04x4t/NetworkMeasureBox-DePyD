@@ -23,9 +23,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "indentation of nested levels and empty containers",
@@ -45,9 +43,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "indent=0 still breaks lines, without indentation",
@@ -67,9 +63,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "the shape of netd_state.json",
@@ -89,9 +83,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     }
   ]
 }

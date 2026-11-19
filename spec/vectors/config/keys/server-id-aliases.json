@@ -24,9 +24,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0058"
-      ]
+      "req": ["REQ-RE-0058"]
     },
     {
       "desc": "server_id = closest",
@@ -47,9 +45,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0058"
-      ]
+      "req": ["REQ-RE-0058"]
     },
     {
       "desc": "server_id = dynamic",
@@ -70,9 +66,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0058"
-      ]
+      "req": ["REQ-RE-0058"]
     },
     {
       "desc": "server_id = \"\"",
@@ -93,9 +87,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0058"
-      ]
+      "req": ["REQ-RE-0058"]
     },
     {
       "desc": "a negative number is out of range",
@@ -123,9 +115,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0058"
-      ]
+      "req": ["REQ-RE-0058"]
     },
     {
       "desc": "server_id = none",
@@ -146,9 +136,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0058"
-      ]
+      "req": ["REQ-RE-0058"]
     },
     {
       "desc": "server_id = null",
@@ -169,9 +157,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0058"
-      ]
+      "req": ["REQ-RE-0058"]
     },
     {
       "desc": "a server number",
@@ -192,9 +178,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0058"
-      ]
+      "req": ["REQ-RE-0058"]
     }
   ]
 }

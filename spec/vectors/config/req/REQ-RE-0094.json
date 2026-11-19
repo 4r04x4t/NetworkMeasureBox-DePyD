@@ -19,18 +19,14 @@
       },
       "id": "config.schema.req-re-0094",
       "input": {
-        "keys": [
-          "speedtest.schedule_cron"
-        ]
+        "keys": ["speedtest.schedule_cron"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0094"
-      ]
+      "req": ["REQ-RE-0094"]
     }
   ]
 }

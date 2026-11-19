@@ -6,27 +6,6 @@
   "op": "format_record",
   "vectors": [
     {
-      "desc": "epoch",
-      "expect": {
-        "output": {
-          "text": "1970-01-01T00:00:00.000Z"
-        }
-      },
-      "id": "clock.format_record.epoch",
-      "input": {
-        "ms": 0
-      },
-      "provenance": {
-        "added": "2026-11-18",
-        "by": "C-05a",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-RM-1154"
-      ]
-    },
-    {
       "desc": "brief-example",
       "expect": {
         "output": {
@@ -43,20 +22,18 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1154"
-      ]
+      "req": ["REQ-RM-1154"]
     },
     {
-      "desc": "three-digits",
+      "desc": "epoch",
       "expect": {
         "output": {
-          "text": "2025-11-11T12:00:00.007Z"
+          "text": "1970-01-01T00:00:00.000Z"
         }
       },
-      "id": "clock.format_record.three-digits",
+      "id": "clock.format_record.epoch",
       "input": {
-        "ms": 1762862400007
+        "ms": 0
       },
       "provenance": {
         "added": "2026-11-18",
@@ -64,9 +41,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1154"
-      ]
+      "req": ["REQ-RM-1154"]
     },
     {
       "desc": "last-ms-of-day",
@@ -85,9 +60,26 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1154"
-      ]
+      "req": ["REQ-RM-1154"]
+    },
+    {
+      "desc": "three-digits",
+      "expect": {
+        "output": {
+          "text": "2025-11-11T12:00:00.007Z"
+        }
+      },
+      "id": "clock.format_record.three-digits",
+      "input": {
+        "ms": 1762862400007
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RM-1154"]
     }
   ]
 }

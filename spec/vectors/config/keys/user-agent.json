@@ -30,9 +30,7 @@
         "file": "[speedtest]\nuser_agent_mode = auto_fresh\nuser_agent = ExampleAgent/2.0\n",
         "origin": "python"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -57,9 +55,7 @@
         "file": "[speedtest]\nuser_agent_mode = auto_fresh\n",
         "origin": "python"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -82,9 +78,7 @@
         "file": "[speedtest]\nuser_agent_mode = nmb_identity\nuser_agent = NetworkMeasureBox/1.0 (python)\n",
         "origin": "python"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -116,9 +110,7 @@
         "file": "[speedtest]\nuser_agent_mode = custom\nuser_agent = ExampleAgent/2.0 (unclosed\n",
         "origin": "python"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -143,9 +135,7 @@
         "file": "[speedtest]\nuser_agent_mode = Custom\nuser_agent = ExampleAgent/2.0\n",
         "origin": "python"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -177,9 +167,7 @@
         "file": "[speedtest]\nuser_agent_mode = custom\nuser_agent = Agenté/1\n",
         "origin": "python"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -209,9 +197,7 @@
         "file": "[speedtest]\nuser_agent = ExampleAgent/2.0\n",
         "origin": "python"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -243,9 +229,7 @@
         "file": "[speedtest]\nuser_agent_mode = chrome_linux\nuser_agent = ExampleAgent/2.0\n",
         "origin": "python"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -277,9 +261,7 @@
         "file": "[speedtest]\nuser_agent_mode = chrome_android\nuser_agent = ExampleAgent/2.0\n",
         "origin": "python"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -311,9 +293,7 @@
         "file": "[speedtest]\nuser_agent_mode = nmb_native\nuser_agent = ExampleAgent/2.0\n",
         "origin": "python"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -345,9 +325,7 @@
         "file": "[speedtest]\nuser_agent_mode = custom\nuser_agent = A/1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111\n",
         "origin": "python"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -379,9 +357,7 @@
         "file": "[speedtest]\nuser_agent_mode = fancy\nuser_agent = ExampleAgent/2.0\n",
         "origin": "python"
       },
-      "kf": [
-        "KF-0313"
-      ],
+      "kf": ["KF-0313"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

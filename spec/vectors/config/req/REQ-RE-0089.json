@@ -19,18 +19,14 @@
       },
       "id": "config.schema.req-re-0089",
       "input": {
-        "keys": [
-          "traffic_gate.experimental_stop"
-        ]
+        "keys": ["traffic_gate.experimental_stop"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0089"
-      ]
+      "req": ["REQ-RE-0089"]
     }
   ]
 }

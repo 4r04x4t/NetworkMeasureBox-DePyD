@@ -36,9 +36,7 @@
         "channel": "api",
         "file": "[wifi_uplink]\ninterface = wlan1\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -49,9 +47,7 @@
       "desc": "the rule kept: saved",
       "expect": {
         "output": {
-          "saved_keys": [
-            "guest_wifi.interface"
-          ],
+          "saved_keys": ["guest_wifi.interface"],
           "warnings": []
         }
       },
@@ -67,9 +63,7 @@
         "channel": "api",
         "file": "[wifi_uplink]\ninterface = wlan1\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

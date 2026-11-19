@@ -19,18 +19,14 @@
       },
       "id": "config.schema.req-ts-0125",
       "input": {
-        "keys": [
-          "web.public_results"
-        ]
+        "keys": ["web.public_results"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-TS-0125"
-      ]
+      "req": ["REQ-TS-0125"]
     }
   ]
 }

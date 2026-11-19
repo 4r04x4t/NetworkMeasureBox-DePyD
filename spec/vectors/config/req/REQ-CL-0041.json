@@ -19,18 +19,14 @@
       },
       "id": "config.schema.req-cl-0041",
       "input": {
-        "keys": [
-          "network.lan_ipv6"
-        ]
+        "keys": ["network.lan_ipv6"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0041"
-      ]
+      "req": ["REQ-CL-0041"]
     }
   ]
 }

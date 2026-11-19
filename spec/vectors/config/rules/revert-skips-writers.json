@@ -19,9 +19,7 @@
         "file": "[web]\nport = 8080\n",
         "pending": {
           "change_id": "c-1",
-          "keys": [
-            "web.port"
-          ],
+          "keys": ["web.port"],
           "version": "nmb.conf.1.20260102T030405Z.save"
         },
         "reason": "timeout",
@@ -32,9 +30,7 @@
           }
         ]
       },
-      "local": [
-        "F04a-R19"
-      ],
+      "local": ["F04a-R19"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

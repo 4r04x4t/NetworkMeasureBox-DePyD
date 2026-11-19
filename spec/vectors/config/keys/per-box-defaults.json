@@ -60,9 +60,7 @@
       "input": {
         "file": "[system]\n"
       },
-      "kf": [
-        "KF-0409"
-      ],
+      "kf": ["KF-0409"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

@@ -19,12 +19,7 @@
                 "router": "low",
                 "std": "standard"
               },
-              "allowed": [
-                "auto",
-                "low",
-                "standard",
-                "performance"
-              ],
+              "allowed": ["auto", "low", "standard", "performance"],
               "default": "auto",
               "type": "enum"
             }
@@ -33,18 +28,14 @@
       },
       "id": "config.schema.req-re-0321",
       "input": {
-        "keys": [
-          "system.memory_profile"
-        ]
+        "keys": ["system.memory_profile"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0321"
-      ]
+      "req": ["REQ-RE-0321"]
     }
   ]
 }

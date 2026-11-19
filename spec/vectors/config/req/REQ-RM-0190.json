@@ -51,9 +51,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RM-0190"
-      ]
+      "req": ["REQ-RM-0190"]
     }
   ]
 }

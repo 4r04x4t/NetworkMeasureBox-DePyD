@@ -27,20 +27,14 @@
       },
       "id": "config.schema.req-cl-0061",
       "input": {
-        "keys": [
-          "usb_uplink.daily_limit_mb",
-          "usb_uplink.enabled",
-          "usb_uplink.interface"
-        ]
+        "keys": ["usb_uplink.daily_limit_mb", "usb_uplink.enabled", "usb_uplink.interface"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0061"
-      ]
+      "req": ["REQ-CL-0061"]
     }
   ]
 }

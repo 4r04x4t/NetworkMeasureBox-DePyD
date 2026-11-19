@@ -14,28 +14,21 @@
               "access_key": true,
               "default": "false",
               "type": "bool",
-              "writers": [
-                "api",
-                "cli"
-              ]
+              "writers": ["api", "cli"]
             }
           }
         }
       },
       "id": "config.schema.req-re-0093",
       "input": {
-        "keys": [
-          "ooni.enabled"
-        ]
+        "keys": ["ooni.enabled"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0093"
-      ]
+      "req": ["REQ-RE-0093"]
     }
   ]
 }

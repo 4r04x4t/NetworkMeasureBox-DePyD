@@ -24,20 +24,14 @@
       },
       "id": "config.schema.req-re-0095",
       "input": {
-        "keys": [
-          "speedtest.fastcom_interval_min",
-          "speedtest.iperf3_interval_min",
-          "speedtest.ookla_interval_min"
-        ]
+        "keys": ["speedtest.fastcom_interval_min", "speedtest.iperf3_interval_min", "speedtest.ookla_interval_min"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0095"
-      ]
+      "req": ["REQ-RE-0095"]
     }
   ]
 }

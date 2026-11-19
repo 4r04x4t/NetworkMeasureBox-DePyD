@@ -13,46 +13,31 @@
             "collector.allow_remote_control": {
               "access_key": true,
               "default": "false",
-              "writers": [
-                "api",
-                "cli"
-              ]
+              "writers": ["api", "cli"]
             },
             "collector.enabled": {
               "access_key": true,
               "default": "false",
-              "writers": [
-                "api",
-                "cli"
-              ]
+              "writers": ["api", "cli"]
             },
             "collector.share_diagnostics": {
               "access_key": true,
               "default": "false",
-              "writers": [
-                "api",
-                "cli"
-              ]
+              "writers": ["api", "cli"]
             }
           }
         }
       },
       "id": "config.schema.req-re-0165",
       "input": {
-        "keys": [
-          "collector.allow_remote_control",
-          "collector.enabled",
-          "collector.share_diagnostics"
-        ]
+        "keys": ["collector.allow_remote_control", "collector.enabled", "collector.share_diagnostics"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0165"
-      ]
+      "req": ["REQ-RE-0165"]
     }
   ]
 }

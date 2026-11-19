@@ -21,19 +21,14 @@
       },
       "id": "config.schema.req-rm-1098",
       "input": {
-        "keys": [
-          "system.country",
-          "system.time_zone"
-        ]
+        "keys": ["system.country", "system.time_zone"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1098"
-      ]
+      "req": ["REQ-RM-1098"]
     }
   ]
 }

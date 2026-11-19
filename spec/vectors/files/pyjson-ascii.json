@@ -22,9 +22,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "characters of the Latin-1 range",
@@ -43,9 +41,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "U+2028, U+2029 and a non-ASCII member name",
@@ -64,9 +60,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "a character outside the BMP as a surrogate pair",
@@ -85,9 +79,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "quote and backslash escaped, slash not",
@@ -106,9 +98,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     }
   ]
 }

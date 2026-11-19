@@ -21,18 +21,14 @@
       },
       "id": "config.schema.req-re-0035",
       "input": {
-        "keys": [
-          "storage.min_free_mb"
-        ]
+        "keys": ["storage.min_free_mb"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0035"
-      ]
+      "req": ["REQ-RE-0035"]
     }
   ]
 }

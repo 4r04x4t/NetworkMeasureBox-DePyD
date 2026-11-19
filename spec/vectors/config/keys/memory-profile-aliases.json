@@ -24,9 +24,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0321"
-      ]
+      "req": ["REQ-RE-0321"]
     },
     {
       "desc": "high reads as performance",
@@ -47,9 +45,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0321"
-      ]
+      "req": ["REQ-RE-0321"]
     },
     {
       "desc": "medium reads as standard",
@@ -70,9 +66,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0321"
-      ]
+      "req": ["REQ-RE-0321"]
     },
     {
       "desc": "perf reads as performance",
@@ -93,9 +87,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0321"
-      ]
+      "req": ["REQ-RE-0321"]
     },
     {
       "desc": "Performance reads as performance",
@@ -116,9 +108,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0321"
-      ]
+      "req": ["REQ-RE-0321"]
     },
     {
       "desc": "router reads as low",
@@ -139,9 +129,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0321"
-      ]
+      "req": ["REQ-RE-0321"]
     },
     {
       "desc": "std reads as standard",
@@ -162,9 +150,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0321"
-      ]
+      "req": ["REQ-RE-0321"]
     },
     {
       "desc": "an unknown word",
@@ -192,9 +178,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0321"
-      ]
+      "req": ["REQ-RE-0321"]
     }
   ]
 }

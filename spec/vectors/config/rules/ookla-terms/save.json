@@ -9,9 +9,7 @@
       "desc": "broken through api: saved with a warning",
       "expect": {
         "output": {
-          "saved_keys": [
-            "speedtest.automated_engine"
-          ],
+          "saved_keys": ["speedtest.automated_engine"],
           "warnings": [
             {
               "code": "rule:R-OOKLA",
@@ -36,25 +34,19 @@
         "channel": "api",
         "file": "[speedtest]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0102"
-      ]
+      "req": ["REQ-CL-0102"]
     },
     {
       "desc": "the rule kept: saved",
       "expect": {
         "output": {
-          "saved_keys": [
-            "speedtest.automated_engine"
-          ],
+          "saved_keys": ["speedtest.automated_engine"],
           "warnings": []
         }
       },
@@ -70,17 +62,13 @@
         "channel": "api",
         "file": "[speedtest]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0102"
-      ]
+      "req": ["REQ-CL-0102"]
     }
   ]
 }

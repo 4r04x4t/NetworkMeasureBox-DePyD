@@ -33,22 +33,14 @@
       },
       "id": "config.schema.req-re-0096",
       "input": {
-        "keys": [
-          "iperf.auto_direction",
-          "iperf.duration",
-          "iperf.extra_servers",
-          "iperf.parallel",
-          "iperf.target_host"
-        ]
+        "keys": ["iperf.auto_direction", "iperf.duration", "iperf.extra_servers", "iperf.parallel", "iperf.target_host"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0096"
-      ]
+      "req": ["REQ-RE-0096"]
     }
   ]
 }

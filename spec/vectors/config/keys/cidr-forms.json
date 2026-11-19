@@ -21,9 +21,7 @@
       "input": {
         "file": "[wireguard]\nsubnet = 10.8.0.1/24\nsubnet_ipv6 = fd42:42:42::1/64\n[openvpn]\nsubnet_ipv6 = fd42:42:43::/64\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918, RFC 6598)",
       "provenance": {
         "added": "2026-11-13",
@@ -45,9 +43,7 @@
       "input": {
         "file": "[wireguard]\nsubnet = 10.8.0.5/24\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918, RFC 6598)",
       "provenance": {
         "added": "2026-11-13",
@@ -76,9 +72,7 @@
       "input": {
         "file": "[openvpn]\nsubnet_ipv6 = fd42:42:43::1/64\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918, RFC 6598)",
       "provenance": {
         "added": "2026-11-13",

@@ -20,18 +20,14 @@
       },
       "id": "config.schema.req-re-0303",
       "input": {
-        "keys": [
-          "web.public_results"
-        ]
+        "keys": ["web.public_results"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0303"
-      ]
+      "req": ["REQ-RE-0303"]
     }
   ]
 }

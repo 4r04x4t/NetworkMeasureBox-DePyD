@@ -20,9 +20,7 @@
       "input": {
         "file": "[web]\ntls_cert = /etc/nmb/server.crt\ntls_key = /etc/nmb/server.key\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

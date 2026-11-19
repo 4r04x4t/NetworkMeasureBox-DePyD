@@ -36,9 +36,7 @@
         "channel": "api",
         "file": "[port_forward]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918)",
       "provenance": {
         "added": "2026-11-13",
@@ -50,9 +48,7 @@
       "desc": "the rule kept: saved",
       "expect": {
         "output": {
-          "saved_keys": [
-            "port_forward.rules"
-          ],
+          "saved_keys": ["port_forward.rules"],
           "warnings": []
         }
       },
@@ -68,9 +64,7 @@
         "channel": "api",
         "file": "[port_forward]\n"
       },
-      "local": [
-        "F04a-R06"
-      ],
+      "local": ["F04a-R06"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918)",
       "provenance": {
         "added": "2026-11-13",

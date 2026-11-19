@@ -1,0 +1,54 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "$defs": {
+    "fixture": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "relative to the area, inside one of its fixture folders",
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "sha256": {
+          "description": "lowercase hex SHA-256 of the file",
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "source": {
+          "description": "what the file was made from, for people",
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "variant": {
+          "type": "string",
+          "x-maxBytes": 32
+        }
+      },
+      "required": ["path", "sha256"],
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "spec/vectors/<area>/fixtures.json: the index of the area's fixture files, each with its SHA-256 (brief F-07 4.1); which vectors use a fixture is not listed (the vectors name it). Written by F-07c from C-03a's spec/vectors/ipc/fixtures.json.",
+  "properties": {
+    "$schema": {
+      "const": "meta/vector-fixtures.schema.json",
+      "type": "string"
+    },
+    "fixtures": {
+      "items": {
+        "$ref": "spec/meta/vector-fixtures.schema.json#/$defs/fixture"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "type": "array",
+      "x-sort-by": "path"
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    }
+  },
+  "required": ["$schema", "format", "fixtures"],
+  "type": "object"
+}

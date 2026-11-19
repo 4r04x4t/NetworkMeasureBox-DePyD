@@ -23,9 +23,7 @@
       "input": {
         "file": "[network]\nwifi_psk = x7x7x7x7x7x7\n[speedtest]\nautomated_engine = cloudflare\n[port_forward]\nrules = [{\"name\":\"a\",\"proto\":\"tcp\",\"ext\":\"8080\",\"ip\":\"192.168.100.20\",\"port\":80,\"on\":true},{\"name\":\"b\",\"proto\":\"tcp\",\"ext\":\"8080\",\"ip\":\"192.168.100.21\",\"port\":81,\"on\":true}]\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918)",
       "provenance": {
         "added": "2026-11-13",

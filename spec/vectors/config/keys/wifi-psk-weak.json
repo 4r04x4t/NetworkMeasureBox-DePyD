@@ -19,9 +19,7 @@
       "input": {
         "file": "[network]\nwifi_psk = x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7x7y\n"
       },
-      "kf": [
-        "KF-0409"
-      ],
+      "kf": ["KF-0409"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -42,9 +40,7 @@
       "input": {
         "file": "[network]\nwifi_psk = 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"
       },
-      "kf": [
-        "KF-0409"
-      ],
+      "kf": ["KF-0409"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -81,9 +77,7 @@
       "input": {
         "file": "[network]\nwifi_psk = NetworkMeasureBox123\n"
       },
-      "kf": [
-        "KF-0409"
-      ],
+      "kf": ["KF-0409"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -120,9 +114,7 @@
       "input": {
         "file": "[network]\nwifi_psk = pässwörd-long\n"
       },
-      "kf": [
-        "KF-0409"
-      ],
+      "kf": ["KF-0409"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -159,9 +151,7 @@
       "input": {
         "file": "[network]\nwifi_psk = abcdefg\n"
       },
-      "kf": [
-        "KF-0409"
-      ],
+      "kf": ["KF-0409"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

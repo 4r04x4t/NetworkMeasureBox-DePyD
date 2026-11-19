@@ -11,11 +11,7 @@
         "output": {
           "keys": {
             "iperf.auto_direction": {
-              "allowed": [
-                "both",
-                "download",
-                "upload"
-              ],
+              "allowed": ["both", "download", "upload"],
               "default": "both"
             },
             "iperf.duration": {
@@ -29,20 +25,14 @@
       },
       "id": "config.schema.req-cl-0107",
       "input": {
-        "keys": [
-          "iperf.auto_direction",
-          "iperf.duration",
-          "iperf.parallel"
-        ]
+        "keys": ["iperf.auto_direction", "iperf.duration", "iperf.parallel"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0107"
-      ]
+      "req": ["REQ-CL-0107"]
     }
   ]
 }

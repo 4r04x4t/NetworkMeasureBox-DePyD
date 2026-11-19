@@ -22,9 +22,7 @@
       "input": {
         "file": "[telegram]\n"
       },
-      "local": [
-        "F04a-R22"
-      ],
+      "local": ["F04a-R22"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

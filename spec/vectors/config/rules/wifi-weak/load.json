@@ -23,9 +23,7 @@
       "input": {
         "file": "[network]\nwifi_security = wpa3\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

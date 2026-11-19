@@ -27,19 +27,13 @@
       "input": {
         "file": "[data_cap]\n"
       },
-      "kf": [
-        "KF-0294"
-      ],
+      "kf": ["KF-0294"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0056",
-        "REQ-RE-0053",
-        "REQ-RM-0170"
-      ]
+      "req": ["REQ-RE-0056", "REQ-RE-0053", "REQ-RM-0170"]
     },
     {
       "desc": "a migrated Python file",
@@ -60,19 +54,13 @@
       "input": {
         "file": "[usb_uplink]\ndaily_limit_mb = 1024\n[data_cap]\nwired_mb = 0\nwifi_mb = 0\nusb_mb = 0\nlag_mb = 0\n"
       },
-      "kf": [
-        "KF-0294"
-      ],
+      "kf": ["KF-0294"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0056",
-        "REQ-RE-0053",
-        "REQ-RM-0170"
-      ]
+      "req": ["REQ-RE-0056", "REQ-RE-0053", "REQ-RM-0170"]
     },
     {
       "desc": "Python's 0 = no limit reads as not set",
@@ -88,19 +76,13 @@
       "input": {
         "file": "[usb_uplink]\ndaily_limit_mb = 0\n"
       },
-      "kf": [
-        "KF-0294"
-      ],
+      "kf": ["KF-0294"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0056",
-        "REQ-RE-0053",
-        "REQ-RM-0170"
-      ]
+      "req": ["REQ-RE-0056", "REQ-RE-0053", "REQ-RM-0170"]
     }
   ]
 }

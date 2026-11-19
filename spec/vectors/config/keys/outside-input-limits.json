@@ -19,9 +19,7 @@
       "input": {
         "file": "[system]\ncountry = hu\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918, RFC 6598)",
       "provenance": {
         "added": "2026-11-13",
@@ -50,9 +48,7 @@
       "input": {
         "file": "[network]\ndhcp_range_end = 255.255.255.255\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918, RFC 6598)",
       "provenance": {
         "added": "2026-11-13",
@@ -81,9 +77,7 @@
       "input": {
         "file": "[network]\ngateway_ip = 127.0.0.1\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918, RFC 6598)",
       "provenance": {
         "added": "2026-11-13",
@@ -105,9 +99,7 @@
       "input": {
         "file": "[network]\ngateway_ip = 10.0.0.1\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918, RFC 6598)",
       "provenance": {
         "added": "2026-11-13",
@@ -136,9 +128,7 @@
       "input": {
         "file": "[telegram]\nbackup_passphrase = abcdefghijk\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918, RFC 6598)",
       "provenance": {
         "added": "2026-11-13",
@@ -160,9 +150,7 @@
       "input": {
         "file": "[telegram]\nbackup_passphrase = ábcdefghijkl\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918, RFC 6598)",
       "provenance": {
         "added": "2026-11-13",
@@ -191,9 +179,7 @@
       "input": {
         "file": "[web]\ntheme = Bad_Theme\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918, RFC 6598)",
       "provenance": {
         "added": "2026-11-13",
@@ -222,9 +208,7 @@
       "input": {
         "file": "[network]\nwan_ip = 224.0.0.1\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "private_ok": "the box's own LAN defaults and private ranges of the key table (RFC 1918, RFC 6598)",
       "provenance": {
         "added": "2026-11-13",

@@ -32,3 +32,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `tools/gate.sh` failed on `main`: shellcheck found unquoted variables and an `A && B || C` test in the register's check scripts. Both scripts are fixed and can now be called from any folder.
+- F-07c: spec tree catch-up: strict meta-schemas for config, files and vectors, kinds.json rows, ipc fixture rule, reference copies of the F-04a/F-04/C-05 briefs; main's spec checks pass again.

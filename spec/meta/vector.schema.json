@@ -1,0 +1,205 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "$defs": {
+    "expect": {
+      "additionalProperties": false,
+      "properties": {
+        "effects": {
+          "description": "where the op declares effects (F-07 4.1)",
+          "x-any": true
+        },
+        "error": {
+          "description": "{code, params?} (F-07 4.1), or the bare code as C-05a's clock vectors write it; the code is checked against the op's errors by tools/vectors (F-07b)",
+          "x-any": true
+        },
+        "output": {
+          "description": "checked against the op's output schema by tools/vectors (F-07b)",
+          "x-any": true
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "provenance": {
+      "additionalProperties": false,
+      "properties": {
+        "added": {
+          "description": "date, YYYY-MM-DD",
+          "type": "string",
+          "x-maxBytes": 10
+        },
+        "by": {
+          "description": "package id",
+          "type": "string",
+          "x-maxBytes": 16
+        },
+        "history": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "by": {
+                "type": "string",
+                "x-maxBytes": 16
+              },
+              "change": {
+                "type": "string",
+                "x-maxBytes": 200
+              },
+              "date": {
+                "type": "string",
+                "x-maxBytes": 10
+              }
+            },
+            "required": ["by", "change", "date"],
+            "type": "object"
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        "python": {
+          "enum": ["not_captured", "not_comparable", "python_wrong", "same"],
+          "type": "string"
+        },
+        "python_note": {
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "python_ref": {
+          "type": "string",
+          "x-maxBytes": 32
+        },
+        "ref": {
+          "description": "golden case id, corpus file name, report id, or generator and seed; never a path outside the repository",
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "rewritten": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 64
+          },
+          "maxItems": 32,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "source": {
+          "enum": ["differential", "fuzz", "generated", "golden", "recorded", "written"],
+          "type": "string"
+        }
+      },
+      "required": ["added", "by", "source"],
+      "type": "object"
+    },
+    "vector": {
+      "additionalProperties": false,
+      "properties": {
+        "byte_order": {
+          "enum": ["big", "little"],
+          "type": "string"
+        },
+        "desc": {
+          "description": "what the vector shows; F-07 4.1 proposes at most 200 bytes, the C-01c vectors hold up to 211",
+          "type": "string",
+          "x-maxBytes": 400
+        },
+        "expect": {
+          "$ref": "spec/meta/vector.schema.json#/$defs/expect"
+        },
+        "id": {
+          "description": "<area>.<op>.<name> when added (F-07 4.1); permanent, unique in the repository",
+          "type": "string",
+          "x-maxBytes": 160
+        },
+        "input": {
+          "additionalProperties": {
+            "description": "checked against the op's input schema by tools/vectors (F-07b)",
+            "x-any": true
+          },
+          "type": "object",
+          "x-keys": "member_name",
+          "x-maxMembers": 64
+        },
+        "kf": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 16
+          },
+          "maxItems": 32,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "local": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 32
+          },
+          "maxItems": 32,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "private_ok": {
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "provenance": {
+          "$ref": "spec/meta/vector.schema.json#/$defs/provenance"
+        },
+        "req": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 32
+          },
+          "maxItems": 32,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "twin": {
+          "type": "string",
+          "x-maxBytes": 160
+        },
+        "withdrawn": {
+          "type": "string",
+          "x-maxBytes": 200
+        }
+      },
+      "required": ["desc", "expect", "id", "input", "provenance"],
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "spec/vectors/<area>/[<group>/...]<name>.json: one op of one area and its vectors (brief F-07 4.1). The input and the expectation are free values here, each checked against its op's schemas by tools/vectors (F-07b); x-any is allowed in this file only beside spec/meta/schema.schema.json (F-04.md 1.4). Written by F-07c from the vector files of C-01c, C-03a and C-05a.",
+  "properties": {
+    "$schema": {
+      "const": "meta/vector.schema.json",
+      "type": "string"
+    },
+    "area": {
+      "type": "string",
+      "x-maxBytes": 32
+    },
+    "desc": {
+      "description": "English, for people",
+      "type": "string",
+      "x-maxBytes": 1000
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "op": {
+      "type": "string",
+      "x-maxBytes": 64
+    },
+    "vectors": {
+      "items": {
+        "$ref": "spec/meta/vector.schema.json#/$defs/vector"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "type": "array",
+      "x-sort-by": "id"
+    }
+  },
+  "required": ["$schema", "format", "area", "op", "vectors"],
+  "type": "object"
+}

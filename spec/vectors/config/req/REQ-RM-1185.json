@@ -19,18 +19,14 @@
       },
       "id": "config.schema.req-rm-1185",
       "input": {
-        "keys": [
-          "traffic_gate.experimental_stop"
-        ]
+        "keys": ["traffic_gate.experimental_stop"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1185"
-      ]
+      "req": ["REQ-RM-1185"]
     }
   ]
 }

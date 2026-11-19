@@ -19,9 +19,7 @@
       "input": {
         "file": "[speedtest]\nookla_terms_accepted_at = 2026-01-02T04:04:05+01:00\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -51,9 +49,7 @@
       "input": {
         "file": "[speedtest]\nookla_terms_accepted_at = 2026-01-02T03:04:05\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

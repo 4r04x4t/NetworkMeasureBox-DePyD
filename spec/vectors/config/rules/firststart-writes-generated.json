@@ -9,11 +9,7 @@
       "desc": "after the 3.8.3 restore merge the generated keys arrive as a second change through firststart",
       "expect": {
         "output": {
-          "changed": [
-            "network.wifi_psk",
-            "network.wifi_ssid",
-            "web.admin_password_hash"
-          ],
+          "changed": ["network.wifi_psk", "network.wifi_ssid", "web.admin_password_hash"],
           "kept": [],
           "refused": []
         }
@@ -25,9 +21,7 @@
         "mode": "partial",
         "text": "[network]\nwifi_ssid = ExampleBox-1234\nwifi_psk = first-start-psk-2\n[web]\nadmin_password_hash = $pbkdf2-sha256$i=600000$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g\n"
       },
-      "local": [
-        "F04a-R22"
-      ],
+      "local": ["F04a-R22"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -55,9 +49,7 @@
         "mode": "partial",
         "text": "[web]\nauth_enabled = false\n"
       },
-      "local": [
-        "F04a-R16"
-      ],
+      "local": ["F04a-R16"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -89,9 +81,7 @@
         "mode": "partial",
         "text": "[network]\nwifi_psk = first-start-psk-1\n[web]\nadmin_password_hash = $pbkdf2-sha256$i=600000$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g\n"
       },
-      "local": [
-        "F04a-R16"
-      ],
+      "local": ["F04a-R16"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -123,9 +113,7 @@
         "mode": "partial",
         "text": "[network]\nwifi_psk = first-start-psk-1\n[web]\nadmin_password_hash = $pbkdf2-sha256$i=600000$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g\n"
       },
-      "local": [
-        "F04a-R16"
-      ],
+      "local": ["F04a-R16"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -136,10 +124,7 @@
       "desc": "the generated wifi_psk and admin_password_hash through firststart",
       "expect": {
         "output": {
-          "changed": [
-            "network.wifi_psk",
-            "web.admin_password_hash"
-          ],
+          "changed": ["network.wifi_psk", "web.admin_password_hash"],
           "kept": [],
           "refused": []
         }
@@ -151,9 +136,7 @@
         "mode": "partial",
         "text": "[network]\nwifi_psk = first-start-psk-1\n[web]\nadmin_password_hash = $pbkdf2-sha256$i=600000$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g\n"
       },
-      "local": [
-        "F04a-R22"
-      ],
+      "local": ["F04a-R22"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -164,9 +147,7 @@
       "desc": "a 3.8.3 restore: the merge through restore takes no access key from the boot copy's text, the other key is applied",
       "expect": {
         "output": {
-          "changed": [
-            "network.lan_ipv6"
-          ],
+          "changed": ["network.lan_ipv6"],
           "kept": [],
           "refused": [
             {
@@ -191,9 +172,7 @@
         "mode": "partial",
         "text": "[network]\nwifi_psk = first-start-psk-1\nlan_ipv6 = false\n[web]\nadmin_password_hash = $pbkdf2-sha256$i=600000$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g\nauth_enabled = false\n"
       },
-      "local": [
-        "F04a-R16"
-      ],
+      "local": ["F04a-R16"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

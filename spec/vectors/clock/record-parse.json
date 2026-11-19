@@ -6,28 +6,6 @@
   "op": "parse_record",
   "vectors": [
     {
-      "desc": "z",
-      "expect": {
-        "output": {
-          "ms": 1762862400000
-        }
-      },
-      "id": "clock.parse_record.z",
-      "input": {
-        "text": "2025-11-11T12:00:00.000Z"
-      },
-      "provenance": {
-        "added": "2026-11-18",
-        "by": "C-05a",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-RM-1154",
-        "C05-R10"
-      ]
-    },
-    {
       "desc": "chatham",
       "expect": {
         "output": {
@@ -44,21 +22,16 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1154",
-        "C05-R10"
-      ]
+      "req": ["REQ-RM-1154", "C05-R10"]
     },
     {
-      "desc": "st-johns",
+      "desc": "date-only",
       "expect": {
-        "output": {
-          "ms": 1762862400000
-        }
+        "error": "invalid"
       },
-      "id": "clock.parse_record.st-johns",
+      "id": "clock.parse_record.date-only",
       "input": {
-        "text": "2025-11-11T08:30:00-03:30"
+        "text": "2025-11-11"
       },
       "provenance": {
         "added": "2026-11-18",
@@ -66,10 +39,24 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1154",
-        "C05-R10"
-      ]
+      "req": ["REQ-RM-1154", "C05-R10"]
+    },
+    {
+      "desc": "garbage",
+      "expect": {
+        "error": "invalid"
+      },
+      "id": "clock.parse_record.garbage",
+      "input": {
+        "text": "yesterday"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RM-1154", "C05-R10"]
     },
     {
       "desc": "kathmandu",
@@ -88,32 +75,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1154",
-        "C05-R10"
-      ]
-    },
-    {
-      "desc": "truncate-sub-ms",
-      "expect": {
-        "output": {
-          "ms": 1762862400001
-        }
-      },
-      "id": "clock.parse_record.truncate-sub-ms",
-      "input": {
-        "text": "2025-11-11T12:00:00.0019Z"
-      },
-      "provenance": {
-        "added": "2026-11-18",
-        "by": "C-05a",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-RM-1154",
-        "C05-R10"
-      ]
+      "req": ["REQ-RM-1154", "C05-R10"]
     },
     {
       "desc": "no-fraction",
@@ -132,10 +94,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1154",
-        "C05-R10"
-      ]
+      "req": ["REQ-RM-1154", "C05-R10"]
     },
     {
       "desc": "no-zone",
@@ -152,10 +111,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1154",
-        "C05-R10"
-      ]
+      "req": ["REQ-RM-1154", "C05-R10"]
     },
     {
       "desc": "no-zone-plain",
@@ -172,19 +128,18 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1154",
-        "C05-R10"
-      ]
+      "req": ["REQ-RM-1154", "C05-R10"]
     },
     {
-      "desc": "garbage",
+      "desc": "st-johns",
       "expect": {
-        "error": "invalid"
+        "output": {
+          "ms": 1762862400000
+        }
       },
-      "id": "clock.parse_record.garbage",
+      "id": "clock.parse_record.st-johns",
       "input": {
-        "text": "yesterday"
+        "text": "2025-11-11T08:30:00-03:30"
       },
       "provenance": {
         "added": "2026-11-18",
@@ -192,30 +147,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1154",
-        "C05-R10"
-      ]
-    },
-    {
-      "desc": "date-only",
-      "expect": {
-        "error": "invalid"
-      },
-      "id": "clock.parse_record.date-only",
-      "input": {
-        "text": "2025-11-11"
-      },
-      "provenance": {
-        "added": "2026-11-18",
-        "by": "C-05a",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-RM-1154",
-        "C05-R10"
-      ]
+      "req": ["REQ-RM-1154", "C05-R10"]
     },
     {
       "desc": "too-long",
@@ -232,10 +164,45 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1154",
-        "C05-R10"
-      ]
+      "req": ["REQ-RM-1154", "C05-R10"]
+    },
+    {
+      "desc": "truncate-sub-ms",
+      "expect": {
+        "output": {
+          "ms": 1762862400001
+        }
+      },
+      "id": "clock.parse_record.truncate-sub-ms",
+      "input": {
+        "text": "2025-11-11T12:00:00.0019Z"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RM-1154", "C05-R10"]
+    },
+    {
+      "desc": "z",
+      "expect": {
+        "output": {
+          "ms": 1762862400000
+        }
+      },
+      "id": "clock.parse_record.z",
+      "input": {
+        "text": "2025-11-11T12:00:00.000Z"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RM-1154", "C05-R10"]
     }
   ]
 }

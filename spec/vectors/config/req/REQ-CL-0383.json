@@ -28,21 +28,14 @@
       },
       "id": "config.schema.req-cl-0383",
       "input": {
-        "keys": [
-          "guest_wifi.interface",
-          "network.lan_ports",
-          "network.wan_interface",
-          "wifi_share.lan_interface"
-        ]
+        "keys": ["guest_wifi.interface", "network.lan_ports", "network.wan_interface", "wifi_share.lan_interface"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0383"
-      ]
+      "req": ["REQ-CL-0383"]
     }
   ]
 }

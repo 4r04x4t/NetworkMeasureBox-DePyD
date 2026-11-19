@@ -1,0 +1,51 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "additionalProperties": false,
+  "description": "spec/config/migrate-example.json: the [isp] placeholder values of the shipped Python example (decision Q2, C-01 brief 3.11) and the key that records the owner's answer. Written by F-07c from the file.",
+  "properties": {
+    "$schema": {
+      "const": "meta/config-migrate-example.schema.json",
+      "type": "string"
+    },
+    "answer_key": {
+      "type": "string",
+      "x-maxBytes": 64
+    },
+    "desc": {
+      "description": "English, for people",
+      "type": "string",
+      "x-maxBytes": 1000
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "values": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "x-maxBytes": 64
+          },
+          "kind": {
+            "enum": ["number", "text"],
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "x-maxBytes": 256
+          }
+        },
+        "required": ["key", "kind", "value"],
+        "type": "object"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    }
+  },
+  "required": ["$schema", "format", "answer_key", "desc", "values"],
+  "type": "object"
+}

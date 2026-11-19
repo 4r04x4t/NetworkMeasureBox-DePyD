@@ -24,10 +24,7 @@
               "default": ""
             },
             "data_cap.decision_wired": {
-              "allowed": [
-                "cap",
-                "unlimited"
-              ],
+              "allowed": ["cap", "unlimited"],
               "default": "",
               "type": "enum"
             },
@@ -54,9 +51,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0056"
-      ]
+      "req": ["REQ-RE-0056"]
     }
   ]
 }

@@ -21,18 +21,14 @@
       },
       "id": "config.schema.req-nh-0010",
       "input": {
-        "keys": [
-          "isp.network_operator"
-        ]
+        "keys": ["isp.network_operator"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-NH-0010"
-      ]
+      "req": ["REQ-NH-0010"]
     }
   ]
 }

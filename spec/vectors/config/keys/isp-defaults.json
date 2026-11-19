@@ -26,20 +26,13 @@
       "input": {
         "file": "[isp]\n"
       },
-      "kf": [
-        "KF-0295"
-      ],
+      "kf": ["KF-0295"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-CL-0099",
-        "REQ-RE-0338",
-        "REQ-CL-0203",
-        "REQ-RM-1100"
-      ]
+      "req": ["REQ-CL-0099", "REQ-RE-0338", "REQ-CL-0203", "REQ-RM-1100"]
     }
   ]
 }

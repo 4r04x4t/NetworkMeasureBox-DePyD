@@ -26,9 +26,7 @@
       "input": {
         "file": "[network]\nwifi_psk = x7x7x7x7x7x7\n[speedtest]\nautomated_engine = cloudflare\n[data_cap]\ndecision_wifi = cap\n"
       },
-      "kf": [
-        "KF-0294"
-      ],
+      "kf": ["KF-0294"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

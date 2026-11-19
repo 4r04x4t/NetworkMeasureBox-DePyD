@@ -26,9 +26,7 @@
       "input": {
         "file": "[web]\ntls_cert = /srv/certs/box.crt\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -49,9 +47,7 @@
       "input": {
         "file": "[web]\ntls_cert = box.crt\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
@@ -79,9 +75,7 @@
       "input": {
         "file": "[web]\ntls_key = sub/box.key\n"
       },
-      "local": [
-        "F04a-R04"
-      ],
+      "local": ["F04a-R04"],
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",

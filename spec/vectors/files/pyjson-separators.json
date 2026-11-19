@@ -22,9 +22,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "nested and empty containers, null, booleans",
@@ -43,9 +41,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "the Ookla pause file of anti_ban.py@ad3758c:155-156",
@@ -64,9 +60,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "members in the order given, not sorted",
@@ -85,9 +79,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "a list at the top",
@@ -106,9 +98,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     },
     {
       "desc": "the update status the root helper greps with '\"state\": \"running\"' (bin/nmb-helper@ad3758c:519)",
@@ -127,9 +117,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1466"
-      ]
+      "req": ["REQ-RM-1466"]
     }
   ]
 }

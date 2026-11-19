@@ -11,12 +11,7 @@
         "output": {
           "keys": {
             "network.measurement_link": {
-              "allowed": [
-                "auto",
-                "ethernet",
-                "wifi",
-                "usb"
-              ],
+              "allowed": ["auto", "ethernet", "wifi", "usb"],
               "type": "enum"
             }
           }
@@ -24,18 +19,14 @@
       },
       "id": "config.schema.req-re-0041",
       "input": {
-        "keys": [
-          "network.measurement_link"
-        ]
+        "keys": ["network.measurement_link"]
       },
       "provenance": {
         "added": "2026-11-13",
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0041"
-      ]
+      "req": ["REQ-RE-0041"]
     }
   ]
 }

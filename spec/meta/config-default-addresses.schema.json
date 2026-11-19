@@ -1,0 +1,85 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "additionalProperties": false,
+  "description": "spec/config/default-addresses.json: T-21's list (O-F04-201), the ranges whose addresses a default of keys.json may hold, the public service addresses and host names the defaults use, each with its reason. Written by F-07c from the file.",
+  "properties": {
+    "$schema": {
+      "const": "meta/config-default-addresses.schema.json",
+      "type": "string"
+    },
+    "desc": {
+      "description": "English, for people",
+      "type": "string",
+      "x-maxBytes": 1000
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "names": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "x-maxBytes": 253
+          },
+          "reason": {
+            "description": "English, for people",
+            "type": "string",
+            "x-maxBytes": 200
+          }
+        },
+        "required": ["name", "reason"],
+        "type": "object"
+      },
+      "maxItems": 256,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "public": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string",
+            "x-maxBytes": 45
+          },
+          "reason": {
+            "description": "English, for people",
+            "type": "string",
+            "x-maxBytes": 200
+          }
+        },
+        "required": ["address", "reason"],
+        "type": "object"
+      },
+      "maxItems": 256,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "ranges": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "range": {
+            "type": "string",
+            "x-maxBytes": 49
+          },
+          "reason": {
+            "description": "English, for people",
+            "type": "string",
+            "x-maxBytes": 200
+          }
+        },
+        "required": ["range", "reason"],
+        "type": "object"
+      },
+      "maxItems": 256,
+      "type": "array",
+      "uniqueItems": true
+    }
+  },
+  "required": ["$schema", "format", "desc", "names", "public", "ranges"],
+  "type": "object"
+}

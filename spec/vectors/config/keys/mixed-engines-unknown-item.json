@@ -24,10 +24,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0058",
-        "REQ-RM-0155"
-      ]
+      "req": ["REQ-RE-0058", "REQ-RM-0155"]
     },
     {
       "desc": "speedof is no engine",
@@ -55,10 +52,7 @@
         "by": "C-01c",
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0058",
-        "REQ-RM-0155"
-      ]
+      "req": ["REQ-RE-0058", "REQ-RM-0155"]
     }
   ]
 }
