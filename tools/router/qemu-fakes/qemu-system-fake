@@ -6,12 +6,26 @@
 # FAKE_MODE=hang: no prompt and no end (the runner must stop it by PID); its PID goes to
 # $FAKE_PID_OUT. FAKE_FAIL=NAME: the guest command with mark NMB-RC-NAME fails (exit 1).
 # FAKE_FW_INCLUDE=missing: fw4 loads a ruleset without the nmb table (include not loaded).
-# FAKE_CORRUPT=1: the received package loses its last byte (a damaged console transfer).
+# FAKE_MODE=panic: the kernel panics and the fake stays up halted, as QEMU does with -no-reboot.
+# The package comes as -drive file=IMG (raw IDE disk); 'head -c N /dev/sda' reads its first N bytes.
+# FAKE_PROCD=respawn: the nmbd PIDs change between the two looks (procd respawning a failing jail).
+# FAKE_PIDS="A B ...": the nmbd PIDs (default 1234); VmRSS is 4321 kB for the last and 1000 for the rest.
+# FAKE_FW_LOADED=no: fw4 is not loaded at boot; 'fw4 reload' exits 1, 'fw4 restart' loads it.
+# FAKE_CORRUPT=1: the received package loses its last byte (a damaged transfer).
 # A marked command the fake does not know exactly exits 127, as an unknown command would.
 set -euo pipefail
 [ -z "${FAKE_ARGS_OUT:-}" ] || printf '%s\n' "$@" >"$FAKE_ARGS_OUT"
 [ -z "${FAKE_PID_OUT:-}" ] || echo "$$" >"$FAKE_PID_OUT"
 echo '[    0.000000] Linux version 5.10.221 (fake malta/be)'
+disk=''
+for a in "$@"; do
+	case "$a" in file=*) disk=${a#file=}; disk=${disk%%,*} ;; esac
+done
+if [ "${FAKE_MODE:-}" = panic ]; then
+	echo '[   11.076519] Kernel panic - not syncing: write error'
+	echo '[   14.257740] Reboot failed -- System halted'
+	exec sleep 3600
+fi
 if [ "${FAKE_MODE:-}" = hang ]; then
 	exec sleep 3600
 fi
@@ -32,8 +46,19 @@ while IFS= read -r line; do
 	fi
 	printf 'root@OpenWrt:/# %s\n' "$line"
 	rc=0
+	# shellcheck disable=SC2016 # the patterns are literal guest command lines
 	case "$line" in
 	"base64 -d >/tmp/nmb.ipk <<'NMBEOF'") heredoc=1; : >"$guestfs/b64"; continue ;;
+	'head -c '*' /dev/sda >/tmp/nmb.ipk && sha256sum /tmp/nmb.ipk; echo NMB-RC-'*)
+		n=${line#head -c }; n=${n%% *}
+		if [ -n "$disk" ] && [ -f "$disk" ]; then
+			head -c "$n" -- "$disk" >"$guestfs/nmb.ipk"
+			[ -z "${FAKE_CORRUPT:-}" ] || truncate -s -1 "$guestfs/nmb.ipk"
+			(cd "$guestfs" && sha256sum nmb.ipk) | sed 's|  nmb.ipk|  /tmp/nmb.ipk|'
+		else
+			echo 'head: /dev/sda: No such file or directory'; rc=1
+		fi
+		;;
 	free)
 		echo '              total        used        free      shared  buff/cache   available'
 		echo 'Mem:          27216       14820        6604          60        5792        9800'
@@ -41,9 +66,20 @@ while IFS= read -r line; do
 	grep*meminfo) printf 'MemTotal:          27216 kB\nMemAvailable:       9800 kB\n' ;;
 	sha256sum*) (cd "$guestfs" && sha256sum nmb.ipk) | sed 's|  nmb.ipk|  /tmp/nmb.ipk|' || rc=1 ;;
 	opkg*) [ -s "$guestfs/nmb.ipk" ] && echo 'Installing nmbd (fake) to root...' || rc=255 ;;
-	'/etc/init.d/nmbd start && sleep 3 && pidof nmbd; echo NMB-RC-'*) echo 1234 ;;
-	*VmRSS*) echo 'VmRSS:	    4321 kB' ;;
+	'/etc/init.d/nmbd start && sleep 3 && '*'; echo NMB-RC-'*)
+		# A respawning jail has PIDs at any one look; only a second look finds them changed.
+		if [ "${FAKE_PROCD:-}" = respawn ] && [[ "$line" == *'= "$a" ]'* ]]; then rc=1; else echo "${FAKE_PIDS:-1234}"; fi
+		;;
+	'for p in $(pidof nmbd); do grep "^VmRSS:" /proc/$p/status; done; echo NMB-RC-'*)
+		# shellcheck disable=SC2086 # the PID list is split on purpose
+		set -- ${FAKE_PIDS:-1234}
+		while [ "$#" -gt 1 ]; do echo 'VmRSS:	    1000 kB'; shift; done
+		echo 'VmRSS:	    4321 kB'
+		;;
 	'fw4 reload && nft list ruleset | grep -q nmb; echo NMB-RC-'*)
+		if [ "${FAKE_FW_LOADED:-}" = no ]; then echo 'The fw4 firewall does not appear to be loaded.'; rc=1; fi
+		;;
+	'fw4 restart && nft list ruleset | grep -q nmb; echo NMB-RC-'*)
 		# Prints the ruleset; the guest's grep finds nmb only when the include is loaded.
 		ruleset='table inet fw4 {\n}\n'
 		[ "${FAKE_FW_INCLUDE:-}" = missing ] || ruleset+='table inet nmb {\n}\n'

@@ -138,6 +138,25 @@ expect system-procd-failure-seen 1 'system:procd	FAILED' \
 expect system-ipk-corrupt-seen 1 'system:ipk	FAILED' \
 	env FAKE_CORRUPT=1 "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s13"
 
+# RT-1043c2 fixes (found by the first real guest run, docs/briefs/RT-1043c2-notes.md)
+expect system-panic-ends-wait 1 'guest halted: Kernel panic' \
+	timeout 30 env FAKE_MODE=panic "$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 120 --work "$tmp/s15"
+head -c 1000 /dev/urandom >"$tmp/odd.ipk"
+FAKE_ARGS_OUT="$tmp/args2" "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$tmp/odd.ipk" --timeout 20 \
+	--work "$tmp/s16" >"$tmp/s16.out" 2>&1 || true
+expect system-ipk-by-disk 0 '^file=.*/ipk\.img,format=raw,if=ide,index=0,media=disk,snapshot=on$' \
+	grep -A1 -x -- '-drive' "$tmp/args2"
+expect system-ipk-disk-padded-size-kept 0 'system:ipk	ok' cat "$tmp/s16.out"
+expect system-ipk-disk-sector-multiple 0 '^1024$' stat -c %s -- "$tmp/s16/ipk.img"
+
+expect system-procd-respawn-seen 1 'system:procd	FAILED' \
+	env FAKE_PROCD=respawn "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s17"
+expect system-rss-several-pids 0 'nmbd rss: 4321 kB' \
+	env FAKE_PIDS='1156 1179 1180' "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s18"
+
+expect system-fw-not-loaded-at-boot 0 'system:fw	ok' \
+	env FAKE_FW_LOADED=no "$SYSTEM_SH" --image "$img" --sha256 "$good" --ipk "$ipk" --timeout 20 --work "$tmp/s19"
+
 # kill_case: the runner is SIGKILLed (no trap runs) while its guest hangs; the lock must stay held
 # while that orphan guest lives, and be free once this test stops the guest by its PID.
 kill_case() {

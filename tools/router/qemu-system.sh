@@ -4,13 +4,19 @@
 #   system:image  the image is a file and its SHA-256 equals --sha256 (checked before it runs)
 #   system:boot   the guest boots to the console prompt within --timeout seconds
 #   system:free   'free' and /proc/meminfo in the guest; MemTotal and MemAvailable are printed
-#   system:ipk    with --ipk: the package is sent over the console (base64) to /tmp/nmb.ipk and its
-#                 SHA-256 in the guest equals the one on the PC
+#   system:ipk    with --ipk: the package is attached as a raw IDE disk (a copy padded to 512-byte
+#                 sectors, snapshot=on), read in the guest with head -c SIZE /dev/sda to /tmp/nmb.ipk,
+#                 and its SHA-256 in the guest equals the one on the PC. (RT-1043c2: the console
+#                 base64 route ran at about 195 B/s on the real guest, about 77 minutes for the package.)
 #   system:opkg   opkg install /tmp/nmb.ipk exits 0
-#   system:procd  /etc/init.d/nmbd start, then procd has an nmbd process (pidof)
-#   system:rss    VmRSS of that nmbd from /proc/<pid>/status; printed as 'nmbd rss: N kB'
-#   system:fw     fw4 reload exits 0 and the loaded ruleset names nmb (the package's firewall include)
+#   system:procd  /etc/init.d/nmbd start, then the same nmbd PIDs are there twice, STABLE_S apart
+#                 (RT-1043c2: a single pidof right after start saw PIDs of a jail procd was respawning)
+#   system:rss    VmRSS of each nmbd PID from /proc/<pid>/status; the largest is printed as
+#                 'nmbd rss: N kB' (RT-1043c2: several PIDs made /proc/$(pidof nmbd) a bad path)
+#   system:fw     fw4 restart exits 0 and the loaded ruleset names nmb (the package's firewall include)
 #   system:stop   the guest powers off by itself; on a timeout only this guest's PID is stopped
+# A kernel panic or 'System halted' on the console ends the wait at once (RT-1043c2: at 32 MiB the
+# initramfs does not fit, the kernel panics and QEMU stays up halted), and the guest is stopped.
 # On INT, TERM or HUP (and on any exit) the runner stops its own guest PID (TERM, then KILL) and
 # waits for it. The guest inherits the lock descriptor (fd 9), so the lock is held as long as the
 # runner or its guest lives: a SIGKILLed runner cannot leave an orphan guest without the lock.
@@ -29,7 +35,10 @@ readonly PROMPT='Please press Enter to activate this console'
 # The guest computes the mark, so the echoed command line does not match it.
 readonly DONE_MARK='NMB-QEMU-DONE-2'
 readonly DEVICE_RAM=32
-readonly B64_LINE=76
+readonly SECTOR=512
+readonly STABLE_S=6
+readonly IPK_DISK=/dev/sda
+readonly HALT_RE='Kernel panic|System halted'
 
 die() {
 	printf 'qemu-system: %s\n' "$*" >&2
@@ -105,11 +114,20 @@ check_image() {
 	[ "$got" = "$sha" ] || { echo "sha256 $got, expected $sha"; return 1; }
 }
 
-# wait_for TEXT LOG PID: 0 when TEXT appears in LOG, 1 when the guest ended or the time ran out.
+# halted LOG: 0 when the guest kernel panicked or halted (QEMU then stays up doing nothing).
+halted() {
+	grep -qE -- "$HALT_RE" "$1"
+}
+
+# wait_for TEXT LOG PID: 0 when TEXT appears in LOG, 1 when the guest ended, halted or the time ran out.
 wait_for() {
 	local end=$((SECONDS + timeout_s))
 	while [ "$SECONDS" -lt "$end" ]; do
 		grep -qF -- "$1" "$2" && return 0
+		if halted "$2"; then
+			echo "guest halted: $(grep -m1 -oE -- "($HALT_RE).*" "$2" | tr -d '\r')"
+			return 1
+		fi
 		kill -0 "$3" 2>/dev/null || { grep -qF -- "$1" "$2"; return; }
 		sleep 1
 	done
@@ -120,7 +138,7 @@ wait_for() {
 stop_guest() {
 	local end=$((SECONDS + timeout_s))
 	while kill -0 "$1" 2>/dev/null; do
-		if [ "$SECONDS" -ge "$end" ]; then
+		if [ "$SECONDS" -ge "$end" ] || halted "$log"; then
 			kill -TERM "$1" 2>/dev/null || true
 			sleep 2
 			kill -KILL "$1" 2>/dev/null || true
@@ -142,29 +160,34 @@ guest() {
 		got=$(tr -d '\r' <"$log" | grep -oE "^NMB-RC-$name-[0-9]+\$" | sed -n '$p') || true
 		[ -z "$got" ] || return "${got##*-}"
 		kill -0 "$pid" 2>/dev/null || return 99
+		! halted "$log" || return 99
 		sleep 1
 	done
 	return 99
 }
 
+# ipk_disk: a copy of the package padded to whole sectors (QEMU drops a partial last sector).
+ipk_disk() {
+	local size
+	size=$(stat -c %s -- "$ipk")
+	cp -- "$ipk" "$work/ipk.img"
+	truncate -s $(((size + SECTOR - 1) / SECTOR * SECTOR)) -- "$work/ipk.img"
+	ipk_size=$size
+}
+
 send_ipk() {
 	local want got
 	want=$(sha256sum -- "$ipk" | cut -d' ' -f1)
-	{
-		printf "base64 -d >/tmp/nmb.ipk <<'NMBEOF'\n"
-		base64 -w "$B64_LINE" -- "$ipk"
-		printf 'NMBEOF\n'
-	} >&8
-	guest ipk 'sha256sum /tmp/nmb.ipk' || return 1
+	guest ipk "head -c $ipk_size $IPK_DISK >/tmp/nmb.ipk && sha256sum /tmp/nmb.ipk" || return 1
 	got=$(tr -d '\r' <"$log" | grep -oE '^[0-9a-f]{64}  /tmp/nmb.ipk' | sed -n '$p' | cut -d' ' -f1)
 	[ "$got" = "$want" ] || { echo "guest sha256 '$got', expected $want"; return 1; }
 }
 
 step_rss() {
 	# shellcheck disable=SC2016 # expanded by the guest shell
-	guest rss 'grep "^VmRSS:" /proc/$(pidof nmbd)/status' || return 1
+	guest rss 'for p in $(pidof nmbd); do grep "^VmRSS:" /proc/$p/status; done' || return 1
 	local kb
-	kb=$(tr -d '\r' <"$log" | grep -oE '^VmRSS:[[:space:]]+[0-9]+ kB' | sed -n '$p' | grep -oE '[0-9]+')
+	kb=$(tr -d '\r' <"$log" | grep -oE '^VmRSS:[[:space:]]+[0-9]+ kB' | grep -oE '[0-9]+' | sort -n | sed -n '$p')
 	[ -n "$kb" ] || { echo 'no VmRSS line'; return 1; }
 	printf 'nmbd rss: %s kB\n' "$kb"
 }
@@ -177,13 +200,15 @@ package_steps() {
 	guest opkg 'opkg install /tmp/nmb.ipk' || rc=1
 	result system:opkg "$rc"
 	[ "$rc" -eq 0 ] || return 0
-	guest procd '/etc/init.d/nmbd start && sleep 3 && pidof nmbd' || rc=1
+	# shellcheck disable=SC2016 # expanded by the guest shell
+	guest procd "/etc/init.d/nmbd start && sleep 3 && a=\$(pidof nmbd) && sleep $STABLE_S && [ \"\$(pidof nmbd)\" = \"\$a\" ] && echo \"\$a\"" || rc=1
 	result system:procd "$rc"
 	[ "$rc" -eq 0 ] || return 0
 	step_rss || rc=1
 	result system:rss "$rc"
 	rc=0
-	guest fw 'fw4 reload && nft list ruleset | grep -q nmb' || rc=1
+	# restart, not reload: reload exits 1 when fw4 is not loaded yet (RT-1043c2, the malta guest)
+	guest fw 'fw4 restart && nft list ruleset | grep -q nmb' || rc=1
 	result system:fw "$rc"
 }
 
@@ -196,7 +221,12 @@ fifo="$work/console.in" log="$work/console.log"
 rm -f -- "$fifo"
 mkfifo -- "$fifo"
 : >"$log"
-"$QEMU" -M malta -cpu 24Kc -m "$ram" -nographic -no-reboot -nic none \
+drive=() ipk_size=''
+if [ -n "$ipk" ]; then
+	ipk_disk
+	drive=(-drive "file=$work/ipk.img,format=raw,if=ide,index=0,media=disk,snapshot=on")
+fi
+"$QEMU" -M malta -cpu 24Kc -m "$ram" -nographic -no-reboot -nic none "${drive[@]}" \
 	-kernel "$image" -append 'console=ttyS0' <"$fifo" >"$log" 2>&1 &
 pid=$!
 exec 8>"$fifo"
