@@ -172,3 +172,8 @@ Waiting: the rest of M, N, R, S, U, P.
   - N1: enumCopies in nolocal.go builds every pointer eagerly (64 KB names took 58 s and 7.9 GB);
   - N2: the index copies the merged Metas for every file (a 41 KB kinds.json plus 20,000 files took 3 min 12 s and 16.7 GB).
   Narrow round under the owner rule (those two only, each with a test and a plant, then the gate) sent to the implementer; one independent check follows. Still open: maxTuple padding and item member names escape nolocalcopies. Process fix: count gates with pgrep -x -f, because -fc also counts the waiting loop itself.
+- 2026-11-19: code wave 1 (wf_fd12a050-656) ended.
+  - C-05a: accepted, review round 2 PASS on all three lenses; squash-merged as 0068a31.
+  - C-07b: accepted, review round 2 PASS on all three lenses; squash-merged as 6ca1744.
+  Both last gates failed only on the old WORK_STATUS.md:110 line; the merge gate on main follows.
+  - C-04a (redact): held after review round 3 at 3dbecd3. Contract: FZ-05 fails on a pair right after '://'; mutants on the quoted value with spaces, two-word Authorization, ddns in argv, weak-only-when-set and the unknown-key fallback are not caught. Security: the query and pair value scans are quadratic per 64 KiB segment, a CPU denial of service. A narrow round under the owner rule has started. Open requests for me: B-7 spec files, an ErrText analyser, the throughput follow-up (1.3 MB/s on the PC against 50 MB/s), who writes secrets_needles_incomplete, point 9.6 a) needle limits, privscan support for documentation MACs.
