@@ -255,3 +255,11 @@ Waiting: the rest of M, N, R, S, U, P.
   - B3: block-mount dropped; NMB's own hotplug.d/block hook does identify, refuse dirty, mount (busybox), prepare and lazy-unmount, tested with six FAT images;
   - B4: tethering only.
   Additions now 200,853 B, overlay 2,228,224 B (2.125 MiB, estimate). Review round 3, the last, has started.
+- 2026-11-19: RT-1043a2 implemented at a1f1963 on pkg/RT-1043a2. Full gate exit 0, 0 failed rows; qemu-selftest 34 of 34. Changes:
+  - init script: /tmp/nmb symlink, type and owner refused; mkdir -m 0700, then chown -h;
+  - parentDirs test has a deadline;
+  - applyProfile keeps the router values on invalid input and warns (Go itself aborts on a malformed GOMEMLIMIT before main);
+  - the fixture is removed; user:init runs the recorded flags with qemu-user.xfail (--daemon, RT-1043b) and a stale-entry check;
+  - the gate runs router/qemu-selftest.sh;
+  - shellcheck asserts that the qemu scripts are covered.
+  Every fix was planted and caught. Open: a narrow window between the check and chmod (a fresh folder under /var/run would close it); the "folder exists, owned by nmb" path is untested. Review round 1 (three lenses) has started.
