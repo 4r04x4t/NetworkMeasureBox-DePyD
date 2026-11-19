@@ -19,6 +19,22 @@ readonly REMOVE=(-luci -luci-ssl -luci-base -luci-mod-admin-full -luci-theme-boo
 	-liblucihttp0 -lua -liblua5.1.5)
 # Added: WireGuard (N-13 remote access) and the sandbox pieces nmbd's init script uses.
 readonly ADD=(kmod-wireguard wireguard-tools procd-ujail procd-seccomp nmbd)
+# Minimal NMB profile (RT-1043g, measurement only): NMB_IB_PROFILE=minimal also drops every
+# default package with no named need of the probe behind the main router (table in
+# docs/briefs/RT-1043g-notes.md). Owner decisions 2026-11-19: Wi-Fi only as a WPA2 station
+# uplink (wpa-supplicant-mini, no AP, no wolfSSL), USB storage and USB tethering, WireGuard later,
+# uboot-envtools out. Unset, the image is the one above.
+MINIMAL=()
+add=("${ADD[@]}")
+if [ "${NMB_IB_PROFILE:-}" = minimal ]; then
+	add=(procd-ujail procd-seccomp nmbd)
+	MINIMAL=(-opkg -ppp -ppp-mod-pppoe -odhcpd-ipv6only -dnsmasq -wpad-basic-wolfssl -iwinfo
+		-uboot-envtools -kmod-nft-offload -uclient-fetch -libustream-wolfssl -ca-bundle
+		wpa-supplicant-mini
+		kmod-usb2 kmod-usb-ledtrig-usbport kmod-usb-storage kmod-fs-vfat kmod-nls-cp437
+		kmod-nls-iso8859-1 block-mount dosfstools
+		kmod-usb-net-rndis kmod-usb-net-cdc-ether kmod-usb-net-cdc-ncm)
+fi
 cp -- "$ipkdir"/nmbd_*.ipk "$ib/packages/"
-make -C "$ib" image PROFILE="$PROFILE" PACKAGES="${ADD[*]} ${REMOVE[*]}"
+make -C "$ib" image PROFILE="$PROFILE" PACKAGES="${add[*]} ${REMOVE[*]} ${MINIMAL[*]}"
 ls -l -- "$ib"/bin/targets/ath79/generic/*"$PROFILE"*
