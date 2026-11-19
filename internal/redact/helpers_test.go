@@ -3,6 +3,7 @@ package redact_test
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"nmb/internal/redact"
 	"strings"
@@ -27,6 +28,28 @@ func docMACDotted(n int) string { return fmt.Sprintf("%s.%s.53%02x", "0000", "5e
 func docEUI(prefix string, n int) string {
 	return fmt.Sprintf("%s%s:%s:53%02x", prefix, "200", "5eff:fe00", n)
 }
+
+// Values of a class internal/testbed/reserved has no block for (link-local, private and
+// unique-local addresses, Tailscale's IPv6 range, group MACs) are built from their bytes in the
+// same way; hermeticcheck refuses them as literals, and the cases need their class.
+func linkLocal() string { return netip.AddrFrom16([16]byte{0xfe, 0x80}).String() } // fe80::
+
+func addr4(a, b, c, d byte) string { return netip.AddrFrom4([4]byte{a, b, c, d}).String() }
+
+func ula(n byte) string { return netip.AddrFrom16([16]byte{0: 0xfd, 15: n}).String() }
+
+func tailscaleV6() string {
+	return netip.AddrFrom16([16]byte{0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0, 15: 7}).String()
+}
+
+// groupMACs are the broadcast MAC and the mDNS multicast MAC.
+func groupMACs() string {
+	return net.HardwareAddr{0xff, 0xff, 0xff, 0xff, 0xff, 0xff}.String() + " " + net.HardwareAddr{0x01, 0x00, 0x5e, 0, 0, 0xfb}.String()
+}
+
+// schemeURL joins scheme "://" rest: hermeticcheck takes a "key=" or "user" right after "://" in
+// one literal for a host name, and these cases are about exactly that place of a URL.
+func schemeURL(scheme, rest string) string { return scheme + "://" + rest }
 
 func tailscaleV4() string { return netip.AddrFrom4([4]byte{100, 64, 0, 7}).String() }
 

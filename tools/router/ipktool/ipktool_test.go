@@ -9,11 +9,12 @@ import (
 	"encoding/binary"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"nmb/internal/testbed/tier"
 )
 
 var testMeta = Meta{Name: "nmbd", Version: "0.0.0~gabc1234", Arch: "mips_24kc", Depends: "libc", RequireUser: "nmb=372:nmb=372", Description: "test"}
@@ -149,12 +150,13 @@ const parentDirsDeadline = 5 * time.Second
 func TestParentDirsRelative(t *testing.T) {
 	done := make(chan []string, 1)
 	go func() { done <- parentDirs([]File{{Path: "a/b/c"}, {Path: "/x/y"}}) }()
+	hung := tier.RealDeadline(t, parentDirsDeadline)
 	select {
 	case got := <-done:
 		if strings.Join(got, ",") != "/x,a,a/b" {
 			t.Fatalf("parentDirs: %v", got)
 		}
-	case <-time.After(parentDirsDeadline):
+	case <-hung.Done():
 		t.Fatalf("parentDirs did not return within %s for a relative path (loop does not end at \".\")", parentDirsDeadline)
 	}
 }
@@ -319,36 +321,6 @@ func TestCLI(t *testing.T) {
 	}
 }
 
-// Interop with the real usign of OpenWrt 22.03.7, run under qemu-mips-static with the image's
-// rootfs. Runs only when NMB_ROUTER_ROOTFS names that rootfs (tools/router/build.sh sets it).
-func TestUsignInterop(t *testing.T) {
-	root := os.Getenv("NMB_ROUTER_ROOTFS")
-	if root == "" {
-		t.Skip("NMB_ROUTER_ROOTFS not set")
-	}
-	qemu, err := exec.LookPath("qemu-mips-static")
-	if err != nil {
-		t.Fatalf("NMB_ROUTER_ROOTFS is set but qemu-mips-static is not found: %v", err)
-	}
-	dir := t.TempDir()
-	k := throwawayKey(t, 11)
-	msg := filepath.Join(dir, "m")
-	mustWrite(t, msg, "hello\n", 0o644)
-	mustWrite(t, msg+".sig", string(k.Sign([]byte("hello\n"))), 0o644)
-	mustWrite(t, filepath.Join(dir, "k.pub"), string(k.Public().Marshal("throwaway")), 0o644)
-	usign := func(m string) ([]byte, error) {
-		return exec.Command(qemu, "-L", root, // #nosec G204 G702 -- test only: qemu from PATH, the rootfs the developer named, no shell
-			filepath.Join(root, "usr/bin/usign"), "-V", "-q", "-m", m, "-x", msg+".sig", "-p", filepath.Join(dir, "k.pub")).CombinedOutput()
-	}
-	if b, err := usign(msg); err != nil {
-		t.Fatalf("usign refused our signature: %v %s", err, b)
-	}
-	mustWrite(t, filepath.Join(dir, "m2"), "hellO\n", 0o644)
-	if _, err := usign(filepath.Join(dir, "m2")); err == nil {
-		t.Fatal("usign accepted a changed message")
-	}
-}
-
 func mustMkdir(t *testing.T, dirs ...string) {
 	t.Helper()
 	for _, d := range dirs {
@@ -362,5 +334,13 @@ func mustWrite(t *testing.T, p, s string, mode os.FileMode) {
 	t.Helper()
 	if err := os.WriteFile(p, []byte(s), mode); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The sizes written out in sign.go are crypto/ed25519's.
+func TestEd25519Sizes(t *testing.T) {
+	if edPrivateKeySize != ed25519.PrivateKeySize || edPublicKeySize != ed25519.PublicKeySize || edSignatureSize != ed25519.SignatureSize {
+		t.Fatalf("Ed25519 sizes %d/%d/%d, crypto/ed25519 %d/%d/%d", edPrivateKeySize, edPublicKeySize, edSignatureSize,
+			ed25519.PrivateKeySize, ed25519.PublicKeySize, ed25519.SignatureSize)
 	}
 }

@@ -3,6 +3,8 @@ package schema
 import (
 	"encoding/json"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -114,41 +116,27 @@ func fixedGrammar() []string {
 
 // reviewedTextDefaults are the non-empty defaults of every other type, each read for site, ISP,
 // country, zone, language, currency and personal text (T-21, review round 1): none holds any.
-// A new or changed text default fails until it is reviewed and listed here.
-func reviewedTextDefaults() map[string]string {
-	return map[string]string{
-		"data_cap.by_type":              "{}",
-		"iperf.schedule_cron":           "0 */12 * * *",
-		"logging.file_path":             "/var/log/nmb/nmb_developer.log",
-		"network.bridge_interface":      "br0",
-		"network.detection_targets":     "1.1.1.1,8.8.8.8,9.9.9.9",
-		"network.dhcp_lease_time":       "12h",
-		"network.dns_fallback_servers":  "1.1.1.1,8.8.8.8,9.9.9.9,208.67.222.222",
-		"network.measurement_interface": "wan",
-		"network.wifi_country_code":     "auto",
-		"openvpn.dns":                   "1.1.1.1,2606:4700:4700::1111",
-		"port_forward.rules":            "[]",
-		"probe.targets":                 "1.1.1.1,8.8.8.8,9.9.9.9,185.222.222.222",
-		"proxy.dns":                     "1.1.1.1,2606:4700:4700::1111",
-		"smtp.host":                     "localhost",
-		"speedtest.schedule_cron":       "0 * * * *",
-		"system.data_dir":               "/var/lib/nmb",
-		"system.log_dir":                "/var/log/nmb",
-		"system.run_dir":                "/run/nmb",
-		"uplink_trust.networks":         "[]",
-		"usb_uplink.interface":          "auto",
-		"web.admin_username":            "admin",
-		"web.theme":                     "amoled",
-		"web.tls_cert":                  "server.crt",
-		"web.tls_key":                   "server.key",
-		"wifi_uplink.interface":         "auto",
-		"wireguard.dns":                 "1.1.1.1,2606:4700:4700::1111",
+// A new or changed text default fails until it is reviewed and listed in
+// testdata/reviewed-text-defaults.json.
+func reviewedTextDefaults(t *testing.T) map[string]string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "reviewed-text-defaults.json"))
+	if err != nil {
+		t.Fatalf("reviewed text defaults: %v", err)
 	}
+	var f struct {
+		Desc     string            `json:"desc"`
+		Defaults map[string]string `json:"defaults"`
+	}
+	if err := json.Unmarshal(b, &f); err != nil || len(f.Defaults) == 0 {
+		t.Fatalf("testdata/reviewed-text-defaults.json: %v (%d entries)", err, len(f.Defaults))
+	}
+	return f.Defaults
 }
 
 func checkReviewedTexts(t *testing.T, tab *Table) {
 	t.Helper()
-	want := reviewedTextDefaults()
+	want := reviewedTextDefaults(t)
 	for _, k := range tab.Keys() {
 		if slices.Contains(fixedGrammar(), k.Type) {
 			continue

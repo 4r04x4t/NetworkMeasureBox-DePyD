@@ -21,10 +21,15 @@ const (
 	keyNumLen   = 8
 	saltLen     = 16
 	checksumLen = 8
-	secLen      = 2 + 2 + 4 + saltLen + checksumLen + keyNumLen + ed25519.PrivateKeySize
-	pubLen      = 2 + keyNumLen + ed25519.PublicKeySize
-	sigLen      = 2 + keyNumLen + ed25519.SignatureSize
+	secLen      = 2 + 2 + 4 + saltLen + checksumLen + keyNumLen + edPrivateKeySize
+	pubLen      = 2 + keyNumLen + edPublicKeySize
+	sigLen      = 2 + keyNumLen + edSignatureSize
 	maxKeyFile  = 4096
+	// The Ed25519 sizes of RFC 8032, written out so that package initialisation refers to no
+	// other package (hermeticcheck's init rule); TestEd25519Sizes keeps them equal to crypto/ed25519's.
+	edPrivateKeySize = 64
+	edPublicKeySize  = 32
+	edSignatureSize  = 64
 )
 
 // SecretKey is a usign secret key without passphrase.

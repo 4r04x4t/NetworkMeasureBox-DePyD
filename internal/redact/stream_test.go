@@ -89,7 +89,7 @@ func TestIdempotent(t *testing.T) {
 		{Key: "w", Value: "SECRET", Kind: redact.KindSecret},
 		{Key: "c", Value: "MAC", Kind: redact.KindPersonal},
 		{Key: "r", Value: "REDACTED", Kind: redact.KindPersonal}}
-	text := bundleText(4<<10, n[0].Value) + "alone " + n[0].Value + " mail a@example.com " + docEUI("fe80::", 5) +
+	text := bundleText(4<<10, n[0].Value) + "alone " + n[0].Value + " mail a@example.com " + docEUI(linkLocal(), 5) +
 		" token=" + n[0].Value + " " + docMAC(6) + " 02:00:00:00:00:09\n" +
 		"000000000token." + docMAC(7) + "\n"
 	for _, p := range allProfiles() {
@@ -109,7 +109,7 @@ func TestNoAllocations(t *testing.T) {
 		{Key: "ip", Value: "192.0.2.10", Kind: redact.KindPublicIP}}
 	s := build(t, redact.ProfileSupport, n)
 	plain := []byte("2026-11-18 netd info: ping ok rtt 12 ms\n")
-	hits := []byte("token=" + n[0].Value + " at 192.0.2.10 user=bob https://u:p@h.example.com/\n")
+	hits := []byte("token=" + n[0].Value + " at 192.0.2.10 user=bob https://u:p@h.example.test/\n")
 	dst := make([]byte, 0, 4096)
 	for _, in := range [][]byte{plain, hits} {
 		s.Scrub(dst[:0], in)

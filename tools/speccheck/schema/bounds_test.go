@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"nmb/internal/testbed/tier"
 	"nmb/tools/speccheck/specjson"
 )
 
@@ -19,15 +20,14 @@ const boundedTime = 60 * time.Second
 func within(t *testing.T, what string, work func()) {
 	t.Helper()
 	done := make(chan struct{})
-	start := time.Now()
 	go func() {
 		defer close(done)
 		work()
 	}()
+	hung := tier.RealDeadline(t, boundedTime)
 	select {
 	case <-done:
-		t.Logf("%s: %v", what, time.Since(start).Round(time.Millisecond))
-	case <-time.After(boundedTime):
+	case <-hung.Done():
 		t.Fatalf("%s did not end in %v: work that grows faster than its input", what, boundedTime)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"nmb/internal/testbed/host"
+	"nmb/internal/testbed/tier"
 	"nmb/tests/golden/goldenfile"
 )
 
@@ -200,12 +201,13 @@ func TestGetLargeObject(t *testing.T) {
 		}
 		done <- found
 	}()
+	hung := tier.RealDeadline(t, 60*time.Second)
 	select {
 	case found := <-done:
 		if !found {
 			t.Fatal("member not found")
 		}
-	case <-time.After(60 * time.Second):
+	case <-hung.Done():
 		t.Fatal("a million lookups by name did not end in 60 s: Get walks the members")
 	}
 }

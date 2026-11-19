@@ -10,8 +10,8 @@ import (
 
 // bundleText is dossier-like text: log lines with addresses, pairs, URLs, MACs and needles.
 func bundleText(size int, secret string) string {
-	line := "2026-11-18T10:00:00Z netd info: ping 9.9.9.9 rtt=12.3ms loss=0 iface=wan mac " + docMAC(4) +
-		" url=https://h.example.com/x?a=1 user_agent=NMB/1 token=" + secret + " hop 192.0.2.77 München\n"
+	line := "2026-11-18T10:00:00Z netd info: ping 203.0.113.9 rtt=12.3ms loss=0 iface=wan mac " + docMAC(4) +
+		" url=https://h.example.test/x?a=1 user_agent=NMB/1 token=" + secret + " hop 192.0.2.77 München\n"
 	return strings.Repeat(line, size/len(line)+1)[:size]
 }
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"nmb/internal/testbed/tier"
 	"nmb/tools/speccheck/schema"
 	"nmb/tools/speccheck/speclimits"
 	"nmb/tools/speccheck/spectree"
@@ -55,9 +56,10 @@ func measured(t *testing.T, what string, limit time.Duration, work func()) (time
 		defer close(done)
 		work()
 	}()
+	hung := tier.RealDeadline(t, limit)
 	select {
 	case <-done:
-	case <-time.After(limit):
+	case <-hung.Done():
 		t.Fatalf("%s did not end in %v: work that grows with the hostile part", what, limit)
 	}
 	took := time.Since(start)
@@ -95,7 +97,12 @@ func findingsText(fs []schema.Finding) int {
 // N1: a long member name above many values costs neither time nor memory per value times the
 // name, and the findings kept are bounded (each clipped, a count of the rest).
 func TestLongNameBounded(t *testing.T) {
-	skipUnderRace(t)
+	tier.Need(t, tier.Unit)
+	// These tests measure work on one goroutine; under the race detector they take minutes and its
+	// allocation counts do not measure the code, so they run in the gate's runs B to F.
+	if raceBuild {
+		t.Skip("work bounds are measured without the race detector (gate runs B to F)")
+	}
 	t.Run("meta-schema enums under a 64 KB name", testLongNameEnums)
 	cases := []struct {
 		name    string
@@ -134,16 +141,6 @@ func TestLongNameBounded(t *testing.T) {
 				t.Errorf("%s: %d kept, %d counted; want %d kept and a count of the rest", c.want, kept, counted, schema.MaxPerFileCode+1)
 			}
 		})
-	}
-}
-
-// skipUnderRace: these tests measure work on one goroutine; under the race detector they take
-// minutes and its allocation counts do not measure the code (sync.Pool keeps almost nothing), so
-// they run in the gate's runs B to F (amd64 without race, arm64 and arm v7 under QEMU).
-func skipUnderRace(t *testing.T) {
-	t.Helper()
-	if raceBuild {
-		t.Skip("work bounds are measured without the race detector (gate runs B to F)")
 	}
 }
 
@@ -198,7 +195,12 @@ func manyFiles(t *testing.T, dir, folder string, n int) {
 // N2: a kinds registry over its bounds is refused before it is used; one within its bounds is
 // looked up through an index, not files x folders x names.
 func TestKindsBoundsFirst(t *testing.T) {
-	skipUnderRace(t)
+	tier.Need(t, tier.Unit)
+	// These tests measure work on one goroutine; under the race detector they take minutes and its
+	// allocation counts do not measure the code, so they run in the gate's runs B to F.
+	if raceBuild {
+		t.Skip("work bounds are measured without the race detector (gate runs B to F)")
+	}
 	t.Run("over the bounds", func(t *testing.T) {
 		dir := mkTree(t, map[string]string{spectree.KindsPath: hostileKinds(t, 1, 2300, 20)})
 		manyFiles(t, dir, "spec/h/a", 20000)
