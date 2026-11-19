@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	maxSSHKeyFile    = 16 << 10
+	maxSSHKeyFile = 16 << 10
 	minRSABits    = 3072
 	ed25519KeyLen = 32
 )
@@ -86,7 +86,7 @@ func sshStrings(b []byte) ([][]byte, error) {
 			return nil, errors.New("key blob truncated")
 		}
 		n := binary.BigEndian.Uint32(b)
-		if uint64(n) > uint64(len(b)-4) {
+		if uint64(n) > uint64(len(b)-4) { // #nosec G115 -- len(b) >= 4 here, so len(b)-4 is not negative
 			return nil, errors.New("key blob truncated")
 		}
 		out = append(out, b[4:4+n])

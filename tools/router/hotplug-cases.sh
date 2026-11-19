@@ -3,8 +3,9 @@
 # inside a copy of the 22.03.7 rootfs (chroot in a user namespace, the rootfs's own busybox:
 # hotplug-call, start-stop-daemon, flock, find, dd, hexdump). mount, umount and fsck.fat are
 # recording stubs; /dev/sda1 is a FAT image file made on the PC. Prints PASS or FAIL per case.
-# shellcheck shell=sh disable=SC2317 # the case functions are called through check and planted
-set -u
+# shellcheck shell=sh disable=SC2317,SC3040 # the case functions are called through check and planted
+# busybox ash has pipefail
+set -euo pipefail
 
 readonly OPTS='uid=372,gid=372,umask=0077,noexec,nosuid,nodev,noatime,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro'
 readonly REC=/test/rec.order
@@ -20,9 +21,9 @@ fail() {
 # reset [WORKER]: a fresh state with the original worker (or a planted one).
 reset() {
 	for f in /var/run/nmb-data.*.pid; do
-		[ -f "$f" ] && kill -KILL "$(cat "$f")" 2>/dev/null
+		if [ -f "$f" ]; then kill -KILL "$(cat "$f")" 2>/dev/null || true; fi
 	done
-	killall sleep 2>/dev/null
+	killall sleep 2>/dev/null || true
 	sleep 1
 	rm -rf /var/run/nmb-data /var/run/nmb-data.* /mnt/nmb-data "$REC"
 	mkdir -m 0755 /mnt/nmb-data

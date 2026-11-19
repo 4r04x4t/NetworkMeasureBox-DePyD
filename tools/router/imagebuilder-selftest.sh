@@ -42,8 +42,11 @@ fail() {
 usign_pair() {
 	local d=$1 n=$2 seed pub
 	openssl genpkey -algorithm ed25519 -out "$d/$n.pem" 2>/dev/null
-	seed=$(openssl pkey -in "$d/$n.pem" -outform DER | tail -c 32 | od -An -tx1 | tr -d ' \n')
-	pub=$(openssl pkey -in "$d/$n.pem" -pubout -outform DER | tail -c 32 | od -An -tx1 | tr -d ' \n')
+	# the last 32 bytes of the DER forms are the seed and the public key
+	seed=$(openssl pkey -in "$d/$n.pem" -outform DER | od -An -tx1 | tr -d ' \n')
+	seed=${seed: -64}
+	pub=$(openssl pkey -in "$d/$n.pem" -pubout -outform DER | od -An -tx1 | tr -d ' \n')
+	pub=${pub: -64}
 	local keynum=0102030405060708 sum
 	sum=$(printf '%s%s' "$seed" "$pub" | xxd -r -p | openssl dgst -sha512 -binary | head -c 8 | od -An -tx1 | tr -d ' \n')
 	{
