@@ -1,0 +1,9 @@
+//go:build !router
+
+package main
+
+// The full profile (Pi, x86-64, ARM boxes): the Go runtime defaults stay as they are.
+
+const profileName = "full"
+
+func applyProfile(func(string) string, func(int) int, func(int64) int64) {}

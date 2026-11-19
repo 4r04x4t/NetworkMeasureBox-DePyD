@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"runtime/debug"
 
 	"nmb/internal/buildinfo"
@@ -38,6 +39,7 @@ Exit status: 0 for --help and --version, 2 for any other use,
 `
 
 func main() {
+	applyProfile(os.Getenv, runtime.GOMAXPROCS, debug.SetMemoryLimit)
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, debug.ReadBuildInfo))
 }
 

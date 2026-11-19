@@ -39,6 +39,13 @@ script() {
 script prepare.sh
 script deps.sh
 script build-matrix.sh
+# RT-1043a: the TL-WR1043ND v1 router build, its size budget and every unit test under
+# qemu-mips-static; with NMB_ROUTER_ROOTFS also the OpenWrt 22.03.7 userland steps.
+if [ -n "${NMB_ROUTER_ROOTFS:-}" ]; then
+	script router/build.sh --rootfs "$NMB_ROUTER_ROOTFS"
+else
+	script router/build.sh
+fi
 script analyse.sh
 script test.sh
 script fuzz.sh
@@ -61,8 +68,9 @@ if [ -f "$NMB_OUT/sizes.tsv" ]; then
 	cat -- "$NMB_OUT/sizes.tsv"
 fi
 printf '\nNot done by this gate: clock shifting (static binaries; fake clocks come with F-06); ICMP in the\n'
-printf 'namespace (unprivileged ping is off there); mips and mipsle tests are compiled, not run; the\n'
-printf 'history scan runs before a push (tools/scan.sh history), not per package.\n'
+printf 'namespace (unprivileged ping is off there); mips tests run under qemu-mips-static in\n'
+printf 'tools/router/build.sh (router tag, not in the namespace), mipsle tests are compiled, not run;\n'
+printf 'the history scan runs before a push (tools/scan.sh history), not per package.\n'
 if [ "$worst" -eq 0 ] && [ "$failed" -ne 0 ]; then
 	worst=1
 fi

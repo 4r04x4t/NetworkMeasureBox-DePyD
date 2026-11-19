@@ -47,6 +47,7 @@ It runs, always all of them and in this order:
 | `tools/prepare.sh` | toolchain, module downloads and `go mod verify`, gate tools, the gosec driver | proxy and checksum database |
 | `tools/deps.sh` | `go mod tidy -diff` of every `go.mod`; `tools/depcheck` against `DEPENDENCIES.md` | none (`GOPROXY=off`) |
 | `tools/build-matrix.sh` | `CGO_ENABLED=0` builds for linux/amd64, arm64, arm v7, mips and mipsle (softfloat) into `dist/`; checks the build settings in each binary; records the sizes | none |
+| `tools/router/build.sh` | the TL-WR1043ND v1 router build (RT-1043a): `-tags router` dependency check, `linux/mips` softfloat build, size budget, every unit test under `qemu-mips-static`, the `.ipk`; with `NMB_ROUTER_ROOTFS` also `nmbd --version` under `-L` that rootfs, an offline install with its `opkg` and the `usign` interop test | none |
 | `tools/analyse.sh` | gofmt, go vet (amd64, arm64, arm, mips), staticcheck (amd64 and 32-bit arm), gosec, govulncheck (source and the built binaries), gocyclo over 15, `tools/cleancode`, shellcheck, the script rules, the list of `#nosec` annotations, the same checks for `tools/gosecvet` | govulncheck only (vuln.go.dev) |
 | `tools/test.sh` | runs A to G: amd64 with the race detector; amd64 without cgo, shuffled, in `Pacific/Chatham`; arm64 and arm v7 test binaries under `qemu-aarch64-static` and `qemu-arm-static`, in UTC and shuffled in `Pacific/Chatham`; mips and mipsle test binaries compiled only | none (namespace) |
 | `tools/fuzz.sh` | every `Fuzz*` target for `NMB_FUZZTIME` | none (namespace) |
@@ -68,6 +69,7 @@ Knobs (each one checked; a bad value stops the gate with exit 2):
 | `NMB_TOOLS_DIR` | `~/.cache/nmb/gate-tools` | where the gate tools are installed; absolute, outside the repository |
 | `NMB_SRC` | `~/src/NetworkMeasureBox` | the Python repository the register is checked against (`tools/register.sh`); absolute, outside this repository; read only, at the register's source commit `ad3758c` |
 | `NMB_PRIVATE_VALUES` | not set | a file of the owner's own values (names, addresses, keys) that must appear nowhere; outside the repository, never committed; its values are never printed |
+| `NMB_ROUTER_ROOTFS` | not set | the root file system of the OpenWrt 22.03.7 sysupgrade image of the TL-WR1043ND v1, extracted read only outside the repository (squashfs at offset 0x22BE18, `unsquashfs`); must hold `lib/ld-musl-mips-sf.so.1`. When set, `tools/router/build.sh` runs `nmbd`, the image's `opkg` and its `usign` from it under `qemu-mips-static`; when not set those steps are reported as not run. Nothing of it is ever committed |
 
 The gate refuses to run as root (fault KF-0001), and refuses `GOSUMDB=off`, `GONOSUMDB`, `GONOSUMCHECK`,
 `GOINSECURE`, `GOPRIVATE` and `GOFLAGS` with `-insecure`.

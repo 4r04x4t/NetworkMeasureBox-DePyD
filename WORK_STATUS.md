@@ -147,3 +147,8 @@ Waiting: the rest of M, N, R, S, U, P.
   - no self-test guards the DONE_MARK design;
   - RT-1043e and N-02 must add their netlink tests to qemu-user.notrun.
   Requests: add a router:qemu-selftest step and shellcheck of tools/router/qemu* to gate.sh. Q-6 (malta/be download) is still with the owner; without it the system runner has run only against fakes.
+- 2026-11-19: RT-1043a review round 2 PASS on all 4 points: tag checks, a mips-only fault failing build.sh, the interop test running, all 9 minors killed. RT-1043a accepted and squash-merged (19 files, gate exit 0 on fc26fab with the rootfs). The citation check adds 4 hits to the pre-push cleanup. Minors to carry:
+  - M1: TestParentDirsRelative fails only by hanging; it needs a deadline.
+  - M2: the init script chowns /tmp/nmb as root and follows a symlink planted there; refuse symlinks or use a fresh /var/run path. To do before RT-1043f.
+  - M3: an invalid GOMAXPROCS or GOMEMLIMIT drops the router limit.
+  From now on the gate runs router/build.sh, about 18 minutes of qemu per run.
