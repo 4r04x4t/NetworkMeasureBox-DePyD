@@ -167,3 +167,4 @@ Waiting: the rest of M, N, R, S, U, P.
   - RT-1043e and N-02 must fill in qemu-user.notrun.
   Gate requests still open: a router:qemu-selftest step and shellcheck of tools/router/qemu*. The real malta guest waits for Q-6.
 - 2026-11-19: F-07a full gate on 7c64a9b: exit 0, 0 failed entries. Review round 3 (the last) started.
+- 2026-11-19: RT-1043a2 (router follow-up: /tmp/nmb symlink-safe init, test deadline, profile limits on bad env, init fixture read from the merged script, user:init checks nmbd's flags with --daemon listed as expected until RT-1043b, gate gets router:qemu-selftest and shellcheck of qemu scripts) started on pkg/RT-1043a2 from main. RT-1043b waits for M-01 code (brief only so far).
