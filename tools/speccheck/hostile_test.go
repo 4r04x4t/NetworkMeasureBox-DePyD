@@ -56,10 +56,9 @@ func measured(t *testing.T, what string, limit time.Duration, work func()) (time
 		defer close(done)
 		work()
 	}()
-	hung := tier.RealDeadline(t, limit)
 	select {
 	case <-done:
-	case <-hung.Done():
+	case <-time.After(limit):
 		t.Fatalf("%s did not end in %v: work that grows with the hostile part", what, limit)
 	}
 	took := time.Since(start)

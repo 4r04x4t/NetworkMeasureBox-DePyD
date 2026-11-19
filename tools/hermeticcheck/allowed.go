@@ -110,8 +110,10 @@ func AllowedFiles() []FilePlace {
 		{"tools/router/ipktool/files_test.go", []string{RuleAbsPath}, "the sysupgrade keep.d entry /etc/nmb/ is the file's expected text, never opened (INT-1)"},
 		{"tools/openercheck/bypass_test.go", []string{RuleAbsPath}, "the planted embedded file names /etc/nmb/nmb.conf as text the checker must find, never opened (INT-1)"},
 		{"tools/openercheck/main_test.go", []string{RuleAbsPath}, "/etc/nmb/nmb.conf is an input of containsToken, never opened (INT-1)"},
-		{"tools/speccheck/hostile_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Since"},
-			"measured compares the real time of hostile work with the same work on a harmless input; a fake clock measures nothing (INT-1)"},
+		{"tools/speccheck/hostile_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Since", RuleRealClock + ":time.After"},
+			"measured compares the real time of hostile work with the same work on a harmless input, and bounds each run by its own limit (tier.RealDeadline lasts the whole test); a fake clock measures nothing (INT-1)"},
+		{"tools/speccheck/schema/bounds_test.go", []string{RuleRealClock + ":time.After"},
+			"within bounds each of several runs in one test by its own real limit; tier.RealDeadline would last the whole test (INT-1)"},
 	}
 }
 

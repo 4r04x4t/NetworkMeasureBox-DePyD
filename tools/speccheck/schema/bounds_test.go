@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"nmb/internal/testbed/tier"
 	"nmb/tools/speccheck/specjson"
 )
 
@@ -24,10 +23,9 @@ func within(t *testing.T, what string, work func()) {
 		defer close(done)
 		work()
 	}()
-	hung := tier.RealDeadline(t, boundedTime)
 	select {
 	case <-done:
-	case <-hung.Done():
+	case <-time.After(boundedTime):
 		t.Fatalf("%s did not end in %v: work that grows faster than its input", what, boundedTime)
 	}
 }
