@@ -4,6 +4,9 @@
 #   router:build    nmbd for linux/mips GOMIPS=softfloat, -tags router, CGO off, -trimpath, -s -w
 #   router:size     stripped and xz -9e size against the budget (brief 3.2, 5.2); over it fails
 #   router:test     every package's unit tests run under qemu-mips-static (big-endian, soft float)
+#   router:seccomp-trace  nmbd --help, nmbd --version and jailprobe --once under qemu-mips-static -strace
+#   router:seccomp-drift  seccompgen check: allow list = trace after the first seccomp call, generated
+#                   file up to date; seccompgen runtime: runtime group = the toolchain's SYS_ names
 #   router:rootfs   nmbd --version under qemu-mips-static -L <22.03.7 rootfs>   (only with --rootfs)
 #   router:ipk      the .ipk, its manifest and the Packages index, without the OpenWrt SDK
 #   router:version  the image's own opkg orders two generated versions and a release (only with --rootfs)
@@ -129,6 +132,30 @@ step_size() {
 
 step_test() {
 	go test -p "$NMB_GATE_JOBS" -count=1 -tags router -exec qemu-mips-static ./...
+}
+
+# step_seccomp_trace (RT-1043a3 5.3): the traces the drift step compares the allow list with.
+# qemu-user answers seccomp with ENOSYS, so the program runs on unfiltered; the trace after the
+# first seccomp line is its own path. -D keeps the trace apart from the program's output.
+step_seccomp_trace() {
+	local probe="$NMB_OUT/router-jailprobe" run
+	go build -p "$NMB_GATE_JOBS" -tags router -trimpath -ldflags='-s -w' -o "$probe" ./tools/router/jailprobe
+	for run in help:--help version:--version; do
+		qemu-mips-static -strace -D "$NMB_OUT/seccomp-trace-${run%%:*}.log" "$BIN" "${run#*:}" >/dev/null
+	done
+	qemu-mips-static -strace -D "$NMB_OUT/seccomp-trace-probe.log" "$probe" --once
+	wc -l -- "$NMB_OUT"/seccomp-trace-*.log
+}
+
+step_seccomp_drift() {
+	local goroot
+	goroot=$(env -u GOOS -u GOARCH -u GOMIPS go env GOROOT)
+	env -u GOOS -u GOARCH -u GOMIPS go run ./tools/router/seccompgen check -dir internal/sandbox \
+		-trace "$NMB_OUT/seccomp-trace-help.log" -trace "$NMB_OUT/seccomp-trace-version.log" \
+		-trace "$NMB_OUT/seccomp-trace-probe.log"
+	env -u GOOS -u GOARCH -u GOMIPS go run ./tools/router/seccompgen runtime -dir internal/sandbox \
+		-asm "$goroot/src/runtime/sys_linux_mipsx.s" \
+		-asm "$goroot/src/internal/runtime/syscall/linux/defs_linux_mipsx.go"
 }
 
 step_rootfs() {
@@ -332,6 +359,8 @@ step_sign() {
 nmb_run_step router:deps "PC" step_deps
 nmb_run_step router:build "PC (cross build linux/mips softfloat, CGO_ENABLED=0)" step_build
 nmb_run_step router:size "PC" step_size
+nmb_run_step router:seccomp-trace "PC, qemu-mips-static user mode -strace" step_seccomp_trace
+nmb_run_step router:seccomp-drift "PC" step_seccomp_drift
 if [ "$tests" -eq 1 ]; then
 	nmb_run_step router:test "PC, qemu-mips-static user mode" step_test
 	if [ -z "$rootfs" ]; then

@@ -3,6 +3,9 @@ package main
 import (
 	"bytes"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"runtime/debug"
 	"strings"
@@ -147,4 +150,33 @@ func FuzzRun(f *testing.F) {
 			t.Fatalf("%q: exit %d", args, code)
 		}
 	})
+}
+
+// A3-R06: sandbox.Install is the first statement of func main.
+func TestSandboxInstallIsFirst(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "main" || fn.Recv != nil {
+			continue
+		}
+		if len(fn.Body.List) == 0 {
+			t.Fatal("main is empty")
+		}
+		as, ok := fn.Body.List[0].(*ast.AssignStmt)
+		if ok && len(as.Rhs) == 1 {
+			if call, ok := as.Rhs[0].(*ast.CallExpr); ok {
+				if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "sandbox" && sel.Sel.Name == "Install" {
+						return
+					}
+				}
+			}
+		}
+		t.Fatal("the first statement of main is not sandboxState := sandbox.Install(...)")
+	}
+	t.Fatal("no func main in main.go")
 }
