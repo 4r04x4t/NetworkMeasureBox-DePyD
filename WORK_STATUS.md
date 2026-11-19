@@ -223,3 +223,9 @@ Waiting: the rest of M, N, R, S, U, P.
   - minimal image with about 0.98 MB xz removed (LuCI, ppp, dnsmasq, odhcpd, opkg, USB) and an overlay of about 2.49 MiB (estimate);
   - identity: hostname nmb and /etc/nmb-release.
   Proposed split into a3-1, a3-2 and a3-3. Independent brief review has started. Owner questions Q-A3-1 to Q-A3-9 are open: seccomp on all builds or the router only; router GUI; default network; dnsmasq; first access by ssh key; least overlay; wpad without wolfSSL; USB and WireGuard.
+- 2026-11-19: OWNER ANSWERS to the RT-1043a3 questions:
+  - Q-A3-2: CLI only in the Go probe build; NMB's GUI comes with the C build.
+  - Q-A3-5: the owner's public ssh key is built into the image and password login is off. The key file path is to be asked from the owner when the image is built; the key never enters the repository.
+  - Q-A3-3 and Q-A3-4: the probe is a DHCP client with hostname nmb; dnsmasq is removed.
+  - Q-A3-7: the least overlay is 1 MiB.
+  Still open: Q-A3-1 (seccomp on the other builds; brief default is router profile only), Q-A3-8 (wpad without wolfSSL), Q-A3-9 (USB and uboot-envtools removed, WireGuard later). Proceed with the brief's defaults.
