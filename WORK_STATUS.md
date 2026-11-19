@@ -156,3 +156,4 @@ Waiting: the rest of M, N, R, S, U, P.
   - hermeticcheck finds 37 issues in F-05a's tests/golden;
   - tierreport flags C-03a's three netns.Users stub tests.
   Integrator decisions: narrow named allowed places for the golden harness, with a test that other tests/ files are still checked; the three C-03a stubs become real netns.Users tests in run N, each planted. Both were sent to the integration agent, followed by a full gate. At merge, review the tierreport wording change.
+- 2026-11-19: RT-1043c narrow round done at 3dd6a4f: the fake answers only the exact fw command and prints a ruleset; new self-test case for a missing include; 29 cases. Both plants were caught. Full gate exit 0, all rows rc 0, so the scriptrules fix is now gated. The single independent check (contract lens) has started. Process note: agents shared scratchpad/gate.log and overwrote each other's logs. From now on every agent gets its own scratchpad subfolder (put it in every brief).
