@@ -152,3 +152,7 @@ Waiting: the rest of M, N, R, S, U, P.
   - M2: the init script chowns /tmp/nmb as root and follows a symlink planted there; refuse symlinks or use a fresh /var/run path. To do before RT-1043f.
   - M3: an invalid GOMAXPROCS or GOMEMLIMIT drops the router limit.
   From now on the gate runs router/build.sh, about 18 minutes of qemu per run.
+- 2026-11-19: F-06b integration on pkg/F-06b-int at 27323e5 (F-06b's diff from 283ab13, applied 3-way onto main; report.go, hermeticcheck and tierreport hand-merged with main's later F-06a rounds). Gate run 2: exit 1 with 8 entries, from two old-main causes, both now surfaced by F-06b's new checks:
+  - hermeticcheck finds 37 issues in F-05a's tests/golden;
+  - tierreport flags C-03a's three netns.Users stub tests.
+  Integrator decisions: narrow named allowed places for the golden harness, with a test that other tests/ files are still checked; the three C-03a stubs become real netns.Users tests in run N, each planted. Both were sent to the integration agent, followed by a full gate. At merge, review the tierreport wording change.
