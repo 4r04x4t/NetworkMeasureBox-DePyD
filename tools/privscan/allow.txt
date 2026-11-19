@@ -19,3 +19,4 @@ ipv4 4.1.2.5 not an address: the RFC 5280 section number 4.1.2.5 (certificate va
 ipv4 5.4.1.0 not an address: the version of dnf5, dnf5-plugins, libdnf5 and libdnf5-cli (5.4.1.0-1.fc44) in the Fedora IoT image record of package I-08
 ipv4 208.67.222.222 OpenDNS public anycast DNS resolver, the Python version's default in [network] dns_fallback_servers, kept in spec/config/keys.json (package C-01c); public infrastructure, no personal or site data
 ipv6 2606:4700:4700::1111 Cloudflare's public anycast DNS resolver (the IPv6 twin of 1.1.1.1), the Python version's default in the dns lists of [wireguard], [openvpn] and [proxy], kept in spec/config/keys.json (package C-01c); public infrastructure, no personal or site data
+email sk-ssh-ed25519@openssh.com not an address: the OpenSSH key type name of FIDO security-key Ed25519 keys (PROTOCOL.u2f), named in the accepted key types of brief RT-1043a3 (K4); no person
