@@ -249,3 +249,9 @@ Waiting: the rest of M, N, R, S, U, P.
   - B3: the mount order versus block-mount's own hotplug is undesigned (block-mount is not in the rootfs);
   - B4: Q-A3-11 (tethering only) was not yet written in.
   Checked correct: all sizes (overlay 2,162,688 B), the 32 runtime syscall names, the FAT constants and offsets. Fix round 2 (the last before a hold) sent to the analyst.
+- 2026-11-19: RT-1043a3 brief fix round 2 done at 29a13a8:
+  - B1: make clean in the trap, owner-named 0700 output folder, stale staging removed (U-22: ImageBuilder copy behaviour to be read);
+  - B2: set +x first, SHELLOPTS, BASH_ENV, ENV and bash -x refused, grep -f with a body file;
+  - B3: block-mount dropped; NMB's own hotplug.d/block hook does identify, refuse dirty, mount (busybox), prepare and lazy-unmount, tested with six FAT images;
+  - B4: tethering only.
+  Additions now 200,853 B, overlay 2,228,224 B (2.125 MiB, estimate). Review round 3, the last, has started.
