@@ -243,3 +243,9 @@ Waiting: the rest of M, N, R, S, U, P.
   - overlay 2.06 MiB, estimate.
   Review round 2 has started. Open owner question Q-A3-11: QMI/MBIM for LTE sticks in modem mode, and iPhone tethering.
 - 2026-11-19: OWNER (Q-A3-11): USB tethering only for now: RNDIS, CDC-Ether and CDC-NCM. No QMI/MBIM, uqmi, umbim or usb-modeswitch, and no iPhone tethering (ipheth, usbmuxd). These can come later by owner request.
+- 2026-11-19: RT-1043a3 brief review round 2 FAIL, 4 blocking:
+  - B1: the ssh key survives in the ImageBuilder's build_dir and bin;
+  - B2: inherited xtrace (SHELLOPTS, BASH_ENV) and the key body visible in argv;
+  - B3: the mount order versus block-mount's own hotplug is undesigned (block-mount is not in the rootfs);
+  - B4: Q-A3-11 (tethering only) was not yet written in.
+  Checked correct: all sizes (overlay 2,162,688 B), the 32 runtime syscall names, the FAT constants and offsets. Fix round 2 (the last before a hold) sent to the analyst.
