@@ -1,0 +1,2 @@
+# Test binaries that qemu-mips-static user mode cannot run, with the reason (package RT-1043c).
+# Format: NAME<TAB>REASON. NAME is the test binary's base name without .test.

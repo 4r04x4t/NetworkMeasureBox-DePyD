@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Fake qemu-mips-static for qemu-selftest.sh (package RT-1043c): drops '-L ROOT' and runs the
+# program on the PC (the fake rootfs and fake binaries are shell scripts).
+set -euo pipefail
+[ "${1:-}" = -L ] || { echo 'fake qemu-user: -L ROOT expected' >&2; exit 2; }
+shift 2
+exec "$@"

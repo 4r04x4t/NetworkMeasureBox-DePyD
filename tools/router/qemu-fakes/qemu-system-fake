@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Fake qemu-system-mips for qemu-selftest.sh (package RT-1043c). Prints a boot log ending in the
+# OpenWrt console prompt, echoes every console line as a serial console does, answers 'free',
+# the meminfo grep, the echo of the mark, the base64 heredoc of the package, sha256sum, opkg,
+# the init script, VmRSS and fw4, and ends on 'poweroff'. Its arguments go to $FAKE_ARGS_OUT.
+# FAKE_MODE=hang: no prompt and no end (the runner must stop it by PID); its PID goes to
+# $FAKE_PID_OUT. FAKE_FAIL=NAME: the guest command with mark NMB-RC-NAME fails (exit 1).
+# FAKE_FW_INCLUDE=missing: fw4 loads a ruleset without the nmb table (include not loaded).
+# FAKE_CORRUPT=1: the received package loses its last byte (a damaged console transfer).
+# A marked command the fake does not know exactly exits 127, as an unknown command would.
+set -euo pipefail
+[ -z "${FAKE_ARGS_OUT:-}" ] || printf '%s\n' "$@" >"$FAKE_ARGS_OUT"
+[ -z "${FAKE_PID_OUT:-}" ] || echo "$$" >"$FAKE_PID_OUT"
+echo '[    0.000000] Linux version 5.10.221 (fake malta/be)'
+if [ "${FAKE_MODE:-}" = hang ]; then
+	exec sleep 3600
+fi
+guestfs=$(mktemp -d)
+trap 'rm -rf -- "$guestfs"' EXIT
+echo 'Please press Enter to activate this console.'
+heredoc=''
+while IFS= read -r line; do
+	if [ -n "$heredoc" ]; then
+		if [ "$line" = NMBEOF ]; then
+			base64 -d <"$guestfs/b64" >"$guestfs/nmb.ipk"
+			[ -z "${FAKE_CORRUPT:-}" ] || truncate -s -1 "$guestfs/nmb.ipk"
+			heredoc=''
+		else
+			printf '%s\n' "$line" >>"$guestfs/b64"
+		fi
+		continue
+	fi
+	printf 'root@OpenWrt:/# %s\n' "$line"
+	rc=0
+	case "$line" in
+	"base64 -d >/tmp/nmb.ipk <<'NMBEOF'") heredoc=1; : >"$guestfs/b64"; continue ;;
+	free)
+		echo '              total        used        free      shared  buff/cache   available'
+		echo 'Mem:          27216       14820        6604          60        5792        9800'
+		;;
+	grep*meminfo) printf 'MemTotal:          27216 kB\nMemAvailable:       9800 kB\n' ;;
+	sha256sum*) (cd "$guestfs" && sha256sum nmb.ipk) | sed 's|  nmb.ipk|  /tmp/nmb.ipk|' || rc=1 ;;
+	opkg*) [ -s "$guestfs/nmb.ipk" ] && echo 'Installing nmbd (fake) to root...' || rc=255 ;;
+	'/etc/init.d/nmbd start && sleep 3 && pidof nmbd; echo NMB-RC-'*) echo 1234 ;;
+	*VmRSS*) echo 'VmRSS:	    4321 kB' ;;
+	'fw4 reload && nft list ruleset | grep -q nmb; echo NMB-RC-'*)
+		# Prints the ruleset; the guest's grep finds nmb only when the include is loaded.
+		ruleset='table inet fw4 {\n}\n'
+		[ "${FAKE_FW_INCLUDE:-}" = missing ] || ruleset+='table inet nmb {\n}\n'
+		printf '%b' "$ruleset" | grep -q nmb || rc=1
+		;;
+	echo\ NMB-QEMU*) l=${line#echo }; echo "${l//\$((1+1))/2}" ;;
+	poweroff) echo 'reboot: Power down'; exit 0 ;;
+	*) rc=127 ;;
+	esac
+	if [[ "$line" =~ echo\ NMB-RC-([a-z]+)- ]]; then
+		[ "${FAKE_FAIL:-}" != "${BASH_REMATCH[1]}" ] || rc=1
+		echo "NMB-RC-${BASH_REMATCH[1]}-$rc"
+	fi
+done

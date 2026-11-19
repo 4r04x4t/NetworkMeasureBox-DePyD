@@ -1,0 +1,24 @@
+# shellcheck shell=sh disable=SC3040 # busybox ash has pipefail
+# Runs inside the OpenWrt rootfs's busybox ash under qemu-mips-static (package RT-1043c). It sources
+# a procd init script with recording stubs in place of /lib/functions/procd.sh and of the commands
+# that would change the host (mkdir, chown, chmod run as the PC user, outside any rootfs), calls
+# start_service and prints one line per recorded call. procd itself (ubus) does not run in user mode.
+# Usage: busybox sh qemu-init-shim.sh INITSCRIPT
+# busybox ash of OpenWrt 22.03.7 has pipefail (the self-test runs this file in bash).
+set -euo pipefail
+[ "$#" -eq 1 ] || { echo 'usage: qemu-init-shim.sh INITSCRIPT' >&2; exit 2; }
+rec() { printf '%s\n' "$*"; }
+mkdir() { rec "mkdir $*"; }
+chown() { rec "chown $*"; }
+chmod() { rec "chmod $*"; }
+procd_open_instance() { rec "procd_open_instance${1:+ $*}"; }
+procd_close_instance() { rec "procd_close_instance${1:+ $*}"; }
+procd_set_param() { rec "procd_set_param $*"; }
+procd_append_param() { rec "procd_append_param $*"; }
+procd_add_jail() { rec "procd_add_jail $*"; }
+procd_add_jail_mount() { rec "procd_add_jail_mount $*"; }
+procd_add_jail_mount_rw() { rec "procd_add_jail_mount_rw $*"; }
+# shellcheck disable=SC1090 # the init script under test is given at run time
+. "$1"
+rec "USE_PROCD=${USE_PROCD:-} START=${START:-} STOP=${STOP:-} PROG=${PROG:-}"
+start_service
