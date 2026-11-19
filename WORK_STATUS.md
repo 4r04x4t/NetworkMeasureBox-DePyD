@@ -242,3 +242,4 @@ Waiting: the rest of M, N, R, S, U, P.
   - USB: core, uplink (RNDIS, CDC-Ether, CDC-NCM; QMI/MBIM optional) and storage on FAT: vfat plus code pages, 53.6 KB; a dirty volume is refused, not repaired; crash-safe write, fsync and rename; 8.3 names; the archive outside statefile's scope with its own mount checks;
   - overlay 2.06 MiB, estimate.
   Review round 2 has started. Open owner question Q-A3-11: QMI/MBIM for LTE sticks in modem mode, and iPhone tethering.
+- 2026-11-19: OWNER (Q-A3-11): USB tethering only for now: RNDIS, CDC-Ether and CDC-NCM. No QMI/MBIM, uqmi, umbim or usb-modeswitch, and no iPhone tethering (ipheth, usbmuxd). These can come later by owner request.
