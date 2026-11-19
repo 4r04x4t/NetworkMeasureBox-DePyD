@@ -269,3 +269,9 @@ Waiting: the rest of M, N, R, S, U, P.
   - M3: the shim's ls and awk resolve to the PC's GNU tools, not busybox;
   - M4: validMaxProcs parses 64-bit on amd64.
   RT-1043a3 code may start once its brief is accepted.
+- 2026-11-19: RT-1043a3 brief review round 3 FAIL, so held. Blocking:
+  - make clean leaves the key in KDIR's root.squashfs and tmp;
+  - there is no stat applet in the image.
+  B2 and B4 were fixed; sizes confirmed; U-6 is closed (IMAGE_SIZE 8000k). Narrow round done at af65a01: a throw-away ImageBuilder copy with BIN_DIR=--out, a stronger ib-clean, find instead of stat, and the listed minors.
+  OWNER DECISION: a dirty FAT stick is repaired and used. dosfstools fsck.fat -a (70,632 B) goes into the image and runs before the mount, and every repair is logged and reported. Image end 0x5B0000, overlay 2,162,688 B (estimate).
+  Next: the brief records this decision, then the single independent check.
