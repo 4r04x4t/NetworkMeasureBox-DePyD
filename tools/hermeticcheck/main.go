@@ -13,6 +13,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -35,12 +36,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil || fs.NArg() > 1 {
 		return 2
 	}
-	if err := validatePlaces(Allowed()); err != nil {
+	if err := errors.Join(validatePlaces(Allowed()), validateNames(AllowedNames()), validateFiles(AllowedFiles())); err != nil {
 		fmt.Fprintln(stderr, "hermeticcheck:", err)
 		return 2
 	}
 	if *allowed {
-		fmt.Fprint(stdout, printAllowed(Allowed()))
+		fmt.Fprint(stdout, printAllowed(Allowed(), AllowedNames())+printFiles(AllowedFiles()))
 		return 0
 	}
 	m, err := open(fs.Arg(0), *modOverride)
@@ -99,7 +100,7 @@ func check(m *module) []Finding {
 	for _, ip := range m.order {
 		pk := m.pkgs[ip]
 		rep := func(f *file) reporter {
-			return reporter{m: m, f: f, relaxed: relaxedFor(pk.dir, f.test), out: &out}
+			return reporter{m: m, f: f, relaxed: append(relaxedFor(pk.dir, f.test), relaxedForFile(f.name)...), out: &out}
 		}
 		for _, f := range pk.files {
 			checkFile(rep(f))
@@ -107,10 +108,10 @@ func check(m *module) []Finding {
 				checkTestFuncs(rep(f))
 			}
 		}
-		checkTestMain(m, pk, func(f *file) []string { return relaxedFor(pk.dir, f.test) }, &out)
+		checkTestMain(m, pk, func(f *file) []string { return append(relaxedFor(pk.dir, f.test), relaxedForFile(f.name)...) }, &out)
 		checkInit(m, pk, func(f *file) reporter {
 			owner := m.pkgs[ownerPath(m, f)]
-			return reporter{m: m, f: f, relaxed: relaxedFor(owner.dir, f.test), out: &out}
+			return reporter{m: m, f: f, relaxed: append(relaxedFor(owner.dir, f.test), relaxedForFile(f.name)...), out: &out}
 		})
 	}
 	sort.SliceStable(out, func(i, j int) bool {

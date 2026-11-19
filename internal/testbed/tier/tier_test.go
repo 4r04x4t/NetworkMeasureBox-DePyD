@@ -3,6 +3,7 @@ package tier
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -145,6 +146,34 @@ func TestReportListsNotRun(t *testing.T) {
 	var tsv bytes.Buffer
 	if err := WriteTSV(&tsv, sum.Rows); err != nil || strings.Count(tsv.String(), "\n") != 3 {
 		t.Fatalf("tsv %q %v", tsv.String(), err)
+	}
+}
+
+// 5.7.3, a not-run test is never counted as passed: a passed test with a subtest that ended not
+// run (its own NMB-NOT-RUN line) is a not-run row with that reason, named after the test, the
+// subtest in the detail; a not-run line that a passed test only logged (a recorder's) is not;
+// and a test that printed its NMB-TIER line before it ended not run keeps that line's profile and
+// kernel (REQ-CT-0002).
+func TestReportSubtestNotRunAndTierFacts(t *testing.T) {
+	s := stream(t,
+		out("TestSub/case", "        a_test.go:9: NMB-NOT-RUN tier=netns feature=- test=TestSub/case reason=tier-not-in-run detail=\"this run: unit\"\n"),
+		res("TestSub/case", "skip"), res("TestSub/other", "pass"), res("TestSub", "pass"),
+		out("TestLogged", "    r.go:1: NMB-NOT-RUN tier=netns feature=- test=TestLogged reason=module-not-loaded detail=\"d\"\n"),
+		res("TestLogged", "pass"),
+		out("TestKnob", "    a_test.go:3: NMB-TIER netns test=TestKnob kernel=6.18.0\n"),
+		out("TestKnob", "    a_test.go:4: NMB-NOT-RUN tier=netns feature=- test=TestKnob reason=knob-unset detail=\"k\"\n"),
+		res("TestKnob", "skip"))
+	sum, err := Report(s, TierUnit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Row{
+		{Package: pkg, Test: "TestKnob", Tier: TierNetns, Result: "not-run", Reason: ReasonKnobUnset, Detail: "k", Feature: "-", Profile: TierNetns, Kernel: "6.18.0", Simulated: true},
+		{Package: pkg, Test: "TestLogged", Tier: TierUnit, Result: "pass"},
+		{Package: pkg, Test: "TestSub", Tier: TierNetns, Result: "not-run", Reason: ReasonTierNotInRun, Detail: "subtest TestSub/case: this run: unit", Feature: "-", Simulated: true},
+	}
+	if fmt.Sprint(sum.Rows) != fmt.Sprint(want) {
+		t.Fatalf("rows\n%+v\nwant\n%+v", sum.Rows, want)
 	}
 }
 

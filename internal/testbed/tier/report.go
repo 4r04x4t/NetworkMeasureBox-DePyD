@@ -79,12 +79,13 @@ type key struct{ pkg, test string }
 
 type reportState struct {
 	tierLines map[key]Row
-	notRun    map[key]Row
+	notRun    map[key]Row // by the name of the test that printed the line, subtests included
 	results   map[key]string
+	subSkips  map[key][]string // skipped subtests, by their top-level test
 }
 
 func newState() *reportState {
-	return &reportState{tierLines: map[key]Row{}, notRun: map[key]Row{}, results: map[key]string{}}
+	return &reportState{tierLines: map[key]Row{}, notRun: map[key]Row{}, results: map[key]string{}, subSkips: map[key][]string{}}
 }
 
 func (s *reportState) add(e event) {
@@ -97,7 +98,7 @@ func (s *reportState) add(e event) {
 		// A line counts only for the test that printed it (its test= field names that test).
 		if row, ok := parseNotRun(e.Output); ok && topLevel(row.Test) == k.test {
 			row.Package = e.Package
-			s.notRun[k] = row
+			s.notRun[key{e.Package, e.Test}] = row
 		} else if row, ok := parseTier(e.Output); ok && topLevel(row.Test) == k.test {
 			row.Package = e.Package
 			s.tierLines[k] = row
@@ -105,6 +106,8 @@ func (s *reportState) add(e event) {
 	case "pass", "fail", "skip":
 		if !strings.Contains(e.Test, "/") {
 			s.results[k] = e.Action
+		} else if e.Action == "skip" {
+			s.subSkips[k] = append(s.subSkips[k], e.Test)
 		}
 	}
 }
@@ -118,7 +121,11 @@ func (s *reportState) summary(mode string) Summary {
 	var sum Summary
 	for k, res := range s.results {
 		if res == "skip" {
-			sum.addSkip(k, s.notRun, mode)
+			sum.addSkip(k, s, mode)
+			continue
+		}
+		if row, ok := s.subtestNotRun(k); ok && res == "pass" {
+			sum.Rows = append(sum.Rows, s.withFacts(k, row))
 			continue
 		}
 		row, ok := s.tierLines[k]
@@ -141,20 +148,50 @@ func (s *reportState) summary(mode string) Summary {
 }
 
 // addSkip lists a skipped test: with its NMB-NOT-RUN line, or as a silent skip.
-func (sum *Summary) addSkip(k key, notRun map[key]Row, mode string) {
+func (sum *Summary) addSkip(k key, s *reportState, mode string) {
 	name := k.pkg + " " + k.test
-	row, ok := notRun[k]
+	row, ok := s.notRun[k]
 	if !ok {
 		sum.SilentSkips = append(sum.SilentSkips, name)
 		if mode == TierNetns {
 			sum.Violations = append(sum.Violations, name+": skipped without an NMB-NOT-RUN line")
 		}
 		row = Row{Package: k.pkg, Test: k.test, Tier: "-", Result: "not-run", Reason: ReasonUnrecorded}
-	} else if !knownReason(row.Reason) {
-		sum.Violations = append(sum.Violations, name+": not-run reason "+strconv.Quote(string(row.Reason))+" is not in the fixed set")
+	} else {
+		if !knownReason(row.Reason) {
+			sum.Violations = append(sum.Violations, name+": not-run reason "+strconv.Quote(string(row.Reason))+" is not in the fixed set")
+		}
+		row = s.withFacts(k, row)
 	}
 	row.Test = k.test
 	sum.Rows = append(sum.Rows, row)
+}
+
+// subtestNotRun: a passed top-level test one of whose subtests skipped with its own NMB-NOT-RUN
+// line did not run as a whole (5.7.3: a not-run test is never counted as passed). Its row is the
+// first such subtest's line, named after the top-level test, the subtest in the detail.
+func (s *reportState) subtestNotRun(k key) (Row, bool) {
+	for _, sub := range s.subSkips[k] {
+		if row, ok := s.notRun[key{k.pkg, sub}]; ok && row.Test == sub {
+			row.Test, row.Detail = k.test, "subtest "+sub+": "+row.Detail
+			return row, true
+		}
+	}
+	return Row{}, false
+}
+
+// withFacts gives a not-run row the profile and kernel of the test's own NMB-TIER line, when the
+// test printed one before it ended not run (REQ-CT-0002: what it would have run on).
+func (s *reportState) withFacts(k key, row Row) Row {
+	if tl, ok := s.tierLines[k]; ok {
+		if row.Profile == "" {
+			row.Profile = tl.Profile
+		}
+		if row.Kernel == "" {
+			row.Kernel = tl.Kernel
+		}
+	}
+	return row
 }
 
 // fieldPattern finds key=value fields; a value is a quoted string or has no space.

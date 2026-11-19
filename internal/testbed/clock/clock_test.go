@@ -389,11 +389,15 @@ func TestTimerStopAndReset(t *testing.T) {
 	}
 }
 
-// REQ-RM-1055: 100 virtual hours of ticks take well under a second of real time.
+// REQ-RM-1055: 100 virtual hours of ticks take well under a second of real time. The ticker ticks
+// every virtual minute: 6,000 ticks, each a step of the fake's own loop, so even arm v7 under QEMU
+// user mode on a loaded PC stays far below the bound, while any real wait tied to the virtual
+// time (a thousandth of it is six minutes) breaks it. With a tick every virtual second the loop
+// took 1.003 s under qemu-arm-static with a load of 12 (F-06b review round 2).
 func TestNoRealSleep(t *testing.T) {
 	real0 := time.Now()
 	c := New(start(), nil)
-	tk := c.NewTicker(time.Second)
+	tk := c.NewTicker(time.Minute)
 	for i := 0; i < 100; i++ {
 		c.Advance(time.Hour)
 		<-tk.C()
