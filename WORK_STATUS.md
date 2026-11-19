@@ -229,3 +229,7 @@ Waiting: the rest of M, N, R, S, U, P.
   - Q-A3-3 and Q-A3-4: the probe is a DHCP client with hostname nmb; dnsmasq is removed.
   - Q-A3-7: the least overlay is 1 MiB.
   Still open: Q-A3-1 (seccomp on the other builds; brief default is router profile only), Q-A3-8 (wpad without wolfSSL), Q-A3-9 (USB and uboot-envtools removed, WireGuard later). Proceed with the brief's defaults.
+- 2026-11-19: RT-1043a3 brief review round 1 FAIL, 2 blocking findings:
+  - nothing keeps the owner's ssh key out of git or the logs;
+  - the claim "errno default shows as a failing function" is wrong for Go runtime calls, and the reserve list misses the runtime's rare-path syscalls (kill for raiseproc among them).
+  Confirmed against source: B1 jail semantics, the procd caps drop without ujail, the seccomp constants and TSYNC, respawn, limits, the size arithmetic, the version ordering, the minimal image under the owner answers. Fix round 1 sent to the analyst, with the owner answers written in as decided.
