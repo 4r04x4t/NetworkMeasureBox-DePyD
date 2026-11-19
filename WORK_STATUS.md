@@ -275,3 +275,7 @@ Waiting: the rest of M, N, R, S, U, P.
   B2 and B4 were fixed; sizes confirmed; U-6 is closed (IMAGE_SIZE 8000k). Narrow round done at af65a01: a throw-away ImageBuilder copy with BIN_DIR=--out, a stronger ib-clean, find instead of stat, and the listed minors.
   OWNER DECISION: a dirty FAT stick is repaired and used. dosfstools fsck.fat -a (70,632 B) goes into the image and runs before the mount, and every repair is logged and reported. Image end 0x5B0000, overlay 2,162,688 B (estimate).
   Next: the brief records this decision, then the single independent check.
+- 2026-11-19: RT-1043a3 brief narrow-round check: PASS on the ImageBuilder key path (all paths under TOPDIR, BIN_DIR honoured, cited) and on find instead of stat (live under qemu). FAIL on repair:
+  - plant gaps: a stub that clears the bit but exits 4; a re-read skipped; the time limit not enforced;
+  - risk: a 300 s fsck inside procd's hotplug path can delay other events.
+  Last fix sent (detached repair worker with procd hotplug behaviour cited, exact polling, the plants, the ib-clean scan roots). The orchestrator checks it directly, because it is brief text only.
