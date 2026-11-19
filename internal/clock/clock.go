@@ -5,9 +5,9 @@
 // Types-only part written by F-06a under O-F04-431/-454; C-05 (clock) and N-01/N-02 (platform)
 // add the implementations without changing these declarations.
 //
-// There is no real clock here: no constructor of a Clock and no reading of the machine's clocks.
-// C-05 adds clock.New(src BootSource, zones ZoneSource) and the real implementation. The test
-// bed's FakeClock (nmb/internal/testbed/clock) implements Clock with a ManualSource.
+// C-05a adds the real clock, New(src BootSource, zones ZoneSource) (real.go, timers.go, zone.go):
+// the one product place that reads the machine's clocks. The test bed's FakeClock
+// (nmb/internal/testbed/clock) implements Clock with a ManualSource.
 package clock
 
 import (

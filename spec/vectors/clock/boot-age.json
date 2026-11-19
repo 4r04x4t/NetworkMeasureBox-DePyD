@@ -1,0 +1,149 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "clock",
+  "desc": "Age of two BootStamps: known within one boot and forwards only (F-04d 4.16)",
+  "format": 1,
+  "op": "age",
+  "vectors": [
+    {
+      "desc": "same-boot",
+      "expect": {
+        "output": {
+          "ms": 2500
+        }
+      },
+      "id": "clock.age.same-boot",
+      "input": {
+        "now": {
+          "boot": "0123abcd",
+          "ms": 3500
+        },
+        "then": {
+          "boot": "0123abcd",
+          "ms": 1000
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "other-boot",
+      "expect": {
+        "output": {
+          "known": false
+        }
+      },
+      "id": "clock.age.other-boot",
+      "input": {
+        "now": {
+          "boot": "4567cdef",
+          "ms": 3500
+        },
+        "then": {
+          "boot": "0123abcd",
+          "ms": 1000
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "backwards",
+      "expect": {
+        "output": {
+          "known": false
+        }
+      },
+      "id": "clock.age.backwards",
+      "input": {
+        "now": {
+          "boot": "0123abcd",
+          "ms": 1000
+        },
+        "then": {
+          "boot": "0123abcd",
+          "ms": 3500
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "above-2-31",
+      "expect": {
+        "output": {
+          "ms": 1500
+        }
+      },
+      "id": "clock.age.above-2-31",
+      "input": {
+        "now": {
+          "boot": "0123abcd",
+          "ms": 2592001500
+        },
+        "then": {
+          "boot": "0123abcd",
+          "ms": 2592000000
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "no-boot-id",
+      "expect": {
+        "output": {
+          "known": false
+        }
+      },
+      "id": "clock.age.no-boot-id",
+      "input": {
+        "now": {
+          "boot": "",
+          "ms": 2
+        },
+        "then": {
+          "boot": "",
+          "ms": 1
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "KF-0052"
+      ]
+    }
+  ]
+}

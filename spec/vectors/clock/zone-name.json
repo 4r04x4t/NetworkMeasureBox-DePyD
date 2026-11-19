@@ -1,0 +1,345 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "clock",
+  "desc": "Zone names the confined loader accepts: the F-04a 3.5.1 time_zone grammar narrowed to a relative path of non-empty segments, none starting with '-' (O-F04-437)",
+  "format": 1,
+  "op": "zone_name",
+  "vectors": [
+    {
+      "desc": "'Europe/Berlin'",
+      "expect": {
+        "output": {
+          "valid": true
+        }
+      },
+      "id": "clock.zone_name.00",
+      "input": {
+        "name": "Europe/Berlin"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'UTC'",
+      "expect": {
+        "output": {
+          "valid": true
+        }
+      },
+      "id": "clock.zone_name.01",
+      "input": {
+        "name": "UTC"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'Etc/GMT+5'",
+      "expect": {
+        "output": {
+          "valid": true
+        }
+      },
+      "id": "clock.zone_name.02",
+      "input": {
+        "name": "Etc/GMT+5"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'America/Argentina/Buenos_Aires'",
+      "expect": {
+        "output": {
+          "valid": true
+        }
+      },
+      "id": "clock.zone_name.03",
+      "input": {
+        "name": "America/Argentina/Buenos_Aires"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'/Europe/Berlin'",
+      "expect": {
+        "output": {
+          "valid": false
+        }
+      },
+      "id": "clock.zone_name.04",
+      "input": {
+        "name": "/Europe/Berlin"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'Europe//Berlin'",
+      "expect": {
+        "output": {
+          "valid": false
+        }
+      },
+      "id": "clock.zone_name.05",
+      "input": {
+        "name": "Europe//Berlin"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'Europe/Berlin/'",
+      "expect": {
+        "output": {
+          "valid": false
+        }
+      },
+      "id": "clock.zone_name.06",
+      "input": {
+        "name": "Europe/Berlin/"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'-x'",
+      "expect": {
+        "output": {
+          "valid": false
+        }
+      },
+      "id": "clock.zone_name.07",
+      "input": {
+        "name": "-x"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'Europe/-x'",
+      "expect": {
+        "output": {
+          "valid": false
+        }
+      },
+      "id": "clock.zone_name.08",
+      "input": {
+        "name": "Europe/-x"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'zone.tab'",
+      "expect": {
+        "output": {
+          "valid": false
+        }
+      },
+      "id": "clock.zone_name.09",
+      "input": {
+        "name": "zone.tab"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'../etc/passwd'",
+      "expect": {
+        "output": {
+          "valid": false
+        }
+      },
+      "id": "clock.zone_name.10",
+      "input": {
+        "name": "../etc/passwd"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "''",
+      "expect": {
+        "output": {
+          "valid": false
+        }
+      },
+      "id": "clock.zone_name.11",
+      "input": {
+        "name": ""
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expect": {
+        "output": {
+          "valid": true
+        }
+      },
+      "id": "clock.zone_name.12",
+      "input": {
+        "name": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expect": {
+        "output": {
+          "valid": false
+        }
+      },
+      "id": "clock.zone_name.13",
+      "input": {
+        "name": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'Europe/Berlin\\x00'",
+      "expect": {
+        "output": {
+          "valid": false
+        }
+      },
+      "id": "clock.zone_name.14",
+      "input": {
+        "name": "Europe/Berlin\u0000"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    },
+    {
+      "desc": "'Europe/B\u00e9rlin'",
+      "expect": {
+        "output": {
+          "valid": false
+        }
+      },
+      "id": "clock.zone_name.15",
+      "input": {
+        "name": "Europe/B\u00e9rlin"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R11"
+      ]
+    }
+  ]
+}

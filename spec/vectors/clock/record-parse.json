@@ -1,0 +1,241 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "clock",
+  "desc": "ParseRecord: RFC 3339 with Z or an offset to UTC ms (truncated); a time without a zone is refused (REQ-RM-1154)",
+  "format": 1,
+  "op": "parse_record",
+  "vectors": [
+    {
+      "desc": "z",
+      "expect": {
+        "output": {
+          "ms": 1762862400000
+        }
+      },
+      "id": "clock.parse_record.z",
+      "input": {
+        "text": "2025-11-11T12:00:00.000Z"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1154",
+        "C05-R10"
+      ]
+    },
+    {
+      "desc": "chatham",
+      "expect": {
+        "output": {
+          "ms": 1762862400000
+        }
+      },
+      "id": "clock.parse_record.chatham",
+      "input": {
+        "text": "2025-11-12T00:45:00.000+12:45"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1154",
+        "C05-R10"
+      ]
+    },
+    {
+      "desc": "st-johns",
+      "expect": {
+        "output": {
+          "ms": 1762862400000
+        }
+      },
+      "id": "clock.parse_record.st-johns",
+      "input": {
+        "text": "2025-11-11T08:30:00-03:30"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1154",
+        "C05-R10"
+      ]
+    },
+    {
+      "desc": "kathmandu",
+      "expect": {
+        "output": {
+          "ms": 1762862400000
+        }
+      },
+      "id": "clock.parse_record.kathmandu",
+      "input": {
+        "text": "2025-11-11T17:45:00+05:45"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1154",
+        "C05-R10"
+      ]
+    },
+    {
+      "desc": "truncate-sub-ms",
+      "expect": {
+        "output": {
+          "ms": 1762862400001
+        }
+      },
+      "id": "clock.parse_record.truncate-sub-ms",
+      "input": {
+        "text": "2025-11-11T12:00:00.0019Z"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1154",
+        "C05-R10"
+      ]
+    },
+    {
+      "desc": "no-fraction",
+      "expect": {
+        "output": {
+          "ms": 1762862400000
+        }
+      },
+      "id": "clock.parse_record.no-fraction",
+      "input": {
+        "text": "2025-11-11T12:00:00Z"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1154",
+        "C05-R10"
+      ]
+    },
+    {
+      "desc": "no-zone",
+      "expect": {
+        "error": "no_zone"
+      },
+      "id": "clock.parse_record.no-zone",
+      "input": {
+        "text": "2025-11-11T12:00:00.000"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1154",
+        "C05-R10"
+      ]
+    },
+    {
+      "desc": "no-zone-plain",
+      "expect": {
+        "error": "no_zone"
+      },
+      "id": "clock.parse_record.no-zone-plain",
+      "input": {
+        "text": "2025-11-11T12:00:00"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1154",
+        "C05-R10"
+      ]
+    },
+    {
+      "desc": "garbage",
+      "expect": {
+        "error": "invalid"
+      },
+      "id": "clock.parse_record.garbage",
+      "input": {
+        "text": "yesterday"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1154",
+        "C05-R10"
+      ]
+    },
+    {
+      "desc": "date-only",
+      "expect": {
+        "error": "invalid"
+      },
+      "id": "clock.parse_record.date-only",
+      "input": {
+        "text": "2025-11-11"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1154",
+        "C05-R10"
+      ]
+    },
+    {
+      "desc": "too-long",
+      "expect": {
+        "error": "invalid"
+      },
+      "id": "clock.parse_record.too-long",
+      "input": {
+        "text": "2025-11-11T12:00:00.000000000000000000000Z"
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1154",
+        "C05-R10"
+      ]
+    }
+  ]
+}

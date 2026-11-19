@@ -24,6 +24,7 @@ func contractShape() []string {
 		"func (Mono) IsZero() bool",
 		"func (Mono) Sub(Mono) time.Duration",
 		"func Age(BootStamp, BootStamp) (time.Duration, bool)",
+		"func New(BootSource, ZoneSource) Clock", // C-05a, the constructor of F-04d 4.16 (brief C-05 Q9)
 		"func NewManualSource() *ManualSource",
 		"type BootSource interface{Boottime() (time.Duration, bool); BootID() (string, bool)}",
 		"type BootStamp struct{Boot string; Ms int64}",

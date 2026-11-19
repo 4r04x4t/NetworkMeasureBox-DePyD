@@ -1,0 +1,450 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "clock",
+  "desc": "StoredDuration: the clock and duration_source of a stored duration_ms (F-04b 3.3 point 1, 3.4); never a negative or zero duration",
+  "format": 1,
+  "op": "stored_duration",
+  "vectors": [
+    {
+      "desc": "mono",
+      "expect": {
+        "output": {
+          "ms": 2500,
+          "source": "mono"
+        }
+      },
+      "id": "clock.stored_duration.mono",
+      "input": {
+        "end": {
+          "boot": "0123abcd",
+          "boot_ms": 99999,
+          "mono_ms": 3500,
+          "no_step_between": false,
+          "synced": false,
+          "wall_ms": 1762862300000
+        },
+        "start": {
+          "boot": "0123abcd",
+          "boot_ms": 5000,
+          "mono_ms": 1000,
+          "no_step_between": false,
+          "synced": false,
+          "wall_ms": 1762862400000
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R9",
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "mono-end-before-start",
+      "expect": {
+        "output": {
+          "known": false
+        }
+      },
+      "id": "clock.stored_duration.mono-end-before-start",
+      "input": {
+        "end": {
+          "boot": "0123abcd",
+          "boot_ms": 1,
+          "mono_ms": 1000,
+          "no_step_between": false,
+          "synced": false
+        },
+        "start": {
+          "mono_ms": 3500,
+          "no_step_between": false,
+          "synced": false
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R9",
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "mono-equal",
+      "expect": {
+        "output": {
+          "known": false
+        }
+      },
+      "id": "clock.stored_duration.mono-equal",
+      "input": {
+        "end": {
+          "mono_ms": 1000,
+          "no_step_between": false,
+          "synced": false
+        },
+        "start": {
+          "mono_ms": 1000,
+          "no_step_between": false,
+          "synced": false
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R9",
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "boottime-handover",
+      "expect": {
+        "output": {
+          "ms": 60000,
+          "source": "boottime"
+        }
+      },
+      "id": "clock.stored_duration.boottime-handover",
+      "input": {
+        "end": {
+          "boot": "0123abcd",
+          "boot_ms": 65000,
+          "mono_ms": 10,
+          "no_step_between": false,
+          "synced": false
+        },
+        "start": {
+          "boot": "0123abcd",
+          "boot_ms": 5000,
+          "no_step_between": false,
+          "synced": false
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R9",
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "boottime-backwards",
+      "expect": {
+        "output": {
+          "known": false
+        }
+      },
+      "id": "clock.stored_duration.boottime-backwards",
+      "input": {
+        "end": {
+          "boot": "0123abcd",
+          "boot_ms": 5000,
+          "no_step_between": false,
+          "synced": false
+        },
+        "start": {
+          "boot": "0123abcd",
+          "boot_ms": 65000,
+          "no_step_between": false,
+          "synced": false
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R9",
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "wall-synced",
+      "expect": {
+        "output": {
+          "ms": 60000,
+          "source": "wall_synced"
+        }
+      },
+      "id": "clock.stored_duration.wall-synced",
+      "input": {
+        "end": {
+          "boot": "4567cdef",
+          "boot_ms": 5,
+          "no_step_between": true,
+          "synced": true,
+          "wall_ms": 1762862460000
+        },
+        "start": {
+          "boot": "0123abcd",
+          "boot_ms": 5,
+          "no_step_between": false,
+          "synced": true,
+          "wall_ms": 1762862400000
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R9",
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "wall-step-between",
+      "expect": {
+        "output": {
+          "ms": 60000,
+          "source": "wall_uncertain"
+        }
+      },
+      "id": "clock.stored_duration.wall-step-between",
+      "input": {
+        "end": {
+          "boot": "4567cdef",
+          "boot_ms": 5,
+          "no_step_between": false,
+          "synced": true,
+          "wall_ms": 1762862460000
+        },
+        "start": {
+          "boot": "0123abcd",
+          "boot_ms": 5,
+          "no_step_between": false,
+          "synced": true,
+          "wall_ms": 1762862400000
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R9",
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "wall-unsynced-start",
+      "expect": {
+        "output": {
+          "ms": 60000,
+          "source": "wall_uncertain"
+        }
+      },
+      "id": "clock.stored_duration.wall-unsynced-start",
+      "input": {
+        "end": {
+          "boot": "4567cdef",
+          "boot_ms": 5,
+          "no_step_between": true,
+          "synced": true,
+          "wall_ms": 1762862460000
+        },
+        "start": {
+          "boot": "0123abcd",
+          "boot_ms": 5,
+          "no_step_between": false,
+          "synced": false,
+          "wall_ms": 1762862400000
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R9",
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "wall-backwards",
+      "expect": {
+        "output": {
+          "known": false
+        }
+      },
+      "id": "clock.stored_duration.wall-backwards",
+      "input": {
+        "end": {
+          "boot": "4567cdef",
+          "boot_ms": 5,
+          "no_step_between": true,
+          "synced": true,
+          "wall_ms": 1762862400000
+        },
+        "start": {
+          "boot": "0123abcd",
+          "boot_ms": 5,
+          "no_step_between": false,
+          "synced": true,
+          "wall_ms": 1762862460000
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R9",
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "boot-unknown",
+      "expect": {
+        "output": {
+          "known": false
+        }
+      },
+      "id": "clock.stored_duration.boot-unknown",
+      "input": {
+        "end": {
+          "no_step_between": false,
+          "synced": false,
+          "wall_ms": 1762862460000
+        },
+        "start": {
+          "no_step_between": false,
+          "synced": false,
+          "wall_ms": 1762862400000
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R9",
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "nothing",
+      "expect": {
+        "output": {
+          "known": false
+        }
+      },
+      "id": "clock.stored_duration.nothing",
+      "input": {
+        "end": {
+          "no_step_between": false,
+          "synced": false
+        },
+        "start": {
+          "no_step_between": false,
+          "synced": false
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R9",
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "wall-end-absent: across a reboot with no wall stamp at the end, not known (no invented duration)",
+      "expect": {
+        "output": {
+          "known": false
+        }
+      },
+      "id": "clock.stored_duration.wall-end-absent",
+      "input": {
+        "end": {
+          "boot": "4567cdef",
+          "boot_ms": 5,
+          "no_step_between": true,
+          "synced": true
+        },
+        "start": {
+          "boot": "0123abcd",
+          "boot_ms": 5,
+          "no_step_between": false,
+          "synced": true,
+          "wall_ms": 1762862400000
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R9",
+        "KF-0052"
+      ]
+    },
+    {
+      "desc": "wall-start-absent: across a reboot with no wall stamp at the start, not known (no invented duration)",
+      "expect": {
+        "output": {
+          "known": false
+        }
+      },
+      "id": "clock.stored_duration.wall-start-absent",
+      "input": {
+        "end": {
+          "boot": "4567cdef",
+          "boot_ms": 5,
+          "no_step_between": true,
+          "synced": true,
+          "wall_ms": 1762862460000
+        },
+        "start": {
+          "boot": "0123abcd",
+          "boot_ms": 5,
+          "no_step_between": false,
+          "synced": true
+        }
+      },
+      "provenance": {
+        "added": "2026-11-18",
+        "by": "C-05a",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "C05-R9",
+        "KF-0052"
+      ]
+    }
+  ]
+}
