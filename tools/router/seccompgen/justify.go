@@ -26,7 +26,10 @@ import (
 // (kernel/signal.c, arch/mips/kernel/signal.c); no user-mode call site exists for it.
 func kernelIssued(name string) bool { return name == "restart_syscall" }
 
-const sourceSep = "#"
+const (
+	sourceSep = "#"
+	nmFields  = 3
+)
 
 // evidence is what justify can look at.
 type evidence struct {
@@ -163,8 +166,8 @@ func mentionsSys(text []byte, name string) bool {
 	return false
 }
 
-// readSyms reads the output of go tool nm ("address type name", or "type name" for an
-// undefined symbol) into syms.
+// readSyms reads the output of go tool nm ("address type name") into syms. An undefined
+// symbol ("U name", no address) is not in the program and is left out.
 func readSyms(path string, syms map[string]string) error {
 	f, err := openFile(path)
 	if err != nil {
@@ -176,10 +179,10 @@ func readSyms(path string, syms map[string]string) error {
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())
-		if len(fields) < 2 {
+		if len(fields) != nmFields {
 			continue
 		}
-		name := fields[len(fields)-1]
+		name := fields[nmFields-1]
 		if _, dup := syms[name]; !dup {
 			syms[name] = filepath.Base(path)
 		}

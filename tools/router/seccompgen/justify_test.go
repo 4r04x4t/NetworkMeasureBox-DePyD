@@ -94,7 +94,7 @@ func TestJustifyNone(t *testing.T) {
 		"runtime file missing":          {"kill", groupRuntime, "runtime/gone.s", "r"},
 		"kernel group, user-mode call":  {"kill", groupKernel, "kernel", "r"},
 		"comment mentions, not linked":  {"readahead", groupSyscall, "syscall/zsys.go#syscall.Readahead", "r"},
-		"undefined symbols do not help": {"fstatfs64", groupSyscall, "syscall/zsys.go#nosuch.sym", "r"},
+		"undefined symbols do not help": {"fstatfs64", groupSyscall, "syscall/zsys.go#undefined.sym", "r"},
 	}
 	ev := fakeSrc(t)
 	for name, e := range cases {
