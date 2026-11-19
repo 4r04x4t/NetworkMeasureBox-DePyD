@@ -3,6 +3,8 @@
 package sandbox
 
 // allowList is the o32 numbers the filter allows (allow plus reserve).
+//
+//nmb:allow-long generated: one line per allowed system call
 func allowList() []uint32 {
 	return []uint32{
 		4001, // exit

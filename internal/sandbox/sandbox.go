@@ -119,7 +119,7 @@ func Install(mode Mode) State {
 // install builds the program and installs it on one locked OS thread.
 func install(k kernel, arch uint32, allow []uint32) State {
 	prog, err := build(arch, allow, defaultAction)
-	if err != nil {
+	if err != nil || len(prog) > bpfMaxInsns {
 		return Failed
 	}
 	runtime.LockOSThread()
@@ -127,7 +127,7 @@ func install(k kernel, arch uint32, allow []uint32) State {
 	if e := k.noNewPrivs(); e != 0 {
 		return classify(e)
 	}
-	fprog := &sockFprog{Len: uint16(len(prog)), Filter: &prog[0]}
+	fprog := &sockFprog{Len: uint16(len(prog)), Filter: &prog[0]} // #nosec G115 -- len(prog) <= bpfMaxInsns (4096), checked above
 	tid, e := k.setFilter(fprog)
 	runtime.KeepAlive(prog)
 	if e != 0 {
@@ -154,6 +154,7 @@ func (realKernel) noNewPrivs() syscall.Errno {
 }
 
 func (realKernel) setFilter(prog *sockFprog) (uintptr, syscall.Errno) {
-	r, _, e := syscall.RawSyscall(sysSeccomp, seccompSetModeFilter, seccompFlagTSYNC, uintptr(unsafe.Pointer(prog)))
+	// The kernel reads the sock_fprog during the call only; prog stays referenced by the caller.
+	r, _, e := syscall.RawSyscall(sysSeccomp, seccompSetModeFilter, seccompFlagTSYNC, uintptr(unsafe.Pointer(prog))) // #nosec G103 -- seccomp(2) takes a pointer to struct sock_fprog
 	return r, e
 }

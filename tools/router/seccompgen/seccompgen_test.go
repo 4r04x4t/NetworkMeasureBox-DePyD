@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,11 +22,11 @@ const recorded = `1894175 rt_sigaction(SIGSEGV,NULL,0x7fffeb40) = 0
 
 func sysnum(t *testing.T) map[string]uint32 {
 	t.Helper()
-	f, err := os.Open(filepath.Join(sandboxDir, sysnumFile))
+	f, err := openFile(filepath.Join(sandboxDir, sysnumFile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	m, err := parseSysnum(f)
 	if err != nil {
 		t.Fatal(err)
@@ -115,14 +114,14 @@ func TestCommittedFiles(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for _, f := range []string{allowFile, reserveFile, sysnumFile, genFile} {
-		b, err := os.ReadFile(filepath.Join(sandboxDir, f))
+		b, err := readFile(filepath.Join(sandboxDir, f))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if f == genFile {
 			b = []byte(strings.Replace(string(b), "4003, // read", "4026, // read", 1))
 		}
-		if err := os.WriteFile(filepath.Join(dir, f), b, 0o644); err != nil {
+		if err := writeFile(filepath.Join(dir, f), b); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -146,21 +145,6 @@ func TestRuntimeDiff(t *testing.T) {
 	names, err := asmNames(strings.NewReader("#define SYS_mmap\t\t4090\n\tSYS_EPOLL_CTL     = 4249\n// SYS_x\n"))
 	if err != nil || len(names) != 2 || !names["mmap"] || !names["epoll_ctl"] {
 		t.Fatal(names, err)
-	}
-}
-
-// A3-R42 against the toolchain that runs this test (go.mod pins go1.27.4).
-func TestRuntimeOfToolchain(t *testing.T) {
-	root := os.Getenv("NMB_GOROOT")
-	if root == "" {
-		t.Skip("NMB_GOROOT not set (router:seccomp-drift runs this check with go env GOROOT)")
-	}
-	var out strings.Builder
-	err := cmdRuntime(sandboxDir, nil, []string{
-		filepath.Join(root, "src/runtime/sys_linux_mipsx.s"),
-		filepath.Join(root, "src/internal/runtime/syscall/linux/defs_linux_mipsx.go")}, &out)
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 

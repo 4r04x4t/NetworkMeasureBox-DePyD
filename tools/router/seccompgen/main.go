@@ -70,7 +70,7 @@ func cmdGen(dir string, _, _ []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, genFile), generate(l), 0o644); err != nil {
+	if err := writeFile(filepath.Join(dir, genFile), generate(l)); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "%s: %d names (%d allow, %d reserve)\n", genFile, len(l.names()), len(l.Allow), len(l.Reserve))
@@ -82,7 +82,7 @@ func cmdCheck(dir string, traces, _ []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	have, err := os.ReadFile(filepath.Join(dir, genFile))
+	have, err := readFile(filepath.Join(dir, genFile))
 	if err != nil {
 		return err
 	}
@@ -108,12 +108,12 @@ func cmdCheck(dir string, traces, _ []string, out io.Writer) error {
 func readTraces(paths []string, sysnum map[string]uint32) (map[string]bool, error) {
 	all := map[string]bool{}
 	for _, p := range paths {
-		f, err := os.Open(p)
+		f, err := openFile(p)
 		if err != nil {
 			return nil, err
 		}
 		names, saw, err := traceNames(f, sysnum)
-		f.Close()
+		_ = f.Close()
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}
@@ -177,11 +177,11 @@ func cmdRuntime(dir string, _, asm []string, out io.Writer) error {
 }
 
 func readAsm(path string) (map[string]bool, error) {
-	f, err := os.Open(path)
+	f, err := openFile(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return asmNames(f)
 }
 

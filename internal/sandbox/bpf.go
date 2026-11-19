@@ -7,9 +7,9 @@ import (
 
 // Classic BPF opcodes (linux/filter.h, linux/bpf_common.h).
 const (
-	bpfLdWAbs = 0x00 | 0x00 | 0x20 // BPF_LD | BPF_W | BPF_ABS
-	bpfJeqK   = 0x05 | 0x10 | 0x00 // BPF_JMP | BPF_JEQ | BPF_K
-	bpfRetK   = 0x06 | 0x00        // BPF_RET | BPF_K
+	bpfLdWAbs = 0x20 // BPF_LD (0x00) | BPF_W (0x00) | BPF_ABS (0x20)
+	bpfJeqK   = 0x15 // BPF_JMP (0x05) | BPF_JEQ (0x10) | BPF_K (0x00)
+	bpfRetK   = 0x06 // BPF_RET (0x06) | BPF_K (0x00)
 	// bpfMaxInsns is BPF_MAXINSNS, the kernel's limit for one program.
 	bpfMaxInsns = 4096
 )

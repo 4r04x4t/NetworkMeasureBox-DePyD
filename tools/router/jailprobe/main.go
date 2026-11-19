@@ -11,6 +11,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"nmb/internal/clock"
 	"nmb/internal/sandbox"
 )
 
@@ -31,10 +33,10 @@ const (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, sandbox.Install))
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, sandbox.Install, clock.New(nil, nil)))
 }
 
-func run(args []string, stdout, stderr io.Writer, install func(sandbox.Mode) sandbox.State) int {
+func run(args []string, stdout, stderr io.Writer, install func(sandbox.Mode) sandbox.State, clk clock.Clock) int {
 	fs := flag.NewFlagSet("jailprobe", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	noSandbox := fs.Bool("no-sandbox", false, "do not install the seccomp filter")
@@ -49,7 +51,7 @@ func run(args []string, stdout, stderr io.Writer, install func(sandbox.Mode) san
 	state := install(mode)
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM)
-	workload()
+	workload(clk)
 	_, _ = fmt.Fprintf(stdout, "jailprobe: sandbox %s\n", state)
 	if *once {
 		_ = syscall.Kill(syscall.Getpid(), syscall.SIGTERM)
@@ -59,16 +61,17 @@ func run(args []string, stdout, stderr io.Writer, install func(sandbox.Mode) san
 }
 
 // workload: what the runtime does in a quiet daemon (sleep, timer, a second thread).
-func workload() {
-	time.Sleep(napTime)
-	t := time.NewTimer(napTime)
-	<-t.C
+func workload(clk clock.Clock) {
+	ctx := context.Background()
+	_ = clk.Sleep(ctx, napTime)
+	t := clk.NewTimer(napTime)
+	<-t.C()
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		runtime.LockOSThread()
-		time.Sleep(napTime)
+		_ = clk.Sleep(ctx, napTime)
 	}()
 	wg.Wait()
 }

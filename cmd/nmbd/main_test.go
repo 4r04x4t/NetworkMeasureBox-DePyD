@@ -159,24 +159,30 @@ func TestSandboxInstallIsFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, d := range f.Decls {
-		fn, ok := d.(*ast.FuncDecl)
-		if !ok || fn.Name.Name != "main" || fn.Recv != nil {
-			continue
-		}
-		if len(fn.Body.List) == 0 {
-			t.Fatal("main is empty")
-		}
-		as, ok := fn.Body.List[0].(*ast.AssignStmt)
-		if ok && len(as.Rhs) == 1 {
-			if call, ok := as.Rhs[0].(*ast.CallExpr); ok {
-				if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
-					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "sandbox" && sel.Sel.Name == "Install" {
-						return
-					}
-				}
+		if fn, ok := d.(*ast.FuncDecl); ok && fn.Name.Name == "main" && fn.Recv == nil {
+			if len(fn.Body.List) == 0 || !isSandboxInstall(fn.Body.List[0]) {
+				t.Fatal("the first statement of main is not sandboxState := sandbox.Install(...)")
 			}
+			return
 		}
-		t.Fatal("the first statement of main is not sandboxState := sandbox.Install(...)")
 	}
 	t.Fatal("no func main in main.go")
+}
+
+// isSandboxInstall: the statement is "x := sandbox.Install(...)".
+func isSandboxInstall(st ast.Stmt) bool {
+	as, ok := st.(*ast.AssignStmt)
+	if !ok || len(as.Rhs) != 1 {
+		return false
+	}
+	call, ok := as.Rhs[0].(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	x, ok := sel.X.(*ast.Ident)
+	return ok && x.Name == "sandbox" && sel.Sel.Name == "Install"
 }

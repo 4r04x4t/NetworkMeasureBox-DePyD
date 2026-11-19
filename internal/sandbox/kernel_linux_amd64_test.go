@@ -3,39 +3,32 @@ package sandbox
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
+
+	"nmb/internal/testbed/host"
 )
 
-const childEnv = "NMB_SANDBOX_CHILD"
-
-// TestMain runs the child half of TestRealKernel when the environment asks for it.
-func TestMain(m *testing.M) {
-	if os.Getenv(childEnv) == "1" {
-		os.Exit(child())
-	}
-	os.Exit(m.Run())
-}
+// taskStatusGlob: the status files of this process's own threads (the child's, never another
+// process's): the only place the kernel shows Seccomp and NoNewPrivs per thread (brief 4.4, A3-R08).
+const taskStatusGlob = "/proc/self/task/*/status"
 
 // A3-R08: on the PC's real kernel, install a filter that denies only ptrace, from a process
 // that already has several threads; ptrace from two other threads gets EPERM and every task
 // shows Seccomp 2 and NoNewPrivs 1. Runs in a child process: a filter cannot be removed.
 func TestRealKernel(t *testing.T) {
-	cmd := exec.Command(os.Args[0], "-test.run=^$")
-	cmd.Env = append(os.Environ(), childEnv+"=1")
-	out, err := cmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "child ok") {
-		t.Fatalf("child: %v\n%s", err, out)
+	res := host.ReExec(t, "seccomp-child", child)
+	if res.Err != nil || res.ExitCode != 0 || !strings.Contains(string(res.Stdout), "child ok") {
+		t.Fatalf("child: rc %d %v\n%s\n%s", res.ExitCode, res.Err, res.Stdout, res.Stderr)
 	}
-	t.Logf("%s", out)
+	t.Logf("%s", res.Stdout)
 }
 
-func child() int {
+func child(t testing.TB) {
 	var allow []uint32
 	for nr := uint32(0); nr < 512; nr++ {
 		if nr != syscall.SYS_PTRACE {
@@ -58,38 +51,36 @@ func child() int {
 	<-ready
 	<-ready
 	if s := install(realKernel{}, auditArch, allow); s != Installed {
-		fmt.Println("install:", s)
-		return 1
+		t.Fatalf("install: %s", s)
 	}
 	close(done)
 	wg.Wait()
 	for i, e := range errs {
 		if e != syscall.EPERM {
-			fmt.Printf("thread %d: ptrace gave %v, want EPERM\n", i, e)
-			return 1
+			t.Fatalf("thread %d: ptrace gave %v, want EPERM", i, e)
 		}
 	}
-	return checkTasks()
+	n, err := checkTasks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Printf("child ok: %d tasks with Seccomp 2 and NoNewPrivs 1, ptrace EPERM on two threads\n", n)
 }
 
-func checkTasks() int {
-	tasks, err := filepath.Glob("/proc/self/task/*/status")
+func checkTasks() (int, error) {
+	tasks, err := filepath.Glob(taskStatusGlob)
 	if err != nil || len(tasks) < 3 {
-		fmt.Println("tasks:", len(tasks), err)
-		return 1
+		return 0, fmt.Errorf("tasks: %d %v", len(tasks), err)
 	}
 	for _, p := range tasks {
-		b, err := os.ReadFile(p)
+		b, err := os.ReadFile(filepath.Clean(p)) // #nosec G304 -- a status file of this process's own threads
 		if err != nil {
-			fmt.Println(err)
-			return 1
+			return 0, err
 		}
 		s := string(b)
 		if !strings.Contains(s, "\nSeccomp:\t2\n") || !strings.Contains(s, "\nNoNewPrivs:\t1\n") {
-			fmt.Printf("%s:\n%s\n", p, s)
-			return 1
+			return 0, fmt.Errorf("%s:\n%s", p, s)
 		}
 	}
-	fmt.Printf("child ok: %d tasks with Seccomp 2 and NoNewPrivs 1, ptrace EPERM on two threads\n", len(tasks))
-	return 0
+	return len(tasks), nil
 }
