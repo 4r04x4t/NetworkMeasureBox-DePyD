@@ -197,3 +197,9 @@ Waiting: the rest of M, N, R, S, U, P.
   - Still due: a full gate; listing flashcheck in README and DEVELOPMENT.
   - Independent review (security and contract) has started.
   - OWNER QUESTIONS: the ImageBuilder download (openwrt-imagebuilder-22.03.7-ath79-generic.Linux-x86_64.tar.xz); whether "TFTP way back tried" means the harmless probe or a real recovery write; whether to flash at all if the probe shows no recovery; the least overlay size for the self-built image.
+- 2026-11-19: RT-1043f-prep review round 1 FAIL. No accepted file can reach u-boot or art, and all four files' numbers were confirmed independently.
+  - B1: check does not look at the image content; a v1 header plus any body with matching hashes is accepted (the stock boot code with the U-Boot text altered, random bytes), which would leave the firmware unbootable.
+  - B2: the brief states the stock web interface's write range and checks as fact, though they are unread; the first flash goes through that path before any backup.
+  - B3: the "harmless probe" is proven only for the 2014 bootloader.
+  Minors: ±1 tests, exit-code pins, metadata parsing (case, duplicate keys, several blocks), -for given twice, check without -for, backup with one partition, a byte near the MAC that can be printed.
+  Fix round 1 sent to the implementer, followed by a full gate.
