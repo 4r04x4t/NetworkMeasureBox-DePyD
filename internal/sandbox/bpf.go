@@ -9,38 +9,141 @@ import (
 const (
 	bpfLdWAbs = 0x20 // BPF_LD (0x00) | BPF_W (0x00) | BPF_ABS (0x20)
 	bpfJeqK   = 0x15 // BPF_JMP (0x05) | BPF_JEQ (0x10) | BPF_K (0x00)
+	bpfJgtK   = 0x25 // BPF_JMP | BPF_JGT (0x20) | BPF_K, unsigned
+	bpfJgeK   = 0x35 // BPF_JMP | BPF_JGE (0x30) | BPF_K, unsigned
+	bpfJsetK  = 0x45 // BPF_JMP | BPF_JSET (0x40) | BPF_K
 	bpfRetK   = 0x06 // BPF_RET (0x06) | BPF_K (0x00)
 	// bpfMaxInsns is BPF_MAXINSNS, the kernel's limit for one program.
 	bpfMaxInsns = 4096
+	// Instructions build writes: the head, and one entry of each kind.
+	insnsHead  = 4
+	insnsRule  = 5
+	insnsEqual = 2
+	insnsRange = 4
+	insnsTail  = 1
+	// auditArchLE is __AUDIT_ARCH_LE (linux/audit.h): set in the arch value of every
+	// little-endian ABI, so the arch value itself says how struct seccomp_data is laid out.
+	auditArchLE = 0x40000000
+	// seccompArgs is the number of arguments in struct seccomp_data.
+	seccompArgs = 6
 )
+
+// flagRule allows the call nr only while the low 32 bits of its argument arg have none of
+// the deny bits; with one of them the call gets EPERM.
+type flagRule struct {
+	nr   uint32
+	arg  int
+	deny uint32
+}
+
+// numRange is the numbers lo..hi, both included.
+type numRange struct{ lo, hi uint32 }
+
+// spec is everything one filter program is built from.
+type spec struct {
+	arch  uint32
+	rules []flagRule // looked at first: a number here is decided by its rule alone
+	noSys []uint32   // numbers the kernel has that are answered ENOSYS (the caller falls back)
+	allow []uint32
+	// known is the numbers the kernel's table has, ascending and apart. A number outside gets
+	// ENOSYS, as the kernel itself would answer; one inside that is not allowed gets EPERM.
+	// Without a table every number that is not allowed gets EPERM.
+	known []numRange
+}
+
+// argLow is the offset of the low 32 bits of args[n] in struct seccomp_data: the 64-bit
+// field is in host byte order, so its low half comes second on big-endian (brief 5.1).
+func argLow(arch uint32, n int) uint32 {
+	off := uint32(offsetArgs + 8*n) // #nosec G115 -- n is 0..5, checked by spec.check
+	if arch&auditArchLE == 0 {
+		off += 4
+	}
+	return off
+}
+
+func (s spec) check() error {
+	if len(s.allow) == 0 {
+		return errors.New("empty allow list")
+	}
+	ruled, allowed := map[uint32]bool{}, map[uint32]bool{}
+	for _, r := range s.rules {
+		if r.arg < 0 || r.arg >= seccompArgs || r.deny == 0 || ruled[r.nr] {
+			return fmt.Errorf("bad or repeated argument rule for %d", r.nr)
+		}
+		ruled[r.nr] = true
+	}
+	for _, nr := range s.allow {
+		allowed[nr] = true
+	}
+	for _, nr := range s.noSys {
+		if ruled[nr] || allowed[nr] {
+			return fmt.Errorf("%d is answered ENOSYS and also allowed", nr)
+		}
+	}
+	for i, r := range s.known {
+		if r.lo > r.hi || (i > 0 && r.lo <= s.known[i-1].hi) {
+			return fmt.Errorf("known range %d (%d-%d) is not ascending", i, r.lo, r.hi)
+		}
+	}
+	n := insnsHead + insnsRule*len(s.rules) + insnsEqual*(len(s.noSys)+len(s.allow)) + insnsRange*len(s.known) + insnsTail
+	if n > bpfMaxInsns {
+		return fmt.Errorf("program of %d instructions is over the limit %d", n, bpfMaxInsns)
+	}
+	return nil
+}
 
 // build writes the program:
 //
 //	ld arch; jeq arch ? next : kill; ret KILL_PROCESS
-//	ld nr; for each n: jeq n ? next : skip; ret ALLOW
-//	ret def
+//	ld nr
+//	for each rule:   jeq nr ? next : skip 4; ld arg; jset deny ? next : skip 1; ret EPERM; ret ALLOW
+//	for each noSys:  jeq n ? next : skip 1; ret ENOSYS
+//	for each allow:  jeq n ? next : skip 1; ret ALLOW
+//	for each known:  jge lo ? skip 1 : next; ret ENOSYS; jgt hi ? skip 1 : next; ret EPERM
+//	ret ENOSYS (ret EPERM without a table)
 //
-// Each allowed number has its own ret, so no jump is longer than one instruction and the
-// 8-bit jump offsets never overflow. No argument is inspected (brief 5.1 on the argument offsets).
-func build(arch uint32, allow []uint32, def uint32) ([]sockFilter, error) {
-	if len(allow) == 0 {
-		return nil, errors.New("empty allow list")
+// Every entry has its own ret, so no jump is longer than four instructions and the 8-bit
+// jump offsets never overflow. A rule that matched always returns, so the accumulator still
+// holds nr wherever the chain goes on.
+func build(s spec) ([]sockFilter, error) {
+	if err := s.check(); err != nil {
+		return nil, err
 	}
-	n := 4 + 2*len(allow) + 1
-	if n > bpfMaxInsns {
-		return nil, fmt.Errorf("program of %d instructions is over the limit %d", n, bpfMaxInsns)
+	prog := []sockFilter{
+		{Code: bpfLdWAbs, K: offsetArch},
+		{Code: bpfJeqK, Jt: 1, Jf: 0, K: s.arch},
+		{Code: bpfRetK, K: seccompRetKillProcess},
+		{Code: bpfLdWAbs, K: offsetNr},
 	}
-	prog := make([]sockFilter, 0, n)
-	prog = append(prog,
-		sockFilter{Code: bpfLdWAbs, K: offsetArch},
-		sockFilter{Code: bpfJeqK, Jt: 1, Jf: 0, K: arch},
-		sockFilter{Code: bpfRetK, K: seccompRetKillProcess},
-		sockFilter{Code: bpfLdWAbs, K: offsetNr},
-	)
-	for _, nr := range allow {
+	for _, r := range s.rules {
 		prog = append(prog,
-			sockFilter{Code: bpfJeqK, Jt: 0, Jf: 1, K: nr},
+			sockFilter{Code: bpfJeqK, Jt: 0, Jf: insnsRule - 1, K: r.nr},
+			sockFilter{Code: bpfLdWAbs, K: argLow(s.arch, r.arg)},
+			sockFilter{Code: bpfJsetK, Jt: 0, Jf: 1, K: r.deny},
+			sockFilter{Code: bpfRetK, K: defaultAction},
 			sockFilter{Code: bpfRetK, K: seccompRetAllow})
 	}
-	return append(prog, sockFilter{Code: bpfRetK, K: def}), nil
+	prog = appendEqual(prog, s.noSys, noSysAction)
+	prog = appendEqual(prog, s.allow, seccompRetAllow)
+	for _, r := range s.known {
+		prog = append(prog,
+			sockFilter{Code: bpfJgeK, Jt: 1, Jf: 0, K: r.lo},
+			sockFilter{Code: bpfRetK, K: noSysAction},
+			sockFilter{Code: bpfJgtK, Jt: 1, Jf: 0, K: r.hi},
+			sockFilter{Code: bpfRetK, K: defaultAction})
+	}
+	if len(s.known) == 0 {
+		return append(prog, sockFilter{Code: bpfRetK, K: defaultAction}), nil
+	}
+	return append(prog, sockFilter{Code: bpfRetK, K: noSysAction}), nil
+}
+
+// appendEqual answers each of the numbers with action.
+func appendEqual(prog []sockFilter, numbers []uint32, action uint32) []sockFilter {
+	for _, nr := range numbers {
+		prog = append(prog,
+			sockFilter{Code: bpfJeqK, Jt: 0, Jf: 1, K: nr},
+			sockFilter{Code: bpfRetK, K: action})
+	}
+	return prog
 }

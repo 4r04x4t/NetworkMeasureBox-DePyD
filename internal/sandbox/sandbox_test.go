@@ -38,7 +38,7 @@ func TestInstallStates(t *testing.T) {
 	}
 	for _, c := range cases {
 		k := c.k
-		if got := install(&k, 8, []uint32{4003}); got != c.want {
+		if got := install(&k, spec{arch: 8, allow: []uint32{4003}}); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 		if k.calls[0] != "nnp" || (k.nnp == 0 && (len(k.calls) != 2 || k.gotProg.Len != 7)) {
@@ -62,5 +62,13 @@ func TestRequire(t *testing.T) {
 		if err := Require(s); !errors.Is(err, ErrNotInstalled) {
 			t.Errorf("Require(%s) = %v", s, err)
 		}
+	}
+}
+
+// A spec that cannot be built is Failed before the kernel is asked (fail closed).
+func TestInstallBadSpec(t *testing.T) {
+	k := fakeKernel{}
+	if got := install(&k, spec{arch: 8, allow: []uint32{4003}, noSys: []uint32{4003}}); got != Failed || len(k.calls) != 0 {
+		t.Fatalf("%s, calls %v", got, k.calls)
 	}
 }

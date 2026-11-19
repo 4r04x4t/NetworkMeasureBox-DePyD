@@ -7,4 +7,5 @@ const (
 	auditArch  = 0xC000003E
 )
 
-func allowList() []uint32 { return nil }
+// filterSpec: no list for this target, so Install reports Unsupported.
+func filterSpec() spec { return spec{} }

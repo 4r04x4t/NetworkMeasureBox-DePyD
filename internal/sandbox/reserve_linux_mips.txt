@@ -1,66 +1,60 @@
 # Calls the filter allows that a qemu-mips-static -strace run cannot be relied on to show
-# (brief RT-1043a3 5.3). Format: name<TAB>group<TAB>reason. Every line needs a reason (A3-R14).
-# A name is here or in allow_linux_mips.txt, never in both.
+# (brief RT-1043a3 5.3). Format: name<TAB>group<TAB>source<TAB>reason. Every line needs all four
+# (A3-R14). A name is here or in allow_linux_mips.txt, never in both.
+# The source is checked by "seccompgen justify" in router:seccomp-drift; a line whose source does
+# not hold and that no trace shows fails the gate (nothing calls it, so it only widens the filter):
+#   runtime  a file under GOROOT/src that defines the SYS_ name
+#   syscall  file#symbol: the file mentions the SYS_ name, and the symbol is linked into a router
+#            program (nmbd or jailprobe, built without inlining)
+#   kernel   the word kernel; only for calls the kernel issues itself
 # Group "runtime": the SYS_ names of go1.27.4 src/runtime/sys_linux_mipsx.s and
 # src/internal/runtime/syscall/linux/defs_linux_mipsx.go, taken whole and
 # checked against the toolchain by router:seccomp-runtime (A3-R42); never removed because a
 # trace missed them: EPERM on most of them makes the runtime throw or spin.
-brk	runtime	runtime/sys_linux_mipsx.s SYS_brk
-clock_gettime	runtime	runtime/sys_linux_mipsx.s SYS_clock_gettime
-clone	runtime	runtime/sys_linux_mipsx.s SYS_clone
-close	runtime	runtime/sys_linux_mipsx.s SYS_close
-exit	runtime	runtime/sys_linux_mipsx.s SYS_exit
-exit_group	runtime	runtime/sys_linux_mipsx.s SYS_exit_group
-futex	runtime	runtime/sys_linux_mipsx.s SYS_futex
-futex_time64	runtime	runtime/sys_linux_mipsx.s SYS_futex_time64
-getpid	runtime	runtime/sys_linux_mipsx.s SYS_getpid
-gettid	runtime	runtime/sys_linux_mipsx.s SYS_gettid
-kill	runtime	runtime/sys_linux_mipsx.s SYS_kill
-madvise	runtime	runtime/sys_linux_mipsx.s SYS_madvise
-mincore	runtime	runtime/sys_linux_mipsx.s SYS_mincore
-mmap	runtime	runtime/sys_linux_mipsx.s SYS_mmap
-munmap	runtime	runtime/sys_linux_mipsx.s SYS_munmap
-nanosleep	runtime	runtime/sys_linux_mipsx.s SYS_nanosleep
-open	runtime	runtime/sys_linux_mipsx.s SYS_open
-pipe2	runtime	runtime/sys_linux_mipsx.s SYS_pipe2
-read	runtime	runtime/sys_linux_mipsx.s SYS_read
-rt_sigaction	runtime	runtime/sys_linux_mipsx.s SYS_rt_sigaction
-rt_sigprocmask	runtime	runtime/sys_linux_mipsx.s SYS_rt_sigprocmask
-rt_sigreturn	runtime	runtime/sys_linux_mipsx.s SYS_rt_sigreturn
-sched_getaffinity	runtime	runtime/sys_linux_mipsx.s SYS_sched_getaffinity
-sched_yield	runtime	runtime/sys_linux_mipsx.s SYS_sched_yield
-setitimer	runtime	runtime/sys_linux_mipsx.s SYS_setitimer
-sigaltstack	runtime	runtime/sys_linux_mipsx.s SYS_sigaltstack
-tgkill	runtime	runtime/sys_linux_mipsx.s SYS_tgkill
-timer_create	runtime	runtime/sys_linux_mipsx.s SYS_timer_create
-timer_delete	runtime	runtime/sys_linux_mipsx.s SYS_timer_delete
-timer_settime	runtime	runtime/sys_linux_mipsx.s SYS_timer_settime
-timer_settime64	runtime	runtime/sys_linux_mipsx.s SYS_timer_settime64
-write	runtime	runtime/sys_linux_mipsx.s SYS_write
-mprotect	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go SYS_MPROTECT
-prctl	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go SYS_PRCTL
-restart_syscall	kernel	issued by the kernel's signal return path, not by a user-mode call site
-openat	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go SYS_OPENAT
-fcntl	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go SYS_FCNTL
-fstat64	syscall	syscall/syscall_linux_mipsx.go Fstat: os.File.Stat
-fstatat64	syscall	syscall/syscall_linux_mipsx.go Fstatat: os.Stat and os.Lstat
-epoll_create1	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go SYS_EPOLL_CREATE1
-epoll_ctl	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go SYS_EPOLL_CTL
-epoll_pwait	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go SYS_EPOLL_PWAIT
-eventfd2	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go SYS_EVENTFD2
-getrandom	syscall	internal/syscall/unix getrandom: crypto/rand and the runtime's map seeds
-prlimit64	syscall	syscall/rlimit.go: os start-up raises RLIMIT_NOFILE soft to hard
-readlinkat	syscall	syscall/syscall_linux.go Readlink: os.Executable (/proc/self/exe)
-uname	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go SYS_UNAME
-clock_gettime64	twin	time64 twin of clock_gettime: the real kernel and the emulator may differ in which the vDSO-less path ends up using
-clock_nanosleep	twin	twin of nanosleep and clock_nanosleep_time64 (time.Sleep fallbacks)
-clock_nanosleep_time64	twin	time64 twin of clock_nanosleep
-getuid	syscall	syscall/zsyscall_linux_mips.go Getuid: os/user and permission checks
-geteuid	syscall	syscall/zsyscall_linux_mips.go Geteuid
-getgid	syscall	syscall/zsyscall_linux_mips.go Getgid
-getegid	syscall	syscall/zsyscall_linux_mips.go Getegid
-_llseek	syscall	syscall/syscall_linux_mipsx.go Seek: os.File.Seek
-getdents64	syscall	syscall/zsyscall_linux_mips.go Getdents: os.ReadDir
-pread64	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go SYS_PREAD64
-pwrite64	syscall	syscall/zsyscall_linux_mips.go Pwrite: os.File.WriteAt
-fstatfs64	syscall	syscall/syscall_linux_mipsx.go Fstatfs: file system checks of the archive (later packages)
+# clone is allowed only without a namespace flag (seccomp_linux_mips.go).
+brk	runtime	runtime/sys_linux_mipsx.s	SYS_brk
+clock_gettime	runtime	runtime/sys_linux_mipsx.s	SYS_clock_gettime
+clone	runtime	runtime/sys_linux_mipsx.s	SYS_clone
+close	runtime	runtime/sys_linux_mipsx.s	SYS_close
+exit	runtime	runtime/sys_linux_mipsx.s	SYS_exit
+exit_group	runtime	runtime/sys_linux_mipsx.s	SYS_exit_group
+futex	runtime	runtime/sys_linux_mipsx.s	SYS_futex
+futex_time64	runtime	runtime/sys_linux_mipsx.s	SYS_futex_time64
+getpid	runtime	runtime/sys_linux_mipsx.s	SYS_getpid
+gettid	runtime	runtime/sys_linux_mipsx.s	SYS_gettid
+kill	runtime	runtime/sys_linux_mipsx.s	SYS_kill
+madvise	runtime	runtime/sys_linux_mipsx.s	SYS_madvise
+mincore	runtime	runtime/sys_linux_mipsx.s	SYS_mincore
+mmap	runtime	runtime/sys_linux_mipsx.s	SYS_mmap
+munmap	runtime	runtime/sys_linux_mipsx.s	SYS_munmap
+nanosleep	runtime	runtime/sys_linux_mipsx.s	SYS_nanosleep
+open	runtime	runtime/sys_linux_mipsx.s	SYS_open
+pipe2	runtime	runtime/sys_linux_mipsx.s	SYS_pipe2
+read	runtime	runtime/sys_linux_mipsx.s	SYS_read
+rt_sigaction	runtime	runtime/sys_linux_mipsx.s	SYS_rt_sigaction
+rt_sigprocmask	runtime	runtime/sys_linux_mipsx.s	SYS_rt_sigprocmask
+rt_sigreturn	runtime	runtime/sys_linux_mipsx.s	SYS_rt_sigreturn
+sched_getaffinity	runtime	runtime/sys_linux_mipsx.s	SYS_sched_getaffinity
+sched_yield	runtime	runtime/sys_linux_mipsx.s	SYS_sched_yield
+setitimer	runtime	runtime/sys_linux_mipsx.s	SYS_setitimer
+sigaltstack	runtime	runtime/sys_linux_mipsx.s	SYS_sigaltstack
+tgkill	runtime	runtime/sys_linux_mipsx.s	SYS_tgkill
+timer_create	runtime	runtime/sys_linux_mipsx.s	SYS_timer_create
+timer_delete	runtime	runtime/sys_linux_mipsx.s	SYS_timer_delete
+timer_settime	runtime	runtime/sys_linux_mipsx.s	SYS_timer_settime
+timer_settime64	runtime	runtime/sys_linux_mipsx.s	SYS_timer_settime64
+write	runtime	runtime/sys_linux_mipsx.s	SYS_write
+mprotect	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go	SYS_MPROTECT
+prctl	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go	SYS_PRCTL
+restart_syscall	kernel	kernel	issued by the kernel's signal return path, not by a user-mode call site
+openat	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go	SYS_OPENAT
+fcntl	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go	SYS_FCNTL
+fstat64	syscall	syscall/zsyscall_linux_mips.go#syscall.Fstat	os.File.Stat; today linked by jailprobe only (time zone file)
+epoll_create1	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go	SYS_EPOLL_CREATE1
+epoll_ctl	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go	SYS_EPOLL_CTL
+epoll_pwait	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go	SYS_EPOLL_PWAIT
+eventfd2	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go	SYS_EVENTFD2
+prlimit64	syscall	syscall/zsyscall_linux_mips.go#syscall.prlimit1	syscall/rlimit.go: os start-up raises RLIMIT_NOFILE soft to hard
+uname	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go	SYS_UNAME
+_llseek	syscall	syscall/syscall_linux_mipsx.go#syscall.Seek	os.File.Seek; today linked by jailprobe only (time zone file)
+pread64	runtime	internal/runtime/syscall/linux/defs_linux_mipsx.go	SYS_PREAD64

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -55,8 +56,9 @@ func TestTraceNames(t *testing.T) {
 func testLists() lists {
 	return lists{
 		Allow:   []string{"getpid", "write"},
-		Reserve: []reserveEntry{{"exit_group", groupRuntime, "r"}, {"mmap", groupRuntime, "r"}},
-		Sysnum:  map[string]uint32{"getpid": 4020, "write": 4004, "exit_group": 4246, "mmap": 4090, "read": 4003},
+		Reserve: []reserveEntry{{"exit_group", groupRuntime, "runtime/sys.s", "r"}, {"mmap", groupRuntime, "runtime/sys.s", "r"}},
+		NoSys:   []noSysEntry{{"clone3", "r"}},
+		Sysnum:  map[string]uint32{"getpid": 4020, "write": 4004, "exit_group": 4246, "mmap": 4090, "read": 4003, "clone3": 4435},
 	}
 }
 
@@ -87,15 +89,50 @@ func TestConsistent(t *testing.T) {
 	if l.consistent() == nil {
 		t.Error("name without number accepted")
 	}
+	l = testLists()
+	l.NoSys = []noSysEntry{{"write", "r"}}
+	if l.consistent() == nil {
+		t.Error("name allowed and answered ENOSYS accepted")
+	}
+	l = testLists()
+	l.NoSys = []noSysEntry{{"nosuchcall", "r"}}
+	if l.consistent() == nil {
+		t.Error("ENOSYS name without number accepted")
+	}
 }
 
-// A3-R14: every reserve line needs a known group and a reason.
+// M2: the ranges are exactly the numbers of the table, and the generated file carries the
+// ENOSYS list and the ranges.
+func TestGenerateRanges(t *testing.T) {
+	l := testLists()
+	got := fmt.Sprint(l.knownRanges())
+	if want := "[[4003 4004] [4020 4020] [4090 4090] [4246 4246] [4435 4435]]"; got != want {
+		t.Fatalf("ranges %s, want %s", got, want)
+	}
+	src := string(generate(l))
+	for _, want := range []string{"func noSysList() []uint32 {\n\treturn []uint32{\n\t\t4435, // clone3\n", "\t\t{4003, 4004},\n\t\t{4020, 4020},\n", "\t\t4246, // exit_group\n"} {
+		if !strings.Contains(src, want) {
+			t.Errorf("generated file lacks %q:\n%s", want, src)
+		}
+	}
+	if _, err := parseNoSys(strings.NewReader("clone3\tfallback\n")); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"clone3\n", "clone3\t \n", "Clone3\tr\n", "clone3\tr\nclone3\tr\n"} {
+		if _, err := parseNoSys(strings.NewReader(bad)); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+// A3-R14: every reserve line needs a known group, a source and a reason.
 func TestReserveParse(t *testing.T) {
-	good := "# c\nmmap\truntime\truntime/sys_linux_mipsx.s\n"
+	good := "# c\nmmap\truntime\truntime/sys_linux_mipsx.s\tSYS_mmap\n"
 	if _, err := parseReserve(strings.NewReader(good)); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{"mmap\truntime\t \n", "mmap\truntime\n", "mmap\tother\tx\n", "mmap\truntime\tx\nmmap\truntime\ty\n", "MMAP\truntime\tx\n"} {
+	for _, bad := range []string{"mmap\truntime\ts\t \n", "mmap\truntime\ts\n", "mmap\truntime\t \tr\n", "mmap\truntime\ta b\tr\n",
+		"mmap\tother\ts\tx\n", "mmap\ttwin\ts\tx\n", "mmap\truntime\ts\tx\nmmap\truntime\ts\ty\n", "MMAP\truntime\ts\tx\n"} {
 		if _, err := parseReserve(strings.NewReader(bad)); err == nil {
 			t.Errorf("accepted %q", bad)
 		}
@@ -109,11 +146,11 @@ func TestReserveParse(t *testing.T) {
 // generated file.
 func TestCommittedFiles(t *testing.T) {
 	var out strings.Builder
-	if err := cmdCheck(sandboxDir, nil, nil, &out); err != nil {
+	if err := cmdCheck(options{dir: sandboxDir}, &out); err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	for _, f := range []string{allowFile, reserveFile, sysnumFile, genFile} {
+	for _, f := range []string{allowFile, reserveFile, noSysFile, sysnumFile, genFile} {
 		b, err := readFile(filepath.Join(sandboxDir, f))
 		if err != nil {
 			t.Fatal(err)
@@ -125,7 +162,7 @@ func TestCommittedFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := cmdCheck(dir, nil, nil, &out); err == nil || !strings.Contains(err.Error(), "not what seccompgen gen writes") {
+	if err := cmdCheck(options{dir: dir}, &out); err == nil || !strings.Contains(err.Error(), "not what seccompgen gen writes") {
 		t.Fatalf("hand edit not caught: %v", err)
 	}
 }

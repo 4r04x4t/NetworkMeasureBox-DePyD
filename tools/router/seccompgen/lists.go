@@ -11,14 +11,21 @@ import (
 	"strings"
 )
 
-// The three committed text files of internal/sandbox (brief RT-1043a3 5.3) and the generated one.
+// The four committed text files of internal/sandbox (brief RT-1043a3 5.3) and the generated one.
 const (
 	allowFile   = "allow_linux_mips.txt"
 	reserveFile = "reserve_linux_mips.txt"
+	noSysFile   = "nosys_linux_mips.txt"
 	sysnumFile  = "sysnum_linux_mips.txt"
 	genFile     = "zallow_linux_mips.go"
-	// groupRuntime names the reserve lines taken from the toolchain's sys_linux_mipsx.s.
+	// groupRuntime names the reserve lines taken from the toolchain's sys_linux_mipsx.s;
+	// groupSyscall the ones a function of Go's syscall packages issues; groupKernel the calls
+	// the kernel issues itself.
 	groupRuntime = "runtime"
+	groupSyscall = "syscall"
+	groupKernel  = "kernel"
+	reserveCols  = 4
+	noSysCols    = 2
 	maxLine      = 512
 	maxName      = 40
 )
@@ -26,7 +33,7 @@ const (
 // groups a reserve line may carry.
 func knownGroup(g string) bool {
 	switch g {
-	case groupRuntime, "syscall", "twin", "kernel":
+	case groupRuntime, groupSyscall, groupKernel:
 		return true
 	}
 	return false
@@ -46,15 +53,23 @@ func validName(s string) bool {
 	return true
 }
 
-// reserveEntry is one line of reserve: name, group, reason.
+// reserveEntry is one line of reserve: name, group, source, reason. The source is what
+// justify checks (justify.go): a toolchain file for the runtime group, "file#symbol" for the
+// syscall group, the word kernel for the kernel group.
 type reserveEntry struct {
-	Name, Group, Reason string
+	Name, Group, Source, Reason string
 }
 
-// lists is the content of the three files.
+// noSysEntry is one line of nosys: a call the kernel has that the filter answers ENOSYS.
+type noSysEntry struct {
+	Name, Reason string
+}
+
+// lists is the content of the four files.
 type lists struct {
 	Allow   []string
 	Reserve []reserveEntry
+	NoSys   []noSysEntry
 	Sysnum  map[string]uint32
 }
 
@@ -93,21 +108,24 @@ func parseAllow(r io.Reader) ([]string, error) {
 	return out, err
 }
 
-// parseReserve reads "name<TAB>group<TAB>reason"; every line must carry a reason (A3-R14).
+// parseReserve reads "name<TAB>group<TAB>source<TAB>reason"; every line must carry a source
+// and a reason (A3-R14).
 func parseReserve(r io.Reader) ([]reserveEntry, error) {
 	var out []reserveEntry
 	seen := map[string]bool{}
 	err := dataLines(r, reserveFile, func(_ int, line string) error {
-		f := strings.SplitN(line, "\t", 3)
-		if len(f) != 3 {
-			return fmt.Errorf("want name, group and reason separated by tabs: %q", line)
+		f := strings.SplitN(line, "\t", reserveCols)
+		if len(f) != reserveCols {
+			return fmt.Errorf("want name, group, source and reason separated by tabs: %q", line)
 		}
-		e := reserveEntry{f[0], f[1], strings.TrimSpace(f[2])}
+		e := reserveEntry{f[0], f[1], strings.TrimSpace(f[2]), strings.TrimSpace(f[3])}
 		switch {
 		case !validName(e.Name):
 			return fmt.Errorf("not a system call name: %q", e.Name)
 		case !knownGroup(e.Group):
 			return fmt.Errorf("%s: unknown group %q", e.Name, e.Group)
+		case e.Source == "" || strings.ContainsAny(e.Source, " \t"):
+			return fmt.Errorf("%s: no source, or a source with a space", e.Name)
 		case e.Reason == "":
 			return fmt.Errorf("%s: no reason", e.Name)
 		case seen[e.Name]:
@@ -115,6 +133,22 @@ func parseReserve(r io.Reader) ([]reserveEntry, error) {
 		}
 		seen[e.Name] = true
 		out = append(out, e)
+		return nil
+	})
+	return out, err
+}
+
+// parseNoSys reads "name<TAB>reason".
+func parseNoSys(r io.Reader) ([]noSysEntry, error) {
+	var out []noSysEntry
+	seen := map[string]bool{}
+	err := dataLines(r, noSysFile, func(_ int, line string) error {
+		f := strings.SplitN(line, "\t", noSysCols)
+		if len(f) != noSysCols || !validName(f[0]) || strings.TrimSpace(f[1]) == "" || seen[f[0]] {
+			return fmt.Errorf("want a new name and a reason separated by a tab: %q", line)
+		}
+		seen[f[0]] = true
+		out = append(out, noSysEntry{f[0], strings.TrimSpace(f[1])})
 		return nil
 	})
 	return out, err
@@ -155,6 +189,9 @@ func readLists(dir string) (lists, error) {
 		err = open(reserveFile, func(r io.Reader) (e error) { l.Reserve, e = parseReserve(r); return })
 	}
 	if err == nil {
+		err = open(noSysFile, func(r io.Reader) (e error) { l.NoSys, e = parseNoSys(r); return })
+	}
+	if err == nil {
 		err = open(sysnumFile, func(r io.Reader) (e error) { l.Sysnum, e = parseSysnum(r); return })
 	}
 	if err != nil {
@@ -163,7 +200,7 @@ func readLists(dir string) (lists, error) {
 	return l, l.consistent()
 }
 
-// consistent: allow and reserve do not overlap and every name has a number.
+// consistent: allow, reserve and nosys do not overlap and every name has a number.
 func (l lists) consistent() error {
 	inAllow := map[string]bool{}
 	for _, n := range l.Allow {
@@ -175,9 +212,19 @@ func (l lists) consistent() error {
 			bad = append(bad, e.Name+": in both "+allowFile+" and "+reserveFile)
 		}
 	}
+	allowed := map[string]bool{}
 	for _, n := range l.names() {
+		allowed[n] = true
 		if _, ok := l.Sysnum[n]; !ok {
 			bad = append(bad, n+": no number in "+sysnumFile)
+		}
+	}
+	for _, e := range l.NoSys {
+		if allowed[e.Name] {
+			bad = append(bad, e.Name+": allowed and in "+noSysFile)
+		}
+		if _, ok := l.Sysnum[e.Name]; !ok {
+			bad = append(bad, e.Name+": no number in "+sysnumFile+" (the filter answers ENOSYS without a line)")
 		}
 	}
 	if len(bad) > 0 {
@@ -196,25 +243,64 @@ func (l lists) names() []string {
 	return out
 }
 
-// generate writes zallow_linux_mips.go: the numbers sorted, each with its name.
-func generate(l lists) []byte {
-	type pair struct {
-		nr   uint32
-		name string
+// knownRanges is the numbers of the kernel's table as ascending ranges.
+func (l lists) knownRanges() [][2]uint32 {
+	nrs := make([]uint32, 0, len(l.Sysnum))
+	for _, nr := range l.Sysnum {
+		nrs = append(nrs, nr)
 	}
-	var ps []pair
-	for _, n := range l.names() {
-		ps = append(ps, pair{l.Sysnum[n], n})
+	sort.Slice(nrs, func(i, j int) bool { return nrs[i] < nrs[j] })
+	var out [][2]uint32
+	for _, nr := range nrs {
+		if n := len(out); n > 0 && out[n-1][1]+1 >= nr {
+			out[n-1][1] = nr
+			continue
+		}
+		out = append(out, [2]uint32{nr, nr})
+	}
+	return out
+}
+
+type numbered struct {
+	nr   uint32
+	name string
+}
+
+func (l lists) numbered(names []string) []numbered {
+	ps := make([]numbered, 0, len(names))
+	for _, n := range names {
+		ps = append(ps, numbered{l.Sysnum[n], n})
 	}
 	sort.Slice(ps, func(i, j int) bool { return ps[i].nr < ps[j].nr })
+	return ps
+}
+
+func writeNumbers(b *bytes.Buffer, fn string, ps []numbered) {
+	b.WriteString("func " + fn + "() []uint32 {\n\treturn []uint32{\n")
+	for _, p := range ps {
+		fmt.Fprintf(b, "\t\t%d, // %s\n", p.nr, p.name)
+	}
+	b.WriteString("\t}\n}\n")
+}
+
+// generate writes zallow_linux_mips.go: the numbers sorted, each with its name.
+func generate(l lists) []byte {
 	var b bytes.Buffer
 	b.WriteString("// Code generated by tools/router/seccompgen from " + allowFile + ", " + reserveFile +
-		" and " + sysnumFile + "; DO NOT EDIT.\n\npackage sandbox\n\n")
+		", " + noSysFile + " and " + sysnumFile + "; DO NOT EDIT.\n\npackage sandbox\n\n")
 	b.WriteString("// allowList is the o32 numbers the filter allows (allow plus reserve).\n")
 	b.WriteString("//\n//nmb:allow-long generated: one line per allowed system call\n")
-	b.WriteString("func allowList() []uint32 {\n\treturn []uint32{\n")
-	for _, p := range ps {
-		fmt.Fprintf(&b, "\t\t%d, // %s\n", p.nr, p.name)
+	writeNumbers(&b, "allowList", l.numbered(l.names()))
+	b.WriteString("\n// noSysList is the numbers the kernel has that the filter answers ENOSYS (" + noSysFile + ").\n")
+	var noSys []string
+	for _, e := range l.NoSys {
+		noSys = append(noSys, e.Name)
+	}
+	writeNumbers(&b, "noSysList", l.numbered(noSys))
+	b.WriteString("\n// knownRanges is the numbers " + sysnumFile + " has; a number outside gets ENOSYS.\n")
+	b.WriteString("func knownRanges() []numRange {\n\treturn []numRange{\n")
+	for _, r := range l.knownRanges() {
+		fmt.Fprintf(&b, "\t\t{%d, %d},\n", r[0], r[1])
 	}
 	b.WriteString("\t}\n}\n")
 	return b.Bytes()

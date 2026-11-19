@@ -1,32 +1,71 @@
 package sandbox
 
 import (
+	"encoding/binary"
+	"syscall"
 	"testing"
 	"unsafe"
 )
 
-// run interprets the subset of classic BPF build emits over one (arch, nr) pair.
-func run(t *testing.T, prog []sockFilter, arch, nr uint32) uint32 {
+const (
+	archMips   = 8          // AUDIT_ARCH_MIPS, big-endian
+	archMipsel = 0x40000008 // AUDIT_ARCH_MIPSEL
+	retEPERM   = seccompRetErrno | uint32(syscall.EPERM)
+	retENOSYS  = seccompRetErrno | uint32(syscall.ENOSYS)
+	// goThreadFlags is cloneFlags of runtime/os_linux.go: VM, FS, FILES, SIGHAND, SYSVSEM, THREAD.
+	goThreadFlags = 0x100 | 0x200 | 0x400 | 0x800 | 0x40000 | 0x10000
+)
+
+// call is one system call as the kernel hands it to a filter.
+type call struct {
+	arch, nr uint32
+	args     [seccompArgs]uint64
+}
+
+// data lays the call out as struct seccomp_data { int nr; __u32 arch; __u64 ip; __u64 args[6]; }
+// in the byte order of its arch, as the kernel of that arch does.
+func (c call) data() ([]byte, binary.ByteOrder) {
+	var order binary.ByteOrder = binary.BigEndian
+	if c.arch&auditArchLE != 0 {
+		order = binary.LittleEndian
+	}
+	b := make([]byte, offsetArgs+8*seccompArgs)
+	order.PutUint32(b[offsetNr:], c.nr)
+	order.PutUint32(b[offsetArch:], c.arch)
+	for i, a := range c.args {
+		order.PutUint64(b[offsetArgs+8*i:], a)
+	}
+	return b, order
+}
+
+// run interprets the subset of classic BPF build emits over one call.
+func run(t *testing.T, prog []sockFilter, c call) uint32 {
 	t.Helper()
+	data, order := c.data()
 	var acc uint32
 	for pc := 0; pc < len(prog); pc++ {
 		in := prog[pc]
-		switch in.Code {
-		case bpfLdWAbs:
-			switch in.K {
-			case offsetArch:
-				acc = arch
-			case offsetNr:
-				acc = nr
-			default:
-				t.Fatalf("load of offset %d", in.K)
-			}
-		case bpfJeqK:
-			if acc == in.K {
+		jump := func(yes bool) {
+			if yes {
 				pc += int(in.Jt)
 			} else {
 				pc += int(in.Jf)
 			}
+		}
+		switch in.Code {
+		case bpfLdWAbs:
+			if in.K%4 != 0 || int(in.K)+4 > len(data) {
+				t.Fatalf("load of offset %d", in.K)
+			}
+			acc = order.Uint32(data[in.K:])
+		case bpfJeqK:
+			jump(acc == in.K)
+		case bpfJgtK:
+			jump(acc > in.K)
+		case bpfJgeK:
+			jump(acc >= in.K)
+		case bpfJsetK:
+			jump(acc&in.K != 0)
 		case bpfRetK:
 			return in.K
 		default:
@@ -37,52 +76,162 @@ func run(t *testing.T, prog []sockFilter, arch, nr uint32) uint32 {
 	return 0
 }
 
-// A3-R07: a foreign arch is killed, listed numbers are allowed, the rest get EPERM.
-func TestProgram(t *testing.T) {
-	const arch = 8
-	allow := []uint32{4003, 4004, 4192}
-	prog, err := build(arch, allow, defaultAction)
+func mustBuild(t *testing.T, s spec) []sockFilter {
+	t.Helper()
+	prog, err := build(s)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return prog
+}
+
+// A3-R07 and M2: a foreign arch is killed, listed numbers are allowed, a number of the
+// kernel's table that is not listed gets EPERM, a number outside the table gets ENOSYS.
+func TestProgram(t *testing.T) {
+	s := spec{arch: archMips, allow: []uint32{4003, 4004, 4192}, noSys: []uint32{4195},
+		known: []numRange{{4000, 4010}, {4190, 4200}, {4300, 4300}}}
+	prog := mustBuild(t, s)
 	cases := []struct {
 		arch, nr, want uint32
 	}{
-		{arch, 4003, seccompRetAllow},
-		{arch, 4004, seccompRetAllow},
-		{arch, 4192, seccompRetAllow},
-		{arch, 4002, seccompRetErrno | 1},
-		{arch, 4005, seccompRetErrno | 1},
-		{arch, 4191, seccompRetErrno | 1},
-		{arch, 4193, seccompRetErrno | 1},
-		{arch, 0, seccompRetErrno | 1},
-		{0x40000008, 4003, seccompRetKillProcess}, // mipsel on a mips filter
+		{archMips, 4003, seccompRetAllow},
+		{archMips, 4004, seccompRetAllow},
+		{archMips, 4192, seccompRetAllow},
+		{archMips, 4000, retEPERM},
+		{archMips, 4002, retEPERM},
+		{archMips, 4005, retEPERM},
+		{archMips, 4010, retEPERM},
+		{archMips, 4190, retEPERM},
+		{archMips, 4191, retEPERM},
+		{archMips, 4193, retEPERM},
+		{archMips, 4200, retEPERM},
+		{archMips, 4300, retEPERM},
+		{archMips, 4195, retENOSYS}, // in the table, answered ENOSYS on purpose
+		{archMips, 0, retENOSYS},
+		{archMips, 3999, retENOSYS},
+		{archMips, 4011, retENOSYS},
+		{archMips, 4189, retENOSYS},
+		{archMips, 4201, retENOSYS},
+		{archMips, 4299, retENOSYS},
+		{archMips, 4301, retENOSYS},
+		{archMips, 0xffffffff, retENOSYS},
+		{archMipsel, 4003, seccompRetKillProcess}, // mipsel on a mips filter
 		{0xC000003E, 4003, seccompRetKillProcess},
 		{0, 4192, seccompRetKillProcess},
 	}
 	for _, c := range cases {
-		if got := run(t, prog, c.arch, c.nr); got != c.want {
+		if got := run(t, prog, call{arch: c.arch, nr: c.nr}); got != c.want {
 			t.Errorf("arch %#x nr %d: %#x, want %#x", c.arch, c.nr, got, c.want)
+		}
+	}
+	// Without a table nothing can be told apart: every other number gets EPERM.
+	s.known = nil
+	prog = mustBuild(t, s)
+	for _, nr := range []uint32{0, 4002, 4011, 0xffffffff} {
+		if got := run(t, prog, call{arch: archMips, nr: nr}); got != retEPERM {
+			t.Errorf("no table, nr %d: %#x", nr, got)
 		}
 	}
 }
 
-// The default is EPERM, not allow and not kill (brief 5.4).
+// M3: a rule on the clone flags refuses every namespace flag and lets the runtime's thread
+// creation through, in the big-endian layout of the router (low half of the argument at
+// 16+4) and in the little-endian one (at 16).
+func TestCloneRule(t *testing.T) {
+	const nrClone, sigchld = 4120, 18
+	newFlags := map[string]uint64{"NEWTIME": 0x80, "NEWNS": 0x20000, "NEWCGROUP": 0x02000000, "NEWUTS": 0x04000000,
+		"NEWIPC": 0x08000000, "NEWUSER": 0x10000000, "NEWPID": 0x20000000, "NEWNET": 0x40000000}
+	for _, arch := range []uint32{archMips, archMipsel} {
+		prog := mustBuild(t, spec{arch: arch, allow: []uint32{4003, nrClone},
+			rules: []flagRule{{nr: nrClone, arg: 0, deny: cloneNewMask}}, known: []numRange{{4000, 4440}}})
+		clone := func(flags uint64) uint32 {
+			// every other argument is all ones: only the flags may decide
+			c := call{arch: arch, nr: nrClone, args: [seccompArgs]uint64{flags, ^uint64(0), ^uint64(0), ^uint64(0), ^uint64(0), ^uint64(0)}}
+			return run(t, prog, c)
+		}
+		var all uint64
+		for name, f := range newFlags {
+			all |= f
+			for _, flags := range []uint64{f, f | goThreadFlags, f | sigchld} {
+				if got := clone(flags); got != retEPERM {
+					t.Errorf("arch %#x clone(%#x) with %s: %#x, want EPERM", arch, flags, name, got)
+				}
+			}
+		}
+		if all != cloneNewMask {
+			t.Errorf("cloneNewMask %#x, the eight flags are %#x", cloneNewMask, all)
+		}
+		// 0x80000000 is CLONE_IO, the highest flag and not a namespace one.
+		for _, flags := range []uint64{goThreadFlags, sigchld, 0, 0x80000000, goThreadFlags | 0xffffffff00000000} {
+			if got := clone(flags); got != seccompRetAllow {
+				t.Errorf("arch %#x clone(%#x): %#x, want allow", arch, flags, got)
+			}
+		}
+		// the rule is about clone only: read stays allowed whatever its first argument is
+		if got := run(t, prog, call{arch: arch, nr: 4003, args: [seccompArgs]uint64{cloneNewMask}}); got != seccompRetAllow {
+			t.Errorf("arch %#x read: %#x", arch, got)
+		}
+	}
+}
+
+// The offset of an argument's low half follows the byte order of the arch (brief 5.1).
+func TestArgLow(t *testing.T) {
+	for _, c := range []struct {
+		arch uint32
+		n    int
+		want uint32
+	}{{archMips, 0, 20}, {archMips, 5, 60}, {archMipsel, 0, 16}, {archMipsel, 5, 56}, {0xC000003E, 2, 32}} {
+		if got := argLow(c.arch, c.n); got != c.want {
+			t.Errorf("argLow(%#x, %d) = %d, want %d", c.arch, c.n, got, c.want)
+		}
+	}
+}
+
+// The arch constant of this build says the byte order this machine really has.
+func TestArchByteOrder(t *testing.T) {
+	if auditArch == 0 {
+		t.Skip("no seccomp constants for this target")
+	}
+	one := uint16(1)
+	hostLE := *(*byte)(unsafe.Pointer(&one)) == 1
+	if archLE := uint32(auditArch)&auditArchLE != 0; archLE != hostLE {
+		t.Fatalf("auditArch %#x little-endian %v, host little-endian %v", auditArch, archLE, hostLE)
+	}
+}
+
+// The default is EPERM, not allow and not kill (brief 5.4); ENOSYS is this arch's own number.
 func TestDefaultIsEPERM(t *testing.T) {
 	if defaultAction != 0x00050001 {
 		t.Fatalf("default action %#x", defaultAction)
 	}
+	if noSysAction != 0x00050000|uint32(syscall.ENOSYS) || noSysAction == defaultAction {
+		t.Fatalf("ENOSYS action %#x", noSysAction)
+	}
 }
 
 func TestBuildLimits(t *testing.T) {
-	if _, err := build(8, nil, defaultAction); err == nil {
-		t.Error("empty list accepted")
+	bad := map[string]spec{
+		"empty list":             {arch: archMips},
+		"over BPF_MAXINSNS":      {arch: archMips, allow: make([]uint32, 2046)},
+		"allowed and ENOSYS":     {arch: archMips, allow: []uint32{4003}, noSys: []uint32{4003}},
+		"ruled and ENOSYS":       {arch: archMips, allow: []uint32{4003}, noSys: []uint32{4120}, rules: []flagRule{{4120, 0, 1}}},
+		"rule without a mask":    {arch: archMips, allow: []uint32{4003}, rules: []flagRule{{4120, 0, 0}}},
+		"rule on argument 6":     {arch: archMips, allow: []uint32{4003}, rules: []flagRule{{4120, 6, 1}}},
+		"two rules for one call": {arch: archMips, allow: []uint32{4003}, rules: []flagRule{{4120, 0, 1}, {4120, 1, 1}}},
+		"ranges not ascending":   {arch: archMips, allow: []uint32{4003}, known: []numRange{{4010, 4020}, {4020, 4030}}},
+		"range upside down":      {arch: archMips, allow: []uint32{4003}, known: []numRange{{4010, 4000}}},
 	}
-	if _, err := build(8, make([]uint32, 2046), defaultAction); err == nil {
-		t.Error("program over BPF_MAXINSNS accepted")
+	for name, s := range bad {
+		if _, err := build(s); err == nil {
+			t.Errorf("%s accepted", name)
+		}
 	}
-	if p, err := build(8, make([]uint32, 2045), defaultAction); err != nil || len(p) != bpfMaxInsns-1 {
+	if p, err := build(spec{arch: archMips, allow: make([]uint32, 2045)}); err != nil || len(p) != bpfMaxInsns-1 {
 		t.Errorf("largest program: %d, %v", len(p), err)
+	}
+	s := spec{arch: archMips, allow: []uint32{1, 2}, noSys: []uint32{3}, rules: []flagRule{{4, 0, 1}}, known: []numRange{{0, 9}}}
+	if p := mustBuild(t, s); len(p) != insnsHead+insnsRule+3*insnsEqual+insnsRange+insnsTail {
+		t.Errorf("program of %d instructions", len(p))
 	}
 }
 

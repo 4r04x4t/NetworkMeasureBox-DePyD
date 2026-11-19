@@ -5,12 +5,15 @@
 //	seccompgen check   -dir internal/sandbox [-trace FILE]...   (router:seccomp-drift)
 //	seccompgen runtime -dir internal/sandbox -asm GOROOT/src/runtime/sys_linux_mipsx.s \
 //	                   -asm GOROOT/src/internal/runtime/syscall/linux/defs_linux_mipsx.go
+//	seccompgen justify -dir internal/sandbox -src GOROOT/src [-trace FILE]... [-syms FILE]...
 //
 // check fails when the generated file is not what gen writes, when a name has no number, and,
 // given traces of qemu-mips-static -strace, when a traced call is in neither allow nor reserve
 // (it would be denied) or an allow name was not traced (stale). runtime (router:seccomp-runtime)
 // fails when the runtime group of reserve differs from the SYS_ names of the toolchain's files
 // (names the image kernel's table does not have are reported and left out: they can only fail).
+// justify lists every allowed call with the source that justifies it and fails on one with none
+// (justify.go).
 package main
 
 import (
@@ -40,32 +43,43 @@ type multiFlag []string
 func (m *multiFlag) String() string     { return strings.Join(*m, ",") }
 func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
 
+// options is the command line after the command word.
+type options struct {
+	dir, src          string
+	traces, asm, syms multiFlag
+}
+
 func run(args []string, stdout, stderr io.Writer) int {
-	cmds := map[string]func(dir string, traces, asm []string, out io.Writer) error{
-		"gen": cmdGen, "check": cmdCheck, "runtime": cmdRuntime,
+	cmds := map[string]func(o options, out io.Writer) error{
+		"gen": cmdGen, "check": cmdCheck, "runtime": cmdRuntime, "justify": cmdJustify,
 	}
 	if len(args) == 0 || cmds[args[0]] == nil {
-		fmt.Fprintln(stderr, "usage: seccompgen gen|check|runtime -dir DIR [-trace FILE]... [-asm FILE]")
+		fmt.Fprintln(stderr, "usage: seccompgen gen|check|runtime|justify -dir DIR [-trace FILE]... [-asm FILE]... [-src DIR] [-syms FILE]...")
 		return exitUsage
 	}
 	fs := flag.NewFlagSet("seccompgen "+args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	dir := fs.String("dir", "", "the internal/sandbox folder")
-	var traces, asm multiFlag
-	fs.Var(&traces, "trace", "a qemu-mips-static -strace log (check; repeatable)")
-	fs.Var(&asm, "asm", "a runtime source file of the toolchain (runtime; repeatable)")
-	if err := fs.Parse(args[1:]); err != nil || *dir == "" || fs.NArg() > 0 || (args[0] == "runtime" && len(asm) == 0) {
+	var o options
+	fs.StringVar(&o.dir, "dir", "", "the internal/sandbox folder")
+	fs.StringVar(&o.src, "src", "", "the toolchain's src folder (justify)")
+	fs.Var(&o.traces, "trace", "a qemu-mips-static -strace log (check, justify; repeatable)")
+	fs.Var(&o.asm, "asm", "a runtime source file of the toolchain (runtime; repeatable)")
+	fs.Var(&o.syms, "syms", "go tool nm output of a router program built without inlining (justify; repeatable)")
+	bad := fs.Parse(args[1:]) != nil || o.dir == "" || fs.NArg() > 0 ||
+		(args[0] == "runtime" && len(o.asm) == 0) || (args[0] == "justify" && o.src == "")
+	if bad {
 		fmt.Fprintln(stderr, "seccompgen: bad arguments")
 		return exitUsage
 	}
-	if err := cmds[args[0]](*dir, traces, asm, stdout); err != nil {
+	if err := cmds[args[0]](o, stdout); err != nil {
 		fmt.Fprintf(stderr, "seccompgen %s: %v\n", args[0], err)
 		return exitFail
 	}
 	return exitOK
 }
 
-func cmdGen(dir string, _, _ []string, out io.Writer) error {
+func cmdGen(o options, out io.Writer) error {
+	dir := o.dir
 	l, err := readLists(dir)
 	if err != nil {
 		return err
@@ -77,7 +91,8 @@ func cmdGen(dir string, _, _ []string, out io.Writer) error {
 	return nil
 }
 
-func cmdCheck(dir string, traces, _ []string, out io.Writer) error {
+func cmdCheck(o options, out io.Writer) error {
+	dir, traces := o.dir, o.traces
 	l, err := readLists(dir)
 	if err != nil {
 		return err
@@ -147,8 +162,9 @@ func drift(l lists, traced map[string]bool) []string {
 	return p
 }
 
-func cmdRuntime(dir string, _, asm []string, out io.Writer) error {
-	l, err := readLists(dir)
+func cmdRuntime(o options, out io.Writer) error {
+	asm := o.asm
+	l, err := readLists(o.dir)
 	if err != nil {
 		return err
 	}

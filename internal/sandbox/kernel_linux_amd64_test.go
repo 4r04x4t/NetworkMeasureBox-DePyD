@@ -2,8 +2,6 @@ package sandbox
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -13,13 +11,18 @@ import (
 	"nmb/internal/testbed/host"
 )
 
-// taskStatusGlob: the status files of this process's own threads (the child's, never another
-// process's): the only place the kernel shows Seccomp and NoNewPrivs per thread (brief 4.4, A3-R08).
-const taskStatusGlob = "/proc/self/task/*/status"
+const (
+	sysClone3   = 435 // amd64, missing from Go's frozen syscall package
+	cloneNewUse = syscall.CLONE_NEWUSER | uintptr(syscall.SIGCHLD)
+	// lastNr is above every amd64 number the test needs.
+	lastNr = 511
+)
 
-// A3-R08: on the PC's real kernel, install a filter that denies only ptrace, from a process
-// that already has several threads; ptrace from two other threads gets EPERM and every task
-// shows Seccomp 2 and NoNewPrivs 1. Runs in a child process: a filter cannot be removed.
+// A3-R08, M2, M3: on the PC's real kernel, install a filter from a process that already has
+// several threads. ptrace (in the table, not allowed) gets EPERM from two other threads, which
+// shows the filter on threads that existed before (TSYNC); getppid (left out of the table)
+// gets ENOSYS; clone3 gets ENOSYS; clone with CLONE_NEWUSER gets EPERM while the runtime
+// still makes new threads. Runs in a child process: a filter cannot be removed.
 func TestRealKernel(t *testing.T) {
 	res := host.ReExec(t, "seccomp-child", child)
 	if res.Err != nil || res.ExitCode != 0 || !strings.Contains(string(res.Stdout), "child ok") {
@@ -28,13 +31,25 @@ func TestRealKernel(t *testing.T) {
 	t.Logf("%s", res.Stdout)
 }
 
-func child(t testing.TB) {
-	var allow []uint32
-	for nr := uint32(0); nr < 512; nr++ {
-		if nr != syscall.SYS_PTRACE {
-			allow = append(allow, nr)
+// childSpec allows every amd64 number but ptrace, getppid and clone3; getppid is left out of
+// the table too, clone3 is answered ENOSYS, clone has the router's rule (flags are the first
+// argument on amd64 as on o32).
+func childSpec() spec {
+	s := spec{
+		arch:  auditArch,
+		rules: []flagRule{{nr: syscall.SYS_CLONE, arg: 0, deny: cloneNewMask}},
+		noSys: []uint32{sysClone3},
+		known: []numRange{{0, syscall.SYS_GETPPID - 1}, {syscall.SYS_GETPPID + 1, lastNr}},
+	}
+	for nr := uint32(0); nr <= lastNr; nr++ {
+		if nr != syscall.SYS_PTRACE && nr != syscall.SYS_GETPPID && nr != sysClone3 && nr != syscall.SYS_CLONE {
+			s.allow = append(s.allow, nr)
 		}
 	}
+	return s
+}
+
+func child(t testing.TB) {
 	ready, done := make(chan struct{}), make(chan struct{})
 	var wg sync.WaitGroup
 	errs := make([]syscall.Errno, 2)
@@ -50,7 +65,7 @@ func child(t testing.TB) {
 	}
 	<-ready
 	<-ready
-	if s := install(realKernel{}, auditArch, allow); s != Installed {
+	if s := install(realKernel{}, childSpec()); s != Installed {
 		t.Fatalf("install: %s", s)
 	}
 	close(done)
@@ -60,27 +75,51 @@ func child(t testing.TB) {
 			t.Fatalf("thread %d: ptrace gave %v, want EPERM", i, e)
 		}
 	}
-	n, err := checkTasks()
-	if err != nil {
-		t.Fatal(err)
+	if _, _, e := syscall.RawSyscall(syscall.SYS_GETPPID, 0, 0, 0); e != syscall.ENOSYS {
+		t.Fatalf("getppid (outside the table) gave %v, want ENOSYS", e)
 	}
-	fmt.Printf("child ok: %d tasks with Seccomp 2 and NoNewPrivs 1, ptrace EPERM on two threads\n", n)
+	if _, _, e := syscall.RawSyscall(sysClone3, 0, 0, 0); e != syscall.ENOSYS {
+		t.Fatalf("clone3 gave %v, want ENOSYS", e)
+	}
+	denyNamespaceClone(t)
+	fmt.Printf("child ok: ptrace EPERM on two threads, getppid and clone3 ENOSYS, clone(CLONE_NEWUSER) EPERM, %d new threads\n", newThreads(t))
 }
 
-func checkTasks() (int, error) {
-	tasks, err := filepath.Glob(taskStatusGlob)
-	if err != nil || len(tasks) < 3 {
-		return 0, fmt.Errorf("tasks: %d %v", len(tasks), err)
+// denyNamespaceClone asks for a child process in a new user namespace, which an unfiltered
+// kernel gives to any user. If the filter lets it through, the new process leaves at once.
+func denyNamespaceClone(t testing.TB) {
+	pid, _, e := syscall.RawSyscall(syscall.SYS_CLONE, cloneNewUse, 0, 0)
+	if e == 0 && pid == 0 {
+		_, _, _ = syscall.RawSyscall(syscall.SYS_EXIT_GROUP, 0, 0, 0) // the unwanted child
 	}
-	for _, p := range tasks {
-		b, err := os.ReadFile(filepath.Clean(p)) // #nosec G304 -- a status file of this process's own threads
-		if err != nil {
-			return 0, err
-		}
-		s := string(b)
-		if !strings.Contains(s, "\nSeccomp:\t2\n") || !strings.Contains(s, "\nNoNewPrivs:\t1\n") {
-			return 0, fmt.Errorf("%s:\n%s", p, s)
-		}
+	if e == 0 {
+		_, _ = syscall.Wait4(int(pid), nil, 0, nil)
 	}
-	return len(tasks), nil
+	if e != syscall.EPERM {
+		t.Fatalf("clone(CLONE_NEWUSER) gave pid %d, %v; want EPERM", pid, e)
+	}
+}
+
+// newThreads makes the runtime start threads after the filter is on (its clone carries no
+// namespace flag) and returns how many distinct ones ran.
+func newThreads(t testing.TB) int {
+	const want = 4
+	tids := make(chan int, want)
+	hold := make(chan struct{})
+	for i := 0; i < want; i++ {
+		go func() {
+			runtime.LockOSThread()
+			tids <- syscall.Gettid()
+			<-hold // keep the thread, so the next goroutine needs a new one
+		}()
+	}
+	seen := map[int]bool{}
+	for i := 0; i < want; i++ {
+		seen[<-tids] = true
+	}
+	close(hold)
+	if len(seen) != want {
+		t.Fatalf("%d threads after install, want %d", len(seen), want)
+	}
+	return len(seen)
 }

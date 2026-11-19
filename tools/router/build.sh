@@ -6,7 +6,8 @@
 #   router:test     every package's unit tests run under qemu-mips-static (big-endian, soft float)
 #   router:seccomp-trace  nmbd --help, nmbd --version and jailprobe --once under qemu-mips-static -strace
 #   router:seccomp-drift  seccompgen check: allow list = trace after the first seccomp call, generated
-#                   file up to date; seccompgen runtime: runtime group = the toolchain's SYS_ names
+#                   file up to date; seccompgen runtime: runtime group = the toolchain's SYS_ names;
+#                   seccompgen justify: every allowed call listed with its source, none without
 #   router:rootfs   nmbd --version under qemu-mips-static -L <22.03.7 rootfs>   (only with --rootfs)
 #   router:ipk      the .ipk, its manifest and the Packages index, without the OpenWrt SDK
 #   router:version  the image's own opkg orders two generated versions and a release (only with --rootfs)
@@ -145,6 +146,16 @@ step_seccomp_trace() {
 	done
 	qemu-mips-static -strace -D "$NMB_OUT/seccomp-trace-probe.log" "$probe" --once
 	wc -l -- "$NMB_OUT"/seccomp-trace-*.log
+	# The symbol lists seccompgen justify reads: the same two programs with their symbol table
+	# and without inlining, so that every function the linker kept has a name.
+	local pkg name
+	for pkg in nmbd:./cmd/nmbd jailprobe:./tools/router/jailprobe; do
+		name=${pkg%%:*}
+		go build -p "$NMB_GATE_JOBS" -tags router -trimpath -gcflags=all=-l -o "$NMB_OUT/seccomp-syms-$name.bin" "${pkg#*:}"
+		env -u GOOS -u GOARCH -u GOMIPS go tool nm "$NMB_OUT/seccomp-syms-$name.bin" >"$NMB_OUT/seccomp-syms-$name.txt"
+		rm -f -- "$NMB_OUT/seccomp-syms-$name.bin"
+	done
+	wc -l -- "$NMB_OUT"/seccomp-syms-*.txt
 }
 
 step_seccomp_drift() {
@@ -156,6 +167,11 @@ step_seccomp_drift() {
 	env -u GOOS -u GOARCH -u GOMIPS go run ./tools/router/seccompgen runtime -dir internal/sandbox \
 		-asm "$goroot/src/runtime/sys_linux_mipsx.s" \
 		-asm "$goroot/src/internal/runtime/syscall/linux/defs_linux_mipsx.go"
+	env -u GOOS -u GOARCH -u GOMIPS go run ./tools/router/seccompgen justify -dir internal/sandbox \
+		-src "$goroot/src" \
+		-trace "$NMB_OUT/seccomp-trace-help.log" -trace "$NMB_OUT/seccomp-trace-version.log" \
+		-trace "$NMB_OUT/seccomp-trace-probe.log" \
+		-syms "$NMB_OUT/seccomp-syms-nmbd.txt" -syms "$NMB_OUT/seccomp-syms-jailprobe.txt"
 }
 
 step_rootfs() {

@@ -9,6 +9,30 @@ import (
 	"testing"
 )
 
+const sysnumFile = "sysnum_linux_mips.txt"
+
+// sysnumTable reads the committed o32 table (name to number).
+func sysnumTable(t *testing.T) map[string]uint32 {
+	t.Helper()
+	f, err := os.Open(sysnumFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	tbl := map[string]uint32{}
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		if a, b, ok := strings.Cut(sc.Text(), "\t"); ok && !strings.HasPrefix(a, "#") {
+			n, err := strconv.ParseUint(b, 10, 32)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tbl[a] = uint32(n)
+		}
+	}
+	return tbl
+}
+
 // A3-R09: the o32 constants: Go's own SYS_PRCTL, the kernel table, AUDIT_ARCH_MIPS.
 func TestMipsConstants(t *testing.T) {
 	if syscall.SYS_PRCTL != 4192 || prSetNoNewPrivs != 38 {
@@ -17,20 +41,10 @@ func TestMipsConstants(t *testing.T) {
 	if sysSeccomp != 4352 || auditArch != 8 {
 		t.Fatalf("seccomp %d arch %d", sysSeccomp, auditArch)
 	}
-	f, err := os.Open(sysnumFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	tbl := map[string]uint64{}
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		if a, b, ok := strings.Cut(sc.Text(), "\t"); ok && !strings.HasPrefix(a, "#") {
-			tbl[a], _ = strconv.ParseUint(b, 10, 32)
-		}
-	}
-	want := map[string]uint64{"seccomp": sysSeccomp, "prctl": syscall.SYS_PRCTL, "read": syscall.SYS_READ,
-		"write": syscall.SYS_WRITE, "ptrace": syscall.SYS_PTRACE, "execve": syscall.SYS_EXECVE, "exit_group": syscall.SYS_EXIT_GROUP}
+	tbl := sysnumTable(t)
+	want := map[string]uint32{"seccomp": sysSeccomp, "prctl": syscall.SYS_PRCTL, "read": syscall.SYS_READ,
+		"write": syscall.SYS_WRITE, "ptrace": syscall.SYS_PTRACE, "execve": syscall.SYS_EXECVE,
+		"exit_group": syscall.SYS_EXIT_GROUP, "clone": syscall.SYS_CLONE, "clone3": 4435}
 	for n, v := range want {
 		if tbl[n] != v {
 			t.Errorf("%s: table %d, want %d", n, tbl[n], v)
@@ -38,23 +52,91 @@ func TestMipsConstants(t *testing.T) {
 	}
 }
 
-// The filter never allows what brief 4.2 names as denied, and allows the runtime basics.
-func TestMipsListContent(t *testing.T) {
-	in := map[uint32]bool{}
-	for _, n := range allowList() {
-		in[n] = true
+// neverAllowed: calls of the 5.10 table the router's filter must answer EPERM (brief 4.2 and
+// verifier finding M5): no other program, no namespace, no module, no tracing, no mount,
+// no change of owner or mode, no new filter.
+var neverAllowed = []string{
+	"bpf", "setns", "unshare", "ptrace", "mount", "umount2", "pivot_root", "chroot",
+	"init_module", "finit_module", "delete_module", "kexec_load", "execve", "execveat",
+	"process_vm_readv", "process_vm_writev", "perf_event_open", "userfaultfd",
+	"keyctl", "add_key", "request_key", "swapon", "swapoff", "reboot", "open_by_handle_at",
+	"setuid", "setgid", "setreuid", "setregid", "setresuid", "setresgid", "setgroups",
+	"chmod", "fchmod", "fchmodat", "chown", "fchown", "lchown", "fchownat",
+	"seccomp", "fork", "syscall",
+}
+
+// The filter of the router build, run over the calls: M5 (never allowed, EPERM), M3 (clone3
+// ENOSYS, clone only without a namespace flag), M2 (a number outside the table ENOSYS), and
+// the runtime's basics allowed.
+func TestMipsFilter(t *testing.T) {
+	tbl := sysnumTable(t)
+	prog, err := build(filterSpec())
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, n := range []uint32{syscall.SYS_EXECVE, syscall.SYS_MOUNT, syscall.SYS_PTRACE, syscall.SYS_CHROOT,
-		syscall.SYS_SETUID, syscall.SYS_CHMOD, syscall.SYS_CHOWN, syscall.SYS_FCHMOD, syscall.SYS_FCHOWN, sysSeccomp} {
-		if in[uint32(n)] {
-			t.Errorf("%d is allowed", n)
+	answer := func(nr uint32, arg0 uint64) uint32 {
+		return run(t, prog, call{arch: auditArch, nr: nr, args: [seccompArgs]uint64{arg0}})
+	}
+	for _, name := range neverAllowed {
+		nr, ok := tbl[name]
+		if !ok {
+			t.Errorf("%s is not in %s", name, sysnumFile)
+			continue
+		}
+		if got := answer(nr, 0); got != retEPERM {
+			t.Errorf("%s (%d): %#x, want EPERM", name, nr, got)
 		}
 	}
-	for _, n := range []uint32{syscall.SYS_MMAP, syscall.SYS_CLONE, syscall.SYS_FUTEX, syscall.SYS_KILL, syscall.SYS_TGKILL, syscall.SYS_RT_SIGRETURN} {
-		if !in[uint32(n)] {
-			t.Errorf("%d is not allowed", n)
+	if got := answer(tbl["clone3"], 0); got != retENOSYS {
+		t.Errorf("clone3: %#x, want ENOSYS", got)
+	}
+	// 4441 is epoll_pwait2 (5.11), which the runtime tries first; 4017 and 4369 are holes.
+	for _, nr := range []uint32{4441, 4442, 4017, 4369, 0, 3999, 5000, 0xffffffff} {
+		if _, ok := tbl["epoll_pwait2"]; ok {
+			t.Fatal("the table has epoll_pwait2: not the 5.10 table")
+		}
+		if got := answer(nr, 0); got != retENOSYS {
+			t.Errorf("number %d outside the table: %#x, want ENOSYS", nr, got)
+		}
+	}
+	for _, name := range []string{"mmap", "futex", "kill", "tgkill", "rt_sigreturn", "exit_group", "write"} {
+		if got := answer(tbl[name], 0); got != seccompRetAllow {
+			t.Errorf("%s: %#x, want allow", name, got)
+		}
+	}
+	if got := answer(syscall.SYS_CLONE, goThreadFlags); got != seccompRetAllow {
+		t.Errorf("clone as the runtime calls it: %#x", got)
+	}
+	for _, f := range []uint64{syscall.CLONE_NEWNS, syscall.CLONE_NEWUSER, syscall.CLONE_NEWPID, syscall.CLONE_NEWNET,
+		syscall.CLONE_NEWUTS, syscall.CLONE_NEWIPC, syscall.CLONE_NEWCGROUP, syscall.CLONE_NEWTIME} {
+		if got := answer(syscall.SYS_CLONE, f|goThreadFlags); got != retEPERM {
+			t.Errorf("clone with flag %#x: %#x, want EPERM", f, got)
 		}
 	}
 }
 
-const sysnumFile = "sysnum_linux_mips.txt"
+// Every allowed number and every ENOSYS number is one the table has, and the ranges are the table.
+func TestMipsListsInTable(t *testing.T) {
+	have := map[uint32]bool{}
+	for _, nr := range sysnumTable(t) {
+		have[nr] = true
+	}
+	s := filterSpec()
+	for _, nr := range append(append([]uint32{}, s.allow...), s.noSys...) {
+		if !have[nr] {
+			t.Errorf("%d is not in the table", nr)
+		}
+	}
+	n := 0
+	for _, r := range s.known {
+		for nr := r.lo; nr <= r.hi; nr++ {
+			n++
+			if !have[nr] {
+				t.Errorf("range %d-%d holds %d, which the table lacks", r.lo, r.hi, nr)
+			}
+		}
+	}
+	if n != len(have) {
+		t.Errorf("ranges hold %d numbers, the table %d", n, len(have))
+	}
+}

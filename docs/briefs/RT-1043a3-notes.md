@@ -107,3 +107,27 @@ changed to 373 (`router:user`: lines differ); hash-only version (`router:version
 
 `router:docs` caught this part's first `docs/DEVELOPMENT.md` text, which named the forbidden phrase while
 describing the check; the text was reworded.
+
+## Part RT-1043a3-2, narrow round after the verify (2026-11-20)
+
+Verifier findings M1, M2, M3, M5 and the owner's decision B. M4 and M6 are not part of it.
+
+### Differences from the brief, section 5
+
+- **5.2 program, default action:** a number the 5.10 o32 table (`sysnum_linux_mips.txt`) does not have gets
+  `ENOSYS`, as the kernel itself would answer, so that Go's fallbacks run (for example `epoll_pwait2` 4441, which
+  the runtime tries before `epoll_pwait`). A number of the table that is not allowed keeps `EPERM`. `clone3`
+  (4435, in the table) gets `ENOSYS` too (`nosys_linux_mips.txt`): its flags are behind a pointer.
+- **5.1 arguments:** the filter now reads one argument: the flags of `clone` (first argument on o32), low half at
+  offset 20 on big-endian (16 on little-endian; the byte order is taken from the `AUDIT_ARCH` value). Any of
+  `CLONE_NEWNS`, `NEWUSER`, `NEWPID`, `NEWNET`, `NEWUTS`, `NEWIPC`, `NEWCGROUP`, `NEWTIME` gives `EPERM`.
+- **5.3 reserve:** the file has four columns (name, group, source, reason); `seccompgen justify`, run in
+  `router:seccomp-drift`, prints every allowed call with its source (trace, runtime file, syscall file and linked
+  symbol, kernel) and fails on one with none. The group `twin` is gone. Thirteen names of the brief's list had no
+  source and were removed: `clock_gettime64`, `clock_nanosleep`, `clock_nanosleep_time64`, `fstatat64`,
+  `fstatfs64`, `getdents64`, `getegid`, `geteuid`, `getgid`, `getuid`, `getrandom`, `pwrite64`, `readlinkat`
+  (no function that issues them is linked into the router `nmbd` or `jailprobe`, and no trace shows them).
+  `fstat64` and `_llseek` are linked by `jailprobe` only. A package that starts to use one of them adds the line
+  with its source, as RT-1043b must do for the daemon's calls anyway.
+- **A3-R08:** the test no longer reads the `Seccomp` and `NoNewPrivs` lines of the thread status files (owner
+  decision B); the proof on the real kernel is the `EPERM` seen on two threads that existed before the install.
