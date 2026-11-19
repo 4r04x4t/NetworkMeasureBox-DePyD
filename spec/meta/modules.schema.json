@@ -1,0 +1,50 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "$defs": {
+    "module": {
+      "additionalProperties": false,
+      "properties": {
+        "desc": {
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "kind": {
+          "enum": ["component", "platform"],
+          "type": "string"
+        },
+        "module": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "owner": {
+          "type": "string",
+          "x-maxBytes": 16
+        }
+      },
+      "required": ["desc", "kind", "module", "owner"],
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "spec/modules.json: one entry per module, the one name both code trees use for it (roadmap 6B.8 point 5, brief F-07 4.5). No tree path: each tree places a module by its own rule, exceptions in that tree's MODULE_PATHS.tsv (T-MOD-4).",
+  "properties": {
+    "$schema": {
+      "const": "meta/modules.schema.json",
+      "type": "string"
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "modules": {
+      "items": {
+        "$ref": "spec/meta/modules.schema.json#/$defs/module"
+      },
+      "maxItems": 1000,
+      "type": "array",
+      "x-sort-by": "module"
+    }
+  },
+  "required": ["$schema", "format", "modules"],
+  "type": "object"
+}

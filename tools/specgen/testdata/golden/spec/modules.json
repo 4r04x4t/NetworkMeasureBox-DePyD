@@ -1,0 +1,24 @@
+{
+  "$schema": "meta/modules.schema.json",
+  "format": 1,
+  "modules": [
+    {
+      "desc": "the clock: wall, monotonic and boot time (C-05)",
+      "kind": "component",
+      "module": "clock",
+      "owner": "C-05"
+    },
+    {
+      "desc": "the firewall backend",
+      "kind": "platform",
+      "module": "netd/firewall",
+      "owner": "N-02"
+    },
+    {
+      "desc": "outage detection",
+      "kind": "component",
+      "module": "probe/outage",
+      "owner": "M-02"
+    }
+  ]
+}

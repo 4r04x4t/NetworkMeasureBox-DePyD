@@ -1,0 +1,24 @@
+{
+  "$schema": "meta/meta-limits.schema.json",
+  "format": 1,
+  "limits": [
+    {
+      "desc": "longest chain of $ref references between schema files of spec/ (O-F04-703)",
+      "name": "ref_depth",
+      "unit": "count",
+      "value": 8
+    },
+    {
+      "desc": "deepest nesting of arrays and objects in a spec file; the top-level object is 1",
+      "name": "spec_depth",
+      "unit": "count",
+      "value": 32
+    },
+    {
+      "desc": "largest spec file read by the spec tools",
+      "name": "spec_file_max",
+      "unit": "bytes",
+      "value": 1048576
+    }
+  ]
+}

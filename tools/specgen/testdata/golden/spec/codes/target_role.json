@@ -1,0 +1,22 @@
+{
+  "$schema": "meta/codes.schema.json",
+  "format": 1,
+  "owner": "M-01",
+  "values": [
+    {
+      "display": true,
+      "key": "isp_first_hop",
+      "value": "ISP First Hop"
+    },
+    {
+      "display": true,
+      "key": "local_gateway",
+      "value": "Local Gateway"
+    },
+    {
+      "display": true,
+      "key": "public_dns",
+      "value": "Public DNS"
+    }
+  ]
+}

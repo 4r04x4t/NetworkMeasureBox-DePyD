@@ -203,3 +203,4 @@ Waiting: the rest of M, N, R, S, U, P.
   - B3: the "harmless probe" is proven only for the 2014 bootloader.
   Minors: ±1 tests, exit-code pins, metadata parsing (case, duplicate keys, several blocks), -for given twice, check without -for, backup with one partition, a byte near the MAC that can be printed.
   Fix round 1 sent to the implementer, followed by a full gate.
+- 2026-11-19: F-07a narrow-round check PASS: N1 long/short ratio about 1x with 39-77 MB (was 58 s, 7.9 GB); N2 equal to the baseline at 1.5-2.4 s and 19 MB (was 3 min 12 s, 16.7 GB); Match/Allows answers unchanged on 11 planted metas. F-07a accepted and squash-merged (78 files; gate exit 0 at 38be2dd). Citation check: 0 hits, added to the pre-push cleanup. Open: maxTuple padding and item member names escape nolocalcopies; the other items are in notes section 10.

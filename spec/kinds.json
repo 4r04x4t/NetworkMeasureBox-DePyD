@@ -1,0 +1,386 @@
+{
+  "$schema": "meta/kinds.schema.json",
+  "format": 1,
+  "kinds": [
+    {
+      "desc": "the API routes and their answers, the command-line tool and the bot commands that use them (roadmap 6B.8 point 1)",
+      "folders": [
+        {
+          "metas": ["routes", "api-errors", "api-limits", "api-roles", "api-stream", "api-collector"],
+          "names": [
+            "README.md",
+            "routes.json",
+            "errors.json",
+            "limits.json",
+            "roles.json",
+            "stream.json",
+            "collector.json"
+          ],
+          "owner": "F-04e",
+          "path": "spec/api",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "desc": "one input and one output schema per route, in folders per area",
+          "metas": ["schema"],
+          "names": ["*.in.json", "*.out.json"],
+          "owner": "F-04e",
+          "path": "spec/api/schemas",
+          "raw": false,
+          "sub": true
+        },
+        {
+          "desc": "bot commands, named once (brief F-07 section 10, B10)",
+          "metas": ["bot-commands"],
+          "names": ["commands.json"],
+          "owner": "S-11",
+          "path": "spec/bot",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "metas": ["cli-commands", "cli-actions", "cli-screens"],
+          "names": ["commands.json", "actions.json", "screens.json"],
+          "owner": "F-04e",
+          "path": "spec/cli",
+          "raw": false,
+          "sub": false
+        }
+      ],
+      "kind": "api"
+    },
+    {
+      "desc": "the status, verdict and setup codes: one list per file, with the stored value, display flag and key segment (F-04b 3.4)",
+      "folders": [
+        {
+          "metas": ["codes"],
+          "names": ["*.json"],
+          "owner": "F-04b",
+          "path": "spec/codes",
+          "raw": false,
+          "sub": false
+        }
+      ],
+      "kind": "codes"
+    },
+    {
+      "desc": "the configuration keys and their checks (F-04a)",
+      "folders": [
+        {
+          "metas": ["config-keys", "config-rules", "schema"],
+          "names": ["*.json", "*.md"],
+          "owner": "F-04a",
+          "path": "spec/config",
+          "raw": false,
+          "sub": false
+        }
+      ],
+      "kind": "config"
+    },
+    {
+      "desc": "the country data: the format and meta-schemas in spec/countries, the files in the shared root data/countries (brief F-07 4.11)",
+      "folders": [
+        {
+          "metas": ["countries"],
+          "names": ["README.md", "*.json"],
+          "owner": "C-10",
+          "path": "data/countries",
+          "raw": false,
+          "sub": true
+        },
+        {
+          "metas": [],
+          "names": ["*.md"],
+          "owner": "C-10",
+          "path": "spec/countries",
+          "raw": false,
+          "sub": false
+        }
+      ],
+      "kind": "countries"
+    },
+    {
+      "desc": "the column codes of the machine CSVs (R-02)",
+      "folders": [
+        {
+          "metas": ["csv-columns"],
+          "names": ["*.json", "*.md"],
+          "owner": "R-02",
+          "path": "spec/csv",
+          "raw": false,
+          "sub": false
+        }
+      ],
+      "kind": "csv"
+    },
+    {
+      "desc": "the one spec form itself: its rules, the shared named types and the meta-schema of every kind (F-04.md 1.1-1.7)",
+      "folders": [
+        {
+          "metas": ["schema"],
+          "names": ["README.md", "format.md", "types.json", "types.md"],
+          "owner": "F-04",
+          "path": "spec",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "desc": "one meta-schema per kind of spec file, each in the restricted subset",
+          "metas": ["schema"],
+          "names": ["*.schema.json"],
+          "owner": "F-04",
+          "path": "spec/meta",
+          "raw": false,
+          "sub": false
+        }
+      ],
+      "kind": "form"
+    },
+    {
+      "desc": "the database schema and the file formats: database, backup, ring buffer, events, log, crash, audit, status, files, IPC, version text (F-04b, F-04c, C-05)",
+      "folders": [
+        {
+          "metas": ["schema"],
+          "names": ["*.json", "*.md"],
+          "owner": "F-04c",
+          "path": "spec/audit",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "metas": ["schema"],
+          "names": ["*.json", "*.md"],
+          "owner": "F-04b",
+          "path": "spec/backup",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "metas": ["schema"],
+          "names": ["*.json", "*.md"],
+          "owner": "F-04c",
+          "path": "spec/crash",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "metas": ["db-columns", "kv", "retention", "db-pragmas", "db-seed", "db-bridge"],
+          "names": ["*.json", "*.md", "*.sql"],
+          "owner": "F-04b",
+          "path": "spec/db",
+          "raw": false,
+          "sub": true
+        },
+        {
+          "metas": ["schema", "event-kinds", "own-action-kinds"],
+          "names": ["*.json", "*.md"],
+          "owner": "F-04c",
+          "path": "spec/events",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "metas": ["schema", "file-registry"],
+          "names": ["*.json", "*.md"],
+          "owner": "F-04c",
+          "path": "spec/files",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "metas": ["schema", "ipc-verbs"],
+          "names": ["*.json", "*.md"],
+          "owner": "F-04c",
+          "path": "spec/ipc",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "metas": ["schema"],
+          "names": ["*.json", "*.md"],
+          "owner": "F-04c",
+          "path": "spec/log",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "desc": "reserved for X2-01",
+          "metas": [],
+          "names": ["*.md"],
+          "owner": "F-04b",
+          "path": "spec/ring",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "metas": ["schema"],
+          "names": ["*.json", "*.md"],
+          "owner": "F-04c",
+          "path": "spec/status",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "metas": [],
+          "names": ["*.md"],
+          "owner": "C-05",
+          "path": "spec/version",
+          "raw": false,
+          "sub": false
+        }
+      ],
+      "kind": "formats"
+    },
+    {
+      "desc": "the size and time limits that tools and code read as named values; the other limits of a contract live in its own files",
+      "folders": [
+        {
+          "metas": ["api-limits"],
+          "names": ["limits.json"],
+          "owner": "F-04e",
+          "path": "spec/api",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "metas": [],
+          "names": ["limits.json"],
+          "owner": "F-04c",
+          "path": "spec/events",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "metas": [],
+          "names": ["limits.json"],
+          "owner": "F-04c",
+          "path": "spec/log",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "desc": "the limits of the spec form: ref_depth, spec_depth, spec_file_max",
+          "metas": ["meta-limits"],
+          "names": ["limits.json"],
+          "owner": "F-07",
+          "path": "spec/meta",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "metas": [],
+          "names": ["limits.json"],
+          "owner": "F-07",
+          "path": "spec/proto",
+          "raw": false,
+          "sub": true
+        },
+        {
+          "metas": ["vector-limits"],
+          "names": ["limits.json"],
+          "owner": "F-07",
+          "path": "spec/vectors",
+          "raw": false,
+          "sub": false
+        }
+      ],
+      "kind": "limits"
+    },
+    {
+      "desc": "the platform interface: operations, backends, tools, paths, privileged actions and capabilities (F-04d)",
+      "folders": [
+        {
+          "metas": ["platform-ops", "platform-backends", "privileged-actions", "capabilities"],
+          "names": ["*.json", "*.md"],
+          "owner": "F-04d",
+          "path": "spec/platform",
+          "raw": false,
+          "sub": true
+        }
+      ],
+      "kind": "platform"
+    },
+    {
+      "desc": "the protocol details of every engine and parser, one folder per protocol (brief F-07 section 10, B1)",
+      "folders": [
+        {
+          "metas": ["proto-constants"],
+          "names": ["README.md", "constants.json"],
+          "owner": "F-07",
+          "path": "spec/proto",
+          "raw": false,
+          "sub": true
+        }
+      ],
+      "kind": "protocols"
+    },
+    {
+      "desc": "the registries both code trees share: kinds, modules, features, parity per target, fuzz targets and their corpus indexes (brief F-07 4.5, 4.9, 4.12)",
+      "folders": [
+        {
+          "metas": ["kinds", "modules", "features", "fuzz"],
+          "names": ["kinds.json", "modules.json", "features.json", "fuzz.json"],
+          "owner": "F-07",
+          "path": "spec",
+          "raw": false,
+          "sub": false
+        },
+        {
+          "metas": ["corpus-index"],
+          "names": ["README.md", "INDEX.json"],
+          "owner": "F-07",
+          "path": "spec/corpus",
+          "raw": false,
+          "sub": true
+        },
+        {
+          "metas": ["parity"],
+          "names": ["*.json"],
+          "owner": "F-07",
+          "path": "spec/parity",
+          "raw": false,
+          "sub": false
+        }
+      ],
+      "kind": "registries"
+    },
+    {
+      "desc": "the texts in all languages: catalog, language files, formats and checks (F-04f)",
+      "folders": [
+        {
+          "metas": ["text-catalog", "text-values", "languages"],
+          "names": ["*.json", "*.md"],
+          "owner": "F-04f",
+          "path": "spec/texts",
+          "raw": false,
+          "sub": true
+        }
+      ],
+      "kind": "texts"
+    },
+    {
+      "desc": "the conformance vectors both code bases run, and the shared fuzz corpora (roadmap 6B.8 points 2 and 4)",
+      "folders": [
+        {
+          "desc": "raw corpus files, one input per file (brief F-07 4.9)",
+          "metas": [],
+          "names": ["*"],
+          "owner": "F-07",
+          "path": "spec/corpus",
+          "raw": true,
+          "sub": true
+        },
+        {
+          "metas": ["vector", "vector-ops", "vector-areas", "vector-fixtures", "vector-compare"],
+          "names": ["README.md", "*.json", "*.md"],
+          "owner": "F-07",
+          "path": "spec/vectors",
+          "raw": false,
+          "sub": true
+        }
+      ],
+      "kind": "vectors"
+    }
+  ]
+}

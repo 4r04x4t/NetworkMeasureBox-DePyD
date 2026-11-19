@@ -1,0 +1,226 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "meta",
+  "desc": "x-any only in the meta-schemas vector and schema, and no free value by another way (F-04.md 1.4, O-F04-661)",
+  "format": 1,
+  "op": "check",
+  "vectors": [
+    {
+      "desc": "x-any in an API input schema is refused",
+      "expect": {
+        "output": {
+          "codes": [
+            "x_any_scope"
+          ]
+        }
+      },
+      "id": "meta.check.x-any-in-an-input-schema",
+      "input": {
+        "files": [
+          {
+            "path": "spec/api/schemas/net/net.dns.test.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"host\": {\"x-any\": true}}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "x-any in an API output schema is refused",
+      "expect": {
+        "output": {
+          "codes": [
+            "x_any_scope"
+          ]
+        }
+      },
+      "id": "meta.check.x-any-in-an-output-schema",
+      "input": {
+        "files": [
+          {
+            "path": "spec/api/schemas/net/net.dns.test.out.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"answer\": {\"x-any\": true}}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "x-any in a meta-schema other than vector and schema is refused",
+      "expect": {
+        "output": {
+          "codes": [
+            "x_any_scope"
+          ]
+        }
+      },
+      "id": "meta.check.x-any-in-another-meta-schema",
+      "input": {
+        "files": [
+          {
+            "path": "spec/meta/csv-columns.schema.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"$schema\": {\"type\": \"string\"}, \"free\": {\"x-any\": true}}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "x-any in the vector meta-schema is accepted",
+      "expect": {
+        "output": {
+          "codes": []
+        }
+      },
+      "id": "meta.check.x-any-in-the-vector-meta-schema",
+      "input": {
+        "files": [
+          {
+            "path": "spec/meta/vector.schema.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"$schema\": {\"type\": \"string\"}, \"body\": {\"x-any\": true}}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "an empty or annotation-only schema accepts any value: refused like x-any (review round 1)",
+      "expect": {
+        "output": {
+          "codes": [
+            "schema_type"
+          ]
+        }
+      },
+      "id": "meta.check.schema-without-type-in-an-input-schema",
+      "input": {
+        "files": [
+          {
+            "path": "spec/api/schemas/net/net.dns.test.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"body\": {}, \"host\": {\"description\": \"anything at all\"}}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "an array schema without items accepts any item: refused (review round 1)",
+      "expect": {
+        "output": {
+          "codes": [
+            "schema_array_form"
+          ]
+        }
+      },
+      "id": "meta.check.array-without-items-in-an-input-schema",
+      "input": {
+        "files": [
+          {
+            "path": "spec/api/schemas/net/net.dns.test.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"list\": {\"type\": \"array\", \"maxItems\": 4}}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "a $ref into the schema meta-schema brings its free values along: refused at the reference, and a data file of that meta-schema holding one is refused too (review round 1)",
+      "expect": {
+        "output": {
+          "codes": [
+            "value_type",
+            "x_any_scope"
+          ]
+        }
+      },
+      "id": "meta.check.ref-to-the-schema-meta-schema-from-another-meta-schema",
+      "input": {
+        "files": [
+          {
+            "path": "spec/meta/csv-columns.schema.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"$schema\": {\"type\": \"string\"}, \"s\": {\"$ref\": \"spec/meta/schema.schema.json#/$defs/schema\"}}}\n"
+          },
+          {
+            "path": "spec/csv/columns.json",
+            "text": "{\"$schema\": \"meta/csv-columns.schema.json\", \"s\": {\"const\": {\"free\": [1, {\"nested\": \"anything\"}]}, \"type\": \"object\", \"additionalProperties\": false}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "the vector meta-schema may refer to the schema meta-schema: both are in the x-any scope",
+      "expect": {
+        "output": {
+          "codes": []
+        }
+      },
+      "id": "meta.check.ref-to-the-schema-meta-schema-from-the-vector-meta-schema",
+      "input": {
+        "files": [
+          {
+            "path": "spec/meta/vector.schema.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"$schema\": {\"type\": \"string\"}, \"s\": {\"$ref\": \"spec/meta/schema.schema.json#/$defs/schema\"}}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    }
+  ]
+}

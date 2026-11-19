@@ -1,0 +1,129 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "meta",
+  "desc": "a chain of $ref is at most ref_depth (8) references (O-F04-703)",
+  "format": 1,
+  "op": "check",
+  "vectors": [
+    {
+      "desc": "a chain of 8 references is accepted",
+      "expect": {
+        "output": {
+          "codes": []
+        }
+      },
+      "id": "meta.check.ref-chain-of-8",
+      "input": {
+        "files": [
+          {
+            "path": "spec/api/schemas/c/f0.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f1.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f1.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f2.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f2.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f3.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f3.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f4.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f4.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f5.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f5.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f6.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f6.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f7.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f7.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f8.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f8.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"integer\"}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "a chain of 9 references is refused",
+      "expect": {
+        "output": {
+          "codes": [
+            "schema_ref_depth"
+          ]
+        }
+      },
+      "id": "meta.check.ref-chain-of-9",
+      "input": {
+        "files": [
+          {
+            "path": "spec/api/schemas/c/f0.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f1.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f1.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f2.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f2.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f3.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f3.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f4.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f4.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f5.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f5.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f6.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f6.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f7.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f7.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f8.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f8.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$ref\": \"spec/api/schemas/c/f9.in.json\"}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/f9.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"integer\"}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    }
+  ]
+}

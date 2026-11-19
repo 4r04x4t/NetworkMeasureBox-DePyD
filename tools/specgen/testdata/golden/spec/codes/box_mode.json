@@ -1,0 +1,20 @@
+{
+  "$schema": "meta/codes.schema.json",
+  "format": 1,
+  "owner": "C-11",
+  "values": [
+    {
+      "desc": "for auto, the resolved mode is stored",
+      "display": true,
+      "value": "mode_a"
+    },
+    {
+      "display": true,
+      "value": "mode_b"
+    },
+    {
+      "display": true,
+      "value": "standalone"
+    }
+  ]
+}

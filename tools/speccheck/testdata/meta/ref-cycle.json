@@ -1,0 +1,87 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "meta",
+  "desc": "no $ref cycle between schema files (O-F04-703)",
+  "format": 1,
+  "op": "check",
+  "vectors": [
+    {
+      "desc": "two schema files that refer to each other are refused",
+      "expect": {
+        "output": {
+          "codes": [
+            "schema_ref_cycle"
+          ]
+        }
+      },
+      "id": "meta.check.ref-cycle-of-two-files",
+      "input": {
+        "files": [
+          {
+            "path": "spec/api/schemas/c/a.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"b\": {\"$ref\": \"spec/api/schemas/c/b.in.json\"}}}\n"
+          },
+          {
+            "path": "spec/api/schemas/c/b.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"array\", \"maxItems\": 4, \"items\": {\"$ref\": \"spec/api/schemas/c/a.in.json\"}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "a data schema that refers to itself is refused",
+      "expect": {
+        "output": {
+          "codes": [
+            "schema_ref_cycle"
+          ]
+        }
+      },
+      "id": "meta.check.ref-to-itself",
+      "input": {
+        "files": [
+          {
+            "path": "spec/api/schemas/c/a.in.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$defs\": {\"node\": {\"type\": \"array\", \"maxItems\": 4, \"items\": {\"$ref\": \"spec/api/schemas/c/a.in.json#/$defs/node\"}}}, \"$ref\": \"spec/api/schemas/c/a.in.json#/$defs/node\"}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "the schema meta-schema's references to itself are the one cycle allowed: the repository's spec/meta alone passes",
+      "expect": {
+        "output": {
+          "codes": []
+        }
+      },
+      "id": "meta.check.schema-meta-schema-refers-to-itself",
+      "input": {
+        "files": []
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    }
+  ]
+}

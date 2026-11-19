@@ -1,0 +1,96 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "$defs": {
+    "folder": {
+      "additionalProperties": false,
+      "properties": {
+        "desc": {
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "metas": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 64
+          },
+          "maxItems": 64,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "names": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 64
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "owner": {
+          "type": "string",
+          "x-maxBytes": 16
+        },
+        "path": {
+          "type": "string",
+          "x-maxBytes": 128
+        },
+        "raw": {
+          "type": "boolean"
+        },
+        "sub": {
+          "type": "boolean"
+        }
+      },
+      "required": ["metas", "names", "owner", "path", "raw", "sub"],
+      "type": "object"
+    },
+    "kind": {
+      "additionalProperties": false,
+      "properties": {
+        "desc": {
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "folders": {
+          "items": {
+            "$ref": "spec/meta/kinds.schema.json#/$defs/folder"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array",
+          "x-sort-by": "path"
+        },
+        "kind": {
+          "type": "string",
+          "x-maxBytes": 32
+        }
+      },
+      "required": ["desc", "folders", "kind"],
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "spec/kinds.json: the kinds of spec file (roadmap 6B.8 point 1: what the box does, kept once) and of the files that make the specification executable, each with the folders its files live in, the meta-schemas those files may name and the package that owns the folder (brief F-07 4.6 and 4.11, section 10 B1; T-KIND-1, T-KIND-2). A name pattern is a file name, or * followed by the end of a name (*.json), or * alone; sub: true takes the files of every folder below the path too; raw: true marks files that are content under test (fixtures, corpus files), which no spec tool parses.",
+  "properties": {
+    "$schema": {
+      "const": "meta/kinds.schema.json",
+      "type": "string"
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "kinds": {
+      "items": {
+        "$ref": "spec/meta/kinds.schema.json#/$defs/kind"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "type": "array",
+      "x-sort-by": "kind"
+    }
+  },
+  "required": ["$schema", "format", "kinds"],
+  "type": "object"
+}

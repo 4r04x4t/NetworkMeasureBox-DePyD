@@ -1,0 +1,182 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "meta",
+  "desc": "the map form of F-04.md 1.4 (O-F04-661): x-keys and x-maxMembers",
+  "format": 1,
+  "op": "check",
+  "vectors": [
+    {
+      "desc": "a map with x-keys and x-maxMembers, keys inside the rule and the limit",
+      "expect": {
+        "output": {
+          "codes": []
+        }
+      },
+      "id": "meta.check.map-form-accepted",
+      "input": {
+        "files": [
+          {
+            "path": "spec/csv/columns.json",
+            "text": "{\"$schema\": \"meta/csv-columns.schema.json\", \"entries\": {\"rx_bytes\": 1, \"tx_bytes\": 2}}\n"
+          },
+          {
+            "path": "spec/meta/csv-columns.schema.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"required\": [\"$schema\", \"entries\"], \"properties\": {\"$schema\": {\"type\": \"string\", \"const\": \"meta/csv-columns.schema.json\"}, \"entries\": {\"type\": \"object\", \"additionalProperties\": {\"type\": \"integer\"}, \"x-maxMembers\": 2, \"x-keys\": \"member_name\"}}}\n"
+          },
+          {
+            "path": "spec/types.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$defs\": {\"member_name\": {\"type\": \"string\", \"x-format\": \"member_name\", \"x-maxBytes\": 64}}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "a key outside the x-keys rule (member_name) is refused",
+      "expect": {
+        "output": {
+          "codes": [
+            "value_keys"
+          ]
+        }
+      },
+      "id": "meta.check.map-form-key-outside-rule",
+      "input": {
+        "files": [
+          {
+            "path": "spec/csv/columns.json",
+            "text": "{\"$schema\": \"meta/csv-columns.schema.json\", \"entries\": {\"1st\": 1}}\n"
+          },
+          {
+            "path": "spec/meta/csv-columns.schema.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"required\": [\"$schema\", \"entries\"], \"properties\": {\"$schema\": {\"type\": \"string\", \"const\": \"meta/csv-columns.schema.json\"}, \"entries\": {\"type\": \"object\", \"additionalProperties\": {\"type\": \"integer\"}, \"x-maxMembers\": 2, \"x-keys\": \"member_name\"}}}\n"
+          },
+          {
+            "path": "spec/types.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$defs\": {\"member_name\": {\"type\": \"string\", \"x-format\": \"member_name\", \"x-maxBytes\": 64}}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "a member over x-maxMembers is refused",
+      "expect": {
+        "output": {
+          "codes": [
+            "value_max_members"
+          ]
+        }
+      },
+      "id": "meta.check.map-form-over-limit",
+      "input": {
+        "files": [
+          {
+            "path": "spec/csv/columns.json",
+            "text": "{\"$schema\": \"meta/csv-columns.schema.json\", \"entries\": {\"a\": 1, \"b\": 2, \"c\": 3}}\n"
+          },
+          {
+            "path": "spec/meta/csv-columns.schema.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"required\": [\"$schema\", \"entries\"], \"properties\": {\"$schema\": {\"type\": \"string\", \"const\": \"meta/csv-columns.schema.json\"}, \"entries\": {\"type\": \"object\", \"additionalProperties\": {\"type\": \"integer\"}, \"x-maxMembers\": 2, \"x-keys\": \"member_name\"}}}\n"
+          },
+          {
+            "path": "spec/types.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$defs\": {\"member_name\": {\"type\": \"string\", \"x-format\": \"member_name\", \"x-maxBytes\": 64}}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "a map form without x-keys is refused by speccheck",
+      "expect": {
+        "output": {
+          "codes": [
+            "map_form"
+          ]
+        }
+      },
+      "id": "meta.check.map-form-without-x-keys",
+      "input": {
+        "files": [
+          {
+            "path": "spec/csv/columns.json",
+            "text": "{\"$schema\": \"meta/csv-columns.schema.json\", \"entries\": {\"a\": 1}}\n"
+          },
+          {
+            "path": "spec/meta/csv-columns.schema.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"required\": [\"$schema\", \"entries\"], \"properties\": {\"$schema\": {\"type\": \"string\", \"const\": \"meta/csv-columns.schema.json\"}, \"entries\": {\"type\": \"object\", \"additionalProperties\": {\"type\": \"integer\"}, \"x-maxMembers\": 2}}}\n"
+          },
+          {
+            "path": "spec/types.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$defs\": {\"member_name\": {\"type\": \"string\", \"x-format\": \"member_name\", \"x-maxBytes\": 64}}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    },
+    {
+      "desc": "a map form without x-maxMembers is refused by speccheck",
+      "expect": {
+        "output": {
+          "codes": [
+            "map_form"
+          ]
+        }
+      },
+      "id": "meta.check.map-form-without-x-max-members",
+      "input": {
+        "files": [
+          {
+            "path": "spec/csv/columns.json",
+            "text": "{\"$schema\": \"meta/csv-columns.schema.json\", \"entries\": {\"a\": 1}}\n"
+          },
+          {
+            "path": "spec/meta/csv-columns.schema.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"type\": \"object\", \"additionalProperties\": false, \"properties\": {\"$schema\": {\"type\": \"string\"}, \"entries\": {\"type\": \"object\", \"additionalProperties\": {\"type\": \"integer\"}, \"x-keys\": \"member_name\"}}}\n"
+          },
+          {
+            "path": "spec/types.json",
+            "text": "{\"$schema\": \"meta/schema.schema.json\", \"$defs\": {\"member_name\": {\"type\": \"string\", \"x-format\": \"member_name\", \"x-maxBytes\": 64}}}\n"
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-13",
+        "by": "F-07a",
+        "source": "written"
+      },
+      "req": [
+        "REQ-RM-1397"
+      ]
+    }
+  ]
+}
