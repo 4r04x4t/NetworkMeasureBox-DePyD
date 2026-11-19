@@ -279,3 +279,4 @@ Waiting: the rest of M, N, R, S, U, P.
   - plant gaps: a stub that clears the bit but exits 4; a re-read skipped; the time limit not enforced;
   - risk: a 300 s fsck inside procd's hotplug path can delay other events.
   Last fix sent (detached repair worker with procd hotplug behaviour cited, exact polling, the plants, the ib-clean scan roots). The orchestrator checks it directly, because it is brief text only.
+- 2026-11-19: RT-1043a3 brief last fix (c7157cc) checked by the orchestrator. procd plug/hotplug.c runs hotplug commands one at a time (queue_proc.pending, fork, queue_proc_cb) and has only button and last-event timers; busybox has start-stop-daemon and flock, not setsid or timeout. Brief ACCEPTED and squash-merged (docs/briefs/RT-1043a3.md; 0 citation hits; scan:tree running). Code starts as split in brief section 15: RT-1043a3-1 (init script and package), then a3-2 (sandbox), then a3-3 (image recipe, needs the ImageBuilder, now on the PC).
