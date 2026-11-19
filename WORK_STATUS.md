@@ -215,3 +215,11 @@ Waiting: the rest of M, N, R, S, U, P.
 - 2026-11-19: OWNER DECISIONS on flashing the TL-WR1043ND v1:
   (1) "TFTP way back tried" (brief RT-1043 8.3 c) means the harmless probe: a TFTP server with an empty folder at the recovery server address, reset held at power-on, the read request watched; nothing is written.
   (2) No flash without recovery. If the probe shows no TFTP request from this unit's bootloader, RT-1043f does not happen until another way back exists (for example a 3.3 V serial adapter). This is a hard gate on RT-1043f, together with the full mtd backup, flashcheck acceptance and the hand-read device page.
+- 2026-11-19: RT-1043a3 brief written at 1b877c8 on pkg/RT-1043a3-brief (38 requirements). Key designs:
+  - jail with no namespace options;
+  - seccomp installed by nmbd itself with a generated list (internal/sandbox, std syscall; golang.org/x/sys is not in go.mod);
+  - image-only route with an ordered version and a verify step;
+  - respawn 3600 30 0; procd limits; nmbd writes its own oom_score_adj;
+  - minimal image with about 0.98 MB xz removed (LuCI, ppp, dnsmasq, odhcpd, opkg, USB) and an overlay of about 2.49 MiB (estimate);
+  - identity: hostname nmb and /etc/nmb-release.
+  Proposed split into a3-1, a3-2 and a3-3. Independent brief review has started. Owner questions Q-A3-1 to Q-A3-9 are open: seccomp on all builds or the router only; router GUI; default network; dnsmasq; first access by ssh key; least overlay; wpad without wolfSSL; USB and WireGuard.
