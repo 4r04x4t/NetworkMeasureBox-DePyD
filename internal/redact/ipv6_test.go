@@ -72,3 +72,19 @@ func TestAutomatonSizeAtLimits(t *testing.T) {
 		t.Errorf("automaton of %d bytes over 8 MiB", size)
 	}
 }
+
+// An embedded IPv4 octet with a leading zero is refused, as net/netip refuses it (fuzz input
+// "::00.0.0.0", testdata/fuzz/FuzzAddrParsers/58ecaacc2d61cf0a).
+func TestParseIPv6RefusesLeadingZeroIPv4Octet(t *testing.T) {
+	for _, s := range []string{"::00.0.0.0", "::ffff:192.0.2.01", "2001:db8::0.010.0.1"} {
+		if _, ok := parseIPv6([]byte(s)); ok {
+			t.Errorf("parseIPv6 %q accepted; net/netip refuses an octet with a leading zero", s)
+		}
+	}
+	for _, s := range []string{"::0.0.0.0", "::ffff:192.0.2.10", "2001:db8::100.0.0.1"} {
+		got, ok := parseIPv6([]byte(s))
+		if want := netip.MustParseAddr(s); !ok || netip.AddrFrom16(got) != want {
+			t.Errorf("parseIPv6 %q: %v %v, want %v", s, got, ok, want)
+		}
+	}
+}
