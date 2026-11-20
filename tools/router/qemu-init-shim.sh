@@ -8,12 +8,36 @@
 # the real checks on it, [ -L ] and ls -ld, never look at the PC's own /tmp); NMB_SHIM_ROOTUSER
 # replaces ROOTUSER (the name that must own an existing run root: the runner's own user, so that a
 # fixture folder can stand for root's; package RT-1043b1); NMB_SHIM_ETC replaces ETCDIR (a folder
-# with passwd and group fixtures; package RT-1043a3).
+# with passwd and group fixtures; package RT-1043a3); NMB_SHIM_PATH (needed) becomes PATH: the
+# runner's folder of launchers for the applets of the rootfs's own busybox, so that ls, awk and
+# every other tool the script calls is the router's and none is the PC's; NMB_SHIM_PLANT_LINK,
+# when set, makes the first mkdir leave a symlink to that folder at its path (what the script's
+# second symlink check is for: something that is at the path after the folder was "made").
+#
+#
+# The shim's own lines run in strict mode; the init script does not: /etc/rc.common runs
+# start_service without "set -e", and so does this file from the line that reads the script on.
+# A step of start_service that fails without "|| return 1" does not stop the real script, and
+# procd then starts the instance all the same; under "set -e" the shim would stop there and hide
+# it (verifier finding 11 of RT-1043b1). The exit code is start_service's own; what counts on a
+# router is whether the instance was opened, and the runner checks the record for that.
 # busybox ash of OpenWrt 22.03.7 has pipefail (the self-test runs this file in bash).
 set -euo pipefail
 [ "$#" -eq 1 ] || { echo 'usage: qemu-init-shim.sh INITSCRIPT' >&2; exit 2; }
+[ -n "${NMB_SHIM_PATH:-}" ] || { echo 'qemu-init-shim.sh: NMB_SHIM_PATH is not set' >&2; exit 2; }
+PATH=$NMB_SHIM_PATH
 rec() { printf '%s\n' "$*"; }
-mkdir() { rec "mkdir $*"; }
+shim_planted=''
+mkdir() {
+	rec "mkdir $*"
+	if [ -z "${NMB_SHIM_PLANT_LINK:-}" ] || [ -n "$shim_planted" ]; then
+		return 0
+	fi
+	shim_planted=1
+	# the last argument is the path
+	for shim_path in "$@"; do :; done
+	ln -s "$NMB_SHIM_PLANT_LINK" "$shim_path"
+}
 chown() { rec "chown $*"; }
 chmod() { rec "chmod $*"; }
 procd_open_instance() { rec "procd_open_instance${1:+ $*}"; }
@@ -23,8 +47,10 @@ procd_append_param() { rec "procd_append_param $*"; }
 procd_add_jail() { rec "procd_add_jail $*"; }
 procd_add_jail_mount() { rec "procd_add_jail_mount $*"; }
 procd_add_jail_mount_rw() { rec "procd_add_jail_mount_rw $*"; }
+# From here on as rc.common runs it: no strict mode.
+set +euo pipefail
 # shellcheck disable=SC1090 # the init script under test is given at run time
-. "$1"
+. "$1" || exit 2
 # shellcheck disable=SC2034 # read by the sourced init script
 [ -z "${NMB_SHIM_RUNDIR:-}" ] || RUNROOT=$NMB_SHIM_RUNDIR
 # shellcheck disable=SC2034 # read by the sourced init script

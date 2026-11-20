@@ -26,9 +26,11 @@ func markerCases() []markerCase {
 	run := func(boot, tail string) string {
 		return `{"format":"nmb-run/1","boot":"` + boot + `","pid":7,"started_ts":1795168000000` + tail + `}`
 	}
-	starts := func(boot string, n, unclean string) string {
-		return `{"format":"nmb-starts/1","boot":"` + boot + `","starts":` + n + `,"unclean":` + unclean + `}`
+	// The counters name the start that counted last: the one of the run marker above.
+	startsOf := func(boot string, n, unclean, pid string) string {
+		return `{"format":"nmb-starts/1","boot":"` + boot + `","starts":` + n + `,"unclean":` + unclean + `,"pid":` + pid + `,"started_ts":1795168000000}`
 	}
+	starts := func(boot string, n, unclean string) string { return startsOf(boot, n, unclean, "7") }
 	clean := `,"stopped_ts":1795168001000,"stop":"clean"`
 	return []markerCase{
 		{"no marker", "", "", "unknown", 1, 0},
@@ -43,6 +45,9 @@ func markerCases() []markerCase {
 		{"run marker with another stop word", run(boot, `,"stop":"crash"`), starts(boot, "2", "0"), "unknown", 3, 1},
 		{"run marker with a duplicate member", run(boot, clean+`,"stop":"clean"`), starts(boot, "2", "0"), "unknown", 3, 1},
 		{"run marker oversized", run(boot, clean) + strings.Repeat(" ", markerMaxBytes), starts(boot, "2", "0"), "unknown", 3, 1},
+		{"clean marker of an older run than the counted one", run(boot, clean), startsOf(boot, "4", "1", "8"), "unknown", 5, 2},
+		{"counters that name no start", run(boot, clean), `{"format":"nmb-starts/1","boot":"` + boot + `","starts":4,"unclean":1}`, "unknown", 5, 2},
+		{"counters of a start without a boot id", run(boot, clean), `{"format":"nmb-starts/1"}`, "clean", 1, 0},
 		{"counters damaged", run(boot, clean), `not json`, "clean", 1, 0},
 		{"counters with more unclean runs than starts", run(boot, clean), starts(boot, "2", "2"), "clean", 1, 0},
 		{"counters with a float", run(boot, clean), starts(boot, "2.5", "0"), "clean", 1, 0},
@@ -261,8 +266,8 @@ func writeFailureCase(t *testing.T, call string, errno syscall.Errno) {
 			files = append(files, values(t, l)["file"])
 		}
 	}
-	if !reflect.DeepEqual(files, []any{"run", "starts", "run"}) {
-		t.Errorf("%s: run_write_failed lines for %v, want run, starts, run", name, files)
+	if !reflect.DeepEqual(files, []any{"starts", "run", "run"}) {
+		t.Errorf("%s: run_write_failed lines for %v, want starts, run, run", name, files)
 	}
 	if got := values(t, lineOf(t, b.lines(), "component_stop"))["write_failures"]; got != float64(3) {
 		t.Errorf("%s: write_failures %v", name, got)

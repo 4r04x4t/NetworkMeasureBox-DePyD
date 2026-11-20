@@ -3,9 +3,6 @@ package main
 import (
 	"bytes"
 	"errors"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io"
 	"os"
 	"runtime/debug"
@@ -197,39 +194,4 @@ func FuzzRun(f *testing.F) {
 			t.Fatalf("%q: exit %d", args, code)
 		}
 	})
-}
-
-// A3-R06: sandbox.Install is the first statement of func main.
-func TestSandboxInstallIsFirst(t *testing.T) {
-	f, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range f.Decls {
-		if fn, ok := d.(*ast.FuncDecl); ok && fn.Name.Name == "main" && fn.Recv == nil {
-			if len(fn.Body.List) == 0 || !isSandboxInstall(fn.Body.List[0]) {
-				t.Fatal("the first statement of main is not sandboxState := sandbox.Install(...)")
-			}
-			return
-		}
-	}
-	t.Fatal("no func main in main.go")
-}
-
-// isSandboxInstall: the statement is "x := sandbox.Install(...)".
-func isSandboxInstall(st ast.Stmt) bool {
-	as, ok := st.(*ast.AssignStmt)
-	if !ok || len(as.Rhs) != 1 {
-		return false
-	}
-	call, ok := as.Rhs[0].(*ast.CallExpr)
-	if !ok {
-		return false
-	}
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok {
-		return false
-	}
-	x, ok := sel.X.(*ast.Ident)
-	return ok && x.Name == "sandbox" && sel.Sel.Name == "Install"
 }

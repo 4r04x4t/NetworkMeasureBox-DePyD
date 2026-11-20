@@ -7,6 +7,7 @@ import (
 	"io"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"nmb/internal/clock"
 	"nmb/internal/redact"
@@ -36,6 +37,12 @@ const (
 	MaxLineBytes = 512
 	// repeatWindow: the same event and values within it are counted, not written (F-04c 3.6.1).
 	repeatWindow = 60 * time.Second
+	// maxLinesPerMinute caps all lines together, whatever their values: at most this many in
+	// rateWindow, the rest counted and named in one log_dropped line when lines flow again.
+	// 30 lines of MaxLineBytes are 15 KiB a minute at the very most; the size of the system
+	// log's ring on the router was not read (guest step system:log, sub-package b3).
+	maxLinesPerMinute = 30
+	rateWindow        = time.Minute
 	// maxRepeatKeys bounds the memory of the repeat counting.
 	maxRepeatKeys = 16
 	// Bounds of the texts of a line that had to be cut.
@@ -68,49 +75,107 @@ type repeat struct {
 	count int64
 }
 
-// logger writes the lines. It is used by the daemon's one loop only.
+// logger makes the lines and hands them to the sink. It is used by the daemon's one loop only
+// and never waits for stdout, except for the last line of a run and then for flushBound at most.
 type logger struct {
-	out     io.Writer
+	sink    *sink
 	clock   clock.Clock
 	scrub   *redact.Scrubber
 	pid     int
 	seq     int64
 	synced  func() (synced, known bool)
 	repeats map[string]*repeat
-	// writeErrors counts lines stdout did not take (a closed pipe); the daemon goes on.
-	writeErrors int64
+	// The line-rate cap: lines handed to the sink since windowStart.
+	windowOpen  bool
+	windowStart clock.Mono
+	windowLines int
+	// dropped counts the lines the rate cap or a full queue refused since the last report.
+	dropped int64
+	closed  bool
 }
 
 func newLogger(out io.Writer, c clock.Clock, scrub *redact.Scrubber, pid int, synced func() (bool, bool)) *logger {
-	return &logger{out: out, clock: c, scrub: scrub, pid: pid, synced: synced, repeats: map[string]*repeat{}}
+	return &logger{sink: newSink(out), clock: c, scrub: scrub, pid: pid, synced: synced, repeats: map[string]*repeat{}}
 }
 
-// emit writes one line, or counts it when the same event and values were written within the
-// repeat window.
+// emit queues one line, counts it when the same event and values were written within the
+// repeat window, or drops and counts it when the rate cap is reached or stdout is stalled. It
+// never blocks.
 func (l *logger) emit(r record) {
+	if l.closed {
+		return
+	}
+	now := l.clock.Mono()
+	if !l.room(now) {
+		l.dropped++
+		return
+	}
 	r = l.scrubbed(r)
-	repeated, write := l.countRepeat(r)
+	repeated, write := l.countRepeat(r, now)
 	if !write {
 		return
 	}
 	if repeated > 0 {
 		r.values = append(r.values, kv{"repeated", repeated})
 	}
+	if l.dropped > 0 {
+		lost := l.dropped
+		l.dropped = 0
+		l.put(record{level: levelWarn, event: "log_dropped", msg: "log lines dropped", values: []kv{{"lines", lost}}})
+		if !l.room(now) {
+			l.dropped++
+			return
+		}
+	}
+	l.put(r)
+}
+
+// room reports whether a line may be written now: the cap of maxLinesPerMinute lines in
+// rateWindow (so that lines with ever new values cannot flood logd's ring) and the queue.
+func (l *logger) room(now clock.Mono) bool {
+	if !l.windowOpen || now.Sub(l.windowStart) >= rateWindow {
+		l.windowOpen, l.windowStart, l.windowLines = true, now, 0
+	}
+	return l.windowLines < maxLinesPerMinute && l.sink.room()
+}
+
+// put numbers, encodes and queues a scrubbed record.
+func (l *logger) put(r record) {
 	l.seq++
-	line := l.finish(r)
-	if n, err := l.out.Write(line); err != nil || n != len(line) {
-		l.writeErrors++
+	l.windowLines++
+	if !l.sink.offer(l.bounded(r)) {
+		l.dropped++
 	}
 }
 
-// panicLine is the one line of a recovered panic (F-04c 3.7.2); the value's text is bounded and
-// scrubbed like every other text. No stack: it does not fit the router's line bound.
-func (l *logger) panicLine(v any) {
-	text := fmt.Sprint(v)
-	if len(text) > maxPanicBytes {
-		text = text[:maxPanicBytes]
+// close writes the last line of a run past the rate cap and waits until it left or bound has
+// passed (on the monotonic clock), whichever is first; it reports whether the line was written.
+// Lines dropped and not yet reported are named in it. After close the logger writes nothing.
+func (l *logger) close(r record, bound time.Duration) bool {
+	if l.closed {
+		return false
 	}
-	l.emit(record{level: levelCrit, event: "panic", msg: "panic recovered; the process exits", err: text})
+	l.closed = true
+	r = l.scrubbed(r)
+	if l.dropped > 0 {
+		r.values = append(r.values, kv{"log_dropped", l.dropped})
+	}
+	l.seq++
+	timer := l.clock.NewTimer(bound)
+	defer timer.Stop()
+	return l.sink.finish(l.bounded(r), timer.C())
+}
+
+// writeErrors is the number of lines stdout did not take.
+func (l *logger) writeErrors() int64 { return l.sink.writeErrors.Load() }
+
+// panicLine is the one, last line of a recovered panic (F-04c 3.7.2). The value's text is
+// scrubbed whole and only then cut: a secret that the cut would split is masked first, and no
+// part of it stays. No stack: it does not fit the router's line bound. It reports whether the
+// line was written.
+func (l *logger) panicLine(v any) bool {
+	text := clip(l.scrubText(fmt.Sprint(v)), maxPanicBytes)
+	return l.close(record{level: levelCrit, event: "panic", msg: "panic recovered; the process exits", err: text}, flushBound)
 }
 
 // scrubbed returns the record with every text passed through the scrubber, each value together
@@ -179,9 +244,8 @@ func validKey(k string) bool {
 
 // countRepeat says whether the line is written, and how many equal lines were counted since
 // the last written one.
-func (l *logger) countRepeat(r record) (repeated int64, write bool) {
+func (l *logger) countRepeat(r record, now clock.Mono) (repeated int64, write bool) {
 	key := string(appendValues(append([]byte(r.event), 0), r.values))
-	now := l.clock.Mono()
 	if e, ok := l.repeats[key]; ok {
 		if now.Sub(e.last) < repeatWindow {
 			e.count++
@@ -214,10 +278,10 @@ func (l *logger) forget(now clock.Mono) {
 	}
 }
 
-// finish gives the bytes of the line. A line that would be longer than the bound is cut in
+// bounded gives the bytes of the line. A line that would be longer than the bound is cut in
 // values, then err and msg, with "cut" (F-04c 3.6.1); a line that is still too long is withheld
 // (level and event stay).
-func (l *logger) finish(r record) []byte {
+func (l *logger) bounded(r record) []byte {
 	full := l.encode(r, 0)
 	if len(full) <= MaxLineBytes {
 		return full
@@ -310,11 +374,29 @@ func appendMember(b []byte, sep byte, key string, v any) []byte {
 	return append(b, "null"...)
 }
 
-// appendString appends s as a JSON string (encoding/json's escaping; invalid UTF-8 replaced).
+// appendString appends s as a JSON string: encoding/json's escaping (invalid UTF-8 replaced,
+// U+0000 to U+001F escaped), and DEL and the C1 control characters (U+007F to U+009F) escaped
+// too, which encoding/json passes raw: no control character reaches the system log or a
+// terminal that shows it.
 func appendString(b []byte, s string) []byte {
 	q, err := json.Marshal(s)
 	if err != nil {
 		return append(b, `""`...)
 	}
-	return append(b, q...)
+	for _, r := range string(q) {
+		if r >= firstRawControl && r <= lastRawControl {
+			b = append(b, `\u00`...)
+			b = append(b, hexDigits[r>>4], hexDigits[r&0xf])
+			continue
+		}
+		b = utf8.AppendRune(b, r)
+	}
+	return b
 }
+
+// The control characters encoding/json does not escape.
+const (
+	firstRawControl = 0x7f
+	lastRawControl  = 0x9f
+	hexDigits       = "0123456789abcdef"
+)

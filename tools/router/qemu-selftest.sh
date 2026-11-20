@@ -31,16 +31,29 @@ expect() {
 	fi
 }
 
-# A fake mips rootfs: the loader file and a busybox that does 'echo' and 'sh'.
+# A fake mips rootfs: the loader file and a busybox that does 'echo' and 'sh', and the applets
+# the init step needs (ls, awk, ln), linked as a rootfs links them. Each applet call is noted in
+# $tmp/applets.log, so that a case can show that the init step used them and not the PC's tools.
 root="$tmp/root"
-mkdir -p -- "$root/lib" "$root/bin"
+mkdir -p -- "$root/lib" "$root/bin" "$root/usr/bin"
 : >"$root/lib/ld-musl-mips-sf.so.1"
-cat >"$root/bin/busybox" <<'EOF'
+cat >"$root/bin/busybox" <<EOF
 #!/bin/sh
-cmd=$1; shift
-case "$cmd" in echo) echo "$@" ;; sh) exec bash "$@" ;; *) exit 127 ;; esac
+cmd=\$1; shift
+case "\$cmd" in
+echo) echo "\$@" ;;
+sh) exec bash "\$@" ;;
+ls | awk | ln) echo "\$cmd" >>"$tmp/applets.log"; exec "\$cmd" "\$@" ;;
+*) exit 127 ;;
+esac
 EOF
 chmod +x "$root/bin/busybox"
+ln -s busybox "$root/bin/ls"
+ln -s busybox "$root/bin/ln"
+ln -s ../../bin/busybox "$root/usr/bin/awk"
+# The same rootfs without the awk applet.
+cp -a -- "$root" "$tmp/root-noawk"
+rm -- "$tmp/root-noawk/usr/bin/awk"
 mkbin() {
 	printf '#!/bin/sh\n%s\n' "$2" >"$1"
 	chmod +x "$1"
@@ -148,6 +161,50 @@ expect user-init-sleep-fails 1 'the init script loops, waits or calls the networ
 sed 's/^\tids_ok || return 1$/\tfor _ in 1 2; do ids_ok || return 1; done/' "$tmp/init" >"$tmp/init-loop"
 expect user-init-loop-fails 1 'the init script loops, waits or calls the network' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-loop" --work "$tmp/w6v6"
+# RT-1043b1 fix round (verifier finding 11). The shim has no "set -e", as rc.common has none: a
+# refusal that start_service does not act on opens the instance, and the cases see it.
+sed 's/^\trundir_ready || return 1$/\trundir_ready/' "$tmp/init" >"$tmp/init-norc"
+expect user-init-rundir-refusal-ignored-fails 1 "run folder fixture 'rootfile' was not refused" \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-norc" --work "$tmp/w6g1"
+sed 's/^\tids_ok || return 1$/\tids_ok/' "$tmp/init" >"$tmp/init-noidrc"
+expect user-init-ids-refusal-ignored-fails 1 "id fixture 'uid' not refused" \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-noidrc" --work "$tmp/w6g2"
+# shellcheck disable=SC2016 # sed text: expanded by the init script, not here
+sed 's/^\tfolder_ready "\$RUNROOT" "\$ROOTUSER" 0755 || return 1$/\tfolder_ready "$RUNROOT" "$ROOTUSER" 0755/' "$tmp/init" >"$tmp/init-norc2"
+expect user-init-root-refusal-ignored-fails 1 "run folder fixture 'rootfile' was not refused" \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-norc2" --work "$tmp/w6g3"
+# A link of the expected owner to a real folder: only the symlink checks refuse it. Without the
+# first check it is refused without its message (by the second); without both it is accepted.
+expect user-init-rootlink-refused 0 "run folder fixture 'rootlink' refused" \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6g4"
+# shellcheck disable=SC2016 # sed text: expanded by the init script, not here
+sed '/^\tif \[ -L "\$1" \]; then$/,/^\tfi$/d' "$tmp/init" >"$tmp/init-nofirstl"
+if grep -q 'is a symlink' "$tmp/init-nofirstl"; then
+	echo 'the first symlink check was not removed from the planted script'
+	exit 1
+fi
+expect user-init-first-symlink-check-removed-fails 1 "run folder fixture 'rootlink' was not refused with \"/tmp/nmb is a symlink" \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-nofirstl" --work "$tmp/w6g5"
+# The check after mkdir: the shim's mkdir leaves a symlink at the path.
+expect user-init-recheck-refused 0 'symlink that appeared after mkdir refused: no chmod, no instance' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6g6"
+# shellcheck disable=SC2016 # sed text: expanded by the init script, not here
+sed '/^\t\[ ! -L "\$1" \] || return 1$/d' "$tmp/init" >"$tmp/init-norecheck"
+if cmp -s -- "$tmp/init" "$tmp/init-norecheck"; then
+	echo 'the second symlink check was not removed from the planted script'
+	exit 1
+fi
+expect user-init-recheck-removed-fails 1 'a symlink that appeared after mkdir was not refused' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-norecheck" --work "$tmp/w6g7"
+# The init step's tools are the applets of the rootfs's busybox: the fake busybox was asked for
+# ls and awk (and for ln by the shim), and a rootfs without the awk applet fails the step
+# although the PC has an awk.
+: >"$tmp/applets.log"
+expect user-init-tools-from-rootfs 0 "init step tools: 3 applets of the rootfs's busybox, nothing of the PC" \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6g8"
+expect user-init-applets-were-called 0 '^3$' sh -c "sort -u '$tmp/applets.log' | wc -l"
+expect user-init-no-awk-applet-fails 1 "the rootfs links no busybox applet 'awk'" \
+	"$USER_SH" --rootfs "$tmp/root-noawk" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6g9"
 expect user-init-symlink-refused 0 'planted symlink at the run folder refused' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6l"
 expect user-init-symlink-followed-fails 1 'was not refused' \
@@ -171,7 +228,7 @@ run_rec() {
 	mkdir -p -- "$e"
 	printf 'nmb:x:372:372:nmb:/var/run/nmb:/bin/false\n' >"$e/passwd"
 	printf 'nmb:x:372:\n' >"$e/group"
-	NMB_SHIM_RUNDIR="$tmp/rec-rundir" NMB_SHIM_ETC=$e bash "$HERE/qemu-init-shim.sh" "$1" 2>&1 |
+	NMB_SHIM_RUNDIR="$tmp/rec-rundir" NMB_SHIM_ETC=$e NMB_SHIM_PATH=$PATH bash "$HERE/qemu-init-shim.sh" "$1" 2>&1 |
 		sed "s|$tmp/rec-rundir|/tmp/nmb|g" >"$2" || true
 }
 for w in log procfs sysfs ubus ronly netns userns cgroupsns; do

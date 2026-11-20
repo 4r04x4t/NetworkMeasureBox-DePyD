@@ -35,3 +35,18 @@ func TestFullProfileRefusesDaemon(t *testing.T) {
 		}
 	}
 }
+
+// B-R04 through the whole program: entry with the full profile's own startDaemon refuses
+// --daemon with exit code 2 whatever install returned.
+func TestEntryRefusesTheDaemonInTheFullBuild(t *testing.T) {
+	for _, state := range allStates() {
+		rec := &recSystem{state: state}
+		sys := rec.system()
+		sys.daemon = startDaemon
+		var out, errOut bytes.Buffer
+		code := entry(sys, []string{"--daemon"}, &out, &errOut)
+		if code != exitUsage || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "nmbd: --daemon is not available in this build\n") {
+			t.Errorf("state %s: exit %d, stdout %q, stderr %q", state, code, out.String(), errOut.String())
+		}
+	}
+}

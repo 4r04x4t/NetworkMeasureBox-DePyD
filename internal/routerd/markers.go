@@ -34,13 +34,33 @@ type runMarker struct {
 	Stop      string `json:"stop,omitempty"`
 }
 
-// startCounts is starts.json: the starts of the daemon in this boot and how many of the earlier
-// runs did not stop cleanly (brief RT-1043a3 14 point 5).
+// startCounts is starts.json: the starts of the daemon in this boot, how many of the earlier
+// runs did not stop cleanly (brief RT-1043a3 14 point 5), and which start counted last (the pid
+// and started_ts of its run marker). The file is written before run.json, so a start that dies
+// between the two writes is counted, and the next start sees that the run marker is not the
+// counted start's and takes that start as not cleanly stopped.
+// While the boot is not known nothing can be counted (an unknown boot is never "the same
+// boot"): the file then holds its format only, and no count is logged. Absent, not invented.
 type startCounts struct {
-	Format  string `json:"format"`
-	Boot    string `json:"boot,omitempty"`
-	Starts  int64  `json:"starts"`
-	Unclean int64  `json:"unclean"`
+	Format    string `json:"format"`
+	Boot      string `json:"boot,omitempty"`
+	Starts    int64  `json:"starts"`
+	Unclean   int64  `json:"unclean"`
+	Pid       int64  `json:"pid"`
+	StartedTS int64  `json:"started_ts"`
+}
+
+// uncounted is starts.json while the boot is unknown.
+type uncounted struct {
+	Format string `json:"format"`
+}
+
+// file is what is written as starts.json.
+func (c startCounts) file() any {
+	if c.Boot == "" {
+		return uncounted{Format: startsFormat}
+	}
+	return c
 }
 
 // decodeRun reads a run marker; anything but a marker of this format with sane members is absent.
@@ -64,7 +84,7 @@ func decodeStarts(data []byte) (startCounts, bool) {
 		return startCounts{}, false
 	}
 	ok := c.Format == startsFormat && c.Starts >= 1 && c.Unclean >= 0 && c.Unclean < c.Starts &&
-		c.Starts <= strictjson.MaxSafeInt && (c.Boot == "" || validBoot(c.Boot))
+		c.Starts <= strictjson.MaxSafeInt && validBoot(c.Boot) && c.Pid >= 0 && c.StartedTS >= 0
 	if !ok {
 		return startCounts{}, false
 	}
@@ -103,31 +123,50 @@ func readStarts(dir *statefile.Dir, rule statefile.FileRule) (startCounts, bool)
 // sameBoot: both ids are known and equal. An unknown boot is never "the same boot".
 func sameBoot(a, b string) bool { return a != "" && a == b }
 
-// restartReason is clean when the previous marker of the same boot says so, else unknown
+// lastRunClean reports whether the run before this start stopped cleanly, as far as the RAM
+// markers can show: the run marker is of this boot and says clean, and, when the counters of
+// this boot are there, it is the marker of the start that counted last. A clean marker of an
+// older run (left because a later start died before it wrote its own, or could not write it)
+// proves nothing about the last run.
+func lastRunClean(prev runMarker, prevOK bool, old startCounts, oldOK bool, boot string) bool {
+	if !prevOK || !sameBoot(prev.Boot, boot) || prev.Stop != stopClean {
+		return false
+	}
+	if oldOK && sameBoot(old.Boot, boot) {
+		return old.Pid == prev.Pid && old.StartedTS == prev.StartedTS
+	}
+	return true
+}
+
+// restartReason is clean when the previous run of the same boot stopped cleanly, else unknown
 // (brief 3.4): first start, power loss, kill, out-of-memory kill and crash cannot be told apart
 // from RAM markers, and naming one would be a guess.
-func restartReason(prev runMarker, ok bool, boot string) string {
-	if ok && sameBoot(prev.Boot, boot) && prev.Stop == stopClean {
+func restartReason(prev runMarker, prevOK bool, old startCounts, oldOK bool, boot string) string {
+	if lastRunClean(prev, prevOK, old, oldOK, boot) {
 		return reasonClean
 	}
 	return reasonUnknown
 }
 
-// nextStarts counts this start. The counters go on only inside one known boot; the earlier run
-// counts as unclean unless its marker of this boot says clean.
-func nextStarts(old startCounts, prev runMarker, prevOK bool, boot string) startCounts {
-	next := startCounts{Format: startsFormat, Boot: boot, Starts: 1}
-	if !sameBoot(old.Boot, boot) {
-		return next
+// nextStarts counts the start whose run marker is self. The counters go on only inside one
+// known boot; the earlier run counts as unclean unless lastRunClean. known is false while the
+// boot is unknown: there is then no count at all.
+func nextStarts(old startCounts, oldOK bool, prev runMarker, prevOK bool, self runMarker) (next startCounts, known bool) {
+	next = startCounts{Format: startsFormat, Boot: self.Boot, Starts: 1, Pid: self.Pid, StartedTS: self.StartedTS}
+	if self.Boot == "" {
+		return startCounts{Format: startsFormat}, false
+	}
+	if !oldOK || !sameBoot(old.Boot, self.Boot) {
+		return next, true
 	}
 	next.Starts, next.Unclean = old.Starts, old.Unclean
 	if next.Starts < strictjson.MaxSafeInt {
 		next.Starts++
 	}
-	if restartReason(prev, prevOK, boot) != reasonClean && next.Unclean < next.Starts-1 {
+	if !lastRunClean(prev, prevOK, old, oldOK, self.Boot) && next.Unclean < next.Starts-1 {
 		next.Unclean++
 	}
-	return next
+	return next, true
 }
 
 // writeJSON replaces name with the JSON text of v through the checked folder handle.

@@ -148,3 +148,21 @@ func TestRouterFolderRules(t *testing.T) {
 		t.Fatalf("run folder rules: %+v", f)
 	}
 }
+
+// B-R02 through the whole program (verifier finding 2): entry with the router profile's own
+// startDaemon and an install that did not install the filter writes the exact refusal line to
+// stderr, nothing to stdout, and returns 1, in every such state. (With the filter installed the
+// real daemon body would run on the router's run folder; that path is daemonMode's own test
+// and the guest's.)
+func TestEntryRefusesTheDaemonWithoutTheFilter(t *testing.T) {
+	for _, state := range []sandbox.State{sandbox.Disabled, sandbox.Unsupported, sandbox.Failed, sandbox.State(99)} {
+		rec := &recSystem{state: state}
+		sys := rec.system()
+		sys.daemon = startDaemon
+		var out, errOut bytes.Buffer
+		code := entry(sys, []string{"--daemon"}, &out, &errOut)
+		if code != exitFailure || out.Len() != 0 || errOut.String() != refusalLine(state.String()) {
+			t.Errorf("state %s: exit %d, stdout %q, stderr %q", state, code, out.String(), errOut.String())
+		}
+	}
+}

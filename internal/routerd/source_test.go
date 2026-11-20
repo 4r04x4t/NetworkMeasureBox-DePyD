@@ -78,9 +78,9 @@ func isPrint(sel *ast.SelectorExpr) bool {
 	return ok && id.Name == "fmt" && strings.Contains(sel.Sel.Name, "rint") && !strings.HasPrefix(sel.Sel.Name, "S")
 }
 
-// B-R06 (KF-0254): one writer. Only the sink of logline.go writes to stdout: the Stdout of
-// Deps is read once (handed to the logger), the logger's writer is used once, and nothing in
-// the package names os.Stdout, os.Stderr or a print function.
+// B-R06 (KF-0254): one writer. Only the sink (sink.go) writes to stdout: the Stdout of Deps is
+// read once (handed to the logger), the sink's writer is used once, and nothing in the package
+// names os.Stdout, os.Stderr or a print function.
 func TestOnlyTheSinkWritesStdout(t *testing.T) {
 	total := stdoutUse{}
 	for name, f := range productFiles(t) {
@@ -89,7 +89,7 @@ func TestOnlyTheSinkWritesStdout(t *testing.T) {
 		for _, b := range use.bad {
 			t.Errorf("%s %s", name, b)
 		}
-		if use.sinkWrites > 0 && name != "logline.go" {
+		if use.sinkWrites > 0 && name != "sink.go" {
 			t.Errorf("%s writes to the logger's output", name)
 		}
 		total.reads += use.reads
@@ -122,19 +122,105 @@ func isOutWrite(call *ast.CallExpr) bool {
 	return ok && inner.Sel.Name == "out"
 }
 
-// B-R07: no goroutine is started in this package without the wrapper that recovers a panic,
-// writes the panic line and ends the process with code 70. This package starts none at all:
-// the daemon is one loop, and Run recovers for it. A go statement added later fails here until
-// it goes through such a wrapper (RT-1043b2's server).
+// B-R07: no goroutine is started in this package without the wrapper that recovers a panic
+// (the daemon then writes its fixed panic line and ends with code 70): the one go statement of
+// the package is in spawn (sink.go), on a function literal whose first statement is the
+// deferred recover. A go statement added anywhere else fails here.
 func TestNoBareGoStatement(t *testing.T) {
+	found := 0
 	for name, f := range productFiles(t) {
+		for _, d := range f.Decls {
+			found += goStatements(t, name, d)
+		}
+	}
+	if found != 1 {
+		t.Fatalf("%d go statements in the package, want the one of spawn", found)
+	}
+}
+
+// goStatements counts the go statements of one declaration; each must be the one of spawn.
+func goStatements(t *testing.T, file string, d ast.Decl) int {
+	t.Helper()
+	fn, ok := d.(*ast.FuncDecl)
+	if !ok || fn.Body == nil {
+		return 0
+	}
+	found := 0
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		g, ok := n.(*ast.GoStmt)
+		if !ok {
+			return true
+		}
+		found++
+		if file != "sink.go" || fn.Name.Name != "spawn" || fn.Recv != nil || !recoversFirst(g) {
+			t.Errorf("%s: func %s starts a goroutine without the recovering wrapper", file, fn.Name.Name)
+		}
+		return true
+	})
+	return found
+}
+
+// recoversFirst: "go func() { defer func() { ... recover() ... }(); ... }()".
+func recoversFirst(g *ast.GoStmt) bool {
+	lit, ok := g.Call.Fun.(*ast.FuncLit)
+	if !ok || len(lit.Body.List) == 0 {
+		return false
+	}
+	def, ok := lit.Body.List[0].(*ast.DeferStmt)
+	if !ok {
+		return false
+	}
+	recovers := false
+	ast.Inspect(def, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "recover" {
+				recovers = true
+			}
+		}
+		return true
+	})
+	return recovers
+}
+
+// Finding 1, by construction: the daemon's loop and its stop path never write to stdout and
+// never wait for it without a bound. Only sink.go names the queue; outside it the logger
+// reaches the sink through offer (never waits), finish (bounded by a timer) and room; and
+// the one blocking send of the package is in through, which every caller gives a deadline.
+func TestLoopNeverWaitsForStdout(t *testing.T) {
+	for name, f := range productFiles(t) {
+		if name == "sink.go" {
+			continue
+		}
 		ast.Inspect(f, func(n ast.Node) bool {
-			if _, ok := n.(*ast.GoStmt); ok {
-				t.Errorf("%s starts a goroutine without the recovering wrapper", name)
+			if what := waitsOrReachesIn(n); what != "" {
+				t.Errorf("%s %s", name, what)
 			}
 			return true
 		})
 	}
+}
+
+// waitsOrReachesIn says what a node outside sink.go does that could make the loop wait.
+func waitsOrReachesIn(n ast.Node) string {
+	switch x := n.(type) {
+	case *ast.SendStmt:
+		return "sends on a channel: the loop must not wait"
+	case *ast.SelectorExpr:
+		if x.Sel.Name == "queue" || x.Sel.Name == "through" || x.Sel.Name == "put" && isSinkSel(x.X) {
+			return "reaches into the sink (" + x.Sel.Name + ")"
+		}
+	case *ast.CallExpr:
+		if sel, ok := x.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "Sleep" || sel.Sel.Name == "After") {
+			return "calls " + sel.Sel.Name
+		}
+	}
+	return ""
+}
+
+// isSinkSel: "<x>.sink".
+func isSinkSel(e ast.Expr) bool {
+	sel, ok := e.(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == "sink"
 }
 
 // forbiddenImport: packages the daemon body must not link by itself.

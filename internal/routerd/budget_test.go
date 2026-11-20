@@ -64,15 +64,21 @@ func TestHeapFlatAndLimitsUntouched(t *testing.T) {
 	lines := &lineCounter{}
 	d := b.deps()
 	d.Stdout = lines // not a buffer: what the test keeps must not count as the daemon's heap
+	// No room on the signal channel: a send returns when the loop took the signal, and the
+	// tick sent after it when the signal is handled, so every signal is seen at its own time.
+	sig := make(chan os.Signal)
+	d.Signals = sig
 	before, base := limits(), liveHeap()
 	done := b.launch(d)
 	tick := func(n int) {
 		for i := 0; i < n; i++ {
-			ticker.ch <- time.Time{}
-			b.sig <- os.Signal(syscall.SIGHUP)
+			sig <- os.Signal(syscall.SIGHUP)
+			ticker.ch <- time.Time{} // the loop is back at its select: the signal is handled
 			b.clk.Advance(TickPeriod)
+			// A minute of the daemon's clock passes in microseconds here; the writer goroutine
+			// of the lines needs its turn on the processor, as it has between real ticks.
+			runtime.Gosched()
 		}
-		ticker.ch <- time.Time{} // the loop is back at its select: the last signal is handled
 	}
 	tick(100)
 	early := liveHeap()
@@ -87,8 +93,8 @@ func TestHeapFlatAndLimitsUntouched(t *testing.T) {
 	if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
 		t.Fatalf("exit %d", code)
 	}
-	// One signal_ignored line per repeat window of 60 s (12 ticks), the rest counted.
-	if n := lines.n.Load(); n < 10000/12 || n > 10000/12+8 {
+	// Two start lines, the stop line, and the signal line of every twelfth tick.
+	if n := lines.n.Load(); n != 3+(10000+11)/12 {
 		t.Errorf("%d lines written in 10,000 ticks", n)
 	}
 	if after := limits(); after != before {

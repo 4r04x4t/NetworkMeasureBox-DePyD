@@ -16,14 +16,48 @@ import (
 	"nmb/internal/testbed/reserved"
 )
 
+// lineBuf is the stdout of a logger under test. Its readers first wait until the writer
+// goroutine has written every line made so far.
+type lineBuf struct {
+	l *logger
+	b bytes.Buffer
+}
+
+func (o *lineBuf) Write(p []byte) (int, error) { return o.b.Write(p) }
+
+// settle waits for the writer: an empty entry goes through the queue behind every line. After
+// close the logger has waited itself.
+func settle(l *logger) {
+	if !l.closed {
+		l.sink.through(nil, nil)
+	}
+}
+
+func (o *lineBuf) String() string {
+	settle(o.l)
+	return o.b.String()
+}
+
+func (o *lineBuf) Reset() {
+	settle(o.l)
+	o.b.Reset()
+}
+
 // testLogger is a logger on a fake clock that writes into a buffer.
-func testLogger(t *testing.T, c clock.Clock, scrub *redact.Scrubber) (*logger, *bytes.Buffer) {
+func testLogger(t *testing.T, c clock.Clock, scrub *redact.Scrubber) (*logger, *lineBuf) {
 	t.Helper()
-	var out bytes.Buffer
+	out := &lineBuf{}
 	if scrub == nil {
 		scrub = sharedScrubber()
 	}
-	return newLogger(&out, c, scrub, testPid, nil), &out
+	out.l = newLogger(out, c, scrub, testPid, nil)
+	t.Cleanup(func() {
+		if !out.l.closed {
+			out.l.closed = true
+			close(out.l.sink.queue)
+		}
+	})
+	return out.l, out
 }
 
 // keyOrder returns the top-level keys of one encoded line in the order they are written.
@@ -134,6 +168,22 @@ func TestLineBound(t *testing.T) {
 	if strings.ContainsAny(strings.TrimSuffix(text, "\n"), "\x1b\r") || strings.Count(text, "\n") != 2 {
 		t.Errorf("control characters in the output: %q", text)
 	}
+	// The bound is 512 bytes (brief 3.2, U-B4), as a number: a record of about 700 bytes does
+	// not fit and is cut; one of about 450 bytes is written whole. With another bound one of
+	// the two fails.
+	if MaxLineBytes != 512 {
+		t.Fatalf("MaxLineBytes is %d, the brief says 512", MaxLineBytes)
+	}
+	out.Reset()
+	l.emit(record{level: levelInfo, event: "run_write_failed", msg: strings.Repeat("a", 500)})
+	l.emit(record{level: levelInfo, event: "component_stop", msg: strings.Repeat("b", 250)})
+	raw := strings.SplitAfter(out.String(), "\n")
+	if len(raw) != 3 || len(raw[0]) > 512 || !strings.Contains(raw[0], `"cut":`) {
+		t.Fatalf("a record of about 700 bytes: line of %d bytes, want it cut to 512 at most: %q", len(raw[0]), raw[0])
+	}
+	if len(raw[1]) < 400 || len(raw[1]) > 512 || strings.Contains(raw[1], `"cut":`) {
+		t.Fatalf("a record of about 450 bytes: line of %d bytes, want it whole: %q", len(raw[1]), raw[1])
+	}
 }
 
 // B-R06: a values key outside [a-z][a-z0-9_]{0,31} is left out, never written.
@@ -185,8 +235,9 @@ func TestWriteErrorsCounted(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		l.emit(record{level: levelInfo, event: "sandbox_state", msg: "m", values: []kv{{"n", int64(i)}}})
 	}
-	if l.writeErrors != 3 || pipe.writes != 3 || l.seq != 3 {
-		t.Fatalf("write errors %d, writes %d, seq %d", l.writeErrors, pipe.writes, l.seq)
+	settle(l)
+	if l.writeErrors() != 3 || pipe.writes != 3 || l.seq != 3 {
+		t.Fatalf("write errors %d, writes %d, seq %d", l.writeErrors(), pipe.writes, l.seq)
 	}
 }
 
@@ -201,6 +252,7 @@ func TestRunLinesAreWellFormed(t *testing.T) {
 	b.ops = rec
 	done := b.start()
 	b.sig <- syscall.SIGHUP
+	b.waitCount(`"event":"signal_ignored"`, 1)
 	b.stop(done, syscall.SIGTERM)
 	lines := b.lines()
 	if len(lines) < 6 {

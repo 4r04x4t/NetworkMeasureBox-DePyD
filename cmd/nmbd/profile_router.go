@@ -128,13 +128,14 @@ func daemonMode(state sandbox.State, stderr io.Writer, body func() int) int {
 // routerDeps wires the daemon body to the machine. The boot source and the clock-sync reader
 // are RT-1043b2's: until then the clock knows no boot stamp and lines carry clock "unsynced".
 func routerDeps(state sandbox.State, stdout, stderr io.Writer) routerd.Deps {
-	signals, _ := routerd.Signals()
+	stop, other, _ := routerd.Signals()
 	return routerd.Deps{
 		Clock:   clock.New(nil, nil),
 		Folder:  routerFolder(),
 		Stdout:  stdout,
 		Stderr:  stderr,
-		Signals: signals,
+		Stop:    stop,
+		Signals: other,
 		Pid:     os.Getpid(),
 		Sandbox: state.String(),
 	}

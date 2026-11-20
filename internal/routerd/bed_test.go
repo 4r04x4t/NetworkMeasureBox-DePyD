@@ -33,17 +33,55 @@ const (
 // testStart is the wall time of the fake clock: a fixed instant, never the machine's.
 func testStart() time.Time { return time.Date(2026, 11, 20, 10, 0, 0, 123_000_000, time.UTC) }
 
-// syncBuf is stdout of the daemon under test: written by the daemon's goroutine, read by the test.
+// syncBuf is stdout of the daemon under test: written by the daemon's writer goroutine, read
+// by the test.
 type syncBuf struct {
-	mu sync.Mutex
-	b  bytes.Buffer
+	mu      sync.Mutex
+	b       bytes.Buffer
+	changed chan struct{} // closed and replaced at every write
 }
 
 func (s *syncBuf) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.changed != nil {
+		close(s.changed)
+		s.changed = nil
+	}
 	return s.b.Write(p)
 }
+
+// count returns how often text is in the buffer, and a channel that is closed at the next write.
+func (s *syncBuf) count(text string) (int, <-chan struct{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.changed == nil {
+		s.changed = make(chan struct{})
+	}
+	return strings.Count(s.b.String(), text), s.changed
+}
+
+// waitCount waits until text is in the output at least n times: the lines are written by the
+// daemon's writer goroutine, after the loop made them.
+func (b *bed) waitCount(text string, n int) {
+	b.t.Helper()
+	limit := tier.RealDeadline(b.t, waitLimit).Done()
+	for {
+		got, changed := b.out.count(text)
+		if got >= n {
+			return
+		}
+		select {
+		case <-changed:
+		case <-limit:
+			b.t.Fatalf("%q is %d times in the output, want %d: %s", text, got, n, b.out.String())
+			return
+		}
+	}
+}
+
+// lastStartLine is in the last line of every start.
+const lastStartLine = `"event":"sandbox_state"`
 
 func (s *syncBuf) reset() {
 	s.mu.Lock()
@@ -67,7 +105,8 @@ type bed struct {
 	uid    uint32
 	out    *syncBuf
 	errOut *syncBuf
-	sig    chan os.Signal
+	stopc  chan os.Signal // the stop signals (Deps.Stop)
+	sig    chan os.Signal // the other signals (Deps.Signals)
 	scrub  *redact.Scrubber
 	// ops and clock replace the real system calls and the fake clock when a test sets them.
 	ops   statefile.Ops
@@ -102,7 +141,7 @@ func newBed(t *testing.T) *bed {
 		t.Fatal(err)
 	}
 	b := &bed{t: t, clk: tclock.New(testStart(), nil), root: filepath.Join(run, "root"), uid: ownUID(),
-		out: &syncBuf{}, errOut: &syncBuf{}, sig: make(chan os.Signal, signalBuffer), scrub: sharedScrubber()}
+		out: &syncBuf{}, errOut: &syncBuf{}, stopc: make(chan os.Signal, stopBuffer), sig: make(chan os.Signal, otherBuffer), scrub: sharedScrubber()}
 	b.dir = filepath.Join(b.root, "nmbd")
 	mkdirMode(t, b.root, 0o755)
 	mkdirMode(t, b.dir, 0o750)
@@ -161,18 +200,20 @@ func (b *bed) deps() Deps {
 	if b.clock != nil {
 		c = b.clock
 	}
-	return Deps{Clock: c, Folder: b.folder(), Stdout: b.out, Stderr: b.errOut, Signals: b.sig,
+	return Deps{Clock: c, Folder: b.folder(), Stdout: b.out, Stderr: b.errOut, Stop: b.stopc, Signals: b.sig,
 		Pid: testPid, Sandbox: "installed", Scrubber: b.scrub}
 }
 
 // start runs the daemon on its own goroutine and waits until it is in its loop (its ticker is
-// scheduled on the fake clock).
+// scheduled on the fake clock) and its start lines are written.
 func (b *bed) start() <-chan int {
 	b.t.Helper()
+	before, _ := b.out.count(lastStartLine)
 	done := b.launch(b.deps())
 	if err := b.clk.BlockUntilPending(1, waitLimit); err != nil {
 		b.t.Fatalf("the daemon did not reach its loop: %v (stderr %q)", err, b.errOut.String())
 	}
+	b.waitCount(lastStartLine, before+1)
 	return done
 }
 
@@ -201,7 +242,7 @@ func (b *bed) wait(done <-chan int) int {
 // for any time at all (the bound is StopBound) never returns here, and the test fails as hung.
 func (b *bed) stop(done <-chan int, sig os.Signal) int {
 	b.t.Helper()
-	b.sig <- sig
+	b.stopc <- sig
 	return b.wait(done)
 }
 
@@ -225,7 +266,8 @@ func decodeLines(t *testing.T, text string) []map[string]any {
 		if raw == "" {
 			continue
 		}
-		if len(raw) > MaxLineBytes || !strings.HasSuffix(raw, "\n") {
+		// 512: the bound of brief 3.2 as a number, not as the constant under test.
+		if len(raw) > 512 || !strings.HasSuffix(raw, "\n") {
 			t.Fatalf("line of %d bytes, or without its newline: %q", len(raw), raw)
 		}
 		var m map[string]any

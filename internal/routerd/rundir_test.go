@@ -40,7 +40,7 @@ func TestRunFolderRefusals(t *testing.T) {
 		b := newBed(t)
 		c.setup(t, b)
 		before := parentTree(t, b)
-		close(b.sig) // a daemon that starts all the same stops at once, with exit code 0
+		close(b.stopc) // a daemon that starts all the same stops at once, with exit code 0
 		code := Run(b.deps())
 		want := "nmbd: run_dir_refused: " + c.want + "\n"
 		if code != ExitFailure || b.errOut.String() != want || b.out.String() != "" {
@@ -60,7 +60,7 @@ func TestRunFolderOfAnotherOwnerRefused(t *testing.T) {
 	f.Rule.UID++
 	d := b.deps()
 	d.Folder = f
-	close(b.sig)
+	close(b.stopc)
 	if code := Run(d); code != ExitFailure || b.errOut.String() != "nmbd: run_dir_refused: RUN/nmbd wrong_owner\n" {
 		t.Fatalf("exit %d, stderr %q", code, b.errOut.String())
 	}
@@ -125,7 +125,7 @@ func TestSecondInstanceRefused(t *testing.T) {
 	second := b.deps()
 	stopped := make(chan os.Signal)
 	close(stopped) // a second instance that starts all the same stops at once
-	second.Signals = stopped
+	second.Stop = stopped
 	if code := Run(second); code != ExitFailure || b.errOut.String() != "nmbd: already_running\n" {
 		t.Fatalf("second instance: exit %d, stderr %q", code, b.errOut.String())
 	}

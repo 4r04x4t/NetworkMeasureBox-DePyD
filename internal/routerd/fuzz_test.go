@@ -31,7 +31,7 @@ func FuzzDecodeRun(f *testing.F) {
 		if m.Format != runFormat || m.Pid <= 0 || m.StartedTS <= 0 || (m.Stop != "" && m.Stop != stopClean) || (m.Boot != "" && !validBoot(m.Boot)) {
 			t.Fatalf("accepted marker: %+v", m)
 		}
-		if r := restartReason(m, true, boot); r != reasonClean && r != reasonUnknown {
+		if r := restartReason(m, true, startCounts{}, false, boot); r != reasonClean && r != reasonUnknown {
 			t.Fatalf("reason %q", r)
 		}
 	})
@@ -41,7 +41,7 @@ func FuzzDecodeRun(f *testing.F) {
 // stays within them too.
 func FuzzDecodeStarts(f *testing.F) {
 	boot := bootOf(1)
-	for _, seed := range []string{"", "{}", `{"format":"nmb-starts/1","boot":"` + boot + `","starts":3,"unclean":1}`,
+	for _, seed := range []string{"", "{}", `{"format":"nmb-starts/1","boot":"` + boot + `","starts":3,"unclean":1,"pid":7,"started_ts":1}`, `{"format":"nmb-starts/1"}`,
 		`{"format":"nmb-starts/1","boot":"` + boot + `","starts":9007199254740991,"unclean":9007199254740990}`,
 		`{"format":"nmb-starts/1","starts":0,"unclean":0}`, `{"format":"nmb-starts/1","starts":1,"unclean":-1}`, `{"format":"nmb-starts/1","starts":"1"}`} {
 		f.Add([]byte(seed))
@@ -54,17 +54,22 @@ func FuzzDecodeStarts(f *testing.F) {
 			}
 			return
 		}
-		if c.Starts < 1 || c.Unclean < 0 || c.Unclean >= c.Starts {
+		if !saneCounts(c) || !validBoot(c.Boot) || c.Pid < 0 || c.StartedTS < 0 {
 			t.Fatalf("accepted counters: %+v", c)
 		}
-		next := nextStarts(c, runMarker{}, false, boot)
-		if next.Starts < 1 || next.Starts > 1<<53-1 || next.Unclean < 0 || next.Unclean >= next.Starts || next.Starts < c.Starts && next.Starts != 1 {
+		next, known := nextStarts(c, true, runMarker{}, false, runMarker{Boot: boot, Pid: testPid, StartedTS: 1})
+		if !known || !saneCounts(next) || next.Starts < c.Starts && next.Starts != 1 {
 			t.Fatalf("next counters %+v after %+v", next, c)
 		}
 		if _, err := json.Marshal(next); err != nil {
 			t.Fatal(err)
 		}
 	})
+}
+
+// saneCounts: at least one start, below 2^53, fewer unclean runs than starts.
+func saneCounts(c startCounts) bool {
+	return c.Starts >= 1 && c.Starts <= 1<<53-1 && c.Unclean >= 0 && c.Unclean < c.Starts
 }
 
 // FuzzLogLine: any texts and any values key give exactly one line: one JSON object, at most
@@ -80,12 +85,12 @@ func FuzzLogLine(f *testing.F) {
 	f.Add("panic", "m", "token", "x?token=abc", "open: token=abc")
 	f.Add("e", strings.Repeat("\"\\", 400), "k", strings.Repeat("\xff", 300), "\x00\x1b[2J\n")
 	f.Add("\x7f", "0", "0", "0", "0")
+	f.Add("ev", "del \x7f csi \u009b[2J", "k", "\x7f\u0085", "\u009f")
 	f.Add("ev", "see "+needle, "password", needle, "key="+needle+"\"")
 	f.Fuzz(func(t *testing.T, event, msg, key, value, errText string) {
-		var out bytes.Buffer
-		l := newLogger(&out, tclock.New(testStart(), nil), scrub, testPid, nil)
+		l, out := testLogger(t, tclock.New(testStart(), nil), scrub)
 		l.emit(record{level: levelInfo, event: event, msg: msg, values: []kv{{key, value}, {"n", int64(len(value))}}, err: errText})
-		line := out.Bytes()
+		line := []byte(out.String())
 		if len(line) == 0 || len(line) > MaxLineBytes || line[len(line)-1] != '\n' || bytes.Count(line, []byte{'\n'}) != 1 {
 			t.Fatalf("not one bounded line: %d bytes: %q", len(line), line)
 		}
@@ -99,6 +104,11 @@ func FuzzLogLine(f *testing.F) {
 		for _, c := range line[:len(line)-1] {
 			if c < 0x20 || c == 0x7f {
 				t.Fatalf("raw control character in the line: %q", line)
+			}
+		}
+		for _, r := range string(line) {
+			if r >= 0x7f && r <= 0x9f {
+				t.Fatalf("raw DEL or C1 control character in the line: %q", line)
 			}
 		}
 	})

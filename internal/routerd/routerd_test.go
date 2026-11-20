@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -33,7 +34,8 @@ func TestStartGoldenLinesAndMarkers(t *testing.T) {
 	if got := b.readMarker(runName); !reflect.DeepEqual(got, wantRun) {
 		t.Fatalf("run.json %v, want %v", got, wantRun)
 	}
-	wantStarts := map[string]any{"format": "nmb-starts/1", "boot": boot, "starts": float64(1), "unclean": float64(0)}
+	wantStarts := map[string]any{"format": "nmb-starts/1", "boot": boot, "starts": float64(1), "unclean": float64(0),
+		"pid": float64(testPid), "started_ts": startMs}
 	if got := b.readMarker(startsName); !reflect.DeepEqual(got, wantStarts) {
 		t.Fatalf("starts.json %v, want %v", got, wantStarts)
 	}
@@ -50,13 +52,13 @@ func TestStartGoldenLinesAndMarkers(t *testing.T) {
 // path that waits never returns). The stop line is written and run.json says clean. A closed
 // signal channel stops it the same way.
 func TestCleanStopWithinBound(t *testing.T) {
-	for _, sig := range []os.Signal{syscall.SIGTERM, syscall.SIGINT, nil} {
+	for _, sig := range []os.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT, nil} {
 		b := newBed(t)
 		done := b.start()
 		b.clk.Advance(7 * time.Second)
 		var code int
 		if sig == nil {
-			close(b.sig)
+			close(b.stopc)
 			code = b.wait(done)
 		} else {
 			code = b.stop(done, sig)
@@ -88,6 +90,7 @@ func TestIgnoredSignals(t *testing.T) {
 	for _, sig := range []os.Signal{syscall.SIGPIPE, syscall.SIGPIPE, syscall.SIGHUP, syscall.SIGUSR1} {
 		b.sig <- sig
 	}
+	b.waitCount(`"event":"signal_ignored"`, 2)
 	code := b.stop(done, syscall.SIGTERM)
 	lines := b.lines()
 	want := []string{"component_start", "sandbox_state", "signal_ignored", "signal_ignored", "component_stop"}
@@ -99,22 +102,78 @@ func TestIgnoredSignals(t *testing.T) {
 	}
 }
 
-// B-R05: Signals takes SIGPIPE and SIGHUP: sent to the process itself they arrive on the
-// channel and do not end it. Without the Notify for SIGPIPE this test binary dies here.
-func TestSignalsTakesSIGPIPE(t *testing.T) {
-	ch, stop := Signals()
-	defer stop()
-	for _, sig := range []syscall.Signal{syscall.SIGPIPE, syscall.SIGHUP} {
-		if err := syscall.Kill(syscall.Getpid(), sig); err != nil {
+// B-R05: Signals takes SIGPIPE and SIGHUP on the second channel and SIGTERM, SIGINT and SIGQUIT
+// on the stop channel: sent to the process itself they arrive there and do not end it. Without
+// the Notify for one of them this test binary dies here (SIGQUIT: with a goroutine dump).
+func TestSignalsTakesItsSignals(t *testing.T) {
+	stop, other, release := Signals()
+	defer release()
+	cases := []struct {
+		sig syscall.Signal
+		ch  <-chan os.Signal
+	}{{syscall.SIGPIPE, other}, {syscall.SIGHUP, other}, {syscall.SIGTERM, stop}, {syscall.SIGINT, stop}, {syscall.SIGQUIT, stop}}
+	for _, c := range cases {
+		if err := syscall.Kill(syscall.Getpid(), c.sig); err != nil {
 			t.Fatal(err)
 		}
 		select {
-		case got := <-ch:
-			if got != sig {
-				t.Fatalf("got %v, want %v", got, sig)
+		case got := <-c.ch:
+			if got != c.sig {
+				t.Fatalf("got %v, want %v", got, c.sig)
 			}
 		case <-tier.RealDeadline(t, waitLimit/3).Done():
+			t.Fatalf("%v did not arrive on its channel", c.sig)
+		}
+	}
+	if len(stop) != 0 || len(other) != 0 {
+		t.Fatalf("%d and %d signals left on the channels", len(stop), len(other))
+	}
+}
+
+// B-R05 (verifier finding 1): no number of other signals can cost a stop signal. Nobody reads
+// while SIGHUP and SIGPIPE are sent many times over the room of their channel; the SIGTERM sent
+// after them is on the stop channel all the same. With one channel for all of them (room 8)
+// it was dropped.
+func TestSignalFloodCannotDropTheStop(t *testing.T) {
+	stop, other, release := Signals()
+	defer release()
+	limit := tier.RealDeadline(t, waitLimit).Done()
+	// The runtime hands signals over one after the other: wait for each to arrive, so that
+	// every one of them really meets the full channel.
+	for i := 0; i < 4*otherBuffer; i++ {
+		sendUntilSeen(t, other, syscall.SIGHUP, limit)
+		sendUntilSeen(t, other, syscall.SIGPIPE, limit)
+	}
+	if len(other) != otherBuffer {
+		t.Fatalf("%d signals wait on the second channel, want it full (%d)", len(other), otherBuffer)
+	}
+	if err := syscall.Kill(syscall.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-stop:
+		if got != syscall.SIGTERM {
+			t.Fatalf("got %v on the stop channel", got)
+		}
+	case <-limit:
+		t.Fatal("SIGTERM was lost behind a flood of SIGHUP and SIGPIPE")
+	}
+}
+
+// sendUntilSeen sends the process a signal and, while the channel has room, waits until the
+// runtime has put it there.
+func sendUntilSeen(t *testing.T, ch <-chan os.Signal, sig syscall.Signal, limit <-chan struct{}) {
+	t.Helper()
+	before := len(ch)
+	if err := syscall.Kill(syscall.Getpid(), sig); err != nil {
+		t.Fatal(err)
+	}
+	for before < cap(ch) && len(ch) == before {
+		select {
+		case <-limit:
 			t.Fatalf("%v did not arrive", sig)
+		default:
+			runtime.Gosched()
 		}
 	}
 }
@@ -240,9 +299,10 @@ func TestClockUnsyncedKey(t *testing.T) {
 	}
 }
 
-// Brief 3.6, honest data: while the boot stamp is unknown the lines and the markers carry no
-// boot and no mono (never a made-up value), the reason is unknown and the count starts at 1,
-// also after a clean stop: an unknown boot is never "the same boot".
+// Brief 3.6, honest data, and verifier finding 3: while the boot stamp is unknown the lines and
+// the markers carry no boot and no mono, and no count of starts or unclean runs either (never a
+// made-up value: "starts 1" on every start of a crash loop was one), the reason is unknown, also
+// after a clean stop: an unknown boot is never "the same boot".
 func TestUnknownBootIsAbsent(t *testing.T) {
 	b := newBed(t)
 	b.clk = tclock.New(testStart(), nil, tclock.WithBootUnknown())
@@ -252,17 +312,27 @@ func TestUnknownBootIsAbsent(t *testing.T) {
 		}
 	}
 	lines := b.lines()
+	starts := 0
 	for _, l := range lines {
 		if _, ok := l["boot"]; ok || l["mono"] != nil {
 			t.Fatalf("line with a boot stamp although none is known: %v", l)
 		}
+		if l["event"] != "component_start" {
+			continue
+		}
+		starts++
+		if got := values(t, l); !reflect.DeepEqual(got, map[string]any{"reason": "unknown"}) {
+			t.Errorf("start %d without a boot id: values %v, want the reason only", starts, got)
+		}
 	}
-	second := values(t, lines[len(lines)-3])
-	if second["reason"] != "unknown" || second["starts"] != float64(1) || second["unclean"] != float64(0) {
-		t.Errorf("second start without a boot id: %v", second)
+	if starts != 2 {
+		t.Fatalf("%d component_start lines", starts)
 	}
 	if run := b.readMarker(runName); run["boot"] != nil {
 		t.Errorf("run.json %v", run)
+	}
+	if got := string(readFile(t, filepath.Join(b.dir, startsName))); got != `{"format":"nmb-starts/1"}`+"\n" {
+		t.Errorf("starts.json without a boot id: %q, want the format only", got)
 	}
 }
 
@@ -304,7 +374,8 @@ func TestOnlyTheTwoMarkers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !info.Mode().IsRegular() || info.Mode().Perm() != markerMode || info.Size() > markerMaxBytes {
+		// 0640 and 1024: the mode and the bound of brief 3.4 as numbers, not as the constants under test.
+		if !info.Mode().IsRegular() || info.Mode().Perm() != 0o640 || info.Size() > 1024 {
 			t.Errorf("%s: mode %v, %d bytes", e.Name(), info.Mode(), info.Size())
 		}
 		names = append(names, e.Name())

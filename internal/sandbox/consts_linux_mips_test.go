@@ -71,6 +71,34 @@ var neverAllowed = []string{
 	"socket", "socketpair", "bind", "connect", "listen", "accept", "accept4", "sendto", "recvfrom",
 	"sendmsg", "recvmsg", "getsockopt", "setsockopt", "getsockname", "getpeername", "shutdown",
 	"fchdir", "chdir", "adjtimex", "rename", "unlink", "truncate", "ftruncate",
+	// The o32 multiplexers (verifier finding 7 of RT-1043b1): one number that reaches a whole
+	// family whatever the list says about the family's own numbers. socketcall (4102) is every
+	// socket call, ipc (4117) every System V IPC call, syscall (4000, above) any call at all;
+	// io_uring does I/O through shared rings no filter sees.
+	"socketcall", "ipc", "io_uring_setup", "io_uring_enter", "io_uring_register",
+}
+
+// The multiplexers by number: the table could be wrong about a name.
+var multiplexerNumbers = map[string]uint32{"syscall": 4000, "socketcall": 4102, "ipc": 4117,
+	"io_uring_setup": 4425, "io_uring_enter": 4426, "io_uring_register": 4427}
+
+// Finding 7: the multiplexers are in the table under their o32 numbers and are answered EPERM.
+func TestMipsMultiplexersRefused(t *testing.T) {
+	tbl := sysnumTable(t)
+	prog, err := build(filterSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, nr := range multiplexerNumbers {
+		if tbl[name] != nr {
+			t.Errorf("%s: table %d, want %d", name, tbl[name], nr)
+		}
+		for _, arg0 := range []uint64{0, 1, 4183} { // any first argument: a sub-call number, a call number
+			if got := run(t, prog, call{arch: auditArch, nr: nr, args: [seccompArgs]uint64{arg0}}); got != retEPERM {
+				t.Errorf("%s (%d) with first argument %d: %#x, want EPERM", name, nr, arg0, got)
+			}
+		}
+	}
 }
 
 // statefileCalls: what RT-1043b1 added to the allow list, all on descriptors of the checked run

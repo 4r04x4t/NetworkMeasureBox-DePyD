@@ -115,3 +115,20 @@ func TestProbeDoesNotCallGetuid(t *testing.T) {
 		t.Fatal("daemonprobe calls getuid: the trace would allow a call nmbd does not make")
 	}
 }
+
+// B-R03, verifier finding 12: router:probes finds this helper inside a package by its marker,
+// whatever the file is called. The step's list and the program must name the same text, and a
+// usage error prints it.
+func TestMarkerIsWhatTheBuildStepLooksFor(t *testing.T) {
+	script, err := os.ReadFile("../probes.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(script), "'"+marker+"'") {
+		t.Fatalf("tools/router/probes.sh does not look for %q", marker)
+	}
+	var out, errOut bytes.Buffer
+	if code := run(nil, &out, &errOut, sandbox.Unsupported); code != exitUsage || !strings.HasPrefix(errOut.String(), marker) {
+		t.Fatalf("usage error: exit %d, stderr %q", code, errOut.String())
+	}
+}

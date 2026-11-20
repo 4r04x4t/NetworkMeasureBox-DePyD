@@ -34,6 +34,10 @@ const (
 	folderMode = 0o750
 	// noUID is (uid_t)-1, which is no user; also the flag's "not given".
 	noUID = 1<<32 - 1
+	// marker is in every build of this program (it is the usage line): router:probes
+	// (tools/router/probes.sh) looks for it inside every file of the package, so that this
+	// helper is found there whatever its file is called.
+	marker = "daemonprobe: test helper of RT-1043b1, never packaged"
 )
 
 func main() {
@@ -49,10 +53,11 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
 	owner := fs.Uint("uid", noUID, "the uid that owns the run root and its folder nmbd")
 	once := fs.Bool("once", false, "send itself SIGHUP, SIGPIPE and SIGTERM, so the daemon stops after its start")
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || !filepath.IsAbs(*root) || *owner >= noUID {
+		_, _ = io.WriteString(stderr, marker+"; usage: daemonprobe --run-root DIR --uid N [--once]\n")
 		return exitUsage
 	}
-	signals, stop := routerd.Signals()
-	defer stop()
+	stop, other, release := routerd.Signals()
+	defer release()
 	if *once {
 		for _, sig := range []syscall.Signal{syscall.SIGHUP, syscall.SIGPIPE, syscall.SIGTERM} {
 			_ = syscall.Kill(syscall.Getpid(), sig)
@@ -69,7 +74,8 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
 		},
 		Stdout:  stdout,
 		Stderr:  stderr,
-		Signals: signals,
+		Stop:    stop,
+		Signals: other,
 		Pid:     os.Getpid(),
 		Sandbox: state.String(),
 	})

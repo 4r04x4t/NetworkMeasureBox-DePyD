@@ -42,15 +42,20 @@ const (
 	codeRunDirRefused  = "run_dir_refused"
 	codeAlreadyRunning = "already_running"
 	codeBadDeps        = "internal_error"
+	codePanic          = "panic"
 )
 
 // Deps is everything the daemon body uses; nothing is read from globals.
 type Deps struct {
-	Clock   clock.Clock
-	Folder  Folder
-	Stdout  io.Writer        // the log sink: one JSON line per write
-	Stderr  io.Writer        // the line of a refused start only
-	Signals <-chan os.Signal // from Signals; a closed channel stops the daemon
+	Clock  clock.Clock
+	Folder Folder
+	Stdout io.Writer // the log sink: one JSON line per write
+	Stderr io.Writer // the line of a refused start only
+	// Stop carries the signals that stop the daemon (the first channel of Signals); a closed
+	// channel stops it too. Nothing else is ever sent on it.
+	Stop <-chan os.Signal
+	// Signals carries the signals that do not stop it (the second channel of Signals); nil: none.
+	Signals <-chan os.Signal
 	Pid     int
 	// Sandbox is the state text of sandbox.Install (a code, written in sandbox_state).
 	Sandbox string
@@ -67,7 +72,9 @@ type daemon struct {
 	dir      *statefile.Dir
 	rule     statefile.FileRule
 	log      *logger
+	stopSig  <-chan os.Signal
 	signals  <-chan os.Signal
+	stderr   io.Writer
 	pid      int
 	sandbox  string
 	started  clock.Mono
@@ -76,8 +83,16 @@ type daemon struct {
 	ticks    int64
 }
 
-// Run is the daemon: it returns the exit code when the daemon stopped or could not start.
+// Run is the daemon: it returns the exit code when the daemon stopped or could not start. A
+// panic anywhere in it, from the first statement on, is one line and ExitPanic.
 func Run(d Deps) (code int) {
+	var log *logger
+	defer func() {
+		if r := recover(); r != nil {
+			lastWords(log, d.Stderr, r)
+			code = ExitPanic
+		}
+	}()
 	scrub, err := d.prepare()
 	if err != nil {
 		refuse(d.Stderr, scrub, codeBadDeps, err.Error())
@@ -89,21 +104,36 @@ func Run(d Deps) (code int) {
 		return ExitFailure
 	}
 	defer func() { _ = dir.Close() }()
-	log := newLogger(d.Stdout, d.Clock, scrub, d.Pid, d.ClockSynced)
+	log = newLogger(d.Stdout, d.Clock, scrub, d.Pid, d.ClockSynced)
+	dm := &daemon{clock: d.Clock, dir: dir, rule: d.Folder.fileRule(), log: log, stopSig: d.Stop, signals: d.Signals,
+		stderr: d.Stderr, pid: d.Pid, sandbox: d.Sandbox, started: d.Clock.Mono()}
+	return dm.run()
+}
+
+// lastWords reports a recovered panic: the scrubbed panic line of the logger, or, before there
+// is a logger, when the logger itself panics and when the line could not be written (stdout
+// takes nothing, the writer is gone), the fixed stderr line of codePanic, which carries nothing
+// of the panic value. It never panics.
+func lastWords(log *logger, stderr io.Writer, value any) {
 	defer func() {
-		if r := recover(); r != nil {
-			log.panicLine(r)
-			code = ExitPanic
+		if recover() != nil {
+			panicCode(stderr)
 		}
 	}()
-	dm := &daemon{clock: d.Clock, dir: dir, rule: d.Folder.fileRule(), log: log, signals: d.Signals,
-		pid: d.Pid, sandbox: d.Sandbox, started: d.Clock.Mono()}
-	return dm.run()
+	if log == nil || !log.panicLine(value) {
+		panicCode(stderr)
+	}
+}
+
+// panicCode writes the fixed line; a stderr that panics is the end of what can be said.
+func panicCode(stderr io.Writer) {
+	defer func() { _ = recover() }()
+	refuse(stderr, nil, codePanic, "")
 }
 
 // prepare checks the dependencies and gives the scrubber.
 func (d Deps) prepare() (*redact.Scrubber, error) {
-	if d.Clock == nil || d.Stdout == nil || d.Signals == nil || d.Pid <= 0 {
+	if d.Clock == nil || d.Stdout == nil || d.Stop == nil || d.Pid <= 0 {
 		return nil, fmt.Errorf("missing dependency")
 	}
 	if d.Scrubber != nil {
@@ -132,17 +162,23 @@ func refuse(stderr io.Writer, scrub *redact.Scrubber, code, detail string) {
 	_, _ = stderr.Write(append(out, '\n'))
 }
 
-// run is the life of the daemon after the folder is open and locked.
+// run is the life of the daemon after the folder is open and locked. Nothing in the loop
+// waits for anything but its select: the log lines go to a queue (sink.go), so a stop signal
+// is taken at once whatever stdout does, and the stop itself is bounded by flushBound.
 func (dm *daemon) run() int {
 	dm.start()
 	ticker := dm.clock.NewTicker(TickPeriod)
 	defer ticker.Stop()
 	for {
 		select {
-		case sig, ok := <-dm.signals:
-			if !ok || dm.onSignal(sig) {
-				return dm.stop()
-			}
+		case <-dm.stopSig:
+			return dm.stop()
+		case <-dm.log.sink.broken:
+			// The writer of the lines is gone; nothing more can be logged.
+			panicCode(dm.stderr)
+			return ExitPanic
+		case sig := <-dm.signals:
+			dm.onSignal(sig)
 		case <-ticker.C():
 			// The status touch of RT-1043b2 goes here; this package only counts.
 			dm.ticks++
@@ -150,19 +186,15 @@ func (dm *daemon) run() int {
 	}
 }
 
-// onSignal reports whether the signal stops the daemon. SIGHUP is logged and ignored (reload
+// onSignal handles a signal that does not stop the daemon. SIGHUP is logged and ignored (reload
 // comes with the configuration). SIGPIPE is taken so that a closed stdout pipe does not end
 // the process, and gets no line: a line written into the broken pipe would raise it again.
-func (dm *daemon) onSignal(sig os.Signal) bool {
-	switch sig {
-	case syscall.SIGTERM, syscall.SIGINT:
-		return true
-	case syscall.SIGPIPE:
-		return false
+func (dm *daemon) onSignal(sig os.Signal) {
+	if sig == syscall.SIGPIPE {
+		return
 	}
 	dm.log.emit(record{level: levelInfo, event: "signal_ignored", msg: "signal ignored",
 		values: []kv{{"signal", signalCode(sig)}}})
-	return false
 }
 
 // signalCode is a signal as a code (never the platform's text).
@@ -173,7 +205,8 @@ func signalCode(sig os.Signal) string {
 	return "other"
 }
 
-// start writes the markers and the start lines (brief 3.1 point 4).
+// start writes the markers and the start lines (brief 3.1 point 4). The counters are written
+// before the run marker (see startCounts).
 func (dm *daemon) start() {
 	if _, err := dm.dir.Sweep(); err != nil {
 		dm.writeFailed("sweep", err)
@@ -183,17 +216,24 @@ func (dm *daemon) start() {
 		boot = stamp.Boot
 	}
 	prev, prevOK := readRun(dm.dir, dm.rule)
-	old, _ := readStarts(dm.dir, dm.rule)
-	counts := nextStarts(old, prev, prevOK, boot)
+	old, oldOK := readStarts(dm.dir, dm.rule)
 	dm.marker = runMarker{Format: runFormat, Boot: boot, Pid: int64(dm.pid), StartedTS: dm.clock.Wall().UnixMilli()}
-	if err := writeJSON(dm.dir, runName, dm.marker, dm.rule); err != nil {
-		dm.writeFailed("run", err)
-	}
-	if err := writeJSON(dm.dir, startsName, counts, dm.rule); err != nil {
+	counts, counted := nextStarts(old, oldOK, prev, prevOK, dm.marker)
+	if err := writeJSON(dm.dir, startsName, counts.file(), dm.rule); err != nil {
 		dm.writeFailed("starts", err)
 	}
-	dm.log.emit(record{level: levelInfo, event: "component_start", msg: "daemon started",
-		values: []kv{{"reason", restartReason(prev, prevOK, boot)}, {"starts", counts.Starts}, {"unclean", counts.Unclean}}})
+	if err := writeJSON(dm.dir, runName, dm.marker, dm.rule); err != nil {
+		dm.writeFailed("run", err)
+		// The marker of an earlier run must not stand for this one: a clean stop written
+		// there would be read as this run's if it is killed. Best effort; in a folder that
+		// takes no change at all nothing can be recorded either way.
+		_ = dm.dir.Remove(runName)
+	}
+	values := []kv{{"reason", restartReason(prev, prevOK, old, oldOK, boot)}}
+	if counted {
+		values = append(values, kv{"starts", counts.Starts}, kv{"unclean", counts.Unclean})
+	}
+	dm.log.emit(record{level: levelInfo, event: "component_start", msg: "daemon started", values: values})
 	dm.log.emit(record{level: levelInfo, event: "sandbox_state", msg: "seccomp filter state",
 		values: []kv{{"state", dm.sandbox}}})
 }
@@ -206,7 +246,8 @@ func (dm *daemon) writeFailed(file string, err error) {
 		values: []kv{{"file", file}, {"reason", string(statefile.ReasonOf(err))}}})
 }
 
-// stop rewrites the run marker as clean and writes the stop line. It waits for nothing.
+// stop rewrites the run marker as clean, then writes the stop line and waits for it for
+// flushBound at most: the marker is on its place before anything can hold the stop up.
 func (dm *daemon) stop() int {
 	dm.marker.StoppedTS = dm.clock.Wall().UnixMilli()
 	dm.marker.Stop = stopClean
@@ -217,6 +258,9 @@ func (dm *daemon) stop() int {
 	if dm.failures > 0 {
 		values = append(values, kv{"write_failures", dm.failures})
 	}
-	dm.log.emit(record{level: levelInfo, event: "component_stop", msg: "daemon stopped", values: values})
+	if n := dm.log.writeErrors(); n > 0 {
+		values = append(values, kv{"log_write_errors", n})
+	}
+	dm.log.close(record{level: levelInfo, event: "component_stop", msg: "daemon stopped", values: values}, flushBound)
 	return ExitOK
 }

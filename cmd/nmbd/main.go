@@ -40,21 +40,56 @@ Options:
                refuses to start without its seccomp filter. It takes no
                other option.
 
-Exit status: 0 for --help, --version and a daemon stopped by SIGTERM or
-SIGINT; 2 for any other use; 1 when the output cannot be written, the
-build information is missing, or the daemon cannot start (no seccomp
-filter, run folder refused, another instance running); 70 after a panic.
+Exit status: 0 for --help, --version and a daemon stopped by SIGTERM,
+SIGINT or SIGQUIT; 2 for any other use; 1 when the output cannot be
+written, the build information is missing, or the daemon cannot start (no
+seccomp filter, run folder refused, another instance running); 70 after a
+panic.
 `
 
 func main() {
-	// First statement (RT-1043a3 A3-R06): the filter is on before any flag or file is touched.
-	// The router profile asks for it (sandboxMode On), the full profile does not (A3-R11).
-	sandboxState := sandbox.Install(sandboxMode)
-	// --help and --version go on in every state; --daemon goes through sandbox.Require first
-	// (startDaemon of the profile, brief RT-1043b 3.1 point 2).
-	applyProfile(os.Getenv, runtime.GOMAXPROCS, debug.SetMemoryLimit, debug.SetGCPercent, writeOOM, os.Stderr)
-	daemon := func(stdout, stderr io.Writer) int { return startDaemon(sandboxState, stdout, stderr) }
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, debug.ReadBuildInfo, daemon))
+	os.Exit(entry(machine(), os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// system is everything entry takes from the process and the machine. main hands it the real
+// ones (machine); the tests hand it recorders, so that what main does with the sandbox state is
+// tested and not only read (verifier finding 2 of RT-1043b1).
+type system struct {
+	install  func(sandbox.Mode) sandbox.State
+	getenv   func(string) string
+	setProcs func(int) int
+	setLimit func(int64) int64
+	setGC    func(int) int
+	writeOOM func(string) error
+	build    buildinfo.ReadFunc
+	// daemon is --daemon of the build's profile; it gets the state install returned.
+	daemon func(state sandbox.State, stdout, stderr io.Writer) int
+}
+
+// machine is the real system.
+func machine() system {
+	return system{
+		install:  sandbox.Install,
+		getenv:   os.Getenv,
+		setProcs: runtime.GOMAXPROCS,
+		setLimit: debug.SetMemoryLimit,
+		setGC:    debug.SetGCPercent,
+		writeOOM: writeOOM,
+		build:    debug.ReadBuildInfo,
+		daemon:   startDaemon,
+	}
+}
+
+// entry is the whole program. Its first statement installs the filter (RT-1043a3 A3-R06: on
+// before any flag or file is touched; the router profile asks for it with sandboxMode On, the
+// full profile does not, A3-R11). --help and --version go on in every state; --daemon is handed
+// the state exactly as install returned it and goes through sandbox.Require first (startDaemon
+// of the profile, brief RT-1043b 3.1 point 2). Nothing here may read, change or replace the
+// state, or open anything: the tests of daemon_source_test.go hold the three statements.
+func entry(sys system, args []string, stdout, stderr io.Writer) int {
+	state := sys.install(sandboxMode)
+	applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)
+	return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) })
 }
 
 // daemonFunc runs the daemon mode of the build's profile and returns the exit code.

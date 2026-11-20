@@ -15,7 +15,8 @@
 #   router:rootfs   nmbd --version under qemu-mips-static -L <22.03.7 rootfs>   (only with --rootfs)
 #   router:ipk      the .ipk, its manifest and the Packages index, without the OpenWrt SDK
 #   router:version  the image's own opkg orders two generated versions and a release (only with --rootfs)
-#   router:probes   the test helpers (jailprobe, daemonprobe) are in no package file: not in
+#   router:probes   (tools/router/probes.sh) the test helpers (jailprobe, daemonprobe) are in no
+#                   package file, by name and by content: not in
 #                   tools/router/files, not in the .ipk's file list; the check is first shown a
 #                   planted list that names one and must refuse it
 #   router:opkg     the image's own opkg installs the .ipk into an offline root, as the ImageBuilder
@@ -49,8 +50,6 @@ readonly USER_LINES=$'passwd\tnmb:x:372:372:nmb:/var/run/nmb:/bin/false\ngroup\t
 readonly FORBIDDEN_DEPS='^(net/http|crypto/tls|crypto/x509|net/http/.*)$'
 # The packages only the router build links, one per line (comments with #).
 readonly ROUTER_ONLY_DEPS=tools/router/router-only-deps.txt
-# The test helpers that must never be in a package.
-readonly PROBES='jailprobe daemonprobe'
 
 rootfs='' key='' pub='' tests=1
 while [ "$#" -gt 0 ]; do
@@ -258,32 +257,9 @@ step_ipk() {
 	tail -n 1 -- "$NMB_OUT/router-sizes.tsv"
 }
 
-# probes_listed LISTFILE: prints the lines that name a test helper; status 0 when there is one.
-probes_listed() {
-	local p hit=1
-	for p in $PROBES; do
-		if grep -F -- "$p" "$1"; then hit=0; fi
-	done
-	return "$hit"
-}
-
-# step_probes (RT-1043b1, B-R03): daemonprobe runs the daemon without sandbox.Require; no test
-# helper may reach a device: none below tools/router/files, none in the .ipk's file list. The
-# check is first shown a planted list and must find the helper in it.
+# step_probes (RT-1043b1, B-R03): tools/router/probes.sh, on the helpers router:seccomp-trace built.
 step_probes() {
-	local d ipk
-	d=$(mktemp -d)
-	trap 'rm -rf -- "$d"' RETURN
-	printf './usr/sbin/nmbd\n./usr/sbin/daemonprobe\n' >"$d/planted"
-	probes_listed "$d/planted" >/dev/null || { echo 'the check does not find a planted daemonprobe: it proves nothing'; return 1; }
-	(cd tools/router/files && find . -mindepth 1) >"$d/files"
-	if probes_listed "$d/files"; then echo 'a test helper is below tools/router/files'; return 1; fi
-	ipk=$(ls -- "$OUTDIR"/*.ipk)
-	# an .ipk is a gzip tar of debian-binary, control.tar.gz and data.tar.gz
-	tar -xzOf "$ipk" ./data.tar.gz | tar -tzf - >"$d/ipk"
-	grep -qx './usr/sbin/nmbd' "$d/ipk" || { echo "the file list of the .ipk does not name nmbd (the check proves nothing):"; cat -- "$d/ipk"; return 1; }
-	if probes_listed "$d/ipk"; then echo 'a test helper is in the .ipk'; return 1; fi
-	printf 'no test helper (%s) in %s files of tools/router/files or %s files of the .ipk\n' "$PROBES" "$(wc -l <"$d/files")" "$(wc -l <"$d/ipk")"
+	bash tools/router/probes.sh "$BIN" "$(ls -- "$OUTDIR"/*.ipk)" "$NMB_OUT/router-jailprobe" "$NMB_OUT/router-daemonprobe"
 }
 
 # opkg_root DIR: an offline root for the image's opkg; the dependencies are marked installed so
