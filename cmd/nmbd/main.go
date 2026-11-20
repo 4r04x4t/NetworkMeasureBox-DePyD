@@ -14,6 +14,7 @@ import (
 	"runtime/debug"
 
 	"nmb/internal/buildinfo"
+	"nmb/internal/sandbox"
 )
 
 // Exit codes; docs/cli/nmbd.md lists the same.
@@ -39,7 +40,13 @@ Exit status: 0 for --help and --version, 2 for any other use,
 `
 
 func main() {
-	applyProfile(os.Getenv, runtime.GOMAXPROCS, debug.SetMemoryLimit, debug.SetGCPercent, os.Stderr)
+	// First statement (RT-1043a3 A3-R06): the filter is on before any flag or file is touched.
+	// The router profile asks for it (sandboxMode On), the full profile does not (A3-R11).
+	sandboxState := sandbox.Install(sandboxMode)
+	// --help and --version go on in every state; RT-1043b's --daemon calls
+	// sandbox.Require(sandboxState) before anything else.
+	_ = sandboxState
+	applyProfile(os.Getenv, runtime.GOMAXPROCS, debug.SetMemoryLimit, debug.SetGCPercent, writeOOM, os.Stderr)
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, debug.ReadBuildInfo))
 }
 
@@ -89,4 +96,9 @@ func write(stdout, stderr io.Writer, text string) int {
 		return exitFailure
 	}
 	return exitOK
+}
+
+// writeOOM writes the process's own oom_score_adj (used by the router profile only).
+func writeOOM(value string) error {
+	return os.WriteFile("/proc/self/oom_score_adj", []byte(value), 0)
 }
