@@ -21,8 +21,9 @@ const (
 // A3-R08, M2, M3: on the PC's real kernel, install a filter from a process that already has
 // several threads. ptrace (in the table, not allowed) gets EPERM from two other threads, which
 // shows the filter on threads that existed before (TSYNC); getppid (left out of the table)
-// gets ENOSYS; clone3 gets ENOSYS; clone with CLONE_NEWUSER gets EPERM while the runtime
-// still makes new threads. Runs in a child process: a filter cannot be removed.
+// gets ENOSYS; clone3 gets ENOSYS; clone with CLONE_NEWUSER and clone without CLONE_THREAD
+// (a fork) get EPERM while the runtime still makes new threads. Runs in a child process: a
+// filter cannot be removed.
 func TestRealKernel(t *testing.T) {
 	res := host.ReExec(t, "seccomp-child", child)
 	if res.Err != nil || res.ExitCode != 0 || !strings.Contains(string(res.Stdout), "child ok") {
@@ -37,7 +38,7 @@ func TestRealKernel(t *testing.T) {
 func childSpec() spec {
 	s := spec{
 		arch:  auditArch,
-		rules: []flagRule{{nr: syscall.SYS_CLONE, arg: 0, deny: cloneNewMask}},
+		rules: []flagRule{{nr: syscall.SYS_CLONE, arg: 0, deny: cloneNewMask, need: cloneThread}},
 		noSys: []uint32{sysClone3},
 		known: []numRange{{0, syscall.SYS_GETPPID - 1}, {syscall.SYS_GETPPID + 1, lastNr}},
 	}
@@ -81,14 +82,16 @@ func child(t testing.TB) {
 	if _, _, e := syscall.RawSyscall(sysClone3, 0, 0, 0); e != syscall.ENOSYS {
 		t.Fatalf("clone3 gave %v, want ENOSYS", e)
 	}
-	denyNamespaceClone(t)
-	fmt.Printf("child ok: ptrace EPERM on two threads, getppid and clone3 ENOSYS, clone(CLONE_NEWUSER) EPERM, %d new threads\n", newThreads(t))
+	denyProcessClone(t, "CLONE_NEWUSER", cloneNewUse)
+	denyProcessClone(t, "SIGCHLD alone, a fork", uintptr(syscall.SIGCHLD))
+	fmt.Printf("child ok: ptrace EPERM on two threads, getppid and clone3 ENOSYS, clone(CLONE_NEWUSER) and clone(SIGCHLD) EPERM, %d new threads\n", newThreads(t))
 }
 
-// denyNamespaceClone asks for a child process in a new user namespace, which an unfiltered
-// kernel gives to any user. If the filter lets it through, the new process leaves at once.
-func denyNamespaceClone(t testing.TB) {
-	pid, _, e := syscall.RawSyscall(syscall.SYS_CLONE, cloneNewUse, 0, 0)
+// denyProcessClone asks for a child process: in a new user namespace, or a plain fork. An
+// unfiltered kernel gives both to any user. If the filter lets it through, the new process
+// leaves at once.
+func denyProcessClone(t testing.TB, what string, flags uintptr) {
+	pid, _, e := syscall.RawSyscall(syscall.SYS_CLONE, flags, 0, 0)
 	if e == 0 && pid == 0 {
 		_, _, _ = syscall.RawSyscall(syscall.SYS_EXIT_GROUP, 0, 0, 0) // the unwanted child
 	}
@@ -96,12 +99,12 @@ func denyNamespaceClone(t testing.TB) {
 		_, _ = syscall.Wait4(int(pid), nil, 0, nil)
 	}
 	if e != syscall.EPERM {
-		t.Fatalf("clone(CLONE_NEWUSER) gave pid %d, %v; want EPERM", pid, e)
+		t.Fatalf("clone(%s) gave pid %d, %v; want EPERM", what, pid, e)
 	}
 }
 
-// newThreads makes the runtime start threads after the filter is on (its clone carries no
-// namespace flag) and returns how many distinct ones ran.
+// newThreads makes the runtime start threads after the filter is on (its clone carries
+// CLONE_THREAD and no namespace flag) and returns how many distinct ones ran.
 func newThreads(t testing.TB) int {
 	const want = 4
 	tids := make(chan int, want)

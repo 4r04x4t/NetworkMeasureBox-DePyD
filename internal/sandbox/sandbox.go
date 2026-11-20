@@ -3,7 +3,8 @@
 // procd's seccomp support works through LD_PRELOAD and so never reaches a static Go binary; nmbd
 // therefore sets no_new_privs and installs a seccomp filter itself, on every thread at once
 // (SECCOMP_FILTER_FLAG_TSYNC), as the first thing main does. The filter kills a foreign
-// architecture, allows the listed system calls, allows clone only without a namespace flag,
+// architecture, allows the listed system calls, allows clone only for a new thread
+// (CLONE_THREAD set, no namespace flag: a fork through clone gets EPERM),
 // answers a number the kernel's table does not have (and clone3) with ENOSYS so that the
 // caller's fallback runs, and every other call with EPERM (defaultAction). It uses the plain
 // syscall package: no cgo, no golang.org/x/sys.
@@ -40,6 +41,11 @@ const (
 // it is refused all the same, and no caller sets that bit.
 const cloneNewMask = 0x00000080 | 0x00020000 | 0x02000000 | 0x04000000 | 0x08000000 |
 	0x10000000 | 0x20000000 | 0x40000000
+
+// cloneThread is CLONE_THREAD (linux/sched.h). The Go runtime's thread creation always sets it
+// (cloneFlags in runtime/os_linux.go); a clone without it makes a new process, which nmbd
+// never does (second narrow round, finding 3).
+const cloneThread = 0x00010000
 
 // defaultAction is what every call outside the list gets: EPERM, not a kill, until the
 // criteria of brief 5.4 hold. Switching to kill is this one constant and the tests.

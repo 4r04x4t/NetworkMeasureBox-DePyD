@@ -12,12 +12,13 @@ const (
 	bpfJgtK   = 0x25 // BPF_JMP | BPF_JGT (0x20) | BPF_K, unsigned
 	bpfJgeK   = 0x35 // BPF_JMP | BPF_JGE (0x30) | BPF_K, unsigned
 	bpfJsetK  = 0x45 // BPF_JMP | BPF_JSET (0x40) | BPF_K
+	bpfAndK   = 0x54 // BPF_ALU (0x04) | BPF_AND (0x50) | BPF_K
 	bpfRetK   = 0x06 // BPF_RET (0x06) | BPF_K (0x00)
 	// bpfMaxInsns is BPF_MAXINSNS, the kernel's limit for one program.
 	bpfMaxInsns = 4096
 	// Instructions build writes: the head, and one entry of each kind.
 	insnsHead  = 4
-	insnsRule  = 5
+	insnsRule  = 7
 	insnsEqual = 2
 	insnsRange = 4
 	insnsTail  = 1
@@ -29,11 +30,12 @@ const (
 )
 
 // flagRule allows the call nr only while the low 32 bits of its argument arg have none of
-// the deny bits; with one of them the call gets EPERM.
+// the deny bits and every one of the need bits; otherwise the call gets EPERM.
 type flagRule struct {
 	nr   uint32
 	arg  int
 	deny uint32
+	need uint32
 }
 
 // numRange is the numbers lo..hi, both included.
@@ -85,7 +87,7 @@ func (s spec) check() error {
 func (s spec) checkNumbers() error {
 	ruled, allowed := map[uint32]bool{}, map[uint32]bool{}
 	for _, r := range s.rules {
-		if r.arg < 0 || r.arg >= seccompArgs || r.deny == 0 || ruled[r.nr] {
+		if r.arg < 0 || r.arg >= seccompArgs || r.deny == 0 || r.deny&r.need != 0 || ruled[r.nr] {
 			return fmt.Errorf("bad or repeated argument rule for %d", r.nr)
 		}
 		ruled[r.nr] = true
@@ -105,15 +107,16 @@ func (s spec) checkNumbers() error {
 //
 //	ld arch; jeq arch ? next : kill; ret KILL_PROCESS
 //	ld nr
-//	for each rule:   jeq nr ? next : skip 4; ld arg; jset deny ? next : skip 1; ret EPERM; ret ALLOW
+//	for each rule:   jeq nr ? next : skip 6; ld arg; jset deny ? skip 3 : next; and need;
+//	                 jeq need ? next : skip 1; ret ALLOW; ret EPERM
 //	for each noSys:  jeq n ? next : skip 1; ret ENOSYS
 //	for each allow:  jeq n ? next : skip 1; ret ALLOW
 //	for each known:  jge lo ? skip 1 : next; ret ENOSYS; jgt hi ? skip 1 : next; ret EPERM
 //	ret ENOSYS (ret EPERM without a table)
 //
 // Every entry has its own ret, so no jump is longer than four instructions and the 8-bit
-// jump offsets never overflow. A rule that matched always returns, so the accumulator still
-// holds nr wherever the chain goes on.
+// jump offsets never overflow. A rule that matched always returns (it may therefore change the
+// accumulator), so the accumulator still holds nr wherever the chain goes on.
 func build(s spec) ([]sockFilter, error) {
 	if err := s.check(); err != nil {
 		return nil, err
@@ -128,9 +131,11 @@ func build(s spec) ([]sockFilter, error) {
 		prog = append(prog,
 			sockFilter{Code: bpfJeqK, Jt: 0, Jf: insnsRule - 1, K: r.nr},
 			sockFilter{Code: bpfLdWAbs, K: argLow(s.arch, r.arg)},
-			sockFilter{Code: bpfJsetK, Jt: 0, Jf: 1, K: r.deny},
-			sockFilter{Code: bpfRetK, K: defaultAction},
-			sockFilter{Code: bpfRetK, K: seccompRetAllow})
+			sockFilter{Code: bpfJsetK, Jt: 3, Jf: 0, K: r.deny},
+			sockFilter{Code: bpfAndK, K: r.need},
+			sockFilter{Code: bpfJeqK, Jt: 0, Jf: 1, K: r.need},
+			sockFilter{Code: bpfRetK, K: seccompRetAllow},
+			sockFilter{Code: bpfRetK, K: defaultAction})
 	}
 	prog = appendEqual(prog, s.noSys, noSysAction)
 	prog = appendEqual(prog, s.allow, seccompRetAllow)

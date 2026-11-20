@@ -90,7 +90,8 @@ func TestMipsFilter(t *testing.T) {
 	if got := answer(tbl["clone3"], 0); got != retENOSYS {
 		t.Errorf("clone3: %#x, want ENOSYS", got)
 	}
-	// 4441 is epoll_pwait2 (5.11), which the runtime tries first; 4017 and 4369 are holes.
+	// 4441 is epoll_pwait2 (5.11), which the 5.10 table lacks; the go1.27.4 runtime issues
+	// epoll_pwait (4313) only. 4017 and 4369 are holes.
 	for _, nr := range []uint32{4441, 4442, 4017, 4369, 0, 3999, 5000, 0xffffffff} {
 		if _, ok := tbl["epoll_pwait2"]; ok {
 			t.Fatal("the table has epoll_pwait2: not the 5.10 table")
@@ -112,6 +113,28 @@ func TestMipsFilter(t *testing.T) {
 		if got := answer(syscall.SYS_CLONE, f|goThreadFlags); got != retEPERM {
 			t.Errorf("clone with flag %#x: %#x, want EPERM", f, got)
 		}
+	}
+}
+
+// Finding 3 of the second round, on the router's own filter: clone makes a thread or nothing.
+// A fork, a bare clone and the clone of syscall.doCheckClonePidfd (VFORK, VM, PIDFD) get
+// EPERM; the runtime's thread flags pass.
+func TestMipsCloneNeedsThread(t *testing.T) {
+	prog, err := build(filterSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	clone := func(flags uint64) uint32 {
+		return run(t, prog, call{arch: auditArch, nr: syscall.SYS_CLONE, args: [seccompArgs]uint64{flags}})
+	}
+	for _, f := range []uint64{uint64(syscall.SIGCHLD), 0, syscall.CLONE_VFORK | syscall.CLONE_VM | syscall.CLONE_PIDFD,
+		goThreadFlags &^ syscall.CLONE_THREAD} {
+		if got := clone(f); got != retEPERM {
+			t.Errorf("clone(%#x) without CLONE_THREAD: %#x, want EPERM", f, got)
+		}
+	}
+	if got := clone(goThreadFlags); got != seccompRetAllow {
+		t.Errorf("clone as the runtime calls it: %#x", got)
 	}
 }
 

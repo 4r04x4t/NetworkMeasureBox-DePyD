@@ -15,12 +15,12 @@ const (
 
 //go:generate go run ../../tools/router/seccompgen gen -dir .
 
-// filterSpec is the router's filter: the generated lists, and clone only without a
-// namespace flag (the runtime's thread creation sets none).
+// filterSpec is the router's filter: the generated lists, and clone only with CLONE_THREAD
+// and without a namespace flag (the runtime's thread creation, and nothing else).
 func filterSpec() spec {
 	return spec{
 		arch:  auditArch,
-		rules: []flagRule{{nr: syscall.SYS_CLONE, arg: cloneFlagsArg, deny: cloneNewMask}},
+		rules: []flagRule{{nr: syscall.SYS_CLONE, arg: cloneFlagsArg, deny: cloneNewMask, need: cloneThread}},
 		noSys: noSysList(),
 		allow: allowList(),
 		known: knownRanges(),

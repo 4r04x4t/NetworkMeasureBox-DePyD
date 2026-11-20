@@ -66,6 +66,8 @@ func run(t *testing.T, prog []sockFilter, c call) uint32 {
 			jump(acc >= in.K)
 		case bpfJsetK:
 			jump(acc&in.K != 0)
+		case bpfAndK:
+			acc &= in.K
 		case bpfRetK:
 			return in.K
 		default:
@@ -134,16 +136,19 @@ func TestProgram(t *testing.T) {
 	}
 }
 
-// M3: a rule on the clone flags refuses every namespace flag and lets the runtime's thread
-// creation through, in the big-endian layout of the router (low half of the argument at
-// 16+4) and in the little-endian one (at 16).
+// M3 and finding 3 of the second round: a rule on the clone flags refuses every namespace
+// flag and every clone without CLONE_THREAD (a fork), and lets the runtime's thread creation
+// through, in the big-endian layout of the router (low half of the argument at 16+4) and in
+// the little-endian one (at 16).
 func TestCloneRule(t *testing.T) {
 	const nrClone, sigchld = 4120, 18
+	// goPidfdProbe is the clone of syscall.doCheckClonePidfd: VFORK, VM, PIDFD.
+	const goPidfdProbe = 0x4000 | 0x100 | 0x1000
 	newFlags := map[string]uint64{"NEWTIME": 0x80, "NEWNS": 0x20000, "NEWCGROUP": 0x02000000, "NEWUTS": 0x04000000,
 		"NEWIPC": 0x08000000, "NEWUSER": 0x10000000, "NEWPID": 0x20000000, "NEWNET": 0x40000000}
 	for _, arch := range []uint32{archMips, archMipsel} {
 		prog := mustBuild(t, spec{arch: arch, allow: []uint32{4003, nrClone},
-			rules: []flagRule{{nr: nrClone, arg: 0, deny: cloneNewMask}}, known: []numRange{{4000, 4440}}})
+			rules: []flagRule{{nr: nrClone, arg: 0, deny: cloneNewMask, need: cloneThread}}, known: []numRange{{4000, 4440}}})
 		clone := func(flags uint64) uint32 {
 			// every other argument is all ones: only the flags may decide
 			c := call{arch: arch, nr: nrClone, args: [seccompArgs]uint64{flags, ^uint64(0), ^uint64(0), ^uint64(0), ^uint64(0), ^uint64(0)}}
@@ -160,15 +165,44 @@ func TestCloneRule(t *testing.T) {
 			t.Errorf("cloneNewMask %#x, the eight flags are %#x", cloneNewMask, all)
 		}
 		// 0x80000000 is CLONE_IO, the highest flag and not a namespace one.
-		for _, flags := range []uint64{goThreadFlags, sigchld, 0, 0x80000000, goThreadFlags | 0xffffffff00000000} {
+		for _, flags := range []uint64{goThreadFlags, cloneThread, cloneThread | 0x80000000, goThreadFlags | 0xffffffff00000000} {
 			if got := clone(flags); got != seccompRetAllow {
 				t.Errorf("arch %#x clone(%#x): %#x, want allow", arch, flags, got)
+			}
+		}
+		// Without CLONE_THREAD the call makes a process: a fork (SIGCHLD), a bare clone, Go's
+		// pidfd probe, the thread flags with that one bit missing, the bit in the upper half only.
+		for _, flags := range []uint64{sigchld, 0, 0x80000000, goPidfdProbe, goPidfdProbe | sigchld,
+			goThreadFlags &^ cloneThread, cloneThread << 32, ^uint64(cloneThread) &^ cloneNewMask} {
+			if got := clone(flags); got != retEPERM {
+				t.Errorf("arch %#x clone(%#x) without CLONE_THREAD: %#x, want EPERM", arch, flags, got)
 			}
 		}
 		// the rule is about clone only: read stays allowed whatever its first argument is
 		if got := run(t, prog, call{arch: arch, nr: 4003, args: [seccompArgs]uint64{cloneNewMask}}); got != seccompRetAllow {
 			t.Errorf("arch %#x read: %#x", arch, got)
 		}
+	}
+}
+
+// A rule without need bits only refuses: the fork is then allowed (what the filter did before
+// the second round), so the EPERM above comes from the need bits and from nothing else.
+func TestRuleWithoutNeed(t *testing.T) {
+	const nrClone, sigchld = 4120, 18
+	prog := mustBuild(t, spec{arch: archMips, allow: []uint32{4003},
+		rules: []flagRule{{nr: nrClone, arg: 0, deny: cloneNewMask}}, known: []numRange{{4000, 4440}}})
+	for flags, want := range map[uint64]uint32{sigchld: seccompRetAllow, 0: seccompRetAllow,
+		goThreadFlags: seccompRetAllow, 0x10000000: retEPERM, 0x10000000 | goThreadFlags: retEPERM} {
+		if got := run(t, prog, call{arch: archMips, nr: nrClone, args: [seccompArgs]uint64{flags}}); got != want {
+			t.Errorf("clone(%#x): %#x, want %#x", flags, got, want)
+		}
+	}
+	// the call after a rule is still decided by its own number
+	if got := run(t, prog, call{arch: archMips, nr: 4003}); got != seccompRetAllow {
+		t.Errorf("read after the rule: %#x", got)
+	}
+	if got := run(t, prog, call{arch: archMips, nr: 4004}); got != retEPERM {
+		t.Errorf("write after the rule: %#x", got)
 	}
 }
 
@@ -200,10 +234,11 @@ func TestBuildLimits(t *testing.T) {
 		"empty list":             {arch: archMips},
 		"over BPF_MAXINSNS":      {arch: archMips, allow: make([]uint32, 2046)},
 		"allowed and ENOSYS":     {arch: archMips, allow: []uint32{4003}, noSys: []uint32{4003}},
-		"ruled and ENOSYS":       {arch: archMips, allow: []uint32{4003}, noSys: []uint32{4120}, rules: []flagRule{{4120, 0, 1}}},
-		"rule without a mask":    {arch: archMips, allow: []uint32{4003}, rules: []flagRule{{4120, 0, 0}}},
-		"rule on argument 6":     {arch: archMips, allow: []uint32{4003}, rules: []flagRule{{4120, 6, 1}}},
-		"two rules for one call": {arch: archMips, allow: []uint32{4003}, rules: []flagRule{{4120, 0, 1}, {4120, 1, 1}}},
+		"ruled and ENOSYS":       {arch: archMips, allow: []uint32{4003}, noSys: []uint32{4120}, rules: []flagRule{{4120, 0, 1, 0}}},
+		"rule without a mask":    {arch: archMips, allow: []uint32{4003}, rules: []flagRule{{4120, 0, 0, 0}}},
+		"rule on argument 6":     {arch: archMips, allow: []uint32{4003}, rules: []flagRule{{4120, 6, 1, 0}}},
+		"two rules for one call": {arch: archMips, allow: []uint32{4003}, rules: []flagRule{{4120, 0, 1, 0}, {4120, 1, 1, 0}}},
+		"need and deny overlap":  {arch: archMips, allow: []uint32{4003}, rules: []flagRule{{4120, 0, 3, 2}}},
 		"ranges not ascending":   {arch: archMips, allow: []uint32{4003}, known: []numRange{{4010, 4020}, {4020, 4030}}},
 		"range upside down":      {arch: archMips, allow: []uint32{4003}, known: []numRange{{4010, 4000}}},
 	}
@@ -215,7 +250,7 @@ func TestBuildLimits(t *testing.T) {
 	if p, err := build(spec{arch: archMips, allow: make([]uint32, 2045)}); err != nil || len(p) != bpfMaxInsns-1 {
 		t.Errorf("largest program: %d, %v", len(p), err)
 	}
-	s := spec{arch: archMips, allow: []uint32{1, 2}, noSys: []uint32{3}, rules: []flagRule{{4, 0, 1}}, known: []numRange{{0, 9}}}
+	s := spec{arch: archMips, allow: []uint32{1, 2}, noSys: []uint32{3}, rules: []flagRule{{4, 0, 1, 2}}, known: []numRange{{0, 9}}}
 	if p := mustBuild(t, s); len(p) != insnsHead+insnsRule+3*insnsEqual+insnsRange+insnsTail {
 		t.Errorf("program of %d instructions", len(p))
 	}
