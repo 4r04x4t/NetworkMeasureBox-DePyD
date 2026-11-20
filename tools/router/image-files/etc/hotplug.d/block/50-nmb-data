@@ -26,11 +26,14 @@ remove)
 		case "$pid" in
 		'' | *[!0-9]*) ;;
 		*)
-			if kill -0 "$pid" 2>/dev/null; then
-				# the worker's TERM trap ends its fsck.fat child; it may wait out one sleep 1
+			# only the worker of this device is signalled: a pid file left by a killed worker
+			# may name a process that got the number later
+			if [ "$(tr '\000' ' ' <"/proc/$pid/cmdline" 2>/dev/null)" = "/bin/sh $nmb_worker $DEVNAME " ]; then
+				# the worker's TERM trap ends its fsck.fat or mount child and undoes a mount;
+				# it may wait out one sleep 1 and one second of grace
 				kill -TERM "$pid" 2>/dev/null
 				n=0
-				while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 3 ]; do
+				while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 5 ]; do
 					sleep 1
 					n=$((n + 1))
 				done
@@ -40,10 +43,14 @@ remove)
 		esac
 		rm -f "$pidf"
 	fi
-	[ "$(cat "$nmb_state/storage.dev" 2>/dev/null)" = "$DEVNAME" ] || exit 0
+	# the mount table names the device, so this also undoes a mount whose status was not written
 	if grep -q "^/dev/$DEVNAME $nmb_mnt " /proc/mounts; then
 		umount -l "$nmb_mnt"
 	fi
+	case "$(cat "$nmb_state/storage.refused" 2>/dev/null)" in
+	"$DEVNAME: "*) rm -f "$nmb_state/storage.refused" ;;
+	esac
+	[ "$(cat "$nmb_state/storage.dev" 2>/dev/null)" = "$DEVNAME" ] || exit 0
 	rm -f "$nmb_state/storage.dev" "$nmb_state/storage.present"
 	;;
 esac

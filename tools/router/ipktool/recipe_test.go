@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -63,6 +64,19 @@ func TestPubkeyRefused(t *testing.T) {
 	for name, in := range cases {
 		if _, err := ParseSSHPublicKey([]byte(in)); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+	// the image's dropbear has no ECC and sk-* keys are not used: one fixed message for each
+	for _, typ := range []string{"ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521"} {
+		curve := strings.TrimPrefix(typ, "ecdsa-sha2-")
+		cases[typ] = throwawaySSHLine(typ, sshBlob([]byte(typ), []byte(curve), []byte{4, 1, 2}), "")
+	}
+	const skEd, skEc = "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com"
+	cases[skEd] = throwawaySSHLine(skEd, sshBlob([]byte(skEd), bytes.Repeat([]byte{3}, 32), []byte("ssh:")), "")
+	cases[skEc] = throwawaySSHLine(skEc, sshBlob([]byte(skEc), []byte("nistp256"), []byte{4, 1}, []byte("ssh:")), "")
+	for _, typ := range []string{"ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", skEd, skEc, "ssh-dss"} {
+		if _, err := ParseSSHPublicKey([]byte(cases[typ])); !errors.Is(err, errKeyType) {
+			t.Errorf("%s: error %v, want the fixed type message", typ, err)
 		}
 	}
 	for _, in := range []string{good, throwawaySSHLine("ssh-rsa", rsaBlob(3072), "x@y")} {

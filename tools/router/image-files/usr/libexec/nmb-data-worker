@@ -1,15 +1,22 @@
 #!/bin/sh
 # NMB data stick worker (brief RT-1043a3 9.6, A3-R44, A3-R45). Started detached by
 # /etc/hotplug.d/block/50-nmb-data through busybox start-stop-daemon; runs as root. Order:
-# identify the FAT boot sector, repair a dirty volume with fsck.fat -a under a time limit, mount
-# with fixed vfat options, prepare nmb/. Never mounts a volume whose repair failed.
+# identify the FAT boot sector, claim the one data stick place (a second NMB-DATA stick is refused
+# with its own status line and touches nothing else), repair a dirty volume with fsck.fat -a under
+# a time limit, mount with fixed vfat options, prepare nmb/. Never mounts a volume whose repair
+# failed. A TERM (the hook's remove) ends the running fsck.fat or mount and undoes a mount that
+# still came through.
 # Usage: nmb-data-worker [--probe] DEVNAME   (sda1, never a path; --probe: identify only, exit 0
 # for an NMB-DATA FAT volume, used by the hook before it starts the worker)
 # Status files for nmbd go to the root-owned $STATE (not /tmp/nmb, which uid 372 owns and could
-# fill with links).
+# fill with links): storage.dev (the stick that holds the place, written before the mount),
+# storage.present, storage.repaired, storage.dirty, storage.refused, storage.repair.log. Nothing
+# read from the stick (file names, fsck.fat's text) is written there: fixed words only.
 
 readonly FSCK_LIMIT=300
+readonly MOUNT_LIMIT=60
 readonly KILL_GRACE=5
+readonly STOP_GRACE=1
 readonly LABEL='NMB-DATA'
 readonly MNT=/mnt/nmb-data
 readonly RUN=/var/run
@@ -24,7 +31,8 @@ case "$dev" in
 '' | *[!a-z0-9]*) exit 2 ;;
 esac
 node=/dev/$dev
-fsck_pid=''
+child=''
+stop=0
 
 # byte OFFSET: one byte of the boot sector as a decimal number.
 byte() {
@@ -58,71 +66,126 @@ state_dir() {
 	[ -n "$(find "$STATE" -maxdepth 0 -type d -user 0 -perm 0755)" ]
 }
 
-# status NAME TEXT: a status line for nmbd (storage.present, .repaired, .dirty).
+# status NAME TEXT: a status line for nmbd (storage.dev, .present, .repaired, .dirty, .refused).
 status() {
 	state_dir || return 1
 	rm -f "$STATE/storage.$1"
 	printf '%s\n' "$2" >"$STATE/storage.$1"
 }
 
+# on_term: the hook's remove (or a shutdown). Only notes the stop and ends the running child; the
+# main flow then undoes what it did. busybox ash runs the trap after the current foreground
+# command (at most one sleep 1).
 # shellcheck disable=SC2317 # called by the trap
 on_term() {
-	[ -n "$fsck_pid" ] && kill -TERM "$fsck_pid" 2>/dev/null
-	exit 1
+	stop=1
+	[ -n "$child" ] && kill -TERM "$child" 2>/dev/null
 }
 
-# repair: fsck.fat -a with the time limit, kept by polling kill -0 on $! once a second.
-# Repaired means exit 0 or 1 AND the dirty bit cleared on a re-read.
-repair() {
-	fsck.fat -a "$node" >"$STATE/fsck.out" 2>&1 &
-	fsck_pid=$!
+# supervise LIMIT: waits for the background $child for LIMIT seconds or until a stop; a child
+# still alive then gets TERM and, after a grace, KILL. Sets rc (its exit code) and timed_out.
+supervise() {
 	n=0
-	while kill -0 "$fsck_pid" 2>/dev/null && [ "$n" -lt "$FSCK_LIMIT" ]; do
+	while kill -0 "$child" 2>/dev/null && [ "$n" -lt "$1" ] && [ "$stop" = 0 ]; do
 		sleep 1
 		n=$((n + 1))
 	done
-	if kill -0 "$fsck_pid" 2>/dev/null; then
-		kill -TERM "$fsck_pid" 2>/dev/null
+	timed_out=0
+	if kill -0 "$child" 2>/dev/null; then
+		grace=$STOP_GRACE
+		[ "$stop" = 0 ] && timed_out=1 && grace=$KILL_GRACE
+		kill -TERM "$child" 2>/dev/null
 		n=0
-		while kill -0 "$fsck_pid" 2>/dev/null && [ "$n" -lt "$KILL_GRACE" ]; do
+		while kill -0 "$child" 2>/dev/null && [ "$n" -lt "$grace" ]; do
 			sleep 1
 			n=$((n + 1))
 		done
-		kill -KILL "$fsck_pid" 2>/dev/null
-		wait "$fsck_pid"
-		fsck_pid=''
+		kill -KILL "$child" 2>/dev/null
+	fi
+	wait "$child"
+	rc=$?
+	child=''
+}
+
+is_mounted() { grep -q "^$node $MNT " /proc/mounts; }
+
+# claim: the one data stick place, under a lock. Returns 1 when another device holds it or the
+# mount point is in use; the place is recorded in storage.dev before anything is repaired or
+# mounted, so the hook's remove always knows whose mount it is.
+claim() {
+	exec 8>"$RUN/nmb-data.claim.lock"
+	flock 8
+	owner=$(cat "$STATE/storage.dev" 2>/dev/null)
+	ok=0
+	if [ -n "$owner" ] && [ "$owner" != "$dev" ]; then
+		ok=1
+	elif grep -q " $MNT " /proc/mounts; then
+		ok=1
+	else
+		status dev "$dev" || ok=1
+	fi
+	exec 8>&-
+	return "$ok"
+}
+
+# repair: fsck.fat -a with the time limit. Repaired means exit 0 or 1 AND the dirty bit cleared
+# on a re-read. fsck.fat's text names files of the stick: it is not kept; the record holds the
+# time, the device, the exit code and one fixed word.
+repair() {
+	fsck.fat -a "$node" >/dev/null 2>&1 &
+	child=$!
+	supervise "$FSCK_LIMIT"
+	[ "$stop" = 0 ] || return 1
+	if [ "$timed_out" = 1 ]; then
 		reason="fsck.fat time limit of $FSCK_LIMIT s reached"
 		return 1
 	fi
-	wait "$fsck_pid"
-	rc=$?
-	fsck_pid=''
 	case "$rc" in
-	0 | 1) ;;
+	0) word='nothing-to-correct' ;;
+	1) word='errors-corrected' ;;
 	*) reason="fsck.fat exit $rc"; return 1 ;;
 	esac
 	identify || { reason='not an NMB-DATA FAT volume after the repair'; return 1; }
 	[ "$dirty" = 0 ] || { reason='dirty bit still set after fsck.fat'; return 1; }
-	{
-		printf '%s %s fsck.fat exit %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$dev" "$rc"
-		grep -E '^(Performing changes|[0-9]+ files?,|Free cluster|Dirty bit|.*[Cc]orrect)' "$STATE/fsck.out" | head -n 20
-	} >>"$STATE/storage.repair.log"
+	printf '%s %s fsck.fat exit %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$dev" "$rc" "$word" >>"$STATE/storage.repair.log"
 	status repaired "$dev"
 }
 
+mount_point_ok() { [ -n "$(find "$MNT" -maxdepth 0 -type d -user 0 -perm 0755)" ]; }
+nmb_dir_ok() { [ -n "$(find "$MNT/nmb" -maxdepth 0 -type d -user "$NMB_ID" -perm 0700)" ]; }
+
 # mount_it: the mount point must be a root-owned 0755 folder and not a link; nmb/ must come out
-# as uid 372 0700 from the mount options alone.
+# as uid 372 0700 from the mount options alone. The mount runs in the background so that a stop
+# is seen while it runs; a mount that still came through after a stop or the limit is undone.
 mount_it() {
-	[ -n "$(find "$MNT" -maxdepth 0 -type d -user 0 -perm 0755)" ] || { reason='mount point is not a root 0755 folder'; return 1; }
-	mount -t vfat -o "$VFAT_OPTS" "$node" "$MNT" || { reason='mount failed'; return 1; }
+	mount_point_ok || { reason='mount point is not a root 0755 folder'; return 1; }
+	mount -t vfat -o "$VFAT_OPTS" "$node" "$MNT" &
+	child=$!
+	supervise "$MOUNT_LIMIT"
+	if [ "$stop" = 1 ] || [ "$timed_out" = 1 ] || [ "$rc" != 0 ]; then
+		is_mounted && umount "$MNT"
+		reason='mount failed'
+		[ "$timed_out" = 0 ] || reason="mount time limit of $MOUNT_LIMIT s reached"
+		return 1
+	fi
 	mkdir "$MNT/nmb" 2>/dev/null
-	if [ -z "$(find "$MNT/nmb" -maxdepth 0 -type d -user "$NMB_ID" -perm 0700)" ]; then
+	nmb_dir_ok || {
 		umount "$MNT"
 		reason='nmb/ is not uid 372 0700 after the mount'
 		return 1
+	}
+	if [ "$stop" = 1 ]; then
+		umount "$MNT"
+		return 1
 	fi
-	status dev "$dev"
 	status present "$dev"
+}
+
+# give_up TEXT: after a stop nothing is reported (the hook's remove clears the place); otherwise
+# the reason goes to storage.dirty and the place stays with this stick until it is removed.
+give_up() {
+	[ "$stop" = 1 ] || status dirty "$dev: $1"
+	exit 1
 }
 
 if [ "$probe" = 1 ]; then
@@ -139,11 +202,15 @@ rm -f "$pidf"
 echo "$$" >"$pidf"
 trap 'rm -f "$pidf"' EXIT
 identify || exit 0
+is_mounted && exit 0
+if ! claim; then
+	status refused "$dev: the data stick place is in use"
+	exit 0
+fi
 rm -f "$STATE/storage.dirty" "$STATE/storage.repaired"
 reason=''
 if [ "$dirty" = 1 ] && ! repair; then
-	status dirty "$dev: $reason"
-	exit 1
+	give_up "$reason"
 fi
-mount_it || { status dirty "$dev: $reason"; exit 1; }
+mount_it || give_up "$reason"
 exit 0

@@ -25,15 +25,17 @@ const (
 	ed25519KeyLen = 32
 )
 
-// keyTypes are the accepted OpenSSH public key types (K4); ssh-dss and anything else is refused.
+// keyTypes are the accepted OpenSSH public key types (K4): the two that the image's dropbear
+// 2022.82 verifies. OpenWrt builds it without ECC (DROPBEAR_ECC off), so an ECDSA key would lock
+// the owner out; sk-* keys need a token and are not used. The recipe checks the staged type
+// against the built image's own dropbear as well.
 var keyTypes = map[string]bool{
-	"ssh-ed25519":                true,
-	"ecdsa-sha2-nistp256":        true,
-	"ecdsa-sha2-nistp384":        true,
-	"ecdsa-sha2-nistp521":        true,
-	"sk-ssh-ed25519@openssh.com": true,
-	"ssh-rsa":                    true,
+	"ssh-ed25519": true,
+	"ssh-rsa":     true,
 }
+
+// errKeyType is the one message for every other type (ECDSA, sk-*, ssh-dss, unknown).
+var errKeyType = errors.New("key type not accepted: only ssh-ed25519 and ssh-rsa (3072 bits or more) work with the image's dropbear")
 
 // SSHKey is one checked public key: its type, its decoded blob and its base64 body.
 type SSHKey struct {
@@ -66,7 +68,7 @@ func ParseSSHPublicKey(data []byte) (SSHKey, error) {
 		return SSHKey{}, errors.New("not a TYPE BASE64 [comment] line")
 	}
 	if !keyTypes[f[0]] {
-		return SSHKey{}, errors.New("key type not accepted")
+		return SSHKey{}, errKeyType
 	}
 	blob, err := base64.StdEncoding.Strict().DecodeString(f[1])
 	if err != nil {
@@ -95,8 +97,8 @@ func sshStrings(b []byte) ([][]byte, error) {
 	return out, nil
 }
 
-// checkBlob: the blob's first string is the type; ed25519 keys are 32 bytes, ECDSA keys name
-// their curve, RSA keys have at least minRSABits of modulus.
+// checkBlob: the blob's first string is the type; ed25519 keys are 32 bytes, RSA keys have at
+// least minRSABits of modulus.
 func checkBlob(typ string, blob []byte) error {
 	s, err := sshStrings(blob)
 	if err != nil {
@@ -105,12 +107,8 @@ func checkBlob(typ string, blob []byte) error {
 	if len(s) == 0 || string(s[0]) != typ {
 		return errors.New("key blob does not begin with its type")
 	}
-	want := map[string]int{"ssh-ed25519": 2, "sk-ssh-ed25519@openssh.com": 3, "ssh-rsa": 3}
+	want := map[string]int{"ssh-ed25519": 2, "ssh-rsa": 3}
 	switch {
-	case strings.HasPrefix(typ, "ecdsa-sha2-"):
-		if len(s) != 3 || "ecdsa-sha2-"+string(s[1]) != typ {
-			return errors.New("ECDSA key blob malformed")
-		}
 	case len(s) != want[typ]:
 		return errors.New("key blob malformed")
 	case typ == "ssh-rsa":

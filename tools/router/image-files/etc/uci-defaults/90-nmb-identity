@@ -1,8 +1,15 @@
-# NMB identity and probe-role defaults, first boot (brief RT-1043a3 9.4; owner decisions
-# 2026-11-19): hostname nmb; the LAN bridge is a DHCP client (no DHCP server in the image, no
-# fixed fallback address: failsafe is the way in); interface mob for a USB tethering uplink and
+# NMB identity and probe-role defaults (brief RT-1043a3 9.4; owner decisions 2026-11-19, 2026-11-20).
+# Done once: the first boot sets system.nmb.identity, and every later run (the new image brings
+# this file again after each sysupgrade that keeps the settings) leaves the owner's settings alone.
+# What is set: hostname nmb; the LAN bridge is a DHCP client (no DHCP server in the image);
+# interface lanfix, a second, fixed address 192.168.243.1/24 on the same bridge with no gateway
+# and no DNS, in the firewall's lan zone, so the probe is always reachable by cable from a PC set
+# to 192.168.243.2/24, with or without a DHCP server; interface mob for a USB tethering uplink and
 # wwan for the Wi-Fi station uplink, both DHCP clients with a higher metric than the wired ones,
-# in the firewall's wan zone. /etc/openwrt_release and /etc/os-release are not touched.
+# in the firewall's wan zone. Failsafe is not a way in without the built-in ssh key (see
+# /etc/banner.failsafe). /etc/openwrt_release and /etc/os-release are not touched.
+[ "$(uci -q get system.nmb.identity)" = 1 ] && exit 0
+landev=$(uci -q get network.lan.device)
 uci -q batch <<'UCI'
 set system.@system[0].hostname='nmb'
 set network.lan.proto='dhcp'
@@ -19,6 +26,19 @@ set network.wwan.proto='dhcp'
 set network.wwan.hostname='nmb'
 set network.wwan.metric='30'
 UCI
+# the fixed address needs the bridge's own name (the board decides it); without one it is not set
+case "$landev" in
+'' | *[!A-Za-z0-9_.-]*) landev='' ;;
+*)
+	uci -q batch <<UCI
+set network.lanfix=interface
+set network.lanfix.proto='static'
+set network.lanfix.device='$landev'
+set network.lanfix.ipaddr='192.168.243.1'
+set network.lanfix.netmask='255.255.255.0'
+UCI
+	;;
+esac
 i=0
 while zone=$(uci -q get "firewall.@zone[$i].name"); do
 	if [ "$zone" = wan ]; then
@@ -27,6 +47,14 @@ while zone=$(uci -q get "firewall.@zone[$i].name"); do
 		uci add_list "firewall.@zone[$i].network=mob"
 		uci add_list "firewall.@zone[$i].network=wwan"
 	fi
+	if [ "$zone" = lan ] && [ -n "$landev" ]; then
+		uci -q del_list "firewall.@zone[$i].network=lanfix"
+		uci add_list "firewall.@zone[$i].network=lanfix"
+	fi
 	i=$((i + 1))
 done
+uci -q batch <<'UCI'
+set system.nmb=nmb
+set system.nmb.identity='1'
+UCI
 exit 0

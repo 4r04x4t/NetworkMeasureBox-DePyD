@@ -17,7 +17,8 @@
 #   router:recipe   imagebuilder-selftest.sh: the image recipe against a fake ImageBuilder and make
 #                   (verify step, key rules K1-K5, package table, identity files; RT-1043a3-3)
 #   router:nokey    no tracked authorized_keys and no tracked line holding an OpenSSH public key (K2)
-#   router:hotplug  hotplug-selftest.sh: the data stick hook and worker in the rootfs's busybox (--rootfs)
+#   router:hotplug  hotplug-selftest.sh: the data stick hook and worker in the rootfs's busybox, and the
+#                   first-boot script under its uci (--rootfs)
 # Usage: tools/router/build.sh [--rootfs DIR] [--key SECRETKEY --pub PUBLICKEY] [--no-test]
 # The real NMB key never comes here unless the owner passes it; without --key the package is
 # built unsigned and the summary says so.
