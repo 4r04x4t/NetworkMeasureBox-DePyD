@@ -33,6 +33,26 @@ func TestURLTokens(t *testing.T) {
 	}
 }
 
+// T-20, FZ-05 (C-04b-1): a query parameter's name may hold bytes outside the name characters
+// (net/url reads "token!" and "user[token]" as names); a secret name inside it masks the value,
+// a plain name keeps it.
+func TestQueryNameWithOtherBytes(t *testing.T) {
+	dd := host.Secrets(t).New()
+	planted := redact.Needles{{Key: "q", Value: dd, Kind: redact.KindSecret}}
+	s := build(t, redact.ProfileLog, nil)
+	base := "https://h.example.test/x?"
+	for _, q := range []string{"token!=", "a=1&user[token]=", "a=1&~api_key~="} { // the first: FuzzURL 34e0f9a0a5aea165
+		out := scrub(s, base+q+dd+"&b=2")
+		if want := base + q + "[REDACTED_SECRET]&b=2"; out != want {
+			t.Errorf("got %q, want %q", out, want)
+		}
+		redacttest.NoLeak(t, []byte(out), planted, redacttest.MinPart)
+	}
+	if in := base + "page!=1234&sort[by]=name"; scrub(s, in) != in {
+		t.Errorf("plain names: got %q", scrub(s, in))
+	}
+}
+
 // T-35: NMB's own records keep their short-named members; query and header contexts mask them.
 func TestShortNames(t *testing.T) {
 	sec := host.Secrets(t)

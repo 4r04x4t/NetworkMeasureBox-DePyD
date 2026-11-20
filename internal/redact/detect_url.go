@@ -43,10 +43,7 @@ func findQuery(spans []span, r []byte) []span {
 		if c != '?' && c != '&' {
 			continue
 		}
-		j := i + 1
-		for j < len(r) && isNameChar(r[j]) {
-			j++
-		}
+		j := queryNameEnd(r, i+1)
 		if j == i+1 || j >= len(r) || r[j] != '=' {
 			continue
 		}
@@ -59,6 +56,20 @@ func findQuery(spans []span, r []byte) []span {
 		}
 	}
 	return spans
+}
+
+// queryNameEnd returns the end of the parameter name that starts at at: the next '=', or where
+// the parameter or the token ends. A name may hold any other byte ("user[token]", "token!"):
+// net/url reads it as the name, and the matcher looks for the secret names inside it. A name
+// longer than the matcher's limit is not followed further.
+func queryNameEnd(r []byte, at int) int {
+	for end := min(len(r), at+maxName+1); at < end; at++ {
+		c := r[at]
+		if c == '=' || c == '&' || c == '#' || isSpace(c) || c == '"' || c == '\'' || c == '<' || c == '>' {
+			break
+		}
+	}
+	return at
 }
 
 func queryValueEnd(r []byte, at int) int {
