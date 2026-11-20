@@ -5,6 +5,7 @@ package main
 // The full profile (Pi, x86-64, ARM boxes): the Go runtime defaults stay as they are.
 
 import (
+	"errors"
 	"io"
 
 	"nmb/internal/sandbox"
@@ -16,4 +17,10 @@ const profileName = "full"
 const sandboxMode = sandbox.Off
 
 func applyProfile(func(string) string, func(int) int, func(int64) int64, func(int) int, func(string) error, io.Writer) {
+}
+
+// startDaemon: the full build has no router daemon; its daemon is P-10's, and its sandbox is not
+// this filter (RT-1043a3 A3-R11). --daemon is a usage error here (brief RT-1043b 3.1 point 3).
+func startDaemon(_ sandbox.State, _, stderr io.Writer) int {
+	return usageError(stderr, errors.New("--daemon is not available in this build"))
 }

@@ -5,11 +5,15 @@ package main
 import (
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"nmb/internal/clock"
+	"nmb/internal/routerd"
 	"nmb/internal/sandbox"
+	"nmb/internal/statefile"
 )
 
 // The router profile (package RT-1043a, brief RT-1043 5.2): the Go build for the 32 MiB
@@ -28,6 +32,17 @@ const (
 	// routerOOMScoreAdj: nmbd is picked before netifd, dropbear or hostapd when memory runs out
 	// (RT-1043a3 8.1, A3-R25). Raising one's own value needs no privilege.
 	routerOOMScoreAdj = "500"
+)
+
+// The run folder of the router (brief RT-1043b 3.4): the init script makes the root as root and
+// the daemon's folder below it for user nmb. The uid is a constant of the profile (the package's
+// Require-User); /etc/passwd is not read.
+const (
+	routerRunRoot     = "/tmp/nmb"
+	routerRunName     = "nmbd"
+	routerRunRootMode = 0o755
+	routerRunMode     = 0o750
+	routerUID         = 372
 )
 
 // sandboxMode: the router build installs its own seccomp filter (RT-1043a3 B2, A3-R11).
@@ -91,4 +106,47 @@ func validMemLimit(v string) bool {
 	}
 	n, err := strconv.ParseInt(v, 10, 64)
 	return err == nil && n >= 0
+}
+
+// startDaemon is --daemon of the router build: the daemon body runs only with the filter
+// installed. There is no flag, variable, file or build tag around daemonMode.
+func startDaemon(state sandbox.State, stdout, stderr io.Writer) int {
+	return daemonMode(state, stderr, func() int { return routerd.Run(routerDeps(state, stdout, stderr)) })
+}
+
+// daemonMode calls sandbox.Require before anything is opened, read or written (brief RT-1043b
+// 3.1 point 2, verifier finding M4): any state but Installed is one line on stderr and exit
+// code 1, and body is not entered.
+func daemonMode(state sandbox.State, stderr io.Writer, body func() int) int {
+	if err := sandbox.Require(state); err != nil {
+		_, _ = fmt.Fprintf(stderr, "nmbd: %v; refusing to start\n", err)
+		return exitFailure
+	}
+	return body()
+}
+
+// routerDeps wires the daemon body to the machine. The boot source and the clock-sync reader
+// are RT-1043b2's: until then the clock knows no boot stamp and lines carry clock "unsynced".
+func routerDeps(state sandbox.State, stdout, stderr io.Writer) routerd.Deps {
+	signals, _ := routerd.Signals()
+	return routerd.Deps{
+		Clock:   clock.New(nil, nil),
+		Folder:  routerFolder(),
+		Stdout:  stdout,
+		Stderr:  stderr,
+		Signals: signals,
+		Pid:     os.Getpid(),
+		Sandbox: state.String(),
+	}
+}
+
+// routerFolder is the run folder as the init script makes it: the root root-owned 0755, the
+// daemon's folder nmb:nmb 0750 (brief RT-1043b 3.4; F-04c 3.9.1).
+func routerFolder() routerd.Folder {
+	return routerd.Folder{
+		Root:     routerRunRoot,
+		RootRule: statefile.DirRule{UID: 0, GID: statefile.AnyGroup, Mode: routerRunRootMode},
+		Name:     routerRunName,
+		Rule:     statefile.DirRule{UID: routerUID, GID: routerUID, Mode: routerRunMode},
+	}
 }

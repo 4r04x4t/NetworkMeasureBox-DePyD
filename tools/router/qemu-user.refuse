@@ -1,0 +1,7 @@
+# Arguments of the recorded nmbd command line that the shipped nmbd must REFUSE under QEMU user
+# mode, because qemu-mips-static answers seccomp(2) with ENOSYS and nmbd never runs its daemon
+# without its filter (package RT-1043b1, brief RT-1043b 6.2; verifier finding M4).
+# Format: ARG<TAB>EXIT CODE<TAB>THE ONE OUTPUT LINE. user:init runs the recorded command line and
+# passes only if the exit code is the listed one and the whole output is the listed line. A
+# binary that starts the daemon here, exits with another code or prints anything else fails.
+--daemon	1	nmbd: sandbox unsupported: seccomp filter not installed; refusing to start

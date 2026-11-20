@@ -8,8 +8,13 @@
 #                 printed as not-run with their reason (netlink and namespaces do not work in user mode)
 #   user:init     the procd init script's start_service runs in the rootfs's own busybox ash with
 #                 recording procd_* stubs; the recorded instance is compared with qemu-user.init.want;
-#                 a symlink planted at the run folder must make start_service refuse without a
-#                 chown; the recorded nmbd arguments are run against --bin, and a refusal fails
+#                 a symlink planted at the run root or at the daemon's folder, a file there, or a
+#                 folder of the wrong owner at either level must make start_service refuse
+#                 without a chown; the script's text has no loop, sleep, wait or network call;
+#                 the recorded nmbd arguments are run against --bin: an argument listed in
+#                 qemu-user.refuse must be refused with exactly the listed exit code and line
+#                 (nmbd --daemon never runs without its seccomp filter, which QEMU user mode
+#                 cannot install; package RT-1043b1), any other refusal fails
 #                 unless every argument is listed in qemu-user.xfail (then "not run/expected");
 #                 the jail has no namespace option and keeps user, group, no_new_privs,
 #                 capabilities and requirejail; start_service refuses passwd/group fixtures where
@@ -22,6 +27,7 @@
 # Environment: NMB_QEMU_USER (default qemu-mips-static; a fake in the self-test),
 #              NMB_QEMU_NOTRUN (default tools/router/qemu-user.notrun),
 #              NMB_QEMU_XFAIL (default tools/router/qemu-user.xfail),
+#              NMB_QEMU_REFUSE (default tools/router/qemu-user.refuse),
 #              NMB_QEMU_INIT_WANT (default tools/router/qemu-user.init.want; the self-test's planted
 #              init scripts bring their own record so that only the explicit checks can catch them).
 # Exit: 0 all steps passed, 1 a step failed, 2 usage error. Nothing is written outside --work.
@@ -35,6 +41,10 @@ readonly NOTRUN
 # Arguments nmbd is known to refuse until a named package lands; NMB_QEMU_XFAIL replaces it.
 XFAIL=${NMB_QEMU_XFAIL:-$HERE/qemu-user.xfail}
 readonly XFAIL
+# Arguments the shipped nmbd must refuse under QEMU user mode, with exit code and line
+# (package RT-1043b1); NMB_QEMU_REFUSE replaces it.
+REFUSE=${NMB_QEMU_REFUSE:-$HERE/qemu-user.refuse}
+readonly REFUSE
 # nmbd's exit code for a usage error (cmd/nmbd exitUsage); seconds an accepted command may run.
 readonly NMBD_EXIT_USAGE=2
 readonly ARGS_TIMEOUT=5
@@ -173,17 +183,18 @@ readonly INIT_REQUIRED=$'procd_set_param user nmb\nprocd_set_param group nmb\npr
 procd_set_param capabilities /etc/capabilities/nmbd.json\nprocd_add_jail nmbd-jail requirejail'
 readonly NMB_ID=372
 
-# run_shim RUNDIR [ETCDIR]: start_service of --init in the rootfs's busybox with RUNDIR as the run
-# folder and ETCDIR (default: the good fixtures) as the folder of passwd and group; the work
-# folder path is printed as /tmp/nmb, so the record does not depend on --work.
+# run_shim RUNROOT [ETCDIR [ROOTUSER]]: start_service of --init in the rootfs's busybox with
+# RUNROOT as the run root, ETCDIR (default: the good fixtures) as the folder of passwd and group
+# and ROOTUSER (default: the script's own, root) as the owner an existing run root must have; the
+# work folder path is printed as /tmp/nmb, so the record does not depend on --work.
 run_shim() {
 	local out rc=0 shown=/tmp/nmb
-	out=$(NMB_SHIM_RUNDIR=$1 NMB_SHIM_ETC=${2:-$work/etc-good} timeout "$STEP_TIMEOUT" "$QEMU" -L "$rootfs" "$rootfs/bin/busybox" sh "$HERE/qemu-init-shim.sh" "$init" 2>&1) || rc=$?
+	out=$(NMB_SHIM_RUNDIR=$1 NMB_SHIM_ETC=${2:-$work/etc-good} NMB_SHIM_ROOTUSER=${3:-} timeout "$STEP_TIMEOUT" "$QEMU" -L "$rootfs" "$rootfs/bin/busybox" sh "$HERE/qemu-init-shim.sh" "$init" 2>&1) || rc=$?
 	printf '%s\n' "${out//"$1"/"$shown"}"
 	return "$rc"
 }
 
-# init_symlink_refused: a symlink at the run folder must stop start_service before any chown.
+# init_symlink_refused: a symlink at the run root must stop start_service before any chown.
 init_symlink_refused() {
 	local link="$work/rundir-link" out rc=0
 	mkdir -p -- "$work/victim"
@@ -199,18 +210,105 @@ init_symlink_refused() {
 	echo 'planted symlink at the run folder refused, nothing chowned'
 }
 
+# level_case NAME ROOTUSER WANT_REFUSED: start_service on the fixture root $work/lv-NAME (made by
+# the caller). A refusal must come before any chown and before the instance is opened.
+level_case() {
+	local out rc=0
+	out=$(run_shim "$work/lv-$1" '' "$2") || rc=$?
+	if [ "$3" -eq 1 ]; then
+		if [ "$rc" -eq 0 ] || grep -qE '^(chown|procd_open_instance)' <<<"$out"; then
+			echo "run folder fixture '$1' was not refused (rc $rc):"
+			printf '%s\n' "$out"
+			return 1
+		fi
+		echo "run folder fixture '$1' refused, nothing chowned"
+		return 0
+	fi
+	if [ "$rc" -ne 0 ] || ! grep -qx 'mkdir -m 0700 /tmp/nmb/nmbd' <<<"$out" || grep -qx 'mkdir -m 0700 /tmp/nmb' <<<"$out"; then
+		echo "run folder fixture '$1' (a root of the right owner, no folder yet): rc $rc, record:"
+		printf '%s\n' "$out"
+		return 1
+	fi
+	echo "run folder fixture '$1' accepted: only the daemon's folder is made"
+}
+
+# init_levels (RT-1043b1, B-R18): the refusals of RT-1043a2 hold at both levels of the run
+# folder. The runner's own user stands for root as the owner of an existing run root (the
+# shim's ROOTUSER), so the fixtures need no root; nmb never owns anything here, so a folder of
+# the runner's user at the daemon's level is "a folder of another user".
+init_levels() {
+	local me bad=0 c
+	me=$(id -un)
+	for c in ok sublink subfile subowner rootowner rootfile; do rm -rf -- "$work/lv-$c"; done
+	mkdir -p -- "$work/lv-ok" "$work/lv-sublink" "$work/lv-subfile" "$work/lv-subowner/nmbd" "$work/lv-rootowner" "$work/lv-victim"
+	ln -s -- "$work/lv-victim" "$work/lv-sublink/nmbd"
+	: >"$work/lv-subfile/nmbd"
+	: >"$work/lv-rootfile"
+	level_case ok "$me" 0 || bad=1
+	level_case sublink "$me" 1 || bad=1
+	level_case subfile "$me" 1 || bad=1
+	level_case subowner "$me" 1 || bad=1
+	level_case rootowner '' 1 || bad=1
+	level_case rootfile "$me" 1 || bad=1
+	return "$bad"
+}
+
+# Words an init script that cannot hold up the boot does not have (brief RT-1043b section 9,
+# B-R18): a loop, a sleep, a wait, a network or bus call.
+readonly INIT_TEXT_FORBIDDEN='(^|[^A-Za-z0-9_-])(while|until|for|sleep|usleep|wait|wget|uclient-fetch|curl|nc|ping|ubus|nslookup)([^A-Za-z0-9_-]|$)'
+
+# init_text_plain: no forbidden word outside comments.
+init_text_plain() {
+	local hits
+	hits=$(sed -e 's/^[[:space:]]*#.*$//' -e 's/[[:space:]]#[[:space:]].*$//' -- "$init" | grep -nE -- "$INIT_TEXT_FORBIDDEN" || true)
+	if [ -n "$hits" ]; then
+		printf 'the init script loops, waits or calls the network:\n%s\n' "$hits"
+		return 1
+	fi
+	echo 'init script text: no loop, sleep, wait or network call'
+}
+
 # xfail_reason ARG: the reason from qemu-user.xfail for an argument nmbd may refuse (empty: none).
 xfail_reason() {
 	awk -F'\t' -v a="$1" '!/^#/ && $1 == a {print $2; exit}' "$XFAIL"
 }
 
+# refuse_entry ARG: "EXIT<TAB>LINE" from qemu-user.refuse for an argument (empty: none).
+refuse_entry() {
+	awk -F'\t' -v a="$1" '!/^#/ && $1 == a {print $2 "\t" $3; exit}' "$REFUSE"
+}
+
+# init_args_refused ENTRY ARGS...: the recorded command line must be refused exactly as listed:
+# the exit code and the whole output (one line). A daemon that starts here runs into the
+# timeout or exits 0, and fails.
+init_args_refused() {
+	local want_rc=${1%%$'\t'*} want_line=${1#*$'\t'} rc=0 out
+	shift
+	timeout "$ARGS_TIMEOUT" "$QEMU" -L "$rootfs" "$bin" "$@" >"$work/args.log" 2>&1 </dev/null || rc=$?
+	out=$(cat -- "$work/args.log")
+	if [ "$rc" -ne "$want_rc" ] || [ "$out" != "$want_line" ]; then
+		echo "nmbd $* must refuse under QEMU user mode with exit code $want_rc and the line"
+		printf '  %s\nbut gave exit code %s and:\n' "$want_line" "$rc"
+		head -n 5 -- "$work/args.log"
+		return 1
+	fi
+	printf 'nmbd %s refused as listed (exit code %s): %s\n' "$*" "$rc" "$out"
+}
+
 # init_args_accepted GOT: the arguments of the recorded 'command' run against --bin.
 init_args_accepted() {
-	local line a reason rc=0 listed=1 why=''
+	local line a reason rc=0 listed=1 why='' entry
 	local -a args
 	line=$(grep -m1 '^procd_set_param command ' <<<"$1") || { echo 'no command recorded'; return 1; }
 	read -r -a args <<<"${line#procd_set_param command }"
 	args=("${args[@]:1}")
+	if [ "${#args[@]}" -eq 1 ]; then
+		entry=$(refuse_entry "${args[0]}")
+		if [ -n "$entry" ]; then
+			init_args_refused "$entry" "${args[@]}"
+			return
+		fi
+	fi
 	for a in "${args[@]}"; do
 		reason=$(xfail_reason "$a")
 		if [ -z "$reason" ]; then listed=0; else why="${why:+$why; }$a $reason"; fi
@@ -288,6 +386,8 @@ step_init() {
 	init_jail_words "$got" || bad=1
 	init_ids_refused || bad=1
 	init_symlink_refused || bad=1
+	init_levels || bad=1
+	init_text_plain || bad=1
 	init_args_accepted "$got" || bad=1
 	return "$bad"
 }

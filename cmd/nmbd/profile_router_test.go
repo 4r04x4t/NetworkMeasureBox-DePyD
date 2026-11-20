@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -88,5 +90,61 @@ func TestRouterLocalIsUTC(t *testing.T) {
 func TestRouterSandboxOn(t *testing.T) {
 	if sandboxMode != sandbox.On {
 		t.Fatal("router profile does not install the seccomp filter")
+	}
+}
+
+// refusalLine is the exact stderr line of brief RT-1043b 3.1 point 2 for a state.
+func refusalLine(state string) string {
+	return "nmbd: sandbox " + state + ": seccomp filter not installed; refusing to start\n"
+}
+
+// B-R02: in every state but Installed the daemon body is not entered, the exact line goes to
+// stderr and the exit code is 1; with the filter installed the body's code is the exit code.
+func TestDaemonModeRequiresTheFilter(t *testing.T) {
+	const bodyCode = 41
+	cases := []struct {
+		state    sandbox.State
+		wantLine string
+	}{
+		{sandbox.Disabled, refusalLine("disabled")},
+		{sandbox.Unsupported, refusalLine("unsupported")},
+		{sandbox.Failed, refusalLine("failed")},
+		{sandbox.State(99), refusalLine("state(99)")},
+		{sandbox.Installed, ""},
+	}
+	for _, c := range cases {
+		entered := 0
+		var errOut bytes.Buffer
+		code := daemonMode(c.state, &errOut, func() int { entered++; return bodyCode })
+		wantCode, wantEntered := exitFailure, 0
+		if c.wantLine == "" {
+			wantCode, wantEntered = bodyCode, 1
+		}
+		if code != wantCode || entered != wantEntered || errOut.String() != c.wantLine {
+			t.Errorf("state %s: exit %d, body entered %d times, stderr %q; want %d, %d, %q",
+				c.state, code, entered, errOut.String(), wantCode, wantEntered, c.wantLine)
+		}
+	}
+}
+
+// B-R02 on the real entry: --daemon through run and startDaemon in a state without the filter
+// writes the line and nothing else, and returns 1. (Under go test the filter is never
+// installed, so the body, which would open the run folder, must not be reached.)
+func TestStartDaemonRefusesWithoutFilter(t *testing.T) {
+	for _, state := range []sandbox.State{sandbox.Disabled, sandbox.Unsupported, sandbox.Failed} {
+		var out, errOut bytes.Buffer
+		daemon := func(stdout, stderr io.Writer) int { return startDaemon(state, stdout, stderr) }
+		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon)
+		if code != exitFailure || out.Len() != 0 || errOut.String() != refusalLine(state.String()) {
+			t.Errorf("state %s: exit %d, stdout %q, stderr %q", state, code, out.String(), errOut.String())
+		}
+	}
+}
+
+// Brief RT-1043b 3.4: the run root is root-owned 0755, the daemon's folder nmb:nmb (372) 0750.
+func TestRouterFolderRules(t *testing.T) {
+	f := routerFolder()
+	if f.RootRule.UID != 0 || f.RootRule.Mode != 0o755 || f.Name != "nmbd" || f.Rule.UID != 372 || f.Rule.GID != 372 || f.Rule.Mode != 0o750 || f.Ops != nil {
+		t.Fatalf("run folder rules: %+v", f)
 	}
 }

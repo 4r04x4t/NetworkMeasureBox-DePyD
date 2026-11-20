@@ -46,8 +46,24 @@ mkbin() {
 	chmod +x "$1"
 }
 # shellcheck disable=SC2016 # the fakes' $1 is expanded by the fake, not here
-# The fake nmbd answers --version and, like today's nmbd, refuses any other flag with exit 2.
-mkbin "$tmp/nmbd" 'case "$1" in --version) printf "arch: mips\ngomips: softfloat\n" ;; *) echo "nmbd: flag provided but not defined: $1" >&2; exit 2 ;; esac'
+# The fake nmbd answers --version, refuses --daemon as the real one does under QEMU user mode
+# (no seccomp filter: the exact line, exit 1; RT-1043b1) and any other flag with exit 2.
+readonly REFUSAL='nmbd: sandbox unsupported: seccomp filter not installed; refusing to start'
+# shellcheck disable=SC2016 # expanded by the fake or by the init script, not here
+mkbin "$tmp/nmbd" 'case "$1" in --version) printf "arch: mips\ngomips: softfloat\n" ;; --daemon) echo "'"$REFUSAL"'" >&2; exit 1 ;; *) echo "nmbd: flag provided but not defined: $1" >&2; exit 2 ;; esac'
+# Fakes of what RT-1043b1's refusal rule must catch: the nmbd from before RT-1043b (usage error),
+# one that refuses with the right code and another line, with an extra line, with the line and
+# another code, and one whose daemon starts (it stays up until the runner's timeout).
+# shellcheck disable=SC2016 # expanded by the fake
+mkbin "$tmp/nmbd-old" 'case "$1" in --version) printf "arch: mips\ngomips: softfloat\n" ;; *) echo "nmbd: flag provided but not defined: $1" >&2; exit 2 ;; esac'
+# shellcheck disable=SC2016 # expanded by the fake or by the init script, not here
+mkbin "$tmp/nmbd-otherline" 'case "$1" in --version) printf "arch: mips\ngomips: softfloat\n" ;; *) echo "nmbd: cannot start" >&2; exit 1 ;; esac'
+# shellcheck disable=SC2016 # expanded by the fake or by the init script, not here
+mkbin "$tmp/nmbd-twolines" 'case "$1" in --version) printf "arch: mips\ngomips: softfloat\n" ;; *) echo "{\"event\":\"component_start\"}"; echo "'"$REFUSAL"'" >&2; exit 1 ;; esac'
+# shellcheck disable=SC2016 # expanded by the fake or by the init script, not here
+mkbin "$tmp/nmbd-othercode" 'case "$1" in --version) printf "arch: mips\ngomips: softfloat\n" ;; *) echo "'"$REFUSAL"'" >&2; exit 2 ;; esac'
+# shellcheck disable=SC2016 # expanded by the fake or by the init script, not here
+mkbin "$tmp/nmbd-starts" 'case "$1" in --version) printf "arch: mips\ngomips: softfloat\n" ;; *) exec sleep 30 ;; esac'
 # shellcheck disable=SC2016 # expanded by the fake
 mkbin "$tmp/nmbd-daemon" 'case "$1" in --version) printf "arch: mips\ngomips: softfloat\n" ;; --daemon) exit 0 ;; *) exit 2 ;; esac'
 mkbin "$tmp/nmbd-le" 'printf "arch: mipsle\ngomips: softfloat\n"'
@@ -58,8 +74,8 @@ mkbin "$tmp/tests-bad/nmb_internal_clock.test" 'echo "--- FAIL: TestX"; exit 1'
 cp -- "$HERE/files/etc/init.d/nmbd" "$tmp/init"
 # Planted fault of the init script: the run folder made as before RT-1043a2 (mkdir -p, chown
 # that follows a symlink).
-# shellcheck disable=SC2016 # sed text: $RUNDIR is expanded by the init script, not here
-sed 's/^\trundir_ready || return 1$/\tmkdir -p "$RUNDIR"; chown nmb:nmb "$RUNDIR"; chmod 0750 "$RUNDIR"/' \
+# shellcheck disable=SC2016 # sed text: $RUNROOT is expanded by the init script, not here
+sed 's/^\trundir_ready || return 1$/\tmkdir -p "$RUNROOT"; chown nmb:nmb "$RUNROOT"; chmod 0750 "$RUNROOT"/' \
 	"$tmp/init" >"$tmp/init-nosym"
 sed 's/respawn 3600 30 0/respawn 3600 5 5/' "$tmp/init" >"$tmp/init-bad"
 
@@ -75,13 +91,63 @@ expect user-tests-fail 1 'FAIL	nmb_internal_clock	rc 1' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --tests "$tmp/tests-bad" --work "$tmp/w5"
 expect user-init-matches 0 'user:init	ok' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6"
-expect user-init-xfail-daemon 0 'not run/expected: --daemon waits for RT-1043b' \
-	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6x"
+# The xfail mechanism of RT-1043a2 (kept for later arguments): with no refuse entry, a listed
+# argument that nmbd refuses as a usage error is "not run/expected", an unlisted one fails, and
+# a listed one that nmbd accepts is stale.
+: >"$tmp/refuse-empty"
 : >"$tmp/xfail-empty"
+printf -- '--daemon\twaits for a later package\n' >"$tmp/xfail-daemon"
+expect user-init-xfail-daemon 0 'not run/expected: --daemon waits for a later package' \
+	env NMB_QEMU_REFUSE="$tmp/refuse-empty" NMB_QEMU_XFAIL="$tmp/xfail-daemon" "$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-old" --init "$tmp/init" --work "$tmp/w6x"
 expect user-init-refused-flag-fails 1 'nmbd refuses the recorded arguments: --daemon' \
-	env NMB_QEMU_XFAIL="$tmp/xfail-empty" "$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6e"
+	env NMB_QEMU_REFUSE="$tmp/refuse-empty" NMB_QEMU_XFAIL="$tmp/xfail-empty" "$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-old" --init "$tmp/init" --work "$tmp/w6e"
 expect user-init-stale-xfail-fails 1 'still lists it' \
-	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-daemon" --init "$tmp/init" --work "$tmp/w6s"
+	env NMB_QEMU_REFUSE="$tmp/refuse-empty" NMB_QEMU_XFAIL="$tmp/xfail-daemon" "$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-daemon" --init "$tmp/init" --work "$tmp/w6s"
+# RT-1043b1 B-R17 (verifier finding M4 on the real file): --daemon must be refused under QEMU
+# user mode with exactly the listed exit code and line. The packaged lists are used here.
+expect user-init-daemon-refused 0 'nmbd --daemon refused as listed \(exit code 1\): nmbd: sandbox unsupported: seccomp filter not installed; refusing to start' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6r"
+expect user-init-daemon-starts-fails 1 'must refuse under QEMU user mode.*' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-starts" --init "$tmp/init" --work "$tmp/w6r1"
+expect user-init-daemon-exit0-fails 1 'but gave exit code 0' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-daemon" --init "$tmp/init" --work "$tmp/w6r2"
+expect user-init-daemon-other-line-fails 1 'but gave exit code 1 and:' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-otherline" --init "$tmp/init" --work "$tmp/w6r3"
+expect user-init-daemon-extra-line-fails 1 'but gave exit code 1 and:' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-twolines" --init "$tmp/init" --work "$tmp/w6r4"
+expect user-init-daemon-other-code-fails 1 'but gave exit code 2 and:' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-othercode" --init "$tmp/init" --work "$tmp/w6r5"
+expect user-init-daemon-usage-error-fails 1 'but gave exit code 2 and:' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-old" --init "$tmp/init" --work "$tmp/w6r6"
+# RT-1043b1 B-R18: the two-level run folder. The fixtures at both levels are refused by the
+# packaged script; each planted fault of the script is caught.
+expect user-init-levels 0 "run folder fixture 'rootfile' refused" \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6v"
+expect user-init-levels-accepts-root 0 "run folder fixture 'ok' accepted: only the daemon's folder is made" \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6v0"
+# shellcheck disable=SC2016 # expanded by the fake or by the init script, not here
+sed 's/^\t\tmkdir -m 0700 "\$1" || return 1$/\t\tmkdir -p -m 0700 "$1" || return 1/' "$tmp/init" >"$tmp/init-mkdirp"
+expect user-init-mkdir-p-fails 1 '^\+mkdir -p -m 0700 /tmp/nmb/nmbd' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-mkdirp" --work "$tmp/w6v1"
+# shellcheck disable=SC2016 # expanded by the fake or by the init script, not here
+sed 's/^\t\tchown -h "\$2:\$2" "\$1" || return 1$/\t\tchown -R "$2:$2" "$1" || return 1/' "$tmp/init" >"$tmp/init-chownr"
+expect user-init-chown-R-fails 1 '^\+chown -R nmb:nmb /tmp/nmb/nmbd' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-chownr" --work "$tmp/w6v2"
+# shellcheck disable=SC2016 # sed text: expanded by the init script, not here
+sed 's/^\tfolder_ready "\$RUNROOT\/\$RUNNAME" "\$RUNUSER" 0750$/\tmkdir -m 0700 "$RUNROOT\/$RUNNAME"; chown -h "$RUNUSER:$RUNUSER" "$RUNROOT\/$RUNNAME"; chmod 0750 "$RUNROOT\/$RUNNAME"/' \
+	"$tmp/init" >"$tmp/init-sublevel"
+expect user-init-sublevel-unchecked-fails 1 "run folder fixture 'sublink' was not refused" \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-sublevel" --work "$tmp/w6v3"
+# shellcheck disable=SC2016 # expanded by the fake or by the init script, not here
+sed 's/^\tfolder_ready "\$RUNROOT" "\$ROOTUSER" 0755 || return 1$/\tfolder_ready "$RUNROOT" "$RUNUSER" 0750 || return 1/' "$tmp/init" >"$tmp/init-onelevel"
+expect user-init-root-owned-by-nmb-fails 1 '^-chown -h root:root /tmp/nmb' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-onelevel" --work "$tmp/w6v4"
+sed 's/^\tids_ok || return 1$/\tids_ok || return 1\n\tsleep 1/' "$tmp/init" >"$tmp/init-sleep"
+expect user-init-sleep-fails 1 'the init script loops, waits or calls the network' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-sleep" --work "$tmp/w6v5"
+sed 's/^\tids_ok || return 1$/\tfor _ in 1 2; do ids_ok || return 1; done/' "$tmp/init" >"$tmp/init-loop"
+expect user-init-loop-fails 1 'the init script loops, waits or calls the network' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-loop" --work "$tmp/w6v6"
 expect user-init-symlink-refused 0 'planted symlink at the run folder refused' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6l"
 expect user-init-symlink-followed-fails 1 'was not refused' \

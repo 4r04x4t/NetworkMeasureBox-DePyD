@@ -54,15 +54,59 @@ func TestMipsConstants(t *testing.T) {
 
 // neverAllowed: calls of the 5.10 table the router's filter must answer EPERM (brief 4.2 and
 // verifier finding M5): no other program, no namespace, no module, no tracing, no mount,
-// no change of owner or mode, no new filter.
+// no change of owner or mode by path, no new filter.
+// RT-1043b1 (brief RT-1043b 5.4): fchmod and fchown left this list, because internal/statefile
+// sets mode and owner on the descriptor of every file it writes; uid 372 has neither CAP_CHOWN
+// nor CAP_FOWNER, so they change nothing but its own files. The path forms stay here.
+// RT-1043b1 makes no socket at all (B-R14): the whole socket family and fchdir are refused
+// until RT-1043b2 allows what the status socket needs, with argument rules.
 var neverAllowed = []string{
 	"bpf", "setns", "unshare", "ptrace", "mount", "umount2", "pivot_root", "chroot",
 	"init_module", "finit_module", "delete_module", "kexec_load", "execve", "execveat",
 	"process_vm_readv", "process_vm_writev", "perf_event_open", "userfaultfd",
 	"keyctl", "add_key", "request_key", "swapon", "swapoff", "reboot", "open_by_handle_at",
 	"setuid", "setgid", "setreuid", "setregid", "setresuid", "setresgid", "setgroups",
-	"chmod", "fchmod", "fchmodat", "chown", "fchown", "lchown", "fchownat",
+	"chmod", "fchmodat", "chown", "lchown", "fchownat",
 	"seccomp", "fork", "syscall",
+	"socket", "socketpair", "bind", "connect", "listen", "accept", "accept4", "sendto", "recvfrom",
+	"sendmsg", "recvmsg", "getsockopt", "setsockopt", "getsockname", "getpeername", "shutdown",
+	"fchdir", "chdir", "adjtimex", "rename", "unlink", "truncate", "ftruncate",
+}
+
+// statefileCalls: what RT-1043b1 added to the allow list, all on descriptors of the checked run
+// folder (allow_linux_mips.txt names the caller of each).
+var statefileCalls = []string{"fchmod", "fchown", "flock", "fsync", "getdents64", "getrandom", "renameat", "unlinkat"}
+
+// B-R15: the calls the router daemon's file writes need are allowed, and the allow list of
+// traced calls is exactly these: a name added to the list without this review fails here.
+func TestMipsStatefileCallsAllowed(t *testing.T) {
+	tbl := sysnumTable(t)
+	prog, err := build(filterSpec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range statefileCalls {
+		nr, ok := tbl[name]
+		if !ok {
+			t.Fatalf("%s is not in %s", name, sysnumFile)
+		}
+		if got := run(t, prog, call{arch: auditArch, nr: nr}); got != seccompRetAllow {
+			t.Errorf("%s (%d): %#x, want allow", name, nr, got)
+		}
+	}
+	data, err := os.ReadFile("allow_linux_mips.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if line != "" && !strings.HasPrefix(line, "#") {
+			listed = append(listed, line)
+		}
+	}
+	if strings.Join(listed, " ") != strings.Join(statefileCalls, " ") {
+		t.Fatalf("allow_linux_mips.txt lists %v, reviewed here: %v", listed, statefileCalls)
+	}
 }
 
 // The filter of the router build, run over the calls: M5 (never allowed, EPERM), M3 (clone3

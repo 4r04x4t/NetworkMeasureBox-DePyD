@@ -9,10 +9,13 @@ START=99
 STOP=10
 
 PROG=/usr/sbin/nmbd
-# The writable folder of the jail. /tmp is world-writable: anything already at this path that is
-# not a real directory owned by nmb (a symlink, a file, a folder of another user) is refused, and
-# nothing here follows a symlink (package RT-1043a2).
-RUNDIR=/tmp/nmb
+# The run folders (RAM; brief RT-1043b 3.4, F-04c 3.9.1): the root belongs to root and nobody
+# else can write it; the daemon's own folder below it belongs to nmb. /tmp is world-writable:
+# anything already at either path that is not a real directory of its owner (a symlink, a file,
+# a folder of another user) is refused, and nothing here follows a symlink (package RT-1043a2).
+RUNROOT=/tmp/nmb
+RUNNAME=nmbd
+ROOTUSER=root
 RUNUSER=nmb
 # The fixed ids of user and group nmb (Require-User of the package).
 RUNID=372
@@ -32,24 +35,33 @@ ids_ok() {
 	return 1
 }
 
-# rundir_ready: make RUNDIR as a fresh folder for nmb, or accept the one nmb already owns.
-rundir_ready() {
-	if [ -L "$RUNDIR" ]; then
-		echo "nmbd: $RUNDIR is a symlink; refusing to start" >&2
+# folder_ready PATH OWNER MODE: make PATH as a fresh folder of OWNER, or accept the real folder
+# OWNER already owns; then set MODE.
+folder_ready() {
+	if [ -L "$1" ]; then
+		echo "nmbd: $1 is a symlink; refusing to start" >&2
 		return 1
 	fi
-	if [ -e "$RUNDIR" ]; then
-		[ -d "$RUNDIR" ] || { echo "nmbd: $RUNDIR is not a directory; refusing to start" >&2; return 1; }
+	if [ -e "$1" ]; then
+		[ -d "$1" ] || { echo "nmbd: $1 is not a directory; refusing to start" >&2; return 1; }
 		# shellcheck disable=SC2012 # busybox has no stat applet on every build; ls -ld is enough here
-		[ "$(ls -ld "$RUNDIR" | awk '{print $3}')" = "$RUNUSER" ] ||
-			{ echo "nmbd: $RUNDIR is not owned by $RUNUSER; refusing to start" >&2; return 1; }
+		[ "$(ls -ld "$1" | awk '{print $3}')" = "$2" ] ||
+			{ echo "nmbd: $1 is not owned by $2; refusing to start" >&2; return 1; }
 	else
 		# no -p: mkdir fails if something appeared at the path since the check
-		mkdir -m 0700 "$RUNDIR" || return 1
-		chown -h "$RUNUSER:$RUNUSER" "$RUNDIR" || return 1
+		mkdir -m 0700 "$1" || return 1
+		# one folder, never its content
+		chown -h "$2:$2" "$1" || return 1
 	fi
-	[ ! -L "$RUNDIR" ] || return 1
-	chmod 0750 "$RUNDIR"
+	[ ! -L "$1" ] || return 1
+	chmod "$3" "$1"
+}
+
+# rundir_ready: the two levels. Once the root is root's and 0755, nobody else can put anything
+# at the path of the daemon's folder.
+rundir_ready() {
+	folder_ready "$RUNROOT" "$ROOTUSER" 0755 || return 1
+	folder_ready "$RUNROOT/$RUNNAME" "$RUNUSER" 0750
 }
 
 start_service() {

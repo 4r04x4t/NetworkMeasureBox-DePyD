@@ -18,11 +18,15 @@ func allowList() []uint32 {
 		4055, // fcntl
 		4090, // mmap
 		4091, // munmap
+		4094, // fchmod
+		4095, // fchown
 		4104, // setitimer
+		4118, // fsync
 		4120, // clone
 		4122, // uname
 		4125, // mprotect
 		4140, // _llseek
+		4143, // flock
 		4162, // sched_yield
 		4166, // nanosleep
 		4192, // prctl
@@ -34,6 +38,7 @@ func allowList() []uint32 {
 		4215, // fstat64
 		4217, // mincore
 		4218, // madvise
+		4219, // getdents64
 		4222, // gettid
 		4238, // futex
 		4240, // sched_getaffinity
@@ -46,11 +51,14 @@ func allowList() []uint32 {
 		4263, // clock_gettime
 		4266, // tgkill
 		4288, // openat
+		4294, // unlinkat
+		4295, // renameat
 		4313, // epoll_pwait
 		4325, // eventfd2
 		4326, // epoll_create1
 		4328, // pipe2
 		4338, // prlimit64
+		4353, // getrandom
 		4409, // timer_settime64
 		4422, // futex_time64
 	}

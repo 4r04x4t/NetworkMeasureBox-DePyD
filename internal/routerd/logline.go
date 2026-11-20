@@ -1,0 +1,320 @@
+package routerd
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strconv"
+	"time"
+
+	"nmb/internal/clock"
+	"nmb/internal/redact"
+)
+
+// The stdout sink of the log line of F-04c 3.6.1 (brief 3.6): one JSON object per line, the
+// contract's keys in its order, UTC, every variable text scrubbed, repeats counted. It stands in
+// for C-03b's logger (brief 13, B-4): no RAM ring, no file, no run-time level.
+//
+// Scrubbing is done per text (msg, err, each value with its key) with the scrubber of profile
+// log, before the text is escaped and encoded. The encoded line is not sent through a
+// redact.Writer as the brief words it: the scrubber reads free text, and on an encoded line
+// the mask of a "key=value" pair that ends a string takes the closing quote with it, which
+// leaves a line that is no JSON (seen with a panic text ending in a token). Scrubbing the raw
+// text also sees what escaping would hide.
+
+// Levels used here (F-04c 3.3).
+const (
+	levelInfo = "info"
+	levelWarn = "warn"
+	levelCrit = "crit"
+)
+
+const (
+	// MaxLineBytes is the longest line a router build writes until the guest shows that procd
+	// and logd pass more (brief 3.2, U-B4).
+	MaxLineBytes = 512
+	// repeatWindow: the same event and values within it are counted, not written (F-04c 3.6.1).
+	repeatWindow = 60 * time.Second
+	// maxRepeatKeys bounds the memory of the repeat counting.
+	maxRepeatKeys = 16
+	// Bounds of the texts of a line that had to be cut.
+	cutMsgBytes = 96
+	cutErrBytes = 96
+	// maxPanicBytes bounds the text of a recovered panic value.
+	maxPanicBytes = 160
+	timeLayout    = "2006-01-02T15:04:05.000Z"
+	maxKeyBytes   = 32
+	maxEventBytes = 64
+	withheldMsg   = "line withheld: it did not fit the line bound"
+)
+
+// kv is one member of values, in the order given. v is a string, an int64 or a bool.
+type kv struct {
+	k string
+	v any
+}
+
+// record is one line before it is encoded.
+type record struct {
+	level, event, msg string
+	values            []kv
+	err               string
+}
+
+// repeat is the memory of one event-and-values key.
+type repeat struct {
+	last  clock.Mono
+	count int64
+}
+
+// logger writes the lines. It is used by the daemon's one loop only.
+type logger struct {
+	out     io.Writer
+	clock   clock.Clock
+	scrub   *redact.Scrubber
+	pid     int
+	seq     int64
+	synced  func() (synced, known bool)
+	repeats map[string]*repeat
+	// writeErrors counts lines stdout did not take (a closed pipe); the daemon goes on.
+	writeErrors int64
+}
+
+func newLogger(out io.Writer, c clock.Clock, scrub *redact.Scrubber, pid int, synced func() (bool, bool)) *logger {
+	return &logger{out: out, clock: c, scrub: scrub, pid: pid, synced: synced, repeats: map[string]*repeat{}}
+}
+
+// emit writes one line, or counts it when the same event and values were written within the
+// repeat window.
+func (l *logger) emit(r record) {
+	r = l.scrubbed(r)
+	repeated, write := l.countRepeat(r)
+	if !write {
+		return
+	}
+	if repeated > 0 {
+		r.values = append(r.values, kv{"repeated", repeated})
+	}
+	l.seq++
+	line := l.finish(r)
+	if n, err := l.out.Write(line); err != nil || n != len(line) {
+		l.writeErrors++
+	}
+}
+
+// panicLine is the one line of a recovered panic (F-04c 3.7.2); the value's text is bounded and
+// scrubbed like every other text. No stack: it does not fit the router's line bound.
+func (l *logger) panicLine(v any) {
+	text := fmt.Sprint(v)
+	if len(text) > maxPanicBytes {
+		text = text[:maxPanicBytes]
+	}
+	l.emit(record{level: levelCrit, event: "panic", msg: "panic recovered; the process exits", err: text})
+}
+
+// scrubbed returns the record with every text passed through the scrubber, each value together
+// with its key so that the pair rules see the key ("password" = ...).
+func (l *logger) scrubbed(r record) record {
+	out := record{level: r.level, event: r.event, msg: l.scrubText(r.msg), err: l.scrubText(r.err)}
+	if !validEvent(r.event) {
+		out.event = "invalid_event" // the events of this package are constants; never raw text
+	}
+	for _, p := range r.values {
+		if !validKey(p.k) {
+			continue
+		}
+		if s, ok := p.v.(string); ok {
+			p.v = l.scrubPair(p.k, s)
+		}
+		out.values = append(out.values, p)
+	}
+	return out
+}
+
+func (l *logger) scrubText(s string) string {
+	if s == "" {
+		return ""
+	}
+	return string(l.scrub.Scrub(nil, []byte(s)))
+}
+
+// scrubPair scrubs "key=value" as one text and gives the value part back.
+func (l *logger) scrubPair(key, value string) string {
+	prefix := key + "="
+	out := l.scrub.Scrub(nil, []byte(prefix+value))
+	if rest, ok := bytes.CutPrefix(out, []byte(prefix)); ok {
+		return string(rest)
+	}
+	return l.scrubText(value)
+}
+
+// validEvent: an event code of F-04c 3.6.1, [a-z][a-z0-9_.]{1,63}.
+func validEvent(e string) bool {
+	if len(e) < 2 || len(e) > maxEventBytes || e[0] < 'a' || e[0] > 'z' {
+		return false
+	}
+	for i := 1; i < len(e); i++ {
+		c := e[i]
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '.') {
+			return false
+		}
+	}
+	return true
+}
+
+// validKey: a values key of F-04c 3.6.1, [a-z][a-z0-9_]{0,31}.
+func validKey(k string) bool {
+	if k == "" || len(k) > maxKeyBytes || k[0] < 'a' || k[0] > 'z' {
+		return false
+	}
+	for i := 1; i < len(k); i++ {
+		c := k[i]
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// countRepeat says whether the line is written, and how many equal lines were counted since
+// the last written one.
+func (l *logger) countRepeat(r record) (repeated int64, write bool) {
+	key := string(appendValues(append([]byte(r.event), 0), r.values))
+	now := l.clock.Mono()
+	if e, ok := l.repeats[key]; ok {
+		if now.Sub(e.last) < repeatWindow {
+			e.count++
+			return 0, false
+		}
+		repeated, e.last, e.count = e.count, now, 0
+		return repeated, true
+	}
+	l.forget(now)
+	l.repeats[key] = &repeat{last: now}
+	return 0, true
+}
+
+// forget keeps the repeat memory bounded: entries past the window with nothing counted go, then
+// the oldest.
+func (l *logger) forget(now clock.Mono) {
+	for k, e := range l.repeats {
+		if e.count == 0 && now.Sub(e.last) >= repeatWindow {
+			delete(l.repeats, k)
+		}
+	}
+	for len(l.repeats) >= maxRepeatKeys {
+		oldest := ""
+		for k, e := range l.repeats {
+			if oldest == "" || e.last.Before(l.repeats[oldest].last) {
+				oldest = k
+			}
+		}
+		delete(l.repeats, oldest)
+	}
+}
+
+// finish gives the bytes of the line. A line that would be longer than the bound is cut in
+// values, then err and msg, with "cut" (F-04c 3.6.1); a line that is still too long is withheld
+// (level and event stay).
+func (l *logger) finish(r record) []byte {
+	full := l.encode(r, 0)
+	if len(full) <= MaxLineBytes {
+		return full
+	}
+	short := record{level: r.level, event: r.event, msg: clip(r.msg, cutMsgBytes), err: clip(r.err, cutErrBytes)}
+	if line := l.encode(short, max(len(full)-len(l.encode(short, 0)), 1)); len(line) <= MaxLineBytes {
+		return line
+	}
+	withheld := record{level: levelWarn, event: "log_line_withheld", msg: withheldMsg}
+	return l.encode(withheld, max(len(full)-len(l.encode(withheld, 0)), 1))
+}
+
+// clip cuts s to at most n bytes without splitting a UTF-8 sequence.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && s[n]&0xC0 == 0x80 {
+		n--
+	}
+	return s[:n]
+}
+
+// encode writes the keys of F-04c 3.6.1 in the contract's order. boot and mono are absent while
+// the boot stamp is unknown (never a made-up value); cut is added when bytes were removed.
+func (l *logger) encode(r record, cut int) []byte {
+	b := make([]byte, 0, MaxLineBytes)
+	b = appendMember(b, '{', "time", l.clock.Wall().UTC().Format(timeLayout))
+	b = appendMember(b, ',', "level", r.level)
+	b = appendMember(b, ',', "comp", Component)
+	b = appendMember(b, ',', "event", r.event)
+	b = appendMember(b, ',', "msg", r.msg)
+	if len(r.values) > 0 {
+		b = appendValues(append(b, `,"values":`...), r.values)
+	}
+	if r.err != "" {
+		b = appendMember(b, ',', "err", r.err)
+	}
+	if stamp, ok := l.clock.Boot(); ok {
+		b = appendMember(b, ',', "boot", stamp.Boot)
+		b = appendMember(b, ',', "mono", stamp.Ms)
+	}
+	b = appendMember(b, ',', "pid", int64(l.pid))
+	b = appendMember(b, ',', "seq", l.seq)
+	if l.unsynced() {
+		b = appendMember(b, ',', "clock", "unsynced")
+	}
+	if cut > 0 {
+		b = appendMember(b, ',', "cut", int64(cut))
+	}
+	return append(b, '}', '\n')
+}
+
+// unsynced: the wall clock is not known to be synchronised (also when the state cannot be read).
+func (l *logger) unsynced() bool {
+	if l.synced == nil {
+		return true
+	}
+	synced, known := l.synced()
+	return !known || !synced
+}
+
+// appendValues appends the flat values object.
+func appendValues(b []byte, values []kv) []byte {
+	sep := byte('{')
+	for _, p := range values {
+		b = appendMember(b, sep, p.k, p.v)
+		sep = ','
+	}
+	if sep == '{' {
+		b = append(b, '{')
+	}
+	return append(b, '}')
+}
+
+// appendMember appends sep, the key and the value (a string, an int64 or a bool; anything else
+// is written as null).
+func appendMember(b []byte, sep byte, key string, v any) []byte {
+	b = append(b, sep)
+	b = appendString(b, key)
+	b = append(b, ':')
+	switch x := v.(type) {
+	case string:
+		return appendString(b, x)
+	case int64:
+		return strconv.AppendInt(b, x, 10)
+	case bool:
+		return strconv.AppendBool(b, x)
+	}
+	return append(b, "null"...)
+}
+
+// appendString appends s as a JSON string (encoding/json's escaping; invalid UTF-8 replaced).
+func appendString(b []byte, s string) []byte {
+	q, err := json.Marshal(s)
+	if err != nil {
+		return append(b, `""`...)
+	}
+	return append(b, q...)
+}
