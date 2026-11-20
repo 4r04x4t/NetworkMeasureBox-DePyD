@@ -16,7 +16,8 @@ func FuzzURL(f *testing.F) {
 	f.Add(schemeURL("redis", "password=hunter22x/0"))
 	f.Add(schemeURL("x", "apikey:Zq7x9Lk2Pm"))
 	f.Add("http://a@b.example.test/?api_key=k7&sig=s9")
-	f.Add(schemeURL("A+", ":0000@0")) // 916cefadba512673: a scheme may end in '+', '-' or '.'
+	f.Add(schemeURL("A+", ":0000@0"))       // 916cefadba512673: a scheme may end in '+', '-' or '.'
+	f.Add(schemeURL("A", ":AAAA@0#:AAAA@")) // 3beb3b4babe432f7: the fragment repeats the userinfo's text
 	s, err := redact.BuildScrubber(redact.ProfileLog, nil)
 	if err != nil {
 		f.Fatal(err)
@@ -27,7 +28,7 @@ func FuzzURL(f *testing.F) {
 			return
 		}
 		out := scrub(s, raw)
-		if pw, ok := u.User.Password(); ok && len(pw) >= 4 && strings.Contains(out, ":"+pw+"@") {
+		if pw, ok := u.User.Password(); ok && len(pw) >= 4 && strings.Contains(authority(out), ":"+pw+"@") {
 			t.Errorf("the userinfo password is in the output")
 		}
 		for name, vals := range u.Query() {
@@ -36,6 +37,17 @@ func FuzzURL(f *testing.F) {
 			}
 		}
 	})
+}
+
+// authority is the part of a URL in which net/url reads the userinfo: from "://" to the first
+// '/', '?' or '#'. Rule 2 of 4.4 masks the userinfo, a place and not a value: the same bytes in
+// the path, the query or the fragment are no password ("A://:AAAA@0#:AAAA@" keeps its fragment).
+func authority(u string) string {
+	_, rest, _ := strings.Cut(u, "://")
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	return rest
 }
 
 func checkQueryValues(t *testing.T, out, name string, vals []string) {

@@ -9,11 +9,10 @@ import "bytes"
 // a value that runs up to white space still runs through it (masking never stops at a marker).
 const opaqueByte = 0x1f
 
-const vendorLen = len("00:00:5e") // the clear prefix of a universal MAC's pseudonym (4.5)
-
 // nextUnit returns the bounds of the first unit of t at or after from. A unit is a marker of
-// 4.2, a bracketed MAC form of 4.5, or "xx:xx:xx:[MAC-n]" as one piece: the vendor prefix
-// belongs to the pseudonym, so it forms no "name:" pair with the text before it.
+// 4.2 or a bracketed MAC form of 4.5, brackets included and nothing else: the vendor prefix
+// before "[MAC-n]" is ordinary text for every rule. Opacity keeps marker text from creating a
+// match; it never hides other text from a rule (input may hold marker text nobody wrote).
 func nextUnit(t []byte, from int) (int, int, bool) {
 	for from < len(t) {
 		i := bytes.IndexByte(t[from:], '[')
@@ -22,7 +21,7 @@ func nextUnit(t []byte, from int) (int, int, bool) {
 		}
 		i += from
 		if end, ok := markerAt(t, i); ok {
-			return unitStart(t, i), end, true
+			return i, end, true
 		}
 		from = i + 1
 	}
@@ -39,18 +38,6 @@ func markerAt(t []byte, i int) (int, bool) {
 		return 0, false
 	}
 	return i + j + 1, true
-}
-
-// unitStart moves the start of "[MAC-n]" at i back over the vendor prefix appendMAC writes.
-func unitStart(t []byte, i int) int {
-	lo := i - vendorLen - 1
-	if lo < 0 || t[i-1] != ':' || !isVendor(t[lo:i-1]) || !bytes.HasPrefix(t[i:], []byte("[MAC-")) || !isDigit(t[i+len("[MAC-")]) {
-		return i
-	}
-	if lo > 0 && isWordChar(t[lo-1]) {
-		return i // the MAC rule starts no address inside a word, so this prefix is other text
-	}
-	return lo
 }
 
 func isLowerHex(c byte) bool { return isDigit(c) || (c >= 'a' && c <= 'f') }

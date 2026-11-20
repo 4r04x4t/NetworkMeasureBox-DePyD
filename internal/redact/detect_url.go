@@ -42,7 +42,7 @@ func lastAt(a []byte) int {
 // short exact names included (4.4 point 3). A name starts after '?' or '&' and runs to the '=';
 // it may hold any byte but the ones that end a parameter or a token ("user[token]", "token!",
 // "a/token"): net/url reads all of that as the name, and the matcher looks for the secret names
-// inside it. One pass: the earliest start still open holds every later one, so it decides for
+// inside it. A marker in a name is not part of its text (ownText). One pass: the earliest start still open holds every later one, so it decides for
 // the substring names; a short name is the whole name after the nearest '?' or '&'.
 func findQuery(spans []span, r []byte) []span {
 	var ends termCache
@@ -71,24 +71,25 @@ func appendValue(spans []span, start, end int) []span {
 	return spans
 }
 
-// endsQueryName: the bytes no parameter name runs through. A marker is one of them: a name
-// that holds a marker is not a name.
+// endsQueryName: the bytes no parameter name runs through.
 func endsQueryName(c byte) bool {
-	return c == '#' || isSpace(c) || c == '"' || c == '\'' || c == '<' || c == '>' || c == opaqueByte
+	return c == '#' || isSpace(c) || c == '"' || c == '\'' || c == '<' || c == '>'
 }
 
 const maxShortName = len("signature")
 
 // secretParam decides for the name r[start:eq], whose first byte follows a '?' or '&'.
 func secretParam(r []byte, start, eq int) bool {
-	if classifyName(r[start:eq]) == nameSecret {
+	var buf [maxName]byte
+	n, marked := ownText(&buf, r[start:eq])
+	if classify(n, marked) == nameSecret {
 		return true
 	}
-	k := eq
-	for k > start && eq-k <= maxShortName && isLetter(r[k-1]) {
+	k := len(n)
+	for k > 0 && len(n)-k <= maxShortName && isLetter(n[k-1]) {
 		k--
 	}
-	return (k == start || r[k-1] == '?') && isShortName(r[k:eq])
+	return (k == 0 || n[k-1] == '?') && isShortName(n[k:])
 }
 
 func queryValueEnd(r []byte, at int) int {

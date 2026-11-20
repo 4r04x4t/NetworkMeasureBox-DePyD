@@ -4,7 +4,9 @@ import "bytes"
 
 // pair is one name=value or name: value found in the text.
 type pair struct {
-	name      []byte
+	name      []byte // the name's own text (ownText)
+	marked    bool   // a marker stood in the name
+	tail      []byte // marked: the name's text after its last marker
 	nameStart int
 	quoted    bool // the name was quoted ("name": ...)
 	delim     int
@@ -15,11 +17,12 @@ type pair struct {
 // name is one of the short exact names or a cookie header (4.1 point 2).
 func findPairs(spans []span, r []byte, lineStart bool) []span {
 	var ends termCache
+	var buf [maxName]byte
 	for i, c := range r {
 		if c != '=' && c != ':' {
 			continue
 		}
-		pr, ok := pairAt(r, i)
+		pr, ok := pairAt(r, i, &buf)
 		if !ok {
 			continue
 		}
@@ -35,8 +38,9 @@ func findPairs(spans []span, r []byte, lineStart bool) []span {
 	return findBearer(spans, r)
 }
 
-// pairAt reads the name before the delimiter at i.
-func pairAt(r []byte, i int) (pair, bool) {
+// pairAt reads the name before the delimiter at i. A marker may stand in the name; the name is
+// then its own text, in buf.
+func pairAt(r []byte, i int, buf *[maxName]byte) (pair, bool) {
 	if r[i] == ':' && bytes.HasPrefix(r[i+1:], []byte("//")) {
 		return pair{}, false
 	}
@@ -44,17 +48,30 @@ func pairAt(r []byte, i int) (pair, bool) {
 	for k > 0 && (r[k-1] == ' ' || r[k-1] == '\t') {
 		k--
 	}
-	if k > 0 && (r[k-1] == '"' || r[k-1] == '\'') {
-		return quotedName(r, k, i)
-	}
+	pr := pair{delim: i}
 	s := k
-	for s > 0 && isNameChar(r[s-1]) {
-		s--
+	if k > 0 && (r[k-1] == '"' || r[k-1] == '\'') {
+		k--
+		s = bytes.LastIndexByte(r[:k], r[k])
+		if s < 0 {
+			return pair{}, false
+		}
+		pr.nameStart, pr.quoted = s, true
+		s++
+	} else {
+		for s > 0 && (isNameChar(r[s-1]) || r[s-1] == opaqueByte) {
+			s--
+		}
+		if afterSchemeUserinfo(r, s, i) {
+			return pair{}, false
+		}
+		pr.nameStart = s
 	}
-	if s == k || afterSchemeUserinfo(r, s, i) {
-		return pair{}, false
+	pr.name, pr.marked = ownText(buf, r[s:k])
+	if pr.marked {
+		pr.tail = r[s+bytes.LastIndexByte(r[s:k], opaqueByte)+1 : k]
 	}
-	return pair{name: r[s:k], nameStart: s, delim: i}, true
+	return pr, len(pr.name) > 0
 }
 
 // afterSchemeUserinfo reports a user:password@ right after scheme:// (findUserinfo masks it).
@@ -64,21 +81,12 @@ func afterSchemeUserinfo(r []byte, s, delim int) bool {
 	return r[delim] == ':' && s >= 3 && bytes.Equal(r[s-3:s], []byte("://")) && lastAt(r[s:]) > delim-s
 }
 
-// quotedName reads a quoted name that ends before k.
-func quotedName(r []byte, k, delim int) (pair, bool) {
-	q := bytes.LastIndexByte(r[:k-1], r[k-1])
-	if q < 0 || q+1 == k-1 || bytes.IndexByte(r[q+1:k-1], opaqueByte) >= 0 {
-		return pair{}, false // no name, or one that holds a marker: a marker is never a name
-	}
-	return pair{name: r[q+1 : k-1], nameStart: q, quoted: true, delim: delim}, true
-}
-
 // pairKind decides the kind of the value (0: not masked) and whether it runs to the line's end.
 func pairKind(r []byte, pr pair, lineStart bool) (Kind, bool) {
 	header := !pr.quoted && r[pr.delim] == ':' &&
 		((pr.nameStart == 0 && lineStart) || (pr.nameStart > 0 && r[pr.nameStart-1] == '\n'))
 	cookie := isCookie(pr.name)
-	switch classifyName(pr.name) {
+	switch pr.class() {
 	case nameSecret:
 		return KindSecret, header || (cookie && !pr.quoted)
 	case namePersonal:
@@ -88,6 +96,17 @@ func pairKind(r []byte, pr pair, lineStart bool) (Kind, bool) {
 		return KindSecret, true
 	}
 	return 0, false
+}
+
+// class judges the name. One with a marker in it is judged on its own text, and where that is
+// plain also on the text after the last marker, which alone can be an anchored name
+// ("1[MAC-01]user": "1user" is none, "user" is one).
+func (pr *pair) class() nameClass {
+	c := classify(pr.name, pr.marked)
+	if c == namePlain && pr.marked {
+		return classify(pr.tail, true)
+	}
+	return c
 }
 
 func isCookie(name []byte) bool { return containsFold(name, "cookie") }

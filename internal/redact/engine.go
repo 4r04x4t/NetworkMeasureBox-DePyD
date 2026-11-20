@@ -27,6 +27,11 @@ type stream struct {
 	hold    []byte // the line before the open block, with the block's marker: written when the block ends
 	holdBOL bool   // hold starts a line
 	tail    bool   // a match ran up to a cut: drop to the end of its token (fails closed)
+	// dropLine: the block's marker is written and its line cannot be held (holdBack), so the
+	// marker stands for everything from the BEGIN line to the end of the line the END line
+	// stands on: the text after the END line is dropped up to the line feed.
+	dropLine bool
+	midLine  bool // in[0] does not start a line (a Writer dropped the text before it)
 }
 
 func (e *stream) window() int { return ScanWindow + e.s.set.longest }
@@ -44,6 +49,12 @@ func (e *stream) process(dst, in []byte, pos int, final bool) ([]byte, int) {
 			if !done {
 				return dst, pos
 			}
+		case e.dropLine:
+			n, done := e.skipLine(in[pos:], final)
+			pos += n
+			if !done {
+				return dst, pos
+			}
 		case e.tail:
 			n, done := skipToken(in[pos:])
 			pos += n
@@ -57,14 +68,14 @@ func (e *stream) process(dst, in []byte, pos int, final bool) ([]byte, int) {
 				return dst, pos
 			}
 			if len(e.hold) > 0 {
-				dst, pos = e.scanHeld(dst, in, pos, end, cut, false)
+				dst, pos = e.scanHeld(dst, in, pos, end, cut)
 			} else {
 				dst, pos = e.scan(dst, in, pos, end, cut)
 			}
 		}
 	}
 	if final && len(e.hold) > 0 {
-		dst, _ = e.scanHeld(dst, nil, 0, 0, false, true)
+		dst = e.flushHeld(dst)
 	}
 	return dst, pos
 }
@@ -91,7 +102,10 @@ func (e *stream) scan(dst, in []byte, pos, end int, cut bool) ([]byte, int) {
 	}
 	r := in[from:end]
 	off := pos - from
-	bol := from == 0 || in[from-1] == '\n'
+	bol := !e.midLine
+	if from > 0 {
+		bol = in[from-1] == '\n'
+	}
 	e.find(r, bol)
 	stop := len(r)
 	if cut {
@@ -107,8 +121,9 @@ func (e *stream) scan(dst, in []byte, pos, end int, cut bool) ([]byte, int) {
 // holdBack keeps a region that ends in an open block out of the output for now: the text before
 // the block and the block's marker wait in e.hold for the text after the END line, which stands
 // on the same line of the output. scanHeld then reads the whole output line as one region, so it
-// is a fixed point like any other line. A region with context before it (a cut long line) or
-// over the segment size is not held.
+// is a fixed point like any other line. A region with context before it (a cut long line) is
+// not held, and none whose held text would pass the segment size: emit then writes the marker
+// and the rest of the output line is dropped (dropLine).
 func (e *stream) holdBack(r []byte, bol bool) bool {
 	n := len(e.spans)
 	if n == 0 || !e.spans[n-1].open {
@@ -125,21 +140,30 @@ func (e *stream) holdBack(r []byte, bol bool) bool {
 }
 
 // scanHeld scrubs the held text with in[pos:end], the text after the block on the END line, as
-// one region, and writes all of it. With last (the stream or record ends, nothing follows the
-// block) the text is written whatever it holds.
-func (e *stream) scanHeld(dst, in []byte, pos, end int, cut, last bool) ([]byte, int) {
-	off := len(e.hold)
+// one region, and writes all of it. If the two are longer than a segment (cut: the line does
+// not even end within one), the held text is written alone and the text after the END line is
+// dropped to the line feed: the block's marker stands for it. At most one segment is held.
+func (e *stream) scanHeld(dst, in []byte, pos, end int, cut bool) ([]byte, int) {
+	if cut || len(e.hold)+end-pos > e.segment() {
+		e.dropLine = true
+		return e.flushHeld(dst), pos
+	}
 	r := append(e.hold, in[pos:end]...)
 	e.hold = r[:0]
 	e.find(r, e.holdBOL)
-	stop := len(r)
-	if cut {
-		stop = e.cutAt(len(r), off)
+	if !e.holdBack(r, e.holdBOL) {
+		dst = e.emit(dst, r, 0, len(r))
 	}
-	if last || !e.holdBack(r, e.holdBOL) {
-		dst = e.emit(dst, r, 0, stop)
-	}
-	return dst, pos + stop - off
+	return dst, end
+}
+
+// flushHeld writes the held text as a region of its own: nothing follows the block (the stream
+// or the record ends), or what follows is dropped.
+func (e *stream) flushHeld(dst []byte) []byte {
+	r := e.hold
+	e.hold = r[:0]
+	e.find(r, e.holdBOL)
+	return e.emit(dst, r, 0, len(r))
 }
 
 // cutAt is the cut of a long line: the window before the region's end, moved past any match
@@ -153,7 +177,7 @@ func (e *stream) cutAt(n, off int) int {
 	}
 	if c == n && len(e.spans) > 0 {
 		last := e.spans[len(e.spans)-1]
-		e.tail = last.end == n && last.rep != repDiscard
+		e.tail = last.end == n && !last.open // an open block goes on in discard mode
 	}
 	return c
 }
@@ -171,6 +195,7 @@ func (e *stream) emit(dst, r []byte, off, stop int) []byte {
 		dst = e.write(dst, s)
 		if s.rep == repDiscard && s.open {
 			e.discard = append(e.discard[:0], r[s.labelStart:s.labelEnd]...)
+			e.dropLine = true
 		}
 		at = min(s.end, stop)
 	}
@@ -207,6 +232,44 @@ func (e *stream) skipDiscard(rest []byte, final bool) (int, bool) {
 	}
 	keep := len(pemEndPrefix) + len(e.discard) + len(pemDashes)
 	return max(0, len(rest)-keep), false
+}
+
+// skipLine drops the rest of a line in dropLine mode. A block that begins in the dropped text
+// and does not end on the line is still a block: discard mode takes over at its BEGIN line, and
+// dropping goes on after its END line. Without the line's end in rest, the bytes that can still
+// become a BEGIN line stay unread.
+func (e *stream) skipLine(rest []byte, final bool) (int, bool) {
+	line, whole := rest, final
+	if nl := bytes.IndexByte(rest, '\n'); nl >= 0 {
+		line, whole = rest[:nl], true
+	}
+	for from := 0; ; {
+		i := bytes.Index(line[from:], []byte(pemBeginPrefix))
+		if i < 0 {
+			break
+		}
+		i += from
+		from = i + len(pemBeginPrefix)
+		label, ok := blockLabel(line[from:])
+		if !ok && !whole && len(line)-from < maxPEMLabel+len(pemDashes) {
+			return i, false
+		}
+		if !ok {
+			continue
+		}
+		from += len(label) + len(pemDashes)
+		end := pemEnd(line[from:], label)
+		if end < 0 {
+			e.discard = append(e.discard[:0], label...)
+			return from, true
+		}
+		from += end
+	}
+	if whole {
+		e.dropLine = false
+		return len(line), true
+	}
+	return max(0, len(line)-len(pemBeginPrefix)+1), false
 }
 
 // skipToken drops bytes up to the next white space or separator.
@@ -247,7 +310,7 @@ func (e *stream) detect(spans []span, text, r []byte, lineStart bool) []span {
 	set, p := e.s.set, e.profile
 	spans = findExact(spans, text, set.exact, p)
 	spans = findFolded(spans, text, set.fold, p)
-	spans = findStructural(spans, r, lineStart)
+	spans = findStructural(spans, text, r, lineStart)
 	if p.treats(KindMAC) == pseudonym {
 		spans = findMACs(spans, r)
 	}
@@ -258,8 +321,8 @@ func (e *stream) detect(spans []span, text, r []byte, lineStart bool) []span {
 }
 
 // findStructural runs rules 2-7 of 4.4 (they apply in every profile).
-func findStructural(spans []span, r []byte, lineStart bool) []span {
-	spans = findBlocks(spans, r)
+func findStructural(spans []span, text, r []byte, lineStart bool) []span {
+	spans = findBlocks(spans, text, r)
 	spans = findUserinfo(spans, r)
 	spans = findQuery(spans, r)
 	spans = findBotPath(spans, r)

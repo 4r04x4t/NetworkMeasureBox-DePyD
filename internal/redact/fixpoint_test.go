@@ -60,12 +60,13 @@ type fpCase struct {
 func fpCases() []fpCase {
 	mac, shape := docMAC(1), fpShape()
 	return []fpCase{
-		// 1: a marker in a query parameter's name is not a name, so the value stays.
+		// 1: a marker in a query parameter's name is not part of the name's text; a name that is
+		// nothing but a marker is no name, so the value stays.
 		{"query name is a needle", "?" + fpWord + "=0000", "?" + mSecret + "=0000"},
 		{"query name is a token shape", "?" + shape + "=0000", "?" + mSecret + "=0000"},
 		{"query name holds userinfo", schemeURL("&a", "b@c=d"), "&a://" + mSecret + "@c=d"},
 		{"query name is a needle, in a URL", "https://h.example.test/x?" + fpNeedle + "=value77", "https://h.example.test/x?" + mSecret + "=value77"},
-		{"query name with a needle after a secret name", "?token(" + fpSpaced + ")=value77", "?token(" + mSecret + ")=value77"},
+		{"query name with a needle after a secret name", "?token(" + fpSpaced + ")=value77", "?token(" + mSecret + ")=" + mSecret}, // the name's own text holds "token"
 		// 2: the MAC and address rules look past a single ':'.
 		{"registered address, ':', token shape", "2001:db8::1:" + shape, mIP + ":" + mSecret},
 		{"MAC, ':', e-mail address", "02:00:00:00:00:01:a@example.com", "[MAC-LOCAL-01]:" + mEmail},
@@ -75,12 +76,13 @@ func fpCases() []fpCase {
 		{"pair value with a needle, ')' and a tail", "password=" + fpSpaced + ")tail", "password=" + mSecret},
 		{"Bearer value with a needle, ')' and a tail", "Bearer " + fpSpaced + ")tail", "Bearer " + mSecret},
 		{"pair value that holds a quoted pair", `token=a"token":"b c"d`, "token=" + mSecret},
-		// 5: a marker is not a secret name; a MAC pseudonym forms no "name:" pair.
+		// 5: a marker is not a secret name. The vendor prefix of a pseudonym is text like any
+		// other: after a secret name and ':' it is a value, and the line settles on the masked form.
 		{"quoted name is a needle", `"` + fpWord + `":"0000"`, `"` + mSecret + `":"0000"`},
 		{"quoted name is a needle, JSON", `{"` + fpNeedle + `": "plainvalue"}`, `{"` + mSecret + `": "plainvalue"}`},
 		{"dashed MAC after a secret name and '.'", "token.02-00-00-00-00-01", "token.[MAC-LOCAL-01]"},
-		{"dashed universal MAC after a secret name and '.'", "token." + docMACDash(1), "token.00:00:5e:[MAC-01]"},
-		{"dotted MAC after a secret name and '-'", "token-" + docMACDotted(1), "token-00:00:5e:[MAC-01]"},
+		{"dashed universal MAC after a secret name and '.'", "token." + docMACDash(1), "token." + mSecret},
+		{"dotted MAC after a secret name and '-'", "token-" + docMACDotted(1), "token-" + mSecret},
 		// 6: a chain of matches, each uncovered by the one after it.
 		{"six bot tokens in a row", strings.Repeat(fpBot(), 6), strings.Repeat("[REDACTED_CHAT_ID]", 6)},
 		{"six bot tokens and a needle", strings.Repeat(fpBot(), 6) + fpNeedle, strings.Repeat("[REDACTED_CHAT_ID]", 6) + mSecret},
@@ -106,18 +108,22 @@ func TestFixedPointFindings(t *testing.T) {
 }
 
 // T-33: markers and MAC pseudonyms in the input are opaque to every rule: they are no name, no
-// part of a name and no delimiter, they are kept, and a value still runs through them.
+// part of a name's text and no delimiter, they are kept, and a value still runs through them.
+// Opacity never hides the text around a marker: a name is judged on its own text (kept only
+// where the marker alone carries the secret word), and the vendor prefix before "[MAC-n]" is
+// read by every rule.
 func TestMarkersAreOpaque(t *testing.T) {
 	s := build(t, redact.ProfileLLM, fpNeedles())
 	kept := []string{
 		`"` + mSecret + `":"0000"`,
-		`{"note ` + mSecret + ` token": "plainvalue"}`,
+		`{"note ` + mSecret + `": "plainvalue"}`,
+		`"1` + mSecret + `": "0000"`,
 		"?" + mSecret + "=0000",
-		"x?a=1&token" + mSecret + "=0000",
-		"token.00:00:5e:[MAC-01] up",
+		"x?a=1&" + mSecret + "=0000",
+		"x?a=1&to" + mEmail + "=0000",
+		"dev 00:00:5e:[MAC-01] up",
 		"token.[MAC-LOCAL-01] up",
 		"addr=" + linkLocal() + "[00:00:5e:MAC-01] up",
-		"password_[MAC-OVERFLOW]=0000",
 		"https://" + mSecret + "@h.example.test/p",
 		mSecret + mEmail + "[REDACTED_CHAT_ID]",
 	}
@@ -127,11 +133,15 @@ func TestMarkersAreOpaque(t *testing.T) {
 		}
 	}
 	masked := map[string]string{
-		"token=abc" + mSecret + "def tail": "token=" + mSecret + " tail",
-		"password=00:00:5e:[MAC-01] tail":  "password=" + mSecret + " tail",
-		mSecret + "user=bob-q7":            mSecret + "user=[REDACTED_PERSONAL]",
-		"00:00:5e:[MAC-01]:" + fpShape():   "00:00:5e:[MAC-01]:" + mSecret,
-		`"[REDAKTED_SECRET]":"0000"`:       `"[REDAKTED_SECRET]":"` + mSecret + `"`, // not a marker: plain text
+		`{"note ` + mSecret + ` token": "plainvalue"}`: `{"note ` + mSecret + ` token": "` + mSecret + `"}`,
+		"x?a=1&token" + mSecret + "=0000":              "x?a=1&token" + mSecret + "=" + mSecret,
+		"x token.00:00:5e:[MAC-01] up":                 "x token.00:" + mSecret + " up",
+		"password_[MAC-OVERFLOW]=0000":                 "password_[MAC-OVERFLOW]=" + mSecret,
+		"token=abc" + mSecret + "def tail":             "token=" + mSecret + " tail",
+		"password=00:00:5e:[MAC-01] tail":              "password=" + mSecret + " tail",
+		mSecret + "user=bob-q7":                        mSecret + "user=[REDACTED_PERSONAL]",
+		"00:00:5e:[MAC-01]:" + fpShape():               "00:00:5e:[MAC-01]:" + mSecret,
+		`"[REDAKTED_SECRET]":"0000"`:                   `"[REDAKTED_SECRET]":"` + mSecret + `"`, // not a marker: plain text
 	}
 	for in, want := range masked {
 		if got := fixedPoint(t, s, in); got != want {
