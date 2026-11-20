@@ -57,7 +57,10 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
 
 - It refuses to start unless its own seccomp filter is installed: one line on stderr,
   `nmbd: sandbox <state>: seccomp filter not installed; refusing to start`, exit code 1. Nothing is opened
-  before that check, and no option, variable or file turns it off.
+  before that check, and no option, variable or file turns it off: the daemon's code can only be entered with
+  a proof that the filter was installed, which nothing but the installation itself can make. The daemon then
+  asks the kernel once whether the filter really refuses a call it must refuse; if not, the line is
+  `nmbd: sandbox installed: seccomp filter not enforced; refusing to start`, exit code 1.
 - It uses the run folder `/tmp/nmb/nmbd` (RAM), which the init script makes: `/tmp/nmb` owned by root with mode
   0755 and `/tmp/nmb/nmbd` owned by `nmb` with mode 0750. A folder that is missing, a link, or has another owner
   or mode is refused (`nmbd: run_dir_refused: ...`, exit code 1); nothing is made elsewhere. A second instance
@@ -68,13 +71,20 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
 - Log lines go to stdout, one JSON object per line (at most 512 bytes), UTC, with secrets masked; procd sends
   them to the system log. Events: `component_start` (with `reason`: `clean` or `unknown`), `sandbox_state`,
   `signal_ignored`, `run_write_failed`, `log_dropped`, `component_stop`, `panic`. At most 30 lines are written
-  per minute, and the daemon never waits for stdout: lines over the cap, and lines made while stdout takes
-  nothing, are dropped, counted, and named in one `log_dropped` line (or in the stop line) afterwards.
-- SIGTERM, SIGINT and SIGQUIT stop it cleanly (exit code 0) within 2 seconds, also while stdout is blocked:
-  the run marker is written first, then the stop line is waited for for half a second at most. SIGHUP is
-  logged and ignored.
+  in any 60 seconds, and the daemon never waits for stdout: lines over the cap, and lines made while stdout
+  takes nothing, are dropped, counted, and named in one `log_dropped` line (or in the stop line) afterwards.
+  A line equal to one written less than 60 seconds ago is not written and not dropped: it is counted, and the
+  next written line of that kind carries the count as `repeated`.
+- SIGTERM, SIGINT and SIGQUIT stop it cleanly (exit code 0) within 2 seconds, also while stdout and stderr
+  are blocked: the run marker is written first, then the stop line is waited for for half a second at most.
+  SIGHUP is logged and ignored. No line on stderr is waited for longer than half a second either, so a
+  refused start and a panic end the process within about a second whatever the two pipes do; a line that
+  could not be written in that time is lost.
 - A panic is one line and exit code 70: the `panic` log line with the masked text, or, when no log line can
-  be written, `nmbd: panic` on stderr. A fatal error of the Go runtime itself (out of memory, a deadlock)
+  be written, `nmbd: panic` on stderr. Of the panic's text at most the first 4096 bytes are read and at most
+  160 bytes written; a longer text keeps only its complete lines within those 4096 bytes (a first line longer
+  than that gives `panic text withheld: its first line is longer than the bound`), and the line then names
+  the text's length as `text_bytes`. A fatal error of the Go runtime itself (out of memory, a deadlock)
   is printed by the runtime to stderr without masking: its fixed text and the stack with function names and
   argument words, no log text.
 - Not in this build yet: measuring, the status command (`--status`, package RT-1043b2), the boot id in the

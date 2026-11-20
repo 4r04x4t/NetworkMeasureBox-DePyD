@@ -286,6 +286,247 @@ file a descriptor is); the limit is the jail's user and the file modes. For the 
 | 14 | `run.json` written before `starts.json`; the old `run.json` kept after a failed write | `TestStartKilledBetweenTheMarkerWrites`, `TestCleanMarkerDoesNotSurviveAFailedRunWrite`, `TestWriteFailuresDegradeWithoutALoop`; `TestCleanMarkerDoesNotSurviveAFailedRunWrite` |
 | 14 | DEL and C1 not escaped | `TestDeleteAndC1Escaped`, `TestLineBound` |
 
+### Second fix round, after the second independent check (2026-11-20)
+
+The second check found one major and six minor points (no blocker). The major one: three planted ways around
+`sandbox.Require` (a hidden flag, an environment switch, a new package behind an `init()`) passed every test of
+`cmd/nmbd`, because the tests pinned a few function bodies and tried one argument list. The orchestrator's
+direction was to stop listing bypasses in tests and to make one impossible to write outside one small package.
+That is what was built; the tests that remain hold the shape and show the behaviour of the real program.
+
+#### Finding 1 (B-R02, B-R03): the daemon body takes a proof only `internal/sandbox` can make
+
+| | Before | Now |
+| :--- | :--- | :--- |
+| `sandbox.Install` | returned a `State` (an exported `int`) | returns an `Outcome`: a struct with one unexported field and no constructor. Another package can write down only its zero value, which says `disabled` |
+| `sandbox.Require` | took a `State`, returned an error; any caller could write `Require(sandbox.Installed)` | takes the `Outcome`, returns `(Proof, error)`. `Proof` is again a struct with one unexported field; only `Require` builds one with a state, and only for an `Outcome` that says `installed` |
+| `routerd.Run` | `Run(Deps)`: anyone who could name it could run the daemon | `Run(sandbox.Proof, Deps)`. Its first statement is `p.Check()`; anything but a proof of an installed filter is the refusal line and exit code 1, before a dependency is looked at. The body is the unexported `runBody` |
+| `cmd/nmbd` (router) | `daemonMode(state, stderr, body)` with the body as a closure | `startDaemon` is three statements: `Require`, the refusal, `routerd.Run(proof, ...)`. `daemonMode` is gone |
+| `daemonprobe` | called `routerd.Run` without `Require` | calls `routerd.RunUnfiltered`, which exists only in a build with the tag `nmbprobe` (`internal/routerd/probe.go`); built without the tag the helper has no daemon body and says so (exit code 3) |
+
+**The holes that were looked at, each with what closes it:**
+
+- *The zero value* (`sandbox.Proof{}`, `var p sandbox.Proof`, `*new(sandbox.Proof)`, the proof returned next to
+  `Require`'s error): refused by `Check` (`TestRunRefusesTheZeroProof`, `TestProofCheck`).
+- *A nil pointer:* `Run` takes the proof by value; there is no pointer to be nil.
+- *A value of a look-alike type converted to `Proof`:* does not compile (a struct with an unexported field of
+  another package is never convertible). A struct literal with the field does not compile either.
+- *A copy of a genuine proof:* is as good as the original, by design. The filter belongs to the process and
+  cannot be taken off again, so within one process a copy says nothing untrue; a proof cannot travel to
+  another process (it is not serialised anywhere, and the type has no encoding).
+- *`reflect`, `unsafe`, cgo, `go:linkname`:* `unsafe` could overwrite the field and `go:linkname` could name
+  `runBody`. No product file of `cmd/nmbd` or `internal/routerd` may import `reflect` or `unsafe` or carry the
+  directive (`TestProductFilesAreTheReviewedOnes`, `TestNoBackDoorImports`), and `router:deps` now holds a reviewed
+  list of the module's packages in the router build that import either (`sandbox`: `unsafe`, for the kernel's
+  pointer; `statefile` and `statefile/strictjson`: `reflect`) and refuses `go:linkname` in all of their files
+  (`tools/router/deps.sh`). Planted: `unsafe` in `cmd/nmbd` forging the proof. The tests fail, `router:deps`
+  fails, **and the forged binary still refused**: see the kernel check below.
+- *A constructor for tests leaking into the product:* there is none. The tests of `internal/sandbox` build the
+  values with the unexported field (same package); the tests of `internal/routerd` call `runBody` directly (same
+  package); the tests of `cmd/nmbd` cannot build either value and do not need to. **Consequence, stated
+  plainly:** no test of `cmd/nmbd` can show `startDaemon` *entering* the daemon with a valid proof. That
+  one line (`return routerd.Run(proof, ...)`) is held by its text and proven only by the guest step
+  `system:daemon-start` of b3. If it were wrong the daemon would refuse to start (it fails closed).
+- *A file chosen by a build tag:* `probe.go` is the one such file; a test holds that it and no other file of
+  `internal/routerd` has a constraint and that the constraint is `nmbprobe`; `router:build` checks that the built
+  `nmbd` records `-tags=router` as the whole line; `router:probes` checks that the built `nmbd` does not hold the
+  name `nmb/internal/routerd.RunUnfiltered` (Go keeps function names in a stripped binary; the built
+  `daemonprobe` is shown to hold it first).
+
+**The kernel is asked once.** `Proof.Check` also issues `execve(NULL, NULL, NULL)`. `execve` is in the
+never-allowed list, so with the filter on the kernel answers `EPERM` before it looks at the path; without any
+filter it answers `EFAULT` and starts nothing (seen natively on amd64 and under `qemu-mips-static`,
+`TestSelfCheckWithoutAFilter`). Any answer but `EPERM` is `nmbd: sandbox installed: seccomp filter not
+enforced; refusing to start`, exit code 1. No system call was added to the allow list for this (the call is one
+the filter must refuse); `allow_linux_mips.txt` and the generated file are unchanged. The call is a new *linked*
+call the filter refuses, so `seccompgen linked` asked for it to be reviewed: **two lines were added to
+`internal/sandbox/linked_refused_linux_mips.txt`** (the function with and without inlining), with the reason.
+What the check is and is not:
+
+- It is a cross-check of `Install`'s own answer on the calling thread, and it stopped two plants that got past
+  the types: `Require` giving a proof for `unsupported`, and a proof forged with `unsafe`. Both binaries refused
+  with "not enforced" on the PC.
+- It is **not** the proof that every thread is filtered or that the list is the right one. On a real kernel it
+  ran only on amd64 with a test filter (`TestRealKernel`: refused before the install, passed after). The
+  router's own program answers it with `EPERM` in the interpreter (`TestMipsSelfCheckCallRefused`). **It has
+  never run on a mips kernel.**
+- It depends on the default action being an errno. If brief RT-1043a3 5.4 switches the default to a kill, this
+  call would end the daemon at every start: `TestSelfCheckExpectsTheDefaultAction` fails then and says that
+  `Check` must change in the same commit (give `execve` its own errno rule, or drop the question).
+
+**Wording for b3, step `system:daemon-start`** (to be added to the step as written in brief section 9): *"The
+daemon has started, so `Proof.Check` got `EPERM` for its `execve` from the mips kernel. `Seccomp: 2` and
+`NoNewPrivs: 1` in `/proc/<pid>/status` and in every `/proc/<pid>/task/*/status`. Control with a start in
+which the filter cannot be installed (how the guest or its fake arranges that is b3's choice): the service's
+log has the line `sandbox unsupported: seccomp filter not installed; refusing to start`, no `component_start`
+line, and no file below `/tmp/nmb/nmbd`."* That step is where "the filter is truly on" is proven; nothing on the PC proves it.
+
+**Tests of the behaviour, on the real program.** `TestRealBinaryNeverStartsTheDaemonWithoutTheFilter` runs
+`entry(machine(), ...)` (which is `main` without `os.Exit`: the real `sandbox.Install`, the real environment,
+the real `startDaemon`) in a child process, once per row: every documented option, unknown options alone and
+beside `--daemon` (`--lab`, `--no-sandbox`, `--sandbox=off`, `--debug`, `--unsafe`, `--status`, `--json`, `-x`, an
+argument), and `--daemon` in six environments (switch-like names set to the values such switches take, valid
+and invalid values of the three variables the profile reads). On the PC and under `qemu-mips-static` the
+filter is `unsupported`, so no row may start the daemon: the exact refusal line and exit code 1, or the usage
+and exit code 2; no log line; no other refusal code; and the run folder (`/tmp/nmb`, its folder and the two
+markers) is the same before and after (absent, on the PC). `TestEveryFlagIsListed` and
+`TestEveryEnvironmentNameIsListed` hold the reviewed lists (four flags; three names, read only through the
+`getenv` handed to `applyProfile`); `TestTheBodyReadsNoEnvironment` holds that `internal/routerd` reads no
+variable and no argument, and `TestOnlyRequireMakesAProof` the same for `internal/sandbox`.
+`TestProductFilesAreTheReviewedOnes` holds the three product files of `cmd/nmbd` with their build constraints and
+import lists and refuses a `func init`, a package-level variable, `go:linkname` and `go:embed`.
+
+**What tests still cannot catch, and what stands in for them:**
+
+| Not caught by a test of this package | What stands there instead |
+| :--- | :--- |
+| a change inside `internal/sandbox` (it is the one place that can make a proof) | its own tests: `TestRequire` (planted: a proof for `unsupported`), `TestProofCheck` (planted: `Check` without the state, without the kernel), `TestOnlyRequireMakesAProof`; and `Run`'s question to the kernel |
+| a change of `runBody`'s callers inside `internal/routerd` | `TestTheBodyIsReachedThroughRunOnly` (planted: an exported function that calls it; the constraint of `probe.go` removed), `TestRunChecksTheProofFirst` |
+| the product built with the tag `nmbprobe` (a change of the build command) | `router:build` (the recorded tags, whole line), `router:probes` (the function's name in the binary). A build made by hand outside `tools/router/build.sh` is checked by nothing |
+| `unsafe` or `go:linkname` in one of the other packages the router build links (`statefile`, `clock`, `redact`, ...) | `router:deps` (reviewed list, both ways). The Go standard library and the toolchain are trusted |
+| a new file in `cmd/nmbd` chosen by a build tag | caught: every product file and its constraint is listed |
+| `startDaemon` entering the daemon with a valid proof | not testable on the PC (above); b3 |
+| the filter itself being on, on every thread, on the device's kernel | b3 (`system:daemon-start`), RT-1043f |
+
+**Seen on the way, not this package's:** the Go runtime itself ends a program whose `GOMEMLIMIT` is malformed,
+before `main` runs (`fatal error: malformed GOMEMLIMIT`, exit code 2, with a stack on stderr). `applyProfile`'s
+warning for an invalid `GOMEMLIMIT` (RT-1043a2) is therefore never reached with a value the runtime refuses.
+Under ujail only named variables reach the program, so the init script decides; it sets none. Reported to the
+orchestrator; no code was changed for it.
+
+#### Findings 2 to 6
+
+| Finding | Was | Now | Where |
+| :--- | :--- | :--- | :--- |
+| 2 writes to stderr had no deadline | `stderr.Write` in the calling goroutine: with stderr stalled `Run` never returned | every line to stderr goes through `say`: a goroutine (through `spawn`) does the write, the caller waits for it on the monotonic clock for `stderrBound` (500 ms) at most and then goes on to its exit. Used by the refused-start lines (`RefuseStart`, also for `cmd/nmbd`'s line), `refuse`, the fixed panic line, and the loop's "writer gone" case. A missing clock or one whose timer panics is replaced by the machine's clock, so a broken dependency cannot take the bound away. Worst end: 500 ms for the last log line plus 500 ms for the stderr line. No new system call | `internal/routerd/lastline.go`, `routerd.go`, `cmd/nmbd/profile_router.go` |
+| 3 the panic text was scrubbed whole | `fmt.Sprint(v)`, then the scrubber over all of it (16.9 MB for 1 MiB) | the text is taken without a copy (a string as it is, an error or `Stringer` by its method, numbers printed, of anything else only the type name), at most its first 4,096 bytes are scrubbed, and of a text that had to be cut **everything after the last line feed of the scrubbed result is thrown away** (below). The line names the length (`values.text_bytes`) when the text was cut | `internal/routerd/panictext.go`, `logline.go` |
+| 5 the drop count overstated, repeat counts were lost | `emit` asked for room before it looked for a repeat | a repeat is folded first and needs no room; a line that finds no room is dropped and **not** noted as written, so later lines are not folded onto a line nobody saw and the kind's count is kept for its next written line; the report of dropped lines and the line after it are written together or not at all (two places) | `logline.go` |
+| 4 the 30-a-minute cap was a fixed window | counter reset every 60 s: 59 lines within 0.6 s across the edge | a ring of the times of the last 30 lines; a line is written only when the oldest of them is **more than** 60 s ago, so no closed span of 60 s holds more than 30. No timer, no goroutine: the clock value of the `emit` is all it reads | `logline.go` |
+| 6 `router:probes` matched text only | a name match and a marker match | **the guard is now a list**: `tools/router/package-files.txt` names every entry of the package with type and mode; `tools/router/files` and the `.ipk`'s data archive must hold exactly these (a link, a pipe, a set-id bit, a new file, another owner than 0/0: refused, each shown planted first); the files below `tools/router/files` must be text of at most 64 KiB and be in the `.ipk` byte for byte; `usr/sbin/nmbd` must be the built binary. `ipktool` refuses a link in the place of the binary, of the files folder and of the control folder (links below them were refused already; now tested) | `tools/router/probes.sh`, `package-files.txt`, `ipktool/main.go` |
+
+**Finding 3, the cut.** The scrubber's cost grows with its input, so the input is cut at 4,096 bytes first. A cut
+can end inside a secret, whose first half no longer has a shape the scrubber knows. A "margin longer than the
+longest thing the scrubber masks" was not used: the scrubber has no such length (a URL's user part or a pair's
+value can be as long as the line), and the output's bytes do not map back to input positions once a mask has
+changed a length. Instead the rule rests on a property of `internal/redact` that a test holds
+(`TestScrubberWorksLineByLine`): it finds every secret within one line (only a key block runs over lines, and
+a block without its end withholds the rest). So nothing before the last line feed of the scrubbed text can
+depend on what the cut removed, and the line the cut ended in is dropped whole. **The price:** a panic text of
+one line longer than 4,096 bytes gives no text, only `panic text withheld: its first line is longer than the
+bound` and its length. Panic texts of the Go runtime and of this code base are far shorter.
+Measured (`TestPanicPathMemoryIsBounded`, 1 MiB and 4 MiB values as string, error and `Stringer`, of plain text
+and of secrets): 9 to 55 KiB allocated on amd64 whatever the size, against the stated bound of 256 KiB in the
+test (before: 16.9 MB and 66 MB). **What is not bounded:** the memory the value's own `Error` or `String` method
+takes to make its text; that happens inside the value's code, before any bound can apply.
+`fmt.Sprint` is no longer used on a value of unknown size (planted: 2.1 MB for a 1 MiB string). A panic value
+that is neither a string, an error, a `Stringer`, a number nor a truth value now gives its type name only.
+
+**Finding 5 and 4, decisions.** (1) The key that makes two lines "the same" is now made from the event and
+values **as given**, before scrubbing, so that a repeat and a dropped line cost a map lookup and no scrub (with
+the fold moved before the room check, every line of a flood would otherwise have been scrubbed). The key stays
+in memory and is never written. Two lines that differ only in a value the scrubber masks are now two lines,
+each written masked; before they were one line and a count. (2) The repeat memory went from 16 to 32 keys,
+above the cap of 30: with 16, the second check's own reproduction (one line, 29 others, 100 repeats) had the
+first line forgotten before its repeats came, and they were dropped. Now every line written within the last
+60 s is still known. (3) "More than 60 s", not "at least": with "at least", 31 lines fit a closed span of 60 s
+to the millisecond (planted; `TestNoSpanHoldsMoreThanTheCap`).
+
+**Finding 6, what the marker match cannot do.** A text match cannot find a transformed copy of a helper: a
+compressed one, or one with a byte of its marker changed (both planted: the name and marker checks alone pass
+them). The list is the real guard: such a file is a new path, or sits at a listed path and is then no text
+file, or differs from the reviewed source. The marker match stays as a second line of defence. What the list
+does not judge is the *content* of the three text files below `tools/router/files`: that is review, and
+`router:init` for the init script.
+
+#### Finding 7, recorded for b2 (no change in b1)
+
+A start that is killed before its first marker write leaves no trace. b1 has no boot id, so the reason is
+always `unknown` and nothing is counted, and no wrong claim follows. **With a boot id (b2) it would:** the next
+start reads the older marker of a run that did stop cleanly, in the same boot, and says `clean` although a
+start in between died. Today the first marker write (`starts.json`) comes after the scrubber is built (the
+slow part of a start: hundreds of milliseconds under qemu, unknown on the device), the folder is opened and
+locked, and the sweep. **Requirement for b2:** a start must be counted before anything that can take long or be
+killed for memory: either the start count is written first (before the scrubber is built, right after the
+lock), or the previous run marker is marked as "superseded" before the heavy prepare, so that a later start can
+never read `clean` across a start that left nothing. b2 must add the test: a start killed at every point
+before its first write, then a start that must not say `clean`.
+
+#### Planted faults of this round, each seen failing once
+
+| Finding | Planted | Result |
+| :--- | :--- | :--- |
+| 1 (a) | hidden flag `--lab` sets a package variable; `startDaemon` goes on to `routerd.Run` when it is set | compiles only with the zero proof. The binary with `--daemon --lab`: refusal line, exit code 1, the body not entered. Fail: `TestStartDaemonIsRequireThenRun`, `TestProductFilesAreTheReviewedOnes`, `TestEveryFlagIsListed`, `TestRealBinaryNeverStartsTheDaemonWithoutTheFilter` |
+| 1 (a) | the same, handing `Run` a `sandbox.Proof{state: ...}` or `pick(state)` | does not compile (`cannot refer to unexported field state`; `cannot use pick(state) (value of int type sandbox.State) as sandbox.Proof`) |
+| 1 (b) | `NMB_LAB=yes` read through the `getenv` handed to `applyProfile` | the binary with `NMB_LAB=yes --daemon`: refusal line, exit code 1. Fail: `TestStartDaemonIsRequireThenRun`, `TestProductFilesAreTheReviewedOnes`, `TestEveryEnvironmentNameIsListed`, `TestRealBinaryNeverStartsTheDaemonWithoutTheFilter` |
+| 1 (c) | new package `internal/lab` wrapping `routerd.Run`, called from `run` behind `--lab`, wired by an `init()` in a new file | the binary with `--lab`: refusal line, exit code 1. Fail: `TestProductFilesAreTheReviewedOnes`, `TestEveryFlagIsListed`, `TestRealBinaryNeverStartsTheDaemonWithoutTheFilter`; **`router:deps` fails** (`> nmb/internal/lab`). The package calling `routerd.runBody`: does not compile |
+| 1 | `cmd/nmbd` calls `routerd.RunUnfiltered` in the router build | does not compile (`undefined: routerd.RunUnfiltered`) |
+| 1 | `unsafe` in `cmd/nmbd` overwrites the proof's field | the binary: `sandbox installed: seccomp filter not enforced; refusing to start`, exit code 1 (the kernel check). Fail: five tests of `cmd/nmbd`; the reviewed import list of `router:deps` (shown with `unsafe` in `internal/routerd`: `TestNoBackDoorImports` and the list) |
+| 1 | `Require` gives a proof although `Install` said `unsupported` | `TestRequire` fails; the binary refuses with "not enforced"; `TestRealBinaryNeverStartsTheDaemonWithoutTheFilter` fails |
+| 1 | `Check` without the state; `Check` without the kernel | `TestRequire`, `TestProofCheck`; `TestRealKernel`, `TestProofCheck`, `TestSelfCheckWithoutAFilter` |
+| 1 | `Run` without its check | `TestRunRefusesTheZeroProof` (the daemon runs; stopped by the test after 30 s), `TestRunRefusesTheZeroProofWithNoDeps` |
+| 1 | an exported function of `routerd` that calls `runBody`; the constraint of `probe.go` removed | `TestTheBodyIsReachedThroughRunOnly` |
+| 2 | `say` writes in the calling goroutine | `TestRefusedStartWithStalledStderr` ("did not return at all"), `TestSayWaitsForItsBoundOnly` |
+| 2 | `cmd/nmbd` writes its refusal line itself | `TestRealBinaryRefusalWithStalledStderr` (the child gives up after 10 s), `TestStartDaemonIsRequireThenRun` |
+| 3 | the cut text scrubbed and kept whole | `TestNoHalfSecretAtAnyCut` |
+| 3 | no bound before the scrub; `fmt.Sprint` of the value | `TestPanicPathMemoryIsBounded` (5.4 to 41.7 MB; 2.1 to 8.4 MB) |
+| 5 | room asked before the fold | `TestRepeatsAreFoldedBeforeTheCap`, `TestRepeatsAreFoldedWhileStdoutIsStalled`, `TestADroppedLineIsNoRepeatAnchor` |
+| 5 | a dropped line noted as written | `TestRepeatsAreFoldedWhileStdoutIsStalled`, `TestADroppedLineIsNoRepeatAnchor` |
+| 4 | the fixed window again | `TestRateCapAtTheWindowEdge`, `TestNoSpanHoldsMoreThanTheCap`, `TestLineRateCap`, `TestADroppedLineIsNoRepeatAnchor` |
+| 4 | "at least 60 s" instead of "more than" | `TestNoSpanHoldsMoreThanTheCap` |
+| 4 | the ring of times read from its next place instead of from its oldest line (my own first version; found on re-reading, not by a test: with fewer than 30 lines written the cap did not open again, and with 29 written and lines dropped nothing more would have been logged) | `TestRateCapBeforeTheRingIsFull` (added with the fix) |
+| 4, 5 | the repeat memory at 16 keys again | `TestRepeatsAreFoldedBeforeTheCap`, `TestRepeatMemoryCoversTheCap`, `TestADroppedLineIsNoRepeatAnchor` |
+| 6 | a link below `tools/router/files`; a link in the place of a listed file; a gzip copy of `daemonprobe`; `daemonprobe` with one byte of its marker changed as a new file, and in the place of the init script | `router:probes` exits 1 for each (list; list; list; list; "is not a text file") |
+| 6 | the `.ipk` repacked with a link, a gzip copy, a set-id `nmbd`, `nmbd` replaced by the changed helper, another init script | `router:probes` exits 1 for each; the `.ipk` repacked unchanged passes |
+| 6 | `probes.sh`'s own list ignoring links | its self-check: "the list check does not refuse a link ... it proves nothing" |
+| 6 | `ipktool` without the entry-type check; without the two `Lstat` checks | `TestBuildRefusesLinks` (links below the folders packed; a link as the binary, the files folder, the control folder packed) |
+
+The tests `TestDaemonModeIsRequireThenBody`, `TestRouterdRunOnlyBehindRequire`, `TestDaemonModeRequiresTheFilter`
+and `TestNoSandboxStateIsNamed` named in the tables above no longer exist; `TestStartDaemonIsRequireThenRun`,
+`TestRouterdNamesAreTheReviewedOnes`, `TestStartDaemonRefusesWithoutFilter` and `TestSandboxNamesAreTheReviewedOnes`
+stand in their places. The state table (`unsupported`, `failed`, an unknown state, and their exact refusal texts)
+moved to `internal/sandbox` (`TestRequire`), because no other package can make those states any more.
+
+#### What ran where in this round, sizes, limits
+
+**Size** (`router:size`, same build settings as above): 3,866,815 B stripped (before the round: 3,866,815; the
+same to the byte, the new code fits the padding of the last section) and 973,948 B `xz -9e` (before: 970,960;
++2,988; it moves by some tens of bytes with the stamped revision). The budget is unchanged (3,997,696 /
+1,048,576); 130,881 B and 74,628 B are left below it.
+
+**System calls: none added to the allow list.** `allow_linux_mips.txt` and `zallow_linux_mips.go` are unchanged;
+`router:seccomp-trace` and `router:seccomp-drift` (`check`, `runtime`, `justify`, `linked`) pass. The bounded
+stderr write needs a goroutine and a timer, which the runtime had; the trace of `daemonprobe` holds no new call.
+The only list that changed is `linked_refused_linux_mips.txt` (the self-check's `execve`, two lines, above).
+
+| What | Where | Result |
+| :--- | :--- | :--- |
+| unit tests of `cmd/nmbd` (both tags), `internal/routerd`, `internal/sandbox`, `tools/router/...`; the tests of the `nmbprobe` build of `daemonprobe` and `internal/routerd` | PC amd64, plain and `-race` | pass |
+| the same, built for linux/mips soft-float with `-tags router` | `qemu-mips-static`, user mode | pass. There the real program's table (28 child processes, and one more with stderr stalled) and the stalled-pipe tests run with real pipes nobody reads: refused start with stderr stalled 503 to 612 ms; panic with both pipes stalled 1.006 s from the panic to the return; stop with both stalled 559 ms; panic path with a 1 MiB and a 4 MiB value 16 to 44 KiB allocated |
+| `router:deps`, `router:build`, `router:size`, `router:seccomp-trace`, `router:seccomp-drift`, `router:rootfs`, `router:ipk`, `router:probes`, `router:docs`, `router:version`, `router:opkg`, `router:user`, `router:init` (`tools/router/build.sh --no-test --rootfs`) | PC, `qemu-mips-static`, the 22.03.7 rootfs | all ok |
+| `tools/router/qemu-selftest.sh` | PC, fakes only | 107 cases passed |
+| `tools/analyse.sh` | PC | all 12 steps ok after the tests were cut to the clean-code limits |
+| the full gate | PC | run after this text was written; its result is in the hand-over of the round, not here |
+
+**Never run, as before:** the daemon with the filter installed; the self-check against a mips kernel; procd,
+ujail, the real `/tmp/nmb`, uid 372; any guest step; the device. In this round in particular: the stderr bound
+was never seen with procd's own pipe (the tests use a pipe of their own that nobody reads), and the proof was
+never accepted by `routerd.Run` outside the tests of `internal/sandbox` (amd64, a test filter).
+
+**Limits of this round, each a decision:**
+
+- *A stderr line that is not written within 500 ms is lost,* and the goroutine that writes it stays in the
+  `write` until the process ends, which is at once (every such line is the last thing a run does). The
+  warnings of `applyProfile` (an invalid Go variable, a failed `oom_score_adj` write) are written before the
+  daemon exists and are **not** bounded: they are RT-1043a's lines in `entry`, whose three statements are
+  pinned. At that point no signal is taken over yet, so SIGTERM ends the process whatever it waits for.
+- *A long panic text of one line gives no text* (finding 3 above).
+- *The real program's table cannot name every hidden flag or variable;* it shows a sample. What makes the
+  sample enough is the type: there is nothing a hidden path could hand to `Run`.
+- *`router:deps` now also fails for a new `reflect` import in the router build,* although `reflect` alone cannot
+  forge a proof. It is on the list because it is cheap to review and often comes with `unsafe`.
+- `tools/router/build.sh` passed the 500-line limit with this round; its dependency step moved to
+  `tools/router/deps.sh` unchanged (plus the import list).
+
 ### Not done in b1, and why
 
 - **B-R15, argument rules** (`unshare` only with `CLONE_FS`, `socket` only `AF_UNIX`), the interpreter table for
@@ -298,9 +539,11 @@ file a descriptor is); the limit is the jail's user and the file modes. For the 
 - **B-R08 "limits shown"**: the status members are b2's; b1 proves only that the daemon does not change them.
 - **B-R12 "socket retried every 60 s"**: b2 (there is no socket).
 - **B-R06 `system:log`, B-R05 `system:stop`, B-R10 `system:respawn`**: guest steps, b3.
-- No test names the real run root: a test file may not hold a path below the machine's temporary folder
-  (hermeticcheck, rule abspath), and `tools/hermeticcheck/allowed.go` was not touched. The constant
-  `routerRunRoot` is therefore checked only through the init script's record (`qemu-user.init.want`, which is no Go
-  test file) and by reading; `TestRouterFolderRules` checks owner, modes and name.
+- No test names the real run root as a text: a test file may not hold a path below the machine's temporary
+  folder (hermeticcheck, rule abspath), and `tools/hermeticcheck/allowed.go` was not touched. The value of the
+  constant `routerRunRoot` is therefore checked only through the init script's record (`qemu-user.init.want`,
+  which is no Go test file) and by reading; `TestRouterFolderRules` checks owner, modes and name. Since the second
+  fix round one test reads the constant: `TestRealBinaryNeverStartsTheDaemonWithoutTheFilter` looks (`Lstat`
+  only) whether anything is at that path before and after the real program ran, and writes nothing there.
 - `CHANGELOG.md`, `WORK_STATUS.md`, brief RT-1043 row b (B-R44, b3) and the file register were not touched
   (orchestrator's).
