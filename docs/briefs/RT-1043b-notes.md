@@ -489,9 +489,10 @@ moved to `internal/sandbox` (`TestRequire`), because no other package can make t
 #### What ran where in this round, sizes, limits
 
 **Size** (`router:size`, same build settings as above): 3,866,815 B stripped (before the round: 3,866,815; the
-same to the byte, the new code fits the padding of the last section) and 973,948 B `xz -9e` (before: 970,960;
-+2,988; it moves by some tens of bytes with the stamped revision). The budget is unchanged (3,997,696 /
-1,048,576); 130,881 B and 74,628 B are left below it.
+same to the byte, the new code fits the padding of the last section) and 973,948 B `xz -9e` on the working
+tree, 974,772 B on the committed tree `a71896c` in the gate (before: 970,960; about +3,800; it moves with the
+stamped revision, here by 824 B). The budget is unchanged (3,997,696 / 1,048,576); 130,881 B and 73,804 B are
+left below it.
 
 **System calls: none added to the allow list.** `allow_linux_mips.txt` and `zallow_linux_mips.go` are unchanged;
 `router:seccomp-trace` and `router:seccomp-drift` (`check`, `runtime`, `justify`, `linked`) pass. The bounded
