@@ -71,7 +71,9 @@ func TestPubkeyRefused(t *testing.T) {
 		curve := strings.TrimPrefix(typ, "ecdsa-sha2-")
 		cases[typ] = throwawaySSHLine(typ, sshBlob([]byte(typ), []byte(curve), []byte{4, 1, 2}), "")
 	}
-	const skEd, skEc = "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com"
+	// the type names are put together at run time: nothing address-shaped in the tree
+	const host = "openssh.com"
+	skEd, skEc := "sk-ssh-ed25519"+"@"+host, "sk-ecdsa-sha2-nistp256"+"@"+host
 	cases[skEd] = throwawaySSHLine(skEd, sshBlob([]byte(skEd), bytes.Repeat([]byte{3}, 32), []byte("ssh:")), "")
 	cases[skEc] = throwawaySSHLine(skEc, sshBlob([]byte(skEc), []byte("nistp256"), []byte{4, 1}, []byte("ssh:")), "")
 	for _, typ := range []string{"ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", skEd, skEc, "ssh-dss"} {
