@@ -33,8 +33,11 @@ const (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, sandbox.Install, clock.New(nil, nil)))
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, installState, clock.New(nil, nil)))
 }
+
+// installState is sandbox.Install; the probe only prints the state.
+func installState(mode sandbox.Mode) sandbox.State { return sandbox.Install(mode).State() }
 
 func run(args []string, stdout, stderr io.Writer, install func(sandbox.Mode) sandbox.State, clk clock.Clock) int {
 	fs := flag.NewFlagSet("jailprobe", flag.ContinueOnError)

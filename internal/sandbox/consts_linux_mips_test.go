@@ -235,3 +235,15 @@ func TestMipsListsInTable(t *testing.T) {
 		t.Errorf("ranges hold %d numbers, the table %d", n, len(have))
 	}
 }
+
+// RT-1043b1, second check finding 1: the call of Proof.Check's self-check (execve) gets the
+// answer Check expects from the router's own generated program, whatever its arguments.
+func TestMipsSelfCheckCallRefused(t *testing.T) {
+	prog := mustBuild(t, filterSpec())
+	for _, arg0 := range []uint64{0, 1, 0xffffffff} {
+		got := run(t, prog, call{arch: auditArch, nr: syscall.SYS_EXECVE, args: [seccompArgs]uint64{arg0}})
+		if got != seccompRetErrno|uint32(selfCheckAnswer) {
+			t.Errorf("execve(%#x): %#x, want the errno the self-check expects", arg0, got)
+		}
+	}
+}

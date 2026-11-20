@@ -1,0 +1,15 @@
+//go:build !nmbprobe
+
+package main
+
+import (
+	"nmb/internal/routerd"
+	"nmb/internal/sandbox"
+)
+
+// hasBody: a build without the tag nmbprobe has no way into the daemon body.
+const hasBody = false
+
+// runBody of a build without the tag nmbprobe: the daemon body cannot be reached without the
+// proof of the filter, so there is nothing to run.
+func runBody(sandbox.State, routerd.Deps) int { return exitNoBody }

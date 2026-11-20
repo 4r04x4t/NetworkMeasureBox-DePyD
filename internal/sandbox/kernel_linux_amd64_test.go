@@ -32,7 +32,7 @@ func TestRealKernel(t *testing.T) {
 	t.Logf("%s", res.Stdout)
 }
 
-// childSpec allows every amd64 number but ptrace, getppid and clone3; getppid is left out of
+// childSpec allows every amd64 number but ptrace, execve, getppid and clone3; getppid is left out of
 // the table too, clone3 is answered ENOSYS, clone has the router's rule (flags are the first
 // argument on amd64 as on o32).
 func childSpec() spec {
@@ -43,7 +43,7 @@ func childSpec() spec {
 		known: []numRange{{0, syscall.SYS_GETPPID - 1}, {syscall.SYS_GETPPID + 1, lastNr}},
 	}
 	for nr := uint32(0); nr <= lastNr; nr++ {
-		if nr != syscall.SYS_PTRACE && nr != syscall.SYS_GETPPID && nr != sysClone3 && nr != syscall.SYS_CLONE {
+		if nr != syscall.SYS_PTRACE && nr != syscall.SYS_EXECVE && nr != syscall.SYS_GETPPID && nr != sysClone3 && nr != syscall.SYS_CLONE {
 			s.allow = append(s.allow, nr)
 		}
 	}
@@ -66,8 +66,18 @@ func child(t testing.TB) {
 	}
 	<-ready
 	<-ready
-	if s := install(realKernel{}, childSpec()); s != Installed {
+	// The self-check of Proof.Check on a real kernel (RT-1043b1): refused before the filter
+	// is on, passed after it, for the proof Require makes from this very install.
+	if err := (Proof{state: Installed}).Check(); err == nil {
+		t.Fatal("Check passes in a process without a filter")
+	}
+	s := install(realKernel{}, childSpec())
+	if s != Installed {
 		t.Fatalf("install: %s", s)
+	}
+	proof, err := Require(Outcome{state: s})
+	if err != nil || proof.Check() != nil {
+		t.Fatalf("after a real install: Require %v, Check %v", err, proof.Check())
 	}
 	close(done)
 	wg.Wait()
@@ -84,7 +94,7 @@ func child(t testing.TB) {
 	}
 	denyProcessClone(t, "CLONE_NEWUSER", cloneNewUse)
 	denyProcessClone(t, "SIGCHLD alone, a fork", uintptr(syscall.SIGCHLD))
-	fmt.Printf("child ok: ptrace EPERM on two threads, getppid and clone3 ENOSYS, clone(CLONE_NEWUSER) and clone(SIGCHLD) EPERM, %d new threads\n", newThreads(t))
+	fmt.Printf("child ok: self-check refused before and passed after the install, ptrace EPERM on two threads, getppid and clone3 ENOSYS, clone(CLONE_NEWUSER) and clone(SIGCHLD) EPERM, %d new threads\n", newThreads(t))
 }
 
 // denyProcessClone asks for a child process: in a new user namespace, or a plain fork. An

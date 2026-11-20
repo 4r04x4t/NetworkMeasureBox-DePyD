@@ -1,4 +1,4 @@
-# System calls the linked router programs (nmbd, jailprobe; linux/mips, -tags router) can issue
+# System calls the linked router programs (nmbd, jailprobe, daemonprobe; linux/mips, -tags router) can issue
 # that the filter refuses, each reviewed (second narrow round of RT-1043a3-2, finding 2).
 # Format: call<TAB>function<TAB>reason. The call is its name in sysnum_linux_mips.txt, its number
 # when the table has no name for it, or ? for a site whose number is not a constant. The
@@ -20,3 +20,5 @@ mmap2	syscall.mmap2	syscall.mmap, kept through the package variable syscall.mapp
 seccomp	nmb/internal/sandbox.realKernel.setFilter	the installation itself, issued before any filter exists; a second filter is refused on purpose (consts_linux_mips_test.go, neverAllowed)
 seccomp	nmb/internal/sandbox.(*realKernel).setFilter	the same call in the build with inlining (the wrapper for the pointer receiver)
 ?	runtime.runPerThreadSyscall	runs the call that syscall.AllThreadsSyscall stored (setuid and the like); nothing that stores one is linked (no runtime.syscall_runtime_doAllThreadsSyscall), and linking it would show its callers as new sites here
+execve	nmb/internal/sandbox.realKernel.refusedCall	the self-check of sandbox.Proof.Check (RT-1043b1, second check finding 1): issued once at the start of the daemon with a null path, to see that the filter refuses it; EPERM is the answer Check wants, any other answer makes the daemon refuse to start. Without a filter the kernel answers EFAULT and starts nothing
+execve	nmb/internal/sandbox.(*realKernel).refusedCall	the same call in the build with inlining (the wrapper for the pointer receiver)

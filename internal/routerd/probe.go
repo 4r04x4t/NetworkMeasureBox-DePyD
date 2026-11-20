@@ -1,0 +1,16 @@
+//go:build nmbprobe
+
+package routerd
+
+import "nmb/internal/sandbox"
+
+// RunUnfiltered runs the daemon body without the proof that the seccomp filter is on. It
+// exists only in a build with the tag nmbprobe, which no product build sets (tools/router/
+// build.sh builds nmbd with -tags router and checks the recorded tags): it is the body of
+// tools/router/daemonprobe, the workload of router:seccomp-trace, because under
+// qemu-mips-static the filter cannot be installed and Run refuses. state is written into the
+// sandbox_state line as it is, so the probe's lines say what it ran under.
+func RunUnfiltered(state sandbox.State, d Deps) int {
+	d.sandbox = state.String()
+	return runBody(d)
+}

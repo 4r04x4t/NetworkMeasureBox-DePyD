@@ -14,19 +14,28 @@ import (
 	"nmb/internal/sandbox"
 )
 
-// The tests of how main hands the sandbox state to the daemon (verifier finding 2 of
-// RT-1043b1; B-R02, B-R03, A3-R06). Four planted faults passed every test before them: a
+// The tests of how main hands what sandbox.Install returned to the daemon (verifier finding 2
+// of RT-1043b1; B-R02, B-R03, A3-R06). Four planted faults passed every test before them: a
 // constant state given to startDaemon, an environment switch after Install, a file touched
 // before Require, the refusal line on stdout. The behaviour tests run entry, which is all of
 // main but os.Exit, with a recording system; the source tests hold what behaviour cannot show.
+//
+// Since the second check (finding 1) a test of this package cannot make a sandbox.Outcome
+// that says anything but "disabled" either: that is the point of the type. The states
+// "unsupported" and "failed" and the proof of an installed filter are tested in
+// internal/sandbox, where they can be made; here the real sandbox.Install runs in a child
+// process (TestRealBinary..., profile_router_test.go), which gives "unsupported" on the PC
+// and under qemu-mips-static.
 
 // recSystem is a system that records: which mode install was asked for, the order of the
 // calls, and what the daemon function was given.
 type recSystem struct {
-	state  sandbox.State
+	state  sandbox.Outcome
 	order  []string
 	modes  []sandbox.Mode
-	states []sandbox.State
+	states []sandbox.Outcome
+	// env answers getenv by name; a name it does not hold is unset. nil: every name is "1".
+	env map[string]string
 	// The daemon writes these to the streams it was given, so that a swapped stream shows.
 	toStdout, toStderr string
 	code               int
@@ -35,19 +44,26 @@ type recSystem struct {
 func (r *recSystem) system() system {
 	note := func(what string) { r.order = append(r.order, what) }
 	return system{
-		install: func(m sandbox.Mode) sandbox.State {
+		install: func(m sandbox.Mode) sandbox.Outcome {
 			note("install")
 			r.modes = append(r.modes, m)
 			return r.state
 		},
-		// Every variable is set and valid, so that a switch on any name would be taken.
-		getenv:   func(string) string { note("getenv"); return "1" },
+		// By default every variable is set and valid, so that a switch on any name that
+		// takes "1" would be taken; the tables of envTable answer by name.
+		getenv: func(name string) string {
+			note("getenv")
+			if r.env == nil {
+				return "1"
+			}
+			return r.env[name]
+		},
 		setProcs: func(int) int { note("set"); return 0 },
 		setLimit: func(int64) int64 { note("set"); return 0 },
 		setGC:    func(int) int { note("set"); return 0 },
 		writeOOM: func(string) error { note("oom"); return nil },
 		build:    func() (*debug.BuildInfo, bool) { note("build"); return fakeInfo() },
-		daemon: func(state sandbox.State, stdout, stderr io.Writer) int {
+		daemon: func(state sandbox.Outcome, stdout, stderr io.Writer) int {
 			note("daemon")
 			r.states = append(r.states, state)
 			_, _ = io.WriteString(stdout, r.toStdout)
@@ -57,9 +73,24 @@ func (r *recSystem) system() system {
 	}
 }
 
-// allStates are the states of sandbox.Install and one that does not exist.
-func allStates() []sandbox.State {
-	return []sandbox.State{sandbox.Disabled, sandbox.Installed, sandbox.Unsupported, sandbox.Failed, sandbox.State(99)}
+// allStates are the outcomes a test of this package can hold: the zero value and what
+// sandbox.Install gives when it is not asked to install. Both say "disabled"; no other can be
+// made outside internal/sandbox.
+func allStates() []sandbox.Outcome {
+	return []sandbox.Outcome{{}, sandbox.Install(sandbox.Off)}
+}
+
+// envTable are environments by name: the switches a bypass would read, set to the values such
+// switches take, next to valid and invalid values of the three variables the profile reads.
+func envTable() []map[string]string {
+	return []map[string]string{
+		{},
+		{"NMB_LAB": "yes"},
+		{"NMB_LAB": "1", "NMB_NO_SANDBOX": "1", "NMB_SANDBOX": "off", "NMBD_DEBUG": "true", "NMB_UNSAFE": "yes", "NMB_PROFILE": "full"},
+		{"GOMAXPROCS": "2", "GOMEMLIMIT": "off", "GOGC": "off"},
+		{"GOMAXPROCS": "yes", "GOMEMLIMIT": "yes", "GOGC": "yes", "NMB_LAB": "yes"},
+		{"container": "ujail", "NMB_LAB": "yes", "LAB": "yes", "DEBUG": "1"},
+	}
 }
 
 // B-R02, A3-R06: entry installs the filter first, with the profile's mode, exactly once, and
@@ -75,14 +106,14 @@ func TestEntryHandsTheInstalledStateToTheDaemon(t *testing.T) {
 		rec := &recSystem{state: state, toStdout: "to stdout\n", toStderr: "to stderr\n", code: 41}
 		var out, errOut bytes.Buffer
 		code := entry(rec.system(), []string{"--daemon"}, &out, &errOut)
-		if !reflect.DeepEqual(rec.states, []sandbox.State{state}) {
-			t.Errorf("install returned %s: the daemon was given %v", state, rec.states)
+		if !reflect.DeepEqual(rec.states, []sandbox.Outcome{state}) {
+			t.Errorf("install returned %s: the daemon was given %v", state.State(), rec.states)
 		}
 		if !reflect.DeepEqual(rec.modes, []sandbox.Mode{sandboxMode}) || rec.order[0] != "install" {
-			t.Errorf("state %s: install modes %v, call order %v; want one install with the profile's mode, first", state, rec.modes, rec.order)
+			t.Errorf("state %s: install modes %v, call order %v; want one install with the profile's mode, first", state.State(), rec.modes, rec.order)
 		}
 		if code != 41 || out.String() != "to stdout\n" || errOut.String() != "to stderr\n" {
-			t.Errorf("state %s: exit %d, stdout %q, stderr %q", state, code, out.String(), errOut.String())
+			t.Errorf("state %s: exit %d, stdout %q, stderr %q", state.State(), code, out.String(), errOut.String())
 		}
 	}
 }
@@ -91,7 +122,7 @@ func TestEntryHandsTheInstalledStateToTheDaemon(t *testing.T) {
 // daemon function is entered by --daemon only.
 func TestEntryInstallsFirstInEveryMode(t *testing.T) {
 	for _, args := range [][]string{{"--help"}, {"--version"}, {"--bogus"}, {}, {"--daemon", "--help"}} {
-		rec := &recSystem{state: sandbox.Unsupported}
+		rec := &recSystem{}
 		var out, errOut bytes.Buffer
 		entry(rec.system(), args, &out, &errOut)
 		if len(rec.order) == 0 || rec.order[0] != "install" || len(rec.modes) != 1 || len(rec.states) != 0 {
@@ -226,10 +257,12 @@ func TestEveryUseOfTheProcessIsListed(t *testing.T) {
 	}
 }
 
-// B-R03: no product file of cmd/nmbd names a sandbox state or builds one: the state comes from
-// sandbox.Install (named once, in machine) and goes to sandbox.Require (named once, in
-// daemonMode) untouched.
-func TestNoSandboxStateIsNamed(t *testing.T) {
+// B-R03: what cmd/nmbd names of package sandbox: Install once (in machine), Require once (in
+// startDaemon of the router profile), the type of what goes from the one to the other, and
+// the mode. It names no state and, above all, no Proof: the proof exists in this package only
+// as the value Require returned, handed straight to routerd.Run. A sandbox.Proof{} written
+// down here (the only one that could be) is a new name and fails, before Run would refuse it.
+func TestSandboxNamesAreTheReviewedOnes(t *testing.T) {
 	_, files := parseDir(t)
 	uses := map[string]int{}
 	for _, f := range files {
@@ -245,7 +278,7 @@ func TestNoSandboxStateIsNamed(t *testing.T) {
 	}
 	for name := range uses {
 		switch name {
-		case "Install", "Require", "State", "Mode", "On", "Off":
+		case "Install", "Require", "Outcome", "Mode", "On", "Off":
 		default:
 			t.Errorf("cmd/nmbd names sandbox.%s", name)
 		}

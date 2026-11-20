@@ -80,9 +80,9 @@ func (s *sink) put(line []byte) {
 	}
 }
 
-// room reports whether the queue takes another line now. Only the daemon's loop offers lines,
-// so room is still there when offer is called right after.
-func (s *sink) room() bool { return len(s.queue) < cap(s.queue) }
+// free is how many more lines the queue takes now. Only the daemon's loop offers lines, so
+// that room is still there when offer is called right after.
+func (s *sink) free() int { return cap(s.queue) - len(s.queue) }
 
 // offer hands a line to the writer without waiting; false: the queue is full, the line is lost.
 func (s *sink) offer(line []byte) bool {

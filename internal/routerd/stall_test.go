@@ -298,25 +298,34 @@ func TestCloseWaitsForTheBoundOnly(t *testing.T) {
 
 // Finding 10: all lines together are capped at 30 a minute whatever their values (a line with
 // an ever new value passes the repeat counting each time). The lines over the cap are counted
-// and named in one line when the next minute begins; the stop line passes the cap and names
-// what was not reported yet.
+// and named in one line when there is room for it and for the line that follows it; the stop
+// line passes the cap and names what was not reported yet. Second check, finding 4: the
+// minute is any span of 60 s, not a fixed window, so the first line after the cap is written
+// only when the oldest of the last 30 is more than 60 s ago.
 func TestLineRateCap(t *testing.T) {
 	const perMinute = 30 // the cap as a number, not as the constant under test
 	c := tclock.New(testStart(), nil)
 	l, out := testLogger(t, c, nil)
 	for i := 0; i < 500; i++ {
 		l.emit(distinct(i))
-		c.Advance(100 * time.Millisecond) // 500 lines in 50 s
+		c.Advance(100 * time.Millisecond) // 500 lines in 50 s; the first 30 at 0 s to 2.9 s
 	}
 	if lines := decodeLines(t, out.String()); len(lines) != perMinute {
 		t.Fatalf("%d lines written in one minute, want %d", len(lines), perMinute)
 	}
-	c.Advance(10 * time.Second)
 	out.Reset()
+	c.Advance(10 * time.Second) // 60 s after the first line, to the millisecond
 	l.emit(distinct(500))
+	c.Advance(time.Millisecond) // the first line is more than 60 s ago: one place, two are needed
+	l.emit(distinct(501))
+	if text := out.String(); text != "" {
+		t.Fatalf("written before two places were free: %s", text)
+	}
+	c.Advance(100 * time.Millisecond) // the second line is more than 60 s ago too
+	l.emit(distinct(502))
 	lines := decodeLines(t, out.String())
-	if len(lines) != 2 || lines[0]["event"] != "log_dropped" || values(t, lines[0])["lines"] != float64(500-perMinute) ||
-		values(t, lines[1])["n"] != float64(500) {
+	if len(lines) != 2 || lines[0]["event"] != "log_dropped" || values(t, lines[0])["lines"] != float64(502-perMinute) ||
+		values(t, lines[1])["n"] != float64(502) {
 		t.Fatalf("after the minute: %v", lines)
 	}
 	if lines[0]["seq"] != float64(perMinute+1) || lines[1]["seq"] != float64(perMinute+2) {
@@ -328,8 +337,8 @@ func TestLineRateCap(t *testing.T) {
 	out.Reset()
 	l.close(record{level: levelInfo, event: "component_stop", msg: "daemon stopped"}, flushBound)
 	lines = decodeLines(t, out.String())
-	// 28 of the 100 passed (the report and line 500 took two of this minute's 30).
-	if len(lines) != 1 || lines[0]["event"] != "component_stop" || values(t, lines[0])["log_dropped"] != float64(100-(perMinute-2)) {
+	// None of the 100 passed: the report and line 502 took the two places there were.
+	if len(lines) != 1 || lines[0]["event"] != "component_stop" || values(t, lines[0])["log_dropped"] != float64(100) {
 		t.Fatalf("the stop line after dropped lines: %v", lines)
 	}
 }

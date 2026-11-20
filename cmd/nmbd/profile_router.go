@@ -108,26 +108,24 @@ func validMemLimit(v string) bool {
 	return err == nil && n >= 0
 }
 
-// startDaemon is --daemon of the router build: the daemon body runs only with the filter
-// installed. There is no flag, variable, file or build tag around daemonMode.
-func startDaemon(state sandbox.State, stdout, stderr io.Writer) int {
-	return daemonMode(state, stderr, func() int { return routerd.Run(routerDeps(state, stdout, stderr)) })
-}
-
-// daemonMode calls sandbox.Require before anything is opened, read or written (brief RT-1043b
-// 3.1 point 2, verifier finding M4): any state but Installed is one line on stderr and exit
-// code 1, and body is not entered.
-func daemonMode(state sandbox.State, stderr io.Writer, body func() int) int {
-	if err := sandbox.Require(state); err != nil {
-		_, _ = fmt.Fprintf(stderr, "nmbd: %v; refusing to start\n", err)
-		return exitFailure
+// startDaemon is --daemon of the router build. sandbox.Require is called before anything is
+// opened, read or written (brief RT-1043b 3.1 point 2, verifier finding M4): any state but
+// Installed is one line on stderr and exit code 1. The daemon body is reached with the proof
+// Require gives and in no other way: routerd.Run takes a sandbox.Proof and refuses the zero
+// value, and only Require can make another one, from what sandbox.Install itself returned.
+// So no flag, variable, file or new package can lead around the filter (second check of
+// RT-1043b1, finding 1): there is nothing such a path could hand to Run.
+func startDaemon(state sandbox.Outcome, stdout, stderr io.Writer) int {
+	proof, err := sandbox.Require(state)
+	if err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
 	}
-	return body()
+	return routerd.Run(proof, routerDeps(stdout, stderr))
 }
 
 // routerDeps wires the daemon body to the machine. The boot source and the clock-sync reader
 // are RT-1043b2's: until then the clock knows no boot stamp and lines carry clock "unsynced".
-func routerDeps(state sandbox.State, stdout, stderr io.Writer) routerd.Deps {
+func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 	stop, other, _ := routerd.Signals()
 	return routerd.Deps{
 		Clock:   clock.New(nil, nil),
@@ -137,7 +135,6 @@ func routerDeps(state sandbox.State, stdout, stderr io.Writer) routerd.Deps {
 		Stop:    stop,
 		Signals: other,
 		Pid:     os.Getpid(),
-		Sandbox: state.String(),
 	}
 }
 

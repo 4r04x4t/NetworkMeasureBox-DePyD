@@ -52,18 +52,18 @@ func main() {
 }
 
 // system is everything entry takes from the process and the machine. main hands it the real
-// ones (machine); the tests hand it recorders, so that what main does with the sandbox state is
-// tested and not only read (verifier finding 2 of RT-1043b1).
+// ones (machine); the tests hand it recorders, so that what main does with the outcome of
+// sandbox.Install is tested and not only read (verifier finding 2 of RT-1043b1).
 type system struct {
-	install  func(sandbox.Mode) sandbox.State
+	install  func(sandbox.Mode) sandbox.Outcome
 	getenv   func(string) string
 	setProcs func(int) int
 	setLimit func(int64) int64
 	setGC    func(int) int
 	writeOOM func(string) error
 	build    buildinfo.ReadFunc
-	// daemon is --daemon of the build's profile; it gets the state install returned.
-	daemon func(state sandbox.State, stdout, stderr io.Writer) int
+	// daemon is --daemon of the build's profile; it gets what install returned.
+	daemon func(state sandbox.Outcome, stdout, stderr io.Writer) int
 }
 
 // machine is the real system.
@@ -83,9 +83,11 @@ func machine() system {
 // entry is the whole program. Its first statement installs the filter (RT-1043a3 A3-R06: on
 // before any flag or file is touched; the router profile asks for it with sandboxMode On, the
 // full profile does not, A3-R11). --help and --version go on in every state; --daemon is handed
-// the state exactly as install returned it and goes through sandbox.Require first (startDaemon
-// of the profile, brief RT-1043b 3.1 point 2). Nothing here may read, change or replace the
-// state, or open anything: the tests of daemon_source_test.go hold the three statements.
+// what install returned and goes through sandbox.Require first (startDaemon of the profile,
+// brief RT-1043b 3.1 point 2). Nothing here can make a state of its own: a sandbox.Outcome
+// other than the refusing zero value comes from sandbox.Install only, and the daemon body
+// takes only the proof sandbox.Require makes from it (second check of RT-1043b1, finding 1).
+// The tests of entry_test.go hold the three statements all the same.
 func entry(sys system, args []string, stdout, stderr io.Writer) int {
 	state := sys.install(sandboxMode)
 	applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)

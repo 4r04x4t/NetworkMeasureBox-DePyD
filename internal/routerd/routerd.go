@@ -3,7 +3,9 @@
 // its lock, write the run markers, then one timer loop on the monotonic clock until SIGTERM or
 // SIGINT, and a clean stop without a wait. It opens no network socket, starts no process and
 // writes no file outside the run folder. Everything it needs is in Deps, so the tests run it
-// in-process; the seccomp filter and sandbox.Require are the caller's (cmd/nmbd).
+// in-process. Installing the seccomp filter and sandbox.Require are the caller's (cmd/nmbd);
+// Run takes the proof Require gives and checks it before anything else, so there is no way
+// into the body without the filter (second check of RT-1043b1, finding 1).
 //
 // Stand-ins for code their owners have not written (brief 13, B-4): the stdout sink of the log
 // line (C-03b). The status path, the boot source and the clock-sync reader are RT-1043b2.
@@ -18,6 +20,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/redact"
+	"nmb/internal/sandbox"
 	"nmb/internal/statefile"
 )
 
@@ -50,15 +53,18 @@ type Deps struct {
 	Clock  clock.Clock
 	Folder Folder
 	Stdout io.Writer // the log sink: one JSON line per write
-	Stderr io.Writer // the line of a refused start only
+	// Stderr gets the line of a refused start and the fixed panic line, nothing else. Each
+	// write to it is waited for for stderrBound at most (lastline.go).
+	Stderr io.Writer
 	// Stop carries the signals that stop the daemon (the first channel of Signals); a closed
 	// channel stops it too. Nothing else is ever sent on it.
 	Stop <-chan os.Signal
 	// Signals carries the signals that do not stop it (the second channel of Signals); nil: none.
 	Signals <-chan os.Signal
 	Pid     int
-	// Sandbox is the state text of sandbox.Install (a code, written in sandbox_state).
-	Sandbox string
+	// sandbox is the state text of the proof (a code, written in sandbox_state). Run sets it;
+	// a caller cannot.
+	sandbox string
 	// Scrubber masks every line; nil: a scrubber of profile log without needles.
 	Scrubber *redact.Scrubber
 	// ClockSynced reports the kernel's clock-sync state; nil or known false: lines carry
@@ -83,52 +89,77 @@ type daemon struct {
 	ticks    int64
 }
 
-// Run is the daemon: it returns the exit code when the daemon stopped or could not start. A
-// panic anywhere in it, from the first statement on, is one line and ExitPanic.
-func Run(d Deps) (code int) {
+// Run is the daemon: it returns the exit code when the daemon stopped or could not start. Its
+// first statement checks the proof that the seccomp filter is on (sandbox.Proof.Check: the
+// zero value is refused, and the kernel is asked once); without it the body is not entered,
+// nothing is opened, and the one line of RefuseStart goes to stderr. There is no other way
+// into the body in a product build: runBody is called from here, and from RunUnfiltered,
+// which exists only in a build with the tag nmbprobe (probe.go, the trace helper).
+func Run(p sandbox.Proof, d Deps) int {
+	if err := p.Check(); err != nil {
+		return RefuseStart(d.Clock, d.Stderr, err)
+	}
+	d.sandbox = p.State().String()
+	return runBody(d)
+}
+
+// RefuseStart writes the one line of a start refused for its sandbox state (brief 3.1 point
+// 2), "nmbd: <reason>; refusing to start", and returns ExitFailure. The write is waited for
+// for stderrBound at most. c may be nil.
+func RefuseStart(c clock.Clock, stderr io.Writer, reason error) int {
+	if reason != nil {
+		say(c, stderr, []byte("nmbd: "+reason.Error()+"; refusing to start\n"))
+	}
+	return ExitFailure
+}
+
+// runBody is the daemon behind the proof. A panic anywhere in it, from the first statement
+// on, is one line and ExitPanic.
+func runBody(d Deps) (code int) {
 	var log *logger
 	defer func() {
 		if r := recover(); r != nil {
-			lastWords(log, d.Stderr, r)
+			lastWords(log, d.Clock, d.Stderr, r)
 			code = ExitPanic
 		}
 	}()
 	scrub, err := d.prepare()
 	if err != nil {
-		refuse(d.Stderr, scrub, codeBadDeps, err.Error())
+		refuse(d.Clock, d.Stderr, scrub, codeBadDeps, err.Error())
 		return ExitFailure
 	}
 	dir, err := d.Folder.open()
 	if err != nil {
-		refuse(d.Stderr, scrub, refusalCode(err), refusalDetail(err))
+		refuse(d.Clock, d.Stderr, scrub, refusalCode(err), refusalDetail(err))
 		return ExitFailure
 	}
 	defer func() { _ = dir.Close() }()
 	log = newLogger(d.Stdout, d.Clock, scrub, d.Pid, d.ClockSynced)
 	dm := &daemon{clock: d.Clock, dir: dir, rule: d.Folder.fileRule(), log: log, stopSig: d.Stop, signals: d.Signals,
-		stderr: d.Stderr, pid: d.Pid, sandbox: d.Sandbox, started: d.Clock.Mono()}
+		stderr: d.Stderr, pid: d.Pid, sandbox: d.sandbox, started: d.Clock.Mono()}
 	return dm.run()
 }
 
 // lastWords reports a recovered panic: the scrubbed panic line of the logger, or, before there
 // is a logger, when the logger itself panics and when the line could not be written (stdout
 // takes nothing, the writer is gone), the fixed stderr line of codePanic, which carries nothing
-// of the panic value. It never panics.
-func lastWords(log *logger, stderr io.Writer, value any) {
+// of the panic value. It never panics, and it returns within flushBound plus stderrBound
+// whatever stdout and stderr do.
+func lastWords(log *logger, c clock.Clock, stderr io.Writer, value any) {
 	defer func() {
 		if recover() != nil {
-			panicCode(stderr)
+			panicCode(c, stderr)
 		}
 	}()
 	if log == nil || !log.panicLine(value) {
-		panicCode(stderr)
+		panicCode(c, stderr)
 	}
 }
 
 // panicCode writes the fixed line; a stderr that panics is the end of what can be said.
-func panicCode(stderr io.Writer) {
+func panicCode(c clock.Clock, stderr io.Writer) {
 	defer func() { _ = recover() }()
-	refuse(stderr, nil, codePanic, "")
+	refuse(c, stderr, nil, codePanic, "")
 }
 
 // prepare checks the dependencies and gives the scrubber.
@@ -146,11 +177,9 @@ func (d Deps) prepare() (*redact.Scrubber, error) {
 	return scrub, nil
 }
 
-// refuse writes the one line of a refused start: codes only, scrubbed like every output.
-func refuse(stderr io.Writer, scrub *redact.Scrubber, code, detail string) {
-	if stderr == nil {
-		return
-	}
+// refuse writes the one line of a refused start: codes only, scrubbed like every output, and
+// waited for for stderrBound at most.
+func refuse(c clock.Clock, stderr io.Writer, scrub *redact.Scrubber, code, detail string) {
 	line := "nmbd: " + code
 	if detail != "" {
 		line += ": " + detail
@@ -159,7 +188,7 @@ func refuse(stderr io.Writer, scrub *redact.Scrubber, code, detail string) {
 	if scrub != nil {
 		out = scrub.Scrub(nil, out)
 	}
-	_, _ = stderr.Write(append(out, '\n'))
+	say(c, stderr, append(out, '\n'))
 }
 
 // run is the life of the daemon after the folder is open and locked. Nothing in the loop
@@ -175,7 +204,7 @@ func (dm *daemon) run() int {
 			return dm.stop()
 		case <-dm.log.sink.broken:
 			// The writer of the lines is gone; nothing more can be logged.
-			panicCode(dm.stderr)
+			panicCode(dm.clock, dm.stderr)
 			return ExitPanic
 		case sig := <-dm.signals:
 			dm.onSignal(sig)

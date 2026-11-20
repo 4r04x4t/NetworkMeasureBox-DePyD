@@ -201,7 +201,7 @@ func (b *bed) deps() Deps {
 		c = b.clock
 	}
 	return Deps{Clock: c, Folder: b.folder(), Stdout: b.out, Stderr: b.errOut, Stop: b.stopc, Signals: b.sig,
-		Pid: testPid, Sandbox: "installed", Scrubber: b.scrub}
+		Pid: testPid, sandbox: "installed", Scrubber: b.scrub}
 }
 
 // start runs the daemon on its own goroutine and waits until it is in its loop (its ticker is
@@ -219,7 +219,7 @@ func (b *bed) start() <-chan int {
 
 func (b *bed) launch(d Deps) <-chan int {
 	done := make(chan int, 1)
-	go func() { done <- Run(d) }()
+	go func() { done <- runBody(d) }()
 	return done
 }
 

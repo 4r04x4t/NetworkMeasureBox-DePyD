@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Router build of package RT-1043a (TP-Link TL-WR1043ND v1, OpenWrt 22.03.7, mips_24kc):
 #   router:deps     the router build tag links none of the packages the brief keeps out (net/http, TLS),
-#                   and beyond the full build exactly the packages of router-only-deps.txt
+#                   and beyond the full build exactly the packages of router-only-deps.txt; of the
+#                   module's packages in it only the reviewed ones import unsafe or reflect, none has
+#                   a go:linkname line
 #   router:build    nmbd for linux/mips GOMIPS=softfloat, -tags router, CGO off, -trimpath, -s -w
 #   router:size     stripped and xz -9e size against the budget (brief 3.2, 5.2); over it fails
 #   router:test     every package's unit tests run under qemu-mips-static (big-endian, soft float)
 #   router:seccomp-trace  nmbd --help, nmbd --version, jailprobe --once and daemonprobe --once (twice, the
-#                   router daemon's body, RT-1043b1) under qemu-mips-static -strace;
+#                   router daemon's body, RT-1043b1) under qemu-mips-static -strace; daemonprobe is
+#                   built with the tag nmbprobe, which alone has a way into the daemon body without
+#                   the proof of the filter (its tests in that build run here, on the PC);
 #                   seccompgen scan: the system call sites of the linked nmbd, jailprobe and daemonprobe
 #   router:seccomp-drift  seccompgen check: allow list = trace after the first seccomp call, generated
 #                   file up to date; seccompgen runtime: runtime group = the toolchain's SYS_ names;
@@ -15,10 +19,10 @@
 #   router:rootfs   nmbd --version under qemu-mips-static -L <22.03.7 rootfs>   (only with --rootfs)
 #   router:ipk      the .ipk, its manifest and the Packages index, without the OpenWrt SDK
 #   router:version  the image's own opkg orders two generated versions and a release (only with --rootfs)
-#   router:probes   (tools/router/probes.sh) the test helpers (jailprobe, daemonprobe) are in no
-#                   package file, by name and by content: not in
-#                   tools/router/files, not in the .ipk's file list; the check is first shown a
-#                   planted list that names one and must refuse it
+#   router:probes   (tools/router/probes.sh) tools/router/files and the .ipk hold exactly the paths
+#                   of tools/router/package-files.txt, each of its type and mode (the guard); and
+#                   the test helpers (jailprobe, daemonprobe) are in no package file by name or by
+#                   content (a second line of defence); every check is first shown what it must find
 #   router:opkg     the image's own opkg installs the .ipk into an offline root, as the ImageBuilder
 #                   does for the NMB image (only with --rootfs); nmbd is never installed on a device
 #   router:user     the package's postinst creates nmb in a copy of the rootfs's passwd/group/shadow
@@ -47,9 +51,11 @@ readonly ARCH_OPKG=mips_24kc
 # The lines the package's postinst must add (Require-User nmb=372:nmb=372, lib/functions.sh
 # group_add, user_add; user_add also names nmb as a member of its group).
 readonly USER_LINES=$'passwd\tnmb:x:372:372:nmb:/var/run/nmb:/bin/false\ngroup\tnmb:x:372:nmb\nshadow\tnmb:x:0:0:99999:7:::'
-readonly FORBIDDEN_DEPS='^(net/http|crypto/tls|crypto/x509|net/http/.*)$'
-# The packages only the router build links, one per line (comments with #).
-readonly ROUTER_ONLY_DEPS=tools/router/router-only-deps.txt
+# The build tags of the trace helper daemonprobe, and the tests of that build (RT-1043b1): the
+# tag nmbprobe is the only way into the daemon body without the proof of the seccomp filter
+# (internal/routerd/probe.go). nmbd is built with -tags router and nothing else (router:build).
+readonly PROBE_TAGS=router,nmbprobe
+readonly PROBE_TESTS='Probe|TestOnce|TestUsage|TestMarkerIs|TestInstallIsFirst'
 
 rootfs='' key='' pub='' tests=1
 while [ "$#" -gt 0 ]; do
@@ -80,37 +86,9 @@ BIN="$NMB_ROOT/dist/router-$ARCH_OPKG/nmbd"
 OUTDIR="$NMB_ROOT/build/router-$ARCH_OPKG"
 mkdir -p -- "${BIN%/*}" "$OUTDIR"
 
-# step_deps: the router tag selects its own files (profile_router.go), the router build links
-# beyond the full build exactly the packages of ROUTER_ONLY_DEPS (RT-1043b1), none of FORBIDDEN_DEPS.
+# step_deps: tools/router/deps.sh (what the router build links).
 step_deps() {
-	local full router files_full files_router bad extra want
-	full=$(go list -deps ./cmd/nmbd | sort)
-	router=$(go list -deps -tags router ./cmd/nmbd | sort)
-	files_full=$(go list -f '{{join .GoFiles " "}}' ./cmd/nmbd)
-	files_router=$(go list -f '{{join .GoFiles " "}}' -tags router ./cmd/nmbd)
-	if [ "$files_full" = "$files_router" ]; then
-		echo "the router tag selects no file of cmd/nmbd: $files_router"
-		return 1
-	fi
-	case " $files_router " in
-	*" profile_router.go "*) ;;
-	*) echo "profile_router.go is not in the router build"; return 1 ;;
-	esac
-	extra=$(comm -13 <(printf '%s\n' "$full") <(printf '%s\n' "$router"))
-	want=$(grep -v '^#' -- "$ROUTER_ONLY_DEPS" | sort)
-	if [ "$extra" != "$want" ]; then
-		printf 'the packages only the router build links are not those of %s (< listed, > linked):\n' "$ROUTER_ONLY_DEPS"
-		diff <(printf '%s\n' "$want") <(printf '%s\n' "$extra") || true
-		return 1
-	fi
-	bad=$(grep -E "$FORBIDDEN_DEPS" <<<"$router" || true)
-	if [ -n "$bad" ]; then
-		printf 'the router build links packages the brief keeps out:\n%s\n' "$bad"
-		return 1
-	fi
-	printf 'files full: %s\nfiles router: %s\n' "$files_full" "$files_router"
-	printf 'packages: full %s, router %s, router only %s (as listed); left out by the tag: %s\n' "$(wc -l <<<"$full")" "$(wc -l <<<"$router")" "$(wc -l <<<"$extra")" \
-		"$(comm -23 <(printf '%s\n' "$full") <(printf '%s\n' "$router") | tr '\n' ' ')"
+	bash "$NMB_ROOT/tools/router/deps.sh"
 }
 
 step_build() {
@@ -118,9 +96,11 @@ step_build() {
 	go build -p "$NMB_GATE_JOBS" -tags router -trimpath -ldflags='-s -w' -o "$BIN" ./cmd/nmbd
 	info=$(go version -m "$BIN")
 	printf '%s\n' "$info"
+	# Whole lines: -tags=router and no other tag (the tag nmbprobe opens the daemon body
+	# without the proof of the filter, routerd.RunUnfiltered; it is the trace helper's alone).
 	for want in CGO_ENABLED=0 GOOS=linux GOARCH=mips GOMIPS=softfloat -trimpath=true -tags=router; do
-		grep -qF -- "	build	$want" <<<"$info" || {
-			printf 'binary lacks the build setting %s\n' "$want"
+		grep -qxF -- "	build	$want" <<<"$info" || {
+			printf 'binary lacks the build setting %s (as the whole line)\n' "$want"
 			return 1
 		}
 	done
@@ -148,6 +128,8 @@ step_size() {
 
 step_test() {
 	go test -p "$NMB_GATE_JOBS" -count=1 -tags router -exec qemu-mips-static ./...
+	# The helper's build (tag nmbprobe): its own tests, big-endian.
+	go test -p "$NMB_GATE_JOBS" -count=1 -tags "$PROBE_TAGS" -exec qemu-mips-static -run "$PROBE_TESTS" ./tools/router/daemonprobe ./internal/routerd
 }
 
 # step_seccomp_trace (RT-1043a3 5.3): the traces the drift step compares the allow list with.
@@ -156,7 +138,11 @@ step_test() {
 step_seccomp_trace() {
 	local probe="$NMB_OUT/router-jailprobe" dprobe="$NMB_OUT/router-daemonprobe" run
 	go build -p "$NMB_GATE_JOBS" -tags router -trimpath -ldflags='-s -w' -o "$probe" ./tools/router/jailprobe
-	go build -p "$NMB_GATE_JOBS" -tags router -trimpath -ldflags='-s -w' -o "$dprobe" ./tools/router/daemonprobe
+	# The helper's build: vet and its own tests on the PC (the gate's other steps do not set
+	# the tag), then the mips build that is traced.
+	env -u GOOS -u GOARCH -u GOMIPS go vet -tags "$PROBE_TAGS" ./tools/router/daemonprobe ./internal/routerd
+	env -u GOOS -u GOARCH -u GOMIPS go test -p "$NMB_GATE_JOBS" -count=1 -tags "$PROBE_TAGS" -run "$PROBE_TESTS" ./tools/router/daemonprobe ./internal/routerd
+	go build -p "$NMB_GATE_JOBS" -tags "$PROBE_TAGS" -trimpath -ldflags='-s -w' -o "$dprobe" ./tools/router/daemonprobe
 	for run in help:--help version:--version; do
 		qemu-mips-static -strace -D "$NMB_OUT/seccomp-trace-${run%%:*}.log" "$BIN" "${run#*:}" >/dev/null
 	done
@@ -201,14 +187,16 @@ seccompgen() {
 #             twice on each, with the functions from Go's table and from the ELF symbol
 #             table; the two listings must be the same.
 step_seccomp_scan() {
-	local probe=$1 dprobe=$2 pkg name bin
+	local probe=$1 dprobe=$2 pkg name bin tags
 	seccompgen scan -bin "$BIN" >"$NMB_OUT/seccomp-sites-nmbd-shipped.txt"
 	seccompgen scan -bin "$probe" >"$NMB_OUT/seccomp-sites-jailprobe-shipped.txt"
 	seccompgen scan -bin "$dprobe" >"$NMB_OUT/seccomp-sites-daemonprobe-shipped.txt"
 	for pkg in nmbd:./cmd/nmbd jailprobe:./tools/router/jailprobe daemonprobe:./tools/router/daemonprobe; do
 		name=${pkg%%:*}
 		bin="$NMB_OUT/seccomp-scan-$name.bin"
-		go build -p "$NMB_GATE_JOBS" -tags router -trimpath -gcflags=all=-l -o "$bin" "${pkg#*:}"
+		tags=router
+		[ "$name" != daemonprobe ] || tags=$PROBE_TAGS
+		go build -p "$NMB_GATE_JOBS" -tags "$tags" -trimpath -gcflags=all=-l -o "$bin" "${pkg#*:}"
 		seccompgen scan -funcs pclntab -bin "$bin" >"$NMB_OUT/seccomp-sites-$name-noinline.txt"
 		seccompgen scan -funcs symtab -bin "$bin" >"$NMB_OUT/seccomp-sites-$name-noinline-symtab.txt"
 		rm -f -- "$bin"

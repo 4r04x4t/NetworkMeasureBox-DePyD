@@ -5,6 +5,9 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"reflect"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -27,7 +30,7 @@ func parseDir(t *testing.T) (*token.FileSet, map[string]*ast.File) {
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		f, err := parser.ParseFile(fset, name, nil, 0)
+		f, err := parser.ParseFile(fset, name, nil, parser.ParseComments)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -56,119 +59,316 @@ func funcDecl(f *ast.File, name string) *ast.FuncDecl {
 	return nil
 }
 
-// B-R02, B-R03: daemonMode is "if err := sandbox.Require(state); err != nil { ...; return
-// exitFailure }" followed by "return body()" and nothing else: no flag, variable or file can
-// lead around the check.
-func TestDaemonModeIsRequireThenBody(t *testing.T) {
+// bodyText is the statements of a top-level function of a product file, each as its source
+// text with the white space folded.
+func bodyText(t *testing.T, file, name string) []string {
+	t.Helper()
+	src, err := os.ReadFile(file) // #nosec G304 -- a source file of this package, named by the test
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, file, src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := funcDecl(f, name)
+	if fn == nil {
+		t.Fatalf("no func %s in %s", name, file)
+	}
+	var out []string
+	for _, st := range fn.Body.List {
+		out = append(out, strings.Join(strings.Fields(string(src[fset.Position(st.Pos()).Offset:fset.Position(st.End()).Offset])), " "))
+	}
+	return out
+}
+
+// B-R02, B-R03: startDaemon of the router profile is sandbox.Require on what install returned,
+// the refusal, and routerd.Run with the proof Require gave: these three statements and nothing
+// else. The compiler holds the rest: Run takes a sandbox.Proof, and nothing in this package
+// can make one that Run accepts (second check of RT-1043b1, finding 1).
+func TestStartDaemonIsRequireThenRun(t *testing.T) {
+	want := []string{
+		"proof, err := sandbox.Require(state)",
+		"if err != nil { return routerd.RefuseStart(clock.New(nil, nil), stderr, err) }",
+		"return routerd.Run(proof, routerDeps(stdout, stderr))",
+	}
+	if got := bodyText(t, routerSource, "startDaemon"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("func startDaemon is\n  %s\nwant exactly\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+	}
+}
+
+// B-R03: what cmd/nmbd names of package routerd, and where: Run once, RefuseStart once, both
+// in startDaemon, and the types and the signal function routerDeps and routerFolder need.
+// Only the router profile's file imports the package. A second call of Run, or a new name
+// (another way into the daemon), fails here.
+func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 	_, files := parseDir(t)
-	fn := funcDecl(files[routerSource], "daemonMode")
-	if fn == nil || len(fn.Body.List) != 2 {
-		t.Fatal("daemonMode is not the two statements: the Require check and return body()")
-	}
-	check, ok := fn.Body.List[0].(*ast.IfStmt)
-	if !ok || check.Else != nil || !requireInit(check.Init) || !returnsFailure(check.Body) {
-		t.Fatal("the first statement of daemonMode is not the sandbox.Require check that returns exitFailure")
-	}
-	ret, ok := fn.Body.List[1].(*ast.ReturnStmt)
-	if !ok || len(ret.Results) != 1 {
-		t.Fatal("the second statement of daemonMode is not return body()")
-	}
-	call, ok := ret.Results[0].(*ast.CallExpr)
-	if id, isID := call.Fun.(*ast.Ident); !ok || !isID || id.Name != "body" || len(call.Args) != 0 {
-		t.Fatal("the second statement of daemonMode is not return body()")
-	}
-}
-
-// requireInit: "err := sandbox.Require(state)".
-func requireInit(st ast.Stmt) bool {
-	as, ok := st.(*ast.AssignStmt)
-	if !ok || len(as.Rhs) != 1 {
-		return false
-	}
-	call, ok := as.Rhs[0].(*ast.CallExpr)
-	if !ok || len(call.Args) != 1 || !isSel(call.Fun, "sandbox", "Require") {
-		return false
-	}
-	arg, ok := call.Args[0].(*ast.Ident)
-	return ok && arg.Name == "state"
-}
-
-// returnsFailure: the block ends with "return exitFailure".
-func returnsFailure(b *ast.BlockStmt) bool {
-	if len(b.List) == 0 {
-		return false
-	}
-	ret, ok := b.List[len(b.List)-1].(*ast.ReturnStmt)
-	if !ok || len(ret.Results) != 1 {
-		return false
-	}
-	id, ok := ret.Results[0].(*ast.Ident)
-	return ok && id.Name == "exitFailure"
-}
-
-// B-R03: nothing in cmd/nmbd names a function of package routerd except startDaemon, which
-// calls routerd.Run only inside the function it hands to daemonMode, and daemonMode is called
-// from nowhere else. A second call of routerd.Run, or one outside that literal, fails here.
-func TestRouterdRunOnlyBehindRequire(t *testing.T) {
-	_, files := parseDir(t)
-	total := runUse{}
+	uses := map[string]int{}
 	for name, f := range files {
-		ast.Inspect(f, total.visit)
-		if name != routerSource && importsRouterd(f) {
+		for sel, n := range namesOfPackage(f, "routerd") {
+			uses[name+" "+sel] += n
+		}
+		if name != routerSource && importsPath(f, "nmb/internal/routerd") {
 			t.Errorf("%s imports nmb/internal/routerd; only %s may", name, routerSource)
 		}
 	}
-	if total.runs != 1 || total.behind != 1 || total.modes != 1 {
-		t.Fatalf("routerd.Run named %d times, %d of them in the function given to daemonMode, daemonMode called %d times; want 1, 1, 1",
-			total.runs, total.behind, total.modes)
+	want := map[string]int{
+		routerSource + " Run": 1, routerSource + " RefuseStart": 1, routerSource + " Signals": 1,
+		routerSource + " Deps": 2, routerSource + " Folder": 2,
 	}
-	start := funcDecl(files[routerSource], "startDaemon")
-	if start == nil || len(start.Body.List) != 1 {
-		t.Fatal("startDaemon is not the one statement return daemonMode(...)")
+	if !reflect.DeepEqual(uses, want) {
+		t.Fatalf("names of package routerd in cmd/nmbd: %v, want exactly %v", uses, want)
 	}
 }
 
-// runUse counts where routerd.Run and daemonMode are named.
-type runUse struct{ runs, behind, modes int }
-
-func (u *runUse) visit(n ast.Node) bool {
-	switch x := n.(type) {
-	case *ast.SelectorExpr:
-		if isSel(x, "routerd", "Run") {
-			u.runs++
+// namesOfPackage counts the selectors pkg.Name of one file, by name.
+func namesOfPackage(f *ast.File, pkg string) map[string]int {
+	uses := map[string]int{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
 		}
+		if x, ok := sel.X.(*ast.Ident); ok && x.Name == pkg {
+			uses[sel.Sel.Name]++
+		}
+		return true
+	})
+	return uses
+}
+
+func importsPath(f *ast.File, path string) bool {
+	for _, im := range f.Imports {
+		if im.Path.Value == strconv.Quote(path) {
+			return true
+		}
+	}
+	return false
+}
+
+// buildConstraint is the //go:build line of a file ("" when it has none).
+func buildConstraint(f *ast.File) string {
+	for _, g := range f.Comments {
+		for _, c := range g.List {
+			if c.Pos() < f.Package && strings.HasPrefix(c.Text, "//go:build ") {
+				return strings.TrimPrefix(c.Text, "//go:build ")
+			}
+		}
+	}
+	return ""
+}
+
+// reviewedFiles are the product files of cmd/nmbd with their build constraints and imports.
+var reviewedFiles = map[string]struct {
+	constraint string
+	imports    []string
+}{
+	"main.go":         {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/sandbox", "os", "runtime", "runtime/debug"}},
+	"profile_full.go": {"!router", []string{"errors", "io", "nmb/internal/sandbox"}},
+	"profile_router.go": {"router", []string{"fmt", "io", "nmb/internal/clock", "nmb/internal/routerd", "nmb/internal/sandbox",
+		"nmb/internal/statefile", "os", "strconv", "strings", "time"}},
+}
+
+// B-R03, second check finding 1 (plants a, b and c): the product files of cmd/nmbd are the
+// reviewed ones, each with its reviewed build constraint and imports. A new file (the init()
+// that wires a hidden path, a file chosen by another build tag), a new import (a new package
+// that wraps the daemon; reflect or unsafe, which could forge the proof), a function init, a
+// package-level variable (the switch a hidden flag sets) or a go:linkname line each fail
+// here: they are not forbidden for ever, they need a review and a new line in this list.
+func TestProductFilesAreTheReviewedOnes(t *testing.T) {
+	_, files := parseDir(t)
+	for name, f := range files {
+		want, ok := reviewedFiles[name]
+		if !ok {
+			t.Errorf("%s is a new product file of cmd/nmbd: review it and add it to reviewedFiles", name)
+			continue
+		}
+		if got := buildConstraint(f); got != want.constraint {
+			t.Errorf("%s: build constraint %q, reviewed %q", name, got, want.constraint)
+		}
+		var imports []string
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			imports = append(imports, path)
+			if im.Name != nil {
+				t.Errorf("%s imports %s under the name %s", name, path, im.Name.Name)
+			}
+		}
+		sort.Strings(imports)
+		if !reflect.DeepEqual(imports, want.imports) {
+			t.Errorf("%s imports\n  %v\nreviewed\n  %v", name, imports, want.imports)
+		}
+		checkDecls(t, name, f)
+	}
+	for name := range reviewedFiles {
+		if files[name] == nil {
+			t.Errorf("%s is gone: take it out of reviewedFiles", name)
+		}
+	}
+}
+
+// checkDecls refuses func init, package-level variables and go:linkname in one file.
+func checkDecls(t *testing.T, name string, f *ast.File) {
+	t.Helper()
+	for _, d := range f.Decls {
+		switch x := d.(type) {
+		case *ast.FuncDecl:
+			if x.Recv == nil && x.Name.Name == "init" {
+				t.Errorf("%s has a func init", name)
+			}
+		case *ast.GenDecl:
+			if x.Tok == token.VAR {
+				t.Errorf("%s has a package-level variable", name)
+			}
+		}
+	}
+	for _, g := range f.Comments {
+		for _, c := range g.List {
+			if strings.Contains(c.Text, "go:linkname") || strings.Contains(c.Text, "go:embed") {
+				t.Errorf("%s has the directive %s", name, c.Text)
+			}
+		}
+	}
+}
+
+// flagMethods are the methods of flag.FlagSet (and functions of package flag) that define a flag.
+var flagMethods = map[string]bool{"Bool": true, "BoolVar": true, "BoolFunc": true, "Int": true, "IntVar": true, "Int64": true,
+	"Int64Var": true, "Uint": true, "UintVar": true, "Uint64": true, "Uint64Var": true, "String": true, "StringVar": true,
+	"Float64": true, "Float64Var": true, "Duration": true, "DurationVar": true, "TextVar": true, "Func": true, "Var": true}
+
+// literalArg is the n-th argument of a call when it is a string literal.
+func literalArg(call *ast.CallExpr, n int) (string, bool) {
+	if len(call.Args) <= n {
+		return "", false
+	}
+	lit, ok := call.Args[n].(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return "", false
+	}
+	s, err := strconv.Unquote(lit.Value)
+	return s, err == nil
+}
+
+// flagUse is what one file does with package flag: the flags it defines ("file name"), the
+// other names of the package it uses, and definitions whose name is no string literal.
+type flagUse struct {
+	file           string
+	flags, other   []string
+	withoutLiteral int
+}
+
+func (u *flagUse) visit(n ast.Node) bool {
+	switch x := n.(type) {
 	case *ast.CallExpr:
-		if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "daemonMode" {
-			u.modes++
-			u.behind += runsInBody(x)
+		u.define(x)
+	case *ast.SelectorExpr:
+		if id, ok := x.X.(*ast.Ident); ok && id.Name == "flag" {
+			u.other = append(u.other, u.file+" flag."+x.Sel.Name)
 		}
 	}
 	return true
 }
 
-// runsInBody counts routerd.Run inside the function literal that is the last argument of a
-// daemonMode call.
-func runsInBody(call *ast.CallExpr) int {
-	if len(call.Args) == 0 {
-		return 0
+// define notes a call that defines a flag: a method of flagMethods on anything but strconv
+// and fmt, which have functions of the same names.
+func (u *flagUse) define(call *ast.CallExpr) {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || !flagMethods[sel.Sel.Name] || isSel(sel, "strconv", sel.Sel.Name) || isSel(sel, "fmt", sel.Sel.Name) {
+		return
 	}
-	lit, ok := call.Args[len(call.Args)-1].(*ast.FuncLit)
+	// The name is the first argument, or the second of the Var forms.
+	arg := 0
+	if strings.HasSuffix(sel.Sel.Name, "Var") {
+		arg = 1
+	}
+	name, ok := literalArg(call, arg)
 	if !ok {
-		return 0
+		u.withoutLiteral++
 	}
-	n := 0
-	ast.Inspect(lit, func(x ast.Node) bool {
-		if sel, ok := x.(*ast.SelectorExpr); ok && isSel(sel, "routerd", "Run") {
-			n++
-		}
-		return true
-	})
-	return n
+	u.flags = append(u.flags, u.file+" "+name)
 }
 
-func importsRouterd(f *ast.File) bool {
-	for _, im := range f.Imports {
-		if im.Path.Value == `"nmb/internal/routerd"` {
+// B-R01, B-R03, second check finding 1 (plant a): every flag the program defines, in any
+// build, is in this list. A flag defined with a name that is no string literal, a flag of a
+// new name, or any use of package flag but the parser's own, fails.
+func TestEveryFlagIsListed(t *testing.T) {
+	_, files := parseDir(t)
+	var flags, other []string
+	for name, f := range files {
+		use := flagUse{file: name}
+		ast.Inspect(f, use.visit)
+		if use.withoutLiteral > 0 {
+			t.Errorf("%s: %d flags are defined with a name that is not a string literal", name, use.withoutLiteral)
+		}
+		flags, other = append(flags, use.flags...), append(other, use.other...)
+	}
+	sort.Strings(flags)
+	sort.Strings(other)
+	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go version"}
+	wantOther := []string{"main.go flag.ContinueOnError", "main.go flag.NewFlagSet"}
+	if !reflect.DeepEqual(flags, wantFlags) || !reflect.DeepEqual(other, wantOther) {
+		t.Fatalf("flags defined in cmd/nmbd: %v, uses of package flag: %v; reviewed: %v and %v", flags, other, wantFlags, wantOther)
+	}
+}
+
+// envReads lists "function name" for every read of the environment in one function, and
+// counts the reads whose name is no string literal.
+func envReads(fn *ast.FuncDecl) (names []string, withoutLiteral int) {
+	ast.Inspect(fn, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || !readsEnv(call.Fun) {
+			return true
+		}
+		name, ok := literalArg(call, 0)
+		if !ok {
+			withoutLiteral++
+		}
+		names = append(names, fn.Name.Name+" "+name)
+		return true
+	})
+	return names, withoutLiteral
+}
+
+// B-R03, second check finding 1 (plant b): every name of the environment the program reads is
+// in this list: the three Go variables of the router profile, read through the getenv handed
+// to applyProfile and nowhere else. (os.Getenv itself is named once, in machine:
+// TestEveryUseOfTheProcessIsListed.) A read with a name that is no string literal fails. What
+// the Go runtime reads by itself (GODEBUG, GOTRACEBACK and the three above) is not in the
+// source of this package; the packages the daemon links are checked in their own tests.
+func TestEveryEnvironmentNameIsListed(t *testing.T) {
+	_, files := parseDir(t)
+	var names []string
+	for file, f := range files {
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			read, withoutLiteral := envReads(fn)
+			if withoutLiteral > 0 {
+				t.Errorf("%s: func %s reads the environment with a name that is not a string literal", file, fn.Name.Name)
+			}
+			for _, r := range read {
+				names = append(names, file+" "+r)
+			}
+		}
+	}
+	sort.Strings(names)
+	want := []string{"profile_router.go applyProfile GOGC", "profile_router.go applyProfile GOMAXPROCS", "profile_router.go applyProfile GOMEMLIMIT"}
+	if !reflect.DeepEqual(names, want) {
+		t.Fatalf("environment names read in cmd/nmbd:\n  %v\nreviewed:\n  %v", names, want)
+	}
+}
+
+// readsEnv: a call of getenv, <x>.getenv, or one of the environment functions of os and syscall.
+func readsEnv(fun ast.Expr) bool {
+	switch x := fun.(type) {
+	case *ast.Ident:
+		return x.Name == "getenv"
+	case *ast.SelectorExpr:
+		switch x.Sel.Name {
+		case "getenv", "Getenv", "LookupEnv", "Environ", "ExpandEnv":
 			return true
 		}
 	}

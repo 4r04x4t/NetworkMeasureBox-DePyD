@@ -349,7 +349,7 @@ func TestMissingDependencyRefused(t *testing.T) {
 	before := b.tree()
 	d := b.deps()
 	d.Clock = nil
-	if code := Run(d); code != ExitFailure || b.errOut.String() != "nmbd: internal_error: missing dependency\n" {
+	if code := runBody(d); code != ExitFailure || b.errOut.String() != "nmbd: internal_error: missing dependency\n" {
 		t.Fatalf("exit %d, stderr %q", code, b.errOut.String())
 	}
 	if !reflect.DeepEqual(b.tree(), before) || b.out.String() != "" {
