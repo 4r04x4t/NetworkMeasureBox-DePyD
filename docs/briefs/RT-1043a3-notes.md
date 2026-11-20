@@ -200,7 +200,12 @@ Nothing was flashed; no router was touched. The trial build below used a throw-a
 | Fixed address, with or without a DHCP server | the ssh key; a PC on the same cable or switch set to `192.168.243.2/24` (no gateway) | `ssh root@192.168.243.1` |
 | IPv6 link-local, with or without a DHCP server | the ssh key; no address setting on the PC | `ping -6 ff02::1%<PC interface>` lists the neighbours' `fe80::` addresses, then `ssh root@fe80::...%<PC interface>` |
 | Failsafe (reset button during boot) | **the same ssh key** | `ssh root@192.168.1.1`, PC set to `192.168.1.2/24` |
-| Serial console, bootloader TFTP recovery | hardware access; no key | not in this package (RT-1043f checklist) |
+| Serial console | hardware access (a 3.3 V serial adapter, which the owner does not have); no key | not in this package (RT-1043f checklist) |
+
+All four ssh ways work on LAN ports 1-4 only: the fixed address, the DHCP address and failsafe sit on the LAN
+bridge, and ssh does not answer on the WAN port. There is no recovery over the network for this unit: the owner's
+probe of 2026-11-20 (three tries) showed that its bootloader sends no TFTP request (corrected in the second fix
+round; the earlier text named a bootloader recovery as a way back).
 
 - The fixed address is interface `lanfix`: static `192.168.243.1/24` on the LAN bridge (the same device as `lan`),
   in the firewall's lan zone, with no gateway and no DNS. No DHCP server runs on it or anywhere in the image, so
@@ -212,7 +217,7 @@ Nothing was flashed; no router was touched. The trial build below used a throw-a
   (no password) and the built-in `authorized_keys` is there. This is kept on purpose (a reset button must not
   open a root shell to anyone on the LAN port). The consequence, now said in `banner.failsafe`, in the comment
   of `90-nmb-identity` and here: failsafe is **not** a way in for someone who lost the key. Without the key the
-  ways back are the serial console and the bootloader's TFTP recovery. The earlier text ("failsafe is the way in
+  only other way back is a serial console (see the note under the table). The earlier text ("failsafe is the way in
   if the key is lost", brief 9.4 and 9.5) is wrong for this image.
 - The banner dropbear shows before the login (`BannerFile`) is `/etc/banner.ssh`: the product name only. The
   versions of NMB and of the base system are in `/etc/banner`, shown after the login.
@@ -264,8 +269,7 @@ Nothing was flashed; no router was touched. The trial build below used a throw-a
 - **Removal during the mount.** `mount` runs in the background like `fsck.fat`; the worker's TERM handler only
   notes the stop and ends the running child, and the main flow then unmounts a mount that still came through.
   The hook's remove unmounts by the mount table's device name, whether or not a status file was written.
-  Open: if the worker does not end within 5 s of the TERM (a mount that hangs in the kernel), the hook kills it,
-  and a mount that completes after that is not undone.
+  Changed in the second fix round: the hook no longer kills a worker that is slow to end, see there.
 - **The remove hook signals only the worker.** It reads `/proc/<pid>/cmdline` and signals the pid of the pid file
   only when that is `/bin/sh /usr/libexec/nmb-data-worker <dev>`.
 - **Nothing from the stick in the status files.** `fsck.fat`'s text is not kept (it names files). The repair
@@ -356,6 +360,226 @@ stock-webui and for tftp.
   types); this file says what the image does.
 - No boot: `lanfix` beside `lan` on one bridge under netifd, the IPv6 link-local way and failsafe with the key
   are not run on a device (RT-1043f).
+
+## Part RT-1043a3-3, second fix round of 2026-11-20 (after the independent re-check)
+
+Nothing was flashed; no router was touched. This unit has no recovery way (no TFTP request from its bootloader,
+no serial adapter): an image whose ssh key cannot log in is a dead router. The round is about that.
+
+### 1 The ssh key: what is checked by reading, and what by asking the image's dropbear
+
+- `ipktool pubkey` takes RSA keys of **3072 to 8192 bits** only (it had no upper limit). dropbear 2022.82 reads no
+  mpint above 8240 bits (`buffer.c`, `BUF_MAX_MPINT`), so it cannot load a 16384-bit modulus: it answers "this
+  key may log in" for the stored line and then denies every login. The blob must be the one canonical form:
+  exponent and modulus as positive mpints (not empty, sign bit clear, a leading zero byte only where it is
+  needed), exponent odd, at least 65537 and at most 64 bits, modulus odd; nothing after the last string. Ed25519:
+  one string of exactly 32 bytes.
+- Reading a key proves no login, so the recipe now **asks the image's own dropbear**: `key-login-test.sh`, on by
+  default, off only with `--no-login-test` (a WARNING line says so). It copies the root file system the build
+  made, and starts its dropbear (MIPS code through the PC's qemu-mips binfmt entry) in a chroot inside a user
+  and network namespace of its own, on the namespace's loopback, with the image's `authorized_keys` and the
+  flags the image's init script derives from `/etc/config/dropbear` (`-F -s -g -b`, host key by the image's
+  `dropbearkey`). The PC's OpenSSH client talks to it. The recipe first compares the root file system's
+  `authorized_keys` with the staged file byte by byte.
+
+What the login test proves **without any private key**, each by the image's dropbear:
+
+1. password login is off: it offers `publickey` and nothing else for root;
+2. it finds `/etc/dropbear/authorized_keys`, accepts its owner and mode, and answers `SSH_MSG_USERAUTH_PK_OK`
+   for exactly the staged key (fingerprint compared) and user root;
+3. given the staged key with a **made-up signature**, its own key reader loads the key and goes on to the
+   signature check: the line `Pubkey auth bad signature for 'root' with key SHA256:...` in its log. A key it
+   cannot load never gets there. The made-up signature comes from `ipktool agent`, an ssh agent that holds no
+   private key: it lists the staged public key and answers every sign request with fixed bytes of the right
+   shape;
+4. it gives no such answer for a made-up key that is not staged (the test can fail).
+
+What it does **not** prove without a private key: that the owner holds the private half of the staged key and
+can use it (lost file, forgotten passphrase), and that a true signature verifies. With
+`--login-identity FILE` (the private key file, read by `ssh` alone, never by a script; a passphrase is asked by
+`ssh` on the terminal) a real login as root is made into the image's dropbear and proves both.
+Never proven on the PC: anything of the device (kernel, flash, switch ports, procd starting dropbear, the address).
+The owner still proves the login on the device in stage 1 of the flash.
+
+Why step 2 alone is not enough, measured with the 22.03.7 dropbear: for a hand-built RSA blob of 16384 bits it
+answers `PK_OK` (step 2 passes) and never reaches the signature check (step 3 fails). A blob of 8200 bits is
+still loaded; a real ssh-keygen key of 8192 bits logs in (`--identity`). The limit of `ipktool pubkey` is 8192.
+
+### 2 `--out`: one complete set or nothing
+
+The choice made: `--out` must be **empty, or hold exactly one complete set of an earlier run**; beside it only the
+`build-failed.log` of a failed run is tolerated. Anything else (a file of the owner, a set without `COMPLETE`, a
+left `.incoming.*` folder, a link) is refused with exit 2 before anything is built, and nothing in it is touched.
+A complete set is: the files its `SHA256SUMS` lists (two images, the manifest, `build.log`), `SHA256SUMS`, and
+`COMPLETE`, which names the SHA-256 of `SHA256SUMS`.
+
+Publishing, after every check: copy into `--out/.incoming.<pid>/`, sync the files and the folder, compare each
+size and SHA-256 with the staging folder; only then remove the old set as a whole (`COMPLETE` first), rename
+each new file into place and `COMPLETE` last. A full disk therefore fails during the copy, with the old set
+untouched. On a failure or signal the run removes `.incoming.<pid>` and every file it had already renamed. A
+SIGKILL in the middle leaves a folder without `COMPLETE` (or with `.incoming.*`): the next run refuses it and
+the owner empties it. A set without `COMPLETE` must never be flashed.
+
+### 3 The package set is pinned: `tools/router/image-packages.lock`
+
+A feed list is signed with the release key, and so is every older list of the same release; the signature alone
+let a replayed older list bring an older dropbear into the image. The lock names every package of the image
+with its exact version and the SHA-256 of the `.ipk` it is installed from (`nmbd * *`: nmbd changes with every
+build and is tied to NMB's signature on its manifest). After the build the recipe hashes each `.ipk` it used
+(the cached files of the feed packages; `libc` and `kernel` from the unpacked archive, hashed before `make`
+runs), joins them with the image manifest one to one and compares the result with the lock; any difference
+fails, with the first names. The earlier checks stay (signed lists, list hash of each cached file).
+
+The lock changes only by `imagebuilder.sh ... --update-lock --out EMPTYDIR`: the build and all checks run, no
+image set is written, the new lock goes to `--out/image-packages.lock` with its origin in comments (archive
+SHA-256, SHA-256 of each unpacked feed list) and the differences to the committed lock are printed. The owner
+reviews it, copies it over `tools/router/image-packages.lock` and commits. A normal run never writes a lock.
+
+### 4 Stale staging folders
+
+A staging folder is locked on **the folder itself** (`flock` on a descriptor of the directory), not on a file in
+it that could be unlinked while held. At its creation, after the lock is taken, the recipe writes the marker
+file `.nmb-image-recipe-staging` with a fixed text; nothing else is put into a folder before it carries the
+marker. The next run removes a folder only when all of this holds, each rule a line of `own_stage`: the name is
+`nmb-ib-stage.` plus the eight characters `mktemp` gives; it is a folder and not a link; it belongs to this user;
+it holds the marker with the right text; nobody holds its lock; and the folder that was locked is still the one
+under that name. A folder without the marker is never removed (a run killed between `mktemp` and the marker
+leaves an empty folder, which the recipe reports and leaves).
+
+### 5, 6 The data stick: late mounts, and the lines of a removed stick
+
+- **Stop note.** The hook's remove first writes `/var/run/nmb-data.<dev>.stop`, then sends TERM. The worker
+  treats the note like the TERM. It reaches a worker the hook could not signal (no pid file yet) and a worker
+  whose mount returns after the hook has ended. The hook's next add of that name removes the note.
+- **The worker is never killed.** The hook waited 5 s and then killed the worker; a mount that completed after
+  that stayed, with no status line, and every later stick was refused until a reboot. Now the hook only waits
+  (5 s) and goes on; the worker waits for its mount child however long it takes and then undoes a mount that
+  came through (one place: `give_up`) and gives the place back.
+- **Stale mount at the next add.** Under the claim lock the worker looks at the mount table: a mount on
+  `/mnt/nmb-data` that nobody holds the place for (no `storage.dev`, another device than the owner's, or the
+  worker's own device before it has mounted) is unmounted, `storage.present` removed, and the claim goes on.
+  This covers a worker that was killed by something else.
+- **Lines of a removed stick.** The remove hook clears `storage.dirty` and `storage.refused` when they begin
+  with the removed device, and `storage.repaired` when it names it, whether or not that stick held the place.
+- The mount time limit now has a case (`mount-time-limit`); the plant "mount in the foreground" is caught by
+  it. With the worker no longer killed, a foreground mount is undone correctly after a removal, so the old
+  case could not see that plant any more.
+
+### 7, 9 Texts and the identity script
+
+- `banner.failsafe`: `scp -O` (the image has no sftp server); "no password works: root has none" instead of
+  "password login is off"; failsafe ssh is on LAN ports 1-4, not the WAN port; no bootloader recovery is named
+  anywhere in the image. For this unit the ways back are failsafe with the built-in key and a serial console
+  (owner's probe of 2026-11-20: three tries, the bootloader sent no TFTP request). The same in the comment of
+  `90-nmb-identity`, and in the table "How the owner reaches the probe" above.
+- `90-nmb-identity` has two parts with a marker each. The identity part (hostname, LAN as DHCP client, `mob`,
+  `wwan`) sets `system.nmb.identity`. The fixed address sets `system.nmb.lanfix` only when `lanfix` was really
+  set; when the bridge's name is missing the script ends with a failure, so `uci_apply_defaults` keeps the file
+  and the next boot tries again. **Differs from the finding's wording** ("must not set its once-marker"): one
+  shared marker left unset would make the next boot redo the identity part and overwrite what the owner had
+  set in between; with two markers the retry touches `lanfix` only (case `lanfix-retried-at-the-next-boot`
+  checks the owner's hostname stays).
+
+### Tests of this round, and the plant each one was seen to catch
+
+A scenario of the recipe self-test (`scn_*` in `imagebuilder-cases.sh`) takes the recipe to run: the case runs it
+with the recipe, the plant with a copy that has one rule removed and must then fail. The recipe runs from a copy
+in the test folder (its lock is made there by `--update-lock`; its login test is a recording stand-in, because
+the real one needs the MIPS dropbear and has its own self-test). A plant that no longer parses counts as a failure.
+
+| Finding | Cases | Plant that fails them |
+| :--- | :--- | :--- |
+| 1 RSA limits | Go `TestPubkeyRSABounds` (hand-built blobs of 1024 to 16384 bits: 3072..8192 accepted; 14 malformed forms); recipe cases with real `ssh-keygen` keys: `rsa-2048-key-refused`, `rsa-3072/4096/8192-key-accepted` | the old `pubkey.go` under the new test: 8193, 8200 and 16384 bits and 11 malformed forms were accepted |
+| 1 login test | `key-login-selftest.sh` against the 22.03.7 dropbear (14 cases): ed25519 and RSA 3072 accepted and loaded; real logins with the right private key; refused: another private key, the 16384-bit blob (`rsa-16384-not-loaded`, while `rsa-16384-passes-the-accept-step-only`), a key file others may write, an empty one, one that is no key, password login on. Recipe: `login-test-on-by-default`, `login-test-failure-refused`, `login-identity-passed-on`, `no-login-test-is-said`, `root-holds-another-key`. Go: `TestAgent*` | `plant-no-load-step-lets-rsa-16384-through` (the login test without its step 3 passes the 16384-bit key); recipe plant `no-login-test` |
+| 2 publish | `complete-set-in-out`, `older-set-replaced-as-a-whole`, `out-with-other-files-refused` (six kinds), `full-disk-leaves-nothing` (a tmpfs of 8 KiB in the test's own mount namespace), `sigterm-during-copy` (the copy of the second image is stopped half-way; the recipe gets TERM, then the copy is ended), `sigterm-between-renames`, `failed-run-leaves-checked-images`, `failed-make-leaves-its-log-only` | `publish-straight-into-out`, `incoming-left-on-signal`, `half-set-left-on-signal`, `old-set-not-removed`, `out-content-not-checked` |
+| 3 lock | `lock-missing-refused`, `update-lock-writes-for-review`, `update-lock-needs-empty-out`, `lock-replayed-older-list-refused` (an older dropbear, list signed with the same feed key), `lock-changed-package-file-refused` (same version, other file, list hash right) | `no-lock-check` |
+| 4 stale staging | `stale-staging-only-the-recipes-own` (removed: marker and free; kept: held and two days old, no marker, other marker text, a name `mktemp` cannot give, a link to a full folder), `stale-staging-other-user-kept` (uid 372 inside a user namespace where the recipe is root), `stale-staging-held-is-kept`, `stale-staging-sigkill` | `stale-link-followed`, `stale-no-marker-rule`, `stale-lock-ignored`, `stale-any-name`, `stale-any-owner` |
+| plants that proved nothing | `feed-list-other-key` now has that key in `IMAGEBUILDER_DIR/keys`; `offline-has-no-network` (the fake make lists the devices of `/proc/net/dev`: `lo` only); `cache-plain-files-only` (a link lies in the cache's `dl/`) | `keys-from-cache-folder`, `offline-ignored`, `cache-any-file-type` |
+| 10 ib-clean | what a run left or changed outside `--out` is found by comparing two listings (type, path, SHA-256 of every file), taken before and after; no file time is read, no `sleep` | `write-outside-out` (as before) |
+
+Data stick and first boot (`hotplug-selftest.sh`):
+
+| Finding | Cases | Plant that fails them |
+| :--- | :--- | :--- |
+| 5 late mount | `late-mount-undone-by-the-worker` (the mount stub ignores TERM and the worker copy has no KILL: a mount stuck in the kernel; the hook cannot signal the worker and ends; the mount completes 8 s later; the worker undoes it), `stale-mount-undone-at-next-add-other-stick`, `...-same-name`, `mount-time-limit` | `worker-ignores-stop-note`, `hook-writes-no-stop-note`, `stale-mount-kept`, `mount-foreground` |
+| 6 lines | `status-lines-cleared-on-removal` (and not on another stick's removal) | `dirty-line-kept`, `repaired-line-kept` |
+| 9 identity | `lanfix-retried-at-the-next-boot` | `identity-marked-without-lanfix`; `identity-guard-removed` now fails two cases |
+| DEVTYPE | `whole-disk-not-taken` | `devtype-check-removed` |
+| pid check | `remove-spares-the-worker-of-another-stick` (a live process whose command line is `/bin/sh /usr/libexec/nmb-data-worker sdb1`, named by the pid file of sda1) | `cmdline-of-any-device` |
+
+The first-boot cases now run the script without `set -e` and `set -u`, as the device's boot script does; with them
+the script ended at its first failing `uci get`, and a plant behind that line could not be seen. The bound of
+`hook-detached-and-remove` is 10 s instead of 5 s (the stub's repair takes 30 s): the hook's own busybox calls
+under emulation took longer than 5 s on a loaded PC.
+
+Counts: recipe self-test 102 cases (25 of them plants), `key-login-selftest.sh` 14 (one plant),
+`hotplug-selftest.sh` 45 data stick cases (16 plants) and 6 first-boot cases with 2 plants. New gate step
+`router:login` (with `--rootfs`).
+
+### The lock file's origin
+
+`tools/router/image-packages.lock` was written by `imagebuilder.sh --offline --update-lock` on 2026-11-20 from:
+the ImageBuilder archive `openwrt-imagebuilder-22.03.7-ath79-generic.Linux-x86_64.tar.xz` (SHA-256
+fba44e8d...fc2d, checked by the recipe, unpacked fresh), and the `dl/` cache of the ImageBuilder folder used since
+2026-11-19 (130 `.ipk`, six feed lists, each with a signature that verifies under the archive's key
+`4d017e6f1ed5d616`). 104 rows: 101 feed packages (each file hashed in that run and equal to its signed list),
+`libc` and `kernel` (the two `.ipk` inside the archive), and `nmbd * *`. The SHA-256 of each unpacked feed list
+is in the file's comments. The 101 feed hashes are the ones the first fix round's trial had checked against the
+signed lists. The lock was not compared with a second download of the feeds: it pins what the trials used.
+
+### Trial build of this round (2026-11-20, test key, not for flashing)
+
+Inputs: the archive as above; the same folder as `dl/` cache; nmbd `.ipk`
+`0.0.0~20261120123608.gcf0c3f1fc54b` (683,846 B, sha256 95a90f6a...a14c) from `build.sh --no-test` at `cf0c3f1`,
+its manifest signed with a throw-away usign key; a throw-away ed25519 ssh key pair. `--offline
+--login-identity <the throw-away private key>`, 77 s. The recipe's own login test passed with a real login.
+
+| Item | Value |
+| :--- | ---: |
+| sysupgrade | 5,374,781 B, sha256 24bb6de185216524ded941a4c8bdd5f2c1786a576b52a5eb4c14fc06c6aa9904 |
+| factory | 8,126,464 B, sha256 f0edcac71defd91f624b7bfb869d3bf7820cc5c1be1e3138ad07bdea0ea6cec5 |
+| manifest | 104 packages, sha256 862b16e3f3780acad9a09172ab030e679568d8edc0dead0106881eaee50cc609; equal to the lock |
+| set | `SHA256SUMS` (4 files) and `COMPLETE`; all files 0600 in the 0700 folder |
+| squashfs | 3,041,045 B at 0x22BE18 (rootfs end 5,317,933) |
+| rounded end / fw_length | 0x520000 / 0x7C0000 |
+| overlay estimate | 2,752,512 B = 42 erase blocks of 64 KiB (upper bound, JFFS2 overhead not subtracted) |
+
+Checked in the squashfs unpacked from the sysupgrade image: `authorized_keys` is the test key's type and body,
+0600 in a 0700 folder; `root:*`; dropbear `PasswordAuth 'off'`, `RootPasswordAuth 'off'`; the new failsafe
+banner; the identity script, the worker and the hook equal the tree's; `scp` is there (a link to dropbear), no
+sftp server; `usr/sbin/dropbear` has the SHA-256 of the binary inside the locked `dropbear_2022.82-4` package
+(and of the 22.03.7 rootfs the gate's `router:login` uses). **By hand, once:** `key-login-test.sh` against that
+unpacked squashfs, with the throw-away private key: all five steps passed; with another private key step 5
+failed. The key body was not in the kept log, the recipe's output or the worktree; the ImageBuilder folder was
+unchanged (stat list before and after); no staging folder was left. flashcheck (pkg/RT-1043f-prep): sysupgrade
+ACCEPTED for openwrt-sysupgrade, REFUSED for stock-webui; factory ACCEPTED for stock-webui.
+
+Also by hand, once, against the 22.03.7 dropbear: a real `ssh-keygen` RSA key of 8192 bits logs in; a hand-built
+RSA blob of 8200 bits is still loaded; one of 16384 bits is answered with `PK_OK` and never loaded.
+
+### Open after this round
+
+- The login test runs on the root file system folder the build made (`build_dir/.../root-ath79`), from which the
+  ImageBuilder then makes the squashfs. The recipe does not unpack the finished image to run the test on it (no
+  `unsquashfs` requirement on the owner's PC so far); the trial did that by hand. Worth adding with RT-1043f.
+- Without `--login-identity` nothing shows that the owner holds a usable private key. The orchestrator's plan
+  (the owner proves the login in stage 1 of the flash) stays necessary; `--login-identity` on the owner's PC
+  proves it before the flash.
+- The test agent and the login test read the debug lines of OpenSSH 9.6 (`Server accepts key:`, `Authentications
+  that can continue:`) and the log line of dropbear 2022.82 (`Pubkey auth bad signature for 'root' with key`).
+  Another wording fails the test (closed), it never passes it.
+- A worker whose mount hangs in the kernel keeps its pid file and its per-device lock: a stick plugged under the
+  same name meanwhile starts no worker and must be plugged again after the hang ended. A remove and add of the
+  same name within the moment before a worker has written its pid file lets that worker go on with the new
+  stick as identified from the old one. Neither can be tried without the device.
+- The real command line of the worker under procd (`/bin/sh /usr/libexec/nmb-data-worker sda1`) is the form
+  busybox `start-stop-daemon -x /bin/sh -- WORKER DEV` gives; the cases write it into a fake `/proc`, the
+  kernel's own `/proc/<pid>/cmdline` is first read on the device (RT-1043f).
+- A SIGKILL while publishing leaves `--out` without `COMPLETE`; the owner must empty it. The recipe refuses it.
+- Brief RT-1043a3 6.1 and 9.4 still name the bootloader's TFTP recovery as a way back and failsafe as a way in
+  without the key; K4 still lists ECDSA. The brief is the analyst's file; this file says what the image does.
+- No boot: `lanfix` beside `lan` under netifd, failsafe with the key, the stop note under procd's hotplug, are
+  not run on a device (RT-1043f).
 
 ## Part RT-1043a3-2, narrow round after the verify (2026-11-20)
 
