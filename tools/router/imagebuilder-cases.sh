@@ -22,17 +22,20 @@ check() {
 # rows of name, version, SHA-256, sorted and without a name twice; nmbd as the variable row;
 # every package the recipe adds, none it removes; the ssh server, libc and the kernel.
 committed_lock() {
-	local l="$HERE/image-packages.lock" rows p
-	rows=$(/usr/bin/grep -v '^#' "$l") || return 1
-	[ "$rows" = "$(printf '%s\n' "$rows" | LC_ALL=C sort -u)" ] && [ -z "$(printf '%s\n' "$rows" | cut -f1 | uniq -d)" ] || return 1
-	printf '%s\n' "$rows" | /usr/bin/grep -qvE '^[A-Za-z0-9._+-]+	[A-Za-z0-9.~+-]+	[0-9a-f]{64}$|^nmbd	[*]	[*]$' && return 1
-	for p in dropbear libc kernel $(awk -F'\t' '!/^#/ && $2 == "add" { print $1 }' "$TSV"); do
-		printf '%s\n' "$rows" | /usr/bin/grep -q "^$p	" || return 1
-	done
+	local rows="$T/lock.rows" p
+	# a file, not a pipe: grep -q ends at its first match, and a writer that is still writing
+	# then fails the pipeline under pipefail
+	/usr/bin/grep -v '^#' "$HERE/image-packages.lock" >"$rows" || return 1
+	LC_ALL=C sort -u -- "$rows" | cmp -s - "$rows" || return 1
+	[ -z "$(cut -f1 -- "$rows" | uniq -d)" ] || return 1
+	! /usr/bin/grep -qvE '^[A-Za-z0-9._+-]+	[A-Za-z0-9.~+-]+	[0-9a-f]{64}$|^nmbd	[*]	[*]$' "$rows" || return 1
 	while IFS= read -r p; do
-		! printf '%s\n' "$rows" | /usr/bin/grep -q "^$p	" || return 1
+		/usr/bin/grep -q "^$p	" "$rows" || return 1
+	done < <(printf 'dropbear\nlibc\nkernel\n'; awk -F'\t' '!/^#/ && $2 == "add" { print $1 }' "$TSV")
+	while IFS= read -r p; do
+		! /usr/bin/grep -q "^$p	" "$rows" || return 1
 	done < <(awk -F'\t' '!/^#/ && $2 == "remove" { print $1 }' "$TSV")
-	printf '%s\n' "$rows" | /usr/bin/grep -qx 'nmbd	[*]	[*]'
+	/usr/bin/grep -qx 'nmbd	[*]	[*]' "$rows"
 }
 
 # case_lock_first: without a lock file nothing is built for --out; --update-lock writes one into
