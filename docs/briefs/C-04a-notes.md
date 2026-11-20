@@ -260,3 +260,45 @@ ones) and re-runs the gate.
 The other minors stay open as listed by the reviewer: the EndRecord discard mutant (equivalent), test ids waiting on C-01/C-03/B-3 (section 4), open point 9.6 a) (section 6, orchestrator/owner), Writer cap on a single giant line (read, not proven; open), stale `~/go/bin` analysers (environment, not the package), T-10 under -race (by design).
 
 Gate, round 2: `NMB_GATE_JOBS=1 GOMAXPROCS=2 nice -n 10 tools/gate.sh`, run 20261119T045944Z-gate-1212446, started on the working tree with these changes (before this commit). It got through prepare, deps, the build matrix and analyse with every step at 0. It was still in the test stages when this step had to end, so it has no exit code and the round is NOT gated. It needs one more full run on this commit.
+
+## 11. Fix package C-04b-1 (2026-11-20, branch `pkg/C-04b-1` from main `f8d9099`)
+
+### 11.1 The gate's finding: `FuzzScrub` "not idempotent" (input `c7e711cbb4996de0`)
+
+Input: a MAC directly followed by the planted secret needle, profile llm. First pass: the MAC detector's boundary
+check (`detect_mac.go` `bounded`) saw the needle's first letter after the MAC, took the MAC for part of a longer word
+and kept it; the needle became `[REDACTED_SECRET]`. Second pass: the byte after the MAC was `[`, so the MAC was a MAC
+and got its pseudonym. So rule 1 (needle) changed the context of the MAC rule of 4.5; the first output held a device
+MAC in clear. The same fault existed for every detector that looks at the byte beside its match or anchors a name; with
+the old code the new test also showed, in every profile: a token shape right after a needle kept, an anchored personal
+name after a needle (`<needle>user=…`) kept, and the tail of a `password=` value after a needle that holds a space
+kept.
+
+Fix (`rescan.go`, `engine.go` `find`/`detect`): after the first detection the region is read again as a second Scrub
+would read it: a copy in which every span found so far stands as its marker does (`[`, filler, `]`; a universal MAC's
+and an EUI-64 address's pseudonym start with address text, so their first byte stays). What the detectors find there
+and is not already covered is added and merged; repeated up to 4 rounds (`maxRescan`). A region is read again only
+when a span touches a byte that can belong to another match (`edgesMatter`: not white space, not a separator of the
+lexer, not a plain `=` or single `:`), so ordinary log lines cost nothing more. Spans are only added: nothing the
+first detection masks is kept. The copy is pooled memory (T-10 holds).
+
+Limits, open: a chain of more than 4 matches of which each is uncovered only by the one before is not followed to
+its end (bounds the cost of one region); the stand-in cannot say `[MAC-OVERFLOW]` in advance.
+
+| Test | Plant (rescan loop off, `go test -overlay`) |
+| :--- | :--- |
+| `TestIdempotentBesideSpan` (9 cases × 4 profiles: idempotent, the neighbour gone after the first pass in llm, `NoLeak`, any split equal) | FAIL: 7 of 9 cases (MAC colon, local, dotted, EUI-64 before a needle; shape after a needle; pair value around a needle with a space; ...) |
+| `FuzzScrub` seeds: `f.Add` (the finding, built from parts) and `testdata/fuzz/FuzzScrub/c04b1-mac-before-needle` (the same case with a locally administered MAC, which `privscan` allows) | FAIL: both, and the saved raw input |
+
+### 11.2 Second finding, from the 5-minute run: `FuzzURL` (input `34e0f9a0a5aea165`, `?token!=0000`)
+
+Not an idempotence fault and older than this package (fails on main): `findQuery` read a parameter name of name
+characters only, so `token!=` or `user[token]=` was no name and the value stayed. The name now runs to the `=`
+(`queryNameEnd`, bounded by `maxName`+1). Every name read before is read the same. Test `TestQueryNameWithOtherBytes`
+(fails with the old `detect_url.go`), the seed file is committed.
+
+### 11.3 Figures
+
+`BenchmarkScrubLLM` (PC, `GOMAXPROCS=2`, `nice`, 3-5 iterations, loaded machine, so rough): 8.7 MB/s before, 11.3 MB/s
+after (no region of the benchmark text is read again; the difference is noise). With rescan on every region that has
+a span (before `edgesMatter` was added) it was 4.1 MB/s.
