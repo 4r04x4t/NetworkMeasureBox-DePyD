@@ -238,7 +238,8 @@ verify_inputs() {
 unpack_ib() {
 	local -a tops
 	mkdir -- "$stage/unpack" "$stage/keys"
-	tar -xf "$stage/ib.archive" -C "$stage/unpack" --no-same-owner || die 'the ImageBuilder archive does not unpack'
+	# umask 022 as the ImageBuilder expects its tree; the 0700 staging folder keeps others out
+	(umask 022 && tar -xf "$stage/ib.archive" -C "$stage/unpack" --no-same-owner) || die 'the ImageBuilder archive does not unpack'
 	rm -f -- "$stage/ib.archive"
 	mapfile -t tops < <(find "$stage/unpack" -mindepth 1 -maxdepth 1)
 	if [ "${#tops[@]}" -ne 1 ] || [ -L "${tops[0]}" ] || [ ! -f "${tops[0]}/Makefile" ] || [ ! -d "${tops[0]}/target/linux/ath79" ]; then
@@ -286,6 +287,8 @@ stage_files() {
 
 # run_make: builds in the unpacked tree, images into the staging folder (BIN_DIR); the log is not
 # shown while the key is staged, and is scanned with grep -F -f so the body is never an argument.
+# make runs with umask 022: the ImageBuilder's own check refuses any other ("other values produce
+# broken packages"), and the modes inside the image must not depend on this script's 077.
 run_make() {
 	local log="$stage/build.log" path pkgs rc=0
 	mkdir -m 0700 -- "$stage/out"
@@ -294,7 +297,7 @@ run_make() {
 	local -a cmd=(make -C "$copy" image PROFILE="$PROFILE" PACKAGES="$pkgs" FILES="$stage/files" BIN_DIR="$stage/out")
 	[ "$offline" -eq 0 ] || cmd=(unshare -rn "${cmd[@]}")
 	printf 'building (the log is shown only after it is scanned)...\n'
-	PATH=$path "${cmd[@]}" >"$log" 2>&1 </dev/null || rc=$?
+	(umask 022 && PATH=$path exec "${cmd[@]}") >"$log" 2>&1 </dev/null || rc=$?
 	if grep -F -q -f "$stage/body" -- "$log"; then
 		rm -f -- "$log"
 		die 'key found in the build log'

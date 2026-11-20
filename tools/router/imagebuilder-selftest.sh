@@ -153,7 +153,9 @@ for a in "$@"; do
 	prev=$a
 done
 printf '%s\n' "$dir" >"$FAKE_DIR/make.dir"
+umask >"$FAKE_DIR/make.umask"
 find "$dir/packages" -mindepth 1 -printf '%P %y\n' | sort >"$FAKE_DIR/packages.seen"
+cp -p -- "$dir/Makefile" "$FAKE_DIR/make.tree.mode"
 cat -- "$dir"/packages/nmbd_*.ipk 2>/dev/null | sha256sum | cut -d' ' -f1 >"$FAKE_DIR/make.ipksum"
 rm -rf -- "$FAKE_DIR/seen"
 cp -a -- "$files" "$FAKE_DIR/seen"
@@ -339,6 +341,9 @@ build_tree_checks() {
 	esac
 	[ "$(cat "$T/packages.seen")" = "${ipk##*/} f" ] && pass packages-folder-emptied ||
 		fail packages-folder-emptied "packages/ held: $(tr '\n' ';' <"$T/packages.seen")"
+	# the real ImageBuilder refuses to build with another umask; the tree is unpacked the same way
+	[ "$(cat "$T/make.umask")" = 0022 ] && [ "$(stat -c %a "$T/make.tree.mode")" = 644 ] && pass make-umask-022 ||
+		fail make-umask-022 "make ran with umask $(cat "$T/make.umask"), the tree's Makefile had mode $(stat -c %a "$T/make.tree.mode")"
 	case "$bin" in
 	"$T"/tmp/nmb-ib-stage.*/out) pass images-built-in-staging ;;
 	*) fail images-built-in-staging "BIN_DIR was $bin" ;;
