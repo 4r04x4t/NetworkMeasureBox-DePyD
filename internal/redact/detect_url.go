@@ -11,7 +11,7 @@ func findUserinfo(spans []span, r []byte) []span {
 		}
 		i += from
 		from = i + 3
-		if i == 0 || !isLetter(r[i-1]) && !isDigit(r[i-1]) {
+		if i == 0 || !isSchemeChar(r[i-1]) {
 			continue
 		}
 		at := lastAt(r[from:])
@@ -20,6 +20,9 @@ func findUserinfo(spans []span, r []byte) []span {
 		}
 	}
 }
+
+// isSchemeChar: a byte a scheme can end with (RFC 3986 3.1: ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )).
+func isSchemeChar(c byte) bool { return isAlnum(c) || c == '+' || c == '-' || c == '.' }
 
 // lastAt returns the offset of the last '@' of the authority at the start of a, or -1.
 func lastAt(a []byte) int {
@@ -36,40 +39,56 @@ func lastAt(a []byte) int {
 }
 
 // findQuery masks the value of a query parameter whose name the matcher calls secret, the
-// short exact names included (4.4 point 3).
+// short exact names included (4.4 point 3). A name starts after '?' or '&' and runs to the '=';
+// it may hold any byte but the ones that end a parameter or a token ("user[token]", "token!",
+// "a/token"): net/url reads all of that as the name, and the matcher looks for the secret names
+// inside it. One pass: the earliest start still open holds every later one, so it decides for
+// the substring names; a short name is the whole name after the nearest '?' or '&'.
 func findQuery(spans []span, r []byte) []span {
 	var ends termCache
+	start := -1
 	for i, c := range r {
-		if c != '?' && c != '&' {
-			continue
-		}
-		j := queryNameEnd(r, i+1)
-		if j == i+1 || j >= len(r) || r[j] != '=' {
-			continue
-		}
-		name := r[i+1 : j]
-		if classifyName(name) != nameSecret && !isShortName(name) {
-			continue
-		}
-		if end := ends.get(r, j+1, queryValueEnd); end > j+1 {
-			spans = append(spans, span{start: j + 1, end: end, kind: KindSecret})
+		switch {
+		case c == '=':
+			if start >= 0 && start < i && secretParam(r, start, i) {
+				spans = appendValue(spans, i+1, ends.get(r, i+1, queryValueEnd))
+			}
+			start = -1
+		case c == '&' || (c == '?' && start < 0):
+			start = i + 1
+		case endsQueryName(c):
+			start = -1
 		}
 	}
 	return spans
 }
 
-// queryNameEnd returns the end of the parameter name that starts at at: the next '=', or where
-// the parameter or the token ends. A name may hold any other byte ("user[token]", "token!"):
-// net/url reads it as the name, and the matcher looks for the secret names inside it. A name
-// longer than the matcher's limit is not followed further.
-func queryNameEnd(r []byte, at int) int {
-	for end := min(len(r), at+maxName+1); at < end; at++ {
-		c := r[at]
-		if c == '=' || c == '&' || c == '#' || isSpace(c) || c == '"' || c == '\'' || c == '<' || c == '>' {
-			break
-		}
+// appendValue appends a secret span for a value that is not empty.
+func appendValue(spans []span, start, end int) []span {
+	if end > start {
+		spans = append(spans, span{start: start, end: end, kind: KindSecret})
 	}
-	return at
+	return spans
+}
+
+// endsQueryName: the bytes no parameter name runs through. A marker is one of them: a name
+// that holds a marker is not a name.
+func endsQueryName(c byte) bool {
+	return c == '#' || isSpace(c) || c == '"' || c == '\'' || c == '<' || c == '>' || c == opaqueByte
+}
+
+const maxShortName = len("signature")
+
+// secretParam decides for the name r[start:eq], whose first byte follows a '?' or '&'.
+func secretParam(r []byte, start, eq int) bool {
+	if classifyName(r[start:eq]) == nameSecret {
+		return true
+	}
+	k := eq
+	for k > start && eq-k <= maxShortName && isLetter(r[k-1]) {
+		k--
+	}
+	return (k == start || r[k-1] == '?') && isShortName(r[k:eq])
 }
 
 func queryValueEnd(r []byte, at int) int {

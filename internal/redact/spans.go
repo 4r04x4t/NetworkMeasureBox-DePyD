@@ -24,8 +24,12 @@ type span struct {
 	mac        uint64  // repMAC, repEUI: the 48-bit address
 	prefix     [8]byte // repEUI: the first 64 bits of the address
 	open       bool    // repDiscard: no END line in the region
-	label      []byte  // repDiscard: the block's label (a slice of the region)
 	needle     int     // index+1 of the needle that matched; 0 for a structural rule
+	// repDiscard: where the block's label stands in the region (offsets, not a slice: the text
+	// a later round reads is a buffer that the next round writes over).
+	labelStart, labelEnd int
+	// Where render wrote the span in the rendered text.
+	outStart, outEnd int
 }
 
 func (s *span) length() int { return s.end - s.start }
@@ -80,7 +84,9 @@ func merge(spans []span) []span {
 }
 
 // dropProtected removes spans that lie wholly inside a marker already in the text, so a second
-// pass leaves markers as they are (idempotence, T-33).
+// pass leaves markers as they are (idempotence, T-33). The structural rules do not read marker
+// text at all (opaque.go); this is for the needles, which match the text itself, and for a value
+// that is exactly one marker.
 func dropProtected(spans []span, r []byte) []span {
 	out := spans[:0]
 	for _, s := range spans {
@@ -192,6 +198,18 @@ func (t *macTable) number(a uint64) (int, bool) {
 		t.index[a] = len(t.addrs) - 1
 	}
 	return len(t.addrs), true
+}
+
+func (t *macTable) len() int { return len(t.addrs) }
+
+// truncate forgets the addresses numbered after the first n.
+func (t *macTable) truncate(n int) {
+	if t.index != nil {
+		for _, a := range t.addrs[n:] {
+			delete(t.index, a)
+		}
+	}
+	t.addrs = t.addrs[:n]
 }
 
 func (t *macTable) reset() {

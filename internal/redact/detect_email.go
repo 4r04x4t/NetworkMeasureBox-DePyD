@@ -41,10 +41,10 @@ func hasTLD(d []byte) bool {
 }
 
 // inAuthority reports whether offset s lies after "://" in the same token: user:pass@host is
-// URL userinfo (rule 2), not an e-mail address.
+// URL userinfo (rule 2), not an e-mail address. A marker ends the token as its brackets do.
 func inAuthority(r []byte, s int) bool {
 	t := s
-	for t > 0 && !isSpace(r[t-1]) && !isSeparator(r[t-1]) {
+	for t > 0 && !isSpace(r[t-1]) && !isSeparator(r[t-1]) && r[t-1] != opaqueByte {
 		t--
 	}
 	return bytes.Contains(r[t:s], []byte("://"))

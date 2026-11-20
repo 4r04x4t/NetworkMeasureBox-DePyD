@@ -3,7 +3,8 @@ package redact
 import "io"
 
 // Writer scrubs a stream (5.3 point 3): Write keeps back at most the current line (or the window
-// of a long line) so a needle or token split across writes is still found; EndRecord ends a
+// of a long line) so a needle or token split across writes is still found, and the line a block
+// in discard mode starts on until the block ends (the text after its END line joins that line); EndRecord ends a
 // record (a block without END cannot swallow the next one); Close flushes. MAC numbers are per
 // Writer (one bundle). A Writer is used by one goroutine.
 type Writer struct {

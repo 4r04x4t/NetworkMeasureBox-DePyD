@@ -14,14 +14,18 @@ const (
 // stream is the scan engine shared by Scrub and Writer, so both give the same output for every
 // way of splitting the input (5.3 point 3). Input is sanitized text. Lines up to the segment
 // size are scanned whole; a longer line is cut, with the window before the cut scanned again as
-// context and no cut inside a match.
+// context and no cut inside a match. The output of a line is a fixed point: a later Scrub of
+// it changes nothing (settle in rescan.go; the text around a block is joined first, holdBack).
 type stream struct {
 	s       *Scrubber
 	profile Profile
 	spans   []span
-	virt    []byte // rescan's copy of the region
+	out     []byte // settle: the region as it would be emitted
+	view    []byte // viewOf: the text with its markers made opaque
 	macs    *macTable
 	discard []byte // the label of the open block in discard mode
+	hold    []byte // the line before the open block, with the block's marker: written when the block ends
+	holdBOL bool   // hold starts a line
 	tail    bool   // a match ran up to a cut: drop to the end of its token (fails closed)
 }
 
@@ -52,8 +56,15 @@ func (e *stream) process(dst, in []byte, pos int, final bool) ([]byte, int) {
 			if !ok {
 				return dst, pos
 			}
-			dst, pos = e.scan(dst, in, pos, end, cut)
+			if len(e.hold) > 0 {
+				dst, pos = e.scanHeld(dst, in, pos, end, cut, false)
+			} else {
+				dst, pos = e.scan(dst, in, pos, end, cut)
+			}
 		}
+	}
+	if final && len(e.hold) > 0 {
+		dst, _ = e.scanHeld(dst, nil, 0, 0, false, true)
 	}
 	return dst, pos
 }
@@ -80,13 +91,55 @@ func (e *stream) scan(dst, in []byte, pos, end int, cut bool) ([]byte, int) {
 	}
 	r := in[from:end]
 	off := pos - from
-	e.find(r, from == 0 || in[from-1] == '\n')
+	bol := from == 0 || in[from-1] == '\n'
+	e.find(r, bol)
 	stop := len(r)
 	if cut {
 		stop = e.cutAt(len(r), off)
 	}
+	if off == 0 && e.holdBack(r, bol) {
+		return dst, from + stop
+	}
 	dst = e.emit(dst, r, off, stop)
 	return dst, from + stop
+}
+
+// holdBack keeps a region that ends in an open block out of the output for now: the text before
+// the block and the block's marker wait in e.hold for the text after the END line, which stands
+// on the same line of the output. scanHeld then reads the whole output line as one region, so it
+// is a fixed point like any other line. A region with context before it (a cut long line) or
+// over the segment size is not held.
+func (e *stream) holdBack(r []byte, bol bool) bool {
+	n := len(e.spans)
+	if n == 0 || !e.spans[n-1].open {
+		return false
+	}
+	s := &e.spans[n-1]
+	if s.start+len(s.kind.Marker()) > e.segment() {
+		return false
+	}
+	e.discard = append(e.discard[:0], r[s.labelStart:s.labelEnd]...)
+	e.hold = append(append(e.hold[:0], r[:s.start]...), s.kind.Marker()...) // r may be e.hold itself
+	e.holdBOL = bol
+	return true
+}
+
+// scanHeld scrubs the held text with in[pos:end], the text after the block on the END line, as
+// one region, and writes all of it. With last (the stream or record ends, nothing follows the
+// block) the text is written whatever it holds.
+func (e *stream) scanHeld(dst, in []byte, pos, end int, cut, last bool) ([]byte, int) {
+	off := len(e.hold)
+	r := append(e.hold, in[pos:end]...)
+	e.hold = r[:0]
+	e.find(r, e.holdBOL)
+	stop := len(r)
+	if cut {
+		stop = e.cutAt(len(r), off)
+	}
+	if last || !e.holdBack(r, e.holdBOL) {
+		dst = e.emit(dst, r, 0, stop)
+	}
+	return dst, pos + stop - off
 }
 
 // cutAt is the cut of a long line: the window before the region's end, moved past any match
@@ -116,6 +169,9 @@ func (e *stream) emit(dst, r []byte, off, stop int) []byte {
 		start := max(s.start, off)
 		dst = append(dst, r[at:start]...)
 		dst = e.write(dst, s)
+		if s.rep == repDiscard && s.open {
+			e.discard = append(e.discard[:0], r[s.labelStart:s.labelEnd]...)
+		}
 		at = min(s.end, stop)
 	}
 	return append(dst, r[at:stop]...)
@@ -128,10 +184,6 @@ func (e *stream) write(dst []byte, s *span) []byte {
 	case repEUI:
 		dst = netip.AddrFrom16(euiPrefix(s.prefix)).AppendTo(dst)
 		return appendMAC(dst, e.macs, s.mac, true)
-	case repDiscard:
-		if s.open {
-			e.discard = append(e.discard[:0], s.label...)
-		}
 	}
 	return append(dst, s.kind.Marker()...)
 }
@@ -178,19 +230,23 @@ func isSeparator(c byte) bool {
 	return false
 }
 
-// find collects the merged spans of region r; lineStart says whether r starts a line.
+// find collects the merged spans of region r; lineStart says whether r starts a line. A region
+// without a match is read once; one with matches is settled (rescan.go).
 func (e *stream) find(r []byte, lineStart bool) {
-	e.spans = e.detect(e.spans[:0], r, lineStart)
+	e.spans = e.detect(e.spans[:0], r, e.viewOf(r), lineStart)
 	e.spans = dropProtected(e.spans, r)
 	e.spans = merge(e.spans)
-	e.rescan(r, lineStart)
+	if len(e.spans) > 0 {
+		e.settle(r, lineStart)
+	}
 }
 
-// detect appends the matches of every rule in text r.
-func (e *stream) detect(spans []span, r []byte, lineStart bool) []span {
+// detect appends the matches of every rule in a text: the needles over the text itself, every
+// other rule over its view r, in which markers are opaque (opaque.go).
+func (e *stream) detect(spans []span, text, r []byte, lineStart bool) []span {
 	set, p := e.s.set, e.profile
-	spans = findExact(spans, r, set.exact, p)
-	spans = findFolded(spans, r, set.fold, p)
+	spans = findExact(spans, text, set.exact, p)
+	spans = findFolded(spans, text, set.fold, p)
 	spans = findStructural(spans, r, lineStart)
 	if p.treats(KindMAC) == pseudonym {
 		spans = findMACs(spans, r)

@@ -16,6 +16,7 @@ func FuzzURL(f *testing.F) {
 	f.Add(schemeURL("redis", "password=hunter22x/0"))
 	f.Add(schemeURL("x", "apikey:Zq7x9Lk2Pm"))
 	f.Add("http://a@b.example.test/?api_key=k7&sig=s9")
+	f.Add(schemeURL("A+", ":0000@0")) // 916cefadba512673: a scheme may end in '+', '-' or '.'
 	s, err := redact.BuildScrubber(redact.ProfileLog, nil)
 	if err != nil {
 		f.Fatal(err)

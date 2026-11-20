@@ -27,7 +27,7 @@ func findBlocks(spans []span, r []byte) []span {
 			continue
 		}
 		after := from + len(label) + len(pemDashes)
-		s := span{start: i, kind: KindSecret, rep: repDiscard, label: label}
+		s := span{start: i, kind: KindSecret, rep: repDiscard, labelStart: from, labelEnd: from + len(label)}
 		if end := pemEnd(r[after:], label); end >= 0 {
 			s.end = after + end
 		} else {

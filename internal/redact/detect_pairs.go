@@ -67,8 +67,8 @@ func afterSchemeUserinfo(r []byte, s, delim int) bool {
 // quotedName reads a quoted name that ends before k.
 func quotedName(r []byte, k, delim int) (pair, bool) {
 	q := bytes.LastIndexByte(r[:k-1], r[k-1])
-	if q < 0 || q+1 == k-1 {
-		return pair{}, false
+	if q < 0 || q+1 == k-1 || bytes.IndexByte(r[q+1:k-1], opaqueByte) >= 0 {
+		return pair{}, false // no name, or one that holds a marker: a marker is never a name
 	}
 	return pair{name: r[q+1 : k-1], nameStart: q, quoted: true, delim: delim}, true
 }
