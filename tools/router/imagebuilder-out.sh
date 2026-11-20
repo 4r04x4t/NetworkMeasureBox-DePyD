@@ -6,11 +6,16 @@
 # --out holds nothing, or exactly one complete image set of an earlier run (the files its
 # SHA256SUMS lists, SHA256SUMS, and COMPLETE, which is written last and removed first), beside
 # at most the build-failed.log of a failed run. Anything else is refused at the start: the
-# recipe never mixes its files with files it does not know. A new set is copied into
+# recipe never mixes its files with files it does not know. The folder is locked (flock on the
+# folder itself, so no lock file lies in it) from the start of a run to its end: a second run
+# into the same folder ends with exit 2 before it builds. A new set is copied into
 # --out/.incoming.<pid>/, synced, compared in size and SHA-256 with the staging folder, and only
 # then is the old set removed as a whole and each new file renamed into place, COMPLETE last. A
-# set without COMPLETE is not a set. On any failure or signal the run removes what it put there.
-# Uses the recipe's die, inside, TREE, ib, out, stage, man, PROFILE.
+# set without COMPLETE is not a set, and COMPLETE never stands over a missing or differing file.
+# On a failure or signal: before the old set is touched nothing in --out changes; once its
+# removal has begun the run removes the rest of it and what it renamed (COMPLETE first), so the
+# folder ends empty; once the new COMPLETE is in place the set is finished and stays.
+# Uses the recipe's die, inside, TREE, ib, out, stage, man, PROFILE, login_result.
 set -euo pipefail
 
 readonly STAGE_PATTERN=nmb-ib-stage
@@ -21,17 +26,31 @@ readonly STAGE_LOCK_WAIT=30
 readonly SET_NAME_RE='^[0-9a-f]{64}  [A-Za-z0-9._~+-]{1,200}$'
 readonly SET_DONE=COMPLETE
 readonly SET_SUMS=SHA256SUMS
+readonly SET_LOGIN=LOGIN-TEST
 readonly FAILED_LOG=build-failed.log
 
-stage='' incoming=''
+stage='' incoming='' old_going=0
 published=()
 old_set=()
 
-# cleanup: the staging folder, and whatever of an unfinished set this run put into --out.
+# set_finished: the last rename has happened: the COMPLETE in --out is the new set's.
+set_finished() { [ -n "$stage" ] && [ -f "$stage/$SET_DONE" ] && cmp -s -- "$stage/$SET_DONE" "$out/$SET_DONE"; }
+
+# cleanup: the staging folder, and whatever of an unfinished set this run put into --out: its
+# COMPLETE first, then the files it renamed, and the rest of an old set whose removal had begun
+# (out_content had found exactly these names, under the lock). A finished set is left alone.
 cleanup() {
 	local f
+	if [ "${#published[@]}" -gt 0 ] && ! set_finished; then
+		case " ${published[*]} " in *" $SET_DONE "*) rm -f -- "$out/$SET_DONE" ;; esac
+		for f in "${published[@]}"; do rm -f -- "$out/$f"; done
+	fi
+	if [ "$old_going" -eq 1 ] && ! set_finished; then
+		for f in "${old_set[@]}"; do rm -f -- "$out/$f"; done
+	fi
 	[ -z "$incoming" ] || rm -rf -- "$incoming"
-	for f in "${published[@]}"; do rm -f -- "$out/$f"; done
+	# decided once: a second pass (the EXIT trap after a signal) has no staged COMPLETE to compare
+	published=() old_going=0 incoming=''
 	if [ -n "$stage" ] && [ -d "$stage" ]; then
 		chmod -R u+w -- "$stage" 2>/dev/null || true
 		rm -rf -- "$stage"
@@ -73,6 +92,8 @@ out_folder() {
 		die "--out $out must be a folder of this user with mode 0700" 2
 	fi
 	out=$(realpath -- "$out")
+	exec 9<"$out"
+	flock -n 9 || die "--out $out is in use by another run of the recipe" 2
 	out_content
 }
 
@@ -137,7 +158,9 @@ publish() {
 	local f
 	local -a names
 	cp -- "$stage/build.log" "$stage/out/build.log"
-	mapfile -t names < <(cd -- "$stage/out" && printf '%s\n' *"$PROFILE"*-squashfs-sysupgrade.bin *"$PROFILE"*-squashfs-factory.bin "${man##*/}" build.log)
+	# what the login test showed for these images, in a file of the set that SHA256SUMS covers
+	printf '%s: %s\n' "$SET_LOGIN" "$login_result" >"$stage/out/$SET_LOGIN"
+	mapfile -t names < <(cd -- "$stage/out" && printf '%s\n' *"$PROFILE"*-squashfs-sysupgrade.bin *"$PROFILE"*-squashfs-factory.bin "${man##*/}" build.log "$SET_LOGIN")
 	(cd -- "$stage/out" && sha256sum -- "${names[@]}") >"$stage/$SET_SUMS"
 	! grep -qvE -- "$SET_NAME_RE" "$stage/$SET_SUMS" || die 'an image file has an unexpected name'
 	printf 'nmb image set complete, sha256sums %s\n' "$(sha256_of "$stage/$SET_SUMS")" >"$stage/$SET_DONE"
@@ -153,6 +176,7 @@ publish() {
 	(cd -- "$incoming" && sha256sum --check --quiet --strict -- "$SET_SUMS" >/dev/null 2>&1) || die 'a file in --out differs from the checked one'
 	cmp -s -- "$stage/$SET_DONE" "$incoming/$SET_DONE" || die "$SET_DONE in --out differs"
 	# the old set goes as a whole, its COMPLETE first; then the new files, COMPLETE last
+	old_going=1
 	for f in ${old_set[@]:+"$SET_DONE"} "${old_set[@]}"; do rm -f -- "$out/$f"; done
 	for f in "${names[@]}" "$SET_SUMS" "$SET_DONE"; do
 		published+=("$f")
@@ -162,6 +186,7 @@ publish() {
 	sync -- "$out"
 	incoming=''
 	published=()
+	old_going=0
 	rm -f -- "$out/$FAILED_LOG"
 	printf 'images in %s (they hold the ssh key: delete them after flashing); the set is listed in %s\n' "$out" "$SET_SUMS"
 }

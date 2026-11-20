@@ -15,7 +15,9 @@
 # xtrace refusals of K3, every check after the build (each leaves no image in --out).
 # Cases in imagebuilder-cases.sh: --out and publishing (full disk, signals, older sets), the lock
 # (replayed and changed feed lists), the login test, stale staging folders, and the planted
-# recipes that the cases must catch.
+# recipes that the cases must catch. Cases in imagebuilder-publish-cases.sh (third check): the
+# publish rules under SIGKILL and SIGTERM at each stage, the copy check, the lock on --out, and
+# what the set says about the login test.
 # Usage: tools/router/imagebuilder-selftest.sh IPKTOOL
 # Exit: 0 every case passed, 1 a case failed, 2 usage or environment.
 set -euo pipefail
@@ -30,7 +32,7 @@ unshare --map-auto --map-root-user true 2>/dev/null || { echo 'unshare --map-aut
 # never in the image (A3-R43, A3-R35): LTE modem modes, iPhone tethering, USB serial and
 # Ethernet adapters, the automounter, WireGuard (later)
 readonly NOT_IN_IMAGE='block-mount uqmi umbim kmod-usb-net-qmi-wwan kmod-usb-net-cdc-mbim usb-modeswitch kmod-usb-net-ipheth usbmuxd kmod-usb-serial kmod-usb-acm kmod-usb-net-asix kmod-usb-net-rtl8152 kmod-wireguard wireguard-tools'
-readonly SET_FILES='COMPLETE SHA256SUMS build.log openwrt-22.03.7-ath79-generic-tplink_tl-wr1043nd-v1-squashfs-factory.bin openwrt-22.03.7-ath79-generic-tplink_tl-wr1043nd-v1-squashfs-sysupgrade.bin openwrt-22.03.7-ath79-generic-tplink_tl-wr1043nd-v1.manifest'
+readonly SET_FILES='COMPLETE LOGIN-TEST SHA256SUMS build.log openwrt-22.03.7-ath79-generic-tplink_tl-wr1043nd-v1-squashfs-factory.bin openwrt-22.03.7-ath79-generic-tplink_tl-wr1043nd-v1-squashfs-sysupgrade.bin openwrt-22.03.7-ath79-generic-tplink_tl-wr1043nd-v1.manifest'
 
 T=$(mktemp -d)
 RECIPE="$T/rt/tools/router/imagebuilder.sh"
@@ -52,6 +54,8 @@ fail() {
 . "$HERE/imagebuilder-fakes.sh"
 # shellcheck source=tools/router/imagebuilder-cases.sh
 . "$HERE/imagebuilder-cases.sh"
+# shellcheck source=tools/router/imagebuilder-publish-cases.sh
+. "$HERE/imagebuilder-publish-cases.sh"
 
 # setup: archive, cache, the signed .ipk, the ssh test keys, the recipe copy, fake tools.
 setup() {
@@ -239,12 +243,12 @@ build_tree_checks() {
 		fail login-test-on-by-default "the login test got: $(tr '\n' ' ' <"$T/make.login" 2>/dev/null)"
 }
 
-# complete_set DIR: exactly the six files of a set, each as its SHA256SUMS states, COMPLETE naming
+# complete_set DIR: exactly the seven files of a set, each as its SHA256SUMS states, COMPLETE naming
 # that SHA256SUMS.
 complete_set() {
 	[ "$(names_in "$1")" = "$SET_FILES" ] || return 1
 	(cd -- "$1" && sha256sum --check --quiet --strict SHA256SUMS >/dev/null 2>&1) || return 1
-	[ "$(wc -l <"$1/SHA256SUMS")" -eq 4 ] &&
+	[ "$(wc -l <"$1/SHA256SUMS")" -eq 5 ] &&
 		[ "$(cat "$1/COMPLETE")" = "nmb image set complete, sha256sums $(sha256sum <"$1/SHA256SUMS" | cut -d' ' -f1)" ]
 }
 
@@ -384,11 +388,13 @@ case_inputs
 case_trace
 case_after_build
 case_out
+case_publish
 case_lock
 case_login
 case_signals
 case_stale
 case_plants
+case_publish_plants
 if [ "$failed" -ne 0 ]; then
 	echo 'imagebuilder-selftest: FAILED'
 	exit 1

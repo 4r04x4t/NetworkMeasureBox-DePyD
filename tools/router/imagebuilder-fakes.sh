@@ -2,7 +2,7 @@
 # The fakes of imagebuilder-selftest.sh (sourced by it; brief RT-1043a3 9.5.1): throw-away usign
 # keys, a synthetic TP-Link image, the fake ImageBuilder archive, the fake package cache with a
 # signed feed list, the copy of the recipe the cases run (with a recording stand-in for
-# key-login-test.sh), and the fake make, grep, ipktool, cp and mv. Uses the self-test's T, TSV,
+# key-login-test.sh), and the fake make, grep, ipktool, cp, mv, rm, mkdir, rmdir and cmp. Uses the self-test's T, TSV,
 # HERE and IPKTOOL_REAL; sets ibsum.
 set -euo pipefail
 
@@ -166,23 +166,57 @@ echo 'fake make done'
 EOF
 }
 
-# fake_hold TOOL: cp or mv that, with FAKE_HOLD=TOOL, stops at the factory image on its way into
-# --out (cp: after 100 bytes of it are in .incoming.*; mv: before the rename), writes its pid and
-# sleeps, so a case can signal the recipe in the middle of publishing and end the right process.
+# fake_hold TOOL: a TOOL that stops where FAKE_HOLD says, so a case can signal or kill the recipe
+# at a chosen point of publishing and end the right process. FAKE_HOLD is a list of specs
+# "TOOL|PATTERN|WHEN" (no blank inside): the first call of TOOL whose arguments match the shell
+# pattern *PATTERN* stops, once. WHEN: before (the call is made after the release), after (the
+# call is made, then it stops), half (cp: 100 bytes of the source are written and that is all).
+# Spec number N writes its pid to make.hold.N and make.pid and waits for make.release.N (a
+# minute at most). cp also has FAKE_CP (the copy of the sysupgrade image into .incoming is wrong
+# and cp says nothing: short = 100 bytes, flip = one byte changed), and cmp has FAKE_CMP_OUT (it
+# calls the COMPLETE in --out different from the staged one).
 fake_hold() {
 	local real
 	real=$(command -v "$1")
 	cat >"$T/bin/$1" <<EOF
 #!/usr/bin/env bash
-if [ "\${FAKE_HOLD:-}" = $1 ] && [ "\$#" -ge 2 ]; then
-	src=\${*: -2:1} dst=\${*: -1}
-	case "\$src \$dst" in
-	*/.incoming.*-squashfs-factory.bin*)
-		[ $1 = mv ] || head -c 100 -- "\$src" >"\$dst"
-		echo "\$\$" >"\$FAKE_DIR/make.pid"
-		exec sleep 60
+n=0
+for spec in \${FAKE_HOLD:-}; do
+	n=\$((n + 1))
+	IFS='|' read -r tool pat when <<<"\$spec"
+	[ "\$tool" = $1 ] || continue
+	# shellcheck disable=SC2254 # a pattern
+	case "\$*" in *\$pat*) ;; *) continue ;; esac
+	[ ! -e "\$FAKE_DIR/make.held.\$n" ] || continue
+	: >"\$FAKE_DIR/make.held.\$n"
+	rc=0 i=0
+	case "\$when" in
+	after) $real "\$@" || rc=\$? ;;
+	half) head -c 100 -- "\${*: -2:1}" >"\${*: -1}" ;;
+	esac
+	echo "\$\$" >"\$FAKE_DIR/make.hold.\$n"
+	echo "\$\$" >"\$FAKE_DIR/make.pid"
+	until [ -e "\$FAKE_DIR/make.release.\$n" ] || [ "\$i" -ge 1200 ]; do
+		sleep 0.05
+		i=\$((i + 1))
+	done
+	[ "\$when" = before ] || exit "\$rc"
+	break
+done
+if [ $1 = cp ] && [ -n "\${FAKE_CP:-}" ]; then
+	case "\$*" in
+	*/.incoming.*-squashfs-sysupgrade.bin)
+		if [ "\$FAKE_CP" = short ]; then
+			head -c 100 -- "\${*: -2:1}" >"\${*: -1}"
+		else
+			$real "\$@" && printf X | dd of="\${*: -1}" bs=1 seek=10 conv=notrunc status=none
+		fi
+		exit 0
 		;;
 	esac
+fi
+if [ $1 = cmp ] && [ -n "\${FAKE_CMP_OUT:-}" ]; then
+	case "\${*: -1}" in */.incoming.*) ;; */COMPLETE) exit 1 ;; esac
 fi
 exec $real "\$@"
 EOF
@@ -190,8 +224,8 @@ EOF
 
 fake_tools() {
 	fake_make
-	fake_hold cp
-	fake_hold mv
+	local t
+	for t in cp mv rm mkdir rmdir cmp; do fake_hold "$t"; done
 	cat >"$T/bin/grep" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >>"$FAKE_DIR/argv.log"
@@ -208,7 +242,7 @@ if [ "\$1" = check ] && [ -n "\${FAKE_SWAP:-}" ]; then
 fi
 exec "$IPKTOOL_REAL" "\$@"
 EOF
-	chmod 0755 -- "$T/bin/make" "$T/bin/grep" "$T/bin/ipktool" "$T/bin/cp" "$T/bin/mv"
+	chmod 0755 -- "$T/bin/make" "$T/bin/grep" "$T/bin/ipktool" "$T/bin/cp" "$T/bin/mv" "$T/bin/rm" "$T/bin/mkdir" "$T/bin/rmdir" "$T/bin/cmp"
 	tplink_image "$T/image.bin" 00200000
 	# 0x22BE18 + 0x4A0000 ends in the block that leaves 15 erase blocks: under 1 MiB of overlay
 	tplink_image "$T/image-big.bin" 004a0000

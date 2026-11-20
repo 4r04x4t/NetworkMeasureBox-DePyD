@@ -15,7 +15,10 @@
 #   --ib-archive/--ib-sha256  the ImageBuilder archive and the SHA-256 recorded when it was fetched
 #   --out             0700 folder outside the worktree for the images (they hold the ssh key, K1c);
 #                     empty, or holding one complete set of an earlier run, which is replaced as
-#                     a whole (imagebuilder-out.sh)
+#                     a whole; locked for the run: a second run into it ends with exit 2
+#                     (imagebuilder-out.sh). The set: two images, the manifest, build.log,
+#                     LOGIN-TEST ("LOGIN-TEST: passed (steps 1-4)", "passed (real login)" or
+#                     "skipped"), SHA256SUMS over these five, and COMPLETE
 #   --ssh-key         the owner's ssh PUBLIC key (default ~/.ssh/id_ed25519.pub, owner decision
 #                     2026-11-19); read only by `ipktool pubkey`, never printed, never in argv.
 #                     Only ssh-ed25519 and ssh-rsa of 3072 to 8192 bits: the image's dropbear
@@ -25,7 +28,8 @@
 #   --login-identity  the owner's PRIVATE key file, given to the login test (key-login-test.sh),
 #                     where ssh alone reads it: a real login into the built image's dropbear
 #   --no-login-test   skip the login test, which is on by default (key-login-test.sh says what it
-#                     proves): the images then carry no proof that their dropbear takes the key
+#                     proves): the images then carry no proof that their dropbear takes the key;
+#                     the set's file LOGIN-TEST says "skipped", and a WARNING is the run's last line
 #   --update-lock     write a new image-packages.lock into --out (which must be empty) instead of
 #                     an image set, for review (imagebuilder-lock.sh); never done by a normal run
 # Environment: NMB_IPKTOOL (ipktool binary; default: built from this tree into the staging folder).
@@ -358,12 +362,17 @@ check_dropbear() {
 login_check() {
 	cmp -s -- "$stage/files/etc/dropbear/authorized_keys" "$rootfs/etc/dropbear/authorized_keys" ||
 		die 'the built root file system does not hold the staged authorized_keys'
-	if [ "$login_test" -eq 0 ]; then
-		printf 'WARNING: --no-login-test: nothing has shown that the dropbear of this image takes the key\n'
-		return 0
-	fi
+	login_result=skipped
+	[ "$login_test" -eq 1 ] || return 0
 	"$LOGIN_TEST" --rootfs "$rootfs" --ipktool "$IPKTOOL" ${login_identity:+--identity "$login_identity"} ||
 		die 'the login test failed: this image would lock its owner out; nothing was written to --out'
+	login_result='passed (steps 1-4)'
+	[ -z "$login_identity" ] || login_result='passed (real login)'
+}
+
+# no_login_warning: the last line of a run with --no-login-test (the set says it too: LOGIN-TEST).
+no_login_warning() {
+	[ "$login_test" -eq 1 ] || printf 'WARNING: --no-login-test: nothing has shown that the dropbear of this image takes the key\n'
 }
 
 main() {
@@ -388,10 +397,12 @@ main() {
 	login_check
 	if [ "$update_lock" -eq 1 ]; then
 		write_lock
+		no_login_warning
 		return 0
 	fi
 	check_lock
 	publish
+	no_login_warning
 }
 
 main "$@"

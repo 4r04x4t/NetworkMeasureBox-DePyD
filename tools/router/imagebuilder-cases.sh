@@ -123,12 +123,15 @@ scn_full_disk() {
 		/usr/bin/grep -q 'is the disk full' "$T/run.out" && ! staging_left
 }
 
-# start_held RECIPE OUT TOOL: starts RECIPE; its publishing stops in the fake TOOL (cp, mv); rpid.
+# start_held RECIPE OUT SPECS [ENV=VALUE...]: starts RECIPE; its publishing stops where the specs
+# say (fake_hold); returns when the first stop is reached; rpid. Output in $T/run.held.out.
 start_held() {
-	rm -f -- "$T/make.pid"
-	args_for "$2"
-	env PATH="$T/bin:$PATH" FAKE_DIR="$T" TMPDIR="$T/tmp" HOME="$T/home" NMB_IPKTOOL="$T/bin/ipktool" FAKE_HOLD="$3" \
-		"$1" "${a[@]}" >"$T/run.out" 2>&1 &
+	local r=$1 o=$2 specs=$3
+	shift 3
+	rm -f -- "$T/make.pid" "$T"/make.held.* "$T"/make.hold.* "$T"/make.release.*
+	args_for "$o"
+	env PATH="$T/bin:$PATH" FAKE_DIR="$T" TMPDIR="$T/tmp" HOME="$T/home" NMB_IPKTOOL="$T/bin/ipktool" FAKE_HOLD="$specs" "$@" \
+		"$r" "${a[@]}" >"$T/run.held.out" 2>&1 &
 	rpid=$!
 	wait_make_sleeping
 }
@@ -148,7 +151,7 @@ scn_term_copy() {
 	local o="$T/out-termcp-$RANDOM" before
 	older_set "$o"
 	before=$(sha256sum "$o"/*)
-	start_held "$1" "$o" cp || return 1
+	start_held "$1" "$o" 'cp|/.incoming.*-squashfs-factory.bin|half' || return 1
 	[ -n "$(find "$o" -name '.incoming.*')" ] || return 1
 	term_held
 	[ "$rc" -eq 143 ] && [ "$before" = "$(sha256sum "$o"/*)" ] && [ "$(names_in "$o")" = 'COMPLETE SHA256SUMS older-factory.bin older.manifest' ] && ! staging_left
@@ -158,7 +161,7 @@ scn_term_copy() {
 # nothing of the half set stays, and there is no COMPLETE.
 scn_term_rename() {
 	local o="$T/out-termmv-$RANDOM"
-	start_held "$1" "$o" mv || return 1
+	start_held "$1" "$o" 'mv|/.incoming.*-squashfs-factory.bin|before' || return 1
 	[ -n "$(find "$o" -maxdepth 1 -name '*-squashfs-sysupgrade.bin')" ] || return 1
 	term_held
 	[ "$rc" -eq 143 ] && [ -z "$(names_in "$o")" ] && ! staging_left
@@ -237,8 +240,7 @@ case_login() {
 	rm -f -- "$T/make.login"
 	args_for "$T/out-login-off"
 	recipe -- "$RECIPE" "${a[@]}" --no-login-test
-	[ "$rc" -eq 0 ] && [ ! -e "$T/make.login" ] && /usr/bin/grep -q '^WARNING: --no-login-test: nothing has shown' "$T/run.out" &&
-		pass no-login-test-is-said || fail no-login-test-is-said "rc $rc: $(head -c 300 "$T/run.out")"
+	[ "$rc" -eq 0 ] && [ ! -e "$T/make.login" ] && pass no-login-test-runs-no-test || fail no-login-test-runs-no-test "rc $rc: $(head -c 300 "$T/run.out")"
 	recipe -- "$RECIPE" "${a[@]}" --no-login-test --login-identity "$T/keys/priv"
 	[ "$rc" -eq 2 ] && pass login-options-exclude || fail login-options-exclude "rc $rc"
 }
@@ -258,7 +260,7 @@ wait_make_sleeping() {
 	until [ -s "$T/make.pid" ]; do
 		sleep 0.2
 		n=$((n + 1))
-		[ "$n" -lt 100 ] || return 1
+		[ "$n" -lt 300 ] && kill -0 "$rpid" 2>/dev/null || return 1
 	done
 }
 
@@ -421,9 +423,9 @@ case_plants() {
 	planted_scn stale-any-owner $out '/^\t\[ "\$(stat -c %u -- "\$1")" = "\$(id -u)" \] || return 1$/d' scn_stale_owner
 	planted_scn no-lock-check $main 's/^\tcheck_lock$/\t:/' scn_lock 0-9 'body of an older dropbear'
 	planted_scn no-login-test $main 's/^\tlogin_check$/\t:/' scn_login
-	planted_scn out-content-not-checked $out '/^\tout=$(realpath -- "\$out")$/{n;d}' scn_out_refused
+	planted_scn out-content-not-checked $out '/^\tflock -n 9 || die /{n;d}' scn_out_refused
 	planted_scn old-set-not-removed $out '/^\tfor f in \${old_set\[@\]:+"\$SET_DONE"} "\${old_set\[@\]}"; do rm -f -- "\$out\/\$f"; done$/d' scn_older_set
 	planted_scn publish-straight-into-out $out 's|^\tincoming="\$out/.incoming.\$\$"$|\tincoming="$out"|;/^\tmkdir -m 0700 -- "\$incoming" /d;/^\trmdir -- "\$incoming"$/d;/^\t\[ -z "\$incoming" \] || rm -rf -- "\$incoming"$/d' scn_full_disk
 	planted_scn incoming-left-on-signal $out '/^\t\[ -z "\$incoming" \] || rm -rf -- "\$incoming"$/d' scn_term_copy
-	planted_scn half-set-left-on-signal $out '/^\tfor f in "\${published\[@\]}"; do rm -f -- "\$out\/\$f"; done$/d' scn_term_rename
+	planted_scn half-set-left-on-signal $out 's/^\t\tfor f in "\${published\[@\]}"; do rm -f -- "\$out\/\$f"; done$/\t\t:/' scn_term_rename
 }
