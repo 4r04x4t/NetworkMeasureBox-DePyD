@@ -581,6 +581,229 @@ RSA blob of 8200 bits is still loaded; one of 16384 bits is answered with `PK_OK
 - No boot: `lanfix` beside `lan` under netifd, failsafe with the key, the stop note under procd's hotplug, are
   not run on a device (RT-1043f).
 
+## Part RT-1043a3-3, narrow round of 2026-11-20 (after the third independent check)
+
+Nothing was flashed; no router was touched. Only the findings of the third check were changed (M1, M2, M3 and
+the minor ones named below). The reason for every rule here is the same: this unit has no recovery way, and its
+owner logs in by ssh key over the LAN ports only.
+
+### M3 The first boot: a fixed address on the LAN at every moment
+
+`90-nmb-identity` is turned round. One rule orders it: the stock address (192.168.1.1 on `lan`) is taken away
+only after `lanfix` (192.168.243.1/24 on the LAN bridge) is in flash, read back from flash and let in by the
+firewall, in the same run.
+
+1. **Markers, one read.** `uci -q show system` once; it must succeed and show a `system` section, otherwise
+   the script ends with 1 and changes nothing (m4: a marker that cannot be read is not "not set"; an
+   unparsable `/etc/config/system` therefore changes nothing and keeps the script). With both markers set the
+   script ends there: that one read is its only uci call, so the owner's later settings (hostname, metric,
+   another `lanfix` address, `lan`) are never written again.
+2. **`lanfix` first.** One batch sets the interface and commits `network`; it is read back, value by value,
+   and only when no change of that file still waits in `/tmp/.uci` (so what is read is what the file in flash
+   holds; `uci batch` itself reports no failing line: measured, exit 0 with a line that failed). Then the entry
+   in the firewall's `lan` zone, one batch with its commit, read back. Only after both the marker
+   `system.nmb.lanfix` is written (m5), committed and read back.
+3. **Identity second, the stock address last.** Before anything: `lanfix` is read again from flash (static,
+   an address, a device) and must be in the `lan` zone. Then `mob` and `wwan` (added, nothing removed), the
+   `wan` zone entries, each read back; then the one batch that makes `lan` a DHCP client and deletes the stock
+   address, read back; last the hostname and the marker `system.nmb.identity` in one commit of `system`, read
+   back (m6: the marker is written only after every step before it was read back).
+4. **Nothing is deleted but the stock address**, and no step is undone: every state a failure can leave is a
+   state in which the next boot can simply go on (each batch sets whole values again). `uci revert` is not
+   used: it would throw away what other first-boot scripts of the same boot left waiting.
+5. **Any failure ends the script with status 1**; `/etc/uci-defaults` keeps a failed script and the next boot
+   runs it again.
+
+The bridge's name, in this order: `network.lan.device`; a device section named `br-lan` (the stock bridge);
+the `lan` device of `/etc/board.json` (`eth0.1` on this board). With one of the last two (a guessed name)
+`lanfix` is set on it and let in, but nothing is marked, `lan` is **not** switched to DHCP and the script stays:
+the stock address is left in place and the next boot tries again. Without any name nothing is changed at all.
+
+The finding's fallback order is read strictly here: a guessed name is good enough to add an address, not good
+enough to take one away or to call the job done.
+
+Measured with the uci of the 22.03.7 rootfs (under qemu-mips), before the script was written:
+`uci batch` ends with 0 though a line in it failed (so every batch is read back); `uci show`, `get`, `set` and
+`commit` all fail on a file with a parse error (so the first read tells "cannot be read" from "not set");
+`uci set system.nmb=nmb` on an existing section keeps its options; `uci -P <other folder>` does **not** hide
+the changes that wait in `/tmp/.uci` (so "read back from flash" is: the file `/tmp/.uci/<config>` is empty,
+then `uci show`).
+
+`/etc/board.json` in the self-test is no longer a hand-written fixture: it is written by the image's own
+`/bin/board_detect` and `/etc/board.d/02_network` (22.03.7 ath79 rootfs, under qemu-mips) for the board name
+`tplink,tl-wr1043nd-v1`, which the test gives it in `/tmp/sysinfo/board_name` (on the device the kernel's device
+tree gives that name). It has `switch0` with ports 1-4 `lan`, 0 `wan`, 5 the CPU, and
+`network.lan.device = eth0.1`, `network.wan.device = eth0.2`. No flash here, so it carries no MAC addresses; the
+real file was never read from a device.
+
+### M1 The login test asks the image's own init script
+
+`key-login-test.sh` no longer reads three options with `sed`. It sources the image's `/etc/init.d/dropbear` in
+the image's shell (the file only defines functions), replaces procd's calls by ones that print what they are
+given, and runs the script's own `dropbear_instance` for each section through the script's own
+`validate_section_dropbear` (the image's `validate_data`), with `BOOT=1` as at boot. What comes out is the
+argument list the device would start dropbear with. For the NMB config:
+`/usr/sbin/dropbear -F -P /var/run/dropbear.1.pid -s -g -b /etc/banner.ssh -p 22 -K 300 -T 3`.
+Every argument is either passed on to the test's dropbear (`-F -s -g -a -b -I -K -T -W`), checked and replaced
+by the test's own (`-p`: must be `22`; `-P`, `-r`), or fails the test (`-w`, and any argument the test does
+not know). Step 0 of the test fails, each with its own line, on: `enable '0'`, `RootLogin '0'`, a `Port` other
+than 22, any `Interface`, a config the init script's validation refuses (a value of the wrong type, a
+`BannerFile` that does not exist: the device would then start no dropbear), more or less than one section, and
+no instance at boot.
+
+Choice to be confirmed: **every `Interface` is refused.** The image sets none. With `Interface` the init script
+starts nothing at boot and waits for that interface's trigger, and dropbear answers on that interface's
+addresses alone (`lan` on DHCP without a server would mean no ssh by cable). Whether that comes up right can
+only be seen on a device, so the test does not pass what it cannot show.
+
+Not taken from the init script: its `start_service` wrapper (two lines: host key generation, then
+`config_foreach validate_section_dropbear dropbear dropbear_instance`); the test calls that last line itself
+with a callback that prints the validated options first. procd itself (that it starts the instance) stays
+unproven on the PC, as before.
+
+m9: the work folder `nmb-login.XXXXXXXX` is locked on the folder itself for the whole run (everything the test
+starts inherits the lock) and carries the marker `.nmb-login-test-folder`. The outer part runs the inner part
+in the background and waits, so a signal is seen at once: it sends TERM to the inner part (which stops its
+client, agent and dropbear), waits for its end, and removes the folder only when its lock is free. A later run
+removes folders that killed runs left, by the rules of the recipe's staging folders (exact name, a folder and
+no link, this user, the marker text, nobody holds the lock).
+
+### M2 Publishing
+
+- **m1 lock.** `--out` is locked for the whole run (`flock` on the folder itself: no lock file lies in it, so
+  the content check needs no exception). A second run into the same folder ends with exit 2 before it builds.
+- **m2 a finished set stays.** Once `COMPLETE` is renamed into place the set is finished: a signal after that
+  removes nothing of it (the run still ends with 143). Before that point the run takes back what it renamed,
+  `COMPLETE` first. Found while testing: the clean-up runs twice after a signal (signal trap, then EXIT trap),
+  and the second pass no longer has the staged `COMPLETE` to compare with; it decides once now.
+- **m3 SIGTERM during the removal of the old set.** Chosen: the run finishes the removal, so the folder ends
+  **empty** and the next run takes it. Why this and not a next run that cleans a set without `COMPLETE` by
+  the names of its files: the run that removes the rest has itself checked, under the lock, that the folder
+  held exactly one complete set of the recipe and which files that were; a later run would have to trust file
+  names in a folder that anybody may have used in between. The earlier notes said that only a SIGKILL needs the
+  owner to empty the folder: that is true now (it was not for a SIGTERM in that window). After a SIGKILL the
+  folder is refused as before.
+- **m7 the set says what the login test showed.** New file `LOGIN-TEST` in the set, listed in `SHA256SUMS`
+  (five files now): one line, `LOGIN-TEST: passed (steps 1-4)`, `LOGIN-TEST: passed (real login)` or
+  `LOGIN-TEST: skipped`. With `--no-login-test` the WARNING is the last line of the run. **For flashcheck
+  (another package, not changed here): it should read this line and refuse or warn on `skipped`.**
+- The rule the new cases check at every step: whenever `COMPLETE` lies in `--out`, `SHA256SUMS` is beside it,
+  `COMPLETE` names it, and every listed file is there and equal.
+
+### Tests of this round, and the plant each one was seen to catch
+
+"Plant" is a copy of the script with one rule changed, made by the self-test itself in its temporary folder at
+every run; the case named beside it must fail with the plant (a plant that changes nothing or no longer parses
+fails the self-test). Scenarios of the recipe (`scn_*`) and of the login test take the script to run.
+
+First boot (`firstboot-cases.sh`, run by `hotplug-selftest.sh` under the image's own uci):
+
+| Finding | Case | Plant | What the case shows with the plant |
+| :--- | :--- | :--- | :--- |
+| M3 order | `no-lan-device-stock-bridge`, `no-lan-device-board-json`, `no-lan-device-no-name-changes-nothing` (three boots without `network.lan.device`; then with it); `walk-first-boot-half` | `stock-address-first` (the stock address is removed before `lanfix`, the old order) | all four fail: no fixed address is left |
+| M3 guessed name | the same `no-lan-device-*` cases | `guessed-name-marked` | the two fallback cases fail: `lan` went to DHCP on a guess |
+| M3 gate | `stock-address-kept-without-lanfix` (`lanfix` gone, without an address, or outside the `lan` zone while the identity part is still to do) | `no-gate` | fails: the stock address is removed |
+| M3 walk | `walk-first-boot-fail`, `-silent` (every uci call of a first boot, by number), `-half`, `-nocommit` (every batch); `walk-identity-marker-only`; after each failing boot: a fixed address on the LAN, the script kept unless all is done; the next boot converges | `stock-address-first` (above) | `walk-first-boot-half` fails |
+| M3 owner | `walk-owner-settings-fail`, `-silent` (both markers set, the owner's `lan`, metric, `lanfix` address and hostname), `second-run-changes-nothing` (and exactly one uci call) | `guard-removed` | `second-run-changes-nothing` and `walk-owner-settings-fail` fail |
+| m4 | `unparsable-system-first-boot-changes-nothing`, `unparsable-system-owner-settings-kept` | `unreadable-is-unset` | both fail, and `walk-owner-settings-silent` |
+| m5 | `lanfix-not-marked-without-zone-entry` (the firewall batch fails) | `zone-not-checked` | fails: the marker is set |
+| m6 | `identity-not-marked-when-its-batch-fails` (the `lan` batch does nothing and reports success) | `lan-batch-not-checked` | fails: the marker is set, `lan` is still static |
+| m10c | `lanfix-half-written-not-accepted` (the first half of the `lanfix` batch only: no address, no commit) | `no-read-back` | fails: `lanfix` is marked without an address |
+
+Each plant must fail exactly the cases named for it, no other (`planted_firstboot`).
+
+Login test (`key-login-selftest.sh`, `key-login-cases.sh`, against the 22.03.7 dropbear and init script):
+
+| Finding | Case | Plant | What the case shows with the plant |
+| :--- | :--- | :--- | :--- |
+| M1 | `dropbear-disabled-refused`, `root-login-off-refused`, `other-port-refused`, `interface-set-refused` | `fixed-flags` (the old fixed arguments `-F -E -s -g -b`) | the plant passes each of the four images (`plant-fixed-flags-passes-*`: exit 0) |
+| M1 | `banner-file-missing-refused`, `option-value-not-valid-refused`, `second-section-refused`, `init-script-arguments-passed-on` | the same route | (no plant of their own) |
+| m10a | `control-step-sees-an-accepted-key` (the made-up key of step 4 is made the staged key) | `control-step-blind` | the plant passes (exit 0) |
+| m10b | `fingerprint-compared-in-step-2` (the fingerprint asked for is another key's) | `no-fingerprint-compare` | step 2 passes with the plant; the run then fails in step 3, the second guard |
+| m9 | `stale-work-folders-only-the-tests-own`, `stale-work-folder-other-user-kept` | `work-lock-ignored`, `work-no-marker-rule`, `work-any-name`, `work-any-owner` | the held, unmarked, misnamed or foreign folder is removed |
+| m9 | `sigterm-ends-the-inner-part-then-removes-the-folder` (the client is held; the processes inside the copy are found by their root folder) | `term-leaves-inner` | the inner part lives on, the folder stays |
+| m9 | `stale-work-folder-after-sigkill` (kept while the inner part lives, removed by the first run after) | covered by `work-lock-ignored` | |
+
+Recipe (`imagebuilder-selftest.sh`, `imagebuilder-publish-cases.sh`):
+
+| Finding | Case | Plant | What the case shows with the plant |
+| :--- | :--- | :--- | :--- |
+| M2 a | `copy-into-incoming-verified-by-size-and-sha256` (a fake `cp` writes 100 bytes, or changes one byte, and reports success) | `copy-size-not-checked`, `copy-hash-not-checked` | without the size rule the short copy is stopped by the hash rule only (another message); without the hash rule the changed image is published, exit 0 |
+| M2 b, c | `sigkill-at-each-publish-step-complete-never-over-a-broken-set` (13 steps: before and after the removal of the old `COMPLETE`, after each other removal, after each rename, before the last; SIGKILL at each) | `complete-renamed-first`, `old-complete-removed-last` | `COMPLETE` over a set with one image only; the old `COMPLETE` alone over nothing |
+| m2 | `sigterm-after-the-last-rename-keeps-the-set` | `finished-set-removed-on-signal` | the folder is empty |
+| m2 | `cleanup-removes-complete-first` (only reachable with a fake `cmp` that calls the finished set unfinished: then SIGTERM, the run stopped after its first removal, SIGKILL) | `cleanup-complete-not-first` | `COMPLETE` stands over a set without the sysupgrade image |
+| m3 | `sigterm-during-old-set-removal-ends-empty` (and the next run succeeds) | `old-rest-left-on-signal` | `older.manifest` is left without `COMPLETE` |
+| m1 | `second-run-into-the-same-out-refused` (run A stopped before it makes `.incoming`; run B: exit 2, no build; A finishes) | `out-not-locked` | B builds and publishes, exit 0 |
+| m7 | `login-test-recorded-in-the-set` (three runs: the three texts; the file is in `SHA256SUMS`; WARNING last) | `login-result-always-passed`, `no-login-warning-not-last`, `login-line-outside-the-sums` | `skipped` is not written; the WARNING is not the last line; the file is missing |
+
+Two plants of the earlier rounds no longer matched a line and were repaired (`out-content-not-checked`,
+`half-set-left-on-signal`); the self-test had reported both as failures, as it must.
+
+
+### Where each check ran
+
+All on the PC (x86-64, WSL2 kernel 6.18, 4 cores), 2026-11-20; MIPS code of the 22.03.7 ath79 root file system
+through the PC's qemu-mips binfmt entry, in a chroot inside a user namespace. Nothing ran on a router.
+
+| Check | Cases | Runs and result |
+| :--- | :--- | :--- |
+| `imagebuilder-selftest.sh` (fake ImageBuilder and make) | 120 lines: 84 cases, 36 plants (11 new) | twice, both exit 0: 7 min 15 s and 6 min 26 s, each time beside the two other self-tests and the other agents' builds (load average 4 to 6) |
+| `key-login-selftest.sh` (the rootfs's dropbear and init script) | 39 lines: 27 cases, 12 plants (was 14 and 1) | twice, both exit 0: 2 min 44 s and 2 min 14 s, under the same load |
+| `hotplug-selftest.sh` (data stick, then first boot) | 74 lines: 45 data stick (unchanged), 21 first-boot cases, 8 first-boot plants (was 6 and 2) | twice, both exit 0: 18 min 16 s beside the two other self-tests, and 23 min 2 s without them but with the other agents' builds (load average 3 to 7; no run on a quiet PC). An earlier run of this round failed, rightly, at the plant `guessed-name-marked`: the third sub-case of `no-lan-device` started from what the second had left and failed with it; it now starts from the stock configuration |
+| real offline build with a real login | see the trial build below | exit 0, 74 s |
+| the full gate | | run once after the commits of this round; its result is in the round's report, not here |
+
+The first boot makes 23 uci calls (7 of them batches); with both markers set it makes 1. The walks boot the
+script about 170 times, and every tool the cases start is a MIPS program under emulation: the first-boot part
+with its plants took 10 to 15 minutes on the loaded PC.
+
+### Trial build of this round (2026-11-20, throw-away key, not for flashing)
+
+Inputs: the ImageBuilder archive (SHA-256 fba44e8d...fc2d) and the same folder as `dl/` cache as before; the
+nmbd `.ipk` `0.0.0~20261120130302.g054c46d2a521` (683,837 B, sha256 abaa7a5d...c331: the package the third check
+had built at `054c46d` with `build.sh --no-test`, its manifest signed with a throw-away usign key; nmbd itself is
+not changed by this round); a throw-away Ed25519 ssh key pair made for this build in the scratch folder.
+`--offline --login-identity <the throw-away private key>`, 74 s, exit 0. The run replaced the set of a first
+trial (the same inputs, before the last change of the identity script) as a whole.
+
+| Item | Value |
+| :--- | ---: |
+| sysupgrade | 5,374,781 B, sha256 3ec320b7491364cbd189dd606a3a0507400c5cfdd3be3cd48a5d889171af3bdf |
+| factory | 8,126,464 B, sha256 6ccdd3de94985da9216ed5383143c63df66eaa00692c9a92ee0319be1bf304b0 |
+| manifest | 104 packages, sha256 7423ffa9370275db8b6f2f261d720b72e3a179372a207278ffbc8cea9027ea45; equal to the lock (the recipe's line `lock: 104 packages, each with the version and the SHA-256 of image-packages.lock`; names and versions compared once more by hand) |
+| `LOGIN-TEST` | `LOGIN-TEST: passed (real login)`, 32 B, listed in `SHA256SUMS` |
+| set | `SHA256SUMS` (5 files, sha256 4cb38dd7...18cb, `sha256sum -c`: all OK) and `COMPLETE`; all files 0600 in the 0700 folder |
+| squashfs | 3,042,185 B at 0x22BE18 (rootfs end 5,319,073; it was 5,317,933 in the last round: the identity script grew) |
+| rounded end / fw_length | 0x520000 / 0x7C0000 |
+| overlay estimate | 2,752,512 B = 42 erase blocks of 64 KiB, unchanged (upper bound) |
+
+The login test's lines in that run: step 0 (`the image's init script starts one dropbear at boot: port 22, every
+address, root allowed`: the init script and `validate_data` of the root file system the ImageBuilder had just
+made), steps 1 to 4, and 5 (`a real login as root with the private key of --identity succeeded`).
+Checked in the squashfs unpacked from the sysupgrade image (`unsquashfs`, nothing of it run): the identity
+script equals the tree's; `authorized_keys` is the throw-away key's type and body, 0600 in a 0700 folder; the
+dropbear config equals the tree's. The key body was not in the run's output, `build.log`, the other files of
+the set, or any command line or environment of a process while the build ran (`/proc` read every 20 ms, 2,536
+rounds, 0 hits), and not in `tools/` or `docs/`. The ImageBuilder folder was unchanged (path, size, time and
+mode of every entry, before and after). No staging folder and no `nmb-login.*` folder was left.
+Not done in this round: flashcheck on the new images (another package; the images' structure is as before).
+
+### Known limits, not changed in this round
+
+- m8: `--out link/` (a link with a trailing slash) is followed; the folder it points to is what is checked
+  (mode, owner, outside the worktree) and written.
+- `NMB_BUILD_TIME` in `/etc/nmb_release` is the build's clock: two builds of the same inputs differ in it.
+- `uci` commits by writing a new file and renaming it; a power cut inside one commit is the kernel's and the
+  flash file system's matter and is not walked here. The walks fail whole uci calls (and halves of batches),
+  not single lines inside libuci.
+- The identity part is not started when `lanfix` is marked but no longer there (the owner removed it before the
+  identity part ever ran): the script then stays and tries at every boot. Only a failed first boot followed by
+  that removal gets there.
+- A passphrase for `--login-identity` is asked by `ssh` on the terminal; `ssh` runs under `timeout`, which the
+  test starts without `--foreground` (as before this round). Not tried with a passphrase-protected key here.
+- Everything only a device can show: `lanfix` beside `lan` under netifd, the `eth0.1` fallback, procd starting
+  dropbear, failsafe with the key (RT-1043f).
+
 ## Part RT-1043a3-2, narrow round after the verify (2026-11-20)
 
 Verifier findings M1, M2, M3, M5 and the owner's decision B. M4 and M6 are not part of it.
