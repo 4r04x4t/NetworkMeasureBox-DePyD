@@ -101,6 +101,50 @@ func TestIdempotent(t *testing.T) {
 	}
 }
 
+// besideCase is a match that stands right beside another match: its detector looks at the byte
+// beside it, and that byte is replaced with the neighbour.
+type besideCase struct {
+	name string
+	text string
+	gone string // text the first pass must mask in profile llm ("" where no single value is named)
+}
+
+func besideCases(needle, spaced string) []besideCase {
+	shape := "AK" + "IA" + strings.Repeat("0", 16)
+	return []besideCase{
+		{"MAC before a needle", docMAC(1) + needle, docMAC(1)[9:]}, // the gate's finding c7e711cbb4996de0
+		{"local MAC before a needle", "02:00:00:00:00:01" + needle, "02:00:00:00:00:01"},
+		{"dotted MAC before a needle", docMACDotted(2) + needle, docMACDotted(2)},
+		{"EUI-64 address before a needle", docEUI(linkLocal(), 3) + needle, "fe00:5303"},
+		{"MAC before a token shape", "x " + docMAC(4) + "/" + shape + " y", ""},
+		{"token shape after a needle", needle + shape, shape},
+		{"personal pair after a needle", needle + "user=bob-q7", "bob-q7"},
+		{"pair value around a needle with a space", "password=aa" + spaced + "bb-q7 tail", "bb-q7"},
+		{"bot token after a needle", needle + "12345678:" + strings.Repeat("a", 35), strings.Repeat("a", 35)},
+	}
+}
+
+// T-33, FZ-01 (C-04b-1): a match right beside another match is masked by the first pass, so a
+// second pass changes nothing; any split gives the same output.
+func TestIdempotentBesideSpan(t *testing.T) {
+	needle, spaced := host.Secrets(t).New(), "zq xw"
+	n := redact.Needles{{Key: "s", Value: needle, Kind: redact.KindSecret}, {Key: "p", Value: spaced, Kind: redact.KindSecret}}
+	for _, c := range besideCases(needle, spaced) {
+		for _, p := range allProfiles() {
+			s := build(t, p, n)
+			once := s.Scrub(nil, []byte(c.text))
+			if twice := s.Scrub(nil, once); !bytes.Equal(once, twice) {
+				t.Errorf("%s, profile %s: not idempotent:\n%q\n%q", c.name, p, once, twice)
+			}
+			if p == redact.ProfileLLM && c.gone != "" && bytes.Contains(once, []byte(c.gone)) {
+				t.Errorf("%s: the first pass left the neighbour: %q", c.name, once)
+			}
+			redacttest.NoLeak(t, once, n[:1], redacttest.MinPart)
+			checkSplits(t, s, []byte(c.text))
+		}
+	}
+}
+
 // T-10: no allocation for Writer.Write and Scrub with room in dst, on text without and with
 // matches; no regexp import outside the tests.
 func TestNoAllocations(t *testing.T) {
@@ -170,7 +214,8 @@ func fuzzSeeds(f *testing.F) {
 	f.Add([]byte(bundleText(600, "test-token-bcdfghjkmnpqrstv")))
 	f.Add([]byte("a@example.com x test-token-bcdfghjkmnpqrstv zqxw GRÜSSE grüße\n" + pemBlock("EC PRIVATE KEY", "x")))
 	f.Add([]byte("\xff\xfe test-tok\x00en-bcdfghjkmnpqrstv \xe2\x82"))
-	f.Add([]byte("000000000token." + strings.Repeat("00:", 5) + "01")) // gate round 2: a pair over a MAC pseudonym
+	f.Add([]byte("000000000token." + strings.Repeat("00:", 5) + "01"))        // gate round 2: a pair over a MAC pseudonym
+	f.Add([]byte(strings.Repeat("00:", 5) + "01test-token-bcdfghjkmnpqrstv")) // C-04b-1: a MAC right before a needle
 }
 
 // FZ-01: no planted needle of 4 or more bytes in the output; no e-mail address; idempotent.

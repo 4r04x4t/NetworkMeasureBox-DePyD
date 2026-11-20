@@ -19,6 +19,7 @@ type stream struct {
 	s       *Scrubber
 	profile Profile
 	spans   []span
+	virt    []byte // rescan's copy of the region
 	macs    *macTable
 	discard []byte // the label of the open block in discard mode
 	tail    bool   // a match ran up to a cut: drop to the end of its token (fails closed)
@@ -179,19 +180,25 @@ func isSeparator(c byte) bool {
 
 // find collects the merged spans of region r; lineStart says whether r starts a line.
 func (e *stream) find(r []byte, lineStart bool) {
-	e.spans = e.spans[:0]
-	set, p := e.s.set, e.profile
-	e.spans = findExact(e.spans, r, set.exact, p)
-	e.spans = findFolded(e.spans, r, set.fold, p)
-	e.spans = findStructural(e.spans, r, lineStart)
-	if p.treats(KindMAC) == pseudonym {
-		e.spans = findMACs(e.spans, r)
-	}
-	if len(set.addrs) > 0 || p.treats(KindMAC) == pseudonym {
-		e.spans = findAddrs(e.spans, r, set.addrs, p)
-	}
+	e.spans = e.detect(e.spans[:0], r, lineStart)
 	e.spans = dropProtected(e.spans, r)
 	e.spans = merge(e.spans)
+	e.rescan(r, lineStart)
+}
+
+// detect appends the matches of every rule in text r.
+func (e *stream) detect(spans []span, r []byte, lineStart bool) []span {
+	set, p := e.s.set, e.profile
+	spans = findExact(spans, r, set.exact, p)
+	spans = findFolded(spans, r, set.fold, p)
+	spans = findStructural(spans, r, lineStart)
+	if p.treats(KindMAC) == pseudonym {
+		spans = findMACs(spans, r)
+	}
+	if len(set.addrs) > 0 || p.treats(KindMAC) == pseudonym {
+		spans = findAddrs(spans, r, set.addrs, p)
+	}
+	return spans
 }
 
 // findStructural runs rules 2-7 of 4.4 (they apply in every profile).

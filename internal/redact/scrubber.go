@@ -29,6 +29,7 @@ func WithArgvAllow(a ArgvAllow) Option { return func(s *Scrubber) { s.allow = a 
 // scratch is the reused memory of one Scrub call.
 type scratch struct {
 	in    []byte
+	virt  []byte
 	spans []span
 	macs  macTable
 }
@@ -72,9 +73,9 @@ func (s *Scrubber) Scrub(dst, src []byte) []byte {
 	sc, _ := s.pool.Get().(*scratch)
 	sc.in, _ = sanitize(sc.in[:0], src, true)
 	sc.macs.reset()
-	e := stream{s: s, profile: s.profile, spans: sc.spans, macs: &sc.macs}
+	e := stream{s: s, profile: s.profile, spans: sc.spans, virt: sc.virt, macs: &sc.macs}
 	dst, _ = e.process(dst, sc.in, 0, true)
-	sc.spans = e.spans[:0]
+	sc.spans, sc.virt = e.spans[:0], e.virt[:0]
 	s.pool.Put(sc)
 	return dst
 }
