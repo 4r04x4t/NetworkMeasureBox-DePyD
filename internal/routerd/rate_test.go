@@ -362,3 +362,31 @@ func accounted(t *testing.T, seed int64, text string) (written, reported int) {
 	}
 	return written, reported
 }
+
+// Finding 4, before the ring of times is full: a daemon that has been up for a while has
+// written 29 lines, and lines were dropped meanwhile (stdout stood still). One place is left
+// and the report of the dropped lines would need a second one: nothing is written, and the
+// span still holds 29. (The places of the ring that hold no line yet must not count as lines
+// of long ago; planted: the ring read from its next place instead of its oldest line.)
+func TestRateCapBeforeTheRingIsFull(t *testing.T) {
+	c := tclock.New(testStart(), nil)
+	c.Advance(10 * time.Minute)
+	l, out := testLogger(t, c, nil)
+	for i := 0; i < capLines-1; i++ {
+		l.emit(distinct(i))
+	}
+	settle(l)
+	if got := l.free(c.Mono()); got != 1 {
+		t.Fatalf("%d places free after %d lines, want 1", got, capLines-1)
+	}
+	l.dropped = 3 // as after a stall of stdout
+	out.Reset()
+	l.emit(distinct(100))
+	if text := out.String(); text != "" || l.dropped != 4 {
+		t.Fatalf("written %q, dropped %d; want nothing (one place, two needed) and 4", text, l.dropped)
+	}
+	c.Advance(capSpan + time.Millisecond)
+	if got := l.free(c.Mono()); got != capLines {
+		t.Fatalf("%d places free when every line is out of the span, want %d", got, capLines)
+	}
+}

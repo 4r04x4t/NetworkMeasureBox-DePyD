@@ -95,8 +95,8 @@ type logger struct {
 	seq     int64
 	synced  func() (synced, known bool)
 	repeats map[string]*repeat
-	// The line-rate cap: the times of the last lines handed to the sink, as a ring. Once
-	// rateCount is maxLinesPerMinute, rateTimes[rateNext] is the oldest of them.
+	// The line-rate cap: the times of the last rateCount lines handed to the sink, as a
+	// ring; rateNext is the place of the next one.
 	rateTimes [maxLinesPerMinute]clock.Mono
 	rateNext  int
 	rateCount int
@@ -152,10 +152,12 @@ func (l *logger) emit(r record) {
 // clock that stands still the cap is simply reached and stays reached.
 func (l *logger) free(now clock.Mono) int {
 	n := maxLinesPerMinute - l.rateCount
-	// The times in the ring rise from the oldest on; each one that is more than a window
+	// The times of the lines rise from the oldest on, which is rateCount places behind the
+	// next one (the places beyond hold no line yet); each line that is more than a window
 	// ago frees a place.
+	oldest := (l.rateNext - l.rateCount + maxLinesPerMinute) % maxLinesPerMinute
 	for i := 0; i < l.rateCount; i++ {
-		if now.Sub(l.rateTimes[(l.rateNext+i)%maxLinesPerMinute]) <= rateWindow {
+		if now.Sub(l.rateTimes[(oldest+i)%maxLinesPerMinute]) <= rateWindow {
 			break
 		}
 		n++
