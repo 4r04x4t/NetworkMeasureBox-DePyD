@@ -1,12 +1,12 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
-	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -16,8 +16,10 @@ import (
 //	trace    the call was seen in a trace after the first seccomp call
 //	runtime  the toolchain file named in reserve defines its SYS_ name
 //	syscall  the toolchain file named in reserve mentions its SYS_ name, and the function
-//	         named after '#' is in the symbol list of a program built for the router
-//	         (go tool nm of a build without inlining: the linker keeps what is reachable)
+//	         named after '#' issues this very call in a program built for the router: the
+//	         scan of the linked code (scan.go; a build without inlining, so that every
+//	         function has its own body) shows a site of that function with this number.
+//	         A function that is linked but issues other calls justifies nothing.
 //	kernel   the kernel issues the call itself (the fixed set kernelIssued)
 //
 // An entry with none of them is an error: nothing calls it, so it only widens the filter.
@@ -26,16 +28,29 @@ import (
 // (kernel/signal.c, arch/mips/kernel/signal.c); no user-mode call site exists for it.
 func kernelIssued(name string) bool { return name == "restart_syscall" }
 
-const (
-	sourceSep = "#"
-	nmFields  = 3
-)
+const sourceSep = "#"
 
 // evidence is what justify can look at.
 type evidence struct {
 	traced map[string]bool
-	srcDir string            // GOROOT/src
-	syms   map[string]string // linker symbol -> the list that has it
+	srcDir string // GOROOT/src
+	// sites: function -> system call number -> the scan listing that shows the site
+	sites map[string]map[uint32]string
+}
+
+// addSites takes the sites with a constant number from scan listings.
+func (ev *evidence) addSites(found []finding, from []string) {
+	for i, f := range found {
+		if f.Kind != kindSite || !f.Known {
+			continue
+		}
+		if ev.sites[f.Func] == nil {
+			ev.sites[f.Func] = map[uint32]string{}
+		}
+		if _, dup := ev.sites[f.Func][f.Nr]; !dup {
+			ev.sites[f.Func][f.Nr] = from[i]
+		}
+	}
 }
 
 // justified is one line of the listing.
@@ -51,16 +66,18 @@ func cmdJustify(o options, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	ev := evidence{traced: map[string]bool{}, srcDir: o.src, syms: map[string]string{}}
+	ev := evidence{traced: map[string]bool{}, srcDir: o.src, sites: map[string]map[uint32]string{}}
 	if len(o.traces) > 0 {
 		if ev.traced, err = readTraces(o.traces, l.Sysnum); err != nil {
 			return err
 		}
 	}
-	for _, p := range o.syms {
-		if err := readSyms(p, ev.syms); err != nil {
+	if len(o.sites) > 0 {
+		found, from, err := readFindings(o.sites)
+		if err != nil {
 			return err
 		}
+		ev.addSites(found, from)
 	}
 	rows := justifyAll(l, ev)
 	var bad []string
@@ -96,7 +113,7 @@ func justifyAll(l lists, ev evidence) []justified {
 		case !inReserve:
 			j.Detail = "in " + allowFile + " but in no trace"
 		default:
-			j.Kind, j.Detail = ev.reserveSource(e)
+			j.Kind, j.Detail = ev.reserveSource(e, n.nr)
 		}
 		out = append(out, j)
 	}
@@ -105,7 +122,7 @@ func justifyAll(l lists, ev evidence) []justified {
 
 // reserveSource checks the source column of one reserve line: kind "" and why not, or the
 // kind and what was found.
-func (ev evidence) reserveSource(e reserveEntry) (kind, detail string) {
+func (ev evidence) reserveSource(e reserveEntry, nr uint32) (kind, detail string) {
 	switch e.Group {
 	case groupKernel:
 		if kernelIssued(e.Name) {
@@ -125,12 +142,12 @@ func (ev evidence) reserveSource(e reserveEntry) (kind, detail string) {
 		}
 		return groupRuntime, e.Source
 	case groupSyscall:
-		return ev.syscallSource(e)
+		return ev.syscallSource(e, nr)
 	}
 	return "", "unknown group " + e.Group
 }
 
-func (ev evidence) syscallSource(e reserveEntry) (kind, detail string) {
+func (ev evidence) syscallSource(e reserveEntry, nr uint32) (kind, detail string) {
 	file, sym, ok := strings.Cut(e.Source, sourceSep)
 	if !ok || sym == "" || !filepath.IsLocal(filepath.FromSlash(file)) {
 		return "", "source must be file" + sourceSep + "symbol, got " + e.Source
@@ -142,11 +159,24 @@ func (ev evidence) syscallSource(e reserveEntry) (kind, detail string) {
 	if !mentionsSys(text, e.Name) {
 		return "", file + " does not mention SYS_" + strings.ToUpper(e.Name)
 	}
-	list, linked := ev.syms[sym]
-	if !linked {
-		return "", sym + " is in no symbol list: no router program links it"
+	issued := ev.sites[sym]
+	if len(issued) == 0 {
+		return "", sym + " issues no system call in any scanned router program (not linked, or not a function that calls the kernel)"
 	}
-	return groupSyscall, e.Source + " linked in " + list
+	list, ok := issued[nr]
+	if !ok {
+		return "", fmt.Sprintf("%s is linked but issues %s, not %s (%d)", sym, numberList(issued), e.Name, nr)
+	}
+	return groupSyscall, e.Source + " issues it in " + list
+}
+
+func numberList(m map[uint32]string) string {
+	nrs := make([]string, 0, len(m))
+	for nr := range m {
+		nrs = append(nrs, strconv.FormatUint(uint64(nr), 10))
+	}
+	sort.Strings(nrs)
+	return strings.Join(nrs, " ")
 }
 
 // mentionsSys: the file has the word SYS_<NAME> (not as the start of a longer name).
@@ -164,35 +194,4 @@ func mentionsSys(text []byte, name string) bool {
 		i = end + next
 	}
 	return false
-}
-
-// readSyms reads the output of go tool nm ("address type name") into syms. An undefined
-// symbol ("U name", no address) is not in the program and is left out.
-func readSyms(path string, syms map[string]string) error {
-	f, err := openFile(path)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-	n := 0
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 1<<20)
-	for sc.Scan() {
-		fields := strings.Fields(sc.Text())
-		if len(fields) != nmFields {
-			continue
-		}
-		name := fields[nmFields-1]
-		if _, dup := syms[name]; !dup {
-			syms[name] = filepath.Base(path)
-		}
-		n++
-	}
-	if err := sc.Err(); err != nil {
-		return err
-	}
-	if n == 0 {
-		return errors.New(path + ": no symbols (a stripped build cannot justify anything)")
-	}
-	return nil
 }

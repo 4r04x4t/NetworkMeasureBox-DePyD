@@ -4,10 +4,12 @@
 #   router:build    nmbd for linux/mips GOMIPS=softfloat, -tags router, CGO off, -trimpath, -s -w
 #   router:size     stripped and xz -9e size against the budget (brief 3.2, 5.2); over it fails
 #   router:test     every package's unit tests run under qemu-mips-static (big-endian, soft float)
-#   router:seccomp-trace  nmbd --help, nmbd --version and jailprobe --once under qemu-mips-static -strace
+#   router:seccomp-trace  nmbd --help, nmbd --version and jailprobe --once under qemu-mips-static -strace;
+#                   seccompgen scan: the system call sites of the linked nmbd and jailprobe
 #   router:seccomp-drift  seccompgen check: allow list = trace after the first seccomp call, generated
 #                   file up to date; seccompgen runtime: runtime group = the toolchain's SYS_ names;
-#                   seccompgen justify: every allowed call listed with its source, none without
+#                   seccompgen justify: every allowed call listed with its source, none without;
+#                   seccompgen linked: no linked call the filter refuses but the reviewed ones
 #   router:rootfs   nmbd --version under qemu-mips-static -L <22.03.7 rootfs>   (only with --rootfs)
 #   router:ipk      the .ipk, its manifest and the Packages index, without the OpenWrt SDK
 #   router:version  the image's own opkg orders two generated versions and a release (only with --rootfs)
@@ -146,32 +148,60 @@ step_seccomp_trace() {
 	done
 	qemu-mips-static -strace -D "$NMB_OUT/seccomp-trace-probe.log" "$probe" --once
 	wc -l -- "$NMB_OUT"/seccomp-trace-*.log
-	# The symbol lists seccompgen justify reads: the same two programs with their symbol table
-	# and without inlining, so that every function the linker kept has a name.
-	local pkg name
+	step_seccomp_scan "$probe"
+}
+
+# seccompgen FILE-ARGS...: the tool runs on the PC, whatever the build target is.
+seccompgen() {
+	env -u GOOS -u GOARCH -u GOMIPS go run ./tools/router/seccompgen "$@"
+}
+
+# step_seccomp_scan PROBE: the system call sites of the linked code (seccompgen scan), which
+# justify and linked read in router:seccomp-drift.
+#   shipped   the two programs exactly as built above (-s -w; the scan takes the functions
+#             from Go's own table, which a stripped program keeps)
+#   noinline  the same two programs built without inlining and with their symbol table, so
+#             that every function has its own body (justify names functions). The scan runs
+#             twice on each, with the functions from Go's table and from the ELF symbol
+#             table; the two listings must be the same.
+step_seccomp_scan() {
+	local probe=$1 pkg name bin
+	seccompgen scan -bin "$BIN" >"$NMB_OUT/seccomp-sites-nmbd-shipped.txt"
+	seccompgen scan -bin "$probe" >"$NMB_OUT/seccomp-sites-jailprobe-shipped.txt"
 	for pkg in nmbd:./cmd/nmbd jailprobe:./tools/router/jailprobe; do
 		name=${pkg%%:*}
-		go build -p "$NMB_GATE_JOBS" -tags router -trimpath -gcflags=all=-l -o "$NMB_OUT/seccomp-syms-$name.bin" "${pkg#*:}"
-		env -u GOOS -u GOARCH -u GOMIPS go tool nm "$NMB_OUT/seccomp-syms-$name.bin" >"$NMB_OUT/seccomp-syms-$name.txt"
-		rm -f -- "$NMB_OUT/seccomp-syms-$name.bin"
+		bin="$NMB_OUT/seccomp-scan-$name.bin"
+		go build -p "$NMB_GATE_JOBS" -tags router -trimpath -gcflags=all=-l -o "$bin" "${pkg#*:}"
+		seccompgen scan -funcs pclntab -bin "$bin" >"$NMB_OUT/seccomp-sites-$name-noinline.txt"
+		seccompgen scan -funcs symtab -bin "$bin" >"$NMB_OUT/seccomp-sites-$name-noinline-symtab.txt"
+		rm -f -- "$bin"
+		cmp -- "$NMB_OUT/seccomp-sites-$name-noinline.txt" "$NMB_OUT/seccomp-sites-$name-noinline-symtab.txt" || {
+			echo "the scan of $name differs between Go's function table and the ELF symbol table"
+			return 1
+		}
 	done
-	wc -l -- "$NMB_OUT"/seccomp-syms-*.txt
+	wc -l -- "$NMB_OUT"/seccomp-sites-*.txt
 }
 
 step_seccomp_drift() {
 	local goroot
 	goroot=$(env -u GOOS -u GOARCH -u GOMIPS go env GOROOT)
-	env -u GOOS -u GOARCH -u GOMIPS go run ./tools/router/seccompgen check -dir internal/sandbox \
+	seccompgen check -dir internal/sandbox \
 		-trace "$NMB_OUT/seccomp-trace-help.log" -trace "$NMB_OUT/seccomp-trace-version.log" \
 		-trace "$NMB_OUT/seccomp-trace-probe.log"
-	env -u GOOS -u GOARCH -u GOMIPS go run ./tools/router/seccompgen runtime -dir internal/sandbox \
+	seccompgen runtime -dir internal/sandbox \
 		-asm "$goroot/src/runtime/sys_linux_mipsx.s" \
 		-asm "$goroot/src/internal/runtime/syscall/linux/defs_linux_mipsx.go"
-	env -u GOOS -u GOARCH -u GOMIPS go run ./tools/router/seccompgen justify -dir internal/sandbox \
+	seccompgen justify -dir internal/sandbox \
 		-src "$goroot/src" \
 		-trace "$NMB_OUT/seccomp-trace-help.log" -trace "$NMB_OUT/seccomp-trace-version.log" \
 		-trace "$NMB_OUT/seccomp-trace-probe.log" \
-		-syms "$NMB_OUT/seccomp-syms-nmbd.txt" -syms "$NMB_OUT/seccomp-syms-jailprobe.txt"
+		-sites "$NMB_OUT/seccomp-sites-nmbd-noinline.txt" -sites "$NMB_OUT/seccomp-sites-jailprobe-noinline.txt"
+	# The reverse: every call the linked programs can issue against the filter, in the code
+	# as shipped and in the build without inlining (the functions of the reviewed file).
+	seccompgen linked -dir internal/sandbox \
+		-sites "$NMB_OUT/seccomp-sites-nmbd-shipped.txt" -sites "$NMB_OUT/seccomp-sites-jailprobe-shipped.txt" \
+		-sites "$NMB_OUT/seccomp-sites-nmbd-noinline.txt" -sites "$NMB_OUT/seccomp-sites-jailprobe-noinline.txt"
 }
 
 step_rootfs() {

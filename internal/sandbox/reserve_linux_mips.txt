@@ -4,14 +4,16 @@
 # The source is checked by "seccompgen justify" in router:seccomp-drift; a line whose source does
 # not hold and that no trace shows fails the gate (nothing calls it, so it only widens the filter):
 #   runtime  a file under GOROOT/src that defines the SYS_ name
-#   syscall  file#symbol: the file mentions the SYS_ name, and the symbol is linked into a router
-#            program (nmbd or jailprobe, built without inlining)
+#   syscall  file#symbol: the file mentions the SYS_ name, and the scan of the linked router
+#            programs (nmbd or jailprobe, built without inlining; seccompgen scan) shows that
+#            this function issues this very call. A linked function that issues other calls
+#            justifies nothing.
 #   kernel   the word kernel; only for calls the kernel issues itself
 # Group "runtime": the SYS_ names of go1.27.4 src/runtime/sys_linux_mipsx.s and
 # src/internal/runtime/syscall/linux/defs_linux_mipsx.go, taken whole and
 # checked against the toolchain by router:seccomp-runtime (A3-R42); never removed because a
 # trace missed them: EPERM on most of them makes the runtime throw or spin.
-# clone is allowed only without a namespace flag (seccomp_linux_mips.go).
+# clone is allowed only with CLONE_THREAD and without a namespace flag (seccomp_linux_mips.go).
 brk	runtime	runtime/sys_linux_mipsx.s	SYS_brk
 clock_gettime	runtime	runtime/sys_linux_mipsx.s	SYS_clock_gettime
 clone	runtime	runtime/sys_linux_mipsx.s	SYS_clone

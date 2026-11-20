@@ -58,7 +58,9 @@ func testLists() lists {
 		Allow:   []string{"getpid", "write"},
 		Reserve: []reserveEntry{{"exit_group", groupRuntime, "runtime/sys.s", "r"}, {"mmap", groupRuntime, "runtime/sys.s", "r"}},
 		NoSys:   []noSysEntry{{"clone3", "r"}},
-		Sysnum:  map[string]uint32{"getpid": 4020, "write": 4004, "exit_group": 4246, "mmap": 4090, "read": 4003, "clone3": 4435},
+		// 4005 is missing between read/write and close: a hole of one number
+		Sysnum: map[string]uint32{"getpid": 4020, "write": 4004, "exit_group": 4246, "mmap": 4090, "read": 4003, "clone3": 4435,
+			"close": 4006},
 	}
 }
 
@@ -102,15 +104,21 @@ func TestConsistent(t *testing.T) {
 }
 
 // M2: the ranges are exactly the numbers of the table, and the generated file carries the
-// ENOSYS list and the ranges.
+// ENOSYS list and the ranges. The fixture has neighbours (4003, 4004) and a hole of one number
+// (4005): neighbours are one range, and no range reaches across the hole.
 func TestGenerateRanges(t *testing.T) {
 	l := testLists()
 	got := fmt.Sprint(l.knownRanges())
-	if want := "[[4003 4004] [4020 4020] [4090 4090] [4246 4246] [4435 4435]]"; got != want {
+	if want := "[[4003 4004] [4006 4006] [4020 4020] [4090 4090] [4246 4246] [4435 4435]]"; got != want {
 		t.Fatalf("ranges %s, want %s", got, want)
 	}
+	for _, r := range l.knownRanges() {
+		if r[0] <= 4005 && 4005 <= r[1] {
+			t.Fatalf("range %v holds 4005, which the table lacks", r)
+		}
+	}
 	src := string(generate(l))
-	for _, want := range []string{"func noSysList() []uint32 {\n\treturn []uint32{\n\t\t4435, // clone3\n", "\t\t{4003, 4004},\n\t\t{4020, 4020},\n", "\t\t4246, // exit_group\n"} {
+	for _, want := range []string{"func noSysList() []uint32 {\n\treturn []uint32{\n\t\t4435, // clone3\n", "\t\t{4003, 4004},\n\t\t{4006, 4006},\n\t\t{4020, 4020},\n", "\t\t4246, // exit_group\n"} {
 		if !strings.Contains(src, want) {
 			t.Errorf("generated file lacks %q:\n%s", want, src)
 		}

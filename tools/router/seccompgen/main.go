@@ -5,7 +5,9 @@
 //	seccompgen check   -dir internal/sandbox [-trace FILE]...   (router:seccomp-drift)
 //	seccompgen runtime -dir internal/sandbox -asm GOROOT/src/runtime/sys_linux_mipsx.s \
 //	                   -asm GOROOT/src/internal/runtime/syscall/linux/defs_linux_mipsx.go
-//	seccompgen justify -dir internal/sandbox -src GOROOT/src [-trace FILE]... [-syms FILE]...
+//	seccompgen justify -dir internal/sandbox -src GOROOT/src [-trace FILE]... [-sites FILE]...
+//	seccompgen scan    -bin PROGRAM [-funcs pclntab|symtab]     (scan.go, mips.go)
+//	seccompgen linked  -dir internal/sandbox -sites FILE...     (linked.go)
 //
 // check fails when the generated file is not what gen writes, when a name has no number, and,
 // given traces of qemu-mips-static -strace, when a traced call is in neither allow nor reserve
@@ -13,7 +15,9 @@
 // fails when the runtime group of reserve differs from the SYS_ names of the toolchain's files
 // (names the image kernel's table does not have are reported and left out: they can only fail).
 // justify lists every allowed call with the source that justifies it and fails on one with none
-// (justify.go).
+// (justify.go). scan lists every system call site of a linked linux/mips program with its
+// number; linked fails on a linked number the filter refuses that is not reviewed in
+// linked_refused_linux_mips.txt, and on a site whose number is not a constant.
 package main
 
 import (
@@ -45,16 +49,17 @@ func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
 
 // options is the command line after the command word.
 type options struct {
-	dir, src          string
-	traces, asm, syms multiFlag
+	dir, src, funcs          string
+	traces, asm, sites, bins multiFlag
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
 	cmds := map[string]func(o options, out io.Writer) error{
 		"gen": cmdGen, "check": cmdCheck, "runtime": cmdRuntime, "justify": cmdJustify,
+		"scan": cmdScan, "linked": cmdLinked,
 	}
 	if len(args) == 0 || cmds[args[0]] == nil {
-		fmt.Fprintln(stderr, "usage: seccompgen gen|check|runtime|justify -dir DIR [-trace FILE]... [-asm FILE]... [-src DIR] [-syms FILE]...")
+		fmt.Fprintln(stderr, "usage: seccompgen gen|check|runtime|justify|linked -dir DIR [-trace FILE]... [-asm FILE]... [-src DIR] [-sites FILE]... | seccompgen scan -bin FILE")
 		return exitUsage
 	}
 	fs := flag.NewFlagSet("seccompgen "+args[0], flag.ContinueOnError)
@@ -64,10 +69,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.src, "src", "", "the toolchain's src folder (justify)")
 	fs.Var(&o.traces, "trace", "a qemu-mips-static -strace log (check, justify; repeatable)")
 	fs.Var(&o.asm, "asm", "a runtime source file of the toolchain (runtime; repeatable)")
-	fs.Var(&o.syms, "syms", "go tool nm output of a router program built without inlining (justify; repeatable)")
-	bad := fs.Parse(args[1:]) != nil || o.dir == "" || fs.NArg() > 0 ||
-		(args[0] == "runtime" && len(o.asm) == 0) || (args[0] == "justify" && o.src == "")
-	if bad {
+	fs.Var(&o.sites, "sites", "a seccompgen scan listing of a router program (justify: built without inlining; linked; repeatable)")
+	fs.Var(&o.bins, "bin", "a linux/mips program (scan)")
+	fs.StringVar(&o.funcs, "funcs", "", "where scan takes the function list from: pclntab or symtab (default: pclntab if the program has one)")
+	if fs.Parse(args[1:]) != nil || fs.NArg() > 0 || badOptions(args[0], o) {
 		fmt.Fprintln(stderr, "seccompgen: bad arguments")
 		return exitUsage
 	}
@@ -76,6 +81,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitFail
 	}
 	return exitOK
+}
+
+// badOptions: what each command cannot run without.
+func badOptions(cmd string, o options) bool {
+	switch cmd {
+	case "scan":
+		return len(o.bins) != 1 || o.dir != ""
+	case "runtime":
+		return o.dir == "" || len(o.asm) == 0
+	case "justify":
+		return o.dir == "" || o.src == ""
+	case "linked":
+		return o.dir == "" || len(o.sites) == 0
+	}
+	return o.dir == ""
 }
 
 func cmdGen(o options, out io.Writer) error {
