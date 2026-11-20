@@ -274,7 +274,8 @@ the old code the new test also showed, in every profile: a token shape right aft
 name after a needle (`<needle>user=…`) kept, and the tail of a `password=` value after a needle that holds a space
 kept.
 
-Fix (`rescan.go`, `engine.go` `find`/`detect`): after the first detection the region is read again as a second Scrub
+**Replaced in the fix round (11.4): the stand-in text and `edgesMatter` described in the next two paragraphs no
+longer exist.** What was built first: (`rescan.go`, `engine.go` `find`/`detect`) after the first detection the region is read again as a second Scrub
 would read it: a copy in which every span found so far stands as its marker does (`[`, filler, `]`; a universal MAC's
 and an EUI-64 address's pseudonym start with address text, so their first byte stays). What the detectors find there
 and is not already covered is added and merged; repeated up to 4 rounds (`maxRescan`). A region is read again only
@@ -287,14 +288,15 @@ its end (bounds the cost of one region); the stand-in cannot say `[MAC-OVERFLOW]
 
 | Test | Plant (rescan loop off, `go test -overlay`) |
 | :--- | :--- |
-| `TestIdempotentBesideSpan` (9 cases × 4 profiles: idempotent, the neighbour gone after the first pass in llm, `NoLeak`, any split equal) | FAIL: 7 of 9 cases (MAC colon, local, dotted, EUI-64 before a needle; shape after a needle; pair value around a needle with a space; ...) |
+| `TestIdempotentBesideSpan` (9 cases × 4 profiles: idempotent, the neighbour gone after the first pass in llm, `NoLeak`, any split equal) | FAIL: 6 of 9 cases (MAC colon, local, dotted, EUI-64 before a needle; shape after a needle; pair value around a needle with a space). This row said 7 of 9; the independent check counted 6: "MAC before a token shape", "personal pair after a needle" and "bot token after a needle" passed with the plant. They are replaced in 11.5 |
 | `FuzzScrub` seeds: `f.Add` (the finding, built from parts) and `testdata/fuzz/FuzzScrub/c04b1-mac-before-needle` (the same case with a locally administered MAC, which `privscan` allows) | FAIL: both, and the saved raw input |
 
 ### 11.2 Second finding, from the 5-minute run: `FuzzURL` (input `34e0f9a0a5aea165`, `?token!=0000`)
 
 Not an idempotence fault and older than this package (fails on main): `findQuery` read a parameter name of name
 characters only, so `token!=` or `user[token]=` was no name and the value stayed. The name now runs to the `=`
-(`queryNameEnd`, bounded by `maxName`+1). Every name read before is read the same. Test `TestQueryNameWithOtherBytes`
+(`queryNameEnd`, bounded by `maxName`+1). Every name read before is read the same (wrong for names of 129 bytes and
+more, and a name could hold a marker: both corrected in 11.4 D, where `queryNameEnd` is gone). Test `TestQueryNameWithOtherBytes`
 (fails with the old `detect_url.go`), the seed file is committed.
 
 ### 11.3 Figures
@@ -302,3 +304,167 @@ characters only, so `token!=` or `user[token]=` was no name and the value stayed
 `BenchmarkScrubLLM` (PC, `GOMAXPROCS=2`, `nice`, 3-5 iterations, loaded machine, so rough): 8.7 MB/s before, 11.3 MB/s
 after (no region of the benchmark text is read again; the difference is noise). With rescan on every region that has
 a span (before `edgesMatter` was added) it was 4.1 MB/s.
+
+### 11.4 Fix round after the independent check (2026-11-20, commit `b82e6d6` on `7ff651d`)
+
+The check of 11.1-11.3 failed. Its two root causes: the stand-in text of 11.1 guessed what a second Scrub would read
+and guessed wrong (a filler letter is a word character, the real marker's text is a name; `[MAC-OVERFLOW]` and the
+rewritten form of a dashed MAC were not foreseen), and `edgesMatter` guessed which bytes beside a match no rule looks
+at and guessed wrong (`:`, `=`, `)` and the other separators). Both guesses are gone; `rescan.go` of 11.1 is
+replaced. Direction given by the orchestrator (points A-E); it worked as given.
+
+**A. The first output is a fixed point (`rescan.go` `settle`).** A region in which the first detection found
+something is written out exactly as it will be emitted (`render`: same markers, same MAC numbers), and `detect`, the
+one function every pass uses, runs over that real text. What it finds is moved back to offsets of the region
+(`toRegion`: an offset inside the written form of a span moves out to that span's bound), merged, and the region is
+rendered and read again, until a pass finds nothing. That last pass is the same computation a later Scrub of the
+output does on that line, so the later Scrub finds nothing either. Every pass that finds something masks at least
+one more clear byte, joins two spans or turns a pseudonym into a marker, so the loop ends by itself; `maxRounds` = 8
+bounds the cost. When the bound is reached the whole region becomes one `[REDACTED_SECRET]` (`giveUp`; the line feed
+stays, an open block stays open): no text is emitted that a further pass would still mask, for a chain of any
+length. In the check's matrix and random runs no input needs more than 3 passes and none reaches `giveUp`.
+
+**B. Markers are opaque (`opaque.go`).** The structural rules (2-7 of 4.4, MAC, addresses) do not read the text
+itself but a view of it in which every byte of a unit is the control byte 0x1f. Sanitized text holds no control
+byte, no needle does, and it is in no character class of any rule, so marker text is never a name or part of one,
+never a delimiter, a token shape, an address or a word character; a value that runs to white space still runs
+through it, so masking never stops at a marker. A unit is: a marker of 4.2; `[MAC-n]`, `[MAC-LOCAL-n]`,
+`[MAC-OVERFLOW]`, `[xx:xx:xx:MAC-n]`; and `xx:xx:xx:[MAC-n]` **as one piece**, vendor prefix included (when no word
+character stands before the prefix, which is where the MAC rule writes it). That is the decision for the pseudonym:
+the prefix that `appendMAC` writes with colons is part of the pseudonym, so `token.00-00-…` → `token.00:00:5e:[MAC-01]`
+holds no `name:` pair. A quoted name or a query parameter name that holds a unit is not a name (`quotedName`,
+`endsQueryName`). The needles still match the text itself (a registered value must never pass because of a
+bracket); `dropProtected` drops a match that lies inside one marker, as before. A needle that the written form of a
+pseudonym creates (needle `00:00:5e`, input a dashed MAC) is found in the rendered text and masks the whole address.
+The IPv6 prefix before `[xx:xx:xx:MAC-n]` is ordinary text; if a later pass matches it, the whole address becomes a
+marker.
+
+**C. No edge heuristic.** A region without a match is read once, as on `f8d9099` (plus one search for `[`). A
+region with a match is read at least twice. Nothing decides from the bytes beside a span whether the second read can
+be skipped, so there is no per-rule look-around list to keep true.
+
+**D. Query names (`detect_url.go` `findQuery`).** One pass over the region with one state (the earliest start of a
+name still open): a name starts after `&` or after the first `?` since the last end, runs to the `=`, and ends
+without a match at white space, `"`, `'`, `<`, `>`, `#` or a marker. The earliest start holds every later one, so it
+decides for the substring names and for "longer than 128 bytes: secret" (as on `f8d9099`; `aa82f34` had lost that for
+names of 129 bytes and more); a short name (`key`, `sig`, …) is the whole name after the nearest `?` or `&`. No scan
+per `?`: a line of `?` costs what it cost on `f8d9099`. **Reading through `/` is kept**: `path/a?b/c/token/d=v` is
+masked. net/url reads everything from the first `?` to the `=` as the name, and FZ-05 compares with net/url; a path
+with a `?` and a secret word before a `=` is masked more than needed, which is the safe side.
+
+**E.** `findUserinfo` accepts a scheme that ends in a letter, a digit, `+`, `-` or `.` (RFC 3986 3.1).
+
+**Also changed, found while proving A:**
+
+- *The line around a block (`engine.go` `holdBack`, `scanHeld`).* The text after a block's END line stands on the
+  output line of the BEGIN line, but was scrubbed with the END line as its context: `token=<block>value77` gave
+  `token=[REDACTED_SECRET]value77`, and a second pass masked `value77` (also on `f8d9099`). Now the text before the
+  block and the block's marker are held (not written) until the block ends, and scrubbed together with the text after
+  the END line as one region. So the Writer holds back, besides the current line, the start of the line a block
+  begins on (at most one segment), until the END line, `EndRecord` or `Close`.
+- *Block label.* A span keeps its label as offsets, not as a slice of a buffer the next pass writes over, and
+  `toRegion` maps them back, so a block found only after a needle in its label was masked (the label was longer than
+  64 bytes before) is still ended by the END line of the input.
+- *MAC numbers* follow the order in the text also when a MAC is found in a later pass, and a pseudonym that a later
+  pass masks uses no number (`settle` takes the numbers of `render` back each round).
+
+**Where the output differs from `f8d9099` on purpose** (all on input that already holds a marker or pseudonym, which
+our own output is): a marker in a name position no longer makes the name secret (`"[REDACTED_SECRET]":"0000"` keeps
+`0000`; that was the non-idempotence of finding 5); the vendor prefix of `xx:xx:xx:[MAC-n]` is no longer read as part
+of a token, an address or a name before or after it. Everywhere else masking is a superset: over the check's corpus
+(1,882 inputs), pair matrix and 60,000 random compositions no byte is "masked before, clear now" and none is "marker
+before, pseudonym now" (11.5).
+
+**Limits that remain (open):**
+
+1. *Throughput.* Text with a match on every line is scrubbed about twice as slowly as on `f8d9099` (11.5). This is
+   the price of C. A sound way to skip the second read needs a proof per rule of what it reads beside a span; the
+   single lexer pass of request 7.3 would lower the cost of every pass.
+2. *Lines longer than the segment (64 KiB)* are cut; the passes of `settle` read the context before a cut as input
+   text, and a later Scrub cuts the shorter output elsewhere, so the fixed point is not guaranteed there (the check's
+   long-line set, 3,960 split checks over 792 inputs: equal for every split, idempotent for all). The same holds for
+   a line whose output grows over the segment, for text after an END line that is longer than a segment, and for a
+   block that starts on a cut region (it is not held).
+3. *`giveUp`* loses the whole line (safe side). It needs a chain of 8 or more matches of which each is uncovered
+   only by the one after it; 7 are followed (`TestChainOverTheBound`).
+4. *Two records* that the caller ends with `EndRecord` without a line feed between them stand on one output line;
+   each record is a fixed point for itself only.
+5. A raw needle with a line feed, and 5.5 of this file, as before.
+
+`spec/` holds nothing for this package yet (names and markers are tables in the code until B-7 is merged), so no
+vector changed.
+
+### 11.5 Proof of the fix round
+
+**Tests** (each failed once before the fix; plants are files given to `go test -overlay`, script `plants.sh` and its
+logs in the scratchpad `c04b1-fix/plant/`):
+
+| Finding of the check | Test | Fails with |
+| :--- | :--- | :--- |
+| 1 marker in a query name (`?ACTED=0000`, `?<shape>=0000`, `&a://b@c=d`, `…?<needle>=value77`, `?token(zq xw)=value77`) | `TestFixedPointFindings` cases "query name …" (idempotent in 4 profiles, any split, the exact output in llm), `TestMarkersAreOpaque` | the code of `7ff651d`: all 5; markers not opaque (`viewOf` returns the text): all 5 |
+| 2 a rule looks past `:` (`2001:db8::1:<shape>`, `<MAC>:a@example.com`, `<MAC>:<shape>`) | `TestFixedPointFindings` 3 cases; `TestIdempotentBesideSpan` "MAC, ':', token shape" | `7ff651d`: all; `settle` off: all |
+| 3 a value runs through `)` and `=` (`(user=x password=zq xw)`, `password=zq xw)tail`, `Bearer zq xw)tail`, `token=a"token":"b c"d`) | `TestFixedPointFindings` 4 cases | `7ff651d`: all; `settle` off: all |
+| 4 FuzzURL `916cefadba512673` (`A+://:0000@0`) | `TestUserinfoSchemeCharacters`; `FuzzURL` seed `f.Add` and `testdata/fuzz/FuzzURL/c04b1-scheme-plus` | the old scheme check: all three |
+| 5 marker as a quoted name; pseudonym as a pair (`"ACTED":"0000"`, `{"<needle>": "plainvalue"}`, `token.<dashed MAC>`, `token-<dotted MAC>`) | `TestFixedPointFindings` 5 cases (the locally administered one is a control: it never failed), `TestMarkersAreOpaque` | `7ff651d`: 4 of 5; markers not opaque: the same 4 |
+| 6 a chain of six bot tokens | `TestFixedPointFindings` 2 cases; `TestChainOverTheBound` (12 in a row: the line is masked whole; 7: followed) | `7ff651d`: all; `settle` off: all |
+| 7 filler letter as a word (`ssh-rsa AAAA…/<MAC>`), `[MAC-OVERFLOW]`, label slice | `TestFixedPointFindings` 2 cases; `TestBlockLabelAfterSettle`; `TestNeedleInsidePseudonym`; `TestMACNumbersAfterSettle`. `[MAC-OVERFLOW]`: the check's `TestVOverflow` in the harness only (65,536 MACs then 7,956 lines: 0 not idempotent), not a committed test | `7ff651d`: all |
+| 8 three cases of `TestIdempotentBesideSpan` proved nothing | replaced: "MAC, ':', token shape", "personal pair after a needle" (the needle now holds no secret word, so the name is judged alone), "bot token before a needle" | `settle` off: **9 of 9** cases fail (11.1 claimed 7 of 9 for the old plant; the check counted 6) |
+| 9 throughput of `?` lines | no test (a time bound would be flaky on this PC); table below. `TestQueryNameBounds` proves the names read | `detect_url.go` of `7ff651d`: `TestQueryNameBounds` fails (names over 128 bytes) |
+| block and the text after END (found in this round) | `TestTextAfterBlockIsSettled`, `TestHeldLineEndsWithTheRecord` | `holdBack` off: both |
+
+Fuzz seeds: `fixRoundSeeds` in `stream_test.go` (14 inputs of the check, for FZ-01, FZ-02 and FZ-07); with the code of
+`7ff651d` 11 of them fail in `FuzzScrub`.
+
+**The check's harness, run again** (the check's `zz_*_test.go` against this tree, `f8d9099` as package `redactold`;
+scratchpad `c04b1-fix/`):
+
+| Run | Inputs | Result |
+| :--- | :--- | :--- |
+| `TestVPairs`: 39 atoms × 39 × 34 separators, bare and between words, 4 profiles; Writer splits of 1, 2, 3, 5, 64 in llm | 103,428 | 0 not idempotent, 0 weaker than `f8d9099`, 0 split differences (the check on `7ff651d`: 788 failures in 70 atom pairs) |
+| `TestVRandom`: 2-6 atoms with random separators, seed 7/11, `VN=60000` | 60,000 | 0 / 0 / 0 |
+| `TestVCorpus`: the check's fuzz corpus and `testdata/fuzz` | 1,882 | 0 / 0 |
+| own addition: random compositions that also hold markers, pseudonyms, marker fragments, line feeds and block lines | 150,000 | 0 not idempotent, 0 split differences; 137 "weaker" reports, all of the class "vendor prefix of a pseudonym in the input" named in 11.4 |
+| `TestVLongLineSplits` | 792 lines over 64 KiB, 3,960 split checks | 0 differing, 0 not idempotent |
+| `TestVOverflow` (65,536 MACs, then 7,956 lines) | | 0 not idempotent |
+| passes of `settle`, counted over the runs above without the long-line one | 3,136,685 regions with a match | 96.4 % settle with one more pass, 3.6 % with two, 415 regions (0.01 %) with three; `giveUp` 0 times |
+
+Committed as a normal test: `TestFixedPointMatrix`, the same 39 atoms and 34 separators. Cut against the check's
+matrix: no comparison with the old code (it needs the old package), no "between words" variant, the whole set only in
+profile llm and every third separator in the other three (106,470 inputs instead of 103,428 in each of 4 profiles), the split
+check on every seventh input. 5 s on the PC, inside the 3-7 minutes the package takes under QEMU.
+
+**Throughput**, the check's table again (`TestVThroughput`: profile llm, best of 3, `GOMAXPROCS=2`, `nice`, load
+average 5 from other work, so the ratio is the figure, not the MB/s; old = `f8d9099`):
+
+| Input | old MB/s | new MB/s | time new/old |
+| :--- | ---: | ---: | ---: |
+| ordinary bundle text 1MB (1,048,576 B) | 6.41 | 3.19 | 2.01 |
+| edge matters, nothing new: 'a.needle.b ' lines of 200B, 1MB (1,025,000 B) | 8.64 | 4.26 | 2.03 |
+| edge matters, one 60KB line of 'a.needle.b ' (60,001 B) | 12.85 | 5.58 | 2.30 |
+| MAC+needle each line (1 new round), 1MB (1,008,000 B) | 6.94 | 2.08 | 3.33 |
+| chain of 4 bots+needle per line (4 rounds), 1MB (970,000 B) | 8.96 | 1.75 | 5.12 |
+| chains of 4 bots+needle in one 60KB line (60,001 B) | 9.53 | 2.28 | 4.18 |
+| one 60KB line of '?' (60,001 B) | 17.57 | 17.35 | 1.01 |
+| 1MB of '?' in 60KB lines (1,020,017 B) | 12.97 | 11.92 | 1.09 |
+| one 60KB line of '?a' (60,001 B) | 6.68 | 4.16 | 1.60 |
+| 60KB line '&x!' units (60,001 B) | 18.00 | 17.15 | 1.05 |
+| 60KB line of '?' + needle + '=' (60,001 B) | 3.52 | 2.09 | 1.68 |
+| 60KB line of ':' + MAC units (60,001 B) | 4.00 | 5.69 | 0.70 |
+| 60KB line needle only (60,001 B) | 9.24 | 5.36 | 1.72 |
+| 60KB line needle+'.' (60,001 B) | 11.70 | 3.73 | 3.14 |
+| single 4MB line of 'a.needle.b ' (4,194,304 B) | 7.10 | 2.96 | 2.40 |
+
+Reading: a line without a match costs what it cost (the `?` and `&x!` lines of finding 9: 13× slower on `7ff651d`, now
+1.0-1.1). A line with matches costs one more pass per round: about 2× for ordinary text, 3× where a second round
+finds something, 4-5× for the chains. The lines `?a` and `:`+MAC moved between 0.6 and 1.6 from run to run (noise of
+the loaded PC); an earlier run of the same table on the same code gave 2.4 for ordinary text.
+`BenchmarkScrubLLM`: 2.9 MB/s in this round's one run (under the CPU profiler and other load; 8.7-11.3 in 11.3).
+
+**Runs** (PC amd64 unless said; `GOMAXPROCS=2 nice -n 10`):
+
+- `go test ./internal/redact/...`: ok (25 s); with `-race`: ok (120 s).
+- QEMU user mode, the package's test binary, `-test.count=1`: arm64 ok (380 s), arm v7 ok (434 s), mips softfloat
+  ok (191 s); run while the fuzz run below was going, so the times are upper bounds.
+- `NMB_FUZZTIME=5m tools/fuzz.sh nmb/internal/redact`, one target at a time: all 6 ok (`FuzzAddrParsers` 283 s, `FuzzMAC` 276 s, `FuzzScrub` 280 s, `FuzzWriterChunks` 276 s, `FuzzScrubBytes` 278 s, `FuzzURL` 273 s), no new input.
+- `tools/analyse.sh gofmt vet staticcheck gocyclo cleancode hermeticcheck` and `tools/scan.sh tree`: ok.
+- The gate was run once after this text was committed; its result is in the hand-over message.
