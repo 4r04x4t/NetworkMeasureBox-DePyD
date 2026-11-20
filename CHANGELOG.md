@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Router QEMU follow-up (RT-1043c2) and router sandbox, part one (RT-1043a3-1): no_new_privs and the seccomp setup in the router profile.
 - Minimal TL-WR1043ND v1 image recipe (RT-1043g): OpenWrt 22.03.7 image without dnsmasq, opkg, wpad or uboot-envtools; Wi-Fi client, USB storage (FAT) and USB tethering kept; checked to leave u-boot and art untouched. Not flashed.
 - Test bed integration (F-06b-int).
+- Router sandbox, part two (RT-1043a3-2): the seccomp filter of nmbd on the TL-WR1043ND v1. 46 allowed calls, each with a recorded source; a call the 5.10 kernel lacks answers ENOSYS and a refused one EPERM; clone only creates threads (no new namespaces, no fork); build steps that scan the linked router programs for calls the filter refuses. Known limits: calls reached through closures, method values or reflection are not seen by the scan; the filter has not yet run on a MIPS kernel.
 
 ### Fixed
 
