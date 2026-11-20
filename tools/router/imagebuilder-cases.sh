@@ -241,10 +241,12 @@ case_login() {
 }
 
 # holder DIR: a live process that holds the lock on the folder, as a running recipe would; hpid.
+# Returns when the lock is held (the holder says so), not after a guessed time.
 holder() {
-	bash -c 'exec 7<"$1"; flock -n 7; exec sleep 60' _ "$1" &
+	rm -f -- "$T/make.held"
+	bash -c 'exec 7<"$1"; flock -n 7 && : >"$2"; exec sleep 60' _ "$1" "$T/make.held" &
 	hpid=$!
-	sleep 0.5
+	until [ -e "$T/make.held" ]; do sleep 0.1; done
 }
 
 # wait_make_sleeping: the fake make (or cp, mv) of this start wrote its pid and sleeps.
