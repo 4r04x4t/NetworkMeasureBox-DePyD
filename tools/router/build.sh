@@ -34,7 +34,7 @@ set -euo pipefail
 
 # Budget (bytes), an early warning per binary. nmbd lives in the squashfs of the NMB image
 # (RT-1043a3 6.1), so this is not an overlay figure; the hard limit is the image size rule of
-# RT-1043a3 6.4 (router:image-size).
+# RT-1043a3 6.4 (router:image-size, which comes with RT-1043a3-3 and is not on this branch).
 # RT-1043b1 (brief RT-1043b 5.1, B-R16) re-set it from its own measurement: the daemon links
 # internal/redact and internal/statefile, and either alone passes the old budget of 2,097,152 B
 # stripped / 524,288 B xz (skeleton: 1,835,199 B / 493,220 B). Measured 2026-11-20, go1.27.4:

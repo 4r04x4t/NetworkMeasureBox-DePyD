@@ -27,7 +27,7 @@ const (
 	// Real time, only to fail a hung test (qemu-user is slow): for one wait of the fake clock,
 	// and for a whole test.
 	waitLimit = 60 * time.Second
-	hangLimit = 8 * time.Minute
+	hangLimit = 2 * time.Minute
 )
 
 // testStart is the wall time of the fake clock: a fixed instant, never the machine's.

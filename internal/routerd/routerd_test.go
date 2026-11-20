@@ -84,7 +84,8 @@ func TestCleanStopWithinBound(t *testing.T) {
 func TestIgnoredSignals(t *testing.T) {
 	b := newBed(t)
 	done := b.start()
-	for _, sig := range []os.Signal{syscall.SIGHUP, syscall.SIGPIPE, syscall.SIGPIPE, syscall.SIGUSR1} {
+	// SIGPIPE first: a line for it would be the first signal_ignored line, with the code "other".
+	for _, sig := range []os.Signal{syscall.SIGPIPE, syscall.SIGPIPE, syscall.SIGHUP, syscall.SIGUSR1} {
 		b.sig <- sig
 	}
 	code := b.stop(done, syscall.SIGTERM)
@@ -112,7 +113,7 @@ func TestSignalsTakesSIGPIPE(t *testing.T) {
 			if got != sig {
 				t.Fatalf("got %v, want %v", got, sig)
 			}
-		case <-tier.RealDeadline(t, waitLimit).Done():
+		case <-tier.RealDeadline(t, waitLimit/3).Done():
 			t.Fatalf("%v did not arrive", sig)
 		}
 	}
@@ -166,8 +167,8 @@ func TestPanicIsOneScrubbedLineAndExit70(t *testing.T) {
 	b.clock = panicClock{Clock: b.clk, value: "ticker broke, token=" + secret}
 	code := b.wait(b.launch(b.deps()))
 	lines := b.lines()
-	if code != ExitPanic {
-		t.Fatalf("exit %d, want %d", code, ExitPanic)
+	if code != 70 {
+		t.Fatalf("exit %d, want 70 (F-04c 3.7.2)", code)
 	}
 	p := lineOf(t, lines, "panic")
 	if p["level"] != "crit" || !strings.HasPrefix(p["err"].(string), "ticker broke") {
@@ -262,6 +263,13 @@ func TestUnknownBootIsAbsent(t *testing.T) {
 	}
 	if run := b.readMarker(runName); run["boot"] != nil {
 		t.Errorf("run.json %v", run)
+	}
+}
+
+// The exit codes are the documented ones (docs/cli/nmbd.md; F-04c 3.7.2 for 70).
+func TestExitCodes(t *testing.T) {
+	if ExitOK != 0 || ExitFailure != 1 || ExitPanic != 70 {
+		t.Fatalf("exit codes %d, %d, %d; want 0, 1, 70", ExitOK, ExitFailure, ExitPanic)
 	}
 }
 
