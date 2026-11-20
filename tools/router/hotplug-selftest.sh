@@ -7,9 +7,10 @@
 # recording stubs; the sticks are FAT16/FAT32 images made with mkfs.fat (clean, dirty bit set),
 # one with another label and one that is not FAT. The cases are in hotplug-cases.sh.
 # first-boot (brief 9.4): in the same copy, /etc/uci-defaults/90-nmb-identity under the image's own
-# uci on the configuration its own config_generate writes; the cases are in firstboot-cases.sh,
-# run once with the script, once with its "done once" guard removed and once with the old single
-# marker that was set though the fixed address was not (each of those runs must fail one case).
+# uci, on the board.json its own board_detect writes for this board and the configuration its own
+# config_generate makes of it; the cases are in firstboot-cases.sh (a failure walked through every
+# uci call of a boot), run once with the script and then in parts with eight planted scripts, each
+# of which must fail exactly the cases named for it (firstboot).
 # Usage: tools/router/hotplug-selftest.sh --rootfs DIR
 # Exit: 0 all cases passed, 1 a case failed, 2 usage or environment.
 set -euo pipefail
@@ -106,36 +107,61 @@ EOF
 	chmod 0755 -- "$R/bin/mount" "$R/bin/umount" "$R/usr/sbin/fsck.fat"
 }
 
-# planted_firstboot NAME VARIANT CASES: the first-boot cases with a planted script: exactly the
-# CASES (sorted, joined by blanks) must fail then.
+# planted_firstboot NAME VARIANT RUN WANT: the first-boot cases RUN with a planted script: exactly
+# the cases WANT (sorted, joined by blanks) must fail then.
 planted_firstboot() {
 	local out
-	out=$(unshare --map-auto --map-root-user chroot "$R" /bin/sh /test/firstboot.sh "/test/$2") || true
-	if [ "$(printf '%s\n' "$out" | sed -n 's/^FAIL \([^:]*\):.*/\1/p' | sort | paste -sd' ' -)" = "$3" ]; then
-		echo "PASS plant-$1"
+	# shellcheck disable=SC2086 # RUN is a list of case names
+	out=$(unshare --map-auto --map-root-user chroot "$R" /bin/sh /test/firstboot.sh "/test/$2" $3) || true
+	if [ "$(printf '%s\n' "$out" | sed -n 's/^FAIL \([^:]*\):.*/\1/p' | sort | paste -sd' ' -)" = "$4" ]; then
+		echo "PASS plant-$1 (fails, as it must: $4)"
 	else
-		printf '%s\nFAIL plant-%s: not exactly these cases failed: %s\n' "$out" "$1" "$3"
+		printf '%s\nFAIL plant-%s: not exactly these cases failed: %s\n' "$out" "$1" "$4"
 		return 1
 	fi
 }
 
-# firstboot: the first-boot cases, then the same cases with planted scripts: without the guard of
-# the identity part the owner's settings are overwritten (the second-run case, and the hostname
-# of the retry case); with the old way (marked as done whether or not the fixed address was set)
-# the retry case fails.
+# firstboot: the first-boot cases (firstboot-cases.sh says what they are), then some of them
+# again with planted scripts, each of which drops one rule of the script:
+#   guard-removed            both markers set, and the script goes on all the same
+#   guessed-name-marked      a guessed bridge name counts as the real one
+#   stock-address-first      the stock address is taken away before lanfix is there (the old order)
+#   no-gate                  the identity part does not ask whether lanfix is in flash and let in
+#   no-read-back             lanfix is not read back after its batch
+#   zone-not-checked         the lanfix marker is set though the firewall entry was not made
+#   lan-batch-not-checked    the identity marker is set though its batch did nothing
+#   unreadable-is-unset      a marker that cannot be read counts as not set
+# shellcheck disable=SC2016 # the sed texts are lines of the script
 firstboot() {
 	local identity="$HERE/image-files/etc/uci-defaults/90-nmb-identity"
+	local done_line='^\[ "\$nmb_id\$nmb_lf" = 11 \] && exit 0$'
 	cp -- "$HERE/firstboot-cases.sh" "$R/test/firstboot.sh"
 	cp -- "$identity" "$R/test/identity.orig"
 	cp -- "$ROOTFS/etc/config/firewall" "$R/test/firewall.orig"
-	variant identity.noguard 's/^if \[ "\$(uci -q get system.nmb.identity)" != 1 \]; then$/if true; then/' "$identity"
-	variant identity.onemarker 's/) exit 1 ;;$/) uci -q set system.nmb.lanfix=1; exit 0 ;;/' "$identity"
-	# the board's LAN and WAN devices as board_detect writes them on the device (fixture)
-	printf '%s\n' '{"model":{"id":"tplink,tl-wr1043nd-v1","name":"TP-Link TL-WR1043ND v1"},' \
-		'"network":{"lan":{"device":"eth0.1","protocol":"static"},"wan":{"device":"eth0.2","protocol":"dhcp"}}}' >"$R/etc/board.json"
+	variant identity.noguard "s/$done_line/nmb_id=0; nmb_lf=0/" "$identity"
+	variant identity.guessed '/^\t\[ "\$nmb_known" = 1 \] || exit 1$/d' "$identity"
+	variant identity.stockfirst "/$done_line/a\\
+uci -q batch <<UCI\\
+set network.lan.proto='dhcp'\\
+delete network.lan.ipaddr\\
+commit network\\
+UCI" "$identity"
+	variant identity.nogate '/^# the stock address may go only/,/^$/d' "$identity"
+	variant identity.noreadback '/^\tnmb_fix=\$(nmb_flash network show network.lanfix) || exit 1$/,/netmask=.255\.255\.255\.0.. || exit 1$/d' "$identity"
+	variant identity.nozonecheck '/^\tnmb_in_zone "\$nmb_z" lanfix || exit 1$/d' "$identity"
+	variant identity.nolancheck '/^nmb_line "\$nmb_net" "network\.lan\.proto=.dhcp." || exit 1$/,/network\.lan\.ipaddr=/d' "$identity"
+	variant identity.readfail 's/^nmb_sys=\$(uci -q show system) || exit 1$/nmb_sys=$(uci -q show system)/;/^case "\$nmb_sys" in \*"=system"\*) ;; \*) exit 1 ;; esac$/d' "$identity"
 	unshare --map-auto --map-root-user chroot "$R" /bin/sh /test/firstboot.sh || return 1
-	planted_firstboot identity-guard-removed identity.noguard 'lanfix-retried-at-the-next-boot second-run-changes-nothing' || return 1
-	planted_firstboot identity-marked-without-lanfix identity.onemarker lanfix-retried-at-the-next-boot
+	planted_firstboot guard-removed identity.noguard 'second-run walk-owner-fail' 'second-run-changes-nothing walk-owner-settings-fail' || return 1
+	planted_firstboot guessed-name-marked identity.guessed no-lan-device 'no-lan-device-board-json no-lan-device-stock-bridge' || return 1
+	planted_firstboot stock-address-first identity.stockfirst 'no-lan-device walk-fresh-half' \
+		'no-lan-device-board-json no-lan-device-no-name-changes-nothing no-lan-device-stock-bridge walk-first-boot-half' || return 1
+	planted_firstboot no-gate identity.nogate gate stock-address-kept-without-lanfix || return 1
+	planted_firstboot no-read-back identity.noreadback half-fault lanfix-half-written-not-accepted || return 1
+	planted_firstboot zone-not-checked identity.nozonecheck zone-fault lanfix-not-marked-without-zone-entry || return 1
+	planted_firstboot lan-batch-not-checked identity.nolancheck identity-fault identity-not-marked-when-its-batch-fails || return 1
+	planted_firstboot unreadable-is-unset identity.readfail 'unparsable walk-owner-silent' \
+		'unparsable-system-first-boot-changes-nothing unparsable-system-owner-settings-kept walk-owner-settings-silent'
 }
 
 cp -a -- "$ROOTFS" "$R"
