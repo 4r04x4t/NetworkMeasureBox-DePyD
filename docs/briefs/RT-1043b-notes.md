@@ -13,7 +13,8 @@ needs it. The malta guest proof is sub-package b3; the device is RT-1043f.
 | :--- | :--- |
 | `nmbd --daemon` (router build): `sandbox.Require` first, the exact refusal line, exit code 1; the full build refuses the option with exit code 2 | `cmd/nmbd/main.go`, `profile_router.go` (`startDaemon`, `daemonMode`, `routerFolder`), `profile_full.go` |
 | The daemon body: run folder through checked handles, lock, sweep, `run.json`, `starts.json`, one timer loop, signals, clean stop, panic line | `internal/routerd/routerd.go`, `rundir.go`, `markers.go`, `signals.go` |
-| The stdout sink of the log line (F-04c 3.6.1) | `internal/routerd/logline.go` |
+| The stdout sink of the log line (F-04c 3.6.1): the lines, and the bounded queue with its one writer goroutine (fix round) | `internal/routerd/logline.go`, `sink.go` |
+| The check that no test helper is in a package, by name and content (fix round) | `tools/router/probes.sh` |
 | Init script: `/tmp/nmb` `root:root 0755`, `/tmp/nmb/nmbd` `nmb:nmb 0750`, the RT-1043a2 refusals at both levels | `tools/router/files/etc/init.d/nmbd`, `qemu-user.init.want`, `qemu-init-shim.sh` |
 | The refusal rule of QEMU user mode (`qemu-user.refuse`), fixtures for both folder levels, the text check | `tools/router/qemu-user.sh`, `qemu-selftest.sh` |
 | The trace workload, never packaged | `tools/router/daemonprobe/`, `router:seccomp-trace`, `router:probes` in `tools/router/build.sh` |
@@ -85,16 +86,24 @@ code and its imports can issue at run time, read from the sources.
    `FuzzLogLine`. C-03b should know this when it builds the real logger.
 2. **No boot id in the shipped b1 binary.** The boot source is b2's (B-R20). `cmd/nmbd` builds its clock with no boot
    source, so the real `nmbd` writes lines and markers without `boot` and `mono` (absent, never a made-up value),
-   the restart reason is always `unknown` and `starts` is always 1. The logic for a known boot is tested with the
-   fake clock (`TestMarkerTable`, `TestStartsAcrossRuns`). An unknown boot is never "the same boot".
+   the restart reason is always `unknown`, and **`starts` and `unclean` are left out** of the `component_start` line
+   and of `starts.json` (which then holds its format only). The first version wrote `"starts":1,"unclean":0` on
+   every start, which is wrong in a crash loop (verify finding 3). Counting across starts without a boot id was
+   considered and **not done**: "the run folder is RAM, so a marker that is there was written in this boot" holds
+   for `/tmp` on this router, but the daemon cannot see that its folder is RAM without a call it does not have
+   (`statfs`), the brief says an unknown boot stays unknown (3.4, B-R20), and b2 brings the boot id anyway. The
+   logic for a known boot is tested with the fake clock (`TestMarkerTable`, `TestStartsAcrossRuns`,
+   `TestThreeKilledStarts`). An unknown boot is never "the same boot".
 3. **`clock: "unsynced"` on every line** of the shipped b1 binary: the `adjtimex` reader is b2's; the state "cannot
    be read" gives the key (brief 3.7).
 4. **No stack in the `panic` line**: it does not fit the 512-byte line bound of the router (brief 3.2, U-B4). The
    line carries the scrubbed panic value, cut to 160 bytes.
 5. **`starts` does not count a start whose `starts.json` could not be written** (nothing else remembers it).
    `write_failures` is in the `component_stop` line when a marker write failed. "Degraded" as a status is b2's.
-6. **Stop**: the stop path waits for nothing; the test does not move the fake clock after the signal, so any wait in
-   it hangs the test. The 2 s bound of the brief is therefore met by construction; it is not timed on a device.
+6. **Stop**: the stop path writes the clean run marker first and then waits for one thing only, the stop line,
+   for 500 ms at most on the monotonic clock (`flushBound`); after that the process exits whatever stdout does. The
+   2 s bound of the brief is tested in real time on the PC and under qemu-mips with a real pipe nobody reads
+   (fix round below); it is not timed on a device.
 7. **The tick does nothing yet** besides counting: the status touch is b2's.
 8. `--daemon` with any other option or argument is a usage error (exit code 2); `--daemon=true` is the same as
    `--daemon` (Go's flag syntax).
@@ -106,11 +115,12 @@ code and its imports can issue at run time, read from the sources.
 | Stand-in | Owner | Where |
 | :--- | :--- | :--- |
 | stdout sink of the log line (no ring, no file, no run-time level, no `src`, no `stack`) | C-03b | `internal/routerd/logline.go` |
-| the panic wrapper is `Run`'s own `recover` (this package starts no goroutine; `TestNoBareGoStatement` holds that) | C-03 | `internal/routerd/routerd.go` |
+| the panic wrapper is `Run`'s own `recover` and `spawn` for the one goroutine of the package, the writer of the lines (`TestNoBareGoStatement` holds that there is no other) | C-03 | `internal/routerd/routerd.go`, `sink.go` |
 
 For the orchestrator's register (brief 13, B-3): `RUN/nmbd/starts.json`, format `nmb-starts/1`
-(`{format, boot?, starts, unclean}`), owner component `nmbd`, mode 0640, at most 1 KiB, `absent_normal` true, no
-reader but the daemon; and `RUN/nmbd/run.json` as F-04c 3.7.4 with `boot` optional, mode 0640, at most 1 KiB.
+(`{format, boot, starts, unclean, pid, started_ts}`, or `{format}` alone while the boot id is unknown; `pid` and
+`started_ts` name the start that counted last, fix round below), owner component `nmbd`, mode 0640, at most 1 KiB,
+`absent_normal` true, no reader but the daemon; and `RUN/nmbd/run.json` as F-04c 3.7.4 with `boot` optional, mode 0640, at most 1 KiB.
 
 ### What ran where
 
@@ -151,6 +161,123 @@ brief section 9 (b3); anything on the device. Whether `fchown` to the own ids, `
 | B-R17 | fake `nmbd` that starts, exits 0, prints another line, an extra line, another code, a usage error; the runner comparing the exit code only | seven `user-init-daemon-*` cases of `qemu-selftest.sh` |
 | B-R18 | `mkdir -p`; `chown -R`; the daemon's folder made without the checks; the root owned by nmb; `sleep`; a loop | six `user-init-*` cases of `qemu-selftest.sh` |
 
+### Fix round after the first verify (2026-11-20)
+
+An independent verifier found three major and ten minor points (no blocker). What changed, by finding:
+
+| Finding | Was | Now | Where |
+| :--- | :--- | :--- | :--- |
+| 1 (B-R05) SIGTERM did not stop the daemon while stdout was stalled, and could be lost | the loop wrote each line itself with a blocking `write`; one channel of 8 for every signal | **Two signal channels**: SIGTERM, SIGINT and SIGQUIT on their own (room 1; nothing else is ever sent to it, so no flood can fill it), SIGHUP and SIGPIPE on the other (room 8, drops lose nothing). **The loop never writes**: lines go to a bounded queue (32 lines, 16 KiB at most) and one writer goroutine does the blocking `write`; a line the queue cannot take is dropped and counted, and one `log_dropped` line (or the stop line, `log_dropped`) names the count when lines flow again. **Stop**: clean run marker first, then the stop line is waited for 500 ms at most, then exit | `signals.go`, `sink.go`, `logline.go`, `routerd.go` |
+| 2 (B-R02/R03) nothing tested how `main` hands the sandbox state on | `main` did it inline | `main` is `os.Exit(entry(machine(), ...))`; `entry` takes the install function, the setters, the daemon function and the streams, and is three statements | `cmd/nmbd/main.go`, `entry_test.go` |
+| 3 (B-R11) `"starts":1,"unclean":0` on every start of the shipped binary | counted from 1 without a boot id | absent while the boot is unknown (decision 2) | `markers.go`, `routerd.go` |
+| 5, 6 | the tests used the constants under test | 512, 0640 and 1024 as numbers in the tests | `bed_test.go`, `routerd_test.go` |
+| 7 | `socketcall`, `ipc` not in the never-allowed test | `socketcall` (4102), `ipc` (4117), `io_uring_setup/enter/register` (4425 to 4427) added; `syscall` (4000) was there; all pinned by number | `internal/sandbox/consts_linux_mips_test.go` |
+| 8 | SIGQUIT ended the process with the runtime's goroutine dump | SIGQUIT stops like SIGTERM: stop line, clean marker, exit code 0 | `signals.go` |
+| 9 | `recover` was set up after the folder was open; the panic text was cut, then scrubbed; a panic inside the logger panicked again | `recover` is the first statement of `Run`; the text is scrubbed whole, then cut; a panic before there is a logger, inside the logger, or in the writer goroutine gives the fixed stderr line `nmbd: panic` (no part of the value) and exit code 70 | `routerd.go`, `logline.go`, `sink.go` |
+| 10 | lines with ever new values passed the repeat counting without limit | at most 30 lines per minute in all; the rest counted and reported in one line | `logline.go` |
+| 11 | the init shim ran under `set -e` and with the PC's `ls` and `awk` | no `set -e` (as `rc.common`); `PATH` of the shim is a folder of launchers for the applets of the rootfs's own busybox; new fixtures `rootlink` (only a symlink check refuses it) and the link that appears after `mkdir` | `qemu-init-shim.sh`, `qemu-user.sh`, `qemu-selftest.sh` |
+| 12 | `router:probes` matched file names | also by content: a text each helper's program holds, looked for in every file below `tools/router/files` and of the unpacked `.ipk`; shown first on the built helpers under the name `nmbd` | `tools/router/build.sh`, `daemonprobe/main.go` (`marker`) |
+| 14 | a start killed between its two marker writes was not counted; a clean marker could stand for a later run; DEL was written raw | `starts.json` is written **before** `run.json` and names the start that counted last (`pid`, `started_ts`); a run marker that is not that start's proves nothing (reason `unknown`, one more unclean run); a start that cannot write `run.json` removes the old one; DEL and C1 (U+007F to U+009F) are escaped | `markers.go`, `routerd.go`, `logline.go` |
+
+**System calls: none added.** The queue and its writer need nothing the blocking `write` did not need: no `fcntl`,
+no `poll`/`ppoll`, no `O_NONBLOCK` (the descriptor is shared with whoever started the daemon and stays as it was
+given), no new `epoll` use. The writer goroutine blocked in `write` holds one more OS thread while stdout is
+stalled (`clone` with the thread flags, already in the runtime group). `allow_linux_mips.txt` is unchanged, and
+`router:seccomp-trace` and `router:seccomp-drift` (`check`, `runtime`, `justify`, `linked`) pass on the new traces of
+`daemonprobe` and the scan of the new `nmbd`.
+
+**Size after the round** (same build as above): 3,866,815 B stripped (before: 3,801,279; +65,536), 970,960 B `xz -9e`
+(before: about 967,100). The budget is unchanged (3,997,696 / 1,048,576); 130,881 B are left below it, which b2
+will use up (it links `internal/ipc` and `internal/status`).
+
+**Seen on the way, with the rootfs's own busybox as the init step's only tools:** busybox `ls -ld` prints the
+number of an owner who is not in the rootfs's passwd (the PC's `ls` printed the runner's name). The fixtures now
+take the owner's name from that `ls`. On the router `root` and `nmb` are in passwd, so the script's comparison by
+name holds there; an owner outside passwd is refused (a number is not `root`). Every refusal fixture now also
+has to give its own message: with the wrong owner name, all the sub-level fixtures had been "refused" by the
+root's owner check.
+
+**What ran where in this round:** unit tests of `cmd/nmbd` (both tags), `internal/routerd`, `internal/sandbox`,
+`tools/router/...` on the PC (amd64, plain and `-race`) and built for linux/mips soft-float under
+`qemu-mips-static`; there the stall, flood and kill tests run with real signals and a real pipe (the kill tests
+start the mips test binary again through the PC's binfmt entry for qemu-mips). `qemu-selftest.sh` (107 cases, fakes
+only). `router:init` with the 22.03.7 rootfs: busybox ash and its applets under `qemu-mips-static`. **Never run:**
+as before: the daemon under its filter, procd, ujail, a mips kernel, the device. In particular the stop with a
+stalled stdout was never seen under procd (whose pipe it is) or in the guest: `system:stop` of b3 should stop
+`logd` or fill the pipe once.
+
+**Limits of this round, each a decision:**
+
+- *One P and the writer.* With `GOMAXPROCS=1` the writer runs when the loop waits. A line is lost for that reason
+  only if more than 32 lines are made before the loop waits once; the cap of 30 lines a minute makes that
+  impossible on the real clock. (A test that passes a minute of the fake clock in microseconds has to yield to the
+  writer; `TestHeapFlatAndLimitsUntouched` does.)
+- *Stop with stdout stalled:* the stop line and the lines still queued are lost after 500 ms; the clean run marker is
+  written. With stdout working, every line is written before the exit.
+- *Mixed write failure:* a start whose `starts.json` write fails and whose `run.json` write succeeds is not counted,
+  and the start after it counts one unclean run and says `unknown` even if that run stopped cleanly. It errs
+  towards `unknown`, never towards `clean`. A start where both writes and the removal fail (a folder that takes
+  no change) leaves the old markers as they were; nothing can be recorded there.
+- *Identity of a start* is `pid` and `started_ts` (wall clock, ms): equal only for the same pid in the same
+  millisecond.
+- *Runtime fatal errors* (out of memory, deadlock, a fatal signal such as SIGSEGV sent from outside): the Go runtime
+  prints its fixed text and the goroutine stacks (function names, file names without the build path, argument
+  words as numbers) to descriptor 2, past the scrubber, and exits with code 2. No log text and no string content
+  is printed that way. A panic value would be printed by the runtime only from a goroutine without `recover`:
+  this package starts its one goroutine through `spawn` (source test), and `Run` recovers from its first statement.
+  The brief accepts this limit (section 7, section 11); SIGQUIT no longer triggers it.
+- *The `-L` fixture at the daemon's level* (`/tmp/nmb/nmbd` as a link owned by nmb) cannot be made without
+  root on the PC: `rootlink` tests the same function (`folder_ready`) at the root level, where the runner's user
+  stands for root.
+- *The init step's launchers* are two-line `sh` files run by the PC's `/bin/sh`, because the PC's kernel cannot
+  start a mips program by itself; every tool the init script itself calls is the rootfs's busybox under QEMU.
+
+**Finding 13 (recorded, not changed): what the eight statefile calls give a compromised nmbd.** With `openat`
+(runtime group) and the eight calls, code running as uid 372 inside the filter can, beyond what the daemon does:
+list any folder it may read (`getdents64`); create, rename and remove entries in any folder uid 372 may write
+(`renameat`, `unlinkat`): its own run folder, and `/tmp`, where the sticky bit limits it to its own entries, each
+file up to `RLIMIT_FSIZE` (1 MiB) and 64 descriptors at a time, so RAM can be used up file by file (brief
+section 7 names this); set any mode bits, set-uid included, on files it owns (`fchmod`; `no_new_privs` and the
+refused `execve` mean it gains nothing itself, but a set-uid-nmb file in `/tmp` could be run by another local
+user, who would then be nmb, outside the filter); change the group of its own files to a group it is in
+(`fchown`; it is in `nmb` only); hold a `flock` on any file it can open for reading, which blocks every other
+program that locks the same file (for example a lock file of `opkg` or `uci` if it is readable: a local denial
+of service against the owner's tools); read kernel random bytes (`getrandom`). It still cannot run a program,
+open a socket, change into a namespace, or change files of another user. Narrowing these by argument (for example
+`flock` only on the run folder's descriptor) is not possible in a seccomp filter (it sees numbers, not which
+file a descriptor is); the limit is the jail's user and the file modes. For the security review of b2.
+
+**Planted faults of this round, each seen caught once** (PC amd64 unless named):
+
+| Finding | Fault | Caught by |
+| :--- | :--- | :--- |
+| 1 | one channel for all five signals | `TestSignalFloodCannotDropTheStop`, `TestSignalsTakesItsSignals` |
+| 1 | the line written by the loop itself (a blocking write) | `TestStopWithStalledStdout`, `TestStopAfterSignalFloodWhileStalled` (the daemon did not stop within the tests' own 60 s), `TestLoopNeverWaitsForStdout`; under qemu-mips `TestStopWithStalledStdout` |
+| 1 | the last line waited for without a deadline | `TestCloseWaitsForTheBoundOnly`, `TestStopWithStalledStdout`, `TestStopAfterSignalFloodWhileStalled` |
+| 1, 4 | `time.Sleep(3 * time.Second)` in `stop()` | by the measured time, not by a hang limit: `TestStopWithinBoundInRealTime`, `TestStopWithStalledStdout`, `TestStopAfterSignalFloodWhileStalled`; the first two also under qemu-mips |
+| 1 | a full queue makes `emit` wait (blocking send, room not asked) | `TestStalledStdoutDropsAndCounts` (its own 30 s) |
+| 1 | a queue of 4096 lines; a flush bound of 5 s | `TestStalledStdoutDropsAndCounts`; `TestCloseWaitsForTheBoundOnly`, `TestStopWithStalledStdout` |
+| 2 | the daemon given a constant state (`max(state, sandbox.Installed)`) | `TestEntryHandsTheInstalledStateToTheDaemon`, `TestEntryRefusesTheDaemonWithoutTheFilter`, `TestMainAndEntryAreExactlyTheHandOff`, `TestNoSandboxStateIsNamed` |
+| 2 | `if os.Getenv("NMB_NO_SANDBOX") != "" { state = sandbox.Installed }` after the install | `TestEntryHandsTheInstalledStateToTheDaemon`, `TestEveryUseOfTheProcessIsListed`, `TestMainAndEntryAreExactlyTheHandOff`, `TestNoSandboxStateIsNamed` |
+| 2 | `os.Stat` of the run file before the daemon closure | `TestEveryUseOfTheProcessIsListed`, `TestMainAndEntryAreExactlyTheHandOff` (source tests only: an in-process test cannot see a `stat`) |
+| 2 | the refusal line on stdout: both streams of the daemon set to stdout; `os.Stdout` twice in `main`; `Fprintf(os.Stdout, ...)` in `daemonMode` | `TestEntryHandsTheInstalledStateToTheDaemon`, `TestEntryRefusesTheDaemonWithoutTheFilter`; `TestMainAndEntryAreExactlyTheHandOff`; `TestDaemonModeRequiresTheFilter`, `TestStartDaemonRefusesWithoutFilter` |
+| 2 | `machine()` with an install function that answers `Installed` | `TestMachineIsTheRealSystem`, `TestNoSandboxStateIsNamed` |
+| 3 | counting from 1 without a boot id | `TestUnknownBootIsAbsent`, `TestThreeKilledStarts/no_boot_id` |
+| 5 | line bound 1024; line bound 400 | `TestLineBound` |
+| 6 | marker mode 0600 | `TestOnlyTheTwoMarkers` |
+| 7 | `socketcall`, `ipc`, `io_uring_enter` put into the generated allow list | `TestMipsMultiplexersRefused`, `TestMipsFilter` (qemu-mips) |
+| 8 | SIGQUIT not notified | `TestSignalsTakesItsSignals` (the test binary ends with the runtime's dump) |
+| 9 | `recover` set up after the folder is open; the second `recover` of `lastWords` removed | `TestPanicWithoutAUsableLogger` (the test binary ends in the panic) |
+| 9 | the panic text cut before it is scrubbed | `TestPanicTextScrubbedBeforeTheCut` |
+| 9 | `spawn` without `recover`; an undelivered panic line with nothing on stderr | `TestNoBareGoStatement`; `TestPanicWhileStdoutTakesNothing` |
+| 10 | no line-rate cap | `TestLineRateCap` |
+| 11 | init script: `rundir_ready`, `ids_ok` or the root's `folder_ready` without `|| return 1`; the first symlink check removed; the check after `mkdir` removed | self-test cases `user-init-rundir-refusal-ignored-fails`, `user-init-ids-refusal-ignored-fails`, `user-init-root-refusal-ignored-fails`, `user-init-first-symlink-check-removed-fails`, `user-init-recheck-removed-fails` |
+| 11 | the shim: `set -e` kept for the init script; `PATH` not set to the launchers; a rootfs without the `awk` applet | `user-init-rundir-refusal-ignored-fails`, `user-init-ids-refusal-ignored-fails` (and `user-init-sleep-fails`); `user-init-applets-were-called`; `user-init-no-awk-applet-fails` (run on copies of `tools/router` with the fault in the shim) |
+| 12 | `daemonprobe` copied below `tools/router/files` as `etc/init.d/nmb-helper`; `jailprobe` put into a copy of the `.ipk` as `usr/sbin/nmb-status` (the name check finds neither) | `tools/router/probes.sh`: "a file below tools/router/files is a test helper", "a file of the .ipk is a test helper" |
+| 14 | the identity of the counted start not compared | `TestMarkerTable`, `TestStartKilledBetweenTheMarkerWrites` |
+| 14 | `run.json` written before `starts.json`; the old `run.json` kept after a failed write | `TestStartKilledBetweenTheMarkerWrites`, `TestCleanMarkerDoesNotSurviveAFailedRunWrite`, `TestWriteFailuresDegradeWithoutALoop`; `TestCleanMarkerDoesNotSurviveAFailedRunWrite` |
+| 14 | DEL and C1 not escaped | `TestDeleteAndC1Escaped`, `TestLineBound` |
+
 ### Not done in b1, and why
 
 - **B-R15, argument rules** (`unshare` only with `CLONE_FS`, `socket` only `AF_UNIX`), the interpreter table for
@@ -158,7 +285,8 @@ brief section 9 (b3); anything on the device. Whether `fchown` to the own ids, `
   (both are refused whole), so there is nothing to restrict yet; the rules come with b2, which needs the calls.
 - **B-R16, `router:image-size` with the new size**: the step is not on this branch (above).
 - **B-R07 as a child-process test**: the panic test runs in-process (`Run` returns 70; `cmd/nmbd` hands that to
-  `os.Exit`). A panic on another goroutine cannot happen in b1, because there is none.
+  `os.Exit`). The one other goroutine, the writer of the lines, recovers through `spawn`; its panic is the fixed
+  stderr line and exit code 70 (`TestPanicWithoutAUsableLogger`).
 - **B-R08 "limits shown"**: the status members are b2's; b1 proves only that the daemon does not change them.
 - **B-R12 "socket retried every 60 s"**: b2 (there is no socket).
 - **B-R06 `system:log`, B-R05 `system:stop`, B-R10 `system:respawn`**: guest steps, b3.
