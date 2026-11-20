@@ -5,6 +5,7 @@
 #
 # Usage: tools/router/imagebuilder.sh IMAGEBUILDER_DIR IPK_DIR --pub PUBLICKEY
 #            --ib-archive ARCHIVE --ib-sha256 HEX --out DIR [--ssh-key FILE] [--offline]
+#            [--login-identity FILE] [--no-login-test] [--update-lock]
 #   IMAGEBUILDER_DIR  a folder whose dl/ is the package cache of earlier runs (an unpacked
 #                     ImageBuilder that was used before, or any folder with a dl/); read only,
 #                     never built from: the build tree is unpacked from --ib-archive on every
@@ -12,12 +13,21 @@
 #   IPK_DIR           exactly one nmbd_*.ipk with its .manifest and .manifest.sig (NMB signature)
 #   --pub             the NMB usign public key the manifest signature is checked with
 #   --ib-archive/--ib-sha256  the ImageBuilder archive and the SHA-256 recorded when it was fetched
-#   --out             0700 folder outside the worktree for the images (they hold the ssh key, K1c)
+#   --out             0700 folder outside the worktree for the images (they hold the ssh key, K1c);
+#                     empty, or holding one complete set of an earlier run, which is replaced as
+#                     a whole (imagebuilder-out.sh)
 #   --ssh-key         the owner's ssh PUBLIC key (default ~/.ssh/id_ed25519.pub, owner decision
 #                     2026-11-19); read only by `ipktool pubkey`, never printed, never in argv.
-#                     Only ssh-ed25519 and ssh-rsa: the image's dropbear verifies no other type
+#                     Only ssh-ed25519 and ssh-rsa of 3072 to 8192 bits: the image's dropbear
+#                     verifies no other type and loads no longer RSA key
 #   --offline         run make image without a network (user + network namespace): a package
 #                     missing from the dl/ cache then fails the build
+#   --login-identity  the owner's PRIVATE key file, given to the login test (key-login-test.sh),
+#                     where ssh alone reads it: a real login into the built image's dropbear
+#   --no-login-test   skip the login test, which is on by default (key-login-test.sh says what it
+#                     proves): the images then carry no proof that their dropbear takes the key
+#   --update-lock     write a new image-packages.lock into --out (which must be empty) instead of
+#                     an image set, for review (imagebuilder-lock.sh); never done by a normal run
 # Environment: NMB_IPKTOOL (ipktool binary; default: built from this tree into the staging folder).
 # Output: the key's type and fingerprint, the images' names, SHA-256 and overlay room. Exit 0 ok,
 # 1 a check failed, 2 usage. The images are unsigned; signing and flashing are owner steps.
@@ -25,10 +35,12 @@
 # What is trusted, and how each input is tied to it:
 #   the archive        its SHA-256 (--ib-sha256); the staged copy is hashed and then unpacked
 #   the nmbd package   NMB's signature on its manifest; the staged copy is checked and built from
-#   every other package the feed lists in dl/, each checked against its signature with the keys
-#                      of the unpacked archive; after the build every installed package and its
-#                      version must be in those lists (or be a package the archive itself holds,
-#                      or the verified nmbd), and each cached .ipk must have the listed SHA-256
+#   every other package image-packages.lock: its exact version and the SHA-256 of its .ipk. Also,
+#                      as before: the feed lists in dl/ are checked against their signatures with
+#                      the keys of the unpacked archive, every installed package and version must
+#                      be in those lists (or be a package the archive itself holds, or the
+#                      verified nmbd), and each cached .ipk must have the listed SHA-256
+#   the ssh key        the built image's own dropbear is asked (key-login-test.sh)
 # The images are built into the staging folder and reach --out only when every check passed.
 
 # K3: refuse any trace before anything else; the key must never reach a trace.
@@ -52,8 +64,7 @@ TREE=$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null || (cd -- "$HERE/../
 readonly TREE
 readonly PROFILE=tplink_tl-wr1043nd-v1
 readonly IMAGE_FILES="$HERE/image-files"
-readonly STAGE_PATTERN=nmb-ib-stage
-readonly STAGE_LOCK=lock
+readonly LOGIN_TEST="$HERE/key-login-test.sh"
 readonly OVERLAY_MIN=1048576
 readonly NMB_BASE='OpenWrt 22.03.7 r20341-591b7e93d3'
 readonly NMB_BOARD='tplink,tl-wr1043nd-v1'
@@ -95,7 +106,7 @@ die() {
 	printf 'imagebuilder: %s\n' "$1" >&2
 	exit "${2:-1}"
 }
-usage() { die "usage: imagebuilder.sh IB_DIR IPK_DIR --pub KEY --ib-archive FILE --ib-sha256 HEX --out DIR [--ssh-key FILE] [--offline]" 2; }
+usage() { die "usage: imagebuilder.sh IB_DIR IPK_DIR --pub KEY --ib-archive FILE --ib-sha256 HEX --out DIR [--ssh-key FILE] [--offline] [--login-identity FILE] [--no-login-test] [--update-lock]" 2; }
 
 # inside DIR PARENT: true when DIR is PARENT or lies below it (both resolved).
 inside() {
@@ -105,101 +116,49 @@ inside() {
 	return 1
 }
 
-stage=''
-cleanup() {
-	if [ -n "$stage" ] && [ -d "$stage" ]; then
-		chmod -R u+w -- "$stage" 2>/dev/null || true
-		rm -rf -- "$stage"
-	fi
+sha256_of() {
+	local sum
+	sum=$(sha256sum -- "$1") || return 1
+	printf '%s\n' "${sum%% *}"
 }
-on_signal() {
-	cleanup
-	exit "$1"
-}
+
+# shellcheck source=tools/router/imagebuilder-out.sh
+. "$HERE/imagebuilder-out.sh"
+# shellcheck source=tools/router/imagebuilder-lock.sh
+. "$HERE/imagebuilder-lock.sh"
 
 parse_args() {
 	[ "$#" -ge 2 ] || usage
 	ib=$1 ipkdir=$2
 	shift 2
 	pub='' archive='' ibsum='' out='' sshkey="$HOME/.ssh/id_ed25519.pub" offline=0
+	login_test=1 login_identity='' update_lock=0
 	while [ "$#" -gt 0 ]; do
 		case "$1" in
-		--pub | --ib-archive | --ib-sha256 | --out | --ssh-key)
-			[ "$#" -ge 2 ] || usage
+		--pub | --ib-archive | --ib-sha256 | --out | --ssh-key | --login-identity)
+			if [ "$#" -lt 2 ] || [ -z "$2" ]; then usage; fi
 			case "$1" in
 			--pub) pub=$2 ;;
 			--ib-archive) archive=$2 ;;
 			--ib-sha256) ibsum=$2 ;;
 			--out) out=$2 ;;
 			--ssh-key) sshkey=$2 ;;
+			--login-identity) login_identity=$2 ;;
 			esac
 			shift 2
 			;;
 		--offline) offline=1; shift ;;
+		--no-login-test) login_test=0; shift ;;
+		--update-lock) update_lock=1; shift ;;
 		*) usage ;;
 		esac
 	done
-	if [ -z "$pub" ] || [ -z "$archive" ] || [ -z "$out" ] || [ -z "$sshkey" ]; then usage; fi
+	if [ -z "$pub" ] || [ -z "$archive" ] || [ -z "$out" ]; then usage; fi
+	[ -z "$login_identity" ] || [ "$login_test" -eq 1 ] || die '--login-identity and --no-login-test exclude each other' 2
+	[ -z "$login_identity" ] || [ -f "$login_identity" ] || die '--login-identity is not a file' 2
 	[[ "$ibsum" =~ ^[0-9a-f]{64}$ ]] || die '--ib-sha256 must be 64 lower-case hex digits' 2
 	[ -d "$ib" ] || die "$ib is not a folder" 2
 	[ "${NMB_IB_PROFILE:-minimal}" = minimal ] || die 'the recipe builds the minimal NMB image only (NMB_IB_PROFILE)' 2
-}
-
-# out_folder (K1c): outside the worktree and the cache folder, created 0700 or already 0700 and ours.
-out_folder() {
-	if inside "$out" "$TREE" || inside "$out" "$ib"; then
-		die "--out must lie outside the worktree and the ImageBuilder" 2
-	fi
-	[ -e "$out" ] || mkdir -m 0700 -- "$out" || die "cannot create --out $out" 2
-	if [ ! -d "$out" ] || [ -L "$out" ] || [ "$(stat -c '%a %u' -- "$out")" != "700 $(id -u)" ]; then
-		die "--out $out must be a folder of this user with mode 0700" 2
-	fi
-	out=$(realpath -- "$out")
-}
-
-# remove_if_free DIR: removes a staging folder unless a live process holds its lock (a run holds
-# the lock on DIR/lock from its start to its end, and so does every process it started). A
-# folder without the lock file is a run that was killed before it took the lock.
-remove_if_free() (
-	if [ -e "$1/$STAGE_LOCK" ]; then
-		exec 7<"$1/$STAGE_LOCK" || exit 1
-		flock -n 7 || exit 1
-	fi
-	chmod -R u+w -- "$1" 2>/dev/null || true
-	rm -rf -- "$1"
-)
-
-# stale_staging (K1): staging folders of this recipe and this user that a SIGKILL left behind.
-# Not by age: every folder no live process holds is removed, so a key body staged by a killed
-# run never outlives the next run.
-stale_staging() {
-	local d
-	while IFS= read -r -d '' d; do
-		if remove_if_free "$d"; then
-			printf 'removed a stale staging folder: %s\n' "$d"
-		else
-			printf 'left a staging folder that a running process holds: %s\n' "$d"
-		fi
-	done < <(find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name "$STAGE_PATTERN.*" -user "$(id -u)" -print0)
-}
-
-make_stage() {
-	stage=$(mktemp -d "${TMPDIR:-/tmp}/$STAGE_PATTERN.XXXXXXXX")
-	trap cleanup EXIT
-	trap 'on_signal 130' INT
-	trap 'on_signal 143' TERM
-	trap 'on_signal 129' HUP
-	! inside "$stage" "$TREE" || die "the staging folder $stage lies inside the worktree"
-	chmod 0700 -- "$stage"
-	exec 8>"$stage/$STAGE_LOCK"
-	flock -n 8 || die "cannot lock the staging folder $stage"
-	[ -f "$stage/$STAGE_LOCK" ] || die "the staging folder $stage was removed by another run"
-}
-
-sha256_of() {
-	local sum
-	sum=$(sha256sum -- "$1") || return 1
-	printf '%s\n' "${sum%% *}"
 }
 
 # verify_inputs (6.2 points 1-4): one signed nmbd .ipk whose manifest matches; the ImageBuilder
@@ -232,7 +191,7 @@ verify_inputs() {
 }
 
 # unpack_ib (K1b): the build tree is the checked archive, unpacked for this run only. Its keys
-# and the names of the packages it holds itself (libc, kernel) are recorded before make runs;
+# and the packages it holds itself (libc, kernel: lock_local) are recorded before make runs;
 # packages/ is emptied of everything (any type, any depth) and gets the verified nmbd alone; the
 # cache files (feed lists with signatures, .ipk) come from IMAGEBUILDER_DIR/dl as plain files.
 unpack_ib() {
@@ -247,9 +206,7 @@ unpack_ib() {
 	fi
 	copy=${tops[0]}
 	[ ! -d "$copy/keys" ] || find "$copy/keys" -maxdepth 1 -type f -exec cp -t "$stage/keys" -- {} +
-	find "$copy" -type f \( -name 'libc_*.ipk' -o -name 'kernel_*.ipk' \) -printf '%f\n' |
-		sed -n 's/^\([^_]*\)_\([^_]*\)_.*\.ipk$/\1 - \2/p' >"$stage/allowed.local"
-	printf 'nmbd - %s\n' "$version" >>"$stage/allowed.local"
+	lock_local
 	mkdir -p -- "$copy/packages" "$copy/dl"
 	find "$copy/packages" "$copy/dl" -mindepth 1 -delete
 	cp -- "$ipk" "$copy/packages/"
@@ -263,7 +220,7 @@ stage_files() {
 	cp -a -- "$IMAGE_FILES/." "$f"
 	mkdir -m 0700 -- "$f/etc/dropbear"
 	fp=$("$IPKTOOL" pubkey -in "$sshkey" -out "$f/etc/dropbear/authorized_keys" -body "$stage/body") ||
-		die 'the ssh key file was refused (one public key line, ssh-ed25519 or ssh-rsa of 3072 bits or more, is needed)'
+		die 'the ssh key file was refused (one public key line, ssh-ed25519 or ssh-rsa of 3072 to 8192 bits, is needed)'
 	keytype=${fp%% *}
 	case "$keytype" in
 	ssh-ed25519 | ssh-rsa) ;;
@@ -303,8 +260,8 @@ run_make() {
 		die 'key found in the build log'
 	fi
 	if [ "$rc" -ne 0 ]; then
-		cp -- "$log" "$out/build-failed.log"
-		die "make image failed with exit $rc; log: $out/build-failed.log"
+		cp -- "$log" "$out/$FAILED_LOG"
+		die "make image failed with exit $rc; log: $out/$FAILED_LOG"
 	fi
 }
 
@@ -351,7 +308,8 @@ check_images() {
 # check_manifest: the image holds the verified nmbd, every added and no removed package, and
 # nothing else than the signed feed lists and the archive's own packages name, version by version
 # (a higher-version package from anywhere else fails here); each cached .ipk of an installed
-# feed package has the SHA-256 its signed list states.
+# feed package has the SHA-256 its signed list states (the files are hashed here; feed.rows keeps
+# name, version and that SHA-256 for the lock).
 check_manifest() {
 	local p extra need
 	man=$(find "$stage/out" -maxdepth 1 -type f -name "*$PROFILE*.manifest" -print -quit)
@@ -366,16 +324,18 @@ check_manifest() {
 	extra=$(grep -vxF -f "$stage/allowed.feed" -- "$man" | { grep -vxF -f "$stage/allowed.local" || true; } | cut -d' ' -f1 | head -n 5 | paste -sd' ' -)
 	[ -z "$extra" ] || die "the image holds a package or version that no signed list names: $extra"
 	need=$(grep -cvxF -f "$stage/allowed.local" -- "$man" || true)
-	awk -v dl="$copy/dl" '
-		function flush() { if (f != "" && s != "" && ((p " - " v) in want) && f !~ /\//) print s "  " dl "/" f; p = v = f = s = "" }
+	awk -v dl="$copy/dl" -v OFS='\t' '
+		function flush() { if (f != "" && s != "" && ((p " - " v) in want) && f !~ /\//) print p, v, s, dl "/" f; p = v = f = s = "" }
 		NR == FNR { want[$0] = 1; next }
 		/^Package: / { flush(); p = $2 }
 		/^Version: / { v = $2 }
 		/^Filename: / { f = $2 }
 		/^SHA256sum: / { s = $2 }
-		END { flush() }' "$man" "$stage/lists"/* | sort -u >"$stage/dl.sums"
-	[ "$(wc -l <"$stage/dl.sums")" -eq "$need" ] || die 'an installed package has no entry with a file and SHA-256 in the signed lists'
+		END { flush() }' "$man" "$stage/lists"/* | LC_ALL=C sort -u >"$stage/feed.files"
+	[ "$(wc -l <"$stage/feed.files")" -eq "$need" ] || die 'an installed package has no entry with a file and SHA-256 in the signed lists'
+	awk -F'\t' '{ print $3 "  " $4 }' "$stage/feed.files" >"$stage/dl.sums"
 	sha256sum --check --quiet --strict -- "$stage/dl.sums" >/dev/null 2>&1 || die 'a cached package differs from the SHA-256 in its signed list'
+	cut -f1-3 -- "$stage/feed.files" >"$stage/feed.rows"
 	printf 'manifest: nmbd %s, %s packages, each in a signed list or of the archive, none of the removed ones\n' "$version" "$(wc -l <"$man")"
 }
 
@@ -389,22 +349,27 @@ check_dropbear() {
 	[ "$(tr '\0' '\n' <"${bins[0]}" | grep -a -cxF -e "$keytype" || true)" -ge 1 ] ||
 		die "the image's dropbear does not verify $keytype keys: this image would lock its owner out"
 	printf 'dropbear of the image verifies %s keys\n' "$keytype"
+	rootfs=${bins[0]%/usr/sbin/dropbear}
 }
 
-# publish: only now, after every check, the images, the manifest and the scanned log reach --out.
-publish() {
-	local f
-	for f in "$stage/out"/*"$PROFILE"*-squashfs-sysupgrade.bin "$stage/out"/*"$PROFILE"*-squashfs-factory.bin "$man"; do
-		mv -f -- "$f" "$out/"
-	done
-	cp -- "$stage/build.log" "$out/build.log"
-	rm -f -- "$out/build-failed.log"
-	printf 'images in %s (they hold the ssh key: delete them after flashing)\n' "$out"
+# login_check (re-check finding 1): reading a type string proves no login. The built root file
+# system must hold exactly the staged key file, and its own dropbear must accept and load that
+# key (key-login-test.sh; with --login-identity a real login). Skipped only by --no-login-test.
+login_check() {
+	cmp -s -- "$stage/files/etc/dropbear/authorized_keys" "$rootfs/etc/dropbear/authorized_keys" ||
+		die 'the built root file system does not hold the staged authorized_keys'
+	if [ "$login_test" -eq 0 ]; then
+		printf 'WARNING: --no-login-test: nothing has shown that the dropbear of this image takes the key\n'
+		return 0
+	fi
+	"$LOGIN_TEST" --rootfs "$rootfs" --ipktool "$IPKTOOL" ${login_identity:+--identity "$login_identity"} ||
+		die 'the login test failed: this image would lock its owner out; nothing was written to --out'
 }
 
 main() {
 	parse_args "$@"
 	out_folder
+	[ "$update_lock" -eq 0 ] || [ "${#old_set[@]}" -eq 0 ] || die '--update-lock needs an empty --out' 2
 	stale_staging
 	make_stage
 	IPKTOOL=${NMB_IPKTOOL:-}
@@ -420,6 +385,12 @@ main() {
 	check_images
 	check_manifest
 	check_dropbear
+	login_check
+	if [ "$update_lock" -eq 1 ]; then
+		write_lock
+		return 0
+	fi
+	check_lock
 	publish
 }
 

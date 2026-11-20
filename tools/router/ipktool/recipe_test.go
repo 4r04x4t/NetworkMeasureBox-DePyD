@@ -38,9 +38,7 @@ func ed25519Blob(seed byte) []byte {
 }
 
 func rsaBlob(bits int) []byte {
-	n := new(big.Int).Lsh(big.NewInt(1), uint(bits-1))
-	n.SetBit(n, 0, 1)
-	return sshBlob([]byte("ssh-rsa"), []byte{1, 0, 1}, append([]byte{0}, n.Bytes()...))
+	return sshBlob([]byte("ssh-rsa"), []byte{1, 0, 1}, modulus(bits))
 }
 
 // A3-R37 (K4) private-key-refused, type-refused: only public key lines of the allowed types.
@@ -85,6 +83,68 @@ func TestPubkeyRefused(t *testing.T) {
 		if _, err := ParseSSHPublicKey([]byte(in)); err != nil {
 			t.Errorf("good key refused: %v", err)
 		}
+	}
+}
+
+// rsaParts is an RSA blob from raw exponent and modulus bytes, as given (no canonical form made).
+func rsaParts(e, n []byte) string {
+	return throwawaySSHLine("ssh-rsa", sshBlob([]byte("ssh-rsa"), e, n), "")
+}
+
+// modulus is a canonical mpint of an odd number with exactly bits bits.
+func modulus(bits int) []byte {
+	n := new(big.Int).Lsh(big.NewInt(1), uint(bits-1)) // #nosec G115 -- test sizes are small positive numbers
+	n.SetBit(n, 0, 1)
+	b := n.Bytes()
+	if b[0]&0x80 != 0 {
+		b = append([]byte{0}, b...)
+	}
+	return b
+}
+
+// A3-R37 (K4), re-check finding 1: the image's dropbear 2022.82 loads no RSA modulus above 8192
+// bits, so such a key is a lock-out; the blob must be the one canonical form of the key.
+func TestPubkeyRSABounds(t *testing.T) {
+	e := []byte{1, 0, 1}
+	for bits, ok := range map[int]bool{1024: false, 2048: false, 3071: false, 3072: true, 3073: true, 4096: true,
+		8191: true, 8192: true, 8193: false, 8200: false, 16384: false} {
+		_, err := ParseSSHPublicKey([]byte(rsaParts(e, modulus(bits))))
+		if (err == nil) != ok {
+			t.Errorf("%d bits: error %v, want accepted=%v", bits, err, ok)
+		}
+	}
+	n := modulus(3072)
+	even := append([]byte{}, n...)
+	even[len(even)-1] = 0
+	exp65 := []byte{1, 0, 0, 0, 0, 0, 0, 0, 1} // 2^64 + 1: canonical, odd, 65 bits
+	bad := map[string]string{
+		"modulus without its zero byte (negative)": rsaParts(e, n[1:]),
+		"modulus with two leading zero bytes":      rsaParts(e, append([]byte{0}, n...)),
+		"modulus with a needless zero byte":        rsaParts(e, append([]byte{0}, modulus(3071)...)),
+		"modulus empty":                            rsaParts(e, nil),
+		"modulus even":                             rsaParts(e, even),
+		"exponent empty":                           rsaParts(nil, n),
+		"exponent zero byte":                       rsaParts([]byte{0}, n),
+		"exponent 3":                               rsaParts([]byte{3}, n),
+		"exponent 65535":                           rsaParts([]byte{0, 0xff, 0xff}, n),
+		"exponent even":                            rsaParts([]byte{1, 0, 2}, n),
+		"exponent with a leading zero":             rsaParts([]byte{0, 1, 0, 1}, n),
+		"exponent negative":                        rsaParts([]byte{0x81, 0, 1}, n),
+		"exponent of 65 bits":                      rsaParts(exp65, n),
+		"bytes after the blob":                     throwawaySSHLine("ssh-rsa", append(sshBlob([]byte("ssh-rsa"), e, n), 0), ""),
+		"a fourth string":                          throwawaySSHLine("ssh-rsa", sshBlob([]byte("ssh-rsa"), e, n, []byte{1}), ""),
+		"ed25519 with bytes after the blob":        throwawaySSHLine("ssh-ed25519", append(ed25519Blob(1), 0, 0, 0, 0), ""),
+		"ed25519 of 33 bytes":                      throwawaySSHLine("ssh-ed25519", sshBlob([]byte("ssh-ed25519"), bytes.Repeat([]byte{1}, 33)), ""),
+		"ed25519 of 31 bytes":                      throwawaySSHLine("ssh-ed25519", sshBlob([]byte("ssh-ed25519"), bytes.Repeat([]byte{1}, 31)), ""),
+	}
+	for name, in := range bad {
+		if _, err := ParseSSHPublicKey([]byte(in)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	// the largest exponent that is accepted: 64 bits, odd
+	if _, err := ParseSSHPublicKey([]byte(rsaParts(append([]byte{0}, bytes.Repeat([]byte{0xff}, 8)...), n))); err != nil {
+		t.Errorf("exponent of 64 bits refused: %v", err)
 	}
 }
 

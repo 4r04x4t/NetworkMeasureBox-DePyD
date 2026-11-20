@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The fakes of imagebuilder-selftest.sh (sourced by it; brief RT-1043a3 9.5.1): throw-away usign
 # keys, a synthetic TP-Link image, the fake ImageBuilder archive, the fake package cache with a
-# signed feed list, and the fake make, grep and ipktool. Uses the self-test's T, TSV and
-# IPKTOOL_REAL; sets ibsum.
+# signed feed list, the copy of the recipe the cases run (with a recording stand-in for
+# key-login-test.sh), and the fake make, grep, ipktool, cp and mv. Uses the self-test's T, TSV,
+# HERE and IPKTOOL_REAL; sets ibsum.
 set -euo pipefail
 
 # usign_pair DIR NAME: a usign secret and public key (no passphrase) from an openssl Ed25519 key.
@@ -28,7 +29,6 @@ usign_pair() {
 	} >"$d/$n.pub"
 	rm -f -- "$d/$n.pem"
 }
-
 
 # tplink_image FILE ROOTFSLEN: a synthetic image with a TP-Link v1 header (fw_length 0x7C0000,
 # squashfs at 0x22BE18, ROOTFSLEN as eight hex digits: 00200000 fits the size rule).
@@ -58,29 +58,55 @@ fake_archive() {
 	ibsum=${ibsum%% *}
 }
 
-# fake_cache: IMAGEBUILDER_DIR with dl/: one gzip feed list signed with the feed key, a fake .ipk
-# per listed package; and a packages/ with a higher dropbear that nothing may read.
+# fake_cache [DROPBEAR_VERSION [DROPBEAR_BODY [KEY]]]: IMAGEBUILDER_DIR with dl/: one gzip feed
+# list signed with the feed key (or KEY) and a fake .ipk per listed package; a packages/ with a
+# higher dropbear and a keys/ with another key, which nothing may read; in dl/ a link that no
+# build may copy. The arguments make the list a replayed (older) or a changed one.
 fake_cache() {
-	local p f
-	mkdir -p -- "$T/ib/dl" "$T/ib/packages"
+	local p f v dv=${1:-1-1} body=${2:-body of dropbear} key=${3:-feed}
+	mkdir -p -- "$T/ib/dl" "$T/ib/packages" "$T/ib/keys"
+	find "$T/ib/dl" -mindepth 1 -delete
 	echo 'a higher dropbear' >"$T/ib/packages/dropbear_9999-1_mips_24kc.ipk"
+	cp -- "$T/keys/other.pub" "$T/ib/keys/otherkey"
+	echo 'a file outside the cache' >"$T/outside.ipk"
+	ln -s -- "$T/outside.ipk" "$T/ib/dl/linked_1-1_mips_24kc.ipk"
 	for p in dropbear base-files $(awk -F'\t' '!/^#/ && $2 == "add" && $1 != "nmbd" { print $1 }' "$TSV"); do
-		f="${p}_1-1_mips_24kc.ipk"
+		v=1-1
+		[ "$p" != dropbear ] || v=$dv
+		f="${p}_${v}_mips_24kc.ipk"
 		echo "body of $p" >"$T/ib/dl/$f"
-		printf 'Package: %s\nVersion: 1-1\nFilename: %s\nSHA256sum: %s\nDescription: fake\n text\n\n' "$p" "$f" \
+		[ "$p" != dropbear ] || echo "$body" >"$T/ib/dl/$f"
+		printf 'Package: %s\nVersion: %s\nFilename: %s\nSHA256sum: %s\nDescription: fake\n text\n\n' "$p" "$v" "$f" \
 			"$(sha256sum -- "$T/ib/dl/$f" | cut -d' ' -f1)"
 	done >"$T/list"
-	"$IPKTOOL_REAL" sign -key "$T/keys/feed.sec" -in "$T/list" -out "$T/ib/dl/openwrt_base.sig"
+	"$IPKTOOL_REAL" sign -key "$T/keys/$key.sec" -in "$T/list" -out "$T/ib/dl/openwrt_base.sig"
 	gzip -9nc "$T/list" >"$T/ib/dl/openwrt_base"
 }
 
-fake_tools() {
+# recipe_copy: the recipe as the cases run it, in a tree of its own: its lock file is the test's
+# (made by --update-lock from the fake packages), and key-login-test.sh is a recording stand-in,
+# because the real one needs the image's MIPS dropbear (key-login-selftest.sh tests that one).
+recipe_copy() {
+	local d="$T/rt/tools/router"
+	mkdir -p -- "$d"
+	cp -a -- "$HERE/image-files" "$TSV" "$HERE/imagebuilder.sh" "$HERE/imagebuilder-out.sh" "$HERE/imagebuilder-lock.sh" "$d/"
+	cat >"$d/key-login-test.sh" <<'EOF'
+#!/usr/bin/env bash
+# stand-in for key-login-test.sh: records its arguments; FAKE_LOGIN=fail refuses the image
+printf '%s\n' "$@" >"$FAKE_DIR/make.login"
+[ "${FAKE_LOGIN:-ok}" != fail ] || { echo 'stand-in login test: refused'; exit 1; }
+echo 'stand-in login test: passed'
+EOF
+	chmod 0755 -- "$d/key-login-test.sh"
+}
+
+fake_make() {
 	cat >"$T/bin/make" <<'EOF'
 #!/usr/bin/env bash
-# fake make: records argv, its -C folder and what packages/ holds, keeps a copy of FILES, writes a
-# root.squashfs and a root file system with a dropbear into the tree it was given (as the real
-# one does in KDIR and TARGET_DIR), a manifest from the tree's feed list and two images with a
-# TP-Link header. FAKE_MAKE selects one fault.
+# fake make: records argv, its -C folder, what packages/ and dl/ hold and the network devices it
+# sees, keeps a copy of FILES, writes a root.squashfs and a root file system with FILES and a
+# dropbear into the tree it was given (as the real one does in KDIR and TARGET_DIR), a manifest
+# from the tree's feed list and two images with a TP-Link header. FAKE_MAKE selects one fault.
 set -euo pipefail
 mode=${FAKE_MAKE:-ok}
 printf '%s\n' "$@" >"$FAKE_DIR/make.argv"
@@ -96,16 +122,21 @@ done
 printf '%s\n' "$dir" >"$FAKE_DIR/make.dir"
 umask >"$FAKE_DIR/make.umask"
 find "$dir/packages" -mindepth 1 -printf '%P %y\n' | sort >"$FAKE_DIR/packages.seen"
+find "$dir/dl" -mindepth 1 -printf '%P %y\n' | sort >"$FAKE_DIR/make.dl"
+awk 'NR > 2 { sub(/:.*/, "", $1); print $1 }' /proc/net/dev | sort | paste -sd' ' - >"$FAKE_DIR/make.net"
 cp -p -- "$dir/Makefile" "$FAKE_DIR/make.tree.mode"
 cat -- "$dir"/packages/nmbd_*.ipk 2>/dev/null | sha256sum | cut -d' ' -f1 >"$FAKE_DIR/make.ipksum"
 rm -rf -- "$FAKE_DIR/seen"
 cp -a -- "$files" "$FAKE_DIR/seen"
-mkdir -p -- "$dir/build_dir/target-x/linux-y" "$dir/build_dir/target-x/root-fake/usr/sbin"
+root="$dir/build_dir/target-x/root-fake"
+mkdir -p -- "$dir/build_dir/target-x/linux-y" "$root/usr/sbin"
+cp -a -- "$files/." "$root/"
+[ "$mode" != root-key ] || echo 'ssh-ed25519 AAAA' >"$root/etc/dropbear/authorized_keys"
 tar -C "$files" -cf - . | xz >"$dir/build_dir/target-x/linux-y/root.squashfs"
 {
 	printf 'x\0ssh-rsa\0rsa-sha2-256\0sk-ssh-ed25519%sopenssh.com\0' @
 	[ "$mode" = no-ed25519 ] || printf 'ssh-ed25519\0'
-} >"$dir/build_dir/target-x/root-fake/usr/sbin/dropbear"
+} >"$root/usr/sbin/dropbear"
 case "$mode" in
 fail) echo 'fake make fails'; exit 3 ;;
 echo-key) cat -- "$files/etc/dropbear/authorized_keys" ;;
@@ -133,6 +164,34 @@ for k in sysupgrade factory; do
 done
 echo 'fake make done'
 EOF
+}
+
+# fake_hold TOOL: cp or mv that, with FAKE_HOLD=TOOL, stops at the factory image on its way into
+# --out (cp: after 100 bytes of it are in .incoming.*; mv: before the rename), writes its pid and
+# sleeps, so a case can signal the recipe in the middle of publishing and end the right process.
+fake_hold() {
+	local real
+	real=$(command -v "$1")
+	cat >"$T/bin/$1" <<EOF
+#!/usr/bin/env bash
+if [ "\${FAKE_HOLD:-}" = $1 ] && [ "\$#" -ge 2 ]; then
+	src=\${*: -2:1} dst=\${*: -1}
+	case "\$src \$dst" in
+	*/.incoming.*-squashfs-factory.bin*)
+		[ $1 = mv ] || head -c 100 -- "\$src" >"\$dst"
+		echo "\$\$" >"\$FAKE_DIR/make.pid"
+		exec sleep 60
+		;;
+	esac
+fi
+exec $real "\$@"
+EOF
+}
+
+fake_tools() {
+	fake_make
+	fake_hold cp
+	fake_hold mv
 	cat >"$T/bin/grep" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >>"$FAKE_DIR/argv.log"
@@ -149,7 +208,7 @@ if [ "\$1" = check ] && [ -n "\${FAKE_SWAP:-}" ]; then
 fi
 exec "$IPKTOOL_REAL" "\$@"
 EOF
-	chmod 0755 -- "$T/bin/make" "$T/bin/grep" "$T/bin/ipktool"
+	chmod 0755 -- "$T/bin/make" "$T/bin/grep" "$T/bin/ipktool" "$T/bin/cp" "$T/bin/mv"
 	tplink_image "$T/image.bin" 00200000
 	# 0x22BE18 + 0x4A0000 ends in the block that leaves 15 erase blocks: under 1 MiB of overlay
 	tplink_image "$T/image-big.bin" 004a0000

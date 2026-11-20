@@ -22,6 +22,11 @@ import (
 const (
 	maxSSHKeyFile = 16 << 10
 	minRSABits    = 3072
+	// maxRSABits: dropbear 2022.82 reads no mpint longer than 8240 bits (buffer.c BUF_MAX_MPINT),
+	// so it cannot load a larger modulus and denies the login.
+	maxRSABits    = 8192
+	minRSAExp     = 65537
+	maxRSAExpBits = 64
 	ed25519KeyLen = 32
 )
 
@@ -35,7 +40,7 @@ var keyTypes = map[string]bool{
 }
 
 // errKeyType is the one message for every other type (ECDSA, sk-*, ssh-dss, unknown).
-var errKeyType = errors.New("key type not accepted: only ssh-ed25519 and ssh-rsa (3072 bits or more) work with the image's dropbear")
+var errKeyType = errors.New("key type not accepted: only ssh-ed25519 and ssh-rsa (3072 to 8192 bits) work with the image's dropbear")
 
 // SSHKey is one checked public key: its type, its decoded blob and its base64 body.
 type SSHKey struct {
@@ -97,8 +102,47 @@ func sshStrings(b []byte) ([][]byte, error) {
 	return out, nil
 }
 
-// checkBlob: the blob's first string is the type; ed25519 keys are 32 bytes, RSA keys have at
-// least minRSABits of modulus.
+// mpint reads a positive SSH mpint in its one canonical form (RFC 4251 section 5): not empty
+// (zero), the sign bit clear, and a leading zero byte only where the next byte has its top bit
+// set. dropbear compares the stored key with the offered one byte by byte, so any other form of
+// the same number would be a key no client offers.
+func mpint(b []byte) (*big.Int, error) {
+	switch {
+	case len(b) == 0:
+		return nil, errors.New("RSA key holds a zero number")
+	case b[0]&0x80 != 0:
+		return nil, errors.New("RSA key holds a negative number")
+	case b[0] == 0 && (len(b) == 1 || b[1]&0x80 == 0):
+		return nil, errors.New("RSA key holds a number with a redundant leading zero byte")
+	}
+	return new(big.Int).SetBytes(b), nil
+}
+
+// checkRSA: the exponent is odd, at least minRSAExp and at most maxRSAExpBits long; the modulus
+// is odd and has minRSABits to maxRSABits bits.
+func checkRSA(eb, nb []byte) error {
+	e, err := mpint(eb)
+	if err != nil {
+		return err
+	}
+	n, err := mpint(nb)
+	if err != nil {
+		return err
+	}
+	if e.BitLen() > maxRSAExpBits || e.Bit(0) == 0 || e.Cmp(big.NewInt(minRSAExp)) < 0 {
+		return fmt.Errorf("RSA exponent must be odd, at least %d and at most %d bits long", minRSAExp, maxRSAExpBits)
+	}
+	if bits := n.BitLen(); bits < minRSABits || bits > maxRSABits {
+		return fmt.Errorf("RSA key has %d bits, %d to %d are accepted", bits, minRSABits, maxRSABits)
+	}
+	if n.Bit(0) == 0 {
+		return errors.New("RSA modulus is even")
+	}
+	return nil
+}
+
+// checkBlob: the blob is its type and the key and nothing else: ed25519 keys are one string of
+// 32 bytes, RSA keys an exponent and a modulus that pass checkRSA.
 func checkBlob(typ string, blob []byte) error {
 	s, err := sshStrings(blob)
 	if err != nil {
@@ -112,9 +156,7 @@ func checkBlob(typ string, blob []byte) error {
 	case len(s) != want[typ]:
 		return errors.New("key blob malformed")
 	case typ == "ssh-rsa":
-		if bits := new(big.Int).SetBytes(s[2]).BitLen(); bits < minRSABits {
-			return fmt.Errorf("RSA key has %d bits, at least %d needed", bits, minRSABits)
-		}
+		return checkRSA(s[1], s[2])
 	case len(s[1]) != ed25519KeyLen:
 		return errors.New("ed25519 key has the wrong length")
 	}

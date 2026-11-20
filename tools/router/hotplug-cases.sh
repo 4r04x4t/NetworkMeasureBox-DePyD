@@ -105,9 +105,9 @@ case_repair_log() {
 		grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z sda1 fsck\.fat exit 1 errors-corrected$' /var/run/nmb-data/storage.repair.log
 }
 
-# refused IMAGE MODE OFFSET: not mounted, storage.dirty written.
+# case_not_repaired IMAGE MODE OFFSET [WORKER [SECONDS [HOOK]]]: not mounted, storage.dirty written.
 case_not_repaired() {
-	reset "${4:-}"
+	reset "${4:-}" "${6:-}"
 	plug "$1" "$2" "$3"
 	wait_worker "${5:-20}" && ! mounted && [ -f /var/run/nmb-data/storage.dirty ]
 }
@@ -158,15 +158,17 @@ case_fast() {
 	[ $((end - start)) -lt 20 ] && mounted
 }
 
-# hook returns at once; another event's hook runs while the slow repair still runs; remove kills both.
+# The hook returns long before the repair ends (the fsck.fat stub sleeps 30 s; the hook's own
+# work, a dozen busybox calls under emulation, gets 10 s on a loaded PC); another event's hook
+# runs while the slow repair still runs; remove ends both.
 case_detached() {
 	reset
 	start=$(date +%s)
 	plug dirty32 sleep 65
 	end=$(date +%s)
-	[ $((end - start)) -le 5 ] || return 1
+	[ $((end - start)) -le 10 ] || return 1
 	n=0
-	until grep -q '^fsck ' "$REC" 2>/dev/null || [ "$n" -ge 10 ]; do
+	until grep -q '^fsck ' "$REC" 2>/dev/null || [ "$n" -ge 20 ]; do
 		sleep 1
 		n=$((n + 1))
 	done
@@ -231,6 +233,18 @@ case_pulled_in_mount() {
 		[ ! -e /var/run/nmb-data/storage.present ]
 }
 
+# case_mount_limit WORKER: a mount that takes longer (8 s) than the worker's limit (3 s in WORKER)
+# is ended and reported; nothing is mounted. A worker that runs the mount in the foreground has
+# no limit and no way to end it.
+case_mount_limit() {
+	reset "$1"
+	echo before >/test/mount.mode
+	plug clean16
+	wait_mount_start || return 1
+	wait_worker 30 && ! mounted && grep -q 'mount time limit of 3 s reached' /var/run/nmb-data/storage.dirty &&
+		[ ! -e /var/run/nmb-data/storage.present ]
+}
+
 # case_second_stick [WORKER]: with sda1 mounted, a second NMB-DATA stick (dirty, so a worker that
 # went on would call fsck.fat) is refused with its own line; nothing of the first one changes.
 case_second_stick() {
@@ -252,20 +266,101 @@ case_second_stick() {
 	[ ! -e /var/run/nmb-data/storage.refused ] && mounted && [ "$(cat /var/run/nmb-data/storage.dev)" = sda1 ]
 }
 
-# case_foreign_pid [HOOK]: a pid file that names a live process which is not the worker (the
-# number was reused): the remove hook must leave that process alone.
+# case_foreign_pid [HOOK [OTHERDEV]]: a pid file that names a live process which is not the
+# worker of this stick: a process that got the number later, or (OTHERDEV) the worker of another
+# stick in the real form of its command line, /bin/sh /usr/libexec/nmb-data-worker DEV. The
+# remove hook must leave that process alone.
 case_foreign_pid() {
 	reset '' "${1:-}"
 	sleep 30 &
 	fpid=$!
 	echo "$fpid" >"$PIDF"
 	mkdir -p "/proc/$fpid"
-	printf 'sleep\00030\000' >"/proc/$fpid/cmdline"
+	if [ -n "${2:-}" ]; then
+		printf '/bin/sh\000/usr/libexec/nmb-data-worker\000%s\000' "$2" >"/proc/$fpid/cmdline"
+	else
+		printf 'sleep\00030\000' >"/proc/$fpid/cmdline"
+	fi
 	ACTION=remove DEVNAME=sda1 DEVTYPE=partition /sbin/hotplug-call block
 	alive=0
 	kill -0 "$fpid" 2>/dev/null && alive=1
 	kill -KILL "$fpid" 2>/dev/null || true
 	[ "$alive" = 1 ] && [ ! -e "$PIDF" ]
+}
+
+# case_whole_disk [HOOK]: an NMB-DATA volume without a partition table (DEVTYPE disk) is not
+# taken: no worker, no fsck.fat, no mount within ten seconds.
+case_whole_disk() {
+	reset '' "${1:-}"
+	cp /test/img/clean16 /dev/sda
+	echo none >/test/fsck.mode
+	ACTION=add DEVNAME=sda DEVTYPE=disk /sbin/hotplug-call block
+	n=0
+	until [ -e "$REC" ] || [ -e /var/run/nmb-data.sda.pid ] || [ "$n" -ge 10 ]; do
+		sleep 1
+		n=$((n + 1))
+	done
+	[ ! -e "$REC" ] && [ ! -e /var/run/nmb-data.sda.pid ] && [ ! -e /var/run/nmb-data/storage.dev ]
+}
+
+# case_late_mount [WORKER [HOOK]]: a mount that hangs and cannot be ended (the mount stub ignores
+# the TERM, and the worker copy worker.nokill has no KILL: both stand for a mount stuck in the
+# kernel). The stick is removed meanwhile, and the hook cannot signal the worker (no pid file, as
+# when the worker has not written it yet). The mount completes eight seconds later, long after the
+# hook has ended: the worker, still waiting for it, sees the stop note, undoes the mount itself
+# and leaves no status line.
+case_late_mount() {
+	reset "${1:-worker.nokill}" "${2:-}"
+	echo hang >/test/mount.mode
+	plug clean16
+	wait_mount_start || return 1
+	lpid=$(cat "$PIDF")
+	rm -f "$PIDF"
+	ACTION=remove DEVNAME=sda1 DEVTYPE=partition /sbin/hotplug-call block
+	kill -0 "$lpid" 2>/dev/null && ! mounted || return 1
+	n=0
+	while kill -0 "$lpid" 2>/dev/null && [ "$n" -lt 30 ]; do
+		sleep 1
+		n=$((n + 1))
+	done
+	! kill -0 "$lpid" 2>/dev/null && ! mounted && [ "$(tail -n 1 "$REC")" = 'umount /mnt/nmb-data' ] &&
+		[ ! -e /var/run/nmb-data/storage.dev ] && [ ! -e /var/run/nmb-data/storage.present ]
+}
+
+# case_stale_mount DEV [WORKER]: a mount of sda1 that nobody holds the place for (it came through
+# after everything of its stick had ended) lies on the mount point. The next stick DEV (another
+# one, or the same name again) is not refused: the stale mount is undone first, then DEV is
+# mounted and holds the place.
+case_stale_mount() {
+	reset "${2:-}"
+	mkdir -p /mnt/nmb-data/nmb
+	echo '/dev/sda1 /mnt/nmb-data vfat stale 0 0' >/proc/mounts
+	plug_as "$1" clean16
+	n=0
+	until [ -s /var/run/nmb-data/storage.present ] || [ -s /var/run/nmb-data/storage.refused ] || [ "$n" -ge 20 ]; do
+		sleep 1
+		n=$((n + 1))
+	done
+	[ "$(sed -n 1p "$REC")" = 'umount /mnt/nmb-data' ] && grep -q "^mount -t vfat -o $OPTS /dev/$1 /mnt/nmb-data\$" "$REC" &&
+		[ "$(cat /proc/mounts)" = "/dev/$1 /mnt/nmb-data vfat $OPTS 0 0" ] && [ "$(cat /var/run/nmb-data/storage.dev)" = "$1" ] &&
+		[ "$(cat /var/run/nmb-data/storage.present)" = "$1" ] && [ ! -e /var/run/nmb-data/storage.refused ]
+}
+
+# case_lines_cleared [HOOK]: storage.dirty and storage.repaired name one stick; they go when that
+# stick is removed, and not when another one is.
+case_lines_cleared() {
+	case_not_repaired dirty16 clear4 37 '' 20 "${1:-}" || return 1
+	unplug sdb1
+	[ -s /var/run/nmb-data/storage.dirty ] || return 1
+	unplug sda1
+	[ ! -e /var/run/nmb-data/storage.dirty ] && [ ! -e /var/run/nmb-data/storage.dev ] || return 1
+	reset '' "${1:-}"
+	plug dirty16 clear1 37
+	wait_worker 20 && [ "$(cat /var/run/nmb-data/storage.repaired)" = sda1 ] || return 1
+	unplug sdb1
+	[ -s /var/run/nmb-data/storage.repaired ] || return 1
+	unplug sda1
+	[ ! -e /var/run/nmb-data/storage.repaired ]
 }
 
 # case_nmb_dir_wrong [WORKER]: the mount gives a root-owned nmb/ (the uid option did not work):
@@ -326,12 +421,26 @@ check nmb-dir-wrong-refused case_nmb_dir_wrong
 planted plant-nmb-check-removed case_nmb_dir_wrong worker.nonmbcheck
 check pulled-while-mount-sleeps case_pulled_in_mount before
 check pulled-while-mount-returns case_pulled_in_mount after
-planted plant-mount-foreground case_pulled_in_mount before worker.fgmount
+check mount-time-limit case_mount_limit worker.mlimit3
+planted plant-mount-foreground case_mount_limit worker.mlimit3fg
 planted plant-mount-not-undone case_pulled_in_mount after worker.noundo hook.noumount
 check second-stick-refused case_second_stick
 planted plant-no-claim case_second_stick worker.noclaim
 check remove-spares-foreign-pid case_foreign_pid
 planted plant-no-cmdline-check case_foreign_pid hook.nocmdline
+check remove-spares-the-worker-of-another-stick case_foreign_pid '' sdb1
+planted plant-cmdline-of-any-device case_foreign_pid hook.anydev sdb1
+check whole-disk-not-taken case_whole_disk
+planted plant-devtype-check-removed case_whole_disk hook.nodevtype
+check late-mount-undone-by-the-worker case_late_mount
+planted plant-worker-ignores-stop-note case_late_mount worker.nokill.nonote
+planted plant-hook-writes-no-stop-note case_late_mount worker.nokill hook.nonote
+check stale-mount-undone-at-next-add-other-stick case_stale_mount sdb1
+check stale-mount-undone-at-next-add-same-name case_stale_mount sda1
+planted plant-stale-mount-kept case_stale_mount sdb1 worker.nostale
+check status-lines-cleared-on-removal case_lines_cleared
+planted plant-dirty-line-kept case_lines_cleared hook.nodirty
+planted plant-repaired-line-kept case_lines_cleared hook.norepaired
 planted plant-fat-type-inverted case_clean clean32 worker.fatinv
 planted plant-umask-0022 case_clean clean16 worker.umask
 planted plant-uid-missing case_clean clean16 worker.nouid

@@ -8,7 +8,8 @@
 # one with another label and one that is not FAT. The cases are in hotplug-cases.sh.
 # first-boot (brief 9.4): in the same copy, /etc/uci-defaults/90-nmb-identity under the image's own
 # uci on the configuration its own config_generate writes; the cases are in firstboot-cases.sh,
-# run once with the script and once with its "done once" guard removed (that run must fail).
+# run once with the script, once with its "done once" guard removed and once with the old single
+# marker that was set though the fixed address was not (each of those runs must fail one case).
 # Usage: tools/router/hotplug-selftest.sh --rootfs DIR
 # Exit: 0 all cases passed, 1 a case failed, 2 usage or environment.
 set -euo pipefail
@@ -54,11 +55,13 @@ stubs() {
 	cat >"$R/bin/mount" <<'EOF'
 #!/bin/sh
 # recording mount: the vfat options make every file nmb 0700, so the stub makes nmb/ that way.
-# Mode from /test/mount.mode: before (sleeps, then mounts), after (mounts, then sleeps), rootnmb
-# (nmb/ comes out root-owned 0755, as if the uid option did nothing).
+# Mode from /test/mount.mode: before (sleeps, then mounts), hang (the same, and a TERM does not
+# end it), after (mounts, then sleeps), rootnmb (nmb/ comes out root-owned 0755, as if the uid
+# option did nothing).
 echo "mount $*" >>/test/rec.order
 mode=$(cat /test/mount.mode)
-[ "$mode" = before ] && sleep 8
+[ "$mode" = hang ] && trap '' TERM
+[ "$mode" = before ] || [ "$mode" = hang ] && sleep 8
 mkdir -p "$6/nmb"
 if [ "$mode" = rootnmb ]; then
 	chmod 0755 "$6/nmb"
@@ -103,25 +106,36 @@ EOF
 	chmod 0755 -- "$R/bin/mount" "$R/bin/umount" "$R/usr/sbin/fsck.fat"
 }
 
-# firstboot: the first-boot cases, then the same cases with the guard line removed from the
-# script: exactly the second-run case must fail then.
+# planted_firstboot NAME VARIANT CASES: the first-boot cases with a planted script: exactly the
+# CASES (sorted, joined by blanks) must fail then.
+planted_firstboot() {
+	local out
+	out=$(unshare --map-auto --map-root-user chroot "$R" /bin/sh /test/firstboot.sh "/test/$2") || true
+	if [ "$(printf '%s\n' "$out" | sed -n 's/^FAIL \([^:]*\):.*/\1/p' | sort | paste -sd' ' -)" = "$3" ]; then
+		echo "PASS plant-$1"
+	else
+		printf '%s\nFAIL plant-%s: not exactly these cases failed: %s\n' "$out" "$1" "$3"
+		return 1
+	fi
+}
+
+# firstboot: the first-boot cases, then the same cases with planted scripts: without the guard of
+# the identity part the owner's settings are overwritten (the second-run case, and the hostname
+# of the retry case); with the old way (marked as done whether or not the fixed address was set)
+# the retry case fails.
 firstboot() {
-	local identity="$HERE/image-files/etc/uci-defaults/90-nmb-identity" out
+	local identity="$HERE/image-files/etc/uci-defaults/90-nmb-identity"
 	cp -- "$HERE/firstboot-cases.sh" "$R/test/firstboot.sh"
 	cp -- "$identity" "$R/test/identity.orig"
 	cp -- "$ROOTFS/etc/config/firewall" "$R/test/firewall.orig"
-	variant identity.noguard '/^\[ "\$(uci -q get system.nmb.identity)" = 1 \] && exit 0$/d' "$identity"
+	variant identity.noguard 's/^if \[ "\$(uci -q get system.nmb.identity)" != 1 \]; then$/if true; then/' "$identity"
+	variant identity.onemarker 's/) exit 1 ;;$/) uci -q set system.nmb.lanfix=1; exit 0 ;;/' "$identity"
 	# the board's LAN and WAN devices as board_detect writes them on the device (fixture)
 	printf '%s\n' '{"model":{"id":"tplink,tl-wr1043nd-v1","name":"TP-Link TL-WR1043ND v1"},' \
 		'"network":{"lan":{"device":"eth0.1","protocol":"static"},"wan":{"device":"eth0.2","protocol":"dhcp"}}}' >"$R/etc/board.json"
 	unshare --map-auto --map-root-user chroot "$R" /bin/sh /test/firstboot.sh || return 1
-	out=$(unshare --map-auto --map-root-user chroot "$R" /bin/sh /test/firstboot.sh /test/identity.noguard) || true
-	if [ "$(printf '%s\n' "$out" | grep -c '^FAIL ')" = 1 ] && printf '%s\n' "$out" | grep -q '^FAIL second-run-changes-nothing'; then
-		echo 'PASS plant-identity-guard-removed'
-	else
-		printf '%s\nFAIL plant-identity-guard-removed: the second-run case did not see the missing guard\n' "$out"
-		return 1
-	fi
+	planted_firstboot identity-guard-removed identity.noguard 'lanfix-retried-at-the-next-boot second-run-changes-nothing' || return 1
+	planted_firstboot identity-marked-without-lanfix identity.onemarker lanfix-retried-at-the-next-boot
 }
 
 cp -a -- "$ROOTFS" "$R"
@@ -135,14 +149,25 @@ variant worker.fatinv 's/if \[ "\$(le16 22)" = 0 \]; then/if [ "$(le16 22)" != 0
 variant worker.umask 's/umask=0077/umask=0022/'
 variant worker.nouid 's/VFAT_OPTS="uid=\$NMB_ID,/VFAT_OPTS="/'
 variant worker.nouser0 's/^mount_point_ok() { \[ -n "\$(find "\$MNT" -maxdepth 0 -type d -user 0 -perm 0755)" \]; }$/mount_point_ok() { [ -n "$(find "$MNT" -maxdepth 0 -type d -perm 0755)" ]; }/'
-variant worker.nonmbcheck 's/^\tnmb_dir_ok || {$/\ttrue || {/'
-variant worker.fgmount '/^\tmount -t vfat/{s/ &$//;n;s/.*/\trc=$?; timed_out=0/;n;d}'
-variant worker.noundo 's/^\t\tis_mounted && umount "\$MNT"$/\t\t:/'
+variant worker.nonmbcheck 's/^\tnmb_dir_ok || { reason/\ttrue || { reason/'
+variant worker.mlimit3 's/^readonly MOUNT_LIMIT=60$/readonly MOUNT_LIMIT=3/'
+variant worker.mlimit3fg '/^\tmount -t vfat/{s/ &$//;n;s/.*/\trc=$?; timed_out=0/;n;d}' "$R/test/worker.mlimit3"
+variant worker.noundo 's/^\tis_mounted && umount "\$MNT"$/\t:/'
 variant worker.noclaim 's/^\t\tok=1$/\t\tok=0/'
+# a mount that hangs in the kernel cannot be killed: in these copies the worker's KILL is taken out,
+# and the mount stub (mode hang) ignores the TERM
+variant worker.nokill 's/^\t\tkill -KILL "\$child" 2>\/dev\/null$/\t\t:/'
+variant worker.nokill.nonote 's/^stopped() { \[ "\$stop" = 1 \] || \[ -e "\$note" \]; }$/stopped() { [ "$stop" = 1 ]; }/' "$R/test/worker.nokill"
+variant worker.nostale 's/^\tif \[ -n "\$at" \] && { /\tif false \&\& [ -n "$at" ] \&\& { /'
 hook="$HERE/image-files/etc/hotplug.d/block/50-nmb-data"
 cp -- "$hook" "$R/test/hook.orig"
 variant hook.nocmdline 's|^\t\t\tif \[ "\$(tr .*cmdline.*$|\t\t\tif true; then|' "$hook"
 variant hook.noumount 's|^\t\tumount -l "\$nmb_mnt"$|\t\t:|' "$hook"
+variant hook.anydev 's|^\t\t\tif \[ "\$(tr .*cmdline.*$|\t\t\tif tr "\\000" " " <"/proc/$pid/cmdline" 2>/dev/null \| grep -q "^/bin/sh $nmb_worker "; then|' "$hook"
+variant hook.nodevtype '/^\t\[ "\$DEVTYPE" = partition \] || exit 0$/d' "$hook"
+variant hook.nodirty 's/^\tfor f in refused dirty; do$/\tfor f in refused; do/' "$hook"
+variant hook.norepaired '/storage\.repaired/d' "$hook"
+variant hook.nonote '/^\t: >"\/var\/run\/nmb-data\.\$DEVNAME\.stop"$/d' "$hook"
 fat_images "$R/test/img"
 stubs
 cp -- "$HERE/hotplug-cases.sh" "$R/test/cases.sh"

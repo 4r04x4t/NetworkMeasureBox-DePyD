@@ -1,16 +1,18 @@
 ================ NetworkMeasureBox FAILSAFE MODE ================
  NMB @NMB_VERSION@, built on OpenWrt 22.03.7
- Failsafe ssh on 192.168.1.1 takes only the ssh key built into
- this image: root has no password, and password login is off.
- Without that key the ways back are the serial console and the
- bootloader's TFTP recovery.
+ Failsafe ssh on 192.168.1.1 (LAN ports 1-4, not the WAN port)
+ takes only the ssh key built into this image, and
+ no password works: root has none.
+ Without that key the only other way back is a serial console:
+ the bootloader of this unit offers no recovery over the network.
 special commands:
 * firstboot	     reset settings to factory defaults
 * mount_root	 mount root-partition with config files
 
 after mount_root:
 * /etc/config		    directory with config files
-* sysupgrade -n FILE	    write an image copied in with scp
+* sysupgrade -n FILE	    write an image copied in with scp -O
+			    (the image has no sftp server)
 
 for more help see:
 https://openwrt.org/docs/guide-user/troubleshooting/

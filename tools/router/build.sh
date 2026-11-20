@@ -25,6 +25,7 @@
 #   router:nokey    no tracked authorized_keys and no tracked line holding an OpenSSH public key (K2)
 #   router:hotplug  hotplug-selftest.sh: the data stick hook and worker in the rootfs's busybox, and the
 #                   first-boot script under its uci (--rootfs)
+#   router:login    key-login-selftest.sh: the login test of the recipe against the rootfs's dropbear (--rootfs)
 # Usage: tools/router/build.sh [--rootfs DIR] [--key SECRETKEY --pub PUBLICKEY] [--no-test]
 # The real NMB key never comes here unless the owner passes it; without --key the package is
 # built unsigned and the summary says so.
@@ -449,6 +450,10 @@ step_hotplug() {
 	"$NMB_ROOT/tools/router/hotplug-selftest.sh" --rootfs "$rootfs"
 }
 
+step_login() {
+	"$NMB_ROOT/tools/router/key-login-selftest.sh" --rootfs "$rootfs" "$NMB_BIN/ipktool"
+}
+
 : >"$NMB_OUT/router-sizes.tsv"
 nmb_run_step router:deps "PC" step_deps
 nmb_run_step router:build "PC (cross build linux/mips softfloat, CGO_ENABLED=0)" step_build
@@ -476,6 +481,7 @@ if [ -n "$rootfs" ]; then
 	nmb_run_step router:user "PC, qemu-mips-static, OpenWrt 22.03.7 opkg and busybox, copy of its passwd/group/shadow" step_user
 	nmb_run_step router:init "PC, qemu-mips-static, OpenWrt 22.03.7 busybox ash" step_init
 	nmb_run_step router:hotplug "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips" step_hotplug
+	nmb_run_step router:login "PC, user + network namespace, chroot into a rootfs copy, OpenWrt 22.03.7 dropbear via binfmt qemu-mips" step_login
 fi
 if [ -n "$key" ]; then
 	nmb_run_step router:sign "PC" step_sign

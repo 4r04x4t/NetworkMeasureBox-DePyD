@@ -15,41 +15,53 @@ case "$ACTION" in
 add)
 	[ "$DEVTYPE" = partition ] || exit 0
 	/bin/sh "$nmb_worker" --probe "$DEVNAME" || exit 0
+	# the stop note of an earlier removal of this name ends here
+	rm -f "/var/run/nmb-data.$DEVNAME.stop"
 	# -b detaches (busybox has no setsid applet); no -m: the worker writes the pid file itself
 	# once it holds its lock, and a running worker named there makes this start nothing
 	start-stop-daemon -S -b -p "/var/run/nmb-data.$DEVNAME.pid" -x /bin/sh -- "$nmb_worker" "$DEVNAME"
 	;;
 remove)
+	# the stop note first: a worker that cannot be signalled (it has not written its pid file
+	# yet) and a worker whose mount returns after this hook has ended both see it and undo what
+	# they did themselves
+	: >"/var/run/nmb-data.$DEVNAME.stop"
 	pidf=/var/run/nmb-data.$DEVNAME.pid
 	if [ -f "$pidf" ]; then
 		pid=$(cat "$pidf")
+		gone=1
 		case "$pid" in
 		'' | *[!0-9]*) ;;
 		*)
 			# only the worker of this device is signalled: a pid file left by a killed worker
-			# may name a process that got the number later
+			# may name a process that got the number later, or the worker of another stick
 			if [ "$(tr '\000' ' ' <"/proc/$pid/cmdline" 2>/dev/null)" = "/bin/sh $nmb_worker $DEVNAME " ]; then
 				# the worker's TERM trap ends its fsck.fat or mount child and undoes a mount;
-				# it may wait out one sleep 1 and one second of grace
+				# it may wait out one sleep 1 and one second of grace. It is never killed: a
+				# worker whose mount hangs in the kernel must live to undo that mount
 				kill -TERM "$pid" 2>/dev/null
 				n=0
 				while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 5 ]; do
 					sleep 1
 					n=$((n + 1))
 				done
-				kill -KILL "$pid" 2>/dev/null
+				kill -0 "$pid" 2>/dev/null && gone=0
 			fi
 			;;
 		esac
-		rm -f "$pidf"
+		[ "$gone" = 0 ] || rm -f "$pidf"
 	fi
 	# the mount table names the device, so this also undoes a mount whose status was not written
 	if grep -q "^/dev/$DEVNAME $nmb_mnt " /proc/mounts; then
 		umount -l "$nmb_mnt"
 	fi
-	case "$(cat "$nmb_state/storage.refused" 2>/dev/null)" in
-	"$DEVNAME: "*) rm -f "$nmb_state/storage.refused" ;;
-	esac
+	# the lines of this stick go with it, whether or not it held the place
+	for f in refused dirty; do
+		case "$(cat "$nmb_state/storage.$f" 2>/dev/null)" in
+		"$DEVNAME: "*) rm -f "$nmb_state/storage.$f" ;;
+		esac
+	done
+	[ "$(cat "$nmb_state/storage.repaired" 2>/dev/null)" != "$DEVNAME" ] || rm -f "$nmb_state/storage.repaired"
 	[ "$(cat "$nmb_state/storage.dev" 2>/dev/null)" = "$DEVNAME" ] || exit 0
 	rm -f "$nmb_state/storage.dev" "$nmb_state/storage.present"
 	;;

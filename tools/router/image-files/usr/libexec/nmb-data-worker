@@ -4,14 +4,18 @@
 # identify the FAT boot sector, claim the one data stick place (a second NMB-DATA stick is refused
 # with its own status line and touches nothing else), repair a dirty volume with fsck.fat -a under
 # a time limit, mount with fixed vfat options, prepare nmb/. Never mounts a volume whose repair
-# failed. A TERM (the hook's remove) ends the running fsck.fat or mount and undoes a mount that
-# still came through.
+# failed. The hook's remove leaves a stop note and sends TERM: the worker ends the running
+# fsck.fat or mount, and whenever its mount returns, however late, it undoes a mount that still
+# came through and gives the place back (it is never killed for being slow). A mount that nobody
+# holds the place for (its worker was killed) is undone by the next worker before it goes on.
 # Usage: nmb-data-worker [--probe] DEVNAME   (sda1, never a path; --probe: identify only, exit 0
 # for an NMB-DATA FAT volume, used by the hook before it starts the worker)
 # Status files for nmbd go to the root-owned $STATE (not /tmp/nmb, which uid 372 owns and could
 # fill with links): storage.dev (the stick that holds the place, written before the mount),
 # storage.present, storage.repaired, storage.dirty, storage.refused, storage.repair.log. Nothing
 # read from the stick (file names, fsck.fat's text) is written there: fixed words only.
+# The stop note is $RUN/nmb-data.DEVNAME.stop: written by the hook's remove before anything else,
+# removed by the hook's next add of that name.
 
 readonly FSCK_LIMIT=300
 readonly MOUNT_LIMIT=60
@@ -31,8 +35,13 @@ case "$dev" in
 '' | *[!a-z0-9]*) exit 2 ;;
 esac
 node=/dev/$dev
+note=$RUN/nmb-data.$dev.stop
 child=''
 stop=0
+
+# stopped: the stick is gone (the TERM was seen, or the hook's note is there: the note also
+# reaches a worker that the hook could not signal, because it had not written its pid file yet).
+stopped() { [ "$stop" = 1 ] || [ -e "$note" ]; }
 
 # byte OFFSET: one byte of the boot sector as a decimal number.
 byte() {
@@ -86,14 +95,14 @@ on_term() {
 # still alive then gets TERM and, after a grace, KILL. Sets rc (its exit code) and timed_out.
 supervise() {
 	n=0
-	while kill -0 "$child" 2>/dev/null && [ "$n" -lt "$1" ] && [ "$stop" = 0 ]; do
+	while kill -0 "$child" 2>/dev/null && [ "$n" -lt "$1" ] && ! stopped; do
 		sleep 1
 		n=$((n + 1))
 	done
 	timed_out=0
 	if kill -0 "$child" 2>/dev/null; then
 		grace=$STOP_GRACE
-		[ "$stop" = 0 ] && timed_out=1 && grace=$KILL_GRACE
+		stopped || { timed_out=1; grace=$KILL_GRACE; }
 		kill -TERM "$child" 2>/dev/null
 		n=0
 		while kill -0 "$child" 2>/dev/null && [ "$n" -lt "$grace" ]; do
@@ -109,23 +118,45 @@ supervise() {
 
 is_mounted() { grep -q "^$node $MNT " /proc/mounts; }
 
-# claim: the one data stick place, under a lock. Returns 1 when another device holds it or the
-# mount point is in use; the place is recorded in storage.dev before anything is repaired or
-# mounted, so the hook's remove always knows whose mount it is.
+# mounted_dev: the device node mounted at the data stick place; empty when there is none.
+mounted_dev() { sed -n "s|^\\([^ ]*\\) $MNT .*|\\1|p" /proc/mounts | head -n 1; }
+
+# claim: the one data stick place, under a lock. A mount there that nobody holds the place for
+# (no owner, another device than the owner's, or this very device, whose only worker is this one
+# and has not mounted yet) is a stale one: it came through after its stick was removed and its
+# worker had ended. It is undone first. Returns 1 when another device holds the place or the
+# mount point is still in use; the place is recorded in storage.dev before anything is repaired
+# or mounted, so the hook's remove always knows whose mount it is.
 claim() {
 	exec 8>"$RUN/nmb-data.claim.lock"
 	flock 8
 	owner=$(cat "$STATE/storage.dev" 2>/dev/null)
+	at=$(mounted_dev)
+	if [ -n "$at" ] && { [ "$at" != "/dev/$owner" ] || [ "$owner" = "$dev" ]; }; then
+		umount "$MNT" 2>/dev/null || umount -l "$MNT"
+		rm -f "$STATE/storage.present"
+		[ "$owner" != "$dev" ] || rm -f "$STATE/storage.dev"
+		at=$(mounted_dev)
+	fi
 	ok=0
 	if [ -n "$owner" ] && [ "$owner" != "$dev" ]; then
 		ok=1
-	elif grep -q " $MNT " /proc/mounts; then
+	elif [ -n "$at" ]; then
 		ok=1
 	else
 		status dev "$dev" || ok=1
 	fi
 	exec 8>&-
 	return "$ok"
+}
+
+# release: after a stop the worker does not keep the place, if it still holds it (the hook's
+# remove has normally cleared it already).
+release() {
+	exec 8>"$RUN/nmb-data.claim.lock"
+	flock 8
+	[ "$(cat "$STATE/storage.dev" 2>/dev/null)" = "$dev" ] && rm -f "$STATE/storage.dev" "$STATE/storage.present"
+	exec 8>&-
 }
 
 # repair: fsck.fat -a with the time limit. Repaired means exit 0 or 1 AND the dirty bit cleared
@@ -135,7 +166,7 @@ repair() {
 	fsck.fat -a "$node" >/dev/null 2>&1 &
 	child=$!
 	supervise "$FSCK_LIMIT"
-	[ "$stop" = 0 ] || return 1
+	stopped && return 1
 	if [ "$timed_out" = 1 ]; then
 		reason="fsck.fat time limit of $FSCK_LIMIT s reached"
 		return 1
@@ -156,35 +187,36 @@ nmb_dir_ok() { [ -n "$(find "$MNT/nmb" -maxdepth 0 -type d -user "$NMB_ID" -perm
 
 # mount_it: the mount point must be a root-owned 0755 folder and not a link; nmb/ must come out
 # as uid 372 0700 from the mount options alone. The mount runs in the background so that a stop
-# is seen while it runs; a mount that still came through after a stop or the limit is undone.
+# is seen while it runs. Whatever fails here, give_up undoes a mount that came through, whenever
+# the mount returns (the worker waits for it and is not killed meanwhile).
 mount_it() {
 	mount_point_ok || { reason='mount point is not a root 0755 folder'; return 1; }
 	mount -t vfat -o "$VFAT_OPTS" "$node" "$MNT" &
 	child=$!
 	supervise "$MOUNT_LIMIT"
-	if [ "$stop" = 1 ] || [ "$timed_out" = 1 ] || [ "$rc" != 0 ]; then
-		is_mounted && umount "$MNT"
+	if stopped || [ "$timed_out" = 1 ] || [ "$rc" != 0 ]; then
 		reason='mount failed'
 		[ "$timed_out" = 0 ] || reason="mount time limit of $MOUNT_LIMIT s reached"
 		return 1
 	fi
 	mkdir "$MNT/nmb" 2>/dev/null
-	nmb_dir_ok || {
-		umount "$MNT"
-		reason='nmb/ is not uid 372 0700 after the mount'
-		return 1
-	}
-	if [ "$stop" = 1 ]; then
-		umount "$MNT"
-		return 1
-	fi
+	nmb_dir_ok || { reason='nmb/ is not uid 372 0700 after the mount'; return 1; }
+	stopped && return 1
 	status present "$dev"
+	# the stick may have gone while the line was written: the last look decides
+	! stopped
 }
 
-# give_up TEXT: after a stop nothing is reported (the hook's remove clears the place); otherwise
-# the reason goes to storage.dirty and the place stays with this stick until it is removed.
+# give_up TEXT: no mount of this device stays. After a stop nothing is reported and the place is
+# given back; otherwise the reason goes to storage.dirty and the place stays with this stick
+# until it is removed.
 give_up() {
-	[ "$stop" = 1 ] || status dirty "$dev: $1"
+	is_mounted && umount "$MNT"
+	if stopped; then
+		release
+	else
+		status dirty "$dev: $1"
+	fi
 	exit 1
 }
 
@@ -201,8 +233,12 @@ pidf=$RUN/nmb-data.$dev.pid
 rm -f "$pidf"
 echo "$$" >"$pidf"
 trap 'rm -f "$pidf"' EXIT
+stopped && exit 0
 identify || exit 0
-is_mounted && exit 0
+# a second add event for the stick that is in use changes nothing
+if is_mounted && [ "$(cat "$STATE/storage.dev" 2>/dev/null)" = "$dev" ] && [ "$(cat "$STATE/storage.present" 2>/dev/null)" = "$dev" ]; then
+	exit 0
+fi
 if ! claim; then
 	status refused "$dev: the data stick place is in use"
 	exit 0
