@@ -7,6 +7,9 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
+
+	"nmb/internal/sandbox"
 )
 
 // The router profile (package RT-1043a, brief RT-1043 5.2): the Go build for the 32 MiB
@@ -22,11 +25,23 @@ const (
 	routerMaxProcs     = 1
 	routerMemoryLimitB = 5 << 20
 	routerGCPercent    = 50
+	// routerOOMScoreAdj: nmbd is picked before netifd, dropbear or hostapd when memory runs out
+	// (RT-1043a3 8.1, A3-R25). Raising one's own value needs no privilege.
+	routerOOMScoreAdj = "500"
 )
+
+// sandboxMode: the router build installs its own seccomp filter (RT-1043a3 B2, A3-R11).
+const sandboxMode = sandbox.On
 
 // applyProfile sets the router limits through the given setters; getenv decides whether the
 // environment already chose a valid value (a valid explicit setting always wins).
-func applyProfile(getenv func(string) string, setProcs func(int) int, setLimit func(int64) int64, setGC func(int) int, warn io.Writer) {
+// It also makes time.Local UTC (records are UTC; RT-1043a3 8.2, A3-R31) and writes the
+// oom_score_adj through writeOOM; a failed write is reported and the start goes on.
+func applyProfile(getenv func(string) string, setProcs func(int) int, setLimit func(int64) int64, setGC func(int) int, writeOOM func(string) error, warn io.Writer) {
+	time.Local = time.UTC
+	if err := writeOOM(routerOOMScoreAdj); err != nil {
+		_, _ = fmt.Fprintf(warn, "nmbd: setting oom_score_adj %s: %v\n", routerOOMScoreAdj, err)
+	}
 	if v := getenv("GOMAXPROCS"); !validMaxProcs(v) {
 		warnInvalid(warn, "GOMAXPROCS", v, strconv.Itoa(routerMaxProcs))
 		setProcs(routerMaxProcs)

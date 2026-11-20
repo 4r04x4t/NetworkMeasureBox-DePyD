@@ -1,0 +1,22 @@
+# System calls the linked router programs (nmbd, jailprobe; linux/mips, -tags router) can issue
+# that the filter refuses, each reviewed (second narrow round of RT-1043a3-2, finding 2).
+# Format: call<TAB>function<TAB>reason. The call is its name in sysnum_linux_mips.txt, its number
+# when the table has no name for it, or ? for a site whose number is not a constant. The
+# function is the one "seccompgen scan" names; the build with inlining and the one without name
+# different functions for the same source line, so some calls have two lines.
+# Checked by "seccompgen linked" in router:seccomp-drift, both ways: a refused call or a ? site
+# that is not here fails the gate, and so does a line here that no scanned program has any more.
+# A new line needs a reason that says what the caller does with EPERM (or ENOSYS).
+# os.checkPidfd (go1.27.4 os/pidfd_linux.go) is kept by the linker through the package variable
+# os.checkPidfdOnce; what calls that variable (os.StartProcess, os.FindProcess) is not linked.
+# Its first call is pidfd_open: with EPERM it returns "pidfd not usable" and the rest is not reached.
+pidfd_open	internal/syscall/unix.PidFDOpen	first call of os.checkPidfd; EPERM makes it report that pidfds cannot be used, which os treats as an old kernel
+pidfd_send_signal	internal/syscall/unix.PidFDSendSignal	os.checkPidfd after pidfd_open succeeded, which the filter does not let happen
+pidfd_send_signal	os.checkPidfd	the same call in the build with inlining
+waitid	internal/syscall/unix.Waitid	os.checkPidfd after pidfd_open succeeded, which the filter does not let happen
+waitid	os.checkClonePidfd	last step of os.checkPidfd (syscall.os_checkClonePidfd), after its clone, which gets EPERM because it lacks CLONE_THREAD
+wait4	syscall.wait4	syscall.Wait4 in syscall.os_checkClonePidfd, after a clone that gets EPERM; no other caller is linked
+mmap2	syscall.mmap2	syscall.mmap, kept through the package variable syscall.mapper; syscall.Mmap is not linked, the runtime maps memory with mmap (4090)
+seccomp	nmb/internal/sandbox.realKernel.setFilter	the installation itself, issued before any filter exists; a second filter is refused on purpose (consts_linux_mips_test.go, neverAllowed)
+seccomp	nmb/internal/sandbox.(*realKernel).setFilter	the same call in the build with inlining (the wrapper for the pointer receiver)
+?	runtime.runPerThreadSyscall	runs the call that syscall.AllThreadsSyscall stored (setuid and the like); nothing that stores one is linked (no runtime.syscall_runtime_doAllThreadsSyscall), and linking it would show its callers as new sites here

@@ -1,0 +1,3 @@
+# System calls seen by router:seccomp-trace after the first seccomp call (brief RT-1043a3 5.3):
+# nmbd --help, nmbd --version, jailprobe --once. One name per line, sorted. Checked by
+# router:seccomp-drift; names the trace cannot show belong in reserve_linux_mips.txt.
