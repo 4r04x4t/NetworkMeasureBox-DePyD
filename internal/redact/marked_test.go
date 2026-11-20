@@ -77,7 +77,17 @@ func TestNameWithMarker(t *testing.T) {
 		"x?[MAC-01]token=" + pw + "&a=1":               "x?[MAC-01]token=" + mSecret + "&a=1",
 		"x?a=1&" + mEmail + "sig=" + pw:                "x?a=1&" + mEmail + "sig=" + mSecret,
 	}
+	// The length of a name is that of its own text; a quoted name counts with its markers, as on
+	// f8d9099. A name over 128 bytes is secret and its value runs to the line's end.
+	chain := strings.Repeat("[REDACTED_CHAT_ID]", 9) // 162 bytes of markers
+	long := "x a" + chain + strings.Repeat("b", 128)
+	masked[`{"`+chain+`":"0000"}`] = `{"` + chain + `":"` + mSecret + `"}`
+	masked[long+"=0000 y"] = long + "=" + mSecret
 	kept := []string{
+		"x " + chain + "=0000 y",
+		"x " + chain + ": 0000 y",
+		"x a" + chain + strings.Repeat("b", 127) + "=0000 y",
+		"u?" + chain + "=0000&a=1",
 		`{"` + mSecret + `":"0000"}`,
 		`{"note1 ` + mSecret + `": "plainvalue"}`,
 		`{"share_wifi_password":"on"}`,

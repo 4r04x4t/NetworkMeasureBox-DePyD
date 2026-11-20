@@ -81,7 +81,7 @@ const maxShortName = len("signature")
 // secretParam decides for the name r[start:eq], whose first byte follows a '?' or '&'.
 func secretParam(r []byte, start, eq int) bool {
 	var buf [maxName]byte
-	n, marked := ownText(&buf, r[start:eq])
+	n, marked := ownText(&buf, r[start:eq], false)
 	if classify(n, marked) == nameSecret {
 		return true
 	}

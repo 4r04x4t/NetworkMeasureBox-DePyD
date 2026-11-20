@@ -67,7 +67,7 @@ func pairAt(r []byte, i int, buf *[maxName]byte) (pair, bool) {
 		}
 		pr.nameStart = s
 	}
-	pr.name, pr.marked = ownText(buf, r[s:k])
+	pr.name, pr.marked = ownText(buf, r[s:k], pr.quoted)
 	if pr.marked {
 		pr.tail = r[s+bytes.LastIndexByte(r[s:k], opaqueByte)+1 : k]
 	}

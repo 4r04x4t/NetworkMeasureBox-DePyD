@@ -105,19 +105,24 @@ func classify(name []byte, marked bool) nameClass {
 // ownText returns the bytes of a name read in the view that are not bytes of a marker, and
 // whether there was a marker. A name is judged on its own text: a marker in it neither makes it
 // secret (the marker's letters are not the name's) nor hides the secret word around it. A name
-// longer than maxName is returned as it is (it is secret by its length).
-func ownText(buf *[maxName]byte, name []byte) ([]byte, bool) {
+// whose own text is longer than maxName is returned as it is (it is secret by its length); so is
+// a quoted name that is longer than maxName with its markers, as it always was.
+func ownText(buf *[maxName]byte, name []byte, quoted bool) ([]byte, bool) {
 	if bytes.IndexByte(name, opaqueByte) < 0 {
 		return name, false
 	}
-	if len(name) > maxName {
+	if quoted && len(name) > maxName {
 		return name, true
 	}
 	out := buf[:0]
 	for _, c := range name {
-		if c != opaqueByte {
-			out = append(out, c)
+		if c == opaqueByte {
+			continue
 		}
+		if len(out) == maxName {
+			return name, true
+		}
+		out = append(out, c)
 	}
 	return out, true
 }
