@@ -82,7 +82,7 @@ func cmdBuild(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	body, err := os.ReadFile(*bin)
+	body, err := readRegular(*bin)
 	if err != nil {
 		return err
 	}
@@ -114,10 +114,30 @@ func writeOutputs(dir string, p Package, stdout io.Writer) error {
 	return err
 }
 
+// readRegular reads a file that must be a regular file itself: a symbolic link in its place
+// is refused, not followed (RT-1043b1, second check finding 6: nothing reaches the package
+// through a link).
+func readRegular(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: only a regular file is packed, not a link or another type", filepath.Base(path))
+	}
+	return os.ReadFile(path) // #nosec G304 -- the tool's own -bin argument, checked to be a regular file
+}
+
 // readTree reads the regular files below root through an os.Root, so a link cannot lead out of
 // it; prefix "/" gives package paths, "" bare names. An executable source file gets mode 0755,
-// any other 0644. Links and other types are refused.
+// any other 0644. Links and other types are refused, wherever they point: below the root (the
+// walk does not follow them, and names each as an error) and the root itself.
 func readTree(root, prefix string) ([]File, error) {
+	if info, err := os.Lstat(root); err != nil {
+		return nil, err
+	} else if !info.IsDir() {
+		return nil, fmt.Errorf("%s: the input folder must be a folder, not a link or another type", filepath.Base(root))
+	}
 	r, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err

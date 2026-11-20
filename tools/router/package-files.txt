@@ -1,0 +1,19 @@
+# The files of the nmbd package, exactly (package RT-1043b1, second check finding 6): every entry
+# of the .ipk data archive with its type and mode as "tar -tv" prints them, a tab, and its path.
+# router:probes (tools/router/probes.sh) fails for any entry that is not here, for any line here
+# that is not in the .ipk, and for an owner other than 0/0. tools/router/files must hold exactly
+# the lines outside ./usr (a folder is a folder; a file is rw-r--r-- unless its owner may run it,
+# then rwxr-xr-x: the rule of ipktool); ./usr/sbin/nmbd is the built binary. A link, a device, a
+# pipe, a new file or another mode fails. A new line here needs a review of what the file is.
+drwxr-xr-x	./etc/
+drwxr-xr-x	./etc/capabilities/
+-rw-r--r--	./etc/capabilities/nmbd.json
+drwxr-xr-x	./etc/init.d/
+-rwxr-xr-x	./etc/init.d/nmbd
+drwxr-xr-x	./lib/
+drwxr-xr-x	./lib/upgrade/
+drwxr-xr-x	./lib/upgrade/keep.d/
+-rw-r--r--	./lib/upgrade/keep.d/nmbd
+drwxr-xr-x	./usr/
+drwxr-xr-x	./usr/sbin/
+-rwxr-xr-x	./usr/sbin/nmbd
