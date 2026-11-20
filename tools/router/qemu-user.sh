@@ -278,6 +278,7 @@ init_levels() {
 	local me bad=0 c
 	# The owner as the rootfs's own ls names it: the runner's user is not in the rootfs's passwd,
 	# so busybox prints its number where the PC's ls printed its name.
+	# shellcheck disable=SC2016 # awk's own $3
 	me=$("$work/applets/ls" -ld "$work" | "$work/applets/awk" '{print $3}')
 	[ -n "$me" ] || { echo "the rootfs's ls names no owner of $work"; return 1; }
 	for c in ok sublink subfile subowner rootowner rootfile rootlink; do rm -rf -- "$work/lv-$c"; done

@@ -206,12 +206,20 @@ as before: the daemon under its filter, procd, ujail, a mips kernel, the device.
 stalled stdout was never seen under procd (whose pipe it is) or in the guest: `system:stop` of b3 should stop
 `logd` or fill the pipe once.
 
+**Not this package's, seen in the gate of this round:** the 30 s fuzz run of `internal/redact.FuzzScrub` (package
+C-04a, unchanged here) found an input for which the scrubber is "not idempotent" (`stream_test.go:191`): a run of
+zeros, a space, a MAC-shaped text and a token-shaped text. The input file the fuzzer wrote was taken out of the
+tree (it is not this package's to commit, and it trips the privacy scan) and handed to the orchestrator with the
+log. For this package it means: a text scrubbed twice (the panic text is) can differ from the text scrubbed once;
+both are masked.
+
 **Limits of this round, each a decision:**
 
 - *One P and the writer.* With `GOMAXPROCS=1` the writer runs when the loop waits. A line is lost for that reason
   only if more than 32 lines are made before the loop waits once; the cap of 30 lines a minute makes that
-  impossible on the real clock. (A test that passes a minute of the fake clock in microseconds has to yield to the
-  writer; `TestHeapFlatAndLimitsUntouched` does.)
+  impossible on the real clock. (A test that passes a minute of the fake clock in microseconds has to wait for
+  the writer; `TestHeapFlatAndLimitsUntouched` waits for each line. Its first form only yielded and lost lines in
+  the gate's shuffled run under load.)
 - *Stop with stdout stalled:* the stop line and the lines still queued are lost after 500 ms; the clean run marker is
   written. With stdout working, every line is written before the exit.
 - *Mixed write failure:* a start whose `starts.json` write fails and whose `run.json` write succeeds is not counted,
