@@ -10,6 +10,14 @@
 # key may log in" for it; an authorized_keys others may write, an empty one, one that is no key,
 # and an image with password login on are refused; a planted copy of the test without its
 # "loaded the key" step lets the 16384-bit key through, so that step is what stops it.
+# Third check (M1, m9, m10): an image whose /etc/config/dropbear would start no ssh server, or one
+# root cannot use, is refused (enable '0', RootLogin '0', another Port, an Interface, a BannerFile
+# that does not exist, a second section), and the planted copy with the old fixed arguments
+# passes each of the first four; step 4 and the fingerprint compare of step 2 each have a case
+# that a planted copy without that line fails; work folders that killed runs left are removed by
+# marker and lock; a SIGTERM ends the inner part before the folder goes. The fakes of these cases
+# are an ssh-keygen and an ssh in a folder put first in PATH; they pass everything on unless
+# their variable is set.
 # Usage: tools/router/key-login-selftest.sh --rootfs DIR IPKTOOL
 # Exit: 0 every case passed, 1 a case failed, 2 usage or environment.
 set -euo pipefail
@@ -54,13 +62,23 @@ stage() {
 	chmod 0600 -- "$R/etc/dropbear/authorized_keys"
 }
 
-# run [SCRIPT] -- ARGS...: the login test (or a planted copy); output in $T/out, rc in rc.
+# run [SCRIPT] -- ARGS...: the login test (or a planted copy), with the variables of renv;
+# output in $T/out, rc in rc.
+renv=()
 run() {
 	local script="$HERE/key-login-test.sh"
 	[ "$1" = -- ] || { script=$1; shift; }
 	shift
 	rc=0
-	TMPDIR="$T/tmp" "$script" --rootfs "$R" --ipktool "$IPKTOOL" "$@" >"$T/out" 2>&1 || rc=$?
+	env "${renv[@]}" TMPDIR="$T/tmp" PATH="$T/fakebin:$PATH" "$script" --rootfs "$R" --ipktool "$IPKTOOL" "$@" >"$T/out" 2>&1 || rc=$?
+}
+
+# planted NAME SEDEXPR: a copy of the login test with one rule changed; prints its path.
+planted() {
+	sed "$2" "$HERE/key-login-test.sh" >"$T/plant-$1.sh"
+	chmod 0755 -- "$T/plant-$1.sh"
+	! cmp -s "$T/plant-$1.sh" "$HERE/key-login-test.sh" && bash -n "$T/plant-$1.sh" || { echo "plant $1 changed nothing or does not parse" >&2; exit 2; }
+	printf '%s\n' "$T/plant-$1.sh"
 }
 
 # passes NAME TEXT ARGS...: exit 0 with TEXT; refused NAME TEXT ARGS...: exit 1 with TEXT. Either
@@ -79,7 +97,10 @@ refused() {
 		pass "$name" || fail "$name" "rc $rc: $(head -c 400 "$T/out")"
 }
 
-mkdir -- "$T/tmp" "$T/k"
+mkdir -- "$T/tmp" "$T/k" "$T/fakebin"
+# shellcheck source=tools/router/key-login-cases.sh
+. "$HERE/key-login-cases.sh"
+fakes
 cp -a -- "$ROOTFS" "$R"
 chmod -R u+w -- "$R"
 cp -a -- "$HERE/image-files/." "$R/"
@@ -122,6 +143,11 @@ refused no-key-in-key-file 'cannot read the staged key line'
 stage "$T/k/ed.pub"
 sed -i "s/option PasswordAuth 'off'/option PasswordAuth 'on'/" "$R/etc/config/dropbear"
 refused password-login-on 'the image has PasswordAuth on'
+cp -- "$HERE/image-files/etc/config/dropbear" "$R/etc/config/dropbear"
+case_init_options
+case_steps
+case_work_folders
+case_signals
 if [ "$failed" -ne 0 ]; then
 	echo 'key-login-selftest: FAILED'
 	exit 1
