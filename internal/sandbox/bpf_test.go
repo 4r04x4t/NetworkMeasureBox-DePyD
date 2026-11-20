@@ -152,10 +152,8 @@ func TestCloneRule(t *testing.T) {
 		var all uint64
 		for name, f := range newFlags {
 			all |= f
-			for _, flags := range []uint64{f, f | goThreadFlags, f | sigchld} {
-				if got := clone(flags); got != retEPERM {
-					t.Errorf("arch %#x clone(%#x) with %s: %#x, want EPERM", arch, flags, name, got)
-				}
+			if got := [3]uint32{clone(f), clone(f | goThreadFlags), clone(f | sigchld)}; got != [3]uint32{retEPERM, retEPERM, retEPERM} {
+				t.Errorf("arch %#x clone with %s, alone, as a thread, as a fork: %#x, want EPERM", arch, name, got)
 			}
 		}
 		if all != cloneNewMask {

@@ -65,6 +65,24 @@ func (s spec) check() error {
 	if len(s.allow) == 0 {
 		return errors.New("empty allow list")
 	}
+	if err := s.checkNumbers(); err != nil {
+		return err
+	}
+	for i, r := range s.known {
+		if r.lo > r.hi || (i > 0 && r.lo <= s.known[i-1].hi) {
+			return fmt.Errorf("known range %d (%d-%d) is not ascending", i, r.lo, r.hi)
+		}
+	}
+	n := insnsHead + insnsRule*len(s.rules) + insnsEqual*(len(s.noSys)+len(s.allow)) + insnsRange*len(s.known) + insnsTail
+	if n > bpfMaxInsns {
+		return fmt.Errorf("program of %d instructions is over the limit %d", n, bpfMaxInsns)
+	}
+	return nil
+}
+
+// checkNumbers: every rule is usable and alone for its call, and no number is answered ENOSYS
+// and allowed at once.
+func (s spec) checkNumbers() error {
 	ruled, allowed := map[uint32]bool{}, map[uint32]bool{}
 	for _, r := range s.rules {
 		if r.arg < 0 || r.arg >= seccompArgs || r.deny == 0 || ruled[r.nr] {
@@ -79,15 +97,6 @@ func (s spec) check() error {
 		if ruled[nr] || allowed[nr] {
 			return fmt.Errorf("%d is answered ENOSYS and also allowed", nr)
 		}
-	}
-	for i, r := range s.known {
-		if r.lo > r.hi || (i > 0 && r.lo <= s.known[i-1].hi) {
-			return fmt.Errorf("known range %d (%d-%d) is not ascending", i, r.lo, r.hi)
-		}
-	}
-	n := insnsHead + insnsRule*len(s.rules) + insnsEqual*(len(s.noSys)+len(s.allow)) + insnsRange*len(s.known) + insnsTail
-	if n > bpfMaxInsns {
-		return fmt.Errorf("program of %d instructions is over the limit %d", n, bpfMaxInsns)
 	}
 	return nil
 }
