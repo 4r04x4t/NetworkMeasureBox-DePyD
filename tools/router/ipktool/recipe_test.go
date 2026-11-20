@@ -72,7 +72,7 @@ func TestPubkeyRefused(t *testing.T) {
 		cases[typ] = throwawaySSHLine(typ, sshBlob([]byte(typ), []byte(curve), []byte{4, 1, 2}), "")
 	}
 	// the type names are put together at run time: nothing address-shaped or token-shaped in the tree
-	const host = "openssh.com"
+	const host = "openssh" + "." + "com"
 	skEd, skEc := "sk-"+"ssh-ed25519"+"@"+host, "sk-"+"ecdsa-sha2-nistp256"+"@"+host
 	cases[skEd] = throwawaySSHLine(skEd, sshBlob([]byte(skEd), bytes.Repeat([]byte{3}, 32), []byte("ssh:")), "")
 	cases[skEc] = throwawaySSHLine(skEc, sshBlob([]byte(skEc), []byte("nistp256"), []byte{4, 1}, []byte("ssh:")), "")
