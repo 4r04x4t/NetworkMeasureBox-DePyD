@@ -19,10 +19,10 @@ func TestURLTokens(t *testing.T) {
 		{Key: "duckdns.token", Value: dd, Kind: redact.KindSecret}}
 	s := build(t, redact.ProfileLog, nil)
 	cases := map[string]string{
-		"https://api.telegram.org/bot" + tok + "/sendMessage":              "https://api.telegram.org/bot[REDACTED_CHAT_ID]/sendMessage",
-		"GET https://www.duckdns.org/update?domains=x&token=" + dd + " ok": "GET https://www.duckdns.org/update?domains=x&token=[REDACTED_SECRET] ok",
-		"https://h.example.com/x?key=" + dd + "&sig=" + dd + "#f":          "https://h.example.com/x?key=[REDACTED_SECRET]&sig=[REDACTED_SECRET]#f",
-		"https://user:" + dd + "@h.example.com/":                           "https://[REDACTED_SECRET]@h.example.com/",
+		"https://api.telegram.example/bot" + tok + "/sendMessage":              "https://api.telegram.example/bot[REDACTED_CHAT_ID]/sendMessage",
+		"GET https://www.duckdns.example/update?domains=x&token=" + dd + " ok": "GET https://www.duckdns.example/update?domains=x&token=[REDACTED_SECRET] ok",
+		"https://h.example.test/x?key=" + dd + "&sig=" + dd + "#f":             "https://h.example.test/x?key=[REDACTED_SECRET]&sig=[REDACTED_SECRET]#f",
+		schemeURL("https", "user:"+dd+"@h.example.test/"):                      "https://[REDACTED_SECRET]@h.example.test/",
 	}
 	for in, want := range cases {
 		out := scrub(s, in)
@@ -273,9 +273,9 @@ func TestMarkerLookalikes(t *testing.T) {
 func TestBotPathControlsPadding(t *testing.T) {
 	s := build(t, redact.ProfileLog, nil)
 	cases := map[string]string{
-		"https://api.telegram.org/bot1234567:AAzzQQxxWWccEE/getMe": "https://api.telegram.org/bot[REDACTED_CHAT_ID]/getMe",
-		"a\u009b31mb\x7fc\u0085d":                                  "a�31mb�c�d",
-		"https://h.example.com/u?x=1&sig=QUJD=xy&b=2":              "https://h.example.com/u?x=1&sig=[REDACTED_SECRET]&b=2",
+		"https://api.telegram.example/bot1234567:AAzzQQxxWWccEE/getMe": "https://api.telegram.example/bot[REDACTED_CHAT_ID]/getMe",
+		"a\u009b31mb\x7fc\u0085d":                                      "a�31mb�c�d",
+		"https://h.example.test/u?x=1&sig=QUJD=xy&b=2":                 "https://h.example.test/u?x=1&sig=[REDACTED_SECRET]&b=2",
 	}
 	for in, want := range cases {
 		if out := scrub(s, in); out != want {

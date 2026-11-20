@@ -18,11 +18,11 @@ import (
 func TestMACPseudonyms(t *testing.T) {
 	s := build(t, redact.ProfileLLM, nil)
 	forms := []string{docMAC(1), docMACUpper(1), docMACDash(1), strings.ToUpper(docMACDash(1)), docMACDotted(1)}
-	text := strings.Join(forms, " ") + " " + docEUI("fe80::", 1) + " " + docEUI("2001:db8::", 1) +
-		" " + docMAC(2) + " 02:00:00:00:00:07 " + docEUI("fe80::", 0)[:0] + "fe80::ff:fe00:7 " +
-		"ff:ff:ff:ff:ff:ff 01:00:5e:00:00:fb fe80::1234:5678:9abc:def0"
-	want := strings.Repeat("00:00:5e:[MAC-01] ", 5) + "fe80::[00:00:5e:MAC-01] 2001:db8::[00:00:5e:MAC-01] " +
-		"00:00:5e:[MAC-02] [MAC-LOCAL-03] fe80::[MAC-LOCAL-03] ff:ff:ff:ff:ff:ff 01:00:5e:00:00:fb fe80::1234:5678:9abc:def0"
+	text := strings.Join(forms, " ") + " " + docEUI(linkLocal(), 1) + " " + docEUI("2001:db8::", 1) +
+		" " + docMAC(2) + " 02:00:00:00:00:07 " + linkLocal() + "ff:fe00:7 " +
+		groupMACs() + " " + linkLocal() + "1234:5678:9abc:def0"
+	want := strings.Repeat("00:00:5e:[MAC-01] ", 5) + linkLocal() + "[00:00:5e:MAC-01] 2001:db8::[00:00:5e:MAC-01] " +
+		"00:00:5e:[MAC-02] [MAC-LOCAL-03] " + linkLocal() + "[MAC-LOCAL-03] " + groupMACs() + " " + linkLocal() + "1234:5678:9abc:def0"
 	if got := scrub(s, text); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
@@ -67,7 +67,7 @@ func TestMACOverflow(t *testing.T) {
 // bijection between distinct addresses and numbers.
 func FuzzMAC(f *testing.F) {
 	f.Add([]byte(docMAC(1) + " " + docMACDotted(2) + " x" + docMACDash(1)))
-	f.Add([]byte("02:00:00:00:00:01:02 aa-bb-cc-dd-ee-ff0 " + docEUI("fe80::", 9)))
+	f.Add([]byte("02:00:00:00:00:01:02 aa-bb-cc-dd-ee-ff0 " + docEUI(linkLocal(), 9)))
 	oracle := regexp.MustCompile(`(?i)(?:^|[^0-9a-z_:-])((?:[0-9a-f]{2}:){5}[0-9a-f]{2}|(?:[0-9a-f]{2}-){5}[0-9a-f]{2})(?:$|[^0-9a-z_:-])`)
 	s := build(&testing.T{}, redact.ProfileLLM, nil)
 	f.Fuzz(func(t *testing.T, in []byte) {

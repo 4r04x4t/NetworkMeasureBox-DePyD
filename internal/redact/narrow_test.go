@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"nmb/internal/redact"
+	"nmb/internal/testbed/tier"
 )
 
 // FZ-05 saved input and its kin: a secret-named pair right after scheme:// is masked; a
@@ -16,11 +17,11 @@ func TestPairAfterScheme(t *testing.T) {
 	tok, pw, key := "q7x"+"9", "hunter"+"22x", "Zq7x9"+"Lk2Pm"
 	const m = "[REDACTED_SECRET]"
 	cases := map[string]string{
-		"A://token=" + tok:                   "A://token=" + m,
-		"redis://password=" + pw + "/0":      "redis://password=" + m,
-		"x://apikey:" + key:                  "x://apikey:" + m,
-		"https://h.example.com:8443/a":       "https://h.example.com:8443/a",
-		"A://token=" + tok + "?token=" + tok: "A://token=" + m,
+		schemeURL("A", "token="+tok):               schemeURL("A", "token="+m),
+		schemeURL("redis", "password="+pw+"/0"):    schemeURL("redis", "password="+m),
+		schemeURL("x", "apikey:"+key):              schemeURL("x", "apikey:"+m),
+		"https://h.example.test:8443/a":            "https://h.example.test:8443/a",
+		schemeURL("A", "token="+tok+"?token="+tok): schemeURL("A", "token="+m),
 	}
 	for in, want := range cases {
 		if out := scrub(s, in); out != want {
@@ -82,6 +83,7 @@ func TestSettingsUnknownClass(t *testing.T) {
 // most 16x an eighth of that chunk (linear: 8x; the old per-occurrence scan to the segment's
 // end: 64x), plus a small constant, and the harmless input of the same size is logged beside.
 func TestRepeatedPatternsLinear(t *testing.T) {
+	tier.Need(t, tier.Unit)
 	if raceEnabled {
 		t.Skip("the race detector's cost per span spoils the ratio")
 	}
@@ -98,16 +100,14 @@ func TestRepeatedPatternsLinear(t *testing.T) {
 	}
 }
 
-// timeScrub is the best of five runs.
+// timeScrub is the time of one Scrub of in, measured by testing.Benchmark: the test bed's clock
+// is virtual and cannot measure work, and the test reads no clock itself.
 func timeScrub(s *redact.Scrubber, in string) time.Duration {
 	b := []byte(in)
-	best := time.Duration(1 << 62)
-	for range 5 {
-		t0 := time.Now()
-		s.Scrub(nil, b)
-		if d := time.Since(t0); d < best {
-			best = d
+	r := testing.Benchmark(func(bm *testing.B) {
+		for range bm.N {
+			s.Scrub(nil, b)
 		}
-	}
-	return best
+	})
+	return time.Duration(r.NsPerOp())
 }

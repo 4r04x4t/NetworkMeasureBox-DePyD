@@ -7,6 +7,7 @@ import (
 	"nmb/internal/redact"
 	"nmb/internal/redact/redacttest"
 	"nmb/internal/testbed/host"
+	"nmb/internal/testbed/reserved"
 )
 
 func TestMain(m *testing.M) { host.Main(m) }
@@ -34,5 +35,18 @@ func TestNoLeakMessageHoldsNoValue(t *testing.T) {
 	}
 	if got := redacttest.Find([]byte(`"telegram.token":"[REDACTED_SECRET]","password_set":true`), planted, redacttest.MinPart); got != nil {
 		t.Errorf("a part of the fixed prefix or the vocabulary counted as a leak: %v", got)
+	}
+}
+
+// The prefix redacttest skips is reserved.TokenPrefix: an output that holds only the fixed prefix
+// of a planted host.Secrets value is no leak; with another prefix its parts would count as one.
+func TestTokenPrefixIsReserved(t *testing.T) {
+	v := host.Secrets(t).New()
+	if !strings.HasPrefix(v, reserved.TokenPrefix) {
+		t.Fatalf("host.Secrets value without reserved.TokenPrefix")
+	}
+	planted := redact.Needles{{Key: "k", Value: v, Kind: redact.KindSecret}}
+	if got := redacttest.Find([]byte("x "+reserved.TokenPrefix+" y"), planted, redacttest.MinPart); got != nil {
+		t.Errorf("the fixed prefix alone counted as a leak: %v", got)
 	}
 }

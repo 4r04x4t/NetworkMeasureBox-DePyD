@@ -8,8 +8,12 @@ import (
 	"testing"
 
 	"nmb/internal/redact"
-	"nmb/internal/testbed/reserved"
 )
+
+// tokenPrefix is the fixed prefix of F-06's host.Secrets values (reserved.TokenPrefix), written
+// out so that this package, which sits beside product code, does not import the test bed;
+// TestTokenPrefixIsReserved fails when they differ.
+const tokenPrefix = "test-token-"
 
 // MinPart is F-04e T-SEC-1's part length: any 4 bytes of a secret's random part are a leak.
 const MinPart = 4
@@ -53,9 +57,9 @@ func leakAt(hay []byte, v string, minPart int) int {
 		return off
 	}
 	part := v
-	if rest, ok := strings.CutPrefix(v, strings.ToLower(reserved.TokenPrefix)); ok {
+	if rest, ok := strings.CutPrefix(v, strings.ToLower(tokenPrefix)); ok {
 		part = rest
-	} else if rest, ok := strings.CutPrefix(v, reserved.TokenPrefix); ok {
+	} else if rest, ok := strings.CutPrefix(v, tokenPrefix); ok {
 		part = rest
 	}
 	if minPart <= 0 || len(part) < minPart {

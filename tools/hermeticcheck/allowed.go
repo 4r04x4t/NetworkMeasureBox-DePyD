@@ -83,7 +83,8 @@ type FilePlace struct {
 
 // AllowedFiles lists the single files of F-05a's golden harness (tests/golden): it drives the
 // Python reference and the golden capture, so these files hold what the rules refuse elsewhere.
-// No folder of tests/ is relaxed as a whole.
+// No folder of tests/ is relaxed as a whole. INT-1 adds single files of nmbd's entry point and of
+// build tools merged after F-06b, each for the rule or call it needs.
 func AllowedFiles() []FilePlace {
 	const ref = "it drives the Python reference / the golden capture (F-05a)"
 	return []FilePlace{
@@ -102,6 +103,17 @@ func AllowedFiles() []FilePlace {
 		{"tests/golden/goldenfile/limits_test.go", []string{RuleAbsPath}, ref + ": the path limits' own accepted and refused paths (data, never opened)"},
 		{"tests/golden/goldenfile/pair_test.go", []string{RuleAbsPath}, ref + ": a recorded event path of the reference (data, never opened)"},
 		{"tests/golden/goldenfile/protocol_test.go", []string{RuleAbsPath}, ref + ": a path the protocol must refuse (data, never opened)"},
+		{"cmd/nmbd/main.go", []string{RuleGetenv + ":os.Getenv"}, "main is the composition root: it hands os.Getenv to applyProfile as a function, which its tests replace (INT-1)"},
+		{"tools/router/ipktool/usign_interop_test.go", []string{RuleExec, RuleBareSkip, RuleGetenv + ":os.Getenv"},
+			"TestUsignInterop runs OpenWrt's real usign under qemu-mips-static when tools/router/build.sh names the rootfs in NMB_ROUTER_ROOTFS, and skips without it (INT-1)"},
+		{"tools/router/ipktool/ipktool_test.go", []string{RuleAbsPath}, "paths inside the .ipk under test (/etc/init.d/nmbd): data of the package, never opened (INT-1)"},
+		{"tools/router/ipktool/files_test.go", []string{RuleAbsPath}, "the sysupgrade keep.d entry /etc/nmb/ is the file's expected text, never opened (INT-1)"},
+		{"tools/openercheck/bypass_test.go", []string{RuleAbsPath}, "the planted embedded file names /etc/nmb/nmb.conf as text the checker must find, never opened (INT-1)"},
+		{"tools/openercheck/main_test.go", []string{RuleAbsPath}, "/etc/nmb/nmb.conf is an input of containsToken, never opened (INT-1)"},
+		{"tools/speccheck/hostile_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Since", RuleRealClock + ":time.After"},
+			"measured compares the real time of hostile work with the same work on a harmless input, and bounds each run by its own limit (tier.RealDeadline lasts the whole test); a fake clock measures nothing (INT-1)"},
+		{"tools/speccheck/schema/bounds_test.go", []string{RuleRealClock + ":time.After"},
+			"within bounds each of several runs in one test by its own real limit; tier.RealDeadline would last the whole test (INT-1)"},
 	}
 }
 

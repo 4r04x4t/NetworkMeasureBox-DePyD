@@ -21,7 +21,7 @@ func TestProfileMatrix(t *testing.T) {
 		{redact.KindSecret, sec.New()}, {redact.KindChat, "4242424242"}, {redact.KindCircuit, "CIRCUIT-77Q"},
 		{redact.KindDDNS, "myhome-q7"}, {redact.KindPersonal, "Bobby Q."}, {redact.KindEmail, "box-owner"},
 		{redact.KindSite, "probe.site.example.net"}, {redact.KindPublicIP, "192.0.2.10"},
-		{redact.KindTailnet, tailscaleV4()}, {redact.KindTailnet, "fd7a:115c:a1e0::7"},
+		{redact.KindTailnet, tailscaleV4()}, {redact.KindTailnet, tailscaleV6()},
 		{redact.KindTailnet, "tailnet.example.net"},
 	}
 	var needles redact.Needles
@@ -57,7 +57,7 @@ func TestProfileMatrix(t *testing.T) {
 // T-06: private, shared-space, link-local, ULA and documentation addresses stay in every
 // profile; MACs stay in log, support and selftest.
 func TestUnregisteredAddressesKept(t *testing.T) {
-	addrs := []string{"10.1.2.3", "192.168.1.1", sharedV4(9), "169.254.0.5", "fd00::5", "fe80::1",
+	addrs := []string{addr4(10, 1, 2, 3), addr4(192, 168, 1, 1), sharedV4(9), addr4(169, 254, 0, 5), ula(5), linkLocal() + "1",
 		"192.0.2.77", "2001:db8::77", "::1", "127.0.0.1"}
 	text := strings.Join(addrs, " ") + " " + docMAC(3) + " " + docMACDash(3)
 	needles := redact.Needles{{Key: "ip", Value: "192.0.2.10", Kind: redact.KindPublicIP}}
@@ -106,7 +106,7 @@ func TestSelftestProfile(t *testing.T) {
 func TestSettingsNeedlesSkipDefaults(t *testing.T) {
 	settings := []redact.Setting{
 		{Key: "web.admin_username", Value: "admin", Default: "admin", Class: redact.ClassPersonal, Kind: redact.KindPersonal},
-		{Key: "probe.targets", Value: "9.9.9.9", Default: "9.9.9.9", Class: redact.ClassPersonal, Kind: redact.KindSite},
+		{Key: "probe.targets", Value: "203.0.113.9", Default: "203.0.113.9", Class: redact.ClassPersonal, Kind: redact.KindSite},
 		{Key: "isp.account_id", Value: "ACC-4711", Default: "", Class: redact.ClassPersonal, Kind: redact.KindCircuit},
 		{Key: "box.box_id", Value: "box-q7x", Class: redact.ClassPersonal, Kind: redact.KindSite},
 		{Key: "web.port", Value: "8080", Default: "80", Class: redact.ClassPlain},
@@ -115,10 +115,10 @@ func TestSettingsNeedlesSkipDefaults(t *testing.T) {
 	if len(n) != 2 || n[0].Key != "isp.account_id" || n[1].Key != "box.box_id" {
 		t.Fatalf("needles %v, want isp.account_id and box.box_id", keysOf(n))
 	}
-	text := "admin 9.9.9.9 ACC-4711 box-q7x 8080"
+	text := "admin 203.0.113.9 ACC-4711 box-q7x 8080"
 	for _, p := range allProfiles() {
 		out := scrub(build(t, p, n), text)
-		if !strings.Contains(out, "admin 9.9.9.9") || strings.Contains(out, "ACC-4711") {
+		if !strings.Contains(out, "admin 203.0.113.9") || strings.Contains(out, "ACC-4711") {
 			t.Errorf("profile %s: defaults masked or a set value kept", p)
 		}
 		if strings.Contains(out, "box-q7x") != (p != redact.ProfileLLM) {

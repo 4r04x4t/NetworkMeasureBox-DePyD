@@ -47,9 +47,9 @@ func TestChatMarker(t *testing.T) {
 	tok := botToken(sec)
 	n := redact.Needles{{Key: "telegram.allowed_chat_ids", Value: "48151623", Kind: redact.KindChat},
 		{Key: "telegram.token", Value: tok, Kind: redact.KindChat}}
-	text := "chat 48151623 token " + tok + " url https://api.telegram.org/bot" + tok + "/getMe"
+	text := "chat 48151623 token " + tok + " url https://api.telegram.example/bot" + tok + "/getMe"
 	for _, s := range []*redact.Scrubber{build(t, redact.ProfileLog, n), build(t, redact.ProfileLog, nil)} {
-		out := scrub(s, "url https://api.telegram.org/bot"+tok+"/getMe token "+tok)
+		out := scrub(s, "url https://api.telegram.example/bot"+tok+"/getMe token "+tok)
 		if strings.Contains(out, tok) || strings.Count(out, "[REDACTED_CHAT_ID]") != 2 {
 			t.Errorf("bot token not masked as chat: %d markers", strings.Count(out, "[REDACTED_CHAT_ID]"))
 		}
@@ -68,8 +68,8 @@ func TestCircuitAndDDNSMarkers(t *testing.T) {
 		{Key: "isp.circuit_id", Value: "DEU.LINE.0815", Kind: redact.KindCircuit},
 		{Key: "duckdns.domain", Value: "myhome-q7", Kind: redact.KindDDNS}}
 	out := scrub(build(t, redact.ProfileSupport, n),
-		"account ACC-4711-Q line DEU.LINE.0815 name myhome-q7 host MYHOME-Q7.duckdns.org")
-	want := "account [REDACTED_CIRCUIT_ID] line [REDACTED_CIRCUIT_ID] name [REDACTED_DDNS] host [REDACTED_DDNS].duckdns.org"
+		"account ACC-4711-Q line DEU.LINE.0815 name myhome-q7 host MYHOME-Q7.duckdns.example")
+	want := "account [REDACTED_CIRCUIT_ID] line [REDACTED_CIRCUIT_ID] name [REDACTED_DDNS] host [REDACTED_DDNS].duckdns.example"
 	if out != want {
 		t.Errorf("got  %q\nwant %q", out, want)
 	}

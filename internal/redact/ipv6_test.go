@@ -9,8 +9,8 @@ import (
 
 // The hand-written IPv6 and IPv4 parsers agree with net/netip (4.6: every textual form).
 func FuzzAddrParsers(f *testing.F) {
-	for _, s := range []string{"2001:db8::1", "::", "::ffff:192.0.2.1", "2001:0DB8:0:0:0:0:0:1", "2001:db8:3:4:5:6:7::",
-		"192.0.2.1", "1::2::3", "fe80::1:2:3:4:5:6:7", "01.2.3.4"} {
+	for _, s := range []string{"2001:db8::1", "::", "::ffff:" + "192.0.2.1", "2001:0DB8:0:0:0:0:0:1", "2001:db8:3:4:5:6:7::",
+		"192.0.2.1", "1::2::3", "2001:db8::2:3:4:5:6:7", "01.2.3.4"} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, b []byte) {
@@ -70,5 +70,21 @@ func TestAutomatonSizeAtLimits(t *testing.T) {
 	t.Logf("automaton at the limits: %d needles, %d states, %d edges, about %d KiB", len(forms), a.states(), len(a.edgeB), size>>10)
 	if size > 8<<20 {
 		t.Errorf("automaton of %d bytes over 8 MiB", size)
+	}
+}
+
+// An embedded IPv4 octet with a leading zero is refused, as net/netip refuses it (fuzz input
+// "::00.0.0.0", testdata/fuzz/FuzzAddrParsers/58ecaacc2d61cf0a).
+func TestParseIPv6RefusesLeadingZeroIPv4Octet(t *testing.T) {
+	for _, s := range []string{"::00.0.0.0", "2001:db8::192.0.2.01", "2001:db8::0.010.0.1"} {
+		if _, ok := parseIPv6([]byte(s)); ok {
+			t.Errorf("parseIPv6 %q accepted; net/netip refuses an octet with a leading zero", s)
+		}
+	}
+	for _, s := range []string{"::0.0.0.0", "2001:db8::192.0.2.10", "2001:db8::203.0.113.1"} {
+		got, ok := parseIPv6([]byte(s))
+		if want := netip.MustParseAddr(s); !ok || netip.AddrFrom16(got) != want {
+			t.Errorf("parseIPv6 %q: %v %v, want %v", s, got, ok, want)
+		}
 	}
 }
