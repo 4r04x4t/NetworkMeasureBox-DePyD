@@ -344,3 +344,54 @@ its self-test with the fake make), any QEMU system guest, anything on the router
    argument's low half at the offset of the big-endian layout, like the two rules the device has already shown
    working; the first device run of this binary should show the run files written.
 3. Points 3 to 6 of section 7 stand.
+
+## 9. Micro-round after the recheck (2026-11-21, on `f2cb873`): n1, one program under one spelling
+
+The recheck found that `ipktool memsize -ipk` measured the member named exactly `./usr/sbin/nmbd` (or the bare
+spelling) and read past everything else: a package with the good program first and a 33 MB one second under
+another spelling of the path, behind a second data archive under another spelling, or in a second gzip stream of
+the data archive, exited 0.
+
+**Is there a strict-name rule to reuse?** No. `ipktool check` compares the package's name, size and SHA-256 with
+the manifest and never opens the archive; `verify_inputs` of `imagebuilder.sh` uses `verify`, `check` and
+`memsize` only; `tools/router/probes.sh` lists the package with `tar` in shell and compares the listing with
+`package-files.txt` (a rule on the package `build.sh` just made, not on an input). The only name rule in Go is
+the writer's (`checkDataPath`: absolute and clean, written as `./` plus the path). The reader's rule is its
+mirror and is written once, in `memsize.go`:
+
+- `memberPath`: every member name, in the package and in its data archive, must be `./` and a clean relative
+  path (a folder with one `/` at its end). Refused by name: an absolute name, a `..` or `.` segment, an empty
+  segment (`//`), a name without `./`. So the bare spelling `usr/sbin/nmbd`, which the first version accepted,
+  is refused too: `ipktool build` never writes it.
+- `strictEntry`: the wanted member exactly once and a regular file (as before); a member that is a folder on the
+  way to it must be a folder (a link `./usr/sbin -> ../opt` is refused, also with a good program beside it).
+- `nothingAfter`: the gzip reader takes one stream (`Multistream(false)`); behind the tar end mark only zero
+  bytes; behind the gzip stream no byte. A second stream, bytes after the package, a second archive behind the
+  end mark in the same stream: refused.
+
+Tests (`tools/router/ipktool/memsize_strict_test.go`, archives written by the test's own raw tar writer):
+`TestProgramOfIpkOneProgramOneSpelling`, a table of 21 refused packages with the reason of each, the six of the
+recheck first (`./usr/sbin/./nmbd`, `.//usr/sbin/nmbd`, `./usr/sbin/../sbin/nmbd`, `/usr/sbin/nmbd`,
+`.//data.tar.gz`, the second gzip stream), and the good package that must still pass;
+`TestMemSizeOfPackageRefusesAliases`, the command's exit code 1 for the six and 0 for the good package and for
+the one `ipktool build` makes. The refusals of section 8.5 stand (`TestMemSizeOfPackage`). Go's tar writer cannot
+write a regular file whose name ends in `/`, so that form has no case; `memberPath` refuses it (the cleaned
+name differs).
+
+Seen failing: with the reader of `f2cb873` put back, 19 lines of the two tests report an accepted package; without
+`Multistream(false)` and without `nothingAfter` the stream cases fail; without the folder rule the link case with
+the good program beside it is accepted.
+
+The checker's own 22 packages (made by its generator, read only): `h0-good` exits 0, every other exits 1 with a
+named reason (the four aliases, `h2e`, `h3`, `h7`, `h7b`: the member name; `h10`: bytes follow the gzip stream;
+`h4d`: not a folder; the rest as before).
+
+What ran: `go vet` and `go test -race -count=1` of `./tools/router/ipktool` on amd64: ok; the same package under
+`qemu-mips-static` (`-tags router`): ok; `tools/router/imagebuilder-selftest.sh`: exit 0, 123 PASS lines (the
+packages `ipktool build` makes pass the strict reader, the fault package is still refused for its segment);
+`tools/analyse.sh gofmt vet staticcheck gosec cleancode hermeticcheck nosec`: ok after one fix (`cleancode`: a
+test function of 53 lines, split). **Not run:** `tools/router/build.sh`, everything section 8.6 lists as not run.
+
+Limit of the rule, stated: it is a rule for packages `ipktool build` made. A package from OpenWrt's own
+`ipkg-build` may carry a `./` member or other spellings and would be refused here; the image recipe takes the
+nmbd package from `ipktool build` only.
