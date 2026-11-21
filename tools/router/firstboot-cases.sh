@@ -12,9 +12,9 @@
 # owner's settings must be untouched once both markers are set, and the next boot without a
 # failure must end at: lan DHCP, lanfix, both markers (converged). The walks fail every uci call
 # of a boot in turn, by its number, in four ways (see t_uci).
-# Fourth check (M2): the lanfix marker set and no lanfix in flash is repaired (c_repair: the
-# three states the check found, an owner's removal that must stay, a guessed bridge name), and a
-# boot that does not finish says why in one line of the system log (c_log; logger is recorded).
+# Fourth and fifth check (M2): the lanfix marker set and lanfix missing or not complete in flash
+# is repaired, and a boot that does not finish says why in one line of the system log (logger is
+# recorded): those cases are in firstboot-repair-cases.sh, sourced at the end.
 # Usage: firstboot-cases.sh [SCRIPT [CASE...]]   (SCRIPT: a planted copy; CASE: only these)
 # Prints PASS or FAIL per case; exit 1 when one failed.
 # shellcheck shell=sh disable=SC3040,SC2015,SC1091,SC2317 # busybox ash has pipefail; "check && pass ||
@@ -43,7 +43,9 @@ want() { [ "$ONLY" = '  ' ] || case "$ONLY" in *" $1 "*) true ;; *) false ;; esa
 # first batch whose lines hold TEXT) goes wrong the way T_MODE says: fail (status 1, nothing
 # done), silent (status 0, nothing done, nothing printed), half (a batch: only the first half of
 # its lines, so without its commit; status 0), nocommit (a batch without its commit line: the
-# flash was not written). half and nocommit leave other calls than a batch alone.
+# flash was not written), cutK (a batch: only its first K lines; status 0), kill (the script is
+# killed before the call: no trap, no further line of it runs; the boot's "uci commit" follows as
+# after any boot). half, nocommit and cutK leave other calls than a batch alone.
 t_uci() {
 	read -r t_n </tmp/t-calls
 	t_n=$((t_n + 1))
@@ -65,6 +67,12 @@ t_uci() {
 	case "$t_hit$T_MODE$t_batch" in
 	1fail?) return 1 ;;
 	1silent?) return 0 ;;
+	1kill?)
+		read -r t_pid </tmp/t-pid
+		kill -KILL "$t_pid"
+		exit 1
+		;;
+	1cut[0-9]1) head -n "${T_MODE#cut}" /tmp/t-batch.in | /sbin/uci "$@"; return 0 ;;
 	1half1) head -n "$(($(wc -l </tmp/t-batch.in) / 2))" /tmp/t-batch.in | /sbin/uci "$@"; return 0 ;;
 	1nocommit1) grep -v '^commit ' /tmp/t-batch.in | /sbin/uci "$@"; return 0 ;;
 	?*1) /sbin/uci "$@" </tmp/t-batch.in ;;
@@ -84,6 +92,8 @@ boot() {
 	[ ! -e "$KEPT" ] || {
 		(
 			set +eu +o pipefail
+			# the pid of this subshell, for t_uci's kill
+			sh -c 'echo "$PPID"' >/tmp/t-pid
 			uci() { t_uci "$@"; }
 			logger() { echo "$*" >>/tmp/t-log; }
 			cd /etc/uci-defaults && . ./90-nmb-identity
@@ -246,156 +256,25 @@ c_no_lan_device() {
 		fail no-lan-device-no-name-changes-nothing "$(state)"
 }
 
-# the lanfix marker is set but lanfix has no address (or is not in the lan zone) and the identity
-# part is still to do: the stock address must stay. (Until the fourth check a third kind was here,
-# lanfix gone altogether; that state is now repaired: lanfix-remade-after-network-file-made-anew.)
+# the lanfix marker is set but lanfix is not in the lan zone and the identity part is still to do:
+# the stock address must stay. (Two more kinds were here: lanfix gone altogether, until the fourth
+# check, and lanfix without its address, until the fifth. Both states are repaired now: the cases
+# lanfix-remade-* and stock-address-not-removed-while-lanfix-has-no-netmask.)
 c_gate() {
 	bad=''
-	for kind in no-address not-in-zone; do
-		fresh
-		bring
-		boot fail '/system.nmb.identity'
-		case "$kind" in
-		no-address) /sbin/uci -q delete network.lanfix.ipaddr ;;
-		not-in-zone) /sbin/uci -q del_list 'firewall.@zone[0].network=lanfix' ;;
-		esac
-		/sbin/uci -q batch <<'UCI'
+	fresh
+	bring
+	boot fail '/system.nmb.identity'
+	/sbin/uci -q del_list 'firewall.@zone[0].network=lanfix'
+	/sbin/uci -q batch <<'UCI'
 set network.lan.proto='static'
 set network.lan.ipaddr='192.168.1.1'
 set network.lan.netmask='255.255.255.0'
 UCI
-		/sbin/uci commit
-		boot
-		static_on_lan && stock_lan && [ -z "$(sys nmb.identity)" ] && [ -e "$KEPT" ] || bad="$bad $kind($(state))"
-	done
+	/sbin/uci commit
+	boot
+	static_on_lan && stock_lan && [ -z "$(sys nmb.identity)" ] && [ -e "$KEPT" ] || bad="not-in-zone($(state))"
 	[ -z "$bad" ] && pass stock-address-kept-without-lanfix || fail stock-address-kept-without-lanfix "$bad"
-}
-
-# half_done: a first boot that did everything but its last batch (the identity marker): lan is a
-# DHCP client, lanfix is there and marked, the script is kept.
-half_done() {
-	fresh
-	bring
-	boot fail '/system.nmb.identity'
-}
-# no_fixed: what the fourth check found: the lanfix marker alone, lan a DHCP client, no lanfix:
-# no fixed address on the LAN at all.
-no_fixed() {
-	dump
-	[ "$(net lan.proto)" = dhcp ] && [ -z "$(net lanfix)" ] && ! static_on_lan && [ "$(sys nmb.lanfix)" = 1 ] && [ -z "$(sys nmb.identity)" ]
-}
-# repaired NAME PRE: PRE says whether the state before the boot was the one meant; then one boot
-# must end converged (lanfix 192.168.243.1/24 on the bridge, in the lan zone, both markers).
-repaired() {
-	boot
-	[ "$2" = 1 ] && converged && pass "$1" || fail "$1" "the state before the boot was $([ "$2" = 1 ] && echo right || echo WRONG); after it: $(state)"
-}
-
-# (1) the network file loses its tail (lanfix, mob, wwan) after lan became a DHCP client and
-# before the identity marker was written
-c_repair_tail() {
-	half_done
-	sed -i "/^config interface 'lanfix'\$/,\$d" /etc/config/network
-	pre=0
-	no_fixed && [ -z "$(net mob)" ] && [ -n "$(net wan)" ] && pre=1
-	repaired lanfix-remade-after-network-file-lost-its-tail "$pre"
-}
-# (2) the network file is emptied and the image's config_generate makes the stock one again,
-# with the lanfix marker set
-c_repair_regenerated() {
-	half_done
-	: >/etc/config/network
-	/bin/config_generate >/dev/null
-	dump
-	pre=0
-	stock_lan && [ -z "$(net lanfix)" ] && [ "$(sys nmb.lanfix)" = 1 ] && [ -z "$(sys nmb.identity)" ] && cmp -s /etc/config/network /test/stock/network && pre=1
-	repaired lanfix-remade-after-network-file-made-anew "$pre"
-}
-# (3) lanfix and the identity marker are removed while lan is a DHCP client
-c_repair_removed() {
-	fresh
-	bring
-	boot
-	/sbin/uci -q delete network.lanfix
-	/sbin/uci -q delete system.nmb.identity
-	/sbin/uci commit
-	bring
-	pre=0
-	no_fixed && pre=1
-	repaired lanfix-remade-after-removal-with-the-identity-marker "$pre"
-}
-# the exception: both markers set (the probe is set up) and the owner removed lanfix: it stays
-# removed, nothing is written, one uci call
-c_repair_owner() {
-	fresh
-	bring
-	boot
-	/sbin/uci -q delete network.lanfix
-	/sbin/uci -q del_list 'firewall.@zone[0].network=lanfix'
-	/sbin/uci commit
-	before=$(hash_config)
-	bring
-	boot
-	[ "$(hash_config)" = "$before" ] && [ -z "$(net lanfix)" ] && [ ! -e "$KEPT" ] && [ "$calls" = 1 ] &&
-		pass lanfix-removed-by-owner-stays-removed || fail lanfix-removed-by-owner-stays-removed "$(state), $calls uci calls"
-}
-# the repair with a guessed bridge name (the stock network file again, without network.lan.device):
-# lanfix is made on the guess, the marker is taken back, the stock address stays, boot after boot;
-# with the name the next boot does everything
-c_repair_guessed() {
-	bad=''
-	half_done
-	cp /test/stock/network /etc/config/network
-	/sbin/uci -q delete network.lan.device
-	/sbin/uci commit
-	dump
-	stock_lan && [ -z "$(net lanfix)" ] && [ "$(sys nmb.lanfix)" = 1 ] || bad="before($(state))"
-	for b in 1 2; do
-		boot
-		static_on_lan && lanfix_set && stock_lan && [ -z "$(sys nmb.identity)$(sys nmb.lanfix)" ] && [ -e "$KEPT" ] || bad="$bad boot$b($(state))"
-	done
-	/sbin/uci set network.lan.device='br-lan'
-	/sbin/uci commit
-	boot
-	converged || bad="$bad with-the-name($(state))"
-	[ -z "$bad" ] && pass lanfix-remade-on-a-guessed-name-not-marked || fail lanfix-remade-on-a-guessed-name-not-marked "$bad"
-}
-
-# logged TEXT: the boot wrote exactly one line to the system log, with the tag and with TEXT
-logged() {
-	[ "$(wc -l </tmp/t-log)" = 1 ] && grep -q '^-t nmb-identity not finished, the next boot tries again: ' /tmp/t-log && grep -qF -- "$1" /tmp/t-log
-}
-# a boot that ends without both parts done says why, in one line; a boot that finishes, and a
-# boot with both markers set, say nothing
-c_log() {
-	bad=''
-	fresh
-	/sbin/uci -q delete network.lan.device
-	/sbin/uci -q delete 'network.@device[0]'
-	/sbin/uci commit
-	rm -f /etc/board.json
-	bring
-	boot
-	logged 'no name for the LAN bridge' || bad="$bad no-name($(cat /tmp/t-log))"
-	fresh
-	printf "config broken 'x\n" >>/etc/config/system
-	bring
-	boot
-	logged 'the system configuration cannot be read' || bad="$bad unparsable($(cat /tmp/t-log))"
-	half_done
-	logged 'the identity marker' || bad="$bad identity-marker($(cat /tmp/t-log))"
-	/sbin/uci -q delete network.lanfix.ipaddr
-	/sbin/uci commit
-	boot
-	logged 'lanfix has no address; the stock address stays' || bad="$bad no-address($(cat /tmp/t-log))"
-	fresh
-	bring
-	boot
-	[ ! -s /tmp/t-log ] && converged || bad="$bad first-boot($(cat /tmp/t-log))"
-	bring
-	boot
-	[ ! -s /tmp/t-log ] && [ ! -e "$KEPT" ] || bad="$bad both-markers($(cat /tmp/t-log))"
-	[ -z "$bad" ] && pass ends-unfinished-with-one-log-line || fail ends-unfinished-with-one-log-line "$bad"
 }
 
 # one_fault NAME MODE TEXT WANT: the batch that holds TEXT goes wrong; right after that boot WANT
@@ -535,12 +414,8 @@ fi
 ! want second-run || c_second
 ! want no-lan-device || c_no_lan_device
 ! want gate || c_gate
-! want repair-tail || c_repair_tail
-! want repair-regenerated || c_repair_regenerated
-! want repair-removed || c_repair_removed
-! want repair-owner || c_repair_owner
-! want repair-guessed || c_repair_guessed
-! want log || c_log
+# shellcheck source=tools/router/firstboot-repair-cases.sh
+. "${0%/*}/firstboot-repair.sh"
 ! want zone-fault || one_fault lanfix-not-marked-without-zone-entry fail "network='lanfix'" no_lanfix_marker
 ! want half-fault || one_fault lanfix-half-written-not-accepted half network.lanfix.ipaddr no_lanfix_marker
 ! want identity-fault || one_fault identity-not-marked-when-its-batch-fails silent "network.lan.proto='dhcp'" no_identity_marker
