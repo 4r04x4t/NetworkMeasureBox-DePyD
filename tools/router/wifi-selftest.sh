@@ -104,7 +104,7 @@ wifi_variants() {
 	wvariant tool.name-echoed 's/^\tq_key=\$q$/&\n\techo "$ssid" >\&2/' "$t"
 	wvariant tool.name-logged 's/^\tq_key=\$q$/&\n\tlogger -t nmb-wifi "credentials for $ssid"/' "$t"
 	wvariant tool.chmod-after-write 's/^\t\[ -n "\$(find "\$WIRELESS" -maxdepth 0 -perm 0600)" \] || chmod 0600.*$/\t:/;s/^\tuci -q commit wireless || put_undo$/&\n\tchmod 0600 "$WIRELESS"/' "$t"
-	wvariant tool.link-followed 's/^\t\[ -f "\$WIRELESS" \] && \[ ! -L "\$WIRELESS" \] || refuse/\t[ -f "$WIRELESS" ] || refuse/' "$t"
+	wvariant tool.link-followed 's/^\t\[ -f "\$WIRELESS" \] && \[ ! -L "\$WIRELESS" \] || refuse/\t[ -f "$WIRELESS" ] || refuse/;s/^\t\[ -n "\$(find "\$WIRELESS" -maxdepth 0 -type f -user 0)" \]/\t[ -n "$(find "$WIRELESS" -maxdepth 0 -user 0)" ]/' "$t"
 	wvariant tool.no-length-check 's/^\t\t\[ "\$nb" -ge 8 \] && \[ "\$nb" -le 63 \] || refuse/\t\ttrue || refuse/' "$t"
 	wvariant tool.no-ascii-check 's/^\t\tnleft "\$key" .\\040-\\176.$/\t\tnl=0/' "$t"
 	wvariant tool.no-hex-check 's/^\t\tnleft "\$key" .0-9A-Fa-f.$/\t\tnl=0/' "$t"

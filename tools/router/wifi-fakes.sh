@@ -22,7 +22,7 @@
 #   ubus       "call network.interface.wwan status" and "...wwan6 status": /test/stub/wwan.json and
 #              wwan6.json, status 4 without the file; every other call: nothing, status 0
 #   logger     its arguments to /test/rec/log
-#   sleep      recorded, does not sleep; holds while /test/stub/sleep.hold is there; kills the
+#   sleep      recorded, does not sleep; holds the first caller while /test/stub/sleep.hold is there; kills the
 #              program that called it at call number /test/stub/sleep.max plus one (a wait
 #              without a limit ends there)
 #   id         "id -u" prints /test/stub/id
@@ -184,7 +184,12 @@ if [ "$($B grep -c '' /test/state/sleeps)" -gt "$max" ]; then
 	kill -KILL "$PPID"
 	exit 1
 fi
-while [ -e /test/stub/sleep.hold ]; do $B sleep 1; done
+# only the first program that sleeps is held (another run that waits at the same time goes on)
+while [ -e /test/stub/sleep.hold ]; do
+	[ -s /test/state/sleep.holder ] || echo "$PPID" >/test/state/sleep.holder
+	[ "$($B cat /test/state/sleep.holder)" = "$PPID" ] || break
+	$B sleep 1
+done
 exit 0
 EOF
 	wifi_fake "$r" /usr/bin/id <<'EOF'

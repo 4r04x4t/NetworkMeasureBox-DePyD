@@ -347,3 +347,36 @@ file that was not there; the case environment carried the PC's whole environment
 byte, but uci moves an option it sets again to the end of its section, so they now compare the options with
 their sections, sorted; `status-fixed-words` counted the lock file of the `set` before it as a write;
 `cable-side-untouched` wanted exactly one list of programs, now no program outside a list.
+
+### The orchestrator's ruling on the supplicant after `sysupgrade -c` (U-R17)
+
+Found by the u1 check: the new squashfs brings `S19wpad` and `K21wpad` back, and 91 ends at its marker before
+its `wpad` step, so the supplicant ran at every boot with no credentials. Two fixes, neither gated by the
+marker:
+
+1. The Wi-Fi hook, at every `add` event of the radio (every boot): the switch follows the settings, both
+   ways (above, point 1). Cases `hook-upgrade-without-credentials` (kept `/etc/config` and fresh links: the
+   links are removed and the service stopped), `hook-upgrade-with-credentials`, `hook-upgrade-radio-off`;
+   plant `hook-no-wpad-switch`.
+2. `91-nmb-uplink` (a u1 file, changed here on the ruling): with the marker set it now calls
+   `nmb_wpad_follow` before it ends: one `uci -q show wireless`; unless the station and its radio are
+   `disabled '0'` and `ssid` and `key` exist, `wpad disable` when a start or stop link is there. It writes
+   no configuration. This also covers a unit with no radio (no `ieee80211` event). u1 case
+   `runs-once-marker` changed: the sysupgrade boot now has both links back and must end with the service
+   off and 3 uci calls (was 2); new case `runs-once-marker-credentials-kept`: with the station on and a
+   name and key kept, the links stay.
+
+### Open points (u2)
+
+1. (u2-1) With credentials kept but the service off (an image older than this one), only the hook switches
+   it on; 91 switches off only. A unit with a radio always gets the hook's event, so this is closed in
+   practice; not seen on a device (D-12).
+2. `docs/cli/README.md` (the command index) should get the line `| nmb-wifi (router image) |
+   [nmb-wifi.md](nmb-wifi.md) | case help-equals-doc of tools/router/wifi-selftest.sh |`: proposed, not
+   edited (orchestrator's file).
+3. CHANGELOG entry proposed: "Router image: `nmb-wifi` sets the Wi-Fi uplink's name, passphrase and country
+   over ssh from standard input; the router is a WPA2 station only; the supplicant service runs only while
+   the station is on with credentials, also after a settings-keeping sysupgrade. Not tested on a device."
+4. The boot text test of u3 must exempt `usr/sbin/nmb-wifi` from its `sleep` rule (above, point 5).
+5. KL-1 stays (the supplicant's working file in RAM while the radio is on).
+6. Only a device shows (RT-1043f, brief 6.6): D-4, D-5, D-6, D-10, D-12 for this part; none run.
