@@ -49,7 +49,7 @@ setup() {
 	cp -a -- "$WROOTFS" "$W"
 	chmod -R u+w -- "$W"
 	cp -a -- "$WHERE/image-files/." "$W/"
-	mkdir -p -- "$W/test/bin" "$W/test/out" "$W/dev" "$W/proc" "$W/tmp" "$W/var/run" "$W/etc/rc.d"
+	mkdir -p -- "$W/test/bin" "$W/test/in" "$W/test/out" "$W/dev" "$W/proc" "$W/tmp" "$W/var/run" "$W/etc/rc.d"
 	: >"$W/dev/null"
 	cp -a -- "$WHERE/image-files" "$W/test/image-files"
 	# the applets: the links of the rootfs to busybox (this busybox has no --list)
@@ -101,8 +101,8 @@ wifi_variants() {
 	wvariant tool.order-swapped '/^\t"\$WPAD" enable >\/dev\/null 2>&1 || die/i\	wifi up "$radio" >/dev/null 2>\&1 || die x' "$t"
 	wvariant tool.quote-removed 's/^\t\t\tq="\$q\${q_rest%%"'"'"'"\*}'"'"'\\\\'"'"''"'"'"$/\t\t\tq="$q${q_rest%%"'"'"'"*}'"'"'"/' "$t"
 	wvariant tool.key-by-uci-set '/^set wireless\.\$SECTION\.key=.\$q_key.$/d;s/^\tforget$/\tuci -q set "wireless.$SECTION.key=$key"; uci -q commit wireless\n&/' "$t"
-	wvariant tool.name-echoed 's/^\tlogger -t nmb-wifi .credentials set.$/\techo "$ssid" >\&2\n&/' "$t"
-	wvariant tool.name-logged 's/^\tforget\n\tlogger/&/;s/^\tlogger -t nmb-wifi .credentials set.$/\tlogger -t nmb-wifi "credentials set for $ssid"/' "$t"
+	wvariant tool.name-echoed 's/^\tq_key=\$q$/&\n\techo "$ssid" >\&2/' "$t"
+	wvariant tool.name-logged 's/^\tq_key=\$q$/&\n\tlogger -t nmb-wifi "credentials for $ssid"/' "$t"
 	wvariant tool.chmod-after-write 's/^\t\[ -n "\$(find "\$WIRELESS" -maxdepth 0 -perm 0600)" \] || chmod 0600.*$/\t:/;s/^\tuci -q commit wireless || put_undo$/&\n\tchmod 0600 "$WIRELESS"/' "$t"
 	wvariant tool.link-followed 's/^\t\[ -f "\$WIRELESS" \] && \[ ! -L "\$WIRELESS" \] || refuse/\t[ -f "$WIRELESS" ] || refuse/' "$t"
 	wvariant tool.no-length-check 's/^\t\t\[ "\$nb" -ge 8 \] && \[ "\$nb" -le 63 \] || refuse/\t\ttrue || refuse/' "$t"
@@ -126,33 +126,34 @@ wifi_variants() {
 
 # wifi_plants: each planted copy with the cases it must fail (o: the tool as it is, k: the hook)
 wifi_plants() {
-	local o=wifi.orig k=hook.orig
-	wplanted order-swapped tool.order-swapped "$k" set-stores set-stores || return 1
-	wplanted quote-removed tool.quote-removed "$k" round-trip round-trip || return 1
-	wplanted key-by-uci-set tool.key-by-uci-set "$k" needle needle || return 1
-	wplanted name-echoed tool.name-echoed "$k" needle needle || return 1
-	wplanted name-logged tool.name-logged "$k" needle needle || return 1
-	wplanted chmod-after-write tool.chmod-after-write "$k" mode-before-write mode-before-write || return 1
-	wplanted link-followed tool.link-followed "$k" refused-wireless-link refused-wireless-link || return 1
-	wplanted no-length-check tool.no-length-check "$k" 'refuse-key-7 refuse-key-65' 'refuse-key-65 refuse-key-7' || return 1
-	wplanted no-ascii-check tool.no-ascii-check "$k" 'refuse-key-not-ascii refuse-key-control' 'refuse-key-control refuse-key-not-ascii' || return 1
-	wplanted no-hex-check tool.no-hex-check "$k" refuse-key-64-not-hex refuse-key-64-not-hex || return 1
-	wplanted no-name-length tool.no-name-length "$k" 'refuse-name-empty refuse-name-33' 'refuse-name-33 refuse-name-empty' || return 1
-	wplanted no-name-control tool.no-name-control "$k" refuse-name-control refuse-name-control || return 1
-	wplanted no-third-line-check tool.no-third-line-check "$k" refuse-three-lines refuse-three-lines || return 1
-	wplanted no-country-check tool.no-country-check "$k" refuse-country-form refuse-country-form || return 1
-	wplanted no-xtrace-refusal tool.no-xtrace-refusal "$k" refuse-xtrace refuse-xtrace || return 1
-	wplanted reload-config tool.reload-config "$k" cable-side-untouched cable-side-untouched || return 1
-	wplanted status-passes-iw tool.status-passes-iw "$k" status-fixed-words status-fixed-words || return 1
-	wplanted wait-without-limit tool.wait-without-limit "$k" set-never-connects set-never-connects || return 1
-	wplanted no-lock tool.no-lock "$k" second-run-refused second-run-refused || return 1
-	wplanted clear-keeps-key tool.clear-keeps-key "$k" clear-removes clear-removes || return 1
-	wplanted hook-no-chmod "$o" hook.no-chmod 'hook-first-boot hook-second-event' 'hook-first-boot hook-second-event' || return 1
-	wplanted hook-no-ifname "$o" hook.no-ifname hook-first-boot hook-first-boot || return 1
+	local o=wifi.orig k=hook.orig wbad=0
+	wplanted order-swapped tool.order-swapped "$k" set-stores set-stores || wbad=1
+	wplanted quote-removed tool.quote-removed "$k" round-trip round-trip || wbad=1
+	wplanted key-by-uci-set tool.key-by-uci-set "$k" needle needle || wbad=1
+	wplanted name-echoed tool.name-echoed "$k" needle needle || wbad=1
+	wplanted name-logged tool.name-logged "$k" needle needle || wbad=1
+	wplanted chmod-after-write tool.chmod-after-write "$k" mode-before-write mode-before-write || wbad=1
+	wplanted link-followed tool.link-followed "$k" refused-wireless-link refused-wireless-link || wbad=1
+	wplanted no-length-check tool.no-length-check "$k" 'refuse-key-7 refuse-key-65' 'refuse-key-65 refuse-key-7' || wbad=1
+	wplanted no-ascii-check tool.no-ascii-check "$k" 'refuse-key-not-ascii refuse-key-control' 'refuse-key-control refuse-key-not-ascii' || wbad=1
+	wplanted no-hex-check tool.no-hex-check "$k" refuse-key-64-not-hex refuse-key-64-not-hex || wbad=1
+	wplanted no-name-length tool.no-name-length "$k" 'refuse-name-empty refuse-name-33' 'refuse-name-33 refuse-name-empty' || wbad=1
+	wplanted no-name-control tool.no-name-control "$k" refuse-name-control refuse-name-control || wbad=1
+	wplanted no-third-line-check tool.no-third-line-check "$k" refuse-three-lines refuse-three-lines || wbad=1
+	wplanted no-country-check tool.no-country-check "$k" refuse-country-form refuse-country-form || wbad=1
+	wplanted no-xtrace-refusal tool.no-xtrace-refusal "$k" refuse-xtrace refuse-xtrace || wbad=1
+	wplanted reload-config tool.reload-config "$k" cable-side-untouched cable-side-untouched || wbad=1
+	wplanted status-passes-iw tool.status-passes-iw "$k" status-fixed-words status-fixed-words || wbad=1
+	wplanted wait-without-limit tool.wait-without-limit "$k" set-never-connects set-never-connects || wbad=1
+	wplanted no-lock tool.no-lock "$k" second-run-refused second-run-refused || wbad=1
+	wplanted clear-keeps-key tool.clear-keeps-key "$k" clear-removes clear-removes || wbad=1
+	wplanted hook-no-chmod "$o" hook.no-chmod 'hook-first-boot hook-second-event' 'hook-first-boot hook-second-event' || wbad=1
+	wplanted hook-no-ifname "$o" hook.no-ifname hook-first-boot hook-first-boot || wbad=1
 	wplanted hook-no-wpad-switch "$o" hook.no-wpad-switch \
 		'hook-first-boot hook-upgrade-without-credentials hook-upgrade-with-credentials hook-upgrade-radio-off' \
-		'hook-first-boot hook-upgrade-radio-off hook-upgrade-with-credentials hook-upgrade-without-credentials' || return 1
-	wplanted hook-ssid "$o" hook.ssid 'hook-first-boot image-has-no-secrets' 'hook-first-boot image-has-no-secrets'
+		'hook-first-boot hook-upgrade-radio-off hook-upgrade-with-credentials hook-upgrade-without-credentials' || wbad=1
+	wplanted hook-ssid "$o" hook.ssid 'hook-first-boot image-has-no-secrets' 'hook-first-boot image-has-no-secrets' || wbad=1
+	return "$wbad"
 }
 
 # wifi_doc: the usage text of the command is in the command reference, whole, and every command

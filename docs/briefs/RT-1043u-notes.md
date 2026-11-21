@@ -275,3 +275,75 @@ disable`).
 >    192.168.0.0/16, 169.254.0.0/16, fe80::/10, fc00::/7; owner decision 2026-11-20, brief RT-1043u 4.5 and
 >    Q-U2). `mob` (USB tethering) is in the zone `mob` and the WAN port in `wan`: both refuse ssh. The LAN
 >    ports (zone `lan`) let the owner in as before. Q-B1 is answered by that decision.
+
+## Part RT-1043u2: Wi-Fi credentials
+
+Written 2026-11-21 on branch `pkg/RT-1043u2` from `pkg/RT-1043u1` (`4e71e99`). Requirements U-R16 to U-R25,
+and the u1 open point 1 (the supplicant service after a settings-keeping sysupgrade), which the orchestrator
+gave to u2. A first run of this part was cut off; its uncommitted work (the script, the hook change, the
+cases and the fakes) was reviewed against brief 4.3, 4.6, 6.3 and 6.4, kept, and finished here (commit
+`3b2c059` holds it as it was found). **Nothing was flashed, no router was touched, nothing ran on a device or
+in a QEMU system guest.**
+
+### Files
+
+| File | What |
+| :--- | :--- |
+| `tools/router/image-files/usr/sbin/nmb-wifi` | new: brief 4.6 (busybox ash, 0755) |
+| `tools/router/image-files/etc/hotplug.d/ieee80211/20-nmb-wifi-sta` | changed: mode 0600 root at every `add` event; `ifname 'wlan0'`; the switch of the supplicant service follows the settings at every `add` event (below) |
+| `docs/cli/nmb-wifi.md` | new: the command reference (roadmap 6B.7), the usage block compared byte for byte |
+| `tools/router/wifi-cases.sh`, `tools/router/wifi-hook.sh` | the cases of 6.3 and 6.4 (hook), run in the rootfs copy |
+| `tools/router/wifi-fakes.sh` | the recorders and stubs (every busybox applet, uci, wifi, wpad, iw, ubus, logger, sleep, id, the forbidden programs) |
+| `tools/router/wifi-selftest.sh` | the runner: its own rootfs copy, a clean environment (`env -i`), the cases, the doc check, 24 planted copies |
+| `tools/router/hotplug-selftest.sh` | runs `wifi-selftest.sh` at its end |
+
+### Where the brief and the code differ, and what was chosen
+
+1. **The supplicant switch after a sysupgrade (u1 open point 1).** Brief 4.3 has only 91 and `nmb-wifi`
+   switch `wpad`. The hook now does it too, at every `add` event of the radio (every boot): the service is
+   wanted exactly when radio and station are both not disabled and `ssid` and `key` exist (only uci's status
+   is asked; the values are never read into the hook). Without it and with an `S??wpad` link: `wpad
+   disable`, `wpad stop`; wanted and without the link: `wpad enable`, `wpad start`; when both agree nothing is
+   called. Cases `hook-upgrade-*`, plant `hook-no-wpad-switch`. A unit without a radio has no `ieee80211`
+   event, so there the switch stays as the image brings it after a sysupgrade (on; 91 switched it off at the
+   first boot only): open point u2-1 below.
+2. **Lock file** is `/var/run/nmb-wifi.lock`, not `/var/lock/...` (both in RAM on OpenWrt; `/var/run` is the
+   folder the image's other NMB scripts use). It must be a plain file, not a link (case
+   `lock-file-not-followed`).
+3. **`off` and `clear` remove the supplicant's working file** `/var/run/wpa_supplicant-wlan0.conf` (KL-1
+   gets smaller: the secret lies in RAM only while the radio is on). Not in the brief; no other file is
+   touched.
+4. **The radio is not switched on while the file holds another Wi-Fi interface section** (an owner's access
+   point added by hand): `set` and `on` refuse (`other-interface-refused`). The station section is written
+   whole at every `set` and `on` (`station-written-whole`), `mode 'sta'` always.
+5. `nmb-wifi set` uses `sleep 1` in its bounded wait (40 steps). It is not a boot or hotplug script; the boot
+   text test of u3 (U-R29) must exempt `usr/sbin/nmb-wifi` from its `sleep` rule, or limit that rule to
+   hooks and init scripts as brief 6.4 words it.
+
+### Tests
+
+`tools/router/wifi-selftest.sh --rootfs ~/nmb-work/RT-1043a/rootfs`: a copy of the 22.03.7 ath79 rootfs,
+chroot in a user namespace, MIPS programs through the PC's qemu-mips binfmt entry (qemu-user); the image's
+ash, uci, flock, wc, tr, jsonfilter and hotplug-call are real, all else recorded or stubbed. Values are made
+up (`example-net`, `needle-net-7Qx`, ...).
+
+| Requirement | Cases | Plants that must fail them |
+| :--- | :--- | :--- |
+| U-R16 | `hook-first-boot`, `hook-second-event`, `hook-other-actions`, `hook-link-not-followed`, `image-has-no-secrets` | `hook-no-chmod`, `hook-no-ifname`, `hook-ssid` |
+| U-R17 | `set-stores` (order commit, enable, start, `wifi up`), `off-keeps`, `clear-removes`, `hook-first-boot`, `hook-upgrade-without-credentials`, `hook-upgrade-with-credentials`, `hook-upgrade-radio-off` | `order-swapped`, `hook-no-wpad-switch` |
+| U-R18 | all command cases; `help` (usage on `--help`, `-h`, after a usage error; the installed file is the one tested); `help-equals-doc` (PC) | |
+| U-R19 | `needle` (argv, environment of every child, stub stdin, output, log, every file changed since the start but `wireless`), `refuse-xtrace` (twice), `round-trip` (95 printable characters, quotes, `$`, backslash, UTF-8, 0xFF) | `quote-removed`, `key-by-uci-set`, `name-echoed`, `name-logged`, `no-xtrace-refusal` |
+| U-R20 | `refuse-*` (25 runs) | `no-length-check`, `no-ascii-check`, `no-hex-check`, `no-name-length`, `no-name-control`, `no-third-line-check` |
+| U-R21, U-R03 | `cable-side-untouched` (SHA-256 of `network`, `firewall`, `dropbear`, `system`; no forbidden call; no program outside a fixed list), `mode-before-write`, `refused-wireless-link`, `refused-wireless-owner`, `half-way-*`, `waiting-changes-dropped`, `apply-failure-said`, `second-run-refused`, `lock-file-not-followed` | `reload-config`, `chmod-after-write`, `link-followed`, `no-lock` |
+| U-R22 | `set-connects-later`, `set-never-connects` (limit reached, credentials kept, exit 0), `set-wrong-passphrase` (associated, not authorized) | `wait-without-limit` |
+| U-R23 | `on-refused-without-credentials`, `off-keeps`, `on-again`, `clear-removes`, `no-station-section` | `clear-keeps-key` |
+| U-R24 | `status-fixed-words` (grammar, IPv6 only, not authorized, iw text with needles and odd numbers) | `status-passes-iw` |
+| U-R25 | `refuse-country-form` (6), `refuse-no-country` (3), `image-has-no-secrets` | `no-country-check` |
+
+Fixes to the cases the cut-off run left, found by running them: the stubs printed an error for every stub
+file that was not there; the case environment carried the PC's whole environment into the chroot (now `env
+-i`; the needle case allows `PATH`, `PWD` and the shell's `SHLVL` only); `called` matched any part of a line
+(`logger -t nmb-wifi radio off` counted as a call of `wifi`); the half-way cases compared the file byte for
+byte, but uci moves an option it sets again to the end of its section, so they now compare the options with
+their sections, sorted; `status-fixed-words` counted the lock file of the `set` before it as a write;
+`cable-side-untouched` wanted exactly one list of programs, now no program outside a list.

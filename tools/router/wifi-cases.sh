@@ -105,12 +105,17 @@ creds() {
 }
 get() { "$UCI" -q get "wireless.$1" || :; }
 wsum() { sha256sum <"$W"; }
+# wcanon: what the wireless file in flash says, whatever the order of its lines (uci puts an option
+# it sets again at a new place): every option line with its section, sorted
+wcanon() { awk '$1 == "config" { s = $3; next } NF { print s, $0 }' "$W" | sort | sha256sum; }
 others() { sha256sum /etc/config/network /etc/config/firewall /etc/config/dropbear /etc/config/system; }
 mode_ok() { [ -n "$(find "$W" -maxdepth 0 -type f -user 0 -group 0 -perm 0600)" ]; }
 linked() { [ -L /etc/rc.d/S19wpad ] && [ -L /etc/rc.d/K21wpad ]; }
 unlinked() { [ ! -L /etc/rc.d/S19wpad ] && [ ! -e /etc/rc.d/S19wpad ] && [ ! -L /etc/rc.d/K21wpad ] && [ ! -e /etc/rc.d/K21wpad ]; }
 waiting() { [ -s /tmp/.uci/wireless ]; }
-called() { grep -qF -- "$1" /test/rec/order 2>/dev/null; }
+# called TEXT: a recorded call starts with TEXT (the program's name first: "logger -t nmb-wifi
+# radio off" is no call of wifi)
+called() { awk -v p="$1" 'index($0, p) == 1 { f = 1 } END { exit !f }' /test/rec/order 2>/dev/null; }
 # at TEXT: the number of the first recorded call that starts with TEXT, 0 without one
 at() {
 	a=$(grep -n -m 1 -- "^$1" /test/rec/order 2>/dev/null) || a=0
@@ -240,7 +245,8 @@ c_needle() {
 	run set --country XX <"$CRED"
 	[ "$rc" = 1 ] && [ -z "$(leaks "$N_NAME" "$N_KEY")" ] || bad="$bad refused-run($rc)$(leaks "$N_NAME" "$N_KEY")"
 	# and no variable of the command reaches a child: only what the cases' own environment holds
-	e=$(grep '^export ' /test/rec/env | sort -u | tr '\n' ' ')
+	# (SHLVL is the shell's own count, set by every ash it starts)
+	e=$(grep '^export ' /test/rec/env | grep -v "^export SHLVL='[0-9]*'$" | sort -u | tr '\n' ' ')
 	[ "$e" = "export PATH='/usr/sbin:/usr/bin:/sbin:/bin' export PWD='/' " ] || bad="$bad environment($e)"
 	verdict needle
 }
@@ -403,9 +409,9 @@ c_untouched() {
 	run set --country XX <"$CRED"
 	[ "$(others)" = "$before" ] || bad="$bad files-changed"
 	[ -z "$(forbidden)" ] || bad="$bad $(forbidden | tr '\n' ' ')"
-	# and only these programs were started at all
-	p=$(sed 's/ .*//' /test/rec/order | sort -u | tr '\n' ' ')
-	[ "$p" = 'cat chmod find flock id iw jsonfilter logger rm sed tr ubus uci wc wifi wpad ' ] || bad="$bad programs($p)"
+	# and no program but these was started at all
+	p=$(sed 's/ .*//' /test/rec/order | sort -u | grep -vxE 'cat|chmod|find|flock|id|iw|jsonfilter|logger|mkdir|rm|sed|tr|ubus|uci|wc|wifi|wpad' | tr '\n' ' ') || :
+	[ -z "$p" ] || bad="$bad other-programs($p)"
 	verdict cable-side-untouched
 }
 
@@ -498,6 +504,7 @@ c_status() {
 	run set --country XX <"$CRED"
 	echo '{"up":true,"ipv4-address":[{"address":"192.0.2.10","mask":24}]}' >/test/stub/wwan.json
 	before=$(wsum)
+	rm -f "$LOCK"
 	: >/test/rec/order
 	run status </dev/null
 	[ "$rc" = 0 ] && [ -z "$err" ] && [ "$out" = "credentials: present${NL}radio: on${NL}service: on${NL}link: connected${NL}signal_dbm: -47${NL}freq_mhz: 2437${NL}address: yes" ] ||
@@ -624,11 +631,11 @@ c_half_way() {
 	fresh
 	creds 'second-net' 'second made-up key 02'
 	run set --country ZZ <"$CRED"
-	b=$(wsum)
+	b=$(wcanon)
 	fresh
 	creds 'first-net' 'first made-up key 01'
 	run set --country XX <"$CRED"
-	a=$(wsum)
+	a=$(wcanon)
 	creds 'second-net' 'second made-up key 02'
 	if want half-way-batch-cut; then
 		bad=''
@@ -638,7 +645,7 @@ c_half_way() {
 			echo "cut $c_n" >/test/stub/uci
 			: >/test/rec/order
 			run set --country ZZ <"$CRED"
-			now=$(wsum)
+			now=$(wcanon)
 			case "$rc:$now" in
 			"0:$b")
 				"$UCI" -q batch <<EOF >/dev/null
@@ -647,7 +654,7 @@ set wireless.nmb_uplink.ssid='first-net'
 set wireless.nmb_uplink.key='first made-up key 01'
 commit wireless
 EOF
-				[ "$(wsum)" = "$a" ] || bad="$bad cannot-go-back"
+				[ "$(wcanon)" = "$a" ] || bad="$bad cannot-go-back"
 				;;
 			"1:$a")
 				olds=$((olds + 1))
@@ -668,7 +675,7 @@ EOF
 			echo "$c_m" >/test/stub/uci
 			: >/test/rec/order
 			run set --country ZZ <"$CRED"
-			[ "$rc" = 1 ] && [ "$err" = 'nmb-wifi: failed: nothing was changed' ] && [ "$(wsum)" = "$a" ] || bad="$bad $c_m($rc|$err)"
+			[ "$rc" = 1 ] && [ "$err" = 'nmb-wifi: failed: nothing was changed' ] && [ "$(wcanon)" = "$a" ] || bad="$bad $c_m($rc|$err)"
 			! waiting && ! grep -rqF second /tmp/.uci || bad="$bad $c_m-left-waiting"
 			! called 'wifi ' && ! called 'wpad ' || bad="$bad $c_m-calls"
 		done
@@ -676,11 +683,11 @@ EOF
 		for c_step in off clear; do
 			: >/test/rec/order
 			run "$c_step" </dev/null
-			[ "$rc" = 1 ] && [ "$(wsum)" = "$a" ] && ! waiting && linked && ! called 'wifi ' || bad="$bad $c_step($rc)"
+			[ "$rc" = 1 ] && [ "$(wcanon)" = "$a" ] && ! waiting && linked && ! called 'wifi ' || bad="$bad $c_step($rc)"
 		done
 		echo none >/test/stub/uci
 		run set --country ZZ <"$CRED"
-		[ "$rc" = 0 ] && [ "$(wsum)" = "$b" ] || bad="$bad afterwards($rc)"
+		[ "$rc" = 0 ] && [ "$(wcanon)" = "$b" ] || bad="$bad afterwards($rc)"
 		verdict half-way-commit-fails
 	fi
 	if want waiting-changes-dropped; then
@@ -694,7 +701,7 @@ set wireless.stray=wifi-iface
 set wireless.stray.mode='ap'
 EOF
 		run set --country ZZ <"$CRED"
-		[ "$rc" = 0 ] && [ "$(wsum)" = "$b" ] && ! waiting || bad="$bad result($rc|$err)"
+		[ "$rc" = 0 ] && [ "$(wcanon)" = "$b" ] && ! waiting || bad="$bad result($rc|$err)"
 		verdict waiting-changes-dropped
 	fi
 }
