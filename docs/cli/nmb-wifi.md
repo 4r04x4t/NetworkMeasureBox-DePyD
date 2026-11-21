@@ -54,7 +54,7 @@ image. Checks, before anything is written:
 
 - network name: 1 to 32 bytes, no byte below 0x20 and not 0x7F (UTF-8 names are allowed);
 - passphrase: 8 to 63 bytes, each 0x20 to 0x7E, or exactly 64 hexadecimal digits;
-- exactly two lines (a last line without its line feed counts).
+- exactly two lines (a last line without its line feed counts), no NUL byte, at most 128 bytes in all.
 
 Then it writes them into `/etc/config/wireless` with one `uci batch` on standard input, switches the
 supplicant service (`/etc/init.d/wpad`) on and starts it, switches the radio on (`wifi up RADIO`), waits up
@@ -117,11 +117,26 @@ wrong, can change the cable side, the fixed address of `lanfix` or ssh.
 
 Before the first write `/etc/config/wireless` must be a plain file of root, not a link; it is made 0600. One
 run at a time (a lock in `/var/run`); a second run at the same time is refused. It refuses to run under a
-shell trace (`sh -x`, `SHELLOPTS=xtrace`) and when not run by root.
+shell trace (`sh -x`, `SHELLOPTS=xtrace`), under allexport (`sh -a`, `SHELLOPTS=allexport`) and when not
+run by root, and it removes every variable of the caller's environment but `PATH` before it starts a
+program.
+
+An interruption (Ctrl-C, `TERM`, `HUP`) before the new settings are written ends with `nmb-wifi:
+interrupted: nothing was changed`; one after they are written, before they are applied, ends with
+`nmb-wifi: interrupted: the new settings are stored but not all applied; the same command again, or a
+reboot, applies them`. Both exit 1.
+
+`off` and `clear` also work on a station section that names no radio, or one that is not there: the station
+is switched off and the name and passphrase are deleted; no radio section is touched then.
+`status` and the Wi-Fi hook read the file as it is in flash: changes someone left waiting in `/tmp/.uci`
+are not taken for the state.
 
 The Wi-Fi hook `/etc/hotplug.d/ieee80211/20-nmb-wifi-sta` keeps the supplicant service's switch in line with
-the settings at every boot: on when the station is on with a name and a passphrase, off otherwise. That also
-covers a settings-keeping sysupgrade, which brings the new image's start links back.
+the settings at every boot, and `91-nmb-uplink` does the same when a sysupgrade that keeps the settings
+runs it again: on when the station names an existing radio, neither of the two is switched off
+(`disabled '1'`), and the station has a network name and a passphrase; off otherwise. Both use the one rule
+file `/usr/libexec/nmb-wifi-state`. The hook also deletes, at every boot, every Wi-Fi interface section but
+the station that is not a station (the access point a radio found later comes with).
 
 ## Where the secrets rest
 

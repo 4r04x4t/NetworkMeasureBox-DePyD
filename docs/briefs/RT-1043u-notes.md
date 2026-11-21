@@ -405,3 +405,25 @@ No QEMU system guest (6.5 not run; `qemu.lock` not taken), no router.
 
 Not run: `tools/gate.sh`, `build.sh`, `imagebuilder-selftest.sh` (the staged-root allow list is u3's), an
 image build, the guest step, anything on a device.
+
+### Round after the independent check (10 minors, 2026-11-21)
+
+| Item | Fix | Fails before the fix |
+| :--- | :--- | :--- |
+| m1 | `nmb-wifi` refuses allexport (`sh -a`, `SHELLOPTS=allexport`) like xtrace, and before it starts any program removes every exported variable but `PATH` (read from the shell's own `export -p`, no program sees the old environment) | cases `needle-exported` (13 of the script's variable names come in exported), `refuse-allexport` (2); plants `environment-kept`, `allexport-not-refused` |
+| m2 | standard input (not a terminal) is read whole, at most 128 bytes, with every NUL turned into 0x01, which the checks of both values refuse | `refuse-nul` (3: in the name, in the key, first byte), `refuse-too-long`; plants `nul-dropped`, `no-input-limit` |
+| m3 | from the batch on, INT, TERM and HUP end with one fixed line: before the commit the waiting change is dropped ("interrupted: nothing was changed"), after it "interrupted: the new settings are stored but not all applied; the same command again, or a reboot, applies them"; the trap ends when the change is applied. Header comment says so | `interrupted-before-commit` (uci stub sends TERM during the batch), `interrupted-after-commit` (wifi stub sends TERM during `wifi up` and `wifi down`); plant `no-trap` |
+| m4, m9 | one rule file `/usr/libexec/nmb-wifi-state` (new, sourced, 0644 from git), used by the hook, by 91 at its first run and at later runs, and by `status`: wanted when the station names by a plain name a `wifi-device` section, neither has `disabled '1'` (netifd's rule: a missing option is on), and the station has a name and a key. 91 without the file switches the service off | hook: `hook-follow-rule` (9 states, both directions); 91: `runs-once-marker-follows-the-rule` (5 states), `wpad-follows-kept-credentials` (first run over kept credentials); plants `lib-*` (6), `wpad-rule-not-asked` |
+| m5 | the checker's hook plants now fail: station or radio flag ignored, name or key not asked (`hook-follow-rule`), radio not switched off by the first event (`hook-radio-made-off`, the detect stub writes the radio switched on); nmb-wifi without the trap (`no-trap`); 91 fixtures with credentials and the station off, the radio off | as named |
+| m6 | `off` and `clear` take a station that names no plain radio, or one that is not there, as "no radio": the station is switched off, name and key deleted, no radio section touched, no `wifi down` | `off-clear-odd-device` (4 values); plant `odd-device-refused` |
+| m7 | the hook deletes, at every add event, every Wi-Fi interface section but `nmb_uplink` that is not `mode 'sta'` (named or anonymous); the first-time batch is built in the same pass | `hook-later-radio-no-ap`; plant `hook-ap-kept` |
+| m8 | `render_rules` counts an accept of an uplink chain that may let TCP 22 in though it names no 22: a port with `!=`, `<`, `>`, a named set, or no port, unless the rule is UDP or ICMP | `plant-ssh-port-range`: 11 kinds of line |
+| m10 | the rule file reads `uci show /etc/config/wireless` (the path form applies no waiting changes, seen with the image's uci: `-t` does not keep `/tmp/.uci` out); `status` and the hook use it | `status-reads-flash`, `hook-reads-flash`; plants `status-reads-waiting`, `lib-reads-waiting` |
+| text | "the file holds another Wi-Fi interface section; nothing was changed" (was "the radio stays off") | |
+
+Known limits left: the hook's own writes (first time, access points) still commit through `/tmp/.uci`, so a
+change someone left waiting in `wireless` at boot time would be committed with them (nothing waits at boot;
+`nmb-wifi` drops waiting changes before it writes). A NUL typed at the prompts on a terminal is dropped by
+the shell's `read -s` (the check is for standard input that is not a terminal). The recipe's staged-root
+allow list (u3) and its mode list must name `usr/libexec/nmb-wifi-state` (0644) and `usr/sbin/nmb-wifi`
+(0755): proposed for u3, not edited here.

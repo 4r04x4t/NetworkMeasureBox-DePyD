@@ -1,8 +1,9 @@
 # NMB uplinks and the firewall around them (brief RT-1043u 4.1, 4.2, 4.5; owner decisions
 # 2026-11-19 and 2026-11-20). Runs after 90-nmb-identity and only when that script is done (its two
 # markers set): until then nothing is changed here. Done once: system.nmb.uplink. With that marker
-# set nothing is read or written beyond the one read of it, so the owner's later settings stay
-# (the image brings this file again after each sysupgrade that keeps the settings).
+# set no configuration is written and only the wireless file is read besides it, so the owner's
+# later settings stay (the image brings this file again after each sysupgrade that keeps the
+# settings); only the supplicant service's switch is made to follow them (nmb_wpad_follow).
 # The uplinks, by route metric: lan and lan6 10 (LAN ports 1-4, DHCP and DHCPv6 client), wan and
 # wan6 20 (the WAN port, stock), wwan and wwan6 30 (Wi-Fi station, device wlan0), mob and mob6 40
 # (USB tethering, device mob0); lanfix 900. No prefix is asked for and none is handed on.
@@ -24,8 +25,9 @@
 # from flash (nmb_put: a batch reports no failing line). Any failure ends the script with status 1
 # and one line in the system log (nmb_end: logger, tag nmb-uplink); /etc/uci-defaults keeps a
 # failed script, and the next boot does every step again (each can be done again).
-# The supplicant service (wpad) is switched off here: the radio has no network name and no key
-# until the owner sets them, and the service is switched on with them.
+# The supplicant service (wpad) is switched off here, at the first run and at every later one,
+# unless the kept settings want it (nmb_wpad_follow): the radio has no network name and no key
+# until the owner sets them, and nmb-wifi switches the service on with them.
 # Not touched: dropbear, the time servers, the list of name servers (netifd writes it), the switch.
 nmb_nl='
 '
@@ -173,26 +175,25 @@ UCI
 # the markers: one read of the whole file; it must show a system section, or it was no read
 nmb_sys=$(uci -q show system) || nmb_end 'the system configuration cannot be read, nothing was changed'
 case "$nmb_sys" in *"=system"*) ;; *) nmb_end 'the system configuration shows no system section, nothing was changed' ;; esac
-# nmb_wpad_follow: for a run with the marker set. A settings-keeping sysupgrade runs the new image's
-# uci-defaults again over the kept /etc/config and brings the image's S19wpad and K21wpad back
-# (/etc/rc.d is not kept): the supplicant service is switched off again unless the station is on
-# with a name and a key (RT-1043u2; the Wi-Fi hook makes the switch follow at every boot). One
-# read of wireless; nothing else is read or written.
+# nmb_wpad_follow: the supplicant service (wpad) follows the Wi-Fi settings, by the one rule of
+# /usr/libexec/nmb-wifi-state (the Wi-Fi hook uses it at every boot): switched off unless it is
+# wanted; a wanted one is left as it is. Run at the first boot (step 3) and at every later run:
+# a settings-keeping sysupgrade runs the new image's uci-defaults again over the kept /etc/config
+# and brings the image's S19wpad and K21wpad back (/etc/rc.d is not kept). One read of the
+# committed wireless file; nothing is written. Without the rule's file it switches the service
+# off. Status 1 when a link is still there after the switch.
 nmb_wpad_follow() {
 	[ -x /etc/init.d/wpad ] || return 0
-	nmb_w=$(uci -q show wireless) || nmb_w=''
-	nmb_rest "$nmb_w" wireless.nmb_uplink.device || nmb_v=''
-	nmb_v=${nmb_v#"'"}
-	nmb_v=${nmb_v%"'"}
-	if nmb_name_ok "$nmb_v" &&
-		nmb_line "$nmb_w" "wireless.nmb_uplink.disabled='0'" && nmb_line "$nmb_w" "wireless.$nmb_v.disabled='0'" &&
-		nmb_rest "$nmb_w" wireless.nmb_uplink.ssid && nmb_rest "$nmb_w" wireless.nmb_uplink.key; then
-		nmb_v=''
-		return 0
+	if [ -r /usr/libexec/nmb-wifi-state ]; then
+		# shellcheck source=tools/router/image-files/usr/libexec/nmb-wifi-state
+		. /usr/libexec/nmb-wifi-state
+		! nmb_ws_want || return 0
 	fi
-	nmb_v=''
 	for nmb_l in /etc/rc.d/S??wpad /etc/rc.d/K??wpad; do
-		[ ! -L "$nmb_l" ] || { /etc/init.d/wpad disable; return 0; }
+		[ ! -L "$nmb_l" ] || { /etc/init.d/wpad disable; break; }
+	done
+	for nmb_l in /etc/rc.d/S??wpad /etc/rc.d/K??wpad; do
+		[ ! -e "$nmb_l" ] && [ ! -L "$nmb_l" ] || return 1
 	done
 }
 nmb_line "$nmb_sys" "system.nmb.uplink='1'" && { nmb_wpad_follow; exit 0; }
@@ -328,11 +329,9 @@ delete network.globals.ula_prefix"
 nmb_put network || nmb_end 'the interfaces in flash are not what was written'
 case "$nmb_nl$nmb_got" in *"${nmb_nl}network.globals.ula_prefix="*) nmb_end 'the ULA prefix is still set' ;; esac
 
-# step 3, the supplicant service: off until the owner sets a network name and a key
-[ ! -x /etc/init.d/wpad ] || /etc/init.d/wpad disable
-for nmb_l in /etc/rc.d/S??wpad; do
-	[ ! -e "$nmb_l" ] && [ ! -L "$nmb_l" ] || nmb_end 'the supplicant service (wpad) could not be switched off'
-done
+# step 3, the supplicant service: off until the owner sets a network name and a key (kept ones of
+# an older image keep it as they have it)
+nmb_wpad_follow || nmb_end 'the supplicant service (wpad) could not be switched off'
 
 # the marker goes into flash after all of the above
 uci -q batch <<'UCI'
