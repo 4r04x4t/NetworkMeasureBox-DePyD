@@ -20,7 +20,12 @@
 # and the next boot goes on where this one stopped (every step can be done again). A marker that
 # cannot be READ is not "not set": then nothing is changed. With both markers set nothing is read
 # or written beyond that one read: the owner's later settings stay (the image brings this file
-# again after each sysupgrade that keeps the settings).
+# again after each sysupgrade that keeps the settings), also an owner's removal of lanfix.
+# The lanfix marker set, the identity marker not, and no interface lanfix in flash (the network
+# file lost its tail, or was emptied and made anew, or lanfix was removed before the identity part
+# was done): lanfix is made again, exactly as on a first boot; adding the address is never weaker.
+# Whenever the script ends without both parts done it says why in one line of the system log
+# (nmb_end: logger, tag nmb-identity).
 # The bridge's name, in this order: network.lan.device; a device section named br-lan (the stock
 # bridge); the lan device of /etc/board.json. With one of the last two the fixed address is set
 # on it, but nothing else is done and nothing is marked: the stock address stays and the next
@@ -52,17 +57,34 @@ nmb_in_zone() {
 	case " $(nmb_flash firewall get "firewall.@zone[$1].network") " in *" $2 "*) return 0 ;; esac
 	return 1
 }
+# nmb_end TEXT: the script ends here without being done; one line says why. At boot this runs
+# before the log service: without its socket the line goes to the kernel log, which that service
+# reads when it starts.
+nmb_end() {
+	logger -t nmb-identity "not finished, the next boot tries again: $1"
+	[ -S /dev/log ] || [ ! -c /dev/kmsg ] || echo "nmb-identity: not finished, the next boot tries again: $1" >/dev/kmsg
+	exit 1
+}
 
 # the markers: one read of the whole file; it must show a system section, or it was no read
-nmb_sys=$(uci -q show system) || exit 1
-case "$nmb_sys" in *"=system"*) ;; *) exit 1 ;; esac
+nmb_sys=$(uci -q show system) || nmb_end 'the system configuration cannot be read, nothing was changed'
+case "$nmb_sys" in *"=system"*) ;; *) nmb_end 'the system configuration shows no system section, nothing was changed' ;; esac
 nmb_id=0
 nmb_lf=0
 nmb_line "$nmb_sys" "system.nmb.identity='1'" && nmb_id=1
 nmb_line "$nmb_sys" "system.nmb.lanfix='1'" && nmb_lf=1
 [ "$nmb_id$nmb_lf" = 11 ] && exit 0
 
-if [ "$nmb_lf" = 0 ]; then
+# the lanfix marker without the interface (the identity marker is not set here): made again below
+nmb_gone=0
+if [ "$nmb_lf" = 1 ]; then
+	# changes other scripts of this boot left waiting must not stand between flash and the read
+	uci -q commit network
+	uci -q commit firewall
+	nmb_net=$(nmb_flash network show network) || nmb_end 'the lanfix marker is set and the network configuration cannot be read from flash'
+	case "$nmb_nl$nmb_net" in *"${nmb_nl}network.lanfix="*) ;; *) nmb_gone=1 ;; esac
+fi
+if [ "$nmb_lf" = 0 ] || [ "$nmb_gone" = 1 ]; then
 	nmb_known=1
 	nmb_dev=$(uci -q get network.lan.device)
 	if ! nmb_name_ok "$nmb_dev"; then
@@ -73,7 +95,7 @@ if [ "$nmb_lf" = 0 ]; then
 	if [ -z "$nmb_dev" ]; then
 		nmb_dev=$({ . /usr/share/libubox/jshn.sh && json_load_file /etc/board.json && json_select network &&
 			json_select lan && json_get_var nmb_d device && printf '%s' "$nmb_d"; } 2>/dev/null)
-		nmb_name_ok "$nmb_dev" || exit 1
+		nmb_name_ok "$nmb_dev" || nmb_end 'no name for the LAN bridge (network.lan.device, a device br-lan, board.json), nothing was changed'
 	fi
 	uci -q batch <<UCI
 set network.lanfix=interface
@@ -83,41 +105,44 @@ set network.lanfix.ipaddr='192.168.243.1'
 set network.lanfix.netmask='255.255.255.0'
 commit network
 UCI
-	nmb_fix=$(nmb_flash network show network.lanfix) || exit 1
+	nmb_fix=$(nmb_flash network show network.lanfix) || nmb_end 'lanfix was not written to flash'
 	nmb_line "$nmb_fix" "network.lanfix=interface" && nmb_line "$nmb_fix" "network.lanfix.proto='static'" &&
 		nmb_line "$nmb_fix" "network.lanfix.device='$nmb_dev'" && nmb_line "$nmb_fix" "network.lanfix.ipaddr='192.168.243.1'" &&
-		nmb_line "$nmb_fix" "network.lanfix.netmask='255.255.255.0'" || exit 1
+		nmb_line "$nmb_fix" "network.lanfix.netmask='255.255.255.0'" || nmb_end 'lanfix in flash is not what was written'
 	uci -q commit firewall
 	nmb_z=$(nmb_zone lan)
-	[ -n "$nmb_z" ] || exit 1
+	[ -n "$nmb_z" ] || nmb_end 'the firewall has no lan zone that can be read from flash; lanfix is set but not let in'
 	uci -q batch <<UCI
 del_list firewall.@zone[$nmb_z].network='lanfix'
 add_list firewall.@zone[$nmb_z].network='lanfix'
 commit firewall
 UCI
-	nmb_in_zone "$nmb_z" lanfix || exit 1
-	# a guessed bridge name: the fixed address is there, the rest waits for the real name
-	[ "$nmb_known" = 1 ] || exit 1
+	nmb_in_zone "$nmb_z" lanfix || nmb_end 'lanfix was not written into the lan zone of the firewall'
+	# a guessed bridge name: the fixed address is there, the rest waits for the real name. A
+	# marker from before lanfix was lost must not let the next boot go on with the guess.
+	if [ "$nmb_known" != 1 ]; then
+		[ "$nmb_gone" = 0 ] || uci -q batch <<'UCI'
+delete system.nmb.lanfix
+commit system
+UCI
+		nmb_end "network.lan.device is not set: lanfix is on the guessed name $nmb_dev, the stock address stays"
+	fi
 	uci -q batch <<'UCI'
 set system.nmb=nmb
 set system.nmb.lanfix='1'
 commit system
 UCI
-	[ "$(nmb_flash system get system.nmb.lanfix)" = 1 ] || exit 1
-else
-	# changes other scripts of this boot left waiting must not stand between flash and the read
-	uci -q commit network
-	uci -q commit firewall
+	[ "$(nmb_flash system get system.nmb.lanfix)" = 1 ] || nmb_end 'the lanfix marker was not written to flash'
 fi
 [ "$nmb_id" = 1 ] && exit 0
 
 # the stock address may go only when a fixed address is in flash and let in by the firewall now
-nmb_fix=$(nmb_flash network show network.lanfix) || exit 1
-nmb_line "$nmb_fix" "network.lanfix.proto='static'" || exit 1
-case "$nmb_nl$nmb_fix" in *"${nmb_nl}network.lanfix.ipaddr='"[0-9]*) ;; *) exit 1 ;; esac
-case "$nmb_nl$nmb_fix" in *"${nmb_nl}network.lanfix.device='"[A-Za-z0-9]*) ;; *) exit 1 ;; esac
+nmb_fix=$(nmb_flash network show network.lanfix) || nmb_end 'lanfix cannot be read from flash; the stock address stays'
+nmb_line "$nmb_fix" "network.lanfix.proto='static'" || nmb_end 'lanfix is not static; the stock address stays'
+case "$nmb_nl$nmb_fix" in *"${nmb_nl}network.lanfix.ipaddr='"[0-9]*) ;; *) nmb_end 'lanfix has no address; the stock address stays' ;; esac
+case "$nmb_nl$nmb_fix" in *"${nmb_nl}network.lanfix.device='"[A-Za-z0-9]*) ;; *) nmb_end 'lanfix has no device; the stock address stays' ;; esac
 nmb_z=$(nmb_zone lan)
-[ -n "$nmb_z" ] && nmb_in_zone "$nmb_z" lanfix || exit 1
+[ -n "$nmb_z" ] && nmb_in_zone "$nmb_z" lanfix || nmb_end 'lanfix is not in the lan zone of the firewall; the stock address stays'
 
 uci -q batch <<'UCI'
 set network.mob=interface
@@ -130,11 +155,12 @@ set network.wwan.hostname='nmb'
 set network.wwan.metric='30'
 commit network
 UCI
-nmb_net=$(nmb_flash network show network) || exit 1
+nmb_net=$(nmb_flash network show network) || nmb_end 'mob and wwan were not written to flash; the stock address stays'
 nmb_line "$nmb_net" "network.mob.proto='dhcp'" && nmb_line "$nmb_net" "network.mob.metric='20'" &&
-	nmb_line "$nmb_net" "network.wwan.proto='dhcp'" && nmb_line "$nmb_net" "network.wwan.metric='30'" || exit 1
+	nmb_line "$nmb_net" "network.wwan.proto='dhcp'" && nmb_line "$nmb_net" "network.wwan.metric='30'" ||
+	nmb_end 'mob and wwan in flash are not what was written; the stock address stays'
 nmb_z=$(nmb_zone wan)
-[ -n "$nmb_z" ] || exit 1
+[ -n "$nmb_z" ] || nmb_end 'the firewall has no wan zone that can be read from flash; the stock address stays'
 uci -q batch <<UCI
 del_list firewall.@zone[$nmb_z].network='mob'
 del_list firewall.@zone[$nmb_z].network='wwan'
@@ -142,7 +168,7 @@ add_list firewall.@zone[$nmb_z].network='mob'
 add_list firewall.@zone[$nmb_z].network='wwan'
 commit firewall
 UCI
-nmb_in_zone "$nmb_z" mob && nmb_in_zone "$nmb_z" wwan || exit 1
+nmb_in_zone "$nmb_z" mob && nmb_in_zone "$nmb_z" wwan || nmb_end 'mob and wwan were not written into the wan zone; the stock address stays'
 
 # last: the LAN bridge becomes a DHCP client and loses the stock address
 uci -q batch <<'UCI'
@@ -153,9 +179,9 @@ delete network.lan.netmask
 delete network.lan.ip6assign
 commit network
 UCI
-nmb_net=$(nmb_flash network show network.lan) || exit 1
-nmb_line "$nmb_net" "network.lan.proto='dhcp'" || exit 1
-case "$nmb_nl$nmb_net" in *"${nmb_nl}network.lan.ipaddr="*) exit 1 ;; esac
+nmb_net=$(nmb_flash network show network.lan) || nmb_end 'lan cannot be read from flash after its change'
+nmb_line "$nmb_net" "network.lan.proto='dhcp'" || nmb_end 'lan was not made a DHCP client'
+case "$nmb_nl$nmb_net" in *"${nmb_nl}network.lan.ipaddr="*) nmb_end 'lan still has its address after the change' ;; esac
 
 # the identity marker goes into flash with the hostname, in one commit, after all of the above
 uci -q batch <<'UCI'
@@ -164,6 +190,7 @@ set system.nmb=nmb
 set system.nmb.identity='1'
 commit system
 UCI
-nmb_sys=$(nmb_flash system show system) || exit 1
-nmb_line "$nmb_sys" "system.nmb.identity='1'" && nmb_line "$nmb_sys" "system.@system[0].hostname='nmb'" || exit 1
+nmb_sys=$(nmb_flash system show system) || nmb_end 'the identity marker was not written to flash'
+nmb_line "$nmb_sys" "system.nmb.identity='1'" && nmb_line "$nmb_sys" "system.@system[0].hostname='nmb'" ||
+	nmb_end 'the identity marker and the hostname in flash are not what was written'
 exit 0

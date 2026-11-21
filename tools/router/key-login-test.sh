@@ -21,7 +21,9 @@
 # What is PROVEN without --identity, each by the image's dropbear itself:
 #   0. (by the image's init script logic, not by its dropbear) exactly one dropbear would be
 #      started at boot, on port 22 of every address, with root allowed (not enable '0', no Interface, no other Port, no RootLogin '0',
-#      a BannerFile that exists): otherwise the test fails before anything is asked
+#      a BannerFile that exists), and the init script is enabled: the image root holds a start
+#      link /etc/rc.d/S??dropbear that is a link to ../init.d/dropbear (boot_link; the stop link
+#      K??dropbear starts nothing): otherwise the test fails before anything is asked
 #   1. password login is off: the only method it offers for root is publickey
 #   2. it finds /etc/dropbear/authorized_keys, accepts the file's owner and mode, and answers
 #      "this key may log in" (SSH_MSG_USERAUTH_PK_OK) for exactly the staged key and root
@@ -212,12 +214,29 @@ EOF
 # probed NAME: the value the image's init script validated for option NAME.
 probed() { sed -n "s/^opt $1 //p" init.out | head -n 1; }
 
+# boot_link: the image's init script is run at boot only through a start link in /etc/rc.d (the
+# image's rcS runs /etc/rc.d/S*; "enable" makes S19dropbear -> ../init.d/dropbear). At least one
+# S??dropbear must be there, and each must be a link with exactly that text: a link to another
+# file, or a copy, is not this init script.
+boot_link() {
+	local l found=0
+	for l in r/etc/rc.d/S??dropbear; do
+		[ -e "$l" ] || [ -L "$l" ] || continue
+		if [ ! -L "$l" ] || [ "$(readlink -- "$l")" != ../init.d/dropbear ]; then
+			die "the image's /etc/rc.d/${l##*/} is not a link to ../init.d/dropbear: its dropbear would not be started at boot"
+		fi
+		found=1
+	done
+	[ "$found" -eq 1 ] || die "the image has no start link /etc/rc.d/S??dropbear: its dropbear is not enabled at boot, no ssh server would start"
+}
+
 # init_flags: what the image's init script would start at boot, checked and turned into the
 # arguments of the test's dropbear. Fails on anything that would leave the owner outside, and on
 # any argument this test does not know.
 init_flags() {
 	local -a args
 	local i a has_s=0 has_g=0
+	boot_link
 	mkdir -p -- r/tmp/lock
 	init_probe >r/tmp/nmb-init-probe.sh
 	chroot r /bin/sh /tmp/nmb-init-probe.sh >init.out 2>init.err || true

@@ -18,6 +18,10 @@
 # marker and lock; a SIGTERM ends the inner part before the folder goes. The fakes of these cases
 # are an ssh-keygen and an ssh in a folder put first in PATH; they pass everything on unless
 # their variable is set.
+# Fourth check (M1, M3): an image without a start link /etc/rc.d/S??dropbear to its init script is
+# refused (missing, the stop link alone, a link to another file, a copy); the arguments the init
+# script gives are read from the argv of the dropbear the test started; an argument the test does
+# not know and RootPasswordAuth on are refused; a planted copy without each rule passes or is caught.
 # Usage: tools/router/key-login-selftest.sh --rootfs DIR IPKTOOL
 # Exit: 0 every case passed, 1 a case failed, 2 usage or environment.
 set -euo pipefail
@@ -145,6 +149,8 @@ sed -i "s/option PasswordAuth 'off'/option PasswordAuth 'on'/" "$R/etc/config/dr
 refused password-login-on 'the image has PasswordAuth on'
 cp -- "$HERE/image-files/etc/config/dropbear" "$R/etc/config/dropbear"
 case_init_options
+case_boot_link
+case_init_rules
 case_steps
 case_work_folders
 case_signals

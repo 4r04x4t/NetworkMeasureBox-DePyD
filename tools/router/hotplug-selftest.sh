@@ -9,7 +9,7 @@
 # first-boot (brief 9.4): in the same copy, /etc/uci-defaults/90-nmb-identity under the image's own
 # uci, on the board.json its own board_detect writes for this board and the configuration its own
 # config_generate makes of it; the cases are in firstboot-cases.sh (a failure walked through every
-# uci call of a boot), run once with the script and then in parts with eight planted scripts, each
+# uci call of a boot), run once with the script and then in parts with eleven planted scripts, each
 # of which must fail exactly the cases named for it (firstboot).
 # Usage: tools/router/hotplug-selftest.sh --rootfs DIR
 # Exit: 0 all cases passed, 1 a case failed, 2 usage or environment.
@@ -131,6 +131,9 @@ planted_firstboot() {
 #   zone-not-checked         the lanfix marker is set though the firewall entry was not made
 #   lan-batch-not-checked    the identity marker is set though its batch did nothing
 #   unreadable-is-unset      a marker that cannot be read counts as not set
+#   no-repair                the lanfix marker without lanfix is not repaired (fourth check, M2)
+#   guessed-keeps-marker     the repair on a guessed bridge name leaves the lanfix marker set
+#   no-log-line              a boot that does not finish writes nothing to the system log
 # shellcheck disable=SC2016 # the sed texts are lines of the script
 firstboot() {
 	local identity="$HERE/image-files/etc/uci-defaults/90-nmb-identity"
@@ -139,7 +142,7 @@ firstboot() {
 	cp -- "$identity" "$R/test/identity.orig"
 	cp -- "$ROOTFS/etc/config/firewall" "$R/test/firewall.orig"
 	variant identity.noguard "s/$done_line/nmb_id=0; nmb_lf=0/" "$identity"
-	variant identity.guessed '/^\t\[ "\$nmb_known" = 1 \] || exit 1$/d' "$identity"
+	variant identity.guessed 's/^\tif \[ "\$nmb_known" != 1 \]; then$/\tif false; then/' "$identity"
 	variant identity.stockfirst "/$done_line/a\\
 uci -q batch <<UCI\\
 set network.lan.proto='dhcp'\\
@@ -147,12 +150,16 @@ delete network.lan.ipaddr\\
 commit network\\
 UCI" "$identity"
 	variant identity.nogate '/^# the stock address may go only/,/^$/d' "$identity"
-	variant identity.noreadback '/^\tnmb_fix=\$(nmb_flash network show network.lanfix) || exit 1$/,/netmask=.255\.255\.255\.0.. || exit 1$/d' "$identity"
-	variant identity.nozonecheck '/^\tnmb_in_zone "\$nmb_z" lanfix || exit 1$/d' "$identity"
-	variant identity.nolancheck '/^nmb_line "\$nmb_net" "network\.lan\.proto=.dhcp." || exit 1$/,/network\.lan\.ipaddr=/d' "$identity"
-	variant identity.readfail 's/^nmb_sys=\$(uci -q show system) || exit 1$/nmb_sys=$(uci -q show system)/;/^case "\$nmb_sys" in \*"=system"\*) ;; \*) exit 1 ;; esac$/d' "$identity"
+	variant identity.noreadback '/^\tnmb_fix=\$(nmb_flash network show network.lanfix) || nmb_end /,/netmask=.255\.255\.255\.0.. || nmb_end /d' "$identity"
+	variant identity.nozonecheck '/^\tnmb_in_zone "\$nmb_z" lanfix || nmb_end /d' "$identity"
+	variant identity.nolancheck '/^nmb_line "\$nmb_net" "network\.lan\.proto=.dhcp." || nmb_end /,/network\.lan\.ipaddr=/d' "$identity"
+	variant identity.readfail 's/^nmb_sys=\$(uci -q show system) || nmb_end .*$/nmb_sys=$(uci -q show system)/;/^case "\$nmb_sys" in \*"=system"\*) ;; \*) nmb_end .* ;; esac$/d' "$identity"
+	variant identity.norepair 's/^\tcase "\$nmb_nl\$nmb_net" in \*"\${nmb_nl}network\.lanfix="\*) ;; \*) nmb_gone=1 ;; esac$/\t:/' "$identity"
+	variant identity.keepmarker '/^\t\t\[ "\$nmb_gone" = 0 \] || uci -q batch <<.UCI.$/,/^UCI$/d' "$identity"
+	variant identity.nolog '/^\tlogger -t nmb-identity /d' "$identity"
 	unshare --map-auto --map-root-user chroot "$R" /bin/sh /test/firstboot.sh || return 1
-	planted_firstboot guard-removed identity.noguard 'second-run walk-owner-fail' 'second-run-changes-nothing walk-owner-settings-fail' || return 1
+	planted_firstboot guard-removed identity.noguard 'second-run walk-owner-fail repair-owner' \
+		'lanfix-removed-by-owner-stays-removed second-run-changes-nothing walk-owner-settings-fail' || return 1
 	planted_firstboot guessed-name-marked identity.guessed no-lan-device 'no-lan-device-board-json no-lan-device-stock-bridge' || return 1
 	planted_firstboot stock-address-first identity.stockfirst 'no-lan-device walk-fresh-half' \
 		'no-lan-device-board-json no-lan-device-no-name-changes-nothing no-lan-device-stock-bridge walk-first-boot-half' || return 1
@@ -161,7 +168,11 @@ UCI" "$identity"
 	planted_firstboot zone-not-checked identity.nozonecheck zone-fault lanfix-not-marked-without-zone-entry || return 1
 	planted_firstboot lan-batch-not-checked identity.nolancheck identity-fault identity-not-marked-when-its-batch-fails || return 1
 	planted_firstboot unreadable-is-unset identity.readfail 'unparsable walk-owner-silent' \
-		'unparsable-system-first-boot-changes-nothing unparsable-system-owner-settings-kept walk-owner-settings-silent'
+		'unparsable-system-first-boot-changes-nothing unparsable-system-owner-settings-kept walk-owner-settings-silent' || return 1
+	planted_firstboot no-repair identity.norepair 'repair-tail repair-regenerated repair-removed repair-guessed' \
+		'lanfix-remade-after-network-file-lost-its-tail lanfix-remade-after-network-file-made-anew lanfix-remade-after-removal-with-the-identity-marker lanfix-remade-on-a-guessed-name-not-marked' || return 1
+	planted_firstboot guessed-keeps-marker identity.keepmarker repair-guessed lanfix-remade-on-a-guessed-name-not-marked || return 1
+	planted_firstboot no-log-line identity.nolog log ends-unfinished-with-one-log-line
 }
 
 cp -a -- "$ROOTFS" "$R"

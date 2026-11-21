@@ -93,7 +93,8 @@ out_folder() {
 	fi
 	out=$(realpath -- "$out")
 	exec 9<"$out"
-	flock -n 9 || die "--out $out is in use by another run of the recipe" 2
+	command -v flock >/dev/null || die 'flock is needed on the PC' 2
+	flock -n 9 || die "--out $out is in use by another run of the recipe (a dropbear or an ipktool agent that a killed run left behind can hold the lock too: end it, then run again)" 2
 	out_content
 }
 
