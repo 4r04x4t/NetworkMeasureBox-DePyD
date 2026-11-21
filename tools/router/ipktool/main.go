@@ -9,6 +9,7 @@
 //	ipktool check  -manifest MANIFEST -ipk FILE
 //	ipktool pubkey -in SSHPUBKEY -out STAGED -body BODYFILE
 //	ipktool imagesize -in IMAGE [-overlay-min BYTES]
+//	ipktool memsize -in ELF -max-writable BYTES -max-load BYTES -max-sum BYTES
 //	ipktool agent  -sock PATH -key AUTHORIZED_KEYS   (test aid: an ssh agent without a private key)
 package main
 
@@ -40,11 +41,11 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: ipktool build|sign|verify|version|check|pubkey|imagesize|agent [flags]")
+		fmt.Fprintln(stderr, "usage: ipktool build|sign|verify|version|check|pubkey|imagesize|memsize|agent [flags]")
 		return exitUsage
 	}
 	cmds := map[string]func([]string, io.Writer) error{"build": cmdBuild, "sign": cmdSign, "verify": cmdVerify, "version": cmdVersion,
-		"check": cmdCheck, "pubkey": cmdPubkey, "imagesize": cmdImageSize, "agent": cmdAgent}
+		"check": cmdCheck, "pubkey": cmdPubkey, "imagesize": cmdImageSize, "memsize": cmdMemSize, "agent": cmdAgent}
 	cmd, ok := cmds[args[0]]
 	if !ok {
 		fmt.Fprintf(stderr, "ipktool: unknown command %q\n", args[0])

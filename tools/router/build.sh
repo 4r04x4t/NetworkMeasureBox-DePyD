@@ -3,9 +3,13 @@
 #   router:deps     the router build tag links none of the packages the brief keeps out (net/http, TLS),
 #                   and beyond the full build exactly the packages of router-only-deps.txt; of the
 #                   module's packages in it only the reviewed ones import unsafe or reflect, none has
-#                   a go:linkname line
+#                   a go:linkname line; and (memory.sh deps, RT-1043b2a) neither crypto/rand nor
+#                   crypto/internal/fips140/drbg, which bring a 32 MiB zero-filled array
 #   router:build    nmbd for linux/mips GOMIPS=softfloat, -tags router, CGO off, -trimpath, -s -w
 #   router:size     stripped and xz -9e size against the budget (brief 3.2, 5.2); over it fails
+#   router:mem      (memory.sh size, RT-1043b2a) the memory of nmbd's LOAD segments against the budget
+#                   of a 32 MiB board: no writable segment, no segment and no sum over it; the rule is
+#                   first shown the fault (a planted program that calls crypto/rand)
 #   router:test     every package's unit tests run under qemu-mips-static (big-endian, soft float)
 #   router:seccomp-trace  nmbd --help, nmbd --version, jailprobe --once, daemonprobe --once (twice, the
 #                   router daemon's body, RT-1043b1) and daemonprobe --status (the daemon serving
@@ -100,9 +104,11 @@ BIN="$NMB_ROOT/dist/router-$ARCH_OPKG/nmbd"
 OUTDIR="$NMB_ROOT/build/router-$ARCH_OPKG"
 mkdir -p -- "${BIN%/*}" "$OUTDIR"
 
-# step_deps: tools/router/deps.sh (what the router build links).
+# step_deps: tools/router/deps.sh (what the router build links) and tools/router/memory.sh deps
+# (no package that brings the 32 MiB DRBG memory, RT-1043b2a).
 step_deps() {
 	bash "$NMB_ROOT/tools/router/deps.sh"
+	bash "$NMB_ROOT/tools/router/memory.sh" deps
 }
 
 step_build() {
@@ -138,6 +144,11 @@ step_size() {
 	tail -n 2 -- "$NMB_OUT/router-sizes.tsv"
 	[ "$stripped" -le "$BUDGET_STRIPPED" ] || { echo "over the stripped budget"; return 1; }
 	[ "$xzsize" -le "$BUDGET_XZ" ] || { echo "over the xz budget"; return 1; }
+}
+
+# step_mem (RT-1043b2a): tools/router/memory.sh size, the memory of the LOAD segments.
+step_mem() {
+	bash "$NMB_ROOT/tools/router/memory.sh" size "$BIN"
 }
 
 step_test() {
@@ -408,6 +419,7 @@ step_login() {
 nmb_run_step router:deps "PC" step_deps
 nmb_run_step router:build "PC (cross build linux/mips softfloat, CGO_ENABLED=0)" step_build
 nmb_run_step router:size "PC" step_size
+nmb_run_step router:mem "PC" step_mem
 nmb_run_step router:seccomp-trace "PC, qemu-mips-static user mode -strace" step_seccomp_trace
 nmb_run_step router:seccomp-drift "PC" step_seccomp_drift
 if [ "$tests" -eq 1 ]; then
