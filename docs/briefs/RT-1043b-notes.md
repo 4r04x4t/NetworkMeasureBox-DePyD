@@ -548,3 +548,362 @@ never accepted by `routerd.Run` outside the tests of `internal/sandbox` (amd64, 
   only) whether anything is at that path before and after the real program ran, and writes nothing there.
 - `CHANGELOG.md`, `WORK_STATUS.md`, brief RT-1043 row b (B-R44, b3) and the file register were not touched
   (orchestrator's).
+
+## RT-1043b2: status path (2026-11-21, branch `pkg/RT-1043b2`, on `int/2` at `80af6d2`)
+
+Sub-package b2 of brief section 15: boot source, publisher, server, resolver, `--status`, `--json`, the socket
+and `unshare` rules, the client in the trace, the command reference; B-R20 to B-R26 and the rest of B-R15.
+**Nothing here has run on a router, in a guest or on any mips kernel.** Everything ran on the PC: amd64 natively
+(the seccomp mechanism on the PC's own kernel, with a test filter) and linux/mips big-endian soft-float under
+`qemu-mips-static` (user mode), where the filter cannot be installed. The guest proof is b3.
+
+### What was built
+
+| Part | Where |
+| :--- | :--- |
+| Boot source: the kernel's boot id file and the first field of its uptime file | `internal/routerd/bootsrc.go` (`NewBootSource`) |
+| Clock-sync reader: `adjtimex` with no mode bit | `internal/routerd/clocksync.go` (`ClockSynced`) |
+| The daemon's own memory figures and the three runtime limits | `internal/routerd/memory.go` (`ReadMemory`) |
+| Status record, publisher, server on `ctl.sock`, retry, the stop | `internal/routerd/status.go`, `routerd.go` |
+| The fixed uid table (resolver) | `internal/routerd/peers.go` (`PeerTable`), `cmd/nmbd/profile_router.go` (`routerPeers`) |
+| The server's notices, counted by kind | `internal/routerd/notices.go` |
+| The socket's mode without a chmod by path | `internal/routerd/sockops.go` |
+| The client behind `--status` and its printer | `internal/routerd/statuscli.go` (`Status`), `statusprint.go` |
+| Options `--status`, `--json`; `startStatus`; the full build's refusal | `cmd/nmbd/main.go`, `profile_router.go`, `profile_full.go` |
+| Allow list (13 names), two argument rules, the reviewed linked-but-refused calls | `internal/sandbox/allow_linux_mips.txt`, `seccomp_linux_mips.go`, `bpf.go` (`exactRule`), `zallow_linux_mips.go` (generated), `linked_refused_linux_mips.txt` |
+| The client in the trace; the trace and drift steps in a script of their own | `tools/router/daemonprobe/` (`--status`), `tools/router/seccomp.sh`, `tools/router/build.sh` |
+| `nmbd --status` must refuse under QEMU user mode | `tools/router/qemu-user.refuse`, `qemu-user.sh` (`init_other_refusals`), `qemu-selftest.sh` |
+| Command reference | `docs/cli/nmbd.md` |
+
+### Where the brief and the base disagree, and what was chosen
+
+1. **`Boottime` is read from the kernel's uptime file, not with `clock_gettime(CLOCK_BOOTTIME)`** (brief section 4:
+   "through the `syscall` package"). Go's `syscall` package has no such function for Linux; the raw call needs a
+   pointer made with `unsafe`, and since the second check of b1 no file of `internal/routerd` or `cmd/nmbd` may
+   import `unsafe` (it could forge the proof; `TestNoBackDoorImports`, the reviewed list of `router:deps`). The
+   first field of `/proc/uptime` is the same clock (it goes on while the machine sleeps) in steps of 10 ms,
+   read with `openat`, `read`, `close`, which the filter allowed already: no new system call, no `unsafe`, no
+   new entry in the reviewed list. Both ends of the status path read it the same way. Price: the stamp is
+   up to 10 ms coarse; a later component that stamps with the real call (N-17/P-10) could see a record of this
+   daemon as up to 10 ms older than it is, never as "ahead". When N-17 lands, this stand-in goes.
+2. **The control socket gets its mode through the thread's umask, not through chmod by path.** `statefile`
+   sets a socket's mode by name (`syscall.Chmod`, which Go issues as `fchmodat`), because a socket's inode
+   cannot be reached through a descriptor. Brief 5.4 keeps every path form of chmod refused, with a test.
+   Both cannot hold with `statefile` as it is. Chosen: the brief's rule. `internal/routerd` wraps the folder's
+   `Ops` (`sockops.go`): `Bind` sets the umask to `0117` on statefile's folder thread, whose file-system state
+   is its own after `unshare(CLONE_FS)`, binds, and puts the mask back; `Chmod` for the socket's mode has
+   nothing left to do and does not pass the call on; any other mode and every `Lchown` are refused.
+   `statefile`'s own `lstat` check of the new socket (type and mode) is unchanged, so a umask that did not work
+   fails closed (`bad_mode`, `status_listen_failed`). The filter allows `umask` and not `fchmodat`. `umask`
+   gives uid 372 nothing it did not have: it only shapes the modes of files the process itself creates, and
+   `fchmod` (b1) sets any mode on those already. The other way (allow `fchmodat`, no wrapper) is one line
+   in the allow list and one in the test; it is the orchestrator's choice.
+3. **Two calls the brief predicted are not needed and stay refused: `setsockopt`, `shutdown`.** Two it did not
+   name are needed: `lstat64` (statefile checks the socket by name before the rename and before a connect) and
+   `umask` (point 2). The list is the trace's, as brief 5.4 says.
+4. **The status client lives in `internal/routerd` (`Status`), not in `cmd/nmbd`** (brief 5.2 lists only the
+   options there). It is entered with the proof exactly as `Run` is: `Status(sandbox.Proof, StatusDeps)` checks
+   the proof first, `cmd/nmbd`'s `startStatus` is the same three statements as `startDaemon`, and the trace
+   helper reaches it through `StatusUnfiltered`, which exists only with the tag `nmbprobe`. So B-R25 is held
+   by the type, not by a test alone, and `cmd/nmbd` still imports neither `internal/ipc` nor `internal/status`.
+5. **The start is counted right after the lock** (finding 7 of the second check of b1): the order of a start is
+   now folder and lock, the two markers (`starts.json`, then `run.json`), the sweep, and only then the scrubber
+   (the slow step), the logger and the lines. A marker write that fails before there is a logger is logged once
+   the logger is there. Stop order: state `stopping`, the clean run marker, the server closed (waited for for
+   500 ms at most), the notices not yet written, the stop line (500 ms at most). The brief's 3.1 point 6 names
+   the server before the marker; the marker stays first, as b1 decided.
+6. **`Deps.Clock` may be nil**: the body then makes the machine's clock on `Deps.Boot`. `cmd/nmbd` hands in the
+   boot source only, so the boot id file is read behind `Proof.Check`, not while the arguments of `Run` are made.
+7. **`seccomp_default: errno` is evidence, not a constant of the profile:** `Run` sets it after `Proof.Check` saw
+   the kernel answer `EPERM` to a call outside the list. The trace helper, which has no proof, shows no such member.
+8. **`details` are as of the last publish**, so `uptime_s` moves in steps of 15 s; `age_ms` of the client says how
+   old the record is. For b3's `system:status` ("`uptime_s` growing between two calls"): the calls must be
+   more than 15 s apart.
+9. **`mem_limit_bytes` and `gc_percent` are left out when the limit is switched off** (the runtime then reports
+   its largest number, which no strict JSON reader takes); `clock_synced` is left out when the kernel cannot be
+   asked; `revision` and `commit_time` when the build did not record them. Never 0, never a placeholder.
+10. **`--status` exits 70 after a panic** (stderr `nmbd: panic`), as the daemon does. Brief 3.5 lists 0, 1 and 2;
+    70 is nmbd's existing panic code, not a new one.
+11. **One stderr line with a code when the daemon could not be asked** (`run_dir_refused: ...`,
+    `status_unreachable: ...`), beside the brief's stdout answer (`daemon: unknown`, `reason: no_answer`).
+12. **The JSON answer has one member more than the brief's three, `details_dropped`, only when the client left
+    members of `details` out** (a hostile or foreign daemon; this daemon's 18 members never are).
+13. **`tools/router/build.sh` was over the 500-line limit on the base** (521 lines after the merge of b1 and the
+    image recipe; `analyse:cleancode` fails on `int/2` for it). The trace and drift steps moved, unchanged
+    but for the new run, to `tools/router/seccomp.sh`; `build.sh` is 443 lines.
+14. **Brief B-6, hermeticcheck entries:** none was needed and `tools/hermeticcheck/allowed.go` was not touched.
+    The kernel's paths are constants of product files (the rule is about test files); the tests give the boot
+    source fixture files, the memory reader a fake, and name no machine path. The line that would be needed
+    to test the real paths in a Go test is `{"internal/routerd", KindTest, []string{RuleAbsPath}, "..."}`; it is
+    not asked for. The real paths run in `router:seccomp-trace` (`daemonprobe --status`), which fails without
+    a boot stamp in the lines.
+
+### The log path and the EndRecord rule (brief 3.6, section 8)
+
+`internal/redact` on this base has `Writer.EndRecord`. The daemon's log path does not use a `redact.Writer`
+(b1, decision 1: the mask of a pair at the end of an encoded JSON string takes the closing quote with it).
+It asks the scrubber once per text (`Scrubber.Scrub`), which keeps nothing between calls, so every line is a
+record of its own. `TestEveryLineIsItsOwnRecord` holds both: a key block that begins in one line and never ends
+does not swallow the next line, and for each text one call gives what a `Writer` gives for that line followed
+by `EndRecord`. (Seen on the way, not this package's: two records written to a `redact.Writer` with no line
+feed between them are scrubbed as one text, although `EndRecord` stands between them; the comparison above
+therefore uses whole lines.)
+
+### What a client can and cannot do to the daemon
+
+- The loop never touches a connection. The server's goroutines (the accept loop, one per connection, 32 at
+  most and 8 per uid, `internal/ipc`'s caps) read the record through an atomic pointer; the loop publishes with
+  a pointer swap behind a short lock.
+- The server's notices (`ipc_refused` and the others) are only counted by kind; the loop writes one line per
+  kind at its next tick (and at the stop). A flood of refused frames is one line per kind and tick, with the
+  count, the uid, the verb (a name of the daemon's own table) and the code of the last one, never the
+  client's text. The cap of 30 lines a minute still stands above that.
+- The stop closes the server on a goroutine of its own and waits 500 ms at most. Worst end: 500 ms for the
+  server, 500 ms for the stop line, 500 ms for a stderr line: 1.5 s, inside the 2 s of the brief.
+- Not closed by this package: a panic inside `internal/ipc`'s own connection goroutines (they are started with a
+  bare `go` there, outside this package's wrapper) would reach the runtime's printer. The handler and the
+  accept loop are wrapped (`guarded`, `spawn`): a panic there is an internal error for the client and the fixed
+  panic line and exit code 70 for the daemon. A failed thread creation for the socket's folder thread is a
+  fatal error of the Go runtime (exit code 2, its own text), as every failed thread creation is.
+
+### Stand-ins (brief 13, B-4), to be replaced by their owners, not extended
+
+| Stand-in | Owner | Where |
+| :--- | :--- | :--- |
+| boot source (`BootID`, `Boottime`) | N-17/P-10 | `internal/routerd/bootsrc.go` |
+| `ClockSync` through `adjtimex` | N-17/P-10 | `internal/routerd/clocksync.go` |
+| the two-row resolver (`372: nmbd`, `0: priv`) | P-10 | `internal/routerd/peers.go`, `cmd/nmbd/profile_router.go` |
+| the `details` schema (`spec/status/nmbd.schema.json` does not exist): the 18 members are held by `TestStatusRecordGolden` and `TestStatusMembersAndNothingElse` | P-10 | `internal/routerd/status.go` |
+| the level of the record is the constant `info` (no run-time level) | C-03b | `internal/routerd/status.go` (`logLevel`) |
+| no `version` member (C-05's function is not on this base) | C-05 | |
+| the stdout sink and the panic wrapper, as in b1 | C-03b, C-03 | |
+
+For the orchestrator's register (brief 13, B-3): `RUN/nmbd/ctl.sock`, a socket, mode 0660, owner and group of
+the daemon, made by `ipc.Listen` at every start (the name stays after a stop, as `internal/ipc` documents).
+
+### Seccomp: what was added, and from where
+
+Added to `allow_linux_mips.txt` (the traced list; `seccompgen gen` re-run): **`accept4`, `adjtimex`, `bind`,
+`connect`, `fchdir`, `getpeername`, `getsockname`, `getsockopt`, `listen`, `lstat64`, `socket`, `umask`,
+`unshare`**. Every one was seen after the first `seccomp` call in the trace of `daemonprobe --status` (the daemon
+serving and the client asking, in one process), and `seccompgen justify` and `linked` pass on the scan of the
+linked `nmbd`.
+
+| Call | Issued by | For |
+| :--- | :--- | :--- |
+| `unshare` | `syscall.Unshare` in `statefile.(*Dir).inFolder` | **only `unshare(CLONE_FS)`** (argument rule): the folder thread's own working folder |
+| `fchdir` | `syscall.Fchdir`, the same function | the thread enters the checked folder descriptor |
+| `socket` | `syscall.Socket` in `statefile.bindSocket` and `connectSocket` | **only the domain `AF_UNIX`** (argument rule) |
+| `umask` | `syscall.Umask` in `routerd.socketOps.Bind` | the socket's mode 0660 at bind (decision 2) |
+| `bind`, `listen` | `statefile.systemOps.Bind`, `syscall.Listen` in `bindSocket` | the listening socket under its temporary name |
+| `lstat64` | `syscall.Lstat` in `statefile.systemOps.Lstat` | type and mode of the new socket; owner and type before a connect |
+| `connect` | `statefile.systemOps.Connect` | `nmbd --status` |
+| `accept4` | `internal/poll.accept` | `internal/ipc`'s `Serve` |
+| `getsockopt` | `syscall.GetsockoptUcred` (`SO_PEERCRED`, `internal/ipc`), `syscall.GetsockoptInt` (`SO_TYPE`, `net.FileListener`, `net.FileConn`) | the peer's uid; the socket's kind |
+| `getsockname`, `getpeername` | `net`'s `newFileFD` and accept | the addresses of the wrapped socket |
+| `adjtimex` | `syscall.Adjtimex` in `routerd.clockSynced` | the clock state, read only |
+
+The two argument rules use the mechanism of the a3-2 narrow round (`flagRule`): `exactRule(nr, arg, value)` denies
+every bit outside the value and needs every bit of it, on the low word of the argument (offset `16+8n+4` on
+big-endian). `TestExactRule` interprets both byte orders; `TestMipsStatusRules` runs the router's own generated
+program; `TestRealKernel` (amd64, the PC's kernel, a test filter with the same two rules) sees
+`unshare(CLONE_NEWUSER)`, `unshare(CLONE_FS|CLONE_NEWUSER)`, `socket(AF_INET, ...)` and `socket(AF_NETLINK, ...)`
+answered `EPERM` and `unshare(CLONE_FS)` and `socket(AF_UNIX, ...)` working.
+
+Left the never-allowed list (`consts_linux_mips_test.go`): the 13 names. **Still on it**, with what was added in
+this round: every path form of chmod and chown, `socketpair`, `accept`, `sendto`, `recvfrom`, `sendmsg`,
+`recvmsg`, `sendmmsg`, `recvmmsg`, `setsockopt`, `shutdown`, `chdir`, `rename`, `unlink`, `truncate`, `ftruncate`,
+`settimeofday`, `clock_settime`, `clock_adjtime`, and the multiplexers.
+
+**Linked but refused** (`linked_refused_linux_mips.txt`, ten new lines, each with what its caller does with the
+refusal): `fchmodat` and `4452` (`fchmodat2`; behind `statefile`'s `Chmod`, which the wrapper never calls),
+`lchown` (the same, for a client group this build never gives), `dup` (the fallback of the descriptor copy for
+kernels before 2.6.24), `recvfrom`, `sendto`, `setsockopt` (methods of `net`'s connection types that `internal/ipc`
+does not call), `fchownat`, `fstatat64`, `readlinkat` (`os.Root`, which only the clock's zone loader opens, and the
+daemon has no zone source).
+
+**By hand** (what the scan does not see: calls through the `Ops` interface, method values and `net`'s
+interfaces), read from the sources of the status path:
+
+| Code | Calls | In the filter |
+| :--- | :--- | :--- |
+| `statefile.(*Dir).ListenUnix` on the folder thread | `clone` (a thread), `unshare(CLONE_FS)`, `fchdir`, `getrandom`, `socket(AF_UNIX)`, `umask`, `bind`, `umask`, `listen`, `lstat64`, `renameat` (with `AT_FDCWD`), on a failed step `close` and `unlinkat`; `exit` of the thread | all allowed, traced |
+| `net.FileListener`, `net.FileConn` | `fcntl` (`F_DUPFD_CLOEXEC`, `F_GETFL`/`F_SETFL`), `getsockopt(SO_TYPE)`, `getsockname`, `getpeername`, `epoll_ctl`, `close` | allowed, traced |
+| `internal/ipc` server | `accept4`, `getsockopt(SO_PEERCRED)`, `read`, `write`, `close`, `epoll_pwait`, timers | allowed, traced |
+| `internal/ipc` client (`Dial`, `Call`) through `statefile.(*Dir).DialUnix` | the folder thread as above, `lstat64`, `socket(AF_UNIX)`, `connect`, `getsockopt(SO_PEERCRED)`, `write`, `read`, `close` | allowed, traced |
+| boot source, memory reader | `openat`, `fstat64`, `read`, `close` of four `/proc` files | allowed (b1's calls) |
+| `routerd.ClockSynced` | `adjtimex` | allowed, traced |
+| not used, refused: `statefile`'s `Chmod` and `Lchown` by name, datagram and message calls, socket options, `accept` without flags (Go falls back to it only on `ENOSYS`, which the 5.10 kernel does not answer for `accept4`) | | `EPERM` |
+
+**What the 13 calls give a compromised nmbd beyond finding 13 of b1** (for the security review): Unix sockets
+of any type (`SOCK_STREAM`, `SOCK_DGRAM`, `SOCK_SEQPACKET`), named, unnamed or abstract, so it can listen on and
+connect to any Unix socket the file modes let uid 372 reach (on this image: `ubus`'s socket is root-only; the
+abstract namespace is shared with every process of the router, there being no network namespace); it cannot
+send a descriptor or credentials (`sendmsg` and `recvmsg` stay refused), nor make any network, netlink or packet
+socket, so CAP_NET_RAW stays out of reach. `unshare(CLONE_FS)` and `fchdir` let one thread have another working
+folder, which changes nothing it may open. `lstat64` reads the type, owner, mode and size of any path it may
+search. `adjtimex` without a mode bit reads the clock state; with one it needs CAP_SYS_TIME, which is not held
+(the filter does not look at the mode: a later round could add a rule for "no mode bit" if the capability set
+ever grows). `umask` shapes only its own files' modes. `getsockopt`, `getsockname`, `getpeername`, `accept4`,
+`bind`, `listen`, `connect` work on sockets it could make.
+
+### U-B8, answered on the first run
+
+Under `qemu-mips-static`: `adjtimex` in read mode answers `TIME_OK` (the PC's own state, passed through); the
+uptime file and the boot id file are the PC's, passed through; `/proc/self/statm` and `/proc/self/status` are
+those of the QEMU process. `unshare(CLONE_FS)`, `fchdir`, `umask` and `SO_PEERCRED` behave as on the PC.
+
+### Requirement to test
+
+| Id | Where | Tests |
+| :--- | :--- | :--- |
+| B-R20 | `bootsrc.go` | `TestBootSourceReadsItsFiles`, `TestBootIDUnknownStaysUnknown`, `TestUptimeUnknownStaysUnknown`, `TestNewBootSourceIsLazy`, `TestReadBounded`; `TestClockSynced` (the sync reader); the real files: `router:seccomp-trace` |
+| B-R21 | `status.go`, `memory.go` | `TestStatusRecordGolden`, `TestStatusMembersAndNothingElse`, `TestStatusTouchedEveryTickPublishedEveryThird`, `TestMemoryFigures`, `TestRuntimeFigures`, `TestStatusWithUnknownBoot` |
+| B-R22 | `status.go`, `peers.go`, `sockops.go`, `cmd/nmbd` | `TestStatusVerbTable`, `TestStatusUIDTable`, `TestPeerTable`, `TestRouterPeers`, `TestOnlyTheTwoMarkers` (the socket, 0660); two real users (PC, namespace tier): `TestStatusPathWithTwoRealUsers` |
+| B-R23 | `statuscli.go` | `TestStatusNeverShowsAStaleRecordAsCurrent`, `TestStatusClientRefusals`, `TestStatusClientChecksTheSocketsUser`, `TestStatusClientIsReadOnly`, `TestStatusClientOnItsOwnClockAndScrubber`, `TestStatusStoppingThenNoAnswer`; the impostor with two real users: `TestStatusPathWithTwoRealUsers` |
+| B-R24 | `statusprint.go`, `cmd/nmbd/main.go` | `TestStatusPlainGolden`, `TestStatusRecordGolden`, `TestStatusExitCodeByState`, `TestStatusHostileAnswer`, `TestStatusRecordTextsAreCleaned`, `TestCleanerText`, `TestStatusOutputError`, `TestStatusClientPanic`, `FuzzStatusAnswer`, `FuzzCleaner`, `TestStatusOptionOnTheLine`, `TestOnlyTheClientWritesItsAnswer` |
+| B-R25 | `statuscli.go` (`Status`), `cmd/nmbd` (`startStatus`) | `TestStatusRefusesTheZeroProof`, `TestStartStatusRefusesWithoutFilter`, `TestEntryRefusesTheDaemonWithoutTheFilter`, `TestEntryHandsTheInstalledStateToTheStatus`, `TestStartDaemonIsRequireThenRun` (both bodies), `TestRealBinaryNeverStartsTheDaemonWithoutTheFilter` (rows for `--status`), `TestRealBinaryRefusalWithStalledStderr`; `router:init` with `qemu-user.refuse` (the shipped mips binary); self-test cases `user-init-status-*`; full build: `TestEntryRefusesTheDaemonInTheFullBuild` |
+| B-R26 | `docs/cli/nmbd.md` | `TestHelpMatchesReference`, `TestHelpNamesDaemon` (the changelog entry is the orchestrator's) |
+| B-R15 (rest) | `internal/sandbox`, `tools/router/seccomp.sh` | `router:seccomp-trace`, `router:seccomp-drift` (`check`, `runtime`, `justify`, `linked`); `TestExactRule` (both byte orders), `TestMipsStatusRules`, `TestMipsStatefileCallsAllowed`, `TestMipsFilter` (never-allowed list), `TestRealKernel` (amd64); `TestSocketModeWithoutChmodByPath`, `TestSocketOpsRefuseOtherChanges` |
+| B-R12 (the part b1 left) | `status.go` | `TestSocketRetriedEvery60s`, `TestWriteFailureIsDegraded` |
+| B-R11 with a boot id (finding 7) | `routerd.go` (`count`) | `TestStartIsCountedBeforeTheSlowStep`, `TestScrubberNotBuilt`, `TestStartKilledAtEveryPoint` |
+| B-R05, B-R06 with clients | `status.go`, `notices.go` | `TestHostileClientsCannotBlockTheLoopOrTheStop`, `TestStopWithHostileClientsInRealTime`, `TestServerPanicEndsTheDaemonWithTheFixedLine`, `TestNoticesAreCountedByKind`, `TestEveryLineIsItsOwnRecord` |
+| B-R14 | | `TestNoNetworkAndNoProcess` (now: `internal/ipc` only in the files of the status path), `TestMipsStatusRules` |
+
+**Finding 7, what the test shows and what it cannot.** `TestStartKilledAtEveryPoint` kills a start at every
+system call on its folder, after a clean run, and looks at the start after it. From the call after the first
+rename on (the count is then in place) the next start says `unknown` and counts an unclean run. A kill before
+that rename leaves both markers as they were, and the next start says `clean`: nothing on this machine remembers
+that start, as nothing remembers a start killed before it reached the folder at all. That window is the folder
+opened, checked and locked, the two old markers read, and one file of a few bytes written (the test holds it at
+32 calls at most); the scrubber, the sweep and everything slow come after it.
+
+### Size (B-R16)
+
+Measured on the PC, go1.27.4, `GOOS=linux GOARCH=mips GOMIPS=softfloat CGO_ENABLED=0 -tags router -trimpath
+-ldflags='-s -w'` (`router:size`):
+
+| | Stripped B | `xz -9e` B |
+| :--- | ---: | ---: |
+| `nmbd` after b1 (its second fix round) | 3,866,815 | 974,772 |
+| `nmbd` with the status path (`router:size` of the full run, commit `166286e`) | 4,325,567 | 1,077,300 |
+| old budget (b1) | 3,997,696 | 1,048,576 |
+| new budget (measured plus 10 %, rounded up to 64 KiB) | 4,784,128 | 1,245,184 |
+
+The status path costs 458,752 B stripped and about 102,000 B `xz` (`internal/ipc`, `internal/status`, the socket
+half of `net`, `runtime/metrics`); it passed the b1 budget on both figures, as the b1 notes expected. The `xz`
+figure moves by a few hundred bytes with the stamped revision (1,076,820 on the working tree before the commit,
+1,076,980 on the first commit). The brief predicted 3,997,887 / 1,007,596 for b1 and b2 together; the real
+figure is 8 % (stripped) and 7 % (`xz`) above that.
+
+**The image rule** (`ipktool imagesize`, which `tools/router/imagebuilder.sh` runs on every image; it is the hard
+limit and was not touched): no image was built in this round. On a synthetic TP-Link v1 header (`fw_length`
+0x7C0000; the squashfs of image c, 3,066,381 B, plus what `nmbd` grew by against the skeleton in `xz`; the
+largest squashfs offset that image c's 82 used blocks allow) `ipktool imagesize -overlay-min 1048576` passes: 33
+erase blocks free with the measured size, 30 with `nmbd` at its new budget. This is an estimate (squashfs
+compresses in blocks, not as one `xz` stream); the measurement is the next ImageBuilder run. The RAM cost of a
+4.3 MB text on a 32 MiB device is not known (guest: b3; device: RT-1043f).
+
+`router:deps`: three packages more only in the router build (`nmb/internal/ipc`, `nmb/internal/status`,
+`runtime/metrics`; 72 in all), listed in `router-only-deps.txt`. The reviewed list of `unsafe` and `reflect`
+imports is unchanged.
+
+### What ran where
+
+| What | Where | Result |
+| :--- | :--- | :--- |
+| unit tests of `internal/routerd`, `cmd/nmbd` (both tags), `internal/sandbox` (both tags), `tools/router/daemonprobe` | PC amd64, `-race` | pass: 123 (one more not run: the namespace-tier test), 36 and 27, 18 and 18, 5; no failure |
+| the tests of the `nmbprobe` build (`daemonprobe`, `internal/routerd`) | PC amd64, `-race` | 8 pass |
+| `TestStatusPathWithTwoRealUsers` | PC amd64, namespace tier (`NMB_TESTBED_TIERS=netns`): user, network and mount namespaces of its own, the bed's uid 0 and uid 1; also in box mode | pass |
+| the same four packages for linux/mips soft-float, `-tags router` | `qemu-mips-static`, user mode | pass: 123 (the namespace-tier test not run there), 36, 25, 5. `internal/routerd` takes 172 s there on a quiet PC and 360 s on a loaded one |
+| every package of the tree (`router:test` of `tools/router/build.sh --rootfs`, commit `166286e`) | `qemu-mips-static`, user mode | 54 ok lines (52 packages and the two of the `nmbprobe` build), no failure, 805 s |
+| `router:deps`, `router:build`, `router:size`, `router:seccomp-trace`, `router:seccomp-drift`, `router:rootfs`, `router:ipk`, `router:probes`, `router:docs`, `router:recipe`, `router:nokey`, `router:version`, `router:opkg`, `router:user`, `router:init` (the same run) | PC, `qemu-mips-static`, the 22.03.7 rootfs | all ok |
+| `router:hotplug`, `router:login` (the same run) | | **not finished**: stopped by the implementer after 50 minutes in the hotplug self-test, which had printed PASS lines only. Both are RT-1043a3-3's, and nothing they run was changed here |
+| the shipped mips `nmbd` with `--status` and with `--status --json` | `qemu-mips-static` with the rootfs (`router:init`, `qemu-user.refuse`) | **refuses**, exit code 1, the exact line: the positive test |
+| the daemon serving and the status client asking, on mips | `daemonprobe --status` under `qemu-mips-static -strace`; the filter is **not** installed there | the client prints `daemon: ok`, `starts: 3`, `last_restart: clean`; the socket has mode 660; clean stop |
+| `tools/router/qemu-selftest.sh` | PC, fakes only | 111 cases passed (four new) |
+| `FuzzStatusAnswer`, `FuzzCleaner`, `FuzzRun` (`cmd/nmbd`) | PC, by hand | 40 s, 29,143 inputs; 45 s, 34,015 inputs; 15 s, 15,574 inputs; no finding. Most mutations of a record are refused by the strict decoder, so `FuzzStatusAnswer` reaches the printer mainly through its seeds; `FuzzCleaner` feeds the printer's own two readers directly |
+| the new tests eight times over, `TestSocketRetriedEvery60s` sixty times | PC amd64, `-race` | pass (after the fix of a race in the test itself: it asked for the record before the tick that made the socket had published it) |
+| `tools/analyse.sh` | PC | all 12 steps ok |
+
+**Never run:** the daemon or the status client with the filter installed (no mips kernel has seen this filter;
+the amd64 kernel test covers the mechanism and the two argument rules, with a test filter, not the mips list);
+`nmbd --status` as root against a daemon of uid 372 (the namespace tier stands in with uid 0 and uid 1 of a user
+namespace); procd, ujail, the real `/tmp/nmb`; any guest step of brief section 9; anything on the device.
+
+**Only the guest (b3) can show:** that `unshare(CLONE_FS)`, `fchdir`, `umask`, `socket(AF_UNIX)`, `bind`,
+`listen`, `lstat64`, `accept4`, `connect`, `getsockopt(SO_PEERCRED)`, `getsockname`, `getpeername` and `adjtimex`
+work under the filter on the 5.10 mips kernel, on every thread, in the jail (U-B2: `system:status`); that the
+two argument rules read the right word on a real big-endian kernel; that `/proc/sys/kernel/random/boot_id`,
+`/proc/uptime`, `/proc/self/statm` and `/proc/self/status` can be read inside the jail (if not: no boot stamp,
+`daemon: unknown`, `reason: boot_unknown`, and the step fails); that root in the console reaches the socket of
+uid 372 and passes `SO_PEERCRED`; that a root process can install the filter (`--status` in the ssh session);
+RSS and `VmData` with the status path. **Only the device can show:** how long building the scrubber takes on the
+400 MHz CPU, at each start and at each `nmbd --status` (it is built once per call, after the answer is in);
+whether busybox `ntpd` clears the kernel's unsynchronised flag (U-B5); the rest of brief section 9's last
+paragraph.
+
+### Planted faults, each seen caught once
+
+On the PC (amd64) unless named. "mips": the test binary under `qemu-mips-static`. "two users": the namespace tier.
+
+| Requirement | Fault | Caught by |
+| :--- | :--- | :--- |
+| B-R20 | a zero boot time when the uptime file is missing; a zero boot id when its file is missing | `TestUptimeUnknownStaysUnknown`; `TestBootIDUnknownStaysUnknown` |
+| B-R21 | a member `host` added to `details`; `max_age_ms` 30,000; the record published on every tick | `TestStatusMembersAndNothingElse`, `TestStatusRecordGolden`, `TestStatusPlainGolden`; `TestStatusRecordGolden`, `TestStatusTouchedEveryTickPublishedEveryThird`; the same |
+| B-R22 | a resolver that answers every uid; `status.watch` served; a third row in the profile's table | `TestStatusUIDTable`, `TestPeerTable`, two users; `TestStatusVerbTable`; `TestRouterPeers`, `TestRouterdNamesAreTheReviewedOnes` |
+| B-R22, B-R15 | the socket made with the process's own mask (no `umask` call); the socket readable by others | `TestSocketModeWithoutChmodByPath`, `TestOnlyTheTwoMarkers`, `TestSocketOpsBindSetsAndRestoresTheMask`; two users |
+| B-R23 | the record printed without the judgement; the folder's mode not checked by the client; the client expecting uid 0 instead of the folder's owner; (`internal/ipc`, restored) the server's uid not compared | `TestStatusNeverShowsAStaleRecordAsCurrent`; `TestStatusClientRefusals`; two users; two users (the impostor read the client's request) |
+| B-R24 | what is not printable passed through; the scrubber skipped; no bound on a value; exit code 0 for a degraded daemon; `--json` without `--status` accepted; `--status` with `--help` accepted; `--json` not handed on | `TestStatusHostileAnswer`, `TestCleanerText`, `FuzzStatusAnswer` (its seeds), `TestStatusRecordTextsAreCleaned`; `TestStatusExitCodeByState`, `TestWriteFailureIsDegraded`; `TestStatusOptionOnTheLine`, `TestEntryHandsTheInstalledStateToTheStatus` |
+| B-R25 | `Status` without its check; the refusal of `--status` on stdout; an environment switch in `startStatus`; `entry` handing the status a constant state; the full build answering `--status` | `TestStatusRefusesTheZeroProof`; `TestStartStatusRefusesWithoutFilter`, `TestStartDaemonIsRequireThenRun`, `TestRealBinaryNeverStartsTheDaemonWithoutTheFilter`; `TestEveryEnvironmentNameIsListed`, `TestEveryUseOfTheProcessIsListed`; `TestMainAndEntryAreExactlyTheHandOff`; `TestEntryRefusesTheDaemonInTheFullBuild` |
+| B-R25 | fake `nmbd` whose status client runs under QEMU user mode, with and without `--json` | self-test cases `user-init-status-runs-fails`, `user-init-status-json-runs-fails` |
+| B-R26 | the option taken out of the reference | `TestHelpMatchesReference` (it also failed by itself before the reference was written) |
+| B-R15 | the low word read at the little-endian offset on big-endian; `exactRule` letting one more bit through; `exactRule` needing nothing | `TestExactRule`, `TestArgLow`, `TestCloneRule`; `TestExactRule`, `TestRealKernel` |
+| B-R15 | (mips) `unshare` unfiltered; `socket` unfiltered; the socket rule on the type argument | `TestMipsStatusRules` |
+| B-R15 | (amd64 kernel) the test filter without the `unshare` rule; without the `socket` rule | `TestRealKernel` (`unshare(CLONE_NEWUSER)` worked; `socket(AF_INET)` worked) |
+| B-R15 | the socket's `Ops` not wrapped (statefile's chmod by name); the mask not put back | `TestSocketModeWithoutChmodByPath`; `TestSocketOpsBindSetsAndRestoresTheMask` (the first form of the test looked at the process's mask only and missed it: the thread's file-system state is its own) |
+| B-R15 | `lstat64` deleted from the allow list; `umask` deleted without regenerating; `fchmodat` added to it; the reviewed line of `setsockopt` taken out of `linked_refused_linux_mips.txt` | `seccompgen check` ("traced call ... would be denied"; "stale ... entry fchmodat: not traced"), with `fchmodat` also `TestMipsFilter` and `TestMipsStatefileCallsAllowed` (mips); `seccompgen linked` |
+| B-R25 | the runner without the rows of `qemu-user.refuse` that are not the init script's | the four self-test cases `user-init-status-*` fail |
+| B-R12 | the socket tried again on every tick; never tried again; the retry on the wall clock; a panic when the socket cannot be made; a write failure not shown as degraded | `TestSocketRetriedEvery60s`; `TestWriteFailureIsDegraded` |
+| B-R11 (finding 7) | the start counted after the scrubber is built; four sweeps before the count | `TestStartIsCountedBeforeTheSlowStep`, `TestScrubberNotBuilt`; `TestStartKilledAtEveryPoint` (the window grew) |
+| B-R05, B-R06 | one line per refused frame; the stop waiting for the server without its bound; a handler's panic not guarded; the loop ignoring a broken status path | `TestHostileClientsCannotBlockTheLoopOrTheStop`, `TestNoticesAreCountedByKind`; `TestStopWithHostileClientsInRealTime`; `TestServerPanicEndsTheDaemonWithTheFixedLine` |
+
+Found by the tests or the tools on the way, not planted: the race detector saw the trace helper's daemon and
+client write one `bytes.Buffer` from two goroutines (the helper's stdout is now behind a lock; `nmbd` has no such
+path); `strictjson` refuses a `details` object with a name given twice or a number outside JSON's whole
+numbers, so such an answer is `invalid` before the printer sees it; the scrubber answers a control character
+with a three-byte replacement character, so the printer replaces by character, not by byte.
+
+### Not done in b2, and why
+
+- **`CHANGELOG.md`, `WORK_STATUS.md`, the file register** (B-R26 names the changelog): the orchestrator's. The
+  entry must say "QEMU only, not run on the router", as the command reference does.
+- **Guest steps, `data=` limit, brief RT-1043 row b, the pre-flash table** (B-R30 to B-R44): b3.
+- **A hermeticcheck entry** (brief 13, B-6): not needed (decision 14).
+- **The owner check and the peer check of the client cannot be told apart from outside** when the socket's
+  owner and its server are the same wrong user (`TestStatusClientChecksTheSocketsUser`, and the first half of
+  the two-user test): both answer `refused peer_mismatch`. The peer check alone is shown by the impostor of the
+  two-user test (a socket owned by the expected user, served by another); the owner check alone (a socket of
+  another owner served by the expected user) needs a socket handed from one user to another and is
+  `internal/ipc`'s own test (`TestClientChecksTheServersUser`).
+- **`uptime_s` every 5 s**: the brief publishes figures every third tick (decision 8).
+- **A rule for `adjtimex` "no mode bit"**: not needed while CAP_SYS_TIME is not held; noted for the security review.
+
+### Tests of b1 that changed, and why
+
+| Test | Change |
+| :--- | :--- |
+| `TestStartGoldenLinesAndMarkers`, `TestIgnoredSignals`, `TestPanicIsOneScrubbedLineAndExit70`, `TestClosedStdoutDoesNotEndTheDaemon`, `TestHeapFlatAndLimitsUntouched` | a start writes a third line (`status_listen_ok`) |
+| `TestOnlyTheTwoMarkers`, `TestEveryNameIsBelowTheRunFolder` (`allowedName`), `TestThousandStartsDoNotGrow`, `TestWriteFailuresDegradeWithoutALoop` | the folder holds `ctl.sock` too (and, for a moment, its temporary name) |
+| `TestMissingDependencyRefused` | no clock is no missing dependency any more (decision 6); no stdout, no stop channel and no pid are |
+| `TestThousandStartsDoNotGrow` | a start costs more with the socket (a thread, a socket, a server): a thousand of them take 64 s under `qemu-mips-static` on a loaded PC, past the 60 s that one wait of the test bed may last. The runs no longer wait for a line (`quickRun`: the stop signal is in the channel before the start) and the test has its own hang limit. It was seen failing for that reason once, under load, before the change |
+| `TestNoNetworkAndNoProcess` | `internal/ipc` may be imported, by the four files of the status path only; `net` and `os/exec` by none |
+| `TestTheBodyIsReachedThroughRunOnly`, `TestRunChecksTheProofFirst` | the exported functions now include `Status`, `StatusUnfiltered`, `NewBootSource`, `ClockSynced`, `ReadMemory`; `Run` also notes the default action its check saw |
+| `cmd/nmbd`: `TestStartDaemonIsRequireThenRun`, `TestSandboxNamesAreTheReviewedOnes`, `TestRouterdNamesAreTheReviewedOnes`, `TestEveryFlagIsListed`, `TestMainAndEntryAreExactlyTheHandOff`, `TestProductFilesAreTheReviewedOnes`, `TestRealBinaryNeverStartsTheDaemonWithoutTheFilter`, `TestRealBinaryRefusalWithStalledStderr`, `TestHelpNamesDaemon` | `startStatus` beside `startDaemon` (`sandbox.Require` named twice, both bodies pinned), the flags `status` and `json`, the status closure in `entry`, `runtime/debug` in the router profile's imports, rows for `--status` in the table of the real program |
+| `internal/sandbox`: `neverAllowed`, `TestMipsStatefileCallsAllowed`, `TestRealKernel` | the 13 names left the never-allowed list and entered the reviewed list; the kernel test's filter has the two new rules |
+
+A rule of the test bed met on the way: `tier.RealDeadline(t, d)` fails the test when the *test* still runs `d`
+after the call, not when one wait lasts `d`. A test of this package that calls `waitCount`, `eventually` or the
+status client must therefore end within 60 s of its first such call, also under `qemu-mips-static` on a loaded
+PC. The slowest of the new tests there: `TestHostileClientsCannotBlockTheLoopOrTheStop` 4.6 s,
+`TestStatusMembersAndNothingElse` 4.8 s, `TestStartKilledAtEveryPoint` 6.5 s (it waits for no line).
