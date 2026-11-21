@@ -16,7 +16,8 @@
 #                 appears after mkdir, are refused too;
 #                 the script's text has no loop, sleep, wait or network call;
 #                 the recorded nmbd arguments are run against --bin: an argument listed in
-#                 qemu-user.refuse must be refused with exactly the listed exit code and line
+#                 qemu-user.refuse must be refused with exactly the listed exit code and line,
+#                 and so must every other row of that list (nmbd --status, RT-1043b2)
 #                 (nmbd --daemon never runs without its seccomp filter, which QEMU user mode
 #                 cannot install; package RT-1043b1), any other refusal fails
 #                 unless every argument is listed in qemu-user.xfail (then "not run/expected");
@@ -397,6 +398,21 @@ init_args_accepted() {
 	echo "nmbd accepts the recorded arguments: ${args[*]} (rc $rc)"
 }
 
+# init_other_refusals GOT: every row of qemu-user.refuse that is not the recorded command line
+# (RT-1043b2, B-R25: nmbd --status, with and without --json) is run as its own command line;
+# the shipped nmbd must refuse each exactly as listed.
+init_other_refusals() {
+	local recorded arg rc line bad=0
+	local -a words
+	recorded=$(grep -m1 '^procd_set_param command ' <<<"$1" | cut -d' ' -f4-)
+	while IFS=$'\t' read -r arg rc line; do
+		case "$arg" in '' | '#'* | "$recorded") continue ;; esac
+		read -r -a words <<<"$arg"
+		init_args_refused "$rc"$'\t'"$line" "${words[@]}" || bad=1
+	done <"$REFUSE"
+	return "$bad"
+}
+
 # make_etc NAME PASSWD_EXTRA GROUP_EXTRA: a fixture folder: the rootfs's passwd and group (or a
 # root line when the rootfs has none) plus the given lines.
 make_etc() {
@@ -458,6 +474,7 @@ step_init() {
 	init_recheck || bad=1
 	init_text_plain || bad=1
 	init_args_accepted "$got" || bad=1
+	init_other_refusals "$got" || bad=1
 	return "$bad"
 }
 

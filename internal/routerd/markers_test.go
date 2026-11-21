@@ -173,8 +173,8 @@ func (r *recOps) leaveTemp(on bool) {
 }
 
 // B-R10 (KF-0250, KF-0258): after 1,000 starts, half of them cut short and every tenth leaving
-// its temporary files behind, the folder holds the two markers and at most the temporary files
-// of the last start, together at most 8 KiB: nothing grows with restarts.
+// its temporary files behind, the folder holds the two markers, the control socket and at most
+// the temporary files of the last start, together at most 8 KiB: nothing grows with restarts.
 func TestThousandStartsDoNotGrow(t *testing.T) {
 	const runs, maxBytes = 1000, 8 << 10
 	b := newBed(t)
@@ -191,7 +191,7 @@ func TestThousandStartsDoNotGrow(t *testing.T) {
 		}
 		b.out.reset()
 		if i%50 == 49 || i == runs-1 {
-			worst = max(worst, b.folderBytes(4))
+			worst = max(worst, b.folderBytes(5))
 		}
 	}
 	if worst > maxBytes {
@@ -199,7 +199,7 @@ func TestThousandStartsDoNotGrow(t *testing.T) {
 	}
 	rec.leaveTemp(false)
 	b.runOnce()
-	if n := b.folderBytes(2); n > 2*markerMaxBytes {
+	if n := b.folderBytes(3); n > 2*markerMaxBytes {
 		t.Fatalf("%d bytes after a start that could sweep", n)
 	}
 	// The starts whose starts.json could not be replaced (every tenth) are not counted: the
@@ -272,7 +272,8 @@ func writeFailureCase(t *testing.T, call string, errno syscall.Errno) {
 	if got := values(t, lineOf(t, b.lines(), "component_stop"))["write_failures"]; got != float64(3) {
 		t.Errorf("%s: write_failures %v", name, got)
 	}
-	if n := b.folderBytes(0); n != 0 {
+	// One entry may be there: the control socket, which is no marker and has no bytes.
+	if n := b.folderBytes(1); n != 0 {
 		t.Errorf("%s: %d bytes left by failed writes", name, n)
 	}
 }

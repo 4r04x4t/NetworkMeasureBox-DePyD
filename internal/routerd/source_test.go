@@ -223,10 +223,14 @@ func isSinkSel(e ast.Expr) bool {
 	return ok && sel.Sel.Name == "sink"
 }
 
-// forbiddenImport: packages the daemon body must not link by itself.
+// forbiddenImport: packages no file of this package may import: the network and other programs.
 func forbiddenImport(path string) bool {
-	return path == "net" || strings.HasPrefix(path, "net/") || path == "os/exec" || path == "nmb/internal/ipc"
+	return path == "net" || strings.HasPrefix(path, "net/") || path == "os/exec"
 }
+
+// ipcFiles are the files of the status path (RT-1043b2), the only ones that may import
+// internal/ipc: the server on the control socket, its notices, the socket's mode, the client.
+var ipcFiles = map[string]bool{"status.go": true, "notices.go": true, "sockops.go": true, "statuscli.go": true}
 
 // forbiddenCall: a socket, process or namespace call of package syscall or os.
 func forbiddenCall(n ast.Node) string {
@@ -238,20 +242,74 @@ func forbiddenCall(n ast.Node) string {
 	return ""
 }
 
-// B-R14, brief 3.1 point 5: the daemon body opens no network socket and starts no process: it
-// imports neither net nor os/exec, and names no socket or process call of package syscall.
+// B-R14, brief 3.1 point 5: the daemon opens no network socket and starts no process: no file
+// imports net or os/exec or names a socket, process or namespace call of package syscall. Its
+// one socket is the Unix control socket, made and reached by internal/ipc through the checked
+// folder handle, and only the files of the status path import that package. That no other
+// kind of socket can be made is the filter's rule (socket with AF_UNIX only:
+// TestMipsStatusRules in internal/sandbox).
 func TestNoNetworkAndNoProcess(t *testing.T) {
+	importers := map[string]bool{}
 	for name, f := range productFiles(t) {
-		for _, im := range f.Imports {
-			if path, _ := strconv.Unquote(im.Path.Value); forbiddenImport(path) {
-				t.Errorf("%s imports %s", name, path)
-			}
-		}
+		checkImports(t, name, f, importers)
 		ast.Inspect(f, func(n ast.Node) bool {
 			if call := forbiddenCall(n); call != "" {
 				t.Errorf("%s names %s", name, call)
 			}
 			return true
 		})
+	}
+	if len(importers) != len(ipcFiles) {
+		t.Errorf("internal/ipc is imported by %v, the reviewed files are %v", importers, ipcFiles)
+	}
+}
+
+// checkImports refuses a forbidden import of one file and notes who imports internal/ipc.
+func checkImports(t *testing.T, name string, f *ast.File, importers map[string]bool) {
+	t.Helper()
+	for _, im := range f.Imports {
+		path, _ := strconv.Unquote(im.Path.Value)
+		if forbiddenImport(path) {
+			t.Errorf("%s imports %s", name, path)
+		}
+		if path != "nmb/internal/ipc" {
+			continue
+		}
+		importers[name] = true
+		if !ipcFiles[name] {
+			t.Errorf("%s imports nmb/internal/ipc; only the files of the status path may", name)
+		}
+	}
+}
+
+// clientFile is the one file that writes the answer of "nmbd --status".
+const clientFile = "statuscli.go"
+
+// B-R06 (KF-0254: the CLI writes no log), B-R24: the status client writes its answer through
+// the Out of its own StatusDeps, in one place, and nothing else of the package names that
+// writer; it never names the daemon's Stdout. So the daemon's log has one writer (the test
+// above), and the client's answer has one too.
+func TestOnlyTheClientWritesItsAnswer(t *testing.T) {
+	writes := 0
+	for name, f := range productFiles(t) {
+		ast.Inspect(f, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if sel.Sel.Name == "Out" && name != clientFile {
+				t.Errorf("%s names the client's output", name)
+			}
+			if sel.Sel.Name == "Stdout" && name == clientFile {
+				t.Errorf("%s names the daemon's stdout", name)
+			}
+			if inner, ok := sel.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "Write" && inner.Sel.Name == "Out" {
+				writes++
+			}
+			return true
+		})
+	}
+	if writes != 1 {
+		t.Fatalf("the client's output is written in %d places, want 1", writes)
 	}
 }

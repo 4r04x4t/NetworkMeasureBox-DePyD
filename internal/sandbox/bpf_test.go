@@ -185,6 +185,55 @@ func TestCloneRule(t *testing.T) {
 	}
 }
 
+// B-R15 (RT-1043b2, brief RT-1043b 5.4 and 5.3): a rule for one exact value of an argument, as
+// the router's filter has for unshare (exactly CLONE_FS) and socket (the domain AF_UNIX),
+// interpreted in the big-endian layout of the router (the low half of the argument at 16+4)
+// and in the little-endian one (at 16). With the offset of the other byte order the rule
+// would read the argument's empty upper half and refuse the one allowed form.
+func TestExactRule(t *testing.T) {
+	const nrSocket, nrUnshare, cloneFS, afUnix = 4183, 4303, 0x200, 1
+	for _, arch := range []uint32{archMips, archMipsel} {
+		prog := mustBuild(t, spec{arch: arch, allow: []uint32{4003, nrSocket, nrUnshare},
+			rules: []flagRule{exactRule(nrUnshare, 0, cloneFS), exactRule(nrSocket, 0, afUnix)}, known: []numRange{{4000, 4440}}})
+		ask := func(nr uint32, arg0 uint64) uint32 {
+			ones := ^uint64(0)
+			return run(t, prog, call{arch: arch, nr: nr, args: [seccompArgs]uint64{arg0, ones, ones, ones, ones, ones}})
+		}
+		for _, c := range []struct {
+			nr   uint32
+			arg  uint64
+			want uint32
+		}{
+			{nrUnshare, cloneFS, seccompRetAllow},
+			{nrUnshare, 0, retEPERM},
+			{nrUnshare, 0x10000000, retEPERM},           // CLONE_NEWUSER
+			{nrUnshare, cloneFS | 0x10000000, retEPERM}, // with the allowed flag beside it
+			{nrUnshare, cloneFS | 0x40000000, retEPERM}, // CLONE_NEWNET
+			{nrUnshare, cloneFS | 0x400, retEPERM},      // CLONE_FILES
+			{nrUnshare, cloneFS | 1, retEPERM},
+			{nrUnshare, cloneFS << 32, retEPERM}, // the value in the upper half only
+			{nrUnshare, 0xffffffff, retEPERM},
+			{nrSocket, afUnix, seccompRetAllow},
+			{nrSocket, 0, retEPERM},
+			{nrSocket, 2, retEPERM},  // AF_INET
+			{nrSocket, 10, retEPERM}, // AF_INET6
+			{nrSocket, 16, retEPERM}, // AF_NETLINK
+			{nrSocket, 17, retEPERM}, // AF_PACKET
+			{nrSocket, 3, retEPERM},  // the allowed bit and one more
+			{nrSocket, afUnix << 32, retEPERM},
+			{4003, 2, seccompRetAllow}, // read is not ruled, whatever its first argument is
+		} {
+			if got := ask(c.nr, c.arg); got != c.want {
+				t.Errorf("arch %#x call %d with first argument %#x: %#x, want %#x", arch, c.nr, c.arg, got, c.want)
+			}
+		}
+	}
+	// What the rule is made of: every other bit denied, every bit of the value needed.
+	if r := exactRule(7, 2, 0x200); r != (flagRule{nr: 7, arg: 2, deny: 0xfffffdff, need: 0x200}) {
+		t.Fatalf("exactRule: %+v", r)
+	}
+}
+
 // A rule without need bits only refuses: the fork is then allowed (what the filter did before
 // the second round), so the EPERM above comes from the need bits and from nothing else.
 func TestRuleWithoutNeed(t *testing.T) {

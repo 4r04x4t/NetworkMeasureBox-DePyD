@@ -29,26 +29,25 @@ func TestFullProfileRefusesDaemon(t *testing.T) {
 	for _, state := range allStates() {
 		var out, errOut bytes.Buffer
 		daemon := func(stdout, stderr io.Writer) int { return startDaemon(state, stdout, stderr) }
-		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon)
+		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon, noStatus)
 		if code != exitUsage || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "nmbd: --daemon is not available in this build\n") {
 			t.Errorf("state %s: exit %d, stdout %q, stderr %q", state.State(), code, out.String(), errOut.String())
 		}
 	}
 }
 
-// B-R04 through the whole program: entry with the full profile's own startDaemon refuses
-// --daemon with exit code 2 whatever install returned and whatever the environment answers.
+// B-R04 through the whole program: entry with the full profile's own startDaemon and
+// startStatus refuses --daemon and --status with exit code 2 whatever install returned and
+// whatever the environment answers (the full build has no router daemon to ask).
 func TestEntryRefusesTheDaemonInTheFullBuild(t *testing.T) {
-	for _, state := range allStates() {
-		for _, env := range envTable() {
-			rec := &recSystem{state: state, env: env}
-			sys := rec.system()
-			sys.daemon = startDaemon
-			var out, errOut bytes.Buffer
-			code := entry(sys, []string{"--daemon"}, &out, &errOut)
-			if code != exitUsage || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "nmbd: --daemon is not available in this build\n") {
-				t.Errorf("env %v: exit %d, stdout %q, stderr %q", env, code, out.String(), errOut.String())
-			}
+	for _, c := range refusalCases() {
+		rec := &recSystem{state: c.state, env: c.env}
+		sys := rec.system()
+		sys.daemon, sys.status = startDaemon, startStatus
+		var out, errOut bytes.Buffer
+		code := entry(sys, c.args, &out, &errOut)
+		if code != exitUsage || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "nmbd: "+c.args[0]+" is not available in this build\n") {
+			t.Errorf("%q, env %v: exit %d, stdout %q, stderr %q", c.args, c.env, code, out.String(), errOut.String())
 		}
 	}
 }

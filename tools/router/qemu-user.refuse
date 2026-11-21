@@ -4,4 +4,10 @@
 # Format: ARG<TAB>EXIT CODE<TAB>THE ONE OUTPUT LINE. user:init runs the recorded command line and
 # passes only if the exit code is the listed one and the whole output is the listed line. A
 # binary that starts the daemon here, exits with another code or prints anything else fails.
+# RT-1043b2 (B-R25): the rows that are not the init script's command line are run too, each
+# as its own command line (ARG may be several words): nmbd --status must refuse in the same
+# way, with and without --json. A binary whose status client runs here (it would print
+# "daemon: unknown" or a JSON object) fails.
 --daemon	1	nmbd: sandbox unsupported: seccomp filter not installed; refusing to start
+--status	1	nmbd: sandbox unsupported: seccomp filter not installed; refusing to start
+--status --json	1	nmbd: sandbox unsupported: seccomp filter not installed; refusing to start

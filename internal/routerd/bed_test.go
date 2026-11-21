@@ -80,8 +80,8 @@ func (b *bed) waitCount(text string, n int) {
 	}
 }
 
-// lastStartLine is in the last line of every start.
-const lastStartLine = `"event":"sandbox_state"`
+// lastStartLine is in the last line of every start: the status socket was made, or was not.
+const lastStartLine = `"event":"status_listen_`
 
 func (s *syncBuf) reset() {
 	s.mu.Lock()
@@ -201,7 +201,14 @@ func (b *bed) deps() Deps {
 		c = b.clock
 	}
 	return Deps{Clock: c, Folder: b.folder(), Stdout: b.out, Stderr: b.errOut, Stop: b.stopc, Signals: b.sig,
-		Pid: testPid, sandbox: "installed", Scrubber: b.scrub}
+		Pid: testPid, sandbox: "installed", seccompDefault: "errno", Scrubber: b.scrub,
+		Profile: "router", Peers: PeerTable{b.uid: RootComponent}, Memory: fixedMemory}
+}
+
+// fixedMemory is the memory reader of the tests: fixed figures, never the machine's.
+func fixedMemory() Memory {
+	return Memory{rssKB: known(4321), vmDataKB: known(9876), goSysKB: known(3456), goHeapKB: known(789),
+		maxProcs: known(1), memLimitB: known(5 << 20), gcPercent: known(50)}
 }
 
 // start runs the daemon on its own goroutine and waits until it is in its loop (its ticker is
@@ -353,3 +360,6 @@ func sizeOf(info os.FileInfo) string {
 
 // bootOf is the 8-digit boot id of the fake clock's n-th reserved boot.
 func bootOf(n uint32) string { return reserved.BootID(n)[:bootIDLen] }
+
+// reservedBootID is that boot's whole id, as the kernel's file holds it.
+func reservedBootID(n uint32) string { return reserved.BootID(n) }

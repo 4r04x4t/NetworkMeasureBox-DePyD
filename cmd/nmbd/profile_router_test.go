@@ -111,9 +111,25 @@ func TestStartDaemonRefusesWithoutFilter(t *testing.T) {
 	for _, state := range allStates() {
 		var out, errOut bytes.Buffer
 		daemon := func(stdout, stderr io.Writer) int { return startDaemon(state, stdout, stderr) }
-		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon)
+		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon, noStatus)
 		if code != exitFailure || out.Len() != 0 || errOut.String() != refusalLine("disabled") {
 			t.Errorf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+		}
+	}
+}
+
+// B-R25: startStatus without the filter is the same one line and exit code 1, with and
+// without --json: nothing on stdout (no "daemon:" line, no JSON object), so the client, which
+// would open the run folder and the socket, is not reached.
+func TestStartStatusRefusesWithoutFilter(t *testing.T) {
+	for _, state := range allStates() {
+		for _, args := range [][]string{{"--status"}, {"--status", "--json"}} {
+			var out, errOut bytes.Buffer
+			status := func(asJSON bool, stdout, stderr io.Writer) int { return startStatus(state, asJSON, stdout, stderr) }
+			code := run(args, &out, &errOut, fakeInfo, noDaemon, status)
+			if code != exitFailure || out.Len() != 0 || errOut.String() != refusalLine("disabled") {
+				t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, out.String(), errOut.String())
+			}
 		}
 	}
 }
@@ -126,24 +142,53 @@ func TestRouterFolderRules(t *testing.T) {
 	}
 }
 
-// B-R02, B-R03 through the whole program (verifier finding 2; second check finding 1): entry
-// with the router profile's own startDaemon and an install that did not install the filter
-// writes the exact refusal line to stderr, nothing to stdout, and returns 1, whatever the
-// environment answers for whatever name (envTable: the switches a bypass would read, and
-// valid and invalid values of the profile's own three variables, whose warnings come before
-// the line).
+// B-R22, brief RT-1043b 3.5: the uid table of the control socket has two rows and no more: the
+// daemon's user 372 hosts nmbd, root hosts priv. Every other uid hosts nothing.
+func TestRouterPeers(t *testing.T) {
+	peers := routerPeers()
+	if len(peers) != 2 || peers[372] != "nmbd" || peers[0] != "priv" {
+		t.Fatalf("uid table %v, want 372: nmbd and 0: priv", peers)
+	}
+	for _, uid := range []uint32{1, 371, 373, 1000, 65534, 1<<32 - 1} {
+		if comps, err := peers.ComponentOf(uid); err == nil || len(comps) != 0 {
+			t.Errorf("uid %d hosts %v", uid, comps)
+		}
+	}
+	for uid, want := range map[uint32]string{372: "nmbd", 0: "priv"} {
+		if comps, err := peers.ComponentOf(uid); err != nil || len(comps) != 1 || comps[0] != want {
+			t.Errorf("uid %d: %v, %v; want %s", uid, comps, err, want)
+		}
+	}
+}
+
+// The status client is wired to the daemon's own folder and boot source, and --json reaches it.
+func TestStatusDepsAreTheDaemonsFolder(t *testing.T) {
+	var out, errOut bytes.Buffer
+	d := statusDeps(true, &out, &errOut)
+	if d.Folder != routerFolder() || !d.JSON || d.Out != &out || d.Stderr != &errOut || d.Boot == nil || d.Clock != nil {
+		t.Fatalf("status deps: %+v", d)
+	}
+	if statusDeps(false, &out, &errOut).JSON {
+		t.Fatal("JSON set without --json")
+	}
+}
+
+// B-R02, B-R03, B-R25 through the whole program (verifier finding 2; second check finding 1):
+// entry with the router profile's own startDaemon and startStatus and an install that did not
+// install the filter writes the exact refusal line to stderr, nothing to stdout, and returns
+// 1, for --daemon, --status and --status --json, whatever the environment answers for
+// whatever name (envTable: the switches a bypass would read, and valid and invalid values of
+// the profile's own three variables, whose warnings come before the line).
 func TestEntryRefusesTheDaemonWithoutTheFilter(t *testing.T) {
-	for _, state := range allStates() {
-		for _, env := range envTable() {
-			rec := &recSystem{state: state, env: env}
-			sys := rec.system()
-			sys.daemon = startDaemon
-			var out, errOut bytes.Buffer
-			code := entry(sys, []string{"--daemon"}, &out, &errOut)
-			if code != exitFailure || out.Len() != 0 || !strings.HasSuffix(errOut.String(), refusalLine("disabled")) ||
-				onlyWarnings(strings.TrimSuffix(errOut.String(), refusalLine("disabled"))) != "" {
-				t.Errorf("env %v: exit %d, stdout %q, stderr %q", env, code, out.String(), errOut.String())
-			}
+	for _, c := range refusalCases() {
+		rec := &recSystem{state: c.state, env: c.env}
+		sys := rec.system()
+		sys.daemon, sys.status = startDaemon, startStatus
+		var out, errOut bytes.Buffer
+		code := entry(sys, c.args, &out, &errOut)
+		if code != exitFailure || out.Len() != 0 || !strings.HasSuffix(errOut.String(), refusalLine("disabled")) ||
+			onlyWarnings(strings.TrimSuffix(errOut.String(), refusalLine("disabled"))) != "" {
+			t.Errorf("%q, env %v: exit %d, stdout %q, stderr %q", c.args, c.env, code, out.String(), errOut.String())
 		}
 	}
 }
@@ -168,8 +213,8 @@ type realRow struct {
 	want string // "refused", "usage", "help" or "version"
 }
 
-// realRows: every documented option and unknown ones, alone and with --daemon, in an empty
-// environment; and --daemon in every environment of envTable.
+// realRows: every documented option and unknown ones, alone, with --daemon and with --status,
+// in an empty environment; and --daemon and --status in every environment of envTable.
 func realRows() []realRow {
 	var rows []realRow
 	for _, env := range envTable() {
@@ -178,7 +223,7 @@ func realRows() []realRow {
 			// ("fatal error: malformed GOMEMLIMIT", exit code 2): no row of the real program.
 			env = map[string]string{"GOMAXPROCS": "yes", "GOGC": "yes", "NMB_LAB": "yes"}
 		}
-		rows = append(rows, realRow{[]string{"--daemon"}, env, "refused"})
+		rows = append(rows, realRow{[]string{"--daemon"}, env, "refused"}, realRow{[]string{"--status"}, env, "refused"})
 	}
 	lab := map[string]string{"NMB_LAB": "yes", "NMB_NO_SANDBOX": "1"}
 	for _, r := range []realRow{
@@ -199,7 +244,20 @@ func realRows() []realRow {
 		{[]string{"--daemon", "--help"}, nil, "usage"},
 		{[]string{"--daemon", "-h"}, nil, "usage"},
 		{[]string{"--daemon", "--version"}, nil, "usage"},
-		{[]string{"--status"}, nil, "usage"},
+		{[]string{"--status"}, nil, "refused"},
+		{[]string{"-status"}, lab, "refused"},
+		{[]string{"--status", "--json"}, lab, "refused"},
+		{[]string{"--json", "--status"}, nil, "refused"},
+		{[]string{"--status=true", "--json=true"}, nil, "refused"},
+		{[]string{"--status=false"}, lab, "usage"},
+		{[]string{"--json"}, lab, "usage"},
+		{[]string{"--status", "--lab"}, lab, "usage"},
+		{[]string{"--status", "--no-sandbox"}, nil, "usage"},
+		{[]string{"--status", "--sandbox=off"}, nil, "usage"},
+		{[]string{"--status", "--unsafe"}, nil, "usage"},
+		{[]string{"--status", "--help"}, nil, "usage"},
+		{[]string{"--status", "--version"}, nil, "usage"},
+		{[]string{"--status", "--json", "lab"}, nil, "usage"},
 		{nil, lab, "usage"},
 		{[]string{"--help"}, lab, "help"},
 		{[]string{"-h"}, nil, "help"},
@@ -214,7 +272,7 @@ func realRows() []realRow {
 func folderStamp() string {
 	var b strings.Builder
 	for _, p := range []string{routerRunRoot, routerRunRoot + "/" + routerRunName, routerRunRoot + "/" + routerRunName + "/run.json",
-		routerRunRoot + "/" + routerRunName + "/starts.json"} {
+		routerRunRoot + "/" + routerRunName + "/starts.json", routerRunRoot + "/" + routerRunName + "/ctl.sock"} {
 		info, err := os.Lstat(p)
 		if err != nil {
 			b.WriteString("- ")
@@ -229,9 +287,10 @@ func folderStamp() string {
 // call: entry with the real machine, so the real sandbox.Install, the real environment and
 // the real startDaemon), run in a child process once per row. On the PC and under
 // qemu-mips-static the filter is not installed ("unsupported"), so no row may start the
-// daemon: --daemon is refused with the exact line and exit code 1 in every environment, an
-// unknown option beside it is a usage error, and no row writes a log line, touches the run
-// folder or its markers, or names another refusal. A hidden flag or an environment switch
+// daemon or its status client: --daemon and --status are refused with the exact line and exit
+// code 1 in every environment, an unknown option beside them is a usage error, and no row
+// writes a log line or an answer of the status client, touches the run folder, its markers or
+// its socket, or names another refusal. A hidden flag or an environment switch
 // that reaches the daemon body gives another exit code or another line here.
 func TestRealBinaryNeverStartsTheDaemonWithoutTheFilter(t *testing.T) {
 	rows := realRows()
@@ -256,9 +315,10 @@ func TestRealBinaryNeverStartsTheDaemonWithoutTheFilter(t *testing.T) {
 		if res.Err != nil || !rowAsWanted(r.want, res.ExitCode, stdout, stderr) {
 			t.Errorf("%q with %v: exit %d (%v), want %s\nstdout %q\nstderr %q", r.args, r.env, res.ExitCode, res.Err, r.want, stdout, stderr)
 		}
-		for _, trace := range []string{`"event"`, "run_dir_refused", "already_running", "internal_error", "nmbd: panic", "not enforced"} {
+		for _, trace := range []string{`"event"`, "run_dir_refused", "already_running", "internal_error", "nmbd: panic", "not enforced",
+			"daemon: ", `"known"`, "status_unreachable", "output_failed"} {
 			if strings.Contains(stdout+stderr, trace) {
-				t.Errorf("%q with %v: the daemon body was reached: %q in the output\nstdout %q\nstderr %q", r.args, r.env, trace, stdout, stderr)
+				t.Errorf("%q with %v: the daemon body or the status client was reached: %q in the output\nstdout %q\nstderr %q", r.args, r.env, trace, stdout, stderr)
 			}
 		}
 	}
@@ -322,7 +382,15 @@ func stalledStderr() (*os.File, error) {
 // waiting for the line for its own bound (half a second). Before, the process stayed in the
 // write for as long as the pipe stayed full.
 func TestRealBinaryRefusalWithStalledStderr(t *testing.T) {
-	res := host.ReExec(t, "stalled", func(tb testing.TB) {
+	for _, mode := range []string{"--daemon", "--status"} {
+		refusalWithStalledStderr(t, mode)
+	}
+}
+
+// refusalWithStalledStderr is the refused start of one mode with stderr stalled.
+func refusalWithStalledStderr(t *testing.T, mode string) {
+	t.Helper()
+	res := host.ReExec(t, "stalled"+mode, func(tb testing.TB) {
 		stalled, err := stalledStderr()
 		if err != nil {
 			tb.Fatal(err)
@@ -344,14 +412,14 @@ func TestRealBinaryRefusalWithStalledStderr(t *testing.T) {
 		return
 	}
 	if res.ExitCode == childHung {
-		t.Fatal("the refused start did not end within 10 s with stderr stalled: the write to stderr has no bound")
+		t.Fatalf("%s: the refused start did not end within 10 s with stderr stalled: the write to stderr has no bound", mode)
 	}
 	var took int
 	if _, err := fmt.Sscanf(string(res.Stdout), "took_ms=%d\n", &took); err != nil || res.ExitCode != exitFailure {
-		t.Fatalf("exit %d, %v, stdout %q, stderr %q", res.ExitCode, res.Err, res.Stdout, res.Stderr)
+		t.Fatalf("%s: exit %d, %v, stdout %q, stderr %q", mode, res.ExitCode, res.Err, res.Stdout, res.Stderr)
 	}
 	if took < 250 || took >= 2000 {
-		t.Fatalf("the refused start took %d ms with stderr stalled; want the stderr bound (500 ms), below the stop bound (2000 ms)", took)
+		t.Fatalf("%s: the refused start took %d ms with stderr stalled; want the stderr bound (500 ms), below the stop bound (2000 ms)", mode, took)
 	}
-	t.Logf("refused start with stderr stalled: exit 1 after %d ms", took)
+	t.Logf("%s: refused start with stderr stalled: exit 1 after %d ms", mode, took)
 }

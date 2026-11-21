@@ -7,8 +7,13 @@
 // Run takes the proof Require gives and checks it before anything else, so there is no way
 // into the body without the filter (second check of RT-1043b1, finding 1).
 //
+// Package RT-1043b2 adds the status path: the boot source (bootsrc.go), the clock-sync reader
+// (clocksync.go), the status record and its server on the control socket (status.go, peers.go,
+// notices.go, sockops.go) and the client behind "nmbd --status" (statuscli.go, statusprint.go),
+// which is entered with the same proof through Status.
+//
 // Stand-ins for code their owners have not written (brief 13, B-4): the stdout sink of the log
-// line (C-03b). The status path, the boot source and the clock-sync reader are RT-1043b2.
+// line (C-03b), the boot source and the clock-sync reader (N-17/P-10), the uid table (P-10).
 package routerd
 
 import (
@@ -18,10 +23,12 @@ import (
 	"syscall"
 	"time"
 
+	"nmb/internal/buildinfo"
 	"nmb/internal/clock"
 	"nmb/internal/redact"
 	"nmb/internal/sandbox"
 	"nmb/internal/statefile"
+	"nmb/internal/status"
 )
 
 // Exit codes of Run (brief 3.1, 3.7; F-04c 3.7.2 for the panic code).
@@ -32,8 +39,6 @@ const (
 )
 
 const (
-	// Component is the component code of F-04c 3.2.
-	Component = "nmbd"
 	// TickPeriod is the period of the one timer loop (brief 3.1 point 5).
 	TickPeriod = 5 * time.Second
 	// StopBound is the time a stop may take (brief 3.1 point 6); ujail kills after 5 s.
@@ -50,7 +55,11 @@ const (
 
 // Deps is everything the daemon body uses; nothing is read from globals.
 type Deps struct {
-	Clock  clock.Clock
+	// Clock is the daemon's clock. nil: the machine's clock on Boot, made inside the body, so
+	// that the boot id file is read only behind the proof of the filter.
+	Clock clock.Clock
+	// Boot gives the machine's clock its boot facts (NewBootSource); nil: the boot is unknown.
+	Boot   clock.BootSource
 	Folder Folder
 	Stdout io.Writer // the log sink: one JSON line per write
 	// Stderr gets the line of a refused start and the fixed panic line, nothing else. Each
@@ -62,31 +71,56 @@ type Deps struct {
 	// Signals carries the signals that do not stop it (the second channel of Signals); nil: none.
 	Signals <-chan os.Signal
 	Pid     int
-	// sandbox is the state text of the proof (a code, written in sandbox_state). Run sets it;
-	// a caller cannot.
-	sandbox string
+	// sandbox is the state text of the proof (a code, written in sandbox_state), and
+	// seccompDefault what the kernel answered to the proof's own question. Run sets them; a
+	// caller cannot.
+	sandbox, seccompDefault string
 	// Scrubber masks every line; nil: a scrubber of profile log without needles.
 	Scrubber *redact.Scrubber
-	// ClockSynced reports the kernel's clock-sync state; nil or known false: lines carry
-	// clock "unsynced" (brief 3.7). The reader is RT-1043b2's.
+	// buildScrubber replaces the building of that scrubber (the tests' seam for the slow part
+	// of a start).
+	buildScrubber func() (*redact.Scrubber, error)
+	// ClockSynced reports the kernel's clock-sync state (ClockSynced); nil or not known: lines
+	// carry clock "unsynced" (brief 3.7) and the record has no clock_synced.
 	ClockSynced func() (synced, known bool)
+	// Profile is the build's profile as a code (details.profile); "": left out.
+	Profile string
+	// Peers is the profile's uid table of the control socket; a uid outside it calls nothing.
+	Peers PeerTable
+	// Build gives the build information for details.revision and commit_time; nil: left out.
+	Build buildinfo.ReadFunc
+	// Memory reads the daemon's memory figures (ReadMemory); nil: left out.
+	Memory func() Memory
 }
 
 // daemon is one run.
 type daemon struct {
-	clock    clock.Clock
-	dir      *statefile.Dir
-	rule     statefile.FileRule
-	log      *logger
-	stopSig  <-chan os.Signal
-	signals  <-chan os.Signal
-	stderr   io.Writer
-	pid      int
-	sandbox  string
-	started  clock.Mono
-	marker   runMarker
+	clock   clock.Clock
+	dir     *statefile.Dir
+	rule    statefile.FileRule
+	log     *logger
+	stopSig <-chan os.Signal
+	signals <-chan os.Signal
+	stderr  io.Writer
+	pid     int
+	started clock.Mono
+	marker  runMarker
+	// What count found and wrote: the counters (counted: the boot is known), the restart
+	// reason, and the lines of marker writes that failed before there was a logger.
+	counts   startCounts
+	counted  bool
+	reason   string
+	pending  []record
 	failures int64 // marker writes that failed (the daemon goes on, brief 3.7)
 	ticks    int64
+	// The status path (status.go) and what its record shows.
+	status                  statusPath
+	peers                   PeerTable
+	sandbox, seccompDefault string
+	profile                 string
+	revision, commitTime    string
+	memory                  func() Memory
+	synced                  func() (synced, known bool)
 }
 
 // Run is the daemon: it returns the exit code when the daemon stopped or could not start. Its
@@ -99,7 +133,7 @@ func Run(p sandbox.Proof, d Deps) int {
 	if err := p.Check(); err != nil {
 		return RefuseStart(d.Clock, d.Stderr, err)
 	}
-	d.sandbox = p.State().String()
+	d.sandbox, d.seccompDefault = p.State().String(), seccompDefaultErrno
 	return runBody(d)
 }
 
@@ -115,6 +149,12 @@ func RefuseStart(c clock.Clock, stderr io.Writer, reason error) int {
 
 // runBody is the daemon behind the proof. A panic anywhere in it, from the first statement
 // on, is one line and ExitPanic.
+//
+// The order of a start (second check of RT-1043b1, finding 7): the run folder is opened and
+// locked, and then the start is counted at once (count: starts.json and run.json), before
+// the one slow step of a start, building the scrubber. A start that is killed while it
+// prepares has then left its mark, and the start after it cannot read the clean marker of an
+// older run as the last run's.
 func runBody(d Deps) (code int) {
 	var log *logger
 	defer func() {
@@ -123,21 +163,41 @@ func runBody(d Deps) (code int) {
 			code = ExitPanic
 		}
 	}()
-	scrub, err := d.prepare()
-	if err != nil {
-		refuse(d.Clock, d.Stderr, scrub, codeBadDeps, err.Error())
+	if d.Stdout == nil || d.Stop == nil || d.Pid <= 0 {
+		refuse(d.Clock, d.Stderr, nil, codeBadDeps, "missing dependency")
 		return ExitFailure
+	}
+	if d.Clock == nil {
+		d.Clock = clock.New(d.Boot, nil)
 	}
 	dir, err := d.Folder.open()
 	if err != nil {
+		scrub, _ := d.scrubber()
 		refuse(d.Clock, d.Stderr, scrub, refusalCode(err), refusalDetail(err))
 		return ExitFailure
 	}
 	defer func() { _ = dir.Close() }()
+	dm := d.daemon(dir)
+	defer dm.abandonServer()
+	dm.count()
+	scrub, err := d.scrubber()
+	if err != nil {
+		refuse(d.Clock, d.Stderr, nil, codeBadDeps, err.Error())
+		return ExitFailure
+	}
 	log = newLogger(d.Stdout, d.Clock, scrub, d.Pid, d.ClockSynced)
-	dm := &daemon{clock: d.Clock, dir: dir, rule: d.Folder.fileRule(), log: log, stopSig: d.Stop, signals: d.Signals,
-		stderr: d.Stderr, pid: d.Pid, sandbox: d.sandbox, started: d.Clock.Mono()}
+	dm.log = log
 	return dm.run()
+}
+
+// daemon is the run on the open and locked folder, before it has a logger.
+func (d Deps) daemon(dir *statefile.Dir) *daemon {
+	dm := &daemon{clock: d.Clock, dir: dir, rule: d.Folder.fileRule(), stopSig: d.Stop, signals: d.Signals,
+		stderr: d.Stderr, pid: d.Pid, started: d.Clock.Mono(), peers: d.Peers, sandbox: d.sandbox,
+		seccompDefault: d.seccompDefault, profile: d.Profile, memory: d.Memory, synced: d.ClockSynced}
+	dm.status.broken = make(chan struct{})
+	dm.revision, dm.commitTime = buildFacts(d.Build)
+	return dm
 }
 
 // lastWords reports a recovered panic: the scrubbed panic line of the logger, or, before there
@@ -162,16 +222,18 @@ func panicCode(c clock.Clock, stderr io.Writer) {
 	refuse(c, stderr, nil, codePanic, "")
 }
 
-// prepare checks the dependencies and gives the scrubber.
-func (d Deps) prepare() (*redact.Scrubber, error) {
-	if d.Clock == nil || d.Stdout == nil || d.Stop == nil || d.Pid <= 0 {
-		return nil, fmt.Errorf("missing dependency")
-	}
+// scrubber gives the scrubber of the lines: the one handed in, or one of profile log without
+// needles, which is the slow step of a start.
+func (d Deps) scrubber() (*redact.Scrubber, error) {
 	if d.Scrubber != nil {
 		return d.Scrubber, nil
 	}
-	scrub, err := redact.BuildScrubber(redact.ProfileLog, nil)
-	if err != nil {
+	build := d.buildScrubber
+	if build == nil {
+		build = func() (*redact.Scrubber, error) { return redact.BuildScrubber(redact.ProfileLog, nil) }
+	}
+	scrub, err := build()
+	if err != nil || scrub == nil {
 		return nil, fmt.Errorf("scrubber not built")
 	}
 	return scrub, nil
@@ -206,11 +268,15 @@ func (dm *daemon) run() int {
 			// The writer of the lines is gone; nothing more can be logged.
 			panicCode(dm.clock, dm.stderr)
 			return ExitPanic
+		case <-dm.status.broken:
+			// A goroutine of the status server panicked.
+			panicCode(dm.clock, dm.stderr)
+			return ExitPanic
 		case sig := <-dm.signals:
 			dm.onSignal(sig)
 		case <-ticker.C():
-			// The status touch of RT-1043b2 goes here; this package only counts.
 			dm.ticks++
+			dm.onTick()
 		}
 	}
 }
@@ -234,12 +300,11 @@ func signalCode(sig os.Signal) string {
 	return "other"
 }
 
-// start writes the markers and the start lines (brief 3.1 point 4). The counters are written
-// before the run marker (see startCounts).
-func (dm *daemon) start() {
-	if _, err := dm.dir.Sweep(); err != nil {
-		dm.writeFailed("sweep", err)
-	}
+// count is the first thing a start does with its folder (brief 3.1 point 4): it reads the
+// markers of the run before, writes this start's counters and then its run marker (see
+// startCounts for the order), and sweeps stale temporary files. There is no logger yet: the
+// line of a write that failed is kept for start.
+func (dm *daemon) count() {
 	boot := ""
 	if stamp, ok := dm.clock.Boot(); ok {
 		boot = stamp.Boot
@@ -247,8 +312,9 @@ func (dm *daemon) start() {
 	prev, prevOK := readRun(dm.dir, dm.rule)
 	old, oldOK := readStarts(dm.dir, dm.rule)
 	dm.marker = runMarker{Format: runFormat, Boot: boot, Pid: int64(dm.pid), StartedTS: dm.clock.Wall().UnixMilli()}
-	counts, counted := nextStarts(old, oldOK, prev, prevOK, dm.marker)
-	if err := writeJSON(dm.dir, startsName, counts.file(), dm.rule); err != nil {
+	dm.counts, dm.counted = nextStarts(old, oldOK, prev, prevOK, dm.marker)
+	dm.reason = restartReason(prev, prevOK, old, oldOK, boot)
+	if err := writeJSON(dm.dir, startsName, dm.counts.file(), dm.rule); err != nil {
 		dm.writeFailed("starts", err)
 	}
 	if err := writeJSON(dm.dir, runName, dm.marker, dm.rule); err != nil {
@@ -258,37 +324,64 @@ func (dm *daemon) start() {
 		// takes no change at all nothing can be recorded either way.
 		_ = dm.dir.Remove(runName)
 	}
-	values := []kv{{"reason", restartReason(prev, prevOK, old, oldOK, boot)}}
-	if counted {
-		values = append(values, kv{"starts", counts.Starts}, kv{"unclean", counts.Unclean})
+	if _, err := dm.dir.Sweep(); err != nil {
+		dm.writeFailed("sweep", err)
+	}
+}
+
+// start writes the lines of the start (brief 3.1 point 4) and brings the status path up.
+func (dm *daemon) start() {
+	for _, r := range dm.pending {
+		dm.log.emit(r)
+	}
+	dm.pending = nil
+	values := []kv{{"reason", dm.reason}}
+	if dm.counted {
+		values = append(values, kv{"starts", dm.counts.Starts}, kv{"unclean", dm.counts.Unclean})
 	}
 	dm.log.emit(record{level: levelInfo, event: "component_start", msg: "daemon started", values: values})
 	dm.log.emit(record{level: levelInfo, event: "sandbox_state", msg: "seccomp filter state",
 		values: []kv{{"state", dm.sandbox}}})
+	dm.startStatus()
 }
 
-// writeFailed: a marker that cannot be written is one line; the daemon goes on and does not
-// try again (brief 3.7).
+// writeFailed: a marker that cannot be written is one line and the error run_write_failed of
+// the status record (state degraded); the daemon goes on and does not try again (brief 3.7).
 func (dm *daemon) writeFailed(file string, err error) {
 	dm.failures++
-	dm.log.emit(record{level: levelWarn, event: "run_write_failed", msg: "run folder write failed",
-		values: []kv{{"file", file}, {"reason", string(statefile.ReasonOf(err))}}})
+	if dm.status.writeFailedTS == 0 {
+		dm.status.writeFailedTS, dm.status.dirty = dm.wallMs(), true
+	}
+	r := record{level: levelWarn, event: errRunWrite, msg: "run folder write failed",
+		values: []kv{{"file", file}, {"reason", string(statefile.ReasonOf(err))}}}
+	if dm.log == nil {
+		dm.pending = append(dm.pending, r)
+		return
+	}
+	dm.log.emit(r)
 }
 
-// stop rewrites the run marker as clean, then writes the stop line and waits for it for
-// flushBound at most: the marker is on its place before anything can hold the stop up.
+// stop publishes the state stopping, rewrites the run marker as clean, closes the status
+// server (waited for for serverCloseBound at most), then writes the stop line and waits for it
+// for flushBound at most: the marker is on its place before anything can hold the stop up.
 func (dm *daemon) stop() int {
+	dm.publish(status.StateStopping)
 	dm.marker.StoppedTS = dm.clock.Wall().UnixMilli()
 	dm.marker.Stop = stopClean
 	if err := writeJSON(dm.dir, runName, dm.marker, dm.rule); err != nil {
 		dm.writeFailed("run", err)
 	}
+	dm.closeServer()
+	dm.flushNotices()
 	values := []kv{{"uptime_s", int64(dm.clock.Mono().Sub(dm.started) / time.Second)}}
 	if dm.failures > 0 {
 		values = append(values, kv{"write_failures", dm.failures})
 	}
 	if n := dm.log.writeErrors(); n > 0 {
 		values = append(values, kv{"log_write_errors", n})
+	}
+	if dm.status.closeTimeout {
+		values = append(values, kv{"status_close_timeout", true})
 	}
 	dm.log.close(record{level: levelInfo, event: "component_stop", msg: "daemon stopped", values: values}, flushBound)
 	return ExitOK

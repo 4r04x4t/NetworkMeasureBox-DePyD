@@ -59,11 +59,18 @@ mkbin() {
 	chmod +x "$1"
 }
 # shellcheck disable=SC2016 # the fakes' $1 is expanded by the fake, not here
-# The fake nmbd answers --version, refuses --daemon as the real one does under QEMU user mode
-# (no seccomp filter: the exact line, exit 1; RT-1043b1) and any other flag with exit 2.
+# The fake nmbd answers --version, refuses --daemon and --status as the real one does under QEMU
+# user mode (no seccomp filter: the exact line, exit 1; RT-1043b1, RT-1043b2) and any other flag
+# with exit 2.
 readonly REFUSAL='nmbd: sandbox unsupported: seccomp filter not installed; refusing to start'
 # shellcheck disable=SC2016 # expanded by the fake or by the init script, not here
-mkbin "$tmp/nmbd" 'case "$1" in --version) printf "arch: mips\ngomips: softfloat\n" ;; --daemon) echo "'"$REFUSAL"'" >&2; exit 1 ;; *) echo "nmbd: flag provided but not defined: $1" >&2; exit 2 ;; esac'
+mkbin "$tmp/nmbd" 'case "$1" in --version) printf "arch: mips\ngomips: softfloat\n" ;; --daemon | --status) echo "'"$REFUSAL"'" >&2; exit 1 ;; *) echo "nmbd: flag provided but not defined: $1" >&2; exit 2 ;; esac'
+# Fakes of what RT-1043b2's rule must catch (B-R25): an nmbd whose status client runs under QEMU
+# user mode (it finds no daemon and says so), and one that refuses --status but not with --json.
+# shellcheck disable=SC2016 # expanded by the fake
+mkbin "$tmp/nmbd-status-runs" 'case "$1" in --version) printf "arch: mips\ngomips: softfloat\n" ;; --daemon) echo "'"$REFUSAL"'" >&2; exit 1 ;; --status) printf "daemon: unknown\nreason: no_answer\n"; exit 1 ;; *) exit 2 ;; esac'
+# shellcheck disable=SC2016 # expanded by the fake
+mkbin "$tmp/nmbd-status-json-runs" 'case "$*" in --version) printf "arch: mips\ngomips: softfloat\n" ;; --daemon | --status) echo "'"$REFUSAL"'" >&2; exit 1 ;; "--status --json") echo "{\"known\":false,\"reason\":\"no_answer\"}"; exit 1 ;; *) exit 2 ;; esac'
 # Fakes of what RT-1043b1's refusal rule must catch: the nmbd from before RT-1043b (usage error),
 # one that refuses with the right code and another line, with an extra line, with the line and
 # another code, and one whose daemon starts (it stays up until the runner's timeout).
@@ -120,6 +127,15 @@ expect user-init-stale-xfail-fails 1 'still lists it' \
 # user mode with exactly the listed exit code and line. The packaged lists are used here.
 expect user-init-daemon-refused 0 'nmbd --daemon refused as listed \(exit code 1\): nmbd: sandbox unsupported: seccomp filter not installed; refusing to start' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6r"
+# RT-1043b2 B-R25: the other rows of the packaged list, nmbd --status with and without --json.
+expect user-init-status-refused 0 'nmbd --status refused as listed \(exit code 1\): nmbd: sandbox unsupported: seccomp filter not installed; refusing to start' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6t"
+expect user-init-status-json-refused 0 'nmbd --status --json refused as listed \(exit code 1\)' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6t1"
+expect user-init-status-runs-fails 1 'nmbd --status must refuse under QEMU user mode' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-status-runs" --init "$tmp/init" --work "$tmp/w6t2"
+expect user-init-status-json-runs-fails 1 'nmbd --status --json must refuse under QEMU user mode' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-status-json-runs" --init "$tmp/init" --work "$tmp/w6t3"
 expect user-init-daemon-starts-fails 1 'must refuse under QEMU user mode.*' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd-starts" --init "$tmp/init" --work "$tmp/w6r1"
 expect user-init-daemon-exit0-fails 1 'but gave exit code 0' \

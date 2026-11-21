@@ -1,22 +1,59 @@
 # System calls seen by router:seccomp-trace after the first seccomp call (brief RT-1043a3 5.3):
-# nmbd --help, nmbd --version, jailprobe --once, and daemonprobe --once twice on one run root
-# (RT-1043b1: the router daemon's start, markers, sweep of a planted temporary file, clean stop).
+# nmbd --help, nmbd --version, jailprobe --once, daemonprobe --once twice on one run root
+# (RT-1043b1: the router daemon's start, markers, sweep of a planted temporary file, clean stop)
+# and daemonprobe --status (RT-1043b2: the daemon serving its control socket and the status
+# client asking it, plain and as JSON).
 # One name per line, sorted. Checked by router:seccomp-drift; names the trace cannot show belong
 # in reserve_linux_mips.txt.
-# All eight are internal/statefile's calls on descriptors it opened below the checked run folder:
+# RT-1043b1, all internal/statefile's calls on descriptors it opened below the checked run folder:
 #   fchmod, fchown  WriteAtomic sets mode and owner on the open temporary file (never a path:
 #                   chmod, chown, lchown, fchmodat and fchownat stay refused)
 #   flock           the one-instance lock on the folder descriptor (TryLock)
 #   fsync           WriteAtomic, before the rename
 #   getdents64      Sweep reads the folder's names
 #   getrandom       crypto/rand for the temporary file's name
-#   renameat        WriteAtomic, temporary name to marker name, both in the folder
+#   renameat        WriteAtomic, temporary name to marker name, both in the folder; and the
+#                   control socket's temporary name to ctl.sock (with AT_FDCWD on the folder thread)
 #   unlinkat        Sweep, and WriteAtomic after a failed step
+# RT-1043b2, the control socket RUN/nmbd/ctl.sock (brief RT-1043b 3.5, 5.4). Two of them have an
+# argument rule in seccomp_linux_mips.go and are allowed in that one form only:
+#   unshare         ONLY unshare(CLONE_FS): statefile's folder thread (Dir.inFolder) gives one
+#                   thread its own working folder before fchdir; every other flag is refused
+#   fchdir          the same thread enters the checked folder descriptor, so that the socket's
+#                   one name is resolved through it (Linux has no bindat or connectat)
+#   socket          ONLY socket(AF_UNIX, ...): statefile's bindSocket and connectSocket; every
+#                   other domain is refused (B-R14: no network socket)
+#   umask           internal/routerd's socketOps.Bind, on the folder thread, whose file-system
+#                   state is its own: the socket is made with mode 0660 and the mask put back.
+#                   It replaces statefile's chmod by name (fchmodat), which stays refused
+#   bind, listen    statefile's bindSocket: the listening socket under its temporary name
+#   lstat64         statefile's bindSocket (the new socket's type and mode, before the rename)
+#                   and connectSocket (the client: a socket, owned by the daemon's user)
+#   connect         statefile's connectSocket: nmbd --status, by the socket's name in the folder
+#   accept4         net's accept on the listener (internal/ipc's Serve)
+#   getsockopt      SO_PEERCRED (internal/ipc: the server reads each peer's uid, the client the
+#                   server's) and SO_TYPE (net.FileListener, net.FileConn)
+#   getsockname, getpeername  net.FileListener, net.FileConn and net's accept fill in the addresses
+#   adjtimex        internal/routerd's ClockSynced, with no mode bit: it reads the kernel's
+#                   clock state and changes nothing (CAP_SYS_TIME is not held either)
+accept4
+adjtimex
+bind
+connect
+fchdir
 fchmod
 fchown
 flock
 fsync
 getdents64
+getpeername
 getrandom
+getsockname
+getsockopt
+listen
+lstat64
 renameat
+socket
+umask
 unlinkat
+unshare

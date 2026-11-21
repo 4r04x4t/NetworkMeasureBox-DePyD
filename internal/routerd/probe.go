@@ -14,3 +14,7 @@ func RunUnfiltered(state sandbox.State, d Deps) int {
 	d.sandbox = state.String()
 	return runBody(d)
 }
+
+// StatusUnfiltered runs the status client without the proof, for the same helper and the same
+// reason: the client's system calls belong in the trace too.
+func StatusUnfiltered(d StatusDeps) int { return statusBody(d) }
