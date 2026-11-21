@@ -853,3 +853,19 @@ found fixed.
   `FuzzMAC` 68,024, `FuzzScrub` 562,563, `FuzzWriterChunks` 403,397, `FuzzScrubBytes` 167,555, `FuzzURL` 1,323,491);
   `FuzzURL` a second time for 5 minutes: ok, 1,215,954 executions, no new input. The gate was run once after this
   text was committed; its result is in the hand-over message.
+
+## Quarantine of the idempotence check of FuzzScrub (2026-11-21, owner's decision)
+
+Known fault: on some inputs `Scrub(Scrub(x))` differs from `Scrub(x)`; the second pass masks more
+(first seen with a token followed by three dotted groups of four digits). `FuzzScrub` found such inputs at random and failed the
+gate of unrelated packages. The fix C-04b-1 failed its third independent check with three inputs
+on which it left clear what this code masks, and is held. The owner decided to switch off this one
+check (`scrubTwiceQuarantined` in `stream_test.go`) until log masking is redesigned (C-04b).
+
+- Unchanged: the scrubber itself; the needle and e-mail checks of `FuzzScrub`; the idempotence
+  check of the directed stream test; every other fuzz target.
+- Lost while quarantined: row FZ-01 of the plant table above ("marker protection off → not
+  idempotent") is no longer caught by the fuzz target; `TestMarkerLookalikes` still covers the
+  marker forms.
+- Callers must not rely on a second pass giving the same text. One pass never shows a planted
+  secret in the fuzz runs so far.
