@@ -67,9 +67,9 @@ RAM and swap, and the board has less RAM than the array is long.
 
 ### 2.2 Seccomp
 
-Nothing in the filter changed and nothing had to: `getrandom` (4353) is in `allow_linux_mips.txt` since RT-1043b1
-and is allowed whatever its arguments are (no argument rule; `TestMipsStatefileCallsAllowed` keeps it in the
-reviewed names). The generated `zallow_linux_mips.go` is unchanged. `router:seccomp-trace` and
+In the first round nothing in the filter changed: `getrandom` (4353) is in `allow_linux_mips.txt` since RT-1043b1
+and was allowed whatever its arguments were. **Since the round after the independent check (section 8) it has an
+argument rule: flags 0 only.** The generated `zallow_linux_mips.go` is unchanged in both rounds. `router:seccomp-trace` and
 `router:seccomp-drift` of this round:
 
 - trace: `getrandom(ptr, 8, 0) = 8` after the first seccomp call in the daemon runs, as before;
@@ -91,8 +91,10 @@ arguments), but the new binary itself has not run on a mips kernel.
 
 ### 3.1 `router:mem` (`tools/router/memory.sh size`, `ipktool memsize`)
 
-Fails when a writable LOAD segment of `nmbd` needs more than `BUDGET_WRITABLE`, any LOAD segment more than
-`BUDGET_LOAD`, or all together more than `BUDGET_SUM`. The figures go to `router-sizes.tsv` (`load-writable`,
+Fails when a writable LOAD segment of `nmbd` needs more than the writable budget, any LOAD segment more than the
+segment budget, or all together more than the sum budget. Since section 8 the three numbers are constants of
+`tools/router/ipktool/memsize.go` (the defaults of `ipktool memsize`), not of `memory.sh`: the image recipe
+applies the same rule. The figures go to `router-sizes.tsv` (`load-writable`,
 `load-largest`, `load-sum`).
 
 | Budget | Bytes | Reason |
@@ -220,7 +222,7 @@ interface and every behaviour a contract or a vector describes are as they were;
    `go_heap_kb`), whether the limit and the 6 MB budget still fit a daemon that has to grow, and whether the new
    binary (73 kB less text, 53 kB less read-only data, no DRBG) moves the figure. `GOMEMLIMIT` counts the
    runtime's own memory, not resident text.
-2. **The new binary has not run on any mips kernel.** The device test used the old one with overcommit switched
+2. (Answered by the device run of section 8.1.) **The new binary has not run on any mips kernel.** The device test used the old one with overcommit switched
    on. Wanted from the next device or guest step: `nmbd --version` and the daemon with `vm.overcommit_memory=0`,
    and the run marker written (that is `getrandom` under the filter through the new caller).
 3. **Later packages that want random bytes on the router.** `internal/identity` documents `crypto/rand.Reader`
@@ -236,3 +238,109 @@ interface and every behaviour a contract or a vector describes are as they were;
    left as they are.
 6. `vm.overcommit_memory` on the image stays 0 (the kernel's default); nothing in this round asks to change it,
    and the fix does not depend on it.
+
+## 8. Round after the independent check (2026-11-21, on `0e56c67`)
+
+The check passed with three minors and one observation. All four are closed here.
+
+### 8.1 Device facts (measured by the orchestrator on the owner's router, binary of `0e56c67`)
+
+`vm.overcommit_memory=0` (the default, unchanged). `nmbd --version`: exit 0. The daemon is up under the real
+seccomp filter, with its run files and its control socket made; the restart reasons clean/unknown and the
+`starts`/`unclean` counts are correct. `VmRSS` 4,636 kB, reported as `RssAnon` 732 + `RssShmem` 3,916 (the binary
+lay in tmpfs for the test) + `RssFile` 4 (the three parts as given add up to 4,652).
+
+What this answers: open point 2 of section 7 (the new binary starts on the mips kernel without the overcommit
+switch, and the direct `getrandom` is answered under the filter: the run files have a temporary name each). That
+run was made with the filter of `0e56c67`, which allowed `getrandom` with any flags; **the filter with the
+flags rule (8.2) has not run on a mips kernel.**
+
+What it says about open point 1: of the 4.6 MB only 732 kB are anonymous memory, which is what the 5 MiB soft
+limit (`GOMEMLIMIT` counts the runtime's memory, not mapped file pages) bears on; 3.9 MB are the program's own
+pages, counted as shared memory because the file lay in tmpfs. From the image's squashfs the same pages are file
+pages the kernel can drop; in tmpfs they are the file itself and cannot be dropped. So the figure of the test
+overstates what the installed daemon pins, by an amount only a run from the image can give. The limit was not changed.
+
+### 8.2 m1: getrandom's flags
+
+- `kernrand.fill` hands the flags to the call through its seam (`kernelCall`), and the fake kernel of the tests
+  records them: `TestFillAsksWithFlagsZero` wants 0 on every call, with the number written out in the test.
+  Seen failing with `flagsBlocking` set to 1 and to 4.
+- The filter: `exactRule(sysGetrandom, 2, 0)` in `internal/sandbox/seccomp_linux_mips.go`, the same kind of rule
+  as `unshare` and `socket` (it was cheap: the rule format takes the value 0, `deny` is then every bit). The name
+  stays in `allow_linux_mips.txt` like the two other ruled calls (the traced list; the rule decides first), its
+  comment says "ONLY with the flags value 0"; `zallow_linux_mips.go` is unchanged. In
+  `consts_linux_mips_test.go` the name moved from `statefileCalls` to `ruledCalls`; new `TestMipsGetrandomRule`
+  (the router's generated program: flags 0 allowed, 1 to 8, the high bit, all ones and a value in the upper half
+  refused, the other arguments all ones; the number pinned against the kernel table). Seen failing with the rule
+  line removed. `TestRealKernel` (amd64, a real kernel) has the same rule in its filter: `getrandom` with flags
+  1, 2, 4, 7 gives EPERM there, with 0 it fills 8 bytes.
+- What the daemon does with EPERM from a refused form: `kernrand` returns it, statefile answers `io`, nothing is
+  written (8.3).
+
+### 8.3 m2: the callers of `Ops.Random`
+
+`failOps.Random` (statefile's tests) can now fail like any other operation (`failOp: "random"`). New
+`internal/statefile/random_test.go`: `TestWriteAtomicRandomFails` (ENOSYS, EPERM, EAGAIN; over an existing file
+and for a new one: reason `io`, the cause in the error, no create, write or rename call, the folder's names and
+the old file's content as before) and `TestListenUnixRandomFails` (no listener, reason `io`, no rename, the folder
+as before, the socket of an earlier call still the same inode). Seen failing with the error checks of
+`write.go` and `folder.go` replaced by `_ =`.
+
+### 8.4 m3: `memory.sh` and the build target
+
+`tools/router/memory.sh` exports `GOOS=linux GOARCH=mips GOMIPS=softfloat CGO_ENABLED=0` itself, whatever the
+caller's environment says, and checks with `go env` that this is the target in force. New plant in `deps`, on
+every run: a module whose only `crypto/rand` import is in `rand_mips.go` must be found, and must not be among
+the packages of its amd64 build. By hand: a file `internal/statefile/planted_mips.go` importing `crypto/rand`
+on a copy of the tree, the script called with no target in the environment: the new script exits 1 and names
+statefile; the script of `0e56c67` on the same copy exits 0 (the fault the check found).
+`tools/router/deps.sh` had the same weakness when called alone (its two lists were then the PC's); it now sets
+the same target in the same way. Under `build.sh` nothing changes: that is the target `build.sh` exports.
+
+### 8.5 Observation: the image recipe asks about the package it builds from
+
+- `ipktool memsize` takes `-ipk PACKAGE` in place of `-in ELF`: it reads `usr/sbin/nmbd` out of the package's
+  data archive (bounded reads, the program exactly once, a regular file) and applies the rule to it. Without
+  budget flags the rule is the router's budget, now three constants of `memsize.go` with their reasons;
+  `memory.sh` no longer holds numbers and takes them from the tool's `budget` line for `router-sizes.tsv`.
+- `tools/router/imagebuilder.sh` `verify_inputs`: after the signature and the manifest check,
+  `"$IPKTOOL" memsize -ipk "$ipk"` on the staged copy (the one that is built from and hash-compared again when
+  copied into the build tree); a refusal ends the run with exit 1 before anything is unpacked. A package made
+  before `router:mem` existed therefore cannot reach an image, whoever signed it (412 lines).
+- `tools/router/imagebuilder-selftest.sh`: the package of the cases is no longer the text "package body" but a
+  real package made by `ipktool build` from the tree's package files with a small mips program in it
+  (`fake_ipks` in `imagebuilder-fakes.sh`; a second one holds a program that calls `crypto/rand`). New cases
+  `nmbd-over-memory-budget` (refused with the recipe's reason, nothing left behind) and
+  `nmbd-over-memory-budget-names-the-segment`; new planted recipe `no-memsize` (the memsize line deleted: the
+  fault package is accepted, and the case sees it). Files: cases 435 lines, fakes 275, self-test 407.
+- Not done: the nmbd inside the built image's root file system is not read back. The recipe already ties the
+  image to the checked package (the copied package's SHA-256, the version in the image's manifest), and the
+  fake make of the self-test builds no root file system with an nmbd in it.
+
+### 8.6 What ran where in this round
+
+| What | Where | Result |
+| :--- | :--- | :--- |
+| `go vet` and `go test -race -count=1 -p 1` of `./internal/statefile/...`, `./internal/sandbox/...`, `./tools/router/ipktool/...`, `./internal/routerd/...`, `./cmd/nmbd/...` | PC amd64 | exit 0, every package ok (`internal/routerd` 115 s). `TestRealKernel` there installs a filter with the `getrandom` rule on the PC's kernel |
+| `go vet -tags router` and `go test -tags router -p 1 -count=1 -exec qemu-mips-static` of the same packages | `qemu-mips-static`, user mode | exit 0, every package ok (`internal/routerd` 171 s, `cmd/nmbd` 56 s); `ipktool` again after its last test change: ok |
+| `tools/router/build.sh --no-test` at `42eaea4` (the notes not yet committed): `router:deps`, `build`, `size`, `mem`, `seccomp-trace`, `seccomp-drift`, `ipk`, `probes`, `docs`, `recipe`, `nokey` | PC, `qemu-mips-static` user mode for the traces | exit 0, all eleven ok (`router:recipe` 432 s). Drift: `getrandom 4353 trace`, `linked`: allowed, site `nmb/internal/statefile/kernrand.getrandom`. Figures: stripped 4,128,959 B, `xz` 1,032,736 B, writable segment 204,080 B, largest segment 2,226,572 B (40 B more text than section 4), sum 4,164,060 B |
+| `tools/router/imagebuilder-selftest.sh` alone, before that | PC, fakes only | exit 0, 123 PASS lines, among them `nmbd-over-memory-budget`, `nmbd-over-memory-budget-names-the-segment`, `plant-no-memsize-caught` |
+| `tools/router/memory.sh deps` and `tools/router/deps.sh` with no `GOOS`/`GOARCH`/`GOMIPS` in the environment | PC | exit 0 both; with the planted mips-only import (8.4) `memory.sh deps` exits 1 |
+| `tools/analyse.sh gofmt vet staticcheck gosec gocyclo cleancode hermeticcheck shellcheck scriptrules nosec` | PC amd64 | nine ok, `hermeticcheck` failed once (a machine path as test data in `memsize_test.go`); fixed, then `hermeticcheck gofmt gosec nosec cleancode` again: ok. `vet`, `staticcheck`, `gocyclo`, `shellcheck`, `scriptrules` were not repeated after that one-line test change |
+| the planted faults named in 8.2 to 8.5 | PC, by hand or inside the scripts | each caught |
+
+**Not run in this round:** `router:test` as a whole, every `--rootfs` step of `build.sh` (`router:rootfs`,
+`version`, `opkg`, `user`, `init`, `hotplug`, `login`), `router:sign`, `tools/gate.sh`,
+`tools/router/qemu-selftest.sh`, `key-login-selftest.sh`, `analyse.sh govulncheck` and `gosecvet-module`, the fuzz
+targets, the tests on arm, arm64 and mipsle, the real `imagebuilder.sh` with a real ImageBuilder archive (only
+its self-test with the fake make), any QEMU system guest, anything on the router by this agent.
+
+### 8.7 Open after this round
+
+1. As section 7, point 1 (RSS against the limit), now with the device's split (8.1): wanted is the same reading
+   with the daemon started from the image's squashfs, not from tmpfs.
+2. The filter with the `getrandom` flags rule has not run on a mips kernel (8.1). The rule reads the third
+   argument's low half at the offset of the big-endian layout, like the two rules the device has already shown
+   working; the first device run of this binary should show the run files written.
+3. Points 3 to 6 of section 7 stand.
