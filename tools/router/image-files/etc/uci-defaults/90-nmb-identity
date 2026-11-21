@@ -8,10 +8,10 @@
 # in the firewall's lan zone: the probe answers by cable from a PC set to 192.168.243.2/24, with
 # or without a DHCP server. The bridge holds LAN ports 1-4 only (neither this address nor ssh
 # answers on the WAN port). Done once: system.nmb.lanfix.
-# Part identity (second, only when lanfix is there): interface mob (USB tethering uplink) and
-# wwan (Wi-Fi station uplink), DHCP clients with a higher metric than the wired ones, in the
-# firewall's wan zone; then the LAN bridge becomes a DHCP client (no DHCP server in the image) and
-# the hostname nmb. Done once: system.nmb.identity.
+# Part identity (second, only when lanfix is there): the LAN bridge becomes a DHCP client (no DHCP
+# server in the image) and the hostname nmb. Done once: system.nmb.identity. The uplinks (mob,
+# wwan, the metrics) and the firewall around them are not made here: 91-nmb-uplink makes them,
+# after this script is done (brief RT-1043u 4.2).
 # Each step is one uci batch that ends with the commit of its one file, and is then read back
 # (nmb_flash: only when no change of that file still waits in /tmp/.uci, so what is read is what
 # the file in flash holds): a batch reports no failing line, and a marker is written only after
@@ -162,32 +162,6 @@ fi
 nmb_lanfix_ok || nmb_end "lanfix is not complete in flash (static, on $nmb_dev, 192.168.243.1, 255.255.255.0); lan was not touched"
 nmb_z=$(nmb_zone lan)
 [ -n "$nmb_z" ] && nmb_in_zone "$nmb_z" lanfix || nmb_end 'lanfix is not in the lan zone of the firewall; lan was not touched'
-
-uci -q batch <<'UCI'
-set network.mob=interface
-set network.mob.proto='dhcp'
-set network.mob.hostname='nmb'
-set network.mob.metric='20'
-set network.wwan=interface
-set network.wwan.proto='dhcp'
-set network.wwan.hostname='nmb'
-set network.wwan.metric='30'
-commit network
-UCI
-nmb_net=$(nmb_flash network show network) || nmb_end 'mob and wwan were not written to flash; lan was not touched'
-nmb_line "$nmb_net" "network.mob.proto='dhcp'" && nmb_line "$nmb_net" "network.mob.metric='20'" &&
-	nmb_line "$nmb_net" "network.wwan.proto='dhcp'" && nmb_line "$nmb_net" "network.wwan.metric='30'" ||
-	nmb_end 'mob and wwan in flash are not what was written; lan was not touched'
-nmb_z=$(nmb_zone wan)
-[ -n "$nmb_z" ] || nmb_end 'the firewall has no wan zone that can be read from flash; lan was not touched'
-uci -q batch <<UCI
-del_list firewall.@zone[$nmb_z].network='mob'
-del_list firewall.@zone[$nmb_z].network='wwan'
-add_list firewall.@zone[$nmb_z].network='mob'
-add_list firewall.@zone[$nmb_z].network='wwan'
-commit firewall
-UCI
-nmb_in_zone "$nmb_z" mob && nmb_in_zone "$nmb_z" wwan || nmb_end 'mob and wwan were not written into the wan zone; lan was not touched'
 
 # last: the LAN bridge becomes a DHCP client and loses the stock address
 uci -q batch <<'UCI'

@@ -44,7 +44,7 @@ half_done() {
 lanfix_only() {
 	fresh
 	bring
-	boot fail '/network.mob=interface'
+	boot fail "/network.lan.proto='dhcp'"
 }
 # no_fixed: the lanfix marker alone, lan a DHCP client, no complete lanfix: no fixed address on
 # the LAN at all.
@@ -80,7 +80,7 @@ c_repair_tail() {
 		keep_lanfix_lines half "$k"
 		if [ "$k" = 5 ]; then
 			dump
-			static_on_lan && [ -z "$(net mob)" ] || bad="$bad cut$k(before:$(state))"
+			static_on_lan || bad="$bad cut$k(before:$(state))"
 		else
 			no_fixed || bad="$bad cut$k(before:$(state))"
 		fi

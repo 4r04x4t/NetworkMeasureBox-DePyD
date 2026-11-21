@@ -1,0 +1,322 @@
+# NMB uplinks and the firewall around them (brief RT-1043u 4.1, 4.2, 4.5; owner decisions
+# 2026-11-19 and 2026-11-20). Runs after 90-nmb-identity and only when that script is done (its two
+# markers set): until then nothing is changed here. Done once: system.nmb.uplink. With that marker
+# set nothing is read or written beyond the one read of it, so the owner's later settings stay
+# (the image brings this file again after each sysupgrade that keeps the settings).
+# The uplinks, by route metric: lan and lan6 10 (LAN ports 1-4, DHCP and DHCPv6 client), wan and
+# wan6 20 (the WAN port, stock), wwan and wwan6 30 (Wi-Fi station, device wlan0), mob and mob6 40
+# (USB tethering, device mob0); lanfix 900. No prefix is asked for and none is handed on.
+# The firewall (fw4): the default input policy stays ACCEPT on purpose, and zone lan keeps input
+# ACCEPT: this unit has no way back but ssh over its LAN ports, so a wrong name here must never
+# close them. Each uplink zone (wan, wwan, mob) has input REJECT and names its DEVICE as well as
+# its networks, so that it holds from the first load, before netifd can be asked. ssh (TCP 22)
+# comes in from zone wwan only, from private and link-local source addresses; nothing comes in
+# from wan and mob but what a DHCP and DHCPv6 client needs, and ping. Nothing is forwarded or
+# masqueraded: the probe is no router.
+# ONE RULE orders the lines, as in 90: at every moment, and after a failure or a cut at any line,
+# the LAN side is not weaker than before. Zone lan is only ever added to (lan6, its device) and
+# its input is written as ACCEPT; lan's address and lanfix's are not touched. Whatever is written
+# for an uplink is written closed first: a new zone gets input REJECT before it gets its name
+# (fw4 skips a zone without a name), a rule gets its source zone last (without one it is a rule
+# for the unit's own output), and a rule that is made again is deleted whole before. The firewall
+# is written before the interfaces it is for.
+# Each step is one uci batch that ends with the commit of its one file, and is then read back
+# from flash (nmb_put: a batch reports no failing line). Any failure ends the script with status 1
+# and one line in the system log (nmb_end: logger, tag nmb-uplink); /etc/uci-defaults keeps a
+# failed script, and the next boot does every step again (each can be done again).
+# The supplicant service (wpad) is switched off here: the radio has no network name and no key
+# until the owner sets them, and the service is switched on with them.
+# Not touched: dropbear, the time servers, the list of name servers (netifd writes it), the switch.
+nmb_nl='
+'
+# nmb_line TEXT LINE: TEXT (an output of uci show) holds exactly this line
+nmb_line() {
+	case "$nmb_nl$1$nmb_nl" in *"$nmb_nl$2$nmb_nl"*) return 0 ;; esac
+	return 1
+}
+# nmb_rest TEXT KEY: nmb_v is what follows "KEY=" on its line of TEXT; status 1 without that line
+nmb_rest() {
+	nmb_v="$nmb_nl$1$nmb_nl"
+	case "$nmb_v" in *"$nmb_nl$2="*) ;; *) nmb_v='' && return 1 ;; esac
+	nmb_v=${nmb_v#*"$nmb_nl$2="}
+	nmb_v=${nmb_v%%"$nmb_nl"*}
+}
+# nmb_has TEXT KEY 'VALUE': the list KEY of TEXT holds VALUE (written with its quotes, as uci shows it)
+nmb_has() {
+	nmb_rest "$1" "$2" || return 1
+	case " $nmb_v " in *" $3 "*) return 0 ;; esac
+	return 1
+}
+nmb_name_ok() {
+	case "$1" in '' | *[!A-Za-z0-9_.-]*) return 1 ;; esac
+	return 0
+}
+# nmb_flash FILE ARGS...: uci ARGS, but only when no change of FILE waits to be committed (uci
+# keeps those in /tmp/.uci/FILE, which a commit empties)
+nmb_flash() {
+	[ ! -s "/tmp/.uci/$1" ] || return 1
+	shift
+	uci -q "$@"
+}
+# nmb_zone NAME: the index of the firewall zone NAME in nmb_fw, or nothing
+nmb_zone() { printf '%s\n' "$nmb_fw" | sed -n "s/^firewall\.@zone\[\([0-9]\{1,3\}\)\]\.name='$1'\$/\1/p" | sed -n 1p; }
+# nmb_end TEXT: the script ends here without being done; one line says why. At boot this runs
+# before the log service: without its socket the line goes to the kernel log, which that service
+# reads when it starts.
+nmb_end() {
+	logger -t nmb-uplink "not finished, the next boot tries again: $1"
+	[ -S /dev/log ] || [ ! -c /dev/kmsg ] || echo "nmb-uplink: not finished, the next boot tries again: $1" >/dev/kmsg
+	exit 1
+}
+# nmb_put FILE: the batch nmb_b for FILE and its commit; then, read from flash (nmb_got), every
+# "set" line of the batch must show and every "add_list" value must be in its list (a batch
+# reports no failing line). One awk does the whole comparison, in the place of one pattern match
+# of the shell over the whole text per line.
+nmb_put() {
+	uci -q batch <<UCI
+$nmb_b
+commit $1
+UCI
+	nmb_got=$(nmb_flash "$1" show "$1") || return 1
+	printf '%s\n' "$nmb_got" '#' "$nmb_b" | awk '
+		!batch && $0 == "#" { batch = 1; next }
+		!batch { shown[$0] = 1; i = index($0, "="); list[substr($0, 1, i - 1)] = " " substr($0, i + 1) " "; next }
+		/^set / { if (!(substr($0, 5) in shown)) bad = 1 }
+		/^add_list / { l = substr($0, 10); i = index(l, "="); if (!index(list[substr(l, 1, i - 1)], " " substr(l, i + 1) " ")) bad = 1 }
+		END { exit(bad || !batch) }'
+}
+# nmb_stock_gone: "delete" lines for every forwarding section and for the three stock rules that
+# forward into the LAN (found by name), read from nmb_fw. Sections without a name of their own
+# go from the highest index down (a delete moves the indexes above it), named ones after them.
+nmb_stock_gone() {
+	printf '%s\n' "$nmb_fw" | sed -n -e 's/^firewall\.\([^.=]*\)=forwarding$/\1/p' \
+		-e "s/^firewall\.\([^.=]*\)\.name='Allow-IPSec-ESP'\$/\1/p" -e "s/^firewall\.\([^.=]*\)\.name='Allow-ISAKMP'\$/\1/p" \
+		-e "s/^firewall\.\([^.=]*\)\.name='Allow-ICMPv6-Forward'\$/\1/p" | sort -t '[' -k 2 -rn | sed 's/^/delete firewall./'
+}
+# nmb_uplink_zone ZONE DEVICE: the lines of a zone for the interfaces ZONE and ZONE6 on DEVICE
+nmb_uplink_zone() {
+	cat <<UCI
+set firewall.nmb_$1=zone
+set firewall.nmb_$1.input='REJECT'
+set firewall.nmb_$1.output='ACCEPT'
+set firewall.nmb_$1.forward='REJECT'
+set firewall.nmb_$1.name='$1'
+set firewall.nmb_$1.device='$2'
+delete firewall.nmb_$1.network
+add_list firewall.nmb_$1.network='$1'
+add_list firewall.nmb_$1.network='${1}6'
+UCI
+}
+# nmb_helpers ZONE: five rules, copies of the stock rules of zone wan, that let in from ZONE what
+# a DHCP and DHCPv6 client needs (DHCP answers, ping, DHCPv6 answers, MLD, the ICMPv6 of neighbour
+# discovery and path MTU)
+nmb_helpers() {
+	cat <<UCI
+delete firewall.nmb_$1_dhcp
+set firewall.nmb_$1_dhcp=rule
+set firewall.nmb_$1_dhcp.name='NMB-$1-DHCP-Renew'
+set firewall.nmb_$1_dhcp.family='ipv4'
+set firewall.nmb_$1_dhcp.proto='udp'
+set firewall.nmb_$1_dhcp.dest_port='68'
+set firewall.nmb_$1_dhcp.target='ACCEPT'
+set firewall.nmb_$1_dhcp.src='$1'
+delete firewall.nmb_$1_ping
+set firewall.nmb_$1_ping=rule
+set firewall.nmb_$1_ping.name='NMB-$1-Ping'
+set firewall.nmb_$1_ping.family='ipv4'
+set firewall.nmb_$1_ping.proto='icmp'
+set firewall.nmb_$1_ping.icmp_type='echo-request'
+set firewall.nmb_$1_ping.target='ACCEPT'
+set firewall.nmb_$1_ping.src='$1'
+delete firewall.nmb_$1_dhcpv6
+set firewall.nmb_$1_dhcpv6=rule
+set firewall.nmb_$1_dhcpv6.name='NMB-$1-DHCPv6'
+set firewall.nmb_$1_dhcpv6.family='ipv6'
+set firewall.nmb_$1_dhcpv6.proto='udp'
+set firewall.nmb_$1_dhcpv6.dest_port='546'
+set firewall.nmb_$1_dhcpv6.target='ACCEPT'
+set firewall.nmb_$1_dhcpv6.src='$1'
+delete firewall.nmb_$1_mld
+set firewall.nmb_$1_mld=rule
+set firewall.nmb_$1_mld.name='NMB-$1-MLD'
+set firewall.nmb_$1_mld.family='ipv6'
+set firewall.nmb_$1_mld.proto='icmp'
+set firewall.nmb_$1_mld.src_ip='fe80::/10'
+add_list firewall.nmb_$1_mld.icmp_type='130/0'
+add_list firewall.nmb_$1_mld.icmp_type='131/0'
+add_list firewall.nmb_$1_mld.icmp_type='132/0'
+add_list firewall.nmb_$1_mld.icmp_type='143/0'
+set firewall.nmb_$1_mld.target='ACCEPT'
+set firewall.nmb_$1_mld.src='$1'
+delete firewall.nmb_$1_icmpv6
+set firewall.nmb_$1_icmpv6=rule
+set firewall.nmb_$1_icmpv6.name='NMB-$1-ICMPv6-Input'
+set firewall.nmb_$1_icmpv6.family='ipv6'
+set firewall.nmb_$1_icmpv6.proto='icmp'
+add_list firewall.nmb_$1_icmpv6.icmp_type='echo-request'
+add_list firewall.nmb_$1_icmpv6.icmp_type='echo-reply'
+add_list firewall.nmb_$1_icmpv6.icmp_type='destination-unreachable'
+add_list firewall.nmb_$1_icmpv6.icmp_type='packet-too-big'
+add_list firewall.nmb_$1_icmpv6.icmp_type='time-exceeded'
+add_list firewall.nmb_$1_icmpv6.icmp_type='bad-header'
+add_list firewall.nmb_$1_icmpv6.icmp_type='unknown-header-type'
+add_list firewall.nmb_$1_icmpv6.icmp_type='router-solicitation'
+add_list firewall.nmb_$1_icmpv6.icmp_type='neighbour-solicitation'
+add_list firewall.nmb_$1_icmpv6.icmp_type='router-advertisement'
+add_list firewall.nmb_$1_icmpv6.icmp_type='neighbour-advertisement'
+set firewall.nmb_$1_icmpv6.limit='1000/sec'
+set firewall.nmb_$1_icmpv6.target='ACCEPT'
+set firewall.nmb_$1_icmpv6.src='$1'
+UCI
+}
+
+# the markers: one read of the whole file; it must show a system section, or it was no read
+nmb_sys=$(uci -q show system) || nmb_end 'the system configuration cannot be read, nothing was changed'
+case "$nmb_sys" in *"=system"*) ;; *) nmb_end 'the system configuration shows no system section, nothing was changed' ;; esac
+nmb_line "$nmb_sys" "system.nmb.uplink='1'" && exit 0
+nmb_line "$nmb_sys" "system.nmb.identity='1'" && nmb_line "$nmb_sys" "system.nmb.lanfix='1'" ||
+	nmb_end '90-nmb-identity is not done (its two markers are not both set), nothing was changed'
+
+# what is there, read from flash; changes other scripts of this boot left waiting must not stand
+# between flash and the reads
+uci -q commit network
+uci -q commit firewall
+nmb_net=$(nmb_flash network show network) || nmb_end 'the network configuration cannot be read from flash, nothing was changed'
+nmb_fw=$(nmb_flash firewall show firewall) || nmb_end 'the firewall configuration cannot be read from flash, nothing was changed'
+# the LAN device: never a guess here, and never the name of an uplink device
+nmb_rest "$nmb_net" network.lan.device
+nmb_dev=${nmb_v#\'}
+nmb_dev=${nmb_dev%\'}
+nmb_name_ok "$nmb_dev" || nmb_end 'network.lan.device is not set, nothing was changed'
+case "$nmb_dev" in wlan0 | mob0) nmb_end 'the LAN device has the name of an uplink device, nothing was changed' ;; esac
+nmb_zl=$(nmb_zone lan)
+[ -n "$nmb_zl" ] || nmb_end 'the firewall has no lan zone that can be read from flash, nothing was changed'
+# the WAN device and zone: a board without them gets no line for them
+nmb_wan=''
+if nmb_line "$nmb_net" 'network.wan=interface' && nmb_rest "$nmb_net" network.wan.device; then
+	nmb_wan=${nmb_v#\'}
+	nmb_wan=${nmb_wan%\'}
+	nmb_name_ok "$nmb_wan" || nmb_wan=''
+	case "$nmb_wan" in "$nmb_dev" | wlan0 | mob0) nmb_wan='' ;; esac
+fi
+nmb_zw=$(nmb_zone wan)
+
+# step 1, the firewall. Zone lan first: only added to, its input written as ACCEPT.
+nmb_b="set firewall.@zone[$nmb_zl].input='ACCEPT'
+set firewall.@zone[$nmb_zl].output='ACCEPT'
+del_list firewall.@zone[$nmb_zl].network='lan6'
+add_list firewall.@zone[$nmb_zl].network='lan6'
+del_list firewall.@zone[$nmb_zl].device='$nmb_dev'
+add_list firewall.@zone[$nmb_zl].device='$nmb_dev'
+set firewall.@zone[$nmb_zl].forward='REJECT'"
+if [ -n "$nmb_zw" ]; then
+	nmb_b="$nmb_b
+set firewall.@zone[$nmb_zw].input='REJECT'
+set firewall.@zone[$nmb_zw].output='ACCEPT'
+set firewall.@zone[$nmb_zw].forward='REJECT'
+delete firewall.@zone[$nmb_zw].masq
+delete firewall.@zone[$nmb_zw].mtu_fix
+del_list firewall.@zone[$nmb_zw].network='mob'
+del_list firewall.@zone[$nmb_zw].network='wwan'"
+	[ -z "$nmb_wan" ] || nmb_b="$nmb_b
+del_list firewall.@zone[$nmb_zw].device='$nmb_wan'
+add_list firewall.@zone[$nmb_zw].device='$nmb_wan'"
+fi
+nmb_b="$nmb_b
+$(nmb_uplink_zone wwan wlan0)
+$(nmb_uplink_zone mob mob0)
+$(nmb_stock_gone)
+$(nmb_helpers wwan)
+$(nmb_helpers mob)
+delete firewall.nmb_wwan_ssh4
+set firewall.nmb_wwan_ssh4=rule
+set firewall.nmb_wwan_ssh4.name='NMB-SSH-wwan-v4'
+set firewall.nmb_wwan_ssh4.family='ipv4'
+set firewall.nmb_wwan_ssh4.proto='tcp'
+add_list firewall.nmb_wwan_ssh4.src_ip='10.0.0.0/8'
+add_list firewall.nmb_wwan_ssh4.src_ip='172.16.0.0/12'
+add_list firewall.nmb_wwan_ssh4.src_ip='192.168.0.0/16'
+add_list firewall.nmb_wwan_ssh4.src_ip='169.254.0.0/16'
+set firewall.nmb_wwan_ssh4.dest_port='22'
+set firewall.nmb_wwan_ssh4.target='ACCEPT'
+set firewall.nmb_wwan_ssh4.src='wwan'
+delete firewall.nmb_wwan_ssh6
+set firewall.nmb_wwan_ssh6=rule
+set firewall.nmb_wwan_ssh6.name='NMB-SSH-wwan-v6'
+set firewall.nmb_wwan_ssh6.family='ipv6'
+set firewall.nmb_wwan_ssh6.proto='tcp'
+add_list firewall.nmb_wwan_ssh6.src_ip='fe80::/10'
+add_list firewall.nmb_wwan_ssh6.src_ip='fc00::/7'
+set firewall.nmb_wwan_ssh6.dest_port='22'
+set firewall.nmb_wwan_ssh6.target='ACCEPT'
+set firewall.nmb_wwan_ssh6.src='wwan'"
+nmb_put firewall || nmb_end 'the firewall in flash is not what was written'
+nmb_fw=$nmb_got
+case "$nmb_nl$nmb_fw$nmb_nl" in
+*=forwarding"$nmb_nl"* | *".name='Allow-IPSec-ESP'"* | *".name='Allow-ISAKMP'"* | *".name='Allow-ICMPv6-Forward'"*)
+	nmb_end 'a forwarding or a stock forward rule is still in the firewall' ;;
+esac
+if [ -n "$nmb_zw" ]; then
+	case "$nmb_nl$nmb_fw" in *"${nmb_nl}firewall.@zone[$nmb_zw].masq="* | *"${nmb_nl}firewall.@zone[$nmb_zw].mtu_fix="*)
+		nmb_end 'zone wan still masquerades' ;;
+	esac
+	if nmb_has "$nmb_fw" "firewall.@zone[$nmb_zw].network" "'mob'" || nmb_has "$nmb_fw" "firewall.@zone[$nmb_zw].network" "'wwan'"; then
+		nmb_end 'mob or wwan is still in zone wan'
+	fi
+fi
+
+# step 2, the interfaces
+nmb_b="set network.lan.metric='10'
+set network.lan6=interface
+set network.lan6.proto='dhcpv6'
+set network.lan6.device='$nmb_dev'
+set network.lan6.reqaddress='try'
+set network.lan6.reqprefix='no'
+set network.lan6.metric='10'"
+nmb_line "$nmb_net" 'network.lanfix=interface' && nmb_b="$nmb_b
+set network.lanfix.metric='900'"
+nmb_line "$nmb_net" 'network.wan=interface' && nmb_b="$nmb_b
+set network.wan.metric='20'"
+nmb_line "$nmb_net" 'network.wan6=interface' && nmb_b="$nmb_b
+set network.wan6.metric='20'
+set network.wan6.reqprefix='no'"
+nmb_b="$nmb_b
+set network.wwan=interface
+set network.wwan.proto='dhcp'
+set network.wwan.hostname='nmb'
+set network.wwan.metric='30'
+set network.wwan6=interface
+set network.wwan6.proto='dhcpv6'
+set network.wwan6.device='wlan0'
+set network.wwan6.reqaddress='try'
+set network.wwan6.reqprefix='no'
+set network.wwan6.metric='30'
+set network.mob=interface
+set network.mob.proto='dhcp'
+set network.mob.device='mob0'
+set network.mob.hostname='nmb'
+set network.mob.metric='40'
+set network.mob6=interface
+set network.mob6.proto='dhcpv6'
+set network.mob6.device='mob0'
+set network.mob6.reqaddress='try'
+set network.mob6.reqprefix='no'
+set network.mob6.metric='40'
+delete network.globals.ula_prefix"
+nmb_put network || nmb_end 'the interfaces in flash are not what was written'
+case "$nmb_nl$nmb_got" in *"${nmb_nl}network.globals.ula_prefix="*) nmb_end 'the ULA prefix is still set' ;; esac
+
+# step 3, the supplicant service: off until the owner sets a network name and a key
+[ ! -x /etc/init.d/wpad ] || /etc/init.d/wpad disable
+for nmb_l in /etc/rc.d/S??wpad; do
+	[ ! -e "$nmb_l" ] && [ ! -L "$nmb_l" ] || nmb_end 'the supplicant service (wpad) could not be switched off'
+done
+
+# the marker goes into flash after all of the above
+uci -q batch <<'UCI'
+set system.nmb=nmb
+set system.nmb.uplink='1'
+commit system
+UCI
+[ "$(nmb_flash system get system.nmb.uplink)" = 1 ] || nmb_end 'the uplink marker was not written to flash'
+exit 0

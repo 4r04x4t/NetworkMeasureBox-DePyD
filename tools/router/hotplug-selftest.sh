@@ -11,6 +11,11 @@
 # config_generate makes of it; the cases are in firstboot-cases.sh (a failure walked through every
 # uci call of a boot) and firstboot-repair-cases.sh, run once with the script and then in parts with
 # thirteen planted scripts, each of which must fail exactly the cases named for it (firstboot).
+# uplink (brief RT-1043u 6.1, 6.2): in the same copy, 90-nmb-identity and then 91-nmb-uplink, the
+# uplinks and the firewall around them: the cases of uplink-cases.sh and uplink-walk-cases.sh, what
+# the image's fw4 prints for the result against fw-render.golden, that print loaded with the PC's
+# nft into a private network namespace (fw-netns.sh), and the planted scripts; uplink-selftest.sh,
+# sourced here, says what each part is.
 # Usage: tools/router/hotplug-selftest.sh --rootfs DIR
 # Exit: 0 all cases passed, 1 a case failed, 2 usage or environment.
 set -euo pipefail
@@ -21,6 +26,8 @@ HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 readonly ROOTFS HERE
 [ -x "$ROOTFS/bin/busybox" ] && [ -x "$ROOTFS/sbin/hotplug-call" ] || { echo "$ROOTFS is not the 22.03.7 rootfs" >&2; exit 2; }
 command -v mkfs.fat >/dev/null || { echo 'mkfs.fat is needed' >&2; exit 2; }
+# shellcheck source=tools/router/uplink-selftest.sh
+. "$HERE/uplink-selftest.sh"
 unshare --map-auto --map-root-user true 2>/dev/null || { echo 'unshare --map-auto (subuid range) is needed' >&2; exit 2; }
 
 T=$(mktemp -d)
@@ -226,6 +233,10 @@ if [ "$rc" -ne 0 ]; then
 fi
 firstboot || {
 	echo 'hotplug-selftest: FAILED (first-boot cases)'
+	exit 1
+}
+uplink || {
+	echo 'hotplug-selftest: FAILED (uplink cases)'
 	exit 1
 }
 echo 'hotplug-selftest: all cases passed'
