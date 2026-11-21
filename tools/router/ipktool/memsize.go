@@ -20,7 +20,9 @@ import (
 	"io"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 )
 
 // The router's budget, the default of the three flags and the only place it is written
@@ -170,25 +172,54 @@ func readCapped(r io.Reader, what string) ([]byte, error) {
 }
 
 // ProgramOfIpk takes usr/sbin/nmbd out of a package as Build makes it (an outer tar.gz with
-// data.tar.gz in it). The program must be there exactly once and be a regular file.
+// data.tar.gz in it). The program must be there exactly once and be a regular file, and both
+// archives must be written the way Build writes them (strictArchive): a second program under
+// another spelling of the name, or behind the end of the archive, is a refusal, not a file
+// that is not looked at.
 func ProgramOfIpk(pkg []byte) ([]byte, error) {
-	data, err := tarGzEntry(pkg, ipkDataName, "./"+ipkDataName)
+	data, err := strictEntry(pkg, "/"+ipkDataName)
 	if err != nil {
 		return nil, fmt.Errorf("package: %w", err)
 	}
-	prog, err := tarGzEntry(data, "."+binPath, binPath[1:])
+	prog, err := strictEntry(data, binPath)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ipkDataName, err)
 	}
 	return prog, nil
 }
 
-// tarGzEntry is the content of the one regular file of a tar.gz that has one of the names.
-func tarGzEntry(archive []byte, names ...string) ([]byte, error) {
-	zr, err := gzip.NewReader(bytes.NewReader(archive))
+// memberPath is the absolute, clean path of an archive member, or an error for any name that
+// is not the one spelling tarGz writes: "./" and a clean relative path, for a folder with one
+// "/" at its end. An absolute name, a ".." or "." segment, an empty segment ("//"), a name
+// without "./": each could name the program a second time, so none is read past.
+func memberPath(h *tar.Header) (string, error) {
+	name := h.Name
+	if h.Typeflag == tar.TypeDir {
+		trimmed, ok := strings.CutSuffix(name, "/")
+		if !ok {
+			return "", fmt.Errorf("folder %q is not written with a slash at its end", h.Name)
+		}
+		name = trimmed
+	}
+	rest, ok := strings.CutPrefix(name, "./")
+	if !ok || rest == "" || rest == ".." || strings.HasPrefix(rest, "/") || strings.HasPrefix(rest, "../") || path.Clean(rest) != rest {
+		return "", fmt.Errorf("member name %q is not ./ and a clean relative path", h.Name)
+	}
+	return "/" + rest, nil
+}
+
+// strictEntry is the content of the regular file want (an absolute clean path) in a tar.gz.
+// Every member's name must pass memberPath; want must be there exactly once as a regular
+// file; a member that is a folder on the way to want must be a folder (not a link that
+// leads elsewhere); and nothing may follow the archive: one gzip stream, zeros only after
+// the tar end mark, no byte after the stream.
+func strictEntry(archive []byte, want string) ([]byte, error) {
+	br := bytes.NewReader(archive)
+	zr, err := gzip.NewReader(br)
 	if err != nil {
 		return nil, err
 	}
+	zr.Multistream(false)
 	var found []byte
 	tr := tar.NewReader(zr)
 	for {
@@ -199,27 +230,42 @@ func tarGzEntry(archive []byte, names ...string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !isName(h.Name, names) {
+		p, err := memberPath(h)
+		if err != nil {
+			return nil, err
+		}
+		if strings.HasPrefix(want, p+"/") && h.Typeflag != tar.TypeDir {
+			return nil, fmt.Errorf("%s on the way to %s is not a folder", p, want)
+		}
+		if p != want {
 			continue
 		}
 		if h.Typeflag != tar.TypeReg || found != nil {
-			return nil, fmt.Errorf("%s is there twice or is not a regular file", names[0])
+			return nil, fmt.Errorf("%s is there twice or is not a regular file", want)
 		}
-		if found, err = readCapped(tr, names[0]); err != nil {
+		if found, err = readCapped(tr, want); err != nil {
 			return nil, err
 		}
 	}
 	if found == nil {
-		return nil, fmt.Errorf("no %s", names[0])
+		return nil, fmt.Errorf("no %s", want)
 	}
-	return found, nil
+	return found, nothingAfter(zr, br)
 }
 
-func isName(name string, names []string) bool {
-	for _, n := range names {
-		if name == n {
-			return true
-		}
+// nothingAfter: behind the tar end mark the gzip stream holds only zero bytes (the padding of
+// the last record), and behind the gzip stream the archive holds nothing (no second stream,
+// in which a second archive could lie).
+func nothingAfter(zr io.Reader, br *bytes.Reader) error {
+	rest, err := readCapped(zr, "the rest of the archive")
+	if err != nil {
+		return err
 	}
-	return false
+	if len(bytes.TrimLeft(rest, "\x00")) != 0 {
+		return errors.New("data follows the end mark of the tar archive")
+	}
+	if br.Len() != 0 {
+		return fmt.Errorf("%d bytes follow the gzip stream (a second stream or other data)", br.Len())
+	}
+	return nil
 }
