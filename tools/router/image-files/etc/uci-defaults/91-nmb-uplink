@@ -181,7 +181,10 @@ case "$nmb_sys" in *"=system"*) ;; *) nmb_end 'the system configuration shows no
 nmb_wpad_follow() {
 	[ -x /etc/init.d/wpad ] || return 0
 	nmb_w=$(uci -q show wireless) || nmb_w=''
-	if nmb_rest "$nmb_w" wireless.nmb_uplink.device && nmb_name_ok "$nmb_v" &&
+	nmb_rest "$nmb_w" wireless.nmb_uplink.device || nmb_v=''
+	nmb_v=${nmb_v#"'"}
+	nmb_v=${nmb_v%"'"}
+	if nmb_name_ok "$nmb_v" &&
 		nmb_line "$nmb_w" "wireless.nmb_uplink.disabled='0'" && nmb_line "$nmb_w" "wireless.$nmb_v.disabled='0'" &&
 		nmb_rest "$nmb_w" wireless.nmb_uplink.ssid && nmb_rest "$nmb_w" wireless.nmb_uplink.key; then
 		nmb_v=''

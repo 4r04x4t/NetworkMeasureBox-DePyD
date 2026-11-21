@@ -302,10 +302,10 @@ UCI
 	# the sysupgrade brought the image's links of wpad back; with no Wi-Fi credentials the service
 	# ends switched off (RT-1043u2: one more read, of wireless, by 91)
 	ln -sf ../init.d/wpad /etc/rc.d/K21wpad
-	before=$(hash_config)
+	before=$(hash_config | grep -v '^/etc/rc\.d/')
 	bring
 	boot
-	[ "$ok" = 1 ] && [ "$(hash_config)" = "$before" ] && [ ! -e "$K90" ] && [ ! -e "$K91" ] && [ "$calls" = 3 ] && [ ! -s /tmp/t-log ] && wpad_off &&
+	[ "$ok" = 1 ] && [ "$(hash_config | grep -v '^/etc/rc\.d/')" = "$before" ] && [ ! -e "$K90" ] && [ ! -e "$K91" ] && [ "$calls" = 3 ] && [ ! -s /tmp/t-log ] && wpad_off &&
 		pass runs-once-marker || fail runs-once-marker "$(state), $calls uci calls"
 	# with the station on and a name and a key kept, the links stay
 	printf "config wifi-device 'radio0'\n\toption disabled '0'\n\nconfig wifi-iface 'nmb_uplink'\n\toption device 'radio0'\n\toption disabled '0'\n\toption ssid 'example-net'\n\toption key 'made-up passphrase 01'\n" >/etc/config/wireless
