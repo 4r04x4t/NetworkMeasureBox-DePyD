@@ -829,9 +829,11 @@ Not checked (left as it was): that `/etc/init.d/dropbear` is executable; `rcS` r
   flash that must succeed; a network file that cannot be read ends the script as before.
 - **The exception stays.** With both markers set the script still ends after its one read: an owner who removed
   `lanfix` on a probe that is set up keeps it removed.
-- **Not changed:** `lanfix` that is there but has no address, or is not in the `lan` zone, is still not
-  repaired; the stock address stays and the script tries again (case `stock-address-kept-without-lanfix`).
-- **A choice that needs a yes: the repair on a guessed bridge name takes the marker back.** If
+- **Not changed in this round:** `lanfix` that is there but has no address, or is not in the `lan` zone, was
+  still not repaired. (The first half changed in the micro-round below: a `lanfix` that is not complete is
+  written again. The zone entry alone is still not repaired.)
+- **A choice (accepted; its order changed in the micro-round below): the repair on a guessed bridge name
+  takes the marker back.** If
   `network.lan.device` is missing while the repair runs, `lanfix` is made on the guessed name (never weaker),
   and `system.nmb.lanfix` is deleted, so that the unit is in the known "guessed name" state: the stock address
   stays, nothing is marked, the next boot tries again. Without this the next boot would find the marker and a
@@ -925,6 +927,107 @@ runs it).
 - `/etc/init.d/dropbear` executable: not a rule of step 0.
 - The earlier section's limit "the identity part is not started when `lanfix` is marked but no longer there" is
   no longer true: that state is repaired.
+
+## Part RT-1043a3-3, micro-round of 2026-11-21 (after the fifth independent check)
+
+Nothing was flashed; no router was touched. The fifth check passed M1 and M3 and found M2 repaired only when
+the `lanfix` section is gone altogether. Three points of `90-nmb-identity` were changed; nothing else of the
+script, and no other tool.
+
+### 1 One test for "lanfix is complete", asked in both places
+
+`nmb_lanfix_ok`: read from flash (nothing of `network` waiting in `/tmp/.uci`), `network.lanfix` is an
+interface with `proto` static, `device` equal to the LAN device in use, `ipaddr` 192.168.243.1 and `netmask`
+255.255.255.0.
+
+- **The values are the fixed ones**, not "any valid IPv4 address with a netmask". No existing case has an
+  owner's `lanfix` address in a state other than both markers set (there the script still ends after its one
+  read and touches nothing), so nothing had to be kept. Consequence, to be known: with the identity marker
+  deleted by hand, an owner's own `lanfix` address is written back to 192.168.243.1 at the next boot.
+- **The repair decision:** lanfix marker set, identity marker not, and the test fails (the section is missing,
+  or any of its lines is, or it is on another device): the whole section is written again and read back with
+  the same test, then the zone entry, as on a first boot.
+- **The gate:** the stock address goes, and `lan` becomes a DHCP client, only when the same test holds on what
+  is read from flash then. Before, the gate asked for a static `lanfix` with some address and some device, not
+  for the netmask: a file cut after the `ipaddr` line ended with both markers and a `lanfix` without netmask.
+- **The LAN device in use** is now found before the decision in every state but "both markers" (it was found
+  only when `lanfix` was to be written), because the test needs it. One line follows from that and is
+  stricter than before: **on a guessed name the script never marks anything and never touches `lan`**, also
+  when `lanfix` is complete and marked (case `guessed-name-with-a-complete-lanfix-keeps-the-stock-address`;
+  before, the identity part went on there). Without any name nothing is changed in any state.
+- A first boot still makes 23 uci calls; with both markers set, 1.
+
+### 2 On a guessed name the marker goes first
+
+When the repair runs on a guessed bridge name, `system.nmb.lanfix` is deleted and committed **before**
+`lanfix` is written (it was the last step). The script killed between the two can no longer leave "lanfix on
+a guess, and its marker". The delete is not read back: since point 1 a marker that survived would not let the
+next boot touch `lan` either.
+
+### 3 The log line says what lan is
+
+No text says "the stock address stays" any more. Every line of `nmb_end` now ends with what uci shows of
+`lan` at that moment: `; lan has its static address`, `; lan is static without an address`,
+`; lan is a DHCP client`, or `; what lan is cannot be read` (one more uci call, only when the script ends
+unfinished). The texts before it say what the script did (`lan was not touched`).
+
+### Cases, plants, and the run without the fix
+
+`firstboot-cases.sh` had grown past the plan's size; the repair and log cases are now in
+`tools/router/firstboot-repair-cases.sh` (sourced by it; `hotplug-selftest.sh` copies both). Two fault modes
+were added to the recorded uci: `cutK` (a batch ends after its first K lines) and `kill` (the script is killed
+with SIGKILL before the call: the boot's subshell, found by its pid; the shell's own notice "Killed" on
+stderr is that).
+
+| Point | Case | Plant | With the plant |
+| :--- | :--- | :--- | :--- |
+| 1 repair | `lanfix-remade-after-network-file-lost-its-tail (6 cuts)`: lan a DHCP client, the file cut before the `lanfix` section and after each of its five lines (header, proto, device, ipaddr, netmask); the state before each boot is checked (no fixed address, but for the whole section); one boot converges | `no-repair` | fails |
+| 1 gate | `stock-address-not-removed-while-lanfix-has-no-netmask`: lan has the stock address, `lanfix` is marked and cut after `ipaddr`; after each of two boots a fixed address is on the LAN (the stock one, or a complete `lanfix`) | `no-repair` (the gate alone); `no-repair-loose-gate` | passes with `no-repair` (the gate holds the stock address by itself); fails with `no-repair-loose-gate` |
+| 1 cut batch | `lanfix-batch-cut-then-committed-is-remade`: the repair's batch ends after 4 of 6 lines and the boot's `uci commit` writes that half; from the stock file (lan static) and from the file without its tail; the cut boot keeps the script and the stock address, the next boot converges | `no-repair` | fails |
+| 1 guessed, complete | `guessed-name-with-a-complete-lanfix-keeps-the-stock-address` | `guessed-name-marked` (earlier round) | fails |
+| 2 | `walk-guessed-repair-kill (14 uci calls)`: the script killed before each uci call of the repair on a guessed name; after the kill: the stock address, no identity marker, never both a `lanfix` section and its marker; the next boot: `lanfix` complete on the guess, nothing marked, the stock address; with the name the boot after it converges | `guessed-keeps-marker` | fails (and `lanfix-remade-on-a-guessed-name-not-marked`) |
+| 3 | `ends-unfinished-with-one-log-line`: each line must name what lan is (static with its address in two boots, a DHCP client in two) and must not hold "stock address stays" | `no-log-line`, `log-says-static` | fails with each |
+
+`c_gate` (`stock-address-kept-without-lanfix`) lost its kind `no-address`: it asserted that a `lanfix` without
+address is left as it is, which point 1 removes. Its kind `not-in-zone` is unchanged and the plant `no-gate`
+still fails it. In `c_log` the boot "lanfix without address" (now repaired, so it logs nothing) is replaced
+by "lanfix not in the lan zone while lan is a DHCP client". The sed texts of the plants `guessed-name-marked`,
+`no-read-back`, `no-repair` and `guessed-keeps-marker` follow the new lines; each drops the same rule.
+
+Seen failing without the fix (the new cases against the identity script of `3bd7b67`, log
+`a3-3fix5/logs/r2-without-fix.log`, exit 1):
+
+- `FAIL lanfix-remade-after-network-file-lost-its-tail`: cut1, cut2, cut3 `lan dhcp ... id= lanfix=1 kept=yes`
+  (no fixed address, never repaired); cut4 `lanfix static/192.168.243.1@br-lan ... id=1 lanfix=1 kept=no`
+  (both markers, no netmask).
+- `FAIL stock-address-not-removed-while-lanfix-has-no-netmask`: boot1 `lan dhcp ... netmask ''`.
+- `FAIL lanfix-batch-cut-then-committed-is-remade`: both starts end `lan dhcp ... id=1 ... netmask ''`.
+- `FAIL guessed-name-with-a-complete-lanfix-keeps-the-stock-address`: boot1 `lan dhcp/@ ... id=1`.
+- `FAIL walk-guessed-repair-kill`: from N=8 on `lanfix-on-the-guess-and-its-marker`, and the next boot
+  `lan dhcp/@ ... id=1`: the stock address removed on a guess.
+- `FAIL ends-unfinished-with-one-log-line`: no line names lan; one says `the stock address stays` with lan a
+  DHCP client.
+
+### Where each check ran
+
+On the PC, 2026-11-21, `nice -n 10`, beside other agents' work (load average about 6); nothing on a router.
+`key-login-selftest.sh` and `imagebuilder-selftest.sh` were not run again: none of their files changed.
+`tools/gate.sh` was not run (the orchestrator runs it). No trial build in this micro-round: the identity script
+in an image was last built in the round above, before these three points.
+
+| Check | Lines | Result |
+| :--- | :--- | :--- |
+| `hotplug-selftest.sh` | 89 PASS: 45 data stick (unchanged), 31 first-boot cases, 13 first-boot plants (was 27 and 11) | exit 0 at the first run, 1799 s (30 min); `repair-fast-no-wait` passed; stderr: 27 times the shell's "Killed" (the kill walk, once with the script and once with its plant) and the two lines of the data stick part that were there before |
+| `shellcheck -x --severity=style` on the changed `.sh` files | | no finding |
+
+### Open after the micro-round
+
+- A `lanfix` that is complete but not in the firewall's `lan` zone is still not repaired (the gate holds the
+  stock address; with lan already a DHCP client the unit answers on `lanfix` only if the firewall lets it in).
+  Not one of the three points; said here so that it is not lost.
+- The early delete of the marker is not read back (point 2).
+- The log line at boot time on a device, and the `/dev/kmsg` branch: as before, not seen on a device.
+- The `kill` walk covers the repair on a guessed name only; the other walks fail or silence calls, as before.
 
 ## Part RT-1043a3-2, narrow round after the verify (2026-11-20)
 
