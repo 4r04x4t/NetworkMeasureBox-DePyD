@@ -740,9 +740,116 @@ first call of a Scrubber allocates up to 2.6 times as much for one dense 60 KB l
   (`FuzzAddrParsers` 876,662 executions, `FuzzMAC` 79,877, `FuzzScrub` 264,667, `FuzzWriterChunks` 131,605,
   `FuzzScrubBytes` 96,022, `FuzzURL` 752,108); `FuzzURL` a second time for 5 minutes: ok, 552,355 executions.
 - `tools/analyse.sh gofmt vet staticcheck gocyclo cleancode hermeticcheck` and `tools/scan.sh tree`: ok.
-- The 21 plants: 20 fail the tests named above, 1 is equivalent (m02).
+- The 20 plants: 19 fail the tests named above, 1 is equivalent (m02).
 - The gate was run once after this text was committed; its result is in the hand-over message.
 
 Not done: the check's `TestLongSurvivors` was not run again (its question, a value that a pass over its own
 surroundings would mask, is the one the sweep and `TestLongRandom` answer by idempotence). `spec/` holds nothing for
 this package yet, so no vector changed.
+
+**Second run of the proof (2026-11-21, on `0751315`).** The round was cut off after its commits; another agent ran
+the proof again from the committed tree and used none of the first run's results. No code changed: every finding was
+found fixed.
+
+- *Plants.* The 20 overlay files (`c04b1-fix2/plant/`, each differs from the committed file in the lines of its one
+  change) against the whole package: 19 fail the tests of the table above, `m02_mac_reads_raw` passes. Its
+  equivalence was also measured on the output: one SHA-256 over the Scrub output in the four profiles and the Writer
+  output (chunks of 7) of 150,000 generated inputs with marker atoms and MAC forms beside brackets is the same with
+  and without `m02`, and another one under `m08_vendor_prefix_opaque` (the control). Under the plant `f11` the timing
+  test `TestRepeatedPatternsLinear` (C-04a, not of this round) failed too, once: `?token=` 44.6 ms for 44 KiB against
+  2.2 ms for an eighth (bound 16 times plus 5 ms), at a load average of 10 to 13 on 4 cores. The plant does not touch
+  that path and the test passed in every other run of this day (amd64 once, the 19 other plants, QEMU three times; it
+  is skipped under the race detector): a timing bound on a loaded PC, recorded as a risk for a gate run under load.
+- *Differential against `f8d9099`.* The harness of the check, and beside its oracle on spans a second one on the
+  written text: the text of every span of `f8d9099` (4 bytes and more outside markers, not a possible vendor prefix)
+  may not stand in the new output more often than in the output of `f8d9099`, bracketed markers taken out of both.
+
+| Run | Inputs | Masked on `f8d9099`, clear now | of them the permitted exception | Not idempotent | Writer ≠ Scrub |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| the check's seven input files (`c04b1-verify2/inputs`), 4 profiles, chunks of 1, 3, 7 | 259 | 0 | 0 | 0 | 0 |
+| `TestGen` with marker atoms, seed 32, n = 250,000 | 154,881 with marker text, 95,119 without | 0 | 0 | 0 | 0 |
+| `TestGen` with marker atoms, seed 77, n = 50,000 | 31,170 with, 18,830 without | 0 | 0 | 0 | 0 |
+| `TestXMarkersRandom` | 150,000 | 0 | 0 | 0 | 0 |
+| `TestNamesDirected` | 14,770 × 4 profiles | 21,560 bytes in 770 inputs | 21,560 bytes in 770 inputs | 0 | 0 |
+| `TestVPairs` (no marker text) | 103,428 | 0 | 0 | 0 | 0 |
+| `TestVRandom`, `VN=60000` (no marker text) | 60,000 | 0 | 0 | 0 | 0 |
+| `TestGen` without marker atoms, seed 31 (biased) | 250,000 | 0 | 0 | 0 | 0 |
+| `TestVCorpus` (the fuzz cache of this PC and `testdata/fuzz`) | 2,868 | 0 | 0 | 0 | not run by this test |
+
+  The second oracle reported one input of seed 77, and four of the two seeds in its first form (which counted the
+  letters of written markers and of vendor prefixes): in each the new code writes a marker or a pseudonym where
+  `f8d9099` wrote clear text (a dotted MAC that stands free only after the needle beside it is masked, a userinfo
+  behind a scheme that ends in a dot), and the counted text is the vendor prefix or the bracket of that new
+  pseudonym or marker. None leaves a byte clear. The 770 permitted cases were classified a second time by a script that
+  knows only the list of secret names: each is a quoted name (385 JSON, 385 single-quoted) that holds
+  `[REDACTED_SECRET]` and whose text without markers holds no secret name; `v4lue7x` is masked on `f8d9099` and
+  kept now. Five of them: `x '[REDACTED_SECRET] sig' = 'v4lue7x'`, `x 'sig1[REDACTED_SECRET]' = 'v4lue7x'`,
+  `x 'noteuser[REDACTED_SECRET]' = 'v4lue7x'`, `x '[MAC-01]word[REDACTED_SECRET]' = 'v4lue7x'`,
+  `x '[REDACTED_SECRET]note1' = 'v4lue7x'`.
+- *Long lines.* `TestAuthzSplit` 0 differences; `TestHeldShapes` as recorded above (only "BEGIN END same line twice"
+  keeps `value77`, as `f8d9099` does); `TestVLongLineSplits` 3,960 split checks, 0 differing, 0 not idempotent;
+  `TestVOverflow` 0 of 7,956; `TestLongRandom` (`VN=110`, 138 lines) nothing reported. The sweep of 16,114 inputs
+  (one hour) was not run a second time.
+- *Throughput and cold cost, second run* (the same tests and rows; load average 7 to 12 during the run, so the
+  rates are lower than in the first run and the ratio is the figure):
+
+| Input | old MB/s | new MB/s | time new/old | first run of this round | 11.5 (`0f65103`) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| ordinary bundle text 1MB (1,048,576 B) | 4.93 | 2.08 | 2.37 | 2.18 | 2.01 |
+| edge matters, nothing new: 'a.needle.b ' lines of 200B, 1MB (1,025,000 B) | 7.23 | 2.92 | 2.47 | 2.19 | 2.03 |
+| edge matters, one 60KB line of 'a.needle.b ' (60,001 B) | 6.73 | 4.42 | 1.52 | 2.88 | 2.30 |
+| MAC+needle each line (1 new round), 1MB (1,008,000 B) | 5.26 | 1.38 | 3.82 | 3.29 | 3.33 |
+| chain of 4 bots+needle per line (4 rounds), 1MB (970,000 B) | 7.73 | 1.34 | 5.76 | 4.70 | 5.12 |
+| chains of 4 bots+needle in one 60KB line (60,001 B) | 10.29 | 1.93 | 5.34 | 5.16 | 4.18 |
+| one 60KB line of '?' (60,001 B) | 18.55 | 17.18 | 1.08 | 1.01 | 1.01 |
+| 1MB of '?' in 60KB lines (1,020,017 B) | 16.45 | 16.91 | 0.97 | 1.00 | 1.09 |
+| one 60KB line of '?a' (60,001 B) | 7.23 | 5.19 | 1.39 | 1.15 | 1.60 |
+| 60KB line '&x!' units (60,001 B) | 17.98 | 19.88 | 0.90 | 1.06 | 1.05 |
+| 60KB line of '?' + needle + '=' (60,001 B) | 2.73 | 2.50 | 1.09 | 1.46 | 1.68 |
+| 60KB line of ':' + MAC units (60,001 B) | 5.65 | 5.96 | 0.95 | 1.06 | 0.70 |
+| 60KB line needle only (60,001 B) | 10.02 | 4.91 | 2.04 | 2.33 | 1.72 |
+| 60KB line needle+'.' (60,001 B) | 10.36 | 4.76 | 2.17 | 2.10 | 3.14 |
+| single 4MB line of 'a.needle.b ' (4,194,304 B) | 7.11 | 3.24 | 2.20 | 1.53 | 2.40 |
+
+| Input | old MB/s | new MB/s | time new/old | first run of this round | the check |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| plain 1MB (1,040,600 B) | 10.74 | 9.84 | 1.09 | 1.07 | 1.08 |
+| ordinary bundle 1MB (1,036,800 B) | 5.76 | 2.70 | 2.13 | 1.97 | 2.09 |
+| panic text, no secret 1MB (1,099,150 B) | 5.76 | 5.67 | 1.02 | 1.07 | 1.01 |
+| panic text + password each 3rd line (1,112,800 B) | 7.92 | 4.65 | 1.70 | 1.58 | 1.95 |
+| syslog with one MAC per line 1MB (1,092,000 B) | 6.41 | 2.58 | 2.48 | 2.05 | 2.58 |
+| 8 bots chain per line 1MB (1,035,300 B) | 8.26 | 1.21 | 6.84 | 6.68 | 6.95 |
+| 9 bots giveUp per line 1MB (1,042,600 B) | 8.30 | 1.12 | 7.39 | 6.00 | 6.64 |
+| 60KB lines of bots (giveUp) 1MB (1,017,297 B) | 7.77 | 0.82 | 9.52 | 9.62 | 10.14 |
+| 60KB lines of 'abc ' 3-byte needle (1,088,016 B) | 4.43 | 1.93 | 2.29 | 1.90 | 2.15 |
+
+| Input | `f8d9099` cold B / allocs | this round cold B / allocs | steady allocs per call, old / new |
+| :--- | ---: | ---: | ---: |
+| plain line 120B (121 B) | 536 / 5 | 616 / 5 | 0 / 0 |
+| ordinary bundle line (192 B) | 2,072 / 11 | 3,112 / 15 | 0 / 0 |
+| panic-like 40 lines (1,391 B) | 3,688 / 10 | 4,520 / 15 | 0 / 0 |
+| dense: MAC+needle x10 (301 B) | 3,976 / 12 | 8,304 / 20 | 0 / 0 |
+| dense: dotted MACs x12 (181 B) | 3,480 / 12 | 4,344 / 19 | 0 / 0 |
+| chain 8 bots (8 passes) (357 B) | 1,384 / 8 | 5,432 / 15 | 0 / 0 |
+| giveUp 9 bots (401 B) | 1,384 / 8 | 7,960 / 15 | 0 / 0 |
+| 60KB line a.needle.b (63,751 B) | 1,317,512 / 37 | 3,444,944 / 63 | 0 / 3 |
+| 60KB line dotted MACs (60,001 B) | 1,735,320 / 39 | 2,094,616 / 62 | 1 / 0 |
+| 60KB line 1360 bots giveUp (59,841 B) | 285,800 / 23 | 422,680 / 30 | 1 / 1 |
+| 1MiB single line a.needle.b (1,114,112 B) | 6,691,464 / 49 | 9,408,720 / 76 | 0 / 0 |
+| 1MiB single line bundle (1,048,512 B) | 5,722,208 / 54 | 6,738,056 / 69 | 2 / 0 |
+| 1MiB single line dotted MACs (1,048,575 B) | 6,691,480 / 50 | 7,263,768 / 75 | 2 / 3 |
+| 1MiB single line distinct MACs (1,048,572 B) | 12,919,888 / 533 | 13,745,872 / 543 | 444 / 446 |
+| 1MiB single line bots (1,048,564 B) | 5,241,960 / 34 | 5,266,712 / 41 | 0 / 0 |
+| 256KiB single line a.needle.b (278,528 B) | 2,636,424 / 43 | 5,353,680 / 70 | 0 / 3 |
+| 4MiB single line a.needle.b (4,456,448 B) | 27,957,896 / 56 | 30,675,152 / 83 | 0 / 4 |
+
+  The cold figures are those of the first run but for the two rows where the MAC table or the pool's state adds a few
+  allocations on both codes. The ratios of the two runs differ by up to a factor of 1.9 on single rows in both
+  directions (the 60 KB rows last a few milliseconds); the reading stays: about twice the time of `f8d9099` for text
+  with matches, 5 to 10 times for chains.
+- *Runs* (`GOMAXPROCS=2 nice -n 10`): `go test -count=1 ./internal/redact/...` ok (32 s); with `-race` ok (353 s);
+  QEMU user mode, the package's test binary: arm64 ok (532 s), arm v7 ok (379 s), mips softfloat ok (294 s).
+  `NMB_FUZZTIME=5m tools/fuzz.sh nmb/internal/redact`: all 6 ok, no new input (`FuzzAddrParsers` 865,486 executions,
+  `FuzzMAC` 68,024, `FuzzScrub` 562,563, `FuzzWriterChunks` 403,397, `FuzzScrubBytes` 167,555, `FuzzURL` 1,323,491);
+  `FuzzURL` a second time for 5 minutes: ok, 1,215,954 executions, no new input. The gate was run once after this
+  text was committed; its result is in the hand-over message.
