@@ -395,3 +395,85 @@ test function of 53 lines, split). **Not run:** `tools/router/build.sh`, everyth
 Limit of the rule, stated: it is a rule for packages `ipktool build` made. A package from OpenWrt's own
 `ipkg-build` may carry a `./` member or other spellings and would be refused here; the image recipe takes the
 nmbd package from `ipktool build` only.
+
+## 10. Second micro-round (2026-11-21, on `9047499`): n1b, only the writer's bytes
+
+The checker found, and confirmed with the image's own opkg, a member of the data archive whose header has no
+ustar magic but a filled prefix field (name `./nmbd`, prefix `./usr/sbin`, the 33 MB program as its content)
+behind a good `./usr/sbin/nmbd`. Go's tar reader does not join the prefix of such a header, so the rule of
+section 9 saw a harmless `./nmbd` and exited 0; opkg 22.03.7 joins prefix and name and installs the bad program
+over nmbd. The class: two readers of one header see two files, and the difference lies in bytes one of them
+skips. Rules on what Go's reader reports cannot close it.
+
+**Chosen: canonical re-serialisation**, the stronger of the two forms offered, because the writer makes it
+cheap: `tarGz` was one deterministic function of (files, time, with folders or not). It is now split into
+`tarOf` (the tar stream) and its compression, and the reader (`strictEntry` in `memsize.go`, replacing the
+`strictEntry` and `nothingAfter` of section 9) does this for the package and again for its data archive:
+
+1. `oneGzipStream`: one gzip stream, nothing behind it (as before).
+2. `readMembers`: Go's reader lists the members. Refused by name, to give the refusal a reason: a member that
+   is neither a regular file nor a folder (links, sparse, contiguous, anything else), a header whose format Go
+   does not call GNU (v7 without magic, ustar, star, PAX, and a GNU magic with a filled prefix, which Go calls
+   unknown), a PAX record, a name that is not `./` and a clean relative path (as section 9, so the root member
+   `./` is refused: documented, the writer never writes it), a regular file with a mode other than 0644 and
+   0755 (the two the writer gives), a path twice.
+3. The files read are written again with `tarOf` (the time of the first member, the folders made from the
+   files' paths as the writer makes them), and the result must be **byte for byte the decompressed archive that
+   was read**. If it is, the archive is the writer's own form of these files: no field is filled that the writer
+   leaves empty (prefix, device numbers, other owner or names), no member exists that Go did not report, nothing
+   lies behind the end mark, and a reader that looks at other bytes than Go does finds only what the writer
+   put there. The error names the offset of the first other byte.
+4. Then the wanted file: there, and no regular file on the way to it.
+
+Why not the list of raw-header checks (prefix zero, magic and version exact): it is a list of the differences
+somebody has thought of; the comparison needs no list. The compressed bytes are not compared (they depend on the
+gzip writer of the toolchain that built the package, not on what a reader extracts); gzip's own header fields
+are not part of what opkg unpacks.
+
+What it costs: the reader accepts **only packages of `ipktool build` of this writer**. A package of OpenWrt's
+`ipkg-build`, of GNU tar, or of Python's `tarfile` is refused, however harmless (ustar magic, a `./` member,
+record padding). A change of `tarOf` (or of Go's tar writer in a new toolchain) makes packages built before it
+unreadable for the recipe: they are then rebuilt, which is the same rule the memory budget already imposes.
+
+Tests (`tools/router/ipktool/memsize_strict_test.go`, rewritten: every hostile package is the writer's own
+archive of a good program with one more member before the end mark, so only that member decides; headers no
+writer produces are written field by field):
+
+- `spellingCases` (18, section 9's, the six of n1 first), `headerCases` (13: v7 header with prefix, the same
+  with type NUL, star header with prefix, ustar header with prefix, GNU magic with prefix, the data archive
+  behind a prefix in the outer archive, a ustar-format member, a PAX-format member, a PAX `path` record that
+  renames the next member to the program, a GNU long name that does the same, a GNU sparse member, a contiguous
+  member, the root `./`), `writerOnlyCases` (9 archives a tar reader has no complaint about and with one program
+  only: another user name, owner, time or device number in a header, the folders missing, a folder too many,
+  record padding and a second archive behind the end mark, a setuid mode).
+- `TestProgramOfIpkOnlyTheWritersBytes`: all 40 refused with their reason; the writer's own package passes and
+  gives the good program, also with a second file written the writer's way.
+- `TestMemSizeOfPackageRefusesOtherBytes`: the command exits 1 with a reason for the six of n1 and the 13 header
+  cases, 0 for the writer's own package and for the one `ipktool build` makes.
+
+Seen failing: without the comparison the eight `writerOnlyCases` that it alone refuses are accepted; without
+the format rule every header case is still refused (by the comparison, the name rule or the repeated path);
+without both, the v7 cases, the ustar and the PAX member are accepted (the hole of the recheck, reproduced in a
+writer-made surrounding).
+
+The checker's packages (read only, 47 files: 22 of `b2averify/r2`, 25 of `b2averify/r3/h2`): **every one exits
+1, none exits 0.** That is right also for its "good" ones (`h0-good`, `k00-good-raw`): they come from Python's
+`tarfile`, not from `ipktool build`. `k08c-v7-prefix-dotname.ipk` exits 1, already at its outer archive
+(`the header of "./debian-binary" is not in the GNU format`); that the v7 member itself is refused inside a
+writer-made package is the test's first header case. Packages that exit 0: the one `tools/router/build.sh` made
+(`build/router-mips_24kc/nmbd_*.ipk`), the self-test's plain package and the tests' writer-made ones. The opkg
+run of the checker was not repeated here.
+
+What ran: `go vet`, `go test -race -count=1` of `./tools/router/ipktool` on amd64 and the same package under
+`qemu-mips-static`: ok; `tools/analyse.sh gofmt vet staticcheck gosec cleancode hermeticcheck nosec`: ok after one
+fix (`hermeticcheck`: a package-level `time.Unix` in the test file, made a function); and
+
+`tools/router/build.sh --no-test` (`NMB_GATE_JOBS=1`) at the code commit of this round: exit 0, all eleven steps ok
+(`router:deps`, `build`, `size`, `mem`, `seccomp-trace`, `seccomp-drift`, `ipk`, `probes`, `docs`, `recipe`
+376 s, `nokey`). `router:recipe` is the image recipe's self-test: 123 PASS lines, among them
+`nmbd-over-memory-budget`, `nmbd-over-memory-budget-names-the-segment` and `plant-no-memsize-caught`, so the
+packages `ipktool build` makes there pass the new reader and the fault package is still refused for its
+segment. The package that run built (`build/router-mips_24kc/nmbd_*.ipk`) given to `ipktool memsize -ipk`:
+exit 0.
+
+**Not run:** everything section 8.6 lists as not run. Open points: as section 8.7.
