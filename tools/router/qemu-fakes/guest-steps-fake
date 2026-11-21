@@ -113,7 +113,7 @@ crash)
 		done
 	done
 	[ "$f" != crash-file ] || echo 'NMB-W /tmp/nmb/nmbd/core'
-	echo 'NMB-W /tmp/nmb-gs.banner'
+	printf 'NMB-W %s\n' /tmp/lock /tmp/lock/procd_nmbdcrash.lock /tmp/nmb-gs.banner
 	row alive yes
 	;;
 ssh)

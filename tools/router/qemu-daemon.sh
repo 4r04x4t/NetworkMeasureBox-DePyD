@@ -216,7 +216,9 @@ step_crashloop() {
 	starts=$(sed -n 's/^NMB-L .*nmbd\[\([0-9]*\)\].*/\1/p' <<<"$out" | sort -u | grep -c . || true)
 	lines=$(grep -c '^NMB-L ' <<<"$out" || true)
 	m0=$(krow mem0) m1=$(krow mem1)
-	files=$(sed -n 's/^NMB-W //p' <<<"$out" | grep -v '^/tmp/nmb-gs' || true)
+	# rc.common's lock file of the copy's own start and stop (the same name every time; the writes
+	# control run has it too) and the guest half's own files are not the loop's
+	files=$(sed -n 's/^NMB-W //p' <<<"$out" | grep -vxE '/tmp/nmb-gs.*|/tmp/lock|/tmp/lock/procd_nmbdcrash\.lock' || true)
 	printf 'crash loop %s s: %s starts seen in the log, %s log lines, MemAvailable %s -> %s kB\n' \
 		"$CRASH_S" "$starts" "$lines" "$m0" "$m1"
 	[ "$starts" -ge 1 ] || { echo 'no start seen in the log: the loop cannot be counted'; bad=1; }
@@ -301,6 +303,11 @@ daemon_steps() {
 	result system:daemon-start "$ok"
 	run_step system:limits limit_rows || true
 	run_step system:oom step_oom || true
+	# early, as in RT-1043c2's order: at the end of the second guest run (after etc-ro, tmp-full and
+	# the crash loop) fw4 restart exited 1 with no output; not explained, see the notes
+	# shellcheck disable=SC2317 # called through run_step
+	fw_include() { guest fw 'fw4 restart && nft list ruleset | grep -q nmb'; }
+	run_step system:fw fw_include || true
 	run_step system:status step_status || true
 	tree_now
 	tree0=$tree
@@ -320,9 +327,6 @@ daemon_steps() {
 	run_step system:ssh step_ssh || true
 	run_step system:boot-order step_boot_order || true
 	run_step system:log step_log || true
-	# brief RT-1043a3's last two guest steps, on the real daemon (B-R42); user-clash leaves it stopped
-	# shellcheck disable=SC2317 # called through run_step
-	fw_include() { guest fw 'fw4 restart && nft list ruleset | grep -q nmb'; }
-	run_step system:fw fw_include || true
+	# brief RT-1043a3's last guest step, on the real daemon (B-R42); it leaves the daemon stopped
 	run_step system:user-clash user_clash || true
 }

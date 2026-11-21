@@ -344,6 +344,7 @@ step_init() {
 
 # step_docs: brief RT-1043a3 A3-R16. Notes of earlier packages, the requirement extracts and the
 # a3 brief itself record history or quote it; every other document must not tell to opkg install nmbd.
+# B-R44 (RT-1043b3): brief RT-1043's row b names the daemon scope, and the probe has its own row.
 step_docs() {
 	local hits p
 	hits=$(grep -rnIiE 'opkg install' docs README.md |
@@ -355,7 +356,8 @@ step_docs() {
 	fi
 	# shellcheck disable=SC2016 # the backquotes are Markdown text
 	for p in 'used only as the ImageBuilder input of the NMB image' '`sysupgrade` of a signed NMB image only' \
-		'the seccomp filter is installed by nmbd itself (RT-1043a3)' '| **RT-1043a3** |'; do
+		'the seccomp filter is installed by nmbd itself (RT-1043a3)' '| **RT-1043a3** |' \
+		'| **RT-1043b** | Router daemon (scope of brief RT-1043b' '(moved out of RT-1043b)'; do
 		grep -qF -- "$p" docs/briefs/RT-1043.md || { echo "brief RT-1043 lacks: $p"; return 1; }
 	done
 	echo 'no document tells to opkg install nmbd; RT-1043 has the RT-1043a3 6.5 text'

@@ -10,8 +10,11 @@ EXE=/usr/sbin/nmbd
 INIT=/etc/init.d/nmbd
 RUN=/tmp/nmb
 CRASH=/etc/init.d/nmbdcrash
-# a data limit of a few pages: the Go runtime cannot map its arenas (brief section 9, system:crashloop)
-CRASH_DATA='data="65536 65536"'
+# A data limit the Go runtime cannot start under (brief section 9, system:crashloop). Not "a few
+# pages": the limit is set before ujail runs, and ujail itself has 1,081,344 B of VmData (first
+# guest run: 'mmap: ujail: VmData 1081344 exceed data ulimit 65536'), so 64 KiB stopped ujail and
+# nmbd never ran. 2 MiB lets ujail through and is far below nmbd's 5,720 kB.
+CRASH_DATA='data="2097152 2097152"'
 MARK=/tmp/nmb-gs.mark
 OUT=/tmp/nmb-gs.out
 # RAM left free when /tmp is filled under a running daemon (kB)
@@ -214,8 +217,8 @@ crash)
 	logread | tail -n "+$((l0 + 1))" | sed 's/^/NMB-L /'
 	"$CRASH" stop
 	sleep 2
-	rm -f "$CRASH"
 	changed
+	rm -f "$CRASH"
 	row alive yes
 	;;
 ssh)
