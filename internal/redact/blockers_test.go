@@ -1,6 +1,7 @@
 package redact_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -198,7 +199,11 @@ func TestBlockBeforeEndLineOnDroppedLine(t *testing.T) {
 	const rsaBegin = "-----BEGIN RSA " + "PRIVATE KEY-----"
 	rest := "\nBODYLINE7\n" + rsaBegin + " " + ecEnd + " value77\nBODYLINE8\nmore88\n"
 	for name, in := range map[string]string{
-		"BEGIN line after a cut":   strings.Repeat("h", segSize+4500) + " token=" + ecBegin + rest,
+		"BEGIN line after a cut": strings.Repeat("h", segSize+4500) + " token=" + ecBegin + rest,
+		// The first block stands in the dropped rest of a line; the second begins inside it, more
+		// than a window after the first one's BEGIN line (nearer, it is that block's body) and
+		// more than a window before the line's end.
+		"in the dropped text":      strings.Repeat("h", segSize+4500) + " token=" + ecBlock + "value77 " + ecBegin + strings.Repeat("k", 6000) + " " + rsaBegin + " " + ecEnd + " mid " + strings.Repeat("k", 6000) + "\nBODYLINE8\nmore88\n",
 		"held line grows too long": "a " + strings.Repeat("h", segSize-5000) + " " + ecBegin + "\nBODYLINE7\n" + rsaBegin + " " + ecEnd + ">" + strings.Repeat("k", 9000) + " value77\nBODYLINE8\nmore88\n",
 	} {
 		got := longChecked(t, s, name, in, true, "BODYLINE", "value77", "more88")
@@ -218,6 +223,45 @@ func TestNoSecondMarkerAfterDroppedValue(t *testing.T) {
 		"pair value into a block":  {"password=" + ecInline + strings.Repeat("g", 66000) + ecBegin + "\nBODYLINE7\n", "password=" + mSecret},
 	} {
 		if got := longChecked(t, s, name, c[0], true, "BODYLINE7", "tail7"); got != c[1] {
+			t.Errorf("%s: got %q", name, got[max(0, len(got)-80):])
+		}
+	}
+}
+
+// 4.4 point 6, 4.11: a BEGIN line that a cut divides, in a value that takes the rest of its
+// line, still opens its block: the line is read on while nothing is written, and the body lines
+// are not written. (Limit, as on f8d9099: when the cut stands after "-----BEGIN " and the line
+// goes on for more than a window, the next region no longer sees the BEGIN line.)
+func TestBeginLineAcrossACutInDroppedValue(t *testing.T) {
+	s := build(t, redact.ProfileLog, nil)
+	for _, before := range []int{1, 5, 10, 11, 12, 20, 26, 28, len(ecBegin) - 1} {
+		head, rest := "sig: ", 6000
+		if before > 10 {
+			rest = 2000
+		}
+		in := head + strings.Repeat("g", segSize-len(head)-before) + ecBegin + strings.Repeat("k", rest) + "\nBODYLINE7\nmore88\n" + ecEnd + "\nnext\n"
+		got := longChecked(t, s, "cut after "+strconv.Itoa(before)+" bytes of the BEGIN line", in, true, "BODYLINE7", "more88")
+		if want := head + mSecret + "\nnext\n"; got != want {
+			t.Errorf("cut after %d bytes of the BEGIN line: got %q", before, got[max(0, len(got)-80):])
+		}
+	}
+}
+
+// 4.4 point 5, 4.11: after a value that reached a cut the line is read on from the end of the
+// value's token, as always, while nothing is written up to the value's end. A name or an open
+// quote in that unwritten text still masks what follows it, however far before the value's end
+// it stands.
+func TestValueAfterDroppedValueKeepsItsContext(t *testing.T) {
+	s := build(t, redact.ProfileLog, fpNeedles())
+	long, far := strings.Repeat("g", 70000), strings.Repeat("k", 5000)
+	for name, c := range map[string][2]string{
+		"cookie pair in the unwritten text":  {"x ?key=" + long + ",cookie=" + far + " hunter7x tail7\nnext\n", "x ?key=" + mSecret + "\nnext\n"},
+		"open quote in the unwritten text":   {"token=" + long + `,"password":"` + far + ` hunter7x" tail7` + "\nnext\n", "token=" + mSecret + " tail7\nnext\n"},
+		"needle over the value's end":        {"password=sk-" + long + fpSpaced + " tail7\nnext\n", "password=" + mSecret + " tail7\nnext\n"},
+		"needle over a token's end":          {"x sk-7" + long + fpSpaced + " tail7\nnext\n", "x " + mSecret + " tail7\nnext\n"},
+		"pair in the unwritten text, closed": {"x ?key=" + long + ",user=" + far + " tail7\nnext\n", "x ?key=" + mSecret + " tail7\nnext\n"},
+	} {
+		if got := longChecked(t, s, name, c[0], true, "hunter7x"); got != c[1] {
 			t.Errorf("%s: got %q", name, got[max(0, len(got)-80):])
 		}
 	}

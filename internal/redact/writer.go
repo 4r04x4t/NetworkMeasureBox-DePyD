@@ -60,7 +60,7 @@ func (w *Writer) EndRecord() error {
 	w.in, _ = sanitize(w.in, w.held, true)
 	w.held = w.held[:0]
 	err := w.flush(true)
-	w.e.discard, w.e.tail, w.e.dropLine, w.e.dropped = nil, tailNone, false, false
+	w.e.discard, w.e.tail, w.e.dropLine, w.e.dropped, w.e.mute = nil, false, false, false, untilToken
 	return err
 }
 

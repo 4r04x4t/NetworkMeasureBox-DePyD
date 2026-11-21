@@ -28,11 +28,15 @@ type stream struct {
 	holdBOL bool   // hold starts a line
 	holds   int    // how often the output line in hold was held (maxHolds)
 	extra   []span // endLine: what the END line's own context masks after it, as offsets of the joined region
-	tail    tail   // a match ran up to a cut: drop to the end of its token or value (fails closed)
+	tail    bool   // a match ran up to a cut: drop to the end of its token (fails closed)
+	// mute: a value ran up to a cut, and its rule runs further than its token (span.until): to
+	// white space or to the line feed. The line is read on as always, with every state it
+	// leads to, but nothing is written until that end: a later pass over the output would mask
+	// up to it, and what a rule finds on the way is found as before.
+	mute until
 	// dropLine: the block's marker is written and its line cannot be held (holdBack), so the
 	// marker stands for everything from the BEGIN line to the end of the line the END line
-	// stands on: the text after the END line is dropped up to the line feed. Also after a value
-	// that runs to the line's end and reaches a cut (cutAt).
+	// stands on: the text after the END line is dropped up to the line feed.
 	dropLine bool
 	// dropped: the output ends in a marker that stands for input dropped after it (tail,
 	// dropLine). A match that begins in that input and reaches into the next region is under
@@ -63,13 +67,13 @@ func (e *stream) process(dst, in []byte, pos int, final bool) ([]byte, int) {
 			if !done {
 				return dst, pos
 			}
-		case e.tail != tailNone:
-			n, done := skipToken(in[pos:], e.tail)
+		case e.tail:
+			n, done := skipToken(in[pos:])
 			pos += n
+			e.tail = !done
 			if !done {
 				return dst, pos
 			}
-			e.tail = tailNone
 		default:
 			end, cut, ok := e.nextSegment(in, pos, final)
 			if !ok {
@@ -108,15 +112,16 @@ func (e *stream) scan(dst, in []byte, pos, end int, cut bool) ([]byte, int) {
 	r := in[from:end]
 	off := pos - from
 	e.find(r, bol, nil)
-	stop := len(r)
+	stop, far := len(r), untilToken
 	if cut {
-		stop = e.cutAt(len(r), off)
+		stop, far = e.cutAt(len(r), off)
 	}
 	if off == 0 && e.holdBack(r, bol) {
 		e.holds = 1
 		return dst, from + stop
 	}
 	dst = e.emit(dst, r, off, stop)
+	e.mute = max(e.mute, far) // from the next region on: this one wrote the value's marker
 	return dst, from + stop
 }
 
@@ -235,11 +240,9 @@ func (e *stream) flushHeld(dst []byte) []byte {
 }
 
 // cutAt is the cut of a long line: the window before the region's end, moved past any match
-// that crosses it; a match that reaches the region's end starts tail mode: what follows is
-// dropped as far as the match's rule runs (span.until): to the end of the token, to white space,
-// or to the line feed (dropLine). The end is not in the region, and a later pass over the
-// shorter output would mask up to it.
-func (e *stream) cutAt(n, off int) int {
+// that crosses it; a match that reaches the region's end starts tail mode. Also returned: how
+// far that match's rule runs (span.until), for e.mute.
+func (e *stream) cutAt(n, off int) (int, until) {
 	c := max(off+1, n-e.window())
 	for _, s := range e.spans {
 		if s.start < c && s.end > c {
@@ -248,25 +251,28 @@ func (e *stream) cutAt(n, off int) int {
 	}
 	if c == n && len(e.spans) > 0 {
 		last := e.spans[len(e.spans)-1]
-		if last.end == n && !last.open { // an open block goes on in discard mode
-			e.tail, e.dropLine = tailOf(last.until), last.until == untilLine
+		e.tail = last.end == n && !last.open // an open block goes on in discard mode
+		if e.tail {
+			return c, last.until
 		}
 	}
-	return c
+	return c, untilToken
 }
 
-// emit writes r[off:stop] with the spans replaced. A span that begins before off in input that
-// was dropped is under the marker the output ends in (e.dropped) and writes none.
+// emit writes r[off:stop] with the spans replaced. Nothing is written before the end of a muted
+// value (quietTo). A span that begins there, or before off in input that was dropped
+// (e.dropped), is under the marker the output ends in and writes none; its effects stay.
 func (e *stream) emit(dst, r []byte, off, stop int) []byte {
+	quiet := e.quietTo(r, off, stop)
 	at := off
 	for i := range e.spans {
 		s := &e.spans[i]
 		if s.end <= off || s.start >= stop {
 			continue
 		}
-		start := max(s.start, off)
-		dst = append(dst, r[at:start]...)
-		if !e.dropped || s.start >= off {
+		dst = appendFrom(dst, r, max(at, quiet), max(s.start, off))
+		muted := quiet > off && s.start < quiet
+		if !muted && (s.start >= off || !e.dropped) {
 			dst = e.write(dst, s)
 		}
 		if s.opens() {
@@ -275,8 +281,40 @@ func (e *stream) emit(dst, r []byte, off, stop int) []byte {
 		}
 		at = min(s.end, stop)
 	}
-	e.dropped = e.tail != tailNone || e.dropLine
-	return append(dst, r[at:stop]...)
+	e.dropped = e.tail || e.dropLine
+	return appendFrom(dst, r, max(at, quiet), stop)
+}
+
+func appendFrom(dst, r []byte, from, to int) []byte {
+	if from < to {
+		dst = append(dst, r[from:to]...)
+	}
+	return dst
+}
+
+// quietTo returns where writing starts in r[off:stop]: at off, or, after a muted value, at the
+// first white space or line feed outside every span that ends it (mute is over then), or not at
+// all in this region. White space inside a span is no end: the span is under the value's marker
+// and the text after it would stand right beside that marker.
+func (e *stream) quietTo(r []byte, off, stop int) int {
+	if e.mute == untilToken {
+		return off
+	}
+	k := 0
+	for i := off; i < stop; i++ {
+		for k < len(e.spans) && e.spans[k].end <= i {
+			k++
+		}
+		if k < len(e.spans) && e.spans[k].start <= i {
+			i = e.spans[k].end - 1
+			continue
+		}
+		if r[i] == '\n' || (e.mute == untilSpace && isSpace(r[i])) {
+			e.mute = untilToken
+			return i
+		}
+	}
+	return stop
 }
 
 func (e *stream) write(dst []byte, s *span) []byte {
@@ -341,9 +379,10 @@ func (e *stream) blockBefore(in []byte, pos int) {
 }
 
 // skipLine drops the rest of a line in dropLine mode. A block that begins in the dropped text
-// and does not end on the line is still a block: discard mode takes over at its BEGIN line, and
-// dropping goes on after its END line. Without the line's end in rest, the bytes that can still
-// become a BEGIN line stay unread.
+// is still a block: discard mode takes over at its BEGIN line, wherever its END line stands, and
+// dropping goes on after that (so the place where it ends is looked at as after any block,
+// blockBefore). Without the line's end in rest, the bytes that can still become a BEGIN line
+// stay unread.
 func (e *stream) skipLine(rest []byte, final bool) (int, bool) {
 	line, whole := rest, final
 	if nl := bytes.IndexByte(rest, '\n'); nl >= 0 {
@@ -360,16 +399,10 @@ func (e *stream) skipLine(rest []byte, final bool) (int, bool) {
 		if !ok && !whole && len(line)-from < maxPEMLabel+len(pemDashes) {
 			return i, false
 		}
-		if !ok {
-			continue
-		}
-		from += len(label) + len(pemDashes)
-		end := pemEnd(line[from:], label)
-		if end < 0 {
+		if ok {
 			e.discard = append(e.discard[:0], label...)
-			return from, true
+			return from + len(label) + len(pemDashes), true
 		}
-		from += end
 	}
 	if whole {
 		e.dropLine = false
@@ -378,29 +411,10 @@ func (e *stream) skipLine(rest []byte, final bool) (int, bool) {
 	return max(0, len(line)-len(pemBeginPrefix)+1), false
 }
 
-// tail is the mode after a match that reached a cut.
-type tail uint8
-
-const (
-	tailNone  tail = iota
-	tailToken      // drop to the next white space or separator
-	tailSpace      // drop to the next white space: a value runs through separators
-)
-
-func tailOf(u until) tail {
-	switch u {
-	case untilToken:
-		return tailToken
-	case untilSpace:
-		return tailSpace
-	}
-	return tailNone // untilLine: dropLine
-}
-
-// skipToken drops bytes up to the next white space or, in mode tailToken, separator.
-func skipToken(rest []byte, mode tail) (int, bool) {
+// skipToken drops bytes up to the next white space or separator.
+func skipToken(rest []byte) (int, bool) {
 	for i, c := range rest {
-		if isSpace(c) || (mode == tailToken && isSeparator(c)) {
+		if isSpace(c) || isSeparator(c) {
 			return i, true
 		}
 	}
