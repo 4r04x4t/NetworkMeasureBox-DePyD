@@ -400,3 +400,10 @@ Waiting: the rest of M, N, R, S, U, P.
 - FuzzScrub (main's redact) found `://0@0.AA`: an e-mail address is left in the output. scan:tree is red because of the corpus file this wrote. The file was moved to scratchpad int2-fuzzfind.
 - Selftests clean, offlinevar and callerknobs are red on `test.sh N B` rc 1. These three are probably the same cause (the corpus file in the repo copy) or the N-box flake; this was not proven.
 - Action: the input was handed to C-04b-1 round 5. The gate reruns after C-04b-1 merges.
+
+### 2026-11-22 C-04b-1 round 5 done: 8613134
+- M1 fixed, both seed-29 cases fixed, and M2 is linear (1 MiB: 2.1 s before, 45-50 ms now).
+- q2 and q12 tests were added (q12 turned out to be reachable). m3 timing test rewritten: best of 3, limit 32.
+- `://0@0.AA` is masked on this branch; added as a FuzzScrub seed.
+- Open: one non-idempotent class, an open-quote header just before a 64 KiB cut (the remainder of limit 1 in 11.7). This round has no differential run.
+- Fifth independent check started.
