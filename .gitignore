@@ -5,3 +5,6 @@
 *.out
 /tmp/
 /testdata/fuzz-cache/
+# The owner's ssh public key never goes into version control (RT-1043a3 9.5.1 K2)
+authorized_keys
+/tools/router/image-files/etc/dropbear/
