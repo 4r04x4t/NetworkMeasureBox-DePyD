@@ -20,9 +20,10 @@ type fakeKernel struct {
 	script  []answer
 	calls   int
 	lengths []int
+	flags   []uintptr
 }
 
-func (k *fakeKernel) read(p []byte) (int, syscall.Errno) {
+func (k *fakeKernel) read(p []byte, flags uintptr) (int, syscall.Errno) {
 	k.t.Helper()
 	if k.calls >= len(k.script) {
 		k.t.Fatalf("call %d beyond the script", k.calls+1)
@@ -30,6 +31,7 @@ func (k *fakeKernel) read(p []byte) (int, syscall.Errno) {
 	a := k.script[k.calls]
 	k.calls++
 	k.lengths = append(k.lengths, len(p))
+	k.flags = append(k.flags, flags)
 	for i := 0; i < a.n && i < len(p); i++ {
 		p[i] = 0xA5
 	}
@@ -54,6 +56,25 @@ func TestFillRepeatsInterruptedAndShort(t *testing.T) {
 	for i := range want {
 		if k.lengths[i] != want[i] {
 			t.Fatalf("calls asked for %v bytes, want %v", k.lengths, want)
+		}
+	}
+}
+
+// Every call, also the repeated and the continued ones, asks with the flags value 0 and no
+// other: 1 is GRND_NONBLOCK (an unseeded pool would answer EAGAIN instead of waiting), 2 is
+// GRND_RANDOM, 4 is GRND_INSECURE (bytes of an unseeded pool). The numbers are written out
+// here, not taken from the constant under test.
+func TestFillAsksWithFlagsZero(t *testing.T) {
+	k := &fakeKernel{t: t, script: []answer{{0, syscall.EINTR}, {3, 0}, {5, 0}}}
+	if err := fill(make([]byte, 8), k.read); err != nil {
+		t.Fatal(err)
+	}
+	if len(k.flags) != 3 {
+		t.Fatalf("%d calls seen, want 3", len(k.flags))
+	}
+	for i, f := range k.flags {
+		if f != 0 {
+			t.Errorf("call %d asked with flags %#x, want 0", i+1, f)
 		}
 	}
 }

@@ -19,7 +19,9 @@ import (
 )
 
 // flagsBlocking is getrandom's flags argument 0: the urandom pool, and the call waits until the
-// kernel has seeded it once (never GRND_NONBLOCK, never GRND_INSECURE).
+// kernel has seeded it once (never GRND_NONBLOCK = 1, never GRND_INSECURE = 4). The router's
+// seccomp filter allows getrandom with exactly this value (internal/sandbox), and
+// TestFillAsksWithFlagsZero pins it.
 const flagsBlocking uintptr = 0
 
 // errBadCount: the kernel's answer was no bytes, or more than were asked for.
@@ -29,12 +31,15 @@ var errBadCount = errors.New("kernrand: getrandom answered an impossible byte co
 // of p is not random and must not be used.
 func Read(p []byte) error { return fill(p, getrandom) }
 
-// fill calls read until p is full. An interrupted call (EINTR, possible while the kernel's
+// kernelCall is one getrandom(p, len(p), flags) of the kernel.
+type kernelCall func(p []byte, flags uintptr) (int, syscall.Errno)
+
+// fill calls read with flagsBlocking until p is full. An interrupted call (EINTR, possible while the kernel's
 // pool is not seeded yet) is repeated, a short answer is continued; every other error, and an
 // answer of zero or of more bytes than asked, ends it.
-func fill(p []byte, read func([]byte) (int, syscall.Errno)) error {
+func fill(p []byte, read kernelCall) error {
 	for len(p) > 0 {
-		n, errno := read(p)
+		n, errno := read(p, flagsBlocking)
 		switch {
 		case errno == syscall.EINTR:
 			continue
