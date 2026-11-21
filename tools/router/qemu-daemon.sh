@@ -264,13 +264,15 @@ init_text_ok() {
 	[ -z "$hit" ] || { printf 'init script may hold up the boot:\n%s\n' "$hit"; return 1; }
 }
 
-# step_log: every nmbd line in logread is whole JSON-shaped; a line of LOG_LEN bytes from a procd
+# step_log: every nmbd JSON line in logread ends whole ('}'); a line of LOG_LEN bytes from a procd
 # instance arrives whole (U-B4).
 step_log() {
 	local bad=0 lines cut sent got
 	gs log log "$LOG_LEN" || true
-	lines=$(sed -n 's/^NMB-L //p' <<<"$out" | grep -o 'nmbd\[[0-9]*\]: .*' || true)
-	cut=$(grep -v '}$' <<<"$lines" | grep -c '{' || true)
+	# the daemon's own lines (a JSON object each); the Go runtime's stack lines of the crash loop
+	# (stderr, 'runtime.throw({0x23a4da, 0x18})') are not the daemon's log and are not judged here
+	lines=$(sed -n 's/^NMB-L //p' <<<"$out" | grep -o 'nmbd\[[0-9]*\]: {.*' || true)
+	cut=$(grep -vc '}$' <<<"$lines" || true)
 	sent=$(krow len_sent) got=$(krow len_got)
 	printf 'nmbd lines in logread: %s, not ending in }: %s; procd line of %s bytes arrived with %s\n' \
 		"$(grep -c . <<<"$lines" || true)" "$cut" "$sent" "${got:-none}"

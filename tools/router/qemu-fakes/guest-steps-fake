@@ -129,6 +129,7 @@ bootorder)
 	;;
 log)
 	echo 'NMB-L Sat Nov 21 10:00:00 2026 daemon.info nmbd[1241]: {"ts":"2026-11-21T10:00:00Z","event":"component_start"}'
+	echo 'NMB-L Sat Nov 21 10:00:02 2026 daemon.err nmbd[1250]: runtime.throw({0x23a4da, 0x18})'
 	[ "$f" != log-cut ] || echo 'NMB-L Sat Nov 21 10:00:01 2026 daemon.info nmbd[1241]: {"ts":"2026-11-21T10:00:01Z","eve'
 	row len_sent "$arg"
 	row len_got "$([ "$f" = log-len ] && echo 480 || echo "$arg")"
