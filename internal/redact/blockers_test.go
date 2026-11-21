@@ -266,3 +266,24 @@ func TestValueAfterDroppedValueKeepsItsContext(t *testing.T) {
 		}
 	}
 }
+
+// 4.4 points 2 and 7 (found by FuzzScrub in this round, the class of B1): the e-mail rule leaves
+// "user@host" to the userinfo rule only where that rule masks it, in the authority after
+// "scheme://". After "://" without a scheme, and in the path or the query of a URL, an e-mail
+// address is an e-mail address.
+func TestEmailBesideUserinfo(t *testing.T) {
+	const addr = "bob.q7@h7.example.test"
+	for in, want := range map[string]string{
+		schemeURL("", addr):                            "://" + mEmail,
+		"x " + schemeURL("", addr) + " y":              "x ://" + mEmail + " y",
+		schemeURL("ftp", "h7.example.test/"+addr):      "ftp://h7.example.test/" + mEmail,
+		schemeURL("ftp", "h7.example.test/p?to="+addr): "ftp://h7.example.test/p?to=" + mEmail,
+		schemeURL("ftp", "u:pw@h7.example.test/"+addr): "ftp://" + mSecret + "@h7.example.test/" + mEmail,
+		// The userinfo of a URL is userinfo: masked as a secret, the host stays.
+		schemeURL("ftp", addr+"/p"): "ftp://" + mSecret + "@h7.example.test/p",
+	} {
+		if got := clearNowhere(t, in, in, "bob.q7"); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}

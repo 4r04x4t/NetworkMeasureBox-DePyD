@@ -221,6 +221,7 @@ func fuzzSeeds(f *testing.F) {
 	f.Add([]byte("\xff\xfe test-tok\x00en-bcdfghjkmnpqrstv \xe2\x82"))
 	f.Add([]byte("000000000token." + strings.Repeat("00:", 5) + "01"))        // gate round 2: a pair over a MAC pseudonym
 	f.Add([]byte(strings.Repeat("00:", 5) + "01test-token-bcdfghjkmnpqrstv")) // C-04b-1: a MAC right before a needle
+	f.Add([]byte(schemeURL("", "a@example.com")))                             // the form of 2582730bd74e6e73: an e-mail address after "://" without a scheme
 	for _, in := range fixRoundSeeds() {
 		f.Add([]byte(in))
 	}
