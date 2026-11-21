@@ -241,16 +241,7 @@ func fixRoundSeeds() []string {
 	}
 }
 
-// scrubTwiceQuarantined switches off the idempotence check of FuzzScrub. Known fault: on some
-// inputs Scrub(Scrub(x)) differs from Scrub(x) (the second pass masks more), which made the gate
-// fail at random. The fix C-04b-1 failed its third independent check and is held; the owner
-// decided on 2026-11-21 to quarantine this one check until log masking is redesigned (C-04b).
-// The needle and e-mail checks of the target, and the idempotence check of the directed test
-// above, stay in force. Set it to false to see the fault.
-const scrubTwiceQuarantined = true
-
-// FZ-01: no planted needle of 4 or more bytes in the output; no e-mail address; idempotent
-// (quarantined, see scrubTwiceQuarantined).
+// FZ-01: no planted needle of 4 or more bytes in the output; no e-mail address; idempotent.
 func FuzzScrub(f *testing.F) {
 	fuzzSeeds(f)
 	s := build(&testing.T{}, redact.ProfileLLM, fuzzNeedles())
@@ -264,7 +255,7 @@ func FuzzScrub(f *testing.F) {
 		if emailOracle.Match(out) {
 			t.Errorf("an e-mail address in the output")
 		}
-		if again := s.Scrub(nil, out); !bytes.Equal(again, out) && !scrubTwiceQuarantined {
+		if again := s.Scrub(nil, out); !bytes.Equal(again, out) {
 			t.Errorf("not idempotent")
 		}
 	})
