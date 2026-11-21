@@ -111,6 +111,10 @@ expect user-tests-fail 1 'FAIL	nmb_internal_clock	rc 1' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --tests "$tmp/tests-bad" --work "$tmp/w5"
 expect user-init-matches 0 'user:init	ok' \
 	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init" --work "$tmp/w6"
+# B-R33 (RT-1043b3): the data limit removed from the init script is seen by the want-file
+sed 's/ data="9437184 9437184"//' "$tmp/init" >"$tmp/init-nodata"
+expect user-init-data-removed-seen 1 'user:init	FAILED' \
+	"$USER_SH" --rootfs "$root" --bin "$tmp/nmbd" --init "$tmp/init-nodata" --work "$tmp/w6d"
 # The xfail mechanism of RT-1043a2 (kept for later arguments): with no refuse entry, a listed
 # argument that nmbd refuses as a usage error is "not run/expected", an unlisted one fails, and
 # a listed one that nmbd accepts is stale.
@@ -345,6 +349,9 @@ expect system-limits-ok 0 'system:limits	ok' \
 	"$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/sl"
 expect system-limits-nofile-seen 1 'no limits row /\^Max open files' \
 	env FAKE_LIMITS=nofile "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/sl2"
+# B-R33: the data limit set from the measured VmData (RT-1043b3); the row removed is seen
+expect system-limits-data-seen 1 'no limits row /\^Max data size' \
+	env FAKE_LIMITS=data "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/sld"
 expect system-respawn-seven 0 'kill 7: pid 1240 -> 1241' \
 	"$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/sr"
 expect system-respawn-stop-seen 1 'kill 7: no single new process' \
@@ -375,6 +382,48 @@ expect system-procd-stable 0 'nmbd pid 1234 stable for 6 s' \
 
 expect system-fw-not-loaded-at-boot 0 'system:fw	ok' \
 	env FAKE_FW_LOADED=no "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s19"
+
+# RT-1043b3 (brief RT-1043b section 9): the daemon steps against the fake guest half. Each rule is
+# shown its planted fault (FAKE_D, qemu-fakes/guest-steps-fake); a clean run passes every step.
+dpkg=("${pkg[@]}" --daemon-steps)
+NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d0" >"$tmp/d0.out" 2>&1 || true
+for st in gs daemon-start jail limits oom status respawn respawn-counts stop rss writes etc-ro etc-full \
+	tmp-full crashloop ssh boot-order log fw user-clash; do
+	expect "daemon-$st-ok" 0 "^system:$st	ok\$" cat "$tmp/d0.out"
+done
+expect daemon-all-passed 0 'qemu-system: all steps passed' cat "$tmp/d0.out"
+expect daemon-stable-60 0 'stable for 50 s' cat "$tmp/d0.out"
+expect daemon-gs-second-disk 0 'index=1,media=disk' \
+	env FAKE_ARGS_OUT="$tmp/dargs" bash -c '"$@" >/dev/null 2>&1; cat "$FAKE_ARGS_OUT"' _ \
+	env NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d1"
+expect daemon-needs-ipk 2 'needs --ipk' "$SYSTEM_SH" --image "$img" --sha256 "$good" --daemon-steps
+expect daemon-hour-needs-steps 2 'needs --daemon-steps' "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --hour
+# planted fault : the step that must fail
+for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-starts:status \
+	status-uptime:status counts-starts:respawn-counts counts-unclean:respawn-counts tree-grows:respawn-counts \
+	stop-slow:stop stop-noline:stop stop-unclean:stop stop-reason:stop rss-high:rss rss-none:rss \
+	writes-etc:writes writes-empty:writes ro-none:etc-ro ro-writable:etc-ro ro-status:etc-ro \
+	etc-notfull:etc-full etc-left:etc-full tmp-notfull:tmp-full tmp-grows:tmp-full tmp-loop:tmp-full tmp-dead:tmp-full tmp-noanswer:tmp-full \
+	crash-many:crashloop crash-none:crashloop crash-diff:crashloop crash-mem:crashloop crash-file:crashloop \
+	crash-lines:crashloop ssh-stopped:ssh ssh-sigstop:ssh boot-order:boot-order boot-dropbear:boot-order \
+	log-cut:log log-len:log; do
+	expect "daemon-${c%%:*}-seen" 1 "^system:${c#*:}	FAILED\$" \
+		env NMB_QEMU_POLL=0.1 FAKE_D="${c%%:*}" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-${c%%:*}"
+done
+expect daemon-jail-seccomp0-seen 1 '^system:daemon-start	FAILED$' \
+	env NMB_QEMU_POLL=0.1 FAKE_JAIL=seccomp "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-sec"
+expect daemon-hour-ok 0 '^system:hour	ok$' \
+	env NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --hour --timeout 20 --work "$tmp/dh"
+for c in hour-rc hour-leak hour-pid; do
+	expect "daemon-$c-seen" 1 '^system:hour	FAILED$' \
+		env NMB_QEMU_POLL=0.1 FAKE_D="$c" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --hour --timeout 20 --work "$tmp/d-$c"
+done
+# the init script's text rule (system:boot-order) on a planted loop and sleep
+printf '#!/bin/sh\nstart_service() {\n\twhile true; do sleep 1; done\n}\n' >"$tmp/init-loop"
+expect daemon-init-text-seen 1 'may hold up the boot' \
+	bash -c '. "$1"; init_text_ok "$2"' _ "$HERE/qemu-daemon.sh" "$tmp/init-loop"
+expect daemon-init-text-real-ok 0 '^$' \
+	bash -c '. "$1"; init_text_ok "$2"' _ "$HERE/qemu-daemon.sh" "$HERE/files/etc/init.d/nmbd"
 
 # kill_case: the runner is SIGKILLed (no trap runs) while its guest hangs; the lock must stay held
 # while that orphan guest lives, and be free once this test stops the guest by its PID.

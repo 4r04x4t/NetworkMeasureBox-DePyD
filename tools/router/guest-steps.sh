@@ -1,0 +1,294 @@
+#!/bin/sh
+# Guest half of the daemon steps of brief RT-1043b section 9 (package RT-1043b3). Runs inside the
+# malta/be 22.03.7 guest in busybox ash, as root; never on the PC and never on the router. It only
+# observes and prints rows; every judgement is made on the PC by tools/router/qemu-daemon.sh, so
+# the self-test can show each judgement its planted fault against qemu-fakes/guest-steps-fake.
+# Rows: 'NMB-K name value' (one value), 'NMB-S<n> line' (a line of nmbd --status), 'NMB-W path'
+# (a changed file), 'NMB-L line' (a log line). The PID is always found by /proc/<pid>/exe.
+# Usage (in the guest): sh /tmp/nmb-gs.sh STEP [ARG]
+EXE=/usr/sbin/nmbd
+INIT=/etc/init.d/nmbd
+RUN=/tmp/nmb
+CRASH=/etc/init.d/nmbdcrash
+# a data limit of a few pages: the Go runtime cannot map its arenas (brief section 9, system:crashloop)
+CRASH_DATA='data="65536 65536"'
+MARK=/tmp/nmb-gs.mark
+OUT=/tmp/nmb-gs.out
+# RAM left free when /tmp is filled under a running daemon (kB)
+TMP_RESERVE_KB=8192
+
+pids() {
+	for p in /proc/[0-9]*; do
+		[ "$(readlink "$p/exe")" = "$EXE" ] && echo "${p#/proc/}"
+	done
+}
+
+# one_pid: the single nmbd PID, or nothing.
+one_pid() {
+	# shellcheck disable=SC2046 # one word per PID
+	set -- $(pids)
+	[ "$#" -eq 1 ] && echo "$1"
+}
+
+row() { echo "NMB-K $1 $2"; }
+
+status_rows() {
+	"$EXE" --status >"$OUT" 2>&1
+	rc=$?
+	sed "s/^/NMB-S$1 /" "$OUT"
+	row "status$1_rc" "$rc"
+}
+
+# tree: number of entries and bytes of the regular files below the run folder.
+tree() {
+	row tree_n "$(find "$RUN" | wc -l)"
+	# shellcheck disable=SC2038 # the run folder holds fixed names only
+	row tree_b "$(find "$RUN" -type f | xargs cat 2>/dev/null | wc -c)"
+}
+
+kb() { awk -v k="$1:" '$1 == k { print $2 }' "$2"; }
+
+mem_avail() { kb MemAvailable /proc/meminfo; }
+
+# wait_gone PID S: seconds until PID is gone, or S+1.
+wait_gone() {
+	n=0
+	while [ "$n" -le "$2" ]; do
+		[ -e "/proc/$1" ] || { echo "$n"; return; }
+		sleep 1
+		n=$((n + 1))
+	done
+	echo "$n"
+}
+
+# changed: every file changed since MARK outside /proc, /sys and /dev.
+changed() {
+	find / \( -path /proc -o -path /sys -o -path /dev \) -prune -o -newer "$MARK" -print |
+		grep -v -e "^$MARK\$" -e "^$OUT\$" | sort | sed 's/^/NMB-W /'
+}
+
+# crash_copy: the init script with only its limits line changed (its data value set to CRASH_DATA).
+crash_copy() {
+	tab=$(printf '\t')
+	sed "/^${tab}procd_set_param limits /s/ data=\"[0-9]* [0-9]*\"/ $CRASH_DATA/" "$INIT" >"$CRASH"
+	chmod 755 "$CRASH"
+}
+
+banner() {
+	rm -f /tmp/nmb-gs.banner
+	(sleep 4 | nc 127.0.0.1 22 >/tmp/nmb-gs.banner 2>/dev/null) &
+	sleep 5
+	kill $! 2>/dev/null
+	b=$(grep -m1 -o 'SSH-[0-9.]*-[A-Za-z0-9_.]*' /tmp/nmb-gs.banner)
+	row "ssh_$1" "${b:-none}"
+}
+
+start_and_status() {
+	"$INIT" start
+	sleep 10
+	status_rows "$1"
+	"$INIT" stop
+	sleep 3
+	row "after_stop_pids" "$(pids | wc -l)"
+}
+
+case "$1" in
+status)
+	status_rows 1
+	# the details are renewed every 15 s
+	sleep 16
+	status_rows 2
+	;;
+oom) row oom "$(cat "/proc/$2/oom_score_adj")" ;;
+tree) tree ;;
+stop)
+	p=$(one_pid)
+	row pid_before "${p:-none}"
+	"$INIT" stop
+	row gone_s "$(wait_gone "${p:-0}" 3)"
+	logread | grep 'component_stop' | tail -n 1 | sed 's/^/NMB-L /'
+	row run_json "$(cat "$RUN/nmbd/run.json")"
+	"$INIT" start
+	sleep 10
+	status_rows 1
+	;;
+rss)
+	sleep "$2"
+	p=$(one_pid)
+	row vmrss "$(kb VmRSS "/proc/$p/status")"
+	row vmdata "$(kb VmData "/proc/$p/status")"
+	row memavail "$(mem_avail)"
+	status_rows 1
+	;;
+writes)
+	"$INIT" stop
+	sleep 3
+	touch "$MARK"
+	sleep 1
+	[ "$2" = real ] && "$INIT" start
+	sleep 120
+	"$EXE" --status >/dev/null 2>&1
+	"$INIT" stop
+	sleep 3
+	changed
+	;;
+ro)
+	"$INIT" stop
+	sleep 3
+	if mount -o remount,ro / 2>/dev/null; then
+		row ro_how root
+	elif mount -o bind /etc /etc && mount -o remount,bind,ro /etc; then
+		row ro_how etc-bind
+	else
+		row ro_how none
+	fi
+	if touch /etc/nmb-gs-probe 2>/dev/null; then
+		row ro_writable yes
+		rm -f /etc/nmb-gs-probe
+	else
+		row ro_writable no
+	fi
+	start_and_status 1
+	mount -o remount,rw / 2>/dev/null
+	umount /etc 2>/dev/null
+	row ro_undone "$(touch /etc/nmb-gs-probe 2>/dev/null && rm -f /etc/nmb-gs-probe && echo yes || echo no)"
+	;;
+etcfull)
+	"$INIT" stop
+	sleep 3
+	mkdir -p /etc/nmb
+	mount -t tmpfs -o size=64k tmpfs /etc/nmb
+	dd if=/dev/zero of=/etc/nmb/fill bs=1k 2>/dev/null
+	row etc_free "$(df /etc/nmb | awk 'NR == 2 { print $4 }')"
+	start_and_status 1
+	umount /etc/nmb
+	;;
+tmpfull)
+	"$INIT" stop
+	sleep 3
+	row tmp_size "$(df /tmp | awk 'NR == 2 { print $2 }')"
+	row mem_total "$(kb MemTotal /proc/meminfo)"
+	# /tmp is a tmpfs of half the RAM: filled to its limit it takes the RAM, and the guest kernel
+	# panicked ('System is deadlocked on memory', first guest run of RT-1043b3). The run folder's
+	# root gets a small full tmpfs of its own instead (root's, 0755, as the init script wants it).
+	mount -t tmpfs -o size=64k,mode=0755 tmpfs "$RUN"
+	dd if=/dev/zero of="$RUN/fill" bs=1k 2>/dev/null
+	row run_free "$(df "$RUN" | awk 'NR == 2 { print $4 }')"
+	tree
+	"$INIT" start >"$OUT" 2>&1
+	row start_rc "$?"
+	sed 's/^/NMB-L /' "$OUT"
+	sleep 10
+	tree
+	row full_pids "$(pids | wc -l)"
+	status_rows 1
+	row alive yes
+	"$INIT" stop
+	sleep 3
+	umount "$RUN"
+	# /tmp filled while the daemon runs, but never past MemAvailable less TMP_RESERVE_KB
+	"$INIT" start
+	sleep 10
+	free_kb=$(df /tmp | awk 'NR == 2 { print $4 }')
+	fill_kb=$(($(mem_avail) - TMP_RESERVE_KB))
+	[ "$fill_kb" -le "$free_kb" ] || fill_kb=$free_kb
+	[ "$fill_kb" -gt 0 ] || fill_kb=0
+	dd if=/dev/zero of=/tmp/nmb-gs.fill bs=1k count="$fill_kb" 2>/dev/null
+	row tmp_filled_kb "$fill_kb"
+	row tmp_free_after "$(df /tmp | awk 'NR == 2 { print $4 }')"
+	status_rows 2
+	rm -f /tmp/nmb-gs.fill
+	row alive2 yes
+	;;
+crash)
+	"$INIT" stop
+	sleep 3
+	crash_copy
+	row crash_diff "$(awk 'NR == FNR { a[FNR] = $0; n = FNR; next } a[FNR] != $0 { d++ } END { print d + (FNR != n) }' "$INIT" "$CRASH")"
+	touch "$MARK"
+	l0=$(logread | wc -l)
+	row mem0 "$(mem_avail)"
+	"$CRASH" start
+	sleep "${2:-300}"
+	row mem1 "$(mem_avail)"
+	logread | tail -n "+$((l0 + 1))" | sed 's/^/NMB-L /'
+	"$CRASH" stop
+	sleep 2
+	rm -f "$CRASH"
+	changed
+	row alive yes
+	;;
+ssh)
+	"$INIT" start
+	sleep 10
+	banner running
+	"$INIT" stop
+	sleep 3
+	banner stopped
+	crash_copy
+	"$CRASH" start
+	sleep 35
+	banner crashloop
+	"$CRASH" stop
+	rm -f "$CRASH"
+	"$INIT" start
+	sleep 10
+	p=$(one_pid)
+	kill -STOP "$p"
+	banner sigstop
+	kill -CONT "$p"
+	"$INIT" stop
+	sleep 3
+	mv "$EXE" /tmp/nmb-gs.exe
+	"$INIT" start
+	sleep 5
+	banner removed
+	"$INIT" stop
+	mv /tmp/nmb-gs.exe "$EXE"
+	;;
+bootorder) for f in /etc/rc.d/*; do row rc "${f##*/}"; done ;;
+log)
+	# every line procd passed from nmbd's stdout, and the longest of them
+	logread | grep 'nmbd\[[0-9]*\]' | sed 's/^/NMB-L /'
+	# U-B4: what procd and logd pass of one stdout line of LEN bytes (a mark, then x up to LEN)
+	len=${2:-1024}
+	line=$(awk -v n="$len" 'BEGIN { s = "NMBLEN"; while (length(s) < n) s = s "x"; print s }')
+	cat >/etc/init.d/nmbgslen <<EOF
+#!/bin/sh /etc/rc.common
+USE_PROCD=1
+start_service() {
+	procd_open_instance
+	procd_set_param command /bin/echo $line
+	procd_set_param stdout 1
+	procd_close_instance
+}
+EOF
+	chmod 755 /etc/init.d/nmbgslen
+	/etc/init.d/nmbgslen start
+	sleep 3
+	/etc/init.d/nmbgslen stop
+	rm -f /etc/init.d/nmbgslen
+	got=$(logread | grep -o 'NMBLENx*' | tail -n 1)
+	row len_sent "$len"
+	row len_got "${#got}"
+	;;
+hour)
+	# $2 rounds of 300 s; VmRSS after the first and after the last
+	"$INIT" start
+	sleep 10
+	i=1
+	while [ "$i" -le "$2" ]; do
+		sleep 300
+		p=$(one_pid)
+		row "rss_$i" "$(kb VmRSS "/proc/$p/status")"
+		row "pid_$i" "${p:-none}"
+		"$EXE" --status >/dev/null 2>&1
+		row "hour_rc_$i" "$?"
+		i=$((i + 1))
+	done
+	;;
+*)
+	echo "guest-steps: unknown step $1" >&2
+	exit 2
+	;;
+esac
