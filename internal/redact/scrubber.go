@@ -34,6 +34,8 @@ type scratch struct {
 	hold  []byte
 	spans []span
 	extra []span
+	line  []byte
+	ctx   []byte
 	macs  macTable
 }
 
@@ -76,9 +78,10 @@ func (s *Scrubber) Scrub(dst, src []byte) []byte {
 	sc, _ := s.pool.Get().(*scratch)
 	sc.in, _ = sanitize(sc.in[:0], src, true)
 	sc.macs.reset()
-	e := stream{s: s, profile: s.profile, spans: sc.spans, out: sc.out, view: sc.view, hold: sc.hold, extra: sc.extra, macs: &sc.macs}
+	e := stream{s: s, profile: s.profile, spans: sc.spans, out: sc.out, view: sc.view, hold: sc.hold, extra: sc.extra, outLine: sc.line, ctx: sc.ctx, macs: &sc.macs}
 	dst, _ = e.process(dst, sc.in, 0, true)
 	sc.spans, sc.out, sc.view, sc.hold, sc.extra = e.spans[:0], e.out[:0], e.view[:0], e.hold[:0], e.extra[:0]
+	sc.line, sc.ctx = e.outLine[:0], e.ctx[:0]
 	s.pool.Put(sc)
 	return dst
 }

@@ -38,6 +38,9 @@ type span struct {
 	open       bool    // repDiscard: no END line in the region
 	until      until   // where the rule that found the span ends it
 	needle     int     // index+1 of the needle that matched; 0 for a structural rule
+	// under: the span began before the region in the reading that found it (readRaw) and was
+	// cut to the region's start; when the output ends in a marker it is under that marker.
+	under bool
 	// repDiscard: where the block's label stands in the region (offsets, not a slice: the text
 	// a later round reads is a buffer that the next round writes over).
 	labelStart, labelEnd int
@@ -97,6 +100,7 @@ func merge(spans []span) []span {
 			u = s
 			u.start = last.start
 		}
+		u.under = last.under || s.start == last.start && s.under // the union begins where last does
 		u.end, u.until = unionEnd(last, &s)
 		*last = u
 	}

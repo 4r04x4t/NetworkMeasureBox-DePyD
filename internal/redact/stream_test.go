@@ -222,6 +222,7 @@ func fuzzSeeds(f *testing.F) {
 	f.Add([]byte("000000000token." + strings.Repeat("00:", 5) + "01"))        // gate round 2: a pair over a MAC pseudonym
 	f.Add([]byte(strings.Repeat("00:", 5) + "01test-token-bcdfghjkmnpqrstv")) // C-04b-1: a MAC right before a needle
 	f.Add([]byte(schemeURL("", "a@example.com")))                             // the form of 2582730bd74e6e73: an e-mail address after "://" without a scheme
+	f.Add([]byte(schemeURL("", "0@0."+"AA")))                                 // int/2 gate on main: a one-letter local part and a TLD in capitals (built at run time: privscan)
 	for _, in := range fixRoundSeeds() {
 		f.Add([]byte(in))
 	}

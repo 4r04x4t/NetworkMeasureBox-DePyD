@@ -920,6 +920,9 @@ masked what follows (`?key=<70 KB>,cookie=<5 KB> secret…`: masked on `f8d9099`
 opened no block. Found by reading the code, not by the run (the long-line generator then got a class for it).
 Also found here: a match that begins in dropped text (after tail mode without a value, or after a dropped line)
 and reaches into the next region wrote a second marker beside the first (`e.dropped`; it writes none now).
+*Corrected in round 5 (11.8, M1):* this was too narrow. Not only after dropped text: whenever the output ends in a
+marker (also a region that simply ends in a span at its cut) a match of the next region that begins before it
+wrote a second marker, and a later pass read the two as one value.
 Cost of the choice: on a line over 64 KiB a quoted value that is still open at a cut takes the rest of the line
 (before: to the next separator, and its rest was written clear).
 
@@ -985,7 +988,8 @@ run (2,000 of them with a line over 64 KiB), 0 of 820,000 in the two full runs.
 **Limits that remain (open).**
 
 1. A line over 64 KiB is still read in regions with 4 KiB of context (11.6): a region after a drop is read with
-   the dropped input as its context, a later pass reads the marker instead. In this round's long-line classes
+   the dropped input as its context, a later pass reads the marker instead. *(Narrowed in round 5, 11.8: a region after
+   a cut is now settled with the output before it; what is left is listed there.)* In this round's long-line classes
    (22,000 inputs with a line over 64 KiB) no input is left that is not a fixed point, but there is no proof for
    such lines.
    Two faults of `f8d9099` on such lines are unchanged: an END line that a cut divides is not found (above), and a
@@ -1103,6 +1107,80 @@ are on `118642d`.
   with an address in it fails `scan:tree` of any gate until its file is rewritten or removed).
 - No gate in this round (the machine was busy); the orchestrator's gate at the merge is the first on this code.
 
+
+### 11.8 Fifth round, after the fourth independent check (2026-11-22, on `991541a`)
+
+The fourth check failed with two majors (M1 not idempotent on a line over 64 KiB, M2 quadratic cost) and minors
+m1-m3. Round 5 is narrow.
+
+**M1: a second marker beside the marker the output ends in (`engine.go` `emit`, `e.dropped`).**
+`token=<61,311 × 0>my_password:"…,<one-line certificate block> password: …email="… <38,414 × 0> v3o3a0cx`: the first
+region ended in the pair's span at its cut; the next region's reading found the quoted value beginning before the
+cut and wrote its marker beside the first (`token=[S][S]`, a second pass gives `token=[S]`), in all 4 profiles.
+The claim of 11.7 ("a match that begins in dropped text") was too narrow: `e.dropped` now says the output ends in a
+marker, which is also so when the region ends in a span, or wrote nothing after a muted value's marker.
+
+**The two inputs of seed 29 (`engine.go` `scanAfter`, `readRaw`, `carryFrom`).** Both are open limit 1 of 11.7
+(a region after a cut is read with input as its context, a later pass reads the output):
+- `idem-long-s29-247706`: after the cut the next region's pair (`token=<block>"token":`) took the closing quote of
+  the value the region before had masked; the output was `token="[S] "[S]`, read again as one quoted value. A
+  region with context before it on its line (after a cut, after a block or a dropped token) is now settled with
+  the **output** written before it on that line (`e.outLine`, at most a window, not begun inside a marker),
+  as a later pass reads it. The reading with the input as context (the reading of `f8d9099`) is still made
+  (`readRaw`, settled) and what it masks from the region's start on is masked too (`e.extra`; a span that began
+  before the region is `under` the marker the output ends in and writes none). So nothing is masked less than
+  before; if that reading leaves a block open from before the region, the region is read as before.
+- `idem-long-s29-1066`: a pair (`secret":"…"`, no quote before the name) that the region before the cut found
+  just after its cut was not found by the next region (less of the line before it: the quotes before it pair
+  differently); a later pass over the shorter output reads the line in one region and masks it. The spans a cut
+  region finds after its cut are now kept (`carryFrom`) and masked by the region that starts at the cut (not
+  after tail mode, a block or a held line: that region does not start there).
+Both minimised to their class in `TestRegionAfterCutKeepsTheMatchesOfTheOneBefore` (121 cut places of the
+first form, 7 of the second). Over the 231 inputs of the check's `run-s11`, `run-s29` and the q12 plant run (4
+profiles, the harness's needles): 52 not idempotent on `991541a`, **4 now (one input: `idem-long-s11-257865`, in all
+4 profiles)**: `Authorization":"…` before the cut: the output after the cut reads `Authorization":"[S] [S]`, which a
+pass over the whole line reads as one header value; the region after the cut, settled with at most a window of
+output before it, does not see the line's start (quote parity). Open: limit 1 stays, narrower.
+
+**M2: cost of many blocks on one line (`skip.go` `skipLine`, `blockBefore`, `lineStart`).** On a dropped line
+`skipLine` looked for the line feed from the block's end for every block (the whole rest of the line each time),
+and `blockBefore` walked the window before every block's end. Now, within one `process` call, the line feed is
+looked for once (`e.nl`), the line start once (`lineStart`), and the walk of `blockBefore` is kept: it goes on
+where it stopped, and a walk from a later window start goes on from the old one as soon as it stands where the old
+one stood (the two walks are the same from there; a label the region's end may cut is read again). Figures (PC
+amd64, loaded, best of 3): `strings.Repeat("-----BEGIN EC PRIVATE KEY-----k-----END EC PRIVATE KEY-----", n)`, 1 MiB,
+profile llm: 2.14 s on `991541a` in the test below (3.5 s in the check), **45-50 ms now**; 128 KiB 10-15 ms (ratio 3
+to 5). Limit: input built so that the walk from a later window start never meets the old one (blocks nested in
+bodies) still walks the window per block (a window per block, linear in the line, as on `991541a`).
+
+**m1 (accepted by the orchestrator as the class of exception 2 of round 4).** `f8d9099` loses a block whose BEGIN
+line stands in a header value and then withholds the stream; this code masks the body and writes the lines after
+the END line. Same class as exception 2 (the base loses an END line, or here a block, and withholds what follows):
+recorded, not changed.
+
+**m2: test gaps.** Plant q2 (`merge` takes `until` from the winner) passed the whole suite; it fails
+`TestMergedValueRunsAsItsOwnRule` now (a one-line block wins over the pair value it stands in, the value ends the
+union at the cut: under q2 `,hunter7x;v7` was written). Plant q12 (`blockBefore` stops at the first BEGIN line even
+when its block is closed) **is reachable**: on a held line that the text after the END line makes longer than a
+segment the body of the next block was written clear; `TestBlockBeforeEndLinePassesAClosedBlock` (held line, after a
+cut, held line too long; 4 profiles) fails under it (the plant applied to this round's walk).
+
+**m3: `TestRepeatedPatternsLinear`** takes the best of three timings of 300 ms each (`bestScrub`), limit 32 (8 if
+linear, 64 if quadratic). `TestBlocksOnOneLineLinear` (M2) uses the same: fails on `991541a` (ratio 43), passes now.
+
+**Found from the int/2 gate (main's code): `://0@0.AA`** leaks an e-mail address on main (`f8d9099`-class e-mail rule
+before `118642d`). This branch masks it (`://[REDACTED_EMAIL]`, 4 profiles). Seed: `f.Add` in `FuzzScrub` built at
+run time (privscan reads the literal as an address); it fails with `detect_email.go` of `fabed8c`.
+
+**Runs** (PC amd64, `GOMAXPROCS=2 nice`, `-p 1`): `go test -count=1 ./internal/redact/...` ok (42 s); `-race` ok (174 s);
+`FuzzScrub` 120 s, `-parallel 2`: ok, 445,359 executions, no new input; `tools/analyse.sh gofmt vet staticcheck gosec
+cleancode hermeticcheck gocyclo` ok; `tools/scan.sh tree` ok. No QEMU run, no gate.
+
+**Tests added** (`round5_test.go`, `narrow_test.go`, `stream_test.go`): `TestNoMarkerBesideTheRegionsLastMarker`
+(M1 input, 4 profiles; fails on `991541a`), `TestRegionAfterCutKeepsTheMatchesOfTheOneBefore` (seed 29; second form
+fails on `991541a`, first form under a plant without `carryFrom`), `TestMergedValueRunsAsItsOwnRule` (q2),
+`TestBlockBeforeEndLinePassesAClosedBlock` (q12), `TestBlocksOnOneLineLinear` (M2), the e-mail seed. `engine.go`
+was split (`skip.go`: the skipping and `blockBefore`) for the file length limit.
 
 ## Quarantine of the idempotence check of FuzzScrub (2026-11-21, owner's decision)
 

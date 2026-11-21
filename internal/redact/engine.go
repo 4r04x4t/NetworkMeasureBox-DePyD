@@ -38,11 +38,29 @@ type stream struct {
 	// marker stands for everything from the BEGIN line to the end of the line the END line
 	// stands on: the text after the END line is dropped up to the line feed.
 	dropLine bool
-	// dropped: the output ends in a marker that stands for input dropped after it (tail,
-	// dropLine). A match that begins in that input and reaches into the next region is under
-	// that marker already: emit writes no second one beside it.
+	// dropped: the output ends in a marker: a match ran up to the region's end, or the input
+	// after it is dropped (tail, dropLine, a muted value). A match that begins before the next
+	// region and reaches into it is under that marker already: emit writes no second one beside it.
 	dropped bool
 	midLine bool // in[0] does not start a line (a Writer dropped the text before it)
+	// outLine: the output written since the last line feed, at most a window (and the marker
+	// the window begins in); outMid: it does not start a line. A region after a cut, a block or
+	// a dropped token is read with this text before it, as a later pass over the output reads
+	// it (scanAfter).
+	outLine []byte
+	outMid  bool
+	ctx     []byte // scanAfter: outLine and the region
+	// nl: within one process call, the first line feed of in at or after the position skipLine
+	// last looked from (len(in): none), or -1. Each block on a dropped line ends skipLine once;
+	// looking for the line's end again each time would cost the line's length per block.
+	nl int
+	// lsPos, ls: lineStart's last position and its line start (lsPos -1: none). bb: the walk
+	// of blockBefore, the places it stood at in order (the last: where it goes on); bbOK: it
+	// is for this process call and ended without an open block; bbNext: the buffer of the next.
+	lsPos, ls  int
+	bb, bbNext []int
+	bbOK       bool
+	carry      []span // carryFrom: spans after the last cut, for the region that starts there
 }
 
 func (e *stream) window() int { return ScanWindow + e.s.set.longest }
@@ -52,7 +70,12 @@ func (e *stream) segment() int { return max(minSegment, 4*e.window()) }
 // process writes the scrubbed form of in[pos:] to dst as far as it can decide it, and returns
 // dst and the position up to which in is written. in[:pos] is context already written.
 func (e *stream) process(dst, in []byte, pos int, final bool) ([]byte, int) {
+	e.nl, e.lsPos, e.bbOK = -1, -1, false // in is new: what was known of it is not
 	for pos < len(in) {
+		switch {
+		case e.discard != nil, e.dropLine, e.tail:
+			e.carry = e.carry[:0] // the next region does not start at the cut
+		}
 		switch {
 		case e.discard != nil:
 			n, done := e.skipDiscard(in[pos:], final)
@@ -62,7 +85,7 @@ func (e *stream) process(dst, in []byte, pos int, final bool) ([]byte, int) {
 			}
 			e.blockBefore(in, pos)
 		case e.dropLine:
-			n, done := e.skipLine(in[pos:], final)
+			n, done := e.skipLine(in, pos, final)
 			pos += n
 			if !done {
 				return dst, pos
@@ -80,6 +103,7 @@ func (e *stream) process(dst, in []byte, pos int, final bool) ([]byte, int) {
 				return dst, pos
 			}
 			if len(e.hold) > 0 {
+				e.carry = e.carry[:0] // the held line is read whole
 				dst, pos = e.scanHeld(dst, in, pos, end, cut)
 			} else {
 				dst, pos = e.scan(dst, in, pos, end, cut)
@@ -109,13 +133,18 @@ func (e *stream) nextSegment(in []byte, pos int, final bool) (int, bool, bool) {
 // scan scrubs in[pos:end] with the context before pos on the same line, up to the window.
 func (e *stream) scan(dst, in []byte, pos, end int, cut bool) ([]byte, int) {
 	from, bol := e.context(in, pos)
+	if from < pos && e.readRaw(in[from:end], pos-from, bol, len(e.outLine), true) {
+		e.extra = e.carried(e.extra, len(e.outLine))
+		return e.scanAfter(dst, in, pos, end, cut)
+	}
 	r := in[from:end]
 	off := pos - from
-	e.find(r, bol, nil)
+	e.find(r, bol, e.carried(e.extra[:0], off))
 	stop, far := len(r), untilToken
 	if cut {
 		stop, far = e.cutAt(len(r), off)
 	}
+	e.carryFrom(stop, cut)
 	if off == 0 && e.holdBack(r, bol) {
 		e.holds = 1
 		return dst, from + stop
@@ -123,6 +152,107 @@ func (e *stream) scan(dst, in []byte, pos, end int, cut bool) ([]byte, int) {
 	dst = e.emit(dst, r, off, stop)
 	e.mute = max(e.mute, far) // from the next region on: this one wrote the value's marker
 	return dst, from + stop
+}
+
+// scanAfter scrubs in[pos:end], a region with context before it on its line (after a cut, a
+// block that ended or a dropped token), with the output already written on that line before it:
+// a later pass over the output reads that text, markers and all, so the region is settled in it
+// and its output is a fixed point. What the input before pos masks after pos (readRaw, the
+// reading f8d9099 made) is in e.extra and masked too.
+func (e *stream) scanAfter(dst, in []byte, pos, end int, cut bool) ([]byte, int) {
+	r := append(append(e.ctx[:0], e.outLine...), in[pos:end]...)
+	e.ctx = r
+	off := len(e.outLine)
+	e.find(r, !e.outMid, e.extra)
+	stop, far := len(r), untilToken
+	if cut {
+		stop, far = e.cutAt(len(r), off)
+	}
+	e.carryFrom(stop, cut)
+	dst = e.emit(dst, r, off, stop)
+	e.mute = max(e.mute, far)
+	return dst, pos + stop - off
+}
+
+// carryFrom keeps the spans of a cut region that begin at or after its cut (e.carry, offsets
+// from the cut): the next region, which starts at the cut, reads that text with less of the
+// line before it and may not find them; a later pass over the shorter output may read it in one
+// region with the whole line, as this region did. An open block is left to the next region.
+func (e *stream) carryFrom(stop int, cut bool) {
+	e.carry = e.carry[:0]
+	if !cut {
+		return
+	}
+	for _, s := range e.spans {
+		if s.start >= stop && !s.opens() {
+			s.start, s.end = s.start-stop, s.end-stop
+			s.labelStart, s.labelEnd = s.labelStart-stop, s.labelEnd-stop
+			e.carry = append(e.carry, s)
+		}
+	}
+}
+
+// carried appends e.carry to more, moved to a region whose cut-off text starts at off, and
+// forgets it.
+func (e *stream) carried(more []span, off int) []span {
+	for _, s := range e.carry {
+		s.start, s.end = s.start+off, s.end+off
+		s.labelStart, s.labelEnd = s.labelStart+off, s.labelEnd+off
+		more = append(more, s)
+	}
+	e.carry = e.carry[:0]
+	return more
+}
+
+// readRaw reads region r, whose text from off on is new, with the input before off as its
+// context (settled as a region is, or one detection only), and keeps in e.extra what it masks from off on, moved
+// by shift - off. It reports false, and keeps nothing, when a block that this reading opens
+// before off is still open at off: the caller then goes on with that block.
+func (e *stream) readRaw(r []byte, off int, bol bool, shift int, settled bool) bool {
+	if settled {
+		e.find(r, bol, nil)
+	} else {
+		e.spans = e.detect(e.spans[:0], r, e.viewOf(r), bol)
+		e.spans = merge(dropProtected(e.spans, r))
+	}
+	e.extra = e.extra[:0]
+	shift -= off
+	for _, s := range e.spans {
+		if s.end <= off {
+			continue
+		}
+		if s.opens() && s.start < off {
+			e.extra = e.extra[:0]
+			return false
+		}
+		if s.start < off && s.pseudonym() {
+			s = span{start: s.start, end: s.end, kind: KindSecret} // the rest of an address is no address
+		}
+		s.under = s.start < off
+		s.start = max(s.start, off) + shift
+		s.end += shift
+		s.labelStart += shift
+		s.labelEnd += shift
+		e.extra = append(e.extra, s)
+	}
+	return true
+}
+
+// noteOutput keeps the output line (outLine) up to date with b, the bytes just written.
+func (e *stream) noteOutput(b []byte) {
+	if i := bytes.LastIndexByte(b, '\n'); i >= 0 {
+		e.outLine, e.outMid = append(e.outLine[:0], b[i+1:]...), false
+	} else {
+		e.outLine = append(e.outLine, b...)
+	}
+	k := len(e.outLine) - e.window()
+	if k <= 0 {
+		return
+	}
+	if insideMarker(e.outLine, k, k+1) {
+		k = bytes.LastIndexByte(e.outLine[:k+1], '[') // the window does not begin inside a marker
+	}
+	e.outLine, e.outMid = e.outLine[:copy(e.outLine, e.outLine[k:])], true
 }
 
 // context returns where the region of in[pos:] starts: at the line start before pos, or the
@@ -204,30 +334,17 @@ func (e *stream) scanHeld(dst, in []byte, pos, end int, cut bool) ([]byte, int) 
 // the result is true, the label is set, nothing is written and the held line stays held.
 func (e *stream) endLine(in []byte, pos, end int) bool {
 	from, bol := e.context(in, pos)
-	r := in[from:end]
 	off := pos - from
-	e.spans = e.detect(e.spans[:0], r, e.viewOf(r), bol)
-	e.spans = merge(dropProtected(e.spans, r))
-	e.extra = e.extra[:0]
-	shift := len(e.hold) - off
-	for _, s := range e.spans {
-		if s.end <= off {
-			continue
-		}
-		if s.opens() && s.start < off {
-			e.discard = append(e.discard[:0], r[s.labelStart:s.labelEnd]...)
-			return true
-		}
-		if s.start < off && s.pseudonym() {
-			s = span{start: s.start, end: s.end, kind: KindSecret} // the rest of an address is no address
-		}
-		s.start = max(s.start, off) + shift
-		s.end += shift
-		s.labelStart += shift
-		s.labelEnd += shift
-		e.extra = append(e.extra, s)
+	if e.readRaw(in[from:end], off, bol, len(e.hold), false) {
+		return false
 	}
-	return false
+	for _, s := range e.spans {
+		if s.opens() && s.start < off && s.end > off {
+			e.discard = append(e.discard[:0], in[from+s.labelStart:from+s.labelEnd]...)
+			break
+		}
+	}
+	return true
 }
 
 // flushHeld writes the held text as a region of its own: nothing follows the block (the stream
@@ -260,9 +377,11 @@ func (e *stream) cutAt(n, off int) (int, until) {
 }
 
 // emit writes r[off:stop] with the spans replaced. Nothing is written before the end of a muted
-// value (quietTo). A span that begins there, or before off in input that was dropped
-// (e.dropped), is under the marker the output ends in and writes none; its effects stay.
+// value (quietTo). A span that begins there, or before off when the output ends in a marker
+// (e.dropped), is under that marker and writes none; its effects stay. A second marker right
+// beside it would be read by a later pass as one value with it (not a fixed point).
 func (e *stream) emit(dst, r []byte, off, stop int) []byte {
+	n0 := len(dst)
 	quiet := e.quietTo(r, off, stop)
 	at := off
 	for i := range e.spans {
@@ -272,7 +391,7 @@ func (e *stream) emit(dst, r []byte, off, stop int) []byte {
 		}
 		dst = appendFrom(dst, r, max(at, quiet), max(s.start, off))
 		muted := quiet > off && s.start < quiet
-		if !muted && (s.start >= off || !e.dropped) {
+		if !muted && (s.start >= off && !s.under || !e.dropped) {
 			dst = e.write(dst, s)
 		}
 		if s.opens() {
@@ -281,8 +400,14 @@ func (e *stream) emit(dst, r []byte, off, stop int) []byte {
 		}
 		at = min(s.end, stop)
 	}
-	e.dropped = e.tail || e.dropLine
-	return appendFrom(dst, r, max(at, quiet), stop)
+	// The output ends in a marker when the rest is dropped, or this region ends in a span, or
+	// it wrote nothing after a muted value's marker; an empty region leaves it as it was.
+	if stop > off {
+		e.dropped = e.tail || e.dropLine || at == stop || quiet == stop
+	}
+	dst = appendFrom(dst, r, max(at, quiet), stop)
+	e.noteOutput(dst[n0:])
+	return dst
 }
 
 func appendFrom(dst, r []byte, from, to int) []byte {
@@ -332,104 +457,6 @@ func euiPrefix(p [8]byte) [16]byte {
 	var a [16]byte
 	copy(a[:8], p[:])
 	return a
-}
-
-// skipDiscard drops input up to and including the END line of the open block.
-func (e *stream) skipDiscard(rest []byte, final bool) (int, bool) {
-	end := pemEnd(rest, e.discard)
-	if end >= 0 {
-		e.discard = nil
-		return end, true
-	}
-	if final {
-		e.discard = nil
-		return len(rest), true
-	}
-	keep := len(pemEndPrefix) + len(e.discard) + len(pemDashes)
-	return max(0, len(rest)-keep), false
-}
-
-// blockBefore looks, where a block has just ended at pos, for the BEGIN line of another block
-// before the END line on its line (in the context a region at pos is read with) that has no END
-// line of its own before pos. That block is the open one now: discard mode goes on with its
-// label, in every mode of the line (held, dropped). A stream that reads the END line's rest
-// with that context finds the same block (f8d9099 did); here the rest of the line may be
-// joined to a held line or dropped unread, so it is looked for where the block ends.
-func (e *stream) blockBefore(in []byte, pos int) {
-	from, _ := e.context(in, pos)
-	c := in[from:pos]
-	for at := 0; ; {
-		i := bytes.Index(c[at:], []byte(pemBeginPrefix))
-		if i < 0 {
-			return
-		}
-		at += i + len(pemBeginPrefix)
-		label, ok := blockLabel(c[at:])
-		if !ok {
-			continue
-		}
-		at += len(label) + len(pemDashes)
-		end := pemEnd(c[at:], label)
-		if end < 0 {
-			e.discard = append(e.discard[:0], label...)
-			return
-		}
-		at += end
-	}
-}
-
-// skipLine drops the rest of a line in dropLine mode. A block that begins in the dropped text
-// is still a block: discard mode takes over at its BEGIN line, wherever its END line stands, and
-// dropping goes on after that (so the place where it ends is looked at as after any block,
-// blockBefore). Without the line's end in rest, the bytes that can still become a BEGIN line
-// stay unread.
-func (e *stream) skipLine(rest []byte, final bool) (int, bool) {
-	line, whole := rest, final
-	if nl := bytes.IndexByte(rest, '\n'); nl >= 0 {
-		line, whole = rest[:nl], true
-	}
-	for from := 0; ; {
-		i := bytes.Index(line[from:], []byte(pemBeginPrefix))
-		if i < 0 {
-			break
-		}
-		i += from
-		from = i + len(pemBeginPrefix)
-		label, ok := blockLabel(line[from:])
-		if !ok && !whole && len(line)-from < maxPEMLabel+len(pemDashes) {
-			return i, false
-		}
-		if ok {
-			e.discard = append(e.discard[:0], label...)
-			return from + len(label) + len(pemDashes), true
-		}
-	}
-	if whole {
-		e.dropLine = false
-		return len(line), true
-	}
-	return max(0, len(line)-len(pemBeginPrefix)+1), false
-}
-
-// skipToken drops bytes up to the next white space or separator.
-func skipToken(rest []byte) (int, bool) {
-	for i, c := range rest {
-		if isSpace(c) || isSeparator(c) {
-			return i, true
-		}
-	}
-	return len(rest), false
-}
-
-func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' }
-
-// isSeparator: the separators of the token lexer (5.3 point 1).
-func isSeparator(c byte) bool {
-	switch c {
-	case '"', '\'', '(', ')', '<', '>', '[', ']', '{', '}', ',', ';':
-		return true
-	}
-	return false
 }
 
 // find collects the merged spans of region r; lineStart says whether r starts a line. A region
