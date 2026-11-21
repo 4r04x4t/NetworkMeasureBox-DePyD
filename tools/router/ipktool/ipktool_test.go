@@ -344,3 +344,72 @@ func TestEd25519Sizes(t *testing.T) {
 			ed25519.PrivateKeySize, ed25519.PublicKeySize, ed25519.SignatureSize)
 	}
 }
+
+// RT-1043b1, second check finding 6: the builder refuses every link in its input, wherever it
+// points: a link to a file below the files folder, a link to a file outside it, a link to a
+// folder, a dangling link, a link in the control folder, and a link in the place of the binary,
+// of the files folder or of the control folder. Nothing is written for a refused input.
+// Planted: the check of the entry type removed from readTree; the two Lstat checks removed.
+// (A pipe or a device below the files folder is refused by the same check of the entry type;
+// router:probes is shown a planted pipe.)
+func TestBuildRefusesLinks(t *testing.T) {
+	for name, plant := range linkPlants() {
+		dir := t.TempDir()
+		out := filepath.Join(dir, "out")
+		mustMkdir(t, out, filepath.Join(dir, "files/etc"), filepath.Join(dir, "control"))
+		mustWrite(t, filepath.Join(dir, "bin"), "ELF", 0o755)
+		mustWrite(t, filepath.Join(dir, "files/etc/x.json"), "{}", 0o644)
+		mustWrite(t, filepath.Join(dir, "control/postinst"), "#!/bin/sh", 0o755)
+		if err := plant(dir); err != nil {
+			t.Fatal(err)
+		}
+		var so, se bytes.Buffer
+		rc := run([]string{"build", "-bin", filepath.Join(dir, "bin"), "-files", filepath.Join(dir, "files"), "-control", filepath.Join(dir, "control"),
+			"-version", "1.0", "-arch", "mips_24kc", "-mtime", "0", "-out", out}, &so, &se)
+		written, err := os.ReadDir(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "nothing" {
+			if rc != 0 || len(written) != 3 {
+				t.Errorf("the input without a link: rc %d, %d files written: %s", rc, len(written), se.String())
+			}
+			continue
+		}
+		if rc != 1 || len(written) != 0 || so.Len() != 0 {
+			t.Errorf("%s: rc %d, %d files written, stdout %q, stderr %q; want a refusal and nothing written", name, rc, len(written), so.String(), se.String())
+		}
+	}
+}
+
+// linkPlants: what is put into the input folder of a build, by name; "nothing" is the control.
+func linkPlants() map[string]func(dir string) error {
+	return map[string]func(dir string) error{
+		"a link to a file": func(dir string) error { return os.Symlink("x.json", filepath.Join(dir, "files/etc/y.json")) },
+		"a link to a file outside": func(dir string) error {
+			return os.Symlink(filepath.Join(dir, "bin"), filepath.Join(dir, "files/etc/nmbd"))
+		},
+		"a link to a folder": func(dir string) error { return os.Symlink("etc", filepath.Join(dir, "files/etc2")) },
+		"a dangling link":    func(dir string) error { return os.Symlink("nothing", filepath.Join(dir, "files/etc/gone")) },
+		"a link in control":  func(dir string) error { return os.Symlink("postinst", filepath.Join(dir, "control/prerm")) },
+		"a link as the binary": func(dir string) error {
+			if err := os.Rename(filepath.Join(dir, "bin"), filepath.Join(dir, "real")); err != nil {
+				return err
+			}
+			return os.Symlink("real", filepath.Join(dir, "bin"))
+		},
+		"a link as the files folder": func(dir string) error {
+			if err := os.Rename(filepath.Join(dir, "files"), filepath.Join(dir, "real-files")); err != nil {
+				return err
+			}
+			return os.Symlink("real-files", filepath.Join(dir, "files"))
+		},
+		"a link as the control folder": func(dir string) error {
+			if err := os.Rename(filepath.Join(dir, "control"), filepath.Join(dir, "real-control")); err != nil {
+				return err
+			}
+			return os.Symlink("real-control", filepath.Join(dir, "control"))
+		},
+		"nothing": func(string) error { return nil },
+	}
+}

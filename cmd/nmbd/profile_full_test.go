@@ -3,7 +3,9 @@
 package main
 
 import (
+	"bytes"
 	"io"
+	"strings"
 	"testing"
 
 	"nmb/internal/sandbox"
@@ -18,5 +20,35 @@ func TestFullProfile(t *testing.T) {
 		func(string) error { t.Fatal("oom_score_adj written in the full profile"); return nil }, io.Discard)
 	if profileName != "full" || sandboxMode != sandbox.Off {
 		t.Fatal(profileName)
+	}
+}
+
+// B-R04: the full build refuses --daemon as a usage error (exit code 2) in every sandbox state,
+// and writes nothing to stdout.
+func TestFullProfileRefusesDaemon(t *testing.T) {
+	for _, state := range allStates() {
+		var out, errOut bytes.Buffer
+		daemon := func(stdout, stderr io.Writer) int { return startDaemon(state, stdout, stderr) }
+		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon)
+		if code != exitUsage || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "nmbd: --daemon is not available in this build\n") {
+			t.Errorf("state %s: exit %d, stdout %q, stderr %q", state.State(), code, out.String(), errOut.String())
+		}
+	}
+}
+
+// B-R04 through the whole program: entry with the full profile's own startDaemon refuses
+// --daemon with exit code 2 whatever install returned and whatever the environment answers.
+func TestEntryRefusesTheDaemonInTheFullBuild(t *testing.T) {
+	for _, state := range allStates() {
+		for _, env := range envTable() {
+			rec := &recSystem{state: state, env: env}
+			sys := rec.system()
+			sys.daemon = startDaemon
+			var out, errOut bytes.Buffer
+			code := entry(sys, []string{"--daemon"}, &out, &errOut)
+			if code != exitUsage || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "nmbd: --daemon is not available in this build\n") {
+				t.Errorf("env %v: exit %d, stdout %q, stderr %q", env, code, out.String(), errOut.String())
+			}
+		}
 	}
 }

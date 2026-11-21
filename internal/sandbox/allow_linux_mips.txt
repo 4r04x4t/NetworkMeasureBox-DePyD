@@ -1,3 +1,22 @@
 # System calls seen by router:seccomp-trace after the first seccomp call (brief RT-1043a3 5.3):
-# nmbd --help, nmbd --version, jailprobe --once. One name per line, sorted. Checked by
-# router:seccomp-drift; names the trace cannot show belong in reserve_linux_mips.txt.
+# nmbd --help, nmbd --version, jailprobe --once, and daemonprobe --once twice on one run root
+# (RT-1043b1: the router daemon's start, markers, sweep of a planted temporary file, clean stop).
+# One name per line, sorted. Checked by router:seccomp-drift; names the trace cannot show belong
+# in reserve_linux_mips.txt.
+# All eight are internal/statefile's calls on descriptors it opened below the checked run folder:
+#   fchmod, fchown  WriteAtomic sets mode and owner on the open temporary file (never a path:
+#                   chmod, chown, lchown, fchmodat and fchownat stay refused)
+#   flock           the one-instance lock on the folder descriptor (TryLock)
+#   fsync           WriteAtomic, before the rename
+#   getdents64      Sweep reads the folder's names
+#   getrandom       crypto/rand for the temporary file's name
+#   renameat        WriteAtomic, temporary name to marker name, both in the folder
+#   unlinkat        Sweep, and WriteAtomic after a failed step
+fchmod
+fchown
+flock
+fsync
+getdents64
+getrandom
+renameat
+unlinkat

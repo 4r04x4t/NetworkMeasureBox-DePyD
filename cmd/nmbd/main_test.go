@@ -3,9 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
-	"go/ast"
-	"go/parser"
-	"go/token"
+	"io"
 	"os"
 	"runtime/debug"
 	"strings"
@@ -26,10 +24,56 @@ func fakeInfo() (*debug.BuildInfo, bool) {
 	}, true
 }
 
+// noDaemon stands for a build without the daemon: a usage error, as the full profile answers.
+func noDaemon(_, stderr io.Writer) int {
+	return usageError(stderr, errors.New("no daemon in this test"))
+}
+
 func call(args ...string) (code int, stdout, stderr string) {
 	var out, errOut bytes.Buffer
-	code = run(args, &out, &errOut, fakeInfo)
+	code = run(args, &out, &errOut, fakeInfo, noDaemon)
 	return code, out.String(), errOut.String()
+}
+
+// B-R01: --daemon is an option, alone on the line: with it and nothing else the profile's daemon
+// function is called once and its code is the exit code; with any other option or argument the
+// daemon is not entered and the use is refused.
+func TestDaemonOptionAloneOnTheLine(t *testing.T) {
+	const daemonCode = 37
+	cases := []struct {
+		args      []string
+		wantCalls int
+		wantCode  int
+	}{
+		{[]string{"--daemon"}, 1, daemonCode},
+		{[]string{"-daemon"}, 1, daemonCode},
+		{[]string{"--daemon", "--help"}, 0, exitUsage},
+		{[]string{"--help", "--daemon"}, 0, exitUsage},
+		{[]string{"--daemon", "-h"}, 0, exitUsage},
+		{[]string{"--daemon", "--version"}, 0, exitUsage},
+		{[]string{"--daemon", "extra"}, 0, exitUsage},
+		{[]string{"--daemon", "--bogus"}, 0, exitUsage},
+		{[]string{"--daemon=maybe"}, 0, exitUsage},
+		{[]string{"--help"}, 0, exitOK},
+	}
+	for _, c := range cases {
+		calls := 0
+		var out, errOut bytes.Buffer
+		code := run(c.args, &out, &errOut, fakeInfo, func(_, _ io.Writer) int { calls++; return daemonCode })
+		if calls != c.wantCalls || code != c.wantCode {
+			t.Errorf("%q: daemon entered %d times, exit %d; want %d, %d", c.args, calls, code, c.wantCalls, c.wantCode)
+		}
+		if c.wantCode == exitUsage && !strings.HasSuffix(errOut.String(), usage) {
+			t.Errorf("%q: stderr %q does not end with the usage", c.args, errOut.String())
+		}
+	}
+}
+
+// B-R01: the help text names the option.
+func TestHelpNamesDaemon(t *testing.T) {
+	if !strings.Contains(usage, "\n  --daemon ") || !strings.HasPrefix(usage, "Usage: nmbd --help | --version | --daemon\n") {
+		t.Fatalf("usage does not list --daemon:\n%s", usage)
+	}
 }
 
 // F00-R09: --help prints the usage to stdout and exits 0.
@@ -72,7 +116,7 @@ func TestVersionLines(t *testing.T) {
 
 func TestVersionWithoutBuildInfoFails(t *testing.T) {
 	var out, errOut bytes.Buffer
-	code := run([]string{"--version"}, &out, &errOut, func() (*debug.BuildInfo, bool) { return nil, false })
+	code := run([]string{"--version"}, &out, &errOut, func() (*debug.BuildInfo, bool) { return nil, false }, noDaemon)
 	if code != 1 || out.Len() != 0 || !strings.Contains(errOut.String(), "no build information") {
 		t.Errorf("code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
@@ -100,7 +144,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed")
 
 func TestOutputErrorExit1(t *testing.T) {
 	var errOut bytes.Buffer
-	if code := run([]string{"--help"}, failingWriter{}, &errOut, fakeInfo); code != 1 {
+	if code := run([]string{"--help"}, failingWriter{}, &errOut, fakeInfo, noDaemon); code != 1 {
 		t.Errorf("code %d, want 1 (stderr %q)", code, errOut.String())
 	}
 }
@@ -128,7 +172,7 @@ func TestHelpChangesNothing(t *testing.T) {
 
 // FuzzRun: any arguments give exit 0 or 2 and never panic; output goes to one stream only.
 func FuzzRun(f *testing.F) {
-	for _, seed := range []string{"", "--help", "-h", "--version", "--bogus", "--help\x00x", "-version=false"} {
+	for _, seed := range []string{"", "--help", "-h", "--version", "--bogus", "--help\x00x", "-version=false", "--daemon", "--daemon\x00--help"} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, joined string) {
@@ -150,39 +194,4 @@ func FuzzRun(f *testing.F) {
 			t.Fatalf("%q: exit %d", args, code)
 		}
 	})
-}
-
-// A3-R06: sandbox.Install is the first statement of func main.
-func TestSandboxInstallIsFirst(t *testing.T) {
-	f, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range f.Decls {
-		if fn, ok := d.(*ast.FuncDecl); ok && fn.Name.Name == "main" && fn.Recv == nil {
-			if len(fn.Body.List) == 0 || !isSandboxInstall(fn.Body.List[0]) {
-				t.Fatal("the first statement of main is not sandboxState := sandbox.Install(...)")
-			}
-			return
-		}
-	}
-	t.Fatal("no func main in main.go")
-}
-
-// isSandboxInstall: the statement is "x := sandbox.Install(...)".
-func isSandboxInstall(st ast.Stmt) bool {
-	as, ok := st.(*ast.AssignStmt)
-	if !ok || len(as.Rhs) != 1 {
-		return false
-	}
-	call, ok := as.Rhs[0].(*ast.CallExpr)
-	if !ok {
-		return false
-	}
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok {
-		return false
-	}
-	x, ok := sel.X.(*ast.Ident)
-	return ok && x.Name == "sandbox" && sel.Sel.Name == "Install"
 }

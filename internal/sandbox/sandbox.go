@@ -95,15 +95,65 @@ func (s State) String() string {
 	return fmt.Sprintf("state(%d)", int(s))
 }
 
-// ErrNotInstalled is returned by Require for every state but Installed.
+// ErrNotInstalled is returned by Require and by Proof.Check when the filter was not installed.
 var ErrNotInstalled = errors.New("seccomp filter not installed")
 
-// Require refuses to go on unless the filter is installed. RT-1043b's --daemon calls it first.
-func Require(s State) error {
-	if s == Installed {
-		return nil
+// ErrNotEnforced is returned by Proof.Check when Install reported the filter installed and the
+// kernel does not refuse the call the filter must refuse.
+var ErrNotEnforced = errors.New("seccomp filter not enforced")
+
+// Outcome is what Install did. Only Install makes one that says anything but Disabled: the
+// type has no exported field and no constructor, so the zero value (Disabled) is all another
+// package can write down. That is what keeps a caller from handing Require a state of its own
+// choice (second check of RT-1043b1, finding 1).
+type Outcome struct{ state State }
+
+// State is the state Install reported; it is data for a log line, not a permission.
+func (o Outcome) State() State { return o.state }
+
+// Proof says that Install put the filter on every thread of this process. Only Require makes
+// a valid one, and only from an Outcome of Install that says Installed. It has no exported
+// field and no constructor: the zero value, which is all another package can write down, is
+// refused by Check. The router daemon's body takes a Proof and checks it first
+// (routerd.Run), so no flag, variable or new package can reach the body without the filter.
+// A copy is as good as the original: the filter belongs to the process, not to the value.
+type Proof struct{ state State }
+
+// State is the state the proof was made from: Installed, or Disabled for the zero value.
+func (p Proof) State() State { return p.state }
+
+// Require refuses to go on unless the filter is installed, and gives the proof of it.
+// RT-1043b's --daemon calls it first.
+func Require(o Outcome) (Proof, error) {
+	if o.state == Installed {
+		return Proof{state: Installed}, nil
 	}
-	return fmt.Errorf("sandbox %s: %w", s, ErrNotInstalled)
+	return Proof{}, fmt.Errorf("sandbox %s: %w", o.state, ErrNotInstalled)
+}
+
+// selfCheckAnswer is what the kernel must answer to the self-check call while the filter is
+// on: the filter's default action for a call outside the list. It is EPERM because
+// defaultAction is; if defaultAction becomes a kill (brief RT-1043a3 5.4) the self-check call
+// would end the process, and Check must change in the same commit (a test holds the two together).
+const selfCheckAnswer = syscall.EPERM
+
+// Check is the first statement of the daemon body. It refuses the zero value, and then asks
+// the kernel once: execve with a null path is a call the filter never allows (brief RT-1043b
+// 5.4), so with the filter on it is answered EPERM before the kernel looks at the path, and
+// without any filter the kernel answers EFAULT (seen on linux/amd64 and under
+// qemu-mips-static) and starts nothing. Any answer but EPERM is ErrNotEnforced. This is a
+// cheap cross-check of Install's own answer, not the proof that every thread is filtered:
+// that is the guest step system:daemon-start (Seccomp: 2 on every thread).
+func (p Proof) Check() error { return p.check(realKernel{}) }
+
+func (p Proof) check(k kernel) error {
+	if p.state != Installed {
+		return fmt.Errorf("sandbox %s: %w", p.state, ErrNotInstalled)
+	}
+	if e := k.refusedCall(); e != selfCheckAnswer {
+		return fmt.Errorf("sandbox %s: %w", p.state, ErrNotEnforced)
+	}
+	return nil
 }
 
 // sockFilter is struct sock_filter (8 bytes on every architecture).
@@ -125,18 +175,20 @@ type sockFprog struct {
 type kernel interface {
 	noNewPrivs() syscall.Errno
 	setFilter(prog *sockFprog) (uintptr, syscall.Errno)
+	// refusedCall issues the self-check call of Proof.Check and gives the kernel's answer.
+	refusedCall() syscall.Errno
 }
 
 // Install installs the filter of this architecture when mode is On.
-func Install(mode Mode) State {
+func Install(mode Mode) Outcome {
 	if mode != On {
-		return Disabled
+		return Outcome{state: Disabled}
 	}
 	s := filterSpec()
 	if len(s.allow) == 0 {
-		return Unsupported
+		return Outcome{state: Unsupported}
 	}
-	return install(realKernel{}, s)
+	return Outcome{state: install(realKernel{}, s)}
 }
 
 // install builds the program and installs it on one locked OS thread.
@@ -180,4 +232,11 @@ func (realKernel) setFilter(prog *sockFprog) (uintptr, syscall.Errno) {
 	// The kernel reads the sock_fprog during the call only; prog stays referenced by the caller.
 	r, _, e := syscall.RawSyscall(sysSeccomp, seccompSetModeFilter, seccompFlagTSYNC, uintptr(unsafe.Pointer(prog))) // #nosec G103 -- seccomp(2) takes a pointer to struct sock_fprog
 	return r, e
+}
+
+// refusedCall is execve(NULL, NULL, NULL): see Proof.Check. It can start nothing: without a
+// filter the kernel fails it on the null path.
+func (realKernel) refusedCall() syscall.Errno {
+	_, _, e := syscall.RawSyscall(syscall.SYS_EXECVE, 0, 0, 0)
+	return e
 }
