@@ -55,7 +55,7 @@ all); each fake now prints the real shape.
 | 1 | the same | `--daemon-steps` | measuring run: jail/limits rules wrong (section 3); status, respawn, counts, stop, rss, writes, etc-ro, etc-full ok; **tmp-full filled `/tmp` and the guest kernel panicked** ("System is deadlocked on memory"); every later step void | 1 (runner edited during the run; output kept as evidence only) |
 | 2 | `data=9437184` | `--daemon-steps` | all ok but crashloop (64 KiB limit stopped ujail, nothing to count) and fw | 1 |
 | 3 | the same | `--daemon-steps` | all ok but fw and log (the rule took the runtime's stack lines of the crash loop for cut log lines; fixed, re-judged on the recorded console: ok) | 1 |
-| 4 | the same | `--daemon-steps --hour` | see section 5 | see section 5 |
+| 4 | the same | `--daemon-steps --hour` | all ok but fw; `system:hour` ok | 1 (fw only) |
 
 `system:fw` fails in every run: the package ships no fw4 include (known since RT-1043c2 notes, point 3); it is
 not a row of section 9.
@@ -81,7 +81,7 @@ G = run in the malta guest (run number); F = fake only. Figures are the guest's,
 | `system:ssh` | B-R37 | `SSH-2.0-dropbear` on 127.0.0.1:22 within 5 s with nmbd running, stopped, crash-looping, SIGSTOPped, binary removed (U-B7: dropbear listens on loopback, busybox `nc` exists) | G 2, 3 |
 | `system:boot-order` | B-R37 | `S19dropbear`, `S20network`, `S99nmbd`; init script text: no loop, sleep, wait or network tool | G 2, 3; text rule PC |
 | `system:log` | B-R38 | a 512-byte stdout line of a procd instance arrives whole in logread (U-B4: at least 512); every JSON line of nmbd in logread ends in `}` (56 lines kept by the ring, longest 237 bytes). **Masking of a planted secret on this path: not run** (section 6.2) | G 2 (length), G 3 (re-judged) |
-| `system:hour` | B-R41 | (filled from run 4) | G 4 |
+| `system:hour` | B-R41 | 12 rounds of 5 min, one PID (1152) throughout, every `--status` exit 0; VmRSS 5,384 kB at 5 min, 5,556 kB at 60 min (+172; highest 5,584 at 30 min); limit +256 | G 4 |
 | a3 steps on the real daemon | B-R42 | jail, limits, respawn, oom, user-clash (foreign uid 372: refused, no process) all on `nmbd --daemon` | G 2, 3 |
 | fake self-test | B-R30..R41 | `qemu-selftest.sh`: 184 cases, every rule shown its planted fault (`FAKE_D=...`, 41 faults; `writes-etc` = "a marker written to /etc/nmb", `crash-file` = "a file per start", `FAKE_LIMITS=data` and `init-nodata` = "limit removed") | F (PC) |
 | notes | B-R43 | this table | — |
