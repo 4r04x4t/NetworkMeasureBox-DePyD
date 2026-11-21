@@ -389,3 +389,19 @@ marker:
 the golden print with `tcp dport 20-30 accept`, `{ 1-100, 443 }` and `{ 80, 21-23 }` in chain `input_mob`
 must each give "TCP 22 is named in chain input_mob"; the golden itself still breaks no rule, and `23-30` is
 not counted as 22.
+
+### Where each check of u2 ran
+
+All on the PC (x86-64, WSL2 kernel 6.18), 2026-11-21, `nice -n 10`; MIPS programs of the 22.03.7 ath79
+rootfs (`~/nmb-work/RT-1043a/rootfs`) through the PC's qemu-mips binfmt entry, chroot in a user namespace.
+No QEMU system guest (6.5 not run; `qemu.lock` not taken), no router.
+
+| Check | Result |
+| :--- | :--- |
+| `tools/router/hotplug-selftest.sh --rootfs ~/nmb-work/RT-1043a/rootfs` (now with the Wi-Fi part at its end) | **exit 0**, 254 PASS lines, no FAIL, 68 min 16 s; ends `wifi-selftest: all cases passed` and `hotplug-selftest: all cases passed`. Includes `runs-once-marker`, `runs-once-marker-credentials-kept`, `plant-ssh-port-range`, `plant-guard-removed` (both marker cases). Standard error: the 39 "Killed" of the kill walks and the two data-stick lines, as before |
+| the Wi-Fi part in it (`wifi-selftest.sh`) | 89 case lines (63 of nmb-wifi, 8 of the hook, `help-equals-doc`), 24 plants each failing exactly its cases; about 25 min |
+| `shellcheck -x --severity=style tools/router/*.sh` and the new image files | no finding |
+| `render_rules` on the golden and the three range plants, alone on the PC | golden: no rule broken; each plant named |
+
+Not run: `tools/gate.sh`, `build.sh`, `imagebuilder-selftest.sh` (the staged-root allow list is u3's), an
+image build, the guest step, anything on a device.
