@@ -2,7 +2,7 @@
 # The fakes of imagebuilder-selftest.sh (sourced by it; brief RT-1043a3 9.5.1): throw-away usign
 # keys, a synthetic TP-Link image, the fake ImageBuilder archive, the fake package cache with a
 # signed feed list, the copy of the recipe the cases run (with a recording stand-in for
-# key-login-test.sh), and the fake make, grep, ipktool, cp, mv, rm, mkdir, rmdir and cmp. Uses the self-test's T, TSV,
+# key-login-test.sh), the two real nmbd packages (fake_ipks), and the fake make, grep, ipktool, cp, mv, rm, mkdir, rmdir and cmp. Uses the self-test's T, TSV,
 # HERE and IPKTOOL_REAL; sets ibsum.
 set -euo pipefail
 
@@ -220,6 +220,32 @@ if [ $1 = cmp ] && [ -n "\${FAKE_CMP_OUT:-}" ]; then
 fi
 exec $real "\$@"
 EOF
+}
+
+# fake_ipks (RT-1043b2a): two real nmbd packages of one name and version, made by "ipktool
+# build" from the tree's package files, each with a signed manifest: $T/ipk-plain holds a
+# program that prints a line, $T/ipk-fault one that calls crypto/rand (the 33 MB writable
+# segment that did not start on the router). Both are built for the router's target.
+fake_ipks() {
+	local kind version=$1
+	mkdir -p -- "$T/prog"
+	printf 'package main\n\nimport "fmt"\n\nfunc main() { fmt.Println("plain") }\n' >"$T/prog/plain.go"
+	printf 'package main\n\nimport (\n\t"crypto/rand"\n\t"fmt"\n)\n\nfunc main() {\n\tvar b [16]byte\n\t_, err := rand.Read(b[:])\n\tfmt.Println(b, err)\n}\n' >"$T/prog/fault.go"
+	for kind in plain fault; do
+		(cd -- "$TREE" && GOOS=linux GOARCH=mips GOMIPS=softfloat CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o "$T/prog/$kind" "$T/prog/$kind.go") ||
+			{ echo "the $kind stand-in for nmbd did not build" >&2; exit 2; }
+		mkdir -p -- "$T/ipk-$kind"
+		"$IPKTOOL_REAL" build -bin "$T/prog/$kind" -files "$HERE/files" -control "$HERE/control" -version "$version" \
+			-arch mips_24kc -mtime 0 -out "$T/ipk-$kind" >/dev/null
+		rm -f -- "$T/ipk-$kind/Packages"
+		"$IPKTOOL_REAL" sign -key "$T/keys/nmb.sec" -in "$T/ipk-$kind/nmbd_${version}_mips_24kc.ipk.manifest" \
+			-out "$T/ipk-$kind/nmbd_${version}_mips_24kc.ipk.manifest.sig"
+	done
+}
+
+# use_ipk KIND: IPK_DIR holds the plain or the fault package (file, manifest, signature).
+use_ipk() {
+	cp -- "$T/ipk-$1"/nmbd_* "$T/ipk/"
 }
 
 fake_tools() {
