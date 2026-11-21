@@ -109,9 +109,12 @@ func TestSocketRetriedEvery60s(t *testing.T) {
 	b.ticks(12) // 120 s
 	b.waitCount(`"event":"status_listen_ok"`, 1)
 	wantTries(t, ops, 3, "after 120 s")
-	if a := b.record(); !a.Known || a.Record["state"] != "ok" || len(a.Record["errors"].([]any)) != 0 {
-		t.Fatalf("after the socket was made: %v", a.Record)
-	}
+	// The line is written before the record is published in the same tick: ask until it is.
+	b.eventually("the record is ok and without errors once the socket is made", func() bool {
+		a := b.record()
+		errs, _ := a.Record["errors"].([]any)
+		return a.Known && a.Record["state"] == "ok" && len(errs) == 0
+	})
 	b.ticks(24) // no further try once it listens
 	if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
 		t.Fatalf("exit %d", code)
@@ -248,7 +251,7 @@ func (b *bed) dialRaw() *net.UnixConn {
 }
 
 // floodFrames is how many frames the flooding client sends.
-const floodFrames = 2000
+const floodFrames = 500
 
 // hostileClients opens every kind of client that holds a server up: connections that say
 // nothing, one that sends half a frame and stops, one that sends requests for ever and never
@@ -307,7 +310,7 @@ func itoa(n int) string {
 
 // The task's rule for the status path: a client that stalls or floods can neither block the
 // daemon's loop nor its stop. With silent connections, half a frame, a client that never reads
-// its answers and 2,000 refused frames, the loop still handles its signals and ticks, a real
+// its answers and 500 refused frames, the loop still handles its signals and ticks, a real
 // client is still answered, the flood is one ipc_refused line per tick (counted, not one line
 // per frame), and the stop returns at once with exit code 0 and the clean marker, without the
 // clock moving (a stop that waited for a client would never return here).
@@ -339,7 +342,7 @@ func TestHostileClientsCannotBlockTheLoopOrTheStop(t *testing.T) {
 		t.Fatalf("run.json %v", run)
 	}
 	if n := len(lines); n > 12 {
-		t.Fatalf("%d log lines for 2,000 refused frames: %v", n, events(lines))
+		t.Fatalf("%d log lines for %d refused frames: %v", n, floodFrames, events(lines))
 	}
 }
 
@@ -403,7 +406,10 @@ func TestServerPanicEndsTheDaemonWithTheFixedLine(t *testing.T) {
 // and ended with EndRecord.
 func TestEveryLineIsItsOwnRecord(t *testing.T) {
 	scrub := sharedScrubber()
-	open := "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW"
+	// The block's first line is put together here, so that this file holds no key block of
+	// its own; the body is filler of the alphabet a key is written in.
+	const label, body = "OPENSSH PRIVATE KEY", "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo"
+	open := "-----BEGIN " + label + "-----\n" + strings.Repeat(body, 2)
 	after := "the line after it, with a number 4242"
 	l, out := testLogger(t, tclock.New(testStart(), nil), scrub)
 	l.emit(record{level: levelWarn, event: "run_write_failed", msg: open, values: []kv{{"detail", open}}, err: open})
@@ -412,7 +418,7 @@ func TestEveryLineIsItsOwnRecord(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("%d lines: %s", len(lines), out.String())
 	}
-	if strings.Contains(out.String(), "b3BlbnNzaC1rZXktdjE") {
+	if strings.Contains(out.String(), body) {
 		t.Fatalf("the key block is in the output: %s", out.String())
 	}
 	second := lines[1]

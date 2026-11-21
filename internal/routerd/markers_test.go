@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/testbed/tier"
 )
 
 // markerCase is one row of TestMarkerTable: the files an earlier run left, and what the next
@@ -178,6 +179,10 @@ func (r *recOps) leaveTemp(on bool) {
 func TestThousandStartsDoNotGrow(t *testing.T) {
 	const runs, maxBytes = 1000, 8 << 10
 	b := newBed(t)
+	// With the control socket a start costs more than it did (a thread, a socket, a server):
+	// a thousand of them under qemu-user take longer than the limit of one wait, so no line
+	// is waited for (quickRun) and the test has its own hang limit.
+	b.hung = tier.RealDeadline(t, manyRunsLimit).Done()
 	rec := newRecOps()
 	rec.noSync = true
 	b.ops = rec
@@ -186,7 +191,7 @@ func TestThousandStartsDoNotGrow(t *testing.T) {
 		rec.leaveTemp(i%10 == 9)
 		if i%2 == 1 {
 			b.cutShort()
-		} else if code := b.runOnce(); code != ExitOK {
+		} else if code := b.quickRun(b.deps()); code != ExitOK {
 			t.Fatalf("run %d: exit %d", i, code)
 		}
 		b.out.reset()
@@ -198,7 +203,7 @@ func TestThousandStartsDoNotGrow(t *testing.T) {
 		t.Fatalf("%d bytes in the run folder, want at most %d", worst, maxBytes)
 	}
 	rec.leaveTemp(false)
-	b.runOnce()
+	b.quickRun(b.deps())
 	if n := b.folderBytes(3); n > 2*markerMaxBytes {
 		t.Fatalf("%d bytes after a start that could sweep", n)
 	}

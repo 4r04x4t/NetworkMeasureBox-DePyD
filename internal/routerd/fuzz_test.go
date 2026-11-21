@@ -203,3 +203,50 @@ func checkAnswerBytes(t *testing.T, forms ...[]byte) {
 		}
 	}
 }
+
+// FuzzCleaner (B-R24): the printer's own two readers of the daemon's bytes, without the strict
+// decoder in front of them: any text as a value, and any bytes as a details object. A value
+// comes out as at most 128 bytes of printable ASCII without the registered secret; of details
+// at most 64 members come out, each with a member name and a text, a whole number or a truth
+// value, and both forms of an answer made of them hold the bounds of FuzzStatusAnswer.
+func FuzzCleaner(f *testing.F) {
+	for _, seed := range []string{`{}`, `{"a":"b","n":1,"t":true}`, `{"a":{"b":[1]},"c":null,"d":1.5,"a":2}`, `{"k":"` + fuzzNeedle + `"}`,
+		`[1,2]`, `{"a":`, "{\"a\":\"\x1b[2J\x9b\"}", `{"` + strings.Repeat("k", 40) + `":1,"B":2,"":3}`, "\xff\xfe{", `"text"`} {
+		f.Add("note", []byte(seed))
+	}
+	f.Add("password", []byte(fuzzNeedle))
+	scrub, err := redact.BuildScrubber(redact.ProfileLog, redact.Needles{{Key: "run", Value: fuzzNeedle, Kind: redact.KindSecret}})
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Fuzz(func(t *testing.T, key string, data []byte) {
+		c := cleaner{scrub: scrub}
+		text := c.text(key, string(data))
+		if len(text) > 128 {
+			t.Fatalf("a value of %d bytes", len(text))
+		}
+		checkAnswerBytes(t, []byte(text+"\n"))
+		members, dropped := c.details(data)
+		if len(members) > 64 || dropped < 0 {
+			t.Fatalf("%d members, %d dropped", len(members), dropped)
+		}
+		for _, m := range members {
+			switch m.v.(type) {
+			case string, int64, bool:
+			default:
+				t.Fatalf("member %q has a value of type %T", m.k, m.v)
+			}
+			if !validKey(m.k) {
+				t.Fatalf("member name %q", m.k)
+			}
+		}
+		s := shown{known: true, rec: c.record(status.Record{Format: status.Format, Component: Component, State: status.StateOK}),
+			members: members, dropped: dropped}
+		plain, asJSON := s.bytes(false), s.bytes(true)
+		checkAnswerBytes(t, plain, asJSON)
+		checkPlainLines(t, "daemon: ok\nage_ms: 0\n"+strings.TrimPrefix(string(plain), "daemon: ok\n"))
+		if !json.Valid(asJSON) {
+			t.Fatalf("the JSON form is not JSON: %q", asJSON)
+		}
+	})
+}

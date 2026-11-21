@@ -253,6 +253,24 @@ func (b *bed) stop(done <-chan int, sig os.Signal) int {
 	return b.wait(done)
 }
 
+// manyRunsLimit is the real-time limit of a test of many runs (under qemu-user on a loaded
+// machine a thousand starts take minutes). Such a test sets it as its bed's hang limit and
+// uses quickRun, which waits for no line.
+const manyRunsLimit = 15 * time.Minute
+
+// quickRun is a whole run that stops as soon as it is in its loop: the stop signal waits in
+// the channel. It returns when the run has ended, with every line of the run written.
+func (b *bed) quickRun(d Deps) int {
+	b.t.Helper()
+	b.stopc <- syscall.SIGTERM
+	code := b.wait(b.launch(d))
+	select { // the signal of a run that ended before it took it
+	case <-b.stopc:
+	default:
+	}
+	return code
+}
+
 // runOnce is a whole run: start, clean stop.
 func (b *bed) runOnce() int {
 	b.t.Helper()
