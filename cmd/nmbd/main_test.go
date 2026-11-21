@@ -29,9 +29,14 @@ func noDaemon(_, stderr io.Writer) int {
 	return usageError(stderr, errors.New("no daemon in this test"))
 }
 
+// noStatus stands for a build without the status command, as noDaemon does for the daemon.
+func noStatus(_ bool, _, stderr io.Writer) int {
+	return usageError(stderr, errors.New("no status in this test"))
+}
+
 func call(args ...string) (code int, stdout, stderr string) {
 	var out, errOut bytes.Buffer
-	code = run(args, &out, &errOut, fakeInfo, noDaemon)
+	code = run(args, &out, &errOut, fakeInfo, noDaemon, noStatus)
 	return code, out.String(), errOut.String()
 }
 
@@ -54,12 +59,15 @@ func TestDaemonOptionAloneOnTheLine(t *testing.T) {
 		{[]string{"--daemon", "extra"}, 0, exitUsage},
 		{[]string{"--daemon", "--bogus"}, 0, exitUsage},
 		{[]string{"--daemon=maybe"}, 0, exitUsage},
+		{[]string{"--daemon", "--status"}, 0, exitUsage},
+		{[]string{"--status", "--daemon"}, 0, exitUsage},
+		{[]string{"--daemon", "--json"}, 0, exitUsage},
 		{[]string{"--help"}, 0, exitOK},
 	}
 	for _, c := range cases {
 		calls := 0
 		var out, errOut bytes.Buffer
-		code := run(c.args, &out, &errOut, fakeInfo, func(_, _ io.Writer) int { calls++; return daemonCode })
+		code := run(c.args, &out, &errOut, fakeInfo, func(_, _ io.Writer) int { calls++; return daemonCode }, noStatus)
 		if calls != c.wantCalls || code != c.wantCode {
 			t.Errorf("%q: daemon entered %d times, exit %d; want %d, %d", c.args, calls, code, c.wantCalls, c.wantCode)
 		}
@@ -69,10 +77,57 @@ func TestDaemonOptionAloneOnTheLine(t *testing.T) {
 	}
 }
 
-// B-R01: the help text names the option.
+// B-R01, B-R26: the help text names the options.
 func TestHelpNamesDaemon(t *testing.T) {
-	if !strings.Contains(usage, "\n  --daemon ") || !strings.HasPrefix(usage, "Usage: nmbd --help | --version | --daemon\n") {
+	if !strings.Contains(usage, "\n  --daemon ") || !strings.HasPrefix(usage, "Usage: nmbd --help | --version | --daemon | --status [--json]\n") {
 		t.Fatalf("usage does not list --daemon:\n%s", usage)
+	}
+	if !strings.Contains(usage, "\n  --status ") || !strings.Contains(usage, "\n  --json ") {
+		t.Fatalf("usage does not list --status and --json:\n%s", usage)
+	}
+}
+
+// B-R24: --status is an option that takes --json and nothing else. With it the profile's status
+// function is called once, with whether --json was given, and its code is the exit code (0 and
+// 1 are the function's; 2 is the usage error of every other use). --json without --status is
+// a usage error, and the daemon function is never entered.
+func TestStatusOptionOnTheLine(t *testing.T) {
+	const statusCode = 1
+	cases := []struct {
+		args      []string
+		wantCalls int
+		wantJSON  bool
+		wantCode  int
+	}{
+		{[]string{"--status"}, 1, false, statusCode},
+		{[]string{"-status"}, 1, false, statusCode},
+		{[]string{"--status", "--json"}, 1, true, statusCode},
+		{[]string{"--json", "--status"}, 1, true, statusCode},
+		{[]string{"--status", "--json=false"}, 1, false, statusCode},
+		{[]string{"--json"}, 0, false, exitUsage},
+		{[]string{"--json", "--help"}, 0, false, exitUsage},
+		{[]string{"--json", "--version"}, 0, false, exitUsage},
+		{[]string{"--status", "--help"}, 0, false, exitUsage},
+		{[]string{"--status", "-h"}, 0, false, exitUsage},
+		{[]string{"--status", "--version"}, 0, false, exitUsage},
+		{[]string{"--status", "extra"}, 0, false, exitUsage},
+		{[]string{"--status", "--bogus"}, 0, false, exitUsage},
+		{[]string{"--status=maybe"}, 0, false, exitUsage},
+		{[]string{"--status", "--json=maybe"}, 0, false, exitUsage},
+		{[]string{"--status", "--json", "--daemon"}, 0, false, exitUsage},
+	}
+	for _, c := range cases {
+		calls, gotJSON := 0, false
+		var out, errOut bytes.Buffer
+		status := func(asJSON bool, _, _ io.Writer) int { calls++; gotJSON = asJSON; return statusCode }
+		daemon := func(_, _ io.Writer) int { t.Errorf("%q: the daemon was entered", c.args); return 0 }
+		code := run(c.args, &out, &errOut, fakeInfo, daemon, status)
+		if calls != c.wantCalls || gotJSON != c.wantJSON || code != c.wantCode {
+			t.Errorf("%q: status entered %d times (json %v), exit %d; want %d (json %v), %d", c.args, calls, gotJSON, code, c.wantCalls, c.wantJSON, c.wantCode)
+		}
+		if c.wantCode == exitUsage && (!strings.HasSuffix(errOut.String(), usage) || out.Len() != 0) {
+			t.Errorf("%q: stdout %q, stderr %q; want the usage on stderr only", c.args, out.String(), errOut.String())
+		}
 	}
 }
 
@@ -116,7 +171,7 @@ func TestVersionLines(t *testing.T) {
 
 func TestVersionWithoutBuildInfoFails(t *testing.T) {
 	var out, errOut bytes.Buffer
-	code := run([]string{"--version"}, &out, &errOut, func() (*debug.BuildInfo, bool) { return nil, false }, noDaemon)
+	code := run([]string{"--version"}, &out, &errOut, func() (*debug.BuildInfo, bool) { return nil, false }, noDaemon, noStatus)
 	if code != 1 || out.Len() != 0 || !strings.Contains(errOut.String(), "no build information") {
 		t.Errorf("code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
@@ -144,7 +199,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed")
 
 func TestOutputErrorExit1(t *testing.T) {
 	var errOut bytes.Buffer
-	if code := run([]string{"--help"}, failingWriter{}, &errOut, fakeInfo, noDaemon); code != 1 {
+	if code := run([]string{"--help"}, failingWriter{}, &errOut, fakeInfo, noDaemon, noStatus); code != 1 {
 		t.Errorf("code %d, want 1 (stderr %q)", code, errOut.String())
 	}
 }
@@ -172,7 +227,7 @@ func TestHelpChangesNothing(t *testing.T) {
 
 // FuzzRun: any arguments give exit 0 or 2 and never panic; output goes to one stream only.
 func FuzzRun(f *testing.F) {
-	for _, seed := range []string{"", "--help", "-h", "--version", "--bogus", "--help\x00x", "-version=false", "--daemon", "--daemon\x00--help"} {
+	for _, seed := range []string{"", "--help", "-h", "--version", "--bogus", "--help\x00x", "-version=false", "--daemon", "--daemon\x00--help", "--status", "--status\x00--json", "--json"} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, joined string) {

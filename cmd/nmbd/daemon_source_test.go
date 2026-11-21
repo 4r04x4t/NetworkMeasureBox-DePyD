@@ -96,10 +96,17 @@ func TestStartDaemonIsRequireThenRun(t *testing.T) {
 	if got := bodyText(t, routerSource, "startDaemon"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("func startDaemon is\n  %s\nwant exactly\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
+	// B-R25: startStatus is the same three statements with routerd.Status in the place of Run.
+	want[2] = "return routerd.Status(proof, statusDeps(asJSON, stdout, stderr))"
+	if got := bodyText(t, routerSource, "startStatus"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("func startStatus is\n  %s\nwant exactly\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+	}
 }
 
-// B-R03: what cmd/nmbd names of package routerd, and where: Run once, RefuseStart once, both
-// in startDaemon, and the types and the signal function routerDeps and routerFolder need.
+// B-R03: what cmd/nmbd names of package routerd, and where: Run once (in startDaemon), Status
+// once (in startStatus), RefuseStart once in each, and the types, the signal function and the
+// readers of the machine (boot source, clock sync, memory) that routerDeps, statusDeps,
+// routerFolder and routerPeers hand over.
 // Only the router profile's file imports the package. A second call of Run, or a new name
 // (another way into the daemon), fails here.
 func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
@@ -114,8 +121,10 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		}
 	}
 	want := map[string]int{
-		routerSource + " Run": 1, routerSource + " RefuseStart": 1, routerSource + " Signals": 1,
-		routerSource + " Deps": 2, routerSource + " Folder": 2,
+		routerSource + " Run": 1, routerSource + " Status": 1, routerSource + " RefuseStart": 2, routerSource + " Signals": 1,
+		routerSource + " Deps": 2, routerSource + " StatusDeps": 2, routerSource + " Folder": 2, routerSource + " PeerTable": 2,
+		routerSource + " NewBootSource": 2, routerSource + " ClockSynced": 1, routerSource + " ReadMemory": 1,
+		routerSource + " Component": 1, routerSource + " RootComponent": 1,
 	}
 	if !reflect.DeepEqual(uses, want) {
 		t.Fatalf("names of package routerd in cmd/nmbd: %v, want exactly %v", uses, want)
@@ -167,7 +176,7 @@ var reviewedFiles = map[string]struct {
 	"main.go":         {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/sandbox", "os", "runtime", "runtime/debug"}},
 	"profile_full.go": {"!router", []string{"errors", "io", "nmb/internal/sandbox"}},
 	"profile_router.go": {"router", []string{"fmt", "io", "nmb/internal/clock", "nmb/internal/routerd", "nmb/internal/sandbox",
-		"nmb/internal/statefile", "os", "strconv", "strings", "time"}},
+		"nmb/internal/statefile", "os", "runtime/debug", "strconv", "strings", "time"}},
 }
 
 // B-R03, second check finding 1 (plants a, b and c): the product files of cmd/nmbd are the
@@ -305,7 +314,7 @@ func TestEveryFlagIsListed(t *testing.T) {
 	}
 	sort.Strings(flags)
 	sort.Strings(other)
-	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go version"}
+	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go json", "main.go status", "main.go version"}
 	wantOther := []string{"main.go flag.ContinueOnError", "main.go flag.NewFlagSet"}
 	if !reflect.DeepEqual(flags, wantFlags) || !reflect.DeepEqual(other, wantOther) {
 		t.Fatalf("flags defined in cmd/nmbd: %v, uses of package flag: %v; reviewed: %v and %v", flags, other, wantFlags, wantOther)

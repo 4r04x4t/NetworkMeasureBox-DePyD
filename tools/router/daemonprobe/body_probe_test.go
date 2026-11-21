@@ -7,9 +7,17 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+
+	"nmb/internal/sandbox"
 )
+
+// runWith is one run with the given arguments, in the state in which nmbd itself refuses.
+func runWith(args []string, out, errOut *bytes.Buffer) int {
+	return run(args, out, errOut, sandbox.Unsupported)
+}
 
 // The trace workload: --once runs the daemon through its start and its clean stop, in a state
 // in which nmbd itself refuses (the probe skips sandbox.Require by design), and says so in its
@@ -32,5 +40,42 @@ func TestOnceRunsStartAndCleanStop(t *testing.T) {
 		if err != nil || json.Unmarshal(data, &marker) != nil || marker["stop"] != wantStop {
 			t.Fatalf("run %d: run.json %q, %v", run, data, err)
 		}
+	}
+}
+
+// The trace workload of RT-1043b2: --status runs the daemon with its control socket and the
+// status client against it (plain, then JSON), and stops the daemon. The client's answer is
+// the daemon's own record, known and in the state ok, in a state in which nmbd itself refuses;
+// and a second run finds the first's clean marker, which it can only with a boot id.
+func TestStatusRunAsksTheDaemon(t *testing.T) {
+	root := runRoot(t)
+	for run := 1; run <= 2; run++ {
+		var out, errOut bytes.Buffer
+		args := []string{"--run-root", root, "--uid", strconv.Itoa(os.Getuid()), "--status"}
+		if code := runWith(args, &out, &errOut); code != 0 || errOut.Len() != 0 {
+			t.Fatalf("run %d: exit %d, stderr %q, stdout %q", run, code, errOut.String(), out.String())
+		}
+		text := out.String()
+		wantRestart := "last_restart: unknown\n"
+		if run == 2 {
+			wantRestart = "last_restart: clean\n"
+		}
+		for _, want := range []string{`"event":"status_listen_ok"`, "\ndaemon: ok\n", "\nprofile: router\n", "\nsandbox: unsupported\n", wantRestart,
+			"\nstarts: " + strconv.Itoa(run) + "\n", `{"known":true,"record":{"format":"nmb-status/1","component":"nmbd","state":"ok"`, `"event":"component_stop"`} {
+			if !strings.Contains(text, want) {
+				t.Errorf("run %d: no %q in %s", run, want, text)
+			}
+		}
+		if strings.Contains(text, "seccomp_default") {
+			t.Errorf("run %d: the probe claims a default action nobody saw: %s", run, text)
+		}
+	}
+}
+
+// --once and --status are two runs, not one.
+func TestStatusRunTakesNoOnce(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := runWith([]string{"--run-root", runRoot(t), "--uid", "1", "--once", "--status"}, &out, &errOut); code != exitUsage || out.Len() != 0 {
+		t.Fatalf("exit %d, stdout %q", code, out.String())
 	}
 }

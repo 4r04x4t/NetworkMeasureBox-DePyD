@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -123,19 +124,47 @@ func startDaemon(state sandbox.Outcome, stdout, stderr io.Writer) int {
 	return routerd.Run(proof, routerDeps(stdout, stderr))
 }
 
-// routerDeps wires the daemon body to the machine. The boot source and the clock-sync reader
-// are RT-1043b2's: until then the clock knows no boot stamp and lines carry clock "unsynced".
+// startStatus is --status of the router build (brief RT-1043b 3.5, B-R25): the same three
+// statements as startDaemon. Without the filter it is the same one line and exit code 1, and
+// the client, which opens the run folder and the socket, is reached with the proof only.
+func startStatus(state sandbox.Outcome, asJSON bool, stdout, stderr io.Writer) int {
+	proof, err := sandbox.Require(state)
+	if err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return routerd.Status(proof, statusDeps(asJSON, stdout, stderr))
+}
+
+// routerDeps wires the daemon body to the machine. The clock is made inside the body from the
+// boot source (the boot id file is read behind the proof, not here).
 func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 	stop, other, _ := routerd.Signals()
 	return routerd.Deps{
-		Clock:   clock.New(nil, nil),
-		Folder:  routerFolder(),
-		Stdout:  stdout,
-		Stderr:  stderr,
-		Stop:    stop,
-		Signals: other,
-		Pid:     os.Getpid(),
+		Boot:        routerd.NewBootSource(),
+		Folder:      routerFolder(),
+		Stdout:      stdout,
+		Stderr:      stderr,
+		Stop:        stop,
+		Signals:     other,
+		Pid:         os.Getpid(),
+		ClockSynced: routerd.ClockSynced,
+		Profile:     profileName,
+		Peers:       routerPeers(),
+		Build:       debug.ReadBuildInfo,
+		Memory:      routerd.ReadMemory,
 	}
+}
+
+// statusDeps wires the status client to the machine: the same folder and boot source as the
+// daemon's, so that the record's boot stamp and the reader's compare.
+func statusDeps(asJSON bool, stdout, stderr io.Writer) routerd.StatusDeps {
+	return routerd.StatusDeps{Boot: routerd.NewBootSource(), Folder: routerFolder(), Out: stdout, Stderr: stderr, JSON: asJSON}
+}
+
+// routerPeers is the uid table of the control socket (brief RT-1043b 3.5): the daemon's own
+// user and root; every other uid hosts nothing and is refused.
+func routerPeers() routerd.PeerTable {
+	return routerd.PeerTable{routerUID: routerd.Component, 0: routerd.RootComponent}
 }
 
 // routerFolder is the run folder as the init script makes it: the root root-owned 0755, the

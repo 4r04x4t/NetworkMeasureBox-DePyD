@@ -25,7 +25,9 @@ func TestStartGoldenLinesAndMarkers(t *testing.T) {
 	want := `{"time":"2026-11-20T10:00:00.123Z","level":"info","comp":"nmbd","event":"component_start","msg":"daemon started",` +
 		`"values":{"reason":"unknown","starts":1,"unclean":0},"boot":"` + boot + `","mono":` + mono + `,"pid":4242,"seq":1,"clock":"unsynced"}` + "\n" +
 		`{"time":"2026-11-20T10:00:00.123Z","level":"info","comp":"nmbd","event":"sandbox_state","msg":"seccomp filter state",` +
-		`"values":{"state":"installed"},"boot":"` + boot + `","mono":` + mono + `,"pid":4242,"seq":2,"clock":"unsynced"}` + "\n"
+		`"values":{"state":"installed"},"boot":"` + boot + `","mono":` + mono + `,"pid":4242,"seq":2,"clock":"unsynced"}` + "\n" +
+		`{"time":"2026-11-20T10:00:00.123Z","level":"info","comp":"nmbd","event":"status_listen_ok","msg":"status socket listening",` +
+		`"boot":"` + boot + `","mono":` + mono + `,"pid":4242,"seq":3,"clock":"unsynced"}` + "\n"
 	if got := b.out.String(); got != want {
 		t.Fatalf("start lines:\n got %s\nwant %s", got, want)
 	}
@@ -93,11 +95,11 @@ func TestIgnoredSignals(t *testing.T) {
 	b.waitCount(`"event":"signal_ignored"`, 2)
 	code := b.stop(done, syscall.SIGTERM)
 	lines := b.lines()
-	want := []string{"component_start", "sandbox_state", "signal_ignored", "signal_ignored", "component_stop"}
+	want := []string{"component_start", "sandbox_state", "status_listen_ok", "signal_ignored", "signal_ignored", "component_stop"}
 	if code != ExitOK || !reflect.DeepEqual(events(lines), want) {
 		t.Fatalf("exit %d, events %v, want %v", code, events(lines), want)
 	}
-	if got := []any{values(t, lines[2])["signal"], values(t, lines[3])["signal"]}; !reflect.DeepEqual(got, []any{"hup", "other"}) {
+	if got := []any{values(t, lines[3])["signal"], values(t, lines[4])["signal"]}; !reflect.DeepEqual(got, []any{"hup", "other"}) {
 		t.Fatalf("signal codes %v", got)
 	}
 }
@@ -202,8 +204,8 @@ func TestClosedStdoutDoesNotEndTheDaemon(t *testing.T) {
 	if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
 		t.Fatalf("exit %d", code)
 	}
-	if pipe.writes != 3 {
-		t.Errorf("%d writes to the closed stdout, want 3 (two start lines, the stop line; none tried again)", pipe.writes)
+	if pipe.writes != 4 {
+		t.Errorf("%d writes to the closed stdout, want 4 (three start lines, the stop line; none tried again)", pipe.writes)
 	}
 	if run := b.readMarker(runName); run["stop"] != "clean" {
 		t.Errorf("run.json %v", run)
@@ -236,7 +238,7 @@ func TestPanicIsOneScrubbedLineAndExit70(t *testing.T) {
 	if out := b.out.String(); strings.Contains(out, secret) || strings.Contains(out, "a1B2a1B2") {
 		t.Errorf("the secret of the panic value is in the output: %s", out)
 	}
-	if got := events(lines); !reflect.DeepEqual(got, []string{"component_start", "sandbox_state", "panic"}) {
+	if got := events(lines); !reflect.DeepEqual(got, []string{"component_start", "sandbox_state", "status_listen_ok", "panic"}) {
 		t.Errorf("events %v", got)
 	}
 	if run := b.readMarker(runName); run["stop"] != nil {
@@ -343,22 +345,30 @@ func TestExitCodes(t *testing.T) {
 	}
 }
 
-// B-R09: a missing dependency is refused before anything is opened.
+// B-R09: a missing dependency is refused before anything is opened. (No clock is not one: the
+// body then makes the machine's clock on the boot source, as the product does.)
 func TestMissingDependencyRefused(t *testing.T) {
-	b := newBed(t)
-	before := b.tree()
-	d := b.deps()
-	d.Clock = nil
-	if code := runBody(d); code != ExitFailure || b.errOut.String() != "nmbd: internal_error: missing dependency\n" {
-		t.Fatalf("exit %d, stderr %q", code, b.errOut.String())
-	}
-	if !reflect.DeepEqual(b.tree(), before) || b.out.String() != "" {
-		t.Fatal("something was written")
+	for name, drop := range map[string]func(*Deps){
+		"stdout": func(d *Deps) { d.Stdout = nil },
+		"stop":   func(d *Deps) { d.Stop = nil },
+		"pid":    func(d *Deps) { d.Pid = 0 },
+	} {
+		b := newBed(t)
+		before := b.tree()
+		d := b.deps()
+		drop(&d)
+		if code := runBody(d); code != ExitFailure || b.errOut.String() != "nmbd: internal_error: missing dependency\n" {
+			t.Fatalf("no %s: exit %d, stderr %q", name, code, b.errOut.String())
+		}
+		if !reflect.DeepEqual(b.tree(), before) || b.out.String() != "" {
+			t.Fatalf("no %s: something was written", name)
+		}
 	}
 }
 
-// B-R09, B-R10: the daemon's folder holds exactly the two markers after a run, each within
-// its bound and with the marker mode.
+// B-R09, B-R10, B-R22: the daemon's folder holds exactly the names of brief 3.4 after a run:
+// the two markers, each within its bound and with the marker mode, and the control socket,
+// a socket with mode 0660.
 func TestOnlyTheTwoMarkers(t *testing.T) {
 	b := newBed(t)
 	if code := b.runOnce(); code != ExitOK {
@@ -374,13 +384,20 @@ func TestOnlyTheTwoMarkers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		names = append(names, e.Name())
+		if e.Name() == "ctl.sock" {
+			// 0660: the mode of F-04c 3.10.1 as a number, not as the constant under test.
+			if info.Mode().Type() != os.ModeSocket || info.Mode().Perm() != 0o660 {
+				t.Errorf("ctl.sock: mode %v, want a socket with 0660", info.Mode())
+			}
+			continue
+		}
 		// 0640 and 1024: the mode and the bound of brief 3.4 as numbers, not as the constants under test.
 		if !info.Mode().IsRegular() || info.Mode().Perm() != 0o640 || info.Size() > 1024 {
 			t.Errorf("%s: mode %v, %d bytes", e.Name(), info.Mode(), info.Size())
 		}
-		names = append(names, e.Name())
 	}
-	if !reflect.DeepEqual(names, []string{runName, startsName}) {
+	if !reflect.DeepEqual(names, []string{"ctl.sock", runName, startsName}) {
 		t.Fatalf("entries %v", names)
 	}
 }

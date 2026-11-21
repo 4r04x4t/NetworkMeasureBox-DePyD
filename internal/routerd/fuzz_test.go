@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"nmb/internal/clock"
 	"nmb/internal/redact"
+	"nmb/internal/status"
 	tclock "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/reserved"
 )
@@ -110,6 +112,141 @@ func FuzzLogLine(f *testing.F) {
 			if r >= 0x7f && r <= 0x9f {
 				t.Fatalf("raw DEL or C1 control character in the line: %q", line)
 			}
+		}
+	})
+}
+
+// fuzzNeedle is a registered secret of the fuzz scrubber: it must never be in an answer.
+const fuzzNeedle = "s3cr3t-fuzz-needle"
+
+// FuzzStatusAnswer (B-R24, brief 6.1): whatever a server answers to status.get, the client
+// prints only bounded printable ASCII. The answer is decoded as the client decodes it
+// (status.Decode) and judged as fresh, so that everything the server sent is printed, in both
+// forms. No registered secret, no byte outside printable ASCII but the line ends, no line
+// over its bound, at most the bounded number of lines, the JSON form valid and within its
+// bound; an answer that is no record is "unknown, invalid" and nothing else.
+func FuzzStatusAnswer(f *testing.F) {
+	boot := bootOf(1)
+	good := `{"format":"nmb-status/1","component":"nmbd","state":"ok","seq":2,"as_of_ts":1,"as_of_mono":5,"boot":"` + boot +
+		`","max_age_ms":15000,"level":"info","last_restart":{"reason":"clean","ts":1},"errors":[],"details":`
+	for _, details := range []string{`{}`, `{"profile":"router","pid":7,"ok":true}`, `{"a":"\u001b[2J","b":"x\ny","c":"` + fuzzNeedle + `"}`,
+		`{"n":{"m":[1,{"k":null}]},"f":1.5e3,"big":99999999999999999999}`, `{"password":"` + fuzzNeedle + `","A":1,"a":1,"a":2}`,
+		`{"k":"` + strings.Repeat("\u009b", 300) + `"}`} {
+		f.Add([]byte(good + details + `}`))
+	}
+	f.Add([]byte(`{}`))
+	f.Add([]byte(strings.Replace(good+`{}}`, `"errors":[]`, `"errors":[{"code":"run_write_failed","since_ts":3}]`, 1)))
+	f.Add([]byte(strings.Replace(good+`{}}`, `"level":"info"`, `"level":"info","version":"`+fuzzNeedle+`"`, 1)))
+	scrub, err := redact.BuildScrubber(redact.ProfileLog, redact.Needles{{Key: "run", Value: fuzzNeedle, Kind: redact.KindSecret}})
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		view := status.View{Reason: status.ReasonInvalid}
+		rec, err := status.Decode(data)
+		if err == nil {
+			view = status.Judge(rec, clock.BootStamp{Boot: rec.Boot, Ms: rec.AsOfMono}, true)
+		}
+		s := newShown(view, clock.BootStamp{Boot: rec.Boot, Ms: rec.AsOfMono}, err == nil, scrub)
+		plain, asJSON := s.bytes(false), s.bytes(true)
+		if err != nil && (string(plain) != "daemon: unknown\nreason: invalid\n" || string(asJSON) != `{"known":false,"reason":"invalid"}`+"\n") {
+			t.Fatalf("an answer that is no record: %q, %q", plain, asJSON)
+		}
+		checkAnswerBytes(t, plain, asJSON)
+		checkPlainLines(t, string(plain))
+		var decoded map[string]any
+		if json.Unmarshal(asJSON, &decoded) != nil || len(asJSON) > 32<<10 || decoded["known"] != (err == nil) {
+			t.Fatalf("the JSON answer of %d bytes: %q", len(asJSON), asJSON)
+		}
+	})
+}
+
+// checkPlainLines: the plain answer has at most the bounded number of lines, each within its
+// bound, and exactly one daemon line, the first.
+func checkPlainLines(t *testing.T, plain string) {
+	t.Helper()
+	lines := strings.Split(strings.TrimSuffix(plain, "\n"), "\n")
+	// daemon, age_ms, errors, last_restart, the members, details_dropped
+	if len(lines) > 4+maxDetailMembers+1 || !strings.HasPrefix(lines[0], "daemon: ") {
+		t.Fatalf("%d lines, the first %q", len(lines), lines[0])
+	}
+	for i, line := range lines {
+		// A line is a name of at most 32 bytes and one value; the errors line (the third) a
+		// count and at most six codes.
+		bound := 32 + 2 + 128
+		if i == 2 {
+			bound = 8 + 12 + 6*(1+128)
+		}
+		if len(line) > bound {
+			t.Fatalf("line %d has %d bytes: %q", i, len(line), line)
+		}
+		if i > 0 && strings.HasPrefix(line, "daemon:") {
+			t.Fatalf("a second daemon line: %q", line)
+		}
+	}
+}
+
+// checkAnswerBytes: no secret and nothing but printable ASCII and line ends in either form.
+func checkAnswerBytes(t *testing.T, forms ...[]byte) {
+	t.Helper()
+	for _, out := range forms {
+		if bytes.Contains(out, []byte(fuzzNeedle)) {
+			t.Fatalf("the registered secret is in the answer: %q", out)
+		}
+		if len(out) == 0 || out[len(out)-1] != '\n' {
+			t.Fatalf("the answer does not end its last line: %q", out)
+		}
+		for i, c := range out {
+			if c != '\n' && (c < 0x20 || c > 0x7e) {
+				t.Fatalf("byte %#x at %d of the answer %q", c, i, out)
+			}
+		}
+	}
+}
+
+// FuzzCleaner (B-R24): the printer's own two readers of the daemon's bytes, without the strict
+// decoder in front of them: any text as a value, and any bytes as a details object. A value
+// comes out as at most 128 bytes of printable ASCII without the registered secret; of details
+// at most 64 members come out, each with a member name and a text, a whole number or a truth
+// value, and both forms of an answer made of them hold the bounds of FuzzStatusAnswer.
+func FuzzCleaner(f *testing.F) {
+	for _, seed := range []string{`{}`, `{"a":"b","n":1,"t":true}`, `{"a":{"b":[1]},"c":null,"d":1.5,"a":2}`, `{"k":"` + fuzzNeedle + `"}`,
+		`[1,2]`, `{"a":`, "{\"a\":\"\x1b[2J\x9b\"}", `{"` + strings.Repeat("k", 40) + `":1,"B":2,"":3}`, "\xff\xfe{", `"text"`} {
+		f.Add("note", []byte(seed))
+	}
+	f.Add("password", []byte(fuzzNeedle))
+	scrub, err := redact.BuildScrubber(redact.ProfileLog, redact.Needles{{Key: "run", Value: fuzzNeedle, Kind: redact.KindSecret}})
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Fuzz(func(t *testing.T, key string, data []byte) {
+		c := cleaner{scrub: scrub}
+		text := c.text(key, string(data))
+		if len(text) > 128 {
+			t.Fatalf("a value of %d bytes", len(text))
+		}
+		checkAnswerBytes(t, []byte(text+"\n"))
+		members, dropped := c.details(data)
+		if len(members) > 64 || dropped < 0 {
+			t.Fatalf("%d members, %d dropped", len(members), dropped)
+		}
+		for _, m := range members {
+			switch m.v.(type) {
+			case string, int64, bool:
+			default:
+				t.Fatalf("member %q has a value of type %T", m.k, m.v)
+			}
+			if !validKey(m.k) {
+				t.Fatalf("member name %q", m.k)
+			}
+		}
+		s := shown{known: true, rec: c.record(status.Record{Format: status.Format, Component: Component, State: status.StateOK}),
+			members: members, dropped: dropped}
+		plain, asJSON := s.bytes(false), s.bytes(true)
+		checkAnswerBytes(t, plain, asJSON)
+		checkPlainLines(t, "daemon: ok\nage_ms: 0\n"+strings.TrimPrefix(string(plain), "daemon: ok\n"))
+		if !json.Valid(asJSON) {
+			t.Fatalf("the JSON form is not JSON: %q", asJSON)
 		}
 	})
 }

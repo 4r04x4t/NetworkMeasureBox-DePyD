@@ -13,3 +13,6 @@ const hasBody = false
 // runBody of a build without the tag nmbprobe: the daemon body cannot be reached without the
 // proof of the filter, so there is nothing to run.
 func runBody(sandbox.State, routerd.Deps) int { return exitNoBody }
+
+// runStatus of a build without the tag nmbprobe: no client either.
+func runStatus(routerd.StatusDeps) int { return exitNoBody }

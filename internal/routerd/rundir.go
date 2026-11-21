@@ -31,16 +31,7 @@ var errBusy = errors.New("lock held")
 // open opens the root and the component folder as checked handles and takes the folder's lock.
 // Any refusal is an error; nothing is made and there is no other folder (KF-0290).
 func (f Folder) open() (*statefile.Dir, error) {
-	ops := f.Ops
-	if ops == nil {
-		ops = statefile.SystemOps()
-	}
-	root, err := statefile.OpenRootWith(ops, runLabel, f.Root, f.RootRule)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = root.Close() }()
-	dir, err := root.Sub(f.Name, f.Rule)
+	dir, err := f.handles()
 	if err != nil {
 		return nil, err
 	}
@@ -52,6 +43,22 @@ func (f Folder) open() (*statefile.Dir, error) {
 		return nil, err
 	}
 	return dir, nil
+}
+
+// handles opens the root and, through it, the component folder, both checked against their
+// rules, and returns the folder's handle without a lock (the status client's way in). A
+// socket made through this handle gets its mode at bind (sockops.go).
+func (f Folder) handles() (*statefile.Dir, error) {
+	ops := f.Ops
+	if ops == nil {
+		ops = statefile.SystemOps()
+	}
+	root, err := statefile.OpenRootWith(withSocketMode(ops), runLabel, f.Root, f.RootRule)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return root.Sub(f.Name, f.Rule)
 }
 
 // fileRule is the rule of the markers: the folder's owner, the group the folder gives.

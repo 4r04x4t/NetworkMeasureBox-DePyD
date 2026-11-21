@@ -1,7 +1,8 @@
-// Command daemonprobe is a test helper of package RT-1043b1 (brief RT-1043b 5.2, 6.2), never
-// packaged: the workload of router:seccomp-trace for the router daemon.
+// Command daemonprobe is a test helper of packages RT-1043b1 and RT-1043b2 (brief RT-1043b 5.2,
+// 6.2), never packaged: the workload of router:seccomp-trace for the router daemon and its
+// status client.
 //
-//	daemonprobe --run-root DIR --uid N [--once]
+//	daemonprobe --run-root DIR --uid N [--once | --status]
 //
 // qemu-mips-static answers seccomp(2) with ENOSYS, so nmbd --daemon refuses to start there
 // (sandbox.Require), and that refusal is the test of the shipped binary. To trace the system
@@ -12,18 +13,26 @@
 // "nmbd" (mode 0750) must belong to user N, as must DIR itself (the caller's own uid: it is given,
 // not asked for with getuid, so that the trace holds no call the daemon does not make). With --once it sends
 // itself SIGHUP, SIGPIPE and SIGTERM before the daemon starts, so the run goes through the start,
-// one ignored signal and the clean stop and then ends.
+// one ignored signal and the clean stop and then ends. With --status it runs the daemon body
+// and, against it, the status client (routerd.StatusUnfiltered: plain, then JSON) until the
+// daemon answers ok, then stops the daemon with SIGTERM: the trace then holds the socket's
+// calls of both ends. The machine's own boot source, clock-sync reader and memory reader are
+// used, as nmbd uses them.
 //
 // nmbd has no such path: routerd.Run takes the proof only sandbox.Require makes, and nmbd is
 // never built with the tag nmbprobe (router:build checks the tags the binary records).
 package main
 
 import (
+	"context"
 	"flag"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
+	"sync"
 	"syscall"
+	"time"
 
 	"nmb/internal/clock"
 	"nmb/internal/routerd"
@@ -35,8 +44,13 @@ const (
 	exitUsage = 2
 	// exitNoBody: built without the tag nmbprobe.
 	exitNoBody = 3
-	folderName = "nmbd"
-	folderMode = 0o750
+	// exitNoAnswer: --status, and the daemon never answered ok.
+	exitNoAnswer = 4
+	// How often and how far apart the status client asks before it gives up.
+	statusTries = 100
+	statusPause = 100 * time.Millisecond
+	folderName  = "nmbd"
+	folderMode  = 0o750
 	// noUID is (uid_t)-1, which is no user; also the flag's "not given".
 	noUID = 1<<32 - 1
 	// marker is in every build of this program (it is the usage line): router:probes
@@ -57,8 +71,9 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
 	root := fs.String("run-root", "", "the run root (an absolute path); its folder nmbd must exist")
 	owner := fs.Uint("uid", noUID, "the uid that owns the run root and its folder nmbd")
 	once := fs.Bool("once", false, "send itself SIGHUP, SIGPIPE and SIGTERM, so the daemon stops after its start")
-	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || !filepath.IsAbs(*root) || *owner >= noUID {
-		_, _ = io.WriteString(stderr, marker+"; usage: daemonprobe --run-root DIR --uid N [--once]\n")
+	status := fs.Bool("status", false, "run the status client against the daemon, then stop the daemon")
+	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || !filepath.IsAbs(*root) || *owner >= noUID || *once && *status {
+		_, _ = io.WriteString(stderr, marker+"; usage: daemonprobe --run-root DIR --uid N [--once | --status]\n")
 		return exitUsage
 	}
 	if !hasBody {
@@ -73,18 +88,72 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
 		}
 	}
 	uid := uint32(*owner) // #nosec G115 -- below noUID, checked above
-	return runBody(state, routerd.Deps{
-		Clock: clock.New(nil, nil),
-		Folder: routerd.Folder{
-			Root:     *root,
-			RootRule: statefile.DirRule{UID: uid, GID: statefile.AnyGroup},
-			Name:     folderName,
-			Rule:     statefile.DirRule{UID: uid, GID: statefile.AnyGroup, Mode: folderMode},
-		},
-		Stdout:  stdout,
-		Stderr:  stderr,
-		Stop:    stop,
-		Signals: other,
-		Pid:     os.Getpid(),
-	})
+	folder := routerd.Folder{
+		Root:     *root,
+		RootRule: statefile.DirRule{UID: uid, GID: statefile.AnyGroup},
+		Name:     folderName,
+		Rule:     statefile.DirRule{UID: uid, GID: statefile.AnyGroup, Mode: folderMode},
+	}
+	deps := routerd.Deps{
+		Boot:        routerd.NewBootSource(),
+		Folder:      folder,
+		Stdout:      stdout,
+		Stderr:      stderr,
+		Stop:        stop,
+		Signals:     other,
+		Pid:         os.Getpid(),
+		ClockSynced: routerd.ClockSynced,
+		Profile:     "router",
+		// The caller's own uid stands for root here: the client below runs as the same user.
+		Peers:  routerd.PeerTable{uid: routerd.RootComponent},
+		Build:  debug.ReadBuildInfo,
+		Memory: routerd.ReadMemory,
+	}
+	if !*status {
+		return runBody(state, deps)
+	}
+	return withStatus(state, deps, stdout, stderr)
+}
+
+// withStatus runs the daemon body on a goroutine, asks it for its status until it answers ok
+// (first plain, then once more as JSON), stops it with SIGTERM and returns its exit code, or
+// exitNoAnswer when it never answered ok.
+func withStatus(state sandbox.State, deps routerd.Deps, stdout, stderr io.Writer) int {
+	// The daemon's lines and the client's answer go to one stdout from two goroutines.
+	stdout = &lockedWriter{w: stdout}
+	deps.Stdout = stdout
+	done := make(chan int, 1)
+	go func() { done <- runBody(state, deps) }()
+	client := routerd.StatusDeps{Boot: routerd.NewBootSource(), Folder: deps.Folder, Out: io.Discard, Stderr: io.Discard}
+	clk := clock.New(nil, nil)
+	answered := false
+	for try := 0; try < statusTries && !answered; try++ {
+		if answered = runStatus(client) == routerd.ExitOK; !answered {
+			_ = clk.Sleep(context.Background(), statusPause)
+		}
+	}
+	if answered {
+		client.Out, client.Stderr = stdout, stderr
+		answered = runStatus(client) == routerd.ExitOK
+		client.JSON = true
+		answered = runStatus(client) == routerd.ExitOK && answered
+	}
+	_ = syscall.Kill(syscall.Getpid(), syscall.SIGTERM)
+	code := <-done
+	if !answered {
+		return exitNoAnswer
+	}
+	return code
+}
+
+// lockedWriter lets one write through at a time.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }

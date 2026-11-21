@@ -7,8 +7,10 @@
 #   router:build    nmbd for linux/mips GOMIPS=softfloat, -tags router, CGO off, -trimpath, -s -w
 #   router:size     stripped and xz -9e size against the budget (brief 3.2, 5.2); over it fails
 #   router:test     every package's unit tests run under qemu-mips-static (big-endian, soft float)
-#   router:seccomp-trace  nmbd --help, nmbd --version, jailprobe --once and daemonprobe --once (twice, the
-#                   router daemon's body, RT-1043b1) under qemu-mips-static -strace; daemonprobe is
+#   router:seccomp-trace  nmbd --help, nmbd --version, jailprobe --once, daemonprobe --once (twice, the
+#                   router daemon's body, RT-1043b1) and daemonprobe --status (the daemon serving
+#                   its control socket and the status client asking it, RT-1043b2) under
+#                   qemu-mips-static -strace; daemonprobe is
 #                   built with the tag nmbprobe, which alone has a way into the daemon body without
 #                   the proof of the filter (its tests in that build run here, on the PC);
 #                   seccompgen scan: the system call sites of the linked nmbd, jailprobe and daemonprobe
@@ -45,14 +47,18 @@ set -euo pipefail
 
 # Budget (bytes), an early warning per binary. nmbd lives in the squashfs of the NMB image
 # (RT-1043a3 6.1), so this is not an overlay figure; the hard limit is the image size rule of
-# RT-1043a3 6.4 (router:image-size, which comes with RT-1043a3-3 and is not on this branch).
+# RT-1043a3 6.4 (router:image-size: ipktool imagesize, which tools/router/imagebuilder.sh runs
+# on every image it builds; this script builds no image).
 # RT-1043b1 (brief RT-1043b 5.1, B-R16) re-set it from its own measurement: the daemon links
 # internal/redact and internal/statefile, and either alone passes the old budget of 2,097,152 B
 # stripped / 524,288 B xz (skeleton: 1,835,199 B / 493,220 B). Measured 2026-11-20, go1.27.4:
 # 3,801,279 B stripped, about 967,100 B xz -9e (it moves by some tens of bytes with the stamped
-# revision). Budget: that plus about 5 %, rounded up to 64 KiB; raise it only with a new measurement.
-readonly BUDGET_STRIPPED=3997696
-readonly BUDGET_XZ=1048576
+# revision). Budget then: that plus about 5 %, rounded up to 64 KiB (3,997,696 / 1,048,576).
+# RT-1043b2 (B-R16) re-set it again: the status path links internal/ipc, internal/status and the
+# socket half of net. Measured 2026-11-21, go1.27.4: 4,325,567 B stripped, about 1,076,800 B
+# xz -9e. Budget: that plus 10 %, rounded up to 64 KiB; raise it only with a new measurement.
+readonly BUDGET_STRIPPED=4784128
+readonly BUDGET_XZ=1245184
 readonly ARCH_OPKG=mips_24kc
 # The lines the package's postinst must add (Require-User nmb=372:nmb=372, lib/functions.sh
 # group_add, user_add; user_add also names nmb as a member of its group).
@@ -63,7 +69,7 @@ readonly SSH_KEY_RE='^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-
 # tag nmbprobe is the only way into the daemon body without the proof of the seccomp filter
 # (internal/routerd/probe.go). nmbd is built with -tags router and nothing else (router:build).
 readonly PROBE_TAGS=router,nmbprobe
-readonly PROBE_TESTS='Probe|TestOnce|TestUsage|TestMarkerIs|TestInstallIsFirst'
+readonly PROBE_TESTS='Probe|TestOnce|TestStatusRun|TestUsage|TestMarkerIs|TestInstallIsFirst'
 
 rootfs='' key='' pub='' tests=1
 while [ "$#" -gt 0 ]; do
@@ -140,99 +146,15 @@ step_test() {
 	go test -p "$NMB_GATE_JOBS" -count=1 -tags "$PROBE_TAGS" -exec qemu-mips-static -run "$PROBE_TESTS" ./tools/router/daemonprobe ./internal/routerd
 }
 
-# step_seccomp_trace (RT-1043a3 5.3): the traces the drift step compares the allow list with.
-# qemu-user answers seccomp with ENOSYS, so the program runs on unfiltered; the trace after the
-# first seccomp line is its own path. -D keeps the trace apart from the program's output.
+# step_seccomp_trace, step_seccomp_drift: tools/router/seccomp.sh (the traced runs of nmbd and
+# the two helpers under qemu-mips-static, the scan of the linked programs, and seccompgen's
+# four checks of the allow list against them).
 step_seccomp_trace() {
-	local probe="$NMB_OUT/router-jailprobe" dprobe="$NMB_OUT/router-daemonprobe" run
-	go build -p "$NMB_GATE_JOBS" -tags router -trimpath -ldflags='-s -w' -o "$probe" ./tools/router/jailprobe
-	# The helper's build: vet and its own tests on the PC (the gate's other steps do not set
-	# the tag), then the mips build that is traced.
-	env -u GOOS -u GOARCH -u GOMIPS go vet -tags "$PROBE_TAGS" ./tools/router/daemonprobe ./internal/routerd
-	env -u GOOS -u GOARCH -u GOMIPS go test -p "$NMB_GATE_JOBS" -count=1 -tags "$PROBE_TAGS" -run "$PROBE_TESTS" ./tools/router/daemonprobe ./internal/routerd
-	go build -p "$NMB_GATE_JOBS" -tags "$PROBE_TAGS" -trimpath -ldflags='-s -w' -o "$dprobe" ./tools/router/daemonprobe
-	for run in help:--help version:--version; do
-		qemu-mips-static -strace -D "$NMB_OUT/seccomp-trace-${run%%:*}.log" "$BIN" "${run#*:}" >/dev/null
-	done
-	qemu-mips-static -strace -D "$NMB_OUT/seccomp-trace-probe.log" "$probe" --once
-	trace_daemon "$dprobe"
-	wc -l -- "$NMB_OUT"/seccomp-trace-*.log
-	step_seccomp_scan "$probe" "$dprobe"
-}
-
-# trace_daemon DAEMONPROBE (RT-1043b1, brief RT-1043b 6.2): the router daemon's body, which nmbd
-# refuses to run under qemu-user. Two runs on one run root (folder nmbd, mode 0750): a first
-# start, then one that reads the first's markers and sweeps a planted temporary file. A run
-# without a component_stop line and a clean run marker is not the daemon's path and fails.
-trace_daemon() {
-	local root n out
-	root=$(mktemp -d)
-	# shellcheck disable=SC2064 # the folder of this call
-	trap "rm -rf -- '$root'" RETURN
-	mkdir -m 0750 -- "$root/nmbd"
-	chmod 0750 -- "$root/nmbd"
-	for n in 1 2; do
-		[ "$n" -eq 1 ] || : >"$root/nmbd/.run.json.1.0123456789abcdef.tmp"
-		out=$(qemu-mips-static -strace -D "$NMB_OUT/seccomp-trace-daemon$n.log" "$1" --run-root "$root" --uid "$(id -u)" --once)
-		grep -q '"event":"component_stop"' <<<"$out" || { printf 'daemonprobe run %s did not stop cleanly:\n%s\n' "$n" "$out"; return 1; }
-		grep -q '"stop":"clean"' -- "$root/nmbd/run.json" || { echo "daemonprobe run $n left no clean run marker"; return 1; }
-		[ ! -e "$root/nmbd/.run.json.1.0123456789abcdef.tmp" ] || { echo 'the planted temporary file was not swept'; return 1; }
-	done
-	printf 'daemonprobe: two runs, markers: %s\n' "$(cd -- "$root/nmbd" && echo *)"
-}
-
-# seccompgen FILE-ARGS...: the tool runs on the PC, whatever the build target is.
-seccompgen() {
-	env -u GOOS -u GOARCH -u GOMIPS go run ./tools/router/seccompgen "$@"
-}
-
-# step_seccomp_scan JAILPROBE DAEMONPROBE: the system call sites of the linked code (seccompgen
-# scan), which justify and linked read in router:seccomp-drift.
-#   shipped   the three programs exactly as built above (-s -w; the scan takes the functions
-#             from Go's own table, which a stripped program keeps)
-#   noinline  the same three programs built without inlining and with their symbol table, so
-#             that every function has its own body (justify names functions). The scan runs
-#             twice on each, with the functions from Go's table and from the ELF symbol
-#             table; the two listings must be the same.
-step_seccomp_scan() {
-	local probe=$1 dprobe=$2 pkg name bin tags
-	seccompgen scan -bin "$BIN" >"$NMB_OUT/seccomp-sites-nmbd-shipped.txt"
-	seccompgen scan -bin "$probe" >"$NMB_OUT/seccomp-sites-jailprobe-shipped.txt"
-	seccompgen scan -bin "$dprobe" >"$NMB_OUT/seccomp-sites-daemonprobe-shipped.txt"
-	for pkg in nmbd:./cmd/nmbd jailprobe:./tools/router/jailprobe daemonprobe:./tools/router/daemonprobe; do
-		name=${pkg%%:*}
-		bin="$NMB_OUT/seccomp-scan-$name.bin"
-		tags=router
-		[ "$name" != daemonprobe ] || tags=$PROBE_TAGS
-		go build -p "$NMB_GATE_JOBS" -tags "$tags" -trimpath -gcflags=all=-l -o "$bin" "${pkg#*:}"
-		seccompgen scan -funcs pclntab -bin "$bin" >"$NMB_OUT/seccomp-sites-$name-noinline.txt"
-		seccompgen scan -funcs symtab -bin "$bin" >"$NMB_OUT/seccomp-sites-$name-noinline-symtab.txt"
-		rm -f -- "$bin"
-		cmp -- "$NMB_OUT/seccomp-sites-$name-noinline.txt" "$NMB_OUT/seccomp-sites-$name-noinline-symtab.txt" || {
-			echo "the scan of $name differs between Go's function table and the ELF symbol table"
-			return 1
-		}
-	done
-	wc -l -- "$NMB_OUT"/seccomp-sites-*.txt
+	env PROBE_TAGS="$PROBE_TAGS" PROBE_TESTS="$PROBE_TESTS" bash "$NMB_ROOT/tools/router/seccomp.sh" trace "$BIN"
 }
 
 step_seccomp_drift() {
-	local goroot n
-	local -a traces=() shipped=() noinline=()
-	goroot=$(env -u GOOS -u GOARCH -u GOMIPS go env GOROOT)
-	for n in help version probe daemon1 daemon2; do traces+=(-trace "$NMB_OUT/seccomp-trace-$n.log"); done
-	for n in nmbd jailprobe daemonprobe; do
-		shipped+=(-sites "$NMB_OUT/seccomp-sites-$n-shipped.txt")
-		noinline+=(-sites "$NMB_OUT/seccomp-sites-$n-noinline.txt")
-	done
-	seccompgen check -dir internal/sandbox "${traces[@]}"
-	seccompgen runtime -dir internal/sandbox \
-		-asm "$goroot/src/runtime/sys_linux_mipsx.s" \
-		-asm "$goroot/src/internal/runtime/syscall/linux/defs_linux_mipsx.go"
-	seccompgen justify -dir internal/sandbox -src "$goroot/src" "${traces[@]}" "${noinline[@]}"
-	# The reverse: every call the linked programs can issue against the filter, in the code
-	# as shipped and in the build without inlining (the functions of the reviewed file).
-	seccompgen linked -dir internal/sandbox "${shipped[@]}" "${noinline[@]}"
+	bash "$NMB_ROOT/tools/router/seccomp.sh" drift
 }
 
 step_rootfs() {

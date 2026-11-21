@@ -15,3 +15,6 @@ const hasBody = true
 func runBody(state sandbox.State, d routerd.Deps) int {
 	return routerd.RunUnfiltered(state, d)
 }
+
+// runStatus runs the status client without the proof of the filter, for the same reason.
+func runStatus(d routerd.StatusDeps) int { return routerd.StatusUnfiltered(d) }

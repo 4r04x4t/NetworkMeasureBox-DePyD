@@ -191,7 +191,11 @@ func TestTheBodyIsReachedThroughRunOnly(t *testing.T) {
 	if want := []string{"probe.go RunUnfiltered", "routerd.go Run"}; !reflect.DeepEqual(callers, want) || uses != 2 {
 		t.Errorf("runBody is called %d times, from %v; want once each from %v", uses, callers, want)
 	}
-	want := []string{"probe.go RunUnfiltered", "routerd.go RefuseStart", "routerd.go Run", "signals.go Signals"}
+	// RT-1043b2: Status (the client behind --status, entered with the proof like Run; its own
+	// test is TestStatusIsReachedThroughTheProofOnly), its probe twin, and the three readers
+	// of the machine cmd/nmbd hands in, none of which is a way into either body.
+	want := []string{"bootsrc.go NewBootSource", "clocksync.go ClockSynced", "memory.go ReadMemory", "probe.go RunUnfiltered",
+		"probe.go StatusUnfiltered", "routerd.go RefuseStart", "routerd.go Run", "signals.go Signals", "statuscli.go Status"}
 	if !reflect.DeepEqual(exported, want) {
 		t.Errorf("exported functions of the package:\n  %v\nwant exactly (a new one is a new way in and needs review):\n  %v", exported, want)
 	}
@@ -223,7 +227,8 @@ func calledBare(d ast.Decl, name string) int {
 	return n
 }
 
-// B-R02, B-R03: Run is the check of the proof, the state text taken from the proof, and the
+// B-R02, B-R03: Run is the check of the proof, the state text taken from the proof (and, for the
+// status record, the default action the proof's own question saw the kernel take), and the
 // body: its first statement is "if err := p.Check(); err != nil { return RefuseStart(...) }".
 // A statement before the check, or a check that does not return, fails here whatever it does.
 func TestRunChecksTheProofFirst(t *testing.T) {
@@ -238,7 +243,7 @@ func TestRunChecksTheProofFirst(t *testing.T) {
 	}
 	want := []string{
 		"if err := p.Check(); err != nil { return RefuseStart(d.Clock, d.Stderr, err) }",
-		"d.sandbox = p.State().String()",
+		"d.sandbox, d.seccompDefault = p.State().String(), seccompDefaultErrno",
 		"return runBody(d)",
 	}
 	for _, d := range f.Decls {

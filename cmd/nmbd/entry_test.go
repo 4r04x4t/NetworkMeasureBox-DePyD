@@ -34,6 +34,8 @@ type recSystem struct {
 	order  []string
 	modes  []sandbox.Mode
 	states []sandbox.Outcome
+	// jsons is what the status function was given for --json, one per call.
+	jsons []bool
 	// env answers getenv by name; a name it does not hold is unset. nil: every name is "1".
 	env map[string]string
 	// The daemon writes these to the streams it was given, so that a swapped stream shows.
@@ -70,6 +72,14 @@ func (r *recSystem) system() system {
 			_, _ = io.WriteString(stderr, r.toStderr)
 			return r.code
 		},
+		status: func(state sandbox.Outcome, asJSON bool, stdout, stderr io.Writer) int {
+			note("status")
+			r.states = append(r.states, state)
+			r.jsons = append(r.jsons, asJSON)
+			_, _ = io.WriteString(stdout, r.toStdout)
+			_, _ = io.WriteString(stderr, r.toStderr)
+			return r.code
+		},
 	}
 }
 
@@ -91,6 +101,27 @@ func envTable() []map[string]string {
 		{"GOMAXPROCS": "yes", "GOMEMLIMIT": "yes", "GOGC": "yes", "NMB_LAB": "yes"},
 		{"container": "ujail", "NMB_LAB": "yes", "LAB": "yes", "DEBUG": "1"},
 	}
+}
+
+// refusalCase is one invocation of a router mode in one sandbox state and environment.
+type refusalCase struct {
+	state sandbox.Outcome
+	env   map[string]string
+	args  []string
+}
+
+// refusalCases are --daemon, --status and --status --json in every state a test of this
+// package can hold and every environment of envTable.
+func refusalCases() []refusalCase {
+	var out []refusalCase
+	for _, state := range allStates() {
+		for _, env := range envTable() {
+			for _, args := range [][]string{{"--daemon"}, {"--status"}, {"--status", "--json"}} {
+				out = append(out, refusalCase{state: state, env: env, args: args})
+			}
+		}
+	}
+	return out
 }
 
 // B-R02, A3-R06: entry installs the filter first, with the profile's mode, exactly once, and
@@ -118,10 +149,35 @@ func TestEntryHandsTheInstalledStateToTheDaemon(t *testing.T) {
 	}
 }
 
+// B-R25, A3-R06: --status gets the state install returned and the two streams as they are, as
+// --daemon does, with whether --json was given; its code is the exit code. The daemon function
+// is not entered.
+func TestEntryHandsTheInstalledStateToTheStatus(t *testing.T) {
+	for _, state := range allStates() {
+		for _, c := range []struct {
+			args     []string
+			wantJSON bool
+		}{{[]string{"--status"}, false}, {[]string{"--status", "--json"}, true}} {
+			rec := &recSystem{state: state, toStdout: "to stdout\n", toStderr: "to stderr\n", code: 43}
+			var out, errOut bytes.Buffer
+			code := entry(rec.system(), c.args, &out, &errOut)
+			if !reflect.DeepEqual(rec.states, []sandbox.Outcome{state}) || !reflect.DeepEqual(rec.jsons, []bool{c.wantJSON}) {
+				t.Errorf("%q: the status function was given %v, json %v", c.args, rec.states, rec.jsons)
+			}
+			if !reflect.DeepEqual(rec.modes, []sandbox.Mode{sandboxMode}) || rec.order[0] != "install" || rec.order[len(rec.order)-1] != "status" {
+				t.Errorf("%q: install modes %v, call order %v", c.args, rec.modes, rec.order)
+			}
+			if code != 43 || out.String() != "to stdout\n" || errOut.String() != "to stderr\n" {
+				t.Errorf("%q: exit %d, stdout %q, stderr %q", c.args, code, out.String(), errOut.String())
+			}
+		}
+	}
+}
+
 // A3-R06: the filter is asked for in every mode of the program, before anything else, and the
-// daemon function is entered by --daemon only.
+// daemon and status functions are entered by --daemon and --status only.
 func TestEntryInstallsFirstInEveryMode(t *testing.T) {
-	for _, args := range [][]string{{"--help"}, {"--version"}, {"--bogus"}, {}, {"--daemon", "--help"}} {
+	for _, args := range [][]string{{"--help"}, {"--version"}, {"--bogus"}, {}, {"--daemon", "--help"}, {"--json"}, {"--status", "--help"}, {"--daemon", "--status"}} {
 		rec := &recSystem{}
 		var out, errOut bytes.Buffer
 		entry(rec.system(), args, &out, &errOut)
@@ -135,8 +191,8 @@ func TestEntryInstallsFirstInEveryMode(t *testing.T) {
 func TestMachineIsTheRealSystem(t *testing.T) {
 	sys := machine()
 	same := func(a, b any) bool { return reflect.ValueOf(a).Pointer() == reflect.ValueOf(b).Pointer() }
-	if !same(sys.install, sandbox.Install) || !same(sys.daemon, startDaemon) || !same(sys.getenv, os.Getenv) || !same(sys.writeOOM, writeOOM) {
-		t.Fatal("machine() does not hand out sandbox.Install, startDaemon, os.Getenv and writeOOM themselves")
+	if !same(sys.install, sandbox.Install) || !same(sys.daemon, startDaemon) || !same(sys.status, startStatus) || !same(sys.getenv, os.Getenv) || !same(sys.writeOOM, writeOOM) {
+		t.Fatal("machine() does not hand out sandbox.Install, startDaemon, startStatus, os.Getenv and writeOOM themselves")
 	}
 	v := reflect.ValueOf(sys)
 	for i := 0; i < v.NumField(); i++ {
@@ -154,8 +210,8 @@ func stmtText(t *testing.T, src []byte, files map[string]*ast.File, n ast.Node) 
 }
 
 // B-R02, B-R03, A3-R06 in the source: main is the one call of entry with the real system, and
-// entry is exactly its three statements: install, applyProfile, run with the daemon closure that
-// passes the state on. A statement added before, between or after them (a variable read that
+// entry is exactly its three statements: install, applyProfile, run with the daemon and the
+// status closure, which pass the state on. A statement added before, between or after them (a variable read that
 // replaces the state, a file touched before sandbox.Require) fails here, whatever it does.
 func TestMainAndEntryAreExactlyTheHandOff(t *testing.T) {
 	_, files := parseDir(t)
@@ -168,7 +224,7 @@ func TestMainAndEntryAreExactlyTheHandOff(t *testing.T) {
 		"entry": {
 			"state := sys.install(sandboxMode)",
 			"applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)",
-			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) })",
+			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) })",
 		},
 	}
 	for name, stmts := range want {
@@ -257,9 +313,10 @@ func TestEveryUseOfTheProcessIsListed(t *testing.T) {
 	}
 }
 
-// B-R03: what cmd/nmbd names of package sandbox: Install once (in machine), Require once (in
-// startDaemon of the router profile), the type of what goes from the one to the other, and
-// the mode. It names no state and, above all, no Proof: the proof exists in this package only
+// B-R03, B-R25: what cmd/nmbd names of package sandbox: Install once (in machine), Require
+// twice (in startDaemon and in startStatus of the router profile, whose bodies
+// TestStartDaemonIsRequireThenRun holds), the type of what goes from the one to the other,
+// and the mode. It names no state and, above all, no Proof: the proof exists in this package only
 // as the value Require returned, handed straight to routerd.Run. A sandbox.Proof{} written
 // down here (the only one that could be) is a new name and fails, before Run would refuse it.
 func TestSandboxNamesAreTheReviewedOnes(t *testing.T) {
@@ -273,8 +330,8 @@ func TestSandboxNamesAreTheReviewedOnes(t *testing.T) {
 			return true
 		})
 	}
-	if uses["Install"] != 1 || uses["Require"] != 1 {
-		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 1 (all uses: %v)", uses["Install"], uses["Require"], uses)
+	if uses["Install"] != 1 || uses["Require"] != 2 {
+		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 2 (all uses: %v)", uses["Install"], uses["Require"], uses)
 	}
 	for name := range uses {
 		switch name {

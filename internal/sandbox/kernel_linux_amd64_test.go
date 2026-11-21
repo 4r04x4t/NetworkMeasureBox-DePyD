@@ -34,11 +34,13 @@ func TestRealKernel(t *testing.T) {
 
 // childSpec allows every amd64 number but ptrace, execve, getppid and clone3; getppid is left out of
 // the table too, clone3 is answered ENOSYS, clone has the router's rule (flags are the first
-// argument on amd64 as on o32).
+// argument on amd64 as on o32), and unshare and socket have the router's rules of RT-1043b2
+// (exactly CLONE_FS; the domain AF_UNIX), which decide for their calls before the allow list.
 func childSpec() spec {
 	s := spec{
-		arch:  auditArch,
-		rules: []flagRule{{nr: syscall.SYS_CLONE, arg: 0, deny: cloneNewMask, need: cloneThread}},
+		arch: auditArch,
+		rules: []flagRule{{nr: syscall.SYS_CLONE, arg: 0, deny: cloneNewMask, need: cloneThread},
+			exactRule(syscall.SYS_UNSHARE, 0, syscall.CLONE_FS), exactRule(syscall.SYS_SOCKET, 0, syscall.AF_UNIX)},
 		noSys: []uint32{sysClone3},
 		known: []numRange{{0, syscall.SYS_GETPPID - 1}, {syscall.SYS_GETPPID + 1, lastNr}},
 	}
@@ -94,7 +96,45 @@ func child(t testing.TB) {
 	}
 	denyProcessClone(t, "CLONE_NEWUSER", cloneNewUse)
 	denyProcessClone(t, "SIGCHLD alone, a fork", uintptr(syscall.SIGCHLD))
-	fmt.Printf("child ok: self-check refused before and passed after the install, ptrace EPERM on two threads, getppid and clone3 ENOSYS, clone(CLONE_NEWUSER) and clone(SIGCHLD) EPERM, %d new threads\n", newThreads(t))
+	statusRules(t)
+	fmt.Printf("child ok: self-check refused before and passed after the install, ptrace EPERM on two threads, getppid and clone3 ENOSYS, clone(CLONE_NEWUSER) and clone(SIGCHLD) EPERM, unshare only with CLONE_FS, socket only AF_UNIX, %d new threads\n", newThreads(t))
+}
+
+// statusRules: B-R15 on a real kernel (RT-1043b2, brief RT-1043b 5.4). With the filter on,
+// unshare is refused with a namespace flag (an unfiltered kernel gives a new user namespace to
+// any user), with a namespace flag beside CLONE_FS, with another sharing flag and with no
+// flag; unshare(CLONE_FS) works. socket is refused for the network domains and for netlink
+// and works for AF_UNIX. The allowed unshare runs on a thread that is not given back.
+func statusRules(t testing.TB) {
+	for name, flags := range map[string]uintptr{"CLONE_NEWUSER": syscall.CLONE_NEWUSER, "CLONE_NEWNET": syscall.CLONE_NEWNET,
+		"CLONE_NEWNS": syscall.CLONE_NEWNS, "CLONE_FS|CLONE_NEWUSER": syscall.CLONE_FS | syscall.CLONE_NEWUSER,
+		"CLONE_FS|CLONE_FILES": syscall.CLONE_FS | syscall.CLONE_FILES, "no flag": 0} {
+		if _, _, e := syscall.RawSyscall(syscall.SYS_UNSHARE, flags, 0, 0); e != syscall.EPERM {
+			t.Fatalf("unshare(%s) gave %v, want EPERM", name, e)
+		}
+	}
+	done := make(chan syscall.Errno, 1)
+	go func() {
+		runtime.LockOSThread() // not unlocked: the thread with its own file-system state ends here
+		_, _, e := syscall.RawSyscall(syscall.SYS_UNSHARE, syscall.CLONE_FS, 0, 0)
+		done <- e
+	}()
+	if e := <-done; e != 0 {
+		t.Fatalf("unshare(CLONE_FS) gave %v, want success", e)
+	}
+	for name, domain := range map[string]int{"AF_INET": syscall.AF_INET, "AF_INET6": syscall.AF_INET6, "AF_NETLINK": syscall.AF_NETLINK,
+		"AF_PACKET": syscall.AF_PACKET, "AF_UNSPEC": syscall.AF_UNSPEC} {
+		for _, typ := range []int{syscall.SOCK_STREAM, syscall.SOCK_DGRAM, syscall.SOCK_RAW} {
+			if fd, err := syscall.Socket(domain, typ, 0); err != syscall.EPERM {
+				t.Fatalf("socket(%s, type %d) gave %d, %v; want EPERM", name, typ, fd, err)
+			}
+		}
+	}
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		t.Fatalf("socket(AF_UNIX) gave %v, want a socket", err)
+	}
+	_ = syscall.Close(fd)
 }
 
 // denyProcessClone asks for a child process: in a new user namespace, or a plain fork. An

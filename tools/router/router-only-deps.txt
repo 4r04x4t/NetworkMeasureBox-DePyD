@@ -3,9 +3,11 @@
 # this list (as go list gives it for linux/mips, CGO off), both ways: a package that appears or
 # goes is a reviewed change of this file.
 # None may match the packages the brief keeps out (net/http, TLS, X.509; FORBIDDEN_DEPS).
-# Who brings what: internal/statefile brings net (its socket helpers, which the linker drops
-# from nmbd: no socket call is linked) and crypto/rand; internal/redact brings net/url,
-# encoding/xml, html, math/big and the encodings; routerd itself os/signal and encoding/json.
+# Who brings what: internal/statefile brings net (its socket helpers, which RT-1043b2's control
+# socket uses: AF_UNIX only, the filter refuses every other domain) and crypto/rand;
+# internal/redact brings net/url, encoding/xml, html, math/big and the encodings; routerd
+# itself os/signal, encoding/json and, with RT-1043b2, the status path: nmb/internal/ipc,
+# nmb/internal/status and runtime/metrics (the daemon's own memory figures).
 bufio
 bytes
 context
@@ -63,13 +65,16 @@ net
 net/netip
 net/url
 nmb/internal/clock
+nmb/internal/ipc
 nmb/internal/redact
 nmb/internal/routerd
 nmb/internal/statefile
 nmb/internal/statefile/strictjson
+nmb/internal/status
 nmb/platform
 os/signal
 path/filepath
+runtime/metrics
 sort
 unicode/utf16
 unique
