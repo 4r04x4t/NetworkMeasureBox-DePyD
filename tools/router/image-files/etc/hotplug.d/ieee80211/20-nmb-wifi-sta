@@ -12,6 +12,7 @@
 #    that keeps the settings comes with the service's start links whatever the settings say
 #    (/etc/rc.d is not kept): without credentials the links are removed and the service stopped,
 #    with them a missing link is made and the service started. Nothing is written when both agree.
+# shellcheck shell=sh
 [ "$ACTION" = add ] || exit 0
 nmb_w=/etc/config/wireless
 if [ -f "$nmb_w" ] && [ ! -L "$nmb_w" ] && [ -z "$(find "$nmb_w" -maxdepth 0 -user 0 -group 0 -perm 0600)" ]; then

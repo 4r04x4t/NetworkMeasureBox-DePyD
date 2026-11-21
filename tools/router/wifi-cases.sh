@@ -13,7 +13,7 @@
 #        CASE: only these)
 # Prints PASS or FAIL per case; exit 1 when one failed. The case help writes the usage text to
 # /test/out/help.txt, for the comparison with the command reference.
-# shellcheck shell=sh disable=SC3040,SC2015,SC2059 # busybox ash has pipefail; "check && check ||
+# shellcheck shell=sh disable=SC3040,SC2015,SC2059,SC2217 # busybox ash has pipefail; "check && check ||
 # note": the note is an assignment and never fails; the printf formats are the cases' own texts
 set -euo pipefail
 PATH=/test/bin
@@ -833,6 +833,6 @@ c_lock
 c_station_only
 c_apply
 c_help
-# shellcheck source=tools/router/wifi-hook-cases.sh
+# shellcheck source=tools/router/wifi-hook.sh
 . "${0%/*}/wifi-hook.sh"
 exit "$failed"

@@ -1,4 +1,4 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2015 # "a && b || continue"
 # The recorders and stubs of wifi-selftest.sh (brief RT-1043u 6.3), written into the copy of the
 # 22.03.7 rootfs before wifi-cases.sh runs there. Sourced; wifi_fakes ROOT makes them.
 #   recorder   every busybox applet of /bin, /sbin, /usr/bin and /usr/sbin (but the shell) and
@@ -82,7 +82,7 @@ if [ -e /test/on ]; then
 	esac
 	echo "uci $*$note" >>/test/rec/order
 	{ echo "== uci $*"; export -p; } >>/test/rec/env
-	read -r mode arg </test/stub/uci || :
+	{ read -r mode arg </test/stub/uci; } 2>/dev/null || :
 	case "$mode: $* " in
 	cut:*' batch '*)
 		$B head -n "$arg" | /sbin/uci.real "$@"
@@ -99,7 +99,7 @@ rec "$@"
 case "${1:-}" in
 config)
 	[ -e /etc/config/wireless ] || $B touch /etc/config/wireless
-	read -r mode </test/stub/wifi.config || mode=stock
+	{ read -r mode </test/stub/wifi.config; } 2>/dev/null || mode=stock
 	if [ "$mode" = stock ] && ! /sbin/uci.real -q get wireless.radio0 >/dev/null; then
 		/sbin/uci.real -q batch <<UCI
 set wireless.radio0=wifi-device
@@ -124,7 +124,7 @@ esac
 keep_stdin
 echo "'radio0' is disabled"
 echo 'noise of the wifi stub' >&2
-read -r mode </test/stub/wifi || mode=ok
+{ read -r mode </test/stub/wifi; } 2>/dev/null || mode=ok
 [ "$mode" != "fail-${1:-}" ] || exit 1
 exit 0
 EOF
@@ -132,7 +132,7 @@ EOF
 	wifi_fake "$r" /etc/init.d/wpad <<'EOF'
 rec "$@"
 keep_stdin
-read -r mode </test/stub/wpad || mode=ok
+{ read -r mode </test/stub/wpad; } 2>/dev/null || mode=ok
 [ "$mode" != "fail-${1:-}" ] || exit 1
 case "${1:-}" in
 enable) $B ln -sf ../init.d/wpad /etc/rc.d/S19wpad && $B ln -sf ../init.d/wpad /etc/rc.d/K21wpad ;;
@@ -149,7 +149,7 @@ case "$*" in
 'dev wlan0 link')
 	echo x >>/test/state/iw.links
 	n=$($B grep -c '' /test/state/iw.links)
-	read -r after </test/stub/iw.after || after=0
+	{ read -r after </test/stub/iw.after; } 2>/dev/null || after=0
 	if [ "$after" != 0 ] && [ "$n" -ge "$after" ]; then
 		$B cat /test/stub/iw.link
 	else
@@ -178,7 +178,7 @@ EOF
 [ -e /test/on ] || exec $B sleep "$@"
 rec "$@"
 echo x >>/test/state/sleeps
-read -r max </test/stub/sleep.max || max=60
+{ read -r max </test/stub/sleep.max; } 2>/dev/null || max=60
 if [ "$($B grep -c '' /test/state/sleeps)" -gt "$max" ]; then
 	echo 'the sleep stub ends a wait without a limit' >>/test/rec/order
 	kill -KILL "$PPID"

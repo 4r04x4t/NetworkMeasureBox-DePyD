@@ -16,6 +16,7 @@
 # the image's fw4 prints for the result against fw-render.golden, that print loaded with the PC's
 # nft into a private network namespace (fw-netns.sh), and the planted scripts; uplink-selftest.sh,
 # sourced here, says what each part is.
+# Wi-Fi (brief RT-1043u 6.3, 6.4): nmb-wifi and the Wi-Fi hook, wifi-selftest.sh, run at the end.
 # Usage: tools/router/hotplug-selftest.sh --rootfs DIR
 # Exit: 0 all cases passed, 1 a case failed, 2 usage or environment.
 set -euo pipefail
@@ -237,6 +238,12 @@ firstboot || {
 }
 uplink || {
 	echo 'hotplug-selftest: FAILED (uplink cases)'
+	exit 1
+}
+# Wi-Fi (brief RT-1043u 6.3, 6.4): nmb-wifi and the Wi-Fi hook in their own copy of the rootfs,
+# whose programs are recorders (wifi-selftest.sh says what each part is)
+"$HERE/wifi-selftest.sh" --rootfs "$ROOTFS" || {
+	echo 'hotplug-selftest: FAILED (Wi-Fi cases)'
 	exit 1
 }
 echo 'hotplug-selftest: all cases passed'
