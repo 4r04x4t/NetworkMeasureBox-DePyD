@@ -166,7 +166,7 @@ func ipkWith(t *testing.T, prog string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data := []File{{Path: "/etc/init.d/nmbd", Mode: 0o755, Body: []byte("#!/bin/sh\n")}, {Path: binPath, Mode: 0o755, Body: body}}
+	data := []File{{Path: binPath + ".conf", Mode: 0o644, Body: []byte("another file\n")}, {Path: binPath, Mode: 0o755, Body: body}}
 	p, err := Build(testMeta, data, nil, time.Unix(1, 0))
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +216,7 @@ func TestMemSizeOfPackage(t *testing.T) {
 		t.Fatalf("the hand-made package: %v", err)
 	}
 	for name, pkg := range map[string][]byte{
-		"no program":        inner(File{Path: "/usr/sbin/other", Mode: 0o755, Body: prog}),
+		"no program":        inner(File{Path: binPath + "2", Mode: 0o755, Body: prog}),
 		"the program twice": inner(nmbd, nmbd),
 		"no data archive":   mustTarGz(t, File{Path: "debian-binary", Mode: 0o644, Body: []byte("2.0\n")}),
 		"not a package":     []byte("package body\n"),
