@@ -804,6 +804,128 @@ Not done in this round: flashcheck on the new images (another package; the image
 - Everything only a device can show: `lanfix` beside `lan` under netifd, the `eth0.1` fallback, procd starting
   dropbear, failsafe with the key (RT-1043f).
 
+## Part RT-1043a3-3, narrow round of 2026-11-21 (after the fourth independent check)
+
+Nothing was flashed; no router was touched. The fourth check found no blocker and three majors; only those
+were changed, and two small things of its minors. Every new case was seen failing once without its fix
+(below, "Seen failing"); the plants repeat that at every run.
+
+### M1 The login test wants the start link
+
+Step 0 of `key-login-test.sh` now starts with `boot_link`: the image root must hold at least one
+`/etc/rc.d/S??dropbear`, and each one must be a link whose text is exactly `../init.d/dropbear`. No such
+entry (also when only `K50dropbear` is there), a link to another file, or a regular file in its place: exit 1
+before anything is asked of the dropbear. Before this, an image with `S19dropbear` removed passed with exit 0,
+though its dropbear would never be started.
+Not checked (left as it was): that `/etc/init.d/dropbear` is executable; `rcS` runs only executable entries.
+
+### M2 The first boot repairs a lost `lanfix`, and says why it did not finish
+
+- **Repair.** With `system.nmb.lanfix=1`, the identity marker not set, and no section `network.lanfix` in
+  flash, `90-nmb-identity` makes `lanfix` again by the same lines as on a clean boot (192.168.243.1/24 on the
+  bridge, read back, the entry in the firewall's `lan` zone read back, the marker written again) and goes on
+  with the identity part. Before this it ended with 1 at its gate at every boot; with `lan` already a DHCP
+  client the unit then had no fixed address at all. "Missing" is decided on one `uci show network` read from
+  flash that must succeed; a network file that cannot be read ends the script as before.
+- **The exception stays.** With both markers set the script still ends after its one read: an owner who removed
+  `lanfix` on a probe that is set up keeps it removed.
+- **Not changed:** `lanfix` that is there but has no address, or is not in the `lan` zone, is still not
+  repaired; the stock address stays and the script tries again (case `stock-address-kept-without-lanfix`).
+- **A choice that needs a yes: the repair on a guessed bridge name takes the marker back.** If
+  `network.lan.device` is missing while the repair runs, `lanfix` is made on the guessed name (never weaker),
+  and `system.nmb.lanfix` is deleted, so that the unit is in the known "guessed name" state: the stock address
+  stays, nothing is marked, the next boot tries again. Without this the next boot would find the marker and a
+  `lanfix`, and take the stock address away on a guess, which the third check's rule forbids. It is the one new
+  delete in the script; if that delete fails, the rule is not held on the next boot (not walked).
+- **One line in the system log.** Every end without both parts done goes through `nmb_end`:
+  `logger -t nmb-identity "not finished, the next boot tries again: <why>"`, then status 1. 24 places, each
+  with its own text. Not asked for, added in the same function: when `/dev/log` is no socket and `/dev/kmsg` is
+  a character device, the same line is written to `/dev/kmsg`. Reason: `/etc/uci-defaults` runs from
+  `S10boot`, the log service starts at `S12log` (both read in the rootfs's `/etc/rc.d`), so at boot `logger`
+  has nobody to talk to; `logd` of the rootfs reads `/proc/kmsg` (string in the binary). **That the line then
+  shows in `logread` was not seen on a device**, and that branch has no case (the test root has no `/dev/kmsg`).
+- `c_gate` lost its kind `gone` (the marker set, `lanfix` deleted, `lan` set back to the stock address): it
+  asserted the behaviour this round removes. That state is now case `lanfix-remade-after-network-file-made-anew`.
+  The kinds `no-address` and `not-in-zone` are as they were, and the plant `no-gate` still fails the case.
+- Six plants of the earlier rounds matched lines that now end in `nmb_end ...` and not in `exit 1`; their sed
+  texts were adapted (`guessed-name-marked`, `no-read-back`, `zone-not-checked`, `lan-batch-not-checked`,
+  `unreadable-is-unset`: the same rule dropped as before; each still fails exactly its cases).
+
+### M3 Three rules of `init_flags` that no case could fail
+
+No change to `key-login-test.sh` for this; cases only (`case_init_rules` in `key-login-cases.sh`).
+
+### Cases of this round, the plant of each, and the run without the fix
+
+Login test (`key-login-selftest.sh`: 55 lines now, was 39):
+
+| Finding | Case | Plant (a copy of the test without the rule) | With the plant |
+| :--- | :--- | :--- | :--- |
+| M1 | `start-link-missing-refused` (no `S19dropbear`, no `K50dropbear`), `only-the-stop-link-refused`, `start-link-to-another-file-refused` (`S19dropbear -> ../init.d/cron`), `start-link-a-copy-refused` (the init script copied in its place) | `no-boot-link-rule` | passes each of the four images, exit 0 (`plant-no-boot-link-rule-passes-*`) |
+| M3 i | `init-script-arguments-accepted-by-the-dropbear` (GatewayPorts 1, IdleTimeout 600, RecvWindowSize 65536: exit 0), `init-script-arguments-in-the-argv-of-the-dropbear`: the test is held at its first client and the command line of the dropbear it started (the process whose root is the work folder's copy, `/proc/PID/cmdline`) must end in exactly `-E -F -s -a -g -b /etc/banner.ssh -I 600 -K 300 -T 3 -W 65536 -r /tmp/hostkey -P /tmp/dropbear.pid -p 127.0.0.1:22022` | `arguments-not-passed-on` (the check's change) | the argv case fails (`-E -F -s -g -r ...`), while the plant still ends with exit 0 (`plant-arguments-not-passed-on-passes-by-exit-status`: why exit 0 alone proved nothing) |
+| M3 ii | `unknown-argument-refused` (the image's init script gives `-j` more) | `unknown-argument-ignored` | passes, exit 0 |
+| M3 iii | `root-password-login-on-refused` (`RootPasswordAuth 'on'`) | `root-password-rule-dropped` | passes, exit 0 |
+
+First boot (`firstboot-cases.sh` through `hotplug-selftest.sh`; `logger` is a recording function there):
+
+| Finding | Case | Plant | With the plant |
+| :--- | :--- | :--- | :--- |
+| M2 state 1 | `lanfix-remade-after-network-file-lost-its-tail`: a boot whose last batch fails (lan is DHCP, no identity marker), then the file is cut from the `lanfix` section on (`lanfix`, `mob`, `wwan` gone); the state before the boot is checked (no fixed address); one boot converges | `no-repair` | fails |
+| M2 state 2 | `lanfix-remade-after-network-file-made-anew`: the same boot, the file emptied and made again by the image's `config_generate` (equal to the stock file), marker set; one boot converges | `no-repair` | fails |
+| M2 state 3 | `lanfix-remade-after-removal-with-the-identity-marker`: converged, then `lanfix` and the identity marker deleted, the script brought again; one boot converges | `no-repair` | fails |
+| M2 exception | `lanfix-removed-by-owner-stays-removed`: both markers, `lanfix` and its zone entry deleted: nothing changes, one uci call | `guard-removed` (earlier round; this case added to its list) | fails |
+| M2 guessed name | `lanfix-remade-on-a-guessed-name-not-marked`: marker set, the stock file without `network.lan.device`: two boots keep the stock address, set `lanfix`, mark nothing, keep the script; with the name the next boot converges | `no-repair`, `guessed-keeps-marker` | fails with each |
+| M2 log | `ends-unfinished-with-one-log-line`: no bridge name, unparsable `system`, the identity batch failing, `lanfix` without address: exactly one line each, with the tag and the reason; a boot that converges and a boot with both markers: none | `no-log-line` | fails |
+
+Seen failing without the fix (2026-11-21, logs in the round's scratch folder `a3-3fix5/logs`, not kept in the tree):
+
+- M2: the six new first-boot cases against the identity script of `8a64efd` (`M2-without-fix.log`):
+  `FAIL lanfix-remade-after-network-file-lost-its-tail: the state before the boot was right; after it: lan
+  dhcp/@br-lan lanfix /@ ... markers id= lanfix=1 kept=yes` (no fixed address, as the check found); the same
+  for `-made-anew` (lan static 192.168.1.1, no lanfix) and `-removal-with-the-identity-marker` (lan dhcp, no
+  lanfix); `FAIL lanfix-remade-on-a-guessed-name-not-marked`; `FAIL ends-unfinished-with-one-log-line` (no line
+  in any of the four); `PASS lanfix-removed-by-owner-stays-removed` (the exception held before too). Exit 1.
+- M1: the whole login self-test from a copy in which `boot_link` returns at once (`login-removed-M1-boot-link.log`):
+  the four cases `FAIL ...: rc 0`, the run ends `key-login-selftest: FAILED`, exit 1.
+- M3: the same with each of the check's three changes made in the copy: (i) `FAIL
+  init-script-arguments-in-the-argv-of-the-dropbear: argv of the started dropbear:
+  /usr/libexec/qemu-binfmt/mips-binfmt-P /usr/sbin/dropbear /usr/sbin/dropbear -E -F -s -g -r /tmp/hostkey -P
+  /tmp/dropbear.pid -p 127.0.0.1:22022`; (ii) `FAIL unknown-argument-refused: rc 0`; (iii) `FAIL
+  root-password-login-on-refused: rc 0`. Each of the three runs then stops with exit 2 at the plant of the same
+  rule, which finds nothing left to change in the copy.
+
+### Two small ones from the minors
+
+- `out_folder` asks for `flock` by name before it locks `--out` (`flock is needed on the PC`, exit 2); without
+  it the missing tool read as "in use by another run". The recipe has no list of required tools; this is the
+  one place where a missing tool gave a wrong message. No case.
+- The "in use by another run of the recipe" message now adds that a dropbear or an ipktool agent a killed run
+  left behind can hold the lock too.
+
+### Where each check ran
+
+All on the PC (x86-64, WSL2, 4 cores), 2026-11-21, one self-test at a time with `nice -n 10`, beside other
+agents' work (load average 4.5 to 5.6); MIPS code of the 22.03.7 ath79 root file system through the PC's
+qemu-mips binfmt entry. Nothing ran on a router. `tools/gate.sh` was not run in this round (the orchestrator
+runs it).
+
+| Check | Lines | Result |
+| :--- | :--- | :--- |
+| `key-login-selftest.sh` | 55 PASS (35 cases, 20 plants; was 39) | exit 0, 169 s |
+| `imagebuilder-selftest.sh` | 120 PASS (84 cases, 36 plants; unchanged) | exit 0, 288 s |
+| `hotplug-selftest.sh` | 83 PASS: 45 data stick (unchanged), 27 first-boot cases, 11 first-boot plants (was 21 and 8) | exit 0 at the first run, 1537 s (25 min 37 s); `repair-fast-no-wait` passed |
+| `shellcheck -x --severity=style` on the changed `.sh` files | | no finding |
+| trial build, `--offline --login-identity` with a throw-away key made for it | step 0 to 5 of the login test on the root file system the ImageBuilder made (it holds the start link) | exit 0, 117 s; 104 packages equal to the lock; sysupgrade 5,374,781 B (sha256 f42bb3f1...62d9), `LOGIN-TEST: passed (real login)`; not for flashing |
+
+### Open after this round
+
+- The log line at boot time on a device (above); the `/dev/kmsg` branch is unverified.
+- The repair's delete of the marker on a guessed name is not walked through failing uci calls.
+- `firstboot-cases.sh` is 555 lines (the plan's "about 500").
+- `/etc/init.d/dropbear` executable: not a rule of step 0.
+- The earlier section's limit "the identity part is not started when `lanfix` is marked but no longer there" is
+  no longer true: that state is repaired.
+
 ## Part RT-1043a3-2, narrow round after the verify (2026-11-20)
 
 Verifier findings M1, M2, M3, M5 and the owner's decision B. M4 and M6 are not part of it.
