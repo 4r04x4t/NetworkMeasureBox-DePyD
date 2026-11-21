@@ -66,7 +66,7 @@ func findQuery(spans []span, r []byte) []span {
 // appendValue appends a secret span for a value that is not empty.
 func appendValue(spans []span, start, end int) []span {
 	if end > start {
-		spans = append(spans, span{start: start, end: end, kind: KindSecret})
+		spans = append(spans, span{start: start, end: end, kind: KindSecret, until: untilSpace})
 	}
 	return spans
 }

@@ -101,8 +101,9 @@ func giveUp(spans []span, r []byte) []span {
 	if end > 0 && r[end-1] == '\n' {
 		end--
 	}
-	all := span{end: end, kind: KindSecret}
-	if last := spans[len(spans)-1]; last.rep == repDiscard && last.open {
+	last := spans[len(spans)-1]
+	all := span{end: end, kind: KindSecret, until: last.until}
+	if last.rep == repDiscard && last.open {
 		all = last
 		all.start = 0
 	}

@@ -8,6 +8,13 @@ import "io"
 // never more than one segment: a longer line ends in the block's marker); EndRecord ends a
 // record (a block without END cannot swallow the next one); Close flushes. MAC numbers are per
 // Writer (one bundle). A Writer is used by one goroutine.
+//
+// Rule for a caller that writes records (a log path): after every record call EndRecord AND
+// write a line feed, as part of the record or right after EndRecord. EndRecord alone ends the
+// block and the held line, but two records without a line feed between them stand on one output
+// line, and each is a fixed point only for itself: a later pass reads the joined line and can
+// mask more. A line feed alone does not end a block, so a BEGIN line without its END line
+// would withhold the records after it.
 type Writer struct {
 	dst  io.Writer
 	e    stream
@@ -53,7 +60,7 @@ func (w *Writer) EndRecord() error {
 	w.in, _ = sanitize(w.in, w.held, true)
 	w.held = w.held[:0]
 	err := w.flush(true)
-	w.e.discard, w.e.tail, w.e.dropLine = nil, false, false
+	w.e.discard, w.e.tail, w.e.dropLine, w.e.dropped = nil, tailNone, false, false
 	return err
 }
 
