@@ -264,7 +264,7 @@ Gate, round 2: `NMB_GATE_JOBS=1 GOMAXPROCS=2 nice -n 10 tools/gate.sh`, run 2026
 ## Quarantine of the idempotence check of FuzzScrub (2026-11-21, owner's decision)
 
 Known fault: on some inputs `Scrub(Scrub(x))` differs from `Scrub(x)`; the second pass masks more
-(first seen with `token-0000.0000.0001`). `FuzzScrub` found such inputs at random and failed the
+(first seen with a token followed by three dotted groups of four digits). `FuzzScrub` found such inputs at random and failed the
 gate of unrelated packages. The fix C-04b-1 failed its third independent check with three inputs
 on which it left clear what this code masks, and is held. The owner decided to switch off this one
 check (`scrubTwiceQuarantined` in `stream_test.go`) until log masking is redesigned (C-04b).
