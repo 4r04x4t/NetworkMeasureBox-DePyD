@@ -150,7 +150,7 @@ step_test() {
 # the two helpers under qemu-mips-static, the scan of the linked programs, and seccompgen's
 # four checks of the allow list against them).
 step_seccomp_trace() {
-	PROBE_TAGS=$PROBE_TAGS PROBE_TESTS=$PROBE_TESTS bash "$NMB_ROOT/tools/router/seccomp.sh" trace "$BIN"
+	env PROBE_TAGS="$PROBE_TAGS" PROBE_TESTS="$PROBE_TESTS" bash "$NMB_ROOT/tools/router/seccomp.sh" trace "$BIN"
 }
 
 step_seccomp_drift() {
