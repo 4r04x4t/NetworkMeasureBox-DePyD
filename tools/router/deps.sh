@@ -18,10 +18,13 @@ readonly ROUTER_ONLY_DEPS=tools/router/router-only-deps.txt
 # check finding 1): with unsafe a package could forge the proof of the seccomp filter that the
 # daemon body asks for (sandbox.Proof), so each such import is reviewed here. sandbox itself
 # hands the kernel a pointer; statefile and its strict JSON reader use reflect to decode into
-# structs (reflect alone cannot set an unexported field). A go:linkname line, which could
-# reach the unexported daemon body, is allowed nowhere in these packages.
+# structs (reflect alone cannot set an unexported field); statefile's kernrand (RT-1043b2a)
+# hands getrandom(2) a pointer to the buffer it fills, in one line of getrandom_linux.go, and
+# imports nothing of the module. A go:linkname line, which could reach the unexported daemon
+# body, is allowed nowhere in these packages.
 readonly BACKDOOR_IMPORTS='nmb/internal/sandbox unsafe
 nmb/internal/statefile reflect
+nmb/internal/statefile/kernrand unsafe
 nmb/internal/statefile/strictjson reflect'
 
 # step_deps: the router tag selects its own files (profile_router.go), the router build links
