@@ -395,3 +395,8 @@ Waiting: the rest of M, N, R, S, U, P.
   - m3: TestRepeatedPatternsLinear: the fault is in the test.
 - Evidence: scratchpad c04b1-verify4.
 - Round 5 sent to the implementer (narrow: M1, M2, m2, m3). A fifth independent check follows.
+
+### 2026-11-22 int/2 gate on 52f386f: exit 1, main not moved
+- FuzzScrub (main's redact) found `://0@0.AA`: an e-mail address is left in the output. scan:tree is red because of the corpus file this wrote. The file was moved to scratchpad int2-fuzzfind.
+- Selftests clean, offlinevar and callerknobs are red on `test.sh N B` rc 1. These three are probably the same cause (the corpus file in the repo copy) or the N-box flake; this was not proven.
+- Action: the input was handed to C-04b-1 round 5. The gate reruns after C-04b-1 merges.
