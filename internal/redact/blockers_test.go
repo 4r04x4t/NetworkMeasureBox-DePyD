@@ -47,6 +47,12 @@ func TestPairBehindMarkerAfterScheme(t *testing.T) {
 	} {
 		clearNowhere(t, name, in, pw)
 	}
+	// With a scheme the userinfo rule masks the userinfo, and the pair still masks its value to
+	// the end of the token, host and path included, as f8d9099 does.
+	marked := "x " + schemeURL("ftp", "[MAC-01]password:"+pw+"@h7/path7 y")
+	if got, want := clearNowhere(t, "pair and userinfo", marked, pw, "path7"), "x ftp://"+mSecret+" y"; got != want {
+		t.Errorf("pair and userinfo: got %q, want %q", got, want)
+	}
 	// The userinfo rule alone still masks a URL's userinfo and keeps the host.
 	got := clearNowhere(t, "userinfo", schemeURL("ftp", "password:"+pw+"@h7.example.test/p"), pw)
 	if want := "ftp://" + mSecret + "@h7.example.test/p"; got != want {
@@ -82,13 +88,14 @@ func TestOpenBlockSurvivesMerge(t *testing.T) {
 func TestEndLineContextMasksTheTail(t *testing.T) {
 	head := "x " + ecBegin + "\nBODYLINE7\n"
 	for name, in := range map[string]string{
-		"header name on the END line":    head + "password: " + ecEnd + " value77 more88\nnext\n",
-		"short header name":              head + "sig: " + ecEnd + " value77 more88\nnext\n",
-		"quoted value on the END line":   head + `"token": "` + ecEnd + " value77 more88\nnext\n",
-		"cookie pair on the END line":    head + "x cookie=a " + ecEnd + " value77 more88\nnext\n",
-		"closed block over the END line": head + "-----BEGIN RSA " + "PRIVATE KEY----- " + ecEnd + " value77 more88 -----END RSA " + "PRIVATE KEY----- tail\nnext\n",
-		// The line is held again for the next block: what the END line's context masked stays masked.
+		"header name on the END line":                  head + "password: " + ecEnd + " value77 more88\nnext\n",
+		"short header name":                            head + "sig: " + ecEnd + " value77 more88\nnext\n",
+		"quoted value on the END line":                 head + `"token": "` + ecEnd + " value77 more88\nnext\n",
+		"cookie pair on the END line":                  head + "x cookie=a " + ecEnd + " value77 more88\nnext\n",
+		"closed block over the END line":               head + "-----BEGIN RSA " + "PRIVATE KEY----- " + ecEnd + " value77 more88 -----END RSA " + "PRIVATE KEY----- tail\nnext\n",
 		"closed block over the END line, then a block": head + "-----BEGIN RSA " + "PRIVATE KEY----- " + ecEnd + " value77 more88 -----END RSA " + "PRIVATE KEY----- tail " + ecBlock + " end\nnext\n",
+		// The line is held again for the next block: what the END line's context masked stays masked.
+		"quoted value on the END line, then a block": head + `"token": "` + ecEnd + ` value77 more88" tail ` + ecBlock + " end\nnext\n",
 	} {
 		got := clearNowhere(t, name, in, "BODYLINE7", "value77", "more88")
 		if !strings.HasSuffix(got, "\nnext\n") {
