@@ -390,6 +390,7 @@ seen_image_in_out() { [ -n "$(images_in "$cur_out")" ]; }
 seen_packages_left() { [ "$(cat "$T/packages.seen")" != "${ipk##*/} f" ]; }
 seen_swapped_built() { [ "$rc" -eq 0 ] && [ "$(cat "$T/make.ipksum")" != "$(sha256sum <"$T/ipk.keep" | cut -d' ' -f1)" ]; }
 seen_stray() { [ -n "$(stray)" ]; }
+seen_preinit() { [ "$rc" -eq 0 ] && [ -e "$T/seen/lib/preinit/99_nmb" ] && [ -n "$(staged_root_bad "$T/seen")" ]; }
 
 # case_plants: each planted recipe drops one rule; the case that guards the rule must see it.
 # shellcheck disable=SC2016 # the sed texts are recipe lines
@@ -398,6 +399,8 @@ case_plants() {
 	# the recipe never holds the key in a shell variable, so a trace cannot show it; the plant
 	# prints the staged file instead, which key-not-in-log must see
 	planted print-key $main '/^\tprintf .ssh key: /a\	cat -- "$f/etc/dropbear/authorized_keys"' seen_key_printed
+	# U-R31: failsafe runs from the image's own files; a file under lib/preinit is outside the allow list
+	planted preinit-file $main 's|^\tmkdir -m 0755 -- "\$f/mnt" "\$f/mnt/nmb-data"$|\tmkdir -p -- "$f/lib/preinit" \&\& : >"$f/lib/preinit/99_nmb"\n&|' seen_preinit
 	planted trap $out 's/^\ttrap cleanup EXIT$/\t:/' staging_left
 	planted no-imagesize $main '/"\$IPKTOOL" imagesize /d' seen_accepted FAKE_MAKE=big
 	planted no-dropbear-check $main '/grep -a -cxF -e "\$keytype"/,+1d' seen_accepted FAKE_MAKE=no-ed25519

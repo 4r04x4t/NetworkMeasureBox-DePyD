@@ -16,6 +16,7 @@
 # the image's fw4 prints for the result against fw-render.golden, that print loaded with the PC's
 # nft into a private network namespace (fw-netns.sh), and the planted scripts; uplink-selftest.sh,
 # sourced here, says what each part is.
+# mob and guard (brief RT-1043u 6.4): guard-selftest.sh, run at the end in a copy of its own.
 # Usage: tools/router/hotplug-selftest.sh --rootfs DIR
 # Exit: 0 all cases passed, 1 a case failed, 2 usage or environment.
 set -euo pipefail
@@ -237,6 +238,11 @@ firstboot || {
 }
 uplink || {
 	echo 'hotplug-selftest: FAILED (uplink cases)'
+	exit 1
+}
+# the tethering hook, the boot guard and the boot text (brief RT-1043u 6.4): a copy of their own
+"$HERE/guard-selftest.sh" --rootfs "$ROOTFS" || {
+	echo 'hotplug-selftest: FAILED (tethering hook and guard cases)'
 	exit 1
 }
 echo 'hotplug-selftest: all cases passed'

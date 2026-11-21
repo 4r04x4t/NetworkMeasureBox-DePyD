@@ -1,0 +1,18 @@
+# NMB USB tethering uplink (brief RT-1043a3 9.6): a network device made by rndis_host, cdc_ether or
+# cdc_ncm becomes the device of interface mob (DHCP client, wan zone). The name is never assumed:
+# the driver decides. Other devices are left alone.
+[ "$ACTION" = add ] || exit 0
+case "$INTERFACE" in
+'' | *[!A-Za-z0-9_.-]*) exit 0 ;;
+esac
+drv=$(readlink "/sys/class/net/$INTERFACE/device/driver" 2>/dev/null)
+case "${drv##*/}" in
+rndis_host | cdc_ether | cdc_ncm) ;;
+*) exit 0 ;;
+esac
+if [ "$(uci -q get network.mob.device)" != "$INTERFACE" ]; then
+	uci set "network.mob.device=$INTERFACE"
+	uci commit network
+	/etc/init.d/network reload
+fi
+ifup mob

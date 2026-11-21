@@ -1,0 +1,211 @@
+#!/bin/sh
+# NMB boot guard (brief RT-1043u 4.7; U-R28, finding F-4). Run once per boot by /etc/init.d/nmb-guard
+# (START=11: after boot and its uci-defaults, before firewall, dropbear and network). It keeps the
+# ways in that this unit cannot do without, because its bootloader has no way back but failsafe:
+#   lanfix     network.lanfix: interface, proto static, an ipaddr and a netmask, no gateway, on the
+#              device of network.lan; made again with 192.168.243.1/24 (an owner's address is kept)
+#   zone       lanfix is in a firewall zone with input ACCEPT that lists that device; else it is
+#              added to zone lan (when lan has input ACCEPT), else a zone nmb_fix is added
+#   dropbear   a section that is enabled, has no Interface, Port 22, RootLogin not 0 and both
+#              password options off; else the file becomes the image's (/rom/etc/config/dropbear)
+#   key        /etc/dropbear/authorized_keys holds the image's key line, root 0600 in a root 0700
+#              folder; the line is added and the modes set, the owner's other lines are kept
+#   wireless   /etc/config/wireless, when it is there, is root 0600
+# Only what fails is repaired: one log line (tag nmb-guard) and one word in
+# /var/run/nmb-guard/repaired per repair; when everything holds nothing is written. Never deleted:
+# an owner's section or key line. Never touched: network.lan, the uplinks, the firewall rules.
+# No service is restarted, nothing waits, nothing is asked of the network. Whatever happens, the
+# script ends with 0: it must never stop the boot. With no readable network configuration or no
+# usable lan device the first two checks are left out (nothing to repair against).
+
+readonly G_RUN=/var/run/nmb-guard
+readonly G_ROM=/rom
+readonly G_DROPBEAR=/etc/config/dropbear
+readonly G_KEYDIR=/etc/dropbear
+readonly G_KEYS="$G_KEYDIR/authorized_keys"
+readonly G_WIRELESS=/etc/config/wireless
+readonly G_FIXADDR='192.168.243.1'
+readonly G_FIXMASK='255.255.255.0'
+
+# repaired WORD: one log line and one word in the run folder
+repaired() {
+	logger -t nmb-guard "repaired $1"
+	[ -S /dev/log ] || [ ! -c /dev/kmsg ] || echo "nmb-guard: repaired $1" >/dev/kmsg
+	mkdir -p "$G_RUN" && echo "$1" >>"$G_RUN/repaired"
+}
+
+# failed WORD: a repair that could not be made; one log line
+failed() {
+	logger -t nmb-guard "could not repair $1"
+	[ -S /dev/log ] || [ ! -c /dev/kmsg ] || echo "nmb-guard: could not repair $1" >/dev/kmsg
+}
+
+name_ok() {
+	case "$1" in '' | *[!A-Za-z0-9_.-]*) return 1 ;; esac
+	[ "${#1}" -le 15 ]
+}
+
+# val SHOW KEY: the value of KEY (option or section type) in the text of a uci show, quotes off
+val() {
+	printf '%s\n' "$1" | awk -v k="$2" 'index($0, k "=") == 1 { v = substr($0, length(k) + 2); gsub(/\047/, "", v); print v; exit }'
+}
+
+# lanfix_ok NET DEV
+lanfix_ok() {
+	[ "$(val "$1" network.lanfix)" = interface ] &&
+		[ "$(val "$1" network.lanfix.proto)" = static ] &&
+		[ -n "$(val "$1" network.lanfix.ipaddr)" ] &&
+		[ -n "$(val "$1" network.lanfix.netmask)" ] &&
+		[ -z "$(val "$1" network.lanfix.gateway)" ] &&
+		[ "$(val "$1" network.lanfix.device)" = "$2" ]
+}
+
+# check_lanfix NET DEV: the owner's address and mask are kept when they are there
+check_lanfix() {
+	lanfix_ok "$1" "$2" && return 0
+	b="set network.lanfix=interface
+set network.lanfix.proto='static'
+set network.lanfix.device='$2'"
+	[ -n "$(val "$1" network.lanfix.ipaddr)" ] || b="$b
+set network.lanfix.ipaddr='$G_FIXADDR'"
+	[ -n "$(val "$1" network.lanfix.netmask)" ] || b="$b
+set network.lanfix.netmask='$G_FIXMASK'"
+	[ -z "$(val "$1" network.lanfix.gateway)" ] || b="$b
+delete network.lanfix.gateway"
+	if printf '%s\ncommit network\n' "$b" | uci -q batch && lanfix_ok "$(uci -q show network)" "$2"; then
+		repaired lanfix
+	else
+		failed lanfix
+	fi
+}
+
+# zones FW DEV: one line per zone section (named or not), "SECTION NAME INPUT HASLANFIX HASDEV";
+# list values and old space-separated values are both read
+zones() {
+	printf '%s\n' "$1" | awk -v dev="$2" '
+		match($0, /^firewall\.(@zone\[[0-9]+\]|[A-Za-z0-9_]+)/) {
+			s = substr($0, 10, RLENGTH - 9); rest = substr($0, RLENGTH + 1)
+			v = rest; sub(/^[^=]*=/, "", v); gsub(/\047/, "", v)
+			if (rest ~ /^=/) { if (v == "zone") { seen[s] = 1; order[++n] = s } next }
+			key = substr(rest, 2); sub(/=.*/, "", key)
+			if (key == "name") name[s] = v
+			if (key == "input") input[s] = v
+			m = split(v, w, " ")
+			for (j = 1; j <= m; j++) {
+				if (key == "network" && w[j] == "lanfix") fix[s] = 1
+				if (key == "device" && w[j] == dev) has[s] = 1
+			}
+		}
+		END { for (k = 1; k <= n; k++) { s = order[k]; print s, (name[s] == "" ? "-" : name[s]), (input[s] == "" ? "-" : input[s]), fix[s] + 0, has[s] + 0 } }'
+}
+
+zone_ok() {
+	zones "$1" "$2" | awk '$3 == "ACCEPT" && $4 == 1 && $5 == 1 { ok = 1 } END { exit !ok }'
+}
+
+# check_zone DEV
+check_zone() {
+	fw=$(uci -q show firewall) || { failed zone; return 0; }
+	zone_ok "$fw" "$1" && return 0
+	i=$(zones "$fw" "$1" | awk '$2 == "lan" && $3 == "ACCEPT" { print $1; exit }')
+	if [ -n "$i" ]; then
+		b="del_list firewall.$i.network='lanfix'
+add_list firewall.$i.network='lanfix'
+del_list firewall.$i.device='$1'
+add_list firewall.$i.device='$1'"
+	else
+		# input ACCEPT first, its name last: fw4 skips a zone without a name
+		b="set firewall.nmb_fix=zone
+set firewall.nmb_fix.input='ACCEPT'
+set firewall.nmb_fix.output='ACCEPT'
+set firewall.nmb_fix.forward='REJECT'
+delete firewall.nmb_fix.network
+add_list firewall.nmb_fix.network='lanfix'
+delete firewall.nmb_fix.device
+add_list firewall.nmb_fix.device='$1'
+set firewall.nmb_fix.name='nmbfix'"
+	fi
+	if printf '%s\ncommit firewall\n' "$b" | uci -q batch && zone_ok "$(uci -q show firewall)" "$1"; then
+		repaired zone
+	else
+		failed zone
+	fi
+}
+
+# dropbear_ok: one section that lets the key in on every address at port 22
+dropbear_ok() {
+	db=$(uci -q show dropbear) || return 1
+	printf '%s\n' "$db" | awk '
+		match($0, /^dropbear\.(@dropbear\[[0-9]+\]|[A-Za-z0-9_]+)/) {
+			s = substr($0, RSTART, RLENGTH); rest = substr($0, RLENGTH + 1)
+			v = rest; sub(/^[^=]*=/, "", v); gsub(/\047/, "", v)
+			if (rest ~ /^=/) { if (v == "dropbear") typ[s] = 1; next }
+			key = substr(rest, 2); sub(/=.*/, "", key); o[s, key] = v; o[s, key, "set"] = 1
+		}
+		function off(x) { return x == "off" || x == "0" || x == "no" || x == "false" }
+		END {
+			for (s in typ)
+				if (!((s, "enable", "set") in o && off(o[s, "enable"])) && !((s, "Interface", "set") in o) &&
+				    o[s, "Port"] == "22" && !((s, "RootLogin", "set") in o && off(o[s, "RootLogin"])) &&
+				    off(o[s, "PasswordAuth"]) && off(o[s, "RootPasswordAuth"])) ok = 1
+			exit !ok
+		}'
+}
+
+check_dropbear() {
+	dropbear_ok && return 0
+	[ -f "$G_ROM/etc/config/dropbear" ] || { failed dropbear; return 0; }
+	if cp "$G_ROM/etc/config/dropbear" "$G_DROPBEAR.nmb-guard" && chmod 0644 "$G_DROPBEAR.nmb-guard" &&
+		mv -f "$G_DROPBEAR.nmb-guard" "$G_DROPBEAR"; then
+		repaired dropbear
+	else
+		rm -f "$G_DROPBEAR.nmb-guard"
+		failed dropbear
+	fi
+}
+
+# owned_mode PATH MODE: root:root and exactly MODE
+owned_mode() { [ -n "$(find "$1" -maxdepth 0 -user 0 -group 0 -perm "$2" 2>/dev/null)" ]; }
+
+check_key() {
+	line=$(head -n 1 "$G_ROM/etc/dropbear/authorized_keys" 2>/dev/null)
+	[ -n "$line" ] || { failed key; return 0; }
+	if [ -d "$G_KEYDIR" ] && [ ! -L "$G_KEYDIR" ] && owned_mode "$G_KEYDIR" 0700 &&
+		[ -f "$G_KEYS" ] && [ ! -L "$G_KEYS" ] && owned_mode "$G_KEYS" 0600 && grep -qxF -- "$line" "$G_KEYS"; then
+		return 0
+	fi
+	ok=1
+	[ -d "$G_KEYDIR" ] && [ ! -L "$G_KEYDIR" ] || { rm -f "$G_KEYDIR" && mkdir "$G_KEYDIR"; } || ok=0
+	chown 0:0 "$G_KEYDIR" && chmod 0700 "$G_KEYDIR" || ok=0
+	# a link is made a file of its own with what it held: the owner's lines are kept, not followed
+	if [ -L "$G_KEYS" ] || { [ -e "$G_KEYS" ] && [ ! -f "$G_KEYS" ]; }; then
+		{ cat "$G_KEYS" 2>/dev/null; } >"$G_KEYS.nmb-guard"
+		mv -f "$G_KEYS.nmb-guard" "$G_KEYS" || ok=0
+	fi
+	if ! grep -qxF -- "$line" "$G_KEYS" 2>/dev/null; then
+		# a last line without its newline gets one first, so the key is a line of its own
+		[ ! -s "$G_KEYS" ] || [ -z "$(tail -c 1 "$G_KEYS")" ] || echo >>"$G_KEYS" || ok=0
+		printf '%s\n' "$line" >>"$G_KEYS" || ok=0
+	fi
+	chown 0:0 "$G_KEYS" && chmod 0600 "$G_KEYS" || ok=0
+	if [ "$ok" = 1 ]; then repaired key; else failed key; fi
+}
+
+check_wireless() {
+	[ -e "$G_WIRELESS" ] || return 0
+	owned_mode "$G_WIRELESS" 0600 && return 0
+	if chown 0:0 "$G_WIRELESS" && chmod 0600 "$G_WIRELESS"; then repaired wireless; else failed wireless; fi
+}
+
+main() {
+	if net=$(uci -q show network) && dev=$(val "$net" network.lan.device) && name_ok "$dev"; then
+		check_lanfix "$net" "$dev"
+		check_zone "$dev"
+	fi
+	check_dropbear
+	check_key
+	check_wireless
+}
+
+main
+exit 0
