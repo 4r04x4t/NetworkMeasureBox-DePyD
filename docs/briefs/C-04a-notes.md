@@ -260,3 +260,19 @@ ones) and re-runs the gate.
 The other minors stay open as listed by the reviewer: the EndRecord discard mutant (equivalent), test ids waiting on C-01/C-03/B-3 (section 4), open point 9.6 a) (section 6, orchestrator/owner), Writer cap on a single giant line (read, not proven; open), stale `~/go/bin` analysers (environment, not the package), T-10 under -race (by design).
 
 Gate, round 2: `NMB_GATE_JOBS=1 GOMAXPROCS=2 nice -n 10 tools/gate.sh`, run 20261119T045944Z-gate-1212446, started on the working tree with these changes (before this commit). It got through prepare, deps, the build matrix and analyse with every step at 0. It was still in the test stages when this step had to end, so it has no exit code and the round is NOT gated. It needs one more full run on this commit.
+
+## Quarantine of the idempotence check of FuzzScrub (2026-11-21, owner's decision)
+
+Known fault: on some inputs `Scrub(Scrub(x))` differs from `Scrub(x)`; the second pass masks more
+(first seen with `token-0000.0000.0001`). `FuzzScrub` found such inputs at random and failed the
+gate of unrelated packages. The fix C-04b-1 failed its third independent check with three inputs
+on which it left clear what this code masks, and is held. The owner decided to switch off this one
+check (`scrubTwiceQuarantined` in `stream_test.go`) until log masking is redesigned (C-04b).
+
+- Unchanged: the scrubber itself; the needle and e-mail checks of `FuzzScrub`; the idempotence
+  check of the directed stream test; every other fuzz target.
+- Lost while quarantined: row FZ-01 of the plant table above ("marker protection off → not
+  idempotent") is no longer caught by the fuzz target; `TestMarkerLookalikes` still covers the
+  marker forms.
+- Callers must not rely on a second pass giving the same text. One pass never shows a planted
+  secret in the fuzz runs so far.
