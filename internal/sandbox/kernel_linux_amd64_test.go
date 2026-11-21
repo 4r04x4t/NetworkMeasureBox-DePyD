@@ -7,6 +7,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"unsafe"
 
 	"nmb/internal/testbed/host"
 )
@@ -40,7 +41,8 @@ func childSpec() spec {
 	s := spec{
 		arch: auditArch,
 		rules: []flagRule{{nr: syscall.SYS_CLONE, arg: 0, deny: cloneNewMask, need: cloneThread},
-			exactRule(syscall.SYS_UNSHARE, 0, syscall.CLONE_FS), exactRule(syscall.SYS_SOCKET, 0, syscall.AF_UNIX)},
+			exactRule(syscall.SYS_UNSHARE, 0, syscall.CLONE_FS), exactRule(syscall.SYS_SOCKET, 0, syscall.AF_UNIX),
+			exactRule(amd64Getrandom, 2, 0)}, // RT-1043b2a: the router's rule, flags are the third argument here too
 		noSys: []uint32{sysClone3},
 		known: []numRange{{0, syscall.SYS_GETPPID - 1}, {syscall.SYS_GETPPID + 1, lastNr}},
 	}
@@ -97,7 +99,30 @@ func child(t testing.TB) {
 	denyProcessClone(t, "CLONE_NEWUSER", cloneNewUse)
 	denyProcessClone(t, "SIGCHLD alone, a fork", uintptr(syscall.SIGCHLD))
 	statusRules(t)
-	fmt.Printf("child ok: self-check refused before and passed after the install, ptrace EPERM on two threads, getppid and clone3 ENOSYS, clone(CLONE_NEWUSER) and clone(SIGCHLD) EPERM, unshare only with CLONE_FS, socket only AF_UNIX, %d new threads\n", newThreads(t))
+	getrandomRule(t)
+	fmt.Printf("child ok: self-check refused before and passed after the install, ptrace EPERM on two threads, getppid and clone3 ENOSYS, clone(CLONE_NEWUSER) and clone(SIGCHLD) EPERM, unshare only with CLONE_FS, socket only AF_UNIX, getrandom only with flags 0, %d new threads\n", newThreads(t))
+}
+
+// amd64Getrandom is getrandom on amd64 (syscall_64.tbl), missing from Go's syscall package.
+const amd64Getrandom = 318
+
+// getrandomRule: the rule of RT-1043b2a on a real kernel. With the filter on, getrandom is
+// refused with GRND_NONBLOCK (1), GRND_RANDOM (2), GRND_INSECURE (4) and their sum, and with
+// the flags value 0 it fills the buffer.
+func getrandomRule(t testing.TB) {
+	var buf [8]byte
+	ask := func(flags uintptr) (uintptr, syscall.Errno) {
+		n, _, e := syscall.Syscall(amd64Getrandom, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), flags) // #nosec G103 -- getrandom(2) takes a pointer to the buffer it fills
+		return n, e
+	}
+	for _, flags := range []uintptr{1, 2, 4, 7} {
+		if n, e := ask(flags); e != syscall.EPERM {
+			t.Fatalf("getrandom(flags %d) gave %d, %v; want EPERM", flags, n, e)
+		}
+	}
+	if n, e := ask(0); e != 0 || n != uintptr(len(buf)) {
+		t.Fatalf("getrandom(flags 0) gave %d, %v; want %d bytes", n, e, len(buf))
+	}
 }
 
 // statusRules: B-R15 on a real kernel (RT-1043b2, brief RT-1043b 5.4). With the filter on,

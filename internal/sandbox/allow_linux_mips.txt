@@ -11,7 +11,11 @@
 #   flock           the one-instance lock on the folder descriptor (TryLock)
 #   fsync           WriteAtomic, before the rename
 #   getdents64      Sweep reads the folder's names
-#   getrandom       crypto/rand for the temporary file's name
+#   getrandom       statefile's kernrand for the temporary file's name: getrandom(buf, len, 0)
+#                   issued directly (RT-1043b2a; until then through crypto/rand, whose 32 MiB
+#                   DRBG memory kept nmbd from starting on the board). It has an
+#                   argument rule in seccomp_linux_mips.go: ONLY with the flags value 0 (the
+#                   seeded pool, blocking); GRND_NONBLOCK, GRND_RANDOM, GRND_INSECURE are refused
 #   renameat        WriteAtomic, temporary name to marker name, both in the folder; and the
 #                   control socket's temporary name to ctl.sock (with AT_FDCWD on the folder thread)
 #   unlinkat        Sweep, and WriteAtomic after a failed step

@@ -5,6 +5,11 @@ router, and the seccomp filter has never run on a mips kernel.** Everything belo
 linux/mips big-endian soft-float under `qemu-mips-static` (user mode), with the OpenWrt 22.03.7 rootfs where a step
 needs it. The malta guest proof is sub-package b3; the device is RT-1043f.
 
+**Later round RT-1043b2a** (`docs/briefs/RT-1043b2a-notes.md`): the `nmbd` of b1 and b2 did not start on the device
+(a 33 MB writable segment from `crypto/rand`). Where this file names `crypto/rand`, `internal/syscall/unix.GetRandom`
+or the random device as statefile's source, the source is now `internal/statefile/kernrand` (getrandom(2) itself, no
+fallback); the sizes of b2 are replaced by that file's section 4.
+
 ## RT-1043b1: daemon core (2026-11-20, branch `pkg/RT-1043b1`, on main plus `pkg/RT-1043a3-2s`)
 
 ### What was built

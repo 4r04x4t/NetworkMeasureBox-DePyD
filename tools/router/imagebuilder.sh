@@ -38,7 +38,8 @@
 #
 # What is trusted, and how each input is tied to it:
 #   the archive        its SHA-256 (--ib-sha256); the staged copy is hashed and then unpacked
-#   the nmbd package   NMB's signature on its manifest; the staged copy is checked and built from
+#   the nmbd package   NMB's signature on its manifest; the staged copy is checked and built from;
+#                      its usr/sbin/nmbd must pass the memory budget of the router (ipktool memsize)
 #   every other package image-packages.lock: its exact version and the SHA-256 of its .ipk. Also,
 #                      as before: the feed lists in dl/ are checked against their signatures with
 #                      the keys of the unpacked archive, every installed package and version must
@@ -184,6 +185,9 @@ verify_inputs() {
 	cp -- "$src.manifest.sig" "$ipk.manifest.sig"
 	"$IPKTOOL" verify -pub "$pub" -in "$ipk.manifest" -sig "$ipk.manifest.sig" >/dev/null || die 'manifest signature check failed'
 	"$IPKTOOL" check -manifest "$ipk.manifest" -ipk "$ipk" >/dev/null || die 'manifest does not match the .ipk'
+	# RT-1043b2a: the nmbd of this very package, not the one a build step once measured. A
+	# package made before router:mem existed (a 33 MB writable segment) must not reach an image.
+	"$IPKTOOL" memsize -ipk "$ipk" >/dev/null || die 'the nmbd of the package needs more memory at start than the router has (ipktool memsize)'
 	ipksum=$(sed -n 's/^sha256 //p' -- "$ipk.manifest")
 	[[ "$ipksum" =~ ^[0-9a-f]{64}$ ]] || die 'the manifest has no sha256 line'
 	cp -- "$archive" "$stage/ib.archive" || die "cannot read $archive"
@@ -191,7 +195,7 @@ verify_inputs() {
 	version=${ipk##*/nmbd_}
 	version=${version%_mips_24kc.ipk}
 	[[ "$version" =~ $VERSION_RE ]] || die "unexpected package version in $ipk"
-	printf 'input: %s (signature and manifest checked), ImageBuilder archive checked\n' "${ipk##*/}"
+	printf 'input: %s (signature, manifest and memory budget of its nmbd checked), ImageBuilder archive checked\n' "${ipk##*/}"
 }
 
 # unpack_ib (K1b): the build tree is the checked archive, unpacked for this run only. Its keys

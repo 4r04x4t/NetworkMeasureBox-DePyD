@@ -108,15 +108,15 @@ func TestMipsMultiplexersRefused(t *testing.T) {
 
 // statefileCalls: what RT-1043b1 added to the allow list, all on descriptors of the checked run
 // folder (allow_linux_mips.txt names the caller of each).
-var statefileCalls = []string{"fchmod", "fchown", "flock", "fsync", "getdents64", "getrandom", "renameat", "unlinkat"}
+var statefileCalls = []string{"fchmod", "fchown", "flock", "fsync", "getdents64", "renameat", "unlinkat"}
 
 // socketCalls: what RT-1043b2 added for the control socket and the clock-sync state, allowed
 // whatever their arguments are (allow_linux_mips.txt names the caller of each).
 var socketCalls = []string{"accept4", "adjtimex", "bind", "connect", "fchdir", "getpeername", "getsockname", "getsockopt",
 	"listen", "lstat64", "umask"}
 
-// ruledCalls: allowed in one form only (TestMipsStatusRules).
-var ruledCalls = []string{"socket", "unshare"}
+// ruledCalls: allowed in one form only (TestMipsStatusRules, TestMipsGetrandomRule).
+var ruledCalls = []string{"getrandom", "socket", "unshare"}
 
 // B-R15: the calls the router daemon's file writes and its control socket need are allowed,
 // and the allow list of traced calls is exactly the reviewed names: a name added to the list
@@ -194,6 +194,35 @@ func TestMipsStatusRules(t *testing.T) {
 		if got := ask(nrSocket, domain); got != retEPERM {
 			t.Errorf("socket(domain %#x): %#x, want EPERM", domain, got)
 		}
+	}
+}
+
+// RT-1043b2a, on the router's own generated program: getrandom is allowed with the flags value
+// 0 and refused with every other (GRND_NONBLOCK 1, GRND_RANDOM 2, GRND_INSECURE 4, their sums,
+// a value in the upper half only, all ones), whatever the buffer and its length are. The flags
+// are the third argument; a rule on another argument would let the first case fail (the
+// other arguments are all ones). The number is pinned against the kernel table.
+func TestMipsGetrandomRule(t *testing.T) {
+	const nrGetrandom = 4353
+	if tbl := sysnumTable(t); tbl["getrandom"] != nrGetrandom || sysGetrandom != nrGetrandom {
+		t.Fatalf("getrandom: table %d, constant %d, want %d", tbl["getrandom"], sysGetrandom, nrGetrandom)
+	}
+	prog := mustBuild(t, filterSpec())
+	ask := func(flags uint64) uint32 {
+		ones := ^uint64(0)
+		return run(t, prog, call{arch: auditArch, nr: nrGetrandom, args: [seccompArgs]uint64{ones, ones, flags, ones, ones, ones}})
+	}
+	if got := ask(0); got != seccompRetAllow {
+		t.Errorf("getrandom(flags 0): %#x, want allow", got)
+	}
+	for _, flags := range []uint64{1, 2, 3, 4, 5, 6, 7, 8, 0x80000000, 0xffffffff, ^uint64(0)} {
+		if got := ask(flags); got != retEPERM {
+			t.Errorf("getrandom(flags %#x): %#x, want EPERM", flags, got)
+		}
+	}
+	// The buffer and the length do not decide: zero there, flags 0, is allowed as well.
+	if got := run(t, prog, call{arch: auditArch, nr: nrGetrandom}); got != seccompRetAllow {
+		t.Errorf("getrandom(0, 0, 0): %#x, want allow", got)
 	}
 }
 

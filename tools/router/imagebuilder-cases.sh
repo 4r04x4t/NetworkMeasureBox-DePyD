@@ -399,6 +399,10 @@ case_plants() {
 	# prints the staged file instead, which key-not-in-log must see
 	planted print-key $main '/^\tprintf .ssh key: /a\	cat -- "$f/etc/dropbear/authorized_keys"' seen_key_printed
 	planted trap $out 's/^\ttrap cleanup EXIT$/\t:/' staging_left
+	# RT-1043b2a: without the memory rule the package with the 33 MB writable segment is built from
+	use_ipk fault
+	planted no-memsize $main '/"\$IPKTOOL" memsize /d' seen_accepted
+	use_ipk plain
 	planted no-imagesize $main '/"\$IPKTOOL" imagesize /d' seen_accepted FAKE_MAKE=big
 	planted no-dropbear-check $main '/grep -a -cxF -e "\$keytype"/,+1d' seen_accepted FAKE_MAKE=no-ed25519
 	# three rules stop a version no signed list names (the name-and-version set, the cache hash

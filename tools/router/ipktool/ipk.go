@@ -150,14 +150,32 @@ func Build(m Meta, data, control []File, mtime time.Time) (Package, error) {
 	return Package{Meta: m, Bytes: outer, InstalledSize: installed}, nil
 }
 
-// tarGz writes files as "./name" entries, with the parent folders when dirs is set.
+// tarGz is tarOf, compressed.
 func tarGz(files []File, mtime time.Time, dirs bool) ([]byte, error) {
+	raw, err := tarOf(files, mtime, dirs)
+	if err != nil {
+		return nil, err
+	}
 	var buf bytes.Buffer
 	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 	if err != nil {
 		return nil, err
 	}
-	tw := tar.NewWriter(zw)
+	if _, err := zw.Write(raw); err != nil {
+		return nil, err
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// tarOf writes files as "./name" entries, with the parent folders when dirs is set: the one
+// form of an archive this tool writes, and therefore the one form its reader accepts
+// (memsize.go, strictEntry, which writes what it read with this function and compares).
+func tarOf(files []File, mtime time.Time, dirs bool) ([]byte, error) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
 	if dirs {
 		for _, d := range parentDirs(files) {
 			if err := writeEntry(tw, &tar.Header{Typeflag: tar.TypeDir, Name: "." + d + "/", Mode: 0o755}, nil, mtime); err != nil {
@@ -176,9 +194,6 @@ func tarGz(files []File, mtime time.Time, dirs bool) ([]byte, error) {
 		}
 	}
 	if err := tw.Close(); err != nil {
-		return nil, err
-	}
-	if err := zw.Close(); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
