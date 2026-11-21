@@ -854,6 +854,256 @@ found fixed.
   `FuzzURL` a second time for 5 minutes: ok, 1,215,954 executions, no new input. The gate was run once after this
   text was committed; its result is in the hand-over message.
 
+### 11.7 Fourth round, after the third independent check (2026-11-21, commits `6d88cac`, `9fa7ce1`, `f4b8835`, `fabed8c` and `118642d` on the merge `dc44d1d` of main)
+
+The third check failed with three blockers: inputs on which the output left clear what `f8d9099` masks. This round
+is narrow: the three blockers and their classes, the majors of the same check, and what this round's own
+differential run found on the way (marked "found here"). The reference stays `f8d9099`: on any input nothing is clear
+that it masks, with the one exception of 11.6 (a name that is secret only by the letters of a genuine marker).
+
+**B1. A pair behind a marker after `://` (`detect_pairs.go` `pairAt`, `afterSchemeUserinfo`).**
+`x ://[MAC-01]password:hunter7x@h7/path7 y` kept the password. Since 11.6 a name is read back through markers; the
+name `[MAC-01]password` then started right after `://`, the pairs rule took `password:hunter7x@` for a URL's userinfo
+and left it to the userinfo rule, which masks nothing there (no scheme before `://`). The pairs rule now steps back
+only where the userinfo rule masks: the name stands right after `://` **with no marker in it**, and **a scheme
+character stands before `://`**. A name with a marker never started after `://` for `f8d9099` (its name began after
+the `]`), so its value is masked to the end of the token as there, also when the userinfo rule masks the userinfo
+(`ftp://[MAC-01]password:pw@host/path`: both spans, the union). The second condition closes the same hole without a
+marker, which `f8d9099` has too: `x ://password:hunter7x@h7` kept the password and is masked now.
+
+**B2. The open block in a merge (`spans.go` `beats`, `merge`).** `token=<one-line block><BEGIN line>` + body lines:
+the pair's value joined the closed block and the BEGIN line of the next one; of two blocks the longer won, the union
+was written as the closed block, `open` and the label were lost, and the body lines were written clear. An open
+block now wins every merge (it reaches the region's end; of two open ones the earlier). `merge` builds the union
+from the winner and takes the end, and how far the rule runs (`until`, below), from the span that ends it.
+
+**B3. The text after an END line (`engine.go` `scanHeld`, `endLine`, `blockBefore`, `holdBack`).** Since 11.4 the
+text after an END line is read as part of the output line it stands on (the held BEGIN line). `f8d9099` read it with
+the END line's own line before it: `password: -----END …----- value77` (a header name), `"token": "-----END …-----
+value77` (an open quote), a cookie pair, a closed block that begins before the END line and ends after it. The
+joined reading masked none of these. Now both readings are made:
+
+- `endLine` reads the text after the END line with its own context, as a stream without a held line does (one
+  detection, no settling), and moves what it masks after the END line into the joined region (`e.extra`); `find`
+  merges those spans with the joined line's own and settles all of them. So the output is masked by both readings
+  and is a fixed point (settle only adds).
+- `blockBefore`: a BEGIN line that stands before the END line on its line and has no END line of its own before it
+  opens the next block (a BEGIN line of an RSA key, a space and the END line of the open EC key block, as one
+  body line), as on `f8d9099`. It is looked for at the place where a block ends, in every mode of the line (held, dropped, cut),
+  because the rest of the END line may be dropped unread. Found here: on a line that is not held (11.6 point 4)
+  the lines of that second block were written clear (1 of 402,500 inputs of the first long run).
+- `holdBack` holds the region **as it is written** (every match replaced, the block's marker last), not its raw
+  text. Found here: a line that was held a second time (a block after the END line) was read again from the raw
+  text, and what `endLine` had masked was clear again (8 of 66,500 inputs). The held line is output text; reading
+  it again is what a later pass does. MAC numbers of a held line are given when it is held.
+
+**Block after block: cost (`maxHolds`).** Each block that begins on the END line of the one before was held again
+and the whole line read again: 240 KB of such blocks took 9 s (19 ms on `f8d9099`). One output line is now held
+at most 4 times; the next block's marker then stands for the rest of that output line (`dropLine`, as for a line
+that cannot be held), and the blocks after it are skipped without reading the line again. Three blocks on one line
+with text between them are written as before (`TestBlockAfterBlockIsBounded`, `TestTextAfterBlockIsSettled`).
+
+**Lines over a segment: a value that reaches a cut (`spans.go` `until`; `engine.go` `cutAt`, `mute`, `quietTo`,
+`emit`).** Both codes dropped the rest of such a value only to the end of its *token* (white space or a separator),
+whatever the rule; a later pass over the shorter output masked more. A span now carries how far its rule runs
+(`until`): a token (as before), a value that white space ends (pair, query parameter, Bearer: they run through
+separators), or the rest of the line (header-like line, cookie pair, name over 128 bytes, a quoted value whose
+closing quote is not in the region). After the cut the stream goes on exactly as before: tail mode to the end of the
+token, then regions with their context, every rule and every state (a block that opens, the next cut). Only the
+writing is switched off (`mute`) until the value's end: the first white space, or the line feed, that stands
+outside every span (`quietTo`; white space inside a span is no end, the text after it would stand right beside the
+value's marker). A span that begins in the unwritten text writes no marker (it is under the value's), its effects
+stay. So nothing is read less than on `f8d9099`, and nothing is clear that was not clear there.
+*The first form of this round was wrong and is replaced:* it dropped the text to white space or the line feed
+unread. A name or an open quote in the dropped text, more than a window (4 KiB) before its end, then no longer
+masked what follows (`?key=<70 KB>,cookie=<5 KB> secret…`: masked on `f8d9099`), and a BEGIN line divided by the cut
+opened no block. Found by reading the code, not by the run (the long-line generator then got a class for it).
+Also found here: a match that begins in dropped text (after tail mode without a value, or after a dropped line)
+and reaches into the next region wrote a second marker beside the first (`e.dropped`; it writes none now).
+Cost of the choice: on a line over 64 KiB a quoted value that is still open at a cut takes the rest of the line
+(before: to the next separator, and its rest was written clear).
+
+**A block in the dropped rest of a line (`engine.go` `skipLine`; found here).** In the rest of a line that is
+dropped (11.6 point 4) a block that ended on the same line was skipped inside `skipLine`, and the place where it
+ended was not looked at: a BEGIN line inside it, more than a window after its own BEGIN line, opens the next block
+on `f8d9099` (1 of 5,000 long inputs: the lines of that block were clear). `skipLine` now hands every block to
+discard mode, so it ends as any block does (`blockBefore`).
+
+**A backslash before a line feed (`detect_pairs.go` `quotedEnd`; found here).** In a quoted value a backslash
+escaped the byte after it, a line feed too: the value's span took the line feed, the next line stood on the
+value's output line, and a later pass masked it as the rest of an open quote (both codes; 2 of 402,500 inputs). A
+backslash escapes no line feed now; the value ends with its line.
+
+**An e-mail address beside `://` (`detect_email.go` `inUserinfo`; found here by `FuzzScrub`, input
+`2582730bd74e6e73`: `://`, a local part of one digit, `@` and a domain of two labels; the committed seeds have the
+same form with a documentation domain, `://a@example.com`, because the scan of the tree takes the fuzzer's own text
+for an address).** The e-mail rule skipped every address in a token that holds `://`, to leave
+`user@host` to the userinfo rule. That rule masks only the authority after `scheme://`; after `://` without a
+scheme, and in the path, the query or the fragment of a URL (`ftp://host/p?to=name@example.com`), the address was
+clear (on `f8d9099` too; the e-mail check of `FuzzScrub` could fail any gate on it). The class of B1: one rule
+steps back for another where the other masks nothing. The e-mail rule now steps back only where the userinfo rule
+masks the local part (`scheme://`, and the authority's last `@` at or after this one). Seeds: `f.Add` and
+`testdata/fuzz/FuzzScrub/c04b1-email-after-scheme-less`; `TestEmailBesideUserinfo`.
+
+**`FuzzURL` query oracle (`url_fuzz_test.go`).** The oracle looked for `name=value` anywhere in the output. Rule 3
+of 4.4 masks the value of a parameter, a place: `?key=0000&0key=0000`, `?sig=0000#sig=0000` and `/sig=0000?sig=0000`
+keep the second `0000`, which is right (`0key` is no short name; the fragment and the path are no query). The oracle
+now looks for a whole parameter of the output's query (`hasParam`). Three seeds (`f.Add`) and two seed files. The
+exact input of the check is not in the repository (its scratchpad is gone); these three are the forms that fail
+with the old oracle. Not changed: a parameter name with percent-escapes (`?%74oken=…`) is not decoded by the rule
+(as on `f8d9099`), and the oracle does not look for it either.
+
+**`FuzzScrub`: the idempotence check is back.** `scrubTwiceQuarantined` (main, `fb49d8b`) is removed on this branch;
+the target asserts `Scrub(Scrub(x)) == Scrub(x)` again.
+
+**Rule for callers (to be carried by RT-1043b and any package that feeds a long-lived Writer; now in the doc
+comment of `Writer`): after every record call `EndRecord` AND write a line feed.** `EndRecord` alone ends a block
+and the held line, but two records without a line feed between them stand on one output line, each a fixed point
+only for itself. A line feed alone does not end a block: a BEGIN line without its END line would withhold the
+records after it.
+
+**More is masked than on `f8d9099`** (the masking side, accepted): `x ://password:pw@h` (no scheme); an e-mail
+address after `://` without a scheme and in the path, query or fragment of a URL; on a long line
+the rest of a value up to white space or the line feed; the 5th and later blocks of a chain on one output line take
+the rest of that line; one marker instead of two where a block begins in a dropped value.
+
+**Less is withheld than on `f8d9099` in one class, found here, NOT decided (question to the orchestrator): the base
+loses an END line at a cut.** On a line over 64 KiB a block whose BEGIN line stands in one region and whose END line
+is divided by that region's end never ends for `f8d9099`: discard mode starts at the region's end, the END line
+began before it, and the rest of the stream is withheld up to `EndRecord` or the end. Where this code reads the
+same text another way (the dropped rest of a line after a block, `skipLine`), it finds that END line and writes the
+lines after it. Example of the run:
+`<block>\nACTED<g × 59,927>'<BEGIN line of an EC key><5,556 bytes>)<its END line><7,330 bytes> word\nnext line\n`:
+`f8d9099` writes nothing after the third marker, this code writes `next line`. The rule of 11.6 read by its letter counts that as weaker. It is not closed in this round:
+the withheld text depends on where the base's cuts fall, which this code cannot know without running the base's
+detectors (its own spans, and so its cuts, differ), and the base's behaviour there is a fault (4.4 point 6: discard
+up to the matching END line). Where this code takes the base's path (a block that opens in a cut region and is not
+dropped) it has the same fault and withholds the same. The harness counts the class for itself (`zzLostEnd`: the
+base ends inside a block, and does not when the cuts are moved by a few bytes): 1 of 18,000 inputs of the small
+run (2,000 of them with a line over 64 KiB), 0 of 820,000 in the two full runs.
+
+**Limits that remain (open).**
+
+1. A line over 64 KiB is still read in regions with 4 KiB of context (11.6): a region after a drop is read with
+   the dropped input as its context, a later pass reads the marker instead. In this round's long-line classes
+   (22,000 inputs with a line over 64 KiB) no input is left that is not a fixed point, but there is no proof for
+   such lines.
+   Two faults of `f8d9099` on such lines are unchanged: an END line that a cut divides is not found (above), and a
+   BEGIN line that a cut divides after `-----BEGIN ` opens no block when the line goes on for more than a window
+   (`TestBeginLineAcrossACutInDroppedValue` holds the cases that do open one).
+2. MAC numbers of a held line are given when the line is held; if the joined line later masks one of those
+   pseudonyms, its number stays used (a gap in the numbers, no clear text).
+3. `giveUp` (11.4), the forced whole-line mask (11.6 point 7) and the silenced Writer without `EndRecord` (11.6
+   point 10) are unchanged.
+4. Percent-escaped query parameter names, above.
+
+**Tests** (`blockers_test.go`; each was seen failing on `84e956e` before the fix, log `before-fix.log`, or under its
+plant below):
+
+| Finding | Test |
+| :--- | :--- |
+| B1 | `TestPairBehindMarkerAfterScheme` (the check's input, 7 more forms, 4 profiles; the userinfo rule alone keeps the host) |
+| B2 | `TestOpenBlockSurvivesMerge` (8 forms: pair, quoted value, header line, Bearer, three blocks, a needle between) |
+| B3 | `TestEndLineContextMasksTheTail` (header name, short header name, open quote, cookie pair, closed block over the END line, the same before a further block, a BEGIN line before the END line, a header value into a block, a plain tail that is kept), `TestBlockBeforeEndLineOnDroppedLine` |
+| block after block | `TestBlockAfterBlockIsBounded` (300 blocks: at most 8 markers; three blocks keep their text) |
+| value that reaches a cut | `TestValueToTheLineEndOnLongLine`, `TestNoSecondMarkerAfterDroppedValue`, `TestValueAfterDroppedValueKeepsItsContext`, `TestBeginLineAcrossACutInDroppedValue` |
+| backslash and line feed | `TestQuotedValueKeepsItsLineFeed` |
+| e-mail address beside `://` | `TestEmailBesideUserinfo`, the seed of `FuzzScrub` |
+| `FuzzURL` oracle | the three seeds of `FuzzURL` |
+
+**Plants** (one changed file each, given to `go test -overlay` and run against the whole package; scratchpad
+`c04b1-r4/plant/`, `mk.py`, one log per plant). All 16 fail; two of them passed the first time and got a test case
+(`f4b8835`).
+
+| Plant | Fails |
+| :--- | :--- |
+| `p1_marked_name_after_scheme` (a name with a marker after `scheme://` is no pair) | `TestPairBehindMarkerAfterScheme` (passed before the case "pair and userinfo") |
+| `p2_no_scheme_char` (the pairs rule steps back after any `://`) | `TestPairBehindMarkerAfterScheme` |
+| `p3_open_lost_in_merge` | `TestOpenBlockSurvivesMerge` |
+| `p4_end_line_context_unread` (the spans of `endLine` not merged) | `TestEndLineContextMasksTheTail` |
+| `p5_no_block_from_end_line` (an open span of `endLine` is no block) | `TestEndLineContextMasksTheTail` |
+| `p6_no_hold_bound` | `TestBlockAfterBlockIsBounded` |
+| `p7_hold_raw_text` (the held line is the raw text) | `TestEndLineContextMasksTheTail` (passed before the case "quoted value on the END line, then a block") |
+| `p8_never_mute` | `TestValueToTheLineEndOnLongLine`, `TestValueAfterDroppedValueKeepsItsContext` |
+| `p9_mute_ends_inside_a_span` | `TestValueAfterDroppedValueKeepsItsContext` |
+| `p10_old_query_oracle` | `FuzzURL` (the three seeds) |
+| `p11_backslash_escapes_line_feed` | `TestQuotedValueKeepsItsLineFeed` |
+| `p12_no_block_before_end_line` | `TestBlockBeforeEndLineOnDroppedLine` |
+| `p13_second_marker_after_drop` | `TestValueAfterDroppedValueKeepsItsContext` |
+| `p14_no_end_line_reading` | `TestEndLineContextMasksTheTail` |
+| `p15_tail_skips_to_space` (the rest of a value is dropped unread: the first form of this round) | `TestValueAfterDroppedValueKeepsItsContext` |
+| `p16_email_after_any_scheme_mark` (the e-mail rule skips every token with `://`) | `TestEmailBesideUserinfo`, `FuzzScrub` (the seed) |
+
+In three of the plant runs `TestRepeatedPatternsLinear` failed as well (`?token=`: 44 KiB took 17 to 19 times the
+time of 5.5 KiB, limit 16). It is a wall-clock ratio and the PC was loaded by this round's own runs and other work;
+alone it gives 7 to 12 on this code and 7 to 11 on `84e956e` (4 runs each, all pass). Not changed here; it can
+fail a gate under load.
+
+**Differential run against `f8d9099`** (not committed: it needs the old package; scratchpad `c04b1-r4/`:
+`zz_diff_test.go`, the code of `f8d9099` as `nmb/internal/redactold`, `in.sh` puts both into the worktree, `out.sh`
+takes them out). Seeded generators, the fuzz needles and a registered IPv4 network, the 4 profiles in turn; every
+input: Scrub with both codes, Scrub of the new output again, and for every fifth input (every long one) a Writer
+with random chunks. Classes: `userinfo` (markers, names, separators and clear words after `://`, with and without a
+scheme), `blocks` (BEGIN and END lines of 8 labels, one-line and multi-line blocks, names, quotes, markers, in any
+order), `afterEnd` (a multi-line block with text on the BEGIN line, before END on the END line and after it), `mix`
+(any atoms), `long` (lines over 64 KiB, the tokens also placed on and just before the cuts), `longval` (a value of
+56 to 76 KiB and names, quotes, blocks in the text behind it).
+"Weaker" is counted by two measures: a clear word of the input (4 to 64 letters and digits, with a lower-case
+letter or digit) stands more often in the new output than in the base's; and the clear text of the new output
+(markers and the separators `:` `-` `.` taken out) is no subsequence of the clear text of the base's output.
+
+| Run | Inputs | Weaker than `f8d9099` | Not idempotent | Writer differs | Only a line feed kept | Base lost an END line at a cut |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| the code of `84e956e` (before this round), seed 7, without `mix`/`longval`, first measure only | 66,500 | **1,185** (userinfo 27, blocks 102, afterEnd 1,055, long 1) | **159** | 0 | - | - |
+| seed 7 | 410,000 (130,000 / 130,000 / 70,000 / 70,000 / 5,000 / 5,000) | 0 | 0 | 0 | 6 | 0 |
+| seed 23 | 410,000 | 0 | 0 | 0 | 2 | 0 |
+| seed 5 (small, long lines 10-fold) | 18,000 (2,000 long) | 0 | 0 | 0 | 0 | 1 |
+
+On the same 410,000 inputs `f8d9099` itself is not
+idempotent on 12,053 (seed 7) and 12,006 (seed 23), and this code masks more than `f8d9099` on 15,895 and 15,645.
+The one permitted exception of 11.6 (a name that is secret only by a marker's letters) did not occur in these
+generators' counts.
+
+**Two classes in which a byte is clear now that `f8d9099` masks, both declared here and both for the orchestrator
+to accept or refuse:** (1) the line feed after a backslash in a quoted value (8 of 820,000; nothing else is clear,
+the measure checks that); (2) the base lost an END line at a cut (1 of 18,000 in the long-line run, 0 of 820,000;
+described above, not closed).
+
+**Cost** (`TestZTiming` of the harness, profile llm, best of 3, PC under other load, so the ratio is the figure):
+
+| Input | `f8d9099` | this code |
+| :--- | ---: | ---: |
+| held line, block after block (each END line followed by the next BEGIN line), 59 KB | 6.8 ms | 0.8 ms |
+| the same, 239 KB (the check's case: 19 ms and 9 s there) | 24.5 ms | 3.0 ms |
+| the same, 959 KB | 122 ms | 17.5 ms |
+| one-line blocks on one line, 232 KB | 21.5 ms | 25.5 ms |
+| blocks, a line each, 259 KB | 42.4 ms | 83.4 ms |
+| blocks with a pair after END, 308 KB | 51.2 ms | 115.4 ms |
+
+Per block that ends: one search of the window before it (`blockBefore`, at most 4 KiB) and, for a held line, one
+detection of the END line's rest and one settled reading of the joined line; a line is held at most 4 times.
+
+**Runs** (PC amd64 unless said; `GOMAXPROCS=2 nice -n 10`). The differential runs of the table, the race run, the
+QEMU run and the six fuzz runs were made on `b90f527`, which is `118642d` with the fuzzer's own text in the two
+e-mail seeds (one line of `stream_test.go`, one seed file; no other difference). The first line and the last two
+are on `118642d`.
+
+- `go test -count=1 ./internal/redact/...`: ok (29 s). `go test -race -count=1 -p 1 ./internal/redact/...`: ok
+  (166 s).
+- QEMU user mode, `qemu-mips-static`, the package's test binary (`GOARCH=mips GOMIPS=softfloat`),
+  `-test.count=1`, `TZ=UTC`: PASS (about 8 minutes). arm64 and arm v7 were not run in this round.
+- Fuzz, 60 s each, one at a time, `-parallel 2`: `FuzzScrub` (idempotence checked) 133,808 executions,
+  `FuzzWriterChunks` 56,609, `FuzzScrubBytes` 54,572, `FuzzURL` 317,599, `FuzzAddrParsers` 321,292, `FuzzMAC`
+  16,513: all ok, no new input in `testdata`. Before that, on `fabed8c`: the same six for 60 s each ok, then
+  `FuzzScrub` for 180 s, which found the e-mail input after 104 s (the finding above, fixed in `118642d`).
+- On `118642d`: `FuzzScrub` for 300 s: ok, 705,683 executions, no new input.
+- `tools/analyse.sh gofmt vet staticcheck gosec gocyclo cleancode hermeticcheck`: ok (on `b90f527`; `gofmt`,
+  `cleancode`, `hermeticcheck` again on `118642d`: ok). `tools/scan.sh tree`: ok on `118642d` with this text. It
+  failed on `b90f527`: the fuzzer's e-mail text in the seed, which is why the seeds were rewritten (a fuzz finding
+  with an address in it fails `scan:tree` of any gate until its file is rewritten or removed).
+- No gate in this round (the machine was busy); the orchestrator's gate at the merge is the first on this code.
+
+
 ## Quarantine of the idempotence check of FuzzScrub (2026-11-21, owner's decision)
 
 Known fault: on some inputs `Scrub(Scrub(x))` differs from `Scrub(x)`; the second pass masks more
@@ -869,3 +1119,5 @@ check (`scrubTwiceQuarantined` in `stream_test.go`) until log masking is redesig
   marker forms.
 - Callers must not rely on a second pass giving the same text. One pass never shows a planted
   secret in the fuzz runs so far.
+
+On the branch `pkg/C-04b-1` the quarantine is removed (11.7): `FuzzScrub` checks idempotence again.
