@@ -380,3 +380,12 @@ marker:
 4. The boot text test of u3 must exempt `usr/sbin/nmb-wifi` from its `sleep` rule (above, point 5).
 5. KL-1 stays (the supplicant's working file in RAM while the radio is on).
 6. Only a device shows (RT-1043f, brief 6.6): D-4, D-5, D-6, D-10, D-12 for this part; none run.
+
+### The orchestrator's minor item from the u1 check: `render_rules` and port ranges
+
+`render_rules` (tools/router/uplink-selftest.sh) matched only a literal 22 after `dport`; a range (`dport
+20-30`) or a set with a range (`{ 1-100, 443 }`) holding 22 passed unseen. It now parses the dport item list
+(`has22`: single ports, sets, ranges). Plant `plant-ssh-port-range` (run in `uplink_real`, needs no rootfs):
+the golden print with `tcp dport 20-30 accept`, `{ 1-100, 443 }` and `{ 80, 21-23 }` in chain `input_mob`
+must each give "TCP 22 is named in chain input_mob"; the golden itself still breaks no rule, and `23-30` is
+not counted as 22.

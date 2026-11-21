@@ -239,7 +239,7 @@ uplink_variants() {
 # uplink_plants: each planted script with the cases, rules and matrix lines it must fail
 uplink_plants() {
 	local tcp='in %s tcp/22: %s x%s; in %s tcp/8080: %s x%s' d out
-	planted_uplink guard-removed runs-once runs-once-marker || return 1
+	planted_uplink guard-removed runs-once 'runs-once-marker runs-once-marker-credentials-kept' || return 1
 	planted_uplink identity-gate-removed gate untouched-until-identity-is-done || return 1
 	planted_uplink lan-device-not-asked no-lan-device no-lan-device-nothing-changed || return 1
 	planted_uplink no-log-line 'gate no-lan-device' 'no-lan-device-nothing-changed untouched-until-identity-is-done' || return 1
