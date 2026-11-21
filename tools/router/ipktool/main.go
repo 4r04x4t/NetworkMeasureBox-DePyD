@@ -9,7 +9,7 @@
 //	ipktool check  -manifest MANIFEST -ipk FILE
 //	ipktool pubkey -in SSHPUBKEY -out STAGED -body BODYFILE
 //	ipktool imagesize -in IMAGE [-overlay-min BYTES]
-//	ipktool memsize -in ELF -max-writable BYTES -max-load BYTES -max-sum BYTES
+//	ipktool memsize -in ELF | -ipk PACKAGE [-max-writable BYTES] [-max-load BYTES] [-max-sum BYTES]
 //	ipktool agent  -sock PATH -key AUTHORIZED_KEYS   (test aid: an ssh agent without a private key)
 package main
 

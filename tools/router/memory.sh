@@ -8,36 +8,28 @@
 # memory is no byte of the file.
 #   deps       crypto/rand and crypto/internal/fips140/drbg are not among the packages of
 #              go list -deps -tags router ./cmd/nmbd
-#   size NMBD  ipktool memsize: no writable LOAD segment of NMBD above BUDGET_WRITABLE, no LOAD
-#              segment above BUDGET_LOAD, all together at most BUDGET_SUM
+#   size NMBD  ipktool memsize: no writable LOAD segment of NMBD, no LOAD segment and no sum
+#              above the router's budget
 # Every check is first shown what it must find: a planted program that calls crypto/rand (the
 # fault itself) must be refused by both, a program without it must pass both, and the size
 # rule must refuse the real nmbd with each limit one byte below nmbd's own figure.
+# The script sets the router's build target itself (independent check of RT-1043b2a, m3): with
+# the PC's own target, go list leaves out every file that is only in the mips build, and a
+# crypto/rand import there passed unseen. A planted package with such a file shows it.
 # Usage: tools/router/memory.sh deps | size NMBD   (run from the repository root by
-#        tools/router/build.sh, which exports the build target, the result folder NMB_GATE_OUT
-#        and NMB_GATE_JOBS).   Exit: 0 as wanted, 1 not, 2 usage.
+#        tools/router/build.sh, which exports the result folder NMB_GATE_OUT and
+#        NMB_GATE_JOBS).   Exit: 0 as wanted, 1 not, 2 usage.
 set -euo pipefail
 export LC_ALL=C
+# The target of router:build, whatever the caller's environment says.
+export GOOS=linux GOARCH=mips GOMIPS=softfloat CGO_ENABLED=0
 
 readonly OUT=${NMB_GATE_OUT:?the result folder of tools/router/build.sh}
 : "${NMB_GATE_JOBS:?}"
 # Packages the router build must not link, for the memory they bring (whole import paths).
 readonly MEMORY_DEPS='^(crypto/rand|crypto/internal/fips140/drbg)$'
-# Budgets (bytes of MemSiz). What bounds them: the board has 24.9 MB for Linux and about 8 MB
-# free when idle; with vm.overcommit_memory=0 the kernel refuses a mapping it cannot back, and
-# the writable segment is memory that is never given back to the page cache.
-#   writable  measured 2026-11-21, go1.27.4, linux/mips softfloat, -tags router: 204,080 B
-#             (68,928 B of it in the file; the rest is the runtime's own zero-filled state; a
-#             program that only prints a line has 169,908 B). Budget: that plus 10 %, rounded
-#             up to 64 KiB, as router:size does it. It is 1 % of the board's RAM and 1/128 of
-#             the array that caused the fault, so a table of some hundred KiB already fails.
-#   load      no segment above the stripped file budget of router:size (4,784,128 B): a
-#             read-only segment is file content, so above it something is zero-filled.
-#   sum       the two together: every file byte mapped and the writable budget on top.
-# Raise one only with a new measurement and its reason here.
-readonly BUDGET_WRITABLE=262144
-readonly BUDGET_LOAD=4784128
-readonly BUDGET_SUM=5046272
+# The budgets are ipktool's (tools/router/ipktool/memsize.go, with their reasons): the one
+# place, because the image recipe applies the same rule to the package it builds from.
 readonly ARCH_OPKG=mips_24kc
 
 d=$(mktemp -d)
@@ -48,10 +40,31 @@ fail() {
 	exit 1
 }
 
-# plants: two programs outside the module, built for the router target like nmbd. fault calls
-# crypto/rand for 16 bytes, which is all internal/statefile did; plain prints a line.
+# plants: programs outside the module, built for the router target like nmbd. fault calls
+# crypto/rand for 16 bytes, which is all internal/statefile did; plain prints a line; tagged
+# is a module of its own that prints a line and imports crypto/rand only in a file of the
+# mips build.
 plants() {
-	mkdir -p -- "$d/fault" "$d/plain"
+	mkdir -p -- "$d/fault" "$d/plain" "$d/tagged"
+	# the repository's own go and toolchain lines: the plant is listed by the same toolchain
+	{ printf 'module tagged\n'; grep -E '^(go|toolchain) ' go.mod; } >"$d/tagged/go.mod"
+	cat >"$d/tagged/main.go" <<'PLANT'
+package main
+
+import "fmt"
+
+func main() { fmt.Println("tagged") }
+PLANT
+	cat >"$d/tagged/rand_mips.go" <<'PLANT'
+package main
+
+import "crypto/rand"
+
+func init() {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+}
+PLANT
 	cat >"$d/fault/main.go" <<'PLANT'
 package main
 
@@ -87,7 +100,8 @@ step_deps() {
 	list=$(go list -deps "$d/plain/main.go")
 	bad=$(memory_deps "$list")
 	[ -z "$bad" ] || fail "the rule refuses a program that only prints a line: $bad"
-	echo 'plants: the program calling crypto/rand is refused for both packages, the plain one passes'
+	target_plant
+	echo 'plants: the program calling crypto/rand is refused for both packages, the plain one passes, the import in a mips-only file is found'
 	list=$(go list -deps -tags router ./cmd/nmbd)
 	[ "$(wc -l <<<"$list")" -gt 20 ] || fail 'go list gave no package list of the router build'
 	bad=$(memory_deps "$list")
@@ -99,12 +113,30 @@ step_deps() {
 	echo 'the router build links neither crypto/rand nor crypto/internal/fips140/drbg'
 }
 
-# memsize FILE WRITABLE LOAD SUM: the rule on one program.
-memsize() {
-	"$OUT/bin/ipktool" memsize -in "$1" -max-writable "$2" -max-load "$3" -max-sum "$4"
+# target_plant: the rule reads the packages of the router's target. The tagged plant imports
+# crypto/rand only in rand_mips.go: it must be found here, and must not be among the packages
+# of the amd64 build of the same plant (else the plant is not what it claims to be). The
+# environment the caller had is not asked: the target was set at the top of this script.
+target_plant() {
+	local list bad
+	[ "$(go env GOOS GOARCH GOMIPS | tr '\n' ' ')" = 'linux mips softfloat ' ] || fail "the build target is not the router's: $(go env GOOS GOARCH GOMIPS | tr '\n' ' ')"
+	list=$(cd -- "$d/tagged" && go list -deps .)
+	bad=$(memory_deps "$list" | sort | tr '\n' ' ')
+	[ "$bad" = 'crypto/internal/fips140/drbg crypto/rand ' ] || fail "the rule does not find crypto/rand imported by a mips-only file: '$bad'"
+	list=$(cd -- "$d/tagged" && GOARCH=amd64 go list -deps .)
+	bad=$(memory_deps "$list")
+	[ -z "$bad" ] || fail "the planted mips-only import is also in the amd64 build: $bad"
 }
 
-# refused WHAT FILE WRITABLE LOAD SUM: the rule must refuse (exit 1, not a usage error).
+# memsize FILE [FLAG...]: the rule on one program, with the router's budget unless a flag
+# names another.
+memsize() {
+	local file=$1
+	shift
+	"$OUT/bin/ipktool" memsize -in "$file" "$@"
+}
+
+# refused WHAT FILE [FLAG...]: the rule must refuse (exit 1, not a usage error).
 refused() {
 	local what=$1 rc=0
 	shift
@@ -115,33 +147,35 @@ refused() {
 
 step_size() {
 	local bin=$1 lines writable largest sum
+	local -a budget
 	mkdir -p -- "$OUT/bin"
 	env -u GOOS -u GOARCH -u GOMIPS go build -o "$OUT/bin/ipktool" ./tools/router/ipktool
 	plants
 	go build -p "$NMB_GATE_JOBS" -trimpath -ldflags='-s -w' -o "$d/fault.bin" "$d/fault/main.go"
 	go build -p "$NMB_GATE_JOBS" -trimpath -ldflags='-s -w' -o "$d/plain.bin" "$d/plain/main.go"
-	refused 'the planted program calling crypto/rand' "$d/fault.bin" "$BUDGET_WRITABLE" "$BUDGET_LOAD" "$BUDGET_SUM"
+	refused 'the planted program calling crypto/rand' "$d/fault.bin"
 	grep -q '(writable)' -- "$d/refused.log" || fail 'the planted program was not refused for its writable segment'
-	memsize "$d/plain.bin" "$BUDGET_WRITABLE" "$BUDGET_LOAD" "$BUDGET_SUM" >/dev/null || fail 'the rule refuses a program that only prints a line'
-	lines=$(memsize "$bin" "$BUDGET_WRITABLE" "$BUDGET_LOAD" "$BUDGET_SUM") || {
+	memsize "$d/plain.bin" >/dev/null || fail 'the rule refuses a program that only prints a line'
+	lines=$(memsize "$bin") || {
 		printf '%s\n' "$lines"
 		return 1
 	}
 	printf '%s\n' "$lines"
-	writable=$(awk -F '\t' '$3 == "writable" && $7 + 0 > m { m = $7 + 0 } END { print m + 0 }' <<<"$lines")
-	largest=$(awk -F '\t' '$2 != "sum" && $7 + 0 > m { m = $7 + 0 } END { print m + 0 }' <<<"$lines")
-	sum=$(awk -F '\t' '$2 == "sum" { print $4 }' <<<"$lines")
-	if [ "$writable" -le 0 ] || [ "$largest" -le 0 ] || [ "${sum:-0}" -le 0 ]; then
+	writable=$(awk -F '\t' '$1 == "load" && $3 == "writable" && $7 + 0 > m { m = $7 + 0 } END { print m + 0 }' <<<"$lines")
+	largest=$(awk -F '\t' '$1 == "load" && $2 != "sum" && $7 + 0 > m { m = $7 + 0 } END { print m + 0 }' <<<"$lines")
+	sum=$(awk -F '\t' '$1 == "load" && $2 == "sum" { print $4 }' <<<"$lines")
+	read -r -a budget < <(awk -F '\t' '$1 == "budget" { print $3, $5, $7 }' <<<"$lines")
+	if [ "$writable" -le 0 ] || [ "$largest" -le 0 ] || [ "${sum:-0}" -le 0 ] || [ "${#budget[@]}" -ne 3 ]; then
 		fail "no figures read from the rule's output"
 	fi
-	refused 'nmbd with the writable limit one byte below its own' "$bin" "$((writable - 1))" "$BUDGET_LOAD" "$BUDGET_SUM"
-	refused 'nmbd with the segment limit one byte below its own' "$bin" "$largest" "$((largest - 1))" "$BUDGET_SUM"
-	refused 'nmbd with the sum limit one byte below its own' "$bin" "$BUDGET_WRITABLE" "$BUDGET_LOAD" "$((sum - 1))"
+	refused 'nmbd with the writable limit one byte below its own' "$bin" -max-writable "$((writable - 1))"
+	refused 'nmbd with the segment limit one byte below its own' "$bin" -max-writable "$largest" -max-load "$((largest - 1))"
+	refused 'nmbd with the sum limit one byte below its own' "$bin" -max-sum "$((sum - 1))"
 	echo 'plants: the program calling crypto/rand is refused for its writable segment, the plain one passes, nmbd is refused one byte below each of its figures'
 	{
-		printf 'router-%s\tload-writable\t%s\tbudget\t%s\n' "$ARCH_OPKG" "$writable" "$BUDGET_WRITABLE"
-		printf 'router-%s\tload-largest\t%s\tbudget\t%s\n' "$ARCH_OPKG" "$largest" "$BUDGET_LOAD"
-		printf 'router-%s\tload-sum\t%s\tbudget\t%s\n' "$ARCH_OPKG" "$sum" "$BUDGET_SUM"
+		printf 'router-%s\tload-writable\t%s\tbudget\t%s\n' "$ARCH_OPKG" "$writable" "${budget[0]}"
+		printf 'router-%s\tload-largest\t%s\tbudget\t%s\n' "$ARCH_OPKG" "$largest" "${budget[1]}"
+		printf 'router-%s\tload-sum\t%s\tbudget\t%s\n' "$ARCH_OPKG" "$sum" "${budget[2]}"
 	} >>"$OUT/router-sizes.tsv"
 	tail -n 3 -- "$OUT/router-sizes.tsv"
 }

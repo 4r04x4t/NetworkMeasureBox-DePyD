@@ -7,9 +7,11 @@
 #     a new package that reaches the router daemon is a new line there and needs a review;
 #   - of the module's own packages in it only the reviewed ones import unsafe or reflect, and
 #     none carries a go:linkname line (second check of RT-1043b1, finding 1).
-# Usage: tools/router/deps.sh (run from the repository root; the build target comes from the
-#        environment, as tools/router/build.sh exports it).   Exit: 0 as reviewed, 1 not.
+# Usage: tools/router/deps.sh (run from the repository root).   Exit: 0 as reviewed, 1 not.
 set -euo pipefail
+# The target of router:build, whatever the caller's environment says (RT-1043b2a, check m3:
+# with the PC's own target the lists would be the PC's, and a file of the mips build unseen).
+export GOOS=linux GOARCH=mips GOMIPS=softfloat CGO_ENABLED=0
 
 readonly FORBIDDEN_DEPS='^(net/http|crypto/tls|crypto/x509|net/http/.*)$'
 # The packages only the router build links, one per line (comments with #).
