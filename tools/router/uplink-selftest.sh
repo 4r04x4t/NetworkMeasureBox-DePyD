@@ -24,10 +24,22 @@ uplink_run() { unshare --map-auto --map-root-user chroot "$R" /bin/sh /test/upli
 # U-R08 to U-R11); prints one line per broken rule.
 render_rules() {
 	awk '
+		# has22: the dport of the line names 22 alone, in a set, or inside a range (20-30, { 1-100 })
+		function has22(line,   rest, items, n, i, a) {
+			if (!match(line, /dport (\{[^}]*\}|[0-9]+(-[0-9]+)?)/)) return 0
+			rest = substr(line, RSTART + 6, RLENGTH - 6)
+			gsub(/[{} ]/, "", rest)
+			n = split(rest, items, ",")
+			for (i = 1; i <= n; i++) {
+				if (split(items[i], a, "-") == 2) { if (a[1] + 0 <= 22 && a[2] + 0 >= 22) return 1 }
+				else if (items[i] + 0 == 22) return 1
+			}
+			return 0
+		}
 		/^\tchain [a-z_0-9]+ \{$/ { chain = $2; next }
 		/^\t\}$/ { chain = ""; next }
 		chain == "" { next }
-		/dport (\{[^}]*[ ,])?22[ ,}]/ { ssh++; if (chain != "input_wwan") print "TCP 22 is named in chain " chain }
+		has22($0) { ssh++; if (chain != "input_wwan") print "TCP 22 is named in chain " chain }
 		(chain == "input_mob" || chain == "input_wan") && /tcp/ { print "chain " chain " names TCP" }
 		/masquerade/ { print "chain " chain " masquerades" }
 		chain ~ /^forward/ && /accept/ && !(chain == "forward" && /ct state established,related accept/) { print "chain " chain " accepts" }
@@ -46,6 +58,21 @@ render_rules() {
 			if (!rejects["input_wwan"]) print "chain input_wwan does not end in its reject"
 			if (!rejects["input_mob"]) print "chain input_mob does not end in its reject"
 		}' "$1" | LC_ALL=C sort -u
+}
+
+# render_range_plants: the golden print with one ssh rule in chain input_mob that names 22 only
+# through a range or a set with a range; render_rules must name each (needs no rootfs)
+render_range_plants() {
+	local p out
+	for p in '20-30' '{ 1-100, 443 }' '{ 80, 21-23 }'; do
+		awk -v l="		tcp dport $p accept" '/^\tchain input_mob \{$/ { print; print l; next } { print }' "$UPLINK_GOLDEN" >"$T/range.nft"
+		out=$(render_rules "$T/range.nft")
+		case "$out" in
+		*'TCP 22 is named in chain input_mob'*) ;;
+		*) echo "FAIL plant-ssh-port-range: render_rules does not see 22 in dport $p: ${out:-nothing}"; return 1 ;;
+		esac
+	done
+	echo 'PASS plant-ssh-port-range (render_rules sees 22 in 20-30, { 1-100, 443 }, { 80, 21-23 })'
 }
 
 # matrix_of FILE: the matrix of a printed ruleset (fw-netns.sh); "cannot run" ends the self-test
@@ -79,6 +106,7 @@ uplink_real() {
 	out=$(render_rules "$f")
 	[ -z "$out" ] || { printf 'FAIL fw-render-rules: %s\n' "$out"; return 1; }
 	echo 'PASS fw-render-rules'
+	render_range_plants || return 1
 	matrix_of "$f"
 	if ! cmp -s -- "$T/matrix" "$UPLINK_MATRIX"; then
 		printf 'FAIL fw-netns-matrix: not tools/router/fw-netns.want: %s\n' "$(matrix_changes)"
