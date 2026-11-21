@@ -163,7 +163,7 @@ uvariant() { variant "uplink.$1" "$2" "$UPLINK"; }
 #   dropbear-interface, resolver-written, ntp-server-on, wpad-left-on: what must not be touched
 uplink_variants() {
 	local before_marker='/^# the marker goes into flash after all of the above$/i'
-	uvariant guard-removed '/^nmb_line "\$nmb_sys" "system\.nmb\.uplink=.1." && exit 0$/d'
+	uvariant guard-removed '/^nmb_line "\$nmb_sys" "system\.nmb\.uplink=.1." && { nmb_wpad_follow; exit 0; }$/d'
 	uvariant identity-gate-removed '/^nmb_line "\$nmb_sys" "system\.nmb\.identity=.1." && /,/^\tnmb_end .90-nmb-identity is not done/d'
 	uvariant lan-device-not-asked '/^nmb_name_ok "\$nmb_dev" || nmb_end /d'
 	uvariant no-log-line '/^\tlogger -t nmb-uplink /d'
