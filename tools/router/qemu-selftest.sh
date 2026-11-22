@@ -393,6 +393,7 @@ for st in gs daemon-start jail limits oom status respawn respawn-counts stop rss
 done
 expect daemon-all-passed 0 'qemu-system: all steps passed' cat "$tmp/d0.out"
 expect daemon-stable-60 0 'stable for 50 s' cat "$tmp/d0.out"
+# shellcheck disable=SC2016 # expanded by the inner bash
 expect daemon-gs-second-disk 0 'index=1,media=disk' \
 	env FAKE_ARGS_OUT="$tmp/dargs" bash -c '"$@" >/dev/null 2>&1; cat "$FAKE_ARGS_OUT"' _ \
 	env NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d1"
@@ -420,8 +421,10 @@ for c in hour-rc hour-leak hour-pid; do
 done
 # the init script's text rule (system:boot-order) on a planted loop and sleep
 printf '#!/bin/sh\nstart_service() {\n\twhile true; do sleep 1; done\n}\n' >"$tmp/init-loop"
+# shellcheck disable=SC2016 # expanded by the inner bash
 expect daemon-init-text-seen 1 'may hold up the boot' \
 	bash -c '. "$1"; init_text_ok "$2"' _ "$HERE/qemu-daemon.sh" "$tmp/init-loop"
+# shellcheck disable=SC2016 # expanded by the inner bash
 expect daemon-init-text-real-ok 0 '^$' \
 	bash -c '. "$1"; init_text_ok "$2"' _ "$HERE/qemu-daemon.sh" "$HERE/files/etc/init.d/nmbd"
 

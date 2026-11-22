@@ -19,6 +19,7 @@
 #   system:boot-order, system:log   as the brief's table says (rules at each function)
 #   system:hour          (--hour) 12 rounds of 5 minutes: every --status exit 0, one PID, VmRSS at the
 #                        end within 256 kB of the first figure
+set -euo pipefail
 readonly GS=/tmp/nmb-gs.sh
 readonly GS_DISK=/dev/sdb
 readonly WANT_OOM=500
