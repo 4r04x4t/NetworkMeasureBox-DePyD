@@ -232,9 +232,9 @@ func TestOpenPathIsOPath(t *testing.T) {
 	}
 }
 
-// onThread runs d.onFolderThread(fn) on a locked thread of its own and returns its error and
-// the thread's working folder after it (the thread ends with the goroutine).
-func onThread(t *testing.T, d *Dir, fn func() error) (err error, after string) {
+// onThread runs d.onFolderThread(fn) on a locked thread of its own and returns the thread's
+// working folder after it and the error (the thread ends with the goroutine).
+func onThread(t *testing.T, d *Dir, fn func() error) (after string, err error) {
 	t.Helper()
 	type res struct {
 		err   error
@@ -249,7 +249,7 @@ func onThread(t *testing.T, d *Dir, fn func() error) (err error, after string) {
 		got <- r
 	}()
 	r := <-got
-	return r.err, r.after
+	return r.after, r.err
 }
 
 // threadFake fails open for the paths in openFails, and fchdir into the first refuse ways out
@@ -277,8 +277,9 @@ func threadFake(d *Dir, openFails map[string]bool, refuse int) *Dir {
 // A working folder this user cannot search (FIX-statususers round 2): the call still works and
 // the thread ends in "/", not in the checked folder.
 func TestFolderThreadUnsearchableWorkingFolder(t *testing.T) {
+	tier.Need(t, tier.Unit)
 	if os.Geteuid() == 0 {
-		t.Skip("root searches every folder")
+		t.Skip("permission bits do not bind root")
 	}
 	f := newFixture(t)
 	writePlain(t, filepath.Join(f.path, "x"))
@@ -291,7 +292,7 @@ func TestFolderThreadUnsearchableWorkingFolder(t *testing.T) {
 	if e, err := f.dir.Lstat("x"); err != nil || e.Type != TypeFile {
 		t.Fatalf("Lstat from an unsearchable working folder: %+v, %v", e, err)
 	}
-	if err, after := onThread(t, f.dir, func() error { return nil }); err != nil || after != "/" {
+	if after, err := onThread(t, f.dir, func() error { return nil }); err != nil || after != "/" {
 		t.Fatalf("the thread: %v, ended in %q, want /", err, after)
 	}
 }
@@ -300,7 +301,7 @@ func TestFolderThreadUnsearchableWorkingFolder(t *testing.T) {
 func TestFolderThreadOldFolderUnopenable(t *testing.T) {
 	f := newFixture(t)
 	d := threadFake(f.dir, map[string]bool{".": true}, 0)
-	if err, after := onThread(t, d, func() error { return nil }); err != nil || after != "/" {
+	if after, err := onThread(t, d, func() error { return nil }); err != nil || after != "/" {
 		t.Fatalf("%v, ended in %q, want /", err, after)
 	}
 }
@@ -310,7 +311,7 @@ func TestFolderThreadNoWayOut(t *testing.T) {
 	f := newFixture(t)
 	d := threadFake(f.dir, map[string]bool{".": true, "/": true}, 0)
 	ran := false
-	err, after := onThread(t, d, func() error { ran = true; return nil })
+	after, err := onThread(t, d, func() error { ran = true; return nil })
 	if !isThreadError(err) || ran || after == f.path {
 		t.Fatalf("%v, fn ran %v, ended in %q", err, ran, after)
 	}
@@ -321,7 +322,7 @@ func TestFolderThreadOldFolderRefused(t *testing.T) {
 	f := newFixture(t)
 	cwd, _ := os.Getwd()
 	d := threadFake(f.dir, nil, 1)
-	if err, after := onThread(t, d, func() error { return nil }); err != nil || after != "/" {
+	if after, err := onThread(t, d, func() error { return nil }); err != nil || after != "/" {
 		t.Fatalf("%v, ended in %q, want / (it started in %s)", err, after, cwd)
 	}
 }
@@ -330,7 +331,7 @@ func TestFolderThreadOldFolderRefused(t *testing.T) {
 func TestFolderThreadStuckIsAnError(t *testing.T) {
 	f := newFixture(t)
 	d := threadFake(f.dir, nil, 2)
-	err, after := onThread(t, d, func() error { return nil })
+	after, err := onThread(t, d, func() error { return nil })
 	if !isThreadError(err) || after != f.path {
 		t.Fatalf("%v, ended in %q", err, after)
 	}
