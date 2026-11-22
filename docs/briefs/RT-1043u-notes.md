@@ -437,3 +437,13 @@ kill walk step: the read of wireless 91 makes now) and the two known data-stick 
 four 91 fixtures were not valid files (`printf %s` of `\t`), the plant expectations of `guard-removed` and
 `wpad-rule-not-asked`, and `leaks` ending the case script under pipefail when no other file had changed.
 Not run: the guest, a device, `gate.sh`, `build.sh`, the recipe self-test.
+
+### Round 2 after the check (F1 to F5)
+
+| Item | Fix | Fails before the fix |
+| :--- | :--- | :--- |
+| F1 | `render_rules`: whether a line may match TCP is decided from the protocol it matches (`tcp`, or `l4proto`/`ip protocol`/`ip6 nexthdr` whose value is tcp or 6, a set holding it, or a negation; no protocol named counts as any) | `plant-ssh-port-range`, now in input_mob, input_wwan and input_wan, with `meta l4proto { tcp, udp }`, `meta l4proto != udp`, `ip protocol { tcp, udp } th dport != 53`, `meta l4proto 6` added (15 kinds) |
+| F2 | (case only) | `needle-exported` also passes `FOO=x-foo-ZQZ`, which must be in no recorded environment |
+| F3 | `interrupted` decides by `put_phase`, set as each step returns (`batch`, `commit`, `stored`); only a signal that came while `uci commit` ran is told by the waiting changes | `interrupted-before-commit` and `interrupted-after-commit` each with TERM, INT and HUP; new `interrupted-during-commit` (the uci stub sends the signal during the commit, which is then done: the "stored" line). Plant `no-trap` fails all three |
+| F4 | netifd reads `disabled` through libuci's `uci_to_blob`. Its bool rule (`blob.c`, `uci_attr_to_blob`, github.com/openwrt/uci master, read 2026-11-22; the 22.03.7 rootfs's `libuci.so` holds the strings `true` and `false` and no `yes`/`on`): `1` and `true` are true, `0` and `false` false, any other word is dropped, so the option counts as missing (on). `nmb-wifi-state` now takes `'1'` and `'true'` as off. (The shell's `get_bool` of `/lib/functions.sh` also takes `on`/`yes`/`enabled`, but netifd does not use it for this option.) | `hook-follow-rule` fixtures `station-true`, `radio-true` (off), `station-yes`, `radio-on-word` (on); plants `lib-true-not-off`, `lib-yes-is-off` |
+| F5 | (cases only) | `status-reads-flash`: a section `nmb_uplink` of type `wifi-device` gives `radio: off` (plant `lib-type-not-checked`; the hook cannot show it, it writes a new station then); uplink case `runs-once-marker-rule-file-missing`: 91 without `/usr/libexec/nmb-wifi-state` switches wpad off over kept credentials (plant `wpad-open-without-rules`) |

@@ -134,7 +134,8 @@ are not taken for the state.
 The Wi-Fi hook `/etc/hotplug.d/ieee80211/20-nmb-wifi-sta` keeps the supplicant service's switch in line with
 the settings at every boot, and `91-nmb-uplink` does the same when a sysupgrade that keeps the settings
 runs it again: on when the station names an existing radio, neither of the two is switched off
-(`disabled '1'`), and the station has a network name and a passphrase; off otherwise. Both use the one rule
+(`disabled '1'` or `'true'`, the two words netifd reads as true; any other word it ignores), and the
+station has a network name and a passphrase; off otherwise. Both use the one rule
 file `/usr/libexec/nmb-wifi-state`. The hook also deletes, at every boot, every Wi-Fi interface section but
 the station that is not a station (the access point a radio found later comes with).
 

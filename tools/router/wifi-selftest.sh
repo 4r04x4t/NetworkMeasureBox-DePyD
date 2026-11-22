@@ -148,7 +148,7 @@ wifi_variants() {
 	wvariant lib.station-flag-ignored 's/! nmb_ws_off nmb_uplink \&\& //' "$l"
 	wvariant lib.radio-flag-ignored 's/ \&\& ! nmb_ws_off "\$nmb_ws_r"$//' "$l"
 	wvariant lib.true-not-off "s/ || nmb_ws_has \"wireless\.\$1\.disabled='true'\"\$//" "$l"
-	wvariant lib.yes-is-off "s/ || nmb_ws_has \"wireless\.\$1\.disabled='true'\"\$/\& || nmb_ws_has \"wireless.\$1.disabled='yes'\"/" "$l"
+	wvariant lib.yes-is-off "s/ || nmb_ws_has \"wireless\.\$1\.disabled='true'\"\$/& || nmb_ws_has \"wireless.\$1.disabled='yes'\"/" "$l"
 	wvariant lib.type-not-checked "s/^\tnmb_ws_has 'wireless\.nmb_uplink=wifi-iface' \&\& nmb_ws_radio \&\&\$/\tnmb_ws_radio \&\&/" "$l"
 	wvariant lib.name-not-asked 's/ \&\& nmb_ws_key wireless\.nmb_uplink\.ssid / /' "$l"
 	wvariant lib.key-not-asked 's/ \&\& nmb_ws_key wireless\.nmb_uplink\.key$//' "$l"
