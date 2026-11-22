@@ -644,3 +644,10 @@ Waiting: the rest of M, N, R, S, U, P.
 - Boot text catches the 8 forms that were missed.
 - The implementer found and fixed a flaw in its own render check: include files were read after the fact.
 - Runs: guard-selftest exit 0 (161 PASS); analyse and scan ok.
+
+### 2026-11-22 RT-1043u3 recheck of 0ce7f80: minors only (no blocker or major); micro-round 4 sent
+- The major is fixed: the include names br-lan only in every case tried, WAN 22 stays closed, and the include stays first against owner reorders.
+- Minors:
+  1. The documented limit must also name owner table- and ruleset-level includes that insert drops into fw4 input.
+  2. lan_dev_ok is name-based: lan on eth0.2 after renaming or deleting wan opens WAN 22 (needs the owner to put lan on the WAN port). It will refuse any device that a non-ACCEPT zone lists.
+  3. Boot text misses 6 forms plus firstboot and jffs2reset.
