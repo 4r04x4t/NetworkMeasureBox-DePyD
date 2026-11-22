@@ -127,7 +127,7 @@ EOF
 
 # fixture: everything as a converged image leaves it
 fixture() {
-	rm -rf /etc/config/wireless /etc/owner.nft /etc/dropbear /etc/nmb-guard /rom /var/run/nmb-guard /tmp/.uci "$LOG" /test/keys.elsewhere /test/kd
+	rm -rf /etc/config/wireless /etc/board.json /etc/owner.nft /etc/dropbear /etc/nmb-guard /rom /var/run/nmb-guard /tmp/.uci "$LOG" /test/keys.elsewhere /test/kd
 	net_good
 	fw_good
 	mkdir -p /rom/etc/config /rom/etc/dropbear
@@ -194,7 +194,7 @@ guard_case() {
 	[ "$got" = "$wanted" ] || { fail "$name" "repaired '$got', wanted '$wanted'"; return 0; }
 	"$check" || { fail "$name" "state after the run: $check"; return 0; }
 	[ "$(outside "$wanted")" = "$before" ] || { fail "$name" 'something outside the repair changed'; return 0; }
-	[ -z "$wanted" ] || [ "$(grep -c "^repaired " "$LOG" 2>/dev/null)" = "$(echo "$wanted" | wc -w)" ] ||
+	[ -z "$wanted" ] || [ "$(grep -cE "^(repaired|removed) " "$LOG" 2>/dev/null)" = "$(echo "$wanted" | wc -w)" ] ||
 		{ fail "$name" 'not one log line per repair'; return 0; }
 	before=$(snap)
 	sleep 1
@@ -280,74 +280,6 @@ c_lanfix() {
 	guard_case lanfix-mask-not-contiguous lanfix fix_default
 	fixture; uci -q delete network.lanfix; uci set network.lanfix=device; uci set network.lanfix.name=foo; uci commit network
 	guard_case lanfix-a-device-section lanfix k_was_device
-}
-
-c_ssh() {
-	fixture; uci -q delete firewall.nmb_lanssh; uci commit firewall
-	guard_case ssh-include-missing ssh ssh_ok
-	fixture; rm -rf /etc/nmb-guard
-	guard_case ssh-file-missing ssh ssh_ok
-	fixture; echo 'tcp dport 22 accept' >"$NFT"
-	guard_case ssh-file-other-rule ssh ssh_ok
-	fixture; chmod 0666 "$NFT"
-	guard_case ssh-file-mode ssh ssh_ok
-	fixture; uci set firewall.nmb_lanssh.enabled=0; uci commit firewall
-	guard_case ssh-include-disabled ssh ssh_ok
-	fixture; uci set firewall.nmb_lanssh.position=chain-append; uci commit firewall
-	guard_case ssh-include-moved ssh ssh_ok
-	fixture; uci set firewall.nmb_lanssh.chain=input_wan; uci commit firewall
-	guard_case ssh-include-other-chain ssh ssh_ok
-	fixture; uci set firewall.nmb_lanssh.path=/tmp/x.nft; uci commit firewall
-	guard_case ssh-include-other-path ssh ssh_ok
-	fixture; rm -rf /etc/nmb-guard; mkdir -p /test/kd; ln -s /test/kd /etc/nmb-guard
-	guard_case ssh-folder-a-link ssh ssh_ok
-	# the zones are the owner's: whatever they say, the guard writes nothing for them
-	fixture; uci set firewall.@zone[0].input=REJECT; uci commit firewall
-	guard_case ssh-lan-zone-reject-left-alone '' ssh_ok
-	fixture; uci set firewall.@zone[0].input=REJECT; uci -q delete firewall.nmb_lanssh; uci commit firewall
-	guard_case ssh-written-though-lan-zone-rejects ssh ssh_ok
-	# round 3: the rule names the LAN device only, also when lanfix is left on an uplink device
-	# because the repair of the network could not be committed
-	for d in eth0.2 wlan0 mob0; do
-		fixture; uci set network.lanfix.device="$d"; uci commit network
-		uci -q delete firewall.nmb_lanssh; uci commit firewall; rm -rf /etc/nmb-guard
-		touch /test/uci.nonetcommit
-		guard_case "ssh-names-br-lan-only:$d" ssh k_brlan_only
-		rm -f /test/uci.nonetcommit
-	done
-	# round 4: a LAN device that may be an uplink's gets neither lanfix nor the rule
-	fixture; uci set network.lan.device=eth0.2; uci commit network
-	guard_case ssh-lan-device-is-an-uplink-refused '' k_uplink_refused
-	fixture; uci rename network.wan=internet; uci set network.lan.device=eth0.2; uci commit network
-	guard_case ssh-lan-device-on-a-renamed-wan-refused '' k_uplink_refused
-	fixture; uci -q delete network.wan; uci set network.lan.device=eth0.2; uci commit network
-	guard_case ssh-lan-device-on-a-deleted-wan-refused '' k_uplink_refused
-	fixture; uci set network.lan.device=eth0.3; uci commit network
-	guard_case ssh-lan-device-a-bare-vlan-refused '' k_uplink_refused
-	fixture; uci add_list network.@device[0].ports=eth0.2; uci commit network
-	guard_case ssh-lan-bridge-with-an-uplink-port-refused '' k_uplink_refused
-	# an owner's include of the same place written before the guard's: the guard's is moved first
-	fixture; owner_include
-	guard_case ssh-include-moved-first ssh k_first
-}
-k_brlan_only() { ssh_ok && [ "$(cat "$NFT")" = "$NFT_LINE" ] && ! grep -qE 'eth0\.2|wlan0|mob0' "$NFT"; }
-k_uplink_refused() {
-	[ "$(cat "$NFT")" = "$NFT_LINE" ] && grep -q '^could not repair ssh$' "$LOG" && grep -q '^could not repair lanfix$' "$LOG" &&
-		[ "$(u network.lanfix.device)" = br-lan ]
-}
-k_first() { ssh_ok && [ "$(uci -q show firewall | sed -n 's/^firewall\.\([^.=]*\)=include$/\1/p' | head -n 1)" = nmb_lanssh ] && [ "$(u firewall.owner.path)" = /etc/owner.nft ]; }
-# owner_include: an include of the owner's in the guard's place, before the guard's, that drops ssh
-owner_include() {
-	echo 'tcp dport 22 drop' >/etc/owner.nft
-	uci batch <<'EOF'
-set firewall.owner=include
-set firewall.owner.type='nftables'
-set firewall.owner.path='/etc/owner.nft'
-set firewall.owner.position='chain-prepend'
-set firewall.owner.chain='input'
-reorder firewall.owner=0
-commit firewall
-EOF
 }
 
 # dropbear_has_rom: the first section is the image's
@@ -447,6 +379,7 @@ c_wireless() {
 
 k_net_same() { [ "$(md5sum </etc/config/network)" = "$net_sum" ]; }
 k_all() { fix_default && db_is_rom && key_ok && ssh_ok; }
+k_fix_nofw() { fix_default && grep -q '^could not repair ssh$' "$LOG"; }
 c_never_stops() {
 	fixture; printf 'config interface lan\n\toption device "br-lan\n' >/etc/config/network
 	net_sum=$(md5sum </etc/config/network)
@@ -463,6 +396,11 @@ c_never_stops() {
 		[ "$rc" = 0 ] && [ ! -e /etc/config/dropbear ] && grep -q '^could not repair dropbear$' "$LOG" &&
 			grep -q '^could not repair key$' "$LOG" && pass no-rom-ends-with-0 || fail no-rom-ends-with-0 "exit $rc"
 	fi
+	# round 5: lanfix never depends on the firewall being readable
+	fixture; rm /etc/config/firewall; uci -q delete network.lanfix; uci commit network
+	guard_case lanfix-restored-without-firewall lanfix k_fix_nofw
+	fixture; printf 'config zone\n\toption name "lan\n' >/etc/config/firewall; uci -q delete network.lanfix; uci commit network
+	guard_case lanfix-restored-with-a-broken-firewall lanfix k_fix_nofw
 	if want firewall-missing-ends-with-0; then
 		fixture; rm /etc/config/firewall
 		rc=$(run)
@@ -484,6 +422,8 @@ c_never_stops() {
 }
 
 : >"$RESULT"
+# shellcheck source=tools/router/guard-ssh-cases.sh
+. "${0%/*}/guard-ssh.sh"
 # shellcheck source=tools/router/guard-render-cases.sh
 . "${0%/*}/guard-render.sh"
 

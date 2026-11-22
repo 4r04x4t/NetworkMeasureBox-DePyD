@@ -26,7 +26,8 @@
 # asked of the network. Whatever happens, the script ends with 0: it must never stop the boot.
 # With no readable network configuration or no usable lan device the lanfix and ssh checks are
 # left out (nothing to repair against; no device is guessed). A LAN device that may be an uplink's
-# (lan_dev_ok) gets neither lanfix nor the rule: both are logged as not repaired.
+# (lan_dev_ok) gets neither lanfix nor the rule: both are logged as not repaired, and the guard's
+# own include section and file are removed if they are there (word ssh-removed).
 
 readonly G_RUN=/var/run/nmb-guard
 readonly G_ROM=/rom
@@ -161,10 +162,10 @@ refused_devs() {
 # lan_dev_ok DEV NET: DEV may carry lanfix and the ssh rule: it is not refused (refused_devs), and
 # it is a bridge of the network configuration none of whose ports is refused, counting the
 # devices of REJECT zones, or the LAN device of /etc/board.json; anything else (a VLAN or port
-# named by hand) is refused, as is an unreadable firewall configuration. The bridge itself is not
-# refused for being listed in a REJECT zone: overriding that is what the rule is for (B1)
+# named by hand) is refused. An unreadable firewall configuration leaves out the zone part only,
+# so lanfix never depends on it (round 5). The bridge itself is not refused for being listed in a
+# REJECT zone: overriding that is what the rule is for (B1)
 lan_dev_ok() {
-	uci -q show firewall >/dev/null || return 1
 	bad=$(refused_devs "$2")
 	! printf '%s\n' "$bad" | grep -qxF -- "$1" || return 1
 	if [ -f /etc/board.json ] && [ "$(jsonfilter -i /etc/board.json -e '@.network.lan.device' 2>/dev/null)" = "$1" ]; then
@@ -344,6 +345,24 @@ check_wireless() {
 	if chown 0:0 "$G_WIRELESS" && chmod 0600 "$G_WIRELESS"; then repaired wireless; else failed wireless; fi
 }
 
+# drop_ssh: the LAN device may be an uplink's: the guard's own rule must not stay on it (round 5);
+# the file first (fw4 skips an include whose file is missing), then the section
+drop_ssh() {
+	[ -e "$G_NFT" ] || [ -L "$G_NFT" ] || uci -q get firewall.nmb_lanssh >/dev/null || return 0
+	ok=1
+	rm -f "$G_NFT" || ok=0
+	if uci -q get firewall.nmb_lanssh >/dev/null; then
+		printf 'delete firewall.nmb_lanssh\ncommit firewall\n' | uci -q batch && committed firewall || ok=0
+	fi
+	if [ "$ok" = 1 ]; then
+		logger -t nmb-guard 'removed ssh rule: the LAN device may be an uplink device'
+		[ -S /dev/log ] || [ ! -c /dev/kmsg ] || echo 'nmb-guard: removed ssh rule: the LAN device may be an uplink device' >/dev/kmsg
+		mkdir -p "$G_RUN" && echo ssh-removed >>"$G_RUN/repaired"
+	else
+		failed ssh-removal
+	fi
+}
+
 main() {
 	if net=$(uci -q show network) && dev=$(val "$net" network.lan.device) && name_ok "$dev"; then
 		# lanfix and the ssh rule go on the LAN device only, never on an uplink's (round 4)
@@ -353,6 +372,7 @@ main() {
 		else
 			failed lanfix
 			failed ssh
+			drop_ssh
 		fi
 	fi
 	check_dropbear

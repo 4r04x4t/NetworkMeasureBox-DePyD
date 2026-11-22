@@ -720,3 +720,33 @@ A run before the correction of point 2 (the bridge refused for being listed in a
 matrices `lan-reject` and `wan-first`, as described above. The full `hotplug-selftest.sh` was not run
 again (only this package's files changed).
 
+### Round 5 (2026-11-22): the recheck of b8e6302, the last round
+
+- **A (regression fixed):** `lan_dev_ok` no longer needs a readable firewall configuration; without one it
+  leaves out the zone part only (the interface and `board.json` refusals stay). Cases
+  `lanfix-restored-without-firewall`, `lanfix-restored-with-a-broken-firewall`; plant `guard.fwgate`.
+- **B:** with a refused LAN device the guard removes its own include file and section (file first; word
+  `ssh-removed`, log line "removed ssh rule: the LAN device may be an uplink device"). Case
+  `ssh-stale-rule-removed` (the checker's repro: include there, `board.json` there, `eth0.2` added to the
+  bridge's ports, zone `lan` REJECT); every refused case now asks for the removal. Plant `guard.keepinclude`.
+- **board.json fixture:** `tools/router/guard-board.json`, the file the image's `board_detect` writes for
+  the TL-WR1043ND v1 (from the checker's run). Cases `board-lan-device-taken` (its LAN device `eth0.1`, no
+  bridge: the early return), `board-network-wan-refused` and `board-switch-wan-refused` (each with only one
+  of the two `jsonfilter` paths naming `eth0.2`; the device is otherwise a bridge no other rule refuses).
+  Plants `guard.boardlan`, `guard.boardnet`, `guard.boardswitch` (a wrong path each).
+- **C:** the accepted limits are in brief 4.7. Boot text also: `until false`, `until :`, `for ... in
+  $(seq ...)`, `mtd erase|write|jffs2write|unlock`, with plants.
+- `guard-cases.sh` gave its ssh cases to `guard-ssh-cases.sh` (sourced; both under 500 lines).
+
+#### Where round 5 ran (PC, user namespace + chroot into the 22.03.7 rootfs copy; no guest, no device)
+
+| Command | Result |
+| :--- | :--- |
+| `tools/router/guard-selftest.sh --rootfs <rootfs>` (`setsid`) | exit 0 after 4568 s, 197 PASS (42 text plants, 32 case plants, 5 render plants, 8 render matrices) |
+| `tools/analyse.sh cleancode scriptrules shellcheck` | all ok |
+| `tools/scan.sh tree` | ok |
+
+A first run failed the eight refused cases only on the count of log lines (the removal line was not
+counted as a change); `guard_case` now counts `repaired` and `removed` lines. The full
+`hotplug-selftest.sh` was not run again (only this package's files changed).
+

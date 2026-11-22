@@ -229,9 +229,9 @@ boot_text() {
 	local d=$1 f rel s
 	local pre='(^|[;&|({`]|\$\(|then|do|else|exec|busybox|command|env|xargs|nohup|setsid|nice|eval|-c|timeout([[:space:]]+(-[A-Za-z-]+|[A-Z]+|[0-9.]+[smhd]?))+)[[:space:]]*["'"'"']?((/usr)?/s?bin/)?'
 	local end='(["'"'"'[:space:];&|)`]|$)'
-	local hard="${pre}(reboot|poweroff|halt|reload_config)${end}|[\"']?/etc/init\\.d/(network|netifd)[\"']?${end}|ubus[[:space:]]+call[[:space:]]+network[[:space:]]+(restart|reload)|${pre}service[[:space:]]+(network|netifd)${end}|${pre}kill([[:space:]]+-[A-Za-z0-9]+)*[[:space:]]+-?1([^0-9]|$)|/proc/sysrq-trigger|${pre}(killall|pkill|firstboot|jffs2reset|eval)${end}"
+	local hard="${pre}(reboot|poweroff|halt|reload_config)${end}|[\"']?/etc/init\\.d/(network|netifd)[\"']?${end}|ubus[[:space:]]+call[[:space:]]+network[[:space:]]+(restart|reload)|${pre}service[[:space:]]+(network|netifd)${end}|${pre}kill([[:space:]]+-[A-Za-z0-9]+)*[[:space:]]+-?1([^0-9]|$)|/proc/sysrq-trigger|${pre}(killall|pkill|firstboot|jffs2reset|eval)${end}|${pre}mtd([[:space:]]+-[A-Za-z]+)*[[:space:]]+(erase|write|jffs2write|unlock)${end}"
 	local boot="${pre}(wget|uclient-fetch|curl|nc|ping|ping6|nslookup|ifup|ifdown|wifi|ubus)${end}"
-	local wait="${pre}(sleep|usleep|wait)${end}|${pre}read([[:space:]]+-[A-Za-z]+)*[[:space:]]+-[A-Za-z]*t|while[[:space:]]+(:|true)[[:space:]]*(;|$)"
+	local wait="${pre}(sleep|usleep|wait)${end}|${pre}read([[:space:]]+-[A-Za-z]+)*[[:space:]]+-[A-Za-z]*t|while[[:space:]]+(:|true)[[:space:]]*(;|$)|until[[:space:]]+(:|false)[[:space:]]*(;|$)|for[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]+in[[:space:]]+(\\$\\(|\`)[[:space:]]*seq[[:space:]]"
 	# a command held in a variable: after a separator, or at a line start with an argument (a line
 	# that only names a variable is a line of a text, as in the uci batches)
 	local v='(\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\}|"\$[A-Za-z_][A-Za-z0-9_]*"|"\$\{[A-Za-z_][A-Za-z0-9_]*\}")'
@@ -321,6 +321,12 @@ pc_cases() {
 	text_plant bare-wait etc/init.d/nmb-guard '	wait' || bad=1
 	text_plant firstboot usr/libexec/nmb-ssh-guard 'firstboot -y' || bad=1
 	text_plant jffs2reset etc/hotplug.d/ieee80211/20-nmb-wifi-sta 'jffs2reset -y' || bad=1
+	# round 5
+	text_plant until-false usr/libexec/nmb-ssh-guard 'until false; do :; done' || bad=1
+	text_plant until-colon etc/hotplug.d/net/50-nmb-mob 'until :; do x=1; done' || bad=1
+	text_plant for-seq etc/init.d/nmb-guard '	for i in $(seq 1 100000); do :; done' || bad=1
+	text_plant mtd-erase usr/libexec/nmb-ssh-guard 'mtd erase rootfs_data' || bad=1
+	text_plant mtd-write etc/uci-defaults/91-nmb-uplink 'mtd -r write /tmp/x firmware' || bad=1
 	for s in 10 19 50; do
 		rm -rf -- "$p"
 		cp -a -- "$FILES" "$p"
@@ -351,6 +357,8 @@ stubs
 cp -- "$HERE/mob-cases.sh" "$R/test/mob.sh"
 cp -- "$HERE/guard-cases.sh" "$R/test/guard.sh"
 cp -- "$HERE/guard-render-cases.sh" "$R/test/guard-render.sh"
+cp -- "$HERE/guard-ssh-cases.sh" "$R/test/guard-ssh.sh"
+cp -- "$HERE/guard-board.json" "$R/test/board.json"
 cp -- "$HOOK" "$R/test/mob.orig"
 cp -- "$GUARD" "$R/test/guard.orig"
 cp -- "$FILES/etc/config/dropbear" "$R/test/dropbear.orig"
@@ -377,6 +385,12 @@ plant guard.fixdev "$GUARD" 's/^\t\t\tcheck_ssh "\$dev"$/\t\t\tcheck_ssh "$(val 
 plant guard.anylandev "$GUARD" 's/^lan_dev_ok() {$/lan_dev_ok() { return 0; }\nlan_dev_ok_unused() {/'
 # round 4: the bridge refused for being listed in a REJECT zone (which undoes B1)
 plant guard.zonebridge "$GUARD" 's/^\tbad=\$(refused_devs "\$2")$/\tbad=$(refused_devs "$2" zones)/'
+# round 5: the stale include kept; the firewall gate on lanfix put back; wrong board.json paths
+plant guard.keepinclude "$GUARD" 's/^\t\t\tdrop_ssh$/\t\t\t:/'
+plant guard.fwgate "$GUARD" 's/^lan_dev_ok() {$/&\n\tuci -q show firewall >\/dev\/null || return 1/'
+plant guard.boardswitch "$GUARD" 's/roles\[@\.role="wan"\]\.device/roles[@.role="wan"].dev/'
+plant guard.boardlan "$GUARD" "s/-e '@\.network\.lan\.device'/-e '@.network.lan.dev'/"
+plant guard.boardnet "$GUARD" "s/-e '@\.network\.wan\.device'/-e '@.network.wan.dev'/"
 # round 4: the check of 0ce7f80, by interface names only
 plant guard.oldlandev "$GUARD" 's/^lan_dev_ok() {$/lan_dev_ok() { case "$1" in wlan0 | mob0) return 1 ;; esac; for i in wan wan6 wwan wwan6 mob mob6; do [ "$(val "$2" "network.$i.device")" != "$1" ] || return 1; done; }\nlan_dev_ok_unused() {/'
 plant guard.noreorder "$GUARD" 's/^first_include() {$/first_include() { echo nmb_lanssh; }\nfirst_include_unused() {/;s/^}reorder firewall.nmb_lanssh=0"$/}set firewall.nmb_lanssh.chain='"'"'input'"'"'"/'
@@ -419,6 +433,11 @@ planted guard guard.wtouch 'all-good-writes-nothing wireless-good-not-touched wi
 planted guard guard.fixdev 'all-good-writes-nothing ssh-names-br-lan-only:eth0.2 ssh-names-br-lan-only:wlan0 ssh-names-br-lan-only:mob0' 'ssh-names-br-lan-only ssh-names-br-lan-only ssh-names-br-lan-only' || rc=1
 planted guard guard.anylandev 'all-good-writes-nothing ssh-lan-device-is-an-uplink-refused ssh-lan-device-on-a-renamed-wan-refused ssh-lan-device-on-a-deleted-wan-refused ssh-lan-device-a-bare-vlan-refused ssh-lan-bridge-with-an-uplink-port-refused' 'ssh-lan-bridge-with-an-uplink-port-refused ssh-lan-device-a-bare-vlan-refused ssh-lan-device-is-an-uplink-refused ssh-lan-device-on-a-deleted-wan-refused ssh-lan-device-on-a-renamed-wan-refused' || rc=1
 planted guard guard.zonebridge 'all-good-writes-nothing ssh-written-though-lan-zone-rejects ssh-include-missing' 'ssh-written-though-lan-zone-rejects' || rc=1
+planted guard guard.keepinclude 'all-good-writes-nothing ssh-lan-device-is-an-uplink-refused ssh-stale-rule-removed board-network-wan-refused' 'board-network-wan-refused ssh-lan-device-is-an-uplink-refused ssh-stale-rule-removed' || rc=1
+planted guard guard.fwgate 'all-good-writes-nothing lanfix-restored-without-firewall lanfix-restored-with-a-broken-firewall' 'lanfix-restored-with-a-broken-firewall lanfix-restored-without-firewall' || rc=1
+planted guard guard.boardswitch 'all-good-writes-nothing board-switch-wan-refused board-network-wan-refused' 'board-switch-wan-refused' || rc=1
+planted guard guard.boardnet 'all-good-writes-nothing board-switch-wan-refused board-network-wan-refused' 'board-network-wan-refused' || rc=1
+planted guard guard.boardlan 'all-good-writes-nothing board-lan-device-taken' 'board-lan-device-taken' || rc=1
 planted guard guard.oldlandev 'all-good-writes-nothing ssh-lan-device-is-an-uplink-refused ssh-lan-device-on-a-renamed-wan-refused ssh-lan-device-on-a-deleted-wan-refused ssh-lan-device-a-bare-vlan-refused ssh-lan-bridge-with-an-uplink-port-refused' 'ssh-lan-bridge-with-an-uplink-port-refused ssh-lan-device-a-bare-vlan-refused ssh-lan-device-on-a-deleted-wan-refused ssh-lan-device-on-a-renamed-wan-refused' || rc=1
 planted guard guard.noreorder 'all-good-writes-nothing ssh-include-moved-first' 'ssh-include-moved-first' || rc=1
 plant_renders || rc=1
