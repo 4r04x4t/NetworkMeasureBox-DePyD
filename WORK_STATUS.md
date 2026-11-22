@@ -680,3 +680,10 @@ Waiting: the rest of M, N, R, S, U, P.
 - The recheck PASSed: F1 and F2 closed, every plant caught (narrow, narrowsync, nov6, wanonly, noguard). The crashloop wait is sound.
 - Observation, queued as a minor: an `iifname != "br-*"` wildcard plant passes; a br-wan or br-guest cable in the netns matrix would catch it.
 - u3 (0ce7f80+) merges cleanly on top. The int/2 gate waits for u3 micro-round 4.
+
+### 2026-11-22 RT-1043u3 micro-round 4 done (b8e6302); narrow recheck started
+- The docs limit is extended to owner `insert rule ... drop` includes.
+- lan_dev_ok is device-based, using board.json for the WAN and LAN devices, and also gates lanfix.
+- Orchestrator ruling: I accept the deviation that a non-ACCEPT zone listing the LAN bridge itself does not refuse it (refusing it would reopen B1); zone listings count only for the bridge's ports.
+- Boot text catches the remaining forms plus firstboot and jffs2reset.
+- guard-selftest exit 0 (181 PASS); analyse and scan ok.
