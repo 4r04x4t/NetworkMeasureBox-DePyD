@@ -744,3 +744,8 @@ Waiting: the rest of M, N, R, S, U, P.
 - C written into brief 4.7.
 - Boot text: until, for-seq and mtd forms caught.
 - guard-selftest exit 0 (197 PASS); analyse and scan ok.
+
+### 2026-11-23 RT-1043b6 accepted (a684ee3), merged into int/2
+- The recheck PASSed: alias-args, double-put, early-put and the old cap now each fail internal/ipc alone, plain and -race. The adopted tests are as strong as the checker's.
+- To note: qemu-selftest system-limits-ok failed once under load 4 through the fake system:fw step and passed on rerun. Queued as a flake to watch.
+- Wording quibble ("would" should be "could") left for a docs pass.
