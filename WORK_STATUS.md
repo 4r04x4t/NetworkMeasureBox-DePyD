@@ -749,3 +749,6 @@ Waiting: the rest of M, N, R, S, U, P.
 - The recheck PASSed: alias-args, double-put, early-put and the old cap now each fail internal/ipc alone, plain and -race. The adopted tests are as strong as the checker's.
 - To note: qemu-selftest system-limits-ok failed once under load 4 through the fake system:fw step and passed on rerun. Queued as a flake to watch.
 - Wording quibble ("would" should be "could") left for a docs pass.
+- CORRECTION to the entry above: the merge of pkg/RT-1043b6 into int/2 was NOT complete when that line was written. It stopped on a conflict in tools/router/qemu-daemon.sh: b5 added fw_place and fw_include, b6 added max_rows and step_status_hour.
+- Resolved by keeping both. The merged file was 532 lines (cleancode limit 500), so b6's status-hour constants and functions moved into a new sourced file, tools/router/qemu-shour.sh (strict mode, sourced by qemu-daemon.sh).
+- bash -n and shellcheck -x ok. qemu-selftest and analyse are running on the uncommitted merge; the merge commit waits for them.
