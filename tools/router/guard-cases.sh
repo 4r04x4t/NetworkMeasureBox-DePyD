@@ -304,6 +304,8 @@ c_ssh() {
 	# the zones are the owner's: whatever they say, the guard writes nothing for them
 	fixture; uci set firewall.@zone[0].input=REJECT; uci commit firewall
 	guard_case ssh-lan-zone-reject-left-alone '' ssh_ok
+	fixture; uci set firewall.@zone[0].input=REJECT; uci -q delete firewall.nmb_lanssh; uci commit firewall
+	guard_case ssh-written-though-lan-zone-rejects ssh ssh_ok
 	# round 3: the rule names the LAN device only, also when lanfix is left on an uplink device
 	# because the repair of the network could not be committed
 	for d in eth0.2 wlan0 mob0; do
@@ -313,14 +315,26 @@ c_ssh() {
 		guard_case "ssh-names-br-lan-only:$d" ssh k_brlan_only
 		rm -f /test/uci.nonetcommit
 	done
+	# round 4: a LAN device that may be an uplink's gets neither lanfix nor the rule
 	fixture; uci set network.lan.device=eth0.2; uci commit network
-	guard_case ssh-lan-device-is-an-uplink-refused lanfix k_uplink_refused
+	guard_case ssh-lan-device-is-an-uplink-refused '' k_uplink_refused
+	fixture; uci rename network.wan=internet; uci set network.lan.device=eth0.2; uci commit network
+	guard_case ssh-lan-device-on-a-renamed-wan-refused '' k_uplink_refused
+	fixture; uci -q delete network.wan; uci set network.lan.device=eth0.2; uci commit network
+	guard_case ssh-lan-device-on-a-deleted-wan-refused '' k_uplink_refused
+	fixture; uci set network.lan.device=eth0.3; uci commit network
+	guard_case ssh-lan-device-a-bare-vlan-refused '' k_uplink_refused
+	fixture; uci add_list network.@device[0].ports=eth0.2; uci commit network
+	guard_case ssh-lan-bridge-with-an-uplink-port-refused '' k_uplink_refused
 	# an owner's include of the same place written before the guard's: the guard's is moved first
 	fixture; owner_include
 	guard_case ssh-include-moved-first ssh k_first
 }
 k_brlan_only() { ssh_ok && [ "$(cat "$NFT")" = "$NFT_LINE" ] && ! grep -qE 'eth0\.2|wlan0|mob0' "$NFT"; }
-k_uplink_refused() { [ "$(cat "$NFT")" = "$NFT_LINE" ] && grep -q '^could not repair ssh$' "$LOG"; }
+k_uplink_refused() {
+	[ "$(cat "$NFT")" = "$NFT_LINE" ] && grep -q '^could not repair ssh$' "$LOG" && grep -q '^could not repair lanfix$' "$LOG" &&
+		[ "$(u network.lanfix.device)" = br-lan ]
+}
 k_first() { ssh_ok && [ "$(uci -q show firewall | sed -n 's/^firewall\.\([^.=]*\)=include$/\1/p' | head -n 1)" = nmb_lanssh ] && [ "$(u firewall.owner.path)" = /etc/owner.nft ]; }
 # owner_include: an include of the owner's in the guard's place, before the guard's, that drops ssh
 owner_include() {

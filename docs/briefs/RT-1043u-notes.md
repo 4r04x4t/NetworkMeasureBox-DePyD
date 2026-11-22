@@ -679,3 +679,44 @@ The full `hotplug-selftest.sh` was not run again: round 3 changed only this pack
 `guard-cases.sh`, `guard-render-cases.sh`, `guard-selftest.sh`) and the brief and notes; the earlier run
 before the fix of the render inlining (2422 s) failed only in `plant-guard.fixdev-render-lanfix-on-wan`.
 
+### Round 4 (2026-11-22): the recheck of 0ce7f80
+
+The major of round 3 confirmed fixed; three minors:
+
+1. **Limit in brief 4.7** now also names an owner's include (`table-append`, `ruleset-append`, or any) that
+   inserts a rule at the top of fw4's input chain; the guard does not read the owner's nftables text.
+2. **The LAN device check** (`lan_dev_ok`) no longer compares interface names. A device is refused when it
+   is `wlan0` or `mob0`, the device of any interface but `lan`, `lan6`, `lanfix` and `loopback`, or the
+   WAN device or WAN switch VLAN device of `/etc/board.json` (`jsonfilter`, when the file is there). The
+   device must also be a bridge of the network configuration none of whose ports is refused, where a
+   device a zone with `input` other than `ACCEPT` lists (case-insensitive; the uplink zones list theirs,
+   U-R10) also counts as refused, or `board.json`'s LAN device. **Not done as asked:** refusing the bridge
+   itself when a REJECT zone lists it. The first run did that and failed the render matrices `lan-reject`
+   and `wan-first` (no rule, TCP 22 closed on `br-lan`): a REJECT zone listing the LAN bridge is the very
+   state of B1 the rule exists to override. Case `ssh-written-though-lan-zone-rejects`, plant
+   `guard.zonebridge` (the bridge refused by zone) fail it. So `eth0.3`, a VLAN named by hand, is refused without any switch
+   configuration to read. The same check now gates `lanfix`: with a refused device neither 192.168.243.1
+   nor the rule is written, and both are logged. Cases `ssh-lan-device-is-an-uplink-refused`,
+   `-on-a-renamed-wan-refused`, `-on-a-deleted-wan-refused`, `-a-bare-vlan-refused`,
+   `ssh-lan-bridge-with-an-uplink-port-refused`; render `lan-on-renamed-wan` (WAN 22 closed); plants
+   `guard.anylandev` and `guard.oldlandev` (the check of 0ce7f80; its render opens WAN port 22).
+   Not read: the switch configuration itself (`switch_vlan` sections); a VLAN of the WAN port is refused
+   because it is no bridge, not because its port is known.
+3. **Boot text:** also `timeout` with options, `eval`, a command held in a variable (after a separator, or
+   at a line start with an argument; a line that only names a variable is a line of a text, as in the
+   uci batches), `killall`, `pkill`, `while :` and `while true`, `wait`, `firstboot`, `jffs2reset`. Text
+   plants for each. One line of the guard's own awk (`|| $i > 255`) read as a command in a variable and was
+   written `|| 0 + $i > 255`.
+
+#### Where round 4 ran (PC, user namespace + chroot into the 22.03.7 rootfs copy; no guest, no device)
+
+| Command | Result |
+| :--- | :--- |
+| `tools/router/guard-selftest.sh --rootfs <rootfs>` (`setsid`) | exit 0 after 3096 s, 181 PASS: 8 render matrices (round 3's 7 and `lan-on-renamed-wan`), 37 text plants, 27 case plants, 5 render plants (nossh x2, fixdev, oldlandev, noreorder) |
+| `tools/analyse.sh cleancode scriptrules shellcheck` | all ok |
+| `tools/scan.sh tree` | ok |
+
+A run before the correction of point 2 (the bridge refused for being listed in a REJECT zone) failed the
+matrices `lan-reject` and `wan-first`, as described above. The full `hotplug-selftest.sh` was not run
+again (only this package's files changed).
+

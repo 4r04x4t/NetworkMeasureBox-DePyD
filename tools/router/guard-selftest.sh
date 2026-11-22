@@ -29,7 +29,7 @@ readonly ROOTFS HERE
 readonly FILES="$HERE/image-files"
 readonly HOOK="$FILES/etc/hotplug.d/net/50-nmb-mob"
 readonly GUARD="$FILES/usr/libexec/nmb-ssh-guard"
-readonly RENDERS=(base lan-reject wan-first lan-disabled lan-lowercase lanfix-on-wan owner-drop-first)
+readonly RENDERS=(base lan-reject wan-first lan-disabled lan-lowercase lanfix-on-wan owner-drop-first lan-on-renamed-wan)
 [ -x "$ROOTFS/bin/busybox" ] && [ -x "$ROOTFS/sbin/uci" ] || { echo "$ROOTFS is not the 22.03.7 rootfs" >&2; exit 2; }
 unshare --map-auto --map-root-user true 2>/dev/null || { echo 'unshare --map-auto (subuid range) is needed' >&2; exit 2; }
 
@@ -197,6 +197,14 @@ plant_renders() {
 		echo "FAIL plant-guard.fixdev-render-lanfix-on-wan: the matrix did not see the WAN port open: ${out:-all held}"
 		return 1
 	fi
+	in_root /bin/sh /test/guard.sh /test/guard.oldlandev render-lan-on-renamed-wan >/dev/null || true
+	out=$(ssh_matrix lan-on-renamed-wan)
+	if printf '%s\n' "$out" | grep -q '^in eth0\.2 tcp/22 from .*: open$'; then
+		echo 'PASS plant-guard.oldlandev-render-lan-on-renamed-wan (WAN port 22 open with the check by interface names)'
+	else
+		echo "FAIL plant-guard.oldlandev-render-lan-on-renamed-wan: the matrix did not see the WAN port open: ${out:-all held}"
+		return 1
+	fi
 	in_root /bin/sh /test/guard.sh /test/guard.noreorder render-owner-drop-first >/dev/null || true
 	out=$(ssh_matrix owner-drop-first)
 	if printf '%s\n' "$out" | grep -q '^in br-lan tcp/22 from .*: closed$'; then
@@ -219,17 +227,22 @@ plant_renders() {
 #                                  bounded fsck and mount waits, the hook's grace second, RT-1043a3)
 boot_text() {
 	local d=$1 f rel s
-	local pre='(^|[;&|({`]|\$\(|then|do|else|exec|busybox|command|env|xargs|nohup|setsid|nice|-c|timeout[[:space:]]+[0-9.]+[smhd]?)[[:space:]]*["'"'"']?((/usr)?/s?bin/)?'
+	local pre='(^|[;&|({`]|\$\(|then|do|else|exec|busybox|command|env|xargs|nohup|setsid|nice|eval|-c|timeout([[:space:]]+(-[A-Za-z-]+|[A-Z]+|[0-9.]+[smhd]?))+)[[:space:]]*["'"'"']?((/usr)?/s?bin/)?'
 	local end='(["'"'"'[:space:];&|)`]|$)'
-	local hard="${pre}(reboot|poweroff|halt|reload_config)${end}|[\"']?/etc/init\\.d/(network|netifd)[\"']?${end}|ubus[[:space:]]+call[[:space:]]+network[[:space:]]+(restart|reload)|${pre}service[[:space:]]+(network|netifd)${end}|${pre}kill([[:space:]]+-[A-Za-z0-9]+)*[[:space:]]+-?1([^0-9]|$)|/proc/sysrq-trigger"
+	local hard="${pre}(reboot|poweroff|halt|reload_config)${end}|[\"']?/etc/init\\.d/(network|netifd)[\"']?${end}|ubus[[:space:]]+call[[:space:]]+network[[:space:]]+(restart|reload)|${pre}service[[:space:]]+(network|netifd)${end}|${pre}kill([[:space:]]+-[A-Za-z0-9]+)*[[:space:]]+-?1([^0-9]|$)|/proc/sysrq-trigger|${pre}(killall|pkill|firstboot|jffs2reset|eval)${end}"
 	local boot="${pre}(wget|uclient-fetch|curl|nc|ping|ping6|nslookup|ifup|ifdown|wifi|ubus)${end}"
-	local wait="${pre}(sleep|usleep)${end}|${pre}read([[:space:]]+-[A-Za-z]+)*[[:space:]]+-[A-Za-z]*t"
+	local wait="${pre}(sleep|usleep|wait)${end}|${pre}read([[:space:]]+-[A-Za-z]+)*[[:space:]]+-[A-Za-z]*t|while[[:space:]]+(:|true)[[:space:]]*(;|$)"
+	# a command held in a variable: after a separator, or at a line start with an argument (a line
+	# that only names a variable is a line of a text, as in the uci batches)
+	local v='(\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\}|"\$[A-Za-z_][A-Za-z0-9_]*"|"\$\{[A-Za-z_][A-Za-z0-9_]*\}")'
+	local varcmd="(;|&&|\|\||\||then|do|else|\$\(|\`)[[:space:]]*${v}([[:space:]]|;|$)|^[[:space:]]*${v}[[:space:]]+[^[:space:]]"
 	for f in "$d"/etc/init.d/* "$d"/etc/uci-defaults/* "$d"/etc/hotplug.d/*/* "$d"/usr/libexec/* "$d"/usr/sbin/*; do
 		[ -f "$f" ] || continue
 		rel=${f#"$d"/}
 		grep -nHE -- "$hard" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 		[ "$rel" != usr/sbin/nmb-wifi ] || continue
 		grep -nHE -- "$boot" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
+		grep -nHE -- "$varcmd" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 		case "$rel" in usr/libexec/nmb-data-worker | etc/hotplug.d/block/50-nmb-data) continue ;; esac
 		grep -nHE -- "$wait" "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 	done
@@ -297,6 +310,17 @@ pc_cases() {
 	text_plant sysrq-reboot etc/uci-defaults/91-nmb-uplink 'echo b >/proc/sysrq-trigger' || bad=1
 	text_plant timeout-sleep etc/init.d/nmb-guard '	timeout 5 sleep 9' || bad=1
 	text_plant read-timeout etc/hotplug.d/net/50-nmb-mob 'read -t 30 x' || bad=1
+	# round 4
+	text_plant timeout-options etc/init.d/nmb-guard '	timeout -s KILL 5 sleep 9' || bad=1
+	text_plant eval-reboot usr/libexec/nmb-ssh-guard 'eval reboot' || bad=1
+	text_plant eval-anything etc/hotplug.d/net/50-nmb-mob 'eval "$x"' || bad=1
+	text_plant var-command usr/libexec/nmb-ssh-guard 'r=reboot; $r' || bad=1
+	text_plant var-command-line-start etc/uci-defaults/91-nmb-uplink '"$cmd" now' || bad=1
+	text_plant killall-procd etc/hotplug.d/net/50-nmb-mob 'killall procd' || bad=1
+	text_plant busy-loop usr/libexec/nmb-ssh-guard 'while :; do :; done' || bad=1
+	text_plant bare-wait etc/init.d/nmb-guard '	wait' || bad=1
+	text_plant firstboot usr/libexec/nmb-ssh-guard 'firstboot -y' || bad=1
+	text_plant jffs2reset etc/hotplug.d/ieee80211/20-nmb-wifi-sta 'jffs2reset -y' || bad=1
 	for s in 10 19 50; do
 		rm -rf -- "$p"
 		cp -a -- "$FILES" "$p"
@@ -334,8 +358,8 @@ cp -- "$HERE/mob-a33.plant" "$R/test/mob.a33"
 plant mob.nodriver "$HOOK" '/^case "\${drv##\*\/}" in$/,/^esac$/d'
 plant mob.noname "$HOOK" "s/^'' | mob0 | \*\[!A-Za-z0-9_.-\]\*) exit 0 ;;$/'' | mob0) exit 0 ;;/"
 plant mob.nolen "$HOOK" '/^\[ "\${#INTERFACE}" -le 15 \] || exit 0$/d'
-plant guard.nolanfix "$GUARD" 's/^\t\tcheck_lanfix "\$net" "\$dev"$/\t\t:/'
-plant guard.nossh "$GUARD" 's/^\t\tif lan_dev_ok "\$dev" "\$net"; then check_ssh "\$dev"; else failed ssh; fi$/\t\t:/'
+plant guard.nolanfix "$GUARD" 's/^\t\t\tcheck_lanfix "\$net" "\$dev"$/\t\t\t:/'
+plant guard.nossh "$GUARD" 's/^\t\t\tcheck_ssh "\$dev"$/\t\t\t:/'
 plant guard.nodropbear "$GUARD" 's/^\tcheck_dropbear$/\t:/'
 plant guard.nokey "$GUARD" 's/^\tcheck_key$/\t:/'
 plant guard.nowireless "$GUARD" 's/^\tcheck_wireless$/\t:/'
@@ -349,8 +373,12 @@ plant guard.keydirlink "$GUARD" 's/^\tif \[ -L "\$G_KEYDIR" \] || .*; then$/\tif
 plant guard.wfollow "$GUARD" 's/^\tif \[ -L "\$G_WIRELESS" \] || \[ ! -f "\$G_WIRELESS" \]; then$/\tif false; then/'
 # round 3: the rule names lanfix's device again (as in 18fdff2), the uplink check gone, the guard's
 # include left where it is
-plant guard.fixdev "$GUARD" 's/^\t\tif lan_dev_ok "\$dev" "\$net"; then check_ssh "\$dev"; else failed ssh; fi$/\t\tcheck_ssh "$(val "$(uci -q show network)" network.lanfix.device)"/'
+plant guard.fixdev "$GUARD" 's/^\t\t\tcheck_ssh "\$dev"$/\t\t\tcheck_ssh "$(val "$(uci -q show network)" network.lanfix.device)"/'
 plant guard.anylandev "$GUARD" 's/^lan_dev_ok() {$/lan_dev_ok() { return 0; }\nlan_dev_ok_unused() {/'
+# round 4: the bridge refused for being listed in a REJECT zone (which undoes B1)
+plant guard.zonebridge "$GUARD" 's/^\tbad=\$(refused_devs "\$2")$/\tbad=$(refused_devs "$2" zones)/'
+# round 4: the check of 0ce7f80, by interface names only
+plant guard.oldlandev "$GUARD" 's/^lan_dev_ok() {$/lan_dev_ok() { case "$1" in wlan0 | mob0) return 1 ;; esac; for i in wan wan6 wwan wwan6 mob mob6; do [ "$(val "$2" "network.$i.device")" != "$1" ] || return 1; done; }\nlan_dev_ok_unused() {/'
 plant guard.noreorder "$GUARD" 's/^first_include() {$/first_include() { echo nmb_lanssh; }\nfirst_include_unused() {/;s/^}reorder firewall.nmb_lanssh=0"$/}set firewall.nmb_lanssh.chain='"'"'input'"'"'"/'
 # the checker's plants of 2026-11-22: repairs that touch what is not theirs
 plant guard.lantouch "$GUARD" "s/^set network.lanfix.device='\$2'\"\$/set network.lanfix.device='\$2'\\ndelete network.lan.metric\"/"
@@ -389,7 +417,9 @@ planted guard guard.wandel 'all-good-writes-nothing ssh-include-missing ssh-incl
 planted guard guard.wanin 'all-good-writes-nothing ssh-include-missing ssh-include-moved' 'ssh-include-missing ssh-include-moved' || rc=1
 planted guard guard.wtouch 'all-good-writes-nothing wireless-good-not-touched wireless-0644' 'wireless-0644 wireless-good-not-touched' || rc=1
 planted guard guard.fixdev 'all-good-writes-nothing ssh-names-br-lan-only:eth0.2 ssh-names-br-lan-only:wlan0 ssh-names-br-lan-only:mob0' 'ssh-names-br-lan-only ssh-names-br-lan-only ssh-names-br-lan-only' || rc=1
-planted guard guard.anylandev 'all-good-writes-nothing ssh-lan-device-is-an-uplink-refused' 'ssh-lan-device-is-an-uplink-refused' || rc=1
+planted guard guard.anylandev 'all-good-writes-nothing ssh-lan-device-is-an-uplink-refused ssh-lan-device-on-a-renamed-wan-refused ssh-lan-device-on-a-deleted-wan-refused ssh-lan-device-a-bare-vlan-refused ssh-lan-bridge-with-an-uplink-port-refused' 'ssh-lan-bridge-with-an-uplink-port-refused ssh-lan-device-a-bare-vlan-refused ssh-lan-device-is-an-uplink-refused ssh-lan-device-on-a-deleted-wan-refused ssh-lan-device-on-a-renamed-wan-refused' || rc=1
+planted guard guard.zonebridge 'all-good-writes-nothing ssh-written-though-lan-zone-rejects ssh-include-missing' 'ssh-written-though-lan-zone-rejects' || rc=1
+planted guard guard.oldlandev 'all-good-writes-nothing ssh-lan-device-is-an-uplink-refused ssh-lan-device-on-a-renamed-wan-refused ssh-lan-device-on-a-deleted-wan-refused ssh-lan-device-a-bare-vlan-refused ssh-lan-bridge-with-an-uplink-port-refused' 'ssh-lan-bridge-with-an-uplink-port-refused ssh-lan-device-a-bare-vlan-refused ssh-lan-device-on-a-deleted-wan-refused ssh-lan-device-on-a-renamed-wan-refused' || rc=1
 planted guard guard.noreorder 'all-good-writes-nothing ssh-include-moved-first' 'ssh-include-moved-first' || rc=1
 plant_renders || rc=1
 [ "$rc" = 0 ] || { echo 'guard-selftest: FAILED (plants)'; exit 1; }

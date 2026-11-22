@@ -48,6 +48,8 @@ c_render() {
 	# round 3: lanfix on the WAN port and its repair not committed; WAN port 22 must stay closed
 	fixture; uci set network.lanfix.device=eth0.2; uci commit network
 	touch /test/uci.nonetcommit; r_case lanfix-on-wan; rm -f /test/uci.nonetcommit; rm -rf /tmp/.uci
+	# round 4: the WAN interface renamed and the LAN device set to the WAN port: no rule, WAN 22 closed
+	fixture; uci rename network.wan=internet; uci set network.lan.device=eth0.2; uci commit network; r_case lan-on-renamed-wan
 	# an owner's include that drops ssh, written before the guard's
 	fixture; owner_include; r_case owner-drop-first
 }

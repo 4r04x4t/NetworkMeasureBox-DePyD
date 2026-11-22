@@ -25,7 +25,8 @@
 # zones, forwardings and rules of the firewall. No service is restarted, nothing waits, nothing is
 # asked of the network. Whatever happens, the script ends with 0: it must never stop the boot.
 # With no readable network configuration or no usable lan device the lanfix and ssh checks are
-# left out (nothing to repair against; no device is guessed).
+# left out (nothing to repair against; no device is guessed). A LAN device that may be an uplink's
+# (lan_dev_ok) gets neither lanfix nor the rule: both are logged as not repaired.
 
 readonly G_RUN=/var/run/nmb-guard
 readonly G_ROM=/rom
@@ -61,7 +62,7 @@ is_on() { case "$1" in 1 | yes | on | true | enabled) return 0 ;; esac; return 1
 
 # quad A.B.C.D: four numbers 0-255
 quad() {
-	printf '%s\n' "$1" | awk -F. 'NF != 4 { exit 1 } { for (i = 1; i <= 4; i++) if ($i !~ /^[0-9]+$/ || length($i) > 3 || $i > 255) exit 1 }'
+	printf '%s\n' "$1" | awk -F. 'NF != 4 { exit 1 } { for (i = 1; i <= 4; i++) if ($i !~ /^[0-9]+$/ || length($i) > 3 || 0 + $i > 255) exit 1 }'
 }
 # mask A.B.C.D: a quad whose bits are ones, then zeros, not all zero
 mask() {
@@ -131,12 +132,59 @@ nft_text() {
 	printf 'iifname "%s" tcp dport 22 accept comment "lan-ssh-guard: key-only ssh on the LAN ports, whatever the zones say"\n' "$1"
 }
 
-# lan_dev_ok DEV NET: DEV may carry the rule: not the device of an uplink (wan, wan6, wwan, wwan6,
-# mob, mob6) and not the fixed names of the Wi-Fi station and the tethering device
+# refused_devs NET [ZONES]: one device per line that may never carry lanfix or the ssh rule:
+# wlan0, mob0, the device of every interface but lan, lan6, lanfix and loopback (whatever its
+# name), the WAN device and WAN switch VLAN device of /etc/board.json when it is there, and with
+# ZONES also every device a firewall zone lists whose input is not ACCEPT (the uplink zones list
+# theirs, U-R10)
+refused_devs() {
+	printf '%s\n' wlan0 mob0
+	printf '%s\n' "$1" | awk '
+		match($0, /^network\.[A-Za-z0-9_]+=interface$/) { s = substr($0, 9, RLENGTH - 18); itf[s] = 1; next }
+		match($0, /^network\.[A-Za-z0-9_]+\.device=/) {
+			s = substr($0, 9); sub(/\..*/, "", s); v = substr($0, RLENGTH + 1); gsub(/\047/, "", v); dev[s] = v
+		}
+		END { for (s in itf) if (s != "lan" && s != "lan6" && s != "lanfix" && s != "loopback" && dev[s] != "") print dev[s] }'
+	[ -z "${2:-}" ] || uci -q show firewall | awk '
+		match($0, /^firewall\.(@zone\[[0-9]+\]|[A-Za-z0-9_]+)/) {
+			s = substr($0, 10, RLENGTH - 9); rest = substr($0, RLENGTH + 1)
+			v = rest; sub(/^[^=]*=/, "", v); gsub(/\047/, "", v)
+			if (rest ~ /^=/) { if (v == "zone") z[s] = 1; next }
+			key = substr(rest, 2); sub(/=.*/, "", key)
+			if (key == "input") inp[s] = toupper(v)
+			if (key == "device") d[s] = v
+		}
+		END { for (s in z) if (inp[s] != "ACCEPT") { n = split(d[s], w, " "); for (i = 1; i <= n; i++) print w[i] } }'
+	[ ! -f /etc/board.json ] || jsonfilter -i /etc/board.json -e '@.network.wan.device' -e '@.switch.*.roles[@.role="wan"].device' 2>/dev/null || true
+}
+
+# lan_dev_ok DEV NET: DEV may carry lanfix and the ssh rule: it is not refused (refused_devs), and
+# it is a bridge of the network configuration none of whose ports is refused, counting the
+# devices of REJECT zones, or the LAN device of /etc/board.json; anything else (a VLAN or port
+# named by hand) is refused, as is an unreadable firewall configuration. The bridge itself is not
+# refused for being listed in a REJECT zone: overriding that is what the rule is for (B1)
 lan_dev_ok() {
-	case "$1" in wlan0 | mob0) return 1 ;; esac
-	for i in wan wan6 wwan wwan6 mob mob6; do
-		[ "$(val "$2" "network.$i.device")" != "$1" ] || return 1
+	uci -q show firewall >/dev/null || return 1
+	bad=$(refused_devs "$2")
+	! printf '%s\n' "$bad" | grep -qxF -- "$1" || return 1
+	if [ -f /etc/board.json ] && [ "$(jsonfilter -i /etc/board.json -e '@.network.lan.device' 2>/dev/null)" = "$1" ]; then
+		return 0
+	fi
+	ports=$(printf '%s\n' "$2" | awk -v d="$1" '
+		match($0, /^network\.(@device\[[0-9]+\]|[A-Za-z0-9_]+)/) {
+			s = substr($0, 9, RLENGTH - 8); rest = substr($0, RLENGTH + 1)
+			v = rest; sub(/^[^=]*=/, "", v); gsub(/\047/, "", v)
+			if (rest ~ /^=/) { if (v == "device") dv[s] = 1; next }
+			key = substr(rest, 2); sub(/=.*/, "", key)
+			if (key == "name") nm[s] = v
+			if (key == "type") ty[s] = v
+			if (key == "ports") po[s] = v
+		}
+		END { for (s in dv) if (nm[s] == d && ty[s] == "bridge") { print "bridge " po[s]; exit } }')
+	case "$ports" in "bridge "*) ;; *) return 1 ;; esac
+	bad=$(refused_devs "$2" zones)
+	for p in ${ports#bridge }; do
+		! printf '%s\n' "$bad" | grep -qxF -- "$p" || return 1
 	done
 }
 
@@ -298,8 +346,14 @@ check_wireless() {
 
 main() {
 	if net=$(uci -q show network) && dev=$(val "$net" network.lan.device) && name_ok "$dev"; then
-		check_lanfix "$net" "$dev"
-		if lan_dev_ok "$dev" "$net"; then check_ssh "$dev"; else failed ssh; fi
+		# lanfix and the ssh rule go on the LAN device only, never on an uplink's (round 4)
+		if lan_dev_ok "$dev" "$net"; then
+			check_lanfix "$net" "$dev"
+			check_ssh "$dev"
+		else
+			failed lanfix
+			failed ssh
+		fi
 	fi
 	check_dropbear
 	check_key
