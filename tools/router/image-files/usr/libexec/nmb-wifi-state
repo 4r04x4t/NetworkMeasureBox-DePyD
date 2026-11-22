@@ -1,0 +1,89 @@
+# shellcheck shell=sh
+# nmb-wifi-state: the one rule for whether the supplicant service (wpad) is wanted (brief RT-1043u
+# 4.3, U-R17), sourced by the Wi-Fi hook 20-nmb-wifi-sta, by 91-nmb-uplink and by nmb-wifi. Not a
+# program (mode 0644). Only uci's committed file is read ("uci show /etc/config/wireless": changes
+# waiting in /tmp/.uci are not applied), and only whether options exist or what their state words
+# are: the network name and the passphrase are never taken out of the text.
+# The service is wanted when the station section nmb_uplink names, by a plain name, a section of
+# type wifi-device, neither of the two has disabled '1' or 'true' (netifd's rule: a missing option,
+# and any other word, is on),
+# and the station has a network name and a key.
+
+# nmb_ws_read: nmb_ws is the committed wireless file as uci shows it (-X: an unnamed section by
+# its own name cfgNNNNNN, not as @type[N]), empty when there is none
+nmb_ws_read() {
+	nmb_ws=$(uci -q -X show /etc/config/wireless 2>/dev/null) || nmb_ws=''
+}
+
+# nmb_ws_has LINE: nmb_ws holds exactly this line; nmb_ws_key KEY: it holds an option KEY
+nmb_ws_has() {
+	case "
+$nmb_ws
+" in *"
+$1
+"*) return 0 ;; esac
+	return 1
+}
+nmb_ws_key() {
+	case "
+$nmb_ws" in *"
+$1="*) return 0 ;; esac
+	return 1
+}
+
+# nmb_ws_radio: nmb_ws_r is the radio the station names, when it is a plain name of a wifi-device
+# section; empty otherwise (status 1)
+nmb_ws_radio() {
+	# shell only: the text holds the passphrase and goes to no program
+	nmb_ws_r=''
+	case "
+$nmb_ws" in
+	*"
+wireless.nmb_uplink.device='"*)
+		nmb_ws_r="
+$nmb_ws"
+		nmb_ws_r=${nmb_ws_r#*"
+wireless.nmb_uplink.device='"}
+		nmb_ws_r=${nmb_ws_r%%"
+"*}
+		;;
+	esac
+	case "$nmb_ws_r" in
+	*"'") nmb_ws_r=${nmb_ws_r%"'"} ;;
+	*) nmb_ws_r='' ;;
+	esac
+	case "$nmb_ws_r" in '' | *[!A-Za-z0-9_]*) nmb_ws_r='' ;; esac
+	[ -n "$nmb_ws_r" ] && nmb_ws_has "wireless.$nmb_ws_r=wifi-device" && return 0
+	nmb_ws_r=''
+	return 1
+}
+
+# nmb_ws_off SECTION: its disabled option is one netifd reads as true. netifd takes the file through
+# libuci's uci_to_blob, whose bool rule (blob.c, uci_attr_to_blob) is: "1" and "true" are true,
+# "0" and "false" false, any other word is dropped and so the default (not disabled) holds
+nmb_ws_off() {
+	nmb_ws_has "wireless.$1.disabled='1'" || nmb_ws_has "wireless.$1.disabled='true'"
+}
+
+# nmb_ws_on: radio and station are switched on (neither has disabled '1')
+nmb_ws_on() {
+	nmb_ws_has 'wireless.nmb_uplink=wifi-iface' && nmb_ws_radio &&
+		! nmb_ws_off nmb_uplink && ! nmb_ws_off "$nmb_ws_r"
+}
+
+# nmb_ws_want: status 0 when the service is wanted (reads the file itself)
+nmb_ws_want() {
+	nmb_ws_read
+	nmb_ws_on && nmb_ws_key wireless.nmb_uplink.ssid && nmb_ws_key wireless.nmb_uplink.key
+	nmb_ws_rc=$?
+	nmb_ws=''
+	return "$nmb_ws_rc"
+}
+
+# nmb_ws_linked: a start or stop link of the service is there
+nmb_ws_linked() {
+	for nmb_ws_l in /etc/rc.d/S??wpad /etc/rc.d/K??wpad; do
+		[ ! -L "$nmb_ws_l" ] || return 0
+	done
+	return 1
+}

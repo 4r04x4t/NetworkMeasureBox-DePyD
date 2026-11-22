@@ -39,8 +39,13 @@
 #   router:recipe   imagebuilder-selftest.sh: the image recipe against a fake ImageBuilder and make
 #                   (verify step, key rules K1-K5, package table, identity files; RT-1043a3-3)
 #   router:nokey    no tracked authorized_keys and no tracked line holding an OpenSSH public key (K2)
-#   router:hotplug  hotplug-selftest.sh: the data stick hook and worker in the rootfs's busybox, and the
-#                   first-boot script under its uci (--rootfs)
+#   router:fw-netns fw-netns.sh (brief RT-1043u 6.2): the ruleset the image's fw4 prints for the
+#                   first-boot firewall (fw-render.golden; router:hotplug proves the print equals
+#                   it) loaded with the PC's nft into a private network namespace: what each of the
+#                   four sides lets in must be the matrix of fw-netns.want
+#   router:hotplug  hotplug-selftest.sh: the data stick hook and worker in the rootfs's busybox, the
+#                   first-boot scripts under its uci, and the uplinks and their firewall as its fw4
+#                   prints it and the PC's nft enforces it (uplink-selftest.sh; --rootfs)
 #   router:login    key-login-selftest.sh: the login test of the recipe against the rootfs's dropbear (--rootfs)
 # Usage: tools/router/build.sh [--rootfs DIR] [--key SECRETKEY --pub PUBLICKEY] [--no-test]
 # The real NMB key never comes here unless the owner passes it; without --key the package is
@@ -409,6 +414,25 @@ step_nokey() {
 	echo 'plants caught: a generated key line, a file named authorized_keys'
 }
 
+# step_fw_netns (U-R04, U-R08 to U-R11): the golden ruleset as enforced; then the same file
+# without the jump into zone mob must be seen to differ (a test that cannot see an open port
+# proves nothing).
+step_fw_netns() {
+	local d rc=0
+	"$NMB_ROOT/tools/router/fw-netns.sh" --want "$NMB_ROOT/tools/router/fw-netns.want" "$NMB_ROOT/tools/router/fw-render.golden"
+	d=$(mktemp -d)
+	# shellcheck disable=SC2064 # the folder of this call
+	trap "rm -rf -- '$d'" RETURN
+	grep -v 'iifname "mob0" jump input_mob' -- "$NMB_ROOT/tools/router/fw-render.golden" >"$d/no-mob-jump.nft"
+	"$NMB_ROOT/tools/router/fw-netns.sh" --want "$NMB_ROOT/tools/router/fw-netns.want" "$d/no-mob-jump.nft" >"$d/out" 2>&1 || rc=$?
+	if [ "$rc" -ne 1 ] || ! grep -q '^> in mob0 tcp/22 from public-v4: open$' -- "$d/out"; then
+		echo "the plant (no jump into zone mob) was not seen: exit $rc"
+		cat -- "$d/out"
+		return 1
+	fi
+	echo 'plant caught: without the jump into zone mob TCP 22 is open on mob0'
+}
+
 step_hotplug() {
 	"$NMB_ROOT/tools/router/hotplug-selftest.sh" --rootfs "$rootfs"
 }
@@ -440,6 +464,7 @@ nmb_run_step router:probes "PC" step_probes
 nmb_run_step router:docs "PC" step_docs
 nmb_run_step router:recipe "PC, fake ImageBuilder and make, throw-away keys" step_recipe
 nmb_run_step router:nokey "PC" step_nokey
+nmb_run_step router:fw-netns "PC, user + network namespaces, the PC's nft and kernel" step_fw_netns
 if [ -n "$rootfs" ]; then
 	nmb_run_step router:version "PC, qemu-mips-static, OpenWrt 22.03.7 opkg" step_version
 	nmb_run_step router:opkg "PC, qemu-mips-static, OpenWrt 22.03.7 opkg, offline root" step_opkg

@@ -12,6 +12,9 @@
 # owner's settings must be untouched once both markers are set, and the next boot without a
 # failure must end at: lan DHCP, lanfix, both markers (converged). The walks fail every uci call
 # of a boot in turn, by its number, in four ways (see t_uci).
+# The uplinks (mob, wwan) and the firewall around them are no longer made by this script (brief
+# RT-1043u 4.2): converged asks that it leaves them alone, and uplink-cases.sh has the cases of
+# 91-nmb-uplink, which makes them.
 # Fourth and fifth check (M2): the lanfix marker set and lanfix missing or not complete in flash
 # is repaired, and a boot that does not finish says why in one line of the system log (logger is
 # recorded): those cases are in firstboot-repair-cases.sh, sourced at the end.
@@ -165,8 +168,7 @@ lanfix_set() {
 stock_lan() { [ "$(net lan.proto)" = static ] && [ "$(net lan.ipaddr)" = 192.168.1.1 ] && [ "$(net lan.netmask)" = 255.255.255.0 ]; }
 converged() {
 	lanfix_set && [ "$(net lan.proto)" = dhcp ] && [ -z "$(net lan.ipaddr)" ] && [ -z "$(net lan.netmask)" ] &&
-		[ "$(net mob.proto)$(net mob.metric)" = dhcp20 ] && [ "$(net wwan.proto)$(net wwan.metric)" = dhcp30 ] &&
-		[ "$(zone wan)" = 'wan wan6 mob wwan' ] && [ "$(zone lan)" = 'lan lanfix' ] && [ "$(sys '@system[0].hostname')" = nmb ] &&
+		[ -z "$(net mob)$(net wwan)" ] && [ "$(zone wan)" = 'wan wan6' ] && [ "$(zone lan)" = 'lan lanfix' ] && [ "$(sys '@system[0].hostname')" = nmb ] &&
 		[ "$(sys nmb.identity)$(sys nmb.lanfix)" = 11 ] && [ ! -e "$KEPT" ] && ! waiting
 }
 # owner: the owner's own settings on a probe that is set up
@@ -175,7 +177,7 @@ owner() {
 set network.lan.proto='static'
 set network.lan.ipaddr='192.168.7.9'
 set network.lan.netmask='255.255.255.0'
-set network.mob.metric='5'
+set network.wan.metric='5'
 set network.lanfix.ipaddr='192.168.250.1'
 set system.@system[0].hostname='cellar'
 UCI
