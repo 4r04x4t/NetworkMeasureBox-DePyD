@@ -275,3 +275,94 @@ disable`).
 >    192.168.0.0/16, 169.254.0.0/16, fe80::/10, fc00::/7; owner decision 2026-11-20, brief RT-1043u 4.5 and
 >    Q-U2). `mob` (USB tethering) is in the zone `mob` and the WAN port in `wan`: both refuse ssh. The LAN
 >    ports (zone `lan`) let the owner in as before. Q-B1 is answered by that decision.
+
+## Part RT-1043u3: tethering hook and boot guard
+
+Written 2026-11-21 on branch `pkg/RT-1043u3` from `pkg/RT-1043u1` (`4e71e99`). Requirements U-R26 to U-R32
+and U-R34 (U-R35, U-R36 for this part). **Nothing was flashed, no router was touched, nothing ran on a
+device, no QEMU guest was started.** The Wi-Fi hook, `nmb-wifi` and the `wpad` switch were not touched
+(RT-1043u2, written beside this part).
+
+### Files
+
+| File | What |
+| :--- | :--- |
+| `tools/router/image-files/etc/hotplug.d/net/50-nmb-mob` | rewritten (4.4): driver `rndis_host`, `cdc_ether` or `cdc_ncm`, `ACTION=add`, a name of `[A-Za-z0-9_.-]` up to 15 bytes: renamed to `mob0` when no `mob0` exists; failure: one fixed `logger` line (tag `nmb-mob`). No `uci`, no commit, no reload, no `ifup` (F-2, F-3). The a3-3 hook is gone |
+| `tools/router/image-files/etc/init.d/nmb-guard` | new: `START=11`, runs the guard once, returns 0 |
+| `tools/router/image-files/usr/libexec/nmb-ssh-guard` | new (4.7, F-4): the five checks and repairs; one log line (tag `nmb-guard`) and one word in `/var/run/nmb-guard/repaired` per repair; nothing written when all hold; ends with 0 always |
+| `tools/router/mob-cases.sh`, `guard-cases.sh` | the cases (6.4), inside a rootfs copy under the image's busybox and uci |
+| `tools/router/guard-selftest.sh` | runs both, the `rc.d` link, the boot text test and the plants; called at the end of `hotplug-selftest.sh`, also runs alone |
+| `tools/router/mob-a33.plant` | the a3-3 hook, kept as a plant only |
+| `tools/router/imagebuilder.sh` | `stage_files`: guard and init script 0755, the hook 0644 |
+| `tools/router/imagebuilder-selftest.sh`, `imagebuilder-cases.sh`, `staged-root.want` | U-R31: the staged root holds exactly the allow list (by path and type) and the four modes; plant `preinit-file` |
+
+`banner.failsafe` and the comment of 90 already said what the ways back are (F-6, done before this part);
+the recipe's identity case checks that text (U-R34) and was not changed.
+
+### Choices where the brief leaves room
+
+- **Zone repair.** `lanfix` goes into zone `lan` only when that zone has `input ACCEPT`; otherwise (or with no
+  zone `lan`) a zone `nmb_fix` (`name nmbfix`, input and output ACCEPT, forward REJECT, network `lanfix`,
+  the LAN device) is written, input before name. A zone is read whether it is named (`firewall.nmb_mob`) or
+  not, and with list or old space-separated values.
+- **dropbear check.** `Port` must be `'22'` as written (an unset port counts as wrong and the file is replaced:
+  the image's file sets it). "Off" is `off`, `0`, `no` or `false`. One good section is enough; the owner's
+  other sections stay.
+- **Key.** Only the first line of `/rom/etc/dropbear/authorized_keys` is the image's line. A link in place of
+  the key file is made a file of its own with what the link showed (the target is not written). A last line
+  without its newline gets one before the image's line.
+- **No lan device or one that is not a name:** the `lanfix` and zone checks are left out (the guard never
+  writes `network.lan`). An unreadable `network` file: the same.
+- `lanfix` made again by the guard gets no `metric 900` (as in u1's open point 5): the brief's repair list
+  does not name it; `lanfix` has no gateway, so no default route depends on it.
+- Boot text test: `sleep` is allowed in the data-stick hook `hotplug.d/block/50-nmb-data` as well as its
+  worker (the hook's stop path waits `sleep 1`, written by a3-3); `usr/libexec` and `usr/sbin` are checked
+  for everything but `sleep` (they are not run from hotplug or init besides the guard and the worker).
+
+### Tests (requirement -> case)
+
+| Id | Cases |
+| :--- | :--- |
+| U-R26 | `renamed-rndis_host`, `renamed-cdc_ether`, `renamed-cdc_ncm`, `renamed-long-kernel-name`, `other-driver-untouched`, `usb-ethernet-untouched`, `no-driver-link-untouched`, `rename-fails-one-log-line`, `odd-names-refused`, `empty-name-refused`, `remove-does-nothing`, `move-does-nothing`, `add-twice-one-rename`, `mob0-itself-no-call`; every case fails on any recorded `uci`, `ubus`, `ifup`, `ifdown` or `/etc/init.d/network` call. Plants `mob.a33` (the a3-3 hook) and `mob.nodriver` |
+| U-R27 | `second-device-stays-unconfigured` |
+| U-R28 | 41 guard cases (`all-good-writes-nothing`: checksum, mode, owner, time of every file, no word, no log line; `lanfix-*`, zone, `dropbear-*`, `key-*`, `wireless-*`, `network-unreadable-repairs-nothing`, `no-lan-device-*`, `no-rom-ends-with-0`, `all-at-once`); after each repair a second run must change nothing. Plants: each of the five checks removed, a key repair that overwrites the owner's lines, an exit 1 |
+| U-R29 | `boot-text`; plants `reboot-in-init-script`, `sleep-in-hook` |
+| U-R30 | `guard-rc-link` (the image's `rc.common enable` in the copy makes `S11nmb-guard`, sorted before `S19firewall`, `S19dropbear`, `S20network`); `boot-text` START rule, plant `guard-start-50` |
+| U-R31 | recipe case `staged-root`, plant `preinit-file` |
+| U-R32 | the mistakes table of 4.7: hook bug -> device stays unnamed (`rename-fails-one-log-line`); lanfix, dropbear file, key removed -> `lanfix-missing-*`, `dropbear-file-missing`, `key-file-missing`; the rest is D-lines below |
+| U-R34 | recipe case `identity` (`failsafe-text`, `tftp-named-in-the-image`), unchanged |
+| U-R35 | the key fixtures are made-up bodies; no name, passphrase or country in any file of this part |
+
+### Where each check ran
+
+RESULTS_PLACEHOLDER
+
+### Only a device can show (nothing of it is claimed here)
+
+D-7 (a phone becomes `mob0`, gets a lease, port 22 closed from the first second, also when plugged in before
+power-on; no switch line, no loss of the cable session), D-11 (guard repairs a deleted `lanfix`, `logread`
+names it, no flash write on a clean boot), D-2 (failsafe). Also not known off the device (UNC-2): the event
+order at boot, that the device is down at `add`, that netifd takes up a renamed device. Whether the guard's
+`logger` at S11 reaches `logread` (the log service starts at S12): the `/dev/kmsg` branch has no case, as for 90.
+
+### Open points
+
+1. **Merge with u2.** u2 adds `usr/sbin/nmb-wifi` (0755): `staged-root.want` and the mode line of
+   `staged_root_bad` must name it, and `stage_files` must set its mode; the boot text test checks
+   `usr/sbin` for `reboot`, `/etc/init.d/network`, `wget`, `nc`, `ping` (not `sleep`). Whoever merges second
+   adds the line.
+2. A `lanfix` that sits in an owner zone with `input REJECT` stays there besides `nmb_fix`; fw4 jumps by
+   device in zone order, so the REJECT zone may still win for the LAN device. The guard does not take a
+   network out of an owner's zone (the brief forbids changing the owner's sections); not walked in fw4.
+3. A second phone (`mob0` there) keeps its kernel name; when the first is pulled, the second is not renamed
+   until it is plugged again (no event).
+4. Old `option network 'lan lanfix'` in a zone that the guard must add to: uci `add_list` on a plain option
+   is not walked.
+
+### Proposed for shared files (not edited here)
+
+- `CHANGELOG.md`: "Router image: USB tethering gets the fixed name mob0 without any configuration write or
+  network reload; a boot guard (nmb-guard, before the firewall, dropbear and the network) restores lanfix,
+  its firewall zone, the dropbear settings and the image's ssh key when they are missing or changed."
+- `tools/router/build.sh` text of `router:hotplug`: add "the tethering hook, the boot guard and the boot
+  text (guard-selftest.sh)". The step itself needs no change (hotplug-selftest calls it).
