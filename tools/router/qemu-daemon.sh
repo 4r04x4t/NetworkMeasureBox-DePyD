@@ -40,6 +40,9 @@ readonly CRASH_EARLY_S=120
 readonly CRASH_EARLY_MAX_STARTS=5
 readonly CRASH_EARLY_LINES_PER_START=40
 readonly CRASH_MEM_SLACK_KB=512
+# seconds the abort step may take beyond CRASH_S (guest-steps.sh: stop and 3 s, 2 x SETTLE_S 15,
+# 2 x MEM_READS 3, the start of each daemon), not taken from --timeout
+readonly CRASH_STEP_EXTRA_S=120
 # the run root's own tmpfs (RT-1043b4): its size option and the most a fill of it may take
 readonly RUN_SIZE_OPT=size=64k
 readonly RUN_MAX_B=65536
@@ -268,13 +271,13 @@ mem_kept() {
 		{ echo "MemAvailable fell: $m0 -> $m1 kB"; return 1; }
 }
 
-# settled ROW: the guest saw neither nmbd nor ujail left before it read MemAvailable (RT-1043b5:
+# settled ROW: the guest saw neither nmbd nor its ujail left before it read MemAvailable (RT-1043b5:
 # the read 2 s after the stop came 1,048 kB low); the row is the seconds waited or "timeout"
 settled() {
 	local w
 	w=$(krow "$1")
-	echo "$1: ${w:-none} s until no nmbd or ujail was left"
-	[[ "$w" =~ ^[0-9]+$ ]] || { echo "$1: nmbd or ujail still running when MemAvailable was read"; return 1; }
+	echo "$1: ${w:-none} s until neither nmbd nor its ujail was left"
+	[[ "$w" =~ ^[0-9]+$ ]] || { echo "$1: nmbd or its ujail still running when MemAvailable was read"; return 1; }
 }
 
 # step_crashloop (RT-1043b4, B4-R9): SIGABRT to every new daemon for CRASH_S seconds. At most
@@ -284,6 +287,10 @@ settled() {
 # runtime's SIGABRT line; only the daemon's fixed names changed; MemAvailable not falling.
 step_crashloop() {
 	local bad=0 starts lines files stack traces last
+	# the guest's wait for this one command: the loop, the stops, two settles and their reads
+	# (RT-1043b5: with --timeout 300 the runner gave up on it before its rows came)
+	# shellcheck disable=SC2034 # read by guest (qemu-system.sh) through bash's dynamic scope
+	local timeout_s=$((CRASH_S + CRASH_STEP_EXTRA_S))
 	gs crashloop abort "$CRASH_S" || true
 	loop_counts
 	traces=$(grep -c '^NMB-L .*nmbd\[[0-9]*\]: {.*"event":"crash_trace"' <<<"$out" || true)

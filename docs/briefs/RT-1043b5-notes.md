@@ -53,3 +53,30 @@ to the release's `sha256sums`), `qemu-system.sh --daemon-steps --ram 64`, one gu
   rule line, checked by text (`placed-*`), not by a connection.
 - Enforcement in the guest itself (a connection to the guest) is not tried: the guest has no network.
 - `system:crashloop`'s MemAvailable rule reads too early (above); for RT-1043b4's owner.
+
+## 5. Round 2 (independent check of `273a8cf`: F1 major, F2 minor, F3 left as documented)
+
+- F1: `fw4-ports.want` pins the rule file (`rule-file-exact`). `fw-netns.sh --ports` (helper
+  `fw-netns-udp.py`, from the checker's harness) probes TCP 22 and TCP/UDP 80, 5201, 8080, 8443 from public,
+  192.168/16, public-v6 and link-local sources on every side, and across from each uplink to br-lan's addresses
+  (v4, v6), the four cables side by side (about 80 s a matrix). Wants: `fw-nmbd-ports-stock.want`,
+  `fw-nmbd-ports-image.want` (br-lan all open; every NMB port closed on eth0.2, wlan0, mob0 and across; TCP 22
+  as the zones say). Plant `narrow` (rule cut to `tcp dport 8080`): UDP and the other TCP ports seen open on the
+  uplinks. `system:fw` now lists chain input and wants the file's rule line once between `lo accept` and the
+  established accept and zone jumps; the guest's nft 1.0.2 lists it byte for byte as the file has it. Fakes:
+  `missing`, `late`, `narrow`, `twice` each fail; `system-fw-placed-said`.
+- F2: `prerm-instroot-no-uci` (recording uci on PATH, IPKG_INSTROOT set) and its plant (guard removed) seen.
+- `system:crashloop`: mem0 and mem1 are read after neither nmbd nor its ujail is left (at most 15 s, row
+  `mem0_wait`/`mem1_wait`, a timeout fails; fakes `abort-busy`, `abort-busy0`), as the best of 3 reads 1 s
+  apart; the step's own guest wait is `CRASH_S + 120` s. The first try of this waited for every ujail process
+  and never ended (guest run 2: `mem0_wait timeout`, the runner then gave up at `--timeout 300` and
+  `crashloop-early` read the rest); fixed to nmbd's own ujail (its cmdline names `/usr/sbin/nmbd`).
+
+| Command (round 2) | Result |
+| :--- | :--- |
+| `nmbd-fw-selftest.sh --rootfs ...` at `9474cbc` | exit 0, 37 PASS |
+| `qemu-selftest.sh` (final tree) | exit 0, 208 cases |
+| `tools/analyse.sh shellcheck scriptrules` | shellcheck ok; scriptrules exit 1 on `uplink-selftest.sh`, `wifi-fakes.sh`, `wifi-hook.sh` only (RT-1043u2, excused) |
+| `tools/scan.sh tree` | exit 1, the 4 known hits in `wifi-cases.sh` only (excused) |
+| malta guest run 2 (`9474cbc`) | exit 1: `system:fw` ok (`placed`); crashloop and crashloop-early failed on the all-ujail wait (above) |
+| malta guest run 3 (final tree, load 1.1-2.0) | **exit 0, all steps passed**: `system:fw` placed; crashloop 8 aborts, 8 starts, 47 lines, `mem0_wait 0`, `mem1_wait 0`, MemAvailable 10,480 -> 10,444 kB; crashloop-early 10,508 -> 10,464 kB |

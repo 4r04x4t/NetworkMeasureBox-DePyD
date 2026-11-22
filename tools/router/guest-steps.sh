@@ -28,10 +28,10 @@ TMP_RESERVE_KB=8192
 # seconds a new daemon runs before the abort step sends SIGABRT: long past its start (the crash
 # file is on descriptor 2 within the first second)
 ABORT_AFTER_S=5
-# the abort step's memory reads (RT-1043b5): at most SETTLE_S seconds for nmbd and ujail to be
-# gone, then the best of MEM_READS reads one second apart
-SETTLE_S=30
-MEM_READS=5
+# the abort step's memory reads (RT-1043b5): at most SETTLE_S seconds for nmbd and its ujail to
+# be gone, then the best of MEM_READS reads one second apart
+SETTLE_S=15
+MEM_READS=3
 
 pids() {
 	for p in /proc/[0-9]*; do
@@ -77,14 +77,25 @@ wait_gone() {
 	echo "$n"
 }
 
-# settle S: waits until no process runs nmbd or ujail, at most S seconds; prints the seconds
-# waited, or "timeout" (RT-1043b5: a read 2 s after the stop saw a jail still going)
+# ours PROCDIR: status 0 when the process is nmbd or the ujail that runs it (/proc/PID/cmdline names
+# nmbd). Any ujail would not do: in the second guest run of RT-1043b5 a wait for every ujail never
+# ended, other services of the image may run jailed too
+ours() {
+	case "$(readlink "$1/exe" 2>/dev/null || :)" in
+	"$EXE") return 0 ;;
+	/sbin/ujail) grep -qaF -- "$EXE" "$1/cmdline" 2>/dev/null ;;
+	*) return 1 ;;
+	esac
+}
+
+# settle S: waits until neither nmbd nor its ujail is left, at most S seconds; prints the seconds
+# waited, or "timeout" (RT-1043b5: a read 2 s after the stop came 1,048 kB low)
 settle() {
 	n=0
 	while [ "$n" -lt "$1" ]; do
 		busy=''
 		for p in /proc/[0-9]*; do
-			case "$(readlink "$p/exe" 2>/dev/null || :)" in "$EXE" | /sbin/ujail) busy=1 ;; esac
+			if ours "$p"; then busy=1; fi
 		done
 		[ -n "$busy" ] || { echo "$n"; return 0; }
 		sleep 1
@@ -300,7 +311,7 @@ abort)
 	"$INIT" stop || :
 	# after the stop, as mem0 was taken: with no daemon running (the first guest run of RT-1043b4
 	# took it with the last daemon alive, and its 5 MB counted as a loss), once neither nmbd nor
-	# ujail is left (bounded), the best of MEM_READS reads (RT-1043b5: 2 s after the stop it read
+	# its ujail is left (bounded), the best of MEM_READS reads (RT-1043b5: 2 s after the stop it read
 	# 1,048 kB low, and 10,560 kB a few seconds later)
 	row mem1_wait "$(settle "$SETTLE_S")"
 	row mem1 "$(mem_best "$MEM_READS")"
