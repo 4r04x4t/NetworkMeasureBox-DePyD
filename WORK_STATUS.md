@@ -610,3 +610,23 @@ Waiting: the rest of M, N, R, S, U, P.
 - The guest's only failure was system:crashloop MemAvailable (read too early?). It is b4's step; the checker is asked to judge it.
 - analyse and scan red only on u2 files; the fix is in u3 round 2.
 - d97aeb7 is a cherry-pick of u3's cdf589b.
+
+### 2026-11-22 OWNER: "just test real TP link router". DEVICE TEST 3 (RAM-only, the same permissions as test 2)
+- Setup:
+  - nmbd of int/2 8c3c565 (b2a+b3+b4+statususers), linux/mips softfloat, sha256 af4f2da4..., 4,194,495 B, from /tmp/nmbtest;
+  - uhttpd and dnsmasq stopped during the test;
+  - temporary user nmb 372;
+  - the run root mounted by hand as the init script does (tmpfs size=64k,nr_inodes=32,mode=0755,nosuid,nodev,noexec), and RUN/nmbd made as nmb 0750;
+  - limits as procd sets them (core 0, nofile 64, fsize 16384, data 9437184);
+  - started by start-stop-daemon as nmb.
+- Results:
+  - The daemon is up under the real filter: Seccomp 2 with 1 filter, NoNewPrivs 1, uid 372, 6 threads; RssAnon 720 kB at start and 1,008 kB at the end. fd 2 points to RUN/nmbd/crash.txt.
+  - --status: ok, sandbox installed, gomaxprocs 1, mem_limit 5 MiB.
+  - B4 crash: SIGABRT put a 9,868 B trace in crash.txt and the log got nothing. On restart: exactly one crash_trace line (crit, "trace is in lastcrash.txt", err "SIGABRT: abort"); lastcrash.txt 9,868 B; crash.txt emptied; starts 2, unclean 1.
+  - B4 /tmp guard: a root dd into /tmp/nmb stopped at the 64k cap. /tmp's usage stayed at 4,160 kB and MemAvailable dropped by only 48 kB. The running daemon stayed ok. A restart with the folder full gave degraded / run_write_failed and kept running. Its clean stop counted as unknown, because the stop marker could not be written into the full folder (expected).
+  - FIX-statususers: after 20 --status calls and SIGTERM, umount /tmp/nmb rc 0. The run folder is not pinned on the device. The 20 calls exited 1, which the docs give for state degraded; they are not failures.
+- Not run: the init script and procd themselves; the fw4 includes (b5, u3), which would write firewall config to flash; anything over 1 minute of run time.
+- Clean-up:
+  - passwd and group sha256 341cd968... and 3c383835..., equal to before;
+  - /tmp/nmb unmounted and removed, /tmp/nmbtest removed;
+  - dnsmasq and uhttpd running; MemAvailable 8,204 kB.
