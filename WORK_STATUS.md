@@ -417,3 +417,12 @@ Waiting: the rest of M, N, R, S, U, P.
   - crashloop logs about 37 lines per start against a bound of 40.
 - Mine: the probe row in brief RT-1043 gets id P-1 (to do with the doc alignment).
 - Minors to queue: a void-run check on RCU stalls; LOG_LEN derived from MaxLineBytes; ssh plants for all states.
+
+### 2026-11-22 C-04b-1 fifth check: FAIL (no blocker)
+- Majors:
+  - M-A: weaker than f8d9099 when a short secret name follows a marker already in the input.
+  - M-B: not idempotent on a long line from an e-mail address followed by a pair.
+- Minors: the quote-parity limit is wider than declared; the insideMarker guard is untested; the cost is linear but up to 4x base.
+- Ruling: 11.6 covers only a name that is secret by the marker's own letters, so M-A must match base.
+- Round 6 sent to the same implementer.
+- Note for the owner: five checks failed in a row. Each round's faults are narrower, but the pattern stands, so the redesign question is still open.
