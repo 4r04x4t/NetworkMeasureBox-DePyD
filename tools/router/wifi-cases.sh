@@ -839,7 +839,8 @@ c_needle_exported() {
 	creds "$N_NAME" "$N_KEY"
 	: >/test/in/stamp
 	ne_names='ssid key extra raw rest q q_ssid q_key q_rest shown sh_line nb nl'
-	ne_env=''
+	# and one name the script does not use (F2): no variable of the caller reaches a child
+	ne_env=' FOO=x-foo-ZQZ'
 	for ne_n in $ne_names; do ne_env="$ne_env $ne_n=pre-set-ZQZ"; done
 	for ne_step in 'set --country XX' status off on clear; do
 		RUN_PRE="env$ne_env"
@@ -851,41 +852,62 @@ c_needle_exported() {
 	l=$(leaks "$N_NAME" "$N_KEY")
 	[ -z "$l" ] || bad="$bad leaked:$l"
 	! grep -q 'pre-set-ZQZ' /test/rec/env || bad="$bad caller-environment-passed-on"
+	! grep -q -e '^export FOO=' -e 'x-foo-ZQZ' /test/rec/env || bad="$bad unrelated-caller-variable-passed-on"
 	verdict needle-exported
 }
 
 # m3: an interruption before the commit changes nothing; one after it says what is stored
 c_interrupt() {
-	fresh
-	creds 'first-net' 'first made-up key 01'
-	run set --country XX <"$CRED"
-	a=$(wcanon)
-	creds 'second-net' 'second made-up key 02'
+	i_msg='nmb-wifi: interrupted: the new settings are stored but not all applied; the same command again, or a reboot, applies them'
 	if want interrupted-before-commit; then
 		bad=''
-		echo term-batch >/test/stub/uci
-		: >/test/rec/order
-		run set --country ZZ <"$CRED"
-		echo none >/test/stub/uci
-		[ "$rc" = 1 ] && [ -z "$out" ] && [ "$err" = 'nmb-wifi: interrupted: nothing was changed' ] || bad="$bad result($rc|$out|$err)"
-		[ "$(wcanon)" = "$a" ] && ! waiting || bad="$bad changed"
-		! called 'wifi ' && ! called 'wpad ' || bad="$bad applied"
+		for i_sig in TERM INT HUP; do
+			fresh
+			creds 'first-net' 'first made-up key 01'
+			run set --country XX <"$CRED"
+			a=$(wcanon)
+			creds 'second-net' 'second made-up key 02'
+			echo "signal-batch $i_sig" >/test/stub/uci
+			: >/test/rec/order
+			run set --country ZZ <"$CRED"
+			echo none >/test/stub/uci
+			[ "$rc" = 1 ] && [ -z "$out" ] && [ "$err" = 'nmb-wifi: interrupted: nothing was changed' ] || bad="$bad $i_sig($rc|$out|$err)"
+			[ "$(wcanon)" = "$a" ] && ! waiting || bad="$bad $i_sig-changed"
+			! called 'wifi ' && ! called 'wpad ' || bad="$bad $i_sig-applied"
+		done
 		verdict interrupted-before-commit
+	fi
+	if want interrupted-during-commit; then
+		# the signal comes while uci commit runs: the commit is made, and the line says so
+		bad=''
+		for i_sig in TERM INT HUP; do
+			fresh
+			creds 'second-net' 'second made-up key 02'
+			echo "signal-commit $i_sig" >/test/stub/uci
+			run set --country ZZ <"$CRED"
+			echo none >/test/stub/uci
+			[ "$rc" = 1 ] && [ -z "$out" ] && [ "$err" = "$i_msg" ] || bad="$bad $i_sig($rc|$out|$err)"
+			state_is on ZZ 'second-net' 'second made-up key 02' && ! waiting || bad="$bad $i_sig-not-stored"
+		done
+		verdict interrupted-during-commit
 	fi
 	if want interrupted-after-commit; then
 		bad=''
-		i_msg='nmb-wifi: interrupted: the new settings are stored but not all applied; the same command again, or a reboot, applies them'
-		echo term-up >/test/stub/wifi
-		run set --country ZZ <"$CRED"
-		[ "$rc" = 1 ] && [ -z "$out" ] && [ "$err" = "$i_msg" ] || bad="$bad set($rc|$out|$err)"
-		state_is on ZZ 'second-net' 'second made-up key 02' && ! waiting || bad="$bad set-not-stored"
-		echo term-down >/test/stub/wifi
-		run off </dev/null
-		[ "$rc" = 1 ] && [ -z "$out" ] && [ "$err" = "$i_msg" ] || bad="$bad off($rc|$out|$err)"
-		state_is off ZZ 'second-net' 'second made-up key 02' && ! waiting || bad="$bad off-not-stored"
-		echo ok >/test/stub/wifi
-		run off </dev/null
-		[ "$rc" = 0 ] && unlinked || bad="$bad off-again($rc|$err)"
+		for i_sig in TERM INT HUP; do
+			fresh
+			creds 'second-net' 'second made-up key 02'
+			echo "signal-up $i_sig" >/test/stub/wifi
+			run set --country ZZ <"$CRED"
+			[ "$rc" = 1 ] && [ -z "$out" ] && [ "$err" = "$i_msg" ] || bad="$bad set-$i_sig($rc|$out|$err)"
+			state_is on ZZ 'second-net' 'second made-up key 02' && ! waiting || bad="$bad set-$i_sig-not-stored"
+			echo "signal-down $i_sig" >/test/stub/wifi
+			run off </dev/null
+			[ "$rc" = 1 ] && [ -z "$out" ] && [ "$err" = "$i_msg" ] || bad="$bad off-$i_sig($rc|$out|$err)"
+			state_is off ZZ 'second-net' 'second made-up key 02' && ! waiting || bad="$bad off-$i_sig-not-stored"
+			echo ok >/test/stub/wifi
+			run off </dev/null
+			[ "$rc" = 0 ] && unlinked || bad="$bad off-again-$i_sig($rc|$err)"
+		done
 		verdict interrupted-after-commit
 	fi
 }
@@ -945,6 +967,13 @@ EOF
 	run status </dev/null
 	case "$out" in "credentials: absent${NL}radio: off${NL}"*) ;; *) bad="$bad off-with-waiting-on($out)" ;; esac
 	"$UCI" -q revert wireless
+	# F5: a section nmb_uplink that is no wifi-iface is no station, whatever it holds
+	fresh
+	run set --country XX <"$CRED"
+	"$UCI" -q set wireless.nmb_uplink=wifi-device
+	"$UCI" -q commit wireless
+	run status </dev/null
+	case "$out" in *"${NL}radio: off${NL}"*) ;; *) bad="$bad not-a-station-on($out)" ;; esac
 	verdict status-reads-flash
 }
 

@@ -129,7 +129,9 @@ c_hook_text() {
 	verdict image-has-no-secrets
 }
 
-# m4, m5: the switch follows the one rule (nmb-wifi-state) for every state of the file
+# m4, m5: the switch follows the one rule (nmb-wifi-state) for every state of the file. netifd
+# reads disabled through libuci's uci_to_blob: "1" and "true" are true, any word but those and
+# "0"/"false" is dropped (the option counts as missing, so on)
 c_hook_rule() {
 	want hook-follow-rule || return 0
 	bad=''
@@ -137,7 +139,9 @@ c_hook_rule() {
 		'no-name:delete wireless.nmb_uplink.ssid:off' 'no-key:delete wireless.nmb_uplink.key:off' \
 		'radio-not-there:set wireless.nmb_uplink.device=radio9:off' "odd-radio-name:set wireless.nmb_uplink.device=radio0;x:off" \
 		'no-device:delete wireless.nmb_uplink.device:off' \
-		'disabled-options-missing:delete wireless.nmb_uplink.disabled:on' 'all-on::on'; do
+		'disabled-options-missing:delete wireless.nmb_uplink.disabled:on' 'all-on::on' \
+		'station-true:set wireless.nmb_uplink.disabled=true:off' 'radio-true:set wireless.radio0.disabled=true:off' \
+		'station-yes:set wireless.nmb_uplink.disabled=yes:on' 'radio-on-word:set wireless.radio0.disabled=on:on'; do
 		hr_name=${hr_case%%:*} hr_rest=${hr_case#*:}
 		hr_line=${hr_rest%:*} hr_want=${hr_rest##*:}
 		fresh

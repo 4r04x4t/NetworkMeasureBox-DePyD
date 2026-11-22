@@ -1,2 +1,569 @@
-# This version of the file was lost from the local repository (missing object found 2026-11-30, before it was ever pushed).
-# The file's next committed version is intact.
+#!/bin/sh
+# nmb-wifi: the Wi-Fi station of the NMB image and its credentials (brief RT-1043u 4.3, 4.6, 4.8;
+# U-R17 to U-R25; owner decisions 2026-11-19 and 2026-11-20: Wi-Fi only as a WPA2 station, never
+# an access point; set over ssh). Run by root, by hand; never at boot and never from a hook.
+#   nmb-wifi set --country CC   line 1 of standard input is the network name, line 2 the
+#                               passphrase (on a terminal both are asked for, the passphrase
+#                               without echo); stores them, switches service and radio on, waits
+#                               up to WAIT_LIMIT seconds and prints connected or not-connected
+#   nmb-wifi on | off           radio and station on with the stored credentials | off, kept
+#   nmb-wifi clear              radio off, name, passphrase and country deleted
+#   nmb-wifi status             fixed words and numbers only
+# Exit: 0 done (set: also when not-connected), 1 refused or failed, 2 usage.
+# The secrets (name and passphrase): read from standard input only, kept in two shell variables
+# that are never exported, checked before anything is written, and handed on through the standard
+# input of the programs that need them (wc and tr for the checks, uci batch for the write), never
+# as an argument, an environment variable, a log line, an output line or a temporary file. No
+# message names a refused value. Standard input is closed for every program started afterwards.
+# What is written: /etc/config/wireless (root 0600 before the write; one uci batch, read back
+# while it still waits in /tmp/.uci, then one commit, which puts the whole file in place at once:
+# a failure before it leaves the file as it was) and the start links of the supplicant service.
+# An interruption (INT, TERM, HUP) before the commit drops the waiting change ("interrupted:
+# nothing was changed"); one after it, before the change is applied, says that the settings are
+# stored and that the same command again, or a reboot, applies them. Either is one fixed line and
+# status 1.
+# Applied with "wifi up|down RADIO" only. Never touched: network, firewall, dropbear, system, the
+# network service, a reboot. So nothing typed here can change the cable side or ssh.
+# The station section is written whole at every set and on: mode sta, never anything else, and
+# the radio is not switched on while the file holds another Wi-Fi interface section.
+# shellcheck shell=sh disable=SC3028,SC3045,SC2015,SC2317 # busybox ash: SHELLOPTS is only looked at,
+# read -s is its builtin; "check && check || refuse": refuse never returns; the check_ functions
+# are called through put
+nmb_opts=$-
+set +x
+case "$nmb_opts" in
+*x*) echo 'nmb-wifi: refuses to run with xtrace (sh -x)' >&2; exit 1 ;;
+*a*) echo 'nmb-wifi: refuses to run with allexport (sh -a)' >&2; exit 1 ;;
+esac
+case ":${SHELLOPTS:-}:" in
+*:xtrace:*) echo 'nmb-wifi: refuses to run with xtrace (SHELLOPTS)' >&2; exit 1 ;;
+*:allexport:*) echo 'nmb-wifi: refuses to run with allexport (SHELLOPTS)' >&2; exit 1 ;;
+esac
+unset nmb_opts
+# no variable of the caller's environment reaches a program started here, whatever its name (a
+# variable named like one of this script's that came in exported would stay exported): every one
+# is removed, and PATH is set anew
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+IFS=' 	
+'
+# (the shell's own export -p, read by the shell: no program sees the old environment)
+while IFS= read -r nmb_e; do
+	nmb_e=${nmb_e#export }
+	nmb_e=${nmb_e%%=*}
+	case "$nmb_e" in PATH | '' | [!A-Za-z_]* | *[!A-Za-z0-9_]*) continue ;; esac
+	unset "$nmb_e" 2>/dev/null || :
+done <<EOF
+$(export -p)
+EOF
+unset nmb_e
+export PATH
+umask 077
+
+readonly WIRELESS=/etc/config/wireless
+readonly SAVEDIR=/tmp/.uci
+readonly LOCK=/var/run/nmb-wifi.lock
+readonly WPAD=/etc/init.d/wpad
+readonly SECTION=nmb_uplink
+readonly IFACE=wlan0
+readonly NETWORK=wwan
+readonly SUPPLICANT_FILE=/var/run/wpa_supplicant-wlan0.conf
+readonly WAIT_LIMIT=40
+# two lines of 32 and 64 bytes and their line feeds fit with room to spare
+readonly INPUT_LIMIT=128
+readonly NL='
+'
+readonly TAB='	'
+
+# the one rule of the Wi-Fi state (also the hook's and 91-nmb-uplink's)
+readonly STATE_RULES=/usr/libexec/nmb-wifi-state
+[ -r "$STATE_RULES" ] || { echo "nmb-wifi: failed: $STATE_RULES is missing" >&2; exit 1; }
+# shellcheck source=tools/router/image-files/usr/libexec/nmb-wifi-state
+. "$STATE_RULES"
+
+usage() {
+	cat <<'EOF'
+Usage: nmb-wifi set --country CC | on | off | clear | status | --help
+
+The Wi-Fi station of the NMB image: it joins one WPA2 network as a client.
+It is never an access point. Run as root over ssh.
+
+  set --country CC  store the network name and the passphrase and switch the
+                    station on. CC is the country the unit is used in, two
+                    capital letters. Standard input: line 1 the network name,
+                    line 2 the passphrase; on a terminal both are asked for
+                    and the passphrase is not shown. Prints "connected" or,
+                    after 40 seconds, "not-connected"; the credentials are
+                    kept in both cases.
+  on                switch the station on with the stored credentials
+  off               switch the station off; the credentials are kept
+  clear             switch the station off and delete the network name, the
+                    passphrase and the country
+  status            print the state in fixed words; never the network name,
+                    the passphrase or an address
+  -h, --help        print this text and exit
+
+The network name and the passphrase are never taken from the command line.
+Network name: 1 to 32 bytes, no control character. Passphrase: 8 to 63
+printable ASCII characters, or 64 hexadecimal digits.
+
+Exit status: 0 done (set: also when not-connected), 1 refused or failed,
+2 wrong usage (nothing is read from standard input then).
+EOF
+}
+
+die() {
+	echo "nmb-wifi: $1" >&2
+	exit 1
+}
+usage_error() {
+	echo "nmb-wifi: $1" >&2
+	usage >&2
+	exit 2
+}
+
+# nbytes VALUE: nb is its length in bytes (the value goes to wc on standard input)
+nbytes() {
+	nb=$(wc -c <<EOF
+$1
+EOF
+	) || die 'failed: cannot count'
+	nb=$((nb - 1))
+}
+# nleft VALUE SET: nl is the number of bytes of VALUE that are not in SET (a set of tr)
+nleft() {
+	nl=$(tr -d "$2" <<EOF | wc -c
+$1
+EOF
+	) || die 'failed: cannot count'
+	nl=$((nl - 1))
+}
+# quoted VALUE: q is VALUE with every ' written as '\'', for a single-quoted value of a uci line
+quoted() {
+	q=''
+	q_rest=$1
+	while :; do
+		case "$q_rest" in
+		*"'"*)
+			q="$q${q_rest%%"'"*}'\\''"
+			q_rest=${q_rest#*"'"}
+			;;
+		*)
+			q="$q$q_rest"
+			break
+			;;
+		esac
+	done
+	unset q_rest
+}
+forget() { unset ssid key q q_ssid q_key shown extra raw rest sh_line q_rest; }
+refuse() {
+	forget
+	die "refused: $1"
+}
+
+# read_credentials: ssid and key from standard input, which is closed afterwards
+read_credentials() {
+	ssid='' key='' extra=''
+	if [ -t 0 ]; then
+		printf 'network name: ' >&2
+		IFS= read -r ssid || refuse 'no network name was given'
+		printf 'passphrase (not shown): ' >&2
+		IFS= read -r -s key || { echo >&2; refuse 'no passphrase was given'; }
+		echo >&2
+	else
+		# read whole, with every NUL byte turned into 0x01 (the shell's read would drop a NUL
+		# without a word; 0x01 is refused by the checks of both values), at most INPUT_LIMIT bytes
+		raw=$(head -c "$((INPUT_LIMIT + 1))" | tr '\000' '\001'; echo .) || refuse 'standard input cannot be read'
+		raw=${raw%.}
+		nbytes "$raw"
+		[ "$nb" -le "$INPUT_LIMIT" ] || refuse 'standard input is longer than a network name and a passphrase'
+		case "$raw" in
+		*"$NL"?*) ;;
+		*) refuse 'standard input must hold two lines: the network name, then the passphrase' ;;
+		esac
+		ssid=${raw%%"$NL"*}
+		rest=${raw#*"$NL"}
+		case "$rest" in
+		*"$NL"*)
+			key=${rest%%"$NL"*}
+			extra=${rest#*"$NL"}
+			;;
+		*) key=$rest ;;
+		esac
+		unset raw rest
+		[ -z "$extra" ] || refuse 'standard input holds more than two lines'
+	fi
+	exec </dev/null
+}
+
+# check_credentials: brief 4.6 rule 4. The messages name the rule, never the value.
+check_credentials() {
+	nbytes "$ssid"
+	[ "$nb" -ge 1 ] && [ "$nb" -le 32 ] || refuse 'the network name must be 1 to 32 bytes long'
+	# bytes 0x01-0x1F but the line feed of the here-document, and 0x7F
+	nleft "$ssid" '\001-\011\013-\037\177'
+	[ "$nl" -eq "$nb" ] || refuse 'the network name holds a control character'
+	nbytes "$key"
+	if [ "$nb" -eq 64 ]; then
+		nleft "$key" '0-9A-Fa-f'
+		[ "$nl" -eq 0 ] || refuse 'a passphrase of 64 characters must be 64 hexadecimal digits'
+	else
+		[ "$nb" -ge 8 ] && [ "$nb" -le 63 ] || refuse 'the passphrase must be 8 to 63 characters long, or 64 hexadecimal digits'
+		nleft "$key" '\040-\176'
+		[ "$nl" -eq 0 ] || refuse 'the passphrase may hold printable ASCII characters only'
+	fi
+}
+
+take_lock() {
+	if [ -e "$LOCK" ] || [ -L "$LOCK" ]; then
+		[ -f "$LOCK" ] && [ ! -L "$LOCK" ] || die 'refused: the lock file is not a plain file'
+	fi
+	true 2>/dev/null >>"$LOCK" || die 'failed: the lock file cannot be opened'
+	exec 9>>"$LOCK"
+	flock -n 9 || die 'refused: another nmb-wifi is running'
+}
+
+# file_ready: the file that holds the passphrase is a plain file of root with mode 0600, and the
+# folder uci keeps waiting changes in is root's alone, before anything is written (rule 3)
+file_ready() {
+	[ -f "$WIRELESS" ] && [ ! -L "$WIRELESS" ] || refuse '/etc/config/wireless is missing or not a plain file'
+	[ -n "$(find "$WIRELESS" -maxdepth 0 -type f -user 0)" ] || refuse '/etc/config/wireless is not owned by root'
+	[ -n "$(find "$WIRELESS" -maxdepth 0 -perm 0600)" ] || chmod 0600 "$WIRELESS" || refuse 'the mode of /etc/config/wireless cannot be set'
+	if [ -e "$SAVEDIR" ] || [ -L "$SAVEDIR" ]; then
+		[ -d "$SAVEDIR" ] && [ ! -L "$SAVEDIR" ] && [ -n "$(find "$SAVEDIR" -maxdepth 0 -type d -user 0)" ] ||
+			refuse '/tmp/.uci is not a folder of root'
+	else
+		mkdir "$SAVEDIR" || refuse '/tmp/.uci cannot be made'
+	fi
+	[ -n "$(find "$SAVEDIR" -maxdepth 0 -perm 0700)" ] || chmod 0700 "$SAVEDIR" || refuse 'the mode of /tmp/.uci cannot be set'
+	# changes of this file that someone left waiting (a killed run) are dropped: only what is in
+	# flash counts, and nothing but this run's lines is committed below
+	uci -q revert wireless || refuse 'the waiting changes of wireless cannot be dropped'
+	[ ! -s "$SAVEDIR/wireless" ] || refuse 'the waiting changes of wireless cannot be dropped'
+}
+
+# station_ready: radio is the section of the radio the station belongs to. The file must hold the
+# station section the Wi-Fi hook made and no other Wi-Fi interface section.
+station_ready() {
+	[ "$(uci -q get "wireless.$SECTION")" = wifi-iface ] || refuse 'no Wi-Fi station section (no radio was found at boot)'
+	radio=$(uci -q get "wireless.$SECTION.device")
+	case "$radio" in
+	'' | *[!A-Za-z0-9_]*) refuse 'the Wi-Fi station section names no radio' ;;
+	esac
+	[ "$(uci -q get "wireless.$radio")" = wifi-device ] || refuse 'the Wi-Fi station section names no radio'
+	! uci -q get 'wireless.@wifi-iface[1]' >/dev/null || refuse 'the file holds another Wi-Fi interface section; nothing was changed'
+}
+
+has_option() { uci -q get "wireless.$1" >/dev/null; }
+have_credentials() { has_option "$SECTION.ssid" && has_option "$SECTION.key" && has_option "$radio.country"; }
+service_on() {
+	for so_link in /etc/rc.d/S??wpad; do
+		[ ! -L "$so_link" ] || return 0
+	done
+	return 1
+}
+
+# shown_has LINE...: every LINE is a line of shown (an output of uci show)
+shown_has() {
+	for sh_line in "$@"; do
+		case "$NL$shown$NL" in
+		*"$NL$sh_line$NL"*) ;;
+		*) return 1 ;;
+		esac
+	done
+}
+# shown_lacks OPTION...: shown has no line of wireless.OPTION
+shown_lacks() {
+	for sl_option in "$@"; do
+		case "$NL$shown" in
+		*"${NL}wireless.$sl_option="*) return 1 ;;
+		esac
+	done
+}
+
+# put LINES CHECK: the batch LINES goes to uci on its standard input. CHECK (a function over shown)
+# must hold for the waiting state; then the commit, and CHECK must hold for what is in flash. On
+# any failure the waiting changes are dropped and the file is as it was. (A batch reports no
+# failing line: so the read back.)
+# From put on, an interruption (INT, TERM, HUP) ends the run with one fixed line (interrupted)
+# until the change is applied (applied).
+put() {
+	put_phase='batch'
+	trap interrupted INT TERM HUP
+	uci -q batch <<EOF
+$1
+EOF
+	shown=$(uci -q show wireless) && "$2" || put_undo
+	put_phase=commit
+	uci -q commit wireless || put_undo
+	put_phase=stored
+	[ ! -s "$SAVEDIR/wireless" ] || put_undo
+	shown=$(uci -q show wireless) && "$2" || { forget; die 'failed: the file in flash is not what was written'; }
+	unset shown
+}
+# interrupted: by put_phase, set as each step returns. batch: the changes only wait, they are
+# dropped and nothing changed. stored: the commit returned, the new settings are in flash, and
+# what they say is applied by the command again or by a reboot (the Wi-Fi hook and netifd follow
+# the file then). commit: the signal came while uci commit ran (the shell runs the trap when uci
+# has returned, before put_phase is set): whether the commit was made is told by the changes
+# still waiting or not.
+interrupted() {
+	trap - INT TERM HUP
+	if [ "$put_phase" = batch ] || { [ "$put_phase" = commit ] && [ -s "$SAVEDIR/wireless" ]; }; then
+		uci -q revert wireless
+		forget
+		die 'interrupted: nothing was changed'
+	fi
+	forget
+	die 'interrupted: the new settings are stored but not all applied; the same command again, or a reboot, applies them'
+}
+applied() { trap - INT TERM HUP; }
+put_undo() {
+	uci -q revert wireless
+	forget
+	die 'failed: nothing was changed'
+}
+
+# the lines of the station section, the same at every set and on
+station_lines() {
+	cat <<EOF
+set wireless.$SECTION.device='$radio'
+set wireless.$SECTION.mode='sta'
+set wireless.$SECTION.ifname='$IFACE'
+set wireless.$SECTION.network='$NETWORK'
+set wireless.$SECTION.encryption='psk2'
+EOF
+}
+check_on() {
+	shown_has "wireless.$SECTION=wifi-iface" "wireless.$SECTION.device='$radio'" "wireless.$SECTION.mode='sta'" \
+		"wireless.$SECTION.ifname='$IFACE'" "wireless.$SECTION.network='$NETWORK'" \
+		"wireless.$SECTION.encryption='psk2'" "wireless.$SECTION.disabled='0'" "wireless.$radio.disabled='0'"
+}
+check_set() {
+	check_on && shown_has "wireless.$radio.country='$country'" "wireless.$SECTION.ssid='$q_ssid'" "wireless.$SECTION.key='$q_key'"
+}
+# (off and clear: radio is empty when the station names no radio by a plain name)
+check_off() { shown_has "wireless.$SECTION.disabled='1'" && { [ -z "$radio" ] || shown_has "wireless.$radio.disabled='1'"; }; }
+check_clear() { check_off && shown_lacks "$SECTION.ssid" "$SECTION.key" && { [ -z "$radio" ] || shown_lacks "$radio.country"; }; }
+
+# radio_on: the service first (netifd's script waits for it), then the radio
+radio_on() {
+	"$WPAD" enable >/dev/null 2>&1 || die 'failed: written, but the supplicant service could not be switched on'
+	"$WPAD" start >/dev/null 2>&1 || die 'failed: written, but the supplicant service could not be started'
+	wifi up "$radio" >/dev/null 2>&1 || die 'failed: written, but the radio could not be switched on'
+	applied
+}
+# radio_off [RADIO]: the radio down, the service stopped and its start links removed, and the
+# working file netifd's script wrote for the supplicant (it holds the name and the passphrase,
+# brief KL-1) removed. Every step is tried; one that fails is said at the end.
+radio_off() {
+	ro_bad=''
+	if [ -n "${1:-}" ]; then
+		wifi down "$1" >/dev/null 2>&1 || ro_bad=' the radio could not be switched off;'
+	fi
+	"$WPAD" stop >/dev/null 2>&1 || ro_bad="$ro_bad the supplicant service could not be stopped;"
+	"$WPAD" disable >/dev/null 2>&1 || ro_bad="$ro_bad the supplicant service could not be switched off;"
+	if [ -e "$SUPPLICANT_FILE" ] || [ -L "$SUPPLICANT_FILE" ]; then
+		rm -f "$SUPPLICANT_FILE" || ro_bad="$ro_bad the supplicant's working file could not be removed;"
+	fi
+	[ -z "$ro_bad" ] || die "failed: written, but:${ro_bad%;}"
+	applied
+}
+
+# link_read: link is connected or not-connected; signal (dBm) and freq (MHz) are numbers, or
+# empty when iw gave none. connected: the station is associated and the access point's entry is
+# authorized, which it is once the WPA2 handshake is done (a wrong passphrase associates too).
+# Only these words and numbers leave this function: iw's text names the network.
+link_read() {
+	link=not-connected signal='' freq=''
+	lr_out=$(iw dev "$IFACE" link 2>/dev/null) || lr_out=''
+	case "$lr_out" in
+	'Connected to '*) ;;
+	*) unset lr_out; return 0 ;;
+	esac
+	lr_auth=$(iw dev "$IFACE" station dump 2>/dev/null | sed -n 's/^[[:space:]]*authorized:[[:space:]]*\(yes\|no\)$/\1/p' | sed -n 1p)
+	[ "$lr_auth" != yes ] || link=connected
+	while IFS= read -r lr_line; do
+		case "$lr_line" in
+		"${TAB}freq: "[0-9]*)
+			[ -n "$freq" ] || freq=$(number "${lr_line#"${TAB}freq: "}")
+			;;
+		"${TAB}signal: "[-0-9]*)
+			[ -n "$signal" ] || signal=$(number "${lr_line#"${TAB}signal: "}")
+			;;
+		esac
+	done <<EOF
+$lr_out
+EOF
+	unset lr_out lr_line lr_auth
+}
+# number TEXT: the whole number TEXT starts with (an optional minus, up to 6 digits), or nothing
+number() {
+	n_text=${1%%[!-0-9]*}
+	case "$n_text" in
+	'' | - | ?*-* | -??????[0-9]* | [0-9]?????[0-9]*) ;;
+	*) echo "$n_text" ;;
+	esac
+}
+
+# has_address: the station's interface has an IPv4 address, or its IPv6 twin an IPv6 address
+has_address() {
+	ha=$(ubus call "network.interface.$NETWORK" status 2>/dev/null | jsonfilter -e '@["ipv4-address"][0].address' 2>/dev/null)
+	[ -z "$ha" ] || return 0
+	ha=$(ubus call "network.interface.${NETWORK}6" status 2>/dev/null | jsonfilter -e '@["ipv6-address"][0].address' 2>/dev/null)
+	[ -n "$ha" ]
+}
+
+cmd_set() {
+	read_credentials
+	check_credentials
+	file_ready
+	station_ready
+	quoted "$ssid"
+	q_ssid=$q
+	quoted "$key"
+	q_key=$q
+	put "set wireless.$radio.country='$country'
+$(station_lines)
+set wireless.$SECTION.ssid='$q_ssid'
+set wireless.$SECTION.key='$q_key'
+set wireless.$SECTION.disabled='0'
+set wireless.$radio.disabled='0'" check_set
+	forget
+	logger -t nmb-wifi 'credentials set'
+	radio_on
+	waited=0
+	while :; do
+		link_read
+		[ "$link" != connected ] || break
+		[ "$waited" -lt "$WAIT_LIMIT" ] || break
+		sleep 1
+		waited=$((waited + 1))
+	done
+	echo "$link"
+}
+
+cmd_on() {
+	exec </dev/null
+	file_ready
+	station_ready
+	have_credentials || refuse 'no credentials are stored (nmb-wifi set --country CC stores them)'
+	put "$(station_lines)
+set wireless.$SECTION.disabled='0'
+set wireless.$radio.disabled='0'" check_on
+	logger -t nmb-wifi 'radio on'
+	radio_on
+	echo 'radio: on'
+}
+
+# off_or_clear WORD: the station off; with WORD clear the credentials are deleted too. A unit
+# without the file or without the station section (no radio) has nothing to write: the service
+# is switched off.
+off_or_clear() {
+	exec </dev/null
+	radio=''
+	[ ! -e "$WIRELESS" ] && [ ! -L "$WIRELESS" ] || file_ready
+	if [ "$(uci -q get "wireless.$SECTION")" = wifi-iface ]; then
+		# a station that names no radio by a plain name is switched off and cleared all the same;
+		# the value is then not used at all
+		radio=$(uci -q get "wireless.$SECTION.device")
+		case "$radio" in
+		'' | *[!A-Za-z0-9_]*) radio='' ;;
+		*) [ "$(uci -q get "wireless.$radio")" = wifi-device ] || radio='' ;;
+		esac
+		oc_lines="set wireless.$SECTION.disabled='1'"
+		oc_options="$SECTION.ssid $SECTION.key"
+		if [ -n "$radio" ]; then
+			oc_lines="$oc_lines${NL}set wireless.$radio.disabled='1'"
+			oc_options="$oc_options $radio.country"
+		fi
+		oc_check=check_off
+		if [ "$1" = clear ]; then
+			oc_check=check_clear
+			for oc_option in $oc_options; do
+				! has_option "$oc_option" || oc_lines="$oc_lines${NL}delete wireless.$oc_option"
+			done
+		fi
+		put "$oc_lines" "$oc_check"
+	fi
+	if [ "$1" = clear ]; then
+		logger -t nmb-wifi 'credentials cleared'
+	else
+		logger -t nmb-wifi 'radio off'
+	fi
+	radio_off "$radio"
+}
+
+cmd_status() {
+	exec </dev/null
+	# what is in flash (the rule of nmb-wifi-state; changes waiting in /tmp/.uci are no state)
+	nmb_ws_read
+	if nmb_ws_radio && nmb_ws_key "wireless.$SECTION.ssid" && nmb_ws_key "wireless.$SECTION.key" &&
+		nmb_ws_key "wireless.$nmb_ws_r.country"; then
+		echo 'credentials: present'
+	else
+		echo 'credentials: absent'
+	fi
+	if nmb_ws_on; then
+		echo 'radio: on'
+	else
+		echo 'radio: off'
+	fi
+	nmb_ws=''
+	if service_on; then
+		echo 'service: on'
+	else
+		echo 'service: off'
+	fi
+	link_read
+	echo "link: $link"
+	[ -z "$signal" ] || echo "signal_dbm: $signal"
+	[ -z "$freq" ] || echo "freq_mhz: $freq"
+	if has_address; then
+		echo 'address: yes'
+	else
+		echo 'address: no'
+	fi
+}
+
+# the arguments first: with a wrong one nothing is read from standard input
+country=''
+case "$#:${1:-}" in
+1:-h | 1:--help)
+	usage
+	exit 0
+	;;
+3:set)
+	[ "$2" = --country ] || usage_error 'set needs --country CC'
+	case "$3" in
+	[ABCDEFGHIJKLMNOPQRSTUVWXYZ][ABCDEFGHIJKLMNOPQRSTUVWXYZ]) country=$3 ;;
+	*) usage_error 'the country code must be two capital letters' ;;
+	esac
+	;;
+1:on | 1:off | 1:clear | 1:status) ;;
+1:set | 2:set) usage_error 'set needs --country CC' ;;
+*) usage_error 'wrong arguments' ;;
+esac
+[ "$(id -u)" = 0 ] || die 'refused: must be run by root'
+case "$1" in
+status) cmd_status ;;
+set)
+	take_lock
+	cmd_set
+	;;
+on)
+	take_lock
+	cmd_on
+	;;
+off)
+	take_lock
+	off_or_clear off
+	echo 'radio: off'
+	;;
+clear)
+	take_lock
+	off_or_clear clear
+	echo 'credentials: absent'
+	;;
+esac
+exit 0

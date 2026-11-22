@@ -145,8 +145,11 @@ wifi_variants() {
 	wvariant tool.odd-device-refused "s/^\t\t'' | \*\[!A-Za-z0-9_\]\*) radio='' ;;$/\t\t'' | *[!A-Za-z0-9_]*) refuse 'the Wi-Fi station section names no radio' ;;/" "$t"
 	wvariant tool.status-reads-waiting 's/^\tnmb_ws_read$/\tnmb_ws=$(uci -q show wireless)/' "$t"
 	local l=$WLIBF
-	wvariant lib.station-flag-ignored '/^\t\t! nmb_ws_has "wireless\.nmb_uplink\.disabled=.1." \&\& ! nmb_ws_has/s/! nmb_ws_has "wireless\.nmb_uplink\.disabled=.1." \&\& //' "$l"
-	wvariant lib.radio-flag-ignored 's/ \&\& ! nmb_ws_has "wireless\.\$nmb_ws_r\.disabled=.1."$//' "$l"
+	wvariant lib.station-flag-ignored 's/! nmb_ws_off nmb_uplink \&\& //' "$l"
+	wvariant lib.radio-flag-ignored 's/ \&\& ! nmb_ws_off "\$nmb_ws_r"$//' "$l"
+	wvariant lib.true-not-off "s/ || nmb_ws_has \"wireless\.\$1\.disabled='true'\"\$//" "$l"
+	wvariant lib.yes-is-off "s/ || nmb_ws_has \"wireless\.\$1\.disabled='true'\"\$/\& || nmb_ws_has \"wireless.\$1.disabled='yes'\"/" "$l"
+	wvariant lib.type-not-checked "s/^\tnmb_ws_has 'wireless\.nmb_uplink=wifi-iface' \&\& nmb_ws_radio \&\&\$/\tnmb_ws_radio \&\&/" "$l"
 	wvariant lib.name-not-asked 's/ \&\& nmb_ws_key wireless\.nmb_uplink\.ssid / /' "$l"
 	wvariant lib.key-not-asked 's/ \&\& nmb_ws_key wireless\.nmb_uplink\.key$//' "$l"
 	wvariant lib.radio-not-looked-up 's/^\t\[ -n "\$nmb_ws_r" \] \&\& nmb_ws_has "wireless\.\$nmb_ws_r=wifi-device" \&\& return 0$/\t[ -n "$nmb_ws_r" ] \&\& return 0/' "$l"
@@ -185,7 +188,8 @@ wifi_plants() {
 	wplanted hook-ssid "$o" hook.ssid 'hook-first-boot image-has-no-secrets' 'hook-first-boot image-has-no-secrets' || wbad=1
 	wplanted hook-radio-left-on "$o" hook.radio-left-on 'hook-first-boot hook-radio-made-off' hook-radio-made-off || wbad=1
 	wplanted hook-ap-kept "$o" hook.ap-kept 'hook-first-boot hook-later-radio-no-ap' 'hook-first-boot hook-later-radio-no-ap' || wbad=1
-	wplanted no-trap tool.no-trap "$k" 'interrupted-before-commit interrupted-after-commit' 'interrupted-after-commit interrupted-before-commit' || wbad=1
+	wplanted no-trap tool.no-trap "$k" 'interrupted-before-commit interrupted-during-commit interrupted-after-commit' \
+		'interrupted-after-commit interrupted-before-commit interrupted-during-commit' || wbad=1
 	wplanted allexport-not-refused tool.allexport-not-refused "$k" refuse-allexport refuse-allexport || wbad=1
 	wplanted environment-kept tool.environment-kept "$k" 'needle needle-exported' needle-exported || wbad=1
 	wplanted nul-dropped tool.nul-dropped "$k" 'refuse-nul round-trip' refuse-nul || wbad=1
@@ -197,6 +201,9 @@ wifi_plants() {
 	wplanted lib-radio-flag-ignored "$o" "$k" "$f status-fixed-words" "$f" lib.radio-flag-ignored || wbad=1
 	wplanted lib-name-not-asked "$o" "$k" "$f hook-first-boot" "$f" lib.name-not-asked || wbad=1
 	wplanted lib-key-not-asked "$o" "$k" "$f hook-first-boot" "$f" lib.key-not-asked || wbad=1
+	wplanted lib-true-not-off "$o" "$k" "$f" "$f" lib.true-not-off || wbad=1
+	wplanted lib-yes-is-off "$o" "$k" "$f" "$f" lib.yes-is-off || wbad=1
+	wplanted lib-type-not-checked "$o" "$k" "status-reads-flash $f" status-reads-flash lib.type-not-checked || wbad=1
 	wplanted lib-radio-not-looked-up "$o" "$k" "$f off-clear-odd-device" "$f" lib.radio-not-looked-up || wbad=1
 	wplanted lib-reads-waiting "$o" "$k" "hook-reads-flash status-reads-flash $f" 'hook-reads-flash status-reads-flash' lib.reads-waiting || wbad=1
 	return "$wbad"

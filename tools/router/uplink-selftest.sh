@@ -218,6 +218,7 @@ uvariant() { variant "uplink.$1" "$2" "$UPLINK"; }
 #   bad-option               a zone has an option fw4 warns about
 #   dropbear-interface, resolver-written, ntp-server-on, wpad-left-on: what must not be touched
 #   wpad-rule-not-asked      the service is switched off whatever the Wi-Fi settings say
+#   wpad-open-without-rules  without the rule file the service is left as it is
 uplink_variants() {
 	local before_marker='/^# the marker goes into flash after all of the above$/i'
 	uvariant guard-removed '/^nmb_line "\$nmb_sys" "system\.nmb\.uplink=.1." && { nmb_wpad_follow; exit 0; }$/d'
@@ -264,6 +265,7 @@ uplink_variants() {
 	uvariant ntp-server-on "$before_marker"'uci -q set system.ntp.enable_server=1'
 	uvariant wpad-left-on '/^nmb_wpad_follow || nmb_end .the supplicant service (wpad) could not be switched off.$/d'
 	uvariant wpad-rule-not-asked 's/^\t\t! nmb_ws_want || return 0$/\t\tnmb_ws_want || :/'
+	uvariant wpad-open-without-rules 's/^\tif \[ -r \/usr\/libexec\/nmb-wifi-state \]; then$/\t[ -r \/usr\/libexec\/nmb-wifi-state ] || return 0\n\tif true; then/'
 }
 
 # uplink_plants: each planted script with the cases, rules and matrix lines it must fail
@@ -317,6 +319,7 @@ uplink_plants() {
 	planted_uplink ntp-server-on ntp ntp-stock || return 1
 	planted_uplink wpad-left-on wpad wpad-off || return 1
 	planted_uplink wpad-rule-not-asked 'wpad runs-once' 'runs-once-marker-credentials-kept runs-once-marker-follows-the-rule wpad-follows-kept-credentials' || return 1
+	planted_uplink wpad-open-without-rules runs-once runs-once-marker-rule-file-missing || return 1
 	# the text test of U-R14 against the image's files with the planted script in the place of 91
 	d="$T/image-files.planted"
 	cp -a -- "$HERE/image-files" "$d"

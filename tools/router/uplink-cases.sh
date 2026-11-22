@@ -339,6 +339,15 @@ UCI
 		if [ "$o_want" = on ]; then wpad_on || o_bad="$o_bad $o_name"; else wpad_off || o_bad="$o_bad $o_name"; fi
 	done
 	[ -z "$o_bad" ] && pass runs-once-marker-follows-the-rule || fail runs-once-marker-follows-the-rule "wrong for:$o_bad"
+	# F5: without the rule file the service is switched off (fail closed), even with kept credentials
+	printf "config wifi-device 'radio0'\n\toption disabled '0'\n\nconfig wifi-iface 'nmb_uplink'\n\toption device 'radio0'\n\toption disabled '0'\n\toption ssid 'example-net'\n\toption key 'made-up passphrase 01'\n" >/etc/config/wireless
+	mv /usr/libexec/nmb-wifi-state /tmp/nmb-wifi-state.kept
+	ln -sf ../init.d/wpad /etc/rc.d/S19wpad
+	ln -sf ../init.d/wpad /etc/rc.d/K21wpad
+	bring
+	boot
+	mv /tmp/nmb-wifi-state.kept /usr/libexec/nmb-wifi-state
+	wpad_off && [ ! -e "$K91" ] && pass runs-once-marker-rule-file-missing || fail runs-once-marker-rule-file-missing "$(state)"
 	rm -f /etc/config/wireless
 }
 
