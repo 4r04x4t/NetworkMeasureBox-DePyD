@@ -481,3 +481,10 @@ Waiting: the rest of M, N, R, S, U, P.
 - Cause: statefile inFolder's locked goroutine kept the run folder as its working folder. On the Go main thread the runtime parks the thread instead of ending it, so the run root stays busy. This affects nmbd and `nmbd --status` on the router too, until the process exits.
 - Fix: open "." with O_PATH, then fchdir back after fn. Before the fix the test failed 4 of 12 runs; after it, 15 of 15 passed.
 - To do at accept: a fault register entry and a vector; router:seccomp-drift with openat.
+
+### 2026-11-22 FIX-statususers accepted (8d6960a), merged into int/2 (bb8fcb8)
+- The recheck PASSed: the unsearchable-cwd major is closed, and all 7 plants are caught by tests.
+- Owed:
+  - a fault register entry and a vector; no native fault register file was found, so an analyst is to say where it belongs;
+  - router:seccomp-drift on the device or guest.
+- The next int/2 gate waits for the b3 lint fix (3f9ba26), whose guest run is in progress.
