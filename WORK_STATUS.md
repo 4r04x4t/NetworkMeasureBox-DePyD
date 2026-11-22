@@ -539,3 +539,14 @@ Waiting: the rest of M, N, R, S, U, P.
 - What it adds: the mob0 rename hook (no uci or reload); the nmb-guard boot guard (S11, five ssh-access repairs); staged-root.want with modes for u2's files.
 - Runs: guard-selftest exit 0 (70 PASS); imagebuilder-selftest exit 0 (125); wifi-selftest exit 0. One whole hotplug-selftest with exit 0 has not been run yet.
 - int/2 itself fails imagebuilder-selftest case wifi-sta at 99b53fc; the fix (cdf589b) arrives with u3. The running gate on 946dece may be red there.
+
+### 2026-11-22 RT-1043b4 check: FAIL (0 blockers, 1 major, 5 minors); round 2 sent
+- The daemon code held up under every attack: dup3 seccomp, fd 2, masking, symlinks, SIGXFSZ.
+- Major: the init script's "mount only after the check" order is untested for an existing root.
+- Minors:
+  - a false crash_trace text when the copy fails;
+  - a stale temp file after a crash during the copy;
+  - stacked mounts untested;
+  - d.Stderr re-pointing untested;
+  - the guest tmp-full dd runs before the mount check.
+- Guest run 3 (the checker's): only fw failed.
