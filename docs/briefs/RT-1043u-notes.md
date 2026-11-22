@@ -276,6 +276,186 @@ disable`).
 >    Q-U2). `mob` (USB tethering) is in the zone `mob` and the WAN port in `wan`: both refuse ssh. The LAN
 >    ports (zone `lan`) let the owner in as before. Q-B1 is answered by that decision.
 
+## Part RT-1043u2: Wi-Fi credentials
+
+Written 2026-11-21 on branch `pkg/RT-1043u2` from `pkg/RT-1043u1` (`4e71e99`). Requirements U-R16 to U-R25,
+and the u1 open point 1 (the supplicant service after a settings-keeping sysupgrade), which the orchestrator
+gave to u2. A first run of this part was cut off; its uncommitted work (the script, the hook change, the
+cases and the fakes) was reviewed against brief 4.3, 4.6, 6.3 and 6.4, kept, and finished here (commit
+`3b2c059` holds it as it was found). **Nothing was flashed, no router was touched, nothing ran on a device or
+in a QEMU system guest.**
+
+### Files
+
+| File | What |
+| :--- | :--- |
+| `tools/router/image-files/usr/sbin/nmb-wifi` | new: brief 4.6 (busybox ash, 0755) |
+| `tools/router/image-files/etc/hotplug.d/ieee80211/20-nmb-wifi-sta` | changed: mode 0600 root at every `add` event; `ifname 'wlan0'`; the switch of the supplicant service follows the settings at every `add` event (below) |
+| `docs/cli/nmb-wifi.md` | new: the command reference (roadmap 6B.7), the usage block compared byte for byte |
+| `tools/router/wifi-cases.sh`, `tools/router/wifi-hook.sh` | the cases of 6.3 and 6.4 (hook), run in the rootfs copy |
+| `tools/router/wifi-fakes.sh` | the recorders and stubs (every busybox applet, uci, wifi, wpad, iw, ubus, logger, sleep, id, the forbidden programs) |
+| `tools/router/wifi-selftest.sh` | the runner: its own rootfs copy, a clean environment (`env -i`), the cases, the doc check, 24 planted copies |
+| `tools/router/hotplug-selftest.sh` | runs `wifi-selftest.sh` at its end |
+
+### Where the brief and the code differ, and what was chosen
+
+1. **The supplicant switch after a sysupgrade (u1 open point 1).** Brief 4.3 has only 91 and `nmb-wifi`
+   switch `wpad`. The hook now does it too, at every `add` event of the radio (every boot): the service is
+   wanted exactly when radio and station are both not disabled and `ssid` and `key` exist (only uci's status
+   is asked; the values are never read into the hook). Without it and with an `S??wpad` link: `wpad
+   disable`, `wpad stop`; wanted and without the link: `wpad enable`, `wpad start`; when both agree nothing is
+   called. Cases `hook-upgrade-*`, plant `hook-no-wpad-switch`. A unit without a radio has no `ieee80211`
+   event, so there the switch stays as the image brings it after a sysupgrade (on; 91 switched it off at the
+   first boot only): open point u2-1 below.
+2. **Lock file** is `/var/run/nmb-wifi.lock`, not `/var/lock/...` (both in RAM on OpenWrt; `/var/run` is the
+   folder the image's other NMB scripts use). It must be a plain file, not a link (case
+   `lock-file-not-followed`).
+3. **`off` and `clear` remove the supplicant's working file** `/var/run/wpa_supplicant-wlan0.conf` (KL-1
+   gets smaller: the secret lies in RAM only while the radio is on). Not in the brief; no other file is
+   touched.
+4. **The radio is not switched on while the file holds another Wi-Fi interface section** (an owner's access
+   point added by hand): `set` and `on` refuse (`other-interface-refused`). The station section is written
+   whole at every `set` and `on` (`station-written-whole`), `mode 'sta'` always.
+5. `nmb-wifi set` uses `sleep 1` in its bounded wait (40 steps). It is not a boot or hotplug script; the boot
+   text test of u3 (U-R29) must exempt `usr/sbin/nmb-wifi` from its `sleep` rule, or limit that rule to
+   hooks and init scripts as brief 6.4 words it.
+
+### Tests
+
+`tools/router/wifi-selftest.sh --rootfs ~/nmb-work/RT-1043a/rootfs`: a copy of the 22.03.7 ath79 rootfs,
+chroot in a user namespace, MIPS programs through the PC's qemu-mips binfmt entry (qemu-user); the image's
+ash, uci, flock, wc, tr, jsonfilter and hotplug-call are real, all else recorded or stubbed. Values are made
+up (`example-net`, `needle-net-7Qx`, ...).
+
+| Requirement | Cases | Plants that must fail them |
+| :--- | :--- | :--- |
+| U-R16 | `hook-first-boot`, `hook-second-event`, `hook-other-actions`, `hook-link-not-followed`, `image-has-no-secrets` | `hook-no-chmod`, `hook-no-ifname`, `hook-ssid` |
+| U-R17 | `set-stores` (order commit, enable, start, `wifi up`), `off-keeps`, `clear-removes`, `hook-first-boot`, `hook-upgrade-without-credentials`, `hook-upgrade-with-credentials`, `hook-upgrade-radio-off` | `order-swapped`, `hook-no-wpad-switch` |
+| U-R18 | all command cases; `help` (usage on `--help`, `-h`, after a usage error; the installed file is the one tested); `help-equals-doc` (PC) | |
+| U-R19 | `needle` (argv, environment of every child, stub stdin, output, log, every file changed since the start but `wireless`), `refuse-xtrace` (twice), `round-trip` (95 printable characters, quotes, `$`, backslash, UTF-8, 0xFF) | `quote-removed`, `key-by-uci-set`, `name-echoed`, `name-logged`, `no-xtrace-refusal` |
+| U-R20 | `refuse-*` (25 runs) | `no-length-check`, `no-ascii-check`, `no-hex-check`, `no-name-length`, `no-name-control`, `no-third-line-check` |
+| U-R21, U-R03 | `cable-side-untouched` (SHA-256 of `network`, `firewall`, `dropbear`, `system`; no forbidden call; no program outside a fixed list), `mode-before-write`, `refused-wireless-link`, `refused-wireless-owner`, `half-way-*`, `waiting-changes-dropped`, `apply-failure-said`, `second-run-refused`, `lock-file-not-followed` | `reload-config`, `chmod-after-write`, `link-followed`, `no-lock` |
+| U-R22 | `set-connects-later`, `set-never-connects` (limit reached, credentials kept, exit 0), `set-wrong-passphrase` (associated, not authorized) | `wait-without-limit` |
+| U-R23 | `on-refused-without-credentials`, `off-keeps`, `on-again`, `clear-removes`, `no-station-section` | `clear-keeps-key` |
+| U-R24 | `status-fixed-words` (grammar, IPv6 only, not authorized, iw text with needles and odd numbers) | `status-passes-iw` |
+| U-R25 | `refuse-country-form` (6), `refuse-no-country` (3), `image-has-no-secrets` | `no-country-check` |
+
+Fixes to the cases the cut-off run left, found by running them: the stubs printed an error for every stub
+file that was not there; the case environment carried the PC's whole environment into the chroot (now `env
+-i`; the needle case allows `PATH`, `PWD` and the shell's `SHLVL` only); `called` matched any part of a line
+(`logger -t nmb-wifi radio off` counted as a call of `wifi`); the half-way cases compared the file byte for
+byte, but uci moves an option it sets again to the end of its section, so they now compare the options with
+their sections, sorted; `status-fixed-words` counted the lock file of the `set` before it as a write;
+`cable-side-untouched` wanted exactly one list of programs, now no program outside a list.
+
+### The orchestrator's ruling on the supplicant after `sysupgrade -c` (U-R17)
+
+Found by the u1 check: the new squashfs brings `S19wpad` and `K21wpad` back, and 91 ends at its marker before
+its `wpad` step, so the supplicant ran at every boot with no credentials. Two fixes, neither gated by the
+marker:
+
+1. The Wi-Fi hook, at every `add` event of the radio (every boot): the switch follows the settings, both
+   ways (above, point 1). Cases `hook-upgrade-without-credentials` (kept `/etc/config` and fresh links: the
+   links are removed and the service stopped), `hook-upgrade-with-credentials`, `hook-upgrade-radio-off`;
+   plant `hook-no-wpad-switch`.
+2. `91-nmb-uplink` (a u1 file, changed here on the ruling): with the marker set it now calls
+   `nmb_wpad_follow` before it ends: one `uci -q show wireless`; unless the station and its radio are
+   `disabled '0'` and `ssid` and `key` exist, `wpad disable` when a start or stop link is there. It writes
+   no configuration. This also covers a unit with no radio (no `ieee80211` event). u1 case
+   `runs-once-marker` changed: the sysupgrade boot now has both links back and must end with the service
+   off and 3 uci calls (was 2); new case `runs-once-marker-credentials-kept`: with the station on and a
+   name and key kept, the links stay.
+
+### Open points (u2)
+
+1. (u2-1) With credentials kept but the service off (an image older than this one), only the hook switches
+   it on; 91 switches off only. A unit with a radio always gets the hook's event, so this is closed in
+   practice; not seen on a device (D-12).
+2. `docs/cli/README.md` (the command index) should get the line `| nmb-wifi (router image) |
+   [nmb-wifi.md](nmb-wifi.md) | case help-equals-doc of tools/router/wifi-selftest.sh |`: proposed, not
+   edited (orchestrator's file).
+3. CHANGELOG entry proposed: "Router image: `nmb-wifi` sets the Wi-Fi uplink's name, passphrase and country
+   over ssh from standard input; the router is a WPA2 station only; the supplicant service runs only while
+   the station is on with credentials, also after a settings-keeping sysupgrade. Not tested on a device."
+4. The boot text test of u3 must exempt `usr/sbin/nmb-wifi` from its `sleep` rule (above, point 5).
+5. KL-1 stays (the supplicant's working file in RAM while the radio is on).
+6. Only a device shows (RT-1043f, brief 6.6): D-4, D-5, D-6, D-10, D-12 for this part; none run.
+
+### The orchestrator's minor item from the u1 check: `render_rules` and port ranges
+
+`render_rules` (tools/router/uplink-selftest.sh) matched only a literal 22 after `dport`; a range (`dport
+20-30`) or a set with a range (`{ 1-100, 443 }`) holding 22 passed unseen. It now parses the dport item list
+(`has22`: single ports, sets, ranges). Plant `plant-ssh-port-range` (run in `uplink_real`, needs no rootfs):
+the golden print with `tcp dport 20-30 accept`, `{ 1-100, 443 }` and `{ 80, 21-23 }` in chain `input_mob`
+must each give "TCP 22 is named in chain input_mob"; the golden itself still breaks no rule, and `23-30` is
+not counted as 22.
+
+### Where each check of u2 ran
+
+All on the PC (x86-64, WSL2 kernel 6.18), 2026-11-21, `nice -n 10`; MIPS programs of the 22.03.7 ath79
+rootfs (`~/nmb-work/RT-1043a/rootfs`) through the PC's qemu-mips binfmt entry, chroot in a user namespace.
+No QEMU system guest (6.5 not run; `qemu.lock` not taken), no router.
+
+| Check | Result |
+| :--- | :--- |
+| `tools/router/hotplug-selftest.sh --rootfs ~/nmb-work/RT-1043a/rootfs` (now with the Wi-Fi part at its end) | **exit 0**, 254 PASS lines, no FAIL, 68 min 16 s; ends `wifi-selftest: all cases passed` and `hotplug-selftest: all cases passed`. Includes `runs-once-marker`, `runs-once-marker-credentials-kept`, `plant-ssh-port-range`, `plant-guard-removed` (both marker cases). Standard error: the 39 "Killed" of the kill walks and the two data-stick lines, as before |
+| the Wi-Fi part in it (`wifi-selftest.sh`) | 89 case lines (63 of nmb-wifi, 8 of the hook, `help-equals-doc`), 24 plants each failing exactly its cases; about 25 min |
+| `shellcheck -x --severity=style tools/router/*.sh` and the new image files | no finding |
+| `render_rules` on the golden and the three range plants, alone on the PC | golden: no rule broken; each plant named |
+
+Not run: `tools/gate.sh`, `build.sh`, `imagebuilder-selftest.sh` (the staged-root allow list is u3's), an
+image build, the guest step, anything on a device.
+
+### Round after the independent check (10 minors, 2026-11-21)
+
+| Item | Fix | Fails before the fix |
+| :--- | :--- | :--- |
+| m1 | `nmb-wifi` refuses allexport (`sh -a`, `SHELLOPTS=allexport`) like xtrace, and before it starts any program removes every exported variable but `PATH` (read from the shell's own `export -p`, no program sees the old environment) | cases `needle-exported` (13 of the script's variable names come in exported), `refuse-allexport` (2); plants `environment-kept`, `allexport-not-refused` |
+| m2 | standard input (not a terminal) is read whole, at most 128 bytes, with every NUL turned into 0x01, which the checks of both values refuse | `refuse-nul` (3: in the name, in the key, first byte), `refuse-too-long`; plants `nul-dropped`, `no-input-limit` |
+| m3 | from the batch on, INT, TERM and HUP end with one fixed line: before the commit the waiting change is dropped ("interrupted: nothing was changed"), after it "interrupted: the new settings are stored but not all applied; the same command again, or a reboot, applies them"; the trap ends when the change is applied. Header comment says so | `interrupted-before-commit` (uci stub sends TERM during the batch), `interrupted-after-commit` (wifi stub sends TERM during `wifi up` and `wifi down`); plant `no-trap` |
+| m4, m9 | one rule file `/usr/libexec/nmb-wifi-state` (new, sourced, 0644 from git), used by the hook, by 91 at its first run and at later runs, and by `status`: wanted when the station names by a plain name a `wifi-device` section, neither has `disabled '1'` (netifd's rule: a missing option is on), and the station has a name and a key. 91 without the file switches the service off | hook: `hook-follow-rule` (9 states, both directions); 91: `runs-once-marker-follows-the-rule` (5 states), `wpad-follows-kept-credentials` (first run over kept credentials); plants `lib-*` (6), `wpad-rule-not-asked` |
+| m5 | the checker's hook plants now fail: station or radio flag ignored, name or key not asked (`hook-follow-rule`), radio not switched off by the first event (`hook-radio-made-off`, the detect stub writes the radio switched on); nmb-wifi without the trap (`no-trap`); 91 fixtures with credentials and the station off, the radio off | as named |
+| m6 | `off` and `clear` take a station that names no plain radio, or one that is not there, as "no radio": the station is switched off, name and key deleted, no radio section touched, no `wifi down` | `off-clear-odd-device` (4 values); plant `odd-device-refused` |
+| m7 | the hook deletes, at every add event, every Wi-Fi interface section but `nmb_uplink` that is not `mode 'sta'` (named or anonymous); the first-time batch is built in the same pass | `hook-later-radio-no-ap`; plant `hook-ap-kept` |
+| m8 | `render_rules` counts an accept of an uplink chain that may let TCP 22 in though it names no 22: a port with `!=`, `<`, `>`, a named set, or no port, unless the rule is UDP or ICMP | `plant-ssh-port-range`: 11 kinds of line |
+| m10 | the rule file reads `uci show /etc/config/wireless` (the path form applies no waiting changes, seen with the image's uci: `-t` does not keep `/tmp/.uci` out); `status` and the hook use it | `status-reads-flash`, `hook-reads-flash`; plants `status-reads-waiting`, `lib-reads-waiting` |
+| text | "the file holds another Wi-Fi interface section; nothing was changed" (was "the radio stays off") | |
+
+Known limits left: the hook's own writes (first time, access points) still commit through `/tmp/.uci`, so a
+change someone left waiting in `wireless` at boot time would be committed with them (nothing waits at boot;
+`nmb-wifi` drops waiting changes before it writes). A NUL typed at the prompts on a terminal is dropped by
+the shell's `read -s` (the check is for standard input that is not a terminal). The recipe's staged-root
+allow list (u3) and its mode list must name `usr/libexec/nmb-wifi-state` (0644) and `usr/sbin/nmb-wifi`
+(0755): proposed for u3, not edited here.
+
+Runs of this round (PC, qemu-mips binfmt, chroot in a user namespace, the 22.03.7 rootfs; load average 8 to 10
+from other agents): `wifi-selftest.sh --rootfs ...` exit 0 (123 PASS, of them 39 plants; 51 min). The final
+`hotplug-selftest.sh --rootfs ...` exit 0: 287 PASS, no FAIL line, 104 plant lines, 74 min; it ends `wifi-
+selftest: all cases passed` and `hotplug-selftest: all cases passed`. Standard error has 40 "Killed" (one more
+kill walk step: the read of wireless 91 makes now) and the two known data-stick lines. `shellcheck -x
+--severity=style` on `tools/router/*.sh` and the four image files: no finding. Found and fixed on the way:
+four 91 fixtures were not valid files (`printf %s` of `\t`), the plant expectations of `guard-removed` and
+`wpad-rule-not-asked`, and `leaks` ending the case script under pipefail when no other file had changed.
+Not run: the guest, a device, `gate.sh`, `build.sh`, the recipe self-test.
+
+### Round 2 after the check (F1 to F5)
+
+| Item | Fix | Fails before the fix |
+| :--- | :--- | :--- |
+| F1 | `render_rules`: whether a line may match TCP is decided from the protocol it matches (`tcp`, or `l4proto`/`ip protocol`/`ip6 nexthdr` whose value is tcp or 6, a set holding it, or a negation; no protocol named counts as any) | `plant-ssh-port-range`, now in input_mob, input_wwan and input_wan, with `meta l4proto { tcp, udp }`, `meta l4proto != udp`, `ip protocol { tcp, udp } th dport != 53`, `meta l4proto 6` added (15 kinds) |
+| F2 | (case only) | `needle-exported` also passes `FOO=x-foo-ZQZ`, which must be in no recorded environment |
+| F3 | `interrupted` decides by `put_phase`, set as each step returns (`batch`, `commit`, `stored`); only a signal that came while `uci commit` ran is told by the waiting changes | `interrupted-before-commit` and `interrupted-after-commit` each with TERM, INT and HUP; new `interrupted-during-commit` (the uci stub sends the signal during the commit, which is then done: the "stored" line). Plant `no-trap` fails all three |
+| F4 | netifd reads `disabled` through libuci's `uci_to_blob`. Its bool rule (`blob.c`, `uci_attr_to_blob`, github.com/openwrt/uci master, read 2026-11-22; the 22.03.7 rootfs's `libuci.so` holds the strings `true` and `false` and no `yes`/`on`): `1` and `true` are true, `0` and `false` false, any other word is dropped, so the option counts as missing (on). `nmb-wifi-state` now takes `'1'` and `'true'` as off. (The shell's `get_bool` of `/lib/functions.sh` also takes `on`/`yes`/`enabled`, but netifd does not use it for this option.) | `hook-follow-rule` fixtures `station-true`, `radio-true` (off), `station-yes`, `radio-on-word` (on); plants `lib-true-not-off`, `lib-yes-is-off` |
+| F5 | (cases only) | `status-reads-flash`: a section `nmb_uplink` of type `wifi-device` gives `radio: off` (plant `lib-type-not-checked`; the hook cannot show it, it writes a new station then); uplink case `runs-once-marker-rule-file-missing`: 91 without `/usr/libexec/nmb-wifi-state` switches wpad off over kept credentials (plant `wpad-open-without-rules`) |
+
+Runs of round 2: `hotplug-selftest.sh --rootfs ...` (at 1d5fc9b) exit 1 only because the plant `lib-yes-is-off`
+was a broken sed (`\&`): its uplink part passed whole (`runs-once-marker-rule-file-missing`,
+`plant-wpad-open-without-rules`, `plant-ssh-port-range` with 15 kinds in three chains), and every Wi-Fi case
+and every other plant passed (292 PASS lines). After the sed fix (38a347d), `wifi-selftest.sh --rootfs ...`
+alone: exit 0, 127 PASS (42 plants). `shellcheck -x --severity=style`: no finding. The uplink part cannot
+run without the hotplug runner (it uses the copy that the first-boot part prepares), so it was not run again
+after 38a347d; nothing it runs changed in that commit.
+
 ## Part RT-1043u3: tethering hook and boot guard
 
 Written 2026-11-21 on branch `pkg/RT-1043u3` from `pkg/RT-1043u1` (`4e71e99`). Requirements U-R26 to U-R32

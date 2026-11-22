@@ -402,6 +402,10 @@ case_plants() {
 	# U-R31: failsafe runs from the image's own files; a file under lib/preinit is outside the allow list
 	planted preinit-file $main 's|^\tmkdir -m 0755 -- "\$f/mnt" "\$f/mnt/nmb-data"$|\tmkdir -p -- "$f/lib/preinit" \&\& : >"$f/lib/preinit/99_nmb"\n&|' seen_preinit
 	planted trap $out 's/^\ttrap cleanup EXIT$/\t:/' staging_left
+	# RT-1043b2a: without the memory rule the package with the 33 MB writable segment is built from
+	use_ipk fault
+	planted no-memsize $main '/"\$IPKTOOL" memsize /d' seen_accepted
+	use_ipk plain
 	planted no-imagesize $main '/"\$IPKTOOL" imagesize /d' seen_accepted FAKE_MAKE=big
 	planted no-dropbear-check $main '/grep -a -cxF -e "\$keytype"/,+1d' seen_accepted FAKE_MAKE=no-ed25519
 	# three rules stop a version no signed list names (the name-and-version set, the cache hash

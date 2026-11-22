@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/testbed/tier"
 )
 
 // markerCase is one row of TestMarkerTable: the files an earlier run left, and what the next
@@ -173,11 +174,15 @@ func (r *recOps) leaveTemp(on bool) {
 }
 
 // B-R10 (KF-0250, KF-0258): after 1,000 starts, half of them cut short and every tenth leaving
-// its temporary files behind, the folder holds the two markers and at most the temporary files
-// of the last start, together at most 8 KiB: nothing grows with restarts.
+// its temporary files behind, the folder holds the two markers, the control socket and at most
+// the temporary files of the last start, together at most 8 KiB: nothing grows with restarts.
 func TestThousandStartsDoNotGrow(t *testing.T) {
 	const runs, maxBytes = 1000, 8 << 10
 	b := newBed(t)
+	// With the control socket a start costs more than it did (a thread, a socket, a server):
+	// a thousand of them under qemu-user take longer than the limit of one wait, so no line
+	// is waited for (quickRun) and the test has its own hang limit.
+	b.hung = tier.RealDeadline(t, manyRunsLimit).Done()
 	rec := newRecOps()
 	rec.noSync = true
 	b.ops = rec
@@ -186,20 +191,20 @@ func TestThousandStartsDoNotGrow(t *testing.T) {
 		rec.leaveTemp(i%10 == 9)
 		if i%2 == 1 {
 			b.cutShort()
-		} else if code := b.runOnce(); code != ExitOK {
+		} else if code := b.quickRun(b.deps()); code != ExitOK {
 			t.Fatalf("run %d: exit %d", i, code)
 		}
 		b.out.reset()
 		if i%50 == 49 || i == runs-1 {
-			worst = max(worst, b.folderBytes(4))
+			worst = max(worst, b.folderBytes(5))
 		}
 	}
 	if worst > maxBytes {
 		t.Fatalf("%d bytes in the run folder, want at most %d", worst, maxBytes)
 	}
 	rec.leaveTemp(false)
-	b.runOnce()
-	if n := b.folderBytes(2); n > 2*markerMaxBytes {
+	b.quickRun(b.deps())
+	if n := b.folderBytes(3); n > 2*markerMaxBytes {
 		t.Fatalf("%d bytes after a start that could sweep", n)
 	}
 	// The starts whose starts.json could not be replaced (every tenth) are not counted: the
@@ -272,7 +277,8 @@ func writeFailureCase(t *testing.T, call string, errno syscall.Errno) {
 	if got := values(t, lineOf(t, b.lines(), "component_stop"))["write_failures"]; got != float64(3) {
 		t.Errorf("%s: write_failures %v", name, got)
 	}
-	if n := b.folderBytes(0); n != 0 {
+	// One entry may be there: the control socket, which is no marker and has no bytes.
+	if n := b.folderBytes(1); n != 0 {
 		t.Errorf("%s: %d bytes left by failed writes", name, n)
 	}
 }

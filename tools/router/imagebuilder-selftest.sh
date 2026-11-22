@@ -11,7 +11,7 @@
 # Cases here: the lock's first making, good run (staged files, modes, login, identity, package
 # list, build tree from the archive, packages/ and dl/ contents, images through the staging
 # folder, the complete set in --out, ib-clean), key-not-in-log/argv/tree, staging-removed, the
-# input refusals of 6.2, the key refusals of K4 with real RSA keys of 2048 to 8192 bits, the
+# input refusals of 6.2 (with the memory budget of the package's nmbd, RT-1043b2a), the key refusals of K4 with real RSA keys of 2048 to 8192 bits, the
 # xtrace refusals of K3, every check after the build (each leaves no image in --out).
 # Cases in imagebuilder-cases.sh: --out and publishing (full disk, signals, older sets), the lock
 # (replayed and changed feed lists), the login test, stale staging folders, and the planted
@@ -68,10 +68,8 @@ setup() {
 	fake_cache
 	recipe_copy
 	ipk="$T/ipk/nmbd_0.0.0~20261119083000.g6c21c6fc4bc7_mips_24kc.ipk"
-	echo 'package body' >"$ipk"
-	printf 'nmb-ipk-manifest 1\nfile %s\nsize %s\nsha256 %s\n' "${ipk##*/}" "$(stat -c %s -- "$ipk")" \
-		"$(sha256sum -- "$ipk" | cut -d' ' -f1)" >"$ipk.manifest"
-	"$IPKTOOL_REAL" sign -key "$T/keys/nmb.sec" -in "$ipk.manifest" -out "$ipk.manifest.sig"
+	fake_ipks '0.0.0~20261119083000.g6c21c6fc4bc7'
+	use_ipk plain
 	ssh-keygen -q -t ed25519 -N '' -C 'someone@somehost' -f "$T/keys/ssh"
 	cut -d' ' -f2 <"$T/keys/ssh.pub" >"$T/keys/body"
 	ssh-keygen -q -t ed25519 -N '' -C '' -f "$T/keys/priv"
@@ -200,8 +198,8 @@ identity_checks() {
 
 # staged_root DIR (brief RT-1043u U-R31, 6.4): the staged root holds exactly the paths of
 # staged-root.want, each of its type; nothing under lib/preinit, no dropbear program, the guard,
-# its init script and the data worker 0755, the hook 0644. Failsafe runs from the image's own
-# files alone, so the allow list is what keeps this package out of it.
+# its init script, the data worker and nmb-wifi 0755, the tethering hook and nmb-wifi-state 0644.
+# Failsafe runs from the image's own files alone, so the allow list keeps this package out of it.
 staged_root() {
 	local bad
 	bad=$(staged_root_bad "$1")
@@ -213,7 +211,7 @@ staged_root_bad() {
 	got=$(find "$s" -mindepth 1 -printf '%P %y\n' | LC_ALL=C sort)
 	[ "$got" = "$(LC_ALL=C sort -- "$HERE/staged-root.want")" ] ||
 		bad+=" paths($(diff <(LC_ALL=C sort -- "$HERE/staged-root.want") <(printf '%s\n' "$got") | sed -n 's/^[<>] //p' | paste -sd, -))"
-	[ "$(stat -c %a "$s/usr/libexec/nmb-ssh-guard" "$s/etc/init.d/nmb-guard" "$s/usr/libexec/nmb-data-worker" "$s/etc/hotplug.d/net/50-nmb-mob" 2>/dev/null | paste -sd' ' -)" = '755 755 755 644' ] || bad+=' modes'
+	[ "$(stat -c %a "$s/usr/libexec/nmb-ssh-guard" "$s/etc/init.d/nmb-guard" "$s/usr/libexec/nmb-data-worker" "$s/etc/hotplug.d/net/50-nmb-mob" "$s/usr/sbin/nmb-wifi" "$s/usr/libexec/nmb-wifi-state" 2>/dev/null | paste -sd' ' -)" = '755 755 755 644 755 644' ] || bad+=' modes'
 	printf '%s' "$bad"
 }
 
@@ -329,6 +327,13 @@ case_inputs() {
 	echo 'changed' >>"$ipk"
 	refused manifest-mismatch with_args manifest-mismatch x x
 	cp -- "$T/ipk.keep" "$ipk"
+	# RT-1043b2a: a signed package whose manifest matches, but whose nmbd has the 33 MB
+	# writable segment that did not start on the router (as every package before router:mem)
+	use_ipk fault
+	refused_with nmbd-over-memory-budget 'needs more memory at start than the router has' with_args nmbd-over-memory-budget x x
+	/usr/bin/grep -qF 'LOAD segment 2 (writable)' "$T/run.out" && pass nmbd-over-memory-budget-names-the-segment ||
+		fail nmbd-over-memory-budget-names-the-segment "$(head -c 300 "$T/run.out")"
+	use_ipk plain
 	cp -- "$ipk" "$ipk2"
 	refused two-ipk with_args two-ipk x x
 	rm -f -- "$ipk2"

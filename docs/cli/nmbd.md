@@ -1,8 +1,10 @@
 # nmbd
 
 The native NetworkMeasureBox program. It prints its usage and its build information; the router build
-(TP-Link TL-WR1043ND v1, package RT-1043b1) also has the router daemon, `--daemon`. The daemon has run under
-QEMU user mode tests only; it has not run on a router.
+(TP-Link TL-WR1043ND v1, packages RT-1043b1 and RT-1043b2) also has the router daemon, `--daemon`, and the
+command that asks it for its status, `--status`. **QEMU only, not run on the router:** the daemon and the status
+command have run in tests on the PC and under QEMU user mode (linux/mips, big-endian), where the seccomp filter
+cannot be installed; they have not run under their filter on any mips kernel, in a guest or on a device.
 
 ## Usage
 
@@ -11,7 +13,7 @@ compares the two byte for byte, so this entry and the program cannot disagree.
 
 <!-- nmbd-help-begin -->
 ```text
-Usage: nmbd --help | --version | --daemon
+Usage: nmbd --help | --version | --daemon | --status [--json]
 
 nmbd is the native NetworkMeasureBox program. This build has no measuring
 yet. --help and --version change nothing and need no root.
@@ -21,15 +23,22 @@ Options:
   --version    print the build information and exit
   --daemon     router build only: run as the router daemon (started by the
                init script, not by hand). It writes log lines to standard
-               output and its run markers below the run folder, and it
-               refuses to start without its seccomp filter. It takes no
-               other option.
+               output and its run markers and control socket below the run
+               folder, and it refuses to start without its seccomp filter.
+               It takes no other option.
+  --status     router build only, as root: ask the running daemon for its
+               status record and print it, one "key: value" line each. It
+               writes nothing else and refuses to run without the seccomp
+               filter. It takes no other option but --json.
+  --json       with --status: print the answer as one JSON object
 
-Exit status: 0 for --help, --version and a daemon stopped by SIGTERM,
-SIGINT or SIGQUIT; 2 for any other use; 1 when the output cannot be
-written, the build information is missing, or the daemon cannot start (no
-seccomp filter, run folder refused, another instance running); 70 after a
-panic.
+Exit status: 0 for --help, --version, a daemon stopped by SIGTERM, SIGINT
+or SIGQUIT, and --status when the daemon answered with a fresh record in
+the state ok; 2 for any other use; 1 when the output cannot be written,
+the build information is missing, the daemon cannot start (no seccomp
+filter, run folder refused, another instance running), or --status found
+no daemon, a record that is not fresh, or a state other than ok; 70 after
+a panic.
 ```
 <!-- nmbd-help-end -->
 
@@ -41,7 +50,10 @@ panic.
 | `--version` | prints the build information, one `key: value` line each | stdout | 0 |
 | `--daemon` (router build) | runs the router daemon until SIGTERM, SIGINT or SIGQUIT; see below | log lines on stdout | 0 after a clean stop, 1 when it cannot start, 70 after a panic |
 | `--daemon` (every other build) | prints "--daemon is not available in this build" and the usage | stderr | 2 |
-| none, an unknown option, an extra argument, `--daemon` with another option | prints the reason and the usage | stderr | 2 |
+| `--status` (router build) | asks the running daemon for its status record and prints it as `key: value` lines; see below | the answer on stdout, a code on stderr when the daemon could not be asked | 0 for a fresh record in the state `ok`, 1 for every other outcome, 70 after a panic |
+| `--status --json` (router build) | the same answer as one JSON object | stdout, stderr | as `--status` |
+| `--status` (every other build) | prints "--status is not available in this build" and the usage | stderr | 2 |
+| none, an unknown option, an extra argument, `--daemon` with another option, `--status` with another option than `--json`, `--json` without `--status` | prints the reason and the usage | stderr | 2 |
 
 The standard Go flag syntax applies, so `-help` and `-version` are accepted as well. When `--help` and
 `--version` are both given, the usage is printed.
@@ -67,16 +79,30 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   exits with `nmbd: already_running`, exit code 1.
 - It writes two files there, each at most 1 KiB: `run.json` (start and clean stop of this run) and
   `starts.json` (starts in this boot, how many earlier runs did not stop cleanly, and which start counted
-  last). Nothing is written to flash.
+  last), and makes the control socket `ctl.sock` (mode 0660, owner and group `nmb`), which a later start
+  replaces. Nothing is written to flash. The two files are written right after the folder is locked, before
+  the slow part of a start, so that a start that is killed while it prepares is still counted.
+- The boot id comes from the kernel's `/proc/sys/kernel/random/boot_id` and the time since boot from
+  `/proc/uptime` (steps of 10 ms). With them the restart reason is `clean` when the run before this start, in
+  the same boot, stopped cleanly, and `unknown` in every other case (the first start of a boot, a kill, a
+  crash, a power cut: they cannot be told apart from files in RAM). While either file cannot be read, lines
+  and files carry no boot id, nothing is counted, and the status command answers `unknown`, `boot_unknown`.
 - Log lines go to stdout, one JSON object per line (at most 512 bytes), UTC, with secrets masked; procd sends
-  them to the system log. Events: `component_start` (with `reason`: `clean` or `unknown`), `sandbox_state`,
-  `signal_ignored`, `run_write_failed`, `log_dropped`, `component_stop`, `panic`. At most 30 lines are written
+  them to the system log. Events: `component_start` (with `reason`: `clean` or `unknown`, and `starts` and
+  `unclean`), `sandbox_state`, `status_listen_ok`, `status_listen_failed`, `signal_ignored`,
+  `run_write_failed`, `status_publish_failed`, the notices of the control socket (`ipc_refused`,
+  `ipc_peer_unknown`, `ipc_frame_refused`, `ipc_busy`, `ipc_idle_closed`, `ipc_answer_timeout`,
+  `ipc_accept_failed`: one line per kind and tick, with how many there were and the uid, the verb and the code
+  of the last one, never a client's own text), `log_dropped`, `component_stop`, `panic`. Lines carry
+  `"clock":"unsynced"` while the kernel does not say that its clock is synchronised. At most 30 lines are written
   in any 60 seconds, and the daemon never waits for stdout: lines over the cap, and lines made while stdout
   takes nothing, are dropped, counted, and named in one `log_dropped` line (or in the stop line) afterwards.
   A line equal to one written less than 60 seconds ago is not written and not dropped: it is counted, and the
   next written line of that kind carries the count as `repeated`.
 - SIGTERM, SIGINT and SIGQUIT stop it cleanly (exit code 0) within 2 seconds, also while stdout and stderr
-  are blocked: the run marker is written first, then the stop line is waited for for half a second at most.
+  are blocked and whatever the clients of the control socket do: the status says `stopping`, the run marker is
+  written, the socket's server is closed (waited for for half a second at most), then the stop line is waited
+  for for half a second at most.
   SIGHUP is logged and ignored. No line on stderr is waited for longer than half a second either, so a
   refused start and a panic end the process within about a second whatever the two pipes do; a line that
   could not be written in that time is lost.
@@ -87,18 +113,68 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   the text's length as `text_bytes`. A fatal error of the Go runtime itself (out of memory, a deadlock)
   is printed by the runtime to stderr without masking: its fixed text and the stack with function names and
   argument words, no log text.
-- Not in this build yet: measuring, the status command (`--status`, package RT-1043b2), the boot id in the
-  markers and lines (without it the restart reason is always `unknown`, and `starts` and `unclean` are left
-  out of the start line and of `starts.json`: nothing is counted that cannot be counted), the clock-sync
-  state (lines carry `"clock":"unsynced"`).
+- It serves its status record on the control socket (verb `status.get` only; no other verb, no stream).
+  The record is confirmed every 5 seconds and its figures are renewed every 15 seconds; it counts as fresh
+  for 15 seconds. Only two users may ask: `nmb` itself and root. The user comes from the kernel
+  (`SO_PEERCRED`); any other is refused and the refusal is logged with its uid. At most 32 connections are
+  open, 8 per user; an idle one is closed after 30 seconds. A client that stalls, floods or never reads cannot
+  hold up the daemon or its stop.
+- A file that cannot be written (`run.json`, `starts.json`) or a socket that cannot be made does not stop
+  the daemon: the state is `degraded` with the error `run_write_failed` or `status_listen_failed`. The
+  socket is tried again once every 60 seconds; a file is not written again.
+- Not in this build: measuring, a version number (the status shows the build's `revision` and
+  `commit_time` instead), a log file or a log level that can be changed, evidence of a crash that survives a
+  reboot, and `status.watch`.
+
+## The status command (`--status`, `--status --json`)
+
+Run by the owner as root in the ssh session. It writes nothing but its answer: no file, no log, no lock.
+
+- It refuses to run without the seccomp filter, exactly as `--daemon` does (the same line on stderr, exit
+  code 1), and nothing is opened before that.
+- It opens `/tmp/nmb` (owned by root, not writable by others) and `/tmp/nmb/nmbd` (owned by `nmb`, mode 0750)
+  as checked folders, takes `ctl.sock` only when it is a socket owned by `nmb`, connects by the socket's name
+  inside that folder, and asks the kernel who serves it before it sends anything: any user but `nmb` is
+  refused. It waits 1 second for the connection and 2 seconds for the answer.
+- The answer is judged with this command's own boot id and boot time. A record older than 15 seconds, of
+  another boot or stamped later than this command's own clock is not shown as current: the answer is
+  `unknown` with the reason.
+- Plain output, one `key: value` line each, the keys never translated, in this order: `daemon` (`ok`,
+  `starting`, `degraded`, `failed`, `stopping` or `unknown`); `reason` (only when unknown: `no_answer`,
+  `invalid`, `boot_unknown`, `other_boot`, `stale`, `ahead`); then, for a known record, `age_ms` (how old the
+  record is), `errors` (how many, then at most six of their codes), `last_restart` (`clean` or `unknown`),
+  and the details: `profile`, `pid`, `uptime_s`, `starts`, `unclean`, `sandbox`, `seccomp_default`,
+  `gomaxprocs`, `mem_limit_bytes`, `gc_percent`, `rss_kb`, `vm_data_kb`, `go_sys_kb`, `go_heap_kb`,
+  `clock_synced`, `log_write_errors`, `revision`, `commit_time`. A value the daemon does not know is left
+  out, never printed as 0 (`mem_limit_bytes` and `gc_percent` when the limit is switched off, `clock_synced`
+  when the kernel cannot be asked, `revision` and `commit_time` when the build did not record them). The
+  details are as of the daemon's last 15-second renewal, so `uptime_s` moves in steps of 15.
+- `--json`: one line, `{"known": true, "record": {...}}` with the record of the daemon (`format`,
+  `component`, `state`, `seq`, `as_of_ts`, `as_of_mono`, `boot`, `max_age_ms`, `level`, `last_restart`,
+  `errors`, `details`), or `{"known": false, "reason": "<code>"}`. A record that is not fresh is not printed.
+- Nothing of the daemon's answer is printed as it came: every text is masked like a log line, every byte
+  that is not printable ASCII is printed as `?`, a value longer than 128 bytes is cut and ends in `[cut]`,
+  and of the details at most 64 members are printed, each a text, a whole number or `true`/`false`; what
+  was left out is counted in `details_dropped`. A daemon that was taken over cannot write an escape sequence
+  into the terminal.
+- When the daemon could not be asked, stdout still has `daemon: unknown` and `reason: no_answer`, and stderr
+  one line with the code of what stood in the way: `nmbd: run_dir_refused: RUN/nmbd <reason>` (the folder is
+  missing or not what it must be), `nmbd: status_unreachable: unavailable` (no socket, or nobody listens),
+  `nmbd: status_unreachable: refused peer_mismatch` (the socket is not `nmb`'s, or not a socket),
+  `nmbd: status_unreachable: busy`. `nmbd: output_failed` when the answer could not be written.
+- Exit code: 0 when the record is fresh and the state is `ok`; 1 for every other outcome; 2 for a usage
+  error; 70 after a panic (stderr: `nmbd: panic`).
 
 ## What it changes
 
 `--help` and `--version`: nothing. They open no file or socket, read no setting, write only to stdout and
-stderr, and need no root. `--daemon`: the two files in the run folder named above, and nothing else.
+stderr, and need no root. `--daemon`: the two files and the socket in the run folder named above, and nothing
+else. `--status`: nothing.
 
 ## Example
 
 ```sh
 nmbd --version
+nmbd --status
+nmbd --status --json
 ```

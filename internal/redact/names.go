@@ -76,13 +76,17 @@ func normName(buf *[maxName]byte, name []byte) ([]byte, bool) {
 
 // classifyName is the pairs form of the matcher: secret names as substrings, personal names
 // anchored, exempt whole names plain, short names plain.
-func classifyName(name []byte) nameClass {
+func classifyName(name []byte) nameClass { return classify(name, false) }
+
+// classify judges a name; marked says that it stood with a marker in it (its own text is given),
+// which no exempt whole name does.
+func classify(name []byte, marked bool) nameClass {
 	var buf [maxName]byte
 	n, ok := normName(&buf, name)
 	if !ok {
 		return nameSecret
 	}
-	if !hasLetter(n) || inList(n, exemptNames()) {
+	if !hasLetter(n) || (!marked && inList(n, exemptNames())) {
 		return namePlain
 	}
 	for _, s := range substringTable {
@@ -96,6 +100,31 @@ func classifyName(name []byte) nameClass {
 		}
 	}
 	return namePlain
+}
+
+// ownText returns the bytes of a name read in the view that are not bytes of a marker, and
+// whether there was a marker. A name is judged on its own text: a marker in it neither makes it
+// secret (the marker's letters are not the name's) nor hides the secret word around it. A name
+// whose own text is longer than maxName is returned as it is (it is secret by its length); so is
+// a quoted name that is longer than maxName with its markers, as it always was.
+func ownText(buf *[maxName]byte, name []byte, quoted bool) ([]byte, bool) {
+	if bytes.IndexByte(name, opaqueByte) < 0 {
+		return name, false
+	}
+	if quoted && len(name) > maxName {
+		return name, true
+	}
+	out := buf[:0]
+	for _, c := range name {
+		if c == opaqueByte {
+			continue
+		}
+		if len(out) == maxName {
+			return name, true
+		}
+		out = append(out, c)
+	}
+	return out, true
 }
 
 // isShortName reports whether the whole name is one of the short exact names.

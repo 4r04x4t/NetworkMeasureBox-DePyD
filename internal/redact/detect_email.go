@@ -17,7 +17,7 @@ func findEmails(spans []span, r []byte) []span {
 		for end > i+1 && (r[end-1] == '.' || r[end-1] == '-') {
 			end--
 		}
-		if s < i && hasTLD(r[i+1:end]) && !inAuthority(r, s) {
+		if s < i && hasTLD(r[i+1:end]) && !inUserinfo(r, s, i) {
 			spans = append(spans, span{start: s, end: end, kind: KindEmail})
 		}
 	}
@@ -40,12 +40,25 @@ func hasTLD(d []byte) bool {
 	return false
 }
 
-// inAuthority reports whether offset s lies after "://" in the same token: user:pass@host is
-// URL userinfo (rule 2), not an e-mail address.
-func inAuthority(r []byte, s int) bool {
+// inUserinfo reports whether the local part r[s:at] before the '@' at at is userinfo that
+// findUserinfo masks: it stands in the authority after "scheme://" in the same token, and no
+// userinfo reaches up to at or past it (user:pass@host is URL userinfo, rule 2, not an e-mail
+// address). Everywhere else in a URL (after "://" without a scheme, in the path, the
+// query, the fragment) an e-mail address is one. A marker ends the token as its brackets do.
+func inUserinfo(r []byte, s, at int) bool {
 	t := s
-	for t > 0 && !isSpace(r[t-1]) && !isSeparator(r[t-1]) {
+	for t > 0 && !isSpace(r[t-1]) && !isSeparator(r[t-1]) && r[t-1] != opaqueByte {
 		t--
 	}
-	return bytes.Contains(r[t:s], []byte("://"))
+	for from := t; ; {
+		i := bytes.Index(r[from:s], []byte("://"))
+		if i < 0 {
+			return false
+		}
+		i += from
+		from = i + 3
+		if i > 0 && isSchemeChar(r[i-1]) && from+lastAt(r[from:]) >= at {
+			return true
+		}
+	}
 }

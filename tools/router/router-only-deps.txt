@@ -3,40 +3,18 @@
 # this list (as go list gives it for linux/mips, CGO off), both ways: a package that appears or
 # goes is a reviewed change of this file.
 # None may match the packages the brief keeps out (net/http, TLS, X.509; FORBIDDEN_DEPS).
-# Who brings what: internal/statefile brings net (its socket helpers, which the linker drops
-# from nmbd: no socket call is linked) and crypto/rand; internal/redact brings net/url,
-# encoding/xml, html, math/big and the encodings; routerd itself os/signal and encoding/json.
+# Who brings what: internal/statefile brings net (its socket helpers, which RT-1043b2's control
+# socket uses: AF_UNIX only, the filter refuses every other domain) and its own
+# nmb/internal/statefile/kernrand (getrandom(2) itself, for the temporary names);
+# internal/redact brings net/url, encoding/xml, html and the encodings; routerd
+# itself os/signal, encoding/json and, with RT-1043b2, the status path: nmb/internal/ipc,
+# nmb/internal/status and runtime/metrics (the daemon's own memory figures).
+# RT-1043b2a: crypto/rand left, and with it every crypto package, hash, math/big and math/rand
+# (28 + 4 lines): it links crypto/internal/fips140/drbg, whose 32 MiB zero-filled array kept
+# nmbd from starting on the 32 MiB board. tools/router/memory.sh keeps both out by name.
 bufio
 bytes
 context
-crypto
-crypto/cipher
-crypto/fips140
-crypto/internal/boring
-crypto/internal/boring/sig
-crypto/internal/constanttime
-crypto/internal/entropy/v1.0.0
-crypto/internal/fips140
-crypto/internal/fips140/aes
-crypto/internal/fips140/aes/gcm
-crypto/internal/fips140/alias
-crypto/internal/fips140/check
-crypto/internal/fips140/drbg
-crypto/internal/fips140/hmac
-crypto/internal/fips140/sha256
-crypto/internal/fips140/sha3
-crypto/internal/fips140/sha512
-crypto/internal/fips140/subtle
-crypto/internal/fips140deps/byteorder
-crypto/internal/fips140deps/cpu
-crypto/internal/fips140deps/godebug
-crypto/internal/fips140deps/time
-crypto/internal/fips140only
-crypto/internal/rand
-crypto/internal/randutil
-crypto/internal/sysrand
-crypto/rand
-crypto/subtle
 encoding/base32
 encoding/base64
 encoding/binary
@@ -49,27 +27,27 @@ encoding/json/internal/jsonwire
 encoding/json/jsontext
 encoding/json/v2
 encoding/xml
-hash
 html
 internal/bisect
 internal/godebug
 internal/nettrace
 internal/singleflight
 maps
-math/big
-math/rand
-math/rand/v2
 net
 net/netip
 net/url
 nmb/internal/clock
+nmb/internal/ipc
 nmb/internal/redact
 nmb/internal/routerd
 nmb/internal/statefile
+nmb/internal/statefile/kernrand
 nmb/internal/statefile/strictjson
+nmb/internal/status
 nmb/platform
 os/signal
 path/filepath
+runtime/metrics
 sort
 unicode/utf16
 unique

@@ -104,7 +104,8 @@ boot_text() {
 	for f in "$d"/etc/init.d/* "$d"/etc/uci-defaults/* "$d"/etc/hotplug.d/*/* "$d"/usr/libexec/* "$d"/usr/sbin/*; do
 		[ -f "$f" ] || continue
 		grep -nHE "${cmd}(reboot|poweroff|halt|reload_config|wget|uclient-fetch|curl|nc|ping|ping6|nslookup|/etc/init\.d/network|/sbin/reboot)([[:space:]]|$)" -- "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
-		case "$f" in */etc/hotplug.d/block/50-nmb-data | */usr/libexec/nmb-data-worker | */usr/libexec/* | */usr/sbin/*) continue ;; esac
+		# the data stick hook and worker, and nmb-wifi (its bounded wait in set; never run at boot)
+		case "$f" in */etc/hotplug.d/block/50-nmb-data | */usr/libexec/* | */usr/sbin/*) continue ;; esac
 		grep -nHE "${cmd}sleep([[:space:]]|$)" -- "$f" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' || true
 	done
 	for f in "$d"/etc/init.d/*; do

@@ -16,6 +16,18 @@ const (
 	repDiscard            // a block shape in discard mode (4.4 point 6)
 )
 
+// until says where the rule that found a span ends it. It matters on a line longer than a
+// segment, when the span reaches a cut: the text after the cut is dropped as far as the rule
+// would have masked it with the whole line in view (cutAt), so a later pass over the shorter
+// output finds no more of it.
+type until uint8
+
+const (
+	untilToken until = iota // a token: white space or a separator of the lexer ends it
+	untilSpace              // a value of a pair, a query parameter or Bearer: white space ends it at the latest
+	untilLine               // the rest of the line, or a quoted string whose closing quote is not in the region
+)
+
 // span is one match: bytes [start, end) of the region are replaced.
 type span struct {
 	start, end int
@@ -24,19 +36,34 @@ type span struct {
 	mac        uint64  // repMAC, repEUI: the 48-bit address
 	prefix     [8]byte // repEUI: the first 64 bits of the address
 	open       bool    // repDiscard: no END line in the region
-	label      []byte  // repDiscard: the block's label (a slice of the region)
+	until      until   // where the rule that found the span ends it
 	needle     int     // index+1 of the needle that matched; 0 for a structural rule
+	// under: the span began before the region in the reading that found it (readRaw) and was
+	// cut to the region's start; when the output ends in a marker it is under that marker.
+	under bool
+	// repDiscard: where the block's label stands in the region (offsets, not a slice: the text
+	// a later round reads is a buffer that the next round writes over).
+	labelStart, labelEnd int
+	// Where render wrote the span in the rendered text.
+	outStart, outEnd int
 }
 
 func (s *span) length() int { return s.end - s.start }
 
 func (s *span) pseudonym() bool { return s.rep == repMAC || s.rep == repEUI }
 
-// beats reports whether s wins over o in a merged group: a block in discard mode always wins,
-// then a marker over a MAC pseudonym (the pseudonym's text could be read again as part of a pair,
+// opens reports a block without its END line: discard mode goes on after the region.
+func (s *span) opens() bool { return s.rep == repDiscard && s.open }
+
+// beats reports whether s wins over o in a merged group: an open block wins over everything (it
+// reaches the region's end, and the union must stay open with its label: the lines after it are
+// its body), then a block in discard mode, then a marker over a MAC pseudonym (the pseudonym's text could be read again as part of a pair,
 // so the union would not be idempotent), then the longer span, then the higher kind (4.4 point 1,
 // Overlap).
 func (s *span) beats(o *span) bool {
+	if s.opens() != o.opens() {
+		return s.opens()
+	}
 	if (s.rep == repDiscard) != (o.rep == repDiscard) {
 		return s.rep == repDiscard
 	}
@@ -68,19 +95,34 @@ func merge(spans []span) []span {
 			continue
 		}
 		last := &out[n-1]
-		end := max(last.end, s.end)
+		u := *last
 		if s.beats(last) {
-			start := last.start
-			*last = s
-			last.start = start
+			u = s
+			u.start = last.start
 		}
-		last.end = end
+		u.under = last.under || s.start == last.start && s.under // the union begins where last does
+		u.end, u.until = unionEnd(last, &s)
+		*last = u
 	}
 	return out
 }
 
+// unionEnd is the end of the union of two spans and how far its rule runs: the span that ends
+// the union says so, the further one of two that end together.
+func unionEnd(a, b *span) (int, until) {
+	switch {
+	case a.end > b.end:
+		return a.end, a.until
+	case b.end > a.end:
+		return b.end, b.until
+	}
+	return a.end, max(a.until, b.until)
+}
+
 // dropProtected removes spans that lie wholly inside a marker already in the text, so a second
-// pass leaves markers as they are (idempotence, T-33).
+// pass leaves markers as they are (idempotence, T-33). The structural rules do not read marker
+// text at all (opaque.go); this is for the needles, which match the text itself, and for a value
+// that is exactly one marker.
 func dropProtected(spans []span, r []byte) []span {
 	out := spans[:0]
 	for _, s := range spans {
@@ -192,6 +234,18 @@ func (t *macTable) number(a uint64) (int, bool) {
 		t.index[a] = len(t.addrs) - 1
 	}
 	return len(t.addrs), true
+}
+
+func (t *macTable) len() int { return len(t.addrs) }
+
+// truncate forgets the addresses numbered after the first n.
+func (t *macTable) truncate(n int) {
+	if t.index != nil {
+		for _, a := range t.addrs[n:] {
+			delete(t.index, a)
+		}
+	}
+	t.addrs = t.addrs[:n]
 }
 
 func (t *macTable) reset() {

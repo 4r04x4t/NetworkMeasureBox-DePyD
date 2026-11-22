@@ -78,7 +78,7 @@ func startTickRun(t *testing.T) *tickRun {
 	d := r.b.deps()
 	d.Stdout, d.Signals = r.lines, r.sig
 	r.done = r.b.launch(d)
-	r.written(2) // the two start lines
+	r.written(3) // the three start lines
 	return r
 }
 
@@ -105,7 +105,7 @@ func (r *tickRun) tick(n int) {
 		r.sig <- os.Signal(syscall.SIGHUP)
 		r.ticker.ch <- time.Time{} // the loop is back at its select: the signal is handled
 		if r.ticks%ticksPerLine == 0 {
-			r.written(int64(2 + r.ticks/ticksPerLine + 1))
+			r.written(int64(3 + r.ticks/ticksPerLine + 1))
 		}
 		r.ticks++
 		r.b.clk.Advance(TickPeriod)
@@ -133,8 +133,8 @@ func TestHeapFlatAndLimitsUntouched(t *testing.T) {
 	if code := r.b.stop(r.done, syscall.SIGTERM); code != ExitOK {
 		t.Fatalf("exit %d", code)
 	}
-	// Two start lines, the stop line, and the signal line of every twelfth tick.
-	if n := r.lines.n.Load(); n != 3+(10000+11)/12 {
+	// Three start lines, the stop line, and the signal line of every twelfth tick.
+	if n := r.lines.n.Load(); n != 4+(10000+11)/12 {
 		t.Errorf("%d lines written in 10,000 ticks", n)
 	}
 	if after := limits(); after != before {

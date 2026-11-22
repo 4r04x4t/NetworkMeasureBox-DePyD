@@ -299,8 +299,56 @@ UCI
 	before=$(hash_config)
 	bring
 	boot
-	[ "$ok" = 1 ] && [ "$(hash_config)" = "$before" ] && [ ! -e "$K90" ] && [ ! -e "$K91" ] && [ "$calls" = 2 ] && [ ! -s /tmp/t-log ] &&
+	# the sysupgrade brought the image's links of wpad back; with no Wi-Fi credentials the service
+	# ends switched off (RT-1043u2: one more read, of wireless, by 91)
+	ln -sf ../init.d/wpad /etc/rc.d/K21wpad
+	before=$(hash_config | grep -v '^/etc/rc\.d/')
+	bring
+	boot
+	[ "$ok" = 1 ] && [ "$(hash_config | grep -v '^/etc/rc\.d/')" = "$before" ] && [ ! -e "$K90" ] && [ ! -e "$K91" ] && [ "$calls" = 3 ] && [ ! -s /tmp/t-log ] && wpad_off &&
 		pass runs-once-marker || fail runs-once-marker "$(state), $calls uci calls"
+	# with the station on and a name and a key kept, the links stay
+	printf "config wifi-device 'radio0'\n\toption disabled '0'\n\nconfig wifi-iface 'nmb_uplink'\n\toption device 'radio0'\n\toption disabled '0'\n\toption ssid 'example-net'\n\toption key 'made-up passphrase 01'\n" >/etc/config/wireless
+	ln -sf ../init.d/wpad /etc/rc.d/S19wpad
+	ln -sf ../init.d/wpad /etc/rc.d/K21wpad
+	bring
+	boot
+	[ ! -e "$K91" ] && wpad_on && [ ! -s /tmp/t-log ] && pass runs-once-marker-credentials-kept ||
+		fail runs-once-marker-credentials-kept "$(state)"
+	# the rule of nmb-wifi-state, the same as the Wi-Fi hook's: kept credentials with the station or
+	# the radio off, a key missing, a radio that is not there: off; disabled options missing
+	# (netifd's "on"): the links stay. Each from both links.
+	o_bad=''
+	o_head="config wifi-device 'radio0'\n\toption type 'mac80211'\n%b\nconfig wifi-iface 'nmb_uplink'\n\toption device '%s'\n\toption mode 'sta'\n%b"
+	o_cred="\toption ssid 'example-net'\n\toption key 'made-up passphrase 01'\n"
+	o_on="\toption disabled '0'\n"
+	o_off="\toption disabled '1'\n"
+	for o_case in "station-off:$o_on:radio0:$o_off$o_cred:off" "radio-off:$o_off:radio0:$o_on$o_cred:off" \
+		"no-key:$o_on:radio0:$o_on\toption ssid 'example-net'\n:off" "dangling-radio:$o_on:radio9:$o_on$o_cred:off" \
+		"no-disabled-options::radio0:$o_cred:on"; do
+		o_name=${o_case%%:*} o_rest=${o_case#*:}
+		o_radio=${o_rest%%:*} o_rest=${o_rest#*:}
+		o_dev=${o_rest%%:*} o_rest=${o_rest#*:}
+		o_sta=${o_rest%:*} o_want=${o_rest##*:}
+		# shellcheck disable=SC2059 # o_head is the format
+		printf "$o_head" "$o_radio" "$o_dev" "$o_sta" >/etc/config/wireless
+		ln -sf ../init.d/wpad /etc/rc.d/S19wpad
+		ln -sf ../init.d/wpad /etc/rc.d/K21wpad
+		bring
+		boot
+		if [ "$o_want" = on ]; then wpad_on || o_bad="$o_bad $o_name"; else wpad_off || o_bad="$o_bad $o_name"; fi
+	done
+	[ -z "$o_bad" ] && pass runs-once-marker-follows-the-rule || fail runs-once-marker-follows-the-rule "wrong for:$o_bad"
+	# F5: without the rule file the service is switched off (fail closed), even with kept credentials
+	printf "config wifi-device 'radio0'\n\toption disabled '0'\n\nconfig wifi-iface 'nmb_uplink'\n\toption device 'radio0'\n\toption disabled '0'\n\toption ssid 'example-net'\n\toption key 'made-up passphrase 01'\n" >/etc/config/wireless
+	mv /usr/libexec/nmb-wifi-state /tmp/nmb-wifi-state.kept
+	ln -sf ../init.d/wpad /etc/rc.d/S19wpad
+	ln -sf ../init.d/wpad /etc/rc.d/K21wpad
+	bring
+	boot
+	mv /tmp/nmb-wifi-state.kept /usr/libexec/nmb-wifi-state
+	wpad_off && [ ! -e "$K91" ] && pass runs-once-marker-rule-file-missing || fail runs-once-marker-rule-file-missing "$(state)"
+	rm -f /etc/config/wireless
 }
 
 # U-R02: lan is a DHCP client named nmb with metric 10; lan6 asks for an address and no prefix
@@ -398,6 +446,15 @@ c_ntp() {
 c_wpad() {
 	first
 	wpad_off && [ "$(sys nmb.uplink)" = 1 ] && pass wpad-off || fail wpad-off "$(state): $(wpad_links)"
+	# the first run of 91 over a kept wireless file of an older image with the station on and its
+	# credentials (the same rule as later runs): the service keeps its links
+	fresh
+	printf "config wifi-device 'radio0'\n\toption disabled '0'\n\nconfig wifi-iface 'nmb_uplink'\n\toption device 'radio0'\n\toption disabled '0'\n\toption ssid 'example-net'\n\toption key 'made-up passphrase 01'\n" >/etc/config/wireless
+	bring
+	boot
+	wpad_on && [ "$(sys nmb.uplink)" = 1 ] && pass wpad-follows-kept-credentials || fail wpad-follows-kept-credentials "$(state)"
+	rm -f /etc/config/wireless
+	at_first=0
 }
 # the configuration an image of RT-1043a3-3 left (its 90 made mob and wwan, with other metrics, and
 # put both into zone wan): the result is the same but for the order of the sections

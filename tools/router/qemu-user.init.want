@@ -12,7 +12,7 @@ procd_set_param user nmb
 procd_set_param group nmb
 procd_set_param no_new_privs 1
 procd_set_param capabilities /etc/capabilities/nmbd.json
-procd_set_param limits core=0 0 nofile=64 64 fsize=1048576 1048576
+procd_set_param limits core=0 0 nofile=64 64 fsize=1048576 1048576 data=9437184 9437184
 procd_add_jail nmbd-jail requirejail
 procd_set_param stdout 1
 procd_set_param stderr 1

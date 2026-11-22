@@ -24,3 +24,8 @@ func applyProfile(func(string) string, func(int) int, func(int64) int64, func(in
 func startDaemon(_ sandbox.Outcome, _, stderr io.Writer) int {
 	return usageError(stderr, errors.New("--daemon is not available in this build"))
 }
+
+// startStatus: no router daemon, so nothing to ask (brief RT-1043b 3.5). A usage error, as --daemon.
+func startStatus(_ sandbox.Outcome, _ bool, _, stderr io.Writer) int {
+	return usageError(stderr, errors.New("--status is not available in this build"))
+}

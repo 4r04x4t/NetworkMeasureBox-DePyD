@@ -38,6 +38,14 @@ type flagRule struct {
 	need uint32
 }
 
+// exactRule allows the call nr only while the low 32 bits of its argument arg are exactly
+// value: any other bit set is denied, and every bit of value is needed (RT-1043b2, brief
+// RT-1043b 5.4: unshare with exactly CLONE_FS, socket with the domain AF_UNIX). The upper half
+// of the argument is not looked at; a 32-bit kernel has none.
+func exactRule(nr uint32, arg int, value uint32) flagRule {
+	return flagRule{nr: nr, arg: arg, deny: ^value, need: value}
+}
+
 // numRange is the numbers lo..hi, both included.
 type numRange struct{ lo, hi uint32 }
 

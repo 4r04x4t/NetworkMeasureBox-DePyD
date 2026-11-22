@@ -244,13 +244,17 @@ func (l *logger) scrubText(s string) string {
 }
 
 // scrubPair scrubs "key=value" as one text and gives the value part back.
-func (l *logger) scrubPair(key, value string) string {
+func (l *logger) scrubPair(key, value string) string { return scrubPair(l.scrub, key, value) }
+
+// scrubPair scrubs "key=value" as one text, so that the pair rules see the key, and gives the
+// value part back.
+func scrubPair(scrub *redact.Scrubber, key, value string) string {
 	prefix := key + "="
-	out := l.scrub.Scrub(nil, []byte(prefix+value))
+	out := scrub.Scrub(nil, []byte(prefix+value))
 	if rest, ok := bytes.CutPrefix(out, []byte(prefix)); ok {
 		return string(rest)
 	}
-	return l.scrubText(value)
+	return string(scrub.Scrub(nil, []byte(value)))
 }
 
 // validEvent: an event code of F-04c 3.6.1, [a-z][a-z0-9_.]{1,63}.

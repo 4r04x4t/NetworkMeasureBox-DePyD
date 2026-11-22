@@ -235,9 +235,9 @@ func (r *recOps) Unlinkat(dirfd int, name string) error {
 	return r.Ops.Unlinkat(dirfd, name)
 }
 
-// The names the daemon may use below its folder handle (brief 3.4): the two markers and
-// statefile's temporary names of them.
-var allowedName = regexp.MustCompile(`^(nmbd|run\.json|starts\.json|\.(run|starts)\.json\.[0-9]{1,10}\.[0-9a-f]{16}\.tmp)$`)
+// The names the daemon may use below its folder handle (brief 3.4): the two markers, the control
+// socket and statefile's temporary names of the three.
+var allowedName = regexp.MustCompile(`^(nmbd|run\.json|starts\.json|ctl\.sock|\.(run\.json|starts\.json|ctl\.sock)\.[0-9]{1,10}\.[0-9a-f]{16}\.tmp)$`)
 
 // B-R09, B-R10: every path the daemon opens is the run root, and every name it opens, creates,
 // renames or removes below the checked handles is one of the names of brief 3.4. Nothing is

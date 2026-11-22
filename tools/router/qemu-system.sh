@@ -19,7 +19,7 @@
 #   system:jail   that process and each of its threads: uid/gid 372, groups 372 only, every
 #                 capability set 0x2000 (CAP_NET_RAW), NoNewPrivs 1, Seccomp as JAIL_SECCOMP, the
 #                 parent's exe /sbin/ujail
-#   system:limits /proc/<pid>/limits: core 0, open files 64, file size 1048576 (data once measured)
+#   system:limits /proc/<pid>/limits: core 0, open files 64, file size 1048576, data 9437184 (RT-1043b3)
 #   system:rss    VmRSS of that nmbd from /proc/<pid>/status; printed as 'nmbd rss: N kB'
 #   system:respawn the process is killed seven times; each time a new PID appears within 40 s
 #   system:user-clash with a foreign uid 372 in /etc/passwd the init script starts no process
@@ -32,12 +32,17 @@
 # runner or its guest lives: a SIGKILLed runner cannot leave an orphan guest without the lock.
 # The malta image is not in the firmware set yet (brief RT-1043 Q-6: the owner has not approved the
 # download). This script never downloads anything: the image path is an input.
-# Usage: tools/router/qemu-system.sh --image FILE --sha256 HEX [--ipk FILE --bin NMBD --init INITSCRIPT]
-#                                    [--ram MIB] [--timeout S] [--work DIR]
+# --daemon-steps (with --ipk; RT-1043b3): after system:procd the steps of brief RT-1043b section 9
+# (tools/router/qemu-daemon.sh on the PC, guest-steps.sh in the guest on a second raw IDE disk);
+# system:procd then looks again after DAEMON_STABLE_S. --hour: system:hour instead of the others.
+# Usage: tools/router/qemu-system.sh --image FILE --sha256 HEX [--ipk FILE --bin NMBD --init INITSCRIPT
+#                                    [--daemon-steps [--hour]]] [--ram MIB] [--timeout S] [--work DIR]
 # Environment: NMB_QEMU_SYSTEM (default qemu-system-mips; a fake in the self-test),
-#              NMB_QEMU_LOCK (default ~/nmb-work/qemu.lock).
+#              NMB_QEMU_LOCK (default ~/nmb-work/qemu.lock), NMB_QEMU_POLL (default 1 s).
 # Exit: 0 all steps passed, 1 a step failed, 2 usage error or the lock is held.
 set -euo pipefail
+# shellcheck source=tools/router/qemu-daemon.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/qemu-daemon.sh"
 
 readonly RAM_DEFAULT=32
 readonly RAM_MAX=512
@@ -48,20 +53,24 @@ readonly DONE_MARK='NMB-QEMU-DONE-2'
 readonly DEVICE_RAM=32
 readonly SECTOR=512
 readonly STABLE_S=6
+# 10 s after start plus 50 s: the same PID 60 s after start (brief RT-1043b section 9)
+readonly DAEMON_STABLE_S=50
 readonly IPK_DISK=/dev/sda
 readonly HALT_RE='Kernel panic|System halted'
 # The program procd starts and the parent it must have (brief RT-1043a3 4.4).
 readonly GUEST_EXE=/usr/sbin/nmbd
 readonly GUEST_JAIL_EXE=/sbin/ujail
 readonly GUEST_INIT=/etc/init.d/nmbd
-# /proc/<pid>/status rows of a jailed nmbd; Seccomp stays 0 until nmbd installs its own filter
-# (package RT-1043a3-2).
-readonly JAIL_ROWS=$'Uid:\t372\t372\t372\t372\nGid:\t372\t372\t372\t372\nGroups:\t372
+# /proc/<pid>/status rows of a jailed nmbd; Seccomp 2: nmbd's own filter (RT-1043a3-2, RT-1043b), on
+# every thread (it is installed with TSYNC).
+readonly JAIL_ROWS=$'Uid:\t372\t372\t372\t372\nGid:\t372\t372\t372\t372
 CapInh:\t0000000000002000\nCapPrm:\t0000000000002000\nCapEff:\t0000000000002000
-CapBnd:\t0000000000002000\nCapAmb:\t0000000000002000\nNoNewPrivs:\t1\nSeccomp:\t0'
-readonly LIMIT_ROWS='^Max core file size +0 +0 +bytes$
-^Max open files +64 +64 +files$
-^Max file size +1048576 +1048576 +bytes$'
+CapBnd:\t0000000000002000\nCapAmb:\t0000000000002000\nNoNewPrivs:\t1\nSeccomp:\t2'
+# The kernel pads the Units column with spaces (seen on the malta guest, RT-1043b3).
+readonly LIMIT_ROWS='^Max core file size +0 +0 +bytes *$
+^Max open files +64 +64 +files *$
+^Max file size +1048576 +1048576 +bytes *$
+^Max data size +9437184 +9437184 +bytes *$'
 readonly USER_LINES=$'nmb:x:372:372:nmb:/var/run/nmb:/bin/false\nnmb:x:372:nmb'
 readonly RESPAWN_KILLS=7
 readonly RESPAWN_WAIT=40
@@ -71,7 +80,7 @@ die() {
 	exit 2
 }
 
-image='' sha='' ipk='' bin='' init='' ram=$RAM_DEFAULT timeout_s=$TIMEOUT_DEFAULT work=''
+image='' sha='' ipk='' bin='' init='' dsteps=0 hour=0 ram=$RAM_DEFAULT timeout_s=$TIMEOUT_DEFAULT work=''
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 	--image) image=${2:?}; shift 2 ;;
@@ -82,6 +91,8 @@ while [ "$#" -gt 0 ]; do
 	--ram) ram=${2:?}; shift 2 ;;
 	--timeout) timeout_s=${2:?}; shift 2 ;;
 	--work) work=${2:?}; shift 2 ;;
+	--daemon-steps) dsteps=1; shift ;;
+	--hour) hour=1; shift ;;
 	*) die "usage: qemu-system.sh --image FILE --sha256 HEX [--ipk FILE] [--ram MIB] [--timeout S] [--work DIR]" ;;
 	esac
 done
@@ -91,8 +102,13 @@ done
 [[ "$timeout_s" =~ ^[1-9][0-9]*$ ]] || die "--timeout must be a positive number of seconds"
 QEMU=${NMB_QEMU_SYSTEM:-qemu-system-mips}
 LOCK=${NMB_QEMU_LOCK:-$HOME/nmb-work/qemu.lock}
+# seconds between two looks at the console for a command's mark (the self-test makes it short)
+POLL=${NMB_QEMU_POLL:-1}
+[[ "$POLL" =~ ^(1|0\.[1-9])$ ]] || die "NMB_QEMU_POLL must be 1 or 0.1 to 0.9"
 command -v -- "$QEMU" >/dev/null || die "$QEMU is needed"
 [ -z "$ipk" ] || [ -f "$ipk" ] || die "--ipk $ipk is not a file"
+[ "$dsteps" -eq 0 ] || [ -n "$ipk" ] || die "--daemon-steps needs --ipk"
+[ "$hour" -eq 0 ] || [ "$dsteps" -eq 1 ] || die "--hour needs --daemon-steps"
 [ -z "$ipk" ] || { [ -f "$bin" ] && [ -f "$init" ]; } || die "--ipk needs --bin and --init (the files the guest must end up with)"
 [ "$ram" -le "$DEVICE_RAM" ] || printf 'qemu-system: warning: %s MiB is more than the device has (%s MiB)\n' "$ram" "$DEVICE_RAM" >&2
 own_work=0
@@ -190,7 +206,7 @@ guest() {
 		[ -z "$got" ] || return "${got##*-}"
 		kill -0 "$pid" 2>/dev/null || return 99
 		! halted "$log" || return 99
-		sleep 1
+		sleep "$POLL"
 	done
 	return 99
 }
@@ -260,7 +276,8 @@ place_state() {
 	guest_out place-status "sed -n '/^Package: nmbd\$/,/^\$/p' /usr/lib/opkg/status" || true
 	stanza=$(sed -n '/^Package: nmbd$/,/^$/p' <<<"$out")
 	if [ "$(grep -c '^Package: nmbd$' <<<"$stanza")" -ne 1 ] || ! grep -q '^Version: ' <<<"$stanza" ||
-		! grep -qx 'Status: install ok installed' <<<"$stanza"; then
+		# opkg 22.03 writes 'user' for a package named on its command line (seen on the malta guest, RT-1043b3)
+		! grep -qxE 'Status: install (ok|user) installed' <<<"$stanza"; then
 		printf 'status stanza of nmbd not present once and well-formed:\n%s\n' "$stanza"
 		bad=1
 	fi
@@ -273,7 +290,7 @@ place_state() {
 
 # jail_rows: every /proc/<pid>/status and task status of npid has JAIL_ROWS; the parent is ujail.
 jail_rows() {
-	local row n bad=0 ppexe
+	local row n n_ok bad=0 ppexe
 	# shellcheck disable=SC2016 # expanded by the guest shell
 	guest_out jail "for f in /proc/$npid/status /proc/$npid/task/*/status; do echo NMB-FILE; cat \$f; done; readlink /proc/\$(awk '/^PPid:/ {print \$2}' /proc/$npid/status)/exe | sed 's/^/NMB-PPEXE /'" || true
 	n=$(grep -c '^NMB-FILE$' <<<"$out" || true)
@@ -281,6 +298,9 @@ jail_rows() {
 	while IFS= read -r row; do
 		[ "$(grep -cxF -- "$row" <<<"$out")" -eq "$n" ] || { echo "not on all $n status files: ${row//$'\t'/ }"; bad=1; }
 	done <<<"$JAIL_ROWS"
+	# Groups: only 372, once or more (procd's setgroups lists the group twice: '372 372 ' on the guest)
+	n_ok=$(grep -cE $'^Groups:\t(372 ?)+$' <<<"$out" || true)
+	[ "$n_ok" -eq "$n" ] || { echo "Groups other than 372 only on $((n - n_ok)) of $n status files"; bad=1; }
 	ppexe=$(sed -n 's/^NMB-PPEXE //p' <<<"$out" | sed -n '$p')
 	[ "$ppexe" = "$GUEST_JAIL_EXE" ] || { echo "parent exe '$ppexe', expected $GUEST_JAIL_EXE"; bad=1; }
 	return "$bad"
@@ -292,7 +312,6 @@ limit_rows() {
 	while IFS= read -r row; do
 		grep -qE -- "$row" <<<"$out" || { echo "no limits row /$row/"; bad=1; }
 	done <<<"$LIMIT_ROWS"
-	echo 'data limit not set: not measured (brief RT-1043a3 8.1, U-8)'
 	return "$bad"
 }
 
@@ -338,18 +357,23 @@ run_step() {
 }
 
 package_steps() {
-	local npid='' out=''
+	local npid='' out='' stable=$STABLE_S
+	[ "$dsteps" -eq 0 ] || stable=$DAEMON_STABLE_S
 	run_step system:ipk send_ipk || return 0
 	run_step system:place place_state || return 0
 	start_one() {
 		local first
 		one_pid procd "$GUEST_INIT start; sleep 10" || return 1
 		first=$npid
-		one_pid procd-stable "sleep $STABLE_S" >/dev/null || { echo "second look after $STABLE_S s failed"; return 1; }
-		[ "$npid" = "$first" ] || { echo "pid $first changed to $npid within $STABLE_S s (respawning)"; return 1; }
-		echo "nmbd pid $npid stable for $STABLE_S s"
+		one_pid procd-stable "sleep $stable" >/dev/null || { echo "second look after $stable s failed"; return 1; }
+		[ "$npid" = "$first" ] || { echo "pid $first changed to $npid within $stable s (respawning)"; return 1; }
+		echo "nmbd pid $npid stable for $stable s"
 	}
 	run_step system:procd start_one || return 0
+	if [ "$dsteps" -eq 1 ]; then
+		daemon_steps
+		return 0
+	fi
 	run_step system:jail jail_rows || true
 	run_step system:limits limit_rows || true
 	run_step system:rss step_rss || true
@@ -373,6 +397,13 @@ drive=() ipk_size=''
 if [ -n "$ipk" ]; then
 	ipk_disk
 	drive=(-drive "file=$work/ipk.img,format=raw,if=ide,index=0,media=disk,snapshot=on")
+fi
+gs_size='' gs_file="$(dirname -- "${BASH_SOURCE[0]}")/guest-steps.sh"
+if [ "$dsteps" -eq 1 ]; then
+	gs_size=$(stat -c %s -- "$gs_file")
+	cp -- "$gs_file" "$work/gs.img"
+	truncate -s $(((gs_size + SECTOR - 1) / SECTOR * SECTOR)) -- "$work/gs.img"
+	drive+=(-drive "file=$work/gs.img,format=raw,if=ide,index=1,media=disk,snapshot=on")
 fi
 "$QEMU" -M malta -cpu 24Kc -m "$ram" -nographic -no-reboot -nic none "${drive[@]}" \
 	-kernel "$image" -append 'console=ttyS0' <"$fifo" >"$log" 2>&1 &

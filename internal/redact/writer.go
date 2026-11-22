@@ -3,9 +3,18 @@ package redact
 import "io"
 
 // Writer scrubs a stream (5.3 point 3): Write keeps back at most the current line (or the window
-// of a long line) so a needle or token split across writes is still found; EndRecord ends a
+// of a long line) so a needle or token split across writes is still found, and the line a block
+// in discard mode starts on until the block ends (the text after its END line joins that line;
+// never more than one segment: a longer line ends in the block's marker); EndRecord ends a
 // record (a block without END cannot swallow the next one); Close flushes. MAC numbers are per
 // Writer (one bundle). A Writer is used by one goroutine.
+//
+// Rule for a caller that writes records (a log path): after every record call EndRecord AND
+// write a line feed, as part of the record or right after EndRecord. EndRecord alone ends the
+// block and the held line, but two records without a line feed between them stand on one output
+// line, and each is a fixed point only for itself: a later pass reads the joined line and can
+// mask more. A line feed alone does not end a block, so a BEGIN line without its END line
+// would withhold the records after it.
 type Writer struct {
 	dst  io.Writer
 	e    stream
@@ -51,7 +60,7 @@ func (w *Writer) EndRecord() error {
 	w.in, _ = sanitize(w.in, w.held, true)
 	w.held = w.held[:0]
 	err := w.flush(true)
-	w.e.discard, w.e.tail = nil, false
+	w.e.discard, w.e.tail, w.e.dropLine, w.e.dropped, w.e.mute = nil, false, false, false, untilToken
 	return err
 }
 
@@ -83,6 +92,7 @@ func (w *Writer) compact() {
 		return
 	}
 	drop := w.pos - keep
+	w.e.midLine = w.in[drop-1] != '\n'
 	n := copy(w.in, w.in[drop:])
 	w.in = w.in[:n]
 	w.pos -= drop

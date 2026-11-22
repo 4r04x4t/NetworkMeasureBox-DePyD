@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# Fake of tools/router/guest-steps.sh for qemu-selftest.sh (package RT-1043b3): prints the rows the
+# real guest half prints for a healthy daemon, at once. Called by qemu-system-fake as
+#   guest-steps-fake MARK STEP [ARG]    (MARK: the runner's NMB-RC name, e.g. gs-counts7)
+# FAKE_D=NAME plants one fault, named after what the PC half must catch:
+#   oom status-rc status-sandbox status-starts status-uptime counts-starts counts-unclean tree-grows
+#   stop-slow stop-noline stop-unclean stop-reason rss-high rss-none writes-etc writes-empty
+#   ro-none ro-writable ro-status etc-notfull etc-left tmp-notfull tmp-grows tmp-loop tmp-dead
+#   tmp-noanswer crash-many
+#   crash-none crash-diff crash-mem crash-file crash-lines ssh-stopped ssh-sigstop boot-order
+#   boot-dropbear log-cut log-len hour-rc hour-leak hour-pid
+set -euo pipefail
+mark=$1 step=$2 arg=${3:-}
+f=${FAKE_D:-}
+row() { echo "NMB-K $1 $2"; }
+
+# status N STARTS UNCLEAN UPTIME REASON: one healthy nmbd --status answer.
+status() {
+	local sb=installed rc=0
+	[ "$f" != status-sandbox ] || sb=unsupported
+	[ "$f" != status-rc ] || rc=1
+	printf 'NMB-S%s %s\n' "$1" 'daemon: ok' "$1" 'age_ms: 812' "$1" 'errors: 0' "$1" "last_restart: $5" \
+		"$1" 'profile: router' "$1" 'pid: 1234' "$1" "uptime_s: $4" "$1" "starts: $2" "$1" "unclean: $3" \
+		"$1" "sandbox: $sb" "$1" 'gomaxprocs: 1' "$1" 'mem_limit_bytes: 5242880' "$1" 'go_sys_kb: 6912'
+	row "status$1_rc" "$rc"
+}
+
+tree() {
+	local b=212
+	[ "$f" != tree-grows ] || [[ "$mark" != gs-counts-tree* ]] || b=219
+	row tree_n 4
+	row tree_b "$b"
+}
+
+case "$step" in
+oom) row oom "$([ "$f" = oom ] && echo 0 || echo 500)" ;;
+tree) tree ;;
+status)
+	if [[ "$mark" == gs-counts[0-9]* ]]; then
+		s=8 u=7
+		[ "$f" != counts-starts ] || s=7
+		[ "$f" != counts-unclean ] || u=0
+		status 1 "$s" "$u" 240 unknown
+	else
+		s=1 u2=30
+		[ "$f" != status-starts ] || s=2
+		[ "$f" != status-uptime ] || u2=15
+		status 1 "$s" 0 15 unknown
+		status 2 "$s" 0 "$u2" unknown
+	fi
+	;;
+stop)
+	row pid_before 1241
+	row gone_s "$([ "$f" = stop-slow ] && echo 4 || echo 0)"
+	[ "$f" = stop-noline ] || echo 'NMB-L Sat Nov 21 10:00:00 2026 daemon.info nmbd[1241]: {"ts":"2026-11-21T10:00:00Z","event":"component_stop"}'
+	row run_json "$([ "$f" = stop-unclean ] && echo '{"start":"x"}' || echo '{"start":"x","stop":"clean"}')"
+	status 1 9 7 15 "$([ "$f" = stop-reason ] && echo unknown || echo clean)"
+	;;
+rss)
+	if [ "$f" != rss-none ]; then row vmrss "$([ "$f" = rss-high ] && echo 6200 || echo 3900)"; fi
+	row vmdata 7300
+	row memavail 41000
+	status 1 9 7 300 clean
+	;;
+writes)
+	echo 'NMB-W /tmp/nmb-gs.out'
+	if [ "$arg" = real ] && [ "$f" != writes-empty ]; then
+		printf 'NMB-W %s\n' /tmp/nmb/nmbd /tmp/nmb/nmbd/run.json /tmp/nmb/nmbd/starts.json /tmp/nmb/nmbd/ctl.sock
+		[ "$f" != writes-etc ] || echo 'NMB-W /etc/nmb/marker'
+	fi
+	;;
+ro)
+	row ro_how "$([ "$f" = ro-none ] && echo none || echo etc-bind)"
+	row ro_writable "$([ "$f" = ro-writable ] && echo yes || echo no)"
+	if [ "$f" = ro-status ]; then printf 'NMB-S1 daemon: unknown\n'; row status1_rc 1; else status 1 10 7 15 clean; fi
+	row after_stop_pids 0
+	row ro_undone yes
+	;;
+etcfull)
+	row etc_free "$([ "$f" = etc-notfull ] && echo 12 || echo 0)"
+	status 1 11 7 15 clean
+	row after_stop_pids "$([ "$f" = etc-left ] && echo 1 || echo 0)"
+	;;
+tmpfull)
+	row tmp_size 27344
+	row mem_total 54692
+	row run_free "$([ "$f" = tmp-notfull ] && echo 8 || echo 0)"
+	row tree_n 2
+	row tree_b 65536
+	row start_rc 0
+	row tree_n 3
+	row tree_b "$([ "$f" = tmp-grows ] && echo 65700 || echo 65536)"
+	row full_pids "$([ "$f" = tmp-loop ] && echo 2 || echo 1)"
+	if [ "$f" = tmp-noanswer ]; then row status1_rc 99; else printf 'NMB-S1 daemon: degraded\nNMB-S1 errors: 1 run_write_failed\n'; row status1_rc 1; fi
+	[ "$f" = tmp-dead ] || row alive yes
+	row tmp_filled_kb 12000
+	row tmp_free_after 14000
+	status 2 13 7 15 clean
+	row alive2 yes
+	;;
+crash)
+	row crash_diff "$([ "$f" = crash-diff ] && echo 3 || echo 1)"
+	row mem0 40000
+	row mem1 "$([ "$f" = crash-mem ] && echo 30000 || echo 39900)"
+	n=10
+	[ "$f" != crash-many ] || n=14
+	[ "$f" != crash-none ] || n=0
+	per=2
+	[ "$f" != crash-lines ] || per=60
+	for i in $(seq "$n"); do
+		for _ in $(seq "$per"); do
+			echo "NMB-L Sat Nov 21 10:00:00 2026 daemon.err nmbd[$((2000 + i))]: fatal error: out of memory"
+		done
+	done
+	[ "$f" != crash-file ] || echo 'NMB-W /tmp/nmb/nmbd/core'
+	printf 'NMB-W %s\n' /tmp/lock /tmp/lock/procd_nmbdcrash.lock /tmp/nmb-gs.banner
+	row alive yes
+	;;
+ssh)
+	for s in running stopped crashloop sigstop removed; do
+		b=SSH-2.0-dropbear
+		[ "$f" != "ssh-$s" ] || b=none
+		row "ssh_$s" "$b"
+	done
+	;;
+bootorder)
+	for r in S10boot S12log "S$([ "$f" = boot-dropbear ] && echo 99 || echo 19)dropbear" S20network \
+		"S$([ "$f" = boot-order ] && echo 95 || echo 99)nmbd"; do row rc "$r"; done
+	;;
+log)
+	echo 'NMB-L Sat Nov 21 10:00:00 2026 daemon.info nmbd[1241]: {"ts":"2026-11-21T10:00:00Z","event":"component_start"}'
+	echo 'NMB-L Sat Nov 21 10:00:02 2026 daemon.err nmbd[1250]: runtime.throw({0x23a4da, 0x18})'
+	[ "$f" != log-cut ] || echo 'NMB-L Sat Nov 21 10:00:01 2026 daemon.info nmbd[1241]: {"ts":"2026-11-21T10:00:01Z","eve'
+	row len_sent "$arg"
+	row len_got "$([ "$f" = log-len ] && echo 480 || echo "$arg")"
+	;;
+hour)
+	for i in $(seq "$arg"); do
+		rss=3900
+		[ "$f" != hour-leak ] || rss=$((3900 + i * 40))
+		row "rss_$i" "$rss"
+		p=1241
+		[ "$f" != hour-pid ] || [ "$i" -lt 6 ] || p=1250
+		row "pid_$i" "$p"
+		rc=0
+		[ "$f" != hour-rc ] || [ "$i" -ne 7 ] || rc=1
+		row "hour_rc_$i" "$rc"
+	done
+	;;
+*) echo "guest-steps: unknown step $step" >&2; exit 2 ;;
+esac

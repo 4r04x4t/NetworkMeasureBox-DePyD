@@ -1,0 +1,335 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # out, log, npid, gs_file, gs_size, init, hour: set by qemu-system.sh
+# PC half of the daemon steps of brief RT-1043b section 9 (package RT-1043b3), sourced by
+# qemu-system.sh. The guest half (guest-steps.sh) is attached as a second raw IDE disk, read to
+# /tmp/nmb-gs.sh, and prints rows; every rule is applied here, on those rows:
+#   system:daemon-start  system:procd (one PID 10 s after start, the same PID 60 s after) and
+#                        system:jail (Seccomp 2 on every thread, parent /sbin/ujail) both passed
+#   system:oom           /proc/<pid>/oom_score_adj is 500
+#   system:status        nmbd --status twice: exit 0, daemon ok, sandbox installed, gomaxprocs 1,
+#                        mem_limit_bytes 5242880, starts 1, uptime_s growing
+#   system:respawn       (qemu-system.sh) then: starts 8, unclean 7, the run folder's entries and
+#                        bytes equal to those after the first start
+#   system:stop          PID gone within 3 s, a component_stop log line, run.json with stop clean;
+#                        after start: last_restart clean
+#   system:rss           after 5 minutes: VmRSS, VmData, go_sys_kb, MemAvailable; VmRSS <= 6144 kB
+#   system:writes        files changed by start, 2 minutes, --status, stop, minus those of the control
+#                        run (never started): only names under /tmp/nmb
+#   system:etc-ro, system:etc-full, system:tmp-full, system:crashloop, system:ssh,
+#   system:boot-order, system:log   as the brief's table says (rules at each function)
+#   system:hour          (--hour) 12 rounds of 5 minutes: every --status exit 0, one PID, VmRSS at the
+#                        end within 256 kB of the first figure
+set -euo pipefail
+readonly GS=/tmp/nmb-gs.sh
+readonly GS_DISK=/dev/sdb
+readonly WANT_OOM=500
+readonly RSS_MAX_KB=6144
+readonly RSS_WAIT_S=300
+readonly STOP_MAX_S=3
+readonly CRASH_S=300
+readonly CRASH_MAX_STARTS=11
+# log lines of the crash loop allowed per start (procd's and the runtime's), and the RAM it may lose
+readonly CRASH_LINES_PER_START=40
+readonly CRASH_MEM_SLACK_KB=512
+readonly HOUR_ROUNDS=12
+readonly HOUR_SLACK_KB=256
+readonly LOG_LEN=512
+readonly STATUS_ROWS='^daemon: ok$
+^sandbox: installed$
+^gomaxprocs: 1$
+^mem_limit_bytes: 5242880$'
+
+# krow NAME: the value of the last 'NMB-K NAME value' row in out.
+krow() {
+	sed -n "s/^NMB-K $1 //p" <<<"$out" | sed -n '$p'
+}
+
+# srows N: the nmbd --status lines of call N in out.
+srows() {
+	sed -n "s/^NMB-S$1 //p" <<<"$out"
+}
+
+# skey N KEY: the value of KEY in status call N.
+skey() {
+	srows "$1" | sed -n "s/^$2: //p" | sed -n '$p'
+}
+
+# gs NAME ARGS...: runs the guest half with ARGS, the console lines in out. The mark carries a
+# serial number: a mark seen before on the console would end the wait at once.
+gs_seq=0
+gs() {
+	local name=$1
+	shift
+	gs_seq=$((gs_seq + 1))
+	guest_out "gs-$name$gs_seq" "sh $GS $*"
+}
+
+send_gs() {
+	local want got
+	want=$(sha256sum -- "$gs_file" | cut -d' ' -f1)
+	guest gs-send "head -c $gs_size $GS_DISK >$GS && sha256sum $GS" || return 1
+	got=$(tr -d '\r' <"$log" | grep -oE "^[0-9a-f]{64}  $GS\$" | sed -n '$p' | cut -d' ' -f1)
+	[ "$got" = "$want" ] || { echo "guest $GS sha256 '$got', expected $want"; return 1; }
+}
+
+# status_ok N: the rows every healthy answer has, and exit code 0.
+status_ok() {
+	local row bad=0 rc
+	rc=$(krow "status$1_rc")
+	[ "$rc" = 0 ] || { echo "nmbd --status (call $1) exit code '${rc:-none}'"; bad=1; }
+	while IFS= read -r row; do
+		srows "$1" | grep -qE -- "$row" || { echo "call $1: no status line /$row/"; bad=1; }
+	done <<<"$STATUS_ROWS"
+	return "$bad"
+}
+
+step_oom() {
+	gs oom oom "$npid" || true
+	local v
+	v=$(krow oom)
+	[ "$v" = "$WANT_OOM" ] || { echo "oom_score_adj '${v:-none}', expected $WANT_OOM"; return 1; }
+	echo "oom_score_adj $v"
+}
+
+step_status() {
+	local bad=0 u1 u2 s
+	gs status status || true
+	status_ok 1 || bad=1
+	status_ok 2 || bad=1
+	s=$(skey 1 starts)
+	[ "$s" = 1 ] || { echo "starts '${s:-none}', expected 1"; bad=1; }
+	u1=$(skey 1 uptime_s) u2=$(skey 2 uptime_s)
+	{ [[ "$u1" =~ ^[0-9]+$ ]] && [[ "$u2" =~ ^[0-9]+$ ]] && [ "$u2" -gt "$u1" ]; } ||
+		{ echo "uptime_s not growing: '${u1:-none}' then '${u2:-none}'"; bad=1; }
+	[ "$bad" -eq 1 ] || echo "status: ok twice, uptime_s $u1 -> $u2"
+	return "$bad"
+}
+
+# tree_now [NAME]: sets tree to 'entries bytes' of the run folder.
+tree_now() {
+	gs "${1:-tree}" tree || true
+	tree="$(krow tree_n) $(krow tree_b)"
+}
+
+# step_counts: after the seven kills of system:respawn (starts 8, unclean 7; no growth).
+step_counts() {
+	local bad=0 s u
+	tree_now counts-tree
+	[ "$tree" = "$tree0" ] || { echo "run folder '$tree' after the kills, '$tree0' after the first start"; bad=1; }
+	gs counts status || true
+	s=$(skey 1 starts) u=$(skey 1 unclean)
+	[ "$s" = 8 ] || { echo "starts '${s:-none}', expected 8"; bad=1; }
+	[ "$u" = 7 ] || { echo "unclean '${u:-none}', expected 7"; bad=1; }
+	[ "$bad" -eq 1 ] || echo "starts 8, unclean 7, run folder $tree (entries bytes) unchanged"
+	return "$bad"
+}
+
+step_stop() {
+	local bad=0 g r
+	gs stop stop || true
+	g=$(krow gone_s)
+	{ [[ "$g" =~ ^[0-9]+$ ]] && [ "$g" -le "$STOP_MAX_S" ]; } || { echo "pid gone after '${g:-?}' s (at most $STOP_MAX_S)"; bad=1; }
+	grep -q '^NMB-L .*"component_stop"' <<<"$out" || { echo 'no component_stop line in logread'; bad=1; }
+	r=$(krow run_json)
+	grep -qE '"stop": ?"clean"' <<<"$r" || { echo "run.json without stop clean: $r"; bad=1; }
+	[ "$(skey 1 last_restart)" = clean ] || { echo "last_restart '$(skey 1 last_restart)', expected clean"; bad=1; }
+	[ "$bad" -eq 1 ] || echo "stopped in $g s, run.json clean, last_restart clean"
+	return "$bad"
+}
+
+step_rss5() {
+	gs rss rss "$RSS_WAIT_S" || true
+	local rss data sys avail
+	rss=$(krow vmrss) data=$(krow vmdata) sys=$(skey 1 go_sys_kb) avail=$(krow memavail)
+	printf 'nmbd after %s s: VmRSS %s kB, VmData %s kB, go_sys_kb %s, MemAvailable %s kB\n' \
+		"$RSS_WAIT_S" "${rss:-none}" "${data:-none}" "${sys:-none}" "${avail:-none}"
+	[[ "$rss" =~ ^[0-9]+$ ]] || { echo 'no VmRSS'; return 1; }
+	[[ "$data" =~ ^[0-9]+$ ]] || { echo 'no VmData'; return 1; }
+	[ "$rss" -le "$RSS_MAX_KB" ] || { echo "VmRSS $rss kB over $RSS_MAX_KB kB"; return 1; }
+}
+
+# step_writes: the control run first, then the real one; only names under /tmp/nmb may differ.
+step_writes() {
+	local control real extra
+	gs writes-control writes control || true
+	control=$(sed -n 's/^NMB-W //p' <<<"$out")
+	gs writes-real writes real || true
+	real=$(sed -n 's/^NMB-W //p' <<<"$out")
+	extra=$(comm -13 <(sort -u <<<"$control") <(sort -u <<<"$real") | grep -v '^/tmp/nmb\(/\|$\)' || true)
+	printf 'changed: control %s, real %s names\n' "$(grep -c . <<<"$control" || true)" "$(grep -c . <<<"$real" || true)"
+	[ -z "$extra" ] || { printf 'written outside /tmp/nmb:\n%s\n' "$extra"; return 1; }
+	grep -q '^/tmp/nmb/nmbd/run.json$' <<<"$real" || { echo 'the real run changed no run.json (the list proves nothing)'; return 1; }
+}
+
+# after_ok: the daemon answered --status (call 1) and was gone after stop.
+after_ok() {
+	local bad=0
+	status_ok 1 || bad=1
+	[ "$(krow after_stop_pids)" = 0 ] || { echo "nmbd processes after stop: $(krow after_stop_pids)"; bad=1; }
+	return "$bad"
+}
+
+step_etc_ro() {
+	gs etc-ro ro || true
+	local how
+	how=$(krow ro_how)
+	echo "read-only by: ${how:-none}"
+	[ "$how" = root ] || [ "$how" = etc-bind ] || { echo 'nothing was made read-only'; return 1; }
+	[ "$(krow ro_writable)" = no ] || { echo '/etc still writable'; return 1; }
+	[ "$(krow ro_undone)" = yes ] || echo 'note: /etc not writable again after the step'
+	after_ok
+}
+
+step_etc_full() {
+	gs etc-full etcfull || true
+	[ "$(krow etc_free)" = 0 ] || { echo "/etc/nmb not full: $(krow etc_free) kB free"; return 1; }
+	after_ok
+}
+
+# step_tmp_full: a full tmpfs at the run folder's root before start: no byte added, at most one
+# process, the shell answers, --status answers; /tmp filled (bounded by RAM) while the daemon runs:
+# --status still answers.
+step_tmp_full() {
+	local bad=0 b0 b1
+	gs tmp-full tmpfull || true
+	printf 'start with the run root full (%s kB free): exit code %s; /tmp %s kB of %s kB RAM\n' \
+		"$(krow run_free)" "$(krow start_rc)" "$(krow tmp_size)" "$(krow mem_total)"
+	sed -n 's/^NMB-L //p' <<<"$out"
+	b0=$(sed -n 's/^NMB-K tree_b //p' <<<"$out" | sed -n 1p)
+	b1=$(sed -n 's/^NMB-K tree_b //p' <<<"$out" | sed -n 2p)
+	echo "run root bytes $b0 -> $b1, entries $(sed -n 's/^NMB-K tree_n //p' <<<"$out" | tr '\n' ' ')"
+	[ "$(krow run_free)" = 0 ] || { echo 'the run root was not full'; bad=1; }
+	{ [ -n "$b0" ] && [ "$b0" = "$b1" ]; } || { echo 'bytes were written with the run root full'; bad=1; }
+	[ "$(krow full_pids)" -le 1 ] 2>/dev/null || { echo "nmbd processes: '$(krow full_pids)'"; bad=1; }
+	srows 1 | grep -q '^daemon: ' || { echo '--status gave no answer with the run root full'; bad=1; }
+	echo "with the root full: $(srows 1 | grep -E '^(daemon|reason|errors):' | tr '\n' ' ')"
+	echo "/tmp filled by $(krow tmp_filled_kb) kB under the running daemon, $(krow tmp_free_after) kB left"
+	status_ok 2 || bad=1
+	{ [ "$(krow alive)" = yes ] && [ "$(krow alive2)" = yes ]; } || { echo 'the shell did not answer'; bad=1; }
+	return "$bad"
+}
+
+# step_crashloop: a copy of the init script with a data limit of a few pages, CRASH_S seconds.
+step_crashloop() {
+	local bad=0 starts lines m0 m1 files
+	gs crashloop crash "$CRASH_S" || true
+	[ "$(krow crash_diff)" = 1 ] || { echo "the copy differs in $(krow crash_diff) lines (expected the limits line only)"; bad=1; }
+	starts=$(sed -n 's/^NMB-L .*nmbd\[\([0-9]*\)\].*/\1/p' <<<"$out" | sort -u | grep -c . || true)
+	lines=$(grep -c '^NMB-L ' <<<"$out" || true)
+	m0=$(krow mem0) m1=$(krow mem1)
+	# rc.common's lock file of the copy's own start and stop (the same name every time; the writes
+	# control run has it too) and the guest half's own files are not the loop's
+	files=$(sed -n 's/^NMB-W //p' <<<"$out" | grep -vxE '/tmp/nmb-gs.*|/tmp/lock|/tmp/lock/procd_nmbdcrash\.lock' || true)
+	printf 'crash loop %s s: %s starts seen in the log, %s log lines, MemAvailable %s -> %s kB\n' \
+		"$CRASH_S" "$starts" "$lines" "$m0" "$m1"
+	[ "$starts" -ge 1 ] || { echo 'no start seen in the log: the loop cannot be counted'; bad=1; }
+	[ "$starts" -le "$CRASH_MAX_STARTS" ] || { echo "$starts starts (at most $CRASH_MAX_STARTS)"; bad=1; }
+	[ "$lines" -le $((CRASH_LINES_PER_START * (starts + 1))) ] || { echo "$lines log lines"; bad=1; }
+	{ [[ "$m0" =~ ^[0-9]+$ ]] && [[ "$m1" =~ ^[0-9]+$ ]] && [ "$m1" -ge $((m0 - CRASH_MEM_SLACK_KB)) ]; } ||
+		{ echo "MemAvailable fell: $m0 -> $m1 kB"; bad=1; }
+	[ -z "$files" ] || { printf 'files changed during the loop:\n%s\n' "$files"; bad=1; }
+	[ "$(krow alive)" = yes ] || { echo 'the console did not answer'; bad=1; }
+	return "$bad"
+}
+
+step_ssh() {
+	local s b bad=0
+	gs ssh ssh || true
+	for s in running stopped crashloop sigstop removed; do
+		b=$(krow "ssh_$s")
+		echo "ssh banner, nmbd $s: ${b:-none}"
+		[[ "$b" == SSH-* ]] || bad=1
+	done
+	return "$bad"
+}
+
+# step_boot_order: S99nmbd, dropbear and network start earlier; the init script's text has no loop,
+# sleep, network call or wait.
+step_boot_order() {
+	local n d w bad=0
+	gs boot-order bootorder || true
+	d=$(sed -n 's/^NMB-K rc S\([0-9]*\)dropbear$/\1/p' <<<"$out")
+	w=$(sed -n 's/^NMB-K rc S\([0-9]*\)network$/\1/p' <<<"$out")
+	n=$(sed -n 's/^NMB-K rc S\([0-9]*\)nmbd$/\1/p' <<<"$out")
+	echo "start numbers: dropbear ${d:-none}, network ${w:-none}, nmbd ${n:-none}"
+	[ "$n" = 99 ] || { echo 'no /etc/rc.d/S99nmbd'; bad=1; }
+	{ [ -n "$d" ] && [ "$((10#$d))" -lt 99 ] && [ -n "$w" ] && [ "$((10#$w))" -lt 99 ]; } || bad=1
+	init_text_ok "$init" || bad=1
+	return "$bad"
+}
+
+# init_text_ok FILE: no loop, sleep, wait or network tool in the init script (comments aside).
+init_text_ok() {
+	local hit
+	hit=$(sed 's/#.*//' -- "$1" | grep -nwE 'while|until|for|sleep|wait|wget|uclient-fetch|nc|ping|ntpd|ubus' || true)
+	[ -z "$hit" ] || { printf 'init script may hold up the boot:\n%s\n' "$hit"; return 1; }
+}
+
+# step_log: every nmbd JSON line in logread ends whole ('}'); a line of LOG_LEN bytes from a procd
+# instance arrives whole (U-B4).
+step_log() {
+	local bad=0 lines cut sent got
+	gs log log "$LOG_LEN" || true
+	# the daemon's own lines (a JSON object each); the Go runtime's stack lines of the crash loop
+	# (stderr, 'runtime.throw({0x23a4da, 0x18})') are not the daemon's log and are not judged here
+	lines=$(sed -n 's/^NMB-L //p' <<<"$out" | grep -o 'nmbd\[[0-9]*\]: {.*' || true)
+	cut=$(grep -vc '}$' <<<"$lines" || true)
+	sent=$(krow len_sent) got=$(krow len_got)
+	printf 'nmbd lines in logread: %s, not ending in }: %s; procd line of %s bytes arrived with %s\n' \
+		"$(grep -c . <<<"$lines" || true)" "$cut" "$sent" "${got:-none}"
+	[ "$cut" -eq 0 ] || bad=1
+	[ "$got" = "$sent" ] || { echo "a $sent-byte line was cut to ${got:-0}"; bad=1; }
+	echo 'masking of a planted secret on this path: not run (no outside input reaches a daemon log line)'
+	return "$bad"
+}
+
+step_hour() {
+	local i rc rss first last bad=0
+	gs hour hour "$HOUR_ROUNDS" || true
+	for i in $(seq "$HOUR_ROUNDS"); do
+		rc=$(krow "hour_rc_$i") rss=$(krow "rss_$i")
+		echo "round $i: --status $rc, VmRSS ${rss:-none} kB, pid $(krow "pid_$i")"
+		[ "$rc" = 0 ] || bad=1
+	done
+	first=$(krow rss_1) last=$(krow "rss_$HOUR_ROUNDS")
+	[ "$(sed -n 's/^NMB-K pid_[0-9]* //p' <<<"$out" | sort -u | grep -c .)" -eq 1 ] || { echo 'the PID changed'; bad=1; }
+	{ [[ "$first" =~ ^[0-9]+$ ]] && [[ "$last" =~ ^[0-9]+$ ]] && [ "$last" -le $((first + HOUR_SLACK_KB)) ]; } ||
+		{ echo "VmRSS ${first:-none} -> ${last:-none} kB (at most +$HOUR_SLACK_KB)"; bad=1; }
+	return "$bad"
+}
+
+# daemon_steps: after system:procd, in the order the counters need (starts 1, then 8 after the kills).
+daemon_steps() {
+	local tree tree0 ok=0
+	run_step system:gs send_gs || return 0
+	run_step system:jail jail_rows || ok=1
+	result system:daemon-start "$ok"
+	run_step system:limits limit_rows || true
+	run_step system:oom step_oom || true
+	# early, as in RT-1043c2's order: at the end of the second guest run (after etc-ro, tmp-full and
+	# the crash loop) fw4 restart exited 1 with no output; not explained, see the notes
+	# shellcheck disable=SC2317 # called through run_step
+	fw_include() { guest fw 'fw4 restart && nft list ruleset | grep -q nmb'; }
+	run_step system:fw fw_include || true
+	run_step system:status step_status || true
+	tree_now
+	tree0=$tree
+	echo "run folder after the first start: $tree0 (entries bytes)"
+	if [ "$hour" -eq 1 ]; then
+		run_step system:hour step_hour || true
+		return 0
+	fi
+	if run_step system:respawn respawn_kills; then run_step system:respawn-counts step_counts || true; fi
+	run_step system:stop step_stop || true
+	run_step system:rss step_rss5 || true
+	run_step system:writes step_writes || true
+	run_step system:etc-ro step_etc_ro || true
+	run_step system:etc-full step_etc_full || true
+	run_step system:tmp-full step_tmp_full || true
+	run_step system:crashloop step_crashloop || true
+	run_step system:ssh step_ssh || true
+	run_step system:boot-order step_boot_order || true
+	run_step system:log step_log || true
+	# brief RT-1043a3's last guest step, on the real daemon (B-R42); it leaves the daemon stopped
+	run_step system:user-clash user_clash || true
+}

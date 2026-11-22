@@ -7,9 +7,11 @@
 #     a new package that reaches the router daemon is a new line there and needs a review;
 #   - of the module's own packages in it only the reviewed ones import unsafe or reflect, and
 #     none carries a go:linkname line (second check of RT-1043b1, finding 1).
-# Usage: tools/router/deps.sh (run from the repository root; the build target comes from the
-#        environment, as tools/router/build.sh exports it).   Exit: 0 as reviewed, 1 not.
+# Usage: tools/router/deps.sh (run from the repository root).   Exit: 0 as reviewed, 1 not.
 set -euo pipefail
+# The target of router:build, whatever the caller's environment says (RT-1043b2a, check m3:
+# with the PC's own target the lists would be the PC's, and a file of the mips build unseen).
+export GOOS=linux GOARCH=mips GOMIPS=softfloat CGO_ENABLED=0
 
 readonly FORBIDDEN_DEPS='^(net/http|crypto/tls|crypto/x509|net/http/.*)$'
 # The packages only the router build links, one per line (comments with #).
@@ -18,10 +20,13 @@ readonly ROUTER_ONLY_DEPS=tools/router/router-only-deps.txt
 # check finding 1): with unsafe a package could forge the proof of the seccomp filter that the
 # daemon body asks for (sandbox.Proof), so each such import is reviewed here. sandbox itself
 # hands the kernel a pointer; statefile and its strict JSON reader use reflect to decode into
-# structs (reflect alone cannot set an unexported field). A go:linkname line, which could
-# reach the unexported daemon body, is allowed nowhere in these packages.
+# structs (reflect alone cannot set an unexported field); statefile's kernrand (RT-1043b2a)
+# hands getrandom(2) a pointer to the buffer it fills, in one line of getrandom_linux.go, and
+# imports nothing of the module. A go:linkname line, which could reach the unexported daemon
+# body, is allowed nowhere in these packages.
 readonly BACKDOOR_IMPORTS='nmb/internal/sandbox unsafe
 nmb/internal/statefile reflect
+nmb/internal/statefile/kernrand unsafe
 nmb/internal/statefile/strictjson reflect'
 
 # step_deps: the router tag selects its own files (profile_router.go), the router build links

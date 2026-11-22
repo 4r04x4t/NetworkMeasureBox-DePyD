@@ -24,10 +24,40 @@ uplink_run() { unshare --map-auto --map-root-user chroot "$R" /bin/sh /test/upli
 # U-R08 to U-R11); prints one line per broken rule.
 render_rules() {
 	awk '
+		# has22: the dport of the line names 22 alone, in a set, or inside a range (20-30, { 1-100 })
+		function has22(line,   rest, items, n, i, a) {
+			if (!match(line, /dport (\{[^}]*\}|[0-9]+(-[0-9]+)?)/)) return 0
+			rest = substr(line, RSTART + 6, RLENGTH - 6)
+			gsub(/[{} ]/, "", rest)
+			n = split(rest, items, ",")
+			for (i = 1; i <= n; i++) {
+				if (split(items[i], a, "-") == 2) { if (a[1] + 0 <= 22 && a[2] + 0 >= 22) return 1 }
+				else if (items[i] + 0 == 22) return 1
+			}
+			return 0
+		}
+		# maybe22: an accept of an uplink chain that may let TCP 22 in though it names no 22: no
+		# protocol but TCP, and a port that is not a plain list (!=, <, >, a named set) or none
+		function maybe22(line) {
+			if (line !~ / accept( |$)/ || !tcp_possible(line)) return 0
+			if (line !~ /dport /) return 1
+			return line ~ /dport (!=|<|>|@)/
+		}
+		# tcp_possible: the protocol the line matches may be TCP: a tcp match, a protocol match whose
+		# value is tcp (or 6), a set holding it, or a negation; or no protocol named at all
+		function tcp_possible(line,   m) {
+			if (line ~ /(^|[ \t])tcp /) return 1
+			if (match(line, /(l4proto|ip protocol|ip6 nexthdr) (!= )?(\{[^}]*\}|[a-z0-9-]+)/)) {
+				m = substr(line, RSTART, RLENGTH)
+				return m ~ /!=/ || m ~ /(^|[ {,])(tcp|6)([ ,}]|$)/
+			}
+			return line !~ /(^|[ \t])(udp|icmp|icmpv6) /
+		}
 		/^\tchain [a-z_0-9]+ \{$/ { chain = $2; next }
 		/^\t\}$/ { chain = ""; next }
 		chain == "" { next }
-		/dport (\{[^}]*[ ,])?22[ ,}]/ { ssh++; if (chain != "input_wwan") print "TCP 22 is named in chain " chain }
+		has22($0) { ssh++; if (chain != "input_wwan") print "TCP 22 is named in chain " chain }
+		chain ~ /^input_(wan|wwan|mob)$/ && !has22($0) && maybe22($0) { ssh++; if (chain != "input_wwan") print "TCP 22 is named in chain " chain }
 		(chain == "input_mob" || chain == "input_wan") && /tcp/ { print "chain " chain " names TCP" }
 		/masquerade/ { print "chain " chain " masquerades" }
 		chain ~ /^forward/ && /accept/ && !(chain == "forward" && /ct state established,related accept/) { print "chain " chain " accepts" }
@@ -47,6 +77,31 @@ render_rules() {
 			if (!rejects["input_mob"]) print "chain input_mob does not end in its reject"
 		}' "$1" | LC_ALL=C sort -u
 }
+
+# render_range_plants: the golden print with one accept in chain input_mob that names 22 only
+# through a range, a set with a range, a negation, a comparison, a named set, or names no port at
+# all; render_rules must name each (needs no rootfs)
+render_range_plants() {
+	local p c out want
+	for c in input_mob input_wwan input_wan; do
+		# in input_wwan a third line about TCP 22 is the finding (two are the ssh rules)
+		want="TCP 22 is named in chain $c"
+		[ "$c" != input_wwan ] || want='TCP 22 is named in 3 lines, not in 2'
+		for p in 'tcp dport 20-30' 'tcp dport { 1-100, 443 }' 'tcp dport { 80, 21-23 }' 'tcp dport != 80' \
+			'tcp dport != { 80, 443 }' 'tcp dport >= 20' 'tcp dport < 100' 'tcp dport @nmb_ports' 'iifname "mob0"' \
+			'meta l4proto tcp' 'ip saddr 192.0.2.0/24' 'meta l4proto { tcp, udp }' 'meta l4proto != udp' \
+			'ip protocol { tcp, udp } th dport != 53' 'meta l4proto 6'; do
+			awk -v c="$c" -v l="		$p accept" '$0 == "\tchain " c " {" { print; print l; next } { print }' "$UPLINK_GOLDEN" >"$T/range.nft"
+			out=$(render_rules "$T/range.nft")
+			case "$out" in
+			*"$want"*) ;;
+			*) echo "FAIL plant-ssh-port-range: render_rules does not see a possible TCP 22 in $c: $p accept: ${out:-nothing}"; return 1 ;;
+			esac
+		done
+	done
+	echo 'PASS plant-ssh-port-range (render_rules sees a possible TCP 22 in 15 kinds of accept in each of input_mob, input_wwan, input_wan: ranges, sets with ranges, !=, >=, <, a named set, no port, a protocol set with tcp, a protocol negation, protocol 6)'
+}
+
 
 # matrix_of FILE: the matrix of a printed ruleset (fw-netns.sh); "cannot run" ends the self-test
 matrix_of() {
@@ -79,6 +134,7 @@ uplink_real() {
 	out=$(render_rules "$f")
 	[ -z "$out" ] || { printf 'FAIL fw-render-rules: %s\n' "$out"; return 1; }
 	echo 'PASS fw-render-rules'
+	render_range_plants || return 1
 	matrix_of "$f"
 	if ! cmp -s -- "$T/matrix" "$UPLINK_MATRIX"; then
 		printf 'FAIL fw-netns-matrix: not tools/router/fw-netns.want: %s\n' "$(matrix_changes)"
@@ -161,9 +217,11 @@ uvariant() { variant "uplink.$1" "$2" "$UPLINK"; }
 #   helper-removed           zone mob lacks the ICMPv6 rule
 #   bad-option               a zone has an option fw4 warns about
 #   dropbear-interface, resolver-written, ntp-server-on, wpad-left-on: what must not be touched
+#   wpad-rule-not-asked      the service is switched off whatever the Wi-Fi settings say
+#   wpad-open-without-rules  without the rule file the service is left as it is
 uplink_variants() {
 	local before_marker='/^# the marker goes into flash after all of the above$/i'
-	uvariant guard-removed '/^nmb_line "\$nmb_sys" "system\.nmb\.uplink=.1." && exit 0$/d'
+	uvariant guard-removed '/^nmb_line "\$nmb_sys" "system\.nmb\.uplink=.1." && { nmb_wpad_follow; exit 0; }$/d'
 	uvariant identity-gate-removed '/^nmb_line "\$nmb_sys" "system\.nmb\.identity=.1." && /,/^\tnmb_end .90-nmb-identity is not done/d'
 	uvariant lan-device-not-asked '/^nmb_name_ok "\$nmb_dev" || nmb_end /d'
 	uvariant no-log-line '/^\tlogger -t nmb-uplink /d'
@@ -205,7 +263,9 @@ uplink_variants() {
 	uvariant dropbear-interface "$before_marker"'uci -q set dropbear.@dropbear[0].Interface=lan\nuci -q commit dropbear'
 	uvariant resolver-written "$before_marker"'echo "nameserver 192.0.2.53" >/tmp/resolv.conf'
 	uvariant ntp-server-on "$before_marker"'uci -q set system.ntp.enable_server=1'
-	uvariant wpad-left-on '/^\[ ! -x \/etc\/init\.d\/wpad \] || \/etc\/init\.d\/wpad disable$/d;/^for nmb_l in \/etc\/rc\.d\/S??wpad; do$/,/^done$/d'
+	uvariant wpad-left-on '/^nmb_wpad_follow || nmb_end .the supplicant service (wpad) could not be switched off.$/d'
+	uvariant wpad-rule-not-asked 's/^\t\t! nmb_ws_want || return 0$/\t\tnmb_ws_want || :/'
+	uvariant wpad-open-without-rules 's/^\tif \[ -r \/usr\/libexec\/nmb-wifi-state \]; then$/\t[ -r \/usr\/libexec\/nmb-wifi-state ] || return 0\n\tif true; then/'
 }
 
 # uplink_plants: each planted script with the cases, rules and matrix lines it must fail
@@ -258,6 +318,8 @@ uplink_plants() {
 	planted_uplink resolver-written resolver resolver-untouched || return 1
 	planted_uplink ntp-server-on ntp ntp-stock || return 1
 	planted_uplink wpad-left-on wpad wpad-off || return 1
+	planted_uplink wpad-rule-not-asked 'wpad runs-once' 'runs-once-marker-credentials-kept runs-once-marker-follows-the-rule wpad-follows-kept-credentials' || return 1
+	planted_uplink wpad-open-without-rules runs-once runs-once-marker-rule-file-missing || return 1
 	# the text test of U-R14 against the image's files with the planted script in the place of 91
 	d="$T/image-files.planted"
 	cp -a -- "$HERE/image-files" "$d"

@@ -3,6 +3,7 @@ package sandbox
 import (
 	"bufio"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -58,19 +59,23 @@ func TestMipsConstants(t *testing.T) {
 // RT-1043b1 (brief RT-1043b 5.4): fchmod and fchown left this list, because internal/statefile
 // sets mode and owner on the descriptor of every file it writes; uid 372 has neither CAP_CHOWN
 // nor CAP_FOWNER, so they change nothing but its own files. The path forms stay here.
-// RT-1043b1 makes no socket at all (B-R14): the whole socket family and fchdir are refused
-// until RT-1043b2 allows what the status socket needs, with argument rules.
+// RT-1043b2 (brief RT-1043b 5.4) allows what the control socket needs and nothing around it:
+// socket, bind, listen, accept4, connect, getsockopt, getsockname, getpeername, fchdir,
+// lstat64, umask, adjtimex and unshare left this list (socket and unshare in one form only:
+// TestMipsStatusRules). What stays refused of their families: socketpair, accept, the message
+// calls, setsockopt and shutdown (the brief expected the last two to be needed; the trace
+// shows neither), chdir, and every change of a file by its path.
 var neverAllowed = []string{
-	"bpf", "setns", "unshare", "ptrace", "mount", "umount2", "pivot_root", "chroot",
+	"bpf", "setns", "ptrace", "mount", "umount2", "pivot_root", "chroot",
 	"init_module", "finit_module", "delete_module", "kexec_load", "execve", "execveat",
 	"process_vm_readv", "process_vm_writev", "perf_event_open", "userfaultfd",
 	"keyctl", "add_key", "request_key", "swapon", "swapoff", "reboot", "open_by_handle_at",
 	"setuid", "setgid", "setreuid", "setregid", "setresuid", "setresgid", "setgroups",
 	"chmod", "fchmodat", "chown", "lchown", "fchownat",
 	"seccomp", "fork", "syscall",
-	"socket", "socketpair", "bind", "connect", "listen", "accept", "accept4", "sendto", "recvfrom",
-	"sendmsg", "recvmsg", "getsockopt", "setsockopt", "getsockname", "getpeername", "shutdown",
-	"fchdir", "chdir", "adjtimex", "rename", "unlink", "truncate", "ftruncate",
+	"socketpair", "accept", "sendto", "recvfrom", "sendmsg", "recvmsg", "sendmmsg", "recvmmsg",
+	"setsockopt", "shutdown",
+	"chdir", "rename", "unlink", "truncate", "ftruncate", "settimeofday", "clock_settime", "clock_adjtime",
 	// The o32 multiplexers (verifier finding 7 of RT-1043b1): one number that reaches a whole
 	// family whatever the list says about the family's own numbers. socketcall (4102) is every
 	// socket call, ipc (4117) every System V IPC call, syscall (4000, above) any call at all;
@@ -103,23 +108,34 @@ func TestMipsMultiplexersRefused(t *testing.T) {
 
 // statefileCalls: what RT-1043b1 added to the allow list, all on descriptors of the checked run
 // folder (allow_linux_mips.txt names the caller of each).
-var statefileCalls = []string{"fchmod", "fchown", "flock", "fsync", "getdents64", "getrandom", "renameat", "unlinkat"}
+var statefileCalls = []string{"fchmod", "fchown", "flock", "fsync", "getdents64", "renameat", "unlinkat"}
 
-// B-R15: the calls the router daemon's file writes need are allowed, and the allow list of
-// traced calls is exactly these: a name added to the list without this review fails here.
+// socketCalls: what RT-1043b2 added for the control socket and the clock-sync state, allowed
+// whatever their arguments are (allow_linux_mips.txt names the caller of each).
+var socketCalls = []string{"accept4", "adjtimex", "bind", "connect", "fchdir", "getpeername", "getsockname", "getsockopt",
+	"listen", "lstat64", "umask"}
+
+// ruledCalls: allowed in one form only (TestMipsStatusRules, TestMipsGetrandomRule).
+var ruledCalls = []string{"getrandom", "socket", "unshare"}
+
+// B-R15: the calls the router daemon's file writes and its control socket need are allowed,
+// and the allow list of traced calls is exactly the reviewed names: a name added to the list
+// without this review fails here.
 func TestMipsStatefileCallsAllowed(t *testing.T) {
 	tbl := sysnumTable(t)
 	prog, err := build(filterSpec())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range statefileCalls {
+	for _, name := range append(append([]string{}, statefileCalls...), socketCalls...) {
 		nr, ok := tbl[name]
 		if !ok {
 			t.Fatalf("%s is not in %s", name, sysnumFile)
 		}
-		if got := run(t, prog, call{arch: auditArch, nr: nr}); got != seccompRetAllow {
-			t.Errorf("%s (%d): %#x, want allow", name, nr, got)
+		for _, arg0 := range []uint64{0, 1, 0xffffffff} {
+			if got := run(t, prog, call{arch: auditArch, nr: nr, args: [seccompArgs]uint64{arg0}}); got != seccompRetAllow {
+				t.Errorf("%s (%d) with first argument %#x: %#x, want allow", name, nr, arg0, got)
+			}
 		}
 	}
 	data, err := os.ReadFile("allow_linux_mips.txt")
@@ -132,8 +148,81 @@ func TestMipsStatefileCallsAllowed(t *testing.T) {
 			listed = append(listed, line)
 		}
 	}
-	if strings.Join(listed, " ") != strings.Join(statefileCalls, " ") {
-		t.Fatalf("allow_linux_mips.txt lists %v, reviewed here: %v", listed, statefileCalls)
+	reviewed := append(append(append([]string{}, statefileCalls...), socketCalls...), ruledCalls...)
+	sort.Strings(reviewed)
+	if strings.Join(listed, " ") != strings.Join(reviewed, " ") {
+		t.Fatalf("allow_linux_mips.txt lists %v, reviewed here: %v", listed, reviewed)
+	}
+}
+
+// B-R15, B-R14 (brief RT-1043b 5.4), on the router's own generated program: unshare is allowed
+// with exactly CLONE_FS and refused with every other value (each namespace flag alone and
+// together with CLONE_FS, no flag, the other sharing flags, all ones); socket is allowed with
+// the domain AF_UNIX whatever the type and the protocol are, and refused for every other
+// domain (the network ones, netlink, packet, 0). The other arguments are all ones: only the
+// ruled one may decide. The rules are these two calls' alone: the numbers are pinned.
+func TestMipsStatusRules(t *testing.T) {
+	const nrSocket, nrUnshare, cloneFS, afUnix = 4183, 4303, 0x200, 1
+	tbl := sysnumTable(t)
+	if tbl["socket"] != nrSocket || tbl["unshare"] != nrUnshare || syscall.SYS_SOCKET != nrSocket || syscall.SYS_UNSHARE != nrUnshare ||
+		syscall.CLONE_FS != cloneFS || syscall.AF_UNIX != afUnix {
+		t.Fatalf("socket %d, unshare %d in the table", tbl["socket"], tbl["unshare"])
+	}
+	prog := mustBuild(t, filterSpec())
+	ask := func(nr uint32, arg0 uint64) uint32 {
+		ones := ^uint64(0)
+		return run(t, prog, call{arch: auditArch, nr: nr, args: [seccompArgs]uint64{arg0, ones, ones, ones, ones, ones}})
+	}
+	if got := ask(nrUnshare, cloneFS); got != seccompRetAllow {
+		t.Errorf("unshare(CLONE_FS): %#x, want allow", got)
+	}
+	refusedFlags := []uint64{0, 0x100, 0x400, 0x800, 0x40000, cloneFS | 0x400, 0xffffffff, cloneFS << 32, ^uint64(0)}
+	for _, f := range []uint64{syscall.CLONE_NEWNS, syscall.CLONE_NEWUSER, syscall.CLONE_NEWPID, syscall.CLONE_NEWNET,
+		syscall.CLONE_NEWUTS, syscall.CLONE_NEWIPC, syscall.CLONE_NEWCGROUP, syscall.CLONE_NEWTIME} {
+		refusedFlags = append(refusedFlags, f, f|cloneFS)
+	}
+	for _, f := range refusedFlags {
+		if got := ask(nrUnshare, f); got != retEPERM {
+			t.Errorf("unshare(%#x): %#x, want EPERM", f, got)
+		}
+	}
+	if got := ask(nrSocket, afUnix); got != seccompRetAllow {
+		t.Errorf("socket(AF_UNIX): %#x, want allow", got)
+	}
+	for _, domain := range []uint64{0, syscall.AF_INET, syscall.AF_INET6, syscall.AF_NETLINK, syscall.AF_PACKET, 3, 0x101, 0xffffffff,
+		afUnix << 32, ^uint64(0)} {
+		if got := ask(nrSocket, domain); got != retEPERM {
+			t.Errorf("socket(domain %#x): %#x, want EPERM", domain, got)
+		}
+	}
+}
+
+// RT-1043b2a, on the router's own generated program: getrandom is allowed with the flags value
+// 0 and refused with every other (GRND_NONBLOCK 1, GRND_RANDOM 2, GRND_INSECURE 4, their sums,
+// a value in the upper half only, all ones), whatever the buffer and its length are. The flags
+// are the third argument; a rule on another argument would let the first case fail (the
+// other arguments are all ones). The number is pinned against the kernel table.
+func TestMipsGetrandomRule(t *testing.T) {
+	const nrGetrandom = 4353
+	if tbl := sysnumTable(t); tbl["getrandom"] != nrGetrandom || sysGetrandom != nrGetrandom {
+		t.Fatalf("getrandom: table %d, constant %d, want %d", tbl["getrandom"], sysGetrandom, nrGetrandom)
+	}
+	prog := mustBuild(t, filterSpec())
+	ask := func(flags uint64) uint32 {
+		ones := ^uint64(0)
+		return run(t, prog, call{arch: auditArch, nr: nrGetrandom, args: [seccompArgs]uint64{ones, ones, flags, ones, ones, ones}})
+	}
+	if got := ask(0); got != seccompRetAllow {
+		t.Errorf("getrandom(flags 0): %#x, want allow", got)
+	}
+	for _, flags := range []uint64{1, 2, 3, 4, 5, 6, 7, 8, 0x80000000, 0xffffffff, ^uint64(0)} {
+		if got := ask(flags); got != retEPERM {
+			t.Errorf("getrandom(flags %#x): %#x, want EPERM", flags, got)
+		}
+	}
+	// The buffer and the length do not decide: zero there, flags 0, is allowed as well.
+	if got := run(t, prog, call{arch: auditArch, nr: nrGetrandom}); got != seccompRetAllow {
+		t.Errorf("getrandom(0, 0, 0): %#x, want allow", got)
 	}
 }
 
