@@ -550,3 +550,13 @@ Waiting: the rest of M, N, R, S, U, P.
   - d.Stderr re-pointing untested;
   - the guest tmp-full dd runs before the mount check.
 - Guest run 3 (the checker's): only fw failed.
+
+### 2026-11-22 RT-1043u3 check: FAIL (1 blocker, 5 majors, 9 minors); round 2 sent
+- B1: with zone lan REJECT, the guard reports "repaired" but fw4 still rejects ssh on br-lan. The zone approach can't prove access (M1: br-lan in a REJECT zone that comes first; lan disabled).
+- My decision, to tell the owner: the guard keeps its own fw4 include in chain input, chain-pre, holding `iifname br-lan tcp dport 22 accept`, on the LAN bridge only. Proven by the fw4 render, not by config text. It may also close system:fw.
+- Majors:
+  - M2: a disabled or bogus lanfix passes the check;
+  - M3: no test catches a guard that damages what it must not touch (one plant opened WAN ssh);
+  - M4: the boot text test exempts too much;
+  - M5: scriptrules red, including three int/2 files.
+- 9 minors (ro overlay, links, dropbear sections, and others) are in round 2 too.
