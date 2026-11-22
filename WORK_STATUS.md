@@ -451,3 +451,13 @@ Waiting: the rest of M, N, R, S, U, P.
 - C-04b-1:
   - All 5 plants are now caught. The marker guard was restored (removing it in round 6 was wrong).
   - Narrow recheck by the sixth checker started.
+
+### 2026-11-22 C-04b-1 accepted (0fb5411), merged into int/2 (ade8157)
+- The recheck closed m2, m3 and the guard. The last open item, plant P11, is now caught by a test; I confirmed this myself by applying the plant.
+- Declared, accepted classes:
+  - exception 1;
+  - exception 2 and the m1 class;
+  - 11.6, short names after a marker;
+  - 11.9, quote parity on lines over 64 KiB, never weaker than f8d9099;
+  - cost linear, up to 6x f8d9099.
+- int/2 gate on ade8157 started (scratchpad gate-int2-ade8157.log).
