@@ -488,3 +488,9 @@ Waiting: the rest of M, N, R, S, U, P.
   - a fault register entry and a vector; no native fault register file was found, so an analyst is to say where it belongs;
   - router:seccomp-drift on the device or guest.
 - The next int/2 gate waits for the b3 lint fix (3f9ba26), whose guest run is in progress.
+
+### 2026-11-22 b3 lint fix 3f9ba26 merged into int/2 (e9097d6); gate started
+- Guest run 5 (`--daemon-steps`): every step ok except the known fw step; no RCU stalls.
+- shellcheck and scriptrules ok on int/2.
+- No separate verifier for this lint fix: the full guest run is the evidence (orchestrator's call).
+- Gate log: scratchpad gate-int2-e9097d6.log.
