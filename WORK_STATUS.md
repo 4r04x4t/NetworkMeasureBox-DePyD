@@ -630,3 +630,10 @@ Waiting: the rest of M, N, R, S, U, P.
   - passwd and group sha256 341cd968... and 3c383835..., equal to before;
   - /tmp/nmb unmounted and removed, /tmp/nmbtest removed;
   - dnsmasq and uhttpd running; MemAvailable 8,204 kB.
+
+### 2026-11-22 RT-1043b5 check: FAIL (1 major, 2 minors); round 2 sent
+- The rule is correct: the checker's UDP and all-port harness closes every NMB port on eth0.2, wlan0 and mob0 over v4 and v6, and the guard interaction is fine in both orders.
+- F1 major: no test pins the port list or UDP; a rule narrowed to TCP 8080 passes all checks.
+- F2 minor: IPKG_INSTROOT in prerm untested.
+- F3: fail open when the include is missing, a documented limit.
+- Added to round 2: the system:crashloop mem1 read waits until nmbd and ujail are gone. The checker judges it a runner rule fault, not a memory leak.
