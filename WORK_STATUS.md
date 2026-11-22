@@ -700,3 +700,16 @@ Waiting: the rest of M, N, R, S, U, P.
   - a written and as-far-as-possible tried way back to stock OpenWrt;
   - every change logged here with its way back;
   - the owner told before and after.
+
+### 2026-11-22 TP-Link backups taken (read-only on the router)
+- Folder: ~/nmb-work/tplink-backup-20261122/ (mode 0700, files 0600, outside every repository; NEVER commit or push: it holds shadow, the host keys and uhttpd.key).
+- mtd0 u-boot: 131,072 B, sha256 e5431a9c...
+- mtd1 firmware (kernel, rootfs and rootfs_data): 8,192,000 B, sha256 b33bd9c1...
+- mtd5 art (radio calibration): 65,536 B, sha256 d015f748...
+- Each sha256 equals the router's own sha256 of /dev/mtdXro.
+- sysupgrade -b config: 7,099 B, sha256 55b12ac4... (the router's /tmp copy was removed).
+- SHA256SUMS in the folder.
+- Way back to stock, to be written and tried before the flash:
+  - sysupgrade -n of the official 22.03.7 sysupgrade image (its sha256 was checked in RT-1043a);
+  - or `mtd write mtd1-firmware.bin firmware` from a RAM-booted system;
+  - then restore the config backup.
