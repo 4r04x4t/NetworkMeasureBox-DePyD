@@ -1,0 +1,4 @@
+# nmbd's fw4 include (brief RT-1043b5), section firewall.nmbd_ports: chain-prepend of chain input,
+# so before the established accept and every zone jump. NMB's ports (Web UI 80 and 8080, iperf3
+# 5201, proxy 8443) only from the LAN bridge; never 22 (ssh is the firewall zones' and the guard's).
+iifname != "br-lan" meta l4proto { tcp, udp } th dport { 80, 5201, 8080, 8443 } drop comment "nmbd-ports: only from the LAN device br-lan"

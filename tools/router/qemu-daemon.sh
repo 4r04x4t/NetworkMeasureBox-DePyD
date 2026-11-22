@@ -40,6 +40,9 @@ readonly CRASH_EARLY_S=120
 readonly CRASH_EARLY_MAX_STARTS=5
 readonly CRASH_EARLY_LINES_PER_START=40
 readonly CRASH_MEM_SLACK_KB=512
+# seconds the abort step may take beyond CRASH_S (guest-steps.sh: stop and 3 s, 2 x SETTLE_S 15,
+# 2 x MEM_READS 3, the start of each daemon), not taken from --timeout
+readonly CRASH_STEP_EXTRA_S=120
 # the run root's own tmpfs (RT-1043b4): its size option and the most a fill of it may take
 readonly RUN_SIZE_OPT=size=64k
 readonly RUN_MAX_B=65536
@@ -49,6 +52,9 @@ readonly TMP_ROOM_SLACK_KB=16
 # half's own files
 readonly CRASH_FILES_OK='/tmp/nmb-gs.*|/tmp/lock|/tmp/lock/procd_nmbd(crash)?\.lock|/tmp/nmb/nmbd(/(run\.json|starts\.json|ctl\.sock|crash\.txt|lastcrash\.txt))?'
 
+# the package's fw4 rule file (brief RT-1043b5): its one rule line is what system:fw looks for
+FW_RULE_FILE="$(dirname -- "${BASH_SOURCE[0]}")/files/etc/nmbd/fw4-ports.nft"
+readonly FW_RULE_FILE
 readonly HOUR_ROUNDS=12
 readonly HOUR_SLACK_KB=256
 readonly LOG_LEN=512
@@ -265,6 +271,15 @@ mem_kept() {
 		{ echo "MemAvailable fell: $m0 -> $m1 kB"; return 1; }
 }
 
+# settled ROW: the guest saw neither nmbd nor its ujail left before it read MemAvailable (RT-1043b5:
+# the read 2 s after the stop came 1,048 kB low); the row is the seconds waited or "timeout"
+settled() {
+	local w
+	w=$(krow "$1")
+	echo "$1: ${w:-none} s until neither nmbd nor its ujail was left"
+	[[ "$w" =~ ^[0-9]+$ ]] || { echo "$1: nmbd or its ujail still running when MemAvailable was read"; return 1; }
+}
+
 # step_crashloop (RT-1043b4, B4-R9): SIGABRT to every new daemon for CRASH_S seconds. At most
 # CRASH_MAX_STARTS starts and CRASH_LINES_PER_START log lines per start; every line of nmbd is
 # one of its JSON lines or one of ujail's (none of the runtime's text); one crash_trace line for
@@ -272,6 +287,10 @@ mem_kept() {
 # runtime's SIGABRT line; only the daemon's fixed names changed; MemAvailable not falling.
 step_crashloop() {
 	local bad=0 starts lines files stack traces last
+	# the guest's wait for this one command: the loop, the stops, two settles and their reads
+	# (RT-1043b5: with --timeout 300 the runner gave up on it before its rows came)
+	# shellcheck disable=SC2034 # read by guest (qemu-system.sh) through bash's dynamic scope
+	local timeout_s=$((CRASH_S + CRASH_STEP_EXTRA_S))
 	gs crashloop abort "$CRASH_S" || true
 	loop_counts
 	traces=$(grep -c '^NMB-L .*nmbd\[[0-9]*\]: {.*"event":"crash_trace"' <<<"$out" || true)
@@ -292,6 +311,8 @@ step_crashloop() {
 		{ echo "lastcrash.txt: '${last:-none}' bytes (1 to $CRASH_FILE_MAX)"; bad=1; }
 	[[ "$(krow last_head)" == SIGABRT* ]] || { echo 'lastcrash.txt does not start with the runtime'"'"'s SIGABRT line'; bad=1; }
 	[ -z "$files" ] || { printf 'files changed during the loop:\n%s\n' "$files"; bad=1; }
+	settled mem0_wait || bad=1
+	settled mem1_wait || bad=1
 	mem_kept || bad=1
 	[ "$(krow alive)" = yes ] || { echo 'the console did not answer'; bad=1; }
 	return "$bad"
@@ -386,6 +407,38 @@ step_hour() {
 	return "$bad"
 }
 
+# fw_place: reads chain input as nft lists it (stdin) and prints "placed" when the rule line of
+# FW_RULE_FILE is in it exactly once, after the loopback accept and before the established accept
+# and every zone jump (fw4's chain-prepend place); else what is wrong
+fw_place() {
+	local rule
+	rule=$(grep -v '^[[:space:]]*#' -- "$FW_RULE_FILE" | grep .)
+	awk -v rule="$rule" '
+		{ line = $0; sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line) }
+		line == "iifname \"lo\" accept" || line ~ /^iifname "lo" accept comment / { lo = 1 }
+		line ~ /^ct state established,related accept/ { est = 1 }
+		line ~ / jump input_[a-z0-9_]+( |$)/ { jump = 1 }
+		line == rule { n++; if (!lo || est || jump) bad = 1 }
+		index(line, "nmbd-ports") && line != rule { other++ }
+		END {
+			if (n != 1) print "the rule is in chain input " n + 0 " times"
+			else if (bad) print "the rule is not between the loopback accept and the established accept"
+			else if (other) print "another line names nmbd-ports"
+			else print "placed"
+		}'
+}
+
+# fw_include (B5-R11): fw4 restart exits 0, and chain input of what it loaded holds the package's
+# rule at its place (fw_place)
+fw_include() {
+	local rc=0 placed
+	guest_out fw 'fw4 restart && nft list chain inet fw4 input' || rc=$?
+	[ "$rc" -eq 0 ] || { echo "fw4 restart or nft list ended with $rc"; return 1; }
+	placed=$(sed -n '/^table inet fw4 {$/,/^}$/p' <<<"$out" | fw_place)
+	echo "the package's rule in chain input: $placed"
+	[ "$placed" = placed ]
+}
+
 # daemon_steps: after system:procd, in the order the counters need (starts 1, then 8 after the kills).
 daemon_steps() {
 	local tree tree0 ok=0
@@ -394,10 +447,8 @@ daemon_steps() {
 	result system:daemon-start "$ok"
 	run_step system:limits limit_rows || true
 	run_step system:oom step_oom || true
-	# early, as in RT-1043c2's order: at the end of the second guest run (after etc-ro, tmp-full and
-	# the crash loop) fw4 restart exited 1 with no output; not explained, see the notes
-	# shellcheck disable=SC2317 # called through run_step
-	fw_include() { guest fw 'fw4 restart && nft list ruleset | grep -q nmb'; }
+	# early, as in RT-1043c2's order. Every run before RT-1043b5 saw exit 1 with no output: the
+	# package had no fw4 include for the grep to find
 	run_step system:fw fw_include || true
 	run_step system:status step_status || true
 	tree_now

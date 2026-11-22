@@ -3,3 +3,13 @@
 [ -s "${IPKG_INSTROOT}/lib/functions.sh" ] || exit 0
 . "${IPKG_INSTROOT}/lib/functions.sh"
 default_prerm "$0" "$@"
+rc=$?
+# nmbd's fw4 include (brief RT-1043b5): on a live system, after nmbd is stopped, its section goes
+# (an upgrade keeps it; in an offline root the uci-defaults file never ran and leaves with the
+# package); fw4 is reloaded only when it is loaded.
+if [ -z "${IPKG_INSTROOT}" ] && [ "${PKG_UPGRADE}" != "1" ] && [ -n "$(uci -q get firewall.nmbd_ports)" ]; then
+	uci -q delete firewall.nmbd_ports && uci -q commit firewall
+	[ ! -e /var/run/fw4.state ] || fw4 -q reload ||
+		logger -t nmbd -p daemon.err 'fw4 reload failed after firewall.nmbd_ports was removed'
+fi
+exit "$rc"

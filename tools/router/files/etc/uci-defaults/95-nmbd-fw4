@@ -1,0 +1,33 @@
+# nmbd's fw4 include (brief RT-1043b5): the section firewall.nmbd_ports, exactly, and nothing else.
+# Sourced in a subshell by /etc/init.d/boot at the first boot (before the firewall starts) or by
+# default_postinst on a live opkg install (before nmbd starts); removed when it ends with 0.
+# Writes and commits only when the section is not as it must be; reloads fw4 only when it is loaded.
+# shellcheck shell=sh
+
+nmbd_fw_want() {
+	printf '%s\n' "firewall.nmbd_ports=include" "firewall.nmbd_ports.type='nftables'" \
+		"firewall.nmbd_ports.position='chain-prepend'" "firewall.nmbd_ports.chain='input'" \
+		"firewall.nmbd_ports.path='/etc/nmbd/fw4-ports.nft'"
+}
+
+nmbd_fw_apply() {
+	[ -f /etc/config/firewall ] || return 0
+	[ "$(uci -q show firewall.nmbd_ports)" = "$(nmbd_fw_want)" ] && return 0
+	# the path last: until it is set fw4 skips the section (path is required)
+	# uci batch ends with 0 whatever failed: the section is read back after the commit
+	uci -q batch <<'NMBD' || return 1
+delete firewall.nmbd_ports
+set firewall.nmbd_ports=include
+set firewall.nmbd_ports.type='nftables'
+set firewall.nmbd_ports.position='chain-prepend'
+set firewall.nmbd_ports.chain='input'
+set firewall.nmbd_ports.path='/etc/nmbd/fw4-ports.nft'
+NMBD
+	uci -q commit firewall || return 1
+	[ "$(uci -q show firewall.nmbd_ports)" = "$(nmbd_fw_want)" ] || return 1
+	[ ! -e /var/run/fw4.state ] || fw4 -q reload ||
+		logger -t nmbd -p daemon.err 'fw4 reload failed; firewall.nmbd_ports loads with the next firewall start'
+	return 0
+}
+
+nmbd_fw_apply

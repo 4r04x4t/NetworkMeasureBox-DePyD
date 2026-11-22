@@ -334,6 +334,13 @@ expect system-fw-failure-seen 1 'system:fw	FAILED' \
 	env FAKE_FAIL=fw "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s11"
 expect system-fw-include-missing-seen 1 'system:fw	FAILED' \
 	env FAKE_FW_INCLUDE=missing "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s14"
+# RT-1043b5: the rule line and its place, not a word of it
+for c in late narrow twice; do
+	expect "system-fw-include-$c-seen" 1 'system:fw	FAILED' \
+		env FAKE_FW_INCLUDE="$c" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s14$c"
+done
+expect system-fw-placed-said 0 "the package's rule in chain input: placed" \
+	"$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s14p"
 expect system-ipk-corrupt-seen 1 'system:ipk	FAILED' \
 	env FAKE_CORRUPT=1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/s13"
 # A3-R05: the process is chosen by /proc/<pid>/exe; two matches fail.
@@ -407,7 +414,7 @@ expect daemon-hour-needs-steps 2 'needs --daemon-steps' "$SYSTEM_SH" --image "$i
 for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-starts:status status-uptime:status counts-starts:respawn-counts counts-unclean:respawn-counts tree-grows:respawn-counts stop-slow:stop stop-noline:stop stop-unclean:stop \
 	stop-reason:stop rss-high:rss rss-none:rss writes-etc:writes writes-empty:writes ro-none:etc-ro ro-writable:etc-ro ro-status:etc-ro etc-notfull:etc-full etc-left:etc-full tmp-notfull:tmp-full tmp-grows:tmp-full tmp-loop:tmp-full tmp-dead:tmp-full \
 	tmp-noanswer:tmp-full tmp-nomount:tmp-full tmp-bigmount:tmp-full tmp-bigfill:tmp-full tmp-ok:tmp-full tmp-room:tmp-full tmp-wrongsize:tmp-full abort-stack:crashloop abort-noline:crashloop abort-big:crashloop abort-head:crashloop abort-many:crashloop abort-one:crashloop \
-	abort-file:crashloop abort-mem:crashloop abort-lines:crashloop crash-many:crashloop-early crash-none:crashloop-early crash-diff:crashloop-early crash-mem:crashloop-early crash-file:crashloop-early crash-lines:crashloop-early ssh-stopped:ssh \
+	abort-file:crashloop abort-mem:crashloop abort-lines:crashloop abort-busy:crashloop abort-busy0:crashloop crash-many:crashloop-early crash-none:crashloop-early crash-diff:crashloop-early crash-mem:crashloop-early crash-file:crashloop-early crash-lines:crashloop-early ssh-stopped:ssh \
 	ssh-sigstop:ssh boot-order:boot-order boot-dropbear:boot-order log-cut:log log-len:log; do
 	expect "daemon-${c%%:*}-seen" 1 "^system:${c#*:}	FAILED\$" \
 		env NMB_QEMU_POLL=0.1 FAKE_D="${c%%:*}" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-${c%%:*}"

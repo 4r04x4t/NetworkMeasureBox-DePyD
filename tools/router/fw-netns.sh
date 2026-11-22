@@ -13,7 +13,11 @@
 # afterwards is closed by the ruleset. A ruleset nft refuses is said so in the first line and the
 # matrix is then that of a router without rules (fw4 loads all or nothing).
 # The limit of this test: the PC's kernel and nft, not the image's nft 1.0.2 on its 5.10 kernel.
-# Usage: fw-netns.sh [--want FILE] RULESET
+# --ports (brief RT-1043b5, the nmbd package's include): the matrix of NMB's ports instead: TCP 22
+# and TCP and UDP 80, 5201, 8080, 8443 (listeners of fw-netns-udp.py) on every side from a public,
+# a private and a link-local IPv4/IPv6 source, and from each uplink's peer to the LAN side's
+# public-like addresses (cross); a UDP probe is open when its datagram arrived within UDP_WAIT.
+# Usage: fw-netns.sh [--ports] [--want FILE] RULESET
 #   prints the matrix, one line per probe; with --want it must equal FILE.
 # Exit: 0 printed (and equal), 1 not equal to FILE, 2 usage or "cannot run" (never a silent pass).
 # shellcheck disable=SC2015,SC2016 # "a && b || cannot"; the inner shell expands its own text
@@ -28,9 +32,17 @@ readonly KINDS=(public-v4 10/8 172.16/12 192.168/16 169.254/16 public-v6 unique-
 readonly PORTS=(22 8080)
 readonly PEER_IF=up0
 readonly CONNECT_LIMIT=2
+# --ports: the ports, the kinds of source address, the UDP wait (tenths of 0.05 s)
+readonly NMB_PORTS=(80 5201 8080 8443)
+readonly NMB_TCP=(22 80 5201 8080 8443)
+readonly NMB_KINDS=(public-v4 192.168/16 public-v6 link-local-v6)
+readonly CROSS_KINDS=(public-v4 public-v6)
+readonly UDP_WAIT=20
+UDP_PY="$(dirname -- "${BASH_SOURCE[0]}")/fw-netns-udp.py"
+readonly UDP_PY
 
 usage() {
-	echo 'usage: fw-netns.sh [--want FILE] RULESET' >&2
+	echo 'usage: fw-netns.sh [--ports] [--want FILE] RULESET' >&2
 	exit 2
 }
 cannot() {
@@ -177,7 +189,92 @@ matrix() {
 	done
 }
 
-# inner WORK RULESET: runs inside the private namespace
+# ends K KIND DSTCABLE: "SRC DST" for a probe from peer K to the router's address on DSTCABLE
+ends() {
+	local src dst
+	src=$(addr peer "$2" "$1")
+	dst=$(addr router "$2" "$3")
+	if [ "$2" = link-local-v6 ]; then
+		src="$src%$PEER_IF"
+		dst="$dst%$PEER_IF"
+	fi
+	echo "$src $dst"
+}
+# udp_probe K KIND PORT DSTCABLE: open when the datagram's token reached the listener
+udp_probe() {
+	local tok n=0
+	# shellcheck disable=SC2046 # two words
+	set -- "$@" $(ends "$1" "$2" "$4")
+	tok="u-$1-$2-$3-$4-$RANDOM$RANDOM"
+	peer "$1" python3 -I "$UDP_PY" send "$5" "$6" "$3" "$tok" 2>/dev/null || { echo 'error(send)'; return 0; }
+	while [ "$n" -lt "$UDP_WAIT" ]; do
+		grep -qxF -- "$tok" "$work/udp.rx" && { echo open; return 0; }
+		sleep 0.05
+		n=$((n + 1))
+	done
+	echo closed
+}
+# tcp_probe K KIND PORT DSTCABLE: open when the connection was made
+tcp_probe() {
+	# shellcheck disable=SC2046 # two words
+	set -- "$@" $(ends "$1" "$2" "$4")
+	if peer "$1" nc -z -w "$CONNECT_LIMIT" -s "$5" "$6" "$3" >/dev/null 2>&1; then echo open; else echo closed; fi
+}
+ports_listeners() {
+	local n=0
+	: >"$work/udp.rx"
+	python3 -I "$UDP_PY" listen "$work/udp.rx" "${NMB_PORTS[@]}" </dev/null >/dev/null 2>&1 &
+	listener_pid+=("$!")
+	nc -6 -l -k :: 22 </dev/null >/dev/null 2>&1 &
+	listener_pid+=("$!")
+	until [ "$(tcp_probe 0 public-v4 22 0)" = open ] && [ "$(tcp_probe 0 public-v6 8443 0)" = open ]; do
+		n=$((n + 1))
+		[ "$n" -lt 100 ] || cannot 'the listeners of --ports do not answer'
+		sleep 0.05
+	done
+}
+# ports_cable K: the lines of cable K (in, then for an uplink cross)
+ports_cable() {
+	local k=$1 kind p dev=${IFACES[$1]}
+	for p in "${NMB_PORTS[@]}"; do
+		for kind in "${NMB_KINDS[@]}"; do
+			printf 'in %s udp/%s from %s: %s\n' "$dev" "$p" "$kind" "$(udp_probe "$k" "$kind" "$p" "$k")"
+		done
+	done
+	for p in "${NMB_TCP[@]}"; do
+		for kind in "${NMB_KINDS[@]}"; do
+			printf 'in %s tcp/%s from %s: %s\n' "$dev" "$p" "$kind" "$(tcp_probe "$k" "$kind" "$p" "$k")"
+		done
+	done
+	[ "$k" -ne 0 ] || return 0
+	for p in "${NMB_PORTS[@]}"; do
+		for kind in "${CROSS_KINDS[@]}"; do
+			printf 'cross %s to %s udp/%s from %s: %s\n' "$dev" "${IFACES[0]}" "$p" "$kind" "$(udp_probe "$k" "$kind" "$p" 0)"
+		done
+	done
+	for p in "${NMB_TCP[@]}"; do
+		for kind in "${CROSS_KINDS[@]}"; do
+			printf 'cross %s to %s tcp/%s from %s: %s\n' "$dev" "${IFACES[0]}" "$p" "$kind" "$(tcp_probe "$k" "$kind" "$p" 0)"
+		done
+	done
+}
+# ports_matrix: the cables side by side (each probe waits for its own answer), printed in order
+ports_matrix() {
+	local k
+	local -a run=()
+	for k in "${!IFACES[@]}"; do
+		ports_cable "$k" >"$work/ports.$k" &
+		run+=("$!")
+	done
+	wait "${run[@]}"
+	for k in "${!IFACES[@]}"; do cat -- "$work/ports.$k"; done
+}
+ports_lines() {
+	local up=$((${#IFACES[@]} - 1))
+	echo $((1 + ${#IFACES[@]} * (${#NMB_PORTS[@]} + ${#NMB_TCP[@]}) * ${#NMB_KINDS[@]} + up * (${#NMB_PORTS[@]} + ${#NMB_TCP[@]}) * ${#CROSS_KINDS[@]}))
+}
+
+# inner WORK RULESET [ports]: runs inside the private namespace
 inner() {
 	local k
 	work=$1
@@ -189,8 +286,17 @@ inner() {
 	for k in "${!IFACES[@]}"; do
 		cable "$k" || cannot "the cable ${IFACES[$k]} cannot be made (veth)"
 	done
-	listeners
-	control
+	if [ "$3" = ports ]; then
+		ports_listeners
+		ports_matrix >"$work/control"
+		if grep -qv ': open$' -- "$work/control"; then
+			grep -v ': open$' -- "$work/control" >&2
+			cannot 'without any rule not every probe of --ports finds the router open'
+		fi
+	else
+		listeners
+		control
+	fi
 	# the image's own include line names a folder of the router, not of the PC
 	grep -v '^[[:space:]]*include "/etc/nftables\.d/\*\.nft"$' -- "$2" >"$work/ruleset.nft" || true
 	if [ -s "$work/ruleset.nft" ] && nft -f "$work/ruleset.nft" 2>"$work/nft.err"; then
@@ -198,13 +304,18 @@ inner() {
 	else
 		echo 'ruleset: refused by nft, no rule is loaded'
 	fi
-	matrix
+	if [ "$3" = ports ]; then ports_matrix; else matrix; fi
 }
 
 if [ "${1:-}" = --inner ]; then
-	[ "$#" -eq 3 ] || usage
-	inner "$2" "$3"
+	[ "$#" -eq 4 ] || usage
+	inner "$2" "$3" "$4"
 	exit 0
+fi
+mode=zones
+if [ "${1:-}" = --ports ]; then
+	mode=ports
+	shift
 fi
 want=''
 if [ "${1:-}" = --want ]; then
@@ -214,6 +325,7 @@ if [ "${1:-}" = --want ]; then
 	[ -r "$want" ] || usage
 fi
 [ "$#" -eq 1 ] && [ -r "$1" ] || usage
+[ "$mode" = zones ] || command -v python3 >/dev/null || cannot 'python3 is not on this PC (--ports)'
 for t in unshare nsenter ip nft nc ping sysctl; do
 	command -v "$t" >/dev/null || cannot "$t is not on this PC"
 done
@@ -222,10 +334,11 @@ unshare -rn nft list tables >/dev/null 2>&1 || cannot 'nft does not work in a pr
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 rc=0
-unshare -rn "${BASH_SOURCE[0]}" --inner "$work" "$1" >"$work/matrix" || rc=$?
+unshare -rn "${BASH_SOURCE[0]}" --inner "$work" "$1" "$mode" >"$work/matrix" || rc=$?
 [ "$rc" -eq 0 ] || { [ "$rc" -eq 2 ] && exit 2 || cannot "the run inside the namespace ended with $rc"; }
-[ "$(wc -l <"$work/matrix")" -eq $((1 + ${#IFACES[@]} * (${#PORTS[@]} * ${#KINDS[@]} + 2) + ${#IFACES[@]} * (${#IFACES[@]} - 1) * 2)) ] ||
-	cannot 'the matrix is not complete'
+lines=$((1 + ${#IFACES[@]} * (${#PORTS[@]} * ${#KINDS[@]} + 2) + ${#IFACES[@]} * (${#IFACES[@]} - 1) * 2))
+[ "$mode" = zones ] || lines=$(ports_lines)
+[ "$(wc -l <"$work/matrix")" -eq "$lines" ] || cannot 'the matrix is not complete'
 cat -- "$work/matrix"
 ! grep -q ': error' -- "$work/matrix" || cannot 'a probe ended with an error of its own (see the matrix)'
 if [ -n "$want" ] && ! diff -- "$want" "$work/matrix" >"$work/diff"; then
