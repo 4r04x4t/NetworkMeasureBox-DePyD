@@ -29,7 +29,7 @@ readonly ROOTFS HERE
 readonly FILES="$HERE/image-files"
 readonly HOOK="$FILES/etc/hotplug.d/net/50-nmb-mob"
 readonly GUARD="$FILES/usr/libexec/nmb-ssh-guard"
-readonly RENDERS=(base lan-reject wan-first lan-disabled lan-lowercase)
+readonly RENDERS=(base lan-reject wan-first lan-disabled lan-lowercase lanfix-on-wan owner-drop-first)
 [ -x "$ROOTFS/bin/busybox" ] && [ -x "$ROOTFS/sbin/uci" ] || { echo "$ROOTFS is not the 22.03.7 rootfs" >&2; exit 2; }
 unshare --map-auto --map-root-user true 2>/dev/null || { echo 'unshare --map-auto (subuid range) is needed' >&2; exit 2; }
 
@@ -68,7 +68,18 @@ EOF
 	cat >"$R/test/gstub/uci" <<'EOF'
 #!/bin/sh
 # the image's uci; while /test/uci.nocommit exists every commit is dropped (a flash that takes
-# no write), and the change stays pending in /tmp/.uci
+# no write), and the change stays pending in /tmp/.uci; while /test/uci.nonetcommit exists a
+# batch that commits network fails whole
+if [ -e /test/uci.nonetcommit ]; then
+	case " $* " in
+	*" batch "*)
+		b=$(cat)
+		case "$b" in *"commit network"*) exit 1 ;; esac
+		printf '%s\n' "$b" | /sbin/uci "$@"
+		exit $?
+		;;
+	esac
+fi
 if [ -e /test/uci.nocommit ]; then
 	case " $* " in
 	*" batch "*) grep -v '^commit' | /sbin/uci "$@"; exit $? ;;
@@ -118,16 +129,20 @@ planted() {
 	fi
 }
 
-# inline NAME: the render of NAME with the guard's include file in place of its include line (the
-# PC's nft does not read the router's /etc); prints the file name
+# inline NAME: the render of NAME with every include line replaced by the file it names, as the
+# render case saved it at the time of the print (the PC's nft does not read the router's /etc); a
+# file that is missing ends the self-test; prints the file name
 inline() {
-	local f="$R/test/out/guard-$1" line
-	line=$'\t\tinclude "/etc/nmb-guard/lan-ssh.nft"'
-	if [ -f "$f.inc" ] && grep -qxF -- "$line" "$f.nft"; then
-		awk -v inc="$f.inc" -v l="$line" '$0 == l { while ((getline x < inc) > 0) print "\t\t" x; next } { print }' "$f.nft" >"$T/guard-$1.nft"
-	else
-		cp -- "$f.nft" "$T/guard-$1.nft"
-	fi
+	awk -v root="$R/test/out/guard-$1.inc" '
+		match($0, /^\t\tinclude "\/[^"]+"$/) {
+			path = substr($0, 12, length($0) - 12)
+			if ((getline x < (root path)) <= 0) { print "missing include " path > "/dev/stderr"; exit 3 }
+			print "\t\t" x
+			while ((getline x < (root path)) > 0) print "\t\t" x
+			close(root path)
+			next
+		}
+		{ print }' "$R/test/out/guard-$1.nft" >"$T/guard-$1.nft" || { echo "inline: $1: an included file is missing" >&2; exit 2; }
 	printf '%s\n' "$T/guard-$1.nft"
 }
 
@@ -173,6 +188,23 @@ plant_renders() {
 			return 1
 		fi
 	done
+	# the rule on lanfix's device: WAN port 22 opens; the include not moved first: the owner's drop wins
+	in_root /bin/sh /test/guard.sh /test/guard.fixdev render-lanfix-on-wan >/dev/null || true
+	out=$(ssh_matrix lanfix-on-wan)
+	if printf '%s\n' "$out" | grep -q '^in eth0\.2 tcp/22 from .*: open$'; then
+		echo 'PASS plant-guard.fixdev-render-lanfix-on-wan (WAN port 22 open with the old rule)'
+	else
+		echo "FAIL plant-guard.fixdev-render-lanfix-on-wan: the matrix did not see the WAN port open: ${out:-all held}"
+		return 1
+	fi
+	in_root /bin/sh /test/guard.sh /test/guard.noreorder render-owner-drop-first >/dev/null || true
+	out=$(ssh_matrix owner-drop-first)
+	if printf '%s\n' "$out" | grep -q '^in br-lan tcp/22 from .*: closed$'; then
+		echo 'PASS plant-guard.noreorder-render-owner-drop-first (the owner drop wins when the include is not first)'
+	else
+		echo "FAIL plant-guard.noreorder-render-owner-drop-first: the matrix did not see it: ${out:-all held}"
+		return 1
+	fi
 }
 
 # boot_text DIR: lines of the files under DIR that run at boot or from hotplug and reboot, restart
@@ -187,11 +219,11 @@ plant_renders() {
 #                                  bounded fsck and mount waits, the hook's grace second, RT-1043a3)
 boot_text() {
 	local d=$1 f rel s
-	local pre='(^|[;&|({`]|\$\(|then|do|else|exec|busybox|command|env|xargs)[[:space:]]*["'"'"']?((/usr)?/s?bin/)?'
+	local pre='(^|[;&|({`]|\$\(|then|do|else|exec|busybox|command|env|xargs|nohup|setsid|nice|-c|timeout[[:space:]]+[0-9.]+[smhd]?)[[:space:]]*["'"'"']?((/usr)?/s?bin/)?'
 	local end='(["'"'"'[:space:];&|)`]|$)'
-	local hard="${pre}(reboot|poweroff|halt|reload_config)${end}|[\"']?/etc/init\\.d/network[\"']?${end}|ubus[[:space:]]+call[[:space:]]+network[[:space:]]+(restart|reload)"
+	local hard="${pre}(reboot|poweroff|halt|reload_config)${end}|[\"']?/etc/init\\.d/(network|netifd)[\"']?${end}|ubus[[:space:]]+call[[:space:]]+network[[:space:]]+(restart|reload)|${pre}service[[:space:]]+(network|netifd)${end}|${pre}kill([[:space:]]+-[A-Za-z0-9]+)*[[:space:]]+-?1([^0-9]|$)|/proc/sysrq-trigger"
 	local boot="${pre}(wget|uclient-fetch|curl|nc|ping|ping6|nslookup|ifup|ifdown|wifi|ubus)${end}"
-	local wait="${pre}(sleep|usleep)${end}"
+	local wait="${pre}(sleep|usleep)${end}|${pre}read([[:space:]]+-[A-Za-z]+)*[[:space:]]+-[A-Za-z]*t"
 	for f in "$d"/etc/init.d/* "$d"/etc/uci-defaults/* "$d"/etc/hotplug.d/*/* "$d"/usr/libexec/* "$d"/usr/sbin/*; do
 		[ -f "$f" ] || continue
 		rel=${f#"$d"/}
@@ -256,6 +288,15 @@ pc_cases() {
 	text_plant sleep-in-wifi-state usr/libexec/nmb-wifi-state 'sleep 2' || bad=1
 	text_plant reboot-in-nmb-wifi usr/sbin/nmb-wifi 'reboot' || bad=1
 	text_plant network-restart-in-worker usr/libexec/nmb-data-worker '/etc/init.d/network restart' || bad=1
+	# round 3: the forms the recheck of 18fdff2 found missed
+	text_plant service-network-restart etc/init.d/nmb-guard '	service network restart' || bad=1
+	text_plant netifd-restart usr/libexec/nmb-ssh-guard '/etc/init.d/netifd restart' || bad=1
+	text_plant sh-c-reboot etc/hotplug.d/net/50-nmb-mob 'sh -c reboot' || bad=1
+	text_plant nohup-reboot etc/hotplug.d/net/50-nmb-mob 'nohup reboot' || bad=1
+	text_plant kill-init usr/libexec/nmb-ssh-guard 'kill -TERM 1' || bad=1
+	text_plant sysrq-reboot etc/uci-defaults/91-nmb-uplink 'echo b >/proc/sysrq-trigger' || bad=1
+	text_plant timeout-sleep etc/init.d/nmb-guard '	timeout 5 sleep 9' || bad=1
+	text_plant read-timeout etc/hotplug.d/net/50-nmb-mob 'read -t 30 x' || bad=1
 	for s in 10 19 50; do
 		rm -rf -- "$p"
 		cp -a -- "$FILES" "$p"
@@ -285,6 +326,7 @@ mkdir -p -- "$R/test/out" "$R/tmp/run" "$R/dev" "$R/proc" "$R/sys"
 stubs
 cp -- "$HERE/mob-cases.sh" "$R/test/mob.sh"
 cp -- "$HERE/guard-cases.sh" "$R/test/guard.sh"
+cp -- "$HERE/guard-render-cases.sh" "$R/test/guard-render.sh"
 cp -- "$HOOK" "$R/test/mob.orig"
 cp -- "$GUARD" "$R/test/guard.orig"
 cp -- "$FILES/etc/config/dropbear" "$R/test/dropbear.orig"
@@ -293,7 +335,7 @@ plant mob.nodriver "$HOOK" '/^case "\${drv##\*\/}" in$/,/^esac$/d'
 plant mob.noname "$HOOK" "s/^'' | mob0 | \*\[!A-Za-z0-9_.-\]\*) exit 0 ;;$/'' | mob0) exit 0 ;;/"
 plant mob.nolen "$HOOK" '/^\[ "\${#INTERFACE}" -le 15 \] || exit 0$/d'
 plant guard.nolanfix "$GUARD" 's/^\t\tcheck_lanfix "\$net" "\$dev"$/\t\t:/'
-plant guard.nossh "$GUARD" 's/^\t\tif \[ "\$fix" != "\$dev" \] && name_ok "\$fix"; then check_ssh .*$/\t\t:/'
+plant guard.nossh "$GUARD" 's/^\t\tif lan_dev_ok "\$dev" "\$net"; then check_ssh "\$dev"; else failed ssh; fi$/\t\t:/'
 plant guard.nodropbear "$GUARD" 's/^\tcheck_dropbear$/\t:/'
 plant guard.nokey "$GUARD" 's/^\tcheck_key$/\t:/'
 plant guard.nowireless "$GUARD" 's/^\tcheck_wireless$/\t:/'
@@ -305,6 +347,11 @@ plant guard.nocommitcheck "$GUARD" 's/^committed() { .*$/committed() { true; }/'
 plant guard.dbwhole "$GUARD" 's/^\t\[ ! -f "\$G_DROPBEAR" \] || extra=.*$/\t:/'
 plant guard.keydirlink "$GUARD" 's/^\tif \[ -L "\$G_KEYDIR" \] || .*; then$/\tif false; then/'
 plant guard.wfollow "$GUARD" 's/^\tif \[ -L "\$G_WIRELESS" \] || \[ ! -f "\$G_WIRELESS" \]; then$/\tif false; then/'
+# round 3: the rule names lanfix's device again (as in 18fdff2), the uplink check gone, the guard's
+# include left where it is
+plant guard.fixdev "$GUARD" 's/^\t\tif lan_dev_ok "\$dev" "\$net"; then check_ssh "\$dev"; else failed ssh; fi$/\t\tcheck_ssh "$(val "$(uci -q show network)" network.lanfix.device)"/'
+plant guard.anylandev "$GUARD" 's/^lan_dev_ok() {$/lan_dev_ok() { return 0; }\nlan_dev_ok_unused() {/'
+plant guard.noreorder "$GUARD" 's/^first_include() {$/first_include() { echo nmb_lanssh; }\nfirst_include_unused() {/;s/^}reorder firewall.nmb_lanssh=0"$/}set firewall.nmb_lanssh.chain='"'"'input'"'"'"/'
 # the checker's plants of 2026-11-22: repairs that touch what is not theirs
 plant guard.lantouch "$GUARD" "s/^set network.lanfix.device='\$2'\"\$/set network.lanfix.device='\$2'\\ndelete network.lan.metric\"/"
 plant guard.wandel "$GUARD" "s/^set firewall.nmb_lanssh.chain='input'\"\$/set firewall.nmb_lanssh.chain='input'\\ndelete firewall.@zone[1]\"/"
@@ -341,6 +388,9 @@ planted guard guard.lantouch 'all-good-writes-nothing lanfix-missing-is-made-aga
 planted guard guard.wandel 'all-good-writes-nothing ssh-include-missing ssh-include-moved' 'ssh-include-missing ssh-include-moved' || rc=1
 planted guard guard.wanin 'all-good-writes-nothing ssh-include-missing ssh-include-moved' 'ssh-include-missing ssh-include-moved' || rc=1
 planted guard guard.wtouch 'all-good-writes-nothing wireless-good-not-touched wireless-0644' 'wireless-0644 wireless-good-not-touched' || rc=1
+planted guard guard.fixdev 'all-good-writes-nothing ssh-names-br-lan-only:eth0.2 ssh-names-br-lan-only:wlan0 ssh-names-br-lan-only:mob0' 'ssh-names-br-lan-only ssh-names-br-lan-only ssh-names-br-lan-only' || rc=1
+planted guard guard.anylandev 'all-good-writes-nothing ssh-lan-device-is-an-uplink-refused' 'ssh-lan-device-is-an-uplink-refused' || rc=1
+planted guard guard.noreorder 'all-good-writes-nothing ssh-include-moved-first' 'ssh-include-moved-first' || rc=1
 plant_renders || rc=1
 [ "$rc" = 0 ] || { echo 'guard-selftest: FAILED (plants)'; exit 1; }
 echo 'guard-selftest: all cases passed'

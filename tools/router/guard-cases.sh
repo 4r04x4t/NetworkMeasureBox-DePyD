@@ -9,7 +9,9 @@
 # the firewall but the guard's own include, wireless, and dropbear and the key file when they were
 # not repaired: compared by text, checksum, mode, owner, modification and change time), and a
 # second run that changes nothing at all. logger is a recording stub (/test/stub); uci is the
-# image's, through a wrapper (/test/gstub) that drops every commit while /test/uci.nocommit exists.
+# image's, through a wrapper (/test/gstub) that drops every commit while /test/uci.nocommit exists,
+# and fails every batch that commits network while /test/uci.nonetcommit exists. The render cases
+# are in guard-render-cases.sh.
 # The render cases write what the image's fw4 prints after the guard ran to
 # /test/out/guard-<case>.nft, with the guard's include file next to it (.inc); guard-selftest.sh
 # loads them on the PC (fw-netns.sh) and asks for ssh on the cable and nowhere else.
@@ -125,7 +127,7 @@ EOF
 
 # fixture: everything as a converged image leaves it
 fixture() {
-	rm -rf /etc/config/wireless /etc/dropbear /etc/nmb-guard /rom /var/run/nmb-guard /tmp/.uci "$LOG" /test/keys.elsewhere /test/kd
+	rm -rf /etc/config/wireless /etc/owner.nft /etc/dropbear /etc/nmb-guard /rom /var/run/nmb-guard /tmp/.uci "$LOG" /test/keys.elsewhere /test/kd
 	net_good
 	fw_good
 	mkdir -p /rom/etc/config /rom/etc/dropbear
@@ -302,41 +304,36 @@ c_ssh() {
 	# the zones are the owner's: whatever they say, the guard writes nothing for them
 	fixture; uci set firewall.@zone[0].input=REJECT; uci commit firewall
 	guard_case ssh-lan-zone-reject-left-alone '' ssh_ok
+	# round 3: the rule names the LAN device only, also when lanfix is left on an uplink device
+	# because the repair of the network could not be committed
+	for d in eth0.2 wlan0 mob0; do
+		fixture; uci set network.lanfix.device="$d"; uci commit network
+		uci -q delete firewall.nmb_lanssh; uci commit firewall; rm -rf /etc/nmb-guard
+		touch /test/uci.nonetcommit
+		guard_case "ssh-names-br-lan-only:$d" ssh k_brlan_only
+		rm -f /test/uci.nonetcommit
+	done
+	fixture; uci set network.lan.device=eth0.2; uci commit network
+	guard_case ssh-lan-device-is-an-uplink-refused lanfix k_uplink_refused
+	# an owner's include of the same place written before the guard's: the guard's is moved first
+	fixture; owner_include
+	guard_case ssh-include-moved-first ssh k_first
 }
-
-# render NAME [WARNING]: what fw4 prints now, and the guard's include file, for guard-selftest.sh;
-# fw4 must warn of nothing but WARNING (an extended regular expression)
-render() {
-	echo 'Linux version 5.10.221 (builder@buildhost) (mips-openwrt-linux-musl-gcc (OpenWrt GCC 11.2.0) 11.2.0) #0 Mon Jul 15 22:16:20 2024' >/proc/version
-	mkdir -p /test/out
-	rm -f "/test/out/guard-$1.nft" "/test/out/guard-$1.inc"
-	r=0
-	ACTION=print utpl -S /usr/share/firewall4/main.uc >"/test/out/guard-$1.nft" 2>"/test/out/guard-$1.err" || r=$?
-	[ ! -f "$NFT" ] || cp "$NFT" "/test/out/guard-$1.inc"
-	if [ "$r" = 0 ] && grep -q '^table inet fw4 {$' "/test/out/guard-$1.nft" &&
-		! grep '^\[!\]' "/test/out/guard-$1.err" | grep -qvE -- "${2:-^$}"; then
-		pass "render-$1"
-	else
-		fail "render-$1" "fw4 print ended with $r: $(grep '^\[!\]' "/test/out/guard-$1.err" | tr '\n' ' ')"
-	fi
-}
-# r_case NAME [WARNING]: the fixture was changed for NAME; the include starts missing, the guard
-# writes it
-r_case() {
-	want "render-$1" || return 0
-	uci -q delete firewall.nmb_lanssh || true
-	uci commit firewall
-	rm -rf /etc/nmb-guard
-	run >/dev/null
-	render "$1" "${2:-}"
-}
-c_render() {
-	fixture; r_case base
-	fixture; uci set firewall.@zone[0].input=REJECT; uci commit firewall; r_case lan-reject
-	fixture; uci add_list firewall.@zone[1].device=br-lan; uci reorder firewall.@zone[1]=1; uci commit firewall; r_case wan-first
-	fixture; uci set firewall.@zone[0].enabled=0; uci set firewall.@defaults[0].input=REJECT; uci commit firewall
-	r_case lan-disabled '^\[!\] Section @zone\[0\] \(lan\) is disabled, ignoring section$'
-	fixture; uci set firewall.@zone[0].input=accept; uci commit firewall; r_case lan-lowercase
+k_brlan_only() { ssh_ok && [ "$(cat "$NFT")" = "$NFT_LINE" ] && ! grep -qE 'eth0\.2|wlan0|mob0' "$NFT"; }
+k_uplink_refused() { [ "$(cat "$NFT")" = "$NFT_LINE" ] && grep -q '^could not repair ssh$' "$LOG"; }
+k_first() { ssh_ok && [ "$(uci -q show firewall | sed -n 's/^firewall\.\([^.=]*\)=include$/\1/p' | head -n 1)" = nmb_lanssh ] && [ "$(u firewall.owner.path)" = /etc/owner.nft ]; }
+# owner_include: an include of the owner's in the guard's place, before the guard's, that drops ssh
+owner_include() {
+	echo 'tcp dport 22 drop' >/etc/owner.nft
+	uci batch <<'EOF'
+set firewall.owner=include
+set firewall.owner.type='nftables'
+set firewall.owner.path='/etc/owner.nft'
+set firewall.owner.position='chain-prepend'
+set firewall.owner.chain='input'
+reorder firewall.owner=0
+commit firewall
+EOF
 }
 
 # dropbear_has_rom: the first section is the image's
@@ -473,6 +470,9 @@ c_never_stops() {
 }
 
 : >"$RESULT"
+# shellcheck source=tools/router/guard-render-cases.sh
+. "${0%/*}/guard-render.sh"
+
 for c in all_good lanfix ssh render dropbear key wireless never_stops; do
 	"c_$c" >>"$RESULT"
 done

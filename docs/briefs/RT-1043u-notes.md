@@ -633,3 +633,49 @@ A first `guard-selftest.sh` run of the uncommitted code (1781 s) passed every ca
 plants whose wanted lists were wrong (a folder in place of the key file is also refused by the later copy
 step; the wtouch plant breaks `wireless-0644` too); the lists were corrected before a21c452.
 
+### Round 3 (2026-11-22): the recheck of 18fdff2
+
+B1 confirmed fixed; one major and two minors, and the orchestrator corrected its round-2 decision:
+
+- **Major:** with `lanfix.device` on an uplink device (`eth0.2`) and the network repair's batch failing, the
+  rule became `iifname { "br-lan", "eth0.2" } tcp dport 22 accept` and opened the WAN port. Now `nft_text`
+  takes the LAN device only (`network.lan.device`), and the guard writes nothing for ssh (logs "could not
+  repair ssh") when that device is an uplink's (`wan`, `wan6`, `wwan`, `wwan6`, `mob`, `mob6`) or `wlan0` or
+  `mob0`. Cases `ssh-names-br-lan-only:eth0.2`, `:wlan0`, `:mob0` (lanfix forced there, every batch that
+  commits network fails; the file names `br-lan` only), `ssh-lan-device-is-an-uplink-refused`; render
+  `lanfix-on-wan` (the same state; the matrix asks WAN port 22 closed). Plants `guard.fixdev` (the rule on
+  lanfix's device: the three cases fail, and its render opens TCP 22 on `eth0.2`) and `guard.anylandev`.
+- **Minor:** an owner's include at `chain-prepend` of `input` written before the guard's came first and
+  its drop won; the guard's delete-and-set repair put its section last. Now the guard keeps `nmb_lanssh` the
+  first section of the file (`uci reorder firewall.nmb_lanssh=0`, also when only the order is wrong), and
+  the check asks that it is the first include of chain `input` at `chain-prepend`. Case
+  `ssh-include-moved-first`, render `owner-drop-first` (the owner's file inlined too: br-lan TCP 22 open),
+  plant `guard.noreorder` (its render: the owner's drop closes TCP 22 on br-lan). **Limit:** an owner's own
+  nftables base chain with an earlier hook priority (outside fw4's table) can still drop before it; the
+  guard does not look at nftables outside its include.
+- **Minor:** the boot text test also finds `service network|netifd`, `/etc/init.d/netifd`, a command after
+  `sh -c`, `nohup`, `setsid`, `nice` or `timeout N`, `kill ... 1`, any `/proc/sysrq-trigger`, and `read -t`.
+  Text plants: `service network restart`, `/etc/init.d/netifd restart`, `sh -c reboot`, `nohup reboot`,
+  `kill -TERM 1`, `echo b >/proc/sysrq-trigger`, `timeout 5 sleep 9`, `read -t 30 x`.
+- The render cases moved to `guard-render-cases.sh` (sourced; `guard-cases.sh` stays under 500 lines).
+  `inline` on the PC now replaces every include line by its file from the rootfs copy.
+
+- **A flaw of my own test, found in this round:** the PC side read each render's include file from the
+  rootfs copy at the end of all cases, not as it was when fw4 printed; the plant `guard.fixdev` showed it
+  (its render held, because the file read was the last case's). The render cases now save every included
+  file at the time of the print (`/test/out/guard-<case>.inc/<path>`), and a missing one ends the
+  self-test. In round 2 every render case wrote the same one-line file, so the round-2 matrices loaded the
+  right text; the owner's include did not exist then.
+
+#### Where round 3 ran (PC, user namespace + chroot into the 22.03.7 rootfs copy; no guest, no device)
+
+| Command | Result |
+| :--- | :--- |
+| `tools/router/guard-selftest.sh --rootfs <rootfs>` (`setsid`) | exit 0 after 2295 s, 161 PASS: 7 render matrices `ssh-on-the-cable-only-*` (base, lan-reject, wan-first, lan-disabled, lan-lowercase, lanfix-on-wan, owner-drop-first), 27 text plants, 24 case plants, 4 render plants (nossh x2, fixdev, noreorder) |
+| `tools/analyse.sh cleancode scriptrules shellcheck` | all ok |
+| `tools/scan.sh tree` | ok |
+
+The full `hotplug-selftest.sh` was not run again: round 3 changed only this package's files (the guard,
+`guard-cases.sh`, `guard-render-cases.sh`, `guard-selftest.sh`) and the brief and notes; the earlier run
+before the fix of the render inlining (2422 s) failed only in `plant-guard.fixdev-render-lanfix-on-wan`.
+

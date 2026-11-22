@@ -6,8 +6,9 @@
 #              /prefix on the address), no gateway, not switched off (auto, disabled), on the device
 #              of network.lan; made again with 192.168.243.1/24 (a valid address of the owner is kept)
 #   ssh        a fw4 include of the guard's own (firewall.nmb_lanssh, type nftables, chain-prepend
-#              of chain input) and its file /etc/nmb-guard/lan-ssh.nft with one rule: TCP 22 from
-#              the LAN device is accepted, before any zone jump. So the cable keeps ssh whatever the
+#              of chain input, the first include section of the file) and its file
+#              /etc/nmb-guard/lan-ssh.nft with one rule: TCP 22 from the LAN device (network.lan's,
+#              never an uplink's, never lanfix's) is accepted, before any zone jump. So the cable keeps ssh whatever the
 #              zones say (a zone lan with input REJECT, the LAN device in a REJECT zone that comes
 #              first, defaults input REJECT); it names the LAN device only, never an uplink device
 #   dropbear   a section that is enabled, has no Interface, Port 22, RootLogin not 0 and both
@@ -124,14 +125,34 @@ delete network.lanfix.disabled"
 	fi
 }
 
-# nft_text DEV...: the one rule of the include, for the given devices
+# nft_text DEV: the one rule of the include, for the LAN device only (decision 2026-11-22, round 3:
+# never the lanfix device, which a failed repair may leave on an uplink device)
 nft_text() {
-	if [ "$#" -eq 1 ]; then
-		d="\"$1\""
-	else
-		d="{ \"$1\", \"$2\" }"
-	fi
-	printf 'iifname %s tcp dport 22 accept comment "lan-ssh-guard: key-only ssh on the LAN ports, whatever the zones say"\n' "$d"
+	printf 'iifname "%s" tcp dport 22 accept comment "lan-ssh-guard: key-only ssh on the LAN ports, whatever the zones say"\n' "$1"
+}
+
+# lan_dev_ok DEV NET: DEV may carry the rule: not the device of an uplink (wan, wan6, wwan, wwan6,
+# mob, mob6) and not the fixed names of the Wi-Fi station and the tethering device
+lan_dev_ok() {
+	case "$1" in wlan0 | mob0) return 1 ;; esac
+	for i in wan wan6 wwan wwan6 mob mob6; do
+		[ "$(val "$2" "network.$i.device")" != "$1" ] || return 1
+	done
+}
+
+# first_include: the first include section of chain input at chain-prepend, in file order (fw4
+# reads the include sections in that order; the first rule wins)
+first_include() {
+	uci -q show firewall | awk '
+		match($0, /^firewall\.(@include\[[0-9]+\]|[A-Za-z0-9_]+)/) {
+			s = substr($0, 10, RLENGTH - 9); rest = substr($0, RLENGTH + 1)
+			v = rest; sub(/^[^=]*=/, "", v); gsub(/\047/, "", v)
+			if (rest ~ /^=/) { if (v == "include") order[++n] = s; next }
+			key = substr(rest, 2); sub(/=.*/, "", key)
+			if (key == "position") pos[s] = v
+			if (key == "chain") ch[s] = v
+		}
+		END { for (k = 1; k <= n; k++) if (pos[order[k]] == "chain-prepend" && ch[order[k]] == "input") { print order[k]; exit } }'
 }
 
 # the include section as uci show prints it
@@ -144,21 +165,22 @@ inc_text() {
 # owned_mode PATH MODE: root:root and exactly MODE, not a link
 owned_mode() { [ ! -L "$1" ] && [ -n "$(find "$1" -maxdepth 0 -user 0 -group 0 -perm "$2" 2>/dev/null)" ]; }
 
-# ssh_ok DEV...
+# ssh_ok DEV
 ssh_ok() {
-	[ "$(uci -q show firewall.nmb_lanssh)" = "$(inc_text)" ] &&
+	[ "$(uci -q show firewall.nmb_lanssh)" = "$(inc_text)" ] && [ "$(first_include)" = nmb_lanssh ] &&
 		[ -d "$G_NFTDIR" ] && [ ! -L "$G_NFTDIR" ] && [ -f "$G_NFT" ] && owned_mode "$G_NFT" 0644 &&
-		[ "$(cat "$G_NFT")" = "$(nft_text "$@")" ]
+		[ "$(cat "$G_NFT")" = "$(nft_text "$1")" ]
 }
 
-# check_ssh DEV [FIXDEV]: the guard's include and its file; only its own section is written
+# check_ssh DEV: the guard's include and its file; only its own section is written, and it is
+# kept the first section of the file, so no include an owner wrote before it comes first
 check_ssh() {
 	uci -q show firewall >/dev/null || { failed ssh; return 0; }
 	ssh_ok "$@" && return 0
 	ok=1
 	if [ -L "$G_NFTDIR" ] || { [ -e "$G_NFTDIR" ] && [ ! -d "$G_NFTDIR" ]; }; then rm -f "$G_NFTDIR" || ok=0; fi
 	mkdir -p "$G_NFTDIR" && chmod 0755 "$G_NFTDIR" || ok=0
-	nft_text "$@" >"$G_NFT.nmb-guard" && chmod 0644 "$G_NFT.nmb-guard" && mv -f "$G_NFT.nmb-guard" "$G_NFT" || ok=0
+	nft_text "$1" >"$G_NFT.nmb-guard" && chmod 0644 "$G_NFT.nmb-guard" && mv -f "$G_NFT.nmb-guard" "$G_NFT" || ok=0
 	rm -f "$G_NFT.nmb-guard"
 	# type and path first, the position last: a half-written section is a table include fw4 skips
 	# for want of a path, never an include into another chain
@@ -168,10 +190,13 @@ set firewall.nmb_lanssh.type='nftables'
 set firewall.nmb_lanssh.path='$G_NFT'
 set firewall.nmb_lanssh.position='chain-prepend'
 set firewall.nmb_lanssh.chain='input'"
-	if [ "$(uci -q show firewall.nmb_lanssh)" != "$(inc_text)" ]; then
+	[ "$(uci -q show firewall.nmb_lanssh)" != "$(inc_text)" ] || b=''
+	[ "$(first_include)" = nmb_lanssh ] && [ -z "$b" ] || b="${b:+$b
+}reorder firewall.nmb_lanssh=0"
+	if [ -n "$b" ]; then
 		printf '%s\ncommit firewall\n' "$b" | uci -q batch && committed firewall || ok=0
 	fi
-	if [ "$ok" = 1 ] && ssh_ok "$@"; then repaired ssh; else failed ssh; fi
+	if [ "$ok" = 1 ] && ssh_ok "$1"; then repaired ssh; else failed ssh; fi
 }
 
 # dropbear_ok: one section that lets the key in on every address at port 22
@@ -274,8 +299,7 @@ check_wireless() {
 main() {
 	if net=$(uci -q show network) && dev=$(val "$net" network.lan.device) && name_ok "$dev"; then
 		check_lanfix "$net" "$dev"
-		fix=$(val "$(uci -q show network)" network.lanfix.device)
-		if [ "$fix" != "$dev" ] && name_ok "$fix"; then check_ssh "$dev" "$fix"; else check_ssh "$dev"; fi
+		if lan_dev_ok "$dev" "$net"; then check_ssh "$dev"; else failed ssh; fi
 	fi
 	check_dropbear
 	check_key
