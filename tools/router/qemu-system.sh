@@ -34,9 +34,10 @@
 # download). This script never downloads anything: the image path is an input.
 # --daemon-steps (with --ipk; RT-1043b3): after system:procd the steps of brief RT-1043b section 9
 # (tools/router/qemu-daemon.sh on the PC, guest-steps.sh in the guest on a second raw IDE disk);
-# system:procd then looks again after DAEMON_STABLE_S. --hour: system:hour instead of the others.
+# system:procd then looks again after DAEMON_STABLE_S. --hour: system:hour instead of the others;
+# --status-hour (RT-1043b6): system:status-hour instead of the others (give --timeout 3800 or more).
 # Usage: tools/router/qemu-system.sh --image FILE --sha256 HEX [--ipk FILE --bin NMBD --init INITSCRIPT
-#                                    [--daemon-steps [--hour]]] [--ram MIB] [--timeout S] [--work DIR]
+#                                    [--daemon-steps [--hour | --status-hour]]] [--ram MIB] [--timeout S] [--work DIR]
 # Environment: NMB_QEMU_SYSTEM (default qemu-system-mips; a fake in the self-test),
 #              NMB_QEMU_LOCK (default ~/nmb-work/qemu.lock), NMB_QEMU_POLL (default 1 s).
 # Exit: 0 all steps passed, 1 a step failed, 2 usage error or the lock is held.
@@ -80,7 +81,7 @@ die() {
 	exit 2
 }
 
-image='' sha='' ipk='' bin='' init='' dsteps=0 hour=0 ram=$RAM_DEFAULT timeout_s=$TIMEOUT_DEFAULT work=''
+image='' sha='' ipk='' bin='' init='' dsteps=0 hour=0 shour=0 ram=$RAM_DEFAULT timeout_s=$TIMEOUT_DEFAULT work=''
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 	--image) image=${2:?}; shift 2 ;;
@@ -93,6 +94,7 @@ while [ "$#" -gt 0 ]; do
 	--work) work=${2:?}; shift 2 ;;
 	--daemon-steps) dsteps=1; shift ;;
 	--hour) hour=1; shift ;;
+	--status-hour) shour=1; shift ;;
 	*) die "usage: qemu-system.sh --image FILE --sha256 HEX [--ipk FILE] [--ram MIB] [--timeout S] [--work DIR]" ;;
 	esac
 done
@@ -109,6 +111,8 @@ command -v -- "$QEMU" >/dev/null || die "$QEMU is needed"
 [ -z "$ipk" ] || [ -f "$ipk" ] || die "--ipk $ipk is not a file"
 [ "$dsteps" -eq 0 ] || [ -n "$ipk" ] || die "--daemon-steps needs --ipk"
 [ "$hour" -eq 0 ] || [ "$dsteps" -eq 1 ] || die "--hour needs --daemon-steps"
+[ "$shour" -eq 0 ] || [ "$dsteps" -eq 1 ] || die "--status-hour needs --daemon-steps"
+[ "$hour" -eq 0 ] || [ "$shour" -eq 0 ] || die "--hour and --status-hour are two guest runs"
 [ -z "$ipk" ] || { [ -f "$bin" ] && [ -f "$init" ]; } || die "--ipk needs --bin and --init (the files the guest must end up with)"
 [ "$ram" -le "$DEVICE_RAM" ] || printf 'qemu-system: warning: %s MiB is more than the device has (%s MiB)\n' "$ram" "$DEVICE_RAM" >&2
 own_work=0

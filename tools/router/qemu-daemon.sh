@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # out, log, npid, gs_file, gs_size, init, hour: set by qemu-system.sh
+# shellcheck disable=SC2154 # out, log, npid, gs_file, gs_size, init, hour, shour: set by qemu-system.sh
 # PC half of the daemon steps of brief RT-1043b section 9 (package RT-1043b3), sourced by
 # qemu-system.sh. The guest half (guest-steps.sh) is attached as a second raw IDE disk, read to
 # /tmp/nmb-gs.sh, and prints rows; every rule is applied here, on those rows:
@@ -20,6 +20,10 @@
 #                        tmp-full and the two crash loops as brief RT-1043b4 changed them)
 #   system:hour          (--hour) 12 rounds of 5 minutes: every --status exit 0, one PID, VmRSS at the
 #                        end within 256 kB of the first figure
+#   system:status-hour   (--status-hour; RT-1043b6) 60 rounds of 60 s, each with nmbd --status --json:
+#                        every call exit 0, one PID, RssAnon every round; no RssAnon above the first
+#                        by more than SH_GROWTH_KB, and the highest of the last 20 rounds not above the
+#                        highest of rounds 21-40 by more than SH_FLAT_KB (brief RT-1043b6 notes 5)
 set -euo pipefail
 readonly GS=/tmp/nmb-gs.sh
 readonly GS_DISK=/dev/sdb
@@ -51,6 +55,16 @@ readonly CRASH_FILES_OK='/tmp/nmb-gs.*|/tmp/lock|/tmp/lock/procd_nmbd(crash)?\.l
 
 readonly HOUR_ROUNDS=12
 readonly HOUR_SLACK_KB=256
+# RT-1043b6: one status call a minute for an hour. The heap may fill to the Go runtime's minimum goal
+# at GOGC 50 (2 MiB) before a collection must run, and the scavenger keeps 10 % over the goal: 2,304
+# kB over the first figure. Each 20 rounds hold at least one collection (the device's RssAnon fell
+# after 10 minutes; the runtime forces one every 2 minutes), so the highest figure of rounds 21-40 and
+# that of rounds 41-60 are peaks of the same saw tooth: a leak of more than 13 kB a call raises the
+# second by more than SH_FLAT_KB.
+readonly SH_ROUNDS=60
+readonly SH_PERIOD_S=60
+readonly SH_GROWTH_KB=2304
+readonly SH_FLAT_KB=256
 readonly LOG_LEN=512
 readonly STATUS_ROWS='^daemon: ok$
 ^sandbox: installed$
@@ -386,6 +400,40 @@ step_hour() {
 	return "$bad"
 }
 
+# max_rows NAME FROM TO: the highest value of rows NAME_FROM .. NAME_TO, or nothing when one is
+# missing or not a number.
+max_rows() {
+	local i v m=''
+	for i in $(seq "$2" "$3"); do
+		v=$(krow "$1_$i")
+		[[ "$v" =~ ^[0-9]+$ ]] || return 0
+		{ [ -n "$m" ] && [ "$v" -le "$m" ]; } || m=$v
+	done
+	echo "$m"
+}
+
+step_status_hour() {
+	local i rc first top early late bad=0
+	gs shour statushour "$SH_ROUNDS" "$SH_PERIOD_S" || true
+	for i in $(seq "$SH_ROUNDS"); do
+		rc=$(krow "shour_rc_$i")
+		echo "round $i: --status --json $rc, RssAnon $(krow "RssAnon_$i") kB, VmRSS $(krow "VmRSS_$i") kB, VmHWM $(krow "VmHWM_$i") kB, go_heap_kb $(krow "heap_$i"), pid $(krow "pid_$i")"
+		[ "$rc" = 0 ] || bad=1
+	done
+	[ "$(sed -n 's/^NMB-K pid_[0-9]* //p' <<<"$out" | sort -u | grep -c .)" -eq 1 ] || { echo 'the PID changed'; bad=1; }
+	first=$(krow RssAnon_1) top=$(max_rows RssAnon 1 "$SH_ROUNDS")
+	early=$(max_rows RssAnon $((SH_ROUNDS / 3 + 1)) $((SH_ROUNDS * 2 / 3)))
+	late=$(max_rows RssAnon $((SH_ROUNDS * 2 / 3 + 1)) "$SH_ROUNDS")
+	if ! [[ "$first" =~ ^[0-9]+$ ]] || [ -z "$top" ] || [ -z "$early" ] || [ -z "$late" ]; then
+		echo 'an RssAnon figure is missing'
+		return 1
+	fi
+	echo "RssAnon: first $first kB, highest $top kB, highest of rounds $((SH_ROUNDS / 3 + 1))-$((SH_ROUNDS * 2 / 3)) $early kB, of the last third $late kB"
+	[ "$top" -le $((first + SH_GROWTH_KB)) ] || { echo "RssAnon rose by more than $SH_GROWTH_KB kB"; bad=1; }
+	[ "$late" -le $((early + SH_FLAT_KB)) ] || { echo "RssAnon still rising in the last third (more than +$SH_FLAT_KB kB)"; bad=1; }
+	return "$bad"
+}
+
 # daemon_steps: after system:procd, in the order the counters need (starts 1, then 8 after the kills).
 daemon_steps() {
 	local tree tree0 ok=0
@@ -405,6 +453,10 @@ daemon_steps() {
 	echo "run folder after the first start: $tree0 (entries bytes)"
 	if [ "$hour" -eq 1 ]; then
 		run_step system:hour step_hour || true
+		return 0
+	fi
+	if [ "$shour" -eq 1 ]; then
+		run_step system:status-hour step_status_hour || true
 		return 0
 	fi
 	if run_step system:respawn respawn_kills; then run_step system:respawn-counts step_counts || true; fi

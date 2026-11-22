@@ -16,7 +16,6 @@ type conn struct {
 	uc    *net.UnixConn
 	peer  Peer
 	limit int
-	fr    *frameReader
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -30,7 +29,7 @@ type conn struct {
 
 func newConn(s *Server, uc *net.UnixConn, peer Peer, limit int) *conn {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &conn{s: s, uc: uc, peer: peer, limit: limit, fr: newFrameReader(uc), ctx: ctx, cancel: cancel}
+	return &conn{s: s, uc: uc, peer: peer, limit: limit, ctx: ctx, cancel: cancel}
 }
 
 func (c *conn) close() {
@@ -48,12 +47,16 @@ func (c *conn) refuseBusy() {
 }
 
 // serve reads frames until the connection ends: closed by the client, by the idle rule, by a
-// frame over the read limit, by a frame sent during a stream, or by the server.
+// frame over the read limit, by a frame sent during a stream, or by the server. Its frame reader
+// is the server's to reuse once serve has returned (RT-1043b6): nothing reads it after that, and
+// a request's args are a copy, never a slice of the reader's buffer.
 func (c *conn) serve() {
 	defer c.close()
+	fr := c.s.readers.get(c.uc)
+	defer c.s.readers.put(fr)
 	for {
 		stop := c.armIdle()
-		line, err := c.fr.next(c.limit)
+		line, err := fr.next(c.limit)
 		stop()
 		if errors.Is(err, errTooLong) {
 			c.s.notice(Notice{Event: "ipc_frame_refused", UID: c.peer.UID, Code: CodeInvalid})

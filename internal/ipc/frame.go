@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"sync"
 )
 
 // errTooLong is a frame that passed its read limit before its newline.
@@ -132,4 +133,31 @@ func (fr *frameReader) next(limit int) ([]byte, error) {
 			return nil, err
 		}
 	}
+}
+
+// maxPooledBuf is the largest frame buffer a reader keeps when it goes back to the pool: a reader
+// that took one large frame (config.import, 1.5 MiB) does not hold it for the next connection.
+const maxPooledBuf = DefaultMaxFrame
+
+// readerPool keeps the frame readers of ended connections for the next ones (RT-1043b6): a
+// status call made a 4 KiB read buffer each time, about a third of what the server allocated
+// for it. A pooled reader is reset onto the new connection, so no byte of an earlier one is
+// read again; the Go runtime drops pooled readers at a GC, so the pool holds no memory for long.
+type readerPool struct{ p sync.Pool }
+
+func (rp *readerPool) get(r io.Reader) *frameReader {
+	if fr, ok := rp.p.Get().(*frameReader); ok {
+		fr.r.Reset(r)
+		return fr
+	}
+	return newFrameReader(r)
+}
+
+func (rp *readerPool) put(fr *frameReader) {
+	fr.r.Reset(nil)
+	fr.buf = fr.buf[:0]
+	if cap(fr.buf) > maxPooledBuf {
+		fr.buf = nil
+	}
+	rp.p.Put(fr)
 }

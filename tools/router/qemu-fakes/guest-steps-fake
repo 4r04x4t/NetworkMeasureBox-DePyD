@@ -8,7 +8,8 @@
 #   ro-none ro-writable ro-status etc-notfull etc-left tmp-notfull tmp-grows tmp-loop tmp-dead
 #   tmp-noanswer tmp-nomount tmp-bigmount tmp-bigfill tmp-ok tmp-room tmp-wrongsize crash-many
 #   crash-none crash-diff crash-mem crash-file crash-lines ssh-stopped ssh-sigstop boot-order
-#   boot-dropbear log-cut log-len hour-rc hour-leak hour-pid
+#   boot-dropbear log-cut log-len hour-rc hour-leak hour-pid shour-rc shour-leak shour-pid shour-burst
+#   shour-none (RT-1043b6)
 #   abort-stack abort-noline abort-big abort-head abort-many abort-one abort-file abort-mem
 #   abort-lines (RT-1043b4)
 set -euo pipefail
@@ -194,6 +195,26 @@ hour)
 		rc=0
 		[ "$f" != hour-rc ] || [ "$i" -ne 7 ] || rc=1
 		row "hour_rc_$i" "$rc"
+	done
+	;;
+statushour)
+	# RT-1043b6: the heap fills towards its goal for 20 rounds, then a collection (a saw tooth);
+	# shour-leak adds 20 kB a round (a leak of 20 kB per call), shour-burst one jump of 3 MB
+	for i in $(seq "$arg"); do
+		anon=$((700 + (i % 20) * 60))
+		[ "$f" != shour-leak ] || anon=$((anon + i * 20))
+		[ "$f" != shour-burst ] || [ "$i" -ne 50 ] || anon=$((anon + 3072))
+		[ "$f" != shour-none ] || [ "$i" -ne 33 ] || anon=''
+		row "RssAnon_$i" "$anon"
+		row "VmRSS_$i" "$((anon + 3000))"
+		row "VmHWM_$i" 5996
+		p=1241
+		[ "$f" != shour-pid ] || [ "$i" -lt 30 ] || p=1250
+		row "pid_$i" "$p"
+		rc=0
+		[ "$f" != shour-rc ] || [ "$i" -ne 44 ] || rc=1
+		row "shour_rc_$i" "$rc"
+		row "heap_$i" 410
 	done
 	;;
 *) echo "guest-steps: unknown step $step" >&2; exit 2 ;;

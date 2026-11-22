@@ -359,6 +359,24 @@ hour)
 		i=$((i + 1))
 	done
 	;;
+statushour)
+	# $2 rounds of $3 s (RT-1043b6): after each, the daemon's RssAnon, VmRSS and VmHWM, its PID,
+	# then one nmbd --status --json with its exit code and the go_heap_kb of the record
+	"$INIT" start || :
+	sleep 10
+	i=1
+	while [ "$i" -le "${2:-0}" ]; do
+		sleep "${3:-60}"
+		p=$(one_pid)
+		for k in RssAnon VmRSS VmHWM; do row "${k}_$i" "$(kb "$k" "/proc/$p/status" 2>/dev/null || :)"; done
+		row "pid_$i" "${p:-none}"
+		rc=0
+		"$EXE" --status --json >"$OUT" 2>&1 || rc=$?
+		row "shour_rc_$i" "$rc"
+		row "heap_$i" "$(sed -n 's/.*"go_heap_kb":\([0-9]*\).*/\1/p' "$OUT")"
+		i=$((i + 1))
+	done
+	;;
 *)
 	echo "guest-steps: unknown step $1" >&2
 	exit 2

@@ -402,7 +402,8 @@ expect daemon-gs-second-disk 0 'index=1,media=disk' \
 	env FAKE_ARGS_OUT="$tmp/dargs" bash -c '"$@" >/dev/null 2>&1; cat "$FAKE_ARGS_OUT"' _ \
 	env NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d1"
 expect daemon-needs-ipk 2 'needs --ipk' "$SYSTEM_SH" --image "$img" --sha256 "$good" --daemon-steps
-expect daemon-hour-needs-steps 2 'needs --daemon-steps' "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --hour
+for o in hour status-hour; do expect "daemon-$o-needs-steps" 2 'needs --daemon-steps' "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" "--$o"; done
+expect daemon-shour-not-with-hour 2 'two guest runs' "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --hour --status-hour
 # planted fault : the step that must fail
 for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-starts:status status-uptime:status counts-starts:respawn-counts counts-unclean:respawn-counts tree-grows:respawn-counts stop-slow:stop stop-noline:stop stop-unclean:stop \
 	stop-reason:stop rss-high:rss rss-none:rss writes-etc:writes writes-empty:writes ro-none:etc-ro ro-writable:etc-ro ro-status:etc-ro etc-notfull:etc-full etc-left:etc-full tmp-notfull:tmp-full tmp-grows:tmp-full tmp-loop:tmp-full tmp-dead:tmp-full \
@@ -414,11 +415,10 @@ for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-sta
 done
 expect daemon-jail-seccomp0-seen 1 '^system:daemon-start	FAILED$' \
 	env NMB_QEMU_POLL=0.1 FAKE_JAIL=seccomp "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-sec"
-expect daemon-hour-ok 0 '^system:hour	ok$' \
-	env NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --hour --timeout 20 --work "$tmp/dh"
-for c in hour-rc hour-leak hour-pid; do
-	expect "daemon-$c-seen" 1 '^system:hour	FAILED$' \
-		env NMB_QEMU_POLL=0.1 FAKE_D="$c" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --hour --timeout 20 --work "$tmp/d-$c"
+for c in hour:hour hour-rc:hour hour-leak:hour hour-pid:hour shour:status-hour shour-rc:status-hour shour-leak:status-hour shour-pid:status-hour shour-burst:status-hour shour-none:status-hour; do
+	f=${c%%:*} st=${c#*:} rc=0 res=ok name=ok; [[ "$f" != *-* ]] || rc=1 res=FAILED name=seen # no dash: no fault (RT-1043b3, b6)
+	expect "daemon-$f-$name" "$rc" "^system:$st	$res\$" \
+		env NMB_QEMU_POLL=0.1 FAKE_D="$f" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" "--$st" --timeout 20 --work "$tmp/d-$f"
 done
 # the init script's text rule (system:boot-order) on a planted loop and sleep
 printf '#!/bin/sh\nstart_service() {\n\twhile true; do sleep 1; done\n}\n' >"$tmp/init-loop"

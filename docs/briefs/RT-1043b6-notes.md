@@ -1,0 +1,127 @@
+# Notes RT-1043b6: memory per status call of the router daemon
+
+Implementer round of `docs/briefs/RT-1043b6.md` (written first, same branch) on `pkg/RT-1043b6` from int/2
+`8c3c565`. Nothing ran on the router. Measurements in the test bed on the PC: amd64 natively, linux/mips
+softfloat under `qemu-mips-static` (user mode). Profiles and raw tables in the session scratch folder (not
+kept).
+
+## 1. Answer
+
+**No leak.** The heap after a forced GC is constant in the number of status calls, on both architectures and
+with and without the 5 MiB soft limit (section 2). The RssAnon growth seen on the device is the Go heap filling
+up to its GC goal between collections: at GOGC 50 the runtime's **minimum** heap goal is 4 MiB x 50/100 =
+**2 MiB**, so with a live heap of about 0.25 MiB nothing forces a collection by size until some 1.5-1.9 MiB
+are allocated; pages once touched stay resident until the scavenger returns them. On the device that showed
+as 728 -> 1,896 kB, then down to 1,416 kB at minute 10 (a GC and the scavenger).
+
+The "about 110 kB per call" is about 110 kB **per minute**, and most of it is not the call: the daemon's own
+loop allocates **7.6 kB per tick on mips** (9.4 kB on amd64), i.e. about **91 kB a minute** with no client at
+all (profile: `ReadMemory`'s 8 KiB+1 read buffer for `/proc/self/status` at every publish, `strictjson.Check`
+in `status.encodeMembers`, the record's encode). A status call adds 10.3 kB (before the fix below) or 6.1 kB
+(after) on mips. The no-call run on the device started at 1,424 kB, already near the plateau, hence its
+small +172 kB. The b3 guest hour (+172 kB VmRSS, first figure at 5 minutes) is the same plateau reached
+earlier.
+
+## 2. Figures (B6-R3)
+
+`TestStatusCallsLeaveNoHeap`: the real daemon (`runBody`) in the bed, loop idle (a hand-fired ticker never
+fired), GOMAXPROCS 1, GOGC 50; a raw client (dial, one frame, one answer line, close). N cumulative.
+Columns without a GC first, then after two `runtime.GC()` (bytes).
+
+mips softfloat, qemu-mips-static, after the fix, no memory limit:
+
+| N | HeapAlloc | HeapInuse | HeapSys | HeapReleased | StackSys | Sys | NumGC | after GC: HeapAlloc | HeapInuse |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | | | | | | | | 222,592 | |
+| 1 | 243,752 | 704,512 | 3,833,856 | 2,998,272 | 360,448 | 5,320,704 | 2 | 226,752 | 688,128 |
+| 10 | 299,632 | 737,280 | 3,833,856 | 3,014,656 | 360,448 | 5,320,704 | 4 | 227,432 | 704,512 |
+| 100 | 838,016 | 1,269,760 | 3,833,856 | 2,564,096 | 360,448 | 5,582,848 | 6 | 227,432 | 712,704 |
+| 1000 | 1,363,744 | 1,818,624 | 3,833,856 | 1,048,576 | 360,448 | 5,586,944 | 11 | 227,552 | 720,896 |
+| 1100 | 904,728 | 1,351,680 | 3,833,856 | 2,482,176 | 360,448 | 5,586,944 | 13 | 227,552 | 720,896 |
+
+- mips before the fix: after GC 223,536 B at N = 100, 227,480 B at 1,100; with the 5 MiB limit 227,632 B at
+  both. After the fix with the limit: 228,336 B at both.
+- amd64 after the fix: after GC 351,584 B at N = 100, 351,696 B at 1,100 (no limit); 347,448 B at both (5 MiB
+  limit: this test process is above the limit, so the GC runs at nearly every call, 2,631 GCs in 1,100 calls).
+- Growth of the heap after GC from N = 100 to N = 1,100: at most +3.9 kB (mips, before), 0.1 kB elsewhere;
+  that is noise of a few objects, not a function of N (100 to 1,000 to 1,100 is flat). HeapSys does not
+  grow with N: the calls map no new heap.
+- Without a GC, HeapAlloc swings up to 1.36-1.57 MB on mips: the heap growing to its goal.
+- The rule's power: with the server keeping each ended connection (a mutation of `release`), the test fails:
+  413,976 B after 100 calls, 963,080 B after 1,100.
+
+Allocation per status call (`TestStatusCallAllocBound`, heap profile at rate 1, stacks with a frame of
+`internal/ipc` or `internal/status`; the raw client uses neither):
+
+| | server B/call | objects | whole process B/call |
+| :--- | ---: | ---: | ---: |
+| amd64 before | 12,916 | 122 | 13,579 |
+| amd64 after | 8,630 | 118 | 9,293 |
+| mips before | 10,306 | 120 | 10,874 |
+| mips after | 6,098 | 116 | 6,665 |
+
+Where it went on amd64 before (pprof alloc_space, 1,100 calls): `bufio.NewReaderSize` of `newFrameReader`
+4.1 kB (31 %), `decodeRequest` (strictjson: Check, a member map, a decode per member) 2.5 kB,
+`status.encodeRecord` 2.1 kB, the answer frame's `Marshal` 1.2 kB (encoding/json re-checks and copies the
+raw result), the connection's contexts and timers about 1 kB, accept and `Getsockname` about 0.5 kB.
+With the 5 MiB limit and a GC at every call, sync.Pool caches inside encoding/json are emptied each time and
+the same call costs 20.8 kB on amd64.
+
+## 3. Fix (B6-R2)
+
+`internal/ipc`: the server keeps the frame readers of ended connections in a `sync.Pool` (`readerPool` in
+`frame.go`) and a connection takes one at the start of `serve` (no longer in `newConn`, so a connection over
+the cap, answered busy, takes none). A reader is `Reset` onto its new connection (no byte of the earlier one
+is read: `TestPooledReaderReadsOnlyItsConnection`, which fails without the `Reset`), and a reader whose line
+buffer grew past 64 KiB drops it before it is pooled (`TestPooledReaderDropsLargeBuffer`). Request args are
+copies (encoding/json copies a `RawMessage`), never slices of the reader's buffer, and nothing reads a
+reader after `serve` returns. Pooled readers are dropped by the runtime at the second GC; at one call a minute
+and a forced GC every 2 minutes a reader usually survives to the next call.
+
+Bound: `serverBytesPerCall` = 10 KiB, measured 8,630 B (amd64) and 6,098 B (mips); before the fix 12,916 B
+and 10,306 B, so the test failed on both before (checked). Skipped under the race detector (sync.Pool drops
+items on purpose there; the same rule as internal/redact).
+
+Not changed (proposals, outside this package's narrow scope):
+
+- `ReadMemory` allocates an 8 KiB+1 buffer per read of `/proc/self/status` and a statm buffer, at every
+  publish: the largest part of the loop's 91 kB a minute. A buffer owned by the daemon (or a 2 KiB first try)
+  would take most of it away.
+- `decodeRequest` decodes through strictjson's member map: 2.5 kB for a 46-byte frame.
+- The answer frame could be written around the already encoded result instead of re-marshalling it.
+None is needed for the bound of section 4.
+
+## 4. Steady-state bound and the limits
+
+- Heap goal at GOGC 50: max(1.5 x live, 2 MiB). Live heap after GC in the bed: 0.22-0.23 MB (mips) including
+  the bed itself, so the goal is the 2 MiB floor; the heap peaks at about the goal plus what is allocated
+  while a GC runs (one tick's few kB).
+- Resident: the scavenger keeps about 10 % over the goal: about **2.2 MiB of heap pages**, plus stacks
+  (0.36-0.46 MB StackSys in the bed) and runtime metadata. RssAnon also holds the binary's data/bss and what
+  the start left (the scrubber build: VmHWM 5,996 kB on the device is the start, not the calls).
+- **5 MiB soft limit:** the steady state (heap about 2.2 MiB + stacks + metadata, roughly 3-3.5 MiB of Go
+  memory) stays below it; if the daemon gets there, the GC runs more often and the heap after GC is still
+  flat (the limit case of section 2). Safe.
+- **9 MiB data limit:** VmData is mapped address space; the calls map nothing new (HeapSys constant in N).
+  The b3 guest measured 5,720 kB VmData for the running daemon; the calls do not move it. Safe.
+
+## 5. Guest step (B6-R4)
+
+`qemu-system.sh --daemon-steps --status-hour` runs start .. status and then `system:status-hour`: 60 rounds of
+60 s; in each the daemon's RssAnon, VmRSS, VmHWM and PID, then `nmbd --status --json` (its exit code and the
+record's `go_heap_kb`). Rules (`qemu-daemon.sh` `step_status_hour`):
+
+- every call exit 0; one PID throughout; every RssAnon present;
+- highest RssAnon <= first + **2,304 kB** (`SH_GROWTH_KB`): the heap may fill to the 2 MiB minimum goal before
+  a GC must run, and the scavenger keeps 10 % over it;
+- highest RssAnon of rounds 41-60 <= highest of rounds 21-40 + **256 kB** (`SH_FLAT_KB`): each 20-minute window
+  holds at least one collection (the runtime forces one every 2 minutes; the device fell after 10), so both
+  are peaks of the same saw tooth; a leak of more than about 13 kB a call raises the second peak past the
+  margin. Plain heap-goal growth does not.
+
+Self-test: `daemon-shour-ok` and the planted faults shour-rc, shour-leak (20 kB a round), shour-pid,
+shour-burst (+3 MB once), shour-none (a missing figure), plus the two usage refusals.
+
+## 6. What ran
+
+See section 7 (filled in at the end of the round).
