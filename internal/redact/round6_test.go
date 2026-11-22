@@ -60,13 +60,18 @@ func TestNameAfterMarkerByItsOwnText(t *testing.T) {
 // the cut has only a window of the line before it; it starts the line for that rule because the
 // output line so far is one run of name characters and markers (outBroken).
 func TestNameRunFromLineStartAfterCut(t *testing.T) {
-	for _, n := range []int{3700, 4000, 6000} {
-		in := strings.Repeat(mSecret, n) + "secret: " + pw7 + " qv2x\n"
+	var ins []string
+	for _, first := range []string{"", "first line\n"} { // with a line before: the line feed starts the run
+		for _, n := range []int{3700, 4000, 6000} {
+			ins = append(ins, first+strings.Repeat(mSecret, n)+"secret: "+pw7+" qv2x\n")
+		}
+	}
+	for _, in := range ins {
 		for _, p := range allProfiles() {
 			s := build(t, p, nil)
-			got := longChecked(t, s, strconv.Itoa(n), in, true, pw7, "qv2x")
+			got := longChecked(t, s, strconv.Itoa(len(in)), in, true, pw7, "qv2x")
 			if !strings.HasSuffix(got, "secret: "+mSecret+"\n") {
-				t.Errorf("%d %v: the output ends in %q", n, p, got[max(0, len(got)-60):])
+				t.Errorf("%d bytes %v: the output ends in %q", len(in), p, got[max(0, len(got)-60):])
 			}
 		}
 	}
