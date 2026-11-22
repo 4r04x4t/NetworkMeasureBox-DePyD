@@ -675,3 +675,8 @@ Waiting: the rest of M, N, R, S, U, P.
   - umount rc 0, /tmp/nmb and /tmp/nmbtest removed;
   - passwd and group 341cd968... and 3c383835..., equal to before;
   - dnsmasq and uhttpd running; MemAvailable 8,192 kB.
+
+### 2026-11-22 RT-1043b5 accepted (a642501), merged into int/2 (86d1223)
+- The recheck PASSed: F1 and F2 closed, every plant caught (narrow, narrowsync, nov6, wanonly, noguard). The crashloop wait is sound.
+- Observation, queued as a minor: an `iifname != "br-*"` wildcard plant passes; a br-wan or br-guest cable in the netns matrix would catch it.
+- u3 (0ce7f80+) merges cleanly on top. The int/2 gate waits for u3 micro-round 4.
