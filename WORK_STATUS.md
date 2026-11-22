@@ -597,3 +597,8 @@ Waiting: the rest of M, N, R, S, U, P.
 - M2-M5 and the minors are fixed. The u2 test-file splits and the privscan literals (the int/2 gate addendum) are done.
 - Runs: hotplug-selftest exit 0 (432 PASS); imagebuilder-selftest exit 0; analyse cleancode/scriptrules/shellcheck ok; scan tree ok.
 - Open: a second tethering phone is not renamed; a rebuilt lanfix has no metric 900; proposals for analyse.sh to shellcheck the image scripts.
+
+### 2026-11-22 RT-1043u3 recheck of 18fdff2: FAIL (1 major, 2 minors); round 3 sent
+- B1 is fixed. The include keeps LAN ssh in all zone configs and adds nothing on WAN, wwan or mob.
+- MAJOR, caused by my own round-2 instruction "plus the lanfix device": lanfix.device=eth0.2 plus a failed repair opens WAN 22 to every source. Corrected: the include names the LAN bridge only.
+- Minors: an earlier owner chain-prepend include wins, and the guard's repair moves its section last (fix: keep it first and check the order); the boot text misses 8 forms.
