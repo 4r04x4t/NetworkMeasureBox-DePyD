@@ -575,3 +575,14 @@ Waiting: the rest of M, N, R, S, U, P.
   - selftest:clean, which follows from these.
 - Green: the Go side (tests, N and N-box, fuzz, staticcheck, hermeticcheck). FIX-statususers holds in the gate; KF-0499's Go status can go to fixed when main moves.
 - All of it was added to u3 round 2, since u3 is editing these files already. Lesson: the u2 rounds ran no analyse/scan, so future router script packages must run analyse.sh and scan.sh tree before reporting.
+
+### 2026-11-22 RT-1043b4 round 2 done (b10e312); narrow recheck started
+- Major fixed: user:init now fails on a mount for an existing root that should have been refused; the plant is a permanent self-test case.
+- Minors fixed:
+  - the crash_trace text matches the outcome;
+  - Sweep runs before the copy;
+  - stacked-mount fixtures added;
+  - a test for the kept stderr;
+  - the guest tmpfull stops without our tmpfs, and the /tmp room is asserted.
+- Guest run 3 was void (guest clock skew under load 5.8); run 4 failed only fw.
+- Note: guest runs under heavy host load can skew the clock; keep runs to one at a time and lower the load first.
