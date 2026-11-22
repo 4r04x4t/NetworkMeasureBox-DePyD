@@ -560,3 +560,8 @@ Waiting: the rest of M, N, R, S, U, P.
   - M4: the boot text test exempts too much;
   - M5: scriptrules red, including three int/2 files.
 - 9 minors (ro overlay, links, dropbear sections, and others) are in round 2 too.
+- u3 round 2 in progress (interim report):
+  - the guard's fw4 include `firewall.nmb_lanssh` (chain-prepend, input; br-lan tcp 22) is in place, and the zone repair is dropped;
+  - M2-M5 and the minors are fixed in the worktree;
+  - tests and the full hotplug run are still to do.
+- system:fw is NOT closed by it: it wants the nmbd package's own fw4 include (NMB ports dropped on WAN). Queued as a package before the final image (RT-1043b5).
