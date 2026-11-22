@@ -236,7 +236,6 @@ abort)
 		sleep 1
 	done
 	row aborts "$n"
-	row mem1 "$(mem_avail)"
 	logread | awk -v s="$((l0 + 1))" 'NR >= s { print "NMB-L " $0 }'
 	last_f=$RUN/nmbd/lastcrash.txt
 	if [ -f "$last_f" ]; then
@@ -247,6 +246,9 @@ abort)
 	fi
 	"$INIT" stop || :
 	sleep 2
+	# after the stop, as mem0 was taken: with no daemon running (the first guest run of RT-1043b4
+	# took it with the last daemon alive, and its 5 MB counted as a loss)
+	row mem1 "$(mem_avail)"
 	changed
 	row alive yes
 	;;

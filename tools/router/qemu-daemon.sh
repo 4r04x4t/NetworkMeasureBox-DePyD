@@ -203,7 +203,7 @@ step_etc_full() {
 }
 
 # step_tmp_full (RT-1043b4, B4-R8): the run root is the daemon's own tmpfs of RUN_SIZE_OPT, and a
-# fill of it as root stops within RUN_MAX_B; started with it full: exit 0, no byte added, at most
+# fill of it as root stops within RUN_MAX_B; started with it full: exit 0, no byte added (b1 <= b0), at most
 # one process, the shell answers, --status answers degraded with run_write_failed; /tmp filled
 # (bounded by RAM) while the daemon runs: --status still answers.
 step_tmp_full() {
@@ -225,7 +225,10 @@ step_tmp_full() {
 	{ [[ "$(krow fill_b)" =~ ^[0-9]+$ ]] && [ "$(krow fill_b)" -le "$RUN_MAX_B" ]; } ||
 		{ echo "the run root took $(krow fill_b) bytes (at most $RUN_MAX_B)"; bad=1; }
 	[ "$(krow run_free)" = 0 ] || { echo 'the run root was not full'; bad=1; }
-	{ [ -n "$b0" ] && [ "$b0" = "$b1" ]; } || { echo 'bytes were written with the run root full'; bad=1; }
+	# not more bytes: fewer is right (the daemon removes the run marker of the run before when it
+	# cannot write its own, brief RT-1043b 3.7; seen in the first guest run of RT-1043b4)
+	{ [[ "$b0" =~ ^[0-9]+$ ]] && [[ "$b1" =~ ^[0-9]+$ ]] && [ "$b1" -le "$b0" ]; } ||
+		{ echo 'bytes were written with the run root full'; bad=1; }
 	[ "$(krow start_rc)" = 0 ] || { echo "start exited $(krow start_rc)"; bad=1; }
 	[ "$(krow full_pids)" -le 1 ] 2>/dev/null || { echo "nmbd processes: '$(krow full_pids)'"; bad=1; }
 	srows 1 | grep -qx 'daemon: degraded' || { echo '--status did not answer degraded with the run root full'; bad=1; }

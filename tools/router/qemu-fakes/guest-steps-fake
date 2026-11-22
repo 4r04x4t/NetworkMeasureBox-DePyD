@@ -97,8 +97,8 @@ tmpfull)
 	row tree_n 6
 	row tree_b 61656
 	row start_rc 0
-	row tree_n 7
-	row tree_b "$([ "$f" = tmp-grows ] && echo 61700 || echo 61656)"
+	row tree_n 6
+	row tree_b "$([ "$f" = tmp-grows ] && echo 61700 || echo 61535)"
 	row full_pids "$([ "$f" = tmp-loop ] && echo 2 || echo 1)"
 	case "$f" in
 	tmp-noanswer) row status1_rc 99 ;;
