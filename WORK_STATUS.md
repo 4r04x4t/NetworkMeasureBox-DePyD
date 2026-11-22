@@ -591,3 +591,9 @@ Waiting: the rest of M, N, R, S, U, P.
 - The recheck closed the major and 5 minors. I reviewed the last minor's fix myself: the guest fill only runs on the run root's own tmpfs with size=64k, and MemAvailable is recorded.
 - Also fixed: the qemu-selftest double count, a subshell exit-code bug.
 - RT-1043b5 (the nmbd package's fw4 include, so system:fw passes) started on int/2 8c3c565.
+
+### 2026-11-22 RT-1043u3 round 2 done (18fdff2); recheck started
+- The guard keeps its own fw4 include nmb_lanssh. The nft netns load shows TCP 22 open on br-lan and closed on eth0.2, wlan0 and mob0 in 5 configs, the REJECT and disabled ones among them.
+- M2-M5 and the minors are fixed. The u2 test-file splits and the privscan literals (the int/2 gate addendum) are done.
+- Runs: hotplug-selftest exit 0 (432 PASS); imagebuilder-selftest exit 0; analyse cleancode/scriptrules/shellcheck ok; scan tree ok.
+- Open: a second tethering phone is not renamed; a rebuilt lanfix has no metric 900; proposals for analyse.sh to shellcheck the image scripts.
