@@ -47,6 +47,9 @@
 #                   first-boot scripts under its uci, and the uplinks and their firewall as its fw4
 #                   prints it and the PC's nft enforces it (uplink-selftest.sh; --rootfs)
 #   router:login    key-login-selftest.sh: the login test of the recipe against the rootfs's dropbear (--rootfs)
+#   router:nmbd-fw  nmbd-fw-selftest.sh: the package's fw4 include (brief RT-1043b5): its uci-defaults
+#                   script and prerm under the rootfs's uci, what its fw4 prints for the stock and the
+#                   image's firewall, that print enforced by the PC's nft in a network namespace (--rootfs)
 # Usage: tools/router/build.sh [--rootfs DIR] [--key SECRETKEY --pub PUBLICKEY] [--no-test]
 # The real NMB key never comes here unless the owner passes it; without --key the package is
 # built unsigned and the summary says so.
@@ -257,7 +260,7 @@ step_opkg() {
 	ipk=$(ls -- "$OUTDIR"/*.ipk)
 	opkg_root "$root"
 	opkg_in "$root" install "$ipk"
-	for p in usr/sbin/nmbd etc/init.d/nmbd etc/capabilities/nmbd.json lib/upgrade/keep.d/nmbd; do
+	for p in usr/sbin/nmbd etc/init.d/nmbd etc/capabilities/nmbd.json lib/upgrade/keep.d/nmbd etc/nmbd/fw4-ports.nft etc/uci-defaults/95-nmbd-fw4; do
 		[ -f "$root/$p" ] || { echo "opkg did not install $p"; return 1; }
 	done
 	[ ! -e "$root/etc/seccomp" ] || { echo 'the package still installs etc/seccomp'; return 1; }
@@ -437,6 +440,10 @@ step_hotplug() {
 	"$NMB_ROOT/tools/router/hotplug-selftest.sh" --rootfs "$rootfs"
 }
 
+step_nmbd_fw() {
+	"$NMB_ROOT/tools/router/nmbd-fw-selftest.sh" --rootfs "$rootfs"
+}
+
 step_login() {
 	"$NMB_ROOT/tools/router/key-login-selftest.sh" --rootfs "$rootfs" "$NMB_BIN/ipktool"
 }
@@ -472,6 +479,7 @@ if [ -n "$rootfs" ]; then
 	nmb_run_step router:init "PC, qemu-mips-static, OpenWrt 22.03.7 busybox ash" step_init
 	nmb_run_step router:hotplug "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips" step_hotplug
 	nmb_run_step router:login "PC, user + network namespace, chroot into a rootfs copy, OpenWrt 22.03.7 dropbear via binfmt qemu-mips" step_login
+	nmb_run_step router:nmbd-fw "PC, user + network namespaces, chroot into a rootfs copy, OpenWrt 22.03.7 uci and utpl via binfmt qemu-mips, the PC's nft" step_nmbd_fw
 fi
 if [ -n "$key" ]; then
 	nmb_run_step router:sign "PC" step_sign

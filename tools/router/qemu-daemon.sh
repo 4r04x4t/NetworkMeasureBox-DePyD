@@ -394,10 +394,11 @@ daemon_steps() {
 	result system:daemon-start "$ok"
 	run_step system:limits limit_rows || true
 	run_step system:oom step_oom || true
-	# early, as in RT-1043c2's order: at the end of the second guest run (after etc-ro, tmp-full and
-	# the crash loop) fw4 restart exited 1 with no output; not explained, see the notes
+	# early, as in RT-1043c2's order. Every run before RT-1043b5 saw exit 1 with no output: the
+	# package had no fw4 include for the grep to find. Now its rule (comment nmbd-ports) must be in
+	# chain input of what fw4 loaded, on the guest's stock firewall (brief RT-1043b5, B5-R11)
 	# shellcheck disable=SC2317 # called through run_step
-	fw_include() { guest fw 'fw4 restart && nft list ruleset | grep -q nmb'; }
+	fw_include() { guest fw 'fw4 restart && nft list chain inet fw4 input | grep -q nmbd-ports'; }
 	run_step system:fw fw_include || true
 	run_step system:status step_status || true
 	tree_now

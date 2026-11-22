@@ -5,7 +5,7 @@
 # the init script, VmRSS and fw4, and ends on 'poweroff'. Its arguments go to $FAKE_ARGS_OUT.
 # FAKE_MODE=hang: no prompt and no end (the runner must stop it by PID); its PID goes to
 # $FAKE_PID_OUT. FAKE_FAIL=NAME: the guest command with mark NMB-RC-NAME fails (exit 1).
-# FAKE_FW_INCLUDE=missing: fw4 loads a ruleset without the nmb table (include not loaded).
+# FAKE_FW_INCLUDE=missing: fw4 loads a chain input without the package's rule (include not loaded).
 # FAKE_MODE=panic: the kernel panics and the fake stays up halted, as QEMU does with -no-reboot.
 # The package comes as -drive file=IMG (raw IDE disk); 'head -c N /dev/sda' reads its first N bytes.
 # FAKE_PROCD=respawn: the nmbd PID changes between the two looks after start (procd respawning a
@@ -174,11 +174,13 @@ while IFS= read -r line; do
 	'fw4 reload && nft list ruleset | grep -q nmb; echo NMB-RC-'*)
 		if [ "${FAKE_FW_LOADED:-}" = no ]; then echo 'The fw4 firewall does not appear to be loaded.'; rc=1; fi
 		;;
-	'fw4 restart && nft list ruleset | grep -q nmb; echo NMB-RC-'*)
-		# Prints the ruleset; the guest's grep finds nmb only when the include is loaded.
-		ruleset='table inet fw4 {\n}\n'
-		[ "${FAKE_FW_INCLUDE:-}" = missing ] || ruleset+='table inet nmb {\n}\n'
-		printf '%b' "$ruleset" | grep -q nmb || rc=1
+	'fw4 restart && nft list chain inet fw4 input | grep -q nmbd-ports; echo NMB-RC-'*)
+		# Prints chain input; the guest's grep finds the rule only when the include is loaded.
+		ruleset='table inet fw4 {\n\tchain input {\n\t\tiifname "lo" accept\n'
+		[ "${FAKE_FW_INCLUDE:-}" = missing ] ||
+			ruleset+='\t\tiifname != "br-lan" meta l4proto { tcp, udp } th dport { 80, 5201, 8080, 8443 } drop comment "nmbd-ports: only from the LAN device br-lan"\n'
+		ruleset+='\t}\n}\n'
+		printf '%b' "$ruleset" | grep -q nmbd-ports || rc=1
 		;;
 	echo\ NMB-QEMU*) l=${line#echo }; echo "${l//\$((1+1))/2}" ;;
 	poweroff) echo 'reboot: Power down'; exit 0 ;;

@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Minimal TL-WR1043ND v1 image recipe (RT-1043g): OpenWrt 22.03.7 image without dnsmasq, opkg, wpad or uboot-envtools; Wi-Fi client, USB storage (FAT) and USB tethering kept; checked to leave u-boot and art untouched. Not flashed.
 - Test bed integration (F-06b-int).
 - Router sandbox, part two (RT-1043a3-2): the seccomp filter of nmbd on the TL-WR1043ND v1. 46 allowed calls, each with a recorded source; a call the 5.10 kernel lacks answers ENOSYS and a refused one EPERM; clone only creates threads (no new namespaces, no fork); build steps that scan the linked router programs for calls the filter refuses. Known limits: calls reached through closures, method values or reflection are not seen by the scan; the filter has not yet run on a MIPS kernel.
+- Router firewall include of the nmbd package (RT-1043b5): the package adds one fw4 include (`firewall.nmbd_ports`, chain input, before every zone) that drops NMB's ports (TCP and UDP 80, 5201, 8080, 8443) from every device but the LAN bridge `br-lan`, so the Web UI and the test servers never answer on the WAN port, the Wi-Fi uplink or a tethered phone, also on a stock firewall; removing the package removes it. ssh is not touched. Proved with the router's own fw4 print enforced in a network namespace; the QEMU guest step `system:fw` now checks the rule in the loaded ruleset.
 
 ### Changed
 
