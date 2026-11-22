@@ -729,3 +729,10 @@ Waiting: the rest of M, N, R, S, U, P.
 - Fix in the shared internal/ipc: the frame reader is pooled, cutting allocation per call on mips from 10.3 kB to 6.1 kB, with an alloc-bound test. Because this is a shared-transport change, the checker is told to look hard at cross-connection data.
 - The guest system:fw failure is expected: the base 8c3c565 predates b5.
 - Possible later cuts in the loop's 91 kB a minute: the ReadMemory buffer, decodeRequest, re-marshalling.
+
+### 2026-11-22 RT-1043b6 check: FAIL on test power (1 major, 2 minors); round 2 sent
+- The pool code is correct: no cross-talk in 8 adversarial clients × 60 rounds, -race -count=10 clean, the alloc bound deterministic.
+- M1: nothing guards that request args never alias the pooled buffer; plant alias-args passes every suite.
+- Also double-put and early-put are caught only by routerd, not by ipc alone.
+- m1: the 64 KiB pool cap is too big.
+- m2: the guest status-hour rules are coarse (a leak under 12.8 kB per call passes); the unit test is the leak proof.
