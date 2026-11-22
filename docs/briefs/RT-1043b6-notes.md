@@ -49,6 +49,11 @@ mips softfloat, qemu-mips-static, after the fix, no memory limit:
 - Without a GC, HeapAlloc swings up to 1.36-1.57 MB on mips: the heap growing to its goal.
 - The rule's power: with the server keeping each ended connection (a mutation of `release`), the test fails:
   413,976 B after 100 calls, 963,080 B after 1,100.
+- It also caught a leak of its own harness: a first version made one `tier.RealDeadline` per call (a goroutine
+  and two contexts each until the test ends). Run alone on mips it passed; in the whole package under
+  qemu-mips it failed (334 kB -> 1,251 kB, StackSys 0.43 -> 2.7 MB). The bed now has one real deadline and
+  a `context.AfterFunc` per call that is stopped at the call's end; the whole package then passes on mips
+  (after GC 235,488 B at N = 100, 235,552 B at 1,100).
 
 Allocation per status call (`TestStatusCallAllocBound`, heap profile at rate 1, stacks with a frame of
 `internal/ipc` or `internal/status`; the raw client uses neither):

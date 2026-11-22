@@ -2,6 +2,7 @@ package routerd
 
 import (
 	"bytes"
+	"context"
 	"math"
 	"net"
 	"path/filepath"
@@ -28,6 +29,7 @@ type callBed struct {
 	r    *tickRun
 	sock string
 	buf  []byte
+	hung context.Context
 }
 
 // routerLimits sets GOMAXPROCS 1, GOGC 50 and the 5 MiB soft limit for the test and puts the
@@ -51,7 +53,8 @@ func startCallBed(t *testing.T) *callBed {
 			t.Errorf("exit %d", code)
 		}
 	})
-	return &callBed{r: r, sock: filepath.Join(r.b.dir, ipc.SocketName), buf: make([]byte, ipc.DefaultMaxFrame)}
+	return &callBed{r: r, sock: filepath.Join(r.b.dir, ipc.SocketName), buf: make([]byte, ipc.DefaultMaxFrame),
+		hung: tier.RealDeadline(t, hangLimit)}
 }
 
 // call makes one status call and checks that it was answered ok.
@@ -62,10 +65,10 @@ func (c *callBed) call(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close() }()
-	deadline, _ := tier.RealDeadline(t, waitLimit).Deadline()
-	if err := conn.SetDeadline(deadline); err != nil {
-		t.Fatal(err)
-	}
+	// a hung call: the bed's one real deadline fails the test and closes the connection (one
+	// RealDeadline per call would leave a goroutine per call until the test ends)
+	stop := context.AfterFunc(c.hung, func() { _ = conn.Close() })
+	defer stop()
 	if _, err := conn.Write([]byte(statusRequest)); err != nil {
 		t.Fatal(err)
 	}
