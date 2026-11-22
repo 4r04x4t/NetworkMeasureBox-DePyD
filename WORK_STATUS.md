@@ -586,3 +586,8 @@ Waiting: the rest of M, N, R, S, U, P.
   - the guest tmpfull stops without our tmpfs, and the /tmp room is asserted.
 - Guest run 3 was void (guest clock skew under load 5.8); run 4 failed only fw.
 - Note: guest runs under heavy host load can skew the clock; keep runs to one at a time and lower the load first.
+
+### 2026-11-22 RT-1043b4 accepted (b0bb52d), merged into int/2 (8c3c565)
+- The recheck closed the major and 5 minors. I reviewed the last minor's fix myself: the guest fill only runs on the run root's own tmpfs with size=64k, and MemAvailable is recorded.
+- Also fixed: the qemu-selftest double count, a subshell exit-code bug.
+- RT-1043b5 (the nmbd package's fw4 include, so system:fw passes) started on int/2 8c3c565.
