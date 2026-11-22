@@ -504,3 +504,9 @@ Waiting: the rest of M, N, R, S, U, P.
 ### 2026-11-22 RT-1043u2 narrow recheck: PASS (fc1c098)
 - F1 to F5 are fixed and all plants are caught; hotplug-selftest exit 0 (293 PASS).
 - u1 and u2 merge into int/2 after the running gate on e9097d6 ends. The recipe allow and mode lists for nmb-wifi-state (0644) and nmb-wifi (0755) get their own change.
+
+### 2026-11-22 int/2 gate on e9097d6: exit 1 on two analyser hits only
+- The hits are staticcheck ST1008 and hermeticcheck bareskip, both in FIX-statususers' folder_test.go; selftest:clean failed only on that hermeticcheck case. Sent back to the implementer.
+- The test runs (N, N-box, fuzz, scan) are green; the status-users fix holds in the gate.
+- u1 and u2 merged into int/2 (99b53fc).
+- The allow and mode list entries for nmb-wifi-state 0644 and nmb-wifi 0755 were handed to u3, which owns those lists.
