@@ -619,5 +619,17 @@ The check failed 9ace7c9 with 1 blocker, 5 majors and 9 minors. What changed, by
   new files. The MAC-looking literal of `wifi-cases.sh` (the RFC 7042 documentation address) is put together
   at run time; the made-up key lines of `guard-cases.sh` likewise.
 
-ROUND2_RESULTS
+#### Where round 2 ran (code of a21c452; PC, user namespace + chroot into the 22.03.7 rootfs copy, MIPS through binfmt; no guest, no device)
+
+| Command | Result |
+| :--- | :--- |
+| `tools/router/hotplug-selftest.sh --rootfs <rootfs>`, started with `setsid` (not `nohup`) | exit 0 after 5619 s, 432 PASS: data stick, first boot, uplink, Wi-Fi (`wifi-selftest: all cases passed`, on the split case files) and `guard-selftest: all cases passed` |
+| within it, `guard-selftest.sh` | 21 hook cases, 67 guard cases (5 render cases), 5 render matrices `ssh-on-the-cable-only-*`, `guard-rc-link`, `boot-text`, `image-shellcheck`, 19 text plants, 25 case plants, 2 render plants |
+| `tools/router/imagebuilder-selftest.sh <ipktool>` | exit 0 after 259 s, 125 PASS |
+| `tools/analyse.sh cleancode scriptrules shellcheck` | all three ok |
+| `tools/scan.sh tree` | ok |
+
+A first `guard-selftest.sh` run of the uncommitted code (1781 s) passed every case and render and failed in two
+plants whose wanted lists were wrong (a folder in place of the key file is also refused by the later copy
+step; the wtouch plant breaks `wireless-0644` too); the lists were corrected before a21c452.
 
