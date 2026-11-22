@@ -461,3 +461,11 @@ Waiting: the rest of M, N, R, S, U, P.
   - 11.9, quote parity on lines over 64 KiB, never weaker than f8d9099;
   - cost linear, up to 6x f8d9099.
 - int/2 gate on ade8157 started (scratchpad gate-int2-ade8157.log).
+
+### 2026-11-22 RT-1043u2 recheck of f24ece8: m1-m10 fixed in code, 5 minors open
+- F1: render_rules misses mixed or negated protocol sets.
+- F2: the environment scrub has no uppercase case.
+- F3: INT and HUP untested; the after-commit message depends on /tmp/.uci.
+- F4: disabled='true' not treated as off.
+- F5: the iface type check and a missing rule file are untested.
+- Micro-round 2 sent to the u2 implementer.
