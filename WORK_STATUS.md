@@ -602,3 +602,11 @@ Waiting: the rest of M, N, R, S, U, P.
 - B1 is fixed. The include keeps LAN ssh in all zone configs and adds nothing on WAN, wwan or mob.
 - MAJOR, caused by my own round-2 instruction "plus the lanfix device": lanfix.device=eth0.2 plus a failed repair opens WAN 22 to every source. Corrected: the include names the LAN bridge only.
 - Minors: an earlier owner chain-prepend include wins, and the guard's repair moves its section last (fix: keep it first and check the order); the boot text misses 8 forms.
+
+### 2026-11-22 RT-1043b5 implemented (273a8cf); independent check started
+- The nmbd fw4 include nmbd_ports: a chain-prepend drop of tcp/udp 80, 5201, 8080 and 8443 on every device except br-lan. Installed by uci-defaults 95, removed in prerm.
+- **system:fw passed in the guest for the first time.**
+- nmbd-fw-selftest exit 0 (31 PASS); build.sh --rootfs exit 0, all 20 steps; qemu-selftest exit 0.
+- The guest's only failure was system:crashloop MemAvailable (read too early?). It is b4's step; the checker is asked to judge it.
+- analyse and scan red only on u2 files; the fix is in u3 round 2.
+- d97aeb7 is a cherry-pick of u3's cdf589b.
