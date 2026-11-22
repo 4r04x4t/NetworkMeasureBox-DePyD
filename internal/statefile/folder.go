@@ -11,14 +11,37 @@ import (
 // listenBacklog is the queue of a listening socket.
 const listenBacklog = 64
 
-// openPath is O_PATH: a descriptor that names a folder without reading it, so the thread's
-// working folder can be kept and entered again even where its permission bits deny reading.
-// The value is the same on every architecture this build has (asm-generic and mips, 0x200000);
-// Go's syscall package does not name it on arm, and folder_test.go compares it with x/sys/unix.
+// openPath is O_PATH: a descriptor that only names a folder. It needs no read permission on
+// the folder itself, but the path lookup still needs search permission on the folders it
+// passes ("." is looked up in the working folder), and fchdir to it needs search permission
+// on the folder. The value is the same on every architecture this build has (asm-generic and
+// mips, 0x200000); Go's syscall package does not name it on arm, and folder_test.go compares
+// it with x/sys/unix.
 const openPath = 0x200000
 
-// keepFlags opens the thread's own working folder, to be entered again after fn.
+// keepFlags opens a folder the thread enters again after fn.
 const keepFlags = openPath | syscall.O_DIRECTORY | syscall.O_CLOEXEC
+
+// threadCalls are the folder thread's own system calls; nil fields are the real ones (tests
+// replace them to drive the error paths).
+type threadCalls struct {
+	open   func(path string, flags int) (int, error)
+	fchdir func(fd int) error
+}
+
+func (c threadCalls) openFn() func(string, int) (int, error) {
+	if c.open != nil {
+		return c.open
+	}
+	return func(path string, flags int) (int, error) { return syscall.Open(path, flags, 0) }
+}
+
+func (c threadCalls) fchdirFn() func(int) error {
+	if c.fchdir != nil {
+		return c.fchdir
+	}
+	return syscall.Fchdir
+}
 
 // inFolder runs fn on an OS thread of its own whose working folder is this folder's descriptor
 // (unshare(CLONE_FS), then fchdir): inside fn, a relative name is resolved through the checked
@@ -40,26 +63,62 @@ func (d *Dir) inFolder(fn func() error) error {
 // before it returns (FIX-statususers): a locked goroutine that ends on the process's main thread
 // does not end that thread, the Go runtime parks it for the life of the process (runtime.mexit,
 // "This is the main thread. Just wedge it."), and a parked thread whose working folder is the
-// checked folder keeps that folder's file system in use: it can never be unmounted, and the
-// folder stays pinned, for as long as the process lives. It enters its old working folder
-// through a kept O_PATH descriptor (chdir by path stays out of the seccomp filter).
+// checked folder keeps that folder's file system in use for as long as the process lives.
+// It goes back to its old working folder, or, where that cannot be opened or entered (a
+// working folder without search permission for this user), to "/"; both are kept as O_PATH
+// descriptors before it enters the folder (chdir by path stays out of the seccomp filter). If
+// no way out can be opened, it does not enter the folder; if none can be entered, the call
+// fails with op folder_thread, even when fn succeeded, so a pin is never silent.
 func (d *Dir) onFolderThread(fn func() error) error {
 	if err := syscall.Unshare(syscall.CLONE_FS); err != nil {
 		return err
 	}
-	back, err := syscall.Open(".", keepFlags, 0)
-	if err != nil {
-		return err
+	exits := d.openExits()
+	defer func() {
+		for _, fd := range exits {
+			_ = syscall.Close(fd)
+		}
+	}()
+	if len(exits) == 0 {
+		return d.threadError(errors.New("no folder to leave to"))
 	}
-	defer func() { _ = syscall.Close(back) }()
-	if err := syscall.Fchdir(d.fd); err != nil {
+	if err := d.thread.fchdirFn()(d.fd); err != nil {
 		return err
 	}
 	ferr := fn()
-	if err := syscall.Fchdir(back); err != nil {
-		return errors.Join(ferr, err)
+	if err := d.leave(exits); err != nil {
+		return errors.Join(ferr, d.threadError(err))
 	}
 	return ferr
+}
+
+// openExits opens the old working folder and "/" as the ways out, in that order; one that
+// cannot be opened is left out.
+func (d *Dir) openExits() []int {
+	var exits []int
+	for _, path := range []string{".", "/"} {
+		if fd, err := d.thread.openFn()(path, keepFlags); err == nil {
+			exits = append(exits, fd)
+		}
+	}
+	return exits
+}
+
+// leave enters the first way out that works; it returns every failure when none does.
+func (d *Dir) leave(exits []int) error {
+	var errs []error
+	for _, fd := range exits {
+		err := d.thread.fchdirFn()(fd)
+		if err == nil {
+			return nil
+		}
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+func (d *Dir) threadError(err error) error {
+	return &Error{Op: "folder_thread", File: d.label, Reason: ReasonIO, Err: err}
 }
 
 // EntryType is the kind of a folder entry.

@@ -1,6 +1,7 @@
 package statefile
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -228,5 +229,121 @@ func TestFolderThreadLeavesTheFolder(t *testing.T) {
 func TestOpenPathIsOPath(t *testing.T) {
 	if openPath != unix.O_PATH {
 		t.Fatalf("openPath %#x, O_PATH %#x", openPath, unix.O_PATH)
+	}
+}
+
+// onThread runs d.onFolderThread(fn) on a locked thread of its own and returns its error and
+// the thread's working folder after it (the thread ends with the goroutine).
+func onThread(t *testing.T, d *Dir, fn func() error) (err error, after string) {
+	t.Helper()
+	type res struct {
+		err   error
+		after string
+	}
+	got := make(chan res, 1)
+	go func() {
+		runtime.LockOSThread()
+		var r res
+		r.err = d.onFolderThread(fn)
+		r.after, _ = syscall.Getwd()
+		got <- r
+	}()
+	r := <-got
+	return r.err, r.after
+}
+
+// threadFake fails open for the paths in openFails, and fchdir into the first refuse ways out
+// (every descriptor but the folder's own).
+func threadFake(d *Dir, openFails map[string]bool, refuse int) *Dir {
+	c := withOps(d, d.ops)
+	c.thread = threadCalls{
+		open: func(path string, flags int) (int, error) {
+			if openFails[path] {
+				return -1, syscall.EACCES
+			}
+			return syscall.Open(path, flags, 0)
+		},
+		fchdir: func(fd int) error {
+			if fd != c.fd && refuse > 0 {
+				refuse--
+				return syscall.EACCES
+			}
+			return syscall.Fchdir(fd)
+		},
+	}
+	return c
+}
+
+// A working folder this user cannot search (FIX-statususers round 2): the call still works and
+// the thread ends in "/", not in the checked folder.
+func TestFolderThreadUnsearchableWorkingFolder(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root searches every folder")
+	}
+	f := newFixture(t)
+	writePlain(t, filepath.Join(f.path, "x"))
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	if err := os.Chmod(cwd, 0o600); err != nil { // #nosec G302 -- the unsearchable folder is the test
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(cwd, 0o700) }) // #nosec G302 -- so the temporary folder can be removed
+	if e, err := f.dir.Lstat("x"); err != nil || e.Type != TypeFile {
+		t.Fatalf("Lstat from an unsearchable working folder: %+v, %v", e, err)
+	}
+	if err, after := onThread(t, f.dir, func() error { return nil }); err != nil || after != "/" {
+		t.Fatalf("the thread: %v, ended in %q, want /", err, after)
+	}
+}
+
+// The old working folder cannot be opened: the thread leaves to "/" and fn's result stands.
+func TestFolderThreadOldFolderUnopenable(t *testing.T) {
+	f := newFixture(t)
+	d := threadFake(f.dir, map[string]bool{".": true}, 0)
+	if err, after := onThread(t, d, func() error { return nil }); err != nil || after != "/" {
+		t.Fatalf("%v, ended in %q, want /", err, after)
+	}
+}
+
+// No way out can be opened: the folder is not entered and the call fails with folder_thread.
+func TestFolderThreadNoWayOut(t *testing.T) {
+	f := newFixture(t)
+	d := threadFake(f.dir, map[string]bool{".": true, "/": true}, 0)
+	ran := false
+	err, after := onThread(t, d, func() error { ran = true; return nil })
+	if !isThreadError(err) || ran || after == f.path {
+		t.Fatalf("%v, fn ran %v, ended in %q", err, ran, after)
+	}
+}
+
+// The old working folder cannot be entered again: the thread goes to "/" and fn's success stands.
+func TestFolderThreadOldFolderRefused(t *testing.T) {
+	f := newFixture(t)
+	cwd, _ := os.Getwd()
+	d := threadFake(f.dir, nil, 1)
+	if err, after := onThread(t, d, func() error { return nil }); err != nil || after != "/" {
+		t.Fatalf("%v, ended in %q, want / (it started in %s)", err, after, cwd)
+	}
+}
+
+// No way out can be entered: fn succeeded, but the pin is reported, never silent.
+func TestFolderThreadStuckIsAnError(t *testing.T) {
+	f := newFixture(t)
+	d := threadFake(f.dir, nil, 2)
+	err, after := onThread(t, d, func() error { return nil })
+	if !isThreadError(err) || after != f.path {
+		t.Fatalf("%v, ended in %q", err, after)
+	}
+}
+
+func isThreadError(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Op == "folder_thread" && e.Reason == ReasonIO
+}
+
+func writePlain(t *testing.T, path string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte("x"), 0o640); err != nil { // #nosec G306 -- a test file
+		t.Fatal(err)
 	}
 }
