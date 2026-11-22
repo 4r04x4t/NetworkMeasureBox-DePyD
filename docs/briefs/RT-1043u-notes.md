@@ -427,3 +427,13 @@ change someone left waiting in `wireless` at boot time would be committed with t
 the shell's `read -s` (the check is for standard input that is not a terminal). The recipe's staged-root
 allow list (u3) and its mode list must name `usr/libexec/nmb-wifi-state` (0644) and `usr/sbin/nmb-wifi`
 (0755): proposed for u3, not edited here.
+
+Runs of this round (PC, qemu-mips binfmt, chroot in a user namespace, the 22.03.7 rootfs; load average 8 to 10
+from other agents): `wifi-selftest.sh --rootfs ...` exit 0 (123 PASS, of them 39 plants; 51 min). The final
+`hotplug-selftest.sh --rootfs ...` exit 0: 287 PASS, no FAIL line, 104 plant lines, 74 min; it ends `wifi-
+selftest: all cases passed` and `hotplug-selftest: all cases passed`. Standard error has 40 "Killed" (one more
+kill walk step: the read of wireless 91 makes now) and the two known data-stick lines. `shellcheck -x
+--severity=style` on `tools/router/*.sh` and the four image files: no finding. Found and fixed on the way:
+four 91 fixtures were not valid files (`printf %s` of `\t`), the plant expectations of `guard-removed` and
+`wpad-rule-not-asked`, and `leaks` ending the case script under pipefail when no other file had changed.
+Not run: the guest, a device, `gate.sh`, `build.sh`, the recipe self-test.
