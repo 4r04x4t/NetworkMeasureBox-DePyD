@@ -544,18 +544,80 @@ order at boot, that the device is down at `add`, that netifd takes up a renamed 
    test leaves `usr/sbin` and `usr/libexec` out of the `sleep` rule (nmb-wifi's bounded wait) and checks them
    for the rest. The recipe's identity case still asked for the hook's old line `set wireless.$radio.disabled`
    and failed (`wifi-sta`) on int/2 itself; fixed in `cdf589b`.
-2. A `lanfix` that sits in an owner zone with `input REJECT` stays there besides `nmb_fix`; fw4 jumps by
-   device in zone order, so the REJECT zone may still win for the LAN device. The guard does not take a
-   network out of an owner's zone (the brief forbids changing the owner's sections); not walked in fw4.
+2. (Round 1; it was blocker B1 of the check, and round 2 removed it: see below.) A `lanfix` in an owner zone
+   with `input REJECT` kept ssh closed whatever zone the guard added.
 3. A second phone (`mob0` there) keeps its kernel name; when the first is pulled, the second is not renamed
    until it is plugged again (no event).
-4. Old `option network 'lan lanfix'` in a zone that the guard must add to: uci `add_list` on a plain option
-   is not walked.
+4. (Round 1; gone with the zone repair in round 2.)
 
 ### Proposed for shared files (not edited here)
 
 - `CHANGELOG.md`: "Router image: USB tethering gets the fixed name mob0 without any configuration write or
   network reload; a boot guard (nmb-guard, before the firewall, dropbear and the network) restores lanfix,
-  its firewall zone, the dropbear settings and the image's ssh key when they are missing or changed."
+  a firewall include that keeps key-only ssh open on the LAN ports whatever the zones say, the dropbear
+  settings and the image's ssh key when they are missing or changed."
+- `tools/analyse.sh` step `shellcheck`: its list is `*.sh`, so the image's scripts (no suffix) are not in
+  it. Proposed: add the files of `tools/router/image-files/{etc/init.d,etc/uci-defaults,etc/hotplug.d,usr/libexec,usr/sbin}`
+  with `-s sh`. Until then `guard-selftest.sh` runs that check itself (case `image-shellcheck`).
 - `tools/router/build.sh` text of `router:hotplug`: add "the tethering hook, the boot guard and the boot
   text (guard-selftest.sh)". The step itself needs no change (hotplug-selftest calls it).
+
+### Round 2 (2026-11-22): the independent check of 9ace7c9 and the orchestrator's decision
+
+The check failed 9ace7c9 with 1 blocker, 5 majors and 9 minors. What changed, by finding:
+
+- **B1, decided by the orchestrator:** ssh on the cable is no longer proven through zones. The guard keeps
+  its own fw4 include `firewall.nmb_lanssh` (type `nftables`, `position chain-prepend`, `chain input`; 22.03.7's
+  fw4 calls the position `chain-prepend`, read in `fw4.uc` 1506-1521 and `templates/ruleset.uc` 98, where it
+  is printed after the loopback accept and before `ct state established,related`) and its file
+  `/etc/nmb-guard/lan-ssh.nft` (root 0644) with one rule, `iifname "br-lan" tcp dport 22 accept` (and the
+  `lanfix` device if it differs). The zone check and the zone `nmbfix` are gone. Brief 4.7 says so. Proof by
+  render, not by configuration text: for zone `lan` REJECT, `br-lan` also in a REJECT `wan` zone moved first,
+  zone `lan` disabled with `defaults input REJECT`, and `input 'accept'` in lower case, the image's fw4
+  prints a ruleset (`utpl -S main.uc`, `ACTION=print`, no ubus); the include line is replaced by the file and
+  the ruleset is loaded with the PC's nft in a network namespace (`fw-netns.sh`): TCP 22 open on `br-lan`
+  from all 8 kinds of source, closed on `eth0.2`, `wlan0` and `mob0` (24 lines). Plant: a guard that never
+  writes the include; zone `lan` REJECT and wan-first then close TCP 22 on `br-lan`. fw4 warns for the
+  disabled zone ("is disabled, ignoring section"); that one warning is allowed in that case only.
+- **system:fw is not closed by this.** That step (`qemu-system.sh`) wants the `nmbd` package's own include
+  (the NMB ports dropped on WAN, brief RT-1043 10) and is run in a guest without this image's files; the
+  guard's rule has no word "nmb" in it, so the step's `grep -q nmb` cannot pass by it by accident.
+- **M2:** `lanfix` with `auto` off, `disabled` on, an address that is not a quad of 0-255, or a mask that is
+  not contiguous fails the check and is repaired (`auto` and `disabled` deleted; an invalid address or mask
+  becomes 192.168.243.1/255.255.255.0). An address with a `/prefix` and no mask counts as valid.
+- **M3:** every guard case compares, before and after the run, `uci show network` but `lanfix`, `uci show
+  firewall` but `nmb_lanssh`, and (when not the repair) the wireless, dropbear and key files by checksum,
+  mode, owner, modification and change time. The checker's plants are re-made on the new code:
+  `guard.lantouch`, `guard.wandel`, `guard.wanin`, `guard.wtouch`, each failing exactly its cases.
+- **M4:** the boot text test no longer leaves out `usr/libexec` and `usr/sbin`. Exact exemptions: `usr/sbin/nmb-wifi`
+  (the owner's command; only the reboot and network-restart rules), `usr/libexec/nmb-data-worker` and
+  `etc/hotplug.d/block/50-nmb-data` (the data stick; not the sleep rule: the hook's stop path has its own
+  `sleep 1`, written by a3-3, so it had to be named too). A command is found at a line start, after `; & | (
+  { \` $(`, `then`, `do`, `else`, and after `exec`, `busybox`, `command`, `env`, `xargs`, with or without a path
+  or quotes. Forbidden in boot and hotplug files: `reboot`, `poweroff`, `halt`, `reload_config`, the network
+  init script (quoted or not), `ubus call network restart|reload`, `wget`, `uclient-fetch`, `curl`, `nc`,
+  `ping`, `ping6`, `nslookup`, `ifup`, `ifdown`, `wifi`, `ubus`, `sleep`, `usleep`. All 13 of the checker's
+  planted trees (`bt2`-`bt14`) are found and its untouched tree `bt1` is clean; 16 text plants of my own and
+  START 10, 19 and 50 are found.
+- **M5:** `guard-cases.sh` and `mob-cases.sh` have `set -euo pipefail`, no `eval` (each check is a function),
+  no pipe to `tee` (results go to a file, then `cat`). `uplink-selftest.sh`, `wifi-fakes.sh` and
+  `wifi-hook.sh` (u2 and u1 files, sourced) carry the strict-mode line too; it repeats what the sourcing
+  script has set.
+- **Minors:** (1) a uci repair counts only when `uci changes CONFIG` is empty after its commit; a uci wrapper
+  that drops every commit shows the guard then logs "could not repair" (`commit-not-written-is-no-repair`,
+  plant `guard.nocommitcheck`). (2) `/etc/dropbear` as a link: refused with the log line, nothing written.
+  (3) `authorized_keys` as a folder: refused, no stray file. (4) `wireless` as a link: not followed, logged.
+  (5) the dropbear repair puts the image's file back and adds the owner's other sections again (named and
+  unnamed; plant `guard.dbwhole`). (6) gone with the zone check. (7) every odd name of the hook cases now has
+  a device with a tethering driver at the path it names, and a name of 16 bytes is a case of its own (plants
+  `mob.noname`, `mob.nolen`). (8) START must be 11 to 18: after `boot` (10, which runs `/etc/uci-defaults`,
+  where `lanfix` is made) and before `firewall` and `dropbear` (19); the `rc.d` link is still asked to be
+  `S11nmb-guard`. (9) see the proposal above; `guard-selftest.sh` case `image-shellcheck`.
+- **int/2 gate at 946dece**, on u1 and u2 files this branch already touched: `wifi-cases.sh` (1025 lines) is
+  split into `wifi-cases.sh`, `wifi-cli-cases.sh` and `wifi-state-cases.sh`, and `uplink-cases.sh` (524) gives
+  its supplicant and a3-3 upgrade cases to `uplink-wpad-cases.sh`; every case is kept, the selftests copy the
+  new files. The MAC-looking literal of `wifi-cases.sh` (the RFC 7042 documentation address) is put together
+  at run time; the made-up key lines of `guard-cases.sh` likewise.
+
+ROUND2_RESULTS
+

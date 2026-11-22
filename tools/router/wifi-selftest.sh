@@ -65,6 +65,8 @@ setup() {
 	wifi_fakes "$W"
 	cp -- "$WHERE/wifi-cases.sh" "$W/test/wifi.sh"
 	cp -- "$WHERE/wifi-hook.sh" "$W/test/wifi-hook.sh"
+	cp -- "$WHERE/wifi-cli-cases.sh" "$W/test/wifi-cli.sh"
+	cp -- "$WHERE/wifi-state-cases.sh" "$W/test/wifi-state.sh"
 	cp -- "$WTOOL" "$W/test/wifi.orig"
 	cp -- "$WHOOK" "$W/test/hook.orig"
 	cp -- "$WLIBF" "$W/test/lib.orig"

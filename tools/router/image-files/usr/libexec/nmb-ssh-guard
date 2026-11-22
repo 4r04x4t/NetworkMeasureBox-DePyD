@@ -2,21 +2,29 @@
 # NMB boot guard (brief RT-1043u 4.7; U-R28, finding F-4). Run once per boot by /etc/init.d/nmb-guard
 # (START=11: after boot and its uci-defaults, before firewall, dropbear and network). It keeps the
 # ways in that this unit cannot do without, because its bootloader has no way back but failsafe:
-#   lanfix     network.lanfix: interface, proto static, an ipaddr and a netmask, no gateway, on the
-#              device of network.lan; made again with 192.168.243.1/24 (an owner's address is kept)
-#   zone       lanfix is in a firewall zone with input ACCEPT that lists that device; else it is
-#              added to zone lan (when lan has input ACCEPT), else a zone nmb_fix is added
+#   lanfix     network.lanfix: an interface, proto static, a valid IPv4 ipaddr and netmask (or a
+#              /prefix on the address), no gateway, not switched off (auto, disabled), on the device
+#              of network.lan; made again with 192.168.243.1/24 (a valid address of the owner is kept)
+#   ssh        a fw4 include of the guard's own (firewall.nmb_lanssh, type nftables, chain-prepend
+#              of chain input) and its file /etc/nmb-guard/lan-ssh.nft with one rule: TCP 22 from
+#              the LAN device is accepted, before any zone jump. So the cable keeps ssh whatever the
+#              zones say (a zone lan with input REJECT, the LAN device in a REJECT zone that comes
+#              first, defaults input REJECT); it names the LAN device only, never an uplink device
 #   dropbear   a section that is enabled, has no Interface, Port 22, RootLogin not 0 and both
-#              password options off; else the file becomes the image's (/rom/etc/config/dropbear)
+#              password options off; else the image's file (/rom/etc/config/dropbear) is put back
+#              and the owner's other sections are added to it again
 #   key        /etc/dropbear/authorized_keys holds the image's key line, root 0600 in a root 0700
-#              folder; the line is added and the modes set, the owner's other lines are kept
-#   wireless   /etc/config/wireless, when it is there, is root 0600
+#              folder; the line is added and the modes set, the owner's other lines are kept. A link
+#              in place of the folder, or a folder in place of the file, is not touched (logged)
+#   wireless   /etc/config/wireless, when it is a file, is root 0600 (a link is not followed)
 # Only what fails is repaired: one log line (tag nmb-guard) and one word in
-# /var/run/nmb-guard/repaired per repair; when everything holds nothing is written. Never deleted:
-# an owner's section or key line. Never touched: network.lan, the uplinks, the firewall rules.
-# No service is restarted, nothing waits, nothing is asked of the network. Whatever happens, the
-# script ends with 0: it must never stop the boot. With no readable network configuration or no
-# usable lan device the first two checks are left out (nothing to repair against).
+# /var/run/nmb-guard/repaired per repair; when everything holds nothing is written. A uci repair
+# counts only when its commit left no change pending (a flash that takes no write is a failure).
+# Never deleted: an owner's section or key line. Never touched: network.lan, the uplinks, the
+# zones, forwardings and rules of the firewall. No service is restarted, nothing waits, nothing is
+# asked of the network. Whatever happens, the script ends with 0: it must never stop the boot.
+# With no readable network configuration or no usable lan device the lanfix and ssh checks are
+# left out (nothing to repair against; no device is guessed).
 
 readonly G_RUN=/var/run/nmb-guard
 readonly G_ROM=/rom
@@ -26,6 +34,8 @@ readonly G_KEYS="$G_KEYDIR/authorized_keys"
 readonly G_WIRELESS=/etc/config/wireless
 readonly G_FIXADDR='192.168.243.1'
 readonly G_FIXMASK='255.255.255.0'
+readonly G_NFTDIR=/etc/nmb-guard
+readonly G_NFT="$G_NFTDIR/lan-ssh.nft"
 
 # repaired WORD: one log line and one word in the run folder
 repaired() {
@@ -45,91 +55,123 @@ name_ok() {
 	[ "${#1}" -le 15 ]
 }
 
+is_off() { case "$1" in 0 | no | off | false | disabled) return 0 ;; esac; return 1; }
+is_on() { case "$1" in 1 | yes | on | true | enabled) return 0 ;; esac; return 1; }
+
+# quad A.B.C.D: four numbers 0-255
+quad() {
+	printf '%s\n' "$1" | awk -F. 'NF != 4 { exit 1 } { for (i = 1; i <= 4; i++) if ($i !~ /^[0-9]+$/ || length($i) > 3 || $i > 255) exit 1 }'
+}
+# mask A.B.C.D: a quad whose bits are ones, then zeros, not all zero
+mask() {
+	quad "$1" && printf '%s\n' "$1" | awk -F. '{
+		s = ""
+		for (i = 1; i <= 4; i++) { v = $i; b = ""; for (j = 0; j < 8; j++) { b = (v % 2) b; v = int(v / 2) } s = s b }
+		exit !(s ~ /^1+0*$/)
+	}'
+}
+# addr_ok IPADDR NETMASK: a quad with a valid netmask, or a quad with a /prefix 1-32 and no netmask
+addr_ok() {
+	case "$1" in
+	*/*)
+		p=${1#*/}
+		[ -z "$2" ] && quad "${1%%/*}" && case "$p" in '' | *[!0-9]*) false ;; *) [ "$p" -ge 1 ] && [ "$p" -le 32 ] ;; esac
+		;;
+	*) quad "$1" && mask "$2" ;;
+	esac
+}
+
 # val SHOW KEY: the value of KEY (option or section type) in the text of a uci show, quotes off
 val() {
 	printf '%s\n' "$1" | awk -v k="$2" 'index($0, k "=") == 1 { v = substr($0, length(k) + 2); gsub(/\047/, "", v); print v; exit }'
 }
 
+# committed CONFIG: no change of CONFIG is left pending after a commit
+committed() { [ -z "$(uci -q changes "$1")" ]; }
+
 # lanfix_ok NET DEV
 lanfix_ok() {
 	[ "$(val "$1" network.lanfix)" = interface ] &&
 		[ "$(val "$1" network.lanfix.proto)" = static ] &&
-		[ -n "$(val "$1" network.lanfix.ipaddr)" ] &&
-		[ -n "$(val "$1" network.lanfix.netmask)" ] &&
+		addr_ok "$(val "$1" network.lanfix.ipaddr)" "$(val "$1" network.lanfix.netmask)" &&
 		[ -z "$(val "$1" network.lanfix.gateway)" ] &&
+		! is_off "$(val "$1" network.lanfix.auto)" &&
+		! is_on "$(val "$1" network.lanfix.disabled)" &&
 		[ "$(val "$1" network.lanfix.device)" = "$2" ]
 }
 
-# check_lanfix NET DEV: the owner's address and mask are kept when they are there
+# check_lanfix NET DEV: a valid address and mask of the owner are kept
 check_lanfix() {
 	lanfix_ok "$1" "$2" && return 0
 	b="set network.lanfix=interface
 set network.lanfix.proto='static'
 set network.lanfix.device='$2'"
-	[ -n "$(val "$1" network.lanfix.ipaddr)" ] || b="$b
-set network.lanfix.ipaddr='$G_FIXADDR'"
-	[ -n "$(val "$1" network.lanfix.netmask)" ] || b="$b
+	if ! addr_ok "$(val "$1" network.lanfix.ipaddr)" "$(val "$1" network.lanfix.netmask)"; then
+		b="$b
+set network.lanfix.ipaddr='$G_FIXADDR'
 set network.lanfix.netmask='$G_FIXMASK'"
+	fi
 	[ -z "$(val "$1" network.lanfix.gateway)" ] || b="$b
 delete network.lanfix.gateway"
-	if printf '%s\ncommit network\n' "$b" | uci -q batch && lanfix_ok "$(uci -q show network)" "$2"; then
+	! is_off "$(val "$1" network.lanfix.auto)" || b="$b
+delete network.lanfix.auto"
+	! is_on "$(val "$1" network.lanfix.disabled)" || b="$b
+delete network.lanfix.disabled"
+	if printf '%s\ncommit network\n' "$b" | uci -q batch && committed network && lanfix_ok "$(uci -q show network)" "$2"; then
 		repaired lanfix
 	else
 		failed lanfix
 	fi
 }
 
-# zones FW DEV: one line per zone section (named or not), "SECTION NAME INPUT HASLANFIX HASDEV";
-# list values and old space-separated values are both read
-zones() {
-	printf '%s\n' "$1" | awk -v dev="$2" '
-		match($0, /^firewall\.(@zone\[[0-9]+\]|[A-Za-z0-9_]+)/) {
-			s = substr($0, 10, RLENGTH - 9); rest = substr($0, RLENGTH + 1)
-			v = rest; sub(/^[^=]*=/, "", v); gsub(/\047/, "", v)
-			if (rest ~ /^=/) { if (v == "zone") { seen[s] = 1; order[++n] = s } next }
-			key = substr(rest, 2); sub(/=.*/, "", key)
-			if (key == "name") name[s] = v
-			if (key == "input") input[s] = v
-			m = split(v, w, " ")
-			for (j = 1; j <= m; j++) {
-				if (key == "network" && w[j] == "lanfix") fix[s] = 1
-				if (key == "device" && w[j] == dev) has[s] = 1
-			}
-		}
-		END { for (k = 1; k <= n; k++) { s = order[k]; print s, (name[s] == "" ? "-" : name[s]), (input[s] == "" ? "-" : input[s]), fix[s] + 0, has[s] + 0 } }'
+# nft_text DEV...: the one rule of the include, for the given devices
+nft_text() {
+	if [ "$#" -eq 1 ]; then
+		d="\"$1\""
+	else
+		d="{ \"$1\", \"$2\" }"
+	fi
+	printf 'iifname %s tcp dport 22 accept comment "lan-ssh-guard: key-only ssh on the LAN ports, whatever the zones say"\n' "$d"
 }
 
-zone_ok() {
-	zones "$1" "$2" | awk '$3 == "ACCEPT" && $4 == 1 && $5 == 1 { ok = 1 } END { exit !ok }'
+# the include section as uci show prints it
+inc_text() {
+	printf '%s\n' "firewall.nmb_lanssh=include" "firewall.nmb_lanssh.type='nftables'" \
+		"firewall.nmb_lanssh.path='$G_NFT'" "firewall.nmb_lanssh.position='chain-prepend'" \
+		"firewall.nmb_lanssh.chain='input'"
 }
 
-# check_zone DEV
-check_zone() {
-	fw=$(uci -q show firewall) || { failed zone; return 0; }
-	zone_ok "$fw" "$1" && return 0
-	i=$(zones "$fw" "$1" | awk '$2 == "lan" && $3 == "ACCEPT" { print $1; exit }')
-	if [ -n "$i" ]; then
-		b="del_list firewall.$i.network='lanfix'
-add_list firewall.$i.network='lanfix'
-del_list firewall.$i.device='$1'
-add_list firewall.$i.device='$1'"
-	else
-		# input ACCEPT first, its name last: fw4 skips a zone without a name
-		b="set firewall.nmb_fix=zone
-set firewall.nmb_fix.input='ACCEPT'
-set firewall.nmb_fix.output='ACCEPT'
-set firewall.nmb_fix.forward='REJECT'
-delete firewall.nmb_fix.network
-add_list firewall.nmb_fix.network='lanfix'
-delete firewall.nmb_fix.device
-add_list firewall.nmb_fix.device='$1'
-set firewall.nmb_fix.name='nmbfix'"
+# owned_mode PATH MODE: root:root and exactly MODE, not a link
+owned_mode() { [ ! -L "$1" ] && [ -n "$(find "$1" -maxdepth 0 -user 0 -group 0 -perm "$2" 2>/dev/null)" ]; }
+
+# ssh_ok DEV...
+ssh_ok() {
+	[ "$(uci -q show firewall.nmb_lanssh)" = "$(inc_text)" ] &&
+		[ -d "$G_NFTDIR" ] && [ ! -L "$G_NFTDIR" ] && [ -f "$G_NFT" ] && owned_mode "$G_NFT" 0644 &&
+		[ "$(cat "$G_NFT")" = "$(nft_text "$@")" ]
+}
+
+# check_ssh DEV [FIXDEV]: the guard's include and its file; only its own section is written
+check_ssh() {
+	uci -q show firewall >/dev/null || { failed ssh; return 0; }
+	ssh_ok "$@" && return 0
+	ok=1
+	if [ -L "$G_NFTDIR" ] || { [ -e "$G_NFTDIR" ] && [ ! -d "$G_NFTDIR" ]; }; then rm -f "$G_NFTDIR" || ok=0; fi
+	mkdir -p "$G_NFTDIR" && chmod 0755 "$G_NFTDIR" || ok=0
+	nft_text "$@" >"$G_NFT.nmb-guard" && chmod 0644 "$G_NFT.nmb-guard" && mv -f "$G_NFT.nmb-guard" "$G_NFT" || ok=0
+	rm -f "$G_NFT.nmb-guard"
+	# type and path first, the position last: a half-written section is a table include fw4 skips
+	# for want of a path, never an include into another chain
+	b="delete firewall.nmb_lanssh
+set firewall.nmb_lanssh=include
+set firewall.nmb_lanssh.type='nftables'
+set firewall.nmb_lanssh.path='$G_NFT'
+set firewall.nmb_lanssh.position='chain-prepend'
+set firewall.nmb_lanssh.chain='input'"
+	if [ "$(uci -q show firewall.nmb_lanssh)" != "$(inc_text)" ]; then
+		printf '%s\ncommit firewall\n' "$b" | uci -q batch && committed firewall || ok=0
 	fi
-	if printf '%s\ncommit firewall\n' "$b" | uci -q batch && zone_ok "$(uci -q show firewall)" "$1"; then
-		repaired zone
-	else
-		failed zone
-	fi
+	if [ "$ok" = 1 ] && ssh_ok "$@"; then repaired ssh; else failed ssh; fi
 }
 
 # dropbear_ok: one section that lets the key in on every address at port 22
@@ -142,7 +184,7 @@ dropbear_ok() {
 			if (rest ~ /^=/) { if (v == "dropbear") typ[s] = 1; next }
 			key = substr(rest, 2); sub(/=.*/, "", key); o[s, key] = v; o[s, key, "set"] = 1
 		}
-		function off(x) { return x == "off" || x == "0" || x == "no" || x == "false" }
+		function off(x) { return x == "off" || x == "0" || x == "no" || x == "false" || x == "disabled" }
 		END {
 			for (s in typ)
 				if (!((s, "enable", "set") in o && off(o[s, "enable"])) && !((s, "Interface", "set") in o) &&
@@ -152,35 +194,63 @@ dropbear_ok() {
 		}'
 }
 
+# dropbear_extra SHOW: uci batch lines that add again every section but the first dropbear one
+dropbear_extra() {
+	printf '%s\n' "$1" | awk '
+		match($0, /^dropbear\.(@[a-z_]+\[[0-9]+\]|[A-Za-z0-9_]+)/) {
+			s = substr($0, 10, RLENGTH - 9); rest = substr($0, RLENGTH + 1)
+			if (rest ~ /^=/) {
+				t = substr(rest, 2)
+				if (t !~ /^[A-Za-z0-9_]+$/) { skip[s] = 1; next }
+				if (t == "dropbear" && !first) { first = 1; skip[s] = 1; next }
+				if (s ~ /^@/) { print "add dropbear " t; ref[s] = "@" t "[-1]" }
+				else { print "set dropbear." s "=" t; ref[s] = s }
+				next
+			}
+			if (skip[s] || !(s in ref)) next
+			key = substr(rest, 2); v = key; sub(/=.*/, "", key); sub(/^[^=]*=/, "", v)
+			if (key !~ /^[A-Za-z0-9_]+$/) next
+			print "set dropbear." ref[s] "." key "=" v
+		}'
+}
+
 check_dropbear() {
 	dropbear_ok && return 0
 	[ -f "$G_ROM/etc/config/dropbear" ] || { failed dropbear; return 0; }
-	if cp "$G_ROM/etc/config/dropbear" "$G_DROPBEAR.nmb-guard" && chmod 0644 "$G_DROPBEAR.nmb-guard" &&
-		mv -f "$G_DROPBEAR.nmb-guard" "$G_DROPBEAR"; then
-		repaired dropbear
-	else
-		rm -f "$G_DROPBEAR.nmb-guard"
-		failed dropbear
+	extra=''
+	[ ! -f "$G_DROPBEAR" ] || extra=$(dropbear_extra "$(uci -q show dropbear)")
+	ok=1
+	cp "$G_ROM/etc/config/dropbear" "$G_DROPBEAR.nmb-guard" && chmod 0644 "$G_DROPBEAR.nmb-guard" &&
+		mv -f "$G_DROPBEAR.nmb-guard" "$G_DROPBEAR" || ok=0
+	rm -f "$G_DROPBEAR.nmb-guard"
+	if [ "$ok" = 1 ] && [ -n "$extra" ]; then
+		printf '%s\ncommit dropbear\n' "$extra" | uci -q batch && committed dropbear || ok=0
 	fi
+	if [ "$ok" = 1 ] && dropbear_ok; then repaired dropbear; else failed dropbear; fi
 }
 
-# owned_mode PATH MODE: root:root and exactly MODE
-owned_mode() { [ -n "$(find "$1" -maxdepth 0 -user 0 -group 0 -perm "$2" 2>/dev/null)" ]; }
+# rom_key: the first key line of the image's file (comments and empty lines left out)
+rom_key() { grep -m 1 -E '^(ssh-|ecdsa-|sk-)' "$G_ROM/etc/dropbear/authorized_keys" 2>/dev/null; }
 
 check_key() {
-	line=$(head -n 1 "$G_ROM/etc/dropbear/authorized_keys" 2>/dev/null)
+	line=$(rom_key)
 	[ -n "$line" ] || { failed key; return 0; }
-	if [ -d "$G_KEYDIR" ] && [ ! -L "$G_KEYDIR" ] && owned_mode "$G_KEYDIR" 0700 &&
-		[ -f "$G_KEYS" ] && [ ! -L "$G_KEYS" ] && owned_mode "$G_KEYS" 0600 && grep -qxF -- "$line" "$G_KEYS"; then
+	if [ -d "$G_KEYDIR" ] && owned_mode "$G_KEYDIR" 0700 &&
+		[ -f "$G_KEYS" ] && owned_mode "$G_KEYS" 0600 && grep -qxF -- "$line" "$G_KEYS"; then
+		return 0
+	fi
+	# a link in place of the folder, or a folder in place of the file: the owner's, not touched
+	if [ -L "$G_KEYDIR" ] || { [ -e "$G_KEYDIR" ] && [ ! -d "$G_KEYDIR" ]; } || { [ -d "$G_KEYS" ] && [ ! -L "$G_KEYS" ]; }; then
+		failed key
 		return 0
 	fi
 	ok=1
-	[ -d "$G_KEYDIR" ] && [ ! -L "$G_KEYDIR" ] || { rm -f "$G_KEYDIR" && mkdir "$G_KEYDIR"; } || ok=0
+	[ -d "$G_KEYDIR" ] || mkdir "$G_KEYDIR" || ok=0
 	chown 0:0 "$G_KEYDIR" && chmod 0700 "$G_KEYDIR" || ok=0
 	# a link is made a file of its own with what it held: the owner's lines are kept, not followed
 	if [ -L "$G_KEYS" ] || { [ -e "$G_KEYS" ] && [ ! -f "$G_KEYS" ]; }; then
-		{ cat "$G_KEYS" 2>/dev/null; } >"$G_KEYS.nmb-guard"
-		mv -f "$G_KEYS.nmb-guard" "$G_KEYS" || ok=0
+		{ cat "$G_KEYS" 2>/dev/null; } >"$G_KEYS.nmb-guard" && mv -f "$G_KEYS.nmb-guard" "$G_KEYS" || ok=0
+		rm -f "$G_KEYS.nmb-guard"
 	fi
 	if ! grep -qxF -- "$line" "$G_KEYS" 2>/dev/null; then
 		# a last line without its newline gets one first, so the key is a line of its own
@@ -192,7 +262,11 @@ check_key() {
 }
 
 check_wireless() {
-	[ -e "$G_WIRELESS" ] || return 0
+	[ -e "$G_WIRELESS" ] || [ -L "$G_WIRELESS" ] || return 0
+	if [ -L "$G_WIRELESS" ] || [ ! -f "$G_WIRELESS" ]; then
+		failed wireless
+		return 0
+	fi
 	owned_mode "$G_WIRELESS" 0600 && return 0
 	if chown 0:0 "$G_WIRELESS" && chmod 0600 "$G_WIRELESS"; then repaired wireless; else failed wireless; fi
 }
@@ -200,7 +274,8 @@ check_wireless() {
 main() {
 	if net=$(uci -q show network) && dev=$(val "$net" network.lan.device) && name_ok "$dev"; then
 		check_lanfix "$net" "$dev"
-		check_zone "$dev"
+		fix=$(val "$(uci -q show network)" network.lanfix.device)
+		if [ "$fix" != "$dev" ] && name_ok "$fix"; then check_ssh "$dev" "$fix"; else check_ssh "$dev"; fi
 	fi
 	check_dropbear
 	check_key

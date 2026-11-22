@@ -13,6 +13,8 @@
 # fail exactly the cases named for it; where a ruleset is printed for it, it must break exactly
 # the rules and change exactly the lines of the matrix named for it.
 # shellcheck disable=SC2016 # the sed texts are lines of the script
+# sourced: the line repeats the strict mode the sourcing script has already set (tools/lib.sh rules)
+set -euo pipefail
 
 readonly UPLINK="$HERE/image-files/etc/uci-defaults/91-nmb-uplink"
 readonly UPLINK_GOLDEN="$HERE/fw-render.golden"
@@ -338,6 +340,7 @@ uplink() {
 		cp -f -- "$HERE/uplink-cases.sh" "$R/test/uplink.sh" &&
 		cp -f -- "$HERE/uplink-fw-cases.sh" "$R/test/uplink-fw.sh" &&
 		cp -f -- "$HERE/uplink-walk-cases.sh" "$R/test/uplink-walk.sh" &&
+		cp -f -- "$HERE/uplink-wpad-cases.sh" "$R/test/uplink-wpad.sh" &&
 		cp -f -- "$HERE/uplink-first-boot.want" "$R/test/uplink.want" &&
 		cp -f -- "$UPLINK" "$R/test/uplink.orig" &&
 		cp -f -- "$HERE/image-files/etc/uci-defaults/90-nmb-identity" "$R/test/identity.orig" &&
