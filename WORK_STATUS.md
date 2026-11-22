@@ -534,3 +534,8 @@ Waiting: the rest of M, N, R, S, U, P.
 - Guest run 2: only fw failed (known). Crash loop: about 37 log lines per crash before, 2 now.
 - Limit: a crash in the Go runtime's start-up, before main, still logs about 39 lines. It can't occur with the 9 MiB data limit; the system:crashloop-early step measures it.
 - For RT-1043f: the mount at boot, fsize and the crash file, on the device.
+
+### 2026-11-22 RT-1043u3 implemented (9ace7c9, merged with int/2 99b53fc); independent check started
+- What it adds: the mob0 rename hook (no uci or reload); the nmb-guard boot guard (S11, five ssh-access repairs); staged-root.want with modes for u2's files.
+- Runs: guard-selftest exit 0 (70 PASS); imagebuilder-selftest exit 0 (125); wifi-selftest exit 0. One whole hotplug-selftest with exit 0 has not been run yet.
+- int/2 itself fails imagebuilder-selftest case wifi-sta at 99b53fc; the fix (cdf589b) arrives with u3. The running gate on 946dece may be red there.
