@@ -40,10 +40,17 @@
 #   getsockname, getpeername  net.FileListener, net.FileConn and net's accept fill in the addresses
 #   adjtimex        internal/routerd's ClockSynced, with no mode bit: it reads the kernel's
 #                   clock state and changes nothing (CAP_SYS_TIME is not held either)
+# RT-1043b4, the crash file RUN/nmbd/crash.txt (brief RT-1043b4 section 3):
+#   dup3            ONLY dup3(fd, 2, flags): internal/routerd's RedirectStderr puts the crash file
+#                   on descriptor 2, so that the Go runtime's text of a crash lands in RAM and not
+#                   in the system log; the argument rule in seccomp_linux_mips.go refuses every
+#                   other new descriptor. (The kept copy of the old descriptor 2 is made with
+#                   fcntl(F_DUPFD_CLOEXEC), which the runtime group allows already.)
 accept4
 adjtimex
 bind
 connect
+dup3
 fchdir
 fchmod
 fchown

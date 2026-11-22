@@ -140,11 +140,17 @@ func newBed(t *testing.T) *bed {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &bed{t: t, clk: tclock.New(testStart(), nil), root: filepath.Join(run, "root"), uid: ownUID(),
-		out: &syncBuf{}, errOut: &syncBuf{}, stopc: make(chan os.Signal, stopBuffer), sig: make(chan os.Signal, otherBuffer), scrub: sharedScrubber()}
-	b.dir = filepath.Join(b.root, "nmbd")
+	b := newBedAt(t, filepath.Join(run, "root"))
 	mkdirMode(t, b.root, 0o755)
 	mkdirMode(t, b.dir, 0o750)
+	return b
+}
+
+// newBedAt is a bed on a run root that exists already (one a child process shares).
+func newBedAt(t *testing.T, root string) *bed {
+	b := &bed{t: t, clk: tclock.New(testStart(), nil), root: root, uid: ownUID(),
+		out: &syncBuf{}, errOut: &syncBuf{}, stopc: make(chan os.Signal, stopBuffer), sig: make(chan os.Signal, otherBuffer), scrub: sharedScrubber()}
+	b.dir = filepath.Join(b.root, "nmbd")
 	return b
 }
 

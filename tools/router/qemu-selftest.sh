@@ -352,6 +352,8 @@ expect system-limits-nofile-seen 1 'no limits row /\^Max open files' \
 # B-R33: the data limit set from the measured VmData (RT-1043b3); the row removed is seen
 expect system-limits-data-seen 1 'no limits row /\^Max data size' \
 	env FAKE_LIMITS=data "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/sld"
+expect system-limits-fsize-seen 1 'no limits row /\^Max file size' \
+	env FAKE_LIMITS=fsize "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/slf"
 expect system-respawn-seven 0 'kill 7: pid 1240 -> 1241' \
 	"$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --timeout 20 --work "$tmp/sr"
 expect system-respawn-stop-seen 1 'kill 7: no single new process' \
@@ -388,7 +390,7 @@ expect system-fw-not-loaded-at-boot 0 'system:fw	ok' \
 dpkg=("${pkg[@]}" --daemon-steps)
 NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d0" >"$tmp/d0.out" 2>&1 || true
 for st in gs daemon-start jail limits oom status respawn respawn-counts stop rss writes etc-ro etc-full \
-	tmp-full crashloop ssh boot-order log fw user-clash; do
+	tmp-full crashloop crashloop-early ssh boot-order log fw user-clash; do
 	expect "daemon-$st-ok" 0 "^system:$st	ok\$" cat "$tmp/d0.out"
 done
 expect daemon-all-passed 0 'qemu-system: all steps passed' cat "$tmp/d0.out"
@@ -400,14 +402,12 @@ expect daemon-gs-second-disk 0 'index=1,media=disk' \
 expect daemon-needs-ipk 2 'needs --ipk' "$SYSTEM_SH" --image "$img" --sha256 "$good" --daemon-steps
 expect daemon-hour-needs-steps 2 'needs --daemon-steps' "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --hour
 # planted fault : the step that must fail
-for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-starts:status \
-	status-uptime:status counts-starts:respawn-counts counts-unclean:respawn-counts tree-grows:respawn-counts \
-	stop-slow:stop stop-noline:stop stop-unclean:stop stop-reason:stop rss-high:rss rss-none:rss \
-	writes-etc:writes writes-empty:writes ro-none:etc-ro ro-writable:etc-ro ro-status:etc-ro \
-	etc-notfull:etc-full etc-left:etc-full tmp-notfull:tmp-full tmp-grows:tmp-full tmp-loop:tmp-full tmp-dead:tmp-full tmp-noanswer:tmp-full \
-	crash-many:crashloop crash-none:crashloop crash-diff:crashloop crash-mem:crashloop crash-file:crashloop \
-	crash-lines:crashloop ssh-stopped:ssh ssh-sigstop:ssh boot-order:boot-order boot-dropbear:boot-order \
-	log-cut:log log-len:log; do
+for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-starts:status status-uptime:status counts-starts:respawn-counts counts-unclean:respawn-counts \
+	tree-grows:respawn-counts stop-slow:stop stop-noline:stop stop-unclean:stop stop-reason:stop rss-high:rss rss-none:rss writes-etc:writes writes-empty:writes ro-none:etc-ro \
+	ro-writable:etc-ro ro-status:etc-ro etc-notfull:etc-full etc-left:etc-full tmp-notfull:tmp-full tmp-grows:tmp-full tmp-loop:tmp-full tmp-dead:tmp-full tmp-noanswer:tmp-full \
+	tmp-nomount:tmp-full tmp-bigmount:tmp-full tmp-bigfill:tmp-full tmp-ok:tmp-full abort-stack:crashloop abort-noline:crashloop abort-big:crashloop abort-head:crashloop abort-many:crashloop \
+	abort-one:crashloop abort-file:crashloop abort-mem:crashloop abort-lines:crashloop crash-many:crashloop-early crash-none:crashloop-early crash-diff:crashloop-early crash-mem:crashloop-early \
+	crash-file:crashloop-early crash-lines:crashloop-early ssh-stopped:ssh ssh-sigstop:ssh boot-order:boot-order boot-dropbear:boot-order log-cut:log log-len:log; do
 	expect "daemon-${c%%:*}-seen" 1 "^system:${c#*:}	FAILED\$" \
 		env NMB_QEMU_POLL=0.1 FAKE_D="${c%%:*}" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-${c%%:*}"
 done

@@ -13,7 +13,9 @@
 #                 without a chown and without opening the instance (the shim runs it without
 #                 "set -e", as rc.common does, and with the rootfs's own busybox applets as its
 #                 only tools); a symlink that only the symlink checks can refuse, and one that
-#                 appears after mkdir, are refused too;
+#                 appears after mkdir, are refused too; the run root's own tmpfs (RT-1043b4): a
+#                 failed mount and a foreign mount there are refused before the daemon's
+#                 folder, the script's own mount from an earlier start is not mounted again;
 #                 the script's text has no loop, sleep, wait or network call;
 #                 the recorded nmbd arguments are run against --bin: an argument listed in
 #                 qemu-user.refuse must be refused with exactly the listed exit code and line,
@@ -40,6 +42,8 @@ set -euo pipefail
 
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 readonly HERE
+# shellcheck source=tools/router/qemu-user-mounts.sh
+. "$HERE/qemu-user-mounts.sh"
 # The not-run list; NMB_QEMU_NOTRUN replaces it (the self-test uses a temporary one).
 NOTRUN=${NMB_QEMU_NOTRUN:-$HERE/qemu-user.notrun}
 readonly NOTRUN
@@ -223,6 +227,7 @@ make_applets() {
 run_shim() {
 	local out rc=0 shown=/tmp/nmb
 	out=$(NMB_SHIM_RUNDIR=$1 NMB_SHIM_ETC=${2:-$work/etc-good} NMB_SHIM_ROOTUSER=${3:-} NMB_SHIM_PLANT_LINK=${4:-} NMB_SHIM_PATH="$work/applets" \
+		NMB_SHIM_MOUNTS=${shim_mounts:-} NMB_SHIM_MOUNT_FAIL=${shim_mount_fail:-} \
 		timeout "$STEP_TIMEOUT" "$QEMU" -L "$rootfs" "$rootfs/bin/busybox" sh "$HERE/qemu-init-shim.sh" "$init" 2>&1) || rc=$?
 	printf '%s\n' "${out//"$1"/"$shown"}"
 	return "$rc"
@@ -472,6 +477,7 @@ step_init() {
 	init_symlink_refused || bad=1
 	init_levels || bad=1
 	init_recheck || bad=1
+	init_mounts || bad=1
 	init_text_plain || bad=1
 	init_args_accepted "$got" || bad=1
 	init_other_refusals "$got" || bad=1

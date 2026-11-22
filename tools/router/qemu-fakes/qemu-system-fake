@@ -16,7 +16,7 @@
 # every 'kill -9'): FAKE_BIN and FAKE_INIT are the files the placed package holds (their SHA-256 is
 # printed). Planted faults: FAKE_PLACE=sha|user|stanza|full (opkg still exits 0);
 # FAKE_PIDS=2 (two processes with the nmbd exe); FAKE_JAIL=uid0|groups|cap|nnp|seccomp|ppid|thread;
-# FAKE_LIMITS=nofile|data (data: no data row); FAKE_RESPAWN=stop (no new process after the sixth kill);
+# FAKE_LIMITS=nofile|data|fsize (data: no data row; fsize: the 1 MiB of before RT-1043b4); FAKE_RESPAWN=stop (no new process after the sixth kill);
 # FAKE_CLASH=starts (the init script starts nmbd despite a foreign uid 372).
 # RT-1043b3: Seccomp is 2 (nmbd's own filter); FAKE_JAIL=seccomp plants 0. The guest half: lines
 # 'sh /tmp/nmb-gs.sh STEP' go to guest-steps-fake (FAKE_D=fault); FAKE_D=gs-corrupt damages its copy.
@@ -154,7 +154,8 @@ while IFS= read -r line; do
 	'cat /proc/'*'/limits; echo NMB-RC-'*)
 		of=64; [ "${FAKE_LIMITS:-}" != nofile ] || of=1024
 		printf 'Limit                     Soft Limit           Hard Limit           Units\n'
-		printf 'Max file size             1048576              1048576              bytes     \n'
+		fs=16384; [ "${FAKE_LIMITS:-}" != fsize ] || fs=1048576
+		printf 'Max file size             %-20s %-20s bytes     \n' "$fs" "$fs"
 		printf 'Max core file size        0                    0                    bytes     \n'
 		printf 'Max open files            %-20s %-20s files     \n' "$of" "$of"
 		[ "${FAKE_LIMITS:-}" = data ] || printf 'Max data size             9437184              9437184              bytes     \n'

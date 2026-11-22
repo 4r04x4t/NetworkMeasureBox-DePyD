@@ -15,8 +15,9 @@
 #   system:rss           after 5 minutes: VmRSS, VmData, go_sys_kb, MemAvailable; VmRSS <= 6144 kB
 #   system:writes        files changed by start, 2 minutes, --status, stop, minus those of the control
 #                        run (never started): only names under /tmp/nmb
-#   system:etc-ro, system:etc-full, system:tmp-full, system:crashloop, system:ssh,
-#   system:boot-order, system:log   as the brief's table says (rules at each function)
+#   system:etc-ro, system:etc-full, system:tmp-full, system:crashloop, system:crashloop-early,
+#   system:ssh, system:boot-order, system:log   as the brief's table says (rules at each function;
+#                        tmp-full and the two crash loops as brief RT-1043b4 changed them)
 #   system:hour          (--hour) 12 rounds of 5 minutes: every --status exit 0, one PID, VmRSS at the
 #                        end within 256 kB of the first figure
 set -euo pipefail
@@ -28,9 +29,24 @@ readonly RSS_WAIT_S=300
 readonly STOP_MAX_S=3
 readonly CRASH_S=300
 readonly CRASH_MAX_STARTS=11
-# log lines of the crash loop allowed per start (procd's and the runtime's), and the RAM it may lose
-readonly CRASH_LINES_PER_START=40
+# log lines allowed per start of the crash loop of a running daemon (RT-1043b4: ujail's two, the
+# daemon's start lines and its one crash_trace line; the runtime's text goes to the crash file)
+readonly CRASH_LINES_PER_START=8
+# the crash file's bound: the init script's fsize
+readonly CRASH_FILE_MAX=16384
+# the loop of a runtime that cannot start (the residual of brief RT-1043b4 section 3): the
+# runtime's own text, some 37 lines per start, still reaches the log
+readonly CRASH_EARLY_S=120
+readonly CRASH_EARLY_MAX_STARTS=5
+readonly CRASH_EARLY_LINES_PER_START=40
 readonly CRASH_MEM_SLACK_KB=512
+# the run root's own tmpfs (RT-1043b4): its size option and the most a fill of it may take
+readonly RUN_SIZE_OPT=size=64k
+readonly RUN_MAX_B=65536
+# what the abort loop may leave changed: the daemon's fixed names, rc.common's lock, the guest
+# half's own files
+readonly CRASH_FILES_OK='/tmp/nmb-gs.*|/tmp/lock|/tmp/lock/procd_nmbd(crash)?\.lock|/tmp/nmb/nmbd(/(run\.json|starts\.json|ctl\.sock|crash\.txt|lastcrash\.txt))?'
+
 readonly HOUR_ROUNDS=12
 readonly HOUR_SLACK_KB=256
 readonly LOG_LEN=512
@@ -186,22 +202,34 @@ step_etc_full() {
 	after_ok
 }
 
-# step_tmp_full: a full tmpfs at the run folder's root before start: no byte added, at most one
-# process, the shell answers, --status answers; /tmp filled (bounded by RAM) while the daemon runs:
-# --status still answers.
+# step_tmp_full (RT-1043b4, B4-R8): the run root is the daemon's own tmpfs of RUN_SIZE_OPT, and a
+# fill of it as root stops within RUN_MAX_B; started with it full: exit 0, no byte added, at most
+# one process, the shell answers, --status answers degraded with run_write_failed; /tmp filled
+# (bounded by RAM) while the daemon runs: --status still answers.
 step_tmp_full() {
-	local bad=0 b0 b1
+	local bad=0 b0 b1 mnt
 	gs tmp-full tmpfull || true
-	printf 'start with the run root full (%s kB free): exit code %s; /tmp %s kB of %s kB RAM\n' \
-		"$(krow run_free)" "$(krow start_rc)" "$(krow tmp_size)" "$(krow mem_total)"
+	mnt=$(krow run_mount)
+	printf 'run root: %s, %s kB; filled by root with %s bytes, %s kB free\n' "${mnt:-not a mount}" "$(krow run_size)" \
+		"$(krow fill_b)" "$(krow run_free)"
+	printf 'start with the run root full: exit code %s; /tmp %s kB of %s kB RAM\n' \
+		"$(krow start_rc)" "$(krow tmp_size)" "$(krow mem_total)"
 	sed -n 's/^NMB-L //p' <<<"$out"
 	b0=$(sed -n 's/^NMB-K tree_b //p' <<<"$out" | sed -n 1p)
 	b1=$(sed -n 's/^NMB-K tree_b //p' <<<"$out" | sed -n 2p)
 	echo "run root bytes $b0 -> $b1, entries $(sed -n 's/^NMB-K tree_n //p' <<<"$out" | tr '\n' ' ')"
+	if [[ "$mnt" != "tmpfs "* ]] || [[ ",${mnt#tmpfs }," != *",$RUN_SIZE_OPT,"* ]]; then
+		echo "the run root is not its own tmpfs of $RUN_SIZE_OPT"
+		bad=1
+	fi
+	{ [[ "$(krow fill_b)" =~ ^[0-9]+$ ]] && [ "$(krow fill_b)" -le "$RUN_MAX_B" ]; } ||
+		{ echo "the run root took $(krow fill_b) bytes (at most $RUN_MAX_B)"; bad=1; }
 	[ "$(krow run_free)" = 0 ] || { echo 'the run root was not full'; bad=1; }
 	{ [ -n "$b0" ] && [ "$b0" = "$b1" ]; } || { echo 'bytes were written with the run root full'; bad=1; }
+	[ "$(krow start_rc)" = 0 ] || { echo "start exited $(krow start_rc)"; bad=1; }
 	[ "$(krow full_pids)" -le 1 ] 2>/dev/null || { echo "nmbd processes: '$(krow full_pids)'"; bad=1; }
-	srows 1 | grep -q '^daemon: ' || { echo '--status gave no answer with the run root full'; bad=1; }
+	srows 1 | grep -qx 'daemon: degraded' || { echo '--status did not answer degraded with the run root full'; bad=1; }
+	srows 1 | grep -q '^errors: .*run_write_failed' || { echo 'no run_write_failed with the run root full'; bad=1; }
 	echo "with the root full: $(srows 1 | grep -E '^(daemon|reason|errors):' | tr '\n' ' ')"
 	echo "/tmp filled by $(krow tmp_filled_kb) kB under the running daemon, $(krow tmp_free_after) kB left"
 	status_ok 2 || bad=1
@@ -209,24 +237,71 @@ step_tmp_full() {
 	return "$bad"
 }
 
-# step_crashloop: a copy of the init script with a data limit of a few pages, CRASH_S seconds.
-step_crashloop() {
-	local bad=0 starts lines m0 m1 files
-	gs crashloop crash "$CRASH_S" || true
-	[ "$(krow crash_diff)" = 1 ] || { echo "the copy differs in $(krow crash_diff) lines (expected the limits line only)"; bad=1; }
+# loop_counts: starts (one ident nmbd[<ujail pid>] each) and lines of the NMB-L rows in out.
+loop_counts() {
 	starts=$(sed -n 's/^NMB-L .*nmbd\[\([0-9]*\)\].*/\1/p' <<<"$out" | sort -u | grep -c . || true)
 	lines=$(grep -c '^NMB-L ' <<<"$out" || true)
+}
+
+# mem_kept: MemAvailable after the loop at most CRASH_MEM_SLACK_KB below the figure before.
+mem_kept() {
+	local m0 m1
 	m0=$(krow mem0) m1=$(krow mem1)
+	echo "MemAvailable $m0 -> $m1 kB"
+	{ [[ "$m0" =~ ^[0-9]+$ ]] && [[ "$m1" =~ ^[0-9]+$ ]] && [ "$m1" -ge $((m0 - CRASH_MEM_SLACK_KB)) ]; } ||
+		{ echo "MemAvailable fell: $m0 -> $m1 kB"; return 1; }
+}
+
+# step_crashloop (RT-1043b4, B4-R9): SIGABRT to every new daemon for CRASH_S seconds. At most
+# CRASH_MAX_STARTS starts and CRASH_LINES_PER_START log lines per start; every line of nmbd is
+# one of its JSON lines or one of ujail's (none of the runtime's text); one crash_trace line for
+# each start after a crash; lastcrash.txt within CRASH_FILE_MAX bytes and starting with the
+# runtime's SIGABRT line; only the daemon's fixed names changed; MemAvailable not falling.
+step_crashloop() {
+	local bad=0 starts lines files stack traces last
+	gs crashloop abort "$CRASH_S" || true
+	loop_counts
+	traces=$(grep -c '^NMB-L .*nmbd\[[0-9]*\]: {.*"event":"crash_trace"' <<<"$out" || true)
+	stack=$(grep '^NMB-L .*nmbd\[[0-9]*\]: ' <<<"$out" | grep -vE 'nmbd\[[0-9]+\]: (\{.*\}|jail: .*)$' || true)
+	last=$(krow last_b)
+	files=$(sed -n 's/^NMB-W //p' <<<"$out" | grep -vxE "$CRASH_FILES_OK" || true)
+	printf 'abort loop %s s: %s aborts, %s starts seen in the log, %s log lines, %s crash_trace lines\n' \
+		"$CRASH_S" "$(krow aborts)" "$starts" "$lines" "$traces"
+	echo "lastcrash.txt: ${last:-none} bytes, first line '$(krow last_head)'"
+	grep '"event":"crash_trace"' <<<"$out" | sed -n '$s/^NMB-L //p'
+	[ "$starts" -ge 2 ] || { echo 'fewer than two starts: no crash was followed by a start'; bad=1; }
+	[ "$starts" -le "$CRASH_MAX_STARTS" ] || { echo "$starts starts (at most $CRASH_MAX_STARTS)"; bad=1; }
+	[ "$lines" -le $((CRASH_LINES_PER_START * (starts + 1))) ] || { echo "$lines log lines (at most $CRASH_LINES_PER_START per start)"; bad=1; }
+	[ -z "$stack" ] || { printf 'lines of nmbd that are neither its JSON nor ujail'"'"'s (the runtime'"'"'s text):\n%s\n' "$(head -5 <<<"$stack")"; bad=1; }
+	{ [ "$traces" -ge $((starts - 1)) ] && [ "$traces" -le "$starts" ]; } ||
+		{ echo "$traces crash_trace lines for $starts starts (one per start after a crash)"; bad=1; }
+	{ [[ "$last" =~ ^[0-9]+$ ]] && [ "$last" -gt 0 ] && [ "$last" -le "$CRASH_FILE_MAX" ]; } ||
+		{ echo "lastcrash.txt: '${last:-none}' bytes (1 to $CRASH_FILE_MAX)"; bad=1; }
+	[[ "$(krow last_head)" == SIGABRT* ]] || { echo 'lastcrash.txt does not start with the runtime'"'"'s SIGABRT line'; bad=1; }
+	[ -z "$files" ] || { printf 'files changed during the loop:\n%s\n' "$files"; bad=1; }
+	mem_kept || bad=1
+	[ "$(krow alive)" = yes ] || { echo 'the console did not answer'; bad=1; }
+	return "$bad"
+}
+
+# step_crashloop_early (B4-R10): the loop of brief RT-1043b section 9 as RT-1043b3 ran it, now
+# the residual: a copy of the init script with a data limit the Go runtime cannot start under,
+# CRASH_EARLY_S seconds. The runtime dies before nmbd's first statement, so its text still
+# reaches the log; the old bound of CRASH_EARLY_LINES_PER_START lines per start holds; no file
+# is written at all.
+step_crashloop_early() {
+	local bad=0 starts lines files
+	gs crashloop-early crash "$CRASH_EARLY_S" || true
+	[ "$(krow crash_diff)" = 1 ] || { echo "the copy differs in $(krow crash_diff) lines (expected the limits line only)"; bad=1; }
+	loop_counts
 	# rc.common's lock file of the copy's own start and stop (the same name every time; the writes
 	# control run has it too) and the guest half's own files are not the loop's
 	files=$(sed -n 's/^NMB-W //p' <<<"$out" | grep -vxE '/tmp/nmb-gs.*|/tmp/lock|/tmp/lock/procd_nmbdcrash\.lock' || true)
-	printf 'crash loop %s s: %s starts seen in the log, %s log lines, MemAvailable %s -> %s kB\n' \
-		"$CRASH_S" "$starts" "$lines" "$m0" "$m1"
+	printf 'early crash loop %s s: %s starts seen in the log, %s log lines\n' "$CRASH_EARLY_S" "$starts" "$lines"
 	[ "$starts" -ge 1 ] || { echo 'no start seen in the log: the loop cannot be counted'; bad=1; }
-	[ "$starts" -le "$CRASH_MAX_STARTS" ] || { echo "$starts starts (at most $CRASH_MAX_STARTS)"; bad=1; }
-	[ "$lines" -le $((CRASH_LINES_PER_START * (starts + 1))) ] || { echo "$lines log lines"; bad=1; }
-	{ [[ "$m0" =~ ^[0-9]+$ ]] && [[ "$m1" =~ ^[0-9]+$ ]] && [ "$m1" -ge $((m0 - CRASH_MEM_SLACK_KB)) ]; } ||
-		{ echo "MemAvailable fell: $m0 -> $m1 kB"; bad=1; }
+	[ "$starts" -le "$CRASH_EARLY_MAX_STARTS" ] || { echo "$starts starts (at most $CRASH_EARLY_MAX_STARTS)"; bad=1; }
+	[ "$lines" -le $((CRASH_EARLY_LINES_PER_START * (starts + 1))) ] || { echo "$lines log lines"; bad=1; }
+	mem_kept || bad=1
 	[ -z "$files" ] || { printf 'files changed during the loop:\n%s\n' "$files"; bad=1; }
 	[ "$(krow alive)" = yes ] || { echo 'the console did not answer'; bad=1; }
 	return "$bad"
@@ -327,6 +402,7 @@ daemon_steps() {
 	run_step system:etc-full step_etc_full || true
 	run_step system:tmp-full step_tmp_full || true
 	run_step system:crashloop step_crashloop || true
+	run_step system:crashloop-early step_crashloop_early || true
 	run_step system:ssh step_ssh || true
 	run_step system:boot-order step_boot_order || true
 	run_step system:log step_log || true

@@ -193,9 +193,11 @@ func TestTheBodyIsReachedThroughRunOnly(t *testing.T) {
 	}
 	// RT-1043b2: Status (the client behind --status, entered with the proof like Run; its own
 	// test is TestStatusIsReachedThroughTheProofOnly), its probe twin, and the three readers
-	// of the machine cmd/nmbd hands in, none of which is a way into either body.
+	// of the machine cmd/nmbd hands in, none of which is a way into either body. RT-1043b4:
+	// RedirectStderr, the descriptor move the body calls behind the proof (no way in either).
 	want := []string{"bootsrc.go NewBootSource", "clocksync.go ClockSynced", "memory.go ReadMemory", "probe.go RunUnfiltered",
-		"probe.go StatusUnfiltered", "routerd.go RefuseStart", "routerd.go Run", "signals.go Signals", "statuscli.go Status"}
+		"probe.go StatusUnfiltered", "routerd.go RefuseStart", "routerd.go Run", "signals.go Signals", "statuscli.go Status",
+		"stderrfd.go RedirectStderr"}
 	if !reflect.DeepEqual(exported, want) {
 		t.Errorf("exported functions of the package:\n  %v\nwant exactly (a new one is a new way in and needs review):\n  %v", exported, want)
 	}

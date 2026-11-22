@@ -152,6 +152,7 @@ func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 		Peers:       routerPeers(),
 		Build:       debug.ReadBuildInfo,
 		Memory:      routerd.ReadMemory,
+		Redirect:    routerd.RedirectStderr,
 	}
 }
 

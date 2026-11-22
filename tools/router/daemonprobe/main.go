@@ -108,6 +108,8 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
 		Peers:  routerd.PeerTable{uid: routerd.RootComponent},
 		Build:  debug.ReadBuildInfo,
 		Memory: routerd.ReadMemory,
+		// descriptor 2 moved onto the crash file, as nmbd does: its dup3 belongs in the trace
+		Redirect: routerd.RedirectStderr,
 	}
 	if !*status {
 		return runBody(state, deps)
