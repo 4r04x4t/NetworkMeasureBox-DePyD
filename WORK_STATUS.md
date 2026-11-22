@@ -721,3 +721,11 @@ Waiting: the rest of M, N, R, S, U, P.
   - B: a refused LAN device leaves the old include in place;
   - no board.json fixture.
 - C accepted as documented limits, each needing a deliberate owner config: a switch VLAN of the WAN port bridged in, an anonymous uplink interface bridged in, a duplicate br-lan device section, an odd board.json.
+
+### 2026-11-22 RT-1043b6 implemented (5e6ea88): no leak; independent check started
+- The heap after GC is flat in N status calls: mips 227,432 B at N=100 and 227,552 B at N=1,100; amd64 351,584 B and 351,696 B; HeapSys constant. A planted leak is caught.
+- The device's "110 kB a minute" is mostly the daemon loop's own allocation (about 91 kB a minute, collected) plus the first GC cycle.
+- Guest status-hour (60 calls in 60 min): RssAnon 1,080 kB at the start, 1,960 kB highest, flat at 1,660 kB over the last 23 minutes. It matches the device curve.
+- Fix in the shared internal/ipc: the frame reader is pooled, cutting allocation per call on mips from 10.3 kB to 6.1 kB, with an alloc-bound test. Because this is a shared-transport change, the checker is told to look hard at cross-connection data.
+- The guest system:fw failure is expected: the base 8c3c565 predates b5.
+- Possible later cuts in the loop's 91 kB a minute: the ReadMemory buffer, decodeRequest, re-marshalling.
