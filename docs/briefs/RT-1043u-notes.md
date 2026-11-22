@@ -515,7 +515,19 @@ the recipe's identity case checks that text (U-R34) and was not changed.
 
 ### Where each check ran
 
-RESULTS_PLACEHOLDER
+All on the PC (WSL2, 6.18 kernel), user namespace + chroot into a copy of the 22.03.7 rootfs, its MIPS
+busybox and uci through binfmt qemu-mips. No QEMU system guest, no device.
+
+| Command | Result |
+| :--- | :--- |
+| `tools/router/guard-selftest.sh --rootfs <rootfs>` (after the merge of int/2 `99b53fc`) | 15 hook cases, 41 guard cases, `guard-rc-link`, `boot-text`, 3 text plants, 9 case plants: 70 PASS, exit 0, 623 s |
+| `tools/router/hotplug-selftest.sh --rootfs <rootfs>` (merged tree) | data stick, first boot and uplink parts: 247 PASS; the Wi-Fi part failed in its three HUP cases, exit 1 after 3755 s. Cause: the run was started under `nohup`, which leaves SIGHUP ignored for every child, so the cases that send HUP saw nothing. The guard part did not run in that run (it comes after Wi-Fi) |
+| `tools/router/wifi-selftest.sh --rootfs <rootfs>` again, without `nohup` | 127 PASS, exit 0, 2716 s |
+| `tools/router/imagebuilder-selftest.sh <ipktool>` (merged tree, with the identity fix) | 125 PASS, exit 0, 416 s; `staged-root` and `plant-preinit-file-caught` among them |
+| `shellcheck -x --severity=style` (bash scripts), `shellcheck -s sh` (image scripts, case files) | no finding |
+
+**One whole `hotplug-selftest.sh` run with exit 0 on the merged tree did not happen**: its parts passed in two
+runs as above. The plants show each check fails without the code it protects (13 here, plus `preinit-file`).
 
 ### Only a device can show (nothing of it is claimed here)
 
@@ -527,10 +539,11 @@ order at boot, that the device is down at `add`, that netifd takes up a renamed 
 
 ### Open points
 
-1. **Merge with u2.** u2 adds `usr/sbin/nmb-wifi` (0755): `staged-root.want` and the mode line of
-   `staged_root_bad` must name it, and `stage_files` must set its mode; the boot text test checks
-   `usr/sbin` for `reboot`, `/etc/init.d/network`, `wget`, `nc`, `ping` (not `sleep`). Whoever merges second
-   adds the line.
+1. **Merged with u2** (int/2 `99b53fc`, merge `1c3b1f3`): the allow list and the mode check name
+   `usr/sbin/nmb-wifi` (0755) and `usr/libexec/nmb-wifi-state` (0644), `stage_files` sets both; the boot text
+   test leaves `usr/sbin` and `usr/libexec` out of the `sleep` rule (nmb-wifi's bounded wait) and checks them
+   for the rest. The recipe's identity case still asked for the hook's old line `set wireless.$radio.disabled`
+   and failed (`wifi-sta`) on int/2 itself; fixed in `cdf589b`.
 2. A `lanfix` that sits in an owner zone with `input REJECT` stays there besides `nmb_fix`; fw4 jumps by
    device in zone order, so the REJECT zone may still win for the LAN device. The guard does not take a
    network out of an owner's zone (the brief forbids changing the owner's sections); not walked in fw4.
