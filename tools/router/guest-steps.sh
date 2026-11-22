@@ -28,6 +28,10 @@ TMP_RESERVE_KB=8192
 # seconds a new daemon runs before the abort step sends SIGABRT: long past its start (the crash
 # file is on descriptor 2 within the first second)
 ABORT_AFTER_S=5
+# the abort step's memory reads (RT-1043b5): at most SETTLE_S seconds for nmbd and ujail to be
+# gone, then the best of MEM_READS reads one second apart
+SETTLE_S=30
+MEM_READS=5
 
 pids() {
 	for p in /proc/[0-9]*; do
@@ -71,6 +75,35 @@ wait_gone() {
 		n=$((n + 1))
 	done
 	echo "$n"
+}
+
+# settle S: waits until no process runs nmbd or ujail, at most S seconds; prints the seconds
+# waited, or "timeout" (RT-1043b5: a read 2 s after the stop saw a jail still going)
+settle() {
+	n=0
+	while [ "$n" -lt "$1" ]; do
+		busy=''
+		for p in /proc/[0-9]*; do
+			case "$(readlink "$p/exe" 2>/dev/null || :)" in "$EXE" | /sbin/ujail) busy=1 ;; esac
+		done
+		[ -n "$busy" ] || { echo "$n"; return 0; }
+		sleep 1
+		n=$((n + 1))
+	done
+	echo timeout
+}
+
+# mem_best N: the highest MemAvailable of N reads one second apart (memory the kernel frees a
+# moment after a process is gone is counted)
+mem_best() {
+	best=0 i=0
+	while [ "$i" -lt "$1" ]; do
+		m=$(mem_avail)
+		[ "$m" -le "$best" ] || best=$m
+		i=$((i + 1))
+		[ "$i" -ge "$1" ] || sleep 1
+	done
+	echo "$best"
 }
 
 # changed: every file changed since MARK outside /proc, /sys and /dev.
@@ -239,9 +272,10 @@ abort)
 	# new daemon gets it ABORT_AFTER_S seconds after it appeared, for $2 seconds.
 	"$INIT" stop || :
 	sleep 3
+	row mem0_wait "$(settle "$SETTLE_S")"
 	touch "$MARK"
 	l0=$(logread | wc -l)
-	row mem0 "$(mem_avail)"
+	row mem0 "$(mem_best "$MEM_READS")"
 	"$INIT" start || :
 	end=$(($(date +%s) + ${2:-300}))
 	last='' n=0
@@ -264,10 +298,12 @@ abort)
 		row last_b none
 	fi
 	"$INIT" stop || :
-	sleep 2
 	# after the stop, as mem0 was taken: with no daemon running (the first guest run of RT-1043b4
-	# took it with the last daemon alive, and its 5 MB counted as a loss)
-	row mem1 "$(mem_avail)"
+	# took it with the last daemon alive, and its 5 MB counted as a loss), once neither nmbd nor
+	# ujail is left (bounded), the best of MEM_READS reads (RT-1043b5: 2 s after the stop it read
+	# 1,048 kB low, and 10,560 kB a few seconds later)
+	row mem1_wait "$(settle "$SETTLE_S")"
+	row mem1 "$(mem_best "$MEM_READS")"
 	changed
 	row alive yes
 	;;

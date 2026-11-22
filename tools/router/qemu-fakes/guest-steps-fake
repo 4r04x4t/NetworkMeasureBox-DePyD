@@ -10,7 +10,7 @@
 #   crash-none crash-diff crash-mem crash-file crash-lines ssh-stopped ssh-sigstop boot-order
 #   boot-dropbear log-cut log-len hour-rc hour-leak hour-pid
 #   abort-stack abort-noline abort-big abort-head abort-many abort-one abort-file abort-mem
-#   abort-lines (RT-1043b4)
+#   abort-lines (RT-1043b4) abort-busy abort-busy0 (RT-1043b5: nmbd or ujail left at a memory read)
 set -euo pipefail
 mark=$1 step=$2 arg=${3:-}
 f=${FAKE_D:-}
@@ -120,11 +120,13 @@ tmpfull)
 abort)
 	# a start: ujail's exec line, the daemon's start lines, after a crash its crash_trace line;
 	# then ujail's exit line
+	row mem0_wait "$([ "$f" = abort-busy0 ] && echo timeout || echo 0)"
 	row mem0 40000
 	n=9
 	[ "$f" != abort-many ] || n=14
 	[ "$f" != abort-one ] || n=1
 	row aborts "$n"
+	row mem1_wait "$([ "$f" = abort-busy ] && echo timeout || echo 2)"
 	row mem1 "$([ "$f" = abort-mem ] && echo 30000 || echo 39900)"
 	for i in $(seq "$n"); do
 		p=$((3000 + 2 * i))

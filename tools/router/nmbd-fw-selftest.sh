@@ -25,6 +25,10 @@ readonly ROOTFS HERE
 readonly FILES="$HERE/files"
 readonly NFT="$FILES/etc/nmbd/fw4-ports.nft"
 readonly STOCK_WANT="$HERE/fw-nmbd-stock.want"
+readonly PORTS_STOCK_WANT="$HERE/fw-nmbd-ports-stock.want"
+readonly PORTS_IMAGE_WANT="$HERE/fw-nmbd-ports-image.want"
+# the rule file as reviewed (round 2, F1): a narrowed or widened rule is a change of this copy too
+readonly RULE_WANT="$HERE/fw4-ports.want"
 readonly RULE_MARK='comment "nmbd-ports: '
 # RT-1043u3's guard include (brief RT-1043u 4.7), as its nmb-ssh-guard writes it for br-lan
 readonly GUARD_PATH=/etc/nmb-guard/lan-ssh.nft
@@ -159,6 +163,30 @@ inlined "$O/image-nmbd.nft" "$T/image-rules.nft"
 out=$(render_rules "$T/image-rules.nft")
 [ -z "$out" ] && pass render-rules-image || fail render-rules-image "$out"
 
+# ports_is NAME PRINT WANT: the inlined print, every NMB port over TCP and UDP (fw-netns.sh
+# --ports), must give WANT; ports_plant NAME PRINT LINE...: it must not, and each LINE (a line of
+# the matrix found instead) must be in the difference
+ports_is() {
+	local rc=0
+	inlined "$2" "$T/$1.p.nft"
+	"$HERE/fw-netns.sh" --ports --want "$3" "$T/$1.p.nft" >"$T/$1.ports" 2>&1 || rc=$?
+	case "$rc" in
+	0) pass "ports-$1" ;;
+	1) fail "ports-$1" "not ${3##*/}: $(grep '^[<>]' "$T/$1.ports" | sed 's/ from [^:]*:/:/' | sort | uniq -c | tr -s ' ' | tr '\n' ';')" ;;
+	*) echo "fw-netns.sh --ports cannot run ($rc): $(cat "$T/$1.ports")" >&2; exit 2 ;;
+	esac
+}
+ports_plant() {
+	local name=$1 print=$2 rc=0 l miss=''
+	shift 2
+	"$HERE/fw-netns.sh" --ports --want "$PORTS_STOCK_WANT" "$print" >"$T/$name.ports" 2>&1 || rc=$?
+	for l in "$@"; do grep -qxF -- "> $l" "$T/$name.ports" || miss="$miss [$l]"; done
+	[ "$rc" -eq 1 ] && [ -z "$miss" ] && pass "plant-$name" || fail "plant-$name" "exit $rc; not seen:$miss"
+}
+
+# the rule file is the reviewed one
+cmp -s -- "$NFT" "$RULE_WANT" && pass rule-file-exact || fail rule-file-exact "$NFT is not ${RULE_WANT##*/}"
+
 # B5-R7..R9: enforced
 matrix_is stock-nmbd "$O/stock-nmbd.nft" "$STOCK_WANT"
 matrix_is image-nmbd "$O/image-nmbd.nft" "$UPLINK_MATRIX"
@@ -166,6 +194,17 @@ matrix_is image-guard-first "$O/image-guard-first.nft" "$UPLINK_MATRIX"
 matrix_is image-guard-last "$O/image-guard-last.nft" "$UPLINK_MATRIX"
 matrix_is stock-guard-first "$O/stock-guard-first.nft" "$STOCK_WANT"
 matrix_is stock-guard-last "$O/stock-guard-last.nft" "$STOCK_WANT"
+# every NMB port, TCP and UDP, from IPv4 and IPv6, in and across to the LAN side's addresses
+ports_is stock-nmbd "$O/stock-nmbd.nft" "$PORTS_STOCK_WANT"
+ports_is image-nmbd "$O/image-nmbd.nft" "$PORTS_IMAGE_WANT"
+# the checker's plant (round 2, F1): the rule narrowed to TCP 8080; UDP and the other TCP ports
+# must be seen open on the uplinks of the stock firewall
+inlined "$O/stock-nmbd.nft" "$T/narrow.nft"
+sed -i 's/meta l4proto { tcp, udp } th dport { 80, 5201, 8080, 8443 }/tcp dport 8080/' "$T/narrow.nft"
+if cmp -s "$T/narrow.nft" "$T/stock-nmbd.p.nft"; then fail plant-narrow 'the sed changed nothing'; else
+	ports_plant narrow "$T/narrow.nft" 'in wlan0 udp/5201 from public-v4: open' 'in mob0 tcp/80 from public-v6: open' \
+		'cross wlan0 to br-lan udp/8443 from public-v4: open' 'in wlan0 udp/80 from link-local-v6: open'
+fi
 # the plant: the stock print without the include; TCP 8080 must be seen open on wlan0 and mob0
 inlined "$O/stock-none.nft" "$T/plant.nft"
 prc=0

@@ -9,8 +9,8 @@
 # would name: br-lan in zone lan, eth0.2 in zone wan), /test/firewall.image (the first-boot result
 # of the image, uplink-first-boot.want), /test/guard.batch (RT-1043u3's include section).
 # Prints PASS or FAIL per case; the prints go to /test/out/<name>.nft; exit 1 when one failed.
-# shellcheck shell=sh disable=SC3040,SC2015,SC1090,SC1091 # busybox ash has pipefail; "check &&
-# pass || fail": pass is an echo; the sourced files are the ones under test
+# shellcheck shell=sh disable=SC3040,SC2015,SC1090,SC1091,SC2016 # busybox ash has pipefail; "check &&
+# pass || fail": pass is an echo; the sourced files are the ones under test; printf and sed texts are literal
 set -euo pipefail
 
 readonly SCRIPT=/test/95-nmbd-fw4
@@ -130,5 +130,27 @@ sh /test/prerm remove >/dev/null 2>&1 || p_rc=$?
 : >"$REC"
 sh /test/prerm remove >/dev/null 2>&1 || p_rc=$?
 [ "$p_rc" -eq 0 ] && [ ! -s "$REC" ] && pass prerm-again || fail prerm-again "rc $p_rc, reload: $(cat "$REC")"
+
+# B5-R10 (round 2, F2): with IPKG_INSTROOT set prerm calls no uci at all; a recording uci first on
+# PATH answers every call (get prints a value), and the offline root's functions.sh is a stub.
+# The plant (prerm with its IPKG_INSTROOT guard removed) must be seen calling it.
+mkdir -p /test/instroot/lib /test/ubin
+printf 'default_prerm() { :; }\n' >/test/instroot/lib/functions.sh
+printf '#!/bin/sh\necho "uci $*" >>/test/uci.rec\n[ "$2" != get ] || echo include\n' >/test/ubin/uci
+chmod 0755 /test/ubin/uci
+sed 's/^if \[ -z "\${IPKG_INSTROOT}" \] && /if /' /test/prerm >/test/prerm.noguard
+for v in prerm prerm.noguard; do
+	: >/test/uci.rec
+	p_rc=0
+	PATH="/test/ubin:$PATH" IPKG_INSTROOT=/test/instroot sh "/test/$v" remove >/dev/null 2>&1 || p_rc=$?
+	if [ "$v" = prerm ]; then
+		[ "$p_rc" -eq 0 ] && [ ! -s /test/uci.rec ] && pass prerm-instroot-no-uci ||
+			fail prerm-instroot-no-uci "rc $p_rc, uci calls: $(tr '\n' ';' </test/uci.rec)"
+	elif cmp -s /test/prerm /test/prerm.noguard; then
+		fail prerm-instroot-plant 'the plant changed nothing'
+	else
+		[ -s /test/uci.rec ] && pass prerm-instroot-plant-seen || fail prerm-instroot-plant-seen 'without the guard no uci call was recorded'
+	fi
+done
 
 exit "$failed"

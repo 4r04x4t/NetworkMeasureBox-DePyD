@@ -49,6 +49,9 @@ readonly TMP_ROOM_SLACK_KB=16
 # half's own files
 readonly CRASH_FILES_OK='/tmp/nmb-gs.*|/tmp/lock|/tmp/lock/procd_nmbd(crash)?\.lock|/tmp/nmb/nmbd(/(run\.json|starts\.json|ctl\.sock|crash\.txt|lastcrash\.txt))?'
 
+# the package's fw4 rule file (brief RT-1043b5): its one rule line is what system:fw looks for
+FW_RULE_FILE="$(dirname -- "${BASH_SOURCE[0]}")/files/etc/nmbd/fw4-ports.nft"
+readonly FW_RULE_FILE
 readonly HOUR_ROUNDS=12
 readonly HOUR_SLACK_KB=256
 readonly LOG_LEN=512
@@ -265,6 +268,15 @@ mem_kept() {
 		{ echo "MemAvailable fell: $m0 -> $m1 kB"; return 1; }
 }
 
+# settled ROW: the guest saw neither nmbd nor ujail left before it read MemAvailable (RT-1043b5:
+# the read 2 s after the stop came 1,048 kB low); the row is the seconds waited or "timeout"
+settled() {
+	local w
+	w=$(krow "$1")
+	echo "$1: ${w:-none} s until no nmbd or ujail was left"
+	[[ "$w" =~ ^[0-9]+$ ]] || { echo "$1: nmbd or ujail still running when MemAvailable was read"; return 1; }
+}
+
 # step_crashloop (RT-1043b4, B4-R9): SIGABRT to every new daemon for CRASH_S seconds. At most
 # CRASH_MAX_STARTS starts and CRASH_LINES_PER_START log lines per start; every line of nmbd is
 # one of its JSON lines or one of ujail's (none of the runtime's text); one crash_trace line for
@@ -292,6 +304,8 @@ step_crashloop() {
 		{ echo "lastcrash.txt: '${last:-none}' bytes (1 to $CRASH_FILE_MAX)"; bad=1; }
 	[[ "$(krow last_head)" == SIGABRT* ]] || { echo 'lastcrash.txt does not start with the runtime'"'"'s SIGABRT line'; bad=1; }
 	[ -z "$files" ] || { printf 'files changed during the loop:\n%s\n' "$files"; bad=1; }
+	settled mem0_wait || bad=1
+	settled mem1_wait || bad=1
 	mem_kept || bad=1
 	[ "$(krow alive)" = yes ] || { echo 'the console did not answer'; bad=1; }
 	return "$bad"
@@ -386,6 +400,38 @@ step_hour() {
 	return "$bad"
 }
 
+# fw_place: reads chain input as nft lists it (stdin) and prints "placed" when the rule line of
+# FW_RULE_FILE is in it exactly once, after the loopback accept and before the established accept
+# and every zone jump (fw4's chain-prepend place); else what is wrong
+fw_place() {
+	local rule
+	rule=$(grep -v '^[[:space:]]*#' -- "$FW_RULE_FILE" | grep .)
+	awk -v rule="$rule" '
+		{ line = $0; sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line) }
+		line == "iifname \"lo\" accept" || line ~ /^iifname "lo" accept comment / { lo = 1 }
+		line ~ /^ct state established,related accept/ { est = 1 }
+		line ~ / jump input_[a-z0-9_]+( |$)/ { jump = 1 }
+		line == rule { n++; if (!lo || est || jump) bad = 1 }
+		index(line, "nmbd-ports") && line != rule { other++ }
+		END {
+			if (n != 1) print "the rule is in chain input " n + 0 " times"
+			else if (bad) print "the rule is not between the loopback accept and the established accept"
+			else if (other) print "another line names nmbd-ports"
+			else print "placed"
+		}'
+}
+
+# fw_include (B5-R11): fw4 restart exits 0, and chain input of what it loaded holds the package's
+# rule at its place (fw_place)
+fw_include() {
+	local rc=0 placed
+	guest_out fw 'fw4 restart && nft list chain inet fw4 input' || rc=$?
+	[ "$rc" -eq 0 ] || { echo "fw4 restart or nft list ended with $rc"; return 1; }
+	placed=$(sed -n '/^table inet fw4 {$/,/^}$/p' <<<"$out" | fw_place)
+	echo "the package's rule in chain input: $placed"
+	[ "$placed" = placed ]
+}
+
 # daemon_steps: after system:procd, in the order the counters need (starts 1, then 8 after the kills).
 daemon_steps() {
 	local tree tree0 ok=0
@@ -395,10 +441,7 @@ daemon_steps() {
 	run_step system:limits limit_rows || true
 	run_step system:oom step_oom || true
 	# early, as in RT-1043c2's order. Every run before RT-1043b5 saw exit 1 with no output: the
-	# package had no fw4 include for the grep to find. Now its rule (comment nmbd-ports) must be in
-	# chain input of what fw4 loaded, on the guest's stock firewall (brief RT-1043b5, B5-R11)
-	# shellcheck disable=SC2317 # called through run_step
-	fw_include() { guest fw 'fw4 restart && nft list chain inet fw4 input | grep -q nmbd-ports'; }
+	# package had no fw4 include for the grep to find
 	run_step system:fw fw_include || true
 	run_step system:status step_status || true
 	tree_now

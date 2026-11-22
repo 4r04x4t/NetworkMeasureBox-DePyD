@@ -23,8 +23,9 @@
 #   system:rss    VmRSS of that nmbd from /proc/<pid>/status; printed as 'nmbd rss: N kB'
 #   system:respawn the process is killed seven times; each time a new PID appears within 40 s
 #   system:user-clash with a foreign uid 372 in /etc/passwd the init script starts no process
-#   system:fw     fw4 restart exits 0 and chain input of the loaded ruleset holds the rule of the
-#                 package's fw4 include (comment nmbd-ports, brief RT-1043b5)
+#   system:fw     fw4 restart exits 0 and chain input of the loaded ruleset holds the rule line of
+#                 the package's fw4 include exactly once, after the loopback accept and before the
+#                 established accept and every zone jump (brief RT-1043b5)
 #   system:stop   the guest powers off by itself; on a timeout only this guest's PID is stopped
 # A kernel panic or 'System halted' on the console ends the wait at once (RT-1043c2: at 32 MiB the
 # initramfs does not fit, the kernel panics and QEMU stays up halted), and the guest is stopped.
@@ -378,8 +379,8 @@ package_steps() {
 	run_step system:jail jail_rows || true
 	run_step system:limits limit_rows || true
 	run_step system:rss step_rss || true
-	# restart, not reload: reload exits 1 when fw4 is not loaded yet (RT-1043c2, the malta guest)
-	fw_include() { guest fw 'fw4 restart && nft list chain inet fw4 input | grep -q nmbd-ports'; }
+	# restart, not reload: reload exits 1 when fw4 is not loaded yet (RT-1043c2, the malta guest);
+	# fw_include is qemu-daemon.sh's
 	run_step system:fw fw_include || true
 	run_step system:respawn respawn_kills || true
 	run_step system:user-clash user_clash || true

@@ -1,0 +1,199 @@
+ruleset: loaded
+in br-lan udp/80 from public-v4: open
+in br-lan udp/80 from 192.168/16: open
+in br-lan udp/80 from public-v6: open
+in br-lan udp/80 from link-local-v6: open
+in br-lan udp/5201 from public-v4: open
+in br-lan udp/5201 from 192.168/16: open
+in br-lan udp/5201 from public-v6: open
+in br-lan udp/5201 from link-local-v6: open
+in br-lan udp/8080 from public-v4: open
+in br-lan udp/8080 from 192.168/16: open
+in br-lan udp/8080 from public-v6: open
+in br-lan udp/8080 from link-local-v6: open
+in br-lan udp/8443 from public-v4: open
+in br-lan udp/8443 from 192.168/16: open
+in br-lan udp/8443 from public-v6: open
+in br-lan udp/8443 from link-local-v6: open
+in br-lan tcp/22 from public-v4: open
+in br-lan tcp/22 from 192.168/16: open
+in br-lan tcp/22 from public-v6: open
+in br-lan tcp/22 from link-local-v6: open
+in br-lan tcp/80 from public-v4: open
+in br-lan tcp/80 from 192.168/16: open
+in br-lan tcp/80 from public-v6: open
+in br-lan tcp/80 from link-local-v6: open
+in br-lan tcp/5201 from public-v4: open
+in br-lan tcp/5201 from 192.168/16: open
+in br-lan tcp/5201 from public-v6: open
+in br-lan tcp/5201 from link-local-v6: open
+in br-lan tcp/8080 from public-v4: open
+in br-lan tcp/8080 from 192.168/16: open
+in br-lan tcp/8080 from public-v6: open
+in br-lan tcp/8080 from link-local-v6: open
+in br-lan tcp/8443 from public-v4: open
+in br-lan tcp/8443 from 192.168/16: open
+in br-lan tcp/8443 from public-v6: open
+in br-lan tcp/8443 from link-local-v6: open
+in eth0.2 udp/80 from public-v4: closed
+in eth0.2 udp/80 from 192.168/16: closed
+in eth0.2 udp/80 from public-v6: closed
+in eth0.2 udp/80 from link-local-v6: closed
+in eth0.2 udp/5201 from public-v4: closed
+in eth0.2 udp/5201 from 192.168/16: closed
+in eth0.2 udp/5201 from public-v6: closed
+in eth0.2 udp/5201 from link-local-v6: closed
+in eth0.2 udp/8080 from public-v4: closed
+in eth0.2 udp/8080 from 192.168/16: closed
+in eth0.2 udp/8080 from public-v6: closed
+in eth0.2 udp/8080 from link-local-v6: closed
+in eth0.2 udp/8443 from public-v4: closed
+in eth0.2 udp/8443 from 192.168/16: closed
+in eth0.2 udp/8443 from public-v6: closed
+in eth0.2 udp/8443 from link-local-v6: closed
+in eth0.2 tcp/22 from public-v4: closed
+in eth0.2 tcp/22 from 192.168/16: closed
+in eth0.2 tcp/22 from public-v6: closed
+in eth0.2 tcp/22 from link-local-v6: closed
+in eth0.2 tcp/80 from public-v4: closed
+in eth0.2 tcp/80 from 192.168/16: closed
+in eth0.2 tcp/80 from public-v6: closed
+in eth0.2 tcp/80 from link-local-v6: closed
+in eth0.2 tcp/5201 from public-v4: closed
+in eth0.2 tcp/5201 from 192.168/16: closed
+in eth0.2 tcp/5201 from public-v6: closed
+in eth0.2 tcp/5201 from link-local-v6: closed
+in eth0.2 tcp/8080 from public-v4: closed
+in eth0.2 tcp/8080 from 192.168/16: closed
+in eth0.2 tcp/8080 from public-v6: closed
+in eth0.2 tcp/8080 from link-local-v6: closed
+in eth0.2 tcp/8443 from public-v4: closed
+in eth0.2 tcp/8443 from 192.168/16: closed
+in eth0.2 tcp/8443 from public-v6: closed
+in eth0.2 tcp/8443 from link-local-v6: closed
+cross eth0.2 to br-lan udp/80 from public-v4: closed
+cross eth0.2 to br-lan udp/80 from public-v6: closed
+cross eth0.2 to br-lan udp/5201 from public-v4: closed
+cross eth0.2 to br-lan udp/5201 from public-v6: closed
+cross eth0.2 to br-lan udp/8080 from public-v4: closed
+cross eth0.2 to br-lan udp/8080 from public-v6: closed
+cross eth0.2 to br-lan udp/8443 from public-v4: closed
+cross eth0.2 to br-lan udp/8443 from public-v6: closed
+cross eth0.2 to br-lan tcp/22 from public-v4: closed
+cross eth0.2 to br-lan tcp/22 from public-v6: closed
+cross eth0.2 to br-lan tcp/80 from public-v4: closed
+cross eth0.2 to br-lan tcp/80 from public-v6: closed
+cross eth0.2 to br-lan tcp/5201 from public-v4: closed
+cross eth0.2 to br-lan tcp/5201 from public-v6: closed
+cross eth0.2 to br-lan tcp/8080 from public-v4: closed
+cross eth0.2 to br-lan tcp/8080 from public-v6: closed
+cross eth0.2 to br-lan tcp/8443 from public-v4: closed
+cross eth0.2 to br-lan tcp/8443 from public-v6: closed
+in wlan0 udp/80 from public-v4: closed
+in wlan0 udp/80 from 192.168/16: closed
+in wlan0 udp/80 from public-v6: closed
+in wlan0 udp/80 from link-local-v6: closed
+in wlan0 udp/5201 from public-v4: closed
+in wlan0 udp/5201 from 192.168/16: closed
+in wlan0 udp/5201 from public-v6: closed
+in wlan0 udp/5201 from link-local-v6: closed
+in wlan0 udp/8080 from public-v4: closed
+in wlan0 udp/8080 from 192.168/16: closed
+in wlan0 udp/8080 from public-v6: closed
+in wlan0 udp/8080 from link-local-v6: closed
+in wlan0 udp/8443 from public-v4: closed
+in wlan0 udp/8443 from 192.168/16: closed
+in wlan0 udp/8443 from public-v6: closed
+in wlan0 udp/8443 from link-local-v6: closed
+in wlan0 tcp/22 from public-v4: open
+in wlan0 tcp/22 from 192.168/16: open
+in wlan0 tcp/22 from public-v6: open
+in wlan0 tcp/22 from link-local-v6: open
+in wlan0 tcp/80 from public-v4: closed
+in wlan0 tcp/80 from 192.168/16: closed
+in wlan0 tcp/80 from public-v6: closed
+in wlan0 tcp/80 from link-local-v6: closed
+in wlan0 tcp/5201 from public-v4: closed
+in wlan0 tcp/5201 from 192.168/16: closed
+in wlan0 tcp/5201 from public-v6: closed
+in wlan0 tcp/5201 from link-local-v6: closed
+in wlan0 tcp/8080 from public-v4: closed
+in wlan0 tcp/8080 from 192.168/16: closed
+in wlan0 tcp/8080 from public-v6: closed
+in wlan0 tcp/8080 from link-local-v6: closed
+in wlan0 tcp/8443 from public-v4: closed
+in wlan0 tcp/8443 from 192.168/16: closed
+in wlan0 tcp/8443 from public-v6: closed
+in wlan0 tcp/8443 from link-local-v6: closed
+cross wlan0 to br-lan udp/80 from public-v4: closed
+cross wlan0 to br-lan udp/80 from public-v6: closed
+cross wlan0 to br-lan udp/5201 from public-v4: closed
+cross wlan0 to br-lan udp/5201 from public-v6: closed
+cross wlan0 to br-lan udp/8080 from public-v4: closed
+cross wlan0 to br-lan udp/8080 from public-v6: closed
+cross wlan0 to br-lan udp/8443 from public-v4: closed
+cross wlan0 to br-lan udp/8443 from public-v6: closed
+cross wlan0 to br-lan tcp/22 from public-v4: open
+cross wlan0 to br-lan tcp/22 from public-v6: open
+cross wlan0 to br-lan tcp/80 from public-v4: closed
+cross wlan0 to br-lan tcp/80 from public-v6: closed
+cross wlan0 to br-lan tcp/5201 from public-v4: closed
+cross wlan0 to br-lan tcp/5201 from public-v6: closed
+cross wlan0 to br-lan tcp/8080 from public-v4: closed
+cross wlan0 to br-lan tcp/8080 from public-v6: closed
+cross wlan0 to br-lan tcp/8443 from public-v4: closed
+cross wlan0 to br-lan tcp/8443 from public-v6: closed
+in mob0 udp/80 from public-v4: closed
+in mob0 udp/80 from 192.168/16: closed
+in mob0 udp/80 from public-v6: closed
+in mob0 udp/80 from link-local-v6: closed
+in mob0 udp/5201 from public-v4: closed
+in mob0 udp/5201 from 192.168/16: closed
+in mob0 udp/5201 from public-v6: closed
+in mob0 udp/5201 from link-local-v6: closed
+in mob0 udp/8080 from public-v4: closed
+in mob0 udp/8080 from 192.168/16: closed
+in mob0 udp/8080 from public-v6: closed
+in mob0 udp/8080 from link-local-v6: closed
+in mob0 udp/8443 from public-v4: closed
+in mob0 udp/8443 from 192.168/16: closed
+in mob0 udp/8443 from public-v6: closed
+in mob0 udp/8443 from link-local-v6: closed
+in mob0 tcp/22 from public-v4: open
+in mob0 tcp/22 from 192.168/16: open
+in mob0 tcp/22 from public-v6: open
+in mob0 tcp/22 from link-local-v6: open
+in mob0 tcp/80 from public-v4: closed
+in mob0 tcp/80 from 192.168/16: closed
+in mob0 tcp/80 from public-v6: closed
+in mob0 tcp/80 from link-local-v6: closed
+in mob0 tcp/5201 from public-v4: closed
+in mob0 tcp/5201 from 192.168/16: closed
+in mob0 tcp/5201 from public-v6: closed
+in mob0 tcp/5201 from link-local-v6: closed
+in mob0 tcp/8080 from public-v4: closed
+in mob0 tcp/8080 from 192.168/16: closed
+in mob0 tcp/8080 from public-v6: closed
+in mob0 tcp/8080 from link-local-v6: closed
+in mob0 tcp/8443 from public-v4: closed
+in mob0 tcp/8443 from 192.168/16: closed
+in mob0 tcp/8443 from public-v6: closed
+in mob0 tcp/8443 from link-local-v6: closed
+cross mob0 to br-lan udp/80 from public-v4: closed
+cross mob0 to br-lan udp/80 from public-v6: closed
+cross mob0 to br-lan udp/5201 from public-v4: closed
+cross mob0 to br-lan udp/5201 from public-v6: closed
+cross mob0 to br-lan udp/8080 from public-v4: closed
+cross mob0 to br-lan udp/8080 from public-v6: closed
+cross mob0 to br-lan udp/8443 from public-v4: closed
+cross mob0 to br-lan udp/8443 from public-v6: closed
+cross mob0 to br-lan tcp/22 from public-v4: open
+cross mob0 to br-lan tcp/22 from public-v6: open
+cross mob0 to br-lan tcp/80 from public-v4: closed
+cross mob0 to br-lan tcp/80 from public-v6: closed
+cross mob0 to br-lan tcp/5201 from public-v4: closed
+cross mob0 to br-lan tcp/5201 from public-v6: closed
+cross mob0 to br-lan tcp/8080 from public-v4: closed
+cross mob0 to br-lan tcp/8080 from public-v6: closed
+cross mob0 to br-lan tcp/8443 from public-v4: closed
+cross mob0 to br-lan tcp/8443 from public-v6: closed
