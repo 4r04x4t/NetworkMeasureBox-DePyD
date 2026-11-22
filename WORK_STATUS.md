@@ -469,3 +469,10 @@ Waiting: the rest of M, N, R, S, U, P.
 - F4: disabled='true' not treated as off.
 - F5: the iface type check and a missing rule file are untested.
 - Micro-round 2 sent to the u2 implementer.
+
+### 2026-11-22 int/2 gate on ade8157: exit 1, main not moved
+- FuzzScrub and the scan are green now (C-04b-1).
+- Red:
+  - analyse shellcheck and scriptrules on b3's scripts (guest-steps.sh, qemu-daemon.sh, qemu-selftest.sh SC2016): a b3 lint round was started;
+  - test:N and test:N-box, TestStatusPathWithTwoRealUsers, "the run root stays in use" after 60 s; it now fails 2 of 2: package FIX-statususers started (root cause first);
+  - selftest:clean, likely a follow-on.
