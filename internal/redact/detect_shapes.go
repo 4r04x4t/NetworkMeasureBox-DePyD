@@ -14,7 +14,9 @@ const (
 
 // findBlocks finds PEM private key blocks and OpenVPN static key blocks: the span runs from the
 // BEGIN line to the matching END line, or to the region's end (open: discard mode continues).
-func findBlocks(spans []span, r []byte) []span {
+// The lines are found in the view r; the END line's label is compared in the text itself, as
+// skipDiscard compares it on a later line (two different markers are the same bytes in the view).
+func findBlocks(spans []span, text, r []byte) []span {
 	for from := 0; ; {
 		i := bytes.Index(r[from:], []byte(pemBeginPrefix))
 		if i < 0 {
@@ -27,8 +29,8 @@ func findBlocks(spans []span, r []byte) []span {
 			continue
 		}
 		after := from + len(label) + len(pemDashes)
-		s := span{start: i, kind: KindSecret, rep: repDiscard, label: label}
-		if end := pemEnd(r[after:], label); end >= 0 {
+		s := span{start: i, kind: KindSecret, rep: repDiscard, labelStart: from, labelEnd: from + len(label)}
+		if end := pemEnd(text[after:], text[from:from+len(label)]); end >= 0 {
 			s.end = after + end
 		} else {
 			s.end, s.open = len(r), true

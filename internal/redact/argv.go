@@ -11,7 +11,7 @@ func (s *Scrubber) CheckArgv(tool platform.ToolID, argv []string) error {
 	e := stream{s: s, profile: ProfileLLM, spans: sc.spans, macs: &sc.macs}
 	for i, a := range argv {
 		sc.in, _ = sanitize(sc.in[:0], []byte(a), true)
-		e.find(sc.in, true)
+		e.find(sc.in, true, nil)
 		if reason := s.argvHit(tool, e.spans); reason != "" {
 			sc.spans = e.spans[:0]
 			return &Error{Code: CodeArgvSecret, Reason: reason, Tool: tool, Index: i}

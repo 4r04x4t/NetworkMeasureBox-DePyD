@@ -1,6 +1,7 @@
 package redact_test
 
 import (
+	"flag"
 	"strings"
 	"testing"
 	"time"
@@ -91,13 +92,30 @@ func TestRepeatedPatternsLinear(t *testing.T) {
 	s := build(t, redact.ProfileLog, nil)
 	base := timeScrub(s, strings.Repeat("abcdefg", size/7))
 	for _, p := range []string{"?token=", "token=", "password:"} {
-		small := timeScrub(s, strings.Repeat(p, size/8/len(p)))
-		d := timeScrub(s, strings.Repeat(p, size/len(p)))
+		small := bestScrub(s, strings.Repeat(p, size/8/len(p)))
+		d := bestScrub(s, strings.Repeat(p, size/len(p)))
 		t.Logf("%q: 44 KiB %v, 5.5 KiB %v, harmless 44 KiB %v", p, d, small, base)
-		if d > 16*small+5*time.Millisecond {
+		// Eight times the input: 8 if linear, 64 if quadratic. Best of three each, and the
+		// bound far from both, so a loaded machine does not fail it (fourth check, m3).
+		if d > 32*small+5*time.Millisecond {
 			t.Errorf("%q: %v against %v for an eighth of the input", p, d, small)
 		}
 	}
+}
+
+// bestScrub is the shortest of three timeScrub of 300 ms each: load on the machine only ever
+// adds time.
+func bestScrub(s *redact.Scrubber, in string) time.Duration {
+	if f := flag.Lookup("test.benchtime"); f != nil {
+		old := f.Value.String()
+		_ = f.Value.Set("300ms")
+		defer func() { _ = f.Value.Set(old) }()
+	}
+	best := timeScrub(s, in)
+	for range 2 {
+		best = min(best, timeScrub(s, in))
+	}
+	return best
 }
 
 // timeScrub is the time of one Scrub of in, measured by testing.Benchmark: the test bed's clock
