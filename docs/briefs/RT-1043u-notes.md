@@ -447,3 +447,11 @@ Not run: the guest, a device, `gate.sh`, `build.sh`, the recipe self-test.
 | F3 | `interrupted` decides by `put_phase`, set as each step returns (`batch`, `commit`, `stored`); only a signal that came while `uci commit` ran is told by the waiting changes | `interrupted-before-commit` and `interrupted-after-commit` each with TERM, INT and HUP; new `interrupted-during-commit` (the uci stub sends the signal during the commit, which is then done: the "stored" line). Plant `no-trap` fails all three |
 | F4 | netifd reads `disabled` through libuci's `uci_to_blob`. Its bool rule (`blob.c`, `uci_attr_to_blob`, github.com/openwrt/uci master, read 2026-11-22; the 22.03.7 rootfs's `libuci.so` holds the strings `true` and `false` and no `yes`/`on`): `1` and `true` are true, `0` and `false` false, any other word is dropped, so the option counts as missing (on). `nmb-wifi-state` now takes `'1'` and `'true'` as off. (The shell's `get_bool` of `/lib/functions.sh` also takes `on`/`yes`/`enabled`, but netifd does not use it for this option.) | `hook-follow-rule` fixtures `station-true`, `radio-true` (off), `station-yes`, `radio-on-word` (on); plants `lib-true-not-off`, `lib-yes-is-off` |
 | F5 | (cases only) | `status-reads-flash`: a section `nmb_uplink` of type `wifi-device` gives `radio: off` (plant `lib-type-not-checked`; the hook cannot show it, it writes a new station then); uplink case `runs-once-marker-rule-file-missing`: 91 without `/usr/libexec/nmb-wifi-state` switches wpad off over kept credentials (plant `wpad-open-without-rules`) |
+
+Runs of round 2: `hotplug-selftest.sh --rootfs ...` (at 1d5fc9b) exit 1 only because the plant `lib-yes-is-off`
+was a broken sed (`\&`): its uplink part passed whole (`runs-once-marker-rule-file-missing`,
+`plant-wpad-open-without-rules`, `plant-ssh-port-range` with 15 kinds in three chains), and every Wi-Fi case
+and every other plant passed (292 PASS lines). After the sed fix (38a347d), `wifi-selftest.sh --rootfs ...`
+alone: exit 0, 127 PASS (42 plants). `shellcheck -x --severity=style`: no finding. The uplink part cannot
+run without the hotplug runner (it uses the copy that the first-boot part prepares), so it was not run again
+after 38a347d; nothing it runs changed in that commit.
