@@ -14,6 +14,14 @@ up to its GC goal between collections: at GOGC 50 the runtime's **minimum** heap
 are allocated; pages once touched stay resident until the scavenger returns them. On the device that showed
 as 728 -> 1,896 kB, then down to 1,416 kB at minute 10 (a GC and the scavenger).
 
+The guest hour (section 6) shows the same curve as the device and then a plateau: RssAnon 1,080 kB at minute 1,
+1,960 kB at minute 9, 1,496 kB at minute 10, then 1,588-1,660 kB from minute 21 to 60 (1,660 kB flat for the last
+23 minutes), every call answered, one PID. The record's `go_heap_kb` shows why: it rises 257 -> 742 kB in the
+first 5 minutes (the first cycle after the start, whose goal was set by the start's larger heap), then falls to
+109 kB and from there swings between 107-137 kB (after a GC) and 225-247 kB (before one), a GC about every 2
+minutes (the runtime's forced GC) at the measured allocation rate. In steady state the heap never comes near the
+2 MiB floor; the ramp of the first 10 minutes is pages touched by the first cycle, returned by the scavenger.
+
 The "about 110 kB per call" is about 110 kB **per minute**, and most of it is not the call: the daemon's own
 loop allocates **7.6 kB per tick on mips** (9.4 kB on amd64), i.e. about **91 kB a minute** with no client at
 all (profile: `ReadMemory`'s 8 KiB+1 read buffer for `/proc/self/status` at every publish, `strictjson.Check`
@@ -129,4 +137,25 @@ shour-burst (+3 MB once), shour-none (a missing figure), plus the two usage refu
 
 ## 6. What ran
 
-See section 7 (filled in at the end of the round).
+| What | Where | Result |
+| :--- | :--- | :--- |
+| `go test -p 1 ./...` (GOMAXPROCS 2, nice) | amd64 | exit 0 (at `a85783f`'s tree) |
+| `TestStatusCall*` alone, before and after the fix | amd64; mips under qemu-mips-static | figures of sections 2 and 3; the bound fails before the fix on both |
+| the whole `internal/routerd` and `internal/ipc` test binaries | mips under qemu-mips-static | exit 0 (after `632c007`) |
+| `go vet` | linux amd64, arm64, arm v7, mips and mipsle softfloat; mips with `-tags router` | exit 0 |
+| `tools/analyse.sh` | amd64 | gofmt, vet, staticcheck, gosec, gocyclo, hermeticcheck, shellcheck, nosec, gosecvet-module ok. Failed as on the base `8c3c565` (checked by stash): cleancode (`uplink-cases.sh` 524 and `wifi-cases.sh` 1,025 lines; `qemu-selftest.sh` kept at 500), scriptrules (`uplink-selftest.sh`, `wifi-fakes.sh`, `wifi-hook.sh`), govulncheck (no vulnerabilities in the source; "no binaries in dist/") |
+| `tools/scan.sh tree` | amd64 | 4 hits, all in `tools/router/wifi-cases.sh`, the same 4 on the base |
+| `tools/router/qemu-selftest.sh` | amd64 | 210 cases passed (at `a85783f`) |
+| `tools/router/build.sh --no-test` | amd64 | 11 of 12 steps ok; `router:recipe` failed (`imagebuilder-selftest`: `FAIL identity: wifi-sta`; no file of that recipe is touched here, not looked into further). Stripped 4,194,495 B (as b4), xz 1,052,084 B |
+| guest run: `qemu-system.sh --daemon-steps --status-hour --ram 64 --timeout 4000`, malta/be 22.03.7 initramfs (`47a80b28...ac33b7`), under `~/nmb-work/qemu.lock`, nice; load 2.57 at the start | malta guest | `system:status-hour` ok; all other steps ok but `system:fw` (FAILED as in the b3 hour run, not looked into); exit 1 for fw only. Output `~/nmb-work/RT-1043b6/guest1-shour.out`, console `~/nmb-work/RT-1043b6/guest1-shour.console.log` |
+
+Guest `system:status-hour` (package at `632c007`): 60 calls, all exit 0, PID 1157 throughout. RssAnon first 1,080 kB,
+highest 1,960 kB (minute 9; rule <= 3,384), highest of rounds 21-40 1,660 kB, of rounds 41-60 1,660 kB (rule <= 1,916).
+VmRSS 5,064 -> 5,644 kB, VmHWM 5,980 kB (the device: 5,996 kB).
+
+## 7. Open
+
+- Nothing ran on the router itself; the guest has 64 MiB (as every earlier daemon guest run), the device 32.
+- The loop's own 91 kB a minute (section 3, proposals): not changed here.
+- `router:recipe` and `system:fw` failures seen in this round are outside this package and were not chased.
+- Not verified by an independent verifier (`nmb-native-verify`).
