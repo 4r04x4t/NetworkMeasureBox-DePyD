@@ -736,3 +736,11 @@ Waiting: the rest of M, N, R, S, U, P.
 - Also double-put and early-put are caught only by routerd, not by ipc alone.
 - m1: the 64 KiB pool cap is too big.
 - m2: the guest status-hour rules are coarse (a leak under 12.8 kB per call passes); the unit test is the leak proof.
+
+### 2026-11-22 RT-1043u3 round 5 done (7e8efd3); final narrow recheck started
+- A: lanfix no longer depends on a readable firewall.
+- B: a refused LAN device removes the guard's include.
+- A board.json fixture, with a plant per jsonfilter path.
+- C written into brief 4.7.
+- Boot text: until, for-seq and mtd forms caught.
+- guard-selftest exit 0 (197 PASS); analyse and scan ok.
