@@ -32,3 +32,24 @@ to the release's `sha256sums`), `qemu-system.sh --daemon-steps --ram 64`, one gu
 | B5-R9 | `netns-{image,stock}-guard-{first,last}`: the same matrices whatever the order of `nmb_lanssh` |
 | B5-R10 | `prerm-upgrade`, `prerm-live`, `prerm-again`; `router:user` `prerm_guard` (offline root) |
 | B5-R11 | malta guest `system:fw` (section 3); qemu-selftest `system-fw-step`, `system-fw-failure-seen`, `system-fw-include-missing-seen`, `system-fw-not-loaded-at-boot` |
+
+## 3. What ran (2026-11-22, at `684341b`, package files equal to the guest's .ipk)
+
+| Command | Result |
+| :--- | :--- |
+| `tools/router/nmbd-fw-selftest.sh --rootfs ~/nmb-work/RT-1043a/rootfs` | exit 0, 31 PASS (284 s inside `build.sh`) |
+| `tools/router/build.sh --no-test --rootfs ...` | exit 0, all 20 steps (hotplug 3,900 s, nmbd-fw 284 s); stripped 4,194,495 B, xz 1,051,248 B (binary unchanged: no Go change) |
+| `tools/router/build.sh --no-test` (before the cherry-pick) | exit 1: `router:docs` (a wording of this brief, fixed) and `router:recipe` `identity: wifi-sta`; the latter fails the same on a clean worktree of `8c3c565`, fixed by `cdf589b` |
+| `tools/router/qemu-selftest.sh` | exit 0, 202 cases |
+| malta guest `--daemon-steps --ram 64` (load 0.2 at start, 1.6 at the end) | exit 1. **`system:fw` ok**: `fw4 restart && nft list chain inet fw4 input \| grep -q nmbd-ports` gave `NMB-RC-fw-0` on the stock malta firewall after `system:place`. Every other step ok but `system:crashloop`: MemAvailable 10,616 -> 9,568 kB at its end (slack 512 kB); the next step read 10,560 kB a few seconds later (-56 kB), so the low figure was taken before the memory came back (RT-1043b4's rule, b4 notes 2 saw the same kind; not touched here, no rerun: the host was not loaded and the clock did not skew) |
+| `tools/analyse.sh` | exit 1: cleancode (`uplink-cases.sh` 524 lines, `wifi-cases.sh` 1,025 lines) and scriptrules (`uplink-selftest.sh`, `wifi-fakes.sh`, `wifi-hook.sh` without the strict-mode line): all RT-1043u2 files of int/2, none touched here, fixed on `pkg/RT-1043u3` (`a21c452`); every other step ok |
+| `tools/scan.sh tree` | exit 1: 4 MAC-looking literals in `wifi-cases.sh` (RT-1043u2's, fixed on `pkg/RT-1043u3`); none in a file of this package |
+
+## 4. Open
+
+- The port list is the defaults; a configured port is not followed (RT-1043e). A tunnel interface (N-18) will
+  need its own allowance. A LAN bridge not named `br-lan` closes NMB's ports on the cable too (fails closed).
+- The netns matrix probes TCP 8080 only (fw-netns.sh's ports); 80, 5201, 8443 and UDP are covered by the same
+  rule line, checked by text (`placed-*`), not by a connection.
+- Enforcement in the guest itself (a connection to the guest) is not tried: the guest has no network.
+- `system:crashloop`'s MemAvailable rule reads too early (above); for RT-1043b4's owner.
