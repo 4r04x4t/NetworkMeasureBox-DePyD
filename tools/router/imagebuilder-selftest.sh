@@ -186,7 +186,7 @@ identity_checks() {
 	[ "$(stat -c %a "$s/etc/shadow")" = 600 ] || bad+=' shadow-mode'
 	[ "$(stat -c %a "$s/mnt/nmb-data")" = 755 ] || bad+=' mount-point'
 	/usr/bin/grep -qx "set wireless.nmb_uplink.mode='sta'" "$s/etc/hotplug.d/ieee80211/20-nmb-wifi-sta" &&
-		/usr/bin/grep -qx "set wireless.\$radio.disabled='1'" "$s/etc/hotplug.d/ieee80211/20-nmb-wifi-sta" &&
+		/usr/bin/grep -qxF "	nmb_b=\"\${nmb_b}set wireless.\$nmb_radio.disabled='1'" "$s/etc/hotplug.d/ieee80211/20-nmb-wifi-sta" &&
 		! /usr/bin/grep -qE "\.(ssid|key)=" "$s/etc/hotplug.d/ieee80211/20-nmb-wifi-sta" || bad+=' wifi-sta'
 	for f in openwrt_release os-release; do
 		[ ! -e "$s/etc/$f" ] || bad+=" $f-shipped"
