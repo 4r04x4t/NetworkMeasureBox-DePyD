@@ -494,3 +494,13 @@ Waiting: the rest of M, N, R, S, U, P.
 - shellcheck and scriptrules ok on int/2.
 - No separate verifier for this lint fix: the full guest run is the evidence (orchestrator's call).
 - Gate log: scratchpad gate-int2-e9097d6.log.
+
+### 2026-11-22 Owner decisions (AskUserQuestion)
+1. Full /tmp: guard it. nmbd caps its own writes under /tmp/nmb.
+2. Crash loop: fewer lines. One short line per crash; the full trace, if kept, goes to one small bounded file in RAM.
+   - Package RT-1043b4 covers 1 and 2; implementer started on int/2 e9097d6.
+3. History commit 6fe0210: rewrite before the first push. To do at a quiet point (no gate or agent writing), with a full bundle backup first. All branches and worktrees then rebase.
+
+### 2026-11-22 RT-1043u2 narrow recheck: PASS (fc1c098)
+- F1 to F5 are fixed and all plants are caught; hotplug-selftest exit 0 (293 PASS).
+- u1 and u2 merge into int/2 after the running gate on e9097d6 ends. The recipe allow and mode lists for nmb-wifi-state (0644) and nmb-wifi (0755) get their own change.
