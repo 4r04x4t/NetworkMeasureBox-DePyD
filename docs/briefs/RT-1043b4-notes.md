@@ -75,3 +75,29 @@ Exit code 1, **only `system:fw`** failed (known). Every other step ok, among the
 - Proposed CHANGELOG line: "RT-1043b4: nmbd's run folder is its own 64 KiB tmpfs and fsize 16 KiB; a crash
   of the running daemon is one `crash_trace` line, the trace in RAM in /tmp/nmb/nmbd/lastcrash.txt (QEMU
   only, not run on the router)."
+
+## 6. Round 2 (independent check of `d1a9ae9`: 1 major, 5 minors), commit `75e24c2`
+
+| # | Finding | Fix | Shown by |
+| :--- | :--- | :--- | :--- |
+| 1 (major) | nothing pinned "mount only after the root's checks" for an existing root | `user:init`: the planted symlink, the root fixtures (`rootlink`, `rootowner`, `rootfile`) and the symlink-after-mkdir case fail when a `mount` was recorded; `init_symlink_refused` moved to `qemu-user-mounts.sh` | plant `[ ! -e "$RUNROOT" ] \|\| runroot_capped \|\| return 1` before the root's `folder_ready`: real rootfs `user:init` FAILED (4 cases name the mount), the real script ok; self-test case `user-init-mount-first-fails` |
+| 2 | `crash_trace` named lastcrash.txt when the copy failed | text and `values.file` say `crash.txt` then; the older lastcrash.txt is removed before the copy (room for one trace, not two); while the folder stays full the line comes once per start, as `run_write_failed` does | `TestFullFolderKeepsTheTrace`, `TestCrashTraceOneLine` (fail with the text check reverted) |
+| 3 | a stale `.lastcrash.txt.*.tmp` blocked the next copy | `Sweep` runs before the crash file is handled (moved out of `count`) | `TestStaleCopySweptBeforeTheCopy` (a folder full while the stale file exists; fails without the sweep) |
+| 4 | stacked mounts | the last table line decides (it did: awk keeps the last); fixtures `under` (refused) and `over` (accepted) | `user:init` |
+| 5 | `d.Stderr = dm.stderr` untested | `TestEarlyEndLinesGoToTheKeptStderr`: panic before the logger and scrubber refusal after the redirect go to the kept stderr | fails with the line deleted |
+| 6 | tmp-full could fill /tmp without its mount; "/tmp keeps its room" unasserted | the guest half stops before the fill when the run root's top mount is not a tmpfs; `/tmp` free before/after the fill, at most 16 kB less | fakes `tmp-nomount`, `tmp-room` |
+
+Round 2 runs (commit `75e24c2`): `go test -p 1 ./...` exit 0; analyse gofmt, vet, gocyclo, cleancode,
+shellcheck, scriptrules ok, hermeticcheck only the known `internal/statefile/folder_test.go` bareskip;
+real-rootfs `qemu-user.sh` user:init exit 0 (all mount cases incl. `under`/`over`), the same with the
+mount-first plant exit 1; `qemu-selftest.sh` 201 cases passed; `build.sh --no-test` exit 0.
+
+- **Guest run 3: void.** The host was loaded (load average 5.8 on 4 cores from other agents) and the
+  guest's clock ran far fast (a 70 s daemon start in guest time, `mono` 40.8 M ms after 40 min). Every
+  `--status` timed out (`status_unreachable`: connect bound 1 s in guest time), 10 steps failed. No RCU
+  stall line on the console; the rule "rerun once" was applied.
+- **Guest run 4:** exit 1, **only `system:fw`** (known). tmp-full: run root its own 64k tmpfs, fill 57,344 B,
+  `/tmp` free 25,808 -> 25,808 kB during the fill, start degraded + `run_write_failed`, bytes 57,573 ->
+  57,451. crashloop: 8 aborts, 8 starts, 48 lines, 7 `crash_trace` lines with `"file":"lastcrash.txt"`,
+  lastcrash.txt 9,887 B `SIGABRT: abort`, MemAvailable 10,668 -> 10,624 kB. crashloop-early: 4 starts, 157
+  lines. Everything else ok.
