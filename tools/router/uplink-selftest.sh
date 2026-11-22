@@ -39,10 +39,19 @@ render_rules() {
 		# maybe22: an accept of an uplink chain that may let TCP 22 in though it names no 22: no
 		# protocol but TCP, and a port that is not a plain list (!=, <, >, a named set) or none
 		function maybe22(line) {
-			if (line !~ / accept( |$)/) return 0
-			if (line ~ /(^|[ \t])(udp|icmp|icmpv6) / || line ~ /l4proto (igmp|icmp|icmpv6|udp)/) return 0
+			if (line !~ / accept( |$)/ || !tcp_possible(line)) return 0
 			if (line !~ /dport /) return 1
 			return line ~ /dport (!=|<|>|@)/
+		}
+		# tcp_possible: the protocol the line matches may be TCP: a tcp match, a protocol match whose
+		# value is tcp (or 6), a set holding it, or a negation; or no protocol named at all
+		function tcp_possible(line,   m) {
+			if (line ~ /(^|[ \t])tcp /) return 1
+			if (match(line, /(l4proto|ip protocol|ip6 nexthdr) (!= )?(\{[^}]*\}|[a-z0-9-]+)/)) {
+				m = substr(line, RSTART, RLENGTH)
+				return m ~ /!=/ || m ~ /(^|[ {,])(tcp|6)([ ,}]|$)/
+			}
+			return line !~ /(^|[ \t])(udp|icmp|icmpv6) /
 		}
 		/^\tchain [a-z_0-9]+ \{$/ { chain = $2; next }
 		/^\t\}$/ { chain = ""; next }
@@ -73,19 +82,26 @@ render_rules() {
 # through a range, a set with a range, a negation, a comparison, a named set, or names no port at
 # all; render_rules must name each (needs no rootfs)
 render_range_plants() {
-	local p out
-	for p in 'tcp dport 20-30' 'tcp dport { 1-100, 443 }' 'tcp dport { 80, 21-23 }' 'tcp dport != 80' \
-		'tcp dport != { 80, 443 }' 'tcp dport >= 20' 'tcp dport < 100' 'tcp dport @nmb_ports' 'iifname "mob0"' \
-		'meta l4proto tcp' 'ip saddr 192.0.2.0/24'; do
-		awk -v l="		$p accept" '/^\tchain input_mob \{$/ { print; print l; next } { print }' "$UPLINK_GOLDEN" >"$T/range.nft"
-		out=$(render_rules "$T/range.nft")
-		case "$out" in
-		*'TCP 22 is named in chain input_mob'*) ;;
-		*) echo "FAIL plant-ssh-port-range: render_rules does not see a possible TCP 22 in: $p accept: ${out:-nothing}"; return 1 ;;
-		esac
+	local p c out want
+	for c in input_mob input_wwan input_wan; do
+		# in input_wwan a third line about TCP 22 is the finding (two are the ssh rules)
+		want="TCP 22 is named in chain $c"
+		[ "$c" != input_wwan ] || want='TCP 22 is named in 3 lines, not in 2'
+		for p in 'tcp dport 20-30' 'tcp dport { 1-100, 443 }' 'tcp dport { 80, 21-23 }' 'tcp dport != 80' \
+			'tcp dport != { 80, 443 }' 'tcp dport >= 20' 'tcp dport < 100' 'tcp dport @nmb_ports' 'iifname "mob0"' \
+			'meta l4proto tcp' 'ip saddr 192.0.2.0/24' 'meta l4proto { tcp, udp }' 'meta l4proto != udp' \
+			'ip protocol { tcp, udp } th dport != 53' 'meta l4proto 6'; do
+			awk -v c="$c" -v l="		$p accept" '$0 == "\tchain " c " {" { print; print l; next } { print }' "$UPLINK_GOLDEN" >"$T/range.nft"
+			out=$(render_rules "$T/range.nft")
+			case "$out" in
+			*"$want"*) ;;
+			*) echo "FAIL plant-ssh-port-range: render_rules does not see a possible TCP 22 in $c: $p accept: ${out:-nothing}"; return 1 ;;
+			esac
+		done
 	done
-	echo 'PASS plant-ssh-port-range (render_rules sees a possible TCP 22 in 11 kinds of accept: ranges, sets with ranges, !=, >=, <, a named set, no port)'
+	echo 'PASS plant-ssh-port-range (render_rules sees a possible TCP 22 in 15 kinds of accept in each of input_mob, input_wwan, input_wan: ranges, sets with ranges, !=, >=, <, a named set, no port, a protocol set with tcp, a protocol negation, protocol 6)'
 }
+
 
 # matrix_of FILE: the matrix of a printed ruleset (fw-netns.sh); "cannot run" ends the self-test
 matrix_of() {
