@@ -510,3 +510,14 @@ Waiting: the rest of M, N, R, S, U, P.
 - The test runs (N, N-box, fuzz, scan) are green; the status-users fix holds in the gate.
 - u1 and u2 merged into int/2 (99b53fc).
 - The allow and mode list entries for nmb-wifi-state 0644 and nmb-wifi 0755 were handed to u3, which owns those lists.
+
+### 2026-11-22 History rewrite prepared (not run)
+- origin main is at 4079339 (2026-11-12) and does not contain 6fe0210: nothing with the path was ever pushed.
+- The real path is only in WORK_STATUS.md, from 6fe0210 to 4966bbf^. 7a1eeb7 has placeholders only (%USERNAME%, Public).
+- Plan, at a quiet point:
+  1. Back up: git bundle --all.
+  2. Rewrite with a text replacement of that one path, over all refs.
+  3. Re-point the worktrees.
+  4. Run privscan history: it must show 0 hits.
+  - git filter-repo is not installed; use filter-branch or a filter-repo download.
+- The fault register is KNOWN_PYTHON_FAULTS.md (shared by Python, Go and C). The FIX-statususers entry and vector were handed to its implementer.
