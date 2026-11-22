@@ -521,3 +521,9 @@ Waiting: the rest of M, N, R, S, U, P.
   4. Run privscan history: it must show 0 hits.
   - git filter-repo is not installed; use filter-branch or a filter-repo download.
 - The fault register is KNOWN_PYTHON_FAULTS.md (shared by Python, Go and C). The FIX-statususers entry and vector were handed to its implementer.
+
+### 2026-11-22 FIX-statususers lint and register done (06a579f), merged into int/2 (946dece); gate started
+- Register entry KF-0499: Go status open until the gate passes, C not started.
+- Python field: "fixed; not applicable". The field allows no "n/a", so I accept this.
+- No spec vector: the fault is not expressible as input and output; the Go tests are the proof.
+- staticcheck and hermeticcheck ok on int/2. Gate log: scratchpad gate-int2-946dece.log.
