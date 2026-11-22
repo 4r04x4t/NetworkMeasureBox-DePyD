@@ -651,3 +651,9 @@ Waiting: the rest of M, N, R, S, U, P.
   1. The documented limit must also name owner table- and ruleset-level includes that insert drops into fw4 input.
   2. lan_dev_ok is name-based: lan on eth0.2 after renaming or deleting wan opens WAN 22 (needs the owner to put lan on the WAN port). It will refuse any device that a non-ACCEPT zone lists.
   3. Boot text misses 6 forms plus firstboot and jffs2reset.
+
+### 2026-11-22 RT-1043b5 round 2 done (a642501); narrow recheck started
+- The rule file is compared against fw4-ports.want. The netns --ports matrix covers TCP and UDP on every NMB port, v4 and v6, plus cross traffic to br-lan.
+- The guest step checks the exact rule line and its place. prerm with IPKG_INSTROOT is tested.
+- crashloop reads memory only after nmbd and its own ujail are gone (bounded 15 s, best of 3).
+- **Malta guest run 3: exit 0, ALL steps passed (system:fw and system:crashloop included); first fully green guest run.**
