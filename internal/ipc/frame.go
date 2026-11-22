@@ -135,14 +135,17 @@ func (fr *frameReader) next(limit int) ([]byte, error) {
 	}
 }
 
-// maxPooledBuf is the largest frame buffer a reader keeps when it goes back to the pool: a reader
-// that took one large frame (config.import, 1.5 MiB) does not hold it for the next connection.
-const maxPooledBuf = DefaultMaxFrame
+// maxPooledBuf is the largest line buffer a reader keeps when it goes back to the pool: the size
+// of its read buffer. A reader that took a larger frame (up to 64 KiB, config.import 1.5 MiB)
+// drops it, so a burst of 32 connections with large frames leaves at most 32 x 8 KiB pooled,
+// not 32 x 64 KiB (check of RT-1043b6, m1).
+const maxPooledBuf = readBufBytes
 
 // readerPool keeps the frame readers of ended connections for the next ones (RT-1043b6): a
 // status call made a 4 KiB read buffer each time, about a third of what the server allocated
 // for it. A pooled reader is reset onto the new connection, so no byte of an earlier one is
-// read again; the Go runtime drops pooled readers at a GC, so the pool holds no memory for long.
+// read again. sync.Pool moves what it holds to a victim cache at a GC and drops it at the next,
+// so an unused reader stays reachable through at most two collections.
 type readerPool struct{ p sync.Pool }
 
 func (rp *readerPool) get(r io.Reader) *frameReader {

@@ -415,8 +415,8 @@ for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-sta
 done
 expect daemon-jail-seccomp0-seen 1 '^system:daemon-start	FAILED$' \
 	env NMB_QEMU_POLL=0.1 FAKE_JAIL=seccomp "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-sec"
-for c in hour:hour hour-rc:hour hour-leak:hour hour-pid:hour shour:status-hour shour-rc:status-hour shour-leak:status-hour shour-pid:status-hour shour-burst:status-hour shour-none:status-hour; do
-	f=${c%%:*} st=${c#*:} rc=0 res=ok name=ok; [[ "$f" != *-* ]] || rc=1 res=FAILED name=seen # no dash: no fault (RT-1043b3, b6)
+for c in hour:hour hour-rc:hour hour-leak:hour hour-pid:hour shour:status-hour shour-rc:status-hour shour-leak:status-hour shour-pid:status-hour shour-burst:status-hour shour-none:status-hour shour-ramp:status-hour shour-saw25-ok:status-hour shour-leak12-ok:status-hour; do
+	f=${c%%:*} st=${c#*:} rc=0 res=ok name=ok; [[ "$f" != *-* || "$f" == *-ok ]] || rc=1 res=FAILED name=seen # no dash, or -ok: passes (b3, b6)
 	expect "daemon-$f-$name" "$rc" "^system:$st	$res\$" \
 		env NMB_QEMU_POLL=0.1 FAKE_D="$f" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" "--$st" --timeout 20 --work "$tmp/d-$f"
 done

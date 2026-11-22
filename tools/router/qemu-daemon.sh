@@ -23,7 +23,9 @@
 #   system:status-hour   (--status-hour; RT-1043b6) 60 rounds of 60 s, each with nmbd --status --json:
 #                        every call exit 0, one PID, RssAnon every round; no RssAnon above the first
 #                        by more than SH_GROWTH_KB, and the highest of the last 20 rounds not above the
-#                        highest of rounds 21-40 by more than SH_FLAT_KB (brief RT-1043b6 notes 5)
+#                        highest of rounds 21-40 by more than SH_FLAT_KB (brief RT-1043b6 notes 5).
+#                        These rules see only a leak over about 12.8 kB per call (256 kB in 20 calls);
+#                        the leak proof is the unit test TestStatusCallsLeaveNoHeap (B6-R1)
 set -euo pipefail
 readonly GS=/tmp/nmb-gs.sh
 readonly GS_DISK=/dev/sdb
@@ -59,8 +61,10 @@ readonly HOUR_SLACK_KB=256
 # at GOGC 50 (2 MiB) before a collection must run, and the scavenger keeps 10 % over the goal: 2,304
 # kB over the first figure. Each 20 rounds hold at least one collection (the device's RssAnon fell
 # after 10 minutes; the runtime forces one every 2 minutes), so the highest figure of rounds 21-40 and
-# that of rounds 41-60 are peaks of the same saw tooth: a leak of more than 13 kB a call raises the
-# second by more than SH_FLAT_KB.
+# that of rounds 41-60 are peaks of the same saw tooth: a leak of more than 12.8 kB a call (SH_FLAT_KB
+# over 20 calls) raises the second by more than SH_FLAT_KB. A smaller leak passes this step (the
+# self-test's shour-leak12-ok shows it); the leak proof is TestStatusCallsLeaveNoHeap (B6-R1). A saw
+# tooth slower than one collection in 20 rounds would fail the second rule without a leak.
 readonly SH_ROUNDS=60
 readonly SH_PERIOD_S=60
 readonly SH_GROWTH_KB=2304
@@ -428,6 +432,7 @@ step_status_hour() {
 		echo 'an RssAnon figure is missing'
 		return 1
 	fi
+	echo "these rules see a leak over about 12.8 kB per call only; the leak proof is TestStatusCallsLeaveNoHeap (B6-R1)"
 	echo "RssAnon: first $first kB, highest $top kB, highest of rounds $((SH_ROUNDS / 3 + 1))-$((SH_ROUNDS * 2 / 3)) $early kB, of the last third $late kB"
 	[ "$top" -le $((first + SH_GROWTH_KB)) ] || { echo "RssAnon rose by more than $SH_GROWTH_KB kB"; bad=1; }
 	[ "$late" -le $((early + SH_FLAT_KB)) ] || { echo "RssAnon still rising in the last third (more than +$SH_FLAT_KB kB)"; bad=1; }

@@ -86,10 +86,32 @@ the same call costs 20.8 kB on amd64.
 `frame.go`) and a connection takes one at the start of `serve` (no longer in `newConn`, so a connection over
 the cap, answered busy, takes none). A reader is `Reset` onto its new connection (no byte of the earlier one
 is read: `TestPooledReaderReadsOnlyItsConnection`, which fails without the `Reset`), and a reader whose line
-buffer grew past 64 KiB drops it before it is pooled (`TestPooledReaderDropsLargeBuffer`). Request args are
-copies (encoding/json copies a `RawMessage`), never slices of the reader's buffer, and nothing reads a
-reader after `serve` returns. Pooled readers are dropped by the runtime at the second GC; at one call a minute
-and a forced GC every 2 minutes a reader usually survives to the next call.
+buffer grew past its 4 KiB read buffer drops it before it is pooled (`TestPooledReaderDropsLargeBuffer`;
+round 2, m1: the cap was 64 KiB, so a burst of 32 large frames could keep about 2.2 MiB reachable; now at most
+32 x 8 KiB). Request args are copies (encoding/json copies a `RawMessage`), never slices of the reader's
+buffer, and nothing reads a reader after `serve` returns. sync.Pool moves its items to a victim cache at a GC
+and drops them at the next, so an unused reader stays reachable through two collections at most; at one call
+a minute and a forced GC every 2 minutes a reader usually survives to the next call.
+
+Round 2 (M1 of the check, which found that no test guarded the copy of the args): two tests of the
+checker, adopted under these names in `internal/ipc/pool_test.go`:
+
+- `TestStreamArgsOutliveTheirReader`: three stream handlers hold their args after their clients closed and
+  their readers went back to the pool; 200 shorter frames (checked in the test: a shorter frame overwrites a
+  pooled line buffer in place) go through the pooled readers; the args must be unchanged. One P.
+- `TestPooledReadersNoCrossTalk`: 8 concurrent clients x 60 connections, pipelined, byte by byte, frames
+  then a partial frame, an oversized line, a partial frame only; every answer must carry its own id and
+  token and nothing of a partial or refused frame.
+
+Plants, each against `go test ./internal/ipc/` alone (`-count=2`):
+
+| Plant | Result | Caught by |
+| :--- | :--- | :--- |
+| alias-args (`decodeRequest` returns args as a slice of the line) | exit 1 (also with `-race -count=3`) | TestStreamArgsOutliveTheirReader: args read back as the churn frame's bytes |
+| double-put (the reader put back twice) | exit 1, panic (nil reader in `frameReader.next` from `conn.serve`) | TestPooledReadersNoCrossTalk (alone, `-run`) |
+| early-put (the reader put back right after each frame) | exit 1 | TestPooledReadersNoCrossTalk (pipelined frames lost) |
+| no Reset in `get` | exit 1, panic | the pooled-reader tests |
+| no cap / the old 64 KiB cap | exit 1 | TestPooledReaderDropsLargeBuffer |
 
 Bound: `serverBytesPerCall` = 10 KiB, measured 8,630 B (amd64) and 6,098 B (mips); before the fix 12,916 B
 and 10,306 B, so the test failed on both before (checked). Skipped under the race detector (sync.Pool drops
@@ -129,11 +151,20 @@ record's `go_heap_kb`). Rules (`qemu-daemon.sh` `step_status_hour`):
   a GC must run, and the scavenger keeps 10 % over it;
 - highest RssAnon of rounds 41-60 <= highest of rounds 21-40 + **256 kB** (`SH_FLAT_KB`): each 20-minute window
   holds at least one collection (the runtime forces one every 2 minutes; the device fell after 10), so both
-  are peaks of the same saw tooth; a leak of more than about 13 kB a call raises the second peak past the
-  margin. Plain heap-goal growth does not.
+  are peaks of the same saw tooth; a leak of more than about 12.8 kB a call (256 kB over 20 calls) raises the
+  second peak past the margin. Plain heap-goal growth does not.
+
+**Power of the step:** its rules catch only a leak over about 12.8 kB per call (or a jump of more than 2,304
+kB); a smaller leak passes. The leak proof is the unit test B6-R1 (`TestStatusCallsLeaveNoHeap`, 64 KiB over
+1,000 calls: about 65 B a call). The step shows the real device-like curve and catches a gross leak, nothing
+finer. The step prints this line itself. A saw tooth slower than one collection in 20 rounds would fail the
+second rule without a leak (the guest showed one every 2 minutes).
 
 Self-test: `daemon-shour-ok` and the planted faults shour-rc, shour-leak (20 kB a round), shour-pid,
-shour-burst (+3 MB once), shour-none (a missing figure), plus the two usage refusals.
+shour-burst (+3 MB once), shour-none (a missing figure), shour-ramp (14 kB a round from round 41: a leak that
+starts late), each FAILED; two runs the step must pass: shour-saw25-ok (a 25-round saw tooth, out of step with
+the windows) and shour-leak12-ok (a 12 kB a call leak: below the step's power, passed on purpose so the limit
+is pinned); plus the two usage refusals.
 
 ## 6. What ran
 
@@ -152,6 +183,21 @@ shour-burst (+3 MB once), shour-none (a missing figure), plus the two usage refu
 Guest `system:status-hour` (package at `632c007`): 60 calls, all exit 0, PID 1157 throughout. RssAnon first 1,080 kB,
 highest 1,960 kB (minute 9; rule <= 3,384), highest of rounds 21-40 1,660 kB, of rounds 41-60 1,660 kB (rule <= 1,916).
 VmRSS 5,064 -> 5,644 kB, VmHWM 5,980 kB (the device: 5,996 kB).
+
+Round 2 (after the check of `5e6ea88`; M1, m1, m2):
+
+| What | Where | Result |
+| :--- | :--- | :--- |
+| `go test -p 1 ./internal/ipc/ ./internal/routerd/` | amd64 | exit 0 |
+| the same with `-race -count=3` (CGO on) | amd64 | exit 0 (ipc 26 s, routerd 223 s) |
+| plants alias-args, double-put, early-put, no Reset, no cap, 64 KiB cap against `./internal/ipc/` alone | amd64 | each exit 1 (table in section 3); alias-args and early-put also under `-race -count=3` |
+| `go vet ./...` | linux amd64, arm64, arm v7, mips and mipsle softfloat | exit 0 |
+| the whole `internal/ipc` and `internal/routerd` test binaries | mips under qemu-mips-static | exit 0 |
+| `tools/analyse.sh` gofmt staticcheck gosec hermeticcheck cleancode shellcheck | amd64 | all ok but cleancode, which fails on `uplink-cases.sh` and `wifi-cases.sh` only (as on the base) |
+| `tools/router/qemu-selftest.sh` | amd64 | 213 cases passed (new: shour-ramp seen; shour-saw25-ok and shour-leak12-ok pass) |
+
+No new guest run in round 2: the step's rules and the daemon are unchanged; only its printed text, the
+cap of pooled buffers and tests changed.
 
 ## 7. Open
 

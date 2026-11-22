@@ -9,7 +9,7 @@
 #   tmp-noanswer tmp-nomount tmp-bigmount tmp-bigfill tmp-ok tmp-room tmp-wrongsize crash-many
 #   crash-none crash-diff crash-mem crash-file crash-lines ssh-stopped ssh-sigstop boot-order
 #   boot-dropbear log-cut log-len hour-rc hour-leak hour-pid shour-rc shour-leak shour-pid shour-burst
-#   shour-none (RT-1043b6)
+#   shour-none shour-ramp, and two the step must pass: shour-saw25-ok shour-leak12-ok (RT-1043b6)
 #   abort-stack abort-noline abort-big abort-head abort-many abort-one abort-file abort-mem
 #   abort-lines (RT-1043b4)
 set -euo pipefail
@@ -199,10 +199,16 @@ hour)
 	;;
 statushour)
 	# RT-1043b6: the heap fills towards its goal for 20 rounds, then a collection (a saw tooth);
-	# shour-leak adds 20 kB a round (a leak of 20 kB per call), shour-burst one jump of 3 MB
+	# shour-leak adds 20 kB a round (a leak of 20 kB per call), shour-burst one jump of 3 MB,
+	# shour-ramp 14 kB a round from round 41 on (a leak that starts late); shour-saw25-ok is a saw
+	# tooth of 25 rounds, out of step with the windows; shour-leak12-ok a 12 kB leak, below the
+	# step's power (it passes)
 	for i in $(seq "$arg"); do
 		anon=$((700 + (i % 20) * 60))
+		[ "$f" != shour-saw25-ok ] || anon=$((700 + (i % 25) * 60))
 		[ "$f" != shour-leak ] || anon=$((anon + i * 20))
+		[ "$f" != shour-leak12-ok ] || anon=$((anon + i * 12))
+		[ "$f" != shour-ramp ] || anon=$((1600 + (i > 40 ? (i - 40) * 14 : 0)))
 		[ "$f" != shour-burst ] || [ "$i" -ne 50 ] || anon=$((anon + 3072))
 		[ "$f" != shour-none ] || [ "$i" -ne 33 ] || anon=''
 		row "RssAnon_$i" "$anon"
