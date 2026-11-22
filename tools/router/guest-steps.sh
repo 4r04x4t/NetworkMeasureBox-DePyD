@@ -21,6 +21,8 @@ CRASH=/etc/init.d/nmbdcrash
 CRASH_DATA='data="2097152 2097152"'
 MARK=/tmp/nmb-gs.mark
 OUT=/tmp/nmb-gs.out
+# the size option of the run root's own tmpfs (the init script's RUNMOUNT; qemu-daemon.sh RUN_SIZE_OPT)
+RUN_SIZE_OPT=size=64k
 # RAM left free when /tmp is filled under a running daemon (kB)
 TMP_RESERVE_KB=8192
 # seconds a new daemon runs before the abort step sends SIGABRT: long past its start (the crash
@@ -182,18 +184,25 @@ tmpfull)
 	# first start). /tmp is a tmpfs of half the RAM: filled to its limit it takes the RAM, and
 	# the guest kernel panicked ('System is deadlocked on memory', first guest run of RT-1043b3).
 	# So it is the run root that is filled to its limit, as root, beside the daemon's files.
-	# the top mount at the run root (the last line of the table); without its own mount the fill
-	# would go into /tmp itself, so the step stops here and the PC half fails it
+	# the top mount at the run root (the last line of the table). Only the run root's own tmpfs
+	# of RUN_SIZE_OPT is filled: no mount would fill /tmp itself, and any other tmpfs (half the
+	# RAM, say) could deadlock the guest; the step stops here and the PC half fails it
 	mnt=$(awk -v p="$RUN" '$2 == p { m = $3 " " $4 } END { print m }' /proc/mounts)
 	row run_mount "$mnt"
 	case "$mnt" in
 	tmpfs\ *) ;;
 	*) exit 0 ;;
 	esac
+	case ",${mnt#tmpfs }," in
+	*",$RUN_SIZE_OPT,"*) ;;
+	*) exit 0 ;;
+	esac
 	row run_size "$(df "$RUN" | awk 'NR == 2 { print $2 }')"
-	# B4-R8: /tmp keeps its room while the run root is filled
+	# B4-R8: /tmp keeps its room while the run root is filled; the RAM it takes is recorded
 	row tmp_free0 "$(df /tmp | awk 'NR == 2 { print $4 }')"
+	row fill_mem0 "$(mem_avail)"
 	dd if=/dev/zero of="$RUN/fill" bs=1k 2>/dev/null || :
+	row fill_mem1 "$(mem_avail)"
 	row tmp_free1 "$(df /tmp | awk 'NR == 2 { print $4 }')"
 	row fill_b "$(wc -c <"$RUN/fill")"
 	row run_free "$(df "$RUN" | awk 'NR == 2 { print $4 }')"

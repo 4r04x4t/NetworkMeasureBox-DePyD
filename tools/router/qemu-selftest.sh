@@ -406,7 +406,7 @@ expect daemon-hour-needs-steps 2 'needs --daemon-steps' "$SYSTEM_SH" --image "$i
 # planted fault : the step that must fail
 for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-starts:status status-uptime:status counts-starts:respawn-counts counts-unclean:respawn-counts tree-grows:respawn-counts stop-slow:stop stop-noline:stop stop-unclean:stop \
 	stop-reason:stop rss-high:rss rss-none:rss writes-etc:writes writes-empty:writes ro-none:etc-ro ro-writable:etc-ro ro-status:etc-ro etc-notfull:etc-full etc-left:etc-full tmp-notfull:tmp-full tmp-grows:tmp-full tmp-loop:tmp-full tmp-dead:tmp-full \
-	tmp-noanswer:tmp-full tmp-nomount:tmp-full tmp-bigmount:tmp-full tmp-bigfill:tmp-full tmp-ok:tmp-full tmp-room:tmp-full abort-stack:crashloop abort-noline:crashloop abort-big:crashloop abort-head:crashloop abort-many:crashloop abort-one:crashloop \
+	tmp-noanswer:tmp-full tmp-nomount:tmp-full tmp-bigmount:tmp-full tmp-bigfill:tmp-full tmp-ok:tmp-full tmp-room:tmp-full tmp-wrongsize:tmp-full abort-stack:crashloop abort-noline:crashloop abort-big:crashloop abort-head:crashloop abort-many:crashloop abort-one:crashloop \
 	abort-file:crashloop abort-mem:crashloop abort-lines:crashloop crash-many:crashloop-early crash-none:crashloop-early crash-diff:crashloop-early crash-mem:crashloop-early crash-file:crashloop-early crash-lines:crashloop-early ssh-stopped:ssh \
 	ssh-sigstop:ssh boot-order:boot-order boot-dropbear:boot-order log-cut:log log-len:log; do
 	expect "daemon-${c%%:*}-seen" 1 "^system:${c#*:}	FAILED\$" \
@@ -490,9 +490,9 @@ signal_case HUP
 (
 	exec 9>>"$NMB_QEMU_LOCK"
 	flock 9
-	expect system-one-guest-at-a-time 2 'holds' \
-		"$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 5 --work "$tmp/s7"
-	exit "$failed"
+	before=$failed # the subshell's own case only: earlier failures are counted already
+	expect system-one-guest-at-a-time 2 'holds' "$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 5 --work "$tmp/s7"
+	exit $((failed - before))
 ) || failed=$((failed + 1))
 cases=$((cases + 1))
 

@@ -226,7 +226,9 @@ step_tmp_full() {
 	fi
 	{ [[ "$(krow fill_b)" =~ ^[0-9]+$ ]] && [ "$(krow fill_b)" -le "$RUN_MAX_B" ]; } ||
 		{ echo "the run root took $(krow fill_b) bytes (at most $RUN_MAX_B)"; bad=1; }
-	[ -n "$mnt" ] || { echo 'the step stopped before the fill: the run root is no mount'; return 1; }
+	[ -n "$(krow run_size)" ] ||
+		{ echo "the step stopped before the fill: the run root is not its own tmpfs of $RUN_SIZE_OPT"; return 1; }
+	echo "MemAvailable while the run root was filled: $(krow fill_mem0) -> $(krow fill_mem1) kB"
 	# B4-R8: /tmp kept its room (another program may take a little of it meanwhile)
 	t0=$(krow tmp_free0) t1=$(krow tmp_free1)
 	echo "/tmp free while the run root was filled: $t0 -> $t1 kB"

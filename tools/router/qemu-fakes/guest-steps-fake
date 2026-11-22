@@ -6,7 +6,7 @@
 #   oom status-rc status-sandbox status-starts status-uptime counts-starts counts-unclean tree-grows
 #   stop-slow stop-noline stop-unclean stop-reason rss-high rss-none writes-etc writes-empty
 #   ro-none ro-writable ro-status etc-notfull etc-left tmp-notfull tmp-grows tmp-loop tmp-dead
-#   tmp-noanswer tmp-nomount tmp-bigmount tmp-bigfill tmp-ok tmp-room crash-many
+#   tmp-noanswer tmp-nomount tmp-bigmount tmp-bigfill tmp-ok tmp-room tmp-wrongsize crash-many
 #   crash-none crash-diff crash-mem crash-file crash-lines ssh-stopped ssh-sigstop boot-order
 #   boot-dropbear log-cut log-len hour-rc hour-leak hour-pid
 #   abort-stack abort-noline abort-big abort-head abort-many abort-one abort-file abort-mem
@@ -88,12 +88,15 @@ tmpfull)
 	row mem_total 54692
 	case "$f" in
 	tmp-nomount) row run_mount '' ;;
-	tmp-bigmount) row run_mount 'tmpfs rw,nosuid,nodev,noexec,relatime,size=27344k,mode=755' ;;
+	tmp-bigmount | tmp-wrongsize) row run_mount 'tmpfs rw,nosuid,nodev,noexec,relatime,size=27344k,mode=755' ;;
 	*) row run_mount 'tmpfs rw,nosuid,nodev,noexec,relatime,size=64k,nr_inodes=32,mode=755' ;;
 	esac
-	[ "$f" != tmp-nomount ] || exit 0
+	# the real guest half stops here (tmp-bigmount goes on: the PC half's own mount rule)
+	[ "$f" != tmp-nomount ] && [ "$f" != tmp-wrongsize ] || exit 0
 	row run_size 64
 	row tmp_free0 27300
+	row fill_mem0 10600
+	row fill_mem1 10540
 	row tmp_free1 "$([ "$f" = tmp-room ] && echo 27236 || echo 27300)"
 	row fill_b "$([ "$f" = tmp-bigfill ] && echo 70000 || echo 61440)"
 	row run_free "$([ "$f" = tmp-notfull ] && echo 8 || echo 0)"
