@@ -476,3 +476,8 @@ Waiting: the rest of M, N, R, S, U, P.
   - analyse shellcheck and scriptrules on b3's scripts (guest-steps.sh, qemu-daemon.sh, qemu-selftest.sh SC2016): a b3 lint round was started;
   - test:N and test:N-box, TestStatusPathWithTwoRealUsers, "the run root stays in use" after 60 s; it now fails 2 of 2: package FIX-statususers started (root cause first);
   - selftest:clean, likely a follow-on.
+
+### 2026-11-22 FIX-statususers: product fault found, fixed at a7aa9ea, independent check started
+- Cause: statefile inFolder's locked goroutine kept the run folder as its working folder. On the Go main thread the runtime parks the thread instead of ending it, so the run root stays busy. This affects nmbd and `nmbd --status` on the router too, until the process exits.
+- Fix: open "." with O_PATH, then fchdir back after fn. Before the fix the test failed 4 of 12 runs; after it, 15 of 15 passed.
+- To do at accept: a fault register entry and a vector; router:seccomp-drift with openat.
