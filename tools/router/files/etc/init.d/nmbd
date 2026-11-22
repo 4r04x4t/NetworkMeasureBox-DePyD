@@ -75,8 +75,9 @@ start_service() {
 	procd_set_param group nmb
 	procd_set_param no_new_privs 1
 	procd_set_param capabilities /etc/capabilities/nmbd.json
-	# data= follows once VmData is measured on a guest (brief RT-1043a3 8.1, U-8)
-	procd_set_param limits core="0 0" nofile="64 64" fsize="1048576 1048576"
+	# data: VmData measured on the malta guest after 5 minutes (5,720 kB, RT-1043b3) plus 50 %, rounded
+	# up to 1 MiB: 9 MiB (brief RT-1043b B-R33, RT-1043a3 8.1, U-8). The device re-measures (RT-1043f).
+	procd_set_param limits core="0 0" nofile="64 64" fsize="1048576 1048576" data="9437184 9437184"
 	# the jail only names the instance; no log, procfs, mounts or ubus (each would add a namespace)
 	procd_add_jail nmbd-jail requirejail
 	procd_set_param stdout 1
