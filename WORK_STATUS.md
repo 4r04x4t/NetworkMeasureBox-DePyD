@@ -433,3 +433,11 @@ Waiting: the rest of M, N, R, S, U, P.
 - The quote-parity limit is described exactly in 11.9, not fixed.
 - Differential run, 100k inputs: 16 weaker (all M-A class), 7 not idempotent (all quote parity), 0 Writer differences.
 - Sixth independent check started.
+
+### 2026-11-22 C-04b-1 sixth check: no blocker, no major; 3 minors
+- Every weaker or non-idempotent case falls in a declared class: 11.6 marker letters (confirmed by swap test) and the 11.9 quote parity (42 cases, all on long lines).
+- Minors:
+  - m1: outBroken is untested.
+  - m2: two parts of `clipped` are untested.
+  - m3: the cost is up to 6x f8d9099, not 4x.
+- Micro-round 7 sent to the implementer; then a narrow recheck of these minors only.
