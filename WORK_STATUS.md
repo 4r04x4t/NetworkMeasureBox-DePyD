@@ -657,3 +657,21 @@ Waiting: the rest of M, N, R, S, U, P.
 - The guest step checks the exact rule line and its place. prerm with IPKG_INSTROOT is tested.
 - crashloop reads memory only after nmbd and its own ujail are gone (bounded 15 s, best of 3).
 - **Malta guest run 3: exit 0, ALL steps passed (system:fw and system:crashloop included); first fully green guest run.**
+
+### 2026-11-22 OWNER: "use real tplink router". DEVICE TEST 4 (RAM-only)
+- Firewall rules checked on the device's own nft 1.0.2 / kernel 5.10 with `nft -c` (check only, nothing applied; the ruleset md5 is the same before and after):
+  - the b5 rule `iifname != "br-lan" meta l4proto { tcp, udp } th dport { 80, 5201, 8080, 8443 } drop`;
+  - the u3 guard rule `iifname "br-lan" tcp dport 22 accept`;
+  - both inserted into the live inet fw4 input chain: rc 0.
+- Long run: the same nmbd (int/2 8c3c565, af4f2da4...), the same setup as test 3, 984 s.
+  - The same PID throughout, 6 then 7 threads.
+  - --status --json was ok, rc 0, at each of 11 one-minute samples.
+  - RssAnon with a status call every minute: 728 kB, then 1,896 kB at min 9, then 1,416 kB at min 10 (GC returned about 480 kB); VmHWM 5,996 kB.
+  - RssAnon for 5 minutes without status calls: 1,424 to 1,596 kB, flattening (0 growth between min 3 and min 4).
+  - Reading: most of the growth is per-status allocation that the GC collects; the idle growth is small and flattening. A leak is not proven or ruled out by 16 min.
+  - Queued: a measurement package to profile the heap per --status call; a guest run of 1 h with --status every 60 s; and an alarm if RssAnon passes the 5 MiB soft limit.
+  - MemAvailable fell to 2.8 MB at its lowest during the test (the 4.2 MB binary was in tmpfs; in the image it is squashfs page cache).
+- Clean-up:
+  - umount rc 0, /tmp/nmb and /tmp/nmbtest removed;
+  - passwd and group 341cd968... and 3c383835..., equal to before;
+  - dnsmasq and uhttpd running; MemAvailable 8,192 kB.
