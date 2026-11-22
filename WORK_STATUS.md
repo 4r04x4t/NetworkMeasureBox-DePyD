@@ -441,3 +441,13 @@ Waiting: the rest of M, N, R, S, U, P.
   - m2: two parts of `clipped` are untested.
   - m3: the cost is up to 6x f8d9099, not 4x.
 - Micro-round 7 sent to the implementer; then a narrow recheck of these minors only.
+
+### 2026-11-22 RT-1043u2 micro-round done (f24ece8); C-04b-1 micro-round 7 done (c24305f)
+- u2:
+  - m1-m10 fixed with a new shared rule file, usr/libexec/nmb-wifi-state.
+  - wifi-selftest exit 0 (123 PASS); hotplug-selftest exit 0 (287 PASS).
+  - Open: the recipe allow and mode lists must name nmb-wifi-state 0644 and nmb-wifi 0755 (my part, at merge).
+  - Narrow independent recheck started.
+- C-04b-1:
+  - All 5 plants are now caught. The marker guard was restored (removing it in round 6 was wrong).
+  - Narrow recheck by the sixth checker started.
