@@ -188,6 +188,9 @@ func runBody(d Deps) (code int) {
 	defer dm.abandonServer()
 	// First the crash file, so that a crash in anything after it leaves its trace in RAM and not
 	// in the log (B4-R4); then the start is counted.
+	// Stale temporary files go first: one left by a crash during the copy of a trace (16 KiB)
+	// would leave no room for the next copy or a marker in the run folder's small tmpfs.
+	dm.sweep()
 	dm.catchCrashes(d.Redirect, tap)
 	d.Stderr = dm.stderr
 	dm.count()
@@ -313,7 +316,7 @@ func signalCode(sig os.Signal) string {
 
 // count is the first thing a start does with its folder (brief 3.1 point 4): it reads the
 // markers of the run before, writes this start's counters and then its run marker (see
-// startCounts for the order), and sweeps stale temporary files. There is no logger yet: the
+// startCounts for the order); the stale temporary files were swept just before. There is no logger yet: the
 // line of a write that failed is kept for start.
 func (dm *daemon) count() {
 	boot := ""
@@ -335,6 +338,11 @@ func (dm *daemon) count() {
 		// takes no change at all nothing can be recorded either way.
 		_ = dm.dir.Remove(runName)
 	}
+}
+
+// sweep removes stale temporary files of earlier runs (statefile's Sweep), before anything of
+// this start is written.
+func (dm *daemon) sweep() {
 	if _, err := dm.dir.Sweep(); err != nil {
 		dm.writeFailed("sweep", err)
 	}

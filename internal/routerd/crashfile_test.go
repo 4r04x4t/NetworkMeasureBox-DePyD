@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"testing"
 
+	"nmb/internal/redact"
 	"nmb/internal/testbed/host"
 )
 
@@ -155,6 +156,9 @@ func (b *bed) checkCrashLine(trace string) {
 	if got := values(t, lines[0])["bytes"]; got != float64(len(trace)) {
 		t.Errorf("bytes %v, want %d", got, len(trace))
 	}
+	if msg, _ := lines[0]["msg"].(string); !strings.Contains(msg, "lastcrash.txt") || values(t, lines[0])["file"] != "lastcrash.txt" {
+		t.Errorf("a copied trace named as %q, file %v", msg, values(t, lines[0])["file"])
+	}
 	// 160: the bound of the brief as a number, not the constant under test.
 	if !strings.HasPrefix(first, "panic: planted, token=") || len(first) > 160 || strings.Contains(b.out.String(), "ghp_") ||
 		strings.Contains(b.out.String(), "goroutine") {
@@ -242,8 +246,14 @@ func TestFullFolderKeepsTheTrace(t *testing.T) {
 	if code := b.runWith(f); code != ExitOK {
 		t.Fatalf("exit %d", code)
 	}
-	if n := len(b.crashLines()); n != 1 {
-		t.Errorf("%d crash lines", n)
+	lines := b.crashLines()
+	if len(lines) != 1 {
+		t.Fatalf("%d crash lines", len(lines))
+	}
+	// Round 2, finding 2: the line says where the trace is, and it is not in lastcrash.txt.
+	if msg, _ := lines[0]["msg"].(string); strings.Contains(msg, "lastcrash.txt") || !strings.Contains(msg, "crash.txt") ||
+		values(t, lines[0])["file"] != "crash.txt" {
+		t.Errorf("a trace that was not copied named as %q, file %v", msg, values(t, lines[0])["file"])
 	}
 	var files []any
 	for _, l := range b.lines() {
@@ -256,6 +266,74 @@ func TestFullFolderKeepsTheTrace(t *testing.T) {
 	}
 	if got := string(readFile(t, filepath.Join(b.dir, crashName))); got != trace {
 		t.Errorf("crash.txt %q, want the trace kept", got)
+	}
+}
+
+// staleTempOps is a folder that is full while a stale temporary file of an earlier copy is in
+// it: every write fails with ENOSPC until that file is gone (round 2, finding 3).
+type staleTempOps struct {
+	*recOps
+	stale string
+}
+
+func (o staleTempOps) Write(fd int, p []byte) (int, error) {
+	if _, err := os.Lstat(o.stale); err == nil {
+		return 0, syscall.ENOSPC
+	}
+	return o.recOps.Write(fd, p)
+}
+
+// Round 2, finding 3: a crash during the copy of a trace leaves a 16 KiB temporary file. The
+// next start sweeps it before it copies, so the copy finds the room it left.
+func TestStaleCopySweptBeforeTheCopy(t *testing.T) {
+	b := newBed(t)
+	trace := plantedTrace()
+	writeFile(t, filepath.Join(b.dir, crashName), trace, 0o640)
+	stale := filepath.Join(b.dir, ".lastcrash.txt.999999.0123456789abcdef.tmp")
+	writeFile(t, stale, strings.Repeat("x", crashMaxBytes), 0o600)
+	b.ops = staleTempOps{recOps: newRecOps(), stale: stale}
+	f := newFakeRedirect(t)
+	if code := b.runWith(f); code != ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	if _, err := os.Lstat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the stale copy is still there: %v", err)
+	}
+	if got := string(readFile(t, filepath.Join(b.dir, lastCrashName))); got != trace {
+		t.Errorf("lastcrash.txt %q, want the trace", got)
+	}
+	for _, l := range b.lines() {
+		if l["event"] == errRunWrite {
+			t.Errorf("a write failed: %v", l)
+		}
+	}
+}
+
+// Round 2, finding 5: after the redirect the lines of a start that ends early go to the kept
+// stderr, not into crash.txt: the fixed panic line of a panic before there is a logger, and
+// the refusal line of a scrubber that cannot be built.
+func TestEarlyEndLinesGoToTheKeptStderr(t *testing.T) {
+	cases := []struct {
+		name  string
+		build func() (*redact.Scrubber, error)
+		want  string
+		code  int
+	}{
+		{"panic", func() (*redact.Scrubber, error) { panic("scrubber broke, token=" + tokenShape()) }, "nmbd: panic\n", ExitPanic},
+		{"refusal", func() (*redact.Scrubber, error) { return nil, errors.New("no") }, "nmbd: internal_error: scrubber not built\n", ExitFailure},
+	}
+	for _, c := range cases {
+		b := newBed(t)
+		f := newFakeRedirect(t)
+		d := b.deps()
+		d.Redirect = f.redirect
+		d.Scrubber, d.buildScrubber = nil, c.build
+		if code := b.wait(b.launch(d)); code != c.code {
+			t.Errorf("%s: exit %d, want %d", c.name, code, c.code)
+		}
+		if f.stderr.String() != c.want || b.errOut.String() != "" {
+			t.Errorf("%s: kept stderr %q, stderr given %q; want %q on the kept one", c.name, f.stderr.String(), b.errOut.String(), c.want)
+		}
 	}
 }
 

@@ -49,6 +49,7 @@ type crashSeen struct {
 	bytes  int64
 	first  string // the trace's first line, raw (the logger scrubs it, then cuts it)
 	reason string // why crash.txt could not be read; "" when it was
+	copied bool   // the trace is in lastcrash.txt; false: it is still only in crash.txt
 }
 
 // crashTap notes the descriptor statefile opens for crash.txt to append to. statefile gives no
@@ -134,10 +135,18 @@ func (dm *daemon) keepLastCrash() bool {
 		return true
 	}
 	dm.crash = &crashSeen{bytes: int64(len(data)), first: firstLine(data)}
-	if err := dm.dir.WriteAtomic(lastCrashName, data, dm.crashRule()); err != nil {
+	// The older trace goes first: the copy then needs room for one trace, not two.
+	if err := dm.dir.Remove(lastCrashName); err != nil && statefile.ReasonOf(err) != statefile.ReasonMissing {
 		dm.writeFailed("lastcrash", err)
 		return false
 	}
+	if err := dm.dir.WriteAtomic(lastCrashName, data, dm.crashRule()); err != nil {
+		// The trace stays in crash.txt, and the next start reports it again (one line per
+		// start, as the run_write_failed line of a full folder).
+		dm.writeFailed("lastcrash", err)
+		return false
+	}
+	dm.crash.copied = true
 	return true
 }
 
@@ -165,7 +174,11 @@ func (l *logger) crashLine(c *crashSeen) {
 		l.emit(r)
 		return
 	}
-	r.values = []kv{{"bytes", c.bytes}}
+	r.values = []kv{{"bytes", c.bytes}, {"file", lastCrashName}}
+	if !c.copied {
+		r.msg = "a run before crashed; its trace could not be copied and is still in crash.txt"
+		r.values[1].v = crashName
+	}
 	r.err = clip(l.scrubText(c.first), maxPanicBytes)
 	l.emit(r)
 }

@@ -43,6 +43,8 @@ readonly CRASH_MEM_SLACK_KB=512
 # the run root's own tmpfs (RT-1043b4): its size option and the most a fill of it may take
 readonly RUN_SIZE_OPT=size=64k
 readonly RUN_MAX_B=65536
+# what /tmp may lose meanwhile while the run root is filled (other programs write there too)
+readonly TMP_ROOM_SLACK_KB=16
 # what the abort loop may leave changed: the daemon's fixed names, rc.common's lock, the guest
 # half's own files
 readonly CRASH_FILES_OK='/tmp/nmb-gs.*|/tmp/lock|/tmp/lock/procd_nmbd(crash)?\.lock|/tmp/nmb/nmbd(/(run\.json|starts\.json|ctl\.sock|crash\.txt|lastcrash\.txt))?'
@@ -207,7 +209,7 @@ step_etc_full() {
 # one process, the shell answers, --status answers degraded with run_write_failed; /tmp filled
 # (bounded by RAM) while the daemon runs: --status still answers.
 step_tmp_full() {
-	local bad=0 b0 b1 mnt
+	local bad=0 b0 b1 mnt t0 t1
 	gs tmp-full tmpfull || true
 	mnt=$(krow run_mount)
 	printf 'run root: %s, %s kB; filled by root with %s bytes, %s kB free\n' "${mnt:-not a mount}" "$(krow run_size)" \
@@ -224,6 +226,12 @@ step_tmp_full() {
 	fi
 	{ [[ "$(krow fill_b)" =~ ^[0-9]+$ ]] && [ "$(krow fill_b)" -le "$RUN_MAX_B" ]; } ||
 		{ echo "the run root took $(krow fill_b) bytes (at most $RUN_MAX_B)"; bad=1; }
+	[ -n "$mnt" ] || { echo 'the step stopped before the fill: the run root is no mount'; return 1; }
+	# B4-R8: /tmp kept its room (another program may take a little of it meanwhile)
+	t0=$(krow tmp_free0) t1=$(krow tmp_free1)
+	echo "/tmp free while the run root was filled: $t0 -> $t1 kB"
+	{ [[ "$t0" =~ ^[0-9]+$ ]] && [[ "$t1" =~ ^[0-9]+$ ]] && [ "$t1" -ge $((t0 - TMP_ROOM_SLACK_KB)) ]; } ||
+		{ echo "/tmp lost room while the run root was filled: $t0 -> $t1 kB (slack $TMP_ROOM_SLACK_KB)"; bad=1; }
 	[ "$(krow run_free)" = 0 ] || { echo 'the run root was not full'; bad=1; }
 	# not more bytes: fewer is right (the daemon removes the run marker of the run before when it
 	# cannot write its own, brief RT-1043b 3.7; seen in the first guest run of RT-1043b4)

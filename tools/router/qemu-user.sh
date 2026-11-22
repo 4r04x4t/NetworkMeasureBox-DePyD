@@ -233,22 +233,6 @@ run_shim() {
 	return "$rc"
 }
 
-# init_symlink_refused: a symlink at the run root must stop start_service before any chown.
-init_symlink_refused() {
-	local link="$work/rundir-link" out rc=0
-	mkdir -p -- "$work/victim"
-	rm -f -- "$link"
-	ln -s -- "$work/victim" "$link"
-	out=$(run_shim "$link") || rc=$?
-	printf '%s\n' "$out" >"$work/init.symlink"
-	if [ "$rc" -eq 0 ] || grep -q '^chown' <<<"$out" || grep -q '^procd_open_instance' <<<"$out"; then
-		echo "planted symlink at the run folder was not refused (rc $rc):"
-		printf '%s\n' "$out"
-		return 1
-	fi
-	echo 'planted symlink at the run folder refused, nothing chowned'
-}
-
 # level_case NAME ROOTUSER WANT_REFUSED [MESSAGE]: start_service on the fixture root $work/lv-NAME
 # (made by the caller). A refusal must come before any chown and before the instance is opened
 # (the shim has no "set -e", as rc.common has none: a refusal that start_service does not act
@@ -259,6 +243,12 @@ level_case() {
 	if [ "$3" -eq 1 ]; then
 		if [ "$rc" -eq 0 ] || grep -qE '^(chown|procd_open_instance)' <<<"$out" || ! grep -qF -- "${4:-}" <<<"$out"; then
 			echo "run folder fixture '$1' was not refused${4:+ with \"$4\"} (rc $rc):"
+			printf '%s\n' "$out"
+			return 1
+		fi
+		# a refused run root is never mounted on (B4-R1: mount follows a symlink)
+		if [[ "$1" == root* ]] && grep -q '^mount ' <<<"$out"; then
+			echo "run folder fixture '$1' was mounted on before it was refused:"
 			printf '%s\n' "$out"
 			return 1
 		fi
@@ -318,7 +308,7 @@ init_recheck() {
 		printf '%s\n' "$out"
 		return 1
 	fi
-	if [ "$rc" -eq 0 ] || grep -qE '^(chmod|procd_open_instance)' <<<"$out"; then
+	if [ "$rc" -eq 0 ] || grep -qE '^(chmod|mount|procd_open_instance)' <<<"$out"; then
 		echo "a symlink that appeared after mkdir was not refused (rc $rc):"
 		printf '%s\n' "$out"
 		return 1
