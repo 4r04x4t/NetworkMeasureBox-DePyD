@@ -713,3 +713,11 @@ Waiting: the rest of M, N, R, S, U, P.
   - sysupgrade -n of the official 22.03.7 sysupgrade image (its sha256 was checked in RT-1043a);
   - or `mtd write mtd1-firmware.bin firmware` from a RAM-booted system;
   - then restore the config backup.
+
+### 2026-11-22 RT-1043u3 recheck of b8e6302: minors only; micro-round 5 sent
+- The round-3 minors are closed (checked with the real board.json from board_detect).
+- To fix:
+  - A, a regression: an unreadable firewall skips lanfix;
+  - B: a refused LAN device leaves the old include in place;
+  - no board.json fixture.
+- C accepted as documented limits, each needing a deliberate owner config: a switch VLAN of the WAN port bridged in, an anonymous uplink interface bridged in, a duplicate br-lan device section, an odd board.json.
