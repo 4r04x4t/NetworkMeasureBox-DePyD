@@ -527,3 +527,10 @@ Waiting: the rest of M, N, R, S, U, P.
 - Python field: "fixed; not applicable". The field allows no "n/a", so I accept this.
 - No spec vector: the fault is not expressible as input and output; the Go tests are the proof.
 - staticcheck and hermeticcheck ok on int/2. Gate log: scratchpad gate-int2-946dece.log.
+
+### 2026-11-22 RT-1043b4 implemented (d1a9ae9); independent check started
+- /tmp guard: own tmpfs on /tmp/nmb (64k, 32 inodes) from the init script; fsize 16 KiB. Full folder means degraded/run_write_failed, no crash.
+- Crash: fd 2 goes to crash.txt, and the next start writes one masked crash_trace line plus lastcrash.txt. The seccomp filter allows dup3 only to fd 2.
+- Guest run 2: only fw failed (known). Crash loop: about 37 log lines per crash before, 2 now.
+- Limit: a crash in the Go runtime's start-up, before main, still logs about 39 lines. It can't occur with the 9 MiB data limit; the system:crashloop-early step measures it.
+- For RT-1043f: the mount at boot, fsize and the crash file, on the device.
