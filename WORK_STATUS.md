@@ -565,3 +565,13 @@ Waiting: the rest of M, N, R, S, U, P.
   - M2-M5 and the minors are fixed in the worktree;
   - tests and the full hotplug run are still to do.
 - system:fw is NOT closed by it: it wants the nmbd package's own fw4 include (NMB ports dropped on WAN). Queued as a package before the final image (RT-1043b5).
+
+### 2026-11-22 int/2 gate on 946dece: exit 1, all on u2-origin test files
+- Red:
+  - router:recipe wifi-sta (fix cdf589b is in u3);
+  - scriptrules on uplink-selftest, wifi-fakes and wifi-hook;
+  - cleancode file length on wifi-cases (1025) and uplink-cases (524);
+  - privscan MAC-like literals in wifi-cases;
+  - selftest:clean, which follows from these.
+- Green: the Go side (tests, N and N-box, fuzz, staticcheck, hermeticcheck). FIX-statususers holds in the gate; KF-0499's Go status can go to fixed when main moves.
+- All of it was added to u3 round 2, since u3 is editing these files already. Lesson: the u2 rounds ran no analyse/scan, so future router script packages must run analyse.sh and scan.sh tree before reporting.
