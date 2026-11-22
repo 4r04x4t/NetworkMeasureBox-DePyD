@@ -426,3 +426,10 @@ Waiting: the rest of M, N, R, S, U, P.
 - Ruling: 11.6 covers only a name that is secret by the marker's own letters, so M-A must match base.
 - Round 6 sent to the same implementer.
 - Note for the owner: five checks failed in a row. Each round's faults are narrower, but the pattern stands, so the redesign question is still open.
+
+### 2026-11-22 C-04b-1 round 6 done: 006d61d
+- M-B fixed (aftercut clipping, outBroken). The insideMarker guard was removed as unreachable.
+- M-A: the implementer showed f8d9099 masks sig/key/auth/pass only by the marker's letters (`{"word auth":"v"}` is clear on base). Ruling: covered by 11.6; the wording is tightened and a test is added for names secret by their own text.
+- The quote-parity limit is described exactly in 11.9, not fixed.
+- Differential run, 100k inputs: 16 weaker (all M-A class), 7 not idempotent (all quote parity), 0 Writer differences.
+- Sixth independent check started.
