@@ -407,3 +407,13 @@ Waiting: the rest of M, N, R, S, U, P.
 - `://0@0.AA` is masked on this branch; added as a FuzzScrub seed.
 - Open: one non-idempotent class, an open-quote header just before a 64 KiB cut (the remainder of limit 1 in 11.7). This round has no differential run.
 - Fifth independent check started.
+
+### 2026-11-22 RT-1043b3 guest proof: PASS (workflow wf_89588c12-48b), merged into int/2
+- Head 0ca42d3. The independent check PASSed on its first round; minors only.
+- Every section 9 step passed in the malta guest, the hour run included: RSS +172 kB, the same PID throughout. data=9437184.
+- system:fw fails by design: there is no fw4 include yet (known since c2).
+- Open for the owner or RT-1043f:
+  - a full /tmp on OpenWrt is half the RAM; the guest panicked, so a guard is needed;
+  - crashloop logs about 37 lines per start against a bound of 40.
+- Mine: the probe row in brief RT-1043 gets id P-1 (to do with the doc alignment).
+- Minors to queue: a void-run check on RCU stalls; LOG_LEN derived from MaxLineBytes; ssh plants for all states.
