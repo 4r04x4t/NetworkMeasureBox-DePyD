@@ -247,7 +247,7 @@ uplink_variants() {
 	uvariant resolver-written "$before_marker"'echo "nameserver 192.0.2.53" >/tmp/resolv.conf'
 	uvariant ntp-server-on "$before_marker"'uci -q set system.ntp.enable_server=1'
 	uvariant wpad-left-on '/^nmb_wpad_follow || nmb_end .the supplicant service (wpad) could not be switched off.$/d'
-	uvariant wpad-rule-not-asked 's/^\t\t! nmb_ws_want || return 0$/\t\t:/'
+	uvariant wpad-rule-not-asked 's/^\t\t! nmb_ws_want || return 0$/\t\tnmb_ws_want || :/'
 }
 
 # uplink_plants: each planted script with the cases, rules and matrix lines it must fail
