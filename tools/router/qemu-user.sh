@@ -13,7 +13,9 @@
 #                 without a chown and without opening the instance (the shim runs it without
 #                 "set -e", as rc.common does, and with the rootfs's own busybox applets as its
 #                 only tools); a symlink that only the symlink checks can refuse, and one that
-#                 appears after mkdir, are refused too;
+#                 appears after mkdir, are refused too; the run root's own tmpfs (RT-1043b4): a
+#                 failed mount and a foreign mount there are refused before the daemon's
+#                 folder, the script's own mount from an earlier start is not mounted again;
 #                 the script's text has no loop, sleep, wait or network call;
 #                 the recorded nmbd arguments are run against --bin: an argument listed in
 #                 qemu-user.refuse must be refused with exactly the listed exit code and line,
@@ -40,6 +42,8 @@ set -euo pipefail
 
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 readonly HERE
+# shellcheck source=tools/router/qemu-user-mounts.sh
+. "$HERE/qemu-user-mounts.sh"
 # The not-run list; NMB_QEMU_NOTRUN replaces it (the self-test uses a temporary one).
 NOTRUN=${NMB_QEMU_NOTRUN:-$HERE/qemu-user.notrun}
 readonly NOTRUN
@@ -223,25 +227,10 @@ make_applets() {
 run_shim() {
 	local out rc=0 shown=/tmp/nmb
 	out=$(NMB_SHIM_RUNDIR=$1 NMB_SHIM_ETC=${2:-$work/etc-good} NMB_SHIM_ROOTUSER=${3:-} NMB_SHIM_PLANT_LINK=${4:-} NMB_SHIM_PATH="$work/applets" \
+		NMB_SHIM_MOUNTS=${shim_mounts:-} NMB_SHIM_MOUNT_FAIL=${shim_mount_fail:-} \
 		timeout "$STEP_TIMEOUT" "$QEMU" -L "$rootfs" "$rootfs/bin/busybox" sh "$HERE/qemu-init-shim.sh" "$init" 2>&1) || rc=$?
 	printf '%s\n' "${out//"$1"/"$shown"}"
 	return "$rc"
-}
-
-# init_symlink_refused: a symlink at the run root must stop start_service before any chown.
-init_symlink_refused() {
-	local link="$work/rundir-link" out rc=0
-	mkdir -p -- "$work/victim"
-	rm -f -- "$link"
-	ln -s -- "$work/victim" "$link"
-	out=$(run_shim "$link") || rc=$?
-	printf '%s\n' "$out" >"$work/init.symlink"
-	if [ "$rc" -eq 0 ] || grep -q '^chown' <<<"$out" || grep -q '^procd_open_instance' <<<"$out"; then
-		echo "planted symlink at the run folder was not refused (rc $rc):"
-		printf '%s\n' "$out"
-		return 1
-	fi
-	echo 'planted symlink at the run folder refused, nothing chowned'
 }
 
 # level_case NAME ROOTUSER WANT_REFUSED [MESSAGE]: start_service on the fixture root $work/lv-NAME
@@ -254,6 +243,12 @@ level_case() {
 	if [ "$3" -eq 1 ]; then
 		if [ "$rc" -eq 0 ] || grep -qE '^(chown|procd_open_instance)' <<<"$out" || ! grep -qF -- "${4:-}" <<<"$out"; then
 			echo "run folder fixture '$1' was not refused${4:+ with \"$4\"} (rc $rc):"
+			printf '%s\n' "$out"
+			return 1
+		fi
+		# a refused run root is never mounted on (B4-R1: mount follows a symlink)
+		if [[ "$1" == root* ]] && grep -q '^mount ' <<<"$out"; then
+			echo "run folder fixture '$1' was mounted on before it was refused:"
 			printf '%s\n' "$out"
 			return 1
 		fi
@@ -313,7 +308,7 @@ init_recheck() {
 		printf '%s\n' "$out"
 		return 1
 	fi
-	if [ "$rc" -eq 0 ] || grep -qE '^(chmod|procd_open_instance)' <<<"$out"; then
+	if [ "$rc" -eq 0 ] || grep -qE '^(chmod|mount|procd_open_instance)' <<<"$out"; then
 		echo "a symlink that appeared after mkdir was not refused (rc $rc):"
 		printf '%s\n' "$out"
 		return 1
@@ -472,6 +467,7 @@ step_init() {
 	init_symlink_refused || bad=1
 	init_levels || bad=1
 	init_recheck || bad=1
+	init_mounts || bad=1
 	init_text_plain || bad=1
 	init_args_accepted "$got" || bad=1
 	init_other_refusals "$got" || bad=1

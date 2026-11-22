@@ -125,6 +125,8 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		routerSource + " Deps": 2, routerSource + " StatusDeps": 2, routerSource + " Folder": 2, routerSource + " PeerTable": 2,
 		routerSource + " NewBootSource": 2, routerSource + " ClockSynced": 1, routerSource + " ReadMemory": 1,
 		routerSource + " Component": 1, routerSource + " RootComponent": 1,
+		// RT-1043b4: the descriptor move handed into Deps, called by the body behind the proof.
+		routerSource + " RedirectStderr": 1,
 	}
 	if !reflect.DeepEqual(uses, want) {
 		t.Fatalf("names of package routerd in cmd/nmbd: %v, want exactly %v", uses, want)

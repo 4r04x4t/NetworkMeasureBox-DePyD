@@ -115,8 +115,9 @@ var statefileCalls = []string{"fchmod", "fchown", "flock", "fsync", "getdents64"
 var socketCalls = []string{"accept4", "adjtimex", "bind", "connect", "fchdir", "getpeername", "getsockname", "getsockopt",
 	"listen", "lstat64", "umask"}
 
-// ruledCalls: allowed in one form only (TestMipsStatusRules, TestMipsGetrandomRule).
-var ruledCalls = []string{"getrandom", "socket", "unshare"}
+// ruledCalls: allowed in one form only (TestMipsStatusRules, TestMipsGetrandomRule,
+// TestMipsDup3Rule).
+var ruledCalls = []string{"dup3", "getrandom", "socket", "unshare"}
 
 // B-R15: the calls the router daemon's file writes and its control socket need are allowed,
 // and the allow list of traced calls is exactly the reviewed names: a name added to the list
@@ -333,6 +334,36 @@ func TestMipsSelfCheckCallRefused(t *testing.T) {
 		got := run(t, prog, call{arch: auditArch, nr: syscall.SYS_EXECVE, args: [seccompArgs]uint64{arg0}})
 		if got != seccompRetErrno|uint32(selfCheckAnswer) {
 			t.Errorf("execve(%#x): %#x, want the errno the self-check expects", arg0, got)
+		}
+	}
+}
+
+// B4-R6 (RT-1043b4), on the router's own generated program: dup3 is allowed onto descriptor 2
+// only, whatever the old descriptor and the flags are; every other new descriptor is refused.
+// dup and dup2 stay refused.
+func TestMipsDup3Rule(t *testing.T) {
+	const nrDup, nrDup2, nrDup3 = 4041, 4063, 4327
+	tbl := sysnumTable(t)
+	if tbl["dup3"] != nrDup3 || syscall.SYS_DUP3 != nrDup3 || tbl["dup"] != nrDup || tbl["dup2"] != nrDup2 {
+		t.Fatalf("dup3 %d, dup %d, dup2 %d in the table", tbl["dup3"], tbl["dup"], tbl["dup2"])
+	}
+	prog := mustBuild(t, filterSpec())
+	ones := ^uint64(0)
+	for _, old := range []uint64{0, 5, ones} {
+		for _, flags := range []uint64{0, syscall.O_CLOEXEC, ones} {
+			if got := run(t, prog, call{arch: auditArch, nr: nrDup3, args: [seccompArgs]uint64{old, 2, flags, ones, ones, ones}}); got != seccompRetAllow {
+				t.Errorf("dup3(%#x, 2, %#x): %#x, want allow", old, flags, got)
+			}
+		}
+	}
+	for _, newfd := range []uint64{0, 1, 3, 64, 0xffffffff, 2 << 32, ones} {
+		if got := run(t, prog, call{arch: auditArch, nr: nrDup3, args: [seccompArgs]uint64{5, newfd, 0, ones, ones, ones}}); got != retEPERM {
+			t.Errorf("dup3(5, %#x, 0): %#x, want EPERM", newfd, got)
+		}
+	}
+	for _, nr := range []uint32{nrDup, nrDup2} {
+		if got := run(t, prog, call{arch: auditArch, nr: nr, args: [seccompArgs]uint64{5, 2}}); got != retEPERM {
+			t.Errorf("call %d (dup or dup2) onto 2: %#x, want EPERM", nr, got)
 		}
 	}
 }

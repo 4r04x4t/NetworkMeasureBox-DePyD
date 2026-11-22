@@ -13,6 +13,9 @@
 # every other tool the script calls is the router's and none is the PC's; NMB_SHIM_PLANT_LINK,
 # when set, makes the first mkdir leave a symlink to that folder at its path (what the script's
 # second symlink check is for: something that is at the path after the folder was "made").
+# NMB_SHIM_MOUNTS (RT-1043b4) replaces the script's MOUNTS: a mount table fixture, which the
+# recording mount stub appends its mount to (as the kernel would); without it the table is a
+# fresh empty file beside NMB_SHIM_RUNDIR. NMB_SHIM_MOUNT_FAIL, when set, makes the mount fail.
 #
 #
 # The shim's own lines run in strict mode; the init script does not: /etc/rc.common runs
@@ -28,6 +31,11 @@ set -euo pipefail
 PATH=$NMB_SHIM_PATH
 rec() { printf '%s\n' "$*"; }
 shim_planted=''
+shim_mounts=${NMB_SHIM_MOUNTS:-}
+if [ -z "$shim_mounts" ] && [ -n "${NMB_SHIM_RUNDIR:-}" ]; then
+	shim_mounts=$NMB_SHIM_RUNDIR.mounts
+	: >"$shim_mounts"
+fi
 mkdir() {
 	rec "mkdir $*"
 	if [ -z "${NMB_SHIM_PLANT_LINK:-}" ] || [ -n "$shim_planted" ]; then
@@ -39,6 +47,19 @@ mkdir() {
 	ln -s "$NMB_SHIM_PLANT_LINK" "$shim_path"
 }
 chown() { rec "chown $*"; }
+# mount -t TYPE -o OPTIONS SOURCE PATH: recorded, and the line the kernel would add appended to
+# the mount table fixture
+mount() {
+	rec "mount $*"
+	[ -z "${NMB_SHIM_MOUNT_FAIL:-}" ] || return 32
+	[ -n "$shim_mounts" ] || return 0
+	shim_opts=''
+	while [ "$#" -gt 1 ]; do
+		if [ "$1" = -o ]; then shim_opts=$2; fi
+		shift
+	done
+	printf 'tmpfs %s tmpfs rw,%s 0 0\n' "$1" "$shim_opts" >>"$shim_mounts"
+}
 chmod() { rec "chmod $*"; }
 procd_open_instance() { rec "procd_open_instance${1:+ $*}"; }
 procd_close_instance() { rec "procd_close_instance${1:+ $*}"; }
@@ -57,5 +78,7 @@ set +euo pipefail
 [ -z "${NMB_SHIM_ROOTUSER:-}" ] || ROOTUSER=$NMB_SHIM_ROOTUSER
 # shellcheck disable=SC2034 # read by the sourced init script
 [ -z "${NMB_SHIM_ETC:-}" ] || ETCDIR=$NMB_SHIM_ETC
+# shellcheck disable=SC2034 # read by the sourced init script
+MOUNTS=${shim_mounts:-/dev/null}
 rec "USE_PROCD=${USE_PROCD:-} START=${START:-} STOP=${STOP:-} PROG=${PROG:-}"
 start_service

@@ -2,6 +2,7 @@ USE_PROCD=1 START=99 STOP=10 PROG=/usr/sbin/nmbd
 mkdir -m 0700 /tmp/nmb
 chown -h root:root /tmp/nmb
 chmod 0755 /tmp/nmb
+mount -t tmpfs -o size=64k,nr_inodes=32,mode=0755,nosuid,nodev,noexec tmpfs /tmp/nmb
 mkdir -m 0700 /tmp/nmb/nmbd
 chown -h nmb:nmb /tmp/nmb/nmbd
 chmod 0750 /tmp/nmb/nmbd
@@ -12,7 +13,7 @@ procd_set_param user nmb
 procd_set_param group nmb
 procd_set_param no_new_privs 1
 procd_set_param capabilities /etc/capabilities/nmbd.json
-procd_set_param limits core=0 0 nofile=64 64 fsize=1048576 1048576 data=9437184 9437184
+procd_set_param limits core=0 0 nofile=64 64 fsize=16384 16384 data=9437184 9437184
 procd_add_jail nmbd-jail requirejail
 procd_set_param stdout 1
 procd_set_param stderr 1

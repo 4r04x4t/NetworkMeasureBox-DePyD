@@ -74,7 +74,11 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   asks the kernel once whether the filter really refuses a call it must refuse; if not, the line is
   `nmbd: sandbox installed: seccomp filter not enforced; refusing to start`, exit code 1.
 - It uses the run folder `/tmp/nmb/nmbd` (RAM), which the init script makes: `/tmp/nmb` owned by root with mode
-  0755 and `/tmp/nmb/nmbd` owned by `nmb` with mode 0750. A folder that is missing, a link, or has another owner
+  0755 and `/tmp/nmb/nmbd` owned by `nmb` with mode 0750. `/tmp/nmb` is a small tmpfs of its own (64 KiB, 32
+  names), which the init script mounts once per boot and never unmounts, so that what nmbd writes can never
+  fill the RAM; another mount already there is refused (`nmbd: /tmp/nmb is a mount that is not the run
+  folder's own (size=64k tmpfs); refusing to start`), and so is a mount that fails. Each file it writes is at
+  most 16 KiB (the `fsize` limit). When the folder is full, writes fail and the daemon goes on as below. A folder that is missing, a link, or has another owner
   or mode is refused (`nmbd: run_dir_refused: ...`, exit code 1); nothing is made elsewhere. A second instance
   exits with `nmbd: already_running`, exit code 1.
 - It writes two files there, each at most 1 KiB: `run.json` (start and clean stop of this run) and
@@ -82,6 +86,17 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   last), and makes the control socket `ctl.sock` (mode 0660, owner and group `nmb`), which a later start
   replaces. Nothing is written to flash. The two files are written right after the folder is locked, before
   the slow part of a start, so that a start that is killed while it prepares is still counted.
+- Crashes (RT-1043b4): right after the folder is locked, the daemon puts `crash.txt` there on its descriptor 2
+  and keeps the old one for its own stderr lines. What the Go runtime prints when the process dies (a fatal
+  error, an unrecovered panic, SIGABRT) then lands in `crash.txt`, cut at 16 KiB, and not in the system log.
+  The next start (procd starts it again after 30 seconds) copies a non-empty `crash.txt` to `lastcrash.txt`
+  (one file, replaced at each crash), empties `crash.txt` and writes one `crash_trace` line: level `crit`,
+  `bytes` of the trace, and its first line masked in `err` (at most 160 bytes). Read the whole trace as root
+  with `cat /tmp/nmb/nmbd/lastcrash.txt`; it is lost at a reboot. If the crash file cannot be set up, the
+  descriptor stays the pipe (the runtime's text reaches the log as before) and the state is `degraded` with
+  `run_write_failed`. A crash before the daemon's first statement (the runtime cannot start, for example under
+  a too small `data` limit) still writes the runtime's text to the log: nothing in the process runs early
+  enough to move it.
 - The boot id comes from the kernel's `/proc/sys/kernel/random/boot_id` and the time since boot from
   `/proc/uptime` (steps of 10 ms). With them the restart reason is `clean` when the run before this start, in
   the same boot, stopped cleanly, and `unknown` in every other case (the first start of a boot, a kill, a
@@ -90,7 +105,7 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
 - Log lines go to stdout, one JSON object per line (at most 512 bytes), UTC, with secrets masked; procd sends
   them to the system log. Events: `component_start` (with `reason`: `clean` or `unknown`, and `starts` and
   `unclean`), `sandbox_state`, `status_listen_ok`, `status_listen_failed`, `signal_ignored`,
-  `run_write_failed`, `status_publish_failed`, the notices of the control socket (`ipc_refused`,
+  `run_write_failed`, `status_publish_failed`, `crash_trace`, the notices of the control socket (`ipc_refused`,
   `ipc_peer_unknown`, `ipc_frame_refused`, `ipc_busy`, `ipc_idle_closed`, `ipc_answer_timeout`,
   `ipc_accept_failed`: one line per kind and tick, with how many there were and the uid, the verb and the code
   of the last one, never a client's own text), `log_dropped`, `component_stop`, `panic`. Lines carry
@@ -111,15 +126,15 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   160 bytes written; a longer text keeps only its complete lines within those 4096 bytes (a first line longer
   than that gives `panic text withheld: its first line is longer than the bound`), and the line then names
   the text's length as `text_bytes`. A fatal error of the Go runtime itself (out of memory, a deadlock)
-  is printed by the runtime to stderr without masking: its fixed text and the stack with function names and
-  argument words, no log text.
+  is printed by the runtime without masking: its fixed text and the stack with function names and argument
+  words, no log text; once the folder is open it goes to `crash.txt` (above), before that to stderr.
 - It serves its status record on the control socket (verb `status.get` only; no other verb, no stream).
   The record is confirmed every 5 seconds and its figures are renewed every 15 seconds; it counts as fresh
   for 15 seconds. Only two users may ask: `nmb` itself and root. The user comes from the kernel
   (`SO_PEERCRED`); any other is refused and the refusal is logged with its uid. At most 32 connections are
   open, 8 per user; an idle one is closed after 30 seconds. A client that stalls, floods or never reads cannot
   hold up the daemon or its stop.
-- A file that cannot be written (`run.json`, `starts.json`) or a socket that cannot be made does not stop
+- A file that cannot be written (`run.json`, `starts.json`, the crash files) or a socket that cannot be made does not stop
   the daemon: the state is `degraded` with the error `run_write_failed` or `status_listen_failed`. The
   socket is tried again once every 60 seconds; a file is not written again.
 - Not in this build: measuring, a version number (the status shows the build's `revision` and
@@ -168,8 +183,8 @@ Run by the owner as root in the ssh session. It writes nothing but its answer: n
 ## What it changes
 
 `--help` and `--version`: nothing. They open no file or socket, read no setting, write only to stdout and
-stderr, and need no root. `--daemon`: the two files and the socket in the run folder named above, and nothing
-else. `--status`: nothing.
+stderr, and need no root. `--daemon`: the two files, the two crash files and the socket in the run folder
+named above, and nothing else (the init script mounts the run folder's tmpfs). `--status`: nothing.
 
 ## Example
 

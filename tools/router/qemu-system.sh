@@ -19,7 +19,7 @@
 #   system:jail   that process and each of its threads: uid/gid 372, groups 372 only, every
 #                 capability set 0x2000 (CAP_NET_RAW), NoNewPrivs 1, Seccomp as JAIL_SECCOMP, the
 #                 parent's exe /sbin/ujail
-#   system:limits /proc/<pid>/limits: core 0, open files 64, file size 1048576, data 9437184 (RT-1043b3)
+#   system:limits /proc/<pid>/limits: core 0, open files 64, file size 16384 (RT-1043b4), data 9437184 (RT-1043b3)
 #   system:rss    VmRSS of that nmbd from /proc/<pid>/status; printed as 'nmbd rss: N kB'
 #   system:respawn the process is killed seven times; each time a new PID appears within 40 s
 #   system:user-clash with a foreign uid 372 in /etc/passwd the init script starts no process
@@ -69,7 +69,7 @@ CapBnd:\t0000000000002000\nCapAmb:\t0000000000002000\nNoNewPrivs:\t1\nSeccomp:\t
 # The kernel pads the Units column with spaces (seen on the malta guest, RT-1043b3).
 readonly LIMIT_ROWS='^Max core file size +0 +0 +bytes *$
 ^Max open files +64 +64 +files *$
-^Max file size +1048576 +1048576 +bytes *$
+^Max file size +16384 +16384 +bytes *$
 ^Max data size +9437184 +9437184 +bytes *$'
 readonly USER_LINES=$'nmb:x:372:372:nmb:/var/run/nmb:/bin/false\nnmb:x:372:nmb'
 readonly RESPAWN_KILLS=7

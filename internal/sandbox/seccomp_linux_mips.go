@@ -19,6 +19,10 @@ const (
 	sysGetrandom      = 4353
 	getrandomFlagsArg = 2
 	getrandomFlags    = 0
+	// dup3(oldfd, newfd, flags): the ruled argument is the second, the new descriptor, which may
+	// only be 2 (RT-1043b4: internal/routerd's RedirectStderr puts the crash file there).
+	dup3NewFDArg = 1
+	dup3NewFD    = 2
 )
 
 //go:generate go run ../../tools/router/seccompgen gen -dir .
@@ -30,7 +34,8 @@ const (
 // socket of any kind, so CAP_NET_RAW stays out of reach). RT-1043b2, brief RT-1043b 5.4.
 // RT-1043b2a: getrandom with the flags value 0 only (statefile's kernrand: the seeded pool,
 // waiting for it; GRND_NONBLOCK, GRND_RANDOM and GRND_INSECURE are refused), so a change of
-// the flags in the code cannot pass the filter unseen.
+// the flags in the code cannot pass the filter unseen. RT-1043b4: dup3 onto descriptor 2 only
+// (the crash file of the run folder; no other descriptor can be replaced).
 func filterSpec() spec {
 	return spec{
 		arch: auditArch,
@@ -39,6 +44,7 @@ func filterSpec() spec {
 			exactRule(syscall.SYS_UNSHARE, unshareFlagsArg, syscall.CLONE_FS),
 			exactRule(syscall.SYS_SOCKET, socketDomainArg, syscall.AF_UNIX),
 			exactRule(sysGetrandom, getrandomFlagsArg, getrandomFlags),
+			exactRule(syscall.SYS_DUP3, dup3NewFDArg, dup3NewFD),
 		},
 		noSys: noSysList(),
 		allow: allowList(),

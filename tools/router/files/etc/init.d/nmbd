@@ -21,6 +21,13 @@ RUNUSER=nmb
 RUNID=372
 # Folder of passwd and group (the self-test's shim points it at fixtures).
 ETCDIR=/etc
+# The run root is a tmpfs of its own (brief RT-1043b4, owner decision of 2026-11-22): /tmp is a
+# tmpfs of half the RAM, and whatever nmbd writes is capped here at 64 KiB and 32 names, so nmbd
+# can never be the program that fills the RAM. Mounted once per boot and never unmounted (the
+# counters of the boot live in it). The mount table (the self-test's shim points it at a fixture).
+RUNMOUNT=size=64k,nr_inodes=32,mode=0755,nosuid,nodev,noexec
+RUNSIZE=size=64k
+MOUNTS=/proc/mounts
 
 # ids_ok: nmb is uid and gid 372 and no other name holds either (a passwd kept by sysupgrade
 # from an older system is not checked anywhere else, brief RT-1043a3 6.1, 8.3).
@@ -57,10 +64,33 @@ folder_ready() {
 	chmod "$3" "$1"
 }
 
-# rundir_ready: the two levels. Once the root is root's and 0755, nobody else can put anything
-# at the path of the daemon's folder.
+# runroot_mount: what is mounted at the run root: "ours" (a tmpfs of RUNSIZE), "other" or nothing.
+runroot_mount() {
+	awk -v p="$RUNROOT" -v s="$RUNSIZE" '$2 == p { m = ($3 == "tmpfs" && index("," $4 ",", "," s ",")) ? "ours" : "other" }
+		END { print m }' "$MOUNTS"
+}
+
+# runroot_capped: the run root is our own small tmpfs, mounted now if nothing is there. mount
+# follows a symlink, so this runs only after folder_ready refused one; the root is then root's,
+# and in the sticky /tmp nobody else can rename or replace it.
+runroot_capped() {
+	m=$(runroot_mount)
+	if [ -z "$m" ]; then
+		mount -t tmpfs -o "$RUNMOUNT" tmpfs "$RUNROOT" ||
+			{ echo "nmbd: cannot mount the run folder $RUNROOT; refusing to start" >&2; return 1; }
+		m=$(runroot_mount)
+	fi
+	[ "$m" = ours ] && return 0
+	echo "nmbd: $RUNROOT is a mount that is not the run folder's own ($RUNSIZE tmpfs); refusing to start" >&2
+	return 1
+}
+
+# rundir_ready: the two levels, the root on its own tmpfs (whose root the mount makes root's and
+# 0755). Once the root is root's and 0755, nobody else can put anything at the path of the
+# daemon's folder.
 rundir_ready() {
 	folder_ready "$RUNROOT" "$ROOTUSER" 0755 || return 1
+	runroot_capped || return 1
 	folder_ready "$RUNROOT/$RUNNAME" "$RUNUSER" 0750
 }
 
@@ -77,7 +107,9 @@ start_service() {
 	procd_set_param capabilities /etc/capabilities/nmbd.json
 	# data: VmData measured on the malta guest after 5 minutes (5,720 kB, RT-1043b3) plus 50 %, rounded
 	# up to 1 MiB: 9 MiB (brief RT-1043b B-R33, RT-1043a3 8.1, U-8). The device re-measures (RT-1043f).
-	procd_set_param limits core="0 0" nofile="64 64" fsize="1048576 1048576" data="9437184 9437184"
+	# fsize: 16 KiB per file (RT-1043b4): the markers are 1 KiB, and the kernel cuts the Go
+	# runtime's crash text in crash.txt there, so one trace never takes the whole run folder.
+	procd_set_param limits core="0 0" nofile="64 64" fsize="16384 16384" data="9437184 9437184"
 	# the jail only names the instance; no log, procfs, mounts or ubus (each would add a namespace)
 	procd_add_jail nmbd-jail requirejail
 	procd_set_param stdout 1

@@ -21,8 +21,13 @@ CRASH=/etc/init.d/nmbdcrash
 CRASH_DATA='data="2097152 2097152"'
 MARK=/tmp/nmb-gs.mark
 OUT=/tmp/nmb-gs.out
+# the size option of the run root's own tmpfs (the init script's RUNMOUNT; qemu-daemon.sh RUN_SIZE_OPT)
+RUN_SIZE_OPT=size=64k
 # RAM left free when /tmp is filled under a running daemon (kB)
 TMP_RESERVE_KB=8192
+# seconds a new daemon runs before the abort step sends SIGABRT: long past its start (the crash
+# file is on descriptor 2 within the first second)
+ABORT_AFTER_S=5
 
 pids() {
 	for p in /proc/[0-9]*; do
@@ -175,11 +180,31 @@ tmpfull)
 	sleep 3
 	row tmp_size "$(df /tmp | awk 'NR == 2 { print $2 }')"
 	row mem_total "$(kb MemTotal /proc/meminfo)"
-	# /tmp is a tmpfs of half the RAM: filled to its limit it takes the RAM, and the guest kernel
-	# panicked ('System is deadlocked on memory', first guest run of RT-1043b3). The run folder's
-	# root gets a small full tmpfs of its own instead (root's, 0755, as the init script wants it).
-	mount -t tmpfs -o size=64k,mode=0755 tmpfs "$RUN"
+	# The run root is the daemon's own small tmpfs (RT-1043b4: the init script mounted it at the
+	# first start). /tmp is a tmpfs of half the RAM: filled to its limit it takes the RAM, and
+	# the guest kernel panicked ('System is deadlocked on memory', first guest run of RT-1043b3).
+	# So it is the run root that is filled to its limit, as root, beside the daemon's files.
+	# the top mount at the run root (the last line of the table). Only the run root's own tmpfs
+	# of RUN_SIZE_OPT is filled: no mount would fill /tmp itself, and any other tmpfs (half the
+	# RAM, say) could deadlock the guest; the step stops here and the PC half fails it
+	mnt=$(awk -v p="$RUN" '$2 == p { m = $3 " " $4 } END { print m }' /proc/mounts)
+	row run_mount "$mnt"
+	case "$mnt" in
+	tmpfs\ *) ;;
+	*) exit 0 ;;
+	esac
+	case ",${mnt#tmpfs }," in
+	*",$RUN_SIZE_OPT,"*) ;;
+	*) exit 0 ;;
+	esac
+	row run_size "$(df "$RUN" | awk 'NR == 2 { print $2 }')"
+	# B4-R8: /tmp keeps its room while the run root is filled; the RAM it takes is recorded
+	row tmp_free0 "$(df /tmp | awk 'NR == 2 { print $4 }')"
+	row fill_mem0 "$(mem_avail)"
 	dd if=/dev/zero of="$RUN/fill" bs=1k 2>/dev/null || :
+	row fill_mem1 "$(mem_avail)"
+	row tmp_free1 "$(df /tmp | awk 'NR == 2 { print $4 }')"
+	row fill_b "$(wc -c <"$RUN/fill")"
 	row run_free "$(df "$RUN" | awk 'NR == 2 { print $4 }')"
 	tree
 	rc=0
@@ -193,7 +218,7 @@ tmpfull)
 	row alive yes
 	"$INIT" stop || :
 	sleep 3
-	umount "$RUN" || :
+	rm -f "$RUN/fill"
 	# /tmp filled while the daemon runs, but never past MemAvailable less TMP_RESERVE_KB
 	"$INIT" start || :
 	sleep 10
@@ -207,6 +232,44 @@ tmpfull)
 	status_rows 2
 	rm -f /tmp/nmb-gs.fill
 	row alive2 yes
+	;;
+abort)
+	# RT-1043b4: a crash of the running daemon, from outside and with no test hook: SIGABRT,
+	# which nmbd does not take, so the Go runtime ends it with its dump on descriptor 2. Each
+	# new daemon gets it ABORT_AFTER_S seconds after it appeared, for $2 seconds.
+	"$INIT" stop || :
+	sleep 3
+	touch "$MARK"
+	l0=$(logread | wc -l)
+	row mem0 "$(mem_avail)"
+	"$INIT" start || :
+	end=$(($(date +%s) + ${2:-300}))
+	last='' n=0
+	while [ "$(date +%s)" -lt "$end" ]; do
+		p=$(one_pid)
+		if [ -n "$p" ] && [ "$p" != "$last" ]; then
+			sleep "$ABORT_AFTER_S"
+			if kill -ABRT "$p" 2>/dev/null; then n=$((n + 1)); fi
+			last=$p
+		fi
+		sleep 1
+	done
+	row aborts "$n"
+	logread | awk -v s="$((l0 + 1))" 'NR >= s { print "NMB-L " $0 }'
+	last_f=$RUN/nmbd/lastcrash.txt
+	if [ -f "$last_f" ]; then
+		row last_b "$(wc -c <"$last_f")"
+		row last_head "$(head -n 1 "$last_f")"
+	else
+		row last_b none
+	fi
+	"$INIT" stop || :
+	sleep 2
+	# after the stop, as mem0 was taken: with no daemon running (the first guest run of RT-1043b4
+	# took it with the last daemon alive, and its 5 MB counted as a loss)
+	row mem1 "$(mem_avail)"
+	changed
+	row alive yes
 	;;
 crash)
 	"$INIT" stop || :

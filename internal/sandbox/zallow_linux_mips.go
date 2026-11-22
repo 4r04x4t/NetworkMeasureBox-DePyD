@@ -68,6 +68,7 @@ func allowList() []uint32 {
 		4313, // epoll_pwait
 		4325, // eventfd2
 		4326, // epoll_create1
+		4327, // dup3
 		4328, // pipe2
 		4334, // accept4
 		4338, // prlimit64

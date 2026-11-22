@@ -380,7 +380,7 @@ func TestServerPanicEndsTheDaemonWithTheFixedLine(t *testing.T) {
 		t.Fatal("the loop was not told")
 	}
 	b := newBed(t)
-	dir, err := b.folder().open()
+	dir, err := b.folder().open(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
