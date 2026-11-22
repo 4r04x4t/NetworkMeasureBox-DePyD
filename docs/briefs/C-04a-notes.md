@@ -481,7 +481,12 @@ The second check failed without a blocker. This round is narrow: findings 1-6 an
 **The rule (orchestrator's decision).** On any input, also one that already holds text that looks like a marker or
 a pseudonym and that this package did not write, the output never leaves clear a byte that `f8d9099` masks. One
 exception: a value whose name is secret only by the letters inside a genuine marker (`"[REDACTED_SECRET]":"0000"`:
-the word "secret" is the marker's). Opacity may keep marker text from creating a match; it never hides other text
+the word "secret" is the marker's). *Wording tightened in round 6 (11.9):* the exception is the whole name
+read without its markers (its own text, and its text after the last marker) not being a secret name, while
+`f8d9099`, which read the marker's letters as the name's, calls it secret: `"[REDACTED_SECRET]":"v"`,
+`"word [REDACTED_SECRET]sig":"v"` (`sig`, `key`, `auth`, `pass`, `pwd` are secret only in a query or on a
+header-like line, 4.1 point 2, never in the pairs rule). A name whose own text, or its text after the marker,
+is secret is masked as `f8d9099` masks it (`"word [REDACTED_SECRET]password":"v"`). Opacity may keep marker text from creating a match; it never hides other text
 from a rule. Where the two sides conflict the output is masked more, and `settle` makes that a fixed point.
 
 **1. The vendor prefix is text (`opaque.go`).** A unit is the bracketed marker and nothing else; `unitStart` is gone.
@@ -1148,7 +1153,7 @@ and `blockBefore` walked the window before every block's end. Now, within one `p
 looked for once (`e.nl`), the line start once (`lineStart`), and the walk of `blockBefore` is kept: it goes on
 where it stopped, and a walk from a later window start goes on from the old one as soon as it stands where the old
 one stood (the two walks are the same from there; a label the region's end may cut is read again). Figures (PC
-amd64, loaded, best of 3): `strings.Repeat("-----BEGIN EC PRIVATE KEY-----k-----END EC PRIVATE KEY-----", n)`, 1 MiB,
+amd64, loaded, best of 3): one-line EC key blocks (BEGIN line, `k`, END line) repeated, 1 MiB,
 profile llm: 2.14 s on `991541a` in the test below (3.5 s in the check), **45-50 ms now**; 128 KiB 10-15 ms (ratio 3
 to 5). Limit: input built so that the walk from a later window start never meets the old one (blocks nested in
 bodies) still walks the window per block (a window per block, linear in the line, as on `991541a`).
@@ -1168,7 +1173,7 @@ cut, held line too long; 4 profiles) fails under it (the plant applied to this r
 **m3: `TestRepeatedPatternsLinear`** takes the best of three timings of 300 ms each (`bestScrub`), limit 32 (8 if
 linear, 64 if quadratic). `TestBlocksOnOneLineLinear` (M2) uses the same: fails on `991541a` (ratio 43), passes now.
 
-**Found from the int/2 gate (main's code): `://0@0.AA`** leaks an e-mail address on main (`f8d9099`-class e-mail rule
+**Found from the int/2 gate (main's code): `://`, a one-digit local part, `@` and the domain `0.AA`** leaks an e-mail address on main (`f8d9099`-class e-mail rule
 before `118642d`). This branch masks it (`://[REDACTED_EMAIL]`, 4 profiles). Seed: `f.Add` in `FuzzScrub` built at
 run time (privscan reads the literal as an address); it fails with `detect_email.go` of `fabed8c`.
 
@@ -1181,6 +1186,74 @@ cleancode hermeticcheck gocyclo` ok; `tools/scan.sh tree` ok. No QEMU run, no ga
 fails on `991541a`, first form under a plant without `carryFrom`), `TestMergedValueRunsAsItsOwnRule` (q2),
 `TestBlockBeforeEndLinePassesAClosedBlock` (q12), `TestBlocksOnOneLineLinear` (M2), the e-mail seed. `engine.go`
 was split (`skip.go`: the skipping and `blockBefore`) for the file length limit.
+
+### 11.9 Sixth round, after the fifth independent check (2026-11-22, on `8613134`)
+
+**M-A (weaker than `f8d9099`: a short name after a marker): not changed in the code, the inputs are the exception
+of 11.6, question back to the orchestrator.** All 19 values of the check's 15 `weak-*` dumps stand after a name
+whose own text is `sig`, `key`, `auth` or `pass`, after a `[REDACTED_SECRET]` that the input holds (in a quoted name
+that reaches back to an earlier quote, or through quote parity). These names are not secret names in the pairs rule
+(4.1 point 2: `shortNames` are secret only in a query or on a header-like line). `f8d9099` masks the values only
+because it reads the marker's letters as the name's: with the same input and `[REDACTED_EMAIL]` or `[MAC-01]` instead
+of `[REDACTED_SECRET]`, or with no marker, `f8d9099` masks nothing either (`{"word auth":"v"}`,
+`{"[REDACTED_EMAIL] auth":"v"}`, `{"[REDACTED_SECRET] word":"v"}`: masked only with the secret marker, whatever
+the word). That is the exception as the ruling words it (secret only by the letters inside a genuine marker).
+Masking them would mean reading marker letters as name text again: a first pass that writes `[REDACTED_SECRET]` inside
+a name would then make the second pass mask more (the reason for 11.6). If the orchestrator wants them masked
+anyway, the change is small (a name holding a `[REDACTED_SECRET]` is secret) but it gives up idempotence for such
+names. The 11.6 wording is tightened; `TestNameAfterMarkerByItsOwnText` holds the forms whose own text is secret
+(masked, 4 profiles).
+
+**M-B (not idempotent, profile log: N zeros, an e-mail address whose domain runs into `secret`, `:v qv2x`, N 60,000-140,000).** After the cut the
+e-mail address's local part reached back into the output already written (clear zeros). `scanAfter` settled the
+region as if those bytes were under the address's marker: the name before `:` was the marker alone (empty own
+text, no pair). The output holds the zeros clear, and a later pass reads `000…[REDACTED_EMAIL]:` as a header-like
+name at the line's start and masks to the line's end. Now (`engine.go` `clipped`, `rescan.go`): the spans of a
+region read by `scanAfter` are cut to the new text (a span inside the written output is gone, one that begins in it
+begins at the region's start, `under`), in the first reading and in every round of `settle`; a span of a round that
+a span of the region already holds whole is no finding (`uncovered`, else `settle` gave up). And the name may start
+the line: `outBroken` says whether the output line so far is one run of name characters and brackets; while it is,
+the region counts as a line start for the header-like rule. `TestLineStartNameAfterCut` (81 lengths: 75 not
+idempotent on `8613134`, 0 now).
+
+**Quote parity (declared limit, wider than 11.8 said).** The check shows 8 inputs (`dump/idem-*`, 8 of 9 still) in
+which a quote far before the cut, not only right before it, decides whether a later `name":"value` is a quoted
+pair: a region after a cut is read with at most a window (4 KiB plus the longest needle) of context, so it cannot
+know which quotes of the line before that window pair; a pass over the shorter output reads the line with other
+cuts or whole, and pairs the quotes otherwise. Exact limit: on a line over 64 KiB, a pair whose name or value
+is quoted, whose quoting depends on a quote more than a window before the region that holds it, is masked as the
+quotes inside that window pair; the output is not a fixed point there. Not weaker than `f8d9099` (which has
+the same window) in any input of the check or of this round's run. Not closed: it would need the quote state of the
+whole line carried across cuts, in the same terms as each rule reads quotes.
+
+**m-1: the marker guard in `noteOutput` removed.** It moved the start of `outLine` back to a marker's `[` when the
+window began inside a marker. It is unreachable in effect: the rest of a marker is name characters up to its `]`,
+which ends every name, value and address, no quote is in it, and every span inside `outLine` is now cut away
+(`clipped`). So no test can see it; it is gone and the comment of `outLine` says why.
+
+**Differential run against `f8d9099`** (the check's harness `v5_test.go` with `redactold`, not committed; 10% of the
+inputs with lines over 64 KiB; the 4 profiles in turn; every fifth input and every long one also through a Writer
+in 5 chunkings):
+
+| Code | Seed | Inputs (long) | Weaker | Not idempotent (long) | Writer differs | `f8d9099` not idempotent |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `8613134` | 41 | 50,000 (5,000) | 6 | 7 (7) | 0 | 8,095 |
+| this round | 41 | 50,000 (5,000) | 6 | 4 (4) | 0 | 8,095 |
+| this round | 42 | 50,000 (5,000) | 10 | 3 (3) | 0 | 8,034 |
+
+All 16 weaker inputs are the M-A class: the value stands after `sig`, `key`, `auth` or `pass` with a
+`[REDACTED_SECRET]` in or before the name, that the input holds or that this pass writes (a needle, a block's marker)
+and that `f8d9099` reads as the name's letters. The 7 not idempotent ones are the quote-parity limit. Also on the
+check's own dumps: of its 9 `idem-*` inputs 8 are still not idempotent (quote parity), 1 is fixed.
+
+**Runs** (PC amd64, `GOMAXPROCS=2 nice`, `-p 1`): `go test -count=1 ./internal/redact/...` ok (36-39 s); `-race` ok
+(181 s); `FuzzScrub` 120 s `-parallel 2` ok, 554,977 executions, no new input; `tools/analyse.sh gofmt vet staticcheck
+gosec cleancode hermeticcheck gocyclo` ok; `tools/scan.sh tree` ok (it failed on `8613134`: three literals of the 11.8
+text, rewritten here). `engine.go` split again (`aftercut.go`) for the file length. No QEMU run, no gate.
+
+**Cost (not changed, recorded):** linear; up to about 4 times `f8d9099` on the check's patterns (`TestCost` of the
+check: blocks, nested blocks, END/BEGIN chains, e-mail runs, quotes, `?token=`, markers, needles, zeros; 64 KiB to
+1 MiB). A region after a cut is read twice (the output-context reading and the input-context one).
 
 ## Quarantine of the idempotence check of FuzzScrub (2026-11-21, owner's decision)
 

@@ -27,6 +27,7 @@ type stream struct {
 	hold    []byte // the output line before the open block, with the block's marker: written when the block ends
 	holdBOL bool   // hold starts a line
 	holds   int    // how often the output line in hold was held (maxHolds)
+	clip    int    // clipped: where the new text of the region scanAfter reads starts
 	extra   []span // endLine: what the END line's own context masks after it, as offsets of the joined region
 	tail    bool   // a match ran up to a cut: drop to the end of its token (fails closed)
 	// mute: a value ran up to a cut, and its rule runs further than its token (span.until): to
@@ -43,13 +44,19 @@ type stream struct {
 	// region and reaches into it is under that marker already: emit writes no second one beside it.
 	dropped bool
 	midLine bool // in[0] does not start a line (a Writer dropped the text before it)
-	// outLine: the output written since the last line feed, at most a window (and the marker
-	// the window begins in); outMid: it does not start a line. A region after a cut, a block or
+	// outLine: the output written since the last line feed, at most its last window (it may
+	// begin inside a marker: the rest of a marker ends in ']', which no rule reads across, and
+	// every span inside outLine is cut away, clipped); outMid: it does not start a line. A region after a cut, a block or
 	// a dropped token is read with this text before it, as a later pass over the output reads
 	// it (scanAfter).
 	outLine []byte
 	outMid  bool
-	ctx     []byte // scanAfter: outLine and the region
+	// outBroken: the output line from its start is not one run of name characters and brackets.
+	// While it is, a name that reaches outLine's start starts the line, as a later pass reads it
+	// (a header-like line, 4.1 point 2). A bracket that is no marker's counts as a run: the line
+	// is then read as a header line, which masks more.
+	outBroken bool
+	ctx       []byte // scanAfter: outLine and the region
 	// nl: within one process call, the first line feed of in at or after the position skipLine
 	// last looked from (len(in): none), or -1. Each block on a dropped line ends skipLine once;
 	// looking for the line's end again each time would cost the line's length per block.
@@ -152,107 +159,6 @@ func (e *stream) scan(dst, in []byte, pos, end int, cut bool) ([]byte, int) {
 	dst = e.emit(dst, r, off, stop)
 	e.mute = max(e.mute, far) // from the next region on: this one wrote the value's marker
 	return dst, from + stop
-}
-
-// scanAfter scrubs in[pos:end], a region with context before it on its line (after a cut, a
-// block that ended or a dropped token), with the output already written on that line before it:
-// a later pass over the output reads that text, markers and all, so the region is settled in it
-// and its output is a fixed point. What the input before pos masks after pos (readRaw, the
-// reading f8d9099 made) is in e.extra and masked too.
-func (e *stream) scanAfter(dst, in []byte, pos, end int, cut bool) ([]byte, int) {
-	r := append(append(e.ctx[:0], e.outLine...), in[pos:end]...)
-	e.ctx = r
-	off := len(e.outLine)
-	e.find(r, !e.outMid, e.extra)
-	stop, far := len(r), untilToken
-	if cut {
-		stop, far = e.cutAt(len(r), off)
-	}
-	e.carryFrom(stop, cut)
-	dst = e.emit(dst, r, off, stop)
-	e.mute = max(e.mute, far)
-	return dst, pos + stop - off
-}
-
-// carryFrom keeps the spans of a cut region that begin at or after its cut (e.carry, offsets
-// from the cut): the next region, which starts at the cut, reads that text with less of the
-// line before it and may not find them; a later pass over the shorter output may read it in one
-// region with the whole line, as this region did. An open block is left to the next region.
-func (e *stream) carryFrom(stop int, cut bool) {
-	e.carry = e.carry[:0]
-	if !cut {
-		return
-	}
-	for _, s := range e.spans {
-		if s.start >= stop && !s.opens() {
-			s.start, s.end = s.start-stop, s.end-stop
-			s.labelStart, s.labelEnd = s.labelStart-stop, s.labelEnd-stop
-			e.carry = append(e.carry, s)
-		}
-	}
-}
-
-// carried appends e.carry to more, moved to a region whose cut-off text starts at off, and
-// forgets it.
-func (e *stream) carried(more []span, off int) []span {
-	for _, s := range e.carry {
-		s.start, s.end = s.start+off, s.end+off
-		s.labelStart, s.labelEnd = s.labelStart+off, s.labelEnd+off
-		more = append(more, s)
-	}
-	e.carry = e.carry[:0]
-	return more
-}
-
-// readRaw reads region r, whose text from off on is new, with the input before off as its
-// context (settled as a region is, or one detection only), and keeps in e.extra what it masks from off on, moved
-// by shift - off. It reports false, and keeps nothing, when a block that this reading opens
-// before off is still open at off: the caller then goes on with that block.
-func (e *stream) readRaw(r []byte, off int, bol bool, shift int, settled bool) bool {
-	if settled {
-		e.find(r, bol, nil)
-	} else {
-		e.spans = e.detect(e.spans[:0], r, e.viewOf(r), bol)
-		e.spans = merge(dropProtected(e.spans, r))
-	}
-	e.extra = e.extra[:0]
-	shift -= off
-	for _, s := range e.spans {
-		if s.end <= off {
-			continue
-		}
-		if s.opens() && s.start < off {
-			e.extra = e.extra[:0]
-			return false
-		}
-		if s.start < off && s.pseudonym() {
-			s = span{start: s.start, end: s.end, kind: KindSecret} // the rest of an address is no address
-		}
-		s.under = s.start < off
-		s.start = max(s.start, off) + shift
-		s.end += shift
-		s.labelStart += shift
-		s.labelEnd += shift
-		e.extra = append(e.extra, s)
-	}
-	return true
-}
-
-// noteOutput keeps the output line (outLine) up to date with b, the bytes just written.
-func (e *stream) noteOutput(b []byte) {
-	if i := bytes.LastIndexByte(b, '\n'); i >= 0 {
-		e.outLine, e.outMid = append(e.outLine[:0], b[i+1:]...), false
-	} else {
-		e.outLine = append(e.outLine, b...)
-	}
-	k := len(e.outLine) - e.window()
-	if k <= 0 {
-		return
-	}
-	if insideMarker(e.outLine, k, k+1) {
-		k = bytes.LastIndexByte(e.outLine[:k+1], '[') // the window does not begin inside a marker
-	}
-	e.outLine, e.outMid = e.outLine[:copy(e.outLine, e.outLine[k:])], true
 }
 
 // context returns where the region of in[pos:] starts: at the line start before pos, or the
@@ -465,7 +371,7 @@ func euiPrefix(p [8]byte) [16]byte {
 func (e *stream) find(r []byte, lineStart bool, more []span) {
 	e.spans = e.detect(e.spans[:0], r, e.viewOf(r), lineStart)
 	e.spans = dropProtected(e.spans, r)
-	e.spans = merge(append(e.spans, more...))
+	e.spans = e.clipped(merge(append(e.spans, more...)))
 	if len(e.spans) > 0 {
 		e.settle(r, lineStart)
 	}

@@ -22,12 +22,16 @@ func (e *stream) settle(r []byte, lineStart bool) {
 		n := len(e.spans)
 		e.spans = e.detect(e.spans, out, e.viewOf(out), lineStart)
 		found := dropProtected(e.spans[n:], out)
+		toRegion(e.spans[:n], found)
+		found = e.clipped(found)
+		if e.clip > 0 {
+			found = uncovered(e.spans[:n], found) // a cut span may be one the region has
+		}
 		if len(found) == 0 {
 			e.spans = e.spans[:n]
 			e.macs.truncate(first)
 			return
 		}
-		toRegion(e.spans[:n], found)
 		e.spans = merge(e.spans[:n+len(found)])
 	}
 	e.macs.truncate(first)
@@ -68,6 +72,18 @@ func toRegion(have, found []span) {
 			*f = span{start: f.start, end: f.end, kind: KindSecret}
 		}
 	}
+}
+
+// uncovered keeps the spans of found that no span of have (sorted, disjoint) holds whole.
+func uncovered(have, found []span) []span {
+	out := found[:0]
+	for _, f := range found {
+		i := sort.Search(len(have), func(k int) bool { return have[k].end >= f.end })
+		if i == len(have) || have[i].start > f.start {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // regionStart maps the start offset a of the rendered text; the flag says it lay in a span.
