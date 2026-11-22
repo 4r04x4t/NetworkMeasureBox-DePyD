@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
 
+	"golang.org/x/sys/unix"
 	"nmb/internal/testbed/tier"
 )
 
@@ -179,5 +181,52 @@ func socketSecondGroup(t *testing.T, f fixture) {
 	defer func() { _ = ln.Close() }()
 	if st := stat(t, filepath.Join(f.path, "group.sock")); int64(st.Gid) != other || int64(e.GID) != other {
 		t.Fatalf("socket group %d, entry %+v, want %d", st.Gid, e, other)
+	}
+}
+
+// The folder thread leaves the folder before it ends (FIX-statususers). A locked goroutine that
+// ends on the main thread parks that thread for the life of the process instead of ending it,
+// so whatever thread runs the body must be back in its old working folder when the body returns.
+// This checks it on the thread itself, the way the main thread would be left.
+func TestFolderThreadLeavesTheFolder(t *testing.T) {
+	f := newFixture(t)
+	type seen struct {
+		inside, after string
+		err           error
+	}
+	got := make(chan seen, 1)
+	go func() {
+		runtime.LockOSThread() // the thread ends with this goroutine
+		var s seen
+		before, err := syscall.Getwd()
+		if err != nil {
+			got <- seen{err: err}
+			return
+		}
+		s.err = f.dir.onFolderThread(func() error {
+			var err error
+			s.inside, err = syscall.Getwd()
+			return err
+		})
+		if s.after, err = syscall.Getwd(); err == nil && s.after != before {
+			s.err = fmt.Errorf("the thread stayed in %s, it started in %s", s.after, before)
+		} else if err != nil {
+			s.err = err
+		}
+		got <- s
+	}()
+	s := <-got
+	if s.err != nil {
+		t.Fatal(s.err)
+	}
+	if s.inside != f.path {
+		t.Fatalf("inside the body the working folder is %s, want %s", s.inside, f.path)
+	}
+}
+
+// openPath is the kernel's O_PATH on this architecture.
+func TestOpenPathIsOPath(t *testing.T) {
+	if openPath != unix.O_PATH {
+		t.Fatalf("openPath %#x, O_PATH %#x", openPath, unix.O_PATH)
 	}
 }
