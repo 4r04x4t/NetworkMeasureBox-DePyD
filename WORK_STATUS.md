@@ -637,3 +637,10 @@ Waiting: the rest of M, N, R, S, U, P.
 - F2 minor: IPKG_INSTROOT in prerm untested.
 - F3: fail open when the include is missing, a documented limit.
 - Added to round 2: the system:crashloop mem1 read waits until nmbd and ujail are gone. The checker judges it a runner rule fault, not a memory leak.
+
+### 2026-11-22 RT-1043u3 round 3 done (0ce7f80); narrow recheck started
+- The include names network.lan.device only. If that device is an uplink's, the guard writes nothing and logs a failure. The lanfix-on-wan render keeps WAN 22 closed.
+- nmb_lanssh is kept first (uci reorder) and checked as the first input chain-prepend include.
+- Boot text catches the 8 forms that were missed.
+- The implementer found and fixed a flaw in its own render check: include files were read after the fact.
+- Runs: guard-selftest exit 0 (161 PASS); analyse and scan ok.
