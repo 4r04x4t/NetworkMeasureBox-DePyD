@@ -137,8 +137,9 @@ func twoUsers(t *testing.T, b *netns.Bed) {
 
 // untilUnused waits until nothing of this process uses the run root's file system any more.
 // A socket is reached from a thread whose working folder is the socket's folder
-// (statefile's folder thread); that thread ends with its goroutine, a moment after the call
-// returned, and until then the bed cannot unmount the run root. umount2 with MNT_EXPIRE
+// (statefile's folder thread); that thread leaves the folder before the call returns and ends
+// with its goroutine a moment later (or, on the main thread, is parked by the Go runtime, which
+// is why it must leave first: FIX-statususers), and until then the bed cannot unmount the run root. umount2 with MNT_EXPIRE
 // answers EBUSY while the file system is in use and EAGAIN once it is not, and unmounts nothing.
 func (u *usersBed) untilUnused() {
 	limit := tier.RealDeadline(u.t, waitLimit).Done()
