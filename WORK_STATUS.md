@@ -687,3 +687,16 @@ Waiting: the rest of M, N, R, S, U, P.
 - Orchestrator ruling: I accept the deviation that a non-ACCEPT zone listing the LAN bridge itself does not refuse it (refusing it would reopen B1); zone listings count only for the bridge's ports.
 - Boot text catches the remaining forms plus firstboot and jffs2reset.
 - guard-selftest exit 0 (181 PASS); analyse and scan ok.
+
+### 2026-11-22 OWNER: router authorization widened
+- Owner, verbatim: "You can remove / modify something what you needed in real tp link router".
+- AskUserQuestion on the scope: "Also flash the image".
+- Standing permission on the TP-Link: settings, files and firewall changes as tests need, and flashing the final NMB image without a further ask.
+- Conditions I keep:
+  - all image packages accepted;
+  - the int/2 gate green and main moved;
+  - the flashcheck passed;
+  - backups first: sysupgrade -b, plus every mtd partition read out (art, the calibration, above all) and stored off the router with sha256;
+  - a written and as-far-as-possible tried way back to stock OpenWrt;
+  - every change logged here with its way back;
+  - the owner told before and after.
