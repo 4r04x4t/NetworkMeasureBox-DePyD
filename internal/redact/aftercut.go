@@ -104,6 +104,9 @@ func (e *stream) noteOutput(b []byte) {
 	if k <= 0 {
 		return
 	}
+	if insideMarker(e.outLine, k, k+1) {
+		k = bytes.LastIndexByte(e.outLine[:k+1], '[') // the window does not begin inside a marker
+	}
 	e.outLine, e.outMid = e.outLine[:copy(e.outLine, e.outLine[k:])], true
 }
 

@@ -1,6 +1,7 @@
 package redact_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -48,6 +49,24 @@ func TestNameAfterMarkerByItsOwnText(t *testing.T) {
 			s := build(t, p, nil)
 			if got := longChecked(t, s, in, in, true, pw7); strings.Contains(got, pw7) {
 				t.Errorf("%v %q: got %q", p, in, got)
+			}
+		}
+	}
+}
+
+// 4.1 point 2, T-33 (sixth check, m1): a line that is one run of markers up to a name after a
+// cut. The name is read on its own text ("secret") and starts the line, so the line is a
+// header-like line, masked to its end, as a pass over the whole line reads it. The region after
+// the cut has only a window of the line before it; it starts the line for that rule because the
+// output line so far is one run of name characters and markers (outBroken).
+func TestNameRunFromLineStartAfterCut(t *testing.T) {
+	for _, n := range []int{3700, 4000, 6000} {
+		in := strings.Repeat(mSecret, n) + "secret: " + pw7 + " qv2x\n"
+		for _, p := range allProfiles() {
+			s := build(t, p, nil)
+			got := longChecked(t, s, strconv.Itoa(n), in, true, pw7, "qv2x")
+			if !strings.HasSuffix(got, "secret: "+mSecret+"\n") {
+				t.Errorf("%d %v: the output ends in %q", n, p, got[max(0, len(got)-60):])
 			}
 		}
 	}

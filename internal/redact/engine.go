@@ -44,9 +44,9 @@ type stream struct {
 	// region and reaches into it is under that marker already: emit writes no second one beside it.
 	dropped bool
 	midLine bool // in[0] does not start a line (a Writer dropped the text before it)
-	// outLine: the output written since the last line feed, at most its last window (it may
-	// begin inside a marker: the rest of a marker ends in ']', which no rule reads across, and
-	// every span inside outLine is cut away, clipped); outMid: it does not start a line. A region after a cut, a block or
+	// outLine: the output written since the last line feed, at most its last window and the
+	// marker that window begins in (the rest of a marker is no marker: its ']' would end a name
+	// that runs through the markers to the line's start); outMid: it does not start a line. A region after a cut, a block or
 	// a dropped token is read with this text before it, as a later pass over the output reads
 	// it (scanAfter).
 	outLine []byte

@@ -1212,7 +1212,11 @@ name at the line's start and masks to the line's end. Now (`engine.go` `clipped`
 region read by `scanAfter` are cut to the new text (a span inside the written output is gone, one that begins in it
 begins at the region's start, `under`), in the first reading and in every round of `settle`; a span of a round that
 a span of the region already holds whole is no finding (`uncovered`, else `settle` gave up). And the name may start
-the line: `outBroken` says whether the output line so far is one run of name characters and brackets; while it is,
+the line (*the test of round 6 for this, `TestLineStartNameAfterCut`, is held by the cut spans alone; the sixth
+check showed `outBroken` was caught by no test; micro-round 7 adds `TestNameRunFromLineStartAfterCut`: a line of
+markers longer than a segment, then `secret: v qv2x`; the name's own text is `secret`, at the line's start, so the
+line is header-like and masked to its end. It fails with `outBroken` off, always set, or with `nameRun` always
+false*): `outBroken` says whether the output line so far is one run of name characters and brackets; while it is,
 the region counts as a line start for the header-like rule. `TestLineStartNameAfterCut` (81 lengths: 75 not
 idempotent on `8613134`, 0 now).
 
@@ -1226,10 +1230,12 @@ quotes inside that window pair; the output is not a fixed point there. Not weake
 the same window) in any input of the check or of this round's run. Not closed: it would need the quote state of the
 whole line carried across cuts, in the same terms as each rule reads quotes.
 
-**m-1: the marker guard in `noteOutput` removed.** It moved the start of `outLine` back to a marker's `[` when the
-window began inside a marker. It is unreachable in effect: the rest of a marker is name characters up to its `]`,
-which ends every name, value and address, no quote is in it, and every span inside `outLine` is now cut away
-(`clipped`). So no test can see it; it is gone and the comment of `outLine` says why.
+**m-1: the marker guard in `noteOutput`.** *Corrected in micro-round 7:* round 6 removed it as unreachable;
+that was wrong. When the window of `outLine` begins inside a marker, the rest of that marker (`ACTED_SECRET]`) is
+no marker, and its `]` ends a name that runs through the markers after it to the line's start: on a line of
+markers followed by `secret: v` after a cut, the region after the cut then read no header-like line, while a pass
+over the whole line does. The guard is back (the window begins at that marker's `[`).
+`TestNameRunFromLineStartAfterCut` fails without it.
 
 **Differential run against `f8d9099`** (the check's harness `v5_test.go` with `redactold`, not committed; 10% of the
 inputs with lines over 64 KiB; the 4 profiles in turn; every fifth input and every long one also through a Writer
@@ -1251,9 +1257,25 @@ check's own dumps: of its 9 `idem-*` inputs 8 are still not idempotent (quote pa
 gosec cleancode hermeticcheck gocyclo` ok; `tools/scan.sh tree` ok (it failed on `8613134`: three literals of the 11.8
 text, rewritten here). `engine.go` split again (`aftercut.go`) for the file length. No QEMU run, no gate.
 
-**Cost (not changed, recorded):** linear; up to about 4 times `f8d9099` on the check's patterns (`TestCost` of the
-check: blocks, nested blocks, END/BEGIN chains, e-mail runs, quotes, `?token=`, markers, needles, zeros; 64 KiB to
-1 MiB). A region after a cut is read twice (the output-context reading and the input-context one).
+**Cut spans (`clipped`, micro-round 7).** Two of its parts change no output in whole runs (the sixth check's plants
+P14 and P16; here 20,000 long inputs of the check's generator, 4 profiles, the same output with either removed): the
+dropping of a span that ends before the region (`emit` and `settle` pass over such a span; dropped, it cannot end
+before it begins once cut) and the change of a cut MAC address into a secret marker (the region read with its
+input as context already masks every MAC that crosses its start). Both are kept as guards of the span's form;
+`TestClippedSpans` holds the contract.
+
+**Micro-round 7 runs and plants** (PC amd64, `GOMAXPROCS=2 nice`, `-p 1`): tests ok (36 s), `-race` ok (175 s),
+`FuzzScrub` 120 s ok (578,811 executions, no new input), `analyse.sh` (7 analysers) ok, `scan.sh tree` ok. Plants,
+each against the whole package: P2, P11, P13 and the guard of `noteOutput` off fail
+`TestNameRunFromLineStartAfterCut`; P14 and P16 fail `TestClippedSpans`.
+
+**Quote parity, size (micro-round 7):** in that class a second pass can mask a large part of a long line: up to
+117 KB in the check's `idemlong-64-14317`.
+
+**Cost (not changed, recorded; corrected in micro-round 7):** linear; up to about 6 times `f8d9099` at 1 MiB
+(`password=x ` repeated, profile log: 823 ms against 138 ms, the sixth check), not 4 times as first written here (that was the figure on the fifth check's patterns (`TestCost` of the
+fifth check: blocks, nested blocks, END/BEGIN chains, e-mail runs, quotes, `?token=`, markers, needles, zeros; 64 KiB to
+1 MiB)). A region after a cut is read twice (the output-context reading and the input-context one).
 
 ## Quarantine of the idempotence check of FuzzScrub (2026-11-21, owner's decision)
 
