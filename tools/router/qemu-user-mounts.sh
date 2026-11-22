@@ -2,6 +2,7 @@
 # shellcheck disable=SC2154 # work: set by qemu-user.sh
 # The mount cases of user:init (package RT-1043b4, brief docs/briefs/RT-1043b4.md B4-R1), sourced
 # by qemu-user.sh: the run root's own tmpfs. run_shim is qemu-user.sh's.
+set -euo pipefail
 # mount_case NAME TABLE FAIL WANT_REFUSED [MESSAGE] (RT-1043b4, B4-R1): start_service on a fresh
 # run root fixture with TABLE as the mount table (a line at the run root, written with its real
 # path), the mount stub failing when FAIL is 1. A refusal must come before the daemon's folder
