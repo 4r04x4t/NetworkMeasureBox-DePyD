@@ -163,6 +163,25 @@ for c in json.load(open(sys.argv[2])):   # [{"name", "hex", "raw"}]
   `echo-parse.json` and `rtt-select.json`.
 - O5 Not run on the real router; the guest run is QEMU malta (section 6).
 
-## 6. Runs
+## 6. Runs (development PC, WSL2 kernel 6.18, go1.27.4; GOMAXPROCS=2, -p 1, nice; load 8-16 from other agents)
 
-Filled in at the end of the round (section of the final report).
+| What | Result |
+| :--- | :--- |
+| `go test ./...` (amd64) | all packages ok but the two reviewed-list tests of `cmd/nmbd` and the reviewed-names tests of `internal/routerd` and `seccompgen` on the first run; all fixed, re-run per package |
+| `go vet ./...` on amd64, arm64, arm, mips, mipsle, and `-tags router` (amd64, mips) | exit 0 each |
+| `tools/analyse.sh` | gofmt, vet, staticcheck, gosec, govulncheck, gocyclo, cleancode, hermeticcheck, shellcheck, scriptrules, nosec, gosecvet-module: ok after the fixes of commits 5dd59c9, f80b322 (cyclomatic splits, hermetic literals and init, gosec reasons, doc comments) |
+| `tools/scan.sh tree` | ok (137 s) |
+| `tools/router/build.sh --no-test` at 2881338 | all 12 steps ok (deps, build, size, mem, seccomp-trace, seccomp-drift, ipk, probes, docs, recipe, nokey, fw-netns) |
+| `tools/router/qemu-selftest.sh` at 2881338 | 224 cases passed |
+| netns tier (`tools/test.sh N`) | all 88 tests passed, among them `TestEchoSocketInNode` and `TestEchoSocketRefusedOutsideGroupRange`; the run's "repository unchanged" check failed because a build ran beside it (re-run alone: see the final report) |
+| mips under qemu-mips-static | `GOARCH=mips go test ./internal/probe/... ./internal/sandbox` ok; router:seccomp-trace runs the daemon with its probe (socket, setsockopt, sendto, recvmsg in the trace; both timestamp options ENOPROTOOPT under qemu-user) |
+| sizes (router build) | stripped 4,325,567 B (int/2: 4,194,495 B; +131,072 B; budget 4,784,128), xz -9e 1,087,912 B (budget 1,245,184) |
+| malta guest 1 (`qemu-system.sh --daemon-steps --ram 64`, ipk of 2881338) | 30 steps, 2 failed: `system:status` (call 1 answered `unknown`, reason `ahead`: the record stamped later than the client's own boot clock; call 2 ok; not a path of the probe, see O6) and `system:crashloop` (49 log lines for 5 starts against 8 per start: the probe's start lines; the bound is 11 now, b50f660). `system:probe` ok: `ping_group_range` 372 372, probe.txt with 25 lines, `probe: ok`, `probe_stamps: new`; every ping lost (the guest's user network answers no ICMP), 115-120 requests a minute (skipped ticks: the host stalled the guest). VmRSS 6,088 kB after 5 minutes (b3 runs: 5,180-5,236 kB; limit of the step 6,144 kB), VmData 6,108 kB (5,720), go_sys_kb 5,903 (5,515). Output `~/nmb-work/M-01/guest1-steps.out` |
+| malta guest 2 (same ipk, `qemu-daemon.sh` of b50f660) | all 31 steps passed, among them `system:status`, `system:probe` (`probe: ok`, 21 lines in probe.txt, `probe_1: 1.1.1.1 sent 120 lost 120`), `system:crashloop`, `system:rss` (VmRSS 6,000 kB, VmData 6,040 kB, go_sys_kb 5,835 after 5 minutes), `system:writes`, `system:tmp-full`. Output `~/nmb-work/M-01/guest2-steps.out` |
+
+- O6 `system:status` call 1 `ahead` in guest 1: the status client judges the record by its own `/proc/uptime`
+  (10 ms steps) and the daemon stamps it from its start's boottime plus the monotonic clock; a record touched
+  less than 10 ms before the client reads can be "ahead". Not changed by M-01; for RT-1043b's owner.
+- O7 VmRSS after 5 minutes is 6,088 kB, 56 kB below `system:rss`'s 6,144 kB: the probe costs about 0.9 MB of RSS
+  in the guest (two goroutines, the socket's poller registration, the buffers). The device check (RT-1043f)
+  should look at it; lowering it (e.g. one goroutine less: the recorder on the loop's tick) is a later round.
