@@ -11,7 +11,8 @@ import (
 
 // The speed foundation in the daemon (package SPD-1, brief SPD-1 R5, R14-R18, D4, D7, D9): the
 // speed keys of nmb.conf read once at start, the result rows and usage counters of
-// internal/speedstore (the run folder's ring, the stick's when it is mounted), the verb
+// internal/speedstore (in memory, and on the stick when it is mounted; nothing in the run
+// folder's tmpfs), the count of nmbd's own listening sockets, the verb
 // speed.results for the root component, and what the status record shows of them. No engine
 // runs yet; nothing here opens a network socket.
 
@@ -28,6 +29,10 @@ type SpeedDeps struct {
 	StickRule statefile.FileRule
 	// Enabled switches the store on.
 	Enabled bool
+	// Listening counts nmbd's own listening network sockets (netx.ListeningSockets; round 2,
+	// F4): the filter cannot keep bind, listen and accept4 to unix sockets, so the record shows
+	// any such socket. nil: not looked at.
+	Listening func() (int, error)
 }
 
 // speedPart is the daemon's share of it.
@@ -36,6 +41,9 @@ type speedPart struct {
 	confSet bool
 	store   *speedstore.Store
 	failed  bool // the store could not be opened
+	// listening is the last count of listening sockets; listenKnown whether it was read.
+	listening   int64
+	listenKnown bool
 }
 
 // startSpeed reads the settings and opens the store on the run folder; a failure is one line and
@@ -44,19 +52,28 @@ func (dm *daemon) startSpeed(d SpeedDeps) {
 	if d.Config != nil {
 		dm.speed.conf, dm.speed.confSet = d.Config(), true
 	}
+	dm.countListening()
 	if !d.Enabled {
 		return
 	}
-	rule := dm.rule
 	conf := dm.speed
-	st, err := speedstore.Open(speedstore.Options{Clock: dm.clock, Run: dm.dir, RunRule: rule, Stick: d.Stick,
-		StickRule: d.StickRule, Period: func() speedstore.Period { return periodOf(conf) }})
+	st, err := speedstore.Open(speedstore.Options{Clock: dm.clock, Stick: d.Stick, StickRule: d.StickRule,
+		Period: func() speedstore.Period { return periodOf(conf) }})
 	if err != nil {
 		dm.speed.failed = true
 		dm.log.emit(record{level: levelWarn, event: "speed_store_failed", msg: "speed result store not opened"})
 		return
 	}
 	dm.speed.store = st
+}
+
+// countListening reads the count of listening sockets (at start and every minute).
+func (dm *daemon) countListening() {
+	if dm.speedDeps.Listening == nil {
+		return
+	}
+	n, err := dm.speedDeps.Listening()
+	dm.speed.listening, dm.speed.listenKnown = int64(n), err == nil
 }
 
 // periodOf is the [data_cap] period of the settings, or the default month from day 1.
@@ -79,7 +96,11 @@ func (dm *daemon) speedVerbs() []ipc.Verb {
 
 // speedTick looks for the stick every stickCheckTicks ticks.
 func (dm *daemon) speedTick() {
-	if dm.speed.store != nil && dm.ticks%stickCheckTicks == 0 {
+	if dm.ticks%stickCheckTicks != 0 {
+		return
+	}
+	dm.countListening()
+	if dm.speed.store != nil {
 		dm.speed.store.Check()
 	}
 }
@@ -99,6 +120,9 @@ func (dm *daemon) speedDetails() []status.Member {
 		add("speed_config", string(dm.speed.conf.State))
 		add("speed_config_issues", int64(len(dm.speed.conf.Issues)))
 	}
+	if dm.speed.listenKnown {
+		add("listening_sockets", dm.speed.listening)
+	}
 	if dm.speed.failed {
 		add("results_store", "failed")
 	}
@@ -107,6 +131,7 @@ func (dm *daemon) speedDetails() []status.Member {
 		add("results_store", f.ResultsStore)
 		add("usage_store", f.UsageStore)
 		add("usage_reset_at_boot", f.UsageResetAtBoot)
+		add("results_lost_at_restart", f.ResultsLostAtRestart)
 		add("results_bad_lines", f.BadLines)
 		add("speed_store_errors", int64(len(f.Errors)))
 	}

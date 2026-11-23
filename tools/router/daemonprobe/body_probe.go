@@ -18,3 +18,6 @@ func runBody(state sandbox.State, d routerd.Deps) int {
 
 // runStatus runs the status client without the proof of the filter, for the same reason.
 func runStatus(d routerd.StatusDeps) int { return routerd.StatusUnfiltered(d) }
+
+// runResults runs the results client without the proof of the filter (SPD-1 round 2, F8).
+func runResults(d routerd.ResultsDeps) int { return routerd.ResultsUnfiltered(d) }

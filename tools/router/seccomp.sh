@@ -81,7 +81,13 @@ trace_daemon() {
 # and fails, so that the trace cannot be that of a run that never served.
 trace_status() {
 	local out mode want
-	out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon3.log" "$1" --run-root "$2" --uid "$(id -u)" --status)
+	# SPD-1 round 2 (F8): the speed foundation too, on a folder of the run (settings, a stick whose
+	# ring rotates, usage), and the results client after the status client.
+	mkdir -m 0700 -- "$2/speed" "$2/speed/conf" "$2/speed/mnt" "$2/speed/mnt/nmb-data" "$2/speed/mnt/nmb-data/nmb"
+	printf '[data_cap]\nperiod = day\n' >"$2/speed/conf/nmb.conf"
+	chmod 0600 -- "$2/speed/conf/nmb.conf"
+	out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon3.log" "$1" --run-root "$2" --uid "$(id -u)" --status --speed "$2/speed")
+	grep -qxF -- 'daemonprobe: results exit 0 rows 30' <<<"$out" || { printf 'daemonprobe --status --speed: the results client did not get the rows:\n%s\n' "$out"; return 1; }
 	for want in '"event":"status_listen_ok"' '"event":"component_stop"' '"known":true,"record":{"format":"nmb-status/1","component":"nmbd","state":"ok"'; do
 		grep -qF -- "$want" <<<"$out" || { printf 'daemonprobe --status: no %s in:\n%s\n' "$want" "$out"; return 1; }
 	done

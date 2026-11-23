@@ -17,7 +17,8 @@
 // and, against it, the status client (routerd.StatusUnfiltered: plain, then JSON) until the
 // daemon answers ok, then stops the daemon with SIGTERM: the trace then holds the socket's
 // calls of both ends. The machine's own boot source, clock-sync reader and memory reader are
-// used, as nmbd uses them.
+// used, as nmbd uses them. With --status --speed DIR (SPD-1 round 2, F8) the daemon also has
+// the speed foundation on DIR, and the results client asks it after the status client (speed.go).
 //
 // nmbd has no such path: routerd.Run takes the proof only sandbox.Require makes, and nmbd is
 // never built with the tag nmbprobe (router:build checks the tags the binary records).
@@ -26,6 +27,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -72,8 +74,10 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
 	owner := fs.Uint("uid", noUID, "the uid that owns the run root and its folder nmbd")
 	once := fs.Bool("once", false, "send itself SIGHUP, SIGPIPE and SIGTERM, so the daemon stops after its start")
 	status := fs.Bool("status", false, "run the status client against the daemon, then stop the daemon")
-	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || !filepath.IsAbs(*root) || *owner >= noUID || *once && *status {
-		_, _ = io.WriteString(stderr, marker+"; usage: daemonprobe --run-root DIR --uid N [--once | --status]\n")
+	speedDir := fs.String("speed", "", "with --status: the speed foundation on this folder (conf/, mnt/nmb-data/nmb), and the results client")
+	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || !filepath.IsAbs(*root) || *owner >= noUID || *once && *status ||
+		*speedDir != "" && (!*status || !filepath.IsAbs(*speedDir)) {
+		_, _ = io.WriteString(stderr, marker+"; usage: daemonprobe --run-root DIR --uid N [--once | --status [--speed DIR]]\n")
 		return exitUsage
 	}
 	if !hasBody {
@@ -114,6 +118,13 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
 	if !*status {
 		return runBody(state, deps)
 	}
+	if *speedDir != "" {
+		deps.Speed = speedFor(*speedDir, uid)
+		if err := seed(deps.Speed); err != nil {
+			_, _ = io.WriteString(stderr, "daemonprobe: speed seed: "+err.Error()+"\n")
+			return exitNoAnswer
+		}
+	}
 	return withStatus(state, deps, stdout, stderr)
 }
 
@@ -139,6 +150,11 @@ func withStatus(state sandbox.State, deps routerd.Deps, stdout, stderr io.Writer
 		answered = runStatus(client) == routerd.ExitOK
 		client.JSON = true
 		answered = runStatus(client) == routerd.ExitOK && answered
+	}
+	if answered && deps.Speed.Enabled {
+		code, rows := askResults(deps.Folder, stdout)
+		_, _ = fmt.Fprintf(stdout, "daemonprobe: results exit %d rows %d\n", code, rows)
+		answered = code == routerd.ExitOK && rows == seedRows
 	}
 	_ = syscall.Kill(syscall.Getpid(), syscall.SIGTERM)
 	code := <-done

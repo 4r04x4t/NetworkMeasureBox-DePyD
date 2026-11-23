@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"nmb/internal/clock"
-	"nmb/internal/config/schema"
 	"nmb/internal/config/speedconf"
+	"nmb/internal/netx"
 	"nmb/internal/routerd"
 	"nmb/internal/sandbox"
 	"nmb/internal/speedstore"
@@ -51,12 +51,14 @@ const (
 
 // The speed foundation's places (package SPD-1, brief SPD-1 D4, D7): the settings folder of
 // F-04a 3.1 (RT-1043 4.2; the file is root's, edited by SSH), and the data stick's folder that
-// the image's worker makes on the mounted vfat stick (uid 372, 0700) below its mount point,
-// which must lie on another device than the mount point's parent.
+// the image's worker makes on the mounted vfat stick (uid 372, 0700): /mnt, then the mount point
+// nmb-data (the vfat root: uid 372, 0700 while mounted), then nmb, each opened without following
+// a link, on another device than /mnt and on vfat.
 const (
 	routerConfFolder  = "/etc/nmb"
-	routerStickFolder = "/mnt/nmb-data/nmb"
 	routerStickParent = "/mnt"
+	routerStickPoint  = "nmb-data"
+	routerStickFolder = "nmb"
 	routerStickMode   = 0o700
 	routerRootUID     = 0
 )
@@ -175,16 +177,17 @@ func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 // routerSpeed wires the settings reader and the result store (package SPD-1). Every file on the
 // stick gets the mode the vfat mount gives (umask 0077: 0700); the kernel refuses another one.
 func routerSpeed() routerd.SpeedDeps {
-	m := speedstore.Mount{Folder: routerStickFolder, Parent: routerStickParent,
-		Rule:       statefile.DirRule{UID: routerUID, GID: routerUID, Mode: routerStickMode, Persistent: true},
-		ParentRule: statefile.DirRule{UID: routerRootUID, GID: statefile.AnyGroup}}
+	stick := statefile.DirRule{UID: routerUID, GID: routerUID, Mode: routerStickMode, Persistent: true}
+	m := speedstore.Mount{Parent: routerStickParent, ParentRule: statefile.DirRule{UID: routerRootUID, GID: statefile.AnyGroup},
+		Point: routerStickPoint, PointRule: stick, Folder: routerStickFolder, Rule: stick, FSType: speedstore.MsdosSuperMagic}
 	return routerd.SpeedDeps{
 		Enabled: true,
 		Config: func() speedconf.Settings {
-			return speedconf.Read(speedconf.Source{Folder: routerConfFolder, Owner: routerRootUID}, schema.Load())
+			return speedconf.Read(speedconf.Source{Folder: routerConfFolder, Owner: routerRootUID})
 		},
 		Stick:     m.Open,
 		StickRule: statefile.FileRule{UID: routerUID, GID: routerUID, Mode: routerStickMode},
+		Listening: func() (int, error) { return netx.ListeningSockets(netx.SystemSources(), routerUID) },
 	}
 }
 

@@ -34,12 +34,28 @@ func netWorkload(parent context.Context, clk clock.Clock) error {
 		return err
 	}
 	deadline := clk.Wall().Add(netBound)
-	return errors.Join(tcpRound(ctx, d, deadline), udpRound(ctx, d, deadline))
+	return errors.Join(tcpRound(ctx, d, deadline, inet4()), tcpRound(ctx, d, deadline, inet6()), udpRound(ctx, d, deadline))
+}
+
+// family is one address family of the TCP round: its listener's socket address and network.
+type family struct {
+	domain  int
+	sa      syscall.Sockaddr
+	network string
+}
+
+// The two families of the TCP round (SPD-1 round 2, F8: an AF_INET6 dial is in the trace too).
+func inet4() family {
+	return family{syscall.AF_INET, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}, "tcp4"}
+}
+
+func inet6() family {
+	return family{syscall.AF_INET6, &syscall.SockaddrInet6{Addr: [16]byte{15: 1}}, "tcp6"}
 }
 
 // tcpRound: a connection to a loopback listener, one byte each way.
-func tcpRound(ctx context.Context, d netx.Dialer, deadline time.Time) error {
-	ln, err := rawListener()
+func tcpRound(ctx context.Context, d netx.Dialer, deadline time.Time, fam family) error {
+	ln, err := rawListener(fam)
 	if err != nil {
 		return fmt.Errorf("listener: %w", err)
 	}
@@ -50,7 +66,7 @@ func tcpRound(ctx context.Context, d netx.Dialer, deadline time.Time) error {
 			_ = c.Close()
 		}
 	}()
-	c, err := d.DialContext(ctx, "tcp", ln.Addr().String())
+	c, err := d.DialContext(ctx, fam.network, ln.Addr().String())
 	if err != nil {
 		return err
 	}
@@ -63,15 +79,16 @@ func tcpRound(ctx context.Context, d netx.Dialer, deadline time.Time) error {
 	return nil
 }
 
-// rawListener is a TCP listener on 127.0.0.1 made with socket, bind and listen only.
-func rawListener() (net.Listener, error) {
-	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+// rawListener is a TCP listener on the family's loopback address made with socket, bind and
+// listen only.
+func rawListener(fam family) (net.Listener, error) {
+	fd, err := syscall.Socket(fam.domain, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
 	}
 	f := os.NewFile(uintptr(fd), "probe-listener") // #nosec G115 -- a descriptor fits uintptr
 	defer func() { _ = f.Close() }()
-	if err := syscall.Bind(fd, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}); err != nil {
+	if err := syscall.Bind(fd, fam.sa); err != nil {
 		return nil, err
 	}
 	if err := syscall.Listen(fd, 1); err != nil {

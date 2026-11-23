@@ -184,7 +184,7 @@ var reviewedFiles = map[string]struct {
 }{
 	"main.go":         {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/sandbox", "os", "runtime", "runtime/debug"}},
 	"profile_full.go": {"!router", []string{"errors", "io", "nmb/internal/sandbox"}},
-	"profile_router.go": {"router", []string{"fmt", "io", "nmb/internal/clock", "nmb/internal/config/schema", "nmb/internal/config/speedconf",
+	"profile_router.go": {"router", []string{"fmt", "io", "nmb/internal/clock", "nmb/internal/config/speedconf", "nmb/internal/netx",
 		"nmb/internal/routerd", "nmb/internal/sandbox", "nmb/internal/speedstore", "nmb/internal/statefile", "os", "runtime/debug",
 		"strconv", "strings", "time"}},
 }
