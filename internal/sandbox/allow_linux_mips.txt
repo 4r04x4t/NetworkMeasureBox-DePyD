@@ -57,6 +57,14 @@
 #   sendto          UDPConn.WriteTo (an unconnected datagram)
 #   recvfrom        UDPConn.ReadFrom
 #   recvmsg         UDPConn.ReadMsgUDP
+#   Residual risk (round 2, F4): bind, listen and accept4 were allowed for the control socket and
+#   stay unruled, because their address argument is a pointer the filter cannot read. With an inet
+#   socket allowed, a fault could make nmbd listen on the network. Go's Listen sets SO_REUSEADDR,
+#   which stays refused; nmbd holds no capability any more (CAP_NET_RAW dropped, no port below
+#   1024); fw4's nmbd include drops NMB's ports off the LAN; and the status record counts nmbd's own
+#   listening sockets (listening_sockets, from /proc/self/net). N-02 owns the firewall for more.
+#   fstatfs64       (round 2, F6) internal/speedstore's Mount: the stick folder must be on vfat
+#                   (MSDOS_SUPER_MAGIC); on a descriptor only (traced by daemonprobe --status --speed)
 accept4
 adjtimex
 bind
@@ -66,6 +74,7 @@ fchdir
 fchmod
 fchown
 flock
+fstatfs64
 fsync
 getdents64
 getpeername

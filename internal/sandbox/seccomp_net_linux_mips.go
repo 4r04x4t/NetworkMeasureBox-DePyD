@@ -12,9 +12,11 @@ import "syscall"
 //   - SO_RCVBUF and SO_SNDBUF (SetReadBuffer, SetWriteBuffer), and SO_BINDTODEVICE, which
 //     NET-min (internal/netx) sets once on a fresh socket when a link is pinned: unprivileged on
 //     kernel 5.10 while the socket is not bound to a device yet (net/core/sock.c,
-//     sock_bindtoindex_locked), so CAP_NET_RAW is never needed for it.
+//     sock_bindtoindex_locked), so CAP_NET_RAW is never needed for it (nmbd holds no capability).
 //
-// Raw, packet and netlink sockets, every other protocol and every other option stay EPERM.
+// Raw, packet and netlink sockets, every other protocol and every other option stay EPERM. bind,
+// listen and accept4 stay unruled (their address is a pointer), so an inet socket could be bound
+// and listened on: the residual risk named in allow_linux_mips.txt.
 const (
 	netSocketTypeArg   = 1 // socket(domain, type, protocol)
 	netSocketProtoArg  = 2

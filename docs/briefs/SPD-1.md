@@ -32,7 +32,7 @@ analysis).
 | :--- | :--- |
 | SPD1-R1 | The router filter allows `socket` for AF_UNIX in any form (as before), the ICMP echo socket of M-01 when merged, and in addition exactly: AF_INET and AF_INET6 with `SOCK_STREAM` and protocol 0 or IPPROTO_TCP, and with `SOCK_DGRAM` and protocol 0; the type may carry only `SOCK_NONBLOCK` and `SOCK_CLOEXEC` beside it. Raw, packet, netlink and every other domain, type or protocol stay EPERM. |
 | SPD1-R2 | `setsockopt` is allowed only as: SOL_SOCKET with `SO_BINDTODEVICE`, `SO_RCVBUF`, `SO_SNDBUF`, `SO_BROADCAST`, `SO_KEEPALIVE`; IPPROTO_TCP with `TCP_NODELAY`, `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT`; IPPROTO_IPV6 with `IPV6_V6ONLY`. Every other level or option (`SO_RCVBUFFORCE`, `SO_MARK`, `SO_PRIORITY`, `SO_ATTACH_FILTER`, `SO_REUSEADDR`, `IP_TOS`, `IP_HDRINCL`, ...) stays EPERM. |
-| SPD1-R3 | `sendto`, `recvfrom` and `recvmsg` are allowed; `sendmsg`, `sendmmsg`, `recvmmsg`, `shutdown`, `socketpair`, `accept` stay refused. |
+| SPD1-R3 | `sendto`, `recvfrom` and `recvmsg` are allowed (and `fstatfs64` for R15); `sendmsg`, `sendmmsg`, `recvmmsg`, `shutdown`, `socketpair`, `accept` stay refused. **Residual risk (round 2, F4):** `bind`, `listen` and `accept4` stay unruled (allowed for the control socket; their address is a pointer the filter cannot read), so with inet sockets allowed nmbd could be made to listen on the network. Mitigations: Go's `Listen` sets `SO_REUSEADDR`, which is refused; nmbd holds no capability (CAP_NET_RAW removed from its capabilities file); fw4's nmbd include; the status member `listening_sockets` (nmbd's own listening sockets from `/proc/self/net`, at start and every minute). N-02 owns the firewall beyond that. |
 | SPD1-R4 | The allow list, the generated `zallow_linux_mips.go`, the trace (a new traced run `jailprobe --once --net` that makes those calls through NET-min on loopback) and `seccompgen check/justify/linked` agree; the new names sit in their own commented block. |
 | SPD1-R5 | CFG-min reads, read only, the keys of `[iperf]` (all but `schedule_cron`), `[speedtest]` `iperf3_interval_min`, `ookla_interval_min`, `cloudflare_interval_min`, `fastcom_interval_min`, `rtr_interval_min`, `daily_data_limit_mb`, and every key of `[data_cap]`, each typed by its `internal/config/schema` row (type, limits, allowed words, alternatives, default). It never writes, creates or locks anything. |
 | SPD1-R6 | The dialect of F-04a 3.2 for these sections: comments, headers (case sensitive, trailing text warned), first `=` or `:`, keys lowered, values trimmed, a continued value is `multiline` (default used), duplicate section joins, duplicate key last wins, BOM and CR removed, a line with invalid UTF-8 or over 64 KiB ignored, `[DEFAULT]` not special. |
@@ -43,13 +43,13 @@ analysis).
 | SPD1-R11 | The resolver takes the `nameserver` lines of `/etc/resolv.conf` (at most 3, IP literals, as Go reads them), uses them through the same bound dialer, and fails closed when the file has none (no fallback to `127.0.0.1:53` or `[::1]:53`, which Go's own reader uses). |
 | SPD1-R12 | One unprivileged `SO_BINDTODEVICE` on a fresh socket works on 5.10 without CAP_NET_RAW (1); NET-min binds each socket once and never re-binds, so it never needs the capability. |
 | SPD1-R13 | A result row is one JSON object per line whose member names are the column names of F-04b 3.5.5 and nothing else; an unknown value is an absent member (NULL), never 0 or a placeholder; `trigger`, `status`, `engine` are codes of F-04b 3.4; text members are cut at a rune boundary to the column limit with control characters other than TAB and LF replaced in `error`; `raw_json` must be one JSON object; a line is at most 4 KiB. |
-| SPD1-R14 | Rows are kept in a ring bounded by bytes: under the run folder 2 slots of 6 KiB (12 KiB, 2 names), on the stick 64 slots of 16 KiB (1 MiB); no file passes 16 KiB (fsize); a full slot is followed by the oldest one, which is removed first. A torn or bad line is skipped and counted, never fatal. |
-| SPD1-R15 | While the stick is mounted every row is also appended there; when it comes later, the rows of this boot it lacks (by id) are copied. Mounted means: `/mnt/nmb-data/nmb` opens as a folder of uid 372, mode 0700, on another device than `/mnt`; otherwise nothing is written there (never the flash). |
-| SPD1-R16 | Ids are never reused within what either ring keeps: the next id is the highest id of both rings plus one. |
-| SPD1-R17 | Usage counters (bytes moved by speed tests, per UTC day and per `[data_cap]` period, in total and per link) are one statefile JSON `usage.json`: on the stick when mounted; else in the run folder, reset at boot, with `usage_reset_at_boot: true` in the status record. The file is never written to flash. When the stick comes, the counters of this boot are added to the stick's file (same periods) and the RAM file removed. |
+| SPD1-R14 | Rows are kept in a ring bounded by bytes. Without the stick only in process memory (24 KiB of lines; lost when nmbd stops, `results_lost_at_restart: true`): **no file in the run folder's 64 KiB tmpfs** (round 2, F2). On the stick 64 slots of 16 KiB (1 MiB); no file passes 16 KiB (fsize); a full slot is followed by the next, emptied first, and the next becomes active only once the row is written there (round 2, F1). A torn or bad line is skipped and counted, never fatal. |
+| SPD1-R15 | While the stick is mounted every row is also appended there; when it comes later, the rows in memory it lacks (by id) are copied. Mounted means: `/mnt` (root's), then `nmb-data` and `nmb` below it, each opened with O_NOFOLLOW through the one before, `nmb` of uid 372 mode 0700, on another device than `/mnt` and on vfat (`fstatfs`, MSDOS_SUPER_MAGIC); it is looked at again before each write to the stick (round 2, F6); otherwise nothing is written there (never the flash). |
+| SPD1-R16 | Ids are never reused: the store keeps the next id (it only grows; round 2, F1), raised to the stick's highest id plus one when the stick comes; rows in memory whose ids the stick already uses get new ids. |
+| SPD1-R17 | Usage counters (bytes moved by speed tests, per UTC day and per `[data_cap]` period, in total and per link; link names checked) are one statefile JSON `usage.json` on the stick when mounted; else in process memory only, reset at a boot or restart, with `usage_reset_at_boot: true` in the status record. Never written to flash or to the run tmpfs. When the stick comes, the memory counters are added to the stick's file (same periods). The windows only move forward (round 2, F3): a wall clock stepped back keeps the current day and period. |
 | SPD1-R18 | The IPC verb `speed.results` (callers: the root component only) answers `{rows, more, store, usage}` for `{after_id, limit}` (limit 1-50, default 50), oldest first. |
 | SPD1-R19 | `nmbd --results` (router build, as root, behind the seccomp proof as `--status`) prints every kept row as one JSON line, every non-ASCII character escaped, then exits 0; 1 when the daemon cannot be asked. `docs/cli/nmbd.md` documents it and the row format. |
-| SPD1-R20 | No `crypto/rand` (memory.sh), no `net/http`; the router binary stays inside the build.sh budgets; the size delta is measured and reported. |
+| SPD1-R20 | No `crypto/rand` (memory.sh), no `net/http`; the router binary stays inside the build.sh budgets with at least 200 KB stripped headroom (round 2, F5: speedconf links a generated subset of the key table, not the whole table); the size delta is measured and recorded in `docs/briefs/SPD-1-notes.md`. |
 
 ## 3. Trace to the readiness analysis and the briefs
 
@@ -79,18 +79,25 @@ analysis).
   and replaced by its default when it fails; the file syntax stays tolerant (F-04a 3.2.5). The file must
   belong to root and not be writable by others (edits are by SSH as root); no lock is taken (no writer).
   The daemon reads it once at start and shows `speed_config` (`ok`, `missing`, `unreadable`) and
-  `speed_config_issues` in its status; nothing else uses it yet.
+  `speed_config_issues` in its status; nothing else uses it yet. Round 2 (F5, F7): the key rows are a
+  generated subset (`keys_gen.go`, written by `internal/config/speedconf/gen` from the schema, checked by a
+  test), and the file is read as a stream (one 64 KiB line buffer).
 - **D5 rows without a format member.** The line holds only column names, so an import is a mapping of members
   to columns. The format is named by the file name (`results.NN.jsonl`) and this brief.
-- **D6 slots, not renames.** A ring is a fixed set of slot files `results.00.jsonl`..; the slot with the
+- **D6 slots, not renames (the stick only).** A ring is a fixed set of slot files `results.00.jsonl`..; the slot with the
   highest last id is the newest; on rotation the next slot is removed and started afresh. No rename and no
   listing of the folder is needed.
-- **D7 mount check by device.** Mounted is "the stick folder opens with its rule and its device differs from
+- **D7 mount check by device and file system.** (Round 2: three folders by O_NOFOLLOW, fstatfs vfat,
+  rechecked before each write.) Mounted is "the stick folder opens with its rule and its device differs from
   that of `/mnt`" (the parent of the mount point, on the overlay); the worker's `storage.present` is not read.
   It is checked at start, every minute and before each write to the stick.
 - **D8 usage periods.** The day is the UTC day (the router runs in UTC). The cap period is `[data_cap]
   period` (`day`, or `month` from `reset_day` 00:00 UTC). A wall clock before 2020 (not yet set after boot) is
   counted into no period: the bytes go to `unsynced_bytes` and are named in the status, never into a 1970 day.
+- **D10 no capability (round 2, F4, coordinator).** `tools/router/files/etc/capabilities/nmbd.json` holds
+  all five sets empty: nothing in nmbd needs CAP_NET_RAW (M-01's echo socket is datagram ICMP; a first
+  SO_BINDTODEVICE needs none on 5.10). Briefs RT-1043, RT-1043a3 (A3-R03) and RT-1043b still say
+  "CAP_NET_RAW only"; their owners update them.
 - **D9 the verb's callers.** Rows hold personal values (`server_host`, `client_ip`), so only the root
   component (`priv`, the owner's ssh session) may read them; `status.get` stays open to every component.
 

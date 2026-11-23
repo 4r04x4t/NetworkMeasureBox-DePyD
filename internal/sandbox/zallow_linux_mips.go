@@ -60,6 +60,7 @@ func allowList() []uint32 {
 		4246, // exit_group
 		4249, // epoll_ctl
 		4253, // restart_syscall
+		4256, // fstatfs64
 		4257, // timer_create
 		4258, // timer_settime
 		4261, // timer_delete

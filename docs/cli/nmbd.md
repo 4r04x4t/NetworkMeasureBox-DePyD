@@ -170,11 +170,13 @@ Run by the owner as root in the ssh session. It writes nothing but its answer: n
   `gomaxprocs`, `mem_limit_bytes`, `gc_percent`, `rss_kb`, `vm_data_kb`, `go_sys_kb`, `go_heap_kb`,
   `clock_synced`, `log_write_errors`, `revision`, `commit_time`, and the speed members of package SPD-1:
   `speed_config` (`ok`, `missing` or `unreadable`: how `/etc/nmb/nmb.conf` was read at start),
-  `speed_config_issues` (how many keys or lines of the speed sections were not taken), `results_store`
-  (`ram` or `usb`: where `--results` reads from; `failed` when the store could not be opened), `usage_store`
-  (`ram` or `usb`), `usage_reset_at_boot` (`true` while the usage counters live in RAM: without the data stick
-  they start at 0 after every boot), `results_bad_lines` (lines of the result files that were not rows) and
-  `speed_store_errors` (how many write faults hold). A value the daemon does not know is left
+  `speed_config_issues` (how many keys or lines of the speed sections were not taken), `listening_sockets`
+  (how many network sockets nmbd's own user listens on, from `/proc/self/net`; it should be 0),
+  `results_store` (`memory` or `usb`: where `--results` reads from; `failed` when the store could not be
+  opened), `usage_store` (`memory` or `usb`), `usage_reset_at_boot` (`true` while the usage counters are in
+  memory only: without the data stick they start at 0 after every boot and every restart of nmbd),
+  `results_lost_at_restart` (`true` while the rows are in memory only), `results_bad_lines` (lines of the
+  stick's result files that were not rows) and `speed_store_errors` (how many write faults hold). A value the daemon does not know is left
   out, never printed as 0 (`mem_limit_bytes` and `gc_percent` when the limit is switched off, `clock_synced`
   when the kernel cannot be asked, `revision` and `commit_time` when the build did not record them). The
   details are as of the daemon's last 15-second renewal, so `uptime_s` moves in steps of 15.
@@ -236,25 +238,28 @@ is a mapping of members to columns:
   `engine` is `ookla`, `cloudflare`, `fastcom`, `rtr` or `iperf3`; a skipped or failed row has a `reason_code`
   and no measured value. Text members are cut to the table's limits, and in `error` control characters other
   than tab and line feed are replaced by U+FFFD. A line is at most 4 KiB.
-- `id` grows by one for each row and is never given to two rows: when the data stick comes after a boot that
-  began without it, the rows of that boot get the stick's next ids.
+- `id` grows by one for each row and is never given to two rows: when the data stick comes after nmbd started
+  without it, the rows kept in memory get the stick's next ids.
 
 ### Where the rows and the counters are
 
-- Results: a ring of two files `results.00.jsonl` and `results.01.jsonl` of at most 6 KiB each in
-  `/tmp/nmb/nmbd` (RAM; the run folder's tmpfs is 64 KiB and 32 names), and while the data stick is mounted also
-  a ring of 64 files `results.00.jsonl` .. `results.63.jsonl` of at most 16 KiB each (1 MiB) in
-  `/mnt/nmb-data/nmb`. When a file is full the next one is emptied and written; the oldest rows go first. No
-  file is larger than 16 KiB (procd limits every file nmbd writes to 16 KiB). When the stick comes, the rows of
-  this boot it lacks are copied to it.
+- Results: in nmbd's memory, at most 24 KiB of lines (the oldest rows go first), and while the data stick is
+  mounted also a ring of 64 files `results.00.jsonl` .. `results.63.jsonl` of at most 16 KiB each (1 MiB) in
+  `/mnt/nmb-data/nmb`. Nothing is written into the run folder `/tmp/nmb/nmbd` (its tmpfs is 64 KiB and 32
+  names, kept for the markers and the crash file). Without the stick the rows are lost when nmbd stops
+  (`results_lost_at_restart: true`). On the stick, when a file is full the next one is emptied and written;
+  the oldest rows go first; no file is larger than 16 KiB (procd limits every file nmbd writes to 16 KiB).
+  When the stick comes, the rows in memory it lacks are copied to it.
 - Usage counters: one file `usage.json` (`{"format":"nmb-speed-usage/1", "day_start_ts", "day_bytes",
   "period", "period_start_ts", "period_bytes", "unsynced_bytes", "links": [{"link", "day_bytes",
   "period_bytes"}], "updated_ts"}`): the bytes the speed tests moved in the current UTC day and the current
   `[data_cap]` period, in total and per link; bytes counted while the clock was not yet set after boot go to
-  `unsynced_bytes` only. It lives on the data stick when it is mounted. Without the stick it is in
-  `/tmp/nmb/nmbd` and starts at 0 after every boot (`usage_reset_at_boot: true` in `--status`); when the stick
-  comes, the counters of the boot are added to the stick's file and the RAM file is removed. It is never
-  written to the router's flash: the stick folder is used only when it lies on another device than `/mnt`.
+  `unsynced_bytes` only; a clock stepped back keeps counting into the current day and period. It lives on the
+  data stick when it is mounted. Without the stick the counters are in memory only and start at 0 after every
+  boot and restart (`usage_reset_at_boot: true` in `--status`); when the stick comes, they are added to the
+  stick's file. They are never written to the router's flash: the stick folder is used only when `/mnt`,
+  `nmb-data` and `nmb` open without a link, `nmb` lies on another device than `/mnt` and on vfat, and this is
+  looked at again before each write.
 - The daemon reads the speed keys of `/etc/nmb/nmb.conf` once at start (read only; the file and its folder
   must belong to root and not be writable by group or others): `[iperf]`, the `*_interval_min` and
   `daily_data_limit_mb` keys of `[speedtest]`, and `[data_cap]`. A missing file gives the defaults. No engine
@@ -264,8 +269,8 @@ is a mapping of members to columns:
 
 `--help` and `--version`: nothing. They open no file or socket, read no setting, write only to stdout and
 stderr, and need no root. `--daemon`: the two files, the two crash files and the socket in the run folder
-named above, the result and usage files of the results command's section (in the run folder and, while it
-is mounted, on the data stick), and nothing else (the init script mounts the run folder's tmpfs). `--status`
+named above, the result and usage files of the results command's section on the data stick while it is
+mounted, and nothing else (the init script mounts the run folder's tmpfs). `--status`
 and `--results`: nothing.
 
 ## Example

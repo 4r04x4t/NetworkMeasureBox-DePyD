@@ -23,7 +23,9 @@ func readPkgFile(t *testing.T, rel string) string {
 	return string(b)
 }
 
-// RT-1043a3 A3-R03: the capabilities file holds CAP_NET_RAW only, in all five sets.
+// RT-1043a3 A3-R03, changed by SPD-1 round 2 (F4): the capabilities file holds all five sets, each
+// empty. nmbd needs no capability: M-01's echo socket is a datagram ICMP socket
+// (net.ipv4.ping_group_range), and a first SO_BINDTODEVICE on a fresh socket needs none on 5.10.
 func TestCapabilitiesFile(t *testing.T) {
 	var caps map[string][]string
 	if err := json.Unmarshal([]byte(readPkgFile(t, "etc/capabilities/nmbd.json")), &caps); err != nil {
@@ -34,8 +36,8 @@ func TestCapabilitiesFile(t *testing.T) {
 		t.Fatalf("sets %v, want exactly %v", caps, sets)
 	}
 	for _, s := range sets {
-		if v := caps[s]; len(v) != 1 || v[0] != "CAP_NET_RAW" {
-			t.Errorf("set %s = %v, want [CAP_NET_RAW]", s, v)
+		if v, ok := caps[s]; !ok || len(v) != 0 {
+			t.Errorf("set %s = %v (present %v), want []", s, v, ok)
 		}
 	}
 }

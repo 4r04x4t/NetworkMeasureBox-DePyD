@@ -117,10 +117,12 @@ var statefileCalls = []string{"fchmod", "fchown", "flock", "fsync", "getdents64"
 var socketCalls = []string{"accept4", "adjtimex", "bind", "connect", "fchdir", "getpeername", "getsockname", "getsockopt",
 	"listen", "lstat64", "umask"}
 
-// netCalls: what SPD-1 added for the speed engines' datagram sockets, allowed whatever their
-// arguments are: they act on a socket the process has, and socket(2) makes only the forms of
-// TestMipsNetSocketRules.
-var netCalls = []string{"recvfrom", "recvmsg", "sendto"}
+// netCalls: what SPD-1 added, allowed whatever their arguments are: the datagram calls act on a
+// socket the process has (socket(2) makes only the forms of TestMipsNetSocketRules), and
+// fstatfs64 reads the file system type of a descriptor (the stick's folder, round 2 F6). They do
+// not keep nmbd from listening on the network: bind, listen and accept4 are unruled (see the
+// allow list's residual risk).
+var netCalls = []string{"fstatfs64", "recvfrom", "recvmsg", "sendto"}
 
 // ruledCalls: allowed in one form only (TestMipsStatusRules, TestMipsGetrandomRule,
 // TestMipsDup3Rule, TestMipsNetSocketRules).

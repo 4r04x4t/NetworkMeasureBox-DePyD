@@ -49,7 +49,7 @@ heredoc='' pid=1234 kills=0 running=1
 
 # status_file: /proc/<pid>/status of the fake nmbd (or of one of its threads).
 status_file() {
-	local uid=372 groups='372 372 ' cap=0000000000002000 nnp=1 sec=2
+	local uid=372 groups='372 372 ' cap=0000000000000000 nnp=1 sec=2
 	case "${FAKE_JAIL:-}" in
 	uid0) uid=0 ;;
 	groups) groups='372 0 ' ;;

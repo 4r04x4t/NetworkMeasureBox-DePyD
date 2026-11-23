@@ -112,8 +112,10 @@ func TestMipsNetSockoptRules(t *testing.T) {
 	}
 }
 
-// SPD1-R3: the three datagram calls are allowed whatever their arguments are; the other message
-// calls and shutdown stay refused (also in TestMipsFilter's neverAllowed).
+// SPD1-R3: the three datagram calls (and fstatfs64, F6) are allowed whatever their arguments are;
+// the other message calls and shutdown stay refused (also in TestMipsFilter's neverAllowed). This
+// does not keep nmbd from serving on the network: bind, listen and accept4 are unruled for any
+// socket (the filter cannot read their address); the residual risk is in allow_linux_mips.txt.
 func TestMipsNetMessageCalls(t *testing.T) {
 	tbl := sysnumTable(t)
 	prog := mustBuild(t, filterSpec())

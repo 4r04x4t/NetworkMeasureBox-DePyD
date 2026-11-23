@@ -30,8 +30,8 @@ const (
 // filterSpec is the router's filter: the generated lists, and four calls in one form only:
 // clone with CLONE_THREAD and without a namespace flag (the runtime's thread creation, and
 // nothing else); unshare with exactly CLONE_FS (statefile's folder thread: its own working
-// folder, no namespace); socket with the domain AF_UNIX (the control socket; no network
-// socket of any kind, so CAP_NET_RAW stays out of reach). RT-1043b2, brief RT-1043b 5.4.
+// folder, no namespace); socket with the domain AF_UNIX (the control socket) and, since SPD-1,
+// the TCP and UDP forms below; RT-1043b2, brief RT-1043b 5.4.
 // RT-1043b2a: getrandom with the flags value 0 only (statefile's kernrand: the seeded pool,
 // waiting for it; GRND_NONBLOCK, GRND_RANDOM and GRND_INSECURE are refused), so a change of
 // the flags in the code cannot pass the filter unseen. RT-1043b4: dup3 onto descriptor 2 only
