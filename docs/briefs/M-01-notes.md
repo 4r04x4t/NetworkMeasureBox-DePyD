@@ -213,9 +213,24 @@ for c in json.load(open(sys.argv[2])):   # [{"name", "hex", "raw"}]
 | malta guest 1 (`qemu-system.sh --daemon-steps --ram 64`, ipk of 2881338) | 30 steps, 2 failed: `system:status` (call 1 answered `unknown`, reason `ahead`: the record stamped later than the client's own boot clock; call 2 ok; not a path of the probe, see O6) and `system:crashloop` (49 log lines for 5 starts against 8 per start: the probe's start lines; the bound is 11 now, b50f660). `system:probe` ok: `ping_group_range` 372 372, probe.txt with 25 lines, `probe: ok`, `probe_stamps: new`; every ping lost (the guest's user network answers no ICMP), 115-120 requests a minute (skipped ticks: the host stalled the guest). VmRSS 6,088 kB after 5 minutes (b3 runs: 5,180-5,236 kB; limit of the step 6,144 kB), VmData 6,108 kB (5,720), go_sys_kb 5,903 (5,515). Output `~/nmb-work/M-01/guest1-steps.out` |
 | malta guest 2 (same ipk, `qemu-daemon.sh` of b50f660) | all 31 steps passed, among them `system:status`, `system:probe` (`probe: ok`, 21 lines in probe.txt, `probe_1: 1.1.1.1 sent 120 lost 120`), `system:crashloop`, `system:rss` (VmRSS 6,000 kB, VmData 6,040 kB, go_sys_kb 5,835 after 5 minutes), `system:writes`, `system:tmp-full`. Output `~/nmb-work/M-01/guest2-steps.out` |
 
+- Round 3 runs (aa9b8b3 unless named): `go test ./...` 0; mips probe and sandbox tests 0; netns
+  (`TestNoRouteIsUnsendable`, `TestEchoSocket*`) 0; FuzzMinuteLine 120 s 0, FuzzICMPEcho 30 s 0; `go vet` on five
+  arches and `-tags router` 0; `tools/analyse.sh` 0; `tools/scan.sh tree` 0 (after 467764f: a fuzz seed held a
+  non-documentation address); `tools/router/build.sh --no-test` 0 (12 steps; stripped 4,391,103 B, xz
+  1,093,236 B); `qemu-selftest.sh` 224 passed (1610470); `tools/test.sh N` 0. Malta guest 3 (1610470: the
+  guest's user network gave no route, so every send was ENETUNREACH, as on the device): `system:status` and
+  `system:rss` (VmRSS 6,244 kB) failed; guest 4 (aa9b8b3, the allocation fix): `system:rss` ok (VmRSS 6,000 kB,
+  VmData 6,364 kB, go_sys_kb 6,159); 30 of 31 steps ok, `system:status` failed again (call 1 `no_answer`), see O6.
+  Outputs `~/nmb-work/M-01/guest3-steps.out`, `guest4-steps.out`.
 - O6 `system:status` call 1 `ahead` in guest 1: the status client judges the record by its own `/proc/uptime`
   (10 ms steps) and the daemon stamps it from its start's boottime plus the monotonic clock; a record touched
-  less than 10 ms before the client reads can be "ahead". Not changed by M-01; for RT-1043b's owner.
+  less than 10 ms before the client reads can be "ahead". Guests 3 and 4 answered call 1 `no_answer`
+  (the client's 1 s connect, 2 s answer), call 2 16 s later was ok. Call 1 comes right after `fw4 restart`,
+  which keeps the emulated CPU busy; the daemon skipped 7 ticks in that time (`probe_ticks_skipped: 7`), so it
+  was not scheduled for seconds. With the probe this failed in 3 of 4 guest runs, without it in 1 of 20
+  (RT-1043b3..b6): the probe's extra work (8 sends a second) makes a starved daemon miss the 2 s more often.
+  Not seen on the device (device test 6: probe ok). Open: for RT-1043b's owner (the step's bounds under QEMU) or a
+  later M-01 round (less work per tick).
 - O8 `seccompgen linked` saw `? internal/runtime/syscall/linux.Syscall6` ("its address is stored in the data")
   in the shipped nmbd of 43a6c50 only, and not in 1610470: the entry was added (8e6639f) and removed again. The
   scan's function-value detection depends on the link layout; for the owner of `tools/router/seccompgen`.
