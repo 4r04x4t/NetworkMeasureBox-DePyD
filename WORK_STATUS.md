@@ -767,3 +767,11 @@ Waiting: the rest of M, N, R, S, U, P.
 - int/2 now holds every image package: C-04b-1, FIX-statususers, b3, b4, b5, b6, u1, u2 and u3.
 - cleancode, scriptrules and shellcheck are all green on int/2 for the first time.
 - Gate log: scratchpad gate-int2-72a92d7.log.
+
+### 2026-11-23 OWNER: "Implement these" (the speed-test packages: M-01, M-02, M-04..M-10)
+- The router image today has no measuring code: the nmbd router build links 12 packages and no engine.
+- Briefs:
+  - M-06..M-10 accepted on 2026-11-11/13;
+  - M-01..M-05 started on 2026-11-12 on pkg/<id>, state being checked.
+- Known blocker for every HTTPS engine on the router: crypto/tls pulls crypto/rand and the drbg 32 MiB BSS (the SIGSEGV of RT-1043b2a); the image also has no ca-bundle.
+- Readiness workflow wf_7f8278b4-53f started (4 parallel analyses: TLS on the router, router capacity, missing core pieces, brief state). The build order is decided from its result.
