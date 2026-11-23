@@ -65,16 +65,13 @@ func ParseLine(line string) (Summary, netip.Addr, error) {
 	if len(f) != fieldsV2 {
 		return Summary{}, netip.Addr{}, ErrLine
 	}
-	sec, err := strconv.ParseInt(f[0], 10, 64)
-	if err != nil || sec < 0 || sec%minuteSec != 0 || strconv.FormatInt(sec, 10) != f[0] {
+	sec, addr, ok := parseHead(f[0], f[1])
+	if !ok {
 		return Summary{}, netip.Addr{}, ErrLine
-	}
-	addr, err := netip.ParseAddr(f[1])
-	if err != nil || addr.String() != f[1] {
-		return Summary{}, netip.Addr{}, ErrLine // only the form AppendLine writes
 	}
 	var n [9]uint32
 	var has [9]bool
+	var err error
 	for i := range n {
 		if n[i], has[i], err = parseNum(f[2+i], i < counts); err != nil {
 			return Summary{}, netip.Addr{}, ErrLine
@@ -90,6 +87,20 @@ func ParseLine(line string) (Summary, netip.Addr, error) {
 	s.HasJitter, s.Jitter = h[4], r[4]
 	s.HasRFC3550, s.RFC3550 = h[5], r[5]
 	return s, addr, nil
+}
+
+// parseHead reads the minute (seconds on a minute boundary) and the target, each only in the
+// form AppendLine writes.
+func parseHead(minute, target string) (int64, netip.Addr, bool) {
+	sec, err := strconv.ParseInt(minute, 10, 64)
+	if err != nil || sec < 0 || sec%minuteSec != 0 || strconv.FormatInt(sec, 10) != minute {
+		return 0, netip.Addr{}, false
+	}
+	addr, err := netip.ParseAddr(target)
+	if err != nil || addr.String() != target {
+		return 0, netip.Addr{}, false
+	}
+	return sec, addr, true
 }
 
 // parseNum reads a decimal whole number below 2^32, or "-" when absent is allowed.
