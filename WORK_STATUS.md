@@ -926,3 +926,16 @@ Waiting: the rest of M, N, R, S, U, P.
   - remove CAP_NET_RAW (unused by datagram ICMP and a first SO_BINDTODEVICE);
   - honest residual-risk text, plus a listener self-check if cheap;
   - a generated speed-key subset instead of the full schema.
+
+### 2026-11-23 M-09a check: FAIL (1 blocker, 2 majors, 2 minors); round 2 sent
+- B-1: a server sending TEST_END mid-run hangs Run forever (a nil-channel receive; cancel doesn't help).
+- M-1: the upload rate trusts the server's claimed bytes and times (85.9 Gbit/s ok against 74 Mbit/s really sent).
+- M-2: nothing tests that the download rate uses our own count.
+- Minors: a real-time pause flake in the test driver; server CPU values not range-checked.
+- Held:
+  - cancel and stall in every phase, no leaks;
+  - refusals as the brief says;
+  - our rates within 0.0-0.8 % of iperf3's own server summary on loopback;
+  - 12 of 13 plants caught.
+- M-01 verifier flag ("irreversible local destruction") reviewed: its deletes were only its own plant worktree's scratch files and an untracked fuzz-crasher folder (copied first). Nothing of ours was touched, and the router backup checksums are OK.
+- A FuzzMinuteLine crasher was found for M-01 (in the scratchpad); it comes with the M-01 check report.
