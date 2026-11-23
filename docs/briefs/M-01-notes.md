@@ -216,6 +216,9 @@ for c in json.load(open(sys.argv[2])):   # [{"name", "hex", "raw"}]
 - O6 `system:status` call 1 `ahead` in guest 1: the status client judges the record by its own `/proc/uptime`
   (10 ms steps) and the daemon stamps it from its start's boottime plus the monotonic clock; a record touched
   less than 10 ms before the client reads can be "ahead". Not changed by M-01; for RT-1043b's owner.
+- O8 `seccompgen linked` saw `? internal/runtime/syscall/linux.Syscall6` ("its address is stored in the data")
+  in the shipped nmbd of 43a6c50 only, and not in 1610470: the entry was added (8e6639f) and removed again. The
+  scan's function-value detection depends on the link layout; for the owner of `tools/router/seccompgen`.
 - O7 VmRSS after 5 minutes is 6,088 kB, 56 kB below `system:rss`'s 6,144 kB: the probe costs about 0.9 MB of RSS
   in the guest (two goroutines, the socket's poller registration, the buffers). The device check (RT-1043f)
   should look at it; lowering it (e.g. one goroutine less: the recorder on the loop's tick) is a later round.

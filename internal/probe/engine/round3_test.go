@@ -158,3 +158,15 @@ func TestForwardStepWaitsForInFlight(t *testing.T) {
 		t.Fatalf("%+v", ms)
 	}
 }
+
+// A router without a route sends 8 failing requests a second: the failure path allocates
+// nothing (the errno's code included).
+func TestFailedSendAllocatesNothing(t *testing.T) {
+	b := newBed(t, []netip.Addr{targetA, targetB}, interval, func(int, netip.Addr) fakeicmp.Behaviour {
+		return fakeicmp.Behaviour{SendErr: syscall.ENETUNREACH}
+	})
+	b.run(time.Second)
+	if n := testing.AllocsPerRun(50, func() { b.e.sendRound() }); n != 0 {
+		t.Fatalf("%v allocations per round of failed sends", n)
+	}
+}

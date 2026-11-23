@@ -102,8 +102,9 @@ func (s *Stats) minuteDone(m minute.Summary) {
 // sendError keeps the errno code of the last send that failed (status).
 func (s *Stats) sendError(err error) {
 	code := "other"
-	var errno syscall.Errno
-	if errors.As(err, &errno) {
+	if errno, ok := err.(syscall.Errno); ok { // the socket's Send returns the errno itself: no allocation
+		code = errnoCode(errno)
+	} else if errno, ok := wrappedErrno(err); ok {
 		code = errnoCode(errno)
 	}
 	s.mu.Lock()
@@ -111,13 +112,27 @@ func (s *Stats) sendError(err error) {
 	s.sendErr = code
 }
 
+// wrappedErrno finds an errno inside a wrapped error.
+func wrappedErrno(err error) (syscall.Errno, bool) {
+	var errno syscall.Errno
+	ok := errors.As(err, &errno)
+	return errno, ok
+}
+
 func errnoCode(e syscall.Errno) string {
-	codes := map[syscall.Errno]string{syscall.EPERM: "eperm", syscall.EACCES: "eacces", syscall.EINVAL: "einval",
-		syscall.EMSGSIZE: "emsgsize", syscall.ENOBUFS: "enobufs", syscall.EAGAIN: "eagain", syscall.ENOMEM: "enomem",
-		syscall.ENETUNREACH: "enetunreach", syscall.EHOSTUNREACH: "ehostunreach", syscall.ENETDOWN: "enetdown",
-		syscall.EHOSTDOWN: "ehostdown", syscall.ENODEV: "enodev", syscall.EADDRNOTAVAIL: "eaddrnotavail"}
-	if c, ok := codes[e]; ok {
-		return c
+	// an array, not a map: it stays on the stack, and a router whose every send fails (no
+	// route: 8 sends a second) allocates nothing here
+	codes := [...]struct {
+		e syscall.Errno
+		c string
+	}{{syscall.EPERM, "eperm"}, {syscall.EACCES, "eacces"}, {syscall.EINVAL, "einval"}, {syscall.EMSGSIZE, "emsgsize"},
+		{syscall.ENOBUFS, "enobufs"}, {syscall.EAGAIN, "eagain"}, {syscall.ENOMEM, "enomem"}, {syscall.ENETUNREACH, "enetunreach"},
+		{syscall.EHOSTUNREACH, "ehostunreach"}, {syscall.ENETDOWN, "enetdown"}, {syscall.EHOSTDOWN, "ehostdown"},
+		{syscall.ENODEV, "enodev"}, {syscall.EADDRNOTAVAIL, "eaddrnotavail"}}
+	for _, c := range codes {
+		if c.e == e {
+			return c.c
+		}
 	}
 	return "other"
 }

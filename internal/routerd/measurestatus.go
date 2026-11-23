@@ -1,7 +1,6 @@
 package routerd
 
 import (
-	"fmt"
 	"strconv"
 	"time"
 
@@ -93,8 +92,8 @@ func probeCounters(s engine.Snapshot, rec recView, minutesDropped uint64) []prob
 
 // probeTotal is one target's outcomes since the start.
 func probeTotal(t engine.TargetReading) string {
-	return fmt.Sprintf("sent %d answered %d lost_timeout %d lost_unsendable %d not_measured %d",
-		t.Sent, t.Answered, t.LostTimeout, t.LostUnsendable, t.NotMeasured)
+	return string(labelled(nil, []string{"sent", "answered", "lost_timeout", "lost_unsendable", "not_measured"},
+		[]uint64{t.Sent, t.Answered, t.LostTimeout, t.LostUnsendable, t.NotMeasured}))
 }
 
 // probeWhy says what the losses and the gaps of a target's latest minute were; "" when the
@@ -103,12 +102,24 @@ func probeWhy(s minute.Summary) string {
 	if s.Lost+s.NotMeasured+s.Dropped == 0 {
 		return ""
 	}
-	why := fmt.Sprintf("lost_timeout %d lost_unsendable %d not_measured %d dropped %d", s.LostTimeout, s.LostUnsendable,
-		s.NotMeasured, s.Dropped)
+	b := labelled(nil, []string{"lost_timeout", "lost_unsendable", "not_measured", "dropped"},
+		[]uint64{uint64(max(s.LostTimeout, 0)), uint64(max(s.LostUnsendable, 0)), uint64(max(s.NotMeasured, 0)), uint64(max(s.Dropped, 0))}) // #nosec G115 -- counts, not negative
 	if s.Lost > 0 && s.LostUnsendable == s.Lost {
-		why += " nothing_left_the_box"
+		b = append(b, " nothing_left_the_box"...)
 	}
-	return why
+	return string(b)
+}
+
+// labelled appends "<label> <n>" pairs parted by one space (strconv only: the router does not
+// touch fmt's code at run time).
+func labelled(b []byte, labels []string, n []uint64) []byte {
+	for i, l := range labels {
+		if i > 0 {
+			b = append(b, ' ')
+		}
+		b = strconv.AppendUint(append(append(b, l...), ' '), n[i], 10)
+	}
+	return b
 }
 
 // latestMinute is the newest finished minute of any target.
