@@ -756,3 +756,14 @@ Waiting: the rest of M, N, R, S, U, P.
   - After the qemu-daemon.sh split, qemu-selftest.sh was at 507 lines too. Its kill and signal cases moved to the sourced qemu-selftest-signals.sh (455 + 59 lines).
   - qemu-selftest: 219 cases passed after the split; shellcheck -x clean.
   - The remaining analyse red (uplink-cases, wifi-cases, three strict-mode lines) is u2's, fixed on u3's branch.
+
+### 2026-11-23 RT-1043u3 accepted (7e8efd3), merged into int/2 (72a92d7); full gate started
+- The final recheck PASSed:
+  - A: lanfix is restored without a readable firewall;
+  - B: a refused LAN device removes the guard's include, and a symlink is unlinked only;
+  - each board.json plant fails only its own case;
+  - C (four limits) documented in brief 4.7.
+- Accepted as a text-test limit: busy polling loops with an empty `:` body (`until [ -e x ]; do :; done`). To add to brief 4.7 in the docs pass.
+- int/2 now holds every image package: C-04b-1, FIX-statususers, b3, b4, b5, b6, u1, u2 and u3.
+- cleancode, scriptrules and shellcheck are all green on int/2 for the first time.
+- Gate log: scratchpad gate-int2-72a92d7.log.
