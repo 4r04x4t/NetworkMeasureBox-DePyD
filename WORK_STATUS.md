@@ -752,3 +752,7 @@ Waiting: the rest of M, N, R, S, U, P.
 - CORRECTION to the entry above: the merge of pkg/RT-1043b6 into int/2 was NOT complete when that line was written. It stopped on a conflict in tools/router/qemu-daemon.sh: b5 added fw_place and fw_include, b6 added max_rows and step_status_hour.
 - Resolved by keeping both. The merged file was 532 lines (cleancode limit 500), so b6's status-hour constants and functions moved into a new sourced file, tools/router/qemu-shour.sh (strict mode, sourced by qemu-daemon.sh).
 - bash -n and shellcheck -x ok. qemu-selftest and analyse are running on the uncommitted merge; the merge commit waits for them.
+- b6 merge committed in int/2.
+  - After the qemu-daemon.sh split, qemu-selftest.sh was at 507 lines too. Its kill and signal cases moved to the sourced qemu-selftest-signals.sh (455 + 59 lines).
+  - qemu-selftest: 219 cases passed after the split; shellcheck -x clean.
+  - The remaining analyse red (uplink-cases, wifi-cases, three strict-mode lines) is u2's, fixed on u3's branch.
