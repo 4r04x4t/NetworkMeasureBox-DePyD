@@ -36,3 +36,6 @@ readlinkat	internal/syscall/unix.Readlinkat	os.Root's Readlink and the link-foll
 # M-01: the probe's minute files on the USB data stick are appended with statefile's Appender, which
 # links its one ftruncate (the take-back of a line the disk cut short).
 ftruncate64	syscall.Ftruncate	statefile's Appender.WriteLines after a short write, to cut a torn line off again (routerd's recorder on the USB data stick, M-01). EPERM leaves the writer broken: it refuses every later write and the recorder counts a USB write error; the next minute opens the file anew, and the torn line stays, which a reader of format 1 refuses as one line (minute.ParseLine)
+# M-01 round 2: in the shipped nmbd of 43a6c50 the scan finds the address of the runtime's generic system
+# call in the data (a function value); its callers are the sites listed with their constant numbers.
+?	internal/runtime/syscall/linux.Syscall6	the runtime's generic system call entry (Syscall6(num, a1..a6)): every caller in the linked programs passes a constant number, each listed as its own site (Close 4006, EpollCtl 4249, ...); the scan of the build with inlining also finds its address stored in the data, which adds no caller and no number. A number the filter refuses gets EPERM as from any other site
