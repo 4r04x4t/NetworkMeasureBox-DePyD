@@ -57,32 +57,7 @@ func TestPrepare(t *testing.T) {
 	if !strings.HasPrefix(*r.Error, "a�b\tc\n") || len(*r.Error) > 1000 || !utf8Valid(*r.Error) || len(*r.ServerName) != 256 {
 		t.Fatalf("error %q (%d) server_name %d", (*r.Error)[:8], len(*r.Error), len(*r.ServerName))
 	}
-	bad := map[string]func(*Row){
-		"trigger":       func(r *Row) { r.Trigger = "cron" },
-		"status":        func(r *Row) { r.Status = "aborted" },
-		"engine":        func(r *Row) { r.Engine = "speedtest" },
-		"ts":            func(r *Row) { r.TS = -1 },
-		"down_bps":      func(r *Row) { r.DownBps = i64(-1) },
-		"streams":       func(r *Row) { r.StreamsUp = i64(0) },
-		"ip_version":    func(r *Row) { r.IPVersion = i64(5) },
-		"gate":          func(r *Row) { r.GateVisible = i64(2) },
-		"loss":          func(r *Row) { r.LossPct = f64(101) },
-		"client_ip":     func(r *Row) { r.ClientIP = str(netip.AddrFrom4([4]byte{192, 168, 1, 2}).String()) },
-		"cgnat":         func(r *Row) { r.ClientIP = str(netip.AddrFrom4([4]byte{100, 64, 0, 1}).String()) },
-		"client_ipv6":   func(r *Row) { r.ClientIPv6 = str("2001:DB8::1") },
-		"bound_iface":   func(r *Row) { r.BoundIface = str("eth0/x") },
-		"server_ip":     func(r *Row) { r.ServerIP = str("speed.test") },
-		"raw_json":      func(r *Row) { r.RawJSON = str("[1]") },
-		"tcp_window":    func(r *Row) { r.TCPWindow = str("85.3 KByte\x00") },
-		"version":       func(r *Row) { r.NMBVersion = str(strings.Repeat("1", 41)) },
-		"box_mode":      func(r *Row) { r.BoxMode = str("auto") },
-		"ok reason":     func(r *Row) { r.ReasonCode = str("busy") },
-		"skip measured": func(r *Row) { r.Status, r.ReasonCode = "skipped_busy", str("busy") },
-		"skip no code":  func(r *Row) { r.Status, r.DownBps, r.UpBps = "skipped_busy", nil, nil },
-		"error no code": func(r *Row) { r.Status, r.DownBps, r.UpBps = "error", nil, nil },
-		"server_name":   func(r *Row) { r.ServerName = str("a\x07b") },
-		"grade":         func(r *Row) { r.BufferbloatGrade = str("E") },
-	}
+	bad := badRows()
 	for name, mut := range bad {
 		r := okRow(1)
 		mut(&r)
@@ -120,4 +95,34 @@ func FuzzDecodeLine(f *testing.F) {
 			t.Fatalf("round trip changed the row")
 		}
 	})
+}
+
+// badRows are the changes of a good row that Prepare must refuse.
+func badRows() map[string]func(*Row) {
+	return map[string]func(*Row){
+		"trigger":       func(r *Row) { r.Trigger = "cron" },
+		"status":        func(r *Row) { r.Status = "aborted" },
+		"engine":        func(r *Row) { r.Engine = "speedtest" },
+		"ts":            func(r *Row) { r.TS = -1 },
+		"down_bps":      func(r *Row) { r.DownBps = i64(-1) },
+		"streams":       func(r *Row) { r.StreamsUp = i64(0) },
+		"ip_version":    func(r *Row) { r.IPVersion = i64(5) },
+		"gate":          func(r *Row) { r.GateVisible = i64(2) },
+		"loss":          func(r *Row) { r.LossPct = f64(101) },
+		"client_ip":     func(r *Row) { r.ClientIP = str(netip.AddrFrom4([4]byte{192, 168, 1, 2}).String()) },
+		"cgnat":         func(r *Row) { r.ClientIP = str(netip.AddrFrom4([4]byte{100, 64, 0, 1}).String()) },
+		"client_ipv6":   func(r *Row) { r.ClientIPv6 = str("2001:DB8::1") },
+		"bound_iface":   func(r *Row) { r.BoundIface = str("eth0/x") },
+		"server_ip":     func(r *Row) { r.ServerIP = str("speed.test") },
+		"raw_json":      func(r *Row) { r.RawJSON = str("[1]") },
+		"tcp_window":    func(r *Row) { r.TCPWindow = str("85.3 KByte\x00") },
+		"version":       func(r *Row) { r.NMBVersion = str(strings.Repeat("1", 41)) },
+		"box_mode":      func(r *Row) { r.BoxMode = str("auto") },
+		"ok reason":     func(r *Row) { r.ReasonCode = str("busy") },
+		"skip measured": func(r *Row) { r.Status, r.ReasonCode = "skipped_busy", str("busy") },
+		"skip no code":  func(r *Row) { r.Status, r.DownBps, r.UpBps = "skipped_busy", nil, nil },
+		"error no code": func(r *Row) { r.Status, r.DownBps, r.UpBps = "error", nil, nil },
+		"server_name":   func(r *Row) { r.ServerName = str("a\x07b") },
+		"grade":         func(r *Row) { r.BufferbloatGrade = str("E") },
+	}
 }

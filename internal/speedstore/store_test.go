@@ -127,18 +127,7 @@ func TestStickArrives(t *testing.T) {
 	st.mounted = true
 	s.Check()
 	s.Check()
-	rows := allRows(t, s)
-	if len(rows) != 8 {
-		t.Fatalf("stick has %d rows, want 8", len(rows))
-	}
-	for i, r := range rows {
-		if r.ID != int64(i+1) {
-			t.Fatalf("row %d has id %d", i, r.ID)
-		}
-	}
-	if rows[5].TS != 101 || rows[7].TS != 103 {
-		t.Fatalf("the run's rows are not last: %+v", rows[5:])
-	}
+	wantArrived(t, allRows(t, s))
 	st.mounted = false
 	if id, _ := s.Append(okRow(104)); id != 9 {
 		t.Fatalf("next id %d, want 9", id)
@@ -152,6 +141,22 @@ func TestStickArrives(t *testing.T) {
 	}
 	if rows := mustStickRows(t, st); len(rows) != 8 {
 		t.Fatalf("row 104 went to a stick that was gone: %d rows there", len(rows))
+	}
+}
+
+// wantArrived: the stick's 5 old rows and the run's 3, ids 1..8, the run's last.
+func wantArrived(t *testing.T, rows []Row) {
+	t.Helper()
+	if len(rows) != 8 {
+		t.Fatalf("stick has %d rows, want 8", len(rows))
+	}
+	for i, r := range rows {
+		if r.ID != int64(i+1) {
+			t.Fatalf("row %d has id %d", i, r.ID)
+		}
+	}
+	if rows[5].TS != 101 || rows[7].TS != 103 {
+		t.Fatalf("the run's rows are not last: %+v", rows[5:])
 	}
 }
 
@@ -263,10 +268,17 @@ func TestUsageMovesToStick(t *testing.T) {
 		t.Fatalf("facts %+v", f)
 	}
 	clk.Advance(24 * time.Hour)
+	wantNextDay(t, s)
+}
+
+// wantNextDay: a day later the day counter starts again and the period goes on; a bad link name
+// is not counted.
+func wantNextDay(t *testing.T, s *Store) {
+	t.Helper()
 	if err := s.AddUsage("eth0.2", 7); err != nil {
 		t.Fatal(err)
 	}
-	p, _ = s.Rows(0, 1)
+	p, _ := s.Rows(0, 1)
 	if p.Usage.DayBytes != 7 || p.Usage.PeriodBytes != 1507 {
 		t.Fatalf("after a day: %+v", p.Usage)
 	}

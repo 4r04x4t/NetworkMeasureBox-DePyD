@@ -57,7 +57,7 @@ status_file() {
 	nnp) nnp=0 ;;
 	seccomp) sec=0 ;;
 	esac
-	[ "${FAKE_JAIL:-}:$1" != thread:task ] || cap=0000000000000000
+	[ "${FAKE_JAIL:-}:$1" != thread:task ] || cap=0000000000002000
 	printf 'Name:\tnmbd\nPPid:\t900\nUid:\t%s\t%s\t%s\t%s\nGid:\t372\t372\t372\t372\nGroups:\t%s\n' "$uid" "$uid" "$uid" "$uid" "$groups"
 	printf 'VmRSS:\t    4321 kB\n'
 	printf 'CapInh:\t%s\nCapPrm:\t%s\nCapEff:\t%s\nCapBnd:\t%s\nCapAmb:\t%s\nNoNewPrivs:\t%s\nSeccomp:\t%s\n' \

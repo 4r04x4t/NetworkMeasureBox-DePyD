@@ -31,14 +31,6 @@ func (m *memRing) add(row Row, size int) {
 	}
 }
 
-// lastID is the newest id kept (0: none).
-func (m *memRing) lastID() int64 {
-	if len(m.rows) == 0 {
-		return 0
-	}
-	return m.rows[len(m.rows)-1].row.ID
-}
-
 // page gives the rows with an id above after, oldest first, at most limit.
 func (m *memRing) page(after int64, limit int) ([]Row, bool) {
 	var out []Row
