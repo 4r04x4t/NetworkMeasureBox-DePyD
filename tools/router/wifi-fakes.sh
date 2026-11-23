@@ -32,6 +32,8 @@
 #   forbidden  /etc/init.d/network, reload_config, reboot, halt, poweroff: recorded as FORBIDDEN,
 #              never run
 # Every stub also keeps what it could read from its standard input (/test/rec/stdin).
+# sourced: the line repeats the strict mode the sourcing script has already set (tools/lib.sh rules)
+set -euo pipefail
 
 # wifi_fake ROOT PATH: the stub PATH from standard input, after the common head
 wifi_fake() {

@@ -13,7 +13,8 @@
 # firewall, system and dropbear); the cases below ask for their own lines of it, so that each
 # planted script fails the cases of its rule and no other. The cases of the firewall and what
 # fw4 prints for it are in uplink-fw-cases.sh, the walks (a failure at every uci call, a cut at
-# every line of a batch) in uplink-walk-cases.sh; both are sourced at the end.
+# every line of a batch) in uplink-walk-cases.sh; both are sourced at the end. The cases of the
+# supplicant service and of the RT-1043a3-3 upgrade are in uplink-wpad-cases.sh, sourced first.
 # Usage: uplink-cases.sh [SCRIPT [CASE[:STEPS]...]]   (SCRIPT: a planted 91-nmb-uplink; CASE: only
 #        these; STEPS: of a walk only the step N or the lines N-M, for the run of a planted script
 #        that goes wrong at that step)
@@ -442,44 +443,6 @@ c_ntp() {
 		[ "$(sys ntp.server)" = '0.openwrt.pool.ntp.org 1.openwrt.pool.ntp.org 2.openwrt.pool.ntp.org 3.openwrt.pool.ntp.org' ] &&
 		pass ntp-stock || fail ntp-stock "$(sect "$D_S" system.ntp | tr '\n' ' ')"
 }
-# U-R17 (first boot): the supplicant service is switched off, its init script stays
-c_wpad() {
-	first
-	wpad_off && [ "$(sys nmb.uplink)" = 1 ] && pass wpad-off || fail wpad-off "$(state): $(wpad_links)"
-	# the first run of 91 over a kept wireless file of an older image with the station on and its
-	# credentials (the same rule as later runs): the service keeps its links
-	fresh
-	printf "config wifi-device 'radio0'\n\toption disabled '0'\n\nconfig wifi-iface 'nmb_uplink'\n\toption device 'radio0'\n\toption disabled '0'\n\toption ssid 'example-net'\n\toption key 'made-up passphrase 01'\n" >/etc/config/wireless
-	bring
-	boot
-	wpad_on && [ "$(sys nmb.uplink)" = 1 ] && pass wpad-follows-kept-credentials || fail wpad-follows-kept-credentials "$(state)"
-	rm -f /etc/config/wireless
-	at_first=0
-}
-# the configuration an image of RT-1043a3-3 left (its 90 made mob and wwan, with other metrics, and
-# put both into zone wan): the result is the same but for the order of the sections
-c_a33() {
-	fresh
-	cp "$IDENTITY" "$K90"
-	boot
-	/sbin/uci -q batch <<'UCI'
-set network.mob=interface
-set network.mob.proto='dhcp'
-set network.mob.hostname='nmb'
-set network.mob.metric='20'
-set network.wwan=interface
-set network.wwan.proto='dhcp'
-set network.wwan.hostname='nmb'
-set network.wwan.metric='30'
-add_list firewall.@zone[1].network='mob'
-add_list firewall.@zone[1].network='wwan'
-UCI
-	/sbin/uci commit
-	cp "$SCRIPT" "$K91"
-	boot
-	[ "$(listing | sort)" = "$(printf '%s\n' "$WANT" | sort)" ] && [ ! -e "$K91" ] && wpad_off && pass from-an-a3-3-configuration ||
-		fail from-an-a3-3-configuration "$(state) zone wan '$(zone wan network)'"
-}
 # the stock files, once: board.json by the image's board_detect, the configuration by its
 # config_generate, with IPv6 as on the device
 mkdir -p /tmp/lock /tmp/run /tmp/sysinfo /test/ustock /test/out
@@ -499,6 +462,8 @@ if [ ! -e /test/ustock/network ]; then
 fi
 WANT=$(cat /test/uplink.want)
 readonly WANT
+# shellcheck source=tools/router/uplink-wpad-cases.sh
+. "${0%/*}/uplink-wpad.sh"
 
 ! want stock-fixture || c_stock
 # these read the state the first boots leave (first)

@@ -455,3 +455,298 @@ and every other plant passed (292 PASS lines). After the sed fix (38a347d), `wif
 alone: exit 0, 127 PASS (42 plants). `shellcheck -x --severity=style`: no finding. The uplink part cannot
 run without the hotplug runner (it uses the copy that the first-boot part prepares), so it was not run again
 after 38a347d; nothing it runs changed in that commit.
+
+## Part RT-1043u3: tethering hook and boot guard
+
+Written 2026-11-21 on branch `pkg/RT-1043u3` from `pkg/RT-1043u1` (`4e71e99`). Requirements U-R26 to U-R32
+and U-R34 (U-R35, U-R36 for this part). **Nothing was flashed, no router was touched, nothing ran on a
+device, no QEMU guest was started.** The Wi-Fi hook, `nmb-wifi` and the `wpad` switch were not touched
+(RT-1043u2, written beside this part).
+
+### Files
+
+| File | What |
+| :--- | :--- |
+| `tools/router/image-files/etc/hotplug.d/net/50-nmb-mob` | rewritten (4.4): driver `rndis_host`, `cdc_ether` or `cdc_ncm`, `ACTION=add`, a name of `[A-Za-z0-9_.-]` up to 15 bytes: renamed to `mob0` when no `mob0` exists; failure: one fixed `logger` line (tag `nmb-mob`). No `uci`, no commit, no reload, no `ifup` (F-2, F-3). The a3-3 hook is gone |
+| `tools/router/image-files/etc/init.d/nmb-guard` | new: `START=11`, runs the guard once, returns 0 |
+| `tools/router/image-files/usr/libexec/nmb-ssh-guard` | new (4.7, F-4): the five checks and repairs; one log line (tag `nmb-guard`) and one word in `/var/run/nmb-guard/repaired` per repair; nothing written when all hold; ends with 0 always |
+| `tools/router/mob-cases.sh`, `guard-cases.sh` | the cases (6.4), inside a rootfs copy under the image's busybox and uci |
+| `tools/router/guard-selftest.sh` | runs both, the `rc.d` link, the boot text test and the plants; called at the end of `hotplug-selftest.sh`, also runs alone |
+| `tools/router/mob-a33.plant` | the a3-3 hook, kept as a plant only |
+| `tools/router/imagebuilder.sh` | `stage_files`: guard and init script 0755, the hook 0644 |
+| `tools/router/imagebuilder-selftest.sh`, `imagebuilder-cases.sh`, `staged-root.want` | U-R31: the staged root holds exactly the allow list (by path and type) and the four modes; plant `preinit-file` |
+
+`banner.failsafe` and the comment of 90 already said what the ways back are (F-6, done before this part);
+the recipe's identity case checks that text (U-R34) and was not changed.
+
+### Choices where the brief leaves room
+
+- **Zone repair.** `lanfix` goes into zone `lan` only when that zone has `input ACCEPT`; otherwise (or with no
+  zone `lan`) a zone `nmb_fix` (`name nmbfix`, input and output ACCEPT, forward REJECT, network `lanfix`,
+  the LAN device) is written, input before name. A zone is read whether it is named (`firewall.nmb_mob`) or
+  not, and with list or old space-separated values.
+- **dropbear check.** `Port` must be `'22'` as written (an unset port counts as wrong and the file is replaced:
+  the image's file sets it). "Off" is `off`, `0`, `no` or `false`. One good section is enough; the owner's
+  other sections stay.
+- **Key.** Only the first line of `/rom/etc/dropbear/authorized_keys` is the image's line. A link in place of
+  the key file is made a file of its own with what the link showed (the target is not written). A last line
+  without its newline gets one before the image's line.
+- **No lan device or one that is not a name:** the `lanfix` and zone checks are left out (the guard never
+  writes `network.lan`). An unreadable `network` file: the same.
+- `lanfix` made again by the guard gets no `metric 900` (as in u1's open point 5): the brief's repair list
+  does not name it; `lanfix` has no gateway, so no default route depends on it.
+- Boot text test: `sleep` is allowed in the data-stick hook `hotplug.d/block/50-nmb-data` as well as its
+  worker (the hook's stop path waits `sleep 1`, written by a3-3); `usr/libexec` and `usr/sbin` are checked
+  for everything but `sleep` (they are not run from hotplug or init besides the guard and the worker).
+
+### Tests (requirement -> case)
+
+| Id | Cases |
+| :--- | :--- |
+| U-R26 | `renamed-rndis_host`, `renamed-cdc_ether`, `renamed-cdc_ncm`, `renamed-long-kernel-name`, `other-driver-untouched`, `usb-ethernet-untouched`, `no-driver-link-untouched`, `rename-fails-one-log-line`, `odd-names-refused`, `empty-name-refused`, `remove-does-nothing`, `move-does-nothing`, `add-twice-one-rename`, `mob0-itself-no-call`; every case fails on any recorded `uci`, `ubus`, `ifup`, `ifdown` or `/etc/init.d/network` call. Plants `mob.a33` (the a3-3 hook) and `mob.nodriver` |
+| U-R27 | `second-device-stays-unconfigured` |
+| U-R28 | 41 guard cases (`all-good-writes-nothing`: checksum, mode, owner, time of every file, no word, no log line; `lanfix-*`, zone, `dropbear-*`, `key-*`, `wireless-*`, `network-unreadable-repairs-nothing`, `no-lan-device-*`, `no-rom-ends-with-0`, `all-at-once`); after each repair a second run must change nothing. Plants: each of the five checks removed, a key repair that overwrites the owner's lines, an exit 1 |
+| U-R29 | `boot-text`; plants `reboot-in-init-script`, `sleep-in-hook` |
+| U-R30 | `guard-rc-link` (the image's `rc.common enable` in the copy makes `S11nmb-guard`, sorted before `S19firewall`, `S19dropbear`, `S20network`); `boot-text` START rule, plant `guard-start-50` |
+| U-R31 | recipe case `staged-root`, plant `preinit-file` |
+| U-R32 | the mistakes table of 4.7: hook bug -> device stays unnamed (`rename-fails-one-log-line`); lanfix, dropbear file, key removed -> `lanfix-missing-*`, `dropbear-file-missing`, `key-file-missing`; the rest is D-lines below |
+| U-R34 | recipe case `identity` (`failsafe-text`, `tftp-named-in-the-image`), unchanged |
+| U-R35 | the key fixtures are made-up bodies; no name, passphrase or country in any file of this part |
+
+### Where each check ran
+
+All on the PC (WSL2, 6.18 kernel), user namespace + chroot into a copy of the 22.03.7 rootfs, its MIPS
+busybox and uci through binfmt qemu-mips. No QEMU system guest, no device.
+
+| Command | Result |
+| :--- | :--- |
+| `tools/router/guard-selftest.sh --rootfs <rootfs>` (after the merge of int/2 `99b53fc`) | 15 hook cases, 41 guard cases, `guard-rc-link`, `boot-text`, 3 text plants, 9 case plants: 70 PASS, exit 0, 623 s |
+| `tools/router/hotplug-selftest.sh --rootfs <rootfs>` (merged tree) | data stick, first boot and uplink parts: 247 PASS; the Wi-Fi part failed in its three HUP cases, exit 1 after 3755 s. Cause: the run was started under `nohup`, which leaves SIGHUP ignored for every child, so the cases that send HUP saw nothing. The guard part did not run in that run (it comes after Wi-Fi) |
+| `tools/router/wifi-selftest.sh --rootfs <rootfs>` again, without `nohup` | 127 PASS, exit 0, 2716 s |
+| `tools/router/imagebuilder-selftest.sh <ipktool>` (merged tree, with the identity fix) | 125 PASS, exit 0, 416 s; `staged-root` and `plant-preinit-file-caught` among them |
+| `shellcheck -x --severity=style` (bash scripts), `shellcheck -s sh` (image scripts, case files) | no finding |
+
+**One whole `hotplug-selftest.sh` run with exit 0 on the merged tree did not happen**: its parts passed in two
+runs as above. The plants show each check fails without the code it protects (13 here, plus `preinit-file`).
+
+### Only a device can show (nothing of it is claimed here)
+
+D-7 (a phone becomes `mob0`, gets a lease, port 22 closed from the first second, also when plugged in before
+power-on; no switch line, no loss of the cable session), D-11 (guard repairs a deleted `lanfix`, `logread`
+names it, no flash write on a clean boot), D-2 (failsafe). Also not known off the device (UNC-2): the event
+order at boot, that the device is down at `add`, that netifd takes up a renamed device. Whether the guard's
+`logger` at S11 reaches `logread` (the log service starts at S12): the `/dev/kmsg` branch has no case, as for 90.
+
+### Open points
+
+1. **Merged with u2** (int/2 `99b53fc`, merge `1c3b1f3`): the allow list and the mode check name
+   `usr/sbin/nmb-wifi` (0755) and `usr/libexec/nmb-wifi-state` (0644), `stage_files` sets both; the boot text
+   test leaves `usr/sbin` and `usr/libexec` out of the `sleep` rule (nmb-wifi's bounded wait) and checks them
+   for the rest. The recipe's identity case still asked for the hook's old line `set wireless.$radio.disabled`
+   and failed (`wifi-sta`) on int/2 itself; fixed in `cdf589b`.
+2. (Round 1; it was blocker B1 of the check, and round 2 removed it: see below.) A `lanfix` in an owner zone
+   with `input REJECT` kept ssh closed whatever zone the guard added.
+3. A second phone (`mob0` there) keeps its kernel name; when the first is pulled, the second is not renamed
+   until it is plugged again (no event).
+4. (Round 1; gone with the zone repair in round 2.)
+
+### Proposed for shared files (not edited here)
+
+- `CHANGELOG.md`: "Router image: USB tethering gets the fixed name mob0 without any configuration write or
+  network reload; a boot guard (nmb-guard, before the firewall, dropbear and the network) restores lanfix,
+  a firewall include that keeps key-only ssh open on the LAN ports whatever the zones say, the dropbear
+  settings and the image's ssh key when they are missing or changed."
+- `tools/analyse.sh` step `shellcheck`: its list is `*.sh`, so the image's scripts (no suffix) are not in
+  it. Proposed: add the files of `tools/router/image-files/{etc/init.d,etc/uci-defaults,etc/hotplug.d,usr/libexec,usr/sbin}`
+  with `-s sh`. Until then `guard-selftest.sh` runs that check itself (case `image-shellcheck`).
+- `tools/router/build.sh` text of `router:hotplug`: add "the tethering hook, the boot guard and the boot
+  text (guard-selftest.sh)". The step itself needs no change (hotplug-selftest calls it).
+
+### Round 2 (2026-11-22): the independent check of 9ace7c9 and the orchestrator's decision
+
+The check failed 9ace7c9 with 1 blocker, 5 majors and 9 minors. What changed, by finding:
+
+- **B1, decided by the orchestrator:** ssh on the cable is no longer proven through zones. The guard keeps
+  its own fw4 include `firewall.nmb_lanssh` (type `nftables`, `position chain-prepend`, `chain input`; 22.03.7's
+  fw4 calls the position `chain-prepend`, read in `fw4.uc` 1506-1521 and `templates/ruleset.uc` 98, where it
+  is printed after the loopback accept and before `ct state established,related`) and its file
+  `/etc/nmb-guard/lan-ssh.nft` (root 0644) with one rule, `iifname "br-lan" tcp dport 22 accept` (and the
+  `lanfix` device if it differs). The zone check and the zone `nmbfix` are gone. Brief 4.7 says so. Proof by
+  render, not by configuration text: for zone `lan` REJECT, `br-lan` also in a REJECT `wan` zone moved first,
+  zone `lan` disabled with `defaults input REJECT`, and `input 'accept'` in lower case, the image's fw4
+  prints a ruleset (`utpl -S main.uc`, `ACTION=print`, no ubus); the include line is replaced by the file and
+  the ruleset is loaded with the PC's nft in a network namespace (`fw-netns.sh`): TCP 22 open on `br-lan`
+  from all 8 kinds of source, closed on `eth0.2`, `wlan0` and `mob0` (24 lines). Plant: a guard that never
+  writes the include; zone `lan` REJECT and wan-first then close TCP 22 on `br-lan`. fw4 warns for the
+  disabled zone ("is disabled, ignoring section"); that one warning is allowed in that case only.
+- **system:fw is not closed by this.** That step (`qemu-system.sh`) wants the `nmbd` package's own include
+  (the NMB ports dropped on WAN, brief RT-1043 10) and is run in a guest without this image's files; the
+  guard's rule has no word "nmb" in it, so the step's `grep -q nmb` cannot pass by it by accident.
+- **M2:** `lanfix` with `auto` off, `disabled` on, an address that is not a quad of 0-255, or a mask that is
+  not contiguous fails the check and is repaired (`auto` and `disabled` deleted; an invalid address or mask
+  becomes 192.168.243.1/255.255.255.0). An address with a `/prefix` and no mask counts as valid.
+- **M3:** every guard case compares, before and after the run, `uci show network` but `lanfix`, `uci show
+  firewall` but `nmb_lanssh`, and (when not the repair) the wireless, dropbear and key files by checksum,
+  mode, owner, modification and change time. The checker's plants are re-made on the new code:
+  `guard.lantouch`, `guard.wandel`, `guard.wanin`, `guard.wtouch`, each failing exactly its cases.
+- **M4:** the boot text test no longer leaves out `usr/libexec` and `usr/sbin`. Exact exemptions: `usr/sbin/nmb-wifi`
+  (the owner's command; only the reboot and network-restart rules), `usr/libexec/nmb-data-worker` and
+  `etc/hotplug.d/block/50-nmb-data` (the data stick; not the sleep rule: the hook's stop path has its own
+  `sleep 1`, written by a3-3, so it had to be named too). A command is found at a line start, after `; & | (
+  { \` $(`, `then`, `do`, `else`, and after `exec`, `busybox`, `command`, `env`, `xargs`, with or without a path
+  or quotes. Forbidden in boot and hotplug files: `reboot`, `poweroff`, `halt`, `reload_config`, the network
+  init script (quoted or not), `ubus call network restart|reload`, `wget`, `uclient-fetch`, `curl`, `nc`,
+  `ping`, `ping6`, `nslookup`, `ifup`, `ifdown`, `wifi`, `ubus`, `sleep`, `usleep`. All 13 of the checker's
+  planted trees (`bt2`-`bt14`) are found and its untouched tree `bt1` is clean; 16 text plants of my own and
+  START 10, 19 and 50 are found.
+- **M5:** `guard-cases.sh` and `mob-cases.sh` have `set -euo pipefail`, no `eval` (each check is a function),
+  no pipe to `tee` (results go to a file, then `cat`). `uplink-selftest.sh`, `wifi-fakes.sh` and
+  `wifi-hook.sh` (u2 and u1 files, sourced) carry the strict-mode line too; it repeats what the sourcing
+  script has set.
+- **Minors:** (1) a uci repair counts only when `uci changes CONFIG` is empty after its commit; a uci wrapper
+  that drops every commit shows the guard then logs "could not repair" (`commit-not-written-is-no-repair`,
+  plant `guard.nocommitcheck`). (2) `/etc/dropbear` as a link: refused with the log line, nothing written.
+  (3) `authorized_keys` as a folder: refused, no stray file. (4) `wireless` as a link: not followed, logged.
+  (5) the dropbear repair puts the image's file back and adds the owner's other sections again (named and
+  unnamed; plant `guard.dbwhole`). (6) gone with the zone check. (7) every odd name of the hook cases now has
+  a device with a tethering driver at the path it names, and a name of 16 bytes is a case of its own (plants
+  `mob.noname`, `mob.nolen`). (8) START must be 11 to 18: after `boot` (10, which runs `/etc/uci-defaults`,
+  where `lanfix` is made) and before `firewall` and `dropbear` (19); the `rc.d` link is still asked to be
+  `S11nmb-guard`. (9) see the proposal above; `guard-selftest.sh` case `image-shellcheck`.
+- **int/2 gate at 946dece**, on u1 and u2 files this branch already touched: `wifi-cases.sh` (1025 lines) is
+  split into `wifi-cases.sh`, `wifi-cli-cases.sh` and `wifi-state-cases.sh`, and `uplink-cases.sh` (524) gives
+  its supplicant and a3-3 upgrade cases to `uplink-wpad-cases.sh`; every case is kept, the selftests copy the
+  new files. The MAC-looking literal of `wifi-cases.sh` (the RFC 7042 documentation address) is put together
+  at run time; the made-up key lines of `guard-cases.sh` likewise.
+
+#### Where round 2 ran (code of a21c452; PC, user namespace + chroot into the 22.03.7 rootfs copy, MIPS through binfmt; no guest, no device)
+
+| Command | Result |
+| :--- | :--- |
+| `tools/router/hotplug-selftest.sh --rootfs <rootfs>`, started with `setsid` (not `nohup`) | exit 0 after 5619 s, 432 PASS: data stick, first boot, uplink, Wi-Fi (`wifi-selftest: all cases passed`, on the split case files) and `guard-selftest: all cases passed` |
+| within it, `guard-selftest.sh` | 139 PASS: 21 hook cases, 68 guard cases (5 of them render cases), 5 render matrices `ssh-on-the-cable-only-*`, `guard-rc-link`, `boot-text`, `image-shellcheck`, 19 text plants, 21 case plants (4 hook, 17 guard), 2 render plants |
+| `tools/router/imagebuilder-selftest.sh <ipktool>` | exit 0 after 259 s, 125 PASS |
+| `tools/analyse.sh cleancode scriptrules shellcheck` | all three ok |
+| `tools/scan.sh tree` | ok |
+
+A first `guard-selftest.sh` run of the uncommitted code (1781 s) passed every case and render and failed in two
+plants whose wanted lists were wrong (a folder in place of the key file is also refused by the later copy
+step; the wtouch plant breaks `wireless-0644` too); the lists were corrected before a21c452.
+
+### Round 3 (2026-11-22): the recheck of 18fdff2
+
+B1 confirmed fixed; one major and two minors, and the orchestrator corrected its round-2 decision:
+
+- **Major:** with `lanfix.device` on an uplink device (`eth0.2`) and the network repair's batch failing, the
+  rule became `iifname { "br-lan", "eth0.2" } tcp dport 22 accept` and opened the WAN port. Now `nft_text`
+  takes the LAN device only (`network.lan.device`), and the guard writes nothing for ssh (logs "could not
+  repair ssh") when that device is an uplink's (`wan`, `wan6`, `wwan`, `wwan6`, `mob`, `mob6`) or `wlan0` or
+  `mob0`. Cases `ssh-names-br-lan-only:eth0.2`, `:wlan0`, `:mob0` (lanfix forced there, every batch that
+  commits network fails; the file names `br-lan` only), `ssh-lan-device-is-an-uplink-refused`; render
+  `lanfix-on-wan` (the same state; the matrix asks WAN port 22 closed). Plants `guard.fixdev` (the rule on
+  lanfix's device: the three cases fail, and its render opens TCP 22 on `eth0.2`) and `guard.anylandev`.
+- **Minor:** an owner's include at `chain-prepend` of `input` written before the guard's came first and
+  its drop won; the guard's delete-and-set repair put its section last. Now the guard keeps `nmb_lanssh` the
+  first section of the file (`uci reorder firewall.nmb_lanssh=0`, also when only the order is wrong), and
+  the check asks that it is the first include of chain `input` at `chain-prepend`. Case
+  `ssh-include-moved-first`, render `owner-drop-first` (the owner's file inlined too: br-lan TCP 22 open),
+  plant `guard.noreorder` (its render: the owner's drop closes TCP 22 on br-lan). **Limit:** an owner's own
+  nftables base chain with an earlier hook priority (outside fw4's table) can still drop before it; the
+  guard does not look at nftables outside its include.
+- **Minor:** the boot text test also finds `service network|netifd`, `/etc/init.d/netifd`, a command after
+  `sh -c`, `nohup`, `setsid`, `nice` or `timeout N`, `kill ... 1`, any `/proc/sysrq-trigger`, and `read -t`.
+  Text plants: `service network restart`, `/etc/init.d/netifd restart`, `sh -c reboot`, `nohup reboot`,
+  `kill -TERM 1`, `echo b >/proc/sysrq-trigger`, `timeout 5 sleep 9`, `read -t 30 x`.
+- The render cases moved to `guard-render-cases.sh` (sourced; `guard-cases.sh` stays under 500 lines).
+  `inline` on the PC now replaces every include line by its file from the rootfs copy.
+
+- **A flaw of my own test, found in this round:** the PC side read each render's include file from the
+  rootfs copy at the end of all cases, not as it was when fw4 printed; the plant `guard.fixdev` showed it
+  (its render held, because the file read was the last case's). The render cases now save every included
+  file at the time of the print (`/test/out/guard-<case>.inc/<path>`), and a missing one ends the
+  self-test. In round 2 every render case wrote the same one-line file, so the round-2 matrices loaded the
+  right text; the owner's include did not exist then.
+
+#### Where round 3 ran (PC, user namespace + chroot into the 22.03.7 rootfs copy; no guest, no device)
+
+| Command | Result |
+| :--- | :--- |
+| `tools/router/guard-selftest.sh --rootfs <rootfs>` (`setsid`) | exit 0 after 2295 s, 161 PASS: 7 render matrices `ssh-on-the-cable-only-*` (base, lan-reject, wan-first, lan-disabled, lan-lowercase, lanfix-on-wan, owner-drop-first), 27 text plants, 24 case plants, 4 render plants (nossh x2, fixdev, noreorder) |
+| `tools/analyse.sh cleancode scriptrules shellcheck` | all ok |
+| `tools/scan.sh tree` | ok |
+
+The full `hotplug-selftest.sh` was not run again: round 3 changed only this package's files (the guard,
+`guard-cases.sh`, `guard-render-cases.sh`, `guard-selftest.sh`) and the brief and notes; the earlier run
+before the fix of the render inlining (2422 s) failed only in `plant-guard.fixdev-render-lanfix-on-wan`.
+
+### Round 4 (2026-11-22): the recheck of 0ce7f80
+
+The major of round 3 confirmed fixed; three minors:
+
+1. **Limit in brief 4.7** now also names an owner's include (`table-append`, `ruleset-append`, or any) that
+   inserts a rule at the top of fw4's input chain; the guard does not read the owner's nftables text.
+2. **The LAN device check** (`lan_dev_ok`) no longer compares interface names. A device is refused when it
+   is `wlan0` or `mob0`, the device of any interface but `lan`, `lan6`, `lanfix` and `loopback`, or the
+   WAN device or WAN switch VLAN device of `/etc/board.json` (`jsonfilter`, when the file is there). The
+   device must also be a bridge of the network configuration none of whose ports is refused, where a
+   device a zone with `input` other than `ACCEPT` lists (case-insensitive; the uplink zones list theirs,
+   U-R10) also counts as refused, or `board.json`'s LAN device. **Not done as asked:** refusing the bridge
+   itself when a REJECT zone lists it. The first run did that and failed the render matrices `lan-reject`
+   and `wan-first` (no rule, TCP 22 closed on `br-lan`): a REJECT zone listing the LAN bridge is the very
+   state of B1 the rule exists to override. Case `ssh-written-though-lan-zone-rejects`, plant
+   `guard.zonebridge` (the bridge refused by zone) fail it. So `eth0.3`, a VLAN named by hand, is refused without any switch
+   configuration to read. The same check now gates `lanfix`: with a refused device neither 192.168.243.1
+   nor the rule is written, and both are logged. Cases `ssh-lan-device-is-an-uplink-refused`,
+   `-on-a-renamed-wan-refused`, `-on-a-deleted-wan-refused`, `-a-bare-vlan-refused`,
+   `ssh-lan-bridge-with-an-uplink-port-refused`; render `lan-on-renamed-wan` (WAN 22 closed); plants
+   `guard.anylandev` and `guard.oldlandev` (the check of 0ce7f80; its render opens WAN port 22).
+   Not read: the switch configuration itself (`switch_vlan` sections); a VLAN of the WAN port is refused
+   because it is no bridge, not because its port is known.
+3. **Boot text:** also `timeout` with options, `eval`, a command held in a variable (after a separator, or
+   at a line start with an argument; a line that only names a variable is a line of a text, as in the
+   uci batches), `killall`, `pkill`, `while :` and `while true`, `wait`, `firstboot`, `jffs2reset`. Text
+   plants for each. One line of the guard's own awk (`|| $i > 255`) read as a command in a variable and was
+   written `|| 0 + $i > 255`.
+
+#### Where round 4 ran (PC, user namespace + chroot into the 22.03.7 rootfs copy; no guest, no device)
+
+| Command | Result |
+| :--- | :--- |
+| `tools/router/guard-selftest.sh --rootfs <rootfs>` (`setsid`) | exit 0 after 3096 s, 181 PASS: 8 render matrices (round 3's 7 and `lan-on-renamed-wan`), 37 text plants, 27 case plants, 5 render plants (nossh x2, fixdev, oldlandev, noreorder) |
+| `tools/analyse.sh cleancode scriptrules shellcheck` | all ok |
+| `tools/scan.sh tree` | ok |
+
+A run before the correction of point 2 (the bridge refused for being listed in a REJECT zone) failed the
+matrices `lan-reject` and `wan-first`, as described above. The full `hotplug-selftest.sh` was not run
+again (only this package's files changed).
+
+### Round 5 (2026-11-22): the recheck of b8e6302, the last round
+
+- **A (regression fixed):** `lan_dev_ok` no longer needs a readable firewall configuration; without one it
+  leaves out the zone part only (the interface and `board.json` refusals stay). Cases
+  `lanfix-restored-without-firewall`, `lanfix-restored-with-a-broken-firewall`; plant `guard.fwgate`.
+- **B:** with a refused LAN device the guard removes its own include file and section (file first; word
+  `ssh-removed`, log line "removed ssh rule: the LAN device may be an uplink device"). Case
+  `ssh-stale-rule-removed` (the checker's repro: include there, `board.json` there, `eth0.2` added to the
+  bridge's ports, zone `lan` REJECT); every refused case now asks for the removal. Plant `guard.keepinclude`.
+- **board.json fixture:** `tools/router/guard-board.json`, the file the image's `board_detect` writes for
+  the TL-WR1043ND v1 (from the checker's run). Cases `board-lan-device-taken` (its LAN device `eth0.1`, no
+  bridge: the early return), `board-network-wan-refused` and `board-switch-wan-refused` (each with only one
+  of the two `jsonfilter` paths naming `eth0.2`; the device is otherwise a bridge no other rule refuses).
+  Plants `guard.boardlan`, `guard.boardnet`, `guard.boardswitch` (a wrong path each).
+- **C:** the accepted limits are in brief 4.7. Boot text also: `until false`, `until :`, `for ... in
+  $(seq ...)`, `mtd erase|write|jffs2write|unlock`, with plants.
+- `guard-cases.sh` gave its ssh cases to `guard-ssh-cases.sh` (sourced; both under 500 lines).
+
+#### Where round 5 ran (PC, user namespace + chroot into the 22.03.7 rootfs copy; no guest, no device)
+
+| Command | Result |
+| :--- | :--- |
+| `tools/router/guard-selftest.sh --rootfs <rootfs>` (`setsid`) | exit 0 after 4568 s, 197 PASS (42 text plants, 32 case plants, 5 render plants, 8 render matrices) |
+| `tools/analyse.sh cleancode scriptrules shellcheck` | all ok |
+| `tools/scan.sh tree` | ok |
+
+A first run failed the eight refused cases only on the count of log lines (the removal line was not
+counted as a change); `guard_case` now counts `repaired` and `removed` lines. The full
+`hotplug-selftest.sh` was not run again (only this package's files changed).
+

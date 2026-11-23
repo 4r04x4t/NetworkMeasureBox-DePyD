@@ -17,6 +17,7 @@
 # nft into a private network namespace (fw-netns.sh), and the planted scripts; uplink-selftest.sh,
 # sourced here, says what each part is.
 # Wi-Fi (brief RT-1043u 6.3, 6.4): nmb-wifi and the Wi-Fi hook, wifi-selftest.sh, run at the end.
+# mob and guard (brief RT-1043u 6.4): guard-selftest.sh, run at the end in a copy of its own.
 # Usage: tools/router/hotplug-selftest.sh --rootfs DIR
 # Exit: 0 all cases passed, 1 a case failed, 2 usage or environment.
 set -euo pipefail
@@ -244,6 +245,11 @@ uplink || {
 # whose programs are recorders (wifi-selftest.sh says what each part is)
 "$HERE/wifi-selftest.sh" --rootfs "$ROOTFS" || {
 	echo 'hotplug-selftest: FAILED (Wi-Fi cases)'
+	exit 1
+}
+# the tethering hook, the boot guard and the boot text (brief RT-1043u 6.4): a copy of their own
+"$HERE/guard-selftest.sh" --rootfs "$ROOTFS" || {
+	echo 'hotplug-selftest: FAILED (tethering hook and guard cases)'
 	exit 1
 }
 echo 'hotplug-selftest: all cases passed'

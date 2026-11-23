@@ -1,7 +1,9 @@
-# shellcheck shell=sh disable=SC2015,SC2154,SC2217 # rc, err, bad: of wifi-cases.sh; "run set ... <FILE": run reads it
+# shellcheck shell=sh disable=SC3040,SC2015,SC2154,SC2217 # rc, err, bad: of wifi-cases.sh; "run set ... <FILE": run reads it
 # The cases of the Wi-Fi hook 20-nmb-wifi-sta (brief RT-1043u 4.3, 6.4; U-R16, U-R17), sourced by
 # wifi-cases.sh at its end (its helpers, its HOOK and TOOL). Every event goes through the image's
 # own hotplug-call ieee80211, so 10-wifi-detect (with the wifi stub's "config") runs first.
+# sourced: the line repeats the strict mode the sourcing script has already set (tools/lib.sh rules)
+set -euo pipefail
 
 # U-R16: what the first add event leaves: the station of 4.3, radio and station off, no access
 # point, no name, key or country; root 0600; the service switched off (no credentials)

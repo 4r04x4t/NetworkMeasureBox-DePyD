@@ -1,0 +1,11 @@
+#!/bin/sh /etc/rc.common
+# NMB boot guard (brief RT-1043u 4.7; U-R28, U-R30): after boot (10) and its uci-defaults, before
+# firewall, dropbear (19) and network (20). One run per boot of /usr/libexec/nmb-ssh-guard; it waits
+# for nothing and restarts nothing, and its result never stops the boot.
+# shellcheck disable=SC2034 # read by /etc/rc.common
+START=11
+
+start() {
+	/usr/libexec/nmb-ssh-guard
+	return 0
+}

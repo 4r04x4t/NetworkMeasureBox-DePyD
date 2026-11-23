@@ -193,6 +193,26 @@ identity_checks() {
 		! /usr/bin/grep -qE "etc/$f" "$HERE"/imagebuilder*.sh || bad+=" recipe-writes-$f"
 	done
 	[ -z "$bad" ] && pass identity || fail identity "$bad"
+	staged_root "$s"
+}
+
+# staged_root DIR (brief RT-1043u U-R31, 6.4): the staged root holds exactly the paths of
+# staged-root.want, each of its type; nothing under lib/preinit, no dropbear program, the guard,
+# its init script, the data worker and nmb-wifi 0755, the tethering hook and nmb-wifi-state 0644.
+# Failsafe runs from the image's own files alone, so the allow list keeps this package out of it.
+staged_root() {
+	local bad
+	bad=$(staged_root_bad "$1")
+	[ -z "$bad" ] && pass staged-root || fail staged-root "$bad"
+}
+# staged_root_bad DIR: what differs, or nothing
+staged_root_bad() {
+	local s=$1 got bad=''
+	got=$(find "$s" -mindepth 1 -printf '%P %y\n' | LC_ALL=C sort)
+	[ "$got" = "$(LC_ALL=C sort -- "$HERE/staged-root.want")" ] ||
+		bad+=" paths($(diff <(LC_ALL=C sort -- "$HERE/staged-root.want") <(printf '%s\n' "$got") | sed -n 's/^[<>] //p' | paste -sd, -))"
+	[ "$(stat -c %a "$s/usr/libexec/nmb-ssh-guard" "$s/etc/init.d/nmb-guard" "$s/usr/libexec/nmb-data-worker" "$s/etc/hotplug.d/net/50-nmb-mob" "$s/usr/sbin/nmb-wifi" "$s/usr/libexec/nmb-wifi-state" 2>/dev/null | paste -sd' ' -)" = '755 755 755 644 755 644' ] || bad+=' modes'
+	printf '%s' "$bad"
 }
 
 # package_checks (A3-R35, A3-R43): PACKAGES= of the fake make equals the table; nothing of the
