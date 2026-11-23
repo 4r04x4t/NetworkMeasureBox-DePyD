@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # out, log, npid, gs_file, gs_size, init, hour: set by qemu-system.sh
+# shellcheck disable=SC2154 # out, log, npid, gs_file, gs_size, init, hour, shour: set by qemu-system.sh
 # PC half of the daemon steps of brief RT-1043b section 9 (package RT-1043b3), sourced by
 # qemu-system.sh. The guest half (guest-steps.sh) is attached as a second raw IDE disk, read to
 # /tmp/nmb-gs.sh, and prints rows; every rule is applied here, on those rows:
@@ -20,6 +20,12 @@
 #                        tmp-full and the two crash loops as brief RT-1043b4 changed them)
 #   system:hour          (--hour) 12 rounds of 5 minutes: every --status exit 0, one PID, VmRSS at the
 #                        end within 256 kB of the first figure
+#   system:status-hour   (--status-hour; RT-1043b6) 60 rounds of 60 s, each with nmbd --status --json:
+#                        every call exit 0, one PID, RssAnon every round; no RssAnon above the first
+#                        by more than SH_GROWTH_KB, and the highest of the last 20 rounds not above the
+#                        highest of rounds 21-40 by more than SH_FLAT_KB (brief RT-1043b6 notes 5).
+#                        These rules see only a leak over about 12.8 kB per call (256 kB in 20 calls);
+#                        the leak proof is the unit test TestStatusCallsLeaveNoHeap (B6-R1)
 set -euo pipefail
 readonly GS=/tmp/nmb-gs.sh
 readonly GS_DISK=/dev/sdb
@@ -58,6 +64,8 @@ readonly FW_RULE_FILE
 readonly HOUR_ROUNDS=12
 readonly HOUR_SLACK_KB=256
 readonly LOG_LEN=512
+# shellcheck source=tools/router/qemu-shour.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/qemu-shour.sh"
 readonly STATUS_ROWS='^daemon: ok$
 ^sandbox: installed$
 ^gomaxprocs: 1$
@@ -456,6 +464,10 @@ daemon_steps() {
 	echo "run folder after the first start: $tree0 (entries bytes)"
 	if [ "$hour" -eq 1 ]; then
 		run_step system:hour step_hour || true
+		return 0
+	fi
+	if [ "$shour" -eq 1 ]; then
+		run_step system:status-hour step_status_hour || true
 		return 0
 	fi
 	if run_step system:respawn respawn_kills; then run_step system:respawn-counts step_counts || true; fi

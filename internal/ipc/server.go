@@ -68,9 +68,10 @@ type Config struct {
 
 // Server serves one component's socket.
 type Server struct {
-	cfg   Config
-	specs []Spec
-	verbs map[string]*Verb
+	cfg     Config
+	specs   []Spec
+	verbs   map[string]*Verb
+	readers readerPool
 
 	mu      sync.Mutex
 	conns   map[*conn]struct{}

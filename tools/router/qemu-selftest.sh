@@ -409,7 +409,8 @@ expect daemon-gs-second-disk 0 'index=1,media=disk' \
 	env FAKE_ARGS_OUT="$tmp/dargs" bash -c '"$@" >/dev/null 2>&1; cat "$FAKE_ARGS_OUT"' _ \
 	env NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d1"
 expect daemon-needs-ipk 2 'needs --ipk' "$SYSTEM_SH" --image "$img" --sha256 "$good" --daemon-steps
-expect daemon-hour-needs-steps 2 'needs --daemon-steps' "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" --hour
+for o in hour status-hour; do expect "daemon-$o-needs-steps" 2 'needs --daemon-steps' "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" "--$o"; done
+expect daemon-shour-not-with-hour 2 'two guest runs' "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --hour --status-hour
 # planted fault : the step that must fail
 for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-starts:status status-uptime:status counts-starts:respawn-counts counts-unclean:respawn-counts tree-grows:respawn-counts stop-slow:stop stop-noline:stop stop-unclean:stop \
 	stop-reason:stop rss-high:rss rss-none:rss writes-etc:writes writes-empty:writes ro-none:etc-ro ro-writable:etc-ro ro-status:etc-ro etc-notfull:etc-full etc-left:etc-full tmp-notfull:tmp-full tmp-grows:tmp-full tmp-loop:tmp-full tmp-dead:tmp-full \
@@ -421,11 +422,10 @@ for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-sta
 done
 expect daemon-jail-seccomp0-seen 1 '^system:daemon-start	FAILED$' \
 	env NMB_QEMU_POLL=0.1 FAKE_JAIL=seccomp "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-sec"
-expect daemon-hour-ok 0 '^system:hour	ok$' \
-	env NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --hour --timeout 20 --work "$tmp/dh"
-for c in hour-rc hour-leak hour-pid; do
-	expect "daemon-$c-seen" 1 '^system:hour	FAILED$' \
-		env NMB_QEMU_POLL=0.1 FAKE_D="$c" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --hour --timeout 20 --work "$tmp/d-$c"
+for c in hour:hour hour-rc:hour hour-leak:hour hour-pid:hour shour:status-hour shour-rc:status-hour shour-leak:status-hour shour-pid:status-hour shour-burst:status-hour shour-none:status-hour shour-ramp:status-hour shour-saw25-ok:status-hour shour-leak12-ok:status-hour; do
+	f=${c%%:*} st=${c#*:} rc=0 res=ok name=ok; [[ "$f" != *-* || "$f" == *-ok ]] || rc=1 res=FAILED name=seen # no dash, or -ok: passes (b3, b6)
+	expect "daemon-$f-$name" "$rc" "^system:$st	$res\$" \
+		env NMB_QEMU_POLL=0.1 FAKE_D="$f" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" "--$st" --timeout 20 --work "$tmp/d-$f"
 done
 # the init script's text rule (system:boot-order) on a planted loop and sleep
 printf '#!/bin/sh\nstart_service() {\n\twhile true; do sleep 1; done\n}\n' >"$tmp/init-loop"
@@ -436,62 +436,10 @@ expect daemon-init-text-seen 1 'may hold up the boot' \
 expect daemon-init-text-real-ok 0 '^$' \
 	bash -c '. "$1"; init_text_ok "$2"' _ "$HERE/qemu-daemon.sh" "$HERE/files/etc/init.d/nmbd"
 
-# kill_case: the runner is SIGKILLed (no trap runs) while its guest hangs; the lock must stay held
-# while that orphan guest lives, and be free once this test stops the guest by its PID.
-kill_case() {
-	local gp="$tmp/guest.kill" rpid gpid held=0
-	cases=$((cases + 1))
-	FAKE_MODE=hang FAKE_PID_OUT="$gp" "$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 60 \
-		--work "$tmp/sig-kill" >/dev/null 2>&1 &
-	rpid=$!
-	for _ in $(seq 50); do [ -s "$gp" ] && break; sleep 0.1; done
-	gpid=$(cat -- "$gp" 2>/dev/null || true)
-	kill -KILL "$rpid" 2>/dev/null || true
-	wait "$rpid" 2>/dev/null || true
-	# The runner's last 'sleep 1' child also inherited fd 9; after 3 s only the guest can hold it.
-	sleep 3
-	if [ -n "$gpid" ] && kill -0 "$gpid" 2>/dev/null && ! flock -n "$NMB_QEMU_LOCK" true; then held=1; fi
-	[ -z "$gpid" ] || kill -KILL "$gpid" 2>/dev/null || true
-	if [ -n "$gpid" ]; then
-		for _ in $(seq 50); do kill -0 "$gpid" 2>/dev/null || break; sleep 0.1; done
-	fi
-	if [ "$held" -eq 1 ] && flock -w 5 "$NMB_QEMU_LOCK" true; then
-		printf 'ok    system-kill-lock-held-by-guest\n'
-	else
-		failed=$((failed + 1))
-		printf 'FAIL  system-kill-lock-held-by-guest: guest pid %s, held %s\n' "${gpid:-none}" "$held"
-	fi
-}
+# shellcheck source=tools/router/qemu-selftest-signals.sh
+. "$HERE/qemu-selftest-signals.sh"
 kill_case
-
-# signal_case SIG (TERM or HUP; INT is ignored by a background job of a script, so it cannot be sent
-# this way): the runner gets SIG while its guest hangs; the guest PID must be gone and the
-# lock free afterwards.
-signal_case() {
-	local gp="$tmp/guest.$1" rpid gpid
-	cases=$((cases + 1))
-	FAKE_MODE=hang FAKE_PID_OUT="$gp" "$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 60 \
-		--work "$tmp/sig-$1" >/dev/null 2>&1 &
-	rpid=$!
-	for _ in $(seq 50); do [ -s "$gp" ] && break; sleep 0.1; done
-	gpid=$(cat -- "$gp" 2>/dev/null || true)
-	kill "-$1" "$rpid" 2>/dev/null || true
-	# The runner has 15 s to stop its guest and end; after that the case fails.
-	for _ in $(seq 150); do kill -0 "$rpid" 2>/dev/null || break; sleep 0.1; done
-	if ! kill -0 "$rpid" 2>/dev/null && [ -n "$gpid" ] && ! kill -0 "$gpid" 2>/dev/null &&
-		flock -n "$NMB_QEMU_LOCK" true; then
-		wait "$rpid" 2>/dev/null || true
-		printf 'ok    system-%s-stops-guest\n' "$1"
-	else
-		failed=$((failed + 1))
-		printf 'FAIL  system-%s-stops-guest: guest pid %s alive or lock held\n' "$1" "${gpid:-none}"
-		[ -z "$gpid" ] || kill -KILL "$gpid" 2>/dev/null || true
-		kill -KILL "$rpid" 2>/dev/null || true
-		wait "$rpid" 2>/dev/null || true
-	fi
-}
 signal_case TERM
-
 signal_case HUP
 
 (
