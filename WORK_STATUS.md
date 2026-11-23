@@ -1001,3 +1001,6 @@ Waiting: the rest of M, N, R, S, U, P.
   - N2: a forward clock step freezes the windows;
   - N3: a 9th extra_servers item drops the whole list.
 - After this round: I check the plants, merge SPD-1, then M-04-min (the runner) wires M-09a and SPD-1 into nmbd.
+- M-04a (router runner plus M-05a-min data cap) started on pkg/M-04a from int/2 (with M-09a) merged with pkg/SPD-1 2fdd6ba.
+  - Scope: wire the iperf3 engine into nmbd (a schedule, `nmbd --speedtest`, a measurement lock, cancel); rows and usage in speedstore; admit and count against [data_cap]; status lines.
+  - This is the step that makes the router measure speed.
