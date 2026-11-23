@@ -979,3 +979,15 @@ Waiting: the rest of M, N, R, S, U, P.
 - M-09a recheck of bd22dab: N-1, N-2 and the both rule are confirmed. Open: R3-1 (major, no test that the drain counts the tail) and R3-2 (minor, TCPInfo sampler flake).
   - My decision: a cancel during the drain keeps the value, since the test was complete.
   - Micro-round 4 sent. I'll confirm the drain plant myself afterwards.
+
+### 2026-11-23 M-09a accepted (70fddbc), merged into int/2 (9341d56): the first speed engine
+- Round 4 checked by me:
+  - planted drain() returning at once: TestDrainCountsBytesAfterTheEnd and TestCancelDuringDrainKeepsTheValue fail (caught);
+  - stress on clean code: -race -count=40 of the drain and cancel tests, 120 runs, 0 hangs.
+- The once-seen hang stays unexplained, with no repro in 150+ runs; the engine now prints all goroutines when a run hangs, so a later occurrence is traceable.
+- Scope: TCP down/up/both; RouterLimits; server claims checked; Meter polled; budget rules as decided; partial for both.
+- Still open:
+  - wiring into nmbd (M-04 runner);
+  - UDP and bidir;
+  - TCP_INFO on the device (retransmits confirmed nonzero in device test 5);
+  - spec vectors.
