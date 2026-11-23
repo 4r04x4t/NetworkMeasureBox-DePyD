@@ -104,7 +104,7 @@ func (dm *daemon) startStatus() {
 	// here: its only caller is the API, which this build does not have.
 	verb := pub.GetVerb(ipc.Spec{Callers: ipc.Callers{AnyComponent: true}})
 	verb.Handle = st.guarded(verb.Handle)
-	srv, err := ipc.NewServer(ipc.Config{Clock: dm.clock, Self: []string{Component}, Verbs: []ipc.Verb{verb},
+	srv, err := ipc.NewServer(ipc.Config{Clock: dm.clock, Self: []string{Component}, Verbs: append([]ipc.Verb{verb}, dm.speedVerbs()...),
 		Peers: dm.peers, Notice: st.notices.add})
 	if err != nil {
 		dm.statusUnavailable()
@@ -253,7 +253,7 @@ func (dm *daemon) details() []status.Member {
 	add("log_write_errors", dm.log.writeErrors())
 	text("revision", dm.revision)
 	text("commit_time", dm.commitTime)
-	return m
+	return append(m, dm.speedDetails()...)
 }
 
 // closeServer closes the status server at the stop: every connection is closed and the

@@ -12,8 +12,11 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/config/schema"
+	"nmb/internal/config/speedconf"
 	"nmb/internal/routerd"
 	"nmb/internal/sandbox"
+	"nmb/internal/speedstore"
 	"nmb/internal/statefile"
 )
 
@@ -44,6 +47,18 @@ const (
 	routerRunRootMode = 0o755
 	routerRunMode     = 0o750
 	routerUID         = 372
+)
+
+// The speed foundation's places (package SPD-1, brief SPD-1 D4, D7): the settings folder of
+// F-04a 3.1 (RT-1043 4.2; the file is root's, edited by SSH), and the data stick's folder that
+// the image's worker makes on the mounted vfat stick (uid 372, 0700) below its mount point,
+// which must lie on another device than the mount point's parent.
+const (
+	routerConfFolder  = "/etc/nmb"
+	routerStickFolder = "/mnt/nmb-data/nmb"
+	routerStickParent = "/mnt"
+	routerStickMode   = 0o700
+	routerRootUID     = 0
 )
 
 // sandboxMode: the router build installs its own seccomp filter (RT-1043a3 B2, A3-R11).
@@ -153,7 +168,34 @@ func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 		Build:       debug.ReadBuildInfo,
 		Memory:      routerd.ReadMemory,
 		Redirect:    routerd.RedirectStderr,
+		Speed:       routerSpeed(),
 	}
+}
+
+// routerSpeed wires the settings reader and the result store (package SPD-1). Every file on the
+// stick gets the mode the vfat mount gives (umask 0077: 0700); the kernel refuses another one.
+func routerSpeed() routerd.SpeedDeps {
+	m := speedstore.Mount{Folder: routerStickFolder, Parent: routerStickParent,
+		Rule:       statefile.DirRule{UID: routerUID, GID: routerUID, Mode: routerStickMode, Persistent: true},
+		ParentRule: statefile.DirRule{UID: routerRootUID, GID: statefile.AnyGroup}}
+	return routerd.SpeedDeps{
+		Enabled: true,
+		Config: func() speedconf.Settings {
+			return speedconf.Read(speedconf.Source{Folder: routerConfFolder, Owner: routerRootUID}, schema.Load())
+		},
+		Stick:     m.Open,
+		StickRule: statefile.FileRule{UID: routerUID, GID: routerUID, Mode: routerStickMode},
+	}
+}
+
+// startResults is --results of the router build (package SPD-1): the same three statements as
+// startStatus, the client reached with the proof only.
+func startResults(state sandbox.Outcome, stdout, stderr io.Writer) int {
+	proof, err := sandbox.Require(state)
+	if err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return routerd.Results(proof, routerd.ResultsDeps{Folder: routerFolder(), Out: stdout, Stderr: stderr})
 }
 
 // statusDeps wires the status client to the machine: the same folder and boot source as the

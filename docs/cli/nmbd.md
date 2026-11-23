@@ -2,7 +2,8 @@
 
 The native NetworkMeasureBox program. It prints its usage and its build information; the router build
 (TP-Link TL-WR1043ND v1, packages RT-1043b1 and RT-1043b2) also has the router daemon, `--daemon`, and the
-command that asks it for its status, `--status`. **QEMU only, not run on the router:** the daemon and the status
+command that asks it for its status, `--status`, and (package SPD-1) the command that prints its speed test
+rows, `--results`. **QEMU only, not run on the router:** the daemon and the status
 command have run in tests on the PC and under QEMU user mode (linux/mips, big-endian), where the seccomp filter
 cannot be installed; they have not run under their filter on any mips kernel, in a guest or on a device.
 
@@ -13,7 +14,7 @@ compares the two byte for byte, so this entry and the program cannot disagree.
 
 <!-- nmbd-help-begin -->
 ```text
-Usage: nmbd --help | --version | --daemon | --status [--json]
+Usage: nmbd --help | --version | --daemon | --status [--json] | --results
 
 nmbd is the native NetworkMeasureBox program. This build has no measuring
 yet. --help and --version change nothing and need no root.
@@ -31,14 +32,19 @@ Options:
                writes nothing else and refuses to run without the seccomp
                filter. It takes no other option but --json.
   --json       with --status: print the answer as one JSON object
+  --results    router build only, as root: ask the running daemon for its
+               speed test rows and print each as one JSON line, oldest
+               first. It writes nothing else, refuses to run without the
+               seccomp filter and takes no other option.
 
 Exit status: 0 for --help, --version, a daemon stopped by SIGTERM, SIGINT
-or SIGQUIT, and --status when the daemon answered with a fresh record in
-the state ok; 2 for any other use; 1 when the output cannot be written,
-the build information is missing, the daemon cannot start (no seccomp
-filter, run folder refused, another instance running), or --status found
-no daemon, a record that is not fresh, or a state other than ok; 70 after
-a panic.
+or SIGQUIT, --status when the daemon answered with a fresh record in the
+state ok, and --results when every row was printed; 2 for any other use;
+1 when the output cannot be written, the build information is missing,
+the daemon cannot start (no seccomp filter, run folder refused, another
+instance running), --status found no daemon, a record that is not fresh,
+or a state other than ok, or --results could not ask the daemon or got a
+bad answer; 70 after a panic.
 ```
 <!-- nmbd-help-end -->
 
@@ -53,7 +59,9 @@ a panic.
 | `--status` (router build) | asks the running daemon for its status record and prints it as `key: value` lines; see below | the answer on stdout, a code on stderr when the daemon could not be asked | 0 for a fresh record in the state `ok`, 1 for every other outcome, 70 after a panic |
 | `--status --json` (router build) | the same answer as one JSON object | stdout, stderr | as `--status` |
 | `--status` (every other build) | prints "--status is not available in this build" and the usage | stderr | 2 |
-| none, an unknown option, an extra argument, `--daemon` with another option, `--status` with another option than `--json`, `--json` without `--status` | prints the reason and the usage | stderr | 2 |
+| `--results` (router build) | asks the running daemon for its speed test rows and prints each as one JSON line, oldest first; see below | the rows on stdout, a code on stderr when the daemon could not be asked | 0 when every row was printed (also none), 1 for every other outcome, 70 after a panic |
+| `--results` (every other build) | prints "--results is not available in this build" and the usage | stderr | 2 |
+| none, an unknown option, an extra argument, `--daemon` with another option, `--status` with another option than `--json`, `--json` without `--status`, `--results` with another option | prints the reason and the usage | stderr | 2 |
 
 The standard Go flag syntax applies, so `-help` and `-version` are accepted as well. When `--help` and
 `--version` are both given, the usage is printed.
@@ -160,7 +168,13 @@ Run by the owner as root in the ssh session. It writes nothing but its answer: n
   record is), `errors` (how many, then at most six of their codes), `last_restart` (`clean` or `unknown`),
   and the details: `profile`, `pid`, `uptime_s`, `starts`, `unclean`, `sandbox`, `seccomp_default`,
   `gomaxprocs`, `mem_limit_bytes`, `gc_percent`, `rss_kb`, `vm_data_kb`, `go_sys_kb`, `go_heap_kb`,
-  `clock_synced`, `log_write_errors`, `revision`, `commit_time`. A value the daemon does not know is left
+  `clock_synced`, `log_write_errors`, `revision`, `commit_time`, and the speed members of package SPD-1:
+  `speed_config` (`ok`, `missing` or `unreadable`: how `/etc/nmb/nmb.conf` was read at start),
+  `speed_config_issues` (how many keys or lines of the speed sections were not taken), `results_store`
+  (`ram` or `usb`: where `--results` reads from; `failed` when the store could not be opened), `usage_store`
+  (`ram` or `usb`), `usage_reset_at_boot` (`true` while the usage counters live in RAM: without the data stick
+  they start at 0 after every boot), `results_bad_lines` (lines of the result files that were not rows) and
+  `speed_store_errors` (how many write faults hold). A value the daemon does not know is left
   out, never printed as 0 (`mem_limit_bytes` and `gc_percent` when the limit is switched off, `clock_synced`
   when the kernel cannot be asked, `revision` and `commit_time` when the build did not record them). The
   details are as of the daemon's last 15-second renewal, so `uptime_s` moves in steps of 15.
@@ -180,11 +194,79 @@ Run by the owner as root in the ssh session. It writes nothing but its answer: n
 - Exit code: 0 when the record is fresh and the state is `ok`; 1 for every other outcome; 2 for a usage
   error; 70 after a panic (stderr: `nmbd: panic`).
 
+## The results command (`--results`)
+
+Package SPD-1. Run by the owner as root in the ssh session. It writes nothing but its answer.
+
+- It refuses to run without the seccomp filter, as `--status` does, and checks the run folder and the
+  control socket the same way (the socket must be `nmb`'s and served by `nmb`).
+- It asks the daemon with the verb `speed.results` (only the root component may call it: the rows hold
+  addresses and server names) for 50 rows at a time, oldest first, until none are left. The rows come from the
+  data stick while it is mounted, else from the run folder.
+- Each row is printed as one line of JSON. Every character outside printable ASCII is written as a `\uXXXX`
+  escape, so the line is plain ASCII and means the same to a JSON reader. The ids must grow from row to
+  row; an answer that breaks that or does not decode stops the command with `nmbd: results_bad_answer`.
+- When the daemon could not be asked: nothing on stdout, and one line on stderr,
+  `nmbd: run_dir_refused: RUN/nmbd <reason>` or `nmbd: results_unreachable: <code>` (for example `refused`
+  for a caller that is not root's). `nmbd: output_failed` when a line could not be written.
+- Exit code: 0 when every row was printed (also when there is none); 1 for every other outcome; 2 for a usage
+  error; 70 after a panic.
+
+### The row format
+
+A row is one JSON object per line. Its members are the columns of the `speedtest` table of brief F-04b
+3.5.5 and nothing else, with the same names, units and codes, so that the later import into C-02's database
+is a mapping of members to columns:
+
+`id`, `ts`, `trigger`, `status`, `server_id`, `server_name`, `down_bps`, `up_bps`, `ping_us`, `jitter_us`,
+`loss_pct`, `result_url`, `raw_json`, `error`, `down_loaded_lat_ms`, `up_loaded_lat_ms`, `bufferbloat_grade`,
+`bufferbloat_delta_ms`, `connection_type`, `client_ip`, `client_ipv6`, `server_host`, `server_location`,
+`server_ip`, `engine`, `colo`, `bound_iface`, `bound_ip`, `retransmits`, `tcp_window`, `cycle_ts`,
+`duration_ms`, `nmb_version`, `box_mode`, `uplink_kind`, `isp_path`, `setup_source`, `client_ip_source`,
+`reason_code`, `engine_version`, `bytes_down`, `bytes_up`, `streams_down`, `streams_up`, `ip_version`,
+`gate_visible`, `gate_peak_kbps`, `cpu_peak_pct`, `box_uid`, `client_ip_checked_ts`, `connection_type_source`,
+`isp_name`, `isp_name_source`, `user_agent_custom`.
+
+- `id`, `ts`, `trigger`, `status` and `engine` are always there. Every other member is left out when its value
+  is not known or was not measured (NULL in the table); a member is never 0 or a placeholder for "unknown", and a
+  measured 0 is written as 0.
+- Times are milliseconds since 1970 UTC; `duration_ms` is monotonic milliseconds; speeds are bit/s; `ping_us`
+  and `jitter_us` microseconds; `raw_json` is the engine's own record as a JSON text inside a string.
+- `trigger` is `schedule`, `manual`, `telegram` or `web`; `status` is `ok`, `skipped_busy` or `error`;
+  `engine` is `ookla`, `cloudflare`, `fastcom`, `rtr` or `iperf3`; a skipped or failed row has a `reason_code`
+  and no measured value. Text members are cut to the table's limits, and in `error` control characters other
+  than tab and line feed are replaced by U+FFFD. A line is at most 4 KiB.
+- `id` grows by one for each row and is never given to two rows: when the data stick comes after a boot that
+  began without it, the rows of that boot get the stick's next ids.
+
+### Where the rows and the counters are
+
+- Results: a ring of two files `results.00.jsonl` and `results.01.jsonl` of at most 6 KiB each in
+  `/tmp/nmb/nmbd` (RAM; the run folder's tmpfs is 64 KiB and 32 names), and while the data stick is mounted also
+  a ring of 64 files `results.00.jsonl` .. `results.63.jsonl` of at most 16 KiB each (1 MiB) in
+  `/mnt/nmb-data/nmb`. When a file is full the next one is emptied and written; the oldest rows go first. No
+  file is larger than 16 KiB (procd limits every file nmbd writes to 16 KiB). When the stick comes, the rows of
+  this boot it lacks are copied to it.
+- Usage counters: one file `usage.json` (`{"format":"nmb-speed-usage/1", "day_start_ts", "day_bytes",
+  "period", "period_start_ts", "period_bytes", "unsynced_bytes", "links": [{"link", "day_bytes",
+  "period_bytes"}], "updated_ts"}`): the bytes the speed tests moved in the current UTC day and the current
+  `[data_cap]` period, in total and per link; bytes counted while the clock was not yet set after boot go to
+  `unsynced_bytes` only. It lives on the data stick when it is mounted. Without the stick it is in
+  `/tmp/nmb/nmbd` and starts at 0 after every boot (`usage_reset_at_boot: true` in `--status`); when the stick
+  comes, the counters of the boot are added to the stick's file and the RAM file is removed. It is never
+  written to the router's flash: the stick folder is used only when it lies on another device than `/mnt`.
+- The daemon reads the speed keys of `/etc/nmb/nmb.conf` once at start (read only; the file and its folder
+  must belong to root and not be writable by group or others): `[iperf]`, the `*_interval_min` and
+  `daily_data_limit_mb` keys of `[speedtest]`, and `[data_cap]`. A missing file gives the defaults. No engine
+  runs yet, so no row is written yet.
+
 ## What it changes
 
 `--help` and `--version`: nothing. They open no file or socket, read no setting, write only to stdout and
 stderr, and need no root. `--daemon`: the two files, the two crash files and the socket in the run folder
-named above, and nothing else (the init script mounts the run folder's tmpfs). `--status`: nothing.
+named above, the result and usage files of the results command's section (in the run folder and, while it
+is mounted, on the data stick), and nothing else (the init script mounts the run folder's tmpfs). `--status`
+and `--results`: nothing.
 
 ## Example
 

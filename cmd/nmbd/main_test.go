@@ -29,6 +29,11 @@ func noDaemon(_, stderr io.Writer) int {
 	return usageError(stderr, errors.New("no daemon in this test"))
 }
 
+// noResults stands for a build without the results command.
+func noResults(_, stderr io.Writer) int {
+	return usageError(stderr, errors.New("no results in this test"))
+}
+
 // noStatus stands for a build without the status command, as noDaemon does for the daemon.
 func noStatus(_ bool, _, stderr io.Writer) int {
 	return usageError(stderr, errors.New("no status in this test"))
@@ -36,7 +41,7 @@ func noStatus(_ bool, _, stderr io.Writer) int {
 
 func call(args ...string) (code int, stdout, stderr string) {
 	var out, errOut bytes.Buffer
-	code = run(args, &out, &errOut, fakeInfo, noDaemon, noStatus)
+	code = run(args, &out, &errOut, fakeInfo, noDaemon, noStatus, noResults)
 	return code, out.String(), errOut.String()
 }
 
@@ -67,7 +72,7 @@ func TestDaemonOptionAloneOnTheLine(t *testing.T) {
 	for _, c := range cases {
 		calls := 0
 		var out, errOut bytes.Buffer
-		code := run(c.args, &out, &errOut, fakeInfo, func(_, _ io.Writer) int { calls++; return daemonCode }, noStatus)
+		code := run(c.args, &out, &errOut, fakeInfo, func(_, _ io.Writer) int { calls++; return daemonCode }, noStatus, noResults)
 		if calls != c.wantCalls || code != c.wantCode {
 			t.Errorf("%q: daemon entered %d times, exit %d; want %d, %d", c.args, calls, code, c.wantCalls, c.wantCode)
 		}
@@ -79,7 +84,7 @@ func TestDaemonOptionAloneOnTheLine(t *testing.T) {
 
 // B-R01, B-R26: the help text names the options.
 func TestHelpNamesDaemon(t *testing.T) {
-	if !strings.Contains(usage, "\n  --daemon ") || !strings.HasPrefix(usage, "Usage: nmbd --help | --version | --daemon | --status [--json]\n") {
+	if !strings.Contains(usage, "\n  --daemon ") || !strings.HasPrefix(usage, "Usage: nmbd --help | --version | --daemon | --status [--json] | --results\n") {
 		t.Fatalf("usage does not list --daemon:\n%s", usage)
 	}
 	if !strings.Contains(usage, "\n  --status ") || !strings.Contains(usage, "\n  --json ") {
@@ -121,7 +126,7 @@ func TestStatusOptionOnTheLine(t *testing.T) {
 		var out, errOut bytes.Buffer
 		status := func(asJSON bool, _, _ io.Writer) int { calls++; gotJSON = asJSON; return statusCode }
 		daemon := func(_, _ io.Writer) int { t.Errorf("%q: the daemon was entered", c.args); return 0 }
-		code := run(c.args, &out, &errOut, fakeInfo, daemon, status)
+		code := run(c.args, &out, &errOut, fakeInfo, daemon, status, noResults)
 		if calls != c.wantCalls || gotJSON != c.wantJSON || code != c.wantCode {
 			t.Errorf("%q: status entered %d times (json %v), exit %d; want %d (json %v), %d", c.args, calls, gotJSON, code, c.wantCalls, c.wantJSON, c.wantCode)
 		}
@@ -171,7 +176,7 @@ func TestVersionLines(t *testing.T) {
 
 func TestVersionWithoutBuildInfoFails(t *testing.T) {
 	var out, errOut bytes.Buffer
-	code := run([]string{"--version"}, &out, &errOut, func() (*debug.BuildInfo, bool) { return nil, false }, noDaemon, noStatus)
+	code := run([]string{"--version"}, &out, &errOut, func() (*debug.BuildInfo, bool) { return nil, false }, noDaemon, noStatus, noResults)
 	if code != 1 || out.Len() != 0 || !strings.Contains(errOut.String(), "no build information") {
 		t.Errorf("code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
@@ -199,7 +204,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed")
 
 func TestOutputErrorExit1(t *testing.T) {
 	var errOut bytes.Buffer
-	if code := run([]string{"--help"}, failingWriter{}, &errOut, fakeInfo, noDaemon, noStatus); code != 1 {
+	if code := run([]string{"--help"}, failingWriter{}, &errOut, fakeInfo, noDaemon, noStatus, noResults); code != 1 {
 		t.Errorf("code %d, want 1 (stderr %q)", code, errOut.String())
 	}
 }

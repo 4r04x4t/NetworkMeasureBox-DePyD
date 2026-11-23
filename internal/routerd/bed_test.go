@@ -112,6 +112,7 @@ type bed struct {
 	ops   statefile.Ops
 	clock clock.Clock
 	hung  <-chan struct{} // closed when the test hangs (one real deadline per bed)
+	speed SpeedDeps       // the speed foundation (speed_test.go); zero: left out
 }
 
 // The scrubber of the tests is built once: building it is the slow part of a start under
@@ -208,7 +209,7 @@ func (b *bed) deps() Deps {
 	}
 	return Deps{Clock: c, Folder: b.folder(), Stdout: b.out, Stderr: b.errOut, Stop: b.stopc, Signals: b.sig,
 		Pid: testPid, sandbox: "installed", seccompDefault: "errno", Scrubber: b.scrub,
-		Profile: "router", Peers: PeerTable{b.uid: RootComponent}, Memory: fixedMemory}
+		Profile: "router", Peers: PeerTable{b.uid: RootComponent}, Memory: fixedMemory, Speed: b.speed}
 }
 
 // fixedMemory is the memory reader of the tests: fixed figures, never the machine's.
