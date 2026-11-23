@@ -1011,3 +1011,13 @@ Waiting: the rest of M, N, R, S, U, P.
 - int/2 now holds M-09a (the iperf3 engine) and SPD-1 (net rules, netx, speedconf, speedstore, --results, no capabilities).
 - tools/router/build.sh --no-test on dbcd7b9 is running (the micro-round did not rerun it).
 - M-04a was told to base on int/2 dbcd7b9.
+
+### 2026-11-23 M-01 round 3 done (b1b1daf)
+- KF-0025 kept: unsendable counts as lost, and the cause is shown (`probe_<n>_why`, nothing_left_the_box, probe_send_error).
+- Status degraded / not_measuring when nothing is measured; minute file format 2 (14 fields).
+- Also fixed: the fuzz crasher, the stop keeping the finished minute, minors 5-10; the failed send no longer allocates.
+- Guest 4: 30 of 31 steps ok. system:status call 1 gets no_answer right after fw4 restart (starved daemon; 3 of 4 runs with the probe).
+- VmRSS 6,000 kB against the 6,144 limit (thin).
+- Next:
+  1. the implementer merges int/2 dbcd7b9 (seccomp union with SPD-1, empty caps);
+  2. narrow recheck on the merged head; the verifier also judges O6.
