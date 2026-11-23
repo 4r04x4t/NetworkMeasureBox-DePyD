@@ -956,3 +956,15 @@ Waiting: the rest of M, N, R, S, U, P.
   - m-1: two budget tests still flake (3 of 10).
 - N-2, my decision: a budget crossed after the window keeps the value (the measurement is taken inside the window); usage counts every byte, with a budget_exceeded_after_window flag for M-05. Crossed before or during the window, the run stops with data_budget_reached.
 - Interop against 3.16 still passes with the new server-claim window check.
+
+### 2026-11-23 SPD-1 round 2 done (2fdd6ba); narrow recheck with a guest run started
+- F1: ids only grow, and a ring switches slots only after the write.
+- F2: no stick means memory only, with no run-folder handle.
+- F3: usage windows only move forward.
+- F4: CAP_NET_RAW removed (all sets empty), the residual risk stated, and a listening_sockets count in the status.
+- F5: a generated 31-key subset; stripped 4,522,175, so 262 KB headroom.
+- F6: the stick is opened /mnt→nmb-data→nmb with O_NOFOLLOW, vfat is checked by fstatfs, and the mount is rechecked before each write.
+- F7: streaming read, about 128 KiB for a 1 MiB nmb.conf.
+- F8: the trace covers the speed paths and an IPv6 dial.
+- F9: fixed.
+- Open: the empty caps under the real ujail (in the recheck's guest run); briefs RT-1043, RT-1043a3 and RT-1043b still say "CAP_NET_RAW only" (docs pass).
