@@ -36,6 +36,25 @@ of the interop test (T-01 below), which accepts what the native client sends.
 | D12 | The fake server is a package of its own (`internal/speed/iperf3/fakeserver`, like `net/http/httptest`) because the client's and the engine's tests share it; it is test code and nothing in the product imports it | F-06's `fakes/iperf3` row (B8) is not built; a fake inside `internal/testbed` would be a shared file outside this package |
 | D13 | A run ended by its context (cancel, budget, whole-run deadline) always sends CLIENT_TERMINATE before the sockets close, also when a step saw the end first (found by TestCancelKeepsNoValue under the race detector and qemu) | Brief 3.2 "Cancel" |
 
+## Round 2 (independent check of ed5f4f1: 1 blocker, 2 majors, 2 minors)
+
+| # | Finding | Fix | Test (fails without the fix: checked with a planted fault) |
+| :--- | :--- | :--- | :--- |
+| B-1 | A TEST_END from the server during the running phase made the running step return no reader channel and no error; the results step then waited on a nil channel for ever (cancel and deadlines could not end it) | Every state byte during the running phase is out of phase (TEST_END included, only the client sends it): a stated error keeps its reason, anything else is `protocol_error`; the running step never returns without an error or a reader; the results step refuses a missing reader and every receive selects on the phase's context | `TestServerTestEndDuringRunEnds` (the checker's repro, renamed), `TestStatesOutOfPhase` (every valid state byte in every phase where it is not the next one: 73 cases) |
+| M-1 | The upload rate trusted the server's results (a fake claiming 10 GiB in 1 s gave 85.9 Gbit/s "ok" while 9.3 MB were sent) | `check.go`: per stream the server's bytes must be at most this side's sent bytes for that stream plus 37 (the cookie, for a server that counts it), and the server's receiving time must lie within 0.5 to 1.5 times this side's window; else `impossible_result`, no value, `check_failed` in the record (`server_bytes_over_sent`, `server_time_outside_window`) | `TestUploadServerClaimsChecked` (1 TiB, 10 GiB, end_time 0.01 s, end_time 3 s); `TestUploadRateIsTheReceiversCount` now has the fake claim half of what it read and checks the rate follows that claim and stays below what was sent |
+| M-2 | No test proved the download rate is this side's own count | The fake claims ten times what it wrote | `TestDownloadRateIgnoresTheServersClaim`; `TestDownloadRateAndItsValues` now checks the exact rate (all bytes of the preload over the window) |
+| m-1 | The engine test driver gave the loopback path 100 ms of real time | The driver waits for a condition: in a test window (the client's sleep and its run's deadline both scheduled) until the receivers read the payload (this side's new `Progress` in a download, the fake's count in an upload), polled through the bed's bounded wait and ended by the test's real deadline; every dial starts a new count | the whole engine suite; it also got faster (about 5 s a run) |
+| m-2 | The server's cpu_util_* went to the record unchecked | Decoded as `CPUValid` only when all three are finite and 0..100; otherwise left out of the record (not an error) | `TestServerCPUOutOfRangeDropped`, `TestDecodeResults` |
+
+A test whose fake acts while running gives the driver a payload no window reaches, so the window ends only by the
+fake's message (otherwise the client's own TEST_END could come first and the byte would land in the results phase;
+seen once under the race detector and once under qemu-mips-static before this rule).
+
+New in the interfaces: `client.Deps.Progress(sent, received)` and `speed.Request.Progress(Usage)`, the payload of the
+current try after every read and write, for the runner's live figure (must not block). The checker's other repros
+(no goroutine or descriptor left after a cancel or a stall in any phase, either direction) pass with the fixes; they
+use the real clock and are not committed.
+
 ## Figures
 
 Heap per stream (`TestHeapPerStream`, client package, heap profile at rate 1 after two collections, bytes in use

@@ -62,7 +62,7 @@ func (st *stream) send(ctx context.Context, stopping *atomic.Bool) {
 	for !stopping.Load() && ctx.Err() == nil {
 		n, err := st.conn.Write(st.buf)
 		st.bytes.Add(uint64(n)) // #nosec G115 -- n is never negative
-		st.s.account(n)
+		st.s.account(n, st.sender)
 		if err != nil {
 			st.early.Store(!stopping.Load())
 			return
@@ -75,7 +75,7 @@ func (st *stream) receive(stopping *atomic.Bool) {
 	for {
 		n, err := st.conn.Read(st.buf)
 		st.bytes.Add(uint64(n)) // #nosec G115 -- n is never negative
-		st.s.account(n)
+		st.s.account(n, st.sender)
 		if err != nil {
 			st.early.Store(!stopping.Load())
 			return

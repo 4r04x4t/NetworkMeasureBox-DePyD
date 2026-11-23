@@ -38,6 +38,9 @@ type Request struct {
 	Link    Link        // what is known of the measured link
 	Target  Target      // the server
 	Plan    Plan        // what to measure
+	// Progress, when set, gets the payload of the current try so far (a live figure; it is
+	// called from the engine's stream goroutines after every read and write and must not block).
+	Progress func(Usage)
 }
 
 // Trigger is who started a run (F-04b trigger codes; the subset an engine needs).

@@ -16,13 +16,15 @@ import (
 func TestCancelKeepsNoValue(t *testing.T) {
 	srv := startServer(t)
 	srv.Push(fakeserver.Script{DownBytes: 64 << 10})
-	srv.Push(fakeserver.Script{Results: fixedUpload(100_000)})
+	srv.Push(fakeserver.Script{})
 	clk := newClock()
 	e := newEngine(t, DefaultLimits(), nil)
 	ctx, cancel := context.WithCancelCause(context.Background())
+	req := request(clk, srv, speed.DirectionBoth, 2)
+	d := newDriver(clk, &req, defaultNeed, srv)
 	done := make(chan speed.Result, 1)
 	go func() {
-		res, _ := e.Run(ctx, request(clk, srv, speed.DirectionBoth, 2))
+		res, _ := e.Run(ctx, req)
 		done <- res
 	}()
 	// download: its running sleep; then the 3-s pause; then the upload's running sleep, cancelled.
@@ -30,7 +32,7 @@ func TestCancelKeepsNoValue(t *testing.T) {
 		if err := clk.BlockUntilWaiters(1, 5*time.Second); err != nil {
 			t.Fatal(err)
 		}
-		yield(clk)
+		d.waitWindow()
 		clk.Advance(time.Second)
 		settle(clk)
 	}
@@ -61,7 +63,7 @@ func TestBudgetStopsTheRun(t *testing.T) {
 	clk := newClock()
 	req := request(clk, srv, speed.DirectionDown, 2)
 	req.Budget = speed.Budget{Decided: true, MaxBytes: 256 << 10}
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req)
+	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req, srv)
 	if res.Reason != speed.ReasonDataBudget {
 		t.Fatalf("reason %q; %s", res.Reason, res.RawJSON)
 	}
@@ -78,7 +80,7 @@ func TestUnlimitedBudgetRunsToTheEnd(t *testing.T) {
 	clk := newClock()
 	req := request(clk, srv, speed.DirectionDown, 2)
 	req.Trigger = speed.TriggerPerson
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req)
+	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req, srv)
 	if res.Reason != "" || res.Usage.BytesDown <= 256<<10 { // past the budget that stops TestBudgetStopsTheRun
 		t.Errorf("reason %q bytes %d", res.Reason, res.Usage.BytesDown)
 	}
@@ -138,11 +140,11 @@ func TestPlanRefusedBeforeConnecting(t *testing.T) {
 // 5 % is refused, with no value.
 func TestImpossibleResult(t *testing.T) {
 	srv := startServer(t)
-	srv.Push(fakeserver.Script{Results: fixedUpload(1_000_000)})
+	srv.Push(fakeserver.Script{})
 	clk := newClock()
 	req := request(clk, srv, speed.DirectionUp, 1)
-	req.Link.SpeedBps = 1_000_000 // 8 Mbit/s measured on a 1 Mbit/s link
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req)
+	req.Link.SpeedBps = 1000 // the window moves at least 64 KiB in 1 s: over 0.5 Mbit/s on a 1 kbit/s link
+	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req, srv)
 	if res.Reason != speed.ReasonImpossibleResult {
 		t.Errorf("reason %q", res.Reason)
 	}
@@ -157,9 +159,9 @@ func TestCPURecordAndLimit(t *testing.T) {
 		limited bool
 	}{{100 * time.Millisecond, false}, {2 * time.Second, true}} {
 		srv := startServer(t)
-		srv.Push(fakeserver.Script{Results: fixedUpload(100_000)})
+		srv.Push(fakeserver.Script{})
 		clk := newClock()
-		res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), &cpuStub{step: tc.step}), clk, request(clk, srv, speed.DirectionUp, 1))
+		res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), &cpuStub{step: tc.step}), clk, request(clk, srv, speed.DirectionUp, 1), srv)
 		if !res.CPU.Known || res.CPU.Time != tc.step || res.CPU.Limited != tc.limited || res.CPU.CPUs != 1 {
 			t.Errorf("step %v: cpu %+v", tc.step, res.CPU)
 		}

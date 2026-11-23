@@ -110,22 +110,43 @@ func (s *session) runTest(ctx context.Context, m *Measurement) (<-chan message, 
 
 // earlyEnd explains a running phase that ended before its time: the context, or a message (or a
 // close) of the server.
+// Every state byte here is out of phase, TEST_END included (only the client sends it): a
+// stated error is classified, anything else is a protocol error. It never returns nil.
 func (s *session) earlyEnd(ctx context.Context, msgs <-chan message) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	msg := <-msgs
+	var msg message
+	select {
+	case msg = <-msgs:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	if msg.err != nil {
 		return s.readFailure(msg.err)
 	}
-	return s.check(msg, proto.TestEnd)
+	if err := s.check(msg, noState); err != nil {
+		return err
+	}
+	return &Failure{Reason: speed.ReasonProtocolError, Phase: s.phase, Err: errors.New("a state byte during the running phase")}
 }
+
+// noState is a state no message can match: every message checked against it is out of phase.
+const noState proto.State = 0
 
 // exchangeResults waits for EXCHANGE_RESULTS, sends this side's results and reads the server's.
 func (s *session) exchangeResults(ctx context.Context, msgs <-chan message, m *Measurement) error {
 	s.phase = PhaseResults
-	err := s.guard(ctx, func() error {
-		msg := <-msgs
+	if msgs == nil {
+		return &Failure{Reason: speed.ReasonProtocolError, Phase: s.phase, Err: errors.New("no control reader")}
+	}
+	err := s.guard(ctx, func(pctx context.Context) error {
+		var msg message
+		select {
+		case msg = <-msgs:
+		case <-pctx.Done():
+			return pctx.Err()
+		}
 		if msg.err != nil {
 			return s.readFailure(msg.err)
 		}
@@ -138,7 +159,7 @@ func (s *session) exchangeResults(ctx context.Context, msgs <-chan message, m *M
 	if err != nil {
 		return &Failure{Reason: speed.ReasonProtocolError, Phase: s.phase, Err: err}
 	}
-	return s.guard(ctx, func() error {
+	return s.guard(ctx, func(context.Context) error {
 		if err := proto.WriteFrame(s.ctrl, own); err != nil {
 			return s.readFailure(err)
 		}
@@ -158,7 +179,7 @@ func (s *session) exchangeResults(ctx context.Context, msgs <-chan message, m *M
 // finish waits for DISPLAY_RESULTS and answers IPERF_DONE.
 func (s *session) finish(ctx context.Context) error {
 	s.phase = PhaseEnd
-	return s.guard(ctx, func() error {
+	return s.guard(ctx, func(context.Context) error {
 		if err := s.expect(proto.DisplayResults); err != nil {
 			return err
 		}

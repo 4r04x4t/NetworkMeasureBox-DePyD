@@ -166,6 +166,15 @@ func TestDecodeResults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !r.CPUValid {
+		t.Errorf("CPU percentages refused")
+	}
+	for _, bad := range []string{`"cpu_util_total":101`, `"cpu_util_total":-0.5`} {
+		r2, err := DecodeResults([]byte(strings.Replace(good, `"cpu_util_total":1.2`, bad, 1)), []int{1})
+		if err != nil || r2.CPUValid {
+			t.Errorf("%s: valid %v err %v (out of range is dropped, not an error)", bad, r2.CPUValid, err)
+		}
+	}
 	if r.Streams[0].Bytes != 12_500_000_000 || r.Streams[0].Retransmits != 9 || r.CongestionUsed != "cubic" || !r.Streams[0].HasTimes {
 		t.Errorf("%+v", r)
 	}

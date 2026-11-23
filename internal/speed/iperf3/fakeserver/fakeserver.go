@@ -53,7 +53,8 @@ type Seen struct {
 	Params        proto.Params
 	ParamsRaw     []byte
 	ClientResults []byte
-	Received      []uint64 // per stream, upload
+	Received      []uint64 // per stream, upload: what the fake read
+	Reported      []uint64 // per stream: the bytes the fake's results claimed
 	CookieOK      bool
 }
 
@@ -62,6 +63,7 @@ type Server struct {
 	ln       net.Listener
 	scripts  chan Script
 	accepted atomic.Int64
+	moved    atomic.Uint64 // bytes the current test read on its upload streams
 	mu       sync.Mutex
 	seen     []Seen
 	changed  chan struct{}
@@ -93,6 +95,10 @@ func (s *Server) Port() uint16 { return uint16(s.ln.Addr().(*net.TCPAddr).Port) 
 
 // Push queues a script for the next test.
 func (s *Server) Push(sc Script) { s.scripts <- sc }
+
+// Moved is the payload the current test has read on its upload streams so far (a new test's
+// first stream starts it at 0).
+func (s *Server) Moved() uint64 { return s.moved.Load() }
 
 // Accepted is the number of connections accepted so far (control and data).
 func (s *Server) Accepted() int64 { return s.accepted.Load() }

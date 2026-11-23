@@ -64,7 +64,7 @@ func TestRefusalForms(t *testing.T) {
 			act := tc.act
 			srv.Push(fakeserver.Script{Act: &act})
 			clk := newClock()
-			res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionUp, 1))
+			res := runDrivenNeed(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionUp, 1), windowNeed(act.At), srv)
 			if res.Reason != tc.reason || res.Up == nil || res.Up.Phase != tc.phase {
 				t.Fatalf("reason %q outcome %+v, want %q in %s", res.Reason, res.Up, tc.reason, tc.phase)
 			}
@@ -98,7 +98,7 @@ func TestProbableRefusalNotRetried(t *testing.T) {
 	srv.Push(fakeserver.Script{DownBytes: 64 << 10})
 	srv.Push(fakeserver.Script{Act: closeAt(fakeserver.AtAfterParams)})
 	clk := newClock()
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1))
+	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1), srv)
 	if got := tryDirections(decodeRecord(t, res)); !equalStrings(got, []string{"down:", "up:control_closed"}) {
 		t.Errorf("tries %v", got)
 	}
@@ -125,7 +125,7 @@ func TestServerResultsChecked(t *testing.T) {
 			srv := startServer(t)
 			srv.Push(sc)
 			clk := newClock()
-			res := runDriven(t, context.Background(), newEngine(t, RouterLimits(), nil), clk, request(clk, srv, speed.DirectionUp, 1))
+			res := runDriven(t, context.Background(), newEngine(t, RouterLimits(), nil), clk, request(clk, srv, speed.DirectionUp, 1), srv)
 			if res.Reason != speed.ReasonProtocolError || res.Up.Phase != client.PhaseResults {
 				t.Errorf("reason %q outcome %+v", res.Reason, res.Up)
 			}
@@ -161,6 +161,96 @@ func TestPhaseDeadline(t *testing.T) {
 	res := <-done
 	if res.Reason != speed.ReasonTimeout || res.Up.Phase != client.PhaseAfterParams {
 		t.Errorf("reason %q outcome %+v", res.Reason, res.Up)
+	}
+	noValues(t, res)
+}
+
+// B-1 of the M-09a check: a server that sends TEST_END (only the client sends it) during the
+// running phase and then holds ends the run as a protocol error; the run returns.
+func TestServerTestEndDuringRunEnds(t *testing.T) {
+	srv := startServer(t)
+	srv.Push(fakeserver.Script{Act: &fakeserver.Act{At: fakeserver.AtRunning, State: state(proto.TestEnd), Hold: true}})
+	clk := newClock()
+	res := runDrivenNeed(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionUp, 1), neverEnough, srv)
+	if res.Reason != speed.ReasonProtocolError || res.Up == nil || res.Up.Phase != client.PhaseRunning {
+		t.Errorf("reason %q outcome %+v", res.Reason, res.Up)
+	}
+	noValues(t, res)
+}
+
+// validStates are every state byte upstream defines.
+func validStates() []proto.State {
+	return []proto.State{proto.TestStart, proto.TestRunning, proto.TestEnd, proto.ParamExchange, proto.CreateStreams,
+		proto.ServerTerminate, proto.ClientTerminate, proto.ExchangeResults, proto.DisplayResults, proto.IperfStart,
+		proto.IperfDone, proto.AccessDenied, proto.ServerError}
+}
+
+// nextState is the state the client waits for in each phase where the fake acts (none while
+// running).
+func nextState() map[string]proto.State {
+	return map[string]proto.State{fakeserver.AtCookie: proto.ParamExchange, fakeserver.AtAfterParams: proto.CreateStreams,
+		fakeserver.AtStreams: proto.TestStart, fakeserver.AtRunning: 0, fakeserver.AtResults: proto.ExchangeResults,
+		fakeserver.AtEnd: proto.DisplayResults}
+}
+
+// outOfPhase is the reason a state byte out of its phase gives: busy before the parameters,
+// a stated stop, a SERVER_ERROR cut off after its byte (a closed control connection), else a
+// protocol error.
+func outOfPhase(s proto.State, phase string) speed.Reason {
+	switch s {
+	case proto.AccessDenied:
+		if phase == fakeserver.AtCookie {
+			return speed.ReasonServerBusy
+		}
+		return speed.ReasonServerError
+	case proto.ServerTerminate:
+		return speed.ReasonServerTerminated
+	case proto.ServerError:
+		return speed.ReasonControlClosed
+	}
+	return speed.ReasonProtocolError
+}
+
+// neverEnough is a window payload no test moves: the window then ends only by the server's
+// message, never by the driver (a byte sent while running must arrive while running).
+const neverEnough = 1 << 62
+
+// windowNeed is the driver's payload for a fake that acts in phase at.
+func windowNeed(at string) uint64 {
+	if at == fakeserver.AtRunning {
+		return neverEnough
+	}
+	return defaultNeed
+}
+
+// B-1: every valid state byte sent out of its phase, in every phase, ends the run with its
+// reason in that phase and no values; nothing waits for ever. The fake closes after the byte
+// (a SERVER_ERROR is then cut off before its number); TestServerTestEndDuringRunEnds holds.
+func TestStatesOutOfPhase(t *testing.T) {
+	type pair struct {
+		phase string
+		s     proto.State
+	}
+	var cases []pair
+	for phase, next := range nextState() {
+		for _, s := range validStates() {
+			if s != next {
+				cases = append(cases, pair{phase, s})
+			}
+		}
+	}
+	for _, c := range cases {
+		t.Run(c.phase+"/"+c.s.String(), func(t *testing.T) { outOfPhaseCase(t, c.phase, c.s) })
+	}
+}
+
+func outOfPhaseCase(t *testing.T, phase string, s proto.State) {
+	srv := startServer(t)
+	srv.Push(fakeserver.Script{DownBytes: 64 << 10, Act: &fakeserver.Act{At: phase, State: state(s)}})
+	clk := newClock()
+	res := runDrivenNeed(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionUp, 1), windowNeed(phase), srv)
+	if want := outOfPhase(s, phase); res.Reason != want || res.Up == nil || res.Up.Phase != phase {
+		t.Errorf("reason %q outcome %+v, want %q in %s", res.Reason, res.Up, want, phase)
 	}
 	noValues(t, res)
 }

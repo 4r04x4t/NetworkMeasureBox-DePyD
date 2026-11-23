@@ -37,10 +37,10 @@ func equalStrings(a, b []string) bool {
 func TestBothIsOneRowDownloadFirst(t *testing.T) {
 	srv := startServer(t)
 	srv.Push(fakeserver.Script{DownBytes: 128 << 10})
-	srv.Push(fakeserver.Script{Results: fixedUpload(250_000)})
+	srv.Push(fakeserver.Script{})
 	clk := newClock()
 	start := clk.Mono()
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1))
+	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1), srv)
 	if res.Reason != "" || res.DownBps == nil || res.UpBps == nil {
 		t.Fatalf("reason %q down %v up %v; %s", res.Reason, res.DownBps, res.UpBps, res.RawJSON)
 	}
@@ -61,10 +61,10 @@ func TestFailedUploadIsRetriedOnce(t *testing.T) {
 	srv := startServer(t)
 	srv.Push(fakeserver.Script{DownBytes: 64 << 10})
 	srv.Push(fakeserver.Script{Act: closeAt(fakeserver.AtRunning)})
-	srv.Push(fakeserver.Script{Results: fixedUpload(250_000)})
+	srv.Push(fakeserver.Script{})
 	clk := newClock()
 	start := clk.Mono()
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1))
+	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1), srv)
 	rec := decodeRecord(t, res)
 	if res.Reason != "" || res.UpBps == nil {
 		t.Fatalf("reason %q; tries %v", res.Reason, tryDirections(rec))
@@ -85,7 +85,7 @@ func TestBothUploadsFailedIsPartial(t *testing.T) {
 	srv.Push(fakeserver.Script{Act: closeAt(fakeserver.AtRunning)})
 	srv.Push(fakeserver.Script{Act: closeAt(fakeserver.AtResults)})
 	clk := newClock()
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1))
+	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1), srv)
 	if res.Reason != speed.ReasonPartial || res.DownBps == nil || res.UpBps != nil {
 		t.Fatalf("reason %q down %v up %v", res.Reason, res.DownBps, res.UpBps)
 	}
@@ -103,7 +103,7 @@ func TestRefusedUploadIsNotRetried(t *testing.T) {
 	srv.Push(fakeserver.Script{DownBytes: 64 << 10})
 	srv.Push(fakeserver.Script{Act: &fakeserver.Act{At: fakeserver.AtAfterParams, Error: i32(proto.ErrTotalRate), Errno: i32(0)}})
 	clk := newClock()
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1))
+	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1), srv)
 	rec := decodeRecord(t, res)
 	if got := tryDirections(rec); !equalStrings(got, []string{"down:", "up:server_refused"}) {
 		t.Errorf("tries %v: no retry after a refusal", got)
@@ -118,7 +118,7 @@ func TestRefusedDownloadMeansNoUpload(t *testing.T) {
 	srv := startServer(t)
 	srv.Push(fakeserver.Script{Act: &fakeserver.Act{At: fakeserver.AtAfterParams, Error: i32(proto.ErrMaxDuration), Errno: i32(0)}})
 	clk := newClock()
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1))
+	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1), srv)
 	if res.Reason != speed.ReasonServerRefused || res.Up != nil || srv.Accepted() != 1 {
 		t.Errorf("reason %q up %+v accepted %d", res.Reason, res.Up, srv.Accepted())
 	}
@@ -133,7 +133,7 @@ func TestUploadWithoutDataIsPartial(t *testing.T) {
 	srv.Push(fakeserver.Script{Results: fixedUpload(0)})
 	srv.Push(fakeserver.Script{Results: fixedUpload(0)})
 	clk := newClock()
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1))
+	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, request(clk, srv, speed.DirectionBoth, 1), srv)
 	if res.Reason != speed.ReasonPartial || res.Up == nil || res.Up.Reason != speed.ReasonNoData {
 		t.Errorf("reason %q up %+v", res.Reason, res.Up)
 	}
@@ -148,7 +148,7 @@ func TestBusyRangeTriesTwoFurtherPorts(t *testing.T) {
 	clk := newClock()
 	req := request(clk, srvs[0], speed.DirectionDown, 1)
 	req.Target.RangeLast = srvs[3].Port()
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req)
+	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req, srvs...)
 	if res.Reason != speed.ReasonServerBusy {
 		t.Errorf("reason %q", res.Reason)
 	}
@@ -166,7 +166,7 @@ func TestBusyThenFreePort(t *testing.T) {
 	clk := newClock()
 	req := request(clk, srvs[0], speed.DirectionDown, 1)
 	req.Target.RangeLast = srvs[1].Port()
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req)
+	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req, srvs...)
 	if res.Reason != "" || res.ServerPort != srvs[1].Port() {
 		t.Errorf("reason %q port %d, want the second port", res.Reason, res.ServerPort)
 	}

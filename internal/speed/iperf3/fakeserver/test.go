@@ -73,6 +73,7 @@ func (t *test) openStreams() error {
 		return err
 	}
 	n := t.seen.Params.Parallel
+	t.s.moved.Store(0)
 	t.setWant(n)
 	for range n {
 		c, ok := <-t.conns
@@ -137,6 +138,7 @@ func (t *test) moveData(c net.Conn, i int, done <-chan struct{}) {
 		t.mu.Lock()
 		t.seen.Received[i] += uint64(n) // #nosec G115 -- n is never negative
 		t.mu.Unlock()
+		t.s.moved.Add(uint64(n)) // #nosec G115 -- n is never negative
 		if err != nil {
 			return
 		}
@@ -217,6 +219,10 @@ func (t *test) ownResults() proto.Results {
 	}
 	if t.sc.Results != nil {
 		t.sc.Results(&r)
+	}
+	t.seen.Reported = t.seen.Reported[:0]
+	for _, s := range r.Streams {
+		t.seen.Reported = append(t.seen.Reported, s.Bytes)
 	}
 	return r
 }

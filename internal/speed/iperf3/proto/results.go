@@ -12,7 +12,8 @@ type Results struct {
 	CPUTotal             float64
 	CPUUser              float64
 	CPUSystem            float64
-	SenderHasRetransmits int // 1 yes, 0 no, -1 this side only received
+	CPUValid             bool // all three are percentages (finite, 0..100); decoded results only
+	SenderHasRetransmits int  // 1 yes, 0 no, -1 this side only received
 	CongestionUsed       string
 	Streams              []StreamResult
 }
@@ -39,6 +40,7 @@ const (
 	maxBytes       = 1 << 53 // exact in a float64
 	maxSeconds     = 86400 + 600 + 60
 	maxCongestName = 16 // TCP_CA_NAME_MAX
+	maxPercent     = 100
 )
 
 // wire forms: a pointer per member, so that a missing member is seen.
@@ -76,6 +78,7 @@ func DecodeResults(body []byte, wantIDs []int) (Results, error) {
 		return Results{}, fmt.Errorf("%w: results lack a required member", ErrProtocol)
 	}
 	r := Results{CPUTotal: *w.CPUTotal, CPUUser: *w.CPUUser, CPUSystem: *w.CPUSystem}
+	r.CPUValid = finiteIn(r.CPUTotal, 0, maxPercent) && finiteIn(r.CPUUser, 0, maxPercent) && finiteIn(r.CPUSystem, 0, maxPercent)
 	shr, err := integer(*w.SenderRetrans, -1, 1)
 	if err != nil {
 		return Results{}, err

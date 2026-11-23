@@ -29,6 +29,8 @@ type session struct {
 	phase    string
 	total    atomic.Uint64 // payload of both directions, for the budget
 	stopping atomic.Bool   // the running window has ended: senders stop
+	sent     atomic.Uint64 // payload written, for Progress
+	recv     atomic.Uint64 // payload read, for Progress
 	cancel   context.CancelCauseFunc
 	workers  sync.WaitGroup
 }
@@ -100,7 +102,7 @@ func (s *session) connect(ctx context.Context, m *Measurement) error {
 	setNoDelay(c)
 	m.Remote, m.Local = addrPort(c.RemoteAddr()), addrPort(c.LocalAddr())
 	s.phase = PhaseCookie
-	return s.guard(ctx, func() error {
+	return s.guard(ctx, func(context.Context) error {
 		if _, err := c.Write(s.cookie[:]); err != nil {
 			return err
 		}
@@ -116,7 +118,7 @@ func (s *session) exchangeParams(ctx context.Context) error {
 	if err != nil {
 		return &Failure{Reason: speed.ReasonPlanRefused, Phase: PhaseCookie, Err: err}
 	}
-	return s.guard(ctx, func() error {
+	return s.guard(ctx, func(context.Context) error {
 		if err := proto.WriteFrame(s.ctrl, body); err != nil {
 			return err
 		}
@@ -134,7 +136,7 @@ func (s *session) openStreams(ctx context.Context) error {
 			return err
 		}
 	}
-	return s.guard(ctx, func() error {
+	return s.guard(ctx, func(context.Context) error {
 		if err := s.expect(proto.TestStart); err != nil {
 			return err
 		}
@@ -160,15 +162,16 @@ func (s *session) openStream(ctx context.Context) error {
 	if !s.addStream(st) {
 		return context.Canceled
 	}
-	return s.guard(ctx, func() error {
+	return s.guard(ctx, func(context.Context) error {
 		_, err := c.Write(s.cookie[:])
 		return err
 	})
 }
 
 // guard runs fn with a PhaseWait deadline: when it passes, every connection is closed, so fn's
-// blocked read or write ends, and the run ends as a timeout.
-func (s *session) guard(ctx context.Context, fn func() error) error {
+// blocked read or write ends, and the run ends as a timeout. fn gets the phase's context for
+// any receive it makes, which must select on it.
+func (s *session) guard(ctx context.Context, fn func(pctx context.Context) error) error {
 	pctx, cancel := s.clk.WithTimeout(ctx, PhaseWait)
 	defer cancel()
 	stop := context.AfterFunc(pctx, func() {
@@ -178,7 +181,7 @@ func (s *session) guard(ctx context.Context, fn func() error) error {
 		}
 		s.closeConns()
 	})
-	err := fn()
+	err := fn(pctx)
 	if !stop() {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -266,10 +269,19 @@ func (s *session) counts() (sent, recv uint64, per []uint64) {
 	return sent, recv, per
 }
 
-// account adds payload bytes and stops the run when the budget is reached.
-func (s *session) account(n int) {
+// account adds payload bytes of one direction, reports the progress and stops the run when the
+// budget is reached.
+func (s *session) account(n int, sender bool) {
 	if n <= 0 {
 		return
+	}
+	if sender {
+		s.sent.Add(uint64(n)) // #nosec G115 -- n is positive
+	} else {
+		s.recv.Add(uint64(n)) // #nosec G115 -- n is positive
+	}
+	if s.deps.Progress != nil {
+		s.deps.Progress(s.sent.Load(), s.recv.Load())
 	}
 	t := s.total.Add(uint64(n)) // #nosec G115 -- n is positive
 	if s.cfg.MaxBytes > 0 && t >= s.cfg.MaxBytes {

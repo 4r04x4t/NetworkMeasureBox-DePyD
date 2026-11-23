@@ -45,6 +45,7 @@ type attempt struct {
 	fail   *client.Failure
 	reason speed.Reason
 	phase  string
+	check  string // the plausibility check a result failed
 	rate   float64
 }
 
@@ -130,6 +131,9 @@ func (r *run) try(ctx context.Context, reverse bool, port uint16) *attempt {
 		Duration: r.req.Plan.Duration, BlockSize: r.e.limits.BlockSize, RecvBuffer: r.e.limits.RecvBuffer,
 		MaxResults: r.e.limits.MaxResults, MaxBytes: limit, ClientVersion: r.e.deps.Version}
 	deps := client.Deps{Dial: r.req.Dial, Clock: r.req.Clock, Random: r.e.deps.Random, TCPInfo: r.e.deps.TCPInfo}
+	if p := r.req.Progress; p != nil {
+		deps.Progress = func(sent, recv uint64) { p(speed.Usage{BytesDown: recv, BytesUp: sent}) }
+	}
 	m, err := client.Run(ctx, cfg, deps)
 	a.m = m
 	r.used.BytesDown += m.Received
@@ -178,6 +182,10 @@ func (r *run) evaluate(a *attempt, err error) {
 	}
 	if err != nil {
 		a.reason, a.phase = speed.ReasonProtocolError, client.PhaseEnd
+		return
+	}
+	if a.check = uploadCheck(a.m); a.check != "" {
+		a.reason = speed.ReasonImpossibleResult
 		return
 	}
 	bytes, secs := receiverSide(a.m)

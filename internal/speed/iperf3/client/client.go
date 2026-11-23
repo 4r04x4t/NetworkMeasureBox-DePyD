@@ -85,6 +85,9 @@ type Deps struct {
 	Random func([]byte) error // random bytes for the cookie and the payload seed (kernrand.Read)
 	// TCPInfo reads a connection's TCP_INFO; nil reads it with getsockopt.
 	TCPInfo func(conn any) (TCPInfo, bool)
+	// Progress, when set, gets this test's payload written and read so far after every write
+	// and read (a live figure for the runner; it must not block).
+	Progress func(sent, received uint64)
 }
 
 // TCPInfo is the part of the kernel's struct tcp_info the client uses.

@@ -115,15 +115,26 @@ func request(clk nmbclock.Clock, srv *fakeserver.Server, dir speed.Direction, st
 		Plan:   speed.Plan{Protocol: speed.ProtocolTCP, Streams: streams, Duration: time.Second, Direction: dir}}
 }
 
+// defaultNeed is the payload a test window must have moved before the driver ends it: one 64 KiB
+// download preload, or as much upload.
+const defaultNeed = 64 << 10
+
 // runDriven runs the engine while moving the fake clock one second each time a goroutine
 // sleeps on it (the running phase and the pauses of "both"), and returns the result.
-func runDriven(t *testing.T, ctx context.Context, e *Engine, clk *clock.FakeClock, req speed.Request) speed.Result {
+func runDriven(t *testing.T, ctx context.Context, e *Engine, clk *clock.FakeClock, req speed.Request, srvs ...*fakeserver.Server) speed.Result {
+	t.Helper()
+	return runDrivenNeed(t, ctx, e, clk, req, defaultNeed, srvs...)
+}
+
+// runDrivenNeed is runDriven with the payload each test window must move first.
+func runDrivenNeed(t *testing.T, ctx context.Context, e *Engine, clk *clock.FakeClock, req speed.Request, need uint64, srvs ...*fakeserver.Server) speed.Result {
 	t.Helper()
 	deadline := tier.RealDeadline(t, 60*time.Second)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(deadline, cancel)
 	defer stop()
+	d := newDriver(clk, &req, need, srvs...)
 	done := make(chan speed.Result, 1)
 	go func() {
 		res, err := e.Run(ctx, req)
@@ -138,23 +149,65 @@ func runDriven(t *testing.T, ctx context.Context, e *Engine, clk *clock.FakeCloc
 			return res
 		default:
 		}
-		if clk.BlockUntilWaiters(1, 20*time.Millisecond) == nil {
-			yield(clk)
-			clk.Advance(time.Second)
-			settle(clk)
-		}
+		d.step()
 	}
 }
 
-// loopbackPause is the real time the driver gives the loopback path before it moves the fake
-// clock: the streams' bytes cross the kernel's loopback (a softirq) and wake the client's
-// readers through Go's network poller in real time, which a fake clock cannot speed up.
-const loopbackPause = 100 * time.Millisecond
+// driver moves the fake clock for a run. In a test window it first waits until need payload
+// bytes were read by a receiver: this side in a download (its Progress), the fake server in an
+// upload (its count of the current test). A condition, not a time: the loopback path and Go's
+// network poller run in real time, so the window holds data whatever the machine's load. The
+// test's real deadline ends a run that never gets there.
+type driver struct {
+	clk  *clock.FakeClock
+	need uint64
+	recv atomic.Uint64
+	srvs []*fakeserver.Server
+}
 
-// yield waits loopbackPause of real time through the test bed's one bounded real-time wait
-// (BlockUntilWaiters with a count no test reaches, so it always ends by its limit).
-func yield(clk *clock.FakeClock) {
-	_ = clk.BlockUntilWaiters(1<<20, loopbackPause)
+// newDriver wires the request's Progress and Dial to the driver: every dial starts a new count
+// (a try's control and streams connect before its window opens).
+func newDriver(clk *clock.FakeClock, req *speed.Request, need uint64, srvs ...*fakeserver.Server) *driver {
+	d := &driver{clk: clk, need: need, srvs: srvs}
+	req.Progress = func(u speed.Usage) { d.recv.Store(u.BytesDown) }
+	dial := req.Dial
+	req.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		d.recv.Store(0)
+		return dial(ctx, network, address)
+	}
+	return d
+}
+
+// step advances one second when a goroutine sleeps on the clock.
+func (d *driver) step() {
+	if d.clk.BlockUntilWaiters(1, 20*time.Millisecond) != nil {
+		return
+	}
+	d.waitWindow()
+	d.clk.Advance(time.Second)
+	settle(d.clk)
+}
+
+// moved is the payload the receivers read in the current try.
+func (d *driver) moved() uint64 {
+	n := d.recv.Load()
+	for _, s := range d.srvs {
+		n += s.Moved()
+	}
+	return n
+}
+
+// pollEvery is how often waitWindow looks at the count again (through the bed's bounded
+// real-time wait, BlockUntilWaiters with a count no test reaches).
+const pollEvery = 2 * time.Millisecond
+
+// waitWindow: while the client sleeps in a test window (its sleep and its run's deadline are
+// both scheduled, a pause has only the sleep), wait until the try moved need bytes or the
+// window ended by itself.
+func (d *driver) waitWindow() {
+	for d.clk.Pending() > 1 && d.clk.Waiters() > 0 && d.moved() < d.need {
+		_ = d.clk.BlockUntilWaiters(1<<20, pollEvery)
+	}
 }
 
 // settle gives a woken sleeper the chance to leave Sleep before the clock moves again: the fake

@@ -51,6 +51,7 @@ type tryRecord struct {
 	MaxCwndBytes    *uint64  `json:"max_cwnd_bytes,omitempty"`
 	LocalRetrans    *uint64  `json:"local_retransmits,omitempty"`
 	ReceiverTimeSrc string   `json:"receiver_time,omitempty"`
+	CheckFailed     string   `json:"check_failed,omitempty"`
 }
 
 type cpuRec struct {
@@ -79,7 +80,7 @@ func (rec *record) addTry(reverse bool, a *attempt) {
 	if reverse {
 		dir = "down"
 	}
-	t := tryRecord{Direction: dir, Port: a.port, Reason: string(a.reason), Phase: a.phase}
+	t := tryRecord{Direction: dir, Port: a.port, Reason: string(a.reason), Phase: a.phase, CheckFailed: a.check}
 	if a.fail != nil && a.fail.Server != nil {
 		t.ServerError = ptr(a.fail.Server.Number)
 		if a.fail.Server.ErrnoKnown {
@@ -110,7 +111,9 @@ func measuredValues(t *tryRecord, a *attempt) {
 		}
 		t.ServerRetrans = ptr(m.Server.SenderHasRetransmits)
 		t.ServerCongest = m.Server.CongestionUsed
-		t.ServerCPUTotal = ptr(m.Server.CPUTotal)
+		if m.Server.CPUValid {
+			t.ServerCPUTotal = ptr(m.Server.CPUTotal)
+		}
 		t.ReceiverTimeSrc = receiverTimeSource(m)
 	}
 	if s := m.Local1s; s.Known {
