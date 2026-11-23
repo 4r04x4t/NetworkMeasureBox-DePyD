@@ -779,3 +779,9 @@ Waiting: the rest of M, N, R, S, U, P.
 ### 2026-11-23 OWNER: "So you dont forget"
 - The scope of the Python NMB (probe, speed engines, db, report, web, bot, tui, collector, netd, common) is recorded with its native package ids in my memory (python-nmb-scope).
 - Rule from now on: router and native statuses say which of these areas actually work. For the router, the measuring parts come first: M-01, M-02, M-04, M-09, then the HTTPS engines once TLS on mips is solved, then a compact result store on the USB stick and a way to read the results.
+
+### 2026-11-23 OWNER: "as possible you need implement them please"
+- M-01 (ICMP probe) implementation started on pkg/M-01-impl from int/2, without waiting for the readiness workflow (it needs no TLS).
+- The router addendum is in the implementer's brief: datagram or raw ICMP socket, no crypto/rand, seccomp allow-list rules, the 5 MiB budget, wired into the router nmbd with minute summaries and --status.
+- The brief's unfinished review is replaced by the owner's code-first rule; decisions go into M-01-notes.md and the independent verifier checks against the brief plus the notes.
+- The rest of the M packages start as the readiness analyses land.
