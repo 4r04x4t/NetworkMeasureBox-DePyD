@@ -836,3 +836,7 @@ Waiting: the rest of M, N, R, S, U, P.
   - passwd and group unchanged (341cd968..., 3c383835...);
   - tunnel and server stopped;
   - MemAvailable 8,292 kB.
+- 2026-11-23 OWNER: "Currently i'm not physically near these devices".
+  - The line measurement waits until the owner can plug in the WAN cable.
+  - The flash waits until the owner is physically near the router, since recovery needs hands.
+  - Remotely: RAM-only tests only.
