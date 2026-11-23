@@ -785,3 +785,19 @@ Waiting: the rest of M, N, R, S, U, P.
 - The router addendum is in the implementer's brief: datagram or raw ICMP socket, no crypto/rand, seccomp allow-list rules, the 5 MiB budget, wired into the router nmbd with minute summaries and --status.
 - The brief's unfinished review is replaced by the owner's code-first rule; decisions go into M-01-notes.md and the independent verifier checks against the brief plus the notes.
 - The rest of the M packages start as the readiness analyses land.
+
+### 2026-11-23 Readiness workflow wf_7f8278b4-53f done; the router measuring plan (orchestrator's)
+- TLS on mips is solvable:
+  - GOFIPS140=certified (v1.0.0-c2097c7c) plus godebug fips140=off has no 32 MiB BSS (RW 359 KB).
+  - The TLS handshake and a 20 MB download were verified under qemu-mips.
+  - Cost: +0.7 MB xz with tls only, +1.0 MB with net/http; this uses most of the overlay margin. Use our own HTTP/1.1 client over tls.Conn and pinned roots per engine.
+  - HTTPS throughput is CPU-bound at about 3-19 Mbit/s on the 24Kc (estimate). Plain TCP is far higher.
+  - Note: any std crypto package (sha256, hmac) also pulls drbg in the default toolchain.
+- Ookla (M-10) cannot run on this router.
+- Order:
+  - Lane A: M-01 (running), then M-02.
+  - Lane B: SPD-1 router speed foundation (SBX-net, CFG-min, NET-min, STORE-min with nmbd --results) and M-09a (the iPerf3 client and engine, net only). Both started now.
+  - Then M-04-min (runner and schedule) with M-05a-min (data cap), which wires M-09a in.
+  - Lane C, after B: TLS enablement (the certified module, memory.sh rule, budgets), then M-06 Cloudflare (plain HTTP data path possible), M-07 Fast.com and M-08 RTR.
+- My decision: usage counters on USB when mounted; in RAM without a stick (reset at boot, flagged); never on flash.
+- Building agents now: M-01, SPD-1, M-09a.
