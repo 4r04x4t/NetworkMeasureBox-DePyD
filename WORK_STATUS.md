@@ -873,3 +873,23 @@ Waiting: the rest of M, N, R, S, U, P.
 - Size: stripped 4,718,783 B against a 4,784,128 budget, so 65 KB headroom; xz 1.13 MB against 1.245 MB. About 330 KB of the growth is the whole config schema table, linked through speedconf.
   - Next: a generated speed-key subset, or a measured budget raise, before engines are linked in.
 - Merge note: it conflicts with M-01 in the seccomp rule lists (union them).
+
+### 2026-11-23 M-01 implemented (pkg/M-01-impl 0cf5d8c); independent check started
+- What it does:
+  - datagram ICMP (no capability needed), hand-parsed;
+  - 4 default targets at 500 ms;
+  - minute summaries with RTT min/avg/max/p95, both jitter figures and loss;
+  - probe.txt (4 KiB) in the run root, hourly files on the stick;
+  - `--status` probe lines.
+- seccomp altRule: socket AF_INET/DGRAM/ICMP only; setsockopt timestamps and RCVBUF. The init script sets ping_group_range to 372 when it is at the default.
+- Guest 2: all 31 steps passed. system:probe ok on the real 5.10 mips kernel, with kernel stamps. Every ping was lost, because the guest network has no ICMP.
+- Memory: VmRSS 6,000 kB against the guest's 6,144 limit (thin; O7).
+- Size: +131 KB stripped.
+- Open:
+  - O1: CAP_NET_RAW is unused now;
+  - O2: the hand parser instead of x/net/icmp, for the owner or gate to accept;
+  - O3: the golden through pyref.sh;
+  - O4: the rest of the brief (gateway and ISP-hop targets, store, verbs, M-02 feed, IPv6);
+  - O6: an `ahead` status race in guest 1.
+- Merge note: M-01 and SPD-1 both change the seccomp rule lists (union them).
+- M-09a check resumed after the API error.
