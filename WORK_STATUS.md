@@ -939,3 +939,13 @@ Waiting: the rest of M, N, R, S, U, P.
   - 12 of 13 plants caught.
 - M-01 verifier flag ("irreversible local destruction") reviewed: its deletes were only its own plant worktree's scratch files and an untracked fuzz-crasher folder (copied first). Nothing of ours was touched, and the router backup checksums are OK.
 - A FuzzMinuteLine crasher was found for M-01 (in the scratchpad); it comes with the M-01 check report.
+
+### 2026-11-23 M-01 check: FAIL (4 majors, minors); CORRECTION of my device-test-6 instruction
+- I was wrong: KF-0025, brief 3.5, REQ-RM-1144 and docs/cli/nmbd.md:153 require an unsendable ping to count as LOST (the Python fault was the opposite). The device's `sent 120 lost 120` with no route is correct; what's missing is the cause. Corrected message sent to the implementer.
+- The core measurement holds: loss and duplicates, nearest-rank p95, mean |d|, the minute cut and RTT selection all match Python on 400 vectors (p95 differs only by Python's rank fault); 21 plants caught.
+- Majors:
+  1. status ok while nothing is measured (send errors and not_measured not shown);
+  2. no lost_unsendable or lost_timeout counts or cause in the status or file;
+  3. a FuzzMinuteLine crasher (non-canonical IPv6);
+  4. a stop shortly after a minute boundary loses the completed minute.
+- Minors 5-10: wall step overflow, 4 untested guards, the counter sum, the reader-end booking, the hour split, the notes.
