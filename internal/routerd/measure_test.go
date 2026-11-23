@@ -173,6 +173,12 @@ func TestDaemonMeasures(t *testing.T) {
 func (b *probeBed) checkFiles() {
 	t := b.t
 	t.Helper()
+	// the recorder writes on its own goroutine, after the engine finished the minute
+	b.eventually("both minutes in the RAM file and on the stick", func() bool {
+		ram, err1 := os.ReadFile(filepath.Join(b.dir, ramFileName))           // #nosec G304 -- the test's folder
+		usb, err2 := os.ReadFile(filepath.Join(b.data, "pm-20261120T10.txt")) // #nosec G304 -- the test's folder
+		return err1 == nil && err2 == nil && strings.Count(string(ram), "\n") >= 5 && strings.Count(string(usb), "\n") >= 5
+	})
 	ram := string(readFile(t, filepath.Join(b.dir, ramFileName)))
 	lines := strings.Split(strings.TrimSuffix(ram, "\n"), "\n")
 	if len(lines) != 5 || lines[0] != minute.Header {
