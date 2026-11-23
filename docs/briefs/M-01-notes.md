@@ -45,9 +45,12 @@ store yet; the minute summaries are computed in-process and written to files ins
   parser is written by hand, tested against F-05's golden and fuzzed. REQ-RM-1413's intent (no Python, no ping
   program) holds; the letter ("x/net/icmp") is a recorded difference for the gate (open item O2).
 - **D3 No `golang.org/x/sys/unix` in the product.** It carries `go:linkname` lines, which `router:deps` allows in
-  no linked package. `SO_TIMESTAMPNS_NEW` (64) is a constant of `internal/probe/sock` and of
-  `internal/sandbox/seccomp_linux_mips.go`; `TestOptionNumbers` (every GOARCH) and `TestMipsEchoSocketRules` pin
-  both against x/sys/unix, which only tests import.
+  no linked package. `SO_TIMESTAMPNS_NEW` (64) and `SO_TIMESTAMPNS_OLD` (35) are constants of
+  `internal/probe/sock` (literals: hermeticcheck's init rule refuses a package-level value that refers to
+  `syscall`), and `SO_TIMESTAMPNS_NEW` of `internal/sandbox/seccomp_linux_mips.go`; `TestOptionNumbers` (every
+  GOARCH) and `TestMipsEchoSocketRules` pin them against x/sys/unix, which only tests import. Under
+  qemu-mips-static both timestamp options are refused (ENOPROTOOPT, seen in the trace): the probe then has no
+  kernel stamp and takes the monotonic RTT, as designed.
 - **D4 The seccomp filter's narrowest rules.** A new rule kind, `altRule` (alternatives of argument conditions,
   each `(arg & mask) == value`), in `internal/sandbox/bpf.go`. `socket` keeps AF_UNIX in any form and adds exactly
   `AF_INET, SOCK_DGRAM (| SOCK_NONBLOCK | SOCK_CLOEXEC), IPPROTO_ICMP`; `setsockopt` is allowed only at `SOL_SOCKET`
@@ -79,6 +82,12 @@ store yet; the minute summaries are computed in-process and written to files ins
   record is `degraded` with `probe_unavailable` (so `nmbd --status` exits 1: the probe is the daemon's job now).
   Target addresses are shown: they are the public defaults, not personal data; the scrubber masks only registered
   addresses. When gateways come (targets part) their addresses are class I and must be registered with C-04.
+- **D9a Seccomp trace workload**: `daemonprobe --probe` (trace helper only) runs the daemon body with its probe on
+  127.0.0.1 until the `probe_socket_open` line; `seccomp.sh trace_probe` runs it inside `unshare --user
+  --map-root-user --net` with that namespace's `ping_group_range` set to `0 0` and `lo` up, because the gate's own
+  environment has the range off (EACCES seen in the first build). The PC's sysctl is never touched.
+- **D9b Payload send time**: bytes 16-23 of the payload carry the send wall time (brief 3.4.2, diagnosis only;
+  the RTT never comes from it). The ICMP fake uses it to time its reply from the request's own send time.
 - **D9 Randomness**: the 64-bit nonce from `internal/statefile/kernrand` (getrandom flags 0, already allowed);
   `crypto/rand` is not linked (`memory.sh deps` passes). The sequence number is one 16-bit counter of the engine,
   the request counter 32-bit; the socket generation is in the token.
