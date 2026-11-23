@@ -27,6 +27,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"io"
@@ -118,13 +119,17 @@ func modes(m ...bool) int {
 	return n
 }
 
-// The --probe run: longer than one tick of the daemon (5 s) after its start (about 1 s under
-// qemu-user), so that its probe_socket_open line is written, with requests every 200 ms.
+// The --probe run: until the daemon's probe_socket_open line (written at its first tick after
+// the socket opened, about 5 s after the start; its requests go out every 200 ms meanwhile) or
+// its probe_unavailable line (no socket: the trace step then fails on the missing open line),
+// probeBound at most.
 const (
-	probeRun      = 8 * time.Second
+	probeBound    = 60 * time.Second
 	probeInterval = 200 * time.Millisecond
 	probeRcvBuf   = 16 << 10
 	probeQueue    = 16
+	probeOpenLine = `"event":"probe_socket_open"`
+	probeNoneLine = `"event":"probe_unavailable"`
 )
 
 // probeConfig pings the loopback address: the trace needs replies and has no network.
@@ -140,13 +145,38 @@ func probeConfig() *routerd.ProbeConfig {
 	}
 }
 
-// withProbe runs the daemon body for probeRun and stops it.
+// withProbe runs the daemon body until its probe_socket_open line, or probeBound, and stops it.
 func withProbe(state sandbox.State, deps routerd.Deps) int {
+	w := &watchWriter{w: deps.Stdout, want: [][]byte{[]byte(probeOpenLine), []byte(probeNoneLine)}, seen: make(chan struct{})}
+	deps.Stdout = w
 	done := make(chan int, 1)
 	go func() { done <- runBody(state, deps) }()
-	_ = clock.New(nil, nil).Sleep(context.Background(), probeRun)
+	ctx, cancel := clock.New(nil, nil).WithTimeout(context.Background(), probeBound)
+	defer cancel()
+	select {
+	case <-w.seen:
+	case <-ctx.Done():
+	}
 	_ = syscall.Kill(syscall.Getpid(), syscall.SIGTERM)
 	return <-done
+}
+
+// watchWriter passes every write on and closes seen once a write holds one of want (the daemon
+// writes one whole line per write).
+type watchWriter struct {
+	w    io.Writer
+	want [][]byte
+	seen chan struct{}
+	once sync.Once
+}
+
+func (w *watchWriter) Write(p []byte) (int, error) {
+	for _, want := range w.want {
+		if bytes.Contains(p, want) {
+			w.once.Do(func() { close(w.seen) })
+		}
+	}
+	return w.w.Write(p)
 }
 
 // withStatus runs the daemon body on a goroutine, asks it for its status until it answers ok
