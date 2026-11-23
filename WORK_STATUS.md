@@ -991,3 +991,13 @@ Waiting: the rest of M, N, R, S, U, P.
   - UDP and bidir;
   - TCP_INFO on the device (retransmits confirmed nonzero in device test 5);
   - spec vectors.
+
+### 2026-11-23 SPD-1 recheck of 2fdd6ba: minors only; micro-round 3 sent
+- F1-F9 fixed; 13 of 15 plants caught.
+- Malta guest: exit 0, 28 steps; Cap* all zero under the real ujail; listening_sockets 0.
+- Size: stripped 4,522,175 B (262 KB headroom).
+- Minors:
+  - N1: vfat check fails open on FSType 0;
+  - N2: a forward clock step freezes the windows;
+  - N3: a 9th extra_servers item drops the whole list.
+- After this round: I check the plants, merge SPD-1, then M-04-min (the runner) wires M-09a and SPD-1 into nmbd.
