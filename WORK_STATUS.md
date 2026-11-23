@@ -1004,3 +1004,10 @@ Waiting: the rest of M, N, R, S, U, P.
 - M-04a (router runner plus M-05a-min data cap) started on pkg/M-04a from int/2 (with M-09a) merged with pkg/SPD-1 2fdd6ba.
   - Scope: wire the iperf3 engine into nmbd (a schedule, `nmbd --speedtest`, a measurement lock, cancel); rows and usage in speedstore; admit and count against [data_cap]; status lines.
   - This is the step that makes the router measure speed.
+
+### 2026-11-23 SPD-1 accepted (87d43cb), merged into int/2 (dbcd7b9)
+- Micro-round 3 checked by me: a planted missing FSType in routerMount makes TestRouterMountIsVfat fail (caught).
+- N2: windows move back only when they are more than 24 h ahead; counts kept. N3: the first 8 valid items kept.
+- int/2 now holds M-09a (the iperf3 engine) and SPD-1 (net rules, netx, speedconf, speedstore, --results, no capabilities).
+- tools/router/build.sh --no-test on dbcd7b9 is running (the micro-round did not rerun it).
+- M-04a was told to base on int/2 dbcd7b9.
