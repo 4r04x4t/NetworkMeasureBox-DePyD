@@ -893,3 +893,21 @@ Waiting: the rest of M, N, R, S, U, P.
   - O6: an `ahead` status race in guest 1.
 - Merge note: M-01 and SPD-1 both change the seccomp rule lists (union them).
 - M-09a check resumed after the API error.
+
+### 2026-11-23 DEVICE TEST 6 (RAM-only): the M-01 probe on the TP-Link
+- Setup:
+  - nmbd of pkg/M-01-impl 0cf5d8c (4,325,567 B, sha256 fc844de2..., RW 0x31dd0), the same setup as test 3;
+  - ping_group_range set from "1 0" to "372 372" for the test (sysctl, RAM only), then restored.
+- Results after 2.5 min:
+  - Seccomp 2, uid 372, 7 threads; daemon ok; probe ok; probe_stamps new (kernel timestamps on the real 5.10);
+  - 12 minute rows written; RssAnon 792 kB at start, 1,276 kB at the end; VmHWM 5,408 kB.
+- **FINDING (major, measurement honesty):**
+  - The router has no WAN route, so every sendto fails with ENETUNREACH.
+  - The probe reports `sent 120 lost 120` (100 % loss) instead of unsendable, which would fake a line outage when the uplink is down.
+  - Sent to the M-01 implementer as round 2, and to the M-01 verifier as a confirmed finding.
+- The guest could not show it: its user network routes the pings, which then go unanswered.
+- Clean-up:
+  - ping_group_range "1 0";
+  - passwd and group 341cd968..., 3c383835...;
+  - /tmp/nmb unmounted, the test files removed;
+  - services running; MemAvailable 8,132 kB.
