@@ -949,3 +949,10 @@ Waiting: the rest of M, N, R, S, U, P.
   3. a FuzzMinuteLine crasher (non-canonical IPv6);
   4. a stop shortly after a minute boundary loses the completed minute.
 - Minors 5-10: wall step overflow, 4 untested guards, the counter sum, the reader-end booking, the hour split, the notes.
+
+### 2026-11-23 M-09a round 2 (63930b6) recheck: B-1, M-1, M-2 and m-2 fixed; round 3 sent
+- Open:
+  - N-1 (major): a blocking Progress callback holds Run forever;
+  - m-1: two budget tests still flake (3 of 10).
+- N-2, my decision: a budget crossed after the window keeps the value (the measurement is taken inside the window); usage counts every byte, with a budget_exceeded_after_window flag for M-05. Crossed before or during the window, the run stops with data_budget_reached.
+- Interop against 3.16 still passes with the new server-claim window check.
