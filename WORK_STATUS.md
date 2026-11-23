@@ -840,3 +840,14 @@ Waiting: the rest of M, N, R, S, U, P.
   - The line measurement waits until the owner can plug in the WAN cable.
   - The flash waits until the owner is physically near the router, since recovery needs hands.
   - Remotely: RAM-only tests only.
+
+### 2026-11-23 Four agents stopped on an API connection error (ECONNREFUSED), work intact; int/2 gate on 72a92d7 exit 1, timing only
+- Gate failures, all emulation timeouts at host load about 10, no wrong result:
+  - test:C and test:D (arm64): b6 TestStatusCallsLeaveNoHeap at the 2-min tier deadline, heap flat;
+  - router:test (mips): internal/redact long-line tests (TestNoMarkerBesideTheRegionsLastMarker) at the 600 s package timeout.
+- Everything else in the gate is green. Main does not move until these pass.
+- Resumed:
+  - M-01 (pkg/M-01-impl at 2881338: 6 commits, the probe wired into the router);
+  - SPD-1 (36 uncommitted files, to be committed);
+  - the b6 agent, now on both emulation-time fixes (pkg/FIX-emutime).
+- The M-09a check restarts after these, to keep the load down.
