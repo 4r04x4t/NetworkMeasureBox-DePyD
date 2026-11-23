@@ -862,3 +862,14 @@ Waiting: the rest of M, N, R, S, U, P.
 - redact long-line tests sample their cases on mips and mipsle only (the slowTarget build tag): mips 328 s at load 11, natively unchanged at 92 s.
 - Watch: internal/routerd on mips runs about 531 s against the 600 s package timeout at load.
 - The gate rerun waits until M-01 and SPD-1 finish, to keep the load down.
+
+### 2026-11-23 SPD-1 implemented (65f7616); independent check started
+- What it adds:
+  - internal/netx: NET-min, with a single SO_BINDTODEVICE (no CAP_NET_RAW needed on 5.10);
+  - mips seccomp network rules (INET/INET6 stream and dgram, an option list, sendto/recvfrom/recvmsg);
+  - speedconf: strict, read-only, root-owned only;
+  - speedstore: the F-04b 3.5.5 columns; RAM ring 2 × 6 KiB, stick ring 64 × 16 KiB; usage on the stick or in RAM, never on flash;
+  - the speed.results verb and `nmbd --results`.
+- Size: stripped 4,718,783 B against a 4,784,128 budget, so 65 KB headroom; xz 1.13 MB against 1.245 MB. About 330 KB of the growth is the whole config schema table, linked through speedconf.
+  - Next: a generated speed-key subset, or a measured budget raise, before engines are linked in.
+- Merge note: it conflicts with M-01 in the seccomp rule lists (union them).
