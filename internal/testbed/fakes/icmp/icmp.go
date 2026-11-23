@@ -217,7 +217,7 @@ func (r *Responder) NextDue() (nmbclock.Mono, bool) {
 // Packets is the channel of the replies Deliver put in.
 func (r *Responder) Packets() <-chan sock.Packet { return r.ch }
 
-// Stamps: the fake gives the new receive timestamp (unless a behaviour says none).
+// Stamps is sock.StampsNew: the fake gives the new receive timestamp (unless a behaviour says none).
 func (r *Responder) Stamps() sock.Stamps { return sock.StampsNew }
 
 // RcvBuf is a fixed figure.
