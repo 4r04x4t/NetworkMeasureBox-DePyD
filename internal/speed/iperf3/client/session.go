@@ -55,7 +55,7 @@ func (s *session) run(parent context.Context) (Measurement, error) {
 	defer stopRun()
 	abort := context.AfterFunc(ctx, s.abort)
 	m, err := s.steps(ctx)
-	if !abort() || ctx.Err() != nil {
+	if stopped := abort(); err != nil && (!stopped || ctx.Err() != nil) {
 		s.abort() // ended by its context: CLIENT_TERMINATE even when the step saw it first
 	}
 	s.closeConns()

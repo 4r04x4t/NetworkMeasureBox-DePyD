@@ -142,7 +142,9 @@ func (s *session) startSampler(ctx context.Context) *sampler {
 	return sm
 }
 
-// sample reads every sending stream once; last also takes the retransmit counts.
+// sample reads every sending stream once; last (at the window's end) also takes the retransmit
+// counts. Every reading, the last one included, adds its RTT: a window whose 1-s ticks were all
+// missed (a 1-s test ends with its first tick, a loaded box can be late) still has one.
 func (sm *sampler) sample(s *session, last bool) {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
@@ -159,7 +161,6 @@ func (sm *sampler) sample(s *session, last bool) {
 		if last {
 			st.retrans.Store(uint64(ti.TotalRetrans))
 			sm.got.Retransmits += uint64(ti.TotalRetrans)
-			continue
 		}
 		if ti.RTT > 0 {
 			sm.got.RTTSum += ti.RTT

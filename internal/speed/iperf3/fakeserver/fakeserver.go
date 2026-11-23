@@ -44,6 +44,12 @@ type Script struct {
 	Act       *Act // a deviation at one phase
 	DownBytes int  // payload per stream in a download, then idle until TEST_END
 	TailBytes int  // payload per stream a download sends after TEST_END (in flight at the end)
+	// AfterDone: payload per stream a download sends after IPERF_DONE, before it closes the
+	// streams; DoneSent is closed once it is written; with KeepOpen the streams then stay open
+	// until KeepOpen is closed (a server slow to close).
+	AfterDone int
+	DoneSent  chan struct{}
+	KeepOpen  chan struct{}
 	Results   func(r *proto.Results)
 	RawFrame  []byte // send this as the server's result frame instead
 	FrameLen  uint32 // with RawFrame nil and FrameLen set: a header claiming this length

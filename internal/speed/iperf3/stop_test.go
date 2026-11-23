@@ -28,17 +28,19 @@ func TestCancelKeepsNoValue(t *testing.T) {
 		res, _ := e.Run(ctx, req)
 		done <- res
 	}()
-	// download: its running sleep; then the 3-s pause; then the upload's running sleep, cancelled.
-	for range 1 + 3 {
-		if err := clk.BlockUntilWaiters(1, 5*time.Second); err != nil {
-			t.Fatal(err)
+	// Drive the download's window and the 3-s pause; stop at the first sleep after the upload's
+	// three connections (control and two streams): its window, which the cancel ends.
+	hung := tier.RealDeadline(t, 30*time.Second)
+	for hung.Err() == nil {
+		if clk.BlockUntilWaiters(1, 20*time.Millisecond) != nil {
+			continue
+		}
+		if srv.Accepted() >= 6 {
+			break
 		}
 		d.waitWindow()
 		clk.Advance(time.Second)
 		settle(clk)
-	}
-	if err := clk.BlockUntilWaiters(1, 5*time.Second); err != nil {
-		t.Fatal(err)
 	}
 	cancel(errors.New("person pressed stop"))
 	res := <-done
@@ -134,6 +136,57 @@ func TestBothKeepsDownloadWhenBudgetSpentAfterItsWindow(t *testing.T) {
 	}
 	if got := srv.Accepted(); got != 3 {
 		t.Errorf("%d connections, want the download's 3 (control and 2 streams) only", got)
+	}
+}
+
+// R3-1 of round 4: the drain after IPERF_DONE counts what the server still sends before it closes
+// the streams (fails with a drain that returns at once).
+func TestDrainCountsBytesAfterTheEnd(t *testing.T) {
+	const pre, after = 64 << 10, 96 << 10
+	srv := startServer(t)
+	srv.Push(fakeserver.Script{DownBytes: pre, AfterDone: after})
+	clk := newClock()
+	req := request(clk, srv, speed.DirectionDown, 2)
+	res := runDrivenNeed(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req, 2*pre, srv)
+	if res.Reason != "" || res.Usage.BytesDown != 2*(pre+after) {
+		t.Errorf("reason %q bytes down %d, want %d (the bytes after IPERF_DONE included); %s", res.Reason, res.Usage.BytesDown, 2*(pre+after), res.RawJSON)
+	}
+}
+
+// Orchestrator, round 4: a cancel during the drain (after IPERF_DONE) keeps the measured value,
+// because the test was complete; the bytes read until then are counted.
+func TestCancelDuringDrainKeepsTheValue(t *testing.T) {
+	const pre, after = 64 << 10, 32 << 10
+	srv := startServer(t)
+	sent, open := make(chan struct{}), make(chan struct{})
+	defer close(open)
+	srv.Push(fakeserver.Script{DownBytes: pre, AfterDone: after, DoneSent: sent, KeepOpen: open})
+	clk := newClock()
+	req := request(clk, srv, speed.DirectionDown, 2)
+	d := newDriver(clk, &req, 2*pre, srv)
+	ctx, cancel := context.WithCancelCause(context.Background())
+	done := make(chan speed.Result, 1)
+	go func() {
+		res, _ := newEngine(t, DefaultLimits(), nil).Run(ctx, req)
+		done <- res
+	}()
+	if err := clk.BlockUntilWaiters(1, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	d.waitWindow()
+	clk.Advance(time.Second)
+	<-sent // the client has sent IPERF_DONE and drains: the fake holds the streams open
+	hung := tier.RealDeadline(t, 30*time.Second)
+	for d.meter.Load().BytesDown < 2*(pre+after) && hung.Err() == nil {
+		_ = clk.BlockUntilWaiters(1<<20, pollEvery)
+	}
+	cancel(errors.New("person pressed stop"))
+	res := <-done
+	if res.Reason != "" || res.DownBps == nil {
+		t.Fatalf("reason %q down %v: a cancel after the complete test dropped its value", res.Reason, res.DownBps)
+	}
+	if res.Usage.BytesDown != 2*(pre+after) {
+		t.Errorf("bytes down %d, want %d", res.Usage.BytesDown, 2*(pre+after))
 	}
 }
 

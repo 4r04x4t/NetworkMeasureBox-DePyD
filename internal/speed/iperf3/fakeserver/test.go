@@ -186,7 +186,26 @@ func (t *test) results() error {
 	if err := t.state(proto.DisplayResults); err != nil {
 		return err
 	}
-	return t.expect(proto.IperfDone)
+	if err := t.expect(proto.IperfDone); err != nil {
+		return err
+	}
+	t.afterDone()
+	return nil
+}
+
+// afterDone sends a download's AfterDone bytes, tells the test, and holds the streams open
+// while KeepOpen is.
+func (t *test) afterDone() {
+	if !t.seen.Params.Reverse {
+		return
+	}
+	t.send(t.sc.AfterDone)
+	if t.sc.DoneSent != nil {
+		close(t.sc.DoneSent)
+	}
+	if t.sc.KeepOpen != nil {
+		<-t.sc.KeepOpen
+	}
 }
 
 func (t *test) sendResults() error {

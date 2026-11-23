@@ -132,7 +132,11 @@ func runDrivenNeed(t *testing.T, ctx context.Context, e *Engine, clk *clock.Fake
 	deadline := tier.RealDeadline(t, 60*time.Second)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	stop := context.AfterFunc(deadline, cancel)
+	stop := context.AfterFunc(deadline, func() {
+		buf := make([]byte, 1<<20)
+		t.Logf("hung run, goroutines:\n%s", buf[:runtime.Stack(buf, true)])
+		cancel()
+	})
 	defer stop()
 	d := newDriver(clk, &req, need, srvs...)
 	done := make(chan speed.Result, 1)

@@ -68,6 +68,15 @@ for the upload, which then does not start; the row is `partial`, the download va
 try that never started for a spent budget). Test: `TestBothKeepsDownloadWhenBudgetSpentAfterItsWindow` (fails with the
 old rule).
 
+## Round 4 (recheck of bd22dab: N-1, N-2 and the "both" rule confirmed)
+
+| # | Finding or decision | Fix | Test |
+| :--- | :--- | :--- | :--- |
+| R3-1 | Nothing proved that the drain counts the bytes after the end (the fake's tail came before EXCHANGE_RESULTS) | The fake's `AfterDone` writes bytes on the streams after IPERF_DONE, before it closes them (`DoneSent`, `KeepOpen` let a test hold them open) | `TestDrainCountsBytesAfterTheEnd`; planted `drain()` returning at once: it fails (131,072 of 327,680 bytes), and so does `TestCancelDuringDrainKeepsTheValue` (131,072 of 196,608) |
+| R3-2 | `TestUploadTCPInfoValues` could see no loaded latency: the sampler could miss every fake tick. The same holds on a real box for a 1-s test, whose first tick is its end | Root cause fixed in the product instead of only in the driver: the window's last reading (already taken for the retransmits) adds its RTT too, so a window always has at least one RTT sample | `TestLastSampleCarriesRTT` (client package; the fake clock never moves, no tick at all; fails without the fix); `TestUploadTCPInfoValues -count=50` three times while other packages' tests ran: 150 of 150 |
+| Test fix | `TestCancelKeepsNoValue` could cancel during the pause and then wait for ever for a second test on the fake (seen once under the race detector) | It drives until the upload's three connections are in, then cancels in the upload's window, bounded by a real deadline. The engine test driver also prints every goroutine when a run hangs to its real deadline | the race runs below |
+| Decision | A cancel during the drain (after IPERF_DONE) keeps the measured value: the test was complete | The client sends no CLIENT_TERMINATE after a complete test unless the cancel came during the drain itself; the drain ends at the cancel, the value and the bytes read until then stay | `TestCancelDuringDrainKeepsTheValue` |
+
 ## Figures
 
 Heap per stream (`TestHeapPerStream`, client package, heap profile at rate 1 after two collections, bytes in use

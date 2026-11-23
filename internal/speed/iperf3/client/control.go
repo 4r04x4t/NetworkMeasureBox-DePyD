@@ -194,7 +194,8 @@ func (s *session) finish(ctx context.Context) error {
 // drain lets a download's streams read what is still in flight until the server closes them
 // (after IPERF_DONE), at most PhaseWait, so that the data use counts every byte that came
 // (decision N-2 of round 3). A server that keeps them open is not a failure: the streams are
-// closed when the wait ends.
+// closed when the wait ends. A cancel during the drain ends it too and keeps the measurement:
+// the test was complete at IPERF_DONE (orchestrator, round 4).
 func (s *session) drain(ctx context.Context) {
 	if !s.cfg.Reverse {
 		return
