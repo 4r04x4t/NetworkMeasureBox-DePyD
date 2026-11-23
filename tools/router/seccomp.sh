@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # router:seccomp-trace and router:seccomp-drift of tools/router/build.sh (packages RT-1043a3-2,
 # RT-1043b1, RT-1043b2; brief RT-1043a3 5.3, brief RT-1043b 5.4, 6.2).
-#   trace NMBD  runs nmbd --help and --version, jailprobe --once, daemonprobe --once twice (the
+#   trace NMBD  runs nmbd --help and --version, jailprobe --once, jailprobe --once --net (SPD-1:
+#               the speed engines' sockets on loopback), daemonprobe --once twice (the
 #               router daemon's body) and daemonprobe --status (the daemon serving its control
 #               socket and the status client asking it) under qemu-mips-static -strace, and
 #               scans the system call sites of the three linked programs (seccompgen scan).
@@ -34,9 +35,19 @@ step_seccomp_trace() {
 		qemu-mips-static -strace -D "$OUT/seccomp-trace-${run%%:*}.log" "$NMBD" "${run#*:}" >/dev/null
 	done
 	qemu-mips-static -strace -D "$OUT/seccomp-trace-probe.log" "$probe" --once
+	trace_net "$probe"
 	trace_daemon "$dprobe"
 	wc -l -- "$OUT"/seccomp-trace-*.log
 	step_seccomp_scan "$probe" "$dprobe"
+}
+
+# trace_net JAILPROBE (SPD-1, brief SPD-1 R4, D3): the speed engines' sockets, made through
+# internal/netx on loopback with the link pinned to lo. A run that does not end with its
+# "net ok" line did not make them all and fails.
+trace_net() {
+	local out
+	out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-net.log" "$1" --once --net)
+	grep -qx 'jailprobe: net ok' <<<"$out" || { printf 'jailprobe --net did not make its sockets:\n%s\n' "$out"; return 1; }
 }
 
 # trace_daemon DAEMONPROBE (RT-1043b1, brief RT-1043b 6.2): the router daemon's body, which nmbd
@@ -70,7 +81,13 @@ trace_daemon() {
 # and fails, so that the trace cannot be that of a run that never served.
 trace_status() {
 	local out mode want
-	out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon3.log" "$1" --run-root "$2" --uid "$(id -u)" --status)
+	# SPD-1 round 2 (F8): the speed foundation too, on a folder of the run (settings, a stick whose
+	# ring rotates, usage), and the results client after the status client.
+	mkdir -m 0700 -- "$2/speed" "$2/speed/conf" "$2/speed/mnt" "$2/speed/mnt/nmb-data" "$2/speed/mnt/nmb-data/nmb"
+	printf '[data_cap]\nperiod = day\n' >"$2/speed/conf/nmb.conf"
+	chmod 0600 -- "$2/speed/conf/nmb.conf"
+	out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon3.log" "$1" --run-root "$2" --uid "$(id -u)" --status --speed "$2/speed")
+	grep -qxF -- 'daemonprobe: results exit 0 rows 30' <<<"$out" || { printf 'daemonprobe --status --speed: the results client did not get the rows:\n%s\n' "$out"; return 1; }
 	for want in '"event":"status_listen_ok"' '"event":"component_stop"' '"known":true,"record":{"format":"nmb-status/1","component":"nmbd","state":"ok"'; do
 		grep -qF -- "$want" <<<"$out" || { printf 'daemonprobe --status: no %s in:\n%s\n' "$want" "$out"; return 1; }
 	done
@@ -123,7 +140,7 @@ step_seccomp_drift() {
 	local goroot n
 	local -a traces=() shipped=() noinline=()
 	goroot=$(env -u GOOS -u GOARCH -u GOMIPS go env GOROOT)
-	for n in help version probe daemon1 daemon2 daemon3; do traces+=(-trace "$OUT/seccomp-trace-$n.log"); done
+	for n in help version probe net daemon1 daemon2 daemon3; do traces+=(-trace "$OUT/seccomp-trace-$n.log"); done
 	for n in nmbd jailprobe daemonprobe; do
 		shipped+=(-sites "$OUT/seccomp-sites-$n-shipped.txt")
 		noinline+=(-sites "$OUT/seccomp-sites-$n-noinline.txt")

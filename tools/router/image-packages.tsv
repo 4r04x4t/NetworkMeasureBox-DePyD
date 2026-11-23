@@ -2,7 +2,7 @@
 # package the recipe adds (add) or removes (remove); imagebuilder-selftest.sh checks that the
 # ADD and REMOVE arrays of imagebuilder.sh equal these rows. Columns: package, decision, reason.
 nmbd	add	the product, image-only (B3)
-procd-ujail	add	ujail: user nmb, CAP_NET_RAW only, no_new_privs (B1)
+procd-ujail	add	ujail: user nmb, no capability, no_new_privs (B1; SPD-1 dropped CAP_NET_RAW)
 wpa-supplicant-mini	add	Wi-Fi only as a WPA2 station uplink, no access point, no wolfSSL
 kmod-usb2	add	USB host (EHCI), default set of the profile, for storage and tethering
 kmod-usb-ledtrig-usbport	add	USB port LED, default set of the profile

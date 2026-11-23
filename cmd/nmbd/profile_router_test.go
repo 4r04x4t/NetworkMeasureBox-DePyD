@@ -16,6 +16,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/sandbox"
+	"nmb/internal/speedstore"
 	"nmb/internal/testbed/host"
 )
 
@@ -111,7 +112,7 @@ func TestStartDaemonRefusesWithoutFilter(t *testing.T) {
 	for _, state := range allStates() {
 		var out, errOut bytes.Buffer
 		daemon := func(stdout, stderr io.Writer) int { return startDaemon(state, stdout, stderr) }
-		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon, noStatus)
+		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon, noStatus, noResults)
 		if code != exitFailure || out.Len() != 0 || errOut.String() != refusalLine("disabled") {
 			t.Errorf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 		}
@@ -126,7 +127,7 @@ func TestStartStatusRefusesWithoutFilter(t *testing.T) {
 		for _, args := range [][]string{{"--status"}, {"--status", "--json"}} {
 			var out, errOut bytes.Buffer
 			status := func(asJSON bool, stdout, stderr io.Writer) int { return startStatus(state, asJSON, stdout, stderr) }
-			code := run(args, &out, &errOut, fakeInfo, noDaemon, status)
+			code := run(args, &out, &errOut, fakeInfo, noDaemon, status, noResults)
 			if code != exitFailure || out.Len() != 0 || errOut.String() != refusalLine("disabled") {
 				t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, out.String(), errOut.String())
 			}
@@ -183,7 +184,7 @@ func TestEntryRefusesTheDaemonWithoutTheFilter(t *testing.T) {
 	for _, c := range refusalCases() {
 		rec := &recSystem{state: c.state, env: c.env}
 		sys := rec.system()
-		sys.daemon, sys.status = startDaemon, startStatus
+		sys.daemon, sys.status, sys.results = startDaemon, startStatus, startResults
 		var out, errOut bytes.Buffer
 		code := entry(sys, c.args, &out, &errOut)
 		if code != exitFailure || out.Len() != 0 || !strings.HasSuffix(errOut.String(), refusalLine("disabled")) ||
@@ -422,4 +423,20 @@ func refusalWithStalledStderr(t *testing.T, mode string) {
 		t.Fatalf("%s: the refused start took %d ms with stderr stalled; want the stderr bound (500 ms), below the stop bound (2000 ms)", mode, took)
 	}
 	t.Logf("%s: refused start with stderr stalled: exit 1 after %d ms", mode, took)
+}
+
+// SPD-1 round 3 (N1): the router's stick folder is taken only on vfat, below /mnt, as uid 372 0700;
+// no product file of cmd/nmbd names the tests' FSTypeUnchecked.
+func TestRouterMountIsVfat(t *testing.T) {
+	m := routerMount()
+	if m.FSType != speedstore.MsdosSuperMagic || m.Parent != "/mnt" || m.Point != "nmb-data" || m.Folder != "nmb" ||
+		m.Rule.UID != routerUID || m.Rule.Mode != 0o700 || m.PointRule != m.Rule || m.ParentRule.UID != 0 || m.Ops != nil || m.Statfs != nil {
+		t.Fatalf("mount %+v", m)
+	}
+	_, files := parseDir(t)
+	for name, f := range files {
+		if names := namesOfPackage(f, "speedstore"); names["FSTypeUnchecked"] > 0 {
+			t.Errorf("%s names speedstore.FSTypeUnchecked", name)
+		}
+	}
 }

@@ -91,6 +91,8 @@ type Deps struct {
 	Build buildinfo.ReadFunc
 	// Memory reads the daemon's memory figures (ReadMemory); nil: left out.
 	Memory func() Memory
+	// Speed wires the speed foundation of package SPD-1 (speed.go); zero: left out.
+	Speed SpeedDeps
 	// Redirect moves descriptor 2 onto the run folder's crash file once the folder is open and
 	// locked (RedirectStderr; crashfile.go); nil: descriptor 2 is left alone and no crash file
 	// is kept (tests that run many daemons in one process).
@@ -127,6 +129,9 @@ type daemon struct {
 	synced                  func() (synced, known bool)
 	// crash is the run before's crash that this start found (crashfile.go); nil: none.
 	crash *crashSeen
+	// speed is the speed foundation (speed.go); speedDeps what wires it.
+	speed     speedPart
+	speedDeps SpeedDeps
 }
 
 // Run is the daemon: it returns the exit code when the daemon stopped or could not start. Its
@@ -208,7 +213,7 @@ func runBody(d Deps) (code int) {
 func (d Deps) daemon(dir *statefile.Dir) *daemon {
 	dm := &daemon{clock: d.Clock, dir: dir, rule: d.Folder.fileRule(), stopSig: d.Stop, signals: d.Signals,
 		stderr: d.Stderr, pid: d.Pid, started: d.Clock.Mono(), peers: d.Peers, sandbox: d.sandbox,
-		seccompDefault: d.seccompDefault, profile: d.Profile, memory: d.Memory, synced: d.ClockSynced}
+		seccompDefault: d.seccompDefault, profile: d.Profile, memory: d.Memory, synced: d.ClockSynced, speedDeps: d.Speed}
 	dm.status.broken = make(chan struct{})
 	dm.revision, dm.commitTime = buildFacts(d.Build)
 	return dm
@@ -291,6 +296,7 @@ func (dm *daemon) run() int {
 		case <-ticker.C():
 			dm.ticks++
 			dm.onTick()
+			dm.speedTick()
 		}
 	}
 }
@@ -364,6 +370,7 @@ func (dm *daemon) start() {
 	dm.log.emit(record{level: levelInfo, event: "component_start", msg: "daemon started", values: values})
 	dm.log.emit(record{level: levelInfo, event: "sandbox_state", msg: "seccomp filter state",
 		values: []kv{{"state", dm.sandbox}}})
+	dm.startSpeed(dm.speedDeps)
 	dm.startStatus()
 }
 
@@ -394,6 +401,7 @@ func (dm *daemon) stop() int {
 		dm.writeFailed("run", err)
 	}
 	dm.closeServer()
+	dm.stopSpeed()
 	dm.flushNotices()
 	values := []kv{{"uptime_s", int64(dm.clock.Mono().Sub(dm.started) / time.Second)}}
 	if dm.failures > 0 {

@@ -25,3 +25,13 @@ func TestProbeModes(t *testing.T) {
 		t.Errorf("extra argument: rc %d", rc)
 	}
 }
+
+// SPD1-R4: --net makes the speed engines' sockets on loopback and says so; it fails the run
+// when they cannot be made.
+func TestProbeNet(t *testing.T) {
+	var out strings.Builder
+	rc := run([]string{"--no-sandbox", "--once", "--net"}, &out, &out, func(sandbox.Mode) sandbox.State { return sandbox.Unsupported }, clock.New(nil, nil))
+	if rc != exitOK || !strings.Contains(out.String(), "jailprobe: net ok") {
+		t.Fatalf("rc %d out %q", rc, out.String())
+	}
+}

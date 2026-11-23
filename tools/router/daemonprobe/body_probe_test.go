@@ -79,3 +79,31 @@ func TestStatusRunTakesNoOnce(t *testing.T) {
 		t.Fatalf("exit %d, stdout %q", code, out.String())
 	}
 }
+
+// SPD-1 round 2 (F8): --status --speed runs the daemon with the speed foundation on a folder of
+// the test (settings, a stick that rotates its ring, usage), and the results client gets every
+// seeded row back.
+func TestStatusRunWithSpeed(t *testing.T) {
+	root := runRoot(t)
+	dir := t.TempDir()
+	for _, p := range []string{"conf", "mnt", "mnt/nmb-data", "mnt/nmb-data/nmb"} {
+		if err := os.Mkdir(filepath.Join(dir, p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "conf", "nmb.conf"), []byte("[data_cap]\nperiod = day\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	args := []string{"--run-root", root, "--uid", strconv.Itoa(os.Getuid()), "--status", "--speed", dir}
+	if code := runWith(args, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout %q", code, errOut.String(), out.String())
+	}
+	if want := "daemonprobe: results exit 0 rows " + strconv.Itoa(seedRows) + "\n"; !strings.Contains(out.String(), want) {
+		t.Fatalf("no %q in %s", want, out.String())
+	}
+	slots, _ := filepath.Glob(filepath.Join(dir, "mnt", "nmb-data", "nmb", "results.*.jsonl"))
+	if len(slots) < 2 {
+		t.Fatalf("the stick's ring did not rotate: %v", slots)
+	}
+}

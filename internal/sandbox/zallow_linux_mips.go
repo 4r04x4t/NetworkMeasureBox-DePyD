@@ -38,6 +38,10 @@ func allowList() []uint32 {
 		4172, // getsockname
 		4173, // getsockopt
 		4174, // listen
+		4176, // recvfrom
+		4177, // recvmsg
+		4180, // sendto
+		4181, // setsockopt
 		4183, // socket
 		4192, // prctl
 		4193, // rt_sigreturn
@@ -56,6 +60,7 @@ func allowList() []uint32 {
 		4246, // exit_group
 		4249, // epoll_ctl
 		4253, // restart_syscall
+		4256, // fstatfs64
 		4257, // timer_create
 		4258, // timer_settime
 		4261, // timer_delete

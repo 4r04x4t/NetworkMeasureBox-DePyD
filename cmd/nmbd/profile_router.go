@@ -12,8 +12,11 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/config/speedconf"
+	"nmb/internal/netx"
 	"nmb/internal/routerd"
 	"nmb/internal/sandbox"
+	"nmb/internal/speedstore"
 	"nmb/internal/statefile"
 )
 
@@ -44,6 +47,20 @@ const (
 	routerRunRootMode = 0o755
 	routerRunMode     = 0o750
 	routerUID         = 372
+)
+
+// The speed foundation's places (package SPD-1, brief SPD-1 D4, D7): the settings folder of
+// F-04a 3.1 (RT-1043 4.2; the file is root's, edited by SSH), and the data stick's folder that
+// the image's worker makes on the mounted vfat stick (uid 372, 0700): /mnt, then the mount point
+// nmb-data (the vfat root: uid 372, 0700 while mounted), then nmb, each opened without following
+// a link, on another device than /mnt and on vfat.
+const (
+	routerConfFolder  = "/etc/nmb"
+	routerStickParent = "/mnt"
+	routerStickPoint  = "nmb-data"
+	routerStickFolder = "nmb"
+	routerStickMode   = 0o700
+	routerRootUID     = 0
 )
 
 // sandboxMode: the router build installs its own seccomp filter (RT-1043a3 B2, A3-R11).
@@ -153,7 +170,40 @@ func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 		Build:       debug.ReadBuildInfo,
 		Memory:      routerd.ReadMemory,
 		Redirect:    routerd.RedirectStderr,
+		Speed:       routerSpeed(),
 	}
+}
+
+// routerSpeed wires the settings reader and the result store (package SPD-1). Every file on the
+// stick gets the mode the vfat mount gives (umask 0077: 0700); the kernel refuses another one.
+func routerSpeed() routerd.SpeedDeps {
+	m := routerMount()
+	return routerd.SpeedDeps{
+		Enabled: true,
+		Config: func() speedconf.Settings {
+			return speedconf.Read(speedconf.Source{Folder: routerConfFolder, Owner: routerRootUID})
+		},
+		Stick:     m.Open,
+		StickRule: statefile.FileRule{UID: routerUID, GID: routerUID, Mode: routerStickMode},
+		Listening: func() (int, error) { return netx.ListeningSockets(netx.SystemSources(), routerUID) },
+	}
+}
+
+// routerMount is the data stick's folder: /mnt (root's), nmb-data and nmb (uid 372, 0700), on vfat.
+func routerMount() speedstore.Mount {
+	stick := statefile.DirRule{UID: routerUID, GID: routerUID, Mode: routerStickMode, Persistent: true}
+	return speedstore.Mount{Parent: routerStickParent, ParentRule: statefile.DirRule{UID: routerRootUID, GID: statefile.AnyGroup},
+		Point: routerStickPoint, PointRule: stick, Folder: routerStickFolder, Rule: stick, FSType: speedstore.MsdosSuperMagic}
+}
+
+// startResults is --results of the router build (package SPD-1): the same three statements as
+// startStatus, the client reached with the proof only.
+func startResults(state sandbox.Outcome, stdout, stderr io.Writer) int {
+	proof, err := sandbox.Require(state)
+	if err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return routerd.Results(proof, routerd.ResultsDeps{Folder: routerFolder(), Out: stdout, Stderr: stderr})
 }
 
 // statusDeps wires the status client to the machine: the same folder and boot source as the

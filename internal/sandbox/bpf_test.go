@@ -321,3 +321,51 @@ func TestStructSizes(t *testing.T) {
 		t.Errorf("sock_fprog.filter at %d", o)
 	}
 }
+
+// M-01: a rule of alternatives (altRule), in both byte orders: the call is allowed when every
+// condition of one alternative holds (a masked condition ignores the bits outside its mask),
+// refused with EPERM otherwise, and the calls after the rule are still decided by their numbers.
+// Bad rules are refused by check.
+func TestAltRule(t *testing.T) {
+	const nr, other = 4183, 4003
+	r := altRule{nr: nr, alts: [][]argCond{{equal(0, 1)}, {equal(0, 2), {arg: 1, mask: 0xff, value: 2}, equal(2, 1)}}}
+	for _, arch := range []uint32{archMips, archMipsel} {
+		prog := mustBuild(t, spec{arch: arch, allow: []uint32{other}, alts: []altRule{r}, known: []numRange{{4000, 4440}}})
+		if len(prog) != insnsHead+r.insns()+insnsEqual+insnsRange+insnsTail {
+			t.Fatalf("program of %d instructions", len(prog))
+		}
+		for _, c := range []struct {
+			nr         uint32
+			a0, a1, a2 uint64
+			want       uint32
+		}{
+			{nr, 1, 9, 9, seccompRetAllow},
+			{nr, 2, 2, 1, seccompRetAllow},
+			{nr, 2, 0x8002, 1, seccompRetAllow}, // bits outside the mask do not decide
+			{nr, 2, 3, 1, retEPERM},
+			{nr, 2, 2, 0, retEPERM},
+			{nr, 2, 2, 1 << 32, retEPERM}, // the value in the upper half only
+			{nr, 3, 2, 1, retEPERM},
+			{nr, 0, 0, 0, retEPERM},
+			{other, 7, 7, 7, seccompRetAllow},
+			{4004, 1, 0, 0, retEPERM},
+		} {
+			if got := run(t, prog, call{arch: arch, nr: c.nr, args: [seccompArgs]uint64{c.a0, c.a1, c.a2}}); got != c.want {
+				t.Errorf("arch %#x call %d (%#x, %#x, %#x): %#x, want %#x", arch, c.nr, c.a0, c.a1, c.a2, got, c.want)
+			}
+		}
+	}
+	bad := map[string]spec{
+		"no alternative":     {arch: archMips, allow: []uint32{other}, alts: []altRule{{nr: nr}}},
+		"empty alternative":  {arch: archMips, allow: []uint32{other}, alts: []altRule{{nr: nr, alts: [][]argCond{{}}}}},
+		"argument 6":         {arch: archMips, allow: []uint32{other}, alts: []altRule{{nr: nr, alts: [][]argCond{{equal(6, 1)}}}}},
+		"value outside mask": {arch: archMips, allow: []uint32{other}, alts: []altRule{{nr: nr, alts: [][]argCond{{{arg: 0, mask: 1, value: 2}}}}}},
+		"repeated":           {arch: archMips, allow: []uint32{other}, alts: []altRule{r, r}},
+		"also a flag rule":   {arch: archMips, allow: []uint32{other}, alts: []altRule{r}, rules: []flagRule{exactRule(nr, 0, 1)}},
+	}
+	for name, s := range bad {
+		if _, err := build(s); err == nil {
+			t.Errorf("%s: built", name)
+		}
+	}
+}

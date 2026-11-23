@@ -49,7 +49,7 @@ heredoc='' pid=1234 kills=0 running=1
 
 # status_file: /proc/<pid>/status of the fake nmbd (or of one of its threads).
 status_file() {
-	local uid=372 groups='372 372 ' cap=0000000000002000 nnp=1 sec=2
+	local uid=372 groups='372 372 ' cap=0000000000000000 nnp=1 sec=2
 	case "${FAKE_JAIL:-}" in
 	uid0) uid=0 ;;
 	groups) groups='372 0 ' ;;
@@ -57,7 +57,7 @@ status_file() {
 	nnp) nnp=0 ;;
 	seccomp) sec=0 ;;
 	esac
-	[ "${FAKE_JAIL:-}:$1" != thread:task ] || cap=0000000000000000
+	[ "${FAKE_JAIL:-}:$1" != thread:task ] || cap=0000000000002000
 	printf 'Name:\tnmbd\nPPid:\t900\nUid:\t%s\t%s\t%s\t%s\nGid:\t372\t372\t372\t372\nGroups:\t%s\n' "$uid" "$uid" "$uid" "$uid" "$groups"
 	printf 'VmRSS:\t    4321 kB\n'
 	printf 'CapInh:\t%s\nCapPrm:\t%s\nCapEff:\t%s\nCapBnd:\t%s\nCapAmb:\t%s\nNoNewPrivs:\t%s\nSeccomp:\t%s\n' \
