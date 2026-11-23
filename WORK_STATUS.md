@@ -976,3 +976,6 @@ Waiting: the rest of M, N, R, S, U, P.
 - My decision on the "both" case: download crosses the budget after its window, upload can't start → partial, download kept, upload data_budget_reached. One rule in result.go, sent to the implementer. The netns interop is rerun with it.
 - Then a narrow recheck by the M-09a verifier.
 - M-09a bd22dab: "both" gives partial, the download kept, the upload data_budget_reached; test added; all checks ok. Narrow recheck started.
+- M-09a recheck of bd22dab: N-1, N-2 and the both rule are confirmed. Open: R3-1 (major, no test that the drain counts the tail) and R3-2 (minor, TCPInfo sampler flake).
+  - My decision: a cancel during the drain keeps the value, since the test was complete.
+  - Micro-round 4 sent. I'll confirm the drain plant myself afterwards.
