@@ -112,6 +112,31 @@ func TestBudgetCrossedAfterTheWindowKeepsTheValue(t *testing.T) {
 	}
 }
 
+// Orchestrator, round 3: in "both", a download that crossed the budget after its window leaves
+// none for the upload, which does not start: the row is partial, the download value and its
+// flag kept, the upload data_budget_reached with no value and no connection.
+func TestBothKeepsDownloadWhenBudgetSpentAfterItsWindow(t *testing.T) {
+	const pre, tail = 128 << 10, 128 << 10
+	srv := startServer(t)
+	srv.Push(fakeserver.Script{DownBytes: pre, TailBytes: tail})
+	clk := newClock()
+	req := request(clk, srv, speed.DirectionBoth, 2)
+	req.Budget = speed.Budget{Decided: true, MaxBytes: 2*pre + tail}
+	res := runDrivenNeed(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req, 2*pre, srv)
+	if res.Reason != speed.ReasonPartial || res.DownBps == nil || res.UpBps != nil {
+		t.Fatalf("reason %q down %v up %v; %s", res.Reason, res.DownBps, res.UpBps, res.RawJSON)
+	}
+	if res.Up == nil || res.Up.Reason != speed.ReasonDataBudget || res.Up.Measured {
+		t.Errorf("upload outcome %+v", res.Up)
+	}
+	if rec := decodeRecord(t, res); !rec.BudgetAfter || !rec.Tries[0].BudgetAfter {
+		t.Errorf("budget_exceeded_after_window not kept: %s", res.RawJSON)
+	}
+	if got := srv.Accepted(); got != 3 {
+		t.Errorf("%d connections, want the download's 3 (control and 2 streams) only", got)
+	}
+}
+
 // T-28: an unlimited budget (a person-started run on a decided link, M-05) has no byte stop,
 // and every byte is counted.
 func TestUnlimitedBudgetRunsToTheEnd(t *testing.T) {

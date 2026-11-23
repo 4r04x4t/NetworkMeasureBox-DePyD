@@ -101,15 +101,24 @@ func (r *run) reason() speed.Reason {
 	return first
 }
 
-// stoppedBy is the reason of a run stopped from outside: cancelled or over its byte budget.
+// stoppedBy is the reason of a run stopped from outside while a try ran or waited: cancelled,
+// or stopped by its byte budget inside a window. A try that never started because the budget
+// was already spent (an upload after a download that crossed it after its window) stops
+// nothing: the measured download stays and the row is partial (orchestrator, round 3).
 func (r *run) stoppedBy() speed.Reason {
 	for _, a := range []*attempt{r.down, r.up} {
-		if a != nil && (a.reason == speed.ReasonCancelled || a.reason == speed.ReasonDataBudget) {
+		if a == nil || neverStarted(a) {
+			continue
+		}
+		if a.reason == speed.ReasonCancelled || a.reason == speed.ReasonDataBudget {
 			return a.reason
 		}
 	}
 	return ""
 }
+
+// neverStarted: the try was refused before any connection because the budget was spent.
+func neverStarted(a *attempt) bool { return a.reason == speed.ReasonDataBudget && a.fail == nil }
 
 func outcome(a *attempt) *speed.Outcome {
 	if a == nil {

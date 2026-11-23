@@ -62,9 +62,11 @@ use the real clock and are not committed.
 | m-1 | The budget tests asked for more than the driver's default 64 KiB window payload | `TestBudgetStopsTheRun` waits for 1 MiB (the window ends by the budget stop), `TestUnlimitedBudgetRunsToTheEnd` for its whole 1 MiB, now asserted exactly; the other tests' payload targets were checked against what they assert (exact-rate tests wait for their whole preload; the others assert only a measurement above zero, or no data) | `go test -count=10 ./internal/speed/iperf3/` under nice |
 | N-2 | Orchestrator's decision: a budget crossed after the window keeps the measurement | The client stops the run at the budget only inside the window; after it (bytes in flight at TEST_END, the drain) it sets `budget_exceeded_after_window` (per try and on the record) and keeps the value and reason. A download now drains its streams after IPERF_DONE until the server closes them (at most 10 s, not a failure), so the data use counts every byte | inside the window: `TestBudgetStopsTheRun` (data_budget_reached, no values, no flag); before it: `TestSpentBudgetConnectsNothing`; after it: `TestBudgetCrossedAfterTheWindowKeepsTheValue` (the fake sends a tail after TEST_END: value kept, reason ok, every byte counted, flag set). Plants: no flag, or no drain, make the last one fail |
 
-Not decided by N-2 (question): in "both", a download that crossed the budget after its window leaves no budget for the
-upload, which then cannot start; the run is `data_budget_reached` with no values (the brief's rule for a budget stop),
-so the kept download is dropped from the row.
+Decided (orchestrator, after round 3): in "both", a download that crossed the budget after its window leaves no budget
+for the upload, which then does not start; the row is `partial`, the download value and its
+`budget_exceeded_after_window` kept, the upload `data_budget_reached` with no value (`stoppedBy` in result.go skips a
+try that never started for a spent budget). Test: `TestBothKeepsDownloadWhenBudgetSpentAfterItsWindow` (fails with the
+old rule).
 
 ## Figures
 
