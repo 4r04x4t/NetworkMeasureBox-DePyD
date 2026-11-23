@@ -131,8 +131,9 @@ func (r *run) try(ctx context.Context, reverse bool, port uint16) *attempt {
 		Duration: r.req.Plan.Duration, BlockSize: r.e.limits.BlockSize, RecvBuffer: r.e.limits.RecvBuffer,
 		MaxResults: r.e.limits.MaxResults, MaxBytes: limit, ClientVersion: r.e.deps.Version}
 	deps := client.Deps{Dial: r.req.Dial, Clock: r.req.Clock, Random: r.e.deps.Random, TCPInfo: r.e.deps.TCPInfo}
-	if p := r.req.Progress; p != nil {
-		deps.Progress = func(sent, recv uint64) { p(speed.Usage{BytesDown: recv, BytesUp: sent}) }
+	if r.req.Meter != nil {
+		r.req.Meter.Store(speed.Usage{}) // a new try starts from 0
+		deps.Meter = r.req.Meter
 	}
 	m, err := client.Run(ctx, cfg, deps)
 	a.m = m

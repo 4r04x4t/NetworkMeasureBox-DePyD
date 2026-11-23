@@ -26,13 +26,16 @@ type session struct {
 	streams []*stream
 	closed  bool
 
-	phase    string
-	total    atomic.Uint64 // payload of both directions, for the budget
-	stopping atomic.Bool   // the running window has ended: senders stop
-	sent     atomic.Uint64 // payload written, for Progress
-	recv     atomic.Uint64 // payload read, for Progress
-	cancel   context.CancelCauseFunc
-	workers  sync.WaitGroup
+	phase     string
+	total     atomic.Uint64 // payload of both directions, for the budget
+	stopping  atomic.Bool   // the running window has ended: senders stop
+	sent      atomic.Uint64 // payload written, for the Meter
+	recv      atomic.Uint64 // payload read, for the Meter
+	overrun   atomic.Bool   // the budget was crossed after the window: kept, flagged
+	stopped   atomic.Bool   // the budget was crossed inside the window: the run is stopped
+	cancel    context.CancelCauseFunc
+	workers   sync.WaitGroup
+	receivers sync.WaitGroup // the receiving streams, for the drain after the end
 }
 
 func newSession(cfg Config, deps Deps, cookie proto.Cookie) *session {
@@ -58,6 +61,7 @@ func (s *session) run(parent context.Context) (Measurement, error) {
 	s.closeConns()
 	s.workers.Wait()
 	m.Sent, m.Received, m.PerStream = s.counts()
+	m.BudgetAfterWindow = s.overrun.Load()
 	if err != nil {
 		return m, s.failure(ctx, parent, runCtx, err)
 	}
@@ -269,8 +273,9 @@ func (s *session) counts() (sent, recv uint64, per []uint64) {
 	return sent, recv, per
 }
 
-// account adds payload bytes of one direction, reports the progress and stops the run when the
-// budget is reached.
+// account adds payload bytes of one direction, stores the live figure and, inside the window,
+// stops the run when the budget is reached. Bytes after the window (in flight at TEST_END) still
+// count; crossing the budget with them only flags the measurement.
 func (s *session) account(n int, sender bool) {
 	if n <= 0 {
 		return
@@ -280,13 +285,22 @@ func (s *session) account(n int, sender bool) {
 	} else {
 		s.recv.Add(uint64(n)) // #nosec G115 -- n is positive
 	}
-	if s.deps.Progress != nil {
-		s.deps.Progress(s.sent.Load(), s.recv.Load())
+	if s.deps.Meter != nil {
+		s.deps.Meter.Store(speed.Usage{BytesDown: s.recv.Load(), BytesUp: s.sent.Load()})
 	}
 	t := s.total.Add(uint64(n)) // #nosec G115 -- n is positive
-	if s.cfg.MaxBytes > 0 && t >= s.cfg.MaxBytes {
-		s.cancel(errBudget)
+	if s.cfg.MaxBytes == 0 || t < s.cfg.MaxBytes {
+		return
 	}
+	if s.stopped.Load() {
+		return // the budget already stopped the run inside its window
+	}
+	if s.stopping.Load() {
+		s.overrun.Store(true) // after the window: the measurement stands (decision N-2 of round 3)
+		return
+	}
+	s.stopped.Store(true)
+	s.cancel(errBudget)
 }
 
 // failure turns an error of a step into a *Failure: a done context is the budget, the person's

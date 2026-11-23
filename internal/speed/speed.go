@@ -9,6 +9,7 @@ package speed
 import (
 	"context"
 	"net"
+	"sync/atomic"
 	"time"
 
 	"nmb/internal/clock"
@@ -38,9 +39,25 @@ type Request struct {
 	Link    Link        // what is known of the measured link
 	Target  Target      // the server
 	Plan    Plan        // what to measure
-	// Progress, when set, gets the payload of the current try so far (a live figure; it is
-	// called from the engine's stream goroutines after every read and write and must not block).
-	Progress func(Usage)
+	// Meter, when set, holds the payload of the current try so far, for the runner to poll
+	// (a live figure). The engine only stores into it, never waits on it.
+	Meter *Meter
+}
+
+// Meter is a live payload figure an engine stores and a runner polls: two atomic counters, no
+// callback, so a slow reader can never hold a run (safe on 32-bit CPUs: atomic.Uint64).
+type Meter struct {
+	down atomic.Uint64
+	up   atomic.Uint64
+}
+
+// Load returns the figure now.
+func (m *Meter) Load() Usage { return Usage{BytesDown: m.down.Load(), BytesUp: m.up.Load()} }
+
+// Store sets the figure.
+func (m *Meter) Store(u Usage) {
+	m.down.Store(u.BytesDown)
+	m.up.Store(u.BytesUp)
 }
 
 // Trigger is who started a run (F-04b trigger codes; the subset an engine needs).

@@ -110,6 +110,9 @@ func (t *test) running() error {
 	if err == nil {
 		err = t.expect(proto.TestEnd)
 	}
+	if err == nil && t.seen.Params.Reverse {
+		t.send(t.sc.TailBytes)
+	}
 	close(done)
 	if err != nil {
 		t.closeAll()
@@ -148,11 +151,14 @@ func (t *test) moveData(c net.Conn, i int, done <-chan struct{}) {
 // preload writes a download's payload before TEST_START (upstream sends it after
 // TEST_RUNNING): the bytes then wait in the client's socket buffers when its window opens, so a
 // test on the fake clock sees them inside the window whatever the real scheduling.
-func (t *test) preload() {
+func (t *test) preload() { t.send(t.sc.DownBytes) }
+
+// send writes n bytes on every stream.
+func (t *test) send(n int) {
 	block := make([]byte, 16<<10)
 	for _, c := range t.streams {
-		for sent := 0; sent < t.sc.DownBytes; sent += len(block) {
-			if _, err := c.Write(block[:min(len(block), t.sc.DownBytes-sent)]); err != nil {
+		for sent := 0; sent < n; sent += len(block) {
+			if _, err := c.Write(block[:min(len(block), n-sent)]); err != nil {
 				return
 			}
 		}

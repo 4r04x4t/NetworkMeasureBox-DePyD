@@ -46,12 +46,16 @@ func (s *session) startStreams(ctx context.Context) {
 	stopping := &s.stopping
 	for _, st := range s.snapshot() {
 		s.workers.Add(1)
+		if !st.sender {
+			s.receivers.Add(1)
+		}
 		go func() {
 			defer s.workers.Done()
 			if st.sender {
 				st.send(ctx, stopping)
 				return
 			}
+			defer s.receivers.Done()
 			st.receive(stopping)
 		}()
 	}

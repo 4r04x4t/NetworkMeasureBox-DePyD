@@ -154,28 +154,23 @@ func runDrivenNeed(t *testing.T, ctx context.Context, e *Engine, clk *clock.Fake
 }
 
 // driver moves the fake clock for a run. In a test window it first waits until need payload
-// bytes were read by a receiver: this side in a download (its Progress), the fake server in an
-// upload (its count of the current test). A condition, not a time: the loopback path and Go's
-// network poller run in real time, so the window holds data whatever the machine's load. The
-// test's real deadline ends a run that never gets there.
+// bytes were read by a receiver: this side in a download (the request's Meter, polled), the fake
+// server in an upload (its count of the current test). A condition, not a time: the loopback
+// path and Go's network poller run in real time, so the window holds data whatever the
+// machine's load. The test's real deadline ends a run that never gets there.
 type driver struct {
-	clk  *clock.FakeClock
-	need uint64
-	recv atomic.Uint64
-	srvs []*fakeserver.Server
+	clk   *clock.FakeClock
+	need  uint64
+	meter *speed.Meter
+	srvs  []*fakeserver.Server
 }
 
-// newDriver wires the request's Progress and Dial to the driver: every dial starts a new count
-// (a try's control and streams connect before its window opens).
+// newDriver gives the request a Meter the driver polls (the engine starts it at 0 each try).
 func newDriver(clk *clock.FakeClock, req *speed.Request, need uint64, srvs ...*fakeserver.Server) *driver {
-	d := &driver{clk: clk, need: need, srvs: srvs}
-	req.Progress = func(u speed.Usage) { d.recv.Store(u.BytesDown) }
-	dial := req.Dial
-	req.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
-		d.recv.Store(0)
-		return dial(ctx, network, address)
+	if req.Meter == nil {
+		req.Meter = &speed.Meter{}
 	}
-	return d
+	return &driver{clk: clk, need: need, meter: req.Meter, srvs: srvs}
 }
 
 // step advances one second when a goroutine sleeps on the clock.
@@ -190,7 +185,7 @@ func (d *driver) step() {
 
 // moved is the payload the receivers read in the current try.
 func (d *driver) moved() uint64 {
-	n := d.recv.Load()
+	n := d.meter.Load().BytesDown
 	for _, s := range d.srvs {
 		n += s.Moved()
 	}

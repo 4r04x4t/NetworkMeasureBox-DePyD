@@ -179,12 +179,39 @@ func (s *session) exchangeResults(ctx context.Context, msgs <-chan message, m *M
 // finish waits for DISPLAY_RESULTS and answers IPERF_DONE.
 func (s *session) finish(ctx context.Context) error {
 	s.phase = PhaseEnd
-	return s.guard(ctx, func(context.Context) error {
+	err := s.guard(ctx, func(context.Context) error {
 		if err := s.expect(proto.DisplayResults); err != nil {
 			return err
 		}
 		return proto.WriteState(s.ctrl, proto.IperfDone)
 	})
+	if err == nil {
+		s.drain(ctx)
+	}
+	return err
+}
+
+// drain lets a download's streams read what is still in flight until the server closes them
+// (after IPERF_DONE), at most PhaseWait, so that the data use counts every byte that came
+// (decision N-2 of round 3). A server that keeps them open is not a failure: the streams are
+// closed when the wait ends.
+func (s *session) drain(ctx context.Context) {
+	if !s.cfg.Reverse {
+		return
+	}
+	dctx, cancel := s.clk.WithTimeout(ctx, PhaseWait)
+	defer cancel()
+	done := make(chan struct{})
+	s.workers.Add(1)
+	go func() {
+		defer s.workers.Done()
+		s.receivers.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-dctx.Done():
+	}
 }
 
 // ownResults is this side's result object: per stream the bytes it sent (upload) or received

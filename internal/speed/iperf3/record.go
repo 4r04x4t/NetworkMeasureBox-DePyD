@@ -18,6 +18,8 @@ type record struct {
 	Tries         []tryRecord `json:"tries,omitempty"`
 	CPU           *cpuRec     `json:"cpu,omitempty"`
 	LinkSpeedBps  *uint64     `json:"link_speed_bps,omitempty"`
+	// BudgetAfter: some try crossed the byte budget only after its window (kept; for M-05).
+	BudgetAfter bool `json:"budget_exceeded_after_window,omitempty"`
 }
 
 type planRecord struct {
@@ -52,6 +54,7 @@ type tryRecord struct {
 	LocalRetrans    *uint64  `json:"local_retransmits,omitempty"`
 	ReceiverTimeSrc string   `json:"receiver_time,omitempty"`
 	CheckFailed     string   `json:"check_failed,omitempty"`
+	BudgetAfter     bool     `json:"budget_exceeded_after_window,omitempty"`
 }
 
 type cpuRec struct {
@@ -89,6 +92,7 @@ func (rec *record) addTry(reverse bool, a *attempt) {
 	}
 	measuredValues(&t, a)
 	rec.Tries = append(rec.Tries, t)
+	rec.BudgetAfter = rec.BudgetAfter || t.BudgetAfter
 	if ranData(a) && !containsString(rec.DirectionsRun, dir) {
 		rec.DirectionsRun = append(rec.DirectionsRun, dir)
 	}
@@ -98,6 +102,7 @@ func (rec *record) addTry(reverse bool, a *attempt) {
 func measuredValues(t *tryRecord, a *attempt) {
 	m := a.m
 	t.BytesPerStream = m.PerStream
+	t.BudgetAfter = m.BudgetAfterWindow
 	t.ClientCongest = m.Congestion
 	if a.rate > 0 {
 		t.RateBps = ptr(a.rate)

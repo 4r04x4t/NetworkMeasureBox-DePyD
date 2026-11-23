@@ -9,6 +9,7 @@ import (
 
 	"nmb/internal/speed"
 	"nmb/internal/speed/iperf3/fakeserver"
+	"nmb/internal/testbed/tier"
 )
 
 // T-19, brief M-09 3.2 "Cancel": a cancelled run sends CLIENT_TERMINATE, closes everything and
@@ -55,15 +56,15 @@ func TestCancelKeepsNoValue(t *testing.T) {
 	}
 }
 
-// T-28, KF-0230: a scheduled run whose budget is reached during the download stops with no
-// values; its bytes are still counted.
+// T-28, KF-0230, N-2 (inside the window): a scheduled run whose budget is reached during the
+// download's window stops with no values; its bytes are still counted.
 func TestBudgetStopsTheRun(t *testing.T) {
 	srv := startServer(t)
 	srv.Push(fakeserver.Script{DownBytes: 512 << 10})
 	clk := newClock()
 	req := request(clk, srv, speed.DirectionDown, 2)
 	req.Budget = speed.Budget{Decided: true, MaxBytes: 256 << 10}
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req, srv)
+	res := runDrivenNeed(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req, 1<<20, srv)
 	if res.Reason != speed.ReasonDataBudget {
 		t.Fatalf("reason %q; %s", res.Reason, res.RawJSON)
 	}
@@ -71,18 +72,103 @@ func TestBudgetStopsTheRun(t *testing.T) {
 	if res.Usage.BytesDown < 256<<10 {
 		t.Errorf("bytes down %d below the budget that stopped it", res.Usage.BytesDown)
 	}
+	if decodeRecord(t, res).BudgetAfter {
+		t.Errorf("a stop inside the window flagged as after it")
+	}
 }
 
-// T-28: an unlimited budget (a person-started run on a decided link, M-05) has no byte stop.
+// N-2 (before the window): a spent budget starts nothing and connects nothing.
+func TestSpentBudgetConnectsNothing(t *testing.T) {
+	srv := startServer(t)
+	clk := newClock()
+	req := request(clk, srv, speed.DirectionDown, 1)
+	req.Budget = speed.Budget{Decided: true, MaxBytes: 0}
+	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req, srv)
+	if res.Reason != speed.ReasonDataBudget || srv.Accepted() != 0 {
+		t.Errorf("reason %q accepted %d", res.Reason, srv.Accepted())
+	}
+	noValues(t, res)
+}
+
+// N-2 (after the window, decision of round 3): bytes in flight at TEST_END that cross the budget
+// leave the measurement as it is (value kept, reason ok), are all counted, and are flagged in
+// raw_json for M-05.
+func TestBudgetCrossedAfterTheWindowKeepsTheValue(t *testing.T) {
+	const pre, tail = 128 << 10, 128 << 10
+	srv := startServer(t)
+	srv.Push(fakeserver.Script{DownBytes: pre, TailBytes: tail})
+	clk := newClock()
+	req := request(clk, srv, speed.DirectionDown, 2)
+	req.Budget = speed.Budget{Decided: true, MaxBytes: 2*pre + tail} // crossed only by the tail
+	res := runDrivenNeed(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req, 2*pre, srv)
+	if res.Reason != "" || res.DownBps == nil {
+		t.Fatalf("reason %q; %s", res.Reason, res.RawJSON)
+	}
+	if res.Usage.BytesDown != 2*(pre+tail) {
+		t.Errorf("bytes down %d, want every byte %d (the tail after TEST_END included)", res.Usage.BytesDown, 2*(pre+tail))
+	}
+	if rec := decodeRecord(t, res); !rec.BudgetAfter || !rec.Tries[0].BudgetAfter {
+		t.Errorf("budget_exceeded_after_window not set: %s", res.RawJSON)
+	}
+}
+
+// T-28: an unlimited budget (a person-started run on a decided link, M-05) has no byte stop,
+// and every byte is counted.
 func TestUnlimitedBudgetRunsToTheEnd(t *testing.T) {
 	srv := startServer(t)
 	srv.Push(fakeserver.Script{DownBytes: 512 << 10})
 	clk := newClock()
 	req := request(clk, srv, speed.DirectionDown, 2)
 	req.Trigger = speed.TriggerPerson
-	res := runDriven(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req, srv)
-	if res.Reason != "" || res.Usage.BytesDown <= 256<<10 { // past the budget that stops TestBudgetStopsTheRun
-		t.Errorf("reason %q bytes %d", res.Reason, res.Usage.BytesDown)
+	res := runDrivenNeed(t, context.Background(), newEngine(t, DefaultLimits(), nil), clk, req, 2*512<<10, srv)
+	if res.Reason != "" || res.Usage.BytesDown != 2*512<<10 {
+		t.Errorf("reason %q bytes %d, want %d", res.Reason, res.Usage.BytesDown, 2*512<<10)
+	}
+}
+
+// N-1 of round 3: the live figure is a Meter the runner polls; a poller that never stops, and
+// one that is stuck, cannot hold the run: it returns within 1 s of a cancel.
+func TestStuckMeterReaderDoesNotHoldRun(t *testing.T) {
+	srv := startServer(t)
+	srv.Push(fakeserver.Script{DownBytes: 64 << 10})
+	clk := newClock()
+	req := request(clk, srv, speed.DirectionDown, 2)
+	d := newDriver(clk, &req, defaultNeed, srv)
+	stuck := make(chan struct{})
+	defer close(stuck)
+	go func() {
+		_ = req.Meter.Load()
+		<-stuck // a reader that hangs while holding nothing the engine needs
+	}()
+	go func() {
+		for {
+			select {
+			case <-stuck:
+				return
+			default:
+				_ = req.Meter.Load()
+			}
+		}
+	}()
+	ctx, cancel := context.WithCancelCause(context.Background())
+	done := make(chan speed.Result, 1)
+	go func() {
+		res, _ := newEngine(t, DefaultLimits(), nil).Run(ctx, req)
+		done <- res
+	}()
+	if err := clk.BlockUntilWaiters(1, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	d.waitWindow()
+	limit := tier.RealDeadline(t, time.Second)
+	cancel(errors.New("person pressed stop"))
+	select {
+	case res := <-done:
+		if res.Reason != speed.ReasonCancelled {
+			t.Errorf("reason %q", res.Reason)
+		}
+	case <-limit.Done():
+		t.Fatalf("Run still running 1 s after the cancel")
 	}
 }
 

@@ -50,10 +50,21 @@ A test whose fake acts while running gives the driver a payload no window reache
 fake's message (otherwise the client's own TEST_END could come first and the byte would land in the results phase;
 seen once under the race detector and once under qemu-mips-static before this rule).
 
-New in the interfaces: `client.Deps.Progress(sent, received)` and `speed.Request.Progress(Usage)`, the payload of the
-current try after every read and write, for the runner's live figure (must not block). The checker's other repros
+The round-2 `Progress` callback is replaced in round 3 (N-1) by the polled `speed.Meter`. The checker's other repros
 (no goroutine or descriptor left after a cancel or a stall in any phase, either direction) pass with the fixes; they
 use the real clock and are not committed.
+
+## Round 3 (recheck of 63930b6: B-1, M-1, M-2, m-2 confirmed fixed)
+
+| # | Finding or decision | Fix | Test |
+| :--- | :--- | :--- | :--- |
+| N-1 | A blocking Progress callback held Run for ever, also after a cancel (called synchronously from the stream goroutines) | No callback: `speed.Meter` (two `atomic.Uint64`) in `Request.Meter` and `client.Deps.Meter`; the streams store into it, the runner polls `Meter.Load()`; the engine sets it to 0 at each try. The test driver polls it too | `TestStuckMeterReaderDoesNotHoldRun` (the checker's TestZZ2BlockingProgress, adapted: a stuck and a spinning reader; Run returns within 1 s of a cancel) |
+| m-1 | The budget tests asked for more than the driver's default 64 KiB window payload | `TestBudgetStopsTheRun` waits for 1 MiB (the window ends by the budget stop), `TestUnlimitedBudgetRunsToTheEnd` for its whole 1 MiB, now asserted exactly; the other tests' payload targets were checked against what they assert (exact-rate tests wait for their whole preload; the others assert only a measurement above zero, or no data) | `go test -count=10 ./internal/speed/iperf3/` under nice |
+| N-2 | Orchestrator's decision: a budget crossed after the window keeps the measurement | The client stops the run at the budget only inside the window; after it (bytes in flight at TEST_END, the drain) it sets `budget_exceeded_after_window` (per try and on the record) and keeps the value and reason. A download now drains its streams after IPERF_DONE until the server closes them (at most 10 s, not a failure), so the data use counts every byte | inside the window: `TestBudgetStopsTheRun` (data_budget_reached, no values, no flag); before it: `TestSpentBudgetConnectsNothing`; after it: `TestBudgetCrossedAfterTheWindowKeepsTheValue` (the fake sends a tail after TEST_END: value kept, reason ok, every byte counted, flag set). Plants: no flag, or no drain, make the last one fail |
+
+Not decided by N-2 (question): in "both", a download that crossed the budget after its window leaves no budget for the
+upload, which then cannot start; the run is `data_budget_reached` with no values (the brief's rule for a budget stop),
+so the kept download is dropped from the row.
 
 ## Figures
 
@@ -138,9 +149,6 @@ are not emulated, tools/router/qemu-user.notrun), and the test bed has no knob f
 - Under qemu-mips-static the upload's `TCP_INFO` reads came back with zero retransmits on every run, while
   the amd64 runs show 98-129; whether QEMU user mode translates `struct tcp_info` for a big-endian guest is not
   checked. The device must confirm RTT, cwnd and retransmits.
-- Data use counts the payload this side read or wrote; bytes still in the socket buffers when the streams close
-  after the results are not counted (seen under the race detector: 639 KB of 1 MiB). M-05 counts the interface,
-  so its figure is the larger one.
 - The `tier` package has no reason for a missing third-party program; `profile-missing` is used.
 - T-01's `tbf`/`netem` shaping (rate within 2 % of a shaped link), T-41 (Pi 4), T-43 (ARM guests), T-45 (g) with
   3.22 and the authentication options (O-2), T-17 (runner's lock token), T-18 (bound dialer), T-20..T-27, T-49:

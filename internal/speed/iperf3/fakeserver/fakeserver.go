@@ -43,6 +43,7 @@ type Script struct {
 	Busy      bool // answer ACCESS_DENIED at once, read nothing (an upstream server with a test)
 	Act       *Act // a deviation at one phase
 	DownBytes int  // payload per stream in a download, then idle until TEST_END
+	TailBytes int  // payload per stream a download sends after TEST_END (in flight at the end)
 	Results   func(r *proto.Results)
 	RawFrame  []byte // send this as the server's result frame instead
 	FrameLen  uint32 // with RawFrame nil and FrameLen set: a header claiming this length
