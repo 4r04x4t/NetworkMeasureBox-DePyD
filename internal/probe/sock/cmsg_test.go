@@ -34,14 +34,14 @@ func cmsg(level, typ int32, data []byte) []byte {
 
 func ts64(sec, nsec int64) []byte {
 	b := make([]byte, 16)
-	binary.NativeEndian.PutUint64(b, uint64(sec)) // #nosec G115 -- the bit pattern of a test time
+	binary.NativeEndian.PutUint64(b, uint64(sec))      // #nosec G115 -- the bit pattern of a test time
 	binary.NativeEndian.PutUint64(b[8:], uint64(nsec)) // #nosec G115 -- the bit pattern of a test time
 	return b
 }
 
 func ts32(sec, nsec int32) []byte {
 	b := make([]byte, 8)
-	binary.NativeEndian.PutUint32(b, uint32(sec)) // #nosec G115 -- the bit pattern of a test time
+	binary.NativeEndian.PutUint32(b, uint32(sec))      // #nosec G115 -- the bit pattern of a test time
 	binary.NativeEndian.PutUint32(b[4:], uint32(nsec)) // #nosec G115 -- the bit pattern of a test time
 	return b
 }
