@@ -38,6 +38,10 @@ func allowList() []uint32 {
 		4172, // getsockname
 		4173, // getsockopt
 		4174, // listen
+		4176, // recvfrom
+		4177, // recvmsg
+		4180, // sendto
+		4181, // setsockopt
 		4183, // socket
 		4192, // prctl
 		4193, // rt_sigreturn

@@ -65,6 +65,9 @@ func TestMipsConstants(t *testing.T) {
 // TestMipsStatusRules). What stays refused of their families: socketpair, accept, the message
 // calls, setsockopt and shutdown (the brief expected the last two to be needed; the trace
 // shows neither), chdir, and every change of a file by its path.
+// SPD-1 (internal/netx, the speed engines' sockets): sendto, recvfrom and recvmsg left this list,
+// and setsockopt is allowed in its ruled forms only (TestMipsNetSocketRules). What stays refused:
+// socketpair, accept, sendmsg and the multi-message calls, shutdown.
 var neverAllowed = []string{
 	"bpf", "setns", "ptrace", "mount", "umount2", "pivot_root", "chroot",
 	"init_module", "finit_module", "delete_module", "kexec_load", "execve", "execveat",
@@ -73,8 +76,7 @@ var neverAllowed = []string{
 	"setuid", "setgid", "setreuid", "setregid", "setresuid", "setresgid", "setgroups",
 	"chmod", "fchmodat", "chown", "lchown", "fchownat",
 	"seccomp", "fork", "syscall",
-	"socketpair", "accept", "sendto", "recvfrom", "sendmsg", "recvmsg", "sendmmsg", "recvmmsg",
-	"setsockopt", "shutdown",
+	"socketpair", "accept", "sendmsg", "sendmmsg", "recvmmsg", "shutdown",
 	"chdir", "rename", "unlink", "truncate", "ftruncate", "settimeofday", "clock_settime", "clock_adjtime",
 	// The o32 multiplexers (verifier finding 7 of RT-1043b1): one number that reaches a whole
 	// family whatever the list says about the family's own numbers. socketcall (4102) is every
@@ -115,9 +117,14 @@ var statefileCalls = []string{"fchmod", "fchown", "flock", "fsync", "getdents64"
 var socketCalls = []string{"accept4", "adjtimex", "bind", "connect", "fchdir", "getpeername", "getsockname", "getsockopt",
 	"listen", "lstat64", "umask"}
 
+// netCalls: what SPD-1 added for the speed engines' datagram sockets, allowed whatever their
+// arguments are: they act on a socket the process has, and socket(2) makes only the forms of
+// TestMipsNetSocketRules.
+var netCalls = []string{"recvfrom", "recvmsg", "sendto"}
+
 // ruledCalls: allowed in one form only (TestMipsStatusRules, TestMipsGetrandomRule,
-// TestMipsDup3Rule).
-var ruledCalls = []string{"dup3", "getrandom", "socket", "unshare"}
+// TestMipsDup3Rule, TestMipsNetSocketRules).
+var ruledCalls = []string{"dup3", "getrandom", "setsockopt", "socket", "unshare"}
 
 // B-R15: the calls the router daemon's file writes and its control socket need are allowed,
 // and the allow list of traced calls is exactly the reviewed names: a name added to the list
@@ -128,7 +135,7 @@ func TestMipsStatefileCallsAllowed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range append(append([]string{}, statefileCalls...), socketCalls...) {
+	for _, name := range append(append(append([]string{}, statefileCalls...), socketCalls...), netCalls...) {
 		nr, ok := tbl[name]
 		if !ok {
 			t.Fatalf("%s is not in %s", name, sysnumFile)
@@ -149,7 +156,7 @@ func TestMipsStatefileCallsAllowed(t *testing.T) {
 			listed = append(listed, line)
 		}
 	}
-	reviewed := append(append(append([]string{}, statefileCalls...), socketCalls...), ruledCalls...)
+	reviewed := append(append(append(append([]string{}, statefileCalls...), socketCalls...), netCalls...), ruledCalls...)
 	sort.Strings(reviewed)
 	if strings.Join(listed, " ") != strings.Join(reviewed, " ") {
 		t.Fatalf("allow_linux_mips.txt lists %v, reviewed here: %v", listed, reviewed)

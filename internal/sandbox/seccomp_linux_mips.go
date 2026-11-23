@@ -36,18 +36,33 @@ const (
 // waiting for it; GRND_NONBLOCK, GRND_RANDOM and GRND_INSECURE are refused), so a change of
 // the flags in the code cannot pass the filter unseen. RT-1043b4: dup3 onto descriptor 2 only
 // (the crash file of the run folder; no other descriptor can be replaced).
+//
+// SPD-1 (brief SPD-1 R1-R3): socket keeps AF_UNIX in any form and adds the TCP and UDP sockets of
+// Go's net package (netSocketAlts, seccomp_net_linux_mips.go); setsockopt is allowed for the
+// options Go's net package and NET-min set, and nothing else (netSockoptAlts).
 func filterSpec() spec {
 	return spec{
 		arch: auditArch,
 		rules: []flagRule{
 			{nr: syscall.SYS_CLONE, arg: cloneFlagsArg, deny: cloneNewMask, need: cloneThread},
 			exactRule(syscall.SYS_UNSHARE, unshareFlagsArg, syscall.CLONE_FS),
-			exactRule(syscall.SYS_SOCKET, socketDomainArg, syscall.AF_UNIX),
 			exactRule(sysGetrandom, getrandomFlagsArg, getrandomFlags),
 			exactRule(syscall.SYS_DUP3, dup3NewFDArg, dup3NewFD),
 		},
+		alts:  []altRule{socketRule(), sockoptRule()},
 		noSys: noSysList(),
 		allow: allowList(),
 		known: knownRanges(),
 	}
+}
+
+// socketRule: the control socket's domain, or one of the network sockets of netSocketAlts.
+func socketRule() altRule {
+	alts := [][]argCond{{equal(socketDomainArg, syscall.AF_UNIX)}}
+	return altRule{nr: syscall.SYS_SOCKET, alts: append(alts, netSocketAlts()...)}
+}
+
+// sockoptRule: the socket options of netSockoptAlts.
+func sockoptRule() altRule {
+	return altRule{nr: syscall.SYS_SETSOCKOPT, alts: netSockoptAlts()}
 }

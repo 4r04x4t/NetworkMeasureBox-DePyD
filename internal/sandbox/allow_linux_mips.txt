@@ -46,6 +46,17 @@
 #                   in the system log; the argument rule in seccomp_linux_mips.go refuses every
 #                   other new descriptor. (The kept copy of the old descriptor 2 is made with
 #                   fcntl(F_DUPFD_CLOEXEC), which the runtime group allows already.)
+# SPD-1, the outbound sockets of the speed engines (brief SPD-1 R1-R4; traced by jailprobe --once
+# --net, which dials TCP and UDP on loopback through internal/netx with the link pinned to lo):
+#   socket          (ruled, seccomp_net_linux_mips.go) also AF_INET and AF_INET6 as SOCK_STREAM with
+#                   protocol 0 or IPPROTO_TCP and as SOCK_DGRAM with protocol 0; raw, packet and
+#                   netlink sockets stay refused
+#   setsockopt      ONLY SOL_SOCKET SO_BINDTODEVICE, SO_RCVBUF, SO_SNDBUF, SO_BROADCAST, SO_KEEPALIVE;
+#                   IPPROTO_TCP TCP_NODELAY, TCP_KEEPIDLE, TCP_KEEPINTVL, TCP_KEEPCNT; IPPROTO_IPV6
+#                   IPV6_V6ONLY (what Go's net package and internal/netx set)
+#   sendto          UDPConn.WriteTo (an unconnected datagram)
+#   recvfrom        UDPConn.ReadFrom
+#   recvmsg         UDPConn.ReadMsgUDP
 accept4
 adjtimex
 bind
@@ -63,7 +74,11 @@ getsockname
 getsockopt
 listen
 lstat64
+recvfrom
+recvmsg
 renameat
+sendto
+setsockopt
 socket
 umask
 unlinkat
