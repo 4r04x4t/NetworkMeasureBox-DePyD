@@ -814,3 +814,25 @@ Waiting: the rest of M, N, R, S, U, P.
   - TCP_INFO retransmits are 0 under qemu-mips (check on the device);
   - brief tests T-17, T-18, T-20..27, T-41, T-43, T-45g, T-49 not done.
 - int/2 gate on 72a92d7: test:C (arm64 qemu) failed TestStatusCallsLeaveNoHeap at the 2-min tier deadline (flat heap, too slow under emulation at load 10). Sent back to the b6 implementer.
+
+### 2026-11-23 OWNER: "Continue with customize real tp link router". DEVICE TEST 5 (RAM-only): the M-09a iPerf3 engine on the TP-Link
+- Setup:
+  - the M-09a scratch probe (ed5f4f1 with an overlay main, linux/mips softfloat, stripped, 3,801,279 B; RW LOAD 0x30ca8, so no drbg) from /tmp/nmbtest, as root, without the nmbd sandbox;
+  - the server was iperf3 3.16 on the PC's loopback, reached through an ssh reverse tunnel (`-R 127.0.0.1:5201`). The router has no WAN default route today, and WSL is behind NAT.
+- Results (RouterLimits: 4 streams; GOMAXPROCS 1; 8 s):
+  - down 29.2 Mbit/s, 29,550,592 B, retrans 6, CPU 1,429 of 8,191 ms;
+  - up 32.1 Mbit/s, 36,438,016 B, retrans 2, CPU 657 of 8,207 ms;
+  - Sys 5.6 MB, HeapSys 3.9 MB, TotalAlloc about 240 KB. Both rc 0.
+- Reading:
+  - The engine works on the real 24Kc.
+  - The cap is dropbear's ssh crypto on the same CPU (the probe used 8-17 % of the CPU), so these figures are a tunnel limit, not a line or engine limit.
+  - TCP_INFO retransmits are nonzero on the device: M-09a open item 3 is answered.
+- A line measurement needs a reachable server without ssh:
+  - the WAN port connected (public iperf3 servers);
+  - or an iperf3 peer on the LAN;
+  - or WSL mirrored networking.
+- Clean-up:
+  - /tmp/nmbtest removed;
+  - passwd and group unchanged (341cd968..., 3c383835...);
+  - tunnel and server stopped;
+  - MemAvailable 8,292 kB.
