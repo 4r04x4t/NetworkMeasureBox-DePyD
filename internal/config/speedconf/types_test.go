@@ -1,6 +1,7 @@
 package speedconf
 
 import (
+	"bytes"
 	"net/netip"
 	"testing"
 
@@ -87,9 +88,13 @@ func TestByType(t *testing.T) {
 func FuzzDialect(f *testing.F) {
 	f.Add([]byte(fullFile))
 	f.Add([]byte("[iperf]\nduration = 1\n  2\n[data_cap]\nby_type = {}\n"))
-	tb := schema.Load()
+	tb := newKeyTable()
 	f.Fuzz(func(t *testing.T, data []byte) {
-		s := decode(data, StateOK, "", tb)
+		doc, err := parse(bytes.NewReader(data), wantedSections())
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		s := decode(doc, StateOK, "", tb)
 		if s.Iperf.Duration < 3 || s.Iperf.Duration > 60 || s.Iperf.Parallel < 1 || s.Iperf.Parallel > 16 ||
 			s.DataCap.ResetDay < 1 || s.DataCap.ResetDay > 28 || len(s.Iperf.ExtraServers) > 8 || len(s.DataCap.ByType) > 8 {
 			t.Fatalf("a value outside its limits: %+v", s)

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -13,7 +14,7 @@ import (
 // defaultsOf is a read of nothing: the state missing.
 func defaultsOf(t *testing.T) Settings {
 	t.Helper()
-	return Read(Source{Folder: filepath.Join(t.TempDir(), "none"), Owner: me()}, table(t))
+	return Read(Source{Folder: filepath.Join(t.TempDir(), "none"), Owner: me()})
 }
 
 // SPD1-R5, R7: every key has its schema default when there is no file or no folder; the state is
@@ -37,7 +38,7 @@ func TestMissingGivesDefaults(t *testing.T) {
 		t.Errorf("data_cap %+v", dc)
 	}
 	src := confDir(t, "")
-	if s := Read(src, table(t)); s.State != StateMissing {
+	if s := Read(src); s.State != StateMissing {
 		t.Errorf("folder without the file: %s", s.State)
 	}
 }
@@ -84,7 +85,7 @@ by_type = {"fwa":500,"xdsl":1000}
 // SPD1-R5: every key of the reader is read and typed (any case for words, canonical lower case
 // out), and keys of other readers in the same sections are left alone without an issue.
 func TestReadsEveryKey(t *testing.T) {
-	s := Read(confDir(t, fullFile), table(t))
+	s := Read(confDir(t, fullFile))
 	if s.State != StateOK || len(s.Issues) != 0 {
 		t.Fatalf("state %s issues %+v", s.State, s.Issues)
 	}
@@ -112,7 +113,7 @@ func TestInvalidValuesKeepDefaults(t *testing.T) {
 		"target_host = -bad.test\nextra_servers = ok.test, bad_name, 192.0.2.1:0\nreverse = true\n" +
 		"[speedtest]\ndaily_data_limit_mb = nan\niperf3_interval_min = ٣\nrtr_interval_min = +5\n" +
 		"[data_cap]\nreset_day = 29\nwifi_mb = -3\nby_type = {\"fiber\":0}\ndecision_lag = maybe\n"
-	s := Read(confDir(t, text), table(t))
+	s := Read(confDir(t, text))
 	checkInvalidValues(t, s)
 	checkInvalidIssues(t, s)
 }
@@ -165,7 +166,7 @@ func TestDialect(t *testing.T) {
 		"parallel = 2\n  3\n[Iperf]\nreverse = true\n[DEFAULT]\nbidir = true\n[iperf]\nbidir: true\nnovalue\n= 5\n" +
 		"[]\nenabled = true\n[ iperf ]\nreverse = true\n[speedtest]\nrtr_interval_min = 7 # note\n" +
 		"[data_cap]\nperiod = day\n" + strings.Repeat("x", maxLineBytes+1) + "\nreset_day = \xff\nusb_mb = 9\n"
-	s := Read(confDir(t, text), table(t))
+	s := Read(confDir(t, text))
 	if s.Iperf.Duration != 25 || s.Iperf.Parallel != 4 || s.Iperf.Reverse || !s.Iperf.Bidir || !s.Iperf.Enabled {
 		t.Errorf("iperf %+v", s.Iperf)
 	}
@@ -218,7 +219,7 @@ func TestUnreadable(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			src := confDir(t, "")
 			prep(t, &src)
-			s := Read(src, table(t))
+			s := Read(src)
 			if s.State != StateUnreadable || s.Reason == "" || s.Iperf.Duration != 10 {
 				t.Fatalf("state %s reason %q duration %d", s.State, s.Reason, s.Iperf.Duration)
 			}
@@ -251,10 +252,33 @@ func TestFieldTableMatchesSchema(t *testing.T) {
 func TestReadWritesNothing(t *testing.T) {
 	src := confDir(t, fullFile)
 	before, _ := os.ReadDir(src.Folder)
-	_ = Read(src, table(t))
+	_ = Read(src)
 	after, _ := os.ReadDir(src.Folder)
 	data, _ := os.ReadFile(filepath.Join(src.Folder, FileName))
 	if len(before) != len(after) || string(data) != fullFile {
 		t.Fatal("the folder or the file changed")
+	}
+}
+
+// SPD1-R7 (round 2, F7): the cost of a file at the 1 MiB limit is bounded: the file is read as a
+// stream (one 64 KiB line buffer) and only the speed keys' values are kept, so the read allocates
+// less than 512 KiB in all (measured: about 128 KiB for 1 MiB).
+func TestReadCostAtTheLimit(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("[iperf]\nduration = 30\n[web]\n")
+	line := "key = " + strings.Repeat("v", 120) + "\n"
+	for b.Len()+len(line) < maxFileBytes {
+		b.WriteString(line)
+	}
+	src := confDir(t, b.String())
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	s := Read(src)
+	runtime.ReadMemStats(&after)
+	alloc := after.TotalAlloc - before.TotalAlloc
+	t.Logf("a %d-byte file: %d bytes allocated, %d allocations", b.Len(), alloc, after.Mallocs-before.Mallocs)
+	if s.State != StateOK || s.Iperf.Duration != 30 || alloc > 512<<10 {
+		t.Fatalf("state %s duration %d, %d bytes allocated", s.State, s.Iperf.Duration, alloc)
 	}
 }

@@ -6,8 +6,9 @@
 package speedconf
 
 import (
+	"errors"
+	"io"
 	"slices"
-	"syscall"
 
 	"nmb/internal/config/schema"
 	"nmb/internal/statefile"
@@ -85,7 +86,6 @@ type Settings struct {
 type Source struct {
 	Folder string
 	Owner  uint32
-	Ops    statefile.Ops // nil: the real system calls
 }
 
 // FileName is the settings file's name (F-04a 3.1; spec/files/openers.json lists this package as
@@ -98,66 +98,22 @@ const connectionTypes = "isp.connection_type"
 // maxFileBytes: a larger file is unreadable (F-04a 3.1).
 const maxFileBytes = 1 << 20
 
-// groupOthersWrite: a file someone else may change is not taken (fail closed, D4).
-const groupOthersWrite = 0o022
-
 // Read reads the speed keys. It never fails: what cannot be read gives the defaults and says so.
-func Read(src Source, table *schema.Table) Settings {
-	data, state, reason := load(src)
-	return decode(data, state, reason, table)
-}
-
-// load reads the file's bytes through checked handles: the folder and the file owned by
-// src.Owner, neither writable by group or others, the file regular with one link and at most
-// 1 MiB, no link followed.
-func load(src Source) ([]byte, State, string) {
-	ops := src.Ops
-	if ops == nil {
-		ops = statefile.SystemOps()
+// The file is read as a stream (round 2, F7): its bytes are never held whole.
+func Read(src Source) Settings {
+	f, state, reason := openConf(src)
+	if f == nil {
+		return decode(nil, state, reason, newKeyTable())
 	}
-	rec := &statRecorder{Ops: ops}
-	dir, err := statefile.OpenRootWith(rec, "CONFIG", src.Folder, statefile.DirRule{UID: src.Owner, GID: statefile.AnyGroup})
-	if err != nil {
-		state, reason := absentOr(err)
-		return nil, state, reason
+	defer func() { _ = f.Close() }()
+	doc, err := parse(io.LimitReader(f, maxFileBytes+1), wantedSections())
+	switch {
+	case errors.Is(err, errTooBig):
+		return decode(nil, StateUnreadable, string(statefile.ReasonOversized), newKeyTable())
+	case err != nil:
+		return decode(nil, StateUnreadable, string(statefile.ReasonIO), newKeyTable())
 	}
-	defer func() { _ = dir.Close() }()
-	data, err := dir.Read(FileName, statefile.FileRule{UID: src.Owner, GID: statefile.AnyGroup, MaxBytes: maxFileBytes})
-	if err != nil {
-		state, reason := absentOr(err)
-		return nil, state, reason
-	}
-	if rec.last.Mode&groupOthersWrite != 0 {
-		return nil, StateUnreadable, "writable_by_others"
-	}
-	return data, StateOK, ""
-}
-
-func absentOr(err error) (State, string) {
-	r := statefile.ReasonOf(err)
-	if r == statefile.ReasonMissing {
-		return StateMissing, ""
-	}
-	if r == "" {
-		r = statefile.ReasonIO
-	}
-	return StateUnreadable, string(r)
-}
-
-// statRecorder keeps the last fstat result: the file's, after a Read.
-type statRecorder struct {
-	statefile.Ops
-	last syscall.Stat_t
-}
-
-func (s *statRecorder) Fstat(fd int, st *syscall.Stat_t) error {
-	err := s.Ops.Fstat(fd, st)
-	if err == nil {
-		s.last = *st
-	} else {
-		s.last = syscall.Stat_t{Mode: groupOthersWrite}
-	}
-	return err
+	return decode(doc, StateOK, "", newKeyTable())
 }
 
 // CodeNoRow marks a key of this reader that the schema lacks or whose default does not parse: a
@@ -165,7 +121,7 @@ func (s *statRecorder) Fstat(fd int, st *syscall.Stat_t) error {
 const CodeNoRow = "no_schema_row"
 
 // decode types the wanted keys of data over the defaults (or the failsafe values).
-func decode(data []byte, state State, reason string, table *schema.Table) Settings {
+func decode(doc *document, state State, reason string, table keyTable) Settings {
 	s := Settings{State: state, Reason: reason}
 	var types []string
 	if k, ok := table.Lookup(connectionTypes); ok {
@@ -186,17 +142,16 @@ func decode(data []byte, state State, reason string, table *schema.Table) Settin
 			s.Issues = append(s.Issues, Issue{Section: k.Section, Key: k.Key, Code: CodeNoRow})
 		}
 	}
-	if state != StateOK {
+	if state != StateOK || doc == nil {
 		return s
 	}
-	doc := parse(data, wantedSections())
 	s.Issues = append(s.Issues, doc.issues...)
 	s.Issues = append(s.Issues, applyDocument(&s, doc, fields, table)...)
 	return s
 }
 
 // applyDocument sets every wanted key the file has, and reports the keys it does not take.
-func applyDocument(s *Settings, doc *document, fields []field, table *schema.Table) []Issue {
+func applyDocument(s *Settings, doc *document, fields []field, table keyTable) []Issue {
 	var issues []Issue
 	for _, section := range sortedKeys(doc.keys) {
 		keys := doc.keys[section]
@@ -209,14 +164,14 @@ func applyDocument(s *Settings, doc *document, fields []field, table *schema.Tab
 
 // applyKey sets one key of the file: one of this reader's, a known key of another reader (C-01,
 // M-04: left alone), or an unknown key (reported).
-func applyKey(s *Settings, section, key string, e *entry, fields []field, table *schema.Table) []Issue {
+func applyKey(s *Settings, section, key string, e *entry, fields []field, table keyTable) []Issue {
 	name := section + "." + key
-	k, known := table.Lookup(name)
+	k, own := table.Lookup(name)
 	i := slices.IndexFunc(fields, func(f field) bool { return f.name == name })
 	switch {
-	case i >= 0 && known:
+	case i >= 0 && own:
 		return setValue(s, fields[i], k, e)
-	case !known:
+	case !table.Known(name):
 		return []Issue{{Section: section, Key: key, Line: e.line, Code: CodeUnknownKey}}
 	}
 	return nil
