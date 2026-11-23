@@ -40,8 +40,10 @@ readonly STOP_MAX_S=3
 readonly CRASH_S=300
 readonly CRASH_MAX_STARTS=11
 # log lines allowed per start of the crash loop of a running daemon (RT-1043b4: ujail's two, the
-# daemon's start lines and its one crash_trace line; the runtime's text goes to the crash file)
-readonly CRASH_LINES_PER_START=8
+# daemon's start lines and its one crash_trace line; the runtime's text goes to the crash file).
+# M-01 adds the probe's start lines: probe_start, and at the first tick probe_socket_open and
+# probe_store (the first guest run saw 49 lines for 5 starts; 8 per start would allow 48)
+readonly CRASH_LINES_PER_START=11
 # the crash file's bound: the init script's fsize
 readonly CRASH_FILE_MAX=16384
 # the loop of a runtime that cannot start (the residual of brief RT-1043b4 section 3): the

@@ -155,7 +155,7 @@ abort)
 		for e in component_start sandbox_state status_listen_ok; do
 			echo "$l.info nmbd[$p]: {\"time\":\"2026-11-22T10:00:00.000Z\",\"level\":\"info\",\"comp\":\"nmbd\",\"event\":\"$e\"}"
 		done
-		[ "$f" != abort-lines ] || for _ in $(seq 6); do echo "$l.info nmbd[$p]: {\"event\":\"signal_ignored\"}"; done
+		[ "$f" != abort-lines ] || for _ in $(seq 9); do echo "$l.info nmbd[$p]: {\"event\":\"signal_ignored\"}"; done
 		[ "$f" != abort-stack ] || printf '%s.err nmbd[%s]: SIGABRT: abort\n%s.err nmbd[%s]: goroutine 1 [running]:\n' "$l" "$p" "$l" "$p"
 		echo "$l.info nmbd[$p]: jail: jail ($((p + 1))) exited with exit: 2"
 	done
