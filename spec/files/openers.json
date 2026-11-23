@@ -52,6 +52,14 @@
       "package": "pending:P-13",
       "reading_rules": true,
       "reason": "the owner-handover check: SHA-256 of the content (F-04a 3.11.1)"
+    },
+    {
+      "entry": "CONFIG/nmb.conf",
+      "mode": "read",
+      "owner": "C-01",
+      "package": "nmb/internal/config/speedconf",
+      "reading_rules": true,
+      "reason": "package SPD-1's CFG-min, a read-only subset of C-01 for the router (brief SPD-1 R5-R7, D4): the speed keys only, no lock, no write; replaced by C-01's store"
     }
   ]
 }
