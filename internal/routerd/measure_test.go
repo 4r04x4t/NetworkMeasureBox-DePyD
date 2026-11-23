@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
@@ -177,7 +178,7 @@ func (b *probeBed) checkFiles() {
 	if len(lines) != 5 || lines[0] != minute.Header {
 		t.Fatalf("RAM file:\n%s", ram)
 	}
-	full := "1795168860 192.0.2.1 120 0 20000 20000 20000 20000 0 0"
+	full := "1795168860 192.0.2.1 120 0 0 20000 20000 20000 20000 0 0"
 	if lines[3] != full {
 		t.Fatalf("second minute of the first target %q, want %q", lines[3], full)
 	}
@@ -202,6 +203,36 @@ func (b *probeBed) checkStatus() {
 	_, plain, _ := b.ask(false)
 	if !strings.Contains(plain, "\nprobe_2: 198.51.100.7 sent 120 lost 0 rtt_us 20000/20000/20000/20000") {
 		t.Fatalf("nmbd --status:\n%s", plain)
+	}
+}
+
+// M-01 round 2, the TP-Link without a WAN route (device test 6): every send fails with
+// ENETUNREACH. The minutes say so, as unsendable, and never as sent and lost: the RAM file's
+// rows are "0 0 120", the status line names the unsendable requests and the errno code.
+func TestDaemonWithoutRoute(t *testing.T) {
+	b := newProbeBed(t, func(int, netip.Addr) fakeicmp.Behaviour { return fakeicmp.Behaviour{SendErr: syscall.ENETUNREACH} })
+	done := b.startProbe()
+	b.advance(2*time.Minute+5*time.Second, 50*time.Millisecond)
+	// nothing is in flight for the bed to wait for: wait for the second minute's rows instead
+	var ram string
+	b.eventually("two minutes in the RAM file", func() bool {
+		data, err := os.ReadFile(filepath.Join(b.dir, ramFileName)) // #nosec G304 -- the test's folder
+		ram = string(data)
+		return err == nil && strings.Count(ram, "\n") >= 5
+	})
+	// (the bed does not wait for the engine's sends here, so a tick may be skipped: 11x or 120)
+	if !regexp.MustCompile(`\n1795168860 192\.0\.2\.1 0 0 1[12][0-9] - - - - - -\n`).MatchString(ram) ||
+		regexp.MustCompile(` [1-9][0-9]* [1-9][0-9]* [0-9]+ - `).MatchString(ram) {
+		t.Fatalf("RAM file:\n%s", ram)
+	}
+	a := b.tick()
+	d := a.details()
+	if p1, _ := d["probe_1"].(string); !strings.HasPrefix(p1, "192.0.2.1 sent 0 lost 0 unsendable 12") || d["probe_send_error"] != "enetunreach" ||
+		d["probe_unsendable"] == nil {
+		t.Fatalf("details %v", d)
+	}
+	if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
+		t.Fatalf("exit %d", code)
 	}
 }
 

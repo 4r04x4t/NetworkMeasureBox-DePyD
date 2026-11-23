@@ -7,10 +7,11 @@ import (
 	"strings"
 )
 
-// The file format of minute summaries, version 1 (docs/cli/nmbd.md, "Probe minute files").
+// The file format of minute summaries, version 2 (docs/cli/nmbd.md, "Probe minute files";
+// version 1 had no unsendable column and counted a failed send as sent and lost: M-01 round 2).
 // A file starts with the line Header; every other line is one target's minute:
 //
-//	<minute> <target> <sent> <lost> <rtt_min_us> <rtt_avg_us> <rtt_max_us> <rtt_p95_us> <jitter_us> <jitter_rfc3550_us>
+//	<minute> <target> <sent> <lost> <unsendable> <rtt_min_us> <rtt_avg_us> <rtt_max_us> <rtt_p95_us> <jitter_us> <jitter_rfc3550_us>
 //
 // parted by one space and ended by "\n". minute is the minute's start in seconds since
 // 1970-01-01 UTC; target is the address as netip prints it; the counts and figures are decimal
@@ -19,23 +20,25 @@ import (
 // Lines are in the order the minutes finished. A reader takes the version from the header and
 // refuses a file whose header it does not know.
 const (
-	Header    = "#nmb-probe-minutes/1"
-	fieldsV1  = 10
+	Header    = "#nmb-probe-minutes/2"
+	fieldsV2  = 11
+	counts    = 3
 	absent    = "-"
 	minuteSec = 60
 )
 
-// LineMax bounds one line: 11 digits of minute, an IPv6 address (39), eight figures of at
+// LineMax bounds one line: 11 digits of minute, an IPv6 address (39), nine figures of at
 // most 10 digits, the separators.
-const LineMax = 11 + 1 + 39 + 8*(10+1) + 1
+const LineMax = 11 + 1 + 39 + 9*(10+1) + 1
 
 // AppendLine appends the line of s for the target address to b.
 func AppendLine(b []byte, s Summary, target netip.Addr) []byte {
 	b = strconv.AppendInt(b, s.Minute*minuteSec, 10)
 	b = append(b, ' ')
 	b = target.AppendTo(b)
-	b = appendNum(b, uint64(s.Sent), true) // #nosec G115 -- a count, not negative
-	b = appendNum(b, uint64(s.Lost), true) // #nosec G115 -- a count, not negative
+	b = appendNum(b, uint64(s.Sent), true)       // #nosec G115 -- a count, not negative
+	b = appendNum(b, uint64(s.Lost), true)       // #nosec G115 -- a count, not negative
+	b = appendNum(b, uint64(s.Unsendable), true) // #nosec G115 -- a count, not negative
 	for _, v := range []uint32{s.Min, s.Avg, s.Max, s.P95} {
 		b = appendNum(b, uint64(v), s.HasRTT)
 	}
@@ -52,39 +55,40 @@ func appendNum(b []byte, v uint64, has bool) []byte {
 	return strconv.AppendUint(b, v, 10)
 }
 
-// ErrLine is the error of a line that is not a version 1 line.
-var ErrLine = errors.New("minute: not a line of format 1")
+// ErrLine is the error of a line that is not a version 2 line.
+var ErrLine = errors.New("minute: not a line of format 2")
 
-// ParseLine reads one line of format 1 (without its "\n") into a summary and its target.
+// ParseLine reads one line of format 2 (without its "\n") into a summary and its target.
 // Summary.Target is 0.
 func ParseLine(line string) (Summary, netip.Addr, error) {
 	f := strings.Split(line, " ")
-	if len(f) != fieldsV1 {
+	if len(f) != fieldsV2 {
 		return Summary{}, netip.Addr{}, ErrLine
 	}
 	sec, err := strconv.ParseInt(f[0], 10, 64)
-	if err != nil || sec < 0 || sec%minuteSec != 0 {
+	if err != nil || sec < 0 || sec%minuteSec != 0 || strconv.FormatInt(sec, 10) != f[0] {
 		return Summary{}, netip.Addr{}, ErrLine
 	}
 	addr, err := netip.ParseAddr(f[1])
-	if err != nil {
-		return Summary{}, netip.Addr{}, ErrLine
+	if err != nil || addr.String() != f[1] {
+		return Summary{}, netip.Addr{}, ErrLine // only the form AppendLine writes
 	}
-	s := Summary{Minute: sec / minuteSec}
-	var n [8]uint32
-	var has [8]bool
+	var n [9]uint32
+	var has [9]bool
 	for i := range n {
-		if n[i], has[i], err = parseNum(f[2+i], i < 2); err != nil {
+		if n[i], has[i], err = parseNum(f[2+i], i < counts); err != nil {
 			return Summary{}, netip.Addr{}, ErrLine
 		}
 	}
-	s.Sent, s.Lost = int(n[0]), int(n[1])
-	if s.Lost > s.Sent || has[2] != has[3] || has[2] != has[4] || has[2] != has[5] {
+	s := Summary{Minute: sec / minuteSec, Sent: int(n[0]), Lost: int(n[1]), Unsendable: int(n[2])}
+	r := n[counts:]
+	h := has[counts:]
+	if s.Lost > s.Sent || h[0] != h[1] || h[0] != h[2] || h[0] != h[3] || h[4] && !h[0] {
 		return Summary{}, netip.Addr{}, ErrLine
 	}
-	s.HasRTT, s.Min, s.Avg, s.Max, s.P95 = has[2], n[2], n[3], n[4], n[5]
-	s.HasJitter, s.Jitter = has[6], n[6]
-	s.HasRFC3550, s.RFC3550 = has[7], n[7]
+	s.HasRTT, s.Min, s.Avg, s.Max, s.P95 = h[0], r[0], r[1], r[2], r[3]
+	s.HasJitter, s.Jitter = h[4], r[4]
+	s.HasRFC3550, s.RFC3550 = h[5], r[5]
 	return s, addr, nil
 }
 

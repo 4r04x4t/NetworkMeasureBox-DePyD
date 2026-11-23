@@ -20,7 +20,7 @@ import (
 type Stats struct {
 	duplicate, late, foreign, ticksSkipped, overCapacity, pendingOverwritten atomic.Uint64
 	rttKernel, rttMono                                                       atomic.Uint64
-	sent, answered, lostTimeout, lostUnsendable, notMeasured                 []atomic.Uint64
+	sent, answered, lostTimeout, unsendable, notMeasured                     []atomic.Uint64
 
 	mu      sync.Mutex
 	targets []TargetReading
@@ -31,11 +31,11 @@ type Stats struct {
 
 // TargetReading is one target in a snapshot.
 type TargetReading struct {
-	Addr                                                     netip.Addr
-	Sent, Answered, LostTimeout, LostUnsendable, NotMeasured uint64
-	LastRTTUs                                                uint32 // the last answered round trip; 0: none yet
-	Last                                                     minute.Summary
-	HasLast                                                  bool
+	Addr                                                 netip.Addr
+	Sent, Answered, LostTimeout, Unsendable, NotMeasured uint64
+	LastRTTUs                                            uint32 // the last answered round trip; 0: none yet
+	Last                                                 minute.Summary
+	HasLast                                              bool
 }
 
 // SocketReading is one family's socket in a snapshot.
@@ -58,7 +58,7 @@ type Snapshot struct {
 
 func newStats(n int) *Stats {
 	return &Stats{sent: make([]atomic.Uint64, n), answered: make([]atomic.Uint64, n), lostTimeout: make([]atomic.Uint64, n),
-		lostUnsendable: make([]atomic.Uint64, n), notMeasured: make([]atomic.Uint64, n), targets: make([]TargetReading, n)}
+		unsendable: make([]atomic.Uint64, n), notMeasured: make([]atomic.Uint64, n), targets: make([]TargetReading, n)}
 }
 
 func (s *Stats) add(c *atomic.Uint64, n uint64) { c.Add(n) }
@@ -96,7 +96,7 @@ func (s *Stats) minuteDone(m minute.Summary) {
 	s.minutes++
 }
 
-// sendError keeps the errno code of the last send that was not measured (status, log).
+// sendError keeps the errno code of the last send that failed (status).
 func (s *Stats) sendError(err error) {
 	code := "other"
 	var errno syscall.Errno
@@ -109,21 +109,12 @@ func (s *Stats) sendError(err error) {
 }
 
 func errnoCode(e syscall.Errno) string {
-	switch e {
-	case syscall.EPERM:
-		return "eperm"
-	case syscall.EACCES:
-		return "eacces"
-	case syscall.EINVAL:
-		return "einval"
-	case syscall.EMSGSIZE:
-		return "emsgsize"
-	case syscall.ENOBUFS:
-		return "enobufs"
-	case syscall.EAGAIN:
-		return "eagain"
-	case syscall.ENOMEM:
-		return "enomem"
+	codes := map[syscall.Errno]string{syscall.EPERM: "eperm", syscall.EACCES: "eacces", syscall.EINVAL: "einval",
+		syscall.EMSGSIZE: "emsgsize", syscall.ENOBUFS: "enobufs", syscall.EAGAIN: "eagain", syscall.ENOMEM: "enomem",
+		syscall.ENETUNREACH: "enetunreach", syscall.EHOSTUNREACH: "ehostunreach", syscall.ENETDOWN: "enetdown",
+		syscall.EHOSTDOWN: "ehostdown", syscall.ENODEV: "enodev", syscall.EADDRNOTAVAIL: "eaddrnotavail"}
+	if c, ok := codes[e]; ok {
+		return c
 	}
 	return "other"
 }
@@ -136,7 +127,7 @@ func (s *Stats) Snapshot() Snapshot {
 	for i := range out.Targets {
 		t := &out.Targets[i]
 		t.Sent, t.Answered, t.LostTimeout = s.sent[i].Load(), s.answered[i].Load(), s.lostTimeout[i].Load()
-		t.LostUnsendable, t.NotMeasured = s.lostUnsendable[i].Load(), s.notMeasured[i].Load()
+		t.Unsendable, t.NotMeasured = s.unsendable[i].Load(), s.notMeasured[i].Load()
 	}
 	out.Duplicate, out.Late, out.Foreign = s.duplicate.Load(), s.late.Load(), s.foreign.Load()
 	out.TicksSkipped, out.OverCapacity, out.PendingOverwritten = s.ticksSkipped.Load(), s.overCapacity.Load(), s.pendingOverwritten.Load()

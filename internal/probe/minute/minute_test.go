@@ -181,15 +181,17 @@ func TestLineRoundTrip(t *testing.T) {
 			t.Fatalf("line %q", line)
 		}
 		got, a, err := ParseLine(strings.TrimSuffix(line, "\n"))
-		if err != nil || a != addr || !sameFigures(got, s) || got.Minute != s.Minute || got.HasRFC3550 != s.HasRFC3550 {
+		if err != nil || a != addr || !sameFigures(got, s) || got.Minute != s.Minute || got.HasRFC3550 != s.HasRFC3550 ||
+			got.Unsendable != s.Unsendable {
 			t.Fatalf("%q: %+v %v %v; want %+v", line, got, a, err, s)
 		}
 	}
-	if got := string(AppendLine(nil, summarize([]uint32{Lost, Lost}), addr)); got != "1762862400 192.0.2.1 2 2 - - - - - -\n" {
+	if got := string(AppendLine(nil, summarize([]uint32{Lost, Lost}), addr)); got != "1762862400 192.0.2.1 2 2 0 - - - - - -\n" {
 		t.Fatalf("all lost: %q", got)
 	}
-	for _, bad := range []string{"", "1 192.0.2.1 1 0 - - - - - -", "60 192.0.2.1 1 2 - - - - - -",
-		"60 192.0.2.1 1 0 5 - - - - -", "60 x 1 0 - - - - - -", "60 192.0.2.1 - 0 - - - - - -", "60 192.0.2.1 01 0 - - - - - -"} {
+	for _, bad := range []string{"", "1 192.0.2.1 1 0 0 - - - - - -", "60 192.0.2.1 1 2 0 - - - - - -",
+		"60 192.0.2.1 1 0 0 5 - - - - -", "60 x 1 0 0 - - - - - -", "60 192.0.2.1 - 0 0 - - - - - -", "60 192.0.2.1 01 0 0 - - - - - -",
+		"60 192.0.2.1 1 0 - - - - - - -", "60 192.0.2.1 1 0 - - - - - -"} {
 		if _, _, err := ParseLine(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
@@ -198,8 +200,9 @@ func TestLineRoundTrip(t *testing.T) {
 
 // FuzzMinuteLine: a line that parses is printed back to the same text.
 func FuzzMinuteLine(f *testing.F) {
-	f.Add("1762862400 192.0.2.1 120 1 8000 9000 15000 11000 230 410")
-	f.Add("60 2001:db8::1 2 2 - - - - - -")
+	f.Add("1762862400 192.0.2.1 120 1 0 8000 9000 15000 11000 230 410")
+	f.Add("60 2001:db8::1 2 2 0 - - - - - -")
+	f.Add("60 192.0.2.1 0 0 120 - - - - - -")
 	f.Fuzz(func(t *testing.T, line string) {
 		s, a, err := ParseLine(line)
 		if err != nil {
@@ -209,4 +212,30 @@ func FuzzMinuteLine(f *testing.F) {
 			t.Fatalf("%q printed as %q", line, got)
 		}
 	})
+}
+
+// M-01 round 2: a request whose send failed is unsendable: no part of sent or lost, carried in
+// the line's own column and read back.
+func TestUnsendableIsNeitherSentNorLost(t *testing.T) {
+	a := NewAcc(4)
+	a.Reset(29381040)
+	a.NotSent()
+	a.NotSent()
+	a.Answer(a.Add(), 700)
+	var j Jitter3550
+	s := a.Summarize(0, &j, make([]uint32, 4))
+	if s.Sent != 1 || s.Lost != 0 || s.Unsendable != 2 || !s.HasRTT {
+		t.Fatalf("%+v", s)
+	}
+	line := string(AppendLine(nil, s, netip.MustParseAddr("192.0.2.1")))
+	if line != "1762862400 192.0.2.1 1 0 2 700 700 700 700 - -\n" {
+		t.Fatalf("line %q", line)
+	}
+	if got, _, err := ParseLine(strings.TrimSuffix(line, "\n")); err != nil || got.Unsendable != 2 || got.Sent != 1 {
+		t.Fatalf("read back %+v %v", got, err)
+	}
+	a.Reset(29381041)
+	if a.Unsendable != 0 {
+		t.Fatal("Reset kept the unsendable count")
+	}
 }

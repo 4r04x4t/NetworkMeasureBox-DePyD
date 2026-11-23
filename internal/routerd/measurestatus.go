@@ -55,11 +55,14 @@ func (dm *daemon) measureMembers() []status.Member {
 	if rec.store != storeNone {
 		add("probe_store", string(rec.store))
 	}
+	if snap.SendError != "" {
+		add("probe_send_error", snap.SendError) // the errno code of the last send that failed
+	}
 	counters := []struct {
 		name string
 		n    uint64
 	}{{"probe_ram_write_errors", rec.ramErrors}, {"probe_usb_write_errors", rec.dataErrors},
-		{"probe_minutes_dropped", ms.dropped.Load()}, {"probe_ticks_skipped", snap.TicksSkipped},
+		{"probe_minutes_dropped", ms.dropped.Load()}, {"probe_unsendable", unsendable(snap)}, {"probe_ticks_skipped", snap.TicksSkipped},
 		{"probe_foreign", snap.Foreign}, {"probe_late", snap.Late}, {"probe_duplicate", snap.Duplicate}}
 	for _, c := range counters {
 		if c.n > 0 {
@@ -81,8 +84,9 @@ func latestMinute(s engine.Snapshot) (int64, bool) {
 	return best, found
 }
 
-// probeLine is one target's latest minute: "<address> sent <n> lost <n>", then, when measured,
-// "rtt_us <min>/<avg>/<max>/<p95>", "jitter_us <n>" and "rfc3550_us <n>". At most 116 bytes.
+// probeLine is one target's latest minute: "<address> sent <n> lost <n>", "unsendable <n>" when
+// a send failed (requests that never left the box: neither sent nor lost), then, when measured,
+// "rtt_us <min>/<avg>/<max>/<p95>", "jitter_us <n>" and "rfc3550_us <n>". At most 127 bytes.
 func probeLine(t engine.TargetReading) string {
 	s := t.Last
 	b := t.Addr.AppendTo(nil)
@@ -90,6 +94,9 @@ func probeLine(t engine.TargetReading) string {
 	b = strconv.AppendInt(b, int64(s.Sent), 10)
 	b = append(b, " lost "...)
 	b = strconv.AppendInt(b, int64(s.Lost), 10)
+	if s.Unsendable > 0 {
+		b = strconv.AppendInt(append(b, " unsendable "...), int64(s.Unsendable), 10)
+	}
 	if s.HasRTT {
 		b = append(b, " rtt_us "...)
 		for i, v := range []uint32{s.Min, s.Avg, s.Max, s.P95} {
@@ -158,4 +165,13 @@ func (dm *daemon) measureErrors() []status.ErrorItem {
 		return []status.ErrorItem{{Code: errProbeUnavailable, SinceTS: ms.unavailableTS}}
 	}
 	return nil
+}
+
+// unsendable is the requests of every target whose send failed since the start.
+func unsendable(s engine.Snapshot) uint64 {
+	var n uint64
+	for _, t := range s.Targets {
+		n += t.Unsendable
+	}
+	return n
 }

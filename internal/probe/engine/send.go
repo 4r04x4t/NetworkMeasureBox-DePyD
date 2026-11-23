@@ -1,41 +1,14 @@
 package engine
 
 import (
-	"errors"
-	"syscall"
-
 	"nmb/internal/clock"
 	"nmb/internal/probe/echo"
 )
 
-// Outcome of a send error (brief 3.5).
-type sendOutcome uint8
-
-const (
-	sentOK sendOutcome = iota
-	// unsendable: the network refused it (no route, link down): a lost sample at once.
-	unsendable
-	// notMeasured: a fault of the probe or the box (a refused call, a full buffer): no sample.
-	notMeasured
-)
-
-// unsendableErrnos are the "lost (unsendable)" row of brief 3.5.
-func unsendableErrnos() []syscall.Errno {
-	return []syscall.Errno{syscall.ENETUNREACH, syscall.EHOSTUNREACH, syscall.ENETDOWN, syscall.EHOSTDOWN,
-		syscall.ENODEV, syscall.EADDRNOTAVAIL}
-}
-
-func classify(err error) sendOutcome {
-	if err == nil {
-		return sentOK
-	}
-	for _, e := range unsendableErrnos() {
-		if errors.Is(err, e) {
-			return unsendable
-		}
-	}
-	return notMeasured
-}
+// A send that fails is unsendable, whatever the error (M-01 round 2, the TP-Link without a WAN
+// route: every sendto failed with ENETUNREACH, and counting those as sent and lost showed 100 %
+// loss of a line nothing was sent on). The request is in the minute's unsendable count, never
+// in sent or lost, and the errno code of the last one is in the reading.
 
 // sendRound sends one request to every target, back to back (Python engine.py@ad3758c:211-230).
 // Each request is timed right before its own send (NF-M01-3).
@@ -62,25 +35,21 @@ func (e *Engine) sendOne(i int) {
 		return
 	}
 	sendErr := f.conn.Send(msg, t.addr)
-	out := classify(sendErr)
-	if out == notMeasured {
-		e.stats.addTarget(i, &e.stats.notMeasured)
-		e.stats.sendError(sendErr)
-		return
-	}
 	e.seq++
 	e.counter++
 	ai := e.accFor(i, txWall.UnixMilli()/minuteMs, txMono)
+	if sendErr != nil {
+		t.acc[ai].NotSent()
+		e.stats.addTarget(i, &e.stats.unsendable)
+		e.stats.sendError(sendErr)
+		return
+	}
 	idx := t.acc[ai].Add()
 	if idx < 0 {
 		e.stats.add(&e.stats.overCapacity, 1)
 		return
 	}
 	e.stats.addTarget(i, &e.stats.sent)
-	if out == unsendable {
-		e.stats.addTarget(i, &e.stats.lostUnsendable)
-		return
-	}
 	old := e.pend.put(pending{seq: seq, counter: ctr, gen: f.gen, fam: t.fam, target: i, acc: ai,
 		minute: t.acc[ai].Minute, index: idx, txMono: txMono, txWallNs: txWall.UnixNano()})
 	if old.state == slotPending {

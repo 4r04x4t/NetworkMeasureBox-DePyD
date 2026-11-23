@@ -18,7 +18,7 @@ import (
 // capability of the host, takes the new receive timestamp, reports its receive buffer, and an
 // echo request to the node's own loopback address comes back as a reply with the same sequence
 // and token, from that address, with a kernel timestamp. A send to an address without a route
-// is refused with ENETUNREACH (the engine's "lost, unsendable").
+// is refused with ENETUNREACH (the engine's "unsendable").
 func TestEchoSocketInNode(t *testing.T) {
 	tier.Need(t, tier.Netns)
 	netns.Run(t, func(b *netns.Bed) {

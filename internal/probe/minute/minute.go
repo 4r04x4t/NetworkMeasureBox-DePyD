@@ -4,7 +4,9 @@
 // and the RFC 3550 jitter estimator. All in integers (the router has no FPU): round trips are
 // whole microseconds, 0 marks a request without an answer.
 //
-// The summary's figures, over the answered samples: sent (all samples, lost included), lost,
+// The summary's figures: unsendable (due requests whose send failed: nothing left the box, so
+// they are neither sent nor lost), and over the answered samples: sent (requests that left the
+// box, lost included), lost,
 // min, avg = floor(sum/n), max, p95 by nearest rank (0-based index (95n+99)/100 - 1 of the
 // sorted round trips, O-F04-031), and jitter = floor(sum |d| / (n-1)) over consecutive answered
 // round trips in send order (the stored ping_minute figure; at least two answers). The RFC 3550
@@ -27,6 +29,10 @@ type Acc struct {
 	// Dropped counts requests beyond the buffer (a wall clock that went back stretches a
 	// minute); they are in no figure.
 	Dropped int
+	// Unsendable counts the due requests of the minute that never left the box: the send
+	// failed (no route, link down, a full buffer, a refused call). They are neither sent nor
+	// lost: nothing reached the line, so they say nothing about it (M-01 round 2).
+	Unsendable int
 }
 
 // NewAcc makes an accumulator for at most n samples a minute.
@@ -34,7 +40,7 @@ func NewAcc(n int) Acc { return Acc{rtt: make([]uint32, 0, n)} }
 
 // Reset starts the accumulator on a new minute.
 func (a *Acc) Reset(minute int64) {
-	a.Minute, a.Used, a.rtt, a.Dropped = minute, true, a.rtt[:0], 0
+	a.Minute, a.Used, a.rtt, a.Dropped, a.Unsendable = minute, true, a.rtt[:0], 0, 0
 }
 
 // Add records a request sent in the minute (no answer yet) and returns its index, or -1 when
@@ -55,6 +61,9 @@ func (a *Acc) Answer(i int, us uint32) {
 	}
 }
 
+// NotSent records a due request whose send failed.
+func (a *Acc) NotSent() { a.Unsendable++ }
+
 // Sent is the number of requests recorded.
 func (a *Acc) Sent() int { return len(a.rtt) }
 
@@ -63,6 +72,7 @@ type Summary struct {
 	Minute              int64 // wall ms of the minute's start / 60000
 	Target              int   // the target's index in the probe's list
 	Sent, Lost          int
+	Unsendable          int // due requests that never left the box (no part of Sent or Lost)
 	HasRTT              bool
 	Min, Avg, Max, P95  uint32
 	HasJitter           bool
@@ -104,7 +114,7 @@ func (j *Jitter3550) Value() (uint32, bool) {
 // Summarize finishes the minute of target. j carries the RFC 3550 estimator across minutes;
 // scratch has room for the minute's samples (the sort works there, so nothing is allocated).
 func (a *Acc) Summarize(target int, j *Jitter3550, scratch []uint32) Summary {
-	s := Summary{Minute: a.Minute, Target: target, Sent: len(a.rtt), DroppedOverCapacity: a.Dropped}
+	s := Summary{Minute: a.Minute, Target: target, Sent: len(a.rtt), Unsendable: a.Unsendable, DroppedOverCapacity: a.Dropped}
 	ok := scratch[:0]
 	var sum, absd uint64
 	var prev uint32

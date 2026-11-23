@@ -5,7 +5,7 @@ set -euo pipefail
 # M-01: the probe step waits two minutes and a bit, so that at least one whole minute is finished
 readonly PROBE_WAIT_S=130
 readonly PROBE_TARGETS=4
-readonly PROBE_HEADER='#nmb-probe-minutes/1'
+readonly PROBE_HEADER='#nmb-probe-minutes/2'
 
 # step_probe (M-01): the daemon measures. Lost minutes count as measured too: what the guest's user
 # network answers is not this step's question; the lines are printed for the notes.

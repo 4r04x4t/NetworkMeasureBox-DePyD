@@ -119,29 +119,39 @@ func TestWallStepBetweenSendAndReply(t *testing.T) {
 	}
 }
 
-// T-M01-05 (REQ-RM-1144, REQ-CL-0223, KF-0025) and T-M01-23 (REQ-TS-0075): a send the network
-// refuses is a lost sample of that tick at once; a send the probe or the box fails is no sample.
-func TestSendErrors(t *testing.T) {
-	for _, c := range []struct {
-		err  syscall.Errno
-		lost bool
-	}{{syscall.ENETUNREACH, true}, {syscall.EHOSTUNREACH, true}, {syscall.ENETDOWN, true}, {syscall.EHOSTDOWN, true},
-		{syscall.ENODEV, true}, {syscall.EADDRNOTAVAIL, true}, {syscall.EPERM, false}, {syscall.EACCES, false},
-		{syscall.EINVAL, false}, {syscall.EMSGSIZE, false}, {syscall.ENOBUFS, false}, {syscall.EAGAIN, false}, {syscall.ENOMEM, false}} {
-		t.Run(c.err.Error(), func(t *testing.T) {
-			b := newBed(t, []netip.Addr{targetA}, interval, everyOther(fakeicmp.Behaviour{SendErr: c.err}, fakeicmp.Behaviour{Delay: time.Millisecond}))
+// T-M01-05 (REQ-RM-1144, REQ-CL-0223, KF-0025 as amended by M-01 round 2): a send that fails,
+// with any errno, is unsendable: counted in the minute's unsendable figure and in the reading,
+// never in sent or lost, so the minute does not show the line as lossy; the errno code is kept.
+func TestSendErrorsAreUnsendable(t *testing.T) {
+	for _, err := range []syscall.Errno{syscall.ENETUNREACH, syscall.EHOSTUNREACH, syscall.ENETDOWN, syscall.EHOSTDOWN,
+		syscall.ENODEV, syscall.EADDRNOTAVAIL, syscall.EPERM, syscall.EACCES, syscall.EINVAL, syscall.EMSGSIZE,
+		syscall.ENOBUFS, syscall.EAGAIN, syscall.ENOMEM} {
+		t.Run(err.Error(), func(t *testing.T) {
+			b := newBed(t, []netip.Addr{targetA}, interval, everyOther(fakeicmp.Behaviour{SendErr: err}, fakeicmp.Behaviour{Delay: time.Millisecond}))
 			b.run(time.Minute + 2*time.Second)
 			ms := b.minutesOf(0)
-			snap := b.e.Stats().Snapshot().Targets[0]
-			switch {
-			case len(ms) != 1:
-				t.Fatalf("%d minutes", len(ms))
-			case c.lost && (ms[0].Sent != 120 || ms[0].Lost != 60 || snap.LostUnsendable < 60):
-				t.Fatalf("unsendable: %+v %+v", ms[0], snap)
-			case !c.lost && (ms[0].Sent != 60 || ms[0].Lost != 0 || snap.NotMeasured < 60):
-				t.Fatalf("not measured: %+v %+v", ms[0], snap)
+			snap := b.e.Stats().Snapshot()
+			if len(ms) != 1 || ms[0].Sent != 60 || ms[0].Lost != 0 || ms[0].Unsendable != 60 || snap.Targets[0].Unsendable < 60 ||
+				snap.Targets[0].Sent != uint64(len(b.r.Requests())) || snap.SendError != errnoCode(err) { // #nosec G115 -- a count
+				t.Fatalf("minutes %+v, reading %+v", ms, snap)
 			}
 		})
+	}
+}
+
+// M-01 round 2 (the device without a WAN route): when every send fails, the minute has no
+// request sent and none lost, only unsendable ones, and no round trip.
+func TestMinuteOfOnlyUnsendable(t *testing.T) {
+	b := newBed(t, []netip.Addr{targetA}, interval, func(int, netip.Addr) fakeicmp.Behaviour {
+		return fakeicmp.Behaviour{SendErr: syscall.ENETUNREACH}
+	})
+	b.run(time.Minute + 2*time.Second)
+	ms := b.minutesOf(0)
+	if len(ms) != 1 || ms[0].Sent != 0 || ms[0].Lost != 0 || ms[0].Unsendable != 120 || ms[0].HasRTT || ms[0].HasJitter {
+		t.Fatalf("%+v", ms)
+	}
+	if got := string(minute.AppendLine(nil, ms[0], targetA)); got != "1762862400 192.0.2.1 0 0 120 - - - - - -\n" {
+		t.Fatalf("line %q", got)
 	}
 }
 
