@@ -7,66 +7,91 @@ import (
 	"nmb/internal/statefile"
 )
 
-// ErrNotMounted is the answer when the stick's folder is not on a mounted stick (brief SPD-1 R15,
-// D7).
+// ErrNotMounted is the answer when the stick's folder is not on a mounted stick (brief SPD-1
+// R15, D7).
 var ErrNotMounted = errors.New("speedstore: the data stick is not mounted")
 
-// Mount says where the stick's folder is and what it must be: the folder (/mnt/nmb-data/nmb),
-// the folder its device must differ from (/mnt, on the overlay), and the folder's rule (uid
-// 372, mode 0700: the worker's nmb/ on the vfat stick).
+// MsdosSuperMagic is the file system type of a vfat mount (MSDOS_SUPER_MAGIC, linux/magic.h).
+const MsdosSuperMagic = 0x4d44
+
+// Mount says where the stick's folder is and what it must be (round 2, F6): the parent (/mnt,
+// on the overlay), the mount point below it (nmb-data, opened without following a link), the
+// folder on the stick (nmb, uid 372, 0700, made by the image's worker), and the file system the
+// folder must be on. Each part is opened through the one before with O_NOFOLLOW (statefile's Sub).
 type Mount struct {
-	Folder, Parent string
-	Rule           statefile.DirRule
-	ParentRule     statefile.DirRule
-	Ops            statefile.Ops // nil: the real system calls
+	Parent     string
+	ParentRule statefile.DirRule
+	Point      string // one name below Parent
+	PointRule  statefile.DirRule
+	Folder     string // one name below Point
+	Rule       statefile.DirRule
+	// FSType is the folder's file system type (MsdosSuperMagic); 0: not checked (tests only).
+	FSType int64
+	Ops    statefile.Ops               // nil: the real system calls
+	Statfs func(fd int) (int64, error) // nil: fstatfs(2)
 }
 
 // Open opens the stick's folder as a checked handle, and only when it lies on another device
-// than Parent: an unmounted stick leaves an empty mount point on the flash, and nothing may be
-// written there (the owner's rule: never the usage file on flash).
+// than Parent and on the file system FSType: an unmounted stick leaves an empty mount point on
+// the flash, and nothing may be written there (the owner's rule: never the usage file on flash).
 func (m Mount) Open() (*statefile.Dir, error) {
 	ops := m.Ops
 	if ops == nil {
 		ops = statefile.SystemOps()
 	}
-	parentDev, err := folderDevice(ops, "MNT", m.Parent, m.ParentRule)
+	rec := &devRecorder{Ops: ops, statfs: m.Statfs}
+	if rec.statfs == nil {
+		rec.statfs = fstatfsType
+	}
+	root, err := statefile.OpenRootWith(rec, "MNT", m.Parent, m.ParentRule)
 	if err != nil {
 		return nil, errors.Join(ErrNotMounted, err)
 	}
-	rec := &devRecorder{Ops: ops}
-	dir, err := statefile.OpenRootWith(rec, "DATA", m.Folder, m.Rule)
+	defer func() { _ = root.Close() }()
+	point, err := root.Sub(m.Point, m.PointRule)
 	if err != nil {
 		return nil, errors.Join(ErrNotMounted, err)
 	}
-	if rec.dev == parentDev {
+	defer func() { _ = point.Close() }()
+	dir, err := point.Sub(m.Folder, m.Rule)
+	if err != nil {
+		return nil, errors.Join(ErrNotMounted, err)
+	}
+	if len(rec.devs) != 3 || rec.devs[2] == rec.devs[0] || m.FSType != 0 && rec.fsType != m.FSType {
 		_ = dir.Close()
 		return nil, ErrNotMounted
 	}
 	return dir, nil
 }
 
-// folderDevice is the device of a checked folder.
-func folderDevice(ops statefile.Ops, label, path string, rule statefile.DirRule) (uint64, error) {
-	rec := &devRecorder{Ops: ops}
-	dir, err := statefile.OpenRootWith(rec, label, path, rule)
-	if err != nil {
+// fstatfsType is the file system type of a descriptor.
+func fstatfsType(fd int) (int64, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Fstatfs(fd, &st); err != nil {
 		return 0, err
 	}
-	_ = dir.Close()
-	return rec.dev, nil
+	return int64(st.Type), nil
 }
 
-// devRecorder keeps the device of the first fstat: the folder's own, in OpenRootWith.
+// devRecorder keeps the device of every folder fstat (parent, mount point, folder) and the file
+// system type of the last one.
 type devRecorder struct {
 	statefile.Ops
-	dev  uint64
-	seen bool
+	statfs func(fd int) (int64, error)
+	devs   []uint64
+	fsType int64
 }
 
 func (d *devRecorder) Fstat(fd int, st *syscall.Stat_t) error {
 	err := d.Ops.Fstat(fd, st)
-	if err == nil && !d.seen {
-		d.dev, d.seen = uint64(st.Dev), true // #nosec G115 -- Dev is a device number on every arch
+	if err != nil {
+		return err
 	}
-	return err
+	d.devs = append(d.devs, uint64(st.Dev)) // #nosec G115 -- Dev is a device number on every arch
+	if t, serr := d.statfs(fd); serr == nil {
+		d.fsType = t
+	} else {
+		d.fsType = 0
+	}
+	return nil
 }

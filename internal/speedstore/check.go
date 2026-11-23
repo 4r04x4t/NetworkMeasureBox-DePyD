@@ -147,6 +147,9 @@ func (r *Row) checkRest() error {
 	if r.Status == "ok" && r.ReasonCode != nil {
 		return fmt.Errorf("%w: an ok row has no reason_code", ErrBadRow)
 	}
+	if r.Status != "ok" && r.ReasonCode == nil {
+		return fmt.Errorf("%w: a %s row needs a reason_code", ErrBadRow, r.Status)
+	}
 	if r.Status != "ok" && r.measured() {
 		return fmt.Errorf("%w: a %s row carries no measured value", ErrBadRow, r.Status)
 	}

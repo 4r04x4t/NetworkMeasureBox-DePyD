@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"strings"
 	"testing"
 )
 
@@ -143,5 +144,18 @@ func TestResolverLookup(t *testing.T) {
 	case name := <-seen:
 		t.Fatalf("a literal was asked: %q", name)
 	default:
+	}
+}
+
+// SPD1-R11 (round 2, F9c): a dial that fails names the server it was meant for.
+func TestResolverNamesItsServer(t *testing.T) {
+	ap := netip.MustParseAddrPort("192.0.2.53:53")
+	res, err := NewResolver(Dialer{Link: "bad link"}, []netip.AddrPort{ap})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = res.dial(t.Context(), "udp", "ignored")
+	if err == nil || !strings.Contains(err.Error(), "192.0.2.53:53") {
+		t.Fatalf("%v", err)
 	}
 }

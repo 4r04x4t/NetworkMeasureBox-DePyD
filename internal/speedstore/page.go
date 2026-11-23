@@ -34,20 +34,22 @@ type Page struct {
 }
 
 // Rows gives the rows after afterID from the stick while it is mounted (it holds more), else
-// from the run folder.
+// from memory. A limit outside 1..MaxPageRows is MaxPageRows.
 func (s *Store) Rows(afterID int64, limit int) (Page, error) {
 	if limit <= 0 || limit > MaxPageRows {
 		limit = MaxPageRows
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, place := s.ram, PlaceRAM
+	afterID = max(afterID, 0)
+	place := PlaceMemory
+	rows, more := s.mem.page(afterID, limit)
 	if s.usb != nil {
-		r, place = s.usb, PlaceUSB
-	}
-	rows, more, err := r.rows(max(afterID, 0), limit)
-	if err != nil {
-		return Page{}, err
+		place = PlaceUSB
+		var err error
+		if rows, more, err = s.usb.rows(afterID, limit); err != nil {
+			return Page{}, err
+		}
 	}
 	rows, cut := fitBytes(rows)
 	return Page{Store: place, Rows: rows, More: more || cut, Usage: s.usage}, nil
@@ -90,21 +92,26 @@ func (s *Store) Verb(callers ipc.Callers) ipc.Verb {
 
 // Facts are what the status record shows of the store (codes and flags only).
 type Facts struct {
-	ResultsStore     string
-	UsageStore       string
+	ResultsStore string
+	UsageStore   string
+	// UsageResetAtBoot: the counters are in memory only (no stick), so a boot or a restart of
+	// nmbd starts them at 0 (the owner's rule: never on flash).
 	UsageResetAtBoot bool
-	BadLines         int64
-	Errors           []string
+	// ResultsLostAtRestart: the rows are in memory only (no stick).
+	ResultsLostAtRestart bool
+	BadLines             int64
+	Errors               []string
 }
 
 // Facts reports where the rows and the counters are and what failed.
 func (s *Store) Facts() Facts {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	f := Facts{ResultsStore: PlaceRAM, UsageStore: s.usageAt, UsageResetAtBoot: s.usageAt == PlaceRAM, BadLines: s.ram.bad}
+	f := Facts{ResultsStore: PlaceMemory, UsageStore: s.usageAt, UsageResetAtBoot: s.usageAt == PlaceMemory,
+		ResultsLostAtRestart: s.usb == nil}
 	if s.usb != nil {
 		f.ResultsStore = PlaceUSB
-		f.BadLines += s.usb.bad
+		f.BadLines = s.usb.bad
 	}
 	for code := range s.errs {
 		f.Errors = append(f.Errors, code)

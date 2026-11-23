@@ -7,34 +7,29 @@ import (
 	"sync"
 
 	"nmb/internal/clock"
+	"nmb/internal/netx"
 	"nmb/internal/statefile"
 )
 
 // Where the rows and the counters are (status codes).
 const (
-	PlaceRAM = "ram"
-	PlaceUSB = "usb"
+	PlaceMemory = "memory" // in nmbd's memory only: lost when it stops (no file in the run tmpfs, F2)
+	PlaceUSB    = "usb"    // on the mounted data stick
 )
 
 // Error codes the store reports (status codes; never a path or a system text).
 const (
-	CodeStickWrite     = "stick_write_failed"
-	CodeStickUsage     = "stick_usage_unreadable"
-	CodeRunWrite       = "results_write_failed"
-	usageName          = "usage.json"
-	usageMaxBytes      = 4 << 10
-	defaultPeriodKind  = "month"
-	defaultResetDay    = 1
-	errAppendNoStorage = "speedstore: the row was written nowhere"
+	CodeStickWrite    = "stick_write_failed"
+	CodeStickUsage    = "stick_usage_unreadable"
+	usageName         = "usage.json"
+	usageMaxBytes     = 4 << 10
+	defaultPeriodKind = "month"
+	defaultResetDay   = 1
 )
 
 // Options is everything a Store uses.
 type Options struct {
 	Clock clock.Clock
-	// Run is the daemon's run folder (checked and locked by the daemon); RunRule the rule of
-	// its files (owner, group, mode; MaxBytes is set per file here).
-	Run     *statefile.Dir
-	RunRule statefile.FileRule
 	// Stick opens the stick's folder (Mount.Open) or says ErrNotMounted; nil: no stick ever.
 	Stick     func() (*statefile.Dir, error)
 	StickRule statefile.FileRule
@@ -46,33 +41,24 @@ type Options struct {
 type Store struct {
 	mu      sync.Mutex
 	o       Options
-	ram     *ring
+	mem     *memRing
 	usb     *ring
 	usbDir  *statefile.Dir
+	nextID  int64 // the id of the next row: only ever grows (F1)
 	usage   Usage
 	usageAt string
 	errs    map[string]bool
 }
 
-// Open opens the run folder's ring, the counters of this boot, and the stick when it is mounted.
+// Open makes the store and opens the stick when it is mounted. It writes no file anywhere but
+// on the stick.
 func Open(o Options) (*Store, error) {
-	if o.Clock == nil || o.Run == nil {
+	if o.Clock == nil {
 		return nil, errors.New("speedstore: missing dependency")
 	}
-	ram, err := openRing(o.Run, o.RunRule, RAMGeometry())
-	if err != nil {
-		return nil, fmt.Errorf("speedstore: run folder ring: %w", err)
-	}
-	s := &Store{o: o, ram: ram, usageAt: PlaceRAM, errs: map[string]bool{}}
-	s.usage, _ = readUsage(o.Run, s.ruleRun(usageMaxBytes))
+	s := &Store{o: o, mem: newMemRing(memBytes), nextID: 1, usageAt: PlaceMemory, errs: map[string]bool{}}
 	s.Check()
 	return s, nil
-}
-
-func (s *Store) ruleRun(n int64) statefile.FileRule {
-	r := s.o.RunRule
-	r.MaxBytes = n
-	return r
 }
 
 func (s *Store) ruleStick(n int64) statefile.FileRule {
@@ -88,40 +74,39 @@ func (s *Store) period() Period {
 	return s.o.Period()
 }
 
-// Append checks the row, gives it the next id and appends it to the run folder's ring and, when
-// mounted, to the stick's. It returns the id.
+// Append checks the row, gives it the next id, keeps it in memory and, while the stick is
+// mounted (looked at again just before), appends it to the stick's ring. It returns the id.
 func (s *Store) Append(row Row) (int64, error) {
 	if err := row.Prepare(); err != nil {
 		return 0, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	row.ID = s.nextID()
+	row.ID = s.nextID
 	line, err := encodeLine(row)
 	if err != nil {
 		return 0, err
 	}
-	ramErr := s.ram.add(row.ID, line)
-	s.setErr(CodeRunWrite, ramErr != nil)
-	usbOK := false
-	if s.usb != nil {
-		usbOK = s.usb.add(row.ID, line) == nil
-		if !usbOK {
-			s.detach()
+	s.nextID++
+	s.mem.add(row, len(line))
+	if s.usb != nil && s.stickHere() {
+		if s.usb.add(row.ID, line) != nil {
+			s.detach(true)
 		}
-	}
-	if ramErr != nil && !usbOK {
-		return 0, fmt.Errorf("%s: %w", errAppendNoStorage, ramErr)
 	}
 	return row.ID, nil
 }
 
-func (s *Store) nextID() int64 {
-	last := s.ram.lastID()
-	if s.usb != nil {
-		last = max(last, s.usb.lastID())
+// stickHere looks at the mount once more (D7: before each write to the stick); a stick that is
+// gone is forgotten.
+func (s *Store) stickHere() bool {
+	dir, err := s.o.Stick()
+	if err != nil {
+		s.detach(false)
+		return false
 	}
-	return last + 1
+	_ = dir.Close()
+	return true
 }
 
 // encodeLine is the row's JSON line, at most maxLineBytes with its newline.
@@ -137,17 +122,10 @@ func encodeLine(row Row) ([]byte, error) {
 	return b, nil
 }
 
-func (s *Store) setErr(code string, on bool) {
-	if on {
-		s.errs[code] = true
-		return
-	}
-	delete(s.errs, code)
-}
-
-// detach forgets the stick after a failed write (removed, read-only, full): the run folder goes
-// on alone until Check finds it again. The counters move to the run folder from the next add.
-func (s *Store) detach() {
+// detach forgets the stick (gone, or a write failed: read-only, full). Memory goes on alone until
+// Check finds it again; the counters start afresh in memory (the stick keeps what it has, and
+// what memory counts meanwhile is added to it when it is back).
+func (s *Store) detach(failed bool) {
 	if s.usb != nil {
 		s.usb.close()
 	}
@@ -155,31 +133,37 @@ func (s *Store) detach() {
 		_ = s.usbDir.Close()
 	}
 	s.usb, s.usbDir = nil, nil
-	s.errs[CodeStickWrite] = true
+	if failed {
+		s.errs[CodeStickWrite] = true
+	}
 	if s.usageAt == PlaceUSB {
-		s.usage, s.usageAt = Usage{}, PlaceRAM
+		s.usage, s.usageAt = Usage{}, PlaceMemory
 	}
 }
 
-// AddUsage counts bytes a speed test moved over link, and writes the counters where they live.
+// AddUsage counts bytes a speed test moved over link (an interface name), and writes the
+// counters to the stick when they live there.
 func (s *Store) AddUsage(link string, bytes int64) error {
-	if bytes < 0 || link == "" {
+	if bytes < 0 || !netx.ValidLink(link) {
 		return errors.New("speedstore: bad usage")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.o.Clock.Wall()
-	s.usage.add(link, bytes, now, s.period())
-	if s.usageAt == PlaceUSB {
-		if writeUsage(s.usbDir, s.ruleStick(usageMaxBytes), s.usage) == nil {
+	if s.usageAt == PlaceUSB && s.stickHere() {
+		s.usage.add(link, bytes, now, s.period())
+		err := writeUsage(s.usbDir, s.ruleStick(usageMaxBytes), s.usage)
+		if err == nil {
 			return nil
 		}
-		// The stick keeps what it had; this add goes to the run folder, and is added to the
-		// stick's file when it is back (Check).
-		s.detach()
+		// The stick keeps what it had; this add stays in memory and is added to the stick's
+		// file when it is back (Check).
+		s.detach(true)
 		s.usage.add(link, bytes, now, s.period())
+		return err
 	}
-	return writeUsage(s.o.Run, s.ruleRun(usageMaxBytes), s.usage)
+	s.usage.add(link, bytes, now, s.period())
+	return nil
 }
 
 func readUsage(dir *statefile.Dir, rule statefile.FileRule) (Usage, error) {
@@ -205,11 +189,10 @@ func writeUsage(dir *statefile.Dir, rule statefile.FileRule, u Usage) error {
 	return dir.WriteAtomic(usageName, append(b, '\n'), rule)
 }
 
-// Close closes the rings and the stick's folder (the run folder is the daemon's).
+// Close closes the stick's ring and folder.
 func (s *Store) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.ram.close()
 	if s.usb != nil {
 		s.usb.close()
 	}

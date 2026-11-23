@@ -77,7 +77,9 @@ func TestPrepare(t *testing.T) {
 		"version":       func(r *Row) { r.NMBVersion = str(strings.Repeat("1", 41)) },
 		"box_mode":      func(r *Row) { r.BoxMode = str("auto") },
 		"ok reason":     func(r *Row) { r.ReasonCode = str("busy") },
-		"skip measured": func(r *Row) { r.Status = "skipped_busy" },
+		"skip measured": func(r *Row) { r.Status, r.ReasonCode = "skipped_busy", str("busy") },
+		"skip no code":  func(r *Row) { r.Status, r.DownBps, r.UpBps = "skipped_busy", nil, nil },
+		"error no code": func(r *Row) { r.Status, r.DownBps, r.UpBps = "error", nil, nil },
 		"server_name":   func(r *Row) { r.ServerName = str("a\x07b") },
 		"grade":         func(r *Row) { r.BufferbloatGrade = str("E") },
 	}
@@ -87,6 +89,10 @@ func TestPrepare(t *testing.T) {
 		if err := r.Prepare(); !errors.Is(err, ErrBadRow) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	skipped := Row{TS: 1, Trigger: "schedule", Status: "skipped_busy", Engine: "iperf3", ReasonCode: str("busy")}
+	if err := skipped.Prepare(); err != nil {
+		t.Fatalf("a skipped row with its reason: %v", err)
 	}
 	good := okRow(1)
 	good.ClientIP, good.ClientIPv6, good.RawJSON = str("203.0.113.7"), str("2001:db8::7"), str(`{"intervals":[1,2]}`)

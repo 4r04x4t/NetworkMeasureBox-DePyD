@@ -15,12 +15,13 @@ type Sources struct {
 	Route6     string // the IPv6 routing table (/proc/net/ipv6_route)
 	ClassNet   string // the folder of the links (/sys/class/net)
 	ResolvConf string // the resolver's file (/etc/resolv.conf)
+	ProcNet    string // the process's socket tables (/proc/self/net)
 }
 
 // SystemSources are the kernel's and the system's files.
 func SystemSources() Sources {
 	return Sources{Route: "/proc/net/route", Route6: "/proc/net/ipv6_route", ClassNet: "/sys/class/net",
-		ResolvConf: "/etc/resolv.conf"}
+		ResolvConf: "/etc/resolv.conf", ProcNet: "/proc/self/net"}
 }
 
 // errTooLarge marks a file over its read limit.

@@ -43,11 +43,13 @@ func at() time.Time { return time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC) }
 
 func fakeClock(t time.Time) *tclock.FakeClock { return tclock.New(t, time.UTC) }
 
-// stick is a fake stick: a folder and a switch for "mounted".
+// stick is a fake stick: a folder, a switch for "mounted", and the system calls its folder is
+// opened with (nil: the real ones).
 type stick struct {
 	path    string
 	mounted bool
 	opens   int
+	ops     statefile.Ops
 }
 
 func (s *stick) open() (*statefile.Dir, error) {
@@ -55,7 +57,11 @@ func (s *stick) open() (*statefile.Dir, error) {
 	if !s.mounted {
 		return nil, ErrNotMounted
 	}
-	return statefile.OpenRoot("DATA", s.path, statefile.DirRule{UID: me(), GID: statefile.AnyGroup, Mode: 0o750})
+	ops := s.ops
+	if ops == nil {
+		ops = statefile.SystemOps()
+	}
+	return statefile.OpenRootWith(ops, "DATA", s.path, statefile.DirRule{UID: me(), GID: statefile.AnyGroup, Mode: 0o750})
 }
 
 func newStick(t *testing.T, mounted bool) *stick {
@@ -64,9 +70,9 @@ func newStick(t *testing.T, mounted bool) *stick {
 	return &stick{path: p, mounted: mounted}
 }
 
-func openStore(t *testing.T, run *statefile.Dir, st *stick, clk *tclock.FakeClock) *Store {
+func openStore(t *testing.T, st *stick, clk *tclock.FakeClock) *Store {
 	t.Helper()
-	o := Options{Clock: clk, Run: run, RunRule: fileRule(), StickRule: fileRule()}
+	o := Options{Clock: clk, StickRule: fileRule()}
 	if st != nil {
 		o.Stick = st.open
 	}
@@ -106,30 +112,15 @@ func allRows(t *testing.T, s *Store) []Row {
 	}
 }
 
-func dirRule() statefile.DirRule {
-	return statefile.DirRule{UID: me(), GID: statefile.AnyGroup}
-}
-
 func sysOps() statefile.Ops { return statefile.SystemOps() }
 
-func fileRule2() statefile.FileRule {
-	r := fileRule()
-	r.MaxBytes = usageMaxBytes
-	return r
+// fakeStatfs answers every fstatfs with typ.
+func fakeStatfs(typ int64) func(int) (int64, error) {
+	return func(int) (int64, error) { return typ, nil }
 }
 
-// openMounted opens the stick's folder whatever the switch says (the test's own look).
-func (s *stick) openMounted(t *testing.T) (*statefile.Dir, error) {
-	t.Helper()
-	d, err := statefile.OpenRoot("DATA", s.path, statefile.DirRule{UID: me(), GID: statefile.AnyGroup, Mode: 0o750})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return d, nil
-}
-
-// otherDevice reports every second folder's fstat (the stick folder, after its parent) on
-// another device.
+// otherDevice reports the third folder's fstat (the stick folder, after the parent and the mount
+// point) on another device.
 type otherDevice struct {
 	statefile.Ops
 	n int
@@ -138,7 +129,7 @@ type otherDevice struct {
 func (o *otherDevice) Fstat(fd int, st *syscall.Stat_t) error {
 	err := o.Ops.Fstat(fd, st)
 	o.n++
-	if o.n == 2 {
+	if o.n == 3 {
 		st.Dev++
 	}
 	return err

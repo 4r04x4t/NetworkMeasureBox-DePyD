@@ -3,6 +3,8 @@ package speedstore
 import (
 	"slices"
 	"time"
+
+	"nmb/internal/netx"
 )
 
 // The usage counters (brief SPD-1 R17, D8): bytes the speed tests moved, per UTC day and per
@@ -87,15 +89,17 @@ func (u *Usage) add(link string, bytes int64, now time.Time, p Period) {
 	u.Links[i].PeriodBytes += bytes
 }
 
-// roll starts the windows that now is past.
+// roll starts the windows that now is past. Windows only move forward (round 2, F3): a wall
+// clock stepped back (NTP after a fast clock) keeps the current day and period and counts into
+// them, so nothing counted is ever lost; a change of the period's kind starts the period afresh.
 func (u *Usage) roll(now time.Time, p Period) {
-	if ds := dayStart(now).UnixMilli(); ds != u.DayStartTS {
+	if ds := dayStart(now).UnixMilli(); ds > u.DayStartTS {
 		u.DayStartTS, u.DayBytes = ds, 0
 		for i := range u.Links {
 			u.Links[i].DayBytes = 0
 		}
 	}
-	if ps := periodStart(now, p).UnixMilli(); ps != u.PeriodStartTS || u.Period != p.Kind {
+	if ps := periodStart(now, p).UnixMilli(); ps > u.PeriodStartTS || u.Period != p.Kind {
 		u.Period, u.PeriodStartTS, u.PeriodBytes = p.Kind, ps, 0
 		for i := range u.Links {
 			u.Links[i].PeriodBytes = 0
@@ -133,7 +137,7 @@ func (u Usage) valid() bool {
 		return false
 	}
 	for _, l := range u.Links {
-		if l.DayBytes < 0 || l.PeriodBytes < 0 || l.Link == "" {
+		if l.DayBytes < 0 || l.PeriodBytes < 0 || !netx.ValidLink(l.Link) {
 			return false
 		}
 	}

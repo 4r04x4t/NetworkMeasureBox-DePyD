@@ -19,11 +19,9 @@ type Geometry struct {
 	SlotBytes int64
 }
 
-// RAMGeometry is the first of the two rings of brief SPD-1 R14: the run folder's (2 x 6 KiB in the 64 KiB tmpfs) and the
-// stick's (64 x 16 KiB = 1 MiB; 16 KiB is procd's fsize for nmbd, a write past it ends the process).
-func RAMGeometry() Geometry { return Geometry{Slots: 2, SlotBytes: 6 << 10} }
-
-// USBGeometry is the stick's ring.
+// USBGeometry is the stick's ring (brief SPD-1 R14): 64 x 16 KiB = 1 MiB; 16 KiB is procd's fsize
+// for nmbd, a write past it ends the process. Without the stick the rows are kept in memory only
+// (memring.go; round 2, F2: no file in the run folder's 64 KiB tmpfs).
 func USBGeometry() Geometry { return Geometry{Slots: 64, SlotBytes: 16 << 10} }
 
 // maxSlots bounds a geometry (two-digit slot names).
@@ -75,7 +73,13 @@ func openRing(dir *statefile.Dir, rule statefile.FileRule, geo Geometry) (*ring,
 }
 
 // lastID is the highest id the ring holds (0: none).
-func (r *ring) lastID() int64 { return r.slots[r.active].last }
+func (r *ring) lastID() int64 {
+	var last int64
+	for _, s := range r.slots {
+		last = max(last, s.last)
+	}
+	return last
+}
 
 // readSlot gives the rows of slot i in file order; a missing file has none. A line that is not
 // a row is skipped and counted.
@@ -118,47 +122,56 @@ func decodeLine(line []byte) (Row, bool) {
 	return row, true
 }
 
-// add appends one encoded row (its line, "\n" included) with the id id, moving to the next slot
-// when the active one has no room.
+// add appends one encoded row (its line, "\n" included) with the id id. When the active slot has
+// no room the row goes into the next slot, which is emptied first; the next slot becomes the
+// active one only once the row is in it, so a failed rotation (a full stick) leaves the ring as it
+// was and the next add tries again (round 2, F1).
 func (r *ring) add(id int64, line []byte) error {
-	if r.app != nil && r.app.Size()+int64(len(line)) > r.geo.SlotBytes {
-		if err := r.rotate(); err != nil {
-			return err
-		}
-	}
 	if r.app == nil {
 		app, err := r.dir.OpenAppend(slotName(r.active), r.rule)
 		if err != nil {
 			return err
 		}
 		r.app = app
-		if app.Size()+int64(len(line)) > r.geo.SlotBytes {
-			return r.add(id, line)
-		}
+	}
+	if r.app.Size()+int64(len(line)) > r.geo.SlotBytes {
+		return r.addRotated(id, line)
 	}
 	if err := r.app.WriteLines(line); err != nil {
 		return err
 	}
-	s := &r.slots[r.active]
-	if s.first == 0 {
-		s.first = id
-	}
-	s.last = id
+	r.note(r.active, id)
 	return nil
 }
 
-// rotate closes the active slot and starts the next one empty (its old rows are dropped).
-func (r *ring) rotate() error {
-	if r.app != nil {
-		_ = r.app.Close()
-		r.app = nil
-	}
+// addRotated writes the row as the first of the next slot, and only then switches to it.
+func (r *ring) addRotated(id int64, line []byte) error {
 	next := (r.active + 1) % r.geo.Slots
 	if err := r.dir.Remove(slotName(next)); err != nil && statefile.ReasonOf(err) != statefile.ReasonMissing {
 		return err
 	}
-	r.active, r.slots[next] = next, slot{}
+	r.slots[next] = slot{} // its old rows are gone, whatever comes next
+	app, err := r.dir.OpenAppend(slotName(next), r.rule)
+	if err != nil {
+		return err
+	}
+	if err := app.WriteLines(line); err != nil {
+		_ = app.Close()
+		return err
+	}
+	_ = r.app.Close()
+	r.app, r.active = app, next
+	r.note(next, id)
 	return nil
+}
+
+// note records that slot i holds id as its newest row.
+func (r *ring) note(i int, id int64) {
+	s := &r.slots[i]
+	if s.first == 0 {
+		s.first = id
+	}
+	s.last = id
 }
 
 // rows gives the rows with an id above after, oldest first, at most limit (more: there are
@@ -197,25 +210,12 @@ func (r *ring) order() []int {
 	return idx
 }
 
-// reset removes every slot (the run folder's ring, rewritten after renumbering, store.go).
-func (r *ring) reset() error {
-	if r.app != nil {
-		_ = r.app.Close()
-		r.app = nil
-	}
-	for i := range r.slots {
-		if err := r.dir.Remove(slotName(i)); err != nil && statefile.ReasonOf(err) != statefile.ReasonMissing {
-			return err
-		}
-		r.slots[i] = slot{}
-	}
-	r.active = 0
-	return nil
-}
-
 func (r *ring) close() {
 	if r.app != nil {
 		_ = r.app.Close()
 		r.app = nil
 	}
 }
+
+// maxRows bounds one read of a whole ring (far above what 1 MiB of rows can hold).
+const maxRows = 1 << 20

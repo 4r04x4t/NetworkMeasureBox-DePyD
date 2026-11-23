@@ -81,16 +81,24 @@ func NewResolver(d Dialer, servers []netip.AddrPort) (*Resolver, error) {
 }
 
 // dial is the hook of Go's resolver: the address it names (from its own reading of resolv.conf,
-// or its loopback fallback) is ignored, the next server of the list is dialled instead.
+// or its loopback fallback) is ignored, the next server of the list is dialled instead. A failed
+// dial names the server really asked (round 2, F9c), not the one Go meant.
 func (res *Resolver) dial(ctx context.Context, network, _ string) (net.Conn, error) {
 	ap := res.servers[int(res.next.Add(1)-1)%len(res.servers)]
+	var c net.Conn
+	var err error
 	switch network {
 	case "udp", "udp4", "udp6":
-		return res.dialer.DialUDP(ctx, "udp", ap.String())
+		c, err = res.dialer.DialUDP(ctx, "udp", ap.String())
 	case "tcp", "tcp4", "tcp6":
-		return res.dialer.DialContext(ctx, "tcp", ap.String())
+		c, err = res.dialer.DialContext(ctx, "tcp", ap.String())
+	default:
+		return nil, fmt.Errorf("%w: %q", ErrBadNetwork, network)
 	}
-	return nil, fmt.Errorf("%w: %q", ErrBadNetwork, network)
+	if err != nil {
+		return nil, fmt.Errorf("netx: name server %s: %w", ap, err)
+	}
+	return c, nil
 }
 
 // Lookup gives the addresses of host: an IP literal is returned as it is, without a query;

@@ -12,8 +12,7 @@ import (
 // SPD1-R18: the verb's arguments are checked, its answer is a page of rows oldest first with
 // the counters, and its callers are the ones it was given.
 func TestVerb(t *testing.T) {
-	run, _ := folder(t, "nmbd")
-	s := openStore(t, run, nil, fakeClock(at()))
+	s := openStore(t, nil, fakeClock(at()))
 	for i := 1; i <= 3; i++ {
 		if _, err := s.Append(okRow(int64(i))); err != nil {
 			t.Fatal(err)
@@ -21,7 +20,7 @@ func TestVerb(t *testing.T) {
 	}
 	call := verbCaller(t, s)
 	p, err := call(`{"after_id":1,"limit":1}`)
-	if err != nil || len(p.Rows) != 1 || p.Rows[0].ID != 2 || !p.More || p.Store != PlaceRAM {
+	if err != nil || len(p.Rows) != 1 || p.Rows[0].ID != 2 || !p.More || p.Store != PlaceMemory {
 		t.Fatalf("page %+v %v", p, err)
 	}
 	if p, err = call(``); err != nil || len(p.Rows) != 3 || p.More {
@@ -43,9 +42,8 @@ func wantInvalid(t *testing.T, args string, err error) {
 
 // SPD1-R18: an answer stays below the IPC payload however long the rows are.
 func TestPageFitsTheFrame(t *testing.T) {
-	run, _ := folder(t, "nmbd")
 	st := newStick(t, true)
-	s := openStore(t, run, st, fakeClock(at()))
+	s := openStore(t, st, fakeClock(at()))
 	long := strings.Repeat("x", 1000)
 	for i := 1; i <= 60; i++ {
 		r := okRow(int64(i))
