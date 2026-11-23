@@ -775,3 +775,7 @@ Waiting: the rest of M, N, R, S, U, P.
   - M-01..M-05 started on 2026-11-12 on pkg/<id>, state being checked.
 - Known blocker for every HTTPS engine on the router: crypto/tls pulls crypto/rand and the drbg 32 MiB BSS (the SIGSEGV of RT-1043b2a); the image also has no ca-bundle.
 - Readiness workflow wf_7f8278b4-53f started (4 parallel analyses: TLS on the router, router capacity, missing core pieces, brief state). The build order is decided from its result.
+
+### 2026-11-23 OWNER: "So you dont forget"
+- The scope of the Python NMB (probe, speed engines, db, report, web, bot, tui, collector, netd, common) is recorded with its native package ids in my memory (python-nmb-scope).
+- Rule from now on: router and native statuses say which of these areas actually work. For the router, the measuring parts come first: M-01, M-02, M-04, M-09, then the HTTPS engines once TLS on mips is solved, then a compact result store on the USB stick and a way to read the results.
