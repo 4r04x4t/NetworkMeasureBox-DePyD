@@ -801,3 +801,16 @@ Waiting: the rest of M, N, R, S, U, P.
   - Lane C, after B: TLS enablement (the certified module, memory.sh rule, budgets), then M-06 Cloudflare (plain HTTP data path possible), M-07 Fast.com and M-08 RTR.
 - My decision: usage counters on USB when mounted; in RAM without a stick (reset at boot, flagged); never on flash.
 - Building agents now: M-01, SPD-1, M-09a.
+
+### 2026-11-23 M-09a implemented (ed5f4f1); independent check started
+- What it does:
+  - internal/speed types for M-04 to adopt;
+  - the iperf3 wire format, client and Engine: TCP down, up and both; UDP and bidir refused;
+  - RouterLimits: 4 streams, 15 s, 32 KiB buffers.
+- Loopback figures (PC CPU, not the line): amd64 about 2-4 Gbit/s, mips under qemu about 1.4-2.4 Gbit/s, never cpu_limited. Heap is about 35-45 KB per extra stream.
+- Size: +131 KB with a non-resolving dialer, +459 KB with net.Dialer (pulls the resolver; load 4.54 MB against the 4.78 MB budget, tight).
+- Open:
+  - the router seccomp needs the inet rules (SPD-1);
+  - TCP_INFO retransmits are 0 under qemu-mips (check on the device);
+  - brief tests T-17, T-18, T-20..27, T-41, T-43, T-45g, T-49 not done.
+- int/2 gate on 72a92d7: test:C (arm64 qemu) failed TestStatusCallsLeaveNoHeap at the 2-min tier deadline (flat heap, too slow under emulation at load 10). Sent back to the b6 implementer.
