@@ -193,11 +193,10 @@ func setValue(s *Settings, f field, k schema.Key, e *entry) []Issue {
 		at.Code = codeOf(err)
 		return []Issue{at}
 	}
-	var out []Issue
-	for ; dropped > 0; dropped-- {
-		out = append(out, Issue{Section: k.Section, Key: k.Key, Line: e.line, Code: CodeItemDropped})
+	if dropped > 0 {
+		return []Issue{{Section: k.Section, Key: k.Key, Line: e.line, Code: CodeItemDropped}} // one per key
 	}
-	return out
+	return nil
 }
 
 func sortedKeys[V any](m map[string]V) []string {

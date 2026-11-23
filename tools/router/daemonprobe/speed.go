@@ -38,7 +38,7 @@ const (
 func speedFor(dir string, uid uint32) routerd.SpeedDeps {
 	rule := statefile.DirRule{UID: uid, GID: statefile.AnyGroup}
 	m := speedstore.Mount{Parent: filepath.Join(dir, "mnt"), ParentRule: rule, Point: "nmb-data", PointRule: rule,
-		Folder: "nmb", Rule: rule, Ops: newOtherDevice(filepath.Join(dir, "mnt"))}
+		Folder: "nmb", Rule: rule, Ops: newOtherDevice(filepath.Join(dir, "mnt")), FSType: speedstore.FSTypeUnchecked}
 	return routerd.SpeedDeps{
 		Enabled: true,
 		Config: func() speedconf.Settings {

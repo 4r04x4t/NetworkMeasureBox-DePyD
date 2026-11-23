@@ -89,21 +89,37 @@ func (u *Usage) add(link string, bytes int64, now time.Time, p Period) {
 	u.Links[i].PeriodBytes += bytes
 }
 
-// roll starts the windows that now is past. Windows only move forward (round 2, F3): a wall
-// clock stepped back (NTP after a fast clock) keeps the current day and period and counts into
-// them, so nothing counted is ever lost; a change of the period's kind starts the period afresh.
+// maxAhead is how far a stored window may lie ahead of the clock before it is taken for a wrong
+// step forward (round 3, N2).
+const maxAhead = 24 * time.Hour
+
+// roll starts the windows that now is past. Windows only move forward (round 2, F3): a wall clock
+// stepped back (NTP after a fast clock) keeps the current day and period and counts into them, so
+// nothing counted is lost. One exception (round 3, N2): a window that starts more than a day after
+// now came from a wrong step forward (to 2030, then back); it is moved back to the window that
+// holds now, and its counts go with it (added into that window, never dropped). A change of the
+// period's kind starts the period afresh.
 func (u *Usage) roll(now time.Time, p Period) {
-	if ds := dayStart(now).UnixMilli(); ds > u.DayStartTS {
+	ahead := now.Add(maxAhead).UnixMilli()
+	ds := dayStart(now).UnixMilli()
+	switch {
+	case ds > u.DayStartTS:
 		u.DayStartTS, u.DayBytes = ds, 0
 		for i := range u.Links {
 			u.Links[i].DayBytes = 0
 		}
+	case u.DayStartTS > ahead:
+		u.DayStartTS = ds
 	}
-	if ps := periodStart(now, p).UnixMilli(); ps > u.PeriodStartTS || u.Period != p.Kind {
+	ps := periodStart(now, p).UnixMilli()
+	switch {
+	case ps > u.PeriodStartTS || u.Period != p.Kind:
 		u.Period, u.PeriodStartTS, u.PeriodBytes = p.Kind, ps, 0
 		for i := range u.Links {
 			u.Links[i].PeriodBytes = 0
 		}
+	case u.PeriodStartTS > ahead:
+		u.PeriodStartTS = ps
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/sandbox"
+	"nmb/internal/speedstore"
 	"nmb/internal/testbed/host"
 )
 
@@ -422,4 +423,20 @@ func refusalWithStalledStderr(t *testing.T, mode string) {
 		t.Fatalf("%s: the refused start took %d ms with stderr stalled; want the stderr bound (500 ms), below the stop bound (2000 ms)", mode, took)
 	}
 	t.Logf("%s: refused start with stderr stalled: exit 1 after %d ms", mode, took)
+}
+
+// SPD-1 round 3 (N1): the router's stick folder is taken only on vfat, below /mnt, as uid 372 0700;
+// no product file of cmd/nmbd names the tests' FSTypeUnchecked.
+func TestRouterMountIsVfat(t *testing.T) {
+	m := routerMount()
+	if m.FSType != speedstore.MsdosSuperMagic || m.Parent != "/mnt" || m.Point != "nmb-data" || m.Folder != "nmb" ||
+		m.Rule.UID != routerUID || m.Rule.Mode != 0o700 || m.PointRule != m.Rule || m.ParentRule.UID != 0 || m.Ops != nil || m.Statfs != nil {
+		t.Fatalf("mount %+v", m)
+	}
+	_, files := parseDir(t)
+	for name, f := range files {
+		if names := namesOfPackage(f, "speedstore"); names["FSTypeUnchecked"] > 0 {
+			t.Errorf("%s names speedstore.FSTypeUnchecked", name)
+		}
+	}
 }

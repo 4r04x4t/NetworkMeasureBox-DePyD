@@ -194,8 +194,8 @@ func parseHostPort(s string) (string, error) {
 }
 
 // parseList: items split at the row's separators, trimmed, empty items dropped, at most the
-// row's items and bytes. A bad item drops the whole value, or only itself (and dropped counts it)
-// where the row says "drop".
+// row's bytes. Where the row says "drop", a bad item and every item after the row's item limit
+// are dropped (dropped counts them); elsewhere either makes the whole value invalid.
 func parseList(s string, k schema.Key, item func(string) (string, error)) (out []string, dropped int, err error) {
 	if k.MaxLen > 0 && len(s) > k.MaxLen {
 		return nil, 0, codeLong
@@ -220,7 +220,13 @@ func parseList(s string, k schema.Key, item func(string) (string, error)) (out [
 		out = append(out, v)
 	}
 	if k.MaxItems > 0 && len(out) > k.MaxItems {
-		return nil, 0, codeItems
+		if k.UnknownItems != "drop" {
+			return nil, 0, codeItems
+		}
+		// round 3, N3 (keys.json, O-F04-149): the first MaxItems valid items are kept, the rest
+		// dropped with the invalid ones
+		dropped += len(out) - k.MaxItems
+		out = out[:k.MaxItems]
 	}
 	return out, dropped, nil
 }

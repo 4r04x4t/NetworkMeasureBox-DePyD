@@ -254,7 +254,9 @@ is a mapping of members to columns:
   "period", "period_start_ts", "period_bytes", "unsynced_bytes", "links": [{"link", "day_bytes",
   "period_bytes"}], "updated_ts"}`): the bytes the speed tests moved in the current UTC day and the current
   `[data_cap]` period, in total and per link; bytes counted while the clock was not yet set after boot go to
-  `unsynced_bytes` only; a clock stepped back keeps counting into the current day and period. It lives on the
+  `unsynced_bytes` only; a clock stepped back keeps counting into the current day and period, unless the
+  stored day or period starts more than a day ahead of the clock (a wrong step forward): then it moves back to
+  the clock's day and period and keeps its counts. It lives on the
   data stick when it is mounted. Without the stick the counters are in memory only and start at 0 after every
   boot and restart (`usage_reset_at_boot: true` in `--status`); when the stick comes, they are added to the
   stick's file. They are never written to the router's flash: the stick folder is used only when `/mnt`,

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -280,5 +281,32 @@ func TestReadCostAtTheLimit(t *testing.T) {
 	t.Logf("a %d-byte file: %d bytes allocated, %d allocations", b.Len(), alloc, after.Mallocs-before.Mallocs)
 	if s.State != StateOK || s.Iperf.Duration != 30 || alloc > 512<<10 {
 		t.Fatalf("state %s duration %d, %d bytes allocated", s.State, s.Iperf.Duration, alloc)
+	}
+}
+
+// SPD1-R7 (round 3, N3): extra_servers keeps its first 8 valid items; invalid items and those
+// after the 8th are dropped with one issue (keys.json unknown_items drop, O-F04-149).
+func TestExtraServersDropped(t *testing.T) {
+	var items []string
+	for i := 1; i <= 9; i++ {
+		items = append(items, "s"+strconv.Itoa(i)+".test")
+	}
+	items = append(items[:2], append([]string{"bad_name"}, items[2:]...)...)
+	s := Read(confDir(t, "[iperf]\nextra_servers = "+strings.Join(items, ", ")+"\n"))
+	want := []string{"s1.test", "s2.test", "s3.test", "s4.test", "s5.test", "s6.test", "s7.test", "s8.test"}
+	if !reflect.DeepEqual(s.Iperf.ExtraServers, want) {
+		t.Fatalf("extra_servers %v", s.Iperf.ExtraServers)
+	}
+	n := 0
+	for _, i := range s.Issues {
+		if i.Key == "extra_servers" {
+			n++
+			if i.Code != CodeItemDropped {
+				t.Errorf("issue %+v", i)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d issues for extra_servers: %+v", n, s.Issues)
 	}
 }

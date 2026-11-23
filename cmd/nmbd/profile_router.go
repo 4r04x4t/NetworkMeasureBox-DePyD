@@ -177,9 +177,7 @@ func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 // routerSpeed wires the settings reader and the result store (package SPD-1). Every file on the
 // stick gets the mode the vfat mount gives (umask 0077: 0700); the kernel refuses another one.
 func routerSpeed() routerd.SpeedDeps {
-	stick := statefile.DirRule{UID: routerUID, GID: routerUID, Mode: routerStickMode, Persistent: true}
-	m := speedstore.Mount{Parent: routerStickParent, ParentRule: statefile.DirRule{UID: routerRootUID, GID: statefile.AnyGroup},
-		Point: routerStickPoint, PointRule: stick, Folder: routerStickFolder, Rule: stick, FSType: speedstore.MsdosSuperMagic}
+	m := routerMount()
 	return routerd.SpeedDeps{
 		Enabled: true,
 		Config: func() speedconf.Settings {
@@ -189,6 +187,13 @@ func routerSpeed() routerd.SpeedDeps {
 		StickRule: statefile.FileRule{UID: routerUID, GID: routerUID, Mode: routerStickMode},
 		Listening: func() (int, error) { return netx.ListeningSockets(netx.SystemSources(), routerUID) },
 	}
+}
+
+// routerMount is the data stick's folder: /mnt (root's), nmb-data and nmb (uid 372, 0700), on vfat.
+func routerMount() speedstore.Mount {
+	stick := statefile.DirRule{UID: routerUID, GID: routerUID, Mode: routerStickMode, Persistent: true}
+	return speedstore.Mount{Parent: routerStickParent, ParentRule: statefile.DirRule{UID: routerRootUID, GID: statefile.AnyGroup},
+		Point: routerStickPoint, PointRule: stick, Folder: routerStickFolder, Rule: stick, FSType: speedstore.MsdosSuperMagic}
 }
 
 // startResults is --results of the router build (package SPD-1): the same three statements as

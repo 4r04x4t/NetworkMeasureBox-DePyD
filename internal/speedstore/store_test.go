@@ -211,6 +211,7 @@ func TestMountChecks(t *testing.T) {
 		"not vfat":    func(m *Mount) { m.Statfs = fakeStatfs(0xef53) },
 		"no statfs":   func(m *Mount) { m.Statfs = func(int) (int64, error) { return 0, syscall.ENOSYS } },
 		"missing":     func(m *Mount) { m.Folder = "gone" },
+		"no FSType":   func(m *Mount) { m.FSType = 0 },
 	}
 	for name, mut := range cases {
 		c := m
@@ -362,5 +363,36 @@ func wantConsecutive(t *testing.T, rows []Row, last int64) {
 		if rows[i].ID != rows[i-1].ID+1 {
 			t.Fatalf("ids not in order at %d", i)
 		}
+	}
+}
+
+// SPD1-R17 (round 3, N2): a wrong step forward (to 2030) and back (to 2026) does not freeze the
+// windows for years: they move back to the windows that hold now and keep what was counted; the
+// 40-minute step back still keeps the current day.
+func TestUsageWrongStepForward(t *testing.T) {
+	month := Period{Kind: "month", ResetDay: 1}
+	var u Usage
+	u.add("eth0", 100, at(), month)
+	future := time.Date(2030, 6, 1, 12, 0, 0, 0, time.UTC)
+	u.add("eth0", 10, future, month)
+	if u.DayBytes != 10 || u.PeriodBytes != 10 {
+		t.Fatalf("in 2030: %+v", u)
+	}
+	back := at().Add(time.Hour)
+	u.add("eth0", 1, back, month)
+	if u.DayStartTS != dayStart(back).UnixMilli() || u.PeriodStartTS != periodStart(back, month).UnixMilli() ||
+		u.DayBytes != 11 || u.PeriodBytes != 11 || u.Links[0].DayBytes != 11 {
+		t.Fatalf("back in 2026: %+v", u)
+	}
+	u.add("eth0", 1, back.Add(24*time.Hour), month)
+	if u.DayBytes != 1 || u.PeriodBytes != 12 {
+		t.Fatalf("the next day rolls again: %+v", u)
+	}
+	var v Usage
+	t0 := time.Date(2026, 11, 1, 0, 30, 0, 0, time.UTC)
+	v.add("eth0", 5, t0, month)
+	v.add("eth0", 1, t0.Add(-40*time.Minute), month)
+	if v.DayStartTS != dayStart(t0).UnixMilli() || v.PeriodBytes != 6 {
+		t.Fatalf("a 40-minute step back: %+v", v)
 	}
 }
