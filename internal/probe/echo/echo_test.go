@@ -23,13 +23,39 @@ type vectorFile struct {
 		}
 		Expect struct {
 			Error  string
-			Output *struct {
-				ID, Seq      uint16
-				Nonce        string
-				Gen, Counter uint32
-			}
+			Output *vectorReply
 		}
 		Provenance struct{ Python string }
+	}
+}
+
+// vectorReply is the expected reply of a vector.
+type vectorReply struct {
+	ID, Seq      uint16
+	Nonce        string
+	Gen, Counter uint32
+}
+
+// checkVector parses one vector's bytes and compares with its error code or reply.
+func checkVector(t *testing.T, id, hexBytes string, fam uint8, wantErr string, o *vectorReply) {
+	t.Helper()
+	b, err := hex.DecodeString(hexBytes)
+	if err != nil {
+		t.Fatalf("%s: %v", id, err)
+	}
+	got, err := Parse(b, Family(fam))
+	if o == nil {
+		if errCodes[err] != wantErr {
+			t.Errorf("%s: error %v, want %s", id, err, wantErr)
+		}
+		return
+	}
+	want := Reply{ID: o.ID, Seq: o.Seq, Token: Token{Gen: o.Gen, Counter: o.Counter}}
+	if _, err := fmt.Sscanf(o.Nonce, "%x", &want.Token.Nonce); err != nil {
+		t.Fatalf("%s: nonce %q", id, o.Nonce)
+	}
+	if err != nil || got != want {
+		t.Errorf("%s: %+v, %v; want %+v", id, got, err, want)
 	}
 }
 
@@ -49,25 +75,7 @@ func TestGoldenEchoReply(t *testing.T) {
 	verdicts := map[string]int{}
 	for _, v := range vf.Vectors {
 		verdicts[v.Provenance.Python]++
-		b, err := hex.DecodeString(v.Input.Hex)
-		if err != nil {
-			t.Fatalf("%s: %v", v.ID, err)
-		}
-		got, err := Parse(b, Family(v.Input.Family))
-		if v.Expect.Output == nil {
-			if errCodes[err] != v.Expect.Error {
-				t.Errorf("%s: error %v, want %s", v.ID, err, v.Expect.Error)
-			}
-			continue
-		}
-		o := v.Expect.Output
-		want := Reply{ID: o.ID, Seq: o.Seq, Token: Token{Gen: o.Gen, Counter: o.Counter}}
-		if _, err := fmt.Sscanf(o.Nonce, "%x", &want.Token.Nonce); err != nil {
-			t.Fatalf("%s: nonce %q", v.ID, o.Nonce)
-		}
-		if err != nil || got != want {
-			t.Errorf("%s: %+v, %v; want %+v", v.ID, got, err, want)
-		}
+		checkVector(t, v.ID, v.Input.Hex, v.Input.Family, v.Expect.Error, v.Expect.Output)
 	}
 	if verdicts["same"] == 0 || verdicts["python_wrong"] == 0 || verdicts["not_comparable"] == 0 {
 		t.Errorf("verdicts %v: the golden must hold same, python_wrong and not_comparable cases", verdicts)
@@ -103,10 +111,14 @@ func TestBuildLayoutAndRoundTrip(t *testing.T) {
 			t.Fatalf("own request parsed as a reply: %v", err)
 		}
 	}
-	if _, err := Build(make([]byte, MsgLen-1), V4, 1, tok, 0); !errors.Is(err, ErrShort) {
+}
+
+// Build and Parse refuse a short buffer and an unknown family.
+func TestBuildAndParseRefuse(t *testing.T) {
+	if _, err := Build(make([]byte, MsgLen-1), V4, 1, Token{}, 0); !errors.Is(err, ErrShort) {
 		t.Fatalf("short buffer: %v", err)
 	}
-	if _, err := Build(make([]byte, MsgLen), Family(5), 1, tok, 0); !errors.Is(err, ErrFamily) {
+	if _, err := Build(make([]byte, MsgLen), Family(5), 1, Token{}, 0); !errors.Is(err, ErrFamily) {
 		t.Fatalf("bad family: %v", err)
 	}
 	if _, err := Parse(make([]byte, MsgLen), Family(0)); !errors.Is(err, ErrFamily) {

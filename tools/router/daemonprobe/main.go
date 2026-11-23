@@ -118,10 +118,10 @@ func modes(m ...bool) int {
 	return n
 }
 
-// The --probe run: longer than one tick of the daemon (5 s), so that its probe_socket_open line
-// is written, with requests every 200 ms.
+// The --probe run: longer than one tick of the daemon (5 s) after its start (about 1 s under
+// qemu-user), so that its probe_socket_open line is written, with requests every 200 ms.
 const (
-	probeRun      = 6 * time.Second
+	probeRun      = 8 * time.Second
 	probeInterval = 200 * time.Millisecond
 	probeRcvBuf   = 16 << 10
 	probeQueue    = 16

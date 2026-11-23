@@ -99,13 +99,29 @@ func (r *Responder) Send(b []byte, dst netip.Addr) error {
 		return nil
 	}
 	reply := r.reply(b, dst, beh)
-	due := r.clk.Mono().Add(beh.Delay)
+	due := r.clk.Mono().Add(beh.Delay - r.lag(b))
 	for i := 0; i <= beh.Duplicate; i++ {
 		r.queue = append(r.queue, scheduled{due: due, n: r.order, p: reply, wall: !beh.NoKernelStamp})
 		r.order++
 		due = due.Add(beh.Delay)
 	}
 	return nil
+}
+
+// lag is how long ago the request says it was sent (its payload's send wall time, brief M-01
+// 3.4.2): a sender that read the clock, was held up while the test moved the clock, and sent
+// later gets its reply Delay after the time it read, as on a real link. 0 for a request without
+// that time or one stamped in the future.
+func (r *Responder) lag(b []byte) time.Duration {
+	if len(b) < echo.HeaderLen+24 {
+		return 0
+	}
+	sent := int64(binary.BigEndian.Uint64(b[echo.HeaderLen+16:])) // #nosec G115 -- the bit pattern of the stamp
+	d := time.Duration(r.clk.Wall().UnixNano() - sent)
+	if sent == 0 || d < 0 {
+		return 0
+	}
+	return d
 }
 
 // asReply is b as the kernel would deliver its reply: type reply, identifier set.

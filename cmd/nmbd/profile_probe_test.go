@@ -32,6 +32,10 @@ func TestRouterProbeDefaults(t *testing.T) {
 	if !ok || k.Default != routerProbeTargets {
 		t.Fatalf("keys.json default %q, router %q", k.Default, routerProbeTargets)
 	}
+}
+
+// The probe's configuration of the router profile (see TestRouterProbeDefaults).
+func TestRouterProbeConfig(t *testing.T) {
 	p := routerProbe()
 	if p == nil || len(p.Targets) != strings.Count(routerProbeTargets, ",")+1 || p.Interval != 500*time.Millisecond || p.AllowLoopback {
 		t.Fatalf("probe %+v", p)

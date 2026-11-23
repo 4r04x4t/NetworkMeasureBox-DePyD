@@ -20,14 +20,16 @@ const (
 )
 
 // unsendableErrnos are the "lost (unsendable)" row of brief 3.5.
-var unsendableErrnos = []syscall.Errno{syscall.ENETUNREACH, syscall.EHOSTUNREACH, syscall.ENETDOWN, syscall.EHOSTDOWN,
-	syscall.ENODEV, syscall.EADDRNOTAVAIL}
+func unsendableErrnos() []syscall.Errno {
+	return []syscall.Errno{syscall.ENETUNREACH, syscall.EHOSTUNREACH, syscall.ENETDOWN, syscall.EHOSTDOWN,
+		syscall.ENODEV, syscall.EADDRNOTAVAIL}
+}
 
 func classify(err error) sendOutcome {
 	if err == nil {
 		return sentOK
 	}
-	for _, e := range unsendableErrnos {
+	for _, e := range unsendableErrnos() {
 		if errors.Is(err, e) {
 			return unsendable
 		}
@@ -51,12 +53,14 @@ func (e *Engine) sendOne(i int) {
 		return
 	}
 	seq, ctr := e.seq, e.counter
-	msg, err := echo.Build(e.buf[:], t.fam, seq, echo.Token{Nonce: e.nonce, Gen: f.gen, Counter: ctr}, 0)
+	// the clock is read right before the send; building the 64 bytes in between takes well
+	// under a microsecond (the payload carries the send wall time for diagnosis, brief 3.4.2)
+	txMono, txWall := e.clk.Mono(), e.clk.Wall()
+	msg, err := echo.Build(e.buf[:], t.fam, seq, echo.Token{Nonce: e.nonce, Gen: f.gen, Counter: ctr}, txWall.UnixNano())
 	if err != nil {
 		e.stats.addTarget(i, &e.stats.notMeasured)
 		return
 	}
-	txMono, txWall := e.clk.Mono(), e.clk.Wall()
 	sendErr := f.conn.Send(msg, t.addr)
 	out := classify(sendErr)
 	if out == notMeasured {

@@ -381,41 +381,52 @@ func TestMipsDup3Rule(t *testing.T) {
 // network sockets, only the ICMP echo socket (AF_INET, SOCK_DGRAM with SOCK_NONBLOCK and
 // SOCK_CLOEXEC allowed beside it, IPPROTO_ICMP); a raw ICMP socket, UDP, TCP, IPv6, packet
 // and netlink sockets stay refused. setsockopt allows SOL_SOCKET with SO_TIMESTAMPNS_NEW,
-// SO_TIMESTAMPNS_OLD and SO_RCVBUF and nothing else. The constants are pinned against the kernel
-// table and golang.org/x/sys/unix.
+// SO_TIMESTAMPNS_OLD and SO_RCVBUF and nothing else (TestMipsEchoSockoptRule). The constants
+// are pinned against the kernel table and golang.org/x/sys/unix.
 func TestMipsEchoSocketRules(t *testing.T) {
-	const nrSocket, nrSetsockopt = 4183, 4181
-	tbl := sysnumTable(t)
-	if tbl["socket"] != nrSocket || tbl["setsockopt"] != nrSetsockopt || syscall.SYS_SETSOCKOPT != nrSetsockopt {
-		t.Fatalf("socket %d, setsockopt %d in the table", tbl["socket"], tbl["setsockopt"])
+	const nrSocket = 4183
+	if tbl := sysnumTable(t); tbl["socket"] != nrSocket {
+		t.Fatalf("socket %d in the table", tbl["socket"])
 	}
 	if soTimestampnsNew != unix.SO_TIMESTAMPNS_NEW || soTimestampnsOld != unix.SO_TIMESTAMPNS_OLD ||
 		syscall.SO_RCVBUF != unix.SO_RCVBUF || syscall.SOL_SOCKET != 0xffff || syscall.SOCK_DGRAM != 1 ||
 		syscall.SOCK_NONBLOCK != 0x80 || syscall.SOCK_CLOEXEC != 0x80000 || ipprotoICMP != 1 {
 		t.Fatal("a constant of the rules is not the mips value")
 	}
-	prog := mustBuild(t, filterSpec())
-	ask := func(nr uint32, a0, a1, a2 uint64) uint32 {
-		ones := ^uint64(0)
-		return run(t, prog, call{arch: auditArch, nr: nr, args: [seccompArgs]uint64{a0, a1, a2, ones, ones, ones}})
-	}
+	ask := asker(t)
 	const inet, dgram, stream, raw, flags = syscall.AF_INET, syscall.SOCK_DGRAM, syscall.SOCK_STREAM, syscall.SOCK_RAW,
 		syscall.SOCK_NONBLOCK | syscall.SOCK_CLOEXEC
 	allowed := [][3]uint64{{inet, dgram, 1}, {inet, dgram | flags, 1}, {inet, dgram | syscall.SOCK_CLOEXEC, 1},
 		{syscall.AF_UNIX, stream | flags, 0}, {syscall.AF_UNIX, ^uint64(0), ^uint64(0)}}
-	for _, a := range allowed {
-		if got := ask(nrSocket, a[0], a[1], a[2]); got != seccompRetAllow {
-			t.Errorf("socket(%#x, %#x, %#x): %#x, want allow", a[0], a[1], a[2], got)
-		}
-	}
 	refused := [][3]uint64{{inet, raw, 1}, {inet, raw | flags, 1}, {inet, dgram, 0}, {inet, dgram, 17}, {inet, stream, 6},
-		{inet, dgram, 255}, {inet, dgram | 0x40, 1}, {inet, dgram, 1 << 32 >> 31}, {syscall.AF_INET6, dgram, 58},
+		{inet, dgram, 255}, {inet, dgram | 0x40, 1}, {inet, dgram, 2}, {syscall.AF_INET6, dgram, 58},
 		{syscall.AF_PACKET, dgram, 0}, {syscall.AF_NETLINK, dgram, 0}, {inet, ^uint64(0), 1}, {inet | 1<<8, dgram, 1}}
-	for _, a := range refused {
-		if got := ask(nrSocket, a[0], a[1], a[2]); got != retEPERM {
-			t.Errorf("socket(%#x, %#x, %#x): %#x, want EPERM", a[0], a[1], a[2], got)
+	for want, cases := range map[uint32][][3]uint64{seccompRetAllow: allowed, retEPERM: refused} {
+		for _, a := range cases {
+			if got := ask(nrSocket, a[0], a[1], a[2]); got != want {
+				t.Errorf("socket(%#x, %#x, %#x): %#x, want %#x", a[0], a[1], a[2], got, want)
+			}
 		}
 	}
+}
+
+// asker asks the router's generated program about a call with three arguments, the others all
+// ones.
+func asker(t *testing.T) func(nr uint32, a0, a1, a2 uint64) uint32 {
+	prog := mustBuild(t, filterSpec())
+	return func(nr uint32, a0, a1, a2 uint64) uint32 {
+		ones := ^uint64(0)
+		return run(t, prog, call{arch: auditArch, nr: nr, args: [seccompArgs]uint64{a0, a1, a2, ones, ones, ones}})
+	}
+}
+
+// M-01: setsockopt in three forms only (see TestMipsEchoSocketRules).
+func TestMipsEchoSockoptRule(t *testing.T) {
+	const nrSetsockopt = 4181
+	if tbl := sysnumTable(t); tbl["setsockopt"] != nrSetsockopt || syscall.SYS_SETSOCKOPT != nrSetsockopt {
+		t.Fatalf("setsockopt %d in the table", tbl["setsockopt"])
+	}
+	ask := asker(t)
 	for _, opt := range []uint64{soTimestampnsNew, soTimestampnsOld, syscall.SO_RCVBUF} {
 		if got := ask(nrSetsockopt, 3, syscall.SOL_SOCKET, opt); got != seccompRetAllow {
 			t.Errorf("setsockopt(SOL_SOCKET, %#x): %#x, want allow", opt, got)

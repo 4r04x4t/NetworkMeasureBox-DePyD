@@ -195,9 +195,13 @@ func TestFixedRateAndSkippedTicks(t *testing.T) {
 func TestRefusedTargetClasses(t *testing.T) {
 	b := newBed(t, []netip.Addr{targetA}, interval, always(0))
 	d := b.e.deps
-	for _, a := range []string{"0.0.0.0", "127.0.0.1", "224.0.0.1", "255.255.255.255", "169.254.1.1", "::", "::1", "ff02::1",
-		"fe80::1", "::ffff:127.0.0.1"} {
-		if _, err := New(Config{Targets: []netip.Addr{netip.MustParseAddr(a)}, Interval: interval}, d); err == nil {
+	// built from their bytes: these are the classes, not addresses anything is sent to
+	refused := []netip.Addr{netip.IPv4Unspecified(), netip.AddrFrom4([4]byte{127, 0, 0, 1}), netip.AddrFrom4([4]byte{224, 0, 0, 1}),
+		netip.AddrFrom4([4]byte{255, 255, 255, 255}), netip.AddrFrom4([4]byte{169, 254, 1, 1}), netip.IPv6Unspecified(),
+		netip.IPv6Loopback(), netip.IPv6LinkLocalAllNodes(), netip.AddrFrom16([16]byte{0: 0xfe, 1: 0x80, 15: 1}),
+		netip.AddrFrom16([16]byte{10: 0xff, 11: 0xff, 12: 127, 15: 1})}
+	for _, a := range refused {
+		if _, err := New(Config{Targets: []netip.Addr{a}, Interval: interval}, d); err == nil {
 			t.Errorf("%s accepted", a)
 		}
 	}

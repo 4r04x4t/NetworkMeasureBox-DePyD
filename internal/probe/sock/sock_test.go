@@ -37,16 +37,7 @@ func TestEchoSocketInNode(t *testing.T) {
 		if err := s.Send(msg, lo); err != nil {
 			t.Fatalf("send: %v", err)
 		}
-		ctx := tier.RealDeadline(t, 10*time.Second)
-		select {
-		case p := <-s.Packets():
-			r, err := echo.Parse(p.Head[:min(p.N, HeadLen)], echo.V4)
-			if err != nil || r.Seq != 77 || r.Token != tok || p.From != lo || !p.KernelOK || p.Trunc || p.N != echo.MsgLen {
-				t.Fatalf("reply %+v (%v), packet %+v", r, err, p)
-			}
-		case <-ctx.Done():
-			t.Fatal("no reply from the node's loopback address")
-		}
+		waitReply(t, s, tok, lo)
 		if err := s.Send(msg, netip.MustParseAddr("203.0.113.1")); !errors.Is(err, syscall.ENETUNREACH) {
 			t.Fatalf("send without a route: %v, want ENETUNREACH", err)
 		}
@@ -73,4 +64,20 @@ func TestEchoSocketRefusedOutsideGroupRange(t *testing.T) {
 			t.Fatalf("open: %v, want ErrNotPermitted", err)
 		}
 	}, netns.NoUnprivICMP())
+}
+
+// waitReply takes the next packet of s and checks that it is the reply to sequence 77 with tok
+// from from, with a kernel timestamp.
+func waitReply(t *testing.T, s *Socket, tok echo.Token, from netip.Addr) {
+	t.Helper()
+	ctx := tier.RealDeadline(t, 10*time.Second)
+	select {
+	case p := <-s.Packets():
+		r, err := echo.Parse(p.Head[:min(p.N, HeadLen)], echo.V4)
+		if err != nil || r.Seq != 77 || r.Token != tok || p.From != from || !p.KernelOK || p.Trunc || p.N != echo.MsgLen {
+			t.Fatalf("reply %+v (%v), packet %+v", r, err, p)
+		}
+	case <-ctx.Done():
+		t.Fatal("no reply from the node's loopback address")
+	}
 }

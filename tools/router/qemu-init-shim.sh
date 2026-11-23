@@ -64,8 +64,10 @@ mount() {
 	printf 'tmpfs %s tmpfs rw,%s 0 0\n' "$1" "$shim_opts" >>"$shim_mounts"
 }
 chmod() { rec "chmod $*"; }
+# the record goes to stderr: the script reads the answer of -n with $(... 2>/dev/null), so a -n call
+# leaves no record and only the answer; every other call leaves its record line
 sysctl() {
-	rec "sysctl $*"
+	rec "sysctl $*" >&2
 	case "$1" in
 	-n) printf '%s\n' "${NMB_SHIM_PINGRANGE-$(printf '1\t0')}" ;;
 	*) [ -z "${NMB_SHIM_SYSCTL_FAIL:-}" ] || return 1 ;;

@@ -21,13 +21,13 @@ func TestOptionNumbers(t *testing.T) {
 func cmsg(level, typ int32, data []byte) []byte {
 	l := syscall.SizeofCmsghdr + len(data)
 	b := make([]byte, align(uint64(l)))
-	if cmsgLenBytes == 4 {
+	if cmsgLenBytes() == 4 {
 		binary.NativeEndian.PutUint32(b, uint32(l))
 	} else {
 		binary.NativeEndian.PutUint64(b, uint64(l))
 	}
-	binary.NativeEndian.PutUint32(b[cmsgLenBytes:], uint32(level))
-	binary.NativeEndian.PutUint32(b[cmsgLenBytes+4:], uint32(typ))
+	binary.NativeEndian.PutUint32(b[cmsgLenBytes():], uint32(level))
+	binary.NativeEndian.PutUint32(b[cmsgLenBytes()+4:], uint32(typ))
 	copy(b[syscall.SizeofCmsghdr:], data)
 	return b
 }
@@ -60,8 +60,8 @@ func TestKernelStamp(t *testing.T) {
 		ok   bool
 	}{
 		{"new", cmsg(sol, scmTimestampnsNew, ts64(1762862400, 123456789)), true},
-		{"old-32", cmsg(sol, scmTimestampnsOld, ts32(1762862400, 123456789)), cmsgLenBytes == 4},
-		{"old-64", cmsg(sol, scmTimestampnsOld, ts64(1762862400, 123456789)), cmsgLenBytes == 8},
+		{"old-32", cmsg(sol, scmTimestampnsOld, ts32(1762862400, 123456789)), cmsgLenBytes() == 4},
+		{"old-64", cmsg(sol, scmTimestampnsOld, ts64(1762862400, 123456789)), cmsgLenBytes() == 8},
 		{"behind-another", append(other, cmsg(sol, scmTimestampnsNew, ts64(1762862400, 123456789))...), true},
 		{"nsec-too-big", cmsg(sol, scmTimestampnsNew, ts64(1, 1_000_000_000)), false},
 		{"nsec-negative", cmsg(sol, scmTimestampnsOld, ts32(1, -1)), false},

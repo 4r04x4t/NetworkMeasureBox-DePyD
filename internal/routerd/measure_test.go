@@ -125,16 +125,17 @@ func (b *probeBed) deadline() <-chan struct{} {
 	return b.limit
 }
 
-// idle: the engine's reading accounts for every request the fake saw, but those whose reply is
-// still to come.
+// idle: the engine's reading accounts for every request the fake saw but those whose reply is
+// still to come. (A request timed before the test moved the clock and sent after it still gets
+// its reply after the fake's delay from its own send time: the fake reads it from the payload.)
 func (b *probeBed) idle() bool {
-	want := len(b.r.Requests())
+	reqs := len(b.r.Requests())
 	var got int
 	for _, t := range b.e.Stats().Snapshot().Targets {
 		got += int(t.Answered + t.LostTimeout)
 	}
 	_, inFlight := b.r.NextDue()
-	return got == want || inFlight && got >= want-len(b.cfg.Targets)*4
+	return got == reqs || inFlight && got >= reqs-len(b.cfg.Targets)*4
 }
 
 // Router addendum, T-M01-12 (wiring): the daemon measures: after its first full minute the RAM
@@ -150,6 +151,27 @@ func TestDaemonMeasures(t *testing.T) {
 	// started at 10:00:00.123: both minutes have their 120 requests; each is finished
 	// 1.6 s after its end
 	b.advance(2*time.Minute+5*time.Second, 10*time.Millisecond)
+	b.checkFiles()
+	b.checkStatus()
+	if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	ev := events(b.lines())
+	for _, want := range []string{"probe_start", "probe_socket_open", "probe_first_minute", "probe_store", "component_stop"} {
+		if !strings.Contains(strings.Join(ev, " "), want) {
+			t.Errorf("no %s line in %v", want, ev)
+		}
+	}
+	if !b.r.Closed() {
+		t.Error("the echo socket was not closed at the stop")
+	}
+}
+
+// checkFiles: the RAM file holds the header and the two minutes of both targets, and the stick's
+// hour file the same.
+func (b *probeBed) checkFiles() {
+	t := b.t
+	t.Helper()
 	ram := string(readFile(t, filepath.Join(b.dir, ramFileName)))
 	lines := strings.Split(strings.TrimSuffix(ram, "\n"), "\n")
 	if len(lines) != 5 || lines[0] != minute.Header {
@@ -163,6 +185,13 @@ func TestDaemonMeasures(t *testing.T) {
 	if usb != ram {
 		t.Fatalf("stick's file:\n%s\nRAM file:\n%s", usb, ram)
 	}
+}
+
+// checkStatus: the record shows the latest minute of each target, the place of the files and
+// the state ok, and the plain answer has the second target's line.
+func (b *probeBed) checkStatus() {
+	t := b.t
+	t.Helper()
 	a := b.tick()
 	d := a.details()
 	// the details are renewed every third tick: the latest minute there may be the first
@@ -173,18 +202,6 @@ func TestDaemonMeasures(t *testing.T) {
 	_, plain, _ := b.ask(false)
 	if !strings.Contains(plain, "\nprobe_2: 198.51.100.7 sent 120 lost 0 rtt_us 20000/20000/20000/20000") {
 		t.Fatalf("nmbd --status:\n%s", plain)
-	}
-	if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
-		t.Fatalf("exit %d", code)
-	}
-	ev := events(b.lines())
-	for _, want := range []string{"probe_start", "probe_socket_open", "probe_first_minute", "probe_store", "component_stop"} {
-		if !strings.Contains(strings.Join(ev, " "), want) {
-			t.Errorf("no %s line in %v", want, ev)
-		}
-	}
-	if !b.r.Closed() {
-		t.Error("the echo socket was not closed at the stop")
 	}
 }
 

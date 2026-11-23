@@ -66,39 +66,23 @@ trace_daemon() {
 }
 
 # trace_probe DAEMONPROBE ROOT (M-01): the daemon with its ICMP probe, pinging the loopback address
-# over the datagram ICMP socket for a few seconds, then a clean stop. The run must show the socket
-# open (so the trace holds socket, setsockopt, sendto and recvmsg); a run whose probe had no socket
-# (the PC's net.ipv4.ping_group_range without the user's group) is not the probe's path and fails.
+# over the datagram ICMP socket for a few seconds, then a clean stop. It runs in a user and
+# network namespace of its own (unshare, the caller mapped to uid 0 there) whose
+# net.ipv4.ping_group_range is set to "0 0" and whose lo is up: the gate's own environment may
+# have no datagram ICMP for the caller's group (a fresh namespace has the range off), and the
+# PC's range is never touched. The run must show the socket open, and the trace sendto, recvmsg
+# and setsockopt; a run whose probe had no socket is not the probe's path and fails.
 trace_probe() {
 	local out want
-	out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon4.log" "$1" --run-root "$2" --uid "$(id -u)" --probe)
+	# shellcheck disable=SC2016 # expanded by the inner sh
+	out=$(unshare --user --map-root-user --net sh -c 'echo "0 0" >/proc/sys/net/ipv4/ping_group_range && ip link set lo up && exec "$@"' sh \
+		qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon4.log" "$1" --run-root "$2" --uid 0 --probe)
 	for want in '"event":"probe_start"' '"event":"probe_socket_open"' '"event":"component_stop"'; do
 		grep -qF -- "$want" <<<"$out" || { printf 'daemonprobe --probe: no %s in:\n%s\n' "$want" "$out"; return 1; }
 	done
 	for want in sendto recvmsg setsockopt; do
 		grep -q "^[0-9]* $want(" -- "$OUT/seccomp-trace-daemon4.log" || { echo "daemonprobe --probe: no $want in its trace"; return 1; }
 	done
-}
-
-# trace_status DAEMONPROBE ROOT (RT-1043b2, brief RT-1043b 5.2, 6.2): the daemon serves its
-# control socket and the status client asks it, plain and as JSON, in one traced process. The
-# run must show the whole path: the socket made (0660), a known record in the state ok with
-# the boot id of this machine in it, and the clean stop. Anything less is not the status path
-# and fails, so that the trace cannot be that of a run that never served.
-trace_status() {
-	local out mode want
-	out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon3.log" "$1" --run-root "$2" --uid "$(id -u)" --status)
-	for want in '"event":"status_listen_ok"' '"event":"component_stop"' '"known":true,"record":{"format":"nmb-status/1","component":"nmbd","state":"ok"'; do
-		grep -qF -- "$want" <<<"$out" || { printf 'daemonprobe --status: no %s in:\n%s\n' "$want" "$out"; return 1; }
-	done
-	for want in 'daemon: ok' 'profile: router' 'last_restart: clean' 'starts: 3' 'unclean: 0'; do
-		grep -qxF -- "$want" <<<"$out" || { printf 'daemonprobe --status: no line "%s" in:\n%s\n' "$want" "$out"; return 1; }
-	done
-	grep -qE '"boot":"[0-9a-f]{8}","mono":[0-9]+' <<<"$out" || { echo 'daemonprobe --status: the lines carry no boot stamp'; return 1; }
-	[ -S "$2/nmbd/ctl.sock" ] || { echo 'daemonprobe --status left no control socket'; return 1; }
-	mode=$(stat -c %a -- "$2/nmbd/ctl.sock")
-	[ "$mode" = 660 ] || { echo "the control socket has mode $mode, want 660"; return 1; }
-	grep -q '"stop":"clean"' -- "$2/nmbd/run.json" || { echo 'daemonprobe --status left no clean run marker'; return 1; }
 }
 
 # seccompgen FILE-ARGS...: the tool runs on the PC, whatever the build target is.
