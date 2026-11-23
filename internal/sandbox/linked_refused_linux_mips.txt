@@ -33,3 +33,6 @@ recvfrom	syscall.recvfrom	internal/poll.(*FD).ReadFrom and its variants, kept as
 fchownat	internal/syscall/unix.Fchownat	os.Root's Chown and Lchown (os/root_unix.go). An os.Root is opened only by internal/clock's zone loader, which the router daemon never calls (it has no zone source; the clock is UTC), and nothing calls these methods on one
 fstatat64	internal/syscall/unix.Fstatat	os.Root's Stat and Lstat and internal/poll.(*FD).Fstatat behind them; no os.Root is opened (see fchownat)
 readlinkat	internal/syscall/unix.Readlinkat	os.Root's Readlink and the link-following of its path walk; no os.Root is opened (see fchownat)
+# M-01: the probe's minute files on the USB data stick are appended with statefile's Appender, which
+# links its one ftruncate (the take-back of a line the disk cut short).
+ftruncate64	syscall.Ftruncate	statefile's Appender.WriteLines after a short write, to cut a torn line off again (routerd's recorder on the USB data stick, M-01). EPERM leaves the writer broken: it refuses every later write and the recorder counts a USB write error; the next minute opens the file anew, and the torn line stays, which a reader of format 1 refuses as one line (minute.ParseLine)
