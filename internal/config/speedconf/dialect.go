@@ -1,0 +1,191 @@
+package speedconf
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+	"unicode/utf8"
+)
+
+// The dialect of F-04a 3.2 (Python's configparser with interpolation=None, made tolerant), for
+// the sections this reader takes. Lines of other sections are looked at only as far as the
+// dialect needs (a header ends a section, an indented line continues a value).
+
+// maxLineBytes: a longer line is ignored (F-04a 3.1, 3.2 point 5).
+const maxLineBytes = 64 << 10
+
+// entry is one key as the file gives it: its last value (dupkey: the last counts), the line of
+// that value and whether the value went on over more lines.
+type entry struct {
+	value     string
+	line      int
+	multiline bool
+}
+
+// document is what the dialect read of the wanted sections.
+type document struct {
+	keys   map[string]map[string]*entry // section -> lowered key -> entry
+	issues []Issue
+}
+
+// parser is the state of one read.
+type parser struct {
+	doc     *document
+	want    map[string]bool
+	section string // the current section ("" before the first header)
+	last    *entry // the option a deeper-indented line continues; nil: none, or not kept
+	cont    bool   // an option line is open (also one of a section not kept)
+	indent  int    // the indentation of that option's line
+}
+
+// errTooBig: the stream was longer than the file may be.
+var errTooBig = errors.New("speedconf: file over its limit")
+
+// parse reads the file with the dialect from r, which gives at most maxFileBytes+1 bytes,
+// keeping the keys of the sections in want. It reads line by line (round 2, F7): what it keeps is
+// the speed keys' values, whatever the file holds besides.
+func parse(r io.Reader, want map[string]bool) (*document, error) {
+	p := &parser{doc: &document{keys: map[string]map[string]*entry{}}, want: want}
+	br := bufio.NewReaderSize(r, maxLineBytes+1)
+	total, n, first := 0, 0, true
+	for {
+		chunk, err := br.ReadSlice('\n')
+		total += len(chunk)
+		if total > maxFileBytes {
+			return nil, errTooBig
+		}
+		if first {
+			chunk, first = bytes.TrimPrefix(chunk, []byte("\xef\xbb\xbf")), false
+		}
+		switch {
+		case errors.Is(err, bufio.ErrBufferFull):
+			n++
+			p.issue(p.section, "", n, CodeLineTooLong)
+			if total, err = skipLine(br, total); err != nil {
+				return p.end(err)
+			}
+			continue
+		case err != nil && !errors.Is(err, io.EOF):
+			return nil, err
+		}
+		n = p.lines(n, chunk)
+		if err != nil {
+			return p.doc, nil
+		}
+	}
+}
+
+func (p *parser) end(err error) (*document, error) {
+	if errors.Is(err, io.EOF) {
+		return p.doc, nil
+	}
+	return nil, err
+}
+
+// skipLine reads the rest of a line that is too long.
+func skipLine(br *bufio.Reader, total int) (int, error) {
+	for {
+		chunk, err := br.ReadSlice('\n')
+		total += len(chunk)
+		if total > maxFileBytes {
+			return total, errTooBig
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return total, err
+		}
+	}
+}
+
+// lines handles one chunk up to and with its LF: a CR alone ends a line too (F-04a 3.1), a CRLF
+// is one line end. It returns the number of the last line.
+func (p *parser) lines(n int, chunk []byte) int {
+	chunk = bytes.TrimSuffix(chunk, []byte("\n"))
+	chunk = bytes.TrimSuffix(chunk, []byte("\r"))
+	for {
+		n++
+		line, rest, cr := bytes.Cut(chunk, []byte("\r"))
+		p.line(n, line)
+		if !cr {
+			return n
+		}
+		chunk = rest
+	}
+}
+
+func (p *parser) issue(section, key string, line int, code string) {
+	if p.want[section] {
+		p.doc.issues = append(p.doc.issues, Issue{Section: section, Key: key, Line: line, Code: code})
+	}
+}
+
+// line handles one line of the file.
+func (p *parser) line(n int, raw []byte) {
+	switch {
+	case len(raw) > maxLineBytes:
+		p.issue(p.section, "", n, CodeLineTooLong)
+		return
+	case !utf8.Valid(raw):
+		p.issue(p.section, "", n, CodeEncoding)
+		return
+	}
+	trimmed := bytes.TrimSpace(raw)
+	indent := len(raw) - len(bytes.TrimLeft(raw, " \t"))
+	switch {
+	case len(trimmed) == 0:
+		return // a blank line is kept inside a value and dropped at its end
+	case trimmed[0] == '#' || trimmed[0] == ';':
+		return
+	case p.cont && indent > p.indent:
+		if p.last != nil {
+			p.last.value += "\n" + string(trimmed)
+			p.last.multiline = true
+		}
+		return
+	}
+	p.last, p.cont = nil, false
+	if trimmed[0] == '[' {
+		p.header(n, trimmed)
+		return
+	}
+	p.option(n, trimmed, indent)
+}
+
+// header handles "[name]" (case sensitive, as written; text after the last "]" is warned).
+func (p *parser) header(n int, trimmed []byte) {
+	end := bytes.LastIndexByte(trimmed, ']')
+	if end < 2 {
+		p.issue(p.section, "", n, CodeIgnoredLine)
+		return
+	}
+	p.section = string(trimmed[1:end])
+	if end != len(trimmed)-1 {
+		p.issue(p.section, "", n, CodeHeaderTrailingText)
+	}
+}
+
+// option handles "key = value" or "key: value": the first "=" or ":" is the delimiter.
+func (p *parser) option(n int, trimmed []byte, indent int) {
+	at := bytes.IndexAny(trimmed, "=:")
+	if at < 0 || len(bytes.TrimSpace(trimmed[:at])) == 0 {
+		p.issue(p.section, "", n, CodeIgnoredLine)
+		return
+	}
+	p.cont, p.indent = true, indent
+	if p.section == "" || !p.want[p.section] {
+		return // text before the first header, or a section not kept (its continuations too)
+	}
+	key := strings.ToLower(string(bytes.TrimSpace(trimmed[:at])))
+	sec := p.doc.keys[p.section]
+	if sec == nil {
+		sec = map[string]*entry{}
+		p.doc.keys[p.section] = sec
+	}
+	if _, dup := sec[key]; dup {
+		p.issue(p.section, key, n, CodeDuplicateKey)
+	}
+	e := &entry{value: string(bytes.TrimSpace(trimmed[at+1:])), line: n}
+	sec[key] = e
+	p.last = e
+}

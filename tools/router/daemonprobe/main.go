@@ -2,7 +2,7 @@
 // 6.2), never packaged: the workload of router:seccomp-trace for the router daemon and its
 // status client.
 //
-//	daemonprobe --run-root DIR --uid N [--once | --status | --probe]
+//	daemonprobe --run-root DIR --uid N [--once | --status [--speed DIR] | --probe]
 //
 // qemu-mips-static answers seccomp(2) with ENOSYS, so nmbd --daemon refuses to start there
 // (sandbox.Require), and that refusal is the test of the shipped binary. To trace the system
@@ -16,11 +16,13 @@
 // one ignored signal and the clean stop and then ends. With --status it runs the daemon body
 // and, against it, the status client (routerd.StatusUnfiltered: plain, then JSON) until the
 // daemon answers ok, then stops the daemon with SIGTERM: the trace then holds the socket's
-// calls of both ends. With --probe (package M-01) it runs the daemon body with its ICMP probe for
-// probeRun, pinging the loopback address (AllowLoopback: the one user of that switch) every
-// probeInterval over the real datagram ICMP socket, then stops it with SIGTERM: the trace then
-// holds the echo socket's calls (socket, setsockopt, sendto, recvmsg). The machine's own boot
-// source, clock-sync reader and memory reader are used, as nmbd uses them.
+// calls of both ends. The machine's own boot source, clock-sync reader and memory reader are
+// used, as nmbd uses them. With --status --speed DIR (SPD-1 round 2, F8) the daemon also has
+// the speed foundation on DIR, and the results client asks it after the status client (speed.go).
+// With --probe (package M-01) it runs the daemon body with its ICMP probe for probeRun, pinging
+// the loopback address (AllowLoopback: the one user of that switch) every probeInterval over the
+// real datagram ICMP socket, then stops it with SIGTERM: the trace then holds the echo socket's
+// calls (socket, setsockopt, sendto, recvmsg).
 //
 // nmbd has no such path: routerd.Run takes the proof only sandbox.Require makes, and nmbd is
 // never built with the tag nmbprobe (router:build checks the tags the binary records).
@@ -30,6 +32,7 @@ import (
 	"bytes"
 	"context"
 	"flag"
+	"fmt"
 	"io"
 	"net/netip"
 	"os"
@@ -74,7 +77,17 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, outcome.State()))
 }
 
-func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
+// options are the parsed arguments.
+type options struct {
+	root         string
+	uid          uint32
+	once, status bool
+	probe        bool
+	speedDir     string
+}
+
+// parse reads the arguments; ok false is a usage error.
+func parse(args []string, stderr io.Writer) (options, bool) {
 	fs := flag.NewFlagSet("daemonprobe", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	root := fs.String("run-root", "", "the run root (an absolute path); its folder nmbd must exist")
@@ -82,8 +95,18 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
 	once := fs.Bool("once", false, "send itself SIGHUP, SIGPIPE and SIGTERM, so the daemon stops after its start")
 	status := fs.Bool("status", false, "run the status client against the daemon, then stop the daemon")
 	probe := fs.Bool("probe", false, "run the daemon with its ICMP probe on the loopback address, then stop it")
-	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || !filepath.IsAbs(*root) || *owner >= noUID || modes(*once, *status, *probe) > 1 {
-		_, _ = io.WriteString(stderr, marker+"; usage: daemonprobe --run-root DIR --uid N [--once | --status | --probe]\n")
+	speedDir := fs.String("speed", "", "with --status: the speed foundation on this folder (conf/, mnt/nmb-data/nmb), and the results client")
+	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || !filepath.IsAbs(*root) || *owner >= noUID || modes(*once, *status, *probe) > 1 ||
+		*speedDir != "" && (!*status || !filepath.IsAbs(*speedDir)) {
+		_, _ = io.WriteString(stderr, marker+"; usage: daemonprobe --run-root DIR --uid N [--once | --status [--speed DIR] | --probe]\n")
+		return options{}, false
+	}
+	return options{root: *root, uid: uint32(*owner), once: *once, status: *status, probe: *probe, speedDir: *speedDir}, true // #nosec G115 -- below noUID, checked above
+}
+
+func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
+	o, ok := parse(args, stderr)
+	if !ok {
 		return exitUsage
 	}
 	if !hasBody {
@@ -92,20 +115,54 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
 	}
 	stop, other, release := routerd.Signals()
 	defer release()
-	if *once {
+	if o.once {
 		for _, sig := range []syscall.Signal{syscall.SIGHUP, syscall.SIGPIPE, syscall.SIGTERM} {
 			_ = syscall.Kill(syscall.Getpid(), sig)
 		}
 	}
-	deps := daemonDeps(*root, uint32(*owner), stdout, stderr, stop, other) // #nosec G115 -- below noUID, checked above
-	if *probe {
+	deps := daemonDeps(o.root, o.uid, stdout, stderr, stop, other)
+	if o.probe {
 		deps.Probe = probeConfig()
 		return withProbe(state, deps)
 	}
-	if !*status {
+	if !o.status {
 		return runBody(state, deps)
 	}
+	if o.speedDir != "" {
+		deps.Speed = speedFor(o.speedDir, o.uid)
+		if err := seed(deps.Speed); err != nil {
+			_, _ = io.WriteString(stderr, "daemonprobe: speed seed: "+err.Error()+"\n")
+			return exitNoAnswer
+		}
+	}
 	return withStatus(state, deps, stdout, stderr)
+}
+
+// daemonDeps are the daemon's dependencies on the run root, as nmbd wires them.
+func daemonDeps(root string, uid uint32, stdout, stderr io.Writer, stop, other <-chan os.Signal) routerd.Deps {
+	folder := routerd.Folder{
+		Root:     root,
+		RootRule: statefile.DirRule{UID: uid, GID: statefile.AnyGroup},
+		Name:     folderName,
+		Rule:     statefile.DirRule{UID: uid, GID: statefile.AnyGroup, Mode: folderMode},
+	}
+	return routerd.Deps{
+		Boot:        routerd.NewBootSource(),
+		Folder:      folder,
+		Stdout:      stdout,
+		Stderr:      stderr,
+		Stop:        stop,
+		Signals:     other,
+		Pid:         os.Getpid(),
+		ClockSynced: routerd.ClockSynced,
+		Profile:     "router",
+		// The caller's own uid stands for root here: the client below runs as the same user.
+		Peers:  routerd.PeerTable{uid: routerd.RootComponent},
+		Build:  debug.ReadBuildInfo,
+		Memory: routerd.ReadMemory,
+		// descriptor 2 moved onto the crash file, as nmbd does: its dup3 belongs in the trace
+		Redirect: routerd.RedirectStderr,
+	}
 }
 
 // modes counts the run modes given.
@@ -202,6 +259,11 @@ func withStatus(state sandbox.State, deps routerd.Deps, stdout, stderr io.Writer
 		client.JSON = true
 		answered = runStatus(client) == routerd.ExitOK && answered
 	}
+	if answered && deps.Speed.Enabled {
+		code, rows := askResults(deps.Folder, stdout)
+		_, _ = fmt.Fprintf(stdout, "daemonprobe: results exit %d rows %d\n", code, rows)
+		answered = code == routerd.ExitOK && rows == seedRows
+	}
 	_ = syscall.Kill(syscall.Getpid(), syscall.SIGTERM)
 	code := <-done
 	if !answered {
@@ -220,31 +282,4 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.w.Write(p)
-}
-
-// daemonDeps wires the daemon body as nmbd does, on the run root and its folder of uid.
-func daemonDeps(root string, uid uint32, stdout, stderr io.Writer, stop, other <-chan os.Signal) routerd.Deps {
-	folder := routerd.Folder{
-		Root:     root,
-		RootRule: statefile.DirRule{UID: uid, GID: statefile.AnyGroup},
-		Name:     folderName,
-		Rule:     statefile.DirRule{UID: uid, GID: statefile.AnyGroup, Mode: folderMode},
-	}
-	return routerd.Deps{
-		Boot:        routerd.NewBootSource(),
-		Folder:      folder,
-		Stdout:      stdout,
-		Stderr:      stderr,
-		Stop:        stop,
-		Signals:     other,
-		Pid:         os.Getpid(),
-		ClockSynced: routerd.ClockSynced,
-		Profile:     "router",
-		// The caller's own uid stands for root here: the client below runs as the same user.
-		Peers:  routerd.PeerTable{uid: routerd.RootComponent},
-		Build:  debug.ReadBuildInfo,
-		Memory: routerd.ReadMemory,
-		// descriptor 2 moved onto the crash file, as nmbd does: its dup3 belongs in the trace
-		Redirect: routerd.RedirectStderr,
-	}
 }

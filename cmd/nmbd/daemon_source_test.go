@@ -101,6 +101,11 @@ func TestStartDaemonIsRequireThenRun(t *testing.T) {
 	if got := bodyText(t, routerSource, "startStatus"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("func startStatus is\n  %s\nwant exactly\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
+	// SPD-1: startResults is the same three statements with routerd.Results.
+	want[2] = "return routerd.Results(proof, routerd.ResultsDeps{Folder: routerFolder(), Out: stdout, Stderr: stderr})"
+	if got := bodyText(t, routerSource, "startResults"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("func startResults is\n  %s\nwant exactly\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+	}
 }
 
 // B-R03: what cmd/nmbd names of package routerd, and where: Run once (in startDaemon), Status
@@ -121,7 +126,7 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		}
 	}
 	want := map[string]int{
-		routerSource + " Run": 1, routerSource + " Status": 1, routerSource + " RefuseStart": 2, routerSource + " Signals": 1,
+		routerSource + " Run": 1, routerSource + " Status": 1, routerSource + " RefuseStart": 3, routerSource + " Signals": 1,
 		routerSource + " Deps": 2, routerSource + " StatusDeps": 2, routerSource + " Folder": 2, routerSource + " PeerTable": 2,
 		routerSource + " NewBootSource": 2, routerSource + " ClockSynced": 1, routerSource + " ReadMemory": 1,
 		routerSource + " Component": 1, routerSource + " RootComponent": 1,
@@ -130,6 +135,8 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		// M-01: the probe's configuration handed into Deps (routerProbe), read by the body behind
 		// the proof; it holds data and two functions of the probe's own packages, no way in.
 		routerSource + " ProbeConfig": 2, routerSource + " DataPlace": 1,
+		// SPD-1: the results client (entered with the proof, as Status) and the speed foundation's wiring.
+		routerSource + " Results": 1, routerSource + " ResultsDeps": 1, routerSource + " SpeedDeps": 2,
 	}
 	if !reflect.DeepEqual(uses, want) {
 		t.Fatalf("names of package routerd in cmd/nmbd: %v, want exactly %v", uses, want)
@@ -181,10 +188,11 @@ var reviewedFiles = map[string]struct {
 	"main.go":         {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/sandbox", "os", "runtime", "runtime/debug"}},
 	"profile_full.go": {"!router", []string{"errors", "io", "nmb/internal/sandbox"}},
 	// M-01: net/netip (the router's targets), the probe's echo, engine and sock (its socket) and
-	// statefile's kernrand (its nonce: never crypto/rand)
-	"profile_router.go": {"router", []string{"fmt", "io", "net/netip", "nmb/internal/clock", "nmb/internal/probe/echo",
-		"nmb/internal/probe/engine", "nmb/internal/probe/sock", "nmb/internal/routerd", "nmb/internal/sandbox",
-		"nmb/internal/statefile", "nmb/internal/statefile/kernrand", "os", "runtime/debug", "strconv", "strings", "time"}},
+	// statefile's kernrand (its nonce: never crypto/rand); SPD-1: speedconf, netx and speedstore
+	"profile_router.go": {"router", []string{"fmt", "io", "net/netip", "nmb/internal/clock", "nmb/internal/config/speedconf",
+		"nmb/internal/netx", "nmb/internal/probe/echo", "nmb/internal/probe/engine", "nmb/internal/probe/sock",
+		"nmb/internal/routerd", "nmb/internal/sandbox", "nmb/internal/speedstore", "nmb/internal/statefile",
+		"nmb/internal/statefile/kernrand", "os", "runtime/debug", "strconv", "strings", "time"}},
 }
 
 // B-R03, second check finding 1 (plants a, b and c): the product files of cmd/nmbd are the
@@ -322,7 +330,7 @@ func TestEveryFlagIsListed(t *testing.T) {
 	}
 	sort.Strings(flags)
 	sort.Strings(other)
-	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go json", "main.go status", "main.go version"}
+	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go json", "main.go results", "main.go status", "main.go version"}
 	wantOther := []string{"main.go flag.ContinueOnError", "main.go flag.NewFlagSet"}
 	if !reflect.DeepEqual(flags, wantFlags) || !reflect.DeepEqual(other, wantOther) {
 		t.Fatalf("flags defined in cmd/nmbd: %v, uses of package flag: %v; reviewed: %v and %v", flags, other, wantFlags, wantOther)

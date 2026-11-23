@@ -37,9 +37,8 @@ store yet; the minute summaries are computed in-process and written to files ins
   `372 372`, leaves a range that holds 372, and leaves any other value alone with one line on stderr (the brief's rule
   for a package on another system; the NMB image ships this package, so the image gets `372 372` the same way).
   The sysctl is set at each service start (it is not persistent across reboots; `/etc/sysctl.d` was not used
-  because it would write the value unconditionally). The capability file still holds `CAP_NET_RAW` (A3-R03 pins it,
-  and RT-1043a3 900 uses it for `SO_BINDTODEVICE`); the seccomp filter allows no raw or packet socket, so it stays
-  unreachable. Dropping it is left to RT-1043a3's owner (open item O1).
+  because it would write the value unconditionally). Since the merge of int/2 dbcd7b9 (SPD-1) the capability file
+  holds five empty sets: the echo socket needs no capability, and the filter allows no raw or packet socket.
 - **D2 No `golang.org/x/net/icmp`.** REQ-RM-0017 and REQ-RM-1413 name it; the router build links no x/net (router
   deps are reviewed per package, and the size budget is tight) and the echo format is eight header bytes. The
   parser is written by hand, tested against F-05's golden and fuzzed. REQ-RM-1413's intent (no Python, no ping
@@ -189,7 +188,7 @@ for c in json.load(open(sys.argv[2])):   # [{"name", "hex", "raw"}]
 
 ## 5. Open
 
-- O1 `CAP_NET_RAW` in `/etc/capabilities/nmbd.json` is no longer needed by M-01 (D1); RT-1043a3's owner decides.
+- O1 closed by SPD-1 (int/2 dbcd7b9): `/etc/capabilities/nmbd.json` has five empty sets; M-01 needs none (D1).
 - O2 REQ-RM-0017/-1413 name `x/net/icmp` (D2): the gate or the owner accepts the hand-written parser.
 - O3 F-05's golden through the harness (D14).
 - O4 The rest of the brief (section 1 "Not in this round"), with T-M01-01 (netem timing pair), -06, -08, -10,

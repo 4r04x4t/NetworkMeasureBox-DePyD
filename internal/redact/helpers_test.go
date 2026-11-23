@@ -84,4 +84,35 @@ func allProfiles() []redact.Profile {
 	return []redact.Profile{redact.ProfileLog, redact.ProfileSupport, redact.ProfileLLM, redact.ProfileSelftest}
 }
 
+// longProfiles are the profiles of a long-line test: all of them, or on a slow target
+// (slowTarget) the router's profile log only.
+func longProfiles() []redact.Profile {
+	if slowTarget {
+		return []redact.Profile{redact.ProfileLog}
+	}
+	return allProfiles()
+}
+
+// stride is the step of a test's loop over cut places or lengths: every place natively, a
+// sample of them on a slow target.
+func stride(native, slow int) int {
+	if slowTarget {
+		return slow
+	}
+	return native
+}
+
+// smallChunks is the Writer's small chunk size of a long-line test: 7 bytes natively. On a slow
+// target mixedChunks: 7 and 4093 bytes in turn, so the cuts still fall inside tokens at moving
+// offsets but a 100 KB line takes 50 writes, not 14,000.
+func smallChunks() int {
+	if slowTarget {
+		return mixedChunks
+	}
+	return 7
+}
+
+// mixedChunks asks writeAll for chunks of 7 and 4093 bytes in turn.
+const mixedChunks = -2
+
 func asError(err error, target **redact.Error) bool { return errors.As(err, target) }

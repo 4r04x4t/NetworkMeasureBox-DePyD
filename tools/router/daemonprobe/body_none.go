@@ -16,3 +16,6 @@ func runBody(sandbox.State, routerd.Deps) int { return exitNoBody }
 
 // runStatus of a build without the tag nmbprobe: no client either.
 func runStatus(routerd.StatusDeps) int { return exitNoBody }
+
+// runResults of a build without the tag nmbprobe: no client either.
+func runResults(routerd.ResultsDeps) int { return exitNoBody }

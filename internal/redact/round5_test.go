@@ -27,7 +27,7 @@ func TestNoMarkerBesideTheRegionsLastMarker(t *testing.T) {
 	z := strings.Repeat("0", 61311)
 	in := "token=" + z + `my_password:"vfoe7z0f,-----BEGIN CERTIFICATE-----vjmu1orn-----END CERTIFICATE----- password: v7x5uc58email="vvruobnf ` +
 		strings.Repeat("0", 38414) + " v3o3a0cx\n"
-	for _, p := range allProfiles() {
+	for _, p := range longProfiles() {
 		s := build(t, p, r5Needles())
 		if got := longChecked(t, s, p.String(), in, true, "v7x5uc58", "v3o3a0cx"); got != "token="+mSecret+"\n" {
 			t.Errorf("%v: got %q", p, got)
@@ -108,7 +108,9 @@ func TestRegionAfterCutKeepsTheMatchesOfTheOneBefore(t *testing.T) {
 	head := `x vtomr6ap\\v1xtkdnf\\"vw4li3l3" vt43bqxsvtv9cwao"https://` + "[REDACTED_PERSONAL]" +
 		"my_password=vjt71gm6@vrgon42r.example.org/p?token=v8rbgkxf;my_password=vipv18ao?key="
 	bad := 0
-	for d := -300; d <= 300; d += 5 {
+	places := 0
+	for d := -300; d <= 300; d += stride(5, 50) {
+		places++
 		pad := strings.Repeat("a ", (61406+d-len(head))/2)
 		in := `key="v1\` + "\n" + head + pad + `secret":"` + pw7 + `,key:"v7` + strings.Repeat(" a", 11000) + " token=v8\nnext\n"
 		once := s.Scrub(nil, []byte(in))
@@ -117,10 +119,10 @@ func TestRegionAfterCutKeepsTheMatchesOfTheOneBefore(t *testing.T) {
 		}
 	}
 	if bad > 0 {
-		t.Errorf("pair after the cut: %d of 121 cut places not idempotent", bad)
+		t.Errorf("pair after the cut: %d of %d cut places not idempotent", bad, places)
 	}
 	g := strings.Repeat("ab,", 20470)
-	for d := -9; d <= 9; d += 3 {
+	for d := -9; d <= 9; d += stride(3, 9) {
 		in := `token="v5;` + g[:len(g)+d-30] + "key: v6 token=" + ecBegin + "k" + ecEnd + `"token": "v99 ` + strings.Repeat("ab,", 11000) + " v7\nnext\n"
 		longChecked(t, s, "block before the cut "+strconv.Itoa(d), in, true)
 	}

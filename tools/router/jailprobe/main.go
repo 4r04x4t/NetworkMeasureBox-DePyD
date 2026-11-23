@@ -2,12 +2,14 @@
 // packaged: a static linux/mips program that stays alive under the same procd parameters as nmbd,
 // so that the guest step system:jail has a living process to read /proc from.
 //
-//	jailprobe [--no-sandbox] [--once]
+//	jailprobe [--no-sandbox] [--once] [--net]
 //
 // Without --no-sandbox it first calls sandbox.Install(sandbox.On), exactly as nmbd's router
 // build does. It then runs a small workload (a sleep, a timer, a goroutine on a second locked
 // thread, a write to stdout) and waits for SIGTERM. With --once it sends itself SIGTERM after the
-// workload, so router:seccomp-trace can trace the same path to its end.
+// workload, so router:seccomp-trace can trace the same path to its end. With --net (package
+// SPD-1, brief SPD-1 R4, D3) the workload also makes the outbound sockets of the speed engines
+// through internal/netx on loopback, with the link pinned to lo (netprobe.go).
 package main
 
 import (
@@ -27,9 +29,10 @@ import (
 )
 
 const (
-	exitOK    = 0
-	exitUsage = 2
-	napTime   = 10 * time.Millisecond
+	exitOK      = 0
+	exitFailure = 1
+	exitUsage   = 2
+	napTime     = 10 * time.Millisecond
 )
 
 func main() {
@@ -44,6 +47,7 @@ func run(args []string, stdout, stderr io.Writer, install func(sandbox.Mode) san
 	fs.SetOutput(stderr)
 	noSandbox := fs.Bool("no-sandbox", false, "do not install the seccomp filter")
 	once := fs.Bool("once", false, "send itself SIGTERM after the workload")
+	withNet := fs.Bool("net", false, "also dial TCP and UDP on loopback through internal/netx")
 	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
 		return exitUsage
 	}
@@ -56,6 +60,13 @@ func run(args []string, stdout, stderr io.Writer, install func(sandbox.Mode) san
 	signal.Notify(stop, syscall.SIGTERM)
 	workload(clk)
 	_, _ = fmt.Fprintf(stdout, "jailprobe: sandbox %s\n", state)
+	if *withNet {
+		if err := netWorkload(context.Background(), clk); err != nil {
+			_, _ = fmt.Fprintf(stdout, "jailprobe: net failed: %v\n", err)
+			return exitFailure
+		}
+		_, _ = fmt.Fprintln(stdout, "jailprobe: net ok")
+	}
 	if *once {
 		_ = syscall.Kill(syscall.Getpid(), syscall.SIGTERM)
 	}

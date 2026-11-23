@@ -15,7 +15,9 @@ import (
 func TestLineStartNameAfterCut(t *testing.T) {
 	s := build(t, redact.ProfileLog, nil)
 	bad := 0
-	for n := 60000; n <= 140000; n += 1000 {
+	lengths := 0
+	for n := 60000; n <= 140000; n += stride(1000, 5000) {
+		lengths++
 		in := strings.Repeat("0", n) + "a@" + "example.comsecret:" + pw7 + " qv2x\n"
 		once := s.Scrub(nil, []byte(in))
 		if strings.Contains(string(once), pw7) {
@@ -29,7 +31,7 @@ func TestLineStartNameAfterCut(t *testing.T) {
 		}
 	}
 	if bad > 0 {
-		t.Errorf("%d of 81 lengths not idempotent", bad)
+		t.Errorf("%d of %d lengths not idempotent", bad, lengths)
 	}
 }
 
@@ -67,7 +69,7 @@ func TestNameRunFromLineStartAfterCut(t *testing.T) {
 		}
 	}
 	for _, in := range ins {
-		for _, p := range allProfiles() {
+		for _, p := range longProfiles() {
 			s := build(t, p, nil)
 			got := longChecked(t, s, strconv.Itoa(len(in)), in, true, pw7, "qv2x")
 			if !strings.HasSuffix(got, "secret: "+mSecret+"\n") {

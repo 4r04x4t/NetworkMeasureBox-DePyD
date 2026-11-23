@@ -22,7 +22,8 @@ const (
 )
 
 // longChecked scrubs a long input: no clear text of the list is in the first output, a second
-// pass changes nothing (when idem is set), and a Writer gives the same for chunks of 4096 and 7.
+// pass changes nothing (when idem is set), and a Writer gives the same for chunks of 4096 and 7
+// (on a slow target 7 and 4093 in turn: smallChunks).
 func longChecked(t *testing.T, s *redact.Scrubber, name, in string, idem bool, clear ...string) string {
 	t.Helper()
 	once := s.Scrub(nil, []byte(in))
@@ -34,7 +35,7 @@ func longChecked(t *testing.T, s *redact.Scrubber, name, in string, idem bool, c
 	if twice := s.Scrub(nil, once); idem && !bytes.Equal(once, twice) {
 		t.Errorf("%s: not idempotent", name)
 	}
-	for _, chunk := range []int{4096, 7} {
+	for _, chunk := range []int{4096, smallChunks()} {
 		if got := writeAll(t, s, []byte(in), chunk, nil); !bytes.Equal(got, once) {
 			t.Errorf("%s: a Writer with chunks of %d differs from Scrub", name, chunk)
 		}
@@ -121,10 +122,14 @@ func TestMaskedLineKeepsItsOpenBlock(t *testing.T) {
 func TestWriterLineStartOnLongLine(t *testing.T) {
 	const text = "Authorization: Bearer abc7.def7"
 	base := strings.Repeat("lorem ipsum dolor sit amet ", 76000/27+1)[:76000]
-	for _, p := range []redact.Profile{redact.ProfileLog, redact.ProfileLLM} {
+	profiles := []redact.Profile{redact.ProfileLog, redact.ProfileLLM}
+	if slowTarget {
+		profiles = longProfiles()
+	}
+	for _, p := range profiles {
 		s := build(t, p, fpNeedles())
 		at := segSize - 2*(redact.ScanWindow+len(fpNeedle))
-		for o := at - 24; o <= at+24; o++ {
+		for o := at - 24; o <= at+24; o += stride(1, 12) {
 			in := []byte(base[:o] + " " + text + " " + base[o:] + "\nnext " + text + " line\n")
 			want := s.Scrub(nil, in)
 			if got := writeAll(t, s, in, 4096, nil); !bytes.Equal(got, want) {

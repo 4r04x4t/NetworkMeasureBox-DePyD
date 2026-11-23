@@ -17,7 +17,7 @@
 #                 PID again STABLE_S later (RT-1043c2: a single look right after start saw PIDs of a
 #                 jail procd was respawning)
 #   system:jail   that process and each of its threads: uid/gid 372, groups 372 only, every
-#                 capability set 0x2000 (CAP_NET_RAW), NoNewPrivs 1, Seccomp as JAIL_SECCOMP, the
+#                 capability set 0 (none; SPD-1 round 2 removed CAP_NET_RAW), NoNewPrivs 1, Seccomp as JAIL_SECCOMP, the
 #                 parent's exe /sbin/ujail
 #   system:limits /proc/<pid>/limits: core 0, open files 64, file size 16384 (RT-1043b4), data 9437184 (RT-1043b3)
 #   system:rss    VmRSS of that nmbd from /proc/<pid>/status; printed as 'nmbd rss: N kB'
@@ -67,8 +67,8 @@ readonly GUEST_INIT=/etc/init.d/nmbd
 # /proc/<pid>/status rows of a jailed nmbd; Seccomp 2: nmbd's own filter (RT-1043a3-2, RT-1043b), on
 # every thread (it is installed with TSYNC).
 readonly JAIL_ROWS=$'Uid:\t372\t372\t372\t372\nGid:\t372\t372\t372\t372
-CapInh:\t0000000000002000\nCapPrm:\t0000000000002000\nCapEff:\t0000000000002000
-CapBnd:\t0000000000002000\nCapAmb:\t0000000000002000\nNoNewPrivs:\t1\nSeccomp:\t2'
+CapInh:\t0000000000000000\nCapPrm:\t0000000000000000\nCapEff:\t0000000000000000
+CapBnd:\t0000000000000000\nCapAmb:\t0000000000000000\nNoNewPrivs:\t1\nSeccomp:\t2'
 # The kernel pads the Units column with spaces (seen on the malta guest, RT-1043b3).
 readonly LIMIT_ROWS='^Max core file size +0 +0 +bytes *$
 ^Max open files +64 +64 +files *$

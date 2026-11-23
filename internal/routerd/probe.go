@@ -18,3 +18,7 @@ func RunUnfiltered(state sandbox.State, d Deps) int {
 // StatusUnfiltered runs the status client without the proof, for the same helper and the same
 // reason: the client's system calls belong in the trace too.
 func StatusUnfiltered(d StatusDeps) int { return statusBody(d) }
+
+// ResultsUnfiltered runs the results client without the proof, for the same helper (SPD-1 round
+// 2, F8: the speed foundation's calls belong in the trace too).
+func ResultsUnfiltered(d ResultsDeps) int { return resultsBody(d) }

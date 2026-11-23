@@ -3,7 +3,8 @@
 // --help and --version print the usage and the build information and do nothing else: they open
 // no file or socket and change no setting (roadmap Phase 0, "--help"). --daemon is the router
 // daemon of package RT-1043b1 and --status [--json] asks it for its status record (package
-// RT-1043b2); both are of the router build only, the full build refuses them.
+// RT-1043b2); --results prints the daemon's speed test rows (package SPD-1); all three are of the
+// router build only, the full build refuses them.
 package main
 
 import (
@@ -27,7 +28,7 @@ const (
 )
 
 // usage is the --help text. docs/cli/nmbd.md carries the same text; a test keeps them equal.
-const usage = `Usage: nmbd --help | --version | --daemon | --status [--json]
+const usage = `Usage: nmbd --help | --version | --daemon | --status [--json] | --results
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
 nothing and need no root.
@@ -47,14 +48,19 @@ Options:
                writes nothing else and refuses to run without the seccomp
                filter. It takes no other option but --json.
   --json       with --status: print the answer as one JSON object
+  --results    router build only, as root: ask the running daemon for its
+               speed test rows and print each as one JSON line, oldest
+               first. It writes nothing else, refuses to run without the
+               seccomp filter and takes no other option.
 
 Exit status: 0 for --help, --version, a daemon stopped by SIGTERM, SIGINT
-or SIGQUIT, and --status when the daemon answered with a fresh record in
-the state ok; 2 for any other use; 1 when the output cannot be written,
-the build information is missing, the daemon cannot start (no seccomp
-filter, run folder refused, another instance running), or --status found
-no daemon, a record that is not fresh, or a state other than ok; 70 after
-a panic.
+or SIGQUIT, --status when the daemon answered with a fresh record in the
+state ok, and --results when every row was printed; 2 for any other use;
+1 when the output cannot be written, the build information is missing,
+the daemon cannot start (no seccomp filter, run folder refused, another
+instance running), --status found no daemon, a record that is not fresh,
+or a state other than ok, or --results could not ask the daemon or got a
+bad answer; 70 after a panic.
 `
 
 func main() {
@@ -76,6 +82,8 @@ type system struct {
 	daemon func(state sandbox.Outcome, stdout, stderr io.Writer) int
 	// status is --status of the build's profile; it gets what install returned, too.
 	status func(state sandbox.Outcome, asJSON bool, stdout, stderr io.Writer) int
+	// results is --results of the build's profile (package SPD-1); the same.
+	results func(state sandbox.Outcome, stdout, stderr io.Writer) int
 }
 
 // machine is the real system.
@@ -90,6 +98,7 @@ func machine() system {
 		build:    debug.ReadBuildInfo,
 		daemon:   startDaemon,
 		status:   startStatus,
+		results:  startResults,
 	}
 }
 
@@ -104,7 +113,7 @@ func machine() system {
 func entry(sys system, args []string, stdout, stderr io.Writer) int {
 	state := sys.install(sandboxMode)
 	applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)
-	return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) })
+	return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(out, errOut io.Writer) int { return sys.results(state, out, errOut) })
 }
 
 // daemonFunc runs the daemon mode of the build's profile and returns the exit code.
@@ -113,30 +122,48 @@ type daemonFunc func(stdout, stderr io.Writer) int
 // statusFunc runs the status mode of the build's profile and returns the exit code.
 type statusFunc func(asJSON bool, stdout, stderr io.Writer) int
 
+// resultsFunc runs the results mode of the build's profile and returns the exit code.
+type resultsFunc func(stdout, stderr io.Writer) int
+
 // modes are the options of one invocation.
 type modes struct {
-	help, version, daemon, status, json bool
+	help, version, daemon, status, json, results bool
 }
 
 // misuse says what is wrong with the combination of options, or nil: --daemon stands alone,
-// --status takes only --json, --json needs --status, and one option must be given.
+// --status takes only --json, --json needs --status, --results stands alone, and one option
+// must be given.
 func (m modes) misuse() error {
-	other := m.help || m.version
+	n := m.count()
 	switch {
-	case m.daemon && (other || m.status || m.json):
+	case m.results && n > 1:
+		return errors.New("--results takes no other option")
+	case m.daemon && n > 1:
 		return errors.New("--daemon takes no other option")
-	case m.status && other:
+	case m.status && (m.help || m.version):
 		return errors.New("--status takes no other option but --json")
 	case m.json && !m.status:
 		return errors.New("--json needs --status")
-	case !m.daemon && !m.status && !other:
+	case n == 0:
 		return errors.New("no option given")
 	}
 	return nil
 }
 
+// count is how many of the options are given; --help and --version count as one, as both
+// print and exit.
+func (m modes) count() int {
+	n := 0
+	for _, on := range []bool{m.help || m.version, m.daemon, m.status, m.json, m.results} {
+		if on {
+			n++
+		}
+	}
+	return n
+}
+
 // run handles one invocation and returns the exit code. It only writes to stdout and stderr.
-func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc) int {
+func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc, results resultsFunc) int {
 	fs := flag.NewFlagSet("nmbd", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	help := fs.Bool("help", false, "print the usage and exit")
@@ -145,13 +172,14 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 	asDaemon := fs.Bool("daemon", false, "run as the router daemon")
 	asStatus := fs.Bool("status", false, "ask the router daemon for its status")
 	asJSON := fs.Bool("json", false, "with --status: the answer as JSON")
+	asResults := fs.Bool("results", false, "print the router daemon's speed test rows")
 	if err := fs.Parse(args); err != nil {
 		return usageError(stderr, err)
 	}
 	if fs.NArg() > 0 {
 		return usageError(stderr, fmt.Errorf("unexpected argument %q", fs.Arg(0)))
 	}
-	m := modes{help: *help || *short, version: *version, daemon: *asDaemon, status: *asStatus, json: *asJSON}
+	m := modes{help: *help || *short, version: *version, daemon: *asDaemon, status: *asStatus, json: *asJSON, results: *asResults}
 	if err := m.misuse(); err != nil {
 		return usageError(stderr, err)
 	}
@@ -160,6 +188,8 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 		return daemon(stdout, stderr)
 	case m.status:
 		return status(m.json, stdout, stderr)
+	case m.results:
+		return results(stdout, stderr)
 	case m.help:
 		return write(stdout, stderr, usage)
 	}

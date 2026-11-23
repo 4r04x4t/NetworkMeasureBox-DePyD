@@ -29,3 +29,8 @@ func startDaemon(_ sandbox.Outcome, _, stderr io.Writer) int {
 func startStatus(_ sandbox.Outcome, _ bool, _, stderr io.Writer) int {
 	return usageError(stderr, errors.New("--status is not available in this build"))
 }
+
+// startResults: no router daemon, so no rows to ask for (package SPD-1). A usage error, as --daemon.
+func startResults(_ sandbox.Outcome, _, stderr io.Writer) int {
+	return usageError(stderr, errors.New("--results is not available in this build"))
+}

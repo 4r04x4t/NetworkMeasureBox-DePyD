@@ -80,6 +80,13 @@ func (r *recSystem) system() system {
 			_, _ = io.WriteString(stderr, r.toStderr)
 			return r.code
 		},
+		results: func(state sandbox.Outcome, stdout, stderr io.Writer) int {
+			note("results")
+			r.states = append(r.states, state)
+			_, _ = io.WriteString(stdout, r.toStdout)
+			_, _ = io.WriteString(stderr, r.toStderr)
+			return r.code
+		},
 	}
 }
 
@@ -110,13 +117,13 @@ type refusalCase struct {
 	args  []string
 }
 
-// refusalCases are --daemon, --status and --status --json in every state a test of this
+// refusalCases are --daemon, --status, --status --json and --results in every state a test of this
 // package can hold and every environment of envTable.
 func refusalCases() []refusalCase {
 	var out []refusalCase
 	for _, state := range allStates() {
 		for _, env := range envTable() {
-			for _, args := range [][]string{{"--daemon"}, {"--status"}, {"--status", "--json"}} {
+			for _, args := range [][]string{{"--daemon"}, {"--status"}, {"--status", "--json"}, {"--results"}} {
 				out = append(out, refusalCase{state: state, env: env, args: args})
 			}
 		}
@@ -177,7 +184,8 @@ func TestEntryHandsTheInstalledStateToTheStatus(t *testing.T) {
 // A3-R06: the filter is asked for in every mode of the program, before anything else, and the
 // daemon and status functions are entered by --daemon and --status only.
 func TestEntryInstallsFirstInEveryMode(t *testing.T) {
-	for _, args := range [][]string{{"--help"}, {"--version"}, {"--bogus"}, {}, {"--daemon", "--help"}, {"--json"}, {"--status", "--help"}, {"--daemon", "--status"}} {
+	for _, args := range [][]string{{"--help"}, {"--version"}, {"--bogus"}, {}, {"--daemon", "--help"}, {"--json"}, {"--status", "--help"},
+		{"--daemon", "--status"}, {"--results", "--json"}, {"--results", "--status"}, {"--results", "--daemon"}} {
 		rec := &recSystem{}
 		var out, errOut bytes.Buffer
 		entry(rec.system(), args, &out, &errOut)
@@ -191,7 +199,8 @@ func TestEntryInstallsFirstInEveryMode(t *testing.T) {
 func TestMachineIsTheRealSystem(t *testing.T) {
 	sys := machine()
 	same := func(a, b any) bool { return reflect.ValueOf(a).Pointer() == reflect.ValueOf(b).Pointer() }
-	if !same(sys.install, sandbox.Install) || !same(sys.daemon, startDaemon) || !same(sys.status, startStatus) || !same(sys.getenv, os.Getenv) || !same(sys.writeOOM, writeOOM) {
+	if !same(sys.install, sandbox.Install) || !same(sys.daemon, startDaemon) || !same(sys.status, startStatus) || !same(sys.results, startResults) ||
+		!same(sys.getenv, os.Getenv) || !same(sys.writeOOM, writeOOM) {
 		t.Fatal("machine() does not hand out sandbox.Install, startDaemon, startStatus, os.Getenv and writeOOM themselves")
 	}
 	v := reflect.ValueOf(sys)
@@ -224,7 +233,7 @@ func TestMainAndEntryAreExactlyTheHandOff(t *testing.T) {
 		"entry": {
 			"state := sys.install(sandboxMode)",
 			"applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)",
-			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) })",
+			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(out, errOut io.Writer) int { return sys.results(state, out, errOut) })",
 		},
 	}
 	for name, stmts := range want {
@@ -314,7 +323,7 @@ func TestEveryUseOfTheProcessIsListed(t *testing.T) {
 }
 
 // B-R03, B-R25: what cmd/nmbd names of package sandbox: Install once (in machine), Require
-// twice (in startDaemon and in startStatus of the router profile, whose bodies
+// three times (in startDaemon, startStatus and startResults of the router profile, whose bodies
 // TestStartDaemonIsRequireThenRun holds), the type of what goes from the one to the other,
 // and the mode. It names no state and, above all, no Proof: the proof exists in this package only
 // as the value Require returned, handed straight to routerd.Run. A sandbox.Proof{} written
@@ -330,8 +339,8 @@ func TestSandboxNamesAreTheReviewedOnes(t *testing.T) {
 			return true
 		})
 	}
-	if uses["Install"] != 1 || uses["Require"] != 2 {
-		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 2 (all uses: %v)", uses["Install"], uses["Require"], uses)
+	if uses["Install"] != 1 || uses["Require"] != 3 {
+		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 3 (all uses: %v)", uses["Install"], uses["Require"], uses)
 	}
 	for name := range uses {
 		switch name {

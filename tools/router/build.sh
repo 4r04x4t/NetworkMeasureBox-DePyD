@@ -11,7 +11,8 @@
 #                   of a 32 MiB board: no writable segment, no segment and no sum over it; the rule is
 #                   first shown the fault (a planted program that calls crypto/rand)
 #   router:test     every package's unit tests run under qemu-mips-static (big-endian, soft float)
-#   router:seccomp-trace  nmbd --help, nmbd --version, jailprobe --once, daemonprobe --once (twice, the
+#   router:seccomp-trace  nmbd --help, nmbd --version, jailprobe --once, jailprobe --once --net (SPD-1:
+#                   the speed engines' sockets on loopback), daemonprobe --once (twice, the
 #                   router daemon's body, RT-1043b1) and daemonprobe --status (the daemon serving
 #                   its control socket and the status client asking it, RT-1043b2) under
 #                   qemu-mips-static -strace; daemonprobe is

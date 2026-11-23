@@ -228,14 +228,18 @@ func matrixSeparators() []string {
 // code is the check's harness, notes 11.4).
 func TestFixedPointMatrix(t *testing.T) {
 	seps := matrixSeparators()
-	if testing.Short() {
+	profiles, llmStep := allProfiles(), 1
+	if testing.Short() || slowTarget {
 		seps = seps[:17]
 	}
-	for _, p := range allProfiles() {
+	if slowTarget { // mips (slowTarget): profiles log and llm, every third separator in both
+		profiles, llmStep = []redact.Profile{redact.ProfileLog, redact.ProfileLLM}, 3
+	}
+	for _, p := range profiles {
 		s := build(t, p, fpNeedles())
 		step := 3
 		if p == redact.ProfileLLM {
-			step = 1
+			step = llmStep
 		}
 		n, bad := 0, 0
 		for k := 0; k < len(seps); k += step {
