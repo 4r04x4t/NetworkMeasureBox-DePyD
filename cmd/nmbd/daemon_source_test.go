@@ -127,6 +127,9 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		routerSource + " Component": 1, routerSource + " RootComponent": 1,
 		// RT-1043b4: the descriptor move handed into Deps, called by the body behind the proof.
 		routerSource + " RedirectStderr": 1,
+		// M-01: the probe's configuration handed into Deps (routerProbe), read by the body behind
+		// the proof; it holds data and two functions of the probe's own packages, no way in.
+		routerSource + " ProbeConfig": 2, routerSource + " DataPlace": 1,
 	}
 	if !reflect.DeepEqual(uses, want) {
 		t.Fatalf("names of package routerd in cmd/nmbd: %v, want exactly %v", uses, want)
@@ -177,8 +180,11 @@ var reviewedFiles = map[string]struct {
 }{
 	"main.go":         {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/sandbox", "os", "runtime", "runtime/debug"}},
 	"profile_full.go": {"!router", []string{"errors", "io", "nmb/internal/sandbox"}},
-	"profile_router.go": {"router", []string{"fmt", "io", "nmb/internal/clock", "nmb/internal/routerd", "nmb/internal/sandbox",
-		"nmb/internal/statefile", "os", "runtime/debug", "strconv", "strings", "time"}},
+	// M-01: net/netip (the router's targets), the probe's echo, engine and sock (its socket) and
+	// statefile's kernrand (its nonce: never crypto/rand)
+	"profile_router.go": {"router", []string{"fmt", "io", "net/netip", "nmb/internal/clock", "nmb/internal/probe/echo",
+		"nmb/internal/probe/engine", "nmb/internal/probe/sock", "nmb/internal/routerd", "nmb/internal/sandbox",
+		"nmb/internal/statefile", "nmb/internal/statefile/kernrand", "os", "runtime/debug", "strconv", "strings", "time"}},
 }
 
 // B-R03, second check finding 1 (plants a, b and c): the product files of cmd/nmbd are the

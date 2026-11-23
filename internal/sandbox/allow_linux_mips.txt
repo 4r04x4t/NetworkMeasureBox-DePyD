@@ -46,6 +46,14 @@
 #                   in the system log; the argument rule in seccomp_linux_mips.go refuses every
 #                   other new descriptor. (The kept copy of the old descriptor 2 is made with
 #                   fcntl(F_DUPFD_CLOEXEC), which the runtime group allows already.)
+# M-01, the ICMP echo socket of internal/probe/sock (brief M-01 3.4.1, decision D1 of
+# docs/briefs/M-01-notes.md: datagram ICMP, which needs net.ipv4.ping_group_range, not a raw socket):
+#   socket          (ruled, seccomp_linux_mips.go) one more form: AF_INET, SOCK_DGRAM, IPPROTO_ICMP
+#   setsockopt      ONLY at SOL_SOCKET with SO_TIMESTAMPNS_NEW, SO_TIMESTAMPNS_OLD or SO_RCVBUF: the
+#                   kernel receive timestamp of each reply and the receive buffer
+#   sendto          syscall.Sendto: one echo request to one target address
+#   recvmsg         syscall.Recvmsg: one reply with its control message (the receive timestamp)
+#                   and its MSG_TRUNC flag
 accept4
 adjtimex
 bind
@@ -63,7 +71,10 @@ getsockname
 getsockopt
 listen
 lstat64
+recvmsg
 renameat
+sendto
+setsockopt
 socket
 umask
 unlinkat

@@ -2,7 +2,7 @@
 // 6.2), never packaged: the workload of router:seccomp-trace for the router daemon and its
 // status client.
 //
-//	daemonprobe --run-root DIR --uid N [--once | --status]
+//	daemonprobe --run-root DIR --uid N [--once | --status | --probe]
 //
 // qemu-mips-static answers seccomp(2) with ENOSYS, so nmbd --daemon refuses to start there
 // (sandbox.Require), and that refusal is the test of the shipped binary. To trace the system
@@ -16,8 +16,11 @@
 // one ignored signal and the clean stop and then ends. With --status it runs the daemon body
 // and, against it, the status client (routerd.StatusUnfiltered: plain, then JSON) until the
 // daemon answers ok, then stops the daemon with SIGTERM: the trace then holds the socket's
-// calls of both ends. The machine's own boot source, clock-sync reader and memory reader are
-// used, as nmbd uses them.
+// calls of both ends. With --probe (package M-01) it runs the daemon body with its ICMP probe for
+// probeRun, pinging the loopback address (AllowLoopback: the one user of that switch) every
+// probeInterval over the real datagram ICMP socket, then stops it with SIGTERM: the trace then
+// holds the echo socket's calls (socket, setsockopt, sendto, recvmsg). The machine's own boot
+// source, clock-sync reader and memory reader are used, as nmbd uses them.
 //
 // nmbd has no such path: routerd.Run takes the proof only sandbox.Require makes, and nmbd is
 // never built with the tag nmbprobe (router:build checks the tags the binary records).
@@ -27,6 +30,7 @@ import (
 	"context"
 	"flag"
 	"io"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -35,9 +39,13 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/probe/echo"
+	"nmb/internal/probe/engine"
+	"nmb/internal/probe/sock"
 	"nmb/internal/routerd"
 	"nmb/internal/sandbox"
 	"nmb/internal/statefile"
+	"nmb/internal/statefile/kernrand"
 )
 
 const (
@@ -72,8 +80,9 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
 	owner := fs.Uint("uid", noUID, "the uid that owns the run root and its folder nmbd")
 	once := fs.Bool("once", false, "send itself SIGHUP, SIGPIPE and SIGTERM, so the daemon stops after its start")
 	status := fs.Bool("status", false, "run the status client against the daemon, then stop the daemon")
-	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || !filepath.IsAbs(*root) || *owner >= noUID || *once && *status {
-		_, _ = io.WriteString(stderr, marker+"; usage: daemonprobe --run-root DIR --uid N [--once | --status]\n")
+	probe := fs.Bool("probe", false, "run the daemon with its ICMP probe on the loopback address, then stop it")
+	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || !filepath.IsAbs(*root) || *owner >= noUID || modes(*once, *status, *probe) > 1 {
+		_, _ = io.WriteString(stderr, marker+"; usage: daemonprobe --run-root DIR --uid N [--once | --status | --probe]\n")
 		return exitUsage
 	}
 	if !hasBody {
@@ -87,34 +96,57 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
 			_ = syscall.Kill(syscall.Getpid(), sig)
 		}
 	}
-	uid := uint32(*owner) // #nosec G115 -- below noUID, checked above
-	folder := routerd.Folder{
-		Root:     *root,
-		RootRule: statefile.DirRule{UID: uid, GID: statefile.AnyGroup},
-		Name:     folderName,
-		Rule:     statefile.DirRule{UID: uid, GID: statefile.AnyGroup, Mode: folderMode},
-	}
-	deps := routerd.Deps{
-		Boot:        routerd.NewBootSource(),
-		Folder:      folder,
-		Stdout:      stdout,
-		Stderr:      stderr,
-		Stop:        stop,
-		Signals:     other,
-		Pid:         os.Getpid(),
-		ClockSynced: routerd.ClockSynced,
-		Profile:     "router",
-		// The caller's own uid stands for root here: the client below runs as the same user.
-		Peers:  routerd.PeerTable{uid: routerd.RootComponent},
-		Build:  debug.ReadBuildInfo,
-		Memory: routerd.ReadMemory,
-		// descriptor 2 moved onto the crash file, as nmbd does: its dup3 belongs in the trace
-		Redirect: routerd.RedirectStderr,
+	deps := daemonDeps(*root, uint32(*owner), stdout, stderr, stop, other) // #nosec G115 -- below noUID, checked above
+	if *probe {
+		deps.Probe = probeConfig()
+		return withProbe(state, deps)
 	}
 	if !*status {
 		return runBody(state, deps)
 	}
 	return withStatus(state, deps, stdout, stderr)
+}
+
+// modes counts the run modes given.
+func modes(m ...bool) int {
+	n := 0
+	for _, on := range m {
+		if on {
+			n++
+		}
+	}
+	return n
+}
+
+// The --probe run: longer than one tick of the daemon (5 s), so that its probe_socket_open line
+// is written, with requests every 200 ms.
+const (
+	probeRun      = 6 * time.Second
+	probeInterval = 200 * time.Millisecond
+	probeRcvBuf   = 16 << 10
+	probeQueue    = 16
+)
+
+// probeConfig pings the loopback address: the trace needs replies and has no network.
+func probeConfig() *routerd.ProbeConfig {
+	return &routerd.ProbeConfig{
+		Targets:       []netip.Addr{netip.AddrFrom4([4]byte{127, 0, 0, 1})},
+		Interval:      probeInterval,
+		AllowLoopback: true,
+		Open: func(f echo.Family, c clock.Clock) (engine.Conn, error) {
+			return sock.Open(f, probeRcvBuf, probeQueue, c)
+		},
+		Random: kernrand.Read,
+	}
+}
+
+// withProbe runs the daemon body for probeRun and stops it.
+func withProbe(state sandbox.State, deps routerd.Deps) int {
+	done := make(chan int, 1)
+	go func() { done <- runBody(state, deps) }()
+	_ = clock.New(nil, nil).Sleep(context.Background(), probeRun)
+	_ = syscall.Kill(syscall.Getpid(), syscall.SIGTERM)
+	return <-done
 }
 
 // withStatus runs the daemon body on a goroutine, asks it for its status until it answers ok
@@ -158,4 +190,31 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.w.Write(p)
+}
+
+// daemonDeps wires the daemon body as nmbd does, on the run root and its folder of uid.
+func daemonDeps(root string, uid uint32, stdout, stderr io.Writer, stop, other <-chan os.Signal) routerd.Deps {
+	folder := routerd.Folder{
+		Root:     root,
+		RootRule: statefile.DirRule{UID: uid, GID: statefile.AnyGroup},
+		Name:     folderName,
+		Rule:     statefile.DirRule{UID: uid, GID: statefile.AnyGroup, Mode: folderMode},
+	}
+	return routerd.Deps{
+		Boot:        routerd.NewBootSource(),
+		Folder:      folder,
+		Stdout:      stdout,
+		Stderr:      stderr,
+		Stop:        stop,
+		Signals:     other,
+		Pid:         os.Getpid(),
+		ClockSynced: routerd.ClockSynced,
+		Profile:     "router",
+		// The caller's own uid stands for root here: the client below runs as the same user.
+		Peers:  routerd.PeerTable{uid: routerd.RootComponent},
+		Build:  debug.ReadBuildInfo,
+		Memory: routerd.ReadMemory,
+		// descriptor 2 moved onto the crash file, as nmbd does: its dup3 belongs in the trace
+		Redirect: routerd.RedirectStderr,
+	}
 }

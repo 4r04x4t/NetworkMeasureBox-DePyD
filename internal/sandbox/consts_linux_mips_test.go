@@ -8,6 +8,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 const sysnumFile = "sysnum_linux_mips.txt"
@@ -65,6 +67,9 @@ func TestMipsConstants(t *testing.T) {
 // TestMipsStatusRules). What stays refused of their families: socketpair, accept, the message
 // calls, setsockopt and shutdown (the brief expected the last two to be needed; the trace
 // shows neither), chdir, and every change of a file by its path.
+// M-01 (internal/probe/sock, the ICMP echo socket): sendto and recvmsg left this list, and
+// setsockopt is allowed in three forms only (TestMipsEchoSocketRules). What stays refused:
+// socketpair, accept, recvfrom, sendmsg and the multi-message calls, shutdown.
 var neverAllowed = []string{
 	"bpf", "setns", "ptrace", "mount", "umount2", "pivot_root", "chroot",
 	"init_module", "finit_module", "delete_module", "kexec_load", "execve", "execveat",
@@ -73,8 +78,7 @@ var neverAllowed = []string{
 	"setuid", "setgid", "setreuid", "setregid", "setresuid", "setresgid", "setgroups",
 	"chmod", "fchmodat", "chown", "lchown", "fchownat",
 	"seccomp", "fork", "syscall",
-	"socketpair", "accept", "sendto", "recvfrom", "sendmsg", "recvmsg", "sendmmsg", "recvmmsg",
-	"setsockopt", "shutdown",
+	"socketpair", "accept", "recvfrom", "sendmsg", "sendmmsg", "recvmmsg", "shutdown",
 	"chdir", "rename", "unlink", "truncate", "ftruncate", "settimeofday", "clock_settime", "clock_adjtime",
 	// The o32 multiplexers (verifier finding 7 of RT-1043b1): one number that reaches a whole
 	// family whatever the list says about the family's own numbers. socketcall (4102) is every
@@ -115,9 +119,14 @@ var statefileCalls = []string{"fchmod", "fchown", "flock", "fsync", "getdents64"
 var socketCalls = []string{"accept4", "adjtimex", "bind", "connect", "fchdir", "getpeername", "getsockname", "getsockopt",
 	"listen", "lstat64", "umask"}
 
+// probeCalls: what M-01 added for the ICMP echo socket, allowed whatever their arguments are:
+// they act on a socket the process has, and the only network socket socket(2) lets it make is
+// the echo socket (TestMipsEchoSocketRules).
+var probeCalls = []string{"recvmsg", "sendto"}
+
 // ruledCalls: allowed in one form only (TestMipsStatusRules, TestMipsGetrandomRule,
-// TestMipsDup3Rule).
-var ruledCalls = []string{"dup3", "getrandom", "socket", "unshare"}
+// TestMipsDup3Rule, TestMipsEchoSocketRules).
+var ruledCalls = []string{"dup3", "getrandom", "setsockopt", "socket", "unshare"}
 
 // B-R15: the calls the router daemon's file writes and its control socket need are allowed,
 // and the allow list of traced calls is exactly the reviewed names: a name added to the list
@@ -128,7 +137,7 @@ func TestMipsStatefileCallsAllowed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range append(append([]string{}, statefileCalls...), socketCalls...) {
+	for _, name := range append(append(append([]string{}, statefileCalls...), socketCalls...), probeCalls...) {
 		nr, ok := tbl[name]
 		if !ok {
 			t.Fatalf("%s is not in %s", name, sysnumFile)
@@ -149,7 +158,7 @@ func TestMipsStatefileCallsAllowed(t *testing.T) {
 			listed = append(listed, line)
 		}
 	}
-	reviewed := append(append(append([]string{}, statefileCalls...), socketCalls...), ruledCalls...)
+	reviewed := append(append(append(append([]string{}, statefileCalls...), socketCalls...), probeCalls...), ruledCalls...)
 	sort.Strings(reviewed)
 	if strings.Join(listed, " ") != strings.Join(reviewed, " ") {
 		t.Fatalf("allow_linux_mips.txt lists %v, reviewed here: %v", listed, reviewed)
@@ -364,6 +373,59 @@ func TestMipsDup3Rule(t *testing.T) {
 	for _, nr := range []uint32{nrDup, nrDup2} {
 		if got := run(t, prog, call{arch: auditArch, nr: nr, args: [seccompArgs]uint64{5, 2}}); got != retEPERM {
 			t.Errorf("call %d (dup or dup2) onto 2: %#x, want EPERM", nr, got)
+		}
+	}
+}
+
+// M-01, on the router's own generated program: socket allows AF_UNIX in any form and, of the
+// network sockets, only the ICMP echo socket (AF_INET, SOCK_DGRAM with SOCK_NONBLOCK and
+// SOCK_CLOEXEC allowed beside it, IPPROTO_ICMP); a raw ICMP socket, UDP, TCP, IPv6, packet
+// and netlink sockets stay refused. setsockopt allows SOL_SOCKET with SO_TIMESTAMPNS_NEW,
+// SO_TIMESTAMPNS_OLD and SO_RCVBUF and nothing else. The constants are pinned against the kernel
+// table and golang.org/x/sys/unix.
+func TestMipsEchoSocketRules(t *testing.T) {
+	const nrSocket, nrSetsockopt = 4183, 4181
+	tbl := sysnumTable(t)
+	if tbl["socket"] != nrSocket || tbl["setsockopt"] != nrSetsockopt || syscall.SYS_SETSOCKOPT != nrSetsockopt {
+		t.Fatalf("socket %d, setsockopt %d in the table", tbl["socket"], tbl["setsockopt"])
+	}
+	if soTimestampnsNew != unix.SO_TIMESTAMPNS_NEW || soTimestampnsOld != unix.SO_TIMESTAMPNS_OLD ||
+		syscall.SO_RCVBUF != unix.SO_RCVBUF || syscall.SOL_SOCKET != 0xffff || syscall.SOCK_DGRAM != 1 ||
+		syscall.SOCK_NONBLOCK != 0x80 || syscall.SOCK_CLOEXEC != 0x80000 || ipprotoICMP != 1 {
+		t.Fatal("a constant of the rules is not the mips value")
+	}
+	prog := mustBuild(t, filterSpec())
+	ask := func(nr uint32, a0, a1, a2 uint64) uint32 {
+		ones := ^uint64(0)
+		return run(t, prog, call{arch: auditArch, nr: nr, args: [seccompArgs]uint64{a0, a1, a2, ones, ones, ones}})
+	}
+	const inet, dgram, stream, raw, flags = syscall.AF_INET, syscall.SOCK_DGRAM, syscall.SOCK_STREAM, syscall.SOCK_RAW,
+		syscall.SOCK_NONBLOCK | syscall.SOCK_CLOEXEC
+	allowed := [][3]uint64{{inet, dgram, 1}, {inet, dgram | flags, 1}, {inet, dgram | syscall.SOCK_CLOEXEC, 1},
+		{syscall.AF_UNIX, stream | flags, 0}, {syscall.AF_UNIX, ^uint64(0), ^uint64(0)}}
+	for _, a := range allowed {
+		if got := ask(nrSocket, a[0], a[1], a[2]); got != seccompRetAllow {
+			t.Errorf("socket(%#x, %#x, %#x): %#x, want allow", a[0], a[1], a[2], got)
+		}
+	}
+	refused := [][3]uint64{{inet, raw, 1}, {inet, raw | flags, 1}, {inet, dgram, 0}, {inet, dgram, 17}, {inet, stream, 6},
+		{inet, dgram, 255}, {inet, dgram | 0x40, 1}, {inet, dgram, 1 << 32 >> 31}, {syscall.AF_INET6, dgram, 58},
+		{syscall.AF_PACKET, dgram, 0}, {syscall.AF_NETLINK, dgram, 0}, {inet, ^uint64(0), 1}, {inet | 1<<8, dgram, 1}}
+	for _, a := range refused {
+		if got := ask(nrSocket, a[0], a[1], a[2]); got != retEPERM {
+			t.Errorf("socket(%#x, %#x, %#x): %#x, want EPERM", a[0], a[1], a[2], got)
+		}
+	}
+	for _, opt := range []uint64{soTimestampnsNew, soTimestampnsOld, syscall.SO_RCVBUF} {
+		if got := ask(nrSetsockopt, 3, syscall.SOL_SOCKET, opt); got != seccompRetAllow {
+			t.Errorf("setsockopt(SOL_SOCKET, %#x): %#x, want allow", opt, got)
+		}
+	}
+	for _, lo := range [][2]uint64{{syscall.SOL_SOCKET, syscall.SO_BINDTODEVICE}, {syscall.SOL_SOCKET, syscall.SO_RCVBUFFORCE},
+		{syscall.SOL_SOCKET, syscall.SO_PRIORITY}, {syscall.SOL_SOCKET, syscall.SO_ATTACH_FILTER}, {syscall.SOL_SOCKET, syscall.SO_SNDBUF},
+		{syscall.IPPROTO_IP, syscall.IP_TOS}, {syscall.IPPROTO_IP, syscall.IP_HDRINCL}, {0, syscall.SO_RCVBUF}, {syscall.SOL_SOCKET, 0}} {
+		if got := ask(nrSetsockopt, 3, lo[0], lo[1]); got != retEPERM {
+			t.Errorf("setsockopt(%#x, %#x): %#x, want EPERM", lo[0], lo[1], got)
 		}
 	}
 }

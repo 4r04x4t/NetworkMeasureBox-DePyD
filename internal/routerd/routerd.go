@@ -95,6 +95,8 @@ type Deps struct {
 	// locked (RedirectStderr; crashfile.go); nil: descriptor 2 is left alone and no crash file
 	// is kept (tests that run many daemons in one process).
 	Redirect Redirector
+	// Probe is what the daemon measures (package M-01; measure.go); nil: nothing.
+	Probe *ProbeConfig
 }
 
 // daemon is one run.
@@ -127,6 +129,9 @@ type daemon struct {
 	synced                  func() (synced, known bool)
 	// crash is the run before's crash that this start found (crashfile.go); nil: none.
 	crash *crashSeen
+	// probe is the configuration of the measuring and measure the running probe (measure.go).
+	probe   *ProbeConfig
+	measure *measure
 }
 
 // Run is the daemon: it returns the exit code when the daemon stopped or could not start. Its
@@ -208,7 +213,7 @@ func runBody(d Deps) (code int) {
 func (d Deps) daemon(dir *statefile.Dir) *daemon {
 	dm := &daemon{clock: d.Clock, dir: dir, rule: d.Folder.fileRule(), stopSig: d.Stop, signals: d.Signals,
 		stderr: d.Stderr, pid: d.Pid, started: d.Clock.Mono(), peers: d.Peers, sandbox: d.sandbox,
-		seccompDefault: d.seccompDefault, profile: d.Profile, memory: d.Memory, synced: d.ClockSynced}
+		seccompDefault: d.seccompDefault, profile: d.Profile, memory: d.Memory, synced: d.ClockSynced, probe: d.Probe}
 	dm.status.broken = make(chan struct{})
 	dm.revision, dm.commitTime = buildFacts(d.Build)
 	return dm
@@ -284,6 +289,10 @@ func (dm *daemon) run() int {
 			return ExitPanic
 		case <-dm.status.broken:
 			// A goroutine of the status server panicked.
+			panicCode(dm.clock, dm.stderr)
+			return ExitPanic
+		case <-dm.measureBroken():
+			// A goroutine of the probe panicked.
 			panicCode(dm.clock, dm.stderr)
 			return ExitPanic
 		case sig := <-dm.signals:
@@ -365,6 +374,7 @@ func (dm *daemon) start() {
 	dm.log.emit(record{level: levelInfo, event: "sandbox_state", msg: "seccomp filter state",
 		values: []kv{{"state", dm.sandbox}}})
 	dm.startStatus()
+	dm.startMeasure(dm.probe)
 }
 
 // writeFailed: a marker that cannot be written is one line and the error run_write_failed of
@@ -388,6 +398,7 @@ func (dm *daemon) writeFailed(file string, err error) {
 // for flushBound at most: the marker is on its place before anything can hold the stop up.
 func (dm *daemon) stop() int {
 	dm.publish(status.StateStopping)
+	dm.stopMeasure()
 	dm.marker.StoppedTS = dm.clock.Wall().UnixMilli()
 	dm.marker.Stop = stopClean
 	if err := writeJSON(dm.dir, runName, dm.marker, dm.rule); err != nil {

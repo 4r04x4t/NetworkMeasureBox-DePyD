@@ -16,6 +16,9 @@
 # NMB_SHIM_MOUNTS (RT-1043b4) replaces the script's MOUNTS: a mount table fixture, which the
 # recording mount stub appends its mount to (as the kernel would); without it the table is a
 # fresh empty file beside NMB_SHIM_RUNDIR. NMB_SHIM_MOUNT_FAIL, when set, makes the mount fail.
+# NMB_SHIM_PINGRANGE (M-01) is what the recording sysctl stub answers for -n
+# net.ipv4.ping_group_range (default the kernel's "1<TAB>0"); NMB_SHIM_SYSCTL_FAIL, when set, makes
+# a sysctl -w fail. The PC's own /proc/sys is never read or written.
 #
 #
 # The shim's own lines run in strict mode; the init script does not: /etc/rc.common runs
@@ -61,6 +64,13 @@ mount() {
 	printf 'tmpfs %s tmpfs rw,%s 0 0\n' "$1" "$shim_opts" >>"$shim_mounts"
 }
 chmod() { rec "chmod $*"; }
+sysctl() {
+	rec "sysctl $*"
+	case "$1" in
+	-n) printf '%s\n' "${NMB_SHIM_PINGRANGE-$(printf '1\t0')}" ;;
+	*) [ -z "${NMB_SHIM_SYSCTL_FAIL:-}" ] || return 1 ;;
+	esac
+}
 procd_open_instance() { rec "procd_open_instance${1:+ $*}"; }
 procd_close_instance() { rec "procd_close_instance${1:+ $*}"; }
 procd_set_param() { rec "procd_set_param $*"; }

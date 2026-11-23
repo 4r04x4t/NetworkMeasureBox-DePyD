@@ -3,7 +3,8 @@
 # RT-1043b1, RT-1043b2; brief RT-1043a3 5.3, brief RT-1043b 5.4, 6.2).
 #   trace NMBD  runs nmbd --help and --version, jailprobe --once, daemonprobe --once twice (the
 #               router daemon's body) and daemonprobe --status (the daemon serving its control
-#               socket and the status client asking it) under qemu-mips-static -strace, and
+#               socket and the status client asking it) and daemonprobe --probe (the daemon with its
+#               ICMP probe on the loopback address, M-01) under qemu-mips-static -strace, and
 #               scans the system call sites of the three linked programs (seccompgen scan).
 #               daemonprobe is built with the tag nmbprobe, which alone has a way into the daemon
 #               body without the proof of the filter; its tests in that build run here, on the PC.
@@ -60,7 +61,23 @@ trace_daemon() {
 		[ ! -e "$root/nmbd/.run.json.1.0123456789abcdef.tmp" ] || { echo 'the planted temporary file was not swept'; return 1; }
 	done
 	trace_status "$1" "$root" || return 1
-	printf 'daemonprobe: three runs, entries: %s\n' "$(cd -- "$root/nmbd" && echo *)"
+	trace_probe "$1" "$root" || return 1
+	printf 'daemonprobe: four runs, entries: %s\n' "$(cd -- "$root/nmbd" && echo *)"
+}
+
+# trace_probe DAEMONPROBE ROOT (M-01): the daemon with its ICMP probe, pinging the loopback address
+# over the datagram ICMP socket for a few seconds, then a clean stop. The run must show the socket
+# open (so the trace holds socket, setsockopt, sendto and recvmsg); a run whose probe had no socket
+# (the PC's net.ipv4.ping_group_range without the user's group) is not the probe's path and fails.
+trace_probe() {
+	local out want
+	out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon4.log" "$1" --run-root "$2" --uid "$(id -u)" --probe)
+	for want in '"event":"probe_start"' '"event":"probe_socket_open"' '"event":"component_stop"'; do
+		grep -qF -- "$want" <<<"$out" || { printf 'daemonprobe --probe: no %s in:\n%s\n' "$want" "$out"; return 1; }
+	done
+	for want in sendto recvmsg setsockopt; do
+		grep -q "^[0-9]* $want(" -- "$OUT/seccomp-trace-daemon4.log" || { echo "daemonprobe --probe: no $want in its trace"; return 1; }
+	done
 }
 
 # trace_status DAEMONPROBE ROOT (RT-1043b2, brief RT-1043b 5.2, 6.2): the daemon serves its
@@ -123,7 +140,7 @@ step_seccomp_drift() {
 	local goroot n
 	local -a traces=() shipped=() noinline=()
 	goroot=$(env -u GOOS -u GOARCH -u GOMIPS go env GOROOT)
-	for n in help version probe daemon1 daemon2 daemon3; do traces+=(-trace "$OUT/seccomp-trace-$n.log"); done
+	for n in help version probe daemon1 daemon2 daemon3 daemon4; do traces+=(-trace "$OUT/seccomp-trace-$n.log"); done
 	for n in nmbd jailprobe daemonprobe; do
 		shipped+=(-sites "$OUT/seccomp-sites-$n-shipped.txt")
 		noinline+=(-sites "$OUT/seccomp-sites-$n-noinline.txt")

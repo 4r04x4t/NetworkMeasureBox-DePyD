@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"runtime/debug"
 	"strconv"
@@ -12,9 +13,13 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/probe/echo"
+	"nmb/internal/probe/engine"
+	"nmb/internal/probe/sock"
 	"nmb/internal/routerd"
 	"nmb/internal/sandbox"
 	"nmb/internal/statefile"
+	"nmb/internal/statefile/kernrand"
 )
 
 // The router profile (package RT-1043a, brief RT-1043 5.2): the Go build for the 32 MiB
@@ -44,6 +49,23 @@ const (
 	routerRunRootMode = 0o755
 	routerRunMode     = 0o750
 	routerUID         = 372
+)
+
+// The probe of the router (package M-01, router addendum; docs/briefs/M-01-notes.md): the
+// default of [probe] targets (spec/config/keys.json, Python's four public resolvers; the router
+// build reads no nmb.conf yet), every 500 ms, a datagram ICMP socket with a 32 KiB receive
+// buffer, and the minute files on the USB data stick's nmb/ folder when it is mounted
+// (tools/router/image-files/usr/libexec/nmb-data-worker mounts it vfat uid=372,gid=372,umask=0077:
+// every folder and file there is 0700 and the umask cannot be undone by chmod).
+const (
+	routerProbeTargets  = "1.1.1.1,8.8.8.8,9.9.9.9,185.222.222.222"
+	routerProbeInterval = 500 * time.Millisecond
+	routerProbeRcvBuf   = 32 << 10
+	routerProbeQueue    = 32
+	routerDataPath      = "/mnt/nmb-data/nmb"
+	routerDataMode      = 0o700
+	// routerDataFileMax stays below the init script's fsize limit of 16 KiB per file.
+	routerDataFileMax = 15 << 10
 )
 
 // sandboxMode: the router build installs its own seccomp filter (RT-1043a3 B2, A3-R11).
@@ -153,7 +175,37 @@ func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 		Build:       debug.ReadBuildInfo,
 		Memory:      routerd.ReadMemory,
 		Redirect:    routerd.RedirectStderr,
+		Probe:       routerProbe(),
 	}
+}
+
+// routerProbe is the probe's configuration; nil when the target list does not parse (a build
+// error, caught by TestRouterProbeDefaults).
+func routerProbe() *routerd.ProbeConfig {
+	var targets []netip.Addr
+	for _, f := range strings.Split(routerProbeTargets, ",") {
+		a, err := netip.ParseAddr(f)
+		if err != nil {
+			return nil
+		}
+		targets = append(targets, a)
+	}
+	return &routerd.ProbeConfig{
+		Targets:  targets,
+		Interval: routerProbeInterval,
+		Open:     openEcho,
+		Random:   kernrand.Read,
+		Data: routerd.DataPlace{
+			Path: routerDataPath,
+			Rule: statefile.DirRule{UID: routerUID, GID: statefile.AnyGroup, Mode: routerDataMode, Persistent: true},
+			File: statefile.FileRule{UID: routerUID, GID: statefile.AnyGroup, Mode: routerDataMode, MaxBytes: routerDataFileMax},
+		},
+	}
+}
+
+// openEcho opens the router's echo socket.
+func openEcho(f echo.Family, c clock.Clock) (engine.Conn, error) {
+	return sock.Open(f, routerProbeRcvBuf, routerProbeQueue, c)
 }
 
 // statusDeps wires the status client to the machine: the same folder and boot source as the

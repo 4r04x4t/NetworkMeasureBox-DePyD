@@ -12,6 +12,10 @@
 # RT-1043b2a: crypto/rand left, and with it every crypto package, hash, math/big and math/rand
 # (28 + 4 lines): it links crypto/internal/fips140/drbg, whose 32 MiB zero-filled array kept
 # nmbd from starting on the 32 MiB board. tools/router/memory.sh keeps both out by name.
+# M-01: the ICMP probe, nmb/internal/probe/{echo,timing,minute,sock,engine}. No x/net, and no
+# golang.org/x/sys/unix (it carries go:linkname lines, which router:deps allows in no linked
+# package): the two option numbers the socket needs are its own constants, pinned against
+# x/sys/unix per GOARCH by a test.
 bufio
 bytes
 context
@@ -38,6 +42,11 @@ net/netip
 net/url
 nmb/internal/clock
 nmb/internal/ipc
+nmb/internal/probe/echo
+nmb/internal/probe/engine
+nmb/internal/probe/minute
+nmb/internal/probe/sock
+nmb/internal/probe/timing
 nmb/internal/redact
 nmb/internal/routerd
 nmb/internal/statefile

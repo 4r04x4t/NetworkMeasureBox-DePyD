@@ -1,0 +1,159 @@
+# M-01 implementer's notes (first round: the probe on the router)
+
+Implementer's record of package M-01 (brief `docs/briefs/M-01.md`, branch `pkg/M-01` at `3f941c9`; its review was
+not finished and the owner ruled code before more brief rounds). Base: `int/2` at `72a92d7`, branch
+`pkg/M-01-impl`. Where the brief was unclear the Python reference (`nmb/probe/icmp.py`, `engine.py` at `ad3758c`)
+decided; where the router addendum of the orchestrator (TP-Link TL-WR1043ND v1, OpenWrt 22.03.7, kernel 5.10, mips
+soft-float, GOMAXPROCS 1, soft memory limit 5 MiB, data limit 9 MiB, user `nmb` 372 under ujail with its own seccomp
+filter) needed something the brief did not say, the decision is here.
+
+## 1. What this round holds
+
+| Part | Where | Brief |
+| :--- | :--- | :--- |
+| Echo request and reply (pure) | `internal/probe/echo` | 3.4.2, 3.4.3 |
+| RTT selection (pure) | `internal/probe/timing` | 3.4.4 |
+| Minute statistics, RFC 3550 estimator, file format 1 | `internal/probe/minute` | 3.6.2, 3.7 (minute part) |
+| Datagram ICMP socket with kernel receive timestamps | `internal/probe/sock` | 3.4.1, 6.2, 6.5 |
+| Send/receive loop, pending table, outcomes, minutes | `internal/probe/engine` | 3.4.4, 3.5, 3.6.1 (finish timing), 6.2 |
+| ICMP echo fake, datagram form (F-06 5.5.5) | `internal/testbed/fakes/icmp` | 8.3 |
+| Router wiring: engine, recorder, files, status, log | `internal/routerd/measure*.go`, `cmd/nmbd/profile_router.go` | router addendum |
+| seccomp rules for the echo socket | `internal/sandbox` | router addendum |
+| `ping_group_range` | `tools/router/files/etc/init.d/nmbd` | 6.6, router addendum |
+| Trace workload, guest step | `tools/router/daemonprobe --probe`, `seccomp.sh`, `guest-steps.sh probe`, `qemu-daemon.sh system:probe` | router addendum |
+
+**Not in this round** (open, section 5): the `targets` part (Local Gateway, ISP First Hop, `config.watch`, kv
+memories, target identity in a store), the store (`AddSamples`, the flush of 3.6.1 and its queue: there is no C-02
+store yet; the minute summaries are computed in-process and written to files instead), `probe.stats` and
+`probe.status` verbs, the outcomes to M-02, the bridge (direction A), link following (no netd), IPv6 on the router,
+`spec/probe/limits.json`, `spec/status/probe.schema.json`, the event registry entries (B7), P-10's `nmb-probe`.
+
+## 2. Decisions
+
+- **D1 Datagram ICMP, not raw** (brief 6.6, O-F04-378; router addendum "pick one"). The kernel filters replies by
+  the socket's identifier and fills the checksum, so nmbd parses only its own replies (the router's CPU is a 400 MHz
+  24Kc; a raw socket would hand it every ICMP packet the router receives), and no capability is needed for it. The
+  cost is `net.ipv4.ping_group_range`: the init script (`ping_range_ready`) sets the kernel default `1 0` to
+  `372 372`, leaves a range that holds 372, and leaves any other value alone with one line on stderr (the brief's rule
+  for a package on another system; the NMB image ships this package, so the image gets `372 372` the same way).
+  The sysctl is set at each service start (it is not persistent across reboots; `/etc/sysctl.d` was not used
+  because it would write the value unconditionally). The capability file still holds `CAP_NET_RAW` (A3-R03 pins it,
+  and RT-1043a3 900 uses it for `SO_BINDTODEVICE`); the seccomp filter allows no raw or packet socket, so it stays
+  unreachable. Dropping it is left to RT-1043a3's owner (open item O1).
+- **D2 No `golang.org/x/net/icmp`.** REQ-RM-0017 and REQ-RM-1413 name it; the router build links no x/net (router
+  deps are reviewed per package, and the size budget is tight) and the echo format is eight header bytes. The
+  parser is written by hand, tested against F-05's golden and fuzzed. REQ-RM-1413's intent (no Python, no ping
+  program) holds; the letter ("x/net/icmp") is a recorded difference for the gate (open item O2).
+- **D3 No `golang.org/x/sys/unix` in the product.** It carries `go:linkname` lines, which `router:deps` allows in
+  no linked package. `SO_TIMESTAMPNS_NEW` (64) is a constant of `internal/probe/sock` and of
+  `internal/sandbox/seccomp_linux_mips.go`; `TestOptionNumbers` (every GOARCH) and `TestMipsEchoSocketRules` pin
+  both against x/sys/unix, which only tests import.
+- **D4 The seccomp filter's narrowest rules.** A new rule kind, `altRule` (alternatives of argument conditions,
+  each `(arg & mask) == value`), in `internal/sandbox/bpf.go`. `socket` keeps AF_UNIX in any form and adds exactly
+  `AF_INET, SOCK_DGRAM (| SOCK_NONBLOCK | SOCK_CLOEXEC), IPPROTO_ICMP`; `setsockopt` is allowed only at `SOL_SOCKET`
+  with `SO_TIMESTAMPNS_NEW`, `SO_TIMESTAMPNS_OLD`, `SO_RCVBUF`; `sendto` and `recvmsg` are allowed (they act on
+  sockets the process has; the only network socket it can make is the echo socket). IPv6 echo sockets stay refused
+  on the router (no IPv6 target there). `recvfrom`, `sendmsg`, `shutdown`, `ftruncate` stay refused: `ftruncate` is
+  reached only by statefile's Appender after a torn write, whose EPERM makes that writer refuse later writes
+  (fail closed).
+- **D5 Minute summaries in process, files instead of a store** (router addendum). Formulas of F-04b 3.5.4 / C-02
+  2.5: sent, lost, min, avg = floor, max, p95 nearest rank `(95n+99)/100 - 1`, jitter = floor(sum |d| / (n-1)) over
+  consecutive answered RTTs in send order. A sample belongs to the minute of its send wall time (KF-0361). A
+  minute is finished at its end + 1.5 s + 100 ms (brief 3.6.1) and only when none of its requests is still in
+  flight (so a forward wall step does not cut a reply off; a minute older than 2 minutes on the monotonic clock
+  is finished whatever the wall says). The minute open at the stop is not written (it would show a short count).
+- **D6 "RFC 3550 jitter" of the addendum.** Both figures are written: `jitter_us` (Python's stored figure, mean
+  absolute difference) and `jitter_rfc3550_us` (RFC 3550 6.4.1/A.8 integer form `J += |D| - ((J + 8) >> 4)` in 1/16
+  µs, over RTT differences in send order, carried across minutes, value at the minute's end). Python's live
+  estimator (`int(J + (d - J)/16.0)`, `engine.py@ad3758c:277-279`) truncates at every step and therefore drifts
+  low by up to about 15 µs; the native one follows the RFC's own code (NF-M01-9's naming).
+- **D7 Files** (router addendum): `RUN/nmbd/probe.txt` always (header + last minutes, at most 4 KiB: two of the
+  run tmpfs's 32 names and 8 KiB of its 64 KiB while it is replaced), and on the USB stick
+  `/mnt/nmb-data/nmb/pm-YYYYMMDDTHH.txt` by UTC hour, appended, at most 15 KiB per file (the init script's `fsize`
+  is 16 KiB per file; a full file goes on in `-2` ... `-9`). The stick's folder is opened anew for each write
+  (never through a handle of a pulled stick). vfat with `umask=0077` gives every file mode 0700 and refuses a
+  chmod that clears an x bit, so the file rule there is 0700. No retention on the stick (about 320 KB a day;
+  FAT32's 65,534 names per folder last about 7 years of hourly files). Format: `docs/cli/nmbd.md`.
+- **D8 Status**: the probe's members follow the daemon's own (`probe`, `probe_stamps`, `probe_targets`,
+  `probe_minutes`, `probe_minute`, `probe_<n>`, `probe_store`, counters when not 0). Without the IPv4 socket the
+  record is `degraded` with `probe_unavailable` (so `nmbd --status` exits 1: the probe is the daemon's job now).
+  Target addresses are shown: they are the public defaults, not personal data; the scrubber masks only registered
+  addresses. When gateways come (targets part) their addresses are class I and must be registered with C-04.
+- **D9 Randomness**: the 64-bit nonce from `internal/statefile/kernrand` (getrandom flags 0, already allowed);
+  `crypto/rand` is not linked (`memory.sh deps` passes). The sequence number is one 16-bit counter of the engine,
+  the request counter 32-bit; the socket generation is in the token.
+- **D10 Targets on the router**: the default of `[probe] targets` in `spec/config/keys.json` (Python's four public
+  resolvers), fixed in the router profile (`TestRouterProbeDefaults` compares them); the router build reads no
+  `nmb.conf` yet. Refused classes (brief 3.3.1 †): unspecified, loopback, multicast, limited broadcast, link-local,
+  zoned. `engine.Config.AllowLoopback` exists for the trace helper only (`daemonprobe --probe` pings 127.0.0.1 so
+  that the trace holds `recvmsg`); no profile sets it (`TestRouterProbeDefaults`).
+- **D11 Ticks**: fixed rate on Mono (`t0 + k·interval`); a tick more than one interval late skips the missed ticks
+  (counted `probe_ticks_skipped`) and sends one round. Timeout 1.5 s from the request's own Mono; a reply read after
+  it is late even when the expiry sweep had not run yet.
+- **D12 Outcomes** as brief 3.5: ENETUNREACH, EHOSTUNREACH, ENETDOWN, EHOSTDOWN, ENODEV, EADDRNOTAVAIL → lost at
+  once with the tick's send time; every other send error (EPERM, EACCES, EINVAL, EMSGSIZE, ENOBUFS, EAGAIN, ENOMEM
+  ...) → not measured, no sample. No socket → not measured. ICMP errors the kernel reports on the socket are read
+  errors (counted inside sock); their request times out (lost).
+- **D13 Q1** (priority, DSCP): the brief's default, no marking. **Q2** (p99): not computed.
+- **D14 Golden** (F-05 3.7 "ICMP echo reply"): no component group has been captured through `tools/pyref.sh` yet,
+  so `spec/vectors/probe/echo-parse.json` was made by running `parse_echo_reply` of `nmb/probe/icmp.py@ad3758c`
+  (source extracted with `ast`, run with `python3 -I`, Python 3.12.3 of the PC, not the harness's Debian 13 root)
+  on 13 byte strings; each vector carries Python's answer in `python_note` and a verdict (`same` 7,
+  `python_wrong` 5: Python accepts replies that cannot carry the token and replies of code 1; `not_comparable` 1:
+  the raw-socket form). A capture through the harness replaces it later (open item O3).
+- **D15 Memory**: per engine 7.9 KB of state for 4 targets at 500 ms (pending table 64 slots, two 122-sample minute
+  buffers per target); no allocation per request or reply in the engine (6 B per request in the unit test, from
+  summaries); the reader allocates the source address per datagram (syscall.Recvmsg). In the daemon, the probe and
+  the recorder allocate about 4.2 KB per minute (the recorder's lines and the RAM file); the heap after GC grows
+  only by the fake's own record over 20 simulated minutes (`TestProbeHeapFlat`, method of RT-1043b6).
+
+## 3. Requirement and test trace (this round)
+
+| Id | Test |
+| :--- | :--- |
+| REQ-RM-0005, REQ-PP-0028, NF-M01-3, NF-M01-7 (selection, fixed rate) | `timing.TestRTTSelectVectors`, `engine.TestFixedRateAndSkippedTicks`; the netem timing run of T-M01-01 is open |
+| REQ-RM-0017, REQ-PP-0032, REQ-AR-0008, REQ-RE-0227, O-F04-378 | `sock.TestEchoSocketInNode`, `sock.TestEchoSocketRefusedOutsideGroupRange` (netns), `echo.TestBuildLayoutAndRoundTrip`, `sandbox.TestMipsEchoSocketRules`, `qemu-user.sh init_ping_range` |
+| REQ-RM-0018, REQ-RE-0070, NF-M01-9 | `minute.TestSummaryEqualsTwoPass`, `minute.TestRFC3550Estimator`, `minute.TestAccumulatorAllocatesNothing` |
+| REQ-RM-1144, REQ-CL-0223, KF-0025, REQ-TS-0075 | `engine.TestSendErrors`, `engine.TestNoSocketNoSamples`, `routerd.TestDaemonWithoutICMPSocket` |
+| REQ-CL-0152, KF-0361 | `minute.TestUnmeasuredIsAbsent`, `engine.TestSampleStampedWithSendTime` |
+| KF-0222 | `echo.TestGoldenEchoReply`, `echo.FuzzICMPEcho`, `engine.TestRepliesThatDoNotCount` |
+| KF-0052, KF-0253 | `engine.TestWallStepBetweenSendAndReply`, `timing.TestRTTSelectVectors` |
+| REQ-RE-0069 (500 ms, default targets) | `engine.TestFullMinutes`, `cmd/nmbd TestRouterProbeDefaults` |
+| REQ-TS-0041 (runs continuously) | `engine.TestRunLoop`, `routerd.TestDaemonMeasures`, guest `system:probe` |
+| brief 6.5 (byte order, 32-bit timespec) | `sock.TestKernelStamp`, `sock.FuzzTimespecCmsg`, all probe tests under qemu-mips-static |
+| router addendum: files, status, memory | `routerd.TestDaemonMeasures`, `routerd.TestRecorderPartsAndBounds`, `routerd.TestProbeHeapFlat`, `engine.TestSteadyStateMemory`, `minute.TestLineRoundTrip`, `minute.FuzzMinuteLine` |
+| router addendum: seccomp | `sandbox.TestAltRule`, `sandbox.TestMipsEchoSocketRules`, `router:seccomp-trace` (daemonprobe --probe), `router:seccomp-drift` |
+| F-06 5.5.5 fake | `fakes/icmp.TestEchoLossPatternDelayDuplicate`, `fakes/icmp.TestEchoWrongIdentifierAndErrors` |
+
+## 4. The golden's script (D14)
+
+```python
+import ast, json, struct, sys
+src = open(sys.argv[1]).read()          # git show ad3758c:nmb/probe/icmp.py
+tree = ast.parse(src); ns = {"struct": struct}; code = ""
+for node in tree.body:
+    if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "ICMP_ECHO_REPLY" for t in node.targets):
+        code += ast.get_source_segment(src, node) + "\n"
+    if isinstance(node, ast.FunctionDef) and node.name == "parse_echo_reply":
+        node.returns = None
+        for a in node.args.args: a.annotation = None
+        code += ast.unparse(node) + "\n"
+exec(code, ns)
+for c in json.load(open(sys.argv[2])):   # [{"name", "hex", "raw"}]
+    r = ns["parse_echo_reply"](bytes.fromhex(c["hex"]), c["raw"])
+    print(c["name"], None if r is None else list(r))
+```
+
+## 5. Open
+
+- O1 `CAP_NET_RAW` in `/etc/capabilities/nmbd.json` is no longer needed by M-01 (D1); RT-1043a3's owner decides.
+- O2 REQ-RM-0017/-1413 name `x/net/icmp` (D2): the gate or the owner accepts the hand-written parser.
+- O3 F-05's golden through the harness (D14).
+- O4 The rest of the brief (section 1 "Not in this round"), with T-M01-01 (netem timing pair), -06, -08, -10,
+  -11, -13 (config), -15 .. -22, -24 .. -27, -29, -30, -31 on the Pi 4, and the vectors files of 8.4 other than
+  `echo-parse.json` and `rtt-select.json`.
+- O5 Not run on the real router; the guest run is QEMU malta (section 6).
+
+## 6. Runs
+
+Filled in at the end of the round (section of the final report).

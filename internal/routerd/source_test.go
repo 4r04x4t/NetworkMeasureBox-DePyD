@@ -186,18 +186,50 @@ func recoversFirst(g *ast.GoStmt) bool {
 // never wait for it without a bound. Only sink.go names the queue; outside it the logger
 // reaches the sink through offer (never waits), finish (bounded by a timer) and room; and
 // the one blocking send of the package is in through, which every caller gives a deadline.
+// M-01: a send that is a case of a select with a default (measure.go's emit, which the probe's
+// engine calls on its own goroutine) cannot wait and is allowed.
 func TestLoopNeverWaitsForStdout(t *testing.T) {
 	for name, f := range productFiles(t) {
 		if name == "sink.go" {
 			continue
 		}
+		nonBlocking := nonBlockingSends(f)
 		ast.Inspect(f, func(n ast.Node) bool {
+			if s, ok := n.(*ast.SendStmt); ok && nonBlocking[s] {
+				return true
+			}
 			if what := waitsOrReachesIn(n); what != "" {
 				t.Errorf("%s %s", name, what)
 			}
 			return true
 		})
 	}
+}
+
+// nonBlockingSends are the sends of a file that are a case of a select with a default clause.
+func nonBlockingSends(f *ast.File) map[*ast.SendStmt]bool {
+	out := map[*ast.SendStmt]bool{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectStmt)
+		if !ok {
+			return true
+		}
+		var sends []*ast.SendStmt
+		hasDefault := false
+		for _, c := range sel.Body.List {
+			cc := c.(*ast.CommClause)
+			if cc.Comm == nil {
+				hasDefault = true
+			} else if s, ok := cc.Comm.(*ast.SendStmt); ok {
+				sends = append(sends, s)
+			}
+		}
+		for _, s := range sends {
+			out[s] = hasDefault
+		}
+		return true
+	})
+	return out
 }
 
 // waitsOrReachesIn says what a node outside sink.go does that could make the loop wait.
@@ -224,8 +256,9 @@ func isSinkSel(e ast.Expr) bool {
 }
 
 // forbiddenImport: packages no file of this package may import: the network and other programs.
+// net/netip (M-01: the probe's target addresses) is a package of address values only.
 func forbiddenImport(path string) bool {
-	return path == "net" || strings.HasPrefix(path, "net/") || path == "os/exec"
+	return path == "net" || strings.HasPrefix(path, "net/") && path != "net/netip" || path == "os/exec"
 }
 
 // ipcFiles are the files of the status path (RT-1043b2), the only ones that may import
@@ -245,9 +278,11 @@ func forbiddenCall(n ast.Node) string {
 // B-R14, brief 3.1 point 5: the daemon opens no network socket and starts no process: no file
 // imports net or os/exec or names a socket, process or namespace call of package syscall. Its
 // one socket is the Unix control socket, made and reached by internal/ipc through the checked
-// folder handle, and only the files of the status path import that package. That no other
-// kind of socket can be made is the filter's rule (socket with AF_UNIX only:
-// TestMipsStatusRules in internal/sandbox).
+// folder handle, and only the files of the status path import that package. M-01: the probe's
+// ICMP echo socket is made in internal/probe/sock and reaches this package only as the Open
+// function of ProbeConfig. That no other kind of socket can be made is the filter's rule
+// (AF_UNIX, or AF_INET SOCK_DGRAM IPPROTO_ICMP: TestMipsStatusRules, TestMipsEchoSocketRules in
+// internal/sandbox).
 func TestNoNetworkAndNoProcess(t *testing.T) {
 	importers := map[string]bool{}
 	for name, f := range productFiles(t) {
