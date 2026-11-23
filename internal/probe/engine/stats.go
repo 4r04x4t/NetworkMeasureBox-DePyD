@@ -20,7 +20,7 @@ import (
 type Stats struct {
 	duplicate, late, foreign, ticksSkipped, overCapacity, pendingOverwritten atomic.Uint64
 	rttKernel, rttMono                                                       atomic.Uint64
-	sent, answered, lostTimeout, unsendable, notMeasured                     []atomic.Uint64
+	sent, answered, lostTimeout, lostUnsendable, notMeasured                 []atomic.Uint64
 
 	mu      sync.Mutex
 	targets []TargetReading
@@ -31,11 +31,11 @@ type Stats struct {
 
 // TargetReading is one target in a snapshot.
 type TargetReading struct {
-	Addr                                                 netip.Addr
-	Sent, Answered, LostTimeout, Unsendable, NotMeasured uint64
-	LastRTTUs                                            uint32 // the last answered round trip; 0: none yet
-	Last                                                 minute.Summary
-	HasLast                                              bool
+	Addr                                                     netip.Addr
+	Sent, Answered, LostTimeout, LostUnsendable, NotMeasured uint64
+	LastRTTUs                                                uint32 // the last answered round trip; 0: none yet
+	Last                                                     minute.Summary
+	HasLast                                                  bool
 }
 
 // SocketReading is one family's socket in a snapshot.
@@ -58,13 +58,16 @@ type Snapshot struct {
 
 func newStats(n int) *Stats {
 	return &Stats{sent: make([]atomic.Uint64, n), answered: make([]atomic.Uint64, n), lostTimeout: make([]atomic.Uint64, n),
-		unsendable: make([]atomic.Uint64, n), notMeasured: make([]atomic.Uint64, n), targets: make([]TargetReading, n)}
+		lostUnsendable: make([]atomic.Uint64, n), notMeasured: make([]atomic.Uint64, n), targets: make([]TargetReading, n)}
 }
 
 func (s *Stats) add(c *atomic.Uint64, n uint64) { c.Add(n) }
 
 // addTarget adds one to the target's counter of the family given (one of the slices).
 func (s *Stats) addTarget(i int, c *[]atomic.Uint64) { (*c)[i].Add(1) }
+
+// subTarget takes one off (a request that turned out not measured is no longer sent).
+func (s *Stats) subTarget(i int, c *[]atomic.Uint64) { (*c)[i].Add(^uint64(0)) }
 
 func (s *Stats) setTarget(i int, a netip.Addr) {
 	s.mu.Lock()
@@ -127,7 +130,7 @@ func (s *Stats) Snapshot() Snapshot {
 	for i := range out.Targets {
 		t := &out.Targets[i]
 		t.Sent, t.Answered, t.LostTimeout = s.sent[i].Load(), s.answered[i].Load(), s.lostTimeout[i].Load()
-		t.Unsendable, t.NotMeasured = s.unsendable[i].Load(), s.notMeasured[i].Load()
+		t.LostUnsendable, t.NotMeasured = s.lostUnsendable[i].Load(), s.notMeasured[i].Load()
 	}
 	out.Duplicate, out.Late, out.Foreign = s.duplicate.Load(), s.late.Load(), s.foreign.Load()
 	out.TicksSkipped, out.OverCapacity, out.PendingOverwritten = s.ticksSkipped.Load(), s.overCapacity.Load(), s.pendingOverwritten.Load()

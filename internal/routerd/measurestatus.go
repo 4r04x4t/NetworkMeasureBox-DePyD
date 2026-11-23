@@ -1,10 +1,12 @@
 package routerd
 
 import (
+	"fmt"
 	"strconv"
 	"time"
 
 	"nmb/internal/probe/engine"
+	"nmb/internal/probe/minute"
 	"nmb/internal/status"
 )
 
@@ -19,6 +21,8 @@ import (
 const (
 	eventProbeUnavailable = "probe_unavailable"
 	errProbeUnavailable   = "probe_unavailable"
+	errProbeNotMeasuring  = "probe_not_measuring"
+	stateNotMeasuring     = "not_measuring"
 	reasonProbeConfig     = "config"
 	stateProbeOK          = "ok"
 )
@@ -33,13 +37,8 @@ func (dm *daemon) measureMembers() []status.Member {
 	rec := ms.rec.snapshot()
 	var m []status.Member
 	add := func(name string, v any) { m = append(m, status.Member{Name: name, Value: v}) }
-	sk := snap.Sockets[0]
-	probe := stateProbeOK
-	if !sk.Open {
-		probe = sk.Reason
-	}
-	add("probe", probe)
-	if sk.Open {
+	add("probe", ms.state(snap))
+	if sk := snap.Sockets[0]; sk.Open {
 		add("probe_stamps", sk.Stamps.Code())
 	}
 	add("probe_targets", int64(len(snap.Targets)))
@@ -48,9 +47,14 @@ func (dm *daemon) measureMembers() []status.Member {
 		add("probe_minute", time.Unix(latest*60, 0).UTC().Format(time.RFC3339))
 	}
 	for i, t := range snap.Targets {
+		n := "probe_" + strconv.Itoa(i+1)
 		if t.HasLast {
-			add("probe_"+strconv.Itoa(i+1), probeLine(t))
+			add(n, probeLine(t))
+			if why := probeWhy(t.Last); why != "" {
+				add(n+"_why", why)
+			}
 		}
+		add(n+"_total", probeTotal(t))
 	}
 	if rec.store != storeNone {
 		add("probe_store", string(rec.store))
@@ -58,18 +62,53 @@ func (dm *daemon) measureMembers() []status.Member {
 	if snap.SendError != "" {
 		add("probe_send_error", snap.SendError) // the errno code of the last send that failed
 	}
-	counters := []struct {
-		name string
-		n    uint64
-	}{{"probe_ram_write_errors", rec.ramErrors}, {"probe_usb_write_errors", rec.dataErrors},
-		{"probe_minutes_dropped", ms.dropped.Load()}, {"probe_unsendable", unsendable(snap)}, {"probe_ticks_skipped", snap.TicksSkipped},
-		{"probe_foreign", snap.Foreign}, {"probe_late", snap.Late}, {"probe_duplicate", snap.Duplicate}}
-	for _, c := range counters {
-		if c.n > 0 {
+	for _, c := range probeCounters(snap, rec, ms.dropped.Load()) {
+		if c.always || c.n > 0 {
 			add(c.name, int64(min(c.n, maxFigure))) // #nosec G115 -- capped at 2^53 - 1
 		}
 	}
 	return m
+}
+
+type probeCounter struct {
+	name   string
+	n      uint64
+	always bool
+}
+
+// probeCounters are the counters of brief 3.9: the outcomes always, the rest when not 0.
+func probeCounters(s engine.Snapshot, rec recView, minutesDropped uint64) []probeCounter {
+	var sent, answered, timeout, unsendable, notMeasured uint64
+	for _, t := range s.Targets {
+		sent, answered, timeout = sent+t.Sent, answered+t.Answered, timeout+t.LostTimeout
+		unsendable, notMeasured = unsendable+t.LostUnsendable, notMeasured+t.NotMeasured
+	}
+	return []probeCounter{{"probe_sent", sent, true}, {"probe_answered", answered, true}, {"probe_lost_timeout", timeout, true},
+		{"probe_lost_unsendable", unsendable, true}, {"probe_not_measured", notMeasured, true},
+		{"probe_dropped", s.OverCapacity, false}, {"probe_ticks_skipped", s.TicksSkipped, false}, {"probe_foreign", s.Foreign, false},
+		{"probe_late", s.Late, false}, {"probe_duplicate", s.Duplicate, false}, {"probe_rtt_kernel", s.RTTKernel, false},
+		{"probe_rtt_mono", s.RTTMono, false}, {"probe_minutes_dropped", minutesDropped, false},
+		{"probe_ram_write_errors", rec.ramErrors, false}, {"probe_usb_write_errors", rec.dataErrors, false}}
+}
+
+// probeTotal is one target's outcomes since the start.
+func probeTotal(t engine.TargetReading) string {
+	return fmt.Sprintf("sent %d answered %d lost_timeout %d lost_unsendable %d not_measured %d",
+		t.Sent, t.Answered, t.LostTimeout, t.LostUnsendable, t.NotMeasured)
+}
+
+// probeWhy says what the losses and the gaps of a target's latest minute were; "" when the
+// minute had none.
+func probeWhy(s minute.Summary) string {
+	if s.Lost+s.NotMeasured+s.Dropped == 0 {
+		return ""
+	}
+	why := fmt.Sprintf("lost_timeout %d lost_unsendable %d not_measured %d dropped %d", s.LostTimeout, s.LostUnsendable,
+		s.NotMeasured, s.Dropped)
+	if s.Lost > 0 && s.LostUnsendable == s.Lost {
+		why += " nothing_left_the_box"
+	}
+	return why
 }
 
 // latestMinute is the newest finished minute of any target.
@@ -84,9 +123,9 @@ func latestMinute(s engine.Snapshot) (int64, bool) {
 	return best, found
 }
 
-// probeLine is one target's latest minute: "<address> sent <n> lost <n>", "unsendable <n>" when
-// a send failed (requests that never left the box: neither sent nor lost), then, when measured,
-// "rtt_us <min>/<avg>/<max>/<p95>", "jitter_us <n>" and "rfc3550_us <n>". At most 127 bytes.
+// probeLine is one target's latest minute: "<address> sent <n> lost <n>", then, when measured,
+// "rtt_us <min>/<avg>/<max>/<p95>", "jitter_us <n>" and "rfc3550_us <n>". At most 116 bytes;
+// why the losses happened is the member probe_<n>_why.
 func probeLine(t engine.TargetReading) string {
 	s := t.Last
 	b := t.Addr.AppendTo(nil)
@@ -94,9 +133,6 @@ func probeLine(t engine.TargetReading) string {
 	b = strconv.AppendInt(b, int64(s.Sent), 10)
 	b = append(b, " lost "...)
 	b = strconv.AppendInt(b, int64(s.Lost), 10)
-	if s.Unsendable > 0 {
-		b = strconv.AppendInt(append(b, " unsendable "...), int64(s.Unsendable), 10)
-	}
 	if s.HasRTT {
 		b = append(b, " rtt_us "...)
 		for i, v := range []uint32{s.Min, s.Avg, s.Max, s.P95} {
@@ -136,6 +172,7 @@ func (dm *daemon) measureTick() {
 		dm.log.emit(record{level: levelInfo, event: "probe_socket_open", msg: "probe ICMP socket open",
 			values: []kv{{"stamps", sk.Stamps.Code()}, {"rcvbuf", int64(sk.RcvBuf)}}})
 	}
+	dm.measuringTick(ms, snap)
 	if !ms.firstLogged && snap.Minutes > 0 {
 		ms.firstLogged = true
 		dm.logFirstMinute(snap)
@@ -159,19 +196,64 @@ func (dm *daemon) logFirstMinute(snap engine.Snapshot) {
 		values: []kv{{"sent", sent}, {"lost", lost}}})
 }
 
-// measureErrors is the probe's status error.
+// measureErrors are the probe's status errors: no socket, or a socket that makes no sample.
 func (dm *daemon) measureErrors() []status.ErrorItem {
-	if ms := dm.measure; ms != nil && ms.unavailableTS != 0 {
+	ms := dm.measure
+	switch {
+	case ms == nil:
+		return nil
+	case ms.unavailableTS != 0:
 		return []status.ErrorItem{{Code: errProbeUnavailable, SinceTS: ms.unavailableTS}}
+	case ms.notMeasuringTS != 0:
+		return []status.ErrorItem{{Code: errProbeNotMeasuring, SinceTS: ms.notMeasuringTS}}
 	}
 	return nil
 }
 
-// unsendable is the requests of every target whose send failed since the start.
-func unsendable(s engine.Snapshot) uint64 {
+// state is the probe member: ok, the reason there is no socket, or not_measuring.
+func (ms *measure) state(s engine.Snapshot) string {
+	switch sk := s.Sockets[0]; {
+	case !sk.Open && sk.Reason != "":
+		return sk.Reason
+	case ms.notMeasuringTS != 0:
+		return stateNotMeasuring
+	}
+	return stateProbeOK
+}
+
+// samples is the requests of every target that became a sample.
+func samples(s engine.Snapshot) uint64 {
 	var n uint64
 	for _, t := range s.Targets {
-		n += t.Unsendable
+		n += t.Sent
 	}
 	return n
+}
+
+// measuringTick: a tick at which the open socket made no new sample since the tick before
+// puts the probe into not_measuring (one line, the status error probe_not_measuring, the
+// last send errno as the reason); the first new sample ends it (one line). A new errno code of
+// a failed send is one line too.
+func (dm *daemon) measuringTick(ms *measure, snap engine.Snapshot) {
+	n := samples(snap)
+	stalled := ms.ticked && snap.Sockets[0].Open && n == ms.lastSent
+	ms.ticked, ms.lastSent = true, n
+	if code := snap.SendError; code != "" && code != ms.lastSendError {
+		ms.lastSendError = code
+		dm.log.emit(record{level: levelWarn, event: "probe_send_failed", msg: "probe request could not be sent",
+			values: []kv{{"errno", code}}})
+	}
+	switch {
+	case stalled && ms.notMeasuringTS == 0:
+		ms.notMeasuringTS, dm.status.dirty = dm.wallMs(), true
+		reason := snap.SendError
+		if reason == "" {
+			reason = "no_samples"
+		}
+		dm.log.emit(record{level: levelWarn, event: "probe_not_measuring", msg: "probe makes no samples",
+			values: []kv{{"reason", reason}}})
+	case !stalled && ms.notMeasuringTS != 0 && n > 0:
+		ms.notMeasuringTS, dm.status.dirty = 0, true
+		dm.log.emit(record{level: levelInfo, event: "probe_measuring", msg: "probe makes samples again"})
+	}
 }

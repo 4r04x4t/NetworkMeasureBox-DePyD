@@ -44,7 +44,7 @@ func TestRunLoop(t *testing.T) {
 		waitIdle(t, e, len(r.Requests()))
 	}
 	cancel()
-	if err := <-done; err != context.Canceled {
+	if err := stopRun(t, clk, r, done); err != context.Canceled {
 		t.Fatalf("Run returned %v", err)
 	}
 	mu.Lock()
@@ -55,6 +55,27 @@ func TestRunLoop(t *testing.T) {
 	if !r.Closed() {
 		t.Fatal("the socket was not closed at the end")
 	}
+}
+
+// stopRun keeps the fake clock and the fake's replies moving after the context ended until Run
+// returns (it resolves the requests in flight first), at most 4 s of fake time.
+func stopRun(t *testing.T, clk *fakeclock.FakeClock, r *fakeicmp.Responder, done <-chan error) error {
+	t.Helper()
+	const step = 5 * time.Millisecond
+	for el := time.Duration(0); el < 4*time.Second; el += step {
+		select {
+		case err := <-done:
+			return err
+		default:
+		}
+		if clk.BlockUntilPending(1, 100*time.Millisecond) != nil {
+			continue // Run may be returning: no timer is left
+		}
+		clk.Advance(step)
+		r.Deliver()
+	}
+	t.Fatal("Run did not return within its stop bound")
+	return nil
 }
 
 // waitIdle lets the engine take what was delivered: the reading counts every request sent and

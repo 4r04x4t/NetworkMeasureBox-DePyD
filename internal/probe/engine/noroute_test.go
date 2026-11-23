@@ -15,8 +15,8 @@ import (
 
 // M-01 round 2 (device test 6, the TP-Link without a WAN route), netns tier: the engine on the
 // real datagram ICMP socket of a node that has no route at all. Every send fails with
-// ENETUNREACH; the finished minute has nothing sent and nothing lost, every request unsendable,
-// and the reading has the errno code.
+// ENETUNREACH; the finished minute has every request lost, every loss unsendable (nothing left
+// the box), and the reading has the errno code.
 func TestNoRouteIsUnsendable(t *testing.T) {
 	tier.Need(t, tier.Netns)
 	netns.Run(t, func(b *netns.Bed) {
@@ -39,7 +39,7 @@ func TestNoRouteIsUnsendable(t *testing.T) {
 			e.onTimer()
 		}
 		snap := e.Stats().Snapshot()
-		if len(out) != 1 || out[0].Sent != 0 || out[0].Lost != 0 || out[0].Unsendable != 120 || snap.SendError != "enetunreach" {
+		if len(out) != 1 || out[0].Sent != 120 || out[0].Lost != 120 || out[0].LostUnsendable != 120 || snap.SendError != "enetunreach" {
 			t.Fatalf("minutes %+v, reading %+v", out, snap)
 		}
 	})

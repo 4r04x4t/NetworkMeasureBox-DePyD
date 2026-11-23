@@ -99,9 +99,13 @@ store yet; the minute summaries are computed in-process and written to files ins
 - **D11 Ticks**: fixed rate on Mono (`t0 + k·interval`); a tick more than one interval late skips the missed ticks
   (counted `probe_ticks_skipped`) and sends one round. Timeout 1.5 s from the request's own Mono; a reply read after
   it is late even when the expiry sweep had not run yet.
-- **D12 Outcomes** (changed in round 2, D16): answered; lost (no reply within 1.5 s); unsendable (the send failed,
-  any errno); not measured (no socket: nothing is due). ICMP errors the kernel reports on the socket are read
-  errors (counted inside sock); their request times out (lost).
+- **D12 Outcomes** as brief 3.5 and KF-0025: ENETUNREACH, EHOSTUNREACH, ENETDOWN, EHOSTDOWN, ENODEV,
+  EADDRNOTAVAIL → lost at once with the tick's send time, counted as `lost_unsendable`; every other send error
+  (EPERM, EACCES, EINVAL, EMSGSIZE, ENOBUFS, EAGAIN, ENOMEM ...) → not measured, no sample. No socket → not
+  measured. A request in flight when its socket's reader ends → not measured (taken out of sent and of its
+  minute). A request that does not fit the minute's buffer is not sent (dropped). ICMP errors the kernel
+  reports on the socket are read errors (counted inside sock); their request times out (lost). `sent` is always
+  answered + lost_timeout + lost_unsendable + in flight (`TestOutcomesAddUp`).
 - **D13 Q1** (priority, DSCP): the brief's default, no marking. **Q2** (p99): not computed.
 - **D14 Golden** (F-05 3.7 "ICMP echo reply"): no component group has been captured through `tools/pyref.sh` yet,
   so `spec/vectors/probe/echo-parse.json` was made by running `parse_echo_reply` of `nmb/probe/icmp.py@ad3758c`
@@ -109,32 +113,42 @@ store yet; the minute summaries are computed in-process and written to files ins
   on 13 byte strings; each vector carries Python's answer in `python_note` and a verdict (`same` 7,
   `python_wrong` 5: Python accepts replies that cannot carry the token and replies of code 1; `not_comparable` 1:
   the raw-socket form). A capture through the harness replaces it later (open item O3).
-- **D15 Memory**: per engine 7.9 KB of state for 4 targets at 500 ms (pending table 64 slots, two 122-sample minute
-  buffers per target); no allocation per request or reply in the engine (6 B per request in the unit test, from
+- **D15 Memory**: per engine 7.9 KB of state for 4 targets at 500 ms (pending table 32 slots: 4 x (1.5 s / 0.5 s + 3) =
+  24, rounded up to a power of two; two 122-sample minute buffers per target); no allocation per request or reply in the engine (6 B per request in the unit test, from
   summaries); the reader allocates the source address per datagram (syscall.Recvmsg). In the daemon, the probe and
   the recorder allocate about 4.2 KB per minute (the recorder's lines and the RAM file); the heap after GC grows
   only by the fake's own record over 20 simulated minutes (`TestProbeHeapFlat`, method of RT-1043b6).
 
-## 2b. Round 2: unsendable is not loss (device test 6, nmbd of 0cf5d8c on the TP-Link)
+## 2b. Rounds 2 and 3 (device test 6 and the independent check of 0cf5d8c)
 
-The router had no WAN default route; every `sendto` failed with ENETUNREACH. Round 1 followed brief 3.5
-("lost (unsendable)") and KF-0025's correct behaviour ("a ping that cannot be sent counts as lost, exactly like a
-timeout"), so the device showed `probe_1: 1.1.1.1 sent 120 lost 120` and rows `... 120 120 - - - - - -`: 100 %
-loss of a line nothing was sent on. Python does the same (`engine.py@ad3758c:224-229`: an OSError of `sendto` is
-logged at debug and stored as a sample with `rtt_us` NULL, so its minute shows the request as sent and lost, and
-`consecutive_loss` grows; fix 6673b88 of 2026-11-10 introduced exactly that).
+Device test 6 (nmbd of 0cf5d8c on the TP-Link, no WAN default route, every `sendto` ENETUNREACH) showed
+`probe_1: 1.1.1.1 sent 120 lost 120` with no word of why. Round 2 (43a6c50..8e6639f) took that, by the
+orchestrator's first message, as "unsendable is neither sent nor lost"; the orchestrator withdrew that: KF-0025,
+brief 3.5, REQ-RM-1144 and docs/cli/nmbd.md require a ping that cannot be sent to count as lost, like a timeout,
+and towards an outage (Python does the same since 6673b88, `engine.py@ad3758c:224-229`, but stores no cause).
+Round 3 keeps `sent 120 lost 120` and adds the cause:
 
-- **D16** (orchestrator's ruling of round 2): a request whose send fails, with any errno (ENETUNREACH,
-  EHOSTUNREACH, ENOBUFS, EPERM, ...), is **unsendable**: it is in the minute's own `unsendable` count and in no
-  part of `sent` or `lost`. A minute of only unsendable requests is `sent 0 lost 0 unsendable 120`, no round
-  trip, no loss. The errno code of the last failed send is in the status (`probe_send_error`), the counts in
-  `probe_<n>` (`unsendable <n>`) and `probe_unsendable`. File format 2 adds the column (header
-  `#nmb-probe-minutes/2`); format 1 rows with `sent = lost` written by 78c4e75..0cf5d8c are not loss.
-- **Register conflict, for F-03 and M-02:** KF-0025's correct behaviour and REQ-RM-1144 / REQ-CL-0223 say an
-  unsent ping counts as lost. D16 keeps the intent that matters for outages (the line is not usable: M-02 may
-  count unsendable towards an outage, from the reading) but no longer books it as line loss in the minute
-  figures. KF-0025's text and brief 3.5's table need that amendment; the C-02 store's `ping_sample` has no place
-  for an unsendable request (only `rtt_us` NULL = lost), so C-02 needs a column or a counter when the store comes.
+- **D16** The minute file is format 2 (`#nmb-probe-minutes/2`, 14 fields): `sent lost lost_timeout lost_unsendable
+  not_measured dropped` before the figures. `lost_unsendable = lost` reads as "nothing left the box". The status
+  has per target `probe_<n>_why` (that minute's split, `nothing_left_the_box`) and `probe_<n>_total`, the totals
+  of brief 3.9 (`probe_sent`, `probe_answered`, `probe_lost_timeout`, `probe_lost_unsendable`,
+  `probe_not_measured` always; the rest when not 0) and `probe_send_error` (errno code). One `probe_send_failed`
+  line per new errno code.
+- **D17** (finding 1) A socket that is open but made no sample since the last 5-second tick puts the probe into
+  `not_measuring`: state `degraded`, error `probe_not_measuring`, a line with the errno code (or `no_samples`).
+- **D18** (finding 4) At a stop the engine sends nothing more, resolves the requests in flight (1.5 s at most),
+  emits every minute that is over by the wall clock, then returns; `stopMeasure` waits 1.7 s for it. The
+  daemon's stop can therefore take up to about 2.7 s when requests are in flight to a target that does not
+  answer (ujail kills after 5 s; the guest's `system:stop` allows 3 s).
+- **D19** (finding 3) `ParseLine` takes only the text `AppendLine` writes: canonical numbers and addresses, no
+  unspecified address, counts that add up; the verifier's crasher is a committed seed.
+- Findings 5-10: a full minute buffer is not sent to (dropped, counted, in the file); tests that fail under the
+  plants cut-ignore-inflight (`TestForwardStepWaitsForInFlight`), late-read-accepted
+  (`TestLateReadIsNotAnAnswer`), token-counter-unchecked (`TestWrongCounterIsForeign`), rfc-noround
+  (`TestRFC3550ExactVector`), each seen failing with its plant; `TestOutcomesAddUp`; a reply for an already
+  finished minute is lost by timeout there; a reader's end voids its requests in flight
+  (`TestReaderEndIsNotMeasured`); the recorder splits a batch at the hour (`TestRecorderSplitsAtTheHour`); D15
+  corrected (32 slots).
 
 ## 3. Requirement and test trace (this round)
 
@@ -143,7 +157,7 @@ logged at debug and stored as a sample with `rtt_us` NULL, so its minute shows t
 | REQ-RM-0005, REQ-PP-0028, NF-M01-3, NF-M01-7 (selection, fixed rate) | `timing.TestRTTSelectVectors`, `engine.TestFixedRateAndSkippedTicks`; the netem timing run of T-M01-01 is open |
 | REQ-RM-0017, REQ-PP-0032, REQ-AR-0008, REQ-RE-0227, O-F04-378 | `sock.TestEchoSocketInNode`, `sock.TestEchoSocketRefusedOutsideGroupRange` (netns), `echo.TestBuildLayoutAndRoundTrip`, `sandbox.TestMipsEchoSocketRules`, `qemu-user.sh init_ping_range` |
 | REQ-RM-0018, REQ-RE-0070, NF-M01-9 | `minute.TestSummaryEqualsTwoPass`, `minute.TestRFC3550Estimator`, `minute.TestAccumulatorAllocatesNothing` |
-| REQ-RM-1144, REQ-CL-0223, KF-0025 (as amended by D16), REQ-TS-0075 | `engine.TestSendErrorsAreUnsendable`, `engine.TestMinuteOfOnlyUnsendable`, `engine.TestNoRouteIsUnsendable` (netns: real socket, no route), `minute.TestUnsendableIsNeitherSentNorLost`, `routerd.TestDaemonWithoutRoute`, `engine.TestNoSocketNoSamples`, `routerd.TestDaemonWithoutICMPSocket` |
+| REQ-RM-1144, REQ-CL-0223, KF-0025, REQ-TS-0075 | `engine.TestSendErrors`, `engine.TestMinuteOfOnlyUnsendable`, `engine.TestNoRouteIsUnsendable` (netns: real socket, no route), `minute.TestOutcomeCounts`, `routerd.TestDaemonWithoutRoute`, `routerd.TestDaemonNotMeasuring`, `engine.TestNoSocketNoSamples`, `routerd.TestDaemonWithoutICMPSocket` |
 | REQ-CL-0152, KF-0361 | `minute.TestUnmeasuredIsAbsent`, `engine.TestSampleStampedWithSendTime` |
 | KF-0222 | `echo.TestGoldenEchoReply`, `echo.FuzzICMPEcho`, `engine.TestRepliesThatDoNotCount` |
 | KF-0052, KF-0253 | `engine.TestWallStepBetweenSendAndReply`, `timing.TestRTTSelectVectors` |

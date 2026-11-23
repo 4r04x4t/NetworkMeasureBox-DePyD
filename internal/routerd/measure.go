@@ -52,7 +52,10 @@ const (
 	// resultQueue is the room for finished minutes between the engine and the recorder: 64
 	// target-minutes, 16 minutes of the router's 4 targets.
 	resultQueue = 64
-	// measureStopBound is how long the stop waits for each of the two goroutines.
+	// engineStopBound is how long the stop waits for the engine: it resolves the requests in
+	// flight (engine.Timeout at most) and emits the minute that is over (M-01 round 3, brief
+	// 3.6.1). measureStopBound is the wait for the recorder's last write.
+	engineStopBound  = engine.Timeout + 200*time.Millisecond
 	measureStopBound = 300 * time.Millisecond
 )
 
@@ -70,9 +73,15 @@ type measure struct {
 	once   sync.Once
 	// What the loop last reported (measurestatus.go).
 	unavailableTS int64
-	lastReason    string
-	lastStore     storeState
-	firstLogged   bool
+	// notMeasuringTS: since when (wall ms) the socket is open but no sample is made; lastSent
+	// the samples at the last tick; lastSendError the errno code last logged.
+	notMeasuringTS int64
+	lastSent       uint64
+	ticked         bool
+	lastSendError  string
+	lastReason     string
+	lastStore      storeState
+	firstLogged    bool
 }
 
 // startMeasure makes and starts the engine and the recorder. A configuration the engine
@@ -129,15 +138,16 @@ func (dm *daemon) measureBroken() <-chan struct{} {
 	return dm.measure.broken
 }
 
-// stopMeasure ends the engine (the minute still open is not written: it would show a short
-// count), then lets the recorder write what it holds, each waited for measureStopBound at most.
+// stopMeasure ends the engine, which resolves its requests in flight and emits the minute that
+// is over (the minute still open is not written: it would show a short count), waited for
+// engineStopBound at most; then the recorder writes what it holds, measureStopBound at most.
 func (dm *daemon) stopMeasure() {
 	ms := dm.measure
 	if ms == nil {
 		return
 	}
 	ms.cancel()
-	if !dm.waitFor(ms.engDone, measureStopBound) {
+	if !dm.waitFor(ms.engDone, engineStopBound) {
 		return // the engine may still emit: the channel stays open
 	}
 	close(ms.results)

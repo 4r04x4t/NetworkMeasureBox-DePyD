@@ -46,7 +46,7 @@ probe)
 	else
 		row probe_header '#nmb-probe-minutes/2'
 		row probe_lines 5
-		echo 'NMB-P 1795168860 1.1.1.1 120 0 0 8123 9001 15000 11000 230 410'
+		echo 'NMB-P 1795168860 1.1.1.1 120 0 0 0 0 0 8123 9001 15000 11000 230 410'
 	fi
 	status 1 1 0 150 unknown
 	sent=120

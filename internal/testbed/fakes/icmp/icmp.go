@@ -31,6 +31,9 @@ type Behaviour struct {
 	Duplicate int // extra copies of the reply, each Delay after the one before
 	// The reply is changed so that it does not answer the request.
 	WrongSeq, WrongToken, WrongSource, Truncate bool
+	// WrongCounter changes only the request counter of the token (sequence, nonce and
+	// generation stay right).
+	WrongCounter bool
 	// An ICMP error instead of the reply (from Hop when it is valid, else from the target).
 	Unreachable, TTLExceeded bool
 	Hop                      netip.Addr
@@ -145,6 +148,8 @@ func (r *Responder) reply(b []byte, dst netip.Addr, beh Behaviour) sock.Packet {
 		binary.BigEndian.PutUint16(data[6:], binary.BigEndian.Uint16(data[6:])+1)
 	case beh.WrongToken:
 		data[echo.HeaderLen] ^= 0xff
+	case beh.WrongCounter:
+		data[echo.HeaderLen+15] ^= 0x01
 	case beh.WrongSource:
 		from = dst.Next()
 	case beh.Unreachable, beh.TTLExceeded:

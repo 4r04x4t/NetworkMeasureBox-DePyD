@@ -182,16 +182,18 @@ func TestLineRoundTrip(t *testing.T) {
 		}
 		got, a, err := ParseLine(strings.TrimSuffix(line, "\n"))
 		if err != nil || a != addr || !sameFigures(got, s) || got.Minute != s.Minute || got.HasRFC3550 != s.HasRFC3550 ||
-			got.Unsendable != s.Unsendable {
+			got.LostTimeout != s.LostTimeout || got.LostUnsendable != s.LostUnsendable {
 			t.Fatalf("%q: %+v %v %v; want %+v", line, got, a, err, s)
 		}
 	}
-	if got := string(AppendLine(nil, summarize([]uint32{Lost, Lost}), addr)); got != "1762862400 192.0.2.1 2 2 0 - - - - - -\n" {
+	if got := string(AppendLine(nil, summarize([]uint32{Lost, Lost}), addr)); got != "1762862400 192.0.2.1 2 2 2 0 0 0 - - - - - -\n" {
 		t.Fatalf("all lost: %q", got)
 	}
-	for _, bad := range []string{"", "1 192.0.2.1 1 0 0 - - - - - -", "60 192.0.2.1 1 2 0 - - - - - -",
-		"60 192.0.2.1 1 0 0 5 - - - - -", "60 x 1 0 0 - - - - - -", "60 192.0.2.1 - 0 0 - - - - - -", "60 192.0.2.1 01 0 0 - - - - - -",
-		"60 192.0.2.1 1 0 - - - - - - -", "60 192.0.2.1 1 0 - - - - - -"} {
+	for _, bad := range []string{"", "1 192.0.2.1 1 1 1 0 0 0 - - - - - -", "60 192.0.2.1 1 2 2 0 0 0 - - - - - -",
+		"60 192.0.2.1 1 0 0 0 0 0 5 - - - - -", "60 x 1 1 1 0 0 0 - - - - - -", "60 192.0.2.1 - 0 0 0 0 0 - - - - - -",
+		"60 192.0.2.1 01 1 1 0 0 0 - - - - - -", "60 192.0.2.1 2 2 1 0 0 0 - - - - - -", "60 192.0.2.1 1 0 0 0 0 0 - - - - - -",
+		"60 192.0.2.1 1 1 1 0 0 0 5 5 5 5 - -", "60 0.0.0.0 1 1 1 0 0 0 - - - - - -", "60 :: 1 1 1 0 0 0 - - - - - -",
+		"60 0:: 1 1 1 0 0 0 - - - - - -", "0 0:: 0 0 0 0 0 0 0 0", "60 192.0.2.1 1 1 - - - - - -"} {
 		if _, _, err := ParseLine(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
@@ -200,9 +202,9 @@ func TestLineRoundTrip(t *testing.T) {
 
 // FuzzMinuteLine: a line that parses is printed back to the same text.
 func FuzzMinuteLine(f *testing.F) {
-	f.Add("1762862400 192.0.2.1 120 1 0 8000 9000 15000 11000 230 410")
-	f.Add("60 2001:db8::1 2 2 0 - - - - - -")
-	f.Add("60 192.0.2.1 0 0 120 - - - - - -")
+	f.Add("1762862400 192.0.2.1 120 1 1 0 0 0 8000 9000 15000 11000 230 410")
+	f.Add("60 2001:db8::1 2 2 0 2 0 0 - - - - - -")
+	f.Add("60 192.0.2.1 120 120 0 120 0 0 - - - - - -")
 	f.Fuzz(func(t *testing.T, line string) {
 		s, a, err := ParseLine(line)
 		if err != nil {
@@ -214,28 +216,54 @@ func FuzzMinuteLine(f *testing.F) {
 	})
 }
 
-// M-01 round 2: a request whose send failed is unsendable: no part of sent or lost, carried in
-// the line's own column and read back.
-func TestUnsendableIsNeitherSentNorLost(t *testing.T) {
-	a := NewAcc(4)
+// M-01 round 3: a request the network refused to send is a lost sample (KF-0025), counted
+// apart as lost_unsendable; a local send failure and a request whose socket ended are not
+// measured; a full buffer drops; every count reaches the line and back.
+func TestOutcomeCounts(t *testing.T) {
+	a := NewAcc(5)
 	a.Reset(29381040)
-	a.NotSent()
+	a.AddUnsendable()
+	a.AddUnsendable()
 	a.NotSent()
 	a.Answer(a.Add(), 700)
+	lost := a.Add()
+	void := a.Add()
+	a.Void(void)
+	a.Answer(void, 900) // a reply for a voided request changes nothing
+	if a.Add() != -1 || !a.Full() {
+		t.Fatal("a sixth request fitted in five")
+	}
+	_ = lost
 	var j Jitter3550
-	s := a.Summarize(0, &j, make([]uint32, 4))
-	if s.Sent != 1 || s.Lost != 0 || s.Unsendable != 2 || !s.HasRTT {
-		t.Fatalf("%+v", s)
+	s := a.Summarize(0, &j, make([]uint32, 5))
+	want := Summary{Minute: 29381040, Sent: 4, Lost: 3, LostTimeout: 1, LostUnsendable: 2, NotMeasured: 2, Dropped: 1,
+		HasRTT: true, Min: 700, Avg: 700, Max: 700, P95: 700}
+	if s != want {
+		t.Fatalf("%+v\nwant %+v", s, want)
 	}
 	line := string(AppendLine(nil, s, netip.MustParseAddr("192.0.2.1")))
-	if line != "1762862400 192.0.2.1 1 0 2 700 700 700 700 - -\n" {
+	if line != "1762862400 192.0.2.1 4 3 1 2 2 1 700 700 700 700 - -\n" {
 		t.Fatalf("line %q", line)
 	}
-	if got, _, err := ParseLine(strings.TrimSuffix(line, "\n")); err != nil || got.Unsendable != 2 || got.Sent != 1 {
+	if got, _, err := ParseLine(strings.TrimSuffix(line, "\n")); err != nil || got != want {
 		t.Fatalf("read back %+v %v", got, err)
 	}
 	a.Reset(29381041)
-	if a.Unsendable != 0 {
-		t.Fatal("Reset kept the unsendable count")
+	if a.Unsendable+a.NotMeasured+a.Dropped != 0 || a.Full() {
+		t.Fatal("Reset kept counts")
+	}
+}
+
+// RFC 3550 A.8 to the bit: the estimate after a fixed sequence, the value computed by hand from
+// J += |D| - ((J + 8) >> 4) in 1/16 units (the rounding term of the RFC's code decides the last
+// digit: without it the result is 29, not 28).
+func TestRFC3550ExactVector(t *testing.T) {
+	const wantRFC3550 = 28
+	var j Jitter3550
+	for _, v := range []uint32{1000, 1100, 1105, 1300, 1290, 1291, 1600, 1601, 1602, 1603} {
+		j.Next(v)
+	}
+	if got, ok := j.Value(); !ok || got != wantRFC3550 {
+		t.Fatalf("J = %d, want %d", got, wantRFC3550)
 	}
 }

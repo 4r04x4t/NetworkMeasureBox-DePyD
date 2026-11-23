@@ -18,11 +18,7 @@ func (e *Engine) finishMinutes(now clock.Mono) {
 	for i := range e.targets {
 		t := &e.targets[i]
 		// the older minute first: the RFC 3550 estimator runs in send order
-		order := [2]int{0, 1}
-		if t.acc[1].Used && (!t.acc[0].Used || t.acc[1].Minute < t.acc[0].Minute) {
-			order = [2]int{1, 0}
-		}
-		for _, ai := range order {
+		for _, ai := range t.olderFirst() {
 			over := wallMs >= finishAt(t.acc[ai].Minute) && t.inflight[ai] == 0
 			if t.acc[ai].Used && (over || now.Sub(t.first[ai]) >= staleMinute) {
 				e.finish(i, ai)
@@ -68,4 +64,12 @@ func (t *target) nextFinish() (int64, bool) {
 		}
 	}
 	return at, found
+}
+
+// olderFirst is the order of the target's two accumulators by their minute.
+func (t *target) olderFirst() [2]int {
+	if t.acc[1].Used && (!t.acc[0].Used || t.acc[1].Minute < t.acc[0].Minute) {
+		return [2]int{1, 0}
+	}
+	return [2]int{0, 1}
 }

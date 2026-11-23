@@ -149,36 +149,49 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
 
 - Targets: the four public resolvers of the default `[probe] targets` (1.1.1.1, 8.8.8.8, 9.9.9.9,
   185.222.222.222), each pinged every 500 ms over the default route (the router's WAN), one ICMP echo request
-  of 64 bytes, timeout 1.5 s. A request is answered (its round trip, from the kernel's receive timestamp when the
-  wall clock was stable, else from the monotonic clock), lost (no answer within 1.5 s), or unsendable (the send
-  failed, whatever the error: no route, link down, a full buffer, a refused call). An unsendable request never
-  left the box: it is counted on its own and is neither sent nor lost, so a router without a WAN route shows
-  `sent 0 lost 0 unsendable 120`, never 100 % loss. Without a socket nothing is due at all (not measured). Duplicate, late and foreign replies never count; they are
-  counted in the status.
+  of 64 bytes, timeout 1.5 s. Every due request is one of: answered (its round trip, from the kernel's receive
+  timestamp when the wall clock was stable, else from the monotonic clock); lost by timeout (no answer within
+  1.5 s); lost unsendable (the network refused the send: ENETUNREACH, EHOSTUNREACH, ENETDOWN, EHOSTDOWN,
+  ENODEV, EADDRNOTAVAIL: no route, link down; counted as lost like a timeout, because the line cannot be used,
+  and counted apart so that it reads as "nothing left the box"); not measured (a fault of the probe or the box:
+  any other send error such as EPERM, ENOBUFS, EAGAIN, no socket, or a request in flight when its socket
+  ended; no sample at all, so the line is never blamed for it); dropped (not sent because the minute's buffer
+  was full, after the wall clock went back). Duplicate, late and foreign replies never count; they are counted
+  in the status.
 - The socket is a datagram ICMP ("ping") socket: no raw socket and no capability is used. The kernel gives it
   only to a group inside `net.ipv4.ping_group_range`; the init script sets the kernel's default `1 0` (no
   group) to `372 372` (nmb's gid alone), leaves a range that holds 372, and leaves any other value as the
   administrator set it, with one line in the log. Without the socket the status is `degraded` with the error
   `probe_unavailable`, `probe: icmp_not_permitted` (or `socket_failed`), the log has one `probe_unavailable`
   line, and the socket is tried again every 60 seconds.
-- Each minute (UTC) is finished 1.6 s after its end, per target: `sent`, `lost`, `unsendable`, and over the answered
+- Each minute (UTC) is finished 1.6 s after its end, per target: `sent`, `lost` (= `lost_timeout` +
+  `lost_unsendable`), `not_measured`, `dropped`, and over the answered
   requests the round trip `min`, `avg` (floor of the mean), `max`, `p95` (nearest rank), the jitter (mean
   absolute difference of consecutive answered round trips in send order, the figure Python stores in
   `ping_minute`) and the RFC 3550 jitter (the estimator J += (|D| - J)/16 over the same differences, carried
   from minute to minute, its value at the minute's end). A sample belongs to the minute of its send time. A
-  figure that was not measured is left out, never 0. The minute that is open when the daemon stops is not
-  written. The first minute after a start is short.
+  figure that was not measured is left out, never 0. At a stop the requests in flight are resolved
+  (1.5 s at most) and the minute that is over is written; the minute still open is not. The first minute after
+  a start is short.
 - Log lines of the probe: `probe_start`, `probe_socket_open` (with `stamps`: `new`, `old` or `none`, and the
-  receive buffer), `probe_unavailable` (with `reason`), `probe_first_minute` (once per start), `probe_store`
-  (when the place of the minute files changes). There is no line per minute.
-- Status details of the probe (after the daemon's own): `probe` (`ok` or the reason there is no socket),
-  `probe_stamps`, `probe_targets`, `probe_minutes` (finished since the start), `probe_minute` (the start of
-  the latest finished minute, RFC 3339 UTC), `probe_1` ... `probe_<n>` (one per target with a finished minute:
-  `<address> sent <n> lost <n> [unsendable <n>] rtt_us <min>/<avg>/<max>/<p95> jitter_us <n> rfc3550_us <n>`, the
-  figures that were not measured left out, `unsendable` only when not 0), `probe_store` (`usb` or `ram`),
-  `probe_send_error` (the errno code of the last send that failed, e.g. `enetunreach`), and these counters when
-  not 0: `probe_unsendable`, `probe_ram_write_errors`, `probe_usb_write_errors`, `probe_minutes_dropped`, `probe_ticks_skipped`,
-  `probe_foreign`, `probe_late`, `probe_duplicate`.
+  receive buffer), `probe_unavailable` (with `reason`), `probe_send_failed` (with `errno`, once per new errno
+  code of a failed send), `probe_not_measuring` (with `reason`: the errno code or `no_samples`) and
+  `probe_measuring`, `probe_first_minute` (once per start), `probe_store` (when the place of the minute files
+  changes). There is no line per minute.
+- Status details of the probe (after the daemon's own): `probe` (`ok`, the reason there is no socket, or
+  `not_measuring`: the socket is open but no request became a sample since the last 5-second tick; the state
+  is then `degraded` with the error `probe_not_measuring`, as it is with `probe_unavailable` without a
+  socket), `probe_stamps`, `probe_targets`, `probe_minutes` (finished since the start), `probe_minute` (the
+  start of the latest finished minute, RFC 3339 UTC); per target `probe_<n>` (its latest minute:
+  `<address> sent <n> lost <n> rtt_us <min>/<avg>/<max>/<p95> jitter_us <n> rfc3550_us <n>`, the figures that
+  were not measured left out), `probe_<n>_why` (only when that minute had losses or gaps:
+  `lost_timeout <n> lost_unsendable <n> not_measured <n> dropped <n>`, and `nothing_left_the_box` when every
+  loss was unsendable) and `probe_<n>_total` (since the start: `sent answered lost_timeout lost_unsendable
+  not_measured`); `probe_store` (`usb` or `ram`), `probe_send_error` (the errno code of the last send that
+  failed, e.g. `enetunreach`); the totals `probe_sent`, `probe_answered`, `probe_lost_timeout`,
+  `probe_lost_unsendable`, `probe_not_measured` always, and when not 0 `probe_dropped`, `probe_ticks_skipped`,
+  `probe_foreign`, `probe_late`, `probe_duplicate`, `probe_rtt_kernel`, `probe_rtt_mono`,
+  `probe_minutes_dropped`, `probe_ram_write_errors`, `probe_usb_write_errors`.
 
 ### Probe minute files (format 2)
 
@@ -191,18 +204,19 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   write, so a stick that was pulled is never written through an old handle; while no stick is mounted the
   minutes are only in RAM (`probe_store: ram`). Nothing is deleted on the stick: about 320 KB a day.
 - Every file starts with the line `#nmb-probe-minutes/2`; a reader refuses a file whose header it does not
-  know. Every other line is one target's minute, eleven fields parted by one space:
+  know. Every other line is one target's minute, fourteen fields parted by one space:
 
-  `<minute> <target> <sent> <lost> <unsendable> <rtt_min_us> <rtt_avg_us> <rtt_max_us> <rtt_p95_us> <jitter_us> <jitter_rfc3550_us>`
+  `<minute> <target> <sent> <lost> <lost_timeout> <lost_unsendable> <not_measured> <dropped> <rtt_min_us> <rtt_avg_us> <rtt_max_us> <rtt_p95_us> <jitter_us> <jitter_rfc3550_us>`
 
-  `minute` is the minute's start in seconds since 1970-01-01 UTC, `target` the address, the rest decimal whole
-  numbers; `-` is a figure that was not measured (no answer: no round trip; fewer than two answers: no
-  jitter). `sent` counts the requests that left the box (lost included); `unsendable` those whose send failed,
-  which are in neither `sent` nor `lost`. Examples: `1795168860 1.1.1.1 120 0 0 8123 9001 15000 11000 230 410`;
-  a router without a route: `1795168860 1.1.1.1 0 0 120 - - - - - -`. Lines are in the order the minutes
-  finished. Format 1 (header `#nmb-probe-minutes/1`, built from 78c4e75 to 0cf5d8c) had no `unsendable` column
-  and counted a failed send as sent and lost; a reader treats its rows with `sent = lost` as unknown, not as loss.
-  A later format gets a new header; this one does not change.
+  `minute` is the minute's start in seconds since 1970-01-01 UTC, `target` the address (canonical text, never
+  the unspecified address), the rest decimal whole numbers; `-` is a figure that was not measured (no answer:
+  no round trip; fewer than two answers: no jitter). `lost` = `lost_timeout` + `lost_unsendable` and is part of
+  `sent`; `not_measured` and `dropped` are due requests that are no sample. A minute with `lost_unsendable` =
+  `lost` = `sent` is one in which nothing left the box (no route, link down). Examples:
+  `1795168860 1.1.1.1 120 0 0 0 0 0 8123 9001 15000 11000 230 410`; a router without a route:
+  `1795168860 1.1.1.1 120 120 0 120 0 0 - - - - - -`. Lines are in the order the minutes finished. Format 1
+  (header `#nmb-probe-minutes/1`, written by 78c4e75 to 0cf5d8c) had ten fields, without the four counts after
+  `lost`. A later format gets a new header; this one does not change.
 
 ## The status command (`--status`, `--status --json`)
 

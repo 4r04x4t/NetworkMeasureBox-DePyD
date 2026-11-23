@@ -13,6 +13,7 @@ func (e *Engine) onPacket(f *family, p sock.Packet, ok bool) {
 		if f.conn != nil {
 			_ = f.conn.Close()
 		}
+		e.voidFamily(f)
 		f.conn, f.packets, f.reason = nil, nil, ReasonSocketFailed
 		f.nextOpen = e.clk.Mono().Add(ReopenEvery)
 		e.stats.setSocket(f.fam, false, f.reason, sock.StampsNone, 0)
@@ -84,7 +85,9 @@ func (e *Engine) answer(s *pending, p sock.Packet) {
 	e.resolve(s, slotAnswered)
 	acc := &t.acc[s.acc]
 	if !open {
-		// its minute was finished already (the wall clock jumped ahead): it stays lost there
+		// its minute was finished already (the wall clock jumped ahead): it is lost there, and
+		// counted so, so that sent is always the sum of the outcomes
+		e.stats.addTarget(s.target, &e.stats.lostTimeout)
 		e.stats.add(&e.stats.late, 1)
 		return
 	}
@@ -95,5 +98,27 @@ func (e *Engine) answer(s *pending, p sock.Packet) {
 		e.stats.add(&e.stats.rttKernel, 1)
 	} else {
 		e.stats.add(&e.stats.rttMono, 1)
+	}
+}
+
+// voidFamily: the socket of f ended (its reader stopped); its requests in flight can have no
+// answer read any more. They are not measured: taken out of their minutes and of sent, never
+// booked as lost by timeout (the line did not lose them). One whose minute is finished already
+// was lost there, and is counted so.
+func (e *Engine) voidFamily(f *family) {
+	for i := range e.pend.slots {
+		s := &e.pend.slots[i]
+		if s.state != slotPending || s.fam != f.fam || s.gen != f.gen {
+			continue
+		}
+		t := &e.targets[s.target]
+		if acc := &t.acc[s.acc]; acc.Used && acc.Minute == s.minute {
+			acc.Void(s.index)
+			e.stats.subTarget(s.target, &e.stats.sent)
+			e.stats.addTarget(s.target, &e.stats.notMeasured)
+		} else {
+			e.stats.addTarget(s.target, &e.stats.lostTimeout)
+		}
+		e.resolve(s, slotExpired)
 	}
 }

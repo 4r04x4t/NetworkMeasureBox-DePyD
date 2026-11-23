@@ -124,6 +124,10 @@ type Engine struct {
 	t0       clock.Mono
 	k        int64 // the next tick is t0 + k*interval
 	stats    *Stats
+	// stopping: the context ended; nothing is sent any more, the requests in flight are
+	// resolved until stopAt, then the finished minutes are emitted and Run returns.
+	stopping bool
+	stopAt   clock.Mono
 }
 
 // New checks the configuration and makes the engine; Run starts it.
@@ -188,16 +192,21 @@ func (e *Engine) famOf(f echo.Family) *family {
 // Stats is the engine's reading for the status (safe from any goroutine).
 func (e *Engine) Stats() *Stats { return e.stats }
 
-// Run sends and receives until ctx ends. It returns ctx's error.
+// Run sends and receives until ctx ends. Then it sends nothing more, resolves the requests in
+// flight (an answer or the timeout, at most Timeout: brief 3.6.1), emits every minute that is
+// over by the wall clock (the minute still open is not: it would show a short count) and
+// returns ctx's error.
 func (e *Engine) Run(ctx context.Context) error {
 	e.start()
 	defer e.closeAll()
 	timer := e.clk.NewTimer(e.untilWake())
 	defer timer.Stop()
+	done := ctx.Done()
 	for {
 		select {
-		case <-ctx.Done():
-			return ctx.Err()
+		case <-done:
+			done = nil
+			e.beginStop()
 		case p, ok := <-e.fams[0].packets:
 			e.onPacket(&e.fams[0], p, ok)
 		case p, ok := <-e.fams[1].packets:
@@ -205,7 +214,40 @@ func (e *Engine) Run(ctx context.Context) error {
 		case <-timer.C():
 			e.onTimer()
 		}
+		if e.stopped() {
+			return ctx.Err()
+		}
 		timer.Reset(e.untilWake())
+	}
+}
+
+// beginStop starts the stop: no tick any more, the requests in flight get Timeout at most.
+func (e *Engine) beginStop() {
+	e.stopping, e.stopAt = true, e.clk.Mono().Add(Timeout)
+}
+
+// stopped: while stopping, once nothing is in flight or stopAt passed, the rest is resolved
+// (lost by timeout), the minutes that are over are emitted, and the engine is done.
+func (e *Engine) stopped() bool {
+	now := e.clk.Mono()
+	if !e.stopping || e.pend.open > 0 && now.Before(e.stopAt) {
+		return false
+	}
+	e.expire(e.stopAt.Add(Timeout)) // whatever is left counts as timed out
+	e.finishOver()
+	return true
+}
+
+// finishOver emits every accumulator whose minute is over by the wall clock, older first.
+func (e *Engine) finishOver() {
+	cur := e.clk.Wall().UnixMilli() / minuteMs
+	for i := range e.targets {
+		t := &e.targets[i]
+		for _, ai := range t.olderFirst() {
+			if t.acc[ai].Used && t.acc[ai].Minute < cur {
+				e.finish(i, ai)
+			}
+		}
 	}
 }
 
@@ -257,6 +299,9 @@ func (e *Engine) open(f *family) {
 func (e *Engine) untilWake() time.Duration {
 	now := e.clk.Mono()
 	wake := e.nextTick().Sub(now)
+	if e.stopping {
+		wake = e.stopAt.Sub(now)
+	}
 	if d, ok := e.pend.untilExpiry(now); ok && d < wake {
 		wake = d
 	}
@@ -279,7 +324,7 @@ func (e *Engine) onTimer() {
 	now := e.clk.Mono()
 	e.expire(now)
 	e.finishMinutes(now)
-	if !now.Before(e.nextTick()) {
+	if !e.stopping && !now.Before(e.nextTick()) {
 		e.tick(now)
 	}
 	for i := range e.fams {

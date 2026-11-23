@@ -75,30 +75,33 @@ func newRecorder(dir *statefile.Dir, markers statefile.FileRule, data DataPlace,
 // run takes the finished minutes until the channel is closed; each batch (what is in the
 // channel at once: the engine finishes the targets of a minute together) is written once.
 func (r *recorder) run(in <-chan minute.Summary) {
+	var batch []minute.Summary
 	for s := range in {
-		r.write(r.drain(in, r.line(nil, s)), s.Minute)
+		batch = r.drain(in, append(batch[:0], s))
+		r.write(batch)
 	}
 }
 
-// drain adds the lines of every summary already waiting in the channel to batch.
-func (r *recorder) drain(in <-chan minute.Summary, batch []byte) []byte {
+// drain adds every summary already waiting in the channel to batch.
+func (r *recorder) drain(in <-chan minute.Summary, batch []minute.Summary) []minute.Summary {
 	for {
 		select {
 		case s, ok := <-in:
 			if !ok {
 				return batch
 			}
-			batch = r.line(batch, s)
+			batch = append(batch, s)
 		default:
 			return batch
 		}
 	}
 }
 
-// line appends the line of s to batch and to the recent lines.
-func (r *recorder) line(batch []byte, s minute.Summary) []byte {
+// line is the line of s, also kept among the recent lines; nil for a target the recorder does
+// not know.
+func (r *recorder) line(s minute.Summary) []byte {
 	if s.Target < 0 || s.Target >= len(r.addrs) {
-		return batch
+		return nil
 	}
 	l := minute.AppendLine(nil, s, r.addrs[s.Target])
 	r.lines = append(r.lines, l)
@@ -110,21 +113,38 @@ func (r *recorder) line(batch []byte, s minute.Summary) []byte {
 	r.mu.Lock()
 	r.view.written++
 	r.mu.Unlock()
-	return append(batch, l...)
+	return l
 }
 
-// write writes the RAM file and appends batch, whose first line is of minute m, to the stick.
-func (r *recorder) write(batch []byte, m int64) {
-	if len(batch) == 0 {
+// write writes the RAM file once for the batch and appends its lines to the stick, each run of
+// lines of one UTC hour to that hour's file (a batch may hold the last minute of one hour and
+// the first of the next).
+func (r *recorder) write(batch []minute.Summary) {
+	var lines []byte
+	hour, store, dataErr := int64(-1), storeNone, false
+	flush := func() {
+		if len(lines) > 0 {
+			st, failed := r.append(lines, hour)
+			store, dataErr = st, dataErr || failed
+		}
+		lines = lines[:0]
+	}
+	for _, s := range batch {
+		l := r.line(s)
+		if l == nil {
+			continue
+		}
+		if h := s.Minute / minutesPerHour; h != hour {
+			flush()
+			hour = h
+		}
+		lines = append(lines, l...)
+	}
+	flush()
+	if hour < 0 {
 		return
 	}
-	data := make([]byte, 0, r.size+len(minute.Header)+1)
-	data = append(append(data, minute.Header...), '\n')
-	for _, l := range r.lines {
-		data = append(data, l...)
-	}
-	ramErr := r.dir.WriteAtomic(ramFileName, data, r.ramRule)
-	store, dataErr := r.append(batch, m/minutesPerHour)
+	ramErr := r.writeRAM()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if ramErr != nil {
@@ -134,6 +154,16 @@ func (r *recorder) write(batch []byte, m int64) {
 		r.view.dataErrors++
 	}
 	r.view.store = store
+}
+
+// writeRAM replaces the RAM file with the header and the recent lines.
+func (r *recorder) writeRAM() error {
+	data := make([]byte, 0, r.size+len(minute.Header)+1)
+	data = append(append(data, minute.Header...), '\n')
+	for _, l := range r.lines {
+		data = append(data, l...)
+	}
+	return r.dir.WriteAtomic(ramFileName, data, r.ramRule)
 }
 
 // append writes batch to the stick's file of the hour (hours since 1970, UTC); storeRAM when
