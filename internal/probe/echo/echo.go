@@ -94,7 +94,7 @@ func Build(dst []byte, fam Family, seq uint16, tok Token, wallNs int64) ([]byte,
 	binary.BigEndian.PutUint32(p[12:], tok.Counter)
 	binary.BigEndian.PutUint64(p[wallOff:], uint64(wallNs)) // #nosec G115 -- the bit pattern of a diagnostic value
 	for i := patternOff; i < PayloadLen; i++ {
-		p[i] = byte(i - patternOff)
+		p[i] = byte(i - patternOff) // #nosec G115 G602 -- i < PayloadLen (56): a byte, inside p of PayloadLen bytes
 	}
 	return b, nil
 }

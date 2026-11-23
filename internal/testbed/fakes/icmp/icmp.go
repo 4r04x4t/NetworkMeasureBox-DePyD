@@ -214,12 +214,20 @@ func (r *Responder) NextDue() (nmbclock.Mono, bool) {
 	return best, true
 }
 
-// Packets, Stamps, RcvBuf, Dropped, ReadErrors and Close make the responder an echo socket.
+// Packets is the channel of the replies Deliver put in.
 func (r *Responder) Packets() <-chan sock.Packet { return r.ch }
-func (r *Responder) Stamps() sock.Stamps         { return sock.StampsNew }
-func (r *Responder) RcvBuf() int                 { return 4096 }
-func (r *Responder) Dropped() uint64             { return 0 }
-func (r *Responder) ReadErrors() uint64          { return 0 }
+
+// Stamps: the fake gives the new receive timestamp (unless a behaviour says none).
+func (r *Responder) Stamps() sock.Stamps { return sock.StampsNew }
+
+// RcvBuf is a fixed figure.
+func (r *Responder) RcvBuf() int { return 4096 }
+
+// Dropped is 0: a full channel is the test's own fault.
+func (r *Responder) Dropped() uint64 { return 0 }
+
+// ReadErrors is 0: the fake has no reads that fail.
+func (r *Responder) ReadErrors() uint64 { return 0 }
 
 // Close closes the channel once.
 func (r *Responder) Close() error {

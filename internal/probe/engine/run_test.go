@@ -63,7 +63,7 @@ func waitIdle(t *testing.T, e *Engine, sent int) {
 	t.Helper()
 	for i := 0; i < 1000; i++ {
 		s := e.Stats().Snapshot().Targets[0]
-		if int(s.Answered+s.LostTimeout) >= sent-1 {
+		if int(s.Answered+s.LostTimeout) >= sent-1 { // #nosec G115 -- counts of one test run
 			return
 		}
 		runtime.Gosched()
@@ -97,7 +97,7 @@ func TestSteadyStateMemory(t *testing.T) {
 		t.Errorf("%d B allocated per request in the steady state", per)
 	}
 	// the bed keeps every request it saw (the fake's record, ~48 B each) and the summaries
-	if grow := int64(at40) - int64(at10); grow > int64(len(b.r.Sent)-sent0)*96+int64(len(b.out))*128+64<<10 {
+	if grow := int64(at40) - int64(at10); grow > int64(len(b.r.Sent)-sent0)*96+int64(len(b.out))*128+64<<10 { // #nosec G115 -- heap profile byte counts of one test run, far below 2^63
 		t.Errorf("heap grew by %d B from minute 10 to 40", grow)
 	}
 	if s := b.e.stateBytes(); s > 16<<10 {

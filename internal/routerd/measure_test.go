@@ -132,7 +132,7 @@ func (b *probeBed) idle() bool {
 	reqs := len(b.r.Requests())
 	var got int
 	for _, t := range b.e.Stats().Snapshot().Targets {
-		got += int(t.Answered + t.LostTimeout)
+		got += int(t.Answered + t.LostTimeout) // #nosec G115 -- counts of one test run
 	}
 	_, inFlight := b.r.NextDue()
 	return got == reqs || inFlight && got >= reqs-len(b.cfg.Targets)*4
@@ -311,7 +311,7 @@ func TestProbeHeapFlat(t *testing.T) {
 	at25 := heapAfterGC()
 	t.Logf("probe in the daemon: heap after GC %d B at minute 5, %d B at minute 25; probe allocations %d B per minute", at5, at25, per)
 	// the fake keeps every request it saw (about 64 B each, 4 x 120 a minute)
-	if grow := int64(at25) - int64(at5) - 20*4*120*96; grow > 64<<10 {
+	if grow := int64(at25) - int64(at5) - 20*4*120*96; grow > 64<<10 { // #nosec G115 -- heap profile byte counts of one test run, far below 2^63
 		t.Errorf("heap after GC grew by %d B beyond the fake's record", grow)
 	}
 	if code := b.stop(done, syscall.SIGTERM); code != ExitOK {

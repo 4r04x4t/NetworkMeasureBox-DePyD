@@ -90,7 +90,7 @@ func TestEchoWrongIdentifierAndErrors(t *testing.T) {
 		select {
 		case p := <-r.Packets():
 			rep, err := echo.Parse(p.Head[:min(p.N, len(p.Head))], echo.V4)
-			wrongSeq := err == nil && rep.Seq != uint16(rep.Token.Counter)
+			wrongSeq := err == nil && rep.Seq != uint16(rep.Token.Counter) // #nosec G115 -- the counter of a test request below 6
 			if err == nil && !p.Trunc && p.From == dst && !wrongSeq && rep.Token.Nonce == 1 {
 				t.Fatalf("a reply that answers its request: %+v from %v", rep, p.From)
 			}

@@ -22,27 +22,27 @@ func cmsg(level, typ int32, data []byte) []byte {
 	l := syscall.SizeofCmsghdr + len(data)
 	b := make([]byte, align(uint64(l)))
 	if cmsgLenBytes() == 4 {
-		binary.NativeEndian.PutUint32(b, uint32(l))
+		binary.NativeEndian.PutUint32(b, uint32(l)) // #nosec G115 -- a control message of at most a few dozen bytes
 	} else {
 		binary.NativeEndian.PutUint64(b, uint64(l))
 	}
-	binary.NativeEndian.PutUint32(b[cmsgLenBytes():], uint32(level))
-	binary.NativeEndian.PutUint32(b[cmsgLenBytes()+4:], uint32(typ))
+	binary.NativeEndian.PutUint32(b[cmsgLenBytes():], uint32(level)) // #nosec G115 -- the bit pattern of an int
+	binary.NativeEndian.PutUint32(b[cmsgLenBytes()+4:], uint32(typ)) // #nosec G115 -- the bit pattern of an int
 	copy(b[syscall.SizeofCmsghdr:], data)
 	return b
 }
 
 func ts64(sec, nsec int64) []byte {
 	b := make([]byte, 16)
-	binary.NativeEndian.PutUint64(b, uint64(sec))
-	binary.NativeEndian.PutUint64(b[8:], uint64(nsec))
+	binary.NativeEndian.PutUint64(b, uint64(sec)) // #nosec G115 -- the bit pattern of a test time
+	binary.NativeEndian.PutUint64(b[8:], uint64(nsec)) // #nosec G115 -- the bit pattern of a test time
 	return b
 }
 
 func ts32(sec, nsec int32) []byte {
 	b := make([]byte, 8)
-	binary.NativeEndian.PutUint32(b, uint32(sec))
-	binary.NativeEndian.PutUint32(b[4:], uint32(nsec))
+	binary.NativeEndian.PutUint32(b, uint32(sec)) // #nosec G115 -- the bit pattern of a test time
+	binary.NativeEndian.PutUint32(b[4:], uint32(nsec)) // #nosec G115 -- the bit pattern of a test time
 	return b
 }
 

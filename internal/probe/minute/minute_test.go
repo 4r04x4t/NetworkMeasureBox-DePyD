@@ -29,13 +29,13 @@ func twoPass(rtts []uint32) Summary {
 	for _, v := range ok {
 		sum += uint64(v)
 	}
-	s.Avg = uint32(sum / uint64(len(ok)))
+	s.Avg = uint32(sum / uint64(len(ok))) // #nosec G115 -- the mean of uint32 values
 	if len(ok) >= 2 {
 		var d uint64
 		for i := 1; i < len(ok); i++ {
 			d += uint64(diff(ok[i], ok[i-1]))
 		}
-		s.HasJitter, s.Jitter = true, uint32(d/uint64(len(ok)-1))
+		s.HasJitter, s.Jitter = true, uint32(d/uint64(len(ok)-1)) // #nosec G115 -- a count of a test vector; the mean of uint32 differences
 	}
 	sorted := slices.Clone(ok)
 	slices.Sort(sorted)
@@ -65,7 +65,7 @@ func sameFigures(a, b Summary) bool {
 // two-pass computation on random and adversarial vectors: equal values, one value, all lost,
 // 6,000 values, values near 2^31 µs.
 func TestSummaryEqualsTwoPass(t *testing.T) {
-	r := rand.New(rand.NewPCG(1, 2))
+	r := rand.New(rand.NewPCG(1, 2)) // #nosec G404 -- a fixed-seed generator makes the same vectors every run; nothing secret
 	cases := map[string][]uint32{
 		"one":       {12345},
 		"all-lost":  {Lost, Lost, Lost},
@@ -111,7 +111,7 @@ func TestUnmeasuredIsAbsent(t *testing.T) {
 // units) and stays within 1 µs of the real-valued recursion J += (|D| - J)/16 of 6.4.1; it is
 // carried over the minute's edge.
 func TestRFC3550Estimator(t *testing.T) {
-	r := rand.New(rand.NewPCG(3, 4))
+	r := rand.New(rand.NewPCG(3, 4)) // #nosec G404 -- a fixed-seed generator makes the same vectors every run; nothing secret
 	var j Jitter3550
 	var ref float64
 	prev := uint32(0)

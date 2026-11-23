@@ -80,7 +80,7 @@ type Socket struct {
 	sa6     syscall.SockaddrInet6
 }
 
-// ErrNotPermitted: the kernel refused the socket (EACCES: the process's groups are outside
+// ErrNotPermitted is the error of a socket the kernel refused (EACCES: the process's groups are outside
 // net.ipv4.ping_group_range; EPERM: a filter refused it).
 var ErrNotPermitted = errors.New("sock: ICMP datagram socket not permitted")
 
@@ -136,16 +136,19 @@ func enableStamps(fd int) Stamps {
 	return StampsNone
 }
 
-// Stamps is the timestamp mode the kernel accepted; RcvBuf the receive buffer it gives (bytes,
-// as getsockopt reports it; 0 when unknown).
+// Stamps is the timestamp mode the kernel accepted.
 func (s *Socket) Stamps() Stamps { return s.stamps }
-func (s *Socket) RcvBuf() int    { return s.rcvbuf }
+
+// RcvBuf is the receive buffer the kernel gives (bytes, as getsockopt reports it; 0 when unknown).
+func (s *Socket) RcvBuf() int { return s.rcvbuf }
 
 // Packets is the channel of received datagrams; it is closed when the reader ends.
 func (s *Socket) Packets() <-chan Packet { return s.out }
 
-// Dropped and ReadErrors are the reader's counters.
-func (s *Socket) Dropped() uint64    { return s.dropped.Load() }
+// Dropped counts the packets the full channel did not take.
+func (s *Socket) Dropped() uint64 { return s.dropped.Load() }
+
+// ReadErrors counts the reads that failed.
 func (s *Socket) ReadErrors() uint64 { return s.errors.Load() }
 
 // Send sends one echo request to dst. EAGAIN is returned as it is: the caller counts it as not
