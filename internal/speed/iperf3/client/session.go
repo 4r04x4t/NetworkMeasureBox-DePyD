@@ -1,0 +1,319 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/netip"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"nmb/internal/clock"
+	"nmb/internal/speed"
+	"nmb/internal/speed/iperf3/proto"
+)
+
+// session is the state of one run.
+type session struct {
+	cfg    Config
+	deps   Deps
+	clk    clock.Clock
+	cookie proto.Cookie
+
+	mu      sync.Mutex
+	ctrl    net.Conn
+	streams []*stream
+	closed  bool
+
+	phase    string
+	total    atomic.Uint64 // payload of both directions, for the budget
+	stopping atomic.Bool   // the running window has ended: senders stop
+	cancel   context.CancelCauseFunc
+	workers  sync.WaitGroup
+}
+
+func newSession(cfg Config, deps Deps, cookie proto.Cookie) *session {
+	if deps.TCPInfo == nil {
+		deps.TCPInfo = readTCPInfo
+	}
+	return &session{cfg: cfg, deps: deps, clk: deps.Clock, cookie: cookie, phase: PhaseConnect}
+}
+
+// run is the state machine of brief M-09 3.1: connect, cookie, parameters, streams, running,
+// results, end. Every connection is closed before it returns and every goroutine has ended.
+func (s *session) run(parent context.Context) (Measurement, error) {
+	runCtx, cancel := context.WithCancelCause(parent)
+	defer cancel(nil)
+	s.cancel = cancel
+	ctx, stopRun := s.clk.WithTimeout(runCtx, s.cfg.Duration+RunSlack)
+	defer stopRun()
+	abort := context.AfterFunc(ctx, s.abort)
+	m, err := s.steps(ctx)
+	if !abort() || ctx.Err() != nil {
+		s.abort() // ended by its context: CLIENT_TERMINATE even when the step saw it first
+	}
+	s.closeConns()
+	s.workers.Wait()
+	m.Sent, m.Received, m.PerStream = s.counts()
+	if err != nil {
+		return m, s.failure(ctx, parent, runCtx, err)
+	}
+	return m, nil
+}
+
+func (s *session) steps(ctx context.Context) (Measurement, error) {
+	m := Measurement{Reverse: s.cfg.Reverse, Streams: s.cfg.Streams}
+	if err := s.connect(ctx, &m); err != nil {
+		return m, err
+	}
+	if err := s.exchangeParams(ctx); err != nil {
+		return m, err
+	}
+	if err := s.openStreams(ctx); err != nil {
+		return m, err
+	}
+	msgs, err := s.runTest(ctx, &m)
+	if err != nil {
+		return m, err
+	}
+	if err := s.exchangeResults(ctx, msgs, &m); err != nil {
+		return m, err
+	}
+	return m, s.finish(ctx)
+}
+
+// connect opens the control connection within ConnectTimeout and sends the cookie.
+func (s *session) connect(ctx context.Context, m *Measurement) error {
+	dctx, cancel := s.clk.WithTimeout(ctx, ConnectTimeout)
+	defer cancel()
+	c, err := s.deps.Dial(dctx, "tcp", s.cfg.Address)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return &Failure{Reason: dialReason(err), Phase: PhaseConnect, Err: err}
+	}
+	if !s.setCtrl(c) {
+		return context.Canceled
+	}
+	setNoDelay(c)
+	m.Remote, m.Local = addrPort(c.RemoteAddr()), addrPort(c.LocalAddr())
+	s.phase = PhaseCookie
+	return s.guard(ctx, func() error {
+		if _, err := c.Write(s.cookie[:]); err != nil {
+			return err
+		}
+		return s.expect(proto.ParamExchange)
+	})
+}
+
+// exchangeParams sends the parameter frame and waits for CREATE_STREAMS.
+func (s *session) exchangeParams(ctx context.Context) error {
+	p := proto.Params{TCP: true, Time: int(s.cfg.Duration / time.Second), Parallel: s.cfg.Streams,
+		Reverse: s.cfg.Reverse, Len: s.cfg.BlockSize, ClientVersion: s.cfg.ClientVersion}
+	body, err := p.Encode()
+	if err != nil {
+		return &Failure{Reason: speed.ReasonPlanRefused, Phase: PhaseCookie, Err: err}
+	}
+	return s.guard(ctx, func() error {
+		if err := proto.WriteFrame(s.ctrl, body); err != nil {
+			return err
+		}
+		s.phase = PhaseAfterParams
+		return s.expect(proto.CreateStreams)
+	})
+}
+
+// openStreams connects the data streams one after the other, each with the cookie (the server
+// numbers them in that order), then waits for TEST_START and TEST_RUNNING.
+func (s *session) openStreams(ctx context.Context) error {
+	s.phase = PhaseStreams
+	for range s.cfg.Streams {
+		if err := s.openStream(ctx); err != nil {
+			return err
+		}
+	}
+	return s.guard(ctx, func() error {
+		if err := s.expect(proto.TestStart); err != nil {
+			return err
+		}
+		return s.expect(proto.TestRunning)
+	})
+}
+
+func (s *session) openStream(ctx context.Context) error {
+	dctx, cancel := s.clk.WithTimeout(ctx, ConnectTimeout)
+	defer cancel()
+	c, err := s.deps.Dial(dctx, "tcp", s.cfg.Address)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return &Failure{Reason: speed.ReasonStreamFailed, Phase: PhaseStreams, Err: err}
+	}
+	st, err := newStream(s, c)
+	if err != nil {
+		_ = c.Close()
+		return &Failure{Reason: speed.ReasonStreamFailed, Phase: PhaseStreams, Err: err}
+	}
+	if !s.addStream(st) {
+		return context.Canceled
+	}
+	return s.guard(ctx, func() error {
+		_, err := c.Write(s.cookie[:])
+		return err
+	})
+}
+
+// guard runs fn with a PhaseWait deadline: when it passes, every connection is closed, so fn's
+// blocked read or write ends, and the run ends as a timeout.
+func (s *session) guard(ctx context.Context, fn func() error) error {
+	pctx, cancel := s.clk.WithTimeout(ctx, PhaseWait)
+	defer cancel()
+	stop := context.AfterFunc(pctx, func() {
+		if ctx.Err() != nil {
+			s.abort() // the run itself ended: tell the server
+			return
+		}
+		s.closeConns()
+	})
+	err := fn()
+	if !stop() {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return &Failure{Reason: speed.ReasonTimeout, Phase: s.phase, Err: errors.New("no answer within the phase deadline")}
+	}
+	return err
+}
+
+// expect reads one message from the control connection and checks that it is want.
+func (s *session) expect(want proto.State) error {
+	m, err := readMessage(s.ctrl)
+	if err != nil {
+		return s.readFailure(err)
+	}
+	return s.check(m, want)
+}
+
+// abort ends a run whose context ended: CLIENT_TERMINATE to the server, then every connection
+// closed (brief M-09 3.2 "Cancel"). The byte is written under the lock, so no other close can
+// come between (a phase deadline of the same context calls abort too).
+func (s *session) abort() {
+	s.mu.Lock()
+	if s.ctrl != nil && !s.closed {
+		_ = proto.WriteState(s.ctrl, proto.ClientTerminate)
+	}
+	s.mu.Unlock()
+	s.closeConns()
+}
+
+func (s *session) setCtrl(c net.Conn) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		_ = c.Close()
+		return false
+	}
+	s.ctrl = c
+	return true
+}
+
+func (s *session) addStream(st *stream) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		_ = st.conn.Close()
+		return false
+	}
+	s.streams = append(s.streams, st)
+	return true
+}
+
+// closeConns closes the control connection and every stream, once.
+func (s *session) closeConns() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
+	s.closed = true
+	if s.ctrl != nil {
+		_ = s.ctrl.Close()
+	}
+	for _, st := range s.streams {
+		_ = st.conn.Close()
+	}
+}
+
+func (s *session) snapshot() []*stream {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]*stream(nil), s.streams...)
+}
+
+func (s *session) counts() (sent, recv uint64, per []uint64) {
+	for _, st := range s.snapshot() {
+		n := st.bytes.Load()
+		per = append(per, n)
+		if st.sender {
+			sent += n
+		} else {
+			recv += n
+		}
+	}
+	return sent, recv, per
+}
+
+// account adds payload bytes and stops the run when the budget is reached.
+func (s *session) account(n int) {
+	if n <= 0 {
+		return
+	}
+	t := s.total.Add(uint64(n)) // #nosec G115 -- n is positive
+	if s.cfg.MaxBytes > 0 && t >= s.cfg.MaxBytes {
+		s.cancel(errBudget)
+	}
+}
+
+// failure turns an error of a step into a *Failure: a done context is the budget, the person's
+// cancel or the whole-run deadline, whatever the step itself saw.
+func (s *session) failure(ctx, parent, runCtx context.Context, err error) error {
+	switch {
+	case errors.Is(context.Cause(runCtx), errBudget):
+		return &Failure{Reason: speed.ReasonDataBudget, Phase: s.phase, Err: errBudget}
+	case parent.Err() != nil:
+		return &Failure{Reason: speed.ReasonCancelled, Phase: s.phase, Err: context.Cause(parent)}
+	case ctx.Err() != nil:
+		return &Failure{Reason: speed.ReasonTimeout, Phase: s.phase, Err: errors.New("whole-run deadline passed")}
+	}
+	var f *Failure
+	if errors.As(err, &f) {
+		return f
+	}
+	return &Failure{Reason: speed.ReasonProtocolError, Phase: s.phase, Err: err}
+}
+
+func addrPort(a net.Addr) netip.AddrPort {
+	if ta, ok := a.(*net.TCPAddr); ok {
+		return ta.AddrPort()
+	}
+	ap, _ := netip.ParseAddrPort(a.String())
+	return ap
+}
+
+func setNoDelay(c net.Conn) {
+	if tc, ok := c.(*net.TCPConn); ok {
+		_ = tc.SetNoDelay(true)
+	}
+}
+
+// dialReason classifies a failed connect by the error's kind, never by its text (fault N2).
+func dialReason(err error) speed.Reason {
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return speed.ReasonDNSFailed
+	}
+	return speed.ReasonServerUnreachable
+}
