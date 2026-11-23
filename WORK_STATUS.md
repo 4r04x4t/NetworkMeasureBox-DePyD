@@ -968,3 +968,10 @@ Waiting: the rest of M, N, R, S, U, P.
 - F8: the trace covers the speed paths and an IPv6 dial.
 - F9: fixed.
 - Open: the empty caps under the real ujail (in the recheck's guest run); briefs RT-1043, RT-1043a3 and RT-1043b still say "CAP_NET_RAW only" (docs pass).
+
+### 2026-11-23 M-09a round 3 done (b212acc)
+- N-1: a polled atomic speed.Meter replaces the Progress callback, so no call is made from the streams.
+- m-1: the budget tests pass 10 of 10 under load.
+- N-2: budget after the window keeps the value with the flag; the download drains its tail after TEST_END (at most 10 s), so usage counts every byte.
+- My decision on the "both" case: download crosses the budget after its window, upload can't start → partial, download kept, upload data_budget_reached. One rule in result.go, sent to the implementer. The netns interop is rerun with it.
+- Then a narrow recheck by the M-09a verifier.
