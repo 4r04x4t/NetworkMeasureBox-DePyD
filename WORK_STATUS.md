@@ -851,3 +851,14 @@ Waiting: the rest of M, N, R, S, U, P.
   - SPD-1 (36 uncommitted files, to be committed);
   - the b6 agent, now on both emulation-time fixes (pkg/FIX-emutime).
 - The M-09a check restarts after these, to keep the load down.
+
+### 2026-11-23 FIX-emutime merged into int/2 (9d4c85b, plus comment fix 09f4ceb)
+- The fix changes tests only (and notes). I reviewed it myself, so it had no separate verifier.
+- The b6 heap test fits emulated runs:
+  - gogc-50 keeps 1,000 calls, 65 B per call;
+  - the limit case is 60 calls, 273 B per call;
+  - a planted 630 B-per-call leak fails both.
+- Found and fixed along the way: the old test took its final figure after the loop, which hid 64 KiB of growth.
+- redact long-line tests sample their cases on mips and mipsle only (the slowTarget build tag): mips 328 s at load 11, natively unchanged at 92 s.
+- Watch: internal/routerd on mips runs about 531 s against the 600 s package timeout at load.
+- The gate rerun waits until M-01 and SPD-1 finish, to keep the load down.
