@@ -911,3 +911,18 @@ Waiting: the rest of M, N, R, S, U, P.
   - passwd and group 341cd968..., 3c383835...;
   - /tmp/nmb unmounted, the test files removed;
   - services running; MemAvailable 8,132 kB.
+
+### 2026-11-23 SPD-1 check: FAIL (5 majors, minors); round 2 sent
+- The seccomp argument rules held (28 plants caught).
+- Majors:
+  - F1: ids reused after a failed rotation;
+  - F2: the store starves the 64 KiB run tmpfs (pages);
+  - F3: a backward clock step zeroes usage;
+  - F4: the filter allows an inet listen (bind/listen/accept4 are unconditional);
+  - F5: 65 KB size headroom, since the whole schema is linked.
+- My decisions:
+  - no stick means rows and usage in memory only, no files in the run tmpfs;
+  - usage only rolls forward;
+  - remove CAP_NET_RAW (unused by datagram ICMP and a first SO_BINDTODEVICE);
+  - honest residual-risk text, plus a listener self-check if cheap;
+  - a generated speed-key subset instead of the full schema.
