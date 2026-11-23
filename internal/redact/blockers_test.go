@@ -234,7 +234,11 @@ func TestNoSecondMarkerAfterDroppedValue(t *testing.T) {
 // goes on for more than a window, the next region no longer sees the BEGIN line.)
 func TestBeginLineAcrossACutInDroppedValue(t *testing.T) {
 	s := build(t, redact.ProfileLog, nil)
-	for _, before := range []int{1, 5, 10, 11, 12, 20, 26, 28, len(ecBegin) - 1} {
+	befores := []int{1, 5, 10, 11, 12, 20, 26, 28, len(ecBegin) - 1}
+	if slowTarget {
+		befores = []int{1, 11, 28, len(ecBegin) - 1}
+	}
+	for _, before := range befores {
 		head, rest := "sig: ", 6000
 		if before > 10 {
 			rest = 2000

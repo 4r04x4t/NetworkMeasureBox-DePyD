@@ -199,6 +199,21 @@ Round 2 (after the check of `5e6ea88`; M1, m1, m2):
 No new guest run in round 2: the step's rules and the daemon are unchanged; only its printed text, the
 cap of pooled buffers and tests changed.
 
+Follow-up after the int/2 gate (run C, arm64 under qemu-aarch64-static at a load of about 10:
+`gogc-50-limit-5MiB` passed the 2-minute tier deadline between 100 and 1,000 calls, the heap flat at
+396,688 -> 416,216 B). Reproduced here at a load of 12.5 (the case hung after N = 100; `gogc-50` took 29 s).
+In the limit case the test process is above the 5 MiB limit and the GC runs about five times per call,
+about 0.4 s a call under emulation at that load. Changes, the same on every architecture (no detection of
+emulation: the repository's tests have none, and a real-time budget is refused by hermeticcheck):
+
+- `gogc-50` keeps 1,000 calls after the base within 64 KiB (65 B a call): the leak proof.
+- `gogc-50-limit-5MiB` makes 60 calls after a base at N = 20, within 16 KiB (273 B a call).
+- The figure compared is the last step's, taken while the bed is in use. The old code took a fresh figure
+  after the loop, when the compiler already treats the bed's 64 KiB answer buffer as dead: that hid 64 KiB of
+  growth, so the old bound was in effect 128 KiB. With the 120-call limit case of an intermediate version this
+  let a kept connection per call (about 630 B) pass; now that plant fails both cases (1,039,416 B vs
+  420,592 + 65,536; 404,952 B vs 368,184 + 16,384).
+
 ## 7. Open
 
 - Nothing ran on the router itself; the guest has 64 MiB (as every earlier daemon guest run), the device 32.

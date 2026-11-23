@@ -27,15 +27,19 @@ func TestWriterEqualsScrub(t *testing.T) {
 	n := redact.Needles{{Key: "s", Value: sec.New(), Kind: redact.KindSecret},
 		{Key: "city", Value: "München", Kind: redact.KindPersonal},
 		{Key: "ip", Value: "192.0.2.10", Kind: redact.KindPublicIP}}
-	text := []byte(bundleText(5<<20, n[0].Value) + longLine(n[0].Value))
+	bundle, chunks := 5<<20, []int{1, 7, 4096, -1}
+	if slowTarget { // the 5 MB and the 1-byte run are for the PC's runs; mips checks the same paths smaller
+		bundle, chunks = 256<<10, []int{mixedChunks, 4096, -1}
+	}
+	text := []byte(bundleText(bundle, n[0].Value) + longLine(n[0].Value))
 	for _, p := range []redact.Profile{redact.ProfileLLM} {
 		s := build(t, p, n)
 		want := s.Scrub(nil, text)
 		redacttest.NoLeak(t, want, n[:1], redacttest.MinPart)
 		rnd := rand.New(rand.NewPCG(1, 2)) // #nosec G404 -- reproducible chunk sizes
-		for _, chunk := range []int{1, 7, 4096, -1} {
+		for _, chunk := range chunks {
 			in := text
-			if chunk < 4096 && chunk > 0 {
+			if chunk < 4096 && chunk != -1 {
 				in = text[:256<<10]
 			}
 			got := writeAll(t, s, in, chunk, rnd)
@@ -66,9 +70,12 @@ func writeAll(t *testing.T, s *redact.Scrubber, in []byte, chunk int, rnd *rand.
 	t.Helper()
 	var buf bytes.Buffer
 	w := redact.NewWriter(&buf, s)
-	for len(in) > 0 {
+	for i := 0; len(in) > 0; i++ {
 		n := chunk
-		if n < 0 {
+		switch {
+		case n == mixedChunks:
+			n = 7 + i%2*4086
+		case n < 0:
 			n = 1 + rnd.IntN(70000)
 		}
 		n = min(n, len(in))
