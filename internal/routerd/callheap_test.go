@@ -133,30 +133,47 @@ func serverStack(pcs []uintptr) bool {
 	}
 }
 
-// B6-R1, B6-R3: the heap after a forced GC is the same after 100 and after 1,100 status calls
-// (within 64 KiB): what a call allocates is garbage at its end. Run with GOGC 50 and no memory
-// limit, and with the router's 5 MiB limit (this test process is above it, so the GC runs at
-// nearly every call: the case of a daemon at its limit). The figures at N = 1, 10, 100, 1000
-// (cumulative) are logged for the notes.
+// heapCase is one run of TestStatusCallsLeaveNoHeap: the memory limit, the cumulative call counts
+// at which the figures are logged, the count after which the heap is the base, and how far the
+// heap after GC may be above the base after the last count.
+type heapCase struct {
+	name  string
+	limit int64
+	steps []int
+	base  int
+	flat  uint64
+}
+
+// heapCases: without a memory limit the leak proof, 1,000 calls after the base within 64 KiB
+// (about 65 B a call). With the 5 MiB limit this test process is above the limit and the GC runs
+// several times per call: under qemu-aarch64-static at a load of 15 about 0.4 s a call (int/2
+// gate, run C: the 2-minute deadline passed between 100 and 1,000 calls, the heap flat). That
+// case makes 60 calls after the base, within 16 KiB (about 270 B a call), on every architecture
+// alike; a connection kept per call (about 630 B) fails both cases.
+var heapCases = []heapCase{
+	{name: "gogc-50", limit: math.MaxInt64, steps: []int{1, 10, 100, 1000, 1100}, base: 100, flat: 64 << 10},
+	{name: "gogc-50-limit-5MiB", limit: 5 << 20, steps: []int{1, 10, 20, 80}, base: 20, flat: 16 << 10},
+}
+
+// B6-R1, B6-R3: the heap after a forced GC does not grow with status calls: what a call allocates
+// is garbage at its end. Run with GOGC 50 and no memory limit, and with the router's 5 MiB limit
+// (the case of a daemon at its limit). The figures at each step (cumulative) are logged for the
+// notes.
 func TestStatusCallsLeaveNoHeap(t *testing.T) {
-	for _, c := range []struct {
-		name  string
-		limit int64
-	}{{"gogc-50", math.MaxInt64}, {"gogc-50-limit-5MiB", 5 << 20}} {
-		t.Run(c.name, func(t *testing.T) { callsLeaveNoHeap(t, c.limit) })
+	for _, c := range heapCases {
+		t.Run(c.name, func(t *testing.T) { callsLeaveNoHeap(t, c) })
 	}
 }
 
-func callsLeaveNoHeap(t *testing.T, limit int64) {
-	const flat = 64 << 10
-	routerLimits(t, limit)
+func callsLeaveNoHeap(t *testing.T, hc heapCase) {
+	routerLimits(t, hc.limit)
 	c := startCallBed(t)
 	done := 0
 	t.Logf("before any call: heap after GC %d B", heapAfterGC())
 	t.Logf("%5s | %9s %9s %9s %9s %9s %9s %5s | %9s %9s", "N", "HeapAlloc", "HeapInuse", "HeapSys", "Released", "StackSys",
 		"Sys", "NumGC", "GC:Alloc", "GC:Inuse")
-	var at100 uint64
-	for _, n := range []int{1, 10, 100, 1000, 1100} {
+	var base, late uint64
+	for _, n := range hc.steps {
 		c.calls(t, n-done)
 		done = n
 		var m, g runtime.MemStats
@@ -165,12 +182,18 @@ func callsLeaveNoHeap(t *testing.T, limit int64) {
 		runtime.ReadMemStats(&g)
 		t.Logf("%5d | %9d %9d %9d %9d %9d %9d %5d | %9d %9d", n, m.HeapAlloc, m.HeapInuse, m.HeapSys, m.HeapReleased,
 			m.StackSys, m.Sys, m.NumGC, live, g.HeapInuse)
-		if n == 100 {
-			at100 = live
+		if n == hc.base {
+			base = live
 		}
+		late = live
 	}
-	if late := heapAfterGC(); late > at100+flat {
-		t.Errorf("heap after GC grew from %d B after 100 calls to %d B after 1,100 (more than %d)", at100, late, flat)
+	// late is the last step's figure, taken while the bed (and its 64 KiB answer buffer) is
+	// still in use: a figure taken after the loop missed that buffer, which the compiler
+	// treats as dead there, and so hid 64 KiB of growth (found in the int/2 follow-up)
+	calls := done - hc.base
+	if late > base+hc.flat {
+		t.Errorf("heap after GC grew from %d B after %d calls to %d B after %d (more than %d: %d B a call)",
+			base, hc.base, late, done, hc.flat, hc.flat/uint64(calls))
 	}
 }
 
