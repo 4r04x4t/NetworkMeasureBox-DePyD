@@ -1134,3 +1134,6 @@ Waiting: the rest of M, N, R, S, U, P.
   - xz 1,245,184 NOT raised: 5,364 B left. Flash is the binding limit; TLS engines need an owner decision on flash.
 - build.sh --no-test running on int/2. Then the full gate, then main moves.
 - The stash@{0} F-04e entry was confirmed intact after M-04a's accidental pop.
+- int/2 router build at 75abef2 (budgets dbfddf2, trace-check fix 75abef2): exit 0, all 12 steps; stripped 5,046,463 B against 5,570,560.
+  - The earlier seccomp-trace failure was the shell check's line-start grep missing calls that qemu -strace glued onto another thread's line. seccompgen's parser was already correct.
+- Next: DIAG-1 result, then the full gate on int/2, then main moves.
