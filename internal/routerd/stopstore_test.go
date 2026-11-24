@@ -35,7 +35,7 @@ func stopOnTimers(t *testing.T, b *bed, done <-chan int) int {
 			t.Fatal("the daemon did not stop")
 		default:
 		}
-		if b.clk.Pending() > p0 {
+		if b.clk.Pending() > p0 && settled(b.clk, done) {
 			b.clk.Advance(10 * time.Millisecond)
 		}
 		runtime.Gosched()

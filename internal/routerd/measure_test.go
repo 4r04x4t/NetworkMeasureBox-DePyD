@@ -333,7 +333,7 @@ func (b *probeBed) stopProbe(done <-chan int) int {
 		}
 		// only while the stop waits on the clock (DIAG-1: a step the daemon did not see eats its
 		// share of the stop, and the stop line could be left without time)
-		if b.clk.Pending() >= 3 {
+		if b.clk.Pending() >= 3 && settled(b.clk, done) {
 			b.clk.Advance(10 * time.Millisecond)
 		}
 		b.r.Deliver()

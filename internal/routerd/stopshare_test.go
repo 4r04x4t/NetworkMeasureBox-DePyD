@@ -102,11 +102,26 @@ func (b *probeBed) stopOnItsTimers(done <-chan int) int {
 			b.t.Fatal("the daemon did not stop")
 		default:
 		}
-		if b.clk.Pending() >= 3 {
+		if b.clk.Pending() >= 3 && settled(b.clk, done) {
 			b.clk.Advance(10 * time.Millisecond)
 		}
 		runtime.Gosched()
 	}
+}
+
+// settled: the clock's count of timers stayed the same over settleSpins yields of the processor
+// and the daemon has not returned meanwhile (done is buffered): the goroutines that had work (the
+// log's writer, a closing server) had their turn, and a step of the clock falls on a wait.
+func settled(clk interface{ Pending() int }, done <-chan int) bool {
+	const settleSpins = 2000
+	p := clk.Pending()
+	for range settleSpins {
+		runtime.Gosched()
+		if len(done) > 0 || clk.Pending() != p {
+			return false
+		}
+	}
+	return true
 }
 
 // checkStopLine: the stop line came at most stopBudget after the clean marker's stopped_ts (both
