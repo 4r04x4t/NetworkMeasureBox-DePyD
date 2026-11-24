@@ -31,6 +31,14 @@ func TestUsageView(t *testing.T) {
 	if p, _ := st.Rows(0, 1); p.Usage.DayBytes != 500 {
 		t.Errorf("the view wrote: %+v", p.Usage)
 	}
+}
+
+// D8: nothing is known before the clock is set or when the stick's usage file was refused.
+func TestUsageViewUntrusted(t *testing.T) {
+	st, err := Open(Options{Clock: fakeClock(at())})
+	if err != nil {
+		t.Fatal(err)
+	}
 	st.mu.Lock()
 	st.errs[CodeStickUsage] = true
 	st.mu.Unlock()

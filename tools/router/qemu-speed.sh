@@ -2,7 +2,10 @@
 # shellcheck disable=SC2154 # out: set by qemu-system.sh; krow and gs: qemu-daemon.sh's
 # PC half of system:speedtest (package M-04a, brief M-04a R4, R7), sourced by qemu-daemon.sh: a
 # person's iPerf3 test through the running daemon in the guest, judged on the rows of
-# guest-steps.sh (speedtest).
+# guest-steps.sh (speedtest): nmbd --speedtest as root against the iperf3 server the PC forwards
+# (NMB_QEMU_IPERF_PORT) or, without it, against the forward's address with no route: one row printed
+# and stored (nmbd --results exit 0, the same id), with status ok and a download rate, or, without
+# the PC's server, a stored row that is not ok and carries a reason code.
 set -euo pipefail
 # The PC's end of the guest's one network forward (qemu-system.sh NMB_QEMU_IPERF_PORT, M-04a).
 readonly IPERF_FWD_HOST=10.0.2.100

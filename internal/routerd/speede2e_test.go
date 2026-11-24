@@ -112,7 +112,7 @@ func routeSnapshot(t *testing.T) netx.Sources {
 			t.Fatal(err)
 		}
 		*f = filepath.Join(dir, filepath.Base(*f))
-		if err := os.WriteFile(*f, data, 0o600); err != nil {
+		if err := os.WriteFile(*f, data, 0o600); err != nil { // #nosec G703 -- a file of the test's own temporary folder
 			t.Fatal(err)
 		}
 	}

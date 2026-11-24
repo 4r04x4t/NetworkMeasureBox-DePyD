@@ -53,7 +53,7 @@ func TestBudgetLeavesRoomForHeaders(t *testing.T) {
 	f.runOne(false)
 	u, _ := f.store.Store.UsageView()
 	overshoot := overshootOf(planOf(f.settings().Iperf))
-	if engine == 0 || uint64(u.Links[0].PeriodBytes)+overshoot > 100_000_000 {
+	if engine == 0 || uint64(u.Links[0].PeriodBytes)+overshoot > 100_000_000 { // #nosec G115 -- a count of the test, not negative
 		t.Errorf("budget %d: the period holds %d B (+ %d B overshoot) against a cap of 100 MB", engine, u.Links[0].PeriodBytes, overshoot)
 	}
 }
