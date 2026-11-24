@@ -126,7 +126,7 @@ var netCalls = []string{"fstatfs64", "recvfrom", "recvmsg", "sendto"}
 
 // ruledCalls: allowed in one form only (TestMipsStatusRules, TestMipsGetrandomRule,
 // TestMipsDup3Rule, TestMipsNetSocketRules).
-var ruledCalls = []string{"dup3", "getrandom", "setsockopt", "socket", "unshare"}
+var ruledCalls = []string{"dup3", "getrandom", "getrusage", "setsockopt", "socket", "unshare"}
 
 // B-R15: the calls the router daemon's file writes and its control socket need are allowed,
 // and the allow list of traced calls is exactly the reviewed names: a name added to the list
@@ -373,6 +373,29 @@ func TestMipsDup3Rule(t *testing.T) {
 	for _, nr := range []uint32{nrDup, nrDup2} {
 		if got := run(t, prog, call{arch: auditArch, nr: nr, args: [seccompArgs]uint64{5, 2}}); got != retEPERM {
 			t.Errorf("call %d (dup or dup2) onto 2: %#x, want EPERM", nr, got)
+		}
+	}
+}
+
+// M04A-R15: getrusage is allowed with RUSAGE_SELF (0) only, the iPerf3 engine's process CPU
+// time; RUSAGE_CHILDREN (-1), RUSAGE_THREAD (1) and anything else are refused, whatever the
+// other arguments are.
+func TestMipsGetrusageRule(t *testing.T) {
+	const nrGetrusage = 4077
+	if tbl := sysnumTable(t); tbl["getrusage"] != nrGetrusage || syscall.SYS_GETRUSAGE != nrGetrusage {
+		t.Fatalf("getrusage: table %d, want %d", tbl["getrusage"], nrGetrusage)
+	}
+	prog := mustBuild(t, filterSpec())
+	ask := func(who uint64) uint32 {
+		ones := ^uint64(0)
+		return run(t, prog, call{arch: auditArch, nr: nrGetrusage, args: [seccompArgs]uint64{who, ones, ones, ones, ones, ones}})
+	}
+	if got := ask(0); got != seccompRetAllow {
+		t.Errorf("getrusage(RUSAGE_SELF): %#x, want allow", got)
+	}
+	for _, who := range []uint64{1, 0xffffffff, ^uint64(0), 2} { // o32 arguments are 32 bits
+		if got := ask(who); got != retEPERM {
+			t.Errorf("getrusage(%#x): %#x, want EPERM", who, got)
 		}
 	}
 }

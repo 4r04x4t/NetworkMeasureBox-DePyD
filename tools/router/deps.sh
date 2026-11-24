@@ -22,9 +22,13 @@ readonly ROUTER_ONLY_DEPS=tools/router/router-only-deps.txt
 # hands the kernel a pointer; statefile and its strict JSON reader use reflect to decode into
 # structs (reflect alone cannot set an unexported field); statefile's kernrand (RT-1043b2a)
 # hands getrandom(2) a pointer to the buffer it fills, in one line of getrandom_linux.go, and
-# imports nothing of the module. A go:linkname line, which could reach the unexported daemon
-# body, is allowed nowhere in these packages.
+# imports nothing of the module. M-04a: the iPerf3 client (M-09a) hands getsockopt(2) the
+# address of syscall.TCPInfo and of a 16-byte name buffer, and of the length it writes back, in
+# tcpinfo_linux.go only (TCP_INFO, TCP_CONGESTION); it imports nothing of the sandbox. A
+# go:linkname line, which could reach the unexported daemon body, is allowed nowhere in these
+# packages.
 readonly BACKDOOR_IMPORTS='nmb/internal/sandbox unsafe
+nmb/internal/speed/iperf3/client unsafe
 nmb/internal/statefile reflect
 nmb/internal/statefile/kernrand unsafe
 nmb/internal/statefile/strictjson reflect'

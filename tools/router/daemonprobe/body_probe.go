@@ -21,3 +21,6 @@ func runStatus(d routerd.StatusDeps) int { return routerd.StatusUnfiltered(d) }
 
 // runResults runs the results client without the proof of the filter (SPD-1 round 2, F8).
 func runResults(d routerd.ResultsDeps) int { return routerd.ResultsUnfiltered(d) }
+
+// runSpeedTest runs the speed test client without the proof of the filter (package M-04a).
+func runSpeedTest(d routerd.SpeedDepsCLI) int { return routerd.SpeedTestUnfiltered(d) }

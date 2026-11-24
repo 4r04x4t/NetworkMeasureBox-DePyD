@@ -23,6 +23,10 @@ const (
 	// only be 2 (RT-1043b4: internal/routerd's RedirectStderr puts the crash file there).
 	dup3NewFDArg = 1
 	dup3NewFD    = 2
+	// getrusage(who, usage): the ruled argument is the first, RUSAGE_SELF (0) only (M-04a: the
+	// iPerf3 engine's process CPU time; RUSAGE_CHILDREN and RUSAGE_THREAD are refused).
+	getrusageWhoArg = 0
+	getrusageSelf   = 0
 )
 
 //go:generate go run ../../tools/router/seccompgen gen -dir .
@@ -35,7 +39,8 @@ const (
 // RT-1043b2a: getrandom with the flags value 0 only (statefile's kernrand: the seeded pool,
 // waiting for it; GRND_NONBLOCK, GRND_RANDOM and GRND_INSECURE are refused), so a change of
 // the flags in the code cannot pass the filter unseen. RT-1043b4: dup3 onto descriptor 2 only
-// (the crash file of the run folder; no other descriptor can be replaced).
+// (the crash file of the run folder; no other descriptor can be replaced). M-04a: getrusage
+// with RUSAGE_SELF only (the speed engine's CPU time, REQ-RM-0025).
 //
 // SPD-1 (brief SPD-1 R1-R3): socket keeps AF_UNIX in any form and adds the TCP and UDP sockets of
 // Go's net package (netSocketAlts, seccomp_net_linux_mips.go); setsockopt is allowed for the
@@ -48,6 +53,7 @@ func filterSpec() spec {
 			exactRule(syscall.SYS_UNSHARE, unshareFlagsArg, syscall.CLONE_FS),
 			exactRule(sysGetrandom, getrandomFlagsArg, getrandomFlags),
 			exactRule(syscall.SYS_DUP3, dup3NewFDArg, dup3NewFD),
+			exactRule(syscall.SYS_GETRUSAGE, getrusageWhoArg, getrusageSelf),
 		},
 		alts:  []altRule{socketRule(), sockoptRule()},
 		noSys: noSysList(),

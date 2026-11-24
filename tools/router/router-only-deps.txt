@@ -17,6 +17,11 @@
 # time; crypto/subtle and its four internal packages hold no DRBG and no random source,
 # memory.sh deps) and log/slog (Secret is a slog.LogValuer); nmb/internal/speedstore, the result
 # rows and usage counters, and nmb/internal/netx, of which the store uses the link-name check only.
+# M-04a: the speed-test runner (routerd/speedrun.go): nmb/internal/speed (M-09a's engine types),
+# nmb/internal/speed/runner, nmb/internal/speed/budget (M-05a-min), and the iPerf3 engine
+# nmb/internal/speed/iperf3 with its client and proto, which bring math/rand/v2 (ChaCha8 for the
+# upload payload, seeded from kernrand; it links no crypto/rand, memory.sh deps). netx's direct
+# dialer keeps Go's resolver out.
 bufio
 bytes
 context
@@ -48,6 +53,7 @@ log/slog
 log/slog/internal
 log/slog/internal/buffer
 maps
+math/rand/v2
 net
 net/netip
 net/url
@@ -58,6 +64,12 @@ nmb/internal/ipc
 nmb/internal/netx
 nmb/internal/redact
 nmb/internal/routerd
+nmb/internal/speed
+nmb/internal/speed/budget
+nmb/internal/speed/iperf3
+nmb/internal/speed/iperf3/client
+nmb/internal/speed/iperf3/proto
+nmb/internal/speed/runner
 nmb/internal/speedstore
 nmb/internal/statefile
 nmb/internal/statefile/kernrand

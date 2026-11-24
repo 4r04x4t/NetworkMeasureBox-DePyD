@@ -6,13 +6,17 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"nmb/internal/clock"
 	"nmb/internal/config/speedconf"
 	"nmb/internal/netx"
 	"nmb/internal/routerd"
+	"nmb/internal/speed/iperf3"
+	"nmb/internal/speed/runner"
 	"nmb/internal/speedstore"
 	"nmb/internal/statefile"
+	"nmb/internal/statefile/kernrand"
 )
 
 // The speed foundation in the trace (SPD-1 round 2, F8): with --speed DIR the daemon of --status
@@ -47,7 +51,29 @@ func speedFor(dir string, uid uint32) routerd.SpeedDeps {
 		Stick:     m.Open,
 		StickRule: statefile.FileRule{UID: uid, GID: statefile.AnyGroup, Mode: 0o600},
 		Listening: func() (int, error) { return netx.ListeningSockets(netx.SystemSources(), uid) },
+		Run:       runFor(),
 	}
+}
+
+// runFor is the runner as nmbd's profile wires it (package M-04a): the iPerf3 engine with the
+// router's limits and the kernel's random bytes, the direct dialer, the machine's link files; the
+// schedule's first cycle an hour away, so that only the person's run of askSpeedTest is traced.
+func runFor() routerd.RunDeps {
+	e, err := iperf3.New(iperf3.Deps{Random: kernrand.Read, Version: "NetworkMeasureBox"}, iperf3.RouterLimits())
+	if err != nil {
+		return routerd.RunDeps{}
+	}
+	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
+		Links: runner.SysLinks{Src: netx.SystemSources()}, FirstDelay: time.Hour}
+}
+
+// askSpeedTest runs the speed test client (a person's run against the server of the settings)
+// and counts the rows it printed.
+func askSpeedTest(folder routerd.Folder, out io.Writer) (int, int) {
+	var b strings.Builder
+	code := runSpeedTest(routerd.SpeedDepsCLI{Folder: folder, Out: &b, Stderr: &b})
+	_, _ = io.WriteString(out, b.String())
+	return code, strings.Count(b.String(), "\n")
 }
 
 // seed appends rows to the stick and counts usage, as an engine will.

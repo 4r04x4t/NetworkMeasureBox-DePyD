@@ -1,0 +1,100 @@
+# M-04a notes (implementer)
+
+Notes to brief M-04a, round 1, on `pkg/M-04a` (int/2 `9341d56` with `pkg/SPD-1` merged, then int/2 `dbcd7b9`
+merged when SPD-1 was accepted).
+
+## Decisions taken while writing the code (beyond brief M-04a section 4)
+
+| # | Decision | Why |
+| :--- | :--- | :--- |
+| I1 | `netx.Dialer.DialDirect` (new, `internal/netx/direct_linux.go`): TCP connect by the system calls (socket non-blocking, SO_BINDTODEVICE when pinned, the descriptor on Go's poller through an `os.File`, `connect(2)` inside the poller's write callback, SO_ERROR, getpeername, `net.FileConn`). The router profile hands it to the runner instead of `DialContext` | `net.Dialer.DialContext` links Go's resolver even for an IP literal: +131 KB of `net` and +20 KB of `dnsmessage` text in the router build (measured, `go tool nm`). The first version called connect before the poller was armed and lost the edge of a fast connect about one dial in thirty (seen as `server_unreachable` and `stream_failed`); `TestDialDirectManyConnects` holds the order |
+| I2 | D19 settled: the router build resolves no names (`RunDeps.Resolve` nil). A server name gives an error row `dns_failed` | the size (below); `[iperf] target_host` on the router is an IP literal |
+| I3 | `speedstore.Row.Prepare` lets an `error` row with `reason_code` `partial` keep its measured direction (M-04 3.6.1; the rule M-04 B1 asks F-04b K-b2/K-b3 to take). Every other non-ok row still refuses a measured value | without it the store refused every partial row of the engine |
+| I4 | `speedstore.Store.UsageView` (new, `view.go`): a copy of the counters rolled to now's windows, and `ok` false when the stick's usage file was refused or the clock is before 2020 | the admission needs the windows of now and the fail-closed fact; nothing is written |
+| I5 | The runner's log lines carry codes and numbers only: `speedtest_result` (job_id, class, status, stored, reason), `speed_count_failed`, `speed_row_refused`, `speed_engine_panic`, `speed_job_panic`, `speed_stop_timeout`, `speed_log_dropped` | D17; the logger's own levels (info, warn) |
+| I6 | A person's job that ended without the lock (600 s, or a stop while waiting) writes one `skipped_busy` row (`busy`, `cancelled`) | M-04 3.6.2 "one row per due engine" |
+| I7 | M-04's rule wins over M-09a's drain decision: a run whose context ended is aborted whatever the engine returned, also when the cancel came during the drain after a complete test (the engine's record in `raw_json` keeps what it measured) | M-04 3.11; the runner cannot tell a drain from a window by its result |
+| I8 | `getrusage` is ruled to `RUSAGE_SELF` (argument 0) in the filter, not allowed in every form | least privilege; the engine reads only its own process |
+| I9 | The engine's `client_version` is `NetworkMeasureBox` or `NetworkMeasureBox/<12 hex of the revision>` | no invented version |
+| I10 | The schedule's first timer is made in `Start`, not on the loop's goroutine | a clock step between `Start` and the goroutine's first statement moved the first cycle (found by `TestScheduledRunThroughTheDaemon` failing once in the full run) |
+| I11 | `qemu-system.sh` gets `NMB_QEMU_IPERF_PORT` (only with `--daemon-steps`): one restricted user-mode NIC (`restrict=on`) whose only way out is `guestfwd` of 10.0.2.100:PORT to the PC's 127.0.0.1:PORT through `nc`; unset, the guest has `-nic none` as before. The step `system:speedtest` (qemu-speed.sh, guest-steps.sh `speedtest`) runs `nmbd --speedtest` and `--results` as root | the order's guest step; the PC runs the iperf3 3.16 server. The guest measures the download only: the forward queues an upload, the server's receiving time comes out about ten times the client's window, and M-09a's check refuses it as `impossible_result` (guest run 2) |
+
+## Size (R16) — over the stripped budget
+
+go1.27.4, linux/mips GOMIPS=softfloat, `-tags router -trimpath -ldflags='-s -w'`, `-p 1`, GOMAXPROCS=2.
+
+| Build | Stripped | xz -9e |
+| :--- | ---: | ---: |
+| int/2 `dbcd7b9` (SPD-1 round 3) | 4,522,175 | about 1,117,600 |
+| M-04a, dialer `netx.Dialer.DialContext` (Go resolver linked) | 5,111,999 | 1,260,900 |
+| M-04a, the same with the name resolver of resolv.conf | 5,111,999 | 1,259,556 |
+| **M-04a as committed (DialDirect, no resolver)** | **4,915,391** | **1,198,668** |
+| budget of `tools/router/build.sh` | 4,784,128 | 1,245,184 |
+
+The xz figure is inside its budget (46,516 B left). The stripped file is 131,263 B over: two 64 KiB steps. The
+file is the sum of three LOAD segments padded to 64 KiB plus the section names (191 B): text 0x2824fc (padded
+0x290000), read-only 0x1f1db8 (0x200000), writable file size 0x11000 (0x20000). Fitting needs three steps fewer
+(about 9.4 KB of text, 7.5 KB of read-only data and 4.1 KB of writable data, or more of one), and the writable
+data is the standard library's (`internal/strconv.pow10Tab`, `syscall.errors`), not this package's (+228 B).
+What this package adds (text, `go tool nm`): runner 57 KB, iPerf3 engine with client and proto 77 KB, netx
+15 KB, routerd 13.5 KB, speedstore 6.6 KB, budget 3.4 KB; `.gopclntab` +108 KB and `.go.type` +30 KB follow
+the code. The order's estimate ("the engine adds about 131 KB") was M-09a's figure for the engine alone.
+
+Writable LOAD MemSiz 0x31ff8 (204,792 B; budget 262,144): router:mem holds. The budget was **not** raised: that
+is the orchestrator's decision (a new measurement is here; the image size rule of RT-1043a3 6.4 is the limit).
+
+## Requirements and tests
+
+| Id | Tests |
+| :--- | :--- |
+| M04A-R1 | `TestIdentityAndRunWiring` (cmd/nmbd, router tag), `TestScheduledRunEndToEnd` (netns) |
+| M04A-R2 | `TestNoServerNoRow`, `TestServersOf`, `TestPlanOf`, `TestNames`, `TestSpeedTestNotConfigured` |
+| M04A-R3 | `TestScheduleFixedInterval`, `TestScheduledRunThroughTheDaemon`, `TestScheduledRunEndToEnd` |
+| M04A-R4 | `TestPersonRunStoresOneRow`, `TestVerbs`, `TestSpeedTestThroughTheDaemon`, `TestSpeedTestWithoutDaemon`, `TestSpeedTestOptionsOnTheLine` |
+| M04A-R5 | `TestScheduledBusyRow`, `TestQueueOrderAndBound`, `TestWaitTimesOut`, `TestLockOrder` |
+| M04A-R6 | `TestCancelAbortsTheRun`, `TestShutdownAbortsTheRun`, `TestEngineDeadline`, `TestEngineErrorAndPanic`, `TestSpeedCancelThroughTheDaemon` |
+| M04A-R7 | `TestPersonRunStoresOneRow`, `TestRowStatuses`, `TestLinkMissing`, `TestLongRecordIsCut`, `TestPartialRowKeepsItsValue` |
+| M04A-R8 | `TestCounting`, `TestCountAndSampler`, `TestSysLinksRouteAndBytes`, `TestScheduledRunEndToEnd` (counter `ok`, usage on `wan0`) |
+| M04A-R9 | `TestAdmit`, `TestCapReachedSkips`, `TestUsageUnreadableFailsClosed`, `TestBudgetHandedToEngine`, `TestUsageView`, `TestSysLinksClass` |
+| M04A-R10 | `TestAdmit` (person rows), `TestPersonUnlimited` |
+| M04A-R11 | `TestBudgetAfterWindowAndStatus` |
+| M04A-R12 | `TestBudgetAfterWindowAndStatus`, `TestSpeedTestThroughTheDaemon` (`speed_last_cpu_limited`) |
+| M04A-R13 | `TestScheduleFixedInterval`, `TestScheduledBusyRow`, `TestBudgetAfterWindowAndStatus`, `TestSpeedTestThroughTheDaemon` |
+| M04A-R14 | `TestPersonRunStoresOneRow` (the NULL columns) |
+| M04A-R15 | `TestMipsGetrusageRule`, `TestMipsStatefileCallsAllowed`, `TestStatusRunWithSpeedTest` (daemonprobe), router:seccomp-trace and -drift |
+| M04A-R16 | router:deps, memory.sh deps; router:size (over, above) |
+| M04A-R17 | `TestHelpMatchesReference` (the usage block of docs/cli/nmbd.md) |
+| I1 | `TestDialDirect`, `TestDialDirectRefusals`, `TestDialDirectManyConnects` |
+
+## Plants (each test fails without its code; scratch worktree, reverted)
+
+| Plant | Caught by |
+| :--- | :--- |
+| scheduled run ignores the lock | `TestScheduledBusyRow` |
+| `Count` returns the engine's bytes only | `TestCountAndSampler`, `TestCounting` |
+| admission ignores unreadable usage | `TestAdmit` |
+| admission gives a person no unlimited budget | `TestAdmit` |
+| a run whose job context ended is stored as a result | `TestCancelAbortsTheRun` |
+| a run past its deadline is stored as a result | `TestEngineDeadline` |
+| the store refuses partial rows again | `TestPartialRowKeepsItsValue` |
+| an empty server address stored as a value | `TestRowStatuses` |
+| cap skip rows not throttled | `TestCapReachedSkips` |
+| connect before the poller is armed (the first DialDirect) | `TestDialDirectManyConnects` was written after it was seen in engine runs (2 failed dials in 8 runs before the fix, 20 of 20 after) |
+
+## Not verified, open
+
+- router:size: over by two 64 KiB steps (above); the budget is the orchestrator's.
+- router:seccomp-drift: `seccompgen linked` reports `? internal/runtime/syscall/linux.Syscall6 (its address is stored
+  in the data: a function value)` in **daemonprobe**'s shipped build only. The word 0x000287a4 (that function's
+  address) occurs twice in daemonprobe's `.go.type` section, which `addData` scans with the data sections; no
+  function value of it is linked (`-dumpdep` shows none). A coincidence of layout in the test helper, left to the
+  orchestrator (the tool, or a reviewed line in `linked_refused_linux_mips.txt`); nothing was changed in the tool.
+- system:rss on the malta guest: VmRSS 6,664 kB after 5 minutes against the step's 6,144 kB (run 1). The binary
+  is 393 KB larger than int/2's (its pages count in VmRSS); no split of RssFile and RssAnon was taken.
+- The guest's download ran over QEMU's user-mode network and `nc`: its rate is the forward's, not a line's.
+- `[usb_uplink] daily_limit_mb`, the refusal pause, M-09's rest rule, `speed.hold`, the cron schedule, M-03, C-11,
+  R-01, M-12, events: not here (brief section 6). bound_iface/bound_ip stay NULL until RouteGet.
+- The cancel during a connect in progress (DialDirect's deadline path) has no test: a black-hole address needs the
+  netns bed's impairment.
+- `gosec` in analyse reports `internal/routerd/callheap_test.go:196` (G115), a file of int/2 this package does not
+  change.

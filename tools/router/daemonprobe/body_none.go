@@ -19,3 +19,6 @@ func runStatus(routerd.StatusDeps) int { return exitNoBody }
 
 // runResults of a build without the tag nmbprobe: no client either.
 func runResults(routerd.ResultsDeps) int { return exitNoBody }
+
+// runSpeedTest of a build without the tag nmbprobe: no client either.
+func runSpeedTest(routerd.SpeedDepsCLI) int { return exitNoBody }

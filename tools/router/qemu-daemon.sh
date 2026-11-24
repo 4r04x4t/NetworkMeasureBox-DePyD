@@ -18,6 +18,11 @@
 #   system:etc-ro, system:etc-full, system:tmp-full, system:crashloop, system:crashloop-early,
 #   system:ssh, system:boot-order, system:log   as the brief's table says (rules at each function;
 #                        tmp-full and the two crash loops as brief RT-1043b4 changed them)
+#   system:speedtest     (M-04a) nmbd --speedtest as root against the iperf3 server the PC forwards
+#                        (NMB_QEMU_IPERF_PORT) or, without it, against the forward's address with no
+#                        route: one row printed and stored (nmbd --results exit 0, the same id), with
+#                        status ok and a download rate, or, without the PC's server, a stored row
+#                        that is not ok and carries a reason code
 #   system:hour          (--hour) 12 rounds of 5 minutes: every --status exit 0, one PID, VmRSS at the
 #                        end within 256 kB of the first figure
 #   system:status-hour   (--status-hour; RT-1043b6) 60 rounds of 60 s, each with nmbd --status --json:
@@ -66,6 +71,8 @@ readonly HOUR_SLACK_KB=256
 readonly LOG_LEN=512
 # shellcheck source=tools/router/qemu-shour.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/qemu-shour.sh"
+# shellcheck source=tools/router/qemu-speed.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/qemu-speed.sh"
 readonly STATUS_ROWS='^daemon: ok$
 ^sandbox: installed$
 ^gomaxprocs: 1$
@@ -459,6 +466,7 @@ daemon_steps() {
 	# package had no fw4 include for the grep to find
 	run_step system:fw fw_include || true
 	run_step system:status step_status || true
+	run_step system:speedtest step_speedtest || true
 	tree_now
 	tree0=$tree
 	echo "run folder after the first start: $tree0 (entries bytes)"

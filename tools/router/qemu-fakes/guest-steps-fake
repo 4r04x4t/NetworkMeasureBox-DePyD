@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fake of tools/router/guest-steps.sh for qemu-selftest.sh (package RT-1043b3): prints the rows the
 # real guest half prints for a healthy daemon, at once. Called by qemu-system-fake as
-#   guest-steps-fake MARK STEP [ARG]    (MARK: the runner's NMB-RC name, e.g. gs-counts7)
+#   guest-steps-fake MARK STEP [ARG...] (MARK: the runner's NMB-RC name, e.g. gs-counts7)
 # FAKE_D=NAME plants one fault, named after what the PC half must catch:
 #   oom status-rc status-sandbox status-starts status-uptime counts-starts counts-unclean tree-grows
 #   stop-slow stop-noline stop-unclean stop-reason rss-high rss-none writes-etc writes-empty
@@ -12,6 +12,7 @@
 #   shour-none shour-ramp, and two the step must pass: shour-saw25-ok shour-leak12-ok (RT-1043b6)
 #   abort-stack abort-noline abort-big abort-head abort-many abort-one abort-file abort-mem
 #   abort-lines (RT-1043b4) abort-busy abort-busy0 (RT-1043b5: nmbd or ujail left at a memory read)
+#   speed-noreason speed-norow speed-rc speed-notstored (M-04a: system:speedtest)
 set -euo pipefail
 mark=$1 step=$2 arg=${3:-}
 f=${FAKE_D:-}
@@ -36,6 +37,18 @@ tree() {
 }
 
 case "$step" in
+speedtest)
+	# M-04a: with net (the PC's NIC) an ok row, else a stored skipped row; speed-* plant faults
+	row speed_route "$([ -n "${5:-}" ] && echo br-lan || echo)"
+	st='"status":"ok"' rc=0 down=',"down_bps":91200000'
+	[ -n "${5:-}" ] || { st='"status":"skipped_busy","reason_code":"link_missing"' rc=1 down=''; }
+	[ "$f" != speed-noreason ] || st='"status":"skipped_busy"'
+	[ "$f" != speed-norow ] || st='"stat":"x"'
+	echo "NMB-T {\"id\":3,\"engine\":\"iperf3\",\"server_host\":\"10.0.2.100\",$st$down,\"stored\":true}"
+	row speed_rc "$([ "$f" = speed-rc ] && echo 0 || echo "$rc")"
+	[ "$f" = speed-notstored ] || echo 'NMB-R {"id":3,"ts":1,"trigger":"manual","engine":"iperf3"}'
+	row results_rc 0
+	;;
 oom) row oom "$([ "$f" = oom ] && echo 0 || echo 500)" ;;
 tree) tree ;;
 status)

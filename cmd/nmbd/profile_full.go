@@ -34,3 +34,13 @@ func startStatus(_ sandbox.Outcome, _ bool, _, stderr io.Writer) int {
 func startResults(_ sandbox.Outcome, _, stderr io.Writer) int {
 	return usageError(stderr, errors.New("--results is not available in this build"))
 }
+
+// startSpeedTest: no router daemon, so no speed test to ask for (package M-04a). A usage error,
+// as --daemon.
+func startSpeedTest(_ sandbox.Outcome, cancel bool, _, stderr io.Writer) int {
+	name := "--speedtest"
+	if cancel {
+		name = "--speedtest-cancel"
+	}
+	return usageError(stderr, errors.New(name+" is not available in this build"))
+}

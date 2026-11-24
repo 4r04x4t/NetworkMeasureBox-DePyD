@@ -399,7 +399,7 @@ expect system-fw-not-loaded-at-boot 0 'system:fw	ok' \
 # shown its planted fault (FAKE_D, qemu-fakes/guest-steps-fake); a clean run passes every step.
 dpkg=("${pkg[@]}" --daemon-steps)
 NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d0" >"$tmp/d0.out" 2>&1 || true
-for st in gs daemon-start jail limits oom status respawn respawn-counts stop rss writes etc-ro etc-full tmp-full crashloop crashloop-early ssh boot-order log fw user-clash; do
+for st in gs daemon-start jail limits oom status speedtest respawn respawn-counts stop rss writes etc-ro etc-full tmp-full crashloop crashloop-early ssh boot-order log fw user-clash; do
 	expect "daemon-$st-ok" 0 "^system:$st	ok\$" cat "$tmp/d0.out"
 done
 expect daemon-all-passed 0 'qemu-system: all steps passed' cat "$tmp/d0.out"
@@ -409,6 +409,15 @@ expect daemon-gs-second-disk 0 'index=1,media=disk' \
 	env FAKE_ARGS_OUT="$tmp/dargs" bash -c '"$@" >/dev/null 2>&1; cat "$FAKE_ARGS_OUT"' _ \
 	env NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d1"
 expect daemon-needs-ipk 2 'needs --ipk' "$SYSTEM_SH" --image "$img" --sha256 "$good" --daemon-steps
+# M-04a: the guest's one forward only with NMB_QEMU_IPERF_PORT and --daemon-steps; then an ok row
+# shellcheck disable=SC2016 # expanded by the inner bash
+expect daemon-iperf-nic 0 'guestfwd=tcp:10.0.2.100:5299-cmd:nc 127.0.0.1 5299' \
+	env FAKE_ARGS_OUT="$tmp/dargs2" bash -c '"$@" >/dev/null 2>&1; cat "$FAKE_ARGS_OUT"' _ \
+	env NMB_QEMU_POLL=0.1 NMB_QEMU_IPERF_PORT=5299 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d2"
+expect daemon-iperf-speedtest-ok 0 '^system:speedtest	ok$' \
+	env NMB_QEMU_POLL=0.1 NMB_QEMU_IPERF_PORT=5299 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d3"
+expect daemon-iperf-needs-steps 2 'needs --daemon-steps' env NMB_QEMU_IPERF_PORT=5299 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}"
+expect daemon-no-nic-by-default 0 '^none$' cat "$tmp/dargs"
 for o in hour status-hour; do expect "daemon-$o-needs-steps" 2 'needs --daemon-steps' "$SYSTEM_SH" --image "$img" --sha256 "$good" "${pkg[@]}" "--$o"; done
 expect daemon-shour-not-with-hour 2 'two guest runs' "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --hour --status-hour
 # planted fault : the step that must fail
@@ -416,7 +425,8 @@ for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-sta
 	stop-reason:stop rss-high:rss rss-none:rss writes-etc:writes writes-empty:writes ro-none:etc-ro ro-writable:etc-ro ro-status:etc-ro etc-notfull:etc-full etc-left:etc-full tmp-notfull:tmp-full tmp-grows:tmp-full tmp-loop:tmp-full tmp-dead:tmp-full \
 	tmp-noanswer:tmp-full tmp-nomount:tmp-full tmp-bigmount:tmp-full tmp-bigfill:tmp-full tmp-ok:tmp-full tmp-room:tmp-full tmp-wrongsize:tmp-full abort-stack:crashloop abort-noline:crashloop abort-big:crashloop abort-head:crashloop abort-many:crashloop abort-one:crashloop \
 	abort-file:crashloop abort-mem:crashloop abort-lines:crashloop abort-busy:crashloop abort-busy0:crashloop crash-many:crashloop-early crash-none:crashloop-early crash-diff:crashloop-early crash-mem:crashloop-early crash-file:crashloop-early crash-lines:crashloop-early ssh-stopped:ssh \
-	ssh-sigstop:ssh boot-order:boot-order boot-dropbear:boot-order log-cut:log log-len:log; do
+	ssh-sigstop:ssh boot-order:boot-order boot-dropbear:boot-order log-cut:log log-len:log \
+	speed-noreason:speedtest speed-norow:speedtest speed-rc:speedtest speed-notstored:speedtest; do
 	expect "daemon-${c%%:*}-seen" 1 "^system:${c#*:}	FAILED\$" \
 		env NMB_QEMU_POLL=0.1 FAKE_D="${c%%:*}" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-${c%%:*}"
 done

@@ -3,7 +3,8 @@
 The native NetworkMeasureBox program. It prints its usage and its build information; the router build
 (TP-Link TL-WR1043ND v1, packages RT-1043b1 and RT-1043b2) also has the router daemon, `--daemon`, and the
 command that asks it for its status, `--status`, and (package SPD-1) the command that prints its speed test
-rows, `--results`. **QEMU only, not run on the router:** the daemon and the status
+rows, `--results`, and (package M-04a) the commands that ask it for a speed test, `--speedtest`, and stop
+one, `--speedtest-cancel`. **QEMU only, not run on the router:** the daemon and the status
 command have run in tests on the PC and under QEMU user mode (linux/mips, big-endian), where the seccomp filter
 cannot be installed; they have not run under their filter on any mips kernel, in a guest or on a device.
 
@@ -15,6 +16,7 @@ compares the two byte for byte, so this entry and the program cannot disagree.
 <!-- nmbd-help-begin -->
 ```text
 Usage: nmbd --help | --version | --daemon | --status [--json] | --results
+            | --speedtest | --speedtest-cancel
 
 nmbd is the native NetworkMeasureBox program. This build has no measuring
 yet. --help and --version change nothing and need no root.
@@ -36,15 +38,26 @@ Options:
                speed test rows and print each as one JSON line, oldest
                first. It writes nothing else, refuses to run without the
                seccomp filter and takes no other option.
+  --speedtest  router build only, as root: ask the running daemon for a
+               speed test against the iPerf3 servers of its settings, wait
+               for its end and print each of its rows as one JSON line. It
+               refuses to run without the seccomp filter and takes no
+               other option.
+  --speedtest-cancel
+               router build only, as root: ask the running daemon to stop
+               its running and waiting speed tests and print its answer as
+               one JSON line. It takes no other option.
 
 Exit status: 0 for --help, --version, a daemon stopped by SIGTERM, SIGINT
 or SIGQUIT, --status when the daemon answered with a fresh record in the
-state ok, and --results when every row was printed; 2 for any other use;
-1 when the output cannot be written, the build information is missing,
-the daemon cannot start (no seccomp filter, run folder refused, another
-instance running), --status found no daemon, a record that is not fresh,
-or a state other than ok, or --results could not ask the daemon or got a
-bad answer; 70 after a panic.
+state ok, --results when every row was printed, --speedtest when every
+row of the test is ok, and --speedtest-cancel when the daemon answered;
+2 for any other use; 1 when the output cannot be written, the build
+information is missing, the daemon cannot start (no seccomp filter, run
+folder refused, another instance running), --status found no daemon, a
+record that is not fresh, or a state other than ok, --results could not
+ask the daemon or got a bad answer, or --speedtest was refused, could not
+ask the daemon or had a row that is not ok; 70 after a panic.
 ```
 <!-- nmbd-help-end -->
 
@@ -61,7 +74,10 @@ bad answer; 70 after a panic.
 | `--status` (every other build) | prints "--status is not available in this build" and the usage | stderr | 2 |
 | `--results` (router build) | asks the running daemon for its speed test rows and prints each as one JSON line, oldest first; see below | the rows on stdout, a code on stderr when the daemon could not be asked | 0 when every row was printed (also none), 1 for every other outcome, 70 after a panic |
 | `--results` (every other build) | prints "--results is not available in this build" and the usage | stderr | 2 |
-| none, an unknown option, an extra argument, `--daemon` with another option, `--status` with another option than `--json`, `--json` without `--status`, `--results` with another option | prints the reason and the usage | stderr | 2 |
+| `--speedtest` (router build) | asks the running daemon for a person's speed test against the iPerf3 servers of `nmb.conf`, waits for its end and prints each of its rows as one JSON line; see below | the rows on stdout, a code on stderr | 0 when every row is `ok`, 1 for every other outcome, 70 after a panic |
+| `--speedtest-cancel` (router build) | asks the running daemon to stop its running and waiting speed tests and prints its answer as one JSON line | stdout, a code on stderr when the daemon could not be asked | 0 when the daemon answered, 1 otherwise, 70 after a panic |
+| `--speedtest`, `--speedtest-cancel` (every other build) | prints "--speedtest is not available in this build" (or `--speedtest-cancel`) and the usage | stderr | 2 |
+| none, an unknown option, an extra argument, `--daemon` with another option, `--status` with another option than `--json`, `--json` without `--status`, `--results`, `--speedtest` or `--speedtest-cancel` with another option | prints the reason and the usage | stderr | 2 |
 
 The standard Go flag syntax applies, so `-help` and `-version` are accepted as well. When `--help` and
 `--version` are both given, the usage is printed.
@@ -176,7 +192,15 @@ Run by the owner as root in the ssh session. It writes nothing but its answer: n
   opened), `usage_store` (`memory` or `usb`), `usage_reset_at_boot` (`true` while the usage counters are in
   memory only: without the data stick they start at 0 after every boot and every restart of nmbd),
   `results_lost_at_restart` (`true` while the rows are in memory only), `results_bad_lines` (lines of the
-  stick's result files that were not rows) and `speed_store_errors` (how many write faults hold). A value the daemon does not know is left
+  stick's result files that were not rows) and `speed_store_errors` (how many write faults hold). With the
+  speed-test runner (package M-04a): `speed_state` (`idle` or `running`), `speed_job_id` (while running),
+  `speed_waiting` (person's tests waiting for the lock), `speed_interval_s` (the fixed schedule's interval),
+  `speed_last_run_ts` and `speed_next_run_ts` (the last and the next scheduled cycle, UTC ms), and the last
+  result: `speed_last_ts`, `speed_last_status` (`ok`, `error`, `skipped_busy`, or `not_run` for an outcome
+  that writes no row), `speed_last_reason` (a reason code), `speed_last_down_bps`, `speed_last_up_bps`,
+  `speed_last_cpu_limited` (the engine used nearly all the CPU it could get, so the rate may be the box's
+  limit) and `speed_last_budget_after_window` (a data budget was crossed after the measuring window; the
+  value is kept). A value the daemon does not know is left
   out, never printed as 0 (`mem_limit_bytes` and `gc_percent` when the limit is switched off, `clock_synced`
   when the kernel cannot be asked, `revision` and `commit_time` when the build did not record them). The
   details are as of the daemon's last 15-second renewal, so `uptime_s` moves in steps of 15.
@@ -266,6 +290,43 @@ is a mapping of members to columns:
   must belong to root and not be writable by group or others): `[iperf]`, the `*_interval_min` and
   `daily_data_limit_mb` keys of `[speedtest]`, and `[data_cap]`. A missing file gives the defaults. No engine
   runs yet, so no row is written yet.
+
+## The speed test commands (`--speedtest`, `--speedtest-cancel`)
+
+Package M-04a (brief `docs/briefs/M-04a.md`). The daemon runs iPerf3 tests (M-09a's engine, the router's
+limits: at most 4 streams and 15 s) against the servers of `/etc/nmb/nmb.conf`: `[iperf] target_host` and
+`target_port`, then `extra_servers`, at most 8, each its own row; `parallel`, `duration`, `protocol`,
+`auto_direction` and `bidir` make the plan (TCP download, upload or both; UDP and `bidir` are refused by the
+engine as `plan_refused`). Without a server nothing runs and no row is written. A name is resolved over the
+name servers of `/etc/resolv.conf` only in a build that links the resolver; the router build takes IP
+literals and stores `dns_failed` for a name.
+
+- **Schedule:** a fixed interval, `[speedtest] iperf3_interval_min` minutes (0 means 60), the first cycle 2
+  minutes after the daemon started. There is no cron schedule yet (`schedule_cron`, `schedule_mode` and
+  `automated_enabled` are not read); scheduled tests are switched off by leaving the servers empty.
+- **`--speedtest`** (as root): asks for a person's run. It is answered at once (the job's id) when the lock or a
+  place in the queue is free: a test waits at most 600 s for a running one, at most 4 wait, a fifth is refused
+  (`nmbd: speedtest_refused: busy`). The client then asks every second until the job ends, prints one JSON
+  line per server (`id`, `engine`, `server_host`, `status`, `reason_code`, `down_bps`, `up_bps`, `stored`,
+  `cpu_limited`, `counted_bytes`) and exits 0 only when every row is `ok`; otherwise one line on stderr,
+  `nmbd: speedtest_error: ...` or `speedtest_skipped: ...`, and 1. No server: `nmbd: speedtest_refused:
+  not_configured`, exit 1. A person's test is not held by a data cap; only a USB link without a decision in
+  `[data_cap]` holds it (`metered_undecided`).
+- **`--speedtest-cancel`** (as root): stops the running and the waiting tests; prints
+  `{"state":"stopping","stopped":[<ids>]}` or `{"state":"idle","stopped":[]}`. A stopped run is stored as
+  `skipped_busy` with `reason_code` `cancelled` and no measured value; its bytes are still counted.
+- **Rows** (`--results`): one per server and run, `trigger` `schedule` or `manual`; `ok`; `error` with the
+  engine's reason (`partial` keeps the measured direction); `skipped_busy` for a run that did not start or was
+  stopped (`busy`, `cap_reached`, `daily_limit_reached`, `metered_undecided`, `data_count_failed`,
+  `data_budget_reached`, `link_missing`, `cancelled`, `shutdown`, `cycle_deadline`). A scheduled run whose
+  server is busy or unreachable writes no row (the status shows it). `raw_json` holds the engine's record and
+  a `runner` member with the link, its class and the bytes counted. Columns of packages not yet built (traffic
+  gate, setup, bufferbloat grade, client address, line type, ISP name) are absent, never 0.
+- **Data cap:** before each scheduled run, against `[data_cap]` (the link's decision and cap for the period,
+  `by_type` `fwa` for a USB link) and `[speedtest] daily_data_limit_mb`; a scheduled run gets the bytes left
+  as its budget. When the usage counters cannot be trusted (the stick's `usage.json` refused, or a clock not
+  yet set) a run a cap governs is skipped (`data_count_failed`). After each run the larger of the engine's
+  bytes and the link's counter delta is added to the counters of the link of the default route.
 
 ## What it changes
 
