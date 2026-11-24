@@ -1033,3 +1033,21 @@ Waiting: the rest of M, N, R, S, U, P.
   - probe and speedstore open the stick differently (unify later);
   - O6 / O7.
 - To fix in int/2 too: gosec G115 at internal/routerd/callheap_test.go:196 (an RT-1043b6 file; got a #nosec on the M-01 branch).
+
+### 2026-11-24 M-04a implemented (6db81a4): the router runs speed tests; independent check started
+- What it does:
+  - internal/speed/runner and budget (M-05a-min);
+  - nmbd --speedtest / --speedtest-cancel and root-only verbs;
+  - a fixed-interval schedule;
+  - rows and usage in speedstore; DialDirect (no resolver, saves about 150 KB);
+  - getrusage RUSAGE_SELF only.
+- **First NMB speed measurement by the router code: in the malta guest, the jailed nmbd ran a person-started iPerf3 test and measured download 6.43 Mbit/s (2 streams, 3 s, through the opt-in guest NIC to the PC loopback); the row was stored.**
+  - The upload was refused by the M-09a check (impossible_result, server_time_outside_window: the QEMU forward queues); the row was partial, download kept.
+- The netns e2e (iperf3 3.16 on a veth) passed 6 of 6.
+- Gates:
+  - router:size over: stripped 4,915,391 against 4,784,128;
+  - seccomp-drift false positive (a daemonprobe `?` Syscall6 site).
+- Decisions (mine):
+  - raise stripped, load and sum by rule after M-01 and M-04a are both merged, from one combined measurement; keep the xz flash budget;
+  - a reviewed drift entry for the false positive.
+- Open: guest RSS 6.3-6.7 MB against the 6,144 limit (anon or file pages?); cron and the M-03 gate are not built.
