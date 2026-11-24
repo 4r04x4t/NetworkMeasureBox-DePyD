@@ -70,7 +70,11 @@ set -euo pipefail
 # RT-1043b2 (B-R16) re-set it again: the status path links internal/ipc, internal/status and the
 # socket half of net. Measured 2026-11-21, go1.27.4: 4,325,567 B stripped, about 1,076,800 B
 # xz -9e. Budget: that plus 10 %, rounded up to 64 KiB; raise it only with a new measurement.
-readonly BUDGET_STRIPPED=4784128
+# Measuring packages M-01 (ICMP probe), SPD-1 (speed foundation), M-09a (iPerf3) and M-04a (runner)
+# re-set it: measured 2026-11-24 on int/2 26e44df, go1.27.4: 5,046,463 B stripped, 1,239,820 B
+# xz -9e. Budget: that plus 10 %, rounded up to 64 KiB (5,570,560). The xz budget is the flash
+# image's and is not raised: 5,364 B are left, so the TLS engines need a flash decision first.
+readonly BUDGET_STRIPPED=5570560
 readonly BUDGET_XZ=1245184
 readonly ARCH_OPKG=mips_24kc
 # The lines the package's postinst must add (Require-User nmb=372:nmb=372, lib/functions.sh
