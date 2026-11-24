@@ -141,3 +141,16 @@ Merged int/2 `eda4c64` (M-01) in `c9c97c1`: conflicts in the sandbox constants a
 rules and M-04a's getrusage rule both kept), cmd/nmbd's reviewed imports, daemonprobe's doc comment, docs/cli and
 the guest steps (system:probe and system:speedtest both run, in that order); `zallow_linux_mips.go` regenerated
 (unchanged).
+
+Round 2 runs (2026-11-24, after the M-01 merge; PC loaded by other agents, load 2.5-13):
+
+| Run | Result |
+| :--- | :--- |
+| `go test -p 1 ./...` | exit 0 |
+| `go vet` amd64, arm64, arm, mips, mipsle, mips `-tags router` | exit 0 each |
+| mips tests under qemu-mips-static (speed/..., netx, speedstore, sandbox, cmd/nmbd, speedconf) | ok; `internal/routerd`: `TestDaemonMeasures` (M-01's) fails in the whole-package run, 2 of 2, and the package passed the 10-minute default once only with `-timeout 40m`; int/2 `eda4c64` alone fails the same test the same way (whole package, `-timeout 40m`), and the test passes alone on both (3 of 3 each): M-01's, not this package's |
+| netns `TestScheduledRunEndToEnd -count=10` | 10 of 10 |
+| `tools/analyse.sh` | exit 0 |
+| `tools/scan.sh tree` | exit 0 |
+| `tools/router/build.sh --no-test` | exit 1, router:size only (stripped 5,046,463 B with M-01 and M-04a; xz 1,238,428 of 1,245,184; load-sum 5,037,152 of 5,046,272); seccomp-trace and -drift ok after the reviewed `?` line was dropped (the M-01 merge moved the layout: `seccompgen linked` asked for its deletion) |
+| `tools/router/qemu-selftest.sh` | exit 0, 233 cases |
