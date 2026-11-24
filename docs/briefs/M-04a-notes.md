@@ -66,6 +66,21 @@ is the orchestrator's decision (a new measurement is here; the image size rule o
 | M04A-R17 | `TestHelpMatchesReference` (the usage block of docs/cli/nmbd.md) |
 | I1 | `TestDialDirect`, `TestDialDirectRefusals`, `TestDialDirectManyConnects` |
 
+## What ran (2026-11-24, PC: WSL2, 4 threads, GOMAXPROCS=2, -p 1, nice; other agents running)
+
+| Run | Result |
+| :--- | :--- |
+| `go test -p 1 ./...` | exit 0 (round 3, after the I10 fix; round 2 had one failure of `TestScheduledRunThroughTheDaemon`, the race I10 fixes) |
+| `go vet` linux amd64, arm64, arm, mips, mipsle; mips `-tags router` | exit 0 each |
+| mips tests under `qemu-mips-static` (`internal/speed/...`, netx, speedstore, sandbox, routerd, cmd/nmbd) | exit 0 |
+| netns bed `TestScheduledRunEndToEnd` (`NMB_TESTBED_TIERS=netns`) | ok, 6 of 6 runs after I1's fix (download 2 streams, 3 s, row ok, counter `ok`, usage on `wan0`) |
+| `tools/analyse.sh` | exit 1: gosec G115 at `internal/routerd/callheap_test.go:196` only (int/2's file, unchanged here); every other step ok |
+| `tools/scan.sh tree` | exit 0 |
+| `tools/router/build.sh --no-test` | exit 1: router:size (over, above) and router:seccomp-drift (the `?` site, below); router:seccomp-trace ok (getrusage traced; the person's iPerf3 run against the PC's iperf3 3.16 on loopback, download and upload, `speedtest exit 0 rows 1`), deps, build, mem, ipk, probes, docs, recipe, nokey, fw-netns ok |
+| `tools/router/qemu-selftest.sh` | exit 0, 228 cases |
+| malta guest 1 (`--daemon-steps --ram 64`, `NMB_QEMU_IPERF_PORT`, ipk of 1442be9) | exit 1. `system:speedtest` FAILED: no default route yet (the guest's `ip` calls raced netifd's bring-up of br-lan), so the row is the skipped one: `{"status":"skipped_busy","reason_code":"link_missing","stored":true}`, also in `nmbd --results`. `system:status` FAILED (call 1 `stale` right after `fw4 restart` while netifd brought up the new NIC). `system:rss` FAILED: VmRSS 6,664 kB (limit 6,144). Every other step ok |
+| malta guest 2 (the same, with the address and route rows) | `system:status` ok; `system:speedtest` FAILED by its rule (an ok row): the jailed nmbd ran the person's test over the forward, download **6,432,930 bit/s** measured (2 streams, 3 s), the upload refused by M-09a's check (`impossible_result`, `server_time_outside_window`: the server's receiving time 31.7 s for a 3.2 s window, the forward's queue), row `error`/`partial` with the download kept, counter `ok` (32,156,800 B on br-lan against 30,894,976 B of the engine), CPU 21.4 s of 40.7 s, not cpu-limited. The step measures the download only since (not rerun in a guest). `system:rss` FAILED again: 6,332 kB. `system:crashloop` and `crashloop-early` FAILED ("the console did not answer", MemAvailable unread; both ok in run 1). Exit 1, 4 steps failed; the others ok. Outputs `~/nmb-work/M-04a/guest{1,2}-steps.out` and `.console.log` |
+
 ## Plants (each test fails without its code; scratch worktree, reverted)
 
 | Plant | Caught by |
