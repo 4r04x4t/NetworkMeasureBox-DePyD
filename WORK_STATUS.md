@@ -1068,3 +1068,18 @@ Waiting: the rest of M, N, R, S, U, P.
   - repeated stop runs with logread and lastcrash captured;
   - the rss rule judged on RssAnon and RssFile separately, with a bound from a fresh measurement;
   - the QEMU starvation bounds of the status steps.
+
+### 2026-11-24 M-04a check: FAIL (1 blocker, 3 majors, minors); round 2 sent with decisions
+- B1: the cap is forgotten after a restart or detach. Decision: usage is unknown and fails closed (data_count_failed) only when a cap applies; a person's run stays Unlimited.
+- M1: the budget overshoots via headers. Decision: divide by 1.10.
+- M2: metered detection too narrow. Decision: ppp*, 3g-*, wwan* and PPP-type links count as metered; [isp] connection_type fwa/satellite read; Python's USB Ethernet dongle exclusion ported.
+- M3: the --speedtest client times out on a slow CPU. Decision: an async job id plus polling, with explicit AnswerTimeouts.
+- Minors:
+  - e2e flake (the testbed netns thread leader);
+  - NULL bytes for rows whose engine never ran;
+  - separate throttles;
+  - a Stop before the first server writes an aborted row;
+  - six uncaught plants.
+- Queued: a seccompgen program column for the reviewed `?` entry (this one covers every program).
+- Guest memory split: RssAnon 2,068 kB, RssShmem 4,612 kB (the binary on the initramfs tmpfs). The rss overrun is the binary's pages, so the DIAG-1 rss rule goes to RssAnon.
+- Held: the lock, cancel, reasons, partial rows, root-only verbs, escaping, getrusage, and DialDirect (4,000 concurrent dials ok); 20 plants caught.
