@@ -1181,3 +1181,9 @@ Waiting: the rest of M, N, R, S, U, P.
 - DIAG-1 recheck (interim):
   - F1-F9 confirmed fixed.
   - NEW F10 MAJOR: in_full accepts a nmb line cut by a full disk when it is the last line (rc 0, no newline; a later user_add glues the next user onto it). Sent to the implementer: compare the exact expected nmb line, require a trailing newline, and add self-test cases.
+- DIAG-1 F10 fixed at e1f8499:
+  - in_full requires a trailing newline and the exact expected nmb line;
+  - cut or glued nmb lines are refused (rc 1);
+  - all three files are proven before any mv (a full disk changes none);
+  - qemu-selftest 301 (303 with the rootfs); analyse and scan ok.
+  - The checker was told to include e1f8499.
