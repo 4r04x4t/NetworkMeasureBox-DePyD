@@ -116,7 +116,8 @@ func intCols() []intCol {
 
 // Prepare cuts the free text columns to their limits, then checks the row: the codes of
 // trigger, status and engine, every column's form and range, reason_code absent on ok rows,
-// ip_version 4 or 6, no measured value on a skipped row. The id is the store's and not checked.
+// ip_version 4 or 6, no measured value on a skipped or failed row except a partial one (package
+// M-04a). The id is the store's and not checked.
 func (r *Row) Prepare() error {
 	if !slices.Contains(triggers(), r.Trigger) || !slices.Contains(statuses(), r.Status) || !slices.Contains(engines(), r.Engine) {
 		return fmt.Errorf("%w: trigger, status or engine is not a code", ErrBadRow)
@@ -150,7 +151,7 @@ func (r *Row) checkRest() error {
 	if r.Status != "ok" && r.ReasonCode == nil {
 		return fmt.Errorf("%w: a %s row needs a reason_code", ErrBadRow, r.Status)
 	}
-	if r.Status != "ok" && r.measured() {
+	if r.Status != "ok" && r.measured() && !r.partial() {
 		return fmt.Errorf("%w: a %s row carries no measured value", ErrBadRow, r.Status)
 	}
 	return nil
@@ -170,6 +171,15 @@ func (r *Row) checkFloats() error {
 		}
 	}
 	return nil
+}
+
+// reasonPartial is the reason of an error row that keeps its measured direction (M-04 3.6.1; the
+// rule of M-04 B1 for F-04b K-b2/K-b3, taken by package M-04a).
+const reasonPartial = "partial"
+
+// partial: an error row with reason partial, which keeps the values of the direction it measured.
+func (r *Row) partial() bool {
+	return r.Status == "error" && r.ReasonCode != nil && *r.ReasonCode == reasonPartial
 }
 
 // measured: the row holds a measured value (a skipped or failed row may not, F-04b 3.5.5).
