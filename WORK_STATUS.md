@@ -1168,3 +1168,13 @@ Waiting: the rest of M, N, R, S, U, P.
   - qemufwd has no listener;
   - own_kb hides no anon leak; retries don't hide a dead daemon.
 - NOTE: the postinst bug class was caught before any device run. It never reached the TP-Link (RAM-only tests used manual passwd lines).
+
+### 2026-11-24 DIAG-1 round 2 done (f31fc65); narrow recheck with a full --rootfs build started
+- F1: in_full second-pass proof before any replace; full-disk cases rc 1 with the originals intact (old postinst fails both).
+- F2: umask 077 subshell plus an EXIT trap; temps 0600.
+- F3: Store.Snapshot (TryLock, last snapshot) for status records; a stop with a hung stick names stop_cut speed_store.
+- F4-F9 fixed; postinst self-test 24/26 cases.
+- system:clock-again before rss/hour, own marks, /proc/uptime.
+- Guest 18: all 32 steps ok (speedtest 2.0 Mbit/s, clean stop, own 2,140 kB).
+- Accepted and documented: when only one file fits, group may be replaced while passwd stays old; both are whole or untouched, with rc 1.
+- Open: the store lock is still held across stick writes (it can block the runner and the verb on a hung stick).
