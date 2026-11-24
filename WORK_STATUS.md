@@ -1120,3 +1120,17 @@ Waiting: the rest of M, N, R, S, U, P.
   - M2-new: every PPPoE WAN metered. Decision: pppoe-* and pppoa-* wired and unmetered; 3g-*, wwan* and tty PPP metered.
   - minor: no-redial plant.
 - Owner consequence to report: with a monthly cap and no stick, a restart stops capped scheduled tests until the next period (no owner acknowledgement yet, M-05 B-03).
+
+### 2026-11-24 M-04a accepted (fc3e3e2), merged into int/2 (26e44df); budgets re-set
+- Round 3 checked by me:
+  - plant "Synced: dm.synced removed" makes TestSpeedUsageWaitsForTheClockSync fail (caught);
+  - TestSysLinksFacts and the stale-clock tests pass.
+- Behaviour:
+  - usage waits for the clock sync;
+  - pppoe-* and pppoa-* wired and unmetered; 3g-*, wwan* and other PPP metered.
+- int/2 now holds M-01, M-09a, SPD-1 and M-04a: **the router image measures ping and runs scheduled or person-started iPerf3 speed tests with a data cap.**
+- Budgets re-set by the rule from one combined measurement on 26e44df (5,046,463 B stripped, 1,239,820 B xz):
+  - stripped and load 5,570,560; sum 5,832,704; writable 262,144 unchanged;
+  - xz 1,245,184 NOT raised: 5,364 B left. Flash is the binding limit; TLS engines need an owner decision on flash.
+- build.sh --no-test running on int/2. Then the full gate, then main moves.
+- The stash@{0} F-04e entry was confirmed intact after M-04a's accidental pop.
