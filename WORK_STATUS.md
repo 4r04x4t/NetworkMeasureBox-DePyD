@@ -1021,3 +1021,15 @@ Waiting: the rest of M, N, R, S, U, P.
 - Next:
   1. the implementer merges int/2 dbcd7b9 (seccomp union with SPD-1, empty caps);
   2. narrow recheck on the merged head; the verifier also judges O6.
+
+### 2026-11-24 M-01 merged with int/2 on its branch (e6b6c8d, head 5c37d3c); narrow recheck started
+- 14 conflicts, each resolved as a union:
+  - seccomp: socketRule is unix + SPD-1 net + ICMP echo; sockoptRule is net + timestamps;
+  - Deps holds both Probe and Speed; start order speed, status, measure;
+  - empty capabilities kept.
+- Checks: go test, mips, build.sh, analyse and scan all exit 0. Stripped 4,653,247 B (131 KB headroom); xz 1,154,832.
+- Open:
+  - routerd under qemu-mips takes about 475 s against the 600 s package bound;
+  - probe and speedstore open the stick differently (unify later);
+  - O6 / O7.
+- To fix in int/2 too: gosec G115 at internal/routerd/callheap_test.go:196 (an RT-1043b6 file; got a #nosec on the M-01 branch).
