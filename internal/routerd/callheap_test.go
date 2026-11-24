@@ -193,7 +193,7 @@ func callsLeaveNoHeap(t *testing.T, hc heapCase) {
 	calls := done - hc.base
 	if late > base+hc.flat {
 		t.Errorf("heap after GC grew from %d B after %d calls to %d B after %d (more than %d: %d B a call)",
-			base, hc.base, late, done, hc.flat, hc.flat/uint64(calls))
+			base, hc.base, late, done, hc.flat, hc.flat/uint64(calls)) // #nosec G115 -- calls > 0: steps done after the base
 	}
 }
 

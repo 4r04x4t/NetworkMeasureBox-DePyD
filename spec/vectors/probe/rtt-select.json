@@ -1,0 +1,242 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "probe",
+  "desc": "timing.Select: the round trip of one exchange, kernel receive stamp or monotonic clock (brief M-01 3.4.4)",
+  "format": 1,
+  "op": "rtt_select",
+  "vectors": [
+    {
+      "desc": "the wall clock moved 1 ms more than the monotonic one: still stable",
+      "expect": {
+        "output": {
+          "rtt_ns": 19000000,
+          "source": "kernel"
+        }
+      },
+      "id": "probe.rtt_select.drift-at-bound",
+      "input": {
+        "kernel_rx_ns": 1000000019000000,
+        "rtt_mono_ns": 20000000,
+        "wall_rx_ns": 1000000021000000,
+        "wall_tx_ns": 1000000000000000
+      },
+      "kf": ["KF-0052", "KF-0222"],
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python takes the RTT from the payload's send time and the kernel stamp, both on the wall clock (engine.py@ad3758c:262-275)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0005", "REQ-PP-0028"]
+    },
+    {
+      "desc": "the wall clock moved 1 ms and 1 ns more: not stable",
+      "expect": {
+        "output": {
+          "rtt_ns": 20000000,
+          "source": "mono"
+        }
+      },
+      "id": "probe.rtt_select.drift-over-bound",
+      "input": {
+        "kernel_rx_ns": 1000000019000000,
+        "rtt_mono_ns": 20000000,
+        "wall_rx_ns": 1000000021000001,
+        "wall_tx_ns": 1000000000000000
+      },
+      "kf": ["KF-0052", "KF-0222"],
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "not_comparable",
+        "python_note": "Python takes the RTT from the payload's send time and the kernel stamp, both on the wall clock (engine.py@ad3758c:262-275)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0005", "REQ-PP-0028"]
+    },
+    {
+      "desc": "a kernel figure above the monotonic one plus 1 ms is not believed",
+      "expect": {
+        "output": {
+          "rtt_ns": 20000000,
+          "source": "mono"
+        }
+      },
+      "id": "probe.rtt_select.kernel-above-mono",
+      "input": {
+        "kernel_rx_ns": 1000000021000001,
+        "rtt_mono_ns": 20000000,
+        "wall_rx_ns": 1000000020000000,
+        "wall_tx_ns": 1000000000000000
+      },
+      "kf": ["KF-0052", "KF-0222"],
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "not_comparable",
+        "python_note": "Python takes the RTT from the payload's send time and the kernel stamp, both on the wall clock (engine.py@ad3758c:262-275)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0005", "REQ-PP-0028"]
+    },
+    {
+      "desc": "a kernel figure of exactly the monotonic one plus 1 ms is taken",
+      "expect": {
+        "output": {
+          "rtt_ns": 21000000,
+          "source": "kernel"
+        }
+      },
+      "id": "probe.rtt_select.kernel-at-mono-plus-bound",
+      "input": {
+        "kernel_rx_ns": 1000000021000000,
+        "rtt_mono_ns": 20000000,
+        "wall_rx_ns": 1000000020000000,
+        "wall_tx_ns": 1000000000000000
+      },
+      "kf": ["KF-0052", "KF-0222"],
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python takes the RTT from the payload's send time and the kernel stamp, both on the wall clock (engine.py@ad3758c:262-275)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0005", "REQ-PP-0028"]
+    },
+    {
+      "desc": "a kernel stamp at or before the send is not believed",
+      "expect": {
+        "output": {
+          "rtt_ns": 20000000,
+          "source": "mono"
+        }
+      },
+      "id": "probe.rtt_select.kernel-not-positive",
+      "input": {
+        "kernel_rx_ns": 1000000000000000,
+        "rtt_mono_ns": 20000000,
+        "wall_rx_ns": 1000000020000000,
+        "wall_tx_ns": 1000000000000000
+      },
+      "kf": ["KF-0052", "KF-0222"],
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "not_comparable",
+        "python_note": "Python takes the RTT from the payload's send time and the kernel stamp, both on the wall clock (engine.py@ad3758c:262-275)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0005", "REQ-PP-0028"]
+    },
+    {
+      "desc": "stable wall clock: the kernel figure, without the reader's delay",
+      "expect": {
+        "output": {
+          "rtt_ns": 20010000,
+          "source": "kernel"
+        }
+      },
+      "id": "probe.rtt_select.kernel-stable",
+      "input": {
+        "kernel_rx_ns": 1000000020010000,
+        "rtt_mono_ns": 20400000,
+        "wall_rx_ns": 1000000020400000,
+        "wall_tx_ns": 1000000000000000
+      },
+      "kf": ["KF-0052", "KF-0222"],
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python takes the RTT from the payload's send time and the kernel stamp, both on the wall clock (engine.py@ad3758c:262-275)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0005", "REQ-PP-0028"]
+    },
+    {
+      "desc": "no control message: the monotonic figure",
+      "expect": {
+        "output": {
+          "rtt_ns": 20400000,
+          "source": "mono"
+        }
+      },
+      "id": "probe.rtt_select.no-kernel-stamp",
+      "input": {
+        "rtt_mono_ns": 20400000,
+        "wall_rx_ns": 1000000020400000,
+        "wall_tx_ns": 1000000000000000
+      },
+      "kf": ["KF-0052", "KF-0222"],
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "not_comparable",
+        "python_note": "Python takes the RTT from the payload's send time and the kernel stamp, both on the wall clock (engine.py@ad3758c:262-275)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0005", "REQ-PP-0028"]
+    },
+    {
+      "desc": "the wall clock stepped 1 h back during the exchange: the monotonic figure (KF-0253)",
+      "expect": {
+        "output": {
+          "rtt_ns": 20000000,
+          "source": "mono"
+        }
+      },
+      "id": "probe.rtt_select.wall-step-back",
+      "input": {
+        "kernel_rx_ns": 996400019000000,
+        "rtt_mono_ns": 20000000,
+        "wall_rx_ns": 996400020000000,
+        "wall_tx_ns": 1000000000000000
+      },
+      "kf": ["KF-0052", "KF-0222"],
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python takes the RTT from the payload's send time and the kernel stamp, both on the wall clock (engine.py@ad3758c:262-275)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0005", "REQ-PP-0028"]
+    },
+    {
+      "desc": "the wall clock stepped 3 h forward during the exchange: the monotonic figure (KF-0052)",
+      "expect": {
+        "output": {
+          "rtt_ns": 20000000,
+          "source": "mono"
+        }
+      },
+      "id": "probe.rtt_select.wall-step-forward",
+      "input": {
+        "kernel_rx_ns": 1010800019000000,
+        "rtt_mono_ns": 20000000,
+        "wall_rx_ns": 1010800020000000,
+        "wall_tx_ns": 1000000000000000
+      },
+      "kf": ["KF-0052", "KF-0222"],
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python takes the RTT from the payload's send time and the kernel stamp, both on the wall clock (engine.py@ad3758c:262-275)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0005", "REQ-PP-0028"]
+    }
+  ]
+}

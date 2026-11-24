@@ -12,6 +12,7 @@
 #   shour-none shour-ramp, and two the step must pass: shour-saw25-ok shour-leak12-ok (RT-1043b6)
 #   abort-stack abort-noline abort-big abort-head abort-many abort-one abort-file abort-mem
 #   abort-lines (RT-1043b4) abort-busy abort-busy0 (RT-1043b5: nmbd or ujail left at a memory read)
+#   probe-range probe-nofile probe-down probe-nosent (M-01)
 #   speed-noreason speed-norow speed-rc speed-notstored (M-04a: system:speedtest)
 set -euo pipefail
 mark=$1 step=$2 arg=${3:-}
@@ -50,6 +51,21 @@ speedtest)
 	row results_rc 0
 	;;
 oom) row oom "$([ "$f" = oom ] && echo 0 || echo 500)" ;;
+probe)
+	row pingrange "$([ "$f" = probe-range ] && echo '1 0' || echo '372 372')"
+	if [ "$f" = probe-nofile ]; then
+		row probe_header ''
+		row probe_lines 0
+	else
+		row probe_header '#nmb-probe-minutes/2'
+		row probe_lines 5
+		echo 'NMB-P 1795168860 1.1.1.1 120 0 0 0 0 0 8123 9001 15000 11000 230 410'
+	fi
+	status 1 1 0 150 unknown
+	sent=120
+	[ "$f" != probe-nosent ] || sent=0
+	printf 'NMB-S1 %s\n' "probe: $([ "$f" = probe-down ] && echo icmp_not_permitted || echo ok)" "probe_1: 1.1.1.1 sent $sent lost 0 rtt_us 8123/9001/15000/11000"
+	;;
 tree) tree ;;
 status)
 	if [[ "$mark" == gs-counts[0-9]* ]]; then
@@ -152,7 +168,7 @@ abort)
 		for e in component_start sandbox_state status_listen_ok; do
 			echo "$l.info nmbd[$p]: {\"time\":\"2026-11-22T10:00:00.000Z\",\"level\":\"info\",\"comp\":\"nmbd\",\"event\":\"$e\"}"
 		done
-		[ "$f" != abort-lines ] || for _ in $(seq 6); do echo "$l.info nmbd[$p]: {\"event\":\"signal_ignored\"}"; done
+		[ "$f" != abort-lines ] || for _ in $(seq 9); do echo "$l.info nmbd[$p]: {\"event\":\"signal_ignored\"}"; done
 		[ "$f" != abort-stack ] || printf '%s.err nmbd[%s]: SIGABRT: abort\n%s.err nmbd[%s]: goroutine 1 [running]:\n' "$l" "$p" "$l" "$p"
 		echo "$l.info nmbd[$p]: jail: jail ($((p + 1))) exited with exit: 2"
 	done

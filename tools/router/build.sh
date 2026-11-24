@@ -82,7 +82,7 @@ readonly SSH_KEY_RE='^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-
 # tag nmbprobe is the only way into the daemon body without the proof of the seccomp filter
 # (internal/routerd/probe.go). nmbd is built with -tags router and nothing else (router:build).
 readonly PROBE_TAGS=router,nmbprobe
-readonly PROBE_TESTS='Probe|TestOnce|TestStatusRun|TestUsage|TestMarkerIs|TestInstallIsFirst'
+readonly PROBE_TESTS='Probe|TestOnce|TestStatusRun|TestProbeRun|TestUsage|TestMarkerIs|TestInstallIsFirst'
 
 rootfs='' key='' pub='' tests=1
 while [ "$#" -gt 0 ]; do

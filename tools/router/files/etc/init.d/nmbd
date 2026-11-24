@@ -94,9 +94,38 @@ rundir_ready() {
 	folder_ready "$RUNROOT/$RUNNAME" "$RUNUSER" 0750
 }
 
+# ping_range_ready: the probe's ICMP socket (package M-01, decision D1 of docs/briefs/M-01-notes.md)
+# is a datagram ("ping") socket, which the kernel gives only to a group inside
+# net.ipv4.ping_group_range; the kernel's default "1 0" holds no group. A range that holds nmb's
+# gid already is left as it is; the default is set to that one gid alone, never wider; any other
+# value is the administrator's choice and is not changed. In the last case, and when the range
+# cannot be read or set, nmbd starts all the same and its status says icmp_not_permitted.
+ping_range_ready() {
+	r=$(sysctl -n net.ipv4.ping_group_range 2>/dev/null) || r=''
+	# shellcheck disable=SC2086 # two numbers parted by a tab, split on purpose
+	set -- $r
+	if [ "$#" -ne 2 ] || ! whole "$1" || ! whole "$2"; then
+		echo "nmbd: net.ipv4.ping_group_range cannot be read; the probe will not measure" >&2
+		return 0
+	fi
+	[ "$1" -le "$RUNID" ] && [ "$RUNID" -le "$2" ] && return 0
+	if [ "$1" = 1 ] && [ "$2" = 0 ]; then
+		sysctl -q -w "net.ipv4.ping_group_range=$RUNID $RUNID" ||
+			echo "nmbd: net.ipv4.ping_group_range could not be set; the probe will not measure" >&2
+		return 0
+	fi
+	echo "nmbd: net.ipv4.ping_group_range '$1 $2' does not hold gid $RUNID and is left as it is; the probe will not measure" >&2
+}
+
+# whole TEXT: TEXT is a decimal whole number.
+whole() {
+	case "$1" in '' | *[!0-9]*) return 1 ;; esac
+}
+
 start_service() {
 	ids_ok || return 1
 	rundir_ready || return 1
+	ping_range_ready
 	procd_open_instance
 	procd_set_param command "$PROG" --daemon
 	# RETRY 0: never give up after a crash loop; 30 s between starts (brief RT-1043a3 7)

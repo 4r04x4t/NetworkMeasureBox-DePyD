@@ -8,6 +8,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 const sysnumFile = "sysnum_linux_mips.txt"
@@ -65,6 +67,9 @@ func TestMipsConstants(t *testing.T) {
 // TestMipsStatusRules). What stays refused of their families: socketpair, accept, the message
 // calls, setsockopt and shutdown (the brief expected the last two to be needed; the trace
 // shows neither), chdir, and every change of a file by its path.
+// M-01 (internal/probe/sock, the ICMP echo socket): sendto and recvmsg left this list, and
+// setsockopt is allowed in three forms only (TestMipsEchoSocketRules). What stays refused:
+// socketpair, accept, recvfrom, sendmsg and the multi-message calls, shutdown.
 // SPD-1 (internal/netx, the speed engines' sockets): sendto, recvfrom and recvmsg left this list,
 // and setsockopt is allowed in its ruled forms only (TestMipsNetSocketRules). What stays refused:
 // socketpair, accept, sendmsg and the multi-message calls, shutdown.
@@ -117,7 +122,7 @@ var statefileCalls = []string{"fchmod", "fchown", "flock", "fsync", "getdents64"
 var socketCalls = []string{"accept4", "adjtimex", "bind", "connect", "fchdir", "getpeername", "getsockname", "getsockopt",
 	"listen", "lstat64", "umask"}
 
-// netCalls: what SPD-1 added, allowed whatever their arguments are: the datagram calls act on a
+// netCalls: what SPD-1 added (and M-01's ICMP echo socket needs: sendto, recvmsg), allowed whatever their arguments are: the datagram calls act on a
 // socket the process has (socket(2) makes only the forms of TestMipsNetSocketRules), and
 // fstatfs64 reads the file system type of a descriptor (the stick's folder, round 2 F6). They do
 // not keep nmbd from listening on the network: bind, listen and accept4 are unruled (see the
@@ -396,6 +401,72 @@ func TestMipsGetrusageRule(t *testing.T) {
 	for _, who := range []uint64{1, 0xffffffff, ^uint64(0), 2} { // o32 arguments are 32 bits
 		if got := ask(who); got != retEPERM {
 			t.Errorf("getrusage(%#x): %#x, want EPERM", who, got)
+		}
+	}
+}
+
+// M-01, on the router's own generated program: socket allows AF_UNIX in any form and, of the
+// network sockets, only the ICMP echo socket (AF_INET, SOCK_DGRAM with SOCK_NONBLOCK and
+// SOCK_CLOEXEC allowed beside it, IPPROTO_ICMP); a raw ICMP socket, UDP, TCP, IPv6, packet
+// and netlink sockets stay refused. setsockopt allows SOL_SOCKET with SO_TIMESTAMPNS_NEW,
+// SO_TIMESTAMPNS_OLD and SO_RCVBUF and nothing else (TestMipsEchoSockoptRule). The constants
+// are pinned against the kernel table and golang.org/x/sys/unix.
+func TestMipsEchoSocketRules(t *testing.T) {
+	const nrSocket = 4183
+	if tbl := sysnumTable(t); tbl["socket"] != nrSocket {
+		t.Fatalf("socket %d in the table", tbl["socket"])
+	}
+	if soTimestampnsNew != unix.SO_TIMESTAMPNS_NEW || soTimestampnsOld != unix.SO_TIMESTAMPNS_OLD ||
+		syscall.SO_RCVBUF != unix.SO_RCVBUF || syscall.SOL_SOCKET != 0xffff || syscall.SOCK_DGRAM != 1 ||
+		syscall.SOCK_NONBLOCK != 0x80 || syscall.SOCK_CLOEXEC != 0x80000 || ipprotoICMP != 1 {
+		t.Fatal("a constant of the rules is not the mips value")
+	}
+	ask := asker(t)
+	const inet, dgram, stream, raw, flags = syscall.AF_INET, syscall.SOCK_DGRAM, syscall.SOCK_STREAM, syscall.SOCK_RAW,
+		syscall.SOCK_NONBLOCK | syscall.SOCK_CLOEXEC
+	allowed := [][3]uint64{{inet, dgram, 1}, {inet, dgram | flags, 1}, {inet, dgram | syscall.SOCK_CLOEXEC, 1},
+		{syscall.AF_UNIX, stream | flags, 0}, {syscall.AF_UNIX, ^uint64(0), ^uint64(0)},
+		{inet, dgram, 0}, {inet, stream, 6}} // the last two: SPD-1's UDP and TCP sockets (TestMipsNetSocketRules)
+	refused := [][3]uint64{{inet, raw, 1}, {inet, raw | flags, 1}, {inet, dgram, 17},
+		{inet, dgram, 255}, {inet, dgram | 0x40, 1}, {inet, dgram, 2}, {syscall.AF_INET6, dgram, 58},
+		{syscall.AF_PACKET, dgram, 0}, {syscall.AF_NETLINK, dgram, 0}, {inet, ^uint64(0), 1}, {inet | 1<<8, dgram, 1}}
+	for want, cases := range map[uint32][][3]uint64{seccompRetAllow: allowed, retEPERM: refused} {
+		for _, a := range cases {
+			if got := ask(nrSocket, a[0], a[1], a[2]); got != want {
+				t.Errorf("socket(%#x, %#x, %#x): %#x, want %#x", a[0], a[1], a[2], got, want)
+			}
+		}
+	}
+}
+
+// asker asks the router's generated program about a call with three arguments, the others all
+// ones.
+func asker(t *testing.T) func(nr uint32, a0, a1, a2 uint64) uint32 {
+	prog := mustBuild(t, filterSpec())
+	return func(nr uint32, a0, a1, a2 uint64) uint32 {
+		ones := ^uint64(0)
+		return run(t, prog, call{arch: auditArch, nr: nr, args: [seccompArgs]uint64{a0, a1, a2, ones, ones, ones}})
+	}
+}
+
+// M-01: setsockopt in three forms only (see TestMipsEchoSocketRules).
+func TestMipsEchoSockoptRule(t *testing.T) {
+	const nrSetsockopt = 4181
+	if tbl := sysnumTable(t); tbl["setsockopt"] != nrSetsockopt || syscall.SYS_SETSOCKOPT != nrSetsockopt {
+		t.Fatalf("setsockopt %d in the table", tbl["setsockopt"])
+	}
+	ask := asker(t)
+	// SO_RCVBUF, SO_BINDTODEVICE and SO_SNDBUF are SPD-1's too (TestMipsNetSocketRules)
+	for _, opt := range []uint64{soTimestampnsNew, soTimestampnsOld, syscall.SO_RCVBUF, syscall.SO_BINDTODEVICE, syscall.SO_SNDBUF} {
+		if got := ask(nrSetsockopt, 3, syscall.SOL_SOCKET, opt); got != seccompRetAllow {
+			t.Errorf("setsockopt(SOL_SOCKET, %#x): %#x, want allow", opt, got)
+		}
+	}
+	for _, lo := range [][2]uint64{{syscall.SOL_SOCKET, syscall.SO_RCVBUFFORCE},
+		{syscall.SOL_SOCKET, syscall.SO_PRIORITY}, {syscall.SOL_SOCKET, syscall.SO_ATTACH_FILTER},
+		{syscall.IPPROTO_IP, syscall.IP_TOS}, {syscall.IPPROTO_IP, syscall.IP_HDRINCL}, {0, syscall.SO_RCVBUF}, {syscall.SOL_SOCKET, 0}} {
+		if got := ask(nrSetsockopt, 3, lo[0], lo[1]); got != retEPERM {
+			t.Errorf("setsockopt(%#x, %#x): %#x, want EPERM", lo[0], lo[1], got)
 		}
 	}
 }

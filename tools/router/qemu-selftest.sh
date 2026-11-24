@@ -399,7 +399,7 @@ expect system-fw-not-loaded-at-boot 0 'system:fw	ok' \
 # shown its planted fault (FAKE_D, qemu-fakes/guest-steps-fake); a clean run passes every step.
 dpkg=("${pkg[@]}" --daemon-steps)
 NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d0" >"$tmp/d0.out" 2>&1 || true
-for st in gs daemon-start jail limits oom status speedtest respawn respawn-counts stop rss writes etc-ro etc-full tmp-full crashloop crashloop-early ssh boot-order log fw user-clash; do
+for st in gs daemon-start jail limits oom status probe speedtest respawn respawn-counts stop rss writes etc-ro etc-full tmp-full crashloop crashloop-early ssh boot-order log fw user-clash; do
 	expect "daemon-$st-ok" 0 "^system:$st	ok\$" cat "$tmp/d0.out"
 done
 expect daemon-all-passed 0 'qemu-system: all steps passed' cat "$tmp/d0.out"
@@ -425,7 +425,7 @@ for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-sta
 	stop-reason:stop rss-high:rss rss-none:rss writes-etc:writes writes-empty:writes ro-none:etc-ro ro-writable:etc-ro ro-status:etc-ro etc-notfull:etc-full etc-left:etc-full tmp-notfull:tmp-full tmp-grows:tmp-full tmp-loop:tmp-full tmp-dead:tmp-full \
 	tmp-noanswer:tmp-full tmp-nomount:tmp-full tmp-bigmount:tmp-full tmp-bigfill:tmp-full tmp-ok:tmp-full tmp-room:tmp-full tmp-wrongsize:tmp-full abort-stack:crashloop abort-noline:crashloop abort-big:crashloop abort-head:crashloop abort-many:crashloop abort-one:crashloop \
 	abort-file:crashloop abort-mem:crashloop abort-lines:crashloop abort-busy:crashloop abort-busy0:crashloop crash-many:crashloop-early crash-none:crashloop-early crash-diff:crashloop-early crash-mem:crashloop-early crash-file:crashloop-early crash-lines:crashloop-early ssh-stopped:ssh \
-	ssh-sigstop:ssh boot-order:boot-order boot-dropbear:boot-order log-cut:log log-len:log \
+	ssh-sigstop:ssh boot-order:boot-order boot-dropbear:boot-order log-cut:log log-len:log probe-range:probe probe-nofile:probe probe-down:probe probe-nosent:probe \
 	speed-noreason:speedtest speed-norow:speedtest speed-rc:speedtest speed-notstored:speedtest; do
 	expect "daemon-${c%%:*}-seen" 1 "^system:${c#*:}	FAILED\$" \
 		env NMB_QEMU_POLL=0.1 FAKE_D="${c%%:*}" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-${c%%:*}"

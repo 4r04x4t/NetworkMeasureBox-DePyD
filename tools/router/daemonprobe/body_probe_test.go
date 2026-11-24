@@ -81,6 +81,31 @@ func TestStatusRunTakesNoOnce(t *testing.T) {
 	}
 }
 
+// The trace workload of M-01: --probe runs the daemon with its probe on the loopback address
+// and stops it cleanly. Where the test's network namespace has no datagram ICMP for the test's
+// group (a fresh namespace), the daemon says so with probe_unavailable; otherwise its socket
+// opened.
+func TestProbeRunPings(t *testing.T) {
+	root := runRoot(t)
+	var out, errOut bytes.Buffer
+	if code := runWith([]string{"--run-root", root, "--uid", strconv.Itoa(os.Getuid()), "--probe"}, &out, &errOut); code != 0 || errOut.Len() != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut.String())
+	}
+	text := out.String()
+	for _, want := range []string{`"event":"probe_start"`, `"event":"component_stop"`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %s in %s", want, text)
+		}
+	}
+	if !strings.Contains(text, `"event":"probe_socket_open"`) && !strings.Contains(text, `"event":"probe_unavailable"`) {
+		t.Errorf("the probe's socket is neither open nor reported: %s", text)
+	}
+	var b bytes.Buffer
+	if code := runWith([]string{"--run-root", root, "--uid", "1", "--probe", "--status"}, &b, &b); code != exitUsage {
+		t.Errorf("--probe with --status: exit %d", code)
+	}
+}
+
 // SPD-1 round 2 (F8): --status --speed runs the daemon with the speed foundation on a folder of
 // the test (settings, a stick that rotates its ring, usage), and the results client gets every
 // seeded row back.

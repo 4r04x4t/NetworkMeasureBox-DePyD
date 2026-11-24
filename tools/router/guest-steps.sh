@@ -55,11 +55,13 @@ status_rows() {
 	row "status$1_rc" "$rc"
 }
 
-# tree: number of entries and bytes of the regular files below the run folder.
+# tree: number of entries and bytes of the regular files below the run folder, without the
+# probe's minute file and its temporary copy (M-01: it grows with every minute by design and has
+# its own step, system:probe).
 tree() {
-	row tree_n "$(find "$RUN" | wc -l)"
+	row tree_n "$(find "$RUN" ! -name probe.txt ! -name '.probe.txt.*' | wc -l)"
 	# shellcheck disable=SC2038 # the run folder holds fixed names only
-	row tree_b "$(find "$RUN" -type f | xargs cat 2>/dev/null | wc -c)"
+	row tree_b "$(find "$RUN" -type f ! -name probe.txt ! -name '.probe.txt.*' | xargs cat 2>/dev/null | wc -c)"
 }
 
 kb() { awk -v k="$1:" '$1 == k { print $2 }' "$2"; }
@@ -156,6 +158,15 @@ status)
 	status_rows 2
 	;;
 oom) row oom "$(cat "/proc/${2:-}/oom_score_adj")" ;;
+probe)
+	# M-01: after ARG seconds, the group range, the probe's minute file and one status answer
+	sleep "${2:-0}"
+	row pingrange "$(tr '\t' ' ' </proc/sys/net/ipv4/ping_group_range)"
+	row probe_header "$(head -n 1 "$RUN/nmbd/probe.txt" 2>/dev/null || :)"
+	row probe_lines "$(wc -l <"$RUN/nmbd/probe.txt" 2>/dev/null || echo 0)"
+	sed -n '2,$s/^/NMB-P /p' "$RUN/nmbd/probe.txt" 2>/dev/null || :
+	status_rows 1
+	;;
 tree) tree ;;
 stop)
 	p=$(one_pid)
