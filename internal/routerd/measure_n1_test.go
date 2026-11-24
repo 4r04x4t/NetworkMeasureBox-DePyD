@@ -17,7 +17,16 @@ func (b *probeBed) checkNoRowWithoutSamples() {
 		snap := b.e.Stats().Snapshot()
 		return snap.Targets[0].HasLast && snap.Targets[1].HasLast
 	})
-	d := b.record().details()
+	// the record is renewed every third tick: until it shows the finished minute, one more tick
+	// (DIAG-1: read at once, it was now and then the record of before, on a loaded machine)
+	var d map[string]any
+	b.eventually("the record shows the finished minute", func() bool {
+		if d = b.record().details(); d["probe_1_why"] != nil {
+			return true
+		}
+		b.advance(TickPeriod, 250*time.Millisecond)
+		return false
+	})
 	if why, _ := d["probe_1_why"].(string); !strings.Contains(why, "not_measured ") || strings.Contains(why, "not_measured 0") ||
 		d["probe_1"] != nil || d["probe_minute"] != nil || d["probe_minutes"] != float64(0) || d["probe_not_measured"] == float64(0) {
 		b.t.Fatalf("details after a minute without samples %v", d)

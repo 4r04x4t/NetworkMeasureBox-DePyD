@@ -31,6 +31,8 @@ type stubEngine struct {
 	block bool
 	runs  int
 	start chan struct{}
+	// hold, when set, is waited for instead of the context: an engine deaf to its cancel (DIAG-1)
+	hold <-chan struct{}
 }
 
 func (e *stubEngine) Code() string { return "iperf3" }
@@ -42,7 +44,11 @@ func (e *stubEngine) Run(ctx context.Context, _ speed.Request) (speed.Result, er
 	e.mu.Unlock()
 	if block {
 		e.start <- struct{}{}
-		<-ctx.Done()
+		if e.hold != nil {
+			<-e.hold
+		} else {
+			<-ctx.Done()
+		}
 	}
 	down, streams := 50e6, 4
 	return speed.Result{DownBps: &down, Down: &speed.Outcome{Measured: true}, Streams: &streams,

@@ -302,6 +302,11 @@ expect system-sha-mismatch-refused 1 'system:image	FAILED' \
 	"$SYSTEM_SH" --image "$img" --sha256 "$bad" --timeout 5 --work "$tmp/s1"
 expect system-boot-free-stop 0 'Mem: +27216 ' \
 	"$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 20 --work "$tmp/s2"
+# DIAG-1: the guest's clock against the PC's; a runaway clock stops the run before any step
+expect system-clock-ok 0 'guest uptime 12 s after [0-9]+ s' \
+	"$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 20 --work "$tmp/s3c"
+expect system-clock-runaway-seen 1 'system:clock	FAILED' \
+	env FAKE_CLOCK=runaway "$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 20 --work "$tmp/s3d"
 expect system-free-figures 0 'MemAvailable: +9800 kB' \
 	"$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 20 --work "$tmp/s3"
 FAKE_ARGS_OUT="$tmp/args" "$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 20 --work "$tmp/s4" >/dev/null 2>&1 || true
@@ -399,10 +404,13 @@ expect system-fw-not-loaded-at-boot 0 'system:fw	ok' \
 # shown its planted fault (FAKE_D, qemu-fakes/guest-steps-fake); a clean run passes every step.
 dpkg=("${pkg[@]}" --daemon-steps)
 NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d0" >"$tmp/d0.out" 2>&1 || true
-for st in gs daemon-start jail limits oom status probe speedtest respawn respawn-counts stop rss writes etc-ro etc-full tmp-full crashloop crashloop-early ssh boot-order log fw user-clash; do
+for st in clock clock-again gs daemon-start jail limits oom status probe speedtest respawn respawn-counts stop rss writes etc-ro etc-full tmp-full crashloop crashloop-early ssh boot-order log fw user-clash; do
 	expect "daemon-$st-ok" 0 "^system:$st	ok\$" cat "$tmp/d0.out"
 done
 expect daemon-all-passed 0 'qemu-system: all steps passed' cat "$tmp/d0.out"
+# DIAG-1 round 2: the second clock look has a mark of its own (guest 17: the first one's mark ended
+# its wait before the guest had answered)
+expect daemon-clock-again-own-mark 0 '^NMB-RC-clock2-0' grep -a 'NMB-RC-clock2-' "$tmp/d0/console.log"
 expect daemon-stable-60 0 'stable for 50 s' cat "$tmp/d0.out"
 # shellcheck disable=SC2016 # expanded by the inner bash
 expect daemon-gs-second-disk 0 'index=1,media=disk' \
@@ -410,8 +418,11 @@ expect daemon-gs-second-disk 0 'index=1,media=disk' \
 	env NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d1"
 expect daemon-needs-ipk 2 'needs --ipk' "$SYSTEM_SH" --image "$img" --sha256 "$good" --daemon-steps
 # M-04a: the guest's one forward only with NMB_QEMU_IPERF_PORT and --daemon-steps; then an ok row
+mkbin "$tmp/qemufwd" 'exit 0'
+export NMB_QEMU_FWD="$tmp/qemufwd"
+# DIAG-1: the forward is the capped relay, not nc
 # shellcheck disable=SC2016 # expanded by the inner bash
-expect daemon-iperf-nic 0 'guestfwd=tcp:10.0.2.100:5299-cmd:nc 127.0.0.1 5299' \
+expect daemon-iperf-nic 0 "guestfwd=tcp:10.0.2.100:5299-cmd:$tmp/qemufwd -connect 127.0.0.1:5299 -down-bps 1000000 -up-bps 1000000" \
 	env FAKE_ARGS_OUT="$tmp/dargs2" bash -c '"$@" >/dev/null 2>&1; cat "$FAKE_ARGS_OUT"' _ \
 	env NMB_QEMU_POLL=0.1 NMB_QEMU_IPERF_PORT=5299 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d2"
 expect daemon-iperf-speedtest-ok 0 '^system:speedtest	ok$' \
@@ -426,17 +437,33 @@ for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-sta
 	tmp-noanswer:tmp-full tmp-nomount:tmp-full tmp-bigmount:tmp-full tmp-bigfill:tmp-full tmp-ok:tmp-full tmp-room:tmp-full tmp-wrongsize:tmp-full abort-stack:crashloop abort-noline:crashloop abort-big:crashloop abort-head:crashloop abort-many:crashloop abort-one:crashloop \
 	abort-file:crashloop abort-mem:crashloop abort-lines:crashloop abort-busy:crashloop abort-busy0:crashloop crash-many:crashloop-early crash-none:crashloop-early crash-diff:crashloop-early crash-mem:crashloop-early crash-file:crashloop-early crash-lines:crashloop-early ssh-stopped:ssh \
 	ssh-sigstop:ssh boot-order:boot-order boot-dropbear:boot-order log-cut:log log-len:log probe-range:probe probe-nofile:probe probe-down:probe probe-nosent:probe \
+	status-tries4:status status-notries:status counts-tries4:respawn-counts stop-tries4:stop probe-tries4:probe rss-anon:rss rss-shmem:rss rss-flash:rss rss-nofs:rss \
 	speed-noreason:speedtest speed-norow:speedtest speed-rc:speedtest speed-notstored:speedtest; do
 	expect "daemon-${c%%:*}-seen" 1 "^system:${c#*:}	FAILED\$" \
 		env NMB_QEMU_POLL=0.1 FAKE_D="${c%%:*}" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-${c%%:*}"
 done
+# DIAG-1: a call answered no_answer once and then asked again passes and is printed (O6); the M-01
+# guest run's VmRSS of 6,452 kB passes when the daemon's own memory is under the bound (G2)
+for c in status-retry-ok:status:'call status1: no_answer 1 times, then asked again' counts-retry-ok:respawn-counts:'call status1: no_answer 1 times' \
+	stop-retry-ok:stop:'call status1: no_answer 1 times' probe-retry-ok:probe:'call status1: no_answer 1 times' \
+	pid-digits-ok:respawn-counts:'starts 8, unclean 7, run folder 4 214' rss-vmrss-ok:rss:'VmRSS 6452 kB.*' rss-vmrss-ok:rss:'own memory \(RssAnon \+ Shmem not the binary.s\): 1500 kB'; do
+	f=${c%%:*} r=${c#*:} st=${r%%:*} pat=${r#*:}
+	NMB_QEMU_POLL=0.1 FAKE_D="$f" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-$f" >"$tmp/d-$f.out" 2>&1 || true
+	expect "daemon-$f-passes" 0 "^system:$st	ok\$" cat "$tmp/d-$f.out"
+	expect "daemon-$f-said" 0 "$pat" cat "$tmp/d-$f.out"
+done
 expect daemon-jail-seccomp0-seen 1 '^system:daemon-start	FAILED$' \
 	env NMB_QEMU_POLL=0.1 FAKE_JAIL=seccomp "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-sec"
-for c in hour:hour hour-rc:hour hour-leak:hour hour-pid:hour shour:status-hour shour-rc:status-hour shour-leak:status-hour shour-pid:status-hour shour-burst:status-hour shour-none:status-hour shour-ramp:status-hour shour-saw25-ok:status-hour shour-leak12-ok:status-hour; do
+for c in hour:hour hour-rc:hour hour-leak:hour hour-pid:hour shour:status-hour shour-rc:status-hour shour-leak:status-hour shour-pid:status-hour shour-burst:status-hour shour-none:status-hour shour-ramp:status-hour shour-saw25-ok:status-hour shour-leak12-ok:status-hour \
+	hour-tries4:hour hour-retry-ok:hour shour-tries4:status-hour shour-shmem:status-hour shour-retry-ok:status-hour; do
 	f=${c%%:*} st=${c#*:} rc=0 res=ok name=ok; [[ "$f" != *-* || "$f" == *-ok ]] || rc=1 res=FAILED name=seen # no dash, or -ok: passes (b3, b6)
 	expect "daemon-$f-$name" "$rc" "^system:$st	$res\$" \
 		env NMB_QEMU_POLL=0.1 FAKE_D="$f" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" "--$st" --timeout 20 --work "$tmp/d-$f"
 done
+# DIAG-1 (O6): the guest half's own ask()
+# shellcheck source=tools/router/qemu-selftest-ask.sh
+. "$HERE/qemu-selftest-ask.sh"
+ask_cases
 # the init script's text rule (system:boot-order) on a planted loop and sleep
 printf '#!/bin/sh\nstart_service() {\n\twhile true; do sleep 1; done\n}\n' >"$tmp/init-loop"
 # shellcheck disable=SC2016 # expanded by the inner bash
@@ -445,6 +472,11 @@ expect daemon-init-text-seen 1 'may hold up the boot' \
 # shellcheck disable=SC2016 # expanded by the inner bash
 expect daemon-init-text-real-ok 0 '^$' \
 	bash -c '. "$1"; init_text_ok "$2"' _ "$HERE/qemu-daemon.sh" "$HERE/files/etc/init.d/nmbd"
+
+# DIAG-1: the package's postinst (user and group nmb without Require-User)
+# shellcheck source=tools/router/qemu-selftest-postinst.sh
+. "$HERE/qemu-selftest-postinst.sh"
+postinst_cases
 
 # shellcheck source=tools/router/qemu-selftest-signals.sh
 . "$HERE/qemu-selftest-signals.sh"

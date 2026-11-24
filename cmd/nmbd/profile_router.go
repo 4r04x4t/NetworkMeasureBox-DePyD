@@ -47,7 +47,7 @@ const (
 
 // The run folder of the router (brief RT-1043b 3.4): the init script makes the root as root and
 // the daemon's folder below it for user nmb. The uid is a constant of the profile (the package's
-// Require-User); /etc/passwd is not read.
+// postinst writes it, the package's Require-User before DIAG-1); /etc/passwd is not read.
 const (
 	routerRunRoot     = "/tmp/nmb"
 	routerRunName     = "nmbd"

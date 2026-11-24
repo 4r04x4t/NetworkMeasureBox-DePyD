@@ -59,15 +59,6 @@ func (dm *daemon) runnerLog() {
 	}
 }
 
-// stopRunner closes the runner (bounded) and writes its last lines.
-func (dm *daemon) stopRunner() {
-	if dm.speed.run == nil {
-		return
-	}
-	dm.speed.run.Close()
-	dm.runnerLog()
-}
-
 // runnerDetails are the record's members of the runner (brief M-04a R13): codes and numbers.
 func (dm *daemon) runnerDetails() []status.Member {
 	if dm.speed.run == nil {

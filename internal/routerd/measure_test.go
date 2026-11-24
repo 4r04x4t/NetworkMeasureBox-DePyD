@@ -199,7 +199,7 @@ func (b *probeBed) checkFiles() {
 func (b *probeBed) checkStatus() {
 	t := b.t
 	t.Helper()
-	a := b.tick()
+	a := b.probeTick()
 	d := a.details()
 	// the details are renewed every third tick: the latest minute there may be the first
 	if d["probe"] != "ok" || d["probe_store"] != "usb" || d["probe_minute"] != "2026-11-20T10:01:00Z" && d["probe_minute"] != "2026-11-20T10:00:00Z" ||
@@ -331,7 +331,11 @@ func (b *probeBed) stopProbe(done <-chan int) int {
 			return -1
 		default:
 		}
-		b.clk.Advance(10 * time.Millisecond)
+		// only while the stop waits on the clock (DIAG-1: a step the daemon did not see eats its
+		// share of the stop, and the stop line could be left without time)
+		if b.clk.Pending() >= 3 && settled(b.clk, done) {
+			b.clk.Advance(10 * time.Millisecond)
+		}
 		b.r.Deliver()
 		runtime.Gosched()
 	}

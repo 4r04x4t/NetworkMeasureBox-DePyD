@@ -77,8 +77,8 @@ set -euo pipefail
 readonly BUDGET_STRIPPED=5570560
 readonly BUDGET_XZ=1245184
 readonly ARCH_OPKG=mips_24kc
-# The lines the package's postinst must add (Require-User nmb=372:nmb=372, lib/functions.sh
-# group_add, user_add; user_add also names nmb as a member of its group).
+# The lines the package's postinst must add (its own awk since DIAG-1, as lib/functions.sh's
+# group_add, user_add and group_add_user wrote them: nmb is a member of its group).
 readonly USER_LINES=$'passwd\tnmb:x:372:372:nmb:/var/run/nmb:/bin/false\ngroup\tnmb:x:372:nmb\nshadow\tnmb:x:0:0:99999:7:::'
 # An OpenSSH public key line (brief RT-1043a3 9.5.1 K2).
 readonly SSH_KEY_RE='^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com) [A-Za-z0-9+/=]{40,}'
@@ -281,7 +281,9 @@ step_opkg() {
 		return 1
 	fi
 	cmp -- "$BIN" "$root/usr/sbin/nmbd"
-	grep -q '^Require-User: nmb=372:nmb=372$' "$root/usr/lib/opkg/info/nmbd.control"
+	# DIAG-1: no Require-User (the stock add_group_and_user raced with 13_fix-group-user at first
+	# boot); the package's postinst writes the lines (router:user)
+	! grep -q '^Require-User:' "$root/usr/lib/opkg/info/nmbd.control" || { echo 'the control file has Require-User'; return 1; }
 	awk -v RS= '/(^|\n)Package: nmbd\n/ && /\nStatus: install [a-z]+ installed(\n|$)/ {found=1} END {exit !found}' "$root/usr/lib/opkg/status"
 }
 

@@ -26,6 +26,11 @@
 #   system:fw     fw4 restart exits 0 and chain input of the loaded ruleset holds the rule line of
 #                 the package's fw4 include exactly once, after the loopback accept and before the
 #                 established accept and every zone jump (brief RT-1043b5)
+#   system:clock  (DIAG-1; again as system:clock-again before rss, hour and status-hour) the guest's
+#                 uptime after the boot is at most CLOCK_FACTOR times the PC's time
+#                 since QEMU started plus CLOCK_SLACK_S: twice the guest's clock ran away under a
+#                 loaded PC (kernel time of hours minutes after the boot, RCU stall reports), and
+#                 every step after it judged nonsense; such a guest runs no further step
 #   system:stop   the guest powers off by itself; on a timeout only this guest's PID is stopped
 # A kernel panic or 'System halted' on the console ends the wait at once (RT-1043c2: at 32 MiB the
 # initramfs does not fit, the kernel panics and QEMU stays up halted), and the guest is stopped.
@@ -46,7 +51,10 @@
 #              guest gets one restricted user-mode NIC (pcnet, restrict=on: no route to the PC
 #              or beyond) whose only way out is a forward of 10.0.2.100:PORT to the PC's
 #              127.0.0.1:PORT (nc per connection), where the caller runs an iperf3 server for
-#              system:speedtest. Unset: -nic none, as before.
+#              system:speedtest. Unset: -nic none, as before. The forward is qemufwd (DIAG-1:
+#              nc let the PC's server push some 14 MB in 3 s into a queue the guest drains at 4-5
+#              Mbit/s), each connection capped at FWD_BPS; NMB_QEMU_FWD names a built qemufwd,
+#              else it is built from tools/router/qemufwd into the work folder.
 # Exit: 0 all steps passed, 1 a step failed, 2 usage error or the lock is held.
 set -euo pipefail
 # shellcheck source=tools/router/qemu-daemon.sh
@@ -82,6 +90,12 @@ readonly LIMIT_ROWS='^Max core file size +0 +0 +bytes *$
 readonly USER_LINES=$'nmb:x:372:372:nmb:/var/run/nmb:/bin/false\nnmb:x:372:nmb'
 readonly RESPAWN_KILLS=7
 readonly RESPAWN_WAIT=40
+# the forward's cap per connection (DIAG-1): the speed test's two streams at 1 Mbit/s each stay
+# below the 4-5 Mbit/s the guest drains, so its control connection is never queued behind them
+readonly FWD_BPS=1000000
+# system:clock (DIAG-1): the guest's clock may run ahead of the PC's by this factor and slack
+readonly CLOCK_FACTOR=2
+readonly CLOCK_SLACK_S=60
 
 die() {
 	printf 'qemu-system: %s\n' "$*" >&2
@@ -362,6 +376,28 @@ user_clash() {
 	return "$rc"
 }
 
+# host_up: the PC's own uptime in whole seconds (monotonic: bash's SECONDS follows the wall clock,
+# which the PC's time sync set back by 11 s in one self-test run).
+host_up() {
+	local up _
+	read -r up _ </proc/uptime
+	echo "${up%%.*}"
+}
+
+# guest_clock: the guest's uptime (whole seconds) against the PC's seconds since QEMU started.
+guest_clock() {
+	local up host
+	host=$(($(host_up) - qemu_t0))
+	# a mark of its own per call: the first call's mark on the console would end the second's wait
+	clock_seq=$((clock_seq + 1))
+	guest_out "clock$clock_seq" 'cat /proc/uptime' || true
+	up=$(grep -oE '^[0-9]+\.[0-9]+ [0-9]+\.[0-9]+$' <<<"$out" | sed -n '$s/\..*//p')
+	echo "guest uptime ${up:-none} s after $host s of the PC's time"
+	[[ "$up" =~ ^[0-9]+$ ]] || { echo 'no uptime from the guest'; return 1; }
+	[ "$up" -le $((CLOCK_FACTOR * host + CLOCK_SLACK_S)) ] ||
+		{ echo "the guest's clock ran away (more than $CLOCK_FACTOR times the PC's plus $CLOCK_SLACK_S s): no step can be judged"; return 1; }
+}
+
 # run_step NAME FUNCTION: runs FUNCTION and records the result; returns its code.
 run_step() {
 	local rc=0
@@ -420,10 +456,16 @@ if [ "$dsteps" -eq 1 ]; then
 	drive+=(-drive "file=$work/gs.img,format=raw,if=ide,index=1,media=disk,snapshot=on")
 fi
 nic=(-nic none)
-[ -z "$IPERF_PORT" ] || nic=(-nic "user,model=pcnet,restrict=on,guestfwd=tcp:10.0.2.100:$IPERF_PORT-cmd:nc 127.0.0.1 $IPERF_PORT")
+if [ -n "$IPERF_PORT" ]; then
+	fwd=${NMB_QEMU_FWD:-$work/qemufwd}
+	[ -n "${NMB_QEMU_FWD:-}" ] || (cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && go build -o "$fwd" ./tools/router/qemufwd) ||
+		die "qemufwd could not be built"
+	{ [ -x "$fwd" ] && [[ "$fwd" =~ ^[A-Za-z0-9_./-]+$ ]]; } || die "the forward $fwd is not an executable with a plain path"
+	nic=(-nic "user,model=pcnet,restrict=on,guestfwd=tcp:10.0.2.100:$IPERF_PORT-cmd:$fwd -connect 127.0.0.1:$IPERF_PORT -down-bps $FWD_BPS -up-bps $FWD_BPS")
+fi
 "$QEMU" -M malta -cpu 24Kc -m "$ram" -nographic -no-reboot "${nic[@]}" "${drive[@]}" \
 	-kernel "$image" -append 'console=ttyS0' <"$fifo" >"$log" 2>&1 &
-pid=$!
+pid=$! qemu_t0=$(host_up) clock_seq=0
 exec 8>"$fifo"
 printf 'guest pid %s, %s MiB, log %s\n' "$pid" "$ram" "$log"
 
@@ -432,7 +474,10 @@ wait_for "$PROMPT" "$log" "$pid" || rc=1
 result system:boot "$rc"
 if [ "$rc" -eq 0 ]; then
 	printf '\n' >&8
-	[ -z "$ipk" ] || package_steps
+	out=''
+	if run_step system:clock guest_clock; then
+		[ -z "$ipk" ] || package_steps
+	fi
 	# shellcheck disable=SC2016 # the guest shell expands $((1+1)), not this one
 	printf '\nfree\ngrep -E "^(MemTotal|MemAvailable):" /proc/meminfo\necho NMB-QEMU-DONE-$((1+1))\npoweroff\n' >&8
 	rc=0

@@ -1,0 +1,204 @@
+package routerd
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"nmb/internal/speedstore"
+	"nmb/internal/statefile"
+	"nmb/internal/testbed/tier"
+)
+
+// DIAG-1 round 2 (F3, F4, F5): the stop while a write to the stick holds the speed store, while a
+// speed test ignores its cancel, and the order of the marker and the record of the state stopping.
+
+// stopOnTimers sends SIGTERM and moves the bed's clock in 10 ms steps, each only while the stop
+// waits on it: while more timers are scheduled than before the signal (the stop's own wait; the
+// loop's ticker and the store's stay), so that the stop's time on the daemon's clock is its own.
+func stopOnTimers(t *testing.T, b *bed, done <-chan int) int {
+	t.Helper()
+	p0 := b.clk.Pending()
+	b.stopc <- syscall.SIGTERM
+	limit := tier.RealDeadline(t, waitLimit).Done()
+	for {
+		select {
+		case code := <-done:
+			return code
+		case <-limit:
+			t.Fatal("the daemon did not stop")
+		default:
+		}
+		if b.clk.Pending() > p0 && settled(b.clk, done) {
+			b.clk.Advance(10 * time.Millisecond)
+		}
+		runtime.Gosched()
+	}
+}
+
+// stopSettled sends SIGTERM and moves the clock in 50 ms steps, each once the daemon's count of
+// timers stayed the same for settleSpins yields (a stop that cancels timers of its own, as the
+// runner's does, leaves fewer than before the signal); the stop's time is not judged with it.
+func stopSettled(t *testing.T, b *bed, done <-chan int) int {
+	t.Helper()
+	const settleSpins = 20000
+	b.stopc <- syscall.SIGTERM
+	limit := tier.RealDeadline(t, waitLimit).Done()
+	for {
+		prev, same := b.clk.Pending(), 0
+		for same < settleSpins {
+			select {
+			case code := <-done:
+				return code
+			case <-limit:
+				t.Fatal("the daemon did not stop")
+			default:
+			}
+			runtime.Gosched()
+			if p := b.clk.Pending(); p != prev {
+				prev, same = p, 0
+			} else {
+				same++
+			}
+		}
+		b.clk.Advance(50 * time.Millisecond)
+	}
+}
+
+// stopCutOf is the stop line's stop_cut and its time after the marker's stopped_ts.
+func stopCutOf(t *testing.T, b *bed) (any, time.Duration) {
+	t.Helper()
+	stop := lineOf(t, b.lines(), "component_stop")
+	at, err := time.Parse(time.RFC3339Nano, stop["time"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := b.readMarker(runName)
+	if run["stop"] != "clean" {
+		t.Fatalf("run.json after the stop: %v", run)
+	}
+	from := time.UnixMilli(int64(run["stopped_ts"].(float64)))
+	return values(t, stop)["stop_cut"], at.Sub(from)
+}
+
+// DIAG1-R11 (F3), DIAG1-R3 (F4, the store): a write to the stick that hangs holds the store's
+// lock; SIGTERM then still ends the daemon within the stop's budget: the record of the state
+// stopping does not wait on the store (its snapshot), the store's close is left after its share,
+// and the stop line names speed_store. Fails when the record reads the store under its lock, and
+// when the stop closes the store without a bound (the daemon never returns).
+func TestStopWhileTheStickHangs(t *testing.T) {
+	b := speedBed(t, 0, true)
+	data := filepath.Join(t.TempDir(), "stick")
+	mkdirMode(t, data, 0o700)
+	var armed atomic.Bool
+	entered, release := make(chan struct{}, 1), make(chan struct{})
+	var once sync.Once
+	t.Cleanup(func() { once.Do(func() { close(release) }) })
+	b.speed.Stick = func() (*statefile.Dir, error) {
+		if armed.Load() {
+			select {
+			case entered <- struct{}{}:
+			default:
+			}
+			<-release
+		}
+		return statefile.OpenRoot("DATA", data, statefile.DirRule{UID: b.uid, GID: statefile.AnyGroup, Mode: 0o700})
+	}
+	stores := make(chan *speedstore.Store, 1)
+	b.speed.opened = func(st *speedstore.Store) { stores <- st }
+	done := b.start()
+	st := <-stores
+	armed.Store(true)
+	go func() { _, _ = st.Append(speedstore.Row{TS: 1000, Trigger: "manual", Status: "ok", Engine: "iperf3"}) }()
+	<-entered // the write holds the store's lock now
+	if code := stopOnTimers(t, b, done); code != ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	cut, took := stopCutOf(t, b)
+	if cut != cutSpeedStore || took > stopBudget {
+		t.Fatalf("stop_cut %v after %v (budget %v)", cut, took, stopBudget)
+	}
+}
+
+// DIAG1-R3 (F4, the runner): a speed test is cancelled by the stop, and its last row waits on a
+// stick that hangs, so the runner's close waits its own StopWait (1.5 s) for the job; the stop
+// leaves it after its share and names speed_runner. Fails when the stop calls the runner's Close
+// without a bound (no stop_cut speed_runner).
+func TestStopWhileASpeedTestHangs(t *testing.T) {
+	eng := &stubEngine{block: true, start: make(chan struct{}, 1)}
+	b := runBed(t, confOneServer, eng, time.Hour)
+	data := filepath.Join(t.TempDir(), "stick")
+	mkdirMode(t, data, 0o700)
+	var armed atomic.Bool
+	release := make(chan struct{})
+	var once sync.Once
+	t.Cleanup(func() { once.Do(func() { close(release) }) })
+	b.speed.Stick = func() (*statefile.Dir, error) {
+		if armed.Load() {
+			<-release
+		}
+		return statefile.OpenRoot("DATA", data, statefile.DirRule{UID: b.uid, GID: statefile.AnyGroup, Mode: 0o700})
+	}
+	done := b.start()
+	if id := askRun(t, b); id != 1 {
+		t.Fatalf("job %d", id)
+	}
+	<-eng.start
+	armed.Store(true)
+	if code := stopSettled(t, b, done); code != ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	if cut, _ := stopCutOf(t, b); cut != cutSpeedRunner {
+		t.Fatalf("stop_cut %v, want %q", cut, cutSpeedRunner)
+	}
+}
+
+// DIAG1-R1 (F5): the record of the state stopping is made after the clean marker is on disk: the
+// memory reader, which every record calls, sees run.json clean at its first call after the signal
+// (the clock does not move after it, so no tick publishes). Fails when the stop publishes stopping
+// before it writes the marker.
+func TestStoppingRecordAfterTheMarker(t *testing.T) {
+	b := newBed(t)
+	var mu sync.Mutex
+	var signalled bool
+	first := "none"
+	d := b.deps()
+	d.Memory = func() Memory {
+		mu.Lock()
+		defer mu.Unlock()
+		if signalled && first == "none" {
+			data, err := os.ReadFile(filepath.Join(b.dir, runName)) // #nosec G304 -- the test's folder
+			first = string(data)
+			if err != nil {
+				first = "unreadable"
+			}
+		}
+		return fixedMemory()
+	}
+	done := b.launch(d)
+	if err := b.clk.BlockUntilPending(1, waitLimit); err != nil {
+		t.Fatal(err)
+	}
+	b.waitCount(lastStartLine, 1)
+	mu.Lock()
+	signalled = true
+	mu.Unlock()
+	if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !cleanText(first) {
+		t.Fatalf("the stopping record was made with run.json %q", first)
+	}
+}
+
+func cleanText(run string) bool {
+	return strings.Contains(run, `"stop":"clean"`)
+}

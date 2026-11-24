@@ -3,6 +3,8 @@ package routerd
 import (
 	"time"
 
+	"nmb/internal/clock"
+
 	"nmb/internal/config/schema"
 	"nmb/internal/config/speedconf"
 	"nmb/internal/ipc"
@@ -39,6 +41,8 @@ type SpeedDeps struct {
 	Listening func() (int, error)
 	// Run wires the speed-test runner (package M-04a); a nil Engine: no test runs.
 	Run RunDeps
+	// opened is the tests' seam: it gets the store once it is open (DIAG-1 round 2).
+	opened func(*speedstore.Store)
 }
 
 // RunDeps are the runner's parts the profile gives (brief M-04a R1, D5, D19): the engine, its
@@ -85,6 +89,9 @@ func (dm *daemon) startSpeed(d SpeedDeps) {
 		return
 	}
 	dm.speed.store = st
+	if d.opened != nil {
+		d.opened(st)
+	}
 	dm.startRunner(d)
 }
 
@@ -127,11 +134,22 @@ func (dm *daemon) speedTick() {
 	}
 }
 
-// stopSpeed closes the store at the stop.
-func (dm *daemon) stopSpeed() {
-	dm.stopRunner()
-	if dm.speed.store != nil {
-		dm.speed.store.Close()
+// stopSpeed ends the runner (its test in flight is cancelled) and closes the store at the stop,
+// each waited for its share of what is left until until at most (DIAG-1: a test or a write to
+// the stick may hold them); the runner's last lines are written after it.
+func (dm *daemon) stopSpeed(until clock.Mono) {
+	if run := dm.speed.run; run != nil {
+		if !dm.bounded(run.Close, dm.left(until, speedCloseBound)) {
+			dm.cutShort(cutSpeedRunner)
+		}
+		dm.runnerLog()
+	}
+	st := dm.speed.store
+	if st == nil {
+		return
+	}
+	if !dm.bounded(st.Close, dm.left(until, speedCloseBound)) {
+		dm.cutShort(cutSpeedStore)
 	}
 }
 
@@ -149,8 +167,10 @@ func (dm *daemon) speedDetails() []status.Member {
 	if dm.speed.failed {
 		add("results_store", "failed")
 	}
-	if st := dm.speed.store; st != nil {
-		f := st.Facts()
+	// the store's snapshot: the record (also the one of the stop) never waits on the store's lock,
+	// which a write to the stick holds (DIAG-1 round 2); before the first snapshot the members are
+	// left out
+	if f, tr, ok := dm.storeSnapshot(); ok {
 		add("results_store", f.ResultsStore)
 		add("usage_store", f.UsageStore)
 		add("usage_reset_at_boot", f.UsageResetAtBoot)
@@ -159,7 +179,6 @@ func (dm *daemon) speedDetails() []status.Member {
 		add("speed_store_errors", int64(len(f.Errors)))
 		// whether the usage windows were counted whole (M-04a round 2, B1): a cap fails closed
 		// (data_count_failed) while the period is not known
-		_, tr := st.UsageView()
 		add("usage_period_known", tr.PeriodKnown)
 		add("usage_day_known", tr.DayKnown)
 		if tr.Reason != "" {
@@ -167,4 +186,12 @@ func (dm *daemon) speedDetails() []status.Member {
 		}
 	}
 	return append(m, dm.runnerDetails()...)
+}
+
+// storeSnapshot is the store's snapshot, or not ok without a store.
+func (dm *daemon) storeSnapshot() (speedstore.Facts, speedstore.UsageTrust, bool) {
+	if dm.speed.store == nil {
+		return speedstore.Facts{}, speedstore.UsageTrust{}, false
+	}
+	return dm.speed.store.Snapshot()
 }
