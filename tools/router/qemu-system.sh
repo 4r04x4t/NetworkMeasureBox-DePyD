@@ -26,7 +26,8 @@
 #   system:fw     fw4 restart exits 0 and chain input of the loaded ruleset holds the rule line of
 #                 the package's fw4 include exactly once, after the loopback accept and before the
 #                 established accept and every zone jump (brief RT-1043b5)
-#   system:clock  (DIAG-1) the guest's uptime after the boot is at most CLOCK_FACTOR times the PC's time
+#   system:clock  (DIAG-1; again as system:clock-again before rss, hour and status-hour) the guest's
+#                 uptime after the boot is at most CLOCK_FACTOR times the PC's time
 #                 since QEMU started plus CLOCK_SLACK_S: twice the guest's clock ran away under a
 #                 loaded PC (kernel time of hours minutes after the boot, RCU stall reports), and
 #                 every step after it judged nonsense; such a guest runs no further step

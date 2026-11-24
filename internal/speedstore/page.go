@@ -107,6 +107,35 @@ type Facts struct {
 func (s *Store) Facts() Facts {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.factsLocked()
+}
+
+// snapshot is what Snapshot gave last.
+type snapshot struct {
+	facts Facts
+	trust UsageTrust
+}
+
+// Snapshot is Facts and the trust of UsageView together, for a reader that must never wait on the
+// store (the daemon's status record, also the one of its stop; DIAG-1 round 2): while another
+// call holds the store (a write to the stick), it is the last snapshot taken, and ok is false
+// when there is none yet.
+func (s *Store) Snapshot() (f Facts, t UsageTrust, ok bool) {
+	if !s.mu.TryLock() {
+		if p := s.last.Load(); p != nil {
+			return p.facts, p.trust, true
+		}
+		return Facts{}, UsageTrust{}, false
+	}
+	f = s.factsLocked()
+	_, t = s.usageViewLocked()
+	s.mu.Unlock()
+	s.last.Store(&snapshot{facts: f, trust: t})
+	return f, t, true
+}
+
+// factsLocked is Facts with s.mu held.
+func (s *Store) factsLocked() Facts {
 	f := Facts{ResultsStore: PlaceMemory, UsageStore: s.usageAt, UsageResetAtBoot: s.usageAt == PlaceMemory,
 		ResultsLostAtRestart: s.usb == nil}
 	if s.usb != nil {

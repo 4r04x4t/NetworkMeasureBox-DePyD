@@ -404,7 +404,7 @@ expect system-fw-not-loaded-at-boot 0 'system:fw	ok' \
 # shown its planted fault (FAKE_D, qemu-fakes/guest-steps-fake); a clean run passes every step.
 dpkg=("${pkg[@]}" --daemon-steps)
 NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d0" >"$tmp/d0.out" 2>&1 || true
-for st in clock gs daemon-start jail limits oom status probe speedtest respawn respawn-counts stop rss writes etc-ro etc-full tmp-full crashloop crashloop-early ssh boot-order log fw user-clash; do
+for st in clock clock-again gs daemon-start jail limits oom status probe speedtest respawn respawn-counts stop rss writes etc-ro etc-full tmp-full crashloop crashloop-early ssh boot-order log fw user-clash; do
 	expect "daemon-$st-ok" 0 "^system:$st	ok\$" cat "$tmp/d0.out"
 done
 expect daemon-all-passed 0 'qemu-system: all steps passed' cat "$tmp/d0.out"

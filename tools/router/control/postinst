@@ -1,34 +1,77 @@
 #!/bin/sh
 [ "${IPKG_NO_SCRIPT}" = "1" ] && exit 0
 [ -s "${IPKG_INSTROOT}/lib/functions.sh" ] || exit 0
-# The stock default_postinst adds user and group nmb by name only and never looks at the numbers
-# (brief RT-1043a3 8.3): refuse first when another name holds uid or gid 372 or nmb has another
-# id, so no two names ever share 372.
-nmb_clash() {
-	[ ! -f "$1" ] || awk -F: -v id=372 "$2"' { print FILENAME ": " $0; bad = 1 } END { exit bad }' "$1"
+# User and group nmb (uid and gid 372) are written here, not through Require-User (package
+# DIAG-1): the stock add_group_and_user also runs from /etc/uci-defaults/13_fix-group-user at first
+# boot, and two runs at once (an install while the boot ran) wrote every line twice; its
+# group_add_user then built a sed expression from the two-line entry ("sed: unmatched '/'") and
+# left nmb out of its group.
+# Rules (DIAG-1 round 2): refuse first when another name holds uid or gid 372, an nmb entry has
+# another id, another user's primary group is 372 (brief RT-1043a3 8.3), a file is a symlink, or
+# passwd or group is missing. Each file is read by awk with plain field compares (no expression is
+# built from its text); a trailing CR is ignored in the nmb line and kept in every other line.
+# A file is replaced only after its new copy is proven complete (busybox awk exits 0 when a write
+# fails, so on a full disk the copy may be short): the line count read back equals the expected
+# one, every other line is byte for byte the old one in the old order, and it has one nmb line. The
+# copy is made under umask 077 (never readable by others, also for shadow), gets the old file's
+# owner and mode only after the check, and is removed on every way out; on a running system the
+# stock locks of /lib/functions.sh are held meanwhile.
+E=${IPKG_INSTROOT}/etc
+
+# say TEXT: the one message of a refusal.
+say() { echo "nmbd: $*; not installed" >&2; }
+
+# usable FILE [optional]: FILE is a regular file and no symlink; a missing optional file is fine.
+usable() {
+	if [ -L "$1" ]; then
+		say "$1 is a symlink"
+		return 1
+	fi
+	if [ ! -e "$1" ] && [ "${2:-}" = optional ]; then return 0; fi
+	[ -f "$1" ] || { say "$1 is missing or not a regular file"; return 1; }
 }
-# shellcheck disable=SC2016 # awk programs
-if ! nmb_clash "${IPKG_INSTROOT}/etc/passwd" '($1 == "nmb" && ($3 != id || $4 != id)) || ($1 != "nmb" && $3 == id)' ||
-	! nmb_clash "${IPKG_INSTROOT}/etc/group" '($1 == "nmb" && $3 != id) || ($1 != "nmb" && $3 == id)'; then
-	echo "nmbd: uid or gid 372 is held by another name, or nmb has another id; not installed" >&2
-	exit 1
-fi
-# User and group nmb are added here, not through Require-User (package DIAG-1): the stock
-# add_group_and_user also runs from /etc/uci-defaults/13_fix-group-user at first boot, and two runs
-# at once (an install while the boot ran) wrote every line twice; its group_add_user then built a
-# sed expression from the two-line group entry ("sed: unmatched '/'") and left nmb out of its
-# group. Here each file is read and written by awk with plain field compares (no expression is
-# built from the files' text), a change goes to a new file that replaces the old one, and on a
-# running system the stock locks of /lib/functions.sh are held meanwhile.
-# nmb_entry FILE LINE MEMBER MODE: FILE keeps its first line of name nmb (LINE when it has none)
-# and drops every later one; with MEMBER the kept line's fourth field lists MEMBER, after the
-# members of all its nmb lines but "nmbnmb" and longer (what the stock sed made of two entries).
-nmb_entry() {
-	[ -f "$1" ] || return 0
+
+# clash PROGRAM FILE: awk PROGRAM (on the line without a trailing CR; id=372) finds no line.
+clash() {
+	awk -F: -v id=372 '{ sub(/\r$/, "") } '"$1"' { print FILENAME ": " $0; bad = 1 } END { exit bad }' "$2" >&2
+}
+
+ids_free() {
+	# shellcheck disable=SC2016 # awk programs
+	{ clash '($1 == "nmb" && ($3 != id || $4 != id)) || ($1 != "nmb" && ($3 == id || $4 == id))' "$E/passwd" &&
+		clash '($1 == "nmb" && $3 != id) || ($1 != "nmb" && $3 == id)' "$E/group"; } ||
+		{ say "uid or gid 372 is held by another name, another user's group is 372, or nmb has another id"; return 1; }
+}
+
+# mode_of FILE: the octal mode and the numeric owner of FILE ("644 0 0"), from ls -ln.
+mode_of() {
+	# shellcheck disable=SC2012 # one named file; busybox has no stat applet on every build
+	ls -ln "$1" | awk '{
+		p = substr($1, 2, 9); m = 0
+		for (i = 0; i < 3; i++) {
+			d = 0
+			if (substr(p, i * 3 + 1, 1) == "r") d += 4
+			if (substr(p, i * 3 + 2, 1) == "w") d += 2
+			if (substr(p, i * 3 + 3, 1) ~ /[xs]/) d += 1
+			m = m * 10 + d
+		}
+		printf "%03d %s %s\n", m, $3, $4
+	}'
+}
+
+# entry FILE LINE MEMBER: prints the new FILE: its first nmb line (LINE when it has none), without a
+# trailing CR, in that line's place, every later nmb line dropped; with MEMBER the kept line's
+# fourth field lists the members of all its nmb lines (but "nmbnmb" and longer, what the stock sed
+# made of two entries) and MEMBER. Every other line is copied as it is.
+entry() {
 	awk -F: -v want="$2" -v member="$3" '
 		$1 != "nmb" { line[++n] = $0; next }
-		{ m = split($4, mm, ","); for (i = 1; i <= m; i++) if (mm[i] != "" && mm[i] !~ /^nmb(nmb)+$/ && !(mm[i] in seen)) { seen[mm[i]] = 1; order[++k] = mm[i] } }
-		keep == "" { keep = $0; at = ++n }
+		{
+			l = $0; sub(/\r$/, "", l); split(l, f, ":")
+			m = split(f[4], mm, ",")
+			for (i = 1; i <= m; i++) if (mm[i] != "" && mm[i] !~ /^nmb(nmb)+$/ && !(mm[i] in seen)) { seen[mm[i]] = 1; order[++k] = mm[i] }
+		}
+		keep == "" { keep = l; at = ++n }
 		END {
 			if (keep == "") { keep = want; at = ++n }
 			if (member != "") {
@@ -40,28 +83,66 @@ nmb_entry() {
 			}
 			line[at] = keep
 			for (i = 1; i <= n; i++) print line[i]
-		}' "$1" >"$1.nmbd-new.$$" || { rm -f "$1.nmbd-new.$$"; return 1; }
-	if cmp -s "$1" "$1.nmbd-new.$$"; then
-		rm -f "$1.nmbd-new.$$"
+		}' "$1"
+}
+
+# in_full OLD NEW: NEW has the line count OLD should give (its lines less its nmb lines, plus one),
+# exactly one nmb line, and every line of OLD but its nmb lines, byte for byte and in order.
+in_full() {
+	want=$(awk -F: '$1 == "nmb" { k++ } END { print NR - k + 1 }' "$1") || return 1
+	got=$(awk 'END { print NR }' "$2") || return 1
+	{ [ -n "$want" ] && [ "$want" = "$got" ]; } || return 1
+	awk -F: '
+		FNR == NR { if ($1 != "nmb") a[++n] = $0; next }
+		$1 == "nmb" { k++; next }
+		{ if (a[++m] != $0) bad = 1 }
+		END { exit (bad || m != n || k != 1) }' "$1" "$2"
+}
+
+# replace FILE LINE MEMBER: FILE gets its nmb entry, or is left as it was (status 1, one message).
+replace() {
+	f=$1 t="$1.nmbd-new.$$" line=$2 member=$3
+	temps="$temps $t"
+	# shellcheck disable=SC2046 # three words
+	set -- $(mode_of "$f")
+	[ "$#" -eq 3 ] || { say "the mode of $f cannot be read"; return 1; }
+	if ! entry "$f" "$line" "$member" >"$t" || ! in_full "$f" "$t"; then
+		say "$f could not be written in full (is the disk full?); left as it was"
+		return 1
+	fi
+	if cmp -s "$f" "$t"; then
+		rm -f "$t"
 		return 0
 	fi
-	chmod "$4" "$1.nmbd-new.$$" && mv -f "$1.nmbd-new.$$" "$1"
+	! command -v sync >/dev/null || sync
+	{ chown "$2:$3" "$t" && chmod "$1" "$t" && mv -f "$t" "$f"; } ||
+		{ say "$f could not be replaced; left as it was"; return 1; }
 }
-nmb_users() {
-	nmb_entry "${IPKG_INSTROOT}/etc/group" 'nmb:x:372:' nmb 0644 &&
-		nmb_entry "${IPKG_INSTROOT}/etc/passwd" 'nmb:x:372:372:nmb:/var/run/nmb:/bin/false' '' 0644 &&
-		nmb_entry "${IPKG_INSTROOT}/etc/shadow" 'nmb:x:0:0:99999:7:::' '' 0600
-}
+
+# users: the three files, in a subshell of its own (umask 077 for the copies, a trap that removes
+# them on every way out).
+users() (
+	umask 077
+	temps=''
+	# shellcheck disable=SC2064,SC2016 # temps is read when the trap runs
+	trap 'rm -f $temps' EXIT
+	trap 'exit 1' INT TERM HUP
+	{ usable "$E/passwd" && usable "$E/group" && usable "$E/shadow" optional && ids_free; } || exit 1
+	replace "$E/group" 'nmb:x:372:' nmb || exit 1
+	replace "$E/passwd" 'nmb:x:372:372:nmb:/var/run/nmb:/bin/false' '' || exit 1
+	[ ! -e "$E/shadow" ] || replace "$E/shadow" 'nmb:x:0:0:99999:7:::' '' || exit 1
+)
+
 . "${IPKG_INSTROOT}/lib/functions.sh"
 rc=0
 if [ -z "${IPKG_INSTROOT}" ]; then
 	lock /var/lock/group
 	lock /var/lock/passwd
-	nmb_users || rc=1
+	users || rc=1
 	lock -u /var/lock/passwd
 	lock -u /var/lock/group
 else
-	nmb_users || rc=1
+	users || rc=1
 fi
-[ "$rc" -eq 0 ] || { echo "nmbd: user and group nmb could not be written; not installed" >&2; exit 1; }
+[ "$rc" -eq 0 ] || exit 1
 default_postinst "$0" "$@"

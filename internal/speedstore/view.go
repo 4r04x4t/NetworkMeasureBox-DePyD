@@ -58,6 +58,11 @@ func (s *Store) noteSync(now time.Time) {
 func (s *Store) UsageView() (Usage, UsageTrust) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.usageViewLocked()
+}
+
+// usageViewLocked is UsageView with s.mu held.
+func (s *Store) usageViewLocked() (Usage, UsageTrust) {
 	u := s.usage
 	u.Links = slices.Clone(s.usage.Links)
 	now := s.o.Clock.Wall()

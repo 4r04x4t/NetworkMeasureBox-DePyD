@@ -138,6 +138,45 @@ DIAG-1 merged `pkg/M-04a` (`e3b819b`, the speed runner and `system:speedtest`) t
   by a whole tick in one step (see the test fixes below), which under emulation lets the loop's tick run before
   the engine has sent anything. Fixed by `probeTick`; the mips runs are in section 6.4.
 
+### Round 2 (the independent check of `f16c394`: 1 blocker, 2 majors, 6 minors)
+
+- **F1 (blocker) a full disk replaced passwd or shadow with a short copy.** busybox awk exits 0 when its writes
+  fail, so `awk ... >copy || fail` never failed and the short copy was renamed over the file (the checker's
+  `full.sh` on a 64 KiB tmpfs: shadow without its root line, rc 0). Now a copy replaces its file only when it is
+  proven complete: the line count read back from it equals the old count less its nmb lines plus one, it has one
+  nmb line, and every other line is the old one byte for byte and in order (a second awk reads both files);
+  `sync` follows. Otherwise the copy is removed, the file is left, one message, exit 1. The self-test runs it on
+  a filled 64 KiB tmpfs (user and mount namespace), with the group file present and absent, through an awk in
+  front of the PC's that gives a failed write busybox's status 0; the postinst of `f16c394` fails both cases
+  (`result rc 0 etc/shadow changed`), the new one leaves the three files intact with exit 1. Under the image's
+  busybox (the checker's rootfs, chroot in a user namespace) the same: rc 1, originals intact, no copy left.
+- **F2 (major) the copy of shadow was 0644 under the caller's umask.** The work runs in a subshell with
+  `umask 077` and an EXIT trap that removes every copy; a copy is 0600 from its creation and gets the old file's
+  owner and mode only after the check. Test: a `chmod` in front of the real one notes each copy's mode when it
+  is called, under umask 000: `-rw-------` for all three.
+- **F3 (major) the stop waited on the speed store's lock.** `publish(stopping)` read `Store.Facts` (and
+  `UsageView`) under the store's lock, which `Append` and `AddUsage` hold across the write to the stick. The
+  record now reads `Store.Snapshot`: a `TryLock`, and while the lock is held the last snapshot (none before the
+  first: the members are left out). Every record, not only the stop's, so a tick does not wait on the stick
+  either. Not changed: the store still holds its lock across the stick write (its callers are the runner's
+  goroutine and the verb; the loop's `Check` once a minute also does, see Open). Tests: `TestStopWhileTheStickHangs`
+  (the Stick function blocks inside `Append`, then SIGTERM: exit 0 inside the budget, `stop_cut speed_store`; the
+  locked read hangs it), `TestSnapshotDoesNotWait`, `TestSnapshotNoneYet`.
+- **F4** `TestStopWhileASpeedTestHangs`: a cancelled test whose last row waits on a hanging stick holds the
+  runner's close for its StopWait; the stop names `speed_runner` (an unbounded `run.Close` gives `speed_store`
+  instead); the store case of F3 hangs with an unbounded `st.Close`.
+- **F5** `TestStoppingRecordAfterTheMarker`: the first record after the signal sees run.json clean; fails with the
+  record published before the marker.
+- **F6** a symlinked passwd, group or shadow is refused (exit 1, nothing replaced); each copy gets its file's own
+  mode and owner (`ls -ln`, as busybox has no stat on every build).
+- **F7** a missing passwd or group is an error; a missing shadow is allowed.
+- **F8** a trailing CR is dropped from the nmb line read and written; every other line keeps its bytes.
+- **F9** another passwd entry whose primary gid is 372 is refused.
+- Not graded: `system:clock-again` before rss, hour and status-hour.
+
+Open: on a disk with room for the group copy but not the passwd one, group is replaced and passwd left (each file
+whole or untouched, exit 1); the store still holds its lock across a stick write (the runner and a verb wait).
+
 ## 3. Requirements and tests
 
 | Id | Requirement | Test |
@@ -151,6 +190,8 @@ DIAG-1 merged `pkg/M-04a` (`e3b819b`, the speed runner and `system:speedtest`) t
 | DIAG1-R7 | `system:stop` prints the stop's evidence (log lines, ujail's exit, times, folder, crash files) | the guest runs of section 6 |
 | DIAG1-R8 | `system:respawn-counts` is independent of the PID's width | self-test `daemon-pid-digits-ok-passes`, `daemon-tree-grows-seen` |
 | DIAG1-R9 | The postinst writes exactly one line of nmb in passwd, group (member nmb) and shadow, whatever runs at once and whatever the files hold; no expression from data | `qemu-selftest-postinst.sh` cases `postinst-*` |
+| DIAG1-R11 | The status record (also the stop's) never waits on the speed store's lock | `TestStopWhileTheStickHangs`, `TestSnapshotDoesNotWait`, `TestSnapshotNoneYet` |
+| DIAG1-R12 | A file is replaced only by a copy proven complete; copies 0600 from creation, removed on every exit; symlinks, missing passwd or group, another user of primary gid 372 refused; CR kept except in the nmb line; mode and owner kept | `postinst-full-disk-group-present`, `-absent`, `postinst-temp-mode`, `-symlink-*`, `-mode-kept`, `-group-missing`, `-passwd-missing`, `-shadow-missing-ok`, `-crlf-*`, `-primary-gid-*` |
 | DIAG1-R10 | The guest's forward caps each connection | `tools/router/qemufwd` tests; self-test `daemon-iperf-nic` (the relay on the guestfwd line) |
 
 Test fixes in the same package (needed for `go test` of it on a loaded PC, both also failing on int/2 `eda4c64`:

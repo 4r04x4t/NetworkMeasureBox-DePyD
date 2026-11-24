@@ -100,7 +100,102 @@ postinst_cases() {
 	expect postinst-clash-refused 1 'uid or gid 372 is held by another name' pi_run "$r"
 	# shellcheck disable=SC2016 # expanded by the inner bash
 	expect postinst-clash-nothing 0 '^group none$' bash -c '! grep -q "^nmb:" "$1/etc/group" && echo "group none"' _ "$r"
+	pi_round2
 	pi_stock_race
+}
+
+# pi_same ROOT: prints "intact" when ROOT's three files are byte for byte their copies in ROOT/keep
+# and no temporary copy is left.
+pi_same() {
+	local f
+	for f in passwd group shadow; do
+		[ ! -e "$1/keep/$f" ] || cmp -s -- "$1/keep/$f" "$1/etc/$f" || { echo "etc/$f changed"; return 0; }
+	done
+	[ -z "$(find "$1/etc" -name '*.nmbd-new*')" ] || { echo 'a temporary copy is left'; return 0; }
+	echo intact
+}
+
+pi_keep() {
+	mkdir -p -- "$1/keep"
+	cp -p -- "$1/etc/passwd" "$1/etc/group" "$1/keep/"
+	[ ! -e "$1/etc/shadow" ] || cp -p -- "$1/etc/shadow" "$1/keep/"
+}
+
+# pi_round2: the rules of the verifier's round of DIAG-1 (F1, F2, F6-F9).
+pi_round2() {
+	local r
+	# F1: a full file system (a 64 KiB tmpfs filled up): the copies cannot be written; the originals
+	# stay byte for byte, exit 1, one message, no temporary copy left; also with group missing
+	# busybox awk exits 0 when its writes fail; the PC's awk does not: an awk in front of it turns a
+	# failed write's status into 0, as busybox gives it (other failures keep their status)
+	mkdir -p -- "$tmp/pi-bb"
+	# shellcheck disable=SC2016 # expanded by the wrapper
+	printf '#!/bin/sh\ne=$(mktemp)\n"%s" "$@" 2>"$e"; rc=$?\nif [ "$rc" -ne 0 ] && grep -q "error writing" "$e"; then rc=0; else cat "$e" >&2; fi\nrm -f "$e"\nexit "$rc"\n' \
+		"$(command -v awk)" >"$tmp/pi-bb/awk"
+	chmod +x "$tmp/pi-bb/awk"
+	if unshare -rm true 2>/dev/null; then
+		for g in present absent; do
+			r=$(pi_root "full-$g")
+			# shellcheck disable=SC2016 # expanded by the inner sh
+			expect "postinst-full-disk-group-$g" 0 '^result rc 1 intact$' \
+				unshare -rm sh -c '
+					cp -a "$1/etc" "$1/etc.src" && mount -t tmpfs -o size=64k tmpfs "$1/etc" && cp -p "$1/etc.src/"* "$1/etc/" || exit 9
+					[ "$3" = present ] || rm -f "$1/etc/group" "$1/etc.src/group"
+					yes >"$1/etc/fill" 2>/dev/null
+					rc=0; PATH="$4:$PATH" IPKG_INSTROOT=$1 sh "$2" configure || rc=$?
+					res=intact
+					for f in passwd group shadow; do [ ! -e "$1/etc.src/$f" ] || cmp -s "$1/etc.src/$f" "$1/etc/$f" || res="etc/$f changed"; done
+					[ -z "$(find "$1/etc" -name "*.nmbd-new*")" ] || res="a temporary copy is left"
+					echo "result rc $rc $res"' _ "$r" "$HERE/control/postinst" "$g" "$tmp/pi-bb"
+		done
+	else
+		echo 'note  postinst-full-disk: not run (no user and mount namespace)'
+	fi
+	# F2: under umask 000 the copies are never readable by group or others before their final mode
+	# (a chmod in front of the real one notes each copy's mode when it is called)
+	r=$(pi_root umask)
+	mkdir -p -- "$tmp/pi-bin"
+	# shellcheck disable=SC2016 # expanded by the wrapper
+	printf '#!/bin/sh
+ls -ln "$2" | cut -c1-10 >>"%s/modes"
+exec "%s" "$@"
+' "$r" "$(command -v chmod)" >"$tmp/pi-bin/chmod"
+	chmod +x "$tmp/pi-bin/chmod"
+	(umask 000 && PATH="$tmp/pi-bin:$PATH" pi_run "$r" >/dev/null 2>&1)
+	expect postinst-temp-mode 0 '^-rw-------$' sort -u "$r/modes"
+	expect postinst-temp-mode-all 0 '^3$' grep -c . "$r/modes"
+	# F6: a symlinked file is refused and nothing is replaced; each file keeps its own mode
+	r=$(pi_root link)
+	mv -- "$r/etc/passwd" "$r/etc/passwd.real" && ln -s passwd.real "$r/etc/passwd"
+	pi_keep "$r"
+	expect postinst-symlink-refused 1 'etc/passwd is a symlink; not installed' pi_run "$r"
+	expect postinst-symlink-kept 0 '^intact$' pi_same "$r"
+	r=$(pi_root mode)
+	chmod 0640 "$r/etc/group"
+	pi_run "$r" >/dev/null 2>&1
+	expect postinst-mode-kept 0 '^-rw-r-----' ls -l "$r/etc/group"
+	# F7: a missing passwd or group is an error; a missing shadow is not
+	r=$(pi_root nogroup)
+	rm -f -- "$r/etc/group"
+	expect postinst-group-missing 1 'etc/group is missing' pi_run "$r"
+	r=$(pi_root nopasswd)
+	rm -f -- "$r/etc/passwd"
+	expect postinst-passwd-missing 1 'etc/passwd is missing' pi_run "$r"
+	r=$(pi_root noshadow)
+	rm -f -- "$r/etc/shadow"
+	expect postinst-shadow-missing-ok 0 '^$' pi_run "$r"
+	# F8: CRLF files: the nmb line is written without CR, every other line keeps its CR
+	r=$(pi_root crlf)
+	sed -i 's/$/\r/' "$r/etc/group" "$r/etc/passwd"
+	printf 'nmb:x:372:alice\r\n' >>"$r/etc/group"
+	pi_run "$r" >/dev/null 2>&1
+	expect postinst-crlf-nmb 0 '^nmb:x:372:alice,nmb$' grep '^nmb:' "$r/etc/group"
+	expect postinst-crlf-others 0 '^4$' grep -c $'\r$' "$r/etc/group"
+	# F9: another user whose primary group is 372 is refused
+	r=$(pi_root primgid '' 'other:x:999:372::/:/bin/false')
+	pi_keep "$r"
+	expect postinst-primary-gid-refused 1 "another user's group is 372" pi_run "$r"
+	expect postinst-primary-gid-kept 0 '^intact$' pi_same "$r"
 }
 
 # pi_stock_race: the fault itself, with the image's own lib/functions.sh when the self-test is given

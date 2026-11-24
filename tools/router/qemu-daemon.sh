@@ -448,15 +448,19 @@ daemon_steps() {
 	tree0=$tree pid0=$npid
 	echo "run folder after the first start: $tree0 (entries bytes)"
 	if [ "$hour" -eq 1 ]; then
+		run_step system:clock-again guest_clock || true
 		run_step system:hour step_hour || true
 		return 0
 	fi
 	if [ "$shour" -eq 1 ]; then
+		run_step system:clock-again guest_clock || true
 		run_step system:status-hour step_status_hour || true
 		return 0
 	fi
 	if run_step system:respawn respawn_kills; then run_step system:respawn-counts step_counts || true; fi
 	run_step system:stop step_stop || true
+	# the guest's clock once more (DIAG-1 round 2): it ran away after the boot as well as before
+	run_step system:clock-again guest_clock || true
 	run_step system:rss step_rss5 || true
 	run_step system:writes step_writes || true
 	run_step system:etc-ro step_etc_ro || true

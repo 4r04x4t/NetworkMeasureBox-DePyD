@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"nmb/internal/clock"
@@ -60,6 +61,8 @@ type Store struct {
 	// monotonic time since memMono (round 3: never a wall time from before the sync).
 	memSince time.Time
 	memMono  clock.Mono
+	// last is Snapshot's last answer, read without s.mu (DIAG-1 round 2).
+	last atomic.Pointer[snapshot]
 }
 
 // Open makes the store and opens the stick when it is mounted. It writes no file anywhere but
