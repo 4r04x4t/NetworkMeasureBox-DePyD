@@ -91,8 +91,11 @@ trace_probe() {
 	for want in '"event":"probe_start"' '"event":"probe_socket_open"' '"event":"component_stop"'; do
 		grep -qF -- "$want" <<<"$out" || { printf 'daemonprobe --probe: no %s in:\n%s\n' "$want" "$out"; return 1; }
 	done
+	# qemu's -strace may glue one thread's call to the end of another's unfinished line
+	# ("nanosleep(...)1608146 setsockopt(...)"), as seccompgen's callsInLine allows; so the call is
+	# looked for anywhere in a line, as "<pid> NAME(", not only at the line start.
 	for want in sendto recvmsg setsockopt; do
-		grep -q "^[0-9]* $want(" -- "$OUT/seccomp-trace-daemon4.log" || { echo "daemonprobe --probe: no $want in its trace"; return 1; }
+		grep -qE "(^|[^0-9])[0-9]+ $want\(" -- "$OUT/seccomp-trace-daemon4.log" || { echo "daemonprobe --probe: no $want in its trace"; return 1; }
 	done
 }
 
