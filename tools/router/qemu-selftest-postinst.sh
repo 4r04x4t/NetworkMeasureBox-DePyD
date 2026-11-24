@@ -12,14 +12,14 @@ readonly PI_GROUP='root:x:0:
 daemon:x:1:
 network:x:101:
 nogroup:x:65534:'
-readonly PI_PASSWD='root:x:0:0:root:/root:/bin/ash
+readonly PI_USERS='root:x:0:0:root:/root:/bin/ash
 daemon:*:1:1:daemon:/var:/bin/false
 network:*:101:101:network:/var:/bin/false
 nobody:*:65534:65534:nobody:/var:/bin/false'
 readonly PI_SHADOW='root:::0:99999:7:::
 daemon:*:0:0:99999:7:::'
 readonly PI_WANT_GROUP='nmb:x:372:nmb'
-readonly PI_WANT_PASSWD='nmb:x:372:372:nmb:/var/run/nmb:/bin/false'
+readonly PI_WANT_USER='nmb:x:372:372:nmb:/var/run/nmb:/bin/false'
 readonly PI_WANT_SHADOW='nmb:x:0:0:99999:7:::'
 
 # pi_root NAME [GROUP_EXTRA PASSWD_EXTRA]: an offline root with the files above (plus the given
@@ -28,7 +28,7 @@ pi_root() {
 	local r="$tmp/pi-$1"
 	mkdir -p -- "$r/etc" "$r/lib"
 	printf '%s\n' "$PI_GROUP" ${2:+"$2"} >"$r/etc/group"
-	printf '%s\n' "$PI_PASSWD" ${3:+"$3"} >"$r/etc/passwd"
+	printf '%s\n' "$PI_USERS" ${3:+"$3"} >"$r/etc/passwd"
 	printf '%s\n' "$PI_SHADOW" >"$r/etc/shadow"
 	chmod 0600 "$r/etc/shadow"
 	# shellcheck disable=SC2016 # expanded by the postinst's shell
@@ -57,7 +57,7 @@ pi_lines() {
 # pi_want OTHERS_GROUP OTHERS_PASSWD RUNS [GROUP_LINE]: the lines of a good root.
 pi_want() {
 	printf 'group %s\ngroup others %s\npasswd %s\npasswd others %s\nshadow %s\nshadow others 2\nshadow mode 600\ndefault_postinst %s\nleftovers 0\n' \
-		"${4:-$PI_WANT_GROUP}" "$1" "$PI_WANT_PASSWD" "$2" "$PI_WANT_SHADOW" "$3"
+		"${4:-$PI_WANT_GROUP}" "$1" "$PI_WANT_USER" "$2" "$PI_WANT_SHADOW" "$3"
 }
 
 # pi_check WANT ROOT: prints "same" when the lines of ROOT are WANT, else both.
@@ -77,12 +77,12 @@ postinst_cases() {
 	pi_run "$r" >/dev/null 2>&1
 	expect postinst-again 0 '^same$' pi_check "$(pi_want 4 4 2)" "$r"
 	# the state the race left (two nmb group lines without the member, two passwd lines): repaired
-	r=$(pi_root race $'nmb:x:372:\nnmb:x:372:' "$PI_WANT_PASSWD"$'\n'"$PI_WANT_PASSWD")
+	r=$(pi_root race $'nmb:x:372:\nnmb:x:372:' "$PI_WANT_USER"$'\n'"$PI_WANT_USER")
 	expect postinst-race-state-runs 0 '^$' pi_run "$r"
 	expect postinst-race-state-repaired 0 '^same$' pi_check "$(pi_want 4 4 1)" "$r"
 	# 'nmbnmb' (the stock sed appended nmb to a two-line entry, DIAG-1 guest 4): dropped, nmb listed;
 	# another member is kept
-	r=$(pi_root nmbnmb 'nmb:x:372:nmbnmb,bob' "$PI_WANT_PASSWD")
+	r=$(pi_root nmbnmb 'nmb:x:372:nmbnmb,bob' "$PI_WANT_USER")
 	pi_run "$r" >/dev/null 2>&1
 	expect postinst-member-repaired 0 '^same$' pi_check "$(pi_want 4 4 1 'nmb:x:372:bob,nmb')" "$r"
 	# eight runs at once on a fresh root: one line each

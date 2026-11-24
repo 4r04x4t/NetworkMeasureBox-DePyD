@@ -15,8 +15,9 @@ readonly RSS_OWN_MAX_KB=3328
 readonly SHMEM_FS='tmpfs|ramfs|rootfs'
 readonly RSS_WAIT_S=300
 # seconds the rss step may take beyond RSS_WAIT_S (the reads, the binary's size, one status call
-# with its tries), not taken from --timeout
-readonly RSS_STEP_EXTRA_S=60
+# with its tries), not taken from --timeout. 60 s was too little in DIAG-1 guest 7: a loaded PC
+# slows the guest's clock, so its 300 s of sleep took longer on the PC's
+readonly RSS_STEP_EXTRA_S=240
 readonly HOUR_ROUNDS=12
 readonly HOUR_SLACK_KB=256
 
