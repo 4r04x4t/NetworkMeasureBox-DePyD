@@ -1095,3 +1095,20 @@ Waiting: the rest of M, N, R, S, U, P.
   - the gosec G115 in callheap_test.go (fixed by M-01's #nosec, now in int/2);
   - the budget raise after M-04a merges;
   - the full gate.
+
+### 2026-11-24 M-04a round 2 done (e3b819b, merged with int/2 eda4c64); narrow recheck started
+- B1: UsageTrust; data_count_failed for a capped, unknown window.
+- M1: MaxBytes ×10/11.
+- M2: Facts with the PPP/3G/WWAN rules, the CDC vendor list and [isp] connection_type.
+- M3: async run plus polling, AnswerTimeouts 15 s.
+- Minors fixed; 18 plants caught; e2e 10 of 10.
+- b1a7f3e dropped the reviewed `?` line: it is stale after M-01, and drift passes without it.
+- Size, M-01 plus M-04a: stripped 5,046,463 B (budget 4,784,128); xz 1,238,428 B (budget 1,245,184, about 7 KB left); load-sum 5,037,152 (budget 5,046,272, 9 KB left).
+  - Flash is now the binding limit: the TLS engines (+0.7 MB xz) cannot fit without an owner decision.
+- Guest (4e9f1aa): the jailed nmbd ran the person's download and counted the counter's bytes; the row was skipped_busy/cycle_deadline (the guest nc forward queue).
+- Handed to DIAG-1:
+  - respawn-counts counting pid width;
+  - the rss rule;
+  - the speedtest bed queue;
+  - **an intermittent postinst `sed: unmatched '/'` that dropped the nmb group member** (important for the device);
+  - the TestDaemonMeasures mips flake under load.
