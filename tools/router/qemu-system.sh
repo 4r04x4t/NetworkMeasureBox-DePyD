@@ -380,7 +380,9 @@ user_clash() {
 guest_clock() {
 	local up host
 	host=$((SECONDS - qemu_t0))
-	guest_out clock 'cat /proc/uptime' || true
+	# a mark of its own per call: the first call's mark on the console would end the second's wait
+	clock_seq=$((clock_seq + 1))
+	guest_out "clock$clock_seq" 'cat /proc/uptime' || true
 	up=$(grep -oE '^[0-9]+\.[0-9]+ [0-9]+\.[0-9]+$' <<<"$out" | sed -n '$s/\..*//p')
 	echo "guest uptime ${up:-none} s after $host s of the PC's time"
 	[[ "$up" =~ ^[0-9]+$ ]] || { echo 'no uptime from the guest'; return 1; }
@@ -455,7 +457,7 @@ if [ -n "$IPERF_PORT" ]; then
 fi
 "$QEMU" -M malta -cpu 24Kc -m "$ram" -nographic -no-reboot "${nic[@]}" "${drive[@]}" \
 	-kernel "$image" -append 'console=ttyS0' <"$fifo" >"$log" 2>&1 &
-pid=$! qemu_t0=$SECONDS
+pid=$! qemu_t0=$SECONDS clock_seq=0
 exec 8>"$fifo"
 printf 'guest pid %s, %s MiB, log %s\n' "$pid" "$ram" "$log"
 

@@ -408,6 +408,9 @@ for st in clock clock-again gs daemon-start jail limits oom status probe speedte
 	expect "daemon-$st-ok" 0 "^system:$st	ok\$" cat "$tmp/d0.out"
 done
 expect daemon-all-passed 0 'qemu-system: all steps passed' cat "$tmp/d0.out"
+# DIAG-1 round 2: the second clock look has a mark of its own (guest 17: the first one's mark ended
+# its wait before the guest had answered)
+expect daemon-clock-again-own-mark 0 '^NMB-RC-clock2-0' grep -a 'NMB-RC-clock2-' "$tmp/d0/console.log"
 expect daemon-stable-60 0 'stable for 50 s' cat "$tmp/d0.out"
 # shellcheck disable=SC2016 # expanded by the inner bash
 expect daemon-gs-second-disk 0 'index=1,media=disk' \
