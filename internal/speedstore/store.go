@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"nmb/internal/clock"
 	"nmb/internal/netx"
@@ -48,6 +49,10 @@ type Store struct {
 	usage   Usage
 	usageAt string
 	errs    map[string]bool
+	// memSince is when the counters in memory began (Open, or the detach of the stick): a window
+	// that began before it was not counted whole (package M-04a, B1). Zero: not yet known (the
+	// clock was not set then); the first set clock seen starts it.
+	memSince time.Time
 }
 
 // Open makes the store and opens the stick when it is mounted. It writes no file anywhere but
@@ -57,6 +62,7 @@ func Open(o Options) (*Store, error) {
 		return nil, errors.New("speedstore: missing dependency")
 	}
 	s := &Store{o: o, mem: newMemRing(memBytes), nextID: 1, usageAt: PlaceMemory, errs: map[string]bool{}}
+	s.startMemory()
 	s.Check()
 	return s, nil
 }
@@ -138,6 +144,7 @@ func (s *Store) detach(failed bool) {
 	}
 	if s.usageAt == PlaceUSB {
 		s.usage, s.usageAt = Usage{}, PlaceMemory
+		s.startMemory()
 	}
 }
 
@@ -150,6 +157,9 @@ func (s *Store) AddUsage(link string, bytes int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.o.Clock.Wall()
+	if s.usageAt == PlaceMemory && s.memSince.IsZero() && !now.Before(syncedFloor()) {
+		s.memSince = now // counting into windows begins with the first set clock (M-04a)
+	}
 	if s.usageAt == PlaceUSB && s.stickHere() {
 		s.usage.add(link, bytes, now, s.period())
 		err := writeUsage(s.usbDir, s.ruleStick(usageMaxBytes), s.usage)

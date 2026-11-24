@@ -64,6 +64,8 @@ const (
 	cutProbe      = "probe"
 	cutRecorder   = "recorder"
 	cutSpeedStore = "speed_store"
+	// the speed runner (package M-04a): a test that did not end when it was cancelled
+	cutSpeedRunner = "speed_runner"
 )
 
 // measure is the running probe.

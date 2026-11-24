@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -112,7 +113,7 @@ func TestStartDaemonRefusesWithoutFilter(t *testing.T) {
 	for _, state := range allStates() {
 		var out, errOut bytes.Buffer
 		daemon := func(stdout, stderr io.Writer) int { return startDaemon(state, stdout, stderr) }
-		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon, noStatus, noResults)
+		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon, noStatus, noResults, noSpeed)
 		if code != exitFailure || out.Len() != 0 || errOut.String() != refusalLine("disabled") {
 			t.Errorf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 		}
@@ -127,7 +128,7 @@ func TestStartStatusRefusesWithoutFilter(t *testing.T) {
 		for _, args := range [][]string{{"--status"}, {"--status", "--json"}} {
 			var out, errOut bytes.Buffer
 			status := func(asJSON bool, stdout, stderr io.Writer) int { return startStatus(state, asJSON, stdout, stderr) }
-			code := run(args, &out, &errOut, fakeInfo, noDaemon, status, noResults)
+			code := run(args, &out, &errOut, fakeInfo, noDaemon, status, noResults, noSpeed)
 			if code != exitFailure || out.Len() != 0 || errOut.String() != refusalLine("disabled") {
 				t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, out.String(), errOut.String())
 			}
@@ -438,5 +439,28 @@ func TestRouterMountIsVfat(t *testing.T) {
 		if names := namesOfPackage(f, "speedstore"); names["FSTypeUnchecked"] > 0 {
 			t.Errorf("%s names speedstore.FSTypeUnchecked", name)
 		}
+	}
+}
+
+// M04A-R1: the engine's identity is the program's name and the build's revision when it has one,
+// never an invented version; the router wiring has an engine.
+func TestIdentityAndRunWiring(t *testing.T) {
+	rev := func(v string) func() (*debug.BuildInfo, bool) {
+		return func() (*debug.BuildInfo, bool) {
+			return &debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: v}}}, true
+		}
+	}
+	for v, want := range map[string]string{"0123456789abcdef0123": "NetworkMeasureBox/0123456789ab", "short": "NetworkMeasureBox",
+		"0123456789AB": "NetworkMeasureBox", "": "NetworkMeasureBox"} {
+		if got := identity(rev(v)); got != want {
+			t.Errorf("revision %q: %q, want %q", v, got, want)
+		}
+	}
+	if got := identity(func() (*debug.BuildInfo, bool) { return nil, false }); got != "NetworkMeasureBox" {
+		t.Errorf("no build info: %q", got)
+	}
+	rd := routerRun(rev("0123456789abcdef"))
+	if rd.Engine == nil || rd.Engine.Code() != "iperf3" || rd.Dial == nil || rd.Links == nil || rd.Resolve != nil {
+		t.Errorf("run deps %+v", rd)
 	}
 }

@@ -1,0 +1,210 @@
+// Package runner is the router's speed-test runner (package M-04a, brief M-04a; a subset of M-04
+// 3.1, 3.3-3.6, 3.10, 3.11, 3.13): one speed engine run against the configured servers on a
+// fixed interval and when a person asks, one job at a time under the measurement lock, each run
+// admitted against the data caps first (internal/speed/budget), counted after it through the
+// store's usage counters on the link it used, and stored as one row of the result store. Cancel
+// is the context's. Nothing here schedules by cron, gates on traffic, records the setup, grades
+// bufferbloat or writes events: those columns stay NULL (brief M-04a R14).
+package runner
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"sync"
+	"time"
+
+	"nmb/internal/clock"
+	"nmb/internal/config/speedconf"
+	"nmb/internal/speed"
+	"nmb/internal/speed/budget"
+	"nmb/internal/speedstore"
+)
+
+// Store is what the runner needs of the result store (internal/speedstore.Store).
+type Store interface {
+	Append(row speedstore.Row) (int64, error)
+	AddUsage(link string, bytes int64) error
+	UsageView() (speedstore.Usage, speedstore.UsageTrust)
+}
+
+// Links are the facts of the box's links the runner reads (brief M-04a D5, D6).
+type Links interface {
+	// Route is the link of the default route of family 4 or 6.
+	Route(family int) (string, error)
+	// Facts is the link's class for the data cap and whether it is metered.
+	Facts(link string) (budget.Facts, error)
+	// Bytes is the link's rx+tx byte counter.
+	Bytes(link string) (uint64, error)
+}
+
+// ResolveFunc looks a server name up (netx.Resolver.Lookup); nil: names are not resolved.
+type ResolveFunc func(ctx context.Context, host string) ([]netip.Addr, error)
+
+// Options is everything a Runner uses.
+type Options struct {
+	Clock         clock.Clock
+	Engine        speed.Engine
+	EngineVersion string // the engine's record version (engine_version)
+	NMBVersion    string // the build's version text; "": NULL
+	Store         Store
+	Settings      func() speedconf.Settings
+	Links         Links
+	Dial          speed.DialFunc // the unbound dialer (netx.Dialer{}.DialContext)
+	Resolve       ResolveFunc
+	// FirstDelay is the time from Start to the first scheduled cycle (0: 2 min).
+	FirstDelay time.Duration
+	// StopWait bounds how long Close waits for the running job's last row (0: 1.5 s).
+	StopWait time.Duration
+}
+
+// Errors of Submit.
+var (
+	ErrNotConfigured = errors.New("runner: no iPerf3 server is configured")
+	ErrQueueFull     = errQueueFull
+	ErrClosed        = errors.New("runner: stopped")
+)
+
+// defaultStopWait bounds the stop (the daemon's own bound is 2 s, ujail kills after 5 s).
+const defaultStopWait = 1500 * time.Millisecond
+
+// keptJobs is how many finished jobs speed.job can still answer for.
+const keptJobs = 8
+
+// Runner runs the jobs. Its methods may be called from several goroutines.
+type Runner struct {
+	o    Options
+	lock lock
+	logq logQueue
+
+	ctx    context.Context
+	cancel context.CancelCauseFunc
+	wg     sync.WaitGroup
+
+	mu       sync.Mutex
+	started  bool
+	closed   bool
+	nextID   int64
+	jobs     []*job
+	sched    schedState
+	last     lastResult
+	capNotes map[string]clock.Mono
+}
+
+// New checks the options and makes a runner; Start starts its schedule.
+func New(o Options) (*Runner, error) {
+	if o.Clock == nil || o.Engine == nil || o.Store == nil || o.Settings == nil || o.Links == nil || o.Dial == nil {
+		return nil, errors.New("runner: missing dependency")
+	}
+	if o.FirstDelay <= 0 {
+		o.FirstDelay = defaultFirstDelay
+	}
+	if o.StopWait <= 0 {
+		o.StopWait = defaultStopWait
+	}
+	ctx, cancel := context.WithCancelCause(context.Background())
+	return &Runner{o: o, ctx: ctx, cancel: cancel, capNotes: map[string]clock.Mono{}}, nil
+}
+
+// Start starts the schedule once; a second call does nothing.
+func (r *Runner) Start() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.started || r.closed {
+		return
+	}
+	r.started = true
+	r.sched.next, r.sched.nextKnown = r.o.Clock.Mono().Add(r.o.FirstDelay), true
+	r.sched.interval = intervalOf(r.o.Settings().Speedtest)
+	t := r.o.Clock.NewTimer(r.o.FirstDelay) // made here, so the first cycle counts from Start
+	r.wg.Add(1)
+	go r.loop(t)
+}
+
+// Close stops the schedule, cancels every job with the cause shutdown and waits at most StopWait
+// for their last rows (brief M-04a R6).
+func (r *Runner) Close() {
+	r.mu.Lock()
+	r.closed = true
+	r.mu.Unlock()
+	r.cancel(causeShutdown)
+	done := make(chan struct{})
+	go func() {
+		r.wg.Wait()
+		close(done)
+	}()
+	t := r.o.Clock.NewTimer(r.o.StopWait)
+	defer t.Stop()
+	select {
+	case <-done:
+	case <-t.C():
+		r.logq.add(logLine{level: levelWarn, event: "speed_stop_timeout"})
+	}
+}
+
+// Submit is a person's run (speed.run, brief M-04a R4): accepted once the lock or a queue place
+// is taken, then run on its own goroutine. It returns the job's id and whether it waits.
+func (r *Runner) Submit() (int64, bool, error) {
+	if len(serversOf(r.o.Settings().Iperf)) == 0 {
+		return 0, false, ErrNotConfigured
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return 0, false, ErrClosed
+	}
+	j := r.newJobLocked(budget.OriginPerson)
+	w, err := r.lock.enqueue(j.id)
+	if err != nil {
+		r.dropJobLocked(j)
+		return 0, false, err
+	}
+	r.wg.Add(1)
+	go r.person(j, w)
+	return j.id, w != nil, nil
+}
+
+// person runs a person's job after its wait.
+func (r *Runner) person(j *job, w *waiter) {
+	defer r.wg.Done()
+	defer r.recoverJob(j)
+	if w != nil && !r.lock.wait(j.ctx, r.o.Clock, w) {
+		r.notRun(j, waitReason(j.ctx))
+		return
+	}
+	defer r.lock.release(j.id)
+	r.execute(j)
+}
+
+// waitReason is why a wait ended without the lock: the cause of a cancel, else the timeout.
+func waitReason(ctx context.Context) speed.Reason {
+	if ctx.Err() != nil {
+		return causeOf(ctx)
+	}
+	return reasonBusy
+}
+
+// Stop cancels the job id (0: the running one and every waiting one) with the cause cancelled.
+// It returns the ids it cancelled.
+func (r *Runner) Stop(id int64) []int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []int64
+	for _, j := range r.jobs {
+		if j.state == jobDone || id != 0 && j.id != id {
+			continue
+		}
+		j.cancel(causeCancelled)
+		out = append(out, j.id)
+	}
+	return out
+}
+
+// recoverJob ends a job whose run panicked (M-04 3.6.3): logged by code, the job is done, the
+// runner goes on.
+func (r *Runner) recoverJob(j *job) {
+	if v := recover(); v != nil {
+		r.logq.add(logLine{level: levelWarn, event: "speed_job_panic", values: []kv{{"job_id", j.id}}})
+		r.finish(j, outcomeError, reasonEngineError)
+	}
+}

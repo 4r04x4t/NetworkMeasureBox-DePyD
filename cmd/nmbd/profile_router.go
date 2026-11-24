@@ -20,6 +20,8 @@ import (
 	"nmb/internal/probe/sock"
 	"nmb/internal/routerd"
 	"nmb/internal/sandbox"
+	"nmb/internal/speed/iperf3"
+	"nmb/internal/speed/runner"
 	"nmb/internal/speedstore"
 	"nmb/internal/statefile"
 	"nmb/internal/statefile/kernrand"
@@ -238,7 +240,46 @@ func routerSpeed() routerd.SpeedDeps {
 		Stick:     m.Open,
 		StickRule: statefile.FileRule{UID: routerUID, GID: routerUID, Mode: routerStickMode},
 		Listening: func() (int, error) { return netx.ListeningSockets(netx.SystemSources(), routerUID) },
+		Run:       routerRun(debug.ReadBuildInfo),
 	}
+}
+
+// routerRun wires the speed-test runner (package M-04a, brief M-04a R1, D5, D19): M-09a's iPerf3
+// engine with the router's limits, its cookie and payload seed from the kernel (no crypto/rand),
+// the unbound dialer of NET-min and the link facts of the kernel's files. An engine that cannot
+// be made leaves the runner out.
+func routerRun(read func() (*debug.BuildInfo, bool)) routerd.RunDeps {
+	e, err := iperf3.New(iperf3.Deps{Random: kernrand.Read, Version: identity(read)}, iperf3.RouterLimits())
+	if err != nil {
+		return routerd.RunDeps{}
+	}
+	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
+		Links: runner.SysLinks{Src: netx.SystemSources()}}
+}
+
+// identity is the client_version the engine sends: the program's name and, when the build
+// recorded one, the first 12 characters of its revision; never an invented version.
+func identity(read func() (*debug.BuildInfo, bool)) string {
+	const name, revLen = "NetworkMeasureBox", 12
+	info, ok := read()
+	if !ok || info == nil {
+		return name
+	}
+	for _, s := range info.Settings {
+		if s.Key == "vcs.revision" && len(s.Value) >= revLen && validRevision(s.Value[:revLen]) {
+			return name + "/" + s.Value[:revLen]
+		}
+	}
+	return name
+}
+
+func validRevision(v string) bool {
+	for _, c := range []byte(v) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // routerMount is the data stick's folder: /mnt (root's), nmb-data and nmb (uid 372, 0700), on vfat.
@@ -256,6 +297,16 @@ func startResults(state sandbox.Outcome, stdout, stderr io.Writer) int {
 		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
 	}
 	return routerd.Results(proof, routerd.ResultsDeps{Folder: routerFolder(), Out: stdout, Stderr: stderr})
+}
+
+// startSpeedTest is --speedtest and --speedtest-cancel of the router build (package M-04a): the
+// same three statements as startStatus, the client reached with the proof only.
+func startSpeedTest(state sandbox.Outcome, cancel bool, stdout, stderr io.Writer) int {
+	proof, err := sandbox.Require(state)
+	if err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return routerd.SpeedTest(proof, routerd.SpeedDepsCLI{Folder: routerFolder(), Out: stdout, Stderr: stderr, Cancel: cancel})
 }
 
 // statusDeps wires the status client to the machine: the same folder and boot source as the

@@ -18,7 +18,9 @@
 // daemon answers ok, then stops the daemon with SIGTERM: the trace then holds the socket's
 // calls of both ends. The machine's own boot source, clock-sync reader and memory reader are
 // used, as nmbd uses them. With --status --speed DIR (SPD-1 round 2, F8) the daemon also has
-// the speed foundation on DIR, and the results client asks it after the status client (speed.go).
+// the speed foundation on DIR, and the results client asks it after the status client (speed.go);
+// when DIR's settings name an iPerf3 server (package M-04a), the speed test client then asks the
+// daemon for a person's run against it and waits for its one row.
 // With --probe (package M-01) it runs the daemon body with its ICMP probe for probeRun, pinging
 // the loopback address (AllowLoopback: the one user of that switch) every probeInterval over the
 // real datagram ICMP socket, then stops it with SIGTERM: the trace then holds the echo socket's
@@ -263,6 +265,11 @@ func withStatus(state sandbox.State, deps routerd.Deps, stdout, stderr io.Writer
 		code, rows := askResults(deps.Folder, stdout)
 		_, _ = fmt.Fprintf(stdout, "daemonprobe: results exit %d rows %d\n", code, rows)
 		answered = code == routerd.ExitOK && rows == seedRows
+		if answered && deps.Speed.Config().Iperf.TargetHost != "" {
+			code, rows = askSpeedTest(deps.Folder, stdout)
+			_, _ = fmt.Fprintf(stdout, "daemonprobe: speedtest exit %d rows %d\n", code, rows)
+			answered = code == routerd.ExitOK && rows == 1
+		}
 	}
 	_ = syscall.Kill(syscall.Getpid(), syscall.SIGTERM)
 	code := <-done

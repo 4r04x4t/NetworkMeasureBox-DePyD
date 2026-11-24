@@ -190,7 +190,9 @@ func recoversFirst(g *ast.GoStmt) bool {
 // engine calls on its own goroutine) cannot wait and is allowed.
 func TestLoopNeverWaitsForStdout(t *testing.T) {
 	for name, f := range productFiles(t) {
-		if name == "sink.go" {
+		// speedcli.go is the client behind nmbd --speedtest (M-04a), a process of its own that
+		// waits between its questions; the daemon never runs it.
+		if name == "sink.go" || name == speedFile {
 			continue
 		}
 		nonBlocking := nonBlockingSends(f)
@@ -264,8 +266,9 @@ func forbiddenImport(path string) bool {
 // ipcFiles are the files of the status path (RT-1043b2), the only ones that may import
 // internal/ipc: the server on the control socket, its notices, the socket's mode, the client.
 // SPD-1 adds the speed.results verb of the server (speed.go) and its client (resultscli.go).
+// M-04a adds the runner's verbs on the server (speedrun.go) and the speed test client (speedcli.go).
 var ipcFiles = map[string]bool{"status.go": true, "notices.go": true, "sockops.go": true, "statuscli.go": true,
-	"speed.go": true, "resultscli.go": true}
+	"speed.go": true, "resultscli.go": true, "speedrun.go": true, "speedcli.go": true}
 
 // forbiddenCall: a socket, process or namespace call of package syscall or os.
 func forbiddenCall(n ast.Node) string {
@@ -321,9 +324,11 @@ func checkImports(t *testing.T, name string, f *ast.File, importers map[string]b
 
 // clientFile is the one file that writes the answer of "nmbd --status"; resultsFile the one of
 // "nmbd --results" (SPD-1), which writes it through the writer printPages is handed.
+// speedFile the one of "nmbd --speedtest" (M-04a), through the writer its functions are handed.
 const (
 	clientFile  = "statuscli.go"
 	resultsFile = "resultscli.go"
+	speedFile   = "speedcli.go"
 )
 
 // B-R06 (KF-0254: the CLI writes no log), B-R24: the status client writes its answer through
@@ -338,10 +343,10 @@ func TestOnlyTheClientWritesItsAnswer(t *testing.T) {
 			if !ok {
 				return true
 			}
-			if sel.Sel.Name == "Out" && name != clientFile && name != resultsFile {
+			if sel.Sel.Name == "Out" && name != clientFile && name != resultsFile && name != speedFile {
 				t.Errorf("%s names the client's output", name)
 			}
-			if sel.Sel.Name == "Stdout" && (name == clientFile || name == resultsFile) {
+			if sel.Sel.Name == "Stdout" && (name == clientFile || name == resultsFile || name == speedFile) {
 				t.Errorf("%s names the daemon's stdout", name)
 			}
 			if inner, ok := sel.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "Write" && inner.Sel.Name == "Out" {

@@ -429,7 +429,7 @@ func (dm *daemon) stop() int {
 	}
 	dm.publish(status.StateStopping)
 	dm.closeServer(dm.left(until, serverCloseBound))
-	dm.stopSpeed(dm.left(until, speedCloseBound))
+	dm.stopSpeed(until)
 	dm.stopMeasure(until.Add(-flushBound))
 	dm.flushNotices()
 	values := []kv{{"uptime_s", int64(dm.clock.Mono().Sub(dm.started) / time.Second)}}

@@ -159,4 +159,11 @@ No `/proc/<pid>/smaps` on the guest kernel. The M-04a checker's split of its bui
 
 ### 6.3 The daemon-step guests (DIAG-1 build)
 
-(filled in by the runs)
+`qemu-system.sh --daemon-steps --ram 64` with the package of the DIAG-1 tree (guest 1: `8ba50c3` less the stop
+line's floor; guests 2 on: the final product code), `--bin` its nmbd, `--init` the package's init script.
+
+| Guest | Result | Notes |
+| :--- | :--- | :--- |
+| 1 | 30 of 31 steps ok; `system:rss` FAILED | the step's own fault: its command (300 s, then the reads) ran past the runner's 300 s wait, the rows came after it gave up (console: RssAnon 1,968 kB, RssShmem 4,420 kB, own 1,968 kB). Fixed: `RSS_STEP_EXTRA_S` 60 s, as the crash loop has. `system:stop` after the kills: clean, `jail: jail (8397) exited with exit: 0`; no status call needed a retry |
+| 2 | not valid | the guest's clock ran away (kernel time 21,823 s minutes after boot, RCU stall reports, probe minutes of 1 request): every status call `no_answer` after 3 tries, so `system:status` and `system:probe` FAILED (the retry hid nothing); stopped by its PID |
+| 3 | 30 of 31 steps ok; `system:respawn-counts` FAILED | the step's own fault: the run folder 186 bytes against 184, the PID 4 digits at the first start and 5 after the kills (10672), in both run.json and starts.json. Fixed (`f48fe51`): the bytes of the first start plus 2 per PID digit gained. `system:rss`: own 2,000 kB (VmRSS 6,424 kB); `system:stop` clean |
