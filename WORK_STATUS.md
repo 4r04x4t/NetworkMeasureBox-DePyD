@@ -1178,3 +1178,6 @@ Waiting: the rest of M, N, R, S, U, P.
 - Guest 18: all 32 steps ok (speedtest 2.0 Mbit/s, clean stop, own 2,140 kB).
 - Accepted and documented: when only one file fits, group may be replaced while passwd stays old; both are whole or untouched, with rc 1.
 - Open: the store lock is still held across stick writes (it can block the runner and the verb on a hung stick).
+- DIAG-1 recheck (interim):
+  - F1-F9 confirmed fixed.
+  - NEW F10 MAJOR: in_full accepts a nmb line cut by a full disk when it is the last line (rc 0, no newline; a later user_add glues the next user onto it). Sent to the implementer: compare the exact expected nmb line, require a trailing newline, and add self-test cases.
