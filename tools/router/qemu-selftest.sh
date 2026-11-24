@@ -302,6 +302,11 @@ expect system-sha-mismatch-refused 1 'system:image	FAILED' \
 	"$SYSTEM_SH" --image "$img" --sha256 "$bad" --timeout 5 --work "$tmp/s1"
 expect system-boot-free-stop 0 'Mem: +27216 ' \
 	"$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 20 --work "$tmp/s2"
+# DIAG-1: the guest's clock against the PC's; a runaway clock stops the run before any step
+expect system-clock-ok 0 'guest uptime 12 s after [0-9]+ s' \
+	"$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 20 --work "$tmp/s3c"
+expect system-clock-runaway-seen 1 'system:clock	FAILED' \
+	env FAKE_CLOCK=runaway "$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 20 --work "$tmp/s3d"
 expect system-free-figures 0 'MemAvailable: +9800 kB' \
 	"$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 20 --work "$tmp/s3"
 FAKE_ARGS_OUT="$tmp/args" "$SYSTEM_SH" --image "$img" --sha256 "$good" --timeout 20 --work "$tmp/s4" >/dev/null 2>&1 || true
@@ -399,7 +404,7 @@ expect system-fw-not-loaded-at-boot 0 'system:fw	ok' \
 # shown its planted fault (FAKE_D, qemu-fakes/guest-steps-fake); a clean run passes every step.
 dpkg=("${pkg[@]}" --daemon-steps)
 NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d0" >"$tmp/d0.out" 2>&1 || true
-for st in gs daemon-start jail limits oom status probe speedtest respawn respawn-counts stop rss writes etc-ro etc-full tmp-full crashloop crashloop-early ssh boot-order log fw user-clash; do
+for st in clock gs daemon-start jail limits oom status probe speedtest respawn respawn-counts stop rss writes etc-ro etc-full tmp-full crashloop crashloop-early ssh boot-order log fw user-clash; do
 	expect "daemon-$st-ok" 0 "^system:$st	ok\$" cat "$tmp/d0.out"
 done
 expect daemon-all-passed 0 'qemu-system: all steps passed' cat "$tmp/d0.out"

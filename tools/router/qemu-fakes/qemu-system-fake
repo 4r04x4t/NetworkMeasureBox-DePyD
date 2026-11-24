@@ -22,6 +22,7 @@
 # FAKE_CLASH=starts (the init script starts nmbd despite a foreign uid 372).
 # RT-1043b3: Seccomp is 2 (nmbd's own filter); FAKE_JAIL=seccomp plants 0. The guest half: lines
 # 'sh /tmp/nmb-gs.sh STEP' go to guest-steps-fake (FAKE_D=fault); FAKE_D=gs-corrupt damages its copy.
+# FAKE_CLOCK=runaway (DIAG-1): /proc/uptime of a guest whose clock ran away.
 # A marked command the fake does not know exactly exits 127, as an unknown command would.
 set -euo pipefail
 [ -z "${FAKE_ARGS_OUT:-}" ] || printf '%s\n' "$@" >"$FAKE_ARGS_OUT"
@@ -151,6 +152,10 @@ while IFS= read -r line; do
 		printf 'Package: nmbd\nVersion: 0.0.0~20261119083000.g6c21c6fc4bc7\n'
 		[ "${FAKE_PLACE:-}" = stanza ] || printf 'Status: install user installed\n'
 		printf '\n'
+		;;
+	'cat /proc/uptime; echo NMB-RC-'*)
+		# DIAG-1: the guest's clock; FAKE_CLOCK=runaway: hours after a boot of seconds
+		if [ "${FAKE_CLOCK:-}" = runaway ]; then echo '21823.50 21000.10'; else echo '12.50 9.10'; fi
 		;;
 	'df /; echo NMB-RC-'*)
 		echo 'Filesystem           1K-blocks      Used Available Use% Mounted on'
