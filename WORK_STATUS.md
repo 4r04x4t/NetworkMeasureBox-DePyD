@@ -1112,3 +1112,11 @@ Waiting: the rest of M, N, R, S, U, P.
   - the speedtest bed queue;
   - **an intermittent postinst `sed: unmatched '/'` that dropped the nmb group member** (important for the device);
   - the TestDaemonMeasures mips flake under load.
+
+### 2026-11-24 M-04a recheck of e3b819b: M1, M3 and minors fixed; round 3 sent
+- Guest: a real engine run gave download 17.6 Mbit/s with an ok row; `nmbd --speedtest` printed it and exited 0.
+- Open:
+  - B1 rest: a stale boot clock (no RTC, sysfixtime) fails open. Decision: memSince is taken only after clock sync; until then usage is unknown (clock_unsynced).
+  - M2-new: every PPPoE WAN metered. Decision: pppoe-* and pppoa-* wired and unmetered; 3g-*, wwan* and tty PPP metered.
+  - minor: no-redial plant.
+- Owner consequence to report: with a monthly cap and no stick, a restart stops capped scheduled tests until the next period (no owner acknowledgement yet, M-05 B-03).
