@@ -36,6 +36,11 @@ type Options struct {
 	StickRule statefile.FileRule
 	// Period is the [data_cap] period of the counters; nil: a month from day 1 (the default).
 	Period func() Period
+	// Synced is the kernel's clock-sync state (routerd.ClockSynced; round 3 B1): before it says
+	// synced, the wall clock may be sysfixtime's stale boot time and counts into no window. A
+	// state not known is not synced. nil: the wall clock is taken as set from syncedFloor on (a
+	// board with a clock that keeps time, the tests).
+	Synced func() (synced, known bool)
 }
 
 // Store keeps the rows and the counters. Its methods may be called from several goroutines.
@@ -51,8 +56,10 @@ type Store struct {
 	errs    map[string]bool
 	// memSince is when the counters in memory began (Open, or the detach of the stick): a window
 	// that began before it was not counted whole (package M-04a, B1). Zero: not yet known (the
-	// clock was not set then); the first set clock seen starts it.
+	// clock was not synced then); at the first synced clock it is that wall time less the
+	// monotonic time since memMono (round 3: never a wall time from before the sync).
 	memSince time.Time
+	memMono  clock.Mono
 }
 
 // Open makes the store and opens the stick when it is mounted. It writes no file anywhere but
@@ -157,9 +164,7 @@ func (s *Store) AddUsage(link string, bytes int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.o.Clock.Wall()
-	if s.usageAt == PlaceMemory && s.memSince.IsZero() && !now.Before(syncedFloor()) {
-		s.memSince = now // counting into windows begins with the first set clock (M-04a)
-	}
+	s.noteSync(now)
 	if s.usageAt == PlaceUSB && s.stickHere() {
 		s.usage.add(link, bytes, now, s.period())
 		err := writeUsage(s.usbDir, s.ruleStick(usageMaxBytes), s.usage)

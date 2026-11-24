@@ -412,12 +412,14 @@ literals and stores `dns_failed` for a name.
   `by_type` `fwa` for a USB link) and `[speedtest] daily_data_limit_mb`; a scheduled run gets the bytes left
   as its budget, less the overshoot (streams x 256 KiB + 1 MiB) and a 10 % header factor. When a
   window of the usage counters is not known, a run a cap of that window governs is skipped
-  (`data_count_failed`): the stick's `usage.json` refused, a clock not yet set, or counters in memory that
-  began after the window began (after nmbd starts without the stick, or after the stick went, until the
+  (`data_count_failed`): the stick's `usage.json` refused, a clock the kernel does not yet call synchronised
+  (`clock_unsynced`: the router has no clock of its own and boots with the time of its newest file), or
+  counters in memory that began after the window began (their start is taken in synchronised time) (after nmbd starts without the stick, or after the stick went, until the
   stick is back or the next window begins); the status record says so (`usage_period_known`,
   `usage_day_known`, `usage_unknown_reason`). Metered links need a decision in `[data_cap]` before any
   test (`metered_undecided`): a USB tether or modem (by its driver; a USB Ethernet dongle of a known maker
-  is wired), a link without a device named `ppp*`, `3g-*` or `wwan*` or of type PPP, and every link when
+  is wired), a mobile link (`3g-*`, `wwan*`), a PPP link other than PPPoE or PPPoA (`pppoe-*` and `pppoa-*`
+  are wired and not metered; any other `ppp*` or PPP-type link may be a modem), and every link when
   `[isp] connection_type` is `fwa` or `satellite`. After each run the larger of the engine's
   bytes and the link's counter delta is added to the counters of the link of the default route.
 

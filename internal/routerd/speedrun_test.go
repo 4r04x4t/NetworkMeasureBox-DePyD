@@ -245,3 +245,23 @@ func TestSpeedTestRefusesTheZeroProof(t *testing.T) {
 		}
 	}
 }
+
+// Round 3 B1: the daemon's store takes the kernel's clock-sync state (Deps.ClockSynced): not
+// synced, the record says the usage is not known because of the clock.
+func TestSpeedUsageWaitsForTheClockSync(t *testing.T) {
+	b := runBed(t, confOneServer, &stubEngine{}, time.Hour)
+	d := b.deps()
+	d.ClockSynced = func() (bool, bool) { return false, true }
+	done := b.launch(d)
+	if err := b.clk.BlockUntilPending(1, waitLimit); err != nil {
+		t.Fatalf("the daemon did not reach its loop: %v", err)
+	}
+	b.eventually("the record says the clock", func() bool {
+		b.clk.Advance(TickPeriod)
+		det := b.record().details()
+		return det["usage_unknown_reason"] == "clock_unsynced" && det["usage_period_known"] == false
+	})
+	if b.stop(done, syscall.SIGTERM) != ExitOK {
+		t.Fatal("unclean stop")
+	}
+}

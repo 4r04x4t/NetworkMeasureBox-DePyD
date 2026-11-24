@@ -108,3 +108,64 @@ func TestUsageViewStickDetach(t *testing.T) {
 		t.Errorf("the stick is back: %+v", tr)
 	}
 }
+
+// syncFlag is a kernel clock-sync state the tests switch (routerd.ClockSynced's shape).
+type syncFlag struct{ synced, known bool }
+
+func (f *syncFlag) state() (synced, known bool) { return f.synced, f.known }
+
+// Round 3 B1 (the checker's repro): the board has no RTC, sysfixtime set the boot clock to
+// 2026-10-28 09:00 (the newest file in /etc), the store opened then, and NTP stepped to
+// 2026-11-24 12:00. The month and the day were not counted whole: neither is known.
+func TestUsageViewStaleBootClock(t *testing.T) {
+	clk := fakeClock(time.Date(2026, 10, 28, 9, 0, 0, 0, time.UTC))
+	sync := &syncFlag{known: true}
+	st, err := Open(Options{Clock: clk, Synced: sync.state})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, tr := st.UsageView(); tr.PeriodKnown || tr.DayKnown || tr.Reason != UntrustedClock {
+		t.Fatalf("known before the sync: %+v", tr)
+	}
+	if err := st.AddUsage("wan0", 100); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(90 * time.Second)
+	clk.StepWall(time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC).Sub(clk.Wall()))
+	sync.synced = true
+	_, tr := st.UsageView()
+	if tr.PeriodKnown || tr.DayKnown || tr.Reason != UntrustedSinceStart {
+		t.Fatalf("a stale boot clock made the windows whole: %+v", tr)
+	}
+	if want := time.Date(2026, 11, 24, 11, 58, 30, 0, time.UTC); !st.memSince.Equal(want) {
+		t.Errorf("memSince %v, want the synced wall less the monotonic time since the open %v", st.memSince, want)
+	}
+	clk.Advance(24 * time.Hour) // the next day was counted whole, the month not
+	if _, tr := st.UsageView(); tr.PeriodKnown || !tr.DayKnown {
+		t.Errorf("next day %+v", tr)
+	}
+}
+
+// Round 3 B1: an open while the kernel's state is not known (the call refused) or unsynced
+// holds every window unknown; a sync on the first of the month at 00:00:10
+// after an open 10 s earlier makes the windows whole.
+func TestUsageViewOpenUnsyncedThenSync(t *testing.T) {
+	clk := fakeClock(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	sync := &syncFlag{synced: true}
+	st, _ := Open(Options{Clock: clk, Synced: sync.state})
+	if _, tr := st.UsageView(); tr.PeriodKnown || tr.Reason != UntrustedClock {
+		t.Fatalf("synced but not known taken as synced: %+v", tr)
+	}
+	sync.known, sync.synced = true, false
+	if err := st.AddUsage("wan0", 100); err != nil {
+		t.Fatal(err)
+	}
+	if !st.memSince.IsZero() {
+		t.Fatalf("memSince %v taken before the sync", st.memSince)
+	}
+	clk.Advance(10 * time.Second)
+	sync.synced = true
+	if _, tr := st.UsageView(); !tr.PeriodKnown || !tr.DayKnown || tr.Reason != "" {
+		t.Errorf("after the sync %+v (memSince %v)", tr, st.memSince)
+	}
+}

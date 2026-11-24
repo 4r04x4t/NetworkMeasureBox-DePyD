@@ -37,15 +37,19 @@ import (
 //	          program that only prints a line has 169,908 B). Budget: that plus 10 %, rounded
 //	          up to 64 KiB, as router:size does it. It is 1 % of the board's RAM and 1/128 of
 //	          the array that caused the fault, so a new table of 60 KiB already fails.
-//	load      no segment above the stripped file budget of router:size (4,784,128 B): a
-//	          read-only segment is file content, so above it something is zero-filled.
-//	sum       the two together: every file byte mapped and the writable budget on top.
+//	load      no segment above the stripped file budget of router:size (5,570,560 B since
+//	          2026-11-24: measured 5,046,463 B on int/2 26e44df with M-01, SPD-1, M-09a and
+//	          M-04a, plus 10 %, rounded up to 64 KiB; it was 4,784,128): a read-only segment
+//	          is file content, so above it something is zero-filled.
+//	sum       the two together: every file byte mapped and the writable budget on top
+//	          (5,832,704, 23 % of the board's 24.9 MB; the read-only part is page cache the
+//	          kernel can drop, the writable part, unchanged, is not).
 //
 // Raise one only with a new measurement and its reason here.
 const (
 	routerMaxWritable = 262144
-	routerMaxLoad     = 4784128
-	routerMaxSum      = 5046272
+	routerMaxLoad     = 5570560
+	routerMaxSum      = 5832704
 	// maxPackageBytes bounds what is read of a package and of the program in it.
 	maxPackageBytes = 64 << 20
 	ipkDataName     = "data.tar.gz"
