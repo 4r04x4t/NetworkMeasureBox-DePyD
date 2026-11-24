@@ -1137,3 +1137,14 @@ Waiting: the rest of M, N, R, S, U, P.
 - int/2 router build at 75abef2 (budgets dbfddf2, trace-check fix 75abef2): exit 0, all 12 steps; stripped 5,046,463 B against 5,570,560.
   - The earlier seccomp-trace failure was the shell check's line-start grep missing calls that qemu -strace glued onto another thread's line. seccompgen's parser was already correct.
 - Next: DIAG-1 result, then the full gate on int/2, then main moves.
+
+### 2026-11-24 DIAG-1 implemented (6010652): three guests fully green (31 of 31)
+- G1: ujail SIGKILLs 5 s after SIGTERM; under starvation the stop work before the marker outran it. Fix: the marker first; the rest in a 1.8 s shared budget, with stop_cut named. A SIGSTOP stress gave 3 of 12 unclean before, 0 of 12 after.
+- G2: system:rss judges own_kb (RssAnon + RssShmem minus the binary on tmpfs), bound 3,328 kB from a fresh measurement; status-hour the same.
+- O6: no_answer is asked again up to 3 times, printed; a dead daemon still fails.
+- respawn-counts is independent of pid width.
+- **Postinst race (would hit the device):** OpenWrt's 13_fix-group-user plus our install both added the nmb lines, then the stock sed broke on the two-line entry. Fix: no Require-User; the postinst writes passwd, group and shadow with awk field compares, atomically, under the stock locks; 10 selftest cases (the old postinst fails 6).
+- qemufwd: a rate-limited guest forward (1 Mbit/s) instead of nc. Guest speedtest ok at 2.0-3.0 Mbit/s.
+- TestDaemonMeasures load race fixed (20 of 20).
+- system:clock voids a guest whose clock runs away.
+- Next: the implementer merges int/2 75abef2 and reruns build.sh, then an independent check (stop path plus postinst writing passwd, group and shadow: security-relevant).
