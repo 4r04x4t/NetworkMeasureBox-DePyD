@@ -162,14 +162,14 @@ it (with the stop's budget, steps the daemon never saw ate the stop line's share
 
 ### Open after the addition
 
-- `tools/router/build.sh --no-test` fails `router:size` only: nmbd with M-04a is 5,046,463 B stripped against the
+- (closed by the merge of int/2 `75abef2`: budget 5,570,560, the build is green) `tools/router/build.sh --no-test` failed `router:size` only: nmbd with M-04a is 5,046,463 B stripped against the
   budget of 4,784,128 B (M-04a's notes record the same figure; DIAG-1's own changes do not change it). The
   budget is raised only with a new measurement (build.sh); left to M-04a and the owner. Before the merge
   (`d796982`'s parent line, DIAG-1 alone on int/2) the build passed whole.
 - `linked_refused_linux_mips.txt`'s reviewed `?` line of the runtime's Syscall6 follows the program's layout:
   it was needed after the merge and not after the dead `stopRunner` went; it is not in the file now.
-- Twice `router:seccomp-trace` failed with "jailprobe: sandbox unsupported" while another build or the rootfs
-  build ran at the same time; alone it passed every time. Not looked into.
+- Twice `router:seccomp-trace` failed with "daemonprobe --probe: no setsockopt in its trace" while another build
+  ran at the same time: the trace line glued to another thread's line, fixed on int/2 by `75abef2` (merged).
 - The guests' clock: two runaway boots in 15 (now failed early by `system:clock`) and a slow clock under load
   (handled by the long steps' waits and `--timeout 900`). The cause in QEMU or the host was not found.
 
@@ -235,6 +235,8 @@ line's floor; guests 2 on: the final product code), `--bin` its nmbd, `--init` t
 | **13** | **all 31 steps ok** | final tree (`d796982`; package of the M-04a merge with the new postinst), `NMB_QEMU_IPERF_PORT`, `--timeout 900`: `system:clock` 25 s after 13 s; `system:speedtest` ok, `down_bps` 1,986,947; respawn-counts `6 184` unchanged; stop clean in 2 s; own memory 2,264 kB; no status call needed a retry |
 | **14** | **all 31 steps ok** | the same: speedtest `down_bps` 2,004,924; own memory 2,108 kB; stop clean in 2 s |
 | **15** | **all 31 steps ok** | the same: speedtest `down_bps` 3,040,822; own memory 2,180 kB; stop clean in 2 s |
+
+| **16** | **all 31 steps ok** | after the merge of int/2 `75abef2` (`486cf34`; budgets re-set, M-04a round 3): `NMB_QEMU_IPERF_PORT`, `--timeout 900` |
 
 ### 6.4 The other runs of the addition
 
