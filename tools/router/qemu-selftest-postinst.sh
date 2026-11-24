@@ -7,6 +7,7 @@
 # appended the lines of nmb, and group_add_user then built a sed expression from the two-line
 # group entry ("sed: unmatched '/'") and left nmb out of its group (M-04a guest run 3; DIAG-1
 # guests 4 and 5: two passwd lines, 'nmb:x:372:nmbnmb' or 'nmb:x:372:' twice).
+set -euo pipefail
 readonly PI_GROUP='root:x:0:
 daemon:x:1:
 network:x:101:
