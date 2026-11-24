@@ -425,7 +425,7 @@ done
 # guest run's VmRSS of 6,452 kB passes when the daemon's own memory is under the bound (G2)
 for c in status-retry-ok:status:'call status1: no_answer 1 times, then asked again' counts-retry-ok:respawn-counts:'call status1: no_answer 1 times' \
 	stop-retry-ok:stop:'call status1: no_answer 1 times' probe-retry-ok:probe:'call status1: no_answer 1 times' \
-	rss-vmrss-ok:rss:'VmRSS 6452 kB.*' rss-vmrss-ok:rss:'own memory \(RssAnon \+ Shmem not the binary.s\): 1500 kB'; do
+	pid-digits-ok:respawn-counts:'starts 8, unclean 7, run folder 4 214' rss-vmrss-ok:rss:'VmRSS 6452 kB.*' rss-vmrss-ok:rss:'own memory \(RssAnon \+ Shmem not the binary.s\): 1500 kB'; do
 	f=${c%%:*} r=${c#*:} st=${r%%:*} pat=${r#*:}
 	NMB_QEMU_POLL=0.1 FAKE_D="$f" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-$f" >"$tmp/d-$f.out" 2>&1 || true
 	expect "daemon-$f-passes" 0 "^system:$st	ok\$" cat "$tmp/d-$f.out"

@@ -19,6 +19,7 @@
 #   flash file system: not the binary's), rss-nofs, shour-shmem (Shmem rising past the binary),
 #   and those the steps must pass: status-retry-ok (call 1 answered at try 2), counts-retry-ok,
 #   rss-vmrss-ok (VmRSS 6,452 kB of the M-01 guest run, own memory under the bound),
+#   pid-digits-ok (the PID one digit longer after the kills: the run folder 2 bytes larger),
 #   shour-retry-ok
 set -euo pipefail
 mark=$1 step=$2 arg=${3:-}
@@ -39,12 +40,13 @@ tries() {
 
 # status N STARTS UNCLEAN UPTIME REASON: one healthy nmbd --status answer.
 status() {
-	local sb=installed rc=0
+	local sb=installed rc=0 pid=1234
+	[ "$f" != pid-digits-ok ] || [[ "$mark" != gs-counts[0-9]* ]] || pid=12345
 	tries "status$1"
 	[ "$f" != status-sandbox ] || sb=unsupported
 	[ "$f" != status-rc ] || rc=1
 	printf 'NMB-S%s %s\n' "$1" 'daemon: ok' "$1" 'age_ms: 812' "$1" 'errors: 0' "$1" "last_restart: $5" \
-		"$1" 'profile: router' "$1" 'pid: 1234' "$1" "uptime_s: $4" "$1" "starts: $2" "$1" "unclean: $3" \
+		"$1" 'profile: router' "$1" "pid: $pid" "$1" "uptime_s: $4" "$1" "starts: $2" "$1" "unclean: $3" \
 		"$1" "sandbox: $sb" "$1" 'gomaxprocs: 1' "$1" 'mem_limit_bytes: 5242880' "$1" 'go_sys_kb: 6912'
 	row "status$1_rc" "$rc"
 }
@@ -52,6 +54,8 @@ status() {
 tree() {
 	local b=212
 	[ "$f" != tree-grows ] || [[ "$mark" != gs-counts-tree* ]] || b=219
+	# DIAG-1: a PID of one digit more after the kills (pid-digits-ok) adds 2 bytes, which pass
+	[ "$f" != pid-digits-ok ] || [[ "$mark" != gs-counts-tree* ]] || b=214
 	row tree_n 4
 	row tree_b "$b"
 }

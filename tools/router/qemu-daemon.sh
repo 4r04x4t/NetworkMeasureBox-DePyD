@@ -170,13 +170,22 @@ tree_now() {
 	tree="$(krow tree_n) $(krow tree_b)"
 }
 
-# step_counts: after the seven kills of system:respawn (starts 8, unclean 7; no growth).
+# step_counts: after the seven kills of system:respawn (starts 8, unclean 7; no growth). The
+# folder holds the same entries and the same bytes but for the PID's digits, which run.json and
+# starts.json both carry (DIAG-1: the third guest run's PID went from 4 to 5 digits, +2 bytes).
 step_counts() {
-	local bad=0 s u
+	local bad=0 s u n0 b0 p1 want
 	tree_now counts-tree
-	[ "$tree" = "$tree0" ] || { echo "run folder '$tree' after the kills, '$tree0' after the first start"; bad=1; }
 	gs counts status || true
 	tries_ok status1 || bad=1
+	p1=$(skey 1 pid) n0=${tree0% *} b0=${tree0#* }
+	if [[ "$p1" =~ ^[0-9]+$ ]] && [[ "$pid0" =~ ^[0-9]+$ ]]; then
+		want="$n0 $((b0 + 2 * (${#p1} - ${#pid0})))"
+		[ "$tree" = "$want" ] || { echo "run folder '$tree' after the kills, '$tree0' after the first start (PID $pid0 -> $p1: '$want' expected)"; bad=1; }
+	else
+		echo "no PID to compare the run folder by: first '${pid0:-none}', now '${p1:-none}'"
+		bad=1
+	fi
 	s=$(skey 1 starts) u=$(skey 1 unclean)
 	[ "$s" = 8 ] || { echo "starts '${s:-none}', expected 8"; bad=1; }
 	[ "$u" = 7 ] || { echo "unclean '${u:-none}', expected 7"; bad=1; }
@@ -454,7 +463,7 @@ fw_include() {
 
 # daemon_steps: after system:procd, in the order the counters need (starts 1, then 8 after the kills).
 daemon_steps() {
-	local tree tree0 ok=0
+	local tree tree0 pid0 ok=0
 	run_step system:gs send_gs || return 0
 	run_step system:jail jail_rows || ok=1
 	result system:daemon-start "$ok"
@@ -466,7 +475,7 @@ daemon_steps() {
 	run_step system:status step_status || true
 	run_step system:probe step_probe || true
 	tree_now
-	tree0=$tree
+	tree0=$tree pid0=$npid
 	echo "run folder after the first start: $tree0 (entries bytes)"
 	if [ "$hour" -eq 1 ]; then
 		run_step system:hour step_hour || true
