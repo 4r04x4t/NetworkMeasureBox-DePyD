@@ -73,6 +73,11 @@
 #   listening sockets (listening_sockets, from /proc/self/net). N-02 owns the firewall for more.
 #   fstatfs64       (round 2, F6) internal/speedstore's Mount: the stick folder must be on vfat
 #                   (MSDOS_SUPER_MAGIC); on a descriptor only (traced by daemonprobe --status --speed)
+# M-04a, the router speed-test runner (brief M-04a R15; traced by daemonprobe --status --speed,
+# which runs a person's iPerf3 test through the daemon against a local iperf3 server):
+#   getrusage       ONLY getrusage(RUSAGE_SELF, ...): internal/speed/iperf3's process CPU time
+#                   at the start and end of a run (cpu_limited, REQ-RM-0025); RUSAGE_CHILDREN and
+#                   RUSAGE_THREAD are refused (argument rule in seccomp_linux_mips.go)
 accept4
 adjtimex
 bind
@@ -87,6 +92,7 @@ fsync
 getdents64
 getpeername
 getrandom
+getrusage
 getsockname
 getsockopt
 listen

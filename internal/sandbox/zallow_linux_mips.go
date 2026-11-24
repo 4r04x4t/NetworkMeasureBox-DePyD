@@ -17,6 +17,7 @@ func allowList() []uint32 {
 		4045, // brk
 		4055, // fcntl
 		4060, // umask
+		4077, // getrusage
 		4090, // mmap
 		4091, // munmap
 		4094, // fchmod

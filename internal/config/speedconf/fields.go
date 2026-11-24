@@ -10,7 +10,7 @@ type field struct {
 }
 
 func wantedSections() map[string]bool {
-	return map[string]bool{"iperf": true, "speedtest": true, "data_cap": true}
+	return map[string]bool{"iperf": true, "speedtest": true, "data_cap": true, "isp": true}
 }
 
 // fieldTable is every key of brief SPD-1 R5, as a table (no switch over names).
@@ -48,6 +48,7 @@ func fieldTable(connectionTypes []string) []field {
 		enumField("data_cap.decision_usb", func(s *Settings, w string) { s.DataCap.DecisionUSB = w }),
 		enumField("data_cap.decision_lag", func(s *Settings, w string) { s.DataCap.DecisionLAG = w }),
 		{name: "data_cap.by_type", apply: byTypeApply(connectionTypes)},
+		enumField("isp.connection_type", func(s *Settings, w string) { s.ISP.ConnectionType = w }),
 	}
 }
 

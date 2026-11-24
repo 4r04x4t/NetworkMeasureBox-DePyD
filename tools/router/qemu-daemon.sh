@@ -22,6 +22,7 @@
 #   system:etc-ro, system:etc-full, system:tmp-full, system:crashloop, system:crashloop-early,
 #   system:ssh, system:boot-order, system:log   as the brief's table says (rules at each function;
 #                        tmp-full and the two crash loops as brief RT-1043b4 changed them)
+#   system:speedtest     (M-04a) a person's speed test through the daemon: qemu-speed.sh
 #   system:hour          (--hour) 12 rounds of 5 minutes: every --status exit 0, one PID, VmRSS at the
 #                        end within 256 kB of the first figure
 #   system:status-hour   (--status-hour; RT-1043b6) 60 rounds of 60 s, each with nmbd --status --json:
@@ -74,6 +75,8 @@ readonly LOG_LEN=512
 . "$(dirname -- "${BASH_SOURCE[0]}")/qemu-shour.sh"
 # shellcheck source=tools/router/qemu-probe.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/qemu-probe.sh"
+# shellcheck source=tools/router/qemu-speed.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/qemu-speed.sh"
 readonly STATUS_ROWS='^daemon: ok$
 ^sandbox: installed$
 ^gomaxprocs: 1$
@@ -468,6 +471,7 @@ daemon_steps() {
 	run_step system:fw fw_include || true
 	run_step system:status step_status || true
 	run_step system:probe step_probe || true
+	run_step system:speedtest step_speedtest || true
 	tree_now
 	tree0=$tree
 	echo "run folder after the first start: $tree0 (entries bytes)"

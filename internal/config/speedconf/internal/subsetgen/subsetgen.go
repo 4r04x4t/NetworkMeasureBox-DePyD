@@ -13,8 +13,9 @@ import (
 	"nmb/internal/config/schema"
 )
 
-// Names are the keys speedconf reads (brief SPD-1 R5) and the one whose words name the members
-// of data_cap.by_type.
+// Names are the keys speedconf reads (brief SPD-1 R5; isp.connection_type is also read since
+// package M-04a: a declared fwa or satellite line is metered, M-05 3.3.1) and the one whose words
+// name the members of data_cap.by_type.
 func Names() []string {
 	return []string{
 		"iperf.enabled", "iperf.automated_enabled", "iperf.reverse", "iperf.bidir", "iperf.server_enabled",
@@ -31,7 +32,7 @@ func Names() []string {
 
 // Sections are the sections the reader takes.
 func Sections() map[string]bool {
-	return map[string]bool{"iperf": true, "speedtest": true, "data_cap": true}
+	return map[string]bool{"iperf": true, "speedtest": true, "data_cap": true, "isp": true}
 }
 
 // Render is the Go source of keys_gen.go.
@@ -51,7 +52,7 @@ func Render(t *schema.Table) ([]byte, error) {
 	}
 	b.WriteString("\t}\n}\n\n")
 	b.WriteString("// knownNames are every key of the sections this reader takes, its own and the other readers'\n")
-	b.WriteString("// (a key of the file that is none of them is unknown).\nfunc knownNames() []string {\n\treturn []string{\n")
+	b.WriteString("// (a key of the file that is none of them is unknown).\n//\n//nmb:allow-long generated: one name per key\nfunc knownNames() []string {\n\treturn []string{\n")
 	for _, k := range t.Keys() {
 		if Sections()[k.Section] {
 			fmt.Fprintf(&b, "\t\t%q,\n", k.Name)

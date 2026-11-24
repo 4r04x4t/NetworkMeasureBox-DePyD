@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"nmb/internal/speed/iperf3/fakeserver"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -130,5 +131,34 @@ func TestStatusRunWithSpeed(t *testing.T) {
 	slots, _ := filepath.Glob(filepath.Join(dir, "mnt", "nmb-data", "nmb", "results.*.jsonl"))
 	if len(slots) < 2 {
 		t.Fatalf("the stick's ring did not rotate: %v", slots)
+	}
+}
+
+// M04A-R15: with a server in the settings, --status --speed also runs a person's speed test
+// through the daemon (the runner, the engine, the direct dialer) and gets its one row.
+func TestStatusRunWithSpeedTest(t *testing.T) {
+	srv, err := fakeserver.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Close)
+	root := runRoot(t)
+	dir := t.TempDir()
+	for _, p := range []string{"conf", "mnt", "mnt/nmb-data", "mnt/nmb-data/nmb"} {
+		if err := os.Mkdir(filepath.Join(dir, p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conf := "[iperf]\ntarget_host = 127.0.0.1\ntarget_port = " + strconv.Itoa(int(srv.Port())) + "\nduration = 3\nparallel = 2\nauto_direction = download\n"
+	if err := os.WriteFile(filepath.Join(dir, "conf", "nmb.conf"), []byte(conf), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	args := []string{"--run-root", root, "--uid", strconv.Itoa(os.Getuid()), "--status", "--speed", dir}
+	if code := runWith(args, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d, stderr %q, stdout %q", code, errOut.String(), out.String())
+	}
+	if !strings.Contains(out.String(), "daemonprobe: speedtest exit 0 rows 1\n") || !strings.Contains(out.String(), `"status":"ok"`) {
+		t.Fatalf("no speed test in %s", out.String())
 	}
 }

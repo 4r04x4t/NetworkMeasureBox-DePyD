@@ -41,7 +41,12 @@
 # Usage: tools/router/qemu-system.sh --image FILE --sha256 HEX [--ipk FILE --bin NMBD --init INITSCRIPT
 #                                    [--daemon-steps [--hour | --status-hour]]] [--ram MIB] [--timeout S] [--work DIR]
 # Environment: NMB_QEMU_SYSTEM (default qemu-system-mips; a fake in the self-test),
-#              NMB_QEMU_LOCK (default ~/nmb-work/qemu.lock), NMB_QEMU_POLL (default 1 s).
+#              NMB_QEMU_LOCK (default ~/nmb-work/qemu.lock), NMB_QEMU_POLL (default 1 s),
+#              NMB_QEMU_IPERF_PORT (M-04a; only with --daemon-steps): instead of no network the
+#              guest gets one restricted user-mode NIC (pcnet, restrict=on: no route to the PC
+#              or beyond) whose only way out is a forward of 10.0.2.100:PORT to the PC's
+#              127.0.0.1:PORT (nc per connection), where the caller runs an iperf3 server for
+#              system:speedtest. Unset: -nic none, as before.
 # Exit: 0 all steps passed, 1 a step failed, 2 usage error or the lock is held.
 set -euo pipefail
 # shellcheck source=tools/router/qemu-daemon.sh
@@ -115,6 +120,9 @@ command -v -- "$QEMU" >/dev/null || die "$QEMU is needed"
 [ "$hour" -eq 0 ] || [ "$dsteps" -eq 1 ] || die "--hour needs --daemon-steps"
 [ "$shour" -eq 0 ] || [ "$dsteps" -eq 1 ] || die "--status-hour needs --daemon-steps"
 [ "$hour" -eq 0 ] || [ "$shour" -eq 0 ] || die "--hour and --status-hour are two guest runs"
+IPERF_PORT=${NMB_QEMU_IPERF_PORT:-}
+[ -z "$IPERF_PORT" ] || { [[ "$IPERF_PORT" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$IPERF_PORT" -le 65535 ]; } || die "NMB_QEMU_IPERF_PORT must be a port"
+[ -z "$IPERF_PORT" ] || [ "$dsteps" -eq 1 ] || die "NMB_QEMU_IPERF_PORT needs --daemon-steps"
 [ -z "$ipk" ] || { [ -f "$bin" ] && [ -f "$init" ]; } || die "--ipk needs --bin and --init (the files the guest must end up with)"
 [ "$ram" -le "$DEVICE_RAM" ] || printf 'qemu-system: warning: %s MiB is more than the device has (%s MiB)\n' "$ram" "$DEVICE_RAM" >&2
 own_work=0
@@ -411,7 +419,9 @@ if [ "$dsteps" -eq 1 ]; then
 	truncate -s $(((gs_size + SECTOR - 1) / SECTOR * SECTOR)) -- "$work/gs.img"
 	drive+=(-drive "file=$work/gs.img,format=raw,if=ide,index=1,media=disk,snapshot=on")
 fi
-"$QEMU" -M malta -cpu 24Kc -m "$ram" -nographic -no-reboot -nic none "${drive[@]}" \
+nic=(-nic none)
+[ -z "$IPERF_PORT" ] || nic=(-nic "user,model=pcnet,restrict=on,guestfwd=tcp:10.0.2.100:$IPERF_PORT-cmd:nc 127.0.0.1 $IPERF_PORT")
+"$QEMU" -M malta -cpu 24Kc -m "$ram" -nographic -no-reboot "${nic[@]}" "${drive[@]}" \
 	-kernel "$image" -append 'console=ttyS0' <"$fifo" >"$log" 2>&1 &
 pid=$!
 exec 8>"$fifo"

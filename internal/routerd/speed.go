@@ -1,9 +1,13 @@
 package routerd
 
 import (
+	"time"
+
 	"nmb/internal/config/schema"
 	"nmb/internal/config/speedconf"
 	"nmb/internal/ipc"
+	"nmb/internal/speed"
+	"nmb/internal/speed/runner"
 	"nmb/internal/speedstore"
 	"nmb/internal/statefile"
 	"nmb/internal/status"
@@ -33,6 +37,20 @@ type SpeedDeps struct {
 	// F4): the filter cannot keep bind, listen and accept4 to unix sockets, so the record shows
 	// any such socket. nil: not looked at.
 	Listening func() (int, error)
+	// Run wires the speed-test runner (package M-04a); a nil Engine: no test runs.
+	Run RunDeps
+}
+
+// RunDeps are the runner's parts the profile gives (brief M-04a R1, D5, D19): the engine, its
+// record version, the unbound dialer, the link facts and the name resolver (nil: IP literals
+// only). FirstDelay 0 is the runner's own (2 min).
+type RunDeps struct {
+	Engine        speed.Engine
+	EngineVersion string
+	Dial          speed.DialFunc
+	Links         runner.Links
+	Resolve       runner.ResolveFunc
+	FirstDelay    time.Duration
 }
 
 // speedPart is the daemon's share of it.
@@ -44,6 +62,8 @@ type speedPart struct {
 	// listening is the last count of listening sockets; listenKnown whether it was read.
 	listening   int64
 	listenKnown bool
+	// run is the speed-test runner (speedrun.go); nil: none.
+	run *runner.Runner
 }
 
 // startSpeed reads the settings and opens the store on the run folder; a failure is one line and
@@ -58,13 +78,14 @@ func (dm *daemon) startSpeed(d SpeedDeps) {
 	}
 	conf := dm.speed
 	st, err := speedstore.Open(speedstore.Options{Clock: dm.clock, Stick: d.Stick, StickRule: d.StickRule,
-		Period: func() speedstore.Period { return periodOf(conf) }})
+		Period: func() speedstore.Period { return periodOf(conf) }, Synced: dm.synced})
 	if err != nil {
 		dm.speed.failed = true
 		dm.log.emit(record{level: levelWarn, event: "speed_store_failed", msg: "speed result store not opened"})
 		return
 	}
 	dm.speed.store = st
+	dm.startRunner(d)
 }
 
 // countListening reads the count of listening sockets (at start and every minute).
@@ -91,11 +112,12 @@ func (dm *daemon) speedVerbs() []ipc.Verb {
 	}
 	v := dm.speed.store.Verb(ipc.Callers{Components: []string{RootComponent}})
 	v.Handle = dm.status.guarded(v.Handle)
-	return []ipc.Verb{v}
+	return append([]ipc.Verb{v}, dm.runnerVerbs()...)
 }
 
 // speedTick looks for the stick every stickCheckTicks ticks.
 func (dm *daemon) speedTick() {
+	dm.runnerLog()
 	if dm.ticks%stickCheckTicks != 0 {
 		return
 	}
@@ -107,6 +129,7 @@ func (dm *daemon) speedTick() {
 
 // stopSpeed closes the store at the stop.
 func (dm *daemon) stopSpeed() {
+	dm.stopRunner()
 	if dm.speed.store != nil {
 		dm.speed.store.Close()
 	}
@@ -134,6 +157,14 @@ func (dm *daemon) speedDetails() []status.Member {
 		add("results_lost_at_restart", f.ResultsLostAtRestart)
 		add("results_bad_lines", f.BadLines)
 		add("speed_store_errors", int64(len(f.Errors)))
+		// whether the usage windows were counted whole (M-04a round 2, B1): a cap fails closed
+		// (data_count_failed) while the period is not known
+		_, tr := st.UsageView()
+		add("usage_period_known", tr.PeriodKnown)
+		add("usage_day_known", tr.DayKnown)
+		if tr.Reason != "" {
+			add("usage_unknown_reason", tr.Reason)
+		}
 	}
-	return m
+	return append(m, dm.runnerDetails()...)
 }

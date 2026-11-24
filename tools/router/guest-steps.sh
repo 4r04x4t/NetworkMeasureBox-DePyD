@@ -435,6 +435,37 @@ statushour)
 		i=$((i + 1))
 	done
 	;;
+speedtest)
+	# M-04a (brief M-04a R4, R7): a person's iPerf3 test through the running daemon against
+	# $2:$3. With the PC's NIC (NMB_QEMU_IPERF_PORT of qemu-system.sh) the guest gets 10.0.2.15
+	# on br-lan and a default route, and $2 is the PC's forward; without it there is no route and
+	# the row is stored as skipped. The settings are this step's only, and removed after it.
+	if [ -n "${4:-}" ]; then
+		# what each command answered is a row (a guest without the address or route says why)
+		row speed_addr "$(ip addr add 10.0.2.15/24 dev br-lan 2>&1 || ifconfig br-lan:1 10.0.2.15 netmask 255.255.255.0 up 2>&1 || :)"
+		row speed_gw "$(ip route add default via 10.0.2.2 dev br-lan 2>&1 || route add default gw 10.0.2.2 br-lan 2>&1 || :)"
+		row speed_routes "$(tr '\n' ';' </proc/net/route)"
+	fi
+	row speed_route "$(awk 'NR > 1 && $2 == "00000000" { print $1; exit }' /proc/net/route)"
+	mkdir -p /etc/nmb
+	conf=/etc/nmb/nmb.conf
+	had=0
+	if [ -e "$conf" ]; then had=1; cp -p "$conf" /tmp/nmb-gs.conf; fi
+	# download only: the PC's forward (slirp, then nc) queues an upload, so the server's receiving
+	# time is many times the client's window and the engine refuses the upload as impossible
+	# (check_failed server_time_outside_window, seen in guest run 2 of M-04a)
+	printf '[iperf]\ntarget_host = %s\ntarget_port = %s\nduration = 3\nparallel = 2\nauto_direction = download\n' "${2:-}" "${3:-}" >"$conf"
+	chmod 0644 "$conf"
+	rc=0
+	"$EXE" --speedtest >"$OUT" 2>&1 || rc=$?
+	sed 's/^/NMB-T /' "$OUT"
+	row speed_rc "$rc"
+	rc=0
+	"$EXE" --results >"$OUT" 2>&1 || rc=$?
+	sed 's/^/NMB-R /' "$OUT"
+	row results_rc "$rc"
+	if [ "$had" -eq 1 ]; then mv /tmp/nmb-gs.conf "$conf"; else rm -f "$conf"; fi
+	;;
 *)
 	echo "guest-steps: unknown step $1" >&2
 	exit 2

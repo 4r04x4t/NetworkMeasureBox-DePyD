@@ -105,11 +105,26 @@ trace_status() {
 	local out mode want
 	# SPD-1 round 2 (F8): the speed foundation too, on a folder of the run (settings, a stick whose
 	# ring rotates, usage), and the results client after the status client.
+	# M-04a (brief M-04a R15): and a person's iPerf3 test through the daemon's runner against a
+	# local iperf3 3.16 server (the gate PC's, as M-09a's interop test), download and upload, so
+	# that the engine's calls (getrusage, TCP_INFO) are in the trace.
+	local port spid rc=0
+	command -v iperf3 >/dev/null || { echo 'router:seccomp-trace needs iperf3 (the partner of the traced speed test)'; return 1; }
+	port=$((20000 + $$ % 30000))
+	# two tests one after the other: "both" is a download test, then an upload test
+	{ iperf3 -s -1 -B 127.0.0.1 -p "$port" --idle-timeout 120 && iperf3 -s -1 -B 127.0.0.1 -p "$port" --idle-timeout 60; } >/dev/null 2>&1 &
+	spid=$!
 	mkdir -m 0700 -- "$2/speed" "$2/speed/conf" "$2/speed/mnt" "$2/speed/mnt/nmb-data" "$2/speed/mnt/nmb-data/nmb"
-	printf '[data_cap]\nperiod = day\n' >"$2/speed/conf/nmb.conf"
+	printf '[data_cap]\nperiod = day\n[iperf]\ntarget_host = 127.0.0.1\ntarget_port = %s\nduration = 3\nparallel = 2\nauto_direction = both\n' "$port" >"$2/speed/conf/nmb.conf"
 	chmod 0600 -- "$2/speed/conf/nmb.conf"
-	out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon3.log" "$1" --run-root "$2" --uid "$(id -u)" --status --speed "$2/speed")
+	out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon3.log" "$1" --run-root "$2" --uid "$(id -u)" --status --speed "$2/speed") || rc=$?
+	pkill -P "$spid" 2>/dev/null || true
+	kill "$spid" 2>/dev/null || true
+	wait "$spid" 2>/dev/null || true
+	[ "$rc" -eq 0 ] || { printf 'daemonprobe --status --speed exited %s:\n%s\n' "$rc" "$out"; return 1; }
 	grep -qxF -- 'daemonprobe: results exit 0 rows 30' <<<"$out" || { printf 'daemonprobe --status --speed: the results client did not get the rows:\n%s\n' "$out"; return 1; }
+	grep -qxF -- 'daemonprobe: speedtest exit 0 rows 1' <<<"$out" || { printf 'daemonprobe --status --speed: the speed test did not end ok:\n%s\n' "$out"; return 1; }
+	grep -q 'getrusage' -- "$OUT/seccomp-trace-daemon3.log" || { echo 'the traced speed test made no getrusage'; return 1; }
 	for want in '"event":"status_listen_ok"' '"event":"component_stop"' '"known":true,"record":{"format":"nmb-status/1","component":"nmbd","state":"ok"'; do
 		grep -qF -- "$want" <<<"$out" || { printf 'daemonprobe --status: no %s in:\n%s\n' "$want" "$out"; return 1; }
 	done

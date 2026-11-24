@@ -41,7 +41,7 @@ func noStatus(_ bool, _, stderr io.Writer) int {
 
 func call(args ...string) (code int, stdout, stderr string) {
 	var out, errOut bytes.Buffer
-	code = run(args, &out, &errOut, fakeInfo, noDaemon, noStatus, noResults)
+	code = run(args, &out, &errOut, fakeInfo, noDaemon, noStatus, noResults, noSpeed)
 	return code, out.String(), errOut.String()
 }
 
@@ -72,7 +72,7 @@ func TestDaemonOptionAloneOnTheLine(t *testing.T) {
 	for _, c := range cases {
 		calls := 0
 		var out, errOut bytes.Buffer
-		code := run(c.args, &out, &errOut, fakeInfo, func(_, _ io.Writer) int { calls++; return daemonCode }, noStatus, noResults)
+		code := run(c.args, &out, &errOut, fakeInfo, func(_, _ io.Writer) int { calls++; return daemonCode }, noStatus, noResults, noSpeed)
 		if calls != c.wantCalls || code != c.wantCode {
 			t.Errorf("%q: daemon entered %d times, exit %d; want %d, %d", c.args, calls, code, c.wantCalls, c.wantCode)
 		}
@@ -126,7 +126,7 @@ func TestStatusOptionOnTheLine(t *testing.T) {
 		var out, errOut bytes.Buffer
 		status := func(asJSON bool, _, _ io.Writer) int { calls++; gotJSON = asJSON; return statusCode }
 		daemon := func(_, _ io.Writer) int { t.Errorf("%q: the daemon was entered", c.args); return 0 }
-		code := run(c.args, &out, &errOut, fakeInfo, daemon, status, noResults)
+		code := run(c.args, &out, &errOut, fakeInfo, daemon, status, noResults, noSpeed)
 		if calls != c.wantCalls || gotJSON != c.wantJSON || code != c.wantCode {
 			t.Errorf("%q: status entered %d times (json %v), exit %d; want %d (json %v), %d", c.args, calls, gotJSON, code, c.wantCalls, c.wantJSON, c.wantCode)
 		}
@@ -176,7 +176,7 @@ func TestVersionLines(t *testing.T) {
 
 func TestVersionWithoutBuildInfoFails(t *testing.T) {
 	var out, errOut bytes.Buffer
-	code := run([]string{"--version"}, &out, &errOut, func() (*debug.BuildInfo, bool) { return nil, false }, noDaemon, noStatus, noResults)
+	code := run([]string{"--version"}, &out, &errOut, func() (*debug.BuildInfo, bool) { return nil, false }, noDaemon, noStatus, noResults, noSpeed)
 	if code != 1 || out.Len() != 0 || !strings.Contains(errOut.String(), "no build information") {
 		t.Errorf("code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
@@ -204,7 +204,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed")
 
 func TestOutputErrorExit1(t *testing.T) {
 	var errOut bytes.Buffer
-	if code := run([]string{"--help"}, failingWriter{}, &errOut, fakeInfo, noDaemon, noStatus, noResults); code != 1 {
+	if code := run([]string{"--help"}, failingWriter{}, &errOut, fakeInfo, noDaemon, noStatus, noResults, noSpeed); code != 1 {
 		t.Errorf("code %d, want 1 (stderr %q)", code, errOut.String())
 	}
 }
@@ -254,4 +254,38 @@ func FuzzRun(f *testing.F) {
 			t.Fatalf("%q: exit %d", args, code)
 		}
 	})
+}
+
+// noSpeed stands for a build without the speed test commands.
+func noSpeed(_ bool, _, stderr io.Writer) int {
+	_, _ = io.WriteString(stderr, "no speed test\n")
+	return exitUsage
+}
+
+// M04A-R4, R6: --speedtest and --speedtest-cancel stand alone and reach the profile's client with
+// the right mode; with any other option they are a usage error and reach nothing.
+func TestSpeedTestOptionsOnTheLine(t *testing.T) {
+	cases := []struct {
+		args     []string
+		calls    int
+		cancel   bool
+		wantCode int
+	}{
+		{[]string{"--speedtest"}, 1, false, 7},
+		{[]string{"--speedtest-cancel"}, 1, true, 7},
+		{[]string{"--speedtest", "--speedtest-cancel"}, 0, false, exitUsage},
+		{[]string{"--speedtest", "--status"}, 0, false, exitUsage},
+		{[]string{"--results", "--speedtest"}, 0, false, exitUsage},
+		{[]string{"--speedtest-cancel", "--json"}, 0, false, exitUsage},
+		{[]string{"--speedtest", "x"}, 0, false, exitUsage},
+	}
+	for _, c := range cases {
+		calls, cancel := 0, false
+		var out, errOut bytes.Buffer
+		speed := func(cn bool, _, _ io.Writer) int { calls++; cancel = cn; return 7 }
+		code := run(c.args, &out, &errOut, fakeInfo, noDaemon, noStatus, noResults, speed)
+		if calls != c.calls || code != c.wantCode || cancel != c.cancel {
+			t.Errorf("%q: %d calls (cancel %v), exit %d", c.args, calls, cancel, code)
+		}
+	}
 }
