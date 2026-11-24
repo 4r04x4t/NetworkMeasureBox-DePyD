@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"nmb/internal/config/speedconf"
+	"nmb/internal/ipc"
 	"nmb/internal/speed"
 	"nmb/internal/speed/budget"
 )
@@ -164,3 +165,18 @@ func TestCapNoteKey(t *testing.T) {
 }
 
 func originOf(i int) budget.Origin { return budget.Origin(i) }
+
+// Round 2 M3: the three verbs carry their own answer limit, the same for server and client.
+func TestVerbAnswerTimeouts(t *testing.T) {
+	f := newFixture(t)
+	for _, v := range f.r.Verbs(ipc.Callers{Components: []string{"priv"}}) {
+		if v.Spec.AnswerTimeout != 15*time.Second {
+			t.Errorf("%s: %v", v.Spec.Name, v.Spec.AnswerTimeout)
+		}
+	}
+	for _, s := range Specs(ipc.Callers{}) {
+		if s.AnswerTimeout != AnswerTimeout {
+			t.Errorf("%s: %v", s.Name, s.AnswerTimeout)
+		}
+	}
+}

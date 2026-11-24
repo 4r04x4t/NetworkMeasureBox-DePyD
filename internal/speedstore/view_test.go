@@ -83,11 +83,12 @@ func TestPartialRowKeepsItsValue(t *testing.T) {
 // then on and are not known until the stick is back.
 func TestUsageViewStickDetach(t *testing.T) {
 	st := newStick(t, true)
-	clk := fakeClock(at())
+	clk := fakeClock(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) // opened as the period begins
 	s := openStore(t, st, clk)
 	if _, tr := s.UsageView(); !tr.PeriodKnown || !tr.DayKnown {
 		t.Fatalf("on the stick: %+v", tr)
 	}
+	clk.Advance(10 * time.Hour)
 	st.mounted = false
 	s.Check()
 	if _, tr := s.UsageView(); tr.PeriodKnown || tr.DayKnown || tr.Reason != UntrustedSinceStart {
