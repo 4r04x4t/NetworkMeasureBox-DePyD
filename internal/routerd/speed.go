@@ -78,7 +78,7 @@ func (dm *daemon) startSpeed(d SpeedDeps) {
 	}
 	conf := dm.speed
 	st, err := speedstore.Open(speedstore.Options{Clock: dm.clock, Stick: d.Stick, StickRule: d.StickRule,
-		Period: func() speedstore.Period { return periodOf(conf) }})
+		Period: func() speedstore.Period { return periodOf(conf) }, Synced: dm.synced})
 	if err != nil {
 		dm.speed.failed = true
 		dm.log.emit(record{level: levelWarn, event: "speed_store_failed", msg: "speed result store not opened"})

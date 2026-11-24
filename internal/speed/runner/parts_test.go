@@ -133,10 +133,14 @@ func TestSysLinksFacts(t *testing.T) {
 	link("eth1", "", "DEVTYPE=usb_interface\nDRIVER=cdc_ether\n", "0bda")
 	link("eth2", "", "DEVTYPE=usb_interface\nDRIVER=cdc_ether\n", "12d1")
 	link("eth3", "", "DEVTYPE=usb_interface\nDRIVER=r8152\n", "0bda")
-	link("ppp0", "", "", "")
-	link("3g-wan", "", "", "")
-	link("pppoe-wan", "", "", "")
-	write(filepath.Join(net, "pppoe-wan", "type"), "512\n")
+	// PPP units as the kernel shows them (round 3 M2): DEVTYPE=ppp, type 512, no device link,
+	// whether over Ethernet, ATM or a modem's tty
+	for _, n := range []string{"ppp0", "3g-wan", "pppoe-wan", "pppoa-wan", "ppp-wan", "ppp7"} {
+		link(n, "DEVTYPE=ppp\n", "", "")
+		write(filepath.Join(net, n, "type"), "512\n")
+	}
+	link("tun0", "", "", "") // a PPP unit under another name (type 512): metered
+	write(filepath.Join(net, "tun0", "type"), "512\n")
 	link("br-lan", "DEVTYPE=bridge\n", "", "")
 	write(filepath.Join(net, "br-lan", "type"), "1\n")
 	l := SysLinks{Src: netx.Sources{ClassNet: net}}
@@ -145,7 +149,9 @@ func TestSysLinksFacts(t *testing.T) {
 		"wwan0": {Class: budget.ClassUSB, Metered: true}, "usb0": {Class: budget.ClassUSB, Metered: true},
 		"eth1": {Class: budget.ClassWired}, "eth2": {Class: budget.ClassUSB, Metered: true}, "eth3": {Class: budget.ClassWired},
 		"ppp0": {Class: budget.ClassWired, Metered: true}, "3g-wan": {Class: budget.ClassUSB, Metered: true},
-		"pppoe-wan": {Class: budget.ClassWired, Metered: true}, "br-lan": {Class: budget.ClassWired},
+		"pppoe-wan": {Class: budget.ClassWired}, "pppoa-wan": {Class: budget.ClassWired},
+		"ppp-wan": {Class: budget.ClassWired, Metered: true}, "ppp7": {Class: budget.ClassWired, Metered: true},
+		"tun0": {Class: budget.ClassWired, Metered: true}, "br-lan": {Class: budget.ClassWired},
 	} {
 		if got, err := l.Facts(name); err != nil || got != want {
 			t.Errorf("%s: %+v %v, want %+v", name, got, err, want)

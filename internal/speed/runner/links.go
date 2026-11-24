@@ -113,9 +113,16 @@ func deviceFacts(dir string, dev map[string]string) budget.Facts {
 	return budget.Facts{Class: budget.ClassWired}
 }
 
-// deviceless classes a link without a device: a PPP or mobile link is metered.
+// deviceless classes a link without a device. Every PPP unit is a virtual device in sysfs
+// (/sys/devices/virtual/net, DEVTYPE=ppp, type 512, no device link, nothing that names a tty or
+// an Ethernet parent), so the name netifd gives it is the signal (round 3 M2): pppoe-<if> and
+// pppoa-<if> are a DSL or fibre line, wired and not metered (M-05 3.1.2); 3g-<if> (comgt over a
+// modem's tty) and wwan* are mobile; any other PPP unit (ppp-<if> of proto ppp, a pppd's pppN)
+// may be a serial or USB modem and stays metered, so the owner decides.
 func deviceless(link, dir string) budget.Facts {
 	switch {
+	case strings.HasPrefix(link, "pppoe-"), strings.HasPrefix(link, "pppoa-"):
+		return budget.Facts{Class: budget.ClassWired}
 	case strings.HasPrefix(link, "3g-"), strings.HasPrefix(link, "wwan"):
 		return budget.Facts{Class: budget.ClassUSB, Metered: true}
 	case strings.HasPrefix(link, "ppp"):
