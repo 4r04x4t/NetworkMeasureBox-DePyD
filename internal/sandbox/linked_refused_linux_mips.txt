@@ -34,3 +34,10 @@ ftruncate64	syscall.Ftruncate	SPD-1: statefile's Appender takes back a line the 
 stat64	syscall.Stat	SPD-1: os.Stat, linked by jailprobe through internal/netx (net's resolver: its mtime checks of resolv.conf, hosts and nsswitch.conf, src/net/dnsclient_unix.go, parse.go, nss.go); on EPERM each goes on as if the file changed and reads it again (open and fstat64, allowed). nmbd does not link it yet
 fstatat64	internal/syscall/unix.Fstatat	os.Root's Stat and Lstat and internal/poll.(*FD).Fstatat behind them; no os.Root is opened (see fchownat)
 readlinkat	internal/syscall/unix.Readlinkat	os.Root's Readlink and the link-following of its path walk; no os.Root is opened (see fchownat)
+# M-04a: a false positive of the scan in the shipped daemonprobe (test helper, tags router,nmbprobe).
+# addData finds 0x000287a4, the address of linux.Syscall6 in that build, twice in .go.type (0x451038,
+# 0x488eb8), which it scans with the data sections. go build -ldflags=-dumpdep of daemonprobe shows no
+# function value linux.Syscall6·f and no data reference to it. The file has no column for the program,
+# so the line below holds for every scanned program; nmbd and jailprobe do not show the site. M-01 met
+# the same site (its O8). When the layout moves the word, "seccompgen linked" asks to delete the line.
+?	internal/runtime/syscall/linux.Syscall6	not a call: a word equal to its address in daemonprobe's .go.type, read as a function value by the scan; -dumpdep shows no function value of it (see the comment above)
