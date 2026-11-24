@@ -1154,3 +1154,17 @@ Waiting: the rest of M, N, R, S, U, P.
   - Guests 13-16 all fully green.
   - The seccomp-trace flakes are explained by the glued-line fix 75abef2.
 - Independent check started: stop path, the postinst writing passwd/group/shadow, the step rules, qemufwd.
+
+### 2026-11-24 DIAG-1 check: FAIL (1 blocker, 2 majors, 6 minors); round 2 sent
+- F1 BLOCKER: busybox awk exits 0 on failed writes, so on a full filesystem the postinst renamed an EMPTY /etc/passwd or /etc/group into place with rc 0 (root lockout). Rule now: replace only after proving the new file complete (line count, root line, other lines identical); otherwise keep the original, rc 1.
+- F2 MAJOR: the shadow temp was 0644 during the run. Fix: umask 077, a trap cleanup.
+- F3 MAJOR: the stopping record waits on the speed store lock (held across stick writes), so the stop can exceed its budget. Fix: lock-free facts for the record.
+- Minors F4-F9: two missing tests, symlink and mode handling, missing files as errors, CRLF, gid 372 clash.
+- Held:
+  - marker-first order (plants caught);
+  - the stock locks correct (shown by a held-window race);
+  - the original race fixed;
+  - hostile /etc cases (2,000 members, 200 kB lines) correct;
+  - qemufwd has no listener;
+  - own_kb hides no anon leak; retries don't hide a dead daemon.
+- NOTE: the postinst bug class was caught before any device run. It never reached the TP-Link (RAM-only tests used manual passwd lines).
