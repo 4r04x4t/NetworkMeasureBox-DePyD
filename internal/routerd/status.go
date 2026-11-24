@@ -259,24 +259,15 @@ func (dm *daemon) details() []status.Member {
 }
 
 // closeServer closes the status server at the stop: every connection is closed and the
-// server's goroutines end. It is waited for for serverCloseBound at most, on a goroutine of
-// its own, so that nothing a client does can hold the stop.
-func (dm *daemon) closeServer() {
+// server's goroutines end. It is waited for for d at most (serverCloseBound or what is left of
+// the stop), on a goroutine of its own, so that nothing a client does can hold the stop.
+func (dm *daemon) closeServer(d time.Duration) {
 	srv := dm.status.srv
 	if srv == nil {
 		return
 	}
 	dm.status.srv = nil
-	done := make(chan struct{})
-	spawn(func() {
-		defer close(done)
-		_ = srv.Close()
-	}, func() {})
-	timer := dm.clock.NewTimer(serverCloseBound)
-	defer timer.Stop()
-	select {
-	case <-done:
-	case <-timer.C():
+	if !dm.bounded(func() { _ = srv.Close() }, d) {
 		dm.status.closeTimeout = true
 	}
 }

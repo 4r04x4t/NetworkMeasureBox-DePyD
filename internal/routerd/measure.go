@@ -59,6 +59,13 @@ const (
 	measureStopBound = 300 * time.Millisecond
 )
 
+// Codes of the stop line's stop_cut: the first part of the stop that its share did not let end.
+const (
+	cutProbe      = "probe"
+	cutRecorder   = "recorder"
+	cutSpeedStore = "speed_store"
+)
+
 // measure is the running probe.
 type measure struct {
 	eng     *engine.Engine
@@ -141,21 +148,31 @@ func (dm *daemon) measureBroken() <-chan struct{} {
 // stopMeasure ends the engine, which resolves its requests in flight and emits the minute that
 // is over (the minute still open is not written: it would show a short count), waited for
 // engineStopBound at most; then the recorder writes what it holds, measureStopBound at most.
-func (dm *daemon) stopMeasure() {
+// Neither wait goes past until (package DIAG-1: the run marker is written before, and the stop
+// keeps inside StopBound); a part cut short is noted for the stop line.
+func (dm *daemon) stopMeasure(until clock.Mono) {
 	ms := dm.measure
 	if ms == nil {
 		return
 	}
 	ms.cancel()
-	if !dm.waitFor(ms.engDone, engineStopBound) {
+	if !dm.waitFor(ms.engDone, dm.left(until, engineStopBound)) {
+		dm.cutShort(cutProbe)
 		return // the engine may still emit: the channel stays open
 	}
 	close(ms.results)
-	dm.waitFor(ms.recDone, measureStopBound)
+	if !dm.waitFor(ms.recDone, dm.left(until, measureStopBound)) {
+		dm.cutShort(cutRecorder)
+	}
 }
 
 // waitFor waits for done on the daemon's clock, at most d.
 func (dm *daemon) waitFor(done <-chan struct{}, d time.Duration) bool {
+	select {
+	case <-done: // already over: a share of zero still sees it
+		return true
+	default:
+	}
 	timer := dm.clock.NewTimer(d)
 	defer timer.Stop()
 	select {

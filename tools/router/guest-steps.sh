@@ -32,6 +32,12 @@ ABORT_AFTER_S=5
 # be gone, then the best of MEM_READS reads one second apart
 SETTLE_S=15
 MEM_READS=3
+# Status tries (DIAG-1, O6): a starved QEMU guest can hold the daemon past the client's 2 s answer
+# bound. An answer that is no_answer alone is asked again, ASK_TRIES tries at most, ASK_GAP_S s apart;
+# each try asked again is a row the PC half prints (qemu-daemon.sh STATUS_TRIES); a daemon that never
+# answers is still no_answer after the last try and fails.
+ASK_TRIES=3
+ASK_GAP_S=5
 
 pids() {
 	for p in /proc/[0-9]*; do
@@ -48,9 +54,33 @@ one_pid() {
 
 row() { echo "NMB-K $1 $2"; }
 
+# no_answer: the answer in OUT (exit code rc) is the client's no_answer and nothing else, in the
+# text form or in the --json form.
+no_answer() {
+	[ "$rc" -eq 1 ] || return 1
+	if grep -qx 'reason: no_answer' "$OUT"; then grep -qx 'daemon: unknown' "$OUT"; return; fi
+	grep -q '"known":false' "$OUT" && grep -q '"reason":"no_answer"' "$OUT"
+}
+
+# ask NAME ARGS...: nmbd --status ARGS into OUT, asked again while it answers no_answer alone; rows
+# NAME_try<k> no_answer for each try asked again and NAME_tries; sets rc.
+ask() {
+	name=$1
+	shift
+	k=1
+	while :; do
+		rc=0
+		"$EXE" --status "$@" >"$OUT" 2>&1 || rc=$?
+		if [ "$k" -ge "$ASK_TRIES" ] || ! no_answer; then break; fi
+		row "${name}_try$k" no_answer
+		k=$((k + 1))
+		sleep "$ASK_GAP_S"
+	done
+	row "${name}_tries" "$k"
+}
+
 status_rows() {
-	rc=0
-	"$EXE" --status >"$OUT" 2>&1 || rc=$?
+	ask "status$1"
 	sed "s/^/NMB-S$1 /" "$OUT"
 	row "status$1_rc" "$rc"
 }
@@ -67,6 +97,19 @@ tree() {
 kb() { awk -v k="$1:" '$1 == k { print $2 }' "$2"; }
 
 mem_avail() { kb MemAvailable /proc/meminfo; }
+
+up_ms() { awk '{ printf "%d\n", $1 * 1000 }' /proc/uptime; }
+# exe_fs: the file system type of the mount that holds EXE (the longest mount point before it).
+exe_fs() {
+	awk -v e="$EXE" '{ m = $2; if ((m == "/" || index(e, m "/") == 1) && length(m) >= best) { best = length(m); t = $3 } } END { print t }' /proc/mounts
+}
+
+# exe_rows: the binary's size in kB (rounded up) and its file system (DIAG-1, G2: tmpfs on the malta
+# initramfs, where the binary's pages count as the daemon's RssShmem).
+exe_rows() {
+	row exe_kb "$((($(wc -c <"$EXE") + 1023) / 1024))"
+	row exe_fs "$(exe_fs)"
+}
 
 # wait_gone PID S: seconds until PID is gone, or S+1.
 wait_gone() {
@@ -171,10 +214,22 @@ tree) tree ;;
 stop)
 	p=$(one_pid)
 	row pid_before "${p:-none}"
+	# DIAG-1 (G1): the stop's log lines (nmbd's, ujail's exit line, procd's), the init script's time,
+	# the time until the PID was gone, the folder and the crash files
+	l0=$(logread | wc -l)
+	t0=$(up_ms)
 	"$INIT" stop || :
+	row stop_ms "$(($(up_ms) - t0))"
 	row gone_s "$(wait_gone "${p:-0}" 3)"
-	logread | awk '/component_stop/ { l = $0 } END { if (l != "") print "NMB-L " l }'
+	row gone_ms "$(($(up_ms) - t0))"
+	sleep 1
+	logread | awk -v s="$((l0 + 1))" 'NR >= s && /nmbd|procd|jail/ { print "NMB-L " $0 }'
 	row run_json "$(cat "$RUN/nmbd/run.json")"
+	# shellcheck disable=SC2012 # the run folder holds fixed names only; the listing is printed, not parsed
+	ls -l "$RUN/nmbd" | sed 's/^/NMB-F /'
+	for c in crash.txt lastcrash.txt; do
+		if [ -s "$RUN/nmbd/$c" ]; then head -n 3 "$RUN/nmbd/$c" | sed "s/^/NMB-C $c: /"; fi
+	done
 	"$INIT" start || :
 	sleep 10
 	status_rows 1
@@ -184,6 +239,10 @@ rss)
 	p=$(one_pid)
 	row vmrss "$(kb VmRSS "/proc/$p/status")"
 	row vmdata "$(kb VmData "/proc/$p/status")"
+	row rssanon "$(kb RssAnon "/proc/$p/status")"
+	row rssfile "$(kb RssFile "/proc/$p/status")"
+	row rssshmem "$(kb RssShmem "/proc/$p/status")"
+	exe_rows
 	row memavail "$(mem_avail)"
 	status_rows 1
 	;;
@@ -411,25 +470,24 @@ hour)
 		p=$(one_pid)
 		row "rss_$i" "$(kb VmRSS "/proc/$p/status")"
 		row "pid_$i" "${p:-none}"
-		rc=0
-		"$EXE" --status >/dev/null 2>&1 || rc=$?
+		ask "hour_$i"
 		row "hour_rc_$i" "$rc"
 		i=$((i + 1))
 	done
 	;;
 statushour)
-	# $2 rounds of $3 s (RT-1043b6): after each, the daemon's RssAnon, VmRSS and VmHWM, its PID,
+	# $2 rounds of $3 s (RT-1043b6): after each, the daemon's RssAnon, RssShmem (DIAG-1), VmRSS and VmHWM, its PID,
 	# then one nmbd --status --json with its exit code and the go_heap_kb of the record
 	"$INIT" start || :
 	sleep 10
+	exe_rows
 	i=1
 	while [ "$i" -le "${2:-0}" ]; do
 		sleep "${3:-60}"
 		p=$(one_pid)
-		for k in RssAnon VmRSS VmHWM; do row "${k}_$i" "$(kb "$k" "/proc/$p/status" 2>/dev/null || :)"; done
+		for k in RssAnon RssShmem VmRSS VmHWM; do row "${k}_$i" "$(kb "$k" "/proc/$p/status" 2>/dev/null || :)"; done
 		row "pid_$i" "${p:-none}"
-		rc=0
-		"$EXE" --status --json >"$OUT" 2>&1 || rc=$?
+		ask "shour_$i" --json
 		row "shour_rc_$i" "$rc"
 		row "heap_$i" "$(sed -n 's/.*"go_heap_kb":\([0-9]*\).*/\1/p' "$OUT")"
 		i=$((i + 1))

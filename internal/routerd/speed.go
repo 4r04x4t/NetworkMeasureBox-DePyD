@@ -1,6 +1,8 @@
 package routerd
 
 import (
+	"time"
+
 	"nmb/internal/config/schema"
 	"nmb/internal/config/speedconf"
 	"nmb/internal/ipc"
@@ -105,10 +107,15 @@ func (dm *daemon) speedTick() {
 	}
 }
 
-// stopSpeed closes the store at the stop.
-func (dm *daemon) stopSpeed() {
-	if dm.speed.store != nil {
-		dm.speed.store.Close()
+// stopSpeed closes the store at the stop, waited for d at most (a write to the stick may hold
+// the store's lock).
+func (dm *daemon) stopSpeed(d time.Duration) {
+	st := dm.speed.store
+	if st == nil {
+		return
+	}
+	if !dm.bounded(st.Close, d) {
+		dm.cutShort(cutSpeedStore)
 	}
 }
 

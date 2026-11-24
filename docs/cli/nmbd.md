@@ -126,9 +126,11 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   A line equal to one written less than 60 seconds ago is not written and not dropped: it is counted, and the
   next written line of that kind carries the count as `repeated`.
 - SIGTERM, SIGINT and SIGQUIT stop it cleanly (exit code 0) within 2 seconds, also while stdout and stderr
-  are blocked and whatever the clients of the control socket do: the status says `stopping`, the run marker is
-  written, the socket's server is closed (waited for for half a second at most), then the stop line is waited
-  for for half a second at most.
+  are blocked and whatever the clients of the control socket do: the run marker is written first, before
+  anything that can wait, and the status says `stopping`; then, inside 1.8 seconds in all, the socket's server is
+  closed (waited for for half a second at most), the speed result store is closed (0.3 s at most), the probe
+  ends (below), and the stop line is waited for (half a second at most, a tenth of a second at least). A part that did not end in its share
+  is named in the stop line as `stop_cut` (`probe`, `recorder`, `speed_store`).
   SIGHUP is logged and ignored. No line on stderr is waited for longer than half a second either, so a
   refused start and a panic end the process within about a second whatever the two pipes do; a line that
   could not be written in that time is lost.
@@ -179,7 +181,9 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   `ping_minute`) and the RFC 3550 jitter (the estimator J += (|D| - J)/16 over the same differences, carried
   from minute to minute, its value at the minute's end). A sample belongs to the minute of its send time. A
   figure that was not measured is left out, never 0. At a stop the requests in flight are resolved
-  (1.5 s at most) and the minute that is over is written; the minute still open is not. A minute without
+  (1.5 s at most, and no longer than the stop's share leaves, about 1.3 s) and the minute that is over is
+  written; the minute still open is not. When the share runs out first, that minute is not written either
+  and the stop line says `stop_cut: probe`. A minute without
   samples (`sent` 0: every due request failed locally, e.g. `EPERM`, or was dropped) is not written either,
   as no minute is without a socket (brief M-01 3.6.2, REQ-CL-0152): it has no line in the minute files and no
   `probe_<n>`, and its gaps are counted in `probe_<n>_why`, `probe_<n>_total` and `probe_not_measured`. The first minute after

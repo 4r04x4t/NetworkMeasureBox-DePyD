@@ -43,6 +43,15 @@ const (
 	TickPeriod = 5 * time.Second
 	// StopBound is the time a stop may take (brief 3.1 point 6); ujail kills after 5 s.
 	StopBound = 2 * time.Second
+	// stopBudget is the share of StopBound the stop's own work may take (package DIAG-1): the
+	// rest is for the return from Run and the exit of the process, which a starved guest slows.
+	stopBudget = StopBound - 200*time.Millisecond
+	// speedCloseBound is how long the stop waits for the speed store to close: its lock may be
+	// held by a write to the stick.
+	speedCloseBound = 300 * time.Millisecond
+	// stopLineFloor is the least the stop line is waited for, even when a starved guest let the
+	// budget run out before it (inside the 200 ms StopBound keeps beyond stopBudget).
+	stopLineFloor = 100 * time.Millisecond
 )
 
 // Codes of the stderr lines of a refused start (brief 3.7).
@@ -137,6 +146,8 @@ type daemon struct {
 	// speed is the speed foundation (speed.go); speedDeps what wires it.
 	speed     speedPart
 	speedDeps SpeedDeps
+	// stopCut is the first part of the stop that did not end within its share ("": none).
+	stopCut string
 }
 
 // Run is the daemon: it returns the exit code when the daemon stopped or could not start. Its
@@ -401,19 +412,25 @@ func (dm *daemon) writeFailed(file string, err error) {
 	dm.log.emit(r)
 }
 
-// stop publishes the state stopping, rewrites the run marker as clean, closes the status
-// server (waited for for serverCloseBound at most), then writes the stop line and waits for it
-// for flushBound at most: the marker is on its place before anything can hold the stop up.
+// stop (brief RT-1043b 3.1 point 6, package DIAG-1): it rewrites the run marker as clean first,
+// before anything that can take time (even the record of the state stopping, whose details read
+// the memory figures and the speed store under its lock), so that a stop cut short by the jail's
+// kill on a starved guest still counts as clean. Then it publishes stopping and does the bounded
+// work, each part inside what is left of stopBudget: the status server and the speed store are
+// closed, the probe resolves its requests in flight and writes its last minute, and the stop line
+// is waited for. flushBound is kept back from the probe's share, so the stop line keeps its room,
+// and it gets stopLineFloor at least.
 func (dm *daemon) stop() int {
-	dm.publish(status.StateStopping)
-	dm.stopMeasure()
+	until := dm.clock.Mono().Add(stopBudget)
 	dm.marker.StoppedTS = dm.clock.Wall().UnixMilli()
 	dm.marker.Stop = stopClean
 	if err := writeJSON(dm.dir, runName, dm.marker, dm.rule); err != nil {
 		dm.writeFailed("run", err)
 	}
-	dm.closeServer()
-	dm.stopSpeed()
+	dm.publish(status.StateStopping)
+	dm.closeServer(dm.left(until, serverCloseBound))
+	dm.stopSpeed(dm.left(until, speedCloseBound))
+	dm.stopMeasure(until.Add(-flushBound))
 	dm.flushNotices()
 	values := []kv{{"uptime_s", int64(dm.clock.Mono().Sub(dm.started) / time.Second)}}
 	if dm.failures > 0 {
@@ -425,6 +442,34 @@ func (dm *daemon) stop() int {
 	if dm.status.closeTimeout {
 		values = append(values, kv{"status_close_timeout", true})
 	}
-	dm.log.close(record{level: levelInfo, event: "component_stop", msg: "daemon stopped", values: values}, flushBound)
+	if dm.stopCut != "" {
+		values = append(values, kv{"stop_cut", dm.stopCut})
+	}
+	dm.log.close(record{level: levelInfo, event: "component_stop", msg: "daemon stopped", values: values},
+		max(dm.left(until, flushBound), stopLineFloor))
 	return ExitOK
+}
+
+// left is d, or what is left until the instant until when that is less (never below zero).
+func (dm *daemon) left(until clock.Mono, d time.Duration) time.Duration {
+	return min(d, max(until.Sub(dm.clock.Mono()), 0))
+}
+
+// cutShort notes the first part of the stop that did not end within its share (a code of the
+// stop line: probe, recorder, speed_store).
+func (dm *daemon) cutShort(part string) {
+	if dm.stopCut == "" {
+		dm.stopCut = part
+	}
+}
+
+// bounded runs fn on a goroutine of its own and waits for it on the daemon's clock, at most d;
+// false when it did not end in time (it then goes on alone until the process exits).
+func (dm *daemon) bounded(fn func(), d time.Duration) bool {
+	done := make(chan struct{})
+	spawn(func() {
+		defer close(done)
+		fn()
+	}, func() {})
+	return dm.waitFor(done, d)
 }

@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- DIAG-1: the router daemon writes its clean-stop marker first when it is stopped, and the rest of the stop keeps inside 2 seconds; on a starved system the jail's kill 5 seconds after the stop signal could come before the marker, so the stop counted as a crash. The QEMU guest checks now judge the daemon's own memory instead of a figure that included the program file, and ask a status call again (at most three times, each retry shown) when a starved guest gave no answer in time.
 - `tools/gate.sh` failed on `main`: shellcheck found unquoted variables and an `A && B || C` test in the register's check scripts. Both scripts are fixed and can now be called from any folder.
 - F-07c: spec tree catch-up: strict meta-schemas for config, files and vectors, kinds.json rows, ipc fixture rule, reference copies of the F-04a/F-04/C-05 briefs; main's spec checks pass again.
 - INT-1: the combined test run of the batch passes: IPv6 parsing refuses a leading-zero embedded IPv4 octet, tests merged after the test bed pass the hermetic check.

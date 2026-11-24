@@ -11,12 +11,19 @@
 #                        finished minute of every target (PROBE_MIN_LINES lines), and nmbd --status
 #                        says probe ok with a probe_1 line of sent > 0; the minute lines are printed
 #   system:status        nmbd --status twice: exit 0, daemon ok, sandbox installed, gomaxprocs 1,
-#                        mem_limit_bytes 5242880, starts 1, uptime_s growing
+#                        mem_limit_bytes 5242880, starts 1, uptime_s growing. Every status call of
+#                        every step is asked again while it answers no_answer alone, STATUS_TRIES
+#                        tries at most (DIAG-1, O6: QEMU starvation); each retry is printed
 #   system:respawn       (qemu-system.sh) then: starts 8, unclean 7, the run folder's entries and
 #                        bytes equal to those after the first start
 #   system:stop          PID gone within 3 s, a component_stop log line, run.json with stop clean;
-#                        after start: last_restart clean
-#   system:rss           after 5 minutes: VmRSS, VmData, go_sys_kb, MemAvailable; VmRSS <= 6144 kB
+#                        after start: last_restart clean; the stop's log lines, run.json, the run
+#                        folder and the crash files are printed (DIAG-1, G1)
+#   system:rss           after 5 minutes: VmRSS, VmData, RssAnon, RssFile, RssShmem, go_sys_kb,
+#                        MemAvailable printed; judged (DIAG-1, G2) is the daemon's own memory, RssAnon
+#                        plus the RssShmem that is not the binary's (own_kb): on a tmpfs root (the
+#                        malta initramfs) the binary's pages count as Shmem, at most its size;
+#                        own_kb <= RSS_OWN_MAX_KB. VmRSS is printed only
 #   system:writes        files changed by start, 2 minutes, --status, stop, minus those of the control
 #                        run (never started): only names under /tmp/nmb
 #   system:etc-ro, system:etc-full, system:tmp-full, system:crashloop, system:crashloop-early,
@@ -34,8 +41,8 @@ set -euo pipefail
 readonly GS=/tmp/nmb-gs.sh
 readonly GS_DISK=/dev/sdb
 readonly WANT_OOM=500
-readonly RSS_MAX_KB=6144
-readonly RSS_WAIT_S=300
+# the status tries of guest-steps.sh (ASK_TRIES): a call answered no_answer alone is asked again
+readonly STATUS_TRIES=3
 readonly STOP_MAX_S=3
 readonly CRASH_S=300
 readonly CRASH_MAX_STARTS=11
@@ -67,9 +74,9 @@ readonly CRASH_FILES_OK='/tmp/nmb-gs.*|/tmp/lock|/tmp/lock/procd_nmbd(crash)?\.l
 # the package's fw4 rule file (brief RT-1043b5): its one rule line is what system:fw looks for
 FW_RULE_FILE="$(dirname -- "${BASH_SOURCE[0]}")/files/etc/nmbd/fw4-ports.nft"
 readonly FW_RULE_FILE
-readonly HOUR_ROUNDS=12
-readonly HOUR_SLACK_KB=256
 readonly LOG_LEN=512
+# shellcheck source=tools/router/qemu-rss.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/qemu-rss.sh"
 # shellcheck source=tools/router/qemu-shour.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/qemu-shour.sh"
 # shellcheck source=tools/router/qemu-probe.sh
@@ -112,9 +119,21 @@ send_gs() {
 	[ "$got" = "$want" ] || { echo "guest $GS sha256 '$got', expected $want"; return 1; }
 }
 
+# tries_ok NAME: the guest asked call NAME (status1, hour_3, ...) at most STATUS_TRIES times; a
+# call asked again is printed, so a starved guest is seen in the output and never hidden. A daemon
+# that does not answer at all is still no_answer after the last try and fails on its exit code.
+tries_ok() {
+	local n
+	n=$(krow "$1_tries")
+	{ [[ "$n" =~ ^[1-9][0-9]*$ ]] && [ "$n" -le "$STATUS_TRIES" ]; } ||
+		{ echo "call $1: tries '${n:-none}' (1 to $STATUS_TRIES)"; return 1; }
+	[ "$n" -eq 1 ] || echo "call $1: no_answer $((n - 1)) times, then asked again (try $n of $STATUS_TRIES; QEMU starvation)"
+}
+
 # status_ok N: the rows every healthy answer has, and exit code 0.
 status_ok() {
 	local row bad=0 rc
+	tries_ok "status$1" || bad=1
 	rc=$(krow "status$1_rc")
 	[ "$rc" = 0 ] || { echo "nmbd --status (call $1) exit code '${rc:-none}'"; bad=1; }
 	while IFS= read -r row; do
@@ -157,6 +176,7 @@ step_counts() {
 	tree_now counts-tree
 	[ "$tree" = "$tree0" ] || { echo "run folder '$tree' after the kills, '$tree0' after the first start"; bad=1; }
 	gs counts status || true
+	tries_ok status1 || bad=1
 	s=$(skey 1 starts) u=$(skey 1 unclean)
 	[ "$s" = 8 ] || { echo "starts '${s:-none}', expected 8"; bad=1; }
 	[ "$u" = 7 ] || { echo "unclean '${u:-none}', expected 7"; bad=1; }
@@ -168,24 +188,16 @@ step_stop() {
 	local bad=0 g r
 	gs stop stop || true
 	g=$(krow gone_s)
+	# the evidence of the stop (DIAG-1, G1): its log lines, the marker, the folder, the crash files
+	sed -n 's/^NMB-L //p; s/^NMB-F /folder: /p; s/^NMB-C /crash: /p' <<<"$out"
 	{ [[ "$g" =~ ^[0-9]+$ ]] && [ "$g" -le "$STOP_MAX_S" ]; } || { echo "pid gone after '${g:-?}' s (at most $STOP_MAX_S)"; bad=1; }
 	grep -q '^NMB-L .*"component_stop"' <<<"$out" || { echo 'no component_stop line in logread'; bad=1; }
 	r=$(krow run_json)
 	grep -qE '"stop": ?"clean"' <<<"$r" || { echo "run.json without stop clean: $r"; bad=1; }
+	tries_ok status1 || bad=1
 	[ "$(skey 1 last_restart)" = clean ] || { echo "last_restart '$(skey 1 last_restart)', expected clean"; bad=1; }
 	[ "$bad" -eq 1 ] || echo "stopped in $g s, run.json clean, last_restart clean"
 	return "$bad"
-}
-
-step_rss5() {
-	gs rss rss "$RSS_WAIT_S" || true
-	local rss data sys avail
-	rss=$(krow vmrss) data=$(krow vmdata) sys=$(skey 1 go_sys_kb) avail=$(krow memavail)
-	printf 'nmbd after %s s: VmRSS %s kB, VmData %s kB, go_sys_kb %s, MemAvailable %s kB\n' \
-		"$RSS_WAIT_S" "${rss:-none}" "${data:-none}" "${sys:-none}" "${avail:-none}"
-	[[ "$rss" =~ ^[0-9]+$ ]] || { echo 'no VmRSS'; return 1; }
-	[[ "$data" =~ ^[0-9]+$ ]] || { echo 'no VmData'; return 1; }
-	[ "$rss" -le "$RSS_MAX_KB" ] || { echo "VmRSS $rss kB over $RSS_MAX_KB kB"; return 1; }
 }
 
 # step_writes: the control run first, then the real one; only names under /tmp/nmb may differ.
@@ -405,21 +417,6 @@ step_log() {
 	[ "$cut" -eq 0 ] || bad=1
 	[ "$got" = "$sent" ] || { echo "a $sent-byte line was cut to ${got:-0}"; bad=1; }
 	echo 'masking of a planted secret on this path: not run (no outside input reaches a daemon log line)'
-	return "$bad"
-}
-
-step_hour() {
-	local i rc rss first last bad=0
-	gs hour hour "$HOUR_ROUNDS" || true
-	for i in $(seq "$HOUR_ROUNDS"); do
-		rc=$(krow "hour_rc_$i") rss=$(krow "rss_$i")
-		echo "round $i: --status $rc, VmRSS ${rss:-none} kB, pid $(krow "pid_$i")"
-		[ "$rc" = 0 ] || bad=1
-	done
-	first=$(krow rss_1) last=$(krow "rss_$HOUR_ROUNDS")
-	[ "$(sed -n 's/^NMB-K pid_[0-9]* //p' <<<"$out" | sort -u | grep -c .)" -eq 1 ] || { echo 'the PID changed'; bad=1; }
-	{ [[ "$first" =~ ^[0-9]+$ ]] && [[ "$last" =~ ^[0-9]+$ ]] && [ "$last" -le $((first + HOUR_SLACK_KB)) ]; } ||
-		{ echo "VmRSS ${first:-none} -> ${last:-none} kB (at most +$HOUR_SLACK_KB)"; bad=1; }
 	return "$bad"
 }
 

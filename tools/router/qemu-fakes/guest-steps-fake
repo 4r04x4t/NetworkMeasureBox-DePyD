@@ -13,14 +13,34 @@
 #   abort-stack abort-noline abort-big abort-head abort-many abort-one abort-file abort-mem
 #   abort-lines (RT-1043b4) abort-busy abort-busy0 (RT-1043b5: nmbd or ujail left at a memory read)
 #   probe-range probe-nofile probe-down probe-nosent (M-01)
+#   DIAG-1: status-tries4 status-notries counts-tries4 stop-tries4 probe-tries4 hour-tries4
+#   shour-tries4 (more status tries than STATUS_TRIES), rss-anon (RssAnon over the bound),
+#   rss-shmem (Shmem beyond the binary's size), rss-flash (the same Shmem with the binary on a
+#   flash file system: not the binary's), rss-nofs, shour-shmem (Shmem rising past the binary),
+#   and those the steps must pass: status-retry-ok (call 1 answered at try 2), counts-retry-ok,
+#   rss-vmrss-ok (VmRSS 6,452 kB of the M-01 guest run, own memory under the bound),
+#   shour-retry-ok
 set -euo pipefail
 mark=$1 step=$2 arg=${3:-}
 f=${FAKE_D:-}
 row() { echo "NMB-K $1 $2"; }
 
+# tries NAME: the tries row of status call NAME (DIAG-1): 1, or what the fault plants. Faults are
+# named PART-tries4 and PART-retry-ok after the step (status, counts, stop, probe, hour, shour).
+tries() {
+	local n=1 part
+	part=${mark#gs-}
+	part=${part%%[0-9]*}
+	part=${part%-}
+	[ "$f" != "$part-retry-ok" ] || { row "$1_try1" no_answer; n=2; }
+	[ "$f" != "$part-tries4" ] || n=4
+	[ "$f" = "$part-notries" ] || row "$1_tries" "$n"
+}
+
 # status N STARTS UNCLEAN UPTIME REASON: one healthy nmbd --status answer.
 status() {
 	local sb=installed rc=0
+	tries "status$1"
 	[ "$f" != status-sandbox ] || sb=unsupported
 	[ "$f" != status-rc ] || rc=1
 	printf 'NMB-S%s %s\n' "$1" 'daemon: ok' "$1" 'age_ms: 812' "$1" 'errors: 0' "$1" "last_restart: $5" \
@@ -70,13 +90,30 @@ status)
 	;;
 stop)
 	row pid_before 1241
+	row stop_ms 4640
 	row gone_s "$([ "$f" = stop-slow ] && echo 4 || echo 0)"
-	[ "$f" = stop-noline ] || echo 'NMB-L Sat Nov 21 10:00:00 2026 daemon.info nmbd[1241]: {"ts":"2026-11-21T10:00:00Z","event":"component_stop"}'
+	row gone_ms 5370
+	[ "$f" = stop-noline ] || echo 'NMB-L Sat Nov 21 10:00:00 2026 daemon.info nmbd[1240]: {"ts":"2026-11-21T10:00:00Z","event":"component_stop"}'
+	echo 'NMB-L Sat Nov 21 10:00:00 2026 daemon.info nmbd[1240]: jail: jail (1241) exited with exit: 0'
+	echo 'NMB-F -rw-------    1 nmb      nmb            118 Nov 21 10:00 run.json'
 	row run_json "$([ "$f" = stop-unclean ] && echo '{"start":"x"}' || echo '{"start":"x","stop":"clean"}')"
 	status 1 9 7 15 "$([ "$f" = stop-reason ] && echo unknown || echo clean)"
 	;;
 rss)
-	if [ "$f" != rss-none ]; then row vmrss "$([ "$f" = rss-high ] && echo 6200 || echo 3900)"; fi
+	# the M-01 guest run's figures (VmRSS 6,452 kB) split as the malta guest splits them: the
+	# binary of 4,545 kB on the initramfs tmpfs is RssShmem (DIAG-1)
+	anon=1500 shm=4400 fs=tmpfs vm=6452
+	case "$f" in
+	rss-high | rss-anon) anon=4700 ;;
+	rss-shmem) shm=9000 ;;
+	rss-flash) fs=squashfs ;;
+	esac
+	if [ "$f" != rss-none ]; then row vmrss "$vm"; fi
+	row rssanon "$anon"
+	row rssfile 4
+	row rssshmem "$shm"
+	row exe_kb 4545
+	[ "$f" = rss-nofs ] || row exe_fs "$fs"
 	row vmdata 7300
 	row memavail 41000
 	status 1 9 7 300 clean
@@ -212,6 +249,8 @@ hour)
 		row "pid_$i" "$p"
 		rc=0
 		[ "$f" != hour-rc ] || [ "$i" -ne 7 ] || rc=1
+		[ "$i" -ne 5 ] || tries "hour_$i"
+		[ "$i" -eq 5 ] || row "hour_${i}_tries" 1
 		row "hour_rc_$i" "$rc"
 	done
 	;;
@@ -221,6 +260,8 @@ statushour)
 	# shour-ramp 14 kB a round from round 41 on (a leak that starts late); shour-saw25-ok is a saw
 	# tooth of 25 rounds, out of step with the windows; shour-leak12-ok a 12 kB leak, below the
 	# step's power (it passes)
+	row exe_kb 4545
+	row exe_fs tmpfs
 	for i in $(seq "$arg"); do
 		anon=$((700 + (i % 20) * 60))
 		[ "$f" != shour-saw25-ok ] || anon=$((700 + (i % 25) * 60))
@@ -229,7 +270,10 @@ statushour)
 		[ "$f" != shour-ramp ] || anon=$((1600 + (i > 40 ? (i - 40) * 14 : 0)))
 		[ "$f" != shour-burst ] || [ "$i" -ne 50 ] || anon=$((anon + 3072))
 		[ "$f" != shour-none ] || [ "$i" -ne 33 ] || anon=''
+		shm=4400
+		[ "$f" != shour-shmem ] || shm=$((4400 + i * 20))
 		row "RssAnon_$i" "$anon"
+		row "RssShmem_$i" "$shm"
 		row "VmRSS_$i" "$((anon + 3000))"
 		row "VmHWM_$i" 5996
 		p=1241
@@ -237,6 +281,8 @@ statushour)
 		row "pid_$i" "$p"
 		rc=0
 		[ "$f" != shour-rc ] || [ "$i" -ne 44 ] || rc=1
+		[ "$i" -ne 12 ] || tries "shour_$i"
+		[ "$i" -eq 12 ] || row "shour_${i}_tries" 1
 		row "shour_rc_$i" "$rc"
 		row "heap_$i" 410
 	done

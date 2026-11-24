@@ -17,6 +17,7 @@ step_probe() {
 	[ "$(krow probe_header)" = "$PROBE_HEADER" ] || { echo "probe.txt header '$(krow probe_header)'"; bad=1; }
 	lines=$(krow probe_lines)
 	{ [[ "$lines" =~ ^[0-9]+$ ]] && [ "$lines" -ge $((PROBE_TARGETS + 1)) ]; } || { echo "probe.txt has '${lines:-none}' lines, want at least $((PROBE_TARGETS + 1))"; bad=1; }
+	tries_ok status1 || bad=1
 	[ "$(skey 1 probe)" = ok ] || { echo "status probe '$(skey 1 probe)', expected ok"; bad=1; }
 	p1=$(skey 1 probe_1)
 	[[ "$p1" =~ ^[0-9.]+\ sent\ [1-9][0-9]*\ lost\ [0-9]+ ]] || { echo "status probe_1 '${p1:-none}'"; bad=1; }

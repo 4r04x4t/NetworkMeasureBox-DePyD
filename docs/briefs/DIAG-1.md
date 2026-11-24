@@ -1,0 +1,162 @@
+# Brief DIAG-1: three malta-guest daemon-step failures on the merged router daemon
+
+Package DIAG-1, queued by the orchestrator on 2026-11-24 after the M-01 checker's guest run at `5c37d3c` (output
+`steps2.out`, console `work2/console.log` of that check) and the M-04a checker's memory split. Written by the
+implementer (skill `nmb-native-implement`) on `pkg/DIAG-1` from int/2 `eda4c64` (M-01 ICMP probe, SPD-1 speed
+foundation, M-09a iperf3 engine; nmbd runs with empty capability sets), before the code; section 6 is filled in by
+the runs. Three items:
+
+- **G1** right after `system:respawn` (7 kills) the first `system:stop` ended the PID within 2 s, but run.json had
+  no `"stop":"clean"`, logread no `component_stop` and the next start counted unclean 8; a later stop of the same
+  run was clean.
+- **G2** `system:rss` VmRSS 6,452 kB against the step's 6,144 kB bound.
+- **O6** `--status` call 1 sometimes answers `no_answer` right after `fw4 restart` or the 7 kills; call 2 a few
+  seconds later is fine.
+
+## 1. Facts read
+
+| Fact | Source |
+| :--- | :--- |
+| procd sends SIGTERM to a jailed instance (ujail) and sets **no** timer of its own (`if (!in->has_jail) uloop_timeout_set(...)`); procd passes `-t term_timeout` (default 5) to ujail | procd `service/instance.c` `instance_stop` (866-879 at the 2023-06 tree), 291-302, 1623 |
+| ujail forwards every signal but SIGCHLD/SIGPIPE/SIGSEGV/SIGSTOP/SIGKILL to the jailed process and, for SIGTERM, sets its own timer of `term_timeout` (5 s) after which it sends SIGKILL; it prints `jail: jail (<pid>) exited with exit: N` or `... with signal: N` on its stdout, which procd passes to the log | procd `jail/jail.c` `jail_handle_signal`, `jail_process_timeout_cb`, `jail_process_handler`; `jail/log.h` `INFO` |
+| The init script sets no `term_timeout`: procd's default 5 s holds | `tools/router/files/etc/init.d/nmbd` |
+| nmbd's stop (int/2 `eda4c64`): publish stopping, **`stopMeasure`** (engine up to `engineStopBound` = 1.7 s, recorder up to 0.3 s), **then** the clean run marker, then `closeServer` (0.5 s), `stopSpeed` (unbounded: `speedstore.Store.Close` takes the store's lock, which a write to the stick may hold), the stop line (0.5 s). Worst case 3.0 s plus `Close`, against the brief's 2 s (RT-1043b 3.1 point 6, B-R05) and the comment of `stop()` itself ("the marker is on its place before anything can hold the stop up") | `internal/routerd/routerd.go` `stop`, `measure.go` `stopMeasure`, `status.go` `closeServer`, `speed.go` `stopSpeed`, `speedstore/store.go` `Close` |
+| The status client's bounds: 1 s to connect, 2 s for the answer; a client that gets no answer prints `daemon: unknown` / `reason: no_answer`, exit 1 (`{"known":false,"reason":"no_answer",...}` with `--json`) | `internal/routerd/statuscli.go`, `internal/ipc` |
+| The malta guest's kernel has no `/proc/<pid>/smaps` (CONFIG_PROC_PAGE_MONITOR off): the binary's resident pages cannot be counted per mapping | repro guest, section 6 (`no smaps`) |
+| On the malta initramfs `/usr/sbin/nmbd` (4,653,247 B, 4,545 kB) is on the root tmpfs: its mapped pages count in RssShmem. On the device the binary is on squashfs/overlay: RssFile, droppable | repro guest (`exe_fs tmpfs`); M-04a checker's split (RssAnon 2,068 kB, RssShmem 4,612 kB) |
+| `system:status-hour` (RT-1043b6) judges RssAnon growth (`SH_GROWTH_KB` 2,304, `SH_FLAT_KB` 256) | `tools/router/qemu-shour.sh` |
+
+## 2. Findings and causes
+
+### G1: the unclean stop after the kills
+
+The M-01 checker's console shows the sequence: call 1 of the counts step `no_answer` (the guest starved), call 2
+16 s later ok (uptime 33 s, `probe_ticks_skipped` 4), then `stop`: `gone_s 2`, run.json without `stop`, no
+`component_stop`, the next start `last_restart unknown`, `unclean 8`. The step printed neither ujail's exit line nor
+the time the stop took, so the run alone cannot say how nmbd ended.
+
+What the sources and the runs of section 6 show:
+
+1. The marker is **not** written before the slow part: `stopMeasure` (up to 2.0 s) comes first. The design's own
+   rule (comment of `stop()`, RT-1043b 3.1 point 6: "run marker rewritten ... all within 2 s") is broken by M-01's
+   addition; nothing in the stop was budgeted as a whole (3.0 s worst case, more with `stopSpeed`).
+2. procd does not kill: ujail kills 5 s after it forwarded SIGTERM. A stop that does not reach the marker within
+   those 5 s (2 s of waits that run before it, plus whatever CPU the starved guest withholds from a GOMAXPROCS 1
+   process) is killed before the marker and before the line: exactly the G1 picture.
+3. The init script's `stop` itself takes 3.2 to 4.9 s on the guest before procd's SIGTERM is sent (section 6), so
+   `gone_s` (counted from the return of the init script) does not show the time from SIGTERM.
+
+**Cause (shown, section 6.1):** under starvation the stop does not reach the run marker within ujail's 5 s, and
+**ujail kills nmbd with SIGKILL** (`jail: jail (<pid>) exited with signal: 9` in logread) before the marker and the
+stop line. Neither procd nor `stopMeasure` alone is the cause: procd only sends SIGTERM, and with every send failing
+(`enetunreach`) nothing is in flight; what fails is that the work placed before the marker (the record of the state
+stopping with its details, the probe's stop and its last write) can take longer than the kill timer on a guest that
+gets a fraction of the CPU. Reproduced on int/2 `eda4c64` by stalling the whole guest from the PC (SIGSTOP/SIGCONT
+of QEMU, `drive3.sh`) while a stop runs: 3 of 12 stops unclean, each by signal 9; none without stalls (also none in
+4 cycles of 7 kills and a stop without stalls, `g.sh`). With the fix: 0 of 12 unclean in the same experiment.
+
+Fix (product): the run marker is the first thing the stop does, before even publishing `stopping` (the record's
+details read the memory figures and take the speed store's lock); every later part runs in
+what is left of one budget (`stopBudget` = `StopBound` 2 s less 200 ms for the exit): `closeServer` and the new
+bounded `stopSpeed` (300 ms, on a goroutine of its own) first, then the probe (engine and recorder up to
+`until - flushBound`), then the stop line in the rest, but never less than `stopLineFloor` (100 ms, inside the 200 ms kept for the exit). A part cut short is named in the stop line (`stop_cut`:
+`probe`, `recorder`, `speed_store`). The step judged rightly and is not loosened; it now prints the evidence
+(every log line of the stop, ujail's exit line, `stop_ms`, `gone_ms`, the run folder, the crash files).
+
+Cost of the fix: a stop during an outage (requests in flight for up to 1.5 s) now gives the engine 1.3 s at most
+instead of 1.7 s; when it is cut, the minute that was over is not written (only a stop within the first 1.6 s of a
+minute has such a minute) and `stop_cut: probe` says so. Before, that stop could take 3 s and, starved, lose the
+marker instead.
+
+### G2: system:rss
+
+VmRSS on the malta guest is RssAnon + RssFile + RssShmem, and RssShmem is the binary on the initramfs tmpfs. The
+6,144 kB bound was set on the b3 daemon (5,180-5,236 kB VmRSS); every package since added code, so the binary's
+share grew with it without any growth of the daemon's own memory. The bound measured the size of the binary.
+
+Fix (step): `system:rss` judges the daemon's own memory, `own_kb` = RssAnon + the RssShmem that is not the
+binary's. Without smaps the binary's share cannot be counted exactly; it is at most the binary's size, and only
+when the binary is on a file system whose pages are Shmem (tmpfs, ramfs, rootfs). So `own_kb` = RssAnon +
+RssShmem - min(RssShmem, size of the binary) there, and RssAnon + RssShmem elsewhere (the device). A Shmem beyond
+the binary's size is the daemon's and counts. VmRSS, VmData, RssFile and go_sys_kb stay printed. Bound
+`RSS_OWN_MAX_KB` from the measurement of section 6.2. `system:status-hour` judges the same `own_kb` (one
+definition, in `qemu-daemon.sh`), with its RT-1043b6 growth rules unchanged.
+
+### O6: status call 1 no_answer under starvation
+
+The guest is starved at those points (fw4 restart, seven respawns with their ujail and Go runtime starts; the
+probe counts skipped ticks there), and a GOMAXPROCS 1 daemon that gets no CPU for 2 s cannot answer inside the
+client's answer bound. The client's bound is right for the device and is not changed.
+
+Fix (step): every status call of the guest half is asked again when, and only when, it answered `no_answer`
+alone (text: `daemon: unknown` and `reason: no_answer`; JSON: `"known":false` and `"reason":"no_answer"`; exit 1),
+at most `ASK_TRIES` = 3 tries 5 s apart. Each try asked again is a row, and the PC half prints it (`call status1:
+no_answer 1 times, then asked again ...`) and fails a call with more than `STATUS_TRIES` tries or without its tries
+row. Any other answer (degraded, refused, stale, `ahead`) is judged as it came. A daemon that does not answer at
+all is still `no_answer` after 3 tries (10 s) and fails as before.
+
+## 3. Requirements and tests
+
+| Id | Requirement | Test |
+| :--- | :--- | :--- |
+| DIAG1-R1 | The clean run marker is written before any part of the stop that waits or reads (record, probe, server, speed store, stop line) | `TestStopMarkerBeforeTheProbe` (fails with the old order: no clean marker while the clock stands still) |
+| DIAG1-R2 | The stop's work keeps inside `stopBudget` whatever the probe does; each part gets the lesser of its bound and what is left; a cut part is named in the stop line | `TestStopMarkerBeforeTheProbe` (fails without the budget: `stop_cut` missing), `TestStopShares` |
+| DIAG1-R3 | `stopSpeed` is bounded (the store's lock) | `TestStopShares` (`bounded` leaves a part that never ends after its share) |
+| DIAG1-R4 | `system:rss` judges `own_kb` against `RSS_OWN_MAX_KB`; VmRSS printed only | self-test `daemon-rss-anon-seen`, `-rss-shmem-seen`, `-rss-flash-seen`, `-rss-nofs-seen`, `-rss-none-seen`, `-rss-high-seen`, `daemon-rss-vmrss-ok-passes` (VmRSS 6,452 kB passes) |
+| DIAG1-R5 | `system:status-hour` judges the same `own_kb` | self-test `daemon-shour-shmem-seen` and the RT-1043b6 cases |
+| DIAG1-R6 | A status call is asked again only on `no_answer`, at most 3 tries, each retry printed; more tries or no tries row fail | self-test `daemon-status-tries4-seen`, `-status-notries-seen`, `-counts-tries4-seen`, `-stop-tries4-seen`, `-probe-tries4-seen`, `-hour-tries4-seen`, `-shour-tries4-seen`; passes: `-status-retry-ok`, `-counts-retry-ok`, `-stop-retry-ok`, `-probe-retry-ok`, `-hour-retry-ok`, `-shour-retry-ok` |
+| DIAG1-R7 | `system:stop` prints the stop's evidence (log lines, ujail's exit, times, folder, crash files) | the guest runs of section 6 |
+
+Test fixes in the same package (needed for `go test` of it on a loaded PC, both also failing on int/2 `eda4c64`:
+`TestDaemonMeasures` 1 of 6 and `TestDaemonNotMeasuring` 1 of 15 runs): the bed moved the fake clock by a whole tick
+in one step, so the loop's tick could run before the engine had sent anything (the probe looked stalled), or read
+the record once before its renewal. `probeTick` moves the clock in 10 ms steps with the engine's replies;
+`checkNoRowWithoutSamples` waits for the renewed record; `stopProbe` moves the clock only while the stop waits on
+it (with the stop's budget, steps the daemon never saw ate the stop line's share). 20 of 20 runs pass after.
+
+## 4. Decisions
+
+- D1 The product is fixed for G1 (the order and the budget); the step is not loosened: its rules (gone within 3 s,
+  `component_stop`, run.json clean, last_restart clean) are the brief's and judged rightly.
+- D2 No `term_timeout` in the init script: ujail's 5 s is well above the budgeted 2 s.
+- D3 The retry is in the guest half only (the guest runner), keyed on the `no_answer` answer alone, bounded and
+  printed; the client's 2 s bound stays the device's.
+- D4 The binary's share of RssShmem is bounded by its size (no smaps on the guest kernel); the fs condition keeps
+  the device's Shmem whole.
+
+## 5. Out of scope
+
+`system:hour` (`--hour`) still judges VmRSS growth (256 kB); it was not part of the failures. The device figures
+(RT-1043f) are not taken here.
+
+## 6. Runs
+
+Scripts and consoles are kept in `~/nmb-work/DIAG-1/repro/` (`g.sh`, `g3.sh` guest halves; `drive.sh`, `drive3.sh`
+PC drivers), the daemon-step guests in `~/nmb-work/DIAG-1/guest<n>-steps.out` and `guest<n>/console.log`. All guests:
+malta/be 22.03.7 initramfs (`47a80b28...ac33b7`), 64 MiB, under `~/nmb-work/qemu.lock`, nice, started at load below 5.
+
+### 6.1 G1
+
+| Run | Build | What | Result |
+| :--- | :--- | :--- | :--- |
+| `w1` | int/2 `eda4c64` | 4 cycles: 7 kills (each a respawn), two status calls, a stop with capture, 40 s, a plain stop | 8 of 8 stops clean; the init script's `stop` takes 2.9-4.9 s before procd's SIGTERM, nmbd's own stop 0.1-0.4 s (run.json `stopped_ts` to the `component_stop` line); ujail's exit line `exited with exit: 0` each time |
+| `w3old` | int/2 `eda4c64` | 3 rounds of 4 stops; during the stop the PC stalls QEMU: L0 none, L1 1 s stopped / 1 s running, L2 2 s / 0.5 s, L3 3 s / 0.3 s | **3 of 12 unclean** (L1-r1, L3-r1, L3-r3): each `jail: jail (<pid>) exited with signal: 9`, no `component_stop`, run.json without `stop`, the next start `last_restart unknown`, `unclean` +1. L0: 3 of 3 clean |
+| `w3new` | DIAG-1 | the same | **0 of 12 unclean**; 2 stops (L3-r1, L3-r2) still killed by ujail (signal 9) and 1 more (L3-r3) without the stop line: the marker was written each time (`last_restart clean`). L0-L2: 9 of 9 clean with the stop line |
+
+Residual: at 10 % of the CPU (L3) nmbd can still be alive 5 s after SIGTERM although its own work is bounded at
+1.8 s; the stop line is then lost (the run is still counted clean). Where that time goes (signal delivery or the
+Go runtime's exit on a stalled guest) was not measured.
+
+### 6.2 G2: fresh memory figures (int/2 `eda4c64`, `w1`)
+
+| When | VmRSS | RssAnon | RssFile | RssShmem | binary | own_kb |
+| :--- | ---: | ---: | ---: | ---: | :--- | ---: |
+| 60 s after start | 5,704 kB | 1,288 kB | 4 kB | 4,412 kB | 4,545 kB on tmpfs | 1,288 kB |
+| 300 s more (after 9 stops and starts) | 6,384 kB | 1,968 kB | 4 kB | 4,412 kB | 4,545 kB on tmpfs | 1,968 kB |
+
+No `/proc/<pid>/smaps` on the guest kernel. The M-04a checker's split of its build: RssAnon 2,068 kB, RssShmem
+4,612 kB. Bound: the highest (2,068 kB) plus 1,024 kB, rounded up to 256 kB: `RSS_OWN_MAX_KB` = 3,328 kB.
+
+### 6.3 The daemon-step guests (DIAG-1 build)
+
+(filled in by the runs)
