@@ -1148,3 +1148,9 @@ Waiting: the rest of M, N, R, S, U, P.
 - TestDaemonMeasures load race fixed (20 of 20).
 - system:clock voids a guest whose clock runs away.
 - Next: the implementer merges int/2 75abef2 and reruns build.sh, then an independent check (stop path plus postinst writing passwd, group and shadow: security-relevant).
+- DIAG-1 merged with int/2 75abef2 at f16c394 (clean merge).
+  - build.sh --no-test fully green; qemu-selftest 279; analyse and scan ok.
+  - Guest 16: all 31 steps ok (speedtest down 1.99 Mbit/s ok row, clean stop in 2 s, own 2,148 kB).
+  - Guests 13-16 all fully green.
+  - The seccomp-trace flakes are explained by the glued-line fix 75abef2.
+- Independent check started: stop path, the postinst writing passwd/group/shadow, the step rules, qemufwd.
