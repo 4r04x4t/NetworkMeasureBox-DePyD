@@ -170,3 +170,38 @@ func TestFailedSendAllocatesNothing(t *testing.T) {
 		t.Fatalf("%v allocations per round of failed sends", n)
 	}
 }
+
+// M-01 micro-round N1 (brief 3.6.2, REQ-CL-0152, F-04b sent >= 1): a minute in which every send
+// failed locally (EPERM: no sample) is not emitted, as no minute is without a socket; its gaps
+// stay in the counters and in the reading's latest minute, and probe_minutes does not count it.
+// The next minute with samples is emitted again (its first 2 s still failed: run ends there).
+func TestMinuteWithoutSamplesIsAbsent(t *testing.T) {
+	failing := true
+	var mu sync.Mutex
+	script := func(int, netip.Addr) fakeicmp.Behaviour {
+		mu.Lock()
+		defer mu.Unlock()
+		if failing {
+			return fakeicmp.Behaviour{SendErr: syscall.EPERM}
+		}
+		return fakeicmp.Behaviour{Delay: time.Millisecond}
+	}
+	b := newBed(t, []netip.Addr{targetA}, interval, script)
+	b.run(time.Minute + 2*time.Second)
+	snap := b.e.Stats().Snapshot()
+	tr := snap.Targets[0]
+	if ms := b.minutesOf(0); len(ms) != 0 {
+		t.Fatalf("a minute without samples was emitted: %+v", ms)
+	}
+	if !tr.HasLast || tr.Last.Sent != 0 || tr.Last.NotMeasured != 120 || tr.NotMeasured < 120 || snap.Minutes != 0 {
+		t.Fatalf("reading %+v, minutes %d", tr, snap.Minutes)
+	}
+	mu.Lock()
+	failing = false
+	mu.Unlock()
+	b.run(time.Minute)
+	ms := b.minutesOf(0)
+	if len(ms) != 1 || ms[0].Sent < 1 || ms[0].Sent+ms[0].NotMeasured != 120 || b.e.Stats().Snapshot().Minutes != 1 {
+		t.Fatalf("the next minute: %+v", ms)
+	}
+}

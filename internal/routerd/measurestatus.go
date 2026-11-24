@@ -48,7 +48,9 @@ func (dm *daemon) measureMembers() []status.Member {
 	for i, t := range snap.Targets {
 		n := "probe_" + strconv.Itoa(i+1)
 		if t.HasLast {
-			add(n, probeLine(t))
+			if t.Last.Sent > 0 { // a minute without samples has no row (brief 3.6.2), only its gaps
+				add(n, probeLine(t))
+			}
 			if why := probeWhy(t.Last); why != "" {
 				add(n+"_why", why)
 			}
@@ -127,7 +129,7 @@ func latestMinute(s engine.Snapshot) (int64, bool) {
 	var best int64
 	found := false
 	for _, t := range s.Targets {
-		if t.HasLast && (!found || t.Last.Minute > best) {
+		if t.HasLast && t.Last.Sent > 0 && (!found || t.Last.Minute > best) {
 			best, found = t.Last.Minute, true
 		}
 	}

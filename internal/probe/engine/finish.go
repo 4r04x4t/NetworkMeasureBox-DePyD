@@ -32,12 +32,17 @@ func finishAt(m int64) int64 { return (m+1)*minuteMs + finishAfterMs }
 
 // finish emits the summary of one accumulator and frees it. A request of it that is still
 // pending (only after a jump of the wall clock) stays lost there; its reply is counted late.
+// A minute without samples (sent 0: every due request failed locally or was dropped) is not
+// emitted, as no minute is without a socket (brief 3.6.2, REQ-CL-0152: F-04b's sent >= 1); its
+// gaps stay in the counters and in the reading's Last (the status's probe_<n>_why).
 func (e *Engine) finish(i, ai int) {
 	t := &e.targets[i]
 	s := t.acc[ai].Summarize(i, &t.j3550, e.scratch)
 	t.acc[ai].Used = false
 	e.stats.minuteDone(s)
-	e.deps.Emit(s)
+	if s.Sent > 0 {
+		e.deps.Emit(s)
+	}
 }
 
 // untilFinish is the time to the next minute that is due to be finished, by the wall clock. A

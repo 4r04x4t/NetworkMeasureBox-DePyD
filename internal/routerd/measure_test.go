@@ -267,6 +267,7 @@ func TestDaemonNotMeasuring(t *testing.T) {
 	if len(errs) != 1 || eventsOf(errs)[0] != errProbeNotMeasuring {
 		t.Fatalf("errors %v", errs)
 	}
+	b.checkNoRowWithoutSamples()
 	if code := b.stopProbe(done); code != ExitOK {
 		t.Fatalf("exit %d", code)
 	}

@@ -148,6 +148,12 @@ Round 3 keeps `sent 120 lost 120` and adds the cause:
   finished minute is lost by timeout there; a reader's end voids its requests in flight
   (`TestReaderEndIsNotMeasured`); the recorder splits a batch at the hour (`TestRecorderSplitsAtTheHour`); D15
   corrected (32 slots).
+- **D20** (micro-round N1 after the recheck of 5c37d3c; brief 3.6.2, REQ-CL-0152, F-04b `sent >= 1`) a minute
+  without samples (`sent` 0: every due request failed locally, e.g. `EPERM`, or was dropped) is not emitted: no
+  line in `probe.txt` or on the stick, no `probe_<n>`, not counted in `probe_minutes`/`probe_minute`, as no
+  minute is written without a socket. Its gaps stay in `probe_<n>_why` (the engine's reading keeps it as the
+  latest minute), `probe_<n>_total` and `probe_not_measured`. Tests `TestMinuteWithoutSamplesIsAbsent`
+  (engine) and `TestDaemonNotMeasuring` (routerd, after 70 s), each seen failing with the fix taken out.
 
 ## 3. Requirement and test trace (this round)
 

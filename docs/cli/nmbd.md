@@ -179,7 +179,10 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   `ping_minute`) and the RFC 3550 jitter (the estimator J += (|D| - J)/16 over the same differences, carried
   from minute to minute, its value at the minute's end). A sample belongs to the minute of its send time. A
   figure that was not measured is left out, never 0. At a stop the requests in flight are resolved
-  (1.5 s at most) and the minute that is over is written; the minute still open is not. The first minute after
+  (1.5 s at most) and the minute that is over is written; the minute still open is not. A minute without
+  samples (`sent` 0: every due request failed locally, e.g. `EPERM`, or was dropped) is not written either,
+  as no minute is without a socket (brief M-01 3.6.2, REQ-CL-0152): it has no line in the minute files and no
+  `probe_<n>`, and its gaps are counted in `probe_<n>_why`, `probe_<n>_total` and `probe_not_measured`. The first minute after
   a start is short.
 - Log lines of the probe: `probe_start`, `probe_socket_open` (with `stamps`: `new`, `old` or `none`, and the
   receive buffer), `probe_unavailable` (with `reason`), `probe_send_failed` (with `errno`, once per new errno
@@ -190,7 +193,7 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   `not_measuring`: the socket is open but no request became a sample since the last 5-second tick; the state
   is then `degraded` with the error `probe_not_measuring`, as it is with `probe_unavailable` without a
   socket), `probe_stamps`, `probe_targets`, `probe_minutes` (finished since the start), `probe_minute` (the
-  start of the latest finished minute, RFC 3339 UTC); per target `probe_<n>` (its latest minute:
+  start of the latest finished minute, RFC 3339 UTC); per target `probe_<n>` (its latest minute, absent when that minute had no samples:
   `<address> sent <n> lost <n> rtt_us <min>/<avg>/<max>/<p95> jitter_us <n> rfc3550_us <n>`, the figures that
   were not measured left out), `probe_<n>_why` (only when that minute had losses or gaps:
   `lost_timeout <n> lost_unsendable <n> not_measured <n> dropped <n>`, and `nothing_left_the_box` when every
@@ -220,7 +223,8 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   the unspecified address), the rest decimal whole numbers; `-` is a figure that was not measured (no answer:
   no round trip; fewer than two answers: no jitter). `lost` = `lost_timeout` + `lost_unsendable` and is part of
   `sent`; `not_measured` and `dropped` are due requests that are no sample. A minute with `lost_unsendable` =
-  `lost` = `sent` is one in which nothing left the box (no route, link down). Examples:
+  `lost` = `sent` is one in which nothing left the box (no route, link down). `sent` is at least 1: a minute
+  without samples has no line. Examples:
   `1795168860 1.1.1.1 120 0 0 0 0 0 8123 9001 15000 11000 230 410`; a router without a route:
   `1795168860 1.1.1.1 120 120 0 120 0 0 - - - - - -`. Lines are in the order the minutes finished. Format 1
   (header `#nmb-probe-minutes/1`, written by 78c4e75 to 0cf5d8c) had ten fields, without the four counts after

@@ -34,8 +34,10 @@ type TargetReading struct {
 	Addr                                                     netip.Addr
 	Sent, Answered, LostTimeout, LostUnsendable, NotMeasured uint64
 	LastRTTUs                                                uint32 // the last answered round trip; 0: none yet
-	Last                                                     minute.Summary
-	HasLast                                                  bool
+	// Last is the target's latest finished minute, also one without samples (Sent 0), which is
+	// never emitted: the status then shows its gaps only.
+	Last    minute.Summary
+	HasLast bool
 }
 
 // SocketReading is one family's socket in a snapshot.
@@ -96,7 +98,9 @@ func (s *Stats) minuteDone(m minute.Summary) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.targets[m.Target].Last, s.targets[m.Target].HasLast = m, true
-	s.minutes++
+	if m.Sent > 0 {
+		s.minutes++ // the minutes emitted
+	}
 }
 
 // sendError keeps the errno code of the last send that failed (status).
