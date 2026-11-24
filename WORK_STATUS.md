@@ -1051,3 +1051,20 @@ Waiting: the rest of M, N, R, S, U, P.
   - raise stripped, load and sum by rule after M-01 and M-04a are both merged, from one combined measurement; keep the xz flash budget;
   - a reviewed drift entry for the false positive.
 - Open: guest RSS 6.3-6.7 MB against the 6,144 limit (anon or file pages?); cron and the M-03 gate are not built.
+
+### 2026-11-24 M-01 recheck of 5c37d3c: all round-1 findings fixed; guest failures on the merged daemon
+- Confirmed:
+  - status degraded / not_measuring under EPERM; KF-0025 unsendable lost with cause and nothing_left_the_box;
+  - the fuzz crasher, the stop minute, the wall step and the counter sum fixed;
+  - 10 plants caught;
+  - a 53,130-call seccomp sweep: exactly unix, net and ICMP-echo sockets allowed;
+  - statistics equal to Python (p95 differs only by the nearest-rank rule).
+- Guest at 5c37d3c (M-01 plus SPD-1), 28 steps ok, failed:
+  - G1: the first system:stop after 7 respawn kills was unclean (no stop marker; cause unknown: M-01, SPD-1 or starvation);
+  - G2: system:rss VmRSS 6,452 kB against 6,144 (a bound set for the b3 daemon; the device RssAnon is about 1.3 MB);
+  - respawn-counts call 1 no_answer (starvation, O6).
+- N1 (minor): a minute with no samples still gets a row. Micro-round sent.
+- My decision: M-01 merges after N1. G1, G2 and O6 go to a new diagnosis package DIAG-1 on the merged int/2:
+  - repeated stop runs with logread and lastcrash captured;
+  - the rss rule judged on RssAnon and RssFile separately, with a bound from a fresh measurement;
+  - the QEMU starvation bounds of the status steps.
