@@ -95,6 +95,49 @@ no_answer 1 times, then asked again ...`) and fails a call with more than `STATU
 row. Any other answer (degraded, refused, stale, `ahead`) is judged as it came. A daemon that does not answer at
 all is still `no_answer` after 3 tries (10 s) and fails as before.
 
+### Addition (coordinator, 2026-11-24): four more guest-step problems from the M-04a guest runs
+
+DIAG-1 merged `pkg/M-04a` (`e3b819b`, the speed runner and `system:speedtest`) to fix them on top of it
+(`fa9d8f9`); the stop now also ends the speed runner within its share (`stop_cut: speed_runner`).
+
+- **A1 `system:respawn-counts` and the PID's width.** run.json and starts.json both carry the PID; from 4 to 5
+  digits the folder grows by 2 bytes (184 to 186 in DIAG-1 guest 3 and M-04a guest 4). The rule now wants the
+  same entries and exactly the bytes of the first start plus 2 per PID digit gained (`f48fe51`, fake
+  `pid-digits-ok`); any other growth still fails (`tree-grows`).
+- **A2 the postinst's user lines (most important).** Cause, shown: OpenWrt's `/etc/uci-defaults/13_fix-group-user`
+  runs `add_group_and_user` for every installed package with `Require-User` at first boot. The runner's
+  `opkg install` came while the boot still ran (prompt `root@(none)`), so the postinst's `default_postinst` ran
+  the same function at the same time: both found no `nmb` and both appended (`group_add`, `user_add` are
+  `>>`), and `group_add_user` then built `sed -i "s/$grp/$grp$delim$2/g"` from a two-line `$grp`: `sed:
+  unmatched '/'` (busybox; GNU sed: "unterminated `s' command"), the group without its member or with
+  `nmbnmb`. Seen in M-04a guest run 3 and in DIAG-1 guests 4 and 5 (started at load below 1, so the install
+  came earlier in the boot). Reproduced on the PC with the image's own `lib/functions.sh`: two runs at once
+  wrote the nmb lines twice in most of 20 tries (`qemu-selftest-postinst.sh` `pi_stock_race`, run when
+  `NMB_ROUTER_ROOTFS` names a rootfs). On a real router the race needs an install during the first boot
+  (the image's own path runs the postinst offline in the ImageBuilder), but the stock function would break
+  the nmb group the same way on any second writer.
+  Fix: no `Require-User` in the control file (ipktool), so the stock code never touches nmb; the postinst
+  writes the three lines itself with awk on plain field compares (`$1 == "nmb"`; no expression is built from
+  the files' text), keeps the first nmb line and drops later ones, lists nmb as a member after the members
+  already there (dropping the `nmbnmb` artifact), writes each file to a new file of its own name (`.$$`) that
+  replaces the old one with its mode (passwd, group 0644, shadow 0600), and on a running system holds the
+  stock locks `/var/lock/group` and `/var/lock/passwd` meanwhile (the stock writers hold them too). The lines
+  are those the stock code wrote (router:user's `USER_LINES`). Cases: `qemu-selftest-postinst.sh` (fresh,
+  again, the race's state repaired, `nmbnmb` repaired, 8 runs at once, text with `/`, `.`, `[`, `*` kept byte
+  for byte, the uid clash refused); the int/2 postinst fails 6 of the 10.
+- **A3 `system:speedtest`'s forward.** `nc` read the PC's iperf3 server as fast as it sent (14.4 MB in 3 s,
+  M-04a's iperf3.log) into QEMU's forward, which the guest drains at 4-5 Mbit/s; the control connection waited
+  behind it and the run overran the engine's 28 s deadline (`skipped_busy`/`cycle_deadline`). The forward is
+  now `tools/router/qemufwd`, a relay built from the repo (standard library only) that QEMU's guestfwd runs
+  per connection: it reads each side only as fast as a token bucket allows (`FWD_BPS` 1 Mbit/s per
+  connection, 4 KiB chunks, a 16 KiB receive buffer on the PC's side), so the server's socket fills and TCP
+  holds the server back. On the PC (iperf3 3.16, `-R -t 3 -P 2` through it): 512 KB received in 3.0 s
+  (1.40 Mbit/s), the run done in 2.7 s. Unit tests with a fake clock (`TestCappedCopyKeepsTheRate` fails when
+  the bucket does not wait). The step's rule (an ok row with a download rate) is unchanged.
+- **A4 `TestDaemonMeasures` on mips under load.** The same class as FIX-emutime's: the test moved the fake clock
+  by a whole tick in one step (see the test fixes below), which under emulation lets the loop's tick run before
+  the engine has sent anything. Fixed by `probeTick`; the mips runs are in section 6.4.
+
 ## 3. Requirements and tests
 
 | Id | Requirement | Test |
@@ -106,6 +149,9 @@ all is still `no_answer` after 3 tries (10 s) and fails as before.
 | DIAG1-R5 | `system:status-hour` judges the same `own_kb` | self-test `daemon-shour-shmem-seen` and the RT-1043b6 cases |
 | DIAG1-R6 | A status call is asked again only on `no_answer`, at most 3 tries, each retry printed; more tries or no tries row fail | self-test `daemon-status-tries4-seen`, `-status-notries-seen`, `-counts-tries4-seen`, `-stop-tries4-seen`, `-probe-tries4-seen`, `-hour-tries4-seen`, `-shour-tries4-seen`; passes: `-status-retry-ok`, `-counts-retry-ok`, `-stop-retry-ok`, `-probe-retry-ok`, `-hour-retry-ok`, `-shour-retry-ok` |
 | DIAG1-R7 | `system:stop` prints the stop's evidence (log lines, ujail's exit, times, folder, crash files) | the guest runs of section 6 |
+| DIAG1-R8 | `system:respawn-counts` is independent of the PID's width | self-test `daemon-pid-digits-ok-passes`, `daemon-tree-grows-seen` |
+| DIAG1-R9 | The postinst writes exactly one line of nmb in passwd, group (member nmb) and shadow, whatever runs at once and whatever the files hold; no expression from data | `qemu-selftest-postinst.sh` cases `postinst-*` |
+| DIAG1-R10 | The guest's forward caps each connection | `tools/router/qemufwd` tests; self-test `daemon-iperf-nic` (the relay on the guestfwd line) |
 
 Test fixes in the same package (needed for `go test` of it on a loaded PC, both also failing on int/2 `eda4c64`:
 `TestDaemonMeasures` 1 of 6 and `TestDaemonNotMeasuring` 1 of 15 runs): the bed moved the fake clock by a whole tick

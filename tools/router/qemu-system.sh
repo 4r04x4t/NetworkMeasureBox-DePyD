@@ -46,7 +46,10 @@
 #              guest gets one restricted user-mode NIC (pcnet, restrict=on: no route to the PC
 #              or beyond) whose only way out is a forward of 10.0.2.100:PORT to the PC's
 #              127.0.0.1:PORT (nc per connection), where the caller runs an iperf3 server for
-#              system:speedtest. Unset: -nic none, as before.
+#              system:speedtest. Unset: -nic none, as before. The forward is qemufwd (DIAG-1:
+#              nc let the PC's server push some 14 MB in 3 s into a queue the guest drains at 4-5
+#              Mbit/s), each connection capped at FWD_BPS; NMB_QEMU_FWD names a built qemufwd,
+#              else it is built from tools/router/qemufwd into the work folder.
 # Exit: 0 all steps passed, 1 a step failed, 2 usage error or the lock is held.
 set -euo pipefail
 # shellcheck source=tools/router/qemu-daemon.sh
@@ -82,6 +85,9 @@ readonly LIMIT_ROWS='^Max core file size +0 +0 +bytes *$
 readonly USER_LINES=$'nmb:x:372:372:nmb:/var/run/nmb:/bin/false\nnmb:x:372:nmb'
 readonly RESPAWN_KILLS=7
 readonly RESPAWN_WAIT=40
+# the forward's cap per connection (DIAG-1): the speed test's two streams at 1 Mbit/s each stay
+# below the 4-5 Mbit/s the guest drains, so its control connection is never queued behind them
+readonly FWD_BPS=1000000
 
 die() {
 	printf 'qemu-system: %s\n' "$*" >&2
@@ -420,7 +426,13 @@ if [ "$dsteps" -eq 1 ]; then
 	drive+=(-drive "file=$work/gs.img,format=raw,if=ide,index=1,media=disk,snapshot=on")
 fi
 nic=(-nic none)
-[ -z "$IPERF_PORT" ] || nic=(-nic "user,model=pcnet,restrict=on,guestfwd=tcp:10.0.2.100:$IPERF_PORT-cmd:nc 127.0.0.1 $IPERF_PORT")
+if [ -n "$IPERF_PORT" ]; then
+	fwd=${NMB_QEMU_FWD:-$work/qemufwd}
+	[ -n "${NMB_QEMU_FWD:-}" ] || (cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && go build -o "$fwd" ./tools/router/qemufwd) ||
+		die "qemufwd could not be built"
+	{ [ -x "$fwd" ] && [[ "$fwd" =~ ^[A-Za-z0-9_./-]+$ ]]; } || die "the forward $fwd is not an executable with a plain path"
+	nic=(-nic "user,model=pcnet,restrict=on,guestfwd=tcp:10.0.2.100:$IPERF_PORT-cmd:$fwd -connect 127.0.0.1:$IPERF_PORT -down-bps $FWD_BPS -up-bps $FWD_BPS")
+fi
 "$QEMU" -M malta -cpu 24Kc -m "$ram" -nographic -no-reboot "${nic[@]}" "${drive[@]}" \
 	-kernel "$image" -append 'console=ttyS0' <"$fifo" >"$log" 2>&1 &
 pid=$!

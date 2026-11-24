@@ -410,8 +410,11 @@ expect daemon-gs-second-disk 0 'index=1,media=disk' \
 	env NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d1"
 expect daemon-needs-ipk 2 'needs --ipk' "$SYSTEM_SH" --image "$img" --sha256 "$good" --daemon-steps
 # M-04a: the guest's one forward only with NMB_QEMU_IPERF_PORT and --daemon-steps; then an ok row
+mkbin "$tmp/qemufwd" 'exit 0'
+export NMB_QEMU_FWD="$tmp/qemufwd"
+# DIAG-1: the forward is the capped relay, not nc
 # shellcheck disable=SC2016 # expanded by the inner bash
-expect daemon-iperf-nic 0 'guestfwd=tcp:10.0.2.100:5299-cmd:nc 127.0.0.1 5299' \
+expect daemon-iperf-nic 0 "guestfwd=tcp:10.0.2.100:5299-cmd:$tmp/qemufwd -connect 127.0.0.1:5299 -down-bps 1000000 -up-bps 1000000" \
 	env FAKE_ARGS_OUT="$tmp/dargs2" bash -c '"$@" >/dev/null 2>&1; cat "$FAKE_ARGS_OUT"' _ \
 	env NMB_QEMU_POLL=0.1 NMB_QEMU_IPERF_PORT=5299 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d2"
 expect daemon-iperf-speedtest-ok 0 '^system:speedtest	ok$' \
@@ -486,6 +489,11 @@ expect daemon-init-text-seen 1 'may hold up the boot' \
 # shellcheck disable=SC2016 # expanded by the inner bash
 expect daemon-init-text-real-ok 0 '^$' \
 	bash -c '. "$1"; init_text_ok "$2"' _ "$HERE/qemu-daemon.sh" "$HERE/files/etc/init.d/nmbd"
+
+# DIAG-1: the package's postinst (user and group nmb without Require-User)
+# shellcheck source=tools/router/qemu-selftest-postinst.sh
+. "$HERE/qemu-selftest-postinst.sh"
+postinst_cases
 
 # shellcheck source=tools/router/qemu-selftest-signals.sh
 . "$HERE/qemu-selftest-signals.sh"

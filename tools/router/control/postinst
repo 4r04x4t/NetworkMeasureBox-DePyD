@@ -13,5 +13,55 @@ if ! nmb_clash "${IPKG_INSTROOT}/etc/passwd" '($1 == "nmb" && ($3 != id || $4 !=
 	echo "nmbd: uid or gid 372 is held by another name, or nmb has another id; not installed" >&2
 	exit 1
 fi
+# User and group nmb are added here, not through Require-User (package DIAG-1): the stock
+# add_group_and_user also runs from /etc/uci-defaults/13_fix-group-user at first boot, and two runs
+# at once (an install while the boot ran) wrote every line twice; its group_add_user then built a
+# sed expression from the two-line group entry ("sed: unmatched '/'") and left nmb out of its
+# group. Here each file is read and written by awk with plain field compares (no expression is
+# built from the files' text), a change goes to a new file that replaces the old one, and on a
+# running system the stock locks of /lib/functions.sh are held meanwhile.
+# nmb_entry FILE LINE MEMBER MODE: FILE keeps its first line of name nmb (LINE when it has none)
+# and drops every later one; with MEMBER the kept line's fourth field lists MEMBER, after the
+# members of all its nmb lines but "nmbnmb" and longer (what the stock sed made of two entries).
+nmb_entry() {
+	[ -f "$1" ] || return 0
+	awk -F: -v want="$2" -v member="$3" '
+		$1 != "nmb" { line[++n] = $0; next }
+		{ m = split($4, mm, ","); for (i = 1; i <= m; i++) if (mm[i] != "" && mm[i] !~ /^nmb(nmb)+$/ && !(mm[i] in seen)) { seen[mm[i]] = 1; order[++k] = mm[i] } }
+		keep == "" { keep = $0; at = ++n }
+		END {
+			if (keep == "") { keep = want; at = ++n }
+			if (member != "") {
+				split(keep, f, ":")
+				if (!(member in seen)) order[++k] = member
+				list = order[1]
+				for (i = 2; i <= k; i++) list = list "," order[i]
+				keep = f[1] ":" f[2] ":" f[3] ":" list
+			}
+			line[at] = keep
+			for (i = 1; i <= n; i++) print line[i]
+		}' "$1" >"$1.nmbd-new.$$" || { rm -f "$1.nmbd-new.$$"; return 1; }
+	if cmp -s "$1" "$1.nmbd-new.$$"; then
+		rm -f "$1.nmbd-new.$$"
+		return 0
+	fi
+	chmod "$4" "$1.nmbd-new.$$" && mv -f "$1.nmbd-new.$$" "$1"
+}
+nmb_users() {
+	nmb_entry "${IPKG_INSTROOT}/etc/group" 'nmb:x:372:' nmb 0644 &&
+		nmb_entry "${IPKG_INSTROOT}/etc/passwd" 'nmb:x:372:372:nmb:/var/run/nmb:/bin/false' '' 0644 &&
+		nmb_entry "${IPKG_INSTROOT}/etc/shadow" 'nmb:x:0:0:99999:7:::' '' 0600
+}
 . "${IPKG_INSTROOT}/lib/functions.sh"
+rc=0
+if [ -z "${IPKG_INSTROOT}" ]; then
+	lock /var/lock/group
+	lock /var/lock/passwd
+	nmb_users || rc=1
+	lock -u /var/lock/passwd
+	lock -u /var/lock/group
+else
+	nmb_users || rc=1
+fi
+[ "$rc" -eq 0 ] || { echo "nmbd: user and group nmb could not be written; not installed" >&2; exit 1; }
 default_postinst "$0" "$@"

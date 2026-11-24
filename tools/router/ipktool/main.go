@@ -30,9 +30,10 @@ const (
 	exitUsage  = 2
 	binPath    = "/usr/sbin/nmbd"
 	pkgName    = "nmbd"
-	pkgUser    = "nmb=372:nmb=372"
 	pkgDepends = "libc, procd-ujail" // no procd-seccomp: nmbd installs its own filter (RT-1043a3 B2)
 	pkgDesc    = "NetworkMeasureBox measuring probe (Go test vehicle, RT-1043a)"
+	// No Require-User (package DIAG-1): the postinst adds user and group nmb itself; the stock
+	// handling of Require-User raced with /etc/uci-defaults/13_fix-group-user (control/postinst).
 )
 
 func main() {
@@ -97,7 +98,7 @@ func cmdBuild(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	m := Meta{Name: pkgName, Version: *version, Arch: *arch, Depends: pkgDepends, RequireUser: pkgUser, Description: pkgDesc}
+	m := Meta{Name: pkgName, Version: *version, Arch: *arch, Depends: pkgDepends, Description: pkgDesc}
 	p, err := Build(m, data, ctl, time.Unix(*mtime, 0).UTC())
 	if err != nil {
 		return err
