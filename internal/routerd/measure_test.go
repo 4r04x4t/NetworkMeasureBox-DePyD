@@ -408,9 +408,14 @@ func TestProbeHeapFlat(t *testing.T) {
 	// GOMAXPROCS 1 and GOGC 50; the 5 MiB limit is left off: this test process is far above it,
 	// and with every allocation profiled the GC at each step would take the test's whole budget
 	routerLimits(t, math.MaxInt64)
-	old := runtime.MemProfileRate
-	runtime.MemProfileRate = 1
-	t.Cleanup(func() { runtime.MemProfileRate = old })
+	// the per-function figures are a diagnosis, given with -v only: profiling every allocation
+	// made this test take 7 minutes under qemu-mips-static, past go test's 10-minute bound
+	profile := testing.Verbose()
+	if profile {
+		old := runtime.MemProfileRate
+		runtime.MemProfileRate = 1
+		t.Cleanup(func() { runtime.MemProfileRate = old })
+	}
 	b := newProbeBed(t, func(int, netip.Addr) fakeicmp.Behaviour { return fakeicmp.Behaviour{} })
 	b.cfg.Targets = append(b.cfg.Targets, netip.MustParseAddr("203.0.113.1"), netip.MustParseAddr("203.0.113.2"))
 	b.limitFor, b.hung = manyRunsLimit, tier.RealDeadline(t, manyRunsLimit).Done()
@@ -418,15 +423,22 @@ func TestProbeHeapFlat(t *testing.T) {
 	b.advance(5*time.Minute, 250*time.Millisecond)
 	at5 := heapAfterGC()
 	p0 := probeShare()
-	b.advance(20*time.Minute, 250*time.Millisecond)
-	runtime.GC()
-	p1, top := probeShareTop(map[string]int64{})
-	per := (p1 - p0) / 20
-	t.Logf("allocations by probe function since the start: %v", top)
-	at25 := heapAfterGC()
-	t.Logf("probe in the daemon: heap after GC %d B at minute 5, %d B at minute 25; probe allocations %d B per minute", at5, at25, per)
+	// 20 minutes more on the PC; 8 under emulation (qemu-mips-static and the arm runs take
+	// about 14 s of real time per bed minute, and the package must stay inside 10 minutes)
+	minutes := 20
+	if runtime.GOARCH != "amd64" {
+		minutes = 8
+	}
+	b.advance(time.Duration(minutes)*time.Minute, 250*time.Millisecond)
+	if profile {
+		runtime.GC()
+		p1, top := probeShareTop(map[string]int64{})
+		t.Logf("allocations by probe function since the start: %v; probe allocations %d B per minute", top, (p1-p0)/int64(minutes))
+	}
+	atEnd := heapAfterGC()
+	t.Logf("probe in the daemon: heap after GC %d B at minute 5, %d B at minute %d", at5, atEnd, 5+minutes)
 	// the fake keeps every request it saw (about 64 B each, 4 x 120 a minute)
-	if grow := int64(at25) - int64(at5) - 20*4*120*96; grow > 64<<10 { // #nosec G115 -- heap profile byte counts of one test run, far below 2^63
+	if grow := int64(atEnd) - int64(at5) - int64(minutes)*4*120*96; grow > 64<<10 { // #nosec G115 -- heap profile byte counts of one test run, far below 2^63
 		t.Errorf("heap after GC grew by %d B beyond the fake's record", grow)
 	}
 	if code := b.stopProbe(done); code != ExitOK {
