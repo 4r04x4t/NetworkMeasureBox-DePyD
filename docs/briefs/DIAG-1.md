@@ -160,6 +160,19 @@ the record once before its renewal. `probeTick` moves the clock in 10 ms steps w
 `checkNoRowWithoutSamples` waits for the renewed record; `stopProbe` moves the clock only while the stop waits on
 it (with the stop's budget, steps the daemon never saw ate the stop line's share). 20 of 20 runs pass after.
 
+### Open after the addition
+
+- `tools/router/build.sh --no-test` fails `router:size` only: nmbd with M-04a is 5,046,463 B stripped against the
+  budget of 4,784,128 B (M-04a's notes record the same figure; DIAG-1's own changes do not change it). The
+  budget is raised only with a new measurement (build.sh); left to M-04a and the owner. Before the merge
+  (`d796982`'s parent line, DIAG-1 alone on int/2) the build passed whole.
+- `linked_refused_linux_mips.txt`'s reviewed `?` line of the runtime's Syscall6 follows the program's layout:
+  it was needed after the merge and not after the dead `stopRunner` went; it is not in the file now.
+- Twice `router:seccomp-trace` failed with "jailprobe: sandbox unsupported" while another build or the rootfs
+  build ran at the same time; alone it passed every time. Not looked into.
+- The guests' clock: two runaway boots in 15 (now failed early by `system:clock`) and a slow clock under load
+  (handled by the long steps' waits and `--timeout 900`). The cause in QEMU or the host was not found.
+
 ## 4. Decisions
 
 - D1 The product is fixed for G1 (the order and the budget); the step is not loosened: its rules (gone within 3 s,
@@ -219,3 +232,17 @@ line's floor; guests 2 on: the final product code), `--bin` its nmbd, `--init` t
 | 8 | not valid | the guest's clock ran away from the boot on (kernel time 539 s where the boot takes 10 s, 85,885 s later); `system:fw` and `system:status` FAILED; stopped. Since then `system:clock` (`b05c44e`) fails such a guest before any step |
 | 9 | not run | the runner script was being edited when it started (syntax error) |
 | 10 | `system:clock` ok (uptime 15 s after 22 s); `system:rss` FAILED as in 7 (the 300 s took more than 540 s); stopped | fixed in `d796982`: the long steps wait at least `--timeout`; the guests after it run with `--timeout 900` |
+| **13** | **all 31 steps ok** | final tree (`d796982`; package of the M-04a merge with the new postinst), `NMB_QEMU_IPERF_PORT`, `--timeout 900`: `system:clock` 25 s after 13 s; `system:speedtest` ok, `down_bps` 1,986,947; respawn-counts `6 184` unchanged; stop clean in 2 s; own memory 2,264 kB; no status call needed a retry |
+| **14** | **all 31 steps ok** | the same: speedtest `down_bps` 2,004,924; own memory 2,108 kB; stop clean in 2 s |
+| **15** | **all 31 steps ok** | the same: speedtest `down_bps` 3,040,822; own memory 2,180 kB; stop clean in 2 s |
+
+### 6.4 The other runs of the addition
+
+| Run | Result |
+| :--- | :--- |
+| stock race on the PC, the image's `lib/functions.sh`, 20 double runs | the nmb lines twice in most, GNU sed's "unterminated `s' command" (busybox: "unmatched '/'") |
+| `qemu-selftest-postinst.sh` | 10 of 10 (12 of 12 with `NMB_ROUTER_ROOTFS`); the int/2 postinst fails 6 |
+| iperf3 3.16 through `qemufwd` on the PC (`-R -t 3 -P 2`) | 512 KB in 3.0 s, 1.40 Mbit/s, done in 2.7 s (the server's 4.75 MB stay in its own socket) |
+| `internal/routerd` on mips (qemu-mips-static), `-run 'TestDaemon|TestStop' -count 5` | PASS, 1 m 56 s |
+| `internal/routerd` on mips, whole package, `-timeout 60m`, while a router build ran | PASS, 3 m 24 s |
+| `build.sh --rootfs` (22.03.7 rootfs) | router:opkg (no Require-User), router:user (the postinst under the image's busybox: the three lines exact, refusals) ok |
