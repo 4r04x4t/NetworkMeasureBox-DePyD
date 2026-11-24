@@ -82,11 +82,14 @@ func okResult() speed.Result {
 type fakeLinks struct {
 	mu       sync.Mutex
 	class    budget.Class
+	metered  bool
 	classErr error
 	routeErr error
 	counter  uint64
 	step     uint64
 	readErr  bool
+	seq      []uint64 // when set: the readings in turn (the last one repeats)
+	reads    int
 }
 
 func (l *fakeLinks) Route(int) (string, error) {
@@ -98,16 +101,16 @@ func (l *fakeLinks) Route(int) (string, error) {
 	return "wan0", nil
 }
 
-func (l *fakeLinks) Class(string) (budget.Class, error) {
+func (l *fakeLinks) Facts(string) (budget.Facts, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.classErr != nil {
-		return "", l.classErr
+		return budget.Facts{}, l.classErr
 	}
 	if l.class == "" {
-		return budget.ClassWired, nil
+		return budget.Facts{Class: budget.ClassWired, Metered: l.metered}, nil
 	}
-	return l.class, nil
+	return budget.Facts{Class: l.class, Metered: l.metered}, nil
 }
 
 func (l *fakeLinks) Bytes(string) (uint64, error) {
@@ -116,24 +119,44 @@ func (l *fakeLinks) Bytes(string) (uint64, error) {
 	if l.readErr {
 		return 0, errors.New("unreadable")
 	}
+	l.reads++
+	if len(l.seq) > 0 {
+		v := l.seq[min(l.reads, len(l.seq))-1]
+		return v, nil
+	}
 	l.counter += l.step
 	return l.counter, nil
+}
+
+func (l *fakeLinks) readCount() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.reads
 }
 
 // testStore is the real memory store with a switch for an unreadable usage view.
 type testStore struct {
 	*speedstore.Store
-	mu        sync.Mutex
-	viewBad   bool
+	mu      sync.Mutex
+	viewBad bool
+	// real: the store's own trust; false (the default): its windows are whole, as for counters on
+	// a stick or counted since the period began
+	real      bool
 	addErr    error
 	usageAdds []int64
 }
 
-func (s *testStore) UsageView() (speedstore.Usage, bool) {
-	u, ok := s.Store.UsageView()
+func (s *testStore) UsageView() (speedstore.Usage, speedstore.UsageTrust) {
+	u, t := s.Store.UsageView()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return u, ok && !s.viewBad
+	switch {
+	case s.viewBad:
+		return u, speedstore.UsageTrust{Reason: speedstore.UntrustedStickRefused}
+	case s.real:
+		return u, t
+	}
+	return u, speedstore.UsageTrust{PeriodKnown: true, DayKnown: true}
 }
 
 func (s *testStore) AddUsage(link string, n int64) error {

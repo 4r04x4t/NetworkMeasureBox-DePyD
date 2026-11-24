@@ -77,15 +77,17 @@ func TestAdmit(t *testing.T) {
 			case ClassWifi:
 				link = "wlan0"
 			}
-			v := Admit(Input{Origin: tc.origin, Link: link, Class: tc.class, Settings: settings(t, tc.edit), Usage: tc.usage, UsageOK: tc.usageOK, Overshoot: ov})
+			trust := speedstore.UsageTrust{PeriodKnown: tc.usageOK, DayKnown: tc.usageOK}
+			v := Admit(Input{Origin: tc.origin, Link: link, Facts: Facts{Class: tc.class}, Settings: settings(t, tc.edit), Usage: tc.usage, Trust: trust, Overshoot: ov})
 			if v.Reason != tc.reason {
 				t.Fatalf("reason %q, want %q (%+v)", v.Reason, tc.reason, v)
 			}
 			if tc.reason != "" {
 				return
 			}
-			if !v.Budget.Decided || v.Budget.Unlimited != (tc.max == 0) || v.Budget.MaxBytes != tc.max {
-				t.Errorf("budget %+v, want max %d", v.Budget, tc.max)
+			want := tc.max / 11 * 10 // the header factor (round 2, M1)
+			if !v.Budget.Decided || v.Budget.Unlimited != (tc.max == 0) || v.Budget.MaxBytes != want {
+				t.Errorf("budget %+v, want max %d", v.Budget, want)
 			}
 		})
 	}

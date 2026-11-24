@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"time"
 
 	"nmb/internal/ipc"
 )
@@ -44,15 +45,30 @@ const (
 	refusedUnknownJob    = "unknown_job"
 )
 
+// AnswerTimeout is the answer limit of the three verbs (round 2, M3): their work is a few locks
+// and a read of the settings, but an emulated or busy router can take seconds for it; the
+// transport's default of 2 s made a run that was accepted look unreachable.
+const AnswerTimeout = 15 * time.Second
+
+// Specs are the verbs' rows for callers, as a client and the server both need them.
+func Specs(callers ipc.Callers) []ipc.Spec {
+	return []ipc.Spec{
+		{Name: VerbRun, Callers: callers, AnswerTimeout: AnswerTimeout},
+		{Name: VerbJob, Callers: callers, AnswerTimeout: AnswerTimeout},
+		{Name: VerbStop, Callers: callers, AnswerTimeout: AnswerTimeout},
+	}
+}
+
 // maxJobID bounds an id a caller may name.
 const maxJobID = 1 << 53
 
 // Verbs serves the runner's verbs for callers (the root component only).
 func (r *Runner) Verbs(callers ipc.Callers) []ipc.Verb {
+	specs := Specs(callers)
 	return []ipc.Verb{
-		{Spec: ipc.Spec{Name: VerbRun, Callers: callers}, Handle: r.handleRun},
-		{Spec: ipc.Spec{Name: VerbJob, Callers: callers}, Handle: r.handleJob},
-		{Spec: ipc.Spec{Name: VerbStop, Callers: callers}, Handle: r.handleStop},
+		{Spec: specs[0], Handle: r.handleRun},
+		{Spec: specs[1], Handle: r.handleJob},
+		{Spec: specs[2], Handle: r.handleStop},
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 	"time"
 
 	"nmb/internal/clock"
@@ -81,8 +82,10 @@ func speedBody(d SpeedDepsCLI) (code int) {
 	}
 	defer func() { _ = dir.Close() }()
 	ctx := context.Background()
-	specs := []ipc.Spec{{Name: runner.VerbRun}, {Name: runner.VerbJob}, {Name: runner.VerbStop}}
-	cl, err := ipc.Dial(ctx, d.Clock, ipc.ComponentTarget(dir, d.Folder.Rule.UID), specs)
+	dial := func() (*ipc.Client, error) {
+		return ipc.Dial(ctx, d.Clock, ipc.ComponentTarget(dir, d.Folder.Rule.UID), runner.Specs(ipc.Callers{Components: []string{RootComponent}}))
+	}
+	cl, err := dial()
 	if err != nil {
 		refuse(d.Clock, d.Stderr, nil, codeSpeedUnreachable, dialCodes(err))
 		return ExitFailure
@@ -91,7 +94,7 @@ func speedBody(d SpeedDepsCLI) (code int) {
 	if d.Cancel {
 		return speedCancel(ctx, cl, d)
 	}
-	return speedRun(ctx, cl, d)
+	return speedRun(ctx, cl, dial, d)
 }
 
 // speedCancel asks speed.stop and prints its answer.
@@ -103,8 +106,12 @@ func speedCancel(ctx context.Context, cl *ipc.Client, d SpeedDepsCLI) int {
 	return printJSON(d, d.Out, a)
 }
 
-// speedRun asks for a run and waits for its job's end.
-func speedRun(ctx context.Context, cl *ipc.Client, d SpeedDepsCLI) int {
+// speedRun asks for a run and waits for its job's end (round 2, M3): speed.run answers with the
+// job's id at once; the client then asks speed.job once a second until the job is done, at most
+// speedWaitMost. A question that gets no answer (a busy or emulated router) is asked again on a
+// new connection, at most maxSilentPolls times in a row; then, or when the wait is over, the line
+// says which job is still running and since how long.
+func speedRun(ctx context.Context, cl *ipc.Client, dial func() (*ipc.Client, error), d SpeedDepsCLI) int {
 	var run runner.RunAnswer
 	if err := cl.Call(ctx, runner.VerbRun, struct{}{}, &run); err != nil {
 		return speedFailed(d, err)
@@ -113,12 +120,22 @@ func speedRun(ctx context.Context, cl *ipc.Client, d SpeedDepsCLI) int {
 		refuse(d.Clock, d.Stderr, nil, codeSpeedBadAnswer, "")
 		return ExitFailure
 	}
-	for waited := time.Duration(0); waited <= speedWaitMost; waited += d.Poll {
+	defer func() { _ = cl.Close() }() // the last connection (redial replaces it)
+	silent := 0
+	waited := time.Duration(0)
+	for ; waited <= speedWaitMost && silent < maxSilentPolls; waited += d.Poll {
 		if err := d.Clock.Sleep(ctx, d.Poll); err != nil {
 			break
 		}
-		var v runner.JobView
-		if err := cl.Call(ctx, runner.VerbJob, runner.JobArgs{JobID: run.JobID}, &v); err != nil {
+		v, err := askJob(ctx, cl, run.JobID)
+		switch {
+		case err == nil:
+			silent = 0
+		case silentAnswer(err):
+			silent++
+			cl = redial(cl, dial)
+			continue
+		default:
 			return speedFailed(d, err)
 		}
 		if v.ID != run.JobID {
@@ -129,8 +146,36 @@ func speedRun(ctx context.Context, cl *ipc.Client, d SpeedDepsCLI) int {
 			return printJob(d, v)
 		}
 	}
-	refuse(d.Clock, d.Stderr, nil, codeSpeedNoEnd, "")
+	refuse(d.Clock, d.Stderr, nil, codeSpeedNoEnd, "job "+strconv.FormatInt(run.JobID, 10)+" not ended after "+
+		strconv.FormatInt(int64(waited/time.Second), 10)+" s")
 	return ExitFailure
+}
+
+// silentAnswer: the question got no answer in time (the connection may be gone).
+func silentAnswer(err error) bool {
+	var e *ipc.Error
+	return errors.As(err, &e) && (e.Code == ipc.CodeUnavailable || e.Code == ipc.CodeTimeout)
+}
+
+// redial closes cl and gives a new connection, or cl itself when none can be made (the next
+// question then fails silent again and counts).
+func redial(cl *ipc.Client, dial func() (*ipc.Client, error)) *ipc.Client {
+	next, err := dial()
+	if err != nil {
+		return cl
+	}
+	_ = cl.Close()
+	return next
+}
+
+// maxSilentPolls is how many questions in a row may go unanswered.
+const maxSilentPolls = 5
+
+// askJob asks speed.job once.
+func askJob(ctx context.Context, cl *ipc.Client, id int64) (runner.JobView, error) {
+	var v runner.JobView
+	err := cl.Call(ctx, runner.VerbJob, runner.JobArgs{JobID: id}, &v)
+	return v, err
 }
 
 // printJob prints one line per row of the finished job; ExitOK only when the job's outcome is ok.

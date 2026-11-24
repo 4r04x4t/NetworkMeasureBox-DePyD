@@ -45,6 +45,8 @@ func keyRows() []schema.Key {
 
 // knownNames are every key of the sections this reader takes, its own and the other readers'
 // (a key of the file that is none of them is unknown).
+//
+//nmb:allow-long generated: one name per key
 func knownNames() []string {
 	return []string{
 		"data_cap.by_type",
@@ -72,6 +74,16 @@ func knownNames() []string {
 		"iperf.server_port",
 		"iperf.target_host",
 		"iperf.target_port",
+		"isp.account_id",
+		"isp.circuit_id",
+		"isp.connection_type",
+		"isp.contract_down_mbps",
+		"isp.contract_up_mbps",
+		"isp.example_values_confirmed",
+		"isp.guaranteed_down_mbps",
+		"isp.guaranteed_up_mbps",
+		"isp.name",
+		"isp.network_operator",
 		"speedtest.automated_engine",
 		"speedtest.cloudflare_interval_min",
 		"speedtest.daily_data_limit_mb",

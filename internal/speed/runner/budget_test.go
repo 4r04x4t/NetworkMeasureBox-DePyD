@@ -98,7 +98,7 @@ func TestBudgetHandedToEngine(t *testing.T) {
 	_ = f.store.Store.AddUsage("wan0", 10_000_000)
 	f.runOne(false)
 	b := f.eng.calls()[0].Budget
-	want := uint64(40_000_000) - overshootOf(planOf(f.settings().Iperf))
+	want := (uint64(40_000_000) - overshootOf(planOf(f.settings().Iperf))) / 11 * 10
 	if !b.Decided || b.Unlimited || b.MaxBytes != want {
 		t.Errorf("budget %+v, want %d", b, want)
 	}

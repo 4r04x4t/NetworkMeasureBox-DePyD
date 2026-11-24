@@ -113,3 +113,19 @@ is the orchestrator's decision (a new measurement is here; the image size rule o
   netns bed's impairment.
 - `gosec` in analyse reports `internal/routerd/callheap_test.go:196` (G115), a file of int/2 this package does not
   change.
+
+## Round 2 (independent check of 6db81a4/833cec2: 1 blocker, 3 majors, minors; the coordinator's decisions applied)
+
+| # | Finding | Change | Tests (each fails without the change: plants below) |
+| :--- | :--- | :--- | :--- |
+| B1 | A restart of nmbd or a detach of the stick forgot a reached cap: `UsageView` gave zeros as trusted | `speedstore.UsageView` returns `UsageTrust{PeriodKnown, DayKnown, Reason}`: a window is not known while the counters live in memory and began after it (Open, a detach; the first set clock when the store opened before it), when the stick's usage.json was refused, or before 2020. `budget.Admit` fails closed (`data_count_failed`) only for a cap of an unknown window; an uncapped link runs; a person's run stays Unlimited. The record shows `usage_period_known`, `usage_day_known`, `usage_unknown_reason` | `TestVerifyCapAfterRestart` (adopted), `TestUnknownUsageOnlyHoldsCappedRuns`, `TestUsageView`, `TestUsageViewMonth`, `TestUsageViewStickDetach`, `TestAdmit` |
+| M1 | The budget could overshoot the cap: the counter holds headers | `MaxBytes = (remaining - (streams x 256 KiB + 1 MiB)) x 10 / 11`, 0 is `data_budget_reached` | `TestBudgetLeavesRoomForHeaders` (counter 1.07 x the engine's bytes), `TestBudgetHandedToEngine`, `TestAdmit` |
+| M2 | Metered detection too narrow | `SysLinks.Facts` gives `budget.Facts{Class, Metered}` (`Links.Class` became `Links.Facts`): own DEVTYPE wwan, Python's tether drivers (rndis_host, ipheth, qmi_wwan, cdc_mbim, huawei_cdc_ncm, cdc_eem), CDC drivers unless `device/../idVendor` is a dongle maker's (0bda 0b95 0424 2001 13b1 0fe6 17ef; `nmb/netd/interfaces.py@ad3758c:360-394`), other USB Ethernet drivers wired; a link without a device named ppp*, 3g-*, wwan* or of type 512 (ARPHRD_PPP) metered; `[isp] connection_type` read (speedconf's generated subset now has the `isp` section; fwa or satellite: metered; the by_type cap of the declared type uses every link's period bytes, the safe side) | `TestSysLinksFacts`, `TestMeteredLinksNeedADecision`, speedconf tests |
+| M3 | `nmbd --speedtest` reported unreachable for a run that happened (2 s answer limit) | the three verbs have `AnswerTimeout` 15 s (`runner.Specs`, the same rows for server and client); speed.run still answers at once; the client asks speed.job once a second, asks again on a new connection after a silent answer (at most 5 in a row), and ends with `speedtest_no_end: job N not ended after S s` | `TestSpeedTestThroughTheDaemon`, `TestSpeedCancelThroughTheDaemon`, `TestVerbs` |
+| m1 | e2e flake (link_missing once) | the test reads the box's route tables from a copy taken before the bed enters the partner's node: `/proc/self/net` is the leader thread's namespace | `TestScheduledRunEndToEnd` -count=10: 10 of 10 |
+| m2 | rows whose engine never ran stored bytes 0 | bytes only from an engine that returned its own result; a panic or an error: NULL in the row, the counter's delta for the usage | `TestVerifyBytesOfRowsWithoutEngine` (adopted) |
+| m3 | person and schedule shared the hourly cap-row throttle | the key holds the class | `TestVerifyPersonMeteredAfterScheduled` (adopted), `TestCapNoteKey` |
+| m4 | a stop before the first server wrote no row | one aborted row | `TestStopBeforeTheFirstServer`, `TestVerifyStopCancelsWaiters` (adopted) |
+| m5 | six uncaught plants | tests: `TestVerifyDefaultFirstDelay` (adopted), `TestCycleBound`, `TestCounterSampledWhileRunning`, `TestVerifyStopCancelsWaiters`, `TestVerifySpeedVerbsOnlyForRoot` (adopted), `TestCapNoteKey` | plants below |
+
+Also adopted: `TestVerifyScheduleAfterClockStep`, `TestVerifyEngineSeesNoTwoAtOnce`. The seccomp reviewed entry stays as it is.

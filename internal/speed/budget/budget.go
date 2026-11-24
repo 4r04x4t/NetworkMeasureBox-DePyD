@@ -1,9 +1,9 @@
 // Package budget is M-05a-min of package M-04a (brief M-04a R9-R11, D6-D10; M-05 3.2-3.4 in their
 // smallest form): the admission of one speed test run against the [data_cap] caps and the box's
 // daily limit, with the byte budget the engine gets, and the amount a run is counted with. It is
-// pure: the settings, the usage counters and the link's class come in, a verdict goes out. It
-// opens no file and keeps no state; the refusal pause, the Ookla hour, the USB daily limit and
-// declared line types are not here (M-05).
+// pure: the settings, the usage counters and the link's facts come in, a verdict goes out. It
+// opens no file and keeps no state; the refusal pause, the Ookla hour and the USB daily limit are
+// not here (M-05).
 package budget
 
 import (
@@ -25,6 +25,13 @@ const (
 	ClassLAG   Class = "lag"
 )
 
+// Facts are what is known of the link a run uses: its class for the cap's keys, and whether the
+// link itself is metered (a mobile modem, a PPP link; M-05 3.3.1, round 2 M2).
+type Facts struct {
+	Class   Class
+	Metered bool
+}
+
 // Origin says who started the run: a scheduled (automatic) run is admitted against every cap, a
 // person's only against the metered-link decision (M-05 CR-1).
 type Origin int
@@ -45,7 +52,6 @@ const (
 
 // Decisions of [data_cap] decision_<link> (F-04a 3.5.23).
 const (
-	decisionNone      = ""
 	decisionCap       = "cap"
 	decisionUnlimited = "unlimited"
 )
@@ -56,16 +62,22 @@ const bytesPerMB = 1_000_000
 // usbLineType is the connection type of a USB link (M-05 3.1.3): mobile, whatever the home line is.
 const usbLineType = "fwa"
 
+// meteredLineTypes are the declared [isp] connection types sold with a data volume (M-05 3.3.1).
+func meteredLineTypes() map[string]bool { return map[string]bool{"fwa": true, "satellite": true} }
+
+// The header factor (round 2, M1): the link's counter holds the headers the engine's payload
+// count lacks, about 7 % for TCP over Ethernet; the budget leaves 10 %: MaxBytes = room x 10 / 11.
+const headerNum, headerDen = 10, 11
+
 // Input is what one admission looks at.
 type Input struct {
 	Origin   Origin
 	Link     string // the interface the run uses
-	Class    Class
+	Facts    Facts
 	Settings speedconf.Settings
-	// Usage is the store's counters in the windows of now; UsageOK false: they cannot be trusted
-	// (the stick's file refused, or a clock that counts into no window).
-	Usage   speedstore.Usage
-	UsageOK bool
+	// Usage is the store's counters in the windows of now, Trust which of its windows are whole.
+	Usage speedstore.Usage
+	Trust speedstore.UsageTrust
 	// Overshoot is what the engine may move past its MaxBytes (socket buffers in flight).
 	Overshoot uint64
 }
@@ -84,7 +96,7 @@ func unlimited() speed.Budget { return speed.Budget{Decided: true, Unlimited: tr
 
 // Admit decides one run (M-05 3.4.2 in the order of its table, the checks this package has).
 func Admit(in Input) Verdict {
-	lc := linkCap(in.Settings.DataCap, in.Class)
+	lc := linkCap(in.Settings.DataCap, in.Facts.Class, metered(in))
 	if lc.undecided {
 		return Verdict{Reason: ReasonMeteredUndecided}
 	}
@@ -95,49 +107,83 @@ func Admit(in Input) Verdict {
 	if len(limits) == 0 {
 		return Verdict{Budget: unlimited()}
 	}
-	if !in.UsageOK {
-		return Verdict{Reason: ReasonCountFailed}
-	}
 	remaining := uint64(math.MaxUint64)
 	for _, l := range limits {
+		if !l.known {
+			return Verdict{Reason: ReasonCountFailed}
+		}
 		if l.used >= l.limit {
 			return Verdict{Reason: l.reason}
 		}
 		remaining = min(remaining, uint64(l.limit-l.used)) // #nosec G115 -- limit > used >= 0
 	}
-	v := Verdict{Remaining: remaining, Capped: true}
-	if remaining <= in.Overshoot {
+	return withBudget(Verdict{Remaining: remaining, Capped: true}, in.Overshoot)
+}
+
+// withBudget is the engine's byte budget: the room after the overshoot, less the header factor;
+// nothing left is data_budget_reached (M-05 3.4.6, round 2 M1).
+func withBudget(v Verdict, overshoot uint64) Verdict {
+	if v.Remaining <= overshoot {
 		v.Reason = speed.ReasonDataBudget
 		return v
 	}
-	v.Budget = speed.Budget{Decided: true, MaxBytes: remaining - in.Overshoot}
+	maxBytes := (v.Remaining - overshoot) / headerDen * headerNum
+	if maxBytes == 0 {
+		v.Reason = speed.ReasonDataBudget
+		return v
+	}
+	v.Budget = speed.Budget{Decided: true, MaxBytes: maxBytes}
 	return v
 }
 
-// limit is one cap that governs a scheduled run: its amount and what is used of it, in bytes.
+// limit is one cap that governs a scheduled run: its amount and what is used of it, in bytes,
+// and whether its window was counted whole.
 type limit struct {
 	limit, used int64
+	known       bool
 	reason      speed.Reason
 }
 
-// capsOf lists the caps of a scheduled run: the link's period cap, the type cap of a USB link
-// whose decision is cap, and the box's daily limit (M-05 3.3.2, 3.3.3, 3.4.4).
+// capsOf lists the caps of a scheduled run: the link's period cap, the type cap of the link's
+// line type, and the box's daily limit (M-05 3.3.2, 3.3.3, 3.4.4).
 func capsOf(in Input, lc linkLimit) []limit {
 	var out []limit
-	used := linkPeriodBytes(in.Usage, in.Link)
+	period, day := in.Trust.PeriodKnown, in.Trust.DayKnown
 	if lc.capMB > 0 {
-		out = append(out, limit{limit: mbBytes(lc.capMB), used: used, reason: ReasonCapReached})
+		out = append(out, limit{limit: mbBytes(lc.capMB), used: linkPeriodBytes(in.Usage, in.Link), known: period, reason: ReasonCapReached})
 	}
-	if in.Class == ClassUSB && in.Settings.DataCap.DecisionUSB == decisionCap {
-		if t := in.Settings.DataCap.ByType[usbLineType]; t > 0 {
-			// The type counter is the link's here: a USB link is the only one of type fwa (D7).
-			out = append(out, limit{limit: mbBytes(t), used: used, reason: ReasonCapReached})
-		}
+	if t, used, ok := typeCap(in, lc); ok {
+		out = append(out, limit{limit: mbBytes(t), used: used, known: period, reason: ReasonCapReached})
 	}
 	if d := in.Settings.Speedtest.DailyDataLimitMB; d > 0 {
-		out = append(out, limit{limit: int64(math.Ceil(d * bytesPerMB)), used: in.Usage.DayBytes, reason: ReasonDailyLimit})
+		out = append(out, limit{limit: int64(math.Ceil(d * bytesPerMB)), used: in.Usage.DayBytes, known: day, reason: ReasonDailyLimit})
 	}
 	return out
+}
+
+// typeCap is the by_type cap of the link's line type (M-05 3.3.3): fwa for a USB link, else the
+// declared [isp] connection_type. It applies to a link whose decision is cap or that is not
+// metered, never to one the person said is unlimited. The type's usage of a USB link is that
+// link's; of the home line's type it is every link's (the counters keep no type, so the sum is
+// the safe side).
+func typeCap(in Input, lc linkLimit) (limitMB, used int64, ok bool) {
+	if lc.unlimited {
+		return 0, 0, false
+	}
+	decision, _ := decisionOf(in.Settings.DataCap, in.Facts.Class)
+	if metered(in) && decision != decisionCap {
+		return 0, 0, false
+	}
+	if in.Facts.Class == ClassUSB {
+		t := in.Settings.DataCap.ByType[usbLineType]
+		return t, linkPeriodBytes(in.Usage, in.Link), t > 0
+	}
+	lt := in.Settings.ISP.ConnectionType
+	if lt == "" {
+		return 0, 0, false
+	}
+	t := in.Settings.DataCap.ByType[lt]
+	return t, in.Usage.PeriodBytes, t > 0
 }
 
 func mbBytes(mb int64) int64 {
@@ -157,29 +203,32 @@ func linkPeriodBytes(u speedstore.Usage, link string) int64 {
 	return 0
 }
 
-// linkLimit is the effective cap of a link (M-05 3.3.2): a number of MB (0: none), or undecided.
+// linkLimit is the effective cap of a link (M-05 3.3.2): a number of MB (0: none), undecided, or
+// unlimited by the person's decision.
 type linkLimit struct {
 	capMB     int64
 	undecided bool
+	unlimited bool
 }
 
-// Metered says whether a link of class c is metered (M-05 3.3.1; D7: only a USB link here, no line
-// type is declared and no Android hint is read).
-func Metered(c Class) bool { return c == ClassUSB }
+// metered says whether the run's link is metered (M-05 3.3.1, round 2 M2): a USB link, a link
+// whose facts say so (a modem, a PPP link), or a home line declared as fwa or satellite.
+func metered(in Input) bool {
+	return in.Facts.Metered || in.Facts.Class == ClassUSB || meteredLineTypes()[in.Settings.ISP.ConnectionType]
+}
 
 // linkCap is the table of M-05 3.3.2.
-func linkCap(dc speedconf.DataCap, c Class) linkLimit {
+func linkCap(dc speedconf.DataCap, c Class, isMetered bool) linkLimit {
 	decision, number := decisionOf(dc, c)
-	metered := Metered(c)
 	switch decision {
 	case decisionCap:
 		if number.Set {
 			return linkLimit{capMB: number.Value}
 		}
-		return linkLimit{undecided: metered}
+		return linkLimit{undecided: isMetered}
 	case decisionUnlimited:
-		return linkLimit{}
+		return linkLimit{unlimited: true}
 	default:
-		return linkLimit{undecided: metered}
+		return linkLimit{undecided: isMetered}
 	}
 }

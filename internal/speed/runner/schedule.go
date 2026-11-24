@@ -84,8 +84,11 @@ func (r *Runner) execute(j *job) {
 		r.finish(j, outcomeSkipped, reasonNotConfigured)
 		return
 	}
-	for _, s := range servers {
+	for i, s := range servers {
 		if j.ctx.Err() != nil {
+			if i == 0 { // stopped before its first server: one aborted row (round 2 minor 4)
+				r.abortRow(j, "", r.o.Clock.Wall().UnixMilli(), clock.Mono{}, causeOf(j.ctx), nil)
+			}
 			break
 		}
 		if r.o.Clock.Mono().Add(deadlineOf(plan)).Sub(j.lockAt) > cycleBound {

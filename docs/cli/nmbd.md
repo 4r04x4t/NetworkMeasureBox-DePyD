@@ -198,7 +198,8 @@ Run by the owner as root in the ssh session. It writes nothing but its answer: n
   `speed_last_run_ts` and `speed_next_run_ts` (the last and the next scheduled cycle, UTC ms), and the last
   result: `speed_last_ts`, `speed_last_status` (`ok`, `error`, `skipped_busy`, or `not_run` for an outcome
   that writes no row), `speed_last_reason` (a reason code), `speed_last_down_bps`, `speed_last_up_bps`,
-  `speed_last_cpu_limited` (the engine used nearly all the CPU it could get, so the rate may be the box's
+  `usage_period_known`, `usage_day_known` and `usage_unknown_reason` (whether the data cap's windows were
+  counted whole; see the speed test commands), `speed_last_cpu_limited` (the engine used nearly all the CPU it could get, so the rate may be the box's
   limit) and `speed_last_budget_after_window` (a data budget was crossed after the measuring window; the
   value is kept). A value the daemon does not know is left
   out, never printed as 0 (`mem_limit_bytes` and `gc_percent` when the limit is switched off, `clock_synced`
@@ -324,8 +325,15 @@ literals and stores `dns_failed` for a name.
   gate, setup, bufferbloat grade, client address, line type, ISP name) are absent, never 0.
 - **Data cap:** before each scheduled run, against `[data_cap]` (the link's decision and cap for the period,
   `by_type` `fwa` for a USB link) and `[speedtest] daily_data_limit_mb`; a scheduled run gets the bytes left
-  as its budget. When the usage counters cannot be trusted (the stick's `usage.json` refused, or a clock not
-  yet set) a run a cap governs is skipped (`data_count_failed`). After each run the larger of the engine's
+  as its budget, less the overshoot (streams x 256 KiB + 1 MiB) and a 10 % header factor. When a
+  window of the usage counters is not known, a run a cap of that window governs is skipped
+  (`data_count_failed`): the stick's `usage.json` refused, a clock not yet set, or counters in memory that
+  began after the window began (after nmbd starts without the stick, or after the stick went, until the
+  stick is back or the next window begins); the status record says so (`usage_period_known`,
+  `usage_day_known`, `usage_unknown_reason`). Metered links need a decision in `[data_cap]` before any
+  test (`metered_undecided`): a USB tether or modem (by its driver; a USB Ethernet dongle of a known maker
+  is wired), a link without a device named `ppp*`, `3g-*` or `wwan*` or of type PPP, and every link when
+  `[isp] connection_type` is `fwa` or `satellite`. After each run the larger of the engine's
   bytes and the link's counter delta is added to the counters of the link of the default route.
 
 ## What it changes

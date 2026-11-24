@@ -26,7 +26,7 @@ type target struct {
 	s     server
 	addr  netip.Addr
 	link  string
-	class budget.Class
+	facts budget.Facts
 }
 
 // runServer is one server's run (brief M-04a R7-R11): the address, the link, the admission,
@@ -47,9 +47,9 @@ func (r *Runner) runServer(j *job, s server, plan speed.Plan, conf speedconf.Set
 		r.skipRow(j, s.host, reason)
 		return false
 	}
-	usage, usageOK := r.o.Store.UsageView()
-	v := budget.Admit(budget.Input{Origin: j.origin, Link: t.link, Class: t.class, Settings: conf, Usage: usage,
-		UsageOK: usageOK, Overshoot: overshootOf(plan)})
+	usage, trust := r.o.Store.UsageView()
+	v := budget.Admit(budget.Input{Origin: j.origin, Link: t.link, Facts: t.facts, Settings: conf, Usage: usage,
+		Trust: trust, Overshoot: overshootOf(plan)})
 	if v.Reason != "" {
 		r.capSkip(j, t, v.Reason)
 		return false
@@ -74,11 +74,11 @@ func (r *Runner) prepare(ctx context.Context, s server) (target, speed.Reason) {
 	if err != nil {
 		return t, reasonLinkMissing
 	}
-	class, err := r.o.Links.Class(link)
+	facts, err := r.o.Links.Facts(link)
 	if err != nil {
 		return t, reasonLinkMissing
 	}
-	t.link, t.class = link, class
+	t.link, t.facts = link, facts
 	return t, ""
 }
 
@@ -100,10 +100,11 @@ func (r *Runner) resolve(ctx context.Context, host string) (netip.Addr, bool) {
 	return addrs[0].Unmap(), true
 }
 
-// capSkip writes the skipped row of an admission that refused the run, at most once per link
-// and reason per hour for the cap reasons (M05-R1); a dropped row is still the status's result.
+// capSkip writes the skipped row of an admission that refused the run, at most once per link,
+// reason and class (a person's and the schedule's apart, round 2 minor 3) per hour (M05-R1); a
+// dropped row is still the status's result.
 func (r *Runner) capSkip(j *job, t target, reason speed.Reason) {
-	key := t.link + "|" + string(reason)
+	key := capNoteKey(t.link, reason, j.origin)
 	now := r.o.Clock.Mono()
 	r.mu.Lock()
 	last, seen := r.capNotes[key]
@@ -119,10 +120,17 @@ func (r *Runner) capSkip(j *job, t target, reason speed.Reason) {
 	r.skipRow(j, t.s.host, reason)
 }
 
+// capNoteKey is the throttle key of a cap skip row.
+func capNoteKey(link string, reason speed.Reason, o budget.Origin) string {
+	return link + "|" + string(reason) + "|" + classCode(o)
+}
+
 // usageRun is what the run moved and how it was counted (the row's runner member).
 type usageRun struct {
 	link      string
 	class     budget.Class
+	metered   bool
+	ran       bool // the engine returned a result of its own (no error, no panic): its bytes are known
 	engine    uint64
 	counter   budget.Counter
 	counted   uint64
@@ -141,10 +149,10 @@ func (r *Runner) runEngine(j *job, t target, plan speed.Plan, v budget.Verdict) 
 	req := speed.Request{Dial: r.o.Dial, Clock: r.o.Clock, Budget: v.Budget, Trigger: trig,
 		Link: speed.Link{Name: t.link}, Target: speed.Target{Host: t.addr.String(), Port: t.s.port}, Plan: plan,
 		Meter: &speed.Meter{}}
-	res := r.safeRun(ctx, req)
+	res, ran := r.safeRun(ctx, req)
 	samp := stop()
-	u := usageRun{link: t.link, class: t.class, engine: res.Usage.BytesDown + res.Usage.BytesUp, counter: samp.Counter(),
-		resets: samp.Resets()}
+	u := usageRun{link: t.link, class: t.facts.Class, metered: t.facts.Metered, ran: ran,
+		engine: res.Usage.BytesDown + res.Usage.BytesUp, counter: samp.Counter(), resets: samp.Resets()}
 	u.counted = budget.Count(u.engine, u.counter)
 	if !v.Budget.Unlimited {
 		u.budgetMax = &v.Budget.MaxBytes
@@ -164,19 +172,20 @@ func (r *Runner) runEngine(j *job, t target, plan speed.Plan, v budget.Verdict) 
 }
 
 // safeRun runs the engine; an error or a panic is an engine_error result (M-04 3.6.3: the job
-// goes on).
-func (r *Runner) safeRun(ctx context.Context, req speed.Request) (res speed.Result) {
+// goes on) whose bytes are not known (ran false: the row's bytes stay NULL, the usage is the
+// counter's delta).
+func (r *Runner) safeRun(ctx context.Context, req speed.Request) (res speed.Result, ran bool) {
 	defer func() {
 		if recover() != nil {
 			r.logq.add(logLine{level: levelWarn, event: "speed_engine_panic"})
-			res = speed.Result{Reason: reasonEngineError}
+			res, ran = speed.Result{Reason: reasonEngineError}, false
 		}
 	}()
 	res, err := r.o.Engine.Run(ctx, req)
 	if err != nil {
-		return speed.Result{Reason: reasonEngineError, Usage: res.Usage}
+		return speed.Result{Reason: reasonEngineError}, false
 	}
-	return res
+	return res, true
 }
 
 // count adds the run's bytes to the store's counters; a failure is logged and changes nothing

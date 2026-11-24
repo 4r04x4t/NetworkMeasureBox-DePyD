@@ -52,8 +52,10 @@ func (e *stubEngine) Run(ctx context.Context, _ speed.Request) (speed.Result, er
 // stubLinks: one wired link, a counter that cannot be read.
 type stubLinks struct{}
 
-func (stubLinks) Route(int) (string, error)                    { return "wan0", nil }
-func (stubLinks) Class(string) (budget.Class, error)           { return budget.ClassWired, nil }
+func (stubLinks) Route(int) (string, error) { return "wan0", nil }
+func (stubLinks) Facts(string) (budget.Facts, error) {
+	return budget.Facts{Class: budget.ClassWired}, nil
+}
 func (stubLinks) Bytes(string) (uint64, error)                 { return 0, errors.New("none") }
 func noDial(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no dial") }
 

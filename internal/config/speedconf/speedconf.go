@@ -69,6 +69,12 @@ type DataCap struct {
 	ByType                                                map[string]int64
 }
 
+// ISP is the key of [isp] this reader takes (package M-04a): the declared line type, "" when not
+// declared.
+type ISP struct {
+	ConnectionType string
+}
+
 // Settings is one read.
 type Settings struct {
 	State State
@@ -77,6 +83,7 @@ type Settings struct {
 	Iperf     Iperf
 	Speedtest Speedtest
 	DataCap   DataCap
+	ISP       ISP
 	Issues    []Issue
 }
 

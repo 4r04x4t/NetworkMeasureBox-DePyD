@@ -63,7 +63,7 @@ func (r *Runner) storeResult(j *job, b rowBase, res speed.Result, u *usageRun) {
 	status, reason, store := statusOf(res, j.origin)
 	row := r.baseRow(j, b, status, reason)
 	if status != statusSkipped {
-		engineValues(&row, res, status)
+		engineValues(&row, res, u != nil && u.ran)
 	}
 	if status == statusError && reason != speed.ReasonPartial {
 		clearMeasured(&row)
@@ -144,8 +144,9 @@ func (r *Runner) baseRow(j *job, b rowBase, status string, reason speed.Reason) 
 	return row
 }
 
-// engineValues are the engine's columns (M-04 3.6.5): each only when the engine gave it.
-func engineValues(row *speedstore.Row, res speed.Result, status string) {
+// engineValues are the engine's columns (M-04 3.6.5): each only when the engine gave it; the
+// bytes only when the engine ran and reported them (round 2 minor 2: NULL, never 0).
+func engineValues(row *speedstore.Row, res speed.Result, bytesKnown bool) {
 	row.DownBps = bps(res.DownBps)
 	row.UpBps = bps(res.UpBps)
 	row.Retransmits = res.Retrans
@@ -166,7 +167,7 @@ func engineValues(row *speedstore.Row, res speed.Result, status string) {
 	if res.ServerIP != "" {
 		row.ServerIP = ptr(res.ServerIP)
 	}
-	if status != statusSkipped {
+	if bytesKnown {
 		row.BytesDown = ptr(int64(min(res.Usage.BytesDown, math.MaxInt64))) // #nosec G115 -- bounded
 		row.BytesUp = ptr(int64(min(res.Usage.BytesUp, math.MaxInt64)))     // #nosec G115 -- bounded
 	}

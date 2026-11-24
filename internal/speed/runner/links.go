@@ -2,12 +2,12 @@ package runner
 
 import (
 	"bufio"
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"nmb/internal/netx"
 	"nmb/internal/speed/budget"
@@ -47,34 +47,89 @@ func (l SysLinks) Bytes(link string) (uint64, error) {
 	return c.RxBytes + c.TxBytes, nil
 }
 
-// Class reads the link's class from its uevent files (D6): DEVTYPE wlan is Wi-Fi, bond is a
-// bond, a device whose DEVTYPE is usb_interface is a USB link, anything else is wired. A link
-// without a readable uevent has no class.
-func (l SysLinks) Class(link string) (budget.Class, error) {
+// USB drivers of phones, hotspots and modems, which are metered whatever the link is named; the
+// CDC drivers, which are metered unless the device is a known Ethernet dongle maker's (Python's
+// usb_tether_kind, nmb/netd/interfaces.py@ad3758c:360-394; round 2 M2).
+func tetherDrivers() map[string]bool {
+	return map[string]bool{"rndis_host": true, "ipheth": true, "qmi_wwan": true, "cdc_mbim": true, "huawei_cdc_ncm": true, "cdc_eem": true}
+}
+func cdcDrivers() map[string]bool {
+	return map[string]bool{"cdc_ether": true, "cdc_ncm": true, "cdc_subset": true}
+}
+func dongleVendors() map[string]bool {
+	return map[string]bool{"0bda": true, "0b95": true, "0424": true, "2001": true, "13b1": true, "0fe6": true, "17ef": true}
+}
+
+// arphrdPPP is ARPHRD_PPP of linux/if_arp.h, the type of a PPP link.
+const arphrdPPP = "512"
+
+// Facts reads the link's class and whether it is metered from its sysfs files (D6, round 2 M2):
+//   - its uevent: DEVTYPE wlan is Wi-Fi, bond a bond, wwan a modem (USB class, metered);
+//   - its device's uevent (a link with a device): a tether driver is a USB link, metered; a CDC
+//     driver too unless the USB device's idVendor is a dongle maker's (then wired); any other
+//     driver (an Ethernet controller or dongle) is wired;
+//   - a link without a device: named ppp*, 3g-* or wwan*, or of type PPP, is metered (3g-* and
+//     wwan* of class USB, the others wired); anything else is wired.
+//
+// A link whose own uevent cannot be read has no facts.
+func (l SysLinks) Facts(link string) (budget.Facts, error) {
 	if !netx.ValidLink(link) {
-		return "", netx.ErrBadLink
+		return budget.Facts{}, netx.ErrBadLink
 	}
 	dir := filepath.Join(l.Src.ClassNet, link)
 	own, err := readUevent(filepath.Join(dir, "uevent"))
 	if err != nil {
-		return "", fmt.Errorf("runner: link %s: %w", link, err)
+		return budget.Facts{}, fmt.Errorf("runner: link %s: %w", link, err)
 	}
-	switch own {
+	switch own["DEVTYPE"] {
 	case "wlan":
-		return budget.ClassWifi, nil
+		return budget.Facts{Class: budget.ClassWifi}, nil
 	case "bond":
-		return budget.ClassLAG, nil
+		return budget.Facts{Class: budget.ClassLAG}, nil
+	case "wwan":
+		return budget.Facts{Class: budget.ClassUSB, Metered: true}, nil
 	}
-	// A link without a device (a bridge, a VLAN, PPP) has no device/uevent: not USB.
-	if dev, err := readUevent(filepath.Join(dir, "device", "uevent")); err == nil && dev == "usb_interface" {
-		return budget.ClassUSB, nil
+	if dev, err := readUevent(filepath.Join(dir, "device", "uevent")); err == nil {
+		return deviceFacts(dir, dev), nil
 	}
-	return budget.ClassWired, nil
+	return deviceless(link, dir), nil
 }
 
-// readUevent gives the DEVTYPE of a uevent file ("" when it has none).
-func readUevent(path string) (string, error) {
-	f, err := os.Open(filepath.Clean(path))
+// deviceFacts classes a link by its device's driver.
+func deviceFacts(dir string, dev map[string]string) budget.Facts {
+	drv := dev["DRIVER"]
+	switch {
+	case tetherDrivers()[drv]:
+		return budget.Facts{Class: budget.ClassUSB, Metered: true}
+	case cdcDrivers()[drv]:
+		// The USB device is the parent of the interface the link's device link names; the path is
+		// not cleaned, so ".." is the kernel's, taken after the link.
+		vendor, _ := readSmall(dir + "/device/../idVendor")
+		if dongleVendors()[strings.ToLower(strings.TrimSpace(vendor))] {
+			return budget.Facts{Class: budget.ClassWired}
+		}
+		return budget.Facts{Class: budget.ClassUSB, Metered: true}
+	}
+	return budget.Facts{Class: budget.ClassWired}
+}
+
+// deviceless classes a link without a device: a PPP or mobile link is metered.
+func deviceless(link, dir string) budget.Facts {
+	switch {
+	case strings.HasPrefix(link, "3g-"), strings.HasPrefix(link, "wwan"):
+		return budget.Facts{Class: budget.ClassUSB, Metered: true}
+	case strings.HasPrefix(link, "ppp"):
+		return budget.Facts{Class: budget.ClassWired, Metered: true}
+	}
+	if t, err := readSmall(filepath.Join(dir, "type")); err == nil && strings.TrimSpace(t) == arphrdPPP {
+		return budget.Facts{Class: budget.ClassWired, Metered: true}
+	}
+	return budget.Facts{Class: budget.ClassWired}
+}
+
+// readSmall reads a small sysfs file (at most ueventLimit bytes); path is opened as it is given.
+func readSmall(path string) (string, error) {
+	f, err := os.Open(path) // #nosec G304 -- below the machine's class folder, a checked link name
 	if err != nil {
 		return "", err
 	}
@@ -84,18 +139,23 @@ func readUevent(path string) (string, error) {
 		return "", err
 	}
 	if len(data) > ueventLimit {
-		return "", errors.New("uevent over its limit")
+		return "", errors.New("file over its limit")
 	}
-	return devType(data), nil
+	return string(data), nil
 }
 
-// devType is the value of the DEVTYPE= line.
-func devType(data []byte) string {
-	sc := bufio.NewScanner(bytes.NewReader(data))
+// readUevent gives the KEY=value lines of a uevent file.
+func readUevent(path string) (map[string]string, error) {
+	data, err := readSmall(filepath.Clean(path))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	sc := bufio.NewScanner(strings.NewReader(data))
 	for sc.Scan() {
-		if v, ok := bytes.CutPrefix(sc.Bytes(), []byte("DEVTYPE=")); ok {
-			return string(v)
+		if k, v, ok := strings.Cut(sc.Text(), "="); ok {
+			out[k] = v
 		}
 	}
-	return ""
+	return out, nil
 }

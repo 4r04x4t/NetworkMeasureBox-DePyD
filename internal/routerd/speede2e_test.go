@@ -45,6 +45,7 @@ func TestScheduledRunEndToEnd(t *testing.T) {
 			return
 		}
 		box, srv, srvAddr := e2eCable(nb)
+		src := routeSnapshot(t) // before the partner's node is entered (round 2 minor 1)
 		port := 20000 + int(os.Getpid()%30000)
 		served := make(chan string, 1)
 		go func() {
@@ -52,7 +53,7 @@ func TestScheduledRunEndToEnd(t *testing.T) {
 			served <- string(res.Output)
 		}()
 		before := nb.Counters(box, "wan0")
-		b := e2eBed(t, srvAddr, port)
+		b := e2eBed(t, srvAddr, port, src)
 		done := b.launch(b.deps())
 		b.waitCount(lastStartLine, 1)
 		var line string
@@ -96,6 +97,28 @@ func e2eCable(nb *netns.Bed) (box, srv *netns.Node, srvAddr netip.Addr) {
 	return box, srv, srvAddr
 }
 
+// routeSnapshot copies the box's route tables into files of the test and points the sources at
+// them (round 2 minor 1). /proc/self/net names the network namespace of the process's leader
+// thread, and the bed enters the partner's node on a locked thread to start iperf3 there: a read
+// of the live file at that moment saw the partner's table and no default route (link_missing).
+// The box's routes do not change during the test, so a copy taken before is the box's table.
+func routeSnapshot(t *testing.T) netx.Sources {
+	t.Helper()
+	src := netx.SystemSources()
+	dir := t.TempDir()
+	for _, f := range []*string{&src.Route, &src.Route6} {
+		data, err := os.ReadFile(*f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		*f = filepath.Join(dir, filepath.Base(*f))
+		if err := os.WriteFile(*f, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return src
+}
+
 func str(p *string) string {
 	if p == nil {
 		return ""
@@ -105,7 +128,7 @@ func str(p *string) string {
 
 // e2eBed is a bed with the real clock (the partner is a real program), settings naming the
 // server, and the runner as the router profile wires it but for the first delay.
-func e2eBed(t *testing.T, srv netip.Addr, port int) *bed {
+func e2eBed(t *testing.T, srv netip.Addr, port int, src netx.Sources) *bed {
 	t.Helper()
 	b := speedBed(t, 0, false)
 	b.clock = clock.New(nil, nil)
@@ -120,7 +143,7 @@ func e2eBed(t *testing.T, srv netip.Addr, port int) *bed {
 		t.Fatal(err)
 	}
 	b.speed.Run = RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
-		Links: runner.SysLinks{Src: netx.SystemSources()}, FirstDelay: 3 * time.Second} // the partner listens within it
+		Links: runner.SysLinks{Src: src}, FirstDelay: 3 * time.Second} // the partner listens within it
 	return b
 }
 

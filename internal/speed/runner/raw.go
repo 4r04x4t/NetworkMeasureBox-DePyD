@@ -12,6 +12,7 @@ type rawRunner struct {
 	Class          string  `json:"class"`
 	Link           string  `json:"link,omitempty"`
 	LinkClass      string  `json:"link_class,omitempty"`
+	LinkMetered    bool    `json:"link_metered,omitempty"`
 	LinkSource     string  `json:"link_source,omitempty"`
 	EngineBytes    *uint64 `json:"engine_bytes,omitempty"`
 	CounterBytes   *uint64 `json:"counter_bytes,omitempty"`
@@ -37,7 +38,7 @@ func runnerRaw(j *job, u *usageRun, budgetAfter bool) rawRunner {
 	if u == nil {
 		return rr
 	}
-	rr.Link, rr.LinkClass, rr.LinkSource = u.link, string(u.class), linkSourceRoute
+	rr.Link, rr.LinkClass, rr.LinkMetered, rr.LinkSource = u.link, string(u.class), u.metered, linkSourceRoute
 	rr.EngineBytes, rr.CountedBytes, rr.BudgetMaxBytes = ptr(u.engine), ptr(u.counted), u.budgetMax
 	rr.Counter, rr.CounterResets = counterUnreadable, u.resets
 	if u.counter.Known {

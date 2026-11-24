@@ -157,6 +157,14 @@ func (dm *daemon) speedDetails() []status.Member {
 		add("results_lost_at_restart", f.ResultsLostAtRestart)
 		add("results_bad_lines", f.BadLines)
 		add("speed_store_errors", int64(len(f.Errors)))
+		// whether the usage windows were counted whole (M-04a round 2, B1): a cap fails closed
+		// (data_count_failed) while the period is not known
+		_, tr := st.UsageView()
+		add("usage_period_known", tr.PeriodKnown)
+		add("usage_day_known", tr.DayKnown)
+		if tr.Reason != "" {
+			add("usage_unknown_reason", tr.Reason)
+		}
 	}
 	return append(m, dm.runnerDetails()...)
 }

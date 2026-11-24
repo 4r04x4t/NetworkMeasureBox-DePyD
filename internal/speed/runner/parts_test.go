@@ -95,35 +95,65 @@ func checkStopAndRefusal(t *testing.T, f *fixture, stop, run ipc.Handler) {
 	}
 }
 
-// D6: the link's class from its uevent files.
-func TestSysLinksClass(t *testing.T) {
+// D6, round 2 M2: the link's class and whether it is metered, from its sysfs files.
+//
+//nmb:allow-long one line per link of the fixture
+func TestSysLinksFacts(t *testing.T) {
 	root := t.TempDir()
-	mk := func(link, own, dev string) {
-		p := filepath.Join(root, link)
-		if err := os.MkdirAll(filepath.Join(p, "device"), 0o750); err != nil {
+	net := filepath.Join(root, "net")
+	write := func(path, text string) {
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if own != "-" {
-			_ = os.WriteFile(filepath.Join(p, "uevent"), []byte("INTERFACE="+link+"\n"+own), 0o600)
-		}
-		if dev != "" {
-			_ = os.WriteFile(filepath.Join(p, "device", "uevent"), []byte(dev), 0o600)
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
 		}
 	}
-	mk("wan", "", "DEVTYPE=platform\n")
-	mk("wlan0", "DEVTYPE=wlan\n", "")
-	mk("bond0", "DEVTYPE=bond\n", "")
-	mk("usb0", "", "DEVICE=x\nDEVTYPE=usb_interface\n")
-	mk("gone", "-", "")
-	l := SysLinks{Src: netx.Sources{ClassNet: root}}
-	for link, want := range map[string]budget.Class{"wan": budget.ClassWired, "wlan0": budget.ClassWifi, "bond0": budget.ClassLAG, "usb0": budget.ClassUSB} {
-		if got, err := l.Class(link); err != nil || got != want {
-			t.Errorf("%s: %s %v", link, got, err)
+	// link NAME with its own uevent, and a device (a folder below a USB device folder holding
+	// idVendor, reached through the link "device", as sysfs has it) when dev is not "".
+	link := func(name, own, dev, vendor string) {
+		write(filepath.Join(net, name, "uevent"), "INTERFACE="+name+"\n"+own)
+		if dev == "" {
+			return
+		}
+		usb := filepath.Join(root, "usb", name)
+		write(filepath.Join(usb, "1-1:1.0", "uevent"), dev)
+		if vendor != "" {
+			write(filepath.Join(usb, "idVendor"), vendor+"\n")
+		}
+		if err := os.Symlink(filepath.Join(usb, "1-1:1.0"), filepath.Join(net, name, "device")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link("wan", "", "DEVTYPE=platform\nDRIVER=ag71xx\n", "")
+	link("wlan0", "DEVTYPE=wlan\n", "", "")
+	link("bond0", "DEVTYPE=bond\n", "", "")
+	link("wwan0", "DEVTYPE=wwan\n", "DRIVER=qmi_wwan\n", "")
+	link("usb0", "", "DEVTYPE=usb_interface\nDRIVER=rndis_host\n", "")
+	link("eth1", "", "DEVTYPE=usb_interface\nDRIVER=cdc_ether\n", "0bda")
+	link("eth2", "", "DEVTYPE=usb_interface\nDRIVER=cdc_ether\n", "12d1")
+	link("eth3", "", "DEVTYPE=usb_interface\nDRIVER=r8152\n", "0bda")
+	link("ppp0", "", "", "")
+	link("3g-wan", "", "", "")
+	link("pppoe-wan", "", "", "")
+	write(filepath.Join(net, "pppoe-wan", "type"), "512\n")
+	link("br-lan", "DEVTYPE=bridge\n", "", "")
+	write(filepath.Join(net, "br-lan", "type"), "1\n")
+	l := SysLinks{Src: netx.Sources{ClassNet: net}}
+	for name, want := range map[string]budget.Facts{
+		"wan": {Class: budget.ClassWired}, "wlan0": {Class: budget.ClassWifi}, "bond0": {Class: budget.ClassLAG},
+		"wwan0": {Class: budget.ClassUSB, Metered: true}, "usb0": {Class: budget.ClassUSB, Metered: true},
+		"eth1": {Class: budget.ClassWired}, "eth2": {Class: budget.ClassUSB, Metered: true}, "eth3": {Class: budget.ClassWired},
+		"ppp0": {Class: budget.ClassWired, Metered: true}, "3g-wan": {Class: budget.ClassUSB, Metered: true},
+		"pppoe-wan": {Class: budget.ClassWired, Metered: true}, "br-lan": {Class: budget.ClassWired},
+	} {
+		if got, err := l.Facts(name); err != nil || got != want {
+			t.Errorf("%s: %+v %v, want %+v", name, got, err, want)
 		}
 	}
 	for _, bad := range []string{"gone", "../x", ""} {
-		if _, err := l.Class(bad); err == nil {
-			t.Errorf("%q has a class", bad)
+		if _, err := l.Facts(bad); err == nil {
+			t.Errorf("%q has facts", bad)
 		}
 	}
 }

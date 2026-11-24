@@ -25,15 +25,15 @@ import (
 type Store interface {
 	Append(row speedstore.Row) (int64, error)
 	AddUsage(link string, bytes int64) error
-	UsageView() (speedstore.Usage, bool)
+	UsageView() (speedstore.Usage, speedstore.UsageTrust)
 }
 
 // Links are the facts of the box's links the runner reads (brief M-04a D5, D6).
 type Links interface {
 	// Route is the link of the default route of family 4 or 6.
 	Route(family int) (string, error)
-	// Class is the link's class for the data cap.
-	Class(link string) (budget.Class, error)
+	// Facts is the link's class for the data cap and whether it is metered.
+	Facts(link string) (budget.Facts, error)
 	// Bytes is the link's rx+tx byte counter.
 	Bytes(link string) (uint64, error)
 }

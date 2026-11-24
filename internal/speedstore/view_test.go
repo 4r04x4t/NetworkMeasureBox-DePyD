@@ -6,26 +6,27 @@ import (
 	"time"
 )
 
-// M04A-R9, D8: the view rolls to now's windows without writing, and is not trusted before the
-// clock is set or when the stick's usage file was refused.
+// M04A-R9, D8, round 2 B1: the view rolls to now's windows without writing; a window counted in
+// memory only since after it began is not known (a restart or a detach forgets what came before);
+// nothing is known before the clock is set or when the stick's usage file was refused.
 func TestUsageView(t *testing.T) {
 	clk := fakeClock(time.Date(2026, 11, 23, 23, 0, 0, 0, time.UTC))
-	st, err := Open(Options{Clock: clk})
+	st, err := Open(Options{Clock: clk, Period: func() Period { return Period{Kind: "day"} }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := st.AddUsage("wan0", 500); err != nil {
 		t.Fatal(err)
 	}
-	u, ok := st.UsageView()
-	if !ok || u.DayBytes != 500 || len(u.Links) != 1 || u.Links[0].PeriodBytes != 500 {
-		t.Fatalf("view %+v %v", u, ok)
+	u, tr := st.UsageView()
+	if tr.PeriodKnown || tr.DayKnown || tr.Reason != UntrustedSinceStart || u.DayBytes != 500 || len(u.Links) != 1 {
+		t.Fatalf("view after the start %+v %+v", u, tr)
 	}
 	u.Links[0].DayBytes = 7 // a copy
 	clk.Advance(2 * time.Hour)
-	u, ok = st.UsageView()
-	if !ok || u.DayBytes != 0 || u.Links[0].DayBytes != 0 || u.PeriodBytes != 500 {
-		t.Errorf("next day %+v", u)
+	u, tr = st.UsageView()
+	if !tr.PeriodKnown || !tr.DayKnown || tr.Reason != "" || u.DayBytes != 0 || u.Links[0].DayBytes != 0 {
+		t.Errorf("next day %+v %+v", u, tr)
 	}
 	if p, _ := st.Rows(0, 1); p.Usage.DayBytes != 500 {
 		t.Errorf("the view wrote: %+v", p.Usage)
@@ -33,12 +34,27 @@ func TestUsageView(t *testing.T) {
 	st.mu.Lock()
 	st.errs[CodeStickUsage] = true
 	st.mu.Unlock()
-	if _, ok := st.UsageView(); ok {
-		t.Error("trusted with the stick's file refused")
+	if _, tr := st.UsageView(); tr.PeriodKnown || tr.Reason != UntrustedStickRefused {
+		t.Errorf("trusted with the stick's file refused: %+v", tr)
 	}
 	early, _ := Open(Options{Clock: fakeClock(time.Date(1970, 1, 2, 0, 0, 0, 0, time.UTC))})
-	if _, ok := early.UsageView(); ok {
-		t.Error("trusted before the clock was set")
+	if _, tr := early.UsageView(); tr.DayKnown || tr.Reason != UntrustedClock {
+		t.Errorf("trusted before the clock was set: %+v", tr)
+	}
+}
+
+// Round 2 B1: a month period counted since a start on its 23rd is not known until the next
+// period, although the day is known from the next day on.
+func TestUsageViewMonth(t *testing.T) {
+	clk := fakeClock(time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC))
+	st, _ := Open(Options{Clock: clk})
+	clk.Advance(24 * time.Hour)
+	if _, tr := st.UsageView(); tr.PeriodKnown || !tr.DayKnown {
+		t.Errorf("next day of a month period: %+v", tr)
+	}
+	clk.Advance(9 * 24 * time.Hour) // 3 December: the period from 1 December began after the start
+	if _, tr := st.UsageView(); !tr.PeriodKnown || !tr.DayKnown {
+		t.Errorf("next month: %+v", tr)
 	}
 }
 
@@ -60,5 +76,26 @@ func TestPartialRowKeepsItsValue(t *testing.T) {
 	skipped.Status = "skipped_busy"
 	if err := skipped.Prepare(); !errors.Is(err, ErrBadRow) {
 		t.Errorf("skipped partial with a value: %v", err)
+	}
+}
+
+// Round 2 B1: counters on the stick are whole; after the stick is gone they live in memory from
+// then on and are not known until the stick is back.
+func TestUsageViewStickDetach(t *testing.T) {
+	st := newStick(t, true)
+	clk := fakeClock(at())
+	s := openStore(t, st, clk)
+	if _, tr := s.UsageView(); !tr.PeriodKnown || !tr.DayKnown {
+		t.Fatalf("on the stick: %+v", tr)
+	}
+	st.mounted = false
+	s.Check()
+	if _, tr := s.UsageView(); tr.PeriodKnown || tr.DayKnown || tr.Reason != UntrustedSinceStart {
+		t.Errorf("after the detach: %+v", tr)
+	}
+	st.mounted = true
+	s.Check()
+	if _, tr := s.UsageView(); !tr.PeriodKnown || !tr.DayKnown {
+		t.Errorf("the stick is back: %+v", tr)
 	}
 }
