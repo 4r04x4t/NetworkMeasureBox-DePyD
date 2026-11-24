@@ -129,3 +129,15 @@ is the orchestrator's decision (a new measurement is here; the image size rule o
 | m5 | six uncaught plants | tests: `TestVerifyDefaultFirstDelay` (adopted), `TestCycleBound`, `TestCounterSampledWhileRunning`, `TestVerifyStopCancelsWaiters`, `TestVerifySpeedVerbsOnlyForRoot` (adopted), `TestCapNoteKey` | plants below |
 
 Also adopted: `TestVerifyScheduleAfterClockStep`, `TestVerifyEngineSeesNoTwoAtOnce`. The seccomp reviewed entry stays as it is.
+
+Round 2 plants (scratch worktree at c9c97c1, each reverted): every one caught: B1 view always trusted, B1 admission
+ignoring an unknown window, B1 no restart of the memory window at a detach (caught after the test opened its store
+as the period began), M1 no header factor, M2 ISP type not metered, ppp* not metered, dongle vendor not excluded,
+type PPP not read, m2 bytes always written, m3 cap-note key without the class, m4 no row for an early stop,
+FirstDelay 3 min, cycle bound x100, no 5 s samples, Stop sparing the waiters, verbs open to any component, answer
+limit 0, the client giving up at the first silent answer.
+
+Merged int/2 `eda4c64` (M-01) in `c9c97c1`: conflicts in the sandbox constants and tests (M-01's echo socket
+rules and M-04a's getrusage rule both kept), cmd/nmbd's reviewed imports, daemonprobe's doc comment, docs/cli and
+the guest steps (system:probe and system:speedtest both run, in that order); `zallow_linux_mips.go` regenerated
+(unchanged).
