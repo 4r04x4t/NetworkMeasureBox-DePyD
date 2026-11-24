@@ -1083,3 +1083,15 @@ Waiting: the rest of M, N, R, S, U, P.
 - Queued: a seccompgen program column for the reviewed `?` entry (this one covers every program).
 - Guest memory split: RssAnon 2,068 kB, RssShmem 4,612 kB (the binary on the initramfs tmpfs). The rss overrun is the binary's pages, so the DIAG-1 rss rule goes to RssAnon.
 - Held: the lock, cancel, reasons, partial rows, root-only verbs, escaping, getrusage, and DialDirect (4,000 concurrent dials ok); 20 plants caught.
+
+### 2026-11-24 M-01 accepted (34daadd), merged into int/2 (eda4c64)
+- N1: a minute with sent 0 gets no row; the not_measured count stays in the status.
+- int/2 now holds three measuring parts: M-01 (ICMP probe), M-09a (iperf3) and SPD-1 (speed foundation, store, --results).
+- Probe and sandbox tests ok on int/2 after the merge.
+- DIAG-1 started on int/2 eda4c64: G1 (unclean stop after respawns), G2 (rss rule moved to RssAnon), O6 (QEMU starvation bounds of the status steps). Goal: 3 of 3 guests fully green.
+- Still running: M-04a round 2.
+- Queued:
+  - seccompgen program column;
+  - the gosec G115 in callheap_test.go (fixed by M-01's #nosec, now in int/2);
+  - the budget raise after M-04a merges;
+  - the full gate.
