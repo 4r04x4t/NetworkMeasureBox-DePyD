@@ -174,8 +174,20 @@ DIAG-1 merged `pkg/M-04a` (`e3b819b`, the speed runner and `system:speedtest`) t
 - **F9** another passwd entry whose primary gid is 372 is refused.
 - Not graded: `system:clock-again` before rss, hour and status-hour.
 
-Open: on a disk with room for the group copy but not the passwd one, group is replaced and passwd left (each file
-whole or untouched, exit 1); the store still holds its lock across a stick write (the runner and a verb wait).
+- **F10 (round 3, major) a copy cut inside its last line, the nmb line, passed the check.** With the nmb line last,
+  a cut at the end of the only free page left the line count, the other lines and the one nmb line as expected;
+  `/etc/passwd` then ended in `nmb:x:372:372:nmb` without a newline, and a later stock `user_add` glued the next
+  user onto it (the checker's `full3.sh`). Now `in_full` also wants the copy to end in a newline and its nmb line
+  to be byte for byte the one the first pass made (`entry ... line`, handed through the environment so awk reads
+  no escapes in it). An nmb line that is cut or joined to another (wrong field count, an id or a member that is
+  not of its form) is refused with exit 1 and left for the administrator: no safe repair is known. And all three
+  copies are proven before any file is replaced, so a full disk now changes none of them (before, group could be
+  replaced and passwd left). Cases `postinst-cut-nmb-line-passwd`, `-group` (64 KiB tmpfs, one page free, the nmb
+  line across the page end) and `postinst-malformed-nmb-17-*`, `-50-*`; the postinst of `f31fc65` fails all six.
+  In the checker's busybox chroot: `full3.sh` with CUT 5, 20 and 60 gives rc 1 and nothing changed; `cases.sh` as
+  before.
+
+Open: the store still holds its lock across a stick write (the runner and a verb wait).
 
 ## 3. Requirements and tests
 
@@ -191,7 +203,7 @@ whole or untouched, exit 1); the store still holds its lock across a stick write
 | DIAG1-R8 | `system:respawn-counts` is independent of the PID's width | self-test `daemon-pid-digits-ok-passes`, `daemon-tree-grows-seen` |
 | DIAG1-R9 | The postinst writes exactly one line of nmb in passwd, group (member nmb) and shadow, whatever runs at once and whatever the files hold; no expression from data | `qemu-selftest-postinst.sh` cases `postinst-*` |
 | DIAG1-R11 | The status record (also the stop's) never waits on the speed store's lock | `TestStopWhileTheStickHangs`, `TestSnapshotDoesNotWait`, `TestSnapshotNoneYet` |
-| DIAG1-R12 | A file is replaced only by a copy proven complete; copies 0600 from creation, removed on every exit; symlinks, missing passwd or group, another user of primary gid 372 refused; CR kept except in the nmb line; mode and owner kept | `postinst-full-disk-group-present`, `-absent`, `postinst-temp-mode`, `-symlink-*`, `-mode-kept`, `-group-missing`, `-passwd-missing`, `-shadow-missing-ok`, `-crlf-*`, `-primary-gid-*` |
+| DIAG1-R12 | Files are replaced only when all copies are proven complete (newline at the end, the nmb line exactly the one made); a cut or joined nmb line refused; copies 0600 from creation, removed on every exit; symlinks, missing passwd or group, another user of primary gid 372 refused; CR kept except in the nmb line; mode and owner kept | `postinst-full-disk-group-present`, `-absent`, `postinst-cut-nmb-line-*`, `postinst-malformed-nmb-*`, `postinst-temp-mode`, `-symlink-*`, `-mode-kept`, `-group-missing`, `-passwd-missing`, `-shadow-missing-ok`, `-crlf-*`, `-primary-gid-*` |
 | DIAG1-R10 | The guest's forward caps each connection | `tools/router/qemufwd` tests; self-test `daemon-iperf-nic` (the relay on the guestfwd line) |
 
 Test fixes in the same package (needed for `go test` of it on a loaded PC, both also failing on int/2 `eda4c64`:

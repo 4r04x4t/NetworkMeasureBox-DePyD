@@ -151,6 +151,40 @@ pi_round2() {
 	else
 		echo 'note  postinst-full-disk: not run (no user and mount namespace)'
 	fi
+	# F10 (round 3): the copy cut inside its last line, the nmb line, at the end of the only free
+	# page (the checker's full3.sh): passwd without nmb padded to 4,079 bytes (its copy needs 4,120),
+	# group whose last line nmb:x:372:alice grows by ",nmb" over the page; exit 1, files intact
+	if unshare -rm true 2>/dev/null; then
+		for c in passwd group; do
+			r=$(pi_root "cut-$c")
+			# shellcheck disable=SC2016 # expanded by the inner sh
+			expect "postinst-cut-nmb-line-$c" 0 '^result rc 1 intact$' \
+				unshare -rm sh -c '
+					e=$1/etc
+					if [ "$3" = passwd ]; then
+						n=$((4079 - $(wc -c <"$e/passwd") - 28))
+						printf "filler:x:900:900:%s:/:/bin/false\n" "$(head -c "$n" /dev/zero | tr "\0" g)" >>"$e/passwd"
+					else
+						n=$((4094 - $(wc -c <"$e/group") - 22))
+						printf "filler:x:900:%s\nnmb:x:372:alice\n" "$(head -c "$n" /dev/zero | tr "\0" g)" >>"$e/group"
+					fi
+					cp -a "$e" "$1/etc.src" && mount -t tmpfs -o size=64k tmpfs "$e" && cp -p "$1/etc.src/"* "$e/" || exit 9
+					echo x >"$e/pad"; yes >"$e/fill" 2>/dev/null; rm -f "$e/pad"
+					rc=0; PATH="$4:$PATH" IPKG_INSTROOT=$1 sh "$2" configure || rc=$?
+					res=intact
+					for f in passwd group shadow; do cmp -s "$1/etc.src/$f" "$e/$f" || res="etc/$f changed"; done
+					[ -z "$(find "$e" -name "*.nmbd-new*")" ] || res="a temporary copy is left"
+					echo "result rc $rc $res"' _ "$r" "$HERE/control/postinst" "$c" "$tmp/pi-bb"
+		done
+	fi
+	# a cut nmb line (an older install on a full disk) and one a later stock user_add glued another
+	# user onto are refused, the file left as it is
+	for c in 'nmb:x:372:372:nmb' 'nmb:x:372:372:nmbfoo:x:500:500:foo:/var:/bin/false'; do
+		r=$(pi_root "shape-${#c}" '' "$c")
+		pi_keep "$r"
+		expect "postinst-malformed-nmb-${#c}-refused" 1 'is cut or joined to another; restore the file' pi_run "$r"
+		expect "postinst-malformed-nmb-${#c}-kept" 0 '^intact$' pi_same "$r"
+	done
 	# F2: under umask 000 the copies are never readable by group or others before their final mode
 	# (a chmod in front of the real one notes each copy's mode when it is called)
 	r=$(pi_root umask)

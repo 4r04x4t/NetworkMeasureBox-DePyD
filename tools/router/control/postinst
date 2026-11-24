@@ -10,7 +10,7 @@
 # another id, another user's primary group is 372 (brief RT-1043a3 8.3), a file is a symlink, or
 # passwd or group is missing. Each file is read by awk with plain field compares (no expression is
 # built from its text); a trailing CR is ignored in the nmb line and kept in every other line.
-# A file is replaced only after its new copy is proven complete (busybox awk exits 0 when a write
+# The files are replaced only after all their new copies are proven complete (busybox awk exits 0 when a write
 # fails, so on a full disk the copy may be short): the line count read back equals the expected
 # one, every other line is byte for byte the old one in the old order, and it has one nmb line. The
 # copy is made under umask 077 (never readable by others, also for shadow), gets the old file's
@@ -43,6 +43,17 @@ ids_free() {
 		{ say "uid or gid 372 is held by another name, another user's group is 372, or nmb has another id"; return 1; }
 }
 
+# shaped FILE FIELDS: every nmb line of FILE (a trailing CR aside) has FIELDS fields, its id fields
+# are numbers and its member list holds names only: a line cut short (a full disk under an older
+# install) or another line glued onto it (a later stock user_add after such a cut) is refused, as
+# no safe repair is known; the administrator restores the file.
+shaped() {
+	awk -F: -v n="$2" '{ sub(/\r$/, "") }
+		$1 == "nmb" && (NF != n || $3 !~ /^[0-9]+$/ || (n == 7 && $4 !~ /^[0-9]+$/) || (n == 4 && $4 !~ /^[a-z0-9_,-]*$/)) {
+			print FILENAME ": " $0; bad = 1 }
+		END { exit bad }' "$1" >&2 || { say "an nmb line of $1 is cut or joined to another; restore the file"; return 1; }
+}
+
 # mode_of FILE: the octal mode and the numeric owner of FILE ("644 0 0"), from ls -ln.
 mode_of() {
 	# shellcheck disable=SC2012 # one named file; busybox has no stat applet on every build
@@ -62,9 +73,10 @@ mode_of() {
 # entry FILE LINE MEMBER: prints the new FILE: its first nmb line (LINE when it has none), without a
 # trailing CR, in that line's place, every later nmb line dropped; with MEMBER the kept line's
 # fourth field lists the members of all its nmb lines (but "nmbnmb" and longer, what the stock sed
-# made of two entries) and MEMBER. Every other line is copied as it is.
+# made of two entries) and MEMBER. Every other line is copied as it is. With a fourth argument it
+# prints the kept nmb line alone (what in_full checks the copy's against).
 entry() {
-	awk -F: -v want="$2" -v member="$3" '
+	awk -F: -v want="$2" -v member="$3" -v only="${4:-}" '
 		$1 != "nmb" { line[++n] = $0; next }
 		{
 			l = $0; sub(/\r$/, "", l); split(l, f, ":")
@@ -81,42 +93,61 @@ entry() {
 				for (i = 2; i <= k; i++) list = list "," order[i]
 				keep = f[1] ":" f[2] ":" f[3] ":" list
 			}
+			if (only != "") { print keep; exit }
 			line[at] = keep
 			for (i = 1; i <= n; i++) print line[i]
 		}' "$1"
 }
 
-# in_full OLD NEW: NEW has the line count OLD should give (its lines less its nmb lines, plus one),
-# exactly one nmb line, and every line of OLD but its nmb lines, byte for byte and in order.
+# in_full OLD NEW NMB: NEW has the line count OLD should give (its lines less its nmb lines, plus
+# one), ends in a newline, has exactly one nmb line and that is NMB byte for byte, and holds every
+# line of OLD but its nmb lines, byte for byte and in order (DIAG-1 round 3: a copy cut inside its
+# last line, the nmb line, matched every count before).
 in_full() {
 	want=$(awk -F: '$1 == "nmb" { k++ } END { print NR - k + 1 }' "$1") || return 1
 	got=$(awk 'END { print NR }' "$2") || return 1
 	{ [ -n "$want" ] && [ "$want" = "$got" ]; } || return 1
-	awk -F: '
+	[ "$(tail -c 1 "$2" | wc -l)" -eq 1 ] || return 1
+	# the line through the environment: awk -v would read its backslashes as escapes
+	NMB_LINE=$3 awk -F: '
+		FNR == 1 && NR == 1 { nmb = ENVIRON["NMB_LINE"] }
 		FNR == NR { if ($1 != "nmb") a[++n] = $0; next }
-		$1 == "nmb" { k++; next }
+		$1 == "nmb" { k++; if ($0 != nmb) bad = 1; next }
 		{ if (a[++m] != $0) bad = 1 }
 		END { exit (bad || m != n || k != 1) }' "$1" "$2"
 }
 
-# replace FILE LINE MEMBER: FILE gets its nmb entry, or is left as it was (status 1, one message).
-replace() {
+# prepare FILE LINE MEMBER: the proven copy of FILE with its nmb entry in FILE.nmbd-new.$$, noted
+# in ready ("FILE MODE UID GID" lines) unless it equals FILE; status 1 and one message when FILE
+# cannot be read or the copy is not proven whole. Nothing is replaced here.
+prepare() {
 	f=$1 t="$1.nmbd-new.$$" line=$2 member=$3
 	temps="$temps $t"
 	# shellcheck disable=SC2046 # three words
 	set -- $(mode_of "$f")
 	[ "$#" -eq 3 ] || { say "the mode of $f cannot be read"; return 1; }
-	if ! entry "$f" "$line" "$member" >"$t" || ! in_full "$f" "$t"; then
-		say "$f could not be written in full (is the disk full?); left as it was"
+	nmb=$(entry "$f" "$line" "$member" line) || nmb=''
+	[ -n "$nmb" ] || { say "$f cannot be read"; return 1; }
+	if ! entry "$f" "$line" "$member" >"$t" || ! in_full "$f" "$t" "$nmb"; then
+		say "$f could not be written in full (is the disk full?); nothing was changed"
 		return 1
 	fi
 	if cmp -s "$f" "$t"; then
 		rm -f "$t"
 		return 0
 	fi
+	ready="$ready$f $1 $2 $3
+"
+}
+
+# commit: every prepared copy gets its file's owner and mode and replaces it (after a sync).
+commit() {
 	! command -v sync >/dev/null || sync
-	{ chown "$2:$3" "$t" && chmod "$1" "$t" && mv -f "$t" "$f"; } ||
-		{ say "$f could not be replaced; left as it was"; return 1; }
+	printf '%s' "$ready" | while read -r f mode uid gid; do
+		t="$f.nmbd-new.$$"
+		{ chown "$uid:$gid" "$t" && chmod "$mode" "$t" && mv -f "$t" "$f"; } ||
+			{ say "$f could not be replaced; left as it was"; exit 1; }
+	done
 }
 
 # users: the three files, in a subshell of its own (umask 077 for the copies, a trap that removes
@@ -128,9 +159,13 @@ users() (
 	trap 'rm -f $temps' EXIT
 	trap 'exit 1' INT TERM HUP
 	{ usable "$E/passwd" && usable "$E/group" && usable "$E/shadow" optional && ids_free; } || exit 1
-	replace "$E/group" 'nmb:x:372:' nmb || exit 1
-	replace "$E/passwd" 'nmb:x:372:372:nmb:/var/run/nmb:/bin/false' '' || exit 1
-	[ ! -e "$E/shadow" ] || replace "$E/shadow" 'nmb:x:0:0:99999:7:::' '' || exit 1
+	{ shaped "$E/passwd" 7 && shaped "$E/group" 4 && { [ ! -e "$E/shadow" ] || shaped "$E/shadow" 9; }; } || exit 1
+	# every copy proven before any file is replaced: a full disk changes none of the three
+	ready=''
+	prepare "$E/group" 'nmb:x:372:' nmb || exit 1
+	prepare "$E/passwd" 'nmb:x:372:372:nmb:/var/run/nmb:/bin/false' '' || exit 1
+	[ ! -e "$E/shadow" ] || prepare "$E/shadow" 'nmb:x:0:0:99999:7:::' '' || exit 1
+	commit || exit 1
 )
 
 . "${IPKG_INSTROOT}/lib/functions.sh"
