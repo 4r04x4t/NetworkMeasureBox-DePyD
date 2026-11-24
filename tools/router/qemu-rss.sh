@@ -36,7 +36,9 @@ step_rss5() {
 	# the guest's wait for this one command: the 5 minutes and the reads after them (DIAG-1: with
 	# --timeout 300 the runner gave up on it before its rows came, the first guest run of DIAG-1)
 	# shellcheck disable=SC2034 # read by guest (qemu-system.sh) through bash's dynamic scope
+	local given=$timeout_s
 	local timeout_s=$((RSS_WAIT_S + RSS_STEP_EXTRA_S))
+	[ "$timeout_s" -ge "$given" ] || timeout_s=$given
 	gs rss rss "$RSS_WAIT_S" || true
 	rss=$(krow vmrss) data=$(krow vmdata) sys=$(skey 1 go_sys_kb) avail=$(krow memavail)
 	anon=$(krow rssanon) file=$(krow rssfile) shm=$(krow rssshmem) exe=$(krow exe_kb) fs=$(krow exe_fs)

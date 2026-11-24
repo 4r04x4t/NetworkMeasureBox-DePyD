@@ -293,7 +293,10 @@ step_crashloop() {
 	# the guest's wait for this one command: the loop, the stops, two settles and their reads
 	# (RT-1043b5: with --timeout 300 the runner gave up on it before its rows came)
 	# shellcheck disable=SC2034 # read by guest (qemu-system.sh) through bash's dynamic scope
+	local given=$timeout_s
 	local timeout_s=$((CRASH_S + CRASH_STEP_EXTRA_S))
+	# never shorter than --timeout (DIAG-1: a loaded PC slows the guest's clock)
+	[ "$timeout_s" -ge "$given" ] || timeout_s=$given
 	gs crashloop abort "$CRASH_S" || true
 	loop_counts
 	traces=$(grep -c '^NMB-L .*nmbd\[[0-9]*\]: {.*"event":"crash_trace"' <<<"$out" || true)
