@@ -2,7 +2,7 @@
 // 6.2), never packaged: the workload of router:seccomp-trace for the router daemon and its
 // status client.
 //
-//	daemonprobe --run-root DIR --uid N [--once | --status]
+//	daemonprobe --run-root DIR --uid N [--once | --status [--speed DIR] | --probe]
 //
 // qemu-mips-static answers seccomp(2) with ENOSYS, so nmbd --daemon refuses to start there
 // (sandbox.Require), and that refusal is the test of the shipped binary. To trace the system
@@ -19,16 +19,22 @@
 // calls of both ends. The machine's own boot source, clock-sync reader and memory reader are
 // used, as nmbd uses them. With --status --speed DIR (SPD-1 round 2, F8) the daemon also has
 // the speed foundation on DIR, and the results client asks it after the status client (speed.go).
+// With --probe (package M-01) it runs the daemon body with its ICMP probe for probeRun, pinging
+// the loopback address (AllowLoopback: the one user of that switch) every probeInterval over the
+// real datagram ICMP socket, then stops it with SIGTERM: the trace then holds the echo socket's
+// calls (socket, setsockopt, sendto, recvmsg).
 //
 // nmbd has no such path: routerd.Run takes the proof only sandbox.Require makes, and nmbd is
 // never built with the tag nmbprobe (router:build checks the tags the binary records).
 package main
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -37,9 +43,13 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/probe/echo"
+	"nmb/internal/probe/engine"
+	"nmb/internal/probe/sock"
 	"nmb/internal/routerd"
 	"nmb/internal/sandbox"
 	"nmb/internal/statefile"
+	"nmb/internal/statefile/kernrand"
 )
 
 const (
@@ -72,6 +82,7 @@ type options struct {
 	root         string
 	uid          uint32
 	once, status bool
+	probe        bool
 	speedDir     string
 }
 
@@ -83,13 +94,14 @@ func parse(args []string, stderr io.Writer) (options, bool) {
 	owner := fs.Uint("uid", noUID, "the uid that owns the run root and its folder nmbd")
 	once := fs.Bool("once", false, "send itself SIGHUP, SIGPIPE and SIGTERM, so the daemon stops after its start")
 	status := fs.Bool("status", false, "run the status client against the daemon, then stop the daemon")
+	probe := fs.Bool("probe", false, "run the daemon with its ICMP probe on the loopback address, then stop it")
 	speedDir := fs.String("speed", "", "with --status: the speed foundation on this folder (conf/, mnt/nmb-data/nmb), and the results client")
-	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || !filepath.IsAbs(*root) || *owner >= noUID || *once && *status ||
+	if err := fs.Parse(args); err != nil || fs.NArg() > 0 || !filepath.IsAbs(*root) || *owner >= noUID || modes(*once, *status, *probe) > 1 ||
 		*speedDir != "" && (!*status || !filepath.IsAbs(*speedDir)) {
-		_, _ = io.WriteString(stderr, marker+"; usage: daemonprobe --run-root DIR --uid N [--once | --status [--speed DIR]]\n")
+		_, _ = io.WriteString(stderr, marker+"; usage: daemonprobe --run-root DIR --uid N [--once | --status [--speed DIR] | --probe]\n")
 		return options{}, false
 	}
-	return options{root: *root, uid: uint32(*owner), once: *once, status: *status, speedDir: *speedDir}, true // #nosec G115 -- below noUID, checked above
+	return options{root: *root, uid: uint32(*owner), once: *once, status: *status, probe: *probe, speedDir: *speedDir}, true // #nosec G115 -- below noUID, checked above
 }
 
 func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
@@ -109,6 +121,10 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State) int {
 		}
 	}
 	deps := daemonDeps(o.root, o.uid, stdout, stderr, stop, other)
+	if o.probe {
+		deps.Probe = probeConfig()
+		return withProbe(state, deps)
+	}
 	if !o.status {
 		return runBody(state, deps)
 	}
@@ -147,6 +163,77 @@ func daemonDeps(root string, uid uint32, stdout, stderr io.Writer, stop, other <
 		// descriptor 2 moved onto the crash file, as nmbd does: its dup3 belongs in the trace
 		Redirect: routerd.RedirectStderr,
 	}
+}
+
+// modes counts the run modes given.
+func modes(m ...bool) int {
+	n := 0
+	for _, on := range m {
+		if on {
+			n++
+		}
+	}
+	return n
+}
+
+// The --probe run: until the daemon's probe_socket_open line (written at its first tick after
+// the socket opened, about 5 s after the start; its requests go out every 200 ms meanwhile) or
+// its probe_unavailable line (no socket: the trace step then fails on the missing open line),
+// probeBound at most.
+const (
+	probeBound    = 60 * time.Second
+	probeInterval = 200 * time.Millisecond
+	probeRcvBuf   = 16 << 10
+	probeQueue    = 16
+	probeOpenLine = `"event":"probe_socket_open"`
+	probeNoneLine = `"event":"probe_unavailable"`
+)
+
+// probeConfig pings the loopback address: the trace needs replies and has no network.
+func probeConfig() *routerd.ProbeConfig {
+	return &routerd.ProbeConfig{
+		Targets:       []netip.Addr{netip.AddrFrom4([4]byte{127, 0, 0, 1})},
+		Interval:      probeInterval,
+		AllowLoopback: true,
+		Open: func(f echo.Family, c clock.Clock) (engine.Conn, error) {
+			return sock.Open(f, probeRcvBuf, probeQueue, c)
+		},
+		Random: kernrand.Read,
+	}
+}
+
+// withProbe runs the daemon body until its probe_socket_open line, or probeBound, and stops it.
+func withProbe(state sandbox.State, deps routerd.Deps) int {
+	w := &watchWriter{w: deps.Stdout, want: [][]byte{[]byte(probeOpenLine), []byte(probeNoneLine)}, seen: make(chan struct{})}
+	deps.Stdout = w
+	done := make(chan int, 1)
+	go func() { done <- runBody(state, deps) }()
+	ctx, cancel := clock.New(nil, nil).WithTimeout(context.Background(), probeBound)
+	defer cancel()
+	select {
+	case <-w.seen:
+	case <-ctx.Done():
+	}
+	_ = syscall.Kill(syscall.Getpid(), syscall.SIGTERM)
+	return <-done
+}
+
+// watchWriter passes every write on and closes seen once a write holds one of want (the daemon
+// writes one whole line per write).
+type watchWriter struct {
+	w    io.Writer
+	want [][]byte
+	seen chan struct{}
+	once sync.Once
+}
+
+func (w *watchWriter) Write(p []byte) (int, error) {
+	for _, want := range w.want {
+		if bytes.Contains(p, want) {
+			w.once.Do(func() { close(w.seen) })
+		}
+	}
+	return w.w.Write(p)
 }
 
 // withStatus runs the daemon body on a goroutine, asks it for its status until it answers ok

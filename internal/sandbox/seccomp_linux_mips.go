@@ -23,6 +23,16 @@ const (
 	// only be 2 (RT-1043b4: internal/routerd's RedirectStderr puts the crash file there).
 	dup3NewFDArg = 1
 	dup3NewFD    = 2
+	// socket(domain, type, protocol) and setsockopt(fd, level, optname, optval, optlen): the
+	// ruled arguments of M-01's echo socket (internal/probe/sock).
+	socketTypeArg    = 1
+	socketProtoArg   = 2
+	sockoptLevelArg  = 1
+	sockoptNameArg   = 2
+	socketTypeFlags  = syscall.SOCK_NONBLOCK | syscall.SOCK_CLOEXEC
+	soTimestampnsNew = 64 // SO_TIMESTAMPNS_NEW of arch/mips/include/uapi/asm/socket.h; syscall has none (pinned against x/sys/unix)
+	soTimestampnsOld = syscall.SO_TIMESTAMPNS
+	ipprotoICMP      = syscall.IPPROTO_ICMP
 )
 
 //go:generate go run ../../tools/router/seccompgen gen -dir .
@@ -40,6 +50,11 @@ const (
 // SPD-1 (brief SPD-1 R1-R3): socket keeps AF_UNIX in any form and adds the TCP and UDP sockets of
 // Go's net package (netSocketAlts, seccomp_net_linux_mips.go); setsockopt is allowed for the
 // options Go's net package and NET-min set, and nothing else (netSockoptAlts).
+//
+// M-01: one more network socket, the ICMP echo ("ping") socket of internal/probe/sock: AF_INET,
+// SOCK_DGRAM (with SOCK_NONBLOCK and SOCK_CLOEXEC allowed beside it), IPPROTO_ICMP; and the two
+// socket-level timestamp options it sets (SO_TIMESTAMPNS_NEW, SO_TIMESTAMPNS_OLD; SO_RCVBUF is
+// SPD-1's already). A raw ICMP socket stays refused.
 func filterSpec() spec {
 	return spec{
 		arch: auditArch,
@@ -56,13 +71,21 @@ func filterSpec() spec {
 	}
 }
 
-// socketRule: the control socket's domain, or one of the network sockets of netSocketAlts.
+// socketRule: the control socket's domain, one of the network sockets of netSocketAlts, or the
+// probe's ICMP echo socket (M-01).
 func socketRule() altRule {
 	alts := [][]argCond{{equal(socketDomainArg, syscall.AF_UNIX)}}
-	return altRule{nr: syscall.SYS_SOCKET, alts: append(alts, netSocketAlts()...)}
+	alts = append(alts, netSocketAlts()...)
+	alts = append(alts, []argCond{equal(socketDomainArg, syscall.AF_INET),
+		{arg: socketTypeArg, mask: ^uint32(socketTypeFlags), value: syscall.SOCK_DGRAM}, equal(socketProtoArg, ipprotoICMP)})
+	return altRule{nr: syscall.SYS_SOCKET, alts: alts}
 }
 
-// sockoptRule: the socket options of netSockoptAlts.
+// sockoptRule: the socket options of netSockoptAlts and the probe's two timestamp options
+// (M-01; SO_RCVBUF is in netSockoptAlts once).
 func sockoptRule() altRule {
-	return altRule{nr: syscall.SYS_SETSOCKOPT, alts: netSockoptAlts()}
+	opt := func(name uint32) []argCond {
+		return []argCond{equal(sockoptLevelArg, syscall.SOL_SOCKET), equal(sockoptNameArg, name)}
+	}
+	return altRule{nr: syscall.SYS_SETSOCKOPT, alts: append(netSockoptAlts(), opt(soTimestampnsNew), opt(soTimestampnsOld))}
 }

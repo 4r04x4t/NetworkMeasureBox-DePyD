@@ -4,7 +4,8 @@
 #   trace NMBD  runs nmbd --help and --version, jailprobe --once, jailprobe --once --net (SPD-1:
 #               the speed engines' sockets on loopback), daemonprobe --once twice (the
 #               router daemon's body) and daemonprobe --status (the daemon serving its control
-#               socket and the status client asking it) under qemu-mips-static -strace, and
+#               socket and the status client asking it) and daemonprobe --probe (the daemon with its
+#               ICMP probe on the loopback address, M-01) under qemu-mips-static -strace, and
 #               scans the system call sites of the three linked programs (seccompgen scan).
 #               daemonprobe is built with the tag nmbprobe, which alone has a way into the daemon
 #               body without the proof of the filter; its tests in that build run here, on the PC.
@@ -71,7 +72,28 @@ trace_daemon() {
 		[ ! -e "$root/nmbd/.run.json.1.0123456789abcdef.tmp" ] || { echo 'the planted temporary file was not swept'; return 1; }
 	done
 	trace_status "$1" "$root" || return 1
-	printf 'daemonprobe: three runs, entries: %s\n' "$(cd -- "$root/nmbd" && echo *)"
+	trace_probe "$1" "$root" || return 1
+	printf 'daemonprobe: four runs, entries: %s\n' "$(cd -- "$root/nmbd" && echo *)"
+}
+
+# trace_probe DAEMONPROBE ROOT (M-01): the daemon with its ICMP probe, pinging the loopback address
+# over the datagram ICMP socket for a few seconds, then a clean stop. It runs in a user and
+# network namespace of its own (unshare, the caller mapped to uid 0 there) whose
+# net.ipv4.ping_group_range is set to "0 0" and whose lo is up: the gate's own environment may
+# have no datagram ICMP for the caller's group (a fresh namespace has the range off), and the
+# PC's range is never touched. The run must show the socket open, and the trace sendto, recvmsg
+# and setsockopt; a run whose probe had no socket is not the probe's path and fails.
+trace_probe() {
+	local out want
+	# shellcheck disable=SC2016 # expanded by the inner sh
+	out=$(unshare --user --map-root-user --net sh -c 'echo "0 0" >/proc/sys/net/ipv4/ping_group_range && ip link set lo up && exec "$@"' sh \
+		qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon4.log" "$1" --run-root "$2" --uid 0 --probe)
+	for want in '"event":"probe_start"' '"event":"probe_socket_open"' '"event":"component_stop"'; do
+		grep -qF -- "$want" <<<"$out" || { printf 'daemonprobe --probe: no %s in:\n%s\n' "$want" "$out"; return 1; }
+	done
+	for want in sendto recvmsg setsockopt; do
+		grep -q "^[0-9]* $want(" -- "$OUT/seccomp-trace-daemon4.log" || { echo "daemonprobe --probe: no $want in its trace"; return 1; }
+	done
 }
 
 # trace_status DAEMONPROBE ROOT (RT-1043b2, brief RT-1043b 5.2, 6.2): the daemon serves its
@@ -140,7 +162,7 @@ step_seccomp_drift() {
 	local goroot n
 	local -a traces=() shipped=() noinline=()
 	goroot=$(env -u GOOS -u GOARCH -u GOMIPS go env GOROOT)
-	for n in help version probe net daemon1 daemon2 daemon3; do traces+=(-trace "$OUT/seccomp-trace-$n.log"); done
+	for n in help version probe net daemon1 daemon2 daemon3 daemon4; do traces+=(-trace "$OUT/seccomp-trace-$n.log"); done
 	for n in nmbd jailprobe daemonprobe; do
 		shipped+=(-sites "$OUT/seccomp-sites-$n-shipped.txt")
 		noinline+=(-sites "$OUT/seccomp-sites-$n-noinline.txt")

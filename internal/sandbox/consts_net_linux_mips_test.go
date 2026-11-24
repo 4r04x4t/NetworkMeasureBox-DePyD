@@ -63,6 +63,7 @@ func TestMipsNetSocketRules(t *testing.T) {
 		{in6, stream | flags, 0}, {in6, stream | flags, syscall.IPPROTO_TCP}, {in6, dgram | flags, 0},
 		{in4, stream, 0}, {in6, dgram | syscall.SOCK_CLOEXEC, 0},
 		{syscall.AF_UNIX, stream | flags, 0}, {syscall.AF_UNIX, ^uint64(0), ^uint64(0)},
+		{in4, dgram | flags, syscall.IPPROTO_ICMP}, // M-01's echo socket (TestMipsEchoSocketRules)
 	}
 	for _, a := range allowed {
 		if got := netAsk(t, prog, syscall.SYS_SOCKET, a[0], a[1], a[2]); got != seccompRetAllow {
@@ -71,7 +72,7 @@ func TestMipsNetSocketRules(t *testing.T) {
 	}
 	refused := [][3]uint64{
 		{in4, raw, 0}, {in4, raw | flags, syscall.IPPROTO_ICMP}, {in6, raw, 58}, {in4, raw, syscall.IPPROTO_RAW},
-		{in4, dgram, syscall.IPPROTO_UDP}, {in4, dgram, syscall.IPPROTO_ICMP}, {in6, dgram, 58}, {in4, stream, syscall.IPPROTO_UDP},
+		{in4, dgram, syscall.IPPROTO_UDP}, {in6, dgram, 58}, {in4, stream, syscall.IPPROTO_UDP},
 		{in4, stream, 132}, {in4, syscall.SOCK_SEQPACKET, 0}, {in4, stream | 0x40, 0}, {in4, ^uint64(0), 0},
 		{in4 | 1<<8, stream, 0},
 		{syscall.AF_PACKET, dgram, 0}, {syscall.AF_NETLINK, dgram, 0}, {syscall.AF_NETLINK, raw, 0}, {0, stream, 0},

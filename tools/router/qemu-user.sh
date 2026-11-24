@@ -44,6 +44,8 @@ HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 readonly HERE
 # shellcheck source=tools/router/qemu-user-mounts.sh
 . "$HERE/qemu-user-mounts.sh"
+# shellcheck source=tools/router/qemu-user-ping.sh
+. "$HERE/qemu-user-ping.sh"
 # The not-run list; NMB_QEMU_NOTRUN replaces it (the self-test uses a temporary one).
 NOTRUN=${NMB_QEMU_NOTRUN:-$HERE/qemu-user.notrun}
 readonly NOTRUN
@@ -226,8 +228,11 @@ make_applets() {
 # folder path is printed as /tmp/nmb, so the record does not depend on --work.
 run_shim() {
 	local out rc=0 shown=/tmp/nmb
-	out=$(NMB_SHIM_RUNDIR=$1 NMB_SHIM_ETC=${2:-$work/etc-good} NMB_SHIM_ROOTUSER=${3:-} NMB_SHIM_PLANT_LINK=${4:-} NMB_SHIM_PATH="$work/applets" \
-		NMB_SHIM_MOUNTS=${shim_mounts:-} NMB_SHIM_MOUNT_FAIL=${shim_mount_fail:-} \
+	local -a ping=()
+	# M-01: the sysctl stub's answer, only when a case sets one (unset: the kernel's default)
+	[ -z "${shim_ping_set:-}" ] || ping=("NMB_SHIM_PINGRANGE=$shim_ping")
+	out=$(env "${ping[@]}" NMB_SHIM_RUNDIR="$1" NMB_SHIM_ETC="${2:-$work/etc-good}" NMB_SHIM_ROOTUSER="${3:-}" NMB_SHIM_PLANT_LINK="${4:-}" NMB_SHIM_PATH="$work/applets" \
+		NMB_SHIM_MOUNTS="${shim_mounts:-}" NMB_SHIM_MOUNT_FAIL="${shim_mount_fail:-}" NMB_SHIM_SYSCTL_FAIL="${shim_sysctl_fail:-}" \
 		timeout "$STEP_TIMEOUT" "$QEMU" -L "$rootfs" "$rootfs/bin/busybox" sh "$HERE/qemu-init-shim.sh" "$init" 2>&1) || rc=$?
 	printf '%s\n' "${out//"$1"/"$shown"}"
 	return "$rc"
@@ -471,6 +476,7 @@ step_init() {
 	init_text_plain || bad=1
 	init_args_accepted "$got" || bad=1
 	init_other_refusals "$got" || bad=1
+	init_ping_range || bad=1
 	return "$bad"
 }
 

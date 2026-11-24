@@ -6,6 +6,10 @@
 #   system:daemon-start  system:procd (one PID 10 s after start, the same PID 60 s after) and
 #                        system:jail (Seccomp 2 on every thread, parent /sbin/ujail) both passed
 #   system:oom           /proc/<pid>/oom_score_adj is 500
+#   system:probe         (M-01) PROBE_WAIT_S after the start: net.ipv4.ping_group_range is "372 372",
+#                        RUN/nmbd/probe.txt starts with the format 1 header and holds at least one
+#                        finished minute of every target (PROBE_MIN_LINES lines), and nmbd --status
+#                        says probe ok with a probe_1 line of sent > 0; the minute lines are printed
 #   system:status        nmbd --status twice: exit 0, daemon ok, sandbox installed, gomaxprocs 1,
 #                        mem_limit_bytes 5242880, starts 1, uptime_s growing
 #   system:respawn       (qemu-system.sh) then: starts 8, unclean 7, the run folder's entries and
@@ -36,8 +40,10 @@ readonly STOP_MAX_S=3
 readonly CRASH_S=300
 readonly CRASH_MAX_STARTS=11
 # log lines allowed per start of the crash loop of a running daemon (RT-1043b4: ujail's two, the
-# daemon's start lines and its one crash_trace line; the runtime's text goes to the crash file)
-readonly CRASH_LINES_PER_START=8
+# daemon's start lines and its one crash_trace line; the runtime's text goes to the crash file).
+# M-01 adds the probe's start lines: probe_start, and at the first tick probe_socket_open and
+# probe_store (the first guest run saw 49 lines for 5 starts; 8 per start would allow 48)
+readonly CRASH_LINES_PER_START=11
 # the crash file's bound: the init script's fsize
 readonly CRASH_FILE_MAX=16384
 # the loop of a runtime that cannot start (the residual of brief RT-1043b4 section 3): the
@@ -56,7 +62,7 @@ readonly RUN_MAX_B=65536
 readonly TMP_ROOM_SLACK_KB=16
 # what the abort loop may leave changed: the daemon's fixed names, rc.common's lock, the guest
 # half's own files
-readonly CRASH_FILES_OK='/tmp/nmb-gs.*|/tmp/lock|/tmp/lock/procd_nmbd(crash)?\.lock|/tmp/nmb/nmbd(/(run\.json|starts\.json|ctl\.sock|crash\.txt|lastcrash\.txt))?'
+readonly CRASH_FILES_OK='/tmp/nmb-gs.*|/tmp/lock|/tmp/lock/procd_nmbd(crash)?\.lock|/tmp/nmb/nmbd(/(run\.json|starts\.json|ctl\.sock|crash\.txt|lastcrash\.txt|probe\.txt|\.probe\.txt\.[0-9]+\.[0-9a-f]{16}\.tmp))?'
 
 # the package's fw4 rule file (brief RT-1043b5): its one rule line is what system:fw looks for
 FW_RULE_FILE="$(dirname -- "${BASH_SOURCE[0]}")/files/etc/nmbd/fw4-ports.nft"
@@ -66,6 +72,8 @@ readonly HOUR_SLACK_KB=256
 readonly LOG_LEN=512
 # shellcheck source=tools/router/qemu-shour.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/qemu-shour.sh"
+# shellcheck source=tools/router/qemu-probe.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/qemu-probe.sh"
 readonly STATUS_ROWS='^daemon: ok$
 ^sandbox: installed$
 ^gomaxprocs: 1$
@@ -459,6 +467,7 @@ daemon_steps() {
 	# package had no fw4 include for the grep to find
 	run_step system:fw fw_include || true
 	run_step system:status step_status || true
+	run_step system:probe step_probe || true
 	tree_now
 	tree0=$tree
 	echo "run folder after the first start: $tree0 (entries bytes)"

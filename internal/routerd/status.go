@@ -160,6 +160,7 @@ func (dm *daemon) onTick() {
 		dm.listen()
 	}
 	dm.flushNotices()
+	dm.measureTick()
 	if st.pub == nil {
 		return
 	}
@@ -207,7 +208,7 @@ func (dm *daemon) statusErrors() []status.ErrorItem {
 	if ts := dm.status.listenFailedTS; ts != 0 {
 		out = append(out, status.ErrorItem{Code: errStatusListen, SinceTS: ts})
 	}
-	return out
+	return append(out, dm.measureErrors()...)
 }
 
 // details are the members of the record's details, in the order of brief 3.5: codes and
@@ -253,6 +254,7 @@ func (dm *daemon) details() []status.Member {
 	add("log_write_errors", dm.log.writeErrors())
 	text("revision", dm.revision)
 	text("commit_time", dm.commitTime)
+	m = append(m, dm.measureMembers()...)
 	return append(m, dm.speedDetails()...)
 }
 

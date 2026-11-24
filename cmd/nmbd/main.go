@@ -30,17 +30,19 @@ const (
 // usage is the --help text. docs/cli/nmbd.md carries the same text; a test keeps them equal.
 const usage = `Usage: nmbd --help | --version | --daemon | --status [--json] | --results
 
-nmbd is the native NetworkMeasureBox program. This build has no measuring
-yet. --help and --version change nothing and need no root.
+nmbd is the native NetworkMeasureBox program. --help and --version change
+nothing and need no root.
 
 Options:
   -h, --help   print this text and exit
   --version    print the build information and exit
   --daemon     router build only: run as the router daemon (started by the
-               init script, not by hand). It writes log lines to standard
-               output and its run markers and control socket below the run
-               folder, and it refuses to start without its seccomp filter.
-               It takes no other option.
+               init script, not by hand). It pings its targets every 500 ms
+               and writes minute summaries. It writes log lines to standard
+               output, its run markers, minute file and control socket below
+               the run folder, and minute files on the USB data stick when
+               it is mounted; it refuses to start without its seccomp
+               filter. It takes no other option.
   --status     router build only, as root: ask the running daemon for its
                status record and print it, one "key: value" line each. It
                writes nothing else and refuses to run without the seccomp

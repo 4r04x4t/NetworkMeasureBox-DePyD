@@ -3,7 +3,8 @@
 The native NetworkMeasureBox program. It prints its usage and its build information; the router build
 (TP-Link TL-WR1043ND v1, packages RT-1043b1 and RT-1043b2) also has the router daemon, `--daemon`, and the
 command that asks it for its status, `--status`, and (package SPD-1) the command that prints its speed test
-rows, `--results`. **QEMU only, not run on the router:** the daemon and the status
+rows, `--results`; the daemon pings and writes minute summaries (package M-01).
+**QEMU only, not run on the router:** the daemon and the status
 command have run in tests on the PC and under QEMU user mode (linux/mips, big-endian), where the seccomp filter
 cannot be installed; they have not run under their filter on any mips kernel, in a guest or on a device.
 
@@ -16,17 +17,19 @@ compares the two byte for byte, so this entry and the program cannot disagree.
 ```text
 Usage: nmbd --help | --version | --daemon | --status [--json] | --results
 
-nmbd is the native NetworkMeasureBox program. This build has no measuring
-yet. --help and --version change nothing and need no root.
+nmbd is the native NetworkMeasureBox program. --help and --version change
+nothing and need no root.
 
 Options:
   -h, --help   print this text and exit
   --version    print the build information and exit
   --daemon     router build only: run as the router daemon (started by the
-               init script, not by hand). It writes log lines to standard
-               output and its run markers and control socket below the run
-               folder, and it refuses to start without its seccomp filter.
-               It takes no other option.
+               init script, not by hand). It pings its targets every 500 ms
+               and writes minute summaries. It writes log lines to standard
+               output, its run markers, minute file and control socket below
+               the run folder, and minute files on the USB data stick when
+               it is mounted; it refuses to start without its seccomp
+               filter. It takes no other option.
   --status     router build only, as root: ask the running daemon for its
                status record and print it, one "key: value" line each. It
                writes nothing else and refuses to run without the seccomp
@@ -145,9 +148,87 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
 - A file that cannot be written (`run.json`, `starts.json`, the crash files) or a socket that cannot be made does not stop
   the daemon: the state is `degraded` with the error `run_write_failed` or `status_listen_failed`. The
   socket is tried again once every 60 seconds; a file is not written again.
-- Not in this build: measuring, a version number (the status shows the build's `revision` and
+- Not in this build: the settings file (the probe's targets are the fixed defaults below), the outage
+  record, the Local Gateway and ISP First Hop targets, a results database, a version number (the status shows the build's `revision` and
   `commit_time` instead), a log file or a log level that can be changed, evidence of a crash that survives a
   reboot, and `status.watch`.
+
+## The ping probe of the daemon (package M-01)
+
+- Targets: the four public resolvers of the default `[probe] targets` (1.1.1.1, 8.8.8.8, 9.9.9.9,
+  185.222.222.222), each pinged every 500 ms over the default route (the router's WAN), one ICMP echo request
+  of 64 bytes, timeout 1.5 s. Every due request is one of: answered (its round trip, from the kernel's receive
+  timestamp when the wall clock was stable, else from the monotonic clock); lost by timeout (no answer within
+  1.5 s); lost unsendable (the network refused the send: ENETUNREACH, EHOSTUNREACH, ENETDOWN, EHOSTDOWN,
+  ENODEV, EADDRNOTAVAIL: no route, link down; counted as lost like a timeout, because the line cannot be used,
+  and counted apart so that it reads as "nothing left the box"); not measured (a fault of the probe or the box:
+  any other send error such as EPERM, ENOBUFS, EAGAIN, no socket, or a request in flight when its socket
+  ended; no sample at all, so the line is never blamed for it); dropped (not sent because the minute's buffer
+  was full, after the wall clock went back). Duplicate, late and foreign replies never count; they are counted
+  in the status.
+- The socket is a datagram ICMP ("ping") socket: no raw socket and no capability is used. The kernel gives it
+  only to a group inside `net.ipv4.ping_group_range`; the init script sets the kernel's default `1 0` (no
+  group) to `372 372` (nmb's gid alone), leaves a range that holds 372, and leaves any other value as the
+  administrator set it, with one line in the log. Without the socket the status is `degraded` with the error
+  `probe_unavailable`, `probe: icmp_not_permitted` (or `socket_failed`), the log has one `probe_unavailable`
+  line, and the socket is tried again every 60 seconds.
+- Each minute (UTC) is finished 1.6 s after its end, per target: `sent`, `lost` (= `lost_timeout` +
+  `lost_unsendable`), `not_measured`, `dropped`, and over the answered
+  requests the round trip `min`, `avg` (floor of the mean), `max`, `p95` (nearest rank), the jitter (mean
+  absolute difference of consecutive answered round trips in send order, the figure Python stores in
+  `ping_minute`) and the RFC 3550 jitter (the estimator J += (|D| - J)/16 over the same differences, carried
+  from minute to minute, its value at the minute's end). A sample belongs to the minute of its send time. A
+  figure that was not measured is left out, never 0. At a stop the requests in flight are resolved
+  (1.5 s at most) and the minute that is over is written; the minute still open is not. A minute without
+  samples (`sent` 0: every due request failed locally, e.g. `EPERM`, or was dropped) is not written either,
+  as no minute is without a socket (brief M-01 3.6.2, REQ-CL-0152): it has no line in the minute files and no
+  `probe_<n>`, and its gaps are counted in `probe_<n>_why`, `probe_<n>_total` and `probe_not_measured`. The first minute after
+  a start is short.
+- Log lines of the probe: `probe_start`, `probe_socket_open` (with `stamps`: `new`, `old` or `none`, and the
+  receive buffer), `probe_unavailable` (with `reason`), `probe_send_failed` (with `errno`, once per new errno
+  code of a failed send), `probe_not_measuring` (with `reason`: the errno code or `no_samples`) and
+  `probe_measuring`, `probe_first_minute` (once per start), `probe_store` (when the place of the minute files
+  changes). There is no line per minute.
+- Status details of the probe (after the daemon's own): `probe` (`ok`, the reason there is no socket, or
+  `not_measuring`: the socket is open but no request became a sample since the last 5-second tick; the state
+  is then `degraded` with the error `probe_not_measuring`, as it is with `probe_unavailable` without a
+  socket), `probe_stamps`, `probe_targets`, `probe_minutes` (finished since the start), `probe_minute` (the
+  start of the latest finished minute, RFC 3339 UTC); per target `probe_<n>` (its latest minute, absent when that minute had no samples:
+  `<address> sent <n> lost <n> rtt_us <min>/<avg>/<max>/<p95> jitter_us <n> rfc3550_us <n>`, the figures that
+  were not measured left out), `probe_<n>_why` (only when that minute had losses or gaps:
+  `lost_timeout <n> lost_unsendable <n> not_measured <n> dropped <n>`, and `nothing_left_the_box` when every
+  loss was unsendable) and `probe_<n>_total` (since the start: `sent answered lost_timeout lost_unsendable
+  not_measured`); `probe_store` (`usb` or `ram`), `probe_send_error` (the errno code of the last send that
+  failed, e.g. `enetunreach`); the totals `probe_sent`, `probe_answered`, `probe_lost_timeout`,
+  `probe_lost_unsendable`, `probe_not_measured` always, and when not 0 `probe_dropped`, `probe_ticks_skipped`,
+  `probe_foreign`, `probe_late`, `probe_duplicate`, `probe_rtt_kernel`, `probe_rtt_mono`,
+  `probe_minutes_dropped`, `probe_ram_write_errors`, `probe_usb_write_errors`.
+
+### Probe minute files (format 2)
+
+- `/tmp/nmb/nmbd/probe.txt` (RAM, always): the header and the most recent minutes of every target, at most
+  4 KiB (about 16 minutes of the four targets), rewritten atomically after each finished minute; owner `nmb`,
+  mode 0640. Lost at a reboot.
+- `/mnt/nmb-data/nmb/pm-YYYYMMDDTHH.txt` (the USB data stick, when it is mounted): every minute, appended, one
+  file per UTC hour (about 13 KiB for the four targets), each file at most 15 KiB; when a file is full the
+  hour goes on in `pm-YYYYMMDDTHH-2.txt` and so on (at most 9 parts). The folder is opened anew for every
+  write, so a stick that was pulled is never written through an old handle; while no stick is mounted the
+  minutes are only in RAM (`probe_store: ram`). Nothing is deleted on the stick: about 320 KB a day.
+- Every file starts with the line `#nmb-probe-minutes/2`; a reader refuses a file whose header it does not
+  know. Every other line is one target's minute, fourteen fields parted by one space:
+
+  `<minute> <target> <sent> <lost> <lost_timeout> <lost_unsendable> <not_measured> <dropped> <rtt_min_us> <rtt_avg_us> <rtt_max_us> <rtt_p95_us> <jitter_us> <jitter_rfc3550_us>`
+
+  `minute` is the minute's start in seconds since 1970-01-01 UTC, `target` the address (canonical text, never
+  the unspecified address), the rest decimal whole numbers; `-` is a figure that was not measured (no answer:
+  no round trip; fewer than two answers: no jitter). `lost` = `lost_timeout` + `lost_unsendable` and is part of
+  `sent`; `not_measured` and `dropped` are due requests that are no sample. A minute with `lost_unsendable` =
+  `lost` = `sent` is one in which nothing left the box (no route, link down). `sent` is at least 1: a minute
+  without samples has no line. Examples:
+  `1795168860 1.1.1.1 120 0 0 0 0 0 8123 9001 15000 11000 230 410`; a router without a route:
+  `1795168860 1.1.1.1 120 120 0 120 0 0 - - - - - -`. Lines are in the order the minutes finished. Format 1
+  (header `#nmb-probe-minutes/1`, written by 78c4e75 to 0cf5d8c) had ten fields, without the four counts after
+  `lost`. A later format gets a new header; this one does not change.
 
 ## The status command (`--status`, `--status --json`)
 
@@ -270,10 +351,11 @@ is a mapping of members to columns:
 ## What it changes
 
 `--help` and `--version`: nothing. They open no file or socket, read no setting, write only to stdout and
-stderr, and need no root. `--daemon`: the two files, the two crash files and the socket in the run folder
-named above, the result and usage files of the results command's section on the data stick while it is
-mounted, and nothing else (the init script mounts the run folder's tmpfs). `--status`
-and `--results`: nothing.
+stderr, and need no root. `--daemon`: the two files, the two crash files, `probe.txt` and the socket in the
+run folder named above, the probe's minute files and the result and usage files of the results command's
+section on the data stick while it is mounted, and nothing else (the init script mounts the run folder's tmpfs
+and sets `net.ipv4.ping_group_range` as above). It sends ICMP echo requests to its targets. `--status` and
+`--results`: nothing.
 
 ## Example
 
