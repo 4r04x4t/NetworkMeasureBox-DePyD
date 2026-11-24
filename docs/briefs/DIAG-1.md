@@ -211,6 +211,9 @@ it (with the stop's budget, steps the daemon never saw ate the stop line's share
   it was needed after the merge and not after the dead `stopRunner` went; it is not in the file now.
 - Twice `router:seccomp-trace` failed with "daemonprobe --probe: no setsockopt in its trace" while another build
   ran at the same time: the trace line glued to another thread's line, fixed on int/2 by `75abef2` (merged).
+- The PC's wall clock steps: one self-test run saw bash's SECONDS go back 11 s (the host's time sync), so
+  `system:clock` measures the PC's time with /proc/uptime. Whether such steps also drive the guests' clock was
+  not shown.
 - The guests' clock: two runaway boots in 15 (now failed early by `system:clock`) and a slow clock under load
   (handled by the long steps' waits and `--timeout 900`). The cause in QEMU or the host was not found.
 
@@ -278,6 +281,9 @@ line's floor; guests 2 on: the final product code), `--bin` its nmbd, `--init` t
 | **15** | **all 31 steps ok** | the same: speedtest `down_bps` 3,040,822; own memory 2,180 kB; stop clean in 2 s |
 
 | **16** | **all 31 steps ok** | after the merge of int/2 `75abef2` (`486cf34`; budgets re-set, M-04a round 3): `NMB_QEMU_IPERF_PORT`, `--timeout 900` |
+
+| 17 | 31 of 32 ok; `system:clock-again` FAILED | round 2 (`6aee770`): the new postinst placed the package (`system:place` ok); the second clock look reused the boot's mark and read nothing (fixed in `2095fb2`) |
+| **18** | **all 32 steps ok** | round 2 at `2095fb2`, `NMB_QEMU_IPERF_PORT`, `--timeout 900`, load 2.2: clock 16 s after 17 s, again 622 s after 593 s; speedtest `down_bps` 1,998,905; stop clean in 2 s; own memory 2,140 kB |
 
 ### 6.4 The other runs of the addition
 

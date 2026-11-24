@@ -376,10 +376,18 @@ user_clash() {
 	return "$rc"
 }
 
+# host_up: the PC's own uptime in whole seconds (monotonic: bash's SECONDS follows the wall clock,
+# which the PC's time sync set back by 11 s in one self-test run).
+host_up() {
+	local up _
+	read -r up _ </proc/uptime
+	echo "${up%%.*}"
+}
+
 # guest_clock: the guest's uptime (whole seconds) against the PC's seconds since QEMU started.
 guest_clock() {
 	local up host
-	host=$((SECONDS - qemu_t0))
+	host=$(($(host_up) - qemu_t0))
 	# a mark of its own per call: the first call's mark on the console would end the second's wait
 	clock_seq=$((clock_seq + 1))
 	guest_out "clock$clock_seq" 'cat /proc/uptime' || true
@@ -457,7 +465,7 @@ if [ -n "$IPERF_PORT" ]; then
 fi
 "$QEMU" -M malta -cpu 24Kc -m "$ram" -nographic -no-reboot "${nic[@]}" "${drive[@]}" \
 	-kernel "$image" -append 'console=ttyS0' <"$fifo" >"$log" 2>&1 &
-pid=$! qemu_t0=$SECONDS clock_seq=0
+pid=$! qemu_t0=$(host_up) clock_seq=0
 exec 8>"$fifo"
 printf 'guest pid %s, %s MiB, log %s\n' "$pid" "$ram" "$log"
 
