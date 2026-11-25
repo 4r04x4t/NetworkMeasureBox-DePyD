@@ -256,11 +256,11 @@ run. Logs: `~/nmb-work/M-02a/` (guest) and the session's scratch folder.
 
 | What | Commit | Result |
 | :--- | :--- | :--- |
-| `go test -p 1 ./...` (amd64) | fa00d89 | exit 0, 71 packages ok. (A run at 7b7756a failed in `TestOutageHeapFlat` only: the implementer edited that test's length for the figures below while the run compiled it.) |
+| `go test -p 1 ./...` (amd64) | fa00d89, and `-count=1` at 37aa8a3 | exit 0, 71 packages ok, both times. (A run at 7b7756a failed in `TestOutageHeapFlat` only: the implementer edited that test's length for the figures below while the run compiled it.) |
 | `go test -race` `./internal/probe/...` and `./internal/routerd -run Outage` | fa00d89 | exit 0 |
-| `go vet ./...` for amd64, arm64, arm (v7), mips, mipsle; `-tags router` for amd64 and mips | fa00d89 | exit 0, seven times |
-| `tools/analyse.sh` | FINAL_ANALYSE |
-| `tools/scan.sh tree` | FINAL_SCAN |
+| `go vet ./...` for amd64, arm64, arm (v7), mips, mipsle; `-tags router` for amd64 and mips | fa00d89, again at 37aa8a3 | exit 0, seven times each |
+| `tools/analyse.sh` (all 12 steps) | 37aa8a3 | exit 0. Before it, at fa00d89: staticcheck (a comment's form, a value never used in a test), gosec (G304 in a test), gocyclo (one test at 16) failed and were fixed in ee95c71; govulncheck failed for "no binaries in dist/" until `tools/build-matrix.sh` had run (exit 0) |
+| `tools/scan.sh tree` | 37aa8a3 | exit 0 |
 | `tools/router/build.sh --no-test` | 88d8f70 | **11 of 12 steps ok, `router:size` FAILED** (xz over the budget, below; the budget was not raised). Before it: at ee95c71 `router:seccomp-drift` failed too ("? in internal/runtime/syscall/linux.Syscall6 ... its address is stored in the data": the scan's function-value finding of M-01's round 2 again; reviewed line re-added in 88d8f70, with what it depends on); a first run at 88d8f70 lost `router:seccomp-trace` once (the first traced daemonprobe run left no trace file and no message; the same command by hand: exit 0, a clean run) and passed it in the next run, nothing changed between. |
 | `tools/router/qemu-selftest.sh` | the scripts of 7b7756a (unchanged since) | exit 0, 313 cases passed (the new `system:outage`: its ok row, seven planted faults seen, two cases it must pass) |
 | mips: `go test -tags router -exec qemu-mips-static ./internal/probe/... ./cmd/nmbd ./internal/routerd` | 88d8f70 | exit 0 (`internal/routerd` 191 s, `internal/probe/engine` 18 s, `internal/probe/outage` 1 s) |
