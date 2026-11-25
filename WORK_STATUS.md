@@ -1187,3 +1187,17 @@ Waiting: the rest of M, N, R, S, U, P.
   - all three files are proven before any mv (a full disk changes none);
   - qemu-selftest 301 (303 with the rootfs); analyse and scan ok.
   - The checker was told to include e1f8499.
+
+### 2026-11-25 DIAG-1 accepted (e1f8499), merged into int/2 (c29b533); full gate started; M-02a started
+- DIAG-1 recheck: PASS, no blocker or major.
+  - Full-disk postinst runs at 11 cut positions: rc 1 each, files identical.
+  - Temps 0600; a stop with a hung stick stays within its budget.
+  - `build.sh --rootfs`: exit 0, all steps (hotplug 6,566 s).
+- Minors accepted as documented limits:
+  - N1: pre-existing cut nmb lines with 7 fields are kept;
+  - N2: some valid but unusual entries are refused (safe);
+  - N3: an IPKG_INSTROOT with a space fails safe.
+- Open: the store lock is held across stick writes (it can block the runner and the verb on a hung stick; status no longer waits).
+- Full gate on int/2 c29b533: scratchpad gate-int2-c29b533.log.
+- M-02a (outage and loss-pattern engine, router-minimal) started on pkg/M-02a. xz budget has 5 KB left; the implementer reports the size and I decide.
+- Attribution lines changed to Claude Fable 5.2 from here on.
