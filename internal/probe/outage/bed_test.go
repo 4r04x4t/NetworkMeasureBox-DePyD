@@ -18,6 +18,9 @@ const echoTimeout = 1500 * time.Millisecond
 
 var bedStart = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
 
+// clockMono is the clock's instant, named for the tests' structs.
+type clockMono = clock.Mono
+
 type seen struct {
 	at time.Duration // since the bed's start, when the event was made
 	ev Event

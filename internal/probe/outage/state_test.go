@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"nmb/internal/ownaction/spans"
 	tbclock "nmb/internal/testbed/clock"
 )
 
@@ -40,25 +39,34 @@ func (b *bed) restart(d time.Duration) []Event {
 	return b.d.Resume(state)
 }
 
+// at is a wall time ms after the bed's start.
+func at(ms int64) int64 { return bedStart.UnixMilli() + ms }
+
+// wantRow fails the test when the row is not exactly want.
+func wantRow(t *testing.T, what string, got, want Row) {
+	t.Helper()
+	if got != want {
+		t.Fatalf("%s:\n got %+v\nwant %+v", what, got, want)
+	}
+}
+
 // T-M02-33 (M02A-R15, REQ-CL-0263, KF-0150): a line that is still down after a short stop
 // carries its outage on; the duration is then measured on the boot clock.
 func TestRestartCarriesOn(t *testing.T) {
 	b := openBed(t)
 	evs := b.restart(30 * time.Second) // the last loss was sent at 19.5 s; the new start is at 50 s
-	if len(evs) != 1 || evs[0].Kind != Resumed || rel(evs[0].Row.StartTS) != 0 || !evs[0].Row.Resumed || evs[0].Row.LostUnsendable != 80 {
+	if len(evs) != 1 || evs[0].Kind != Resumed {
 		t.Fatalf("resume %+v", evs)
 	}
-	if cur, open := b.d.Open(); !open || cur.Cause != CauseAllLost {
+	wantRow(t, "resumed", evs[0].Row, Row{StartTS: at(0), Cause: CauseAllLost, LostUnsendable: 80, Resumed: true})
+	if cur, open := b.d.Open(); !open || cur != evs[0].Row {
 		t.Fatalf("open %v %+v", open, cur)
 	}
 	// the answer is sent at 60 s; the first loss after the start only confirms, the 39 after it count
 	b.play(rep("U", 20)+"A", rep("U", 21))
 	b.want("C")
-	row := b.events[0].ev.Row
-	if rel(row.StartTS) != 0 || row.DurationMs != 60_000 || rel(row.EndTS) != 60_000 || row.DurationSrc != SrcBoot ||
-		!row.Resumed || row.End != "" || row.ClockStep || row.LostUnsendable != 80+39 {
-		t.Fatalf("row %+v", row)
-	}
+	wantRow(t, "closed", b.events[0].ev.Row, Row{StartTS: at(0), EndTS: at(60_000), DurationMs: 60_000, DurationSrc: SrcBoot,
+		Cause: CauseAllLost, LostUnsendable: 80 + 39, Resumed: true})
 	if c := b.d.Counts(); c.Outages != 1 {
 		t.Fatalf("counts %+v", c)
 	}
@@ -71,46 +79,51 @@ func TestRestartAnswerEndsAtLastLoss(t *testing.T) {
 	b.restart(30 * time.Second)
 	b.play("UA", "UU") // both lost once more, then an answer: carried on and ended by it
 	b.want("C")
-	if row := b.events[0].ev.Row; row.End != "" || row.DurationMs != 50_500 || !row.Resumed {
-		t.Fatalf("row %+v", row)
-	}
+	wantRow(t, "carried on", b.events[0].ev.Row, Row{StartTS: at(0), EndTS: at(50_500), DurationMs: 50_500, DurationSrc: SrcBoot,
+		Cause: CauseAllLost, LostUnsendable: 81, Resumed: true})
 	b = openBed(t) // one target lost again, the other answers before it was lost
 	b.restart(30 * time.Second)
 	b.play("UA", "AU")
 	b.want("C")
-	row := b.events[0].ev.Row
-	if rel(row.StartTS) != 0 || row.DurationMs != 19_500 || rel(row.EndTS) != 19_500 || row.DurationSrc != SrcBoot ||
-		row.End != EndProbeStopped || !row.Resumed || row.LostUnsendable != 80 {
-		t.Fatalf("row %+v", row)
-	}
+	wantRow(t, "ended at the stop", b.events[0].ev.Row, Row{StartTS: at(0), EndTS: at(19_500), DurationMs: 19_500, DurationSrc: SrcBoot,
+		Cause: CauseAllLost, LostUnsendable: 80, Resumed: true, End: EndProbeStopped})
 	if _, open := b.d.Open(); open {
 		t.Fatal("still open")
 	}
 }
 
-// M02A-R15: a stop longer than ResumeMax, another boot, or a boot that is not known end the
-// outage at its last proven loss at once; a line that is still down opens a new one.
-func TestRestartEndsAtOnce(t *testing.T) {
+// stoppedRow is the row of openBed's outage ended at its last proven loss.
+func stoppedRow(src string) Row {
+	return Row{StartTS: at(0), EndTS: at(19_500), DurationMs: 19_500, DurationSrc: src, Cause: CauseAllLost, LostUnsendable: 80,
+		End: EndProbeStopped}
+}
+
+// M02A-R15: a stop longer than ResumeMax ends the outage at its last proven loss at once; a
+// line that is still down opens a new one.
+func TestRestartAfterALongStop(t *testing.T) {
 	b := openBed(t)
 	evs := b.restart(ResumeMax + time.Second)
-	if len(evs) != 1 || evs[0].Kind != Closed || evs[0].Row.End != EndProbeStopped || evs[0].Row.DurationMs != 19_500 ||
-		evs[0].Row.DurationSrc != SrcBoot || evs[0].Row.Resumed {
+	if len(evs) != 1 || evs[0].Kind != Closed {
 		t.Fatalf("late start %+v", evs)
 	}
+	wantRow(t, "late start", evs[0].Row, stoppedRow(SrcBoot))
 	b.play(rep("U", 31), rep("U", 31))
 	b.want("O")
-	if row := b.events[0].ev.Row; rel(row.StartTS) != 141_000 || row.Resumed {
-		t.Fatalf("new outage %+v", row)
-	}
+	wantRow(t, "new outage", b.events[0].ev.Row, Row{StartTS: at(141_000), Cause: CauseAllLost, LostUnsendable: 62})
+}
 
-	b = openBed(t)
+// M02A-R15: another boot, or a boot that is not known, ends it the same way; without a boot
+// the length is the wall clock's and says so.
+func TestRestartInAnotherBoot(t *testing.T) {
+	b := openBed(t)
 	e, _ := b.d.Entry()
 	b.clk.NewBoot(40 * time.Second)
 	b.d = b.detector(thr, Public, Public)
-	if evs := b.d.Resume(State{Outages: []Entry{e}}); len(evs) != 1 || evs[0].Kind != Closed || evs[0].Row.DurationSrc != SrcBoot ||
-		evs[0].Row.DurationMs != 19_500 || evs[0].Row.End != EndProbeStopped {
+	evs := b.d.Resume(State{Outages: []Entry{e}})
+	if len(evs) != 1 || evs[0].Kind != Closed {
 		t.Fatalf("other boot %+v", evs)
 	}
+	wantRow(t, "other boot", evs[0].Row, stoppedRow(SrcBoot))
 
 	b = &bed{t: t, clk: tbclock.New(bedStart, nil, tbclock.WithBootUnknown()), interval: half}
 	b.origin = b.clk.Mono()
@@ -121,10 +134,11 @@ func TestRestartEndsAtOnce(t *testing.T) {
 		t.Fatalf("entry %+v", e)
 	}
 	b.d = b.detector(thr, Public, Public)
-	if evs := b.d.Resume(State{Outages: []Entry{e}}); len(evs) != 1 || evs[0].Kind != Closed || evs[0].Row.DurationSrc != SrcWall ||
-		evs[0].Row.DurationMs != 19_500 || rel(evs[0].Row.EndTS) != 19_500 {
+	evs = b.d.Resume(State{Outages: []Entry{e}})
+	if len(evs) != 1 || evs[0].Kind != Closed {
 		t.Fatalf("boot unknown %+v", evs)
 	}
+	wantRow(t, "boot unknown", evs[0].Row, stoppedRow(SrcWall))
 }
 
 // M02A-R14: of several entries only the newest can be carried on; the others end.
@@ -136,10 +150,12 @@ func TestRestartSeveralEntries(t *testing.T) {
 	old.StartBootMs, old.LastBootMs = e.StartBootMs-90_000, e.StartBootMs-60_000
 	b.d = b.detector(thr, Public, Public)
 	evs := b.d.Resume(State{Outages: []Entry{e, old}})
-	if len(evs) != 2 || evs[0].Kind != Closed || evs[0].Row.StartTS != old.StartTS || evs[0].Row.DurationMs != 30_000 ||
-		evs[1].Kind != Resumed || evs[1].Row.StartTS != e.StartTS {
+	if len(evs) != 2 || evs[0].Kind != Closed || evs[1].Kind != Resumed {
 		t.Fatalf("events %+v", evs)
 	}
+	wantRow(t, "the older entry", evs[0].Row, Row{StartTS: old.StartTS, EndTS: old.StartTS + 30_000, DurationMs: 30_000, DurationSrc: SrcBoot,
+		Cause: CauseAllLost, LostUnsendable: 80, End: EndProbeStopped})
+	wantRow(t, "the newest entry", evs[1].Row, Row{StartTS: e.StartTS, Cause: CauseAllLost, LostUnsendable: 80, Resumed: true})
 }
 
 // T-M02-64 (M02A-R14): the state file's form and what is refused.
@@ -164,20 +180,7 @@ func TestStateFile(t *testing.T) {
 	if s, err := ParseState([]byte(`{"format":1,"outages":[],"later":true}`)); err != nil || len(s.Outages) != 0 {
 		t.Fatalf("unknown member: %v", err)
 	}
-	change := func(old, repl string) string { return strings.Replace(want, old, repl, 1) }
-	many := `{"format":1,"outages":[` + strings.TrimSuffix(strings.Repeat(`{"start_ts":1,"last_ts":1,"boot":"","start_boot_ms":0,"last_boot_ms":0,"cause":"all_targets_lost","lost_timeout":0,"lost_unsendable":0,"not_measured":0},`, MaxEntries+1), ",") + `]}`
-	for name, text := range map[string]string{
-		"empty": "", "not json": "x", "array": "[]", "format 2": change(`"format":1`, `"format":2`),
-		"no format": `{"outages":[]}`, "duplicate member": change(`"format":1`, `"format":1,"format":1`),
-		"last before start": change(`"last_ts":`, `"last_ts":1,"x":`),
-		"negative":          change(`"lost_timeout":0`, `"lost_timeout":-1`), "too large": change(`"lost_timeout":0`, `"lost_timeout":9007199254740992`),
-		"cause": change(`all_targets_lost`, `the ISP`), "clock": change(`"unsynced"`, `"x"`),
-		"boot length": change(e.Boot, e.Boot[:7]), "boot letters": change(e.Boot, "ABCDEF12"),
-		"boot ms without a boot": change(`"boot":"`+e.Boot+`"`, `"boot":""`),
-		"boot ms backwards":      change(`"last_boot_ms":`, `"last_boot_ms":-`),
-		"too many":               many, "too long": want + strings.Repeat(" ", MaxStateBytes),
-		"float": change(`"lost_timeout":0`, `"lost_timeout":0.5`), "string": change(`"lost_timeout":0`, `"lost_timeout":"0"`),
-	} {
+	for name, text := range badStates(want, e.Boot) {
 		if s, err := ParseState([]byte(text)); err == nil {
 			t.Errorf("%s: taken as %+v", name, s)
 		}
@@ -194,6 +197,26 @@ func TestStateFile(t *testing.T) {
 	}
 	if _, err := ParseState(big.Encode()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// badStates are files ParseState must refuse: good, the file of one entry of boot, changed in
+// one place each.
+func badStates(good, boot string) map[string]string {
+	change := func(old, repl string) string { return strings.Replace(good, old, repl, 1) }
+	entry := `{"start_ts":1,"last_ts":1,"boot":"","start_boot_ms":0,"last_boot_ms":0,"cause":"all_targets_lost","lost_timeout":0,"lost_unsendable":0,"not_measured":0},`
+	return map[string]string{
+		"empty": "", "not json": "x", "array": "[]", "format 2": change(`"format":1`, `"format":2`),
+		"no format": `{"outages":[]}`, "duplicate member": change(`"format":1`, `"format":1,"format":1`),
+		"last before start": change(`"last_ts":`, `"last_ts":1,"x":`),
+		"negative":          change(`"lost_timeout":0`, `"lost_timeout":-1`), "too large": change(`"lost_timeout":0`, `"lost_timeout":9007199254740992`),
+		"cause": change(`all_targets_lost`, `the ISP`), "clock": change(`"unsynced"`, `"x"`),
+		"boot length": change(boot, boot[:7]), "boot letters": change(boot, "ABCDEF12"),
+		"boot ms without a boot": change(`"boot":"`+boot+`"`, `"boot":""`),
+		"boot ms backwards":      change(`"last_boot_ms":`, `"last_boot_ms":-`),
+		"too many":               `{"format":1,"outages":[` + strings.TrimSuffix(strings.Repeat(entry, MaxEntries+1), ",") + `]}`,
+		"too long":               good + strings.Repeat(" ", MaxStateBytes),
+		"float":                  change(`"lost_timeout":0`, `"lost_timeout":0.5`), "string": change(`"lost_timeout":0`, `"lost_timeout":"0"`),
 	}
 }
 
@@ -221,57 +244,29 @@ func FuzzState(f *testing.F) {
 		if err != nil || len(again.Outages) != len(s.Outages) || len(s.Outages) > 0 && !reflect.DeepEqual(again.Outages, s.Outages) {
 			t.Fatalf("round trip of %s: %+v, %v", data, again, err)
 		}
-		clk := tbclock.New(bedStart, nil)
-		boot, _ := clk.Boot()
-		d := New(Config{Roles: []Role{Public}, Threshold: thr, MaxGap: time.Second, RefMono: clk.Mono(), RefBoot: boot, BootOK: true})
-		evs := d.Resume(s)
-		if len(evs) != len(s.Outages) {
-			t.Fatalf("%d events for %d entries", len(evs), len(s.Outages))
-		}
-		for i, ev := range evs {
-			row := ev.Row
-			switch {
-			case ev.Kind == Resumed && i == len(evs)-1:
-				if row.EndTS != 0 || !row.Resumed {
-					t.Fatalf("resumed row %+v", row)
-				}
-			case ev.Kind == Closed:
-				if row.EndTS < row.StartTS || row.DurationMs < 0 || row.End != EndProbeStopped {
-					t.Fatalf("closed row %+v", row)
-				}
-			default:
-				t.Fatalf("event %d: %+v", i, ev)
-			}
-			if b, err := json.Marshal(row); err != nil || bytes.ContainsAny(b, "\n\r") {
-				t.Fatalf("row %s: %v", b, err)
-			}
-		}
+		checkResume(t, s)
 	})
 }
 
-// T-M02-51 .. -53 (M02A-R13, REQ-CL-0189, REQ-CL-0165, REQ-CL-0132, KF-0031, KF-0106): an
-// outage against the box's own windows; the cases of tests/test_own_outages.py@ad3758c:50-76
-// and tests/test_review_fixes.py@ad3758c:127-146.
-func TestClassify(t *testing.T) {
-	const s = 1000
-	// one own window of 60 s with its grace: 5 s before, 120 s after
-	own := []spans.Span{{Start: 1000*s - 5*s, End: 1060*s + 120*s}}
-	for name, c := range map[string]struct {
-		start, end int64
-		windows    []spans.Span
-		want       Class
-	}{
-		"no window: all of it is the line's":           {0, 300 * s, nil, Class{LineMs: 300 * s}},
-		"inside the window and its grace: own":         {1010 * s, 1100 * s, own, Class{Own: true, OwnMs: 90 * s}},
-		"10 minutes over a 60 s window: 415 s counted": {1000 * s, 1600 * s, own, Class{LineMs: 420 * s, OwnMs: 180 * s}},
-		"began 40 s before the window: the line's":     {955 * s, 1100 * s, own, Class{LineMs: 40 * s, OwnMs: 105 * s}},
-		"began in the window, 29.999 s left: own":      {1100 * s, 1180*s + 29_999, own, Class{Own: true, OwnMs: 80*s + 29_999}},
-		"began in the window, 30 s left: the line's":   {1100 * s, 1210 * s, own, Class{LineMs: 30 * s, OwnMs: 80 * s}},
-		"began at the window's last ms: in it":         {1180 * s, 1200 * s, own, Class{LineMs: 20 * s}},
-		"end before start":                             {5, 4, own, Class{}},
-	} {
-		if got := Classify(c.start, c.end, c.windows); got != c.want {
-			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+// checkResume: a detector takes any state the parser took: one event per entry, every entry
+// ended at its last proven loss but the newest, which may be carried on.
+func checkResume(t *testing.T, s State) {
+	clk := tbclock.New(bedStart, nil)
+	boot, _ := clk.Boot()
+	d := New(Config{Roles: []Role{Public}, Threshold: thr, MaxGap: time.Second, RefMono: clk.Mono(), RefBoot: boot, BootOK: true})
+	evs := d.Resume(s)
+	if len(evs) != len(s.Outages) {
+		t.Fatalf("%d events for %d entries", len(evs), len(s.Outages))
+	}
+	for i, ev := range evs {
+		row := ev.Row
+		carried := ev.Kind == Resumed && i == len(evs)-1 && row.EndTS == 0 && row.Resumed
+		ended := ev.Kind == Closed && row.EndTS >= row.StartTS && row.DurationMs >= 0 && row.End == EndProbeStopped
+		if !carried && !ended {
+			t.Fatalf("event %d: %+v", i, ev)
+		}
+		if b, err := json.Marshal(row); err != nil || bytes.ContainsAny(b, "\n\r") {
+			t.Fatalf("row %s: %v", b, err)
 		}
 	}
 }

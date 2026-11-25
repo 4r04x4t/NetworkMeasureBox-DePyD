@@ -186,7 +186,10 @@ func checkTarget(a netip.Addr, loopbackOK bool) error {
 	return nil
 }
 
-// outcome hands one request's outcome to Deps.Result.
+// outcome hands one request's outcome to Deps.Result. Not inlined: it is called from ten places,
+// and the router's flash has no room for ten copies of it.
+//
+//go:noinline
 func (e *Engine) outcome(target int, o result.Outcome, tx clock.Mono, txWallNs int64) {
 	if e.deps.Result != nil {
 		e.deps.Result(result.Result{Target: target, Outcome: o, TxMono: tx, TxWallMs: txWallNs / int64(time.Millisecond)})

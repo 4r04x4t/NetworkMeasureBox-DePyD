@@ -3,10 +3,12 @@ package engine
 import (
 	"math/rand/v2"
 	"net/netip"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
 
+	"nmb/internal/clock"
 	"nmb/internal/probe/result"
 	"nmb/internal/probe/sock"
 	fakeicmp "nmb/internal/testbed/fakes/icmp"
@@ -33,9 +35,32 @@ func TestResultStream(t *testing.T) {
 	b.run(150 * time.Second)
 	b.run(3 * time.Second)
 	snap := b.e.Stats().Snapshot()
-	var n [2][4]uint64
+	n := countResults(t, *got, t0, wall0)
+	for i, tr := range snap.Targets {
+		want := [4]uint64{result.NotMeasured: tr.NotMeasured, result.Answered: tr.Answered, result.LostTimeout: tr.LostTimeout,
+			result.LostUnsendable: tr.LostUnsendable}
+		if n[i] != want {
+			t.Errorf("target %d: results %v, reading %+v", i, n[i], tr)
+		}
+		if slices.Contains(want[:], 0) {
+			t.Errorf("target %d: the script left an outcome out: %+v", i, tr)
+		}
+	}
+	if snap.Late == 0 || snap.Duplicate == 0 || snap.Foreign == 0 {
+		t.Fatalf("the script left a reply kind out: %+v", snap)
+	}
+	// every request of the 153 s but those still in flight has its one result
+	if want := 2*(int(153*time.Second/interval)+1) - b.e.pend.open; len(*got) != want {
+		t.Fatalf("%d results, want %d", len(*got), want)
+	}
+}
+
+// countResults counts the results per target and outcome, and fails the test for one that is
+// not stamped with a tick's send time on both clocks or comes twice for one request.
+func countResults(t *testing.T, got []result.Result, t0 clock.Mono, wall0 int64) (n [2][4]uint64) {
+	t.Helper()
 	ticks := map[[2]int64]bool{}
-	for _, r := range *got {
+	for _, r := range got {
 		n[r.Target][r.Outcome]++
 		since := r.TxMono.Sub(t0)
 		if since%interval != 0 || r.TxWallMs != wall0+since.Milliseconds() {
@@ -47,22 +72,7 @@ func TestResultStream(t *testing.T) {
 		}
 		ticks[key] = true
 	}
-	for i, tr := range snap.Targets {
-		if n[i][result.Answered] != tr.Answered || n[i][result.LostTimeout] != tr.LostTimeout ||
-			n[i][result.LostUnsendable] != tr.LostUnsendable || n[i][result.NotMeasured] != tr.NotMeasured {
-			t.Errorf("target %d: results %v, reading %+v", i, n[i], tr)
-		}
-		if tr.Answered == 0 || tr.LostTimeout == 0 || tr.LostUnsendable == 0 || tr.NotMeasured == 0 {
-			t.Errorf("target %d: the script left an outcome out: %+v", i, tr)
-		}
-	}
-	if snap.Late == 0 || snap.Duplicate == 0 || snap.Foreign == 0 {
-		t.Fatalf("the script left a reply kind out: %+v", snap)
-	}
-	// every request of the 153 s but those still in flight has its one result
-	if want := 2*(int(153*time.Second/interval)+1) - b.e.pend.open; len(*got) != want {
-		t.Fatalf("%d results, want %d", len(*got), want)
-	}
+	return n
 }
 
 // M02A-R1, R3 (REQ-TS-0075): without a socket, and for a request in flight when its socket's

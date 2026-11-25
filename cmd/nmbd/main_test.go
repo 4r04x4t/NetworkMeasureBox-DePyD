@@ -30,7 +30,7 @@ func noDaemon(_, stderr io.Writer) int {
 }
 
 // noResults stands for a build without the results command.
-func noResults(_, stderr io.Writer) int {
+func noResults(_ bool, _, stderr io.Writer) int {
 	return usageError(stderr, errors.New("no results in this test"))
 }
 
@@ -286,6 +286,38 @@ func TestSpeedTestOptionsOnTheLine(t *testing.T) {
 		code := run(c.args, &out, &errOut, fakeInfo, noDaemon, noStatus, noResults, speed)
 		if calls != c.calls || code != c.wantCode || cancel != c.cancel {
 			t.Errorf("%q: %d calls (cancel %v), exit %d", c.args, calls, cancel, code)
+		}
+	}
+}
+
+// Package M-02a (brief M02A-R20): --outages stands alone and reaches the results function with
+// outages set; --results reaches it without.
+func TestOutagesMode(t *testing.T) {
+	cases := []struct {
+		args     []string
+		calls    int
+		outages  bool
+		wantCode int
+	}{
+		{[]string{"--outages"}, 1, true, 7},
+		{[]string{"--results"}, 1, false, 7},
+		{[]string{"--outages", "--results"}, 0, false, exitUsage},
+		{[]string{"--outages", "--json"}, 0, false, exitUsage},
+		{[]string{"--outages", "--status"}, 0, false, exitUsage},
+		{[]string{"--outages", "--daemon"}, 0, false, exitUsage},
+		{[]string{"--outages", "--help"}, 0, false, exitUsage},
+		{[]string{"--outages", "--speedtest"}, 0, false, exitUsage},
+		{[]string{"--outages", "x"}, 0, false, exitUsage},
+		{[]string{"--outages=1"}, 1, true, 7},
+		{[]string{"--outages=no"}, 0, false, exitUsage},
+	}
+	for _, c := range cases {
+		calls, outages := 0, false
+		var out, errOut bytes.Buffer
+		results := func(o bool, _, _ io.Writer) int { calls++; outages = o; return 7 }
+		code := run(c.args, &out, &errOut, fakeInfo, noDaemon, noStatus, results, noSpeed)
+		if calls != c.calls || code != c.wantCode || outages != c.outages {
+			t.Errorf("%q: %d calls (outages %v), exit %d", c.args, calls, outages, code)
 		}
 	}
 }

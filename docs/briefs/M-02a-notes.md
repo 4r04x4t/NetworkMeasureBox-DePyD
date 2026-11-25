@@ -1,0 +1,245 @@
+# M-02a implementer's notes (first round: outages on the router)
+
+Implementer's record of package M-02a (brief `docs/briefs/M-02a.md`; M-02's own brief is on `pkg/M-02` at b34dd25,
+its review unfinished, and the owner ruled code before more brief rounds). Base: `int/2` at c29b533, branch
+`pkg/M-02a`. The decisions are in the brief's section 4 (D1-D12); this file holds what the work showed, the figures,
+the generator of the vectors and the runs.
+
+## 1. What this round holds
+
+| Part | Where | Brief |
+| :--- | :--- | :--- |
+| The per-request outcome (types) | `internal/probe/result` | M02A-R1 |
+| The hook of M-01's engine (`engine.Deps.Result`, ten call sites, one method) | `internal/probe/engine` | M02A-R1 |
+| Detector, loss-episode counters, row, state file, restart rule (pure) | `internal/probe/outage` | M02A-R2 .. R12, R14, R15, R23 |
+| Own-window classification (pure; not linked into the router) | `internal/probe/outage/account` | M02A-R13 |
+| Router wiring: feed, list, files, log lines, status, verb | `internal/routerd/outage.go`, `measure.go`, `measurefiles.go`, `routerd.go`, `status.go` | M02A-R14 .. R22 |
+| `nmbd --outages` | `internal/routerd/resultscli.go`, `cmd/nmbd` | M02A-R20 |
+| Vectors with the Python reference's answers | `spec/vectors/probe/outage-decide.json`, `outage-classify.json` | brief section 3 |
+| Guest step | `tools/router/guest-steps.sh outage`, `qemu-probe.sh step_outage`, the fake and the self-test rows | KF-0025 |
+
+## 2. What the work showed (beyond the brief's decisions)
+
+- **N1 A target that is not measured is left out of the decision** (`target.blind`). Without it one target whose
+  every request is "not measured" (a family without a socket) would keep every outage from being seen, because
+  it never has a run of losses. It comes back with its next measured result. All targets blind: no decision.
+- **N2 The gateway "answers" only when it did** (D4, R7): Python says "the local gateway answers" whenever a gateway
+  target is not counted as lost, also one that was never measured (`engine.py@ad3758c:343`). Here the cause needs an
+  answer of the gateway sent within the threshold before the decision.
+- **N3 The state file's bound is 32 entries**, not M-02's 64: 64 entries of this form (about 265 bytes each with
+  times of this century) do not fit its 16 KiB. The daemon writes at most one.
+- **N4 The row's loss counts** are those of the deciding targets' runs that made the outage, each from that target's
+  own first loss (which may lie before the outage's start, the latest of them), to the end. Losses between a
+  restart and the moment the outage is carried on are not counted.
+- **N5 Late losses and episodes.** A timeout known after the answer that followed it (R9) is one micro episode of
+  its own unless that answer ended a counted episode; an episode's class is not raised by it (at most one
+  timeout of span).
+- **N6 The engine reports an answer as answered even when its minute was closed before** (a wall clock that jumped
+  ahead; the minute books it as lost, `engine.answer`): the line did answer in time. A request in flight when its
+  socket ended is "not measured" in the stream in both of `voidFamily`'s branches.
+- **N7 `//go:noinline` on `engine.outcome`**: inlined into its ten call sites it cost about 3.5 KB of MIPS code.
+- **N8 The recorder's goroutine does the stick's writes**, between the minutes: no new goroutine and no timer of the
+  engine's own (the test bed counts the clock's timers). The state is written at an open, an end, at most once a
+  minute while an outage is open, and at the stop.
+- **N9 `outage_store`** is `usb` or `memory` (the words of the speed rows; the probe's minute files say `ram`
+  because theirs is a RAM file).
+- **N10 The test bed's wait** (`probeBed.settle`) counts the fake clock's timers; a status call leaves its
+  connection's timers there until the server closes it, and a clock moved meanwhile made the engine's next round
+  late (seen as a hang of a test, never in the product). `outageBed.steps` waits for exactly two timers before it
+  moves the clock and for the engine's rounds after.
+
+- **N11 The status client printed at most 64 members of the details** (a bound against a daemon that was taken
+  over; "the daemon sends 18" when it was set). The router's daemon sent 58 in DIAG-1's guest 18 and up to 78 with
+  a speed result; with the outage engine's five to seven the last members (the speed runner's) would have been
+  left out and counted in `details_dropped`. The bound is 96 now (`statusprint.go`).
+- **N12 Roles in the wiring**: `OutageConfig.Roles` exists (nil: all public); the router's profile sets none.
+
+## 3. Requirement, fault and test
+
+The table of the brief's section 3. Mutation check (each change made once, the named tests failed, the change
+undone): unsendable not lost: `TestUnsendableOpens`, `TestThreeProbes`, `TestStartAndEndToTheMs`, `TestOutOfOrder`;
+a gateway's answer ends an outage, a gateway decides beside public targets: `TestGatewayNeverEndsOrHides`,
+`TestDecideVectors`; no gap rule: `TestGap`; start at the earliest first loss: `TestStartAndEndToTheMs`,
+`TestEpisodes`, `TestDecideVectors`; "not measured" keeps the run: `TestNotMeasured`; no three-probe rule:
+`TestThreeProbes`, `TestAnswerInsideRun`; threshold one tick short: `TestThreshold`, `TestUnsendableOpens`,
+`TestGap`, `TestDecideVectors`; resume whatever the age: `TestRestartAfterALongStop`;
+an answer during a pending resume ends at its own time: `TestRestartAnswerEndsAtLastLoss`; duration from the wall
+clock: `TestClockStep`; a late loss joins a run: `TestOutOfOrder`; the state file's cause unchecked:
+`TestStateFile`.
+
+## 4. The vectors and the Python reference
+
+`spec/vectors/probe/outage-decide.json` (14 streams) and `outage-classify.json` (8 outages). Each vector holds
+this package's answer (`expect.output.events`, or `own`, `line_ms`, `own_ms`) and what the Python reference's own
+code answered on the same input (`expect.output.python`), with the verdict in `provenance.python`. The Go tests
+(`outage.TestDecideVectors`, `account.TestClassifyVectors`) check both: this package against its answer, and the
+verdict against the captured Python answer ("same": as many outages, each with the same cause, none noticed
+before its start here; own or the line's and the seconds equal. "python_wrong": they differ).
+
+Python's answers were captured on 2026-11-25 with Python 3.12.3 of the PC (`python3 -I`, nothing of `nmb` imported;
+not the harness's Debian 13 root: F-05 has no group `outage` yet, M-02 B9) by the script below, from
+`git show ad3758c:nmb/probe/engine.py` and `ad3758c:nmb/report/metrics.py`: `TargetState` and
+`ProbeEngine._outage_state` are cut out of the source with `ast` and driven as the engine's loop drives them
+(`_send_probes`, `_process_replies` for one interval, `_check_timeouts`, then `_evaluate_outage`'s two transitions;
+after every tick, where Python evaluates only at its flush every `batch_flush_sec`); `merge_spans`,
+`subtract_spans` and `MIN_ISP_OUTAGE_SEC` likewise, with the eight lines of `metrics.py@ad3758c:340-358` written out.
+
+Verdicts: 12 of the 14 streams "same" in what is decided; Python's times are its detection times (M02-F1: 2,000
+to 3,500 ms after the start in these streams, where this package gives the first loss). Two "python_wrong":
+`four-losses-below-threshold` (Python counts ticks: four losses 1.5 s apart are an "outage of 2 s") and
+`not-measured-opens-nothing` (Python counts every failed send as lost, whatever the errno: KF-0152's fault). All 8
+classifications "same".
+
+The script (`m02a_pyref.py`):
+
+```python
+# The Python reference's outage logic on scripted streams (package M-02a, notes section 4).
+# Run: python3 -I m02a_pyref.py engine.py metrics.py cases.json   (the two files are
+# `git show ad3758c:nmb/probe/engine.py` and `...:nmb/report/metrics.py`).
+# Nothing of nmb is imported: TargetState and ProbeEngine._outage_state are taken from the source
+# with ast, as are merge_spans, subtract_spans and MIN_ISP_OUTAGE_SEC of metrics.py.
+import ast, json, sys
+from dataclasses import dataclass
+from typing import Optional, List
+
+def pick(path, classes=(), funcs=(), methods=(), consts=()):
+    src = open(path).read()
+    tree = ast.parse(src)
+    code = ""
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name in classes:
+            code += ast.get_source_segment(src, node) + "\n"
+            for d in node.decorator_list:
+                code = "@" + ast.get_source_segment(src, d) + "\n" + code
+        if isinstance(node, ast.FunctionDef) and node.name in funcs:
+            code += ast.get_source_segment(src, node) + "\n"
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in consts for t in node.targets):
+            code += ast.get_source_segment(src, node) + "\n"
+        if isinstance(node, ast.ClassDef):
+            for sub in node.body:
+                if isinstance(sub, ast.FunctionDef) and sub.name in methods:
+                    seg = ast.get_source_segment(src, sub)
+                    code += "\n".join(l[4:] if l.startswith("    ") else l for l in seg.split("\n")) + "\n"
+    return code
+
+ns = {"dataclass": dataclass, "Optional": Optional, "List": List}
+exec(pick(sys.argv[1], classes=("TargetState",), methods=("_outage_state",)), ns)
+exec(pick(sys.argv[2], funcs=("merge_spans", "subtract_spans"), consts=("MIN_ISP_OUTAGE_SEC",)), ns)
+
+TIMEOUT_MS = 1500   # engine.py@ad3758c:106
+ROLE = {"public": "Public DNS", "gateway": "Local Gateway"}
+
+class Probe:   # the fields _outage_state reads
+    pass
+
+def decide(c):
+    """engine.py's loop on the stream: _send_probes, _process_replies for one interval,
+    _check_timeouts, then _evaluate_outage's two transitions, here after every tick (Python
+    evaluates only at the flush, every batch_flush_sec)."""
+    i, thr = c["interval_ms"], c["threshold_ms"]
+    p = Probe()
+    p.targets = {n + 1: ns["TargetState"](id=n + 1, addr="192.0.2.%d" % (n + 1), label=r, role=ROLE[r]) for n, r in enumerate(c["roles"])}
+    p.outage_loss_ticks = max(3, int((thr / 1000.0) / max(0.05, i / 1000.0)))   # engine.py@ad3758c:108
+    pending, active, out = [], None, []
+    for k in range(len(c["ticks"][0])):
+        t = k * i
+        for n, row in enumerate(c["ticks"]):
+            ch, tgt = row[k], p.targets[n + 1]
+            if ch in "UN":            # sendto raised OSError: engine.py@ad3758c:225-230
+                tgt.consecutive_loss += 1
+            elif ch in "AT":
+                pending.append((t + TIMEOUT_MS, n + 1, ch))
+            elif ch != ".":
+                raise SystemExit("letter " + ch)
+        end = t + i
+        still = []
+        for dl, tid, ch in pending:
+            if ch == "A" and dl - TIMEOUT_MS == t:      # the reply comes within this interval
+                p.targets[tid].consecutive_loss = 0     # engine.py@ad3758c:282
+            elif ch == "T" and dl <= end:               # _check_timeouts
+                p.targets[tid].consecutive_loss += 1
+            elif ch == "T":
+                still.append((dl, tid, ch))
+        pending = still
+        down, cause = ns["_outage_state"](p)
+        if down and active is None:
+            active = {"open_ms": end, "cause": cause}
+        elif not down and active is not None:
+            active["close_ms"] = end
+            out.append(active)
+            active = None
+    if active is not None:
+        out.append(active)
+    return out
+
+def classify(c):
+    """metrics.py@ad3758c:340-358 for one outage and report window [start of time, far future)."""
+    raw = ns["merge_spans"]([tuple(w) for w in c["windows"]])
+    o_start, o_end = c["start"], c["end"]
+    isp_parts = ns["subtract_spans"]((o_start, o_end), raw)
+    isp_ms = sum(b - a for a, b in isp_parts)
+    own_ms = (o_end - o_start) - isp_ms
+    duration_sec, own_sec, kind = max(0, int(isp_ms / 1000)), max(0, int(own_ms / 1000)), "line"
+    began = any(a <= o_start <= b for a, b in raw)
+    if own_ms > 0 and began and duration_sec < ns["MIN_ISP_OUTAGE_SEC"]:
+        kind, duration_sec, own_sec = "own", 0, max(0, int((o_end - o_start) / 1000))
+    return {"kind": kind, "duration_sec": duration_sec, "own_sec": own_sec}
+
+cases = json.load(open(sys.argv[3]))
+print(json.dumps({"decide": {c["name"]: decide(c) for c in cases["decide"]},
+                  "classify": {c["name"]: classify(c) for c in cases["classify"]}}, indent=1, sort_keys=True))
+```
+
+The cases (`cases.json`; the vector files' inputs):
+
+```json
+{"decide": [
+ {"name": "all-lost-timeout", "roles": ["public", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["TTTTTTTTAA", "TTTTTTTTAA"]},
+ {"name": "unsendable-opens", "roles": ["public", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUUUUAA", "UUUUUUUUAA"]},
+ {"name": "gateway-answers", "roles": ["gateway", "public", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["AAAAAAAAAA", "TTTTTTTTAA", "TTTTTTTTAA"]},
+ {"name": "gateway-answer-ends-nothing", "roles": ["gateway", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUUAAAAAA", "UUUUUUUUUUAA"]},
+ {"name": "one-public-answers", "roles": ["public", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["TTTTTTTTTT", "AAAAAAAAAA"]},
+ {"name": "only-gateways", "roles": ["gateway"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUUUUAA"]},
+ {"name": "gateway-lost-alone", "roles": ["gateway", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUUUUUU", "AAAAAAAAAA"]},
+ {"name": "four-losses-below-threshold", "roles": ["public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUAAAA"]},
+ {"name": "five-losses-reach-threshold", "roles": ["public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUAAA"]},
+ {"name": "not-measured-opens-nothing", "roles": ["public", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["NNNNNNNNAA", "NNNNNNNNAA"]},
+ {"name": "staggered-start", "roles": ["public", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUUUUUUAA", "AAAUUUUUUUUA"]},
+ {"name": "flapping", "roles": ["public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUAUUUAUUUAUUUA"]},
+ {"name": "three-probes-needed", "roles": ["public"], "interval_ms": 10000, "threshold_ms": 15000, "ticks": ["UUUA"]},
+ {"name": "two-outages", "roles": ["public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUUAUUUUUUUAA"]}
+],
+"classify": [
+ {"name": "no-window", "start": 0, "end": 300000, "windows": []},
+ {"name": "inside-window", "start": 1010000, "end": 1100000, "windows": [[995000, 1180000]]},
+ {"name": "ten-minutes-over-window", "start": 1000000, "end": 1600000, "windows": [[995000, 1180000]]},
+ {"name": "began-before-window", "start": 955000, "end": 1100000, "windows": [[995000, 1180000]]},
+ {"name": "began-in-window-29s-left", "start": 1100000, "end": 1209999, "windows": [[995000, 1180000]]},
+ {"name": "began-in-window-30s-left", "start": 1100000, "end": 1210000, "windows": [[995000, 1180000]]},
+ {"name": "two-windows", "start": 1000000, "end": 1400000, "windows": [[995000, 1180000], [1300000, 1500000]]},
+ {"name": "began-at-window-end", "start": 1180000, "end": 1200000, "windows": [[995000, 1180000]]}
+]}
+```
+
+This package's answers for the vector files were printed by a throw-away test over the same cases file (the
+test bed's `play`, as `playVector` of `vectors_test.go` does it), read against the streams by hand, and joined with
+Python's by a few lines of Python; `tools/specfmt` laid the files out.
+
+## 5. Open
+
+The brief's section 6 (O1-O7), and:
+
+- O8 **Size.** The router build is over its xz budget with this package (section 6). The budget was not raised.
+- O9 The stick's writes of this package (`open_outages.json`, `outages-YYYYMM.txt`) did not run under the seccomp
+  filter anywhere: the malta guest has no data stick, and `router:seccomp-trace`'s workloads open no outage. They use
+  `statefile.WriteAtomic`, `Read` and `OpenAppend` on the folder `speedstore.Mount.Open` gives, the calls the speed
+  rows and the minute files make there already (traced: daemonprobe `--status --speed`), so no new system call is
+  expected; `router:seccomp-drift` found none in the linked binary.
+- O10 Not run on the real router.
+- O11 The fault register's entries KF-0025 and KF-0026 still say "Spec vector: none yet (F-07)"; the vectors are
+  `probe.outage_decide.unsendable-opens`, `.gateway-answers`, `.gateway-answer-ends-nothing` (F-07 owns the line).
+- O12 F-05's group `outage` through the harness (M-02 B9) replaces section 4's capture later.
+
+## 6. Runs
+
+RUNS_PLACEHOLDER

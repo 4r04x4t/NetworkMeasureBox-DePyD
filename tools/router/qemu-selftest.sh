@@ -404,7 +404,7 @@ expect system-fw-not-loaded-at-boot 0 'system:fw	ok' \
 # shown its planted fault (FAKE_D, qemu-fakes/guest-steps-fake); a clean run passes every step.
 dpkg=("${pkg[@]}" --daemon-steps)
 NMB_QEMU_POLL=0.1 "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d0" >"$tmp/d0.out" 2>&1 || true
-for st in clock clock-again gs daemon-start jail limits oom status probe speedtest respawn respawn-counts stop rss writes etc-ro etc-full tmp-full crashloop crashloop-early ssh boot-order log fw user-clash; do
+for st in clock clock-again gs daemon-start jail limits oom status probe outage speedtest respawn respawn-counts stop rss writes etc-ro etc-full tmp-full crashloop crashloop-early ssh boot-order log fw user-clash; do
 	expect "daemon-$st-ok" 0 "^system:$st	ok\$" cat "$tmp/d0.out"
 done
 expect daemon-all-passed 0 'qemu-system: all steps passed' cat "$tmp/d0.out"
@@ -438,7 +438,8 @@ for c in gs-corrupt:gs oom:oom status-rc:status status-sandbox:status status-sta
 	abort-file:crashloop abort-mem:crashloop abort-lines:crashloop abort-busy:crashloop abort-busy0:crashloop crash-many:crashloop-early crash-none:crashloop-early crash-diff:crashloop-early crash-mem:crashloop-early crash-file:crashloop-early crash-lines:crashloop-early ssh-stopped:ssh \
 	ssh-sigstop:ssh boot-order:boot-order boot-dropbear:boot-order log-cut:log log-len:log probe-range:probe probe-nofile:probe probe-down:probe probe-nosent:probe \
 	status-tries4:status status-notries:status counts-tries4:respawn-counts stop-tries4:stop probe-tries4:probe rss-anon:rss rss-shmem:rss rss-flash:rss rss-nofs:rss \
-	speed-noreason:speedtest speed-norow:speedtest speed-rc:speedtest speed-notstored:speedtest; do
+	speed-noreason:speedtest speed-norow:speedtest speed-rc:speedtest speed-notstored:speedtest \
+	outage-none:outage outage-norow:outage outage-ended:outage outage-nolog:outage outage-rc:outage outage-timeout:outage outage-tries4:outage; do
 	expect "daemon-${c%%:*}-seen" 1 "^system:${c#*:}	FAILED\$" \
 		env NMB_QEMU_POLL=0.1 FAKE_D="${c%%:*}" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-${c%%:*}"
 done
@@ -446,6 +447,7 @@ done
 # guest run's VmRSS of 6,452 kB passes when the daemon's own memory is under the bound (G2)
 for c in status-retry-ok:status:'call status1: no_answer 1 times, then asked again' counts-retry-ok:respawn-counts:'call status1: no_answer 1 times' \
 	stop-retry-ok:stop:'call status1: no_answer 1 times' probe-retry-ok:probe:'call status1: no_answer 1 times' \
+	outage-retry-ok:outage:'call status1: no_answer 1 times' outage-route-ok:outage:'the guest has a default route: no outage is demanded' \
 	pid-digits-ok:respawn-counts:'starts 8, unclean 7, run folder 4 214' rss-vmrss-ok:rss:'VmRSS 6452 kB.*' rss-vmrss-ok:rss:'own memory \(RssAnon \+ Shmem not the binary.s\): 1500 kB'; do
 	f=${c%%:*} r=${c#*:} st=${r%%:*} pat=${r#*:}
 	NMB_QEMU_POLL=0.1 FAKE_D="$f" "$SYSTEM_SH" --image "$img" --sha256 "$good" "${dpkg[@]}" --timeout 20 --work "$tmp/d-$f" >"$tmp/d-$f.out" 2>&1 || true

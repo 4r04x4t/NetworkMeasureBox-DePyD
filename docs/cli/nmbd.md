@@ -4,7 +4,8 @@ The native NetworkMeasureBox program. It prints its usage and its build informat
 (TP-Link TL-WR1043ND v1, packages RT-1043b1 and RT-1043b2) also has the router daemon, `--daemon`, and the
 command that asks it for its status, `--status`, and (package SPD-1) the command that prints its speed test
 rows, `--results`, and (package M-04a) the commands that ask it for a speed test, `--speedtest`, and stop
-one, `--speedtest-cancel`; the daemon pings and writes minute summaries (package M-01).
+one, `--speedtest-cancel`; the daemon pings and writes minute summaries (package M-01), and records the
+outages of the line, which `--outages` prints (package M-02a).
 **QEMU only, not run on the router:** the daemon and the status
 command have run in tests on the PC and under QEMU user mode (linux/mips, big-endian), where the seccomp filter
 cannot be installed; they have not run under their filter on any mips kernel, in a guest or on a device.
@@ -17,7 +18,7 @@ compares the two byte for byte, so this entry and the program cannot disagree.
 <!-- nmbd-help-begin -->
 ```text
 Usage: nmbd --help | --version | --daemon | --status [--json] | --results
-            | --speedtest | --speedtest-cancel
+            | --outages | --speedtest | --speedtest-cancel
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
 nothing and need no root.
@@ -31,7 +32,8 @@ Options:
                output, its run markers, minute file and control socket below
                the run folder, and minute files on the USB data stick when
                it is mounted; it refuses to start without its seccomp
-               filter. It takes no other option.
+               filter. It records an outage when every target is lost for
+               15 seconds. It takes no other option.
   --status     router build only, as root: ask the running daemon for its
                status record and print it, one "key: value" line each. It
                writes nothing else and refuses to run without the seccomp
@@ -41,6 +43,11 @@ Options:
                speed test rows and print each as one JSON line, oldest
                first. It writes nothing else, refuses to run without the
                seccomp filter and takes no other option.
+  --outages    router build only, as root: ask the running daemon for the
+               outages of the line it recorded and print each as one JSON
+               line, oldest first, the open one last. It writes nothing
+               else, refuses to run without the seccomp filter and takes
+               no other option.
   --speedtest  router build only, as root: ask the running daemon for a
                speed test against the iPerf3 servers of its settings, wait
                for its end and print each of its rows as one JSON line. It
@@ -53,14 +60,15 @@ Options:
 
 Exit status: 0 for --help, --version, a daemon stopped by SIGTERM, SIGINT
 or SIGQUIT, --status when the daemon answered with a fresh record in the
-state ok, --results when every row was printed, --speedtest when every
-row of the test is ok, and --speedtest-cancel when the daemon answered;
-2 for any other use; 1 when the output cannot be written, the build
-information is missing, the daemon cannot start (no seccomp filter, run
-folder refused, another instance running), --status found no daemon, a
-record that is not fresh, or a state other than ok, --results could not
-ask the daemon or got a bad answer, or --speedtest was refused, could not
-ask the daemon or had a row that is not ok; 70 after a panic.
+state ok, --results and --outages when every row was printed (also none),
+--speedtest when every row of the test is ok, and --speedtest-cancel when
+the daemon answered; 2 for any other use; 1 when the output cannot be
+written, the build information is missing, the daemon cannot start (no
+seccomp filter, run folder refused, another instance running), --status
+found no daemon, a record that is not fresh, or a state other than ok,
+--results or --outages could not ask the daemon or got a bad answer, or
+--speedtest was refused, could not ask the daemon or had a row that is
+not ok; 70 after a panic.
 ```
 <!-- nmbd-help-end -->
 
@@ -77,10 +85,12 @@ ask the daemon or had a row that is not ok; 70 after a panic.
 | `--status` (every other build) | prints "--status is not available in this build" and the usage | stderr | 2 |
 | `--results` (router build) | asks the running daemon for its speed test rows and prints each as one JSON line, oldest first; see below | the rows on stdout, a code on stderr when the daemon could not be asked | 0 when every row was printed (also none), 1 for every other outcome, 70 after a panic |
 | `--results` (every other build) | prints "--results is not available in this build" and the usage | stderr | 2 |
+| `--outages` (router build) | asks the running daemon for the outages it recorded and prints each as one JSON line, oldest first, the open one last; see below | the rows on stdout, a code on stderr when the daemon could not be asked | 0 when every row was printed (also none), 1 for every other outcome, 70 after a panic |
+| `--outages` (every other build) | prints "--outages is not available in this build" and the usage | stderr | 2 |
 | `--speedtest` (router build) | asks the running daemon for a person's speed test against the iPerf3 servers of `nmb.conf`, waits for its end and prints each of its rows as one JSON line; see below | the rows on stdout, a code on stderr | 0 when every row is `ok`, 1 for every other outcome, 70 after a panic |
 | `--speedtest-cancel` (router build) | asks the running daemon to stop its running and waiting speed tests and prints its answer as one JSON line | stdout, a code on stderr when the daemon could not be asked | 0 when the daemon answered, 1 otherwise, 70 after a panic |
 | `--speedtest`, `--speedtest-cancel` (every other build) | prints "--speedtest is not available in this build" (or `--speedtest-cancel`) and the usage | stderr | 2 |
-| none, an unknown option, an extra argument, `--daemon` with another option, `--status` with another option than `--json`, `--json` without `--status`, `--results`, `--speedtest` or `--speedtest-cancel` with another option | prints the reason and the usage | stderr | 2 |
+| none, an unknown option, an extra argument, `--daemon` with another option, `--status` with another option than `--json`, `--json` without `--status`, `--results`, `--outages`, `--speedtest` or `--speedtest-cancel` with another option | prints the reason and the usage | stderr | 2 |
 
 The standard Go flag syntax applies, so `-help` and `-version` are accepted as well. When `--help` and
 `--version` are both given, the usage is printed.
@@ -250,6 +260,105 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   (header `#nmb-probe-minutes/1`, written by 78c4e75 to 0cf5d8c) had ten fields, without the four counts after
   `lost`. A later format gets a new header; this one does not change.
 
+## Outages and loss pattern (package M-02a)
+
+The daemon judges every outcome of the probe as it becomes known; nothing waits for a minute or a file.
+
+- **Outage.** The line is down when every target has a run of consecutive lost requests of at least 3 probes
+  whose first and last loss are at least 15 seconds apart (measured on the monotonic clock, not in ticks). A
+  request the network refused to send (no route, link down) is lost like one that timed out; a request that
+  was not measured (a fault of the probe or the box) is neither: it ends the target's run, never opens or
+  ends an outage, and a target that is not measured at all is left out of the decision. Two results of one
+  target sent more than 1.5 s apart (the probe stalled) end its run too: time the probe did not observe is
+  never outage time.
+- **Start and end.** The outage starts at the send time of the latest first loss among the targets (the moment
+  from which every target was lost), not when the threshold was reached; it ends at the send time of the first
+  answered request. `duration_ms` is measured on the monotonic clock and `end_ts` is `start_ts` +
+  `duration_ms`; a wall clock that steps during the outage changes neither (the row says `clock_step`). One
+  outage is open at a time. A full loss shorter than 15 s is no outage; it is counted as a loss episode.
+- **Loss episodes** (counters only): a run of consecutive lost requests of one target, and for the line the
+  time in which every target is inside such a run. An episode whose first and last loss are at least 5 s apart
+  is `macro`, else `micro`. An outage is one line macro episode.
+- **Codes, never conclusions.** `cause`: `all_targets_lost`, or `internet_lost_gateway_answers` (a local
+  gateway target answered; this build pings no gateway yet, so it does not occur). The box says what it
+  measured, not whose fault it is.
+- **Log lines:** `outage_start` (level `crit`; `start_ts`, `cause`, `lost_timeout`, `lost_unsendable`),
+  `outage_end` (`start_ts`, `cause`, `end_ts`, `duration_ms`, `duration_src`, and `end` when no answer ended
+  it), `outage_resumed` (an open outage carried over a restart of nmbd), `outage_state_refused` (with
+  `reason`: the state file on the stick was not of its form and was not used).
+- **Status details** (after the probe's): `line` (`up`; `losing`: every target is inside a run of losses
+  shorter than the threshold; `down`: an outage is open; `unknown`: no measured request in the last 3.5 s,
+  also before the first one), `outage_current` (only while one is open:
+  `<start, RFC 3339 UTC> <cause> lost_timeout <n> lost_unsendable <n>`), `outage_last` (the last ended outage
+  of this run of nmbd: `<start> <duration> ms <cause>`, then `probe_stopped` when it ended that way; absent
+  until one ended), `outages_today`
+  (`outages <n> line_macro <n> line_micro <n> target_macro <n> target_micro <n> since <time>`: the counts
+  since the later of the UTC day's start and the start of nmbd, which is the `since`), `outage_store` (`usb` or
+  `memory`) and, when not 0, `outage_write_errors` and `outage_gaps` (how often a target's run of losses was
+  ended because the probe had not sent for more than 1.5 s; many of them mean a box too busy to prove an
+  outage).
+- **Where it is kept.** In memory: the newest 64 ended outages and the open one; they are lost when nmbd
+  stops. On the USB data stick while it is mounted (`outage_store: usb`; the same checked folder as the speed
+  rows, never the flash and never the run folder): the list files and the state file below. Without the stick
+  (`outage_store: memory`) an outage that is open when nmbd stops is forgotten.
+- **Restart with an open outage** (the state file): when nmbd starts again in the same boot, at most 120 s
+  after the outage's last proven loss, and every target is lost once before one answers, the outage is carried
+  on (`resumed`, `duration_src: boottime`). In every other case (a longer stop, a reboot, a target that
+  answers first) the outage ends at its last proven loss with `end: probe_stopped`: what the line did while
+  the probe was stopped is not known and is not counted; a line that is still down opens a new outage 15 s
+  later.
+
+### Outage files (format 1)
+
+On the data stick, `/mnt/nmb-data/nmb/`, owner `nmb`:
+
+- `outages-YYYYMM.txt`: the outages that started in that UTC month, appended when each ends. The first line
+  is `#nmb-outages/1`; a reader refuses a file whose header it does not know. Every other line is one JSON
+  object, the row below (without `id`). A file is at most 15 KiB (about 90 rows); the month then goes on in
+  `outages-YYYYMM-2.txt` and so on, at most 9 parts; a row that finds no room is counted in
+  `outage_write_errors`. Nothing is deleted on the stick. The files are not read back at a start.
+- `open_outages.json`: `{"format":1,"outages":[...]}`, rewritten atomically when an outage opens or ends, at
+  most once a minute while one is open (its last proven loss), and at a stop. An entry has `start_ts`,
+  `last_ts` (the last proven loss), `boot` (the first 8 hex digits of the boot id), `start_boot_ms`,
+  `last_boot_ms` (both on that boot's clock), `cause`, `clock` (`unsynced`, or absent), `lost_timeout`,
+  `lost_unsendable`, `not_measured`. At most 32 entries and 16 KiB are read (nmbd writes at most one); a file
+  that is not strictly of this form is not used at all.
+
+The row (`--outages`, the list files):
+
+| Member | Meaning |
+| :--- | :--- |
+| `id` | number of the row in this run of nmbd (only in `--outages`; an open outage has none) |
+| `start_ts` | start, Unix ms (the wall clock at the first loss) |
+| `end_ts` | `start_ts` + `duration_ms`; absent while the outage is open |
+| `duration_ms`, `duration_src` | the length and the clock it was measured on: `mono` (one run of nmbd), `boottime` (over a restart, or ended at a stop in a known boot), `wall_uncertain` (the boot was not known) |
+| `cause` | `all_targets_lost` or `internet_lost_gateway_answers` |
+| `lost_timeout`, `lost_unsendable` | the lost requests of the targets' runs that made the outage, to its end; `lost_timeout` 0 with `lost_unsendable` above 0: nothing left the box |
+| `not_measured` | due requests that were not measured while it was open (absent when 0) |
+| `end` | `probe_stopped`: ended at its last proven loss because the probe stopped; absent: an answer ended it |
+| `resumed` | `true`: carried over a restart of nmbd |
+| `clock_step` | `true`: the wall clock stepped while it was open |
+| `clock` | `unsynced`: the wall clock was not synchronised at the start, so `start_ts` may be wrong |
+
+Example: `{"start_ts":1795514400000,"end_ts":1795514445500,"duration_ms":45500,"duration_src":"mono","cause":"all_targets_lost","lost_timeout":0,"lost_unsendable":364}`.
+
+## The outages command (`--outages`)
+
+Package M-02a. Run by the owner as root in the ssh session. It writes nothing but its answer.
+
+- It refuses to run without the seccomp filter and checks the run folder and the control socket as
+  `--results` does.
+- It asks the daemon with the verb `probe.outages` (only the root component may call it) for the ended
+  outages it holds in memory (the newest 64 of this run of nmbd), 64 rows at a time, oldest first, and prints
+  each as one line of JSON, every character outside printable ASCII escaped; last comes the outage that is
+  open, if any (it has no `id` and no `end_ts`). The ids must grow; an answer that breaks that or does not
+  decode stops the command with `nmbd: outages_bad_answer`.
+- When the daemon could not be asked: nothing on stdout, and one line on stderr,
+  `nmbd: run_dir_refused: RUN/nmbd <reason>` or `nmbd: outages_unreachable: <code>`. `nmbd: output_failed`
+  when a line could not be written.
+- Exit code: 0 when every row was printed (also when there is none); 1 for every other outcome; 2 for a usage
+  error; 70 after a panic.
+
 ## The status command (`--status`, `--status --json`)
 
 Run by the owner as root in the ssh session. It writes nothing but its answer: no file, no log, no lock.
@@ -269,7 +378,8 @@ Run by the owner as root in the ssh session. It writes nothing but its answer: n
   record is), `errors` (how many, then at most six of their codes), `last_restart` (`clean` or `unknown`),
   and the details: `profile`, `pid`, `uptime_s`, `starts`, `unclean`, `sandbox`, `seccomp_default`,
   `gomaxprocs`, `mem_limit_bytes`, `gc_percent`, `rss_kb`, `vm_data_kb`, `go_sys_kb`, `go_heap_kb`,
-  `clock_synced`, `log_write_errors`, `revision`, `commit_time`, and the speed members of package SPD-1:
+  `clock_synced`, `log_write_errors`, `revision`, `commit_time`, the probe's and the outage engine's members
+(their sections above), and the speed members of package SPD-1:
   `speed_config` (`ok`, `missing` or `unreadable`: how `/etc/nmb/nmb.conf` was read at start),
   `speed_config_issues` (how many keys or lines of the speed sections were not taken), `listening_sockets`
   (how many network sockets nmbd's own user listens on, from `/proc/self/net`; it should be 0),
@@ -295,7 +405,7 @@ Run by the owner as root in the ssh session. It writes nothing but its answer: n
   `errors`, `details`), or `{"known": false, "reason": "<code>"}`. A record that is not fresh is not printed.
 - Nothing of the daemon's answer is printed as it came: every text is masked like a log line, every byte
   that is not printable ASCII is printed as `?`, a value longer than 128 bytes is cut and ends in `[cut]`,
-  and of the details at most 64 members are printed, each a text, a whole number or `true`/`false`; what
+  and of the details at most 96 members are printed, each a text, a whole number or `true`/`false`; what
   was left out is counted in `details_dropped`. A daemon that was taken over cannot write an escape sequence
   into the terminal.
 - When the daemon could not be asked, stdout still has `daemon: unknown` and `reason: no_answer`, and stderr
@@ -427,10 +537,10 @@ literals and stores `dns_failed` for a name.
 
 `--help` and `--version`: nothing. They open no file or socket, read no setting, write only to stdout and
 stderr, and need no root. `--daemon`: the two files, the two crash files, `probe.txt` and the socket in the
-run folder named above, the probe's minute files and the result and usage files of the results command's
-section on the data stick while it is mounted, and nothing else (the init script mounts the run folder's tmpfs
-and sets `net.ipv4.ping_group_range` as above). It sends ICMP echo requests to its targets. `--status` and
-`--results`: nothing.
+run folder named above, the probe's minute files, the outage files and the result and usage files of the
+results command's section on the data stick while it is mounted, and nothing else (the init script mounts the run folder's tmpfs
+and sets `net.ipv4.ping_group_range` as above). It sends ICMP echo requests to its targets. `--status`,
+`--results` and `--outages`: nothing.
 
 ## Example
 

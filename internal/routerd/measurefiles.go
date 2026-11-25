@@ -74,11 +74,22 @@ func newRecorder(dir *statefile.Dir, markers statefile.FileRule, data DataPlace,
 
 // run takes the finished minutes until the channel is closed; each batch (what is in the
 // channel at once: the engine finishes the targets of a minute together) is written once.
-func (r *recorder) run(in <-chan minute.Summary) {
+// Between them it does the outage engine's writes (package M-02a; jobs nil: none), and the
+// ones still waiting when the minutes end.
+func (r *recorder) run(in <-chan minute.Summary, jobs <-chan outageJob, ow *outageWatch) {
 	var batch []minute.Summary
-	for s := range in {
-		batch = r.drain(in, append(batch[:0], s))
-		r.write(batch)
+	for {
+		select {
+		case s, ok := <-in:
+			if !ok {
+				ow.writeWaiting(jobs)
+				return
+			}
+			batch = r.drain(in, append(batch[:0], s))
+			r.write(batch)
+		case j := <-jobs:
+			ow.write(j)
+		}
 	}
 }
 
@@ -185,7 +196,7 @@ func (r *recorder) append(batch []byte, hour int64) (storeState, bool) {
 		r.hour, r.part = hour, 1
 	}
 	for ; r.part <= maxParts; r.part++ {
-		switch r.appendTo(root, partName(hour, r.part), batch) {
+		switch appendLines(root, partName(hour, r.part), minute.Header, r.data.File, batch) {
 		case appendDone:
 			return storeUSB, false
 		case appendFailed:
@@ -203,9 +214,9 @@ const (
 	appendFailed
 )
 
-// appendTo writes batch to one file, the header first when the file is new.
-func (r *recorder) appendTo(root *statefile.Dir, name string, batch []byte) appendResult {
-	a, err := root.OpenAppend(name, r.data.File)
+// appendLines writes batch to one file, the header first when the file is new.
+func appendLines(root *statefile.Dir, name, header string, rule statefile.FileRule, batch []byte) appendResult {
+	a, err := root.OpenAppend(name, rule)
 	if err != nil {
 		if statefile.ReasonOf(err) == statefile.ReasonOversized {
 			return appendFull
@@ -215,7 +226,7 @@ func (r *recorder) appendTo(root *statefile.Dir, name string, batch []byte) appe
 	defer func() { _ = a.Close() }()
 	out := batch
 	if a.Size() == 0 {
-		out = append(append([]byte(minute.Header), '\n'), batch...)
+		out = append(append([]byte(header), '\n'), batch...)
 	}
 	if err := a.WriteLines(out); err != nil {
 		if statefile.ReasonOf(err) == statefile.ReasonOversized {
@@ -231,11 +242,15 @@ func (r *recorder) appendTo(root *statefile.Dir, name string, batch []byte) appe
 
 // partName is pm-YYYYMMDDTHH.txt for part 1 and pm-YYYYMMDDTHH-<n>.txt after it.
 func partName(hour int64, part int) string {
-	name := "pm-" + time.Unix(hour*int64(time.Hour/time.Second), 0).UTC().Format("20060102T15")
+	return partFile("pm-"+time.Unix(hour*int64(time.Hour/time.Second), 0).UTC().Format("20060102T15"), part)
+}
+
+// partFile is <stem>.txt for part 1 and <stem>-<n>.txt after it.
+func partFile(stem string, part int) string {
 	if part > 1 {
-		name += "-" + strconv.Itoa(part)
+		stem += "-" + strconv.Itoa(part)
 	}
-	return name + ".txt"
+	return stem + ".txt"
 }
 
 // snapshot is a copy of the view.

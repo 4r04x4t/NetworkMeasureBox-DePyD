@@ -21,13 +21,22 @@ import (
 // bounded, so a daemon that was taken over can neither loop the client nor write an escape
 // sequence into root's terminal.
 
-// maxResultPages bounds the pages one run asks for (the stick's ring holds at most 1 MiB).
-const maxResultPages = 4096
+// "nmbd --outages" (package M-02a, brief M02A-R20) is the same client for the verb probe.outages:
+// the daemon's outage rows, oldest first, and last the outage that is open (it has no end_ts).
+
+// maxResultPages bounds the pages one run asks for (the stick's ring holds at most 1 MiB);
+// maxOutagePages those of --outages (the daemon keeps MaxOutageRows rows).
+const (
+	maxResultPages = 4096
+	maxOutagePages = 4
+)
 
 // Codes of the client's stderr line.
 const (
 	codeResultsUnreachable = "results_unreachable"
 	codeResultsBadAnswer   = "results_bad_answer"
+	codeOutagesUnreachable = "outages_unreachable"
+	codeOutagesBadAnswer   = "outages_bad_answer"
 )
 
 // ResultsDeps is everything the results client uses.
@@ -36,6 +45,8 @@ type ResultsDeps struct {
 	Folder Folder
 	Out    io.Writer
 	Stderr io.Writer
+	// Outages: --outages instead of --results.
+	Outages bool
 }
 
 // Results is "nmbd --results": the proof first, as Status. ExitOK when every row was printed
@@ -68,13 +79,17 @@ func resultsBody(d ResultsDeps) (code int) {
 	}
 	defer func() { _ = dir.Close() }()
 	ctx := context.Background()
-	cl, err := ipc.Dial(ctx, d.Clock, ipc.ComponentTarget(dir, d.Folder.Rule.UID), []ipc.Spec{{Name: speedstore.VerbResults}})
+	verb, unreachable, show := speedstore.VerbResults, codeResultsUnreachable, printPages
+	if d.Outages {
+		verb, unreachable, show = VerbOutages, codeOutagesUnreachable, printOutages
+	}
+	cl, err := ipc.Dial(ctx, d.Clock, ipc.ComponentTarget(dir, d.Folder.Rule.UID), []ipc.Spec{{Name: verb}})
 	if err != nil {
-		refuse(d.Clock, d.Stderr, nil, codeResultsUnreachable, dialCodes(err))
+		refuse(d.Clock, d.Stderr, nil, unreachable, dialCodes(err))
 		return ExitFailure
 	}
 	defer func() { _ = cl.Close() }()
-	if why := printPages(ctx, cl, d.Out); why != "" {
+	if why := show(ctx, cl, d.Out); why != "" {
 		refuse(d.Clock, d.Stderr, nil, why, "")
 		return ExitFailure
 	}
@@ -108,6 +123,39 @@ func printPages(ctx context.Context, cl *ipc.Client, out io.Writer) string {
 		}
 	}
 	return codeResultsBadAnswer
+}
+
+// printOutages asks probe.outages page after page and prints the rows, then the open outage.
+func printOutages(ctx context.Context, cl *ipc.Client, out io.Writer) string {
+	after := int64(0)
+	for range maxOutagePages {
+		var p OutagePage
+		if err := cl.Call(ctx, VerbOutages, OutageArgs{AfterID: after, Limit: MaxOutageRows}, &p); err != nil {
+			return codeOutagesUnreachable + ": " + dialCodes(err)
+		}
+		rows := p.Rows
+		if p.Open != nil && !p.More {
+			rows = append(rows, *p.Open)
+		}
+		for i, row := range rows {
+			open := i >= len(p.Rows)
+			if !open && row.ID <= after || open != (row.EndTS == 0) {
+				return codeOutagesBadAnswer
+			}
+			after = max(after, row.ID)
+			line, err := json.Marshal(&row)
+			if err != nil {
+				return codeOutagesBadAnswer
+			}
+			if _, err := out.Write(append(asciiJSON(line), '\n')); err != nil {
+				return codeOutputFailed
+			}
+		}
+		if !p.More || len(p.Rows) == 0 {
+			return ""
+		}
+	}
+	return codeOutagesBadAnswer
 }
 
 // asciiJSON escapes every byte of a JSON text outside printable ASCII: a rune in a string as

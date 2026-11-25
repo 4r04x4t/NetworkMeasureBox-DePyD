@@ -234,17 +234,8 @@ func (d *Detector) lost(t *target, r result.Result) (Event, bool) {
 		}
 		return Event{}, false
 	}
-	if t.s.n == 0 || r.TxMono.Before(t.s.first) {
-		t.s.first, t.s.firstWall = r.TxMono, r.TxWallMs
-	}
-	if t.s.n == 0 || r.TxMono.After(t.s.last) {
-		t.s.last = r.TxMono
-	}
-	t.s.n++
+	t.s.add(r)
 	t.blind = false
-	if r.Outcome == result.LostUnsendable {
-		t.s.unsendable++
-	}
 	if !t.deciding {
 		return Event{}, false
 	}
@@ -252,10 +243,30 @@ func (d *Detector) lost(t *target, r result.Result) (Event, bool) {
 	if !d.open {
 		return d.judge(r)
 	}
+	d.lostWhileOpen(t, r)
+	return Event{}, false
+}
+
+// add takes one more loss into the run.
+func (s *run) add(r result.Result) {
+	if s.n == 0 || r.TxMono.Before(s.first) {
+		s.first, s.firstWall = r.TxMono, r.TxWallMs
+	}
+	if s.n == 0 || r.TxMono.After(s.last) {
+		s.last = r.TxMono
+	}
+	s.n++
+	if r.Outcome == result.LostUnsendable {
+		s.unsendable++
+	}
+}
+
+// lostWhileOpen books a deciding target's loss on the open outage.
+func (d *Detector) lostWhileOpen(t *target, r result.Result) {
 	t.confirmed = true
 	if d.pending && !d.allDeciding(func(t *target) bool { return t.confirmed }) {
 		// not carried on yet: the row keeps the last proven loss of the run before
-		return Event{}, false
+		return
 	}
 	d.pending = false
 	if r.Outcome == result.LostUnsendable {
@@ -266,7 +277,6 @@ func (d *Detector) lost(t *target, r result.Result) (Event, bool) {
 	if d.lastMono.IsZero() || r.TxMono.After(d.lastMono) {
 		d.lastMono, d.lastWall, d.lastBoot = r.TxMono, r.TxWallMs, d.bootMs(r.TxMono)
 	}
-	return Event{}, false
 }
 
 // judge: with no outage open, a loss of a deciding target may begin the line episode and may

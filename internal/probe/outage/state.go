@@ -3,7 +3,6 @@ package outage
 import (
 	"encoding/json"
 	"errors"
-	"slices"
 
 	"nmb/internal/clock"
 	"nmb/internal/statefile/strictjson"
@@ -98,7 +97,7 @@ func (s State) Encode() []byte {
 	if s.Outages == nil {
 		s.Outages = []Entry{}
 	}
-	b, _ := json.Marshal(s) // cannot fail: integers and strings only
+	b, _ := json.Marshal(&s) // cannot fail: integers and strings only
 	return append(b, '\n')
 }
 
@@ -147,8 +146,14 @@ func (e Entry) stoppedRow() Row {
 // target is lost once before one answers. Every other entry ends at its last proven loss: a
 // stop of the probe is never outage time. The events are in the entries' order.
 func (d *Detector) Resume(s State) []Event {
-	es := slices.Clone(s.Outages)
-	slices.SortStableFunc(es, func(a, b Entry) int { return int(min(max(a.StartTS-b.StartTS, -1), 1)) })
+	// oldest first, entries of one start in the file's order (an insertion sort: at most
+	// MaxEntries entries, and no generic sort in the router's binary)
+	es := append([]Entry(nil), s.Outages...)
+	for i := 1; i < len(es); i++ {
+		for k := i; k > 0 && es[k].StartTS < es[k-1].StartTS; k-- {
+			es[k], es[k-1] = es[k-1], es[k]
+		}
+	}
 	var out []Event
 	for i, e := range es {
 		if i < len(es)-1 || !d.carry(e) {
