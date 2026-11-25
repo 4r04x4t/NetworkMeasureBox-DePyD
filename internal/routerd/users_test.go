@@ -13,6 +13,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/statefile"
+	"nmb/internal/status"
 	"nmb/internal/testbed/netns"
 	"nmb/internal/testbed/tier"
 )
@@ -186,18 +187,23 @@ func (u *usersBed) startDaemon(role string) (stop net.Conn, result <-chan netns.
 	return nil, nil
 }
 
-// untilServed asks as root (uid 0) until the daemon's socket takes the connection.
+// untilServed asks as root (uid 0) until the daemon's socket takes the connection and the answer
+// is the daemon's first published record. The daemon serves the socket a moment before it
+// publishes that record (startStatus: listen, then publish), and an answer from between the two
+// is the publisher's first state, starting (FIX-usersrace); it is asked again, within the same
+// bound. Any other answer is returned as it is, a refusal too.
 func (u *usersBed) untilServed() (code int, out, errOut string) {
 	u.t.Helper()
 	limit := tier.RealDeadline(u.t, waitLimit).Done()
 	for {
 		code, out, errOut = runClient(u.t, StatusDeps{Clock: u.clk, Folder: usersFolder(u.root), Scrubber: sharedScrubber()})
-		if !strings.Contains(errOut, codeStatusUnreachable) {
+		early := strings.HasPrefix(out, "daemon: "+string(status.StateStarting)+"\n")
+		if !early && !strings.Contains(errOut, codeStatusUnreachable) {
 			return code, out, errOut
 		}
 		select {
 		case <-limit:
-			u.t.Fatalf("the daemon of uid 1 never served: stdout %q, stderr %q", out, errOut)
+			u.t.Fatalf("the daemon of uid 1 never served its first published record: exit %d, stdout %q, stderr %q", code, out, errOut)
 		default:
 		}
 		pause := u.clk.NewTimer(10 * time.Millisecond)
