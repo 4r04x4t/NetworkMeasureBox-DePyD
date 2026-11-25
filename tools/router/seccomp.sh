@@ -44,10 +44,12 @@ step_seccomp_trace() {
 
 # trace_net JAILPROBE (SPD-1, brief SPD-1 R4, D3): the speed engines' sockets, made through
 # internal/netx on loopback with the link pinned to lo. A run that does not end with its
-# "net ok" line did not make them all and fails.
+# "net ok" line did not make them all and fails; the failure shows the probe's exit code and
+# its output (FIX-netxdl: a bare out=$(...) under set -e ended the step before either was printed).
 trace_net() {
-	local out
-	out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-net.log" "$1" --once --net)
+	local out rc=0
+	out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-net.log" "$1" --once --net) || rc=$?
+	[ "$rc" -eq 0 ] || { printf 'jailprobe --once --net exited %s:\n%s\n' "$rc" "$out"; return 1; }
 	grep -qx 'jailprobe: net ok' <<<"$out" || { printf 'jailprobe --net did not make its sockets:\n%s\n' "$out"; return 1; }
 }
 
