@@ -58,6 +58,11 @@ the generator of the vectors and the runs.
   left out and counted in `details_dropped`. The bound is 96 now (`statusprint.go`).
 - **N12 Roles in the wiring**: `OutageConfig.Roles` exists (nil: all public); the router's profile sets none.
 
+- **N13 A stop that is cut short.** When the engine does not end within its share of the stop (`stop_cut: probe`,
+  seen in the guests since DIAG-1 once the guest has a route and requests are in flight), the recorder is not
+  closed and the stop's last state write does not happen: the state file is then at most a minute old (D6), and a
+  restart ends or carries on the outage from that last proven loss.
+
 ## 3. Requirement, fault and test
 
 The table of the brief's section 3. Mutation check (each change made once, the named tests failed, the change
@@ -246,4 +251,53 @@ The brief's section 6 (O1-O7), and:
 
 ## 6. Runs
 
-RUNS_PLACEHOLDER
+Development PC (WSL2 kernel 6.18, go1.27.4), GOMAXPROCS=2, `-p 1`, nice; another package's gate ran beside every
+run. Logs: `~/nmb-work/M-02a/` (guest) and the session's scratch folder.
+
+| What | Commit | Result |
+| :--- | :--- | :--- |
+| `go test -p 1 ./...` (amd64) | fa00d89 | exit 0, 71 packages ok. (A run at 7b7756a failed in `TestOutageHeapFlat` only: the implementer edited that test's length for the figures below while the run compiled it.) |
+| `go test -race` `./internal/probe/...` and `./internal/routerd -run Outage` | fa00d89 | exit 0 |
+| `go vet ./...` for amd64, arm64, arm (v7), mips, mipsle; `-tags router` for amd64 and mips | fa00d89 | exit 0, seven times |
+| `tools/analyse.sh` | FINAL_ANALYSE |
+| `tools/scan.sh tree` | FINAL_SCAN |
+| `tools/router/build.sh --no-test` | 88d8f70 | **11 of 12 steps ok, `router:size` FAILED** (xz over the budget, below; the budget was not raised). Before it: at ee95c71 `router:seccomp-drift` failed too ("? in internal/runtime/syscall/linux.Syscall6 ... its address is stored in the data": the scan's function-value finding of M-01's round 2 again; reviewed line re-added in 88d8f70, with what it depends on); a first run at 88d8f70 lost `router:seccomp-trace` once (the first traced daemonprobe run left no trace file and no message; the same command by hand: exit 0, a clean run) and passed it in the next run, nothing changed between. |
+| `tools/router/qemu-selftest.sh` | the scripts of 7b7756a (unchanged since) | exit 0, 313 cases passed (the new `system:outage`: its ok row, seven planted faults seen, two cases it must pass) |
+| mips: `go test -tags router -exec qemu-mips-static ./internal/probe/... ./cmd/nmbd ./internal/routerd` | 88d8f70 | exit 0 (`internal/routerd` 191 s, `internal/probe/engine` 18 s, `internal/probe/outage` 1 s) |
+| Fuzz, 30 s each, `-parallel 2` | 88d8f70 | `FuzzState` 100,087 runs, `FuzzDetector` 152,856 runs: exit 0, no finding (earlier: 79,583 in 20 s and 202,118 in 40 s) |
+| malta guest 1 (`qemu-system.sh --daemon-steps --ram 64 --timeout 900`, `NMB_QEMU_IPERF_PORT`, under `~/nmb-work/qemu.lock`, nice, started at load 2.9; the ipk and nmbd of the build of 88d8f70) | 88d8f70 | exit 0, **all 33 steps ok**, among them the new `system:outage`: no default route, `line: down`, `outage_current: 2026-11-25T20:52:43Z all_targets_lost lost_timeout 0 lost_unsendable 1760`, `outage_store: memory`, `nmbd --outages` exit 0 with the open row (`start_ts` 1795639963178, `lost_unsendable` 1832, `clock: unsynced`), and the log line `outage_start` (`crit`) written at 20:52:58.630, 15.45 s after the first refused ping. Under the real filter: no call refused. `system:speedtest` ok (`down_bps` 2,097,970, stored); `system:stop` clean in 2 s; `system:status` ok twice; no status call needed a retry; no `details_dropped` in any status answer (73 different keys in the first one) |
+
+### 6.1 Size (router build, linux/mips softfloat, `-tags router -trimpath -ldflags='-s -w'`)
+
+| | int/2 c29b533 | pkg/M-02a 88d8f70 | change | budget |
+| :--- | ---: | ---: | ---: | ---: |
+| stripped | 5,046,463 B | 5,111,999 B | +65,536 B | 5,570,560 B |
+| `xz -9e` | 1,239,820 B | 1,261,492 B | +21,672 B | 1,245,184 B: **16,308 B over** |
+
+The stripped size moves in steps of 64 KiB. Symbol sizes of the unstripped builds (the first measurement, 61 KB
+more than int/2): the detector and its state file about 19 KB (`judge`, `lost`, `Resume`, `closeAt`, `Feed`,
+`answered`, `endRun`, `cause`, `Entry.valid`, ...), the daemon's wiring about 22 KB (`outageMembers` 4.2 KB, `take`
+2.8 KB, `newOutage`, `outageRecord`, `printOutages`, `feed`, `load`, `write`, `page`, `stamp`, ...), the engine's ten
+report sites 4.7 KB, a generic stable sort 5.3 KB, function tables (`go:func.*`) 6 KB, type equality functions
+2.3 KB. Taken back since: the generic sort (an insertion sort over at most 32 entries), the ten inlined report
+sites (N7), the rows marshalled by value: 2 KB of xz. What is left is the code of the scope itself; MIPS code is
+four bytes an instruction and the binary compresses to about a third. The own-window classification costs
+nothing there (not linked).
+
+### 6.2 Memory
+
+- Per result: no allocation (`outage.TestFeedAllocatesNothing`: 0 allocations per round of four targets;
+  `engine.TestSteadyStateMemory` and `routerd.TestProbeHeapFlat` pass with the engine's hook set).
+- Bounded state: the detector about 0.2 KB per target; the list 64 rows; 8 pending log lines; 40 waiting writes
+  (each a line of at most about 250 bytes); one state file image while it is written.
+- `routerd.TestOutageHeapFlat` (the method of `callheap_test.go` and `TestProbeHeapFlat`: GOMAXPROCS 1, GOGC 50, the
+  heap after two forced collections; four targets, no route, so an outage is open and its state goes to the stick
+  every minute): whole test process 346,360 to 357,792 B at minute 5; at minute 25 between 0.4 and 14.3 KB more
+  (six runs), at minute 125 between 20.5 and 23.8 KB more, at minute 245 between 17.3 and 17.5 KB more: flat (it
+  does not grow with the time). The test's bound is 64 KiB over 20 minutes, with no allowance.
+- In the malta guest: `system:rss` after 300 s: VmRSS 6,924 kB, of it the binary's pages on the tmpfs root (RssShmem 4,856 kB; the
+  binary is 4,993 kB), RssAnon 2,064 kB: own memory 2,064 kB (bound 3,328 kB; DIAG-1's guest 18 without this package:
+  2,140 kB), `go_sys_kb` 6,159.
+- The guest also showed `outage_gaps: 4` and `target_macro 4` beside the one outage: once (a `fw4 restart` keeps the
+  emulated CPU busy; M-01's notes O6 saw 7 skipped ticks there) the probe sent nothing for more than 1.5 s, each
+  target's run ended and began again, and the outage, open by then, stayed open as it must.
