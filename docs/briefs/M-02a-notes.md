@@ -348,4 +348,21 @@ repeats of the whole set after.
 
 ### 7.1 Runs of round 2
 
-R2_RUNS
+Same PC and limits as section 6; a gate and another agent ran beside.
+
+| What | Commit | Result |
+| :--- | :--- | :--- |
+| `go test -p 1 -count=1 ./...` (amd64) | 325f651 | exit 0, 71 packages ok |
+| `go test -race` `./internal/probe/...`, `./internal/routerd -run Outage` (twice) | 325f651 | exit 0 |
+| `./internal/routerd -run Outage`, ten times in a row | 325f651 | exit 0 (before the bed's fix one hang in three runs, `TestOutageFilesFollowNoLink`; two assertions that raced the recorder and the log were found by the repeats and fixed) |
+| `go vet ./...` amd64, arm64, arm, mips, mipsle; `-tags router` amd64, mips | 325f651 | exit 0, seven times |
+| `tools/router/build.sh --no-test` | b69f15f | exit 1: 11 of 12 steps ok, `router:size` FAILED (xz); `router:seccomp-trace` and `router:seccomp-drift` ok |
+| `tools/build-matrix.sh`, `tools/analyse.sh` (all 12 steps), `tools/scan.sh tree` | b69f15f | exit 0 each |
+| mips: `go test -tags router -exec qemu-mips-static ./internal/probe/... ./cmd/nmbd ./internal/routerd` | b69f15f | exit 0 (`routerd` 152 s, `outage` 7 s, `engine` 12 s) |
+| Fuzz, 30 s each | round-2 code before 9bc6819 | `FuzzDetector` 36,377 runs, `FuzzState` 72,039 runs, no finding |
+| `tools/router/qemu-selftest.sh` | not run again | `tools/` is unchanged since its run in round 1 (313 cases) |
+| malta guest 2 (as guest 1; started at load 1.73; ipk and nmbd of the build of b69f15f) | b69f15f | exit 0, **all 33 steps ok**; `system:outage`: `line: down`, `outage_current: 2026-11-25T23:02:50Z all_targets_lost lost_timeout 0 lost_unsendable 1680`, the open row in `nmbd --outages`, `outage_start` logged 15.1 s after the first refused ping; no `outage_gaps`, no `probe_stopped` row, no `details_dropped`; own memory 2,240 kB (bound 3,328 kB) |
+
+Size at b69f15f: stripped 5,111,999 B (unchanged), `xz -9e` 1,264,096 B: 2,604 B more than round 1, 24,276 B more
+than int/2 c29b533 (1,239,820 B). `tools/router/build.sh` and its budgets were not touched.
+
