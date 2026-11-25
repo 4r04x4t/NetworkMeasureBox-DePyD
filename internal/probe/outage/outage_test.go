@@ -202,12 +202,12 @@ func TestNotMeasured(t *testing.T) {
 	row := rep("U", 20) + "N" + rep("U", 20)
 	b.play(row, row)
 	b.want("")
-	// an open outage stays open through requests that were not measured, and counts them
+	// an open outage stays open through a few requests that were not measured, and counts them
 	b = newBed(t, half, thr, Public, Public)
-	row = rep("U", 31) + rep("N", 10)
+	row = rep("U", 31) + "NNN" + rep("U", 5)
 	b.play(row, row)
 	b.want("O")
-	if cur, open := b.d.Open(); !open || cur.NotMeasured != 20 {
+	if cur, open := b.d.Open(); !open || cur.NotMeasured != 6 {
 		t.Fatalf("open %v %+v", open, cur)
 	}
 	// a target that is never measured (a family without a socket) is left out of the decision

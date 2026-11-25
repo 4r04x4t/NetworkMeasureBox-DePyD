@@ -36,7 +36,16 @@ func (b *bed) restart(d time.Duration) []Event {
 		b.t.Fatalf("state %s: %v", file, err)
 	}
 	b.d = b.detector(thr, Public, Public)
-	return b.d.Resume(state)
+	return b.resume(state)
+}
+
+// resume gives the state to the bed's detector; the event, if any, as a list.
+func (b *bed) resume(s State) []Event {
+	ev, ok, _ := b.d.Resume(s)
+	if !ok {
+		return nil
+	}
+	return []Event{ev}
 }
 
 // at is a wall time ms after the bed's start.
@@ -119,7 +128,7 @@ func TestRestartInAnotherBoot(t *testing.T) {
 	e, _ := b.d.Entry()
 	b.clk.NewBoot(40 * time.Second)
 	b.d = b.detector(thr, Public, Public)
-	evs := b.d.Resume(State{Outages: []Entry{e}})
+	evs := b.resume(State{Outages: []Entry{e}})
 	if len(evs) != 1 || evs[0].Kind != Closed {
 		t.Fatalf("other boot %+v", evs)
 	}
@@ -134,28 +143,62 @@ func TestRestartInAnotherBoot(t *testing.T) {
 		t.Fatalf("entry %+v", e)
 	}
 	b.d = b.detector(thr, Public, Public)
-	evs = b.d.Resume(State{Outages: []Entry{e}})
+	evs = b.resume(State{Outages: []Entry{e}})
 	if len(evs) != 1 || evs[0].Kind != Closed {
 		t.Fatalf("boot unknown %+v", evs)
 	}
 	wantRow(t, "boot unknown", evs[0].Row, stoppedRow(SrcWall))
 }
 
-// M02A-R14: of several entries only the newest can be carried on; the others end.
+// M02A-R14 (round 2, F6): a state file gives at most one row, its newest entry's; the others
+// are counted for the log and are no rows.
 func TestRestartSeveralEntries(t *testing.T) {
 	b := openBed(t)
 	e, _ := b.d.Entry()
 	old := e
 	old.StartTS, old.LastTS = e.StartTS-90_000, e.StartTS-60_000
 	old.StartBootMs, old.LastBootMs = e.StartBootMs-90_000, e.StartBootMs-60_000
-	b.d = b.detector(thr, Public, Public)
-	evs := b.d.Resume(State{Outages: []Entry{e, old}})
-	if len(evs) != 2 || evs[0].Kind != Closed || evs[1].Kind != Resumed {
-		t.Fatalf("events %+v", evs)
+	for _, order := range [][]Entry{{e, old, old}, {old, e, old}, {old, old, e}} {
+		b.d = b.detector(thr, Public, Public)
+		ev, ok, extra := b.d.Resume(State{Outages: order})
+		if !ok || ev.Kind != Resumed || extra != 2 {
+			t.Fatalf("event %+v, %v, %d entries beside it", ev, ok, extra)
+		}
+		wantRow(t, "the newest entry", ev.Row, Row{StartTS: e.StartTS, Cause: CauseAllLost, LostUnsendable: 80, Resumed: true})
 	}
-	wantRow(t, "the older entry", evs[0].Row, Row{StartTS: old.StartTS, EndTS: old.StartTS + 30_000, DurationMs: 30_000, DurationSrc: SrcBoot,
-		Cause: CauseAllLost, LostUnsendable: 80, End: EndProbeStopped})
-	wantRow(t, "the newest entry", evs[1].Row, Row{StartTS: e.StartTS, Cause: CauseAllLost, LostUnsendable: 80, Resumed: true})
+	if _, ok, extra := b.detector(thr, Public).Resume(State{}); ok || extra != 0 {
+		t.Fatal("an event from an empty state")
+	}
+}
+
+// Round 2, F5: an entry that claims more time than its counters can prove (a proven loss at
+// least every gap bound, and one restart) keeps its last proven loss and starts as late as they
+// allow: 9 losses are at most 9 x 1.5 s + 120 s, not the 13 hours a written file says.
+func TestRestartEntryBoundedByItsCounters(t *testing.T) {
+	b := newBed(t, half, thr, Public)
+	b.clk.Advance(13 * time.Hour)
+	boot, _ := b.clk.Boot()
+	forged := Entry{StartTS: at(0), LastTS: at(13*3_600_000 - 1000), Boot: boot.Boot, StartBootMs: 0, LastBootMs: boot.Ms - 1000,
+		Cause: CauseAllLost, LostTimeout: 9}
+	b.d = b.detector(thr, Public)
+	evs := b.resume(State{Outages: []Entry{forged}})
+	const most = 9*1500 + 120_000
+	if len(evs) != 1 || evs[0].Kind != Resumed || evs[0].Row.StartTS != forged.LastTS-most {
+		t.Fatalf("resumed %+v", evs)
+	}
+	b.play("A") // the line answers: the row ends at the entry's last proven loss
+	b.want("C")
+	wantRow(t, "the bounded row", b.events[0].ev.Row, Row{StartTS: forged.LastTS - most, EndTS: forged.LastTS, DurationMs: most,
+		DurationSrc: SrcBoot, Cause: CauseAllLost, LostTimeout: 9, End: EndProbeStopped, Resumed: true})
+	// an entry whose counters cover its length is left as it is, also one without a boot
+	honest := Entry{StartTS: 1000, LastTS: 601_000, Cause: CauseAllLost, LostUnsendable: 1200}
+	if got := honest.capped(1500); got != honest {
+		t.Fatalf("an honest entry was changed: %+v", got)
+	}
+	huge := Entry{StartTS: 0, LastTS: maxSafe, Cause: CauseAllLost, LostTimeout: maxSafe}
+	if got := huge.capped(1500); got != huge {
+		t.Fatalf("counters that bound nothing changed the entry: %+v", got)
+	}
 }
 
 // T-M02-64 (M02A-R14): the state file's form and what is refused.
@@ -248,25 +291,28 @@ func FuzzState(f *testing.F) {
 	})
 }
 
-// checkResume: a detector takes any state the parser took: one event per entry, every entry
-// ended at its last proven loss but the newest, which may be carried on.
+// checkResume: a detector takes any state the parser took: at most one event, for the newest
+// entry, ended at its last proven loss or carried on.
 func checkResume(t *testing.T, s State) {
 	clk := tbclock.New(bedStart, nil)
 	boot, _ := clk.Boot()
 	d := New(Config{Roles: []Role{Public}, Threshold: thr, MaxGap: time.Second, RefMono: clk.Mono(), RefBoot: boot, BootOK: true})
-	evs := d.Resume(s)
-	if len(evs) != len(s.Outages) {
-		t.Fatalf("%d events for %d entries", len(evs), len(s.Outages))
+	ev, ok, extra := d.Resume(s)
+	// one event and the other entries beside it, or none (no entry, or a newest one that proves
+	// less than the threshold) and every entry refused
+	if ok && extra != len(s.Outages)-1 || !ok && extra != len(s.Outages) {
+		t.Fatalf("event %v with %d beside it for %d entries", ok, extra, len(s.Outages))
 	}
-	for i, ev := range evs {
-		row := ev.Row
-		carried := ev.Kind == Resumed && i == len(evs)-1 && row.EndTS == 0 && row.Resumed
-		ended := ev.Kind == Closed && row.EndTS >= row.StartTS && row.DurationMs >= 0 && row.End == EndProbeStopped
-		if !carried && !ended {
-			t.Fatalf("event %d: %+v", i, ev)
-		}
-		if b, err := json.Marshal(row); err != nil || bytes.ContainsAny(b, "\n\r") {
-			t.Fatalf("row %s: %v", b, err)
-		}
+	if !ok {
+		return
+	}
+	row := ev.Row
+	carried := ev.Kind == Resumed && row.EndTS == 0 && row.Resumed
+	ended := ev.Kind == Closed && row.EndTS >= row.StartTS && row.DurationMs >= 0 && row.End == EndProbeStopped
+	if !carried && !ended {
+		t.Fatalf("event %+v", ev)
+	}
+	if b, err := json.Marshal(row); err != nil || bytes.ContainsAny(b, "\n\r") {
+		t.Fatalf("row %s: %v", b, err)
 	}
 }

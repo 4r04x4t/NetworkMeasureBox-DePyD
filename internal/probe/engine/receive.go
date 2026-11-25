@@ -123,8 +123,8 @@ func (e *Engine) voidFamily(f *family) {
 		} else {
 			e.stats.addTarget(s.target, &e.stats.lostTimeout)
 		}
+		e.resolve(s, slotExpired)
 		// no answer could be read any more: the line is not known to have lost it
 		e.outcome(s.target, result.NotMeasured, s.txMono, s.txWallNs)
-		e.resolve(s, slotExpired)
 	}
 }

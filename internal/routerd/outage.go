@@ -83,12 +83,18 @@ type outageWatch struct {
 	saved   clock.Mono     // when the state was last queued
 	// stateWaits: a job is queued that the recorder has not begun; it will write the state.
 	stateWaits bool
-	// The counters of the UTC day: what the detector counted before it, and since when (ms).
-	day    int64
-	base   outage.Counts
-	since  int64
-	store  string // outageUSB or outageMemory
-	failed uint64 // writes that failed or found no room
+	// The counters of the UTC day: what the detector counted before the day began, and when it
+	// began on the monotonic clock: the daemon's start, or the latest midnight of the wall
+	// clock as it now stands that lies after it (so a clock that is set does not drop what was
+	// counted, and a real midnight does).
+	base  outage.Counts
+	begin clock.Mono
+	// inFlight is engine.OldestInFlight once the engine is made (the engine's goroutine only).
+	inFlight func(target int) clock.Mono
+	store    string // outageUSB or outageMemory
+	failed   uint64 // writes that failed or found no room
+	// unwritten counts the rows that ended while no stick was mounted: they are in memory only.
+	unwritten uint64
 }
 
 // newOutage makes the watch for a probe of n targets at interval.
@@ -101,21 +107,30 @@ func (dm *daemon) newOutage(cfg *ProbeConfig) *outageWatch {
 		oc.Roles = make([]outage.Role, len(cfg.Targets))
 	}
 	boot, bootOK := dm.clock.Boot()
-	det := outage.New(outage.Config{Roles: oc.Roles, Threshold: oc.Threshold, MaxGap: outageGapTick * cfg.Interval,
-		RefMono: dm.clock.Mono(), RefBoot: boot, BootOK: bootOK})
-	if det == nil || len(oc.Roles) != len(cfg.Targets) {
+	ow := &outageWatch{clk: dm.clock, synced: dm.synced, cfg: oc, wake: make(chan struct{}, 1), jobs: make(chan outageJob, outageJobs),
+		nextID: 1, begin: dm.clock.Mono(), store: outageMemory}
+	ow.det = outage.New(outage.Config{Roles: oc.Roles, Threshold: oc.Threshold, MaxGap: outageGapTick * cfg.Interval,
+		RefMono: ow.begin, RefBoot: boot, BootOK: bootOK, InFlight: ow.oldestInFlight})
+	if ow.det == nil || len(oc.Roles) != len(cfg.Targets) {
 		return nil
 	}
-	now := dm.clock.Wall().UnixMilli()
-	return &outageWatch{clk: dm.clock, synced: dm.synced, cfg: oc, wake: make(chan struct{}, 1), jobs: make(chan outageJob, outageJobs),
-		det: det, nextID: 1, day: now / dayMs, since: now, store: outageMemory}
+	return ow
+}
+
+// oldestInFlight is the detector's question to the engine, asked while a result is fed.
+func (ow *outageWatch) oldestInFlight(target int) clock.Mono {
+	if ow.inFlight == nil {
+		return clock.Mono{}
+	}
+	return ow.inFlight(target)
 }
 
 // feed is the engine's Result: it never blocks on anything but the short lock.
 func (ow *outageWatch) feed(r result.Result) {
 	ow.mu.Lock()
-	if day := r.TxWallMs / dayMs; day != ow.day {
-		ow.day, ow.base, ow.since = day, ow.det.Counts(), day*dayMs
+	// the day began after the counting did: a midnight has passed, the counts start again
+	if into := time.Duration(r.TxWallMs%dayMs) * time.Millisecond; into >= 0 && r.TxMono.Sub(ow.begin) > into {
+		ow.base, ow.begin = ow.det.Counts(), r.TxMono.Add(-into)
 	}
 	ev, ok := ow.det.Feed(r)
 	switch _, open := ow.det.Open(); {
@@ -229,6 +244,11 @@ func (ow *outageWatch) write(job outageJob) {
 	state := ow.state()
 	dir := ow.open()
 	if dir == nil {
+		if job.line != nil {
+			ow.mu.Lock()
+			ow.unwritten++
+			ow.mu.Unlock()
+		}
 		return
 	}
 	defer func() { _ = dir.Close() }()
@@ -263,30 +283,32 @@ func (ow *outageWatch) writeWaiting(jobs <-chan outageJob) {
 }
 
 // load reads the state file of the run before, once, before the engine runs: what it holds is
-// carried on or ended (outage.Resume). It returns the reason a file was refused, or "".
-func (ow *outageWatch) load() string {
+// carried on or ended (outage.Resume). It returns the reason a file was refused, or "", and how
+// many entries beside the one that counts the file held (nmbd writes one).
+func (ow *outageWatch) load() (reason string, extra int) {
 	dir := ow.open()
 	if dir == nil {
-		return ""
+		return "", 0
 	}
 	defer func() { _ = dir.Close() }()
 	data, err := dir.Read(outage.StateName, ow.fileRule(outage.MaxStateBytes))
 	if reason := statefile.ReasonOf(err); err != nil {
 		if reason == statefile.ReasonMissing {
-			return ""
+			return "", 0
 		}
-		return string(reason)
+		return string(reason), 0
 	}
 	s, err := outage.ParseState(data)
 	if err != nil {
-		return string(statefile.ReasonBadJSON)
+		return string(statefile.ReasonBadJSON), 0
 	}
 	ow.mu.Lock()
 	defer ow.mu.Unlock()
-	for _, ev := range ow.det.Resume(s) {
+	ev, ok, extra := ow.det.Resume(s)
+	if ok {
 		ow.take(ev, ow.clk.Mono())
 	}
-	return ""
+	return "", extra
 }
 
 // startOutage reads the state before the engine starts, and logs what it found.
@@ -295,9 +317,13 @@ func (dm *daemon) startOutage() {
 	if ow == nil {
 		return
 	}
-	if reason := ow.load(); reason != "" {
+	reason, extra := ow.load()
+	if extra > 0 {
+		reason = "extra_entries" // only the newest entry counted; the others are no rows
+	}
+	if reason != "" {
 		dm.log.emit(record{level: levelWarn, event: "outage_state_refused", msg: "open outage state not read",
-			values: []kv{{"reason", reason}}})
+			values: []kv{{"reason", reason}, {"entries", int64(extra)}}})
 	}
 	dm.outageLog()
 }
@@ -375,10 +401,14 @@ func (dm *daemon) outageMembers() []status.Member {
 	b := labelled(nil, []string{"outages", "line_macro", "line_micro", "target_macro", "target_micro"},
 		[]uint64{c.Outages - ow.base.Outages, c.LineMacro - ow.base.LineMacro, c.LineMicro - ow.base.LineMicro,
 			c.TargetMacro - ow.base.TargetMacro, c.TargetMicro - ow.base.TargetMicro})
-	add("outages_today", string(stamp(append(b, " since "...), ow.since)))
+	now := dm.clock.Mono()
+	add("outages_today", string(stamp(append(b, " since "...), dm.clock.Wall().UnixMilli()-now.Sub(ow.begin).Milliseconds())))
 	add("outage_store", ow.store)
 	if ow.failed > 0 {
 		add("outage_write_errors", int64(min(ow.failed, maxFigure))) // #nosec G115 -- capped at 2^53 - 1
+	}
+	if ow.unwritten > 0 {
+		add("outage_unwritten", int64(min(ow.unwritten, maxFigure))) // #nosec G115 -- capped at 2^53 - 1
 	}
 	if c.Gaps > 0 {
 		add("outage_gaps", int64(min(c.Gaps, maxFigure))) // #nosec G115 -- capped at 2^53 - 1
@@ -425,24 +455,26 @@ func (ow *outageWatch) page(after int64, limit int) OutagePage {
 	return p
 }
 
+// serve is the handler of probe.outages: arguments out of range are refused.
+func (ow *outageWatch) serve(_ context.Context, req *ipc.Request) (any, error) {
+	a := OutageArgs{Limit: MaxOutageRows}
+	if len(req.Args) > 0 {
+		if err := req.Decode(&a); err != nil {
+			return nil, err
+		}
+	}
+	if a.AfterID < 0 || a.Limit < 1 || a.Limit > MaxOutageRows {
+		return nil, ipc.NewError(ipc.CodeInvalid, "after_id or limit out of range")
+	}
+	return ow.page(a.AfterID, a.Limit), nil
+}
+
 // outageVerbs is probe.outages, for the root component only (as speed.results).
 func (dm *daemon) outageVerbs() []ipc.Verb {
 	ow := dm.outage
 	if ow == nil {
 		return nil
 	}
-	handle := func(_ context.Context, req *ipc.Request) (any, error) {
-		a := OutageArgs{Limit: MaxOutageRows}
-		if len(req.Args) > 0 {
-			if err := req.Decode(&a); err != nil {
-				return nil, err
-			}
-		}
-		if a.AfterID < 0 || a.Limit < 1 || a.Limit > MaxOutageRows {
-			return nil, ipc.NewError(ipc.CodeInvalid, "after_id or limit out of range")
-		}
-		return ow.page(a.AfterID, a.Limit), nil
-	}
 	return []ipc.Verb{{Spec: ipc.Spec{Name: VerbOutages, Callers: ipc.Callers{Components: []string{RootComponent}}},
-		Handle: dm.status.guarded(handle)}}
+		Handle: dm.status.guarded(ow.serve)}}
 }

@@ -101,3 +101,89 @@ func TestResultsOfAProbeFault(t *testing.T) {
 		}
 	}
 }
+
+// outcomes counts the collected results by outcome.
+func outcomes(got []result.Result) (n [4]int) {
+	for _, r := range got {
+		n[r.Outcome]++
+	}
+	return n
+}
+
+// M02A-R1 (round 2, F9): the report sites the stream test does not reach; each due request has
+// exactly one result there too. Here: a reply read after the timeout, before the expiry ran, is
+// one loss, and the expiry reports no second one.
+func TestResultOfALateReply(t *testing.T) {
+	b := newBed(t, []netip.Addr{targetA}, interval, always(1600*time.Millisecond))
+	got := b.collect()
+	b.run(time.Millisecond)
+	first := b.clk.Mono().Add(-time.Millisecond)
+	if b.e.OldestInFlight(0) != first || !b.e.OldestInFlight(1).IsZero() {
+		t.Fatalf("in flight: %v", b.e.OldestInFlight(0).Sub(first))
+	}
+	b.clk.Advance(1600 * time.Millisecond)
+	b.deliver()
+	if n := outcomes(*got); len(*got) != 1 || n[result.LostTimeout] != 1 || (*got)[0].TxMono != first {
+		t.Fatalf("late reply: %+v", *got)
+	}
+	b.e.onTimer()
+	if n := outcomes(*got); n[result.LostTimeout] != 1 || b.e.OldestInFlight(0) == first {
+		t.Fatalf("the expiry reported the request again, or it is still in flight: %+v", *got)
+	}
+}
+
+// A slot overwritten while its request is pending (not reachable within the table's size): the
+// old request is lost, once.
+func TestResultOfAnOverwrittenSlot(t *testing.T) {
+	b := newBed(t, []netip.Addr{targetA}, interval, always(time.Second))
+	got := b.collect()
+	b.run(time.Millisecond)
+	var old pending
+	for _, s := range b.e.pend.slots {
+		if s.state == slotPending {
+			old = s
+		}
+	}
+	again := old
+	again.counter, again.txMono = old.counter+1, b.clk.Mono()
+	b.e.track(0, again.acc, again)
+	if len(*got) != 1 || (*got)[0].Outcome != result.LostTimeout || (*got)[0].TxMono != old.txMono {
+		t.Fatalf("overwritten slot: %+v", *got)
+	}
+	if n := b.e.Stats().Snapshot().PendingOverwritten; n != 1 || b.e.OldestInFlight(0) != again.txMono {
+		t.Fatalf("%d overwritten", n)
+	}
+}
+
+// An echo request that cannot be built is not measured.
+func TestResultOfABuildError(t *testing.T) {
+	b := newBed(t, []netip.Addr{targetA}, interval, always(time.Millisecond))
+	got := b.collect()
+	b.e.targets[0].fam = 99
+	b.e.sendOne(0)
+	if n := outcomes(*got); len(*got) != 1 || n[result.NotMeasured] != 1 || (*got)[0].TxMono.IsZero() {
+		t.Fatalf("build error: %+v", *got)
+	}
+}
+
+// M02A-R1 (round 2, F9): a due request that the minute's buffer cannot hold is not sent and is
+// reported as not measured, one result each; with them every tick has its result.
+func TestResultOverCapacity(t *testing.T) {
+	b := newBed(t, []netip.Addr{targetA}, interval, always(5*time.Millisecond))
+	got := b.collect()
+	t0, wall0 := b.clk.Mono(), b.clk.Wall().UnixMilli()
+	b.run(50 * time.Second)
+	before := len(*got)
+	countResults(t, *got, t0, wall0)
+	b.clk.StepWall(-40 * time.Second)
+	b.run(70 * time.Second)
+	s := b.e.Stats().Snapshot()
+	n := outcomes((*got)[before:])
+	if s.OverCapacity == 0 || uint64(n[result.NotMeasured]) != s.OverCapacity { // #nosec G115 -- a count of one run
+		t.Fatalf("over capacity %d, not measured results %d", s.OverCapacity, n[result.NotMeasured])
+	}
+	// one result per tick of the 120 s, but for the request still in flight
+	if want := int(120*time.Second/interval) + 1 - b.e.pend.open; len(*got) != want {
+		t.Fatalf("%d results, want %d", len(*got), want)
+	}
+}

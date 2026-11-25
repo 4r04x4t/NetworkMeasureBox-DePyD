@@ -52,7 +52,7 @@ func newBed(t *testing.T, interval, threshold time.Duration, roles ...Role) *bed
 // detector makes a detector as a start of the probe at the bed's present time would.
 func (b *bed) detector(threshold time.Duration, roles ...Role) *Detector {
 	boot, ok := b.clk.Boot()
-	d := New(Config{Roles: roles, Threshold: threshold, MaxGap: 3 * b.interval, RefMono: b.clk.Mono(), RefBoot: boot, BootOK: ok})
+	d := New(Config{Roles: roles, Threshold: threshold, MaxGap: 3 * b.interval, RefMono: b.clk.Mono(), RefBoot: boot, BootOK: ok, InFlight: b.inFlight})
 	if d == nil {
 		b.t.Fatal("no detector")
 	}
@@ -64,22 +64,32 @@ func (b *bed) now() time.Duration { return b.clk.Mono().Sub(b.origin) }
 // rel is a wall time in ms since the bed's start.
 func rel(ts int64) int64 { return ts - bedStart.UnixMilli() }
 
+// inFlight is Config.InFlight: the target's oldest request still waiting in the bed's queue.
+func (b *bed) inFlight(target int) clock.Mono {
+	var oldest clock.Mono
+	for _, q := range b.queue {
+		if q.r.Target == target && (oldest.IsZero() || q.r.TxMono.Before(oldest)) {
+			oldest = q.r.TxMono
+		}
+	}
+	return oldest
+}
+
 func (b *bed) feed(r result.Result) {
 	if ev, ok := b.d.Feed(r); ok {
 		b.events = append(b.events, seen{at: b.now(), ev: ev})
 	}
 }
 
-// deliver hands over the timeouts that are known by now, oldest first.
+// deliver hands over the outcomes that are known by now, oldest first.
 func (b *bed) deliver() {
 	now := b.clk.Mono()
 	sort.SliceStable(b.queue, func(i, j int) bool { return b.queue[i].due.Before(b.queue[j].due) })
-	n := 0
-	for n < len(b.queue) && !b.queue[n].due.After(now) {
-		b.feed(b.queue[n].r)
-		n++
+	for len(b.queue) > 0 && !b.queue[0].due.After(now) {
+		r := b.queue[0].r
+		b.queue = b.queue[1:]
+		b.feed(r)
 	}
-	b.queue = b.queue[n:]
 }
 
 // play runs the rows, one string per target and one letter per tick: A answered, T lost by

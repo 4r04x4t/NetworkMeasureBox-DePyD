@@ -264,16 +264,22 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
 
 The daemon judges every outcome of the probe as it becomes known; nothing waits for a minute or a file.
 
-- **Outage.** The line is down when every target has a run of consecutive lost requests of at least 3 probes
-  whose first and last loss are at least 15 seconds apart (measured on the monotonic clock, not in ticks). A
-  request the network refused to send (no route, link down) is lost like one that timed out; a request that
-  was not measured (a fault of the probe or the box) is neither: it ends the target's run, never opens or
-  ends an outage, and a target that is not measured at all is left out of the decision. Two results of one
-  target sent more than 1.5 s apart (the probe stalled) end its run too: time the probe did not observe is
-  never outage time.
+- **Outage.** The line is down when, from one moment on, every target is proven lost for at least 15 seconds
+  (measured on the monotonic clock, not in ticks): each has a run of consecutive lost requests of at least 3
+  probes that reaches that far, and no request sent inside it is still waiting for its answer (a request in
+  flight proves nothing; the decision waits for it). A request the network refused to send (no route, link
+  down) is lost like one that timed out. A request that was not measured (a fault of the probe or the box) is
+  neither: it ends the target's run and never opens an outage. A target that is not measured at present
+  proves no loss; an outage opens without it only when it has no request in flight and has not answered
+  since the outage's start (so one unmeasured request of a target that answers opens nothing).
+- **Time nobody observed is never outage time.** When the probe sent nothing to a target for more than 1.5 s
+  (it stalled), that target's run ends; when that happens while an outage is open, or when no target was
+  measured for more than 1.5 s, the outage ends at its last proven loss with `end: probe_stopped`. A line
+  that is still down opens a new outage once 15 s are proven again.
 - **Start and end.** The outage starts at the send time of the latest first loss among the targets (the moment
   from which every target was lost), not when the threshold was reached; it ends at the send time of the first
-  answered request. `duration_ms` is measured on the monotonic clock and `end_ts` is `start_ts` +
+  answered request that becomes known (another target's request sent up to one echo timeout, 1.5 s, earlier
+  may be answered later: the end can lie that much after the line's first answer, never before it). `duration_ms` is measured on the monotonic clock and `end_ts` is `start_ts` +
   `duration_ms`; a wall clock that steps during the outage changes neither (the row says `clock_step`). One
   outage is open at a time. A full loss shorter than 15 s is no outage; it is counted as a loss episode.
 - **Loss episodes** (counters only): a run of consecutive lost requests of one target, and for the line the
@@ -285,7 +291,8 @@ The daemon judges every outcome of the probe as it becomes known; nothing waits 
 - **Log lines:** `outage_start` (level `crit`; `start_ts`, `cause`, `lost_timeout`, `lost_unsendable`),
   `outage_end` (`start_ts`, `cause`, `end_ts`, `duration_ms`, `duration_src`, and `end` when no answer ended
   it), `outage_resumed` (an open outage carried over a restart of nmbd), `outage_state_refused` (with
-  `reason`: the state file on the stick was not of its form and was not used).
+  `reason`: the state file on the stick was not of its form and was not used; or `extra_entries` with
+  `entries`: how many of its entries were not used).
 - **Status details** (after the probe's): `line` (`up`; `losing`: every target is inside a run of losses
   shorter than the threshold; `down`: an outage is open; `unknown`: no measured request in the last 3.5 s,
   also before the first one), `outage_current` (only while one is open:
@@ -293,8 +300,11 @@ The daemon judges every outcome of the probe as it becomes known; nothing waits 
   of this run of nmbd: `<start> <duration> ms <cause>`, then `probe_stopped` when it ended that way; absent
   until one ended), `outages_today`
   (`outages <n> line_macro <n> line_micro <n> target_macro <n> target_micro <n> since <time>`: the counts
-  since the later of the UTC day's start and the start of nmbd, which is the `since`), `outage_store` (`usb` or
-  `memory`) and, when not 0, `outage_write_errors` and `outage_gaps` (how often a target's run of losses was
+  since the later of the UTC day's start and the start of nmbd, which is the `since`, given on the wall clock
+  as it now stands: a clock that is set after the start drops nothing, a midnight that passes starts the
+  counts again), `outage_store` (`usb` or
+  `memory`) and, when not 0, `outage_write_errors`, `outage_unwritten` (ended outages that are in memory
+  only because no stick was mounted when they ended) and `outage_gaps` (how often a target's run of losses was
   ended because the probe had not sent for more than 1.5 s; many of them mean a box too busy to prove an
   outage).
 - **Where it is kept.** In memory: the newest 64 ended outages and the open one; they are lost when nmbd
@@ -304,7 +314,7 @@ The daemon judges every outcome of the probe as it becomes known; nothing waits 
 - **Restart with an open outage** (the state file): when nmbd starts again in the same boot, at most 120 s
   after the outage's last proven loss, and every target is lost once before one answers, the outage is carried
   on (`resumed`, `duration_src: boottime`). In every other case (a longer stop, a reboot, a target that
-  answers first) the outage ends at its last proven loss with `end: probe_stopped`: what the line did while
+  answers first, a stall or a stretch without a measurement after the start) the outage ends at its last proven loss with `end: probe_stopped`: what the line did while
   the probe was stopped is not known and is not counted; a line that is still down opens a new outage 15 s
   later.
 
@@ -322,7 +332,9 @@ On the data stick, `/mnt/nmb-data/nmb/`, owner `nmb`:
   `last_ts` (the last proven loss), `boot` (the first 8 hex digits of the boot id), `start_boot_ms`,
   `last_boot_ms` (both on that boot's clock), `cause`, `clock` (`unsynced`, or absent), `lost_timeout`,
   `lost_unsendable`, `not_measured`. At most 32 entries and 16 KiB are read (nmbd writes at most one); a file
-  that is not strictly of this form is not used at all.
+  that is not strictly of this form is not used at all. Of a file with several entries only the newest
+  counts, and it makes one row at most: an entry cannot claim more time than its own counters prove (1.5 s
+  for each lost request, and 120 s), and one that proves less than 15 s is not used.
 
 The row (`--outages`, the list files):
 
@@ -331,11 +343,11 @@ The row (`--outages`, the list files):
 | `id` | number of the row in this run of nmbd (only in `--outages`; an open outage has none) |
 | `start_ts` | start, Unix ms (the wall clock at the first loss) |
 | `end_ts` | `start_ts` + `duration_ms`; absent while the outage is open |
-| `duration_ms`, `duration_src` | the length and the clock it was measured on: `mono` (one run of nmbd), `boottime` (over a restart, or ended at a stop in a known boot), `wall_uncertain` (the boot was not known) |
+| `duration_ms`, `duration_src` | the length and the clock it was measured on: `mono` (one run of nmbd), `boottime` (over a restart, or ended at a restart in a known boot), `wall_uncertain` (the boot was not known) |
 | `cause` | `all_targets_lost` or `internet_lost_gateway_answers` |
 | `lost_timeout`, `lost_unsendable` | the lost requests of the targets' runs that made the outage, to its end; `lost_timeout` 0 with `lost_unsendable` above 0: nothing left the box |
 | `not_measured` | due requests that were not measured while it was open (absent when 0) |
-| `end` | `probe_stopped`: ended at its last proven loss because the probe stopped; absent: an answer ended it |
+| `end` | `probe_stopped`: ended at its last proven loss because the probe stopped observing (a restart, a stall, a stretch without a measurement); absent: an answer ended it |
 | `resumed` | `true`: carried over a restart of nmbd |
 | `clock_step` | `true`: the wall clock stepped while it was open |
 | `clock` | `unsynced`: the wall clock was not synchronised at the start, so `start_ts` may be wrong |

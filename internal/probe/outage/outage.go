@@ -81,6 +81,10 @@ type Config struct {
 	RefMono clock.Mono
 	RefBoot clock.BootStamp
 	BootOK  bool
+	// InFlight gives the send time of a target's oldest request that has no outcome yet (the
+	// zero Mono: none), as of the result being fed (engine.OldestInFlight). nil: nothing is
+	// ever in flight (results in send order).
+	InFlight func(target int) clock.Mono
 }
 
 // Kind is what an event tells.
@@ -112,6 +116,10 @@ type run struct {
 	unsendable  int64
 	first, last clock.Mono
 	firstWall   int64
+	// safe is the latest loss of the run sent before every request of the target that is still
+	// in flight: up to it the run is proven, past it a request may yet be answered (the zero
+	// Mono: none).
+	safe clock.Mono
 }
 
 type target struct {
@@ -125,10 +133,13 @@ type target struct {
 	lastTx           clock.Mono
 	seen             bool
 	confirmed        bool // lost once since a restart (the resume rule)
-	// blind: the target's latest result was not measured. It then says nothing and is left out
-	// of the decision until it is measured again (a family without a socket must not keep
-	// every outage from being seen).
-	blind bool
+	// pending is the send time of the target's oldest request in flight when its latest result
+	// was fed (Config.InFlight).
+	pending clock.Mono
+	// blind: the target's latest result was not measured, since blindSince. It then proves no
+	// loss; whether an outage may open without it is judge's rule.
+	blind      bool
+	blindSince clock.Mono
 }
 
 // Detector is the state machine. It is not safe for concurrent use.
@@ -175,31 +186,69 @@ func (d *Detector) Feed(r result.Result) (Event, bool) {
 		return Event{}, false
 	}
 	t := &d.t[r.Target]
-	if t.seen && r.TxMono.Sub(t.lastTx) > d.cfg.MaxGap {
-		d.counts.Gaps++
-		d.endRun(t)
-	}
+	t.pending = d.inFlight(r.Target)
+	ev, stopped := d.gap(t, r)
 	if !t.seen || r.TxMono.After(t.lastTx) {
 		t.lastTx, t.seen = r.TxMono, true
 	}
+	var next Event
+	var changed bool
 	switch {
 	case r.Outcome == result.Answered:
-		return d.answered(t, r)
+		next, changed = d.answered(t, r)
 	case r.Outcome.Lost():
-		return d.lost(t, r)
+		next, changed = d.lost(t, r)
+	default:
+		next, changed = d.notMeasured(t, r)
 	}
+	if stopped {
+		return ev, true // nothing opens or closes on the result that showed the gap
+	}
+	return next, changed
+}
+
+// gap: the probe sent nothing to the target for more than MaxGap before r. The send before
+// r is the latest result's only when no older request is still in flight; then the hole is
+// real: the target's run ends, and an open outage ends at its last proven loss, for what the
+// line did in the hole nobody observed (brief M02A-R10).
+func (d *Detector) gap(t *target, r result.Result) (Event, bool) {
+	inFlight := !t.pending.IsZero() && t.pending.Before(r.TxMono)
+	if !t.seen || inFlight || r.TxMono.Sub(t.lastTx) <= d.cfg.MaxGap {
+		return Event{}, false
+	}
+	d.counts.Gaps++
 	d.endRun(t)
-	t.blind = true
-	if d.open && t.deciding {
-		d.cur.NotMeasured++
+	if !d.open || !t.deciding {
+		return Event{}, false
 	}
-	return Event{}, false
+	return Event{Kind: Closed, Row: d.stopped()}, true
+}
+
+// notMeasured: the result proves nothing. It ends the target's run and never opens or closes
+// an outage by what it says; but when every deciding target has been without a measurement
+// for more than MaxGap, an open outage ends at its last proven loss (M02A-R10).
+func (d *Detector) notMeasured(t *target, r result.Result) (Event, bool) {
+	d.endRun(t)
+	if !t.blind {
+		t.blind, t.blindSince = true, r.TxMono
+	}
+	if !d.open || !t.deciding {
+		return Event{}, false
+	}
+	d.cur.NotMeasured++
+	for i := range d.t {
+		if u := &d.t[i]; u.deciding && (!u.blind || r.TxMono.Sub(u.blindSince) <= d.cfg.MaxGap) {
+			return Event{}, false
+		}
+	}
+	return Event{Kind: Closed, Row: d.stopped()}, true
 }
 
 // answered: an answer ends the target's run unless it was sent before the run began, and ends
 // the open outage when the target decides.
 func (d *Detector) answered(t *target, r result.Result) (Event, bool) {
 	if t.hasAns && !r.TxMono.After(t.ans) {
+		t.settle(r)
 		return Event{}, false
 	}
 	t.ans, t.hasAns, t.blind = r.TxMono, true, false
@@ -220,6 +269,7 @@ func (d *Detector) answered(t *target, r result.Result) (Event, bool) {
 		d.endRun(t)
 		t.epAns, t.hasEpAns = r.TxMono, true
 	}
+	t.settle(r)
 	return ev, closed
 }
 
@@ -232,10 +282,12 @@ func (d *Detector) lost(t *target, r result.Result) (Event, bool) {
 			d.counts.TargetMicro++
 			t.epAns, t.hasEpAns = t.ans, true
 		}
+		t.settle(r)
 		return Event{}, false
 	}
 	t.s.add(r)
 	t.blind = false
+	t.settle(r)
 	if !t.deciding {
 		return Event{}, false
 	}
@@ -261,6 +313,20 @@ func (s *run) add(r result.Result) {
 	}
 }
 
+// settle moves the run's proven end after the result r of the target: to the run's last loss
+// when no request sent before it is in flight any more, else to r itself when it is a loss of
+// the run sent before the oldest request in flight.
+func (t *target) settle(r result.Result) {
+	s := &t.s
+	switch {
+	case s.n == 0:
+	case t.pending.IsZero() || s.last.Before(t.pending):
+		s.safe = s.last
+	case r.Outcome.Lost() && r.TxMono.Before(t.pending) && !r.TxMono.Before(s.first) && (s.safe.IsZero() || r.TxMono.After(s.safe)):
+		s.safe = r.TxMono
+	}
+}
+
 // lostWhileOpen books a deciding target's loss on the open outage.
 func (d *Detector) lostWhileOpen(t *target, r result.Result) {
 	t.confirmed = true
@@ -274,81 +340,11 @@ func (d *Detector) lostWhileOpen(t *target, r result.Result) {
 	} else {
 		d.cur.LostTimeout++
 	}
-	if d.lastMono.IsZero() || r.TxMono.After(d.lastMono) {
+	// the last proven loss moves only to a loss with no older request in flight
+	proven := t.pending.IsZero() || r.TxMono.Before(t.pending)
+	if proven && (d.lastMono.IsZero() || r.TxMono.After(d.lastMono)) {
 		d.lastMono, d.lastWall, d.lastBoot = r.TxMono, r.TxWallMs, d.bootMs(r.TxMono)
 	}
-}
-
-// judge: with no outage open, a loss of a deciding target may begin the line episode and may
-// open the outage.
-func (d *Detector) judge(r result.Result) (Event, bool) {
-	if !d.allDeciding(func(t *target) bool { return t.s.n > 0 }) {
-		return Event{}, false
-	}
-	start := d.latestFirst()
-	if !d.epActive {
-		d.epActive, d.epFirst, d.epLast = true, start.first, start.first
-	}
-	if !r.TxMono.Before(d.epLast) {
-		d.epLast = r.TxMono
-	}
-	if !d.allDeciding(d.down) {
-		return Event{}, false
-	}
-	d.open, d.resumed, d.pending = true, false, false
-	d.startMono, d.startBoot = start.first, d.bootMs(start.first)
-	d.lastMono, d.lastWall, d.lastBoot = r.TxMono, r.TxWallMs, d.bootMs(r.TxMono)
-	d.cur = Row{StartTS: start.firstWall, Cause: d.cause(r.TxMono)}
-	for i := range d.t {
-		if t := &d.t[i]; t.deciding && !t.blind {
-			d.cur.LostUnsendable += t.s.unsendable
-			d.cur.LostTimeout += int64(t.s.n) - t.s.unsendable
-		}
-	}
-	d.counts.Outages++
-	return Event{Kind: Opened, Row: d.cur}, true
-}
-
-// down: the target's run reaches the threshold with MinProbes probes.
-func (d *Detector) down(t *target) bool {
-	return t.s.n >= MinProbes && t.s.last.Sub(t.s.first) >= d.cfg.Threshold
-}
-
-// allDeciding: fn holds for every deciding target that is measured, and there is one.
-func (d *Detector) allDeciding(fn func(*target) bool) bool {
-	n := 0
-	for i := range d.t {
-		if t := &d.t[i]; t.deciding && !t.blind {
-			if !fn(t) {
-				return false
-			}
-			n++
-		}
-	}
-	return n > 0
-}
-
-// latestFirst is the run that began last among the deciding targets (each has one).
-func (d *Detector) latestFirst() run {
-	var best run
-	for i := range d.t {
-		if t := &d.t[i]; t.deciding && t.s.n > 0 && (best.n == 0 || t.s.first.After(best.first)) {
-			best = t.s
-		}
-	}
-	return best
-}
-
-// cause is decided at the start: a gateway that is not down and answered within the threshold
-// before now says the loss lies beyond it. A gateway that was not measured says nothing.
-func (d *Detector) cause(now clock.Mono) string {
-	for i := range d.t {
-		t := &d.t[i]
-		if !t.deciding && t.role == Gateway && t.hasAns && !d.down(t) && now.Sub(t.ans) <= d.cfg.Threshold {
-			return CauseGatewayAnswers
-		}
-	}
-	return CauseAllLost
 }
 
 func (d *Detector) sawSample(tx clock.Mono) {
@@ -379,6 +375,13 @@ func (d *Detector) endRun(t *target) {
 	}
 }
 
+func (d *Detector) inFlight(target int) clock.Mono {
+	if d.cfg.InFlight == nil {
+		return clock.Mono{}
+	}
+	return d.cfg.InFlight(target)
+}
+
 // bootMs is m on the boot clock; 0 when the boot is not known.
 func (d *Detector) bootMs(m clock.Mono) int64 {
 	if !d.cfg.BootOK {
@@ -403,11 +406,21 @@ func (d *Detector) closeAt(r result.Result) Row {
 	return row
 }
 
-// stopped ends the carried outage at its last proven loss (the probe had stopped).
+// stopped ends the open outage at its last proven loss: the probe stopped observing (a
+// restart, a stall, a stretch without a measurement), and what the line did then is not known.
 func (d *Detector) stopped() Row {
-	e, _ := d.Entry()
-	row := e.stoppedRow()
-	row.Resumed = true
+	var row Row
+	if d.resumed {
+		e, _ := d.Entry()
+		row = e.stoppedRow()
+		row.Resumed = true
+	} else {
+		row = d.cur
+		row.End, row.DurationSrc = EndProbeStopped, SrcMono
+		row.DurationMs = d.lastMono.Sub(d.startMono).Milliseconds()
+		row.EndTS = row.StartTS + row.DurationMs
+		d.counts.LineMacro++
+	}
 	d.finish()
 	return row
 }

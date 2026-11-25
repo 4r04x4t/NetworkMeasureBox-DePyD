@@ -132,42 +132,71 @@ func (e Entry) row() Row {
 func (e Entry) stoppedRow() Row {
 	row := e.row()
 	row.End = EndProbeStopped
-	row.DurationMs, row.DurationSrc, row.EndTS = e.LastTS-e.StartTS, SrcWall, e.LastTS
+	row.DurationMs, row.DurationSrc, row.EndTS = e.span(), SrcWall, e.LastTS
 	if e.Boot != "" {
-		row.DurationMs, row.DurationSrc = e.LastBootMs-e.StartBootMs, SrcBoot
-		row.EndTS = e.StartTS + row.DurationMs
+		row.DurationSrc, row.EndTS = SrcBoot, e.StartTS+row.DurationMs
 	}
 	return row
 }
 
 // Resume takes the state file of the run before, once, before the first result (brief
-// M02A-R15). The newest entry is carried on when it is of this boot and its last proven loss
-// is at most ResumeMax old: the outage is then open again, and stays so only if every deciding
-// target is lost once before one answers. Every other entry ends at its last proven loss: a
-// stop of the probe is never outage time. The events are in the entries' order.
-func (d *Detector) Resume(s State) []Event {
-	// oldest first, entries of one start in the file's order (an insertion sort: at most
-	// MaxEntries entries, and no generic sort in the router's binary)
-	es := append([]Entry(nil), s.Outages...)
-	for i := 1; i < len(es); i++ {
-		for k := i; k > 0 && es[k].StartTS < es[k-1].StartTS; k-- {
-			es[k], es[k-1] = es[k-1], es[k]
+// M02A-R15). Only the newest entry counts (one outage is open at a time, and the daemon writes
+// one): the others are not rows, and their number is returned for the log (extra), as is the
+// newest when it is shorter than the threshold. The entry is
+// carried on when it is of this boot and its last proven loss is at most ResumeMax old: the
+// outage is then open again, and stays so only if every deciding target is lost once before
+// one answers. Otherwise it ends at its last proven loss: a stop of the probe is never outage
+// time.
+func (d *Detector) Resume(s State) (ev Event, ok bool, extra int) {
+	if len(s.Outages) == 0 {
+		return Event{}, false, 0
+	}
+	e := s.Outages[0]
+	for _, o := range s.Outages[1:] {
+		if o.StartTS >= e.StartTS {
+			e = o
 		}
 	}
-	var out []Event
-	for i, e := range es {
-		if i < len(es)-1 || !d.carry(e) {
-			out = append(out, Event{Kind: Closed, Row: e.stoppedRow()})
-			continue
-		}
-		d.open, d.resumed, d.pending = true, true, true
-		d.cur = e.row()
-		d.cur.Resumed = true
-		d.startBoot, d.lastWall, d.lastBoot = e.StartBootMs, e.LastTS, e.LastBootMs
-		d.counts.Outages++
-		out = append(out, Event{Kind: Resumed, Row: d.cur})
+	e = e.capped(d.cfg.MaxGap.Milliseconds())
+	if e.span() < d.cfg.Threshold.Milliseconds() {
+		return Event{}, false, len(s.Outages) // no outage is shorter than the threshold: not one of ours
 	}
-	return out
+	if !d.carry(e) {
+		return Event{Kind: Closed, Row: e.stoppedRow()}, true, len(s.Outages) - 1
+	}
+	d.open, d.resumed, d.pending = true, true, true
+	d.cur = e.row()
+	d.cur.Resumed = true
+	d.startBoot, d.lastWall, d.lastBoot = e.StartBootMs, e.LastTS, e.LastBootMs
+	d.counts.Outages++
+	return Event{Kind: Resumed, Row: d.cur}, true, len(s.Outages) - 1
+}
+
+// span is the entry's proven length: on the boot clock when the boot was known, else the wall's.
+func (e Entry) span() int64 {
+	if e.Boot != "" {
+		return e.LastBootMs - e.StartBootMs
+	}
+	return e.LastTS - e.StartTS
+}
+
+// capped bounds the entry's length by what its own counters can prove: an outage has a
+// proven loss at least every gapMs (a longer hole ends it), and ResumeMax more for a restart
+// it was carried over. An entry that claims more (a file somebody wrote: the stick is a
+// removable medium) keeps its last proven loss and starts as late as its counters allow.
+func (e Entry) capped(gapMs int64) Entry {
+	lost := e.LostTimeout + e.LostUnsendable
+	if gapMs <= 0 || lost > (maxSafe-ResumeMax.Milliseconds())/gapMs {
+		return e // counters so large that they bound nothing
+	}
+	most := lost*gapMs + ResumeMax.Milliseconds()
+	if e.Boot != "" && e.LastBootMs-e.StartBootMs > most {
+		e.StartBootMs = e.LastBootMs - most
+	}
+	if e.LastTS-e.StartTS > most {
+		e.StartTS = e.LastTS - most
+	}
+	return e
 }
 
 // carry: the entry is of this boot and fresh enough.

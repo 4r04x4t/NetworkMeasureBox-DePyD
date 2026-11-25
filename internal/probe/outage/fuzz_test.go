@@ -10,9 +10,11 @@ import (
 
 // FuzzDetector (M-02 6.2): any stream of results of a gateway and two public targets, in any
 // order of send times. At most one outage is open; one opens only on a lost result of a public
-// target and closes only on an answer of one; a result of the gateway and a result that was
-// not measured never change the state; a row's end is its start plus its duration, on the
-// monotonic clock; an outage is never opened before the threshold has passed since its start.
+// target and closes on an answer of one, or at its last proven loss when the stream shows that
+// the probe stopped observing (a gap, a stretch without a measurement); a result of the gateway
+// never changes the state and one that was not measured never opens; a row's end is its start
+// plus its duration, on the monotonic clock; an outage is never opened before the threshold has
+// passed since its start.
 func FuzzDetector(f *testing.F) {
 	f.Add([]byte{1, 2, 5, 2, 2, 5, 1, 2, 5, 2, 2, 5, 1, 2, 5, 2, 2, 5, 1, 2, 5, 2, 2, 5, 1, 1, 5}, uint8(1))
 	f.Add([]byte{0, 1, 5, 1, 3, 200, 2, 3, 200, 1, 3, 255, 2, 3, 255, 1, 3, 1, 2, 3, 1, 0, 2, 9, 2, 1, 0}, uint8(15))
@@ -56,7 +58,7 @@ func (fz *fuzzRun) step(target int, o result.Outcome, lag byte) {
 	if !ok {
 		return
 	}
-	if target == 0 || o == result.NotMeasured {
+	if target == 0 || o == result.NotMeasured && ev.Row.End != EndProbeStopped {
 		fz.t.Fatalf("event %+v on a result of target %d with outcome %d", ev, target, o)
 	}
 	switch ev.Kind {
@@ -84,6 +86,13 @@ func (fz *fuzzRun) opened(row Row, o result.Outcome) {
 func (fz *fuzzRun) closed(row Row, o result.Outcome, tx time.Duration) {
 	want := row
 	want.EndTS, want.DurationMs, want.DurationSrc, want.ClockStep = at(tx.Milliseconds()), at(tx.Milliseconds())-row.StartTS, SrcMono, false
+	if row.End == EndProbeStopped {
+		// at its last proven loss: not before the threshold, not after the present
+		o, want.EndTS, want.DurationMs = result.Answered, row.StartTS+row.DurationMs, row.DurationMs
+		if row.DurationMs < fz.threshold.Milliseconds() || row.EndTS > at(fz.now.Milliseconds()) {
+			fz.t.Fatalf("stopped at %v: %+v", fz.now, row)
+		}
+	}
 	if !fz.open || o != result.Answered || row.DurationMs < 0 || row != want {
 		fz.t.Fatalf("closed (open %v) by outcome %d sent at %v: %+v", fz.open, o, tx, row)
 	}
