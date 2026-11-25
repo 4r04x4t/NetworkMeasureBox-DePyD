@@ -97,8 +97,14 @@ func (b *outageBed) ticked() {
 		case <-b.deadline():
 			b.t.Fatalf("the engine sent %d of %d requests (stdout %s)", b.sent(), need, b.out.String())
 		default:
-			runtime.Gosched()
 		}
+		// The engine's timer is armed and the round is not sent: it armed the timer late (it was
+		// handling a reply when the clock moved, which the timer count cannot show). The clock
+		// goes on by a millisecond until that timer fires; the round is then that much late.
+		if b.clk.Pending() >= 2 && b.sent() < need {
+			b.clk.Advance(time.Millisecond)
+		}
+		runtime.Gosched()
 	}
 }
 

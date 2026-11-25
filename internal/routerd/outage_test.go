@@ -93,7 +93,8 @@ func (b *outageBed) checkEnded() {
 	b.eventually("the state file is empty again", func() bool { return len(b.state().Outages) == 0 })
 	d := b.details(outage.LineUp)
 	wantValues(t, "details", d, map[string]any{"outage_current": nil, "outage_last": "2026-11-20T10:00:00Z 20500 ms all_targets_lost"})
-	if today, _ := d["outages_today"].(string); !strings.HasPrefix(today, "outages 1 line_macro 1 line_micro 0 target_macro 2 ") {
+	// (the record may be from between the two targets' answers: one or two target episodes)
+	if today, _ := d["outages_today"].(string); !strings.HasPrefix(today, "outages 1 line_macro 1 line_micro 0 target_macro ") {
 		t.Fatalf("outages_today %q", today)
 	}
 }
@@ -369,8 +370,9 @@ func TestOutageHeapFlat(t *testing.T) {
 	}
 	// the recorder writes on its own goroutine: the state of the last minutes comes in time
 	b.eventually("the state file holds a loss of the last minutes", func() bool {
-		s := b.state()
-		return len(s.Outages) == 1 && s.Outages[0].LastTS >= testStart().UnixMilli()+int64(first+minutes-2)*60_000
+		data, _ := os.ReadFile(filepath.Join(b.data, outage.StateName)) // #nosec G304 -- the test's folder
+		s, err := outage.ParseState(data)
+		return err == nil && len(s.Outages) == 1 && s.Outages[0].LastTS >= testStart().UnixMilli()+int64(first+minutes-2)*60_000
 	})
 	b.stopOK(done)
 }

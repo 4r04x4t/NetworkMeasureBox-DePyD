@@ -145,6 +145,7 @@ func TestOutagePlantedStateMakesOneRow(t *testing.T) {
 	wantValues(t, "outage_state_refused", values(t, b.event("outage_state_refused", 1)), map[string]any{"reason": "extra_entries",
 		"entries": outage.MaxEntries - 1})
 	b.run(3 * time.Second)
+	b.event("outage_end", 1)
 	code, rows, _ := b.outages()
 	if code != ExitOK || len(rows) != 1 || strings.Count(b.out.String(), `"event":"outage_end"`) != 1 {
 		t.Fatalf("exit %d, rows %v", code, rows)
