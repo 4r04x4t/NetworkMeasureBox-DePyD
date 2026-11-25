@@ -26,6 +26,9 @@ const netBound = 10 * time.Second
 
 const probeLink = "lo"
 
+// errNoDeadline: the clock's context carries no deadline, so the sockets would wait for ever.
+var errNoDeadline = errors.New("jailprobe: the workload's context has no deadline")
+
 func netWorkload(parent context.Context, clk clock.Clock) error {
 	ctx, cancel := clk.WithTimeout(parent, netBound)
 	defer cancel()
@@ -33,7 +36,14 @@ func netWorkload(parent context.Context, clk clock.Clock) error {
 	if err != nil {
 		return err
 	}
-	deadline := clk.Wall().Add(netBound)
+	// The sockets' deadline is the context's: a time.Time with Go's monotonic reading. One made
+	// from clk.Wall() has none (UTC() strips it), so a step of the wall clock between the reading
+	// and SetDeadline moved it: forward by netBound or more, and every read timed out at once
+	// (FIX-netxdl).
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return errNoDeadline
+	}
 	return errors.Join(tcpRound(ctx, d, deadline, inet4()), tcpRound(ctx, d, deadline, inet6()), udpRound(ctx, d, deadline))
 }
 
