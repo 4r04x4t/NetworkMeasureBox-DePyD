@@ -60,7 +60,7 @@ trace_net() {
 # Then a third run (RT-1043b2): the daemon with its control socket and the status client
 # against it, with the machine's own boot source (trace_status).
 trace_daemon() {
-	local root n out
+	local root n out rc=0
 	root=$(mktemp -d)
 	# shellcheck disable=SC2064 # the folder of this call
 	trap "rm -rf -- '$root'" RETURN
@@ -68,7 +68,8 @@ trace_daemon() {
 	chmod 0750 -- "$root/nmbd"
 	for n in 1 2; do
 		[ "$n" -eq 1 ] || : >"$root/nmbd/.run.json.1.0123456789abcdef.tmp"
-		out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon$n.log" "$1" --run-root "$root" --uid "$(id -u)" --once)
+		out=$(qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon$n.log" "$1" --run-root "$root" --uid "$(id -u)" --once) || rc=$?
+		[ "$rc" -eq 0 ] || { printf 'daemonprobe run %s exited %s:\n%s\n' "$n" "$rc" "$out"; return 1; }
 		grep -q '"event":"component_stop"' <<<"$out" || { printf 'daemonprobe run %s did not stop cleanly:\n%s\n' "$n" "$out"; return 1; }
 		grep -q '"stop":"clean"' -- "$root/nmbd/run.json" || { echo "daemonprobe run $n left no clean run marker"; return 1; }
 		[ ! -e "$root/nmbd/.run.json.1.0123456789abcdef.tmp" ] || { echo 'the planted temporary file was not swept'; return 1; }
@@ -86,10 +87,11 @@ trace_daemon() {
 # PC's range is never touched. The run must show the socket open, and the trace sendto, recvmsg
 # and setsockopt; a run whose probe had no socket is not the probe's path and fails.
 trace_probe() {
-	local out want
+	local out want rc=0
 	# shellcheck disable=SC2016 # expanded by the inner sh
 	out=$(unshare --user --map-root-user --net sh -c 'echo "0 0" >/proc/sys/net/ipv4/ping_group_range && ip link set lo up && exec "$@"' sh \
-		qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon4.log" "$1" --run-root "$2" --uid 0 --probe)
+		qemu-mips-static -strace -D "$OUT/seccomp-trace-daemon4.log" "$1" --run-root "$2" --uid 0 --probe) || rc=$?
+	[ "$rc" -eq 0 ] || { printf 'daemonprobe --probe exited %s:\n%s\n' "$rc" "$out"; return 1; }
 	for want in '"event":"probe_start"' '"event":"probe_socket_open"' '"event":"component_stop"'; do
 		grep -qF -- "$want" <<<"$out" || { printf 'daemonprobe --probe: no %s in:\n%s\n' "$want" "$out"; return 1; }
 	done
