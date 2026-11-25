@@ -34,3 +34,8 @@ ftruncate64	syscall.Ftruncate	SPD-1, M-01: statefile's Appender takes back a lin
 stat64	syscall.Stat	SPD-1: os.Stat, linked by jailprobe through internal/netx (net's resolver: its mtime checks of resolv.conf, hosts and nsswitch.conf, src/net/dnsclient_unix.go, parse.go, nss.go); on EPERM each goes on as if the file changed and reads it again (open and fstat64, allowed). nmbd does not link it yet
 fstatat64	internal/syscall/unix.Fstatat	os.Root's Stat and Lstat and internal/poll.(*FD).Fstatat behind them; no os.Root is opened (see fchownat)
 readlinkat	internal/syscall/unix.Readlinkat	os.Root's Readlink and the link-following of its path walk; no os.Root is opened (see fchownat)
+# M-02a: the scan of the shipped nmbd finds the address of the runtime's generic system call in the data
+# again (a function value), as it did in M-01's round 2 (8e6639f; gone again in round 3, 1610470): which
+# data word equals that address depends on the link layout, and no code of M-02a takes the address. Its
+# callers are the sites listed with their constant numbers.
+?	internal/runtime/syscall/linux.Syscall6	the runtime's generic system call entry (Syscall6(num, a1..a6)): every caller in the linked programs passes a constant number, each listed as its own site (Close 4006, EpollCtl 4249, ...); the scan of the build with inlining also finds its address stored in the data, which adds no caller and no number. A number the filter refuses gets EPERM as from any other site
