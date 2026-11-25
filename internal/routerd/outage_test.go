@@ -277,8 +277,9 @@ func TestOutagePages(t *testing.T) {
 	for range MaxOutageRows + 6 {
 		feed(result.LostUnsendable, 3)
 		feed(result.Answered, 1)
-		<-ow.jobs // the open's write: the recorder's part
-		<-ow.jobs // the end's
+		for len(ow.jobs) > 0 {
+			<-ow.jobs // the recorder's part
+		}
 	}
 	feed(result.LostUnsendable, 3)
 	p := ow.page(0, 50)
@@ -300,6 +301,38 @@ func TestOutagePages(t *testing.T) {
 	}
 }
 
+// M02A-R14 (D6): a recorder that is behind writes the state as it stands when it comes to it,
+// and the state writes that wait fold into one job: an hour of an open outage with no recorder
+// leaves one job, and that job writes the last proven loss of the hour's end.
+func TestOutageStateIsCurrentWhenWritten(t *testing.T) {
+	b := newOutageBed(t, lineAnswers, true)
+	dm := &daemon{clock: b.clk}
+	cfg := *b.cfg
+	cfg.Targets, cfg.Outage.Threshold = []netip.Addr{probeA}, time.Second
+	ow := dm.newOutage(&cfg)
+	tx := b.clk.Mono()
+	for range 7200 { // an hour at 500 ms
+		tx = tx.Add(500 * time.Millisecond)
+		ow.feed(result.Result{Outcome: result.LostUnsendable, TxMono: tx, TxWallMs: testStart().UnixMilli() + tx.Sub(b.clk.Mono()).Milliseconds()})
+	}
+	if n := len(ow.jobs); n != 1 || ow.failed != 0 {
+		t.Fatalf("%d jobs wait, %d failed", n, ow.failed)
+	}
+	ow.write(<-ow.jobs)
+	s := b.state()
+	if len(s.Outages) != 1 || s.Outages[0].LastTS != testStart().UnixMilli()+3_600_000 || s.Outages[0].LostUnsendable != 7200 {
+		t.Fatalf("state %+v", s)
+	}
+	// the next minute needs a job of its own again
+	for range 121 {
+		tx = tx.Add(500 * time.Millisecond)
+		ow.feed(result.Result{Outcome: result.LostUnsendable, TxMono: tx, TxWallMs: testStart().UnixMilli()})
+	}
+	if n := len(ow.jobs); n != 1 {
+		t.Fatalf("%d jobs wait after the write", n)
+	}
+}
+
 // M02A-R22, memory (the method of TestProbeHeapFlat): the daemon with four targets and no
 // route, so an outage is open and its state is written to the stick every minute: the heap
 // after a forced GC is the same after 5 and after 25 simulated minutes.
@@ -313,23 +346,26 @@ func TestOutageHeapFlat(t *testing.T) {
 	b.cfg.Targets = append(b.cfg.Targets, netip.MustParseAddr("203.0.113.1"), netip.MustParseAddr("203.0.113.2"))
 	b.limitFor, b.hung = manyRunsLimit, tier.RealDeadline(t, manyRunsLimit).Done()
 	done := b.begin()
-	b.steps(5*time.Minute, 250*time.Millisecond)
-	b.event("outage_start", 1)
-	at5 := heapAfterGC()
-	minutes := 20
+	// 5 and 20 minutes on the PC; 2 and 3 under emulation (qemu-mips-static and the arm runs take
+	// many seconds of real time per bed minute, and the package must stay inside go test's bound)
+	first, minutes := 5, 20
 	if runtime.GOARCH != "amd64" {
-		minutes = 8
+		first, minutes = 2, 3
 	}
+	b.steps(time.Duration(first)*time.Minute, 250*time.Millisecond)
+	b.event("outage_start", 1)
+	atFirst := heapAfterGC()
 	b.steps(time.Duration(minutes)*time.Minute, 250*time.Millisecond)
 	atEnd := heapAfterGC()
-	t.Logf("open outage in the daemon: heap after GC %d B at minute 5, %d B at minute %d", at5, atEnd, 5+minutes)
-	if grow := int64(atEnd) - int64(at5) - int64(minutes)*4*120*96; grow > 64<<10 { // #nosec G115 -- heap byte counts of one test run
-		t.Errorf("heap after GC grew by %d B beyond the fake's record", grow)
+	t.Logf("open outage in the daemon: heap after GC %d B at minute %d, %d B at minute %d", atFirst, first, atEnd, first+minutes)
+	// (the fake records no request whose send it refuses: there is nothing to allow for)
+	if grow := int64(atEnd) - int64(atFirst); grow > 64<<10 { // #nosec G115 -- heap byte counts of one test run
+		t.Errorf("heap after GC grew by %d B", grow)
 	}
-	// the recorder writes on its own goroutine: the state of the last minute comes in time
+	// the recorder writes on its own goroutine: the state of the last minutes comes in time
 	b.eventually("the state file holds a loss of the last minutes", func() bool {
 		s := b.state()
-		return len(s.Outages) == 1 && s.Outages[0].LastTS >= testStart().UnixMilli()+int64(minutes+3)*60_000
+		return len(s.Outages) == 1 && s.Outages[0].LastTS >= testStart().UnixMilli()+int64(first+minutes-2)*60_000
 	})
 	b.stopOK(done)
 }

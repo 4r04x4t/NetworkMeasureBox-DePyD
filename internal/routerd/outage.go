@@ -57,9 +57,10 @@ type OutageConfig struct {
 	StickRule statefile.FileRule
 }
 
-// outageJob is one write for the recorder: the state file's new content, and a list line.
+// outageJob is one write for the recorder: a list line, if any, and the state file, which is
+// written as the state stands when the recorder comes to it (so a recorder that is behind never
+// writes an older state over a newer one, and waiting state writes fold into one).
 type outageJob struct {
-	state []byte
 	line  []byte
 	month string // the list file's month, YYYYMM (UTC)
 }
@@ -80,6 +81,8 @@ type outageWatch struct {
 	hasLast bool
 	pending []outage.Event // for the loop's log lines
 	saved   clock.Mono     // when the state was last queued
+	// stateWaits: a job is queued that the recorder has not begun; it will write the state.
+	stateWaits bool
 	// The counters of the UTC day: what the detector counted before it, and since when (ms).
 	day    int64
 	base   outage.Counts
@@ -119,7 +122,7 @@ func (ow *outageWatch) feed(r result.Result) {
 	case ok:
 		ow.take(ev, r.TxMono)
 	case open && r.TxMono.Sub(ow.saved) >= outageSaveEvery:
-		ow.hand(outageJob{state: ow.state(r.TxMono)})
+		ow.hand(outageJob{}, r.TxMono)
 	}
 	ow.mu.Unlock()
 }
@@ -145,8 +148,7 @@ func (ow *outageWatch) take(ev outage.Event, now clock.Mono) {
 			ow.rows = append(ow.rows[:0], ow.rows[1:]...)
 		}
 	}
-	job.state = ow.state(now)
-	ow.hand(job)
+	ow.hand(job, now)
 	if len(ow.pending) < outagePending {
 		ow.pending = append(ow.pending, ev)
 	}
@@ -163,9 +165,12 @@ func (ow *outageWatch) clockSynced() (bool, bool) {
 	return ow.synced()
 }
 
-// state is the state file's content now (ow.mu held).
-func (ow *outageWatch) state(now clock.Mono) []byte {
-	ow.saved = now
+// state is the state file's content now, for the recorder: from here on a new job is needed
+// for a newer state.
+func (ow *outageWatch) state() []byte {
+	ow.mu.Lock()
+	defer ow.mu.Unlock()
+	ow.stateWaits = false
 	var s outage.State
 	if e, ok := ow.det.Entry(); ok {
 		s.Outages = []outage.Entry{e}
@@ -173,10 +178,16 @@ func (ow *outageWatch) state(now clock.Mono) []byte {
 	return s.Encode()
 }
 
-// hand gives a write to the recorder; without room it is counted (ow.mu held).
-func (ow *outageWatch) hand(job outageJob) {
+// hand gives a write to the recorder (ow.mu held). A job without a line is not needed while
+// another waits (that one writes the state as it then is); a job that finds no room is counted.
+func (ow *outageWatch) hand(job outageJob, now clock.Mono) {
+	ow.saved = now
+	if job.line == nil && ow.stateWaits {
+		return
+	}
 	select {
 	case ow.jobs <- job:
+		ow.stateWaits = true
 	default:
 		ow.failed++
 	}
@@ -187,7 +198,7 @@ func (ow *outageWatch) flush() {
 	ow.mu.Lock()
 	defer ow.mu.Unlock()
 	if _, open := ow.det.Open(); open {
-		ow.hand(outageJob{state: ow.state(ow.clk.Mono())})
+		ow.hand(outageJob{}, ow.clk.Mono())
 	}
 }
 
@@ -215,19 +226,23 @@ func (ow *outageWatch) open() *statefile.Dir {
 
 // write does one job on the recorder's goroutine: both files on the stick when it is mounted.
 func (ow *outageWatch) write(job outageJob) {
+	state := ow.state()
 	dir := ow.open()
 	if dir == nil {
 		return
 	}
 	defer func() { _ = dir.Close() }()
-	bad := job.state != nil && dir.WriteAtomic(outage.StateName, job.state, ow.fileRule(outage.MaxStateBytes)) != nil
+	// the row first: a daemon that dies between the two writes finds the outage in the state
+	// file again and ends it once more, which is better than a row that was never written
+	bad := false
 	if job.line != nil {
 		res := appendFull
 		for part := 1; part <= maxParts && res == appendFull; part++ {
 			res = appendLines(dir, partFile("outages-"+job.month, part), outage.ListHeader, ow.fileRule(outageFileMax), job.line)
 		}
-		bad = bad || res != appendDone
+		bad = res != appendDone
 	}
+	bad = dir.WriteAtomic(outage.StateName, state, ow.fileRule(outage.MaxStateBytes)) != nil || bad
 	if bad {
 		ow.mu.Lock()
 		ow.failed++
