@@ -5,6 +5,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/probe/echo"
+	"nmb/internal/probe/result"
 )
 
 // pendingState is where a request of the table stands. A slot keeps a resolved request until
@@ -120,6 +121,7 @@ func (e *Engine) expire(now clock.Mono) {
 		if s.state == slotPending && now.Sub(s.txMono) >= Timeout {
 			e.resolve(s, slotExpired)
 			e.stats.addTarget(s.target, &e.stats.lostTimeout)
+			e.outcome(s.target, result.LostTimeout, s.txMono, s.txWallNs)
 		}
 	}
 }

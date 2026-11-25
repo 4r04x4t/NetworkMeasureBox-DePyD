@@ -27,6 +27,7 @@ import (
 	"nmb/internal/clock"
 	"nmb/internal/probe/echo"
 	"nmb/internal/probe/minute"
+	"nmb/internal/probe/result"
 	"nmb/internal/probe/sock"
 )
 
@@ -78,6 +79,9 @@ type Deps struct {
 	Random func([]byte) error
 	// Emit takes each finished minute of a target; it must not block.
 	Emit func(minute.Summary)
+	// Result, when set, takes the outcome of every due request at the moment it is known
+	// (package M-02a: the outage engine's input); it must not block.
+	Result func(result.Result)
 }
 
 // Errors of New.
@@ -180,6 +184,13 @@ func checkTarget(a netip.Addr, loopbackOK bool) error {
 		return errRefusedClass
 	}
 	return nil
+}
+
+// outcome hands one request's outcome to Deps.Result.
+func (e *Engine) outcome(target int, o result.Outcome, tx clock.Mono, txWallNs int64) {
+	if e.deps.Result != nil {
+		e.deps.Result(result.Result{Target: target, Outcome: o, TxMono: tx, TxWallMs: txWallNs / int64(time.Millisecond)})
+	}
 }
 
 func (e *Engine) famOf(f echo.Family) *family {

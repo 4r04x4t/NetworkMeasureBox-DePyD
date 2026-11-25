@@ -2,6 +2,7 @@ package engine
 
 import (
 	"nmb/internal/probe/echo"
+	"nmb/internal/probe/result"
 	"nmb/internal/probe/sock"
 	"nmb/internal/probe/timing"
 )
@@ -71,6 +72,7 @@ func (e *Engine) match(f *family, p sock.Packet) (*pending, replyKind) {
 		// the timeout passed before the reply was read, though the expiry had not run yet
 		e.resolve(s, slotExpired)
 		e.stats.addTarget(s.target, &e.stats.lostTimeout)
+		e.outcome(s.target, result.LostTimeout, s.txMono, s.txWallNs)
 		return s, replyLate
 	}
 	return s, replyMatched
@@ -83,6 +85,8 @@ func (e *Engine) answer(s *pending, p sock.Packet) {
 	t := &e.targets[s.target]
 	open := t.acc[s.acc].Used && t.acc[s.acc].Minute == s.minute
 	e.resolve(s, slotAnswered)
+	// the line answered in time, whatever became of the request's minute
+	e.outcome(s.target, result.Answered, s.txMono, s.txWallNs)
 	acc := &t.acc[s.acc]
 	if !open {
 		// its minute was finished already (the wall clock jumped ahead): it is lost there, and
@@ -119,6 +123,8 @@ func (e *Engine) voidFamily(f *family) {
 		} else {
 			e.stats.addTarget(s.target, &e.stats.lostTimeout)
 		}
+		// no answer could be read any more: the line is not known to have lost it
+		e.outcome(s.target, result.NotMeasured, s.txMono, s.txWallNs)
 		e.resolve(s, slotExpired)
 	}
 }
