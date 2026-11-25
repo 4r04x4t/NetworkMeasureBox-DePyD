@@ -23,6 +23,7 @@ the generator of the vectors and the runs.
 - **N1 A target that is not measured is left out of the decision** (`target.blind`). Without it one target whose
   every request is "not measured" (a family without a socket) would keep every outage from being seen, because
   it never has a run of losses. It comes back with its next measured result. All targets blind: no decision.
+  (Round 2, F1: as first built this opened a false outage; the rule now has two conditions, section 7.)
 - **N2 The gateway "answers" only when it did** (D4, R7): Python says "the local gateway answers" whenever a gateway
   target is not counted as lost, also one that was never measured (`engine.py@ad3758c:343`). Here the cause needs an
   answer of the gateway sent within the threshold before the decision.
@@ -301,3 +302,50 @@ nothing there (not linked).
 - The guest also showed `outage_gaps: 4` and `target_macro 4` beside the one outage: once (a `fw4 restart` keeps the
   emulated CPU busy; M-01's notes O6 saw 7 skipped ticks there) the probe sent nothing for more than 1.5 s, each
   target's run ended and began again, and the outage, open by then, stayed open as it must.
+
+## 7. Round 2 (the independent check of b3b44c5: 1 blocker, 4 majors)
+
+The verifier's attack tests (`zz_outage_verify_test.go.txt`, `zz_outage_verify2_test.go.txt`,
+`zz_routerd_verify_test.go.txt` in the session's scratch folder) were read and reproduced; the useful ones are
+in the packages' own tests now (`internal/probe/outage/round2_test.go`, `internal/routerd/outage2_test.go`,
+`internal/probe/engine/result_test.go`), renamed and cut to the lint rules.
+
+| Finding | What changed | Test |
+| :--- | :--- | :--- |
+| F1 blocker: one `not_measured` on a healthy target opened an outage | `outage.proven` (judge.go): a target whose latest result is `not_measured` is left out only when it has no request in flight (asked of the engine at that moment) and no answer at or after the would-be start; else no outage opens. An N still never opens or closes by what it says | `TestNotMeasuredOnAHealthyTargetOpensNothing`, `TestUnmeasuredTargetWithARequestInFlight`, `TestLossAfterNotMeasuredTakesPart`, `TestNoRowHoldsAnAnswer` (the verifier's property: 120 random streams with N, no row shorter than the threshold, none holding a request answered more than the timeout before its end) |
+| F2 major: an outage shorter than the threshold | a run is proven only up to `run.safe`, its latest loss sent before every request of the target still in flight; every target must be proven from the common start for the threshold. The engine answers `OldestInFlight(target)` (a scan of its 32 slots, on its own goroutine, through `outage.Config.InFlight`); the result stream is unchanged. Cost: with timeouts the outage is noticed one echo timeout later (the start is the same) | `TestRequestInFlightProvesNothing`, `TestNoRowHoldsAnAnswer`, `engine.TestResultOfALateReply` (OldestInFlight) |
+| F3 major: unobserved time inside an open outage | `Detector.gap` and `notMeasured`: a gap on a deciding target (judged only when no older request of it is in flight), or more than the gap bound without any deciding target measured, ends the open outage at its last proven loss, `end: probe_stopped`, `duration_src: mono`; losses after it are a new run. The last proven loss only moves to losses with no older request in flight | `TestUnobservedTimeEndsAnOpenOutage`, `TestGapNeedsNothingInFlight`, `FuzzDetector` (a stopped row is never shorter than the threshold and never ends after the present) |
+| F4 major: `outages_today ... since` after the clock is set | `outageWatch.begin`: the counts begin at the daemon's start or at the latest midnight of the present wall clock that lies after it, kept on the monotonic clock; `since` is that moment on the wall clock as it now stands | `routerd.TestOutagesTodaySince` (set forward five days, set back, a real midnight; the planted "day never rolls" and the old rule both die) |
+| F5: a forged entry gave a 13 h row | `Entry.capped`: an entry cannot be longer than 1.5 s per lost request plus 120 s; it keeps its last proven loss and starts later (14 lines) | `outage.TestRestartEntryBoundedByItsCounters`, `routerd.TestOutagePlantedStateMakesOneRow` |
+| F6: a planted file made 32 rows | `Resume` takes the newest entry only; the others, and a newest one that proves less than the threshold, are no rows: one `outage_state_refused` line (`reason: extra_entries`, `entries`) | `outage.TestRestartSeveralEntries`, `routerd.TestOutagePlantedStateMakesOneRow`, `FuzzState` |
+| F7: a row ended without the stick | counted: status member `outage_unwritten` (when not 0) | `routerd.TestOutageRowWithoutStickIsCounted` |
+| F8: the end up to one timeout late | accepted, brief D13 and `docs/cli/nmbd.md` | (the property test's margin) |
+| F9: planted faults alive | tests for each | older answer not ignored, any answer ends the run, the latest send time moving back: `TestOrderRulesPlants`; N state not cleared by a loss: `TestLossAfterNotMeasuredTakesPart`; gap bound 30x: `routerd.TestOutageGapBoundOfTheDaemon`; the verb's range check: `routerd.TestOutageVerbArguments`; the engine's four sites: `engine.TestResultOfALateReply`, `TestResultOfAnOverwrittenSlot`, `TestResultOfABuildError`, `TestResultOverCapacity` |
+
+Also taken from the verifier's file: `routerd.TestOutageFilesFollowNoLink` (links at both file names on the stick
+are not followed, a FIFO at the state file's name does not hold the start; they passed as built).
+
+`//go:noinline` on `engine.outcome` stays, with a comment that says it is for size only (536 B of xz by the
+verifier's measurement) and that nothing depends on it.
+
+Mutation check of round 2 (each change made once, the tests named failed, the change undone): 24 changes: the
+two halves of F1's rule, F2's proven end, both of F3's ends, the three order rules, the N state on a loss, a gap
+judged with a request in flight, the newest-entry choice, the cap, the short entry, the day that never rolls and
+the old day rule, the gap bound, the verb's check, the unwritten count, the four report sites and
+`OldestInFlight` ignoring its target. All died.
+
+Limits kept, on purpose (they underclaim): a measured target whose run began before an unmeasured target's last
+answer opens no outage while that run lasts (D13); a stall shorter than the echo timeout while requests are in
+flight is not seen as a gap; a not-measured stretch of five rounds ends an open outage, which a line that is
+still down opens again 15 s of proof later (two rows, 15 s apart, where one would be true); an honest entry
+carried over two restarts with few losses between is shortened by F5's bound.
+
+The test bed of the routerd tests (N10): in a line that answers, the engine also wakes for replies, and a
+clock moved between its reading of the time and its arming of the timer leaves that timer late, which the
+timer count cannot show. `outageBed.ticked` moves the clock on by a millisecond while the engine's timer is
+armed and the due round is not sent. Seen as a hang of one test in about thirty runs before; none in ten
+repeats of the whole set after.
+
+### 7.1 Runs of round 2
+
+R2_RUNS
