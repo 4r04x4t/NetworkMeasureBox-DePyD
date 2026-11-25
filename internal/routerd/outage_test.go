@@ -282,22 +282,27 @@ func TestOutagePages(t *testing.T) {
 		}
 	}
 	feed(result.LostUnsendable, 3)
-	p := ow.page(0, 50)
-	if len(p.Rows) != 50 || !p.More || p.Open != nil || p.Store != "memory" {
-		t.Fatalf("first page: %d rows, more %v, open %v, store %s", len(p.Rows), p.More, p.Open, p.Store)
-	}
-	if first, last := p.Rows[0].ID, p.Rows[49].ID; first != 7 || last != 56 {
-		t.Fatalf("first page: ids %d to %d", first, last)
-	}
-	p = ow.page(56, 50)
-	if len(p.Rows) != MaxOutageRows-50 || p.More || p.Open == nil {
-		t.Fatalf("last page: %d rows, more %v, open %v", len(p.Rows), p.More, p.Open)
-	}
-	if p.Open.EndTS != 0 || p.Rows[len(p.Rows)-1].ID != MaxOutageRows+6 {
-		t.Fatalf("last page: open %+v, last id %d", p.Open, p.Rows[len(p.Rows)-1].ID)
-	}
+	// ids 1 to 6 fell out of the list; the first page is 7 to 56, the last 57 to 70 and the open one
+	checkPage(t, "first page", ow.page(0, 50), 7, 56, true, false)
+	checkPage(t, "last page", ow.page(56, 50), 57, MaxOutageRows+6, false, true)
 	if got := len(ow.pending); got != outagePending {
 		t.Fatalf("%d lines wait for a loop that never came, bound %d", got, outagePending)
+	}
+}
+
+// checkPage: the page holds the rows first to last in order, and says more and open as wanted.
+func checkPage(t *testing.T, what string, p OutagePage, first, last int64, more, open bool) {
+	t.Helper()
+	if int64(len(p.Rows)) != last-first+1 || p.More != more || (p.Open != nil) != open || p.Store != "memory" {
+		t.Fatalf("%s: %d rows, more %v, open %v, store %s", what, len(p.Rows), p.More, p.Open, p.Store)
+	}
+	for i, row := range p.Rows {
+		if row.ID != first+int64(i) || row.EndTS == 0 {
+			t.Fatalf("%s: row %d is %+v", what, i, row)
+		}
+	}
+	if open && p.Open.EndTS != 0 {
+		t.Fatalf("%s: the open outage has an end: %+v", what, p.Open)
 	}
 }
 
@@ -346,11 +351,11 @@ func TestOutageHeapFlat(t *testing.T) {
 	b.cfg.Targets = append(b.cfg.Targets, netip.MustParseAddr("203.0.113.1"), netip.MustParseAddr("203.0.113.2"))
 	b.limitFor, b.hung = manyRunsLimit, tier.RealDeadline(t, manyRunsLimit).Done()
 	done := b.begin()
-	// 5 and 20 minutes on the PC; 2 and 3 under emulation (qemu-mips-static and the arm runs take
+	// 5 and 20 minutes on the PC; 1 and 3 under emulation (qemu-mips-static and the arm runs take
 	// many seconds of real time per bed minute, and the package must stay inside go test's bound)
 	first, minutes := 5, 20
 	if runtime.GOARCH != "amd64" {
-		first, minutes = 2, 3
+		first, minutes = 1, 3
 	}
 	b.steps(time.Duration(first)*time.Minute, 250*time.Millisecond)
 	b.event("outage_start", 1)

@@ -102,8 +102,9 @@ func (b *outageBed) ticked() {
 	}
 }
 
-// run moves the clock by d in steps of 50 ms, waiting for the engine after each.
-func (b *outageBed) run(d time.Duration) { b.t.Helper(); b.steps(d, 50*time.Millisecond) }
+// run moves the clock by d in steps of 250 ms (half the probe's interval: every round is sent at
+// its own instant, and the emulated runs stay short), waiting for the engine after each.
+func (b *outageBed) run(d time.Duration) { b.t.Helper(); b.steps(d, 250*time.Millisecond) }
 
 func (b *outageBed) steps(d, step time.Duration) {
 	b.t.Helper()

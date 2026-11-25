@@ -8,7 +8,7 @@ package account
 
 import "nmb/internal/ownaction/spans"
 
-// MinLineMs: what must be left of an outage outside the box's own windows for it to stay the
+// MinLineMs is what must be left of an outage outside the box's own windows for it to stay the
 // line's (MIN_ISP_OUTAGE_SEC of metrics.py@ad3758c:69).
 const MinLineMs = 30_000
 

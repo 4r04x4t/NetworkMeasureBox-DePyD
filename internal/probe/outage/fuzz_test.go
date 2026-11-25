@@ -45,7 +45,7 @@ type fuzzRun struct {
 // step feeds one result: sent now after moving the clock by lag x 20 ms (lag below 128), or
 // sent up to 2.5 s ago (known late).
 func (fz *fuzzRun) step(target int, o result.Outcome, lag byte) {
-	tx := fz.now
+	var tx time.Duration
 	if d := time.Duration(lag) * 20 * time.Millisecond; lag < 128 {
 		fz.now += d
 		tx = fz.now

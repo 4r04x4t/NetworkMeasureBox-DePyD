@@ -39,8 +39,12 @@ the generator of the vectors and the runs.
   socket ended is "not measured" in the stream in both of `voidFamily`'s branches.
 - **N7 `//go:noinline` on `engine.outcome`**: inlined into its ten call sites it cost about 3.5 KB of MIPS code.
 - **N8 The recorder's goroutine does the stick's writes**, between the minutes: no new goroutine and no timer of the
-  engine's own (the test bed counts the clock's timers). The state is written at an open, an end, at most once a
-  minute while an outage is open, and at the stop.
+  engine's own (the test bed counts the clock's timers). A job is handed over at an open, an end, at most once a
+  minute while an outage is open, and at the stop. The state file is written as the state stands when the
+  recorder comes to the job, and jobs that carry no row fold into the one that waits, so a recorder that is behind
+  (a slow stick) never writes an older state over a newer one and the queue (40 jobs) holds rows only. The row is
+  appended before the state is replaced: a daemon that dies between the two finds the outage in the state file
+  again and ends it once more (a second row, `probe_stopped`), which is better than a row never written.
 - **N9 `outage_store`** is `usb` or `memory` (the words of the speed rows; the probe's minute files say `ram`
   because theirs is a RAM file).
 - **N10 The test bed's wait** (`probeBed.settle`) counts the fake clock's timers; a status call leaves its

@@ -27,15 +27,15 @@ type vectorFile[I, O any] struct {
 	}
 }
 
-func readVectors[I, O any](t *testing.T, name, op string) vectorFile[I, O] {
+func readVectors[I, O any](t *testing.T) vectorFile[I, O] {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "spec", "vectors", "probe", name))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "spec", "vectors", "probe", "outage-decide.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var vf vectorFile[I, O]
-	if err := json.Unmarshal(raw, &vf); err != nil || vf.Area != "probe" || vf.Op != op || len(vf.Vectors) < 8 {
-		t.Fatalf("vector file %s: %v", name, err)
+	if err := json.Unmarshal(raw, &vf); err != nil || vf.Area != "probe" || vf.Op != "outage_decide" || len(vf.Vectors) < 8 {
+		t.Fatalf("vector file: %v", err)
 	}
 	return vf
 }
@@ -119,7 +119,7 @@ func agreesWithPython(t *testing.T, id string, got []decideEvent, want decideOut
 }
 
 func TestDecideVectors(t *testing.T) {
-	vf := readVectors[decideIn, decideOut](t, "outage-decide.json", "outage_decide")
+	vf := readVectors[decideIn, decideOut](t)
 	for _, v := range vf.Vectors {
 		got, want := playVector(t, v.Input), v.Expect.Output
 		if !slices.Equal(got, want.Events) {
