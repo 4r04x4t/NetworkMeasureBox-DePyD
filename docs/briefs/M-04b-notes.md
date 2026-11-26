@@ -84,8 +84,7 @@ go1.27.4, linux/mips GOMIPS=softfloat, `-tags router -trimpath -ldflags='-s -w'`
 | budget (unchanged) | 5,570,560 | 1,376,256 | 262,144 | 5,832,704 |
 
 Stripped +131,072 B (two 64 KiB padding steps of the LOAD segments), xz +13,340 B; 97,740 B of the xz budget are
-left. Which symbols make the growth was not taken apart. No run-time memory figure was taken (no guest run with
-`system:rss` on this head, see below).
+left. Which symbols make the growth was not taken apart. Run-time memory: the guest's `system:rss` below.
 
 ## What ran (2026-11-26, PC: WSL2, 4 threads, GOMAXPROCS=2, `-p 1`, nice; a full gate of another package running, load 3-4)
 
@@ -101,6 +100,7 @@ left. Which symbols make the growth was not taken apart. No run-time memory figu
 | `tools/scan.sh tree` | 9c18dd7 | exit 0 |
 | `tools/router/qemu-selftest.sh` | 564d029 (the guest check unchanged since) | exit 0; the planted `status-sched` is seen |
 | `go run ./tools/speccheck` | aced93f | its one finding is `modules_missing` (no `spec/modules.json`; not this package's) |
+| malta guest 1 (`qemu-system.sh --daemon-steps --ram 64 --timeout 900`, `NMB_QEMU_IPERF_PORT`, the script's own `~/nmb-work/qemu.lock`, nice, started at load 1.77; ipk and nmbd of the build of 9c18dd7) | 9c18dd7 | exit 0, all 33 steps ok. `system:status`: `speed_sched_state off` in the jailed daemon (no settings file). `system:speedtest`: a person's download over the forward, row ok, 1,875,956 bit/s (the forward's rate, not a line's). `system:rss` after 300 s: VmRSS 7,172 kB, RssAnon 2,236 kB (bound 3,328), RssShmem 4,932 kB (the binary's pages on the tmpfs root), go_sys 6,155 kB. Outputs `~/nmb-work/M-04b/guest1-steps.out`, `guest1/console.log` |
 | plants | 564d029 and later | 26 of 26 caught (table above); the three of routerd again on 4342053; the fix of 9c18dd7 was checked the same way (its test fails without it) |
 
 ## Not verified, open
