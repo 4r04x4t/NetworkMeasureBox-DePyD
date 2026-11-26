@@ -385,4 +385,20 @@ The verifier's files (`r2/zz_verify*_test.go`, `outagebed-script.patch` in the s
 
 ### 8.1 Runs of round 3
 
-R3_RUNS
+Same PC and limits; a gate and another agent ran beside. All tests on fake clocks.
+
+| What | Commit | Result |
+| :--- | :--- | :--- |
+| `go test -p 1 -count=1 ./...` (amd64) | 87ab042 | exit 0, 71 packages ok |
+| `go test -race` `./internal/probe/...`; `./internal/routerd` outage tests | 87ab042 | exit 0, exit 0 |
+| routerd outage tests, ten times in a row | the tree of 87ab042 | exit 0 |
+| `go vet ./...` amd64, arm64, arm, mips, mipsle; `-tags router` amd64, mips | 87ab042 | exit 0, seven times |
+| `tools/build-matrix.sh`, `tools/analyse.sh` (12 steps), `tools/scan.sh tree` | 87ab042 | exit 0 each |
+| mips: `go test -tags router -exec qemu-mips-static ./internal/probe/... ./cmd/nmbd ./internal/routerd` | 87ab042 | exit 0 (`routerd` 158 s) |
+| `tools/router/build.sh --no-test` | 87ab042 | exit 1: `router:size` and `router:seccomp-drift` FAILED: the scan no longer finds the runtime's `Syscall6` as a function value, so the line reviewed in round 1 (88d8f70) had to go again, as in M-01's rounds 2 and 3: the finding comes and goes with the link layout |
+| the same | c057a88 (that line removed) | exit 1: 11 of 12 steps ok, only `router:size` FAILED |
+| guest | none | the daemon's wiring changed in the day counter only |
+
+Size at c057a88: stripped 5,111,999 B (unchanged), `xz -9e` 1,265,176 B: 1,080 B more than round 2, 25,356 B more
+than int/2 c29b533.
+
