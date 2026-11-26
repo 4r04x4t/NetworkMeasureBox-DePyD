@@ -1,4 +1,10 @@
 # docs/manual/
 
 The user manual of the native build (roadmap 6B.7), in all 11 languages from one source, with one chapter per
-component. Filled from P-12 on; each package adds or updates its chapter. Empty in F-00: nothing usable exists yet.
+component. Filled from P-12 on; each package adds or updates its chapter.
+
+Written by hand before P-12, in English only:
+
+| Chapter | For | Status |
+| :--- | :--- | :--- |
+| [router-way-back.md](router-way-back.md) | the owner of a TP-Link TL-WR1043ND v1, before and after flashing the NMB image: how to get back to official OpenWrt 22.03.7 | written 2026-11-26; no step run on a device |
