@@ -220,6 +220,10 @@ func routerProbe() *routerd.ProbeConfig {
 			Rule: statefile.DirRule{UID: routerUID, GID: statefile.AnyGroup, Mode: routerDataMode, Persistent: true},
 			File: statefile.FileRule{UID: routerUID, GID: statefile.AnyGroup, Mode: routerDataMode, MaxBytes: routerDataFileMax},
 		},
+		// the outage engine's state and list (package M-02a): on the mount-checked stick folder
+		// of SPD-1 only, never in flash
+		Outage: routerd.OutageConfig{Stick: routerMount().Open,
+			StickRule: statefile.FileRule{UID: routerUID, GID: routerUID, Mode: routerStickMode}},
 	}
 }
 
@@ -289,14 +293,14 @@ func routerMount() speedstore.Mount {
 		Point: routerStickPoint, PointRule: stick, Folder: routerStickFolder, Rule: stick, FSType: speedstore.MsdosSuperMagic}
 }
 
-// startResults is --results of the router build (package SPD-1): the same three statements as
+// startResults is --results and --outages of the router build (packages SPD-1, M-02a): the same three statements as
 // startStatus, the client reached with the proof only.
-func startResults(state sandbox.Outcome, stdout, stderr io.Writer) int {
+func startResults(state sandbox.Outcome, outages bool, stdout, stderr io.Writer) int {
 	proof, err := sandbox.Require(state)
 	if err != nil {
 		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
 	}
-	return routerd.Results(proof, routerd.ResultsDeps{Folder: routerFolder(), Out: stdout, Stderr: stderr})
+	return routerd.Results(proof, routerd.ResultsDeps{Folder: routerFolder(), Out: stdout, Stderr: stderr, Outages: outages})
 }
 
 // startSpeedTest is --speedtest and --speedtest-cancel of the router build (package M-04a): the

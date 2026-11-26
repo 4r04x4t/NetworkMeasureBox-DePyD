@@ -1,0 +1,279 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "probe",
+  "desc": "outage.Classify: an outage [start, end) in ms against the merged own-action windows with their grace (brief M-02a R13)",
+  "format": 1,
+  "op": "outage_classify",
+  "vectors": [
+    {
+      "desc": "a start at the window's last millisecond is in the window; 20 s outside and nothing own: the line's",
+      "expect": {
+        "output": {
+          "line_ms": 20000,
+          "own": false,
+          "own_ms": 0,
+          "python": {
+            "duration_sec": 20,
+            "kind": "line",
+            "own_sec": 0
+          }
+        }
+      },
+      "id": "probe.outage_classify.began-at-window-end",
+      "input": {
+        "end": 1200000,
+        "start": 1180000,
+        "windows": [
+          [995000, 1180000]
+        ]
+      },
+      "kf": ["KF-0106"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "a <= start_ts <= b (metrics.py@ad3758c:352)",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0132"]
+    },
+    {
+      "desc": "the line failed 40 s before the box acted: it stays the line's for the part outside",
+      "expect": {
+        "output": {
+          "line_ms": 40000,
+          "own": false,
+          "own_ms": 105000,
+          "python": {
+            "duration_sec": 40,
+            "kind": "line",
+            "own_sec": 105
+          }
+        }
+      },
+      "id": "probe.outage_classify.began-before-window",
+      "input": {
+        "end": 1100000,
+        "start": 955000,
+        "windows": [
+          [995000, 1180000]
+        ]
+      },
+      "kf": ["KF-0031", "KF-0106"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "test_review_fixes.py@ad3758c:127-146",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0165", "REQ-CL-0132"]
+    },
+    {
+      "desc": "began in a window, 29.999 s left outside: own",
+      "expect": {
+        "output": {
+          "line_ms": 0,
+          "own": true,
+          "own_ms": 109999,
+          "python": {
+            "duration_sec": 0,
+            "kind": "own",
+            "own_sec": 109
+          }
+        }
+      },
+      "id": "probe.outage_classify.began-in-window-29s-left",
+      "input": {
+        "end": 1209999,
+        "start": 1100000,
+        "windows": [
+          [995000, 1180000]
+        ]
+      },
+      "kf": ["KF-0031"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "MIN_ISP_OUTAGE_SEC = 30 (metrics.py@ad3758c:69)",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0189"]
+    },
+    {
+      "desc": "began in a window, 30 s left outside: the line's",
+      "expect": {
+        "output": {
+          "line_ms": 30000,
+          "own": false,
+          "own_ms": 80000,
+          "python": {
+            "duration_sec": 30,
+            "kind": "line",
+            "own_sec": 80
+          }
+        }
+      },
+      "id": "probe.outage_classify.began-in-window-30s-left",
+      "input": {
+        "end": 1210000,
+        "start": 1100000,
+        "windows": [
+          [995000, 1180000]
+        ]
+      },
+      "kf": ["KF-0031"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "MIN_ISP_OUTAGE_SEC = 30 (metrics.py@ad3758c:69)",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0189"]
+    },
+    {
+      "desc": "the outage lies inside an own window with its grace: the box's own, nothing counted",
+      "expect": {
+        "output": {
+          "line_ms": 0,
+          "own": true,
+          "own_ms": 90000,
+          "python": {
+            "duration_sec": 0,
+            "kind": "own",
+            "own_sec": 90
+          }
+        }
+      },
+      "id": "probe.outage_classify.inside-window",
+      "input": {
+        "end": 1100000,
+        "start": 1010000,
+        "windows": [
+          [995000, 1180000]
+        ]
+      },
+      "kf": ["KF-0031"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "test_own_outages.py@ad3758c:50-58",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0189", "REQ-RM-1150"]
+    },
+    {
+      "desc": "no own-action window: all of the outage is the line's",
+      "expect": {
+        "output": {
+          "line_ms": 300000,
+          "own": false,
+          "own_ms": 0,
+          "python": {
+            "duration_sec": 300,
+            "kind": "line",
+            "own_sec": 0
+          }
+        }
+      },
+      "id": "probe.outage_classify.no-window",
+      "input": {
+        "end": 300000,
+        "start": 0,
+        "windows": []
+      },
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "test_own_outages.py@ad3758c:72-76",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-WP-0108"]
+    },
+    {
+      "desc": "a 10-minute outage that began at a 60 s window: 420 s outside the window are the line's",
+      "expect": {
+        "output": {
+          "line_ms": 420000,
+          "own": false,
+          "own_ms": 180000,
+          "python": {
+            "duration_sec": 420,
+            "kind": "line",
+            "own_sec": 180
+          }
+        }
+      },
+      "id": "probe.outage_classify.ten-minutes-over-window",
+      "input": {
+        "end": 1600000,
+        "start": 1000000,
+        "windows": [
+          [995000, 1180000]
+        ]
+      },
+      "kf": ["KF-0031"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "test_own_outages.py@ad3758c:60-70 (440 s there for a window without the 5 s before)",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0189"]
+    },
+    {
+      "desc": "two own windows cut two parts out of one outage",
+      "expect": {
+        "output": {
+          "line_ms": 120000,
+          "own": false,
+          "own_ms": 280000,
+          "python": {
+            "duration_sec": 120,
+            "kind": "line",
+            "own_sec": 280
+          }
+        }
+      },
+      "id": "probe.outage_classify.two-windows",
+      "input": {
+        "end": 1400000,
+        "start": 1000000,
+        "windows": [
+          [995000, 1180000],
+          [1300000, 1500000]
+        ]
+      },
+      "kf": ["KF-0031"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "subtract_spans over merged windows (metrics.py@ad3758c:75-96)",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0189"]
+    }
+  ]
+}

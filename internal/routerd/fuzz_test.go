@@ -207,7 +207,7 @@ func checkAnswerBytes(t *testing.T, forms ...[]byte) {
 // FuzzCleaner (B-R24): the printer's own two readers of the daemon's bytes, without the strict
 // decoder in front of them: any text as a value, and any bytes as a details object. A value
 // comes out as at most 128 bytes of printable ASCII without the registered secret; of details
-// at most 64 members come out, each with a member name and a text, a whole number or a truth
+// at most maxDetailMembers members come out, each with a member name and a text, a whole number or a truth
 // value, and both forms of an answer made of them hold the bounds of FuzzStatusAnswer.
 func FuzzCleaner(f *testing.F) {
 	for _, seed := range []string{`{}`, `{"a":"b","n":1,"t":true}`, `{"a":{"b":[1]},"c":null,"d":1.5,"a":2}`, `{"k":"` + fuzzNeedle + `"}`,

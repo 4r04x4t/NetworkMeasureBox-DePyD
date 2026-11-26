@@ -27,8 +27,11 @@ import (
 const (
 	// maxValueBytes bounds one printed value.
 	maxValueBytes = 128
-	// maxDetailMembers bounds the members of details that are printed (the daemon sends 18).
-	maxDetailMembers = 64
+	// maxDetailMembers bounds the members of details that are printed. The daemon of RT-1043b2 sent
+	// 18 and the bound was 64; with the probe (up to 34), the speed foundation and its runner (up
+	// to 26) and the outage engine (up to 7) it sends up to 85, and the last ones were cut
+	// (package M-02a).
+	maxDetailMembers = 96
 	// maxErrorCodes bounds the error codes on the plain errors line.
 	maxErrorCodes = 6
 	cutMark       = "[cut]"

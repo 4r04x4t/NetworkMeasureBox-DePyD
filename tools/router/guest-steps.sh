@@ -211,6 +211,17 @@ probe)
 	sed -n '2,$s/^/NMB-P /p' "$RUN/nmbd/probe.txt" 2>/dev/null || :
 	status_rows 1
 	;;
+outage)
+	# M-02a: the default route (none in this guest: every ping is refused), one status answer, the
+	# rows of nmbd --outages, and the daemon's outage log lines
+	row outage_route "$(awk 'NR > 1 && $2 == "00000000" { print $1; exit }' /proc/net/route)"
+	status_rows 1
+	rc=0
+	"$EXE" --outages >"$OUT" 2>&1 || rc=$?
+	sed 's/^/NMB-O /' "$OUT"
+	row outages_rc "$rc"
+	logread | sed -n '/"event":"outage_/s/^/NMB-L /p'
+	;;
 tree) tree ;;
 stop)
 	p=$(one_pid)

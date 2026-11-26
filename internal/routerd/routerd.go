@@ -143,6 +143,8 @@ type daemon struct {
 	// probe is the configuration of the measuring and measure the running probe (measure.go).
 	probe   *ProbeConfig
 	measure *measure
+	// outage is the outage engine's share (outage.go); nil without a probe.
+	outage *outageWatch
 	// speed is the speed foundation (speed.go); speedDeps what wires it.
 	speed     speedPart
 	speedDeps SpeedDeps
@@ -312,6 +314,12 @@ func (dm *daemon) run() int {
 			// A goroutine of the probe panicked.
 			panicCode(dm.clock, dm.stderr)
 			return ExitPanic
+		case <-dm.outageWake():
+			// an outage began or ended: its line now, and the record with it
+			dm.outageLog()
+			if dm.status.dirty {
+				dm.publish("")
+			}
 		case sig := <-dm.signals:
 			dm.onSignal(sig)
 		case <-ticker.C():
@@ -392,6 +400,9 @@ func (dm *daemon) start() {
 	dm.log.emit(record{level: levelInfo, event: "sandbox_state", msg: "seccomp filter state",
 		values: []kv{{"state", dm.sandbox}}})
 	dm.startSpeed(dm.speedDeps)
+	if dm.probe != nil {
+		dm.outage = dm.newOutage(dm.probe) // before the status server: its verb reads it
+	}
 	dm.startStatus()
 	dm.startMeasure(dm.probe)
 }
@@ -431,6 +442,7 @@ func (dm *daemon) stop() int {
 	dm.closeServer(dm.left(until, serverCloseBound))
 	dm.stopSpeed(until)
 	dm.stopMeasure(until.Add(-flushBound))
+	dm.outageLog()
 	dm.flushNotices()
 	values := []kv{{"uptime_s", int64(dm.clock.Mono().Sub(dm.started) / time.Second)}}
 	if dm.failures > 0 {

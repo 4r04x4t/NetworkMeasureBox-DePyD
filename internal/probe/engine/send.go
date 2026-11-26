@@ -6,6 +6,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/probe/echo"
+	"nmb/internal/probe/result"
 )
 
 // Outcome of a send error (brief 3.5; KF-0025).
@@ -51,6 +52,7 @@ func (e *Engine) sendOne(i int) {
 	f := e.famOf(t.fam)
 	if f.conn == nil {
 		e.stats.addTarget(i, &e.stats.notMeasured)
+		e.outcome(i, result.NotMeasured, e.clk.Mono(), e.clk.Wall().UnixNano())
 		return
 	}
 	seq, ctr := e.seq, e.counter
@@ -64,12 +66,14 @@ func (e *Engine) sendOne(i int) {
 		// went back stretches a minute)
 		acc.Drop()
 		e.stats.add(&e.stats.overCapacity, 1)
+		e.outcome(i, result.NotMeasured, txMono, txWall.UnixNano())
 		return
 	}
 	msg, err := echo.Build(e.buf[:], t.fam, seq, echo.Token{Nonce: e.nonce, Gen: f.gen, Counter: ctr}, txWall.UnixNano())
 	if err != nil {
 		acc.NotSent()
 		e.stats.addTarget(i, &e.stats.notMeasured)
+		e.outcome(i, result.NotMeasured, txMono, txWall.UnixNano())
 		return
 	}
 	sendErr := f.conn.Send(msg, t.addr)
@@ -80,12 +84,14 @@ func (e *Engine) sendOne(i int) {
 		acc.NotSent()
 		e.stats.addTarget(i, &e.stats.notMeasured)
 		e.stats.sendError(sendErr)
+		e.outcome(i, result.NotMeasured, txMono, txWall.UnixNano())
 		return
 	case unsendable:
 		acc.AddUnsendable()
 		e.stats.addTarget(i, &e.stats.sent)
 		e.stats.addTarget(i, &e.stats.lostUnsendable)
 		e.stats.sendError(sendErr)
+		e.outcome(i, result.LostUnsendable, txMono, txWall.UnixNano())
 		return
 	}
 	e.track(i, ai, pending{seq: seq, counter: ctr, gen: f.gen, fam: t.fam, target: i, acc: ai,
@@ -101,6 +107,7 @@ func (e *Engine) track(i, ai int, p pending) {
 		e.leaveMinute(old)
 		e.stats.addTarget(old.target, &e.stats.lostTimeout)
 		e.stats.add(&e.stats.pendingOverwritten, 1)
+		e.outcome(old.target, result.LostTimeout, old.txMono, old.txWallNs)
 	}
 	e.targets[i].inflight[ai]++
 }

@@ -22,6 +22,9 @@
 #   pid-digits-ok (the PID one digit longer after the kills: the run folder 2 bytes larger),
 #   shour-retry-ok
 #   speed-noreason speed-norow speed-rc speed-notstored (M-04a: system:speedtest)
+#   outage-none outage-norow outage-ended outage-nolog outage-rc outage-timeout outage-tries4
+#   (M-02a: system:outage), and one the step must pass: outage-route-ok (a guest with a default
+#   route and a line that answers has no outage to show)
 set -euo pipefail
 mark=$1 step=$2 arg=${3:-}
 f=${FAKE_D:-}
@@ -89,6 +92,25 @@ probe)
 	sent=120
 	[ "$f" != probe-nosent ] || sent=0
 	printf 'NMB-S1 %s\n' "probe: $([ "$f" = probe-down ] && echo icmp_not_permitted || echo ok)" "probe_1: 1.1.1.1 sent $sent lost 0 rtt_us 8123/9001/15000/11000"
+	;;
+outage)
+	# M-02a: no route, an outage open since the start; outage-* plant faults
+	route=''
+	[ "$f" != outage-route-ok ] || route=br-lan
+	row outage_route "$route"
+	status 1 1 0 150 unknown
+	line=down cur='2026-11-20T10:00:00Z all_targets_lost lost_timeout 0 lost_unsendable 1040'
+	[ "$f" != outage-timeout ] || cur='2026-11-20T10:00:00Z all_targets_lost lost_timeout 8 lost_unsendable 1032'
+	if [ "$f" = outage-none ] || [ "$f" = outage-route-ok ]; then line=up cur=''; fi
+	printf 'NMB-S1 %s\n' "line: $line" 'outage_store: memory'
+	[ -z "$cur" ] || printf 'NMB-S1 %s\n' "outage_current: $cur"
+	o='{"start_ts":1795168800123,"cause":"all_targets_lost","lost_timeout":0,"lost_unsendable":1040,"clock":"unsynced"}'
+	[ "$f" != outage-ended ] || o='{"id":1,"start_ts":1795168800123,"end_ts":1795168820123,"duration_ms":20000,"duration_src":"mono","cause":"all_targets_lost","lost_timeout":0,"lost_unsendable":160}'
+	if [ "$f" != outage-norow ] && [ "$f" != outage-none ] && [ "$f" != outage-route-ok ]; then echo "NMB-O $o"; fi
+	row outages_rc "$([ "$f" = outage-rc ] && echo 1 || echo 0)"
+	if [ "$f" != outage-nolog ] && [ "$f" != outage-none ] && [ "$f" != outage-route-ok ]; then
+		echo 'NMB-L Fri Nov 20 10:00:16 2026 daemon.info nmbd[1234]: {"time":"2026-11-20T10:00:16.123Z","level":"crit","comp":"nmbd","event":"outage_start","msg":"outage started","values":{"start_ts":1795168800123,"cause":"all_targets_lost","lost_timeout":0,"lost_unsendable":124}}'
+	fi
 	;;
 tree) tree ;;
 status)

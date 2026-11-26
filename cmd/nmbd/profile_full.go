@@ -31,8 +31,12 @@ func startStatus(_ sandbox.Outcome, _ bool, _, stderr io.Writer) int {
 }
 
 // startResults: no router daemon, so no rows to ask for (package SPD-1). A usage error, as --daemon.
-func startResults(_ sandbox.Outcome, _, stderr io.Writer) int {
-	return usageError(stderr, errors.New("--results is not available in this build"))
+func startResults(_ sandbox.Outcome, outages bool, _, stderr io.Writer) int {
+	name := "--results"
+	if outages {
+		name = "--outages"
+	}
+	return usageError(stderr, errors.New(name+" is not available in this build"))
 }
 
 // startSpeedTest: no router daemon, so no speed test to ask for (package M-04a). A usage error,

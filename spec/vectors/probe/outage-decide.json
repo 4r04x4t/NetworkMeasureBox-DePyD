@@ -1,0 +1,570 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "probe",
+  "desc": "outage.Detector: outages decided from scripted outcome streams, one letter per tick and target (A answered, T lost by timeout and known 1500 ms later, U lost unsendable, N not measured); times in ms since the first tick (brief M-02a R2-R9)",
+  "format": 1,
+  "op": "outage_decide",
+  "vectors": [
+    {
+      "desc": "two public targets lost by timeout for 4 s: one outage, from the first loss to the send time of the first answer",
+      "expect": {
+        "output": {
+          "events": [
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 0
+            },
+            {
+              "duration_ms": 4000,
+              "end_ms": 4000,
+              "kind": "close",
+              "start_ms": 0
+            }
+          ],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 4500,
+              "open_ms": 3000
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.all-lost-timeout",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public", "public"],
+        "threshold_ms": 2000,
+        "ticks": ["TTTTTTTTAA", "TTTTTTTTAA"]
+      },
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "Python records it too, stamped when noticed: 3000 to 4500 ms (M02-F1)",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1424", "REQ-RE-0071", "REQ-RM-0113"]
+    },
+    {
+      "desc": "five losses span 2 s: an outage from the first loss to the answer",
+      "expect": {
+        "output": {
+          "events": [
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 0
+            },
+            {
+              "duration_ms": 2500,
+              "end_ms": 2500,
+              "kind": "close",
+              "start_ms": 0
+            }
+          ],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 3000,
+              "open_ms": 2000
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.five-losses-reach-threshold",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public"],
+        "threshold_ms": 2000,
+        "ticks": ["UUUUUAAA"]
+      },
+      "kf": ["KF-0223"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "Python noticed it at 2000 ms and ended it at 3000 ms",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1424", "REQ-RE-0071"]
+    },
+    {
+      "desc": "three losses, one answer, again and again: no outage",
+      "expect": {
+        "output": {
+          "events": [],
+          "python": []
+        }
+      },
+      "id": "probe.outage_decide.flapping",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public"],
+        "threshold_ms": 2000,
+        "ticks": ["UUUAUUUAUUUAUUUA"]
+      },
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "Python: no outage",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-TS-0281"]
+    },
+    {
+      "desc": "four losses 1.5 s apart do not prove 2 s of loss: no outage (a line micro episode)",
+      "expect": {
+        "output": {
+          "events": [],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 2500,
+              "open_ms": 2000
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.four-losses-below-threshold",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public"],
+        "threshold_ms": 2000,
+        "ticks": ["UUUUAAAA"]
+      },
+      "kf": ["KF-0223"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python counts ticks, int(2 s / 0.5 s) = 4 losses, and records an outage 2000 to 2500 ms (engine.py@ad3758c:108)",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1424"]
+    },
+    {
+      "desc": "the gateway is lost at the start and answers from 3000 ms on: the outage ends only at the public answer of 5000 ms",
+      "expect": {
+        "output": {
+          "events": [
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 0
+            },
+            {
+              "duration_ms": 5000,
+              "end_ms": 5000,
+              "kind": "close",
+              "start_ms": 0
+            }
+          ],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 5500,
+              "open_ms": 2000
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.gateway-answer-ends-nothing",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["gateway", "public"],
+        "threshold_ms": 2000,
+        "ticks": ["UUUUUUAAAAAA", "UUUUUUUUUUAA"]
+      },
+      "kf": ["KF-0026"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "Python ends it at 5500 ms, the tick after the public answer, not at the gateway's",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1145", "REQ-CL-0224"]
+    },
+    {
+      "desc": "the gateway answers while both public targets are lost: an outage, cause internet_lost_gateway_answers",
+      "expect": {
+        "output": {
+          "events": [
+            {
+              "cause": "internet_lost_gateway_answers",
+              "kind": "open",
+              "start_ms": 0
+            },
+            {
+              "duration_ms": 4000,
+              "end_ms": 4000,
+              "kind": "close",
+              "start_ms": 0
+            }
+          ],
+          "python": [
+            {
+              "cause": "internet targets unreachable while the local gateway answers",
+              "close_ms": 4500,
+              "open_ms": 3000
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.gateway-answers",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["gateway", "public", "public"],
+        "threshold_ms": 2000,
+        "ticks": ["AAAAAAAAAA", "TTTTTTTTAA", "TTTTTTTTAA"]
+      },
+      "kf": ["KF-0026"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "Python: \"internet targets unreachable while the local gateway answers\" (engine.py@ad3758c:343-345)",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0224", "REQ-RM-1145"]
+    },
+    {
+      "desc": "the gateway lost alone while the public target answers: no outage",
+      "expect": {
+        "output": {
+          "events": [],
+          "python": []
+        }
+      },
+      "id": "probe.outage_decide.gateway-lost-alone",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["gateway", "public"],
+        "threshold_ms": 2000,
+        "ticks": ["UUUUUUUUUU", "AAAAAAAAAA"]
+      },
+      "kf": ["KF-0105"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "Python: no outage",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0131"]
+    },
+    {
+      "desc": "requests that were not measured (a fault of the probe: no socket, EPERM) are no loss and open nothing",
+      "expect": {
+        "output": {
+          "events": [],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 4500,
+              "open_ms": 2000
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.not-measured-opens-nothing",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public", "public"],
+        "threshold_ms": 2000,
+        "ticks": ["NNNNNNNNAA", "NNNNNNNNAA"]
+      },
+      "kf": ["KF-0152"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python counts every failed send as lost, whatever the errno, and records an outage (engine.py@ad3758c:225-230)",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-TS-0075"]
+    },
+    {
+      "desc": "one of two public targets answers: no outage",
+      "expect": {
+        "output": {
+          "events": [],
+          "python": []
+        }
+      },
+      "id": "probe.outage_decide.one-public-answers",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public", "public"],
+        "threshold_ms": 2000,
+        "ticks": ["TTTTTTTTTT", "AAAAAAAAAA"]
+      },
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "Python: no outage (test_probe_outage.py@ad3758c:33-36)",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0224"]
+    },
+    {
+      "desc": "no public target: the gateway decides (M02-R8)",
+      "expect": {
+        "output": {
+          "events": [
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 0
+            },
+            {
+              "duration_ms": 4000,
+              "end_ms": 4000,
+              "kind": "close",
+              "start_ms": 0
+            }
+          ],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 4500,
+              "open_ms": 2000
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.only-gateways",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["gateway"],
+        "threshold_ms": 2000,
+        "ticks": ["UUUUUUUUAA"]
+      },
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "Python: gateways decide without an internet target (engine.py@ad3758c:339-342)",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0224"]
+    },
+    {
+      "desc": "the second target is lost 1.5 s after the first: the outage starts at the later first loss",
+      "expect": {
+        "output": {
+          "events": [
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 1500
+            },
+            {
+              "duration_ms": 3500,
+              "end_ms": 5000,
+              "kind": "close",
+              "start_ms": 1500
+            }
+          ],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 5500,
+              "open_ms": 3500
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.staggered-start",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public", "public"],
+        "threshold_ms": 2000,
+        "ticks": ["UUUUUUUUUUAA", "AAAUUUUUUUUA"]
+      },
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "Python noticed it at 3500 ms; the stored start is that moment (M02-F1)",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0071"]
+    },
+    {
+      "desc": "at a 10 s interval the threshold of 15 s is passed by two losses, but three lost probes are needed (M02-R1)",
+      "expect": {
+        "output": {
+          "events": [
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 0
+            },
+            {
+              "duration_ms": 30000,
+              "end_ms": 30000,
+              "kind": "close",
+              "start_ms": 0
+            }
+          ],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 40000,
+              "open_ms": 30000
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.three-probes-needed",
+      "input": {
+        "interval_ms": 10000,
+        "roles": ["public"],
+        "threshold_ms": 15000,
+        "ticks": ["UUUA"]
+      },
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "Python: max(3, int(15/10)) = 3 losses (engine.py@ad3758c:108); noticed at 30000 ms",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1424"]
+    },
+    {
+      "desc": "two outages with one answer between them",
+      "expect": {
+        "output": {
+          "events": [
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 0
+            },
+            {
+              "duration_ms": 3000,
+              "end_ms": 3000,
+              "kind": "close",
+              "start_ms": 0
+            },
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 3500
+            },
+            {
+              "duration_ms": 3500,
+              "end_ms": 7000,
+              "kind": "close",
+              "start_ms": 3500
+            }
+          ],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 3500,
+              "open_ms": 2000
+            },
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 7500,
+              "open_ms": 5500
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.two-outages",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public"],
+        "threshold_ms": 2000,
+        "ticks": ["UUUUUUAUUUUUUUAA"]
+      },
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "Python records two: 2000 to 3500 ms and 5500 to 7500 ms",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0113"]
+    },
+    {
+      "desc": "requests the network refused to send are lost like timeouts and open an outage",
+      "expect": {
+        "output": {
+          "events": [
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 0
+            },
+            {
+              "duration_ms": 4000,
+              "end_ms": 4000,
+              "kind": "close",
+              "start_ms": 0
+            }
+          ],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 4500,
+              "open_ms": 2000
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.unsendable-opens",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public", "public"],
+        "threshold_ms": 2000,
+        "ticks": ["UUUUUUUUAA", "UUUUUUUUAA"]
+      },
+      "kf": ["KF-0025"],
+      "provenance": {
+        "added": "2026-11-25",
+        "by": "M-02a",
+        "history": [],
+        "python": "same",
+        "python_note": "Python counts a failed send as lost (engine.py@ad3758c:225-230); noticed at 2000 ms",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0223", "REQ-RM-1144"]
+    }
+  ]
+}

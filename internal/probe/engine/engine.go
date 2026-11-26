@@ -27,6 +27,7 @@ import (
 	"nmb/internal/clock"
 	"nmb/internal/probe/echo"
 	"nmb/internal/probe/minute"
+	"nmb/internal/probe/result"
 	"nmb/internal/probe/sock"
 )
 
@@ -78,6 +79,9 @@ type Deps struct {
 	Random func([]byte) error
 	// Emit takes each finished minute of a target; it must not block.
 	Emit func(minute.Summary)
+	// Result, when set, takes the outcome of every due request at the moment it is known
+	// (package M-02a: the outage engine's input); it must not block.
+	Result func(result.Result)
 }
 
 // Errors of New.
@@ -180,6 +184,30 @@ func checkTarget(a netip.Addr, loopbackOK bool) error {
 		return errRefusedClass
 	}
 	return nil
+}
+
+// outcome hands one request's outcome to Deps.Result. The directive is for size only (the
+// verifier of M-02a measured 536 B of xz on the router build): inlined into its ten call sites
+// the code is ten times there; nothing depends on it for correctness.
+//
+//go:noinline
+func (e *Engine) outcome(target int, o result.Outcome, tx clock.Mono, txWallNs int64) {
+	if e.deps.Result != nil {
+		e.deps.Result(result.Result{Target: target, Outcome: o, TxMono: tx, TxWallMs: txWallNs / int64(time.Millisecond)})
+	}
+}
+
+// OldestInFlight is the send time of the target's oldest request that has no outcome yet (the
+// zero Mono: none). Only for Deps.Result's own use, on the engine's goroutine: a reader that
+// counts consecutive losses must not count past it, for that request may still be answered.
+func (e *Engine) OldestInFlight(target int) clock.Mono {
+	var oldest clock.Mono
+	for i := range e.pend.slots {
+		if s := &e.pend.slots[i]; s.state == slotPending && s.target == target && (oldest.IsZero() || s.txMono.Before(oldest)) {
+			oldest = s.txMono
+		}
+	}
+	return oldest
 }
 
 func (e *Engine) famOf(f echo.Family) *family {

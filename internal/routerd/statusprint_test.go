@@ -40,7 +40,7 @@ func hostileDetails() string {
 
 // B-R24 (Quality Bar 7; brief section 7): the answer of a daemon that was taken over cannot
 // harm root's terminal. All of hostileDetails ends as bounded printable ASCII in both forms:
-// no control byte but the line ends, no secret, no forged line, at most 64 members, each
+// no control byte but the line ends, no secret, no forged line, at most maxDetailMembers members, each
 // value at most 128 bytes, what was left out counted. Planted: the replacement of what is not
 // printable removed; the scrubber removed; the bound removed.
 func TestStatusHostileAnswer(t *testing.T) {
@@ -59,7 +59,7 @@ func TestStatusHostileAnswer(t *testing.T) {
 	checkHostileBytes(t, "json", asJSON)
 	checkHostilePlain(t, plain)
 	var a answer
-	if err := json.Unmarshal([]byte(asJSON), &a); err != nil || !a.Known || len(a.details()) != 64 || a.DetailsDropped < 900 || len(asJSON) > 32<<10 {
+	if err := json.Unmarshal([]byte(asJSON), &a); err != nil || !a.Known || len(a.details()) != maxDetailMembers || a.DetailsDropped < 900 || len(asJSON) > 32<<10 {
 		t.Fatalf("the JSON answer of %d bytes: %v, %d members, %v dropped", len(asJSON), err, len(a.details()), a.DetailsDropped)
 	}
 }
@@ -82,7 +82,7 @@ func checkHostileBytes(t *testing.T, name, out string) {
 	}
 }
 
-// checkHostilePlain: one daemon line, no forged line, 64 members and the count of the rest,
+// checkHostilePlain: one daemon line, no forged line, maxDetailMembers members and the count of the rest,
 // every line within its bound, the values as they are cleaned, the unprintable ones gone.
 func checkHostilePlain(t *testing.T, plain string) {
 	t.Helper()
@@ -90,8 +90,8 @@ func checkHostilePlain(t *testing.T, plain string) {
 	if lines[0] != "daemon: ok" || strings.Count(plain, "\ndaemon:") != 0 || strings.Count(plain, "\nreason:") != 0 {
 		t.Errorf("a forged line: %q", lines[:6])
 	}
-	// daemon, age_ms, errors, last_restart, 64 members, details_dropped
-	if len(lines) != 4+64+1 || !strings.HasPrefix(lines[len(lines)-1], "details_dropped: ") {
+	// daemon, age_ms, errors, last_restart, the members, details_dropped
+	if len(lines) != 4+maxDetailMembers+1 || !strings.HasPrefix(lines[len(lines)-1], "details_dropped: ") {
 		t.Errorf("%d lines; the last is %q", len(lines), lines[len(lines)-1])
 	}
 	for _, line := range lines {

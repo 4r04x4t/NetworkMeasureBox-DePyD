@@ -102,7 +102,7 @@ func TestStartDaemonIsRequireThenRun(t *testing.T) {
 		t.Fatalf("func startStatus is\n  %s\nwant exactly\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
 	// SPD-1: startResults is the same three statements with routerd.Results.
-	want[2] = "return routerd.Results(proof, routerd.ResultsDeps{Folder: routerFolder(), Out: stdout, Stderr: stderr})"
+	want[2] = "return routerd.Results(proof, routerd.ResultsDeps{Folder: routerFolder(), Out: stdout, Stderr: stderr, Outages: outages})"
 	if got := bodyText(t, routerSource, "startResults"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("func startResults is\n  %s\nwant exactly\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
@@ -144,6 +144,8 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		routerSource + " Results": 1, routerSource + " ResultsDeps": 1, routerSource + " SpeedDeps": 2,
 		// M-04a: the speed test client (entered with the proof, as Status) and the runner's wiring.
 		routerSource + " SpeedTest": 1, routerSource + " SpeedDepsCLI": 1, routerSource + " RunDeps": 3,
+		// M-02a: the outage engine's part of the probe's configuration (data and the stick's opener).
+		routerSource + " OutageConfig": 1,
 	}
 	if !reflect.DeepEqual(uses, want) {
 		t.Fatalf("names of package routerd in cmd/nmbd: %v, want exactly %v", uses, want)
@@ -339,7 +341,7 @@ func TestEveryFlagIsListed(t *testing.T) {
 	}
 	sort.Strings(flags)
 	sort.Strings(other)
-	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go json", "main.go results", "main.go speedtest", "main.go speedtest-cancel", "main.go status", "main.go version"}
+	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go json", "main.go outages", "main.go results", "main.go speedtest", "main.go speedtest-cancel", "main.go status", "main.go version"}
 	wantOther := []string{"main.go flag.ContinueOnError", "main.go flag.NewFlagSet"}
 	if !reflect.DeepEqual(flags, wantFlags) || !reflect.DeepEqual(other, wantOther) {
 		t.Fatalf("flags defined in cmd/nmbd: %v, uses of package flag: %v; reviewed: %v and %v", flags, other, wantFlags, wantOther)
