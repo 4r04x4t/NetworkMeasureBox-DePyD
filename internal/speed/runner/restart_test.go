@@ -102,3 +102,53 @@ func TestRestartUsesStickRow(t *testing.T) {
 		t.Errorf("a skipped row shortened the wait: %v", st.Sched.NextIn)
 	}
 }
+
+// Round 2, F7: a router without RTC is not synced when nmbd starts. When the clock becomes
+// synced while the boot is younger than 10 min and no job has started, the stick's row is looked
+// at once, at that evaluation: the wait from that moment is what is left of the interval, at
+// least 10 min. Later than 10 min after the boot, or without a row, the full interval stays.
+func TestRestartRowSeenWhenTheClockSyncsLater(t *testing.T) {
+	start := func(uptime, rowAge time.Duration) *fixture {
+		f := restartFixture(t, tclock.New(testStart(), time.UTC, tclock.WithUptime(uptime)), rowAge)
+		f.setSync(false)
+		f.r.Start()
+		if st := f.r.Status(); st.Sched.NextIn != time.Hour {
+			t.Fatalf("unsynced at the start: next in %v", st.Sched.NextIn)
+		}
+		f.pass(3*time.Minute, time.Minute)
+		f.setSync(true)                    // the clock is set 3 min after the start
+		f.pass(2*time.Minute, time.Minute) // the evaluation 5 min after the start sees it
+		return f
+	}
+	for name, c := range map[string]struct {
+		uptime, rowAge, want time.Duration
+	}{
+		"row 50 min old at the start: the floor of 10 min from the moment": {time.Minute, 50 * time.Minute, 10 * time.Minute},
+		"row 20 min old: 35 min are left at the moment":                    {time.Minute, 20 * time.Minute, 35 * time.Minute},
+		"row 3 days old: 10 min from the moment":                           {4 * time.Minute, 72 * time.Hour, 10 * time.Minute},
+		"the boot is 11 min old at the moment: the full interval":          {6 * time.Minute, 50 * time.Minute, 55 * time.Minute},
+		"no row: the full interval":                                        {time.Minute, 0, 55 * time.Minute},
+	} {
+		f := start(c.uptime, c.rowAge)
+		if st := f.r.Status(); st.Sched.NextIn != c.want {
+			t.Errorf("%s: next in %v, want %v", name, st.Sched.NextIn, c.want)
+		}
+		f.pass(c.want-time.Second, 5*time.Minute)
+		if len(f.eng.calls()) != 0 {
+			t.Errorf("%s: a test before its time", name)
+		}
+		f.pass(time.Second, time.Second)
+		if len(f.eng.calls()) != 1 {
+			t.Errorf("%s: no test at its time", name)
+		}
+	}
+	// it is looked at once: a row that appears after that moment changes nothing
+	f := start(time.Minute, 0)
+	if _, err := f.store.Append(speedstore.Row{TS: f.clk.Wall().Add(-50 * time.Minute).UnixMilli(), Trigger: "manual", Status: "ok", Engine: "iperf3"}); err != nil {
+		t.Fatal(err)
+	}
+	f.pass(5*time.Minute, 5*time.Minute)
+	if st := f.r.Status(); st.Sched.NextIn != 50*time.Minute {
+		t.Errorf("a later row moved the first wait: %v", st.Sched.NextIn)
+	}
+}

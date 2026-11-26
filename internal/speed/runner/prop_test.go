@@ -26,12 +26,13 @@ import (
 // calls evaluate when the wait it returned is over, so every sequence is the same on every run.
 
 const (
-	propInterval = 30 * time.Minute
 	propCapMB    = 40
 	propRunBytes = 3_000_000
 	// propLimit is the real time after which a sequence counts as hung (the mips run under QEMU
 	// user mode takes many times the PC's).
 	propLimit = 20 * time.Minute
+	// propSecond is the job's second server (a documentation address).
+	propSecond = "192.0.2.11"
 )
 
 // propWorld is one sequence's world: what outlives a restart of the daemon (the clock, the
@@ -51,8 +52,10 @@ type propWorld struct {
 	failed atomic.Bool
 	limit  <-chan struct{} // the sequence's one real deadline: it only ends a hung test
 
-	lifeStart  clock.Mono // this runner's begin
-	lifeFresh  bool
+	steady bool // the line does not change during a test
+
+	lifeStart  clock.Mono  // this runner's begin
+	lifeFirst  sched.Start // what the restart rule knew at this runner's begin
 	lifeRuns   int
 	lastSched  clock.Mono // the last scheduled engine run's start in this life
 	schedRuns  int
@@ -80,7 +83,9 @@ func (w *propWorld) Run(_ context.Context, req speed.Request) (speed.Result, err
 		w.checkScheduled(req, now)
 		moved = min(moved, req.Budget.MaxBytes)
 		w.schedBytes += moved
-		w.lastSched, w.lifeRuns, w.schedRuns = now, w.lifeRuns+1, w.schedRuns+1
+		if req.Target.Host == testServer { // the job's first server: the job's start
+			w.lastSched, w.lifeRuns, w.schedRuns = now, w.lifeRuns+1, w.schedRuns+1
+		}
 	} else {
 		w.personRuns++
 		if !req.Budget.Unlimited {
@@ -88,30 +93,50 @@ func (w *propWorld) Run(_ context.Context, req speed.Request) (speed.Result, err
 		}
 	}
 	w.clk.Advance(time.Duration(3+w.rnd.Intn(40)) * time.Second)
+	if !w.steady && w.rnd.Intn(8) == 0 { // the line changes while the test runs
+		w.line = []string{"down", "losing", "unknown"}[w.rnd.Intn(3)]
+	}
 	res := okResult()
 	res.Usage = speed.Usage{BytesDown: moved}
 	return res, nil
 }
 
+// interval is the settings' interval of now.
+func (w *propWorld) interval() time.Duration {
+	return sched.IntervalOf(w.conf.Speedtest.Iperf3IntervalMin)
+}
+
 // checkScheduled: the rules a scheduled engine run must have passed.
 func (w *propWorld) checkScheduled(req speed.Request, now clock.Mono) {
 	if w.line != "up" {
-		w.errorf("a scheduled run while the line is %q", w.line)
+		w.errorf("a scheduled run (%s) while the line is %q", req.Target.Host, w.line)
 	}
-	if !w.lastSched.IsZero() && now.Sub(w.lastSched) < propInterval {
-		w.errorf("two scheduled runs %v apart, the interval is %v", now.Sub(w.lastSched), propInterval)
-	}
-	since := now.Sub(w.lifeStart)
-	if w.lifeRuns == 0 && (since < sched.FreshBoot || !w.lifeFresh && since < propInterval) {
-		w.errorf("the first scheduled run %v after the start (fresh boot: %v)", since, w.lifeFresh)
+	if c := sched.ConfigOf(w.conf, 2); c.State != sched.StateWaiting {
+		w.errorf("a scheduled run in the state %s (%+v)", c.State, c)
 	}
 	if q := w.conf.Speedtest.ScheduleQuiet; q.Set && (!w.sync || q.Holds(sched.MinuteOf(w.clk.Wall().UTC()))) {
 		w.errorf("a scheduled run with a quiet window %+v: synced %v, wall %v", q, w.sync, w.clk.Wall())
 	}
-	if !w.conf.Iperf.AutomatedEnabled {
-		w.errorf("a scheduled run with the schedule off")
-	}
 	w.checkBudget(req.Budget)
+	if req.Target.Host != testServer {
+		return // the job's second server: the job's start was checked
+	}
+	iv := w.interval()
+	if !w.lastSched.IsZero() && now.Sub(w.lastSched) < iv {
+		w.errorf("two scheduled jobs %v apart, the interval is %v", now.Sub(w.lastSched), iv)
+	}
+	if w.lifeRuns > 0 {
+		return
+	}
+	// the restart rule, exactly: what was known at the start gives the first wait; a fresh boot
+	// whose last run was not known then may learn it later, never under the floor
+	since, want := now.Sub(w.lifeStart), sched.FirstWait(iv, w.lifeFirst)
+	if w.lifeFirst.Fresh && !w.lifeFirst.AgeKnown {
+		want = min(iv, sched.FreshBoot)
+	}
+	if since < want {
+		w.errorf("the first scheduled job %v after the start, the rule gives at least %v (%+v)", since, want, w.lifeFirst)
+	}
 }
 
 // checkBudget: a scheduled run has a byte budget inside what the cap leaves at its start.
@@ -139,14 +164,43 @@ func (w *propWorld) restart(reboot bool) {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	b, _ := w.clk.Boot()
 	w.r, w.lifeStart, w.lifeRuns, w.lastSched = r, w.clk.Mono(), 0, clock.Mono{}
-	w.lifeFresh = b.Ms < sched.FreshBoot.Milliseconds()
+	w.lifeFirst = w.startFacts()
 	wait, ok := r.begin()
 	if !ok || wait <= 0 {
 		w.t.Fatalf("begin: %v %v", wait, ok)
 	}
 	w.dueAt = w.clk.Mono().Add(wait)
+}
+
+// startFacts works the restart rule's facts out by itself: the boot's age, and the age of the
+// store's newest measured row when the clock is synced and the row is not in the future.
+func (w *propWorld) startFacts() sched.Start {
+	b, _ := w.clk.Boot()
+	f := sched.Start{Fresh: b.Ms < sched.FreshBoot.Milliseconds()}
+	if !f.Fresh || !w.sync {
+		return f
+	}
+	var newest int64
+	for after := int64(0); ; {
+		p, err := w.store.Rows(after, speedstore.MaxPageRows)
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		for _, row := range p.Rows {
+			if row.Status != statusSkipped {
+				newest = max(newest, row.TS)
+			}
+			after = row.ID
+		}
+		if !p.More {
+			break
+		}
+	}
+	if wall := w.clk.Wall().UnixMilli(); newest > 0 && newest <= wall {
+		f.AgeKnown, f.Age = true, time.Duration(wall-newest)*time.Millisecond
+	}
+	return f
 }
 
 // pass lets d pass, evaluating whenever the schedule's wait is over (as its loop does).
@@ -206,12 +260,35 @@ func (w *propWorld) step() {
 				q.End = (q.End + 1) % 1440
 			}
 		}
-	case n < 93:
+	case n < 92:
 		w.conf.Iperf.AutomatedEnabled = !w.conf.Iperf.AutomatedEnabled
-	case n < 97:
+	case n < 96:
+		w.settings()
+	case n < 98:
 		w.restart(false)
 	default:
 		w.restart(true)
+	}
+}
+
+// settings changes the schedule's settings: the interval, the jitter, or a refusal that comes or
+// goes (a refused key, a dropped line).
+func (w *propWorld) settings() {
+	switch w.rnd.Intn(4) {
+	case 0:
+		w.conf.Speedtest.Iperf3IntervalMin = []int64{0, 7, 15, 30, 90}[w.rnd.Intn(5)]
+	case 1:
+		w.conf.Speedtest.ScheduleJitterPct = []int64{0, 10, 50}[w.rnd.Intn(3)]
+	case 2:
+		w.conf.Issues = nil
+		if w.rnd.Intn(2) == 0 {
+			w.conf.Issues = []speedconf.Issue{{Section: "speedtest", Key: "schedule_jitter_pct", Line: 3, Code: "range"}}
+		}
+	default:
+		w.conf.Lost = nil
+		if w.rnd.Intn(2) == 0 {
+			w.conf.Lost = &speedconf.Issue{Section: "web", Line: 9, Code: "encoding"}
+		}
 	}
 }
 
@@ -226,7 +303,8 @@ func newPropWorld(t *testing.T, seed int64) *propWorld {
 	w := &propWorld{t: t, rnd: rand.New(rand.NewSource(seed)), clk: clk, store: &testStore{Store: st}, // #nosec G404 -- a test's seeded sequence
 		links: &fakeLinks{step: 100}, conf: defaults(t), line: "up", sync: true}
 	w.limit = tier.RealDeadline(t, propLimit).Done()
-	w.conf.Speedtest.Iperf3IntervalMin = int64(propInterval / time.Minute)
+	w.conf.Speedtest.Iperf3IntervalMin = 30
+	w.conf.Iperf.ExtraServers = []string{propSecond + ":5201"}
 	w.conf.Speedtest.ScheduleJitterPct = 10
 	capConf(propCapMB)(&w.conf)
 	return w
@@ -239,7 +317,7 @@ func newPropWorld(t *testing.T, seed int64) *propWorld {
 // sequence is not checked here: the wall-clock steps of a sequence begin new cap periods; it is
 // checked in TestSchedulePropertyReachesTheCap, which has none).
 func TestScheduleProperty(t *testing.T) {
-	seeds, steps := int64(60), 250
+	seeds, steps := int64(80), 250
 	if testing.Short() {
 		seeds = 10
 	}
@@ -266,9 +344,10 @@ func TestScheduleProperty(t *testing.T) {
 // cap, and in the end the cap admits no further run (the budget property is not vacuous).
 func TestSchedulePropertyReachesTheCap(t *testing.T) {
 	w := newPropWorld(t, 7)
+	w.steady = true
 	w.restart(false)
 	for range 40 {
-		w.pass(propInterval + 4*time.Minute)
+		w.pass(w.interval() + 4*time.Minute)
 	}
 	w.r.Close()
 	u, _ := w.store.UsageView()

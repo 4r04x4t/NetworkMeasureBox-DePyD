@@ -188,12 +188,19 @@ type fixture struct {
 	line  string // the line state the runner is told ("up" at first)
 	sync  bool   // the clock's sync state the runner is told (true at first)
 	limit <-chan struct{}
-	r     *Runner
+	// lineSeq, when set, is what the next askings of the line state are answered with.
+	lineSeq []string
+	r       *Runner
 }
 
 func (f *fixture) lineState() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if len(f.lineSeq) > 0 { // the answers in turn, then f.line
+		s := f.lineSeq[0]
+		f.lineSeq = f.lineSeq[1:]
+		return s
+	}
 	return f.line
 }
 

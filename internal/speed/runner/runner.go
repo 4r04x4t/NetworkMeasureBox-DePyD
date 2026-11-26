@@ -135,7 +135,7 @@ func (r *Runner) begin() (time.Duration, bool) {
 	}
 	r.started = true
 	r.sched.base = r.o.Clock.Mono()
-	r.sched.first, r.sched.boot = r.startFacts()
+	r.sched.first, r.sched.boot, r.sched.firstDone = r.startFacts()
 	r.mu.Unlock()
 	return r.evaluate(), true
 }
@@ -192,7 +192,7 @@ func (r *Runner) person(j *job, w *waiter) {
 		return
 	}
 	defer r.lock.release(j.id)
-	r.execute(j)
+	r.execute(j, nil)
 }
 
 // waitReason is why a wait ended without the lock: the cause of a cancel, else the timeout.

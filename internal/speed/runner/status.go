@@ -32,9 +32,12 @@ type Status struct {
 type SchedStatus struct {
 	// State is a sched.State* code; "" before Start and after Close.
 	State string
-	// Reason and Key say why the state is refused.
-	Reason, Key string
-	// NextIn is the time to the next due start; NextKnown false in every state but waiting.
+	// Why the state is refused: Reason (config_invalid), Key (the refused key; "" for a line the
+	// settings reader dropped), Issue (the reader's code) and Line (the file's line; 0: not known).
+	Reason, Key, Issue string
+	Line               int
+	// NextIn is the time to the next evaluation that may start a test: the due time, or the next
+	// try of a start that is held back; NextKnown false in every state but waiting.
 	NextIn    time.Duration
 	NextKnown bool
 	// Last is the newest outcome: ok, error or skipped for a job, held for a start held back
@@ -55,9 +58,10 @@ func (r *Runner) Status() Status {
 	s := &r.sched
 	st := Status{Running: held != 0, JobID: held, Waiting: waiting, IntervalS: int64(s.interval.Seconds())}
 	if r.started && !r.closed {
-		st.Sched = SchedStatus{State: s.state, Key: s.key, Last: s.last, LastReason: s.lastReason, Runs: s.runs, Skips: s.skips}
+		st.Sched = SchedStatus{State: s.state, Last: s.last, LastReason: s.lastReason, Runs: s.runs, Skips: s.skips}
 		if s.state == sched.StateRefused {
-			st.Sched.Reason = sched.ReasonConfigInvalid
+			st.Sched.Reason, st.Sched.Key = sched.ReasonConfigInvalid, s.refused.Key
+			st.Sched.Issue, st.Sched.Line = s.refused.Issue, s.refused.Line
 		}
 		if s.last != "" {
 			st.Sched.LastAge = max(now.Sub(s.lastAt), 0)

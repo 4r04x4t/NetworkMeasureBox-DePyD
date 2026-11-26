@@ -75,6 +75,8 @@ type job struct {
 	rows    []RowSummary
 	cycleTS int64
 	lockAt  clock.Mono
+	// engines counts the engine runs of the job (its own goroutine's; round 2, F3).
+	engines int
 }
 
 // newJobLocked makes a job with the next id; r.mu is held.
@@ -169,6 +171,9 @@ func (r *Runner) addRow(j *job, s RowSummary, l lastResult) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	j.rows = append(j.rows, s)
+	if !r.sched.synced {
+		l.ts = 0 // a wall time is shown only from a clock that is set
+	}
 	r.last = l
 	values := []kv{{"job_id", j.id}, {"class", classCode(j.origin)}, {"status", s.Status}, {"stored", s.Stored}}
 	if s.ReasonCode != "" {

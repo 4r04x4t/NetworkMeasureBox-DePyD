@@ -117,7 +117,9 @@ func (dm *daemon) runnerDetails() []status.Member {
 	if !st.Last {
 		return m
 	}
-	add("speed_last_ts", st.LastTS)
+	if st.LastTS > 0 {
+		add("speed_last_ts", st.LastTS)
+	}
 	add("speed_last_status", st.LastStatus)
 	if st.LastReason != "" {
 		add("speed_last_reason", st.LastReason)
@@ -146,7 +148,13 @@ func schedDetails(sc runner.SchedStatus) []status.Member {
 	add := func(name string, v any) { m = append(m, status.Member{Name: name, Value: v}) }
 	if sc.Reason != "" {
 		add("speed_sched_reason", sc.Reason)
-		add("speed_sched_key", sc.Key)
+		if sc.Key != "" {
+			add("speed_sched_key", sc.Key)
+		}
+		add("speed_sched_issue", sc.Issue)
+		if sc.Line > 0 {
+			add("speed_sched_line", int64(sc.Line))
+		}
 	}
 	if sc.NextKnown {
 		add("speed_sched_next_in_s", int64(sc.NextIn/time.Second))

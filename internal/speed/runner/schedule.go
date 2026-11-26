@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/config/speedconf"
 	"nmb/internal/speed"
 	"nmb/internal/speed/budget"
 	"nmb/internal/speed/sched"
@@ -20,18 +21,27 @@ const schedHeld = "held" // a due start was held back; a job's outcome is ok, er
 
 // schedState is the schedule's state; r.mu guards it.
 type schedState struct {
-	state    string
-	key      string // the refused key of sched.StateRefused
+	state string
+	// refused is the settings' refusal (key, issue code, line) while state is refused.
+	refused  sched.Config
 	interval time.Duration
 	base     clock.Mono
-	n        uint64 // how many bases there were: 0 until the first job or person's run
+	n        uint64 // how many bases there were: 0 until the first job with an engine run or person's run
 	first    sched.Start
-	boot     string
+	// firstFrom is the time from the base to the moment the first wait counts from: 0 for the
+	// start itself, later when the last run's age became known only then (round 2, F7).
+	firstFrom time.Duration
+	firstDone bool // the last run's age was looked for with a synced clock
+	boot      string
+	// due is the next evaluation that may start a test: the due time, or the next try of a start
+	// that is held back.
 	due      clock.Mono
 	dueKnown bool
 	synced   bool // the clock's sync state at the last evaluation
+	// read is what the last evaluation read of the settings file (state, reason, hash).
+	read readKey
 
-	lastRunTS  int64 // wall ms of the last scheduled job's start; 0: none yet
+	lastRunTS  int64 // wall ms of the last scheduled job's start, kept only from a synced clock; 0: none
 	last       string
 	lastReason string
 	lastAt     clock.Mono
@@ -40,6 +50,17 @@ type schedState struct {
 	skips      [sched.NHolds]uint64
 	noted      [sched.NHolds]clock.Mono // when each hold last wrote a row
 }
+
+// readKey tells two reads of the settings file apart.
+type readKey struct {
+	state, reason string
+	sum           uint64
+}
+
+// settle is the wait before the settings are read again after a read that differed from the one
+// before it (round 2): a file caught half-written, cut at a line end, reads as a valid shorter
+// file; no test starts on settings that were not read the same twice in a row.
+const settle = 10 * time.Second
 
 // holdIndex is the place of a hold's counter: its place in sched.Holds().
 func holdIndex(h sched.Hold) int {
@@ -53,18 +74,47 @@ func holdIndex(h sched.Hold) int {
 
 // startFacts is what the first wait may use (brief M-04b R11): whether this start is within
 // sched.FreshBoot of the boot, and the age of the store's newest run when the clock is synced.
-func (r *Runner) startFacts() (sched.Start, string) {
-	var s sched.Start
+func (r *Runner) startFacts() (s sched.Start, boot string, done bool) {
 	b, ok := r.o.Clock.Boot()
 	if !ok {
-		return s, ""
+		return s, "", true
 	}
 	s.Fresh = b.Ms >= 0 && b.Ms < sched.FreshBoot.Milliseconds()
-	ts, known := r.o.Store.LastRun()
-	if wall := r.o.Clock.Wall().UnixMilli(); known && r.synced() && ts <= wall {
-		s.AgeKnown, s.Age = true, time.Duration(wall-ts)*time.Millisecond
+	if !s.Fresh || !r.synced() {
+		return s, b.Boot, !s.Fresh
 	}
-	return s, b.Boot
+	s.AgeKnown, s.Age = r.lastRunAge()
+	return s, b.Boot, true
+}
+
+// lastRunAge is the age of the store's newest run by the wall clock (the caller knows it synced);
+// not known without a run or for one in the future.
+func (r *Runner) lastRunAge() (bool, time.Duration) {
+	ts, known := r.o.Store.LastRun()
+	wall := r.o.Clock.Wall().UnixMilli()
+	if !known || ts > wall {
+		return false, 0
+	}
+	return true, time.Duration(wall-ts) * time.Millisecond
+}
+
+// lateFirstLocked is the restart rule for a box whose clock is set only after nmbd started (a
+// router without RTC; round 2, F7): at the first evaluation with a synced clock, while no job has
+// started and the boot is still younger than sched.FreshBoot, the last run's age is looked for
+// once, and the first wait then counts from this moment (never under min(interval, FreshBoot)
+// from here, never over one interval from here).
+func (r *Runner) lateFirstLocked(now clock.Mono, synced bool) {
+	s := &r.sched
+	if s.firstDone || s.n != 0 || !synced {
+		return
+	}
+	s.firstDone = true
+	if b, ok := r.o.Clock.Boot(); !ok || b.Ms >= sched.FreshBoot.Milliseconds() {
+		return
+	}
+	if known, age := r.lastRunAge(); known {
+		s.first.AgeKnown, s.first.Age, s.firstFrom = true, age, now.Sub(s.base)
+	}
 }
 
 // synced asks for the clock's sync state: not known is not synced; no source is a board whose
@@ -107,13 +157,15 @@ func (r *Runner) evaluate() time.Duration {
 	c := sched.ConfigOf(conf, len(serversOf(conf.Iperf)))
 	synced := r.synced()
 	now := r.o.Clock.Mono()
-	due, armed := r.arm(c, synced)
+	due, armed, settled := r.arm(c, synced, now, readKey{string(conf.State), conf.Reason, conf.Sum})
 	retry := sched.Retry(c.Interval)
-	if !armed {
+	switch {
+	case !armed:
 		return retry
-	}
-	if now.Before(due) {
+	case now.Before(due):
 		return min(due.Sub(now), retry)
+	case !settled:
+		return settle
 	}
 	held, waiting := r.lock.state()
 	in := sched.Inputs{Line: r.line(), Busy: held != 0 || waiting > 0, Synced: synced}
@@ -121,11 +173,14 @@ func (r *Runner) evaluate() time.Duration {
 		in.Minute = sched.MinuteOf(r.localWall())
 	}
 	if h := sched.Judge(c, in); h != sched.HoldNone {
-		r.hold(h, now)
+		r.hold(h, now, retry)
 		return retry
 	}
-	if !r.scheduled(c, now) {
-		r.hold(sched.HoldBusy, now)
+	switch r.scheduled(c, &conf, now) {
+	case jobBusy:
+		r.hold(sched.HoldBusy, now, retry)
+		return retry
+	case jobHeld:
 		return retry
 	}
 	return 0 // evaluate again at once: the next due time with the settings of now
@@ -141,18 +196,24 @@ func (r *Runner) localWall() time.Time {
 }
 
 // arm notes the settings' schedule and gives the due time; armed is false in every state that
-// starts nothing.
-func (r *Runner) arm(c sched.Config, synced bool) (due clock.Mono, armed bool) {
+// starts nothing; settled says whether the settings file read the same as at the evaluation
+// before.
+func (r *Runner) arm(c sched.Config, synced bool, now clock.Mono, read readKey) (due clock.Mono, armed, settled bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := &r.sched
-	s.state, s.key, s.interval, s.synced = c.State, c.Key, c.Interval, synced
+	settled, s.read = read == s.read, read
+	s.state, s.refused, s.interval, s.synced = c.State, c, c.Interval, synced
 	if c.State != sched.StateWaiting || r.closed {
 		s.dueKnown = false
-		return clock.Mono{}, false
+		return clock.Mono{}, false, settled
 	}
-	s.due, s.dueKnown = s.base.Add(r.waitLocked(c)), true
-	return s.due, true
+	r.lateFirstLocked(now, synced)
+	due = s.base.Add(r.waitLocked(c))
+	if now.Before(due) || !s.dueKnown {
+		s.due, s.dueKnown = due, true // once it has come, the status shows the next try (hold)
+	}
+	return due, true, settled
 }
 
 // waitLocked is the wait from the base to the due time: the first wait of a start, else the
@@ -163,7 +224,7 @@ func (r *Runner) waitLocked(c sched.Config) time.Duration {
 		if r.o.FirstDelay > 0 {
 			return r.o.FirstDelay
 		}
-		return sched.FirstWait(c.Interval, s.first) + sched.Jitter(s.boot, 0, c.Interval, c.JitterPct)
+		return s.firstFrom + sched.FirstWait(c.Interval, s.first) + sched.Jitter(s.boot, 0, c.Interval, c.JitterPct)
 	}
 	return c.Interval + sched.Jitter(s.boot, s.n, c.Interval, c.JitterPct)
 }
@@ -179,16 +240,17 @@ func (r *Runner) rebase(at clock.Mono) {
 	}
 }
 
-// hold books a due start that was held back (brief M-04b R5, R6, R9, R16): its counter, the
-// status's last outcome, one log line when the reason changes, and for the line's holds and
-// busy a skipped row, at most one per reason in capNoteEvery. It is never a result: the last
-// result of the status stays.
-func (r *Runner) hold(h sched.Hold, now clock.Mono) {
+// hold books a due start that was held back (brief M-04b R5, R6, R9, R16), before its job or by
+// a job that reached no engine: its counter, the status's last outcome, the next try (in retry),
+// one log line when the reason changes, and for the line's holds and busy a skipped row, at
+// most one per reason in capNoteEvery. It is never a result: the last result of the status stays.
+func (r *Runner) hold(h sched.Hold, now clock.Mono, retry time.Duration) {
 	i := holdIndex(h)
 	r.mu.Lock()
 	s := &r.sched
 	s.skips[i]++
 	s.last, s.lastReason, s.lastAt = schedHeld, string(h), now
+	s.due, s.dueKnown = r.o.Clock.Mono().Add(retry), true
 	changed := s.held != h
 	s.held = h
 	row := h.Row() && (s.noted[i].IsZero() || now.Sub(s.noted[i]) >= capNoteEvery)
@@ -213,44 +275,72 @@ func (r *Runner) heldRow(h sched.Hold) {
 	r.append(row, nil, runnerRaw(j, nil, false))
 }
 
-// scheduled runs one scheduled job on the schedule's goroutine. It reports false when the lock
-// was taken by a person's job since the evaluation (the start is then held as busy).
-func (r *Runner) scheduled(c sched.Config, now clock.Mono) bool {
+// What became of a due start that was not held before its job.
+const (
+	jobRan  = iota // the job reached an engine: the interval's run
+	jobHeld        // the job reached no engine: a hold, tried again
+	jobBusy        // a person's job took the lock since the evaluation
+)
+
+// scheduled runs one scheduled job on the schedule's goroutine, with the settings the evaluation
+// read.
+func (r *Runner) scheduled(c sched.Config, conf *speedconf.Settings, now clock.Mono) int {
 	r.mu.Lock()
 	if r.closed {
 		r.mu.Unlock()
-		return true
+		return jobRan
 	}
 	j := r.newJobLocked(budget.OriginScheduled)
 	if !r.lock.tryAcquire(j.id) {
 		r.dropJobLocked(j)
 		r.mu.Unlock()
-		return false
+		return jobBusy
 	}
 	s := &r.sched
-	s.base, s.runs, s.held, s.dueKnown = now, s.runs+1, sched.HoldNone, false
-	s.n++
-	s.state, s.lastRunTS = sched.StateRunning, 0
-	if s.synced { // a wall time is kept only from a clock that is set
-		s.lastRunTS = r.o.Clock.Wall().UnixMilli()
+	s.state, s.dueKnown = sched.StateRunning, false
+	var startTS int64
+	if s.synced { // a wall time is kept only from a clock that is set at that moment
+		startTS = r.o.Clock.Wall().UnixMilli()
 	}
 	r.mu.Unlock()
 	func() {
 		defer r.lock.release(j.id)
 		defer r.recoverJob(j)
-		r.execute(j)
+		r.execute(j, conf)
 	}()
-	r.ran(j, c)
-	return true
+	if j.engines == 0 {
+		r.heldJob(j, c)
+		return jobHeld
+	}
+	r.ran(j, c, now, startTS)
+	return jobRan
 }
 
-// ran books a finished scheduled job: its outcome, and a base moved on by whole intervals when
-// the job ran past its next due time (a start that came due while the job ran is dropped).
-func (r *Runner) ran(j *job, c sched.Config) {
+// heldJob books a scheduled job that reached no engine (round 2, F3): it is a hold with the
+// reason of its last row, not the interval's run: the base stays, and it is tried again.
+func (r *Runner) heldJob(j *job, c sched.Config) {
+	reason := ""
+	r.mu.Lock()
+	r.sched.state = sched.StateWaiting
+	if n := len(j.rows); n > 0 {
+		reason = j.rows[n-1].ReasonCode
+	}
+	r.mu.Unlock()
+	r.hold(sched.HoldOf(reason), r.o.Clock.Mono(), sched.Retry(c.Interval))
+}
+
+// ran books a scheduled job that reached an engine: the interval's run. Its start is the base;
+// when the job ran past its next due time the base moves on by whole intervals (a start that
+// came due while the job ran is dropped).
+func (r *Runner) ran(j *job, c sched.Config, start clock.Mono, startTS int64) {
 	now := r.o.Clock.Mono()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := &r.sched
+	if start.After(s.base) {
+		s.base = start
+	}
+	s.n, s.runs, s.held, s.lastRunTS = s.n+1, s.runs+1, sched.HoldNone, startTS
 	s.state, s.last, s.lastReason, s.lastAt = sched.StateWaiting, j.outcome, "", now
 	if n := len(j.rows); n > 0 {
 		s.lastReason = j.rows[n-1].ReasonCode
@@ -268,9 +358,14 @@ func (r *Runner) ran(j *job, c sched.Config) {
 // by the job's context ends the job (M-04 3.1 point 4, 3.11). A scheduled job looks at the line
 // again before each server and ends without a row for the rest when it is not up (brief M-04b
 // R5, D11).
-func (r *Runner) execute(j *job) {
+func (r *Runner) execute(j *job, read *speedconf.Settings) {
 	r.setRunning(j)
-	conf := r.o.Settings()
+	var conf speedconf.Settings
+	if read != nil {
+		conf = *read // the schedule's: the settings its evaluation read and judged
+	} else {
+		conf = r.o.Settings()
+	}
 	servers, plan := serversOf(conf.Iperf), planOf(conf.Iperf)
 	if len(servers) == 0 {
 		r.noRow(j, reasonNotConfigured, "")

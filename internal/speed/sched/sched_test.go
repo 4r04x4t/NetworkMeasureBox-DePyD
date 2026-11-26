@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -66,36 +67,117 @@ func TestConfigOf(t *testing.T) {
 	}
 }
 
+// readConf writes text as nmb.conf and reads it.
+func readConf(t *testing.T, text string) speedconf.Settings {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "nmb")
+	if err := os.Mkdir(dir, 0o755); err != nil { // #nosec G301 -- the settings folder's mode
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, speedconf.FileName), []byte(text), 0o644); err != nil { // #nosec G306 -- its mode
+		t.Fatal(err)
+	}
+	s := speedconf.Read(speedconf.Source{Folder: dir, Owner: uint32(os.Getuid())}) // #nosec G115 -- a uid
+	if s.State != speedconf.StateOK {
+		t.Fatalf("settings %s %s", s.State, s.Reason)
+	}
+	return s
+}
+
+const confOn = "[iperf]\nautomated_enabled = yes\ntarget_host = 192.0.2.10\n[speedtest]\n"
+
 // M04B-R1: the reader's file to the schedule: a mistyped window stops it; it never runs on the
 // default the reader put in its place.
 func TestConfigOfFile(t *testing.T) {
-	read := func(text string) Config {
-		dir := filepath.Join(t.TempDir(), "nmb")
-		if err := os.Mkdir(dir, 0o755); err != nil { // #nosec G301 -- the settings folder's mode
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, speedconf.FileName), []byte(text), 0o644); err != nil { // #nosec G306 -- its mode
-			t.Fatal(err)
-		}
-		s := speedconf.Read(speedconf.Source{Folder: dir, Owner: uint32(os.Getuid())}) // #nosec G115 -- a uid
-		if s.State != speedconf.StateOK {
-			t.Fatalf("settings %s %s", s.State, s.Reason)
-		}
-		return ConfigOf(s, 1)
-	}
-	const base = "[iperf]\nautomated_enabled = yes\ntarget_host = 192.0.2.10\n[speedtest]\n"
-	if c := read(base + "schedule_quiet = 23:00-06:00\nschedule_jitter_pct = 0\niperf3_interval_min = 240\n"); c.State != StateWaiting ||
-		!c.Quiet.Set || c.Quiet.Start != 1380 || c.JitterPct != 0 || c.Interval != 4*time.Hour {
+	read := func(text string) Config { return ConfigOf(readConf(t, text), 1) }
+	if c := read(confOn + "schedule_quiet = 23:00-06:00\nschedule_jitter_pct = 0\niperf3_interval_min = 240\n"); c.State != StateWaiting ||
+		!c.Quiet.Set || c.Quiet.Start != 1380 || c.JitterPct != 0 || c.Interval != 4*time.Hour || c.Issue != "" || c.Line != 0 {
 		t.Errorf("a good file: %+v", c)
 	}
-	if c := read(base + "schedule_quiet = 23-6\n"); c.State != StateRefused || c.Key != "speedtest.schedule_quiet" {
+	if c := read(confOn + "schedule_quiet = 23-6\n"); c.State != StateRefused || c.Key != "speedtest.schedule_quiet" || c.Issue != "type" || c.Line != 5 {
 		t.Errorf("a mistyped window: %+v", c)
 	}
-	if c := read(base + "iperf3_interval_min = 0.5\n"); c.State != StateRefused || c.Key != "speedtest.iperf3_interval_min" {
+	if c := read(confOn + "iperf3_interval_min = 0.5\n"); c.State != StateRefused || c.Key != "speedtest.iperf3_interval_min" {
 		t.Errorf("a mistyped interval: %+v", c)
 	}
 	if c := read("[iperf]\ntarget_host = 192.0.2.10\n"); c.State != StateOff {
 		t.Errorf("a server alone switches nothing on: %+v", c)
+	}
+}
+
+// Round 2, F1: a line the dialect drops may have been a schedule key, and a section in another
+// spelling is not read: each refuses the schedule with the reader's code and the line, instead
+// of running on defaults. The cases are those of the independent check, and their kin.
+func TestDroppedLinesRefuse(t *testing.T) {
+	long := "schedule_quiet = " + strings.Repeat("2", 70<<10)
+	for name, c := range map[string]struct {
+		text, issue, key string
+		line             int
+	}{
+		"a byte that is not UTF-8 inside the window":     {confOn + "schedule_quiet = 22:00\x9606:00\n", "encoding", "", 5},
+		"a Latin-1 word after the window":                {confOn + "schedule_quiet = 22:00-06:00 \xe9jjel\n", "encoding", "", 5},
+		"a key without its delimiter":                    {confOn + "schedule_mode manual\n", "ignored_line", "", 5},
+		"a Latin-1 no-break space after manual":          {confOn + "schedule_mode = manual\xa0\n", "encoding", "", 5},
+		"a Latin-1 no-break space after the interval":    {confOn + "iperf3_interval_min = 1440\xa0\n", "encoding", "", 5},
+		"a value over 64 KiB":                            {confOn + long + "\n", "line_too_long", "", 5},
+		"the section in another case":                    {"[iperf]\nautomated_enabled = yes\ntarget_host = 192.0.2.10\n[Speedtest]\nschedule_mode = manual\n", "section_name", "", 4},
+		"the section with spaces in the brackets":        {"[ iperf ]\nautomated_enabled = no\n" + confOn, "section_name", "", 1},
+		"the section in capitals":                        {confOn + "[DATA_CAP]\nwired_mb = 5\n", "section_name", "", 5},
+		"a dropped line in a section of another reader":  {"[network]\nwan interface eth9\n" + confOn, "ignored_line", "", 2},
+		"a bad byte in a section of another reader":      {"[web]\nname = \xff\n" + confOn, "encoding", "", 2},
+		"a header that does not close":                   {"[speedtest\nschedule_mode = manual\n" + confOn, "ignored_line", "", 1},
+		"a key before the first header":                  {"schedule_mode = manual\n" + confOn, "ignored_line", "", 1},
+		"the header indented under a key":                {"[iperf]\nautomated_enabled = yes\ntarget_host = 192.0.2.10\n  [speedtest]\nschedule_mode = manual\n", "multiline", "iperf.target_host", 3},
+		"the header indented under another reader's key": {"[iperf]\nautomated_enabled = yes\ntarget_host = 192.0.2.10\n[web]\nport = 80\n  [speedtest]\nschedule_mode = manual\n", "ignored_line", "", 6},
+		"a schedule key indented under another key":      {"[iperf]\nautomated_enabled = yes\ntarget_host = 192.0.2.10\n[speedtest]\ndaily_data_limit_mb = 5\n  schedule_mode = manual\n", "multiline", "speedtest.daily_data_limit_mb", 5},
+		"a refused key wins over a dropped line":         {confOn + "schedule_mode manual\nschedule_jitter_pct = 99\n", "range", "speedtest.schedule_jitter_pct", 6},
+	} {
+		got := ConfigOf(readConf(t, c.text), 1)
+		if got.State != StateRefused || got.Issue != c.issue || got.Key != c.key || got.Line != c.line {
+			t.Errorf("%s: %+v, want refused by %s (key %q) at line %d", name, got, c.issue, c.key, c.line)
+		}
+	}
+	// what does not refuse: text after a header's bracket, a key the reader does not know, a
+	// comment, a blank line, a section of another reader, a continued value there
+	fine := "# a comment\n\n[web]\nport = 80\ntitle = a\n  b\n" + confOn + "; another\nfuture_key = 1\n[data_cap] ; the caps\nperiod = day\n"
+	if got := ConfigOf(readConf(t, fine), 1); got.State != StateWaiting {
+		t.Errorf("a file with nothing dropped: %+v", got)
+	}
+}
+
+// Round 2, F6: every issue is looked at: a duplicate or an unknown key before a refused one does
+// not hide it.
+func TestRefusedKeyAfterOtherIssues(t *testing.T) {
+	s := on()
+	s.Issues = []speedconf.Issue{{Section: "speedtest", Key: "schedule_quiet", Line: 3, Code: "duplicate_key"},
+		{Section: "speedtest", Key: "bogus", Line: 4, Code: "unknown_key"}, {Section: "iperf", Key: "duration", Line: 5, Code: "range"},
+		{Section: "speedtest", Key: "schedule_quiet", Line: 9, Code: "type"}}
+	if c := ConfigOf(s, 1); c.State != StateRefused || c.Key != "speedtest.schedule_quiet" || c.Issue != "type" || c.Line != 9 {
+		t.Errorf("%+v", c)
+	}
+	s.Issues = s.Issues[:3]
+	if c := ConfigOf(s, 1); c.State != StateWaiting {
+		t.Errorf("issues that refuse nothing: %+v", c)
+	}
+	s.Lost = &speedconf.Issue{Section: "web", Line: 2, Code: "encoding"}
+	if c := ConfigOf(s, 1); c.State != StateRefused || c.Key != "" || c.Issue != "encoding" || c.Line != 2 {
+		t.Errorf("a dropped line: %+v", c)
+	}
+}
+
+func TestHoldOf(t *testing.T) {
+	for in, want := range map[string]Hold{"line_down": HoldLineDown, "cap_reached": HoldCapReached, "metered_undecided": HoldMetered,
+		"dns_failed": HoldOther, "": HoldOther, "cycle_time": HoldOther} {
+		if got := HoldOf(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+	seen := map[Hold]bool{}
+	for _, h := range Holds() {
+		if seen[h] || h == HoldNone || HoldOf(string(h)) != h {
+			t.Errorf("hold %q", h)
+		}
+		seen[h] = true
 	}
 }
 
@@ -253,7 +335,8 @@ func TestHoldVectors(t *testing.T) {
 		}
 		seen[got] = true
 	}
-	for _, h := range Holds() {
+	holds := Holds()
+	for _, h := range holds[:6] { // the holds Judge gives; the others are a job's reasons
 		if !seen[h] {
 			t.Errorf("no vector answers %s", h)
 		}

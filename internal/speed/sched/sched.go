@@ -29,7 +29,8 @@ const ReasonConfigInvalid = "config_invalid"
 // Hold is why a due start does not happen now (a reason code; "" is no hold).
 type Hold string
 
-// The holds, in the order they are judged.
+// The holds. The first six are judged before a job is made, in this order; the others are why
+// a job that was made reached no engine (the admission's and the runner's reasons; round 2, F3).
 const (
 	HoldNone        Hold = ""
 	HoldClockUnsync Hold = "clock_unsynced"
@@ -38,6 +39,15 @@ const (
 	HoldLineLosing  Hold = "line_losing"
 	HoldLineUnknown Hold = "line_unknown"
 	HoldBusy        Hold = "busy"
+	HoldMetered     Hold = "metered_undecided"
+	HoldCountFailed Hold = "data_count_failed"
+	HoldCapReached  Hold = "cap_reached"
+	HoldDailyLimit  Hold = "daily_limit_reached"
+	HoldDataBudget  Hold = "data_budget_reached"
+	HoldLinkMissing Hold = "link_missing"
+	// HoldOther is every other reason of a job without an engine run (a name that is not
+	// resolved, the cycle bound, a stop).
+	HoldOther Hold = "other"
 )
 
 // The line states of the outage engine that are told apart (internal/probe/outage: LineUp,
@@ -65,11 +75,22 @@ const Recheck = 5 * time.Minute
 const FreshBoot = 10 * time.Minute
 
 // NHolds is how many holds there are.
-const NHolds = 6
+const NHolds = 13
 
 // Holds lists every hold: the order of the skip counters.
 func Holds() [NHolds]Hold {
-	return [NHolds]Hold{HoldClockUnsync, HoldQuietWindow, HoldLineDown, HoldLineLosing, HoldLineUnknown, HoldBusy}
+	return [NHolds]Hold{HoldClockUnsync, HoldQuietWindow, HoldLineDown, HoldLineLosing, HoldLineUnknown, HoldBusy,
+		HoldMetered, HoldCountFailed, HoldCapReached, HoldDailyLimit, HoldDataBudget, HoldLinkMissing, HoldOther}
+}
+
+// HoldOf is the hold of a reason code: itself when it is one of Holds, else HoldOther.
+func HoldOf(reason string) Hold {
+	for _, h := range Holds() {
+		if string(h) == reason {
+			return h
+		}
+	}
+	return HoldOther
 }
 
 // Row reports whether a hold is recorded as a skipped row (at most hourly, the caller's): the
@@ -78,14 +99,16 @@ func (h Hold) Row() bool {
 	return h == HoldLineDown || h == HoldLineLosing || h == HoldLineUnknown || h == HoldBusy
 }
 
-// Config is the schedule as the settings give it.
+// Config is the schedule as the settings give it. It is comparable.
 type Config struct {
 	State string // StateOff, StateManual, StateNotConfigured, StateRefused or StateWaiting
-	// Key is the refused key ("section.key") of StateRefused.
-	Key       string
-	Interval  time.Duration
-	JitterPct int
-	Quiet     speedconf.Window
+	// Of StateRefused: Key is the refused key ("section.key"; "" for a line the reader dropped),
+	// Issue the reader's code, Line the line of the file (0: not known).
+	Key, Issue string
+	Line       int
+	Interval   time.Duration
+	JitterPct  int
+	Quiet      speedconf.Window
 }
 
 // scheduleKeys are the keys whose refused value stops the schedule (brief M-04b R1).
@@ -105,13 +128,20 @@ func refusing(code string) bool {
 }
 
 // ConfigOf reads the schedule from the settings; servers is how many servers a job would have.
-// A refused value of a schedule key refuses the schedule whatever the other keys say: the
-// reader put the default in the value's place, and a default the owner did not write is not run.
+// The schedule is refused, whatever the keys say, by a refused value of a schedule key (the
+// reader put the default in its place, and a default the owner did not write is not run), by a
+// value of any key of the reader's sections that went on over more lines (the lines it took may
+// have been keys), and by a line anywhere in the file that the reader dropped or a header of one
+// of its sections in another spelling (Settings.Lost: what stood there may have been a schedule
+// key; round 2, F1).
 func ConfigOf(s speedconf.Settings, servers int) Config {
 	c := Config{Interval: IntervalOf(s.Speedtest.Iperf3IntervalMin), Quiet: s.Speedtest.ScheduleQuiet,
 		JitterPct: int(min(max(s.Speedtest.ScheduleJitterPct, 0), maxJitterPct))}
-	if key, bad := refusedKey(s.Issues); bad {
-		c.State, c.Key = StateRefused, key
+	if is, bad := refusedBy(s); bad {
+		c.State, c.Issue, c.Line = StateRefused, is.Code, is.Line
+		if is.Key != "" {
+			c.Key = is.Section + "." + is.Key
+		}
 		return c
 	}
 	switch {
@@ -127,18 +157,32 @@ func ConfigOf(s speedconf.Settings, servers int) Config {
 	return c
 }
 
-func refusedKey(issues []speedconf.Issue) (string, bool) {
-	for _, is := range issues {
-		if !refusing(is.Code) {
-			continue
-		}
-		for _, k := range scheduleKeys() {
-			if is.Section == k[0] && is.Key == k[1] {
-				return k[0] + "." + k[1], true
-			}
+// refusedBy is the issue that refuses the schedule: a refused schedule key first (it names the
+// key the owner must correct), then a continued value, then a dropped line.
+func refusedBy(s speedconf.Settings) (speedconf.Issue, bool) {
+	for _, is := range s.Issues {
+		if refusing(is.Code) && scheduleKey(is) {
+			return is, true
 		}
 	}
-	return "", false
+	for _, is := range s.Issues {
+		if is.Code == speedconf.CodeMultiline {
+			return is, true
+		}
+	}
+	if s.Lost != nil {
+		return speedconf.Issue{Section: s.Lost.Section, Line: s.Lost.Line, Code: s.Lost.Code}, true
+	}
+	return speedconf.Issue{}, false
+}
+
+func scheduleKey(is speedconf.Issue) bool {
+	for _, k := range scheduleKeys() {
+		if is.Section == k[0] && is.Key == k[1] {
+			return true
+		}
+	}
+	return false
 }
 
 // IntervalOf is the interval of iperf3_interval_min: 0 is the main schedule's hour (brief M-04a
