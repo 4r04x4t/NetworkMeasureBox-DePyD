@@ -216,10 +216,14 @@ func (ow *outageWatch) hand(job outageJob, now clock.Mono) {
 	}
 }
 
-// flush queues the state once more, at the stop: the last proven loss of an outage that is open.
+// flush queues the state once more, at the stop: the last proven loss of an outage that is open,
+// and the row of one that has ended and was not handed over yet.
 func (ow *outageWatch) flush() {
 	ow.mu.Lock()
 	defer ow.mu.Unlock()
+	if ev, held := ow.det.Flush(); held {
+		ow.take(ev, ow.clk.Mono()) // an ended outage whose row still waited for its last losses
+	}
 	if _, open := ow.det.Open(); open {
 		ow.hand(outageJob{}, ow.clk.Mono())
 	}

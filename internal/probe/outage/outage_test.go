@@ -72,6 +72,8 @@ func TestGatewayNeverEndsOrHides(t *testing.T) {
 	b.play(rep("A", 20), rep("T", 20), rep("T", 20)) // the gateway goes on answering
 	b.want("O")
 	b.play("A", "T", "A") // sent at 40.0 s
+	b.want("O")           // the row waits for the requests sent before the end (M-02a-fix1)
+	b.idle(echoTimeout)
 	b.want("OC")
 	row := b.events[1].ev.Row
 	if rel(row.StartTS) != 0 || row.DurationMs != 40_000 || row.EndTS != row.StartTS+40_000 || row.DurationSrc != SrcMono ||

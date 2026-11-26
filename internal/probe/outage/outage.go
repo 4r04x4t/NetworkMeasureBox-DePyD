@@ -15,7 +15,9 @@
 // The results come in the order their outcomes are known, not in send order: a timeout is
 // known Timeout after its send, an answer or a refused send at once (brief D2). So a loss sent
 // before the target's latest answered request joins no run, an answer sent before a run began
-// does not end it, and an answer sent inside a run ends all of it.
+// does not end it, and an answer sent inside a run ends all of it. A loss that becomes known
+// after the answer that followed it still belongs to the run before that answer: to its
+// episode, and to the row of the outage that run made (late.go).
 package outage
 
 import (
@@ -126,13 +128,13 @@ type target struct {
 	role     Role
 	deciding bool
 	s        run
-	// ans is the send time of the latest-sent answered request; epAns the answer that ended
-	// the last counted episode.
-	ans, epAns       clock.Mono
-	hasAns, hasEpAns bool
-	lastTx           clock.Mono
-	seen             bool
-	confirmed        bool // lost once since a restart (the resume rule)
+	// ans is the send time of the latest-sent answered request; ep the last counted episode.
+	ans       clock.Mono
+	hasAns    bool
+	ep        episode
+	lastTx    clock.Mono
+	seen      bool
+	confirmed bool // lost once since a restart (the resume rule)
 	// pending is the send time of the target's oldest request in flight when its latest result
 	// was fed (Config.InFlight).
 	pending clock.Mono
@@ -162,6 +164,8 @@ type Detector struct {
 	epFirst, epLast clock.Mono
 	seen            clock.Mono // the latest send time of a deciding sample
 	counts          Counts
+	// held is an outage that has ended, while losses of its runs are still to come (late.go).
+	held held
 }
 
 // New makes a detector; nil for a configuration it cannot decide with.
@@ -203,6 +207,9 @@ func (d *Detector) Feed(r result.Result) (Event, bool) {
 	}
 	if stopped {
 		return ev, true // nothing opens or closes on the result that showed the gap
+	}
+	if !changed {
+		return d.release(r.TxMono)
 	}
 	return next, changed
 }
@@ -252,6 +259,7 @@ func (d *Detector) answered(t *target, r result.Result) (Event, bool) {
 		t.settle(r)
 		return Event{}, false
 	}
+	before, hadAns := t.ans, t.hasAns
 	t.ans, t.hasAns, t.blind = r.TxMono, true, false
 	inRun := t.s.n > 0 && !r.TxMono.Before(t.s.first)
 	var ev Event
@@ -263,12 +271,12 @@ func (d *Detector) answered(t *target, r result.Result) (Event, bool) {
 		case d.pending:
 			ev, closed = Event{Kind: Closed, Row: d.stopped()}, true
 		case d.resumed || !r.TxMono.Before(d.startMono):
-			ev, closed = Event{Kind: Closed, Row: d.closeAt(r)}, true
+			ev, closed = d.closeOrHold(r)
 		}
 	}
 	if inRun {
 		d.endRun(t)
-		t.epAns, t.hasEpAns = r.TxMono, true
+		t.ep = episode{has: true, run: true, from: before, bounded: hadAns, to: r.TxMono}
 	}
 	t.settle(r)
 	return ev, closed
@@ -277,15 +285,11 @@ func (d *Detector) answered(t *target, r result.Result) (Event, bool) {
 // lost: a loss extends the target's run, unless it was sent before the target's latest answer.
 func (d *Detector) lost(t *target, r result.Result) (Event, bool) {
 	if t.hasAns && r.TxMono.Before(t.ans) {
-		// known late: an episode that is over already. It is counted once, unless the answer
-		// after it ended a counted episode (then it was that episode's last loss).
-		if !t.hasEpAns || t.epAns != t.ans {
-			d.counts.TargetMicro++
-			t.epAns, t.hasEpAns = t.ans, true
-		}
+		d.lateLoss(t, r)
 		t.settle(r)
 		return Event{}, false
 	}
+	d.heldLoss(t, r, !t.hasAns || d.held.before(t.ans))
 	t.s.add(r)
 	t.blind = false
 	t.settle(r)

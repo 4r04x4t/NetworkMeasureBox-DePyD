@@ -1,0 +1,88 @@
+package routerd
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"nmb/internal/clock"
+	"nmb/internal/probe/outage"
+	"nmb/internal/probe/result"
+)
+
+// Package M-02a-fix1 (KF-0500, KF-0501; device test 7 part 3), with M-01's engine and the fake
+// clock: both targets are lost by timeout for 20.5 s, then answer. The requests of 19.5 s and
+// 20.0 s are in flight when the request of 20.5 s is answered, and time out after it. They are
+// in the outage's row, which so holds as many losses as the probe counted, and they are no
+// episode of their own: one outage is one macro episode of each target.
+func TestOutageRowHoldsTheLossesInFlight(t *testing.T) {
+	b := newOutageBed(t, lineLost, true)
+	done := b.begin()
+	start := testStart().UnixMilli()
+	b.run(20 * time.Second) // 41 rounds, the last sent at 20.0 s
+	b.event("outage_start", 1)
+	b.line.Store(lineAnswers)
+	b.run(4 * time.Second)
+	wantValues(t, "outage_end", values(t, b.event("outage_end", 1)), map[string]any{"start_ts": start, "duration_ms": 20_500,
+		"end_ts": start + 20_500, "duration_src": outage.SrcMono, "end": nil})
+	code, rows, errOut := b.outages()
+	if code != ExitOK || errOut != "" || len(rows) != 1 {
+		t.Fatalf("--outages: exit %d, %v, stderr %q", code, rows, errOut)
+	}
+	wantValues(t, "the row", rows[0], map[string]any{"id": 1, "end_ts": start + 20_500, "lost_timeout": 2 * 41, "lost_unsendable": 0})
+	if text := b.listFile(`"end_ts"`); !strings.Contains(text, `"duration_ms":20500,"duration_src":"mono","cause":"all_targets_lost","lost_timeout":82,"lost_unsendable":0`) ||
+		strings.Count(text, "\n") != 2 {
+		t.Fatalf("list file:\n%s", text)
+	}
+	b.eventually("the state file is empty again", func() bool { return len(b.state().Outages) == 0 })
+	b.run(3 * TickPeriod)
+	d := b.details(outage.LineUp)
+	wantValues(t, "details", d, map[string]any{"outage_current": nil, "probe_lost_timeout": 2 * 41,
+		"outage_last":   "2026-11-20T10:00:00Z 20500 ms all_targets_lost",
+		"outages_today": "outages 1 line_macro 1 line_micro 0 target_macro 2 target_micro 0 since 2026-11-20T10:00:00Z"})
+	b.stopOK(done)
+}
+
+// A stop of nmbd while the ended outage's row still waits for its last losses: the row is
+// written at the stop, with the losses known by then, and the state file is empty.
+func TestOutageRowHeldAtTheStop(t *testing.T) {
+	b := newOutageBed(t, lineLost, true)
+	done := b.begin()
+	b.run(20 * time.Second)
+	b.event("outage_start", 1)
+	b.line.Store(lineAnswers)
+	b.run(750 * time.Millisecond) // the request of 20.5 s is answered; those of 19.5 and 20.0 s are in flight
+	if strings.Contains(b.out.String(), "outage_end") {
+		t.Fatalf("the row was made before its last losses were known: %s", b.out.String())
+	}
+	b.stopOK(done)
+	text := b.listFile(`"end_ts"`)
+	if !strings.Contains(text, `"duration_ms":20500,"duration_src":"mono","cause":"all_targets_lost","lost_timeout":`) || strings.Count(text, "\n") != 2 ||
+		strings.Contains(text, "probe_stopped") {
+		t.Fatalf("list file:\n%s", text)
+	}
+	if s := b.state(); len(s.Outages) != 0 {
+		t.Fatalf("state after the stop: %+v", s)
+	}
+}
+
+// The same at the watch itself, with an engine that feeds nothing more at its stop: flush
+// hands the held row to the list, to the recorder and to the log.
+func TestOutageFlushHandsOverTheHeldRow(t *testing.T) {
+	w := newWatchBed(t, true)
+	inFlight := w.clk.Mono().Add(19 * time.Second)
+	w.feed(result.LostUnsendable, 40)
+	w.ow.inFlight = func(int) clock.Mono { return inFlight } // a request sent before the answer has no outcome
+	w.feed(result.Answered, 1)
+	if _, open := w.ow.det.Open(); open || w.ow.hasLast || len(w.ow.rows) != 0 {
+		t.Fatalf("before the stop: open %v, last %+v, rows %v", open, w.ow.last, w.ow.rows)
+	}
+	w.ow.flush()
+	if !w.ow.hasLast || len(w.ow.rows) != 1 || w.ow.rows[0].DurationMs != 20_000 || w.ow.rows[0].LostUnsendable != 40 || w.ow.rows[0].ID != 1 {
+		t.Fatalf("after the stop: last %+v, rows %+v", w.ow.last, w.ow.rows)
+	}
+	w.ow.writeWaiting(w.ow.jobs)
+	if text := w.listFile(`"end_ts"`); !strings.Contains(text, `"duration_ms":20000`) || len(w.state().Outages) != 0 {
+		t.Fatalf("list file:\n%s", text)
+	}
+}

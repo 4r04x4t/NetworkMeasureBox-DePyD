@@ -23,8 +23,8 @@ func (d *Detector) judge(r result.Result) (Event, bool) {
 		d.epLast = r.TxMono
 	}
 	last, ok := d.proven(start.first)
-	if !ok {
-		return Event{}, false
+	if !ok || d.held.active {
+		return Event{}, false // one outage at a time: the one before is not handed over yet
 	}
 	d.open, d.resumed, d.pending = true, false, false
 	d.startMono, d.startBoot = start.first, d.bootMs(start.first)

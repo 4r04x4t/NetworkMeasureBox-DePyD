@@ -11,7 +11,8 @@ import (
 
 // What the status record and the log show of the probe (package M-01, router addendum). The
 // details carry, after the daemon's own members: probe (ok, or the reason the IPv4 socket is
-// not open), probe_stamps (new, old, none), probe_targets, probe_minutes (minutes finished),
+// not open), probe_stamps (new, old, none), probe_targets, probe_minutes (target-minutes finished: one per
+// target and minute with a sent request),
 // probe_minute (the start of the latest finished minute, RFC 3339 UTC), one probe_<n> per
 // target (n from 1) with that target's latest minute in the words of probeLine, probe_store
 // (usb or ram), and the counters that are not 0. A value that is not known is left out.
@@ -41,7 +42,7 @@ func (dm *daemon) measureMembers() []status.Member {
 		add("probe_stamps", sk.Stamps.Code())
 	}
 	add("probe_targets", int64(len(snap.Targets)))
-	add("probe_minutes", int64(snap.Minutes)) // #nosec G115 -- a count of minutes
+	add("probe_minutes", int64(snap.Minutes)) // #nosec G115 -- a count of target-minutes
 	if latest, ok := latestMinute(snap); ok {
 		add("probe_minute", time.Unix(latest*60, 0).UTC().Format(time.RFC3339))
 	}

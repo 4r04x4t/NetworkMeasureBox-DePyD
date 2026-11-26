@@ -104,7 +104,7 @@ func (s State) Encode() []byte {
 // Entry is the open outage as the state file holds it.
 func (d *Detector) Entry() (Entry, bool) {
 	if !d.open {
-		return Entry{}, false
+		return d.held.entry, d.held.active // an ended outage stays in the file until its row is made
 	}
 	e := Entry{StartTS: d.cur.StartTS, LastTS: max(d.lastWall, d.cur.StartTS), Cause: d.cur.Cause, Clock: d.cur.Clock,
 		LostTimeout: d.cur.LostTimeout, LostUnsendable: d.cur.LostUnsendable, NotMeasured: d.cur.NotMeasured}
