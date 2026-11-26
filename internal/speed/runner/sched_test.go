@@ -181,26 +181,39 @@ func TestMeteredNeedsDecision(t *testing.T) {
 	f.links.metered = true
 	f.r.Start()
 	f.pass(time.Minute, time.Minute)
-	if rows := f.rows(); len(f.eng.calls()) != 0 || len(rows) != 1 || str(rows[0].ReasonCode) != "metered_undecided" || rows[0].Status != statusSkipped {
-		t.Fatalf("undecided: %d engine runs, rows %+v", len(f.eng.calls()), rows)
-	}
-	st := f.r.Status()
-	if st.Sched.Last != schedHeld || st.Sched.LastReason != "metered_undecided" || st.Sched.Runs != 0 ||
-		skipsOf(st, sched.HoldMetered) != 1 || st.Sched.NextIn != sched.Recheck || st.LastRunTS != 0 {
-		t.Errorf("status %+v", st)
+	meteredHold(t, f, 1)
+	if st := f.r.Status(); st.Sched.NextIn != sched.Recheck || st.LastRunTS != 0 {
+		t.Errorf("the next try: %+v", st)
 	}
 	f.pass(10*time.Minute, 5*time.Minute)
-	if st := f.r.Status(); skipsOf(st, sched.HoldMetered) != 3 || len(f.rows()) != 1 {
-		t.Errorf("two more tries: %+v, %d rows", st.Sched, len(f.rows()))
-	}
+	meteredHold(t, f, 3) // two more tries, still one row (hourly)
 	f.edit(capConf(100))
 	f.pass(5*time.Minute, 5*time.Minute)
 	calls := f.eng.calls()
-	if len(calls) != 1 || calls[0].Budget.Unlimited || !calls[0].Budget.Decided || calls[0].Budget.MaxBytes == 0 || calls[0].Budget.MaxBytes >= 100_000_000 {
-		t.Fatalf("with a cap of 100 MB: %+v", calls)
+	if len(calls) != 1 {
+		t.Fatalf("%d engine runs with a cap of 100 MB", len(calls))
+	}
+	if b := calls[0].Budget; b.Unlimited || !b.Decided || b.MaxBytes == 0 || b.MaxBytes >= 100_000_000 {
+		t.Fatalf("the budget with a cap of 100 MB: %+v", b)
 	}
 	if st := f.r.Status(); st.Sched.Runs != 1 || st.Sched.NextIn != time.Hour {
 		t.Errorf("after the run: %+v", st.Sched)
+	}
+}
+
+// meteredHold: the job was refused before its engine: held as metered_undecided n times, no
+// run, no engine call, one skipped row.
+func meteredHold(t *testing.T, f *fixture, n uint64) {
+	t.Helper()
+	st, rows := f.r.Status(), f.rows()
+	if len(f.eng.calls()) != 0 || st.Sched.Runs != 0 || skipsOf(st, sched.HoldMetered) != n {
+		t.Fatalf("%d engine runs, status %+v", len(f.eng.calls()), st.Sched)
+	}
+	if st.Sched.Last != schedHeld || st.Sched.LastReason != "metered_undecided" {
+		t.Errorf("last %+v", st.Sched)
+	}
+	if len(rows) != 1 || str(rows[0].ReasonCode) != "metered_undecided" || rows[0].Status != statusSkipped {
+		t.Errorf("rows %+v", rows)
 	}
 }
 

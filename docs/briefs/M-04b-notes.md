@@ -112,3 +112,38 @@ left. Which symbols make the growth was not taken apart. Run-time memory: the gu
 - The fault register is not edited (its entries name M-04 as the proving package; the integrator's).
 - `speedconf` reads `nmb.conf` at every evaluation (at most every 5 min, every interval when shorter): the
   reader's allocations, not the schedule's; the decision itself allocates nothing.
+
+## Round 2 (the independent check of 43d15dd: no blocker, two majors)
+
+| # | Finding | Change | Tests |
+| :--- | :--- | :--- | :--- |
+| F1 | A schedule key on a line the dialect drops ran on the default | `speedconf.Settings.Lost`: the first dropped line of the whole file (`encoding`, `line_too_long`, `ignored_line`; also a header without its end, an option before the first header, a wanted header swallowed as a continued value) or a header of `iperf`, `speedtest`, `data_cap`, `isp` in another spelling (`section_name`). `sched.ConfigOf` refuses on it, and on a continued value of any key of those sections; the status has `speed_sched_issue` and `speed_sched_line`. A person's test is not held | `sched.TestDroppedLinesRefuse` (the seven cases of the check and ten more), `TestRefusedKeyAfterOtherIssues`; `speedconf.TestLost`; `routerd.TestScheduleRefusedInTheRecord` |
+| F2 | `routerd.TestScheduleWaitsForTheLine` failed about 2 in 18 | Cause, with evidence (7 of 40 runs of the strict test failed, each with `outage_gaps` 2 to 11 and a clock that ran ahead, `uptime_s` 345 to 3435): the outage bed's wait `ticked()` moves the clock by a millisecond "while the engine's timer is armed and its round is not sent", judged by `Pending() >= 2`; the schedule's timer is a third one, so the rule fired while the probe engine had not armed its own, the engine fell rounds behind, the outage engine saw gaps, ended the outage and said `losing`, and the clock ran past a second interval (the `runs: 2` of the check). Fixed in the bed (`2 + extraTimers`); the test's interval is the hour (one job only); the three loosened assertions are exact again (one row, no `line_losing` counter, `line_down` exactly 1, no `outage_gaps`) | 40 of 40 for the two line tests in one binary; the whole package 40 times back to back (below); plant "the bed counts the schedule's timer as the engine's" |
+| F3 | A job that reached no engine counted as the run | `job.engines`; such a job is a hold by the reason of its last row (seven more counters: `metered_undecided`, `data_count_failed`, `cap_reached`, `daily_limit_reached`, `data_budget_reached`, `link_missing`, `other`), `runs` and the base stay, retry in 5 min. Cost: a cap that is reached makes a job and a `speedtest_result` log line every 5 min (the rows stay hourly) | `runner.TestJobWithoutEngineIsAHold`, `TestMeteredNeedsDecision` |
+| F4 | `next_in_s` 0 while held | the time to the next try (`speed_next_run_ts` with it) | `runner.TestLineGate`, `TestStatusMembers` |
+| F5 | 97 members against the client's 96 | `maxDetailMembers` 128, the comment corrected. The test takes the daemon's own record (four targets, an outage, a hold, a scheduled test: 66 members) and adds every skip counter, every optional member it does not show and an allowance of 10 for counters shown only when not 0: 105. It is a composed count, not one real record | `routerd.TestRecordFitsTheClient`; `TestStatusHostileAnswer` follows the bound |
+| F6 | three plants lived | tests | `runner.TestQuietWindowInTheBoxZone`, `TestNoWallTimeFromAnUnsyncedClock`, `sched.TestRefusedKeyAfterOtherIssues` |
+| F7 | R11's shortcut dead on a box without RTC | judged once more at the first evaluation with a synced clock while the boot is younger than 10 min and no job has started; the wait counts from that moment (26 lines) | `runner.TestRestartRowSeenWhenTheClockSyncsLater` |
+| F8 | `+5`; the property test; `speed_last_ts` | `+5` stays: speedconf's `parseInt` takes an optional sign for every integer key. The property test now changes interval and jitter, refuses the settings (a key, a dropped line), has two servers, changes the line during a test, and checks the first job of a start against `sched.FirstWait` of facts it works out itself. `speed_last_ts` only from a synced clock | `runner.TestScheduleProperty` (80 sequences), `TestNoWallTimeFromAnUnsyncedClock` |
+| half-written file | asked | A file cut inside a line is a dropped line (F1) or a refused or shorter value; cut at a line end it is a valid shorter file. The reader hashes the bytes (`Settings.Sum`); a test starts only when state, reason and hash are the same at two evaluations in a row, else the file is read again after 10 s; a scheduled job uses the settings its evaluation read (about 25 lines) | `speedconf.TestSumAndTruncation` (every cut of a file), `runner.TestSettingsMustReadTheSameTwice` |
+
+Not done, said plainly: `router:seccomp-drift` fails on the merged branch (below). An equivalent mutant: "the late look
+repeated" (without `firstDone` the look happens again at later evaluations, but the 5-minute evaluations and the
+10-minute bound leave no moment where it shows).
+
+### Round 2 runs (2026-11-26, PC free; int/2 `ce82b8e` merged in `f0bacea`)
+
+| Run | Head | Result |
+| :--- | :--- | :--- |
+| `go test -p 1 -count=1 ./...` | 4127cc7 | exit 0. On f0bacea exit 1: `routerd.TestStatusHostileAnswer` pinned 900 dropped members for the old bound of 96; the test follows the bound now |
+| `-race` on sched, runner, budget, speedstore, speedconf, config/schema/..., routerd, cmd/nmbd | 4127cc7 | exit 0 |
+| `go vet` amd64, arm64, arm, mips, mipsle; `-tags router` amd64 and mips | da6634b | exit 0, seven of seven |
+| mips tests under `qemu-mips-static` (sched, runner, budget, speedstore, speedconf, cmd/nmbd, routerd) | da6634b; runner and routerd again on 4127cc7 | exit 0 |
+| the two line tests of routerd, `-count=40` | c171448's tree | 40 of 40 (7 of 40 failed with the strict assertions before the bed's fix) |
+| `go test -p 1 -count=1 ./internal/routerd/`, 40 times back to back | 4127cc7 | 39 of 40. The one failure is `TestDaemonMeasures` (M-01's; its bed has no speed part; the same test is recorded as a flake in M-04a's notes). No schedule test failed |
+| `tools/router/build.sh --no-test` | da6634b | exit 1: 11 of 12 steps ok, `router:seccomp-drift` FAILED: `seccompgen linked` reports `? internal/runtime/syscall/linux.Syscall6` (its address stored in the data: a function value), the layout-dependent finding of M-01 round 2, M-04a and M-02a round 2. This package adds no system call (`router:seccomp-trace` ok). The house answer is a reviewed line in `internal/sandbox/linked_refused_linux_mips.txt`; this agent's permission system refused that edit (a reviewed exception of the sandbox), so it is left to the coordinator |
+| sizes of that build | da6634b | stripped 5,243,071 B (budget 5,570,560), xz -9e 1,281,316 B (budget 1,376,256; +2,800 B to round 1, +16,140 B to int/2n), writable LOAD 204,956 B, LOAD sum 5,212,812 B; `tools/router/build.sh` has 499 lines after the merge |
+| `tools/analyse.sh` | 4127cc7, then the test fix | exit 1 on gocyclo (`TestMeteredNeedsDecision` 20); the test split; gofmt, vet, staticcheck, gosec, gocyclo, cleancode, nosec exit 0 after it; govulncheck, hermeticcheck, shellcheck, scriptrules, gosecvet-module were ok in the run before |
+| `tools/scan.sh tree` | da6634b | exit 0 |
+| plants | f0bacea and later | 46 planted faults (26 of round 1 with their anchors renewed, 20 of round 2); 45 caught by named tests, 1 equivalent (above) |
+| guest | none | not run (the daemon's wiring changed only by status members and the bound) |
