@@ -1260,3 +1260,8 @@ Waiting: the rest of M, N, R, S, U, P.
 - Not tested on the device: the stick store and a resumed outage (no stick), `probe_stopped` ends, midnight, runs over 7 minutes, a real line (no WAN).
 - Clean-up proven: passwd/group sums, sysctl, nft counter-free hash equal, lo, mounts, all five services running, MemAvailable 7,952 kB.
 - Queue: M-02a-fix (finding 3, with vectors); RssAnon source; router build targets configurable.
+
+## 2026-11-26: M-02a-fix1 implemented (pkg/M-02a-fix1 6dbba19 from main 9cfd6e1), verifier started
+- Cause A (extra target_micro): the late-loss rule in Detector.lost held only for the first late timeout; wider than outages (every burst of 2+ timeouts ended by an answer counted as two episodes). Cause B (row short): the row was made at the first answer. Fix: episode spans (late.go); the outage closes at once but its row is held until its in-flight requests are known (at most one echo timeout, bound 3.5 s), `Flush` at stop. Behaviour change: row and `outage_end` up to 1.5 s later (D18). KF-0500, KF-0501; four new vectors. `probe_minutes` documented as target-minutes.
+- Ran (PC): touched packages, race, vet, mips in qemu user mode (before a last test-only split), analyse (govulncheck step needs dist/), scan, router build all 12 steps ok; stripped 5,111,999 B, xz 1,267,504 B. Not run: guest, real router.
+- Independent verifier started (a new agent, never the implementer).
