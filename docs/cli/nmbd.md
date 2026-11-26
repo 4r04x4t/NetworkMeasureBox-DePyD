@@ -276,7 +276,12 @@ The daemon judges every outcome of the probe as it becomes known; nothing waits 
 - **Time nobody observed is never outage time.** When the probe sent nothing to a target for more than 1.5 s
   (it stalled), that target's run ends; when that happens while an outage is open, or when no target was
   measured for more than 1.5 s, the outage ends at its last proven loss with `end: probe_stopped`. A line
-  that is still down opens a new outage once 15 s are proven again.
+  that is still down opens a new outage once 15 s are proven again. The hole is told by the times the
+  requests were sent, whatever the order in which their results come: also when the first request after it
+  is still waiting for its answer while a later one is refused or answered. So no outage and none of the 15 s
+  reach over a stall of the probe, however long it was, and every such hole is counted in `outage_gaps` (once
+  for each target). A request that was not measured ends its target's run at its own send time in the same
+  way: a timeout sent just before it and known after it does not begin the run again.
 - **Start and end.** The outage starts at the send time of the latest first loss among the targets (the moment
   from which every target was lost), not when the threshold was reached; it ends at the send time of the first
   answered request that becomes known (another target's request sent up to one echo timeout, 1.5 s, earlier
@@ -297,8 +302,10 @@ The daemon judges every outcome of the probe as it becomes known; nothing waits 
   request. For that an episode is counted when every request sent before its end has its outcome, up to one
   echo timeout (1.5 s) after it ended (so an episode that ended in the last 1.5 s before midnight can be
   counted in the next day's `outages_today`). A line episode that touches an outage (it began before the
-  outage's end and reaches its start) is that outage's one episode and is not counted beside it; one that
-  ended with an unmeasured request and no answer is counted once a target answers again.
+  outage's end and reaches its start) is that outage's one episode and is not counted beside it. A line
+  episode that ends because one target is no longer measured, while another is still lost, is counted when
+  it is clear that no outage will start inside it: when that other target's run of losses ends, or a target
+  answers; when the daemon stops, what still waits is counted.
 - **Codes, never conclusions.** `cause`: `all_targets_lost`, or `internet_lost_gateway_answers` (a local
   gateway target answered; this build pings no gateway yet, so it does not occur). The box says what it
   measured, not whose fault it is.

@@ -722,3 +722,129 @@ documents.
 
 Size (router build): stripped 5,111,999 B (unchanged; budget 5,570,560), `xz -9e` 1,271,408 B (20 B more than
 round 2; budget 1,376,256), load-writable 204,924 B.
+
+## 12. M-02a-fix2: holes by send time, the unmeasured request as an end, line episodes that wait
+
+On `int/2` 8622d4b (M-02a-fix1 merged). The recheck's tests (`repro3/vr3_*_test.go` in the session's scratch
+folder, with `repro2/vr2_gen_test.go`) were read and run on 8622d4b and here.
+
+**1. The hole (KF-0503; brief D22).** `Detector.gap` compared the result being fed with the latest result, and
+only when no older request was in flight. Two things were wrong with that. A result that comes while the first
+request after a hole is in flight was skipped (it has an older request in flight); and the timeout of that first
+request, fed later, is sent *before* the latest result, so its distance is negative. The hole was never judged.
+Now (`hole.go`): when a result is fed, the sends between the latest result so far and it are walked through the
+engine's new `InFlightAfter(target, after)` (the earliest request in flight sent after a time; every request
+sent in that span is in flight, or it would be the latest result). More than the gap bound between two
+consecutive sends is a hole. It is found at the first result of *any* request sent after it. Then, as before at
+a gap: the run ends, an open outage ends at its last proven loss (`probe_stopped`), `Gaps` is counted. New: the
+first request after the hole is the target's floor, so the timeouts of before the hole that come later (an
+interval below a third of the echo timeout) and the request in flight behind the hole are sorted rightly: a
+loss before the floor joins no run, one at or after it begins the new run, also when it is known last.
+`Config.InFlightAfter` nil: the old rule (`TestHoleWithoutTheEnginesList`). The walk reads at most 1,024
+requests for one result.
+
+The daemon passes the engine as one value for both questions (`outageWatch.flying`), so the wiring of
+`OldestInFlight` and of `InFlightAfter` cannot come apart.
+
+What a hole is not: a restart (the new detector has seen nothing; R15's state rule ends or carries on the
+outage, and a carried-on outage ends at a later hole like any other: `TestHoleAfterARestart`), and a hole of
+one target while the others are probed (the engine sends to all targets in a round or to none; with two beds'
+targets stalled apart, an outage that the other target's answer ends first is not ended at the hole).
+
+**3. The unmeasured request (KF-0504; brief D23).** The same floor: `notMeasured` raises it to its own send
+time. The timeouts sent before it and known after it join no run; they are still the last proven loss of an
+open outage, and the target stays "not measured" until a result sent after the unmeasured request (before, such
+a late timeout made it "measured" again for a moment: `TestLastProvenLossOfAnOpenOutage` sees the stretch
+without a measurement begin 0.5 s earlier). The change is one condition in `lost` and one line in
+`notMeasured`. The outage's start no longer depends on the order of a tick, and R3-3 is gone with it: 9.5 s of
+loss, an unmeasured request, 20 s of loss are a macro line episode and the outage (`LineMacro` 2, as main).
+D20's "touches" rule stays for the case that is left (below).
+
+**2. Waiting line episodes (KF-0505; brief D24).** After D23 a line episode can end before its outage opens in
+one way only: one deciding target stops being measured (the line's episode ends) while another is still lost
+(its run goes on; the outage opens without the unmeasured one and starts where that run began). So an episode
+waits only while a deciding target is in a run of the decision that began no later than the episode's last
+loss, and is counted when the last such run ends (`settleRuns`, at every end of a deciding run), at a deciding
+answer sent after it, at an outage that starts after it, and at `Flush`. 6 s of loss followed by unmeasured
+requests for good: one line macro, nothing waiting.
+
+**4. R3-2.** `TestWaitingLineEpisodesAreBounded` (ten episodes wait at once: two are counted at the bound,
+eight wait, all eleven are counted in the end) and `TestLineEpisodeWaitsForTheRunsThatReachIt` (an outage that
+starts at the episode's one loss takes it).
+
+**The differential proof.** `TestDecisionIsThatOfInt2`: 1,400 random lines of 1 to 3 targets (a gateway in a
+quarter of those with more than one target), 140 ticks each, up, down or flaky for stretches, answers at once or
+1.4 s late, in the three orders of a tick. After every tick: each event with its whole row, the line state,
+whether an outage is open; one digest per line. `testdata/decision-int2.txt` holds the digests of this same test
+file run on 8622d4b (its `decisionDigests`, written out there by a throw-away test of three lines, in a
+detached worktree of 8622d4b). 800 lines with neither hole nor unmeasured request and 200 with unmeasured requests and
+refused sends as the only losses (nothing is known late there): all 1,000 identical. 400 with unmeasured
+requests and timeouts: 238 differ; the test only requires that such a line has a timeout up to three ticks
+before an unmeasured request of the same target (the one situation D23 changes), which nearly every such line
+has, so for this class the proof is the rule itself and the vectors, not the digest.
+
+**The oracle with holes.** `TestHolesAgainstTheSends`: every script of one target over answers, refused sends,
+timeouts and ticks with no request (7 ticks: 16,384; 9 ticks without timeouts: 19,683) in the three orders,
+threshold 1 s. The oracle reads the script (the list of sends) alone: its stretches of losses between answers
+and holes, and its holes. Every row must be a stretch's (start at its first loss; ended by its answer, or
+`probe_stopped` inside it and at least the threshold long), so none reaches over a hole; `Gaps` must be the
+holes; and a stretch of refused sends only (known at once, so the order of outcomes cannot matter), three or
+more over the threshold, must have its row, to its last loss when a hole ends it. `TestRandomLinesWithHoles`:
+400 lines of two targets with stalls of the probe, no row holds a hole, the gaps are the holes.
+With the old rule put back (`Config.InFlightAfter` ignored) both fail, with `TestHoleBehindARequestInFlight`
+and `TestOutageAfterAHole`.
+
+**The verifier's tests here.** `TestVR3FalseOutageOverAHole`, `TestVR3HoleInsideLoss`: no outage over a hole,
+one gap each (two with two targets), the open outage ends `probe_stopped` after 19.5 s.
+`TestVR3WaitingLineEpisodes`: nothing waits in any case, the 6 s case is one line macro, the 9.5 s cases have
+`LineMacro` 2. `TestVR3RowHoldsMore`: 0 of 1,475 rows hold more than what was sent inside them plus the
+unbroken send-order stretch before the start, 0 fewer than what was sent inside. `TestVR2Oracle`: target
+episodes 0 wrong of 4,000; answered rows 16 of 1,490 differ from its `vrow` (202 before): the ones looked at
+hold one or two refused sends fewer than the send-order stretch before the start, in lines with answers up to
+1.4 s late. Why the decision's run begins later there was not looked into (it is not a hole and not an
+unmeasured request);
+line episodes 1 of 4,000 (the last proven loss of a `probe_stopped` outage, section 11); `probe_stopped` rows 8
+of 39.
+
+**Changed expectations of older tests.** `TestGapNeedsNothingInFlight` is `TestGapIsBetweenSends` (requests in
+flight that bridge the distance: no hole; a hole behind one request in flight: a hole, which the old test
+called none). `TestNotMeasuredInsideAnOutage`: the outage starts after the unmeasured request, the loss before
+it is an episode. `TestLastProvenLossOfAnOpenOutage`: 5 unmeasured requests in the row for 6 (above). Vector
+`not-measured-inside-the-run` (start 2000 to 3500 ms; its history says so). `TestLineEpisodeEndedByAnUnmeasuredRequest`
+is replaced by the four tests of D24.
+
+**Planted faults.** In `hole.go` (the old rule always, no floor at a hole, no floor at an unmeasured request,
+a loss before the floor not booked on the open outage, the bound as "at least", no end of the run, no count),
+in `line.go` (no look at the runs, any run, a gateway's run, no settling at a run's end, no flush, the start
+itself not dropped, the oldest dropped at the bound): each fails a test. The walk without its bound hangs the
+bound's test. Two conditions that nothing could tell from their absence were removed (a result sent before the
+latest one is not walked: the loop does nothing then; a request "in flight" that is not after the walk's
+position: the bound covers it).
+
+**Open.** The daemon test with M-01's engine (`routerd.TestOutageEndsAtAStallOfTheProbe`: a stall of 60 s, the
+wake-up round times out, two rounds refused, answers) passes with the old rule too: in that bed the outage is
+ended at the stall either way, later. It shows the whole path once; what tells the rules apart is
+`routerd.TestOutageWatchAsksForTheRequestsInFlight` and the detector's tests. Not in this package: back-to-back
+outages (N4), `probe_stopped` row counts, the 16 rows above.
+
+### 12.1 Runs of M-02a-fix2
+
+PC with 4 threads, a full gate of int/2 and another agent beside: `GOMAXPROCS=2`, `go test -p 1`, `nice`; fake
+clocks only. Run on the code commit da8b4e9; the commit after it holds documents only.
+
+| What | Result |
+| :--- | :--- |
+| `go test -p 1 -count=1 ./internal/probe/... ./internal/routerd/ ./cmd/nmbd/ ./tools/speccheck/...` (amd64) | exit 0 |
+| the same with `-race`, `./internal/probe/... ./internal/routerd/` | exit 0 |
+| `go vet ./...` amd64 and mips, `go vet -tags router ./...` amd64 and mips | exit 0, four times |
+| mips: `go test -p 1 -count=1 -tags router -exec qemu-mips-static ./internal/probe/... ./internal/routerd/ ./cmd/nmbd/` | exit 0 (`outage` 220 s: the enumerations; `routerd` 192 s) |
+| `tools/analyse.sh` | 11 of 12 steps ok; `govulncheck` finds nothing in the source and stops at "no binaries in dist/" (this worktree had none yet: the analysers ran before the router build, and `tools/build-matrix.sh` was not run) |
+| `tools/scan.sh tree`, `specfmt -check` | exit 0 |
+| `speccheck` | 1 finding, `modules_missing`, as on int/2 |
+| `tools/router/build.sh --no-test` | exit 0, 12 steps ok, `router:seccomp-drift` among them |
+| `go test -fuzz FuzzDetector -fuzztime 40s` | no failure |
+| `routerd.TestOutageEndsAtAStallOfTheProbe` 10 times | exit 0 |
+| guest, real router | not run (no access in this package) |
+
+Size (router build), against int/2 8622d4b built the same way: stripped 5,243,071 B (the same; budget
+5,570,560), `xz -9e` 1,290,228 B (140 B more; budget 1,376,256), load-writable 204,960 B (the same).
