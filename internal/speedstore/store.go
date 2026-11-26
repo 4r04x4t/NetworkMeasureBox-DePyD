@@ -61,6 +61,8 @@ type Store struct {
 	// monotonic time since memMono (round 3: never a wall time from before the sync).
 	memSince time.Time
 	memMono  clock.Mono
+	// lastRun is the ts of the newest row that is not skipped (lastrun.go); 0: none known.
+	lastRun int64
 	// last is Snapshot's last answer, read without s.mu (DIAG-1 round 2).
 	last atomic.Pointer[snapshot]
 }
@@ -105,6 +107,7 @@ func (s *Store) Append(row Row) (int64, error) {
 	}
 	s.nextID++
 	s.mem.add(row, len(line))
+	s.noteRun(row)
 	if s.usb != nil && s.stickHere() {
 		if s.usb.add(row.ID, line) != nil {
 			s.detach(true)

@@ -30,7 +30,7 @@ func TestMissingGivesDefaults(t *testing.T) {
 	if !reflect.DeepEqual(s.Iperf, want) {
 		t.Errorf("iperf %+v", s.Iperf)
 	}
-	if s.Speedtest != (Speedtest{Iperf3IntervalMin: 60, OoklaIntervalMin: 60}) {
+	if s.Speedtest != (Speedtest{Iperf3IntervalMin: 60, OoklaIntervalMin: 60, ScheduleMode: schema.SpeedtestScheduleModeScheduled, ScheduleJitterPct: 10}) {
 		t.Errorf("speedtest %+v", s.Speedtest)
 	}
 	dc := s.DataCap
@@ -68,7 +68,9 @@ cloudflare_interval_min = 0
 fastcom_interval_min = 30
 rtr_interval_min = 15
 daily_data_limit_mb = 512.5
-schedule_mode = manual
+schedule_mode = Manual
+schedule_quiet = 23:30-06:15
+schedule_jitter_pct = 25
 
 [data_cap]
 period = day
@@ -96,7 +98,8 @@ func TestReadsEveryKey(t *testing.T) {
 	if !reflect.DeepEqual(s.Iperf, want) {
 		t.Errorf("iperf %+v", s.Iperf)
 	}
-	if s.Speedtest != (Speedtest{Iperf3IntervalMin: 120, OoklaIntervalMin: 90, FastcomIntervalMin: 30, RTRIntervalMin: 15, DailyDataLimitMB: 512.5}) {
+	if s.Speedtest != (Speedtest{Iperf3IntervalMin: 120, OoklaIntervalMin: 90, FastcomIntervalMin: 30, RTRIntervalMin: 15, DailyDataLimitMB: 512.5,
+		ScheduleMode: schema.SpeedtestScheduleModeManual, ScheduleQuiet: Window{Set: true, Start: 23*60 + 30, End: 6*60 + 15}, ScheduleJitterPct: 25}) {
 		t.Errorf("speedtest %+v", s.Speedtest)
 	}
 	dc := s.DataCap

@@ -1,0 +1,436 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "speed",
+  "desc": "sched.Judge: what holds a due scheduled speed test back (hold \"\" lets it start), and whether the hold is recorded as a skipped row (brief M-04b R5, R6, R9, R16)",
+  "format": 1,
+  "op": "schedule_hold",
+  "vectors": [
+    {
+      "desc": "a person's test runs or waits: the schedule skips, it never waits in the queue",
+      "expect": {
+        "output": {
+          "hold": "busy",
+          "row": true
+        }
+      },
+      "id": "speed.schedule_hold.busy",
+      "input": {
+        "busy": true,
+        "line": "up",
+        "minute": 0,
+        "quiet": "",
+        "synced": true
+      },
+      "kf": ["KF-0175"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the line is judged before the lock",
+      "expect": {
+        "output": {
+          "hold": "line_down",
+          "row": true
+        }
+      },
+      "id": "speed.schedule_hold.down-and-busy",
+      "input": {
+        "busy": true,
+        "line": "down",
+        "minute": 0,
+        "quiet": "",
+        "synced": true
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "no scheduled test while the line is down; a skip, never a failed test",
+      "expect": {
+        "output": {
+          "hold": "line_down",
+          "row": true
+        }
+      },
+      "id": "speed.schedule_hold.line-down",
+      "input": {
+        "busy": false,
+        "line": "down",
+        "minute": 0,
+        "quiet": "",
+        "synced": true
+      },
+      "kf": ["KF-0159"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "every deciding target is inside a run of losses: not now",
+      "expect": {
+        "output": {
+          "hold": "line_losing",
+          "row": true
+        }
+      },
+      "id": "speed.schedule_hold.line-losing",
+      "input": {
+        "busy": false,
+        "line": "losing",
+        "minute": 0,
+        "quiet": "",
+        "synced": true
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "no outage engine at all: fail closed",
+      "expect": {
+        "output": {
+          "hold": "line_unknown",
+          "row": true
+        }
+      },
+      "id": "speed.schedule_hold.line-no-engine",
+      "input": {
+        "busy": false,
+        "line": "",
+        "minute": 0,
+        "quiet": "",
+        "synced": true
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a text that is no line state is not up",
+      "expect": {
+        "output": {
+          "hold": "line_unknown",
+          "row": true
+        }
+      },
+      "id": "speed.schedule_hold.line-other-text",
+      "input": {
+        "busy": false,
+        "line": "UP",
+        "minute": 0,
+        "quiet": "",
+        "synced": true
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "no recent sample of the probe: not up, so no test",
+      "expect": {
+        "output": {
+          "hold": "line_unknown",
+          "row": true
+        }
+      },
+      "id": "speed.schedule_hold.line-unknown",
+      "input": {
+        "busy": false,
+        "line": "unknown",
+        "minute": 0,
+        "quiet": "",
+        "synced": true
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "without a window the wall clock is not needed: the interval alone decides",
+      "expect": {
+        "output": {
+          "hold": "",
+          "row": false
+        }
+      },
+      "id": "speed.schedule_hold.no-window-unsynced",
+      "input": {
+        "busy": false,
+        "line": "up",
+        "minute": 180,
+        "quiet": "",
+        "synced": false
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the window is judged first: a state, not an event, so no row",
+      "expect": {
+        "output": {
+          "hold": "quiet_window",
+          "row": false
+        }
+      },
+      "id": "speed.schedule_hold.quiet-and-down",
+      "input": {
+        "busy": false,
+        "line": "down",
+        "minute": 0,
+        "quiet": "23:00-06:00",
+        "synced": true
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a minute before the start",
+      "expect": {
+        "output": {
+          "hold": "",
+          "row": false
+        }
+      },
+      "id": "speed.schedule_hold.quiet-before-start",
+      "input": {
+        "busy": false,
+        "line": "up",
+        "minute": 1379,
+        "quiet": "23:00-06:00",
+        "synced": true
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a window inside one day",
+      "expect": {
+        "output": {
+          "hold": "quiet_window",
+          "row": false
+        }
+      },
+      "id": "speed.schedule_hold.quiet-day-window",
+      "input": {
+        "busy": false,
+        "line": "up",
+        "minute": 809,
+        "quiet": "12:00-13:30",
+        "synced": true
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "outside it",
+      "expect": {
+        "output": {
+          "hold": "",
+          "row": false
+        }
+      },
+      "id": "speed.schedule_hold.quiet-day-window-outside",
+      "input": {
+        "busy": false,
+        "line": "up",
+        "minute": 810,
+        "quiet": "12:00-13:30",
+        "synced": true
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the end is not part of the window",
+      "expect": {
+        "output": {
+          "hold": "",
+          "row": false
+        }
+      },
+      "id": "speed.schedule_hold.quiet-end-is-outside",
+      "input": {
+        "busy": false,
+        "line": "up",
+        "minute": 360,
+        "quiet": "23:00-06:00",
+        "synced": true
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "inside the window",
+      "expect": {
+        "output": {
+          "hold": "quiet_window",
+          "row": false
+        }
+      },
+      "id": "speed.schedule_hold.quiet-inside",
+      "input": {
+        "busy": false,
+        "line": "up",
+        "minute": 1380,
+        "quiet": "23:00-06:00",
+        "synced": true
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a window that passes midnight",
+      "expect": {
+        "output": {
+          "hold": "quiet_window",
+          "row": false
+        }
+      },
+      "id": "speed.schedule_hold.quiet-inside-after-midnight",
+      "input": {
+        "busy": false,
+        "line": "up",
+        "minute": 359,
+        "quiet": "23:00-06:00",
+        "synced": true
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a window cannot be judged with a clock that is not synced: no test, whatever the minute says",
+      "expect": {
+        "output": {
+          "hold": "clock_unsynced",
+          "row": false
+        }
+      },
+      "id": "speed.schedule_hold.quiet-unsynced",
+      "input": {
+        "busy": false,
+        "line": "up",
+        "minute": 720,
+        "quiet": "23:00-06:00",
+        "synced": false
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the line is up and nothing runs: the test starts",
+      "expect": {
+        "output": {
+          "hold": "",
+          "row": false
+        }
+      },
+      "id": "speed.schedule_hold.up-free",
+      "input": {
+        "busy": false,
+        "line": "up",
+        "minute": 0,
+        "quiet": "",
+        "synced": true
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    }
+  ]
+}

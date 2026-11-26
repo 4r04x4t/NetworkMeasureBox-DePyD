@@ -185,7 +185,41 @@ type fixture struct {
 	store *testStore
 	mu    sync.Mutex
 	conf  speedconf.Settings
-	r     *Runner
+	line  string // the line state the runner is told ("up" at first)
+	sync  bool   // the clock's sync state the runner is told (true at first)
+	limit <-chan struct{}
+	// lineSeq, when set, is what the next askings of the line state are answered with.
+	lineSeq []string
+	r       *Runner
+}
+
+func (f *fixture) lineState() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.lineSeq) > 0 { // the answers in turn, then f.line
+		s := f.lineSeq[0]
+		f.lineSeq = f.lineSeq[1:]
+		return s
+	}
+	return f.line
+}
+
+func (f *fixture) setLine(s string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.line = s
+}
+
+func (f *fixture) synced() (bool, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.sync, true
+}
+
+func (f *fixture) setSync(v bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sync = v
 }
 
 // defaults are speedconf's defaults (no file) with one server and a 3 s download.
@@ -195,20 +229,29 @@ func defaults(t *testing.T) speedconf.Settings {
 	c.Iperf.TargetHost = testServer
 	c.Iperf.Duration = 3
 	c.Iperf.AutoDirection = schema.IperfAutoDirectionBoth
+	c.Iperf.AutomatedEnabled = true // the schedule is off by default (brief M-04b D1)
+	c.Speedtest.ScheduleJitterPct = 0
 	return c
 }
 
-func newFixture(t *testing.T) *fixture {
+func newFixture(t *testing.T) *fixture { return newFixtureWith(t, time.Minute, nil) }
+
+// newFixtureWith: first replaces the first wait (0: the rule of brief M-04b R11); clk nil: a
+// clock at testStart.
+func newFixtureWith(t *testing.T, first time.Duration, clk *tclock.FakeClock) *fixture {
 	t.Helper()
-	clk := tclock.New(testStart(), time.UTC)
+	if clk == nil {
+		clk = tclock.New(testStart(), time.UTC)
+	}
 	st, err := speedstore.Open(speedstore.Options{Clock: clk})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{t: t, clk: clk, eng: &fakeEngine{}, links: &fakeLinks{step: 100}, store: &testStore{Store: st}, conf: defaults(t)}
+	f := &fixture{t: t, clk: clk, eng: &fakeEngine{}, links: &fakeLinks{step: 100}, store: &testStore{Store: st}, conf: defaults(t),
+		line: "up", sync: true}
 	r, err := New(Options{Clock: clk, Engine: f.eng, EngineVersion: "m09a.1", Store: f.store, Settings: f.settings,
 		Links: f.links, Dial: func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no dial") },
-		FirstDelay: time.Minute})
+		Line: f.lineState, Synced: f.synced, FirstDelay: first})
 	if err != nil {
 		t.Fatal(err)
 	}

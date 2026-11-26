@@ -142,6 +142,10 @@ type usageRun struct {
 // the bytes and stores the row. It reports whether the job's context ended the run.
 func (r *Runner) runEngine(j *job, t target, plan speed.Plan, v budget.Verdict) bool {
 	ts, m0 := r.o.Clock.Wall().UnixMilli(), r.o.Clock.Mono()
+	j.engines++
+	if j.origin == budget.OriginPerson {
+		r.rebase(m0) // the engine's interval counts from any run of it (brief M-04b R12)
+	}
 	ctx, cancel := r.o.Clock.WithTimeout(j.ctx, deadlineOf(plan))
 	defer cancel()
 	stop := r.sample(t.link)

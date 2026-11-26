@@ -463,4 +463,8 @@ func TestIdentityAndRunWiring(t *testing.T) {
 	if rd.Engine == nil || rd.Engine.Code() != "iperf3" || rd.Dial == nil || rd.Links == nil || rd.Resolve != nil {
 		t.Errorf("run deps %+v", rd)
 	}
+	// brief M-04b D8: the shipped profile has no shortened first wait (the tests' seam only)
+	if rd.FirstDelay != 0 {
+		t.Errorf("the router profile sets a first delay of %v", rd.FirstDelay)
+	}
 }

@@ -1,6 +1,6 @@
 // Package runner is the router's speed-test runner (package M-04a, brief M-04a; a subset of M-04
 // 3.1, 3.3-3.6, 3.10, 3.11, 3.13): one speed engine run against the configured servers on a
-// fixed interval and when a person asks, one job at a time under the measurement lock, each run
+// schedule (schedule.go, package M-04b) and when a person asks, one job at a time under the measurement lock, each run
 // admitted against the data caps first (internal/speed/budget), counted after it through the
 // store's usage counters on the link it used, and stored as one row of the result store. Cancel
 // is the context's. Nothing here schedules by cron, gates on traffic, records the setup, grades
@@ -26,6 +26,8 @@ type Store interface {
 	Append(row speedstore.Row) (int64, error)
 	AddUsage(link string, bytes int64) error
 	UsageView() (speedstore.Usage, speedstore.UsageTrust)
+	// LastRun is the time of the newest row that is not skipped (brief M-04b R11).
+	LastRun() (ts int64, ok bool)
 }
 
 // Links are the facts of the box's links the runner reads (brief M-04a D5, D6).
@@ -52,7 +54,14 @@ type Options struct {
 	Links         Links
 	Dial          speed.DialFunc // the unbound dialer (netx.Dialer{}.DialContext)
 	Resolve       ResolveFunc
-	// FirstDelay is the time from Start to the first scheduled cycle (0: 2 min).
+	// Line is the outage engine's line state (up, losing, down, unknown); nil: not known, which
+	// holds every scheduled start back (brief M-04b R5).
+	Line func() string
+	// Synced is the kernel's clock-sync state (a state not known is not synced); nil: a clock
+	// that keeps time. Only a quiet window and the shown timestamps need it (brief M-04b R9).
+	Synced func() (synced, known bool)
+	// FirstDelay replaces the wait from Start to the first due time (brief M-04b D8): the tests'
+	// seam; the router profile leaves it 0 (one full interval, or the rule of R11).
 	FirstDelay time.Duration
 	// StopWait bounds how long Close waits for the running job's last row (0: 1.5 s).
 	StopWait time.Duration
@@ -96,9 +105,6 @@ func New(o Options) (*Runner, error) {
 	if o.Clock == nil || o.Engine == nil || o.Store == nil || o.Settings == nil || o.Links == nil || o.Dial == nil {
 		return nil, errors.New("runner: missing dependency")
 	}
-	if o.FirstDelay <= 0 {
-		o.FirstDelay = defaultFirstDelay
-	}
 	if o.StopWait <= 0 {
 		o.StopWait = defaultStopWait
 	}
@@ -106,19 +112,32 @@ func New(o Options) (*Runner, error) {
 	return &Runner{o: o, ctx: ctx, cancel: cancel, capNotes: map[string]clock.Mono{}}, nil
 }
 
-// Start starts the schedule once; a second call does nothing.
+// Start starts the schedule once; a second call does nothing (one schedule per runner, KF-0234).
+// The first due time counts from here (brief M-04b R11).
 func (r *Runner) Start() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.started || r.closed {
+	wait, ok := r.begin()
+	if !ok {
 		return
 	}
-	r.started = true
-	r.sched.next, r.sched.nextKnown = r.o.Clock.Mono().Add(r.o.FirstDelay), true
-	r.sched.interval = intervalOf(r.o.Settings().Speedtest)
-	t := r.o.Clock.NewTimer(r.o.FirstDelay) // made here, so the first cycle counts from Start
+	t := r.o.Clock.NewTimer(wait)
 	r.wg.Add(1)
 	go r.loop(t)
+}
+
+// begin makes the schedule's first evaluation, on the caller's goroutine: the due time counts
+// from here whatever the clock does before the loop's goroutine runs (M-04a notes I10). Nothing
+// is due at a start. It reports false when the schedule was begun before or the runner is closed.
+func (r *Runner) begin() (time.Duration, bool) {
+	r.mu.Lock()
+	if r.started || r.closed {
+		r.mu.Unlock()
+		return 0, false
+	}
+	r.started = true
+	r.sched.base = r.o.Clock.Mono()
+	r.sched.first, r.sched.boot, r.sched.firstDone = r.startFacts()
+	r.mu.Unlock()
+	return r.evaluate(), true
 }
 
 // Close stops the schedule, cancels every job with the cause shutdown and waits at most StopWait
@@ -173,7 +192,7 @@ func (r *Runner) person(j *job, w *waiter) {
 		return
 	}
 	defer r.lock.release(j.id)
-	r.execute(j)
+	r.execute(j, nil)
 }
 
 // waitReason is why a wait ended without the lock: the cause of a cancel, else the timeout.

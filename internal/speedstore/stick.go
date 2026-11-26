@@ -36,6 +36,7 @@ func (s *Store) Check() {
 		return
 	}
 	delete(s.errs, CodeStickWrite)
+	s.noteStickRuns()
 	s.takeUsage()
 }
 

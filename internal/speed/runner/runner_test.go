@@ -4,13 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"runtime"
 	"testing"
 	"time"
 
 	"nmb/internal/config/schema"
 	"nmb/internal/config/speedconf"
 	"nmb/internal/speed"
+	"nmb/internal/speed/sched"
 	"nmb/internal/speedstore"
+	"nmb/internal/testbed/tier"
 )
 
 // M04A-R4, R7, R14: a person's run is one ok row with the engine's values, the runner's facts,
@@ -71,8 +74,8 @@ func checkRequest(t *testing.T, req speed.Request) {
 	}
 }
 
-// M04A-R2, D3: no server: a person's run is refused, a scheduled cycle writes no row and the
-// status says not_configured.
+// M04A-R2, D3; M04B-R2: no server: a person's run is refused, the schedule is not_configured and
+// starts nothing: no job, no row, no result.
 func TestNoServerNoRow(t *testing.T) {
 	f := newFixture(t)
 	f.edit(func(c *speedconf.Settings) { c.Iperf.TargetHost = "" })
@@ -80,13 +83,10 @@ func TestNoServerNoRow(t *testing.T) {
 		t.Fatalf("Submit: %v", err)
 	}
 	f.r.Start()
-	f.advance(time.Minute)
-	eventually(t, "the cycle is recorded", func() bool { return f.r.Status().LastReason == "not_configured" })
-	if n := len(f.rows()); n != 0 || len(f.eng.calls()) != 0 {
-		t.Errorf("%d rows, %d engine runs", n, len(f.eng.calls()))
-	}
-	if st := f.r.Status(); st.LastStatus != statusNotRun {
-		t.Errorf("status %+v", st)
+	f.pass(3*time.Hour, 5*time.Minute)
+	st := f.r.Status()
+	if n := len(f.rows()); n != 0 || len(f.eng.calls()) != 0 || st.Last || st.Sched.State != sched.StateNotConfigured || st.Sched.NextKnown {
+		t.Errorf("%d rows, %d engine runs, status %+v", n, len(f.eng.calls()), st)
 	}
 }
 
@@ -97,6 +97,40 @@ func (f *fixture) advance(d time.Duration) {
 		f.t.Fatal(err)
 	}
 	f.clk.Advance(d)
+}
+
+// idle waits until the schedule sleeps on its one timer and no job runs. It has one real deadline
+// for the fixture's whole test (a test of many steps under QEMU user mode takes long): it only
+// ends a hung test.
+func (f *fixture) idle() {
+	f.t.Helper()
+	if f.limit == nil {
+		f.limit = tier.RealDeadline(f.t, 10*time.Minute).Done()
+	}
+	for {
+		st := f.r.Status()
+		if f.clk.Pending() == 1 && !st.Running && st.Sched.State != sched.StateRunning {
+			return
+		}
+		select {
+		case <-f.limit:
+			f.t.Fatalf("the schedule never slept: %d timers, status %+v", f.clk.Pending(), st)
+		default:
+			runtime.Gosched()
+		}
+	}
+}
+
+// pass moves the fake clock by d in steps, letting the schedule finish what each step made due.
+func (f *fixture) pass(d, step time.Duration) {
+	f.t.Helper()
+	for d > 0 {
+		f.idle()
+		s := min(step, d)
+		f.clk.Advance(s)
+		d -= s
+	}
+	f.idle()
 }
 
 // M04A-R2: the servers in order, duplicates and bad items dropped, at most eight.
@@ -133,36 +167,42 @@ func TestPlanOf(t *testing.T) {
 	}
 }
 
-// M04A-R3: the first cycle FirstDelay after Start, then every iperf3_interval_min from the last
-// cycle's start (0: 60 min), read again after each cycle.
-func TestScheduleFixedInterval(t *testing.T) {
+// M04A-R3, M04B-R3, R14: the due time is base + interval on the monotonic clock, base the last
+// job's start; the interval is the settings' of now (0 is the hour), and a change is taken at the
+// next evaluation, not at the next job.
+func TestScheduleInterval(t *testing.T) {
 	f := newFixture(t)
 	f.edit(func(c *speedconf.Settings) { c.Speedtest.Iperf3IntervalMin = 0 })
 	f.r.Start()
-	if st := f.r.Status(); st.NextRunTS != testStart().Add(time.Minute).UnixMilli() || st.IntervalS != 3600 {
-		t.Fatalf("before the first cycle: %+v", st)
+	if st := f.r.Status(); st.NextRunTS != testStart().Add(time.Minute).UnixMilli() || st.IntervalS != 3600 || st.Sched.NextIn != time.Minute {
+		t.Fatalf("before the first job: %+v", st)
 	}
-	f.advance(time.Minute)
-	eventually(t, "the first cycle", func() bool { return len(f.rows()) == 1 })
-	f.edit(func(c *speedconf.Settings) { c.Speedtest.Iperf3IntervalMin = 30 })
-	eventually(t, "the next start is set", func() bool {
-		return f.r.Status().NextRunTS == testStart().Add(61*time.Minute).UnixMilli()
-	})
+	f.pass(time.Minute, time.Minute)
+	if len(f.rows()) != 1 {
+		t.Fatalf("%d rows after the first wait", len(f.rows()))
+	}
 	if r := f.rows()[0]; r.Trigger != "schedule" || f.eng.calls()[0].Trigger != speed.TriggerScheduled {
 		t.Errorf("trigger %s", r.Trigger)
 	}
-	if st := f.r.Status(); st.LastRunTS != testStart().Add(time.Minute).UnixMilli() {
-		t.Errorf("last run %d", st.LastRunTS)
+	if st := f.r.Status(); st.LastRunTS != testStart().Add(time.Minute).UnixMilli() || st.Sched.NextIn != time.Hour || st.Sched.Runs != 1 {
+		t.Errorf("after the first job: %+v", st)
 	}
-	f.advance(59 * time.Minute)
+	f.edit(func(c *speedconf.Settings) { c.Speedtest.Iperf3IntervalMin = 30 })
+	f.pass(5*time.Minute, 5*time.Minute) // the settings are looked at again within sched.Recheck
+	if st := f.r.Status(); st.IntervalS != 1800 || st.Sched.NextIn != 25*time.Minute {
+		t.Fatalf("the changed interval: %+v", st)
+	}
+	f.pass(25*time.Minute-time.Second, 5*time.Minute)
 	if len(f.rows()) != 1 {
-		t.Fatal("a cycle before its time")
+		t.Fatal("a job before its time")
 	}
-	f.advance(time.Minute)
-	eventually(t, "the second cycle", func() bool { return len(f.rows()) == 2 })
-	eventually(t, "the interval of the settings now", func() bool {
-		return f.r.Status().NextRunTS == testStart().Add(91*time.Minute).UnixMilli()
-	})
+	f.pass(time.Second, time.Second)
+	if len(f.rows()) != 2 {
+		t.Fatalf("%d rows at the second due time", len(f.rows()))
+	}
+	if st := f.r.Status(); st.NextRunTS != testStart().Add(61*time.Minute).UnixMilli() {
+		t.Errorf("next %d", st.NextRunTS)
+	}
 }
 
 // block makes the engine wait until release is closed or its context ends; it reports each start.
@@ -177,35 +217,6 @@ func block(f *fixture) (started chan struct{}, release chan struct{}) {
 		return okResult()
 	})
 	return started, release
-}
-
-// M04A-R5: a scheduled cycle that finds a person's job running writes one busy row.
-func TestScheduledBusyRow(t *testing.T) {
-	f := newFixture(t)
-	started, release := block(f)
-	id, queued, err := f.r.Submit()
-	if err != nil || queued {
-		t.Fatalf("Submit %v %v", queued, err)
-	}
-	<-started
-	if st := f.r.Status(); !st.Running || st.JobID != id {
-		t.Fatalf("status %+v", st)
-	}
-	f.r.Start()
-	if err := f.clk.BlockUntilPending(3, 0); err != nil { // the schedule, the deadline and the sampler
-		t.Fatal(err)
-	}
-	f.clk.Advance(time.Minute)
-	eventually(t, "the busy row", func() bool { return len(f.rows()) == 1 })
-	r := f.rows()[0]
-	if r.Status != "skipped_busy" || str(r.ReasonCode) != "busy" || r.Trigger != "schedule" || r.DownBps != nil || r.BytesDown != nil {
-		t.Errorf("busy row %+v", r)
-	}
-	close(release)
-	f.waitJob(id)
-	if len(f.eng.calls()) != 1 {
-		t.Errorf("%d engine runs", len(f.eng.calls()))
-	}
 }
 
 // M04A-R5: waiting jobs run in their order; a fifth waiter is refused.

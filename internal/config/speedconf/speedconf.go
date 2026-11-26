@@ -34,6 +34,9 @@ const (
 	CodeMultiline          = "multiline"
 	CodeUnknownKey         = "unknown_key"
 	CodeItemDropped        = "item_dropped"
+	// CodeSectionName: a header names one of this reader's sections in another case or with
+	// spaces inside the brackets; the dialect reads it as another section (Settings.Lost only).
+	CodeSectionName = "section_name"
 )
 
 // Issue is one finding of a read: where, and its code. It never carries the value.
@@ -58,6 +61,11 @@ type Iperf struct {
 type Speedtest struct {
 	Iperf3IntervalMin, OoklaIntervalMin, CloudflareIntervalMin, FastcomIntervalMin, RTRIntervalMin int64
 	DailyDataLimitMB                                                                               float64 // 0 = none
+	// The schedule's keys (package M-04b): the mode, the quiet window and the jitter in percent
+	// of the interval.
+	ScheduleMode      schema.SpeedtestScheduleMode
+	ScheduleQuiet     Window
+	ScheduleJitterPct int64
 }
 
 // DataCap is every key of [data_cap].
@@ -85,6 +93,15 @@ type Settings struct {
 	DataCap   DataCap
 	ISP       ISP
 	Issues    []Issue
+	// Lost is the first line anywhere in the file that the dialect dropped (too long, not UTF-8,
+	// no delimiter, a broken header, an option before the first header), a header of one of this
+	// reader's sections in another spelling, or such a header swallowed as a continued value;
+	// nil: none. What such a line was meant to set is not known: the values of this read may be
+	// defaults the owner did not mean (package M-04b round 2). Its Key is always "".
+	Lost *Issue
+	// Sum is the FNV-1a hash of the file's bytes as read (0 without a readable file): two reads
+	// with the same State, Reason and Sum read the same file.
+	Sum uint64
 }
 
 // Source says where the file is: the folder's path (from the profile's path constant) and the
@@ -152,6 +169,7 @@ func decode(doc *document, state State, reason string, table keyTable) Settings 
 	if state != StateOK || doc == nil {
 		return s
 	}
+	s.Lost, s.Sum = doc.lost, doc.sum
 	s.Issues = append(s.Issues, doc.issues...)
 	s.Issues = append(s.Issues, applyDocument(&s, doc, fields, table)...)
 	return s

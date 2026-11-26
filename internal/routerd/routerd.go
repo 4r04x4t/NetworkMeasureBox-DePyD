@@ -399,10 +399,12 @@ func (dm *daemon) start() {
 	dm.log.emit(record{level: levelInfo, event: "component_start", msg: "daemon started", values: values})
 	dm.log.emit(record{level: levelInfo, event: "sandbox_state", msg: "seccomp filter state",
 		values: []kv{{"state", dm.sandbox}}})
-	dm.startSpeed(dm.speedDeps)
 	if dm.probe != nil {
-		dm.outage = dm.newOutage(dm.probe) // before the status server: its verb reads it
+		// before the status server (its verb reads it) and before the runner (its schedule asks
+		// it for the line state: package M-04b)
+		dm.outage = dm.newOutage(dm.probe)
 	}
+	dm.startSpeed(dm.speedDeps)
 	dm.startStatus()
 	dm.startMeasure(dm.probe)
 }
