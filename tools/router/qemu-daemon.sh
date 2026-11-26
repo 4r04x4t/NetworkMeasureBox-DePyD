@@ -169,7 +169,11 @@ step_status() {
 	u1=$(skey 1 uptime_s) u2=$(skey 2 uptime_s)
 	{ [[ "$u1" =~ ^[0-9]+$ ]] && [[ "$u2" =~ ^[0-9]+$ ]] && [ "$u2" -gt "$u1" ]; } ||
 		{ echo "uptime_s not growing: '${u1:-none}' then '${u2:-none}'"; bad=1; }
-	[ "$bad" -eq 1 ] || echo "status: ok twice, uptime_s $u1 -> $u2"
+	# M-04b (brief M-04b D1, R2): the guest has no settings file, so the schedule of the speed tests
+	# is off in the jailed daemon: it starts nothing by itself
+	s=$(skey 1 speed_sched_state)
+	[ "$s" = off ] || { echo "speed_sched_state '${s:-none}', expected off (no settings file)"; bad=1; }
+	[ "$bad" -eq 1 ] || echo "status: ok twice, uptime_s $u1 -> $u2, speed_sched_state $s"
 	return "$bad"
 }
 

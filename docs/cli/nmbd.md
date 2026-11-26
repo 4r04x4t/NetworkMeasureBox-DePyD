@@ -406,8 +406,17 @@ Run by the owner as root in the ssh session. It writes nothing but its answer: n
   `results_lost_at_restart` (`true` while the rows are in memory only), `results_bad_lines` (lines of the
   stick's result files that were not rows) and `speed_store_errors` (how many write faults hold). With the
   speed-test runner (package M-04a): `speed_state` (`idle` or `running`), `speed_job_id` (while running),
-  `speed_waiting` (person's tests waiting for the lock), `speed_interval_s` (the fixed schedule's interval),
-  `speed_last_run_ts` and `speed_next_run_ts` (the last and the next scheduled cycle, UTC ms), and the last
+  `speed_waiting` (person's tests waiting for the lock), `speed_interval_s` (the schedule's interval),
+  `speed_last_run_ts` and `speed_next_run_ts` (the last and the next scheduled test, UTC ms; shown only while
+  the kernel calls the clock synchronised, never a time of an unset clock), the schedule's members of package
+  M-04b (see "The schedule" below): `speed_sched_state` (`off`, `manual`, `not_configured`, `refused`,
+  `waiting`, `running`), `speed_sched_reason` (`config_invalid`) and `speed_sched_key` (the key whose value was
+  refused) when refused, `speed_sched_next_in_s` (seconds to the next due test, from the monotonic clock, while
+  waiting), `speed_sched_last` (`ok`, `error` or `skipped` for a scheduled job, `held` for a due test that was
+  held back), `speed_sched_last_reason` (its code) and `speed_sched_last_age_s`, `speed_sched_runs` (scheduled
+  jobs since the daemon started), and `speed_sched_skip_<reason>` (how often a due test was held back, per
+  reason: `line_down`, `line_losing`, `line_unknown`, `busy`, `quiet_window`, `clock_unsynced`; one count per
+  try, a try every 5 minutes; a count of 0 is left out), and the last
   result: `speed_last_ts`, `speed_last_status` (`ok`, `error`, `skipped_busy`, or `not_run` for an outcome
   that writes no row), `speed_last_reason` (a reason code), `speed_last_down_bps`, `speed_last_up_bps`,
   `usage_period_known`, `usage_day_known` and `usage_unknown_reason` (whether the data cap's windows were
@@ -514,9 +523,7 @@ engine as `plan_refused`). Without a server nothing runs and no row is written. 
 name servers of `/etc/resolv.conf` only in a build that links the resolver; the router build takes IP
 literals and stores `dns_failed` for a name.
 
-- **Schedule:** a fixed interval, `[speedtest] iperf3_interval_min` minutes (0 means 60), the first cycle 2
-  minutes after the daemon started. There is no cron schedule yet (`schedule_cron`, `schedule_mode` and
-  `automated_enabled` are not read); scheduled tests are switched off by leaving the servers empty.
+- **Schedule:** off until it is switched on; see "The schedule" below.
 - **`--speedtest`** (as root): asks for a person's run. It is answered at once (the job's id) when the lock or a
   place in the queue is free: a test waits at most 600 s for a running one, at most 4 wait, a fifth is refused
   (`nmbd: speedtest_refused: busy`). The client then asks every second until the job ends, prints one JSON
@@ -531,7 +538,8 @@ literals and stores `dns_failed` for a name.
 - **Rows** (`--results`): one per server and run, `trigger` `schedule` or `manual`; `ok`; `error` with the
   engine's reason (`partial` keeps the measured direction); `skipped_busy` for a run that did not start or was
   stopped (`busy`, `cap_reached`, `daily_limit_reached`, `metered_undecided`, `data_count_failed`,
-  `data_budget_reached`, `link_missing`, `cancelled`, `shutdown`, `cycle_deadline`). A scheduled run whose
+  `data_budget_reached`, `link_missing`, `cancelled`, `shutdown`, `cycle_deadline`, and the schedule's
+  `line_down`, `line_losing`, `line_unknown`). A scheduled run whose
   server is busy or unreachable writes no row (the status shows it). `raw_json` holds the engine's record and
   a `runner` member with the link, its class and the bytes counted. Columns of packages not yet built (traffic
   gate, setup, bufferbloat grade, client address, line type, ISP name) are absent, never 0.
@@ -549,6 +557,62 @@ literals and stores `dns_failed` for a name.
   are wired and not metered; any other `ppp*` or PPP-type link may be a modem), and every link when
   `[isp] connection_type` is `fwa` or `satellite`. After each run the larger of the engine's
   bytes and the link's counter delta is added to the counters of the link of the default route.
+
+## The schedule (scheduled speed tests, package M-04b)
+
+Brief `docs/briefs/M-04b.md`. The daemon starts speed tests by itself only when the owner switched that on.
+Nothing of the schedule is written to flash; its state is in memory and in the status record.
+
+### Settings (`/etc/nmb/nmb.conf`)
+
+| Key | Values | Default | Meaning |
+| :--- | :--- | :--- | :--- |
+| `[iperf] automated_enabled` | `true`, `false` | `false` | The switch. A configured server alone starts no scheduled test. |
+| `[iperf] target_host`, `target_port`, `extra_servers` | IP literals on the router | none | Without a server the state is `not_configured`. |
+| `[speedtest] schedule_mode` | `scheduled`, `manual` | `scheduled` | `manual` switches the schedule off too. |
+| `[speedtest] iperf3_interval_min` | 0 to 10080 | 60 | Minutes between scheduled tests; 0 means 60. |
+| `[speedtest] schedule_quiet` | `HH:MM-HH:MM` or empty | empty | No scheduled test starts from the first time up to, not including, the second (the box's local time, UTC on the router; a window may pass midnight; the two times must differ). |
+| `[speedtest] schedule_jitter_pct` | 0 to 50 | 10 | Each wait is lengthened by up to this share of the interval. |
+| `[data_cap]`, `[speedtest] daily_data_limit_mb`, `[isp] connection_type` | see the speed test commands | | The caps of scheduled tests and the decision a metered link needs. |
+
+A value of `automated_enabled`, `schedule_mode`, `iperf3_interval_min`, `schedule_quiet` or
+`schedule_jitter_pct` that is not one of the listed forms (for example `schedule_quiet = 22-6`, or a jitter
+of 60) is refused: the schedule does not run on a default in its place. The status then shows
+`speed_sched_state: refused`, `speed_sched_reason: config_invalid` and the key in `speed_sched_key`, until the
+file is corrected. The file is read again at least every 5 minutes; no restart is needed.
+
+### Rules
+
+- **Time.** Every wait is on the monotonic clock. A test is due one interval (plus jitter) after the start of
+  the last job; a person's test that reached the server counts as that job too. A step of the wall clock moves
+  no due time, starts no test and loses none. Two scheduled jobs never start closer than one interval.
+- **Jitter.** For the n-th wait: the 64-bit FNV-1a hash of the boot id's first 8 hex digits and n (8 bytes,
+  big-endian), modulo the largest jitter in whole seconds plus one. It is always added. It is not random and
+  not secret: it only keeps boxes with the same settings, and one box from day to day, off a fixed phase.
+- **After a start of nmbd** the first test is due one full interval after the start, so a daemon that restarts
+  again and again starts no test. One exception: when nmbd starts within 10 minutes of the boot, the clock is
+  synchronised and the data stick holds a measured row, the first wait is what is left of the interval since
+  that row, at least 10 minutes (or the interval, when that is shorter).
+- **The line.** A due test starts only while the outage engine's `line` is `up`. `down`, `losing` (every
+  target inside a run of losses) and `unknown` hold it back; so does a daemon without the probe. This is a
+  skip (`speed_sched_skip_line_down` and so on), never a failed test, and it is looked at again before each
+  server of a job.
+- **One test at a time.** A person's test wins: a due test that finds one running or waiting is held back
+  (`busy`); the schedule never waits in the queue.
+- **Quiet window.** Inside the window no test starts (`quiet_window`). The window needs a wall clock: while the
+  kernel does not call the clock synchronised, a box with a window starts no scheduled test at all
+  (`clock_unsynced`); a box without a window runs on the interval alone.
+- **Data cap and metered links.** As for every scheduled run (the speed test commands): never without a byte
+  budget while a cap applies, `data_count_failed` when the usage is not known, and no scheduled test on a
+  metered link until `[data_cap] decision_<class>` is `cap` (with a number) or `unlimited`.
+- **Trying again.** A test that was held back is tried again every 5 minutes (every interval when that is
+  shorter). A job that ran counts as the interval's test whatever its rows say (a cap skip, a server that did
+  not answer).
+- **What is recorded.** Every held test is counted in the status. `line_down`, `line_losing`, `line_unknown` and
+  `busy` also write a `skipped_busy` row with that `reason_code` and `trigger` `schedule`, at most one per
+  reason and hour; a quiet window, an unsynced clock and the states `off`, `manual`, `not_configured` and
+  `refused` write no row. One log line `speed_sched_hold` (with `reason`) is written when the reason changes.
+- **The ping probe** keeps measuring while a test runs.
 
 ## What it changes
 
