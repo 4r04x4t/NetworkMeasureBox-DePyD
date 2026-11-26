@@ -34,8 +34,8 @@ the generator of the vectors and the runs.
   restart and the moment the outage is carried on are not counted.
 - **N5 Late losses and episodes.** A timeout known after the answer that followed it (R9) is one micro episode of
   its own unless that answer ended a counted episode; an episode's class is not raised by it (at most one
-  timeout of span). (As first built the "unless" compared with the target's *latest* answer and so held for one
-  tick only: KF-0500, fixed by M-02a-fix1, section 9.)
+  timeout of span). (Replaced by M-02a-fix1: episodes are counted in send order, sections 9 and 10; KF-0500,
+  KF-0502.)
 - **N6 The engine reports an answer as answered even when its minute was closed before** (a wall clock that jumped
   ahead; the minute books it as lost, `engine.answer`): the line did answer in time. A request in flight when its
   socket ended is "not measured" in the stream in both of `voidFamily`'s branches.
@@ -404,7 +404,10 @@ Size at c057a88: stripped 5,111,999 B (unchanged), `xz -9e` 1,265,176 B: 1,080 B
 than int/2 c29b533.
 
 
-## 9. M-02a-fix1: losses known after the answer that followed them (KF-0500, KF-0501)
+## 9. M-02a-fix1, round 1: losses known after the answer that followed them (KF-0500, KF-0501)
+
+(The design of this round, the last counted episode kept as a span, did not hold; section 10 replaces it. The
+cause and what is right stand.)
 
 Found on the real router (device test 7 part 3, main e35978c; four targets every 500 ms, echo timeout 1.5 s, all
 four lost for 60 to 78 s): (A) after each outage `outages_today` showed `target_micro 4` beside `target_macro 4`;
@@ -498,3 +501,119 @@ PC with 4 threads shared with another agent: `GOMAXPROCS=2`, `go test -p 1`, `ni
 
 Size (router build): stripped 5,111,999 B (budget 5,570,560), `xz -9e` 1,267,504 B (budget 1,376,256),
 load-writable 204,920 B.
+
+## 10. M-02a-fix1, round 2: what is counted is counted in send order (KF-0500, KF-0501, KF-0502)
+
+The independent check of 6dbba19 failed round 1 (one major, minors). Its tests (`verify_test.go`,
+`verify_enum_test.go`, `verify_order_test.go`, `verify_engine_test.go` in the session's scratch folder) were read
+and run at 6dbba19 and here; they are in the packages' own tests now, in other words.
+
+**MAJOR-1, the cause.** Round 1 kept one counted episode per target as a span of send times and let late losses
+join it. A second episode inside the echo timeout (the closing target refused once and answered again) replaced
+the span, and the outage's late timeouts were then an episode of their own and missed the row. More generally
+the count still followed the order of the outcomes, with rules that happened to be right only for an echo timeout
+of three intervals and an engine that handles a tick's expiry before its answer. At 6dbba19: 2,838 of 4,096
+timeout-only streams miscounted at 250 ms, 1,147 of 4,096 at 500 ms with the answer first; rows of 77 for 80 and
+39 for 40; with M-01's engine at 250 ms a row with 2 refused sends that were sent after its end.
+
+**The design.** Two things were mixed in the detector: deciding and counting. They are apart now.
+
+- *Deciding* (down, start, end; R5-R10, D13) stays exactly as it was, on the outcomes as they become known
+  (`Detector.decide`: the body of the old `Feed`). An outage must end at the first answer that is *known*; that
+  cannot wait.
+- *Counting* (target and line episodes, the row's lost probes) is done by `order.go` on the same results in
+  **send order**: a result waits in its group's window until no request sent before it is in flight
+  (`Config.InFlight`, the engine's `OldestInFlight`, taken over all targets of the group), and is then applied,
+  oldest send first. The deciding targets are one group (the line's episode and the row need one order across
+  them); every other target is a group of its own, so a gateway's slow request delays nothing of the line.
+
+Why it is right for any order: the applied sequence is the sequence of sends. The engine gives every due request
+exactly one outcome, and a result is applied only after every earlier-sent request of its group has its outcome,
+so the order of application is fixed by the send times alone; the round trips, the echo timeout, its ratio to
+the interval and the order of the engine's loop change only *when* a result is applied, never what is applied
+before what. Episodes are then RFC 3357's loss periods by construction (a run starts at a loss, ends at an answer,
+an unmeasured request or a hole longer than the gap bound), and their class is the span between first and last
+loss. The per-target sequencing the coordinator proposed is this, with the deciding targets merged; another
+design (history of recent answers per target) would again have needed a rule per case.
+
+The row, in the same order: at an outage's start the episodes that reach it are claimed with all their losses
+so far (N4); from then on a deciding target's loss sent at or after the start and before the end is added when
+it is applied, until that target's own first answer inside the outage (it has left the runs that made the
+outage); a run that an unmeasured request or a hole splits stays the outage's. The end is set when the answer
+that ends the outage is fed, *before* that answer is put into the window: at that moment nothing sent at or after
+the end can have been applied (the answered request itself was in flight until now), so no count ever has to be
+taken back. The row is handed over when no deciding request sent before the end is in flight (D19); by then
+everything before the end is applied. The line's episode of an outage is the outage's (`shadow`): it is not
+counted a second time.
+
+Bounds. Memory: `Window` results per target (router: 1.5 s / 500 ms + 3 = 6; 24 slots of 3 words for its four
+targets), allocated once; no allocation per result. When a window is full the oldest waiting result is applied
+at once. A result sent before one already applied can then come (or from an engine that does not say what is in
+flight, as the fuzz test's): a loss joins its target's open episode or is a micro episode of its own, an answer
+changes nothing. Time: a count is up to one echo timeout late; no decision is.
+
+**Per finding.**
+
+| Finding | What changed | Test |
+| :--- | :--- | :--- |
+| MAJOR-1 displaced episode, order dependence | `order.go` (above); `late.go` keeps only the hold; `lateLoss`, `heldLoss`, `episode` are gone | `TestEpisodesInSendOrder`, `TestEpisodeAfterTheEndTakesNothing` (250 and 500 ms, three orders), `TestRandomOutagesInEveryOrder`, `routerd.TestOutageRowWithAnEpisodeAfterTheEnd` (M-01's engine at 250 ms); vectors `episode-after-the-end`, `episode-after-the-end-answer-first` |
+| open point 2, class against D5 (KF-0502) | the class is the span in send order; the line's episodes are counted in send order too, so a loss of the line shorter than the echo timeout is a line episode now (the queued `line_micro` item) | `TestEpisodeClassInSendOrder`, the oracle of `TestEpisodesInSendOrder`; vectors `class-five-seconds-macro`, `class-below-five-seconds-micro` |
+| MINOR-2 extra micro after an unmeasured request | by the design: an unmeasured request ends the run once, where it was sent | `TestNotMeasuredAfterTheEnd`, alphabet `ATUN` of the enumeration |
+| MINOR-4 (a) `owed` without `deciding` | no code | `TestRowIsMadeAtOnceWhenNothingIsOwed` (a gateway's timeouts in flight) |
+| MINOR-4 (b) always holding | `hold` always keeps the row and `release`, in the same `Feed`, hands it over when nothing is owed | the same test (the event is made at the answer's instant) |
+| MINOR-4 `TestOutageRowHeldAtTheStop` | dropped: the engine resolves its requests at the stop, so it passed on main | `routerd.TestOutageFlushHandsOverTheHeldRow` stays for the flush |
+| MINOR-4 the guard in `judge` | it can be reached after all: with a threshold below the echo timeout the result that completes a row can prove the line down again. Kept, tested | `TestNoOutageOpensOverAHeldRow` (without the guard the new outage's booking wipes the waiting row) |
+| MINOR-5 the hold has no clock | no code; stated at `Detector.release` and in D19 why it needs none in the daemon | |
+| MINOR-3 back to back (queued) | no code; one sentence in the command reference and in KF-0501 | `TestNoOutageOpensOverAHeldRow` pins the present rule (the second row counts target 1's whole run) |
+
+Other changes: `Config.Window` (0: 8; refused above 1,024), set by the daemon from the interval;
+`internal/routerd/outagestatus.go` holds the status members that were in `outage.go` (the 500-line limit; the
+verb code may not move: only the status path's files may import `ipc`); the probe bed's allowance for requests
+without a reply follows the interval (it assumed 500 ms). Changed expectations of older tests: an episode is
+counted when the requests before its end are known, so `TestGatewayAloneIsNothing` and `TestFlapping` wait one
+echo timeout before they read the counters; in `TestLastProvenLossOfAnOpenOutage` the refused send that is known
+while an older request is in flight is in the state entry only once that request is known (the row is the same).
+A restart: the row counts the losses sent from the one that carries the outage on (before: the ones known from
+then on).
+
+**Not changed, open.** A row that ends `probe_stopped` counts what was applied when it was made; a refused send
+known while an older request was in flight can be missing from it. Back-to-back outages (MINOR-3).
+
+### 10.1 Proof and runs of round 2
+
+`TestEpisodesInSendOrder`: every one-target stream over `AT` (12 ticks), `ATU` (8), `ATUN` (6) and `AT.` (8, holes)
+between answers, 21,314 streams, at 500 ms and 250 ms (echo timeout 1.5 s: three and six intervals), each in three
+orders of a tick (the bed's: expiry, then the tick; the engine's on time: refused sends, expiry, answers; a late
+loop: refused sends, answers, expiry): 127,884 runs against an oracle that reads the script in send order (count
+and class of the target's episodes, and the line's the same): 0 differ. Planted faults in the conditions of
+`order.go` and `late.go`, in the guard of `judge` and in the places that set the shadow each fail a test. Two
+conditions that no test could tell from their absence were removed instead: a lower end of the shadow (no line
+episode from before an outage's start is left when it opens) and "the run began before the start" in `bookLoss`
+(it never differed from its other branch).
+
+
+At 6dbba19 the tests of the independent check fail as it said (250 ms: 2,838 of 4,096 and 1,732 of 6,561 streams;
+answer first: 1,147 of 4,096 and 593 of 6,561; rows 77 for 80 and 39 for 40), and
+`routerd.TestOutageRowWithAnEpisodeAfterTheEnd` fails there too (M-01's engine at 250 ms: a row with 2 refused
+sends that were sent after its end, `line_micro 2 target_micro 1`).
+
+Same PC and limits as 9.1 (`GOMAXPROCS=2`, `-p 1`, `nice`, another agent beside); fake clocks only. Run on the
+code commit 50ea808; the last commit after it changes one daemon test and documents only (see the last rows).
+
+| What | Result |
+| :--- | :--- |
+| `go test -p 1 -count=1 ./internal/probe/... ./internal/routerd/ ./cmd/nmbd/ ./tools/speccheck/...` (amd64) | exit 0 |
+| the same with `-race`, `./internal/probe/... ./internal/routerd/` | exit 0 |
+| `go vet ./...` amd64 and mips, `go vet -tags router ./...` amd64 and mips | exit 0, four times |
+| mips: `go test -p 1 -count=1 -tags router -exec qemu-mips-static ./internal/probe/... ./internal/routerd/ ./cmd/nmbd/` | `probe/...` and `cmd/nmbd` ok; `routerd` failed once in `TestOutageRowHoldsTheLossesInFlight` (round 1's test): `duration_ms` 20,501 for 20,500, the bed's round sent 1 ms late under qemu (outagebed_test.go's own note). The test now takes the end as sent; `routerd` again: exit 0 (205 s) |
+| `tools/analyse.sh` | exit 0, 12 steps ok |
+| `tools/scan.sh tree`, `specfmt -check` | exit 0 |
+| `speccheck` | 1 finding, `modules_missing`, as on main |
+| `tools/router/build.sh --no-test` | exit 0, 12 steps ok, `router:seccomp-drift` among them |
+| `go test -fuzz FuzzDetector -fuzztime 40s` | no failure in 181,836 runs. Before, in the first 30 s run, it found an `Opened` row with 2 losses counted: the fuzz stream says nothing of what is in flight and feeds late results, so its "at least 3 losses in the row at the open" no longer holds and is not judged any more (the row's losses so far are the ones applied in send order) |
+| `routerd.TestOutageRowWithAnEpisodeAfterTheEnd` 40 times, 6 times with `-race` | exit 0 (as first written it read the status record too early and fixed times the bed does not keep at 250 ms under load) |
+| the two daemon tests of this package after the last test change: 5 times, twice with `-race` | exit 0 |
+| guest, real router | not run (no access in this package) |
+
+Size (router build): stripped 5,111,999 B (as round 1; budget 5,570,560), `xz -9e` 1,271,388 B (3,884 B more than
+round 1; budget 1,376,256), load-writable 204,924 B.

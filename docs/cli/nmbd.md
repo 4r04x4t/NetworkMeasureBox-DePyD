@@ -290,11 +290,12 @@ The daemon judges every outcome of the probe as it becomes known; nothing waits 
   outage is open at a time. A full loss shorter than 15 s is no outage; it is counted as a loss episode.
 - **Loss episodes** (counters only): a run of consecutive lost requests of one target, and for the line the
   time in which every target is inside such a run. An episode whose first and last loss are at least 5 s apart
-  is `macro`, else `micro`. An outage is one line macro episode. The run is taken in the order in which the
-  requests were sent: a request that times out after a later one was answered belongs to the run before that
-  answer, and is no episode of its own (one loss burst is one episode; one outage is one episode of each
-  target). An episode's class is decided when the answer that ends it is known, from the losses known by
-  then: the last echo timeout before that answer is not in its span.
+  is `macro`, else `micro`. An outage is one line macro episode. Episodes are counted in the order in which
+  the requests were sent, whatever the order in which their outcomes became known: a request that times out
+  after a later one was answered belongs to the run before that answer (one loss burst is one episode; one
+  outage is one episode of each target), and the 5 s are measured between the first and the last lost
+  request. For that an episode is counted when every request sent before its end has its outcome, up to one
+  echo timeout (1.5 s) after it ended.
 - **Codes, never conclusions.** `cause`: `all_targets_lost`, or `internet_lost_gateway_answers` (a local
   gateway target answered; this build pings no gateway yet, so it does not occur). The box says what it
   measured, not whose fault it is.
@@ -360,7 +361,7 @@ The row (`--outages`, the list files):
 | `end_ts` | `start_ts` + `duration_ms`; absent while the outage is open |
 | `duration_ms`, `duration_src` | the length and the clock it was measured on: `mono` (one run of nmbd), `boottime` (over a restart, or ended at a restart in a known boot), `wall_uncertain` (the boot was not known) |
 | `cause` | `all_targets_lost` or `internet_lost_gateway_answers` |
-| `lost_timeout`, `lost_unsendable` | the lost requests of the targets' runs that made the outage, to its end (every one sent before the end, also those that timed out after it; none sent at or after it); `lost_timeout` 0 with `lost_unsendable` above 0: nothing left the box |
+| `lost_timeout`, `lost_unsendable` | the lost requests of the targets' runs that made the outage, to its end (every one sent before the end, also those that timed out after it; none sent at or after it, and none a target lost after an answer of its own inside the outage). Of a target that never answered between two outages that follow each other, both rows count the one long run from its first loss, so the rows of such a pair add up to more than the probe counted; `lost_timeout` 0 with `lost_unsendable` above 0: nothing left the box |
 | `not_measured` | due requests that were not measured while it was open (absent when 0) |
 | `end` | `probe_stopped`: ended at its last proven loss because the probe stopped observing (a restart, a stall, a stretch without a measurement); absent: an answer ended it |
 | `resumed` | `true`: carried over a restart of nmbd |
