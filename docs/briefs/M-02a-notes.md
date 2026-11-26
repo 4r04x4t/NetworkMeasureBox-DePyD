@@ -1,0 +1,404 @@
+# M-02a implementer's notes (first round: outages on the router)
+
+Implementer's record of package M-02a (brief `docs/briefs/M-02a.md`; M-02's own brief is on `pkg/M-02` at b34dd25,
+its review unfinished, and the owner ruled code before more brief rounds). Base: `int/2` at c29b533, branch
+`pkg/M-02a`. The decisions are in the brief's section 4 (D1-D12); this file holds what the work showed, the figures,
+the generator of the vectors and the runs.
+
+## 1. What this round holds
+
+| Part | Where | Brief |
+| :--- | :--- | :--- |
+| The per-request outcome (types) | `internal/probe/result` | M02A-R1 |
+| The hook of M-01's engine (`engine.Deps.Result`, ten call sites, one method) | `internal/probe/engine` | M02A-R1 |
+| Detector, loss-episode counters, row, state file, restart rule (pure) | `internal/probe/outage` | M02A-R2 .. R12, R14, R15, R23 |
+| Own-window classification (pure; not linked into the router) | `internal/probe/outage/account` | M02A-R13 |
+| Router wiring: feed, list, files, log lines, status, verb | `internal/routerd/outage.go`, `measure.go`, `measurefiles.go`, `routerd.go`, `status.go` | M02A-R14 .. R22 |
+| `nmbd --outages` | `internal/routerd/resultscli.go`, `cmd/nmbd` | M02A-R20 |
+| Vectors with the Python reference's answers | `spec/vectors/probe/outage-decide.json`, `outage-classify.json` | brief section 3 |
+| Guest step | `tools/router/guest-steps.sh outage`, `qemu-probe.sh step_outage`, the fake and the self-test rows | KF-0025 |
+
+## 2. What the work showed (beyond the brief's decisions)
+
+- **N1 A target that is not measured is left out of the decision** (`target.blind`). Without it one target whose
+  every request is "not measured" (a family without a socket) would keep every outage from being seen, because
+  it never has a run of losses. It comes back with its next measured result. All targets blind: no decision.
+  (Round 2, F1: as first built this opened a false outage; the rule now has two conditions, section 7.)
+- **N2 The gateway "answers" only when it did** (D4, R7): Python says "the local gateway answers" whenever a gateway
+  target is not counted as lost, also one that was never measured (`engine.py@ad3758c:343`). Here the cause needs an
+  answer of the gateway sent within the threshold before the decision.
+- **N3 The state file's bound is 32 entries**, not M-02's 64: 64 entries of this form (about 265 bytes each with
+  times of this century) do not fit its 16 KiB. The daemon writes at most one.
+- **N4 The row's loss counts** are those of the deciding targets' runs that made the outage, each from that target's
+  own first loss (which may lie before the outage's start, the latest of them), to the end. Losses between a
+  restart and the moment the outage is carried on are not counted.
+- **N5 Late losses and episodes.** A timeout known after the answer that followed it (R9) is one micro episode of
+  its own unless that answer ended a counted episode; an episode's class is not raised by it (at most one
+  timeout of span).
+- **N6 The engine reports an answer as answered even when its minute was closed before** (a wall clock that jumped
+  ahead; the minute books it as lost, `engine.answer`): the line did answer in time. A request in flight when its
+  socket ended is "not measured" in the stream in both of `voidFamily`'s branches.
+- **N7 `//go:noinline` on `engine.outcome`**: inlined into its ten call sites it cost about 3.5 KB of MIPS code.
+- **N8 The recorder's goroutine does the stick's writes**, between the minutes: no new goroutine and no timer of the
+  engine's own (the test bed counts the clock's timers). A job is handed over at an open, an end, at most once a
+  minute while an outage is open, and at the stop. The state file is written as the state stands when the
+  recorder comes to the job, and jobs that carry no row fold into the one that waits, so a recorder that is behind
+  (a slow stick) never writes an older state over a newer one and the queue (40 jobs) holds rows only. The row is
+  appended before the state is replaced: a daemon that dies between the two finds the outage in the state file
+  again and ends it once more (a second row, `probe_stopped`), which is better than a row never written.
+- **N9 `outage_store`** is `usb` or `memory` (the words of the speed rows; the probe's minute files say `ram`
+  because theirs is a RAM file).
+- **N10 The test bed's wait** (`probeBed.settle`) counts the fake clock's timers; a status call leaves its
+  connection's timers there until the server closes it, and a clock moved meanwhile made the engine's next round
+  late (seen as a hang of a test, never in the product). `outageBed.steps` waits for exactly two timers before it
+  moves the clock and for the engine's rounds after.
+
+- **N11 The status client printed at most 64 members of the details** (a bound against a daemon that was taken
+  over; "the daemon sends 18" when it was set). The router's daemon sent 58 in DIAG-1's guest 18 and up to 78 with
+  a speed result; with the outage engine's five to seven the last members (the speed runner's) would have been
+  left out and counted in `details_dropped`. The bound is 96 now (`statusprint.go`).
+- **N12 Roles in the wiring**: `OutageConfig.Roles` exists (nil: all public); the router's profile sets none.
+
+- **N13 A stop that is cut short.** When the engine does not end within its share of the stop (`stop_cut: probe`,
+  seen in the guests since DIAG-1 once the guest has a route and requests are in flight), the recorder is not
+  closed and the stop's last state write does not happen: the state file is then at most a minute old (D6), and a
+  restart ends or carries on the outage from that last proven loss.
+
+## 3. Requirement, fault and test
+
+The table of the brief's section 3. Mutation check (each change made once, the named tests failed, the change
+undone): unsendable not lost: `TestUnsendableOpens`, `TestThreeProbes`, `TestStartAndEndToTheMs`, `TestOutOfOrder`;
+a gateway's answer ends an outage, a gateway decides beside public targets: `TestGatewayNeverEndsOrHides`,
+`TestDecideVectors`; no gap rule: `TestGap`; start at the earliest first loss: `TestStartAndEndToTheMs`,
+`TestEpisodes`, `TestDecideVectors`; "not measured" keeps the run: `TestNotMeasured`; no three-probe rule:
+`TestThreeProbes`, `TestAnswerInsideRun`; threshold one tick short: `TestThreshold`, `TestUnsendableOpens`,
+`TestGap`, `TestDecideVectors`; resume whatever the age: `TestRestartAfterALongStop`;
+an answer during a pending resume ends at its own time: `TestRestartAnswerEndsAtLastLoss`; duration from the wall
+clock: `TestClockStep`; a late loss joins a run: `TestOutOfOrder`; the state file's cause unchecked:
+`TestStateFile`.
+
+## 4. The vectors and the Python reference
+
+`spec/vectors/probe/outage-decide.json` (14 streams) and `outage-classify.json` (8 outages). Each vector holds
+this package's answer (`expect.output.events`, or `own`, `line_ms`, `own_ms`) and what the Python reference's own
+code answered on the same input (`expect.output.python`), with the verdict in `provenance.python`. The Go tests
+(`outage.TestDecideVectors`, `account.TestClassifyVectors`) check both: this package against its answer, and the
+verdict against the captured Python answer ("same": as many outages, each with the same cause, none noticed
+before its start here; own or the line's and the seconds equal. "python_wrong": they differ).
+
+Python's answers were captured on 2026-11-25 with Python 3.12.3 of the PC (`python3 -I`, nothing of `nmb` imported;
+not the harness's Debian 13 root: F-05 has no group `outage` yet, M-02 B9) by the script below, from
+`git show ad3758c:nmb/probe/engine.py` and `ad3758c:nmb/report/metrics.py`: `TargetState` and
+`ProbeEngine._outage_state` are cut out of the source with `ast` and driven as the engine's loop drives them
+(`_send_probes`, `_process_replies` for one interval, `_check_timeouts`, then `_evaluate_outage`'s two transitions;
+after every tick, where Python evaluates only at its flush every `batch_flush_sec`); `merge_spans`,
+`subtract_spans` and `MIN_ISP_OUTAGE_SEC` likewise, with the eight lines of `metrics.py@ad3758c:340-358` written out.
+
+Verdicts: 12 of the 14 streams "same" in what is decided; Python's times are its detection times (M02-F1: 2,000
+to 3,500 ms after the start in these streams, where this package gives the first loss). Two "python_wrong":
+`four-losses-below-threshold` (Python counts ticks: four losses 1.5 s apart are an "outage of 2 s") and
+`not-measured-opens-nothing` (Python counts every failed send as lost, whatever the errno: KF-0152's fault). All 8
+classifications "same".
+
+The script (`m02a_pyref.py`):
+
+```python
+# The Python reference's outage logic on scripted streams (package M-02a, notes section 4).
+# Run: python3 -I m02a_pyref.py engine.py metrics.py cases.json   (the two files are
+# `git show ad3758c:nmb/probe/engine.py` and `...:nmb/report/metrics.py`).
+# Nothing of nmb is imported: TargetState and ProbeEngine._outage_state are taken from the source
+# with ast, as are merge_spans, subtract_spans and MIN_ISP_OUTAGE_SEC of metrics.py.
+import ast, json, sys
+from dataclasses import dataclass
+from typing import Optional, List
+
+def pick(path, classes=(), funcs=(), methods=(), consts=()):
+    src = open(path).read()
+    tree = ast.parse(src)
+    code = ""
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name in classes:
+            code += ast.get_source_segment(src, node) + "\n"
+            for d in node.decorator_list:
+                code = "@" + ast.get_source_segment(src, d) + "\n" + code
+        if isinstance(node, ast.FunctionDef) and node.name in funcs:
+            code += ast.get_source_segment(src, node) + "\n"
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in consts for t in node.targets):
+            code += ast.get_source_segment(src, node) + "\n"
+        if isinstance(node, ast.ClassDef):
+            for sub in node.body:
+                if isinstance(sub, ast.FunctionDef) and sub.name in methods:
+                    seg = ast.get_source_segment(src, sub)
+                    code += "\n".join(l[4:] if l.startswith("    ") else l for l in seg.split("\n")) + "\n"
+    return code
+
+ns = {"dataclass": dataclass, "Optional": Optional, "List": List}
+exec(pick(sys.argv[1], classes=("TargetState",), methods=("_outage_state",)), ns)
+exec(pick(sys.argv[2], funcs=("merge_spans", "subtract_spans"), consts=("MIN_ISP_OUTAGE_SEC",)), ns)
+
+TIMEOUT_MS = 1500   # engine.py@ad3758c:106
+ROLE = {"public": "Public DNS", "gateway": "Local Gateway"}
+
+class Probe:   # the fields _outage_state reads
+    pass
+
+def decide(c):
+    """engine.py's loop on the stream: _send_probes, _process_replies for one interval,
+    _check_timeouts, then _evaluate_outage's two transitions, here after every tick (Python
+    evaluates only at the flush, every batch_flush_sec)."""
+    i, thr = c["interval_ms"], c["threshold_ms"]
+    p = Probe()
+    p.targets = {n + 1: ns["TargetState"](id=n + 1, addr="192.0.2.%d" % (n + 1), label=r, role=ROLE[r]) for n, r in enumerate(c["roles"])}
+    p.outage_loss_ticks = max(3, int((thr / 1000.0) / max(0.05, i / 1000.0)))   # engine.py@ad3758c:108
+    pending, active, out = [], None, []
+    for k in range(len(c["ticks"][0])):
+        t = k * i
+        for n, row in enumerate(c["ticks"]):
+            ch, tgt = row[k], p.targets[n + 1]
+            if ch in "UN":            # sendto raised OSError: engine.py@ad3758c:225-230
+                tgt.consecutive_loss += 1
+            elif ch in "AT":
+                pending.append((t + TIMEOUT_MS, n + 1, ch))
+            elif ch != ".":
+                raise SystemExit("letter " + ch)
+        end = t + i
+        still = []
+        for dl, tid, ch in pending:
+            if ch == "A" and dl - TIMEOUT_MS == t:      # the reply comes within this interval
+                p.targets[tid].consecutive_loss = 0     # engine.py@ad3758c:282
+            elif ch == "T" and dl <= end:               # _check_timeouts
+                p.targets[tid].consecutive_loss += 1
+            elif ch == "T":
+                still.append((dl, tid, ch))
+        pending = still
+        down, cause = ns["_outage_state"](p)
+        if down and active is None:
+            active = {"open_ms": end, "cause": cause}
+        elif not down and active is not None:
+            active["close_ms"] = end
+            out.append(active)
+            active = None
+    if active is not None:
+        out.append(active)
+    return out
+
+def classify(c):
+    """metrics.py@ad3758c:340-358 for one outage and report window [start of time, far future)."""
+    raw = ns["merge_spans"]([tuple(w) for w in c["windows"]])
+    o_start, o_end = c["start"], c["end"]
+    isp_parts = ns["subtract_spans"]((o_start, o_end), raw)
+    isp_ms = sum(b - a for a, b in isp_parts)
+    own_ms = (o_end - o_start) - isp_ms
+    duration_sec, own_sec, kind = max(0, int(isp_ms / 1000)), max(0, int(own_ms / 1000)), "line"
+    began = any(a <= o_start <= b for a, b in raw)
+    if own_ms > 0 and began and duration_sec < ns["MIN_ISP_OUTAGE_SEC"]:
+        kind, duration_sec, own_sec = "own", 0, max(0, int((o_end - o_start) / 1000))
+    return {"kind": kind, "duration_sec": duration_sec, "own_sec": own_sec}
+
+cases = json.load(open(sys.argv[3]))
+print(json.dumps({"decide": {c["name"]: decide(c) for c in cases["decide"]},
+                  "classify": {c["name"]: classify(c) for c in cases["classify"]}}, indent=1, sort_keys=True))
+```
+
+The cases (`cases.json`; the vector files' inputs):
+
+```json
+{"decide": [
+ {"name": "all-lost-timeout", "roles": ["public", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["TTTTTTTTAA", "TTTTTTTTAA"]},
+ {"name": "unsendable-opens", "roles": ["public", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUUUUAA", "UUUUUUUUAA"]},
+ {"name": "gateway-answers", "roles": ["gateway", "public", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["AAAAAAAAAA", "TTTTTTTTAA", "TTTTTTTTAA"]},
+ {"name": "gateway-answer-ends-nothing", "roles": ["gateway", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUUAAAAAA", "UUUUUUUUUUAA"]},
+ {"name": "one-public-answers", "roles": ["public", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["TTTTTTTTTT", "AAAAAAAAAA"]},
+ {"name": "only-gateways", "roles": ["gateway"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUUUUAA"]},
+ {"name": "gateway-lost-alone", "roles": ["gateway", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUUUUUU", "AAAAAAAAAA"]},
+ {"name": "four-losses-below-threshold", "roles": ["public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUAAAA"]},
+ {"name": "five-losses-reach-threshold", "roles": ["public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUAAA"]},
+ {"name": "not-measured-opens-nothing", "roles": ["public", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["NNNNNNNNAA", "NNNNNNNNAA"]},
+ {"name": "staggered-start", "roles": ["public", "public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUUUUUUAA", "AAAUUUUUUUUA"]},
+ {"name": "flapping", "roles": ["public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUAUUUAUUUAUUUA"]},
+ {"name": "three-probes-needed", "roles": ["public"], "interval_ms": 10000, "threshold_ms": 15000, "ticks": ["UUUA"]},
+ {"name": "two-outages", "roles": ["public"], "interval_ms": 500, "threshold_ms": 2000, "ticks": ["UUUUUUAUUUUUUUAA"]}
+],
+"classify": [
+ {"name": "no-window", "start": 0, "end": 300000, "windows": []},
+ {"name": "inside-window", "start": 1010000, "end": 1100000, "windows": [[995000, 1180000]]},
+ {"name": "ten-minutes-over-window", "start": 1000000, "end": 1600000, "windows": [[995000, 1180000]]},
+ {"name": "began-before-window", "start": 955000, "end": 1100000, "windows": [[995000, 1180000]]},
+ {"name": "began-in-window-29s-left", "start": 1100000, "end": 1209999, "windows": [[995000, 1180000]]},
+ {"name": "began-in-window-30s-left", "start": 1100000, "end": 1210000, "windows": [[995000, 1180000]]},
+ {"name": "two-windows", "start": 1000000, "end": 1400000, "windows": [[995000, 1180000], [1300000, 1500000]]},
+ {"name": "began-at-window-end", "start": 1180000, "end": 1200000, "windows": [[995000, 1180000]]}
+]}
+```
+
+This package's answers for the vector files were printed by a throw-away test over the same cases file (the
+test bed's `play`, as `playVector` of `vectors_test.go` does it), read against the streams by hand, and joined with
+Python's by a few lines of Python; `tools/specfmt` laid the files out.
+
+## 5. Open
+
+The brief's section 6 (O1-O7), and:
+
+- O8 **Size.** The router build is over its xz budget with this package (section 6). The budget was not raised.
+- O9 The stick's writes of this package (`open_outages.json`, `outages-YYYYMM.txt`) did not run under the seccomp
+  filter anywhere: the malta guest has no data stick, and `router:seccomp-trace`'s workloads open no outage. They use
+  `statefile.WriteAtomic`, `Read` and `OpenAppend` on the folder `speedstore.Mount.Open` gives, the calls the speed
+  rows and the minute files make there already (traced: daemonprobe `--status --speed`), so no new system call is
+  expected; `router:seccomp-drift` found none in the linked binary.
+- O10 Not run on the real router.
+- O11 The fault register's entries KF-0025 and KF-0026 still say "Spec vector: none yet (F-07)"; the vectors are
+  `probe.outage_decide.unsendable-opens`, `.gateway-answers`, `.gateway-answer-ends-nothing` (F-07 owns the line).
+- O12 F-05's group `outage` through the harness (M-02 B9) replaces section 4's capture later.
+
+## 6. Runs
+
+Development PC (WSL2 kernel 6.18, go1.27.4), GOMAXPROCS=2, `-p 1`, nice; another package's gate ran beside every
+run. Logs: `~/nmb-work/M-02a/` (guest) and the session's scratch folder.
+
+| What | Commit | Result |
+| :--- | :--- | :--- |
+| `go test -p 1 ./...` (amd64) | fa00d89, and `-count=1` at 37aa8a3 | exit 0, 71 packages ok, both times. (A run at 7b7756a failed in `TestOutageHeapFlat` only: the implementer edited that test's length for the figures below while the run compiled it.) |
+| `go test -race` `./internal/probe/...` and `./internal/routerd -run Outage` | fa00d89 | exit 0 |
+| `go vet ./...` for amd64, arm64, arm (v7), mips, mipsle; `-tags router` for amd64 and mips | fa00d89, again at 37aa8a3 | exit 0, seven times each |
+| `tools/analyse.sh` (all 12 steps) | 37aa8a3 | exit 0. Before it, at fa00d89: staticcheck (a comment's form, a value never used in a test), gosec (G304 in a test), gocyclo (one test at 16) failed and were fixed in ee95c71; govulncheck failed for "no binaries in dist/" until `tools/build-matrix.sh` had run (exit 0) |
+| `tools/scan.sh tree` | 37aa8a3 | exit 0 |
+| `tools/router/build.sh --no-test` | 88d8f70 | **11 of 12 steps ok, `router:size` FAILED** (xz over the budget, below; the budget was not raised). Before it: at ee95c71 `router:seccomp-drift` failed too ("? in internal/runtime/syscall/linux.Syscall6 ... its address is stored in the data": the scan's function-value finding of M-01's round 2 again; reviewed line re-added in 88d8f70, with what it depends on); a first run at 88d8f70 lost `router:seccomp-trace` once (the first traced daemonprobe run left no trace file and no message; the same command by hand: exit 0, a clean run) and passed it in the next run, nothing changed between. |
+| `tools/router/qemu-selftest.sh` | the scripts of 7b7756a (unchanged since) | exit 0, 313 cases passed (the new `system:outage`: its ok row, seven planted faults seen, two cases it must pass) |
+| mips: `go test -tags router -exec qemu-mips-static ./internal/probe/... ./cmd/nmbd ./internal/routerd` | 88d8f70 | exit 0 (`internal/routerd` 191 s, `internal/probe/engine` 18 s, `internal/probe/outage` 1 s) |
+| Fuzz, 30 s each, `-parallel 2` | 88d8f70 | `FuzzState` 100,087 runs, `FuzzDetector` 152,856 runs: exit 0, no finding (earlier: 79,583 in 20 s and 202,118 in 40 s) |
+| malta guest 1 (`qemu-system.sh --daemon-steps --ram 64 --timeout 900`, `NMB_QEMU_IPERF_PORT`, under `~/nmb-work/qemu.lock`, nice, started at load 2.9; the ipk and nmbd of the build of 88d8f70) | 88d8f70 | exit 0, **all 33 steps ok**, among them the new `system:outage`: no default route, `line: down`, `outage_current: 2026-11-25T20:52:43Z all_targets_lost lost_timeout 0 lost_unsendable 1760`, `outage_store: memory`, `nmbd --outages` exit 0 with the open row (`start_ts` 1795639963178, `lost_unsendable` 1832, `clock: unsynced`), and the log line `outage_start` (`crit`) written at 20:52:58.630, 15.45 s after the first refused ping. Under the real filter: no call refused. `system:speedtest` ok (`down_bps` 2,097,970, stored); `system:stop` clean in 2 s; `system:status` ok twice; no status call needed a retry; no `details_dropped` in any status answer (73 different keys in the first one) |
+
+### 6.1 Size (router build, linux/mips softfloat, `-tags router -trimpath -ldflags='-s -w'`)
+
+| | int/2 c29b533 | pkg/M-02a 88d8f70 | change | budget |
+| :--- | ---: | ---: | ---: | ---: |
+| stripped | 5,046,463 B | 5,111,999 B | +65,536 B | 5,570,560 B |
+| `xz -9e` | 1,239,820 B | 1,261,492 B | +21,672 B | 1,245,184 B: **16,308 B over** |
+
+The stripped size moves in steps of 64 KiB. Symbol sizes of the unstripped builds (the first measurement, 61 KB
+more than int/2): the detector and its state file about 19 KB (`judge`, `lost`, `Resume`, `closeAt`, `Feed`,
+`answered`, `endRun`, `cause`, `Entry.valid`, ...), the daemon's wiring about 22 KB (`outageMembers` 4.2 KB, `take`
+2.8 KB, `newOutage`, `outageRecord`, `printOutages`, `feed`, `load`, `write`, `page`, `stamp`, ...), the engine's ten
+report sites 4.7 KB, a generic stable sort 5.3 KB, function tables (`go:func.*`) 6 KB, type equality functions
+2.3 KB. Taken back since: the generic sort (an insertion sort over at most 32 entries), the ten inlined report
+sites (N7), the rows marshalled by value: 2 KB of xz. What is left is the code of the scope itself; MIPS code is
+four bytes an instruction and the binary compresses to about a third. The own-window classification costs
+nothing there (not linked).
+
+### 6.2 Memory
+
+- Per result: no allocation (`outage.TestFeedAllocatesNothing`: 0 allocations per round of four targets;
+  `engine.TestSteadyStateMemory` and `routerd.TestProbeHeapFlat` pass with the engine's hook set).
+- Bounded state: the detector about 0.2 KB per target; the list 64 rows; 8 pending log lines; 40 waiting writes
+  (each a line of at most about 250 bytes); one state file image while it is written.
+- `routerd.TestOutageHeapFlat` (the method of `callheap_test.go` and `TestProbeHeapFlat`: GOMAXPROCS 1, GOGC 50, the
+  heap after two forced collections; four targets, no route, so an outage is open and its state goes to the stick
+  every minute): whole test process 346,360 to 357,792 B at minute 5; at minute 25 between 0.4 and 14.3 KB more
+  (six runs), at minute 125 between 20.5 and 23.8 KB more, at minute 245 between 17.3 and 17.5 KB more: flat (it
+  does not grow with the time). The test's bound is 64 KiB over 20 minutes, with no allowance.
+- In the malta guest: `system:rss` after 300 s: VmRSS 6,924 kB, of it the binary's pages on the tmpfs root (RssShmem 4,856 kB; the
+  binary is 4,993 kB), RssAnon 2,064 kB: own memory 2,064 kB (bound 3,328 kB; DIAG-1's guest 18 without this package:
+  2,140 kB), `go_sys_kb` 6,159.
+- The guest also showed `outage_gaps: 4` and `target_macro 4` beside the one outage: once (a `fw4 restart` keeps the
+  emulated CPU busy; M-01's notes O6 saw 7 skipped ticks there) the probe sent nothing for more than 1.5 s, each
+  target's run ended and began again, and the outage, open by then, stayed open as it must.
+
+## 7. Round 2 (the independent check of b3b44c5: 1 blocker, 4 majors)
+
+The verifier's attack tests (`zz_outage_verify_test.go.txt`, `zz_outage_verify2_test.go.txt`,
+`zz_routerd_verify_test.go.txt` in the session's scratch folder) were read and reproduced; the useful ones are
+in the packages' own tests now (`internal/probe/outage/round2_test.go`, `internal/routerd/outage2_test.go`,
+`internal/probe/engine/result_test.go`), renamed and cut to the lint rules.
+
+| Finding | What changed | Test |
+| :--- | :--- | :--- |
+| F1 blocker: one `not_measured` on a healthy target opened an outage | `outage.proven` (judge.go): a target whose latest result is `not_measured` is left out only when it has no request in flight (asked of the engine at that moment) and no answer at or after the would-be start; else no outage opens. An N still never opens or closes by what it says | `TestNotMeasuredOnAHealthyTargetOpensNothing`, `TestUnmeasuredTargetWithARequestInFlight`, `TestLossAfterNotMeasuredTakesPart`, `TestNoRowHoldsAnAnswer` (the verifier's property: 120 random streams with N, no row shorter than the threshold, none holding a request answered more than the timeout before its end) |
+| F2 major: an outage shorter than the threshold | a run is proven only up to `run.safe`, its latest loss sent before every request of the target still in flight; every target must be proven from the common start for the threshold. The engine answers `OldestInFlight(target)` (a scan of its 32 slots, on its own goroutine, through `outage.Config.InFlight`); the result stream is unchanged. Cost: with timeouts the outage is noticed one echo timeout later (the start is the same) | `TestRequestInFlightProvesNothing`, `TestNoRowHoldsAnAnswer`, `engine.TestResultOfALateReply` (OldestInFlight) |
+| F3 major: unobserved time inside an open outage | `Detector.gap` and `notMeasured`: a gap on a deciding target (judged only when no older request of it is in flight), or more than the gap bound without any deciding target measured, ends the open outage at its last proven loss, `end: probe_stopped`, `duration_src: mono`; losses after it are a new run. The last proven loss only moves to losses with no older request in flight | `TestUnobservedTimeEndsAnOpenOutage`, `TestGapNeedsNothingInFlight`, `FuzzDetector` (a stopped row is never shorter than the threshold and never ends after the present) |
+| F4 major: `outages_today ... since` after the clock is set | `outageWatch.begin`: the counts begin at the daemon's start or at the latest midnight of the present wall clock that lies after it, kept on the monotonic clock; `since` is that moment on the wall clock as it now stands | `routerd.TestOutagesTodaySince` (set forward five days, set back, a real midnight; the planted "day never rolls" and the old rule both die) |
+| F5: a forged entry gave a 13 h row | `Entry.capped`: an entry cannot be longer than 1.5 s per lost request plus 120 s; it keeps its last proven loss and starts later (14 lines) | `outage.TestRestartEntryBoundedByItsCounters`, `routerd.TestOutagePlantedStateMakesOneRow` |
+| F6: a planted file made 32 rows | `Resume` takes the newest entry only; the others, and a newest one that proves less than the threshold, are no rows: one `outage_state_refused` line (`reason: extra_entries`, `entries`) | `outage.TestRestartSeveralEntries`, `routerd.TestOutagePlantedStateMakesOneRow`, `FuzzState` |
+| F7: a row ended without the stick | counted: status member `outage_unwritten` (when not 0) | `routerd.TestOutageRowWithoutStickIsCounted` |
+| F8: the end up to one timeout late | accepted, brief D13 and `docs/cli/nmbd.md` | (the property test's margin) |
+| F9: planted faults alive | tests for each | older answer not ignored, any answer ends the run, the latest send time moving back: `TestOrderRulesPlants`; N state not cleared by a loss: `TestLossAfterNotMeasuredTakesPart`; gap bound 30x: `routerd.TestOutageGapBoundOfTheDaemon`; the verb's range check: `routerd.TestOutageVerbArguments`; the engine's four sites: `engine.TestResultOfALateReply`, `TestResultOfAnOverwrittenSlot`, `TestResultOfABuildError`, `TestResultOverCapacity` |
+
+Also taken from the verifier's file: `routerd.TestOutageFilesFollowNoLink` (links at both file names on the stick
+are not followed, a FIFO at the state file's name does not hold the start; they passed as built).
+
+`//go:noinline` on `engine.outcome` stays, with a comment that says it is for size only (536 B of xz by the
+verifier's measurement) and that nothing depends on it.
+
+Mutation check of round 2 (each change made once, the tests named failed, the change undone): 24 changes: the
+two halves of F1's rule, F2's proven end, both of F3's ends, the three order rules, the N state on a loss, a gap
+judged with a request in flight, the newest-entry choice, the cap, the short entry, the day that never rolls and
+the old day rule, the gap bound, the verb's check, the unwritten count, the four report sites and
+`OldestInFlight` ignoring its target. All died.
+
+Limits kept, on purpose (they underclaim): a measured target whose run began before an unmeasured target's last
+answer opens no outage while that run lasts (D13); a stall shorter than the echo timeout while requests are in
+flight is not seen as a gap; a not-measured stretch of five rounds ends an open outage, which a line that is
+still down opens again 15 s of proof later (two rows, 15 s apart, where one would be true); an honest entry
+carried over two restarts with few losses between is shortened by F5's bound.
+
+The test bed of the routerd tests (N10): in a line that answers, the engine also wakes for replies, and a
+clock moved between its reading of the time and its arming of the timer leaves that timer late, which the
+timer count cannot show. `outageBed.ticked` moves the clock on by a millisecond while the engine's timer is
+armed and the due round is not sent. Seen as a hang of one test in about thirty runs before; none in ten
+repeats of the whole set after.
+
+### 7.1 Runs of round 2
+
+Same PC and limits as section 6; a gate and another agent ran beside.
+
+| What | Commit | Result |
+| :--- | :--- | :--- |
+| `go test -p 1 -count=1 ./...` (amd64) | 325f651 | exit 0, 71 packages ok |
+| `go test -race` `./internal/probe/...`, `./internal/routerd -run Outage` (twice) | 325f651 | exit 0 |
+| `./internal/routerd -run Outage`, ten times in a row | 325f651 | exit 0 (before the bed's fix one hang in three runs, `TestOutageFilesFollowNoLink`; two assertions that raced the recorder and the log were found by the repeats and fixed) |
+| `go vet ./...` amd64, arm64, arm, mips, mipsle; `-tags router` amd64, mips | 325f651 | exit 0, seven times |
+| `tools/router/build.sh --no-test` | b69f15f | exit 1: 11 of 12 steps ok, `router:size` FAILED (xz); `router:seccomp-trace` and `router:seccomp-drift` ok |
+| `tools/build-matrix.sh`, `tools/analyse.sh` (all 12 steps), `tools/scan.sh tree` | b69f15f | exit 0 each |
+| mips: `go test -tags router -exec qemu-mips-static ./internal/probe/... ./cmd/nmbd ./internal/routerd` | b69f15f | exit 0 (`routerd` 152 s, `outage` 7 s, `engine` 12 s) |
+| Fuzz, 30 s each | round-2 code before 9bc6819 | `FuzzDetector` 36,377 runs, `FuzzState` 72,039 runs, no finding |
+| `tools/router/qemu-selftest.sh` | not run again | `tools/` is unchanged since its run in round 1 (313 cases) |
+| malta guest 2 (as guest 1; started at load 1.73; ipk and nmbd of the build of b69f15f) | b69f15f | exit 0, **all 33 steps ok**; `system:outage`: `line: down`, `outage_current: 2026-11-25T23:02:50Z all_targets_lost lost_timeout 0 lost_unsendable 1680`, the open row in `nmbd --outages`, `outage_start` logged 15.1 s after the first refused ping; no `outage_gaps`, no `probe_stopped` row, no `details_dropped`; own memory 2,240 kB (bound 3,328 kB) |
+
+Size at b69f15f: stripped 5,111,999 B (unchanged), `xz -9e` 1,264,096 B: 2,604 B more than round 1, 24,276 B more
+than int/2 c29b533 (1,239,820 B). `tools/router/build.sh` and its budgets were not touched.
+
+
+## 8. Round 3 (the recheck of 9da5c08: one major, a test gap)
+
+The verifier's files (`r2/zz_verify*_test.go`, `outagebed-script.patch` in the session's scratch folder) were read;
+`TestX_DayBackwardStep` and `TestX_DayMsRounding` reproduced R2-1 at 9da5c08 (the count at 0 after a step back of
+1 s, the counts started again 9 times in 20,000 results after one midnight).
+
+| Item | What changed | Test |
+| :--- | :--- | :--- |
+| R2-1 major | `outageWatch.dayEnd`: the next midnight as one monotonic instant, worked out once when the period begins; `feed` rolls only when a result's send time is at or after it, then works the next one out from that result's wall time (`untilMidnight`). No comparison of a millisecond wall time with a nanosecond monotonic time is left | `routerd.TestOutagesTodayAndTheWallClock` (forward five days, back two hours, back 1 s and 3 ms), `TestOutagesTodayRollsAtMidnightOnly` (a real midnight, steps back after it, 20,000 results with jitter, a result known late, two midnights in one stall). Planted: never rolls, the round-2 rule put back, the day end not worked out again: all die |
+| R2-2 tests | the bed has the verifier's script as `lineSlowAnswer`; `lineLost` is a reply after the timeout (the probe bed's wait hung on a request with no reply at all) | `routerd.TestDaemonRequestInFlightProvesNothing` (real engine: no row; with the wiring a no-op a row of 14,500 ms: dies), `engine.TestOldestInFlightOfSeveral` (the newest instead of the oldest dies), `engine.TestVoidedRequestIsResolvedBeforeItsResult` (the old order dies) |
+| R2-4 tests | none in the product | `outage.TestLastProvenLossOfAnOpenOutage` (`proven := true` dies; `stopped()` ending at the latest sample dies), `outage.TestRestartRefusesAShortEntry` |
+| R2-4 guard | `if stopped { return ev, true }` in `Feed` is not dead: it is what returns the stop's event (without it the code does not build; "and nothing else changed" cannot be false, so there is no second condition to remove) | `TestUnobservedTimeEndsAnOpenOutage` |
+| R2-5 | `checkEnded` asserts `target_macro 2` again. The value is deterministic in the record of the third tick after the end; the record the end itself publishes at once can be from between the two targets' answers of one round (the loop and the engine are two goroutines), so the test reads the later one | `routerd.TestDaemonRecordsOutage` |
+| R2-3 | no code; brief D16 and one sentence in `docs/cli/nmbd.md` | |
+| R2-6, R2-7 | `outage_gaps` counted a target's gaps only; an outage ended for a stretch without a measurement was not in it. It is now (`Counts.Gaps`), so every `probe_stopped` end inside a run of nmbd is counted there; no new member. Brief D17 | `outage.TestLastProvenLossOfAnOpenOutage` |
+
+### 8.1 Runs of round 3
+
+Same PC and limits; a gate and another agent ran beside. All tests on fake clocks.
+
+| What | Commit | Result |
+| :--- | :--- | :--- |
+| `go test -p 1 -count=1 ./...` (amd64) | 87ab042 | exit 0, 71 packages ok |
+| `go test -race` `./internal/probe/...`; `./internal/routerd` outage tests | 87ab042 | exit 0, exit 0 |
+| routerd outage tests, ten times in a row | the tree of 87ab042 | exit 0 |
+| `go vet ./...` amd64, arm64, arm, mips, mipsle; `-tags router` amd64, mips | 87ab042 | exit 0, seven times |
+| `tools/build-matrix.sh`, `tools/analyse.sh` (12 steps), `tools/scan.sh tree` | 87ab042 | exit 0 each |
+| mips: `go test -tags router -exec qemu-mips-static ./internal/probe/... ./cmd/nmbd ./internal/routerd` | 87ab042 | exit 0 (`routerd` 158 s) |
+| `tools/router/build.sh --no-test` | 87ab042 | exit 1: `router:size` and `router:seccomp-drift` FAILED: the scan no longer finds the runtime's `Syscall6` as a function value, so the line reviewed in round 1 (88d8f70) had to go again, as in M-01's rounds 2 and 3: the finding comes and goes with the link layout |
+| the same | c057a88 (that line removed) | exit 1: 11 of 12 steps ok, only `router:size` FAILED |
+| guest | none | the daemon's wiring changed in the day counter only |
+
+Size at c057a88: stripped 5,111,999 B (unchanged), `xz -9e` 1,265,176 B: 1,080 B more than round 2, 25,356 B more
+than int/2 c29b533.
+

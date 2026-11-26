@@ -26,6 +26,9 @@
 # nmb/internal/speed/iperf3 with its client and proto, which bring math/rand/v2 (ChaCha8 for the
 # upload payload, seeded from kernrand; it links no crypto/rand, memory.sh deps). netx's direct
 # dialer keeps Go's resolver out.
+# M-02a: the outage engine (routerd/outage.go): nmb/internal/probe/result (the engine's outcome
+# type) and nmb/internal/probe/outage (the detector and its state file, parsed with statefile's
+# strictjson, which was linked already). Its sub-package account (own-action windows) is not linked.
 bufio
 bytes
 context
@@ -69,6 +72,8 @@ nmb/internal/netx
 nmb/internal/probe/echo
 nmb/internal/probe/engine
 nmb/internal/probe/minute
+nmb/internal/probe/outage
+nmb/internal/probe/result
 nmb/internal/probe/sock
 nmb/internal/probe/timing
 nmb/internal/redact

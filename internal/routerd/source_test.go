@@ -268,7 +268,9 @@ func forbiddenImport(path string) bool {
 // SPD-1 adds the speed.results verb of the server (speed.go) and its client (resultscli.go).
 // M-04a adds the runner's verbs on the server (speedrun.go) and the speed test client (speedcli.go).
 var ipcFiles = map[string]bool{"status.go": true, "notices.go": true, "sockops.go": true, "statuscli.go": true,
-	"speed.go": true, "resultscli.go": true, "speedrun.go": true, "speedcli.go": true}
+	"speed.go": true, "resultscli.go": true, "speedrun.go": true, "speedcli.go": true,
+	// M-02a: the verb probe.outages (root only) is declared beside the list it serves
+	"outage.go": true}
 
 // forbiddenCall: a socket, process or namespace call of package syscall or os.
 func forbiddenCall(n ast.Node) string {

@@ -35,6 +35,8 @@ type ProbeConfig struct {
 	Random func([]byte) error
 	// Data is the place of the minute files on the USB data stick; a zero Path: none.
 	Data DataPlace
+	// Outage is the outage engine's part (package M-02a; outage.go).
+	Outage OutageConfig
 	// started, when set (the tests of this package), gets the engine once it runs.
 	started func(*engine.Engine)
 }
@@ -101,16 +103,24 @@ func (dm *daemon) startMeasure(cfg *ProbeConfig) {
 	}
 	ms := &measure{results: make(chan minute.Summary, resultQueue), engDone: make(chan struct{}),
 		recDone: make(chan struct{}), broken: make(chan struct{})}
-	eng, err := engine.New(engine.Config{Targets: cfg.Targets, Interval: cfg.Interval, AllowLoopback: cfg.AllowLoopback},
-		engine.Deps{Clock: dm.clock, Open: func(f echo.Family) (engine.Conn, error) { return cfg.Open(f, dm.clock) },
-			Random: cfg.Random, Emit: ms.emit})
+	deps := engine.Deps{Clock: dm.clock, Open: func(f echo.Family) (engine.Conn, error) { return cfg.Open(f, dm.clock) },
+		Random: cfg.Random, Emit: ms.emit}
+	var jobs chan outageJob
+	if ow := dm.outage; ow != nil {
+		deps.Result, jobs = ow.feed, ow.jobs
+	}
+	eng, err := engine.New(engine.Config{Targets: cfg.Targets, Interval: cfg.Interval, AllowLoopback: cfg.AllowLoopback}, deps)
 	if err != nil {
 		dm.log.emit(record{level: levelWarn, event: eventProbeUnavailable, msg: "probe not started",
 			values: []kv{{"reason", reasonProbeConfig}}})
 		return
 	}
 	ms.eng = eng
+	if dm.outage != nil {
+		dm.outage.inFlight = eng.OldestInFlight // before the engine's goroutine starts
+	}
 	ms.rec = newRecorder(dm.dir, dm.rule, cfg.Data, cfg.Targets)
+	dm.startOutage()
 	ctx, cancel := context.WithCancel(context.Background())
 	ms.cancel = cancel
 	fail := func() { ms.once.Do(func() { close(ms.broken) }) }
@@ -120,7 +130,7 @@ func (dm *daemon) startMeasure(cfg *ProbeConfig) {
 	}, fail)
 	spawn(func() {
 		defer close(ms.recDone)
-		ms.rec.run(ms.results)
+		ms.rec.run(ms.results, jobs, dm.outage)
 	}, fail)
 	dm.measure = ms
 	if cfg.started != nil {
@@ -161,6 +171,9 @@ func (dm *daemon) stopMeasure(until clock.Mono) {
 	if !dm.waitFor(ms.engDone, dm.left(until, engineStopBound)) {
 		dm.cutShort(cutProbe)
 		return // the engine may still emit: the channel stays open
+	}
+	if dm.outage != nil {
+		dm.outage.flush() // the engine is over: nothing feeds the detector any more
 	}
 	close(ms.results)
 	if !dm.waitFor(ms.recDone, dm.left(until, measureStopBound)) {

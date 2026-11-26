@@ -81,7 +81,7 @@ func (r *recSystem) system() system {
 			_, _ = io.WriteString(stderr, r.toStderr)
 			return r.code
 		},
-		results: func(state sandbox.Outcome, stdout, stderr io.Writer) int {
+		results: func(state sandbox.Outcome, _ bool, stdout, stderr io.Writer) int {
 			note("results")
 			r.states = append(r.states, state)
 			_, _ = io.WriteString(stdout, r.toStdout)
@@ -131,7 +131,7 @@ func refusalCases() []refusalCase {
 	var out []refusalCase
 	for _, state := range allStates() {
 		for _, env := range envTable() {
-			for _, args := range [][]string{{"--daemon"}, {"--status"}, {"--status", "--json"}, {"--results"}} {
+			for _, args := range [][]string{{"--daemon"}, {"--status"}, {"--status", "--json"}, {"--results"}, {"--outages"}} {
 				out = append(out, refusalCase{state: state, env: env, args: args})
 			}
 		}
@@ -193,7 +193,8 @@ func TestEntryHandsTheInstalledStateToTheStatus(t *testing.T) {
 // daemon and status functions are entered by --daemon and --status only.
 func TestEntryInstallsFirstInEveryMode(t *testing.T) {
 	for _, args := range [][]string{{"--help"}, {"--version"}, {"--bogus"}, {}, {"--daemon", "--help"}, {"--json"}, {"--status", "--help"},
-		{"--daemon", "--status"}, {"--results", "--json"}, {"--results", "--status"}, {"--results", "--daemon"}} {
+		{"--daemon", "--status"}, {"--results", "--json"}, {"--results", "--status"}, {"--results", "--daemon"},
+		{"--outages", "--json"}, {"--outages", "--results"}} {
 		rec := &recSystem{}
 		var out, errOut bytes.Buffer
 		entry(rec.system(), args, &out, &errOut)
@@ -241,7 +242,7 @@ func TestMainAndEntryAreExactlyTheHandOff(t *testing.T) {
 		"entry": {
 			"state := sys.install(sandboxMode)",
 			"applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)",
-			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(out, errOut io.Writer) int { return sys.results(state, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) })",
+			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) })",
 		},
 	}
 	for name, stmts := range want {

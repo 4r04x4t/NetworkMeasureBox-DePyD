@@ -10,6 +10,10 @@
 #                        RUN/nmbd/probe.txt starts with the format 1 header and holds at least one
 #                        finished minute of every target (PROBE_MIN_LINES lines), and nmbd --status
 #                        says probe ok with a probe_1 line of sent > 0; the minute lines are printed
+#   system:outage        (M-02a, KF-0025) after system:probe: the guest has no default route, so the
+#                        outage engine must show an open outage (status line down, outage_current
+#                        with no loss by timeout, nmbd --outages ending with the open row, an
+#                        outage_start log line): qemu-probe.sh
 #   system:status        nmbd --status twice: exit 0, daemon ok, sandbox installed, gomaxprocs 1,
 #                        mem_limit_bytes 5242880, starts 1, uptime_s growing. Every status call of
 #                        every step is asked again while it answers no_answer alone, STATUS_TRIES
@@ -443,6 +447,8 @@ daemon_steps() {
 	run_step system:fw fw_include || true
 	run_step system:status step_status || true
 	run_step system:probe step_probe || true
+	# before the speed test, which gives the guest a route when the PC's NIC is attached
+	run_step system:outage step_outage || true
 	run_step system:speedtest step_speedtest || true
 	tree_now
 	tree0=$tree pid0=$npid
