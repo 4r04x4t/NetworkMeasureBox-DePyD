@@ -5,7 +5,9 @@
 # the init script, VmRSS and fw4, and ends on 'poweroff'. Its arguments go to $FAKE_ARGS_OUT.
 # FAKE_MODE=hang: no prompt and no end (the runner must stop it by PID); its PID goes to
 # $FAKE_PID_OUT. FAKE_FAIL=NAME: the guest command with mark NMB-RC-NAME fails (exit 1).
-# FAKE_FW_INCLUDE=missing: fw4 loads a ruleset without the nmb table (include not loaded).
+# FAKE_FW_INCLUDE=missing: fw4 loads a chain input without the package's rule (include not loaded);
+# =late: the rule after the zone jumps (a chain-append); =narrow: the rule narrowed to tcp dport
+# 8080 (comment kept); =twice: the rule twice (brief RT-1043b5).
 # FAKE_MODE=panic: the kernel panics and the fake stays up halted, as QEMU does with -no-reboot.
 # The package comes as -drive file=IMG (raw IDE disk); 'head -c N /dev/sda' reads its first N bytes.
 # FAKE_PROCD=respawn: the nmbd PID changes between the two looks after start (procd respawning a
@@ -16,16 +18,22 @@
 # every 'kill -9'): FAKE_BIN and FAKE_INIT are the files the placed package holds (their SHA-256 is
 # printed). Planted faults: FAKE_PLACE=sha|user|stanza|full (opkg still exits 0);
 # FAKE_PIDS=2 (two processes with the nmbd exe); FAKE_JAIL=uid0|groups|cap|nnp|seccomp|ppid|thread;
-# FAKE_LIMITS=nofile; FAKE_RESPAWN=stop (no new process after the sixth kill);
+# FAKE_LIMITS=nofile|data|fsize (data: no data row; fsize: the 1 MiB of before RT-1043b4); FAKE_RESPAWN=stop (no new process after the sixth kill);
 # FAKE_CLASH=starts (the init script starts nmbd despite a foreign uid 372).
+# RT-1043b3: Seccomp is 2 (nmbd's own filter); FAKE_JAIL=seccomp plants 0. The guest half: lines
+# 'sh /tmp/nmb-gs.sh STEP' go to guest-steps-fake (FAKE_D=fault); FAKE_D=gs-corrupt damages its copy.
+# FAKE_CLOCK=runaway (DIAG-1): /proc/uptime of a guest whose clock ran away.
 # A marked command the fake does not know exactly exits 127, as an unknown command would.
 set -euo pipefail
 [ -z "${FAKE_ARGS_OUT:-}" ] || printf '%s\n' "$@" >"$FAKE_ARGS_OUT"
 [ -z "${FAKE_PID_OUT:-}" ] || echo "$$" >"$FAKE_PID_OUT"
 echo '[    0.000000] Linux version 5.10.221 (fake malta/be)'
-disk=''
+disk='' gsdisk=''
 for a in "$@"; do
-	case "$a" in file=*) disk=${a#file=}; disk=${disk%%,*} ;; esac
+	case "$a" in
+	file=*index=1*) gsdisk=${a#file=}; gsdisk=${gsdisk%%,*} ;;
+	file=*) disk=${a#file=}; disk=${disk%%,*} ;;
+	esac
 done
 if [ "${FAKE_MODE:-}" = panic ]; then
 	echo '[   11.076519] Kernel panic - not syncing: write error'
@@ -42,19 +50,35 @@ heredoc='' pid=1234 kills=0 running=1
 
 # status_file: /proc/<pid>/status of the fake nmbd (or of one of its threads).
 status_file() {
-	local uid=372 groups=372 cap=0000000000002000 nnp=1 sec=0
+	local uid=372 groups='372 372 ' cap=0000000000000000 nnp=1 sec=2
 	case "${FAKE_JAIL:-}" in
 	uid0) uid=0 ;;
-	groups) groups='372 0' ;;
+	groups) groups='372 0 ' ;;
 	cap) cap=0000000000003000 ;;
 	nnp) nnp=0 ;;
-	seccomp) sec=2 ;;
+	seccomp) sec=0 ;;
 	esac
-	[ "${FAKE_JAIL:-}:$1" != thread:task ] || cap=0000000000000000
+	[ "${FAKE_JAIL:-}:$1" != thread:task ] || cap=0000000000002000
 	printf 'Name:\tnmbd\nPPid:\t900\nUid:\t%s\t%s\t%s\t%s\nGid:\t372\t372\t372\t372\nGroups:\t%s\n' "$uid" "$uid" "$uid" "$uid" "$groups"
 	printf 'VmRSS:\t    4321 kB\n'
 	printf 'CapInh:\t%s\nCapPrm:\t%s\nCapEff:\t%s\nCapBnd:\t%s\nCapAmb:\t%s\nNoNewPrivs:\t%s\nSeccomp:\t%s\n' \
 		"$cap" "$cap" "$cap" "$cap" "$cap" "$nnp" "$sec"
+}
+
+# fw_chain: chain input of the loaded fw4 ruleset as nft lists it, with the package's rule line
+# (tools/router/files/etc/nmbd/fw4-ports.nft) as FAKE_FW_INCLUDE says
+fw_chain() {
+	local rule t=$'\t\t'
+	rule=$(grep -v '^[[:space:]]*#' -- "$(dirname -- "$0")/../files/etc/nmbd/fw4-ports.nft" | grep .)
+	[ "${FAKE_FW_INCLUDE:-}" != narrow ] || rule=${rule/meta l4proto \{ tcp, udp \} th dport \{ 80, 5201, 8080, 8443 \}/tcp dport 8080}
+	printf 'table inet fw4 {\n\tchain input {\n%s\n' "${t}type filter hook input priority filter; policy accept;"
+	printf '%s\n' "${t}iifname \"lo\" accept comment \"!fw4: Accept traffic from loopback\""
+	case "${FAKE_FW_INCLUDE:-}" in missing | late) ;; twice) printf '%s\n%s\n' "$t$rule" "$t$rule" ;; *) printf '%s\n' "$t$rule" ;; esac
+	printf '%s\n' "${t}ct state established,related accept comment \"!fw4: Allow inbound established and related flows\"" \
+		"${t}iifname \"br-lan\" jump input_lan comment \"!fw4: Handle lan IPv4/IPv6 input traffic\"" \
+		"${t}iifname \"eth1\" jump input_wan comment \"!fw4: Handle wan IPv4/IPv6 input traffic\""
+	[ "${FAKE_FW_INCLUDE:-}" != late ] || printf '%s\n' "$t$rule"
+	printf '\t}\n}\n'
 }
 
 list_pids() {
@@ -88,6 +112,23 @@ while IFS= read -r line; do
 			echo 'head: /dev/sda: No such file or directory'; rc=1
 		fi
 		;;
+	'head -c '*' /dev/sdb >/tmp/nmb-gs.sh && sha256sum /tmp/nmb-gs.sh; echo NMB-RC-'*)
+		# RT-1043b3: the guest half on the second disk
+		n=${line#head -c }; n=${n%% *}
+		if [ -n "$gsdisk" ] && [ -f "$gsdisk" ]; then
+			head -c "$n" -- "$gsdisk" >"$guestfs/gs.sh"
+			[ "${FAKE_D:-}" != gs-corrupt ] || truncate -s -1 "$guestfs/gs.sh"
+			(cd "$guestfs" && sha256sum gs.sh) | sed 's|  gs.sh|  /tmp/nmb-gs.sh|'
+		else
+			echo 'head: /dev/sdb: No such file or directory'; rc=1
+		fi
+		;;
+	'sh /tmp/nmb-gs.sh '*'; echo NMB-RC-'*)
+		[[ "$line" =~ echo\ NMB-RC-([a-z0-9-]+)-\$\(\( ]] || true
+		a=${line#sh /tmp/nmb-gs.sh }; a=${a%%; echo NMB-RC-*}
+		# shellcheck disable=SC2086 # the step and its argument, as the guest shell splits them
+		"$(dirname -- "$0")/guest-steps-fake" "${BASH_REMATCH[1]}" $a || rc=$?
+		;;
 	free)
 		echo '              total        used        free      shared  buff/cache   available'
 		echo 'Mem:          27216       14820        6604          60        5792        9800'
@@ -109,8 +150,12 @@ while IFS= read -r line; do
 		;;
 	"sed -n '/^Package: nmbd\$/,/^\$/p' /usr/lib/opkg/status; echo NMB-RC-"*)
 		printf 'Package: nmbd\nVersion: 0.0.0~20261119083000.g6c21c6fc4bc7\n'
-		[ "${FAKE_PLACE:-}" = stanza ] || printf 'Status: install ok installed\n'
+		[ "${FAKE_PLACE:-}" = stanza ] || printf 'Status: install user installed\n'
 		printf '\n'
+		;;
+	'cat /proc/uptime; echo NMB-RC-'*)
+		# DIAG-1: the guest's clock; FAKE_CLOCK=runaway: hours after a boot of seconds
+		if [ "${FAKE_CLOCK:-}" = runaway ]; then echo '21823.50 21000.10'; else echo '12.50 9.10'; fi
 		;;
 	'df /; echo NMB-RC-'*)
 		echo 'Filesystem           1K-blocks      Used Available Use% Mounted on'
@@ -132,9 +177,11 @@ while IFS= read -r line; do
 	'cat /proc/'*'/limits; echo NMB-RC-'*)
 		of=64; [ "${FAKE_LIMITS:-}" != nofile ] || of=1024
 		printf 'Limit                     Soft Limit           Hard Limit           Units\n'
-		printf 'Max file size             1048576              1048576              bytes\n'
-		printf 'Max core file size        0                    0                    bytes\n'
-		printf 'Max open files            %-20s %-20s files\n' "$of" "$of"
+		fs=16384; [ "${FAKE_LIMITS:-}" != fsize ] || fs=1048576
+		printf 'Max file size             %-20s %-20s bytes     \n' "$fs" "$fs"
+		printf 'Max core file size        0                    0                    bytes     \n'
+		printf 'Max open files            %-20s %-20s files     \n' "$of" "$of"
+		[ "${FAKE_LIMITS:-}" = data ] || printf 'Max data size             9437184              9437184              bytes     \n'
 		;;
 	"grep '^VmRSS:' /proc/"*) echo 'VmRSS:	    4321 kB' ;;
 	'kill -9 '*)
@@ -150,11 +197,9 @@ while IFS= read -r line; do
 	'fw4 reload && nft list ruleset | grep -q nmb; echo NMB-RC-'*)
 		if [ "${FAKE_FW_LOADED:-}" = no ]; then echo 'The fw4 firewall does not appear to be loaded.'; rc=1; fi
 		;;
-	'fw4 restart && nft list ruleset | grep -q nmb; echo NMB-RC-'*)
-		# Prints the ruleset; the guest's grep finds nmb only when the include is loaded.
-		ruleset='table inet fw4 {\n}\n'
-		[ "${FAKE_FW_INCLUDE:-}" = missing ] || ruleset+='table inet nmb {\n}\n'
-		printf '%b' "$ruleset" | grep -q nmb || rc=1
+	'fw4 restart && nft list chain inet fw4 input; echo NMB-RC-'*)
+		# Prints chain input as nft lists it; the rule line is the package's own file's
+		fw_chain
 		;;
 	echo\ NMB-QEMU*) l=${line#echo }; echo "${l//\$((1+1))/2}" ;;
 	poweroff) echo 'reboot: Power down'; exit 0 ;;

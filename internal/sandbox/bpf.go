@@ -38,6 +38,57 @@ type flagRule struct {
 	need uint32
 }
 
+// exactRule allows the call nr only while the low 32 bits of its argument arg are exactly
+// value: any other bit set is denied, and every bit of value is needed (RT-1043b2, brief
+// RT-1043b 5.4: unshare with exactly CLONE_FS, socket with the domain AF_UNIX). The upper half
+// of the argument is not looked at; a 32-bit kernel has none.
+func exactRule(nr uint32, arg int, value uint32) flagRule {
+	return flagRule{nr: nr, arg: arg, deny: ^value, need: value}
+}
+
+// argCond holds while the low 32 bits of argument arg, masked with mask, equal value.
+type argCond struct {
+	arg   int
+	mask  uint32
+	value uint32
+}
+
+// altRule allows the call nr only while every condition of one of its alternatives holds;
+// otherwise the call gets EPERM (package M-01: socket(AF_UNIX, any, any) or socket(AF_INET,
+// SOCK_DGRAM with only SOCK_NONBLOCK and SOCK_CLOEXEC beside it, IPPROTO_ICMP); setsockopt at
+// SOL_SOCKET with one of three option names). A number has an altRule or a flagRule, never both.
+type altRule struct {
+	nr   uint32
+	alts [][]argCond
+}
+
+// allBits is the mask of a condition on the whole low half of an argument.
+const allBits = 0xffffffff
+
+// equal is the condition "argument arg is exactly value".
+func equal(arg int, value uint32) argCond { return argCond{arg: arg, mask: allBits, value: value} }
+
+// insns is the length of the rule's code: the number test, each alternative's conditions (a
+// load, an and unless the mask is whole, a test) and its allow, and the final EPERM.
+func (r altRule) insns() int {
+	n := 2
+	for _, alt := range r.alts {
+		n += altInsns(alt)
+	}
+	return n
+}
+
+func altInsns(alt []argCond) int {
+	n := 1
+	for _, c := range alt {
+		n += 2
+		if c.mask != allBits {
+			n++
+		}
+	}
+	return n
+}
+
 // numRange is the numbers lo..hi, both included.
 type numRange struct{ lo, hi uint32 }
 
@@ -45,6 +96,7 @@ type numRange struct{ lo, hi uint32 }
 type spec struct {
 	arch  uint32
 	rules []flagRule // looked at first: a number here is decided by its rule alone
+	alts  []altRule  // looked at next, the same way
 	noSys []uint32   // numbers the kernel has that are answered ENOSYS (the caller falls back)
 	allow []uint32
 	// known is the numbers the kernel's table has, ascending and apart. A number outside gets
@@ -76,6 +128,9 @@ func (s spec) check() error {
 		}
 	}
 	n := insnsHead + insnsRule*len(s.rules) + insnsEqual*(len(s.noSys)+len(s.allow)) + insnsRange*len(s.known) + insnsTail
+	for _, r := range s.alts {
+		n += r.insns()
+	}
 	if n > bpfMaxInsns {
 		return fmt.Errorf("program of %d instructions is over the limit %d", n, bpfMaxInsns)
 	}
@@ -92,6 +147,12 @@ func (s spec) checkNumbers() error {
 		}
 		ruled[r.nr] = true
 	}
+	for _, r := range s.alts {
+		if ruled[r.nr] || !r.valid() {
+			return fmt.Errorf("bad or repeated argument rule for %d", r.nr)
+		}
+		ruled[r.nr] = true
+	}
 	for _, nr := range s.allow {
 		allowed[nr] = true
 	}
@@ -103,12 +164,62 @@ func (s spec) checkNumbers() error {
 	return nil
 }
 
+// valid: at least one alternative, each with at least one condition on an argument 0..5 whose
+// value lies inside its mask, and short enough for 8-bit jumps.
+func (r altRule) valid() bool {
+	if len(r.alts) == 0 || r.insns() > maxAltRuleInsns {
+		return false
+	}
+	for _, alt := range r.alts {
+		if len(alt) == 0 {
+			return false
+		}
+		for _, c := range alt {
+			if c.arg < 0 || c.arg >= seccompArgs || c.mask == 0 || c.value&^c.mask != 0 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// maxAltRuleInsns keeps every jump of an altRule within the 8-bit offsets of classic BPF.
+const maxAltRuleInsns = 255
+
+// appendAlt writes an altRule:
+//
+//	jeq nr ? next : skip the rule
+//	for each alternative: for each condition: ld arg; [and mask;] jeq value ? next : next alternative
+//	                      ret ALLOW
+//	ret EPERM
+func appendAlt(prog []sockFilter, arch uint32, r altRule) []sockFilter {
+	body := r.insns() - 1
+	prog = append(prog, sockFilter{Code: bpfJeqK, Jt: 0, Jf: uint8(body), K: r.nr}) // #nosec G115 -- body <= maxAltRuleInsns, checked by valid
+	for _, alt := range r.alts {
+		left := altInsns(alt) // instructions of this alternative not yet written
+		for _, c := range alt {
+			prog = append(prog, sockFilter{Code: bpfLdWAbs, K: argLow(arch, c.arg)})
+			left--
+			if c.mask != allBits {
+				prog = append(prog, sockFilter{Code: bpfAndK, K: c.mask})
+				left--
+			}
+			left--
+			// on a mismatch, skip the rest of this alternative (left, its ret ALLOW included)
+			prog = append(prog, sockFilter{Code: bpfJeqK, Jt: 0, Jf: uint8(left), K: c.value}) // #nosec G115 -- left < maxAltRuleInsns
+		}
+		prog = append(prog, sockFilter{Code: bpfRetK, K: seccompRetAllow})
+	}
+	return append(prog, sockFilter{Code: bpfRetK, K: defaultAction})
+}
+
 // build writes the program:
 //
 //	ld arch; jeq arch ? next : kill; ret KILL_PROCESS
 //	ld nr
-//	for each rule:   jeq nr ? next : skip 6; ld arg; jset deny ? skip 3 : next; and need;
+//	for each rule (flagRule):   jeq nr ? next : skip 6; ld arg; jset deny ? skip 3 : next; and need;
 //	                 jeq need ? next : skip 1; ret ALLOW; ret EPERM
+//	for each altRule: see appendAlt
 //	for each noSys:  jeq n ? next : skip 1; ret ENOSYS
 //	for each allow:  jeq n ? next : skip 1; ret ALLOW
 //	for each known:  jge lo ? skip 1 : next; ret ENOSYS; jgt hi ? skip 1 : next; ret EPERM
@@ -136,6 +247,9 @@ func build(s spec) ([]sockFilter, error) {
 			sockFilter{Code: bpfJeqK, Jt: 0, Jf: 1, K: r.need},
 			sockFilter{Code: bpfRetK, K: seccompRetAllow},
 			sockFilter{Code: bpfRetK, K: defaultAction})
+	}
+	for _, r := range s.alts {
+		prog = appendAlt(prog, s.arch, r)
 	}
 	prog = appendEqual(prog, s.noSys, noSysAction)
 	prog = appendEqual(prog, s.allow, seccompRetAllow)

@@ -397,14 +397,14 @@ Waiting: the rest of M, N, R, S, U, P.
 - Round 5 sent to the implementer (narrow: M1, M2, m2, m3). A fifth independent check follows.
 
 ### 2026-11-22 int/2 gate on 52f386f: exit 1, main not moved
-- FuzzScrub (main's redact) found `://0@0.AA`: an e-mail address is left in the output. scan:tree is red because of the corpus file this wrote. The file was moved to scratchpad int2-fuzzfind.
+- FuzzScrub (main's redact) found `://0(at)0.AA` (written here with "(at)" for the tree scan): an e-mail address is left in the output. scan:tree is red because of the corpus file this wrote. The file was moved to scratchpad int2-fuzzfind.
 - Selftests clean, offlinevar and callerknobs are red on `test.sh N B` rc 1. These three are probably the same cause (the corpus file in the repo copy) or the N-box flake; this was not proven.
 - Action: the input was handed to C-04b-1 round 5. The gate reruns after C-04b-1 merges.
 
 ### 2026-11-22 C-04b-1 round 5 done: 8613134
 - M1 fixed, both seed-29 cases fixed, and M2 is linear (1 MiB: 2.1 s before, 45-50 ms now).
 - q2 and q12 tests were added (q12 turned out to be reachable). m3 timing test rewritten: best of 3, limit 32.
-- `://0@0.AA` is masked on this branch; added as a FuzzScrub seed.
+- `://0(at)0.AA` is masked on this branch; added as a FuzzScrub seed.
 - Open: one non-idempotent class, an open-quote header just before a 64 KiB cut (the remainder of limit 1 in 11.7). This round has no differential run.
 - Fifth independent check started.
 
@@ -1216,3 +1216,4 @@ Waiting: the rest of M, N, R, S, U, P.
 - 2026-11-26: M-02a ACCEPTED by the independent check at 309ee68 (third check PASS, narrow scope; 13 plants, 12 killed; race clean; day logic unbroken under steps, wobbles through midnight, 50 h stall). Accepted minors: R3-1 the "no clamp" of `since` untested; R3-2 after a boot with a wrong clock (every boot of a router without RTC) the first `outages_today` period ends at the wrong clock's midnight, `since` stays truthful (queued: re-anchor the period at the first NTP step); R3-3 forged state with big counters (documented); F8 end margin; stall splitting. Not checked by the verifier: seccomp-drift without the `Syscall6` line (the implementer's build.sh run at c057a88 had it ok), size. Merge into int/2 waits for the running gate on cbb1d86 (the gate works in that worktree); at merge the orchestrator re-sets BUDGET_XZ from the measurement.
 - 2026-11-26: M-02a merge prepared on side branch int/2n (worktree ~/nmb-work/wt/INT-2n, 9fd4ab4 = int/2 cbb1d86 + pkg/M-02a 309ee68, no conflict) with the orchestrator's budget change: BUDGET_XZ 1,376,256 (measured 1,265,176 plus about 5 %, rounded to 64 KiB). `tools/router/build.sh --no-test` on it: exit 0, 12/12, stripped 5,111,999 B. int/2 takes it (fast-forward) after the running gate.
 - 2026-11-26: M-04b started (pkg/M-04b from int/2n, worktree ~/nmb-work/wt/M-04b): the speed-test schedule in nmbd (interval, quiet window, jitter without crypto/rand, no run while the line is down, a person's run wins, caps as the runner enforces, no burst after restart or clock step). Analyst and implementer in one agent; an independent verifier follows.
+- 2026-11-26: int/2 cbb1d86 full gate: exit 0 (0 failed entries; log scratchpad gate-int2-cbb1d86.log). MAIN MOVED: int/2 merged into main (the merged tree is int/2's plus WORK_STATUS.md only; `tools/scan.sh tree` on it: ok after two status lines quoting a fuzz input were reworded, and the stray untracked `.1` file, an old go error output, was deleted). On main now: C-04b-1, FIX-statususers, RT-1043b3..b6, u1..u3, FIX-emutime, M-09a, SPD-1, M-01, M-04a, DIAG-1, FIX-usersrace, FIX-netxdl. Not yet on main: M-02a (int/2n, needs its gate). KF-0499 (Go fault in statefile inFolder): fixed on main by FIX-statususers.

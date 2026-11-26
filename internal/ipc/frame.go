@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"sync"
 )
 
 // errTooLong is a frame that passed its read limit before its newline.
@@ -132,4 +133,34 @@ func (fr *frameReader) next(limit int) ([]byte, error) {
 			return nil, err
 		}
 	}
+}
+
+// maxPooledBuf is the largest line buffer a reader keeps when it goes back to the pool: the size
+// of its read buffer. A reader that took a larger frame (up to 64 KiB, config.import 1.5 MiB)
+// drops it, so a burst of 32 connections with large frames leaves at most 32 x 8 KiB pooled,
+// not 32 x 64 KiB (check of RT-1043b6, m1).
+const maxPooledBuf = readBufBytes
+
+// readerPool keeps the frame readers of ended connections for the next ones (RT-1043b6): a
+// status call made a 4 KiB read buffer each time, about a third of what the server allocated
+// for it. A pooled reader is reset onto the new connection, so no byte of an earlier one is
+// read again. sync.Pool moves what it holds to a victim cache at a GC and drops it at the next,
+// so an unused reader stays reachable through at most two collections.
+type readerPool struct{ p sync.Pool }
+
+func (rp *readerPool) get(r io.Reader) *frameReader {
+	if fr, ok := rp.p.Get().(*frameReader); ok {
+		fr.r.Reset(r)
+		return fr
+	}
+	return newFrameReader(r)
+}
+
+func (rp *readerPool) put(fr *frameReader) {
+	fr.r.Reset(nil)
+	fr.buf = fr.buf[:0]
+	if cap(fr.buf) > maxPooledBuf {
+		fr.buf = nil
+	}
+	rp.p.Put(fr)
 }

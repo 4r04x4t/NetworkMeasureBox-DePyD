@@ -1,10 +1,11 @@
 package statefile
 
 import (
-	"crypto/rand"
 	"errors"
 	"os"
 	"syscall"
+
+	"nmb/internal/statefile/kernrand"
 )
 
 // Ops are the system calls of this package: thin, documented wrappers, so that a fake can fail
@@ -103,10 +104,10 @@ func (systemOps) Connect(fd int, name string) error {
 	return syscall.Connect(fd, &syscall.SockaddrUnix{Name: name})
 }
 
-func (systemOps) Random(p []byte) error {
-	_, err := rand.Read(p)
-	return err
-}
+// Random is getrandom(2) itself (kernrand), not crypto/rand: that package links the toolchain's
+// 32 MiB DRBG memory, with which the router's nmbd did not start on its 32 MiB board
+// (RT-1043b2a). No other source is tried; an error is returned and nothing is written.
+func (systemOps) Random(p []byte) error { return kernrand.Read(p) }
 
 // retry repeats a call that an interrupt stopped.
 func retry(call func() (int, error)) (int, error) {

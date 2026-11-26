@@ -1,0 +1,317 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "probe",
+  "desc": "echo.Parse: which datagrams of a datagram ICMP socket are echo replies that can answer a probe request (brief M-01 3.4.3); the golden of F-05 3.7 'ICMP echo reply', Python's parse_echo_reply run on the same bytes",
+  "format": 1,
+  "op": "echo_parse",
+  "vectors": [
+    {
+      "desc": "an echo reply with code 1 is not an echo reply",
+      "expect": {
+        "error": "bad_code"
+      },
+      "id": "probe.echo_parse.code-one",
+      "input": {
+        "family": 4,
+        "hex": "000100001234002a0123456789abcdef00000001000000071876f20343e48000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "kf": ["KF-0222"],
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python gives [0, 4660, 42, 81985529216486895]: accepts what cannot answer a probe request (KF-0222)",
+        "python_ref": "ad3758c",
+        "ref": "nmb/probe/icmp.py@ad3758c parse_echo_reply, is_raw=False",
+        "source": "golden"
+      },
+      "req": ["REQ-RM-0017"]
+    },
+    {
+      "desc": "no bytes",
+      "expect": {
+        "error": "short"
+      },
+      "id": "probe.echo_parse.empty",
+      "input": {
+        "family": 4,
+        "hex": ""
+      },
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "same",
+        "python_note": "Python gives null",
+        "python_ref": "ad3758c",
+        "ref": "nmb/probe/icmp.py@ad3758c parse_echo_reply, is_raw=False",
+        "source": "golden"
+      },
+      "req": ["REQ-RM-0017"]
+    },
+    {
+      "desc": "a 64-byte echo reply of one of the probe's requests",
+      "expect": {
+        "output": {
+          "counter": 7,
+          "gen": 1,
+          "id": 4660,
+          "nonce": "0123456789abcdef",
+          "seq": 42
+        }
+      },
+      "id": "probe.echo_parse.full-reply",
+      "input": {
+        "family": 4,
+        "hex": "000000001234002a0123456789abcdef00000001000000071876f20343e48000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "same",
+        "python_note": "Python gives [0, 4660, 42, 81985529216486895]",
+        "python_ref": "ad3758c",
+        "ref": "nmb/probe/icmp.py@ad3758c parse_echo_reply, is_raw=False",
+        "source": "golden"
+      },
+      "req": ["REQ-RM-0017"]
+    },
+    {
+      "desc": "an echo reply without payload cannot carry the token",
+      "expect": {
+        "error": "short"
+      },
+      "id": "probe.echo_parse.header-only",
+      "input": {
+        "family": 4,
+        "hex": "000000001234002a"
+      },
+      "kf": ["KF-0222"],
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python gives [0, 4660, 42, 0]: accepts what cannot answer a probe request (KF-0222)",
+        "python_ref": "ad3758c",
+        "ref": "nmb/probe/icmp.py@ad3758c parse_echo_reply, is_raw=False",
+        "source": "golden"
+      },
+      "req": ["REQ-RM-0017"]
+    },
+    {
+      "desc": "Python's raw-socket form with an IPv4 header; the native probe has no raw socket",
+      "expect": {
+        "error": "not_reply"
+      },
+      "id": "probe.echo_parse.raw-with-ip-header",
+      "input": {
+        "family": 4,
+        "hex": "450000540000400040010000c0000201c0000202000000001234002a0123456789abcdef00000001000000071876f20343e48000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "not_comparable",
+        "python_note": "raw socket form: no raw socket natively (brief 6.6); Python gives [0, 4660, 42, 81985529216486895]",
+        "python_ref": "ad3758c",
+        "ref": "nmb/probe/icmp.py@ad3758c parse_echo_reply, is_raw=True",
+        "source": "golden"
+      },
+      "req": ["REQ-RM-0017"]
+    },
+    {
+      "desc": "an echo request (type 8) is no reply",
+      "expect": {
+        "error": "not_reply"
+      },
+      "id": "probe.echo_parse.request",
+      "input": {
+        "family": 4,
+        "hex": "080000001234002a0123456789abcdef00000001000000071876f20343e48000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "same",
+        "python_note": "Python gives null",
+        "python_ref": "ad3758c",
+        "ref": "nmb/probe/icmp.py@ad3758c parse_echo_reply, is_raw=False",
+        "source": "golden"
+      },
+      "req": ["REQ-RM-0017"]
+    },
+    {
+      "desc": "identifier and sequence 65535",
+      "expect": {
+        "output": {
+          "counter": 7,
+          "gen": 1,
+          "id": 65535,
+          "nonce": "0123456789abcdef",
+          "seq": 65535
+        }
+      },
+      "id": "probe.echo_parse.seq-max",
+      "input": {
+        "family": 4,
+        "hex": "00000000ffffffff0123456789abcdef00000001000000071876f20343e48000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "same",
+        "python_note": "Python gives [0, 65535, 65535, 81985529216486895]",
+        "python_ref": "ad3758c",
+        "ref": "nmb/probe/icmp.py@ad3758c parse_echo_reply, is_raw=False",
+        "source": "golden"
+      },
+      "req": ["REQ-RM-0017"]
+    },
+    {
+      "desc": "shorter than the ICMP header",
+      "expect": {
+        "error": "short"
+      },
+      "id": "probe.echo_parse.seven-bytes",
+      "input": {
+        "family": 4,
+        "hex": "00000000123400"
+      },
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "same",
+        "python_note": "Python gives null",
+        "python_ref": "ad3758c",
+        "ref": "nmb/probe/icmp.py@ad3758c parse_echo_reply, is_raw=False",
+        "source": "golden"
+      },
+      "req": ["REQ-RM-0017"]
+    },
+    {
+      "desc": "an echo reply with an 8-byte payload: no token",
+      "expect": {
+        "error": "short"
+      },
+      "id": "probe.echo_parse.sixteen-bytes",
+      "input": {
+        "family": 4,
+        "hex": "000000001234002a0123456789abcdef"
+      },
+      "kf": ["KF-0222"],
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python gives [0, 4660, 42, 81985529216486895]: accepts what cannot answer a probe request (KF-0222)",
+        "python_ref": "ad3758c",
+        "ref": "nmb/probe/icmp.py@ad3758c parse_echo_reply, is_raw=False",
+        "source": "golden"
+      },
+      "req": ["REQ-RM-0017"]
+    },
+    {
+      "desc": "one byte short of header, token and send time",
+      "expect": {
+        "error": "short"
+      },
+      "id": "probe.echo_parse.thirty-one-bytes",
+      "input": {
+        "family": 4,
+        "hex": "000000001234002a0123456789abcdef00000001000000071876f20343e480"
+      },
+      "kf": ["KF-0222"],
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python gives [0, 4660, 42, 81985529216486895]: accepts what cannot answer a probe request (KF-0222)",
+        "python_ref": "ad3758c",
+        "ref": "nmb/probe/icmp.py@ad3758c parse_echo_reply, is_raw=False",
+        "source": "golden"
+      },
+      "req": ["REQ-RM-0017"]
+    },
+    {
+      "desc": "header, token and send time: the shortest reply that can match",
+      "expect": {
+        "output": {
+          "counter": 7,
+          "gen": 1,
+          "id": 4660,
+          "nonce": "0123456789abcdef",
+          "seq": 42
+        }
+      },
+      "id": "probe.echo_parse.thirty-two-bytes",
+      "input": {
+        "family": 4,
+        "hex": "000000001234002a0123456789abcdef00000001000000071876f20343e48000"
+      },
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "same",
+        "python_note": "Python gives [0, 4660, 42, 81985529216486895]",
+        "python_ref": "ad3758c",
+        "ref": "nmb/probe/icmp.py@ad3758c parse_echo_reply, is_raw=False",
+        "source": "golden"
+      },
+      "req": ["REQ-RM-0017"]
+    },
+    {
+      "desc": "time exceeded (type 11) is no reply",
+      "expect": {
+        "error": "not_reply"
+      },
+      "id": "probe.echo_parse.ttl-exceeded",
+      "input": {
+        "family": 4,
+        "hex": "0b000000000000000123456789abcdef00000001000000071876f20343e48000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "same",
+        "python_note": "Python gives null",
+        "python_ref": "ad3758c",
+        "ref": "nmb/probe/icmp.py@ad3758c parse_echo_reply, is_raw=False",
+        "source": "golden"
+      },
+      "req": ["REQ-RM-0017"]
+    },
+    {
+      "desc": "destination unreachable (type 3) is no reply",
+      "expect": {
+        "error": "not_reply"
+      },
+      "id": "probe.echo_parse.unreachable",
+      "input": {
+        "family": 4,
+        "hex": "03010000000000000123456789abcdef00000001000000071876f20343e48000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "provenance": {
+        "added": "2026-11-23",
+        "by": "M-01",
+        "history": [],
+        "python": "same",
+        "python_note": "Python gives null",
+        "python_ref": "ad3758c",
+        "ref": "nmb/probe/icmp.py@ad3758c parse_echo_reply, is_raw=False",
+        "source": "golden"
+      },
+      "req": ["REQ-RM-0017"]
+    }
+  ]
+}

@@ -1,7 +1,13 @@
 # nmbd
 
-The native NetworkMeasureBox program. In this build (package F-00, the skeleton) it has no daemon and does
-nothing besides printing its usage and its build information.
+The native NetworkMeasureBox program. It prints its usage and its build information; the router build
+(TP-Link TL-WR1043ND v1, packages RT-1043b1 and RT-1043b2) also has the router daemon, `--daemon`, and the
+command that asks it for its status, `--status`, and (package SPD-1) the command that prints its speed test
+rows, `--results`, and (package M-04a) the commands that ask it for a speed test, `--speedtest`, and stop
+one, `--speedtest-cancel`; the daemon pings and writes minute summaries (package M-01).
+**QEMU only, not run on the router:** the daemon and the status
+command have run in tests on the PC and under QEMU user mode (linux/mips, big-endian), where the seccomp filter
+cannot be installed; they have not run under their filter on any mips kernel, in a guest or on a device.
 
 ## Usage
 
@@ -10,18 +16,51 @@ compares the two byte for byte, so this entry and the program cannot disagree.
 
 <!-- nmbd-help-begin -->
 ```text
-Usage: nmbd --help | --version
+Usage: nmbd --help | --version | --daemon | --status [--json] | --results
+            | --speedtest | --speedtest-cancel
 
-nmbd is the native NetworkMeasureBox program. This build is the skeleton:
-there is no daemon yet and it does nothing besides printing this text and
-its build information. It changes nothing and needs no root.
+nmbd is the native NetworkMeasureBox program. --help and --version change
+nothing and need no root.
 
 Options:
   -h, --help   print this text and exit
   --version    print the build information and exit
+  --daemon     router build only: run as the router daemon (started by the
+               init script, not by hand). It pings its targets every 500 ms
+               and writes minute summaries. It writes log lines to standard
+               output, its run markers, minute file and control socket below
+               the run folder, and minute files on the USB data stick when
+               it is mounted; it refuses to start without its seccomp
+               filter. It takes no other option.
+  --status     router build only, as root: ask the running daemon for its
+               status record and print it, one "key: value" line each. It
+               writes nothing else and refuses to run without the seccomp
+               filter. It takes no other option but --json.
+  --json       with --status: print the answer as one JSON object
+  --results    router build only, as root: ask the running daemon for its
+               speed test rows and print each as one JSON line, oldest
+               first. It writes nothing else, refuses to run without the
+               seccomp filter and takes no other option.
+  --speedtest  router build only, as root: ask the running daemon for a
+               speed test against the iPerf3 servers of its settings, wait
+               for its end and print each of its rows as one JSON line. It
+               refuses to run without the seccomp filter and takes no
+               other option.
+  --speedtest-cancel
+               router build only, as root: ask the running daemon to stop
+               its running and waiting speed tests and print its answer as
+               one JSON line. It takes no other option.
 
-Exit status: 0 for --help and --version, 2 for any other use,
-1 when the output cannot be written or the build information is missing.
+Exit status: 0 for --help, --version, a daemon stopped by SIGTERM, SIGINT
+or SIGQUIT, --status when the daemon answered with a fresh record in the
+state ok, --results when every row was printed, --speedtest when every
+row of the test is ok, and --speedtest-cancel when the daemon answered;
+2 for any other use; 1 when the output cannot be written, the build
+information is missing, the daemon cannot start (no seccomp filter, run
+folder refused, another instance running), --status found no daemon, a
+record that is not fresh, or a state other than ok, --results could not
+ask the daemon or got a bad answer, or --speedtest was refused, could not
+ask the daemon or had a row that is not ok; 70 after a panic.
 ```
 <!-- nmbd-help-end -->
 
@@ -31,7 +70,17 @@ Exit status: 0 for --help and --version, 2 for any other use,
 | :--- | :--- | :--- | :--- |
 | `-h`, `--help` | prints the usage above | stdout | 0 |
 | `--version` | prints the build information, one `key: value` line each | stdout | 0 |
-| none, an unknown option, an extra argument | prints the reason and the usage | stderr | 2 |
+| `--daemon` (router build) | runs the router daemon until SIGTERM, SIGINT or SIGQUIT; see below | log lines on stdout | 0 after a clean stop, 1 when it cannot start, 70 after a panic |
+| `--daemon` (every other build) | prints "--daemon is not available in this build" and the usage | stderr | 2 |
+| `--status` (router build) | asks the running daemon for its status record and prints it as `key: value` lines; see below | the answer on stdout, a code on stderr when the daemon could not be asked | 0 for a fresh record in the state `ok`, 1 for every other outcome, 70 after a panic |
+| `--status --json` (router build) | the same answer as one JSON object | stdout, stderr | as `--status` |
+| `--status` (every other build) | prints "--status is not available in this build" and the usage | stderr | 2 |
+| `--results` (router build) | asks the running daemon for its speed test rows and prints each as one JSON line, oldest first; see below | the rows on stdout, a code on stderr when the daemon could not be asked | 0 when every row was printed (also none), 1 for every other outcome, 70 after a panic |
+| `--results` (every other build) | prints "--results is not available in this build" and the usage | stderr | 2 |
+| `--speedtest` (router build) | asks the running daemon for a person's speed test against the iPerf3 servers of `nmb.conf`, waits for its end and prints each of its rows as one JSON line; see below | the rows on stdout, a code on stderr | 0 when every row is `ok`, 1 for every other outcome, 70 after a panic |
+| `--speedtest-cancel` (router build) | asks the running daemon to stop its running and waiting speed tests and prints its answer as one JSON line | stdout, a code on stderr when the daemon could not be asked | 0 when the daemon answered, 1 otherwise, 70 after a panic |
+| `--speedtest`, `--speedtest-cancel` (every other build) | prints "--speedtest is not available in this build" (or `--speedtest-cancel`) and the usage | stderr | 2 |
+| none, an unknown option, an extra argument, `--daemon` with another option, `--status` with another option than `--json`, `--json` without `--status`, `--results`, `--speedtest` or `--speedtest-cancel` with another option | prints the reason and the usage | stderr | 2 |
 
 The standard Go flag syntax applies, so `-help` and `-version` are accepted as well. When `--help` and
 `--version` are both given, the usage is printed.
@@ -41,12 +90,352 @@ The standard Go flag syntax applies, so `-help` and `-version` are accepted as w
 toolchain recorded in the binary; a value it did not record is printed as `not recorded`. No version number is
 invented: the version is the one Go stamps from the git state of the build.
 
+## The router daemon (`--daemon`)
+
+Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb`, never by hand.
+
+- It refuses to start unless its own seccomp filter is installed: one line on stderr,
+  `nmbd: sandbox <state>: seccomp filter not installed; refusing to start`, exit code 1. Nothing is opened
+  before that check, and no option, variable or file turns it off: the daemon's code can only be entered with
+  a proof that the filter was installed, which nothing but the installation itself can make. The daemon then
+  asks the kernel once whether the filter really refuses a call it must refuse; if not, the line is
+  `nmbd: sandbox installed: seccomp filter not enforced; refusing to start`, exit code 1.
+- It uses the run folder `/tmp/nmb/nmbd` (RAM), which the init script makes: `/tmp/nmb` owned by root with mode
+  0755 and `/tmp/nmb/nmbd` owned by `nmb` with mode 0750. `/tmp/nmb` is a small tmpfs of its own (64 KiB, 32
+  names), which the init script mounts once per boot and never unmounts, so that what nmbd writes can never
+  fill the RAM; another mount already there is refused (`nmbd: /tmp/nmb is a mount that is not the run
+  folder's own (size=64k tmpfs); refusing to start`), and so is a mount that fails. Each file it writes is at
+  most 16 KiB (the `fsize` limit). When the folder is full, writes fail and the daemon goes on as below. A folder that is missing, a link, or has another owner
+  or mode is refused (`nmbd: run_dir_refused: ...`, exit code 1); nothing is made elsewhere. A second instance
+  exits with `nmbd: already_running`, exit code 1.
+- It writes two files there, each at most 1 KiB: `run.json` (start and clean stop of this run) and
+  `starts.json` (starts in this boot, how many earlier runs did not stop cleanly, and which start counted
+  last), and makes the control socket `ctl.sock` (mode 0660, owner and group `nmb`), which a later start
+  replaces. Nothing is written to flash. The two files are written right after the folder is locked, before
+  the slow part of a start, so that a start that is killed while it prepares is still counted.
+- Crashes (RT-1043b4): right after the folder is locked, the daemon puts `crash.txt` there on its descriptor 2
+  and keeps the old one for its own stderr lines. What the Go runtime prints when the process dies (a fatal
+  error, an unrecovered panic, SIGABRT) then lands in `crash.txt`, cut at 16 KiB, and not in the system log.
+  The next start (procd starts it again after 30 seconds) copies a non-empty `crash.txt` to `lastcrash.txt`
+  (one file, replaced at each crash), empties `crash.txt` and writes one `crash_trace` line: level `crit`,
+  `bytes` of the trace, and its first line masked in `err` (at most 160 bytes). Read the whole trace as root
+  with `cat /tmp/nmb/nmbd/lastcrash.txt`; it is lost at a reboot. If the crash file cannot be set up, the
+  descriptor stays the pipe (the runtime's text reaches the log as before) and the state is `degraded` with
+  `run_write_failed`. A crash before the daemon's first statement (the runtime cannot start, for example under
+  a too small `data` limit) still writes the runtime's text to the log: nothing in the process runs early
+  enough to move it.
+- The boot id comes from the kernel's `/proc/sys/kernel/random/boot_id` and the time since boot from
+  `/proc/uptime` (steps of 10 ms). With them the restart reason is `clean` when the run before this start, in
+  the same boot, stopped cleanly, and `unknown` in every other case (the first start of a boot, a kill, a
+  crash, a power cut: they cannot be told apart from files in RAM). While either file cannot be read, lines
+  and files carry no boot id, nothing is counted, and the status command answers `unknown`, `boot_unknown`.
+- Log lines go to stdout, one JSON object per line (at most 512 bytes), UTC, with secrets masked; procd sends
+  them to the system log. Events: `component_start` (with `reason`: `clean` or `unknown`, and `starts` and
+  `unclean`), `sandbox_state`, `status_listen_ok`, `status_listen_failed`, `signal_ignored`,
+  `run_write_failed`, `status_publish_failed`, `crash_trace`, the notices of the control socket (`ipc_refused`,
+  `ipc_peer_unknown`, `ipc_frame_refused`, `ipc_busy`, `ipc_idle_closed`, `ipc_answer_timeout`,
+  `ipc_accept_failed`: one line per kind and tick, with how many there were and the uid, the verb and the code
+  of the last one, never a client's own text), `log_dropped`, `component_stop`, `panic`. Lines carry
+  `"clock":"unsynced"` while the kernel does not say that its clock is synchronised. At most 30 lines are written
+  in any 60 seconds, and the daemon never waits for stdout: lines over the cap, and lines made while stdout
+  takes nothing, are dropped, counted, and named in one `log_dropped` line (or in the stop line) afterwards.
+  A line equal to one written less than 60 seconds ago is not written and not dropped: it is counted, and the
+  next written line of that kind carries the count as `repeated`.
+- SIGTERM, SIGINT and SIGQUIT stop it cleanly (exit code 0) within 2 seconds, also while stdout and stderr
+  are blocked and whatever the clients of the control socket do: the run marker is written first, before
+  anything that can wait, and the status says `stopping`; then, inside 1.8 seconds in all, the socket's server is
+  closed (waited for for half a second at most), the speed result store is closed (0.3 s at most), the probe
+  ends (below), and the stop line is waited for (half a second at most, a tenth of a second at least). A part that did not end in its share
+  is named in the stop line as `stop_cut` (`probe`, `recorder`, `speed_runner`, `speed_store`).
+  SIGHUP is logged and ignored. No line on stderr is waited for longer than half a second either, so a
+  refused start and a panic end the process within about a second whatever the two pipes do; a line that
+  could not be written in that time is lost.
+- A panic is one line and exit code 70: the `panic` log line with the masked text, or, when no log line can
+  be written, `nmbd: panic` on stderr. Of the panic's text at most the first 4096 bytes are read and at most
+  160 bytes written; a longer text keeps only its complete lines within those 4096 bytes (a first line longer
+  than that gives `panic text withheld: its first line is longer than the bound`), and the line then names
+  the text's length as `text_bytes`. A fatal error of the Go runtime itself (out of memory, a deadlock)
+  is printed by the runtime without masking: its fixed text and the stack with function names and argument
+  words, no log text; once the folder is open it goes to `crash.txt` (above), before that to stderr.
+- It serves its status record on the control socket (verb `status.get` only; no other verb, no stream).
+  The record is confirmed every 5 seconds and its figures are renewed every 15 seconds; it counts as fresh
+  for 15 seconds. Only two users may ask: `nmb` itself and root. The user comes from the kernel
+  (`SO_PEERCRED`); any other is refused and the refusal is logged with its uid. At most 32 connections are
+  open, 8 per user; an idle one is closed after 30 seconds. A client that stalls, floods or never reads cannot
+  hold up the daemon or its stop.
+- A file that cannot be written (`run.json`, `starts.json`, the crash files) or a socket that cannot be made does not stop
+  the daemon: the state is `degraded` with the error `run_write_failed` or `status_listen_failed`. The
+  socket is tried again once every 60 seconds; a file is not written again.
+- Not in this build: the settings file (the probe's targets are the fixed defaults below), the outage
+  record, the Local Gateway and ISP First Hop targets, a results database, a version number (the status shows the build's `revision` and
+  `commit_time` instead), a log file or a log level that can be changed, evidence of a crash that survives a
+  reboot, and `status.watch`.
+
+## The ping probe of the daemon (package M-01)
+
+- Targets: the four public resolvers of the default `[probe] targets` (1.1.1.1, 8.8.8.8, 9.9.9.9,
+  185.222.222.222), each pinged every 500 ms over the default route (the router's WAN), one ICMP echo request
+  of 64 bytes, timeout 1.5 s. Every due request is one of: answered (its round trip, from the kernel's receive
+  timestamp when the wall clock was stable, else from the monotonic clock); lost by timeout (no answer within
+  1.5 s); lost unsendable (the network refused the send: ENETUNREACH, EHOSTUNREACH, ENETDOWN, EHOSTDOWN,
+  ENODEV, EADDRNOTAVAIL: no route, link down; counted as lost like a timeout, because the line cannot be used,
+  and counted apart so that it reads as "nothing left the box"); not measured (a fault of the probe or the box:
+  any other send error such as EPERM, ENOBUFS, EAGAIN, no socket, or a request in flight when its socket
+  ended; no sample at all, so the line is never blamed for it); dropped (not sent because the minute's buffer
+  was full, after the wall clock went back). Duplicate, late and foreign replies never count; they are counted
+  in the status.
+- The socket is a datagram ICMP ("ping") socket: no raw socket and no capability is used. The kernel gives it
+  only to a group inside `net.ipv4.ping_group_range`; the init script sets the kernel's default `1 0` (no
+  group) to `372 372` (nmb's gid alone), leaves a range that holds 372, and leaves any other value as the
+  administrator set it, with one line in the log. Without the socket the status is `degraded` with the error
+  `probe_unavailable`, `probe: icmp_not_permitted` (or `socket_failed`), the log has one `probe_unavailable`
+  line, and the socket is tried again every 60 seconds.
+- Each minute (UTC) is finished 1.6 s after its end, per target: `sent`, `lost` (= `lost_timeout` +
+  `lost_unsendable`), `not_measured`, `dropped`, and over the answered
+  requests the round trip `min`, `avg` (floor of the mean), `max`, `p95` (nearest rank), the jitter (mean
+  absolute difference of consecutive answered round trips in send order, the figure Python stores in
+  `ping_minute`) and the RFC 3550 jitter (the estimator J += (|D| - J)/16 over the same differences, carried
+  from minute to minute, its value at the minute's end). A sample belongs to the minute of its send time. A
+  figure that was not measured is left out, never 0. At a stop the requests in flight are resolved
+  (1.5 s at most, and no longer than the stop's share leaves, about 1.3 s) and the minute that is over is
+  written; the minute still open is not. When the share runs out first, that minute is not written either
+  and the stop line says `stop_cut: probe`. A minute without
+  samples (`sent` 0: every due request failed locally, e.g. `EPERM`, or was dropped) is not written either,
+  as no minute is without a socket (brief M-01 3.6.2, REQ-CL-0152): it has no line in the minute files and no
+  `probe_<n>`, and its gaps are counted in `probe_<n>_why`, `probe_<n>_total` and `probe_not_measured`. The first minute after
+  a start is short.
+- Log lines of the probe: `probe_start`, `probe_socket_open` (with `stamps`: `new`, `old` or `none`, and the
+  receive buffer), `probe_unavailable` (with `reason`), `probe_send_failed` (with `errno`, once per new errno
+  code of a failed send), `probe_not_measuring` (with `reason`: the errno code or `no_samples`) and
+  `probe_measuring`, `probe_first_minute` (once per start), `probe_store` (when the place of the minute files
+  changes). There is no line per minute.
+- Status details of the probe (after the daemon's own): `probe` (`ok`, the reason there is no socket, or
+  `not_measuring`: the socket is open but no request became a sample since the last 5-second tick; the state
+  is then `degraded` with the error `probe_not_measuring`, as it is with `probe_unavailable` without a
+  socket), `probe_stamps`, `probe_targets`, `probe_minutes` (finished since the start), `probe_minute` (the
+  start of the latest finished minute, RFC 3339 UTC); per target `probe_<n>` (its latest minute, absent when that minute had no samples:
+  `<address> sent <n> lost <n> rtt_us <min>/<avg>/<max>/<p95> jitter_us <n> rfc3550_us <n>`, the figures that
+  were not measured left out), `probe_<n>_why` (only when that minute had losses or gaps:
+  `lost_timeout <n> lost_unsendable <n> not_measured <n> dropped <n>`, and `nothing_left_the_box` when every
+  loss was unsendable) and `probe_<n>_total` (since the start: `sent answered lost_timeout lost_unsendable
+  not_measured`); `probe_store` (`usb` or `ram`), `probe_send_error` (the errno code of the last send that
+  failed, e.g. `enetunreach`); the totals `probe_sent`, `probe_answered`, `probe_lost_timeout`,
+  `probe_lost_unsendable`, `probe_not_measured` always, and when not 0 `probe_dropped`, `probe_ticks_skipped`,
+  `probe_foreign`, `probe_late`, `probe_duplicate`, `probe_rtt_kernel`, `probe_rtt_mono`,
+  `probe_minutes_dropped`, `probe_ram_write_errors`, `probe_usb_write_errors`.
+
+### Probe minute files (format 2)
+
+- `/tmp/nmb/nmbd/probe.txt` (RAM, always): the header and the most recent minutes of every target, at most
+  4 KiB (about 16 minutes of the four targets), rewritten atomically after each finished minute; owner `nmb`,
+  mode 0640. Lost at a reboot.
+- `/mnt/nmb-data/nmb/pm-YYYYMMDDTHH.txt` (the USB data stick, when it is mounted): every minute, appended, one
+  file per UTC hour (about 13 KiB for the four targets), each file at most 15 KiB; when a file is full the
+  hour goes on in `pm-YYYYMMDDTHH-2.txt` and so on (at most 9 parts). The folder is opened anew for every
+  write, so a stick that was pulled is never written through an old handle; while no stick is mounted the
+  minutes are only in RAM (`probe_store: ram`). Nothing is deleted on the stick: about 320 KB a day.
+- Every file starts with the line `#nmb-probe-minutes/2`; a reader refuses a file whose header it does not
+  know. Every other line is one target's minute, fourteen fields parted by one space:
+
+  `<minute> <target> <sent> <lost> <lost_timeout> <lost_unsendable> <not_measured> <dropped> <rtt_min_us> <rtt_avg_us> <rtt_max_us> <rtt_p95_us> <jitter_us> <jitter_rfc3550_us>`
+
+  `minute` is the minute's start in seconds since 1970-01-01 UTC, `target` the address (canonical text, never
+  the unspecified address), the rest decimal whole numbers; `-` is a figure that was not measured (no answer:
+  no round trip; fewer than two answers: no jitter). `lost` = `lost_timeout` + `lost_unsendable` and is part of
+  `sent`; `not_measured` and `dropped` are due requests that are no sample. A minute with `lost_unsendable` =
+  `lost` = `sent` is one in which nothing left the box (no route, link down). `sent` is at least 1: a minute
+  without samples has no line. Examples:
+  `1795168860 1.1.1.1 120 0 0 0 0 0 8123 9001 15000 11000 230 410`; a router without a route:
+  `1795168860 1.1.1.1 120 120 0 120 0 0 - - - - - -`. Lines are in the order the minutes finished. Format 1
+  (header `#nmb-probe-minutes/1`, written by 78c4e75 to 0cf5d8c) had ten fields, without the four counts after
+  `lost`. A later format gets a new header; this one does not change.
+
+## The status command (`--status`, `--status --json`)
+
+Run by the owner as root in the ssh session. It writes nothing but its answer: no file, no log, no lock.
+
+- It refuses to run without the seccomp filter, exactly as `--daemon` does (the same line on stderr, exit
+  code 1), and nothing is opened before that.
+- It opens `/tmp/nmb` (owned by root, not writable by others) and `/tmp/nmb/nmbd` (owned by `nmb`, mode 0750)
+  as checked folders, takes `ctl.sock` only when it is a socket owned by `nmb`, connects by the socket's name
+  inside that folder, and asks the kernel who serves it before it sends anything: any user but `nmb` is
+  refused. It waits 1 second for the connection and 2 seconds for the answer.
+- The answer is judged with this command's own boot id and boot time. A record older than 15 seconds, of
+  another boot or stamped later than this command's own clock is not shown as current: the answer is
+  `unknown` with the reason.
+- Plain output, one `key: value` line each, the keys never translated, in this order: `daemon` (`ok`,
+  `starting`, `degraded`, `failed`, `stopping` or `unknown`); `reason` (only when unknown: `no_answer`,
+  `invalid`, `boot_unknown`, `other_boot`, `stale`, `ahead`); then, for a known record, `age_ms` (how old the
+  record is), `errors` (how many, then at most six of their codes), `last_restart` (`clean` or `unknown`),
+  and the details: `profile`, `pid`, `uptime_s`, `starts`, `unclean`, `sandbox`, `seccomp_default`,
+  `gomaxprocs`, `mem_limit_bytes`, `gc_percent`, `rss_kb`, `vm_data_kb`, `go_sys_kb`, `go_heap_kb`,
+  `clock_synced`, `log_write_errors`, `revision`, `commit_time`, and the speed members of package SPD-1:
+  `speed_config` (`ok`, `missing` or `unreadable`: how `/etc/nmb/nmb.conf` was read at start),
+  `speed_config_issues` (how many keys or lines of the speed sections were not taken), `listening_sockets`
+  (how many network sockets nmbd's own user listens on, from `/proc/self/net`; it should be 0),
+  `results_store` (`memory` or `usb`: where `--results` reads from; `failed` when the store could not be
+  opened), `usage_store` (`memory` or `usb`), `usage_reset_at_boot` (`true` while the usage counters are in
+  memory only: without the data stick they start at 0 after every boot and every restart of nmbd),
+  `results_lost_at_restart` (`true` while the rows are in memory only), `results_bad_lines` (lines of the
+  stick's result files that were not rows) and `speed_store_errors` (how many write faults hold). With the
+  speed-test runner (package M-04a): `speed_state` (`idle` or `running`), `speed_job_id` (while running),
+  `speed_waiting` (person's tests waiting for the lock), `speed_interval_s` (the fixed schedule's interval),
+  `speed_last_run_ts` and `speed_next_run_ts` (the last and the next scheduled cycle, UTC ms), and the last
+  result: `speed_last_ts`, `speed_last_status` (`ok`, `error`, `skipped_busy`, or `not_run` for an outcome
+  that writes no row), `speed_last_reason` (a reason code), `speed_last_down_bps`, `speed_last_up_bps`,
+  `usage_period_known`, `usage_day_known` and `usage_unknown_reason` (whether the data cap's windows were
+  counted whole; see the speed test commands), `speed_last_cpu_limited` (the engine used nearly all the CPU it could get, so the rate may be the box's
+  limit) and `speed_last_budget_after_window` (a data budget was crossed after the measuring window; the
+  value is kept). A value the daemon does not know is left
+  out, never printed as 0 (`mem_limit_bytes` and `gc_percent` when the limit is switched off, `clock_synced`
+  when the kernel cannot be asked, `revision` and `commit_time` when the build did not record them). The
+  details are as of the daemon's last 15-second renewal, so `uptime_s` moves in steps of 15.
+- `--json`: one line, `{"known": true, "record": {...}}` with the record of the daemon (`format`,
+  `component`, `state`, `seq`, `as_of_ts`, `as_of_mono`, `boot`, `max_age_ms`, `level`, `last_restart`,
+  `errors`, `details`), or `{"known": false, "reason": "<code>"}`. A record that is not fresh is not printed.
+- Nothing of the daemon's answer is printed as it came: every text is masked like a log line, every byte
+  that is not printable ASCII is printed as `?`, a value longer than 128 bytes is cut and ends in `[cut]`,
+  and of the details at most 64 members are printed, each a text, a whole number or `true`/`false`; what
+  was left out is counted in `details_dropped`. A daemon that was taken over cannot write an escape sequence
+  into the terminal.
+- When the daemon could not be asked, stdout still has `daemon: unknown` and `reason: no_answer`, and stderr
+  one line with the code of what stood in the way: `nmbd: run_dir_refused: RUN/nmbd <reason>` (the folder is
+  missing or not what it must be), `nmbd: status_unreachable: unavailable` (no socket, or nobody listens),
+  `nmbd: status_unreachable: refused peer_mismatch` (the socket is not `nmb`'s, or not a socket),
+  `nmbd: status_unreachable: busy`. `nmbd: output_failed` when the answer could not be written.
+- Exit code: 0 when the record is fresh and the state is `ok`; 1 for every other outcome; 2 for a usage
+  error; 70 after a panic (stderr: `nmbd: panic`).
+
+## The results command (`--results`)
+
+Package SPD-1. Run by the owner as root in the ssh session. It writes nothing but its answer.
+
+- It refuses to run without the seccomp filter, as `--status` does, and checks the run folder and the
+  control socket the same way (the socket must be `nmb`'s and served by `nmb`).
+- It asks the daemon with the verb `speed.results` (only the root component may call it: the rows hold
+  addresses and server names) for 50 rows at a time, oldest first, until none are left. The rows come from the
+  data stick while it is mounted, else from the run folder.
+- Each row is printed as one line of JSON. Every character outside printable ASCII is written as a `\uXXXX`
+  escape, so the line is plain ASCII and means the same to a JSON reader. The ids must grow from row to
+  row; an answer that breaks that or does not decode stops the command with `nmbd: results_bad_answer`.
+- When the daemon could not be asked: nothing on stdout, and one line on stderr,
+  `nmbd: run_dir_refused: RUN/nmbd <reason>` or `nmbd: results_unreachable: <code>` (for example `refused`
+  for a caller that is not root's). `nmbd: output_failed` when a line could not be written.
+- Exit code: 0 when every row was printed (also when there is none); 1 for every other outcome; 2 for a usage
+  error; 70 after a panic.
+
+### The row format
+
+A row is one JSON object per line. Its members are the columns of the `speedtest` table of brief F-04b
+3.5.5 and nothing else, with the same names, units and codes, so that the later import into C-02's database
+is a mapping of members to columns:
+
+`id`, `ts`, `trigger`, `status`, `server_id`, `server_name`, `down_bps`, `up_bps`, `ping_us`, `jitter_us`,
+`loss_pct`, `result_url`, `raw_json`, `error`, `down_loaded_lat_ms`, `up_loaded_lat_ms`, `bufferbloat_grade`,
+`bufferbloat_delta_ms`, `connection_type`, `client_ip`, `client_ipv6`, `server_host`, `server_location`,
+`server_ip`, `engine`, `colo`, `bound_iface`, `bound_ip`, `retransmits`, `tcp_window`, `cycle_ts`,
+`duration_ms`, `nmb_version`, `box_mode`, `uplink_kind`, `isp_path`, `setup_source`, `client_ip_source`,
+`reason_code`, `engine_version`, `bytes_down`, `bytes_up`, `streams_down`, `streams_up`, `ip_version`,
+`gate_visible`, `gate_peak_kbps`, `cpu_peak_pct`, `box_uid`, `client_ip_checked_ts`, `connection_type_source`,
+`isp_name`, `isp_name_source`, `user_agent_custom`.
+
+- `id`, `ts`, `trigger`, `status` and `engine` are always there. Every other member is left out when its value
+  is not known or was not measured (NULL in the table); a member is never 0 or a placeholder for "unknown", and a
+  measured 0 is written as 0.
+- Times are milliseconds since 1970 UTC; `duration_ms` is monotonic milliseconds; speeds are bit/s; `ping_us`
+  and `jitter_us` microseconds; `raw_json` is the engine's own record as a JSON text inside a string.
+- `trigger` is `schedule`, `manual`, `telegram` or `web`; `status` is `ok`, `skipped_busy` or `error`;
+  `engine` is `ookla`, `cloudflare`, `fastcom`, `rtr` or `iperf3`; a skipped or failed row has a `reason_code`
+  and no measured value. Text members are cut to the table's limits, and in `error` control characters other
+  than tab and line feed are replaced by U+FFFD. A line is at most 4 KiB.
+- `id` grows by one for each row and is never given to two rows: when the data stick comes after nmbd started
+  without it, the rows kept in memory get the stick's next ids.
+
+### Where the rows and the counters are
+
+- Results: in nmbd's memory, at most 24 KiB of lines (the oldest rows go first), and while the data stick is
+  mounted also a ring of 64 files `results.00.jsonl` .. `results.63.jsonl` of at most 16 KiB each (1 MiB) in
+  `/mnt/nmb-data/nmb`. Nothing is written into the run folder `/tmp/nmb/nmbd` (its tmpfs is 64 KiB and 32
+  names, kept for the markers and the crash file). Without the stick the rows are lost when nmbd stops
+  (`results_lost_at_restart: true`). On the stick, when a file is full the next one is emptied and written;
+  the oldest rows go first; no file is larger than 16 KiB (procd limits every file nmbd writes to 16 KiB).
+  When the stick comes, the rows in memory it lacks are copied to it.
+- Usage counters: one file `usage.json` (`{"format":"nmb-speed-usage/1", "day_start_ts", "day_bytes",
+  "period", "period_start_ts", "period_bytes", "unsynced_bytes", "links": [{"link", "day_bytes",
+  "period_bytes"}], "updated_ts"}`): the bytes the speed tests moved in the current UTC day and the current
+  `[data_cap]` period, in total and per link; bytes counted while the clock was not yet set after boot go to
+  `unsynced_bytes` only; a clock stepped back keeps counting into the current day and period, unless the
+  stored day or period starts more than a day ahead of the clock (a wrong step forward): then it moves back to
+  the clock's day and period and keeps its counts. It lives on the
+  data stick when it is mounted. Without the stick the counters are in memory only and start at 0 after every
+  boot and restart (`usage_reset_at_boot: true` in `--status`); when the stick comes, they are added to the
+  stick's file. They are never written to the router's flash: the stick folder is used only when `/mnt`,
+  `nmb-data` and `nmb` open without a link, `nmb` lies on another device than `/mnt` and on vfat, and this is
+  looked at again before each write.
+- The daemon reads the speed keys of `/etc/nmb/nmb.conf` once at start (read only; the file and its folder
+  must belong to root and not be writable by group or others): `[iperf]`, the `*_interval_min` and
+  `daily_data_limit_mb` keys of `[speedtest]`, and `[data_cap]`. A missing file gives the defaults. No engine
+  runs yet, so no row is written yet.
+
+## The speed test commands (`--speedtest`, `--speedtest-cancel`)
+
+Package M-04a (brief `docs/briefs/M-04a.md`). The daemon runs iPerf3 tests (M-09a's engine, the router's
+limits: at most 4 streams and 15 s) against the servers of `/etc/nmb/nmb.conf`: `[iperf] target_host` and
+`target_port`, then `extra_servers`, at most 8, each its own row; `parallel`, `duration`, `protocol`,
+`auto_direction` and `bidir` make the plan (TCP download, upload or both; UDP and `bidir` are refused by the
+engine as `plan_refused`). Without a server nothing runs and no row is written. A name is resolved over the
+name servers of `/etc/resolv.conf` only in a build that links the resolver; the router build takes IP
+literals and stores `dns_failed` for a name.
+
+- **Schedule:** a fixed interval, `[speedtest] iperf3_interval_min` minutes (0 means 60), the first cycle 2
+  minutes after the daemon started. There is no cron schedule yet (`schedule_cron`, `schedule_mode` and
+  `automated_enabled` are not read); scheduled tests are switched off by leaving the servers empty.
+- **`--speedtest`** (as root): asks for a person's run. It is answered at once (the job's id) when the lock or a
+  place in the queue is free: a test waits at most 600 s for a running one, at most 4 wait, a fifth is refused
+  (`nmbd: speedtest_refused: busy`). The client then asks every second until the job ends, prints one JSON
+  line per server (`id`, `engine`, `server_host`, `status`, `reason_code`, `down_bps`, `up_bps`, `stored`,
+  `cpu_limited`, `counted_bytes`) and exits 0 only when every row is `ok`; otherwise one line on stderr,
+  `nmbd: speedtest_error: ...` or `speedtest_skipped: ...`, and 1. No server: `nmbd: speedtest_refused:
+  not_configured`, exit 1. A person's test is not held by a data cap; only a USB link without a decision in
+  `[data_cap]` holds it (`metered_undecided`).
+- **`--speedtest-cancel`** (as root): stops the running and the waiting tests; prints
+  `{"state":"stopping","stopped":[<ids>]}` or `{"state":"idle","stopped":[]}`. A stopped run is stored as
+  `skipped_busy` with `reason_code` `cancelled` and no measured value; its bytes are still counted.
+- **Rows** (`--results`): one per server and run, `trigger` `schedule` or `manual`; `ok`; `error` with the
+  engine's reason (`partial` keeps the measured direction); `skipped_busy` for a run that did not start or was
+  stopped (`busy`, `cap_reached`, `daily_limit_reached`, `metered_undecided`, `data_count_failed`,
+  `data_budget_reached`, `link_missing`, `cancelled`, `shutdown`, `cycle_deadline`). A scheduled run whose
+  server is busy or unreachable writes no row (the status shows it). `raw_json` holds the engine's record and
+  a `runner` member with the link, its class and the bytes counted. Columns of packages not yet built (traffic
+  gate, setup, bufferbloat grade, client address, line type, ISP name) are absent, never 0.
+- **Data cap:** before each scheduled run, against `[data_cap]` (the link's decision and cap for the period,
+  `by_type` `fwa` for a USB link) and `[speedtest] daily_data_limit_mb`; a scheduled run gets the bytes left
+  as its budget, less the overshoot (streams x 256 KiB + 1 MiB) and a 10 % header factor. When a
+  window of the usage counters is not known, a run a cap of that window governs is skipped
+  (`data_count_failed`): the stick's `usage.json` refused, a clock the kernel does not yet call synchronised
+  (`clock_unsynced`: the router has no clock of its own and boots with the time of its newest file), or
+  counters in memory that began after the window began (their start is taken in synchronised time) (after nmbd starts without the stick, or after the stick went, until the
+  stick is back or the next window begins); the status record says so (`usage_period_known`,
+  `usage_day_known`, `usage_unknown_reason`). Metered links need a decision in `[data_cap]` before any
+  test (`metered_undecided`): a USB tether or modem (by its driver; a USB Ethernet dongle of a known maker
+  is wired), a mobile link (`3g-*`, `wwan*`), a PPP link other than PPPoE or PPPoA (`pppoe-*` and `pppoa-*`
+  are wired and not metered; any other `ppp*` or PPP-type link may be a modem), and every link when
+  `[isp] connection_type` is `fwa` or `satellite`. After each run the larger of the engine's
+  bytes and the link's counter delta is added to the counters of the link of the default route.
+
 ## What it changes
 
-Nothing: it opens no file or socket, reads no setting, writes only to stdout and stderr, and needs no root.
+`--help` and `--version`: nothing. They open no file or socket, read no setting, write only to stdout and
+stderr, and need no root. `--daemon`: the two files, the two crash files, `probe.txt` and the socket in the
+run folder named above, the probe's minute files and the result and usage files of the results command's
+section on the data stick while it is mounted, and nothing else (the init script mounts the run folder's tmpfs
+and sets `net.ipv4.ping_group_range` as above). It sends ICMP echo requests to its targets. `--status` and
+`--results`: nothing.
 
 ## Example
 
 ```sh
 nmbd --version
+nmbd --status
+nmbd --status --json
 ```

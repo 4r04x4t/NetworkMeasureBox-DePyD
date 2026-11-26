@@ -42,10 +42,11 @@ func (r DirRule) check() error {
 // Dir is a checked folder descriptor. Its methods may be called from several goroutines; Close
 // waits for the calls in progress.
 type Dir struct {
-	fd    int
-	label string
-	rule  DirRule
-	ops   Ops
+	fd     int
+	label  string
+	rule   DirRule
+	ops    Ops
+	thread threadCalls // the folder thread's own calls (tests)
 
 	mu     sync.RWMutex
 	closed bool

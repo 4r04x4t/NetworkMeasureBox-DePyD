@@ -1,0 +1,77 @@
+# NMB Wi-Fi default (brief RT-1043a3 9.1, brief RT-1043u 4.3; owner decisions 2026-11-19 and
+# 2026-11-20: Wi-Fi only as a WPA2 station, never an access point). Sourced by /sbin/hotplug-call
+# ieee80211 in a subshell, after 10-wifi-detect wrote the stock configuration. At every add event:
+# 1. /etc/config/wireless belongs to root alone (0600). It will hold the passphrase; "wifi config"
+#    makes it with touch (0644) and uci commit keeps a file's mode. Nothing is written when the
+#    mode is right already; a link is not followed.
+# 2. The first time (no section nmb_uplink yet): one station interface (wlan0, on network wwan) on
+#    the first radio, which is switched off. No network name, key or country is in the image: the
+#    owner sets them with nmb-wifi. Later the owner's settings of it are left alone.
+# 3. Every Wi-Fi interface section but nmb_uplink that is not a station (an access point, which a
+#    radio found later brings with it as the stock default) is deleted.
+# 4. The supplicant service (wpad) follows the settings, by the rule of /usr/libexec/nmb-wifi-state
+#    (the same rule 91-nmb-uplink uses): on with its links when it is wanted, off and without links
+#    when not. A settings-keeping sysupgrade brings the image's links back whatever the settings
+#    say (/etc/rc.d is not kept). Nothing is called when both agree.
+# Only the committed file is read (changes waiting in /tmp/.uci are not taken for the state).
+# shellcheck shell=sh source=tools/router/image-files/usr/libexec/nmb-wifi-state
+[ "$ACTION" = add ] || exit 0
+nmb_w=/etc/config/wireless
+if [ -f "$nmb_w" ] && [ ! -L "$nmb_w" ] && [ -z "$(find "$nmb_w" -maxdepth 0 -user 0 -group 0 -perm 0600)" ]; then
+	chown root:root "$nmb_w"
+	chmod 0600 "$nmb_w"
+fi
+[ -r /usr/libexec/nmb-wifi-state ] || exit 0
+. /usr/libexec/nmb-wifi-state
+nmb_ws_read
+nmb_nl='
+'
+nmb_radio='' nmb_b='' nmb_first=''
+nmb_ws_has 'wireless.nmb_uplink=wifi-iface' || nmb_first=1
+# the sections, by their lines "wireless.NAME=TYPE" (names are uci's: letters, digits, _)
+while IFS= read -r nmb_l; do
+	case "$nmb_l" in
+	wireless.*=wifi-device)
+		nmb_n=${nmb_l#wireless.}
+		[ -n "$nmb_radio" ] || [ -z "${nmb_first:-}" ] || nmb_radio=${nmb_n%=wifi-device}
+		;;
+	wireless.nmb_uplink=wifi-iface) ;;
+	wireless.*=wifi-iface)
+		nmb_n=${nmb_l#wireless.}
+		nmb_n=${nmb_n%=wifi-iface}
+		case "$nmb_n" in *[!A-Za-z0-9_]* | '') continue ;; esac
+		nmb_ws_has "wireless.$nmb_n.mode='sta'" || nmb_b="${nmb_b}delete wireless.$nmb_n$nmb_nl"
+		;;
+	esac
+done <<EOF
+$nmb_ws
+EOF
+case "$nmb_radio" in *[!A-Za-z0-9_]*) nmb_radio='' ;; esac
+if [ -n "$nmb_radio" ]; then
+	nmb_b="${nmb_b}set wireless.$nmb_radio.disabled='1'
+set wireless.nmb_uplink=wifi-iface
+set wireless.nmb_uplink.device='$nmb_radio'
+set wireless.nmb_uplink.mode='sta'
+set wireless.nmb_uplink.ifname='wlan0'
+set wireless.nmb_uplink.network='wwan'
+set wireless.nmb_uplink.encryption='psk2'
+set wireless.nmb_uplink.disabled='1'
+"
+fi
+nmb_ws=''
+if [ -n "$nmb_b" ]; then
+	uci -q batch <<UCI
+$nmb_b
+UCI
+	uci commit wireless
+fi
+[ -x /etc/init.d/wpad ] || exit 0
+if nmb_ws_want; then
+	if ! nmb_ws_linked; then
+		/etc/init.d/wpad enable
+		/etc/init.d/wpad start
+	fi
+elif nmb_ws_linked; then
+	/etc/init.d/wpad disable
+	/etc/init.d/wpad stop
+fi

@@ -78,7 +78,8 @@ as one of the private names above.
   KF-0293 and KF-0294 added after the third review and the owner's answers (2026-11-11); KF-0295 to KF-0482 the
   faults proposed by the package briefs, added by F-03b (2026-11-11); KF-0483 to KF-0495 the parts of fixed entries
   that the briefs found still open in the Python version, each naming the fixed entry, added after the review of
-  F-03b (2026-11-11); KF-0496 to KF-0498 added after the second review of F-03b (2026-11-11).
+  F-03b (2026-11-11); KF-0496 to KF-0498 added after the second review of F-03b (2026-11-11); KF-0499 onwards
+  faults found in the Go code base (from FIX-statususers, 2026-11-22).
 - **Layout.** *Entry format* and *Questions for the owner* (with *Open* and *Answered by the owner*) stand before *Entries*;
   `## Entries` is the last section of the file and holds nothing but entries, so an entry runs from its `### KF-`
   line to the next one or to the end of the file.
@@ -7639,3 +7640,18 @@ Answered on 2026-11-11. Each answer is written into the entries it decides, as "
 - Status, Go: open
 - Status, C: not started
 - Status, Python: open
+
+### KF-0499: Folder thread pins the checked folder on the main thread
+
+- Area: State files (Go code base, internal/statefile)
+- What went wrong: Found in the Go code base, not in the Python version (int/2 gate at ade8157, TestStatusPathWithTwoRealUsers: "the run root stays in use"). Dir.inFolder ran its work on a goroutine locked to its thread and fchdir'ed into the checked folder, relying on the thread ending with the goroutine. A locked goroutine that ends on the process's main thread does not end that thread: the Go runtime parks it for the life of the process, and its working folder kept the folder's file system in use (it could not be unmounted) for as long as the process lived, in nmbd and in the status client alike. Load made it more likely (4 of 12 runs under load).
+- Correct behaviour: The folder thread leaves the checked folder before its body returns: back to its old working folder, or to "/" where that cannot be opened or entered, both held as O_PATH descriptors before it enters the folder (chdir by path stays out of the seccomp filter). If no way out can be opened, the folder is not entered; if none can be entered, the call fails with op folder_thread even when its work succeeded, so a pin is never silent. Derived from the code's own rule that the thread's working folder cannot leak into other code (internal/statefile/folder.go) and the fail-closed rule (roadmap Quality Bar 7). It is a property of a thread's working folder, not an input and an output, so the vector format of spec/vectors cannot express it; the Go tests named below are its proof.
+- Source: internal/statefile/folder.go at ade8157, function Dir.inFolder (native repository); int/2 gate log of ade8157, test_N.log and test_N-box.log; Go runtime, runtime.mexit ("This is the main thread. Just wedge it.")
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base; fixed there by a7aa9ea and 8d6960a
+- Package that proves it: C-03a
+- Spec vector: none yet (F-07); note: not expressible as input and output (a thread's working folder), the Go tests are the proof
+- Native test, Go: TestFolderThreadLeavesTheFolder, TestFolderThreadUnsearchableWorkingFolder, TestFolderThreadOldFolderUnopenable, TestFolderThreadOldFolderRefused, TestFolderThreadNoWayOut, TestFolderThreadStuckIsAnError (internal/statefile); TestStatusPathWithTwoRealUsers (internal/routerd, netns tier)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version has no such thread

@@ -110,6 +110,8 @@ func AllowedFiles() []FilePlace {
 		{"tools/router/ipktool/files_test.go", []string{RuleAbsPath}, "the sysupgrade keep.d entry /etc/nmb/ is the file's expected text, never opened (INT-1)"},
 		{"tools/openercheck/bypass_test.go", []string{RuleAbsPath}, "the planted embedded file names /etc/nmb/nmb.conf as text the checker must find, never opened (INT-1)"},
 		{"tools/openercheck/main_test.go", []string{RuleAbsPath}, "/etc/nmb/nmb.conf is an input of containsToken, never opened (INT-1)"},
+		{"tools/router/qemufwd/bucket.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Sleep"},
+			"realClock is the PC relay's one real clock (QEMU's guestfwd runs it); the token bucket takes a clock, and its tests give a fake one (DIAG-1)"},
 		{"tools/speccheck/hostile_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Since", RuleRealClock + ":time.After"},
 			"measured compares the real time of hostile work with the same work on a harmless input, and bounds each run by its own limit (tier.RealDeadline lasts the whole test); a fake clock measures nothing (INT-1)"},
 		{"tools/speccheck/schema/bounds_test.go", []string{RuleRealClock + ":time.After"},

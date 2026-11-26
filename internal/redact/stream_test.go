@@ -27,15 +27,19 @@ func TestWriterEqualsScrub(t *testing.T) {
 	n := redact.Needles{{Key: "s", Value: sec.New(), Kind: redact.KindSecret},
 		{Key: "city", Value: "München", Kind: redact.KindPersonal},
 		{Key: "ip", Value: "192.0.2.10", Kind: redact.KindPublicIP}}
-	text := []byte(bundleText(5<<20, n[0].Value) + longLine(n[0].Value))
+	bundle, chunks := 5<<20, []int{1, 7, 4096, -1}
+	if slowTarget { // the 5 MB and the 1-byte run are for the PC's runs; mips checks the same paths smaller
+		bundle, chunks = 256<<10, []int{mixedChunks, 4096, -1}
+	}
+	text := []byte(bundleText(bundle, n[0].Value) + longLine(n[0].Value))
 	for _, p := range []redact.Profile{redact.ProfileLLM} {
 		s := build(t, p, n)
 		want := s.Scrub(nil, text)
 		redacttest.NoLeak(t, want, n[:1], redacttest.MinPart)
 		rnd := rand.New(rand.NewPCG(1, 2)) // #nosec G404 -- reproducible chunk sizes
-		for _, chunk := range []int{1, 7, 4096, -1} {
+		for _, chunk := range chunks {
 			in := text
-			if chunk < 4096 && chunk > 0 {
+			if chunk < 4096 && chunk != -1 {
 				in = text[:256<<10]
 			}
 			got := writeAll(t, s, in, chunk, rnd)
@@ -66,9 +70,12 @@ func writeAll(t *testing.T, s *redact.Scrubber, in []byte, chunk int, rnd *rand.
 	t.Helper()
 	var buf bytes.Buffer
 	w := redact.NewWriter(&buf, s)
-	for len(in) > 0 {
+	for i := 0; len(in) > 0; i++ {
 		n := chunk
-		if n < 0 {
+		switch {
+		case n == mixedChunks:
+			n = 7 + i%2*4086
+		case n < 0:
 			n = 1 + rnd.IntN(70000)
 		}
 		n = min(n, len(in))
@@ -99,6 +106,55 @@ func TestIdempotent(t *testing.T) {
 			t.Errorf("profile %s: not idempotent:\n%q\n%q", p, trimmed(string(once)), trimmed(string(twice)))
 		}
 	}
+}
+
+// besideCase is a match that stands right beside another match: its detector looks at the byte
+// beside it, and that byte is replaced with the neighbour.
+type besideCase struct {
+	name string
+	text string
+	gone string // text the first pass must mask in profile llm ("" where no single value is named)
+}
+
+func besideCases(needle, spaced string) []besideCase {
+	shape := "AK" + "IA" + strings.Repeat("0", 16)
+	return []besideCase{
+		{"MAC before a needle", docMAC(1) + needle, docMAC(1)[9:]}, // the gate's finding c7e711cbb4996de0
+		{"local MAC before a needle", "02:00:00:00:00:01" + needle, "02:00:00:00:00:01"},
+		{"dotted MAC before a needle", docMACDotted(2) + needle, docMACDotted(2)},
+		{"EUI-64 address before a needle", docEUI(linkLocal(), 3) + needle, "fe00:5303"},
+		{"MAC, ':', token shape", docMAC(4) + ":" + shape, docMAC(4)[9:]}, // the MAC rule looks past the ':'
+		{"token shape after a needle", needle + shape, shape},
+		{"personal pair after a needle", spaced + "user=bob-q7", "bob-q7"}, // "xwuser" is no personal name, "user" is
+		{"pair value around a needle with a space", "password=aa" + spaced + "bb-q7 tail", "bb-q7"},
+		{"bot token before a needle", "12345678:" + strings.Repeat("a", 35) + needle, strings.Repeat("a", 35)},
+	}
+}
+
+// T-33, FZ-01 (C-04b-1): a match right beside another match is masked by the first pass, so a
+// second pass changes nothing; any split gives the same output.
+func TestIdempotentBesideSpan(t *testing.T) {
+	needle, spaced := host.Secrets(t).New(), "zq xw"
+	n := redact.Needles{{Key: "s", Value: needle, Kind: redact.KindSecret}, {Key: "p", Value: spaced, Kind: redact.KindSecret}}
+	for _, c := range besideCases(needle, spaced) {
+		t.Run(c.name, func(t *testing.T) {
+			for _, p := range allProfiles() {
+				checkBeside(t, build(t, p, n), c, n[:1])
+			}
+		})
+	}
+}
+
+func checkBeside(t *testing.T, s *redact.Scrubber, c besideCase, planted redact.Needles) {
+	once := s.Scrub(nil, []byte(c.text))
+	if twice := s.Scrub(nil, once); !bytes.Equal(once, twice) {
+		t.Errorf("profile %s: not idempotent:\n%q\n%q", s.Profile(), once, twice)
+	}
+	if s.Profile() == redact.ProfileLLM && c.gone != "" && bytes.Contains(once, []byte(c.gone)) {
+		t.Errorf("the first pass left the neighbour: %q", once)
+	}
+	redacttest.NoLeak(t, once, planted, redacttest.MinPart)
+	checkSplits(t, s, []byte(c.text))
 }
 
 // T-10: no allocation for Writer.Write and Scrub with room in dst, on text without and with
@@ -170,19 +226,31 @@ func fuzzSeeds(f *testing.F) {
 	f.Add([]byte(bundleText(600, "test-token-bcdfghjkmnpqrstv")))
 	f.Add([]byte("a@example.com x test-token-bcdfghjkmnpqrstv zqxw GRÜSSE grüße\n" + pemBlock("EC PRIVATE KEY", "x")))
 	f.Add([]byte("\xff\xfe test-tok\x00en-bcdfghjkmnpqrstv \xe2\x82"))
-	f.Add([]byte("000000000token." + strings.Repeat("00:", 5) + "01")) // gate round 2: a pair over a MAC pseudonym
+	f.Add([]byte("000000000token." + strings.Repeat("00:", 5) + "01"))        // gate round 2: a pair over a MAC pseudonym
+	f.Add([]byte(strings.Repeat("00:", 5) + "01test-token-bcdfghjkmnpqrstv")) // C-04b-1: a MAC right before a needle
+	f.Add([]byte(schemeURL("", "a@example.com")))                             // the form of 2582730bd74e6e73: an e-mail address after "://" without a scheme
+	f.Add([]byte(schemeURL("", "0@0."+"AA")))                                 // int/2 gate on main: a one-letter local part and a TLD in capitals (built at run time: privscan)
+	for _, in := range fixRoundSeeds() {
+		f.Add([]byte(in))
+	}
 }
 
-// scrubTwiceQuarantined switches off the idempotence check of FuzzScrub. Known fault: on some
-// inputs Scrub(Scrub(x)) differs from Scrub(x) (the second pass masks more), which made the gate
-// fail at random. The fix C-04b-1 failed its third independent check and is held; the owner
-// decided on 2026-11-21 to quarantine this one check until log masking is redesigned (C-04b).
-// The needle and e-mail checks of the target, and the idempotence check of the directed test
-// above, stay in force. Set it to false to see the fault.
-const scrubTwiceQuarantined = true
+// fixRoundSeeds are the inputs of the independent check of C-04b-1 that the fuzz needles reach
+// (notes 11.4): a marker read as a name, a MAC pseudonym read as a pair, matches beside a ':' or
+// a separator, a chain of bot tokens.
+func fixRoundSeeds() []string {
+	mac, bot := strings.Repeat("00:", 5)+"01", "12345678:"+strings.Repeat("a", 35)
+	return []string{
+		"?ACTED=0000", "?" + "AK" + "IA" + strings.Repeat("0", 16) + "=0000", schemeURL("&a", "b@c=d"),
+		`"ACTED":"0000"`, "token." + strings.ReplaceAll(mac, ":", "-"), "token-" + strings.Repeat("0000.", 2) + "0001",
+		mac + ":a@example.com", mac + ":" + "AK" + "IA" + strings.Repeat("0", 16),
+		`token=a"token":"b c"d`, "(user=x password=zqxw ACTED)", "Bearer zq ACTED)tail",
+		strings.Repeat(bot, 6) + "zqxw", strings.Repeat(bot, 12),
+		"ssh-rsa AAAA" + strings.Repeat("B", 24) + "/" + mac,
+	}
+}
 
-// FZ-01: no planted needle of 4 or more bytes in the output; no e-mail address; idempotent
-// (quarantined, see scrubTwiceQuarantined).
+// FZ-01: no planted needle of 4 or more bytes in the output; no e-mail address; idempotent.
 func FuzzScrub(f *testing.F) {
 	fuzzSeeds(f)
 	s := build(&testing.T{}, redact.ProfileLLM, fuzzNeedles())
@@ -196,7 +264,7 @@ func FuzzScrub(f *testing.F) {
 		if emailOracle.Match(out) {
 			t.Errorf("an e-mail address in the output")
 		}
-		if again := s.Scrub(nil, out); !bytes.Equal(again, out) && !scrubTwiceQuarantined {
+		if again := s.Scrub(nil, out); !bytes.Equal(again, out) {
 			t.Errorf("not idempotent")
 		}
 	})

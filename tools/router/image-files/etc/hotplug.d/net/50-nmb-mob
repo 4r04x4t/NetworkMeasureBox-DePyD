@@ -1,0 +1,21 @@
+# NMB USB tethering uplink (brief RT-1043u 4.4; U-R26, U-R27; findings F-2, F-3). A network device
+# made by rndis_host, cdc_ether or cdc_ncm gets the fixed name mob0, and that is all: interfaces mob
+# and mob6 and the firewall zone mob name mob0 already (91-nmb-uplink), so netifd starts them when
+# the device appears and the zone holds from its first packet. No uci, no commit, no network
+# reload, no ifup here: no flash write per plug, no switch reload. The driver decides which device
+# it is; only the name is NMB's. With mob0 there already (a second phone or stick) the new device
+# keeps its kernel name, is in no interface and stays down. Other devices and actions are left alone.
+[ "$ACTION" = add ] || exit 0
+case "$INTERFACE" in
+'' | mob0 | *[!A-Za-z0-9_.-]*) exit 0 ;;
+esac
+[ "${#INTERFACE}" -le 15 ] || exit 0
+drv=$(readlink "/sys/class/net/$INTERFACE/device/driver" 2>/dev/null)
+case "${drv##*/}" in
+rndis_host | cdc_ether | cdc_ncm) ;;
+*) exit 0 ;;
+esac
+[ -e /sys/class/net/mob0 ] && exit 0
+ip link set dev "$INTERFACE" name mob0 2>/dev/null
+[ -e /sys/class/net/mob0 ] || logger -t nmb-mob 'tethering device not renamed to mob0, left unused'
+exit 0

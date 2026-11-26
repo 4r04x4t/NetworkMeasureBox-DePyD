@@ -17,13 +17,20 @@
 #                 PID again STABLE_S later (RT-1043c2: a single look right after start saw PIDs of a
 #                 jail procd was respawning)
 #   system:jail   that process and each of its threads: uid/gid 372, groups 372 only, every
-#                 capability set 0x2000 (CAP_NET_RAW), NoNewPrivs 1, Seccomp as JAIL_SECCOMP, the
+#                 capability set 0 (none; SPD-1 round 2 removed CAP_NET_RAW), NoNewPrivs 1, Seccomp as JAIL_SECCOMP, the
 #                 parent's exe /sbin/ujail
-#   system:limits /proc/<pid>/limits: core 0, open files 64, file size 1048576 (data once measured)
+#   system:limits /proc/<pid>/limits: core 0, open files 64, file size 16384 (RT-1043b4), data 9437184 (RT-1043b3)
 #   system:rss    VmRSS of that nmbd from /proc/<pid>/status; printed as 'nmbd rss: N kB'
 #   system:respawn the process is killed seven times; each time a new PID appears within 40 s
 #   system:user-clash with a foreign uid 372 in /etc/passwd the init script starts no process
-#   system:fw     fw4 restart exits 0 and the loaded ruleset names nmb (the package's firewall include)
+#   system:fw     fw4 restart exits 0 and chain input of the loaded ruleset holds the rule line of
+#                 the package's fw4 include exactly once, after the loopback accept and before the
+#                 established accept and every zone jump (brief RT-1043b5)
+#   system:clock  (DIAG-1; again as system:clock-again before rss, hour and status-hour) the guest's
+#                 uptime after the boot is at most CLOCK_FACTOR times the PC's time
+#                 since QEMU started plus CLOCK_SLACK_S: twice the guest's clock ran away under a
+#                 loaded PC (kernel time of hours minutes after the boot, RCU stall reports), and
+#                 every step after it judged nonsense; such a guest runs no further step
 #   system:stop   the guest powers off by itself; on a timeout only this guest's PID is stopped
 # A kernel panic or 'System halted' on the console ends the wait at once (RT-1043c2: at 32 MiB the
 # initramfs does not fit, the kernel panics and QEMU stays up halted), and the guest is stopped.
@@ -32,12 +39,26 @@
 # runner or its guest lives: a SIGKILLed runner cannot leave an orphan guest without the lock.
 # The malta image is not in the firmware set yet (brief RT-1043 Q-6: the owner has not approved the
 # download). This script never downloads anything: the image path is an input.
-# Usage: tools/router/qemu-system.sh --image FILE --sha256 HEX [--ipk FILE --bin NMBD --init INITSCRIPT]
-#                                    [--ram MIB] [--timeout S] [--work DIR]
+# --daemon-steps (with --ipk; RT-1043b3): after system:procd the steps of brief RT-1043b section 9
+# (tools/router/qemu-daemon.sh on the PC, guest-steps.sh in the guest on a second raw IDE disk);
+# system:procd then looks again after DAEMON_STABLE_S. --hour: system:hour instead of the others;
+# --status-hour (RT-1043b6): system:status-hour instead of the others (give --timeout 3800 or more).
+# Usage: tools/router/qemu-system.sh --image FILE --sha256 HEX [--ipk FILE --bin NMBD --init INITSCRIPT
+#                                    [--daemon-steps [--hour | --status-hour]]] [--ram MIB] [--timeout S] [--work DIR]
 # Environment: NMB_QEMU_SYSTEM (default qemu-system-mips; a fake in the self-test),
-#              NMB_QEMU_LOCK (default ~/nmb-work/qemu.lock).
+#              NMB_QEMU_LOCK (default ~/nmb-work/qemu.lock), NMB_QEMU_POLL (default 1 s),
+#              NMB_QEMU_IPERF_PORT (M-04a; only with --daemon-steps): instead of no network the
+#              guest gets one restricted user-mode NIC (pcnet, restrict=on: no route to the PC
+#              or beyond) whose only way out is a forward of 10.0.2.100:PORT to the PC's
+#              127.0.0.1:PORT (nc per connection), where the caller runs an iperf3 server for
+#              system:speedtest. Unset: -nic none, as before. The forward is qemufwd (DIAG-1:
+#              nc let the PC's server push some 14 MB in 3 s into a queue the guest drains at 4-5
+#              Mbit/s), each connection capped at FWD_BPS; NMB_QEMU_FWD names a built qemufwd,
+#              else it is built from tools/router/qemufwd into the work folder.
 # Exit: 0 all steps passed, 1 a step failed, 2 usage error or the lock is held.
 set -euo pipefail
+# shellcheck source=tools/router/qemu-daemon.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/qemu-daemon.sh"
 
 readonly RAM_DEFAULT=32
 readonly RAM_MAX=512
@@ -48,30 +69,40 @@ readonly DONE_MARK='NMB-QEMU-DONE-2'
 readonly DEVICE_RAM=32
 readonly SECTOR=512
 readonly STABLE_S=6
+# 10 s after start plus 50 s: the same PID 60 s after start (brief RT-1043b section 9)
+readonly DAEMON_STABLE_S=50
 readonly IPK_DISK=/dev/sda
 readonly HALT_RE='Kernel panic|System halted'
 # The program procd starts and the parent it must have (brief RT-1043a3 4.4).
 readonly GUEST_EXE=/usr/sbin/nmbd
 readonly GUEST_JAIL_EXE=/sbin/ujail
 readonly GUEST_INIT=/etc/init.d/nmbd
-# /proc/<pid>/status rows of a jailed nmbd; Seccomp stays 0 until nmbd installs its own filter
-# (package RT-1043a3-2).
-readonly JAIL_ROWS=$'Uid:\t372\t372\t372\t372\nGid:\t372\t372\t372\t372\nGroups:\t372
-CapInh:\t0000000000002000\nCapPrm:\t0000000000002000\nCapEff:\t0000000000002000
-CapBnd:\t0000000000002000\nCapAmb:\t0000000000002000\nNoNewPrivs:\t1\nSeccomp:\t0'
-readonly LIMIT_ROWS='^Max core file size +0 +0 +bytes$
-^Max open files +64 +64 +files$
-^Max file size +1048576 +1048576 +bytes$'
+# /proc/<pid>/status rows of a jailed nmbd; Seccomp 2: nmbd's own filter (RT-1043a3-2, RT-1043b), on
+# every thread (it is installed with TSYNC).
+readonly JAIL_ROWS=$'Uid:\t372\t372\t372\t372\nGid:\t372\t372\t372\t372
+CapInh:\t0000000000000000\nCapPrm:\t0000000000000000\nCapEff:\t0000000000000000
+CapBnd:\t0000000000000000\nCapAmb:\t0000000000000000\nNoNewPrivs:\t1\nSeccomp:\t2'
+# The kernel pads the Units column with spaces (seen on the malta guest, RT-1043b3).
+readonly LIMIT_ROWS='^Max core file size +0 +0 +bytes *$
+^Max open files +64 +64 +files *$
+^Max file size +16384 +16384 +bytes *$
+^Max data size +9437184 +9437184 +bytes *$'
 readonly USER_LINES=$'nmb:x:372:372:nmb:/var/run/nmb:/bin/false\nnmb:x:372:nmb'
 readonly RESPAWN_KILLS=7
 readonly RESPAWN_WAIT=40
+# the forward's cap per connection (DIAG-1): the speed test's two streams at 1 Mbit/s each stay
+# below the 4-5 Mbit/s the guest drains, so its control connection is never queued behind them
+readonly FWD_BPS=1000000
+# system:clock (DIAG-1): the guest's clock may run ahead of the PC's by this factor and slack
+readonly CLOCK_FACTOR=2
+readonly CLOCK_SLACK_S=60
 
 die() {
 	printf 'qemu-system: %s\n' "$*" >&2
 	exit 2
 }
 
-image='' sha='' ipk='' bin='' init='' ram=$RAM_DEFAULT timeout_s=$TIMEOUT_DEFAULT work=''
+image='' sha='' ipk='' bin='' init='' dsteps=0 hour=0 shour=0 ram=$RAM_DEFAULT timeout_s=$TIMEOUT_DEFAULT work=''
 while [ "$#" -gt 0 ]; do
 	case "$1" in
 	--image) image=${2:?}; shift 2 ;;
@@ -82,6 +113,9 @@ while [ "$#" -gt 0 ]; do
 	--ram) ram=${2:?}; shift 2 ;;
 	--timeout) timeout_s=${2:?}; shift 2 ;;
 	--work) work=${2:?}; shift 2 ;;
+	--daemon-steps) dsteps=1; shift ;;
+	--hour) hour=1; shift ;;
+	--status-hour) shour=1; shift ;;
 	*) die "usage: qemu-system.sh --image FILE --sha256 HEX [--ipk FILE] [--ram MIB] [--timeout S] [--work DIR]" ;;
 	esac
 done
@@ -91,8 +125,18 @@ done
 [[ "$timeout_s" =~ ^[1-9][0-9]*$ ]] || die "--timeout must be a positive number of seconds"
 QEMU=${NMB_QEMU_SYSTEM:-qemu-system-mips}
 LOCK=${NMB_QEMU_LOCK:-$HOME/nmb-work/qemu.lock}
+# seconds between two looks at the console for a command's mark (the self-test makes it short)
+POLL=${NMB_QEMU_POLL:-1}
+[[ "$POLL" =~ ^(1|0\.[1-9])$ ]] || die "NMB_QEMU_POLL must be 1 or 0.1 to 0.9"
 command -v -- "$QEMU" >/dev/null || die "$QEMU is needed"
 [ -z "$ipk" ] || [ -f "$ipk" ] || die "--ipk $ipk is not a file"
+[ "$dsteps" -eq 0 ] || [ -n "$ipk" ] || die "--daemon-steps needs --ipk"
+[ "$hour" -eq 0 ] || [ "$dsteps" -eq 1 ] || die "--hour needs --daemon-steps"
+[ "$shour" -eq 0 ] || [ "$dsteps" -eq 1 ] || die "--status-hour needs --daemon-steps"
+[ "$hour" -eq 0 ] || [ "$shour" -eq 0 ] || die "--hour and --status-hour are two guest runs"
+IPERF_PORT=${NMB_QEMU_IPERF_PORT:-}
+[ -z "$IPERF_PORT" ] || { [[ "$IPERF_PORT" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$IPERF_PORT" -le 65535 ]; } || die "NMB_QEMU_IPERF_PORT must be a port"
+[ -z "$IPERF_PORT" ] || [ "$dsteps" -eq 1 ] || die "NMB_QEMU_IPERF_PORT needs --daemon-steps"
 [ -z "$ipk" ] || { [ -f "$bin" ] && [ -f "$init" ]; } || die "--ipk needs --bin and --init (the files the guest must end up with)"
 [ "$ram" -le "$DEVICE_RAM" ] || printf 'qemu-system: warning: %s MiB is more than the device has (%s MiB)\n' "$ram" "$DEVICE_RAM" >&2
 own_work=0
@@ -190,7 +234,7 @@ guest() {
 		[ -z "$got" ] || return "${got##*-}"
 		kill -0 "$pid" 2>/dev/null || return 99
 		! halted "$log" || return 99
-		sleep 1
+		sleep "$POLL"
 	done
 	return 99
 }
@@ -260,7 +304,8 @@ place_state() {
 	guest_out place-status "sed -n '/^Package: nmbd\$/,/^\$/p' /usr/lib/opkg/status" || true
 	stanza=$(sed -n '/^Package: nmbd$/,/^$/p' <<<"$out")
 	if [ "$(grep -c '^Package: nmbd$' <<<"$stanza")" -ne 1 ] || ! grep -q '^Version: ' <<<"$stanza" ||
-		! grep -qx 'Status: install ok installed' <<<"$stanza"; then
+		# opkg 22.03 writes 'user' for a package named on its command line (seen on the malta guest, RT-1043b3)
+		! grep -qxE 'Status: install (ok|user) installed' <<<"$stanza"; then
 		printf 'status stanza of nmbd not present once and well-formed:\n%s\n' "$stanza"
 		bad=1
 	fi
@@ -273,7 +318,7 @@ place_state() {
 
 # jail_rows: every /proc/<pid>/status and task status of npid has JAIL_ROWS; the parent is ujail.
 jail_rows() {
-	local row n bad=0 ppexe
+	local row n n_ok bad=0 ppexe
 	# shellcheck disable=SC2016 # expanded by the guest shell
 	guest_out jail "for f in /proc/$npid/status /proc/$npid/task/*/status; do echo NMB-FILE; cat \$f; done; readlink /proc/\$(awk '/^PPid:/ {print \$2}' /proc/$npid/status)/exe | sed 's/^/NMB-PPEXE /'" || true
 	n=$(grep -c '^NMB-FILE$' <<<"$out" || true)
@@ -281,6 +326,9 @@ jail_rows() {
 	while IFS= read -r row; do
 		[ "$(grep -cxF -- "$row" <<<"$out")" -eq "$n" ] || { echo "not on all $n status files: ${row//$'\t'/ }"; bad=1; }
 	done <<<"$JAIL_ROWS"
+	# Groups: only 372, once or more (procd's setgroups lists the group twice: '372 372 ' on the guest)
+	n_ok=$(grep -cE $'^Groups:\t(372 ?)+$' <<<"$out" || true)
+	[ "$n_ok" -eq "$n" ] || { echo "Groups other than 372 only on $((n - n_ok)) of $n status files"; bad=1; }
 	ppexe=$(sed -n 's/^NMB-PPEXE //p' <<<"$out" | sed -n '$p')
 	[ "$ppexe" = "$GUEST_JAIL_EXE" ] || { echo "parent exe '$ppexe', expected $GUEST_JAIL_EXE"; bad=1; }
 	return "$bad"
@@ -292,7 +340,6 @@ limit_rows() {
 	while IFS= read -r row; do
 		grep -qE -- "$row" <<<"$out" || { echo "no limits row /$row/"; bad=1; }
 	done <<<"$LIMIT_ROWS"
-	echo 'data limit not set: not measured (brief RT-1043a3 8.1, U-8)'
 	return "$bad"
 }
 
@@ -329,6 +376,28 @@ user_clash() {
 	return "$rc"
 }
 
+# host_up: the PC's own uptime in whole seconds (monotonic: bash's SECONDS follows the wall clock,
+# which the PC's time sync set back by 11 s in one self-test run).
+host_up() {
+	local up _
+	read -r up _ </proc/uptime
+	echo "${up%%.*}"
+}
+
+# guest_clock: the guest's uptime (whole seconds) against the PC's seconds since QEMU started.
+guest_clock() {
+	local up host
+	host=$(($(host_up) - qemu_t0))
+	# a mark of its own per call: the first call's mark on the console would end the second's wait
+	clock_seq=$((clock_seq + 1))
+	guest_out "clock$clock_seq" 'cat /proc/uptime' || true
+	up=$(grep -oE '^[0-9]+\.[0-9]+ [0-9]+\.[0-9]+$' <<<"$out" | sed -n '$s/\..*//p')
+	echo "guest uptime ${up:-none} s after $host s of the PC's time"
+	[[ "$up" =~ ^[0-9]+$ ]] || { echo 'no uptime from the guest'; return 1; }
+	[ "$up" -le $((CLOCK_FACTOR * host + CLOCK_SLACK_S)) ] ||
+		{ echo "the guest's clock ran away (more than $CLOCK_FACTOR times the PC's plus $CLOCK_SLACK_S s): no step can be judged"; return 1; }
+}
+
 # run_step NAME FUNCTION: runs FUNCTION and records the result; returns its code.
 run_step() {
 	local rc=0
@@ -338,23 +407,28 @@ run_step() {
 }
 
 package_steps() {
-	local npid='' out=''
+	local npid='' out='' stable=$STABLE_S
+	[ "$dsteps" -eq 0 ] || stable=$DAEMON_STABLE_S
 	run_step system:ipk send_ipk || return 0
 	run_step system:place place_state || return 0
 	start_one() {
 		local first
 		one_pid procd "$GUEST_INIT start; sleep 10" || return 1
 		first=$npid
-		one_pid procd-stable "sleep $STABLE_S" >/dev/null || { echo "second look after $STABLE_S s failed"; return 1; }
-		[ "$npid" = "$first" ] || { echo "pid $first changed to $npid within $STABLE_S s (respawning)"; return 1; }
-		echo "nmbd pid $npid stable for $STABLE_S s"
+		one_pid procd-stable "sleep $stable" >/dev/null || { echo "second look after $stable s failed"; return 1; }
+		[ "$npid" = "$first" ] || { echo "pid $first changed to $npid within $stable s (respawning)"; return 1; }
+		echo "nmbd pid $npid stable for $stable s"
 	}
 	run_step system:procd start_one || return 0
+	if [ "$dsteps" -eq 1 ]; then
+		daemon_steps
+		return 0
+	fi
 	run_step system:jail jail_rows || true
 	run_step system:limits limit_rows || true
 	run_step system:rss step_rss || true
-	# restart, not reload: reload exits 1 when fw4 is not loaded yet (RT-1043c2, the malta guest)
-	fw_include() { guest fw 'fw4 restart && nft list ruleset | grep -q nmb'; }
+	# restart, not reload: reload exits 1 when fw4 is not loaded yet (RT-1043c2, the malta guest);
+	# fw_include is qemu-daemon.sh's
 	run_step system:fw fw_include || true
 	run_step system:respawn respawn_kills || true
 	run_step system:user-clash user_clash || true
@@ -374,9 +448,24 @@ if [ -n "$ipk" ]; then
 	ipk_disk
 	drive=(-drive "file=$work/ipk.img,format=raw,if=ide,index=0,media=disk,snapshot=on")
 fi
-"$QEMU" -M malta -cpu 24Kc -m "$ram" -nographic -no-reboot -nic none "${drive[@]}" \
+gs_size='' gs_file="$(dirname -- "${BASH_SOURCE[0]}")/guest-steps.sh"
+if [ "$dsteps" -eq 1 ]; then
+	gs_size=$(stat -c %s -- "$gs_file")
+	cp -- "$gs_file" "$work/gs.img"
+	truncate -s $(((gs_size + SECTOR - 1) / SECTOR * SECTOR)) -- "$work/gs.img"
+	drive+=(-drive "file=$work/gs.img,format=raw,if=ide,index=1,media=disk,snapshot=on")
+fi
+nic=(-nic none)
+if [ -n "$IPERF_PORT" ]; then
+	fwd=${NMB_QEMU_FWD:-$work/qemufwd}
+	[ -n "${NMB_QEMU_FWD:-}" ] || (cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && go build -o "$fwd" ./tools/router/qemufwd) ||
+		die "qemufwd could not be built"
+	{ [ -x "$fwd" ] && [[ "$fwd" =~ ^[A-Za-z0-9_./-]+$ ]]; } || die "the forward $fwd is not an executable with a plain path"
+	nic=(-nic "user,model=pcnet,restrict=on,guestfwd=tcp:10.0.2.100:$IPERF_PORT-cmd:$fwd -connect 127.0.0.1:$IPERF_PORT -down-bps $FWD_BPS -up-bps $FWD_BPS")
+fi
+"$QEMU" -M malta -cpu 24Kc -m "$ram" -nographic -no-reboot "${nic[@]}" "${drive[@]}" \
 	-kernel "$image" -append 'console=ttyS0' <"$fifo" >"$log" 2>&1 &
-pid=$!
+pid=$! qemu_t0=$(host_up) clock_seq=0
 exec 8>"$fifo"
 printf 'guest pid %s, %s MiB, log %s\n' "$pid" "$ram" "$log"
 
@@ -385,7 +474,10 @@ wait_for "$PROMPT" "$log" "$pid" || rc=1
 result system:boot "$rc"
 if [ "$rc" -eq 0 ]; then
 	printf '\n' >&8
-	[ -z "$ipk" ] || package_steps
+	out=''
+	if run_step system:clock guest_clock; then
+		[ -z "$ipk" ] || package_steps
+	fi
 	# shellcheck disable=SC2016 # the guest shell expands $((1+1)), not this one
 	printf '\nfree\ngrep -E "^(MemTotal|MemAvailable):" /proc/meminfo\necho NMB-QEMU-DONE-$((1+1))\npoweroff\n' >&8
 	rc=0

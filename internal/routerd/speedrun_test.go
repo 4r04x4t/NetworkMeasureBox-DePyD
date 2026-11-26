@@ -1,0 +1,273 @@
+package routerd
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"nmb/internal/config/speedconf"
+	"nmb/internal/ipc"
+	"nmb/internal/sandbox"
+	"nmb/internal/speed"
+	"nmb/internal/speed/budget"
+	"nmb/internal/speed/runner"
+	tclock "nmb/internal/testbed/clock"
+	"nmb/internal/testbed/tier"
+)
+
+// stubEngine is the engine of the daemon tests: it measures at once, or waits for its context
+// while block is set.
+type stubEngine struct {
+	mu    sync.Mutex
+	block bool
+	runs  int
+	start chan struct{}
+	// hold, when set, is waited for instead of the context: an engine deaf to its cancel (DIAG-1)
+	hold <-chan struct{}
+}
+
+func (e *stubEngine) Code() string { return "iperf3" }
+
+func (e *stubEngine) Run(ctx context.Context, _ speed.Request) (speed.Result, error) {
+	e.mu.Lock()
+	e.runs++
+	block := e.block
+	e.mu.Unlock()
+	if block {
+		e.start <- struct{}{}
+		if e.hold != nil {
+			<-e.hold
+		} else {
+			<-ctx.Done()
+		}
+	}
+	down, streams := 50e6, 4
+	return speed.Result{DownBps: &down, Down: &speed.Outcome{Measured: true}, Streams: &streams,
+		Usage: speed.Usage{BytesDown: 4096}, CPU: speed.CPU{Known: true}, RawJSON: []byte(`{"engine_version":"t"}`)}, nil
+}
+
+// stubLinks: one wired link, a counter that cannot be read.
+type stubLinks struct{}
+
+func (stubLinks) Route(int) (string, error) { return "wan0", nil }
+func (stubLinks) Facts(string) (budget.Facts, error) {
+	return budget.Facts{Class: budget.ClassWired}, nil
+}
+func (stubLinks) Bytes(string) (uint64, error)                 { return 0, errors.New("none") }
+func noDial(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no dial") }
+
+// runBed is a speed bed whose daemon has the runner with the stub engine and the settings text.
+func runBed(t *testing.T, conf string, eng *stubEngine, first time.Duration) *bed {
+	t.Helper()
+	b := speedBed(t, 0, false)
+	dir := filepath.Join(t.TempDir(), "conf")
+	mkdirMode(t, dir, 0o755)
+	writeFile(t, filepath.Join(dir, speedconf.FileName), conf, 0o644)
+	b.speed.Config = func() speedconf.Settings { return speedconf.Read(speedconf.Source{Folder: dir, Owner: b.uid}) }
+	b.speed.Run = RunDeps{Engine: eng, EngineVersion: "t", Dial: noDial, Links: stubLinks{}, FirstDelay: first}
+	return b
+}
+
+const confOneServer = "[iperf]\ntarget_host = 192.0.2.10\nduration = 3\n"
+
+// stepClock is the bed's clock for the client: each of its sleeps moves the fake clock by
+// exactly that much (the daemon sees the time pass as the client waits).
+type stepClock struct{ *tclock.FakeClock }
+
+func (c stepClock) Sleep(ctx context.Context, d time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	c.Advance(d)
+	runtime.Gosched()
+	return nil
+}
+
+// runCLI runs the speed test client against the bed.
+func runCLI(t *testing.T, b *bed, cancel bool) (code int, out, errOut string) {
+	t.Helper()
+	var o bytes.Buffer
+	e := &syncBuf{}
+	done := make(chan int, 1)
+	go func() {
+		done <- speedBody(SpeedDepsCLI{Clock: stepClock{b.clk}, Folder: b.folder(), Out: &o, Stderr: e, Cancel: cancel})
+	}()
+	select {
+	case code = <-done:
+	case <-tier.RealDeadline(t, waitLimit).Done():
+		t.Fatal("the speed test client did not return")
+	}
+	return code, o.String(), e.String()
+}
+
+// M04A-R4, R7, R13: nmbd --speedtest asks the daemon, waits for the job and prints its row; the
+// row is in --results; the status record shows the last result.
+func TestSpeedTestThroughTheDaemon(t *testing.T) {
+	b := runBed(t, confOneServer, &stubEngine{}, time.Hour)
+	done := b.start()
+	code, out, errOut := runCLI(t, b, false)
+	if code != ExitOK || errOut != "" {
+		t.Fatalf("exit %d out %q err %q", code, out, errOut)
+	}
+	var s map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &s); err != nil || s["status"] != "ok" || s["down_bps"] != 50e6 || s["stored"] != true {
+		t.Fatalf("line %q: %v", out, err)
+	}
+	code, rows, _ := runResults(t, b)
+	if code != ExitOK || !strings.Contains(rows, `"trigger":"manual"`) || !strings.Contains(rows, `"engine":"iperf3"`) {
+		t.Fatalf("results %d %q", code, rows)
+	}
+	checkSpeedRecord(t, b)
+	if b.stop(done, syscall.SIGTERM) != ExitOK {
+		t.Fatal("unclean stop")
+	}
+}
+
+// checkSpeedRecord: the status record shows the last result and the schedule; the log has the
+// runner's line.
+func checkSpeedRecord(t *testing.T, b *bed) {
+	t.Helper()
+	b.eventually("the record shows the run", func() bool {
+		b.clk.Advance(TickPeriod)
+		d := b.record().details()
+		return d["speed_last_status"] == "ok" && d["speed_last_down_bps"] == 50e6 && d["speed_state"] == "idle"
+	})
+	d := b.record().details()
+	if d["speed_interval_s"] != 3600.0 || d["speed_next_run_ts"] == nil || d["speed_last_cpu_limited"] != false {
+		t.Errorf("details %v", d)
+	}
+	if !strings.Contains(b.out.String(), `"event":"speedtest_result"`) {
+		t.Error("no speedtest_result line")
+	}
+}
+
+// M04A-R3: the daemon's schedule runs a cycle by itself; the row has the trigger schedule.
+func TestScheduledRunThroughTheDaemon(t *testing.T) {
+	b := runBed(t, confOneServer, &stubEngine{}, time.Minute)
+	done := b.start()
+	b.clk.Advance(time.Minute)
+	b.eventually("the scheduled row", func() bool {
+		code, rows, _ := runResults(t, b)
+		return code == ExitOK && strings.Contains(rows, `"trigger":"schedule"`)
+	})
+	if b.stop(done, syscall.SIGTERM) != ExitOK {
+		t.Fatal("unclean stop")
+	}
+}
+
+// askRun asks the daemon for a run with a bare client (no waiting).
+func askRun(t *testing.T, b *bed) int64 {
+	t.Helper()
+	dir, err := b.folder().handles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	cl, err := ipc.Dial(t.Context(), b.clk, ipc.ComponentTarget(dir, b.uid), []ipc.Spec{{Name: runner.VerbRun}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cl.Close() }()
+	var a runner.RunAnswer
+	if err := cl.Call(t.Context(), runner.VerbRun, struct{}{}, &a); err != nil {
+		t.Fatal(err)
+	}
+	return a.JobID
+}
+
+// M04A-R6: nmbd --speedtest-cancel stops the running job, whose row is aborted.
+func TestSpeedCancelThroughTheDaemon(t *testing.T) {
+	eng := &stubEngine{block: true, start: make(chan struct{}, 1)}
+	b := runBed(t, confOneServer, eng, time.Hour)
+	done := b.start()
+	if id := askRun(t, b); id != 1 {
+		t.Fatalf("job %d", id)
+	}
+	<-eng.start
+	var o bytes.Buffer
+	code := speedBody(SpeedDepsCLI{Clock: b.clk, Folder: b.folder(), Out: &o, Stderr: &syncBuf{}, Cancel: true})
+	if code != ExitOK || o.String() != "{\"state\":\"stopping\",\"stopped\":[1]}\n" {
+		t.Fatalf("cancel %d %q", code, o.String())
+	}
+	b.eventually("the aborted row", func() bool {
+		_, rows, _ := runResults(t, b)
+		return strings.Contains(rows, `"status":"skipped_busy"`) && strings.Contains(rows, `"reason_code":"cancelled"`)
+	})
+	if b.stop(done, syscall.SIGTERM) != ExitOK {
+		t.Fatal("unclean stop")
+	}
+}
+
+// M04A-R2, R4: no server: --speedtest is refused with the reason, and no row is written.
+func TestSpeedTestNotConfigured(t *testing.T) {
+	b := runBed(t, "[iperf]\nduration = 3\n", &stubEngine{}, time.Hour)
+	done := b.start()
+	code, out, errOut := runCLI(t, b, false)
+	if code != ExitFailure || out != "" || !strings.HasPrefix(errOut, "nmbd: "+codeSpeedRefused+": not_configured") {
+		t.Fatalf("exit %d out %q err %q", code, out, errOut)
+	}
+	if _, rows, _ := runResults(t, b); rows != "" {
+		t.Errorf("rows %q", rows)
+	}
+	if b.stop(done, syscall.SIGTERM) != ExitOK {
+		t.Fatal("unclean stop")
+	}
+}
+
+// M04A-R4: without a daemon the client says so and exits 1.
+func TestSpeedTestWithoutDaemon(t *testing.T) {
+	b := runBed(t, confOneServer, &stubEngine{}, time.Hour)
+	code, _, errOut := runCLI(t, b, false)
+	if code != ExitFailure || !strings.HasPrefix(errOut, "nmbd: "+codeSpeedUnreachable) {
+		t.Fatalf("exit %d err %q", code, errOut)
+	}
+}
+
+// M04A-R4: --speedtest and --speedtest-cancel are entered with the proof only, as --status: the
+// zero proof is refused with the one line and nothing of the run folder is touched.
+func TestSpeedTestRefusesTheZeroProof(t *testing.T) {
+	b := runBed(t, confOneServer, &stubEngine{}, time.Hour)
+	for _, cancel := range []bool{false, true} {
+		ops := newRecOps()
+		f := b.folder()
+		f.Ops = ops
+		var out strings.Builder
+		errOut := &syncBuf{}
+		if code := SpeedTest(sandbox.Proof{}, SpeedDepsCLI{Clock: b.clk, Folder: f, Out: &out, Stderr: errOut, Cancel: cancel}); code != ExitFailure ||
+			out.String() != "" || errOut.String() != zeroProofLine {
+			t.Fatalf("cancel %v: exit %d, stdout %q, stderr %q", cancel, code, out.String(), errOut.String())
+		}
+		if len(ops.roots) != 0 || len(ops.names) != 0 {
+			t.Fatalf("the client touched the run folder: %v %v", ops.roots, ops.names)
+		}
+	}
+}
+
+// Round 3 B1: the daemon's store takes the kernel's clock-sync state (Deps.ClockSynced): not
+// synced, the record says the usage is not known because of the clock.
+func TestSpeedUsageWaitsForTheClockSync(t *testing.T) {
+	b := runBed(t, confOneServer, &stubEngine{}, time.Hour)
+	d := b.deps()
+	d.ClockSynced = func() (bool, bool) { return false, true }
+	done := b.launch(d)
+	if err := b.clk.BlockUntilPending(1, waitLimit); err != nil {
+		t.Fatalf("the daemon did not reach its loop: %v", err)
+	}
+	b.eventually("the record says the clock", func() bool {
+		b.clk.Advance(TickPeriod)
+		det := b.record().details()
+		return det["usage_unknown_reason"] == "clock_unsynced" && det["usage_period_known"] == false
+	})
+	if b.stop(done, syscall.SIGTERM) != ExitOK {
+		t.Fatal("unclean stop")
+	}
+}

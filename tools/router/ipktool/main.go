@@ -6,6 +6,11 @@
 //	ipktool sign   -key SECRETKEY -in FILE -out SIGFILE
 //	ipktool verify -pub PUBLICKEY -in FILE -sig SIGFILE
 //	ipktool version -time UNIX -hash HEX
+//	ipktool check  -manifest MANIFEST -ipk FILE
+//	ipktool pubkey -in SSHPUBKEY -out STAGED -body BODYFILE
+//	ipktool imagesize -in IMAGE [-overlay-min BYTES]
+//	ipktool memsize -in ELF | -ipk PACKAGE [-max-writable BYTES] [-max-load BYTES] [-max-sum BYTES]
+//	ipktool agent  -sock PATH -key AUTHORIZED_KEYS   (test aid: an ssh agent without a private key)
 package main
 
 import (
@@ -25,9 +30,10 @@ const (
 	exitUsage  = 2
 	binPath    = "/usr/sbin/nmbd"
 	pkgName    = "nmbd"
-	pkgUser    = "nmb=372:nmb=372"
 	pkgDepends = "libc, procd-ujail" // no procd-seccomp: nmbd installs its own filter (RT-1043a3 B2)
 	pkgDesc    = "NetworkMeasureBox measuring probe (Go test vehicle, RT-1043a)"
+	// No Require-User (package DIAG-1): the postinst adds user and group nmb itself; the stock
+	// handling of Require-User raced with /etc/uci-defaults/13_fix-group-user (control/postinst).
 )
 
 func main() {
@@ -36,10 +42,11 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: ipktool build|sign|verify|version [flags]")
+		fmt.Fprintln(stderr, "usage: ipktool build|sign|verify|version|check|pubkey|imagesize|memsize|agent [flags]")
 		return exitUsage
 	}
-	cmds := map[string]func([]string, io.Writer) error{"build": cmdBuild, "sign": cmdSign, "verify": cmdVerify, "version": cmdVersion}
+	cmds := map[string]func([]string, io.Writer) error{"build": cmdBuild, "sign": cmdSign, "verify": cmdVerify, "version": cmdVersion,
+		"check": cmdCheck, "pubkey": cmdPubkey, "imagesize": cmdImageSize, "memsize": cmdMemSize, "agent": cmdAgent}
 	cmd, ok := cmds[args[0]]
 	if !ok {
 		fmt.Fprintf(stderr, "ipktool: unknown command %q\n", args[0])
@@ -82,7 +89,7 @@ func cmdBuild(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	body, err := os.ReadFile(*bin)
+	body, err := readRegular(*bin)
 	if err != nil {
 		return err
 	}
@@ -91,7 +98,7 @@ func cmdBuild(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	m := Meta{Name: pkgName, Version: *version, Arch: *arch, Depends: pkgDepends, RequireUser: pkgUser, Description: pkgDesc}
+	m := Meta{Name: pkgName, Version: *version, Arch: *arch, Depends: pkgDepends, Description: pkgDesc}
 	p, err := Build(m, data, ctl, time.Unix(*mtime, 0).UTC())
 	if err != nil {
 		return err
@@ -114,10 +121,30 @@ func writeOutputs(dir string, p Package, stdout io.Writer) error {
 	return err
 }
 
+// readRegular reads a file that must be a regular file itself: a symbolic link in its place
+// is refused, not followed (RT-1043b1, second check finding 6: nothing reaches the package
+// through a link).
+func readRegular(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s: only a regular file is packed, not a link or another type", filepath.Base(path))
+	}
+	return os.ReadFile(path) // #nosec G304 -- the tool's own -bin argument, checked to be a regular file
+}
+
 // readTree reads the regular files below root through an os.Root, so a link cannot lead out of
 // it; prefix "/" gives package paths, "" bare names. An executable source file gets mode 0755,
-// any other 0644. Links and other types are refused.
+// any other 0644. Links and other types are refused, wherever they point: below the root (the
+// walk does not follow them, and names each as an error) and the root itself.
 func readTree(root, prefix string) ([]File, error) {
+	if info, err := os.Lstat(root); err != nil {
+		return nil, err
+	} else if !info.IsDir() {
+		return nil, fmt.Errorf("%s: the input folder must be a folder, not a link or another type", filepath.Base(root))
+	}
 	r, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err

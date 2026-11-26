@@ -33,6 +33,69 @@ func TestURLTokens(t *testing.T) {
 	}
 }
 
+// T-20, FZ-05 (C-04b-1): a query parameter's name may hold bytes outside the name characters
+// (net/url reads "token!" and "user[token]" as names); a secret name inside it masks the value,
+// a plain name keeps it.
+func TestQueryNameWithOtherBytes(t *testing.T) {
+	dd := host.Secrets(t).New()
+	planted := redact.Needles{{Key: "q", Value: dd, Kind: redact.KindSecret}}
+	s := build(t, redact.ProfileLog, nil)
+	base := "https://h.example.test/x?"
+	for _, q := range []string{"token!=", "a=1&user[token]=", "a=1&~api_key~="} { // the first: FuzzURL 34e0f9a0a5aea165
+		out := scrub(s, base+q+dd+"&b=2")
+		if want := base + q + "[REDACTED_SECRET]&b=2"; out != want {
+			t.Errorf("got %q, want %q", out, want)
+		}
+		redacttest.NoLeak(t, []byte(out), planted, redacttest.MinPart)
+	}
+	if in := base + "page!=1234&sort[by]=name"; scrub(s, in) != in {
+		t.Errorf("plain names: got %q", scrub(s, in))
+	}
+}
+
+// T-20, FZ-05 (C-04b-1 fix round): where a parameter's name starts and ends. It starts after the
+// first '?' or after '&' and runs to the '=', through '/' and a further '?' as net/url reads it;
+// white space, a quote, '#', '<' and '>' end it; a name over the matcher's limit is secret.
+func TestQueryNameBounds(t *testing.T) {
+	s := build(t, redact.ProfileLog, nil)
+	masked := []string{
+		"x?a?token=", "x?a=1&b?key=", "path/a?b/c/token/d=", "why?(token)=", "x?t=1#a?token=",
+		"x?" + strings.Repeat("a", 200) + "=", "x?a=1&" + strings.Repeat("a", 150) + "token!=",
+		"x?" + strings.Repeat("?", 300) + "sig=",
+	}
+	for _, q := range masked {
+		// the pairs rule masks to the end of the line after a name over the limit, so only the start is compared
+		if got, want := scrub(s, q+"value77&b=2"), q+"[REDACTED_SECRET]"; !strings.HasPrefix(got, want) {
+			t.Errorf("got %q, want %q...", got, want)
+		}
+	}
+	kept := []string{
+		"x?a=1&token#frag=value77", "x?token frag=value77", "see? the token is/not,here=value77",
+		`x?token"=value77`, "x?token<=value77", "x?key!=value77", "x?[key]=value77", "x?token&b=value77",
+		strings.Repeat("?", 300) + " " + strings.Repeat("&", 300),
+	}
+	for _, in := range kept {
+		if got := scrub(s, in); got != in {
+			t.Errorf("changed: %q -> %q", in, got)
+		}
+	}
+}
+
+// T-19, FZ-05 (C-04b-1 fix round): userinfo after a scheme that ends in '+', '-' or '.'
+// (RFC 3986 3.1), as in git+ssh.
+func TestUserinfoSchemeCharacters(t *testing.T) {
+	dd := host.Secrets(t).New()
+	planted := redact.Needles{{Key: "q", Value: dd, Kind: redact.KindSecret}}
+	s := build(t, redact.ProfileLog, nil)
+	for _, scheme := range []string{"git+ssh", "A+", "x-", "coap.", "svn+ssh2"} {
+		out := scrub(s, schemeURL(scheme, "usr:"+dd+"@h.example.test/p"))
+		if want := scheme + "://[REDACTED_SECRET]@h.example.test/p"; out != want {
+			t.Errorf("got %q, want %q", out, want)
+		}
+		redacttest.NoLeak(t, []byte(out), planted, redacttest.MinPart)
+	}
+}
+
 // T-35: NMB's own records keep their short-named members; query and header contexts mask them.
 func TestShortNames(t *testing.T) {
 	sec := host.Secrets(t)

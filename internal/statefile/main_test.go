@@ -219,7 +219,12 @@ func (f *failOps) Close(fd int) error {
 	return f.systemOps.Close(fd)
 }
 
+// Random fails as the kernel's source would (operation "random"), gives the fixed bytes rnd,
+// or reads the real source.
 func (f *failOps) Random(p []byte) error {
+	if err := f.hit("random"); err != nil {
+		return err
+	}
 	if f.rnd != nil {
 		copy(p, f.rnd)
 		return nil

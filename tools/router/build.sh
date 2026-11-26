@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
 # Router build of package RT-1043a (TP-Link TL-WR1043ND v1, OpenWrt 22.03.7, mips_24kc):
-#   router:deps     the router build tag links none of the packages the brief keeps out (net/http, TLS)
+#   router:deps     the router build tag links none of the packages the brief keeps out (net/http, TLS),
+#                   and beyond the full build exactly the packages of router-only-deps.txt; of the
+#                   module's packages in it only the reviewed ones import unsafe or reflect, none has
+#                   a go:linkname line; and (memory.sh deps, RT-1043b2a) neither crypto/rand nor
+#                   crypto/internal/fips140/drbg, which bring a 32 MiB zero-filled array
 #   router:build    nmbd for linux/mips GOMIPS=softfloat, -tags router, CGO off, -trimpath, -s -w
 #   router:size     stripped and xz -9e size against the budget (brief 3.2, 5.2); over it fails
+#   router:mem      (memory.sh size, RT-1043b2a) the memory of nmbd's LOAD segments against the budget
+#                   of a 32 MiB board: no writable segment, no segment and no sum over it; the rule is
+#                   first shown the fault (a planted program that calls crypto/rand)
 #   router:test     every package's unit tests run under qemu-mips-static (big-endian, soft float)
-#   router:seccomp-trace  nmbd --help, nmbd --version and jailprobe --once under qemu-mips-static -strace;
-#                   seccompgen scan: the system call sites of the linked nmbd and jailprobe
+#   router:seccomp-trace  nmbd --help, nmbd --version, jailprobe --once, jailprobe --once --net (SPD-1:
+#                   the speed engines' sockets on loopback), daemonprobe --once (twice, the
+#                   router daemon's body, RT-1043b1) and daemonprobe --status (the daemon serving
+#                   its control socket and the status client asking it, RT-1043b2) under
+#                   qemu-mips-static -strace; daemonprobe is
+#                   built with the tag nmbprobe, which alone has a way into the daemon body without
+#                   the proof of the filter (its tests in that build run here, on the PC);
+#                   seccompgen scan: the system call sites of the linked nmbd, jailprobe and daemonprobe
 #   router:seccomp-drift  seccompgen check: allow list = trace after the first seccomp call, generated
 #                   file up to date; seccompgen runtime: runtime group = the toolchain's SYS_ names;
 #                   seccompgen justify: every allowed call listed with its source, none without;
@@ -13,6 +26,10 @@
 #   router:rootfs   nmbd --version under qemu-mips-static -L <22.03.7 rootfs>   (only with --rootfs)
 #   router:ipk      the .ipk, its manifest and the Packages index, without the OpenWrt SDK
 #   router:version  the image's own opkg orders two generated versions and a release (only with --rootfs)
+#   router:probes   (tools/router/probes.sh) tools/router/files and the .ipk hold exactly the paths
+#                   of tools/router/package-files.txt, each of its type and mode (the guard); and
+#                   the test helpers (jailprobe, daemonprobe) are in no package file by name or by
+#                   content (a second line of defence); every check is first shown what it must find
 #   router:opkg     the image's own opkg installs the .ipk into an offline root, as the ImageBuilder
 #                   does for the NMB image (only with --rootfs); nmbd is never installed on a device
 #   router:user     the package's postinst creates nmb in a copy of the rootfs's passwd/group/shadow
@@ -20,6 +37,20 @@
 #   router:init     qemu-user.sh's user:init against the rootfs's own busybox (only with --rootfs)
 #   router:docs     no document tells to opkg install nmbd; brief RT-1043's text of RT-1043a3 6.5
 #   router:sign     NMB signature over the manifest and usign signature over Packages (only with --key)
+#   router:recipe   imagebuilder-selftest.sh: the image recipe against a fake ImageBuilder and make
+#                   (verify step, key rules K1-K5, package table, identity files; RT-1043a3-3)
+#   router:nokey    no tracked authorized_keys and no tracked line holding an OpenSSH public key (K2)
+#   router:fw-netns fw-netns.sh (brief RT-1043u 6.2): the ruleset the image's fw4 prints for the
+#                   first-boot firewall (fw-render.golden; router:hotplug proves the print equals
+#                   it) loaded with the PC's nft into a private network namespace: what each of the
+#                   four sides lets in must be the matrix of fw-netns.want
+#   router:hotplug  hotplug-selftest.sh: the data stick hook and worker in the rootfs's busybox, the
+#                   first-boot scripts under its uci, and the uplinks and their firewall as its fw4
+#                   prints it and the PC's nft enforces it (uplink-selftest.sh; --rootfs)
+#   router:login    key-login-selftest.sh: the login test of the recipe against the rootfs's dropbear (--rootfs)
+#   router:nmbd-fw  nmbd-fw-selftest.sh: the package's fw4 include (brief RT-1043b5): its uci-defaults
+#                   script and prerm under the rootfs's uci, what its fw4 prints for the stock and the
+#                   image's firewall, that print enforced by the PC's nft in a network namespace (--rootfs)
 # Usage: tools/router/build.sh [--rootfs DIR] [--key SECRETKEY --pub PUBLICKEY] [--no-test]
 # The real NMB key never comes here unless the owner passes it; without --key the package is
 # built unsigned and the summary says so.
@@ -27,16 +58,35 @@ set -euo pipefail
 # shellcheck source=tools/lib.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/../lib.sh"
 
-# Budget (bytes), an early warning per binary: brief RT-1043 5.2, the headless Go probe must stay
-# near the skeleton's 1,835,199 B stripped / 493,220 B xz. nmbd lives in the squashfs of the NMB
-# image (RT-1043a3 6.1), so this is no longer an overlay figure; the image size rule is RT-1043a3 6.4.
-readonly BUDGET_STRIPPED=2097152
-readonly BUDGET_XZ=524288
+# Budget (bytes), an early warning per binary. nmbd lives in the squashfs of the NMB image
+# (RT-1043a3 6.1), so this is not an overlay figure; the hard limit is the image size rule of
+# RT-1043a3 6.4 (router:image-size: ipktool imagesize, which tools/router/imagebuilder.sh runs
+# on every image it builds; this script builds no image).
+# RT-1043b1 (brief RT-1043b 5.1, B-R16) re-set it from its own measurement: the daemon links
+# internal/redact and internal/statefile, and either alone passes the old budget of 2,097,152 B
+# stripped / 524,288 B xz (skeleton: 1,835,199 B / 493,220 B). Measured 2026-11-20, go1.27.4:
+# 3,801,279 B stripped, about 967,100 B xz -9e (it moves by some tens of bytes with the stamped
+# revision). Budget then: that plus about 5 %, rounded up to 64 KiB (3,997,696 / 1,048,576).
+# RT-1043b2 (B-R16) re-set it again: the status path links internal/ipc, internal/status and the
+# socket half of net. Measured 2026-11-21, go1.27.4: 4,325,567 B stripped, about 1,076,800 B
+# xz -9e. Budget: that plus 10 %, rounded up to 64 KiB; raise it only with a new measurement.
+# Measuring packages M-01 (ICMP probe), SPD-1 (speed foundation), M-09a (iPerf3) and M-04a (runner)
+# re-set it: measured 2026-11-24 on int/2 26e44df, go1.27.4: 5,046,463 B stripped, 1,239,820 B
+# xz -9e. Budget: that plus 10 %, rounded up to 64 KiB (5,570,560). The xz budget is the flash
+# image's and is not raised: 5,364 B are left, so the TLS engines need a flash decision first.
+readonly BUDGET_STRIPPED=5570560
+readonly BUDGET_XZ=1245184
 readonly ARCH_OPKG=mips_24kc
-# The lines the package's postinst must add (Require-User nmb=372:nmb=372, lib/functions.sh
-# group_add, user_add; user_add also names nmb as a member of its group).
+# The lines the package's postinst must add (its own awk since DIAG-1, as lib/functions.sh's
+# group_add, user_add and group_add_user wrote them: nmb is a member of its group).
 readonly USER_LINES=$'passwd\tnmb:x:372:372:nmb:/var/run/nmb:/bin/false\ngroup\tnmb:x:372:nmb\nshadow\tnmb:x:0:0:99999:7:::'
-readonly FORBIDDEN_DEPS='^(net/http|crypto/tls|crypto/x509|net/http/.*)$'
+# An OpenSSH public key line (brief RT-1043a3 9.5.1 K2).
+readonly SSH_KEY_RE='^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com) [A-Za-z0-9+/=]{40,}'
+# The build tags of the trace helper daemonprobe, and the tests of that build (RT-1043b1): the
+# tag nmbprobe is the only way into the daemon body without the proof of the seccomp filter
+# (internal/routerd/probe.go). nmbd is built with -tags router and nothing else (router:build).
+readonly PROBE_TAGS=router,nmbprobe
+readonly PROBE_TESTS='Probe|TestOnce|TestStatusRun|TestProbeRun|TestUsage|TestMarkerIs|TestInstallIsFirst'
 
 rootfs='' key='' pub='' tests=1
 while [ "$#" -gt 0 ]; do
@@ -67,37 +117,11 @@ BIN="$NMB_ROOT/dist/router-$ARCH_OPKG/nmbd"
 OUTDIR="$NMB_ROOT/build/router-$ARCH_OPKG"
 mkdir -p -- "${BIN%/*}" "$OUTDIR"
 
-# step_deps: the router tag must select its own files (profile_router.go and any later
-# router-only file), the router build may link nothing the full build does not, and none of
-# FORBIDDEN_DEPS. The skeleton links no HTTP yet, so today the two dependency sets are equal;
-# the check is that the tag still changes the file set and never adds or brings back a package.
+# step_deps: tools/router/deps.sh (what the router build links) and tools/router/memory.sh deps
+# (no package that brings the 32 MiB DRBG memory, RT-1043b2a).
 step_deps() {
-	local full router files_full files_router bad extra
-	full=$(go list -deps ./cmd/nmbd | sort)
-	router=$(go list -deps -tags router ./cmd/nmbd | sort)
-	files_full=$(go list -f '{{join .GoFiles " "}}' ./cmd/nmbd)
-	files_router=$(go list -f '{{join .GoFiles " "}}' -tags router ./cmd/nmbd)
-	if [ "$files_full" = "$files_router" ]; then
-		echo "the router tag selects no file of cmd/nmbd: $files_router"
-		return 1
-	fi
-	case " $files_router " in
-	*" profile_router.go "*) ;;
-	*) echo "profile_router.go is not in the router build"; return 1 ;;
-	esac
-	extra=$(comm -13 <(printf '%s\n' "$full") <(printf '%s\n' "$router"))
-	if [ -n "$extra" ]; then
-		printf 'the router build links packages the full build does not:\n%s\n' "$extra"
-		return 1
-	fi
-	bad=$(grep -E "$FORBIDDEN_DEPS" <<<"$router" || true)
-	if [ -n "$bad" ]; then
-		printf 'the router build links packages the brief keeps out:\n%s\n' "$bad"
-		return 1
-	fi
-	printf 'files full: %s\nfiles router: %s\n' "$files_full" "$files_router"
-	printf 'packages: full %s, router %s; left out by the tag: %s\n' "$(wc -l <<<"$full")" "$(wc -l <<<"$router")" \
-		"$(comm -23 <(printf '%s\n' "$full") <(printf '%s\n' "$router") | tr '\n' ' ')"
+	bash "$NMB_ROOT/tools/router/deps.sh"
+	bash "$NMB_ROOT/tools/router/memory.sh" deps
 }
 
 step_build() {
@@ -105,9 +129,11 @@ step_build() {
 	go build -p "$NMB_GATE_JOBS" -tags router -trimpath -ldflags='-s -w' -o "$BIN" ./cmd/nmbd
 	info=$(go version -m "$BIN")
 	printf '%s\n' "$info"
+	# Whole lines: -tags=router and no other tag (the tag nmbprobe opens the daemon body
+	# without the proof of the filter, routerd.RunUnfiltered; it is the trace helper's alone).
 	for want in CGO_ENABLED=0 GOOS=linux GOARCH=mips GOMIPS=softfloat -trimpath=true -tags=router; do
-		grep -qF -- "	build	$want" <<<"$info" || {
-			printf 'binary lacks the build setting %s\n' "$want"
+		grep -qxF -- "	build	$want" <<<"$info" || {
+			printf 'binary lacks the build setting %s (as the whole line)\n' "$want"
 			return 1
 		}
 	done
@@ -133,75 +159,26 @@ step_size() {
 	[ "$xzsize" -le "$BUDGET_XZ" ] || { echo "over the xz budget"; return 1; }
 }
 
+# step_mem (RT-1043b2a): tools/router/memory.sh size, the memory of the LOAD segments.
+step_mem() {
+	bash "$NMB_ROOT/tools/router/memory.sh" size "$BIN"
+}
+
 step_test() {
 	go test -p "$NMB_GATE_JOBS" -count=1 -tags router -exec qemu-mips-static ./...
+	# The helper's build (tag nmbprobe): its own tests, big-endian.
+	go test -p "$NMB_GATE_JOBS" -count=1 -tags "$PROBE_TAGS" -exec qemu-mips-static -run "$PROBE_TESTS" ./tools/router/daemonprobe ./internal/routerd
 }
 
-# step_seccomp_trace (RT-1043a3 5.3): the traces the drift step compares the allow list with.
-# qemu-user answers seccomp with ENOSYS, so the program runs on unfiltered; the trace after the
-# first seccomp line is its own path. -D keeps the trace apart from the program's output.
+# step_seccomp_trace, step_seccomp_drift: tools/router/seccomp.sh (the traced runs of nmbd and
+# the two helpers under qemu-mips-static, the scan of the linked programs, and seccompgen's
+# four checks of the allow list against them).
 step_seccomp_trace() {
-	local probe="$NMB_OUT/router-jailprobe" run
-	go build -p "$NMB_GATE_JOBS" -tags router -trimpath -ldflags='-s -w' -o "$probe" ./tools/router/jailprobe
-	for run in help:--help version:--version; do
-		qemu-mips-static -strace -D "$NMB_OUT/seccomp-trace-${run%%:*}.log" "$BIN" "${run#*:}" >/dev/null
-	done
-	qemu-mips-static -strace -D "$NMB_OUT/seccomp-trace-probe.log" "$probe" --once
-	wc -l -- "$NMB_OUT"/seccomp-trace-*.log
-	step_seccomp_scan "$probe"
-}
-
-# seccompgen FILE-ARGS...: the tool runs on the PC, whatever the build target is.
-seccompgen() {
-	env -u GOOS -u GOARCH -u GOMIPS go run ./tools/router/seccompgen "$@"
-}
-
-# step_seccomp_scan PROBE: the system call sites of the linked code (seccompgen scan), which
-# justify and linked read in router:seccomp-drift.
-#   shipped   the two programs exactly as built above (-s -w; the scan takes the functions
-#             from Go's own table, which a stripped program keeps)
-#   noinline  the same two programs built without inlining and with their symbol table, so
-#             that every function has its own body (justify names functions). The scan runs
-#             twice on each, with the functions from Go's table and from the ELF symbol
-#             table; the two listings must be the same.
-step_seccomp_scan() {
-	local probe=$1 pkg name bin
-	seccompgen scan -bin "$BIN" >"$NMB_OUT/seccomp-sites-nmbd-shipped.txt"
-	seccompgen scan -bin "$probe" >"$NMB_OUT/seccomp-sites-jailprobe-shipped.txt"
-	for pkg in nmbd:./cmd/nmbd jailprobe:./tools/router/jailprobe; do
-		name=${pkg%%:*}
-		bin="$NMB_OUT/seccomp-scan-$name.bin"
-		go build -p "$NMB_GATE_JOBS" -tags router -trimpath -gcflags=all=-l -o "$bin" "${pkg#*:}"
-		seccompgen scan -funcs pclntab -bin "$bin" >"$NMB_OUT/seccomp-sites-$name-noinline.txt"
-		seccompgen scan -funcs symtab -bin "$bin" >"$NMB_OUT/seccomp-sites-$name-noinline-symtab.txt"
-		rm -f -- "$bin"
-		cmp -- "$NMB_OUT/seccomp-sites-$name-noinline.txt" "$NMB_OUT/seccomp-sites-$name-noinline-symtab.txt" || {
-			echo "the scan of $name differs between Go's function table and the ELF symbol table"
-			return 1
-		}
-	done
-	wc -l -- "$NMB_OUT"/seccomp-sites-*.txt
+	env PROBE_TAGS="$PROBE_TAGS" PROBE_TESTS="$PROBE_TESTS" bash "$NMB_ROOT/tools/router/seccomp.sh" trace "$BIN"
 }
 
 step_seccomp_drift() {
-	local goroot
-	goroot=$(env -u GOOS -u GOARCH -u GOMIPS go env GOROOT)
-	seccompgen check -dir internal/sandbox \
-		-trace "$NMB_OUT/seccomp-trace-help.log" -trace "$NMB_OUT/seccomp-trace-version.log" \
-		-trace "$NMB_OUT/seccomp-trace-probe.log"
-	seccompgen runtime -dir internal/sandbox \
-		-asm "$goroot/src/runtime/sys_linux_mipsx.s" \
-		-asm "$goroot/src/internal/runtime/syscall/linux/defs_linux_mipsx.go"
-	seccompgen justify -dir internal/sandbox \
-		-src "$goroot/src" \
-		-trace "$NMB_OUT/seccomp-trace-help.log" -trace "$NMB_OUT/seccomp-trace-version.log" \
-		-trace "$NMB_OUT/seccomp-trace-probe.log" \
-		-sites "$NMB_OUT/seccomp-sites-nmbd-noinline.txt" -sites "$NMB_OUT/seccomp-sites-jailprobe-noinline.txt"
-	# The reverse: every call the linked programs can issue against the filter, in the code
-	# as shipped and in the build without inlining (the functions of the reviewed file).
-	seccompgen linked -dir internal/sandbox \
-		-sites "$NMB_OUT/seccomp-sites-nmbd-shipped.txt" -sites "$NMB_OUT/seccomp-sites-jailprobe-shipped.txt" \
-		-sites "$NMB_OUT/seccomp-sites-nmbd-noinline.txt" -sites "$NMB_OUT/seccomp-sites-jailprobe-noinline.txt"
+	bash "$NMB_ROOT/tools/router/seccomp.sh" drift
 }
 
 step_rootfs() {
@@ -220,6 +197,11 @@ step_ipk() {
 	"$tool" build -bin "$BIN" -files tools/router/files -control tools/router/control \
 		-version "$version" -arch "$ARCH_OPKG" -mtime "$mtime" -out "$OUTDIR" >>"$NMB_OUT/router-sizes.tsv"
 	tail -n 1 -- "$NMB_OUT/router-sizes.tsv"
+}
+
+# step_probes (RT-1043b1, B-R03): tools/router/probes.sh, on the helpers router:seccomp-trace built.
+step_probes() {
+	bash tools/router/probes.sh "$BIN" "$(ls -- "$OUTDIR"/*.ipk)" "$NMB_OUT/router-jailprobe" "$NMB_OUT/router-daemonprobe"
 }
 
 # opkg_root DIR: an offline root for the image's opkg; the dependencies are marked installed so
@@ -283,7 +265,7 @@ step_opkg() {
 	ipk=$(ls -- "$OUTDIR"/*.ipk)
 	opkg_root "$root"
 	opkg_in "$root" install "$ipk"
-	for p in usr/sbin/nmbd etc/init.d/nmbd etc/capabilities/nmbd.json lib/upgrade/keep.d/nmbd; do
+	for p in usr/sbin/nmbd etc/init.d/nmbd etc/capabilities/nmbd.json lib/upgrade/keep.d/nmbd etc/nmbd/fw4-ports.nft etc/uci-defaults/95-nmbd-fw4; do
 		[ -f "$root/$p" ] || { echo "opkg did not install $p"; return 1; }
 	done
 	[ ! -e "$root/etc/seccomp" ] || { echo 'the package still installs etc/seccomp'; return 1; }
@@ -299,7 +281,9 @@ step_opkg() {
 		return 1
 	fi
 	cmp -- "$BIN" "$root/usr/sbin/nmbd"
-	grep -q '^Require-User: nmb=372:nmb=372$' "$root/usr/lib/opkg/info/nmbd.control"
+	# DIAG-1: no Require-User (the stock add_group_and_user raced with 13_fix-group-user at first
+	# boot); the package's postinst writes the lines (router:user)
+	! grep -q '^Require-User:' "$root/usr/lib/opkg/info/nmbd.control" || { echo 'the control file has Require-User'; return 1; }
 	awk -v RS= '/(^|\n)Package: nmbd\n/ && /\nStatus: install [a-z]+ installed(\n|$)/ {found=1} END {exit !found}' "$root/usr/lib/opkg/status"
 }
 
@@ -375,6 +359,7 @@ step_init() {
 
 # step_docs: brief RT-1043a3 A3-R16. Notes of earlier packages, the requirement extracts and the
 # a3 brief itself record history or quote it; every other document must not tell to opkg install nmbd.
+# B-R44 (RT-1043b3): brief RT-1043's row b names the daemon scope, and the probe has its own row.
 step_docs() {
 	local hits p
 	hits=$(grep -rnIiE 'opkg install' docs README.md |
@@ -386,7 +371,8 @@ step_docs() {
 	fi
 	# shellcheck disable=SC2016 # the backquotes are Markdown text
 	for p in 'used only as the ImageBuilder input of the NMB image' '`sysupgrade` of a signed NMB image only' \
-		'the seccomp filter is installed by nmbd itself (RT-1043a3)' '| **RT-1043a3** |'; do
+		'the seccomp filter is installed by nmbd itself (RT-1043a3)' '| **RT-1043a3** |' \
+		'| **RT-1043b** | Router daemon (scope of brief RT-1043b' '(moved out of RT-1043b)'; do
 		grep -qF -- "$p" docs/briefs/RT-1043.md || { echo "brief RT-1043 lacks: $p"; return 1; }
 	done
 	echo 'no document tells to opkg install nmbd; RT-1043 has the RT-1043a3 6.5 text'
@@ -401,10 +387,79 @@ step_sign() {
 	"$tool" verify -pub "$pub" -in "$OUTDIR/Packages" -sig "$OUTDIR/Packages.sig"
 }
 
+step_recipe() {
+	"$NMB_ROOT/tools/router/imagebuilder-selftest.sh" "$NMB_BIN/ipktool"
+}
+
+# nokey_scan: reads NUL-separated paths on stdin; fails on a file named authorized_keys or a file
+# with an OpenSSH public key line.
+nokey_scan() {
+	local f bad=0
+	while IFS= read -r -d '' f; do
+		case "$f" in
+		authorized_keys | */authorized_keys) printf '%s: an authorized_keys file\n' "$f"; bad=1 ;;
+		esac
+		if [ -f "$f" ] && grep -qE -- "$SSH_KEY_RE" "$f"; then
+			printf '%s: holds an OpenSSH public key line\n' "$f"
+			bad=1
+		fi
+	done
+	return "$bad"
+}
+
+# step_nokey (K2, A3-R40): the tracked files, then a plant (a generated key line and a file named
+# authorized_keys in a temporary folder) that the scan must catch.
+step_nokey() {
+	local d rc=0
+	git ls-files -z | nokey_scan || return 1
+	echo 'no tracked authorized_keys, no tracked public key line'
+	d=$(mktemp -d)
+	trap 'rm -rf -- "$d"' RETURN
+	ssh-keygen -q -t ed25519 -N '' -C '' -f "$d/k"
+	cp -- "$d/k.pub" "$d/notes.txt"
+	printf 'x\n' >"$d/authorized_keys"
+	printf '%s\0' "$d/notes.txt" | nokey_scan >/dev/null || rc=$((rc + 1))
+	printf '%s\0' "$d/authorized_keys" | nokey_scan >/dev/null || rc=$((rc + 2))
+	[ "$rc" -eq 3 ] || { echo "the scan missed a plant ($rc)"; return 1; }
+	echo 'plants caught: a generated key line, a file named authorized_keys'
+}
+
+# step_fw_netns (U-R04, U-R08 to U-R11): the golden ruleset as enforced; then the same file
+# without the jump into zone mob must be seen to differ (a test that cannot see an open port
+# proves nothing).
+step_fw_netns() {
+	local d rc=0
+	"$NMB_ROOT/tools/router/fw-netns.sh" --want "$NMB_ROOT/tools/router/fw-netns.want" "$NMB_ROOT/tools/router/fw-render.golden"
+	d=$(mktemp -d)
+	# shellcheck disable=SC2064 # the folder of this call
+	trap "rm -rf -- '$d'" RETURN
+	grep -v 'iifname "mob0" jump input_mob' -- "$NMB_ROOT/tools/router/fw-render.golden" >"$d/no-mob-jump.nft"
+	"$NMB_ROOT/tools/router/fw-netns.sh" --want "$NMB_ROOT/tools/router/fw-netns.want" "$d/no-mob-jump.nft" >"$d/out" 2>&1 || rc=$?
+	if [ "$rc" -ne 1 ] || ! grep -q '^> in mob0 tcp/22 from public-v4: open$' -- "$d/out"; then
+		echo "the plant (no jump into zone mob) was not seen: exit $rc"
+		cat -- "$d/out"
+		return 1
+	fi
+	echo 'plant caught: without the jump into zone mob TCP 22 is open on mob0'
+}
+
+step_hotplug() {
+	"$NMB_ROOT/tools/router/hotplug-selftest.sh" --rootfs "$rootfs"
+}
+
+step_nmbd_fw() {
+	"$NMB_ROOT/tools/router/nmbd-fw-selftest.sh" --rootfs "$rootfs"
+}
+
+step_login() {
+	"$NMB_ROOT/tools/router/key-login-selftest.sh" --rootfs "$rootfs" "$NMB_BIN/ipktool"
+}
+
 : >"$NMB_OUT/router-sizes.tsv"
 nmb_run_step router:deps "PC" step_deps
 nmb_run_step router:build "PC (cross build linux/mips softfloat, CGO_ENABLED=0)" step_build
 nmb_run_step router:size "PC" step_size
+nmb_run_step router:mem "PC" step_mem
 nmb_run_step router:seccomp-trace "PC, qemu-mips-static user mode -strace" step_seccomp_trace
 nmb_run_step router:seccomp-drift "PC" step_seccomp_drift
 if [ "$tests" -eq 1 ]; then
@@ -419,12 +474,19 @@ if [ -n "$rootfs" ]; then
 	nmb_run_step router:rootfs "PC, qemu-mips-static -L OpenWrt 22.03.7 rootfs" step_rootfs
 fi
 nmb_run_step router:ipk "PC" step_ipk
+nmb_run_step router:probes "PC" step_probes
 nmb_run_step router:docs "PC" step_docs
+nmb_run_step router:recipe "PC, fake ImageBuilder and make, throw-away keys" step_recipe
+nmb_run_step router:nokey "PC" step_nokey
+nmb_run_step router:fw-netns "PC, user + network namespaces, the PC's nft and kernel" step_fw_netns
 if [ -n "$rootfs" ]; then
 	nmb_run_step router:version "PC, qemu-mips-static, OpenWrt 22.03.7 opkg" step_version
 	nmb_run_step router:opkg "PC, qemu-mips-static, OpenWrt 22.03.7 opkg, offline root" step_opkg
 	nmb_run_step router:user "PC, qemu-mips-static, OpenWrt 22.03.7 opkg and busybox, copy of its passwd/group/shadow" step_user
 	nmb_run_step router:init "PC, qemu-mips-static, OpenWrt 22.03.7 busybox ash" step_init
+	nmb_run_step router:hotplug "PC, user namespace + chroot into a rootfs copy, OpenWrt 22.03.7 busybox via binfmt qemu-mips" step_hotplug
+	nmb_run_step router:login "PC, user + network namespace, chroot into a rootfs copy, OpenWrt 22.03.7 dropbear via binfmt qemu-mips" step_login
+	nmb_run_step router:nmbd-fw "PC, user + network namespaces, chroot into a rootfs copy, OpenWrt 22.03.7 uci and utpl via binfmt qemu-mips, the PC's nft" step_nmbd_fw
 fi
 if [ -n "$key" ]; then
 	nmb_run_step router:sign "PC" step_sign

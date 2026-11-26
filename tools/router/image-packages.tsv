@@ -1,0 +1,30 @@
+# The NMB image package list (brief RT-1043a3 9.1, 9.6; owner decisions 2026-11-19). One row per
+# package the recipe adds (add) or removes (remove); imagebuilder-selftest.sh checks that the
+# ADD and REMOVE arrays of imagebuilder.sh equal these rows. Columns: package, decision, reason.
+nmbd	add	the product, image-only (B3)
+procd-ujail	add	ujail: user nmb, no capability, no_new_privs (B1; SPD-1 dropped CAP_NET_RAW)
+wpa-supplicant-mini	add	Wi-Fi only as a WPA2 station uplink, no access point, no wolfSSL
+kmod-usb2	add	USB host (EHCI), default set of the profile, for storage and tethering
+kmod-usb-ledtrig-usbport	add	USB port LED, default set of the profile
+kmod-usb-storage	add	USB stick for measurement data and logs (9.6)
+kmod-fs-vfat	add	the one file system of the stick: FAT, readable on Windows
+kmod-nls-cp437	add	vfat codepage=437 (fixed mount option)
+kmod-nls-iso8859-1	add	vfat iocharset=iso8859-1 (fixed mount option)
+kmod-nls-utf8	add	dependency of kmod-fs-vfat
+dosfstools	add	fsck.fat -a repairs the dirty stick before the mount
+kmod-usb-net-rndis	add	USB tethering: Android phones, LTE sticks in network mode
+kmod-usb-net-cdc-ether	add	USB tethering: CDC-ECM devices; needed by rndis
+kmod-usb-net-cdc-ncm	add	USB tethering: newer phones and sticks over NCM
+procd-seccomp	remove	nmbd installs its own seccomp filter (B2)
+luci	remove	NMB has its own CLI; no web server of another project
+uhttpd	remove	no web server of another project
+opkg	remove	nothing is installed on the device; updates are whole images
+uclient-fetch	remove	sysupgrade takes a local file; nmbd links no TLS
+libustream-wolfssl	remove	no TLS user left
+ca-bundle	remove	no TLS user left
+ppp	remove	a probe behind the main router dials nothing
+ppp-mod-pppoe	remove	a probe behind the main router dials nothing
+dnsmasq	remove	the probe is a DHCP client and serves no DHCP or DNS (owner)
+odhcpd-ipv6only	remove	no RA/DHCPv6 server role
+wpad-basic-wolfssl	remove	replaced by wpa-supplicant-mini (station only)
+uboot-envtools	remove	NMB never touches the bootloader (owner)

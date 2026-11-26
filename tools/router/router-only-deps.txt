@@ -1,0 +1,95 @@
+# Packages the router build of nmbd links that the full build does not (package RT-1043b1): the
+# router daemon (nmb/internal/routerd) and what it needs. router:deps compares the build with
+# this list (as go list gives it for linux/mips, CGO off), both ways: a package that appears or
+# goes is a reviewed change of this file.
+# None may match the packages the brief keeps out (net/http, TLS, X.509; FORBIDDEN_DEPS).
+# Who brings what: internal/statefile brings net (its socket helpers, which RT-1043b2's control
+# socket uses: AF_UNIX only, the filter refuses every other domain) and its own
+# nmb/internal/statefile/kernrand (getrandom(2) itself, for the temporary names);
+# internal/redact brings net/url, encoding/xml, html and the encodings; routerd
+# itself os/signal, encoding/json and, with RT-1043b2, the status path: nmb/internal/ipc,
+# nmb/internal/status and runtime/metrics (the daemon's own memory figures).
+# RT-1043b2a: crypto/rand left, and with it every crypto package, hash, math/big and math/rand
+# (28 + 4 lines): it links crypto/internal/fips140/drbg, whose 32 MiB zero-filled array kept
+# nmbd from starting on the 32 MiB board. tools/router/memory.sh keeps both out by name.
+# M-01: the ICMP probe, nmb/internal/probe/{echo,timing,minute,sock,engine}. No x/net, and no
+# golang.org/x/sys/unix (it carries go:linkname lines, which router:deps allows in no linked
+# package): the two option numbers the socket needs are its own constants, pinned against
+# x/sys/unix per GOARCH by a test.
+# SPD-1: the speed foundation (routerd/speed.go): nmb/internal/config/speedconf and the key table
+# nmb/internal/config/schema, which brings crypto/subtle (its Secret type compares in constant
+# time; crypto/subtle and its four internal packages hold no DRBG and no random source,
+# memory.sh deps) and log/slog (Secret is a slog.LogValuer); nmb/internal/speedstore, the result
+# rows and usage counters, and nmb/internal/netx, of which the store uses the link-name check only.
+# M-04a: the speed-test runner (routerd/speedrun.go): nmb/internal/speed (M-09a's engine types),
+# nmb/internal/speed/runner, nmb/internal/speed/budget (M-05a-min), and the iPerf3 engine
+# nmb/internal/speed/iperf3 with its client and proto, which bring math/rand/v2 (ChaCha8 for the
+# upload payload, seeded from kernrand; it links no crypto/rand, memory.sh deps). netx's direct
+# dialer keeps Go's resolver out.
+bufio
+bytes
+context
+crypto/internal/constanttime
+crypto/internal/fips140/alias
+crypto/internal/fips140/subtle
+crypto/internal/fips140deps/byteorder
+crypto/subtle
+encoding/base32
+encoding/base64
+encoding/binary
+encoding/hex
+encoding/json
+encoding/json/internal
+encoding/json/internal/jsonflags
+encoding/json/internal/jsonopts
+encoding/json/internal/jsonwire
+encoding/json/jsontext
+encoding/json/v2
+encoding/xml
+html
+internal/bisect
+internal/godebug
+internal/nettrace
+internal/singleflight
+log
+log/internal
+log/slog
+log/slog/internal
+log/slog/internal/buffer
+maps
+math/rand/v2
+net
+net/netip
+net/url
+nmb/internal/clock
+nmb/internal/config/schema
+nmb/internal/config/speedconf
+nmb/internal/ipc
+nmb/internal/netx
+nmb/internal/probe/echo
+nmb/internal/probe/engine
+nmb/internal/probe/minute
+nmb/internal/probe/sock
+nmb/internal/probe/timing
+nmb/internal/redact
+nmb/internal/routerd
+nmb/internal/speed
+nmb/internal/speed/budget
+nmb/internal/speed/iperf3
+nmb/internal/speed/iperf3/client
+nmb/internal/speed/iperf3/proto
+nmb/internal/speed/runner
+nmb/internal/speedstore
+nmb/internal/statefile
+nmb/internal/statefile/kernrand
+nmb/internal/statefile/strictjson
+nmb/internal/status
+nmb/platform
+os/signal
+path/filepath
+runtime/metrics
+sort
+unicode/utf16
+unique
+vendor/golang.org/x/net/dns/dnsmessage
+weak

@@ -16,41 +16,69 @@ func allowList() []uint32 {
 		4037, // kill
 		4045, // brk
 		4055, // fcntl
+		4060, // umask
+		4077, // getrusage
 		4090, // mmap
 		4091, // munmap
+		4094, // fchmod
+		4095, // fchown
 		4104, // setitimer
+		4118, // fsync
 		4120, // clone
 		4122, // uname
+		4124, // adjtimex
 		4125, // mprotect
+		4133, // fchdir
 		4140, // _llseek
+		4143, // flock
 		4162, // sched_yield
 		4166, // nanosleep
+		4169, // bind
+		4170, // connect
+		4171, // getpeername
+		4172, // getsockname
+		4173, // getsockopt
+		4174, // listen
+		4176, // recvfrom
+		4177, // recvmsg
+		4180, // sendto
+		4181, // setsockopt
+		4183, // socket
 		4192, // prctl
 		4193, // rt_sigreturn
 		4194, // rt_sigaction
 		4195, // rt_sigprocmask
 		4200, // pread64
 		4206, // sigaltstack
+		4214, // lstat64
 		4215, // fstat64
 		4217, // mincore
 		4218, // madvise
+		4219, // getdents64
 		4222, // gettid
 		4238, // futex
 		4240, // sched_getaffinity
 		4246, // exit_group
 		4249, // epoll_ctl
 		4253, // restart_syscall
+		4256, // fstatfs64
 		4257, // timer_create
 		4258, // timer_settime
 		4261, // timer_delete
 		4263, // clock_gettime
 		4266, // tgkill
 		4288, // openat
+		4294, // unlinkat
+		4295, // renameat
+		4303, // unshare
 		4313, // epoll_pwait
 		4325, // eventfd2
 		4326, // epoll_create1
+		4327, // dup3
 		4328, // pipe2
+		4334, // accept4
 		4338, // prlimit64
+		4353, // getrandom
 		4409, // timer_settime64
 		4422, // futex_time64
 	}

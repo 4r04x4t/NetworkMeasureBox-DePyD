@@ -1,0 +1,9 @@
+# NMB image (brief RT-1043a3 9.5, K5; owner decision 2026-11-19): key login only. The owner's
+# public key is staged into /etc/dropbear/authorized_keys at build time; password login is off.
+# The text shown before the login (BannerFile) is the product name only: no version of NMB or
+# of the base system is told to someone who has not logged in; /etc/banner comes after the login.
+config dropbear
+	option PasswordAuth 'off'
+	option RootPasswordAuth 'off'
+	option Port '22'
+	option BannerFile '/etc/banner.ssh'

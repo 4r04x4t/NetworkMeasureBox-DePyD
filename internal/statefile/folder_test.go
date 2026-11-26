@@ -1,14 +1,17 @@
 package statefile
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
 
+	"golang.org/x/sys/unix"
 	"nmb/internal/testbed/tier"
 )
 
@@ -179,5 +182,169 @@ func socketSecondGroup(t *testing.T, f fixture) {
 	defer func() { _ = ln.Close() }()
 	if st := stat(t, filepath.Join(f.path, "group.sock")); int64(st.Gid) != other || int64(e.GID) != other {
 		t.Fatalf("socket group %d, entry %+v, want %d", st.Gid, e, other)
+	}
+}
+
+// The folder thread leaves the folder before it ends (FIX-statususers). A locked goroutine that
+// ends on the main thread parks that thread for the life of the process instead of ending it,
+// so whatever thread runs the body must be back in its old working folder when the body returns.
+// This checks it on the thread itself, the way the main thread would be left.
+func TestFolderThreadLeavesTheFolder(t *testing.T) {
+	f := newFixture(t)
+	type seen struct {
+		inside, after string
+		err           error
+	}
+	got := make(chan seen, 1)
+	go func() {
+		runtime.LockOSThread() // the thread ends with this goroutine
+		var s seen
+		before, err := syscall.Getwd()
+		if err != nil {
+			got <- seen{err: err}
+			return
+		}
+		s.err = f.dir.onFolderThread(func() error {
+			var err error
+			s.inside, err = syscall.Getwd()
+			return err
+		})
+		if s.after, err = syscall.Getwd(); err == nil && s.after != before {
+			s.err = fmt.Errorf("the thread stayed in %s, it started in %s", s.after, before)
+		} else if err != nil {
+			s.err = err
+		}
+		got <- s
+	}()
+	s := <-got
+	if s.err != nil {
+		t.Fatal(s.err)
+	}
+	if s.inside != f.path {
+		t.Fatalf("inside the body the working folder is %s, want %s", s.inside, f.path)
+	}
+}
+
+// openPath is the kernel's O_PATH on this architecture.
+func TestOpenPathIsOPath(t *testing.T) {
+	if openPath != unix.O_PATH {
+		t.Fatalf("openPath %#x, O_PATH %#x", openPath, unix.O_PATH)
+	}
+}
+
+// onThread runs d.onFolderThread(fn) on a locked thread of its own and returns the thread's
+// working folder after it and the error (the thread ends with the goroutine).
+func onThread(t *testing.T, d *Dir, fn func() error) (after string, err error) {
+	t.Helper()
+	type res struct {
+		err   error
+		after string
+	}
+	got := make(chan res, 1)
+	go func() {
+		runtime.LockOSThread()
+		var r res
+		r.err = d.onFolderThread(fn)
+		r.after, _ = syscall.Getwd()
+		got <- r
+	}()
+	r := <-got
+	return r.after, r.err
+}
+
+// threadFake fails open for the paths in openFails, and fchdir into the first refuse ways out
+// (every descriptor but the folder's own).
+func threadFake(d *Dir, openFails map[string]bool, refuse int) *Dir {
+	c := withOps(d, d.ops)
+	c.thread = threadCalls{
+		open: func(path string, flags int) (int, error) {
+			if openFails[path] {
+				return -1, syscall.EACCES
+			}
+			return syscall.Open(path, flags, 0)
+		},
+		fchdir: func(fd int) error {
+			if fd != c.fd && refuse > 0 {
+				refuse--
+				return syscall.EACCES
+			}
+			return syscall.Fchdir(fd)
+		},
+	}
+	return c
+}
+
+// A working folder this user cannot search (FIX-statususers round 2): the call still works and
+// the thread ends in "/", not in the checked folder.
+func TestFolderThreadUnsearchableWorkingFolder(t *testing.T) {
+	tier.Need(t, tier.Unit)
+	if os.Geteuid() == 0 {
+		t.Skip("permission bits do not bind root")
+	}
+	f := newFixture(t)
+	writePlain(t, filepath.Join(f.path, "x"))
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	if err := os.Chmod(cwd, 0o600); err != nil { // #nosec G302 -- the unsearchable folder is the test
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(cwd, 0o700) }) // #nosec G302 -- so the temporary folder can be removed
+	if e, err := f.dir.Lstat("x"); err != nil || e.Type != TypeFile {
+		t.Fatalf("Lstat from an unsearchable working folder: %+v, %v", e, err)
+	}
+	if after, err := onThread(t, f.dir, func() error { return nil }); err != nil || after != "/" {
+		t.Fatalf("the thread: %v, ended in %q, want /", err, after)
+	}
+}
+
+// The old working folder cannot be opened: the thread leaves to "/" and fn's result stands.
+func TestFolderThreadOldFolderUnopenable(t *testing.T) {
+	f := newFixture(t)
+	d := threadFake(f.dir, map[string]bool{".": true}, 0)
+	if after, err := onThread(t, d, func() error { return nil }); err != nil || after != "/" {
+		t.Fatalf("%v, ended in %q, want /", err, after)
+	}
+}
+
+// No way out can be opened: the folder is not entered and the call fails with folder_thread.
+func TestFolderThreadNoWayOut(t *testing.T) {
+	f := newFixture(t)
+	d := threadFake(f.dir, map[string]bool{".": true, "/": true}, 0)
+	ran := false
+	after, err := onThread(t, d, func() error { ran = true; return nil })
+	if !isThreadError(err) || ran || after == f.path {
+		t.Fatalf("%v, fn ran %v, ended in %q", err, ran, after)
+	}
+}
+
+// The old working folder cannot be entered again: the thread goes to "/" and fn's success stands.
+func TestFolderThreadOldFolderRefused(t *testing.T) {
+	f := newFixture(t)
+	cwd, _ := os.Getwd()
+	d := threadFake(f.dir, nil, 1)
+	if after, err := onThread(t, d, func() error { return nil }); err != nil || after != "/" {
+		t.Fatalf("%v, ended in %q, want / (it started in %s)", err, after, cwd)
+	}
+}
+
+// No way out can be entered: fn succeeded, but the pin is reported, never silent.
+func TestFolderThreadStuckIsAnError(t *testing.T) {
+	f := newFixture(t)
+	d := threadFake(f.dir, nil, 2)
+	after, err := onThread(t, d, func() error { return nil })
+	if !isThreadError(err) || after != f.path {
+		t.Fatalf("%v, ended in %q", err, after)
+	}
+}
+
+func isThreadError(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Op == "folder_thread" && e.Reason == ReasonIO
+}
+
+func writePlain(t *testing.T, path string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte("x"), 0o640); err != nil { // #nosec G306 -- a test file
+		t.Fatal(err)
 	}
 }
