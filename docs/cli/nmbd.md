@@ -222,7 +222,8 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
 - Status details of the probe (after the daemon's own): `probe` (`ok`, the reason there is no socket, or
   `not_measuring`: the socket is open but no request became a sample since the last 5-second tick; the state
   is then `degraded` with the error `probe_not_measuring`, as it is with `probe_unavailable` without a
-  socket), `probe_stamps`, `probe_targets`, `probe_minutes` (finished since the start), `probe_minute` (the
+  socket), `probe_stamps`, `probe_targets`, `probe_minutes` (target-minutes finished since the start: one for every
+  target and minute in which a request to it was sent, so 8 after two minutes of four targets), `probe_minute` (the
   start of the latest finished minute, RFC 3339 UTC); per target `probe_<n>` (its latest minute, absent when that minute had no samples:
   `<address> sent <n> lost <n> rtt_us <min>/<avg>/<max>/<p95> jitter_us <n> rfc3550_us <n>`, the figures that
   were not measured left out), `probe_<n>_why` (only when that minute had losses or gaps:
@@ -279,12 +280,21 @@ The daemon judges every outcome of the probe as it becomes known; nothing waits 
 - **Start and end.** The outage starts at the send time of the latest first loss among the targets (the moment
   from which every target was lost), not when the threshold was reached; it ends at the send time of the first
   answered request that becomes known (another target's request sent up to one echo timeout, 1.5 s, earlier
-  may be answered later: the end can lie that much after the line's first answer, never before it). `duration_ms` is measured on the monotonic clock and `end_ts` is `start_ts` +
+  may be answered later: the end can lie that much after the line's first answer, never before it). The
+  requests sent before the end that are still waiting for their answer then are losses of the outage when
+  they time out: the row, the `outage_end` line and `outage_last` are made when the last of them is known,
+  up to one echo timeout (1.5 s) after the end, and the row is never changed afterwards. The end itself is not
+  moved by this; from the end on the line state is `up` and no outage is open (`outage_current` is absent),
+  while the state file on the stick keeps the outage until its row is written. `duration_ms` is measured on the monotonic clock and `end_ts` is `start_ts` +
   `duration_ms`; a wall clock that steps during the outage changes neither (the row says `clock_step`). One
   outage is open at a time. A full loss shorter than 15 s is no outage; it is counted as a loss episode.
 - **Loss episodes** (counters only): a run of consecutive lost requests of one target, and for the line the
   time in which every target is inside such a run. An episode whose first and last loss are at least 5 s apart
-  is `macro`, else `micro`. An outage is one line macro episode.
+  is `macro`, else `micro`. An outage is one line macro episode. The run is taken in the order in which the
+  requests were sent: a request that times out after a later one was answered belongs to the run before that
+  answer, and is no episode of its own (one loss burst is one episode; one outage is one episode of each
+  target). An episode's class is decided when the answer that ends it is known, from the losses known by
+  then: the last echo timeout before that answer is not in its span.
 - **Codes, never conclusions.** `cause`: `all_targets_lost`, or `internet_lost_gateway_answers` (a local
   gateway target answered; this build pings no gateway yet, so it does not occur). The box says what it
   measured, not whose fault it is.
@@ -350,7 +360,7 @@ The row (`--outages`, the list files):
 | `end_ts` | `start_ts` + `duration_ms`; absent while the outage is open |
 | `duration_ms`, `duration_src` | the length and the clock it was measured on: `mono` (one run of nmbd), `boottime` (over a restart, or ended at a restart in a known boot), `wall_uncertain` (the boot was not known) |
 | `cause` | `all_targets_lost` or `internet_lost_gateway_answers` |
-| `lost_timeout`, `lost_unsendable` | the lost requests of the targets' runs that made the outage, to its end; `lost_timeout` 0 with `lost_unsendable` above 0: nothing left the box |
+| `lost_timeout`, `lost_unsendable` | the lost requests of the targets' runs that made the outage, to its end (every one sent before the end, also those that timed out after it; none sent at or after it); `lost_timeout` 0 with `lost_unsendable` above 0: nothing left the box |
 | `not_measured` | due requests that were not measured while it was open (absent when 0) |
 | `end` | `probe_stopped`: ended at its last proven loss because the probe stopped observing (a restart, a stall, a stretch without a measurement); absent: an answer ended it |
 | `resumed` | `true`: carried over a restart of nmbd |

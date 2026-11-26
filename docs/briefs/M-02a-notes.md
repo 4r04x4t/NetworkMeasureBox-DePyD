@@ -34,7 +34,8 @@ the generator of the vectors and the runs.
   restart and the moment the outage is carried on are not counted.
 - **N5 Late losses and episodes.** A timeout known after the answer that followed it (R9) is one micro episode of
   its own unless that answer ended a counted episode; an episode's class is not raised by it (at most one
-  timeout of span).
+  timeout of span). (As first built the "unless" compared with the target's *latest* answer and so held for one
+  tick only: KF-0500, fixed by M-02a-fix1, section 9.)
 - **N6 The engine reports an answer as answered even when its minute was closed before** (a wall clock that jumped
   ahead; the minute books it as lost, `engine.answer`): the line did answer in time. A request in flight when its
   socket ended is "not measured" in the stream in both of `voidFamily`'s branches.
@@ -402,3 +403,98 @@ Same PC and limits; a gate and another agent ran beside. All tests on fake clock
 Size at c057a88: stripped 5,111,999 B (unchanged), `xz -9e` 1,265,176 B: 1,080 B more than round 2, 25,356 B more
 than int/2 c29b533.
 
+
+## 9. M-02a-fix1: losses known after the answer that followed them (KF-0500, KF-0501)
+
+Found on the real router (device test 7 part 3, main e35978c; four targets every 500 ms, echo timeout 1.5 s, all
+four lost for 60 to 78 s): (A) after each outage `outages_today` showed `target_micro 4` beside `target_macro 4`;
+(B) the row's `lost_timeout` was 340 where the probe counted 348, and 612 against 624.
+
+**Cause.** The stream is in the order the outcomes are known (D2). The request of the tick at which the line
+comes back is answered at once; the two or three requests of the 1.5 s before it are in flight and time out one
+after another in the ticks that follow.
+
+- A: `Detector.lost` told such a late loss (sent before the target's latest answer) from an episode of its own by
+  `t.epAns != t.ans`: "the answer that ended the last counted episode is the target's latest answer". That holds
+  for the first late timeout only; by the next tick the request of that tick has been answered and `t.ans` is
+  newer, so the second late timeout was counted as a micro episode (and made `epAns` equal again, so a third was
+  not). The tester's reading was right in the effect and near in the cause: not "a new short loss run" (no run
+  is made, the run's counters are untouched) but the late-loss rule itself, and not only after outages: every
+  loss burst of two or more timeouts that an answer ends was counted twice (`TestLateBurstIsOneEpisode` on
+  main: 2 for a burst of 2, 3, 4 or 6).
+- B: `Detector.answered` made the row (`closeAt`) at the first answer and cleared the open outage; the late
+  timeouts then took the late-loss path, which books nothing on a row.
+
+**What is right.** M-02 3.4 and RFC 3357 section 4 define the episode as a run of consecutive losses in send
+order, so a loss sent before the answer belongs to the run before it; N4 says the row counts the runs' losses to
+the end. The Python reference decides neither: it has one counter per target that an answer sets to 0 and a
+timeout raises (`engine.py@ad3758c:282, 296`), so there, too, a late timeout starts a new count of 1 after the
+answer, which shows nowhere because Python counts no episodes; its outage row holds start, end and cause, no loss
+counts; and it stamps a lost sample with the time the timeout was noticed, not the send time
+(`engine.py@ad3758c:298-299`). The four new vectors are "same" in what Python decides (the outage and its cause).
+
+**What changed.**
+
+- `late.go`, `target.ep` (replaces `epAns`): the last counted episode is kept as a span of send times, from the
+  answer before the run (or from the beginning) to the answer that ended it. A late loss inside the span belongs
+  to it. One outside is a micro episode of its own, kept as the span from that loss to the target's latest
+  answer, which later late losses join. (That upper end is the latest answer then known, not surely the first
+  after the loss: two late losses with an answer between them and both before a second answer already known can
+  still be taken for one episode. It needs a request answered while one sent more than an interval before it is
+  still in flight and a third answered before that; with the router's 500 ms and 1.5 s it does not occur in the
+  beds' streams, `late-timeouts-two-episodes` is the nearest case.)
+- `Detector.closeOrHold`, `held`, `release`, `Flush`: an outage that an answer ends while a deciding target has
+  a request in flight that was sent before that answer is ended as before (end, duration, counters, line state,
+  `Open`), but its `Closed` event waits. Each loss that then becomes known, was sent before the end and is of a
+  run that made the outage (the target has no answer between the outage's start and the loss) is added to the
+  row. The event is returned by the `Feed` that leaves no such request in flight: at most one echo timeout after
+  the end. No row is rewritten: the daemon's list, the stick's file and the log line are made from that one
+  event (brief D18). `Entry` gives the held outage while it waits, so the state file is not emptied early.
+  `outageWatch.flush` takes a row still held at the stop (the engine resolves its requests at the stop, so this
+  is a net for an engine that was cut short).
+- The row can no longer open the next outage early: `judge` opens nothing while a row waits. With an engine
+  that answers `InFlight` truthfully this cannot be reached (the held target's request in flight also keeps its
+  next run unproven), so no test kills it; it is a guard for the bound below.
+- Bound: a result sent more than the gap bound plus 2 s (3.5 s on the router) after the end hands the row over
+  whatever `InFlight` says (`TestHeldRowIsBounded`). An echo timeout above that bound would cut the wait short
+  and miss losses again; the router's is 1.5 s.
+
+**Seen while at it, not changed.**
+
+- An episode's class is decided at the answer that ends it, from the losses known then (N5). A target lost for
+  5.0 to about 6 s by timeouts is so counted `micro` (its known span is 1.0 to 1.5 s short). Raising the class when the
+  late losses come would mean taking 1 off `target_micro`, and the day's counts are differences of unsigned
+  counters (`outageMembers`); the clean way is to count the episode only when its last request in flight is
+  known, as the row now does. The same holds for a line episode below the threshold.
+- A loss burst shorter than the echo timeout that is ended by an answer makes no run (every timeout is known
+  late), so it is a target episode but never a line episode: `line_micro` misses total losses of up to three
+  timeouts (`AATTATTAAAAAA` on one target: `target_micro 2`, `line_micro 0`).
+- `probe_minutes` counts target-minutes (`Stats.minuteDone` is called per target's summary; 8 after two minutes
+  of four targets). The code's comment says "the minutes emitted", which is what it does; the command reference
+  said "finished since the start". The reference and the comments now say target-minutes; no behaviour changed.
+
+### 9.1 Proof and runs of M-02a-fix1
+
+On main (9cfd6e1) the new tests fail: `TestLateTimeoutsAreNoNewEpisode` (`TargetMicro:4` beside `TargetMacro:4`),
+`TestRowCountsTheLossesInFlightAtTheEnd` (472 for 480), `TestLateBurstIsOneEpisode`,
+`routerd.TestOutageRowHoldsTheLossesInFlight` (M-01's engine: 78 for 82), and all four new vectors
+(`probe.outage_decide.late-timeouts-*`: rows of 28 for 32, `target_micro` 2 for 0, 2 for 1, 3 for 2). Planted
+faults in the new conditions (each loss rule of `heldLoss` and `lateLoss`, the span's lower end, the bound, the
+state entry, the stop's flush) each fail a test; the guard in `judge` cannot be reached (above).
+
+PC with 4 threads shared with another agent: `GOMAXPROCS=2`, `go test -p 1`, `nice`; fake clocks only.
+
+| What | Result |
+| :--- | :--- |
+| `go test -p 1 -count=1 ./internal/probe/... ./internal/routerd/ ./cmd/nmbd/ ./tools/speccheck/...` (amd64) | exit 0 |
+| the same with `-race`, `./internal/probe/... ./internal/routerd/` | exit 0 |
+| `go vet ./...` amd64 and mips, `go vet -tags router ./...` amd64 and mips | exit 0, four times |
+| mips: `go test -p 1 -count=1 -tags router -exec qemu-mips-static ./internal/probe/... ./internal/routerd/ ./cmd/nmbd/` | exit 0 (`routerd` 195 s) |
+| `tools/analyse.sh` | 11 of 12 steps ok; `govulncheck` finds nothing in the source and then stops at "no binaries in dist/" (`tools/build-matrix.sh` was not run) |
+| `tools/scan.sh tree`, `specfmt -check` | exit 0 |
+| `speccheck` | 1 finding, `modules_missing` (`spec/modules.json`), the same as on main |
+| `tools/router/build.sh --no-test` | exit 0, 12 steps ok, `router:seccomp-drift` among them |
+| guest, real router | not run (no access in this package): the `outage_end` line now comes up to 1.5 s after the end |
+
+Size (router build): stripped 5,111,999 B (budget 5,570,560), `xz -9e` 1,267,504 B (budget 1,376,256),
+load-writable 204,920 B.
