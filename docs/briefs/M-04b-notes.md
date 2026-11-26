@@ -72,6 +72,37 @@ Notes to brief M-04b, round 1, on `pkg/M-04b` from int/2n `9fd4ab4`.
 Not planted because it changes nothing that can be seen: the lock check of the evaluation alone (`Busy` false). The
 job's own `tryAcquire` still holds the start back as `busy`; the two checks are one rule.
 
+## Size and memory (R18)
+
+go1.27.4, linux/mips GOMIPS=softfloat, `-tags router -trimpath -ldflags='-s -w'`; figures of `tools/router/build.sh`
+(xz -9e -T1; they move by some hundred bytes with the stamped revision).
+
+| Build | Stripped | xz -9e | Writable LOAD (MemSiz) | LOAD sum |
+| :--- | ---: | ---: | ---: | ---: |
+| int/2n `9fd4ab4` (M-02a's measurement; my own build: 5,111,999 / 1,264,868) | 5,111,999 | 1,265,176 | not taken again | not taken again |
+| M-04b `9c18dd7` | 5,243,071 | 1,278,516 | 204,952 | 5,200,012 |
+| budget (unchanged) | 5,570,560 | 1,376,256 | 262,144 | 5,832,704 |
+
+Stripped +131,072 B (two 64 KiB padding steps of the LOAD segments), xz +13,340 B; 97,740 B of the xz budget are
+left. Which symbols make the growth was not taken apart. No run-time memory figure was taken (no guest run with
+`system:rss` on this head, see below).
+
+## What ran (2026-11-26, PC: WSL2, 4 threads, GOMAXPROCS=2, `-p 1`, nice; a full gate of another package running, load 3-4)
+
+| Run | Head | Result |
+| :--- | :--- | :--- |
+| `go test -p 1 -count=1 ./...` (amd64) | 9c18dd7 | exit 0 (72 packages). An earlier run (the head before the fix of 9c18dd7) exit 1: `routerd.TestScheduledRunThroughTheDaemon` caught a record with the state `waiting` and no `speed_sched_next_in_s`; fixed in the code, test `runner.TestStatusAfterJobHasDueTime` |
+| `go test -race` on sched, runner, budget, speedstore, speedconf, config/schema/..., routerd, cmd/nmbd | 9c18dd7; routerd again on 4342053 | exit 0 |
+| the six schedule tests of routerd, `-count=20` | 9c18dd7 | exit 1: `TestScheduleWaitsForTheLine` and `TestScheduleRefusedInTheRecord` failed in some rounds; both were test faults (they read the record before the schedule's goroutine or the loop's tick had caught up with the fake clock). Fixed in the tests (4342053); `-count=30`: exit 0; whole package: exit 0 |
+| `go vet` linux amd64, arm64, arm, mips, mipsle; `-tags router` on amd64 and mips | 9c18dd7 | exit 0, seven of seven |
+| mips tests under `qemu-mips-static` (`-tags router`: sched, runner, budget, speedstore, speedconf, cmd/nmbd, routerd) | 9c18dd7; routerd again on 4342053 | exit 0. The first run (an earlier head) exit 1: `TestScheduleProperty` took 10.6 s and its ten-second hang deadlines fired, `TestCrashLoopStartsNoTest` read the record before it was there; both waits fixed |
+| `tools/router/build.sh --no-test` | 9c18dd7 | exit 0, 12 of 12 steps ok (deps, build, size, mem, seccomp-trace, seccomp-drift, ipk, probes, docs, recipe, nokey, fw-netns). The first run exit 1 on router:deps only: the new package was not in `tools/router/router-only-deps.txt`; listed |
+| `tools/analyse.sh` | 9c18dd7 | exit 1 on cleancode only: `tools/router/build.sh` 502 lines (limit 500), int/2n's file as it is there; every other step ok. After the test fix: gofmt, vet, staticcheck, gosec, gocyclo exit 0 on 4342053 |
+| `tools/scan.sh tree` | 9c18dd7 | exit 0 |
+| `tools/router/qemu-selftest.sh` | 564d029 (the guest check unchanged since) | exit 0; the planted `status-sched` is seen |
+| `go run ./tools/speccheck` | aced93f | its one finding is `modules_missing` (no `spec/modules.json`; not this package's) |
+| plants | 564d029 and later | 26 of 26 caught (table above); the three of routerd again on 4342053; the fix of 9c18dd7 was checked the same way (its test fails without it) |
+
 ## Not verified, open
 
 - No scheduled test has run on a real line or in the guest: the guest's line is down (no route to the probe's
