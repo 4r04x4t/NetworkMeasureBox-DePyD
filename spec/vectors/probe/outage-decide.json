@@ -1,7 +1,7 @@
 {
   "$schema": "meta/vector.schema.json",
   "area": "probe",
-  "desc": "outage.Detector: outages decided from scripted outcome streams, one letter per tick and target (A answered, T lost by timeout and known 1500 ms later, U lost unsendable, N not measured); times in ms since the first tick; a timeout that is due at a tick is known before that tick's requests are sent; rows (one per close: its loss counts and when it was made) and counts (the episode counters after the stream) are given by the vectors of M-02a-fix1 (brief M-02a R2-R9, R12)",
+  "desc": "outage.Detector: outages decided from scripted outcome streams, one letter per tick and target (A answered, T lost by timeout and known 1500 ms later, U lost unsendable, N not measured); times in ms since the first tick; a timeout that is due at a tick is known before that tick's requests are sent, or with input order answer_first after the tick's answers; rows (one per close: its loss counts and when it was made) and counts (the episode counters after the stream) are given by the vectors of M-02a-fix1 (brief M-02a R2-R9, R12)",
   "format": 1,
   "op": "outage_decide",
   "vectors": [
@@ -48,6 +48,193 @@
         "source": "written"
       },
       "req": ["REQ-RM-1424", "REQ-RE-0071", "REQ-RM-0113"]
+    },
+    {
+      "desc": "10 timeouts, first and last 4.5 s apart: micro episodes of both targets and of the line",
+      "expect": {
+        "output": {
+          "counts": {
+            "line_macro": 0,
+            "line_micro": 1,
+            "outages": 0,
+            "target_macro": 0,
+            "target_micro": 2
+          },
+          "events": [],
+          "python": []
+        }
+      },
+      "id": "probe.outage_decide.class-below-five-seconds-micro",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public", "public"],
+        "threshold_ms": 15000,
+        "ticks": ["AATTTTTTTTTTAAAAAA", "AATTTTTTTTTTAAAAAA"]
+      },
+      "kf": ["KF-0502"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-02a-fix1",
+        "history": [],
+        "python": "same",
+        "python_note": "Python: no outage; it classifies no episodes",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0111", "REQ-RE-0141"]
+    },
+    {
+      "desc": "11 timeouts, first and last 5.0 s apart, the last three known after the answer that ends the run: macro episodes of both targets and of the line (no outage below 15 s)",
+      "expect": {
+        "output": {
+          "counts": {
+            "line_macro": 1,
+            "line_micro": 0,
+            "outages": 0,
+            "target_macro": 2,
+            "target_micro": 0
+          },
+          "events": [],
+          "python": []
+        }
+      },
+      "id": "probe.outage_decide.class-five-seconds-macro",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public", "public"],
+        "threshold_ms": 15000,
+        "ticks": ["AATTTTTTTTTTTAAAAAA", "AATTTTTTTTTTTAAAAAA"]
+      },
+      "kf": ["KF-0502"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-02a-fix1",
+        "history": [],
+        "python": "same",
+        "python_note": "Python: no outage; it classifies no episodes",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0111", "REQ-RE-0141"]
+    },
+    {
+      "desc": "250 ms interval (six requests in flight): after the answer that ends the outage the target has a refused send and another answer while its requests sent before the end time out; they stay the outage's (row 80), the refused send is one micro episode",
+      "expect": {
+        "output": {
+          "counts": {
+            "line_macro": 1,
+            "line_micro": 1,
+            "outages": 1,
+            "target_macro": 1,
+            "target_micro": 1
+          },
+          "events": [
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 1000
+            },
+            {
+              "duration_ms": 20000,
+              "end_ms": 21000,
+              "kind": "close",
+              "start_ms": 1000
+            }
+          ],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 21250,
+              "open_ms": 17250
+            }
+          ],
+          "rows": [
+            {
+              "known_ms": 22250,
+              "lost_timeout": 80,
+              "lost_unsendable": 0
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.episode-after-the-end",
+      "input": {
+        "interval_ms": 250,
+        "roles": ["public"],
+        "threshold_ms": 15000,
+        "ticks": ["AAAATTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTAUAAAAAAAAAAA"]
+      },
+      "kf": ["KF-0500", "KF-0501"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-02a-fix1",
+        "history": [],
+        "python": "same",
+        "python_note": "Python records the outage (17250 to 21250 ms); no loss counts in its rows, no episodes",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0111", "REQ-RE-0141", "REQ-RE-0071"]
+    },
+    {
+      "desc": "the same at 500 ms when each tick's answer is known before the timeout due at the same instant (order answer_first): row 40, one macro episode of the outage and one micro of the refused send",
+      "expect": {
+        "output": {
+          "counts": {
+            "line_macro": 1,
+            "line_micro": 1,
+            "outages": 1,
+            "target_macro": 1,
+            "target_micro": 1
+          },
+          "events": [
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 2000
+            },
+            {
+              "duration_ms": 20000,
+              "end_ms": 22000,
+              "kind": "close",
+              "start_ms": 2000
+            }
+          ],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 22500,
+              "open_ms": 18000
+            }
+          ],
+          "rows": [
+            {
+              "known_ms": 23000,
+              "lost_timeout": 40,
+              "lost_unsendable": 0
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.episode-after-the-end-answer-first",
+      "input": {
+        "interval_ms": 500,
+        "order": "answer_first",
+        "roles": ["public"],
+        "threshold_ms": 15000,
+        "ticks": ["AAAATTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTAUAAAAAAAAAAA"]
+      },
+      "kf": ["KF-0500", "KF-0501"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-02a-fix1",
+        "history": [],
+        "python": "same",
+        "python_note": "Python records the outage (18000 to 22500 ms; its loop was driven in the default order); no loss counts, no episodes",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0111", "REQ-RE-0141", "REQ-RE-0071"]
     },
     {
       "desc": "five losses span 2 s: an outage from the first loss to the answer",
