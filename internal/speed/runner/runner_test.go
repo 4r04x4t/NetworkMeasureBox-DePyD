@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"runtime"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"nmb/internal/speed"
 	"nmb/internal/speed/sched"
 	"nmb/internal/speedstore"
+	"nmb/internal/testbed/tier"
 )
 
 // M04A-R4, R7, R14: a person's run is one ok row with the engine's values, the runner's facts,
@@ -97,13 +99,26 @@ func (f *fixture) advance(d time.Duration) {
 	f.clk.Advance(d)
 }
 
-// idle waits until the schedule sleeps on its one timer and no job runs.
+// idle waits until the schedule sleeps on its one timer and no job runs. It has one real deadline
+// for the fixture's whole test (a test of many steps under QEMU user mode takes long): it only
+// ends a hung test.
 func (f *fixture) idle() {
 	f.t.Helper()
-	eventually(f.t, "the schedule sleeps", func() bool {
+	if f.limit == nil {
+		f.limit = tier.RealDeadline(f.t, 10*time.Minute).Done()
+	}
+	for {
 		st := f.r.Status()
-		return f.clk.Pending() == 1 && !st.Running && st.Sched.State != sched.StateRunning
-	})
+		if f.clk.Pending() == 1 && !st.Running && st.Sched.State != sched.StateRunning {
+			return
+		}
+		select {
+		case <-f.limit:
+			f.t.Fatalf("the schedule never slept: %d timers, status %+v", f.clk.Pending(), st)
+		default:
+			runtime.Gosched()
+		}
+	}
 }
 
 // pass moves the fake clock by d in steps, letting the schedule finish what each step made due.

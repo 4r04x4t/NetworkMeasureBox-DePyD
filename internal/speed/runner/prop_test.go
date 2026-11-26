@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math/rand"
 	"net"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"nmb/internal/speed/sched"
 	"nmb/internal/speedstore"
 	tclock "nmb/internal/testbed/clock"
+	"nmb/internal/testbed/tier"
 )
 
 // The property test of the schedule (brief M-04b section 5): random sequences of time, line
@@ -27,6 +29,9 @@ const (
 	propInterval = 30 * time.Minute
 	propCapMB    = 40
 	propRunBytes = 3_000_000
+	// propLimit is the real time after which a sequence counts as hung (the mips run under QEMU
+	// user mode takes many times the PC's).
+	propLimit = 20 * time.Minute
 )
 
 // propWorld is one sequence's world: what outlives a restart of the daemon (the clock, the
@@ -44,6 +49,7 @@ type propWorld struct {
 	dueAt  clock.Mono // when evaluate is called next
 	inRun  atomic.Int32
 	failed atomic.Bool
+	limit  <-chan struct{} // the sequence's one real deadline: it only ends a hung test
 
 	lifeStart  clock.Mono // this runner's begin
 	lifeFresh  bool
@@ -165,10 +171,17 @@ func (w *propWorld) person() {
 	if err != nil {
 		w.t.Fatalf("Submit: %v", err)
 	}
-	eventually(w.t, "the person's job ends", func() bool {
-		v, ok := w.r.jobOf(id)
-		return ok && v.State == jobDone
-	})
+	for { // one real deadline for the whole sequence (w.limit), not one per wait
+		if v, ok := w.r.jobOf(id); ok && v.State == jobDone {
+			return
+		}
+		select {
+		case <-w.limit:
+			w.t.Fatalf("the person's job %d never ended", id)
+		default:
+			runtime.Gosched()
+		}
+	}
 }
 
 // step is one random action.
@@ -212,6 +225,7 @@ func newPropWorld(t *testing.T, seed int64) *propWorld {
 	t.Cleanup(st.Close)
 	w := &propWorld{t: t, rnd: rand.New(rand.NewSource(seed)), clk: clk, store: &testStore{Store: st}, // #nosec G404 -- a test's seeded sequence
 		links: &fakeLinks{step: 100}, conf: defaults(t), line: "up", sync: true}
+	w.limit = tier.RealDeadline(t, propLimit).Done()
 	w.conf.Speedtest.Iperf3IntervalMin = int64(propInterval / time.Minute)
 	w.conf.Speedtest.ScheduleJitterPct = 10
 	capConf(propCapMB)(&w.conf)

@@ -187,6 +187,7 @@ type fixture struct {
 	conf  speedconf.Settings
 	line  string // the line state the runner is told ("up" at first)
 	sync  bool   // the clock's sync state the runner is told (true at first)
+	limit <-chan struct{}
 	r     *Runner
 }
 

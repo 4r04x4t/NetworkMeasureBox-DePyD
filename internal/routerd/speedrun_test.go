@@ -88,6 +88,18 @@ func runBed(t *testing.T, conf string, eng *stubEngine, first time.Duration) *be
 	return b
 }
 
+// schedRecord is the record's details once the daemon's first record (the one of its start) is
+// there: the clock is not moved for it.
+func (b *bed) schedRecord() map[string]any {
+	b.t.Helper()
+	var d map[string]any
+	b.eventually("the record shows the schedule", func() bool {
+		d = b.record().details()
+		return d["speed_sched_state"] != nil
+	})
+	return d
+}
+
 // lineUp is the line state of a bed without the probe (the tests' seam of RunDeps).
 func lineUp() string { return "up" }
 
@@ -178,7 +190,7 @@ func checkSpeedRecord(t *testing.T, b *bed) {
 func TestScheduledRunThroughTheDaemon(t *testing.T) {
 	b := runBed(t, confScheduled, &stubEngine{}, time.Minute)
 	done := b.start()
-	if d := b.record().details(); d["speed_sched_state"] != "waiting" || d["speed_sched_next_in_s"] != 60.0 || d["speed_sched_last"] != nil {
+	if d := b.schedRecord(); d["speed_sched_state"] != "waiting" || d["speed_sched_next_in_s"] != 60.0 || d["speed_sched_last"] != nil {
 		t.Fatalf("before the first job: %v", d)
 	}
 	b.clk.Advance(time.Minute)
@@ -222,8 +234,7 @@ func TestScheduleRefusedInTheRecord(t *testing.T) {
 	b := runBed(t, confScheduled+"schedule_quiet = 22-6\n", eng, time.Minute)
 	done := b.start()
 	b.clk.Advance(time.Hour)
-	b.clk.Advance(TickPeriod)
-	d := b.record().details()
+	d := b.schedRecord()
 	if d["speed_sched_state"] != "refused" || d["speed_sched_reason"] != "config_invalid" || d["speed_sched_key"] != "speedtest.schedule_quiet" ||
 		d["speed_sched_next_in_s"] != nil || d["speed_config_issues"] != 1.0 || eng.count() != 0 {
 		t.Errorf("details %v, %d engine runs", d, eng.count())
@@ -266,7 +277,7 @@ func TestCrashLoopStartsNoTest(t *testing.T) {
 	b := runBed(t, confScheduled, eng, 0)
 	for range 20 {
 		done := b.start()
-		if d := b.record().details(); d["speed_sched_state"] != "waiting" || d["speed_sched_next_in_s"] != 3600.0 {
+		if d := b.schedRecord(); d["speed_sched_state"] != "waiting" || d["speed_sched_next_in_s"] != 3600.0 {
 			t.Fatalf("after a start: %v", d)
 		}
 		b.clk.Advance(59 * time.Minute)
