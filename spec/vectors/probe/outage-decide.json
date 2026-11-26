@@ -644,6 +644,65 @@
       "req": ["REQ-RM-0111", "REQ-RE-0141"]
     },
     {
+      "desc": "a request that was not measured 1 s after the first loss, known before the timeouts around it: the outage starts at the first loss (2000 ms) all the same; the row holds all 42 timeouts sent in it and the line has the outage's one episode",
+      "expect": {
+        "output": {
+          "counts": {
+            "line_macro": 1,
+            "line_micro": 0,
+            "outages": 1,
+            "target_macro": 1,
+            "target_micro": 1
+          },
+          "events": [
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 2000
+            },
+            {
+              "duration_ms": 21500,
+              "end_ms": 23500,
+              "kind": "close",
+              "start_ms": 2000
+            }
+          ],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 24000,
+              "open_ms": 18000
+            }
+          ],
+          "rows": [
+            {
+              "known_ms": 24500,
+              "lost_timeout": 42,
+              "lost_unsendable": 0
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.not-measured-inside-the-run",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public"],
+        "threshold_ms": 15000,
+        "ticks": ["AAAATTNTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTAAAAAA"]
+      },
+      "kf": ["KF-0501"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-02a-fix1",
+        "history": [],
+        "python": "same",
+        "python_note": "Python records the outage (it counts the unmeasured request as a loss, KF-0152); no loss counts in its rows, no episodes",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0071", "REQ-RM-0111"]
+    },
+    {
       "desc": "requests that were not measured (a fault of the probe: no socket, EPERM) are no loss and open nothing",
       "expect": {
         "output": {
