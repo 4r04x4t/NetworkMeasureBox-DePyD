@@ -258,6 +258,9 @@ func (r *Runner) ran(j *job, c sched.Config) {
 	if over := now.Sub(s.base.Add(r.waitLocked(c))); over >= 0 && c.Interval > 0 {
 		s.base = s.base.Add((over/c.Interval + 1) * c.Interval)
 	}
+	// the due time is known with the state: a status read between here and the evaluation that
+	// follows at once never sees "waiting" without it
+	s.due, s.dueKnown = s.base.Add(r.waitLocked(c)), true
 }
 
 // execute runs a job that holds the lock: each server in turn, with the settings of now

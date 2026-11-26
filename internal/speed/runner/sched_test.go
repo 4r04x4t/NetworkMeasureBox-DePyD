@@ -428,3 +428,24 @@ func TestLongJobDropsItsNextStart(t *testing.T) {
 		t.Fatalf("after the long job: %d engine runs, next in %v", len(f.eng.calls()), st.Sched.NextIn)
 	}
 }
+
+// M04B-R13: between the end of a job and the evaluation that follows it the status already has
+// the due time: "waiting" is never shown without it (found by routerd's record test: a record
+// built in that moment had the state and no speed_sched_next_in_s).
+func TestStatusAfterJobHasDueTime(t *testing.T) {
+	f := newFixture(t)
+	wait, ok := f.r.begin() // the schedule without its goroutine: the test is its loop
+	if !ok || wait != time.Minute {
+		t.Fatalf("begin: %v %v", wait, ok)
+	}
+	f.clk.Advance(wait)
+	if again := f.r.evaluate(); again != 0 || len(f.eng.calls()) != 1 {
+		t.Fatalf("the due evaluation: wait %v, %d engine runs", again, len(f.eng.calls()))
+	}
+	if st := f.r.Status(); st.Sched.State != sched.StateWaiting || !st.Sched.NextKnown || st.Sched.NextIn != time.Hour {
+		t.Fatalf("right after the job: %+v", st.Sched)
+	}
+	if next := f.r.evaluate(); next != sched.Recheck {
+		t.Fatalf("the evaluation after the job sleeps %v", next)
+	}
+}
