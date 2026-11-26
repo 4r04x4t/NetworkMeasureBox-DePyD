@@ -7700,3 +7700,18 @@ Answered on 2026-11-11. Each answer is written into the entries it decides, as "
 - Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix1, fixed once they pass in the gate
 - Status, C: not started
 - Status, Python: fixed; note: not applicable, the Python version classifies no episodes
+
+### KF-0506: A speed test left behind by the stop wrote to the data stick after the stop had returned
+
+- Area: Speed result store and the router daemon's stop (Go code base, internal/speedstore, internal/routerd)
+- What went wrong: Found in the Go code base, not in the Python version (int/2 gate at 8622d4b, step test:C, TestStopWhileASpeedTestHangs under qemu-aarch64-static: the test's folder could not be removed, `stick/usage.json` of 255 bytes was written into it after the daemon had returned). The stop waits for the speed-test runner and for the store's close at most 300 ms each (DIAG-1), because a write to a stick that hangs cannot be waited for; a job it leaves goes on alone until the process exits. Nothing told that job or the store that the stop had begun: once the stick answered, or once a slow engine had ended, the job's count wrote `usage.json` and its row was appended to the stick's ring, both after the stop line and after the clean-stop marker, while the system may already unmount the stick. After the store's close the count was sent to the closed stick folder (a nil folder: a panic the runner caught as a failed job), and a later look at the mount opened the stick again and wrote the counters.
+- Correct behaviour: The stop seals the store before it waits for its close, without waiting on the store's lock: from then on no write to the stick starts, and a write that was still looking at the mount starts none either. A count or row that comes after the seal is kept in memory only (they are lost with the process, as the rows of a box without a stick are), and the mount is not opened again. A write that was already under way when the stop came is waited for inside the stop's share (300 ms) and cannot be taken back after it. A runner that ends in its share still stores its last row and count on the stick before the seal. A speed test that hangs still does not hold the stop beyond its bound (stop_cut speed_runner). Derived from brief DIAG-1 R3 (the stop ends inside its bound whatever hangs) and the roadmap's rule that a stopped component changes no state.
+- Source: internal/routerd/speed.go at 8622d4b, function daemon.stopSpeed (native repository); internal/speedstore/store.go at 8622d4b, functions Store.AddUsage, Store.stickHere and Store.Close (native repository); int/2 gate log of 8622d4b, test_C.log lines 43-50
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base; the Python version writes its results to SQLite on the box's own disk and has no bounded stop of this kind
+- Package that proves it: M-04a
+- Spec vector: none yet (F-07); note: not expressible as input and output (the order of a stop and a write of another goroutine), the Go tests are the proof
+- Native test, Go: TestSealStopsWritesThatWaitedOnTheStick, TestNoStickWriteAfterClose (internal/speedstore); TestStopWhileASpeedTestHangs (internal/routerd)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/FIX-stopspeed, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version has no data stick and no bounded stop

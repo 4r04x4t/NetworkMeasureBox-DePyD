@@ -157,6 +157,9 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   closed (waited for for half a second at most), the speed result store is closed (0.3 s at most), the probe
   ends (below), and the stop line is waited for (half a second at most, a tenth of a second at least). A part that did not end in its share
   is named in the stop line as `stop_cut` (`probe`, `recorder`, `speed_runner`, `speed_store`).
+  Before the store's close is waited for, the store is sealed: no write to the data stick starts after that, so a
+  speed test the stop had to leave (`stop_cut: speed_runner`) writes nothing to the stick once the stop has
+  returned; its last row and data-usage count are then kept in memory only and end with the process.
   SIGHUP is logged and ignored. No line on stderr is waited for longer than half a second either, so a
   refused start and a panic end the process within about a second whatever the two pipes do; a line that
   could not be written in that time is lost.

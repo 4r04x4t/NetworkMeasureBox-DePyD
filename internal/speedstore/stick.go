@@ -7,10 +7,14 @@ package speedstore
 func (s *Store) Check() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.o.Stick == nil {
+	if s.o.Stick == nil || s.sealed.Load() {
 		return
 	}
 	dir, err := s.o.Stick()
+	if err == nil && s.sealed.Load() {
+		_ = dir.Close() // sealed while the look waited: nothing is opened or written any more
+		return
+	}
 	if s.usbDir != nil {
 		if err != nil {
 			s.detach(false) // gone (unmounted, refused) since the last look

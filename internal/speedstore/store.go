@@ -65,6 +65,9 @@ type Store struct {
 	lastRun int64
 	// last is Snapshot's last answer, read without s.mu (DIAG-1 round 2).
 	last atomic.Pointer[snapshot]
+	// sealed: the stop has begun and no write to the stick starts any more (Seal; set and read
+	// without s.mu, which a write to a hanging stick holds).
+	sealed atomic.Bool
 }
 
 // Open makes the store and opens the stick when it is mounted. It writes no file anywhere but
@@ -119,13 +122,17 @@ func (s *Store) Append(row Row) (int64, error) {
 // stickHere looks at the mount once more (D7: before each write to the stick); a stick that is
 // gone is forgotten.
 func (s *Store) stickHere() bool {
+	if s.sealed.Load() {
+		return false
+	}
 	dir, err := s.o.Stick()
 	if err != nil {
 		s.detach(false)
 		return false
 	}
 	_ = dir.Close()
-	return true
+	// the look itself may have waited on a stick that hangs: the stop may have come meanwhile
+	return !s.sealed.Load()
 }
 
 // encodeLine is the row's JSON line, at most maxLineBytes with its newline.
@@ -210,8 +217,17 @@ func writeUsage(dir *statefile.Dir, rule statefile.FileRule, u Usage) error {
 	return dir.WriteAtomic(usageName, append(b, '\n'), rule)
 }
 
-// Close closes the stick's ring and folder.
+// Seal ends the writes to the stick (fault KF-0506): it never waits, also not on a write that
+// holds the store's lock on a stick that hangs. A write that has passed its look at the mount is
+// not stopped (Close waits for it); every later Append and AddUsage, and one that was still
+// looking at the mount, keeps its row or count in memory only, and Check opens no stick. The
+// daemon calls it at its stop before it waits for Close with a bound: a speed test's goroutine
+// the stop had to leave behind then starts no write after the stop has returned.
+func (s *Store) Seal() { s.sealed.Store(true) }
+
+// Close seals the store and closes the stick's ring and folder.
 func (s *Store) Close() {
+	s.Seal()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.usb != nil {

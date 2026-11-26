@@ -139,7 +139,10 @@ func (dm *daemon) speedTick() {
 
 // stopSpeed ends the runner (its test in flight is cancelled) and closes the store at the stop,
 // each waited for its share of what is left until until at most (DIAG-1: a test or a write to
-// the stick may hold them); the runner's last lines are written after it.
+// the stick may hold them); the runner's last lines are written after it. The store is sealed
+// between the two, without a wait: a runner the stop had to leave (its test's last row and count
+// wait on a stick that hangs, or the engine did not end in its share) starts no write to the
+// stick after that, so none after the stop has returned (fault KF-0506).
 func (dm *daemon) stopSpeed(until clock.Mono) {
 	if run := dm.speed.run; run != nil {
 		if !dm.bounded(run.Close, dm.left(until, speedCloseBound)) {
@@ -151,6 +154,7 @@ func (dm *daemon) stopSpeed(until clock.Mono) {
 	if st == nil {
 		return
 	}
+	st.Seal()
 	if !dm.bounded(st.Close, dm.left(until, speedCloseBound)) {
 		dm.cutShort(cutSpeedStore)
 	}
