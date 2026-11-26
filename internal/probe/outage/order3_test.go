@@ -2,6 +2,7 @@ package outage
 
 import (
 	"math/rand/v2"
+	"strings"
 	"testing"
 	"time"
 
@@ -45,12 +46,7 @@ func TestNotMeasuredInsideAnOutage(t *testing.T) {
 			b.idle(echoTimeout)
 			b.want("OC")
 			row := b.events[1].ev.Row
-			var sent int64
-			for k := rel(row.StartTS) / 500; k < rel(row.EndTS)/500; k++ {
-				if c.row[k] == 'T' {
-					sent++
-				}
-			}
+			sent := int64(strings.Count(c.row[rel(row.StartTS)/500:rel(row.EndTS)/500], "T"))
 			if row.LostTimeout != sent || sent < 40 || row.End != "" {
 				t.Errorf("%q order %d: row %+v, %d timeouts were sent in it", c.row, order, row, sent)
 			}
@@ -151,14 +147,7 @@ func TestWindowHoldsWhatWaits(t *testing.T) {
 	for _, interval := range []time.Duration{half, half / 2} {
 		fits := int(echoTimeout/interval) + 3
 		for order := range orders {
-			eachScript("ATUL", 6, func(s string) {
-				b := windowBed(t, interval, fits, Public, Public)
-				b.playIn(order, "AA"+s+rep("A", 4), "TU"+s+rep("L", 4))
-				b.idle(echoTimeout)
-				if c := b.d.Counts(); c.Unordered != 0 {
-					t.Fatalf("interval %v order %d %q: %d results out of order with a window of %d", interval, order, s, c.Unordered, fits)
-				}
-			})
+			windowFits(t, interval, order, fits)
 		}
 		// target 0's request is in flight for the whole timeout; meanwhile target 1 answers and
 		// target 0 is refused in every round, and the round of the timeout is known before it
@@ -169,6 +158,20 @@ func TestWindowHoldsWhatWaits(t *testing.T) {
 			t.Fatalf("interval %v: a window without the spare held everything: %+v", interval, c)
 		}
 	}
+}
+
+// windowFits: no stream of 6 rounds over answers, late answers, timeouts and refused sends,
+// beside a second target, leaves a result out of order with the window given.
+func windowFits(t *testing.T, interval time.Duration, order, window int) {
+	t.Helper()
+	eachScript("ATUL", 6, func(s string) {
+		b := windowBed(t, interval, window, Public, Public)
+		b.playIn(order, "AA"+s+rep("A", 4), "TU"+s+rep("L", 4))
+		b.idle(echoTimeout)
+		if c := b.d.Counts(); c.Unordered != 0 {
+			t.Fatalf("interval %v order %d %q: %d results out of order with a window of %d", interval, order, s, c.Unordered, window)
+		}
+	})
 }
 
 // R2-2: results that come too late for the order are counted where they still can be, and no
@@ -244,6 +247,24 @@ func sentInside(rows []string, row Row) (lost int64) {
 	return lost
 }
 
+// shortRows counts the bed's rows that an answer ended, and those of them that hold fewer
+// losses than the script sent inside them.
+func shortRows(t *testing.T, b *bed, script []string) (rows, short int) {
+	t.Helper()
+	for _, e := range b.events {
+		row := e.ev.Row
+		if e.ev.Kind != Closed || row.End != "" {
+			continue
+		}
+		rows++
+		if got, sent := row.LostTimeout+row.LostUnsendable, sentInside(script, row); got < sent {
+			short++
+			t.Errorf("row %d to %d ms holds %d losses, %d were sent inside it: %q", rel(row.StartTS), rel(row.EndTS), got, sent, script)
+		}
+	}
+	return rows, short
+}
+
 // R2-1 over 1,500 random lines with unmeasured requests, in every order: no row that an answer
 // ended holds fewer losses than were sent inside its own span.
 func TestRowHoldsWhatWasSentInsideIt(t *testing.T) {
@@ -253,18 +274,8 @@ func TestRowHoldsWhatWasSentInsideIt(t *testing.T) {
 		b := newBed(t, half, thr, make([]Role, len(script))...)
 		b.playIn(int(seed%orders), script...)
 		b.idle(echoTimeout)
-		for _, e := range b.events {
-			row := e.ev.Row
-			if e.ev.Kind != Closed || row.End != "" {
-				continue
-			}
-			rows++
-			if got, sent := row.LostTimeout+row.LostUnsendable, sentInside(script, row); got < sent {
-				if short++; short <= 3 {
-					t.Errorf("seed %d: row %d to %d ms holds %d losses, %d were sent inside it: %q", seed, rel(row.StartTS), rel(row.EndTS), got, sent, script)
-				}
-			}
-		}
+		n, bad := shortRows(t, b, script)
+		rows, short = rows+n, short+bad
 	}
 	if short > 0 || rows < 300 {
 		t.Fatalf("%d of %d rows hold fewer losses than were sent inside them", short, rows)

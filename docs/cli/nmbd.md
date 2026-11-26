@@ -295,7 +295,10 @@ The daemon judges every outcome of the probe as it becomes known; nothing waits 
   after a later one was answered belongs to the run before that answer (one loss burst is one episode; one
   outage is one episode of each target), and the 5 s are measured between the first and the last lost
   request. For that an episode is counted when every request sent before its end has its outcome, up to one
-  echo timeout (1.5 s) after it ended.
+  echo timeout (1.5 s) after it ended (so an episode that ended in the last 1.5 s before midnight can be
+  counted in the next day's `outages_today`). A line episode that touches an outage (it began before the
+  outage's end and reaches its start) is that outage's one episode and is not counted beside it; one that
+  ended with an unmeasured request and no answer is counted once a target answers again.
 - **Codes, never conclusions.** `cause`: `all_targets_lost`, or `internet_lost_gateway_answers` (a local
   gateway target answered; this build pings no gateway yet, so it does not occur). The box says what it
   measured, not whose fault it is.
@@ -317,7 +320,12 @@ The daemon judges every outcome of the probe as it becomes known; nothing waits 
   only moves the `since` shown; a box whose clock was wrong at the start counts to the midnight of that wrong
   clock), `outage_store` (`usb` or
   `memory`) and, when not 0, `outage_write_errors`, `outage_unwritten` (ended outages that are in memory
-  only because no stick was mounted when they ended) and `outage_gaps` (how often the probe stopped observing: a target's run of losses ended because the probe had
+  only because no stick was mounted when they ended), `outage_unordered` (results that could not be counted
+  in the order they were sent: more of them waited for an older request than the daemon keeps, which is the
+  requests of one echo timeout and three more per target, or a result came for a request sent before one
+  already counted. It is 0 on a box that keeps up; when it is not, the loss episodes and a row's lost
+  requests of that time are counted as well as they still can be, no loss twice, and may be off by a few)
+  and `outage_gaps` (how often the probe stopped observing: a target's run of losses ended because the probe had
   not sent to it for more than 1.5 s, or an open outage ended because nothing was measured for that long;
   every `probe_stopped` end inside a run of nmbd is counted here. Many of them mean a box too busy to prove
   an outage: outages are then split into several rows or not recorded at all).
@@ -361,7 +369,7 @@ The row (`--outages`, the list files):
 | `end_ts` | `start_ts` + `duration_ms`; absent while the outage is open |
 | `duration_ms`, `duration_src` | the length and the clock it was measured on: `mono` (one run of nmbd), `boottime` (over a restart, or ended at a restart in a known boot), `wall_uncertain` (the boot was not known) |
 | `cause` | `all_targets_lost` or `internet_lost_gateway_answers` |
-| `lost_timeout`, `lost_unsendable` | the lost requests of the targets' runs that made the outage, to its end (every one sent before the end, also those that timed out after it; none sent at or after it, and none a target lost after an answer of its own inside the outage). Of a target that never answered between two outages that follow each other, both rows count the one long run from its first loss, so the rows of such a pair add up to more than the probe counted; `lost_timeout` 0 with `lost_unsendable` above 0: nothing left the box |
+| `lost_timeout`, `lost_unsendable` | the lost requests of the targets' runs that made the outage, to its end (every one sent from the outage's start to before its end, also those that timed out after the end; none sent at or after the end, and none a target lost after an answer of its own inside the outage; of a target that was already lost when the outage started, also its losses from its own first loss on, as the box knew that run when the outage opened). Of a target that never answered between two outages that follow each other, both rows count the one long run from its first loss, so the rows of such a pair add up to more than the probe counted; `lost_timeout` 0 with `lost_unsendable` above 0: nothing left the box |
 | `not_measured` | due requests that were not measured while it was open (absent when 0) |
 | `end` | `probe_stopped`: ended at its last proven loss because the probe stopped observing (a restart, a stall, a stretch without a measurement); absent: an answer ended it |
 | `resumed` | `true`: carried over a restart of nmbd |

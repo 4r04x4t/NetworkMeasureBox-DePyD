@@ -606,7 +606,7 @@ code commit 50ea808; the commits after it change two daemon tests' tolerances an
 | the same with `-race`, `./internal/probe/... ./internal/routerd/` | exit 0 |
 | `go vet ./...` amd64 and mips, `go vet -tags router ./...` amd64 and mips | exit 0, four times |
 | mips: `go test -p 1 -count=1 -tags router -exec qemu-mips-static ./internal/probe/... ./internal/routerd/ ./cmd/nmbd/` | `probe/...` and `cmd/nmbd` ok; `routerd` failed once in `TestOutageRowHoldsTheLossesInFlight` (round 1's test): `duration_ms` 20,501 for 20,500, the bed's round sent 1 ms late under qemu (outagebed_test.go's own note). The test now takes the end as sent; `routerd` again: exit 0 (205 s) |
-| `tools/analyse.sh` | exit 0, 12 steps ok |
+| `tools/analyse.sh` | exit 0, 12 steps ok. (Its `govulncheck` step scans the source and the binaries under `dist/`; `tools/build-matrix.sh` was not run, so `dist/` held only the router build that `tools/router/build.sh` had left there, and only that binary was scanned. In round 1 `dist/` was empty and the step failed for that.) |
 | `tools/scan.sh tree`, `specfmt -check` | exit 0 |
 | `speccheck` | 1 finding, `modules_missing`, as on main |
 | `tools/router/build.sh --no-test` | exit 0, 12 steps ok, `router:seccomp-drift` among them |
@@ -618,3 +618,107 @@ code commit 50ea808; the commits after it change two daemon tests' tolerances an
 
 Size (router build): stripped 5,111,999 B (as round 1; budget 5,570,560), `xz -9e` 1,271,388 B (3,884 B more than
 round 1; budget 1,376,256), load-writable 204,924 B.
+
+## 11. M-02a-fix1, round 3: the row and the line's episodes around an unmeasured request; the window
+
+The recheck of 506c6f7 closed MAJOR-1, MINOR-2, MINOR-4 and the class fault and found the deciding identical to
+main over 3,000 random streams. Two minors were left. Its tests (`repro2/vr2_*_test.go` in the session's scratch
+folder) were read and run at 506c6f7 and here.
+
+**R2-1, the cause.** The decision and the count disagreed on where a run begins. A request that was not
+measured is fed at once, the timeouts sent just before it 1.5 s later: the decision's run is ended by the
+unmeasured request and then begins again with those earlier losses, so its first loss, and with it the outage's
+start, lies *before* the unmeasured request. In send order the same request cuts the episode. Round 2 claimed, at
+the open, the send-order episodes still open: the losses between the start and the unmeasured request were
+missing from the row (40 for 42 in the smallest case; 122 of 1,516 rows in the verifier's streams, up to 28
+short), and the line episode that the unmeasured request ended was counted beside the outage (`line_micro 1`).
+The same happens with a target that is unmeasured at the open (its runs cut several times since the start; the
+verifier's seed 1532: 45 short).
+
+**What changed.**
+
+- `book.go` (the row). An outage starts at the first loss of some deciding target's present run in the decision,
+  and nowhere else. So every deciding target keeps, for each deciding target's present run, how many losses it had
+  applied before that run's first loss (`tally.from`, set by `Detector.setMark` when a run begins or is found to
+  begin earlier; at that moment nothing sent after it is applied yet in the group). At the open the row takes, of a
+  target in a run, the losses since its own run's first (N4, as main counted: the decision's run), and of a
+  target that is not measured, the losses since the start. Later losses are added as they are applied, as before.
+  Nothing depends on the send-order episodes any more, so an unmeasured request or a hole inside the outage
+  cuts nothing off. The episode totals and the claim rules of round 2 are gone.
+- `line.go` (the line's episodes; brief D20). A line episode that ended with no deciding answer sent after it
+  waits (at most 8): dropped when an outage opens that starts no later than its last loss, counted when a
+  deciding target answers a request sent after it or when an outage opens after it. A line episode that reaches
+  an outage's start from before is the outage's too (the 9.5 s of loss before an unmeasured request in the
+  middle of 30 s are one episode with the outage, not a second macro).
+- R2-2 (a): a result too late for the order is counted once (`Detector.stale`; brief D21): the fault was a
+  forced application followed by an insertion without a second look at the order, and a stale loss was a micro
+  each time. (b), (c): `Counts.Unordered`, status `outage_unordered` (only when not 0, documented),
+  `Detector.Window`.
+
+**The row's rule, and the verifier's oracle.** `TestVR2RowMissesInsideTheSpan` (no row holds fewer losses than
+were sent inside its own span): 0 of 1,516 rows now. `TestVR2Oracle`'s row check still differs in 202 of 1,544
+rows: its `vrow` adds, before the start, the send-order episode that the start lies in (round 2's wording),
+where the row adds the decision's run. They differ where an unmeasured request cut the decision's run later
+than the send-order episode began (173 rows hold fewer than `vrow`, none fewer than what was sent inside the
+span) or where the decision's run reaches over an unmeasured request that cuts the send-order episode (29 hold
+more). The brief (D19), the command reference and KF-0501 now state the rule as built. Its line check differs in
+1 of 4,000 streams: a single loss that is the last proven loss of an outage that ended `probe_stopped` (the row
+ends at it, inclusive); it is the outage's, the oracle's span is exclusive.
+
+**Surviving plants of the recheck.**
+
+| Plant | Now |
+| :--- | :--- |
+| `stopped()` keeping the booking; `judge` not resetting it; `handOver` keeping it | one reset is left, in `beginBook` at an outage's start; `TestNoOutageOpensOverAHeldRow` (the second row's counts) kills its removal |
+| `left` without the start check | the check is gone (no answer from before the start is applied that late) |
+| the whole-episode claim in `bookLoss`; `beginBook` claiming episodes ended before the start | both gone with the episode totals; what a target brings is a difference of its tally (`TestNotMeasuredInsideAnOutage`, `TestUnmeasuredTargetBringsItsLossesFromTheStart`, `TestUnmeasuredTargetBringsNothingOfBefore`) |
+| an answer keeping `blind` | `TestAnswerEndsUnmeasured` |
+| `front` inclusive | `TestSameInstantWaitsForTheRequestInFlight` |
+| daemon sets no window; window without the spare | `routerd.TestOutageWindowAndUnordered` (6, 9 and 18 for 500, 250 and 100 ms); `TestWindowHoldsWhatWaits` (every stream of `ATUL` over 6 rounds beside a second target, three orders, 500 and 250 ms: nothing out of order with timeout / interval + 3; without the 3 a stream is) |
+| stale path | `TestStaleResults` |
+
+Planted again in `book.go`, `line.go`, the stale path, `judge` and `owed`: each fails a test; three conditions
+that none could tell from their absence were removed (the skip of a forced application for a stale result, and
+two cases of `settleLine`).
+
+**Found, not changed (the decision; older than this package, also on main).** A hole is not judged when the
+first result after it is known while an older request of the target, sent after the hole, is in flight
+(`Detector.gap`: "judged only when no older request is in flight", round 2 F3), and the timeout that comes later
+is sent before the latest result, so it is no hole either. `AA` + 10 refused sends + 5 rounds with no request +
+a timeout + refused sends: one outage from 1.0 s over the 3 s hole, `outage_gaps` 0; with a refused send first
+after the hole the outage starts after it and the gap is counted. M02A-R10 says time the probe did not observe
+is never outage evidence. The row and the episodes follow the decision here (the row counts from its start).
+
+**Open.** A `probe_stopped` row counts what was applied when it was made (10 of 28 such rows differ from the
+verifier's oracle by one or more). Back-to-back outages (MINOR-3). R2-3: an episode that ended in the last echo
+timeout before midnight can be counted in the next day (one sentence in the command reference).
+
+### 11.1 Proof and runs of round 3
+
+At 506c6f7 `TestNotMeasuredInsideAnOutage` fails (rows of 40 for 42, `LineMicro:1`), as do
+`TestRowHoldsWhatWasSentInsideIt` and the new vector `probe.outage_decide.not-measured-inside-the-run`. Here:
+`TestRowHoldsWhatWasSentInsideIt` 1,500 random lines with unmeasured requests in the three orders, no row short;
+the verifier's `TestVR2RowMissesInsideTheSpan` 0 of 1,516 rows short, its `TestVR2WindowMargin` as it found it
+(500 ms: windows 6 and 4 right, 3 wrong in 5 of 600 streams; 250 ms: 9 right, 6 wrong in 19), its target episodes
+0 wrong of 4,000 streams.
+
+Same PC and limits as before (`GOMAXPROCS=2`, `-p 1`, `nice`, another agent beside); fake clocks only. Run on the
+code commit e1f6988; the commit after it flattens three tests of `order3_test.go` for the nesting limit (which
+`tools/analyse.sh` found: its `cleancode` step failed at e1f6988 on those three, nothing else) and holds the
+documents.
+
+| What | Result |
+| :--- | :--- |
+| `go test -p 1 -count=1 ./internal/probe/... ./internal/routerd/ ./cmd/nmbd/ ./tools/speccheck/...` (amd64) | exit 0 |
+| the same with `-race`, `./internal/probe/... ./internal/routerd/` | exit 0 |
+| `go vet ./...` amd64 and mips, `go vet -tags router ./...` amd64 and mips | exit 0, four times |
+| mips: `go test -p 1 -count=1 -tags router -exec qemu-mips-static ./internal/probe/... ./internal/routerd/ ./cmd/nmbd/` | exit 0 |
+| `tools/analyse.sh` | at e1f6988: 11 of 12 steps ok, `cleancode` failed (above). After the test change: `gofmt`, `gocyclo`, `cleancode`, `staticcheck`, `gosec`, `nosec`, `hermeticcheck` ok; the other steps were not run again (`govulncheck` as in 10.1: the source and the router binary in `dist/` only) |
+| `tools/scan.sh tree`, `specfmt -check` | exit 0 |
+| `tools/router/build.sh --no-test` | exit 0, 12 steps ok, `router:seccomp-drift` among them |
+| `go test -fuzz FuzzDetector -fuzztime 40s` | no failure in 87,551 runs |
+| after the test change: `go test`, `-race` and mips of `./internal/probe/outage/` | exit 0 each |
+| guest, real router | not run (no access in this package) |
+
+Size (router build): stripped 5,111,999 B (unchanged; budget 5,570,560), `xz -9e` 1,271,408 B (20 B more than
+round 2; budget 1,376,256), load-writable 204,924 B.
