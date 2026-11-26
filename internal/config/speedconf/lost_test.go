@@ -59,6 +59,10 @@ func TestSumAndTruncation(t *testing.T) {
 	if a.Sum == 0 || a.Sum != b.Sum || a.Lost != nil || len(a.Issues) != 0 {
 		t.Fatalf("the whole file: %d %d %+v %+v", a.Sum, b.Sum, a.Lost, a.Issues)
 	}
+	// the same length, one byte other: another hash
+	if c := Read(confDir(t, strings.Replace(whole, "wired_mb = 500", "wired_mb = 900", 1))); c.Sum == a.Sum || c.Sum == 0 {
+		t.Fatalf("a changed byte keeps the hash %d", c.Sum)
+	}
 	sums := map[uint64]int{a.Sum: len(whole)}
 	for cut := len(whole) - 1; cut > 0; cut-- {
 		s := Read(confDir(t, whole[:cut]))

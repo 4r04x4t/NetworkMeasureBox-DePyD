@@ -464,6 +464,9 @@ func TestOneSchedule(t *testing.T) {
 	f.r.Start()
 	f.r.Start()
 	f.r.Start()
+	if st := f.r.Status(); f.clk.Pending() != 1 || st.Sched.NextIn != time.Minute {
+		t.Fatalf("after three Starts: %d timers, next in %v", f.clk.Pending(), st.Sched.NextIn)
+	}
 	f.pass(time.Minute, time.Minute)
 	f.pass(2*time.Hour, 5*time.Minute)
 	if n := len(f.eng.calls()); n != 3 || f.clk.Pending() != 1 {
