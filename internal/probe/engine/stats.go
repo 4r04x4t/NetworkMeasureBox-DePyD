@@ -99,7 +99,7 @@ func (s *Stats) minuteDone(m minute.Summary) {
 	defer s.mu.Unlock()
 	s.targets[m.Target].Last, s.targets[m.Target].HasLast = m, true
 	if m.Sent > 0 {
-		s.minutes++ // the minutes emitted
+		s.minutes++ // the minutes emitted: one per target and minute (target-minutes)
 	}
 }
 

@@ -72,6 +72,8 @@ func TestGatewayNeverEndsOrHides(t *testing.T) {
 	b.play(rep("A", 20), rep("T", 20), rep("T", 20)) // the gateway goes on answering
 	b.want("O")
 	b.play("A", "T", "A") // sent at 40.0 s
+	b.want("O")           // the row waits for the requests sent before the end (M-02a-fix1)
+	b.idle(echoTimeout)
 	b.want("OC")
 	row := b.events[1].ev.Row
 	if rel(row.StartTS) != 0 || row.DurationMs != 40_000 || row.EndTS != row.StartTS+40_000 || row.DurationSrc != SrcMono ||
@@ -100,6 +102,7 @@ func TestGatewayNeverEndsOrHides(t *testing.T) {
 func TestGatewayAloneIsNothing(t *testing.T) {
 	b := newBed(t, half, thr, Gateway, Public)
 	b.play(rep("T", 60)+"A", rep("A", 61))
+	b.idle(echoTimeout) // an episode is counted when every request sent before its end is known
 	b.want("")
 	if c := b.d.Counts(); c.LineMicro+c.LineMacro != 0 || c.TargetMacro != 1 {
 		t.Fatalf("counts %+v", c)
@@ -292,6 +295,7 @@ func TestFlapping(t *testing.T) {
 	b := newBed(t, half, thr, Public, Public)
 	row := rep(rep("T", 20)+"A", 57)
 	b.play(row, row)
+	b.idle(echoTimeout)
 	b.want("")
 	if c := b.d.Counts(); c.Outages != 0 || c.LineMacro != 57 || c.LineMicro != 0 {
 		t.Fatalf("counts %+v", c)

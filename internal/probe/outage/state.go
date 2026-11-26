@@ -104,10 +104,10 @@ func (s State) Encode() []byte {
 // Entry is the open outage as the state file holds it.
 func (d *Detector) Entry() (Entry, bool) {
 	if !d.open {
-		return Entry{}, false
+		return d.held.entry, d.held.active // an ended outage stays in the file until its row is made
 	}
 	e := Entry{StartTS: d.cur.StartTS, LastTS: max(d.lastWall, d.cur.StartTS), Cause: d.cur.Cause, Clock: d.cur.Clock,
-		LostTimeout: d.cur.LostTimeout, LostUnsendable: d.cur.LostUnsendable, NotMeasured: d.cur.NotMeasured}
+		LostTimeout: d.book.timeouts, LostUnsendable: d.book.refused, NotMeasured: d.cur.NotMeasured}
 	if d.cfg.BootOK && len(d.cfg.RefBoot.Boot) == bootIDLen && d.startBoot >= 0 {
 		e.Boot, e.StartBootMs, e.LastBootMs = d.cfg.RefBoot.Boot, d.startBoot, max(d.lastBoot, d.startBoot)
 	}
@@ -167,6 +167,9 @@ func (d *Detector) Resume(s State) (ev Event, ok bool, extra int) {
 	d.open, d.resumed, d.pending = true, true, true
 	d.cur = e.row()
 	d.cur.Resumed = true
+	// the entry's losses; those of this run are added from the moment it is carried on
+	d.book = booking{timeouts: e.LostTimeout, refused: e.LostUnsendable}
+	d.shadow = shadow{has: true}
 	d.startBoot, d.lastWall, d.lastBoot = e.StartBootMs, e.LastTS, e.LastBootMs
 	d.counts.Outages++
 	return Event{Kind: Resumed, Row: d.cur}, true, len(s.Outages) - 1

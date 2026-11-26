@@ -15,7 +15,10 @@
 // The results come in the order their outcomes are known, not in send order: a timeout is
 // known Timeout after its send, an answer or a refused send at once (brief D2). So a loss sent
 // before the target's latest answered request joins no run, an answer sent before a run began
-// does not end it, and an answer sent inside a run ends all of it.
+// does not end it, and an answer sent inside a run ends all of it. Those rules decide when the
+// line is down and when it is up again. What is counted (the loss episodes and a row's lost
+// probes) is taken in send order instead, from every result once all requests sent before it
+// have their outcome (order.go), so it does not depend on the order in which outcomes come.
 package outage
 
 import (
@@ -85,6 +88,10 @@ type Config struct {
 	// zero Mono: none), as of the result being fed (engine.OldestInFlight). nil: nothing is
 	// ever in flight (results in send order).
 	InFlight func(target int) clock.Mono
+	// Window is the most outcomes of one target that can be known while an older request of a
+	// target is still in flight (echo timeout / interval, and some); 0: DefaultWindow. Past it
+	// the oldest outcome is counted without waiting (order.go).
+	Window int
 }
 
 // Kind is what an event tells.
@@ -108,12 +115,15 @@ type Counts struct {
 	LineMicro, LineMacro     uint64 // an outage is a line macro episode
 	TargetMicro, TargetMacro uint64
 	Gaps                     uint64
+	// Unordered: results that could not be counted in send order: the window was full (the
+	// oldest waiting result was counted early), or the result was sent before one already
+	// counted. 0 with an engine that says what is in flight and a window that fits it.
+	Unordered uint64
 }
 
 // run is a target's current run of consecutive lost results.
 type run struct {
 	n           int
-	unsendable  int64
 	first, last clock.Mono
 	firstWall   int64
 	// safe is the latest loss of the run sent before every request of the target that is still
@@ -126,13 +136,14 @@ type target struct {
 	role     Role
 	deciding bool
 	s        run
-	// ans is the send time of the latest-sent answered request; epAns the answer that ended
-	// the last counted episode.
-	ans, epAns       clock.Mono
-	hasAns, hasEpAns bool
-	lastTx           clock.Mono
-	seen             bool
-	confirmed        bool // lost once since a restart (the resume rule)
+	// ans is the send time of the latest-sent answered request.
+	ans    clock.Mono
+	hasAns bool
+	// q is the target in send order: what is counted (order.go).
+	q         ordered
+	lastTx    clock.Mono
+	seen      bool
+	confirmed bool // lost once since a restart (the resume rule)
 	// pending is the send time of the target's oldest request in flight when its latest result
 	// was fed (Config.InFlight).
 	pending clock.Mono
@@ -157,16 +168,28 @@ type Detector struct {
 	// resumed: carried over a restart; pending: not yet confirmed by a loss of every deciding
 	// target.
 	resumed, pending bool
-	// ep is the line episode: every deciding target is inside a run.
-	epActive        bool
-	epFirst, epLast clock.Mono
-	seen            clock.Mono // the latest send time of a deciding sample
-	counts          Counts
+	// epActive: every deciding target is inside a run, as far as the outcomes are known (the
+	// line state "losing"; the line episodes that are counted are order.go's).
+	epActive bool
+	seen     clock.Mono // the latest send time of a deciding sample
+	counts   Counts
+	// held is an outage that has ended, until its row is handed over (late.go).
+	held held
+	// The results in send order and what is counted from them (order.go).
+	groups []group
+	line   lineEpisode
+	book   booking
+	shadow shadow
+	window int
+	// The line episodes that have ended and wait to be known as an outage's or not (line.go).
+	waiting  [maxWaiting]waiting
+	nWaiting int
 }
 
 // New makes a detector; nil for a configuration it cannot decide with.
 func New(cfg Config) *Detector {
-	if len(cfg.Roles) == 0 || len(cfg.Roles) > MaxTargets || cfg.Threshold <= 0 || cfg.MaxGap <= 0 {
+	if len(cfg.Roles) == 0 || len(cfg.Roles) > MaxTargets || cfg.Threshold <= 0 || cfg.MaxGap <= 0 ||
+		cfg.Window < 0 || cfg.Window > MaxWindow {
 		return nil
 	}
 	d := &Detector{cfg: cfg, t: make([]target, len(cfg.Roles))}
@@ -177,14 +200,30 @@ func New(cfg Config) *Detector {
 	for i, r := range cfg.Roles {
 		d.t[i].role, d.t[i].deciding = r, r == Public || !public
 	}
+	d.makeGroups()
 	return d
 }
 
-// Feed takes one result and reports the transition it made, if any.
+// Feed takes one result and reports the transition it made, if any. The result first takes
+// part in the decision (in the order the outcomes are known), then in what is counted (in send
+// order); an ended outage's row is handed over when nothing of it is in flight any more.
 func (d *Detector) Feed(r result.Result) (Event, bool) {
 	if r.Target < 0 || r.Target >= len(d.t) || r.TxMono.IsZero() {
 		return Event{}, false
 	}
+	ev, changed := d.decide(r)
+	d.order(r)
+	switch {
+	case !changed:
+		return d.release(r.TxMono)
+	case ev.Kind == Opened:
+		ev.Row = d.row()
+	}
+	return ev, changed
+}
+
+// decide is the line's decision on one result.
+func (d *Detector) decide(r result.Result) (Event, bool) {
 	t := &d.t[r.Target]
 	t.pending = d.inFlight(r.Target)
 	ev, stopped := d.gap(t, r)
@@ -258,17 +297,17 @@ func (d *Detector) answered(t *target, r result.Result) (Event, bool) {
 	closed := false
 	if t.deciding {
 		d.sawSample(r.TxMono)
+		d.settleLine(false, r.TxMono)
 		switch {
 		case !d.open:
 		case d.pending:
 			ev, closed = Event{Kind: Closed, Row: d.stopped()}, true
 		case d.resumed || !r.TxMono.Before(d.startMono):
-			ev, closed = Event{Kind: Closed, Row: d.closeAt(r)}, true
+			d.hold(r) // the Closed event is release's, in this Feed when nothing is owed
 		}
 	}
 	if inRun {
 		d.endRun(t)
-		t.epAns, t.hasEpAns = r.TxMono, true
 	}
 	t.settle(r)
 	return ev, closed
@@ -277,16 +316,13 @@ func (d *Detector) answered(t *target, r result.Result) (Event, bool) {
 // lost: a loss extends the target's run, unless it was sent before the target's latest answer.
 func (d *Detector) lost(t *target, r result.Result) (Event, bool) {
 	if t.hasAns && r.TxMono.Before(t.ans) {
-		// known late: an episode that is over already. It is counted once, unless the answer
-		// after it ended a counted episode (then it was that episode's last loss).
-		if !t.hasEpAns || t.epAns != t.ans {
-			d.counts.TargetMicro++
-			t.epAns, t.hasEpAns = t.ans, true
-		}
-		t.settle(r)
+		t.settle(r) // known late: a loss of a run that is over (it is counted in send order)
 		return Event{}, false
 	}
-	t.s.add(r)
+	first := t.s.first
+	if t.s.add(r); t.s.first != first {
+		d.setMark(r.Target, t.s.first) // the run begins, or begins earlier than was known
+	}
 	t.blind = false
 	t.settle(r)
 	if !t.deciding {
@@ -309,9 +345,6 @@ func (s *run) add(r result.Result) {
 		s.last = r.TxMono
 	}
 	s.n++
-	if r.Outcome == result.LostUnsendable {
-		s.unsendable++
-	}
 }
 
 // settle moves the run's proven end after the result r of the target: to the run's last loss
@@ -336,10 +369,9 @@ func (d *Detector) lostWhileOpen(t *target, r result.Result) {
 		return
 	}
 	d.pending = false
-	if r.Outcome == result.LostUnsendable {
-		d.cur.LostUnsendable++
-	} else {
-		d.cur.LostTimeout++
+	if d.resumed && !d.book.active {
+		// carried on from here: the row counts the losses sent from this one on (in send order)
+		d.beginBook(r.TxMono, r.Target, true)
 	}
 	// the last proven loss moves only to a loss with no older request in flight
 	proven := t.pending.IsZero() || r.TxMono.Before(t.pending)
@@ -354,25 +386,14 @@ func (d *Detector) sawSample(tx clock.Mono) {
 	}
 }
 
-// endRun ends the target's run and counts its episode.
+// endRun ends the target's run in the decision; the line is then no longer losing.
 func (d *Detector) endRun(t *target) {
 	if t.s.n == 0 {
 		return
 	}
-	if t.s.last.Sub(t.s.first) >= MacroSpan {
-		d.counts.TargetMacro++
-	} else {
-		d.counts.TargetMicro++
-	}
 	t.s = run{}
-	if !t.deciding || !d.epActive || d.open {
-		return // an open outage carries its episode until it closes
-	}
-	d.epActive = false
-	if d.epLast.Sub(d.epFirst) >= MacroSpan {
-		d.counts.LineMacro++
-	} else {
-		d.counts.LineMicro++
+	if t.deciding && !d.open {
+		d.epActive = false
 	}
 }
 
@@ -391,7 +412,8 @@ func (d *Detector) bootMs(m clock.Mono) int64 {
 	return d.cfg.RefBoot.Ms + m.Sub(d.cfg.RefMono).Milliseconds()
 }
 
-// closeAt ends the open outage at the send time of the answer r.
+// closeAt ends the open outage at the send time of the answer r; the row's loss counts are
+// filled in when it is handed over.
 func (d *Detector) closeAt(r result.Result) Row {
 	row := d.cur
 	row.DurationMs, row.DurationSrc = r.TxMono.Sub(d.startMono).Milliseconds(), SrcMono
@@ -403,6 +425,7 @@ func (d *Detector) closeAt(r result.Result) Row {
 		row.ClockStep = true
 	}
 	d.counts.LineMacro++
+	d.shadow.until(r.TxMono)
 	d.finish()
 	return row
 }
@@ -415,12 +438,14 @@ func (d *Detector) stopped() Row {
 		e, _ := d.Entry()
 		row = e.stoppedRow()
 		row.Resumed = true
+		d.shadow = shadow{} // its line episode of this run, if any, is counted by its own span
 	} else {
-		row = d.cur
+		row = d.row()
 		row.End, row.DurationSrc = EndProbeStopped, SrcMono
 		row.DurationMs = d.lastMono.Sub(d.startMono).Milliseconds()
 		row.EndTS = row.StartTS + row.DurationMs
 		d.counts.LineMacro++
+		d.shadow.until(d.lastMono)
 	}
 	d.finish()
 	return row
@@ -432,7 +457,19 @@ func (d *Detector) finish() {
 }
 
 // Open is the open outage's row so far.
-func (d *Detector) Open() (Row, bool) { return d.cur, d.open }
+func (d *Detector) Open() (Row, bool) {
+	if !d.open {
+		return Row{}, false
+	}
+	return d.row(), true
+}
+
+// row is the open outage's row with the losses counted so far.
+func (d *Detector) row() Row {
+	row := d.cur
+	row.LostTimeout, row.LostUnsendable = d.book.timeouts, d.book.refused
+	return row
+}
 
 // Counts are the counters.
 func (d *Detector) Counts() Counts { return d.counts }

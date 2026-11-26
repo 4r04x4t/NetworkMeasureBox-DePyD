@@ -246,7 +246,8 @@ func TestLastProvenLossOfAnOpenOutage(t *testing.T) {
 	b := newBed(t, half, thr, Public)
 	b.play(rep("U", 40) + "TU") // the timeout of 20.0 s is in flight when the refused send of 20.5 s is known
 	e, open := b.d.Entry()
-	if !open || e.LastTS != at(19_500) || e.LostUnsendable != 41 {
+	// (nor is that refused send counted yet: it waits for the request sent before it)
+	if !open || e.LastTS != at(19_500) || e.LostUnsendable != 40 {
 		t.Fatalf("entry with a request in flight: %+v", e)
 	}
 	// rounds not measured from 21.0 s on: the timeout of 20.0 s is known at 21.5 s and is proven
