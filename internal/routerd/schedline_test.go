@@ -40,31 +40,44 @@ func TestScheduleWaitsForTheLine(t *testing.T) {
 	b := schedLineBed(t, lineNoRoute, eng)
 	done := b.begin()
 	b.run(21 * time.Second) // the outage opens after 15 s; the schedule is due at 20 s
-	var d map[string]any
-	b.eventually("the record shows the hold", func() bool {
-		b.run(TickPeriod)
-		d = b.record().details()
-		return d["speed_sched_last"] == "held"
-	})
-	if d["line"] != "down" || d["speed_sched_last_reason"] != "line_down" || d["speed_sched_skip_line_down"] != 1.0 ||
-		d["speed_sched_skip_line_losing"] != nil || d["speed_sched_runs"] != 0.0 || d["speed_last_status"] != nil || eng.count() != 0 {
-		t.Fatalf("line down: %v, %d engine runs", d, eng.count())
-	}
+	d := b.recordWhen("the record shows the hold", func(d map[string]any) bool { return d["speed_sched_last"] == "held" })
+	wantMembers(t, "line down", d, map[string]any{"line": "down", "speed_sched_last_reason": "line_down", "speed_sched_skip_line_down": 1.0,
+		"speed_sched_skip_line_losing": nil, "speed_sched_runs": 0.0, "speed_last_status": nil})
 	code, rows, _ := runResults(t, b.bed)
-	if code != ExitOK || strings.Count(rows, "\n") != 1 || !containsAll(rows, `"status":"skipped_busy"`, `"reason_code":"line_down"`, `"trigger":"schedule"`) {
-		t.Fatalf("results %d %q", code, rows)
+	if code != ExitOK || strings.Count(rows, "\n") != 1 || eng.count() != 0 ||
+		!containsAll(rows, `"status":"skipped_busy"`, `"reason_code":"line_down"`, `"trigger":"schedule"`) {
+		t.Fatalf("results %d %q, %d engine runs", code, rows, eng.count())
 	}
 	b.line.Store(lineAnswers)
-	b.eventually("the scheduled test ran and the record shows it", func() bool {
-		b.run(TickPeriod)
-		d = b.record().details()
+	d = b.recordWhen("the scheduled test ran and the record shows it", func(d map[string]any) bool {
 		return eng.count() == 1 && d["speed_sched_last"] == "ok"
 	})
-	if d["line"] != "up" || d["speed_sched_runs"] != 1.0 || d["speed_last_status"] != "ok" || d["speed_sched_skip_line_down"] != 1.0 ||
-		d["speed_sched_skip_line_losing"] != nil || d["outage_gaps"] != nil {
-		t.Fatalf("line up again: %v", d)
-	}
+	wantMembers(t, "line up again", d, map[string]any{"line": "up", "speed_sched_runs": 1.0, "speed_last_status": "ok",
+		"speed_sched_skip_line_down": 1.0, "speed_sched_skip_line_losing": nil, "outage_gaps": nil})
 	b.stopOK(done)
+}
+
+// recordWhen moves the clock a tick at a time until the record's details satisfy cond (the
+// schedule's goroutine and the loop's record are not in step with the bed's clock).
+func (b *outageBed) recordWhen(what string, cond func(map[string]any) bool) map[string]any {
+	b.t.Helper()
+	var d map[string]any
+	b.eventually(what, func() bool {
+		b.run(TickPeriod)
+		d = b.record().details()
+		return cond(d)
+	})
+	return d
+}
+
+// wantMembers: each named member of the details has exactly the wanted value (nil: absent).
+func wantMembers(t *testing.T, what string, d, want map[string]any) {
+	t.Helper()
+	for name, v := range want {
+		if d[name] != v {
+			t.Errorf("%s: %s is %v, want %v (details %v)", what, name, d[name], v, d)
+		}
+	}
 }
 
 func containsAll(s string, parts ...string) bool {
