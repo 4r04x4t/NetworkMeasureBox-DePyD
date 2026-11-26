@@ -19,26 +19,25 @@ func windowBed(t *testing.T, interval time.Duration, window int, roles ...Role) 
 	b := newBed(t, interval, thr, roles...)
 	boot, ok := b.clk.Boot()
 	b.d = New(Config{Roles: roles, Threshold: thr, MaxGap: 3 * interval, RefMono: b.clk.Mono(), RefBoot: boot, BootOK: ok,
-		InFlight: b.inFlight, Window: window})
+		InFlight: b.inFlight, InFlightAfter: b.inFlightAfter, Window: window})
 	return b
 }
 
-// R2-1: a request that was not measured, fed before the timeouts around it are known, does
-// not cut the outage (its start lies before it), so it must not cut the row or make a line
-// episode beside the outage: every timeout sent from the row's start to before its end is in
-// the row, wherever the order of a tick puts the start, and the line has the outage's one
-// macro episode (a line episode that ends at the unmeasured request touches the outage).
+// A request that was not measured ends the run where it was sent, whenever the timeouts sent
+// just before it become known (M-02a-fix2; before it, the run began again with those and the
+// outage's start lay before the unmeasured request, R2-1 of fix1). So the outage is the loss
+// after it, in every order of a tick: its row holds every timeout sent in it, and the loss
+// before it is an episode of its own, of the target and of the line.
 func TestNotMeasuredInsideAnOutage(t *testing.T) {
 	for _, c := range []struct {
 		row    string
 		counts Counts
 	}{
-		// 1.0 s after the first loss
-		{"AAAA" + "TT" + "N" + rep("T", 40) + rep("A", 6), Counts{Outages: 1, LineMacro: 1, TargetMicro: 1, TargetMacro: 1}},
-		// 2.0 s after it: the timeouts known before it are a run that it ends
-		{"AAAA" + "TTTT" + "N" + rep("T", 40) + rep("A", 6), Counts{Outages: 1, LineMacro: 1, TargetMicro: 1, TargetMacro: 1}},
-		// in the middle of 30 s of loss: the outage is the part after it
-		{"AAAA" + rep("T", 20) + "N" + rep("T", 40) + rep("A", 6), Counts{Outages: 1, LineMacro: 1, TargetMacro: 2}},
+		// 1.0 s and 2.0 s after the first loss
+		{"AAAA" + "TT" + "N" + rep("T", 40) + rep("A", 6), Counts{Outages: 1, LineMacro: 1, LineMicro: 1, TargetMicro: 1, TargetMacro: 1}},
+		{"AAAA" + "TTTT" + "N" + rep("T", 40) + rep("A", 6), Counts{Outages: 1, LineMacro: 1, LineMicro: 1, TargetMicro: 1, TargetMacro: 1}},
+		// in the middle of 30 s of loss: 9.5 s before it (a macro episode), the outage after it
+		{"AAAA" + rep("T", 20) + "N" + rep("T", 40) + rep("A", 6), Counts{Outages: 1, LineMacro: 2, TargetMacro: 2}},
 	} {
 		for order := range orders {
 			b := newBed(t, half, thr, Public)
@@ -47,7 +46,8 @@ func TestNotMeasuredInsideAnOutage(t *testing.T) {
 			b.want("OC")
 			row := b.events[1].ev.Row
 			sent := int64(strings.Count(c.row[rel(row.StartTS)/500:rel(row.EndTS)/500], "T"))
-			if row.LostTimeout != sent || sent < 40 || row.End != "" {
+			after := int64(strings.Index(c.row, "N")+1) * 500
+			if row.LostTimeout != sent || sent != 40 || rel(row.StartTS) != after || row.End != "" {
 				t.Errorf("%q order %d: row %+v, %d timeouts were sent in it", c.row, order, row, sent)
 			}
 			if got := b.d.Counts(); got != c.counts {
@@ -88,25 +88,84 @@ func TestUnmeasuredTargetBringsNothingOfBefore(t *testing.T) {
 	}
 }
 
-// A line episode that ended with no answer after it and is followed by no outage is counted
-// once a deciding target answers; one that lies before an outage that opens later is counted
-// then, and one that the outage starts in is not.
-func TestLineEpisodeEndedByAnUnmeasuredRequest(t *testing.T) {
-	b := newBed(t, half, thr, Gateway, Public)
-	b.play(rep("A", 9), "AA"+"UUU"+"NNNN") // (the gateway's answers say nothing of the line)
-	if c := b.d.Counts(); c != (Counts{TargetMicro: 1}) {
-		t.Fatalf("while no deciding target has answered since: counts %+v", c)
+// A line episode ends when one of two lost targets stops being measured; the other's run
+// goes on, and an outage may yet open from a start at or before the episode. So it waits:
+// it is counted when that run ends with an answer (the gateway's answers say nothing), and it
+// is the outage's own when the outage opens, also when the outage starts at its only loss.
+func TestLineEpisodeWaitsForTheRunsThatReachIt(t *testing.T) {
+	b := newBed(t, half, thr, Gateway, Public, Public)
+	b.play(rep("A", 12), "AA"+"UUU"+rep("N", 7), "AA"+rep("U", 10))
+	if c := b.d.Counts(); c != (Counts{TargetMicro: 1}) || b.d.nWaiting != 1 {
+		t.Fatalf("while target 2's run goes on: counts %+v, %d waiting", c, b.d.nWaiting)
 	}
-	b.play("A", "A")
-	if c := b.d.Counts(); c != (Counts{TargetMicro: 1, LineMicro: 1}) {
-		t.Fatalf("after the answer: counts %+v", c)
+	// (with target 1 unmeasured the line is target 2 alone: its loss since is a second episode)
+	b.play("A", "N", "A")
+	if c := b.d.Counts(); c != (Counts{TargetMicro: 2, LineMicro: 2}) || b.d.nWaiting != 0 {
+		t.Fatalf("after target 2's answer: counts %+v, %d waiting", c, b.d.nWaiting)
 	}
-	// 1.5 s of loss, unmeasured for 5 s (a hole for the decision), then an outage of its own
-	b = newBed(t, half, thr, Public)
-	b.play("AA" + "UUU" + rep("N", 10) + rep("U", 40) + "A")
+	// the outage opens without target 0 and starts at 1.0 s, the episode's one loss
+	b = newBed(t, half, thr, Public, Public)
+	b.play("AA"+"U"+rep("N", 40)+"A", "AA"+rep("U", 41)+"A")
 	b.want("OC")
-	if c := b.d.Counts(); c != (Counts{Outages: 1, LineMacro: 1, LineMicro: 1, TargetMicro: 1, TargetMacro: 1}) || rel(b.events[1].ev.Row.StartTS) != 7500 {
-		t.Fatalf("an episode before the outage: counts %+v, row %+v", c, b.events[1].ev.Row)
+	if c := b.d.Counts(); c != (Counts{Outages: 1, LineMacro: 1, TargetMicro: 1, TargetMacro: 1}) || rel(b.events[1].ev.Row.StartTS) != 1000 {
+		t.Fatalf("an episode at the outage's start: counts %+v, row %+v", c, b.events[1].ev.Row)
+	}
+}
+
+// R3-1 of the recheck: a line episode that no run of the decision reaches any more is counted
+// then, with no answer needed: 6 s of loss, then unmeasured for good. And Flush counts what
+// still waits.
+func TestLineEpisodeIsCountedWithoutAnAnswer(t *testing.T) {
+	for order := range orders {
+		b := newBed(t, half, thr, Public)
+		b.playIn(order, "AA"+rep("T", 13)+rep("N", 30))
+		b.idle(echoTimeout)
+		if c := b.d.Counts(); c != (Counts{LineMacro: 1, TargetMacro: 1}) || b.d.nWaiting != 0 {
+			t.Errorf("order %d: counts %+v, %d waiting", order, c, b.d.nWaiting)
+		}
+	}
+	b := newBed(t, half, thr, Public, Public)
+	b.play("AA"+"UUU"+rep("N", 7), "AA"+rep("U", 10))
+	if _, row := b.d.Flush(); row || b.d.Counts().LineMicro != 1 || b.d.nWaiting != 0 {
+		t.Fatalf("after Flush: row %v, counts %+v, %d waiting", row, b.d.Counts(), b.d.nWaiting)
+	}
+}
+
+// A waiting line episode is counted when the last run that reaches it ends, answer or not; a
+// run that began after it, and a gateway's run, do not keep it waiting.
+func TestWaitingLineEpisodeAndTheRuns(t *testing.T) {
+	// targets 0 and 1 are lost from 1.0 s; target 0 is unmeasured from 2.5 s (the episode of
+	// 1.0 to 2.0 s ends and waits for target 1's run), target 1 from 4.0 s; target 2 is
+	// unmeasured to 2.5 s and lost from 3.0 s on: its run does not reach the first episode
+	b := newBed(t, half, thr, Public, Public, Public)
+	b.play("AA"+"UUU"+rep("N", 3), "AA"+rep("U", 6), rep("N", 6)+"UU")
+	if c := b.d.Counts(); c.LineMicro != 0 || b.d.nWaiting != 1 {
+		t.Fatalf("while target 1's run goes on: counts %+v, %d waiting", c, b.d.nWaiting)
+	}
+	b.play("N", "N", "U") // target 1's run ends: the first episode is counted, the second waits for target 2's
+	if c := b.d.Counts(); c.LineMicro != 1 || b.d.nWaiting != 1 {
+		t.Fatalf("after target 1's run: counts %+v, %d waiting", c, b.d.nWaiting)
+	}
+	b = newBed(t, half, thr, Gateway, Public)
+	b.play(rep("U", 12), "AA"+"UUU"+rep("N", 7))
+	if c := b.d.Counts(); c.LineMicro != 1 || b.d.nWaiting != 0 {
+		t.Fatalf("with the gateway lost throughout: counts %+v, %d waiting", c, b.d.nWaiting)
+	}
+}
+
+// R3-2 of the recheck: more line episodes can wait than the detector keeps (8); the oldest is
+// then counted, not dropped. Target 1 is lost throughout, target 0 is refused and unmeasured
+// in turns: each unmeasured request ends a line episode that target 1's run still reaches.
+func TestWaitingLineEpisodesAreBounded(t *testing.T) {
+	b := newBed(t, half, thr, Public, Public)
+	b.play("AA"+rep("UN", 10), "AA"+rep("U", 20))
+	b.want("")
+	if c := b.d.Counts(); c.LineMicro+c.LineMacro != 2 || b.d.nWaiting != maxWaiting {
+		t.Fatalf("ten episodes ended: counts %+v, %d waiting, want two counted and %d waiting", c, b.d.nWaiting, maxWaiting)
+	}
+	b.play("AAAA", "AAAA") // the eleventh ends with the answers, which count the eight
+	if c := b.d.Counts(); c.LineMicro+c.LineMacro != 11 || b.d.nWaiting != 0 {
+		t.Fatalf("after the answers: counts %+v, %d waiting, want eleven line episodes", c, b.d.nWaiting)
 	}
 }
 

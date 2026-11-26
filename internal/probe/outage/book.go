@@ -7,9 +7,8 @@ import (
 
 // The row's lost probes, counted in send order (order.go; brief D19, notes N4): of every
 // deciding target the losses sent before the outage's end, from the first loss of the run
-// that made the outage (the decision's run: it began at or before the outage's start, and
-// reaches over a request that was not measured when that was fed before the losses around it
-// were known), up to the target's own first answer inside the outage.
+// that made the outage (the decision's run: it began at or before the outage's start), up to
+// the target's own first answer inside the outage.
 
 // booking is the open or held outage's counts.
 type booking struct {

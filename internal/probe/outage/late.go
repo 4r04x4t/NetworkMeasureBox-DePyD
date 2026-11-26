@@ -62,13 +62,18 @@ func (d *Detector) release(now clock.Mono) (Event, bool) {
 	case now.Sub(d.held.end) <= d.cfg.MaxGap+lineGrace:
 		return Event{}, false
 	}
-	return d.Flush()
+	return d.flushHeld()
 }
 
 // Flush hands over the row of an ended outage that is still held back (the probe stops), with
 // the losses known by then: the results that still wait for an older request are counted
 // first, in their order.
 func (d *Detector) Flush() (Event, bool) {
+	d.flushLine() // no outage opens any more: the line episodes that waited for one are counted
+	return d.flushHeld()
+}
+
+func (d *Detector) flushHeld() (Event, bool) {
 	if !d.held.active {
 		return Event{}, false
 	}

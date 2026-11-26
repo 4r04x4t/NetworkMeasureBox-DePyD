@@ -88,6 +88,11 @@ type Config struct {
 	// zero Mono: none), as of the result being fed (engine.OldestInFlight). nil: nothing is
 	// ever in flight (results in send order).
 	InFlight func(target int) clock.Mono
+	// InFlightAfter gives the send time of a target's earliest request in flight that was
+	// sent after the given time (the zero Mono: none), as of the result being fed
+	// (engine.InFlightAfter). With it a hole in the sends is told from requests that are only
+	// not answered yet (hole.go). nil: a hole is judged only when nothing older is in flight.
+	InFlightAfter func(target int, after clock.Mono) clock.Mono
 	// Window is the most outcomes of one target that can be known while an older request of a
 	// target is still in flight (echo timeout / interval, and some); 0: DefaultWindow. Past it
 	// the oldest outcome is counted without waiting (order.go).
@@ -147,6 +152,9 @@ type target struct {
 	// pending is the send time of the target's oldest request in flight when its latest result
 	// was fed (Config.InFlight).
 	pending clock.Mono
+	// floor: no loss sent before it joins a run: the first request after the latest hole in
+	// the sends, or the latest request that was not measured (hole.go; the zero Mono: none).
+	floor clock.Mono
 	// blind: the target's latest result was not measured, since blindSince. It then proves no
 	// loss; whether an outage may open without it is judge's rule.
 	blind      bool
@@ -226,7 +234,7 @@ func (d *Detector) Feed(r result.Result) (Event, bool) {
 func (d *Detector) decide(r result.Result) (Event, bool) {
 	t := &d.t[r.Target]
 	t.pending = d.inFlight(r.Target)
-	ev, stopped := d.gap(t, r)
+	ev, stopped := d.gap(r.Target, r)
 	if !t.seen || r.TxMono.After(t.lastTx) {
 		t.lastTx, t.seen = r.TxMono, true
 	}
@@ -246,28 +254,12 @@ func (d *Detector) decide(r result.Result) (Event, bool) {
 	return next, changed
 }
 
-// gap: the probe sent nothing to the target for more than MaxGap before r. The send before
-// r is the latest result's only when no older request is still in flight; then the hole is
-// real: the target's run ends, and an open outage ends at its last proven loss, for what the
-// line did in the hole nobody observed (brief M02A-R10).
-func (d *Detector) gap(t *target, r result.Result) (Event, bool) {
-	inFlight := !t.pending.IsZero() && t.pending.Before(r.TxMono)
-	if !t.seen || inFlight || r.TxMono.Sub(t.lastTx) <= d.cfg.MaxGap {
-		return Event{}, false
-	}
-	d.counts.Gaps++
-	d.endRun(t)
-	if !d.open || !t.deciding {
-		return Event{}, false
-	}
-	return Event{Kind: Closed, Row: d.stopped()}, true
-}
-
 // notMeasured: the result proves nothing. It ends the target's run and never opens or closes
 // an outage by what it says; but when every deciding target has been without a measurement
 // for more than MaxGap, an open outage ends at its last proven loss (M02A-R10).
 func (d *Detector) notMeasured(t *target, r result.Result) (Event, bool) {
 	d.endRun(t)
+	t.raiseFloor(r.TxMono) // the run ends where it was sent, whenever the losses before it are known
 	if !t.blind {
 		t.blind, t.blindSince = true, r.TxMono
 	}
@@ -317,6 +309,10 @@ func (d *Detector) answered(t *target, r result.Result) (Event, bool) {
 func (d *Detector) lost(t *target, r result.Result) (Event, bool) {
 	if t.hasAns && r.TxMono.Before(t.ans) {
 		t.settle(r) // known late: a loss of a run that is over (it is counted in send order)
+		return Event{}, false
+	}
+	if t.beforeFloor(r.TxMono) {
+		d.lossBeforeFloor(t, r)
 		return Event{}, false
 	}
 	first := t.s.first
@@ -394,6 +390,7 @@ func (d *Detector) endRun(t *target) {
 	t.s = run{}
 	if t.deciding && !d.open {
 		d.epActive = false
+		d.settleRuns()
 	}
 }
 

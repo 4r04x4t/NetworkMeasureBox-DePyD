@@ -117,7 +117,7 @@ func (dm *daemon) startMeasure(cfg *ProbeConfig) {
 	}
 	ms.eng = eng
 	if dm.outage != nil {
-		dm.outage.inFlight = eng.OldestInFlight // before the engine's goroutine starts
+		dm.outage.flying = eng // before the engine's goroutine starts
 	}
 	ms.rec = newRecorder(dm.dir, dm.rule, cfg.Data, cfg.Targets)
 	dm.startOutage()

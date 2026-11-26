@@ -210,6 +210,21 @@ func (e *Engine) OldestInFlight(target int) clock.Mono {
 	return oldest
 }
 
+// InFlightAfter is the send time of the target's earliest request with no outcome yet that
+// was sent after the given time (the zero Mono: none). As OldestInFlight, only for
+// Deps.Result's own use on the engine's goroutine: with it a reader tells a hole in the sends
+// from requests that are only not answered yet.
+func (e *Engine) InFlightAfter(target int, after clock.Mono) clock.Mono {
+	var next clock.Mono
+	for i := range e.pend.slots {
+		s := &e.pend.slots[i]
+		if s.state == slotPending && s.target == target && s.txMono.After(after) && (next.IsZero() || s.txMono.Before(next)) {
+			next = s.txMono
+		}
+	}
+	return next
+}
+
 func (e *Engine) famOf(f echo.Family) *family {
 	if f == echo.V6 {
 		return &e.fams[1]

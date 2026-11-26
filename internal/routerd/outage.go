@@ -91,10 +91,11 @@ type outageWatch struct {
 	// starts the counts again; only the passing of dayEnd does.
 	base          outage.Counts
 	begin, dayEnd clock.Mono
-	// inFlight is engine.OldestInFlight once the engine is made (the engine's goroutine only).
-	inFlight func(target int) clock.Mono
-	store    string // outageUSB or outageMemory
-	failed   uint64 // writes that failed or found no room
+	// flying is the engine once it is made: what the detector asks about the requests in
+	// flight (the engine's goroutine only).
+	flying inFlight
+	store  string // outageUSB or outageMemory
+	failed uint64 // writes that failed or found no room
 	// unwritten counts the rows that ended while no stick was mounted: they are in memory only.
 	unwritten uint64
 }
@@ -113,7 +114,8 @@ func (dm *daemon) newOutage(cfg *ProbeConfig) *outageWatch {
 		nextID: 1, begin: dm.clock.Mono(), store: outageMemory}
 	ow.dayEnd = ow.begin.Add(untilMidnight(dm.clock.Wall().UnixMilli()))
 	ow.det = outage.New(outage.Config{Roles: oc.Roles, Threshold: oc.Threshold, MaxGap: outageGapTick * cfg.Interval,
-		RefMono: ow.begin, RefBoot: boot, BootOK: bootOK, InFlight: ow.oldestInFlight, Window: outageWindow(cfg.Interval)})
+		RefMono: ow.begin, RefBoot: boot, BootOK: bootOK, InFlight: ow.oldestInFlight, InFlightAfter: ow.nextInFlight,
+		Window: outageWindow(cfg.Interval)})
 	if ow.det == nil || len(oc.Roles) != len(cfg.Targets) {
 		return nil
 	}
@@ -135,12 +137,26 @@ func untilMidnight(wallMs int64) time.Duration {
 	return time.Duration(dayMs-(wallMs%dayMs+dayMs)%dayMs) * time.Millisecond
 }
 
-// oldestInFlight is the detector's question to the engine, asked while a result is fed.
+// inFlight is what the detector asks the engine while a result is fed (engine.Engine).
+type inFlight interface {
+	OldestInFlight(target int) clock.Mono
+	InFlightAfter(target int, after clock.Mono) clock.Mono
+}
+
+// oldestInFlight is outage.Config.InFlight.
 func (ow *outageWatch) oldestInFlight(target int) clock.Mono {
-	if ow.inFlight == nil {
+	if ow.flying == nil {
 		return clock.Mono{}
 	}
-	return ow.inFlight(target)
+	return ow.flying.OldestInFlight(target)
+}
+
+// nextInFlight is outage.Config.InFlightAfter.
+func (ow *outageWatch) nextInFlight(target int, after clock.Mono) clock.Mono {
+	if ow.flying == nil {
+		return clock.Mono{}
+	}
+	return ow.flying.InFlightAfter(target, after)
 }
 
 // feed is the engine's Result: it never blocks on anything but the short lock.

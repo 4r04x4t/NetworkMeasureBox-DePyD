@@ -219,20 +219,24 @@ func TestOrderRulesPlants(t *testing.T) {
 	}
 }
 
-// M02A-R10 with the engine's word on requests in flight: a result that comes while an older
-// request of the target is in flight shows no gap, however far its send time lies from the
-// latest known one (an interval shorter than a third of the timeout); with none in flight the
-// same distance is a gap.
-func TestGapNeedsNothingInFlight(t *testing.T) {
-	for _, inFlight := range []bool{true, false} {
+// M02A-R10 with the engine's word on requests in flight: a hole is more than the gap bound
+// between two requests, not between two results. Requests in flight that bridge the distance
+// between the latest result and the one that comes are no hole (an interval shorter than a
+// third of the timeout); the same distance with nothing in flight is one, and so is a hole
+// that lies behind a request in flight (package M-02a-fix2).
+func TestGapIsBetweenSends(t *testing.T) {
+	for _, c := range []struct {
+		inFlight []int64 // ms
+		gaps     uint64
+	}{{[]int64{500, 1000}, 0}, {nil, 1}, {[]int64{200}, 1}, {[]int64{1200}, 1}} {
 		b := newBed(t, 200*time.Millisecond, time.Second, Public)
 		b.feedAt([]sentAt{{0, result.LostTimeout}}...)
-		if inFlight {
-			b.queue = []queued{{r: result.Result{TxMono: b.origin.Add(200 * time.Millisecond)}}}
+		for _, ms := range c.inFlight {
+			b.queue = append(b.queue, queued{r: result.Result{TxMono: b.origin.Add(time.Duration(ms) * time.Millisecond)}})
 		}
 		b.feedAt([]sentAt{{1400, result.LostUnsendable}}...)
-		if gaps := b.d.Counts().Gaps; (gaps == 0) != inFlight {
-			t.Fatalf("in flight %v: %d gaps", inFlight, gaps)
+		if gaps := b.d.Counts().Gaps; gaps != c.gaps {
+			t.Fatalf("in flight %v: %d gaps, want %d", c.inFlight, gaps, c.gaps)
 		}
 	}
 }
@@ -252,11 +256,12 @@ func TestLastProvenLossOfAnOpenOutage(t *testing.T) {
 	}
 	// rounds not measured from 21.0 s on: the timeout of 20.0 s is known at 21.5 s and is proven
 	// (nothing older in flight); the refused send of 20.5 s, known before it, stays out of the
-	// proof. The stretch without a measurement counts from 21.5 s and is over the bound at 23.5 s
+	// proof. The target is unmeasured from 21.0 s (the timeout sent before that changes nothing
+	// of it, M-02a-fix2): the stretch without a measurement is over the bound at 23.0 s
 	b.play("NNNNNN")
 	b.want("OC")
 	wantRow(t, "stopped", b.events[1].ev.Row, Row{StartTS: at(0), EndTS: at(20_000), DurationMs: 20_000, DurationSrc: SrcMono,
-		Cause: CauseAllLost, LostUnsendable: 41, LostTimeout: 1, NotMeasured: 6, End: EndProbeStopped})
+		Cause: CauseAllLost, LostUnsendable: 41, LostTimeout: 1, NotMeasured: 5, End: EndProbeStopped})
 	if b.d.Counts().Gaps != 1 {
 		t.Fatalf("the stop is not counted: %+v", b.d.Counts())
 	}
