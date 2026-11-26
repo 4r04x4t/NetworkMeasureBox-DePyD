@@ -379,3 +379,851 @@ Waiting: the rest of M, N, R, S, U, P.
 - 2026-11-21: RT-1043b2a second micro-round done (pkg/RT-1043b2a at dc9216f; 3c911f1 fix): `ipktool memsize -ipk` accepts only archives that are byte for byte what `ipktool build` writes (canonical re-serialisation with the writer's own tarOf, after named refusals for header format, PAX, types, names, modes, repeated paths; one gzip stream), for the package and its data archive. All 47 hostile packages of the checker exit 1; the router build's real package exits 0. 40 refused cases in the tests; ipktool tests amd64 -race and qemu-mips ok; analysers ok; build.sh --no-test exit 0 (11 steps, recipe self-test 123 PASS). Cost accepted by the orchestrator: only packages from this writer pass; a change of the writer means rebuilding packages. Final short recheck started.
 - 2026-11-21: RT-1043b2a final recheck of dc9216f: PASS, n1 and n1b closed, no open finding. All 47 hostile packages and 13 spliced into a real writer-made package exit 1; variants still accepted (gzip header fields, an extra writer-format file, extra outer members) install the good nmbd under the image's opkg; real packages pass, the 595a17f package is refused; writer output byte-identical before and after the refactor. RT-1043b2a is ACCEPTED for merge (after the running int/2 gate; the INT-2 worktree is not touched while the gate runs). To do at merge: CHANGELOG and DEVELOPMENT.md texts from its notes section 6; rebuild and re-sign the nmbd package for the next image. Queued for the analyst: random source and the 32 MiB drbg for later router packages (identity, M-06, M-07, C-05, anything with TLS or signatures).
 - 2026-11-21: C-04b-1 fourth narrow round started (owner: fix the failures; held items get narrow rounds): B1, B2, B3 and the majors of the third check, differential harness against f8d9099, the FuzzScrub idempotence check brought back on its branch. Its result goes to an independent check; a further FAIL goes to the owner with the redesign question.
+- 2026-11-21: OWNER: "just implement to router with ultracode". Orchestrator's reading: finish the remaining work up to a flashable NMB image with workflows; the flash itself (RT-1043f, no way back after the TFTP probe) stays behind the gates recorded on 2026-11-20 (every image package accepted, b3 guest proof, flashcheck of the final files, staged flash, the owner's explicit go on the day with the final image's facts in front of them). Started: workflow rt1043b3-guest-proof (run wf_89588c12-48b) on pkg/RT-1043b3 (worktree ~/nmb-work/wt/RT-1043b3, from pkg/RT-1043b2a dc9216f): implementer, independent check, up to three fix rounds. Still running outside it: the u2 check, the u3 implementer, the C-04b-1 fourth round, the int/2 gate. After they land: merges into int/2, one gate, the final image build from the merged tree (nmbd package rebuilt and signed by the owner's key), flashcheck, then the go question.
+- 2026-11-21: orchestrator's gate on int/2 at ec210f2: exit 1, 136 steps ok, 2 failed entries, both one cause: test:N-box TestStatusPathWithTwoRealUsers (internal/routerd, box mode) "the run root stays in use" after 60 s (and its script:test.sh row). Rerun alone 3 times: pass in 0.15 s; whole internal/routerd in box mode 3 times at load 11: pass. Reading: a rare flake under load in the test bed's run-root release (bound 60 s), not reproduced; queued as a small package (find the holder of the run root; the bound or the clean-up). Main did not move. RT-1043b2a merged into int/2 (52f386f, no conflict); new gate on 52f386f started (log scratchpad gate-int2-52f386f.log). Main moves on its exit 0.
+- 2026-11-21: RT-1043u2 independent check of f50be19 (with the u1 re-check of U-R17): PASS, no blocker, 10 minors (m1 secrets in child environments when exported or under sh -a; m2 NUL dropped instead of refused; m3 TERM after the commit exits 1 silently with the new credentials stored; m4 the hook and 91 disagree on hand-edited states; m5 the follow logic thinly proven, 6 plants pass; m6 off/clear refuse on an invalid device value; m7 a late second radio keeps the stock AP; m8 render_rules blind to !=, >=, named sets, port-less accept; m9 the full run of 91 disables wpad unconditionally; m10 status and the hook read uncommitted /tmp/.uci). The wpad ruling holds over 14 kept-settings states; the three deviations are judged safe and are accepted; kill walks at 49 points keep flash whole and the cable side untouched; no lock-out found. Hotplug self-test 254 PASS. Micro-round sent to the u2 implementer; then a recheck of only those points; then u1 and u2 merge together.
+- 2026-11-21: C-04b-1 fourth narrow round done (pkg/C-04b-1 at 991541a; main merged in; quarantine removed on the branch, FuzzScrub asserts idempotence again): B1 (pairs rule vs userinfo rule), B2 (open block wins every merge), B3 (endLine context, blockBefore, written-form hold) closed; hold bound maxHolds 4 (240 KB case 9 s -> 3.0 ms, base 24.5 ms); long lines carry `until`, skipLine; backslash before a line feed no longer escapes it; e-mail beside `://` (new FuzzScrub finding, also a base fault). Differential vs f8d9099 (implementer's harness, not committed): 2 x 410,000 + 18,000 inputs: weaker 0, not idempotent 0, Writer != Scrub 0. Tests, -race, qemu-mips, 6 fuzz targets 60 s and FuzzScrub 300 s pass; analysers and scan:tree ok. ORCHESTRATOR DECISIONS on its two questions: (1) a line feed after a backslash in a quoted value is written where base masks it (8 of 820,000, nothing else clear): accepted as a declared class, the price of idempotence; (2) where base loses an END line split by a cut on a line over 64 KiB and withholds the rest of the stream, this code finds the END and writes the following lines: base fault, not counted as weaker; both to be named in notes 11.6. Open: TestRepeatedPatternsLinear (wall-clock ratio) failed 3 of 45 runs under load: a gate risk to judge. Fourth independent check started (own harness, scratch c04b1-verify4).
+
+### 2026-11-22 C-04b-1 fourth check: FAIL (no blocker)
+- Blockers B1-B3 are closed, as seen by the checker running them. The cost claim holds.
+- Majors:
+  - M1: not idempotent on a line over 64 KiB (10 of about 9,800 long inputs).
+  - M2: quadratic cost on one line of one-line key blocks (skipLine and blockBefore). At 1 MB it takes 3.5 s; base takes 0.11 s.
+- Minors:
+  - m1: base withholds the stream after losing a block in a header value. Accepted as the same class as exception 2.
+  - m2: plants q2 and q12 pass the whole suite.
+  - m3: TestRepeatedPatternsLinear: the fault is in the test.
+- Evidence: scratchpad c04b1-verify4.
+- Round 5 sent to the implementer (narrow: M1, M2, m2, m3). A fifth independent check follows.
+
+### 2026-11-22 int/2 gate on 52f386f: exit 1, main not moved
+- FuzzScrub (main's redact) found `://0(at)0.AA` (written here with "(at)" for the tree scan): an e-mail address is left in the output. scan:tree is red because of the corpus file this wrote. The file was moved to scratchpad int2-fuzzfind.
+- Selftests clean, offlinevar and callerknobs are red on `test.sh N B` rc 1. These three are probably the same cause (the corpus file in the repo copy) or the N-box flake; this was not proven.
+- Action: the input was handed to C-04b-1 round 5. The gate reruns after C-04b-1 merges.
+
+### 2026-11-22 C-04b-1 round 5 done: 8613134
+- M1 fixed, both seed-29 cases fixed, and M2 is linear (1 MiB: 2.1 s before, 45-50 ms now).
+- q2 and q12 tests were added (q12 turned out to be reachable). m3 timing test rewritten: best of 3, limit 32.
+- `://0(at)0.AA` is masked on this branch; added as a FuzzScrub seed.
+- Open: one non-idempotent class, an open-quote header just before a 64 KiB cut (the remainder of limit 1 in 11.7). This round has no differential run.
+- Fifth independent check started.
+
+### 2026-11-22 RT-1043b3 guest proof: PASS (workflow wf_89588c12-48b), merged into int/2
+- Head 0ca42d3. The independent check PASSed on its first round; minors only.
+- Every section 9 step passed in the malta guest, the hour run included: RSS +172 kB, the same PID throughout. data=9437184.
+- system:fw fails by design: there is no fw4 include yet (known since c2).
+- Open for the owner or RT-1043f:
+  - a full /tmp on OpenWrt is half the RAM; the guest panicked, so a guard is needed;
+  - crashloop logs about 37 lines per start against a bound of 40.
+- Mine: the probe row in brief RT-1043 gets id P-1 (to do with the doc alignment).
+- Minors to queue: a void-run check on RCU stalls; LOG_LEN derived from MaxLineBytes; ssh plants for all states.
+
+### 2026-11-22 C-04b-1 fifth check: FAIL (no blocker)
+- Majors:
+  - M-A: weaker than f8d9099 when a short secret name follows a marker already in the input.
+  - M-B: not idempotent on a long line from an e-mail address followed by a pair.
+- Minors: the quote-parity limit is wider than declared; the insideMarker guard is untested; the cost is linear but up to 4x base.
+- Ruling: 11.6 covers only a name that is secret by the marker's own letters, so M-A must match base.
+- Round 6 sent to the same implementer.
+- Note for the owner: five checks failed in a row. Each round's faults are narrower, but the pattern stands, so the redesign question is still open.
+
+### 2026-11-22 C-04b-1 round 6 done: 006d61d
+- M-B fixed (aftercut clipping, outBroken). The insideMarker guard was removed as unreachable.
+- M-A: the implementer showed f8d9099 masks sig/key/auth/pass only by the marker's letters (`{"word auth":"v"}` is clear on base). Ruling: covered by 11.6; the wording is tightened and a test is added for names secret by their own text.
+- The quote-parity limit is described exactly in 11.9, not fixed.
+- Differential run, 100k inputs: 16 weaker (all M-A class), 7 not idempotent (all quote parity), 0 Writer differences.
+- Sixth independent check started.
+
+### 2026-11-22 C-04b-1 sixth check: no blocker, no major; 3 minors
+- Every weaker or non-idempotent case falls in a declared class: 11.6 marker letters (confirmed by swap test) and the 11.9 quote parity (42 cases, all on long lines).
+- Minors:
+  - m1: outBroken is untested.
+  - m2: two parts of `clipped` are untested.
+  - m3: the cost is up to 6x f8d9099, not 4x.
+- Micro-round 7 sent to the implementer; then a narrow recheck of these minors only.
+
+### 2026-11-22 RT-1043u2 micro-round done (f24ece8); C-04b-1 micro-round 7 done (c24305f)
+- u2:
+  - m1-m10 fixed with a new shared rule file, usr/libexec/nmb-wifi-state.
+  - wifi-selftest exit 0 (123 PASS); hotplug-selftest exit 0 (287 PASS).
+  - Open: the recipe allow and mode lists must name nmb-wifi-state 0644 and nmb-wifi 0755 (my part, at merge).
+  - Narrow independent recheck started.
+- C-04b-1:
+  - All 5 plants are now caught. The marker guard was restored (removing it in round 6 was wrong).
+  - Narrow recheck by the sixth checker started.
+
+### 2026-11-22 C-04b-1 accepted (0fb5411), merged into int/2 (ade8157)
+- The recheck closed m2, m3 and the guard. The last open item, plant P11, is now caught by a test; I confirmed this myself by applying the plant.
+- Declared, accepted classes:
+  - exception 1;
+  - exception 2 and the m1 class;
+  - 11.6, short names after a marker;
+  - 11.9, quote parity on lines over 64 KiB, never weaker than f8d9099;
+  - cost linear, up to 6x f8d9099.
+- int/2 gate on ade8157 started (scratchpad gate-int2-ade8157.log).
+
+### 2026-11-22 RT-1043u2 recheck of f24ece8: m1-m10 fixed in code, 5 minors open
+- F1: render_rules misses mixed or negated protocol sets.
+- F2: the environment scrub has no uppercase case.
+- F3: INT and HUP untested; the after-commit message depends on /tmp/.uci.
+- F4: disabled='true' not treated as off.
+- F5: the iface type check and a missing rule file are untested.
+- Micro-round 2 sent to the u2 implementer.
+
+### 2026-11-22 int/2 gate on ade8157: exit 1, main not moved
+- FuzzScrub and the scan are green now (C-04b-1).
+- Red:
+  - analyse shellcheck and scriptrules on b3's scripts (guest-steps.sh, qemu-daemon.sh, qemu-selftest.sh SC2016): a b3 lint round was started;
+  - test:N and test:N-box, TestStatusPathWithTwoRealUsers, "the run root stays in use" after 60 s; it now fails 2 of 2: package FIX-statususers started (root cause first);
+  - selftest:clean, likely a follow-on.
+
+### 2026-11-22 FIX-statususers: product fault found, fixed at a7aa9ea, independent check started
+- Cause: statefile inFolder's locked goroutine kept the run folder as its working folder. On the Go main thread the runtime parks the thread instead of ending it, so the run root stays busy. This affects nmbd and `nmbd --status` on the router too, until the process exits.
+- Fix: open "." with O_PATH, then fchdir back after fn. Before the fix the test failed 4 of 12 runs; after it, 15 of 15 passed.
+- To do at accept: a fault register entry and a vector; router:seccomp-drift with openat.
+
+### 2026-11-22 FIX-statususers accepted (8d6960a), merged into int/2 (bb8fcb8)
+- The recheck PASSed: the unsearchable-cwd major is closed, and all 7 plants are caught by tests.
+- Owed:
+  - a fault register entry and a vector; no native fault register file was found, so an analyst is to say where it belongs;
+  - router:seccomp-drift on the device or guest.
+- The next int/2 gate waits for the b3 lint fix (3f9ba26), whose guest run is in progress.
+
+### 2026-11-22 b3 lint fix 3f9ba26 merged into int/2 (e9097d6); gate started
+- Guest run 5 (`--daemon-steps`): every step ok except the known fw step; no RCU stalls.
+- shellcheck and scriptrules ok on int/2.
+- No separate verifier for this lint fix: the full guest run is the evidence (orchestrator's call).
+- Gate log: scratchpad gate-int2-e9097d6.log.
+
+### 2026-11-22 Owner decisions (AskUserQuestion)
+1. Full /tmp: guard it. nmbd caps its own writes under /tmp/nmb.
+2. Crash loop: fewer lines. One short line per crash; the full trace, if kept, goes to one small bounded file in RAM.
+   - Package RT-1043b4 covers 1 and 2; implementer started on int/2 e9097d6.
+3. History commit 6fe0210: rewrite before the first push. To do at a quiet point (no gate or agent writing), with a full bundle backup first. All branches and worktrees then rebase.
+
+### 2026-11-22 RT-1043u2 narrow recheck: PASS (fc1c098)
+- F1 to F5 are fixed and all plants are caught; hotplug-selftest exit 0 (293 PASS).
+- u1 and u2 merge into int/2 after the running gate on e9097d6 ends. The recipe allow and mode lists for nmb-wifi-state (0644) and nmb-wifi (0755) get their own change.
+
+### 2026-11-22 int/2 gate on e9097d6: exit 1 on two analyser hits only
+- The hits are staticcheck ST1008 and hermeticcheck bareskip, both in FIX-statususers' folder_test.go; selftest:clean failed only on that hermeticcheck case. Sent back to the implementer.
+- The test runs (N, N-box, fuzz, scan) are green; the status-users fix holds in the gate.
+- u1 and u2 merged into int/2 (99b53fc).
+- The allow and mode list entries for nmb-wifi-state 0644 and nmb-wifi 0755 were handed to u3, which owns those lists.
+
+### 2026-11-22 History rewrite prepared (not run)
+- origin main is at 4079339 (2026-11-12) and does not contain 6fe0210: nothing with the path was ever pushed.
+- The real path is only in WORK_STATUS.md, from 6fe0210 to 4966bbf^. 7a1eeb7 has placeholders only (%USERNAME%, Public).
+- Plan, at a quiet point:
+  1. Back up: git bundle --all.
+  2. Rewrite with a text replacement of that one path, over all refs.
+  3. Re-point the worktrees.
+  4. Run privscan history: it must show 0 hits.
+  - git filter-repo is not installed; use filter-branch or a filter-repo download.
+- The fault register is KNOWN_PYTHON_FAULTS.md (shared by Python, Go and C). The FIX-statususers entry and vector were handed to its implementer.
+
+### 2026-11-22 FIX-statususers lint and register done (06a579f), merged into int/2 (946dece); gate started
+- Register entry KF-0499: Go status open until the gate passes, C not started.
+- Python field: "fixed; not applicable". The field allows no "n/a", so I accept this.
+- No spec vector: the fault is not expressible as input and output; the Go tests are the proof.
+- staticcheck and hermeticcheck ok on int/2. Gate log: scratchpad gate-int2-946dece.log.
+
+### 2026-11-22 RT-1043b4 implemented (d1a9ae9); independent check started
+- /tmp guard: own tmpfs on /tmp/nmb (64k, 32 inodes) from the init script; fsize 16 KiB. Full folder means degraded/run_write_failed, no crash.
+- Crash: fd 2 goes to crash.txt, and the next start writes one masked crash_trace line plus lastcrash.txt. The seccomp filter allows dup3 only to fd 2.
+- Guest run 2: only fw failed (known). Crash loop: about 37 log lines per crash before, 2 now.
+- Limit: a crash in the Go runtime's start-up, before main, still logs about 39 lines. It can't occur with the 9 MiB data limit; the system:crashloop-early step measures it.
+- For RT-1043f: the mount at boot, fsize and the crash file, on the device.
+
+### 2026-11-22 RT-1043u3 implemented (9ace7c9, merged with int/2 99b53fc); independent check started
+- What it adds: the mob0 rename hook (no uci or reload); the nmb-guard boot guard (S11, five ssh-access repairs); staged-root.want with modes for u2's files.
+- Runs: guard-selftest exit 0 (70 PASS); imagebuilder-selftest exit 0 (125); wifi-selftest exit 0. One whole hotplug-selftest with exit 0 has not been run yet.
+- int/2 itself fails imagebuilder-selftest case wifi-sta at 99b53fc; the fix (cdf589b) arrives with u3. The running gate on 946dece may be red there.
+
+### 2026-11-22 RT-1043b4 check: FAIL (0 blockers, 1 major, 5 minors); round 2 sent
+- The daemon code held up under every attack: dup3 seccomp, fd 2, masking, symlinks, SIGXFSZ.
+- Major: the init script's "mount only after the check" order is untested for an existing root.
+- Minors:
+  - a false crash_trace text when the copy fails;
+  - a stale temp file after a crash during the copy;
+  - stacked mounts untested;
+  - d.Stderr re-pointing untested;
+  - the guest tmp-full dd runs before the mount check.
+- Guest run 3 (the checker's): only fw failed.
+
+### 2026-11-22 RT-1043u3 check: FAIL (1 blocker, 5 majors, 9 minors); round 2 sent
+- B1: with zone lan REJECT, the guard reports "repaired" but fw4 still rejects ssh on br-lan. The zone approach can't prove access (M1: br-lan in a REJECT zone that comes first; lan disabled).
+- My decision, to tell the owner: the guard keeps its own fw4 include in chain input, chain-pre, holding `iifname br-lan tcp dport 22 accept`, on the LAN bridge only. Proven by the fw4 render, not by config text. It may also close system:fw.
+- Majors:
+  - M2: a disabled or bogus lanfix passes the check;
+  - M3: no test catches a guard that damages what it must not touch (one plant opened WAN ssh);
+  - M4: the boot text test exempts too much;
+  - M5: scriptrules red, including three int/2 files.
+- 9 minors (ro overlay, links, dropbear sections, and others) are in round 2 too.
+- u3 round 2 in progress (interim report):
+  - the guard's fw4 include `firewall.nmb_lanssh` (chain-prepend, input; br-lan tcp 22) is in place, and the zone repair is dropped;
+  - M2-M5 and the minors are fixed in the worktree;
+  - tests and the full hotplug run are still to do.
+- system:fw is NOT closed by it: it wants the nmbd package's own fw4 include (NMB ports dropped on WAN). Queued as a package before the final image (RT-1043b5).
+
+### 2026-11-22 int/2 gate on 946dece: exit 1, all on u2-origin test files
+- Red:
+  - router:recipe wifi-sta (fix cdf589b is in u3);
+  - scriptrules on uplink-selftest, wifi-fakes and wifi-hook;
+  - cleancode file length on wifi-cases (1025) and uplink-cases (524);
+  - privscan MAC-like literals in wifi-cases;
+  - selftest:clean, which follows from these.
+- Green: the Go side (tests, N and N-box, fuzz, staticcheck, hermeticcheck). FIX-statususers holds in the gate; KF-0499's Go status can go to fixed when main moves.
+- All of it was added to u3 round 2, since u3 is editing these files already. Lesson: the u2 rounds ran no analyse/scan, so future router script packages must run analyse.sh and scan.sh tree before reporting.
+
+### 2026-11-22 RT-1043b4 round 2 done (b10e312); narrow recheck started
+- Major fixed: user:init now fails on a mount for an existing root that should have been refused; the plant is a permanent self-test case.
+- Minors fixed:
+  - the crash_trace text matches the outcome;
+  - Sweep runs before the copy;
+  - stacked-mount fixtures added;
+  - a test for the kept stderr;
+  - the guest tmpfull stops without our tmpfs, and the /tmp room is asserted.
+- Guest run 3 was void (guest clock skew under load 5.8); run 4 failed only fw.
+- Note: guest runs under heavy host load can skew the clock; keep runs to one at a time and lower the load first.
+
+### 2026-11-22 RT-1043b4 accepted (b0bb52d), merged into int/2 (8c3c565)
+- The recheck closed the major and 5 minors. I reviewed the last minor's fix myself: the guest fill only runs on the run root's own tmpfs with size=64k, and MemAvailable is recorded.
+- Also fixed: the qemu-selftest double count, a subshell exit-code bug.
+- RT-1043b5 (the nmbd package's fw4 include, so system:fw passes) started on int/2 8c3c565.
+
+### 2026-11-22 RT-1043u3 round 2 done (18fdff2); recheck started
+- The guard keeps its own fw4 include nmb_lanssh. The nft netns load shows TCP 22 open on br-lan and closed on eth0.2, wlan0 and mob0 in 5 configs, the REJECT and disabled ones among them.
+- M2-M5 and the minors are fixed. The u2 test-file splits and the privscan literals (the int/2 gate addendum) are done.
+- Runs: hotplug-selftest exit 0 (432 PASS); imagebuilder-selftest exit 0; analyse cleancode/scriptrules/shellcheck ok; scan tree ok.
+- Open: a second tethering phone is not renamed; a rebuilt lanfix has no metric 900; proposals for analyse.sh to shellcheck the image scripts.
+
+### 2026-11-22 RT-1043u3 recheck of 18fdff2: FAIL (1 major, 2 minors); round 3 sent
+- B1 is fixed. The include keeps LAN ssh in all zone configs and adds nothing on WAN, wwan or mob.
+- MAJOR, caused by my own round-2 instruction "plus the lanfix device": lanfix.device=eth0.2 plus a failed repair opens WAN 22 to every source. Corrected: the include names the LAN bridge only.
+- Minors: an earlier owner chain-prepend include wins, and the guard's repair moves its section last (fix: keep it first and check the order); the boot text misses 8 forms.
+
+### 2026-11-22 RT-1043b5 implemented (273a8cf); independent check started
+- The nmbd fw4 include nmbd_ports: a chain-prepend drop of tcp/udp 80, 5201, 8080 and 8443 on every device except br-lan. Installed by uci-defaults 95, removed in prerm.
+- **system:fw passed in the guest for the first time.**
+- nmbd-fw-selftest exit 0 (31 PASS); build.sh --rootfs exit 0, all 20 steps; qemu-selftest exit 0.
+- The guest's only failure was system:crashloop MemAvailable (read too early?). It is b4's step; the checker is asked to judge it.
+- analyse and scan red only on u2 files; the fix is in u3 round 2.
+- d97aeb7 is a cherry-pick of u3's cdf589b.
+
+### 2026-11-22 OWNER: "just test real TP link router". DEVICE TEST 3 (RAM-only, the same permissions as test 2)
+- Setup:
+  - nmbd of int/2 8c3c565 (b2a+b3+b4+statususers), linux/mips softfloat, sha256 af4f2da4..., 4,194,495 B, from /tmp/nmbtest;
+  - uhttpd and dnsmasq stopped during the test;
+  - temporary user nmb 372;
+  - the run root mounted by hand as the init script does (tmpfs size=64k,nr_inodes=32,mode=0755,nosuid,nodev,noexec), and RUN/nmbd made as nmb 0750;
+  - limits as procd sets them (core 0, nofile 64, fsize 16384, data 9437184);
+  - started by start-stop-daemon as nmb.
+- Results:
+  - The daemon is up under the real filter: Seccomp 2 with 1 filter, NoNewPrivs 1, uid 372, 6 threads; RssAnon 720 kB at start and 1,008 kB at the end. fd 2 points to RUN/nmbd/crash.txt.
+  - --status: ok, sandbox installed, gomaxprocs 1, mem_limit 5 MiB.
+  - B4 crash: SIGABRT put a 9,868 B trace in crash.txt and the log got nothing. On restart: exactly one crash_trace line (crit, "trace is in lastcrash.txt", err "SIGABRT: abort"); lastcrash.txt 9,868 B; crash.txt emptied; starts 2, unclean 1.
+  - B4 /tmp guard: a root dd into /tmp/nmb stopped at the 64k cap. /tmp's usage stayed at 4,160 kB and MemAvailable dropped by only 48 kB. The running daemon stayed ok. A restart with the folder full gave degraded / run_write_failed and kept running. Its clean stop counted as unknown, because the stop marker could not be written into the full folder (expected).
+  - FIX-statususers: after 20 --status calls and SIGTERM, umount /tmp/nmb rc 0. The run folder is not pinned on the device. The 20 calls exited 1, which the docs give for state degraded; they are not failures.
+- Not run: the init script and procd themselves; the fw4 includes (b5, u3), which would write firewall config to flash; anything over 1 minute of run time.
+- Clean-up:
+  - passwd and group sha256 341cd968... and 3c383835..., equal to before;
+  - /tmp/nmb unmounted and removed, /tmp/nmbtest removed;
+  - dnsmasq and uhttpd running; MemAvailable 8,204 kB.
+
+### 2026-11-22 RT-1043b5 check: FAIL (1 major, 2 minors); round 2 sent
+- The rule is correct: the checker's UDP and all-port harness closes every NMB port on eth0.2, wlan0 and mob0 over v4 and v6, and the guard interaction is fine in both orders.
+- F1 major: no test pins the port list or UDP; a rule narrowed to TCP 8080 passes all checks.
+- F2 minor: IPKG_INSTROOT in prerm untested.
+- F3: fail open when the include is missing, a documented limit.
+- Added to round 2: the system:crashloop mem1 read waits until nmbd and ujail are gone. The checker judges it a runner rule fault, not a memory leak.
+
+### 2026-11-22 RT-1043u3 round 3 done (0ce7f80); narrow recheck started
+- The include names network.lan.device only. If that device is an uplink's, the guard writes nothing and logs a failure. The lanfix-on-wan render keeps WAN 22 closed.
+- nmb_lanssh is kept first (uci reorder) and checked as the first input chain-prepend include.
+- Boot text catches the 8 forms that were missed.
+- The implementer found and fixed a flaw in its own render check: include files were read after the fact.
+- Runs: guard-selftest exit 0 (161 PASS); analyse and scan ok.
+
+### 2026-11-22 RT-1043u3 recheck of 0ce7f80: minors only (no blocker or major); micro-round 4 sent
+- The major is fixed: the include names br-lan only in every case tried, WAN 22 stays closed, and the include stays first against owner reorders.
+- Minors:
+  1. The documented limit must also name owner table- and ruleset-level includes that insert drops into fw4 input.
+  2. lan_dev_ok is name-based: lan on eth0.2 after renaming or deleting wan opens WAN 22 (needs the owner to put lan on the WAN port). It will refuse any device that a non-ACCEPT zone lists.
+  3. Boot text misses 6 forms plus firstboot and jffs2reset.
+
+### 2026-11-22 RT-1043b5 round 2 done (a642501); narrow recheck started
+- The rule file is compared against fw4-ports.want. The netns --ports matrix covers TCP and UDP on every NMB port, v4 and v6, plus cross traffic to br-lan.
+- The guest step checks the exact rule line and its place. prerm with IPKG_INSTROOT is tested.
+- crashloop reads memory only after nmbd and its own ujail are gone (bounded 15 s, best of 3).
+- **Malta guest run 3: exit 0, ALL steps passed (system:fw and system:crashloop included); first fully green guest run.**
+
+### 2026-11-22 OWNER: "use real tplink router". DEVICE TEST 4 (RAM-only)
+- Firewall rules checked on the device's own nft 1.0.2 / kernel 5.10 with `nft -c` (check only, nothing applied; the ruleset md5 is the same before and after):
+  - the b5 rule `iifname != "br-lan" meta l4proto { tcp, udp } th dport { 80, 5201, 8080, 8443 } drop`;
+  - the u3 guard rule `iifname "br-lan" tcp dport 22 accept`;
+  - both inserted into the live inet fw4 input chain: rc 0.
+- Long run: the same nmbd (int/2 8c3c565, af4f2da4...), the same setup as test 3, 984 s.
+  - The same PID throughout, 6 then 7 threads.
+  - --status --json was ok, rc 0, at each of 11 one-minute samples.
+  - RssAnon with a status call every minute: 728 kB, then 1,896 kB at min 9, then 1,416 kB at min 10 (GC returned about 480 kB); VmHWM 5,996 kB.
+  - RssAnon for 5 minutes without status calls: 1,424 to 1,596 kB, flattening (0 growth between min 3 and min 4).
+  - Reading: most of the growth is per-status allocation that the GC collects; the idle growth is small and flattening. A leak is not proven or ruled out by 16 min.
+  - Queued: a measurement package to profile the heap per --status call; a guest run of 1 h with --status every 60 s; and an alarm if RssAnon passes the 5 MiB soft limit.
+  - MemAvailable fell to 2.8 MB at its lowest during the test (the 4.2 MB binary was in tmpfs; in the image it is squashfs page cache).
+- Clean-up:
+  - umount rc 0, /tmp/nmb and /tmp/nmbtest removed;
+  - passwd and group 341cd968... and 3c383835..., equal to before;
+  - dnsmasq and uhttpd running; MemAvailable 8,192 kB.
+
+### 2026-11-22 RT-1043b5 accepted (a642501), merged into int/2 (86d1223)
+- The recheck PASSed: F1 and F2 closed, every plant caught (narrow, narrowsync, nov6, wanonly, noguard). The crashloop wait is sound.
+- Observation, queued as a minor: an `iifname != "br-*"` wildcard plant passes; a br-wan or br-guest cable in the netns matrix would catch it.
+- u3 (0ce7f80+) merges cleanly on top. The int/2 gate waits for u3 micro-round 4.
+
+### 2026-11-22 RT-1043u3 micro-round 4 done (b8e6302); narrow recheck started
+- The docs limit is extended to owner `insert rule ... drop` includes.
+- lan_dev_ok is device-based, using board.json for the WAN and LAN devices, and also gates lanfix.
+- Orchestrator ruling: I accept the deviation that a non-ACCEPT zone listing the LAN bridge itself does not refuse it (refusing it would reopen B1); zone listings count only for the bridge's ports.
+- Boot text catches the remaining forms plus firstboot and jffs2reset.
+- guard-selftest exit 0 (181 PASS); analyse and scan ok.
+
+### 2026-11-22 OWNER: router authorization widened
+- Owner, verbatim: "You can remove / modify something what you needed in real tp link router".
+- AskUserQuestion on the scope: "Also flash the image".
+- Standing permission on the TP-Link: settings, files and firewall changes as tests need, and flashing the final NMB image without a further ask.
+- Conditions I keep:
+  - all image packages accepted;
+  - the int/2 gate green and main moved;
+  - the flashcheck passed;
+  - backups first: sysupgrade -b, plus every mtd partition read out (art, the calibration, above all) and stored off the router with sha256;
+  - a written and as-far-as-possible tried way back to stock OpenWrt;
+  - every change logged here with its way back;
+  - the owner told before and after.
+
+### 2026-11-22 TP-Link backups taken (read-only on the router)
+- Folder: ~/nmb-work/tplink-backup-20261122/ (mode 0700, files 0600, outside every repository; NEVER commit or push: it holds shadow, the host keys and uhttpd.key).
+- mtd0 u-boot: 131,072 B, sha256 e5431a9c...
+- mtd1 firmware (kernel, rootfs and rootfs_data): 8,192,000 B, sha256 b33bd9c1...
+- mtd5 art (radio calibration): 65,536 B, sha256 d015f748...
+- Each sha256 equals the router's own sha256 of /dev/mtdXro.
+- sysupgrade -b config: 7,099 B, sha256 55b12ac4... (the router's /tmp copy was removed).
+- SHA256SUMS in the folder.
+- Way back to stock, to be written and tried before the flash:
+  - sysupgrade -n of the official 22.03.7 sysupgrade image (its sha256 was checked in RT-1043a);
+  - or `mtd write mtd1-firmware.bin firmware` from a RAM-booted system;
+  - then restore the config backup.
+
+### 2026-11-22 RT-1043u3 recheck of b8e6302: minors only; micro-round 5 sent
+- The round-3 minors are closed (checked with the real board.json from board_detect).
+- To fix:
+  - A, a regression: an unreadable firewall skips lanfix;
+  - B: a refused LAN device leaves the old include in place;
+  - no board.json fixture.
+- C accepted as documented limits, each needing a deliberate owner config: a switch VLAN of the WAN port bridged in, an anonymous uplink interface bridged in, a duplicate br-lan device section, an odd board.json.
+
+### 2026-11-22 RT-1043b6 implemented (5e6ea88): no leak; independent check started
+- The heap after GC is flat in N status calls: mips 227,432 B at N=100 and 227,552 B at N=1,100; amd64 351,584 B and 351,696 B; HeapSys constant. A planted leak is caught.
+- The device's "110 kB a minute" is mostly the daemon loop's own allocation (about 91 kB a minute, collected) plus the first GC cycle.
+- Guest status-hour (60 calls in 60 min): RssAnon 1,080 kB at the start, 1,960 kB highest, flat at 1,660 kB over the last 23 minutes. It matches the device curve.
+- Fix in the shared internal/ipc: the frame reader is pooled, cutting allocation per call on mips from 10.3 kB to 6.1 kB, with an alloc-bound test. Because this is a shared-transport change, the checker is told to look hard at cross-connection data.
+- The guest system:fw failure is expected: the base 8c3c565 predates b5.
+- Possible later cuts in the loop's 91 kB a minute: the ReadMemory buffer, decodeRequest, re-marshalling.
+
+### 2026-11-22 RT-1043b6 check: FAIL on test power (1 major, 2 minors); round 2 sent
+- The pool code is correct: no cross-talk in 8 adversarial clients × 60 rounds, -race -count=10 clean, the alloc bound deterministic.
+- M1: nothing guards that request args never alias the pooled buffer; plant alias-args passes every suite.
+- Also double-put and early-put are caught only by routerd, not by ipc alone.
+- m1: the 64 KiB pool cap is too big.
+- m2: the guest status-hour rules are coarse (a leak under 12.8 kB per call passes); the unit test is the leak proof.
+
+### 2026-11-22 RT-1043u3 round 5 done (7e8efd3); final narrow recheck started
+- A: lanfix no longer depends on a readable firewall.
+- B: a refused LAN device removes the guard's include.
+- A board.json fixture, with a plant per jsonfilter path.
+- C written into brief 4.7.
+- Boot text: until, for-seq and mtd forms caught.
+- guard-selftest exit 0 (197 PASS); analyse and scan ok.
+
+### 2026-11-23 RT-1043b6 accepted (a684ee3), merged into int/2
+- The recheck PASSed: alias-args, double-put, early-put and the old cap now each fail internal/ipc alone, plain and -race. The adopted tests are as strong as the checker's.
+- To note: qemu-selftest system-limits-ok failed once under load 4 through the fake system:fw step and passed on rerun. Queued as a flake to watch.
+- Wording quibble ("would" should be "could") left for a docs pass.
+- CORRECTION to the entry above: the merge of pkg/RT-1043b6 into int/2 was NOT complete when that line was written. It stopped on a conflict in tools/router/qemu-daemon.sh: b5 added fw_place and fw_include, b6 added max_rows and step_status_hour.
+- Resolved by keeping both. The merged file was 532 lines (cleancode limit 500), so b6's status-hour constants and functions moved into a new sourced file, tools/router/qemu-shour.sh (strict mode, sourced by qemu-daemon.sh).
+- bash -n and shellcheck -x ok. qemu-selftest and analyse are running on the uncommitted merge; the merge commit waits for them.
+- b6 merge committed in int/2.
+  - After the qemu-daemon.sh split, qemu-selftest.sh was at 507 lines too. Its kill and signal cases moved to the sourced qemu-selftest-signals.sh (455 + 59 lines).
+  - qemu-selftest: 219 cases passed after the split; shellcheck -x clean.
+  - The remaining analyse red (uplink-cases, wifi-cases, three strict-mode lines) is u2's, fixed on u3's branch.
+
+### 2026-11-23 RT-1043u3 accepted (7e8efd3), merged into int/2 (72a92d7); full gate started
+- The final recheck PASSed:
+  - A: lanfix is restored without a readable firewall;
+  - B: a refused LAN device removes the guard's include, and a symlink is unlinked only;
+  - each board.json plant fails only its own case;
+  - C (four limits) documented in brief 4.7.
+- Accepted as a text-test limit: busy polling loops with an empty `:` body (`until [ -e x ]; do :; done`). To add to brief 4.7 in the docs pass.
+- int/2 now holds every image package: C-04b-1, FIX-statususers, b3, b4, b5, b6, u1, u2 and u3.
+- cleancode, scriptrules and shellcheck are all green on int/2 for the first time.
+- Gate log: scratchpad gate-int2-72a92d7.log.
+
+### 2026-11-23 OWNER: "Implement these" (the speed-test packages: M-01, M-02, M-04..M-10)
+- The router image today has no measuring code: the nmbd router build links 12 packages and no engine.
+- Briefs:
+  - M-06..M-10 accepted on 2026-11-11/13;
+  - M-01..M-05 started on 2026-11-12 on pkg/<id>, state being checked.
+- Known blocker for every HTTPS engine on the router: crypto/tls pulls crypto/rand and the drbg 32 MiB BSS (the SIGSEGV of RT-1043b2a); the image also has no ca-bundle.
+- Readiness workflow wf_7f8278b4-53f started (4 parallel analyses: TLS on the router, router capacity, missing core pieces, brief state). The build order is decided from its result.
+
+### 2026-11-23 OWNER: "So you dont forget"
+- The scope of the Python NMB (probe, speed engines, db, report, web, bot, tui, collector, netd, common) is recorded with its native package ids in my memory (python-nmb-scope).
+- Rule from now on: router and native statuses say which of these areas actually work. For the router, the measuring parts come first: M-01, M-02, M-04, M-09, then the HTTPS engines once TLS on mips is solved, then a compact result store on the USB stick and a way to read the results.
+
+### 2026-11-23 OWNER: "as possible you need implement them please"
+- M-01 (ICMP probe) implementation started on pkg/M-01-impl from int/2, without waiting for the readiness workflow (it needs no TLS).
+- The router addendum is in the implementer's brief: datagram or raw ICMP socket, no crypto/rand, seccomp allow-list rules, the 5 MiB budget, wired into the router nmbd with minute summaries and --status.
+- The brief's unfinished review is replaced by the owner's code-first rule; decisions go into M-01-notes.md and the independent verifier checks against the brief plus the notes.
+- The rest of the M packages start as the readiness analyses land.
+
+### 2026-11-23 Readiness workflow wf_7f8278b4-53f done; the router measuring plan (orchestrator's)
+- TLS on mips is solvable:
+  - GOFIPS140=certified (v1.0.0-c2097c7c) plus godebug fips140=off has no 32 MiB BSS (RW 359 KB).
+  - The TLS handshake and a 20 MB download were verified under qemu-mips.
+  - Cost: +0.7 MB xz with tls only, +1.0 MB with net/http; this uses most of the overlay margin. Use our own HTTP/1.1 client over tls.Conn and pinned roots per engine.
+  - HTTPS throughput is CPU-bound at about 3-19 Mbit/s on the 24Kc (estimate). Plain TCP is far higher.
+  - Note: any std crypto package (sha256, hmac) also pulls drbg in the default toolchain.
+- Ookla (M-10) cannot run on this router.
+- Order:
+  - Lane A: M-01 (running), then M-02.
+  - Lane B: SPD-1 router speed foundation (SBX-net, CFG-min, NET-min, STORE-min with nmbd --results) and M-09a (the iPerf3 client and engine, net only). Both started now.
+  - Then M-04-min (runner and schedule) with M-05a-min (data cap), which wires M-09a in.
+  - Lane C, after B: TLS enablement (the certified module, memory.sh rule, budgets), then M-06 Cloudflare (plain HTTP data path possible), M-07 Fast.com and M-08 RTR.
+- My decision: usage counters on USB when mounted; in RAM without a stick (reset at boot, flagged); never on flash.
+- Building agents now: M-01, SPD-1, M-09a.
+
+### 2026-11-23 M-09a implemented (ed5f4f1); independent check started
+- What it does:
+  - internal/speed types for M-04 to adopt;
+  - the iperf3 wire format, client and Engine: TCP down, up and both; UDP and bidir refused;
+  - RouterLimits: 4 streams, 15 s, 32 KiB buffers.
+- Loopback figures (PC CPU, not the line): amd64 about 2-4 Gbit/s, mips under qemu about 1.4-2.4 Gbit/s, never cpu_limited. Heap is about 35-45 KB per extra stream.
+- Size: +131 KB with a non-resolving dialer, +459 KB with net.Dialer (pulls the resolver; load 4.54 MB against the 4.78 MB budget, tight).
+- Open:
+  - the router seccomp needs the inet rules (SPD-1);
+  - TCP_INFO retransmits are 0 under qemu-mips (check on the device);
+  - brief tests T-17, T-18, T-20..27, T-41, T-43, T-45g, T-49 not done.
+- int/2 gate on 72a92d7: test:C (arm64 qemu) failed TestStatusCallsLeaveNoHeap at the 2-min tier deadline (flat heap, too slow under emulation at load 10). Sent back to the b6 implementer.
+
+### 2026-11-23 OWNER: "Continue with customize real tp link router". DEVICE TEST 5 (RAM-only): the M-09a iPerf3 engine on the TP-Link
+- Setup:
+  - the M-09a scratch probe (ed5f4f1 with an overlay main, linux/mips softfloat, stripped, 3,801,279 B; RW LOAD 0x30ca8, so no drbg) from /tmp/nmbtest, as root, without the nmbd sandbox;
+  - the server was iperf3 3.16 on the PC's loopback, reached through an ssh reverse tunnel (`-R 127.0.0.1:5201`). The router has no WAN default route today, and WSL is behind NAT.
+- Results (RouterLimits: 4 streams; GOMAXPROCS 1; 8 s):
+  - down 29.2 Mbit/s, 29,550,592 B, retrans 6, CPU 1,429 of 8,191 ms;
+  - up 32.1 Mbit/s, 36,438,016 B, retrans 2, CPU 657 of 8,207 ms;
+  - Sys 5.6 MB, HeapSys 3.9 MB, TotalAlloc about 240 KB. Both rc 0.
+- Reading:
+  - The engine works on the real 24Kc.
+  - The cap is dropbear's ssh crypto on the same CPU (the probe used 8-17 % of the CPU), so these figures are a tunnel limit, not a line or engine limit.
+  - TCP_INFO retransmits are nonzero on the device: M-09a open item 3 is answered.
+- A line measurement needs a reachable server without ssh:
+  - the WAN port connected (public iperf3 servers);
+  - or an iperf3 peer on the LAN;
+  - or WSL mirrored networking.
+- Clean-up:
+  - /tmp/nmbtest removed;
+  - passwd and group unchanged (341cd968..., 3c383835...);
+  - tunnel and server stopped;
+  - MemAvailable 8,292 kB.
+- 2026-11-23 OWNER: "Currently i'm not physically near these devices".
+  - The line measurement waits until the owner can plug in the WAN cable.
+  - The flash waits until the owner is physically near the router, since recovery needs hands.
+  - Remotely: RAM-only tests only.
+
+### 2026-11-23 Four agents stopped on an API connection error (ECONNREFUSED), work intact; int/2 gate on 72a92d7 exit 1, timing only
+- Gate failures, all emulation timeouts at host load about 10, no wrong result:
+  - test:C and test:D (arm64): b6 TestStatusCallsLeaveNoHeap at the 2-min tier deadline, heap flat;
+  - router:test (mips): internal/redact long-line tests (TestNoMarkerBesideTheRegionsLastMarker) at the 600 s package timeout.
+- Everything else in the gate is green. Main does not move until these pass.
+- Resumed:
+  - M-01 (pkg/M-01-impl at 2881338: 6 commits, the probe wired into the router);
+  - SPD-1 (36 uncommitted files, to be committed);
+  - the b6 agent, now on both emulation-time fixes (pkg/FIX-emutime).
+- The M-09a check restarts after these, to keep the load down.
+
+### 2026-11-23 FIX-emutime merged into int/2 (9d4c85b, plus comment fix 09f4ceb)
+- The fix changes tests only (and notes). I reviewed it myself, so it had no separate verifier.
+- The b6 heap test fits emulated runs:
+  - gogc-50 keeps 1,000 calls, 65 B per call;
+  - the limit case is 60 calls, 273 B per call;
+  - a planted 630 B-per-call leak fails both.
+- Found and fixed along the way: the old test took its final figure after the loop, which hid 64 KiB of growth.
+- redact long-line tests sample their cases on mips and mipsle only (the slowTarget build tag): mips 328 s at load 11, natively unchanged at 92 s.
+- Watch: internal/routerd on mips runs about 531 s against the 600 s package timeout at load.
+- The gate rerun waits until M-01 and SPD-1 finish, to keep the load down.
+
+### 2026-11-23 SPD-1 implemented (65f7616); independent check started
+- What it adds:
+  - internal/netx: NET-min, with a single SO_BINDTODEVICE (no CAP_NET_RAW needed on 5.10);
+  - mips seccomp network rules (INET/INET6 stream and dgram, an option list, sendto/recvfrom/recvmsg);
+  - speedconf: strict, read-only, root-owned only;
+  - speedstore: the F-04b 3.5.5 columns; RAM ring 2 × 6 KiB, stick ring 64 × 16 KiB; usage on the stick or in RAM, never on flash;
+  - the speed.results verb and `nmbd --results`.
+- Size: stripped 4,718,783 B against a 4,784,128 budget, so 65 KB headroom; xz 1.13 MB against 1.245 MB. About 330 KB of the growth is the whole config schema table, linked through speedconf.
+  - Next: a generated speed-key subset, or a measured budget raise, before engines are linked in.
+- Merge note: it conflicts with M-01 in the seccomp rule lists (union them).
+
+### 2026-11-23 M-01 implemented (pkg/M-01-impl 0cf5d8c); independent check started
+- What it does:
+  - datagram ICMP (no capability needed), hand-parsed;
+  - 4 default targets at 500 ms;
+  - minute summaries with RTT min/avg/max/p95, both jitter figures and loss;
+  - probe.txt (4 KiB) in the run root, hourly files on the stick;
+  - `--status` probe lines.
+- seccomp altRule: socket AF_INET/DGRAM/ICMP only; setsockopt timestamps and RCVBUF. The init script sets ping_group_range to 372 when it is at the default.
+- Guest 2: all 31 steps passed. system:probe ok on the real 5.10 mips kernel, with kernel stamps. Every ping was lost, because the guest network has no ICMP.
+- Memory: VmRSS 6,000 kB against the guest's 6,144 limit (thin; O7).
+- Size: +131 KB stripped.
+- Open:
+  - O1: CAP_NET_RAW is unused now;
+  - O2: the hand parser instead of x/net/icmp, for the owner or gate to accept;
+  - O3: the golden through pyref.sh;
+  - O4: the rest of the brief (gateway and ISP-hop targets, store, verbs, M-02 feed, IPv6);
+  - O6: an `ahead` status race in guest 1.
+- Merge note: M-01 and SPD-1 both change the seccomp rule lists (union them).
+- M-09a check resumed after the API error.
+
+### 2026-11-23 DEVICE TEST 6 (RAM-only): the M-01 probe on the TP-Link
+- Setup:
+  - nmbd of pkg/M-01-impl 0cf5d8c (4,325,567 B, sha256 fc844de2..., RW 0x31dd0), the same setup as test 3;
+  - ping_group_range set from "1 0" to "372 372" for the test (sysctl, RAM only), then restored.
+- Results after 2.5 min:
+  - Seccomp 2, uid 372, 7 threads; daemon ok; probe ok; probe_stamps new (kernel timestamps on the real 5.10);
+  - 12 minute rows written; RssAnon 792 kB at start, 1,276 kB at the end; VmHWM 5,408 kB.
+- **FINDING (major, measurement honesty):**
+  - The router has no WAN route, so every sendto fails with ENETUNREACH.
+  - The probe reports `sent 120 lost 120` (100 % loss) instead of unsendable, which would fake a line outage when the uplink is down.
+  - Sent to the M-01 implementer as round 2, and to the M-01 verifier as a confirmed finding.
+- The guest could not show it: its user network routes the pings, which then go unanswered.
+- Clean-up:
+  - ping_group_range "1 0";
+  - passwd and group 341cd968..., 3c383835...;
+  - /tmp/nmb unmounted, the test files removed;
+  - services running; MemAvailable 8,132 kB.
+
+### 2026-11-23 SPD-1 check: FAIL (5 majors, minors); round 2 sent
+- The seccomp argument rules held (28 plants caught).
+- Majors:
+  - F1: ids reused after a failed rotation;
+  - F2: the store starves the 64 KiB run tmpfs (pages);
+  - F3: a backward clock step zeroes usage;
+  - F4: the filter allows an inet listen (bind/listen/accept4 are unconditional);
+  - F5: 65 KB size headroom, since the whole schema is linked.
+- My decisions:
+  - no stick means rows and usage in memory only, no files in the run tmpfs;
+  - usage only rolls forward;
+  - remove CAP_NET_RAW (unused by datagram ICMP and a first SO_BINDTODEVICE);
+  - honest residual-risk text, plus a listener self-check if cheap;
+  - a generated speed-key subset instead of the full schema.
+
+### 2026-11-23 M-09a check: FAIL (1 blocker, 2 majors, 2 minors); round 2 sent
+- B-1: a server sending TEST_END mid-run hangs Run forever (a nil-channel receive; cancel doesn't help).
+- M-1: the upload rate trusts the server's claimed bytes and times (85.9 Gbit/s ok against 74 Mbit/s really sent).
+- M-2: nothing tests that the download rate uses our own count.
+- Minors: a real-time pause flake in the test driver; server CPU values not range-checked.
+- Held:
+  - cancel and stall in every phase, no leaks;
+  - refusals as the brief says;
+  - our rates within 0.0-0.8 % of iperf3's own server summary on loopback;
+  - 12 of 13 plants caught.
+- M-01 verifier flag ("irreversible local destruction") reviewed: its deletes were only its own plant worktree's scratch files and an untracked fuzz-crasher folder (copied first). Nothing of ours was touched, and the router backup checksums are OK.
+- A FuzzMinuteLine crasher was found for M-01 (in the scratchpad); it comes with the M-01 check report.
+
+### 2026-11-23 M-01 check: FAIL (4 majors, minors); CORRECTION of my device-test-6 instruction
+- I was wrong: KF-0025, brief 3.5, REQ-RM-1144 and docs/cli/nmbd.md:153 require an unsendable ping to count as LOST (the Python fault was the opposite). The device's `sent 120 lost 120` with no route is correct; what's missing is the cause. Corrected message sent to the implementer.
+- The core measurement holds: loss and duplicates, nearest-rank p95, mean |d|, the minute cut and RTT selection all match Python on 400 vectors (p95 differs only by Python's rank fault); 21 plants caught.
+- Majors:
+  1. status ok while nothing is measured (send errors and not_measured not shown);
+  2. no lost_unsendable or lost_timeout counts or cause in the status or file;
+  3. a FuzzMinuteLine crasher (non-canonical IPv6);
+  4. a stop shortly after a minute boundary loses the completed minute.
+- Minors 5-10: wall step overflow, 4 untested guards, the counter sum, the reader-end booking, the hour split, the notes.
+
+### 2026-11-23 M-09a round 2 (63930b6) recheck: B-1, M-1, M-2 and m-2 fixed; round 3 sent
+- Open:
+  - N-1 (major): a blocking Progress callback holds Run forever;
+  - m-1: two budget tests still flake (3 of 10).
+- N-2, my decision: a budget crossed after the window keeps the value (the measurement is taken inside the window); usage counts every byte, with a budget_exceeded_after_window flag for M-05. Crossed before or during the window, the run stops with data_budget_reached.
+- Interop against 3.16 still passes with the new server-claim window check.
+
+### 2026-11-23 SPD-1 round 2 done (2fdd6ba); narrow recheck with a guest run started
+- F1: ids only grow, and a ring switches slots only after the write.
+- F2: no stick means memory only, with no run-folder handle.
+- F3: usage windows only move forward.
+- F4: CAP_NET_RAW removed (all sets empty), the residual risk stated, and a listening_sockets count in the status.
+- F5: a generated 31-key subset; stripped 4,522,175, so 262 KB headroom.
+- F6: the stick is opened /mnt→nmb-data→nmb with O_NOFOLLOW, vfat is checked by fstatfs, and the mount is rechecked before each write.
+- F7: streaming read, about 128 KiB for a 1 MiB nmb.conf.
+- F8: the trace covers the speed paths and an IPv6 dial.
+- F9: fixed.
+- Open: the empty caps under the real ujail (in the recheck's guest run); briefs RT-1043, RT-1043a3 and RT-1043b still say "CAP_NET_RAW only" (docs pass).
+
+### 2026-11-23 M-09a round 3 done (b212acc)
+- N-1: a polled atomic speed.Meter replaces the Progress callback, so no call is made from the streams.
+- m-1: the budget tests pass 10 of 10 under load.
+- N-2: budget after the window keeps the value with the flag; the download drains its tail after TEST_END (at most 10 s), so usage counts every byte.
+- My decision on the "both" case: download crosses the budget after its window, upload can't start → partial, download kept, upload data_budget_reached. One rule in result.go, sent to the implementer. The netns interop is rerun with it.
+- Then a narrow recheck by the M-09a verifier.
+- M-09a bd22dab: "both" gives partial, the download kept, the upload data_budget_reached; test added; all checks ok. Narrow recheck started.
+- M-09a recheck of bd22dab: N-1, N-2 and the both rule are confirmed. Open: R3-1 (major, no test that the drain counts the tail) and R3-2 (minor, TCPInfo sampler flake).
+  - My decision: a cancel during the drain keeps the value, since the test was complete.
+  - Micro-round 4 sent. I'll confirm the drain plant myself afterwards.
+
+### 2026-11-23 M-09a accepted (70fddbc), merged into int/2 (9341d56): the first speed engine
+- Round 4 checked by me:
+  - planted drain() returning at once: TestDrainCountsBytesAfterTheEnd and TestCancelDuringDrainKeepsTheValue fail (caught);
+  - stress on clean code: -race -count=40 of the drain and cancel tests, 120 runs, 0 hangs.
+- The once-seen hang stays unexplained, with no repro in 150+ runs; the engine now prints all goroutines when a run hangs, so a later occurrence is traceable.
+- Scope: TCP down/up/both; RouterLimits; server claims checked; Meter polled; budget rules as decided; partial for both.
+- Still open:
+  - wiring into nmbd (M-04 runner);
+  - UDP and bidir;
+  - TCP_INFO on the device (retransmits confirmed nonzero in device test 5);
+  - spec vectors.
+
+### 2026-11-23 SPD-1 recheck of 2fdd6ba: minors only; micro-round 3 sent
+- F1-F9 fixed; 13 of 15 plants caught.
+- Malta guest: exit 0, 28 steps; Cap* all zero under the real ujail; listening_sockets 0.
+- Size: stripped 4,522,175 B (262 KB headroom).
+- Minors:
+  - N1: vfat check fails open on FSType 0;
+  - N2: a forward clock step freezes the windows;
+  - N3: a 9th extra_servers item drops the whole list.
+- After this round: I check the plants, merge SPD-1, then M-04-min (the runner) wires M-09a and SPD-1 into nmbd.
+- M-04a (router runner plus M-05a-min data cap) started on pkg/M-04a from int/2 (with M-09a) merged with pkg/SPD-1 2fdd6ba.
+  - Scope: wire the iperf3 engine into nmbd (a schedule, `nmbd --speedtest`, a measurement lock, cancel); rows and usage in speedstore; admit and count against [data_cap]; status lines.
+  - This is the step that makes the router measure speed.
+
+### 2026-11-23 SPD-1 accepted (87d43cb), merged into int/2 (dbcd7b9)
+- Micro-round 3 checked by me: a planted missing FSType in routerMount makes TestRouterMountIsVfat fail (caught).
+- N2: windows move back only when they are more than 24 h ahead; counts kept. N3: the first 8 valid items kept.
+- int/2 now holds M-09a (the iperf3 engine) and SPD-1 (net rules, netx, speedconf, speedstore, --results, no capabilities).
+- tools/router/build.sh --no-test on dbcd7b9 is running (the micro-round did not rerun it).
+- M-04a was told to base on int/2 dbcd7b9.
+
+### 2026-11-23 M-01 round 3 done (b1b1daf)
+- KF-0025 kept: unsendable counts as lost, and the cause is shown (`probe_<n>_why`, nothing_left_the_box, probe_send_error).
+- Status degraded / not_measuring when nothing is measured; minute file format 2 (14 fields).
+- Also fixed: the fuzz crasher, the stop keeping the finished minute, minors 5-10; the failed send no longer allocates.
+- Guest 4: 30 of 31 steps ok. system:status call 1 gets no_answer right after fw4 restart (starved daemon; 3 of 4 runs with the probe).
+- VmRSS 6,000 kB against the 6,144 limit (thin).
+- Next:
+  1. the implementer merges int/2 dbcd7b9 (seccomp union with SPD-1, empty caps);
+  2. narrow recheck on the merged head; the verifier also judges O6.
+
+### 2026-11-24 M-01 merged with int/2 on its branch (e6b6c8d, head 5c37d3c); narrow recheck started
+- 14 conflicts, each resolved as a union:
+  - seccomp: socketRule is unix + SPD-1 net + ICMP echo; sockoptRule is net + timestamps;
+  - Deps holds both Probe and Speed; start order speed, status, measure;
+  - empty capabilities kept.
+- Checks: go test, mips, build.sh, analyse and scan all exit 0. Stripped 4,653,247 B (131 KB headroom); xz 1,154,832.
+- Open:
+  - routerd under qemu-mips takes about 475 s against the 600 s package bound;
+  - probe and speedstore open the stick differently (unify later);
+  - O6 / O7.
+- To fix in int/2 too: gosec G115 at internal/routerd/callheap_test.go:196 (an RT-1043b6 file; got a #nosec on the M-01 branch).
+
+### 2026-11-24 M-04a implemented (6db81a4): the router runs speed tests; independent check started
+- What it does:
+  - internal/speed/runner and budget (M-05a-min);
+  - nmbd --speedtest / --speedtest-cancel and root-only verbs;
+  - a fixed-interval schedule;
+  - rows and usage in speedstore; DialDirect (no resolver, saves about 150 KB);
+  - getrusage RUSAGE_SELF only.
+- **First NMB speed measurement by the router code: in the malta guest, the jailed nmbd ran a person-started iPerf3 test and measured download 6.43 Mbit/s (2 streams, 3 s, through the opt-in guest NIC to the PC loopback); the row was stored.**
+  - The upload was refused by the M-09a check (impossible_result, server_time_outside_window: the QEMU forward queues); the row was partial, download kept.
+- The netns e2e (iperf3 3.16 on a veth) passed 6 of 6.
+- Gates:
+  - router:size over: stripped 4,915,391 against 4,784,128;
+  - seccomp-drift false positive (a daemonprobe `?` Syscall6 site).
+- Decisions (mine):
+  - raise stripped, load and sum by rule after M-01 and M-04a are both merged, from one combined measurement; keep the xz flash budget;
+  - a reviewed drift entry for the false positive.
+- Open: guest RSS 6.3-6.7 MB against the 6,144 limit (anon or file pages?); cron and the M-03 gate are not built.
+
+### 2026-11-24 M-01 recheck of 5c37d3c: all round-1 findings fixed; guest failures on the merged daemon
+- Confirmed:
+  - status degraded / not_measuring under EPERM; KF-0025 unsendable lost with cause and nothing_left_the_box;
+  - the fuzz crasher, the stop minute, the wall step and the counter sum fixed;
+  - 10 plants caught;
+  - a 53,130-call seccomp sweep: exactly unix, net and ICMP-echo sockets allowed;
+  - statistics equal to Python (p95 differs only by the nearest-rank rule).
+- Guest at 5c37d3c (M-01 plus SPD-1), 28 steps ok, failed:
+  - G1: the first system:stop after 7 respawn kills was unclean (no stop marker; cause unknown: M-01, SPD-1 or starvation);
+  - G2: system:rss VmRSS 6,452 kB against 6,144 (a bound set for the b3 daemon; the device RssAnon is about 1.3 MB);
+  - respawn-counts call 1 no_answer (starvation, O6).
+- N1 (minor): a minute with no samples still gets a row. Micro-round sent.
+- My decision: M-01 merges after N1. G1, G2 and O6 go to a new diagnosis package DIAG-1 on the merged int/2:
+  - repeated stop runs with logread and lastcrash captured;
+  - the rss rule judged on RssAnon and RssFile separately, with a bound from a fresh measurement;
+  - the QEMU starvation bounds of the status steps.
+
+### 2026-11-24 M-04a check: FAIL (1 blocker, 3 majors, minors); round 2 sent with decisions
+- B1: the cap is forgotten after a restart or detach. Decision: usage is unknown and fails closed (data_count_failed) only when a cap applies; a person's run stays Unlimited.
+- M1: the budget overshoots via headers. Decision: divide by 1.10.
+- M2: metered detection too narrow. Decision: ppp*, 3g-*, wwan* and PPP-type links count as metered; [isp] connection_type fwa/satellite read; Python's USB Ethernet dongle exclusion ported.
+- M3: the --speedtest client times out on a slow CPU. Decision: an async job id plus polling, with explicit AnswerTimeouts.
+- Minors:
+  - e2e flake (the testbed netns thread leader);
+  - NULL bytes for rows whose engine never ran;
+  - separate throttles;
+  - a Stop before the first server writes an aborted row;
+  - six uncaught plants.
+- Queued: a seccompgen program column for the reviewed `?` entry (this one covers every program).
+- Guest memory split: RssAnon 2,068 kB, RssShmem 4,612 kB (the binary on the initramfs tmpfs). The rss overrun is the binary's pages, so the DIAG-1 rss rule goes to RssAnon.
+- Held: the lock, cancel, reasons, partial rows, root-only verbs, escaping, getrusage, and DialDirect (4,000 concurrent dials ok); 20 plants caught.
+
+### 2026-11-24 M-01 accepted (34daadd), merged into int/2 (eda4c64)
+- N1: a minute with sent 0 gets no row; the not_measured count stays in the status.
+- int/2 now holds three measuring parts: M-01 (ICMP probe), M-09a (iperf3) and SPD-1 (speed foundation, store, --results).
+- Probe and sandbox tests ok on int/2 after the merge.
+- DIAG-1 started on int/2 eda4c64: G1 (unclean stop after respawns), G2 (rss rule moved to RssAnon), O6 (QEMU starvation bounds of the status steps). Goal: 3 of 3 guests fully green.
+- Still running: M-04a round 2.
+- Queued:
+  - seccompgen program column;
+  - the gosec G115 in callheap_test.go (fixed by M-01's #nosec, now in int/2);
+  - the budget raise after M-04a merges;
+  - the full gate.
+
+### 2026-11-24 M-04a round 2 done (e3b819b, merged with int/2 eda4c64); narrow recheck started
+- B1: UsageTrust; data_count_failed for a capped, unknown window.
+- M1: MaxBytes ×10/11.
+- M2: Facts with the PPP/3G/WWAN rules, the CDC vendor list and [isp] connection_type.
+- M3: async run plus polling, AnswerTimeouts 15 s.
+- Minors fixed; 18 plants caught; e2e 10 of 10.
+- b1a7f3e dropped the reviewed `?` line: it is stale after M-01, and drift passes without it.
+- Size, M-01 plus M-04a: stripped 5,046,463 B (budget 4,784,128); xz 1,238,428 B (budget 1,245,184, about 7 KB left); load-sum 5,037,152 (budget 5,046,272, 9 KB left).
+  - Flash is now the binding limit: the TLS engines (+0.7 MB xz) cannot fit without an owner decision.
+- Guest (4e9f1aa): the jailed nmbd ran the person's download and counted the counter's bytes; the row was skipped_busy/cycle_deadline (the guest nc forward queue).
+- Handed to DIAG-1:
+  - respawn-counts counting pid width;
+  - the rss rule;
+  - the speedtest bed queue;
+  - **an intermittent postinst `sed: unmatched '/'` that dropped the nmb group member** (important for the device);
+  - the TestDaemonMeasures mips flake under load.
+
+### 2026-11-24 M-04a recheck of e3b819b: M1, M3 and minors fixed; round 3 sent
+- Guest: a real engine run gave download 17.6 Mbit/s with an ok row; `nmbd --speedtest` printed it and exited 0.
+- Open:
+  - B1 rest: a stale boot clock (no RTC, sysfixtime) fails open. Decision: memSince is taken only after clock sync; until then usage is unknown (clock_unsynced).
+  - M2-new: every PPPoE WAN metered. Decision: pppoe-* and pppoa-* wired and unmetered; 3g-*, wwan* and tty PPP metered.
+  - minor: no-redial plant.
+- Owner consequence to report: with a monthly cap and no stick, a restart stops capped scheduled tests until the next period (no owner acknowledgement yet, M-05 B-03).
+
+### 2026-11-24 M-04a accepted (fc3e3e2), merged into int/2 (26e44df); budgets re-set
+- Round 3 checked by me:
+  - plant "Synced: dm.synced removed" makes TestSpeedUsageWaitsForTheClockSync fail (caught);
+  - TestSysLinksFacts and the stale-clock tests pass.
+- Behaviour:
+  - usage waits for the clock sync;
+  - pppoe-* and pppoa-* wired and unmetered; 3g-*, wwan* and other PPP metered.
+- int/2 now holds M-01, M-09a, SPD-1 and M-04a: **the router image measures ping and runs scheduled or person-started iPerf3 speed tests with a data cap.**
+- Budgets re-set by the rule from one combined measurement on 26e44df (5,046,463 B stripped, 1,239,820 B xz):
+  - stripped and load 5,570,560; sum 5,832,704; writable 262,144 unchanged;
+  - xz 1,245,184 NOT raised: 5,364 B left. Flash is the binding limit; TLS engines need an owner decision on flash.
+- build.sh --no-test running on int/2. Then the full gate, then main moves.
+- The stash@{0} F-04e entry was confirmed intact after M-04a's accidental pop.
+- int/2 router build at 75abef2 (budgets dbfddf2, trace-check fix 75abef2): exit 0, all 12 steps; stripped 5,046,463 B against 5,570,560.
+  - The earlier seccomp-trace failure was the shell check's line-start grep missing calls that qemu -strace glued onto another thread's line. seccompgen's parser was already correct.
+- Next: DIAG-1 result, then the full gate on int/2, then main moves.
+
+### 2026-11-24 DIAG-1 implemented (6010652): three guests fully green (31 of 31)
+- G1: ujail SIGKILLs 5 s after SIGTERM; under starvation the stop work before the marker outran it. Fix: the marker first; the rest in a 1.8 s shared budget, with stop_cut named. A SIGSTOP stress gave 3 of 12 unclean before, 0 of 12 after.
+- G2: system:rss judges own_kb (RssAnon + RssShmem minus the binary on tmpfs), bound 3,328 kB from a fresh measurement; status-hour the same.
+- O6: no_answer is asked again up to 3 times, printed; a dead daemon still fails.
+- respawn-counts is independent of pid width.
+- **Postinst race (would hit the device):** OpenWrt's 13_fix-group-user plus our install both added the nmb lines, then the stock sed broke on the two-line entry. Fix: no Require-User; the postinst writes passwd, group and shadow with awk field compares, atomically, under the stock locks; 10 selftest cases (the old postinst fails 6).
+- qemufwd: a rate-limited guest forward (1 Mbit/s) instead of nc. Guest speedtest ok at 2.0-3.0 Mbit/s.
+- TestDaemonMeasures load race fixed (20 of 20).
+- system:clock voids a guest whose clock runs away.
+- Next: the implementer merges int/2 75abef2 and reruns build.sh, then an independent check (stop path plus postinst writing passwd, group and shadow: security-relevant).
+- DIAG-1 merged with int/2 75abef2 at f16c394 (clean merge).
+  - build.sh --no-test fully green; qemu-selftest 279; analyse and scan ok.
+  - Guest 16: all 31 steps ok (speedtest down 1.99 Mbit/s ok row, clean stop in 2 s, own 2,148 kB).
+  - Guests 13-16 all fully green.
+  - The seccomp-trace flakes are explained by the glued-line fix 75abef2.
+- Independent check started: stop path, the postinst writing passwd/group/shadow, the step rules, qemufwd.
+
+### 2026-11-24 DIAG-1 check: FAIL (1 blocker, 2 majors, 6 minors); round 2 sent
+- F1 BLOCKER: busybox awk exits 0 on failed writes, so on a full filesystem the postinst renamed an EMPTY /etc/passwd or /etc/group into place with rc 0 (root lockout). Rule now: replace only after proving the new file complete (line count, root line, other lines identical); otherwise keep the original, rc 1.
+- F2 MAJOR: the shadow temp was 0644 during the run. Fix: umask 077, a trap cleanup.
+- F3 MAJOR: the stopping record waits on the speed store lock (held across stick writes), so the stop can exceed its budget. Fix: lock-free facts for the record.
+- Minors F4-F9: two missing tests, symlink and mode handling, missing files as errors, CRLF, gid 372 clash.
+- Held:
+  - marker-first order (plants caught);
+  - the stock locks correct (shown by a held-window race);
+  - the original race fixed;
+  - hostile /etc cases (2,000 members, 200 kB lines) correct;
+  - qemufwd has no listener;
+  - own_kb hides no anon leak; retries don't hide a dead daemon.
+- NOTE: the postinst bug class was caught before any device run. It never reached the TP-Link (RAM-only tests used manual passwd lines).
+
+### 2026-11-24 DIAG-1 round 2 done (f31fc65); narrow recheck with a full --rootfs build started
+- F1: in_full second-pass proof before any replace; full-disk cases rc 1 with the originals intact (old postinst fails both).
+- F2: umask 077 subshell plus an EXIT trap; temps 0600.
+- F3: Store.Snapshot (TryLock, last snapshot) for status records; a stop with a hung stick names stop_cut speed_store.
+- F4-F9 fixed; postinst self-test 24/26 cases.
+- system:clock-again before rss/hour, own marks, /proc/uptime.
+- Guest 18: all 32 steps ok (speedtest 2.0 Mbit/s, clean stop, own 2,140 kB).
+- Accepted and documented: when only one file fits, group may be replaced while passwd stays old; both are whole or untouched, with rc 1.
+- Open: the store lock is still held across stick writes (it can block the runner and the verb on a hung stick).
+- DIAG-1 recheck (interim):
+  - F1-F9 confirmed fixed.
+  - NEW F10 MAJOR: in_full accepts a nmb line cut by a full disk when it is the last line (rc 0, no newline; a later user_add glues the next user onto it). Sent to the implementer: compare the exact expected nmb line, require a trailing newline, and add self-test cases.
+- DIAG-1 F10 fixed at e1f8499:
+  - in_full requires a trailing newline and the exact expected nmb line;
+  - cut or glued nmb lines are refused (rc 1);
+  - all three files are proven before any mv (a full disk changes none);
+  - qemu-selftest 301 (303 with the rootfs); analyse and scan ok.
+  - The checker was told to include e1f8499.
+
+### 2026-11-25 DIAG-1 accepted (e1f8499), merged into int/2 (c29b533); full gate started; M-02a started
+- DIAG-1 recheck: PASS, no blocker or major.
+  - Full-disk postinst runs at 11 cut positions: rc 1 each, files identical.
+  - Temps 0600; a stop with a hung stick stays within its budget.
+  - `build.sh --rootfs`: exit 0, all steps (hotplug 6,566 s).
+- Minors accepted as documented limits:
+  - N1: pre-existing cut nmb lines with 7 fields are kept;
+  - N2: some valid but unusual entries are refused (safe);
+  - N3: an IPKG_INSTROOT with a space fails safe.
+- Open: the store lock is held across stick writes (it can block the runner and the verb on a hung stick; status no longer waits).
+- Full gate on int/2 c29b533: scratchpad gate-int2-c29b533.log.
+- M-02a (outage and loss-pattern engine, router-minimal) started on pkg/M-02a. xz budget has 5 KB left; the implementer reports the size and I decide.
+- Attribution lines changed to Claude Fable 5.2 from here on.
+- 2026-11-25: M-02a implemented (pkg/M-02a b3b44c5 from int/2 c29b533): outcome hook in the M-01 engine, outage detector (3 losses and 15 s on every deciding target; KF-0025, KF-0026), open-outage state and `outages-YYYYMM.txt` on the stick only, status members, verb `probe.outages`, `nmbd --outages`, guest step `system:outage` (33/33 steps). Ran: amd64 tests, race, vet matrix, analyse, scan, mips tests under qemu user mode, one malta guest. Never ran: the real router. `router:size` red: xz 1,261,492 B, 16,308 B over the early-warning budget (stripped 5,111,999 B, ok). Orchestrator's reading of RT-1043a3 6.4: BUDGET_XZ is an early warning; the hard limit is squashfs <= 4,801,000 B (1 MiB overlay kept). Estimate with this nmbd: squashfs about 3.80 MB, about 1.0 MB of room. So the xz budget may be re-set from this measurement at merge; the earlier status line "5 KB left, flash is binding" was too strict. TLS (+0.7 to 1.0 MB xz) would use nearly all of that room and stays an owner decision. Independent verifier started. int/2 c29b533 gate still running (selftests green so far).
+- 2026-11-25: M-02a independent check FAIL at b3b44c5. F1 blocker: one `not_measured` on a healthy target opens a false outage. Majors: F2 an outage under the threshold can be recorded (request in flight inside the span), F3 unobserved time inside an open outage counts as outage time, F4 `outages_today since` wrong after a clock step. F5 forged state gives a 13 h row (fix cheaply or document), F6 up to 32 rows from a planted state (fix: one), F7 row lost uncounted without stick (count it), F8 end up to one timeout late (accepted, to document), F9 eleven planted faults survive (tests to add; four of ten engine hook sites unproven). Sound: stick paths, symlinks, root-only verb, 0 allocations, 96-member cap. Size at b3b44c5: xz 1,260,600 B. Round 2 sent to the implementer.
+- 2026-11-25: new ticket FIX-netxdl (pkg/FIX-netxdl from int/2): `jailprobe --net` under qemu-mips-static fails 1-2 % with `i/o timeout` about 1 s into a 10 s deadline (0/300 on amd64); this was the unexplained `router:seccomp-trace` failure. Cause unknown (qemu-user or the netx deadline path on mips). Also `seccomp.sh trace_net` swallows the message. Agent started.
+- 2026-11-25: int/2 c29b533 full gate: exit 1 (main not moved). Only `selftest:netnsfail` red: inside the self-test copy `internal/routerd TestStatusPathWithTwoRealUsers` failed besides the planted test; it passed in the gate's own runs N and N-box. Reproduced by the orchestrator: 0/12 alone, 3/150 under CPU pressure: `users_test.go:115 ... stdout "daemon: starting..."`: the test asks before the daemon is ready. Ticket FIX-usersrace (pkg/FIX-usersrace from int/2) started: decide test race or product fault, fix, 300 runs before and after.
+- 2026-11-25: FIX-usersrace accepted (3ca1ead, test only; diff read by the orchestrator, no separate verifier for 9 lines) and merged into int/2. Cause: `startStatus` serves the socket before the first publish, so an early client gets the publisher's first state `starting`; the test's wait now asks again on that answer within the same bound. 11/300 failures before, 0/300 after under CPU pressure. Product note, not changed: a real client can see `starting` (exit 1) for a moment after start. The gate reruns after M-02a and FIX-netxdl are in.
+- 2026-11-25: FIX-netxdl accepted and merged into int/2 (4c33844; 96121d5, a5fc6b0; diff read by the orchestrator). Cause proven: not internal/netx but the test helper `tools/router/jailprobe`: its socket deadline was made from `clk.Wall()` (no monotonic reading), and this PC's wall clock steps. Now the context's deadline; `trace_net` prints the probe's exit code and output. 7/400 failures before, 0/330 after. Open: the same `out=$(...)` pattern in `trace_daemon` and `trace_probe`; a rule that no socket deadline is made from `Clock.Wall()` (on the router the first NTP step after boot would bite).
+- 2026-11-25: HOST FAULT (owner's PC, not the product): WSL's CLOCK_REALTIME jumps about +12 s and back every ~5 s. Orchestrator's own 30 s sample: 10 steps, max 12.27 s; dmesg: 296 "Time jumped backwards" from uptime 368,220 s (about 10.5 h before this entry). No Linux process found that sets the clock (timesyncd is the only time daemon); the orchestrator's guess, not proven: Windows/Hyper-V time sync and timesyncd disagree by 12 s. Any test comparing two wall-clock readings can flake until this stops. Needs the owner (Windows time sync, or `wsl --shutdown` when nothing runs).
+- 2026-11-26: int/2 cbb1d86: orchestrator's fix, `trace_daemon` and `trace_probe` print a failing probe's exit code and output; `tools/router/build.sh --no-test` exit 0, 12/12 steps.
+- 2026-11-26: M-02a round 2 done (pkg/M-02a 9da5c08): F1-F7 and F9 fixed by its statement, F8 accepted (brief D13: end up to one echo timeout late). New: engine query `OldestInFlight`, `probe_stopped` end on unobserved time, status member `outage_unwritten`, one row at most from a planted state. Stated underclaim limits: F1 (a run older than an unmeasured target's last answer), F3 (five not-measured rounds split one outage in two rows), F5 (an honest twice-carried entry is shortened). Ran: amd64 tests, race, vet matrix, analyse, mips tests, guest 2 (33/33 steps, outage_start 15.1 s after the first refused ping). Size: stripped 5,111,999 B, xz 1,264,096 B (24,276 B over int/2). Independent recheck started (same verifier, round-2 diff only).
+- 2026-11-26: M-02a recheck FAIL at 9da5c08 on a narrower set. Held: F1 (a permanently unmeasured family does not hide outages), F2, F3, F5 for small counters, F6; race clean; 1,514 no-answer stretches in 300 random streams all recorded. R2-1 major: the reworked day counter drops `outages_today` on a backward clock step and, with no step, on sub-millisecond rounding (9 resets in 20,000 results). R2-2 major (tests): the `OldestInFlight` wiring in measure.go can be removed with all tests green. Minors: test gaps, one weakened assertion (`target_macro`), forged state with big counters still gives a 13 h row (accepted: the stick is not tamper-proof, to document). Accepted design, to judge on the real router by `outage_gaps`: three skipped ticks in 20 split an outage into `probe_stopped` rows. Round 3 sent.
+- 2026-11-26: full gate started on int/2 cbb1d86 (c29b533 + FIX-usersrace + FIX-netxdl + the trace message fix), without M-02a, so main can move meanwhile. Log: scratchpad gate-int2-cbb1d86.log. Note: gate.sh's wrapper prints "GATE EXIT=n"; the task's own exit code is the echo's.
+- 2026-11-26: M-02a round 3 done (pkg/M-02a 309ee68): day counter redesigned (one monotonic day end, rolls only when a result reaches it), daemon-level test for the in-flight wiring, test gaps closed, `target_macro 2` exact again, `outage_gaps` also counts `probe_stopped` endings, docs say the stick's outage files are not tamper-proof. Runs green except `router:size`: stripped 5,111,999 B, xz 1,265,176 B (25,356 B over int/2). Open note: the seccomp-drift `Syscall6` function-value line has flipped four times with link layout (M-01 r2/r3, M-02a r1/r3): seccompgen needs a stable rule (queued). Third independent check started.
+- 2026-11-26: M-02a ACCEPTED by the independent check at 309ee68 (third check PASS, narrow scope; 13 plants, 12 killed; race clean; day logic unbroken under steps, wobbles through midnight, 50 h stall). Accepted minors: R3-1 the "no clamp" of `since` untested; R3-2 after a boot with a wrong clock (every boot of a router without RTC) the first `outages_today` period ends at the wrong clock's midnight, `since` stays truthful (queued: re-anchor the period at the first NTP step); R3-3 forged state with big counters (documented); F8 end margin; stall splitting. Not checked by the verifier: seccomp-drift without the `Syscall6` line (the implementer's build.sh run at c057a88 had it ok), size. Merge into int/2 waits for the running gate on cbb1d86 (the gate works in that worktree); at merge the orchestrator re-sets BUDGET_XZ from the measurement.
+- 2026-11-26: M-02a merge prepared on side branch int/2n (worktree ~/nmb-work/wt/INT-2n, 9fd4ab4 = int/2 cbb1d86 + pkg/M-02a 309ee68, no conflict) with the orchestrator's budget change: BUDGET_XZ 1,376,256 (measured 1,265,176 plus about 5 %, rounded to 64 KiB). `tools/router/build.sh --no-test` on it: exit 0, 12/12, stripped 5,111,999 B. int/2 takes it (fast-forward) after the running gate.
+- 2026-11-26: M-04b started (pkg/M-04b from int/2n, worktree ~/nmb-work/wt/M-04b): the speed-test schedule in nmbd (interval, quiet window, jitter without crypto/rand, no run while the line is down, a person's run wins, caps as the runner enforces, no burst after restart or clock step). Analyst and implementer in one agent; an independent verifier follows.
+- 2026-11-26: int/2 cbb1d86 full gate: exit 0 (0 failed entries; log scratchpad gate-int2-cbb1d86.log). MAIN MOVED: int/2 merged into main (the merged tree is int/2's plus WORK_STATUS.md only; `tools/scan.sh tree` on it: ok after two status lines quoting a fuzz input were reworded, and the stray untracked `.1` file, an old go error output, was deleted). On main now: C-04b-1, FIX-statususers, RT-1043b3..b6, u1..u3, FIX-emutime, M-09a, SPD-1, M-01, M-04a, DIAG-1, FIX-usersrace, FIX-netxdl. Not yet on main: M-02a (int/2n, needs its gate). KF-0499 (Go fault in statefile inFolder): fixed on main by FIX-statususers.
+- 2026-11-26: int/2 fast-forwarded to 9fd4ab4 (M-02a merge and the xz budget). Full gate started on it (log scratchpad gate-int2-9fd4ab4.log). M-04b implementer still running on pkg/M-04b.
+- 2026-11-26: ORCHESTRATOR MISTAKE: the budget comment added in 9fd4ab4 made `tools/router/build.sh` 502 lines (limit 500), which the gate's cleancode step would have refused. Found by the M-04b implementer. The gate started on 9fd4ab4 was stopped; fix ce82b8e on int/2 (comment shortened, 499 lines, cleancode ok); full gate restarted (log scratchpad gate-int2-m02a.log).
+- 2026-11-26: M-04b implemented (pkg/M-04b 43d15dd from 9fd4ab4): `internal/speed/sched` (pure), runner schedule rewritten, speedconf keys, `speedstore.LastRun`, status `speed_sched_*`. FOUND: M-04a's accepted runner (now on main) already started a test 2 minutes after every nmbd start and then on the interval whenever a server was set, also in a crash loop and while the line is down; M-04b replaces that. Contract change: two new config keys `[speedtest] schedule_quiet`, `schedule_jitter_pct` (250 to 252 keys); orchestrator confirms it (C-01's reader must take the window grammar). Ran: amd64 tests, race, vet matrix, mips tests, build.sh 12/12, selftest, one guest 33/33 (the guest shows only `speed_sched_state: off`; no scheduled test has run in a guest or on a real line). Size: stripped 5,243,071 B, xz 1,278,516 B (budget 1,376,256). Orchestrator's answers: off unless `automated_enabled` (yes); metered allowance = `[data_cap] decision_<class>` (yes); quiet window with unsynced clock = no scheduled test (yes); `losing`/`unknown` hold like `down` (yes); a person's run moves the next scheduled test (yes); hourly skip rows kept (deviation from M-04 3.5.2, bounded). Open: `account.Classify` wiring (M-03); a reboot loop with a stale stick tests once per boot after 10 minutes. Independent verifier started.
+- 2026-11-26: M-04b independent check FAIL at 43d15dd (no blocker). F1 major: a schedule key on a line the config dialect drops (bad encoding, no `=`, over-long, or a wrong-case section) runs silently on the default: tests in quiet hours, `manual` ignored, 24 times the traffic. F2 major: `routerd.TestScheduleWaitsForTheLine` fails 2 in 18. Minors: F3 a job that reached no engine is counted as the interval's run; F4 `next_in` 0 while held; F5 worst-case status 97 members against the cap of 96; F6 three test gaps; F7 restart shortcut dead without RTC; F8 `+5` accepted, property test narrow. Held: restart loop (0 tests), forged stick rows, no bursts, budget never Unlimited, window grammar, no crypto/rand linked. Size by the verifier: stripped 5,243,071 B, xz 1,278,508 B. Round 2 sent; rule for F1: any keyless file issue or a near-miss section name refuses the schedule.
+
+## 2026-11-26: int/2 ce82b8e gate green, main moved (M-02a on main)
+- Full gate on int/2 ce82b8e: `gate: exit 0 (0 failed entries)`, 154 ok lines, run on the PC (QEMU user mode for mips, namespaces); nothing ran on the real router.
+- main now holds M-02a (outage detection, outages-YYYYMM.txt on the stick, `nmbd --outages`), FIX-usersrace, FIX-netxdl. `tools/scan.sh tree` ok on the merged tree.
+- The image built from main measures: ping loss/latency per minute, outages, iPerf3 download/upload by hand. Still on main until M-04b merges: M-04a's start-up speed test 2 minutes after every nmbd start. Not flashed.
+- M-04b round 2: implementer has commit aec9b96 plus uncommitted test changes; still finishing its 40-run proof.
