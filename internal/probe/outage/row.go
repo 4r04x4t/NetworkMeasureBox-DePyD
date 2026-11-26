@@ -18,7 +18,8 @@ type Row struct {
 	DurationSrc string `json:"duration_src,omitempty"`
 	Cause       string `json:"cause"`
 	// The lost probes of the deciding targets' runs that made the outage, to its end (every
-	// one sent before the end: a row is made only when those are all known, late.go), and
+	// one sent before the end, counted in send order: order.go; a row is made only when
+	// those are all known: late.go), and
 	// their due requests that were not measured meanwhile. lost_timeout 0 with lost_unsendable
 	// above 0 says that nothing left the box.
 	LostTimeout    int64 `json:"lost_timeout"`

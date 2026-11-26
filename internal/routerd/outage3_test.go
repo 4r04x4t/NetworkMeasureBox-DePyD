@@ -43,30 +43,41 @@ func TestOutageRowHoldsTheLossesInFlight(t *testing.T) {
 	b.stopOK(done)
 }
 
-// A stop of nmbd while the ended outage's row still waits for its last losses: the row is
-// written at the stop, with the losses known by then, and the state file is empty.
-func TestOutageRowHeldAtTheStop(t *testing.T) {
+// The independent check's case with M-01's engine at 250 ms (six requests in flight): both
+// targets are lost by timeout for 20 s and answered once (the end), have no route for the next
+// rounds and answer again. The requests of the last 1.5 s before the end time out after the end
+// and during or after that small episode; they are the outage's all the same: the row holds
+// every timeout the probe counted and no refused send, and each target has two episodes.
+// (The bed can be a round late at this interval on a slow run, so nothing here is a fixed time.)
+func TestOutageRowWithAnEpisodeAfterTheEnd(t *testing.T) {
 	b := newOutageBed(t, lineLost, true)
+	b.cfg.Interval = 250 * time.Millisecond
 	done := b.begin()
-	b.run(20 * time.Second)
+	step := b.cfg.Interval
+	b.steps(20*time.Second, step)
 	b.event("outage_start", 1)
 	b.line.Store(lineAnswers)
-	b.run(750 * time.Millisecond) // the request of 20.5 s is answered; those of 19.5 and 20.0 s are in flight
-	if strings.Contains(b.out.String(), "outage_end") {
-		t.Fatalf("the row was made before its last losses were known: %s", b.out.String())
+	b.steps(step, step)
+	b.line.Store(lineNoRoute)
+	b.steps(3*step, step)
+	b.line.Store(lineAnswers)
+	b.steps(5*time.Second+3*TickPeriod, step) // (the record of a later tick: it has every round)
+	code, rows, errOut := b.outages()
+	if code != ExitOK || errOut != "" || len(rows) != 1 {
+		t.Fatalf("--outages: exit %d, %v, stderr %q", code, rows, errOut)
 	}
+	d := b.details(outage.LineUp)
+	if num(d["probe_lost_timeout"]) < 2*80 || num(d["probe_lost_unsendable"]) < 2 {
+		t.Fatalf("the bed's line was not lost and then refused: %v", d)
+	}
+	wantValues(t, "the row", rows[0], map[string]any{"lost_timeout": int(num(d["probe_lost_timeout"])), "lost_unsendable": 0})
+	wantValues(t, "details", d, map[string]any{
+		"outages_today": "outages 1 line_macro 1 line_micro 1 target_macro 2 target_micro 2 since 2026-11-20T10:00:00Z"})
 	b.stopOK(done)
-	text := b.listFile(`"end_ts"`)
-	if !strings.Contains(text, `"duration_ms":20500,"duration_src":"mono","cause":"all_targets_lost","lost_timeout":`) || strings.Count(text, "\n") != 2 ||
-		strings.Contains(text, "probe_stopped") {
-		t.Fatalf("list file:\n%s", text)
-	}
-	if s := b.state(); len(s.Outages) != 0 {
-		t.Fatalf("state after the stop: %+v", s)
-	}
 }
 
-// The same at the watch itself, with an engine that feeds nothing more at its stop: flush
+// A stop of nmbd while an ended outage's row still waits, with an engine that feeds nothing
+// more at its stop: flush
 // hands the held row to the list, to the recorder and to the log.
 func TestOutageFlushHandsOverTheHeldRow(t *testing.T) {
 	w := newWatchBed(t, true)

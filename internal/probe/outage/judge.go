@@ -16,12 +16,7 @@ func (d *Detector) judge(r result.Result) (Event, bool) {
 	if !ok {
 		return Event{}, false
 	}
-	if !d.epActive {
-		d.epActive, d.epFirst, d.epLast = true, start.first, start.first
-	}
-	if !r.TxMono.Before(d.epLast) {
-		d.epLast = r.TxMono
-	}
+	d.epActive = true
 	last, ok := d.proven(start.first)
 	if !ok || d.held.active {
 		return Event{}, false // one outage at a time: the one before is not handed over yet
@@ -30,14 +25,11 @@ func (d *Detector) judge(r result.Result) (Event, bool) {
 	d.startMono, d.startBoot = start.first, d.bootMs(start.first)
 	d.lastMono, d.lastWall, d.lastBoot = last, start.firstWall+last.Sub(start.first).Milliseconds(), d.bootMs(last)
 	d.cur = Row{StartTS: start.firstWall, Cause: d.cause(r.TxMono)}
-	for i := range d.t {
-		if t := &d.t[i]; t.deciding && !t.blind {
-			d.cur.LostUnsendable += t.s.unsendable
-			d.cur.LostTimeout += int64(t.s.n) - t.s.unsendable
-		}
-	}
+	d.book = booking{}
+	d.beginBook(start.first, false)
+	d.shadow = shadow{has: true}
 	d.counts.Outages++
-	return Event{Kind: Opened, Row: d.cur}, true
+	return Event{Kind: Opened, Row: d.cur}, true // Feed fills in the losses counted so far
 }
 
 // proven: from start on every deciding target is proven lost for the threshold; last is the

@@ -136,7 +136,8 @@ func (b *probeBed) idle() bool {
 		got += int(t.Answered + t.LostTimeout) // #nosec G115 -- counts of one test run
 	}
 	_, inFlight := b.r.NextDue()
-	return got == reqs || inFlight && got >= reqs-len(b.cfg.Targets)*4
+	// (the requests of 2 s can be without their reply: four per target at the bed's 500 ms)
+	return got == reqs || inFlight && got >= reqs-len(b.cfg.Targets)*int(2*time.Second/b.cfg.Interval)
 }
 
 // Router addendum, T-M01-12 (wiring): the daemon measures: after its first full minute the RAM

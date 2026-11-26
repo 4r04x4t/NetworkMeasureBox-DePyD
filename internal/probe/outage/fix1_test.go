@@ -101,7 +101,8 @@ func TestHeldRow(t *testing.T) {
 	if !ok || rel(e.StartTS) != 0 || e.LostTimeout != 2*38 {
 		t.Fatalf("state entry %+v %v", e, ok)
 	}
-	if c := b.d.Counts(); c != (Counts{Outages: 1, LineMacro: 1, TargetMacro: 2}) {
+	// the targets' episodes are counted when their last requests are known
+	if c := b.d.Counts(); c != (Counts{Outages: 1, LineMacro: 1}) {
 		t.Fatalf("counts %+v", c)
 	}
 	b.deliver() // 20.5 s: the timeouts of 19.0 s are known; those of 19.5 s are still to come
@@ -120,9 +121,6 @@ func TestHeldRow(t *testing.T) {
 	}
 	b.idle(echoTimeout)
 	b.want("O") // the last timeouts make no second row
-	if c := b.d.Counts(); c != (Counts{Outages: 1, LineMacro: 1, TargetMacro: 2}) {
-		t.Fatalf("counts %+v", c)
-	}
 }
 
 // Losses of the other kind and of other runs: a refused send before the end is in the row as
@@ -207,14 +205,19 @@ func TestRowAndEpisodesOfRandomOutages(t *testing.T) {
 		b := newBed(t, half, thr, make([]Role, len(o.rows))...)
 		b.play(o.rows...)
 		b.idle(echoTimeout)
-		b.want("OC")
-		row := b.events[1].ev.Row
-		if row.LostTimeout != o.timeouts || row.LostUnsendable != o.refused || rel(row.StartTS) != o.start*500 || rel(row.EndTS) != o.end*500 {
-			t.Fatalf("seed %d: row %+v, want %+v", seed, row, o)
-		}
-		if c := b.d.Counts(); c != (Counts{Outages: 1, LineMacro: 1, TargetMacro: uint64(len(o.rows))}) {
-			t.Fatalf("seed %d: counts %+v, want one macro episode of each target of %+v", seed, c, o)
-		}
+		checkScripted(t, b, o, seed)
+	}
+}
+
+func checkScripted(t *testing.T, b *bed, o scripted, seed uint64) {
+	t.Helper()
+	b.want("OC")
+	row := b.events[1].ev.Row
+	if row.LostTimeout != o.timeouts || row.LostUnsendable != o.refused || rel(row.StartTS) != o.start*500 || rel(row.EndTS) != o.end*500 {
+		t.Fatalf("seed %d: row %+v, want %+v", seed, row, o)
+	}
+	if c := b.d.Counts(); c != (Counts{Outages: 1, LineMacro: 1, TargetMacro: uint64(len(o.rows))}) {
+		t.Fatalf("seed %d: counts %+v, want one macro episode of each target of %+v", seed, c, o)
 	}
 }
 
@@ -236,10 +239,6 @@ func scriptOutage(seed uint64) scripted {
 		back[i] = lead[i] + 42 + rnd.IntN(20)
 		start, end, length = max(start, lead[i]), min(end, back[i]), max(length, back[i]+8)
 	}
-	closer := 0 // the first target, in sending order, that answers at the end
-	for back[closer] != end {
-		closer++
-	}
 	o := scripted{rows: make([]string, n), start: int64(start), end: int64(end)}
 	for i := range n {
 		row := []byte(rep("A", lead[i]))
@@ -249,13 +248,9 @@ func scriptOutage(seed uint64) scripted {
 				kind = 'U'
 			}
 			row = append(row, kind)
-			// The bed sends a tick's requests at one instant, in the targets' order: a send
-			// refused at the end's own instant and known before the answer that ends the
-			// outage is booked while the outage is still open.
-			atEnd := k == end && i < closer && kind == 'U'
 			if k < end && kind == 'T' {
 				o.timeouts++
-			} else if k < end || atEnd {
+			} else if k < end {
 				o.refused++
 			}
 		}

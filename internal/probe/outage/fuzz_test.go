@@ -76,7 +76,9 @@ func (fz *fuzzRun) step(target int, o result.Outcome, lag byte) {
 
 func (fz *fuzzRun) opened(row Row, o result.Outcome) {
 	late := row.StartTS > at(fz.now.Milliseconds()-fz.threshold.Milliseconds())
-	empty := row.EndTS != 0 || row.DurationMs != 0 || row.LostTimeout+row.LostUnsendable < MinProbes
+	// (the losses counted so far are not judged: they are counted in send order, and this
+	// stream says nothing of what is in flight, so its late results are counted where they can)
+	empty := row.EndTS != 0 || row.DurationMs != 0
 	if fz.open || !o.Lost() || empty || late {
 		fz.t.Fatalf("opened at %v (open %v, threshold %v) by outcome %d: %+v", fz.now, fz.open, fz.threshold, o, row)
 	}

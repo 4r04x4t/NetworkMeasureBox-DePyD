@@ -45,6 +45,9 @@ type decideIn struct {
 	IntervalMs  int64 `json:"interval_ms"`
 	ThresholdMs int64 `json:"threshold_ms"`
 	Ticks       []string
+	// Order: "" a timeout that is due at a tick is known before the tick's requests are sent;
+	// "answer_first" the tick's answers are known before the timeouts due at the same instant.
+	Order string
 }
 
 type decideEvent struct {
@@ -101,7 +104,13 @@ func playVector(t *testing.T, in decideIn) ([]decideEvent, []decideRow, decideCo
 		}
 	}
 	b := newBed(t, time.Duration(in.IntervalMs)*time.Millisecond, time.Duration(in.ThresholdMs)*time.Millisecond, roles...)
-	b.play(in.Ticks...)
+	order := orderBed
+	if in.Order == "answer_first" {
+		order = orderAnswerThenExpiry
+	} else if in.Order != "" {
+		t.Fatalf("order %q", in.Order)
+	}
+	b.playIn(order, in.Ticks...)
 	b.idle(echoTimeout)
 	got := []decideEvent{}
 	var rows []decideRow

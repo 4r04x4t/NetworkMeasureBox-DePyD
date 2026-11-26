@@ -102,6 +102,7 @@ func TestGatewayNeverEndsOrHides(t *testing.T) {
 func TestGatewayAloneIsNothing(t *testing.T) {
 	b := newBed(t, half, thr, Gateway, Public)
 	b.play(rep("T", 60)+"A", rep("A", 61))
+	b.idle(echoTimeout) // an episode is counted when every request sent before its end is known
 	b.want("")
 	if c := b.d.Counts(); c.LineMicro+c.LineMacro != 0 || c.TargetMacro != 1 {
 		t.Fatalf("counts %+v", c)
@@ -294,6 +295,7 @@ func TestFlapping(t *testing.T) {
 	b := newBed(t, half, thr, Public, Public)
 	row := rep(rep("T", 20)+"A", 57)
 	b.play(row, row)
+	b.idle(echoTimeout)
 	b.want("")
 	if c := b.d.Counts(); c.Outages != 0 || c.LineMacro != 57 || c.LineMicro != 0 {
 		t.Fatalf("counts %+v", c)
