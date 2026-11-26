@@ -29,6 +29,8 @@
 # M-02a: the outage engine (routerd/outage.go): nmb/internal/probe/result (the engine's outcome
 # type) and nmb/internal/probe/outage (the detector and its state file, parsed with statefile's
 # strictjson, which was linked already). Its sub-package account (own-action windows) is not linked.
+# M-04b: the schedule's decision (runner/schedule.go): nmb/internal/speed/sched, a pure package
+# over speedconf's types; it brings no package of the standard library that was not linked.
 bufio
 bytes
 context
@@ -84,6 +86,7 @@ nmb/internal/speed/iperf3
 nmb/internal/speed/iperf3/client
 nmb/internal/speed/iperf3/proto
 nmb/internal/speed/runner
+nmb/internal/speed/sched
 nmb/internal/speedstore
 nmb/internal/statefile
 nmb/internal/statefile/kernrand
