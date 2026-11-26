@@ -234,7 +234,12 @@ func TestScheduleRefusedInTheRecord(t *testing.T) {
 	b := runBed(t, confScheduled+"schedule_quiet = 22-6\n", eng, time.Minute)
 	done := b.start()
 	b.clk.Advance(time.Hour)
-	d := b.schedRecord()
+	var d map[string]any
+	b.eventually("a record after the hour", func() bool { // the record is the loop's: built at a tick
+		b.clk.Advance(TickPeriod)
+		d = b.record().details()
+		return d["speed_sched_state"] != nil
+	})
 	if d["speed_sched_state"] != "refused" || d["speed_sched_reason"] != "config_invalid" || d["speed_sched_key"] != "speedtest.schedule_quiet" ||
 		d["speed_sched_next_in_s"] != nil || d["speed_config_issues"] != 1.0 || eng.count() != 0 {
 		t.Errorf("details %v, %d engine runs", d, eng.count())

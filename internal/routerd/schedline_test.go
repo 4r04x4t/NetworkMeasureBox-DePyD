@@ -39,27 +39,28 @@ func TestScheduleWaitsForTheLine(t *testing.T) {
 	done := b.begin()
 	b.run(21 * time.Second) // the outage opens after 15 s; the schedule is due at 20 s
 	var d map[string]any
-	b.eventually("the record shows the hold", func() bool {
+	// the first try may still see the run of losses before the outage opened (losing); the tries
+	// go on every minute, and one of them sees the line down
+	b.eventually("the record shows the hold of a line that is down", func() bool {
 		b.run(TickPeriod)
 		d = b.record().details()
-		return d["speed_sched_last"] == "held"
+		return d["speed_sched_last_reason"] == "line_down"
 	})
-	held, _ := d["speed_sched_skip_line_down"].(float64)
-	if d["line"] != "down" || held < 1 || d["speed_sched_last_reason"] != "line_down" || d["speed_sched_runs"] != 0.0 ||
-		d["speed_last_status"] != nil || d["speed_sched_skip_line_losing"] != nil || eng.count() != 0 {
+	if d["line"] != "down" || d["speed_sched_last"] != "held" || d["speed_sched_runs"] != 0.0 || d["speed_last_status"] != nil || eng.count() != 0 {
 		t.Fatalf("line down: %v, %d engine runs", d, eng.count())
 	}
 	code, rows, _ := runResults(t, b.bed)
-	if code != ExitOK || strings.Count(rows, "\n") != 1 || !containsAll(rows, `"status":"skipped_busy"`, `"reason_code":"line_down"`, `"trigger":"schedule"`) {
+	if code != ExitOK || !containsAll(rows, `"status":"skipped_busy"`, `"reason_code":"line_down"`, `"trigger":"schedule"`) ||
+		strings.Contains(rows, `"status":"ok"`) || strings.Contains(rows, `"status":"error"`) {
 		t.Fatalf("results %d %q", code, rows)
 	}
 	b.line.Store(lineAnswers)
 	b.eventually("the scheduled test ran and the record shows it", func() bool {
 		b.run(TickPeriod)
 		d = b.record().details()
-		return eng.count() == 1 && d["speed_sched_last"] == "ok"
+		return eng.count() == 1 && d["speed_sched_last"] == "ok" && d["line"] == "up"
 	})
-	if d["line"] != "up" || d["speed_sched_runs"] != 1.0 || d["speed_last_status"] != "ok" {
+	if d["speed_sched_runs"] != 1.0 || d["speed_last_status"] != "ok" {
 		t.Fatalf("line up again: %v", d)
 	}
 	b.stopOK(done)
