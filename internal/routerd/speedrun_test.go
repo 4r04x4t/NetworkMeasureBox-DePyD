@@ -230,22 +230,42 @@ func checkSchedRecord(t *testing.T, d map[string]any, passed time.Duration) {
 // M04B-R1, R13: a mistyped schedule key in nmb.conf: the record says refused, config_invalid and
 // the key; nothing is scheduled.
 func TestScheduleRefusedInTheRecord(t *testing.T) {
-	eng := &stubEngine{}
-	b := runBed(t, confScheduled+"schedule_quiet = 22-6\n", eng, time.Minute)
-	done := b.start()
-	b.clk.Advance(time.Hour)
-	var d map[string]any
-	b.eventually("a record after the hour", func() bool { // the record is the loop's: built at a tick
-		b.clk.Advance(TickPeriod)
-		d = b.record().details()
-		return d["speed_sched_state"] != nil
-	})
-	if d["speed_sched_state"] != "refused" || d["speed_sched_reason"] != "config_invalid" || d["speed_sched_key"] != "speedtest.schedule_quiet" ||
-		d["speed_sched_next_in_s"] != nil || d["speed_config_issues"] != 1.0 || eng.count() != 0 {
-		t.Errorf("details %v, %d engine runs", d, eng.count())
-	}
-	if b.stop(done, syscall.SIGTERM) != ExitOK {
-		t.Fatal("unclean stop")
+	for name, c := range map[string]struct {
+		conf string
+		want map[string]any
+	}{
+		"a mistyped window": {confScheduled + "schedule_quiet = 22-6\n",
+			map[string]any{"speed_sched_key": "speedtest.schedule_quiet", "speed_sched_issue": "type", "speed_sched_line": 7.0}},
+		"a line that is not UTF-8 (round 2, F1)": {confScheduled + "schedule_mode = manual\xa0\n",
+			map[string]any{"speed_sched_key": nil, "speed_sched_issue": "encoding", "speed_sched_line": 7.0}},
+		"the section in another case": {"[Speedtest]\nschedule_mode = manual\n" + confScheduled,
+			map[string]any{"speed_sched_key": nil, "speed_sched_issue": "section_name", "speed_sched_line": 1.0}},
+	} {
+		eng := &stubEngine{}
+		b := runBed(t, c.conf, eng, time.Minute)
+		done := b.start()
+		b.clk.Advance(time.Hour)
+		var d map[string]any
+		b.eventually("a record after the hour", func() bool { // the record is the loop's: built at a tick
+			b.clk.Advance(TickPeriod)
+			d = b.record().details()
+			return d["speed_sched_state"] != nil
+		})
+		if d["speed_sched_state"] != "refused" || d["speed_sched_reason"] != "config_invalid" || d["speed_sched_next_in_s"] != nil || eng.count() != 0 {
+			t.Errorf("%s: details %v, %d engine runs", name, d, eng.count())
+		}
+		for member, want := range c.want {
+			if d[member] != want {
+				t.Errorf("%s: %s is %v, want %v", name, member, d[member], want)
+			}
+		}
+		// a person's test is not held by the schedule's refusal
+		if code, out, errOut := runCLI(t, b, false); code != ExitOK || eng.count() != 1 {
+			t.Errorf("%s: a person's test: exit %d out %q err %q", name, code, out, errOut)
+		}
+		if b.stop(done, syscall.SIGTERM) != ExitOK {
+			t.Fatal("unclean stop")
+		}
 	}
 }
 

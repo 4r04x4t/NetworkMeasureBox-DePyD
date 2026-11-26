@@ -410,14 +410,19 @@ Run by the owner as root in the ssh session. It writes nothing but its answer: n
   `speed_last_run_ts` and `speed_next_run_ts` (the last and the next scheduled test, UTC ms; shown only while
   the kernel calls the clock synchronised, never a time of an unset clock), the schedule's members of package
   M-04b (see "The schedule" below): `speed_sched_state` (`off`, `manual`, `not_configured`, `refused`,
-  `waiting`, `running`), `speed_sched_reason` (`config_invalid`) and `speed_sched_key` (the key whose value was
-  refused) when refused, `speed_sched_next_in_s` (seconds to the next due test, from the monotonic clock, while
-  waiting), `speed_sched_last` (`ok`, `error` or `skipped` for a scheduled job, `held` for a due test that was
-  held back), `speed_sched_last_reason` (its code) and `speed_sched_last_age_s`, `speed_sched_runs` (scheduled
-  jobs since the daemon started), and `speed_sched_skip_<reason>` (how often a due test was held back, per
-  reason: `line_down`, `line_losing`, `line_unknown`, `busy`, `quiet_window`, `clock_unsynced`; one count per
+  `waiting`, `running`), and when refused `speed_sched_reason` (`config_invalid`), `speed_sched_key` (the key
+  whose value was refused; left out when a line was dropped), `speed_sched_issue` (the reader's code: `type`,
+  `range`, `enum`, `too_long`, `multiline`, `encoding`, `line_too_long`, `ignored_line`, `section_name`) and
+  `speed_sched_line` (the line of the file), `speed_sched_next_in_s` (seconds, from the monotonic clock, to the
+  next due test or, while a test is held back, to the next try), `speed_sched_last` (`ok`, `error` or `skipped`
+  for a scheduled job, `held` for a due test that was held back), `speed_sched_last_reason` (its code) and
+  `speed_sched_last_age_s`, `speed_sched_runs` (scheduled jobs that reached the server since the daemon
+  started), and `speed_sched_skip_<reason>` (how often a due test was held back, per reason: `line_down`,
+  `line_losing`, `line_unknown`, `busy`, `quiet_window`, `clock_unsynced`, and for a job that reached no
+  server `metered_undecided`, `data_count_failed`, `cap_reached`, `daily_limit_reached`,
+  `data_budget_reached`, `link_missing`, `other`; one count per
   try, a try every 5 minutes; a count of 0 is left out), and the last
-  result: `speed_last_ts`, `speed_last_status` (`ok`, `error`, `skipped_busy`, or `not_run` for an outcome
+  result: `speed_last_ts` (only from a synchronised clock), `speed_last_status` (`ok`, `error`, `skipped_busy`, or `not_run` for an outcome
   that writes no row), `speed_last_reason` (a reason code), `speed_last_down_bps`, `speed_last_up_bps`,
   `usage_period_known`, `usage_day_known` and `usage_unknown_reason` (whether the data cap's windows were
   counted whole; see the speed test commands), `speed_last_cpu_limited` (the engine used nearly all the CPU it could get, so the rate may be the box's
@@ -577,9 +582,25 @@ Nothing of the schedule is written to flash; its state is in memory and in the s
 
 A value of `automated_enabled`, `schedule_mode`, `iperf3_interval_min`, `schedule_quiet` or
 `schedule_jitter_pct` that is not one of the listed forms (for example `schedule_quiet = 22-6`, or a jitter
-of 60) is refused: the schedule does not run on a default in its place. The status then shows
-`speed_sched_state: refused`, `speed_sched_reason: config_invalid` and the key in `speed_sched_key`, until the
-file is corrected. The file is read again at least every 5 minutes; no restart is needed.
+of 60) is refused: the schedule does not run on a default in its place. The same holds for anything in the
+file whose meaning the reader cannot know, because it may have been a schedule setting:
+
+- a line anywhere in the file that the reader drops: bytes that are not UTF-8 (a Latin-1 no-break space or
+  dash pasted into a value), a line over 64 KiB, a line without `=` or `:`, a header without its `]`, a
+  setting before the first header;
+- a header of `[iperf]`, `[speedtest]`, `[data_cap]` or `[isp]` in another spelling (`[Speedtest]`,
+  `[ iperf ]`): section names are case sensitive, so its settings would not be read;
+- a value in one of those sections that goes on over more lines (an indented line below a setting is taken
+  as part of its value, also when it was meant as the next setting or header).
+
+The status then shows `speed_sched_state: refused`, `speed_sched_reason: config_invalid`, the reader's code in
+`speed_sched_issue`, the line in `speed_sched_line` and, for a refused value, the key in `speed_sched_key`,
+until the file is corrected. A test started by a person is not held by this. An integer may carry a sign
+(`+5`), as for every integer key of the file.
+
+The file is read again at least every 5 minutes; no restart is needed. A test starts only on settings that
+read the same at two evaluations in a row: when the file differs from the read before it (an edit, or a file
+caught half-written, which may be a valid shorter file), nothing starts and it is read again 10 seconds later.
 
 ### Rules
 
@@ -590,9 +611,12 @@ file is corrected. The file is read again at least every 5 minutes; no restart i
   big-endian), modulo the largest jitter in whole seconds plus one. It is always added. It is not random and
   not secret: it only keeps boxes with the same settings, and one box from day to day, off a fixed phase.
 - **After a start of nmbd** the first test is due one full interval after the start, so a daemon that restarts
-  again and again starts no test. One exception: when nmbd starts within 10 minutes of the boot, the clock is
-  synchronised and the data stick holds a measured row, the first wait is what is left of the interval since
-  that row, at least 10 minutes (or the interval, when that is shorter).
+  again and again starts no test. One exception: within 10 minutes of the boot, with a synchronised clock and
+  a measured row on the data stick, the first wait is what is left of the interval since that row, at least
+  10 minutes (or the interval, when that is shorter). This is judged at the start and, on a box whose clock is
+  set only later (a router has no clock of its own), once more at the first evaluation that finds the clock
+  synchronised while the boot is younger than 10 minutes and no test has started; the wait then counts from
+  that moment.
 - **The line.** A due test starts only while the outage engine's `line` is `up`. `down`, `losing` (every
   target inside a run of losses) and `unknown` hold it back; so does a daemon without the probe. This is a
   skip (`speed_sched_skip_line_down` and so on), never a failed test, and it is looked at again before each
@@ -606,8 +630,10 @@ file is corrected. The file is read again at least every 5 minutes; no restart i
   budget while a cap applies, `data_count_failed` when the usage is not known, and no scheduled test on a
   metered link until `[data_cap] decision_<class>` is `cap` (with a number) or `unlimited`.
 - **Trying again.** A test that was held back is tried again every 5 minutes (every interval when that is
-  shorter). A job that ran counts as the interval's test whatever its rows say (a cap skip, a server that did
-  not answer).
+  shorter); `speed_sched_next_in_s` shows the time to that try. A job that reached no server (the line went
+  down before its first server, a cap, a metered link without a decision, no route) is such a hold too: it
+  is counted by its reason and tried again, and it is not the interval's test. A job that reached a server
+  counts as the interval's test whatever came of it.
 - **What is recorded.** Every held test is counted in the status. `line_down`, `line_losing`, `line_unknown` and
   `busy` also write a `skipped_busy` row with that `reason_code` and `trigger` `schedule`, at most one per
   reason and hour; a quiet window, an unsynced clock and the states `off`, `manual`, `not_configured` and

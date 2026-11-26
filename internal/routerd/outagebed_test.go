@@ -123,7 +123,8 @@ func (b *outageBed) ticked() {
 		// The engine's timer is armed and the round is not sent: it armed the timer late (it was
 		// handling a reply when the clock moved, which the timer count cannot show). The clock
 		// goes on by a millisecond until that timer fires; the round is then that much late.
-		if b.clk.Pending() >= 2 && b.sent() < need {
+		// (the schedule's timer, when the bed has one, is not the engine's: it is counted off)
+		if b.clk.Pending() >= 2+b.extraTimers && b.sent() < need {
 			b.clk.Advance(time.Millisecond)
 		}
 		runtime.Gosched()
