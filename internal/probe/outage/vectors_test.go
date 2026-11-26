@@ -55,8 +55,27 @@ type decideEvent struct {
 	DurationMs int64  `json:"duration_ms,omitempty"`
 }
 
+// decideRow is what a closed row counts and when it was made (package M-02a-fix1: the row
+// waits for the requests sent before its end).
+type decideRow struct {
+	LostTimeout    int64 `json:"lost_timeout"`
+	LostUnsendable int64 `json:"lost_unsendable"`
+	KnownMs        int64 `json:"known_ms"`
+}
+
+type decideCounts struct {
+	Outages     uint64 `json:"outages"`
+	LineMacro   uint64 `json:"line_macro"`
+	LineMicro   uint64 `json:"line_micro"`
+	TargetMacro uint64 `json:"target_macro"`
+	TargetMicro uint64 `json:"target_micro"`
+}
+
 type decideOut struct {
 	Events []decideEvent
+	// Rows (one per close event) and Counts are checked where a vector gives them.
+	Rows   []decideRow
+	Counts *decideCounts
 	Python []struct {
 		OpenMs  int64 `json:"open_ms"`
 		CloseMs int64 `json:"close_ms"`
@@ -72,8 +91,9 @@ func pythonCause(code string) string {
 	return "all probe targets unreachable"
 }
 
-// playVector runs a vector's stream and gives the events as the vector files write them.
-func playVector(t *testing.T, in decideIn) []decideEvent {
+// playVector runs a vector's stream and gives the events as the vector files write them, the
+// closed rows and the counters.
+func playVector(t *testing.T, in decideIn) ([]decideEvent, []decideRow, decideCounts) {
 	roles := make([]Role, len(in.Roles))
 	for i, r := range in.Roles {
 		if roles[i] = Public; r == "gateway" {
@@ -84,15 +104,18 @@ func playVector(t *testing.T, in decideIn) []decideEvent {
 	b.play(in.Ticks...)
 	b.idle(echoTimeout)
 	got := []decideEvent{}
+	var rows []decideRow
 	for _, s := range b.events {
 		row := s.ev.Row
 		e := decideEvent{Kind: "open", StartMs: rel(row.StartTS), Cause: row.Cause}
 		if s.ev.Kind == Closed {
 			e = decideEvent{Kind: "close", StartMs: rel(row.StartTS), EndMs: rel(row.EndTS), DurationMs: row.DurationMs}
+			rows = append(rows, decideRow{LostTimeout: row.LostTimeout, LostUnsendable: row.LostUnsendable, KnownMs: s.at.Milliseconds()})
 		}
 		got = append(got, e)
 	}
-	return got
+	c := b.d.Counts()
+	return got, rows, decideCounts{Outages: c.Outages, LineMacro: c.LineMacro, LineMicro: c.LineMicro, TargetMacro: c.TargetMacro, TargetMicro: c.TargetMicro}
 }
 
 // agreesWithPython: Python recorded as many outages as were opened, each with the same cause,
@@ -121,10 +144,17 @@ func agreesWithPython(t *testing.T, id string, got []decideEvent, want decideOut
 func TestDecideVectors(t *testing.T) {
 	vf := readVectors[decideIn, decideOut](t)
 	for _, v := range vf.Vectors {
-		got, want := playVector(t, v.Input), v.Expect.Output
+		got, rows, counts := playVector(t, v.Input)
+		want := v.Expect.Output
 		if !slices.Equal(got, want.Events) {
 			t.Errorf("%s: events %+v, want %+v", v.ID, got, want.Events)
 			continue
+		}
+		if want.Rows != nil && !slices.Equal(rows, want.Rows) {
+			t.Errorf("%s: rows %+v, want %+v", v.ID, rows, want.Rows)
+		}
+		if want.Counts != nil && counts != *want.Counts {
+			t.Errorf("%s: counts %+v, want %+v", v.ID, counts, *want.Counts)
 		}
 		agrees := agreesWithPython(t, v.ID, got, want)
 		switch v.Prov.Python {

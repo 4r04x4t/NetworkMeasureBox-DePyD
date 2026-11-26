@@ -1,7 +1,7 @@
 {
   "$schema": "meta/vector.schema.json",
   "area": "probe",
-  "desc": "outage.Detector: outages decided from scripted outcome streams, one letter per tick and target (A answered, T lost by timeout and known 1500 ms later, U lost unsendable, N not measured); times in ms since the first tick (brief M-02a R2-R9)",
+  "desc": "outage.Detector: outages decided from scripted outcome streams, one letter per tick and target (A answered, T lost by timeout and known 1500 ms later, U lost unsendable, N not measured); times in ms since the first tick; a timeout that is due at a tick is known before that tick's requests are sent; rows (one per close: its loss counts and when it was made) and counts (the episode counters after the stream) are given by the vectors of M-02a-fix1 (brief M-02a R2-R9, R12)",
   "format": 1,
   "op": "outage_decide",
   "vectors": [
@@ -269,6 +269,192 @@
         "source": "written"
       },
       "req": ["REQ-CL-0131"]
+    },
+    {
+      "desc": "lost for 8 s, then answering: the requests of 8000 and 8500 ms are in flight at the first answer (sent 9000 ms) and time out after it; they are in the row, which is made at 10000 ms, and are no episode of their own",
+      "expect": {
+        "output": {
+          "counts": {
+            "line_macro": 1,
+            "line_micro": 0,
+            "outages": 1,
+            "target_macro": 2,
+            "target_micro": 0
+          },
+          "events": [
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 1000
+            },
+            {
+              "duration_ms": 8000,
+              "end_ms": 9000,
+              "kind": "close",
+              "start_ms": 1000
+            }
+          ],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 9500,
+              "open_ms": 4000
+            }
+          ],
+          "rows": [
+            {
+              "known_ms": 10000,
+              "lost_timeout": 32,
+              "lost_unsendable": 0
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.late-timeouts-in-the-row",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public", "public"],
+        "threshold_ms": 2000,
+        "ticks": ["AATTTTTTTTTTTTTTTTAAAA", "AATTTTTTTTTTTTTTTTAAAA"]
+      },
+      "kf": ["KF-0500", "KF-0501"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-02a-fix1",
+        "history": [],
+        "python": "same",
+        "python_note": "Python records the outage (4000 to 9500 ms); its rows hold no loss counts and it counts no episodes",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0111", "REQ-RE-0141", "REQ-RE-0071"]
+    },
+    {
+      "desc": "two timeouts of one target, both known only after the answer that followed them: one micro episode of that target, not two",
+      "expect": {
+        "output": {
+          "counts": {
+            "line_macro": 0,
+            "line_micro": 0,
+            "outages": 0,
+            "target_macro": 0,
+            "target_micro": 1
+          },
+          "events": [],
+          "python": []
+        }
+      },
+      "id": "probe.outage_decide.late-timeouts-one-episode",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public", "public"],
+        "threshold_ms": 2000,
+        "ticks": ["AATTAAAAAA", "AAAAAAAAAA"]
+      },
+      "kf": ["KF-0500"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-02a-fix1",
+        "history": [],
+        "python": "same",
+        "python_note": "Python: no outage; it counts no episodes (its loss counter restarts at each late timeout, engine.py@ad3758c:282, 296)",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0111", "REQ-RE-0141"]
+    },
+    {
+      "desc": "the second target answers 1 s after the first: the outage ends at the first answer (9000 ms); the row holds the second target's losses sent before it and not its two sent at 9000 and 9500 ms",
+      "expect": {
+        "output": {
+          "counts": {
+            "line_macro": 1,
+            "line_micro": 0,
+            "outages": 1,
+            "target_macro": 2,
+            "target_micro": 0
+          },
+          "events": [
+            {
+              "cause": "all_targets_lost",
+              "kind": "open",
+              "start_ms": 1000
+            },
+            {
+              "duration_ms": 8000,
+              "end_ms": 9000,
+              "kind": "close",
+              "start_ms": 1000
+            }
+          ],
+          "python": [
+            {
+              "cause": "all probe targets unreachable",
+              "close_ms": 9500,
+              "open_ms": 4000
+            }
+          ],
+          "rows": [
+            {
+              "known_ms": 10000,
+              "lost_timeout": 32,
+              "lost_unsendable": 0
+            }
+          ]
+        }
+      },
+      "id": "probe.outage_decide.late-timeouts-other-target-still-lost",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public", "public"],
+        "threshold_ms": 2000,
+        "ticks": ["AATTTTTTTTTTTTTTTTAAAA", "AATTTTTTTTTTTTTTTTTTAA"]
+      },
+      "kf": ["KF-0501"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-02a-fix1",
+        "history": [],
+        "python": "same",
+        "python_note": "Python ends it at 9500 ms, the tick after the first target's answer; no loss counts in its rows",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0071", "REQ-RM-1145"]
+    },
+    {
+      "desc": "two pairs of timeouts of one target with an answer between them, all known late: two micro episodes",
+      "expect": {
+        "output": {
+          "counts": {
+            "line_macro": 0,
+            "line_micro": 0,
+            "outages": 0,
+            "target_macro": 0,
+            "target_micro": 2
+          },
+          "events": [],
+          "python": []
+        }
+      },
+      "id": "probe.outage_decide.late-timeouts-two-episodes",
+      "input": {
+        "interval_ms": 500,
+        "roles": ["public", "public"],
+        "threshold_ms": 2000,
+        "ticks": ["AATTATTAAAAA", "AAAAAAAAAAAA"]
+      },
+      "kf": ["KF-0500"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-02a-fix1",
+        "history": [],
+        "python": "same",
+        "python_note": "Python: no outage; it counts no episodes",
+        "python_ref": "ad3758c",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0111", "REQ-RE-0141"]
     },
     {
       "desc": "requests that were not measured (a fault of the probe: no socket, EPERM) are no loss and open nothing",

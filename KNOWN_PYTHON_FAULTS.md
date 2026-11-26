@@ -7655,3 +7655,33 @@ Answered on 2026-11-11. Each answer is written into the entries it decides, as "
 - Status, Go: open; note: the tests pass on the branch, fixed once they pass in the gate
 - Status, C: not started
 - Status, Python: fixed; note: not applicable, the Python version has no such thread
+
+### KF-0500: A timeout known after the next answer was counted as a loss episode of its own
+
+- Area: Outage and loss-pattern engine (Go code base, internal/probe/outage)
+- What went wrong: Found in the Go code base on the real router (device test 7 part 3, main at e35978c), not a fault of the Python version, which counts no loss episodes. The detector takes the probe's results in the order their outcomes are known: a request sent in the echo timeout (1.5 s) before an answer times out after that answer. Such a late loss was told from the episode it belongs to by comparing the answer that ended the last counted episode with the target's latest answer; one tick later the latest answer is a newer one, so the next late loss was counted as a new micro episode. Every outage added one `target_micro` per target (`outages 1 line_macro 1 line_micro 0 target_macro 4 target_micro 4` with four targets), and every loss burst of two or more timeouts ended by an answer was counted as two episodes.
+- Correct behaviour: An episode is a loss period in send order (RFC 3357 section 4; brief M-02 section 3.4; brief M-02a M02A-R9, M02A-R12): a maximal run of consecutive lost results of one target, ended by an answered result. A loss sent between the answer before a counted episode and the answer that ended it belongs to that episode, whenever its outcome becomes known; it is counted as an episode of its own only when no counted episode holds its send time, and later late losses sent before the same answer join it. One outage is one line macro episode and one episode of each deciding target.
+- Source: internal/probe/outage/outage.go at 9cfd6e1, function Detector.lost (native repository); WORK_STATUS.md at 9cfd6e1, device test 7 part 3, finding 3 (native repository); docs/briefs/M-02a-notes.md section 9 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base; the Python version keeps one loss counter per target that an answer sets to 0 and a late timeout raises again (nmb/probe/engine.py@ad3758c:282, 296), and counts no episodes
+- Package that proves it: M-02a
+- Spec vector: probe.outage_decide.late-timeouts-in-the-row, probe.outage_decide.late-timeouts-one-episode, probe.outage_decide.late-timeouts-two-episodes
+- Native test, Go: TestLateTimeoutsAreNoNewEpisode, TestLateBurstIsOneEpisode, TestDecideVectors (internal/probe/outage); TestOutageRowHoldsTheLossesInFlight (internal/routerd)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix1, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version counts no loss episodes
+
+### KF-0501: An outage's row missed the losses still in flight at its end
+
+- Area: Outage and loss-pattern engine (Go code base, internal/probe/outage)
+- What went wrong: Found in the Go code base on the real router (device test 7 part 3, main at e35978c), not a fault of the Python version, whose outage rows hold no loss counts. The row was made at the moment the first answer became known, with the losses known by then. The requests sent in the echo timeout before that answer were still in flight and timed out afterwards, so the row's `lost_timeout` was short by them: 340 against the probe's own count of 348 (two per target) and 612 against 624 (three per target).
+- Correct behaviour: The row counts the lost requests of the deciding targets' runs that made the outage, to its end (brief M-02a notes N4): every one sent before the end, whenever its outcome becomes known, and none sent at or after it nor one that followed an answer of its own target. A written row is never changed, so the row, its log line and the list entry are made when no request of a deciding target sent before the end is in flight any more, at most one echo timeout after the end; the end itself (the send time of the first answer that becomes known, brief M-02a D13) and the duration do not move, the line state is up from the end on, and the state file keeps the outage until the row is made. Derived from the honest-data rule (roadmap Quality Bar; a count that is short is a wrong value) and brief M-02a M02A-R6, D13 and D18.
+- Source: internal/probe/outage/outage.go at 9cfd6e1, functions Detector.answered and Detector.closeAt (native repository); WORK_STATUS.md at 9cfd6e1, device test 7 part 3, finding 3 (native repository); docs/briefs/M-02a-notes.md section 9 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base; the Python version's outage row holds start, end and cause only (nmb/probe/engine.py@ad3758c, function _evaluate_outage)
+- Package that proves it: M-02a
+- Spec vector: probe.outage_decide.late-timeouts-in-the-row, probe.outage_decide.late-timeouts-other-target-still-lost
+- Native test, Go: TestRowCountsTheLossesInFlightAtTheEnd, TestHeldRow, TestHeldRowCountsOnlyItsOwnLosses, TestHeldRowLeavesOutWhatFollowedAnAnswer, TestHeldRowIsBounded, TestDecideVectors (internal/probe/outage); TestOutageRowHoldsTheLossesInFlight, TestOutageRowHeldAtTheStop, TestOutageFlushHandsOverTheHeldRow (internal/routerd)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix1, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version's rows hold no loss counts
