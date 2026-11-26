@@ -598,7 +598,7 @@ answer first: 1,147 of 4,096 and 593 of 6,561; rows 77 for 80 and 39 for 40), an
 sends that were sent after its end, `line_micro 2 target_micro 1`).
 
 Same PC and limits as 9.1 (`GOMAXPROCS=2`, `-p 1`, `nice`, another agent beside); fake clocks only. Run on the
-code commit 50ea808; the last commit after it changes one daemon test and documents only (see the last rows).
+code commit 50ea808; the commits after it change two daemon tests' tolerances and documents only (see the last rows).
 
 | What | Result |
 | :--- | :--- |
@@ -612,7 +612,8 @@ code commit 50ea808; the last commit after it changes one daemon test and docume
 | `tools/router/build.sh --no-test` | exit 0, 12 steps ok, `router:seccomp-drift` among them |
 | `go test -fuzz FuzzDetector -fuzztime 40s` | no failure in 181,836 runs. Before, in the first 30 s run, it found an `Opened` row with 2 losses counted: the fuzz stream says nothing of what is in flight and feeds late results, so its "at least 3 losses in the row at the open" no longer holds and is not judged any more (the row's losses so far are the ones applied in send order) |
 | `routerd.TestOutageRowWithAnEpisodeAfterTheEnd` 40 times, 6 times with `-race` | exit 0 (as first written it read the status record too early and fixed times the bed does not keep at 250 ms under load) |
-| the two daemon tests of this package after the last test change: 5 times, twice with `-race` | exit 0 |
+| `routerd.TestOutageRowHoldsTheLossesInFlight` with `-race` | failed once in three runs: the bed skipped the round of 20.5 s (a round behind under the race detector), the outage ended at 21.0 s. The test takes the end and the count as the bed gave them (20.5 s or one round later; the row's count equal to the probe's) |
+| the daemon tests of this package after that: 30 times, 12 times with `-race`; then on the final head `-race` and mips of `./internal/routerd/` | exit 0 each |
 | guest, real router | not run (no access in this package) |
 
 Size (router build): stripped 5,111,999 B (as round 1; budget 5,570,560), `xz -9e` 1,271,388 B (3,884 B more than

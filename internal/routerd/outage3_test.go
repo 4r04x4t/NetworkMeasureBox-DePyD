@@ -1,6 +1,7 @@
 package routerd
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,11 +24,11 @@ func TestOutageRowHoldsTheLossesInFlight(t *testing.T) {
 	b.event("outage_start", 1)
 	b.line.Store(lineAnswers)
 	b.run(4 * time.Second)
-	// (on a slow run the bed sends a round up to a few ms late, outagebed_test.go: the end is
-	// the send time of the round of 20.5 s, whatever ms that was)
+	// (on a slow run the bed sends a round a few ms late or skips one, outagebed_test.go: the
+	// end is the send time of the first answered round, that of 20.5 s or the one after it)
 	end := values(t, b.event("outage_end", 1))
 	dur := num(end["duration_ms"])
-	if dur < 20_500 || dur > 20_520 {
+	if dur < 20_500 || dur > 21_020 {
 		t.Fatalf("outage_end %v, want 20.5 s", end)
 	}
 	wantValues(t, "outage_end", end, map[string]any{"start_ts": start, "end_ts": start + dur, "duration_src": outage.SrcMono, "end": nil})
@@ -35,15 +36,21 @@ func TestOutageRowHoldsTheLossesInFlight(t *testing.T) {
 	if code != ExitOK || errOut != "" || len(rows) != 1 {
 		t.Fatalf("--outages: exit %d, %v, stderr %q", code, rows, errOut)
 	}
-	wantValues(t, "the row", rows[0], map[string]any{"id": 1, "end_ts": start + dur, "lost_timeout": 2 * 41, "lost_unsendable": 0})
-	if text := b.listFile(`"end_ts"`); !strings.Contains(text, `"duration_src":"mono","cause":"all_targets_lost","lost_timeout":82,"lost_unsendable":0`) ||
+	lost := num(rows[0]["lost_timeout"])
+	wantValues(t, "the row", rows[0], map[string]any{"id": 1, "end_ts": start + dur, "lost_unsendable": 0})
+	if text := b.listFile(`"end_ts"`); !strings.Contains(text, `"cause":"all_targets_lost","lost_timeout":`+strconv.FormatInt(lost, 10)+`,"lost_unsendable":0`) ||
 		strings.Count(text, "\n") != 2 {
 		t.Fatalf("list file:\n%s", text)
 	}
 	b.eventually("the state file is empty again", func() bool { return len(b.state().Outages) == 0 })
 	b.run(3 * TickPeriod)
 	d := b.details(outage.LineUp)
-	wantValues(t, "details", d, map[string]any{"outage_current": nil, "probe_lost_timeout": 2 * 41,
+	// the row holds every timeout the probe counted: all 41 rounds of both targets (42 when
+	// the bed's switch came a round late)
+	if lost != 2*41 && lost != 2*42 {
+		t.Fatalf("the row counts %d timeouts", lost)
+	}
+	wantValues(t, "details", d, map[string]any{"outage_current": nil, "probe_lost_timeout": int(lost),
 		"outages_today": "outages 1 line_macro 1 line_micro 0 target_macro 2 target_micro 0 since 2026-11-20T10:00:00Z"})
 	b.stopOK(done)
 }
