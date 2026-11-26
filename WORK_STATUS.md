@@ -1227,3 +1227,8 @@ Waiting: the rest of M, N, R, S, U, P.
 - main now holds M-02a (outage detection, outages-YYYYMM.txt on the stick, `nmbd --outages`), FIX-usersrace, FIX-netxdl. `tools/scan.sh tree` ok on the merged tree.
 - The image built from main measures: ping loss/latency per minute, outages, iPerf3 download/upload by hand. Still on main until M-04b merges: M-04a's start-up speed test 2 minutes after every nmbd start. Not flashed.
 - M-04b round 2: implementer has commit aec9b96 plus uncommitted test changes; still finishing its 40-run proof.
+
+## 2026-11-26: DOC-wayback written (pkg/DOC-wayback 45c8717), not merged yet
+- docs/manual/router-way-back.md: ways back A (sysupgrade -n to official 22.03.7), B (failsafe), C (raw mtd1, last resort, unconfirmed). Nothing in it was run on the device. Goes into int/2 with the next merge.
+- Verified read-only on the router: /proc/mtd sizes equal the three mtd backups; failsafe entry, LED patterns and sysupgrade options from the router's own scripts; official image sha256 4f095632...c956 matches downloads.openwrt.org. OpenWrt wiki pages were not readable (bot protection).
+- HOLDS FOR THE FLASH (added to the flash conditions): (1) failsafe must be tried once by the owner on the current official system before any flash (writes nothing); (2) the NMB image and the official image have the same file name: check the SHA-256 before every write; (3) failsafe on the NMB image accepts only the built-in ssh key: the private key must be on the PC and the login test must have run; (4) the settings backup is from 2026-11-22.
