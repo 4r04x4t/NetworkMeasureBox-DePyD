@@ -277,20 +277,24 @@ The daemon judges every outcome of the probe as it becomes known; nothing waits 
   (it stalled), that target's run ends; when that happens while an outage is open, or when no target was
   measured for more than 1.5 s, the outage ends at its last proven loss with `end: probe_stopped`. A line
   that is still down opens a new outage once 15 s are proven again. The hole is told by the times the
-  requests were sent, whatever the order in which their results come: also when the first request after it
-  is still waiting for its answer while a later one is refused or answered. So no outage and none of the 15 s
+  requests were sent, whatever the order in which their results come. So no outage and none of the 15 s
   reach over a stall of the probe, however long it was, and every such hole is counted in `outage_gaps` (once
   for each target). A request that was not measured ends its target's run at its own send time in the same
-  way: a timeout sent just before it and known after it does not begin the run again.
+  way. After a restart of nmbd the stop is judged again at the new probe's first result: an outage is carried
+  on only when that request was sent at most 120 s after the last loss the run before had saved.
+- **In the order the requests were sent.** The results of the pings come in the order their outcomes are
+  known: a timeout 1.5 s after its request, an answer after its round trip, a refused send at once. The
+  daemon judges them in the order the requests were *sent*: a result is taken when every request sent before
+  it has its outcome. So the same pings with the same outcomes give the same outages, starts, ends and
+  counts, however the outcomes were interleaved; the price is that an outage's start and end are logged up
+  to one echo timeout (1.5 s) after the result that decides them is known.
 - **Start and end.** The outage starts at the send time of the latest first loss among the targets (the moment
   from which every target was lost), not when the threshold was reached; it ends at the send time of the first
-  answered request that becomes known (another target's request sent up to one echo timeout, 1.5 s, earlier
-  may be answered later: the end can lie that much after the line's first answer, never before it). The
-  requests sent before the end that are still waiting for their answer then are losses of the outage when
-  they time out: the row, the `outage_end` line and `outage_last` are made when the last of them is known,
-  up to one echo timeout (1.5 s) after the end, and the row is never changed afterwards. The end itself is not
-  moved by this; from the end on the line state is `up` and no outage is open (`outage_current` is absent),
-  while the state file on the stick keeps the outage until its row is written. `duration_ms` is measured on the monotonic clock and `end_ts` is `start_ts` +
+  answered request, in the order the requests were sent. The requests sent before the end that are still
+  waiting for their answer then are losses of the outage when they time out: the end is decided, and the row,
+  the `outage_end` line and `outage_last` are made, when the last of them is known, up to one echo timeout
+  (1.5 s) after the answer; the row is never changed afterwards. Meanwhile the line state is `up` already,
+  `outage_current` still shows the outage, and the state file on the stick keeps it. `duration_ms` is measured on the monotonic clock and `end_ts` is `start_ts` +
   `duration_ms`; a wall clock that steps during the outage changes neither (the row says `clock_step`). One
   outage is open at a time. A full loss shorter than 15 s is no outage; it is counted as a loss episode.
 - **Loss episodes** (counters only): a run of consecutive lost requests of one target, and for the line the
