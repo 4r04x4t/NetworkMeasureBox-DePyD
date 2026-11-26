@@ -9,7 +9,7 @@ committed output differs from a fresh run (F04a-R24).
 
 | File | Holds | Owner |
 | :--- | :--- | :--- |
-| `keys.json` | every key of `nmb.conf` (250) and the known and reserved sections | F-04a 3.5 (contract); C-01 writes it |
+| `keys.json` | every key of `nmb.conf` (252) and the known and reserved sections | F-04a 3.5 (contract); C-01 writes it |
 | `rules.json` | the cross-key rules of F-04a 3.9.3 and R-PSK, R-GUEST-PSK, R-PF-LAN (C-01 brief section 9) | as above |
 | `codes.json` | the codes of F-04a 3.9.1, the codes C-01 adds, and the code lists the store writes | as above |
 | `weak-values.json` | values never accepted as a password (KF-0076) | as above |

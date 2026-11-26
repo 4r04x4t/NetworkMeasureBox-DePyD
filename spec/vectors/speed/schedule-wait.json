@@ -1,0 +1,535 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "speed",
+  "desc": "sched.FirstWait and sched.Jitter: the wait from the base to the next due scheduled speed test, in seconds; n 0 is the first wait after a start of the daemon (brief M-04b R3, R4, R11)",
+  "format": 1,
+  "op": "schedule_wait",
+  "vectors": [
+    {
+      "desc": "no run known (no stick, an unsynced clock, a row in the future): the full interval",
+      "expect": {
+        "output": {
+          "jitter_s": 0,
+          "wait_s": 3600
+        }
+      },
+      "id": "speed.schedule_wait.first-fresh-age-unknown",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 3600,
+        "jitter_pct": 0,
+        "n": 0,
+        "start": {
+          "age_known": false,
+          "age_s": 0,
+          "fresh": true
+        }
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a run 3 hours ago: not at once, 10 min after the start",
+      "expect": {
+        "output": {
+          "jitter_s": 0,
+          "wait_s": 600
+        }
+      },
+      "id": "speed.schedule_wait.first-fresh-floor",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 3600,
+        "jitter_pct": 0,
+        "n": 0,
+        "start": {
+          "age_known": true,
+          "age_s": 10800,
+          "fresh": true
+        }
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "an interval below 10 min is its own floor",
+      "expect": {
+        "output": {
+          "jitter_s": 0,
+          "wait_s": 300
+        }
+      },
+      "id": "speed.schedule_wait.first-fresh-floor-short-interval",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 300,
+        "jitter_pct": 0,
+        "n": 0,
+        "start": {
+          "age_known": true,
+          "age_s": 10800,
+          "fresh": true
+        }
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a start right after the boot with a run 50 min ago waits the 10 min that are left",
+      "expect": {
+        "output": {
+          "jitter_s": 0,
+          "wait_s": 600
+        }
+      },
+      "id": "speed.schedule_wait.first-fresh-rest",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 3600,
+        "jitter_pct": 0,
+        "n": 0,
+        "start": {
+          "age_known": true,
+          "age_s": 3000,
+          "fresh": true
+        }
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a run 15 min ago leaves 45 min",
+      "expect": {
+        "output": {
+          "jitter_s": 0,
+          "wait_s": 2700
+        }
+      },
+      "id": "speed.schedule_wait.first-fresh-rest-45",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 3600,
+        "jitter_pct": 0,
+        "n": 0,
+        "start": {
+          "age_known": true,
+          "age_s": 900,
+          "fresh": true
+        }
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a run a second ago: the wait never passes one interval",
+      "expect": {
+        "output": {
+          "jitter_s": 0,
+          "wait_s": 3599
+        }
+      },
+      "id": "speed.schedule_wait.first-fresh-run-just-now",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 3600,
+        "jitter_pct": 0,
+        "n": 0,
+        "start": {
+          "age_known": true,
+          "age_s": 1,
+          "fresh": true
+        }
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "after a start of the daemon the first wait is one full interval: a crash loop is no traffic generator",
+      "expect": {
+        "output": {
+          "jitter_s": 0,
+          "wait_s": 3600
+        }
+      },
+      "id": "speed.schedule_wait.first-full-interval",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 3600,
+        "jitter_pct": 0,
+        "n": 0,
+        "start": {
+          "age_known": false,
+          "age_s": 0,
+          "fresh": false
+        }
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a start later than 10 min after the boot waits the full interval even when the stick shows an old run",
+      "expect": {
+        "output": {
+          "jitter_s": 0,
+          "wait_s": 3600
+        }
+      },
+      "id": "speed.schedule_wait.first-full-interval-late-start",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 3600,
+        "jitter_pct": 0,
+        "n": 0,
+        "start": {
+          "age_known": true,
+          "age_s": 7200,
+          "fresh": false
+        }
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the first wait has jitter too",
+      "expect": {
+        "output": {
+          "jitter_s": 281,
+          "wait_s": 3881
+        }
+      },
+      "id": "speed.schedule_wait.first-with-jitter",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 3600,
+        "jitter_pct": 10,
+        "n": 0,
+        "start": {
+          "age_known": false,
+          "age_s": 0,
+          "fresh": false
+        }
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "FNV-1a of the boot id and the counter, modulo 361 s",
+      "expect": {
+        "output": {
+          "jitter_s": 172,
+          "wait_s": 3772
+        }
+      },
+      "id": "speed.schedule_wait.jitter-10pct-n1",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 3600,
+        "jitter_pct": 10,
+        "n": 1
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "FNV-1a of the boot id and the counter, modulo 361 s",
+      "expect": {
+        "output": {
+          "jitter_s": 313,
+          "wait_s": 3913
+        }
+      },
+      "id": "speed.schedule_wait.jitter-10pct-n1000",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 3600,
+        "jitter_pct": 10,
+        "n": 1000
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "FNV-1a of the boot id and the counter, modulo 361 s",
+      "expect": {
+        "output": {
+          "jitter_s": 63,
+          "wait_s": 3663
+        }
+      },
+      "id": "speed.schedule_wait.jitter-10pct-n2",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 3600,
+        "jitter_pct": 10,
+        "n": 2
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "FNV-1a of the boot id and the counter, modulo 361 s",
+      "expect": {
+        "output": {
+          "jitter_s": 315,
+          "wait_s": 3915
+        }
+      },
+      "id": "speed.schedule_wait.jitter-10pct-n3",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 3600,
+        "jitter_pct": 10,
+        "n": 3
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the largest jitter is half the interval",
+      "expect": {
+        "output": {
+          "jitter_s": 39286,
+          "wait_s": 125686
+        }
+      },
+      "id": "speed.schedule_wait.jitter-50pct",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 86400,
+        "jitter_pct": 50,
+        "n": 5
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "no boot id: the hash of the counter alone",
+      "expect": {
+        "output": {
+          "jitter_s": 8,
+          "wait_s": 3608
+        }
+      },
+      "id": "speed.schedule_wait.jitter-no-boot-id",
+      "input": {
+        "boot": "",
+        "interval_s": 3600,
+        "jitter_pct": 10,
+        "n": 1
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "0 percent: the interval alone",
+      "expect": {
+        "output": {
+          "jitter_s": 0,
+          "wait_s": 3600
+        }
+      },
+      "id": "speed.schedule_wait.jitter-none",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 3600,
+        "jitter_pct": 0,
+        "n": 7
+      },
+      "kf": ["KF-0052"],
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "an interval of one minute with 10 percent: 0 to 6 s",
+      "expect": {
+        "output": {
+          "jitter_s": 5,
+          "wait_s": 65
+        }
+      },
+      "id": "speed.schedule_wait.jitter-one-minute",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 60,
+        "jitter_pct": 10,
+        "n": 4
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "another boot id gives another delay for the same counter",
+      "expect": {
+        "output": {
+          "jitter_s": 330,
+          "wait_s": 3930
+        }
+      },
+      "id": "speed.schedule_wait.jitter-other-boot",
+      "input": {
+        "boot": "ffffffff",
+        "interval_s": 3600,
+        "jitter_pct": 10,
+        "n": 1
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a percentage above 50 cannot come from the reader; it is taken as 50",
+      "expect": {
+        "output": {
+          "jitter_s": 39286,
+          "wait_s": 125686
+        }
+      },
+      "id": "speed.schedule_wait.jitter-pct-above-range",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 86400,
+        "jitter_pct": 90,
+        "n": 5
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "an interval of one minute with 1 percent: less than a second, none",
+      "expect": {
+        "output": {
+          "jitter_s": 0,
+          "wait_s": 60
+        }
+      },
+      "id": "speed.schedule_wait.jitter-span-zero",
+      "input": {
+        "boot": "0a1b2c3d",
+        "interval_s": 60,
+        "jitter_pct": 1,
+        "n": 4
+      },
+      "provenance": {
+        "added": "2026-11-26",
+        "by": "M-04b",
+        "python": "not_comparable",
+        "python_note": "scheduler.py@ad3758c has a wall-clock cron match, no interval timer, jitter or quiet window",
+        "python_ref": "ad3758c",
+        "source": "written"
+      }
+    }
+  ]
+}

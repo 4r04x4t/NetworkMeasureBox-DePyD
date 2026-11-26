@@ -33,6 +33,14 @@ type stubEngine struct {
 	start chan struct{}
 	// hold, when set, is waited for instead of the context: an engine deaf to its cancel (DIAG-1)
 	hold <-chan struct{}
+	// during, when set, runs inside each Run (what happens while a test runs).
+	during func()
+}
+
+func (e *stubEngine) count() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.runs
 }
 
 func (e *stubEngine) Code() string { return "iperf3" }
@@ -40,8 +48,11 @@ func (e *stubEngine) Code() string { return "iperf3" }
 func (e *stubEngine) Run(ctx context.Context, _ speed.Request) (speed.Result, error) {
 	e.mu.Lock()
 	e.runs++
-	block := e.block
+	block, during := e.block, e.during
 	e.mu.Unlock()
+	if during != nil {
+		during()
+	}
 	if block {
 		e.start <- struct{}{}
 		if e.hold != nil {
@@ -73,11 +84,19 @@ func runBed(t *testing.T, conf string, eng *stubEngine, first time.Duration) *be
 	mkdirMode(t, dir, 0o755)
 	writeFile(t, filepath.Join(dir, speedconf.FileName), conf, 0o644)
 	b.speed.Config = func() speedconf.Settings { return speedconf.Read(speedconf.Source{Folder: dir, Owner: b.uid}) }
-	b.speed.Run = RunDeps{Engine: eng, EngineVersion: "t", Dial: noDial, Links: stubLinks{}, FirstDelay: first}
+	b.speed.Run = RunDeps{Engine: eng, EngineVersion: "t", Dial: noDial, Links: stubLinks{}, FirstDelay: first, line: lineUp}
 	return b
 }
 
-const confOneServer = "[iperf]\ntarget_host = 192.0.2.10\nduration = 3\n"
+// lineUp is the line state of a bed without the probe (the tests' seam of RunDeps).
+func lineUp() string { return "up" }
+
+// confOneServer: a server and nothing else: the schedule is off (brief M-04b D1). confScheduled
+// switches it on.
+const (
+	confOneServer = "[iperf]\ntarget_host = 192.0.2.10\nduration = 3\n"
+	confScheduled = confOneServer + "automated_enabled = true\n[speedtest]\nschedule_jitter_pct = 0\n"
+)
 
 // stepClock is the bed's clock for the client: each of its sleeps moves the fake clock by
 // exactly that much (the daemon sees the time pass as the client waits).
@@ -142,7 +161,9 @@ func checkSpeedRecord(t *testing.T, b *bed) {
 		return d["speed_last_status"] == "ok" && d["speed_last_down_bps"] == 50e6 && d["speed_state"] == "idle"
 	})
 	d := b.record().details()
-	if d["speed_interval_s"] != 3600.0 || d["speed_next_run_ts"] == nil || d["speed_last_cpu_limited"] != false {
+	// a server alone switches no schedule on (brief M-04b D1): off, no next start, nothing ran
+	if d["speed_interval_s"] != 3600.0 || d["speed_next_run_ts"] != nil || d["speed_last_cpu_limited"] != false ||
+		d["speed_sched_state"] != "off" || d["speed_sched_next_in_s"] != nil || d["speed_sched_runs"] != 0.0 {
 		t.Errorf("details %v", d)
 	}
 	if !strings.Contains(b.out.String(), `"event":"speedtest_result"`) {
@@ -150,17 +171,78 @@ func checkSpeedRecord(t *testing.T, b *bed) {
 	}
 }
 
-// M04A-R3: the daemon's schedule runs a cycle by itself; the row has the trigger schedule.
+// M04A-R3, M04B-R13, R16: the daemon's schedule runs a job by itself; the row has the trigger
+// schedule in nmbd --results, and the record shows the schedule: its state, the time to the next
+// start from the monotonic clock, the last outcome, the count. The bed's clock is not synced, so
+// no wall time of the schedule is shown.
 func TestScheduledRunThroughTheDaemon(t *testing.T) {
-	b := runBed(t, confOneServer, &stubEngine{}, time.Minute)
+	b := runBed(t, confScheduled, &stubEngine{}, time.Minute)
 	done := b.start()
+	if d := b.record().details(); d["speed_sched_state"] != "waiting" || d["speed_sched_next_in_s"] != 60.0 || d["speed_sched_last"] != nil {
+		t.Fatalf("before the first job: %v", d)
+	}
 	b.clk.Advance(time.Minute)
 	b.eventually("the scheduled row", func() bool {
 		code, rows, _ := runResults(t, b)
-		return code == ExitOK && strings.Contains(rows, `"trigger":"schedule"`)
+		return code == ExitOK && strings.Contains(rows, `"trigger":"schedule"`) && !strings.Contains(rows, `"trigger":"manual"`)
 	})
+	var passed time.Duration // the record is the loop's: it is built at a tick
+	b.eventually("the record shows the job", func() bool {
+		b.clk.Advance(TickPeriod)
+		passed += TickPeriod
+		return b.record().details()["speed_sched_last"] == "ok"
+	})
+	d := b.record().details()
+	age, _ := d["speed_sched_last_age_s"].(float64)
+	if d["speed_sched_state"] != "waiting" || d["speed_sched_next_in_s"] != 3600-age || d["speed_sched_runs"] != 1.0 ||
+		age <= 0 || age > passed.Seconds() || d["speed_next_run_ts"] != nil || d["speed_last_run_ts"] != nil {
+		t.Errorf("after the job (%v passed): %v", passed, d)
+	}
+	for name := range d {
+		if strings.HasPrefix(name, "speed_sched_skip_") {
+			t.Errorf("a skip counter of 0 is shown: %s", name)
+		}
+	}
 	if b.stop(done, syscall.SIGTERM) != ExitOK {
 		t.Fatal("unclean stop")
+	}
+}
+
+// M04B-R1, R13: a mistyped schedule key in nmb.conf: the record says refused, config_invalid and
+// the key; nothing is scheduled.
+func TestScheduleRefusedInTheRecord(t *testing.T) {
+	eng := &stubEngine{}
+	b := runBed(t, confScheduled+"schedule_quiet = 22-6\n", eng, time.Minute)
+	done := b.start()
+	b.clk.Advance(time.Hour)
+	b.clk.Advance(TickPeriod)
+	d := b.record().details()
+	if d["speed_sched_state"] != "refused" || d["speed_sched_reason"] != "config_invalid" || d["speed_sched_key"] != "speedtest.schedule_quiet" ||
+		d["speed_sched_next_in_s"] != nil || d["speed_config_issues"] != 1.0 || eng.count() != 0 {
+		t.Errorf("details %v, %d engine runs", d, eng.count())
+	}
+	if b.stop(done, syscall.SIGTERM) != ExitOK {
+		t.Fatal("unclean stop")
+	}
+}
+
+// M04B-R11 (D6): a crash loop is no traffic generator: twenty starts of the daemon on one stick,
+// each ended 59 minutes after it began, start no test.
+func TestCrashLoopStartsNoTest(t *testing.T) {
+	eng := &stubEngine{}
+	b := runBed(t, confScheduled, eng, 0)
+	for range 20 {
+		done := b.start()
+		if d := b.record().details(); d["speed_sched_state"] != "waiting" || d["speed_sched_next_in_s"] != 3600.0 {
+			t.Fatalf("after a start: %v", d)
+		}
+		b.clk.Advance(59 * time.Minute)
+		if b.stop(done, syscall.SIGTERM) != ExitOK {
+			t.Fatal("unclean stop")
+		}
+	}
+	if eng.count() != 0 {
+		t.Errorf("%d tests in a crash loop", eng.count())
 	}
 }
 

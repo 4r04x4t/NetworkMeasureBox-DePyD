@@ -13,13 +13,6 @@ import (
 // maxServers bounds the servers of one job (M-04 3.3.2: at most 8, the main one first).
 const maxServers = 8
 
-// The schedule (brief M-04a D2): iperf3_interval_min 0 means "every main cycle", whose default is
-// hourly; the first cycle waits for the clock and the uplink to settle.
-const (
-	defaultInterval   = 60 * time.Minute
-	defaultFirstDelay = 2 * time.Minute
-)
-
 // server is one configured iPerf3 server.
 type server struct {
 	host string
@@ -91,14 +84,6 @@ func planOf(c speedconf.Iperf) speed.Plan {
 		p.Direction = speed.DirectionBoth
 	}
 	return p
-}
-
-// intervalOf is the fixed interval of the schedule (brief M-04a R3, D2).
-func intervalOf(s speedconf.Speedtest) time.Duration {
-	if s.Iperf3IntervalMin <= 0 {
-		return defaultInterval
-	}
-	return time.Duration(s.Iperf3IntervalMin) * time.Minute
 }
 
 // Engine deadlines (M-04 3.1 point 4, brief M-04a D14): per direction the test time and 15 s,

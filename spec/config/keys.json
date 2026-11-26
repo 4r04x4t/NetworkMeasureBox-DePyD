@@ -4203,6 +4203,33 @@
         "usb"
       ]
     },
+    "speedtest.schedule_jitter_pct": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "10",
+      "desc": "native key, orchestrator order M-04b (2026-11-26): the largest delay added to each scheduled start, in percent of the interval; 0 is none",
+      "doc": "config.speedtest.schedule_jitter_pct",
+      "max": 50,
+      "min": 0,
+      "owner": "M-04",
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": [
+        "api",
+        "bootcopy",
+        "bot",
+        "cli",
+        "firststart",
+        "migration",
+        "reset",
+        "restore",
+        "revert",
+        "system",
+        "usb"
+      ]
+    },
     "speedtest.schedule_mode": {
       "allowed": ["scheduled", "manual"],
       "apply": "live",
@@ -4214,6 +4241,33 @@
       "python": "config.py@ad3758c:1407",
       "status": "active",
       "type": "enum",
+      "writers": [
+        "api",
+        "bootcopy",
+        "bot",
+        "cli",
+        "firststart",
+        "migration",
+        "reset",
+        "restore",
+        "revert",
+        "system",
+        "usb"
+      ]
+    },
+    "speedtest.schedule_quiet": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "",
+      "desc": "native key, orchestrator order M-04b (2026-11-26): HH:MM-HH:MM in the box's local time, no scheduled speed test starts inside it; empty is no window; the grammar is checked by the reader (brief M-04b D3)",
+      "doc": "config.speedtest.schedule_quiet",
+      "empty_allowed": true,
+      "maxlen": 11,
+      "owner": "M-04",
+      "python": "none",
+      "status": "active",
+      "type": "str",
       "writers": [
         "api",
         "bootcopy",

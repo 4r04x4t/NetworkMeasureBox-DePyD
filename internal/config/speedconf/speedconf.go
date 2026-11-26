@@ -58,6 +58,11 @@ type Iperf struct {
 type Speedtest struct {
 	Iperf3IntervalMin, OoklaIntervalMin, CloudflareIntervalMin, FastcomIntervalMin, RTRIntervalMin int64
 	DailyDataLimitMB                                                                               float64 // 0 = none
+	// The schedule's keys (package M-04b): the mode, the quiet window and the jitter in percent
+	// of the interval.
+	ScheduleMode      schema.SpeedtestScheduleMode
+	ScheduleQuiet     Window
+	ScheduleJitterPct int64
 }
 
 // DataCap is every key of [data_cap].

@@ -47,7 +47,8 @@ type SpeedDeps struct {
 
 // RunDeps are the runner's parts the profile gives (brief M-04a R1, D5, D19): the engine, its
 // record version, the unbound dialer, the link facts and the name resolver (nil: IP literals
-// only). FirstDelay 0 is the runner's own (2 min).
+// only). FirstDelay replaces the schedule's first wait (brief M-04b D8): only tests set it; the
+// router profile leaves it 0.
 type RunDeps struct {
 	Engine        speed.Engine
 	EngineVersion string
@@ -55,6 +56,8 @@ type RunDeps struct {
 	Links         runner.Links
 	Resolve       runner.ResolveFunc
 	FirstDelay    time.Duration
+	// line is the tests' seam for the line state; nil: the daemon's outage engine.
+	line func() string
 }
 
 // speedPart is the daemon's share of it.

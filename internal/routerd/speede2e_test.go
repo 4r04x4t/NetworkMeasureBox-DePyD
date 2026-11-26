@@ -135,7 +135,7 @@ func e2eBed(t *testing.T, srv netip.Addr, port int, src netx.Sources) *bed {
 	dir := filepath.Join(t.TempDir(), "conf")
 	mkdirMode(t, dir, 0o755)
 	conf := "[iperf]\ntarget_host = " + srv.String() + "\ntarget_port = " + strconv.Itoa(port) +
-		"\nduration = 3\nparallel = 2\nauto_direction = download\n"
+		"\nduration = 3\nparallel = 2\nauto_direction = download\nautomated_enabled = true\n"
 	writeFile(t, filepath.Join(dir, speedconf.FileName), conf, 0o644)
 	b.speed.Config = func() speedconf.Settings { return speedconf.Read(speedconf.Source{Folder: dir, Owner: b.uid}) }
 	e, err := iperf3.New(iperf3.Deps{Random: kernrand.Read, Version: "NetworkMeasureBox"}, iperf3.RouterLimits())
@@ -143,7 +143,8 @@ func e2eBed(t *testing.T, srv netip.Addr, port int, src netx.Sources) *bed {
 		t.Fatal(err)
 	}
 	b.speed.Run = RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
-		Links: runner.SysLinks{Src: src}, FirstDelay: 3 * time.Second} // the partner listens within it
+		Links: runner.SysLinks{Src: src}, FirstDelay: 3 * time.Second, // the partner listens within it
+		line: lineUp} // the bed has no probe
 	return b
 }
 
