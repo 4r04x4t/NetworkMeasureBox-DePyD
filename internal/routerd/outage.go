@@ -83,12 +83,13 @@ type outageWatch struct {
 	saved   clock.Mono     // when the state was last queued
 	// stateWaits: a job is queued that the recorder has not begun; it will write the state.
 	stateWaits bool
-	// The counters of the UTC day: what the detector counted before the day began, and when it
-	// began on the monotonic clock: the daemon's start, or the latest midnight of the wall
-	// clock as it now stands that lies after it (so a clock that is set does not drop what was
-	// counted, and a real midnight does).
-	base  outage.Counts
-	begin clock.Mono
+	// The counters of the day: what the detector counted before the period began (base), when
+	// it began (begin: the daemon's start, or the first result at or after dayEnd) and when it
+	// ends (dayEnd: the next UTC midnight, worked out once, when the period begins, from the
+	// wall clock of that moment), all on the monotonic clock. So a wall clock that steps never
+	// starts the counts again; only the passing of dayEnd does.
+	base          outage.Counts
+	begin, dayEnd clock.Mono
 	// inFlight is engine.OldestInFlight once the engine is made (the engine's goroutine only).
 	inFlight func(target int) clock.Mono
 	store    string // outageUSB or outageMemory
@@ -109,12 +110,19 @@ func (dm *daemon) newOutage(cfg *ProbeConfig) *outageWatch {
 	boot, bootOK := dm.clock.Boot()
 	ow := &outageWatch{clk: dm.clock, synced: dm.synced, cfg: oc, wake: make(chan struct{}, 1), jobs: make(chan outageJob, outageJobs),
 		nextID: 1, begin: dm.clock.Mono(), store: outageMemory}
+	ow.dayEnd = ow.begin.Add(untilMidnight(dm.clock.Wall().UnixMilli()))
 	ow.det = outage.New(outage.Config{Roles: oc.Roles, Threshold: oc.Threshold, MaxGap: outageGapTick * cfg.Interval,
 		RefMono: ow.begin, RefBoot: boot, BootOK: bootOK, InFlight: ow.oldestInFlight})
 	if ow.det == nil || len(oc.Roles) != len(cfg.Targets) {
 		return nil
 	}
 	return ow
+}
+
+// untilMidnight is the time from the wall time wallMs to the next UTC midnight (a whole day at
+// a midnight).
+func untilMidnight(wallMs int64) time.Duration {
+	return time.Duration(dayMs-(wallMs%dayMs+dayMs)%dayMs) * time.Millisecond
 }
 
 // oldestInFlight is the detector's question to the engine, asked while a result is fed.
@@ -128,9 +136,9 @@ func (ow *outageWatch) oldestInFlight(target int) clock.Mono {
 // feed is the engine's Result: it never blocks on anything but the short lock.
 func (ow *outageWatch) feed(r result.Result) {
 	ow.mu.Lock()
-	// the day began after the counting did: a midnight has passed, the counts start again
-	if into := time.Duration(r.TxWallMs%dayMs) * time.Millisecond; into >= 0 && r.TxMono.Sub(ow.begin) > into {
-		ow.base, ow.begin = ow.det.Counts(), r.TxMono.Add(-into)
+	// the period's midnight has passed: the counts start again, to the midnight after this result
+	if !r.TxMono.Before(ow.dayEnd) {
+		ow.base, ow.begin, ow.dayEnd = ow.det.Counts(), r.TxMono, r.TxMono.Add(untilMidnight(r.TxWallMs))
 	}
 	ev, ok := ow.det.Feed(r)
 	switch _, open := ow.det.Open(); {
@@ -373,9 +381,9 @@ func outageRecord(ev outage.Event) record {
 // outageMembers are the engine's members of the status record: line (up, losing, down or
 // unknown), outage_current (start, cause, the lost probes so far), outage_last (start,
 // duration, cause, and how it ended when no answer ended it), outages_today (the outages and
-// the loss episodes since the later of the UTC day's start and the daemon's start),
+// the loss episodes of the day: since the daemon's start or the last midnight that passed),
 // outage_store (usb or memory), and when not 0 outage_write_errors and outage_gaps (how often
-// a target's run of losses was ended because the probe had stalled for more than the gap bound).
+// the probe stopped observing: a gap of a target, or an outage ended for want of a measurement).
 func (dm *daemon) outageMembers() []status.Member {
 	ow := dm.outage
 	if ow == nil {

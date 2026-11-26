@@ -187,3 +187,39 @@ func TestResultOverCapacity(t *testing.T) {
 		t.Fatalf("%d results, want %d", len(*got), want)
 	}
 }
+
+// R2-2: OldestInFlight is the oldest of a target's requests in flight, not the newest and not
+// another target's.
+func TestOldestInFlightOfSeveral(t *testing.T) {
+	b := newBed(t, []netip.Addr{targetA, targetB}, interval, always(1400*time.Millisecond))
+	t0 := b.clk.Mono()
+	b.run(1100 * time.Millisecond) // rounds at 0, 500 and 1000 ms are in flight
+	if got := b.e.OldestInFlight(0).Sub(t0); b.e.pend.open != 6 || got != 0 || !b.e.OldestInFlight(1).After(t0.Add(-1)) {
+		t.Fatalf("%d in flight, the oldest of the first target sent %v after the start", b.e.pend.open, got)
+	}
+	b.run(400 * time.Millisecond) // the round of 0 ms is answered at 1400 ms
+	if got := b.e.OldestInFlight(0).Sub(t0); got != 500*time.Millisecond {
+		t.Fatalf("after the first answer: the oldest was sent %v after the start", got)
+	}
+}
+
+// R2-2: when a socket ends, each of its requests in flight is resolved before it is reported:
+// the reader of the result that asks for the oldest request in flight is not told the request
+// that was just reported, nor one before it.
+func TestVoidedRequestIsResolvedBeforeItsResult(t *testing.T) {
+	b := newBed(t, []netip.Addr{targetA}, interval, always(1400*time.Millisecond))
+	b.run(600 * time.Millisecond) // two requests in flight
+	var stale int
+	var got []result.Result
+	b.e.deps.Result = func(r result.Result) {
+		got = append(got, r)
+		if p := b.e.OldestInFlight(r.Target); !p.IsZero() && !p.After(r.TxMono) {
+			stale++
+		}
+	}
+	_ = b.r.Close()
+	b.deliver()
+	if len(got) != 2 || got[0].Outcome != result.NotMeasured || got[1].Outcome != result.NotMeasured || stale != 0 {
+		t.Fatalf("results %+v, %d of them with themselves or an older request still in flight", got, stale)
+	}
+}

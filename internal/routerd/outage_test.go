@@ -91,12 +91,13 @@ func (b *outageBed) checkEnded() {
 		t.Fatalf("list file:\n%swant:\n%s", got, want)
 	}
 	b.eventually("the state file is empty again", func() bool { return len(b.state().Outages) == 0 })
+	// The record that the outage's end publishes at once may be from between the two targets'
+	// answers of that round (the loop and the engine are two goroutines); the one of the third
+	// tick after it has both.
+	b.run(3 * TickPeriod)
 	d := b.details(outage.LineUp)
-	wantValues(t, "details", d, map[string]any{"outage_current": nil, "outage_last": "2026-11-20T10:00:00Z 20500 ms all_targets_lost"})
-	// (the record may be from between the two targets' answers: one or two target episodes)
-	if today, _ := d["outages_today"].(string); !strings.HasPrefix(today, "outages 1 line_macro 1 line_micro 0 target_macro ") {
-		t.Fatalf("outages_today %q", today)
-	}
+	wantValues(t, "details", d, map[string]any{"outage_current": nil, "outage_last": "2026-11-20T10:00:00Z 20500 ms all_targets_lost",
+		"outages_today": "outages 1 line_macro 1 line_micro 0 target_macro 2 target_micro 0 since 2026-11-20T10:00:00Z"})
 }
 
 // M02A-R14, R15 (T-M02-33; REQ-CL-0263, KF-0150): an outage that is open when nmbd stops is in

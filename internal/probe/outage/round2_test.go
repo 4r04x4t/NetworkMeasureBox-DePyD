@@ -236,3 +236,46 @@ func TestGapNeedsNothingInFlight(t *testing.T) {
 		}
 	}
 }
+
+// R2-4: the last proven loss of an open outage. A loss sent while an older request of the
+// target is in flight does not move it (that request may yet be answered, and a probe that
+// stops then must not claim the loss): the state entry and a row ended because the probe
+// stopped observing end at the last loss with nothing older in flight, not at the latest
+// result seen.
+func TestLastProvenLossOfAnOpenOutage(t *testing.T) {
+	b := newBed(t, half, thr, Public)
+	b.play(rep("U", 40) + "TU") // the timeout of 20.0 s is in flight when the refused send of 20.5 s is known
+	e, open := b.d.Entry()
+	if !open || e.LastTS != at(19_500) || e.LostUnsendable != 41 {
+		t.Fatalf("entry with a request in flight: %+v", e)
+	}
+	// rounds not measured from 21.0 s on: the timeout of 20.0 s is known at 21.5 s and is proven
+	// (nothing older in flight); the refused send of 20.5 s, known before it, stays out of the
+	// proof. The stretch without a measurement counts from 21.5 s and is over the bound at 23.5 s
+	b.play("NNNNNN")
+	b.want("OC")
+	wantRow(t, "stopped", b.events[1].ev.Row, Row{StartTS: at(0), EndTS: at(20_000), DurationMs: 20_000, DurationSrc: SrcMono,
+		Cause: CauseAllLost, LostUnsendable: 41, LostTimeout: 1, NotMeasured: 6, End: EndProbeStopped})
+	if b.d.Counts().Gaps != 1 {
+		t.Fatalf("the stop is not counted: %+v", b.d.Counts())
+	}
+}
+
+// R2-4 (F6 at the detector): a state entry that proves less than the threshold is no entry:
+// no event, and it is counted as refused; one of exactly the threshold is taken.
+func TestRestartRefusesAShortEntry(t *testing.T) {
+	b := newBed(t, half, thr, Public)
+	boot, _ := b.clk.Boot()
+	short := Entry{StartTS: at(0), LastTS: at(14_999), Boot: boot.Boot, StartBootMs: boot.Ms - 15_000, LastBootMs: boot.Ms - 1,
+		Cause: CauseAllLost, LostUnsendable: 30}
+	if ev, ok, extra := b.d.Resume(State{Outages: []Entry{short}}); ok || extra != 1 {
+		t.Fatalf("a short entry gave %+v, %d refused", ev, extra)
+	}
+	if _, open := b.d.Open(); open {
+		t.Fatal("an outage is open")
+	}
+	short.StartBootMs--
+	if ev, ok, extra := b.d.Resume(State{Outages: []Entry{short}}); !ok || extra != 0 || ev.Kind != Resumed {
+		t.Fatalf("an entry of the threshold's length gave %+v, %v, %d", ev, ok, extra)
+	}
+}

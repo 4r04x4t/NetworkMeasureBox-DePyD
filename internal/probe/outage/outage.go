@@ -241,6 +241,7 @@ func (d *Detector) notMeasured(t *target, r result.Result) (Event, bool) {
 			return Event{}, false
 		}
 	}
+	d.counts.Gaps++ // counted like a gap: the probe stopped observing
 	return Event{Kind: Closed, Row: d.stopped()}, true
 }
 

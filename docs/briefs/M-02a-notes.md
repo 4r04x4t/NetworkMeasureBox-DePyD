@@ -366,3 +366,23 @@ Same PC and limits as section 6; a gate and another agent ran beside.
 Size at b69f15f: stripped 5,111,999 B (unchanged), `xz -9e` 1,264,096 B: 2,604 B more than round 1, 24,276 B more
 than int/2 c29b533 (1,239,820 B). `tools/router/build.sh` and its budgets were not touched.
 
+
+## 8. Round 3 (the recheck of 9da5c08: one major, a test gap)
+
+The verifier's files (`r2/zz_verify*_test.go`, `outagebed-script.patch` in the session's scratch folder) were read;
+`TestX_DayBackwardStep` and `TestX_DayMsRounding` reproduced R2-1 at 9da5c08 (the count at 0 after a step back of
+1 s, the counts started again 9 times in 20,000 results after one midnight).
+
+| Item | What changed | Test |
+| :--- | :--- | :--- |
+| R2-1 major | `outageWatch.dayEnd`: the next midnight as one monotonic instant, worked out once when the period begins; `feed` rolls only when a result's send time is at or after it, then works the next one out from that result's wall time (`untilMidnight`). No comparison of a millisecond wall time with a nanosecond monotonic time is left | `routerd.TestOutagesTodayAndTheWallClock` (forward five days, back two hours, back 1 s and 3 ms), `TestOutagesTodayRollsAtMidnightOnly` (a real midnight, steps back after it, 20,000 results with jitter, a result known late, two midnights in one stall). Planted: never rolls, the round-2 rule put back, the day end not worked out again: all die |
+| R2-2 tests | the bed has the verifier's script as `lineSlowAnswer`; `lineLost` is a reply after the timeout (the probe bed's wait hung on a request with no reply at all) | `routerd.TestDaemonRequestInFlightProvesNothing` (real engine: no row; with the wiring a no-op a row of 14,500 ms: dies), `engine.TestOldestInFlightOfSeveral` (the newest instead of the oldest dies), `engine.TestVoidedRequestIsResolvedBeforeItsResult` (the old order dies) |
+| R2-4 tests | none in the product | `outage.TestLastProvenLossOfAnOpenOutage` (`proven := true` dies; `stopped()` ending at the latest sample dies), `outage.TestRestartRefusesAShortEntry` |
+| R2-4 guard | `if stopped { return ev, true }` in `Feed` is not dead: it is what returns the stop's event (without it the code does not build; "and nothing else changed" cannot be false, so there is no second condition to remove) | `TestUnobservedTimeEndsAnOpenOutage` |
+| R2-5 | `checkEnded` asserts `target_macro 2` again. The value is deterministic in the record of the third tick after the end; the record the end itself publishes at once can be from between the two targets' answers of one round (the loop and the engine are two goroutines), so the test reads the later one | `routerd.TestDaemonRecordsOutage` |
+| R2-3 | no code; brief D16 and one sentence in `docs/cli/nmbd.md` | |
+| R2-6, R2-7 | `outage_gaps` counted a target's gaps only; an outage ended for a stretch without a measurement was not in it. It is now (`Counts.Gaps`), so every `probe_stopped` end inside a run of nmbd is counted there; no new member. Brief D17 | `outage.TestLastProvenLossOfAnOpenOutage` |
+
+### 8.1 Runs of round 3
+
+R3_RUNS

@@ -29,7 +29,15 @@ const (
 	lineAnswers int32 = iota
 	lineNoRoute
 	lineLost
+	// lineSlowAnswer (the verifier's script of round 2): timeouts until 14.0 s after the start,
+	// the request of 14.5 s answered after 1.2 s, no route from 15.0 to 17.5 s, then answers.
+	lineSlowAnswer
 )
+
+// lostReply is a reply that comes after the echo timeout: the request is lost by timeout, and
+// the probe bed's wait (which counts replies still to come) does not hang as it does on a
+// request that never gets one.
+const lostReply = 1700 * time.Millisecond
 
 type outageBed struct {
 	*probeBed
@@ -64,7 +72,16 @@ func (b *outageBed) script(int, netip.Addr) fakeicmp.Behaviour {
 	case lineNoRoute:
 		return fakeicmp.Behaviour{SendErr: syscall.ENETUNREACH}
 	case lineLost:
-		return fakeicmp.Behaviour{Lose: true}
+		return fakeicmp.Behaviour{Delay: lostReply}
+	case lineSlowAnswer:
+		switch at := b.clk.Mono().Sub(b.began); {
+		case at < 14250*time.Millisecond:
+			return fakeicmp.Behaviour{Delay: lostReply}
+		case at < 14750*time.Millisecond:
+			return fakeicmp.Behaviour{Delay: 1200 * time.Millisecond}
+		case at < 18*time.Second:
+			return fakeicmp.Behaviour{SendErr: syscall.ENETUNREACH}
+		}
 	}
 	return fakeicmp.Behaviour{Delay: 10 * time.Millisecond}
 }

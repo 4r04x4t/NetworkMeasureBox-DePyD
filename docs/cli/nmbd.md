@@ -300,13 +300,16 @@ The daemon judges every outcome of the probe as it becomes known; nothing waits 
   of this run of nmbd: `<start> <duration> ms <cause>`, then `probe_stopped` when it ended that way; absent
   until one ended), `outages_today`
   (`outages <n> line_macro <n> line_micro <n> target_macro <n> target_micro <n> since <time>`: the counts
-  since the later of the UTC day's start and the start of nmbd, which is the `since`, given on the wall clock
-  as it now stands: a clock that is set after the start drops nothing, a midnight that passes starts the
-  counts again), `outage_store` (`usb` or
+  of the day: they begin at the start of nmbd and start again at each UTC midnight, the `since` being when
+  they began, given on the wall clock as it now stands. The midnight is worked out once, when the counts
+  begin, and awaited on the monotonic clock: a wall clock that is set or steps afterwards drops nothing and
+  only moves the `since` shown; a box whose clock was wrong at the start counts to the midnight of that wrong
+  clock), `outage_store` (`usb` or
   `memory`) and, when not 0, `outage_write_errors`, `outage_unwritten` (ended outages that are in memory
-  only because no stick was mounted when they ended) and `outage_gaps` (how often a target's run of losses was
-  ended because the probe had not sent for more than 1.5 s; many of them mean a box too busy to prove an
-  outage).
+  only because no stick was mounted when they ended) and `outage_gaps` (how often the probe stopped observing: a target's run of losses ended because the probe had
+  not sent to it for more than 1.5 s, or an open outage ended because nothing was measured for that long;
+  every `probe_stopped` end inside a run of nmbd is counted here. Many of them mean a box too busy to prove
+  an outage: outages are then split into several rows or not recorded at all).
 - **Where it is kept.** In memory: the newest 64 ended outages and the open one; they are lost when nmbd
   stops. On the USB data stick while it is mounted (`outage_store: usb`; the same checked folder as the speed
   rows, never the flash and never the run folder): the list files and the state file below. Without the stick
@@ -334,7 +337,9 @@ On the data stick, `/mnt/nmb-data/nmb/`, owner `nmb`:
   `lost_unsendable`, `not_measured`. At most 32 entries and 16 KiB are read (nmbd writes at most one); a file
   that is not strictly of this form is not used at all. Of a file with several entries only the newest
   counts, and it makes one row at most: an entry cannot claim more time than its own counters prove (1.5 s
-  for each lost request, and 120 s), and one that proves less than 15 s is not used.
+  for each lost request, and 120 s), and one that proves less than 15 s is not used. The state file and the
+  list files are not tamper-proof: whoever can write the stick can write an entry with counters to match, or
+  a list line; they are as trustworthy as the stick.
 
 The row (`--outages`, the list files):
 

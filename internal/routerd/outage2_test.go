@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -55,36 +56,95 @@ func (w *watchBed) today() string {
 	return ""
 }
 
-// F4 (brief D10): the counts of the day are since the later of the day's start and the daemon's
-// start. A wall clock that is set five days ahead drops nothing and names the daemon's start on
-// the clock as it now stands; a midnight that really passes starts the counts again.
-func TestOutagesTodaySince(t *testing.T) {
-	w := newWatchBed(t, false)
-	w.feed(result.LostUnsendable, 40) // from 10:00:00.6 to 10:00:20.1: one outage
-	w.feed(result.Answered, 1)
-	if got := w.today(); got != "outages 1 line_macro 1 line_micro 0 target_macro 1 target_micro 0 since 2026-11-20T10:00:00Z" {
-		t.Fatalf("before the step: %s", got)
-	}
-	w.clk.StepWall(5*24*time.Hour + 9*time.Hour) // now 19:00 five days later; the daemon has run 20.6 s
-	w.feed(result.Answered, 4)
-	if got := w.today(); got != "outages 1 line_macro 1 line_micro 0 target_macro 1 target_micro 0 since 2026-11-25T19:00:00Z" {
-		t.Fatalf("after the clock was set: %s", got)
-	}
-	w.clk.StepWall(-2 * time.Hour) // set back: nothing is dropped either
-	w.feed(result.Answered, 4)
-	if got := w.today(); !strings.HasPrefix(got, "outages 1 ") || !strings.HasSuffix(got, " since 2026-11-25T17:00:00Z") {
-		t.Fatalf("after the clock was set back: %s", got)
-	}
-	// seven hours and a little on: midnight has passed (planted "the day never rolls" dies here)
-	w.clk.Advance(7 * time.Hour)
-	w.feed(result.Answered, 2)
-	if got := w.today(); got != "outages 0 line_macro 0 line_micro 0 target_macro 0 target_micro 0 since 2026-11-26T00:00:00Z" {
-		t.Fatalf("after midnight: %s", got)
-	}
+// oneOutage feeds 20 s of loss and an answer: one outage, counted.
+func (w *watchBed) oneOutage() {
 	w.feed(result.LostUnsendable, 40)
+	w.feed(result.Answered, 2)
+}
+
+// wantToday fails the test unless outages_today counts n outages since the time given.
+func (w *watchBed) wantToday(what string, n int, since string) {
+	w.t.Helper()
+	got := w.today()
+	if !strings.HasPrefix(got, fmt.Sprintf("outages %d line_macro %d ", n, n)) || !strings.HasSuffix(got, " since "+since) {
+		w.t.Fatalf("%s: %s, want %d outages since %s", what, got, n, since)
+	}
+}
+
+// F4, R2-1 (brief D15): the counts of the day begin at the daemon's start and start again only
+// when the midnight that was worked out at the period's begin has passed on the monotonic
+// clock. A wall clock that is set, forward or back, by days or by milliseconds, drops nothing;
+// it only moves where "since" (the period's begin on the clock as it now stands) is shown.
+func TestOutagesTodayAndTheWallClock(t *testing.T) {
+	w := newWatchBed(t, false) // 2026-11-20T10:00:00.123Z
+	w.oneOutage()
+	w.wantToday("at the start", 1, "2026-11-20T10:00:00Z")
+	w.clk.StepWall(5*24*time.Hour + 9*time.Hour) // 19:00 five days later; the daemon has run 21 s
+	w.feed(result.Answered, 4)
+	w.wantToday("set forward", 1, "2026-11-25T19:00:00Z")
+	w.clk.StepWall(-2 * time.Hour)
+	w.oneOutage()
+	w.wantToday("set back two hours", 2, "2026-11-25T17:00:00Z")
+	for _, back := range []time.Duration{time.Second, 3 * time.Millisecond} {
+		w.clk.StepWall(-back)
+		w.feed(result.Answered, 4)
+		w.wantToday("set back a little", 2, "2026-11-25T16:59:59Z") // 17:00:00.123 less 1 s, less 3 ms
+	}
+}
+
+// R2-1: a real midnight starts the counts again, once: 14 hours after a start at 10:00 by the
+// monotonic clock. After it, small steps back of the wall clock and 20,000 results stamped in
+// whole milliseconds of the wall and nanoseconds of the monotonic clock, with jitter, start
+// nothing again; the next midnight does, and two midnights in one stall are one new start.
+func TestOutagesTodayRollsAtMidnightOnly(t *testing.T) {
+	w := newWatchBed(t, false)
+	w.oneOutage()
+	w.clk.Advance(14*time.Hour - time.Minute) // 23:59:21
+	w.feed(result.Answered, 10)
+	w.wantToday("before midnight", 1, "2026-11-20T10:00:00Z")
+	w.clk.Advance(time.Minute)
+	w.feed(result.Answered, 1) // the first result after midnight begins the new period
+	first := w.clk.Wall()
+	if first.Day() != 21 || first.Hour() != 0 || first.Minute() != 0 {
+		t.Fatalf("the first result after midnight at %v", first)
+	}
 	w.feed(result.Answered, 1)
-	if got := w.today(); !strings.HasPrefix(got, "outages 1 ") || !strings.HasSuffix(got, " since 2026-11-26T00:00:00Z") {
-		t.Fatalf("the new day's outage: %s", got)
+	w.wantToday("after midnight", 0, first.Format(time.RFC3339))
+	begin := w.ow.begin
+	w.oneOutage()
+	w.clk.StepWall(-time.Second)
+	w.feed(result.Answered, 4)
+	w.clk.StepWall(-3 * time.Millisecond)
+	w.oneOutage()
+	since := first.Add(-1003 * time.Millisecond).Format(time.RFC3339)
+	w.wantToday("after steps back past nothing", 2, since)
+	rnd := rand.New(rand.NewPCG(1, 2)) // #nosec G404 -- a fixed-seed script, the same every run
+	for i := range 20_000 {            // 2.8 hours
+		w.clk.Advance(500*time.Millisecond + time.Duration(rnd.IntN(200_000)))
+		o := result.Answered
+		if i%2000 >= 1000 && i%2000 < 1040 {
+			o = result.LostUnsendable // an outage every 1000 s
+		}
+		w.ow.feed(result.Result{Outcome: o, TxMono: w.clk.Mono(), TxWallMs: w.clk.Wall().UnixMilli()})
+	}
+	if w.ow.begin != begin {
+		t.Fatal("the counts were started again without a midnight")
+	}
+	w.wantToday("20,000 results on", 12, since)
+	// a result known late (sent before the period began) changes nothing
+	w.ow.feed(result.Result{Outcome: result.Answered, TxMono: begin.Add(-time.Hour), TxWallMs: 0})
+	if w.ow.begin != begin {
+		t.Fatal("a late result moved the period")
+	}
+	// a stall over two midnights: one new period, from the first result after it
+	w.clk.Advance(50 * time.Hour)
+	w.feed(result.Answered, 1)
+	at := w.clk.Wall().UTC().Format(time.RFC3339)
+	w.wantToday("after two midnights", 0, at)
+	w.oneOutage()
+	w.wantToday("the new period's outage", 1, at)
+	if left := w.ow.dayEnd.Sub(w.clk.Mono()); left <= 0 || left > 24*time.Hour {
+		t.Fatalf("the next midnight is %v away", left)
 	}
 }
 
@@ -240,5 +300,30 @@ func TestOutageFilesFollowNoLink(t *testing.T) {
 	done = b.begin()
 	b.event("outage_state_refused", 1)
 	b.run(2 * time.Second)
+	b.stopOK(done)
+}
+
+// R2-2 (M02A-R5 in the daemon, with the real engine and its table of requests in flight): both
+// targets time out from the start to 14.0 s, the requests of 14.5 s are answered after 1.2 s,
+// and from 15.0 s the network refuses the sends. At 15.0 s the runs look 15 s long, but the
+// requests of 14.5 s are in flight, and their answers end the runs: no outage, no row. (With
+// the detector not asking the engine a row of 14,500 ms is recorded.)
+func TestDaemonRequestInFlightProvesNothing(t *testing.T) {
+	b := newOutageBed(t, lineSlowAnswer, false)
+	done := b.begin()
+	b.run(22 * time.Second)
+	b.run(3 * TickPeriod)
+	code, rows, _ := b.outages()
+	if code != ExitOK || len(rows) != 0 || strings.Contains(b.out.String(), `"event":"outage_`) {
+		t.Fatalf("exit %d, rows %v", code, rows)
+	}
+	snap := b.e.Stats().Snapshot()
+	for _, tr := range snap.Targets {
+		if tr.LostTimeout != 29 || tr.LostUnsendable != 6 || tr.Answered < 1 {
+			t.Fatalf("the line was not what the test says: %+v", tr)
+		}
+	}
+	wantValues(t, "details", b.details(outage.LineUp), map[string]any{
+		"outages_today": "outages 0 line_macro 1 line_micro 1 target_macro 2 target_micro 2 since 2026-11-20T10:00:00Z"})
 	b.stopOK(done)
 }
