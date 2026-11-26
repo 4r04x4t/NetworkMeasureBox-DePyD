@@ -19,7 +19,7 @@ func windowBed(t *testing.T, interval time.Duration, window int, roles ...Role) 
 	b := newBed(t, interval, thr, roles...)
 	boot, ok := b.clk.Boot()
 	b.d = New(Config{Roles: roles, Threshold: thr, MaxGap: 3 * interval, RefMono: b.clk.Mono(), RefBoot: boot, BootOK: ok,
-		InFlight: b.inFlight, InFlightAfter: b.inFlightAfter, Window: window})
+		InFlight: b.inFlight, Window: window})
 	return b
 }
 

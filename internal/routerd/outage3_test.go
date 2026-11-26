@@ -95,9 +95,9 @@ func TestOutageFlushHandsOverTheHeldRow(t *testing.T) {
 	w := newWatchBed(t, true)
 	inFlight := w.clk.Mono().Add(19 * time.Second)
 	w.feed(result.LostUnsendable, 40)
-	w.ow.flying = flyingAt{inFlight} // a request sent before the answer has no outcome
+	w.ow.inFlight = func(int) clock.Mono { return inFlight } // a request sent before the answer has no outcome
 	w.feed(result.Answered, 1)
-	if _, open := w.ow.det.Open(); open || w.ow.hasLast || len(w.ow.rows) != 0 {
+	if _, open := w.ow.det.Open(); !open || w.ow.hasLast || len(w.ow.rows) != 0 { // the answer waits for that request
 		t.Fatalf("before the stop: open %v, last %+v, rows %v", open, w.ow.last, w.ow.rows)
 	}
 	w.ow.flush()
@@ -146,8 +146,7 @@ func TestOutageWindowAndUnordered(t *testing.T) {
 // 60 s (the clock moves, no round is sent), the first round after the stall times out, the
 // next two are refused (no route) and then the line answers. The refused sends are known
 // before that timeout: the outage ends where the probe stopped observing, and no row holds
-// the stall. (The whole path once; this bed cannot tell the order of the two results apart,
-// TestOutageWatchAsksForTheRequestsInFlight and the detector's own tests do.)
+// the stall.
 func TestOutageEndsAtAStallOfTheProbe(t *testing.T) {
 	b := newOutageBed(t, lineLost, true)
 	done := b.begin()
@@ -174,30 +173,4 @@ func TestOutageEndsAtAStallOfTheProbe(t *testing.T) {
 		t.Fatalf("details: outage_gaps %v (want one for each target), probe_ticks_skipped %v", d["outage_gaps"], d["probe_ticks_skipped"])
 	}
 	b.stopOK(done)
-}
-
-// flyingAt is an engine with one request in flight for every target, sent at the time given.
-type flyingAt struct{ tx clock.Mono }
-
-func (f flyingAt) OldestInFlight(int) clock.Mono { return f.tx }
-
-func (f flyingAt) InFlightAfter(_ int, after clock.Mono) clock.Mono {
-	if f.tx.After(after) {
-		return f.tx
-	}
-	return clock.Mono{}
-}
-
-// The detector's two questions reach the engine through the watch: with the first request
-// after a hole in flight, a refused send behind it shows the hole (package M-02a-fix2).
-func TestOutageWatchAsksForTheRequestsInFlight(t *testing.T) {
-	w := newWatchBed(t, false)
-	w.feed(result.LostUnsendable, 40)
-	w.clk.Advance(time.Minute)
-	w.ow.flying = flyingAt{w.clk.Mono()} // the first request after the stall, in flight
-	w.feed(result.LostUnsendable, 1)
-	if _, open := w.ow.det.Open(); open || !w.ow.hasLast || w.ow.last.End != outage.EndProbeStopped || w.ow.last.DurationMs != 19_500 ||
-		w.ow.det.Counts().Gaps != 1 {
-		t.Fatalf("open %v, last %+v, counts %+v", open, w.ow.last, w.ow.det.Counts())
-	}
 }

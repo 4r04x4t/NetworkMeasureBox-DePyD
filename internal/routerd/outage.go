@@ -91,11 +91,10 @@ type outageWatch struct {
 	// starts the counts again; only the passing of dayEnd does.
 	base          outage.Counts
 	begin, dayEnd clock.Mono
-	// flying is the engine once it is made: what the detector asks about the requests in
-	// flight (the engine's goroutine only).
-	flying inFlight
-	store  string // outageUSB or outageMemory
-	failed uint64 // writes that failed or found no room
+	// inFlight is engine.OldestInFlight once the engine is made (the engine's goroutine only).
+	inFlight func(target int) clock.Mono
+	store    string // outageUSB or outageMemory
+	failed   uint64 // writes that failed or found no room
 	// unwritten counts the rows that ended while no stick was mounted: they are in memory only.
 	unwritten uint64
 }
@@ -114,8 +113,7 @@ func (dm *daemon) newOutage(cfg *ProbeConfig) *outageWatch {
 		nextID: 1, begin: dm.clock.Mono(), store: outageMemory}
 	ow.dayEnd = ow.begin.Add(untilMidnight(dm.clock.Wall().UnixMilli()))
 	ow.det = outage.New(outage.Config{Roles: oc.Roles, Threshold: oc.Threshold, MaxGap: outageGapTick * cfg.Interval,
-		RefMono: ow.begin, RefBoot: boot, BootOK: bootOK, InFlight: ow.oldestInFlight, InFlightAfter: ow.nextInFlight,
-		Window: outageWindow(cfg.Interval)})
+		RefMono: ow.begin, RefBoot: boot, BootOK: bootOK, InFlight: ow.oldestInFlight, Window: outageWindow(cfg.Interval)})
 	if ow.det == nil || len(oc.Roles) != len(cfg.Targets) {
 		return nil
 	}
@@ -137,26 +135,12 @@ func untilMidnight(wallMs int64) time.Duration {
 	return time.Duration(dayMs-(wallMs%dayMs+dayMs)%dayMs) * time.Millisecond
 }
 
-// inFlight is what the detector asks the engine while a result is fed (engine.Engine).
-type inFlight interface {
-	OldestInFlight(target int) clock.Mono
-	InFlightAfter(target int, after clock.Mono) clock.Mono
-}
-
-// oldestInFlight is outage.Config.InFlight.
+// oldestInFlight is the detector's question to the engine, asked while a result is fed.
 func (ow *outageWatch) oldestInFlight(target int) clock.Mono {
-	if ow.flying == nil {
+	if ow.inFlight == nil {
 		return clock.Mono{}
 	}
-	return ow.flying.OldestInFlight(target)
-}
-
-// nextInFlight is outage.Config.InFlightAfter.
-func (ow *outageWatch) nextInFlight(target int, after clock.Mono) clock.Mono {
-	if ow.flying == nil {
-		return clock.Mono{}
-	}
-	return ow.flying.InFlightAfter(target, after)
+	return ow.inFlight(target)
 }
 
 // feed is the engine's Result: it never blocks on anything but the short lock.
@@ -167,11 +151,11 @@ func (ow *outageWatch) feed(r result.Result) {
 		ow.base, ow.begin, ow.dayEnd = ow.det.Counts(), r.TxMono, r.TxMono.Add(untilMidnight(r.TxWallMs))
 	}
 	ev, ok := ow.det.Feed(r)
-	switch _, open := ow.det.Open(); {
-	case ok:
-		ow.take(ev, r.TxMono)
-	case open && r.TxMono.Sub(ow.saved) >= outageSaveEvery:
+	if _, open := ow.det.Open(); !ok && open && r.TxMono.Sub(ow.saved) >= outageSaveEvery {
 		ow.hand(outageJob{}, r.TxMono)
+	}
+	for ; ok; ev, ok = ow.det.More() { // one result can end an outage and open the next
+		ow.take(ev, r.TxMono)
 	}
 	ow.mu.Unlock()
 }
@@ -247,8 +231,10 @@ func (ow *outageWatch) hand(job outageJob, now clock.Mono) {
 func (ow *outageWatch) flush() {
 	ow.mu.Lock()
 	defer ow.mu.Unlock()
-	if ev, held := ow.det.Flush(); held {
-		ow.take(ev, ow.clk.Mono()) // an ended outage whose row still waited for its last losses
+	// what still waits for a request in flight is applied now: an outage whose end waited so
+	// gets its row
+	for ev, ok := ow.det.Flush(); ok; ev, ok = ow.det.Flush() {
+		ow.take(ev, ow.clk.Mono())
 	}
 	if _, open := ow.det.Open(); open {
 		ow.hand(outageJob{}, ow.clk.Mono())

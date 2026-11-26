@@ -52,8 +52,7 @@ func newBed(t *testing.T, interval, threshold time.Duration, roles ...Role) *bed
 // detector makes a detector as a start of the probe at the bed's present time would.
 func (b *bed) detector(threshold time.Duration, roles ...Role) *Detector {
 	boot, ok := b.clk.Boot()
-	d := New(Config{Roles: roles, Threshold: threshold, MaxGap: 3 * b.interval, RefMono: b.clk.Mono(), RefBoot: boot, BootOK: ok, InFlight: b.inFlight,
-		InFlightAfter: b.inFlightAfter})
+	d := New(Config{Roles: roles, Threshold: threshold, MaxGap: 3 * b.interval, RefMono: b.clk.Mono(), RefBoot: boot, BootOK: ok, InFlight: b.inFlight})
 	if d == nil {
 		b.t.Fatal("no detector")
 	}
@@ -76,20 +75,8 @@ func (b *bed) inFlight(target int) clock.Mono {
 	return oldest
 }
 
-// inFlightAfter is Config.InFlightAfter: the target's earliest request sent after the time
-// given that still waits in the bed's queue.
-func (b *bed) inFlightAfter(target int, after clock.Mono) clock.Mono {
-	var next clock.Mono
-	for _, q := range b.queue {
-		if q.r.Target == target && q.r.TxMono.After(after) && (next.IsZero() || q.r.TxMono.Before(next)) {
-			next = q.r.TxMono
-		}
-	}
-	return next
-}
-
 func (b *bed) feed(r result.Result) {
-	if ev, ok := b.d.Feed(r); ok {
+	for ev, ok := b.d.Feed(r); ok; ev, ok = b.d.More() {
 		b.events = append(b.events, seen{at: b.now(), ev: ev})
 	}
 }

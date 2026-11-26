@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/probe/result"
 )
 
 // What is counted does not depend on the order in which the outcomes are known (package
@@ -22,7 +23,8 @@ const (
 	orders
 )
 
-// playIn is play with the tick's order given.
+// playIn is play with the tick's order given. In the engine's orders the requests that are
+// answered are in flight while the tick's other outcomes are handed over.
 func (b *bed) playIn(order int, rows ...string) {
 	b.t.Helper()
 	if order == orderBed {
@@ -30,25 +32,25 @@ func (b *bed) playIn(order int, rows ...string) {
 		return
 	}
 	for k := 0; k < len(rows[0]); k++ {
-		b.sendAll(rows, k, func(c byte) bool { return c != 'A' })
-		if order == orderExpiryThenAnswer {
-			b.deliver()
-		}
-		b.sendAll(rows, k, func(c byte) bool { return c == 'A' })
+		due := b.clk.Mono()
 		if order == orderAnswerThenExpiry {
-			b.deliver()
+			due = due.Add(-time.Nanosecond) // before the timeouts that are due now
 		}
+		for i, row := range rows {
+			if row[k] == 'A' {
+				r := result.Result{Target: i, Outcome: result.Answered, TxMono: b.clk.Mono(), TxWallMs: b.clk.Wall().UnixMilli()}
+				b.queue = append(b.queue, queued{due: due, r: r})
+			}
+		}
+		for i, row := range rows {
+			if row[k] != 'A' {
+				b.send(i, row[k])
+			}
+		}
+		b.deliver()
 		b.clk.Advance(b.interval)
 	}
 	b.deliver()
-}
-
-func (b *bed) sendAll(rows []string, k int, which func(byte) bool) {
-	for i, row := range rows {
-		if which(row[k]) {
-			b.send(i, row[k])
-		}
-	}
 }
 
 // oracle reads one target's script in send order: a loss period is a maximal run of T and U
@@ -202,34 +204,41 @@ func TestRandomOutagesInEveryOrder(t *testing.T) {
 	}
 }
 
-// MINOR-4: a row with nothing owed is made by the Feed of the answer itself, and a gateway's
-// request in flight keeps no row waiting.
-func TestRowIsMadeAtOnceWhenNothingIsOwed(t *testing.T) {
-	b := newBed(t, half, thr, Gateway, Public)
-	b.play(rep("T", 41), rep("U", 40)+"A") // the public answer is sent at 20.0 s; gateway timeouts are in flight
+// With nothing in flight the answer that ends the outage is applied by its own Feed: the row
+// is made at the answer's instant. A request in flight that was sent before the answer keeps
+// it waiting until its outcome is known, also a gateway's (the cause of an outage is read in
+// the same order): here the gateway's timeout of 19.5 s, to 21.0 s.
+func TestRowIsMadeWhenNothingBeforeItsEndIsInFlight(t *testing.T) {
+	b := newBed(t, half, thr, Public)
+	b.play(rep("U", 40) + "A")
 	b.want("OC")
-	if c := b.events[1]; c.at != 20*time.Second || c.ev.Row.LostUnsendable != 40 || c.ev.Row.LostTimeout != 0 {
+	if c := b.events[1]; c.at != 20*time.Second || c.ev.Row.LostUnsendable != 40 {
 		t.Fatalf("close %+v, want it at 20 s with 40 refused sends", c)
+	}
+	b = newBed(t, half, thr, Gateway, Public)
+	b.play(rep("T", 40)+"AAAA", rep("U", 40)+"AAAA")
+	b.want("OC")
+	if c := b.events[1]; c.at != 21*time.Second || c.ev.Row.DurationMs != 20_000 || c.ev.Row.LostUnsendable != 40 {
+		t.Fatalf("close %+v, want it at 21 s, 20 s long", c)
 	}
 }
 
-// One outage at a time, also for the rows: with a threshold below the echo timeout the line
-// can be proven down again by the very result that completes the row of the outage before.
-// That Feed hands the row over; the new outage opens with the next loss, from its own start.
-func TestNoOutageOpensOverAHeldRow(t *testing.T) {
+// With a threshold below the echo timeout one batch of results can end an outage and open the
+// next: both transitions are handed over, in their order (Feed, then More).
+func TestTwoTransitionsFromOneResult(t *testing.T) {
 	b := newBed(t, half/2, half, Public, Public)
-	// both are refused from 0.5 s (the outage opens at 1.25 s) and lost by timeout at 1.5 and
-	// 1.75 s; target 0 answers at 2.0 s and is refused again, target 1 is refused on and on
+	// both are refused from 0.5 s (the outage opens at 1.0 s) and lost by timeout at 1.5 and
+	// 1.75 s; target 0 answers at 2.0 s and is refused again, target 1 is refused on and on.
+	// The answer waits for the timeouts, to 3.25 s; behind it wait the refused sends that
+	// prove the line down again from 2.25 s
 	b.play("AA"+"UUUUTT"+"A"+rep("U", 8), "AA"+"UUUUTT"+rep("U", 9))
 	b.want("OCO")
 	first, second := b.events[1], b.events[2]
 	if row := first.ev.Row; rel(row.StartTS) != 500 || rel(row.EndTS) != 2000 || row.LostTimeout != 4 || row.LostUnsendable != 8 {
 		t.Fatalf("first row %+v, want 4 timeouts and 8 refused sends from 500 to 2000 ms", row)
 	}
-	// its row begins anew: target 0's four refused sends since its answer, and all of target
-	// 1's run, which reaches back over the start (rule N4)
-	if row := second.ev.Row; rel(row.StartTS) != 2250 || row.LostTimeout != 2 || row.LostUnsendable != 5+9 {
-		t.Fatalf("the second outage: %+v after %+v, want it from 2250 ms with 2 timeouts and 14 refused sends", second, first)
+	if first.at != second.at || rel(second.ev.Row.StartTS) != 2250 {
+		t.Fatalf("the second outage: %+v after %+v, want it from 2250 ms, made by the same result", second, first)
 	}
 }
 

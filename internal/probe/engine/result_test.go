@@ -223,29 +223,3 @@ func TestVoidedRequestIsResolvedBeforeItsResult(t *testing.T) {
 		t.Fatalf("results %+v, %d of them with themselves or an older request still in flight", got, stale)
 	}
 }
-
-// Package M-02a-fix2: InFlightAfter walks a target's requests in flight in send order, so a
-// reader can tell a hole in the sends from requests that are only not answered yet.
-func TestInFlightAfter(t *testing.T) {
-	b := newBed(t, []netip.Addr{targetA, targetB}, interval, always(1400*time.Millisecond))
-	t0 := b.clk.Mono()
-	b.run(1100 * time.Millisecond) // rounds at 0, 500 and 1000 ms are in flight
-	var got []time.Duration
-	for at := t0.Add(-time.Nanosecond); ; {
-		next := b.e.InFlightAfter(0, at)
-		if next.IsZero() {
-			break
-		}
-		got, at = append(got, next.Sub(t0)), next
-	}
-	if len(got) != 3 || got[0] != 0 || got[1] != 500*time.Millisecond || got[2] != time.Second {
-		t.Fatalf("target 0 in flight after the start: %v", got)
-	}
-	if first := b.e.InFlightAfter(1, t0.Add(-time.Nanosecond)); !first.After(t0.Add(-1)) || first.Sub(t0) >= 500*time.Millisecond {
-		t.Fatalf("target 1's first: %v after the start", first.Sub(t0))
-	}
-	b.run(400 * time.Millisecond) // the round of 0 ms is answered at 1400 ms
-	if next := b.e.InFlightAfter(0, t0.Add(-time.Nanosecond)); next.Sub(t0) != 500*time.Millisecond {
-		t.Fatalf("after the first answer: %v", next.Sub(t0))
-	}
-}
