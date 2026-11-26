@@ -192,19 +192,26 @@ func TestScheduledRunThroughTheDaemon(t *testing.T) {
 		passed += TickPeriod
 		return b.record().details()["speed_sched_last"] == "ok"
 	})
-	d := b.record().details()
+	checkSchedRecord(t, b.record().details(), passed)
+	if b.stop(done, syscall.SIGTERM) != ExitOK {
+		t.Fatal("unclean stop")
+	}
+}
+
+// checkSchedRecord: the record after one scheduled job, at most passed after it.
+func checkSchedRecord(t *testing.T, d map[string]any, passed time.Duration) {
+	t.Helper()
 	age, _ := d["speed_sched_last_age_s"].(float64)
-	if d["speed_sched_state"] != "waiting" || d["speed_sched_next_in_s"] != 3600-age || d["speed_sched_runs"] != 1.0 ||
-		age <= 0 || age > passed.Seconds() || d["speed_next_run_ts"] != nil || d["speed_last_run_ts"] != nil {
+	if d["speed_sched_state"] != "waiting" || d["speed_sched_next_in_s"] != 3600-age || d["speed_sched_runs"] != 1.0 {
+		t.Errorf("after the job: %v", d)
+	}
+	if age <= 0 || age > passed.Seconds() || d["speed_next_run_ts"] != nil || d["speed_last_run_ts"] != nil {
 		t.Errorf("after the job (%v passed): %v", passed, d)
 	}
 	for name := range d {
 		if strings.HasPrefix(name, "speed_sched_skip_") {
 			t.Errorf("a skip counter of 0 is shown: %s", name)
 		}
-	}
-	if b.stop(done, syscall.SIGTERM) != ExitOK {
-		t.Fatal("unclean stop")
 	}
 }
 
@@ -220,6 +227,32 @@ func TestScheduleRefusedInTheRecord(t *testing.T) {
 	if d["speed_sched_state"] != "refused" || d["speed_sched_reason"] != "config_invalid" || d["speed_sched_key"] != "speedtest.schedule_quiet" ||
 		d["speed_sched_next_in_s"] != nil || d["speed_config_issues"] != 1.0 || eng.count() != 0 {
 		t.Errorf("details %v, %d engine runs", d, eng.count())
+	}
+	if b.stop(done, syscall.SIGTERM) != ExitOK {
+		t.Fatal("unclean stop")
+	}
+}
+
+// M04B-R5 (D9): a daemon without the probe has no outage engine: the line is not known, and the
+// schedule starts nothing (fail closed); a person's test still runs.
+func TestScheduleLineNotWatched(t *testing.T) {
+	eng := &stubEngine{}
+	b := runBed(t, confScheduled, eng, time.Minute)
+	b.speed.Run.line = nil // no seam: the daemon's own source, and this bed has no probe
+	done := b.start()
+	b.clk.Advance(time.Minute)
+	var d map[string]any
+	b.eventually("the record shows the hold", func() bool {
+		b.clk.Advance(TickPeriod)
+		d = b.record().details()
+		return d["speed_sched_last"] == "held"
+	})
+	if d["speed_sched_last_reason"] != "line_unknown" || d["speed_sched_skip_line_unknown"] != 1.0 || d["speed_sched_runs"] != 0.0 ||
+		d["line"] != nil || eng.count() != 0 {
+		t.Fatalf("details %v, %d engine runs", d, eng.count())
+	}
+	if code, out, errOut := runCLI(t, b, false); code != ExitOK || eng.count() != 1 {
+		t.Fatalf("a person's test: exit %d out %q err %q", code, out, errOut)
 	}
 	if b.stop(done, syscall.SIGTERM) != ExitOK {
 		t.Fatal("unclean stop")

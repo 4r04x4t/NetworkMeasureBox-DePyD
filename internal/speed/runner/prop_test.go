@@ -45,14 +45,13 @@ type propWorld struct {
 	inRun  atomic.Int32
 	failed atomic.Bool
 
-	lifeStart   clock.Mono // this runner's begin
-	lifeFresh   bool
-	lifeRuns    int
-	lastSched   clock.Mono // the last scheduled engine run's start in this life
-	schedRuns   int
-	personRuns  int
-	schedBytes  uint64
-	heldChecked int
+	lifeStart  clock.Mono // this runner's begin
+	lifeFresh  bool
+	lifeRuns   int
+	lastSched  clock.Mono // the last scheduled engine run's start in this life
+	schedRuns  int
+	personRuns int
+	schedBytes uint64
 }
 
 func (w *propWorld) errorf(format string, args ...any) {
@@ -106,10 +105,15 @@ func (w *propWorld) checkScheduled(req speed.Request, now clock.Mono) {
 	if !w.conf.Iperf.AutomatedEnabled {
 		w.errorf("a scheduled run with the schedule off")
 	}
+	w.checkBudget(req.Budget)
+}
+
+// checkBudget: a scheduled run has a byte budget inside what the cap leaves at its start.
+func (w *propWorld) checkBudget(b speed.Budget) {
 	u, _ := w.store.UsageView()
 	left := int64(propCapMB)*1_000_000 - u.PeriodBytes
-	if req.Budget.Unlimited || !req.Budget.Decided || left <= 0 || int64(min(req.Budget.MaxBytes, 1<<62)) > left { // #nosec G115 -- bounded
-		w.errorf("budget %+v with %d bytes left under the cap", req.Budget, left)
+	if b.Unlimited || !b.Decided || left <= 0 || int64(min(b.MaxBytes, 1<<62)) > left { // #nosec G115 -- bounded
+		w.errorf("budget %+v with %d bytes left under the cap", b, left)
 	}
 }
 

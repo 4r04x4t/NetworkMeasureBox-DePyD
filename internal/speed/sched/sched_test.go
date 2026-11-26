@@ -195,7 +195,7 @@ func vectors[In, Out any](t *testing.T, name, op string, least int) []struct {
 	Expect struct{ Output Out }
 } {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "spec", "vectors", "speed", name))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "spec", "vectors", "speed", name)) // #nosec G304 -- a vector file of the repository, named by the test
 	if err != nil {
 		t.Fatal(err)
 	}

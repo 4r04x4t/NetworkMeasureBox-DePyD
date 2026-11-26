@@ -60,8 +60,8 @@ const (
 // retry period of scheduler.py@ad3758c:20); an interval shorter than it is its own period.
 const Recheck = 5 * time.Minute
 
-// FreshBoot: a start of the daemon within this time of the boot may shorten its first wait by
-// the stick's last run (brief M-04b R11, D6).
+// FreshBoot is the time after the boot within which a start of the daemon may shorten its first
+// wait by the stick's last run (brief M-04b R11, D6).
 const FreshBoot = 10 * time.Minute
 
 // NHolds is how many holds there are.
