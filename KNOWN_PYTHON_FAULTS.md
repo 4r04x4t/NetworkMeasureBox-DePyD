@@ -7745,3 +7745,33 @@ Answered on 2026-11-11. Each answer is written into the entries it decides, as "
 - Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix2, fixed once they pass in the gate
 - Status, C: not started
 - Status, Python: fixed; note: not applicable, the Python version counts no loss episodes
+
+### KF-0506: Whether a loss was an outage depended on the order in which outcomes became known
+
+- Area: Outage and loss-pattern engine (Go code base, internal/probe/outage)
+- What went wrong: Found in the Go code base (recheck of package M-02a-fix2; present since M-02a, on main too), not a fault of the Python version as such (KF-0222, KF-0361 are its own order faults). The decision followed the results in the order their outcomes became known, with rules for losses known late (brief M-02a D2, M02A-R9). The proven end of a run moved only to the run's last loss or to the result being fed, never to "the latest loss sent before every request in flight" as M02A-R5 says: 29 refused sends, then a timeout, a refused send, a timeout and a refused send (16.5 s of loss) were an outage when a round's timeouts were handed over before its refused sends and none in the order the engine has. A loss whose 15 s were complete only with a timeout that became known after the first answer was no outage; one that an unmeasured request followed before its last timeouts were known was none either. The outage's end was the first answer that became known, up to one echo timeout after the first answer sent.
+- Correct behaviour: The same requests with the same outcomes give the same outages, with the same start, end, cause and counts, whatever the order in which the outcomes become known (brief M-02a D25; M02A-R5, R6 as written, read in send order): the line is down when every measured deciding target has a run of at least 3 consecutive losses, in send order, that reaches the threshold past the latest of their first losses; the outage ends at the first answer of a deciding target in send order. On lines with refused sends as the only losses and answers at once the decision is unchanged; otherwise no outage of before is gone, one may start or end earlier, and outages that the order of outcomes had hidden appear.
+- Source: internal/probe/outage/outage.go at db9fb94, functions target.settle, Detector.answered and Detector.lost (native repository); docs/briefs/M-02a-notes.md section 13 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base
+- Package that proves it: M-02a
+- Spec vector: probe.outage_decide.refused-and-timeouts-at-the-threshold, probe.outage_decide.refused-and-timeouts-at-the-threshold-answer-first, probe.outage_decide.threshold-complete-after-the-answer, probe.outage_decide.threshold-complete-after-the-answer-answer-first
+- Native test, Go: TestOutageInEveryOrder, TestEveryScriptInEveryOrder, TestRandomLinesInEveryOrder, TestOutagesAgainstFix2, TestOutageEndsAtTheFirstAnswerSent, TestDecideVectors (internal/probe/outage)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix3, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version decides per flush from counters (its own order faults are KF-0222 and KF-0361)
+
+### KF-0507: A stall between a restart and the new probe's first result was not judged
+
+- Area: Outage and loss-pattern engine (Go code base, internal/probe/outage)
+- What went wrong: Found in the Go code base (recheck of package M-02a-fix2; present since M-02a), not a fault of the Python version in this form (KF-0150 is its own restart fault). The limit of 120 s for carrying an open outage over a restart was checked when the state file was read, against the time of the start. When the new probe then sent nothing for a long time, the outage was carried on all the same: a stop of 30 s, 300 s with no result, then losses and an answer were one row of 352 s, with no gap counted. A target's first result had no check against the time before it.
+- Correct behaviour: A stop of the probe is never outage time (brief M-02a M02A-R15, D26; REQ-CL-0263): an open outage of the state file is carried on only when the first request of the new run is sent at most 120 s after the saved last loss, judged by that request's send time when its result is applied. Otherwise the outage ends at the saved last loss with end `probe_stopped`, and the gap is counted.
+- Source: internal/probe/outage/state.go at db9fb94, functions Detector.Resume and Detector.carry (native repository); docs/briefs/M-02a-notes.md section 13 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, found in the Go code base
+- Package that proves it: M-02a
+- Spec vector: none yet (F-07); note: a restart is not an input of the vector format of probe.outage_decide; the Go tests are its proof
+- Native test, Go: TestRestartThenNothingForALongTime (internal/probe/outage)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/M-02a-fix3, fixed once they pass in the gate
+- Status, C: not started
+- Status, Python: fixed; note: not applicable, the Python version settles outages left open from its stored samples (KF-0150)
