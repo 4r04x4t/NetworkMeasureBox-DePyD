@@ -73,12 +73,9 @@ set -euo pipefail
 # Measuring packages M-01 (ICMP probe), SPD-1 (speed foundation), M-09a (iPerf3) and M-04a (runner)
 # re-set it: measured 2026-11-24 on int/2 26e44df, go1.27.4: 5,046,463 B stripped, 1,239,820 B
 # xz -9e. Budget: that plus 10 %, rounded up to 64 KiB (5,570,560).
-# M-02a (outage engine) re-set the xz budget: measured 2026-11-26 on pkg/M-02a c057a88, go1.27.4:
-# 5,111,999 B stripped, 1,265,176 B xz -9e. Budget: that plus about 5 %, rounded up to 64 KiB
-# (1,376,256). It is an early warning like the stripped one; the hard limit is the image size rule
-# above (squashfs <= 4,801,000 B with the owner's 1 MiB overlay). Estimate with this nmbd: a
-# squashfs of about 3.8 MB, so about 1 MB of room; the TLS engines (+0.7 to 1.0 MB xz) would
-# use nearly all of it and need the owner's decision first.
+# M-02a re-set the xz budget: measured 2026-11-26 (c057a88): 5,111,999 B stripped, 1,265,176 B
+# xz -9e; budget: plus about 5 %, rounded up to 64 KiB. An early warning; the hard limit is the
+# image size rule above (about 1 MB of room; the TLS engines need the owner's decision first).
 readonly BUDGET_STRIPPED=5570560
 readonly BUDGET_XZ=1376256
 readonly ARCH_OPKG=mips_24kc
