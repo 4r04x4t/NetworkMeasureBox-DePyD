@@ -81,6 +81,6 @@ func (d *Detector) Flush() (Event, bool) {
 func (d *Detector) handOver() (Event, bool) {
 	row := d.held.row
 	row.LostTimeout, row.LostUnsendable = d.book.timeouts, d.book.refused
-	d.held, d.book = held{}, booking{}
+	d.held = held{}
 	return Event{Kind: Closed, Row: row}, true
 }

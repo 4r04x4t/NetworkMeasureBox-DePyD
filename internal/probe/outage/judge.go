@@ -25,8 +25,8 @@ func (d *Detector) judge(r result.Result) (Event, bool) {
 	d.startMono, d.startBoot = start.first, d.bootMs(start.first)
 	d.lastMono, d.lastWall, d.lastBoot = last, start.firstWall+last.Sub(start.first).Milliseconds(), d.bootMs(last)
 	d.cur = Row{StartTS: start.firstWall, Cause: d.cause(r.TxMono)}
-	d.book = booking{}
-	d.beginBook(start.first, false)
+	d.beginBook(start.first, d.starter(start.first), false)
+	d.settleLine(true, start.first)
 	d.shadow = shadow{has: true}
 	d.counts.Outages++
 	return Event{Kind: Opened, Row: d.cur}, true // Feed fills in the losses counted so far
@@ -51,6 +51,16 @@ func (d *Detector) proven(start clock.Mono) (last clock.Mono, ok bool) {
 		}
 	}
 	return last, true
+}
+
+// starter is a measured deciding target whose run began at first.
+func (d *Detector) starter(first clock.Mono) int {
+	for i := range d.t {
+		if t := &d.t[i]; t.deciding && !t.blind && t.s.n > 0 && t.s.first == first {
+			return i
+		}
+	}
+	return 0 // (not reached: first is the first of such a run)
 }
 
 // down: the target's own run reaches the threshold with MinProbes probes (the cause's rule).

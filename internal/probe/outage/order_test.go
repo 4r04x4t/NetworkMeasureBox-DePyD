@@ -257,8 +257,8 @@ func TestWindowIsBounded(t *testing.T) {
 		InFlight: func(int) clock.Mono { return stuck }} // a request that never gets its outcome
 	b.d = New(cfg)
 	b.play("AAUUAAAA")
-	if c := b.d.Counts(); c != (Counts{LineMicro: 1, TargetMicro: 1}) || cap(b.d.groups[0].wait) != 2 {
-		t.Fatalf("counts %+v with a window of %d", c, cap(b.d.groups[0].wait))
+	if c := b.d.Counts(); c != (Counts{LineMicro: 1, TargetMicro: 1, Unordered: 6}) || b.d.Window() != 2 {
+		t.Fatalf("counts %+v with a window of %d", c, b.d.Window())
 	}
 	for _, w := range []int{-1, MaxWindow + 1} {
 		cfg.Window = w

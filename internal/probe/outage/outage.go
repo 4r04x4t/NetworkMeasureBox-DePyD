@@ -115,6 +115,10 @@ type Counts struct {
 	LineMicro, LineMacro     uint64 // an outage is a line macro episode
 	TargetMicro, TargetMacro uint64
 	Gaps                     uint64
+	// Unordered: results that could not be counted in send order: the window was full (the
+	// oldest waiting result was counted early), or the result was sent before one already
+	// counted. 0 with an engine that says what is in flight and a window that fits it.
+	Unordered uint64
 }
 
 // run is a target's current run of consecutive lost results.
@@ -176,6 +180,10 @@ type Detector struct {
 	line   lineEpisode
 	book   booking
 	shadow shadow
+	window int
+	// The line episodes that have ended and wait to be known as an outage's or not (line.go).
+	waiting  [maxWaiting]waiting
+	nWaiting int
 }
 
 // New makes a detector; nil for a configuration it cannot decide with.
@@ -289,6 +297,7 @@ func (d *Detector) answered(t *target, r result.Result) (Event, bool) {
 	closed := false
 	if t.deciding {
 		d.sawSample(r.TxMono)
+		d.settleLine(false, r.TxMono)
 		switch {
 		case !d.open:
 		case d.pending:
@@ -310,7 +319,10 @@ func (d *Detector) lost(t *target, r result.Result) (Event, bool) {
 		t.settle(r) // known late: a loss of a run that is over (it is counted in send order)
 		return Event{}, false
 	}
-	t.s.add(r)
+	first := t.s.first
+	if t.s.add(r); t.s.first != first {
+		d.setMark(r.Target, t.s.first) // the run begins, or begins earlier than was known
+	}
 	t.blind = false
 	t.settle(r)
 	if !t.deciding {
@@ -359,7 +371,7 @@ func (d *Detector) lostWhileOpen(t *target, r result.Result) {
 	d.pending = false
 	if d.resumed && !d.book.active {
 		// carried on from here: the row counts the losses sent from this one on (in send order)
-		d.beginBook(r.TxMono, true)
+		d.beginBook(r.TxMono, r.Target, true)
 	}
 	// the last proven loss moves only to a loss with no older request in flight
 	proven := t.pending.IsZero() || r.TxMono.Before(t.pending)
@@ -435,7 +447,6 @@ func (d *Detector) stopped() Row {
 		d.counts.LineMacro++
 		d.shadow.until(d.lastMono)
 	}
-	d.book = booking{}
 	d.finish()
 	return row
 }

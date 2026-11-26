@@ -13,8 +13,9 @@ import (
 // unknown), outage_current (start, cause, the lost probes so far), outage_last (start,
 // duration, cause, and how it ended when no answer ended it), outages_today (the outages and
 // the loss episodes of the day: since the daemon's start or the last midnight that passed),
-// outage_store (usb or memory), and when not 0 outage_write_errors and outage_gaps (how often
-// the probe stopped observing: a gap of a target, or an outage ended for want of a measurement).
+// outage_store (usb or memory), and when not 0 outage_write_errors, outage_gaps (how often
+// the probe stopped observing: a gap of a target, or an outage ended for want of a measurement)
+// and outage_unordered (results that could not be counted in send order: outage.Counts).
 func (dm *daemon) outageMembers() []status.Member {
 	ow := dm.outage
 	if ow == nil {
@@ -51,6 +52,9 @@ func (dm *daemon) outageMembers() []status.Member {
 	}
 	if c.Gaps > 0 {
 		add("outage_gaps", int64(min(c.Gaps, maxFigure))) // #nosec G115 -- capped at 2^53 - 1
+	}
+	if c.Unordered > 0 {
+		add("outage_unordered", int64(min(c.Unordered, maxFigure))) // #nosec G115 -- capped at 2^53 - 1
 	}
 	return m
 }

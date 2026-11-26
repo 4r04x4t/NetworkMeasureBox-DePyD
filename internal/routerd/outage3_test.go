@@ -109,3 +109,35 @@ func TestOutageFlushHandsOverTheHeldRow(t *testing.T) {
 		t.Fatalf("list file:\n%s", text)
 	}
 }
+
+// R2-2 of the recheck: the daemon gives the detector a window for its interval (the requests
+// of one echo timeout and three more: 6 at 500 ms, 9 at 250 ms, 18 at 100 ms), not the
+// detector's default, and shows the results it could not count in send order, when there are any.
+func TestOutageWindowAndUnordered(t *testing.T) {
+	for interval, want := range map[time.Duration]int{500 * time.Millisecond: 6, 250 * time.Millisecond: 9, 100 * time.Millisecond: 18} {
+		w := newWatchBed(t, false)
+		cfg := *w.cfg
+		cfg.Targets, cfg.Interval = cfg.Targets[:1], interval
+		if got := w.dm.newOutage(&cfg).det.Window(); got != want {
+			t.Errorf("interval %v: window %d, want %d", interval, got, want)
+		}
+	}
+	w := newWatchBed(t, false)
+	member := func() any {
+		for _, m := range w.dm.outageMembers() {
+			if m.Name == "outage_unordered" {
+				return m.Value
+			}
+		}
+		return nil
+	}
+	w.feed(result.Answered, 4)
+	if v := member(); v != nil {
+		t.Fatalf("outage_unordered %v with every result in its order", v)
+	}
+	// a result sent before one that is counted already: an engine that did not say it was in flight
+	w.ow.feed(result.Result{Outcome: result.LostTimeout, TxMono: w.clk.Mono().Add(-time.Second), TxWallMs: w.clk.Wall().UnixMilli() - 1000})
+	if v := member(); v != int64(1) {
+		t.Fatalf("outage_unordered %v, want 1", v)
+	}
+}
