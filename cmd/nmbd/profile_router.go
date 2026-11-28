@@ -26,6 +26,7 @@ import (
 	"nmb/internal/speedstore"
 	"nmb/internal/statefile"
 	"nmb/internal/statefile/kernrand"
+	"nmb/internal/web/login"
 	"nmb/internal/web/ui"
 )
 
@@ -198,7 +199,7 @@ func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 		Redirect:    routerd.RedirectStderr,
 		Probe:       routerProbe(),
 		Speed:       routerSpeed(),
-		Web:         routerWeb(),
+		Web:         routerWeb(clock.New(nil, nil)),
 	}
 }
 
@@ -209,14 +210,61 @@ func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 // takes only private, link-local and loopback peers.
 const routerWebPort = 8080
 
+// routerWebLogin is the web page's password hash (package S-01r, brief D3): root's, group nmb,
+// mode 0640, so nmbd (user nmb in ujail, which has no mount namespace and sees /etc as it is)
+// reads it and cannot change it. /etc is kept by sysupgrade.
+const (
+	routerWebLogin = "/etc/nmb/web-login"
+	routerNMBGID   = 372
+)
+
+// routerLoginOwner is who must own the login file.
+func routerLoginOwner() login.Owner { return login.Owner{UID: routerRootUID, GID: routerNMBGID} }
+
 // routerWeb wires the web server; the embedded UI is loaded only when the port opens (a web
 // that is off costs no heap), and a broken UI leaves the web member at internal.
 // Owner decision A (2026-11-28): the port opens only with [web] enabled = true in nmb.conf and a
-// login; this build has none (Login nil: S-01's router-minimum plugs in at routerd.WebLogin), so
-// the port stays closed and Listen is never called.
-func routerWeb() routerd.WebDeps {
-	return routerd.WebDeps{UI: ui.Load, Login: nil,
+// login that is Ready (the owner set a password with nmbd --web-password); otherwise the port
+// stays closed and Listen is never called. The login's clock is a real clock of its own (the
+// daemon's is made inside the body); its lockouts and expiries use only its monotonic time.
+func routerWeb(clk clock.Clock) routerd.WebDeps {
+	d := routerd.WebDeps{UI: ui.Load,
 		Listen: func() (net.Listener, error) { return net.ListenTCP("tcp", &net.TCPAddr{Port: routerWebPort}) }}
+	if l, err := login.New(login.Config{Clock: clk, Path: routerWebLogin, Owner: routerLoginOwner(), Random: kernrand.Read}); err == nil {
+		d.Login = l
+	}
+	return d
+}
+
+// startWebPassword is --web-password and --web-password-clear of the router build (package
+// S-01r): the same three statements as startStatus, then the client of internal/web/login on
+// standard input. It prints "web-login: set" (or "cleared") or a refusal code, never a byte of
+// the password.
+func startWebPassword(state sandbox.Outcome, clear bool, stdout, stderr io.Writer) int {
+	_, err := sandbox.Require(state)
+	if err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return setWebPassword(clear, stdout, stderr)
+}
+
+// setWebPassword is the client of internal/web/login on standard input, reached behind the
+// filter only (startWebPassword).
+func setWebPassword(clear bool, stdout, stderr io.Writer) int {
+	st, err := os.Stdin.Stat()
+	d := login.ClientDeps{In: os.Stdin, Terminal: err != nil || st.Mode()&os.ModeCharDevice != 0,
+		Path: routerWebLogin, Owner: routerLoginOwner(), Random: kernrand.Read}
+	reason, done := "", "set"
+	if clear {
+		reason, done = login.Clear(d), "cleared"
+	} else {
+		reason = login.Set(d)
+	}
+	if reason != "" {
+		_, _ = fmt.Fprintf(stderr, "web-login: refused: %s\n", reason)
+		return exitFailure
+	}
+	return write(stdout, stderr, "web-login: "+done+"\n")
 }
 
 // routerProbe is the probe's configuration; nil when the target list does not parse (a build

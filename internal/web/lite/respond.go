@@ -4,9 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"net"
 	"strconv"
-	"strings"
 
 	"nmb/internal/web/ui"
 )
@@ -52,12 +50,20 @@ var (
 	errHeaderTooLarge   = apiError{431, "Request Header Fields Too Large", "header_too_large", "error.bad_request"}
 	errBusy             = apiError{503, "Service Unavailable", "busy", "error.busy"}
 	errUnavailable      = apiError{503, "Service Unavailable", "unavailable", "error.unavailable"}
+	// the login's (package S-01r)
+	errLoginRequired = apiError{401, "Unauthorized", "login_required", "error.login_required"}
+	errLoginFailed   = apiError{401, "Unauthorized", "login_failed", "error.login_failed"}
+	errLoginLocked   = apiError{429, "Too Many Requests", "login_locked", "error.login_locked"}
+	errLoginBusy     = apiError{429, "Too Many Requests", "login_busy", "error.busy"}
+	errNoLogin       = apiError{503, "Service Unavailable", "no_login", "error.no_login"}
+	errOrigin        = apiError{403, "Forbidden", "origin_refused", "error.bad_request"}
 )
 
 // ErrorKeys are the translation keys the server can answer with (a test holds them against the
 // catalog).
 func ErrorKeys() []string {
-	return []string{errBadReq.Key, errNotFound.Key, errBusy.Key, errUnavailable.Key}
+	return []string{errBadReq.Key, errNotFound.Key, errBusy.Key, errUnavailable.Key, errLoginRequired.Key, errLoginFailed.Key,
+		errLoginLocked.Key, errNoLogin.Key}
 }
 
 // answer is one response.
@@ -103,8 +109,11 @@ func writeError(w *bufio.Writer, req request, e apiError) {
 	if e.status == errBusy.status {
 		a.extra = "Retry-After: 2\r\n"
 	}
-	if e.status == errMethodNotAllowed.status {
+	switch {
+	case e.status == errMethodNotAllowed.status:
 		a.extra = "Allow: GET, HEAD\r\n"
+	case e == errLoginRequired:
+		a.extra = clearCookie
 	}
 	write(w, req, a)
 }
@@ -116,22 +125,6 @@ func writeJSON(w *bufio.Writer, req request, v any) {
 		return
 	}
 	write(w, req, answer{status: 200, text: "OK", ctype: typeJSON, cache: cacheNever, body: body})
-}
-
-// route answers one request; true: the connection became a stream and is finished. stopWrite
-// ends the caller's write timer (a stream has its own, per write).
-func (s *Server) route(c net.Conn, w *bufio.Writer, req request, stopWrite func() bool) (streamed bool) {
-	switch {
-	case !hostOK(req.host):
-		writeError(w, req, errMisdirected)
-	case strings.HasPrefix(req.path, apiPrefix):
-		return s.api(c, w, req, stopWrite)
-	case strings.HasPrefix(req.path, assetPrefix):
-		s.asset(w, req)
-	default:
-		s.shell(w, req)
-	}
-	return false
 }
 
 // asset serves a hashed file: cached for good, 304 for a matching If-None-Match.
@@ -147,9 +140,15 @@ func (s *Server) asset(w *bufio.Writer, req request) {
 // shell serves the shell document for a page address, in the request's language; an address
 // that is no page gets the same document with 404 (the shell shows its not-found view). No
 // redirect is ever sent, and nothing of the request goes into the answer.
-func (s *Server) shell(w *bufio.Writer, req request) {
+//
+// status 401 (no session: the shell shows its login view) is sent with no-store and no ETag
+// match; 0 is 200, or 404 for an address that is no page (the login page is one).
+func (s *Server) shell(w *bufio.Writer, req request, status int) {
 	base := answer{status: 200, text: "OK", cache: cacheCheck, vary: "Accept-Language, Accept-Encoding"}
-	if !s.cfg.UI.Page(req.path) {
+	switch {
+	case status == errLoginRequired.status:
+		base.status, base.text, base.cache = status, errLoginRequired.text, cacheNever
+	case req.path != loginPath && !s.cfg.UI.Page(req.path):
 		base.status, base.text = errNotFound.status, errNotFound.text
 	}
 	s.file(w, req, s.cfg.UI.Shell(s.cfg.UI.Lang(req.query["lang"], req.acceptLang)), base)
@@ -185,27 +184,6 @@ func writeNoBody(w *bufio.Writer, req request, a answer) {
 		_, _ = w.WriteString("Connection: close\r\n")
 	}
 	_, _ = w.WriteString(securityHeaders + "\r\n")
-}
-
-// api answers the routes below /api/.
-func (s *Server) api(c net.Conn, w *bufio.Writer, req request, stopWrite func() bool) (streamed bool) {
-	switch req.path {
-	case "/api/status":
-		s.status(w, req)
-	case "/api/outages":
-		if s.cfg.Source.Outages == nil {
-			writeError(w, req, errUnavailable)
-			break
-		}
-		writeJSON(w, req, s.cfg.Source.Outages())
-	case "/api/speed/results":
-		s.results(w, req)
-	case "/api/stream":
-		return s.stream(c, w, req, stopWrite)
-	default:
-		writeError(w, req, errNotFound)
-	}
-	return false
 }
 
 // status is every topic's current value in one answer.

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -86,10 +87,17 @@ func webDeps(t *testing.T, listen func() (lite.Listener, error)) WebDeps {
 	return WebDeps{UI: ui.Load, Listen: listen, Login: readyLogin{}}
 }
 
-// readyLogin stands for S-01's login in the tests that need the port open.
+// readyLogin stands for S-01r's login in the tests of serving: ready, and every request has a
+// session (the login itself is tested in web_login_test.go with the real one).
 type readyLogin struct{}
 
-func (readyLogin) Ready() bool { return true }
+func (readyLogin) Ready() bool       { return true }
+func (readyLogin) Check(string) bool { return true }
+func (readyLogin) Login(netip.Addr, []byte) lite.LoginAnswer {
+	return lite.LoginAnswer{Result: lite.LoginFailed}
+}
+func (readyLogin) Logout(string)         {}
+func (readyLogin) Stats() lite.AuthStats { return lite.AuthStats{} }
 
 // webOn makes the bed's settings ask for the web port (the speed bed's file, or a read of its own).
 func webOn(b *bed) {

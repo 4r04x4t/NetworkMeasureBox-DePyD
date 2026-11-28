@@ -29,7 +29,7 @@ func TestFullProfileRefusesDaemon(t *testing.T) {
 	for _, state := range allStates() {
 		var out, errOut bytes.Buffer
 		daemon := func(stdout, stderr io.Writer) int { return startDaemon(state, stdout, stderr) }
-		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon, noStatus, noResults, noSpeed)
+		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon, noStatus, noResults, noSpeed, noWebPassword)
 		if code != exitUsage || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "nmbd: --daemon is not available in this build\n") {
 			t.Errorf("state %s: exit %d, stdout %q, stderr %q", state.State(), code, out.String(), errOut.String())
 		}

@@ -1,5 +1,7 @@
 // NetworkMeasureBox Web UI shell (roadmap 4.4A; router subset of package RT-WEB-1).
-// It owns: the texts, the page addresses (History API), the one live stream and the header.
+// It owns: the texts, the page addresses (History API), the one live stream, the header and the
+// login view (package S-01r: every address but /login and the files needs a session; an answer
+// 401 shows the login, and the session lives in an HttpOnly cookie the script never sees).
 // A page is a module that exports {id, topics, mount(ctx), update(topic, value), unmount()}; it
 // is loaded when its address is opened and gets everything it may use through ctx.
 // Rules kept here and checked by tools/webbuild: no HTML-making call, no text outside the text
@@ -145,6 +147,7 @@ const fmt = {
 // api(path): one JSON answer of the box; a refusal is thrown with the error's text key.
 async function api(path) {
   const r = await fetch(path, { headers: { Accept: 'application/json' } });
+  if (r.status === 401) loginView();
   let body = null;
   try {
     body = await r.json();
@@ -199,6 +202,8 @@ function openStream() {
   stream.onerror = () => {
     header(null);
     notice('shell.stream_lost');
+    // a stream refused or ended for want of a session: the login, not a retry
+    session().then((ok) => (ok ? undefined : loginView()), () => undefined);
   };
 }
 
@@ -284,6 +289,103 @@ async function open(pathname) {
   return undefined;
 }
 
+// ---- login (package S-01r) ---------------------------------------------------------------
+
+// session(): whether the browser holds a live session (the cookie itself is not readable).
+async function session() {
+  const r = await fetch('/api/session', { headers: { Accept: 'application/json' } });
+  return r.ok;
+}
+
+// loginView: the login form in place of the page. The password goes in a POST body only (never
+// in an address), and the field is emptied after every try.
+function loginView() {
+  ++opening;
+  if (current && current.mod) current.mod.unmount();
+  current = null;
+  closeStream();
+  show(doc.getElementById('logout'), false);
+  markMenu('');
+  title('login.title');
+  const main = doc.getElementById('main');
+  main.replaceChildren();
+  const form = el('form', 'login');
+  const label = el('label', '', t('login.password'));
+  const input = el('input');
+  input.type = 'password';
+  input.name = 'password';
+  input.autocomplete = 'current-password';
+  input.required = true;
+  input.minLength = 10;
+  input.maxLength = 128;
+  add(label, input);
+  const button = el('button', '', t('login.submit'));
+  button.type = 'submit';
+  const msg = el('p', 'notice');
+  msg.setAttribute('role', 'alert');
+  msg.hidden = true;
+  add(form, el('h1', '', t('login.title')), label, button, msg, el('p', 'hint', t('login.hint_plain_http')));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitLogin(input, button, msg);
+  });
+  add(main, form);
+  input.focus();
+}
+
+async function submitLogin(input, button, msg) {
+  button.disabled = true;
+  let key = 'error.unreachable';
+  try {
+    const r = await fetch('/api/login', { method: 'POST', body: new URLSearchParams({ password: input.value }) });
+    input.value = '';
+    if (r.ok) {
+      show(doc.getElementById('logout'), true);
+      const url = new URL(location.href);
+      if (url.pathname === '/login') url.pathname = '/';
+      go(url, url.pathname !== location.pathname);
+      return;
+    }
+    const body = await r.json();
+    if (body && typeof body.key === 'string') key = body.key;
+  } catch (e) {
+    input.value = '';
+  }
+  button.disabled = false;
+  show(msg, true);
+  bind(msg, t(key));
+}
+
+async function logout() {
+  try {
+    await fetch('/api/logout', { method: 'POST' });
+  } catch (e) {
+    // the view changes anyway; the session ends at its expiry at the latest
+  }
+  loginView();
+}
+
+// enter(url): the login or the page, as the session says.
+async function enter(url) {
+  let ok = false;
+  try {
+    ok = await session();
+  } catch (e) {
+    notice('error.unreachable');
+    return;
+  }
+  if (!ok) {
+    loginView();
+    return;
+  }
+  show(doc.getElementById('logout'), true);
+  if (url.pathname === '/login') {
+    url.pathname = '/';
+    history.replaceState(null, '', url.pathname + withLang(url.search));
+  }
+  open(url.pathname);
+}
+
 function go(url, push) {
   if (push) history.pushState(null, '', url.pathname + withLang(url.search));
   open(url.pathname).then(() => doc.getElementById('main').focus());
@@ -304,7 +406,8 @@ function start() {
   window.addEventListener('popstate', () => go(new URL(location.href), false));
   doc.addEventListener('visibilitychange', () => (doc.hidden ? closeStream() : openStream()));
   window.addEventListener('pagehide', closeStream);
-  loadTexts(man.texts).then(() => open(location.pathname), () => notice(''));
+  doc.getElementById('logout').addEventListener('click', logout);
+  loadTexts(man.texts).then(() => enter(new URL(location.href)), () => notice(''));
 }
 
 start();

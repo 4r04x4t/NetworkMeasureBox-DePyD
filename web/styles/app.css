@@ -48,3 +48,12 @@ footer { margin-top: 2rem; padding-top: .75rem; border-top: 1px solid var(--nmb-
 .langs a[aria-current] { color: var(--nmb-fg); }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* the login view and the logout button (package S-01r) */
+button { font: inherit; color: var(--nmb-fg); background: var(--nmb-bg); border: 1px solid var(--nmb-accent); border-radius: .5rem; padding: .375rem 1rem; cursor: pointer; }
+button:disabled { color: var(--nmb-muted); border-color: var(--nmb-border); cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--nmb-accent); outline-offset: 2px; }
+.logout { padding: .125rem .75rem; }
+.login { display: flex; flex-direction: column; gap: .75rem; max-width: 22rem; margin: 2rem 0; }
+.login label { display: flex; flex-direction: column; gap: .25rem; color: var(--nmb-muted); }
+.login input { font: inherit; color: var(--nmb-fg); background: var(--nmb-bg); border: 1px solid var(--nmb-border); border-radius: .5rem; padding: .375rem .5rem; }
+.login .hint { color: var(--nmb-muted); font-size: .875rem; margin: 0; }

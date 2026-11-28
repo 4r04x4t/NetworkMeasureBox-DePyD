@@ -33,6 +33,8 @@
 # over speedconf's types; it brings no package of the standard library that was not linked.
 # RT-WEB-1: the read-only web server (routerd/web.go): nmb/internal/web/lite (a plain listener, no
 # net/http) and nmb/internal/web/ui with embed (the Web UI's files, compressed at build time).
+# S-01r: the web page's login: nmb/internal/web/login and its own SHA-256/HMAC/PBKDF2 in
+# nmb/internal/web/login/pbkdf2 (no std crypto package: crypto/sha256 links the 32 MiB drbg).
 bufio
 bytes
 context
@@ -96,6 +98,8 @@ nmb/internal/statefile/kernrand
 nmb/internal/statefile/strictjson
 nmb/internal/status
 nmb/internal/web/lite
+nmb/internal/web/login
+nmb/internal/web/login/pbkdf2
 nmb/internal/web/ui
 nmb/platform
 os/signal

@@ -106,6 +106,12 @@ func TestStartDaemonIsRequireThenRun(t *testing.T) {
 	if got := bodyText(t, routerSource, "startResults"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("func startResults is\n  %s\nwant exactly\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
 	}
+	// S-01r: startWebPassword is the same Require and refusal, then the login's client.
+	want[0], want[2] = "_, err := sandbox.Require(state)", "return setWebPassword(clear, stdout, stderr)"
+	if got := bodyText(t, routerSource, "startWebPassword"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("func startWebPassword is\n  %s\nwant exactly\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+	}
+	want[0] = "proof, err := sandbox.Require(state)"
 	// M-04a: startSpeedTest is the same three statements with routerd.SpeedTest.
 	want[2] = "return routerd.SpeedTest(proof, routerd.SpeedDepsCLI{Folder: routerFolder(), Out: stdout, Stderr: stderr, Cancel: cancel})"
 	if got := bodyText(t, routerSource, "startSpeedTest"); !reflect.DeepEqual(got, want) {
@@ -131,7 +137,7 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		}
 	}
 	want := map[string]int{
-		routerSource + " Run": 1, routerSource + " Status": 1, routerSource + " RefuseStart": 4, routerSource + " Signals": 1,
+		routerSource + " Run": 1, routerSource + " Status": 1, routerSource + " RefuseStart": 5, routerSource + " Signals": 1,
 		routerSource + " Deps": 2, routerSource + " StatusDeps": 2, routerSource + " Folder": 2, routerSource + " PeerTable": 2,
 		routerSource + " NewBootSource": 2, routerSource + " ClockSynced": 1, routerSource + " ReadMemory": 1,
 		routerSource + " Component": 1, routerSource + " RootComponent": 1,
@@ -197,16 +203,17 @@ var reviewedFiles = map[string]struct {
 	constraint string
 	imports    []string
 }{
-	"main.go":         {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/sandbox", "os", "runtime", "runtime/debug"}},
+	"main.go":         {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/sandbox", "os", "runtime", "runtime/debug", "strings"}},
 	"profile_full.go": {"!router", []string{"errors", "io", "nmb/internal/sandbox"}},
 	// M-01: net/netip (the router's targets), the probe's echo, engine and sock (its socket) and
 	// statefile's kernrand (its nonce: never crypto/rand); SPD-1: speedconf, netx and speedstore;
 	// M-04a: the iPerf3 engine and the runner (kernrand is the engine's random source too);
-	// RT-WEB-1: net for the one net.ListenTCP of the web port (routerWeb) and the embedded UI
+	// RT-WEB-1: net for the one net.ListenTCP of the web port (routerWeb) and the embedded UI;
+	// S-01r: the web page's login (routerWeb, setWebPassword)
 	"profile_router.go": {"router", []string{"fmt", "io", "net", "net/netip", "nmb/internal/clock", "nmb/internal/config/speedconf",
 		"nmb/internal/netx", "nmb/internal/probe/echo", "nmb/internal/probe/engine", "nmb/internal/probe/sock",
 		"nmb/internal/routerd", "nmb/internal/sandbox", "nmb/internal/speed/iperf3", "nmb/internal/speed/runner",
-		"nmb/internal/speedstore", "nmb/internal/statefile", "nmb/internal/statefile/kernrand", "nmb/internal/web/ui", "os", "runtime/debug",
+		"nmb/internal/speedstore", "nmb/internal/statefile", "nmb/internal/statefile/kernrand", "nmb/internal/web/login", "nmb/internal/web/ui", "os", "runtime/debug",
 		"strconv", "strings", "time"}},
 }
 
@@ -345,7 +352,7 @@ func TestEveryFlagIsListed(t *testing.T) {
 	}
 	sort.Strings(flags)
 	sort.Strings(other)
-	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go json", "main.go outages", "main.go results", "main.go speedtest", "main.go speedtest-cancel", "main.go status", "main.go version"}
+	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go json", "main.go outages", "main.go results", "main.go speedtest", "main.go speedtest-cancel", "main.go status", "main.go version", "main.go web-password", "main.go web-password-clear"}
 	wantOther := []string{"main.go flag.ContinueOnError", "main.go flag.NewFlagSet"}
 	if !reflect.DeepEqual(flags, wantFlags) || !reflect.DeepEqual(other, wantOther) {
 		t.Fatalf("flags defined in cmd/nmbd: %v, uses of package flag: %v; reviewed: %v and %v", flags, other, wantFlags, wantOther)

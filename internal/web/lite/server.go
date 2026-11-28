@@ -4,6 +4,8 @@
 // without net/http (the router build links none: tools/router/deps.sh), and does only what its
 // pages need: GET and HEAD, the shell for every page address, hashed assets with ETag and 304,
 // three JSON answers under /api/ and one Server-Sent Events stream that sends changes only.
+// Every address but the login page, the login and the hashed files needs a session of the
+// login (package S-01r, routes.go); the only POSTs are login and logout.
 //
 // It changes nothing: no request reaches a setting, a file name or a command. It never blocks
 // the daemon: every connection has its own goroutine, bounded in number, reading and writing
@@ -111,6 +113,9 @@ type Config struct {
 	Source Source
 	// PeerOK decides whether a connection is taken; nil: PrivatePeer.
 	PeerOK func(net.Addr) bool
+	// Auth is the login every request but the open ones is checked against (package S-01r);
+	// it is required: a server without one is not made.
+	Auth Auth
 	// Notice counts an event of the kinds above; nil: not counted.
 	Notice               func(kind string)
 	MaxConns, MaxStreams int
@@ -125,6 +130,7 @@ type Listener = net.Listener
 // Server is one web server.
 type Server struct {
 	cfg     Config
+	routes  []routeEntry
 	mu      sync.Mutex
 	conns   map[net.Conn]struct{}
 	streams int
@@ -137,8 +143,8 @@ type Server struct {
 
 // New checks the configuration.
 func New(cfg Config) (*Server, error) {
-	if cfg.Clock == nil || cfg.UI == nil || cfg.Source.Record == nil {
-		return nil, errors.New("lite: clock, UI and record source are required")
+	if cfg.Clock == nil || cfg.UI == nil || cfg.Source.Record == nil || cfg.Auth == nil {
+		return nil, errors.New("lite: clock, UI, record source and login are required")
 	}
 	if cfg.PeerOK == nil {
 		cfg.PeerOK = PrivatePeer
@@ -150,7 +156,7 @@ func New(cfg Config) (*Server, error) {
 		cfg.MaxStreams = DefaultMaxStreams
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Server{cfg: cfg, conns: map[net.Conn]struct{}{}, ctx: ctx, cancel: cancel}, nil
+	return &Server{cfg: cfg, routes: routes(), conns: map[net.Conn]struct{}{}, ctx: ctx, cancel: cancel}, nil
 }
 
 // PrivatePeer takes a peer whose address is private (RFC 1918, RFC 4193 fc00::/7), link-local

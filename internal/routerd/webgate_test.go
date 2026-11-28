@@ -39,8 +39,8 @@ func TestWebOffByDefault(t *testing.T) {
 	}
 }
 
-// notReady is a login that exists but is not set up (no owner account yet).
-type notReady struct{}
+// notReady is a login that exists but is not set up (no password set yet).
+type notReady struct{ readyLogin }
 
 func (notReady) Ready() bool { return false }
 

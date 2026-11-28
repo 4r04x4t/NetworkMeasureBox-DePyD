@@ -5,8 +5,9 @@
 // daemon of package RT-1043b1 and --status [--json] asks it for its status record (package
 // RT-1043b2); --results prints the daemon's speed test rows (package SPD-1) and --outages its
 // outage rows (package M-02a); --speedtest asks it
-// for a speed test and --speedtest-cancel stops one (package M-04a); all of them are of the
-// router build only, the full build refuses them.
+// for a speed test and --speedtest-cancel stops one (package M-04a); --web-password sets the
+// password of the read-only web page from standard input and --web-password-clear removes it
+// (package S-01r); all of them are of the router build only, the full build refuses them.
 package main
 
 import (
@@ -17,6 +18,7 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
+	"strings"
 
 	"nmb/internal/buildinfo"
 	"nmb/internal/sandbox"
@@ -31,7 +33,8 @@ const (
 
 // usage is the --help text. docs/cli/nmbd.md carries the same text; a test keeps them equal.
 const usage = `Usage: nmbd --help | --version | --daemon | --status [--json] | --results
-            | --outages | --speedtest | --speedtest-cancel
+            | --outages | --speedtest | --speedtest-cancel | --web-password
+            | --web-password-clear
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
 nothing and need no root.
@@ -47,7 +50,8 @@ Options:
                it is mounted; it refuses to start without its seccomp
                filter. It records an outage when every target is lost for
                15 seconds. Its read-only web page (TCP port 8080) is off
-               until a login exists. It takes no other option.
+               until a password is set with --web-password and [web]
+               enabled = true is in nmb.conf. It takes no other option.
   --status     router build only, as root: ask the running daemon for its
                status record and print it, one "key: value" line each. It
                writes nothing else and refuses to run without the seccomp
@@ -71,18 +75,32 @@ Options:
                router build only, as root: ask the running daemon to stop
                its running and waiting speed tests and print its answer as
                one JSON line. It takes no other option.
+  --web-password
+               router build only, as root: read the password of the web
+               page from standard input (one line, 10 to 128 bytes; never
+               an argument, never a terminal: pipe it, for example
+               read -rs P && printf '%s\n' "$P" | nmbd --web-password),
+               store it as a slow hash in /etc/nmb/web-login (root:nmb,
+               0640) and print "web-login: set". Every open session of
+               the page ends. It takes no other option.
+  --web-password-clear
+               router build only, as root: remove /etc/nmb/web-login; the
+               page's sessions end and its port stays closed from the next
+               start. It takes no other option.
 
-Exit status: 0 for --help, --version, a daemon stopped by SIGTERM, SIGINT
-or SIGQUIT, --status when the daemon answered with a fresh record in the
-state ok, --results and --outages when every row was printed (also none),
---speedtest when every row of the test is ok, and --speedtest-cancel when
-the daemon answered; 2 for any other use; 1 when the output cannot be
-written, the build information is missing, the daemon cannot start (no
-seccomp filter, run folder refused, another instance running), --status
-found no daemon, a record that is not fresh, or a state other than ok,
---results or --outages could not ask the daemon or got a bad answer, or
---speedtest was refused, could not ask the daemon or had a row that is
-not ok; 70 after a panic.
+Exit status: 0 for --help, --version, a daemon stopped by SIGTERM,
+SIGINT or SIGQUIT, --status when the daemon answered with a fresh record
+in the state ok, --results and --outages when every row was printed
+(also none), --speedtest when every row of the test is ok,
+--speedtest-cancel when the daemon answered, and --web-password and
+--web-password-clear when the file was written or removed; 2 for any
+other use; 1 when the output cannot be written, the build information is
+missing, the daemon cannot start (no seccomp filter, run folder refused,
+another instance running), --status found no daemon, a record that is
+not fresh, or a state other than ok, --results or --outages could not
+ask the daemon or got a bad answer, or --speedtest was refused, could
+not ask the daemon or had a row that is not ok, or --web-password was
+refused (its reason code on stderr); 70 after a panic.
 `
 
 func main() {
@@ -110,6 +128,9 @@ type system struct {
 	// speed is --speedtest (cancel false) and --speedtest-cancel of the build's profile
 	// (package M-04a); the same.
 	speed func(state sandbox.Outcome, cancel bool, stdout, stderr io.Writer) int
+	// webPassword is --web-password (clear false) and --web-password-clear of the build's
+	// profile (package S-01r); the same.
+	webPassword func(state sandbox.Outcome, clear bool, stdout, stderr io.Writer) int
 }
 
 // machine is the real system.
@@ -126,6 +147,8 @@ func machine() system {
 		status:   startStatus,
 		results:  startResults,
 		speed:    startSpeedTest,
+		// the web page's password (package S-01r)
+		webPassword: startWebPassword,
 	}
 }
 
@@ -140,7 +163,7 @@ func machine() system {
 func entry(sys system, args []string, stdout, stderr io.Writer) int {
 	state := sys.install(sandboxMode)
 	applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)
-	return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) })
+	return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) })
 }
 
 // daemonFunc runs the daemon mode of the build's profile and returns the exit code.
@@ -155,9 +178,12 @@ type resultsFunc func(outages bool, stdout, stderr io.Writer) int
 // speedFunc runs --speedtest (cancel false) or --speedtest-cancel of the build's profile.
 type speedFunc func(cancel bool, stdout, stderr io.Writer) int
 
+// webPasswordFunc runs --web-password (clear false) or --web-password-clear of the profile.
+type webPasswordFunc func(clear bool, stdout, stderr io.Writer) int
+
 // modes are the options of one invocation.
 type modes struct {
-	help, version, daemon, status, json, results, outages, speed, cancel bool
+	help, version, daemon, status, json, results, outages, speed, cancel, web, webClear bool
 }
 
 // misuse says what is wrong with the combination of options, or nil: --daemon stands alone,
@@ -168,7 +194,8 @@ func (m modes) misuse() error {
 	for _, alone := range []struct {
 		on   bool
 		name string
-	}{{m.results, "--results"}, {m.outages, "--outages"}, {m.speed, "--speedtest"}, {m.cancel, "--speedtest-cancel"}, {m.daemon, "--daemon"}} {
+	}{{m.results, "--results"}, {m.outages, "--outages"}, {m.speed, "--speedtest"}, {m.cancel, "--speedtest-cancel"}, {m.daemon, "--daemon"},
+		{m.web, "--web-password"}, {m.webClear, "--web-password-clear"}} {
 		if alone.on && n > 1 {
 			return errors.New(alone.name + " takes no other option")
 		}
@@ -188,7 +215,7 @@ func (m modes) misuse() error {
 // print and exit.
 func (m modes) count() int {
 	n := 0
-	for _, on := range []bool{m.help || m.version, m.daemon, m.status, m.json, m.results, m.outages, m.speed, m.cancel} {
+	for _, on := range []bool{m.help || m.version, m.daemon, m.status, m.json, m.results, m.outages, m.speed, m.cancel, m.web, m.webClear} {
 		if on {
 			n++
 		}
@@ -197,7 +224,12 @@ func (m modes) count() int {
 }
 
 // run handles one invocation and returns the exit code. It only writes to stdout and stderr.
-func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc, results resultsFunc, speed speedFunc) int {
+//
+//nmb:allow-long one flag per option, as the usage lists them
+func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc, results resultsFunc, speed speedFunc, webPassword webPasswordFunc) int {
+	if secretArgs(args) {
+		return usageError(stderr, errors.New("--web-password takes no value and no other argument: the password is read from standard input only"))
+	}
 	fs := flag.NewFlagSet("nmbd", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	help := fs.Bool("help", false, "print the usage and exit")
@@ -210,6 +242,8 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 	asOutages := fs.Bool("outages", false, "print the router daemon's outage rows")
 	asSpeed := fs.Bool("speedtest", false, "ask the router daemon for a speed test")
 	asCancel := fs.Bool("speedtest-cancel", false, "stop the router daemon's speed tests")
+	asWeb := fs.Bool("web-password", false, "set the web page's password from standard input")
+	asWebClear := fs.Bool("web-password-clear", false, "remove the web page's password")
 	if err := fs.Parse(args); err != nil {
 		return usageError(stderr, err)
 	}
@@ -217,7 +251,7 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 		return usageError(stderr, fmt.Errorf("unexpected argument %q", fs.Arg(0)))
 	}
 	m := modes{help: *help || *short, version: *version, daemon: *asDaemon, status: *asStatus, json: *asJSON, results: *asResults,
-		outages: *asOutages, speed: *asSpeed, cancel: *asCancel}
+		outages: *asOutages, speed: *asSpeed, cancel: *asCancel, web: *asWeb, webClear: *asWebClear}
 	if err := m.misuse(); err != nil {
 		return usageError(stderr, err)
 	}
@@ -230,10 +264,29 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 		return results(m.outages, stdout, stderr)
 	case m.speed || m.cancel:
 		return speed(m.cancel, stdout, stderr)
+	case m.web || m.webClear:
+		return webPassword(m.webClear, stdout, stderr)
 	case m.help:
 		return write(stdout, stderr, usage)
 	}
 	return printVersion(stdout, stderr, read)
+}
+
+// secretArgs: --web-password is given with a value ("--web-password=...") or beside any other
+// argument. Then nothing of the arguments may be echoed (it could be the password typed on the
+// command line by mistake): the usage error names none of them (brief S-01r R1).
+func secretArgs(args []string) bool {
+	web := false
+	for _, a := range args {
+		name := strings.TrimLeft(a, "-")
+		if strings.HasPrefix(name, "web-password") {
+			if strings.Contains(name, "=") {
+				return true
+			}
+			web = true
+		}
+	}
+	return web && len(args) > 1
 }
 
 func usageError(stderr io.Writer, err error) int {

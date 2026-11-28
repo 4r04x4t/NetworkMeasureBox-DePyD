@@ -48,3 +48,13 @@ func startSpeedTest(_ sandbox.Outcome, cancel bool, _, stderr io.Writer) int {
 	}
 	return usageError(stderr, errors.New(name+" is not available in this build"))
 }
+
+// startWebPassword: no router daemon and no web page of it (package S-01r). A usage error, as
+// --daemon.
+func startWebPassword(_ sandbox.Outcome, clear bool, _, stderr io.Writer) int {
+	name := "--web-password"
+	if clear {
+		name = "--web-password-clear"
+	}
+	return usageError(stderr, errors.New(name+" is not available in this build"))
+}

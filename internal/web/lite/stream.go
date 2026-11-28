@@ -47,7 +47,7 @@ func (s *Server) stream(c net.Conn, w *bufio.Writer, req request, stopWrite func
 	defer s.streamSlot(-1)
 	records, stop := s.cfg.Source.Watch()
 	defer stop()
-	st := &streamState{s: s, c: c, w: w, topics: topics, sent: map[string][]byte{}}
+	st := &streamState{s: s, c: c, w: w, topics: topics, sent: map[string][]byte{}, token: req.token}
 	stopWrite()
 	if !st.flush(func() { _, _ = w.WriteString(streamHead) }) {
 		return true
@@ -101,6 +101,7 @@ type streamState struct {
 	c       net.Conn
 	w       *bufio.Writer
 	topics  []string
+	token   string // the session the stream was opened with: checked before every event
 	sent    map[string][]byte
 	memAt   clock.Mono
 	memSent bool
@@ -117,15 +118,16 @@ func (st *streamState) loop(records <-chan []byte, gone <-chan struct{}) {
 	}
 }
 
-// step waits for the next thing to do and does it; false: the stream is over.
+// step waits for the next thing to do and does it; false: the stream is over. A session that
+// expired or was logged out ends the stream before anything more is sent (package S-01r).
 func (st *streamState) step(records <-chan []byte, gone <-chan struct{}, beat <-chan time.Time) bool {
 	select {
 	case <-gone:
 		return false
 	case raw, ok := <-records:
-		return ok && st.record(raw)
+		return ok && st.s.cfg.Auth.Check(st.token) && st.record(raw)
 	case <-beat:
-		return st.flush(func() { _, _ = st.w.WriteString(":\n\n") })
+		return st.s.cfg.Auth.Check(st.token) && st.flush(func() { _, _ = st.w.WriteString(":\n\n") })
 	}
 }
 
