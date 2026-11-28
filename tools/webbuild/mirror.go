@@ -36,10 +36,21 @@ func mirror(web, dir string, check bool, stderr io.Writer) int {
 			}
 			continue
 		}
-		if err := os.WriteFile(dst, want, 0o644); err != nil { // #nosec G306 -- a source file of the module
+		if err := writeInside(dir, mirrorName(rel), want); err != nil {
 			_, _ = fmt.Fprintf(stderr, "webbuild: %v\n", err)
 			return 2
 		}
 	}
 	return 0
+}
+
+// writeInside writes the file name in the folder dir through an os.Root on it, so the write
+// cannot leave dir (no "..", no symbolic link out of it).
+func writeInside(dir, name string, data []byte) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	return root.WriteFile(name, data, 0o644) // #nosec G306 -- a source file of the module
 }

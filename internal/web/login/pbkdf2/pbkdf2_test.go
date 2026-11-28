@@ -144,13 +144,7 @@ func TestCompareIsConstantShape(t *testing.T) {
 				return true
 			}
 			found = true
-			ast.Inspect(loop.Body, func(m ast.Node) bool {
-				switch m.(type) {
-				case *ast.ReturnStmt, *ast.BranchStmt, *ast.IfStmt, *ast.SwitchStmt:
-					t.Errorf("Equal's loop has a %T at %s", m, fset.Position(m.Pos()))
-				}
-				return true
-			})
+			ast.Inspect(loop.Body, branchFree(t, fset))
 			return false
 		})
 	}
@@ -163,5 +157,17 @@ func TestCompareIsConstantShape(t *testing.T) {
 		if Equal(a, b) {
 			t.Fatalf("difference at %d not seen", i)
 		}
+	}
+}
+
+// branchFree is the inspector of Equal's loop body: an error for each return, branch, if or
+// switch in it.
+func branchFree(t *testing.T, fset *token.FileSet) func(ast.Node) bool {
+	return func(m ast.Node) bool {
+		switch m.(type) {
+		case *ast.ReturnStmt, *ast.BranchStmt, *ast.IfStmt, *ast.SwitchStmt:
+			t.Errorf("Equal's loop has a %T at %s", m, fset.Position(m.Pos()))
+		}
+		return true
 	}
 }

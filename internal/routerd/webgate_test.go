@@ -82,17 +82,9 @@ func TestWebEnabledWithoutLoginStaysClosed(t *testing.T) {
 // the newest page from its copy or 503 busy, and never waits for the store.
 func TestResultsGateBoundsStoreReads(t *testing.T) {
 	clk := fake.New(time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC), nil)
-	var reads, inFlight, most atomic.Int64
+	var reads, most atomic.Int64
 	release := make(chan struct{})
-	g := &resultsGate{clk: clk, read: func(before int64, limit int) (lite.ResultPage, error) {
-		reads.Add(1)
-		n := inFlight.Add(1)
-		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
-		}
-		<-release // a slow stick: the read holds the store
-		inFlight.Add(-1)
-		return lite.ResultPage{Rows: []lite.ResultRow{{ID: before + int64(limit)}}}, nil
-	}}
+	g := &resultsGate{clk: clk, read: slowRead(&reads, &most, release)}
 	first := make(chan error, 1)
 	go func() { _, err := g.Page(0, 20); first <- err }()
 	for reads.Load() == 0 {
@@ -105,11 +97,7 @@ func TestResultsGateBoundsStoreReads(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for range 500 {
-				if _, err := g.Page(int64(i%2)*51, 20); errors.Is(err, lite.ErrBusy) {
-					busy.Add(1)
-				}
-			}
+			hammerGate(g, int64(i%2)*51, 500, &busy)
 		}()
 	}
 	wg.Wait()
@@ -126,15 +114,7 @@ func TestResultsGateBoundsStoreReads(t *testing.T) {
 		t.Fatalf("the first older page: %+v %v, %d reads", p, err, reads.Load())
 	}
 	for range 1000 {
-		if p, err := g.Page(0, 20); err != nil || len(p.Rows) != 1 || p.Rows[0].ID != 20 {
-			t.Fatalf("newest page from its copy: %+v %v", p, err)
-		}
-		if _, err := g.Page(51, 50); !errors.Is(err, lite.ErrBusy) {
-			t.Fatalf("an older page within the second: %v", err)
-		}
-		if _, err := g.Page(0, 50); !errors.Is(err, lite.ErrBusy) {
-			t.Fatalf("the newest page of another size within the second: %v", err)
-		}
+		checkWithinSecond(t, g)
 	}
 	if reads.Load() != 2 || most.Load() != 1 {
 		t.Fatalf("%d reads, at most %d at once", reads.Load(), most.Load())
@@ -150,6 +130,45 @@ func TestResultsGateBoundsStoreReads(t *testing.T) {
 	}
 	if p, err := g.Page(0, 20); err != nil || p.Rows[0].ID != 20 {
 		t.Fatalf("the copy after a failed read: %+v %v", p, err)
+	}
+}
+
+// slowRead is a store read that holds the store until release is closed, counting the reads and
+// the most at once.
+func slowRead(reads, most *atomic.Int64, release <-chan struct{}) func(int64, int) (lite.ResultPage, error) {
+	var inFlight atomic.Int64
+	return func(before int64, limit int) (lite.ResultPage, error) {
+		reads.Add(1)
+		n := inFlight.Add(1)
+		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+		}
+		<-release // a slow stick: the read holds the store
+		inFlight.Add(-1)
+		return lite.ResultPage{Rows: []lite.ResultRow{{ID: before + int64(limit)}}}, nil
+	}
+}
+
+// hammerGate asks the gate for the page before n times and counts the busy answers.
+func hammerGate(g *resultsGate, before int64, n int, busy *atomic.Int64) {
+	for range n {
+		if _, err := g.Page(before, 20); errors.Is(err, lite.ErrBusy) {
+			busy.Add(1)
+		}
+	}
+}
+
+// checkWithinSecond: within the second after the reads, the newest page comes from its copy and
+// any other page is busy.
+func checkWithinSecond(t *testing.T, g *resultsGate) {
+	t.Helper()
+	if p, err := g.Page(0, 20); err != nil || len(p.Rows) != 1 || p.Rows[0].ID != 20 {
+		t.Fatalf("newest page from its copy: %+v %v", p, err)
+	}
+	if _, err := g.Page(51, 50); !errors.Is(err, lite.ErrBusy) {
+		t.Fatalf("an older page within the second: %v", err)
+	}
+	if _, err := g.Page(0, 50); !errors.Is(err, lite.ErrBusy) {
+		t.Fatalf("the newest page of another size within the second: %v", err)
 	}
 }
 
@@ -176,18 +195,7 @@ func TestHammeringResultsCannotHoldTheLoop(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				for n := range each {
-					target, ok := "/api/speed/results", &newestOK
-					if (n+i)%2 == 1 {
-						target, ok = "/api/speed/results?before=40", &olderOK
-					}
-					switch status, _ := webGetStatus(t, l, target); status {
-					case 200:
-						ok.Add(1)
-					case 503:
-						busy.Add(1)
-					}
-				}
+				resultsClient(t, l, i, each, &newestOK, &olderOK, &busy)
 			}()
 		}
 		wg.Wait()
@@ -205,6 +213,23 @@ func TestHammeringResultsCannotHoldTheLoop(t *testing.T) {
 	}
 	if busyAll.Load() == 0 {
 		t.Error("no request was turned away: the gate is not between the server and the store")
+	}
+}
+
+// resultsClient is client i of a burst: each requests, the newest page and an older one in turn,
+// counting the answers of each and the busy ones.
+func resultsClient(t *testing.T, l *webListener, i, each int, newestOK, olderOK, busy *atomic.Int64) {
+	for n := range each {
+		target, ok := "/api/speed/results", newestOK
+		if (n+i)%2 == 1 {
+			target, ok = "/api/speed/results?before=40", olderOK
+		}
+		switch status, _ := webGetStatus(t, l, target); status {
+		case 200:
+			ok.Add(1)
+		case 503:
+			busy.Add(1)
+		}
 	}
 }
 

@@ -276,31 +276,11 @@ var placeholder = regexp.MustCompile(`\{\{([a-z]+)(?: ([A-Za-z0-9_.]+))?\}\}`)
 // shellDoc renders the shell document of one language.
 func shellDoc(s Source, l Language, fixed, modules, bundles map[string]File) ([]byte, error) {
 	texts := s.Texts[l.ID]
-	man := struct {
-		Langs []string    `json:"langs"`
-		Texts string      `json:"texts"`
-		Pages []pageEntry `json:"pages"`
-	}{Texts: bundles[shellModule].URL}
-	for _, x := range s.Tables.Languages {
-		man.Langs = append(man.Langs, x.ID)
-	}
-	var menu, langs strings.Builder
-	for _, p := range s.Tables.Pages {
-		man.Pages = append(man.Pages, pageEntry{ID: p.ID, Path: p.Path, Title: p.TitleKey, Topics: p.Topics, Params: p.Params,
-			Module: modules[p.ID].URL, Texts: bundles[p.ID].URL})
-		fmt.Fprintf(&menu, `<a href="%s">%s</a>`, html.EscapeString(p.Path), html.EscapeString(texts[p.LabelKey]))
-	}
-	for _, x := range s.Tables.Languages {
-		cur := ""
-		if x.ID == l.ID {
-			cur = ` aria-current="true"`
-		}
-		fmt.Fprintf(&langs, `<a href="?lang=%s" hreflang="%s" lang="%s"%s>%s</a>`, x.ID, x.Tag, x.Tag, cur, html.EscapeString(x.Name))
-	}
-	manJSON, err := json.Marshal(man)
+	manJSON, err := shellManifest(s, modules, bundles)
 	if err != nil {
 		return nil, err
 	}
+	menu, langs := shellMenus(s, l, texts)
 	var bad []string
 	doc := placeholder.ReplaceAllStringFunc(s.Shell, func(m string) string {
 		parts := placeholder.FindStringSubmatch(m)
@@ -312,9 +292,9 @@ func shellDoc(s Source, l Language, fixed, modules, bundles map[string]File) ([]
 			// writes <, > and & as \u escapes, so only the quote itself is escaped
 			return strings.ReplaceAll(string(manJSON), "'", "&#39;")
 		case verb == "menu":
-			return menu.String()
+			return menu
 		case verb == "langs":
-			return langs.String()
+			return langs
 		case verb == "asset" && fixed[arg].URL != "":
 			return fixed[arg].URL
 		case verb == "t" && texts[arg] != "":
@@ -327,6 +307,39 @@ func shellDoc(s Source, l Language, fixed, modules, bundles map[string]File) ([]
 		return nil, fmt.Errorf("shell/index.html (%s): placeholders without a value: %s", l.ID, strings.Join(bad, " "))
 	}
 	return []byte(doc), nil
+}
+
+// shellManifest is the shell's manifest: the languages, the shell's texts and every page.
+func shellManifest(s Source, modules, bundles map[string]File) ([]byte, error) {
+	man := struct {
+		Langs []string    `json:"langs"`
+		Texts string      `json:"texts"`
+		Pages []pageEntry `json:"pages"`
+	}{Texts: bundles[shellModule].URL}
+	for _, x := range s.Tables.Languages {
+		man.Langs = append(man.Langs, x.ID)
+	}
+	for _, p := range s.Tables.Pages {
+		man.Pages = append(man.Pages, pageEntry{ID: p.ID, Path: p.Path, Title: p.TitleKey, Topics: p.Topics, Params: p.Params,
+			Module: modules[p.ID].URL, Texts: bundles[p.ID].URL})
+	}
+	return json.Marshal(man)
+}
+
+// shellMenus are the page menu and the language menu of the shell in language l.
+func shellMenus(s Source, l Language, texts map[string]string) (string, string) {
+	var menu, langs strings.Builder
+	for _, p := range s.Tables.Pages {
+		fmt.Fprintf(&menu, `<a href="%s">%s</a>`, html.EscapeString(p.Path), html.EscapeString(texts[p.LabelKey]))
+	}
+	for _, x := range s.Tables.Languages {
+		cur := ""
+		if x.ID == l.ID {
+			cur = ` aria-current="true"`
+		}
+		fmt.Fprintf(&langs, `<a href="?lang=%s" hreflang="%s" lang="%s"%s>%s</a>`, x.ID, x.Tag, x.Tag, cur, html.EscapeString(x.Name))
+	}
+	return menu.String(), langs.String()
 }
 
 func sortedKeys[V any](m map[string]V) []string {

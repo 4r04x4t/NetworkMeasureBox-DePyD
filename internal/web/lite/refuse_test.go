@@ -11,13 +11,26 @@ import (
 // Security: what is refused, with which status, and that nothing of the request comes back.
 func TestRefusedRequests(t *testing.T) {
 	b := newBed(t, nil)
+	for _, c := range refusedCases() {
+		checkRefused(t, b, c.name, c.raw, c.want)
+	}
+	if b.noticed(NoticeBadRequest) == 0 {
+		t.Error("refused requests were not counted")
+	}
+}
+
+// refusedCase is one request TestRefusedRequests sends and the status it wants.
+type refusedCase struct {
+	name, raw string
+	want      int
+}
+
+// refusedCases are the requests TestRefusedRequests sends.
+func refusedCases() []refusedCase {
 	long := strings.Repeat("a", readBuffer)
 	many := strings.Repeat("X-A: b\r\n", maxHeaderLines+1)
 	big := strings.Repeat("X-A: "+strings.Repeat("b", 1000)+"\r\n", 9)
-	cases := []struct {
-		name, raw string
-		want      int
-	}{
+	return []refusedCase{
 		{"post", "POST / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", 405},
 		{"put api", "PUT /api/status HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", 405},
 		{"version", "GET / HTTP/2.0\r\nHost: 127.0.0.1\r\n\r\n", 400},
@@ -46,24 +59,25 @@ func TestRefusedRequests(t *testing.T) {
 		{"unknown api", "GET /api/config HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n", 404},
 		{"api traversal", "GET /api/status/x HTTP/1.1\r\nHost: [::1]:8080\r\nConnection: close\r\n\r\n", 404},
 	}
-	for _, c := range cases {
-		conn := b.dial("127.0.0.1:40002")
-		r := send(t, conn, bufio.NewReader(conn), c.raw, false)
-		if r.status != c.want || r.header["content-type"] != "application/json" || r.header["content-security-policy"] == "" {
-			t.Errorf("%s: %d %v, want %d as JSON with the security headers", c.name, r.status, r.header, c.want)
-		}
-		for _, leak := range []string{"script", "evil", "passwd", "attacker", "hello"} {
-			if strings.Contains(string(r.body), leak) || strings.Contains(r.header["location"], leak) {
-				t.Errorf("%s: the answer repeats the request: %s", c.name, r.body)
-			}
-		}
-		if c.want == 405 && r.header["allow"] != "GET, HEAD" {
-			t.Errorf("%s: Allow %q", c.name, r.header["allow"])
-		}
-		_ = conn.Close()
+}
+
+// checkRefused sends one refused request: its status, as JSON with the security headers, and
+// nothing of the request in the answer.
+func checkRefused(t *testing.T, b *bed, name, raw string, want int) {
+	t.Helper()
+	conn := b.dial("127.0.0.1:40002")
+	defer func() { _ = conn.Close() }()
+	r := send(t, conn, bufio.NewReader(conn), raw, false)
+	if r.status != want || r.header["content-type"] != "application/json" || r.header["content-security-policy"] == "" {
+		t.Errorf("%s: %d %v, want %d as JSON with the security headers", name, r.status, r.header, want)
 	}
-	if b.noticed(NoticeBadRequest) == 0 {
-		t.Error("refused requests were not counted")
+	for _, leak := range []string{"script", "evil", "passwd", "attacker", "hello"} {
+		if strings.Contains(string(r.body), leak) || strings.Contains(r.header["location"], leak) {
+			t.Errorf("%s: the answer repeats the request: %s", name, r.body)
+		}
+	}
+	if want == 405 && r.header["allow"] != "GET, HEAD" {
+		t.Errorf("%s: Allow %q", name, r.header["allow"])
 	}
 }
 
