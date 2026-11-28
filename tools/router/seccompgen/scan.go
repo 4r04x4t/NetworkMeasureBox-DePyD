@@ -46,7 +46,15 @@ const (
 	tablePclntab = "pclntab"
 	tableSymtab  = "symtab"
 	pclntabName  = ".gopclntab"
+	typeSecName  = ".go.type"
 )
+
+// offsetTable: Go's function table holds offsets, and its bytes are no program data. The
+// type section (.go.type) is read word by word: only a word proven to be a descriptor's Str
+// field is left out (typedesc.go), since the itabs there hold code addresses.
+func offsetTable(name string) bool {
+	return name == pclntabName
+}
 
 // function is one function of the program's symbol table.
 type function struct {
@@ -243,10 +251,11 @@ func sectionWords(ef *elf.File, sec *elf.Section) ([]uint32, error) {
 
 // addData notes every function address that is a word of a loaded data section: the linker
 // writes a function value as the address of the function's first instruction. Go's own
-// table is left out (it holds offsets, and its bytes are no program data).
+// table is left out (offsetTable); of the type section only the Str fields (typeStrField).
 func (p *program) addData(ef *elf.File) error {
+	ranges := loadedRanges(ef)
 	for _, sec := range ef.Sections {
-		if sec.Type != elf.SHT_PROGBITS || sec.Flags&elf.SHF_ALLOC == 0 || sec.Flags&elf.SHF_EXECINSTR != 0 || sec.Name == pclntabName {
+		if sec.Type != elf.SHT_PROGBITS || sec.Flags&elf.SHF_ALLOC == 0 || sec.Flags&elf.SHF_EXECINSTR != 0 || offsetTable(sec.Name) {
 			continue
 		}
 		data, err := sec.Data()
@@ -256,7 +265,7 @@ func (p *program) addData(ef *elf.File) error {
 		skip := int((insnBytes - sec.Addr%insnBytes) % insnBytes) // #nosec G115 -- 0..3
 		for i := skip; i+insnBytes <= len(data); i += insnBytes {
 			w := ef.ByteOrder.Uint32(data[i:])
-			if _, ok := p.byAddr[w]; ok {
+			if _, ok := p.byAddr[w]; ok && (sec.Name != typeSecName || !typeStrField(data, i, ef.ByteOrder, ranges)) {
 				p.stored[w] = true
 			}
 		}

@@ -23,6 +23,7 @@ type testImage struct {
 	funcs    []testFunc
 	loose    map[uint32]uint32
 	data     []uint32
+	dataSec  string // the data section's name; empty is .rodata
 	stripped bool
 }
 
@@ -90,13 +91,17 @@ func testELF(t *testing.T, img testImage) string {
 	t.Helper()
 	text, rodata := testText(img), wordBytes(img.data)
 	symtab, strtab := testSymbols(t, img.funcs)
-	shstr := []byte("\x00.text\x00.rodata\x00.symtab\x00.strtab\x00.shstrtab\x00")
+	dataSec := img.dataSec
+	if dataSec == "" {
+		dataSec = ".rodata"
+	}
+	shstr := []byte("\x00.text\x00" + dataSec + "\x00.symtab\x00.strtab\x00.shstrtab\x00")
 	name := func(s string) uint32 { return size(shstr[:bytes.Index(shstr, []byte(s+"\x00"))]) }
 	body := make([]byte, ehdrSize)
 	place := func(b []byte) uint32 { off := size(body); body = append(body, b...); return off }
 	secs := []elf.Section32{{}, {Name: name(".text"), Type: uint32(elf.SHT_PROGBITS), Flags: uint32(elf.SHF_ALLOC | elf.SHF_EXECINSTR),
 		Addr: textBase, Off: place(text), Size: size(text), Addralign: insnBytes},
-		{Name: name(".rodata"), Type: uint32(elf.SHT_PROGBITS), Flags: uint32(elf.SHF_ALLOC),
+		{Name: name(dataSec), Type: uint32(elf.SHT_PROGBITS), Flags: uint32(elf.SHF_ALLOC),
 			Addr: dataBase, Off: place(rodata), Size: size(rodata), Addralign: insnBytes}}
 	if !img.stripped {
 		secs = append(secs,
@@ -287,4 +292,52 @@ func FuzzParseFinding(f *testing.F) {
 			t.Fatalf("%q: %+v read back as %+v, %v", line, fd, again, err)
 		}
 	})
+}
+
+// FIX-seccompflip: of the type section (.go.type) only a word proven to be a descriptor's
+// Str field (a nameOff) is no function value; an itab's Fun entry there (go1.27 links the
+// itabs into .go.type) and every word that is not surely a Str field still is. Other data
+// sections (.go.func holds the funcvals) are read as before.
+func TestScanFuncValueSections(t *testing.T) {
+	line := "site\tpkg.fwd\t?\t" + viaFuncValue + "\t0x1100\n"
+	cases := []struct {
+		name, sec string
+		data      []uint32
+		want      bool
+	}{
+		{"Str field of a type descriptor", typeSecName, typeSection(aFwd, 0x00040419, true), false},
+		{"itab Fun[0]", typeSecName, typeSection(aFwd, 0, false), true},
+		{"Str field, but no name at the offset", typeSecName, typeSection(aFwd, 0x00040419, false), true},
+		{"Str field, but an alignment of 3", typeSecName, typeSection(aFwd, 0x00030419, true), true},
+		{"Str field, but kind 0", typeSecName, typeSection(aFwd, 0x00040400, true), true},
+		{"bare word", typeSecName, []uint32{7, aFwd}, true},
+		{"funcval", ".go.func", []uint32{7, aFwd}, true},
+		{"rodata", ".rodata", []uint32{7, aFwd}, true},
+		{"noptrdata", ".noptrdata", []uint32{7, aFwd}, true},
+		{"data", ".data", []uint32{7, aFwd}, true},
+	}
+	for _, c := range cases {
+		got, err := scanText(t, testELF(t, testImage{machine: testMachine, funcs: testProgram(), data: c.data, dataSec: c.sec}))
+		if err != nil || strings.Contains(got, line) != c.want {
+			t.Errorf("%s: %v, want the function value line %v\n%s", c.name, err, c.want, got)
+		}
+	}
+}
+
+// typeSection is a type section whose word 7 (byte 28) is str. With kindWord != 0 words 1..8
+// are an abi.Type (Size 4, PtrBytes 0, Hash, TFlag/Align/FieldAlign/Kind, Equal 0, GCData 0,
+// Str, PtrToThis 0); with kindWord 0 words 4..7 are an itab (Inter, Type, Hash, Fun[0]).
+// withName puts an abi.Name ("\x00\x03abc") at the offset str.
+func typeSection(str, kindWord uint32, withName bool) []uint32 {
+	w := make([]uint32, str/insnBytes+4)
+	if kindWord != 0 {
+		copy(w[1:], []uint32{4, 0, 0x2faa5545, kindWord, 0, 0, str, 0})
+	} else {
+		copy(w[4:], []uint32{dataBase + 4, dataBase + 4, 0x1234, str})
+	}
+	if withName {
+		w[str/insnBytes] = 0x00036162
+		w[str/insnBytes+1] = 0x63000000
+	}
+	return w
 }
