@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Router build: a read-only Web UI inside nmbd on TCP port 8080 (RT-WEB-1, roadmap 4.4A measuring subset): dashboard, speed tests and outages, 11 languages, one live stream, about 12 KB compressed. It is OFF until a login exists (owner, 2026-11-28): `[web] enabled` in nmb.conf is refused while no login is ready, and no port is opened. When on, it is reachable from the LAN and from private source addresses on the WAN side. nmbd's seccomp filter now allows SO_REUSEADDR for the listener.
+
 - Native rewrite project and this changelog.
 - The project is published under the MIT licence, like the Python version (`LICENSE`). `docs/licensing/` lists every planned component with its licence and says which may be built in and which may only be run.
 - `nmbd --help` and `nmbd --version`: the first native command. There is no daemon yet; `--help` prints the usage and changes nothing.
