@@ -32,6 +32,9 @@ const (
 	// lineSlowAnswer (the verifier's script of round 2): timeouts until 14.0 s after the start,
 	// the request of 14.5 s answered after 1.2 s, no route from 15.0 to 17.5 s, then answers.
 	lineSlowAnswer
+	// lineRefusedLocally: every send is refused by the router itself (EPERM, a local nft output
+	// drop; owner decision 2026-11-28, KF-0510): line loss like no route.
+	lineRefusedLocally
 )
 
 // lostReply is a reply that comes after the echo timeout: the request is lost by timeout, and
@@ -76,6 +79,8 @@ func (b *outageBed) script(int, netip.Addr) fakeicmp.Behaviour {
 	switch b.line.Load() {
 	case lineNoRoute:
 		return fakeicmp.Behaviour{SendErr: syscall.ENETUNREACH}
+	case lineRefusedLocally:
+		return fakeicmp.Behaviour{SendErr: syscall.EPERM}
 	case lineLost:
 		return fakeicmp.Behaviour{Delay: lostReply}
 	case lineSlowAnswer:

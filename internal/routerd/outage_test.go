@@ -42,6 +42,31 @@ func TestDaemonRecordsOutage(t *testing.T) {
 	}
 }
 
+// FIX-eperm (owner decision 2026-11-28, KF-0510): every send refused by the router itself
+// (EPERM, a local nft output drop) is lost unsendable like no route: no probe_not_measuring, the
+// outage opens after the same 15 s with every loss unsendable, and the first answer ends it.
+func TestDaemonLocalRefusalOpensOutage(t *testing.T) {
+	b := newOutageBed(t, lineRefusedLocally, true)
+	done := b.begin()
+	b.run(14 * time.Second)
+	if strings.Contains(b.out.String(), "outage_start") {
+		t.Fatalf("an outage before the threshold: %s", b.out.String())
+	}
+	b.run(2 * time.Second)
+	b.checkOpen()
+	if d := b.record().details(); d["probe"] == stateNotMeasuring || d["probe_send_error"] != "eperm" {
+		t.Fatalf("details %v", d)
+	}
+	b.run(4 * time.Second)
+	b.line.Store(lineAnswers)
+	b.run(time.Second)
+	b.checkEnded()
+	b.stopOK(done)
+	if strings.Contains(b.out.String(), "probe_not_measuring") {
+		t.Fatalf("a local refusal read as not measuring: %s", b.out.String())
+	}
+}
+
 // checkOpen: the outage of TestDaemonRecordsOutage while it is open.
 func (b *outageBed) checkOpen() {
 	t, start := b.t, testStart().UnixMilli()

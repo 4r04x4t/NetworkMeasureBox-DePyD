@@ -127,7 +127,7 @@ func TestSendErrors(t *testing.T) {
 		err  syscall.Errno
 		lost bool
 	}{{syscall.ENETUNREACH, true}, {syscall.EHOSTUNREACH, true}, {syscall.ENETDOWN, true}, {syscall.EHOSTDOWN, true},
-		{syscall.ENODEV, true}, {syscall.EADDRNOTAVAIL, true}, {syscall.EPERM, false}, {syscall.EACCES, false},
+		{syscall.ENODEV, true}, {syscall.EADDRNOTAVAIL, true}, {syscall.EPERM, true}, {syscall.EACCES, false},
 		{syscall.EINVAL, false}, {syscall.EMSGSIZE, false}, {syscall.ENOBUFS, false}, {syscall.EAGAIN, false}, {syscall.ENOMEM, false}} {
 		t.Run(c.err.Error(), func(t *testing.T) {
 			b := newBed(t, []netip.Addr{targetA}, interval, everyOther(fakeicmp.Behaviour{SendErr: c.err}, fakeicmp.Behaviour{Delay: time.Millisecond}))

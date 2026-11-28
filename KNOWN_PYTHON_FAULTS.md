@@ -7805,3 +7805,17 @@ Answered on 2026-11-11. Each answer is written into the entries it decides, as "
 - Status, Go: open; note: the tests pass on the branch pkg/FIX-stopspeed, fixed once they pass in the gate
 - Status, C: not started
 - Status, Python: fixed; note: not applicable, the Python version has no data stick and no bounded stop
+
+### KF-0510: A send the router itself refused (EPERM) was not measured, so no outage opened
+
+- Area: Probe send classification (Go code base, internal/probe/engine)
+- What went wrong: Found in the Go code base on the real TP-Link (device test 8), not in the Python version. Brief M-01 3.5 (a † proposal of the brief, not an owner decision and not a Python port) put `sendto` EPERM in the "not measured" row as a local fault of the probe. A local nft output drop makes every ping fail with EPERM: the daemon logged `probe_send_failed errno eperm`, then `probe_not_measuring` after 5 s, every request was `not_measured` and no outage opened, while ENETUNREACH (no route) was counted `lost_unsendable` and opened one. The Python reference (`engine.py@ad3758c:225-230`) counts every OSError of `sendto`, EPERM among them, as a lost sample.
+- Correct behaviour: Owner decision 2026-11-28: a send refused by the router itself (`sendto` EPERM) is line loss like ENETUNREACH: a lost sample at once, counted `lost_unsendable`, and it opens an outage after the usual rule. EACCES, EINVAL, EMSGSIZE, ENOBUFS, EAGAIN, ENOMEM and every other send errno stay not measured; a socket that cannot be opened (EACCES from the group range, EMFILE) stays not measured.
+- Source: internal/probe/engine/send.go at 8d718a3, function unsendableErrnos; docs/briefs/M-01.md section 3.5 (native repository)
+- Python fix commit: not recorded in the source; note: not a Python fault, Python already counted it as lost
+- Package that proves it: FIX-eperm
+- Spec vector: probe.send_classify.eperm (spec/vectors/probe/send-classify.json)
+- Native test, Go: TestSendClassifyVectors, TestSendErrors (internal/probe/engine); TestDaemonLocalRefusalOpensOutage (internal/routerd)
+- Native test, C: none yet (step 2)
+- Status, Go: open; note: the tests pass on the branch pkg/FIX-eperm, fixed once they pass in the gate
+- Status, C: not started
