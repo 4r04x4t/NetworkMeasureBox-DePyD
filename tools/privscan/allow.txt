@@ -23,3 +23,9 @@ email sk-ssh-ed25519@openssh.com not an address: the OpenSSH key type name of FI
 email pgpsign-22.03@openwrt.org the uid of the public OpenWrt 22.03 release signing key, quoted in the image record docs/images/openwrt-22.03.7-assets.md; a project address, no person
 key xoxa-xoxb-xoxp-xoxr-xoxs- not a key: the five Slack token prefixes of the log redaction rules (internal/redact/detect_shapes.go) laid side by side by the Go linker in the string data of nmbd (dist/ only); a detection pattern, no secret (owner approved 2026-11-20)
 ipv6 ::4 not an address: three bytes of machine data in the router build of nmbd (dist/router-mips_24kc) that read as text by chance, no string of the sources; found with RT-1043b1 (owner approved 2026-11-20)
+ipv6 fec0:: not a host: the deprecated site-local prefix fec0::/10 (RFC 3879) named as a refused range in the RT-WEB-1 brief and internal/web/lite/server.go
+ipv6 fe80:: not a host: the link-local prefix fe80::/10 named as an allowed source range in the RT-WEB-1 brief
+ipv6 8:: not an address: three bytes of the gzip stream of a generated web UI asset (internal/web/ui/dist), compressed data, no text
+key Hunter2-typed-by-mistake not a secret: an invented password in cmd/nmbd/webpassword_test.go that must never appear in output (S-01r test)
+key 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff not a secret: an invented test session token in internal/web/lite/auth_test.go (S-01r)
+key ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100 not a secret: the second invented test session token in internal/web/lite/auth_test.go (S-01r)
