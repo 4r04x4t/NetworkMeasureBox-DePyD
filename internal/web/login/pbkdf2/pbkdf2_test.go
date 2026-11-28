@@ -3,6 +3,9 @@ package pbkdf2
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"testing"
 
 	"nmb/internal/testbed/host"
@@ -118,5 +121,47 @@ func BenchmarkBlock(b *testing.B) {
 func BenchmarkKey40000(b *testing.B) {
 	for b.Loop() {
 		Key([]byte("correct horse"), make([]byte, 16), 40000, 32)
+	}
+}
+
+// TestCompareIsConstantShape (R7): Equal's loop over the bytes has no return, break or branch,
+// so a compare takes the same steps wherever the first difference is.
+func TestCompareIsConstantShape(t *testing.T) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "sha256.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "Equal" {
+			continue
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			loop, ok := n.(*ast.RangeStmt)
+			if !ok {
+				return true
+			}
+			found = true
+			ast.Inspect(loop.Body, func(m ast.Node) bool {
+				switch m.(type) {
+				case *ast.ReturnStmt, *ast.BranchStmt, *ast.IfStmt, *ast.SwitchStmt:
+					t.Errorf("Equal's loop has a %T at %s", m, fset.Position(m.Pos()))
+				}
+				return true
+			})
+			return false
+		})
+	}
+	if !found {
+		t.Fatal("no loop found in Equal")
+	}
+	for i := range 32 {
+		a, b := make([]byte, 32), make([]byte, 32)
+		b[i] = 1
+		if Equal(a, b) {
+			t.Fatalf("difference at %d not seen", i)
+		}
 	}
 }

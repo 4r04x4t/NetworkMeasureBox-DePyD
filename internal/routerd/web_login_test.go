@@ -137,7 +137,26 @@ func loginRaw(pw string) string {
 		strconv.Itoa(len(body)) + "\r\n\r\n" + body
 }
 
-// TestReadyOpensPort (R10) and TestNoSecretInLogOrRecord (R9): with the real login the port
+// TestReadyOpensPort (R10): with web enabled and a login whose file is valid, the port opens
+// and the record says listening.
+func TestReadyOpensPort(t *testing.T) {
+	b := newBed(t)
+	webOn(b)
+	l := &webListener{ch: make(chan net.Conn), done: make(chan struct{})}
+	d := b.deps()
+	d.Web = webDeps(t, func() (lite.Listener, error) { return l, nil })
+	d.Web.Login = realLogin(t, b.clk)
+	done := b.launch(d)
+	b.waitCount(`"event":"web_listen_ok"`, 1)
+	if _, out, _ := b.ask(true); !strings.Contains(out, `"web":"listening"`) {
+		t.Errorf("record: %s", out)
+	}
+	if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+}
+
+// TestNoSecretInLogOrRecord (R9, also R10 end to end): with the real login the port
 // opens; a page needs the session; a wrong and a right login are counted in the record; neither
 // the password nor the token is in any line of the log or in the record.
 func TestNoSecretInLogOrRecord(t *testing.T) {
