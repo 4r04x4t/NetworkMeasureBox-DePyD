@@ -49,16 +49,11 @@ const (
 	typeSecName  = ".go.type"
 )
 
-// offsetTable: the the loaded sections whose words are offsets, not addresses (FIX-seccompflip).
-// .gopclntab is Go's function table. .go.type is the type descriptors: their nameOff, typeOff
-// and textOff fields (runtime/type.go, internal/abi/type.go) are 32-bit offsets from a section
-// base, and their only absolute words point at other descriptors, GC masks and the funcvals
-// of .go.func, never at code. An offset that happens to equal a stub's address is no function
-// value: before this rule internal/runtime/syscall/linux.Syscall6 was reported as one whenever
-// the link layout made a type's str field equal its address (six flips). A real function value
-// is a funcval word in .go.func, .rodata, .noptrdata or .data, which are all still read.
+// offsetTable: Go's function table holds offsets, and its bytes are no program data. The
+// type section (.go.type) is read word by word: only a word proven to be a descriptor's Str
+// field is left out (typedesc.go), since the itabs there hold code addresses.
 func offsetTable(name string) bool {
-	return name == pclntabName || name == typeSecName
+	return name == pclntabName
 }
 
 // function is one function of the program's symbol table.
@@ -256,8 +251,9 @@ func sectionWords(ef *elf.File, sec *elf.Section) ([]uint32, error) {
 
 // addData notes every function address that is a word of a loaded data section: the linker
 // writes a function value as the address of the function's first instruction. Go's own
-// table and the type descriptors are left out (offsetTable: they hold offsets).
+// table is left out (offsetTable); of the type section only the Str fields (typeStrField).
 func (p *program) addData(ef *elf.File) error {
+	ranges := loadedRanges(ef)
 	for _, sec := range ef.Sections {
 		if sec.Type != elf.SHT_PROGBITS || sec.Flags&elf.SHF_ALLOC == 0 || sec.Flags&elf.SHF_EXECINSTR != 0 || offsetTable(sec.Name) {
 			continue
@@ -269,7 +265,7 @@ func (p *program) addData(ef *elf.File) error {
 		skip := int((insnBytes - sec.Addr%insnBytes) % insnBytes) // #nosec G115 -- 0..3
 		for i := skip; i+insnBytes <= len(data); i += insnBytes {
 			w := ef.ByteOrder.Uint32(data[i:])
-			if _, ok := p.byAddr[w]; ok {
+			if _, ok := p.byAddr[w]; ok && (sec.Name != typeSecName || !typeStrField(data, i, ef.ByteOrder, ranges)) {
 				p.stored[w] = true
 			}
 		}
