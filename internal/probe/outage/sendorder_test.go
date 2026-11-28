@@ -394,3 +394,30 @@ func TestWaitingLineEpisodeBeforeAnOutage(t *testing.T) {
 		t.Fatalf("open %+v, counts %+v, %d waiting", b.events[0].ev.Row, c, b.d.nWaiting)
 	}
 }
+
+// R15's limit is "at most 120 s": a new run's first request sent exactly 120 s after the saved
+// last loss (19.5 s) carries the outage on; one sent 1 ms later finds it ended (M-02a-fix3
+// round 2, the verifier's boundary).
+func TestRestartAtExactlyTheLimit(t *testing.T) {
+	for _, c := range []struct {
+		wait    time.Duration
+		carried bool
+	}{{89500 * time.Millisecond, true}, {89501 * time.Millisecond, false}} {
+		b := openBed(t)
+		if evs := b.restart(30 * time.Second); len(evs) != 1 || evs[0].Kind != Resumed {
+			t.Fatalf("resume %+v", evs)
+		}
+		b.idle(c.wait) // the new run's first request: 50 s + wait, the last loss 19.5 s
+		row := rep("U", 20) + "A"
+		b.play(row, row)
+		b.want("C")
+		got := b.events[0].ev.Row
+		after := 30500*time.Millisecond + c.wait
+		if c.carried && (got.End != "" || b.d.Counts().Gaps != 0) {
+			t.Errorf("first request %v after the last loss: row %+v, gaps %d, want it carried on", after, got, b.d.Counts().Gaps)
+		}
+		if !c.carried && (got.End != EndProbeStopped || got.DurationMs != 19_500 || b.d.Counts().Gaps != 1) {
+			t.Errorf("first request %v after the last loss: row %+v, gaps %d, want it ended", after, got, b.d.Counts().Gaps)
+		}
+	}
+}
