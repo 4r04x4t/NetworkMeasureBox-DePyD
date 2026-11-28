@@ -42,6 +42,9 @@ func newSession(cfg Config, deps Deps, cookie proto.Cookie) *session {
 	if deps.TCPInfo == nil {
 		deps.TCPInfo = readTCPInfo
 	}
+	if deps.SockBuf == nil {
+		deps.SockBuf = sockRecvBuf
+	}
 	return &session{cfg: cfg, deps: deps, clk: deps.Clock, cookie: cookie, phase: PhaseConnect}
 }
 
@@ -165,6 +168,9 @@ func (s *session) openStream(ctx context.Context) error {
 	}
 	if !s.addStream(st) {
 		return context.Canceled
+	}
+	if !s.sizeRecvBuffer(st) {
+		return &Failure{Reason: speed.ReasonStreamFailed, Phase: PhaseStreams, Err: errors.New("SO_RCVBUF refused")}
 	}
 	return s.guard(ctx, func(context.Context) error {
 		_, err := c.Write(s.cookie[:])

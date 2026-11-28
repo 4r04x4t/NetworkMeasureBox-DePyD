@@ -18,7 +18,7 @@ func readTCPInfo(conn any) (TCPInfo, bool) {
 	if !getsockopt(conn, syscall.TCP_INFO, unsafe.Pointer(&ti), unsafe.Sizeof(ti)) { // #nosec G103 -- getsockopt(2) fills the struct through its address
 		return TCPInfo{}, false
 	}
-	return TCPInfo{RTT: time.Duration(ti.Rtt) * time.Microsecond, SndCwnd: ti.Snd_cwnd, SndMSS: ti.Snd_mss,
+	return TCPInfo{RTT: time.Duration(ti.Rtt) * time.Microsecond, RcvRTT: time.Duration(ti.Rcv_rtt) * time.Microsecond, SndCwnd: ti.Snd_cwnd, SndMSS: ti.Snd_mss,
 		TotalRetrans: ti.Total_retrans}, true
 }
 

@@ -7,3 +7,6 @@ func readTCPInfo(any) (TCPInfo, bool) { return TCPInfo{}, false }
 
 // congestionName: not read outside Linux.
 func congestionName(any) string { return "" }
+
+// sockRecvBuf: SO_RCVBUF is set and read on Linux only.
+func sockRecvBuf(any, int) (int, bool) { return 0, false }

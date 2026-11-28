@@ -47,6 +47,7 @@ type attempt struct {
 	phase  string
 	check  string // the plausibility check a result failed
 	rate   float64
+	asked  int // SO_RCVBUF asked per download stream, 0: autotuned
 }
 
 func (a *attempt) measured() bool { return a != nil && a.reason == "" }
@@ -129,11 +130,15 @@ func (r *run) try(ctx context.Context, reverse bool, port uint16) *attempt {
 	}
 	cfg := client.Config{Address: address(r.req.Target.Host, port), Reverse: reverse, Streams: r.req.Plan.Streams,
 		Duration: r.req.Plan.Duration, BlockSize: r.e.limits.BlockSize, RecvBuffer: r.e.limits.RecvBuffer,
-		MaxResults: r.e.limits.MaxResults, MaxBytes: limit, ClientVersion: r.e.deps.Version}
-	deps := client.Deps{Dial: r.req.Dial, Clock: r.req.Clock, Random: r.e.deps.Random, TCPInfo: r.e.deps.TCPInfo}
+		SockRecvBuffer: sockRecvBuffer(r.e.limits.RecvMemBudget, r.req.Plan.Streams),
+		MaxResults:     r.e.limits.MaxResults, MaxBytes: limit, ClientVersion: r.e.deps.Version}
+	deps := client.Deps{Dial: r.req.Dial, Clock: r.req.Clock, Random: r.e.deps.Random, TCPInfo: r.e.deps.TCPInfo, SockBuf: r.e.deps.SockBuf}
 	if r.req.Meter != nil {
 		r.req.Meter.Store(speed.Usage{}) // a new try starts from 0
 		deps.Meter = r.req.Meter
+	}
+	if reverse {
+		a.asked = cfg.SockRecvBuffer
 	}
 	m, err := client.Run(ctx, cfg, deps)
 	a.m = m

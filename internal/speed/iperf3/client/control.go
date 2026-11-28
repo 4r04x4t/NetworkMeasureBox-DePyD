@@ -95,6 +95,9 @@ func (s *session) runTest(ctx context.Context, m *Measurement) (<-chan message, 
 	s.stopSenders()
 	end := s.clk.Mono()
 	m.Local1s = samples.finish(s)
+	if s.cfg.Reverse {
+		m.Recv = s.recvWindow()
+	}
 	if err != nil {
 		return nil, s.earlyEnd(ctx, msgs)
 	}
