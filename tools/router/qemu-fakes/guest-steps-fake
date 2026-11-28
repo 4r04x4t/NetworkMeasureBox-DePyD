@@ -237,6 +237,13 @@ abort)
 		[ "$f" != abort-stack ] || printf '%s.err nmbd[%s]: SIGABRT: abort\n%s.err nmbd[%s]: goroutine 1 [running]:\n' "$l" "$p" "$l" "$p"
 		echo "$l.info nmbd[$p]: jail: jail ($((p + 1))) exited with exit: 2"
 	done
+	# IMG-1 guest run 1: the loop ends just after procd started the next daemon, read before it
+	# logged anything (abort-tail-ok: one such start passes; abort-tail2: two are a fault)
+	case $f in abort-tail-ok | abort-tail2)
+		echo "NMB-L Sun Nov 22 10:00:00 2026 daemon.info nmbd[3900]: jail: exec-ing /usr/sbin/nmbd"
+		[ "$f" != abort-tail2 ] || echo "NMB-L Sun Nov 22 10:00:00 2026 daemon.info nmbd[3902]: jail: exec-ing /usr/sbin/nmbd"
+		;;
+	esac
 	row last_b "$([ "$f" = abort-big ] && echo 20000 || echo 5120)"
 	row last_head "$([ "$f" = abort-head ] && echo 'panic: x' || echo 'SIGABRT: abort')"
 	[ "$f" != abort-file ] || echo 'NMB-W /tmp/nmb/nmbd/core'

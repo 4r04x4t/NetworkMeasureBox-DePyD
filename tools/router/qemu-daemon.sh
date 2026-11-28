@@ -297,7 +297,7 @@ settled() {
 # each start after a crash; lastcrash.txt within CRASH_FILE_MAX bytes and starting with the
 # runtime's SIGABRT line; only the daemon's fixed names changed; MemAvailable not falling.
 step_crashloop() {
-	local bad=0 starts lines files stack traces last
+	local bad=0 starts lines files stack traces last logged
 	# the guest's wait for this one command: the loop, the stops, two settles and their reads
 	# (RT-1043b5: with --timeout 300 the runner gave up on it before its rows came)
 	# shellcheck disable=SC2034 # read by guest (qemu-system.sh) through bash's dynamic scope
@@ -319,8 +319,13 @@ step_crashloop() {
 	[ "$starts" -le "$CRASH_MAX_STARTS" ] || { echo "$starts starts (at most $CRASH_MAX_STARTS)"; bad=1; }
 	[ "$lines" -le $((CRASH_LINES_PER_START * (starts + 1))) ] || { echo "$lines log lines (at most $CRASH_LINES_PER_START per start)"; bad=1; }
 	[ -z "$stack" ] || { printf 'lines of nmbd that are neither its JSON nor ujail'"'"'s (the runtime'"'"'s text):\n%s\n' "$(head -5 <<<"$stack")"; bad=1; }
-	{ [ "$traces" -ge $((starts - 1)) ] && [ "$traces" -le "$starts" ]; } ||
-		{ echo "$traces crash_trace lines for $starts starts (one per start after a crash)"; bad=1; }
+	# IMG-1 guest run 1: the loop can end right after procd started the last daemon, whose
+	# "jail: exec-ing" line is read before any line of its own; that start had not yet written its
+	# crash_trace (lastcrash.txt already held the new trace), so the rule counts the starts that
+	# wrote a JSON line, and at most one start may be unlogged
+	logged=$(sed -n 's/^NMB-L .*nmbd\[\([0-9]*\)\]: {.*/\1/p' <<<"$out" | sort -u | grep -c . || true)
+	{ [ "$traces" -ge $((logged - 1)) ] && [ "$traces" -le "$starts" ] && [ "$logged" -ge $((starts - 1)) ]; } ||
+		{ echo "$traces crash_trace lines for $starts starts, $logged of them logged (one per logged start after a crash)"; bad=1; }
 	{ [[ "$last" =~ ^[0-9]+$ ]] && [ "$last" -gt 0 ] && [ "$last" -le "$CRASH_FILE_MAX" ]; } ||
 		{ echo "lastcrash.txt: '${last:-none}' bytes (1 to $CRASH_FILE_MAX)"; bad=1; }
 	[[ "$(krow last_head)" == SIGABRT* ]] || { echo 'lastcrash.txt does not start with the runtime'"'"'s SIGABRT line'; bad=1; }
