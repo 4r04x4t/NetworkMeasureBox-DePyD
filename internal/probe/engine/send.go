@@ -23,7 +23,12 @@ const (
 
 // unsendableErrnos are the "lost (unsendable)" row of brief 3.5 and of
 // spec/vectors/probe/send-classify.json. EPERM is a send the router itself refused (a local
-// nft output drop): line loss, as the owner decided on 2026-11-28 (FIX-eperm, KF-0510).
+// nft output drop): line loss, as the owner decided on 2026-11-28 (FIX-eperm, KF-0510). Only
+// IPv4 sees it: on IPv6 the ping socket's sendto succeeds after a local drop (the kernel's
+// icmpv6_push_pending_frames drops the error), and the request ends lost by timeout.
+// EPERM is also the seccomp filter's default answer (internal/sandbox defaultAction), so
+// sendto must stay allowed there whatever its arguments: an argument rule on sendto would turn
+// the filter's refusals into fake outages (TestMipsSendtoHasNoArgumentRule).
 func unsendableErrnos() []syscall.Errno {
 	return []syscall.Errno{syscall.ENETUNREACH, syscall.EHOSTUNREACH, syscall.ENETDOWN, syscall.EHOSTDOWN,
 		syscall.ENODEV, syscall.EADDRNOTAVAIL, syscall.EPERM}

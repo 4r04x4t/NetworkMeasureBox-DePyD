@@ -199,7 +199,8 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   of 64 bytes, timeout 1.5 s. Every due request is one of: answered (its round trip, from the kernel's receive
   timestamp when the wall clock was stable, else from the monotonic clock); lost by timeout (no answer within
   1.5 s); lost unsendable (the network refused the send: ENETUNREACH, EHOSTUNREACH, ENETDOWN, EHOSTDOWN,
-  ENODEV, EADDRNOTAVAIL, and EPERM: the router itself refused it, e.g. a local nft output drop; no route, link
+  ENODEV, EADDRNOTAVAIL, and EPERM: the router itself refused it, e.g. a local nft output drop (IPv4 only: on IPv6 the ping socket's send succeeds after a local
+  drop, as the kernel drops the error, and the request ends lost by timeout); no route, link
   down; counted as lost like a timeout, because the line cannot be used,
   and counted apart so that it reads as "nothing left the box"); not measured (a fault of the probe or the box:
   any other send error such as EACCES, EINVAL, EMSGSIZE, ENOBUFS, EAGAIN, ENOMEM, no socket, or a request in flight when its socket
