@@ -81,6 +81,12 @@ run_B() {
 	CGO_ENABLED=0 TZ=$OTHER_TZ nmb_hermetic go test -json -count=1 -shuffle=on -p "$NMB_GATE_JOBS" ./... >"$json" 2>"$json.err" || rc=1
 	"$NMB_BIN/tierreport" declared -list "$list" "$json" || rc=1
 	cat -- "$json.err"
+	# The test output is only in the JSON file, so the failed tests are named last, where the
+	# kept tail of the step's log shows them.
+	if grep -F '"Action":"fail"' -- "$json" >"$json.fail"; then
+		printf 'run B: failed tests (go test -json fail events):\n'
+		cat -- "$json.fail"
+	fi
 	return "$rc"
 }
 
