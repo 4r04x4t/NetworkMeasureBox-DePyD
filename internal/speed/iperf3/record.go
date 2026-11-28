@@ -59,6 +59,8 @@ type tryRecord struct {
 	RecvBufAsked  *int     `json:"recv_buffer_asked,omitempty"`
 	RecvBufKernel []int    `json:"recv_buffer_kernel_per_stream,omitempty"`
 	RecvRTTMs     *float64 `json:"recv_rtt_ms,omitempty"`
+	RecvMinRTTMs  *float64 `json:"recv_min_rtt_ms,omitempty"`
+	RecvCeiling   *int     `json:"recv_buffer_ceiling,omitempty"`
 	WindowBound   *float64 `json:"window_bound_bps,omitempty"`
 	WindowLimited *bool    `json:"window_limited,omitempty"`
 }
@@ -175,7 +177,7 @@ func cpuRecord(c speed.CPU) *cpuRec {
 }
 
 // recvValues adds a download's receive window: the buffer asked, the kernel's buffers, the
-// receiver RTT, the bound they set and whether the rate reached it (each only when known).
+// receiver RTT, the queue-free RTT, the autotuning ceiling, the bound they set and whether the rate reached it (each only when known).
 func recvValues(t *tryRecord, a *attempt) {
 	w := a.m.Recv
 	if !a.m.Reverse {
@@ -191,8 +193,14 @@ func recvValues(t *tryRecord, a *attempt) {
 	if w.RTT > 0 {
 		t.RecvRTTMs = ptr(rttMs(w.RTT))
 	}
-	if b := windowBound(w); b > 0 {
+	if w.MinRTT > 0 {
+		t.RecvMinRTTMs = ptr(rttMs(w.MinRTT))
+	}
+	if a.ceiling > 0 {
+		t.RecvCeiling = ptr(a.ceiling)
+	}
+	if b := windowBound(w, a.ceiling); b > 0 {
 		t.WindowBound = ptr(b)
 	}
-	t.WindowLimited = windowLimited(w, a.rate)
+	t.WindowLimited = windowLimited(w, a.ceiling, a.rate)
 }

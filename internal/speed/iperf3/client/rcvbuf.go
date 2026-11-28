@@ -20,6 +20,11 @@ type RecvWindow struct {
 	Fixed    bool          // the buffer was asked with SO_RCVBUF (no kernel autotuning)
 	BufBytes []int         // SO_RCVBUF read back per stream (kernel bytes, overhead included)
 	RTT      time.Duration // the largest receiver RTT of the streams; 0 when the kernel had none
+	// MinRTT is the queue-free path RTT the bound divides by: a fixed window keeps the
+	// bottleneck queue full and inflates RTT and RcvRTT, so the smallest RTT is taken - the
+	// streams' tcpi_min_rtt, else their smallest RTT sample, and the control connection's RTT
+	// read before data flowed; 0 when none was read.
+	MinRTT time.Duration
 }
 
 // SockBufFunc sets SO_RCVBUF to set bytes when set > 0, then reads it back (kernel bytes).
@@ -54,9 +59,30 @@ func (s *session) recvWindow() RecvWindow {
 			rtt = ti.RTT
 		}
 		w.RTT = max(w.RTT, rtt)
+		w.MinRTT = minPositive(w.MinRTT, minPositive(ti.MinRTT, minPositive(ti.RTT, ti.RcvRTT)))
 	}
+	w.MinRTT = minPositive(w.MinRTT, s.ctrlRTT)
 	if len(w.BufBytes) == 0 {
 		return RecvWindow{}
 	}
 	return w
+}
+
+// minPositive is the smaller of a and b that is > 0; 0 when neither is.
+func minPositive(a, b time.Duration) time.Duration {
+	switch {
+	case a <= 0:
+		return max(b, 0)
+	case b <= 0:
+		return a
+	}
+	return min(a, b)
+}
+
+// readCtrlRTT keeps the control connection's RTT after its first exchange, before any data
+// stream exists: the queue is empty then, so it is the path's own RTT.
+func (s *session) readCtrlRTT() {
+	if ti, ok := s.deps.TCPInfo(s.ctrl); ok {
+		s.ctrlRTT = minPositive(ti.MinRTT, ti.RTT)
+	}
 }

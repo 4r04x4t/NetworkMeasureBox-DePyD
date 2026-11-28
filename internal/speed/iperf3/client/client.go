@@ -101,6 +101,7 @@ type Deps struct {
 type TCPInfo struct {
 	RTT          time.Duration // smoothed RTT
 	RcvRTT       time.Duration // the receiver's RTT estimate (tcpi_rcv_rtt), 0 when none
+	MinRTT       time.Duration // the smallest RTT seen (tcpi_min_rtt), 0 when the kernel had none
 	SndCwnd      uint32        // segments
 	SndMSS       uint32        // bytes
 	TotalRetrans uint32

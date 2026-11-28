@@ -253,12 +253,26 @@ func routerSpeed() routerd.SpeedDeps {
 // the unbound dialer of NET-min and the link facts of the kernel's files. An engine that cannot
 // be made leaves the runner out.
 func routerRun(read func() (*debug.BuildInfo, bool)) routerd.RunDeps {
-	e, err := iperf3.New(iperf3.Deps{Random: kernrand.Read, Version: identity(read)}, iperf3.RouterLimits())
+	e, err := iperf3.New(iperf3.Deps{Random: kernrand.Read, Version: identity(read), RecvCeiling: tcpRmemMax}, iperf3.RouterLimits())
 	if err != nil {
 		return routerd.RunDeps{}
 	}
 	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
 		Links: runner.SysLinks{Src: netx.SystemSources()}}
+}
+
+// tcpRmemPath holds the kernel's receive-buffer autotuning limits (the ceiling the package's
+// /etc/sysctl.d/90-nmb-rmem.conf raises).
+const tcpRmemPath = "/proc/sys/net/ipv4/tcp_rmem"
+
+// tcpRmemMax reads net.ipv4.tcp_rmem max at the start of a download (FIX-rcvbuf): the ceiling
+// the window_limited flag of an autotuned download is computed against; not read: absent.
+func tcpRmemMax() (int, bool) {
+	b, err := os.ReadFile(tcpRmemPath)
+	if err != nil {
+		return 0, false
+	}
+	return iperf3.ParseTCPRmem(b)
 }
 
 // identity is the client_version the engine sends: the program's name and, when the build

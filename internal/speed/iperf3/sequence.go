@@ -48,6 +48,8 @@ type attempt struct {
 	check  string // the plausibility check a result failed
 	rate   float64
 	asked  int // SO_RCVBUF asked per download stream, 0: autotuned
+	// ceiling: tcp_rmem max read before an autotuned download, 0 when not read
+	ceiling int
 }
 
 func (a *attempt) measured() bool { return a != nil && a.reason == "" }
@@ -139,6 +141,11 @@ func (r *run) try(ctx context.Context, reverse bool, port uint16) *attempt {
 	}
 	if reverse {
 		a.asked = cfg.SockRecvBuffer
+		if a.asked == 0 && r.e.deps.RecvCeiling != nil {
+			if c, ok := r.e.deps.RecvCeiling(); ok {
+				a.ceiling = c
+			}
+		}
 	}
 	m, err := client.Run(ctx, cfg, deps)
 	a.m = m

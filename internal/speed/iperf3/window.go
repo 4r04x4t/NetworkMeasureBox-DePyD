@@ -1,6 +1,8 @@
 package iperf3
 
 import (
+	"strconv"
+	"strings"
 	"time"
 
 	"nmb/internal/speed/iperf3/client"
@@ -33,29 +35,53 @@ func sockRecvBuffer(budget, streams int) int {
 	return min(max(budget/(kernelOverhead*streams), minStreamRequest), maxStreamRequest)
 }
 
-// windowBound is a rate (bit/s) no download can pass: the sum of the streams' kernel receive
-// buffers per receiver RTT; 0 when not known.
-func windowBound(w client.RecvWindow) float64 {
-	if !w.Known || w.RTT <= 0 {
+// windowBound is a rate (bit/s) no download can pass: the streams' largest possible kernel
+// receive buffers per queue-free RTT (w.MinRTT; a full bottleneck queue inflates the receiver
+// RTT, and dividing by it would call a line-limited run window-limited). A fixed buffer counts
+// what the kernel granted (read back); an autotuned one may grow to the ceiling (tcp_rmem max,
+// read at run time), so each stream counts max(read back, ceiling). 0 when not known.
+func windowBound(w client.RecvWindow, ceiling int) float64 {
+	if !w.Known || w.MinRTT <= 0 {
 		return 0
 	}
 	var sum int
 	for _, b := range w.BufBytes {
+		if !w.Fixed {
+			b = max(b, ceiling)
+		}
 		sum += b
 	}
-	return float64(sum) * 8 / w.RTT.Seconds()
+	return float64(sum) * 8 / w.MinRTT.Seconds()
 }
 
-// windowLimited says whether a download rate was held down by the receive buffer the box
-// asked. Only a fixed buffer can tell: an autotuned one grows with the rate, so the result is
-// then absent (nil), as it is when the window was not read.
-func windowLimited(w client.RecvWindow, rate float64) *bool {
-	bound := windowBound(w)
-	if !w.Fixed || bound <= 0 || rate <= 0 {
+// windowLimited says whether a download rate was held down by the receive buffer. A fixed
+// buffer tells by itself; an autotuned one only against its ceiling (without it the buffer
+// grows with the rate, and the result is absent, nil), as it is when the window was not read.
+func windowLimited(w client.RecvWindow, ceiling int, rate float64) *bool {
+	bound := windowBound(w, ceiling)
+	if (!w.Fixed && ceiling <= 0) || bound <= 0 || rate <= 0 {
 		return nil
 	}
 	v := rate >= windowLimitedAt*bound
 	return &v
+}
+
+// ParseTCPRmem reads net.ipv4.tcp_rmem ("min default max", /proc/sys/net/ipv4/tcp_rmem) and
+// returns its max: the autotuning ceiling of one socket's receive buffer (kernel bytes).
+func ParseTCPRmem(b []byte) (int, bool) {
+	const maxLen, fields = 64, 3
+	if len(b) == 0 || len(b) > maxLen {
+		return 0, false
+	}
+	f := strings.Fields(string(b))
+	if len(f) != fields {
+		return 0, false
+	}
+	v, err := strconv.Atoi(f[2])
+	if err != nil || v < minStreamRequest || v > 1<<30 {
+		return 0, false
+	}
+	return v, true
 }
 
 // rttMs is a duration in milliseconds for the record.

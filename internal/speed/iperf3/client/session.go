@@ -23,6 +23,7 @@ type session struct {
 
 	mu      sync.Mutex
 	ctrl    net.Conn
+	ctrlRTT time.Duration // the control connection's RTT before data flowed (readCtrlRTT)
 	streams []*stream
 	closed  bool
 
@@ -113,7 +114,11 @@ func (s *session) connect(ctx context.Context, m *Measurement) error {
 		if _, err := c.Write(s.cookie[:]); err != nil {
 			return err
 		}
-		return s.expect(proto.ParamExchange)
+		if err := s.expect(proto.ParamExchange); err != nil {
+			return err
+		}
+		s.readCtrlRTT()
+		return nil
 	})
 }
 
