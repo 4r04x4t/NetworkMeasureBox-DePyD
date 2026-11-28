@@ -217,19 +217,21 @@ func writeUsage(dir *statefile.Dir, rule statefile.FileRule, u Usage) error {
 	return dir.WriteAtomic(usageName, append(b, '\n'), rule)
 }
 
-// Seal ends the writes to the stick (fault KF-0506): it never waits, also not on a write that
-// holds the store's lock on a stick that hangs. A write that has passed its look at the mount is
-// not stopped (Close waits for it); every later Append and AddUsage, and one that was still
-// looking at the mount, keeps its row or count in memory only, and Check opens no stick. The
-// daemon calls it at its stop before it waits for Close with a bound: a speed test's goroutine
-// the stop had to leave behind then starts no write after the stop has returned.
+// Seal ends the writes to the stick (fault KF-0508): it never waits, also not on a write that
+// holds the store's lock on a stick that hangs. No write starts after it: every later Append and
+// AddUsage, and one that was still looking at the mount, keeps its row or count in memory only,
+// Check opens no stick, and Facts and Rows say memory. A write that has passed its look at the
+// mount is not stopped: Close waits for it, and when the stick hangs inside it, it ends whenever
+// the stick answers (usage.json is replaced by a rename, so until then only a temporary file is
+// there; the next opening of the stick removes one that was left). The daemon calls Seal at its
+// stop before it waits for Close with a bound: Close seals too, but only once it has the lock.
 func (s *Store) Seal() { s.sealed.Store(true) }
 
 // Close seals the store and closes the stick's ring and folder.
 func (s *Store) Close() {
-	s.Seal()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.Seal()
 	if s.usb != nil {
 		s.usb.close()
 	}

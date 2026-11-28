@@ -27,6 +27,9 @@ func (s *Store) Check() {
 	if err != nil {
 		return // not mounted (or refused): memory alone
 	}
+	// a usage write that a kill or a power cut ended left its temporary file: only that name's,
+	// the folder is shared with the outage engine's state file (fault KF-0508); best effort
+	_, _ = dir.SweepOf(usageName)
 	usb, err := openRing(dir, s.ruleStick(0), USBGeometry())
 	if err != nil {
 		_ = dir.Close()

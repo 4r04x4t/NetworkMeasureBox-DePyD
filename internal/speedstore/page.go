@@ -44,7 +44,7 @@ func (s *Store) Rows(afterID int64, limit int) (Page, error) {
 	afterID = max(afterID, 0)
 	place := PlaceMemory
 	rows, more := s.mem.page(afterID, limit)
-	if s.usb != nil {
+	if s.usb != nil && !s.sealed.Load() { // sealed: the newest rows are in memory only
 		place = PlaceUSB
 		var err error
 		if rows, more, err = s.usb.rows(afterID, limit); err != nil {
@@ -138,7 +138,10 @@ func (s *Store) Snapshot() (f Facts, t UsageTrust, ok bool) {
 func (s *Store) factsLocked() Facts {
 	f := Facts{ResultsStore: PlaceMemory, UsageStore: s.usageAt, UsageResetAtBoot: s.usageAt == PlaceMemory,
 		ResultsLostAtRestart: s.usb == nil}
-	if s.usb != nil {
+	if s.sealed.Load() {
+		// the stop sealed the store: what comes now stays in memory, whatever the stick holds
+		f.UsageStore, f.UsageResetAtBoot, f.ResultsLostAtRestart = PlaceMemory, true, true
+	} else if s.usb != nil {
 		f.ResultsStore = PlaceUSB
 		f.BadLines = s.usb.bad
 	}

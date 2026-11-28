@@ -57,6 +57,8 @@ type recorder struct {
 	part    int
 	mu      sync.Mutex
 	view    recView
+	// seal is the stop's seal (stopseal.go); nil: never sealed.
+	seal *stopSeal
 }
 
 // recView is what the status shows of the recorder.
@@ -131,6 +133,9 @@ func (r *recorder) line(s minute.Summary) []byte {
 // lines of one UTC hour to that hour's file (a batch may hold the last minute of one hour and
 // the first of the next).
 func (r *recorder) write(batch []minute.Summary) {
+	if r.seal.sealed() {
+		return // the stop has returned or is about to: nothing is written any more (KF-0509)
+	}
 	var lines []byte
 	hour, store, dataErr := int64(-1), storeNone, false
 	flush := func() {
@@ -152,7 +157,7 @@ func (r *recorder) write(batch []minute.Summary) {
 		lines = append(lines, l...)
 	}
 	flush()
-	if hour < 0 {
+	if hour < 0 || r.seal.sealed() {
 		return
 	}
 	ramErr := r.writeRAM()
@@ -192,6 +197,9 @@ func (r *recorder) append(batch []byte, hour int64) (storeState, bool) {
 		return storeRAM, statefile.ReasonOf(err) != statefile.ReasonMissing
 	}
 	defer func() { _ = root.Close() }()
+	if r.seal.sealed() {
+		return storeRAM, false // sealed while the look at the stick waited
+	}
 	if hour != r.hour {
 		r.hour, r.part = hour, 1
 	}

@@ -133,10 +133,11 @@ func TestStopWhileTheStickHangs(t *testing.T) {
 // leaves it after its share and names speed_runner. Fails when the stop calls the runner's Close
 // without a bound (no stop_cut speed_runner).
 //
-// KF-0506: the job the stop left behind then writes nothing to the stick: once the stick answers,
+// KF-0508: the job the stop left behind then writes nothing to the stick: once the stick answers,
 // after the stop has returned, its count and its row are kept in memory and the stick's files are
-// as they were at the stop. Fails without the store's seal in stopSpeed (usage.json is made on
-// the stick after the stop; in the gate that write met the removal of the test's folder).
+// as they were at the stop. Fails without stopSpeed's own call of Seal (the store's Close seals
+// only once it has the lock, which the hanging count holds): usage.json is then made on the stick
+// after the stop; in the gate that write met the removal of the test's folder.
 func TestStopWhileASpeedTestHangs(t *testing.T) {
 	eng := &stubEngine{block: true, start: make(chan struct{}, 1)}
 	b := runBed(t, confOneServer, eng, time.Hour)
@@ -178,7 +179,8 @@ func TestStopWhileASpeedTestHangs(t *testing.T) {
 	}
 }
 
-// folderText is the folder's files in name order, each with its size and its content's CRC-32.
+// folderText is the folder's regular files in name order, each with its size and its content's
+// CRC-32.
 func folderText(t *testing.T, dir string) string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -187,6 +189,9 @@ func folderText(t *testing.T, dir string) string {
 	}
 	var sb strings.Builder
 	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue // the run folder's socket
+		}
 		data, err := os.ReadFile(filepath.Join(dir, e.Name())) // #nosec G304 -- the test's folder
 		if err != nil {
 			t.Fatal(err)
