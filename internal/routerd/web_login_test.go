@@ -43,7 +43,7 @@ func TestRecordBeforeStartWebSaysStarting(t *testing.T) {
 	}
 	close(release)
 	b.waitCount(`"event":"web_listen_ok"`, 1)
-	if _, out, _ = b.ask(true); !strings.Contains(out, `"web":"listening"`) {
+	if out = b.recordWith(`"web":"listening"`); !strings.Contains(out, `"web":"listening"`) {
 		t.Errorf("record after startWeb: %s", out)
 	}
 	if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
@@ -148,7 +148,7 @@ func TestReadyOpensPort(t *testing.T) {
 	d.Web.Login = realLogin(t, b.clk)
 	done := b.launch(d)
 	b.waitCount(`"event":"web_listen_ok"`, 1)
-	if _, out, _ := b.ask(true); !strings.Contains(out, `"web":"listening"`) {
+	if out := b.recordWith(`"web":"listening"`); !strings.Contains(out, `"web":"listening"`) {
 		t.Errorf("record: %s", out)
 	}
 	if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
