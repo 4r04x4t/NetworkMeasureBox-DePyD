@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"testing"
 
+	"nmb/internal/config/speedconf"
 	"nmb/internal/testbed/tier"
 	"nmb/internal/web/lite"
 	"nmb/internal/web/ui"
@@ -78,7 +79,25 @@ func webDeps(t *testing.T, listen func() (lite.Listener, error)) WebDeps {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return WebDeps{UI: u, Listen: listen}
+	return WebDeps{UI: u, Listen: listen, Login: readyLogin{}}
+}
+
+// readyLogin stands for S-01's login in the tests that need the port open.
+type readyLogin struct{}
+
+func (readyLogin) Ready() bool { return true }
+
+// webOn makes the bed's settings ask for the web port (the speed bed's file, or a read of its own).
+func webOn(b *bed) {
+	inner := b.speed.Config
+	b.speed.Config = func() speedconf.Settings {
+		var s speedconf.Settings
+		if inner != nil {
+			s = inner()
+		}
+		s.Web.Enabled = true
+		return s
+	}
 }
 
 // noAddress: a page of rows carries no address, no id of the box and nothing of a row's free texts.
@@ -92,8 +111,15 @@ func noAddress(t *testing.T, body string) {
 }
 
 // checkResultPages asks for the pages of the 70 seeded rows: newest first, paged, no address.
-func checkResultPages(t *testing.T, l *webListener) {
+// Between two pages the bed's clock moves on by webResultsEvery (the gate's least time).
+func checkResultPages(t *testing.T, b *bed, l *webListener) {
 	t.Helper()
+	next := func() {
+		if err := b.clk.BlockUntilPending(1, waitLimit); err != nil {
+			t.Fatal(err)
+		}
+		b.clk.Advance(webResultsEvery)
+	}
 	status, body := webGet(t, l, "/api/speed/results")
 	var page lite.ResultPage
 	if err := json.Unmarshal([]byte(body), &page); err != nil || status != 200 {
@@ -103,10 +129,12 @@ func checkResultPages(t *testing.T, l *webListener) {
 		t.Fatalf("newest page: %d rows, first %+v, more %v", len(page.Rows), page.Rows[0], page.More)
 	}
 	noAddress(t, body)
+	next()
 	_, body = webGet(t, l, "/api/speed/results?before=51&limit=50")
 	if err := json.Unmarshal([]byte(body), &page); err != nil || len(page.Rows) != 50 || page.Rows[0].ID != 50 || page.Rows[49].ID != 1 || page.More {
 		t.Fatalf("older page: %d rows more %v (%v)", len(page.Rows), page.More, err)
 	}
+	next()
 	if _, body = webGet(t, l, "/api/speed/results?before=1"); body != `{"rows":[],"more":false}` {
 		t.Errorf("past the oldest row: %s", body)
 	}
@@ -117,13 +145,14 @@ func checkResultPages(t *testing.T, l *webListener) {
 // port listens. The stop closes the server.
 func TestWebServesTheDaemonsData(t *testing.T) {
 	b := speedBed(t, 70, true)
+	webOn(b)
 	l := &webListener{ch: make(chan net.Conn), done: make(chan struct{})}
 	d := b.deps()
 	d.Web = webDeps(t, func() (lite.Listener, error) { return l, nil })
 	done := b.launch(d)
 	b.waitCount(`"event":"web_listen_ok"`, 1)
 
-	checkResultPages(t, l)
+	checkResultPages(t, b, l)
 	status, body := webGet(t, l, "/api/status")
 	if status != 200 || !strings.Contains(body, `"sys":{"state":"ok"`) {
 		t.Errorf("status: %d %s", status, body)
@@ -152,6 +181,7 @@ func TestWebServesTheDaemonsData(t *testing.T) {
 // measuring and tries again later.
 func TestWebPortFailureDoesNotStopTheDaemon(t *testing.T) {
 	b := newBed(t)
+	webOn(b)
 	var tries atomic.Int64
 	l := &webListener{ch: make(chan net.Conn), done: make(chan struct{})}
 	d := b.deps()

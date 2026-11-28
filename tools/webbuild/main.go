@@ -3,8 +3,9 @@
 // Content Security Policy forbids, texts without a key, keys missing in a language, and the size
 // budgets of the class.
 //
-// Usage: go run ./tools/webbuild [-web web] [-out internal/web/ui/dist] [-class router] [-check]
-// -check builds in memory and compares with what -out holds (exit 1 when it is stale).
+// Usage: go run ./tools/webbuild [-web web] [-out internal/web/ui/dist] [-class router] [-testdata DIR] [-check]
+// -check builds in memory and compares with what -out holds, and the copies in -testdata with
+// their sources (exit 1 when one is stale).
 // Exit: 0 built (or up to date), 1 a finding or a stale output, 2 usage or an unreadable source.
 package main
 
@@ -27,6 +28,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	web := fs.String("web", "web", "the shared sources")
 	dist := fs.String("out", filepath.Join("internal", "web", "ui", "dist"), "the output folder")
 	class := fs.String("class", "router", "the budget class of web/budgets.json")
+	testdata := fs.String("testdata", filepath.Join("internal", "web", "lite", "testdata"), "the server tests' copies of shared files")
 	check := fs.Bool("check", false, "compare with the output folder instead of writing it")
 	if fs.Parse(args) != nil || fs.NArg() != 0 {
 		return 2
@@ -55,13 +57,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if *check {
-		return compare(*dist, out, stderr)
+		return max(compare(*dist, out, stderr), mirror(*web, *testdata, true, stderr))
 	}
 	if err := write(*dist, out); err != nil {
 		_, _ = fmt.Fprintf(stderr, "webbuild: %v\n", err)
 		return 2
 	}
-	return 0
+	return mirror(*web, *testdata, false, stderr)
 }
 
 func total(out Output) int {

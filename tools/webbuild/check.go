@@ -70,6 +70,9 @@ func Check(s Source) []string {
 		}
 		switch {
 		case strings.HasSuffix(name, ".js"):
+			if strings.ContainsAny(text, "`") || strings.Contains(text, "/*") {
+				out = append(out, name+": js_trim_unsafe: a template literal or a block comment (trimJS would change it)")
+			}
 			out = append(out, scan(name, jsComment.ReplaceAllString(text, ""), jsRules(), strings.HasPrefix(name, "pages/"))...)
 		case strings.HasSuffix(name, ".css"):
 			css := cssComment.ReplaceAllString(text, "")

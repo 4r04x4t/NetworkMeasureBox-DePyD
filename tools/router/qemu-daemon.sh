@@ -406,22 +406,23 @@ step_log() {
 	return "$bad"
 }
 
-# fw_place: reads chain input as nft lists it (stdin) and prints "placed" when the rule line of
+# fw_place: reads chain input as nft lists it (stdin) and prints "placed" when every rule line of
 # FW_RULE_FILE is in it exactly once, after the loopback accept and before the established accept
 # and every zone jump (fw4's chain-prepend place); else what is wrong
 fw_place() {
-	local rule
-	rule=$(grep -v '^[[:space:]]*#' -- "$FW_RULE_FILE" | grep .)
-	awk -v rule="$rule" '
+	local rules
+	rules=$(grep -v '^[[:space:]]*#' -- "$FW_RULE_FILE" | grep .)
+	awk -v rules="$rules" '
+		BEGIN { want = split(rules, r, "\n"); for (i = 1; i <= want; i++) mine[r[i]] = 1 }
 		{ line = $0; sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line) }
 		line == "iifname \"lo\" accept" || line ~ /^iifname "lo" accept comment / { lo = 1 }
 		line ~ /^ct state established,related accept/ { est = 1 }
 		line ~ / jump input_[a-z0-9_]+( |$)/ { jump = 1 }
-		line == rule { n++; if (!lo || est || jump) bad = 1 }
-		index(line, "nmbd-ports") && line != rule { other++ }
+		line in mine { seen[line]++; if (!lo || est || jump) bad = 1; next }
+		index(line, "nmbd-ports") { other++ }
 		END {
-			if (n != 1) print "the rule is in chain input " n + 0 " times"
-			else if (bad) print "the rule is not between the loopback accept and the established accept"
+			for (l in mine) if (seen[l] != 1) { print "a rule is in chain input " seen[l] + 0 " times"; exit }
+			if (bad) print "a rule is not between the loopback accept and the established accept"
 			else if (other) print "another line names nmbd-ports"
 			else print "placed"
 		}'

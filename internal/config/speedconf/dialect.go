@@ -140,7 +140,7 @@ func (p *parser) issue(section, key string, line int, code string) {
 	if key == "" && code != CodeHeaderTrailingText {
 		p.lose(section, line, code) // a dropped line, in whatever section
 	}
-	if p.want[section] {
+	if p.want[section] || (section == webSection && key == webKey) {
 		p.doc.issues = append(p.doc.issues, Issue{Section: section, Key: key, Line: line, Code: code})
 	}
 }
@@ -232,10 +232,14 @@ func (p *parser) option(n int, trimmed []byte, indent int) {
 	if p.section == "" {
 		p.lose("", n, CodeIgnoredLine) // an option before the first header belongs to no section
 	}
-	if p.section == "" || !p.want[p.section] {
+	web := p.section == webSection // of [web], the key enabled alone is kept (speedconf.go, Web)
+	if p.section == "" || (!p.want[p.section] && !web) {
 		return // text before the first header, or a section not kept (its continuations too)
 	}
 	key := strings.ToLower(string(bytes.TrimSpace(trimmed[:at])))
+	if web && key != webKey {
+		return // another reader's key of [web]
+	}
 	sec := p.doc.keys[p.section]
 	if sec == nil {
 		sec = map[string]*entry{}

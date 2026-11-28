@@ -5,12 +5,12 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"embed"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
 	"net/netip"
-	"os"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -27,6 +27,13 @@ import (
 )
 
 func TestMain(m *testing.M) { host.Main(m) }
+
+// shared holds the copies of web/'s test data and English texts that tools/webbuild keeps in
+// testdata (round 2, finding f): embedded, so the test binary reads no file and runs from any
+// folder; webbuild -check fails when a copy differs from web/.
+//
+//go:embed testdata
+var shared embed.FS
 
 // private4, linkLocal6 and unique6 are LAN addresses, built here because a test file names only
 // reserved, loopback and unspecified addresses in its texts.
@@ -83,7 +90,7 @@ type bed struct {
 // form: its member "record").
 func fixtureRecord(t testing.TB) []byte {
 	t.Helper()
-	raw, err := os.ReadFile("../../../web/test/data/record-status.json")
+	raw, err := shared.ReadFile("testdata/data_record-status.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,12 +346,12 @@ func TestStatusTopics(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the same values the page modules are tested on (web/test/ui.test.mjs)
-	shared, err := os.ReadFile("../../../web/test/data/topics.json")
+	topicsRaw, err := shared.ReadFile("testdata/data_topics.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var topics map[string]json.RawMessage
-	if err := json.Unmarshal(shared, &topics); err != nil || len(topics) != len(Topics()) {
+	if err := json.Unmarshal(topicsRaw, &topics); err != nil || len(topics) != len(Topics()) {
 		t.Fatalf("topics.json: %d topics, %v", len(topics), err)
 	}
 	want := map[string]string{}
@@ -480,7 +487,7 @@ func TestPanicIsContained(t *testing.T) {
 
 // Every error key the server can answer with has a text in the catalog.
 func TestErrorKeysHaveTexts(t *testing.T) {
-	raw, err := os.ReadFile("../../../web/i18n/en.json")
+	raw, err := shared.ReadFile("testdata/i18n_en.json")
 	if err != nil {
 		t.Fatal(err)
 	}

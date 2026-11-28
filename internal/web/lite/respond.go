@@ -3,6 +3,7 @@ package lite
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"net"
 	"strconv"
 	"strings"
@@ -251,6 +252,10 @@ func (s *Server) results(w *bufio.Writer, req request) {
 		return
 	}
 	page, err := s.cfg.Source.Results(before, int(limit))
+	if errors.Is(err, ErrBusy) {
+		writeError(w, req, errBusy)
+		return
+	}
 	if err != nil {
 		writeError(w, req, errUnavailable)
 		return

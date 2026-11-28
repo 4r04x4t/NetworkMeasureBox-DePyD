@@ -9,6 +9,7 @@ import (
 const (
 	webDir  = "../../web"
 	distDir = "../../internal/web/ui/dist"
+	testDir = "../../internal/web/lite/testdata"
 )
 
 func source(t *testing.T) Source {
@@ -57,6 +58,9 @@ func TestRealSourcesBuildCleanAndDistIsFresh(t *testing.T) {
 	var stderr bytes.Buffer
 	if code := compare(distDir, out, &stderr); code != 0 {
 		t.Fatalf("internal/web/ui/dist is not what web/ builds: %s", stderr.String())
+	}
+	if code := mirror(webDir, testDir, true, &stderr); code != 0 {
+		t.Fatalf("the server tests' copies differ from web/: %s", stderr.String())
 	}
 	if len(s.Tables.Languages) != 11 {
 		t.Errorf("%d languages, the project's translation files have 11", len(s.Tables.Languages))
@@ -151,11 +155,36 @@ func TestBudgetIsEnforced(t *testing.T) {
 		t.Errorf("an unknown class gave %v", f)
 	}
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"-web", webDir, "-out", distDir, "-check"}, &stdout, &stderr); code != 0 {
+	if code := run([]string{"-web", webDir, "-out", distDir, "-testdata", testDir, "-check"}, &stdout, &stderr); code != 0 {
 		t.Errorf("webbuild -check: exit %d: %s", code, stderr.String())
 	}
-	if code := run([]string{"-web", webDir, "-out", t.TempDir(), "-check"}, &stdout, &stderr); code != 1 {
+	if code := run([]string{"-web", webDir, "-out", t.TempDir(), "-testdata", testDir, "-check"}, &stdout, &stderr); code != 1 {
 		t.Errorf("webbuild -check against an empty folder: exit %d, want 1", code)
+	}
+	if code := run([]string{"-web", webDir, "-out", distDir, "-testdata", t.TempDir(), "-check"}, &stdout, &stderr); code != 1 {
+		t.Errorf("webbuild -check without the server tests' copies: exit %d, want 1", code)
+	}
+}
+
+// Round 2: trimJS drops comment-only and blank lines and indentation, and nothing else; a source
+// it could change (a template literal, a block comment) is a finding.
+func TestTrimJS(t *testing.T) {
+	src := "// head\n\nexport function f(a) {\n  // inner\n\tconst u = 'http://x/'; // tail kept\n  return a;\n}\n"
+	want := "export function f(a) {\nconst u = 'http://x/'; // tail kept\nreturn a;\n}\n"
+	if got := string(trimJS(src)); got != want {
+		t.Errorf("trimJS:\n%q\nwant\n%q", got, want)
+	}
+	for _, bad := range []string{"const s = `a\n  b`;\n", "/* x\n  y */\n"} {
+		s := source(t)
+		s = clone(s)
+		s.Files["shell/shell.js"] += bad
+		found := false
+		for _, f := range Check(s) {
+			found = found || strings.Contains(f, "js_trim_unsafe")
+		}
+		if !found {
+			t.Errorf("%q: no js_trim_unsafe finding", bad)
+		}
 	}
 }
 
@@ -171,7 +200,7 @@ func TestShellDocuments(t *testing.T) {
 		}
 		text := string(doc)
 		for _, want := range []string{`<html lang="` + l.Tag + `"`, `aria-current="true">` + l.Name + `</a>`, `href="/speed">`,
-			`src="/assets/shell.h.js"`, `&#34;langs&#34;`, `<a href="?lang=zh" hreflang="zh" lang="zh"`, `>中文</a>`} {
+			`src="/assets/shell.h.js"`, `data-manifest='{"langs":[`, `<a href="?lang=zh" hreflang="zh" lang="zh"`, `>中文</a>`} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s: the shell lacks %s", l.ID, want)
 			}

@@ -175,6 +175,23 @@ func gz(b []byte) []byte {
 	return buf.Bytes()
 }
 
+// trimJS drops the lines that are only a comment or blank and the indentation of the others
+// (package RT-WEB-1 round 2: about 1.3 KB of the image, which nmbd's xz budget needed). Nothing
+// else changes: no line is joined, no token touched. It is safe only for sources without
+// template literals and block comments, which Check refuses (js_trim_unsafe).
+func trimJS(src string) []byte {
+	var b strings.Builder
+	for _, line := range strings.Split(src, "\n") {
+		t := strings.TrimLeft(line, " \t")
+		if t == "" || strings.HasPrefix(t, "//") {
+			continue
+		}
+		b.WriteString(t)
+		b.WriteByte('\n')
+	}
+	return []byte(b.String())
+}
+
 // asset makes the hashed file of one source: base.<hash>.ext, served below /assets/.
 func asset(base, ext, typ string, raw []byte) File {
 	h := hashOf(raw)
@@ -187,12 +204,12 @@ func Build(s Source) (Output, error) {
 	var out Output
 	fixed := map[string]File{
 		"app.css":  asset("app", "css", typeCSS, []byte(s.Files["styles/app.css"])),
-		"shell.js": asset("shell", "js", typeJS, []byte(s.Files["shell/shell.js"])),
+		"shell.js": asset("shell", "js", typeJS, trimJS(s.Files["shell/shell.js"])),
 		"icon.svg": asset("icon", "svg", typeSVG, []byte(s.Files["shell/icon.svg"])),
 	}
 	modules := map[string]File{}
 	for _, p := range s.Tables.Pages {
-		modules[p.ID] = asset("p."+p.ID, "js", typeJS, []byte(s.Files["pages/"+p.ID+"/page.js"]))
+		modules[p.ID] = asset("p."+p.ID, "js", typeJS, trimJS(s.Files["pages/"+p.ID+"/page.js"]))
 	}
 	for _, name := range []string{"app.css", "shell.js", "icon.svg"} {
 		out.Files = append(out.Files, fixed[name])
@@ -291,7 +308,9 @@ func shellDoc(s Source, l Language, fixed, modules, bundles map[string]File) ([]
 		case verb == "tag":
 			return html.EscapeString(l.Tag)
 		case verb == "manifest":
-			return html.EscapeString(string(manJSON))
+			// in a single-quoted attribute (round 2: 260 B of the image): json.Marshal already
+			// writes <, > and & as \u escapes, so only the quote itself is escaped
+			return strings.ReplaceAll(string(manJSON), "'", "&#39;")
 		case verb == "menu":
 			return menu.String()
 		case verb == "langs":

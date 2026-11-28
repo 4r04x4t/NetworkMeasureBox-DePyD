@@ -204,17 +204,22 @@ func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 
 // routerWebPort is the port of the read-only web page (package RT-WEB-1): TCP 8080 on every
 // address of the unit. nmbd holds no capability, so it cannot take a port below 1024; the
-// package's fw4 include (tools/router/files/etc/nmbd/fw4-ports.nft) drops 8080 from everything
-// but the LAN bridge, and the server itself takes only private, link-local and loopback peers.
+// package's fw4 include (tools/router/files/etc/nmbd/fw4-ports.nft) lets 8080 in from the LAN
+// bridge and from private sources on the other sides (owner decision B), and the server itself
+// takes only private, link-local and loopback peers.
 const routerWebPort = 8080
 
 // routerWeb wires the web server; without the embedded UI (a broken build) there is none.
+// Owner decision A (2026-11-28): the port opens only with [web] enabled = true in nmb.conf and a
+// login; this build has none (Login nil: S-01's router-minimum plugs in at routerd.WebLogin), so
+// the port stays closed and Listen is never called.
 func routerWeb() routerd.WebDeps {
 	u, err := ui.Load()
 	if err != nil {
 		return routerd.WebDeps{}
 	}
-	return routerd.WebDeps{UI: u, Listen: func() (net.Listener, error) { return net.ListenTCP("tcp", &net.TCPAddr{Port: routerWebPort}) }}
+	return routerd.WebDeps{UI: u, Login: nil,
+		Listen: func() (net.Listener, error) { return net.ListenTCP("tcp", &net.TCPAddr{Port: routerWebPort}) }}
 }
 
 // routerProbe is the probe's configuration; nil when the target list does not parse (a build

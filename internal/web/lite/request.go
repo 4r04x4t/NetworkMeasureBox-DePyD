@@ -30,6 +30,7 @@ type request struct {
 	path       string
 	query      map[string]string
 	host       string
+	hostSeen   bool // a Host header was read (also an empty one)
 	gzip       bool
 	noneMatch  string
 	acceptLang string
@@ -108,10 +109,16 @@ func (r *request) requestLine(line string) error {
 	return nil
 }
 
-// safePath: an absolute path of letters, digits and "/", ".", "-", "_"; no "//", no "..".
+// safePath: an absolute path of letters, digits and "/", ".", "-", "_"; no "//", no "..", and no
+// segment that is "." (round 2, finding e: "/./speed" or "/speed/." names a page another way).
 func safePath(p string) bool {
 	if !strings.HasPrefix(p, "/") || strings.Contains(p, "//") || strings.Contains(p, "..") {
 		return false
+	}
+	for _, seg := range strings.Split(p[1:], "/") {
+		if seg == "." {
+			return false
+		}
 	}
 	return wordBytes(p, "/.-_")
 }
@@ -155,7 +162,10 @@ func (r *request) header(line string) error {
 	value = strings.TrimSpace(value)
 	switch strings.ToLower(name) {
 	case "host":
-		r.host = value
+		if r.hostSeen { // round 2, finding d: two Host headers are refused (RFC 9112 3.2)
+			return errBadRequest
+		}
+		r.host, r.hostSeen = value, true
 	case "accept-encoding":
 		r.gzip = acceptsGzip(value)
 	case "if-none-match":

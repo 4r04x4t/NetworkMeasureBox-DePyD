@@ -83,6 +83,21 @@ type ISP struct {
 	ConnectionType string
 }
 
+// Web is the key of [web] this reader takes (package RT-WEB-1 round 2): whether the owner asked
+// for the router's web port. It is true only when the file itself sets enabled to a true word:
+// the schema's default (true) is the full build's, and the router keeps the port closed by
+// default (owner, 2026-11-28). A missing, unreadable or invalid value is false (fail closed).
+// Asking is not opening: the daemon also needs a login (routerd.WebDeps.Login).
+type Web struct {
+	Enabled bool
+}
+
+// The one key of Web (spec/config/keys.json web.enabled, type bool).
+const (
+	webSection = "web"
+	webKey     = "enabled"
+)
+
 // Settings is one read.
 type Settings struct {
 	State State
@@ -92,6 +107,7 @@ type Settings struct {
 	Speedtest Speedtest
 	DataCap   DataCap
 	ISP       ISP
+	Web       Web
 	Issues    []Issue
 	// Lost is the first line anywhere in the file that the dialect dropped (too long, not UTF-8,
 	// no delimiter, a broken header, an option before the first header), a header of one of this
@@ -171,8 +187,22 @@ func decode(doc *document, state State, reason string, table keyTable) Settings 
 	}
 	s.Lost, s.Sum = doc.lost, doc.sum
 	s.Issues = append(s.Issues, doc.issues...)
+	s.Issues = append(s.Issues, applyWeb(&s, doc)...)
 	s.Issues = append(s.Issues, applyDocument(&s, doc, fields, table)...)
 	return s
+}
+
+// applyWeb sets Web.Enabled from the file only; no default is applied (see Web). The key's row
+// is not linked (the router build's size): the value is a bool word, as the schema's type says.
+// The [web] entry is taken out of doc, so the speed keys' pass never sees it.
+func applyWeb(s *Settings, doc *document) []Issue {
+	e := doc.keys[webSection][webKey]
+	delete(doc.keys, webSection)
+	if e == nil {
+		return nil
+	}
+	f := boolField(webSection+"."+webKey, func(s *Settings) *bool { return &s.Web.Enabled })
+	return setValue(s, f, schema.Key{Section: webSection, Key: webKey}, e)
 }
 
 // applyDocument sets every wanted key the file has, and reports the keys it does not take.

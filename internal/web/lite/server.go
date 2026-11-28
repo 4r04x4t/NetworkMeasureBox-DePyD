@@ -12,6 +12,7 @@ package lite
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"net"
 	"net/netip"
@@ -32,6 +33,9 @@ const (
 	writeTimeout      = 10 * time.Second // for one answer or one stream write
 	maxRequests       = 100              // on one connection
 	writeBuffer       = 2048
+	// the wait after a failed accept: doubled from acceptWaitMin up to acceptWaitMax
+	acceptWaitMin = 5 * time.Millisecond
+	acceptWaitMax = time.Second
 )
 
 // Notice kinds (counted by the daemon, never per request in the log).
@@ -40,6 +44,8 @@ const (
 	NoticeBusy        = "web_busy"
 	NoticePanic       = "web_panic"
 	NoticeBadRequest  = "web_bad_request"
+	// NoticeAcceptFailed: an accept failed; the server waits and accepts again
+	NoticeAcceptFailed = "web_accept_failed"
 )
 
 // OutageRow is one outage as the pages show it.
@@ -94,12 +100,16 @@ type Source struct {
 	Results func(before int64, limit int) (ResultPage, error)
 }
 
+// ErrBusy is what a Results source returns when it will not read now (its read rate is used
+// up): the client gets 503 busy with Retry-After, the daemon's store is not touched.
+var ErrBusy = errors.New("lite: source busy")
+
 // Config is everything the server uses.
 type Config struct {
 	Clock  clock.Clock
 	UI     *ui.UI
 	Source Source
-	// PeerOK decides whether a connection is taken; nil: LANPeer.
+	// PeerOK decides whether a connection is taken; nil: PrivatePeer.
 	PeerOK func(net.Addr) bool
 	// Notice counts an event of the kinds above; nil: not counted.
 	Notice               func(kind string)
@@ -121,6 +131,8 @@ type Server struct {
 	closed  bool
 	ln      net.Listener
 	wg      sync.WaitGroup
+	ctx     context.Context // ends at Close: the accept loop's waits end with it
+	cancel  context.CancelFunc
 }
 
 // New checks the configuration.
@@ -129,7 +141,7 @@ func New(cfg Config) (*Server, error) {
 		return nil, errors.New("lite: clock, UI and record source are required")
 	}
 	if cfg.PeerOK == nil {
-		cfg.PeerOK = LANPeer
+		cfg.PeerOK = PrivatePeer
 	}
 	if cfg.MaxConns <= 0 {
 		cfg.MaxConns = DefaultMaxConns
@@ -137,12 +149,18 @@ func New(cfg Config) (*Server, error) {
 	if cfg.MaxStreams <= 0 {
 		cfg.MaxStreams = DefaultMaxStreams
 	}
-	return &Server{cfg: cfg, conns: map[net.Conn]struct{}{}}, nil
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Server{cfg: cfg, conns: map[net.Conn]struct{}{}, ctx: ctx, cancel: cancel}, nil
 }
 
-// LANPeer takes a peer whose address is private (RFC 1918, RFC 4193), link-local or loopback.
-// The firewall already lets only the LAN bridge reach the port; this is the second lock.
-func LANPeer(a net.Addr) bool {
+// PrivatePeer takes a peer whose address is private (RFC 1918, RFC 4193 fc00::/7), link-local
+// unicast (169.254/16, fe80::/10) or loopback: the sources the image's ssh rule takes. Owner
+// decision B (2026-11-28): the page is for the LAN and for the home network on the WAN side
+// (today 192.168.8.0/24), by this rule and never by a named subnet. Everything else is refused:
+// public, unspecified, the shared space 100.64/10, NAT64 and IPv4-compatible forms, fec0::/10,
+// multicast and broadcast. The fw4 include (tools/router/files/etc/nmbd/fw4-ports.nft) holds the
+// same rule; this is the second lock.
+func PrivatePeer(a net.Addr) bool {
 	ap, err := netip.ParseAddrPort(a.String())
 	if err != nil {
 		return false
@@ -167,19 +185,35 @@ func (s *Server) Serve(ln Listener) error {
 	}
 	s.ln = ln
 	s.mu.Unlock()
+	var wait time.Duration
 	for {
 		c, err := ln.Accept()
-		if err != nil {
-			s.mu.Lock()
-			closed := s.closed
-			s.mu.Unlock()
-			if closed {
-				return nil
-			}
-			return err
+		if err == nil {
+			wait = 0
+			s.take(c)
+			continue
 		}
-		s.take(c)
+		if s.isClosed() {
+			return nil
+		}
+		if errors.Is(err, net.ErrClosed) {
+			return err // the listener was closed under the server: nothing more will come
+		}
+		// round 2, finding b: a failed accept (EMFILE under nofile 64, ECONNABORTED, ENOBUFS) ends
+		// nothing; the server waits, longer each time up to acceptWaitMax, and accepts again
+		s.notice(NoticeAcceptFailed)
+		wait = min(max(2*wait, acceptWaitMin), acceptWaitMax)
+		if s.cfg.Clock.Sleep(s.ctx, wait) != nil {
+			return nil
+		}
 	}
+}
+
+func (s *Server) isClosed() bool {
+	s.mu.Lock()
+	closed := s.closed
+	s.mu.Unlock()
+	return closed
 }
 
 // take starts a connection's goroutine, or closes it: a peer outside the LAN without a word, a
@@ -270,6 +304,7 @@ func (s *Server) refuse(c net.Conn, w *bufio.Writer, err error) {
 func (s *Server) Close() {
 	s.mu.Lock()
 	s.closed = true
+	s.cancel()
 	ln := s.ln
 	for c := range s.conns {
 		_ = c.Close()

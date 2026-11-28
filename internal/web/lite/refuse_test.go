@@ -36,6 +36,12 @@ func TestRefusedRequests(t *testing.T) {
 		{"bad header", "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nnocolon\r\n\r\n", 400},
 		{"other host", "GET /api/status HTTP/1.1\r\nHost: evil.example\r\n\r\n", 421},
 		{"rebinding host", "GET / HTTP/1.1\r\nHost: nmb.attacker.example:8080\r\n\r\n", 421},
+		{"two hosts", "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nHost: evil.example\r\n\r\n", 400},
+		{"two hosts, the same", "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nhost: 127.0.0.1\r\n\r\n", 400},
+		{"dot segment", "GET /./speed HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", 400},
+		{"dot segment last", "GET /speed/. HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", 400},
+		{"dot segment in assets", "GET /assets/./app.css HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", 400},
+		{"dot alone", "GET /. HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", 400},
 		{"no host", "GET / HTTP/1.1\r\n\r\n", 421},
 		{"unknown api", "GET /api/config HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n", 404},
 		{"api traversal", "GET /api/status/x HTTP/1.1\r\nHost: [::1]:8080\r\nConnection: close\r\n\r\n", 404},
@@ -75,16 +81,32 @@ func TestHostCheck(t *testing.T) {
 
 // Security (exposure): a peer that is not on a private, link-local or loopback address gets no
 // byte, and is counted.
-func TestOnlyLANPeers(t *testing.T) {
+func TestOnlyPrivatePeers(t *testing.T) {
 	port := func(a netip.Addr) string { return netip.AddrPortFrom(a, 1).String() }
 	mapped := func(a netip.Addr) netip.Addr { return netip.AddrFrom16(a.As16()) }
 	for from, want := range map[string]bool{port(private4(20)): true, port(netip.AddrFrom4([4]byte{10, 0, 0, 5})): true,
 		port(netip.AddrFrom4([4]byte{172, 16, 3, 4})): true, port(netip.AddrFrom4([4]byte{169, 254, 1, 1})): true, "127.0.0.1:1": true,
 		port(linkLocal6().WithZone("br-lan")): true, port(unique6()): true, port(mapped(private4(9))): true, "[::1]:1": true,
 		"203.0.113.9:1": false, "[2001:db8::1]:1": false, port(mapped(netip.MustParseAddr("203.0.113.9"))): false,
-		port(netip.AddrFrom4([4]byte{172, 32, 0, 1})): false, "pipe": false, "": false} {
-		if got := LANPeer(addr(from)); got != want {
-			t.Errorf("LANPeer(%q) = %v, want %v", from, got, want)
+		port(netip.AddrFrom4([4]byte{172, 32, 0, 1})): false, "pipe": false, "": false,
+		// round 2, finding c: none of these is a private source
+		"0.0.0.0:1": false, "[::]:1": false, // unspecified
+		port(netip.AddrFrom4([4]byte{100, 64, 1, 1})):                                                        false, // shared address space (CGNAT)
+		port(netip.AddrFrom4([4]byte{100, 127, 255, 254})):                                                   false, // its last address
+		port(netip.AddrFrom16([16]byte{0: 0x00, 1: 0x64, 2: 0xff, 3: 0x9b, 12: 192, 13: 168, 14: 1, 15: 1})): false, // NAT64 of a private v4
+		port(netip.AddrFrom16([16]byte{12: 192, 13: 168, 14: 1, 15: 1})):                                     false, // IPv4-compatible (not mapped)
+		port(netip.AddrFrom16([16]byte{0: 0xfe, 1: 0xc0, 15: 1})):                                            false, // site-local (deprecated)
+		port(netip.AddrFrom16([16]byte{0: 0xff, 1: 0x02, 15: 1})):                                            false, // link-local multicast
+		port(netip.AddrFrom16([16]byte{0: 0xff, 1: 0x05, 15: 1})):                                            false, // site multicast
+		port(netip.AddrFrom4([4]byte{224, 0, 0, 1})):                                                         false, // IPv4 multicast
+		port(netip.AddrFrom4([4]byte{255, 255, 255, 255})):                                                   false, // broadcast
+		port(mapped(netip.AddrFrom4([4]byte{100, 64, 0, 1}))):                                                false, // mapped CGNAT
+		port(netip.AddrFrom4([4]byte{11, 0, 0, 1})):                                                          false, port(netip.AddrFrom4([4]byte{192, 169, 0, 1})): false,
+		port(netip.AddrFrom16([16]byte{0: 0xfe, 1: 0x00, 15: 1})): false, // just below fc00::/7
+		port(netip.AddrFrom16([16]byte{0: 0xfc, 15: 1})):          true,  // fc00::/7, its first half
+	} {
+		if got := PrivatePeer(addr(from)); got != want {
+			t.Errorf("PrivatePeer(%q) = %v, want %v", from, got, want)
 		}
 	}
 	b := newBed(t, nil)

@@ -10,7 +10,9 @@
 #                     with it differs by that include line alone; U-R11's rules (render_rules) hold;
 #                     then the prints, the include files put in place of their include lines, loaded
 #                     with the PC's nft into a private network namespace (fw-netns.sh): the stock
-#                     firewall gives fw-nmbd-stock.want, the image's fw-netns.want, whatever the
+#                     firewall gives fw-nmbd-stock.want, the image's fw-nmbd-image.want (the image's
+#                     fw-netns.want with TCP 8080 open from private sources on the uplinks: owner
+#                     decision B of RT-WEB-1), whatever the
 #                     order of the guard; the stock print without the include must open TCP 8080 on
 #                     wlan0 and mob0 (the plant: a matrix that cannot see the include proves nothing)
 # Usage: tools/router/nmbd-fw-selftest.sh --rootfs DIR
@@ -25,6 +27,7 @@ readonly ROOTFS HERE
 readonly FILES="$HERE/files"
 readonly NFT="$FILES/etc/nmbd/fw4-ports.nft"
 readonly STOCK_WANT="$HERE/fw-nmbd-stock.want"
+readonly IMAGE_WANT="$HERE/fw-nmbd-image.want"
 readonly PORTS_STOCK_WANT="$HERE/fw-nmbd-ports-stock.want"
 readonly PORTS_IMAGE_WANT="$HERE/fw-nmbd-ports-image.want"
 # the rule file as reviewed (round 2, F1): a narrowed or widened rule is a change of this copy too
@@ -114,17 +117,20 @@ inlined() {
 		{ print }' "$1" >"$2"
 }
 
-# placed FILE: one line about where the rule sits in chain input, or nothing when it is right:
-# once, in chain input, after the loopback accept, before the established accept and every jump
+# placed FILE: one line about where the rules sit in chain input, or nothing when they are right:
+# each once (as many marked lines as the rule file has rules), in chain input, after the loopback
+# accept, before the established accept and every jump
 placed() {
-	awk -v mark="$RULE_MARK" '
+	local want
+	want=$(grep -v '^[[:space:]]*#' -- "$NFT" | grep -c .)
+	awk -v mark="$RULE_MARK" -v want="$want" '
 		/^\tchain [a-z_0-9]+ \{$/ { chain = $2; next }
 		/^\t\}$/ { chain = ""; next }
 		index($0, mark) { n++; if (chain != "input") print "the rule is in chain " chain; if (!lo) print "the rule is before the loopback accept"; if (est || jump) print "the rule is after the established accept or a zone jump"; next }
 		chain == "input" && /iifname "lo" accept/ { lo = 1 }
 		chain == "input" && /ct state established,related accept/ { est = 1 }
 		chain == "input" && / jump input_/ { jump = 1 }
-		END { if (n != 1) print "the rule is printed " n + 0 " times" }' "$1"
+		END { if (n != want) print "the rules are printed " n + 0 " times, the file has " want }' "$1"
 }
 
 # matrix_is NAME PRINT WANT: the inlined print enforced must give WANT
@@ -189,9 +195,13 @@ cmp -s -- "$NFT" "$RULE_WANT" && pass rule-file-exact || fail rule-file-exact "$
 
 # B5-R7..R9: enforced
 matrix_is stock-nmbd "$O/stock-nmbd.nft" "$STOCK_WANT"
-matrix_is image-nmbd "$O/image-nmbd.nft" "$UPLINK_MATRIX"
-matrix_is image-guard-first "$O/image-guard-first.nft" "$UPLINK_MATRIX"
-matrix_is image-guard-last "$O/image-guard-last.nft" "$UPLINK_MATRIX"
+matrix_is image-nmbd "$O/image-nmbd.nft" "$IMAGE_WANT"
+matrix_is image-guard-first "$O/image-guard-first.nft" "$IMAGE_WANT"
+matrix_is image-guard-last "$O/image-guard-last.nft" "$IMAGE_WANT"
+# the image's matrix with the include is the image's own (fw-netns.want, RT-1043u) but for TCP
+# 8080 from the private kinds on the three uplinks: nothing else may differ
+d=$( (diff -- "$UPLINK_MATRIX" "$IMAGE_WANT" || true) | grep '^[<>]' | sed -E 's/^([<>]) in (eth0\.2|wlan0|mob0) tcp\/8080 from (10\/8|172\.16\/12|192\.168\/16|169\.254\/16|unique-local-v6|link-local-v6): (closed|open)$/\1 \4/' | sort | uniq -c | tr -s ' ' | tr '\n' ';')
+[ "$d" = ' 18 < closed; 18 > open;' ] && pass image-want-differs-by-8080 || fail image-want-differs-by-8080 "$d"
 matrix_is stock-guard-first "$O/stock-guard-first.nft" "$STOCK_WANT"
 matrix_is stock-guard-last "$O/stock-guard-last.nft" "$STOCK_WANT"
 # every NMB port, TCP and UDP, from IPv4 and IPv6, in and across to the LAN side's addresses
@@ -204,6 +214,14 @@ sed -i 's/meta l4proto { tcp, udp } th dport { 80, 5201, 8080, 8443 }/tcp dport 
 if cmp -s "$T/narrow.nft" "$T/stock-nmbd.p.nft"; then fail plant-narrow 'the sed changed nothing'; else
 	ports_plant narrow "$T/narrow.nft" 'in wlan0 udp/5201 from public-v4: open' 'in mob0 tcp/80 from public-v6: open' \
 		'cross wlan0 to br-lan udp/8443 from public-v4: open' 'in wlan0 udp/80 from link-local-v6: open'
+fi
+# the checker's plant (RT-WEB-1 round 2): the web accept rules widened to every source; TCP 8080
+# from a public source must then be seen open on the uplinks
+inlined "$O/stock-nmbd.nft" "$T/wide.nft"
+sed -i -E 's/ip6? saddr \{ [^}]* \} accept comment "nmbd-ports: web/accept comment "nmbd-ports: web/' "$T/wide.nft"
+if cmp -s "$T/wide.nft" "$T/stock-nmbd.p.nft"; then fail plant-wide 'the sed changed nothing'; else
+	ports_plant wide "$T/wide.nft" 'in eth0.2 tcp/8080 from public-v4: open' 'in wlan0 tcp/8080 from public-v6: open' \
+		'in mob0 tcp/8080 from public-v4: open'
 fi
 # the plant: the stock print without the include; TCP 8080 must be seen open on wlan0 and mob0
 inlined "$O/stock-none.nft" "$T/plant.nft"
