@@ -55,6 +55,13 @@ func (s *Store) Rows(afterID int64, limit int) (Page, error) {
 	return Page{Store: place, Rows: rows, More: more || cut, Usage: s.usage}, nil
 }
 
+// LastID is the id of the newest row the store has given out (0: none yet). Ids grow by one.
+func (s *Store) LastID() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.nextID - 1
+}
+
 // fitBytes keeps the first rows whose lines fit maxPageRowBytes (at least one).
 func fitBytes(rows []Row) ([]Row, bool) {
 	total := 0

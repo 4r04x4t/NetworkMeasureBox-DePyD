@@ -146,6 +146,9 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		routerSource + " SpeedTest": 1, routerSource + " SpeedDepsCLI": 1, routerSource + " RunDeps": 3,
 		// M-02a: the outage engine's part of the probe's configuration (data and the stick's opener).
 		routerSource + " OutageConfig": 1,
+		// RT-WEB-1: the web server's wiring (the embedded UI and the function that opens TCP 8080),
+		// handed into Deps and used by the body behind the proof.
+		routerSource + " WebDeps": 3,
 	}
 	if !reflect.DeepEqual(uses, want) {
 		t.Fatalf("names of package routerd in cmd/nmbd: %v, want exactly %v", uses, want)
@@ -198,11 +201,12 @@ var reviewedFiles = map[string]struct {
 	"profile_full.go": {"!router", []string{"errors", "io", "nmb/internal/sandbox"}},
 	// M-01: net/netip (the router's targets), the probe's echo, engine and sock (its socket) and
 	// statefile's kernrand (its nonce: never crypto/rand); SPD-1: speedconf, netx and speedstore;
-	// M-04a: the iPerf3 engine and the runner (kernrand is the engine's random source too)
-	"profile_router.go": {"router", []string{"fmt", "io", "net/netip", "nmb/internal/clock", "nmb/internal/config/speedconf",
+	// M-04a: the iPerf3 engine and the runner (kernrand is the engine's random source too);
+	// RT-WEB-1: net for the one net.ListenTCP of the web port (routerWeb) and the embedded UI
+	"profile_router.go": {"router", []string{"fmt", "io", "net", "net/netip", "nmb/internal/clock", "nmb/internal/config/speedconf",
 		"nmb/internal/netx", "nmb/internal/probe/echo", "nmb/internal/probe/engine", "nmb/internal/probe/sock",
 		"nmb/internal/routerd", "nmb/internal/sandbox", "nmb/internal/speed/iperf3", "nmb/internal/speed/runner",
-		"nmb/internal/speedstore", "nmb/internal/statefile", "nmb/internal/statefile/kernrand", "os", "runtime/debug",
+		"nmb/internal/speedstore", "nmb/internal/statefile", "nmb/internal/statefile/kernrand", "nmb/internal/web/ui", "os", "runtime/debug",
 		"strconv", "strings", "time"}},
 }
 

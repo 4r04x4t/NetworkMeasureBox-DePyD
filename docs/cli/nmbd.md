@@ -33,7 +33,8 @@ Options:
                the run folder, and minute files on the USB data stick when
                it is mounted; it refuses to start without its seccomp
                filter. It records an outage when every target is lost for
-               15 seconds. It takes no other option.
+               15 seconds. It serves its read-only web page on TCP port
+               8080 to the LAN. It takes no other option.
   --status     router build only, as root: ask the running daemon for its
                status record and print it, one "key: value" line each. It
                writes nothing else and refuses to run without the seccomp
@@ -442,7 +443,8 @@ Run by the owner as root in the ssh session. It writes nothing but its answer: n
 (their sections above), and the speed members of package SPD-1:
   `speed_config` (`ok`, `missing` or `unreadable`: how `/etc/nmb/nmb.conf` was read at start),
   `speed_config_issues` (how many keys or lines of the speed sections were not taken), `listening_sockets`
-  (how many network sockets nmbd's own user listens on, from `/proc/self/net`; it should be 0),
+  (how many network sockets nmbd's own user listens on, from `/proc/self/net`; 1 while the web port of package
+  RT-WEB-1 listens, 0 without it; more is a fault),
   `results_store` (`memory` or `usb`: where `--results` reads from; `failed` when the store could not be
   opened), `usage_store` (`memory` or `usb`), `usage_reset_at_boot` (`true` while the usage counters are in
   memory only: without the data stick they start at 0 after every boot and every restart of nmbd),
@@ -699,3 +701,14 @@ nmbd --version
 nmbd --status
 nmbd --status --json
 ```
+
+### The web page (package RT-WEB-1)
+
+`nmbd --daemon` of the router build serves a read-only web page on TCP port 8080 (no login; the package's firewall
+include lets only the LAN bridge reach the port, and the server takes only peers with a private, link-local or
+loopback address and a `Host` header that is an IP address or `localhost`). Open it by the unit's address, for
+example `http://192.0.2.1:8080/` with the unit's own LAN address in place of the example. Pages: `/` (line state,
+ping targets, outages, last speed test, device), `/speed` (speed test rows, newest first) and `/outages`. It
+changes nothing on the unit. The status record carries `web` (`listening`, or the reason the port is not open; it
+is tried again every 30 s), `web_conns` and `web_streams` (open connections and live streams), and, when not 0,
+`web_peer_refused`, `web_busy`, `web_bad_request` and `web_panic`.

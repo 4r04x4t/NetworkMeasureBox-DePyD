@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"net"
 	"net/netip"
 	"os"
 	"runtime/debug"
@@ -25,6 +26,7 @@ import (
 	"nmb/internal/speedstore"
 	"nmb/internal/statefile"
 	"nmb/internal/statefile/kernrand"
+	"nmb/internal/web/ui"
 )
 
 // The router profile (package RT-1043a, brief RT-1043 5.2): the Go build for the 32 MiB
@@ -196,7 +198,23 @@ func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 		Redirect:    routerd.RedirectStderr,
 		Probe:       routerProbe(),
 		Speed:       routerSpeed(),
+		Web:         routerWeb(),
 	}
+}
+
+// routerWebPort is the port of the read-only web page (package RT-WEB-1): TCP 8080 on every
+// address of the unit. nmbd holds no capability, so it cannot take a port below 1024; the
+// package's fw4 include (tools/router/files/etc/nmbd/fw4-ports.nft) drops 8080 from everything
+// but the LAN bridge, and the server itself takes only private, link-local and loopback peers.
+const routerWebPort = 8080
+
+// routerWeb wires the web server; without the embedded UI (a broken build) there is none.
+func routerWeb() routerd.WebDeps {
+	u, err := ui.Load()
+	if err != nil {
+		return routerd.WebDeps{}
+	}
+	return routerd.WebDeps{UI: u, Listen: func() (net.Listener, error) { return net.ListenTCP("tcp", &net.TCPAddr{Port: routerWebPort}) }}
 }
 
 // routerProbe is the probe's configuration; nil when the target list does not parse (a build

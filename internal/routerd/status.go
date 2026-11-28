@@ -256,7 +256,8 @@ func (dm *daemon) details() []status.Member {
 	text("commit_time", dm.commitTime)
 	m = append(m, dm.measureMembers()...)
 	m = append(m, dm.outageMembers()...)
-	return append(m, dm.speedDetails()...)
+	m = append(m, dm.speedDetails()...)
+	return append(m, dm.webMembers()...)
 }
 
 // closeServer closes the status server at the stop: every connection is closed and the

@@ -290,6 +290,9 @@ func forbiddenCall(n ast.Node) string {
 // function of ProbeConfig. That no other kind of socket can be made is the filter's rule
 // (AF_UNIX, or AF_INET SOCK_DGRAM IPPROTO_ICMP: TestMipsStatusRules, TestMipsEchoSocketRules in
 // internal/sandbox).
+// RT-WEB-1: the web page's TCP listener is opened by the profile in cmd/nmbd and reaches this
+// package only as the Listen function of WebDeps (a lite.Listener); the server that reads it is
+// internal/web/lite. This package still names no socket call and does not import net.
 func TestNoNetworkAndNoProcess(t *testing.T) {
 	importers := map[string]bool{}
 	for name, f := range productFiles(t) {
