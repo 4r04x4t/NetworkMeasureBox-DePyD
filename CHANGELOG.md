@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- RT-WEB-1/S-01r: router web login. Password set as root with `nmbd --web-password` (stdin only), stored as PBKDF2-SHA256 in /etc/nmb/web-login (root:nmb 0640); 8 sessions, 30 min idle / 12 h absolute, logout; per-source and global login limits; every page, API and stream needs a session. Plain HTTP: password and cookie are not encrypted on the network.
 
 - Router build: a read-only Web UI inside nmbd on TCP port 8080 (RT-WEB-1, roadmap 4.4A measuring subset): dashboard, speed tests and outages, 11 languages, one live stream, about 12 KB compressed. It is OFF until a login exists (owner, 2026-11-28): `[web] enabled` in nmb.conf is refused while no login is ready, and no port is opened. When on, it is reachable from the LAN and from private source addresses on the WAN side. nmbd's seccomp filter now allows SO_REUSEADDR for the listener.
 
