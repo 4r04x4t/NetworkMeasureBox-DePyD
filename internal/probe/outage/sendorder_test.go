@@ -421,3 +421,27 @@ func TestRestartAtExactlyTheLimit(t *testing.T) {
 		}
 	}
 }
+
+// cause's "not down" term is reachable: a gateway answer and a gateway loss sent at the same
+// instant (an engine that names nothing in flight applies both), then every target lost at 0,
+// 1, 2 and 3 s with a threshold of 3 s. The gateway's run begins at its answer and reaches the
+// threshold: it is down, and its answer says nothing (M-02a-fix3 round 3).
+func TestDownGatewayAnsweredAtItsFirstLoss(t *testing.T) {
+	b := newBed(t, half, thr, Gateway, Public, Public)
+	boot, _ := b.clk.Boot()
+	b.d = New(Config{Roles: []Role{Gateway, Public, Public}, Threshold: 3 * time.Second, MaxGap: 3 * time.Second,
+		RefMono: b.origin, RefBoot: boot, BootOK: true})
+	send := func(target int, o result.Outcome, sec int) {
+		b.feed(result.Result{Target: target, Outcome: o, TxMono: b.origin.Add(time.Duration(sec) * time.Second), TxWallMs: at(int64(sec) * 1000)})
+	}
+	send(0, result.Answered, 0)
+	for sec := 0; sec <= 3; sec++ {
+		for i := range 3 {
+			send(i, result.LostUnsendable, sec)
+		}
+	}
+	b.want("O")
+	if row := b.events[0].ev.Row; row.Cause != CauseAllLost {
+		t.Fatalf("cause %s with the gateway down since its answer", row.Cause)
+	}
+}
