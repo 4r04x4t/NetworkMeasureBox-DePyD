@@ -199,9 +199,10 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   of 64 bytes, timeout 1.5 s. Every due request is one of: answered (its round trip, from the kernel's receive
   timestamp when the wall clock was stable, else from the monotonic clock); lost by timeout (no answer within
   1.5 s); lost unsendable (the network refused the send: ENETUNREACH, EHOSTUNREACH, ENETDOWN, EHOSTDOWN,
-  ENODEV, EADDRNOTAVAIL: no route, link down; counted as lost like a timeout, because the line cannot be used,
+  ENODEV, EADDRNOTAVAIL, and EPERM: the router itself refused it, e.g. a local nft output drop; no route, link
+  down; counted as lost like a timeout, because the line cannot be used,
   and counted apart so that it reads as "nothing left the box"); not measured (a fault of the probe or the box:
-  any other send error such as EPERM, ENOBUFS, EAGAIN, no socket, or a request in flight when its socket
+  any other send error such as EACCES, EINVAL, EMSGSIZE, ENOBUFS, EAGAIN, ENOMEM, no socket, or a request in flight when its socket
   ended; no sample at all, so the line is never blamed for it); dropped (not sent because the minute's buffer
   was full, after the wall clock went back). Duplicate, late and foreign replies never count; they are counted
   in the status.
@@ -221,7 +222,7 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   (1.5 s at most, and no longer than the stop's share leaves, about 1.3 s) and the minute that is over is
   written; the minute still open is not. When the share runs out first, that minute is not written either
   and the stop line says `stop_cut: probe`. A minute without
-  samples (`sent` 0: every due request failed locally, e.g. `EPERM`, or was dropped) is not written either,
+  samples (`sent` 0: every due request failed locally, e.g. `ENOBUFS`, or was dropped) is not written either,
   as no minute is without a socket (brief M-01 3.6.2, REQ-CL-0152): it has no line in the minute files and no
   `probe_<n>`, and its gaps are counted in `probe_<n>_why`, `probe_<n>_total` and `probe_not_measured`. The first minute after
   a start is short.

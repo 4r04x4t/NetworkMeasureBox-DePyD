@@ -703,7 +703,7 @@
       "req": ["REQ-RE-0071", "REQ-RM-0111"]
     },
     {
-      "desc": "requests that were not measured (a fault of the probe: no socket, EPERM) are no loss and open nothing",
+      "desc": "requests that were not measured (a fault of the probe: no socket, ENOBUFS) are no loss and open nothing",
       "expect": {
         "output": {
           "events": [],

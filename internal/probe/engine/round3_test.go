@@ -172,7 +172,7 @@ func TestFailedSendAllocatesNothing(t *testing.T) {
 }
 
 // M-01 micro-round N1 (brief 3.6.2, REQ-CL-0152, F-04b sent >= 1): a minute in which every send
-// failed locally (EPERM: no sample) is not emitted, as no minute is without a socket; its gaps
+// failed locally (ENOBUFS: no sample) is not emitted, as no minute is without a socket; its gaps
 // stay in the counters and in the reading's latest minute, and probe_minutes does not count it.
 // The next minute with samples is emitted again (its first 2 s still failed: run ends there).
 func TestMinuteWithoutSamplesIsAbsent(t *testing.T) {
@@ -182,7 +182,7 @@ func TestMinuteWithoutSamplesIsAbsent(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		if failing {
-			return fakeicmp.Behaviour{SendErr: syscall.EPERM}
+			return fakeicmp.Behaviour{SendErr: syscall.ENOBUFS}
 		}
 		return fakeicmp.Behaviour{Delay: time.Millisecond}
 	}

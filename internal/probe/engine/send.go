@@ -14,17 +14,19 @@ type sendOutcome uint8
 
 const (
 	sentOK sendOutcome = iota
-	// unsendable: the network refused it (no route, link down): a lost sample at once, counted
-	// as lost_unsendable.
+	// unsendable: the network or the router itself refused it (no route, link down, a local
+	// firewall drop: EPERM): a lost sample at once, counted as lost_unsendable.
 	unsendable
-	// notMeasured: a fault of the probe or the box (a refused call, a full buffer): no sample.
+	// notMeasured: a fault of the probe or the box (a bad argument, a full buffer): no sample.
 	notMeasured
 )
 
-// unsendableErrnos are the "lost (unsendable)" row of brief 3.5.
+// unsendableErrnos are the "lost (unsendable)" row of brief 3.5 and of
+// spec/vectors/probe/send-classify.json. EPERM is a send the router itself refused (a local
+// nft output drop): line loss, as the owner decided on 2026-11-28 (FIX-eperm, KF-0510).
 func unsendableErrnos() []syscall.Errno {
 	return []syscall.Errno{syscall.ENETUNREACH, syscall.EHOSTUNREACH, syscall.ENETDOWN, syscall.EHOSTDOWN,
-		syscall.ENODEV, syscall.EADDRNOTAVAIL}
+		syscall.ENODEV, syscall.EADDRNOTAVAIL, syscall.EPERM}
 }
 
 func classify(err error) sendOutcome {
