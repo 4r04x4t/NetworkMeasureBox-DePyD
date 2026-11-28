@@ -169,10 +169,14 @@ func (b *bed) publish(raw []byte) {
 
 // dial opens a connection from the given peer address; a test that hangs on it is ended by the
 // bed's real deadline, which closes the connection.
+// clientLimit bounds one test connection: the server answers in milliseconds, so a mutation that
+// leaves a connection open (a refusal removed) fails in seconds.
+const clientLimit = 10 * time.Second
+
 func (b *bed) dial(from string) net.Conn {
 	b.t.Helper()
 	client, server := net.Pipe()
-	hung := tier.RealDeadline(b.t, 60*time.Second)
+	hung := tier.RealDeadline(b.t, clientLimit)
 	select {
 	case b.ln.ch <- peerConn{Conn: server, remote: addr(from)}:
 	case <-hung.Done():

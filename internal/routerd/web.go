@@ -32,8 +32,9 @@ import (
 // one warning line (web_refused_no_login) and the record's web member says no_login. Neither
 // path calls Listen: no socket is made, no bind is asked for.
 type WebDeps struct {
-	// UI is the embedded Web UI (ui.Load).
-	UI *ui.UI
+	// UI loads the embedded Web UI (ui.Load). It is called only when the port is to open, so a
+	// web that is off costs no heap for the UI's index.
+	UI func() (*ui.UI, error)
 	// Listen opens the port. It is called at the start and, after a failure, at later ticks.
 	Listen func() (lite.Listener, error)
 	// Login is the web UI's login; nil: none (this build).
@@ -73,14 +74,25 @@ type webPart struct {
 	broken                                   atomic.Bool
 }
 
-// startWeb makes the server and tries the port once, when the owner asked for it and a login
-// exists (WebDeps). Without a published status there is nothing to show and no server.
+// decideWeb applies owner decision A before the status server starts, so no published record
+// lacks the web member (round 3: the record of the start was made before the decision).
+func (dm *daemon) decideWeb(d WebDeps) bool {
+	if d.Listen == nil || d.UI == nil {
+		return false
+	}
+	return dm.webAllowed(d.Login)
+}
+
+// startWeb makes the server and tries the port once, after decideWeb allowed it (WebDeps).
+// Without a published status there is nothing to show and no server.
 func (dm *daemon) startWeb(d WebDeps) {
-	if d.Listen == nil || d.UI == nil || dm.status.pub == nil {
+	if dm.status.pub == nil {
 		return
 	}
-	if !dm.webAllowed(d.Login) {
-		dm.publish("") // the record of the start was made before the decision
+	u, err := d.UI()
+	if err != nil {
+		dm.web.reason = "internal"
+		dm.publish("")
 		return
 	}
 	pub := dm.status.pub
@@ -98,9 +110,10 @@ func (dm *daemon) startWeb(d WebDeps) {
 		gate := &resultsGate{clk: dm.clock, read: func(before int64, limit int) (lite.ResultPage, error) { return webResults(store, before, limit) }}
 		src.Results = gate.Page
 	}
-	srv, err := lite.New(lite.Config{Clock: dm.clock, UI: d.UI, Source: src, Notice: dm.web.count})
+	srv, err := lite.New(lite.Config{Clock: dm.clock, UI: u, Source: src, Notice: dm.web.count})
 	if err != nil {
 		dm.web.reason = "internal"
+		dm.publish("")
 		return
 	}
 	dm.web.srv, dm.web.listen = srv, d.Listen

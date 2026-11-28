@@ -109,18 +109,22 @@ themes, the headless browser runner, formats from CLDR data.
 
 | Figure | int/2 `87ba377` | this branch | Budget |
 | :--- | :--- | :--- | :--- |
-| nmbd stripped (linux/mips softfloat, `-s -w`) | 5,243,071 B | round 1: 5,439,679 B; **round 2: 5,505,215 B** | 5,570,560 |
-| nmbd `xz -9e -T1` (what the flash holds) | 1,287,156 B | round 1: 1,374,384 B in its brief (1,373,648 B rebuilt now with go1.27.4); **round 2: 1,375,356 B** | 1,376,256: **900 B left** |
+| nmbd stripped (linux/mips softfloat, `-s -w`) | 5,243,071 B | round 1: 5,439,679 B; **round 2: 5,505,215 B**; round 3: 5,505,215 B | 5,570,560 |
+| nmbd `xz -9e -T1` (what the flash holds) | 1,287,156 B | round 1: 1,374,384 B in its brief (1,373,648 B rebuilt now with go1.27.4); round 2: 1,375,356 B; **round 3: 1,374,572 B** (the UI loads lazily) | 1,376,256: **1,684 B left** |
 | LOAD segments as memory, sum | 5,230,224 B | 5,463,924 B | 5,832,704 |
 | writable LOAD segment | 204,800 B | 205,600 B | 262,144 |
 | embedded UI, all 11 languages (`dist`) | - | 44,341 B of files, about 54,700 B with the manifest | - |
 | shell with the largest first page / whole UI, one language (gzip) | - | round 1: 10,189 B / 13,043 B; round 2: 9,207 B / 11,814 B; all files 42,887 B | 40,000 / 150,000 |
-| heap and stacks with all 8 connections open, 4 of them streams (`TestMemoryOfOpenConnections`, the test's client side included) | - | 156,512 B linux/mips under QEMU user mode; 139,720 B amd64 | test bound 262,144 |
+| heap and stacks with all 8 connections open, 4 of them streams (`TestMemoryOfOpenConnections`, the test's client side included) | - | round 3: **234,568 B linux/mips** under QEMU user mode (round 1: 156,512 B); 139,720 B amd64 | test bound 262,144 |
 
 Where the 197 KB of the binary go (`go tool nm`, unstripped): the server 43 KB, package `net`'s listen and accept
 path 29 KB, type data 15 KB, routerd 9 KB, `ui` 7 KB, `embed` 5 KB, the embedded files 55 KB, the rest line tables.
 Two measured choices: `net.Listen` with an address text cost 524 KB (resolver; `ListenTCP` does not), and serving
 the unpacked form cost 32 KB of text, 15 KB in the image, which put the build 14.6 KB **over** the xz budget.
+
+Web off (the default, round 3): `routerWeb` no longer calls `ui.Load` at the start; the UI is loaded only
+when the port is to open. Heap after `routerWeb()` with the web off, amd64, after two GCs: 5,688 B (the
+wiring; was plus 40,640 B for the eager `ui.Load`).
 
 **Not measured, and only a device can:** RssAnon of the daemon with the page open, CPU with the dashboard open,
 load times. Expected from the figures above: under 0.2 MB of RssAnon with every slot in use, on a daemon that
@@ -163,6 +167,14 @@ idles at 2.2 to 2.4 MB with about 8 MB available.
   private, unique-local, link-local or loopback address (`PrivatePeer`) and closes any other without a byte;
   (3) the `Host` header must be one, an IP address or `localhost`, so a page of another site that points its
   name at the unit (DNS rebinding) is answered 421 and reads nothing.
+- **Owner decision B, the spoofed source (round 3)**: the include and `PrivatePeer` judge the source address
+  only, so neither can tell a private source that really sits on the WAN side from one an attacker on the ISP
+  side forges. What a forged source gets: the SYN reaches nmbd, but its SYN-ACK is routed to the private address
+  (on the LAN or per the routing table), not to the attacker, so the TCP handshake does not complete and no request
+  is read, unless the attacker sees that path (an on-path host of the ISP or of the WAN segment, who can then
+  read and answer). The cost of decision B is that exposure: the read-only pages to anyone on the WAN segment or
+  on-path with a private address, and SYNs from forged sources (bounded by 8 connections and fw4's rules). The
+  port is still closed in this build (lock 0).
 - **No auth, no state change**: no endpoint changes anything, so there is nothing for CSRF to forge; what a LAN
   host can read is in question 1. Speed rows are cut to id, time, trigger, status, reason code, down, up, ping and
   server name: no client or server address, no box id, no raw engine text.
@@ -207,9 +219,9 @@ SPD-1's reader), `tools/router/files/etc/nmbd/fw4-ports.nft` with `fw4-ports.wan
 (the manifest attribute), `cmd/nmbd/main.go` and `docs/cli/nmbd.md` (off until a login exists).
 
 Proposed, not done:
-1. CHANGELOG, *Added*: "Router build: a read-only Web UI on TCP port 8080 (LAN only): dashboard, speed tests and
+1. CHANGELOG, *Added*: "Router build: a read-only Web UI on TCP port 8080 (off until a login exists; when on, reachable from the LAN and from private source addresses on the WAN side, owner decisions A and B): dashboard, speed tests and
    outages, in 11 languages, built to roadmap 4.4A." *Security*: "nmbd's seccomp filter now allows SO_REUSEADDR,
-   because nmbd listens on its web port; the firewall include, the LAN-only peer rule and the Host check guard it."
+   because nmbd listens on its web port; the firewall include, the private-source peer rule and the Host check guard it."
 2. Gate (round 2, finding g; `tools/gate.sh` is shared, so proposed, not done). After `script build-matrix.sh`:
 
    ```

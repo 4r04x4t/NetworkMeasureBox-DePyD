@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 
 	"nmb/internal/config/speedconf"
 	"nmb/internal/testbed/tier"
@@ -52,7 +53,7 @@ func webGet(t *testing.T, l *webListener, target string) (int, string) {
 	t.Helper()
 	client, server := net.Pipe()
 	defer func() { _ = client.Close() }()
-	stop := context.AfterFunc(tier.RealDeadline(t, waitLimit), func() { _ = client.Close() })
+	stop := context.AfterFunc(tier.RealDeadline(t, webClientLimit), func() { _ = client.Close() })
 	defer stop()
 	select {
 	case l.ch <- lanConn{server}:
@@ -73,13 +74,16 @@ func webGet(t *testing.T, l *webListener, target string) (int, string) {
 	return status, body
 }
 
+// webClientLimit bounds one test client's exchange with the web server: an answer comes in
+// milliseconds, so a mutation that keeps a connection open fails in seconds, not after waitLimit.
+const webClientLimit = 10 * time.Second
+
 func webDeps(t *testing.T, listen func() (lite.Listener, error)) WebDeps {
 	t.Helper()
-	u, err := ui.Load()
-	if err != nil {
+	if _, err := ui.Load(); err != nil {
 		t.Fatal(err)
 	}
-	return WebDeps{UI: u, Listen: listen, Login: readyLogin{}}
+	return WebDeps{UI: ui.Load, Listen: listen, Login: readyLogin{}}
 }
 
 // readyLogin stands for S-01's login in the tests that need the port open.

@@ -209,16 +209,13 @@ func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 // takes only private, link-local and loopback peers.
 const routerWebPort = 8080
 
-// routerWeb wires the web server; without the embedded UI (a broken build) there is none.
+// routerWeb wires the web server; the embedded UI is loaded only when the port opens (a web
+// that is off costs no heap), and a broken UI leaves the web member at internal.
 // Owner decision A (2026-11-28): the port opens only with [web] enabled = true in nmb.conf and a
 // login; this build has none (Login nil: S-01's router-minimum plugs in at routerd.WebLogin), so
 // the port stays closed and Listen is never called.
 func routerWeb() routerd.WebDeps {
-	u, err := ui.Load()
-	if err != nil {
-		return routerd.WebDeps{}
-	}
-	return routerd.WebDeps{UI: u, Login: nil,
+	return routerd.WebDeps{UI: ui.Load, Login: nil,
 		Listen: func() (net.Listener, error) { return net.ListenTCP("tcp", &net.TCPAddr{Port: routerWebPort}) }}
 }
 

@@ -111,8 +111,14 @@ func (dm *daemon) startStatus() {
 		return
 	}
 	st.pub, st.srv = pub, srv
-	dm.listen()
+	// the first record with details is published before the socket serves, so no client reads
+	// the bare starting record after the start line (round 3 of RT-WEB-1); a failed socket marks
+	// the record dirty and it is published again, degraded
 	dm.publish("")
+	dm.listen()
+	if st.dirty {
+		dm.publish("")
+	}
 }
 
 // statusUnavailable: the publisher or the server could not be made (their inputs are

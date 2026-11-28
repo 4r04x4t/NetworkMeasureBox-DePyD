@@ -412,9 +412,12 @@ func (dm *daemon) start() {
 		dm.outage = dm.newOutage(dm.sealedProbe())
 	}
 	dm.startSpeed(dm.speedDeps)
+	web := dm.decideWeb(dm.webDeps) // before the status server: every record has the web member
 	dm.startStatus()
 	dm.startMeasure(dm.probe)
-	dm.startWeb(dm.webDeps)
+	if web {
+		dm.startWeb(dm.webDeps)
+	}
 }
 
 // writeFailed: a marker that cannot be written is one line and the error run_write_failed of

@@ -148,7 +148,7 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		routerSource + " OutageConfig": 1,
 		// RT-WEB-1: the web server's wiring (the embedded UI and the function that opens TCP 8080),
 		// handed into Deps and used by the body behind the proof.
-		routerSource + " WebDeps": 3,
+		routerSource + " WebDeps": 2, // round 3: the UI loads lazily, no empty WebDeps
 	}
 	if !reflect.DeepEqual(uses, want) {
 		t.Fatalf("names of package routerd in cmd/nmbd: %v, want exactly %v", uses, want)

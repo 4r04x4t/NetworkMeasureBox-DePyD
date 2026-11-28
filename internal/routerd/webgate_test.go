@@ -209,7 +209,7 @@ func TestHammeringResultsCannotHoldTheLoop(t *testing.T) {
 func webGetStatus(l *webListener, target string) (int, error) {
 	client, server := net.Pipe()
 	defer func() { _ = client.Close() }()
-	_ = client.SetDeadline(time.Now().Add(waitLimit))
+	_ = client.SetDeadline(time.Now().Add(webClientLimit))
 	select {
 	case l.ch <- lanConn{server}:
 	case <-l.done:
