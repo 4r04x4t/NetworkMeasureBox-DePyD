@@ -325,6 +325,7 @@ func TestEveryUseOfTheProcessIsListed(t *testing.T) {
 		"main.go main: os.Stdout",
 		"main.go writeOOM: os.WriteFile",
 		"profile_router.go routerDeps: os.Getpid",
+		"profile_router.go tcpRmemMax: os.ReadFile", // FIX-rcvbuf: the autotuning ceiling, read-only
 	}
 	if got := osUse(t); !reflect.DeepEqual(got, want) {
 		t.Fatalf("uses of os, syscall and filepath in cmd/nmbd:\n  %s\nwant exactly:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))

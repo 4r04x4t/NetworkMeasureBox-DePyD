@@ -180,4 +180,10 @@ else
 	users || rc=1
 fi
 [ "$rc" -eq 0 ] || exit 1
+# FIX-rcvbuf: the receive-buffer ceiling of /etc/sysctl.d/90-nmb-rmem.conf now, not only from the
+# next boot (the stock sysctl init applies it then); a refusal is logged, the install goes on.
+if [ -z "${IPKG_INSTROOT}" ] && [ -f /etc/sysctl.d/90-nmb-rmem.conf ]; then
+	sysctl -q -p /etc/sysctl.d/90-nmb-rmem.conf ||
+		logger -t nmbd -p daemon.warn 'net.ipv4.tcp_rmem could not be raised; speed tests keep the stock ceiling'
+fi
 default_postinst "$0" "$@"

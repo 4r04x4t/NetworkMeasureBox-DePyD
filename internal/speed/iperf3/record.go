@@ -55,6 +55,14 @@ type tryRecord struct {
 	ReceiverTimeSrc string   `json:"receiver_time,omitempty"`
 	CheckFailed     string   `json:"check_failed,omitempty"`
 	BudgetAfter     bool     `json:"budget_exceeded_after_window,omitempty"`
+	// Receive window of a download (spec/vectors/speed/iperf3-recv-window.json).
+	RecvBufAsked  *int     `json:"recv_buffer_asked,omitempty"`
+	RecvBufKernel []int    `json:"recv_buffer_kernel_per_stream,omitempty"`
+	RecvRTTMs     *float64 `json:"recv_rtt_ms,omitempty"`
+	RecvMinRTTMs  *float64 `json:"recv_min_rtt_ms,omitempty"`
+	RecvCeiling   *int     `json:"recv_buffer_ceiling,omitempty"`
+	WindowBound   *float64 `json:"window_bound_bps,omitempty"`
+	WindowLimited *bool    `json:"window_limited,omitempty"`
 }
 
 type cpuRec struct {
@@ -121,6 +129,7 @@ func measuredValues(t *tryRecord, a *attempt) {
 		}
 		t.ReceiverTimeSrc = receiverTimeSource(m)
 	}
+	recvValues(t, a)
 	if s := m.Local1s; s.Known {
 		t.MaxCwndBytes = ptr(s.MaxCwndB)
 		t.LocalRetrans = ptr(s.Retransmits)
@@ -165,4 +174,33 @@ func cpuRecord(c speed.CPU) *cpuRec {
 		return nil
 	}
 	return &cpuRec{TimeMs: c.Time.Milliseconds(), ElapsedMs: c.Elapsed.Milliseconds(), CPUs: c.CPUs, Limited: c.Limited}
+}
+
+// recvValues adds a download's receive window: the buffer asked, the kernel's buffers, the
+// receiver RTT, the queue-free RTT, the autotuning ceiling, the bound they set and whether the rate reached it (each only when known).
+func recvValues(t *tryRecord, a *attempt) {
+	w := a.m.Recv
+	if !a.m.Reverse {
+		return
+	}
+	if a.asked > 0 {
+		t.RecvBufAsked = ptr(a.asked)
+	}
+	if !w.Known {
+		return
+	}
+	t.RecvBufKernel = w.BufBytes
+	if w.RTT > 0 {
+		t.RecvRTTMs = ptr(rttMs(w.RTT))
+	}
+	if w.MinRTT > 0 {
+		t.RecvMinRTTMs = ptr(rttMs(w.MinRTT))
+	}
+	if a.ceiling > 0 {
+		t.RecvCeiling = ptr(a.ceiling)
+	}
+	if b := windowBound(w, a.ceiling); b > 0 {
+		t.WindowBound = ptr(b)
+	}
+	t.WindowLimited = windowLimited(w, a.ceiling, a.rate)
 }
