@@ -6,14 +6,15 @@ import (
 )
 
 // An outage carried over a restart counts the losses sent from the one that carries it on:
-// target 0's timeout of 50.0 s and target 1's refused send of 50.0 s lie before it (50.5 s).
+// target 1's refused send of 50.0 s (target 0's timeout of the same round was sent before it
+// and only showed that target 0 is still lost).
 func TestRestartCountsFromTheCarryOn(t *testing.T) {
 	b := openBed(t)
 	b.restart(30 * time.Second)
 	b.play("T"+rep("U", 19)+"A", rep("U", 21)) // the answer is sent at 60 s
 	b.want("C")
 	wantRow(t, "closed", b.events[0].ev.Row, Row{StartTS: at(0), EndTS: at(60_000), DurationMs: 60_000, DurationSrc: SrcBoot,
-		Cause: CauseAllLost, LostUnsendable: 80 + 38, Resumed: true})
+		Cause: CauseAllLost, LostUnsendable: 80 + 39, Resumed: true})
 	// the 10 s of loss in this run are the outage's line episode, not one more
 	if c := b.d.Counts(); c != (Counts{Outages: 1, LineMacro: 1, TargetMacro: 1}) {
 		t.Fatalf("counts %+v", c)

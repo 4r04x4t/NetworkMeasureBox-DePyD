@@ -8,14 +8,13 @@ import "nmb/internal/clock"
 // before the outage's end, or the outage starts no later than the episode's last loss) is
 // the outage's own and is not counted.
 //
-// An episode can end here before its outage opens: the decision's runs reach over a request
-// that was not measured when that was fed before the losses around it were known, and an
-// outage is proven only a threshold after its start. So an episode that ended with no answer
-// of a deciding target sent after it waits: an outage that starts inside it or before it is
-// still possible. It is dropped when such an outage opens, and counted as soon as a deciding
-// target answers a request sent after it (no outage can then start that early: the runs
-// begin after their target's latest answer, and a target that is not measured must not have
-// answered since the start).
+// An episode can end here before its outage opens: when one deciding target stops being
+// measured, the line's episode ends, but the others' runs go on and an outage is proven only
+// a threshold after its start, without that target. So an episode waits while a deciding
+// target is in a run that began no later than the episode's last loss: an outage that starts
+// inside it or before it is then still possible. It is dropped when such an outage opens and
+// counted when none can any more: when the last such run ends, at an outage that starts after
+// it, and at Flush.
 
 // maxWaiting bounds the episodes that wait; past it the oldest is counted.
 const maxWaiting = 8
@@ -36,7 +35,7 @@ func (d *Detector) endLine() {
 	w := waiting{last: last, macro: last.Sub(first) >= MacroSpan}
 	switch {
 	case d.shadow.covers(first):
-	case d.answeredAfter(last):
+	case !d.runFrom(last):
 		d.countLine(w)
 	default:
 		if d.nWaiting == maxWaiting {
@@ -48,14 +47,37 @@ func (d *Detector) endLine() {
 	}
 }
 
-// answeredAfter: a deciding target has an answer sent after tx (known to the decision).
-func (d *Detector) answeredAfter(tx clock.Mono) bool {
+// runFrom: a deciding target is in a run that began at tx or before.
+func (d *Detector) runFrom(tx clock.Mono) bool {
 	for i := range d.t {
-		if t := &d.t[i]; t.deciding && t.hasAns && t.ans.After(tx) {
+		if t := &d.t[i]; t.deciding && t.q.n > 0 && !t.q.first.After(tx) {
 			return true
 		}
 	}
 	return false
+}
+
+// settleRuns: a run of the decision has ended. The waiting episodes that no run reaches any
+// more are counted.
+func (d *Detector) settleRuns() {
+	kept := 0
+	for _, w := range d.waiting[:d.nWaiting] {
+		if d.runFrom(w.last) {
+			d.waiting[kept] = w
+			kept++
+			continue
+		}
+		d.countLine(w)
+	}
+	d.nWaiting = kept
+}
+
+// flushLine counts the episodes that still wait (the probe stops: no outage will open).
+func (d *Detector) flushLine() {
+	for _, w := range d.waiting[:d.nWaiting] {
+		d.countLine(w)
+	}
+	d.nWaiting = 0
 }
 
 func (d *Detector) countLine(w waiting) {
@@ -66,20 +88,13 @@ func (d *Detector) countLine(w waiting) {
 	}
 }
 
-// settleLine goes through the waiting episodes after a deciding answer sent at tx or at an
-// outage's start at tx (opened): an episode that lies before tx is counted; one that reaches
-// an outage's start is the outage's own.
-func (d *Detector) settleLine(opened bool, tx clock.Mono) {
-	kept := 0
+// settleLine goes through the waiting episodes at an outage's start: an episode that reaches
+// the start is the outage's own; one that lies before it is counted.
+func (d *Detector) settleLine(start clock.Mono) {
 	for _, w := range d.waiting[:d.nWaiting] {
-		switch {
-		case opened && !w.last.Before(tx):
-		case w.last.Before(tx):
+		if w.last.Before(start) {
 			d.countLine(w)
-		default:
-			d.waiting[kept] = w
-			kept++
 		}
 	}
-	d.nWaiting = kept
+	d.nWaiting = 0
 }

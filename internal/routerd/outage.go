@@ -151,11 +151,11 @@ func (ow *outageWatch) feed(r result.Result) {
 		ow.base, ow.begin, ow.dayEnd = ow.det.Counts(), r.TxMono, r.TxMono.Add(untilMidnight(r.TxWallMs))
 	}
 	ev, ok := ow.det.Feed(r)
-	switch _, open := ow.det.Open(); {
-	case ok:
-		ow.take(ev, r.TxMono)
-	case open && r.TxMono.Sub(ow.saved) >= outageSaveEvery:
+	if _, open := ow.det.Open(); !ok && open && r.TxMono.Sub(ow.saved) >= outageSaveEvery {
 		ow.hand(outageJob{}, r.TxMono)
+	}
+	for ; ok; ev, ok = ow.det.More() { // one result can end an outage and open the next
+		ow.take(ev, r.TxMono)
 	}
 	ow.mu.Unlock()
 }
@@ -231,8 +231,10 @@ func (ow *outageWatch) hand(job outageJob, now clock.Mono) {
 func (ow *outageWatch) flush() {
 	ow.mu.Lock()
 	defer ow.mu.Unlock()
-	if ev, held := ow.det.Flush(); held {
-		ow.take(ev, ow.clk.Mono()) // an ended outage whose row still waited for its last losses
+	// what still waits for a request in flight is applied now: an outage whose end waited so
+	// gets its row
+	for ev, ok := ow.det.Flush(); ok; ev, ok = ow.det.Flush() {
+		ow.take(ev, ow.clk.Mono())
 	}
 	if _, open := ow.det.Open(); open {
 		ow.hand(outageJob{}, ow.clk.Mono())

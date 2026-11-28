@@ -76,7 +76,7 @@ func (b *bed) inFlight(target int) clock.Mono {
 }
 
 func (b *bed) feed(r result.Result) {
-	if ev, ok := b.d.Feed(r); ok {
+	for ev, ok := b.d.Feed(r); ok; ev, ok = b.d.More() {
 		b.events = append(b.events, seen{at: b.now(), ev: ev})
 	}
 }

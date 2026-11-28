@@ -97,7 +97,7 @@ func TestOutageFlushHandsOverTheHeldRow(t *testing.T) {
 	w.feed(result.LostUnsendable, 40)
 	w.ow.inFlight = func(int) clock.Mono { return inFlight } // a request sent before the answer has no outcome
 	w.feed(result.Answered, 1)
-	if _, open := w.ow.det.Open(); open || w.ow.hasLast || len(w.ow.rows) != 0 {
+	if _, open := w.ow.det.Open(); !open || w.ow.hasLast || len(w.ow.rows) != 0 { // the answer waits for that request
 		t.Fatalf("before the stop: open %v, last %+v, rows %v", open, w.ow.last, w.ow.rows)
 	}
 	w.ow.flush()
@@ -140,4 +140,37 @@ func TestOutageWindowAndUnordered(t *testing.T) {
 	if v := member(); v != int64(1) {
 		t.Fatalf("outage_unordered %v, want 1", v)
 	}
+}
+
+// Package M-02a-fix2 (KF-0503) with M-01's engine: an outage is open, the probe stalls for
+// 60 s (the clock moves, no round is sent), the first round after the stall times out, the
+// next two are refused (no route) and then the line answers. The refused sends are known
+// before that timeout: the outage ends where the probe stopped observing, and no row holds
+// the stall.
+func TestOutageEndsAtAStallOfTheProbe(t *testing.T) {
+	b := newOutageBed(t, lineLost, true)
+	done := b.begin()
+	b.run(20 * time.Second)
+	b.event("outage_start", 1)
+	before := b.sent()
+	b.clk.Advance(time.Minute) // the stall: the engine skips these rounds
+	b.began = b.began.Add(time.Minute)
+	b.eventually("the round after the stall is sent", func() bool { return b.sent() >= before+uint64(len(b.cfg.Targets)) })
+	b.settle()
+	b.line.Store(lineNoRoute) // the round of the wake-up times out; the next two are refused at once
+	b.run(time.Second)
+	b.line.Store(lineAnswers)
+	b.run(5*time.Second + 3*TickPeriod)
+	code, rows, errOut := b.outages()
+	if code != ExitOK || errOut != "" || len(rows) != 1 {
+		t.Fatalf("--outages: exit %d, %v, stderr %q", code, rows, errOut)
+	}
+	if dur := num(rows[0]["duration_ms"]); rows[0]["end"] != outage.EndProbeStopped || dur < 18_000 || dur > 20_100 {
+		t.Fatalf("the row: %v, want it ended where the probe stopped, about 20 s long", rows[0])
+	}
+	d := b.details(outage.LineUp)
+	if num(d["outage_gaps"]) != 2 || num(d["probe_ticks_skipped"]) == 0 {
+		t.Fatalf("details: outage_gaps %v (want one for each target), probe_ticks_skipped %v", d["outage_gaps"], d["probe_ticks_skipped"])
+	}
+	b.stopOK(done)
 }

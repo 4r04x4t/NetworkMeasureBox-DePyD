@@ -56,6 +56,8 @@ type decideEvent struct {
 	Cause      string `json:"cause,omitempty"`
 	EndMs      int64  `json:"end_ms,omitempty"`
 	DurationMs int64  `json:"duration_ms,omitempty"`
+	// End: "" an answer ended it; "probe_stopped" (a close event only).
+	End string `json:"end,omitempty"`
 }
 
 // decideRow is what a closed row counts and when it was made (package M-02a-fix1: the row
@@ -72,6 +74,7 @@ type decideCounts struct {
 	LineMicro   uint64 `json:"line_micro"`
 	TargetMacro uint64 `json:"target_macro"`
 	TargetMicro uint64 `json:"target_micro"`
+	Gaps        uint64 `json:"gaps,omitempty"`
 }
 
 type decideOut struct {
@@ -118,13 +121,14 @@ func playVector(t *testing.T, in decideIn) ([]decideEvent, []decideRow, decideCo
 		row := s.ev.Row
 		e := decideEvent{Kind: "open", StartMs: rel(row.StartTS), Cause: row.Cause}
 		if s.ev.Kind == Closed {
-			e = decideEvent{Kind: "close", StartMs: rel(row.StartTS), EndMs: rel(row.EndTS), DurationMs: row.DurationMs}
+			e = decideEvent{Kind: "close", StartMs: rel(row.StartTS), EndMs: rel(row.EndTS), DurationMs: row.DurationMs, End: row.End}
 			rows = append(rows, decideRow{LostTimeout: row.LostTimeout, LostUnsendable: row.LostUnsendable, KnownMs: s.at.Milliseconds()})
 		}
 		got = append(got, e)
 	}
 	c := b.d.Counts()
-	return got, rows, decideCounts{Outages: c.Outages, LineMacro: c.LineMacro, LineMicro: c.LineMicro, TargetMacro: c.TargetMacro, TargetMicro: c.TargetMicro}
+	return got, rows, decideCounts{Outages: c.Outages, LineMacro: c.LineMacro, LineMicro: c.LineMicro, TargetMacro: c.TargetMacro, TargetMicro: c.TargetMicro,
+		Gaps: c.Gaps}
 }
 
 // agreesWithPython: Python recorded as many outages as were opened, each with the same cause,

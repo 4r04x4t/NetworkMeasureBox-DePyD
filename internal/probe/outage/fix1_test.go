@@ -86,30 +86,26 @@ func TestLateBurstIsOneEpisode(t *testing.T) {
 	}
 }
 
-// While the row waits, the outage is over for everything but the row: the line is up, no
-// outage is open, and the state file still holds it (a daemon that dies now ends it again at
-// the next start, rather than losing it). Flush hands the row over as it stands.
-func TestHeldRow(t *testing.T) {
+// The answer that ends an outage is applied when the requests sent before it have their
+// outcome. Until then the line is up already (the answer is known), the outage is still the
+// open one with its row not made, and the state file holds it. Flush (the probe stops) makes
+// the row with the losses known by then.
+func TestOutageWaitsForTheRequestsBeforeItsEnd(t *testing.T) {
 	b := newBed(t, half, thr, Public, Public)
 	row := rep("T", 40) + "A"
 	b.play(row, row) // the clock stands at 20.5 s, the answers were sent at 20.0 s
 	b.want("O")
-	if _, open := b.d.Open(); open || b.d.LineState(b.clk.Mono()) != LineUp {
+	if _, open := b.d.Open(); !open || b.d.LineState(b.clk.Mono()) != LineUp {
 		t.Fatalf("open %v, line %s", open, b.d.LineState(b.clk.Mono()))
 	}
 	e, ok := b.d.Entry()
-	if !ok || rel(e.StartTS) != 0 || e.LostTimeout != 2*38 {
+	if !ok || rel(e.StartTS) != 0 || e.LostTimeout != 2*39 { // the timeouts to 19.0 s are known
 		t.Fatalf("state entry %+v %v", e, ok)
 	}
-	// the targets' episodes are counted when their last requests are known
-	if c := b.d.Counts(); c != (Counts{Outages: 1, LineMacro: 1}) {
+	if c := b.d.Counts(); c != (Counts{Outages: 1}) {
 		t.Fatalf("counts %+v", c)
 	}
-	b.deliver() // 20.5 s: the timeouts of 19.0 s are known; those of 19.5 s are still to come
-	b.send(0, 'A')
-	b.send(1, 'A')
-	b.want("O")
-	ev, ok := b.d.Flush()
+	ev, ok := b.d.Flush() // those of 19.5 s are still to come
 	if !ok || ev.Kind != Closed || ev.Row.LostTimeout != 2*39 || ev.Row.DurationMs != 20_000 || ev.Row.End != "" {
 		t.Fatalf("flushed %+v %v", ev, ok)
 	}
@@ -119,8 +115,6 @@ func TestHeldRow(t *testing.T) {
 	if _, ok := b.d.Entry(); ok {
 		t.Fatal("the state still holds the outage after its row")
 	}
-	b.idle(echoTimeout)
-	b.want("O") // the last timeouts make no second row
 }
 
 // Losses of the other kind and of other runs: a refused send before the end is in the row as
@@ -142,9 +136,10 @@ func TestHeldRowCountsOnlyItsOwnLosses(t *testing.T) {
 	}
 }
 
-// An engine that never says its requests are resolved does not keep the row for ever: a
-// result sent more than the gap bound and 2 s after the end hands it over.
-func TestHeldRowIsBounded(t *testing.T) {
+// An engine that never says a request is resolved does not keep an outage open for ever: the
+// window is fixed, and past it the oldest waiting result is applied (and counted as out of
+// order).
+func TestStuckRequestDoesNotKeepTheOutageOpen(t *testing.T) {
 	b := newBed(t, half, thr, Public)
 	var stuck clock.Mono
 	boot, _ := b.clk.Boot()
@@ -155,43 +150,32 @@ func TestHeldRowIsBounded(t *testing.T) {
 			}
 			return b.inFlight(target)
 		}})
-	b.play(rep("T", 40) + "A") // ended at 20.0 s
+	b.play(rep("T", 40) + "A") // the answer was sent at 20.0 s
 	stuck = b.origin.Add(19 * time.Second)
-	b.idle(echoTimeout) // 22.0 s
-	b.play("AAA")       // sent at 22.0, 22.5 and 23.0 s
+	b.idle(echoTimeout)
 	b.want("O")
-	b.play("AA") // 23.5 s is the bound itself, 24.0 s is past it
+	b.play(rep("A", DefaultWindow))
 	b.want("OC")
-	if c := b.events[1]; c.at != 24*time.Second || c.ev.Row.DurationMs != 20_000 || c.ev.Row.LostTimeout != 40 {
-		t.Fatalf("close %+v", c)
+	if c := b.events[1]; c.ev.Row.DurationMs != 20_000 || c.ev.Row.LostTimeout != 40 || b.d.Counts().Unordered == 0 {
+		t.Fatalf("close %+v, counts %+v", c, b.d.Counts())
 	}
 }
 
-// A target that answered inside the outage (an answer sent before the outage's end and known
-// after it: the end is the first answer that becomes known, brief D13) has left the runs that
-// made the outage: its losses sent after that answer are not in the row, whether they become
-// known while it is in a new run (ended false) or after that run has ended too.
-func TestHeldRowLeavesOutWhatFollowedAnAnswer(t *testing.T) {
-	for _, ended := range []bool{false, true} {
-		b := newBed(t, half, thr, Public, Public)
-		b.play(rep("T", 40), rep("T", 40)) // 20.0 s; the last requests were sent at 19.5 s
-		b.send(0, 'A')                     // the end: 20.0 s
-		b.want("O")
-		early := b.origin.Add(19250 * time.Millisecond)
-		b.feed(result.Result{Target: 1, Outcome: result.Answered, TxMono: early, TxWallMs: bedStart.UnixMilli() + 19250})
-		b.clk.Advance(half) // 20.5 s: the timeouts of 19.0 s
-		b.deliver()
-		b.send(0, 'A')
-		b.send(1, 'U')
-		if ended {
-			b.send(1, 'A') // target 1's new run is over before its loss of 19.5 s is known
-		}
-		b.want("O")
-		b.idle(half) // 21.0 s: the timeouts of 19.5 s
-		b.want("OC")
-		if row := b.events[1].ev.Row; row.DurationMs != 20_000 || row.LostTimeout != 40+39 || row.LostUnsendable != 0 {
-			t.Errorf("ended %v: row %+v, want 79 timeouts: target 1's loss of 19.5 s followed its answer", ended, row)
-		}
+// The outage ends at the first answer by send time, not at the first that becomes known: an
+// answer sent at 19.25 s that is known after the one sent at 20.0 s ends it at 19.25 s, and
+// the losses sent after it are not the outage's (before package M-02a-fix3 the end was 20.0 s,
+// brief D13).
+func TestOutageEndsAtTheFirstAnswerSent(t *testing.T) {
+	b := newBed(t, half, thr, Public, Public)
+	b.play(rep("T", 40), rep("T", 40)) // 20.0 s; the last requests were sent at 19.5 s
+	slow := result.Result{Target: 1, Outcome: result.Answered, TxMono: b.origin.Add(19250 * time.Millisecond), TxWallMs: bedStart.UnixMilli() + 19250}
+	b.queue = append(b.queue, queued{due: b.clk.Mono().Add(200 * time.Millisecond), r: slow}) // in flight, answered at 20.2 s
+	b.send(0, 'A')                                                                            // sent and known at 20.0 s
+	b.want("O")
+	b.idle(echoTimeout)
+	b.want("OC")
+	if row := b.events[1].ev.Row; row.DurationMs != 19_250 || row.LostTimeout != 39+39 || row.End != "" {
+		t.Fatalf("row %+v, want it to 19.25 s with the 78 timeouts sent before that", row)
 	}
 }
 
@@ -239,6 +223,10 @@ func scriptOutage(seed uint64) scripted {
 		back[i] = lead[i] + 42 + rnd.IntN(20)
 		start, end, length = max(start, lead[i]), min(end, back[i]), max(length, back[i]+8)
 	}
+	closer := 0 // the first target, in sending order, that answers at the end
+	for back[closer] != end {
+		closer++
+	}
 	o := scripted{rows: make([]string, n), start: int64(start), end: int64(end)}
 	for i := range n {
 		row := []byte(rep("A", lead[i]))
@@ -248,9 +236,12 @@ func scriptOutage(seed uint64) scripted {
 				kind = 'U'
 			}
 			row = append(row, kind)
-			if k < end && kind == 'T' {
+			// (a round's requests go out in the targets' order: at the round of the end, the
+			// targets before the one that answers first are lost before the end)
+			before := k < end || k == end && i < closer
+			if before && kind == 'T' {
 				o.timeouts++
-			} else if k < end {
+			} else if before {
 				o.refused++
 			}
 		}
