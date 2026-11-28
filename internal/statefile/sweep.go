@@ -26,7 +26,33 @@ type SweepResult struct {
 // component calls it at start on its own folders only, never on Python's or another
 // component's. The temporary names of writes this handle has in progress (WriteAtomic,
 // ListenUnix) are left, so a Sweep after the start cannot break a write of the same process.
-func (d *Dir) Sweep() (SweepResult, error) {
+func (d *Dir) Sweep() (SweepResult, error) { return d.sweepNames(isTempName) }
+
+// SweepOf is Sweep for the temporary files of one name only: the ones WriteAtomic(name) makes
+// (".<stem of name>.<pid>.<16 hex>.tmp"), whatever process left them. It is for a folder several
+// writers share, each through a handle of its own (the data stick): there a full Sweep would
+// take another writer's temporary file away while its write is under way (fault KF-0508).
+func (d *Dir) SweepOf(name string) (SweepResult, error) {
+	if !ValidName(name) {
+		return SweepResult{}, &Error{Op: "sweep", File: d.label, Reason: ReasonBadName}
+	}
+	return d.sweepNames(func(s string) bool { return isTempOf(s, name) })
+}
+
+// isTempOf reports whether s is a temporary name of name: its stem, then a pid and the random
+// part (a pid holds no dot, so nothing else of the stem can hide in it).
+func isTempOf(s, name string) bool {
+	prefix := tempName(name, 0, [tempRandBytes]byte{})
+	prefix = prefix[:len(prefix)-len("0.")-tempHexDigits-len(tempSuffix)] // ".<stem>."
+	if !isTempName(s) || len(s) <= len(prefix) || s[:len(prefix)] != prefix {
+		return false
+	}
+	pid := s[len(prefix) : len(s)-1-tempHexDigits-len(tempSuffix)]
+	return len(pid) >= 1 && digits(pid)
+}
+
+// sweepNames removes the entries whose names match, within Sweep's bounds.
+func (d *Dir) sweepNames(match func(string) bool) (SweepResult, error) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	if d.closed {
@@ -49,7 +75,7 @@ func (d *Dir) Sweep() (SweepResult, error) {
 		}
 		_, count, names := syscall.ParseDirent(buf[:n], -1, nil)
 		scanned += count
-		if err := d.removeTemps(names, &res); err != nil {
+		if err := d.removeTemps(names, match, &res); err != nil {
 			return res, err
 		}
 	}
@@ -57,9 +83,9 @@ func (d *Dir) Sweep() (SweepResult, error) {
 }
 
 // removeTemps removes the temporary names of one batch of entries.
-func (d *Dir) removeTemps(names []string, res *SweepResult) error {
+func (d *Dir) removeTemps(names []string, match func(string) bool, res *SweepResult) error {
 	for _, name := range names {
-		if !isTempName(name) || d.held(name) {
+		if !match(name) || d.held(name) {
 			continue
 		}
 		if res.Removed == MaxSweep {

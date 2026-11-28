@@ -120,6 +120,8 @@ func (dm *daemon) startMeasure(cfg *ProbeConfig) {
 		dm.outage.inFlight = eng.OldestInFlight // before the engine's goroutine starts
 	}
 	ms.rec = newRecorder(dm.dir, dm.rule, cfg.Data, cfg.Targets)
+	ms.rec.seal = &dm.seal
+	sweepOutageTemp(cfg.Outage.Stick)
 	dm.startOutage()
 	ctx, cancel := context.WithCancel(context.Background())
 	ms.cancel = cancel
@@ -161,12 +163,15 @@ func (dm *daemon) measureBroken() <-chan struct{} {
 // is over (the minute still open is not written: it would show a short count), waited for
 // engineStopBound at most; then the recorder writes what it holds, measureStopBound at most.
 // Neither wait goes past until (package DIAG-1: the run marker is written before, and the stop
-// keeps inside StopBound); a part cut short is noted for the stop line.
+// keeps inside StopBound); a part cut short is noted for the stop line. On every way out the
+// probe's writes are sealed (stopseal.go, fault KF-0509): a recorder that was left, or one whose
+// channel stays open, starts no write after the stop has returned.
 func (dm *daemon) stopMeasure(until clock.Mono) {
 	ms := dm.measure
 	if ms == nil {
 		return
 	}
+	defer dm.seal.set()
 	ms.cancel()
 	if !dm.waitFor(ms.engDone, dm.left(until, engineStopBound)) {
 		dm.cutShort(cutProbe)

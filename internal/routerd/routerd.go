@@ -150,6 +150,7 @@ type daemon struct {
 	speedDeps SpeedDeps
 	// stopCut is the first part of the stop that did not end within its share ("": none).
 	stopCut string
+	seal    stopSeal // the probe's writes end at the stop (stopseal.go)
 }
 
 // Run is the daemon: it returns the exit code when the daemon stopped or could not start. Its
@@ -402,7 +403,7 @@ func (dm *daemon) start() {
 	if dm.probe != nil {
 		// before the status server (its verb reads it) and before the runner (its schedule asks
 		// it for the line state: package M-04b)
-		dm.outage = dm.newOutage(dm.probe)
+		dm.outage = dm.newOutage(dm.sealedProbe())
 	}
 	dm.startSpeed(dm.speedDeps)
 	dm.startStatus()
