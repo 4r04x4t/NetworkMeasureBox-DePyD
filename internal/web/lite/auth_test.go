@@ -132,6 +132,40 @@ func TestEveryRouteNeedsSession(t *testing.T) {
 	}
 }
 
+// TestOpenRoutesFixed (R5): the open set is this fixed list, not read from the table; every
+// other address, page or /api/, answers 401 without a session.
+func TestOpenRoutesFixed(t *testing.T) {
+	want := map[string]bool{"GET /login": true, "GET /assets/...": true, "POST /api/login": true}
+	got := map[string]bool{}
+	for _, e := range routes() {
+		if e.open {
+			k := e.method + " " + e.path
+			if e.prefix {
+				k += "..."
+			}
+			got[k] = true
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("open routes %v, want %v", got, want)
+	}
+	for k := range got {
+		if !want[k] {
+			t.Errorf("open route %s is not in the fixed list", k)
+		}
+	}
+	b, _ := authBed(t)
+	for _, p := range []string{"/", "/speed", "/outages", "/history", "/settings", "/anything",
+		"/api/status", "/api/outages", "/api/session", "/api/speed/results", "/api/stream?topics=line", "/api/nothing"} {
+		checkUnauthorized(t, p, b.do("GET "+p+" HTTP/1.1\r\nHost: "+ownHost+"\r\nAccept-Encoding: gzip", ""))
+	}
+	r := b.do("POST /api/logout HTTP/1.1\r\nHost: "+ownHost+"\r\nOrigin: "+ownOrigin, "")
+	checkUnauthorized(t, "/api/logout", r)
+	if r := b.do("POST /api/logout HTTP/1.1\r\nHost: "+ownHost, ""); r.status != 403 {
+		t.Errorf("logout without session and Origin: %d", r.status)
+	}
+}
+
 // routeRequest is a request for a route of the table: its head lines, body and address.
 func routeRequest(e routeEntry) (lines, body, path string) {
 	path = e.path

@@ -220,19 +220,48 @@ func TestIdleExpiry(t *testing.T) {
 	}
 }
 
-// TestAbsoluteExpiry (R3): 12 h end a session whatever its use.
+// TestAbsoluteExpiry (R3): 12 h end a session whatever its use. Every step is shorter than the
+// idle time, so only the absolute limit can end it: alive 1 s before 12 h, dead 1 s after.
 func TestAbsoluteExpiry(t *testing.T) {
 	b := newBed(t)
 	tok := b.session()
-	for el := time.Duration(0); el < AbsoluteExpiry-IdleExpiry; el += IdleExpiry / 2 {
-		b.clk.Advance(IdleExpiry / 2)
+	step := IdleExpiry / 2
+	el := time.Duration(0)
+	for ; el+step < AbsoluteExpiry; el += step {
+		b.clk.Advance(step)
 		if !b.l.Check(tok) {
-			t.Fatalf("ended after %v", el)
+			t.Fatalf("ended after %v", el+step)
 		}
 	}
-	b.clk.Advance(IdleExpiry)
+	b.clk.Advance(AbsoluteExpiry - el - time.Second)
+	if !b.l.Check(tok) {
+		t.Fatal("ended 1 s before 12 h")
+	}
+	b.clk.Advance(2 * time.Second)
 	if b.l.Check(tok) {
 		t.Fatal("lives past 12 h")
+	}
+}
+
+// TestSuccessResetsLimiter (R4): a right password clears the source's failures: 2 failures, a
+// success, then 3 more failures are all free; only the 4th try after the success is locked.
+func TestSuccessResetsLimiter(t *testing.T) {
+	b := newBed(t)
+	for i := range 2 {
+		if a := b.try(peerA, "wrong password!"); a.Result != lite.LoginFailed {
+			t.Fatalf("failure %d: %+v", i, a)
+		}
+	}
+	if a := b.try(peerA, testPassword); a.Result != lite.LoginOK {
+		t.Fatalf("success: %+v", a)
+	}
+	for i := range freeTries {
+		if a := b.try(peerA, "wrong password!"); a.Result != lite.LoginFailed {
+			t.Fatalf("failure %d after the success (no reset): %+v", i, a)
+		}
+	}
+	if a := b.try(peerA, testPassword); a.Result != lite.LoginLocked {
+		t.Fatalf("after 3 failures: %+v", a)
 	}
 }
 
