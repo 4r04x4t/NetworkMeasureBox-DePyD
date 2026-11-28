@@ -4,7 +4,8 @@ The native NetworkMeasureBox program. It prints its usage and its build informat
 (TP-Link TL-WR1043ND v1, packages RT-1043b1 and RT-1043b2) also has the router daemon, `--daemon`, and the
 command that asks it for its status, `--status`, and (package SPD-1) the command that prints its speed test
 rows, `--results`, and (package M-04a) the commands that ask it for a speed test, `--speedtest`, and stop
-one, `--speedtest-cancel`; the daemon pings and writes minute summaries (package M-01), and records the
+one, `--speedtest-cancel`, and (package S-01r) the commands that set and remove the password of its
+read-only web page, `--web-password` (from standard input only) and `--web-password-clear`; the daemon pings and writes minute summaries (package M-01), and records the
 outages of the line, which `--outages` prints (package M-02a).
 **QEMU only, not run on the router:** the daemon and the status
 command have run in tests on the PC and under QEMU user mode (linux/mips, big-endian), where the seccomp filter
@@ -18,7 +19,8 @@ compares the two byte for byte, so this entry and the program cannot disagree.
 <!-- nmbd-help-begin -->
 ```text
 Usage: nmbd --help | --version | --daemon | --status [--json] | --results
-            | --outages | --speedtest | --speedtest-cancel
+            | --outages | --speedtest | --speedtest-cancel | --web-password
+            | --web-password-clear
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
 nothing and need no root.
@@ -34,7 +36,8 @@ Options:
                it is mounted; it refuses to start without its seccomp
                filter. It records an outage when every target is lost for
                15 seconds. Its read-only web page (TCP port 8080) is off
-               until a login exists. It takes no other option.
+               until a password is set with --web-password and [web]
+               enabled = true is in nmb.conf. It takes no other option.
   --status     router build only, as root: ask the running daemon for its
                status record and print it, one "key: value" line each. It
                writes nothing else and refuses to run without the seccomp
@@ -58,18 +61,32 @@ Options:
                router build only, as root: ask the running daemon to stop
                its running and waiting speed tests and print its answer as
                one JSON line. It takes no other option.
+  --web-password
+               router build only, as root: read the password of the web
+               page from standard input (one line, 10 to 128 bytes; never
+               an argument, never a terminal: pipe it, for example
+               read -rs P && printf '%s\n' "$P" | nmbd --web-password),
+               store it as a slow hash in /etc/nmb/web-login (root:nmb,
+               0640) and print "web-login: set". Every open session of
+               the page ends. It takes no other option.
+  --web-password-clear
+               router build only, as root: remove /etc/nmb/web-login; the
+               page's sessions end and its port stays closed from the next
+               start. It takes no other option.
 
-Exit status: 0 for --help, --version, a daemon stopped by SIGTERM, SIGINT
-or SIGQUIT, --status when the daemon answered with a fresh record in the
-state ok, --results and --outages when every row was printed (also none),
---speedtest when every row of the test is ok, and --speedtest-cancel when
-the daemon answered; 2 for any other use; 1 when the output cannot be
-written, the build information is missing, the daemon cannot start (no
-seccomp filter, run folder refused, another instance running), --status
-found no daemon, a record that is not fresh, or a state other than ok,
---results or --outages could not ask the daemon or got a bad answer, or
---speedtest was refused, could not ask the daemon or had a row that is
-not ok; 70 after a panic.
+Exit status: 0 for --help, --version, a daemon stopped by SIGTERM,
+SIGINT or SIGQUIT, --status when the daemon answered with a fresh record
+in the state ok, --results and --outages when every row was printed
+(also none), --speedtest when every row of the test is ok,
+--speedtest-cancel when the daemon answered, and --web-password and
+--web-password-clear when the file was written or removed; 2 for any
+other use; 1 when the output cannot be written, the build information is
+missing, the daemon cannot start (no seccomp filter, run folder refused,
+another instance running), --status found no daemon, a record that is
+not fresh, or a state other than ok, --results or --outages could not
+ask the daemon or got a bad answer, or --speedtest was refused, could
+not ask the daemon or had a row that is not ok, or --web-password was
+refused (its reason code on stderr); 70 after a panic.
 ```
 <!-- nmbd-help-end -->
 

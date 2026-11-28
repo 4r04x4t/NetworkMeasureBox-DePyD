@@ -3,11 +3,13 @@ package lite
 import (
 	"bufio"
 	"errors"
+	"io"
 	"net/netip"
 	"strings"
 )
 
-// The request reader: HTTP/1.0 and 1.1, GET and HEAD, no body. It keeps what the routes use and
+// The request reader: HTTP/1.0 and 1.1, GET and HEAD without a body, and POST with a small
+// form body (the login's two addresses only, package S-01r). It keeps what the routes use and
 // nothing else. Everything is bounded: a line by the reader's buffer, the header by its count
 // and its bytes. Nothing is percent-decoded: no address of this server needs it, so a "%" is
 // refused like every other byte outside the allowed set.
@@ -17,6 +19,9 @@ const (
 	maxHeaderLines = 48
 	maxHeaderBytes = 8192
 	maxQueryParams = 4
+	// maxBody bounds a POST body (the login form: brief S-01r 4.4)
+	maxBody  = 256
+	typeForm = "application/x-www-form-urlencoded"
 )
 
 var (
@@ -35,6 +40,15 @@ type request struct {
 	noneMatch  string
 	acceptLang string
 	close      bool // the client asked for the connection to end, or speaks HTTP/1.0
+	post       bool
+	length     int // Content-Length (POST only)
+	lengthSeen bool
+	form       bool   // Content-Type is the form type
+	origin     string // the Origin header
+	originSeen bool
+	token      string // the session cookie's value ("" when none, or given twice)
+	cookies    int    // session cookies seen
+	body       []byte // the POST body (at most maxBody)
 }
 
 // readRequest reads one request. io.EOF before the first byte is returned as it is (the client
@@ -54,7 +68,7 @@ func readRequest(br *bufio.Reader) (request, error) {
 			return r, errBadRequest
 		}
 		if line == "" {
-			return r, nil
+			return r, r.readBody(br)
 		}
 		if total += len(line); total > maxHeaderBytes {
 			return r, errTooLarge
@@ -103,6 +117,8 @@ func (r *request) requestLine(line string) error {
 	case "GET":
 	case "HEAD":
 		r.head = true
+	case "POST":
+		r.post = true
 	default:
 		return errMethod
 	}
@@ -176,14 +192,102 @@ func (r *request) header(line string) error {
 		if strings.EqualFold(value, "close") {
 			r.close = true
 		}
+	case "transfer-encoding":
+		return errBadRequest
+	default:
+		return r.loginHeader(strings.ToLower(name), value)
+	}
+	return nil
+}
+
+// loginHeader reads the headers of the login (package S-01r): the body's length and type, the
+// Origin (once) and the session cookie.
+func (r *request) loginHeader(name, value string) error {
+	switch name {
 	case "content-length":
+		return r.contentLength(value)
+	case "content-type":
+		mediaType, _, _ := strings.Cut(value, ";")
+		r.form = strings.EqualFold(strings.TrimSpace(mediaType), typeForm)
+	case "origin":
+		if r.originSeen {
+			return errBadRequest
+		}
+		r.origin, r.originSeen = value, true
+	case "cookie":
+		r.cookie(value)
+	}
+	return nil
+}
+
+// contentLength: 0 for GET and HEAD; 0..maxBody digits for POST.
+func (r *request) contentLength(value string) error {
+	if !r.post {
 		if value != "0" {
 			return errBadRequest
 		}
-	case "transfer-encoding":
+		return nil
+	}
+	if r.lengthSeen || value == "" {
+		return errBadRequest // given twice, or empty
+	}
+	r.lengthSeen = true
+	if len(value) > 3 {
+		return errTooLarge
+	}
+	n := 0
+	for _, c := range []byte(value) {
+		if c < '0' || c > '9' {
+			return errBadRequest
+		}
+		n = 10*n + int(c-'0')
+	}
+	if n > maxBody {
+		return errTooLarge
+	}
+	r.length = n
+	return nil
+}
+
+// readBody reads a POST body of exactly Content-Length bytes.
+func (r *request) readBody(br *bufio.Reader) error {
+	if !r.post || r.length == 0 {
+		return nil
+	}
+	r.body = make([]byte, r.length)
+	if _, err := io.ReadFull(br, r.body); err != nil {
 		return errBadRequest
 	}
 	return nil
+}
+
+// cookie takes the session cookie from a Cookie header; a value that is not 64 lower-case hex
+// digits is ignored, and a session cookie given twice (also in two headers) counts as none
+// (a cookie set by a sibling name cannot shadow the real one).
+func (r *request) cookie(value string) {
+	for _, part := range strings.Split(value, ";") {
+		name, v, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if !ok || name != CookieName {
+			continue
+		}
+		r.cookies++
+		r.token = v
+	}
+	if r.cookies != 1 || !sessionToken(r.token) {
+		r.token = ""
+	}
+}
+
+func sessionToken(v string) bool {
+	if len(v) != 64 {
+		return false
+	}
+	for _, c := range []byte(v) {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func acceptsGzip(value string) bool {

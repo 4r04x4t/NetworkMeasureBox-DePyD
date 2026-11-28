@@ -111,7 +111,7 @@ func newBed(t *testing.T, change func(*Config)) *bed {
 	}
 	b := &bed{t: t, clk: fake.New(time.Date(2026, 11, 28, 14, 3, 5, 0, time.UTC), nil), record: fixtureRecord(t),
 		ln: &pipeListener{ch: make(chan net.Conn), done: make(chan struct{})}}
-	cfg := Config{Clock: b.clk, UI: u, Notice: func(kind string) {
+	cfg := Config{Clock: b.clk, UI: u, Auth: openAuth{}, Notice: func(kind string) {
 		n, _ := b.notices.LoadOrStore(kind, new(atomic.Int64))
 		n.(*atomic.Int64).Add(1)
 	}}

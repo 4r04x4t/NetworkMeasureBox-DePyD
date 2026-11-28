@@ -95,6 +95,13 @@ func (r *recSystem) system() system {
 			_, _ = io.WriteString(stderr, r.toStderr)
 			return r.code
 		},
+		webPassword: func(state sandbox.Outcome, _ bool, stdout, stderr io.Writer) int {
+			note("webPassword")
+			r.states = append(r.states, state)
+			_, _ = io.WriteString(stdout, r.toStdout)
+			_, _ = io.WriteString(stderr, r.toStderr)
+			return r.code
+		},
 	}
 }
 
@@ -242,7 +249,7 @@ func TestMainAndEntryAreExactlyTheHandOff(t *testing.T) {
 		"entry": {
 			"state := sys.install(sandboxMode)",
 			"applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)",
-			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) })",
+			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) })",
 		},
 	}
 	for name, stmts := range want {
@@ -325,6 +332,9 @@ func TestEveryUseOfTheProcessIsListed(t *testing.T) {
 		"main.go main: os.Stdout",
 		"main.go writeOOM: os.WriteFile",
 		"profile_router.go routerDeps: os.Getpid",
+		// S-01r: the password from standard input, behind the filter (startWebPassword)
+		"profile_router.go setWebPassword: os.ModeCharDevice",
+		"profile_router.go setWebPassword: os.Stdin",
 		"profile_router.go tcpRmemMax: os.ReadFile", // FIX-rcvbuf: the autotuning ceiling, read-only
 	}
 	if got := osUse(t); !reflect.DeepEqual(got, want) {
@@ -350,8 +360,8 @@ func TestSandboxNamesAreTheReviewedOnes(t *testing.T) {
 			return true
 		})
 	}
-	if uses["Install"] != 1 || uses["Require"] != 4 {
-		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 4 (all uses: %v)", uses["Install"], uses["Require"], uses)
+	if uses["Install"] != 1 || uses["Require"] != 5 {
+		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 5 (all uses: %v)", uses["Install"], uses["Require"], uses)
 	}
 	for name := range uses {
 		switch name {

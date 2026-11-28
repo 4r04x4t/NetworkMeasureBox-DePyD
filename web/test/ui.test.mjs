@@ -64,13 +64,15 @@ class Element {
   get target() { return this.getAttribute('target') || ''; }
   closest() { return this.tagName === 'A' && this.attrs.has('href') ? this : null; }
   focus() { this.focused = true; }
+  addEventListener(name, fn) { this.on = this.on || {}; this.on[name] = fn; }
   all(out = []) { for (const c of this.children) { out.push(c); c.all(out); } return out; }
 }
 
 // boot starts the shell at an address and returns what the test looks at.
-async function boot(address) {
-  const env = { made: [], pushed: [], fetched: [], sources: [], listeners: {}, winListeners: {} };
-  const byId = { live: new Element('span'), notice: new Element('p'), main: new Element('main') };
+async function boot(address, session = true) {
+  const env = { made: [], pushed: [], fetched: [], posted: [], sources: [], listeners: {}, winListeners: {}, session };
+  const byId = { live: new Element('span'), notice: new Element('p'), main: new Element('main'), logout: new Element('button') };
+  byId.logout.hidden = true;
   byId.notice.hidden = true;
   const menu = tables.pages.map((p) => { const a = new Element('a'); a.setAttribute('href', p.path); return a; });
   const url = new URL(address, 'http://127.0.0.1:8080');
@@ -83,7 +85,8 @@ async function boot(address) {
   };
   globalThis.Element = Element;
   globalThis.location = { get href() { return url.href; }, get pathname() { return url.pathname; }, get search() { return url.search; }, origin: url.origin };
-  globalThis.history = { pushState(_s, _t, to) { env.pushed.push(to); const n = new URL(to, url.href); url.pathname = n.pathname; url.search = n.search; } };
+  const moveTo = (to) => { const n = new URL(to, url.href); url.pathname = n.pathname; url.search = n.search; };
+  globalThis.history = { pushState(_s, _t, to) { env.pushed.push(to); moveTo(to); }, replaceState(_s, _t, to) { env.replaced = to; moveTo(to); } };
   globalThis.document = {
     documentElement: { dataset: { manifest: JSON.stringify(manifest) } }, title: '', hidden: false,
     createElement(tag) { const e = new Element(tag); env.made.push(e); return e; },
@@ -92,8 +95,15 @@ async function boot(address) {
     addEventListener(name, fn) { env.listeners[name] = fn; },
   };
   globalThis.window = { addEventListener(name, fn) { env.winListeners[name] = fn; } };
-  globalThis.fetch = async (u) => {
+  globalThis.fetch = async (u, init) => {
     env.fetched.push(u);
+    if (init && init.method === 'POST') {
+      env.posted.push({ u, body: init.body ? String(init.body) : '' });
+      const answer = env.login ? env.login(u, init) : { status: 204 };
+      if (answer.status === 204) env.session = u === '/api/login';
+      return { ok: answer.status === 204, status: answer.status, json: async () => answer.body };
+    }
+    if (u === '/api/session') return env.session ? { ok: true, status: 204 } : { ok: false, status: 401, json: async () => ({ code: 'login_required', key: 'error.login_required' }) };
     if (u.startsWith('/assets/t.')) return { ok: true, json: async () => texts };
     const body = env.api ? env.api(u) : null;
     return body ? { ok: true, json: async () => body } : { ok: false, json: async () => ({ code: 'unavailable', key: 'error.unavailable' }) };
@@ -238,4 +248,65 @@ test('an API refusal is shown with its text', async () => {
   const env = await boot('/speed');
   assert.equal(env.byId.notice.hidden, false);
   assert.equal(env.byId.notice.textContent, texts['error.unavailable']);
+});
+
+// package S-01r: the login view
+
+const field = (env, tag) => env.byId.main.all().find((e) => e.tagName === tag);
+
+test('login: without a session the login form is shown and no stream is opened', async () => {
+  const env = await boot('/', false);
+  assert.equal(env.sources.length, 0);
+  assert.equal(document.title, 'Log in – NetworkMeasureBox');
+  const input = field(env, 'INPUT');
+  assert.equal(input.type, 'password');
+  assert.equal(input.autocomplete, 'current-password');
+  assert.ok(mainText(env).includes(texts['login.hint_plain_http']));
+  assert.equal(env.byId.logout.hidden, true);
+});
+
+test('login: a right password posts a form body only and opens the page', async () => {
+  const env = await boot('/', false);
+  const input = field(env, 'INPUT');
+  input.value = 'correct horse battery';
+  field(env, 'FORM').on.submit({ preventDefault() {} });
+  for (let i = 0; i < 6; i++) await env.settle();
+  assert.deepEqual(env.posted, [{ u: '/api/login', body: 'password=correct+horse+battery' }]);
+  assert.equal(input.value, '');
+  assert.equal(env.sources.length, 1);
+  assert.equal(env.byId.logout.hidden, false);
+  assert.ok(!env.fetched.some((u) => u.includes('correct')), 'the password is in no address');
+});
+
+test('login: a wrong password shows the answer\'s text and keeps the form', async () => {
+  const env = await boot('/login', false);
+  env.login = () => ({ status: 401, body: { code: 'login_failed', key: 'error.login_failed' } });
+  const input = field(env, 'INPUT');
+  input.value = 'wrong password 1';
+  field(env, 'FORM').on.submit({ preventDefault() {} });
+  for (let i = 0; i < 6; i++) await env.settle();
+  assert.ok(mainText(env).includes('Wrong password.'));
+  assert.equal(input.value, '');
+  assert.equal(env.sources.length, 0);
+});
+
+test('login: /login with a session goes to the dashboard; logout shows the login', async () => {
+  const env = await boot('/login');
+  assert.equal(env.replaced, '/');
+  assert.equal(env.sources.length, 1);
+  env.byId.logout.on.click();
+  for (let i = 0; i < 4; i++) await env.settle();
+  assert.deepEqual(env.posted.map((p) => p.u), ['/api/logout']);
+  assert.equal(env.live().closed, true);
+  assert.ok(field(env, 'FORM'));
+});
+
+test('login: a 401 of the API shows the login', async () => {
+  const env = await boot('/outages');
+  env.session = false;
+  const before = globalThis.fetch;
+  globalThis.fetch = async (u, init) => (u.startsWith('/api/') ? { ok: false, status: 401, json: async () => ({ code: 'login_required', key: 'error.login_required' }) } : before(u, init));
+  env.click(env.menu[1]);
+  for (let i = 0; i < 6; i++) await env.settle();
+  assert.ok(field(env, 'FORM'));
 });

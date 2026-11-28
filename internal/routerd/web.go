@@ -19,41 +19,51 @@ import (
 // server runs on goroutines of its own, a failed listen is tried again at a later tick, and a
 // panic in it is counted and never ends the daemon (measuring comes first).
 //
-// The status record gets: web (listening, or the reason the port is not open), web_conns and
-// web_streams while it listens, and the counters that are not 0.
+// The status record gets: web (starting, listening, or the reason the port is not open),
+// web_conns and web_streams while it listens, the counters that are not 0, and the login's
+// figures that are not 0 (web_login_ok, web_login_failed, web_login_locked, web_sessions,
+// web_login_ms: how long the last password check took; package S-01r).
 
 // WebDeps wires the web server; a nil Listen leaves it out.
 //
 // Owner decision A (2026-11-28): the port is closed by default. It is opened only when both hold:
 // nmb.conf asks for it ([web] enabled = true, read by speedconf with the speed keys at the start;
 // the schema's default true is the full build's and is not applied here) and a login is
-// configured (Login is not nil and Ready). This build has no login (S-01 is not written), so
-// Login is nil in cmd/nmbd and the port stays closed whatever the file says: an enabled = true is
-// one warning line (web_refused_no_login) and the record's web member says no_login. Neither
-// path calls Listen: no socket is made, no bind is asked for.
+// configured (Login is not nil and Ready: the owner set a password with nmbd --web-password,
+// package S-01r). Without one the port stays closed whatever the file says: an enabled = true is
+// one warning line (web_refused_no_login, with the login file's reason code) and the record's web
+// member says no_login. Neither path calls Listen: no socket is made, no bind is asked for.
 type WebDeps struct {
 	// UI loads the embedded Web UI (ui.Load). It is called only when the port is to open, so a
 	// web that is off costs no heap for the UI's index.
 	UI func() (*ui.UI, error)
 	// Listen opens the port. It is called at the start and, after a failure, at later ticks.
 	Listen func() (lite.Listener, error)
-	// Login is the web UI's login; nil: none (this build).
+	// Login is the web UI's login (internal/web/login); nil: none.
 	Login WebLogin
 }
 
-// WebLogin is the seam for the login of S-01's router-minimum (roadmap 4.4A point 1, 6B.1): the
-// web port opens only with one that is Ready (an owner account with a password hash in place).
-// Ready alone does not protect anything: the package that adds the login must also make the
-// server ask for a session on every request (internal/web/lite), and its tests must hold that;
-// until then no implementation of this interface may be wired in cmd/nmbd.
+// WebLogin is the login of S-01's router-minimum (package S-01r; roadmap 4.4A point 1, 6B.1):
+// the web port opens only with one that is Ready (an owner password hash in place), and the
+// server asks it for a session on every request but the login page, the login and the hashed
+// files (lite.Auth; internal/web/lite TestEveryRouteNeedsSession holds that).
 type WebLogin interface {
 	Ready() bool
+	lite.Auth
+	// Stats are the login's figures for the record.
+	Stats() lite.AuthStats
 }
+
+// loginReasoner is a WebLogin that can say why it is not ready (a code, never the file).
+type loginReasoner interface{ FileReason() string }
 
 // The web member's states while the port is not open by decision (not by a failure).
 const (
 	stateWebOff     = "off"      // nmb.conf does not ask for the port (the default)
 	stateWebNoLogin = "no_login" // it asks, and there is no login: refused
+	// stateWebStarting: allowed, and the server is not made yet (the records before startWeb)
+	stateWebStarting = "starting"
+	stateWebInternal = "internal" // the UI or the server could not be made
 )
 
 const (
@@ -69,6 +79,8 @@ type webPart struct {
 	reason    string // why the port is not open (a code), "" while it listens
 	next      clock.Mono
 	off       string // stateWebOff or stateWebNoLogin: not opened by decision ("" otherwise)
+	allowed   bool   // decideWeb allowed the port
+	login     WebLogin
 	// counted by the server's goroutines
 	refused, busy, panics, bad, acceptFailed atomic.Int64
 	broken                                   atomic.Bool
@@ -80,7 +92,11 @@ func (dm *daemon) decideWeb(d WebDeps) bool {
 	if d.Listen == nil || d.UI == nil {
 		return false
 	}
-	return dm.webAllowed(d.Login)
+	dm.web.allowed = dm.webAllowed(d.Login)
+	if dm.web.allowed {
+		dm.web.login = d.Login
+	}
+	return dm.web.allowed
 }
 
 // startWeb makes the server and tries the port once, after decideWeb allowed it (WebDeps).
@@ -91,7 +107,7 @@ func (dm *daemon) startWeb(d WebDeps) {
 	}
 	u, err := d.UI()
 	if err != nil {
-		dm.web.reason = "internal"
+		dm.web.reason = stateWebInternal
 		dm.publish("")
 		return
 	}
@@ -110,9 +126,9 @@ func (dm *daemon) startWeb(d WebDeps) {
 		gate := &resultsGate{clk: dm.clock, read: func(before int64, limit int) (lite.ResultPage, error) { return webResults(store, before, limit) }}
 		src.Results = gate.Page
 	}
-	srv, err := lite.New(lite.Config{Clock: dm.clock, UI: u, Source: src, Notice: dm.web.count})
+	srv, err := lite.New(lite.Config{Clock: dm.clock, UI: u, Source: src, Auth: d.Login, Notice: dm.web.count})
 	if err != nil {
-		dm.web.reason = "internal"
+		dm.web.reason = stateWebInternal
 		dm.publish("")
 		return
 	}
@@ -130,7 +146,12 @@ func (dm *daemon) webAllowed(login WebLogin) bool {
 	}
 	if login == nil || !login.Ready() {
 		dm.web.off = stateWebNoLogin
-		dm.log.emit(record{level: levelWarn, event: "web_refused_no_login", msg: "web port asked for in the settings, not opened: no login is configured"})
+		reason := "none"
+		if r, ok := login.(loginReasoner); ok && r.FileReason() != "" {
+			reason = r.FileReason()
+		}
+		dm.log.emit(record{level: levelWarn, event: "web_refused_no_login", msg: "web port asked for in the settings, not opened: no login is configured",
+			values: []kv{{"reason", reason}}})
 		return false
 	}
 	return true
@@ -197,12 +218,20 @@ func (dm *daemon) stopWeb(until clock.Mono) {
 	}
 }
 
-// webMembers are the web server's members of the status record.
+// webMembers are the web server's members of the status record. Every record of a daemon whose
+// web was decided carries the member (RT-WEB-1 verifier, entry condition of S-01r): off or
+// no_login by decision, starting until startWeb made the server, the reason (internal) when it
+// could not be made.
 func (dm *daemon) webMembers() []status.Member {
 	w := &dm.web
 	if w.srv == nil {
-		if w.off != "" {
+		switch {
+		case w.off != "":
 			return []status.Member{{Name: "web", Value: w.off}}
+		case w.reason != "":
+			return []status.Member{{Name: "web", Value: w.reason}}
+		case w.allowed:
+			return []status.Member{{Name: "web", Value: stateWebStarting}}
 		}
 		return nil
 	}
@@ -223,6 +252,25 @@ func (dm *daemon) webMembers() []status.Member {
 		n    int64
 	}{{"web_peer_refused", w.refused.Load()}, {"web_busy", w.busy.Load()}, {"web_bad_request", w.bad.Load()}, {"web_panic", w.panics.Load()},
 		{"web_accept_failed", w.acceptFailed.Load()}} {
+		if c.n > 0 {
+			m = append(m, status.Member{Name: c.name, Value: min(c.n, maxFigure)})
+		}
+	}
+	return append(m, w.loginMembers()...)
+}
+
+// loginMembers are the login's figures that are not 0; never a password, a token or a peer.
+func (w *webPart) loginMembers() []status.Member {
+	if w.login == nil {
+		return nil
+	}
+	st := w.login.Stats()
+	var m []status.Member
+	for _, c := range []struct {
+		name string
+		n    int64
+	}{{"web_login_ok", st.OK}, {"web_login_failed", st.Failed}, {"web_login_locked", st.Locked}, {"web_sessions", int64(st.Sessions)},
+		{"web_login_ms", st.LastHashMs}} {
 		if c.n > 0 {
 			m = append(m, status.Member{Name: c.name, Value: min(c.n, maxFigure)})
 		}
