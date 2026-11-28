@@ -2,9 +2,11 @@ package routerd
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"io"
 	"net"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	fake "nmb/internal/testbed/clock"
+	"nmb/internal/testbed/tier"
 	"nmb/internal/web/lite"
 )
 
@@ -93,7 +96,7 @@ func TestResultsGateBoundsStoreReads(t *testing.T) {
 	first := make(chan error, 1)
 	go func() { _, err := g.Page(0, 20); first <- err }()
 	for reads.Load() == 0 {
-		time.Sleep(time.Millisecond)
+		runtime.Gosched()
 	}
 	// while that read holds the store, 8 hammering clients: none waits, none reaches the store
 	var wg sync.WaitGroup
@@ -178,7 +181,7 @@ func TestHammeringResultsCannotHoldTheLoop(t *testing.T) {
 					if (n+i)%2 == 1 {
 						target, ok = "/api/speed/results?before=40", &olderOK
 					}
-					switch status, _ := webGetStatus(l, target); status {
+					switch status, _ := webGetStatus(t, l, target); status {
 					case 200:
 						ok.Add(1)
 					case 503:
@@ -206,10 +209,11 @@ func TestHammeringResultsCannotHoldTheLoop(t *testing.T) {
 }
 
 // webGetStatus is webGet for a client goroutine: the status only, 0 when there was no answer.
-func webGetStatus(l *webListener, target string) (int, error) {
+func webGetStatus(t *testing.T, l *webListener, target string) (int, error) {
 	client, server := net.Pipe()
 	defer func() { _ = client.Close() }()
-	_ = client.SetDeadline(time.Now().Add(webClientLimit))
+	stop := context.AfterFunc(tier.RealDeadline(t, webClientLimit), func() { _ = client.Close() })
+	defer stop()
 	select {
 	case l.ch <- lanConn{server}:
 	case <-l.done:

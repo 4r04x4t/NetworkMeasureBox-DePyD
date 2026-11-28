@@ -169,8 +169,8 @@ func TestBudgetIsEnforced(t *testing.T) {
 // Round 2: trimJS drops comment-only and blank lines and indentation, and nothing else; a source
 // it could change (a template literal, a block comment) is a finding.
 func TestTrimJS(t *testing.T) {
-	src := "// head\n\nexport function f(a) {\n  // inner\n\tconst u = 'http://x/'; // tail kept\n  return a;\n}\n"
-	want := "export function f(a) {\nconst u = 'http://x/'; // tail kept\nreturn a;\n}\n"
+	src := "// head\n\nexport function f(a) {\n  // inner\n\tconst u = 'http://example.test/'; // tail kept\n  return a;\n}\n"
+	want := "export function f(a) {\nconst u = 'http://example.test/'; // tail kept\nreturn a;\n}\n"
 	if got := string(trimJS(src)); got != want {
 		t.Errorf("trimJS:\n%q\nwant\n%q", got, want)
 	}

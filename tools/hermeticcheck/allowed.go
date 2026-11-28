@@ -107,6 +107,8 @@ func AllowedFiles() []FilePlace {
 		{"tools/router/ipktool/usign_interop_test.go", []string{RuleExec, RuleBareSkip, RuleGetenv + ":os.Getenv"},
 			"TestUsignInterop runs OpenWrt's real usign under qemu-mips-static when tools/router/build.sh names the rootfs in NMB_ROUTER_ROOTFS, and skips without it (INT-1)"},
 		{"tools/router/ipktool/ipktool_test.go", []string{RuleAbsPath}, "paths inside the .ipk under test (/etc/init.d/nmbd): data of the package, never opened (INT-1)"},
+		{"internal/speed/iperf3/window_netns_test.go", []string{RuleAbsPath, RuleGetenv + ":os.Getenv"},
+			"FIX-rcvbuf's TestWindowAtLongRTT sets and reads /proc/sys/net/ipv4/tcp_rmem inside the netns bed's own network namespace (never the PC's; the autotuning ceiling under test has no fake), and NMB_IPERF3_WINDOW_MATRIX only adds the slow cases of the full matrix"},
 		{"tools/router/ipktool/files_test.go", []string{RuleAbsPath}, "the sysupgrade keep.d entry /etc/nmb/ is the file's expected text, never opened (INT-1)"},
 		{"tools/openercheck/bypass_test.go", []string{RuleAbsPath}, "the planted embedded file names /etc/nmb/nmb.conf as text the checker must find, never opened (INT-1)"},
 		{"tools/openercheck/main_test.go", []string{RuleAbsPath}, "/etc/nmb/nmb.conf is an input of containsToken, never opened (INT-1)"},

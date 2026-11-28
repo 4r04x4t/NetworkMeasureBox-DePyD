@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -69,8 +70,8 @@ func TestClientRefusals(t *testing.T) {
 		if c.edit != nil {
 			c.edit(&d)
 		}
-		if c.want == ClientNotRoot && os.Getuid() == 0 {
-			continue // root (also in a user namespace) may give the file away
+		if c.want == ClientNotRoot && !chownRefused(t) {
+			continue // root (also in a user namespace) may give the file away; see chownRefused
 		}
 		if got := Set(d); got != c.want {
 			t.Errorf("%q: %q, want %q", c.in, got, c.want)
@@ -98,3 +99,21 @@ func TestStaleTemporaryLinkNotFollowed(t *testing.T) {
 
 // otherUID is a user the test is not: chown to it is refused unless the test runs as root.
 func otherUID() int { return os.Getuid() + 1 }
+
+// chownRefused tells whether this process gets EPERM when it gives a file to otherUID, the
+// refusal the not_root case needs. Root may give it away; in a user namespace that maps only
+// the caller's own user (the gate's offline namespace, tools/lib.sh nmb_offline) the kernel
+// answers EINVAL for the unmapped user instead, so the case cannot be shown there.
+func chownRefused(t *testing.T) bool {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "probe")
+	if err := os.WriteFile(p, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := os.Chown(p, otherUID(), os.Getgid())
+	if !errors.Is(err, syscall.EPERM) {
+		t.Logf("chown to uid %d: %v; the not_root case is not shown here", otherUID(), err)
+		return false
+	}
+	return true
+}
