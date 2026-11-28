@@ -23,6 +23,7 @@ type testImage struct {
 	funcs    []testFunc
 	loose    map[uint32]uint32
 	data     []uint32
+	dataSec  string // the data section's name; empty is .rodata
 	stripped bool
 }
 
@@ -90,13 +91,17 @@ func testELF(t *testing.T, img testImage) string {
 	t.Helper()
 	text, rodata := testText(img), wordBytes(img.data)
 	symtab, strtab := testSymbols(t, img.funcs)
-	shstr := []byte("\x00.text\x00.rodata\x00.symtab\x00.strtab\x00.shstrtab\x00")
+	dataSec := img.dataSec
+	if dataSec == "" {
+		dataSec = ".rodata"
+	}
+	shstr := []byte("\x00.text\x00" + dataSec + "\x00.symtab\x00.strtab\x00.shstrtab\x00")
 	name := func(s string) uint32 { return size(shstr[:bytes.Index(shstr, []byte(s+"\x00"))]) }
 	body := make([]byte, ehdrSize)
 	place := func(b []byte) uint32 { off := size(body); body = append(body, b...); return off }
 	secs := []elf.Section32{{}, {Name: name(".text"), Type: uint32(elf.SHT_PROGBITS), Flags: uint32(elf.SHF_ALLOC | elf.SHF_EXECINSTR),
 		Addr: textBase, Off: place(text), Size: size(text), Addralign: insnBytes},
-		{Name: name(".rodata"), Type: uint32(elf.SHT_PROGBITS), Flags: uint32(elf.SHF_ALLOC),
+		{Name: name(dataSec), Type: uint32(elf.SHT_PROGBITS), Flags: uint32(elf.SHF_ALLOC),
 			Addr: dataBase, Off: place(rodata), Size: size(rodata), Addralign: insnBytes}}
 	if !img.stripped {
 		secs = append(secs,
@@ -287,4 +292,17 @@ func FuzzParseFinding(f *testing.F) {
 			t.Fatalf("%q: %+v read back as %+v, %v", line, fd, again, err)
 		}
 	})
+}
+
+// FIX-seccompflip: a word of the type descriptors (.go.type) that equals a stub's address is
+// an offset (a type's str field), not a function value, whatever the layout; the same word in
+// any other data section (.go.func holds the funcvals) is still a "?" site.
+func TestScanFuncValueSections(t *testing.T) {
+	for sec, want := range map[string]bool{typeSecName: false, ".go.func": true, ".rodata": true, ".noptrdata": true, ".data": true} {
+		got, err := scanText(t, testELF(t, testImage{machine: testMachine, funcs: testProgram(), data: []uint32{7, aFwd}, dataSec: sec}))
+		line := "site\tpkg.fwd\t?\t" + viaFuncValue + "\t0x1100\n"
+		if err != nil || strings.Contains(got, line) != want {
+			t.Errorf("%s: %v, want the function value line %v\n%s", sec, err, want, got)
+		}
+	}
 }

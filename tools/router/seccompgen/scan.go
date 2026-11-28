@@ -46,7 +46,20 @@ const (
 	tablePclntab = "pclntab"
 	tableSymtab  = "symtab"
 	pclntabName  = ".gopclntab"
+	typeSecName  = ".go.type"
 )
+
+// offsetTable: the the loaded sections whose words are offsets, not addresses (FIX-seccompflip).
+// .gopclntab is Go's function table. .go.type is the type descriptors: their nameOff, typeOff
+// and textOff fields (runtime/type.go, internal/abi/type.go) are 32-bit offsets from a section
+// base, and their only absolute words point at other descriptors, GC masks and the funcvals
+// of .go.func, never at code. An offset that happens to equal a stub's address is no function
+// value: before this rule internal/runtime/syscall/linux.Syscall6 was reported as one whenever
+// the link layout made a type's str field equal its address (six flips). A real function value
+// is a funcval word in .go.func, .rodata, .noptrdata or .data, which are all still read.
+func offsetTable(name string) bool {
+	return name == pclntabName || name == typeSecName
+}
 
 // function is one function of the program's symbol table.
 type function struct {
@@ -243,10 +256,10 @@ func sectionWords(ef *elf.File, sec *elf.Section) ([]uint32, error) {
 
 // addData notes every function address that is a word of a loaded data section: the linker
 // writes a function value as the address of the function's first instruction. Go's own
-// table is left out (it holds offsets, and its bytes are no program data).
+// table and the type descriptors are left out (offsetTable: they hold offsets).
 func (p *program) addData(ef *elf.File) error {
 	for _, sec := range ef.Sections {
-		if sec.Type != elf.SHT_PROGBITS || sec.Flags&elf.SHF_ALLOC == 0 || sec.Flags&elf.SHF_EXECINSTR != 0 || sec.Name == pclntabName {
+		if sec.Type != elf.SHT_PROGBITS || sec.Flags&elf.SHF_ALLOC == 0 || sec.Flags&elf.SHF_EXECINSTR != 0 || offsetTable(sec.Name) {
 			continue
 		}
 		data, err := sec.Data()
