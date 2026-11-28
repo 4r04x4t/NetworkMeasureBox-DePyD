@@ -39,6 +39,7 @@ func TestMipsNetConstants(t *testing.T) {
 		{"SOL_SOCKET", syscall.SOL_SOCKET, 0xffff}, {"SO_BINDTODEVICE", syscall.SO_BINDTODEVICE, unix.SO_BINDTODEVICE},
 		{"SO_RCVBUF", syscall.SO_RCVBUF, unix.SO_RCVBUF}, {"SO_SNDBUF", syscall.SO_SNDBUF, unix.SO_SNDBUF},
 		{"SO_BROADCAST", syscall.SO_BROADCAST, unix.SO_BROADCAST}, {"SO_KEEPALIVE", syscall.SO_KEEPALIVE, unix.SO_KEEPALIVE},
+		{"SO_REUSEADDR", syscall.SO_REUSEADDR, unix.SO_REUSEADDR},
 		{"TCP_NODELAY", syscall.TCP_NODELAY, unix.TCP_NODELAY}, {"TCP_KEEPIDLE", syscall.TCP_KEEPIDLE, unix.TCP_KEEPIDLE},
 		{"TCP_KEEPINTVL", syscall.TCP_KEEPINTVL, unix.TCP_KEEPINTVL}, {"TCP_KEEPCNT", syscall.TCP_KEEPCNT, unix.TCP_KEEPCNT},
 		{"IPV6_V6ONLY", syscall.IPV6_V6ONLY, unix.IPV6_V6ONLY}, {"IPPROTO_TCP", syscall.IPPROTO_TCP, 6},
@@ -84,13 +85,13 @@ func TestMipsNetSocketRules(t *testing.T) {
 	}
 }
 
-// SPD1-R2: setsockopt allows the ten level/option pairs of Go's net package and NET-min, on any
-// descriptor, and refuses every other pair.
+// SPD1-R2: setsockopt allows the ten level/option pairs of Go's net package and NET-min, and since
+// RT-WEB-1 SO_REUSEADDR (the web port's listener), on any descriptor, and refuses every other pair.
 func TestMipsNetSockoptRules(t *testing.T) {
 	prog := mustBuild(t, filterSpec())
 	const sol, tcp, ip6 = syscall.SOL_SOCKET, syscall.IPPROTO_TCP, syscall.IPPROTO_IPV6
 	allowed := [][2]uint64{{sol, syscall.SO_BINDTODEVICE}, {sol, syscall.SO_RCVBUF}, {sol, syscall.SO_SNDBUF},
-		{sol, syscall.SO_BROADCAST}, {sol, syscall.SO_KEEPALIVE}, {tcp, syscall.TCP_NODELAY}, {tcp, syscall.TCP_KEEPIDLE},
+		{sol, syscall.SO_BROADCAST}, {sol, syscall.SO_KEEPALIVE}, {sol, syscall.SO_REUSEADDR}, {tcp, syscall.TCP_NODELAY}, {tcp, syscall.TCP_KEEPIDLE},
 		{tcp, syscall.TCP_KEEPINTVL}, {tcp, syscall.TCP_KEEPCNT}, {ip6, syscall.IPV6_V6ONLY}}
 	for _, fd := range []uint64{0, 3, ^uint64(0)} {
 		for _, lo := range allowed {
@@ -100,7 +101,7 @@ func TestMipsNetSockoptRules(t *testing.T) {
 		}
 	}
 	refused := [][2]uint64{{sol, syscall.SO_RCVBUFFORCE}, {sol, syscall.SO_SNDBUFFORCE}, {sol, unix.SO_MARK},
-		{sol, syscall.SO_PRIORITY}, {sol, syscall.SO_ATTACH_FILTER}, {sol, syscall.SO_REUSEADDR}, {sol, unix.SO_REUSEPORT},
+		{sol, syscall.SO_PRIORITY}, {sol, syscall.SO_ATTACH_FILTER}, {sol, unix.SO_REUSEPORT},
 		{sol, syscall.SO_DEBUG}, {sol, syscall.SO_LINGER}, {sol, 0},
 		{syscall.IPPROTO_IP, syscall.IP_TOS}, {syscall.IPPROTO_IP, syscall.IP_HDRINCL}, {syscall.IPPROTO_IP, syscall.IP_TTL},
 		{tcp, syscall.SO_RCVBUF}, {tcp, unix.TCP_CONGESTION}, {tcp, unix.TCP_MD5SIG}, {ip6, syscall.IPV6_UNICAST_HOPS},

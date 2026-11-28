@@ -1,0 +1,284 @@
+package routerd
+
+import (
+	"slices"
+	"sync/atomic"
+	"time"
+
+	"nmb/internal/clock"
+	"nmb/internal/speedstore"
+	"nmb/internal/statefile"
+	"nmb/internal/status"
+	"nmb/internal/web/lite"
+	"nmb/internal/web/ui"
+)
+
+// The read-only web server of the router build (package RT-WEB-1; docs/briefs/RT-WEB-1.md). It
+// is wired here and lives in internal/web/lite: the daemon gives it its published status record,
+// its outage list and its speed test rows, and nothing else. The loop never waits for it: the
+// server runs on goroutines of its own, a failed listen is tried again at a later tick, and a
+// panic in it is counted and never ends the daemon (measuring comes first).
+//
+// The status record gets: web (listening, or the reason the port is not open), web_conns and
+// web_streams while it listens, and the counters that are not 0.
+
+// WebDeps wires the web server; a nil Listen leaves it out.
+//
+// Owner decision A (2026-11-28): the port is closed by default. It is opened only when both hold:
+// nmb.conf asks for it ([web] enabled = true, read by speedconf with the speed keys at the start;
+// the schema's default true is the full build's and is not applied here) and a login is
+// configured (Login is not nil and Ready). This build has no login (S-01 is not written), so
+// Login is nil in cmd/nmbd and the port stays closed whatever the file says: an enabled = true is
+// one warning line (web_refused_no_login) and the record's web member says no_login. Neither
+// path calls Listen: no socket is made, no bind is asked for.
+type WebDeps struct {
+	// UI loads the embedded Web UI (ui.Load). It is called only when the port is to open, so a
+	// web that is off costs no heap for the UI's index.
+	UI func() (*ui.UI, error)
+	// Listen opens the port. It is called at the start and, after a failure, at later ticks.
+	Listen func() (lite.Listener, error)
+	// Login is the web UI's login; nil: none (this build).
+	Login WebLogin
+}
+
+// WebLogin is the seam for the login of S-01's router-minimum (roadmap 4.4A point 1, 6B.1): the
+// web port opens only with one that is Ready (an owner account with a password hash in place).
+// Ready alone does not protect anything: the package that adds the login must also make the
+// server ask for a session on every request (internal/web/lite), and its tests must hold that;
+// until then no implementation of this interface may be wired in cmd/nmbd.
+type WebLogin interface {
+	Ready() bool
+}
+
+// The web member's states while the port is not open by decision (not by a failure).
+const (
+	stateWebOff     = "off"      // nmb.conf does not ask for the port (the default)
+	stateWebNoLogin = "no_login" // it asks, and there is no login: refused
+)
+
+const (
+	webRetry      = 30 * time.Second
+	webCloseBound = time.Second
+	stateWebOn    = "listening"
+)
+
+type webPart struct {
+	srv       *lite.Server
+	listen    func() (lite.Listener, error)
+	listening bool
+	reason    string // why the port is not open (a code), "" while it listens
+	next      clock.Mono
+	off       string // stateWebOff or stateWebNoLogin: not opened by decision ("" otherwise)
+	// counted by the server's goroutines
+	refused, busy, panics, bad, acceptFailed atomic.Int64
+	broken                                   atomic.Bool
+}
+
+// decideWeb applies owner decision A before the status server starts, so no published record
+// lacks the web member (round 3: the record of the start was made before the decision).
+func (dm *daemon) decideWeb(d WebDeps) bool {
+	if d.Listen == nil || d.UI == nil {
+		return false
+	}
+	return dm.webAllowed(d.Login)
+}
+
+// startWeb makes the server and tries the port once, after decideWeb allowed it (WebDeps).
+// Without a published status there is nothing to show and no server.
+func (dm *daemon) startWeb(d WebDeps) {
+	if dm.status.pub == nil {
+		return
+	}
+	u, err := d.UI()
+	if err != nil {
+		dm.web.reason = "internal"
+		dm.publish("")
+		return
+	}
+	pub := dm.status.pub
+	src := lite.Source{
+		Record: pub.Record,
+		Watch: func() (<-chan []byte, func()) {
+			sub := pub.Subscribe(2)
+			return sub.C(), sub.Close
+		},
+	}
+	if ow := dm.outage; ow != nil {
+		src.Outages = func() lite.OutageList { return webOutages(ow.page(0, MaxOutageRows)) }
+	}
+	if store := dm.speed.store; store != nil {
+		gate := &resultsGate{clk: dm.clock, read: func(before int64, limit int) (lite.ResultPage, error) { return webResults(store, before, limit) }}
+		src.Results = gate.Page
+	}
+	srv, err := lite.New(lite.Config{Clock: dm.clock, UI: u, Source: src, Notice: dm.web.count})
+	if err != nil {
+		dm.web.reason = "internal"
+		dm.publish("")
+		return
+	}
+	dm.web.srv, dm.web.listen = srv, d.Listen
+	dm.webListen()
+	dm.publish("") // the record of the start was made before the port was tried
+}
+
+// webAllowed applies owner decision A: the file must ask for the port and a login must be ready.
+// A refusal of an asked-for port is one warning line.
+func (dm *daemon) webAllowed(login WebLogin) bool {
+	if !dm.speed.confSet || !dm.speed.conf.Web.Enabled {
+		dm.web.off = stateWebOff
+		return false
+	}
+	if login == nil || !login.Ready() {
+		dm.web.off = stateWebNoLogin
+		dm.log.emit(record{level: levelWarn, event: "web_refused_no_login", msg: "web port asked for in the settings, not opened: no login is configured"})
+		return false
+	}
+	return true
+}
+
+// count is the server's Notice function: one atomic add, from any goroutine.
+func (w *webPart) count(kind string) {
+	switch kind {
+	case lite.NoticeRefusedPeer:
+		w.refused.Add(1)
+	case lite.NoticeBusy:
+		w.busy.Add(1)
+	case lite.NoticePanic:
+		w.panics.Add(1)
+	case lite.NoticeAcceptFailed:
+		w.acceptFailed.Add(1)
+	default:
+		w.bad.Add(1)
+	}
+}
+
+// webListen opens the port and starts serving. A failure is one line when its reason changes;
+// the next try is webRetry later (webTick).
+func (dm *daemon) webListen() {
+	w := &dm.web
+	ln, err := w.listen()
+	if err != nil {
+		reason := string(statefile.ReasonOf(err))
+		if reason == "" {
+			reason = "listen_failed"
+		}
+		if reason != w.reason {
+			dm.log.emit(record{level: levelWarn, event: "web_listen_failed", msg: "web port not open", values: []kv{{"reason", reason}}})
+		}
+		w.reason, w.next, dm.status.dirty = reason, dm.clock.Mono().Add(webRetry), true
+		return
+	}
+	w.listening, w.reason, dm.status.dirty = true, "", true
+	srv := w.srv
+	// a listener that fails (or a panic of the accept loop) leaves the server marked broken: the
+	// record says so, and the daemon measures on
+	spawn(func() {
+		if srv.Serve(ln) != nil {
+			w.broken.Store(true)
+		}
+	}, func() { w.broken.Store(true) })
+	dm.log.emit(record{level: levelInfo, event: "web_listen_ok", msg: "web port listening"})
+}
+
+// webTick tries the port again when a try is due.
+func (dm *daemon) webTick() {
+	w := &dm.web
+	if w.srv != nil && !w.listening && !dm.clock.Mono().Before(w.next) {
+		dm.webListen()
+	}
+}
+
+// stopWeb closes the server, waited for webCloseBound at most.
+func (dm *daemon) stopWeb(until clock.Mono) {
+	if srv := dm.web.srv; srv != nil {
+		if !dm.bounded(srv.Close, dm.left(until, webCloseBound)) {
+			dm.cutShort("web")
+		}
+	}
+}
+
+// webMembers are the web server's members of the status record.
+func (dm *daemon) webMembers() []status.Member {
+	w := &dm.web
+	if w.srv == nil {
+		if w.off != "" {
+			return []status.Member{{Name: "web", Value: w.off}}
+		}
+		return nil
+	}
+	state := stateWebOn
+	switch {
+	case w.broken.Load():
+		state = "broken"
+	case !w.listening:
+		state = w.reason
+	}
+	m := []status.Member{{Name: "web", Value: state}}
+	if w.listening {
+		conns, streams := w.srv.Conns()
+		m = append(m, status.Member{Name: "web_conns", Value: int64(conns)}, status.Member{Name: "web_streams", Value: int64(streams)})
+	}
+	for _, c := range []struct {
+		name string
+		n    int64
+	}{{"web_peer_refused", w.refused.Load()}, {"web_busy", w.busy.Load()}, {"web_bad_request", w.bad.Load()}, {"web_panic", w.panics.Load()},
+		{"web_accept_failed", w.acceptFailed.Load()}} {
+		if c.n > 0 {
+			m = append(m, status.Member{Name: c.name, Value: min(c.n, maxFigure)})
+		}
+	}
+	return m
+}
+
+// webOutages turns a page of the outage list into the pages' form: the open outage first, then
+// newest first.
+func webOutages(p OutagePage) lite.OutageList {
+	out := lite.OutageList{Store: p.Store, Rows: make([]lite.OutageRow, 0, len(p.Rows)+1)}
+	rows := p.Rows
+	if p.Open != nil {
+		rows = append(slices.Clone(rows), *p.Open)
+	}
+	for i := len(rows) - 1; i >= 0; i-- {
+		r := rows[i]
+		out.Rows = append(out.Rows, lite.OutageRow{ID: r.ID, StartTS: r.StartTS, EndTS: r.EndTS, DurationMs: r.DurationMs,
+			Cause: r.Cause, End: r.End, Clock: r.Clock, Lost: r.LostTimeout + r.LostUnsendable})
+	}
+	return out
+}
+
+// webResults gives the page of speed test rows below the id before (0: the newest), newest
+// first. Ids grow by one, so the rows wanted are those after top-limit; rows the store no
+// longer holds are simply not there, and an "older" page past the oldest row is empty.
+func webResults(store *speedstore.Store, before int64, limit int) (lite.ResultPage, error) {
+	top := store.LastID()
+	if before > 0 {
+		top = min(top, before-1)
+	}
+	if top <= 0 {
+		return lite.ResultPage{}, nil
+	}
+	after := max(top-int64(limit), 0)
+	page, err := store.Rows(after, limit)
+	if err != nil {
+		return lite.ResultPage{}, err
+	}
+	out := lite.ResultPage{More: after > 0}
+	for i := len(page.Rows) - 1; i >= 0; i-- {
+		if r := page.Rows[i]; r.ID <= top {
+			out.Rows = append(out.Rows, webRow(r))
+		}
+	}
+	return out, nil
+}
+
+// webRow keeps what the page shows of a row: no address of the box, its network or the server.
+func webRow(r speedstore.Row) lite.ResultRow {
+	row := lite.ResultRow{ID: r.ID, TS: r.TS, Trigger: r.Trigger, Status: r.Status, DownBps: r.DownBps, UpBps: r.UpBps, PingUs: r.PingUs}
+	if r.ReasonCode != nil {
+		row.Reason = *r.ReasonCode
+	}
+	if r.ServerName != nil {
+		row.Server = *r.ServerName
+	}
+	return row
+}

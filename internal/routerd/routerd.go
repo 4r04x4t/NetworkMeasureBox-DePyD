@@ -108,6 +108,8 @@ type Deps struct {
 	Redirect Redirector
 	// Probe is what the daemon measures (package M-01; measure.go); nil: nothing.
 	Probe *ProbeConfig
+	// Web wires the read-only web server (package RT-WEB-1; web.go); zero: none.
+	Web WebDeps
 }
 
 // daemon is one run.
@@ -148,6 +150,9 @@ type daemon struct {
 	// speed is the speed foundation (speed.go); speedDeps what wires it.
 	speed     speedPart
 	speedDeps SpeedDeps
+	// web is the read-only web server (web.go); webDeps what wires it.
+	web     webPart
+	webDeps WebDeps
 	// stopCut is the first part of the stop that did not end within its share ("": none).
 	stopCut string
 	seal    stopSeal // the probe's writes end at the stop (stopseal.go)
@@ -233,7 +238,7 @@ func (d Deps) daemon(dir *statefile.Dir) *daemon {
 	dm := &daemon{clock: d.Clock, dir: dir, rule: d.Folder.fileRule(), stopSig: d.Stop, signals: d.Signals,
 		stderr: d.Stderr, pid: d.Pid, started: d.Clock.Mono(), peers: d.Peers, sandbox: d.sandbox,
 		seccompDefault: d.seccompDefault, profile: d.Profile, memory: d.Memory, synced: d.ClockSynced, probe: d.Probe,
-		speedDeps: d.Speed}
+		speedDeps: d.Speed, webDeps: d.Web}
 	dm.status.broken = make(chan struct{})
 	dm.revision, dm.commitTime = buildFacts(d.Build)
 	return dm
@@ -327,6 +332,7 @@ func (dm *daemon) run() int {
 			dm.ticks++
 			dm.onTick()
 			dm.speedTick()
+			dm.webTick()
 		}
 	}
 }
@@ -406,8 +412,12 @@ func (dm *daemon) start() {
 		dm.outage = dm.newOutage(dm.sealedProbe())
 	}
 	dm.startSpeed(dm.speedDeps)
+	web := dm.decideWeb(dm.webDeps) // before the status server: every record has the web member
 	dm.startStatus()
 	dm.startMeasure(dm.probe)
+	if web {
+		dm.startWeb(dm.webDeps)
+	}
 }
 
 // writeFailed: a marker that cannot be written is one line and the error run_write_failed of
@@ -442,6 +452,7 @@ func (dm *daemon) stop() int {
 		dm.writeFailed("run", err)
 	}
 	dm.publish(status.StateStopping)
+	dm.stopWeb(until)
 	dm.closeServer(dm.left(until, serverCloseBound))
 	dm.stopSpeed(until)
 	dm.stopMeasure(until.Add(-flushBound))

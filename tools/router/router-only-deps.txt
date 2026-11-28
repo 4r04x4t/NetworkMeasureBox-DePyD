@@ -31,6 +31,8 @@
 # strictjson, which was linked already). Its sub-package account (own-action windows) is not linked.
 # M-04b: the schedule's decision (runner/schedule.go): nmb/internal/speed/sched, a pure package
 # over speedconf's types; it brings no package of the standard library that was not linked.
+# RT-WEB-1: the read-only web server (routerd/web.go): nmb/internal/web/lite (a plain listener, no
+# net/http) and nmb/internal/web/ui with embed (the Web UI's files, compressed at build time).
 bufio
 bytes
 context
@@ -39,6 +41,7 @@ crypto/internal/fips140/alias
 crypto/internal/fips140/subtle
 crypto/internal/fips140deps/byteorder
 crypto/subtle
+embed
 encoding/base32
 encoding/base64
 encoding/binary
@@ -92,6 +95,8 @@ nmb/internal/statefile
 nmb/internal/statefile/kernrand
 nmb/internal/statefile/strictjson
 nmb/internal/status
+nmb/internal/web/lite
+nmb/internal/web/ui
 nmb/platform
 os/signal
 path/filepath

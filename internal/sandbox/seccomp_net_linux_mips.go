@@ -55,6 +55,9 @@ func netSockoptAlts() [][]argCond {
 		opt(syscall.SOL_SOCKET, syscall.SO_SNDBUF),
 		opt(syscall.SOL_SOCKET, syscall.SO_BROADCAST),
 		opt(syscall.SOL_SOCKET, syscall.SO_KEEPALIVE),
+		// RT-WEB-1: Go's net sets it on every listening socket and gives up the listen when it is
+		// refused; it lets the web port be bound again right after a restart
+		opt(syscall.SOL_SOCKET, syscall.SO_REUSEADDR),
 		opt(syscall.IPPROTO_TCP, syscall.TCP_NODELAY),
 		opt(syscall.IPPROTO_TCP, syscall.TCP_KEEPIDLE),
 		opt(syscall.IPPROTO_TCP, syscall.TCP_KEEPINTVL),

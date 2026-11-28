@@ -111,8 +111,14 @@ func (dm *daemon) startStatus() {
 		return
 	}
 	st.pub, st.srv = pub, srv
-	dm.listen()
+	// the first record with details is published before the socket serves, so no client reads
+	// the bare starting record after the start line (round 3 of RT-WEB-1); a failed socket marks
+	// the record dirty and it is published again, degraded
 	dm.publish("")
+	dm.listen()
+	if st.dirty {
+		dm.publish("")
+	}
 }
 
 // statusUnavailable: the publisher or the server could not be made (their inputs are
@@ -256,7 +262,8 @@ func (dm *daemon) details() []status.Member {
 	text("commit_time", dm.commitTime)
 	m = append(m, dm.measureMembers()...)
 	m = append(m, dm.outageMembers()...)
-	return append(m, dm.speedDetails()...)
+	m = append(m, dm.speedDetails()...)
+	return append(m, dm.webMembers()...)
 }
 
 // closeServer closes the status server at the stop: every connection is closed and the

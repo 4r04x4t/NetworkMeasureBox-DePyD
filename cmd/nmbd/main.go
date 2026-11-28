@@ -46,7 +46,8 @@ Options:
                the run folder, and minute files on the USB data stick when
                it is mounted; it refuses to start without its seccomp
                filter. It records an outage when every target is lost for
-               15 seconds. It takes no other option.
+               15 seconds. Its read-only web page (TCP port 8080) is off
+               until a login exists. It takes no other option.
   --status     router build only, as root: ask the running daemon for its
                status record and print it, one "key: value" line each. It
                writes nothing else and refuses to run without the seccomp

@@ -67,10 +67,14 @@
 #   recvmsg         UDPConn.ReadMsgUDP
 #   Residual risk (round 2, F4): bind, listen and accept4 were allowed for the control socket and
 #   stay unruled, because their address argument is a pointer the filter cannot read. With an inet
-#   socket allowed, a fault could make nmbd listen on the network. Go's Listen sets SO_REUSEADDR,
-#   which stays refused; nmbd holds no capability any more (CAP_NET_RAW dropped, no port below
-#   1024); fw4's nmbd include drops NMB's ports off the LAN; and the status record counts nmbd's own
-#   listening sockets (listening_sockets, from /proc/self/net). N-02 owns the firewall for more.
+#   socket allowed, a fault could make nmbd listen on the network. Until RT-WEB-1 Go's Listen could
+#   not work, because the SO_REUSEADDR it sets was refused. RT-WEB-1 (docs/briefs/RT-WEB-1.md 6)
+#   allows SOL_SOCKET SO_REUSEADDR: nmbd now listens on purpose, on TCP 8080, for its read-only web
+#   page, so that layer is gone. What is left: nmbd holds no capability (no port below 1024); fw4's
+#   nmbd include drops NMB's ports off the LAN bridge; the web server takes only peers with a
+#   private, link-local or loopback address; and the status record counts nmbd's own listening
+#   sockets (listening_sockets, from /proc/self/net: 1 with the web port, more is a fault). N-02
+#   owns the firewall for more.
 #   fstatfs64       (round 2, F6) internal/speedstore's Mount: the stick folder must be on vfat
 #                   (MSDOS_SUPER_MAGIC); on a descriptor only (traced by daemonprobe --status --speed)
 # M-04a, the router speed-test runner (brief M-04a R15; traced by daemonprobe --status --speed,

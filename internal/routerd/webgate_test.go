@@ -1,0 +1,228 @@
+package routerd
+
+import (
+	"bufio"
+	"errors"
+	"io"
+	"net"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	fake "nmb/internal/testbed/clock"
+	"nmb/internal/web/lite"
+)
+
+// RTWEB-R13 (owner decision A): without [web] enabled = true the daemon makes no server and never
+// calls Listen (no socket, no bind); the record says off. The speed bed's file has no [web].
+func TestWebOffByDefault(t *testing.T) {
+	for name, b := range map[string]*bed{"no settings read": newBed(t), "settings without [web]": speedBed(t, 0, false)} {
+		var tries atomic.Int64
+		d := b.deps()
+		d.Web = webDeps(t, func() (lite.Listener, error) { tries.Add(1); return nil, errors.New("must not be called") })
+		done := b.launch(d)
+		b.waitCount(lastStartLine, 1)
+		_, out, _ := b.ask(true)
+		if !strings.Contains(out, `"web":"off"`) || strings.Contains(out, "web_conns") {
+			t.Errorf("%s: record %s", name, out)
+		}
+		if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
+			t.Fatalf("%s: exit %d", name, code)
+		}
+		if n, _ := b.out.count(`"event":"web_`); n != 0 || tries.Load() != 0 {
+			t.Errorf("%s: %d web lines, Listen called %d times", name, n, tries.Load())
+		}
+	}
+}
+
+// notReady is a login that exists but is not set up (no owner account yet).
+type notReady struct{}
+
+func (notReady) Ready() bool { return false }
+
+// RTWEB-R13 (owner decision A, the hard rule): enabled = true without a login (this build) or with
+// one that is not ready leaves the port closed: Listen is never called, one warning line, the
+// record says no_login. The owner cannot open the page by mistake before the login lands.
+func TestWebEnabledWithoutLoginStaysClosed(t *testing.T) {
+	for name, login := range map[string]WebLogin{"no login": nil, "login not ready": notReady{}} {
+		b := speedBed(t, 0, false)
+		webOn(b)
+		var tries atomic.Int64
+		d := b.deps()
+		d.Web = webDeps(t, func() (lite.Listener, error) { tries.Add(1); return nil, errors.New("must not be called") })
+		d.Web.Login = login
+		done := b.launch(d)
+		b.waitCount(`"event":"web_refused_no_login"`, 1)
+		b.waitCount(lastStartLine, 1)
+		_, out, _ := b.ask(true)
+		if !strings.Contains(out, `"web":"no_login"`) {
+			t.Errorf("%s: record %s", name, out)
+		}
+		if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
+			t.Fatalf("%s: exit %d", name, code)
+		}
+		if tries.Load() != 0 {
+			t.Errorf("%s: Listen called %d times", name, tries.Load())
+		}
+		if n, _ := b.out.count(`"event":"web_listen`); n != 0 {
+			t.Errorf("%s: %d listen lines", name, n)
+		}
+	}
+}
+
+// RTWEB-R7 (round 2, finding a): the gate lets one store read through at a time, and at most
+// one per webResultsEvery for the newest page and one for older pages; a hammering client gets
+// the newest page from its copy or 503 busy, and never waits for the store.
+func TestResultsGateBoundsStoreReads(t *testing.T) {
+	clk := fake.New(time.Date(2026, 11, 28, 14, 0, 0, 0, time.UTC), nil)
+	var reads, inFlight, most atomic.Int64
+	release := make(chan struct{})
+	g := &resultsGate{clk: clk, read: func(before int64, limit int) (lite.ResultPage, error) {
+		reads.Add(1)
+		n := inFlight.Add(1)
+		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+		}
+		<-release // a slow stick: the read holds the store
+		inFlight.Add(-1)
+		return lite.ResultPage{Rows: []lite.ResultRow{{ID: before + int64(limit)}}}, nil
+	}}
+	first := make(chan error, 1)
+	go func() { _, err := g.Page(0, 20); first <- err }()
+	for reads.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	// while that read holds the store, 8 hammering clients: none waits, none reaches the store
+	var wg sync.WaitGroup
+	var busy atomic.Int64
+	for i := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 500 {
+				if _, err := g.Page(int64(i%2)*51, 20); errors.Is(err, lite.ErrBusy) {
+					busy.Add(1)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if reads.Load() != 1 || busy.Load() != 8*500 {
+		t.Fatalf("during a read: %d reads, %d busy answers", reads.Load(), busy.Load())
+	}
+	close(release)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	// the same second: one older page is read (its own share); then the newest page comes from
+	// its copy, any older page is busy, and the store is not read again
+	if p, err := g.Page(51, 50); err != nil || p.Rows[0].ID != 101 || reads.Load() != 2 {
+		t.Fatalf("the first older page: %+v %v, %d reads", p, err, reads.Load())
+	}
+	for range 1000 {
+		if p, err := g.Page(0, 20); err != nil || len(p.Rows) != 1 || p.Rows[0].ID != 20 {
+			t.Fatalf("newest page from its copy: %+v %v", p, err)
+		}
+		if _, err := g.Page(51, 50); !errors.Is(err, lite.ErrBusy) {
+			t.Fatalf("an older page within the second: %v", err)
+		}
+		if _, err := g.Page(0, 50); !errors.Is(err, lite.ErrBusy) {
+			t.Fatalf("the newest page of another size within the second: %v", err)
+		}
+	}
+	if reads.Load() != 2 || most.Load() != 1 {
+		t.Fatalf("%d reads, at most %d at once", reads.Load(), most.Load())
+	}
+	clk.Advance(webResultsEvery)
+	if p, err := g.Page(31, 20); err != nil || p.Rows[0].ID != 51 || reads.Load() != 3 {
+		t.Fatalf("after the second: %+v %v, %d reads", p, err, reads.Load())
+	}
+	// a failed read keeps the copy it had
+	g.read = func(int64, int) (lite.ResultPage, error) { return lite.ResultPage{}, errors.New("stick") }
+	if _, err := g.Page(0, 20); err == nil {
+		t.Fatal("the failed read was not returned")
+	}
+	if p, err := g.Page(0, 20); err != nil || p.Rows[0].ID != 20 {
+		t.Fatalf("the copy after a failed read: %+v %v", p, err)
+	}
+}
+
+// RTWEB-R7 (round 2, finding a), on the daemon: bursts of 6 clients x 10 requests for
+// /api/speed/results (the newest page and an older one) at one instant of the daemon's clock,
+// then a tick: after each burst the loop is back at its timer within waitLimit; every request is
+// answered (a read or the newest page's copy) or busy, and from the second burst on both pages
+// are answered. TestResultsGateBoundsStoreReads holds
+// the bound itself: one read at a time, at most one per webResultsEvery.
+func TestHammeringResultsCannotHoldTheLoop(t *testing.T) {
+	b := speedBed(t, 70, true)
+	webOn(b)
+	l := &webListener{ch: make(chan net.Conn), done: make(chan struct{})}
+	d := b.deps()
+	d.Web = webDeps(t, func() (lite.Listener, error) { return l, nil })
+	done := b.launch(d)
+	b.waitCount(`"event":"web_listen_ok"`, 1)
+	const bursts, clients, each = 6, 6, 10
+	var busyAll atomic.Int64
+	for burst := range bursts {
+		var wg sync.WaitGroup
+		var olderOK, newestOK, busy atomic.Int64
+		for i := range clients {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for n := range each {
+					target, ok := "/api/speed/results", &newestOK
+					if (n+i)%2 == 1 {
+						target, ok = "/api/speed/results?before=40", &olderOK
+					}
+					switch status, _ := webGetStatus(l, target); status {
+					case 200:
+						ok.Add(1)
+					case 503:
+						busy.Add(1)
+					}
+				}
+			}()
+		}
+		wg.Wait()
+		busyAll.Add(busy.Load())
+		if olderOK.Load()+newestOK.Load()+busy.Load() != clients*each || (burst > 0 && (olderOK.Load() == 0 || newestOK.Load() == 0)) {
+			t.Errorf("burst %d: older page read %d times, newest answered %d, busy %d", burst, olderOK.Load(), newestOK.Load(), busy.Load())
+		}
+		if err := b.clk.BlockUntilPending(1, waitLimit); err != nil {
+			t.Fatalf("burst %d: the loop did not come back to its timer: %v", burst, err)
+		}
+		b.clk.Advance(TickPeriod)
+	}
+	if code := b.stop(done, syscall.SIGTERM); code != ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	if busyAll.Load() == 0 {
+		t.Error("no request was turned away: the gate is not between the server and the store")
+	}
+}
+
+// webGetStatus is webGet for a client goroutine: the status only, 0 when there was no answer.
+func webGetStatus(l *webListener, target string) (int, error) {
+	client, server := net.Pipe()
+	defer func() { _ = client.Close() }()
+	_ = client.SetDeadline(time.Now().Add(webClientLimit))
+	select {
+	case l.ch <- lanConn{server}:
+	case <-l.done:
+		return 0, errors.New("closed")
+	}
+	go func() {
+		_, _ = io.WriteString(client, "GET "+target+" HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n")
+	}()
+	line, err := bufio.NewReader(client).ReadString('\n')
+	if f := strings.Fields(line); err != nil || len(f) < 2 {
+		return 0, err
+	}
+	status, err := strconv.Atoi(strings.Fields(line)[1])
+	_, _ = io.Copy(io.Discard, client)
+	return status, err
+}
