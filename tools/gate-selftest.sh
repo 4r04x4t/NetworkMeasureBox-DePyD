@@ -68,13 +68,27 @@ package selftestprobe
 import (
 	"net"
 	"os"
+	"regexp"
 	"testing"
 )
 
+// goTestRoot is the per-process folder (t<digits>) that the testing package of another test
+// binary of the same go test run makes in the shared TMPDIR for t.TempDir; run B runs packages
+// in parallel, so one may exist while this test looks. It is removed when that binary ends
+// (nmb_hermetic's leftover check sees it if not); anything else in TMPDIR, and anything in
+// HOME, fails.
+var goTestRoot = regexp.MustCompile(`^t[0-9]+$`)
+
 func TestHermetic(t *testing.T) {
 	for _, dir := range []string{os.Getenv("HOME"), os.TempDir()} {
-		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
-			t.Errorf("%s: %d entries, %v", dir, len(entries), err)
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Errorf("%s: %v", dir, err)
+		}
+		for _, e := range entries {
+			if dir == os.Getenv("HOME") || !e.IsDir() || !goTestRoot.MatchString(e.Name()) {
+				t.Errorf("%s: unexpected entry %s", dir, e.Name())
+			}
 		}
 	}
 	ifs, err := net.Interfaces()
