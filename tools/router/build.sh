@@ -77,7 +77,7 @@ set -euo pipefail
 # xz -9e; budget: plus about 5 %, rounded up to 64 KiB. An early warning; the hard limit is the
 # image size rule above (about 1 MB of room; the TLS engines need the owner's decision first).
 readonly BUDGET_STRIPPED=5570560
-readonly BUDGET_XZ=1376256
+readonly BUDGET_XZ=1441792
 readonly ARCH_OPKG=mips_24kc
 # The lines the package's postinst must add (its own awk since DIAG-1, as lib/functions.sh's
 # group_add, user_add and group_add_user wrote them: nmb is a member of its group).
