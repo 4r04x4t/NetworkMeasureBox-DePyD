@@ -1,0 +1,3 @@
+go test fuzz v1
+[]byte("{\"$schema\": \"meta/kinds.schema.json\", \"format\": 1, \"kinds\": [{\"desc\": \"d\", \"folders\": [{\"metas\": [\"x\"], \"names\": [\"*.json\", \"*\", \"README.md\"], \"owner\": \"F-07\", \"path\": \"spec/x\", \"raw\": false, \"sub\": true}], \"kind\": \"x\"}]}")
+string("spec//x/y/gj")

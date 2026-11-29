@@ -72,8 +72,10 @@ func stopSettled(t *testing.T, b *bed, done <-chan int) int {
 		// Yields alone do not let a goroutine whose thread the OS has not scheduled run (CPU
 		// hogs, qemu-user): the engine may not even have seen the cancel yet, and its stop
 		// window (engine.Timeout from when it sees it) would start late against the daemon's
-		// engineStopBound (gate INT-2c, stop_cut probe). A short real pause gives it its turn.
-		time.Sleep(settlePause)
+		// engineStopBound (gate INT-2c, stop_cut probe). A short real pause gives it its turn:
+		// the bed's sanctioned real-time wait, which ends early when a new timer is scheduled
+		// and otherwise times out after settlePause (that time-out is the expected case).
+		_ = b.clk.BlockUntilPending(prev+1, settlePause)
 		if b.clk.Pending() != prev {
 			continue
 		}

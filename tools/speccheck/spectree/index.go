@@ -182,6 +182,9 @@ func (m *Match) add(c *Coverage) {
 // Of returns what the folder entries say about the file at p (Covered false: none covers it).
 func (ix *Index) Of(p string) Match {
 	var out Match
+	if !cleanPath(p) {
+		return out
+	}
 	dir, name := path.Split(p)
 	dir = strings.TrimSuffix(dir, "/")
 	if d := ix.exact[dir]; d != nil {

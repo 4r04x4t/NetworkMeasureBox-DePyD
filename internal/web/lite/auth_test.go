@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/netip"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -74,6 +75,39 @@ func (f *fakeAuth) set(token string, live bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.live[token] = live
+}
+
+// checks counts the checks of token so far.
+func (f *fakeAuth) checks(token string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, c := range f.checked {
+		if c == token {
+			n++
+		}
+	}
+	return n
+}
+
+// beatUntil steps the clock a second at a time, only while a timer is pending, until the stream
+// has checked the session again. The catch-up's write timer may still be pending when the test
+// first looks (the ticker is made after it is stopped), so one heartbeat-long step could fall
+// between the two and wait for nothing (gate INT-2d, run E). The write timer (writeTimeout)
+// outlasts the few steps the stream needs to reach its ticker; if it fired instead, the stream
+// would end without a check and the caller fails.
+func beatUntil(t *testing.T, b *bed, fa *fakeAuth, checks int) {
+	t.Helper()
+	for step := time.Duration(0); fa.checks(goodToken) == checks; step += time.Second {
+		if step > 2*defaultHeartbeat {
+			t.Fatal("two heartbeats passed without a session check")
+		}
+		waitFor(t, "a stream timer", func() bool { return b.clk.Pending() > 0 || fa.checks(goodToken) != checks })
+		b.clk.Advance(time.Second)
+		for i := 0; i < 100 && fa.checks(goodToken) == checks; i++ {
+			runtime.Gosched()
+		}
+	}
 }
 
 func (f *fakeAuth) tries() []string {
@@ -227,16 +261,20 @@ func TestExpiredSessionEndsStream(t *testing.T) {
 		ev := events{t, br}
 		ev.catchUp(TopicLine)
 		fa.set(goodToken, false)
+		checks := fa.checks(goodToken)
+		read := make(chan []byte, 1)
+		go func() { rest, _ := io.ReadAll(br); read <- rest }()
 		if viaBeat {
-			// the ticker exists once the catch-up is sent; the per-write timers come and go
-			waitFor(t, "the stream's ticker", func() bool { return b.clk.Pending() > 0 })
-			b.clk.Advance(defaultHeartbeat)
+			beatUntil(t, b, fa, checks)
 		} else {
 			b.publish(with(t, b.record, func(d, _ map[string]any) { d["probe_state"] = "down" }))
 		}
-		rest, _ := io.ReadAll(br)
+		rest := <-read
 		if len(bytes.TrimSpace(rest)) != 0 {
 			t.Fatalf("after the session ended the stream sent %q", rest)
+		}
+		if fa.checks(goodToken) == checks {
+			t.Fatal("the stream ended without checking the session")
 		}
 	}
 }
