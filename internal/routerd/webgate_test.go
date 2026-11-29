@@ -90,7 +90,23 @@ func TestResultsGateBoundsStoreReads(t *testing.T) {
 	for reads.Load() == 0 {
 		runtime.Gosched()
 	}
-	// while that read holds the store, 8 hammering clients: none waits, none reaches the store
+	hammerDuringRead(t, g, &reads)
+	close(release)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	checkSameSecond(t, g, &reads, &most)
+	clk.Advance(webResultsEvery)
+	if p, err := g.Page(31, 20); err != nil || p.Rows[0].ID != 51 || reads.Load() != 3 {
+		t.Fatalf("after the second: %+v %v, %d reads", p, err, reads.Load())
+	}
+	checkFailedReadKeepsCopy(t, g)
+}
+
+// hammerDuringRead: while the first read holds the store, 8 hammering clients: none waits,
+// none reaches the store.
+func hammerDuringRead(t *testing.T, g *resultsGate, reads *atomic.Int64) {
+	t.Helper()
 	var wg sync.WaitGroup
 	var busy atomic.Int64
 	for i := range 8 {
@@ -104,12 +120,12 @@ func TestResultsGateBoundsStoreReads(t *testing.T) {
 	if reads.Load() != 1 || busy.Load() != 8*500 {
 		t.Fatalf("during a read: %d reads, %d busy answers", reads.Load(), busy.Load())
 	}
-	close(release)
-	if err := <-first; err != nil {
-		t.Fatal(err)
-	}
-	// the same second: one older page is read (its own share); then the newest page comes from
-	// its copy, any older page is busy, and the store is not read again
+}
+
+// checkSameSecond: the same second, one older page is read (its own share); then the newest
+// page comes from its copy, any older page is busy, and the store is not read again.
+func checkSameSecond(t *testing.T, g *resultsGate, reads, most *atomic.Int64) {
+	t.Helper()
 	if p, err := g.Page(51, 50); err != nil || p.Rows[0].ID != 101 || reads.Load() != 2 {
 		t.Fatalf("the first older page: %+v %v, %d reads", p, err, reads.Load())
 	}
@@ -119,11 +135,11 @@ func TestResultsGateBoundsStoreReads(t *testing.T) {
 	if reads.Load() != 2 || most.Load() != 1 {
 		t.Fatalf("%d reads, at most %d at once", reads.Load(), most.Load())
 	}
-	clk.Advance(webResultsEvery)
-	if p, err := g.Page(31, 20); err != nil || p.Rows[0].ID != 51 || reads.Load() != 3 {
-		t.Fatalf("after the second: %+v %v, %d reads", p, err, reads.Load())
-	}
-	// a failed read keeps the copy it had
+}
+
+// checkFailedReadKeepsCopy: a failed read keeps the copy it had.
+func checkFailedReadKeepsCopy(t *testing.T, g *resultsGate) {
+	t.Helper()
 	g.read = func(int64, int) (lite.ResultPage, error) { return lite.ResultPage{}, errors.New("stick") }
 	if _, err := g.Page(0, 20); err == nil {
 		t.Fatal("the failed read was not returned")

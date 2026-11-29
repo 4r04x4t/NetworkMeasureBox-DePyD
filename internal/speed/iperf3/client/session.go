@@ -32,6 +32,7 @@ type session struct {
 	stopping  atomic.Bool   // the running window has ended: senders stop
 	sent      atomic.Uint64 // payload written, for the Meter
 	recv      atomic.Uint64 // payload read, for the Meter
+	meterMu   sync.Mutex    // orders the Meter stores: the last one holds the newest counts
 	overrun   atomic.Bool   // the budget was crossed after the window: kept, flagged
 	stopped   atomic.Bool   // the budget was crossed inside the window: the run is stopped
 	cancel    context.CancelCauseFunc
@@ -297,7 +298,12 @@ func (s *session) account(n int, sender bool) {
 		s.recv.Add(uint64(n)) // #nosec G115 -- n is positive
 	}
 	if s.deps.Meter != nil {
+		// Load and store under one lock: unlocked, a stream preempted between its loads and its
+		// store could overwrite another stream's newer figure, and the Meter stayed below what
+		// was read once the streams were idle (gate INT-2b, a runner waiting on it hung).
+		s.meterMu.Lock()
 		s.deps.Meter.Store(speed.Usage{BytesDown: s.recv.Load(), BytesUp: s.sent.Load()})
+		s.meterMu.Unlock()
 	}
 	t := s.total.Add(uint64(n)) // #nosec G115 -- n is positive
 	if s.cfg.MaxBytes == 0 || t < s.cfg.MaxBytes {
