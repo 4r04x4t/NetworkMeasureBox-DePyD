@@ -48,6 +48,15 @@ func (s *Server) stream(c net.Conn, w *bufio.Writer, req request, stopWrite func
 	records, stop := s.cfg.Source.Watch()
 	defer stop()
 	st := &streamState{s: s, c: c, w: w, topics: topics, sent: map[string][]byte{}, token: req.token}
+	// the heartbeat counts from the stream's start; its ticker is made before the first write
+	// timer, so that timer never outlives it unseen (a test steps the fake clock only when the
+	// ticker is the one timer left)
+	beat := s.cfg.heartbeat
+	if beat <= 0 {
+		beat = defaultHeartbeat
+	}
+	ticker := s.cfg.Clock.NewTicker(beat)
+	defer ticker.Stop()
 	stopWrite()
 	if !st.flush(func() { _, _ = w.WriteString(streamHead) }) {
 		return true
@@ -57,7 +66,8 @@ func (s *Server) stream(c net.Conn, w *bufio.Writer, req request, stopWrite func
 	}
 	gone := make(chan struct{})
 	go watchPeer(c, gone)
-	st.loop(records, gone)
+	for st.step(records, gone, ticker.C()) {
+	}
 	return true
 }
 
@@ -105,17 +115,6 @@ type streamState struct {
 	sent    map[string][]byte
 	memAt   clock.Mono
 	memSent bool
-}
-
-func (st *streamState) loop(records <-chan []byte, gone <-chan struct{}) {
-	beat := st.s.cfg.heartbeat
-	if beat <= 0 {
-		beat = defaultHeartbeat
-	}
-	ticker := st.s.cfg.Clock.NewTicker(beat)
-	defer ticker.Stop()
-	for st.step(records, gone, ticker.C()) {
-	}
 }
 
 // step waits for the next thing to do and does it; false: the stream is over. A session that

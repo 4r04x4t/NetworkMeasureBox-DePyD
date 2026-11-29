@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/netip"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -90,24 +89,16 @@ func (f *fakeAuth) checks(token string) int {
 	return n
 }
 
-// beatUntil steps the clock a second at a time, only while a timer is pending, until the stream
-// has checked the session again. The catch-up's write timer may still be pending when the test
-// first looks (the ticker is made after it is stopped), so one heartbeat-long step could fall
-// between the two and wait for nothing (gate INT-2d, run E). The write timer (writeTimeout)
-// outlasts the few steps the stream needs to reach its ticker; if it fired instead, the stream
-// would end without a check and the caller fails.
+// beatUntil steps the clock one heartbeat once the stream's ticker is the one timer pending.
+// The ticker is made before the stream's first write timer, so a count of one means the
+// catch-up's write timer is stopped and nothing else is armed; a heartbeat step with that write
+// timer still pending would fire it and close the stream without a check (gate INT-2e, -race
+// under load), a step before the ticker existed waited for nothing (INT-2d run E).
 func beatUntil(t *testing.T, b *bed, fa *fakeAuth, checks int) {
 	t.Helper()
-	for step := time.Duration(0); fa.checks(goodToken) == checks; step += time.Second {
-		if step > 2*defaultHeartbeat {
-			t.Fatal("two heartbeats passed without a session check")
-		}
-		waitFor(t, "a stream timer", func() bool { return b.clk.Pending() > 0 || fa.checks(goodToken) != checks })
-		b.clk.Advance(time.Second)
-		for i := 0; i < 100 && fa.checks(goodToken) == checks; i++ {
-			runtime.Gosched()
-		}
-	}
+	waitFor(t, "the ticker alone", func() bool { return b.clk.Pending() == 1 })
+	b.clk.Advance(defaultHeartbeat)
+	waitFor(t, "the session check", func() bool { return fa.checks(goodToken) != checks })
 }
 
 func (f *fakeAuth) tries() []string {

@@ -26,6 +26,24 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 	}
 }
 
+// stepClear advances the clock by one step shorter than writeTimeout, taken only once at most
+// one timer is pending (the stream's ticker, made before its first write timer) or done()
+// holds. A write timer armed after the check is armed at the clock's instant and outlasts the
+// step; one heartbeat-long step could fire a write timer whose stop had not run yet and close
+// the stream (gate INT-2e: TestStreamSendsChangesOnly read EOF).
+func (b *bed) stepClear(t *testing.T, d time.Duration, done func() bool) {
+	t.Helper()
+	waitFor(t, "no write timer pending", func() bool { return b.clk.Pending() <= 1 || done() })
+	for i := 0; i < 100 && !done(); i++ {
+		runtime.Gosched()
+	}
+	if done() {
+		return
+	}
+	waitFor(t, "no write timer pending", func() bool { return b.clk.Pending() <= 1 || done() })
+	b.clk.Advance(min(d, writeTimeout-time.Second))
+}
+
 // Resource bounds: connections over the bound get a short 503; an idle connection is closed by
 // the timer.
 func TestConnectionBoundAndIdleTimer(t *testing.T) {
@@ -40,6 +58,20 @@ func TestConnectionBoundAndIdleTimer(t *testing.T) {
 		t.Errorf("busy counted %d", b.noticed(NoticeBusy))
 	}
 	_, _ = io.WriteString(second, "GET / HT") // half a request, then silence
+	// The step must find both idle timers pending and nothing else: the 503's write timer is
+	// stopped before the third connection is closed (read to its end), and each handle goroutine
+	// arms its idle timer only after the connection is counted, so "two connections" alone let
+	// one step land with the busy write timer and one idle timer pending, the other connection
+	// then never timed out (gate INT-2 head4, run A).
+	if _, err := io.ReadAll(third); err != nil {
+		t.Errorf("third connection: %v", err)
+	}
+	if err := b.clk.BlockUntilPending(2, 0); err != nil {
+		t.Fatal(err)
+	}
+	if n := b.clk.Pending(); n != 2 {
+		t.Fatalf("%d timers pending before the idle step, want the two idle timers", n)
+	}
 	b.clk.Advance(idleTimeout + time.Second)
 	for _, c := range []net.Conn{first, second} {
 		if buf, err := io.ReadAll(c); err != nil || len(buf) != 0 {

@@ -108,8 +108,14 @@ func (f *fixture) idle() {
 		f.limit = tier.RealDeadline(f.t, 10*time.Minute).Done()
 	}
 	for {
+		// The timer count is read before the status too: read only after it, a status taken
+		// while the fired timer's evaluation had not yet begun its job, with the count then taken
+		// during the job (its deadline pending), looked idle and the step went on with no row
+		// (gate INT-2, run A, "1 rows at the second due time"). A count of one before the status
+		// means the schedule's timer is armed again or a job holds its state "running".
+		before := f.clk.Pending()
 		st := f.r.Status()
-		if f.clk.Pending() == 1 && !st.Running && st.Sched.State != sched.StateRunning {
+		if before == 1 && f.clk.Pending() == 1 && !st.Running && st.Sched.State != sched.StateRunning {
 			return
 		}
 		select {
@@ -258,7 +264,11 @@ func TestQueueOrderAndBound(t *testing.T) {
 // M04A-R5: a person's job waits at most 600 s, then one busy row.
 func TestWaitTimesOut(t *testing.T) {
 	f := newFixture(t)
-	f.edit(func(c *speedconf.Settings) { c.Iperf.Duration = 60 }) // a deadline past the wait
+	// a deadline past the wait: with both directions a 60 s run's deadline (about 250 s) came
+	// before personWait, so the one Advance ended the first job too, its lock could be handed to
+	// the waiter in the same instant as its timer fired, and the second job then ran (and
+	// blocked) instead of ending busy (hung 10 s under load, -race)
+	f.edit(func(c *speedconf.Settings) { c.Iperf.Duration = 200 })
 	started, release := block(f)
 	defer close(release)
 	if _, _, err := f.r.Submit(); err != nil {
@@ -271,6 +281,9 @@ func TestWaitTimesOut(t *testing.T) {
 	}
 	if err := f.clk.BlockUntilPending(3, 0); err != nil {
 		t.Fatal(err)
+	}
+	if d := deadlineOf(planOf(f.settings().Iperf)); d <= personWait {
+		t.Fatalf("the run's deadline %v does not outlast the wait %v", d, personWait)
 	}
 	f.clk.Advance(personWait)
 	v := f.waitJob(id)

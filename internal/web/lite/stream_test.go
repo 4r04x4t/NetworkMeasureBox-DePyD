@@ -7,6 +7,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 )
 
 // events reads Server-Sent Events from a stream.
@@ -113,7 +114,12 @@ func TestStreamSendsChangesOnly(t *testing.T) {
 	}
 	b.publish(down) // nothing new: the next thing on the wire is the heartbeat
 	waitFor(t, "the stream to idle", func() bool { b.mu.Lock(); defer b.mu.Unlock(); return len(b.subs[0]) == 0 })
-	b.clk.Advance(defaultHeartbeat)
+	// The unchanged record still runs one empty write under a write timer that may be pending
+	// now; one heartbeat-long step would fire it and close the stream (stepClear).
+	never := func() bool { return false }
+	for d := defaultHeartbeat; d > 0; d -= min(d, writeTimeout-time.Second) {
+		b.stepClear(t, d, never)
+	}
 	if name, data := ev.next(); name != "" || data != ":" {
 		t.Fatalf("after an unchanged record: %s %s, want the heartbeat comment", name, data)
 	}
