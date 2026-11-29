@@ -175,7 +175,7 @@ func TestWebServesTheDaemonsData(t *testing.T) {
 	if status, _ = webGet(t, l, "/"); status != 200 {
 		t.Errorf("shell: %d", status)
 	}
-	_, out, _ := b.ask(true)
+	out := b.recordWith(`"web":"listening"`)
 	if !strings.Contains(out, `"web":"listening"`) || !strings.Contains(out, `"web_streams":0`) {
 		t.Errorf("the record does not show the web server: %s", out)
 	}
@@ -206,6 +206,7 @@ func TestWebPortFailureDoesNotStopTheDaemon(t *testing.T) {
 	done := b.launch(d)
 	b.waitCount(`"event":"web_listen_failed"`, 1)
 	b.waitCount(lastStartLine, 1)
+	b.recordWhere(func(out string) bool { return !strings.Contains(out, `"web":"starting"`) })
 	if code, out, _ := b.ask(true); code != ExitOK || !strings.Contains(out, `"state":"ok"`) || strings.Contains(out, `"web":"listening"`) {
 		t.Fatalf("status with a closed web port: %d %s", code, out)
 	}

@@ -29,7 +29,7 @@ func TestWebOffByDefault(t *testing.T) {
 		d.Web = webDeps(t, func() (lite.Listener, error) { tries.Add(1); return nil, errors.New("must not be called") })
 		done := b.launch(d)
 		b.waitCount(lastStartLine, 1)
-		_, out, _ := b.ask(true)
+		out := b.recordWith(`"web":"off"`)
 		if !strings.Contains(out, `"web":"off"`) || strings.Contains(out, "web_conns") {
 			t.Errorf("%s: record %s", name, out)
 		}
@@ -61,7 +61,7 @@ func TestWebEnabledWithoutLoginStaysClosed(t *testing.T) {
 		done := b.launch(d)
 		b.waitCount(`"event":"web_refused_no_login"`, 1)
 		b.waitCount(lastStartLine, 1)
-		_, out, _ := b.ask(true)
+		out := b.recordWith(`"web":"no_login"`)
 		if !strings.Contains(out, `"web":"no_login"`) {
 			t.Errorf("%s: record %s", name, out)
 		}

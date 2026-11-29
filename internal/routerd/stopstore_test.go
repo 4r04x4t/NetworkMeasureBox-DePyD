@@ -69,9 +69,20 @@ func stopSettled(t *testing.T, b *bed, done <-chan int) int {
 				same++
 			}
 		}
+		// Yields alone do not let a goroutine whose thread the OS has not scheduled run (CPU
+		// hogs, qemu-user): the engine may not even have seen the cancel yet, and its stop
+		// window (engine.Timeout from when it sees it) would start late against the daemon's
+		// engineStopBound (gate INT-2c, stop_cut probe). A short real pause gives it its turn.
+		time.Sleep(settlePause)
+		if b.clk.Pending() != prev {
+			continue
+		}
 		b.clk.Advance(50 * time.Millisecond)
 	}
 }
+
+// settlePause is stopSettled's real pause before each step of the clock.
+const settlePause = 10 * time.Millisecond
 
 // stopCutOf is the stop line's stop_cut and its time after the marker's stopped_ts.
 func stopCutOf(t *testing.T, b *bed) (any, time.Duration) {

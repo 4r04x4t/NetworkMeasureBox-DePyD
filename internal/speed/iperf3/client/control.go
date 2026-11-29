@@ -182,14 +182,23 @@ func (s *session) exchangeResults(ctx context.Context, msgs <-chan message, m *M
 // finish waits for DISPLAY_RESULTS and answers IPERF_DONE.
 func (s *session) finish(ctx context.Context) error {
 	s.phase = PhaseEnd
+	// doneSent: IPERF_DONE is written, the test is complete. A cancel that lands after the write
+	// and before the guard's own stop must not turn it into a cancelled run (gate INT-2c,
+	// TestCancelDuringDrainKeepsTheValue): the guard then says ctx.Err() although fn succeeded.
+	doneSent := false
 	err := s.guard(ctx, func(context.Context) error {
 		if err := s.expect(proto.DisplayResults); err != nil {
 			return err
 		}
-		return proto.WriteState(s.ctrl, proto.IperfDone)
+		if err := proto.WriteState(s.ctrl, proto.IperfDone); err != nil {
+			return err
+		}
+		doneSent = true
+		return nil
 	})
-	if err == nil {
+	if doneSent {
 		s.drain(ctx)
+		return nil
 	}
 	return err
 }

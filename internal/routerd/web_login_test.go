@@ -72,8 +72,7 @@ func webInternal(t *testing.T, load func() (*ui.UI, error)) {
 	d.Web.UI = load
 	done := b.launch(d)
 	b.waitCount(lastStartLine, 1)
-	_, out, _ := b.ask(true)
-	if !strings.Contains(out, `"web":"internal"`) {
+	if out := b.recordWith(`"web":"internal"`); !strings.Contains(out, `"web":"internal"`) {
 		t.Errorf("record: %s", out)
 	}
 	if code := b.stop(done, syscall.SIGTERM); code != ExitOK || called {
@@ -228,9 +227,16 @@ func TestBadLoginFileLogsReasonOnly(t *testing.T) {
 // moves a tick at a time until one is published.
 func (b *bed) recordWith(text string) string {
 	b.t.Helper()
+	return b.recordWhere(func(out string) bool { return strings.Contains(out, text) })
+}
+
+// recordWhere is recordWith for any test of the record: it asks tick by tick until ok holds
+// (the record is republished on a tick, so one ask right after an action can see the old one).
+func (b *bed) recordWhere(ok func(string) bool) string {
+	b.t.Helper()
 	var out string
 	for range 10 * publishEveryTicks {
-		if _, out, _ = b.ask(true); strings.Contains(out, text) {
+		if _, out, _ = b.ask(true); ok(out) {
 			return out
 		}
 		if err := b.clk.BlockUntilPending(1, waitLimit); err != nil {
