@@ -255,18 +255,38 @@ func TestSlowBodyCountsArrived(t *testing.T) {
 	}
 }
 
-// M17-R21: no body is held: allocations stay far below the bytes moved.
+// M17-R21: no body is held: allocations stay far below the bytes moved. Once the download has
+// begun the fake clock does not step until want bytes arrived, so the bytes moved do not depend
+// on the host's speed (a wall-paced window moved only ~8 MiB under qemu-arm-static).
 func TestDownloadHeapBounded(t *testing.T) {
+	const want = 16 << 20
 	b, s := basic(t)
-	s.dlBytes = 4 << 20
+	s.dlBytes = 4 << 20 // several bodies per stream: each finished body must be let go
 	req := b.request()
 	req.Plan.Direction = speed.DirectionDown
+	b.hold = func() {
+		if n := req.Meter.Load().BytesDown; n == 0 || n >= want {
+			return // stagger and connect (no transfer yet), or enough bytes already
+		}
+		stall := make(chan struct{})
+		go func() {
+			_ = b.clk.BlockUntilWaiters(1<<20, 60*time.Second) // real-time bound only
+			close(stall)
+		}()
+		for req.Meter.Load().BytesDown < want {
+			select {
+			case <-b.progress:
+			case <-stall:
+				return // stuck for 60 s: let the window end; the byte check below fails
+			}
+		}
+	}
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
 	res := b.run(req, true)
 	runtime.ReadMemStats(&after)
-	if res.Usage.BytesDown < 8<<20 {
+	if res.Usage.BytesDown < want {
 		t.Fatalf("only %d bytes moved", res.Usage.BytesDown)
 	}
 	// the fake server's own buffers are in the same process: bound both at 1/2 of the bytes (holding the bodies would be 1/1 or more)

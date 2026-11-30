@@ -62,6 +62,7 @@ type bed struct {
 	logs     []string
 	servers  []*fakeSrv
 	pre      func() // runs in the driver before it starts stepping
+	hold     func() // runs in the driver before each step
 }
 
 func newBed(t *testing.T) *bed {
@@ -127,6 +128,9 @@ func (b *bed) drive(done chan struct{}, progress bool) {
 		}
 		if progress {
 			b.awaitProgress()
+		}
+		if b.hold != nil {
+			b.hold()
 		}
 		b.clk.Advance(b.step)
 	}
