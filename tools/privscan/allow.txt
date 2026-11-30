@@ -1,6 +1,8 @@
 # Reviewed allow list of tools/privscan: "<category> <exact value> <reason>", one per line.
 # An entry allows only that exact value. Every entry added later is reviewed by the verifier of
 # the package that adds it; an entry without a reason is an error.
+# The value field cannot hold a raw space: write \s for one space and \\ for one backslash; any
+# other backslash escape is an error.
 ipv4 100.64.0.0 the shared address space (RFC 6598) named as a range in docs and in privscan, no host
 email noreply@anthropic.com the co-author line that ends every commit message (attribution rule); a vendor no-reply address of no person
 ipv4 1.1.1.1 Cloudflare's public anycast DNS resolver, a default ping/DNS target named in the Python README and roadmap; public infrastructure, no personal or site data
@@ -32,5 +34,5 @@ email 0sk-ssh-ed25519@openssh.com not an address: the OpenSSH key type name read
 email sk-ecdsa-sha2-nistp256@openssh.com not an address: the OpenSSH key type name of FIDO security-key ECDSA keys (PROTOCOL.u2f) in the router ipktool tests
 key sk-ecdsa-sha2-nistp256 not a secret: the OpenSSH key type name of FIDO security-key ECDSA keys
 key sk-ssh-ed25519@openssh.com not a secret: the OpenSSH key type name of FIDO security-key Ed25519 keys
-key -----BEGIN OPENSSH PRIVATE KEY----- not a secret: the PEM header line alone, in tests that check that key material is refused or masked (the bodies are invented)
-key -----BEGIN RSA PRIVATE KEY----- not a secret: the PEM header line alone, in a test that checks that key material is refused (the body is invented)
+key -----BEGIN\sOPENSSH\sPRIVATE\sKEY----- not a secret: the PEM header line alone, in tests that check that key material is refused or masked (the bodies are invented)
+key -----BEGIN\sRSA\sPRIVATE\sKEY----- not a secret: the PEM header line alone, in a test that checks that key material is refused (the body is invented)

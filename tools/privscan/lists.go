@@ -30,7 +30,8 @@ type privateList struct {
 
 // LoadAllow parses the allow list: lines "<category> <exact value> <reason>"; blank lines and
 // lines starting with # are comments. An entry without a reason or with an unknown category is
-// an error.
+// an error. The value field cannot hold a raw space, so it takes two escapes: \s stands for one
+// space and \\ for one backslash; any other backslash sequence is an error.
 func LoadAllow(data []byte) (map[string]map[string]bool, error) {
 	known := map[string]bool{catEmail: true, catIPv4: true, catIPv6: true, catMAC: true, catKey: true, catPath: true}
 	allow := map[string]map[string]bool{}
@@ -49,9 +50,40 @@ func LoadAllow(data []byte) (map[string]map[string]bool, error) {
 		if allow[fields[0]] == nil {
 			allow[fields[0]] = map[string]bool{}
 		}
-		allow[fields[0]][fields[1]] = true
+		value, err := unescapeAllow(fields[1])
+		if err != nil {
+			return nil, fmt.Errorf("allow list line %d: %w", i+1, err)
+		}
+		allow[fields[0]][value] = true
 	}
 	return allow, nil
+}
+
+// unescapeAllow decodes the value field of an allow entry: \s is a space, \\ a backslash.
+func unescapeAllow(v string) (string, error) {
+	if !strings.Contains(v, `\`) {
+		return v, nil
+	}
+	var b strings.Builder
+	for i := 0; i < len(v); i++ {
+		if v[i] != '\\' {
+			b.WriteByte(v[i])
+			continue
+		}
+		if i+1 >= len(v) {
+			return "", fmt.Errorf("value ends in a lone backslash")
+		}
+		i++
+		switch v[i] {
+		case 's':
+			b.WriteByte(' ')
+		case '\\':
+			b.WriteByte('\\')
+		default:
+			return "", fmt.Errorf("unknown escape \\%c in value (only \\s and \\\\)", v[i])
+		}
+	}
+	return b.String(), nil
 }
 
 // LoadPrivate reads the owner's private list. It must be a regular file outside the repository;
