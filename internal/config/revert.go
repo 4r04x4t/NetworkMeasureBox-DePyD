@@ -138,6 +138,9 @@ func (s *Store) newPending(res Result, wait time.Duration) (*pendingRecord, erro
 func (s *Store) Confirm(changeID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.modeRefusal(); err != nil {
+		return err
+	}
 	if s.pend == nil || s.pend.ChangeID != changeID {
 		return ErrUnknownChange
 	}

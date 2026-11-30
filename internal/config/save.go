@@ -275,6 +275,9 @@ func (s *Store) writeLocked(ctx context.Context, channel, reason string, p plan)
 // writeOver is writeLocked; over lets Reset and a whole restore replace an unreadable file
 // (F-04a 3.4.2, O-F04-008).
 func (s *Store) writeOver(ctx context.Context, channel, reason string, p plan, over bool) (Result, error) {
+	if err := s.modeRefusal(); err != nil {
+		return Result{}, err
+	}
 	lock, err := s.takeLock(ctx)
 	if err != nil {
 		return Result{}, s.refusal(codeSaveFail, "")

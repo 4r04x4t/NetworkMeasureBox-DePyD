@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 
 	nmbclock "nmb/internal/clock"
+	"nmb/internal/config/bridgemode"
 	"nmb/internal/config/ini"
 	"nmb/internal/config/schema"
 	"nmb/internal/statefile"
@@ -65,6 +66,8 @@ type Options struct {
 	// BootCopy is the root component's boot-copy-import (F-04a 3.8.2): whether the copy was
 	// edited and its text. Asked at the start-up step only; nil: no boot copy.
 	BootCopy func(context.Context) (edited bool, text []byte, err error)
+	// Bridge gathers the facts of the migration's mixed states (brief 3.8); nil: a native box.
+	Bridge func() bridgemode.Facts
 }
 
 // DefaultMaxVersions is the number of versions kept (brief 5.6: at most 200 files).
@@ -104,6 +107,12 @@ type Store struct {
 	lastID     fileID // the identity last published or written (guarded by mu)
 	inplace    fileID // a changed identity of the same inode, waiting one poll
 	stopWatch  func()
+	stopBridge func()
+	mode       atomic.Pointer[bridgemode.Mode]
+	derived    struct {
+		sum [32]byte
+		phc string
+	} // the derived admin hash (guarded by mu)
 	closed     bool
 	restoreIDs map[string]nmbclock.Mono // BeginRestore's ids (guarded by mu; memory only, B16)
 }
@@ -128,16 +137,18 @@ func Open(opts Options) (*Store, error) {
 		return nil, fmt.Errorf("config: run id: %w", err)
 	}
 	s.run = hex.EncodeToString(rnd[:])
+	s.setMode(s.decideMode())
 	if err := s.openFolders(); err != nil {
 		s.closeFolders()
 		return nil, err
 	}
 	s.publish(s.read())
-	if opts.Startup {
+	if opts.Startup && s.Mode().Writes {
 		s.startUp()
 	}
 	s.mu.Lock()
 	s.startWatch()
+	s.startBridgeCheck()
 	s.mu.Unlock()
 	return s, nil
 }
@@ -211,6 +222,9 @@ func (s *Store) Close() error {
 	if s.stopWatch != nil {
 		s.stopWatch()
 	}
+	if s.stopBridge != nil {
+		s.stopBridge()
+	}
 	s.closeFolders()
 	return nil
 }
@@ -256,6 +270,7 @@ func (s *Store) publish(r reading) *Snapshot {
 	case StateOK:
 		l := load(s.opts.Table, r.text, s.opts.Origin)
 		snap.values, snap.issues, snap.userAgentIgnored = l.values, l.issues, l.userAgentIgnored
+		s.derivedAdminHash(l.doc, snap.values)
 	case StateMissing:
 		snap.values = defaults(s.opts.Table, false)
 	default:
