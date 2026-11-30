@@ -24,6 +24,24 @@
       }
     },
     {
+      "desc": "a person's change of one value is an edit",
+      "expect": {
+        "output": {
+          "edited": true
+        }
+      },
+      "id": "config.bootcopy.edited-partial",
+      "input": {
+        "current": "# comment\n[network]\nwifi_psk: x7x7x7x7x7x7\nwifi_channel = 6\n[pppoe]\nuser = someone@example.com\n",
+        "text": "# header\n[network]\nwifi_psk = __KEEP_CURRENT__\nwifi_channel = 11\n[pppoe]\nuser = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "a copy the native rule wrote is not an edit (F-04a 3.8.2)",
       "expect": {
         "output": {
@@ -52,24 +70,6 @@
       "input": {
         "current": "# comment\n[network]\nwifi_psk: x7x7x7x7x7x7\nwifi_channel = 6\n[pppoe]\nuser = someone@example.com\n",
         "text": "# other\n[network]   \nwifi_psk = __KEEP_CURRENT__\n\nwifi_channel = 6\n[pppoe]\nuser = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "a person's change of one value is an edit",
-      "expect": {
-        "output": {
-          "edited": true
-        }
-      },
-      "id": "config.bootcopy.edited-partial",
-      "input": {
-        "current": "# comment\n[network]\nwifi_psk: x7x7x7x7x7x7\nwifi_channel = 6\n[pppoe]\nuser = someone@example.com\n",
-        "text": "# header\n[network]\nwifi_psk = __KEEP_CURRENT__\nwifi_channel = 11\n[pppoe]\nuser = __KEEP_CURRENT__\n"
       },
       "provenance": {
         "added": "2026-11-30",
