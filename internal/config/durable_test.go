@@ -45,6 +45,7 @@ func (o *orderOps) Open(path string, flags int) (int, error) {
 }
 
 func (o *orderOps) Openat(dirfd int, name string, flags int, mode uint32) (int, error) {
+	o.add("open " + name)
 	fd, err := o.Ops.Openat(dirfd, name, flags, mode)
 	if err == nil {
 		o.mu.Lock()
@@ -138,4 +139,15 @@ func TestSaveDurableOrder(t *testing.T) {
 	if got := b.read(); !strings.Contains(got, "port = 8081") {
 		t.Fatalf("file %q", got)
 	}
+}
+
+// opened counts the opens of name.
+func (o *orderOps) opened(name string) int {
+	n := 0
+	for _, e := range o.entries() {
+		if e == "open "+name {
+			n++
+		}
+	}
+	return n
 }

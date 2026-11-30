@@ -74,6 +74,9 @@ type Options struct {
 	// Restart restarts a component after a save of a key with apply restart:<c> (P-10's
 	// service control); nil: every restart is reported failed.
 	Restart func(component string) error
+	// BridgeRead is the root component's bridge-config-read (F-04d 4.10.4): in the Python-writes
+	// state the store reads nmb.conf only through it.
+	BridgeRead func(ctx context.Context, ifChangedFrom string) (BridgeText, error)
 }
 
 // DefaultMaxVersions is the number of versions kept (brief 5.6: at most 200 files).
@@ -117,6 +120,8 @@ type Store struct {
 	boxID      identity.Result
 	lastApply  []ApplyOutcome // the outcomes of the last save (guarded by mu)
 	subMu      sync.Mutex
+	rootID     string // the identity bridge-config-read gave last (guarded by mu)
+	fewer      string // an identity with fewer keys, waiting one poll (guarded by mu)
 	subs       []*Subscription
 	mode       atomic.Pointer[bridgemode.Mode]
 	derived    struct {
@@ -255,6 +260,11 @@ type reading struct {
 // read reads the file with the reading rules (F-04a 3.4.2): missing, or unreadable with the
 // reason (a link, two links, another owner, over 1 MiB, an I/O error).
 func (s *Store) read() reading {
+	if s.viaRoot() {
+		r, id, _ := s.readViaRoot("")
+		s.rootID = id
+		return r
+	}
 	text, err := s.conf.Read(FileName, s.fileRule())
 	switch reason := statefile.ReasonOf(err); {
 	case err == nil:
@@ -281,6 +291,7 @@ func (s *Store) publish(r reading) *Snapshot {
 	case StateOK:
 		l := load(s.opts.Table, r.text, s.opts.Origin)
 		snap.values, snap.issues, snap.userAgentIgnored = l.values, l.issues, l.userAgentIgnored
+		snap.fileKeys = fileKeys(r.text)
 		s.derivedAdminHash(l.doc, snap.values)
 	case StateMissing:
 		snap.values = defaults(s.opts.Table, false)

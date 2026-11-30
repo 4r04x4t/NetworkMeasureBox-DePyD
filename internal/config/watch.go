@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"golang.org/x/sys/unix"
 	"time"
 )
@@ -64,6 +65,10 @@ func (s *Store) poll() {
 	if s.closed {
 		return
 	}
+	if s.viaRoot() {
+		s.pollRoot()
+		return
+	}
 	id := s.confDir.stat(FileName)
 	switch {
 	case id == s.lastID:
@@ -76,6 +81,9 @@ func (s *Store) poll() {
 	r := s.read()
 	if after := s.confDir.stat(FileName); after != id {
 		return // changed during the read: the next poll tries again
+	}
+	if !s.acceptFewer(r, idText(id)) {
+		return
 	}
 	s.lastID, s.inplace = id, fileID{}
 	s.publishOutside(r)
@@ -118,4 +126,9 @@ func changedValues(a, b Values) []string {
 		}
 	}
 	return out
+}
+
+// idText is a file identity as text (for the "fewer keys" rule).
+func idText(id fileID) string {
+	return fmt.Sprintf("%d:%d:%d:%d:%d", id.dev, id.ino, id.size, id.mtimeNs, id.kind)
 }

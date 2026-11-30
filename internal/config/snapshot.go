@@ -16,6 +16,7 @@ type Snapshot struct {
 	issues           []Issue
 	userAgentIgnored string
 	table            *schema.Table
+	fileKeys         int // key lines of the file it came from (the watcher's "fewer keys" rule)
 }
 
 // ID is the snapshot id.
