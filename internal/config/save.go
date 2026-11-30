@@ -31,7 +31,6 @@ const KeepMark = "__KEEP_CURRENT__"
 // Save limits (F-04a 3.10.4; C01-R05).
 const (
 	LockWait             = 10 * time.Second
-	lockRetry            = 50 * time.Millisecond
 	reasonSave           = "save"
 	codeSecret           = "secret_empty_use_clear"
 	codeWriter           = "writer_not_allowed"
@@ -383,38 +382,55 @@ func (s *Store) readBack(text []byte, edits []ini.Edit) string {
 	return ""
 }
 
-// takeLock opens the lock file and takes flock, retrying on the clock for at most LockWait
-// (C01-R05); the wait ends early when ctx ends.
+// takeLock takes nmb.conf's lock within LockWait (C01-R05), fairly: a saver first queues on
+// the turnstile nmb.conf.queue, then waits for nmb.conf.lock blocking in the kernel, and lets
+// the turnstile go once it holds the lock. A writer that releases the lock and wants it again
+// must pass the turnstile, which the waiter holds, so it cannot take the lock back first
+// (quality review: a polling waiter was starved). The wait ends early when ctx ends.
 func (s *Store) takeLock(ctx context.Context) (*lockFile, error) {
+	ctx, cancel := s.opts.Clock.WithTimeout(ctx, LockWait)
+	defer cancel()
+	turn, err := s.confDir.openLock(QueueName, lockMode, s.opts.UID, []uint32{s.opts.UID})
+	if err != nil {
+		return nil, err
+	}
+	if err := waitLock(ctx, turn); err != nil {
+		return nil, err
+	}
+	defer turn.release()
 	lock, err := s.confDir.openLock(LockName, lockMode, s.opts.UID, s.opts.LockOwners)
 	if err != nil {
 		return nil, err
 	}
-	if err = lock.tryLock(); !errors.Is(err, errLockBusy) {
-		if err != nil {
-			lock.release()
-			return nil, err
-		}
-		return lock, nil
+	if err := waitLock(ctx, lock); err != nil {
+		return nil, err
 	}
-	ctx, cancel := s.opts.Clock.WithTimeout(ctx, LockWait)
-	defer cancel()
-	tick := s.opts.Clock.NewTicker(lockRetry)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			lock.release()
-			return nil, ctx.Err()
-		case <-tick.C():
+	return lock, nil
+}
+
+// waitLock takes l's flock, waiting in the kernel until ctx ends. On failure l is released (an
+// abandoned wait lets the lock go the moment it would have been granted).
+func waitLock(ctx context.Context, l *lockFile) error {
+	if err := l.tryLock(); !errors.Is(err, errLockBusy) {
+		if err != nil {
+			l.release()
 		}
-		if err = lock.tryLock(); !errors.Is(err, errLockBusy) {
-			if err != nil {
-				lock.release()
-				return nil, err
-			}
-			return lock, nil
+		return err
+	}
+	got := make(chan error, 1)
+	go func() { got <- l.lockWait() }()
+	select {
+	case err := <-got:
+		if err != nil {
+			l.release()
 		}
+		return err
+	case <-ctx.Done():
+		go func() {
+			<-got
+			l.release()
+		}()
+		return ctx.Err()
 	}
 }
 

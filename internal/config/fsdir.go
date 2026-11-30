@@ -85,6 +85,16 @@ func (l *lockFile) tryLock() error {
 	return err
 }
 
+// lockWait takes flock(LOCK_EX), blocking until it is granted (an interrupted call is repeated).
+func (l *lockFile) lockWait() error {
+	for {
+		err := syscall.Flock(l.fd, syscall.LOCK_EX)
+		if !errors.Is(err, syscall.EINTR) {
+			return err
+		}
+	}
+}
+
 // release unlocks and closes.
 func (l *lockFile) release() {
 	_ = syscall.Flock(l.fd, syscall.LOCK_UN)

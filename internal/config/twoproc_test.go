@@ -2,7 +2,6 @@ package config
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -44,11 +43,11 @@ func procSaver(role string) func(testing.TB) {
 		k, _ := s.opts.Table.Lookup(key)
 		for i := range procRounds {
 			v := strconv.Itoa(int(k.Min.Value) + i%10)
-			if err := saveRetryBusy(s, key, v); err != nil {
+			if err := saveOnce(s, key, v); err != nil {
 				tb.Fatalf("round %d: %v", i, err)
 			}
 		}
-		if err := saveRetryBusy(s, key, strconv.Itoa(int(k.Min.Value)+11)); err != nil {
+		if err := saveOnce(s, key, strconv.Itoa(int(k.Min.Value)+11)); err != nil {
 			tb.Fatal(err)
 		}
 	}
@@ -86,20 +85,8 @@ func TestTwoProcessesSave(t *testing.T) {
 	}
 }
 
-// busyRetries bounds how often a child repeats a save whose lock wait ran out: on a loaded PC
-// the other process may hold the lock longer than LockWait, which is the honest refusal
-// save_failed (reason busy), not a lost value.
-const busyRetries = 20
-
-// saveRetryBusy saves key = v, repeating a save refused only because the lock stayed busy.
-func saveRetryBusy(s *Store, key, v string) error {
-	var err error
-	for range busyRetries {
-		_, err = s.Writer("api").Update(context.Background(), []Change{{Key: key, Op: OpSet, Value: v}})
-		var ve *ValidationError
-		if !errors.As(err, &ve) || len(ve.Issues) == 0 || ve.Issues[0].Details["reason"] != "busy" {
-			return err
-		}
-	}
+// saveOnce saves key = v once: the fair lock wait must let every save in within LockWait.
+func saveOnce(s *Store, key, v string) error {
+	_, err := s.Writer("api").Update(context.Background(), []Change{{Key: key, Op: OpSet, Value: v}})
 	return err
 }

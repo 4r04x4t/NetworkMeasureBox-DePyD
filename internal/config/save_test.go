@@ -106,7 +106,7 @@ func TestLockWaitBounded(t *testing.T) {
 		_, err := s.Writer("api").Update(context.Background(), []Change{{Key: "web.port", Op: OpSet, Value: "9000"}})
 		done <- err
 	}()
-	// the timeout and the retry ticker are pending before the clock moves
+	// the watcher ticker and the lock timeout are pending before the clock moves
 	if err := b.clock.BlockUntilPending(2, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,6 @@ func TestLockReleasedThenSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	release()
-	b.clock.Advance(lockRetry)
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}

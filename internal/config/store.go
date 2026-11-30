@@ -30,6 +30,8 @@ import (
 const (
 	FileName = "nmb.conf"
 	LockName = "nmb.conf.lock"
+	// QueueName is the turnstile of the store's savers in front of LockName (fair waiting).
+	QueueName = "nmb.conf.queue"
 	// MaxFileBytes is the largest nmb.conf the store reads (F-04a 3.4.2).
 	MaxFileBytes = 1 << 20
 	fileMode     = 0o640
