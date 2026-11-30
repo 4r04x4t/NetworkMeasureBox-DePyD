@@ -1,0 +1,27 @@
+# pkg/C-01-impl: what this branch delivers (partial step)
+
+This branch is a **partial step** of C-01 (brief section 12). It is not the
+whole package and must not be recorded as C-01 done.
+
+Delivered (commits 3eda2c3, d86da9d):
+
+- C-01a, part: `internal/config/ini`, `internal/config/value`, load vectors.
+- C-01b, part: load, validation, defaults, the lock, change sets, the
+  refusing cross-key rules on save, the atomic locked save, versions,
+  access-key events, T-01 across two processes.
+
+Not delivered (follow-up packages needed; tests named in brief 6.3 and 12):
+
+- C-01a rest: `mask` with `PythonMask` (FuzzMask, FuzzPythonMask),
+  `internal/pwhash` (TestPwhash, FuzzPHC), the boot copy (KF-0085,
+  REQ-RM-1213).
+- C-01b rest: TestSaveDurableOrder (REQ-RM-1176), TestSaveKilledAtEveryStep
+  (REQ-TS-0143), TestRecorderOnlyOwnPaths, TestPathFromPathsOnly; revert,
+  timed confirm, pending (TestRevertRestoresVersion REQ-TS-0194,
+  TestConfirmPendingStoresNoMono, TestTimedRevertOnlyPendingKeys); imports
+  and Reset (TestChannelBinding C01-R10, TestRestoreIdSingleUse,
+  TestApplyFailureReported, TestResetRemovesVersions,
+  TestBaseOfOtherRunIsConflict, FuzzImport, FuzzChangeSet); status and IPC
+  verbs (TestStatusNoSecretValue, TestIPCImportLimits); TestSecretsNeverLeak;
+  the watcher; `bridgemode` with the hourly check (TestBridgeModes,
+  TestBridgeHourlyCheck, REQ-RM-1285); box id (TestBoxUID*, REQ-RE-0169).
