@@ -34,6 +34,7 @@ type Status struct {
 	PendingChange        string     `json:"pending_change,omitempty"`
 	PendingKeys          []string   `json:"pending_keys,omitempty"`
 	Versions             int        `json:"versions"`
+	BoxUID               string     `json:"box_uid,omitempty"`
 }
 
 // Status returns the status of the published snapshot.
@@ -45,6 +46,7 @@ func (s *Store) Status() Status {
 	if p, ok := s.Pending(); ok {
 		st.PendingChange, st.PendingKeys = p.ChangeID, p.Keys
 	}
+	_, st.BoxUID = s.BoxID()
 	if vs, err := s.Versions(); err == nil {
 		st.Versions = len(vs)
 	}

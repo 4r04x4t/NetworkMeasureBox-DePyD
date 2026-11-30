@@ -18,6 +18,7 @@ import (
 	"nmb/internal/config/bridgemode"
 	"nmb/internal/config/ini"
 	"nmb/internal/config/schema"
+	"nmb/internal/identity"
 	"nmb/internal/statefile"
 )
 
@@ -68,6 +69,8 @@ type Options struct {
 	BootCopy func(context.Context) (edited bool, text []byte, err error)
 	// Bridge gathers the facts of the migration's mixed states (brief 3.8); nil: a native box.
 	Bridge func() bridgemode.Facts
+	// Identity reads and writes the box id files (brief 3.5); nil: no box id step.
+	Identity identity.Files
 }
 
 // DefaultMaxVersions is the number of versions kept (brief 5.6: at most 200 files).
@@ -108,6 +111,7 @@ type Store struct {
 	inplace    fileID // a changed identity of the same inode, waiting one poll
 	stopWatch  func()
 	stopBridge func()
+	boxID      identity.Result
 	mode       atomic.Pointer[bridgemode.Mode]
 	derived    struct {
 		sum [32]byte
@@ -143,6 +147,7 @@ func Open(opts Options) (*Store, error) {
 		return nil, err
 	}
 	s.publish(s.read())
+	s.resolveBoxID()
 	if opts.Startup && s.Mode().Writes {
 		s.startUp()
 	}
