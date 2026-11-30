@@ -258,7 +258,7 @@ func TestVersionsKept(t *testing.T) {
 	if err != nil || len(vs) != 3 {
 		t.Fatalf("versions %v %v", vs, err)
 	}
-	if !strings.HasPrefix(vs[0], "nmb.conf.1.20261130T100000Z.save") || !strings.HasPrefix(vs[2], "nmb.conf.3.") {
+	if !strings.HasPrefix(vs[0], "nmb.conf.000001.20261130T100000Z.save") || !strings.HasPrefix(vs[2], "nmb.conf.000003.") {
 		t.Fatalf("names %v", vs)
 	}
 	data, err := os.ReadFile(filepath.Join(b.verDir, vs[2])) // #nosec G304 -- the test's own folder
@@ -288,7 +288,7 @@ func TestVersionsPruned(t *testing.T) {
 		}
 	}
 	vs, _ := s.Versions()
-	if len(vs) != 2 || !strings.HasPrefix(vs[0], "nmb.conf.3.") {
+	if len(vs) != 2 || !strings.HasPrefix(vs[0], "nmb.conf.000003.") {
 		t.Fatalf("versions %v", vs)
 	}
 }

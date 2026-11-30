@@ -24,6 +24,7 @@ type BootCopyAnswer struct {
 	Edited      bool
 	Text        []byte
 	LastWritten []byte
+	IniIgnored  bool // P-06 found a Python nmb.ini drive file and left it alone (O-F04-172)
 }
 
 // requestSync schedules one boot-copy-sync request when the masked text differs from the one
@@ -66,6 +67,11 @@ func (s *Store) TakeOverBootCopy(ctx context.Context) (ImportResult, error) {
 		return ImportResult{}, nil
 	}
 	ans, err := s.opts.BootCopy(ctx)
+	if err == nil {
+		s.mu.Lock()
+		s.iniIgnored = ans.IniIgnored
+		s.mu.Unlock()
+	}
 	if err != nil || !ans.Edited {
 		return ImportResult{}, err
 	}

@@ -197,3 +197,31 @@ func (s *Store) HandoverVerb() ipc.Verb {
 			return map[string]string{"result": "ok"}, nil
 		}}
 }
+
+// agentForward rewrites the bridge form of the agent lines to the native form at the start-up
+// step of a writing store without a Python reader (brief 3.9): the mode line goes, user_agent
+// stays only as a custom value. Its own save with channel and reason migration (O-F04-188).
+func (s *Store) agentForward(ctx context.Context) {
+	if !s.Mode().Writes || s.Mode().PythonReader {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur := s.read()
+	if cur.state != StateOK {
+		return
+	}
+	doc := ini.Parse(cur.text)
+	m, ok := doc.Get("speedtest", "user_agent_mode")
+	word := strings.ToLower(strings.TrimSpace(m.Value))
+	if !ok || (word != migrate.ModeNMBIdentity && word != migrate.ModeCustom) {
+		return
+	}
+	edits := []ini.Edit{{Section: "speedtest", Key: "user_agent_mode", Remove: true}}
+	if word == migrate.ModeNMBIdentity {
+		edits = append(edits, ini.Edit{Section: "speedtest", Key: "user_agent", Remove: true})
+	}
+	if _, err := s.writeLocked(ctx, channelMigration, channelMigration, linePlan(edits)); err != nil {
+		s.emit("config_invalid", channelMigration, nil)
+	}
+}

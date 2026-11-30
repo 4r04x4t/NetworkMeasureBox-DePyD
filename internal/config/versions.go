@@ -2,6 +2,7 @@ package config
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -75,7 +76,7 @@ func (s *Store) keepVersion(text []byte, reason string) (string, error) {
 	if len(vs) > 0 {
 		next = vs[len(vs)-1].seq + 1
 	}
-	name := versionPrefix + strconv.FormatUint(next, 10) + "." +
+	name := versionPrefix + fmt.Sprintf("%06d", next) + "." +
 		s.opts.Clock.Wall().UTC().Format(versionTime) + "." + reason
 	if err := s.versions.WriteAtomic(name, text, s.versionRule()); err != nil {
 		return "", err

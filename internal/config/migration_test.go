@@ -153,3 +153,22 @@ func TestBridgeHandover(t *testing.T) {
 		t.Fatalf("identity form %q", text)
 	}
 }
+
+// TestAgentForwardWaitsForReader: while a Python reader of the agent lines remains, the start
+// keeps their bridge form (brief 3.9).
+func TestAgentForwardWaitsForReader(t *testing.T) {
+	b := newBed(t)
+	const text = "[speedtest]\nuser_agent_mode = nmb_identity\nuser_agent = NetworkMeasureBox/1.0 (python)\n"
+	b.write(text)
+	opts := b.options()
+	opts.Startup = true
+	opts.Bridge = bridgeIn{PythonReader: true, StateID: "s-test", Writer: "native"}.factsFor()
+	s, err := Open(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if b.read() != text {
+		t.Fatalf("the bridge form was rewritten while a reader remains: %q", b.read())
+	}
+}

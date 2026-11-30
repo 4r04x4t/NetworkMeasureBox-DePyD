@@ -1,0 +1,133 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: pyread/bootcopy-mask",
+  "format": 1,
+  "op": "pyread",
+  "vectors": [
+    {
+      "desc": "Python's strict parser reads the file of config.bootcopy.admin-password",
+      "expect": {
+        "output": {
+          "map": {
+            "web": {
+              "admin_password": "__KEEP_CURRENT__",
+              "admin_password_hash": "__KEEP_CURRENT__"
+            }
+          }
+        }
+      },
+      "id": "config.pyread.bootcopy-mask.0",
+      "input": {
+        "file": "[web]\nadmin_password = __KEEP_CURRENT__\nadmin_password_hash = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "python": "same",
+        "ref": "configparser strict, Python 3.13.5, F-05 Debian 13 root build/pyref/root-debian13",
+        "source": "recorded"
+      }
+    },
+    {
+      "desc": "Python's strict parser reads the file of config.bootcopy.comments-ignored-dropped",
+      "expect": {
+        "output": {
+          "map": {
+            "web": {
+              "port": "8080"
+            }
+          }
+        }
+      },
+      "id": "config.pyread.bootcopy-mask.1",
+      "input": {
+        "file": "[web]\nport = 8080\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "python": "same",
+        "ref": "configparser strict, Python 3.13.5, F-05 Debian 13 root build/pyref/root-debian13",
+        "source": "recorded"
+      }
+    },
+    {
+      "desc": "Python's strict parser reads the file of config.bootcopy.line-forms-masked",
+      "expect": {
+        "output": {
+          "map": {
+            "network": {
+              "wifi_channel": "6",
+              "wifi_psk": "__KEEP_CURRENT__"
+            }
+          }
+        }
+      },
+      "id": "config.pyread.bootcopy-mask.2",
+      "input": {
+        "file": "[network]\nwifi_channel = 6\nwifi_psk = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "python": "same",
+        "ref": "configparser strict, Python 3.13.5, F-05 Debian 13 root build/pyref/root-debian13",
+        "source": "recorded"
+      }
+    },
+    {
+      "desc": "Python's strict parser reads the file of config.bootcopy.multiline",
+      "expect": {
+        "output": {
+          "map": {
+            "network": {
+              "wifi_channel": "__KEEP_CURRENT__"
+            },
+            "telegram": {
+              "bot_token": "__KEEP_CURRENT__"
+            }
+          }
+        }
+      },
+      "id": "config.pyread.bootcopy-mask.3",
+      "input": {
+        "file": "[network]\nwifi_channel = __KEEP_CURRENT__\n[telegram]\nbot_token = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "python": "same",
+        "ref": "configparser strict, Python 3.13.5, F-05 Debian 13 root build/pyref/root-debian13",
+        "source": "recorded"
+      }
+    },
+    {
+      "desc": "Python's strict parser reads the file of config.bootcopy.unknown-key-masked",
+      "expect": {
+        "output": {
+          "map": {
+            "network": {
+              "empty_unknown": "",
+              "no_such_key": "__KEEP_CURRENT__"
+            },
+            "no_such_section": {
+              "k": "__KEEP_CURRENT__"
+            }
+          }
+        }
+      },
+      "id": "config.pyread.bootcopy-mask.4",
+      "input": {
+        "file": "[network]\nno_such_key = __KEEP_CURRENT__\nempty_unknown = \n[no_such_section]\nk = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "python": "same",
+        "ref": "configparser strict, Python 3.13.5, F-05 Debian 13 root build/pyref/root-debian13",
+        "source": "recorded"
+      }
+    }
+  ]
+}

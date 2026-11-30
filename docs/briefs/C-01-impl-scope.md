@@ -64,21 +64,28 @@ Delivered in the C-01a round (commit after 11fd4b8):
   `TestEveryVectorOpHasRunner` fails on an op without a runner. Load
   evaluates the cross-key rules (KF-0294; the load gap list is gone).
 
-Not complete. Open items of brief 6.1 (vectors not yet written):
+- Last round: `load/control-in-names` (op status: names escaped by
+  O-F04-136), `bootcopy/ini-ignored`, `bootcopy/after-restore` (op
+  restore), `migrate/owner-handover`, `aliases-written`,
+  `read-before-writer`, `bridge-saves-repeated` (op switches),
+  `removed-keys-python-writes`, `admin-hash-derived`,
+  `save/version-name-collision` (op versions; version names now carry a
+  six-digit seq), `save/group-not-member`; pyread goldens for the save,
+  migrate and bootcopy mask outputs, made with F-05's Debian 13 root
+  (`build/pyref/root-debian13`, Python 3.13.5, run directly, no system
+  guest; the version is in each vector's provenance); `arch/digest.json`
+  with TestArchDigest, which passes on amd64 and under qemu-aarch64-static
+  and qemu-arm-static (arm64, armv7), so the load/ and save/ results are
+  byte-identical.
 
-- `load/control-in-names`; a `load/reader-codes` case for a line that is not
-  UTF-8 (a JSON vector cannot carry such bytes: it needs a byte form of the
-  vector format, F-07);
-- `bootcopy/ini-ignored`, `bootcopy/after-restore`;
-- `migrate/owner-handover`, `migrate/aliases-written`,
-  `migrate/read-before-writer`, `migrate/bridge-saves-repeated`,
-  `migrate/removed-keys-python-writes`, `migrate/admin-hash-derived` (the
-  behaviour of the last is tested by TestDerivedAdminHash);
-- `save/version-name-collision`, `save/group-not-member`;
-- `pyread/` goldens of the bootcopy/ and migrate/ outputs, and the goldens
-  were made with the PC's Python 3.12.3, not F-05's Debian 13 Python 3.13.5;
-- `arch/`: the load/ and save/ sets byte-identical on amd64, arm64, armv7
-  (needs the qemu-user runs of the gate).
+Open: nothing in C-01's scope, except what is declared here.
+
+Declared, not a vector:
+
+- `load/reader-codes` for a line that is not UTF-8: F-07's vector format is
+  JSON text and has no byte form, so the case is the Go test
+  TestLoadNonUTF8Line (internal/config/arch_test.go). It becomes a vector
+  when F-07 adds a byte form.
 
 Declared tier skip:
 

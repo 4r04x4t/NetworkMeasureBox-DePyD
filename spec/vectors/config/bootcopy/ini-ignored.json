@@ -1,0 +1,34 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: bootcopy/ini-ignored",
+  "format": 1,
+  "op": "takeover",
+  "vectors": [
+    {
+      "desc": "a Python nmb.ini drive file is left alone and the status says so (O-F04-172)",
+      "expect": {
+        "output": {
+          "boot_copy_ini_ignored": true,
+          "values": {
+            "iperf.duration": "17"
+          }
+        }
+      },
+      "id": "config.bootcopy.ini-ignored",
+      "input": {
+        "api": [],
+        "copy": "",
+        "edited": false,
+        "file": "[iperf]\nduration = 17\n",
+        "ini_ignored": true,
+        "last_written": ""
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

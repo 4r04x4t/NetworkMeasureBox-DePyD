@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"sync"
 	"sync/atomic"
+	"syscall"
 
 	nmbclock "nmb/internal/clock"
 	"nmb/internal/config/bridgemode"
@@ -136,10 +137,12 @@ type Store struct {
 	boxID       identity.Result
 	lastApply   []ApplyOutcome // the outcomes of the last save (guarded by mu)
 	subMu       sync.Mutex
-	syncPending bool     // a boot-copy-sync request is scheduled (guarded by mu)
-	syncedSum   [32]byte // SHA-256 of the masked text last synced
-	rootID      string   // the identity bridge-config-read gave last (guarded by mu)
-	fewer       string   // an identity with fewer keys, waiting one poll (guarded by mu)
+	groups      func() ([]int, error) // the store's groups (ownGroups; a test sets it)
+	iniIgnored  bool                  // status boot_copy_ini_ignored (guarded by mu)
+	syncPending bool                  // a boot-copy-sync request is scheduled (guarded by mu)
+	syncedSum   [32]byte              // SHA-256 of the masked text last synced
+	rootID      string                // the identity bridge-config-read gave last (guarded by mu)
+	fewer       string                // an identity with fewer keys, waiting one poll (guarded by mu)
 	subs        []*Subscription
 	mode        atomic.Pointer[bridgemode.Mode]
 	derived     struct {
@@ -162,7 +165,7 @@ func Open(opts Options) (*Store, error) {
 	if len(opts.LockOwners) == 0 {
 		opts.LockOwners = []uint32{opts.UID}
 	}
-	s := &Store{opts: opts, applyEdits: func(text []byte, edits []ini.Edit) ([]byte, bool) {
+	s := &Store{opts: opts, groups: ownGroups, applyEdits: func(text []byte, edits []ini.Edit) ([]byte, bool) {
 		return ini.Parse(text).Apply(edits)
 	}}
 	var rnd [runIDBytes]byte
@@ -204,6 +207,7 @@ func (s *Store) startUp() {
 		s.takeOverBootCopy(context.Background())
 	}
 	s.migrationSave(context.Background())
+	s.agentForward(context.Background())
 }
 
 func (s *Store) openFolders() error {
@@ -330,3 +334,9 @@ func (s *Store) publish(r reading) *Snapshot {
 
 // Snapshot returns the current snapshot; readers never lock.
 func (s *Store) Snapshot() *Snapshot { return s.snap.Load() }
+
+// ownGroups are the process's effective group and its supplementary groups.
+func ownGroups() ([]int, error) {
+	gs, err := syscall.Getgroups()
+	return append(gs, syscall.Getegid()), err
+}

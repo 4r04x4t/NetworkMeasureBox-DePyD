@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 
+	"nmb/internal/config/migrate"
 	"nmb/internal/config/schema"
 	"nmb/internal/ipc"
 )
@@ -37,6 +38,7 @@ type Status struct {
 	BoxUID               string     `json:"box_uid,omitempty"`
 	ApplyFailed          []string   `json:"apply_failed,omitempty"`
 	BootCopy             string     `json:"boot_copy"`
+	BootCopyIniIgnored   bool       `json:"boot_copy_ini_ignored,omitempty"`
 }
 
 // Status returns the status of the published snapshot.
@@ -51,6 +53,7 @@ func (s *Store) Status() Status {
 	_, st.BoxUID = s.BoxID()
 	s.mu.Lock()
 	st.BootCopy = s.bootCopyState()
+	st.BootCopyIniIgnored = s.iniIgnored
 	for _, a := range s.lastApply {
 		if a.State == ApplyFailed {
 			st.ApplyFailed = append(st.ApplyFailed, a.Component)
@@ -67,7 +70,7 @@ func (s *Store) Status() Status {
 func (s *Store) issuesOut(in []Issue) []IssueOut {
 	out := make([]IssueOut, 0, len(in))
 	for _, is := range in {
-		o := IssueOut{Key: is.Key, Code: is.Code, Line: is.Line, Severity: is.Severity}
+		o := IssueOut{Key: migrate.ShownText(is.Key), Code: is.Code, Line: is.Line, Severity: is.Severity}
 		if k, ok := s.opts.Table.Lookup(is.Key); ok && k.Class == schema.ClassPlain {
 			o.Details = is.Details
 		}

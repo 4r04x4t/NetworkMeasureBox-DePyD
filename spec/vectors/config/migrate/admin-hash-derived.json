@@ -1,0 +1,33 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: migrate/admin-hash-derived",
+  "format": 1,
+  "op": "migrate",
+  "vectors": [
+    {
+      "desc": "while Python writes, the hash is derived in memory and never written (O-F04-183)",
+      "expect": {
+        "output": {
+          "file": "[web]\nadmin_password = Plain-Admin-Example\n",
+          "hash_verifies": "Plain-Admin-Example",
+          "versions": 0
+        }
+      },
+      "id": "config.migrate.admin-hash-derived",
+      "input": {
+        "bridge": {
+          "python_reader": true,
+          "state_id": "s-test",
+          "writer": "python"
+        },
+        "file": "[web]\nadmin_password = Plain-Admin-Example\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

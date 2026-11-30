@@ -203,6 +203,9 @@ func TestStoreVectorsSave(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if in.Groups == "none" {
+			s.groups = func() ([]int, error) { return nil, nil } // the folder's group is none of the store's
+		}
 		res, err := s.Writer(in.Channel).Update(t.Context(), toChanges(in.Changes))
 		if got := codeOf(err); got != v.wantError() {
 			t.Errorf("%s: error %q (%v), want %q", v.ID, got, err, v.wantError())

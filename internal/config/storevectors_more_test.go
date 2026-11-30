@@ -215,7 +215,7 @@ func runPendingVector(t *testing.T, id string, b *pendBed, pending json.RawMessa
 // type, save, takeover, import, revert, migrate, bridge, watch, identity, pyread), in
 // internal/config/mask (mask, edited, pymask) or in internal/config/schema (schema).
 func TestEveryVectorOpHasRunner(t *testing.T) {
-	runners := []string{"load", "open", "type", "save", "takeover", "import", "revert", "migrate", "bridge", "watch",
+	runners := []string{"load", "open", "type", "save", "takeover", "import", "revert", "migrate", "bridge", "watch", "status", "restore", "switches", "versions", "arch",
 		"identity", "pyread", "mask", "edited", "pymask", "schema"}
 	fsys := os.DirFS("../../spec/vectors/config")
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
@@ -250,6 +250,7 @@ type saveIn struct {
 	Fail        string      `json:"fail"`
 	Bridge      *bridgeIn   `json:"bridge"`
 	VersionText string      `json:"version_text"`
+	Groups      string      `json:"groups"`
 }
 
 // saveOut is a vector shape.
@@ -317,47 +318,85 @@ type bridgeVecOut struct {
 	TakeLock bool   `json:"take_lock"`
 }
 
+// migrateIn and migrateOut are the shapes of op migrate.
+type migrateIn struct {
+	File   string    `json:"file"`
+	Mode   string    `json:"mode"`
+	Bridge *bridgeIn `json:"bridge"`
+	Trust  *struct {
+		Owner  bool            `json:"owner"`
+		Answer json.RawMessage `json:"answer"`
+	} `json:"trust"`
+}
+
+type migrateOut struct {
+	fileOut
+	ContractUnconfirmed *bool  `json:"contract_unconfirmed"`
+	HashVerifies        string `json:"hash_verifies"`
+	Versions            *int   `json:"versions"`
+	SaveError           string `json:"save_error"`
+}
+
 // TestStoreVectorsMigrate runs op migrate: the start-up step of a writing store.
 func TestStoreVectorsMigrate(t *testing.T) {
 	for _, v := range storeVectors(t, "migrate") {
-		var in struct {
-			File  string `json:"file"`
-			Trust *struct {
-				Owner  bool            `json:"owner"`
-				Answer json.RawMessage `json:"answer"`
-			} `json:"trust"`
-		}
-		var out struct {
-			fileOut
-			ContractUnconfirmed *bool  `json:"contract_unconfirmed"`
-			HashVerifies        string `json:"hash_verifies"`
-		}
+		var in migrateIn
+		var out migrateOut
 		decodeTo(t, v.Input, &in)
 		decodeTo(t, v.Expect.Output, &out)
 		b := newBed(t)
 		b.write(in.File)
-		opts := b.options()
-		opts.Startup = true
-		if in.Trust != nil {
-			opts.Trust = TrustSource{
-				Call:       func(context.Context) ([]byte, bool, error) { return in.Trust.Answer, in.Trust.Owner, nil },
-				KnownState: func(string) bool { return true },
+		if in.Mode == "0640" {
+			// #nosec G302 -- the mode P-13's handover gives nmb.conf (F-04a 3.11.1)
+			if err := os.Chmod(b.file(), 0o640); err != nil {
+				t.Fatal(err)
 			}
 		}
-		s, err := Open(opts)
+		s, err := Open(migrateOptions(b, in))
 		if err != nil {
 			t.Fatal(err)
 		}
-		out.check(t, v.ID, b, s)
-		if out.ContractUnconfirmed != nil && s.Snapshot().ContractUnconfirmed() != *out.ContractUnconfirmed {
-			t.Errorf("%s: contract unconfirmed %v", v.ID, s.Snapshot().ContractUnconfirmed())
-		}
-		if out.HashVerifies != "" {
-			if ok, _ := pwhash.Verify(out.HashVerifies, s.Snapshot().Secret(keyAdminHash).Reveal()); !ok {
-				t.Errorf("%s: the hash does not verify", v.ID)
-			}
-		}
+		checkMigrate(t, v.ID, b, s, in, out)
 		_ = s.Close()
+	}
+}
+
+func migrateOptions(b *bed, in migrateIn) Options {
+	opts := b.options()
+	opts.Startup = true
+	if in.Bridge != nil {
+		opts.Bridge = in.Bridge.factsFor()
+	}
+	if in.Trust != nil {
+		opts.Trust = TrustSource{
+			Call:       func(context.Context) ([]byte, bool, error) { return in.Trust.Answer, in.Trust.Owner, nil },
+			KnownState: func(string) bool { return true },
+		}
+	}
+	return opts
+}
+
+func checkMigrate(t *testing.T, id string, b *bed, s *Store, in migrateIn, out migrateOut) {
+	t.Helper()
+	out.check(t, id, b, s)
+	if out.ContractUnconfirmed != nil && s.Snapshot().ContractUnconfirmed() != *out.ContractUnconfirmed {
+		t.Errorf("%s: contract unconfirmed %v", id, s.Snapshot().ContractUnconfirmed())
+	}
+	if vs, _ := s.Versions(); out.Versions != nil && len(vs) != *out.Versions {
+		t.Errorf("%s: versions %v", id, vs)
+	}
+	if out.SaveError != "" {
+		if _, err := update(s, "api", set("iperf.duration", "20")); codeOf(err) != out.SaveError {
+			t.Errorf("%s: save %v, want %s", id, err, out.SaveError)
+		}
+		if b.read() != in.File {
+			t.Errorf("%s: a refused save wrote", id)
+		}
+	}
+	if out.HashVerifies != "" {
+		if ok, _ := pwhash.Verify(out.HashVerifies, s.Snapshot().Secret(keyAdminHash).Reveal()); !ok {
+			t.Errorf("%s: the hash does not verify", id)
+		}
 	}
 }
 
@@ -369,15 +408,21 @@ func TestStoreVectorsTakeover(t *testing.T) {
 			API         []vecChange `json:"api"`
 			Copy        string      `json:"copy"`
 			LastWritten string      `json:"last_written"`
+			Edited      *bool       `json:"edited"`
+			IniIgnored  bool        `json:"ini_ignored"`
 		}
-		var out fileOut
+		var out struct {
+			fileOut
+			IniIgnored bool `json:"boot_copy_ini_ignored"`
+		}
 		decodeTo(t, v.Input, &in)
 		decodeTo(t, v.Expect.Output, &out)
+		edited := in.Edited == nil || *in.Edited
 		b := newBed(t)
 		b.write(in.File)
 		opts := b.options()
 		opts.BootCopy = func(context.Context) (BootCopyAnswer, error) {
-			return BootCopyAnswer{Edited: true, Text: []byte(in.Copy), LastWritten: []byte(in.LastWritten)}, nil
+			return BootCopyAnswer{Edited: edited, Text: []byte(in.Copy), LastWritten: []byte(in.LastWritten), IniIgnored: in.IniIgnored}, nil
 		}
 		s, err := Open(opts)
 		if err != nil {
@@ -388,6 +433,9 @@ func TestStoreVectorsTakeover(t *testing.T) {
 		}
 		if _, err := s.TakeOverBootCopy(t.Context()); err != nil {
 			t.Fatal(err)
+		}
+		if s.Status().BootCopyIniIgnored != out.IniIgnored {
+			t.Errorf("%s: boot_copy_ini_ignored %v", v.ID, s.Status().BootCopyIniIgnored)
 		}
 		out.check(t, v.ID, b, s)
 		_ = s.Close()

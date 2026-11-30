@@ -122,6 +122,13 @@ func (l *loaded) typed(tab *schema.Table, k schema.Key, text string, line int) {
 		return
 	}
 	r := value.Check(k, text)
+	if !r.OK && k.Type == "cron" {
+		if c := migrate.DefaultScheduleWords().ConvertSchedule(text); c.Converted {
+			l.values[k.Name] = c.New // read as the cron text Python ran; the migration save writes it
+			l.add(tab, k.Name, migrate.ScheduleNotice(k.Name, c, k.Default).Code, line, nil)
+			return
+		}
+	}
 	for _, p := range r.Problems {
 		l.add(tab, k.Name, p.Code, line, p.Details)
 	}

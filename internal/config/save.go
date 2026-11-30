@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"nmb/internal/config/ini"
@@ -257,6 +258,7 @@ func (s *Store) editPlan(channel string, edits []ini.Edit) plan {
 		if err := s.pendingRefusal(channel, changed); err != nil {
 			return nil, nil, false, err
 		}
+		edits := s.withAliases(cur.text, edits)
 		text, normalised := s.applyEdits(cur.text, edits)
 		if channel != channelRevert {
 			if issues := ruleIssues(s.opts.Table, load(s.opts.Table, text, OriginNative).values, changed); len(issues) > 0 {
@@ -294,6 +296,10 @@ func (s *Store) writeLocked(ctx context.Context, channel, reason string, p plan)
 func (s *Store) writeOver(ctx context.Context, channel, reason string, p plan, over bool) (Result, error) {
 	if err := s.modeRefusal(); err != nil {
 		return Result{}, err
+	}
+	if !s.groupMember() { // before anything is created (O-F04-250)
+		return Result{}, &ValidationError{Issues: []Issue{{Code: codeSaveFail, Severity: severity(s.opts.Table, codeSaveFail),
+			Details: map[string]any{"reason": "group"}}}}
 	}
 	lock, err := s.takeLock(ctx)
 	if err != nil {
@@ -422,4 +428,32 @@ func (s *Store) agentLines(k schema.Key, c Change, e ini.Edit) []ini.Edit {
 	}
 	lines := migrate.LinesForSet(custom, false, true, "NetworkMeasureBox/"+s.opts.Version+" (python)")
 	return []ini.Edit{{Section: k.Section, Key: modeKey, Value: lines.Mode}, {Section: k.Section, Key: k.Key, Value: lines.Value}}
+}
+
+// withAliases adds the alias lines a save of a canonical key writes beside it (3.11.2): every
+// alias while a Python reader of the keys remains, else only an alias the file already has.
+func (s *Store) withAliases(text []byte, edits []ini.Edit) []ini.Edit {
+	raw := rawValues(ini.Parse(text))
+	out := slices.Clone(edits)
+	for _, e := range edits {
+		for _, alias := range migrate.AliasesToWrite(s.opts.Table, raw, e.Section+"."+e.Key, s.Mode().PythonReader) {
+			sec, key, _ := strings.Cut(alias, ".")
+			out = append(out, ini.Edit{Section: sec, Key: key, Value: e.Value, Remove: e.Remove})
+		}
+	}
+	return out
+}
+
+// groupMember reports whether the CONFIG folder's group is one of the store's groups (the files
+// it writes take the folder's group).
+func (s *Store) groupMember() bool {
+	var st syscall.Stat_t
+	if syscall.Fstat(s.confDir.fd, &st) != nil {
+		return false
+	}
+	groups, err := s.groups()
+	if err != nil {
+		return false
+	}
+	return slices.Contains(groups, int(st.Gid))
 }

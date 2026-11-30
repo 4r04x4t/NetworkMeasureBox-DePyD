@@ -1,0 +1,46 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: save/version-name-collision",
+  "format": 1,
+  "op": "versions",
+  "vectors": [
+    {
+      "desc": "two saves in one second and one after the clock went back: distinct names, seq strictly increasing, the UTC part as the clock gave it (O-F04-015)",
+      "expect": {
+        "output": {
+          "names": [
+            "nmb.conf.000001.20261130T100000Z.save",
+            "nmb.conf.000002.20261130T100000Z.save",
+            "nmb.conf.000003.20261130T090000Z.save"
+          ],
+          "reset_removes": true
+        }
+      },
+      "id": "config.save.version-name-collision",
+      "input": {
+        "file": "[web]\nport = 8080\n",
+        "steps": [
+          {
+            "value": "8081"
+          },
+          {
+            "value": "8082"
+          },
+          {
+            "clock_back_s": 3600,
+            "value": "8083"
+          },
+          {
+            "reset": true
+          }
+        ]
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}
