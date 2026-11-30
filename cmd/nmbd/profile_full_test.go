@@ -4,11 +4,20 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"io"
+	"net"
 	"strings"
 	"testing"
+	"time"
 
+	"nmb/internal/config/speedconf"
 	"nmb/internal/sandbox"
+	"nmb/internal/speed"
+	"nmb/internal/speed/general"
+	"nmb/internal/testbed/clock"
 )
 
 // Without the router tag nothing is changed.
@@ -60,6 +69,52 @@ func TestFullProfileRefusesSpeedTestCancel(t *testing.T) {
 		code := startSpeedTest(state, true, &out, &errOut)
 		if code != exitUsage || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "nmbd: --speedtest-cancel is not available in this build\n") {
 			t.Errorf("state %s: exit %d, stdout %q, stderr %q", state.State(), code, out.String(), errOut.String())
+		}
+	}
+}
+
+// fullFakeEngine stands for LibreSpeed behind --speedtest: a fixed result, no network.
+type fullFakeEngine struct{ calls int }
+
+func (*fullFakeEngine) Code() string { return "librespeed" }
+
+func (f *fullFakeEngine) Run(context.Context, speed.Request) (speed.Result, error) {
+	f.calls++
+	down, up := 93.5e6, 21.25e6
+	return speed.Result{DownBps: &down, UpBps: &up, Usage: speed.Usage{BytesDown: 7, BytesUp: 3}}, nil
+}
+
+// M-17 wiring: through the whole program, --speedtest of the full build reaches the general
+// foreground run (general.Once with this build's engines) and its JSON line reaches stdout.
+func TestEntrySpeedTestRunsTheGeneralRun(t *testing.T) {
+	eng := &fullFakeEngine{}
+	runs := 0
+	old := speedTestMain
+	t.Cleanup(func() { speedTestMain = old })
+	speedTestMain = func(stdout, stderr io.Writer) int {
+		runs++
+		return general.Once(t.Context(), general.Deps{
+			Clock:    clock.New(time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC), nil),
+			Dial:     func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no network") },
+			Settings: func() speedconf.Settings { return speedconf.Read(speedconf.Source{Folder: t.TempDir() + "/none"}) },
+			Engines: func(speedconf.Settings) (map[string]speed.Engine, error) {
+				return map[string]speed.Engine{eng.Code(): eng}, nil
+			},
+			Out: stdout, Stderr: stderr,
+		})
+	}
+	for _, state := range allStates() {
+		runs, eng.calls = 0, 0
+		rec := &recSystem{state: state}
+		sys := rec.system()
+		sys.speed = startSpeedTest
+		var out, errOut bytes.Buffer
+		code := entry(sys, []string{"--speedtest"}, &out, &errOut)
+		var l general.Line
+		if err := json.Unmarshal(out.Bytes(), &l); err != nil || code != 0 || runs != 1 || eng.calls != 1 ||
+			l.Engine != "librespeed" || !l.Measured || l.DownBps == nil || *l.DownBps != 93.5e6 {
+			t.Errorf("state %s: exit %d, runs %d, engine calls %d, stdout %q (%v), stderr %q",
+				state.State(), code, runs, eng.calls, out.String(), err, errOut.String())
 		}
 	}
 }

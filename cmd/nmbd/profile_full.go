@@ -47,8 +47,18 @@ func startSpeedTest(_ sandbox.Outcome, cancel bool, stdout, stderr io.Writer) in
 	if cancel {
 		return usageError(stderr, errors.New("--speedtest-cancel is not available in this build"))
 	}
-	return general.Main(stdout, stderr)
+	run := general.Main
+	if speedTestMain != nil {
+		run = speedTestMain
+	}
+	return run(stdout, stderr)
 }
+
+// speedTestMain is nil in the product, so --speedtest runs general.Main; only the test sets it,
+// to put fake engines behind --speedtest (no network in tests). No initialiser: package
+// initialisation refers to nothing (F-06 hermeticcheck), and no product file assigns it
+// (daemon_source_test.go).
+var speedTestMain func(stdout, stderr io.Writer) int
 
 // startWebPassword: no router daemon and no web page of it (package S-01r). A usage error, as
 // --daemon.
