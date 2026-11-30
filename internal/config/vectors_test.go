@@ -117,7 +117,7 @@ func TestLoadVectors(t *testing.T) {
 	}
 	for _, v := range vs {
 		if p := vectorProblems(tab, v); len(p) > 0 {
-			t.Errorf("%s: %s", v.ID, strings.Join(p, "; "))
+			t.Errorf("%s: %s (a generated vector after a keys.json change: tools/configvectors/regen.sh)", v.ID, strings.Join(p, "; "))
 		}
 	}
 }

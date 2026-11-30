@@ -33,7 +33,7 @@ func TestArchDigest(t *testing.T) {
 	vs := storeVectors(t, "arch")
 	decodeTo(t, vs[0].Expect.Output, &want)
 	if got := archDigest(t); got != want.SHA256 {
-		t.Fatalf("digest %s, want %s", got, want.SHA256)
+		t.Fatalf("digest %s, want %s (after a keys.json change: tools/configvectors/regen.sh)", got, want.SHA256)
 	}
 }
 

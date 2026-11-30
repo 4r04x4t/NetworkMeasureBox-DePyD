@@ -13,7 +13,7 @@
         },
         "output": {
           "file": "[web]\nport = 8080\n",
-          "folder": ["nmb.conf", "nmb.conf.lock"]
+          "folder": ["nmb.conf", "nmb.conf.lock", "nmb.conf.queue"]
         }
       },
       "id": "config.bootcopy.no-fallback",
