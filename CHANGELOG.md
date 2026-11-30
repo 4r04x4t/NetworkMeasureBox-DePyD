@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- General build, LibreSpeed engine (M-17): `nmbd --speedtest` on the Pi/PC build measures download, upload, ping and jitter against LibreSpeed servers (HTTPS with a checked certificate; plain HTTP only for servers that offer nothing else); 8 `librespeed_*` settings; LibreSpeed joins `automated_engine` and `mixed_engines`, each engine keeps its own interval.
+- General build, database (C-02) and structured log (C-03b) libraries, with their spec files and vectors.
+- Router: `nmb-bot` Telegram bot step 1 (RT-BOT-1a): outage and speed notifications only, separate user, TLS outside nmbd; a stranger gets no answer; an outage message that cannot be sent while the line is down is queued.
+
+### Fixed
+- Router: scheduled speed tests never ran because busybox ntpd never marks the clock synced; a hotplug marker now records the first NTP sync (FIX-clock). Status member names longer than 32 bytes no longer stop the status record.
 - RT-WEB-1/S-01r: router web login. Password set as root with `nmbd --web-password` (stdin only), stored as PBKDF2-SHA256 in /etc/nmb/web-login (root:nmb 0640); 8 sessions, 30 min idle / 12 h absolute, logout; per-source and global login limits; every page, API and stream needs a session. Plain HTTP: password and cookie are not encrypted on the network.
 
 - Router build: a read-only Web UI inside nmbd on TCP port 8080 (RT-WEB-1, roadmap 4.4A measuring subset): dashboard, speed tests and outages, 11 languages, one live stream, about 12 KB compressed. It is OFF until a login exists (owner, 2026-11-28): `[web] enabled` in nmb.conf is refused while no login is ready, and no port is opened. When on, it is reachable from the LAN and from private source addresses on the WAN side. nmbd's seccomp filter now allows SO_REUSEADDR for the listener.
