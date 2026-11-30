@@ -51,3 +51,15 @@ func TestEntryRefusesTheDaemonInTheFullBuild(t *testing.T) {
 		}
 	}
 }
+
+// M-17: the full build has no running test to cancel; --speedtest-cancel stays a usage error
+// and writes nothing to stdout (--speedtest itself runs LibreSpeed: internal/speed/general).
+func TestFullProfileRefusesSpeedTestCancel(t *testing.T) {
+	for _, state := range allStates() {
+		var out, errOut bytes.Buffer
+		code := startSpeedTest(state, true, &out, &errOut)
+		if code != exitUsage || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "nmbd: --speedtest-cancel is not available in this build\n") {
+			t.Errorf("state %s: exit %d, stdout %q, stderr %q", state.State(), code, out.String(), errOut.String())
+		}
+	}
+}

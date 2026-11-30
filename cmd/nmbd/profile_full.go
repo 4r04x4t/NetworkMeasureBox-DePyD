@@ -9,6 +9,7 @@ import (
 	"io"
 
 	"nmb/internal/sandbox"
+	"nmb/internal/speed/general"
 )
 
 const profileName = "full"
@@ -39,14 +40,14 @@ func startResults(_ sandbox.Outcome, outages bool, _, stderr io.Writer) int {
 	return usageError(stderr, errors.New(name+" is not available in this build"))
 }
 
-// startSpeedTest: no router daemon, so no speed test to ask for (package M-04a). A usage error,
-// as --daemon.
-func startSpeedTest(_ sandbox.Outcome, cancel bool, _, stderr io.Writer) int {
-	name := "--speedtest"
+// startSpeedTest: no daemon to ask, so --speedtest runs one speed test in the foreground with
+// this build's engines (LibreSpeed, package M-17) and prints one JSON line per engine; there is
+// no running test to cancel, so --speedtest-cancel is a usage error, as --daemon.
+func startSpeedTest(_ sandbox.Outcome, cancel bool, stdout, stderr io.Writer) int {
 	if cancel {
-		name = "--speedtest-cancel"
+		return usageError(stderr, errors.New("--speedtest-cancel is not available in this build"))
 	}
-	return usageError(stderr, errors.New(name+" is not available in this build"))
+	return general.Main(stdout, stderr)
 }
 
 // startWebPassword: no router daemon and no web page of it (package S-01r). A usage error, as

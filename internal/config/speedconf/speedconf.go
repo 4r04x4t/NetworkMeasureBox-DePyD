@@ -66,6 +66,11 @@ type Speedtest struct {
 	ScheduleMode      schema.SpeedtestScheduleMode
 	ScheduleQuiet     Window
 	ScheduleJitterPct int64
+	// The engines of a scheduled run (package M-17): one engine or "all", and the engines of
+	// "all" in the order written.
+	AutomatedEngine schema.SpeedtestAutomatedEngine
+	MixedEngines    []string
+	LibreSpeed      LibreSpeed
 }
 
 // DataCap is every key of [data_cap].

@@ -17,7 +17,7 @@ func wantedSections() map[string]bool {
 //
 //nmb:allow-long one line per key
 func fieldTable(connectionTypes []string) []field {
-	return []field{
+	return append([]field{
 		boolField("iperf.enabled", func(s *Settings) *bool { return &s.Iperf.Enabled }),
 		boolField("iperf.automated_enabled", func(s *Settings) *bool { return &s.Iperf.AutomatedEnabled }),
 		boolField("iperf.reverse", func(s *Settings) *bool { return &s.Iperf.Reverse }),
@@ -52,7 +52,7 @@ func fieldTable(connectionTypes []string) []field {
 		enumField("data_cap.decision_lag", func(s *Settings, w string) { s.DataCap.DecisionLAG = w }),
 		{name: "data_cap.by_type", apply: byTypeApply(connectionTypes)},
 		enumField("isp.connection_type", func(s *Settings, w string) { s.ISP.ConnectionType = w }),
-	}
+	}, libreSpeedFields()...)
 }
 
 func boolField(name string, at func(*Settings) *bool) field {
