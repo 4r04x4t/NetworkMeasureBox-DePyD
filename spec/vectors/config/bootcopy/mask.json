@@ -1,0 +1,94 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "native masking of the boot copy (F-04a 3.7.3)",
+  "format": 1,
+  "op": "mask",
+  "vectors": [
+    {
+      "desc": "a multi-line value is the mark; continuation lines never copied (KF-0005, REQ-RM-1124)",
+      "expect": {
+        "output": {
+          "text": "[network]\nwifi_channel = __KEEP_CURRENT__\n[telegram]\nbot_token = __KEEP_CURRENT__\n"
+        }
+      },
+      "id": "config.bootcopy.multiline",
+      "input": {
+        "text": "[network]\nwifi_channel = 6\n  7\n# c\n\t8\n[telegram]\nbot_token = 1234:x\n  tail-text\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "colon, indent, upper case and spacing forms are masked by the reader's tokenizer (KF-0275)",
+      "expect": {
+        "output": {
+          "text": "[network]\nwifi_channel = 6\nwifi_psk = __KEEP_CURRENT__\n"
+        }
+      },
+      "id": "config.bootcopy.line-forms-masked",
+      "input": {
+        "text": "[network]\n   wifi_channel=6\nWIFI_PSK: x7x7x7x7x7x7\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "unknown keys and sections count as secret; empty values stay empty (F-04a 3.7.3)",
+      "expect": {
+        "output": {
+          "text": "[network]\nno_such_key = __KEEP_CURRENT__\nempty_unknown = \n[no_such_section]\nk = __KEEP_CURRENT__\n"
+        }
+      },
+      "id": "config.bootcopy.unknown-key-masked",
+      "input": {
+        "text": "[network]\nno_such_key = abc\nempty_unknown =\n[no_such_section]\nk = v\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the legacy plain admin password and its hash never reach the copy (REQ-CL-0404)",
+      "expect": {
+        "output": {
+          "text": "[web]\nadmin_password = __KEEP_CURRENT__\nadmin_password_hash = __KEEP_CURRENT__\n"
+        }
+      },
+      "id": "config.bootcopy.admin-password",
+      "input": {
+        "text": "[web]\nadmin_password = Chosen-Pass-Example\nadmin_password_hash = $pbkdf2-sha256$i=600000$c2FsdA$a2V5\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "comments, ignored lines and lines before a header are not copied",
+      "expect": {
+        "output": {
+          "text": "[web]\nport = 8080\n"
+        }
+      },
+      "id": "config.bootcopy.comments-ignored-dropped",
+      "input": {
+        "text": "x = before\n# comment\n[]\nignored = 1\n[web]\n; c\nport = 8080\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

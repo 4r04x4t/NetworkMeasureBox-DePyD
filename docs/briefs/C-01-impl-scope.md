@@ -10,11 +10,17 @@ Delivered (commits 3eda2c3, d86da9d):
   refusing cross-key rules on save, the atomic locked save, versions,
   access-key events, T-01 across two processes.
 
-Not delivered (follow-up packages needed; tests named in brief 6.3 and 12):
+Delivered in the C-01a round (commit after 11fd4b8):
 
-- C-01a rest: `mask` with `PythonMask` (FuzzMask, FuzzPythonMask),
-  `internal/pwhash` (TestPwhash, FuzzPHC), the boot copy (KF-0085,
-  REQ-RM-1213).
+- C-01a rest: `internal/config/mask` (`Mask`, `BootCopyText`, `PythonMask`,
+  `DriveBody`, `EditedByRecord`, `EditedWithoutRecord`; FuzzMask,
+  FuzzPythonMask; vectors `pymask/mask-secrets.json` recorded from Python's
+  `mask_secrets`, `bootcopy/mask.json`, `bootcopy/edited.json`),
+  `internal/pwhash` (TestPwhash*, FuzzPHC), the per-line tokenizer view
+  `ini.Doc.Entries` that masking shares with the reader, and the reader's
+  continuation join made linear. C-01a is complete with this round.
+
+Not delivered (follow-up packages needed; tests named in brief 6.3 and 12):
 - C-01b rest: TestSaveDurableOrder (REQ-RM-1176), TestSaveKilledAtEveryStep
   (REQ-TS-0143), TestRecorderOnlyOwnPaths, TestPathFromPathsOnly; revert,
   timed confirm, pending (TestRevertRestoresVersion REQ-TS-0194,

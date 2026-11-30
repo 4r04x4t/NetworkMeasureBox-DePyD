@@ -1,0 +1,81 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "the edited test without a record (F-04a 3.8.2)",
+  "format": 1,
+  "op": "edited",
+  "vectors": [
+    {
+      "desc": "a copy Python's mask_secrets wrote is not an edit (F-04b 3.15 point 9)",
+      "expect": {
+        "output": {
+          "edited": false
+        }
+      },
+      "id": "config.bootcopy.bridge-python-written",
+      "input": {
+        "current": "# comment\n[network]\nwifi_psk: x7x7x7x7x7x7\nwifi_channel = 6\n[pppoe]\nuser = someone@example.com\n",
+        "text": "# comment\n[network]\nwifi_psk: x7x7x7x7x7x7\nwifi_channel = 6\n[pppoe]\nuser = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a copy the native rule wrote is not an edit (F-04a 3.8.2)",
+      "expect": {
+        "output": {
+          "edited": false
+        }
+      },
+      "id": "config.bootcopy.no-record-python-rule",
+      "input": {
+        "current": "# comment\n[network]\nwifi_psk: x7x7x7x7x7x7\nwifi_channel = 6\n[pppoe]\nuser = someone@example.com\n",
+        "text": "# header\n[network]\nwifi_psk = __KEEP_CURRENT__\nwifi_channel = 6\n[pppoe]\nuser = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "the same setting lines with other comments and trailing spaces are not an edit (REQ-CL-0323)",
+      "expect": {
+        "output": {
+          "edited": false
+        }
+      },
+      "id": "config.bootcopy.unedited",
+      "input": {
+        "current": "# comment\n[network]\nwifi_psk: x7x7x7x7x7x7\nwifi_channel = 6\n[pppoe]\nuser = someone@example.com\n",
+        "text": "# other\n[network]   \nwifi_psk = __KEEP_CURRENT__\n\nwifi_channel = 6\n[pppoe]\nuser = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a person's change of one value is an edit",
+      "expect": {
+        "output": {
+          "edited": true
+        }
+      },
+      "id": "config.bootcopy.edited-partial",
+      "input": {
+        "current": "# comment\n[network]\nwifi_psk: x7x7x7x7x7x7\nwifi_channel = 6\n[pppoe]\nuser = someone@example.com\n",
+        "text": "# header\n[network]\nwifi_psk = __KEEP_CURRENT__\nwifi_channel = 11\n[pppoe]\nuser = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

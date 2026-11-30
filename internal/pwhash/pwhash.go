@@ -1,0 +1,129 @@
+// Package pwhash is the one password hash of the box (brief C-01 5.1; O-F04-184, B25):
+// PBKDF2-HMAC-SHA256 (RFC 8018 5.2) in PHC string form,
+//
+//	$pbkdf2-sha256$i=<iterations>$<salt>$<key>
+//
+// with salt and key in standard base64 without padding. Hash uses 600,000 iterations, a 16-byte
+// salt and a 32-byte key; Verify refuses parameters out of bounds before any work, so its cost is
+// bounded on any input, and compares in constant time. C-01's migration and S-01 use it.
+package pwhash
+
+import (
+	"crypto/pbkdf2"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"io"
+	"strconv"
+	"strings"
+)
+
+// Parameters and bounds (O-F04-184). S-01 may raise Iterations within MaxIterations.
+const (
+	ID            = "pbkdf2-sha256"
+	Iterations    = 600_000
+	MinIterations = 600_000
+	MaxIterations = 2_000_000
+	SaltLen       = 16
+	MinSaltLen    = 16
+	MaxSaltLen    = 64
+	KeyLen        = 32
+	// MaxLen is the phc type's limit (F-04a 3.3).
+	MaxLen = 256
+)
+
+// The errors of Parse and Verify. They never hold the input.
+var (
+	ErrFormat = errors.New("pwhash: not a pbkdf2-sha256 PHC string")
+	ErrBounds = errors.New("pwhash: parameters out of bounds")
+)
+
+var b64 = base64.RawStdEncoding
+
+// Params is a parsed hash.
+type Params struct {
+	Iterations int
+	Salt, Key  []byte
+}
+
+// Hash derives a new hash of password with a fresh salt from rand.
+func Hash(password string, rand io.Reader) (string, error) {
+	salt := make([]byte, SaltLen)
+	if _, err := io.ReadFull(rand, salt); err != nil {
+		return "", err
+	}
+	return HashWith(password, salt, Iterations)
+}
+
+// HashWith derives the hash of password with the given salt and iterations (within bounds).
+func HashWith(password string, salt []byte, iterations int) (string, error) {
+	if !inBounds(iterations, len(salt), KeyLen) {
+		return "", ErrBounds
+	}
+	key, err := derive(password, salt, iterations, KeyLen)
+	if err != nil {
+		return "", err
+	}
+	return Format(Params{Iterations: iterations, Salt: salt, Key: key}), nil
+}
+
+// Format writes p in PHC form.
+func Format(p Params) string {
+	return "$" + ID + "$i=" + strconv.Itoa(p.Iterations) + "$" + b64.EncodeToString(p.Salt) + "$" + b64.EncodeToString(p.Key)
+}
+
+// Parse reads a PHC string and checks its bounds; it does no key derivation.
+func Parse(phc string) (Params, error) {
+	if len(phc) > MaxLen {
+		return Params{}, ErrFormat
+	}
+	parts := strings.Split(phc, "$")
+	if len(parts) != 5 || parts[0] != "" || parts[1] != ID || !strings.HasPrefix(parts[2], "i=") {
+		return Params{}, ErrFormat
+	}
+	digits := parts[2][2:]
+	if digits == "" || len(digits) > 9 || strings.Trim(digits, "0123456789") != "" || digits[0] == '0' {
+		return Params{}, ErrFormat
+	}
+	iter, err := strconv.Atoi(digits)
+	if err != nil {
+		return Params{}, ErrFormat
+	}
+	salt, err1 := b64.Strict().DecodeString(parts[3])
+	key, err2 := b64.Strict().DecodeString(parts[4])
+	if err1 != nil || err2 != nil {
+		return Params{}, ErrFormat
+	}
+	if !inBounds(iter, len(salt), len(key)) {
+		return Params{}, ErrBounds
+	}
+	return Params{Iterations: iter, Salt: salt, Key: key}, nil
+}
+
+// Verify reports whether password matches phc. A malformed or out-of-bounds string is an error
+// and costs no derivation.
+func Verify(password, phc string) (bool, error) { return verify(derive, password, phc) }
+
+// verify is Verify with the derivation given (FuzzPHC counts its calls).
+func verify(deriveKey func(string, []byte, int, int) ([]byte, error), password, phc string) (bool, error) {
+	p, err := Parse(phc)
+	if err != nil {
+		return false, err
+	}
+	got, err := deriveKey(password, p.Salt, p.Iterations, len(p.Key))
+	if err != nil {
+		return false, err
+	}
+	return subtle.ConstantTimeCompare(got, p.Key) == 1, nil
+}
+
+func inBounds(iter, saltLen, keyLen int) bool {
+	return iter >= MinIterations && iter <= MaxIterations &&
+		saltLen >= MinSaltLen && saltLen <= MaxSaltLen && keyLen == KeyLen
+}
+
+// derive is PBKDF2-HMAC-SHA256 without bounds (the known-answer tests use small counts).
+func derive(password string, salt []byte, iterations, keyLen int) ([]byte, error) {
+	return pbkdf2.Key(sha256.New, password, salt, iterations, keyLen)
+}

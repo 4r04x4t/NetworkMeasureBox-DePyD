@@ -67,6 +67,7 @@ type Doc struct {
 	issues   []Issue
 	rewrite  bool // the file holds something Python's strict parser refuses
 	sections map[string]int
+	entries  []Entry // one per raw line, the tokenizer's view (shared with masking, F-04a 3.7.3)
 }
 
 // Parse reads text. It never fails.
@@ -83,8 +84,10 @@ func Parse(text []byte) *Doc {
 	p := parser{d: d}
 	for i, raw := range splitLines(text) {
 		d.lines = append(d.lines, raw)
+		d.entries = append(d.entries, Entry{Kind: KindIgnored, Line: i + 1})
 		p.line(i, raw)
 	}
+	p.flush()
 	return d
 }
 
@@ -108,6 +111,15 @@ type parser struct {
 	lastKey  string
 	cont     bool
 	indent   int
+	parts    []string // continuation lines of last, joined once (a long value stays linear)
+}
+
+// flush sets the open value's continuation lines.
+func (p *parser) flush() {
+	if p.last != nil && len(p.parts) > 0 {
+		p.last.Value += "\n" + strings.Join(p.parts, "\n")
+	}
+	p.parts = p.parts[:0]
 }
 
 func (p *parser) issue(idx int, key, code string) {
@@ -129,11 +141,14 @@ func (p *parser) line(idx int, raw string) {
 	indent := len(raw) - len(strings.TrimLeft(raw, " \t"))
 	switch {
 	case trimmed == "", trimmed[0] == '#', trimmed[0] == ';':
+		p.d.entries[idx].Kind = KindComment
 		return // blank lines and comments; a blank line does not end a value
 	case p.cont && indent > p.indent:
+		p.d.entries[idx] = Entry{Kind: KindContinuation, Line: idx + 1, Section: p.section, Key: p.lastKey}
 		p.continuation(idx, trimmed)
 		return
 	}
+	p.flush()
 	p.last, p.cont = nil, false
 	if trimmed[0] == '[' && p.header(idx, trimmed) {
 		return
@@ -151,7 +166,7 @@ func (p *parser) continuation(idx int, trimmed string) {
 	if p.last == nil {
 		return // a value of a key that is not kept
 	}
-	p.last.Value += "\n" + trimmed
+	p.parts = append(p.parts, trimmed)
 	p.last.Multiline = true
 	p.last.Last = idx
 	s := p.d.spans[p.section][p.lastKey]
@@ -172,6 +187,7 @@ func (p *parser) header(idx int, trimmed string) bool {
 	}
 	p.ignoring = false
 	p.section = trimmed[1:end]
+	p.d.entries[idx] = Entry{Kind: KindHeader, Line: idx + 1, Section: p.section}
 	if end != len(trimmed)-1 {
 		p.issue(idx, "", CodeTrailingText)
 	}
@@ -207,6 +223,8 @@ func (p *parser) option(idx int, trimmed string, indent int) {
 	if _, dup := sec[key]; dup {
 		p.issue(idx, key, CodeDuplicate)
 	}
+	p.d.entries[idx] = Entry{Kind: KindOption, Line: idx + 1, Section: p.section, Key: key,
+		Value: strings.TrimSpace(trimmed[at+1:])}
 	o := &Option{Section: p.section, Key: key, Value: strings.TrimSpace(trimmed[at+1:]), Line: idx + 1, First: idx, Last: idx}
 	sec[key] = o
 	p.d.spans[p.section][key] = append(p.d.spans[p.section][key], span{first: idx, last: idx})
@@ -236,3 +254,28 @@ func (d *Doc) Options(section string) []Option {
 	}
 	return out
 }
+
+// Kind is what the tokenizer made of one raw line.
+type Kind int
+
+// The line kinds. KindIgnored is a line the reader drops with an issue.
+const (
+	KindIgnored Kind = iota
+	KindComment
+	KindHeader
+	KindOption
+	KindContinuation
+)
+
+// Entry is the tokenizer's view of one raw line: its kind, the 1-based line, the section, and
+// for an option its lowered key and the value of its first line; a continuation names the key
+// it belongs to. Masking walks these, so it sees every key line exactly as the reader does.
+type Entry struct {
+	Kind         Kind
+	Line         int
+	Section, Key string
+	Value        string
+}
+
+// Entries returns one entry per raw line, in line order.
+func (d *Doc) Entries() []Entry { return append([]Entry(nil), d.entries...) }
