@@ -133,9 +133,13 @@ func outcome(d *dirResult) *speed.Outcome {
 	return &speed.Outcome{Measured: d.rate != nil, Reason: d.reason, Phase: "transfer"}
 }
 
-// overall is the run's reason: "" when every asked direction was measured, the direction's
-// reason when one was asked, partial when one of two was measured.
+// overall is the run's reason: a stop (data_budget_reached, cancelled) whatever was measured
+// before it (brief M-17 3.6, M17-R22), else "" when every asked direction was measured, the
+// direction's reason when one was asked, partial when one of two was measured.
 func overall(down, up *dirResult) speed.Reason {
+	if s := stopReason(down, up); s != "" {
+		return s
+	}
 	var asked, measured int
 	var reason speed.Reason
 	for _, d := range []*dirResult{down, up} {
@@ -156,4 +160,15 @@ func overall(down, up *dirResult) speed.Reason {
 		return speed.ReasonPartial
 	}
 	return reason
+}
+
+// stopReason is the reason of a direction the budget or a cancel stopped; "" when none was.
+// A direction stopped after its grace still has a rate, so the rate cannot decide this.
+func stopReason(down, up *dirResult) speed.Reason {
+	for _, d := range []*dirResult{down, up} {
+		if d != nil && (d.reason == speed.ReasonDataBudget || d.reason == speed.ReasonCancelled) {
+			return d.reason
+		}
+	}
+	return ""
 }

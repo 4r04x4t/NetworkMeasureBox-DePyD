@@ -41,6 +41,9 @@ func (b *Body) Read(p []byte) (int, error) {
 	}
 	if b.chunked && b.left == 0 {
 		if err := b.nextChunk(); err != nil {
+			if errors.Is(err, io.EOF) {
+				err = io.ErrUnexpectedEOF // closed between chunks: the last chunk never came
+			}
 			return 0, err
 		}
 		if b.done {
@@ -67,7 +70,9 @@ func (b *Body) Read(p []byte) (int, error) {
 // the trailers and ends the body.
 func (b *Body) nextChunk() error {
 	if !b.first {
-		line, err := readLine(b.br, 0)
+		// The line limit lets a stray line through to the check below, which is the one that
+		// refuses it (a limit of 0 would refuse it as "too long" and leave the check dead).
+		line, err := readLine(b.br, b.lim.Line)
 		if err != nil {
 			return err
 		}

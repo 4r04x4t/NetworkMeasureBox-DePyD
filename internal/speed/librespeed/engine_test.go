@@ -8,6 +8,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"nmb/internal/speed"
 )
@@ -123,6 +124,13 @@ func TestStreamsAndStagger(t *testing.T) {
 	if b.net.count("speed.example:443") < 1+1+1+5+3 { // probe, check, ping, 5 down, 3 up
 		t.Fatalf("connections %d", b.net.count("speed.example:443"))
 	}
+	// Dials 3..7 are the 5 download streams, each started streamStagger after the one before:
+	// the last starts 800 ms after the first's start (600 ms leaves the first stream 200 ms of
+	// fake time to reach its dial). Without the stagger all five dial at one fake instant.
+	at := b.net.dialTimes("speed.example:443")
+	if span := at[7].Sub(at[3]); span < 3*streamStagger {
+		t.Fatalf("download streams started within %v, want at least %v", span, 3*streamStagger)
+	}
 }
 
 // M17-R07: the stored rate is the payload rate; the 1.06 figure is record only.
@@ -182,17 +190,79 @@ func TestUsageOnFailure(t *testing.T) {
 	}
 }
 
-// M17-R23: 429 with Retry-After is a refusal for the pause.
-func TestRefusalReported(t *testing.T) {
+// M17-R22: every payload byte is counted: the list, the choice's check, the pings, getIP and the
+// upload answers (the exact sum the fakes sent), besides the transfers.
+func TestUsageCountsEveryByte(t *testing.T) {
+	const pong, ipBody = "pong!!!", `{"processedString":"192.0.2.9","rawIspInfo":""}`
 	b, s := basic(t)
+	b.cfg.GetIP = true
+	b.cfg.ListURL = "https://list.example/servers.php"
+	b.deps.Store = cacheOf(t, b.clk.Wall().Add(-25*time.Hour), listJSON(entryJSON(1, "x", "https://a.example/")))
+	list := listJSON(entryJSON(2, "y", "https://b.example/"))
+	answer(b.serve("list.example:443", true), list)
 	s.handle = func(w *bufio.Writer, rq fakeReq) bool {
-		_, _ = w.WriteString("HTTP/1.1 429 Too Many\r\nRetry-After: 600\r\nContent-Length: 0\r\n\r\n")
+		switch {
+		case rq.Method == "GET" && strings.Contains(rq.Target, "/empty.php"):
+			fmt.Fprintf(w, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s", len(pong), pong)
+		case strings.Contains(rq.Target, "/getIP.php"):
+			fmt.Fprintf(w, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s", len(ipBody), ipBody)
+		default:
+			_, _ = w.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+		}
 		return true
 	}
-	res := b.run(b.request(), true)
-	if res.Reason != speed.ReasonServerRefused || res.Refused == nil || res.Refused.Service != "librespeed:speed.example" ||
-		res.Refused.RetryAfter.Seconds() != 600 {
-		t.Fatalf("%q %+v", res.Reason, res.Refused)
+	req := b.request()
+	req.Plan.Direction = speed.DirectionUp
+	res := b.run(req, true)
+	gets := 0
+	for _, r := range paths(s.requests(), "/backend/empty.php") {
+		if r.Method == "GET" {
+			gets++
+		}
+	}
+	want := uint64(len(list) + gets*len(pong) + len(ipBody)) // #nosec G115 -- small sums
+	if gets != 1+pingCount+1 || res.Usage.BytesDown != want || res.Usage.BytesUp == 0 {
+		t.Fatalf("pings %d, bytes down %d want %d, up %d", gets, res.Usage.BytesDown, want, res.Usage.BytesUp)
+	}
+	if req.Meter.Load() != res.Usage || rec(t, res)["list_source"] != "fetched" {
+		t.Fatalf("meter %+v usage %+v source %v", req.Meter.Load(), res.Usage, rec(t, res)["list_source"])
+	}
+}
+
+// answer makes s answer every request with body.
+func answer(s *fakeSrv, body string) {
+	s.handle = func(w *bufio.Writer, _ fakeReq) bool {
+		fmt.Fprintf(w, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s", len(body), body)
+		return true
+	}
+}
+
+// M17-R23: 429, and 503 with Retry-After, are a refusal for the pause; 503 without Retry-After
+// is a server error.
+func TestRefusalReported(t *testing.T) {
+	cases := []struct {
+		head    string
+		reason  speed.Reason
+		refused bool
+	}{
+		{"429 Too Many\r\nRetry-After: 600", speed.ReasonServerRefused, true},
+		{"503 Busy\r\nRetry-After: 600", speed.ReasonServerRefused, true},
+		{"503 Busy", speed.ReasonServerError, false},
+	}
+	for _, c := range cases {
+		b, s := basic(t)
+		s.handle = func(w *bufio.Writer, rq fakeReq) bool {
+			_, _ = w.WriteString("HTTP/1.1 " + c.head + "\r\nContent-Length: 0\r\n\r\n")
+			return true
+		}
+		res := b.run(b.request(), true)
+		ok := res.Reason == c.reason && (res.Refused != nil) == c.refused
+		if ok && c.refused {
+			ok = res.Refused.Service == "librespeed:speed.example" && res.Refused.RetryAfter.Seconds() == 600
+		}
+		if !ok {
+			t.Errorf("%q: %q %+v", c.head, res.Reason, res.Refused)
+		}
 	}
 }
 
@@ -200,10 +270,15 @@ func TestRefusalReported(t *testing.T) {
 func TestResultChecks(t *testing.T) {
 	v := 1.0
 	m, n := &dirResult{rate: &v}, &dirResult{reason: speed.ReasonNoData}
+	// A stop after the grace keeps a rate (judge): the stop still decides (M17-R22).
+	full := &dirResult{rate: &v, reason: speed.ReasonDataBudget}
+	stopped := &dirResult{rate: &v, reason: speed.ReasonCancelled}
 	cases := []struct {
 		d, u *dirResult
 		want speed.Reason
-	}{{m, m, ""}, {m, n, speed.ReasonPartial}, {n, nil, speed.ReasonNoData}, {nil, m, ""}}
+	}{{m, m, ""}, {m, n, speed.ReasonPartial}, {n, nil, speed.ReasonNoData}, {nil, m, ""},
+		{full, nil, speed.ReasonDataBudget}, {m, full, speed.ReasonDataBudget}, {full, n, speed.ReasonDataBudget},
+		{stopped, nil, speed.ReasonCancelled}}
 	for _, c := range cases {
 		if got := overall(c.d, c.u); got != c.want {
 			t.Errorf("overall %v", got)

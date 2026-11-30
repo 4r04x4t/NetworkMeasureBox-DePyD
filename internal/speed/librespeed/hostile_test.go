@@ -5,6 +5,7 @@ package librespeed
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
@@ -58,6 +59,56 @@ func TestPickSkipsFailing(t *testing.T) {
 	m := rec(t, res)
 	if m["server_host"] != "c.example" || res.Reason != "" {
 		t.Fatalf("chose %v %q dropped %v", m["server_host"], res.Reason, m["dropped"])
+	}
+}
+
+// M17-R12: of 12 list servers only the first 8 are probed, at most 4 at a time. Every probe
+// waits 1 s of fake time to connect; the driver steps only once 4 of them wait.
+func TestPickCandidateBounds(t *testing.T) {
+	b := newBed(t)
+	b.cfg.ListURL = "https://list.example/servers.php"
+	var entries []string
+	for i := range 12 {
+		host := fmt.Sprintf("h%d.example", i)
+		entries = append(entries, entryJSON(i+1, host, "https://"+host+"/"))
+		b.net.delay[host+":443"] = time.Second
+	}
+	b.deps.Store = cacheOf(t, b.clk.Wall(), listJSON(entries...))
+	b.pre = func() { _ = b.clk.BlockUntilWaiters(probeParallel, time.Second) }
+	res := b.run(b.request(), true)
+	addresses, most := b.net.dialed()
+	if res.Reason != speed.ReasonServerUnreachable || addresses != maxCandidates || most != probeParallel {
+		t.Fatalf("%q: %d addresses dialed (want %d), %d at once (want %d)", res.Reason, addresses, maxCandidates,
+			most, probeParallel)
+	}
+	if addresses != 8 || probeParallel != 4 {
+		t.Fatalf("bounds changed: %d candidates, %d at a time", addresses, probeParallel)
+	}
+}
+
+// M17-R12: after 3 servers that connect but fail the check, no fourth is tried.
+func TestPickThreeTries(t *testing.T) {
+	b := newBed(t)
+	var srvs []*fakeSrv
+	for i := range 5 {
+		host := fmt.Sprintf("t%d.example", i)
+		b.cfg.Servers = append(b.cfg.Servers, "https://"+host+"/")
+		s := b.serve(host+":443", true)
+		s.handle = func(w *bufio.Writer, _ fakeReq) bool {
+			_, _ = w.WriteString("HTTP/1.1 500 x\r\nContent-Length: 0\r\n\r\n")
+			return true
+		}
+		srvs = append(srvs, s)
+	}
+	res := b.run(b.request(), true)
+	checked := 0
+	for _, s := range srvs {
+		if len(s.requests()) > 0 {
+			checked++
+		}
+	}
+	if dropped, _ := rec(t, res)["dropped"].([]any); checked != 3 || len(dropped) != 3 || res.Reason != speed.ReasonServerError {
+		t.Fatalf("%q: %d servers checked, dropped %v", res.Reason, checked, rec(t, res)["dropped"])
 	}
 }
 

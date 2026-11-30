@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -70,13 +71,19 @@ func TestChunkedVectors(t *testing.T) {
 	if err != nil || string(got) != "abcdef" {
 		t.Fatalf("got %q %v", got, err)
 	}
-	_, err = io.ReadAll(NewBody(reader("4\r\nabcdXX\r\n"), Head{Chunked: true, ContentLength: -1}, DefaultLimits()))
-	if !errors.Is(err, ErrProtocol) {
-		t.Fatalf("missing CRLF: %v", err)
+	// Chunk data not followed by CRLF (RFC 9112 7.1): refused even when a valid last chunk follows.
+	for _, in := range []string{"4\r\nabcdXX\r\n0\r\n\r\n", "4\r\nabcdX\r\n0\r\n\r\n", "4\r\nabcd0\r\n\r\n"} {
+		got, err := io.ReadAll(NewBody(reader(in), Head{Chunked: true, ContentLength: -1}, DefaultLimits()))
+		if !errors.Is(err, ErrProtocol) || !strings.Contains(err.Error(), "no CRLF after chunk data") {
+			t.Fatalf("missing CRLF %q: %q %v", in, got, err)
+		}
 	}
-	_, err = io.ReadAll(NewBody(reader("4\r\nab"), Head{Chunked: true, ContentLength: -1}, DefaultLimits()))
-	if !errors.Is(err, io.ErrUnexpectedEOF) {
-		t.Fatalf("short chunk: %v", err)
+	// Cut short: inside a chunk, before the next size line, inside the size line, in the trailers.
+	for _, in := range []string{"4\r\nab", "4\r\nabcd\r\n", "", "0", "4\r\nabcd\r\n0\r\nX: y\r\n"} {
+		_, err = io.ReadAll(NewBody(reader(in), Head{Chunked: true, ContentLength: -1}, DefaultLimits()))
+		if !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Fatalf("short body %q: %v", in, err)
+		}
 	}
 }
 
@@ -136,11 +143,56 @@ func FuzzReadHead(f *testing.F) {
 func FuzzChunked(f *testing.F) {
 	f.Add([]byte("4\r\nabcd\r\n0\r\n\r\n"))
 	f.Add([]byte("ffffffff\r\n"))
+	f.Add([]byte("4\r\nabcdXX\r\n0\r\n\r\n"))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		got, err := io.ReadAll(NewBody(bufio.NewReaderSize(bytes.NewReader(b), ReaderSize),
 			Head{Chunked: true, ContentLength: -1}, DefaultLimits()))
 		if err == nil && len(got) > len(b) {
 			t.Fatalf("body %d longer than input %d", len(got), len(b))
 		}
+		if want, ok := framed(b); err == nil && (!ok || !bytes.Equal(got, want)) {
+			t.Fatalf("accepted %q as %q; strict framing: %q %v", b, got, want, ok)
+		}
 	})
+}
+
+// framed is an independent decoder of the chunk framing (RFC 9112 7.1, 2.2) for FuzzChunked:
+// size lines (hex before ';', space or tab), data, then an empty line; a zero size, then trailer
+// lines to an empty one. Lines end in LF with an optional CR before it.
+func framed(b []byte) ([]byte, bool) {
+	var out []byte
+	for {
+		line, rest, ok := cutLine(b)
+		hex := line
+		if i := bytes.IndexAny(line, "; \t"); i >= 0 {
+			hex = line[:i]
+		}
+		n, err := strconv.ParseInt(string(hex), 16, 64)
+		if !ok || err != nil || n < 0 || n > int64(len(rest)) {
+			return nil, false
+		}
+		if n == 0 {
+			return out, trailersEnd(rest)
+		}
+		end, after, ok := cutLine(rest[n:])
+		if !ok || len(end) != 0 {
+			return nil, false
+		}
+		out, b = append(out, rest[:n]...), after
+	}
+}
+
+func cutLine(b []byte) (line, rest []byte, ok bool) {
+	line, rest, ok = bytes.Cut(b, []byte("\n"))
+	return bytes.TrimSuffix(line, []byte("\r")), rest, ok
+}
+
+func trailersEnd(b []byte) bool {
+	for {
+		line, rest, ok := cutLine(b)
+		if !ok || len(line) == 0 {
+			return ok
+		}
+		b = rest
+	}
 }

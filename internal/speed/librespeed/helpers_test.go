@@ -67,7 +67,7 @@ type bed struct {
 func newBed(t *testing.T) *bed {
 	b := &bed{t: t, clk: clock.New(time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC), nil), net: newNet(),
 		ca: newCA(t), progress: make(chan struct{}, 1), step: 100 * time.Millisecond}
-	b.net.sleep = b.clk.Sleep
+	b.net.sleep, b.net.now = b.clk.Sleep, b.clk.Wall
 	b.cfg = DefaultConfig()
 	b.cfg.ListURL = ""
 	b.deps = Deps{Random: seeded(), Version: testUA, Roots: b.ca.pool, Logf: func(c string) { b.logs = append(b.logs, c) }}

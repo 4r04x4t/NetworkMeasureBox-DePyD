@@ -206,28 +206,36 @@ func (s *fakeSrv) chunked(w *bufio.Writer, total int) {
 func (s *fakeSrv) addr() string { return s.ln.Addr().String() }
 
 // fakeNet is the engine's dialer: host:port to a fake server's address, with a fake-clock delay
-// per address and a count of dials.
+// per address, a count of dials, each dial's fake time and the most dials that waited at once.
 type fakeNet struct {
-	mu    sync.Mutex
-	to    map[string]string
-	delay map[string]time.Duration
-	dials map[string]int
-	sleep func(context.Context, time.Duration) error
+	mu      sync.Mutex
+	to      map[string]string
+	delay   map[string]time.Duration
+	dials   map[string]int
+	times   map[string][]time.Time
+	waiting int
+	maxWait int
+	sleep   func(context.Context, time.Duration) error
+	now     func() time.Time
 }
 
 func newNet() *fakeNet {
-	return &fakeNet{to: map[string]string{}, delay: map[string]time.Duration{}, dials: map[string]int{}}
+	return &fakeNet{to: map[string]string{}, delay: map[string]time.Duration{}, dials: map[string]int{},
+		times: map[string][]time.Time{}}
 }
 
 func (n *fakeNet) dial(ctx context.Context, network, address string) (net.Conn, error) {
 	n.mu.Lock()
 	n.dials[address]++
+	if n.now != nil {
+		n.times[address] = append(n.times[address], n.now())
+	}
 	to, ok := n.to[address]
 	d := n.delay[address]
 	delete(n.delay, address) // a delay holds the first dial only (the connect-time probe)
 	n.mu.Unlock()
 	if d > 0 {
-		if err := n.sleep(ctx, d); err != nil {
+		if err := n.wait(ctx, d); err != nil {
 			return nil, err
 		}
 	}
@@ -236,6 +244,34 @@ func (n *fakeNet) dial(ctx context.Context, network, address string) (net.Conn, 
 	}
 	var dl net.Dialer
 	return dl.DialContext(ctx, network, to)
+}
+
+// wait is a dial's connect delay, counted in waiting and maxWait.
+func (n *fakeNet) wait(ctx context.Context, d time.Duration) error {
+	n.mu.Lock()
+	n.waiting++
+	n.maxWait = max(n.maxWait, n.waiting)
+	n.mu.Unlock()
+	defer func() {
+		n.mu.Lock()
+		n.waiting--
+		n.mu.Unlock()
+	}()
+	return n.sleep(ctx, d)
+}
+
+// dialTimes is the fake time of each dial of address, in dial order.
+func (n *fakeNet) dialTimes(address string) []time.Time {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]time.Time(nil), n.times[address]...)
+}
+
+// dialed is how many addresses were dialed and the most dials that waited at once.
+func (n *fakeNet) dialed() (addresses, maxWait int) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return len(n.dials), n.maxWait
 }
 
 func (n *fakeNet) count(address string) int {
