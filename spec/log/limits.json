@@ -1,0 +1,80 @@
+{
+  "$schema": "../meta/log-limits.schema.json",
+  "desc": "Size and time limits of the structured log (F-04c 3.12 and brief C-03 3.1.9, 3.3-3.5). Every byte limit counts encoded bytes (after JSON escaping).",
+  "format": 1,
+  "line": {
+    "line_bytes": 16384,
+    "msg_bytes": 1024,
+    "values_bytes": 8192,
+    "err_bytes": 2048,
+    "stack_bytes": 8192,
+    "str_value_bytes": 2048,
+    "stack_frames": 32,
+    "event_given_bytes": 64,
+    "refused_field_bytes": 200,
+    "cut_marker": "…[cut <n> bytes]",
+    "cut_rule": "a text field is cut from its original encoding at the last unit boundary (an escape or one UTF-8 sequence) at or below limit minus the marker's width, starting with n = the whole length and repeating with n = removed bytes until n no longer changes; values drops members from the last back (the logger's own members stay); a line still over line_bytes drops values members, then cuts stack, then msg; cut = the markers' n plus every dropped member's bytes before any text cut, with its comma",
+    "seq_width_reserved": 16
+  },
+  "repeat": {
+    "window_s": 60,
+    "open_windows": 512,
+    "kept_bytes": 1048576
+  },
+  "level": {
+    "ttl_s_min": 60,
+    "ttl_s_max": 86400,
+    "ttl_s_zero": "allowed only for info, warn, error and crit: until the process restarts, not stored",
+    "default_from": "[logging] debug_ttl_min",
+    "by": "owner | cli | bot | collector | box | maint:<16 lower-case hex>"
+  },
+  "ring": {
+    "lines": 5000,
+    "bytes": 2097152,
+    "reserved_lines": 1000,
+    "reserved_bytes": 524288,
+    "tail_limit_max": 2000,
+    "tail_limit_default": 200,
+    "q_bytes": 200,
+    "page_payload_bytes": 64352
+  },
+  "file": {
+    "share_pct": 40,
+    "share_mixed_pct": 20,
+    "file_min_bytes": 262144,
+    "shrunk_backups_max": 2,
+    "recheck_s": 900,
+    "queue_lines": 1024,
+    "oversized_bytes": 1048576
+  },
+  "stream": {
+    "queue_lines": 1024
+  },
+  "tail": {
+    "cap": "min(262144, floor(1048576 / n) rounded down to 4096), n <= 32",
+    "buffer_bytes": 65536,
+    "flush_every_s": 900,
+    "clean_flushes_per_hour": 6,
+    "crash_flush_every_s": 600,
+    "pending_bytes": 65536
+  },
+  "sink_failed": {
+    "per_sink_and_component_s": 60
+  },
+  "run_files": {
+    "level.json": {
+      "max_bytes": 4096,
+      "mode": "0600",
+      "format": "nmb-level/1"
+    },
+    "flush.json": {
+      "max_bytes": 4096,
+      "mode": "0600",
+      "format": "nmb-flush/1"
+    },
+    "tail.pending": {
+      "max_bytes": 65536,
+      "mode": "0600"
+    }
+  }
+}
