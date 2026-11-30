@@ -34,6 +34,9 @@ type document struct {
 	lost *Issue
 	// sum is the FNV-1a hash (64 bit) of the bytes read.
 	sum uint64
+	// telegramSecret: [telegram] names token or allowed_chat_ids (the presence only; the value
+	// is never kept: package RT-BOT-1, brief D2).
+	telegramSecret bool
 }
 
 // The FNV-1a constants (64 bit).
@@ -140,7 +143,7 @@ func (p *parser) issue(section, key string, line int, code string) {
 	if key == "" && code != CodeHeaderTrailingText {
 		p.lose(section, line, code) // a dropped line, in whatever section
 	}
-	if p.want[section] || (section == webSection && key == webKey) {
+	if p.want[section] || (aloneSection(section) && key == webKey) {
 		p.doc.issues = append(p.doc.issues, Issue{Section: section, Key: key, Line: line, Code: code})
 	}
 }
@@ -232,13 +235,15 @@ func (p *parser) option(n int, trimmed []byte, indent int) {
 	if p.section == "" {
 		p.lose("", n, CodeIgnoredLine) // an option before the first header belongs to no section
 	}
-	web := p.section == webSection // of [web], the key enabled alone is kept (speedconf.go, Web)
-	if p.section == "" || (!p.want[p.section] && !web) {
+	alone := aloneSection(p.section) // of [web] and [telegram], the key enabled alone is kept (speedconf.go)
+	if p.section == "" || (!p.want[p.section] && !alone) {
 		return // text before the first header, or a section not kept (its continuations too)
 	}
 	key := strings.ToLower(string(bytes.TrimSpace(trimmed[:at])))
-	if web && key != webKey {
-		return // another reader's key of [web]
+	if alone && key != webKey {
+		// another reader's key; of [telegram]'s two secret keys only the presence is noted
+		p.doc.telegramSecret = p.doc.telegramSecret || (p.section == telegramSection && telegramSecretKey(key))
+		return
 	}
 	sec := p.doc.keys[p.section]
 	if sec == nil {

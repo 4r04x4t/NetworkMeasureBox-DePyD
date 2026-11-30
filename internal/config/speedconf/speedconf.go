@@ -98,6 +98,32 @@ const (
 	webKey     = "enabled"
 )
 
+// Telegram is what this reader takes of [telegram] (package RT-BOT-1, brief D2): whether the
+// owner switched the router's bot on. As Web.Enabled it is true only when the file itself sets
+// enabled to a true word (the schema's default is false; a missing, unreadable or invalid value
+// is false). The token and the chat ids are not settings of this file on the router (nmbd's
+// user reads it): SecretKeys says that the file names token or allowed_chat_ids all the same,
+// so that the bot can warn; their values are never kept by this reader.
+type Telegram struct {
+	Enabled    bool
+	SecretKeys bool
+}
+
+// The keys of [telegram] this reader looks at (spec/config/keys.json telegram.enabled, type
+// bool; telegram.token and telegram.allowed_chat_ids by name only).
+const (
+	telegramSection = "telegram"
+	telegramKey     = webKey
+)
+
+// aloneSection: a section of which the key enabled alone is kept.
+func aloneSection(section string) bool {
+	return section == webSection || section == telegramSection
+}
+
+// telegramSecretKey: a key of [telegram] whose value belongs in the bot's root-only file.
+func telegramSecretKey(key string) bool { return key == "token" || key == "allowed_chat_ids" }
+
 // Settings is one read.
 type Settings struct {
 	State State
@@ -108,6 +134,7 @@ type Settings struct {
 	DataCap   DataCap
 	ISP       ISP
 	Web       Web
+	Telegram  Telegram
 	Issues    []Issue
 	// Lost is the first line anywhere in the file that the dialect dropped (too long, not UTF-8,
 	// no delimiter, a broken header, an option before the first header), a header of one of this
@@ -188,6 +215,7 @@ func decode(doc *document, state State, reason string, table keyTable) Settings 
 	s.Lost, s.Sum = doc.lost, doc.sum
 	s.Issues = append(s.Issues, doc.issues...)
 	s.Issues = append(s.Issues, applyWeb(&s, doc)...)
+	s.Issues = append(s.Issues, applyTelegram(&s, doc)...)
 	s.Issues = append(s.Issues, applyDocument(&s, doc, fields, table)...)
 	return s
 }
@@ -203,6 +231,18 @@ func applyWeb(s *Settings, doc *document) []Issue {
 	}
 	f := boolField(webSection+"."+webKey, func(s *Settings) *bool { return &s.Web.Enabled })
 	return setValue(s, f, schema.Key{Section: webSection, Key: webKey}, e)
+}
+
+// applyTelegram sets Telegram from the file only, as applyWeb does for Web.
+func applyTelegram(s *Settings, doc *document) []Issue {
+	s.Telegram.SecretKeys = doc.telegramSecret
+	e := doc.keys[telegramSection][telegramKey]
+	delete(doc.keys, telegramSection)
+	if e == nil {
+		return nil
+	}
+	f := boolField(telegramSection+"."+telegramKey, func(s *Settings) *bool { return &s.Telegram.Enabled })
+	return setValue(s, f, schema.Key{Section: telegramSection, Key: telegramKey}, e)
 }
 
 // applyDocument sets every wanted key the file has, and reports the keys it does not take.

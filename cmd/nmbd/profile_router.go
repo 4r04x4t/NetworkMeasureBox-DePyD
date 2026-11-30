@@ -401,10 +401,16 @@ func statusDeps(asJSON bool, stdout, stderr io.Writer) routerd.StatusDeps {
 	return routerd.StatusDeps{Boot: routerd.NewBootSource(), Folder: routerFolder(), Out: stdout, Stderr: stderr, JSON: asJSON}
 }
 
+// routerBotUID is user nmbbot, the Telegram bot's own user (package RT-BOT-1, brief D3, D4): a
+// separate program, cmd/nmb-bot, of which nmbd links nothing.
+const routerBotUID = 373
+
 // routerPeers is the uid table of the control socket (brief RT-1043b 3.5): the daemon's own
-// user and root; every other uid hosts nothing and is refused.
+// user, root, and the bot's user (RT-BOT-1 D4: it hosts the component bot, which no verb names
+// as a caller, so it is answered on status.get alone); every other uid hosts nothing and is
+// refused.
 func routerPeers() routerd.PeerTable {
-	return routerd.PeerTable{routerUID: routerd.Component, 0: routerd.RootComponent}
+	return routerd.PeerTable{routerUID: routerd.Component, 0: routerd.RootComponent, routerBotUID: routerd.BotComponent}
 }
 
 // routerFolder is the run folder as the init script makes it: the root root-owned 0755, the

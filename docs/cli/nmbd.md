@@ -198,7 +198,9 @@ Started by the init script `/etc/init.d/nmbd` under procd and ujail as user `nmb
   words, no log text; once the folder is open it goes to `crash.txt` (above), before that to stderr.
 - It serves its status record on the control socket (verb `status.get` only; no other verb, no stream).
   The record is confirmed every 5 seconds and its figures are renewed every 15 seconds; it counts as fresh
-  for 15 seconds. Only two users may ask: `nmb` itself and root. The user comes from the kernel
+  for 15 seconds. Only three users may ask: `nmb` itself, root, and `nmbbot` (uid 373, the Telegram bot of
+  package RT-BOT-1, a program of its own: `docs/cli/nmb-bot.md`), which is answered on `status.get` and
+  refused on every other verb. The user comes from the kernel
   (`SO_PEERCRED`); any other is refused and the refusal is logged with its uid. At most 32 connections are
   open, 8 per user; an idle one is closed after 30 seconds. A client that stalls, floods or never reads cannot
   hold up the daemon or its stop.
