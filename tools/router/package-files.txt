@@ -8,6 +8,9 @@
 drwxr-xr-x	./etc/
 drwxr-xr-x	./etc/capabilities/
 -rw-r--r--	./etc/capabilities/nmbd.json
+drwxr-xr-x	./etc/hotplug.d/
+drwxr-xr-x	./etc/hotplug.d/ntp/
+-rw-r--r--	./etc/hotplug.d/ntp/90-nmbd
 drwxr-xr-x	./etc/init.d/
 -rwxr-xr-x	./etc/init.d/nmbd
 drwxr-xr-x	./etc/nmbd/

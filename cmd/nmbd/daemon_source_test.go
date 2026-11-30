@@ -139,7 +139,7 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 	want := map[string]int{
 		routerSource + " Run": 1, routerSource + " Status": 1, routerSource + " RefuseStart": 5, routerSource + " Signals": 1,
 		routerSource + " Deps": 2, routerSource + " StatusDeps": 2, routerSource + " Folder": 2, routerSource + " PeerTable": 2,
-		routerSource + " NewBootSource": 2, routerSource + " ClockSynced": 1, routerSource + " ReadMemory": 1,
+		routerSource + " NewBootSource": 2, routerSource + " ClockSynced": 1, routerSource + " ClockSyncSource": 1, routerSource + " ReadMemory": 1,
 		routerSource + " Component": 1, routerSource + " RootComponent": 1,
 		// RT-BOT-1: the component code of the peer table's third row (uid 373); a constant, no way in.
 		routerSource + " BotComponent": 1,

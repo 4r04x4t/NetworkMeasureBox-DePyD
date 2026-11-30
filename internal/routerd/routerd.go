@@ -92,6 +92,9 @@ type Deps struct {
 	// ClockSynced reports the kernel's clock-sync state (ClockSynced); nil or not known: lines
 	// carry clock "unsynced" (brief 3.7) and the record has no clock_synced.
 	ClockSynced func() (synced, known bool)
+	// ClockSyncSource names the source that says synchronised (ClockSyncSource: kernel, ntpd,
+	// none) for the record's clock_sync_source; nil or "": left out.
+	ClockSyncSource func() string
 	// Profile is the build's profile as a code (details.profile); "": left out.
 	Profile string
 	// Peers is the profile's uid table of the control socket; a uid outside it calls nothing.
@@ -140,6 +143,7 @@ type daemon struct {
 	revision, commitTime    string
 	memory                  func() Memory
 	synced                  func() (synced, known bool)
+	syncSource              func() string
 	// crash is the run before's crash that this start found (crashfile.go); nil: none.
 	crash *crashSeen
 	// probe is the configuration of the measuring and measure the running probe (measure.go).
@@ -237,7 +241,7 @@ func runBody(d Deps) (code int) {
 func (d Deps) daemon(dir *statefile.Dir) *daemon {
 	dm := &daemon{clock: d.Clock, dir: dir, rule: d.Folder.fileRule(), stopSig: d.Stop, signals: d.Signals,
 		stderr: d.Stderr, pid: d.Pid, started: d.Clock.Mono(), peers: d.Peers, sandbox: d.sandbox,
-		seccompDefault: d.seccompDefault, profile: d.Profile, memory: d.Memory, synced: d.ClockSynced, probe: d.Probe,
+		seccompDefault: d.seccompDefault, profile: d.Profile, memory: d.Memory, synced: d.ClockSynced, syncSource: d.ClockSyncSource, probe: d.Probe,
 		speedDeps: d.Speed, webDeps: d.Web}
 	dm.status.broken = make(chan struct{})
 	dm.revision, dm.commitTime = buildFacts(d.Build)
