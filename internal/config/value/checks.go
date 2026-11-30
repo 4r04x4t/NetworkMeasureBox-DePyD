@@ -141,13 +141,17 @@ func upperLetters(s string) (string, string) {
 	return strings.ToUpper(s), ""
 }
 
-// wifiCountry: "00" or two letters, written in upper case; whether the regulatory database has
-// the code is a run-time fact (REQ-CL-0027).
+// wifiCountry: "00" or an assigned ISO 3166-1 alpha-2 code, written in upper case; a code no
+// regulatory database can have is not_allowed (REQ-CL-0027, regdomain.go).
 func wifiCountry(s string) (string, string) {
 	if s == "00" {
 		return s, ""
 	}
-	return upperLetters(s)
+	up, code := upperLetters(s)
+	if code == "" && !knownCountry(up) {
+		return s, CodeNotAllowed
+	}
+	return up, code
 }
 
 func addrRule(ok func(netip.Addr) bool, code string) func(string) (string, string) {

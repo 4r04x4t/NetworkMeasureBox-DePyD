@@ -159,7 +159,7 @@ func TestManySavesFileAlwaysParses(t *testing.T) {
 	}
 	wg.Wait()
 	after := b.open()
-	if issues := after.Snapshot().Issues(); len(issues) != 0 {
+	if issues := fileIssues(after); len(issues) != 0 {
 		t.Fatalf("issues after many saves: %+v\n%s", issues, b.read())
 	}
 	for i, key := range keys {
@@ -234,7 +234,7 @@ func TestNormalisedForPython(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 	after := b.open()
-	if len(after.Snapshot().Issues()) != 0 || get(t, after, "web.host") != "127.0.0.1" || get(t, after, "web.port") != "9000" {
+	if len(fileIssues(after)) != 0 || get(t, after, "web.host") != "127.0.0.1" || get(t, after, "web.port") != "9000" {
 		t.Fatalf("normalised file:\n%s\n%+v", b.read(), after.Snapshot().Issues())
 	}
 }

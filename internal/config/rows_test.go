@@ -13,6 +13,36 @@ import (
 	"nmb/internal/config/schema"
 )
 
+// TestLoadRulesInSnapshot: the published snapshot carries the load-time rule warnings, and a
+// cap decision without its number reads as undecided, while a save still refuses it (KF-0294,
+// O-F04-161).
+func TestLoadRulesInSnapshot(t *testing.T) {
+	b := newBed(t)
+	b.write("[data_cap]\ndecision_wifi = cap\n")
+	s := b.open()
+	if v, _ := s.Snapshot().Get("data_cap.decision_wifi"); v != "" {
+		t.Fatalf("decision_wifi = %q, want undecided", v)
+	}
+	if !hasIssue(s.Snapshot().Issues(), "data_cap.decision_wired", "rule:R-CAP", 0, "warn") {
+		t.Fatalf("issues %+v", s.Snapshot().Issues())
+	}
+	if _, err := update(s, "api", set("data_cap.decision_usb", "cap")); codeOf(err) != "rule:R-CAP" {
+		t.Fatalf("save of a cap without its number: %v", err)
+	}
+}
+
+// fileIssues are the snapshot's issues of the file itself, without the status warnings of
+// cross-key rules (a defaults-only file breaks R-WIFI and others until first start).
+func fileIssues(s *Store) []Issue {
+	var out []Issue
+	for _, is := range s.Snapshot().Issues() {
+		if !strings.HasPrefix(is.Code, "rule:") {
+			out = append(out, is)
+		}
+	}
+	return out
+}
+
 // TestRuntimeValuesNeverWritten: an invalid [web] port or host reads as the default, and a later
 // save of another key leaves their lines as they were: the run-time fallback is never written
 // (KF-0061, REQ-RM-1172, REQ-CL-0434; F-04a 3.10.6).
@@ -43,7 +73,7 @@ func TestResetReadable(t *testing.T) {
 			t.Fatal(err)
 		}
 		s2 := b.open()
-		if state, _ := s2.Snapshot().State(); state != StateOK || len(s2.Snapshot().Issues()) != 0 {
+		if state, _ := s2.Snapshot().State(); state != StateOK || len(fileIssues(s2)) != 0 {
 			t.Fatalf("after Reset: %s %+v", state, s2.Snapshot().Issues())
 		}
 		_ = s2.Close()

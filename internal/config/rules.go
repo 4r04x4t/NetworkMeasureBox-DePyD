@@ -120,3 +120,27 @@ func and(a, b verdict) verdict {
 	}
 	return vTrue
 }
+
+// ruleCap is the rule whose broken pairs read as undecided at load (O-F04-161, KF-0294).
+const ruleCap = "R-CAP"
+
+// loadRules evaluates every cross-key rule on the loaded values (F-04a 3.9.3: at load a broken
+// rule is a status warning, never a refusal) and reads each broken R-CAP pair as undecided: a
+// decision "cap" without its number becomes "" (O-F04-161). Only the published snapshot gets
+// this; a save validates the merged values without it.
+func (l *loaded) loadRules(tab *schema.Table) {
+	for _, r := range tab.Rules() {
+		if broken(r, l.values) != vTrue {
+			continue
+		}
+		l.issues = append(l.issues, Issue{Key: r.Keys[0], Code: r.Code, Severity: "warn"})
+		if r.ID != ruleCap {
+			continue
+		}
+		for i := 0; i+1 < len(r.Keys); i += 2 {
+			if l.values[r.Keys[i]] == "cap" && l.values[r.Keys[i+1]] == "" {
+				l.values[r.Keys[i]] = ""
+			}
+		}
+	}
+}

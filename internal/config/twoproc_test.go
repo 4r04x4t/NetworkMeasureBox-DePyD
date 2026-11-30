@@ -75,7 +75,7 @@ func TestTwoProcessesSave(t *testing.T) {
 	b := newBed(t)
 	b.confDir, b.verDir = conf, ver
 	s := b.open()
-	if issues := s.Snapshot().Issues(); len(issues) != 0 {
+	if issues := fileIssues(s); len(issues) != 0 {
 		t.Fatalf("issues %+v", issues)
 	}
 	for _, key := range procKeys {

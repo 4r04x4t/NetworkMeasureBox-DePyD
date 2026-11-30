@@ -32,6 +32,10 @@ type loadVector struct {
 		Output struct {
 			Values map[string]*string `json:"values"`
 			Issues []vecIssue         `json:"issues"`
+			Rules  []struct {
+				ID       string `json:"id"`
+				Severity string `json:"severity"`
+			} `json:"rules"`
 		} `json:"output"`
 	} `json:"expect"`
 }
@@ -70,16 +74,6 @@ func loadVectors(t *testing.T, op string) []loadVector {
 	return out
 }
 
-// knownLoadGaps are load vectors whose expectations need parts of C-01 this round does not
-// build; each is named in the hand-over, and TestLoadGapsStillOpen fails once one passes, so
-// the list only shrinks:
-//   - cap-load-undecided: the cross-key rule R-CAP evaluated at load (rules package, not built);
-//   - wifi-country-unknown-zz: the regulatory database of the box (a run-time fact, P-10/N-07);
-//   - pf-rules-bad-element: the element schema of json:pf_rules (its owner's grammar, B6).
-func knownLoadGaps() []string {
-	return []string{"config.load.cap-load-undecided", "config.load.wifi-country-unknown-zz", "config.load.pf-rules-bad-element"}
-}
-
 // vectorProblems runs one load vector and lists how the loader differs from it.
 func vectorProblems(tab *schema.Table, v loadVector) []string {
 	origin := OriginNative
@@ -87,6 +81,7 @@ func vectorProblems(tab *schema.Table, v loadVector) []string {
 		origin = OriginPython
 	}
 	l := load(tab, []byte(v.Input.File), origin)
+	l.loadRules(tab)
 	var out []string
 	for k, want := range v.Expect.Output.Values {
 		got, ok := l.values[k]
@@ -102,6 +97,11 @@ func vectorProblems(tab *schema.Table, v loadVector) []string {
 			out = append(out, "missing issue "+wi.Key+" "+wi.Code)
 		}
 	}
+	for _, r := range v.Expect.Output.Rules {
+		if !slices.ContainsFunc(l.issues, func(is Issue) bool { return is.Code == "rule:"+r.ID && is.Severity == r.Severity }) {
+			out = append(out, "missing rule "+r.ID)
+		}
+	}
 	return out
 }
 
@@ -112,30 +112,9 @@ func TestLoadVectors(t *testing.T) {
 		t.Fatal("no load vectors found")
 	}
 	for _, v := range vs {
-		if slices.Contains(knownLoadGaps(), v.ID) {
-			continue // TestLoadGapsStillOpen runs these
-		}
 		if p := vectorProblems(tab, v); len(p) > 0 {
 			t.Errorf("%s: %s", v.ID, strings.Join(p, "; "))
 		}
-	}
-}
-
-// TestLoadGapsStillOpen: each listed gap still differs; a gap that passes must leave the list.
-func TestLoadGapsStillOpen(t *testing.T) {
-	tab := schema.Load()
-	seen := 0
-	for _, v := range loadVectors(t, "load") {
-		if !slices.Contains(knownLoadGaps(), v.ID) {
-			continue
-		}
-		seen++
-		if len(vectorProblems(tab, v)) == 0 {
-			t.Errorf("%s passes now: remove it from knownLoadGaps", v.ID)
-		}
-	}
-	if seen != len(knownLoadGaps()) {
-		t.Errorf("%d of %d gaps found among the vectors", seen, len(knownLoadGaps()))
 	}
 }
 

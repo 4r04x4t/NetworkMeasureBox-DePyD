@@ -41,6 +41,7 @@ func ruleChecks() map[string]func([]string) verdict {
 		},
 		"guest_psk_fits_security": guestPSKFits,
 		"pf_ip_in_lan":            pfIPInLAN,
+		"pf_no_overlap":           pfNoOverlap,
 	}
 }
 

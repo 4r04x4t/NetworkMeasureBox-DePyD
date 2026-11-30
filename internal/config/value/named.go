@@ -62,6 +62,7 @@ func named() map[string]checker {
 		"tailscale_key":     textOf(func(s string) bool { return strings.HasPrefix(s, "tskey-") && printableASCII(s, false) }),
 		"pppoe_service":     textOf(func(s string) bool { return printableASCII(s, true) && !strings.Contains(s, `"`) }),
 		"json:uplink_trust": checkUplinkTrust,
+		"json:pf_rules":     checkPFRules,
 		"phc":               textOf(func(s string) bool { return strings.HasPrefix(s, "$") && printableASCII(s, false) }),
 	}
 }

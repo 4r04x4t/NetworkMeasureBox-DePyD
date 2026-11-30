@@ -112,7 +112,7 @@ func killAtStep(t *testing.T, step string) {
 	b := newBed(t)
 	b.confDir, b.verDir = conf, ver
 	s := b.open()
-	if state, _ := s.Snapshot().State(); len(s.Snapshot().Issues()) != 0 || state != StateOK {
+	if state, _ := s.Snapshot().State(); len(fileIssues(s)) != 0 || state != StateOK {
 		t.Fatalf("after a kill at %s: state %s, issues %+v", step, state, s.Snapshot().Issues())
 	}
 	port, dur := get(t, s, killKey), get(t, s, "iperf.duration")
