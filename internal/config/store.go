@@ -57,6 +57,7 @@ type Options struct {
 	Origin       Origin            // who wrote the file: the user agent rule (F-04a 3.5.8)
 	MaxVersions  int               // versions kept (0: DefaultMaxVersions)
 	Events       func(Event)       // optional: one call per save (names and codes only)
+	Ops          statefile.Ops     // optional: the system calls (nil: the real ones; a test records them)
 }
 
 // DefaultMaxVersions is the number of versions kept (brief 5.6: at most 200 files).
@@ -120,12 +121,20 @@ func Open(opts Options) (*Store, error) {
 	return s, nil
 }
 
+// openFolders opens both folders. Both are persistent whatever the wiring says: a save is done
+// only after the folder's fsync (REQ-RM-1176).
 func (s *Store) openFolders() error {
 	var err error
-	if s.conf, err = statefile.OpenRoot("CONFIG", s.opts.ConfigDir, s.opts.ConfigRule); err != nil {
+	ops := s.opts.Ops
+	if ops == nil {
+		ops = statefile.SystemOps()
+	}
+	confRule, verRule := s.opts.ConfigRule, s.opts.VersionsRule
+	confRule.Persistent, verRule.Persistent = true, true
+	if s.conf, err = statefile.OpenRootWith(ops, "CONFIG", s.opts.ConfigDir, confRule); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-	if s.versions, err = statefile.OpenRoot("STATE/config/backups", s.opts.VersionsDir, s.opts.VersionsRule); err != nil {
+	if s.versions, err = statefile.OpenRootWith(ops, "STATE/config/backups", s.opts.VersionsDir, verRule); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
 	if s.confDir, err = openFolder(s.opts.ConfigDir, s.opts.ConfigRule.UID); err != nil {

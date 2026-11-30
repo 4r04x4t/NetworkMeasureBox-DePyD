@@ -20,9 +20,15 @@ Delivered in the C-01a round (commit after 11fd4b8):
   `ini.Doc.Entries` that masking shares with the reader, and the reader's
   continuation join made linear. C-01a is complete with this round.
 
+- C-01b, durable save: TestSaveDurableOrder (REQ-RM-1176; both folders are
+  synced whatever the wiring's rule says), TestSaveKilledAtEveryStep
+  (REQ-TS-0143; SIGKILL after each of 8 disk steps), TestRecorderOnlyOwnPaths
+  (REQ-TS-0098, REQ-CL-0236), TestPathFromPathsOnly and
+  TestNoEnvironmentNoFlag (REQ-RM-1278, REQ-PP-0045); `Options.Ops`.
+
 Not delivered (follow-up packages needed; tests named in brief 6.3 and 12):
-- C-01b rest: TestSaveDurableOrder (REQ-RM-1176), TestSaveKilledAtEveryStep
-  (REQ-TS-0143), TestRecorderOnlyOwnPaths, TestPathFromPathsOnly; revert,
+
+- C-01b rest: revert,
   timed confirm, pending (TestRevertRestoresVersion REQ-TS-0194,
   TestConfirmPendingStoresNoMono, TestTimedRevertOnlyPendingKeys); imports
   and Reset (TestChannelBinding C01-R10, TestRestoreIdSingleUse,
@@ -30,4 +36,6 @@ Not delivered (follow-up packages needed; tests named in brief 6.3 and 12):
   TestBaseOfOtherRunIsConflict, FuzzImport, FuzzChangeSet); status and IPC
   verbs (TestStatusNoSecretValue, TestIPCImportLimits); TestSecretsNeverLeak;
   the watcher; `bridgemode` with the hourly check (TestBridgeModes,
-  TestBridgeHourlyCheck, REQ-RM-1285); box id (TestBoxUID*, REQ-RE-0169).
+  TestBridgeHourlyCheck, REQ-RM-1285); box id: TestBoxUID* exist in
+  internal/identity from C-01c (REQ-RE-0169); the store's call of it at
+  Open is not wired.
