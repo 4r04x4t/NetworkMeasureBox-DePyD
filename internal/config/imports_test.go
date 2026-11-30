@@ -16,6 +16,53 @@ import (
 	"nmb/internal/config/value"
 )
 
+// TestRestoreIDsBounded: restore ids never pile up: expired ones are dropped and at most
+// MaxRestoreIDs are held, the oldest giving way; the newest still works (B16; security review).
+func TestRestoreIDsBounded(t *testing.T) {
+	b := newBed(t)
+	b.write("[web]\nport = 8080\n")
+	s := b.open()
+	held := func() int {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return len(s.restoreIDs)
+	}
+	var last string
+	for range 20000 {
+		id, err := s.BeginRestore("owner")
+		if err != nil {
+			t.Fatal(err)
+		}
+		last = id
+	}
+	if n := held(); n > MaxRestoreIDs {
+		t.Fatalf("%d ids held", n)
+	}
+	b.clock.Advance(RestoreIDLife)
+	fresh, err := s.BeginRestore("owner")
+	if err != nil || held() != 1 {
+		t.Fatalf("expired ids kept: %d %v", held(), err)
+	}
+	if _, err := s.ImportWhole(t.Context(), []byte("[web]\nport = 8081\n"), fresh); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ImportWhole(t.Context(), []byte("[web]\nport = 8082\n"), last); err == nil {
+		t.Fatal("an expired id worked")
+	}
+	oldest, _ := s.BeginRestore("owner")
+	b.clock.Advance(time.Minute)
+	var newest string
+	for range MaxRestoreIDs {
+		newest, _ = s.BeginRestore("owner")
+	}
+	if _, err := s.ImportWhole(t.Context(), []byte("[web]\nport = 8083\n"), oldest); err == nil {
+		t.Fatal("the oldest id was not the one dropped")
+	}
+	if _, err := s.ImportWhole(t.Context(), []byte("[web]\nport = 8084\n"), newest); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func refusedCodes(res ImportResult) map[string]string {
 	out := map[string]string{}
 	for _, is := range res.Refused {

@@ -36,6 +36,8 @@ const (
 	MaxPartialBytes = 256 << 10
 	// RestoreIDLife is how long a restore id is valid (B16).
 	RestoreIDLife = 10 * time.Minute
+	// MaxRestoreIDs bounds the ids held at once; a new one drops the oldest.
+	MaxRestoreIDs = 8
 
 	sectionUSBImport = "usb_import"
 	defaultGenerated = "generated"
@@ -250,10 +252,30 @@ func (s *Store) BeginRestore(actor string) (string, error) {
 	if s.restoreIDs == nil {
 		s.restoreIDs = map[string]nmbclock.Mono{}
 	}
-	s.restoreIDs[id] = s.opts.Clock.Mono().Add(RestoreIDLife)
+	now := s.opts.Clock.Mono()
+	for old, until := range s.restoreIDs {
+		if !now.Before(until) {
+			delete(s.restoreIDs, old) // expired ids are dropped, so the map stays small
+		}
+	}
+	for len(s.restoreIDs) >= MaxRestoreIDs {
+		s.dropOldestRestoreID()
+	}
+	s.restoreIDs[id] = now.Add(RestoreIDLife)
 	s.mu.Unlock()
 	s.emit("config_restore_begun", ChannelRestore, []string{actor})
 	return id, nil
+}
+
+// dropOldestRestoreID removes the id that expires first. The caller holds s.mu.
+func (s *Store) dropOldestRestoreID() {
+	first := ""
+	for id, until := range s.restoreIDs {
+		if first == "" || until.Before(s.restoreIDs[first]) {
+			first = id
+		}
+	}
+	delete(s.restoreIDs, first)
 }
 
 // ImportWhole replaces the file with text, a restore of the box's own verified backup (F-04a

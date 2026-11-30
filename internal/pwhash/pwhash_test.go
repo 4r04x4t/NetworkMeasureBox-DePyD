@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -102,7 +104,11 @@ func TestPwhashBounds(t *testing.T) {
 // TestPwhashConstantTimeCompare: the key is compared with crypto/subtle only, never with
 // bytes.Equal, == or a loop that stops early (O-F04-184).
 func TestPwhashConstantTimeCompare(t *testing.T) {
-	src, err := os.ReadFile("pwhash.go")
+	_, here, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("no caller information")
+	}
+	src, err := os.ReadFile(filepath.Join(filepath.Dir(here), "pwhash.go")) // #nosec G304 -- this package's source
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,4 +152,14 @@ func FuzzPHC(f *testing.F) {
 			t.Fatalf("accepted %q not in canonical bounded form", s)
 		}
 	})
+}
+
+// BenchmarkVerify600k measures one Verify at the default 600,000 iterations (brief 5.6: recorded
+// per target for S-01).
+func BenchmarkVerify600k(b *testing.B) {
+	for range b.N {
+		if ok, err := Verify("correct horse", pythonPHC); !ok || err != nil {
+			b.Fatal(ok, err)
+		}
+	}
 }

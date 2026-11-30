@@ -6,6 +6,15 @@
 // with salt and key in standard base64 without padding. Hash uses 600,000 iterations, a 16-byte
 // salt and a 32-byte key; Verify refuses parameters out of bounds before any work, so its cost is
 // bounded on any input, and compares in constant time. C-01's migration and S-01 use it.
+//
+// Verify-time budget. Brief C-01 3.10 fixes the accepted range at 100,000 to 10,000,000
+// iterations, so a hash S-01 makes with more rounds on a fast target still verifies. The cost
+// grows linearly: BenchmarkVerify600k gives the per-target figure (on a 4-core x86-64 PC under load about
+// 0.8 s; on the Pi 4 well under 2 s per brief 5.6; on a MIPS 24Kc router roughly 20-40 times
+// the Pi's). At the upper bound a single verify can take minutes on MIPS. So a caller must (a)
+// verify only hashes the box itself stored, never a PHC string from a request, (b) run Verify
+// off any request deadline and rate-limit login attempts (S-01), and (c) on slow targets make
+// hashes with Iterations or fewer. The bound is the brief's; lowering it is a brief change.
 package pwhash
 
 import (
