@@ -2,6 +2,7 @@ package config
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -43,12 +44,11 @@ func procSaver(role string) func(testing.TB) {
 		k, _ := s.opts.Table.Lookup(key)
 		for i := range procRounds {
 			v := strconv.Itoa(int(k.Min.Value) + i%10)
-			if _, err := s.Writer("api").Update(context.Background(), []Change{{Key: key, Op: OpSet, Value: v}}); err != nil {
+			if err := saveRetryBusy(s, key, v); err != nil {
 				tb.Fatalf("round %d: %v", i, err)
 			}
 		}
-		if _, err := s.Writer("api").Update(context.Background(), []Change{{Key: key, Op: OpSet,
-			Value: strconv.Itoa(int(k.Min.Value) + 11)}}); err != nil {
+		if err := saveRetryBusy(s, key, strconv.Itoa(int(k.Min.Value)+11)); err != nil {
 			tb.Fatal(err)
 		}
 	}
@@ -84,4 +84,22 @@ func TestTwoProcessesSave(t *testing.T) {
 			t.Errorf("%s = %s, want %s: a save of the other process was lost", key, get(t, s, key), want)
 		}
 	}
+}
+
+// busyRetries bounds how often a child repeats a save whose lock wait ran out: on a loaded PC
+// the other process may hold the lock longer than LockWait, which is the honest refusal
+// save_failed (reason busy), not a lost value.
+const busyRetries = 20
+
+// saveRetryBusy saves key = v, repeating a save refused only because the lock stayed busy.
+func saveRetryBusy(s *Store, key, v string) error {
+	var err error
+	for range busyRetries {
+		_, err = s.Writer("api").Update(context.Background(), []Change{{Key: key, Op: OpSet, Value: v}})
+		var ve *ValidationError
+		if !errors.As(err, &ve) || len(ve.Issues) == 0 || ve.Issues[0].Details["reason"] != "busy" {
+			return err
+		}
+	}
+	return err
 }

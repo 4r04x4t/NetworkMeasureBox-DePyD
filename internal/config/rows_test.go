@@ -32,11 +32,12 @@ func TestLoadRulesInSnapshot(t *testing.T) {
 }
 
 // fileIssues are the snapshot's issues of the file itself, without the status warnings of
-// cross-key rules (a defaults-only file breaks R-WIFI and others until first start).
+// cross-key rules and generated_missing (a defaults-only file breaks R-WIFI and lacks the
+// generated keys until first start).
 func fileIssues(s *Store) []Issue {
 	var out []Issue
 	for _, is := range s.Snapshot().Issues() {
-		if !strings.HasPrefix(is.Code, "rule:") {
+		if !strings.HasPrefix(is.Code, "rule:") && is.Code != codeGeneratedMissing {
 			out = append(out, is)
 		}
 	}

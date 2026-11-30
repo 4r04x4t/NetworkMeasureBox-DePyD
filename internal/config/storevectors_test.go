@@ -248,14 +248,16 @@ func dirNames(t *testing.T, dir string) []string {
 func TestStoreVectorsOpen(t *testing.T) {
 	for _, v := range storeVectors(t, "open") {
 		var in struct {
-			File string `json:"file"`
-			Form string `json:"form"`
+			File  string `json:"file"`
+			Form  string `json:"form"`
+			Reset bool   `json:"reset"`
 		}
 		var out struct {
-			State     string            `json:"state"`
-			Reason    string            `json:"reason"`
-			Values    map[string]string `json:"values"`
-			SaveError string            `json:"save_error"`
+			State      string            `json:"state"`
+			Reason     string            `json:"reason"`
+			Values     map[string]string `json:"values"`
+			SaveError  string            `json:"save_error"`
+			AfterReset string            `json:"after_reset"`
 		}
 		decodeTo(t, v.Input, &in)
 		decodeTo(t, v.Expect.Output, &out)
@@ -273,6 +275,14 @@ func TestStoreVectorsOpen(t *testing.T) {
 		}
 		if _, err := update(s, "api", set("iperf.duration", "20")); codeOf(err) != out.SaveError {
 			t.Errorf("%s: save %v, want %s", v.ID, err, out.SaveError)
+		}
+		if in.Reset {
+			if _, err := s.Reset(t.Context(), nil); err != nil {
+				t.Errorf("%s: Reset: %v", v.ID, err)
+			}
+			if st, _ := s.Snapshot().State(); string(st) != out.AfterReset {
+				t.Errorf("%s: after Reset %s, want %s", v.ID, st, out.AfterReset)
+			}
 		}
 	}
 }
@@ -298,6 +308,7 @@ func plantForm(t *testing.T, b *bed, text, form string) {
 		if err := syscall.Mkfifo(b.file(), 0o600); err != nil {
 			t.Fatal(err)
 		}
+	case "missing":
 	case "oversize":
 		b.write(text + "#" + strings.Repeat("x", MaxFileBytes) + "\n")
 	default:

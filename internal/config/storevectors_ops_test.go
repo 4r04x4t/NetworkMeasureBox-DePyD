@@ -1,7 +1,10 @@
 package config
 
 import (
+	"runtime"
+
 	"context"
+	"nmb/internal/testbed/tier"
 	"os"
 	"slices"
 	"strconv"
@@ -179,4 +182,57 @@ func versionSteps(t *testing.T, b *bed, s *Store, steps []versionStep) []string 
 		}
 	}
 	return names
+}
+
+// TestStoreVectorsSync runs op sync: a save, then boot-copy-sync answers that the copy was edited.
+func TestStoreVectorsSync(t *testing.T) {
+	for _, v := range storeVectors(t, "sync") {
+		var in struct {
+			File    string      `json:"file"`
+			Changes []vecChange `json:"changes"`
+			Sync    string      `json:"sync"`
+		}
+		var out struct {
+			BootCopy string `json:"boot_copy"`
+		}
+		decodeTo(t, v.Input, &in)
+		decodeTo(t, v.Expect.Output, &out)
+		b := newPendBed(t)
+		b.write(in.File)
+		opts := b.options()
+		answered := make(chan struct{}, 1)
+		opts.BootCopySync = func(context.Context) error {
+			answered <- struct{}{}
+			if in.Sync == "edited" {
+				return ErrBootCopyEdited
+			}
+			return nil
+		}
+		s, err := Open(opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Writer("api").Update(t.Context(), toChanges(in.Changes)); err != nil {
+			t.Fatal(err)
+		}
+		b.clock.Advance(BootCopyDebounce)
+		waitSignal(t, answered, "boot-copy-sync")
+		waitStatus(t, s, out.BootCopy)
+		_ = s.Close()
+	}
+}
+
+// waitStatus waits until the status boot_copy is want (the sync answer arrives on the fake
+// clock's goroutine).
+func waitStatus(t *testing.T, s *Store, want string) {
+	t.Helper()
+	hung := tier.RealDeadline(t, waitLimit)
+	for s.Status().BootCopy != want {
+		select {
+		case <-hung.Done():
+			t.Fatalf("boot_copy %s, want %s", s.Status().BootCopy, want)
+		default:
+			runtime.Gosched()
+		}
+	}
 }

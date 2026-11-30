@@ -190,9 +190,11 @@ func (s *Store) mayImport(k schema.Key, channel string, cur Values) bool {
 	return channel != ChannelFirstStart || (k.DefaultRule == defaultGenerated && cur[k.Name] == "")
 }
 
-// refuseByRules is one round of O-F04-168: a refusing rule that the merged result breaks, and
-// the current file alone does not, refuses every key of it that the import changes. It reports
-// whether it refused anything.
+// refuseByRules is one round of O-F04-168: a refusing rule that the merged result breaks refuses
+// every key of it that the import changes, also when the current file already broke it (the
+// rules/import-multi-key and guest-psk vectors pin this; a rule the file breaks while the import
+// changes none of its keys refuses nothing, because no changed key is in it). It reports whether
+// it refused anything.
 func (s *Store) refuseByRules(cur reading, edits map[string]ini.Edit, out *ImportResult) bool {
 	if len(edits) == 0 {
 		return false

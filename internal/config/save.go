@@ -30,21 +30,22 @@ const KeepMark = "__KEEP_CURRENT__"
 
 // Save limits (F-04a 3.10.4; C01-R05).
 const (
-	LockWait           = 10 * time.Second
-	lockRetry          = 50 * time.Millisecond
-	reasonSave         = "save"
-	codeSecret         = "secret_empty_use_clear"
-	codeWriter         = "writer_not_allowed"
-	codeUnknown        = "unknown_key"
-	codeSaveFail       = "save_failed"
-	codeTooLarge       = "file_too_large"
-	codeNoFile         = "file_unreadable"
-	codeInvalid        = "invalid"
-	codeConfirmPending = "confirm_pending"
-	codeKeepMark       = "keep_mark"
-	channelRevert      = "revert"
-	reasonRevert       = "revert"
-	modeKey            = "user_agent_mode" // of [speedtest] (migrate.KeyUserAgentMode)
+	LockWait             = 10 * time.Second
+	lockRetry            = 50 * time.Millisecond
+	reasonSave           = "save"
+	codeSecret           = "secret_empty_use_clear"
+	codeWriter           = "writer_not_allowed"
+	codeUnknown          = "unknown_key"
+	codeSaveFail         = "save_failed"
+	codeTooLarge         = "file_too_large"
+	codeNoFile           = "file_unreadable"
+	codeInvalid          = "invalid"
+	codeConfirmPending   = "confirm_pending"
+	codeKeepMark         = "keep_mark"
+	codeGeneratedMissing = "generated_missing"
+	channelRevert        = "revert"
+	reasonRevert         = "revert"
+	modeKey              = "user_agent_mode" // of [speedtest] (migrate.KeyUserAgentMode)
 )
 
 // Change is one key change of a change set.
@@ -231,6 +232,7 @@ var eventSeverity = map[string]string{
 	"config_trust_fold_refused": "warn",
 	"config_trust_fold_full":    "warn",
 	"config_boot_copy_failed":   "warn",
+	"config_boot_copy_edited":   "warn",
 }
 
 // refusal is a save refused after validation.
@@ -303,7 +305,8 @@ func (s *Store) writeOver(ctx context.Context, channel, reason string, p plan, o
 	}
 	lock, err := s.takeLock(ctx)
 	if err != nil {
-		return Result{}, s.refusal(codeSaveFail, "")
+		return Result{}, &ValidationError{Issues: []Issue{{Code: codeSaveFail, Severity: severity(s.opts.Table, codeSaveFail),
+			Details: map[string]any{"reason": "busy"}}}} // the lock stayed taken for LockWait
 	}
 	defer lock.release()
 	cur := s.read()

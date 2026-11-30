@@ -139,6 +139,7 @@ type Store struct {
 	subMu       sync.Mutex
 	groups      func() ([]int, error) // the store's groups (ownGroups; a test sets it)
 	iniIgnored  bool                  // status boot_copy_ini_ignored (guarded by mu)
+	copyEdited  bool                  // boot-copy-sync found the copy edited (guarded by mu)
 	syncPending bool                  // a boot-copy-sync request is scheduled (guarded by mu)
 	syncedSum   [32]byte              // SHA-256 of the masked text last synced
 	rootID      string                // the identity bridge-config-read gave last (guarded by mu)

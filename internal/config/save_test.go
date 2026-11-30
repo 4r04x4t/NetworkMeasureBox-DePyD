@@ -111,7 +111,7 @@ func TestLockWaitBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.clock.Advance(LockWait)
-	if err := <-done; codeOf(err) != codeSaveFail {
+	if err := <-done; codeOf(err) != codeSaveFail || reasonOf(err) != "busy" {
 		t.Fatalf("after the wait: %v", err)
 	}
 	if b.read() != "[web]\nport = 8080\n" {
@@ -250,7 +250,9 @@ func TestDefaultsPassTheirCheck(t *testing.T) {
 		}
 		l := load(tab, []byte("["+k.Section+"]\n"+k.Key+" = "+d+"\n"), OriginNative)
 		for _, is := range l.issues {
-			t.Errorf("%s default %q: %s", k.Name, d, is.Code)
+			if is.Key == k.Name { // other generated keys are missing from this one-key file
+				t.Errorf("%s default %q: %s", k.Name, d, is.Code)
+			}
 		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"nmb/internal/config/schema"
+	"nmb/internal/config/value"
 )
 
 // TestLoadNonUTF8Line: a line that is not UTF-8 is dropped with the code encoding; the other lines
@@ -83,5 +84,43 @@ func writeLoad(w io.Writer, id string, l *loaded) {
 	}
 	for _, is := range l.issues {
 		_, _ = fmt.Fprintf(w, "issue %q %s %d %s\n", is.Key, is.Code, is.Line, is.Severity)
+	}
+}
+
+// TestBadValuesEveryKey: for every active key of keys.json and every bad value of F-04a 6.2
+// (empty, text, -1, a huge number, %x, nan, 1_000, a control character, the mark): the file
+// loads, and a value the key's check refuses leaves the key at its default with an issue for
+// that key on its line (load/bad-values-every-key, generated).
+func TestBadValuesEveryKey(t *testing.T) {
+	tab := schema.Load()
+	bad := []string{"", "text", "-1", "99999999999999999999999", "%x", "nan", "1_000", "a\x07b", KeepMark}
+	dflt := defaults(tab, false)
+	n := 0
+	for _, k := range tab.Keys() {
+		if k.Status != schema.StatusActive {
+			continue
+		}
+		for _, v := range bad {
+			if r := value.Check(k, v); r.OK && v != KeepMark {
+				continue // a value this key takes (a list may drop unknown items with a warning)
+			}
+			n++
+			checkBadValue(t, tab, k, v, dflt[k.Name])
+		}
+	}
+	if n < 1000 {
+		t.Fatalf("only %d refused cases", n)
+	}
+}
+
+// checkBadValue: a refused value leaves the key at its default with an issue on its line.
+func checkBadValue(t *testing.T, tab *schema.Table, k schema.Key, v, dflt string) {
+	t.Helper()
+	l := load(tab, []byte("["+k.Section+"]\n"+k.Key+" = "+v+"\n"), OriginNative)
+	if l.values[k.Name] != dflt {
+		t.Errorf("%s = %q: value %q, want the default %q", k.Name, v, l.values[k.Name], dflt)
+	}
+	if !slices.ContainsFunc(l.issues, func(is Issue) bool { return is.Key == k.Name && is.Line == 2 }) {
+		t.Errorf("%s = %q: no issue on line 2 (%+v)", k.Name, v, l.issues)
 	}
 }

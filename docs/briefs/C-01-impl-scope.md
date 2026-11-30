@@ -78,11 +78,35 @@ Delivered in the C-01a round (commit after 11fd4b8):
   and qemu-arm-static (arm64, armv7), so the load/ and save/ results are
   byte-identical.
 
-Open: nothing in C-01's scope, except what is declared here.
+- Fix round 2: the F-04a 6.2 / brief 6.1 names the verifiers found missing
+  (load/: empty-section-name, indented-header, unreadable-reset,
+  bad-values-every-key with TestBadValuesEveryKey over every key, percent,
+  web-port-invalid, python-example, colon-delimiter, crlf, default-section,
+  duplicate-key, empty-key, indented-comment, inline-hash, long-line,
+  missing, multiline-value, no-delimiter, section-case, section-spaces,
+  unknown-key-kept; types/cron-invalid; bootcopy/: edited-while-running,
+  owner-takeover, masks-every-secret, round-trip, restore-no-marks,
+  empty-secret, empty-personal, refused-key). The vectors found and the
+  round fixed: cron steps of 0 and out-of-range fields were accepted; the
+  mark in user_agent was taken as a custom agent; an empty generated key
+  gave `type` instead of `generated_missing`; boot-copy-sync's "edited"
+  answer was not shown.
+
+Open: nothing in C-01's scope, except what is declared here. Proof:
+`TestBriefVectorsExist` (internal/config/briefvectors_test.go) extracts
+every `group/name` that docs/briefs/C-01*.md and F-04a.md section 6.2 cite
+(single names, the `group/` (`a`, `b`) form and the 6.2 list form) and
+fails when one has no vector file, folder or id and is not declared below.
+
+Deviation noted: the import rule algorithm refuses the changed keys of a
+broken rule even when the current file already broke it; the brief's
+O-F04-168 text says such a rule "refuses nothing". The C-01c vectors
+`rules/import-multi-key` and `rules/guest-psk/import` pin the stricter
+reading, which the store follows; the brief text should be aligned (B24).
 
 Declared, not a vector:
 
-- `load/reader-codes` for a line that is not UTF-8: F-07's vector format is
+- `load/invalid-utf8`, and `load/reader-codes` for a line that is not UTF-8: F-07's vector format is
   JSON text and has no byte form, so the case is the Go test
   TestLoadNonUTF8Line (internal/config/arch_test.go). It becomes a vector
   when F-07 adds a byte form.

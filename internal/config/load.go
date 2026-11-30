@@ -82,6 +82,9 @@ func load(tab *schema.Table, text []byte, origin Origin) *loaded {
 		}
 		text, ok := report.Effective(raw, k.Name)
 		if !ok {
+			if k.DefaultRule == defaultGenerated {
+				l.add(tab, k.Name, codeGeneratedMissing, 0, nil) // its feature stays off (3.5.27)
+			}
 			continue
 		}
 		line := lines[k.Name]
@@ -122,6 +125,10 @@ func (l *loaded) typed(tab *schema.Table, k schema.Key, text string, line int) {
 		return
 	}
 	r := value.Check(k, text)
+	if k.DefaultRule == defaultGenerated && text == "" {
+		l.add(tab, k.Name, codeGeneratedMissing, line, nil) // a generated key left empty (3.5.27)
+		return
+	}
 	if !r.OK && k.Type == "cron" {
 		if c := migrate.DefaultScheduleWords().ConvertSchedule(text); c.Converted {
 			l.values[k.Name] = c.New // read as the cron text Python ran; the migration save writes it
@@ -139,6 +146,10 @@ func (l *loaded) typed(tab *schema.Table, k schema.Key, text string, line int) {
 
 // userAgent applies F-04a 3.5.8: the custom agent counts only as the rule says.
 func (l *loaded) userAgent(tab *schema.Table, raw migrate.Values, line int, origin Origin) {
+	if v, ok := raw.Get(migrate.KeyUserAgent); ok && strings.TrimSpace(v) == KeepMark {
+		l.add(tab, migrate.KeyUserAgent, codeKeepMark, line, nil) // the mark is never a value (3.6)
+		delete(raw, migrate.KeyUserAgent)
+	}
 	r := migrate.ResolveUserAgent(raw, origin, value.ValidUserAgent)
 	l.userAgentIgnored = r.ModeIgnored
 	for _, code := range r.Issues {

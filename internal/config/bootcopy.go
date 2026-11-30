@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"strings"
 	"syscall"
 	"time"
@@ -17,6 +18,10 @@ import (
 
 // BootCopyDebounce is the least time between two sync requests (3.7 point 4).
 const BootCopyDebounce = 30 * time.Second
+
+// ErrBootCopyEdited is boot-copy-sync's answer when the copy was edited while the box runs: it
+// is not overwritten (F-04a 3.7 point 4).
+var ErrBootCopyEdited = errors.New("config: the boot copy was edited while the box runs")
 
 // BootCopyAnswer is the root component's boot-copy-import: whether the copy was edited, its
 // text, and the text the box last wrote there (B17).
@@ -53,6 +58,11 @@ func (s *Store) runSync() {
 		return
 	}
 	if err := s.opts.BootCopySync(context.Background()); err != nil {
+		if errors.Is(err, ErrBootCopyEdited) {
+			s.copyEdited = true // kept and reported; taken over at the next start or on request
+			s.emit("config_boot_copy_edited", ChannelBootCopy, nil)
+			return
+		}
 		s.emit("config_boot_copy_failed", ChannelBootCopy, nil)
 		return
 	}
@@ -156,6 +166,8 @@ func (s *Store) bootCopyState() string {
 	switch {
 	case s.opts.BootCopySync == nil:
 		return "none"
+	case s.copyEdited:
+		return "edited"
 	case s.syncPending:
 		return "pending"
 	}

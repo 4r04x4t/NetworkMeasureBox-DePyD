@@ -290,12 +290,44 @@ func validCron(s string) bool {
 	if len(fields) != 5 {
 		return false
 	}
-	for _, f := range fields {
-		if strings.Trim(f, "0123456789*,-/") != "" {
-			return false
+	bounds := [5][2]int{{0, 59}, {0, 23}, {1, 31}, {1, 12}, {0, 7}}
+	for i, f := range fields {
+		for _, item := range strings.Split(f, ",") {
+			if !cronItem(item, bounds[i][0], bounds[i][1]) {
+				return false
+			}
 		}
 	}
 	return true
+}
+
+// cronItem is "*", "a" or "a-b" within [lo, hi], optionally "/n" with n >= 1.
+func cronItem(item string, lo, hi int) bool {
+	base, step, hasStep := strings.Cut(item, "/")
+	if hasStep {
+		n, err := strconv.Atoi(step)
+		if err != nil || n < 1 || n > hi || strings.Trim(step, "0123456789") != "" {
+			return false
+		}
+	}
+	if base == "*" {
+		return true
+	}
+	a, b, isRange := strings.Cut(base, "-")
+	x, okA := cronNum(a, lo, hi)
+	if !isRange {
+		return okA
+	}
+	y, okB := cronNum(b, lo, hi)
+	return okA && okB && x <= y
+}
+
+func cronNum(s string, lo, hi int) (int, bool) {
+	if s == "" || strings.Trim(s, "0123456789") != "" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(s)
+	return n, err == nil && n >= lo && n <= hi
 }
 
 // checkUserAgent: the RFC 9110 grammar (ValidUserAgent).

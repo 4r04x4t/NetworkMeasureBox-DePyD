@@ -40,6 +40,11 @@ func TestReaderCases(t *testing.T) {
 		{"no delimiter", "[web]\njunk\nport = 1\n", "web.port", "1", CodeIgnoredLine},
 		{"multiline", "[web]\nport = 1\n  2\n", "web.port", "1\n2", ""},
 		{"comment", "[web]\n# port = 9\n; port = 8\nport = 1\n", "web.port", "1", ""},
+		// O-F04-009, F-04a 3.2 rule 4: an indented header after an option continues the value
+		{"indented header value", "[web]\nport = 1\n  [b]\nhost = h\n", "web.port", "1\n[b]", ""},
+		{"indented header no section", "[web]\nport = 1\n  [b]\nhost = h\n", "web.host", "h", ""},
+		{"indented header at top", "[web]\n  [b]\nhost = h\n", "b.host", "h", ""},
+		{"indented comment", "[web]\nport = 1\n  # c\n", "web.port", "1", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

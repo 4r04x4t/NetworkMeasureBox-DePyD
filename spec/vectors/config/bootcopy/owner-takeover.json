@@ -1,0 +1,56 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: bootcopy/owner-takeover",
+  "format": 1,
+  "op": "takeover",
+  "vectors": [
+    {
+      "desc": "the owner's request takes an edited copy over at once, as a partial update (3.8.2)",
+      "expect": {
+        "output": {
+          "changed": ["iperf.duration"],
+          "values": {
+            "iperf.duration": "30"
+          }
+        }
+      },
+      "id": "config.bootcopy.owner-takeover",
+      "input": {
+        "api": [],
+        "copy": "[iperf]\nduration = 30\n",
+        "file": "[iperf]\nduration = 17\n",
+        "last_written": "[iperf]\nduration = 17\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "an unedited copy gives nothing",
+      "expect": {
+        "output": {
+          "changed": [],
+          "values": {
+            "iperf.duration": "17"
+          }
+        }
+      },
+      "id": "config.bootcopy.owner-takeover-2",
+      "input": {
+        "api": [],
+        "copy": "[iperf]\nduration = 30\n",
+        "edited": false,
+        "file": "[iperf]\nduration = 17\n",
+        "last_written": ""
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

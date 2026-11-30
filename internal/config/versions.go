@@ -2,6 +2,7 @@ package config
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -17,7 +18,9 @@ import (
 
 const (
 	versionPrefix = FileName + "."
-	versionTime   = "20060102T150405Z"
+	// maxSeq is the largest seq the store writes or reads (six digits, F-04a 3.10.5).
+	maxSeq      = 999999
+	versionTime = "20060102T150405Z"
 )
 
 // version is one kept file.
@@ -40,8 +43,8 @@ func (s *Store) listVersions() ([]version, error) {
 		}
 		seqText, _, _ := strings.Cut(rest, ".")
 		seq, err := strconv.ParseUint(seqText, 10, 64)
-		if err != nil {
-			continue
+		if err != nil || seq > maxSeq {
+			continue // not one of the store's names (a planted huge seq would wrap the next one)
 		}
 		out = append(out, version{name: n, seq: seq})
 	}
@@ -76,8 +79,19 @@ func (s *Store) keepVersion(text []byte, reason string) (string, error) {
 	if len(vs) > 0 {
 		next = vs[len(vs)-1].seq + 1
 	}
-	name := versionPrefix + fmt.Sprintf("%06d", next) + "." +
-		s.opts.Clock.Wall().UTC().Format(versionTime) + "." + reason
+	taken, err := s.verDir.names()
+	if err != nil {
+		return "", err
+	}
+	stamp := "." + s.opts.Clock.Wall().UTC().Format(versionTime) + "." + reason
+	name := versionPrefix + fmt.Sprintf("%06d", next) + stamp
+	for slices.Contains(taken, name) { // never overwrite a kept version
+		next++
+		name = versionPrefix + fmt.Sprintf("%06d", next) + stamp
+	}
+	if next > maxSeq {
+		return "", errSeqFull
+	}
 	if err := s.versions.WriteAtomic(name, text, s.versionRule()); err != nil {
 		return "", err
 	}
@@ -86,3 +100,6 @@ func (s *Store) keepVersion(text []byte, reason string) (string, error) {
 	}
 	return name, nil
 }
+
+// errSeqFull: the six-digit seq is used up; the save is refused rather than wrapping.
+var errSeqFull = errors.New("config: version sequence used up")

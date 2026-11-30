@@ -30,9 +30,10 @@ type loadVector struct {
 	} `json:"input"`
 	Expect struct {
 		Output struct {
-			Values map[string]*string `json:"values"`
-			Issues []vecIssue         `json:"issues"`
-			Rules  []struct {
+			Values   map[string]*string `json:"values"`
+			Issues   []vecIssue         `json:"issues"`
+			NoErrors bool               `json:"no_errors"`
+			Rules    []struct {
 				ID       string `json:"id"`
 				Severity string `json:"severity"`
 			} `json:"rules"`
@@ -97,6 +98,9 @@ func vectorProblems(tab *schema.Table, v loadVector) []string {
 			out = append(out, "missing issue "+wi.Key+" "+wi.Code)
 		}
 	}
+	if v.Expect.Output.NoErrors {
+		out = append(out, errorIssues(l.issues)...)
+	}
 	for _, r := range v.Expect.Output.Rules {
 		if !slices.ContainsFunc(l.issues, func(is Issue) bool { return is.Code == "rule:"+r.ID && is.Severity == r.Severity }) {
 			out = append(out, "missing rule "+r.ID)
@@ -147,4 +151,15 @@ func FuzzLoad(f *testing.F) {
 			}
 		}
 	})
+}
+
+// errorIssues lists the issues of severity error.
+func errorIssues(issues []Issue) []string {
+	var out []string
+	for _, is := range issues {
+		if is.Severity == "error" {
+			out = append(out, "error issue "+is.Key+" "+is.Code)
+		}
+	}
+	return out
 }

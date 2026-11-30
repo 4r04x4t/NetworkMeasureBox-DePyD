@@ -215,7 +215,7 @@ func runPendingVector(t *testing.T, id string, b *pendBed, pending json.RawMessa
 // type, save, takeover, import, revert, migrate, bridge, watch, identity, pyread), in
 // internal/config/mask (mask, edited, pymask) or in internal/config/schema (schema).
 func TestEveryVectorOpHasRunner(t *testing.T) {
-	runners := []string{"load", "open", "type", "save", "takeover", "import", "revert", "migrate", "bridge", "watch", "status", "restore", "switches", "versions", "arch",
+	runners := []string{"load", "open", "type", "save", "takeover", "import", "revert", "migrate", "bridge", "watch", "status", "restore", "switches", "versions", "arch", "sync",
 		"identity", "pyread", "mask", "edited", "pymask", "schema"}
 	fsys := os.DirFS("../../spec/vectors/config")
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
@@ -413,7 +413,10 @@ func TestStoreVectorsTakeover(t *testing.T) {
 		}
 		var out struct {
 			fileOut
-			IniIgnored bool `json:"boot_copy_ini_ignored"`
+			IniIgnored bool         `json:"boot_copy_ini_ignored"`
+			Changed    []string     `json:"changed"`
+			Kept       []string     `json:"kept"`
+			Refused    []vecWarning `json:"refused"`
 		}
 		decodeTo(t, v.Input, &in)
 		decodeTo(t, v.Expect.Output, &out)
@@ -431,13 +434,29 @@ func TestStoreVectorsTakeover(t *testing.T) {
 		if _, err := s.Writer("api").Update(t.Context(), toChanges(in.API)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.TakeOverBootCopy(t.Context()); err != nil {
+		res, err := s.TakeOverBootCopy(t.Context())
+		if err != nil {
 			t.Fatal(err)
 		}
+		checkImportResult(t, v.ID, res, out.Changed, out.Kept, out.Refused)
 		if s.Status().BootCopyIniIgnored != out.IniIgnored {
 			t.Errorf("%s: boot_copy_ini_ignored %v", v.ID, s.Status().BootCopyIniIgnored)
 		}
 		out.check(t, v.ID, b, s)
 		_ = s.Close()
+	}
+}
+
+// checkImportResult compares the changed, kept and refused keys a vector names.
+func checkImportResult(t *testing.T, id string, res ImportResult, changed, kept []string, refused []vecWarning) {
+	t.Helper()
+	if changed != nil && !slices.Equal(nonNil(res.Changed), changed) {
+		t.Errorf("%s: changed %v, want %v", id, res.Changed, changed)
+	}
+	if kept != nil && !slices.Equal(res.Kept, kept) {
+		t.Errorf("%s: kept %v, want %v", id, res.Kept, kept)
+	}
+	if refused != nil && !sameIssues(res.Refused, refused) {
+		t.Errorf("%s: refused %+v, want %+v", id, res.Refused, refused)
 	}
 }
