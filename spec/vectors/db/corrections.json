@@ -1,0 +1,1363 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "db",
+  "desc": "Speedtest rows for the correction passes A, B and C (brief C-02 2.10, T-MIG-8). input.row maps each column to its cell: null, a JSON integer, a string, or a float written as {\"f\": <float.hex()>}. expect.output holds Python's output at ad3758c per pass (a, b, c), each change written as [field, str(old), str(new), reason]. Rows 13-24 pin conditions a mutant would drop.",
+  "format": 1,
+  "op": "corrections",
+  "vectors": [
+    {
+      "desc": "row 1: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [
+            ["loss_pct", "0", null, "cloudflare does not measure packet loss; 0 % was a placeholder"],
+            [
+              "server_location",
+              "Vienna, Austria",
+              "Cloudflare VIE",
+              "Cloudflare's city/country headers describe the client, not the server"
+            ],
+            ["result_url", "https://speed.cloudflare.com/", null, "a home page, not a result page"],
+            ["client_ip", "192.168.1.10", null, "not a public address (LAN, CGNAT or invalid)"],
+            ["bound_ip", null, "192.168.1.10", "the local address kept as the bound address"],
+            ["client_ipv6", "fe80::1", null, "not a public address (link-local, ULA or invalid)"]
+          ],
+          "b": [
+            ["jitter_us", "0", null, "Cloudflare stored 0 ms jitter when it had fewer than two latency samples"],
+            [
+              "down_loaded_lat_ms",
+              "12.345",
+              null,
+              "the idle latency was stored as the latency under load (no sample under load)"
+            ],
+            [
+              "up_loaded_lat_ms",
+              "12.35",
+              null,
+              "the idle latency was stored as the latency under load (no sample under load)"
+            ],
+            ["bufferbloat_grade", "A+", null, "graded from the idle latency stored as the loaded one"],
+            ["bufferbloat_delta_ms", "1.5", null, "graded from the idle latency stored as the loaded one"]
+          ],
+          "c": [
+            [
+              "down_loaded_lat_ms",
+              "12.345",
+              null,
+              "the idle latency was stored as the latency under load (no sample under load)"
+            ],
+            [
+              "up_loaded_lat_ms",
+              "12.35",
+              null,
+              "the idle latency was stored as the latency under load (no sample under load)"
+            ],
+            ["bufferbloat_grade", "A+", null, "graded from the idle latency stored as the loaded one"],
+            ["bufferbloat_delta_ms", "1.5", null, "graded from the idle latency stored as the loaded one"],
+            ["down_bps", "0", null, "0 bit/s was stored for a direction that was not measured"]
+          ]
+        }
+      },
+      "id": "db.corrections.row-01",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": {
+            "f": "0x1.8000000000000p+0"
+          },
+          "bufferbloat_grade": "A+",
+          "client_ip": "192.168.1.10",
+          "client_ip_source": null,
+          "client_ipv6": "fe80::1",
+          "colo": "VIE",
+          "down_bps": 0,
+          "down_loaded_lat_ms": {
+            "f": "0x1.8b0a3d70a3d71p+3"
+          },
+          "engine": "Cloudflare",
+          "id": 1,
+          "jitter_us": 0,
+          "loss_pct": 0,
+          "ping_us": 12345,
+          "raw_json": "{}",
+          "result_url": "https://speed.cloudflare.com/",
+          "server_host": null,
+          "server_location": "Vienna, Austria",
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 2000000,
+          "up_loaded_lat_ms": {
+            "f": "0x1.8b33333333333p+3"
+          }
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 2: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [],
+          "b": [],
+          "c": [
+            ["up_bps", "0", null, "0 bit/s was stored for a direction that was not measured"]
+          ]
+        }
+      },
+      "id": "db.corrections.row-02",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": {
+            "f": "0x1.0000000000000p+1"
+          },
+          "bufferbloat_grade": "B",
+          "client_ip": "198.51.100.7",
+          "client_ip_source": "public",
+          "client_ipv6": null,
+          "colo": "FRA",
+          "down_bps": 1000,
+          "down_loaded_lat_ms": {
+            "f": "0x1.570a3d70a3d71p+1"
+          },
+          "engine": "cloudflare",
+          "id": 2,
+          "jitter_us": 3000,
+          "loss_pct": null,
+          "ping_us": 2675,
+          "raw_json": null,
+          "result_url": null,
+          "server_host": null,
+          "server_location": "Cloudflare FRA",
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1800000000000,
+          "up_bps": 0,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 3: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [
+            ["loss_pct", "0", null, "rtr does not measure packet loss; 0 % was a placeholder"],
+            ["jitter_us", "500", null, "RTR jitter 0.5 ms was a fixed value of the old wrapper"],
+            ["down_loaded_lat_ms", "30.5", null, "RTR does not measure latency under load; the value was estimated"],
+            ["up_loaded_lat_ms", "31.0", null, "RTR does not measure latency under load; the value was estimated"],
+            ["bufferbloat_grade", "C", null, "RTR does not measure latency under load; the value was estimated"],
+            ["bufferbloat_delta_ms", "18.0", null, "RTR does not measure latency under load; the value was estimated"],
+            ["colo", "VIE", null, "RTR colo 'VIE' was a fixed value"],
+            ["server_location", "Vienna, Austria (BEREC Cluster)", null, "fixed placeholder, not the server's place"],
+            ["result_url", "https://www.netztest.at", null, "a home page, not a result page"]
+          ],
+          "b": [],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-03",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": {
+            "f": "0x1.2000000000000p+4"
+          },
+          "bufferbloat_grade": "C",
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": "VIE",
+          "down_bps": 1,
+          "down_loaded_lat_ms": {
+            "f": "0x1.e800000000000p+4"
+          },
+          "engine": "rtr",
+          "id": 3,
+          "jitter_us": 500,
+          "loss_pct": 0,
+          "ping_us": 15000,
+          "raw_json": "{\"engine\": \"rtr-nettest-native-c\"}",
+          "result_url": "https://www.netztest.at",
+          "server_host": null,
+          "server_location": "Vienna, Austria (BEREC Cluster)",
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": {
+            "f": "0x1.f000000000000p+4"
+          }
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 4: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [
+            ["jitter_us", "2000", null, "RTR fallback 'jitter' was median minus minimum, not jitter"]
+          ],
+          "b": [
+            ["ping_us", "15000", null, "RTR fallback invented 15 ms when no ping came back"]
+          ],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-04",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": null,
+          "bufferbloat_grade": null,
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 1,
+          "down_loaded_lat_ms": null,
+          "engine": "RTR",
+          "id": 4,
+          "jitter_us": 2000,
+          "loss_pct": null,
+          "ping_us": 15000,
+          "raw_json": "{\"engine\": \"rtr-nettest\", \"ping_min_ms\": 15, \"ping_median_ms\": 15.0}",
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 5: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [
+            ["bufferbloat_grade", "A+", null, "graded without any latency sample under load"],
+            ["bufferbloat_delta_ms", "0.0", null, "graded without any latency sample under load"],
+            ["tcp_window", "Block: 128 KiB", null, "the iPerf3 block size / MSS was stored as the TCP window"],
+            ["ping_us", "22500", null, "iPerf3 RTT is the TCP RTT under upload load, not an idle ping"],
+            ["up_loaded_lat_ms", null, "22.5", "iPerf3 TCP RTT under upload load moved to the loaded-latency column"],
+            ["colo", "Port 5201", null, "the iPerf3 port was stored as the colo"],
+            ["server_location", "Anycast Edge", null, "fixed placeholder, not the server's place"],
+            ["client_ip", "10.0.0.5", null, "not a public address (LAN, CGNAT or invalid)"],
+            ["bound_ip", null, "10.0.0.5", "the local address kept as the bound address"]
+          ],
+          "b": [
+            [
+              "client_ip_source",
+              "remote",
+              "local",
+              "a test against a server on the local network (it measured the LAN)"
+            ]
+          ],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-05",
+      "input": {
+        "row": {
+          "bound_ip": "",
+          "bufferbloat_delta_ms": {
+            "f": "0x0.0p+0"
+          },
+          "bufferbloat_grade": "A+",
+          "client_ip": "10.0.0.5",
+          "client_ip_source": "remote",
+          "client_ipv6": null,
+          "colo": "Port 5201",
+          "down_bps": 5,
+          "down_loaded_lat_ms": null,
+          "engine": "iperf3",
+          "id": 5,
+          "jitter_us": null,
+          "loss_pct": null,
+          "ping_us": 22500,
+          "raw_json": null,
+          "result_url": null,
+          "server_host": "192.168.1.2:5201",
+          "server_location": "Anycast Edge",
+          "status": "ok",
+          "tcp_window": "Block: 128 KiB",
+          "ts": 1700000000000,
+          "up_bps": 7,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 6: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [
+            ["tcp_window", "MSS: 1448", null, "the iPerf3 block size / MSS was stored as the TCP window"],
+            ["ping_us", "2675", null, "iPerf3 RTT is the TCP RTT under upload load, not an idle ping"],
+            ["colo", "Port 5201", null, "the iPerf3 port was stored as the colo"]
+          ],
+          "b": [
+            ["client_ip_source", null, "local", "a test against a server on the local network (it measured the LAN)"],
+            ["client_ip", "", "192.168.1.9", "a LAN test keeps the box's local address"]
+          ],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-06",
+      "input": {
+        "row": {
+          "bound_ip": "192.168.1.9",
+          "bufferbloat_delta_ms": null,
+          "bufferbloat_grade": null,
+          "client_ip": "",
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": "Port 5201",
+          "down_bps": 5,
+          "down_loaded_lat_ms": null,
+          "engine": "iperf3",
+          "id": 6,
+          "jitter_us": null,
+          "loss_pct": null,
+          "ping_us": 2675,
+          "raw_json": null,
+          "result_url": null,
+          "server_host": "192.168.1.2",
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": "MSS: 1448",
+          "ts": 1700000000000,
+          "up_bps": null,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 7: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [
+            ["loss_pct", "0.0", null, "Ookla did not report packet loss for this test; 0 % was a placeholder"],
+            ["ping_us", "0", null, "0 ms was stored for a missing ping"]
+          ],
+          "b": [],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-07",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": {
+            "f": "0x1.0000000000000p+0"
+          },
+          "bufferbloat_grade": "A",
+          "client_ip": "203.0.113.4",
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 5,
+          "down_loaded_lat_ms": {
+            "f": "0x1.2000000000000p+3"
+          },
+          "engine": "ookla",
+          "id": 7,
+          "jitter_us": 100,
+          "loss_pct": {
+            "f": "0x0.0p+0"
+          },
+          "ping_us": 0,
+          "raw_json": "{\"ping\": 3}",
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 6,
+          "up_loaded_lat_ms": {
+            "f": "0x1.4000000000000p+3"
+          }
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 8: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [],
+          "b": [],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-08",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": null,
+          "bufferbloat_grade": null,
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 0,
+          "down_loaded_lat_ms": null,
+          "engine": "ookla",
+          "id": 8,
+          "jitter_us": null,
+          "loss_pct": {
+            "f": "0x1.8000000000000p+0"
+          },
+          "ping_us": null,
+          "raw_json": "{\"packetLoss\": 1.5}",
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": "error",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 0,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 9: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [
+            [
+              "server_location",
+              "Zurich, CH",
+              "Cloudflare ZRH",
+              "Cloudflare's city/country headers describe the client, not the server"
+            ]
+          ],
+          "b": [
+            [
+              "down_loaded_lat_ms",
+              "10.004",
+              null,
+              "the idle latency was stored as the latency under load (no sample under load)"
+            ],
+            ["bufferbloat_grade", "A", null, "graded from the idle latency stored as the loaded one"],
+            ["bufferbloat_delta_ms", "0.5", null, "graded from the idle latency stored as the loaded one"]
+          ],
+          "c": [
+            [
+              "down_loaded_lat_ms",
+              "10.004",
+              null,
+              "the idle latency was stored as the latency under load (no sample under load)"
+            ],
+            [
+              "up_loaded_lat_ms",
+              "10.0071",
+              null,
+              "the idle latency was stored as the latency under load (no sample under load)"
+            ],
+            ["bufferbloat_grade", "A", null, "graded from the idle latency stored as the loaded one"],
+            ["bufferbloat_delta_ms", "0.5", null, "graded from the idle latency stored as the loaded one"]
+          ]
+        }
+      },
+      "id": "db.corrections.row-09",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": {
+            "f": "0x1.0000000000000p-1"
+          },
+          "bufferbloat_grade": "A",
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": "ZRH",
+          "down_bps": 1,
+          "down_loaded_lat_ms": {
+            "f": "0x1.4020c49ba5e35p+3"
+          },
+          "engine": "cloudflare",
+          "id": 9,
+          "jitter_us": 10,
+          "loss_pct": null,
+          "ping_us": 10001,
+          "raw_json": "not json",
+          "result_url": null,
+          "server_host": null,
+          "server_location": "Zurich, CH",
+          "status": "ok",
+          "tcp_window": null,
+          "ts": null,
+          "up_bps": 1,
+          "up_loaded_lat_ms": {
+            "f": "0x1.403a29c779a6bp+3"
+          }
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 10: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [],
+          "b": [],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-10",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": null,
+          "bufferbloat_grade": null,
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": null,
+          "down_loaded_lat_ms": null,
+          "engine": null,
+          "id": 10,
+          "jitter_us": null,
+          "loss_pct": null,
+          "ping_us": null,
+          "raw_json": null,
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": null,
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": null,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 11: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [
+            ["tcp_window", "Auto (TCP Autotuning)", null, "the iPerf3 block size / MSS was stored as the TCP window"]
+          ],
+          "b": [
+            ["client_ip_source", null, "local", "a test against a server on the local network (it measured the LAN)"],
+            ["client_ip", null, "fd00::2", "a LAN test keeps the box's local address"]
+          ],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-11",
+      "input": {
+        "row": {
+          "bound_ip": "fd00::2",
+          "bufferbloat_delta_ms": null,
+          "bufferbloat_grade": null,
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 1,
+          "down_loaded_lat_ms": null,
+          "engine": "iperf3",
+          "id": 11,
+          "jitter_us": null,
+          "loss_pct": null,
+          "ping_us": null,
+          "raw_json": "[1,2]",
+          "result_url": null,
+          "server_host": "fd00::1",
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": "Auto (TCP Autotuning)",
+          "ts": 1700000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 12: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [
+            [
+              "server_location",
+              "x",
+              "Cloudflare 7",
+              "Cloudflare's city/country headers describe the client, not the server"
+            ]
+          ],
+          "b": [
+            [
+              "down_loaded_lat_ms",
+              "5.0",
+              null,
+              "the idle latency was stored as the latency under load (no sample under load)"
+            ],
+            ["bufferbloat_grade", "A", null, "graded from the idle latency stored as the loaded one"],
+            ["bufferbloat_delta_ms", "7.62939453125e-06", null, "graded from the idle latency stored as the loaded one"]
+          ],
+          "c": [
+            [
+              "down_loaded_lat_ms",
+              "5.0",
+              null,
+              "the idle latency was stored as the latency under load (no sample under load)"
+            ],
+            ["bufferbloat_grade", "A", null, "graded from the idle latency stored as the loaded one"],
+            ["bufferbloat_delta_ms", "7.62939453125e-06", null, "graded from the idle latency stored as the loaded one"]
+          ]
+        }
+      },
+      "id": "db.corrections.row-12",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": {
+            "f": "0x1.0p-17"
+          },
+          "bufferbloat_grade": "A",
+          "client_ip": "2001:db8::1",
+          "client_ip_source": null,
+          "client_ipv6": "2001:db8::2",
+          "colo": 7,
+          "down_bps": 1,
+          "down_loaded_lat_ms": {
+            "f": "0x1.4000000000000p+2"
+          },
+          "engine": "cloudflare",
+          "id": 12,
+          "jitter_us": 1,
+          "loss_pct": null,
+          "ping_us": 5000,
+          "raw_json": "{\"a\": 1} x",
+          "result_url": null,
+          "server_host": null,
+          "server_location": "x",
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": {
+            "f": "0x1.3f5c28f5c28f6p+2"
+          }
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 13: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c; pins two pass-A rules on one field",
+      "expect": {
+        "output": {
+          "a": [
+            ["ping_us", "0", null, "iPerf3 RTT is the TCP RTT under upload load, not an idle ping"]
+          ],
+          "b": [],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-13",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": null,
+          "bufferbloat_grade": null,
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 1,
+          "down_loaded_lat_ms": null,
+          "engine": "iperf3",
+          "id": 13,
+          "jitter_us": null,
+          "loss_pct": null,
+          "ping_us": 0,
+          "raw_json": null,
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": null,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 14: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c; pins the loaded-RTT guard",
+      "expect": {
+        "output": {
+          "a": [
+            ["ping_us", "2675", null, "iPerf3 RTT is the TCP RTT under upload load, not an idle ping"]
+          ],
+          "b": [],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-14",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": {
+            "f": "0x1.0000000000000p+2"
+          },
+          "bufferbloat_grade": "B",
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 1,
+          "down_loaded_lat_ms": null,
+          "engine": "iperf3",
+          "id": 14,
+          "jitter_us": null,
+          "loss_pct": null,
+          "ping_us": 2675,
+          "raw_json": null,
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": {
+            "f": "0x1.3000000000000p+3"
+          }
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 15: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [],
+          "b": [],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-15",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": {
+            "f": "0x1.0000000000000p+0"
+          },
+          "bufferbloat_grade": "A",
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": "VIE",
+          "down_bps": 1,
+          "down_loaded_lat_ms": {
+            "f": "0x1.0000000000000p+2"
+          },
+          "engine": "cloudflare",
+          "id": 15,
+          "jitter_us": 10,
+          "loss_pct": null,
+          "ping_us": 3000,
+          "raw_json": null,
+          "result_url": null,
+          "server_host": null,
+          "server_location": "Cloudflare Vienna",
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1800000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": {
+            "f": "0x1.4000000000000p+2"
+          }
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 16: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [],
+          "b": [],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-16",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": {
+            "f": "0x1.0000000000000p+0"
+          },
+          "bufferbloat_grade": "A",
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 1,
+          "down_loaded_lat_ms": {
+            "f": "0x1.0000000000000p+2"
+          },
+          "engine": "ookla",
+          "id": 16,
+          "jitter_us": 10,
+          "loss_pct": {
+            "f": "0x0.0p+0"
+          },
+          "ping_us": 3000,
+          "raw_json": "{}",
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": {
+            "f": "0x1.4000000000000p+2"
+          }
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 17: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [],
+          "b": [],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-17",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": null,
+          "bufferbloat_grade": null,
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 1,
+          "down_loaded_lat_ms": null,
+          "engine": "rtr",
+          "id": 17,
+          "jitter_us": 2000,
+          "loss_pct": null,
+          "ping_us": 9000,
+          "raw_json": "{\"engine\": \"rtr-nettest-native-c\"}",
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 18: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [],
+          "b": [],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-18",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": null,
+          "bufferbloat_grade": null,
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 1,
+          "down_loaded_lat_ms": null,
+          "engine": "rtr",
+          "id": 18,
+          "jitter_us": 1200,
+          "loss_pct": null,
+          "ping_us": 15000,
+          "raw_json": "{\"engine\": \"rtr-nettest\", \"ping_count\": 10, \"ping_min_ms\": 15, \"ping_median_ms\": 15.0}",
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 19: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c; pins raw_json with Python's NaN",
+      "expect": {
+        "output": {
+          "a": [
+            ["jitter_us", "900", null, "RTR fallback 'jitter' was median minus minimum, not jitter"]
+          ],
+          "b": [
+            ["ping_us", "15000", null, "RTR fallback invented 15 ms when no ping came back"]
+          ],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-19",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": null,
+          "bufferbloat_grade": null,
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 1,
+          "down_loaded_lat_ms": null,
+          "engine": "rtr",
+          "id": 19,
+          "jitter_us": 900,
+          "loss_pct": null,
+          "ping_us": 15000,
+          "raw_json": "{\"engine\": \"rtr-nettest\", \"ping_min_ms\": 15, \"ping_median_ms\": 15.0, \"spread\": NaN, \"note\": \"a \\\" NaN\"}",
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 20: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c; pins raw_json with Python's Infinity",
+      "expect": {
+        "output": {
+          "a": [
+            ["loss_pct", "0.0", null, "Ookla did not report packet loss for this test; 0 % was a placeholder"]
+          ],
+          "b": [],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-20",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": {
+            "f": "0x1.0000000000000p+0"
+          },
+          "bufferbloat_grade": "A",
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 1,
+          "down_loaded_lat_ms": {
+            "f": "0x1.0000000000000p+2"
+          },
+          "engine": "ookla",
+          "id": 20,
+          "jitter_us": 10,
+          "loss_pct": {
+            "f": "0x0.0p+0"
+          },
+          "ping_us": 3000,
+          "raw_json": "{\"ping\": Infinity, \"jitter\": [-Infinity]}",
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": {
+            "f": "0x1.4000000000000p+2"
+          }
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 21: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [],
+          "b": [],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-21",
+      "input": {
+        "row": {
+          "bound_ip": "192.168.1.9",
+          "bufferbloat_delta_ms": {
+            "f": "0x1.0000000000000p+0"
+          },
+          "bufferbloat_grade": "A",
+          "client_ip": null,
+          "client_ip_source": "local",
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 1,
+          "down_loaded_lat_ms": {
+            "f": "0x1.8000000000000p+1"
+          },
+          "engine": "iperf3",
+          "id": 21,
+          "jitter_us": null,
+          "loss_pct": null,
+          "ping_us": null,
+          "raw_json": null,
+          "result_url": null,
+          "server_host": "192.168.1.2:5201",
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 22: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [],
+          "b": [
+            [
+              "down_loaded_lat_ms",
+              "5.0",
+              null,
+              "the idle latency was stored as the latency under load (no sample under load)"
+            ]
+          ],
+          "c": [
+            [
+              "down_loaded_lat_ms",
+              "5.0",
+              null,
+              "the idle latency was stored as the latency under load (no sample under load)"
+            ]
+          ]
+        }
+      },
+      "id": "db.corrections.row-22",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": {
+            "f": "0x1.0000000000000p+0"
+          },
+          "bufferbloat_grade": null,
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 1,
+          "down_loaded_lat_ms": {
+            "f": "0x1.4000000000000p+2"
+          },
+          "engine": "cloudflare",
+          "id": 22,
+          "jitter_us": 10,
+          "loss_pct": null,
+          "ping_us": 5000,
+          "raw_json": null,
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 23: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [],
+          "b": [],
+          "c": []
+        }
+      },
+      "id": "db.corrections.row-23",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": {
+            "f": "0x1.0000000000000p+0"
+          },
+          "bufferbloat_grade": "A",
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 1,
+          "down_loaded_lat_ms": {
+            "f": "0x1.3fce703afb7e9p+3"
+          },
+          "engine": "cloudflare",
+          "id": 23,
+          "jitter_us": 10,
+          "loss_pct": null,
+          "ping_us": 10000,
+          "raw_json": null,
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": null,
+          "ts": 1700000000000,
+          "up_bps": 1,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    },
+    {
+      "desc": "row 24: Python's passes A, B and C (corrections_for, corrections_b_for, corrections_c_for) at ad3758c",
+      "expect": {
+        "output": {
+          "a": [],
+          "b": [
+            [
+              "down_loaded_lat_ms",
+              "4.0",
+              null,
+              "the idle latency was stored as the latency under load (no sample under load)"
+            ],
+            ["bufferbloat_grade", "A", null, "graded from the idle latency stored as the loaded one"],
+            ["bufferbloat_delta_ms", "0.5", null, "graded from the idle latency stored as the loaded one"]
+          ],
+          "c": [
+            [
+              "down_loaded_lat_ms",
+              "4.0",
+              null,
+              "the idle latency was stored as the latency under load (no sample under load)"
+            ],
+            ["bufferbloat_grade", "A", null, "graded from the idle latency stored as the loaded one"],
+            ["bufferbloat_delta_ms", "0.5", null, "graded from the idle latency stored as the loaded one"]
+          ]
+        }
+      },
+      "id": "db.corrections.row-24",
+      "input": {
+        "row": {
+          "bound_ip": null,
+          "bufferbloat_delta_ms": {
+            "f": "0x1.0000000000000p-1"
+          },
+          "bufferbloat_grade": "A",
+          "client_ip": null,
+          "client_ip_source": null,
+          "client_ipv6": null,
+          "colo": null,
+          "down_bps": 1,
+          "down_loaded_lat_ms": {
+            "f": "0x1.0000000000000p+2"
+          },
+          "engine": "cloudflare",
+          "id": 24,
+          "jitter_us": 10,
+          "loss_pct": null,
+          "ping_us": 4000,
+          "raw_json": null,
+          "result_url": null,
+          "server_host": null,
+          "server_location": null,
+          "status": "ok",
+          "tcp_window": null,
+          "ts": {
+            "f": "0x1.8bcfe56800800p+40"
+          },
+          "up_bps": 1,
+          "up_loaded_lat_ms": null
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-02",
+        "history": [],
+        "ref": "Python ad3758c, rows in an in-memory sqlite3 table",
+        "source": "golden"
+      }
+    }
+  ]
+}

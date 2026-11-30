@@ -169,8 +169,13 @@ func schedDetails(sc runner.SchedStatus) []status.Member {
 	add("speed_sched_runs", int64(min(sc.Runs, math.MaxInt64))) // #nosec G115 -- bounded
 	for i, h := range sched.Holds() {
 		if n := sc.Skips[i]; n > 0 {
-			add("speed_sched_skip_"+string(h), int64(min(n, math.MaxInt64))) // #nosec G115 -- bounded
+			add(skipMember(h), int64(min(n, math.MaxInt64))) // #nosec G115 -- bounded
 		}
 	}
 	return m
 }
+
+// skipMember is the record's member of a hold's count. Its prefix is short enough that every
+// hold fits a details member name (32 bytes): "speed_sched_skip_data_count_failed" did not, and
+// the status record of a daemon with such a skip was never published again (FIX-clock).
+func skipMember(h sched.Hold) string { return "speed_skip_" + string(h) }

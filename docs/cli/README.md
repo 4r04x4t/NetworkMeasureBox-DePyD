@@ -8,3 +8,4 @@ cannot disagree.
 | Command | Entry | Checked by |
 | :--- | :--- | :--- |
 | `nmbd` | [nmbd.md](nmbd.md) | `TestHelpMatchesReference` in `cmd/nmbd` |
+| `nmb-bot` | [nmb-bot.md](nmb-bot.md) | `TestHelpMatchesReference` in `cmd/nmb-bot` |

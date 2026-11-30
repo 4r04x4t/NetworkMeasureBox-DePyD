@@ -1,0 +1,30 @@
+# nmbd's clock-sync marker (FIX-clock). busybox ntpd never clears the kernel's STA_UNSYNC on
+# OpenWrt 22.03, so adjtimex alone never says "synchronised". sysntpd runs busybox ntpd with
+# "-S /usr/sbin/ntpd-hotplug", which forwards each event ("stratum", "step", "periodic",
+# "unsync") with ntpd's variables (stratum, offset, ...) to procd; procd runs the scripts of
+# /etc/hotplug.d/ntp as root. A stratum from 1 to 15 means ntpd keeps the clock from a server:
+# the marker is written anew (its mtime is the proof of freshness nmbd checks, at most 2 h old).
+# "unsync", a stratum of 16 or a stratum that is not a number removes it. /var/run is tmpfs.
+marker=/var/run/nmb-ntp-synced
+case "$ACTION" in
+stratum | step | periodic) ;;
+unsync)
+	rm -f -- "$marker"
+	exit 0
+	;;
+*) exit 0 ;;
+esac
+# shellcheck disable=SC2154 # stratum is busybox ntpd's variable, set by procd
+case "$stratum" in
+'' | *[!0-9]*)
+	rm -f -- "$marker"
+	exit 0
+	;;
+esac
+if [ "${#stratum}" -gt 2 ] || [ "$stratum" -lt 1 ] || [ "$stratum" -gt 15 ]; then
+	rm -f -- "$marker"
+	exit 0
+fi
+umask 022
+printf 'stratum=%s\n' "$stratum" >"$marker.tmp" && mv -f -- "$marker.tmp" "$marker"
+exit 0

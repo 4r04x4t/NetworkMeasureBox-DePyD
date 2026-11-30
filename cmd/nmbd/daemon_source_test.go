@@ -139,8 +139,10 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 	want := map[string]int{
 		routerSource + " Run": 1, routerSource + " Status": 1, routerSource + " RefuseStart": 5, routerSource + " Signals": 1,
 		routerSource + " Deps": 2, routerSource + " StatusDeps": 2, routerSource + " Folder": 2, routerSource + " PeerTable": 2,
-		routerSource + " NewBootSource": 2, routerSource + " ClockSynced": 1, routerSource + " ReadMemory": 1,
+		routerSource + " NewBootSource": 2, routerSource + " ClockSynced": 1, routerSource + " ClockSyncSource": 1, routerSource + " ReadMemory": 1,
 		routerSource + " Component": 1, routerSource + " RootComponent": 1,
+		// RT-BOT-1: the component code of the peer table's third row (uid 373); a constant, no way in.
+		routerSource + " BotComponent": 1,
 		// RT-1043b4: the descriptor move handed into Deps, called by the body behind the proof.
 		routerSource + " RedirectStderr": 1,
 		// M-01: the probe's configuration handed into Deps (routerProbe), read by the body behind
@@ -204,7 +206,7 @@ var reviewedFiles = map[string]struct {
 	imports    []string
 }{
 	"main.go":         {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/sandbox", "os", "runtime", "runtime/debug", "strings"}},
-	"profile_full.go": {"!router", []string{"errors", "io", "nmb/internal/sandbox"}},
+	"profile_full.go": {"!router", []string{"errors", "io", "nmb/internal/sandbox", "nmb/internal/speed/general"}}, // M-17: --speedtest runs LibreSpeed
 	// M-01: net/netip (the router's targets), the probe's echo, engine and sock (its socket) and
 	// statefile's kernrand (its nonce: never crypto/rand); SPD-1: speedconf, netx and speedstore;
 	// M-04a: the iPerf3 engine and the runner (kernrand is the engine's random source too);

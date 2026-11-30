@@ -116,6 +116,10 @@ func AllowedFiles() []FilePlace {
 			"realClock is the PC relay's one real clock (QEMU's guestfwd runs it); the token bucket takes a clock, and its tests give a fake one (DIAG-1)"},
 		{"tools/speccheck/hostile_test.go", []string{RuleRealClock + ":time.Now", RuleRealClock + ":time.Since", RuleRealClock + ":time.After"},
 			"measured compares the real time of hostile work with the same work on a harmless input, and bounds each run by its own limit (tier.RealDeadline lasts the whole test); a fake clock measures nothing (INT-1)"},
+		{"internal/routerd/clocksync.go", []string{RuleRealClock + ":time.Now"},
+			"systemClockSources is the production seam of the clock-sync decision: the ntpd marker's mtime is compared with CLOCK_REALTIME, the clock ntpd's hook wrote it with; its tests give a fixed time (FIX-clock)"},
+		{"tools/router/ipktool/ntphotplug_test.go", []string{RuleExec, RuleGetenv + ":os.Getenv"},
+			"TestNTPHotplugMarker sources a copy of the package's /etc/hotplug.d/ntp/90-nmbd with sh, as hotplug-call does, its marker moved into t.TempDir; PATH is passed on so sh finds rm and mv (FIX-clock)"},
 		{"tools/speccheck/schema/bounds_test.go", []string{RuleRealClock + ":time.After"},
 			"within bounds each of several runs in one test by its own real limit; tier.RealDeadline would last the whole test (INT-1)"},
 	}

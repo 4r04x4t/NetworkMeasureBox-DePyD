@@ -1,0 +1,117 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "additionalProperties": false,
+  "description": "spec/log/components.json: the one component registry of F-04c 3.2 with the package mapping of brief C-03 3.11.8 and the members file_sink and persist_level of request B7.",
+  "properties": {
+    "$schema": {
+      "const": "meta/log-components.schema.json",
+      "type": "string"
+    },
+    "components": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "x-maxBytes": 32
+          },
+          "file_sink": {
+            "type": "boolean"
+          },
+          "legacy": {
+            "type": "boolean"
+          },
+          "packages": {
+            "items": {
+              "description": "package id",
+              "type": "string",
+              "x-maxBytes": 16
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "persist_level": {
+            "enum": ["info", "warn"],
+            "type": "string"
+          },
+          "subs": {
+            "items": {
+              "type": "string",
+              "x-maxBytes": 32
+            },
+            "maxItems": 64,
+            "minItems": 0,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": ["code", "file_sink", "packages", "persist_level"],
+        "type": "object"
+      },
+      "maxItems": 128,
+      "minItems": 1,
+      "type": "array"
+    },
+    "desc": {
+      "description": "English, for people",
+      "type": "string",
+      "x-maxBytes": 2000
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "libraries": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "type": "string",
+            "x-maxBytes": 200
+          },
+          "package": {
+            "description": "package id",
+            "type": "string",
+            "x-maxBytes": 16
+          }
+        },
+        "required": ["note", "package"],
+        "type": "object"
+      },
+      "maxItems": 128,
+      "minItems": 0,
+      "type": "array"
+    },
+    "no_runtime": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "type": "string",
+            "x-maxBytes": 200
+          },
+          "packages": {
+            "items": {
+              "description": "package id",
+              "type": "string",
+              "x-maxBytes": 16
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": ["note", "packages"],
+        "type": "object"
+      },
+      "maxItems": 64,
+      "minItems": 0,
+      "type": "array"
+    }
+  },
+  "required": ["$schema", "format", "desc", "components", "libraries", "no_runtime"],
+  "type": "object"
+}

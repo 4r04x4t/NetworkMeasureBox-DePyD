@@ -1,0 +1,89 @@
+{
+  "$schema": "meta/log-levels.schema.json",
+  "alias_event": {
+    "event": "config.level_alias",
+    "line_level": "warn"
+  },
+  "config_aliases": [
+    {
+      "kind": "alias",
+      "level": "warn",
+      "name": "WARN"
+    },
+    {
+      "kind": "alias",
+      "level": "crit",
+      "name": "CRIT"
+    },
+    {
+      "kind": "python",
+      "level": "crit",
+      "name": "FATAL",
+      "note": "B22: Python's FATAL (= CRITICAL), written back as CRITICAL"
+    },
+    {
+      "kind": "python",
+      "level": "trace",
+      "name": "NOTSET",
+      "note": "B22: Python's 0, which let every record through, written back as TRACE"
+    }
+  ],
+  "desc": "The log levels of F-04c 3.3 with the configuration names of F-04a 3.5.14 and the aliases of request B22 (accepted 2026-11-12), Python's names and numbers of the compatibility view (F-04c 3.6.6), and the sd-daemon priority of the journal prefix (F-04c 3.6.5), which is also the RFC 5424 severity of the remote sink (brief C-03 3.5.5).",
+  "filter_only": ["ALL"],
+  "format": 1,
+  "invalid": {
+    "event": "config.invalid_value",
+    "level": "info",
+    "line_level": "warn"
+  },
+  "levels": [
+    {
+      "code": "trace",
+      "config": "TRACE",
+      "number": -8,
+      "priority": 7,
+      "python_name": "TRACE",
+      "python_number": 5
+    },
+    {
+      "code": "debug",
+      "config": "DEBUG",
+      "number": -4,
+      "priority": 7,
+      "python_name": "DEBUG",
+      "python_number": 10
+    },
+    {
+      "code": "info",
+      "config": "INFO",
+      "number": 0,
+      "priority": 6,
+      "python_name": "INFO",
+      "python_number": 20
+    },
+    {
+      "code": "warn",
+      "config": "WARNING",
+      "number": 4,
+      "priority": 4,
+      "python_name": "WARNING",
+      "python_number": 30
+    },
+    {
+      "code": "error",
+      "config": "ERROR",
+      "number": 8,
+      "priority": 3,
+      "python_name": "ERROR",
+      "python_number": 40
+    },
+    {
+      "code": "crit",
+      "config": "CRITICAL",
+      "number": 12,
+      "priority": 2,
+      "python_name": "CRITICAL",
+      "python_number": 50
+    }
+  ]
+}

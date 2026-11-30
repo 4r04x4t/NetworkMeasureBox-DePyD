@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net"
 	"path/filepath"
 	"runtime"
@@ -221,7 +222,7 @@ func checkSchedRecord(t *testing.T, d map[string]any, passed time.Duration) {
 		t.Errorf("after the job (%v passed): %v", passed, d)
 	}
 	for name := range d {
-		if strings.HasPrefix(name, "speed_sched_skip_") {
+		if strings.HasPrefix(name, "speed_skip_") {
 			t.Errorf("a skip counter of 0 is shown: %s", name)
 		}
 	}
@@ -283,7 +284,7 @@ func TestScheduleLineNotWatched(t *testing.T) {
 		d = b.record().details()
 		return d["speed_sched_last"] == "held"
 	})
-	if d["speed_sched_last_reason"] != "line_unknown" || d["speed_sched_skip_line_unknown"] != 1.0 || d["speed_sched_runs"] != 0.0 ||
+	if d["speed_sched_last_reason"] != "line_unknown" || d["speed_skip_line_unknown"] != 1.0 || d["speed_sched_runs"] != 0.0 ||
 		d["line"] != nil || eng.count() != 0 {
 		t.Fatalf("details %v, %d engine runs", d, eng.count())
 	}
@@ -420,5 +421,54 @@ func TestSpeedUsageWaitsForTheClockSync(t *testing.T) {
 	})
 	if b.stop(done, syscall.SIGTERM) != ExitOK {
 		t.Fatal("unclean stop")
+	}
+}
+
+// FIX-clock (field bug: busybox ntpd never clears STA_UNSYNC): with a daily data limit the
+// schedule fails closed while the clock is not synchronised (data_count_failed, no run); the
+// same daemon whose clock is synchronised through busybox ntpd's marker knows the usage period
+// and runs the scheduled test.
+func TestSpeedScheduleRunsOnceTheNTPDMarkerSaysSynced(t *testing.T) {
+	for _, marker := range []bool{false, true} {
+		b := speedBed(t, 0, true) // the usage on the stick: whole windows once the clock is synced
+		dir := filepath.Join(t.TempDir(), "conf")
+		mkdirMode(t, dir, 0o755)
+		writeFile(t, filepath.Join(dir, speedconf.FileName), confScheduled+"daily_data_limit_mb = 1000\n", 0o644)
+		b.speed.Config = func() speedconf.Settings { return speedconf.Read(speedconf.Source{Folder: dir, Owner: b.uid}) }
+		b.speed.Run = RunDeps{Engine: &stubEngine{}, EngineVersion: "t", Dial: noDial, Links: stubLinks{}, FirstDelay: time.Minute, line: lineUp}
+		src := clockSources{
+			adjtimex: func(tx *syscall.Timex) (int, error) { tx.Status = staUnsync; return 0, nil },
+			lstat: func(string) (fs.FileInfo, error) {
+				if !marker {
+					return nil, fs.ErrNotExist
+				}
+				return markerInfo{mode: 0o644, mtime: b.clk.Wall().Add(-time.Minute)}, nil
+			},
+			now: b.clk.Wall, marker: "/m",
+		}
+		d := b.deps()
+		d.ClockSynced = func() (bool, bool) { s, k, _ := src.state(); return s, k }
+		done := b.launch(d)
+		if err := b.clk.BlockUntilPending(1, waitLimit); err != nil {
+			t.Fatalf("the daemon did not reach its loop: %v", err)
+		}
+		ok := false
+		var det map[string]any
+		for n := 0; n < 40 && !ok; n++ { // 40 ticks pass the first delay of one minute
+			det = b.tick().details()
+			if !marker {
+				ok = det["speed_sched_last_reason"] == "data_count_failed" && det["speed_sched_runs"] == 0.0 &&
+					det["usage_unknown_reason"] == "clock_unsynced"
+			} else {
+				ok = det["speed_sched_last"] == "ok" && det["speed_sched_runs"] == 1.0 && det["usage_period_known"] == true &&
+					det["usage_day_known"] == true && det["usage_unknown_reason"] == nil
+			}
+		}
+		if !ok {
+			t.Fatalf("marker %v: the schedule's first outcome: %v", marker, det)
+		}
+		if b.stop(done, syscall.SIGTERM) != ExitOK {
+			t.Fatal("unclean stop")
+		}
 	}
 }

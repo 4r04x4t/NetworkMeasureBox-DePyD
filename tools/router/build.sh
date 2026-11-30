@@ -267,7 +267,7 @@ step_opkg() {
 	ipk=$(ls -- "$OUTDIR"/*.ipk)
 	opkg_root "$root"
 	opkg_in "$root" install "$ipk"
-	for p in usr/sbin/nmbd etc/init.d/nmbd etc/capabilities/nmbd.json lib/upgrade/keep.d/nmbd etc/nmbd/fw4-ports.nft etc/uci-defaults/95-nmbd-fw4 etc/sysctl.d/90-nmb-rmem.conf; do
+	for p in usr/sbin/nmbd etc/init.d/nmbd etc/capabilities/nmbd.json lib/upgrade/keep.d/nmbd etc/nmbd/fw4-ports.nft etc/uci-defaults/95-nmbd-fw4 etc/sysctl.d/90-nmb-rmem.conf etc/hotplug.d/ntp/90-nmbd; do
 		[ -f "$root/$p" ] || { echo "opkg did not install $p"; return 1; }
 	done
 	[ ! -e "$root/etc/seccomp" ] || { echo 'the package still installs etc/seccomp'; return 1; }

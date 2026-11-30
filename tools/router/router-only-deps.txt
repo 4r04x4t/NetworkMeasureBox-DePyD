@@ -35,45 +35,16 @@
 # net/http) and nmb/internal/web/ui with embed (the Web UI's files, compressed at build time).
 # S-01r: the web page's login: nmb/internal/web/login and its own SHA-256/HMAC/PBKDF2 in
 # nmb/internal/web/login/pbkdf2 (no std crypto package: crypto/sha256 links the 32 MiB drbg).
-bufio
-bytes
-context
-crypto/internal/constanttime
-crypto/internal/fips140/alias
-crypto/internal/fips140/subtle
-crypto/internal/fips140deps/byteorder
-crypto/subtle
+# M-17 (LibreSpeed, general --speedtest in the full build): the router build links the same
+# packages as before the merge (go list -deps -tags router unchanged against debc6d2^1); the full
+# build now links net/http and with it the standard packages this list carried for the router
+# (bufio .. weak, dnsmessage via net, os/signal, path/filepath, sort, unicode/utf16, unique) and
+# the shared module packages (clock, config/schema, config/speedconf, speed, statefile,
+# kernrand, strictjson). They are no longer router-only, so they left this list; nothing was
+# added. dnsmessage is net's own resolver import, linked on the router since RT-1043b1.
 embed
-encoding/base32
-encoding/base64
-encoding/binary
-encoding/hex
-encoding/json
-encoding/json/internal
-encoding/json/internal/jsonflags
-encoding/json/internal/jsonopts
-encoding/json/internal/jsonwire
-encoding/json/jsontext
-encoding/json/v2
 encoding/xml
 html
-internal/bisect
-internal/godebug
-internal/nettrace
-internal/singleflight
-log
-log/internal
-log/slog
-log/slog/internal
-log/slog/internal/buffer
-maps
-math/rand/v2
-net
-net/netip
-net/url
-nmb/internal/clock
-nmb/internal/config/schema
-nmb/internal/config/speedconf
 nmb/internal/ipc
 nmb/internal/netx
 nmb/internal/probe/echo
@@ -85,7 +56,6 @@ nmb/internal/probe/sock
 nmb/internal/probe/timing
 nmb/internal/redact
 nmb/internal/routerd
-nmb/internal/speed
 nmb/internal/speed/budget
 nmb/internal/speed/iperf3
 nmb/internal/speed/iperf3/client
@@ -93,20 +63,10 @@ nmb/internal/speed/iperf3/proto
 nmb/internal/speed/runner
 nmb/internal/speed/sched
 nmb/internal/speedstore
-nmb/internal/statefile
-nmb/internal/statefile/kernrand
-nmb/internal/statefile/strictjson
 nmb/internal/status
 nmb/internal/web/lite
 nmb/internal/web/login
 nmb/internal/web/login/pbkdf2
 nmb/internal/web/ui
 nmb/platform
-os/signal
-path/filepath
 runtime/metrics
-sort
-unicode/utf16
-unique
-vendor/golang.org/x/net/dns/dnsmessage
-weak
