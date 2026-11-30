@@ -6,6 +6,7 @@
 package config
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -61,6 +62,9 @@ type Options struct {
 	PendingDir   string            // optional: STATE/config, the folder of pending.json (timed confirm)
 	PendingRule  statefile.DirRule // what that folder must be
 	Startup      bool              // nmbd's start-up step: a pending change of an earlier run is reverted (C01-R07)
+	// BootCopy is the root component's boot-copy-import (F-04a 3.8.2): whether the copy was
+	// edited and its text. Asked at the start-up step only; nil: no boot copy.
+	BootCopy func(context.Context) (edited bool, text []byte, err error)
 }
 
 // DefaultMaxVersions is the number of versions kept (brief 5.6: at most 200 files).
@@ -97,6 +101,7 @@ type Store struct {
 	pendDir    *statefile.Dir
 	pend       *pendingRecord // the pending timed change (guarded by mu)
 	stopTimer  func() bool
+	restoreIDs map[string]nmbclock.Mono // BeginRestore's ids (guarded by mu; memory only, B16)
 }
 
 // Open opens the folders, loads the file and publishes the first snapshot. Loading never
@@ -124,14 +129,25 @@ func Open(opts Options) (*Store, error) {
 		return nil, err
 	}
 	s.publish(s.read())
-	if s.pendDir != nil && opts.Startup {
-		s.startPending()
+	if opts.Startup {
+		s.startUp()
 	}
 	return s, nil
 }
 
 // openFolders opens both folders. Both are persistent whatever the wiring says: a save is done
 // only after the folder's fsync (REQ-RM-1176).
+// startUp is nmbd's start-up step (brief 5.3, C01-R07): revert a pending timed change, then take
+// over an edited boot copy.
+func (s *Store) startUp() {
+	if s.pendDir != nil {
+		s.startPending()
+	}
+	if s.opts.BootCopy != nil {
+		s.takeOverBootCopy(context.Background())
+	}
+}
+
 func (s *Store) openFolders() error {
 	var err error
 	ops := s.opts.Ops

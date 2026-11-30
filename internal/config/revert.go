@@ -81,6 +81,9 @@ func (w *Writer) UpdateTimed(ctx context.Context, changes []Change, wait time.Du
 	if s.pendDir == nil {
 		return Result{}, ErrNoPending
 	}
+	if !w.bound(changes) {
+		return Result{}, ErrChannel
+	}
 	if wait <= 0 || wait > MaxConfirmWait {
 		return Result{}, s.refusal(codeInvalid, "")
 	}

@@ -2,6 +2,7 @@ package config
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -52,9 +53,15 @@ func TestAccessKeyWriters(t *testing.T) {
 	keys := map[string]string{"web.auth_enabled": "false", "collector.allow_remote_control": "true",
 		"collector.share_diagnostics": "true"}
 	for key, v := range keys {
-		for _, ch := range []string{"bot", "bootcopy", "usb"} {
-			if _, err := update(s, ch, set(key, v)); codeOf(err) != codeWriter {
-				t.Errorf("%s from %s: %v", key, ch, err)
+		if _, err := update(s, "bot", set(key, v)); codeOf(err) != codeWriter {
+			t.Errorf("%s from bot: %v", key, err)
+		}
+		sec, k, _ := strings.Cut(key, ".")
+		for _, ch := range []string{"bootcopy", "usb"} {
+			before := b.read()
+			res, err := s.ImportPartial(t.Context(), []byte("["+sec+"]\n"+k+" = "+v+"\n"), ch)
+			if err != nil || len(res.Refused) != 1 || res.Refused[0].Code != codeWriter || b.read() != before {
+				t.Errorf("%s from %s: %+v %v", key, ch, res, err)
 			}
 		}
 		for _, ch := range []string{"api", "cli"} {

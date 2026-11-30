@@ -78,15 +78,50 @@ func (e *ValidationError) Error() string {
 type Writer struct {
 	s       *Store
 	channel string
+	gate    func(Change) bool // nil: every change of the channel's writers; else only those it passes
 }
+
+// updateChannels are the channels whose callers change keys through Update (O-F04-176); every
+// other channel has its own operation (imports, Reset, Revert) or none (collector).
+var updateChannels = []string{"api", "cli", "bot", "system", "migration"}
+
+// ErrChannel refuses an adapter whose channel may not call Update (C01-R10).
+var ErrChannel = errors.New("config: this channel cannot change keys through Update")
 
 // Writer returns the adapter of channel.
 func (s *Store) Writer(channel string) *Writer { return &Writer{s: s, channel: channel} }
+
+// FirstStartWriter is S-01's setup.set adapter (O-F04-176, D22): channel firststart, only for
+// [uplink_trust] networks and only while open (P-03's first-start state) says so.
+func (s *Store) FirstStartWriter(open func() bool) *Writer {
+	return &Writer{s: s, channel: ChannelFirstStart, gate: func(c Change) bool {
+		return c.Key == keyTrustNetworks && open()
+	}}
+}
+
+// keyTrustNetworks is the one key S-01's first-start adapter may set.
+const keyTrustNetworks = "uplink_trust.networks"
+
+// bound reports whether the adapter may pass changes to Update.
+func (w *Writer) bound(changes []Change) bool {
+	if w.gate == nil {
+		return slices.Contains(updateChannels, w.channel)
+	}
+	for _, c := range changes {
+		if !w.gate(c) {
+			return false
+		}
+	}
+	return true
+}
 
 // Update validates the change set, then under the lock re-reads the file, applies the set, keeps
 // the previous file as a version, writes through an own temporary file and publishes (F-04a
 // 3.10.1-3.10.5). Any error writes nothing.
 func (w *Writer) Update(ctx context.Context, changes []Change) (Result, error) {
+	if !w.bound(changes) {
+		return Result{}, ErrChannel
+	}
 	edits, issues := w.validate(changes)
 	if len(issues) > 0 {
 		w.s.emit("config_invalid", w.channel, nil)
@@ -234,13 +269,19 @@ func (s *Store) pendingRefusal(channel string, changed []string) error {
 // writeLocked takes the file lock, re-reads the file, runs p, keeps the previous file as a
 // version with reason, writes and publishes. The caller holds s.mu.
 func (s *Store) writeLocked(ctx context.Context, channel, reason string, p plan) (Result, error) {
+	return s.writeOver(ctx, channel, reason, p, false)
+}
+
+// writeOver is writeLocked; over lets Reset and a whole restore replace an unreadable file
+// (F-04a 3.4.2, O-F04-008).
+func (s *Store) writeOver(ctx context.Context, channel, reason string, p plan, over bool) (Result, error) {
 	lock, err := s.takeLock(ctx)
 	if err != nil {
 		return Result{}, s.refusal(codeSaveFail, "")
 	}
 	defer lock.release()
 	cur := s.read()
-	if cur.state == StateUnreadable {
+	if cur.state == StateUnreadable && !over {
 		return Result{}, s.refusal(codeNoFile, "")
 	}
 	text, changed, normalised, err := p(cur)
