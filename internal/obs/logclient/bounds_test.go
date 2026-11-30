@@ -150,3 +150,22 @@ func FuzzIDMapSince(f *testing.F) {
 		}
 	})
 }
+
+// T-C03-07 (F-04c 3.6.6): a since_id older than the oldest id still mapped gives the oldest
+// records held with lost, never a silent gap; the id just before the oldest held is no gap.
+func TestSinceEvictedIsLost(t *testing.T) {
+	m := &IDMap{epoch: 7, max: 3}
+	for i := range 6 {
+		m.Add([]Record{{Raw: lineAt(i)}}) // ids 1..6; held 4, 5, 6
+	}
+	for _, c := range []struct {
+		since int64
+		lost  bool
+		first int64
+	}{{1, true, 4}, {2, true, 4}, {3, false, 4}, {5, false, 6}} {
+		a := m.Since(c.since, 7, true, 10, time.UTC)
+		if a.Lost != c.lost || len(a.Records) == 0 || a.Records[0].ID != c.first {
+			t.Errorf("since %d: lost %v, %d records %+v", c.since, a.Lost, len(a.Records), a.Records)
+		}
+	}
+}

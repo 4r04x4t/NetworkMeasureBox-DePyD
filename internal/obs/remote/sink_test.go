@@ -3,6 +3,7 @@ package remote
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"net/netip"
 	"strconv"
 	"testing"
@@ -160,5 +161,81 @@ func runTLSCase(t *testing.T, ctx context.Context, c tlsCase) {
 	waitFor(t, ctx, "the refusal", func() bool { return s.Details().(map[string]any)["state"] == StateTLSVerifyFailed })
 	if len(r.all()) != 0 {
 		t.Error("a message reached a target whose certificate was refused")
+	}
+}
+
+// T-C03-89 (brief section 7): remote_target speaks TLS 1.2 or later with ECDHE AEAD suites only:
+// its ClientHello offers no older version and no other TLS 1.2 suite, and a receiver that offers
+// only TLS 1.1 or only CBC suites is refused and never gets a line.
+func TestTLSWeakReceiverRefused(t *testing.T) {
+	ctx := testCtx(t)
+	ip := netip.MustParseAddr("192.0.2.10")
+	weak := map[string]func(*tls.Config){
+		"tls1.1": func(c *tls.Config) {
+			c.MinVersion = tls.VersionTLS10 // #nosec G402 -- the weak receiver the sink must refuse
+			c.MaxVersion = tls.VersionTLS11 // #nosec G402 -- the weak receiver the sink must refuse
+		},
+		"cbc": func(c *tls.Config) {
+			c.MaxVersion = tls.VersionTLS12                                                                                  // #nosec G402 -- TLS 1.2 only, so the CBC suites below are what it offers
+			c.CipherSuites = []uint16{tls.TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA, tls.TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256} // #nosec G402 -- the weak receiver the sink must refuse
+		},
+	}
+	for name, weaken := range weak {
+		t.Run(name, func(t *testing.T) {
+			pool, cfg := testCA(t, nil, []netip.Addr{ip})
+			weaken(cfg)
+			hellos := recordHellos(cfg)
+			r := newTCPReceiver(t, cfg)
+			s := New(Options{Clock: newClock(), Target: Target{Kind: KindTLS, Host: ip.String(), Port: 6514, IP: true},
+				Level: obslog.LevelInfo, Hostname: "box", Dialer: mapDialer{r.addr()}, RootCAs: pool})
+			defer s.Close()
+			s.Offer(line(obslog.LevelInfo, "web", "tls_line", "over weak tls", 7))
+			var h *tls.ClientHelloInfo
+			select {
+			case h = <-hellos:
+			case <-ctx.Done():
+				t.Fatal("no ClientHello")
+			}
+			checkHello(t, h)
+			waitFor(t, ctx, "the closed handshake", func() bool { return r.endedAny() })
+			if len(r.all()) != 0 || s.Details().(map[string]any)["state"] == StateUp {
+				t.Errorf("a weak receiver was accepted: %d messages, details %v", len(r.all()), s.Details())
+			}
+		})
+	}
+}
+
+// recordHellos makes the receiver hand over the ClientHellos it gets (the first 16).
+func recordHellos(cfg *tls.Config) <-chan *tls.ClientHelloInfo {
+	hellos := make(chan *tls.ClientHelloInfo, 16)
+	cfg.GetConfigForClient = func(h *tls.ClientHelloInfo) (*tls.Config, error) {
+		select {
+		case hellos <- h:
+		default:
+		}
+		return nil, nil
+	}
+	return hellos
+}
+
+// checkHello: no version below TLS 1.2 offered, and every TLS 1.2 suite offered is ECDHE with AEAD.
+func checkHello(t *testing.T, h *tls.ClientHelloInfo) {
+	t.Helper()
+	for _, v := range h.SupportedVersions {
+		if v < tls.VersionTLS12 {
+			t.Errorf("offered %s", tls.VersionName(v))
+		}
+	}
+	allowed := map[uint16]bool{}
+	for _, id := range tlsSuites() {
+		allowed[id] = true
+	}
+	for _, id := range h.CipherSuites {
+		if id >= 0x1301 && id <= 0x1305 { // TLS 1.3 suites are AEAD with (EC)DHE by design
+			continue
+		}
+		if !allowed[id] && id != 0x00ff { // 0x00ff: the renegotiation SCSV, not a suite
+			t.Errorf("offered %s", tls.CipherSuiteName(id))
+		}
 	}
 }

@@ -59,6 +59,18 @@ func newTCPReceiver(t testing.TB, cfg *tls.Config) *receiver {
 	return r
 }
 
+// endedAny: a connection's reader has read to its end (for TLS: also a failed handshake).
+func (r *receiver) endedAny() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, e := range r.ended {
+		if e {
+			return true
+		}
+	}
+	return false
+}
+
 func newUDPReceiver(t testing.TB) *receiver {
 	t.Helper()
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
