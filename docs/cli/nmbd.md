@@ -456,7 +456,10 @@ Run by the owner as root in the ssh session. It writes nothing but its answer: n
   record is), `errors` (how many, then at most six of their codes), `last_restart` (`clean` or `unknown`),
   and the details: `profile`, `pid`, `uptime_s`, `starts`, `unclean`, `sandbox`, `seccomp_default`,
   `gomaxprocs`, `mem_limit_bytes`, `gc_percent`, `rss_kb`, `vm_data_kb`, `go_sys_kb`, `go_heap_kb`,
-  `clock_synced`, `log_write_errors`, `revision`, `commit_time`, the probe's and the outage engine's members
+  `clock_synced` (true when the kernel says so through adjtimex, or when busybox ntpd's hotplug event
+  wrote `/var/run/nmb-ntp-synced` from a stratum of 1 to 15 at most 2 h ago, root-owned and writable by root
+  alone: `/etc/hotplug.d/ntp/90-nmbd`), `clock_sync_source` (`kernel`, `ntpd` or `none`), `log_write_errors`,
+  `revision`, `commit_time`, the probe's and the outage engine's members
 (their sections above), and the speed members of package SPD-1:
   `speed_config` (`ok`, `missing` or `unreadable`: how `/etc/nmb/nmb.conf` was read at start),
   `speed_config_issues` (how many keys or lines of the speed sections were not taken), `listening_sockets`
@@ -479,7 +482,7 @@ Run by the owner as root in the ssh session. It writes nothing but its answer: n
   next due test or, while a test is held back, to the next try), `speed_sched_last` (`ok`, `error` or `skipped`
   for a scheduled job, `held` for a due test that was held back), `speed_sched_last_reason` (its code) and
   `speed_sched_last_age_s`, `speed_sched_runs` (scheduled jobs that reached the server since the daemon
-  started), and `speed_sched_skip_<reason>` (how often a due test was held back, per reason: `line_down`,
+  started), and `speed_skip_<reason>` (how often a due test was held back, per reason: `line_down`,
   `line_losing`, `line_unknown`, `busy`, `quiet_window`, `clock_unsynced`, and for a job that reached no
   server `metered_undecided`, `data_count_failed`, `cap_reached`, `daily_limit_reached`,
   `data_budget_reached`, `link_missing`, `other`; one count per
@@ -681,7 +684,7 @@ caught half-written, which may be a valid shorter file), nothing starts and it i
   that moment.
 - **The line.** A due test starts only while the outage engine's `line` is `up`. `down`, `losing` (every
   target inside a run of losses) and `unknown` hold it back; so does a daemon without the probe. This is a
-  skip (`speed_sched_skip_line_down` and so on), never a failed test, and it is looked at again before each
+  skip (`speed_skip_line_down` and so on), never a failed test, and it is looked at again before each
   server of a job.
 - **One test at a time.** A person's test wins: a due test that finds one running or waiting is held back
   (`busy`); the schedule never waits in the queue.

@@ -16,12 +16,13 @@ import (
 // memberOrder is the members of details in the order of brief 3.5, as text: the list under
 // test is not taken from the code.
 const memberOrder = "profile pid uptime_s starts unclean sandbox seccomp_default gomaxprocs mem_limit_bytes gc_percent " +
-	"rss_kb vm_data_kb go_sys_kb go_heap_kb clock_synced log_write_errors revision commit_time"
+	"rss_kb vm_data_kb go_sys_kb go_heap_kb clock_synced clock_sync_source log_write_errors revision commit_time"
 
 // fullDeps are the bed's dependencies with every source of a details member given.
 func (b *bed) fullDeps() Deps {
 	d := b.deps()
 	d.ClockSynced = func() (bool, bool) { return true, true }
+	d.ClockSyncSource = func() string { return SyncSourceNTPD }
 	d.Build = fakeBuild
 	return d
 }
@@ -76,7 +77,7 @@ func TestStatusRecordGolden(t *testing.T) {
 		`,"as_of_mono":11231000,"boot":"` + bootOf(1) + `","max_age_ms":15000,"level":"info","last_restart":{"reason":"unknown","ts":` + ms +
 		`},"errors":[],"details":{"profile":"router","pid":4242,"uptime_s":0,"starts":1,"unclean":0,"sandbox":"installed",` +
 		`"seccomp_default":"errno","gomaxprocs":1,"mem_limit_bytes":5242880,"gc_percent":50,"rss_kb":4321,"vm_data_kb":9876,` +
-		`"go_sys_kb":3456,"go_heap_kb":789,"clock_synced":true,"log_write_errors":0,"revision":"0123456789ab",` +
+		`"go_sys_kb":3456,"go_heap_kb":789,"clock_synced":true,"clock_sync_source":"ntpd","log_write_errors":0,"revision":"0123456789ab",` +
 		`"commit_time":"2026-11-20T09:00:00Z"}}}` + "\n"
 	if testStart().UnixMilli() != 1795168800123 {
 		t.Fatalf("the test's start is %d ms", testStart().UnixMilli())
@@ -115,6 +116,7 @@ func TestStatusMembersAndNothingElse(t *testing.T) {
 		}, []string{"mem_limit_bytes"}},
 		{"no clock-sync reader", func(d *Deps) { d.ClockSynced = nil }, []string{"clock_synced"}},
 		{"the clock-sync state cannot be read", func(d *Deps) { d.ClockSynced = func() (bool, bool) { return true, false } }, []string{"clock_synced"}},
+		{"no clock-sync source reader", func(d *Deps) { d.ClockSyncSource = nil }, []string{"clock_sync_source"}},
 		{"no build information", func(d *Deps) { d.Build = nil }, []string{"revision", "commit_time"}},
 		{"build information without a revision", func(d *Deps) { d.Build = fakeInfoOnly }, []string{"revision", "commit_time"}},
 		{"no proof's answer (the trace helper)", func(d *Deps) { d.seccompDefault = "" }, []string{"seccomp_default"}},

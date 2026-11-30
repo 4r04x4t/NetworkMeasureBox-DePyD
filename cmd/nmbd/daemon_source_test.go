@@ -139,7 +139,7 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 	want := map[string]int{
 		routerSource + " Run": 1, routerSource + " Status": 1, routerSource + " RefuseStart": 5, routerSource + " Signals": 1,
 		routerSource + " Deps": 2, routerSource + " StatusDeps": 2, routerSource + " Folder": 2, routerSource + " PeerTable": 2,
-		routerSource + " NewBootSource": 2, routerSource + " ClockSynced": 1, routerSource + " ReadMemory": 1,
+		routerSource + " NewBootSource": 2, routerSource + " ClockSynced": 1, routerSource + " ClockSyncSource": 1, routerSource + " ReadMemory": 1,
 		routerSource + " Component": 1, routerSource + " RootComponent": 1,
 		// RT-1043b4: the descriptor move handed into Deps, called by the body behind the proof.
 		routerSource + " RedirectStderr": 1,
