@@ -28,6 +28,15 @@ func loadVectors(t *testing.T, name, op string) vectorFile {
 	if err := json.Unmarshal(raw, &f); err != nil || f.Area != "log" || f.Op != op || len(f.Vectors) == 0 {
 		t.Fatalf("%s: %v", name, err)
 	}
+	for i, v := range f.Vectors {
+		var e struct {
+			Output json.RawMessage `json:"output"`
+		}
+		if err := json.Unmarshal(v.Expect, &e); err != nil || len(e.Output) == 0 {
+			t.Fatalf("%s %s: no expect.output (%v)", name, v.ID, err)
+		}
+		f.Vectors[i].Expect = e.Output // F-07 4.1: the expected answer is expect.output
+	}
 	return f
 }
 

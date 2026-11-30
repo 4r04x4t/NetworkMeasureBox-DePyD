@@ -1,0 +1,400 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "additionalProperties": false,
+  "description": "spec/log/limits.json: the size and time limits of the structured log (F-04c 3.12, brief C-03 3.1.9, 3.3-3.5); byte limits count encoded bytes.",
+  "properties": {
+    "$schema": {
+      "const": "meta/log-limits.schema.json",
+      "type": "string"
+    },
+    "desc": {
+      "description": "English, for people",
+      "type": "string",
+      "x-maxBytes": 2000
+    },
+    "file": {
+      "additionalProperties": false,
+      "properties": {
+        "file_min_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "oversized_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "queue_lines": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "recheck_s": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "share_mixed_pct": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "share_pct": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "shrunk_backups_max": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file_min_bytes",
+        "oversized_bytes",
+        "queue_lines",
+        "recheck_s",
+        "share_mixed_pct",
+        "share_pct",
+        "shrunk_backups_max"
+      ],
+      "type": "object"
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "level": {
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "default_from": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "ttl_s_max": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ttl_s_min": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ttl_s_zero": {
+          "type": "string",
+          "x-maxBytes": 200
+        }
+      },
+      "required": ["by", "default_from", "ttl_s_max", "ttl_s_min", "ttl_s_zero"],
+      "type": "object"
+    },
+    "line": {
+      "additionalProperties": false,
+      "properties": {
+        "cut_marker": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "cut_rule": {
+          "type": "string",
+          "x-maxBytes": 1000
+        },
+        "err_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "event_given_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "line_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "msg_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "refused_field_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seq_width_reserved": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stack_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stack_frames": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "str_value_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "values_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cut_marker",
+        "cut_rule",
+        "err_bytes",
+        "event_given_bytes",
+        "line_bytes",
+        "msg_bytes",
+        "refused_field_bytes",
+        "seq_width_reserved",
+        "stack_bytes",
+        "stack_frames",
+        "str_value_bytes",
+        "values_bytes"
+      ],
+      "type": "object"
+    },
+    "repeat": {
+      "additionalProperties": false,
+      "properties": {
+        "kept_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "open_windows": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "window_s": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": ["kept_bytes", "open_windows", "window_s"],
+      "type": "object"
+    },
+    "ring": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lines": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "page_payload_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "q_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved_lines": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tail_limit_default": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tail_limit_max": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bytes",
+        "lines",
+        "page_payload_bytes",
+        "q_bytes",
+        "reserved_bytes",
+        "reserved_lines",
+        "tail_limit_default",
+        "tail_limit_max"
+      ],
+      "type": "object"
+    },
+    "run_files": {
+      "additionalProperties": false,
+      "properties": {
+        "flush.json": {
+          "additionalProperties": false,
+          "properties": {
+            "format": {
+              "type": "string",
+              "x-maxBytes": 32
+            },
+            "max_bytes": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "mode": {
+              "type": "string",
+              "x-maxBytes": 8
+            }
+          },
+          "required": ["format", "max_bytes", "mode"],
+          "type": "object"
+        },
+        "level.json": {
+          "additionalProperties": false,
+          "properties": {
+            "format": {
+              "type": "string",
+              "x-maxBytes": 32
+            },
+            "max_bytes": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "mode": {
+              "type": "string",
+              "x-maxBytes": 8
+            }
+          },
+          "required": ["format", "max_bytes", "mode"],
+          "type": "object"
+        },
+        "tail.pending": {
+          "additionalProperties": false,
+          "properties": {
+            "max_bytes": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "mode": {
+              "type": "string",
+              "x-maxBytes": 8
+            }
+          },
+          "required": ["max_bytes", "mode"],
+          "type": "object"
+        }
+      },
+      "required": ["flush.json", "level.json", "tail.pending"],
+      "type": "object"
+    },
+    "sink_failed": {
+      "additionalProperties": false,
+      "properties": {
+        "per_sink_and_component_s": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": ["per_sink_and_component_s"],
+      "type": "object"
+    },
+    "stream": {
+      "additionalProperties": false,
+      "properties": {
+        "queue_lines": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": ["queue_lines"],
+      "type": "object"
+    },
+    "tail": {
+      "additionalProperties": false,
+      "properties": {
+        "buffer_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cap": {
+          "type": "string",
+          "x-maxBytes": 200
+        },
+        "clean_flushes_per_hour": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "crash_flush_every_s": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "flush_every_s": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pending_bytes": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "buffer_bytes",
+        "cap",
+        "clean_flushes_per_hour",
+        "crash_flush_every_s",
+        "flush_every_s",
+        "pending_bytes"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "$schema",
+    "format",
+    "desc",
+    "line",
+    "repeat",
+    "level",
+    "ring",
+    "file",
+    "stream",
+    "tail",
+    "sink_failed",
+    "run_files"
+  ],
+  "type": "object"
+}

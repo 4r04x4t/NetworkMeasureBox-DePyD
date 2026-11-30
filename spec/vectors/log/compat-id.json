@@ -8,7 +8,9 @@
     {
       "desc": "two processes write interleaved records; polling with since_id = last_id returns each record exactly once in time order; after an API restart a since_id of the old epoch, or one above last_id, gives the oldest records held with lost set once",
       "expect": {
-        "steps": "see input.steps[].expect"
+        "output": {
+          "steps": "see input.steps[].expect"
+        }
       },
       "id": "log.compat-id.two-processes",
       "input": {
@@ -25,96 +27,64 @@
         "steps": [
           {
             "merge": {
-              "a": [
-                0,
-                1
-              ],
-              "b": [
-                0
-              ]
+              "a": [0, 1],
+              "b": [0]
             }
           },
           {
+            "expect": {
+              "ids": [1, 2, 3],
+              "last_id": 3,
+              "lost": false,
+              "messages": ["a1", "b1", "a2"]
+            },
             "poll": {
               "limit": 200
-            },
-            "expect": {
-              "messages": [
-                "a1",
-                "b1",
-                "a2"
-              ],
-              "ids": [
-                1,
-                2,
-                3
-              ],
-              "last_id": 3,
-              "lost": false
             }
           },
           {
             "merge": {
-              "a": [
-                2
-              ],
-              "b": [
-                1,
-                2
-              ]
+              "a": [2],
+              "b": [1, 2]
             }
           },
           {
-            "poll": {
-              "since_id": 3,
-              "epoch": "current",
-              "limit": 200
-            },
             "expect": {
-              "messages": [
-                "b2",
-                "a3",
-                "b3"
-              ],
-              "ids": [
-                4,
-                5,
-                6
-              ],
+              "ids": [4, 5, 6],
               "last_id": 6,
-              "lost": false
+              "lost": false,
+              "messages": ["b2", "a3", "b3"]
+            },
+            "poll": {
+              "epoch": "current",
+              "limit": 200,
+              "since_id": 3
             }
           },
           {
-            "poll": {
-              "since_id": 6,
-              "epoch": "current",
-              "limit": 200
-            },
             "expect": {
-              "messages": [],
               "ids": [],
               "last_id": 6,
-              "lost": false
+              "lost": false,
+              "messages": []
+            },
+            "poll": {
+              "epoch": "current",
+              "limit": 200,
+              "since_id": 6
             }
           },
           {
-            "poll": {
-              "since_id": 3,
-              "epoch": "current",
-              "limit": 2
-            },
             "expect": {
-              "messages": [
-                "b2",
-                "a3"
-              ],
-              "ids": [
-                4,
-                5
-              ],
+              "ids": [4, 5],
               "last_id": 5,
-              "lost": false
+              "lost": false,
+              "messages": ["b2", "a3"]
+            },
+            "poll": {
+              "epoch": "current",
+              "limit": 2,
+              "since_id": 3
             }
           },
           {
@@ -122,83 +92,47 @@
           },
           {
             "merge": {
-              "a": [
-                0,
-                1,
-                2
-              ],
-              "b": [
-                0,
-                1,
-                2
-              ]
+              "a": [0, 1, 2],
+              "b": [0, 1, 2]
             }
           },
           {
-            "poll": {
-              "since_id": 6,
-              "epoch": "previous",
-              "limit": 200
-            },
             "expect": {
-              "messages": [
-                "a1",
-                "b1",
-                "a2",
-                "b2",
-                "a3",
-                "b3"
-              ],
-              "ids": [
-                1,
-                2,
-                3,
-                4,
-                5,
-                6
-              ],
+              "ids": [1, 2, 3, 4, 5, 6],
               "last_id": 6,
-              "lost": true
+              "lost": true,
+              "messages": ["a1", "b1", "a2", "b2", "a3", "b3"]
+            },
+            "poll": {
+              "epoch": "previous",
+              "limit": 200,
+              "since_id": 6
             }
           },
           {
-            "poll": {
-              "since_id": 6,
-              "epoch": "current",
-              "limit": 200
-            },
             "expect": {
-              "messages": [],
               "ids": [],
               "last_id": 6,
-              "lost": false
+              "lost": false,
+              "messages": []
+            },
+            "poll": {
+              "epoch": "current",
+              "limit": 200,
+              "since_id": 6
             }
           },
           {
-            "poll": {
-              "since_id": 9,
-              "epoch": "current",
-              "limit": 200
-            },
             "expect": {
-              "messages": [
-                "a1",
-                "b1",
-                "a2",
-                "b2",
-                "a3",
-                "b3"
-              ],
-              "ids": [
-                1,
-                2,
-                3,
-                4,
-                5,
-                6
-              ],
+              "ids": [1, 2, 3, 4, 5, 6],
               "last_id": 6,
-              "lost": true
+              "lost": true,
+              "messages": ["a1", "b1", "a2", "b2", "a3", "b3"]
+            },
+            "poll": {
+              "epoch": "current",
+              "limit": 200,
+              "since_id": 9
             }
           }
         ]
@@ -209,10 +143,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RE-0331",
-        "REQ-RM-1197"
-      ]
+      "req": ["REQ-RE-0331", "REQ-RM-1197"]
     }
   ]
 }

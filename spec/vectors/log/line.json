@@ -6,23 +6,36 @@
   "op": "line",
   "vectors": [
     {
-      "desc": "the keys of an info line in F-04c 3.6.1 order; UTC with three fraction digits and Z",
+      "desc": "an unknown optional value is absent, a measured 0 is 0 (Maybe)",
       "expect": {
-        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"info\",\"comp\":\"netd\",\"event\":\"dhcp_offer_timeout\",\"msg\":\"no offer\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
+        "output": {
+          "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"info\",\"comp\":\"speed\",\"event\":\"result\",\"msg\":\"done\",\"values\":{\"rtt_ms\":0},\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
+        }
       },
-      "id": "log.line.minimal",
+      "id": "log.line.absent-optional",
       "input": {
-        "wall": "2026-11-12T10:00:00.123Z",
         "boot": "0000abcd",
+        "comp": "speed",
+        "event": "result",
+        "fields": [
+          {
+            "int": 0,
+            "key": "rtt_ms"
+          },
+          {
+            "int": 3,
+            "key": "loss",
+            "known": false
+          }
+        ],
+        "level": "info",
         "mono": 11231000,
+        "msg": "done",
         "pid": 4242,
+        "scrubber": true,
         "seq": 7,
         "synced": true,
-        "scrubber": true,
-        "level": "info",
-        "comp": "netd",
-        "event": "dhcp_offer_timeout",
-        "msg": "no offer"
+        "wall": "2026-11-12T10:00:00.123Z"
       },
       "provenance": {
         "added": "2026-11-12",
@@ -30,95 +43,121 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-PP-0151",
-        "REQ-RE-0185"
-      ]
+      "req": ["REQ-CL-0154", "KF-0114"]
+    },
+    {
+      "desc": "an event code outside the grammar is written as bad_event with the given code in values.event_given",
+      "expect": {
+        "output": {
+          "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"info\",\"comp\":\"netd\",\"event\":\"bad_event\",\"msg\":\"x\",\"values\":{\"event_given\":\"Bad Event!\"},\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
+        }
+      },
+      "id": "log.line.bad-event",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "event": "Bad Event!",
+        "level": "info",
+        "mono": 11231000,
+        "msg": "x",
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0151"]
+    },
+    {
+      "desc": "only what JSON requires is escaped (\\\", \\\\, \\n, \\r, \\t, lower-case \\u00xx); <>& U+2028 DEL and non-ASCII literal; invalid UTF-8 becomes U+FFFD",
+      "expect": {
+        "output": {
+          "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"warn\",\"comp\":\"web\",\"event\":\"odd_text\",\"msg\":\"\\\"\\\\\\n\\t\\r\\u0001\\u001f<>& é�A\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
+        }
+      },
+      "id": "log.line.escaping",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "web",
+        "event": "odd_text",
+        "level": "warn",
+        "mono": 11231000,
+        "msg_hex": "225c0a090d011f7f3c3e26e280a8c3a9ff41",
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0151"]
     },
     {
       "desc": "sub, values of every type, err, stack, src, clock, ev in order; 2^53 as a string, -(2^53-1) a number",
       "expect": {
-        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"error\",\"comp\":\"netd\",\"sub\":\"dhcp\",\"event\":\"lease_failed\",\"msg\":\"the lease failed\",\"values\":{\"iface\":\"eth0\",\"took_ms\":1200,\"ok\":false,\"state\":\"bound\",\"big\":\"9007199254740992\",\"neg\":-9007199254740991,\"zero\":0},\"err\":\"read: timeout\",\"stack\":\"nmb/x.f dhcp/client.go:12\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7,\"src\":\"dhcp/client.go:12\",\"clock\":\"unsynced\",\"ev\":42}\n"
+        "output": {
+          "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"error\",\"comp\":\"netd\",\"sub\":\"dhcp\",\"event\":\"lease_failed\",\"msg\":\"the lease failed\",\"values\":{\"iface\":\"eth0\",\"took_ms\":1200,\"ok\":false,\"state\":\"bound\",\"big\":\"9007199254740992\",\"neg\":-9007199254740991,\"zero\":0},\"err\":\"read: timeout\",\"stack\":\"nmb/x.f dhcp/client.go:12\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7,\"src\":\"dhcp/client.go:12\",\"clock\":\"unsynced\",\"ev\":42}\n"
+        }
       },
       "id": "log.line.every-key",
       "input": {
-        "wall": "2026-11-12T10:00:00.123Z",
         "boot": "0000abcd",
-        "mono": 11231000,
-        "pid": 4242,
-        "seq": 7,
-        "synced": false,
-        "scrubber": true,
-        "level": "error",
         "comp": "netd",
-        "sub": "dhcp",
+        "err": "read: timeout",
+        "ev": 42,
         "event": "lease_failed",
-        "msg": "the lease failed",
         "fields": [
           {
-            "key": "iface",
-            "iface": "eth0"
+            "iface": "eth0",
+            "key": "iface"
           },
           {
-            "key": "took_ms",
-            "int": 1200
+            "int": 1200,
+            "key": "took_ms"
           },
           {
-            "key": "ok",
-            "bool": false
+            "bool": false,
+            "key": "ok"
           },
           {
-            "key": "state",
-            "code": "bound"
+            "code": "bound",
+            "key": "state"
           },
           {
             "key": "big",
             "uint": "9007199254740992"
           },
           {
-            "key": "neg",
-            "int": -9007199254740991
+            "int": -9007199254740991,
+            "key": "neg"
           },
           {
-            "key": "zero",
-            "int": 0
+            "int": 0,
+            "key": "zero"
           }
         ],
-        "err": "read: timeout",
-        "stack": "nmb/x.f dhcp/client.go:12",
-        "src": "dhcp/client.go:12",
-        "ev": 42
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0151",
-        "REQ-CL-0154",
-        "KF-0114"
-      ]
-    },
-    {
-      "desc": "only what JSON requires is escaped (\\\", \\\\, \\n, \\r, \\t, lower-case \\u00xx); <>& U+2028 DEL and non-ASCII literal; invalid UTF-8 becomes U+FFFD",
-      "expect": {
-        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"warn\",\"comp\":\"web\",\"event\":\"odd_text\",\"msg\":\"\\\"\\\\\\n\\t\\r\\u0001\\u001f<>& é�A\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
-      },
-      "id": "log.line.escaping",
-      "input": {
-        "wall": "2026-11-12T10:00:00.123Z",
-        "boot": "0000abcd",
+        "level": "error",
         "mono": 11231000,
+        "msg": "the lease failed",
         "pid": 4242,
-        "seq": 7,
-        "synced": true,
         "scrubber": true,
-        "level": "warn",
-        "comp": "web",
-        "event": "odd_text",
-        "msg_hex": "225c0a090d011f7f3c3e26e280a8c3a9ff41"
+        "seq": 7,
+        "src": "dhcp/client.go:12",
+        "stack": "nmb/x.f dhcp/client.go:12",
+        "sub": "dhcp",
+        "synced": false,
+        "wall": "2026-11-12T10:00:00.123Z"
       },
       "provenance": {
         "added": "2026-11-12",
@@ -126,28 +165,28 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-PP-0151"
-      ]
+      "req": ["REQ-PP-0151", "REQ-CL-0154", "KF-0114"]
     },
     {
       "desc": "each byte that starts no valid UTF-8 sequence becomes one U+FFFD: a6 c0 (two lone bytes) and e2 82 (a three-byte sequence cut after two) give four, the A after them stays (encoding/json's rule; strings.ToValidUTF8 would give one per run)",
       "expect": {
-        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"warn\",\"comp\":\"web\",\"event\":\"odd_bytes\",\"msg\":\"����A\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":8}\n"
+        "output": {
+          "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"warn\",\"comp\":\"web\",\"event\":\"odd_bytes\",\"msg\":\"����A\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":8}\n"
+        }
       },
       "id": "log.line.invalid-utf8-bytes",
       "input": {
-        "wall": "2026-11-12T10:00:00.123Z",
         "boot": "0000abcd",
-        "mono": 11231000,
-        "pid": 4242,
-        "seq": 8,
-        "synced": true,
-        "scrubber": true,
-        "level": "warn",
         "comp": "web",
         "event": "odd_bytes",
-        "msg_hex": "a6c0e28241"
+        "level": "warn",
+        "mono": 11231000,
+        "msg_hex": "a6c0e28241",
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 8,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
       },
       "provenance": {
         "added": "2026-11-13",
@@ -155,164 +194,28 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-PP-0151"
-      ]
+      "req": ["REQ-PP-0151"]
     },
     {
-      "desc": "Boot() unknown: boot 00000000, mono 0 and clock unsynced (B24); the wall clock is synchronised",
+      "desc": "the keys of an info line in F-04c 3.6.1 order; UTC with three fraction digits and Z",
       "expect": {
-        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"info\",\"comp\":\"probe\",\"event\":\"started\",\"msg\":\"\",\"boot\":\"00000000\",\"mono\":0,\"pid\":4242,\"seq\":7,\"clock\":\"unsynced\"}\n"
+        "output": {
+          "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"info\",\"comp\":\"netd\",\"event\":\"dhcp_offer_timeout\",\"msg\":\"no offer\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
+        }
       },
-      "id": "log.line.unknown-boot",
+      "id": "log.line.minimal",
       "input": {
-        "wall": "2026-11-12T10:00:00.123Z",
-        "boot": null,
-        "mono": null,
-        "pid": 4242,
-        "seq": 7,
-        "synced": true,
-        "scrubber": true,
-        "level": "info",
-        "comp": "probe",
-        "event": "started",
-        "msg": ""
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0151"
-      ]
-    },
-    {
-      "desc": "an unknown optional value is absent, a measured 0 is 0 (Maybe)",
-      "expect": {
-        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"info\",\"comp\":\"speed\",\"event\":\"result\",\"msg\":\"done\",\"values\":{\"rtt_ms\":0},\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
-      },
-      "id": "log.line.absent-optional",
-      "input": {
-        "wall": "2026-11-12T10:00:00.123Z",
         "boot": "0000abcd",
-        "mono": 11231000,
-        "pid": 4242,
-        "seq": 7,
-        "synced": true,
-        "scrubber": true,
-        "level": "info",
-        "comp": "speed",
-        "event": "result",
-        "msg": "done",
-        "fields": [
-          {
-            "key": "rtt_ms",
-            "int": 0
-          },
-          {
-            "key": "loss",
-            "int": 3,
-            "known": false
-          }
-        ]
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-CL-0154",
-        "KF-0114"
-      ]
-    },
-    {
-      "desc": "a group is one level deep: a group inside it is left out",
-      "expect": {
-        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"info\",\"comp\":\"netd\",\"event\":\"link\",\"msg\":\"up\",\"values\":{\"a\":{\"x\":1}},\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
-      },
-      "id": "log.line.one-level",
-      "input": {
-        "wall": "2026-11-12T10:00:00.123Z",
-        "boot": "0000abcd",
-        "mono": 11231000,
-        "pid": 4242,
-        "seq": 7,
-        "synced": true,
-        "scrubber": true,
-        "level": "info",
         "comp": "netd",
-        "event": "link",
-        "msg": "up",
-        "fields": [
-          {
-            "key": "a",
-            "group": [
-              {
-                "key": "x",
-                "int": 1
-              },
-              {
-                "key": "b",
-                "group": [
-                  {
-                    "key": "y",
-                    "int": 2
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0151"
-      ]
-    },
-    {
-      "desc": "a secret-named field and a reserved key are refused by name, never the value; the logger's members come first",
-      "expect": {
-        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"info\",\"comp\":\"netd\",\"event\":\"pppoe_up\",\"msg\":\"up\",\"values\":{\"refused_field\":\"password,repeated\",\"iface\":\"ppp0\"},\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
-      },
-      "id": "log.line.refused",
-      "input": {
-        "wall": "2026-11-12T10:00:00.123Z",
-        "boot": "0000abcd",
+        "event": "dhcp_offer_timeout",
+        "level": "info",
         "mono": 11231000,
+        "msg": "no offer",
         "pid": 4242,
+        "scrubber": true,
         "seq": 7,
         "synced": true,
-        "scrubber": true,
-        "level": "info",
-        "comp": "netd",
-        "event": "pppoe_up",
-        "msg": "up",
-        "refused_names": [
-          "password"
-        ],
-        "fields": [
-          {
-            "key": "password",
-            "str": "test-token-0000000000000001"
-          },
-          {
-            "key": "repeated",
-            "int": 5
-          },
-          {
-            "key": "iface",
-            "iface": "ppp0"
-          }
-        ]
+        "wall": "2026-11-12T10:00:00.123Z"
       },
       "provenance": {
         "added": "2026-11-12",
@@ -320,73 +223,43 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1071",
-        "REQ-TS-0169"
-      ]
+      "req": ["REQ-PP-0151", "REQ-RE-0185"]
     },
     {
       "desc": "no scrubber installed: msg withheld, err and every Str left out and counted, codes and numbers written (O-F04-295)",
       "expect": {
-        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"error\",\"comp\":\"web\",\"event\":\"login_failed\",\"msg\":\"withheld: no scrubber\",\"values\":{\"withheld\":3,\"code\":\"denied\",\"n\":3},\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
+        "output": {
+          "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"error\",\"comp\":\"web\",\"event\":\"login_failed\",\"msg\":\"withheld: no scrubber\",\"values\":{\"withheld\":3,\"code\":\"denied\",\"n\":3},\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
+        }
       },
       "id": "log.line.no-scrubber",
       "input": {
-        "wall": "2026-11-12T10:00:00.123Z",
         "boot": "0000abcd",
-        "mono": 11231000,
-        "pid": 4242,
-        "seq": 7,
-        "synced": true,
-        "scrubber": false,
-        "level": "error",
         "comp": "web",
-        "event": "login_failed",
-        "msg": "from somewhere",
         "err": "bad",
+        "event": "login_failed",
         "fields": [
           {
             "key": "user",
             "str": "someone"
           },
           {
-            "key": "code",
-            "code": "denied"
+            "code": "denied",
+            "key": "code"
           },
           {
-            "key": "n",
-            "int": 3
+            "int": 3,
+            "key": "n"
           }
-        ]
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-RM-1071"
-      ]
-    },
-    {
-      "desc": "an event code outside the grammar is written as bad_event with the given code in values.event_given",
-      "expect": {
-        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"info\",\"comp\":\"netd\",\"event\":\"bad_event\",\"msg\":\"x\",\"values\":{\"event_given\":\"Bad Event!\"},\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
-      },
-      "id": "log.line.bad-event",
-      "input": {
-        "wall": "2026-11-12T10:00:00.123Z",
-        "boot": "0000abcd",
+        ],
+        "level": "error",
         "mono": 11231000,
+        "msg": "from somewhere",
         "pid": 4242,
+        "scrubber": false,
         "seq": 7,
         "synced": true,
-        "scrubber": true,
-        "level": "info",
-        "comp": "netd",
-        "event": "Bad Event!",
-        "msg": "x"
+        "wall": "2026-11-12T10:00:00.123Z"
       },
       "provenance": {
         "added": "2026-11-12",
@@ -394,30 +267,123 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-PP-0151"
-      ]
+      "req": ["REQ-RM-1071"]
     },
     {
-      "desc": "the level below debug (C03-R01) with src",
+      "desc": "a group is one level deep: a group inside it is left out",
       "expect": {
-        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"trace\",\"comp\":\"probe\",\"sub\":\"icmp\",\"event\":\"packet\",\"msg\":\"echo\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7,\"src\":\"icmp/probe.go:88\"}\n"
+        "output": {
+          "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"info\",\"comp\":\"netd\",\"event\":\"link\",\"msg\":\"up\",\"values\":{\"a\":{\"x\":1}},\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
+        }
+      },
+      "id": "log.line.one-level",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "event": "link",
+        "fields": [
+          {
+            "group": [
+              {
+                "int": 1,
+                "key": "x"
+              },
+              {
+                "group": [
+                  {
+                    "int": 2,
+                    "key": "y"
+                  }
+                ],
+                "key": "b"
+              }
+            ],
+            "key": "a"
+          }
+        ],
+        "level": "info",
+        "mono": 11231000,
+        "msg": "up",
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0151"]
+    },
+    {
+      "desc": "a secret-named field and a reserved key are refused by name, never the value; the logger's members come first",
+      "expect": {
+        "output": {
+          "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"info\",\"comp\":\"netd\",\"event\":\"pppoe_up\",\"msg\":\"up\",\"values\":{\"refused_field\":\"password,repeated\",\"iface\":\"ppp0\"},\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}\n"
+        }
+      },
+      "id": "log.line.refused",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "event": "pppoe_up",
+        "fields": [
+          {
+            "key": "password",
+            "str": "test-token-0000000000000001"
+          },
+          {
+            "int": 5,
+            "key": "repeated"
+          },
+          {
+            "iface": "ppp0",
+            "key": "iface"
+          }
+        ],
+        "level": "info",
+        "mono": 11231000,
+        "msg": "up",
+        "pid": 4242,
+        "refused_names": ["password"],
+        "scrubber": true,
+        "seq": 7,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RM-1071", "REQ-TS-0169"]
+    },
+    {
+      "desc": "the level below debug (brief C-03, requirement R01) with src",
+      "expect": {
+        "output": {
+          "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"trace\",\"comp\":\"probe\",\"sub\":\"icmp\",\"event\":\"packet\",\"msg\":\"echo\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7,\"src\":\"icmp/probe.go:88\"}\n"
+        }
       },
       "id": "log.line.trace",
       "input": {
-        "wall": "2026-11-12T10:00:00.123Z",
         "boot": "0000abcd",
-        "mono": 11231000,
-        "pid": 4242,
-        "seq": 7,
-        "synced": true,
-        "scrubber": true,
-        "level": "trace",
         "comp": "probe",
-        "sub": "icmp",
         "event": "packet",
+        "level": "trace",
+        "mono": 11231000,
         "msg": "echo",
-        "src": "icmp/probe.go:88"
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "src": "icmp/probe.go:88",
+        "sub": "icmp",
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
       },
       "provenance": {
         "added": "2026-11-12",
@@ -425,9 +391,36 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-PP-0151"
-      ]
+      "req": ["REQ-PP-0151"]
+    },
+    {
+      "desc": "Boot() unknown: boot 00000000, mono 0 and clock unsynced (B24); the wall clock is synchronised",
+      "expect": {
+        "output": {
+          "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"info\",\"comp\":\"probe\",\"event\":\"started\",\"msg\":\"\",\"boot\":\"00000000\",\"mono\":0,\"pid\":4242,\"seq\":7,\"clock\":\"unsynced\"}\n"
+        }
+      },
+      "id": "log.line.unknown-boot",
+      "input": {
+        "boot": null,
+        "comp": "probe",
+        "event": "started",
+        "level": "info",
+        "mono": null,
+        "msg": "",
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0151"]
     }
   ]
 }

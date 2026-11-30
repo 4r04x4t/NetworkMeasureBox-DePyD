@@ -6,65 +6,17 @@
   "op": "rfc5424",
   "vectors": [
     {
-      "desc": "a warn line: facility daemon (3) and severity 4 give PRI 28; APP-NAME the component, PROCID the pid, MSGID the event; the JSON line byte for byte after the BOM",
-      "expect": {
-        "message": "<28>1 2026-11-12T10:00:00.123Z box.example.com netd 4242 dhcp_offer_timeout - ﻿{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"warn\",\"comp\":\"netd\",\"sub\":\"dhcp\",\"event\":\"dhcp_offer_timeout\",\"msg\":\"no offer\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}"
-      },
-      "id": "log.rfc5424.warn-line",
-      "input": {
-        "kind": "log",
-        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"warn\",\"comp\":\"netd\",\"sub\":\"dhcp\",\"event\":\"dhcp_offer_timeout\",\"msg\":\"no offer\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}",
-        "host": "box.example.com",
-        "level": "warn",
-        "comp": "netd",
-        "event": "dhcp_offer_timeout",
-        "pid": 4242
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0135"
-      ]
-    },
-    {
-      "desc": "no host name: the NILVALUE; crit is severity 2 (PRI 26); MSGID cut to 32 characters",
-      "expect": {
-        "message": "<26>1 2026-11-12T10:00:00.123Z - speed 17 an_event_code_longer_than_thirty - ﻿{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"crit\",\"comp\":\"speed\",\"event\":\"an_event_code_longer_than_thirty_two_bytes\",\"msg\":\"x\",\"boot\":\"0000abcd\",\"mono\":1,\"pid\":17,\"seq\":1}"
-      },
-      "id": "log.rfc5424.nil-host",
-      "input": {
-        "kind": "log",
-        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"crit\",\"comp\":\"speed\",\"event\":\"an_event_code_longer_than_thirty_two_bytes\",\"msg\":\"x\",\"boot\":\"0000abcd\",\"mono\":1,\"pid\":17,\"seq\":1}",
-        "host": "",
-        "level": "crit",
-        "comp": "speed",
-        "event": "an_event_code_longer_than_thirty_two_bytes",
-        "pid": 17
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0135"
-      ]
-    },
-    {
       "desc": "an audit record: facility log audit (13) and severity notice (5) give PRI 109; TIMESTAMP from ts; APP-NAME maint; MSGID the action; the record byte for byte",
       "expect": {
-        "message": "<109>1 2026-11-12T10:00:00.123Z box.example.com maint 900 maintenance_on - ﻿{\"seq\":12,\"ts\":1794477600123,\"action\":\"maintenance_on\",\"actor\":\"maint:0123456789abcdef\",\"hash\":\"00\"}"
+        "output": {
+          "message": "<109>1 2026-11-12T10:00:00.123Z box.example.com maint 900 maintenance_on - ﻿{\"seq\":12,\"ts\":1794477600123,\"action\":\"maintenance_on\",\"actor\":\"maint:0123456789abcdef\",\"hash\":\"00\"}"
+        }
       },
       "id": "log.rfc5424.audit",
       "input": {
+        "host": "box.example.com",
         "kind": "audit",
         "line": "{\"seq\":12,\"ts\":1794477600123,\"action\":\"maintenance_on\",\"actor\":\"maint:0123456789abcdef\",\"hash\":\"00\"}",
-        "host": "box.example.com",
         "pid": 900
       },
       "provenance": {
@@ -73,10 +25,57 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-PP-0135",
-        "REQ-PP-0199"
-      ]
+      "req": ["REQ-PP-0135", "REQ-PP-0199"]
+    },
+    {
+      "desc": "no host name: the NILVALUE; crit is severity 2 (PRI 26); MSGID cut to 32 characters",
+      "expect": {
+        "output": {
+          "message": "<26>1 2026-11-12T10:00:00.123Z - speed 17 an_event_code_longer_than_thirty - ﻿{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"crit\",\"comp\":\"speed\",\"event\":\"an_event_code_longer_than_thirty_two_bytes\",\"msg\":\"x\",\"boot\":\"0000abcd\",\"mono\":1,\"pid\":17,\"seq\":1}"
+        }
+      },
+      "id": "log.rfc5424.nil-host",
+      "input": {
+        "comp": "speed",
+        "event": "an_event_code_longer_than_thirty_two_bytes",
+        "host": "",
+        "kind": "log",
+        "level": "crit",
+        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"crit\",\"comp\":\"speed\",\"event\":\"an_event_code_longer_than_thirty_two_bytes\",\"msg\":\"x\",\"boot\":\"0000abcd\",\"mono\":1,\"pid\":17,\"seq\":1}",
+        "pid": 17
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0135"]
+    },
+    {
+      "desc": "a warn line: facility daemon (3) and severity 4 give PRI 28; APP-NAME the component, PROCID the pid, MSGID the event; the JSON line byte for byte after the BOM",
+      "expect": {
+        "output": {
+          "message": "<28>1 2026-11-12T10:00:00.123Z box.example.com netd 4242 dhcp_offer_timeout - ﻿{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"warn\",\"comp\":\"netd\",\"sub\":\"dhcp\",\"event\":\"dhcp_offer_timeout\",\"msg\":\"no offer\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}"
+        }
+      },
+      "id": "log.rfc5424.warn-line",
+      "input": {
+        "comp": "netd",
+        "event": "dhcp_offer_timeout",
+        "host": "box.example.com",
+        "kind": "log",
+        "level": "warn",
+        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"warn\",\"comp\":\"netd\",\"sub\":\"dhcp\",\"event\":\"dhcp_offer_timeout\",\"msg\":\"no offer\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":7}",
+        "pid": 4242
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0135"]
     }
   ]
 }

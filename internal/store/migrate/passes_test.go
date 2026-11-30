@@ -60,28 +60,42 @@ func cellOf(t *testing.T, raw json.RawMessage) Value {
 	return FloatV(f)
 }
 
-func loadRows(t *testing.T) map[string]Row {
-	var spec struct {
-		Columns []string
-		Rows    [][]json.RawMessage
+// correctionVector is one vector of spec/vectors/db/corrections.json: a speedtest row (column to
+// cell) and Python's output of the passes a, b and c for it.
+type correctionVector struct {
+	ID    string
+	Input struct {
+		Row map[string]json.RawMessage
 	}
-	b, err := os.ReadFile(filepath.Join(vectorDir(), "corrections-rows.json"))
+	Expect struct {
+		Output map[string]json.RawMessage
+	}
+}
+
+func loadVectors(t *testing.T) []correctionVector {
+	var spec struct {
+		Area, Op string
+		Vectors  []correctionVector
+	}
+	b, err := os.ReadFile(filepath.Join(vectorDir(), "corrections.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal(b, &spec); err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]Row{}
-	for _, r := range spec.Rows {
-		row := Row{}
-		for i, c := range spec.Columns {
-			row[c] = cellOf(t, r[i])
-		}
-		id, _ := row["id"].Str()
-		out[id] = row
+	if spec.Area != "db" || spec.Op != "corrections" || len(spec.Vectors) == 0 {
+		t.Fatalf("corrections.json: area %q op %q, %d vectors", spec.Area, spec.Op, len(spec.Vectors))
 	}
-	return out
+	return spec.Vectors
+}
+
+func rowOf(t *testing.T, cells map[string]json.RawMessage) Row {
+	row := Row{}
+	for c, raw := range cells {
+		row[c] = cellOf(t, raw)
+	}
+	return row
 }
 
 func encode(chs []Change) [][]*string {
@@ -103,33 +117,29 @@ func strPtr(v Value) *string {
 // T-MIG-8 (C02-R06, C02-R07): passes A, B and C give Python's (field, str(old), str(new), reason)
 // list, in order, for every vector row; a Python TypeError is ErrNotNumber.
 func TestPassesGolden(t *testing.T) {
-	var golden map[string]map[string]json.RawMessage
-	b, err := os.ReadFile(filepath.Join(vectorDir(), "corrections-golden.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(b, &golden); err != nil {
-		t.Fatal(err)
-	}
-	rows, a := loadRows(t), testAddr()
+	vectors, a := loadVectors(t), testAddr()
 	passes := map[string]func(Row) ([]Change, error){
 		"a": func(r Row) ([]Change, error) { return PassA(r, a) },
 		"b": func(r Row) ([]Change, error) { return PassB(r, a) },
 		"c": PassC,
 	}
-	for id, want := range golden {
+	for _, v := range vectors {
+		id, want := v.ID, v.Expect.Output
+		if len(want) != len(passes) {
+			t.Fatalf("%s: expect.output has %d passes, want %d", id, len(want), len(passes))
+		}
 		for name, fn := range passes {
-			got, err := fn(rows[id])
+			got, err := fn(rowOf(t, v.Input.Row))
 			var gotJSON []byte
 			if errors.Is(err, ErrNotNumber) {
 				gotJSON, _ = json.Marshal("TypeError")
 			} else if err != nil {
-				t.Fatalf("row %s pass %s: %v", id, name, err)
+				t.Fatalf("%s pass %s: %v", id, name, err)
 			} else {
 				gotJSON, _ = json.Marshal(encode(got))
 			}
 			if !jsonEqual(t, gotJSON, want[name]) {
-				t.Errorf("row %s pass %s:\n got %s\nwant %s", id, name, gotJSON, want[name])
+				t.Errorf("%s pass %s:\n got %s\nwant %s", id, name, gotJSON, want[name])
 			}
 		}
 	}

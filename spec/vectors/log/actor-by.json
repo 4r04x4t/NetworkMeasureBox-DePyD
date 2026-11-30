@@ -6,256 +6,11 @@
   "op": "actor_by",
   "vectors": [
     {
-      "desc": "by 'owner' (the owner): accepted and written unchanged",
-      "expect": {
-        "accepted": true
-      },
-      "id": "log.actor-by.owner",
-      "input": {
-        "by": "owner"
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0152"
-      ]
-    },
-    {
-      "desc": "by 'cli' (nmb-cli): accepted and written unchanged",
-      "expect": {
-        "accepted": true
-      },
-      "id": "log.actor-by.cli",
-      "input": {
-        "by": "cli"
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0152"
-      ]
-    },
-    {
-      "desc": "by 'bot' (the bot): accepted and written unchanged",
-      "expect": {
-        "accepted": true
-      },
-      "id": "log.actor-by.bot",
-      "input": {
-        "by": "bot"
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0152"
-      ]
-    },
-    {
-      "desc": "by 'collector' (the collector): accepted and written unchanged",
-      "expect": {
-        "accepted": true
-      },
-      "id": "log.actor-by.collector",
-      "input": {
-        "by": "collector"
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0152"
-      ]
-    },
-    {
-      "desc": "by 'box' (the box itself): accepted and written unchanged",
-      "expect": {
-        "accepted": true
-      },
-      "id": "log.actor-by.box",
-      "input": {
-        "by": "box"
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0152"
-      ]
-    },
-    {
-      "desc": "by 'maint:0123456789abcdef' (a maintenance key: the first 16 hex digits of its SHA-256): accepted and written unchanged",
-      "expect": {
-        "accepted": true
-      },
-      "id": "log.actor-by.maint-0123456789abcdef",
-      "input": {
-        "by": "maint:0123456789abcdef"
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0152"
-      ]
-    },
-    {
-      "desc": "by 'cli:alice' (a user name): refused with invalid, key by, level unchanged, never echoed",
-      "expect": {
-        "accepted": false
-      },
-      "id": "log.actor-by.cli-alice",
-      "input": {
-        "by": "cli:alice"
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0152"
-      ]
-    },
-    {
-      "desc": "by 'maint:laptop' (a key name): refused with invalid, key by, level unchanged, never echoed",
-      "expect": {
-        "accepted": false
-      },
-      "id": "log.actor-by.maint-laptop",
-      "input": {
-        "by": "maint:laptop"
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0152"
-      ]
-    },
-    {
-      "desc": "by 'maint:0123456789ABCDEF' (upper-case hex): refused with invalid, key by, level unchanged, never echoed",
-      "expect": {
-        "accepted": false
-      },
-      "id": "log.actor-by.maint-0123456789ABCDEF",
-      "input": {
-        "by": "maint:0123456789ABCDEF"
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0152"
-      ]
-    },
-    {
-      "desc": "by 'maint:0123456789abcdef0' (17 hex digits): refused with invalid, key by, level unchanged, never echoed",
-      "expect": {
-        "accepted": false
-      },
-      "id": "log.actor-by.maint-0123456789abcdef0",
-      "input": {
-        "by": "maint:0123456789abcdef0"
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0152"
-      ]
-    },
-    {
-      "desc": "by 'owner ' (a trailing space): refused with invalid, key by, level unchanged, never echoed",
-      "expect": {
-        "accepted": false
-      },
-      "id": "log.actor-by.owner_",
-      "input": {
-        "by": "owner "
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0152"
-      ]
-    },
-    {
-      "desc": "by '' (empty): refused with invalid, key by, level unchanged, never echoed",
-      "expect": {
-        "accepted": false
-      },
-      "id": "log.actor-by.empty",
-      "input": {
-        "by": ""
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0152"
-      ]
-    },
-    {
-      "desc": "by 'maint:' (no id): refused with invalid, key by, level unchanged, never echoed",
-      "expect": {
-        "accepted": false
-      },
-      "id": "log.actor-by.maint-",
-      "input": {
-        "by": "maint:"
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-PP-0152"
-      ]
-    },
-    {
       "desc": "by 'OWNER' (upper case): refused with invalid, key by, level unchanged, never echoed",
       "expect": {
-        "accepted": false
+        "output": {
+          "accepted": false
+        }
       },
       "id": "log.actor-by.OWNER",
       "input": {
@@ -267,9 +22,254 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-PP-0152"
-      ]
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "by 'bot' (the bot): accepted and written unchanged",
+      "expect": {
+        "output": {
+          "accepted": true
+        }
+      },
+      "id": "log.actor-by.bot",
+      "input": {
+        "by": "bot"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "by 'box' (the box itself): accepted and written unchanged",
+      "expect": {
+        "output": {
+          "accepted": true
+        }
+      },
+      "id": "log.actor-by.box",
+      "input": {
+        "by": "box"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "by 'cli' (nmb-cli): accepted and written unchanged",
+      "expect": {
+        "output": {
+          "accepted": true
+        }
+      },
+      "id": "log.actor-by.cli",
+      "input": {
+        "by": "cli"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "by 'cli:alice' (a user name): refused with invalid, key by, level unchanged, never echoed",
+      "expect": {
+        "output": {
+          "accepted": false
+        }
+      },
+      "id": "log.actor-by.cli-alice",
+      "input": {
+        "by": "cli:alice"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "by 'collector' (the collector): accepted and written unchanged",
+      "expect": {
+        "output": {
+          "accepted": true
+        }
+      },
+      "id": "log.actor-by.collector",
+      "input": {
+        "by": "collector"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "by '' (empty): refused with invalid, key by, level unchanged, never echoed",
+      "expect": {
+        "output": {
+          "accepted": false
+        }
+      },
+      "id": "log.actor-by.empty",
+      "input": {
+        "by": ""
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "by 'maint:' (no id): refused with invalid, key by, level unchanged, never echoed",
+      "expect": {
+        "output": {
+          "accepted": false
+        }
+      },
+      "id": "log.actor-by.maint-",
+      "input": {
+        "by": "maint:"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "by 'maint:0123456789ABCDEF' (upper-case hex): refused with invalid, key by, level unchanged, never echoed",
+      "expect": {
+        "output": {
+          "accepted": false
+        }
+      },
+      "id": "log.actor-by.maint-0123456789ABCDEF",
+      "input": {
+        "by": "maint:0123456789ABCDEF"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "by 'maint:0123456789abcdef' (a maintenance key: the first 16 hex digits of its SHA-256): accepted and written unchanged",
+      "expect": {
+        "output": {
+          "accepted": true
+        }
+      },
+      "id": "log.actor-by.maint-0123456789abcdef",
+      "input": {
+        "by": "maint:0123456789abcdef"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "by 'maint:0123456789abcdef0' (17 hex digits): refused with invalid, key by, level unchanged, never echoed",
+      "expect": {
+        "output": {
+          "accepted": false
+        }
+      },
+      "id": "log.actor-by.maint-0123456789abcdef0",
+      "input": {
+        "by": "maint:0123456789abcdef0"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "by 'maint:laptop' (a key name): refused with invalid, key by, level unchanged, never echoed",
+      "expect": {
+        "output": {
+          "accepted": false
+        }
+      },
+      "id": "log.actor-by.maint-laptop",
+      "input": {
+        "by": "maint:laptop"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "by 'owner' (the owner): accepted and written unchanged",
+      "expect": {
+        "output": {
+          "accepted": true
+        }
+      },
+      "id": "log.actor-by.owner",
+      "input": {
+        "by": "owner"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
+    },
+    {
+      "desc": "by 'owner ' (a trailing space): refused with invalid, key by, level unchanged, never echoed",
+      "expect": {
+        "output": {
+          "accepted": false
+        }
+      },
+      "id": "log.actor-by.owner_",
+      "input": {
+        "by": "owner "
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-PP-0152"]
     }
   ]
 }

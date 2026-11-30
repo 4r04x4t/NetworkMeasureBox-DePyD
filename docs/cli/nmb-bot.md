@@ -35,7 +35,7 @@ Options:
   -h, --help      print this text and exit
   --version       print the build information and exit
   --daemon        run as the bot (started by the init script, not by hand).
-                  Without "[telegram] enabled = true" in nmb.conf it does
+                  Without "[telegram] enabled = true" in the settings it does
                   nothing and exits. It reads /etc/nmb/bot-secret as root,
                   then becomes user nmbbot for good and installs its
                   seccomp filter before it opens a socket. Every 15 s it

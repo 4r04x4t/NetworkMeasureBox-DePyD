@@ -1,0 +1,133 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "additionalProperties": false,
+  "description": "spec/log/levels.json: the log levels of F-04c 3.3, their configuration names and aliases (F-04a 3.5.14, request B22) and Python's names and numbers.",
+  "properties": {
+    "$schema": {
+      "const": "meta/log-levels.schema.json",
+      "type": "string"
+    },
+    "alias_event": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "line_level": {
+          "enum": ["crit", "debug", "error", "info", "trace", "warn"],
+          "type": "string"
+        }
+      },
+      "required": ["event", "line_level"],
+      "type": "object"
+    },
+    "config_aliases": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": ["alias", "python"],
+            "type": "string"
+          },
+          "level": {
+            "enum": ["crit", "debug", "error", "info", "trace", "warn"],
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "x-maxBytes": 16
+          },
+          "note": {
+            "type": "string",
+            "x-maxBytes": 200
+          }
+        },
+        "required": ["kind", "level", "name"],
+        "type": "object"
+      },
+      "maxItems": 16,
+      "minItems": 0,
+      "type": "array"
+    },
+    "desc": {
+      "description": "English, for people",
+      "type": "string",
+      "x-maxBytes": 2000
+    },
+    "filter_only": {
+      "items": {
+        "type": "string",
+        "x-maxBytes": 16
+      },
+      "maxItems": 16,
+      "minItems": 0,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "invalid": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "level": {
+          "enum": ["crit", "debug", "error", "info", "trace", "warn"],
+          "type": "string"
+        },
+        "line_level": {
+          "enum": ["crit", "debug", "error", "info", "trace", "warn"],
+          "type": "string"
+        }
+      },
+      "required": ["event", "level", "line_level"],
+      "type": "object"
+    },
+    "levels": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": ["crit", "debug", "error", "info", "trace", "warn"],
+            "type": "string"
+          },
+          "config": {
+            "type": "string",
+            "x-maxBytes": 16
+          },
+          "number": {
+            "maximum": 127,
+            "minimum": -128,
+            "type": "integer"
+          },
+          "priority": {
+            "maximum": 7,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "python_name": {
+            "type": "string",
+            "x-maxBytes": 16
+          },
+          "python_number": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": ["code", "config", "number", "priority", "python_name", "python_number"],
+        "type": "object"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": ["$schema", "format", "desc", "levels", "config_aliases", "filter_only", "invalid", "alias_event"],
+  "type": "object"
+}

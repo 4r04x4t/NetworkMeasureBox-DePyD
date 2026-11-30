@@ -26,7 +26,9 @@ func TestRFC5424Vectors(t *testing.T) {
 				PID                                  int
 			} `json:"input"`
 			Expect struct {
-				Message string `json:"message"`
+				Output struct {
+					Message string `json:"message"`
+				} `json:"output"`
 			} `json:"expect"`
 		} `json:"vectors"`
 	}
@@ -47,8 +49,8 @@ func TestRFC5424Vectors(t *testing.T) {
 			got = LogMessage(obslog.RemoteLine{Line: []byte(in.Line + "\n"), Level: lvl, Comp: in.Comp, Event: in.Event,
 				Time: []byte(in.Line[9:33]), PID: in.PID}, in.Host)
 		}
-		if string(got) != v.Expect.Message {
-			t.Errorf("%s:\n got %q\nwant %q", v.ID, got, v.Expect.Message)
+		if string(got) != v.Expect.Output.Message {
+			t.Errorf("%s:\n got %q\nwant %q", v.ID, got, v.Expect.Output.Message)
 		}
 	}
 }

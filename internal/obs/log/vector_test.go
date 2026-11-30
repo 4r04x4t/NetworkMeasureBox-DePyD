@@ -21,7 +21,7 @@ type vector struct {
 	ID     string          `json:"id"`
 	Desc   string          `json:"desc"`
 	Input  json.RawMessage `json:"input"`
-	Expect json.RawMessage `json:"expect"`
+	Expect json.RawMessage `json:"expect"` // expect.output once loaded
 }
 
 func loadVectors(t *testing.T, name, op string) []vector {
@@ -37,7 +37,22 @@ func loadVectors(t *testing.T, name, op string) []vector {
 	if f.Area != "log" || f.Op != op || len(f.Vectors) == 0 {
 		t.Fatalf("%s: area %q op %q with %d vectors", name, f.Area, f.Op, len(f.Vectors))
 	}
+	for i := range f.Vectors {
+		f.Vectors[i].Expect = expectOutput(t, name, f.Vectors[i].ID, f.Vectors[i].Expect)
+	}
 	return f.Vectors
+}
+
+// expectOutput is a vector's expect.output (F-07 4.1: the expected answer lives there).
+func expectOutput(t *testing.T, name, id string, raw json.RawMessage) json.RawMessage {
+	t.Helper()
+	var e struct {
+		Output json.RawMessage `json:"output"`
+	}
+	if err := json.Unmarshal(raw, &e); err != nil || len(e.Output) == 0 {
+		t.Fatalf("%s %s: no expect.output (%v)", name, id, err)
+	}
+	return e.Output
 }
 
 // vfield is a field of a vector's input.

@@ -8,7 +8,9 @@
     {
       "desc": "1 tail keepers: 262144 bytes for both generations",
       "expect": {
-        "cap": 262144
+        "output": {
+          "cap": 262144
+        }
       },
       "id": "log.tail-cap.1",
       "input": {
@@ -20,75 +22,14 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1448",
-        "KF-0258"
-      ]
-    },
-    {
-      "desc": "4 tail keepers: 262144 bytes for both generations",
-      "expect": {
-        "cap": 262144
-      },
-      "id": "log.tail-cap.4",
-      "input": {
-        "keepers": 4
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-RM-1448",
-        "KF-0258"
-      ]
-    },
-    {
-      "desc": "5 tail keepers: 208896 bytes for both generations",
-      "expect": {
-        "cap": 208896
-      },
-      "id": "log.tail-cap.5",
-      "input": {
-        "keepers": 5
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-RM-1448",
-        "KF-0258"
-      ]
-    },
-    {
-      "desc": "8 tail keepers: 131072 bytes for both generations",
-      "expect": {
-        "cap": 131072
-      },
-      "id": "log.tail-cap.8",
-      "input": {
-        "keepers": 8
-      },
-      "provenance": {
-        "added": "2026-11-12",
-        "by": "C-03b",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-RM-1448",
-        "KF-0258"
-      ]
+      "req": ["REQ-RM-1448", "KF-0258"]
     },
     {
       "desc": "31 tail keepers: 32768 bytes for both generations",
       "expect": {
-        "cap": 32768
+        "output": {
+          "cap": 32768
+        }
       },
       "id": "log.tail-cap.31",
       "input": {
@@ -100,15 +41,14 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1448",
-        "KF-0258"
-      ]
+      "req": ["REQ-RM-1448", "KF-0258"]
     },
     {
       "desc": "32 tail keepers: 32768 bytes for both generations",
       "expect": {
-        "cap": 32768
+        "output": {
+          "cap": 32768
+        }
       },
       "id": "log.tail-cap.32",
       "input": {
@@ -120,15 +60,14 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1448",
-        "KF-0258"
-      ]
+      "req": ["REQ-RM-1448", "KF-0258"]
     },
     {
       "desc": "33 tail keepers are refused (vector log/tail-cap-32; speccheck refuses such a unit list)",
       "expect": {
-        "refused": true
+        "output": {
+          "refused": true
+        }
       },
       "id": "log.tail-cap.33",
       "input": {
@@ -140,9 +79,64 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "KF-0258"
-      ]
+      "req": ["KF-0258"]
+    },
+    {
+      "desc": "4 tail keepers: 262144 bytes for both generations",
+      "expect": {
+        "output": {
+          "cap": 262144
+        }
+      },
+      "id": "log.tail-cap.4",
+      "input": {
+        "keepers": 4
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RM-1448", "KF-0258"]
+    },
+    {
+      "desc": "5 tail keepers: 208896 bytes for both generations",
+      "expect": {
+        "output": {
+          "cap": 208896
+        }
+      },
+      "id": "log.tail-cap.5",
+      "input": {
+        "keepers": 5
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RM-1448", "KF-0258"]
+    },
+    {
+      "desc": "8 tail keepers: 131072 bytes for both generations",
+      "expect": {
+        "output": {
+          "cap": 131072
+        }
+      },
+      "id": "log.tail-cap.8",
+      "input": {
+        "keepers": 8
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RM-1448", "KF-0258"]
     }
   ]
 }
