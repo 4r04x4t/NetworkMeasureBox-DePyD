@@ -27,7 +27,7 @@ func TestBootCopySyncDebounced(t *testing.T) {
 		}
 	}
 	b.clock.Advance(BootCopyDebounce)
-	<-calls
+	waitSignal(t, calls, "boot-copy-sync request")
 	if _, err := update(s, "api", set("network.pppoe_password", "s3cret-example")); err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestBootCopySyncDebounced(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.clock.Advance(BootCopyDebounce)
-	<-calls
+	waitSignal(t, calls, "boot-copy-sync request")
 	select {
 	case <-calls:
 		t.Fatal("more requests than masked changes")
@@ -122,7 +122,8 @@ func TestUnreadableKeptAside(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(b.verDir, res.Version)); len(data) != 0 {
 		t.Fatalf("a link was followed: %q", data)
 	}
-	if data, _ := os.ReadFile(target); string(data) != "[web]\nport = 1\n" {
+	kept, _ := os.ReadFile(target) // #nosec G304 -- the test's own temporary file
+	if string(kept) != "[web]\nport = 1\n" {
 		t.Fatal("the link target changed")
 	}
 }

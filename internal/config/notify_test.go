@@ -79,7 +79,7 @@ func TestSubscriberNoticesMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	last = r
-	<-sub.Ready()
+	waitSignal(t, sub.Ready(), "notice")
 	n, ok := sub.Take()
 	if !ok || n.ID != last.Snapshot || !slices.Equal(n.Keys, []string{"iperf.duration", "web.port"}) ||
 		!slices.Equal(n.Origins, []string{"api", "cli"}) || sub.Lagging() != 3 {

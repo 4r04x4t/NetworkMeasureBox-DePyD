@@ -101,8 +101,8 @@ func Parse(phc string) (Params, error) {
 	}
 	salt, err1 := b64.Strict().DecodeString(parts[3])
 	key, err2 := b64.Strict().DecodeString(parts[4])
-	if err1 != nil || err2 != nil {
-		return Params{}, ErrFormat
+	if err1 != nil || err2 != nil || b64.EncodeToString(salt) != parts[3] || b64.EncodeToString(key) != parts[4] {
+		return Params{}, ErrFormat // only the canonical encoding (base64 skips \r and \n)
 	}
 	if !inBounds(iter, len(salt), len(key)) {
 		return Params{}, ErrBounds

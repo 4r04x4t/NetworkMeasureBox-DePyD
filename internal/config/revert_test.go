@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nmb/internal/statefile"
+	"nmb/internal/testbed/tier"
 )
 
 // pendBed is a bed with the pending folder and a channel of event kinds.
@@ -49,15 +50,29 @@ func (b *pendBed) openWith(startup bool) *Store {
 // waitKind waits for an event of kind (the fake clock runs AfterFunc on its own goroutine).
 func (b *pendBed) waitKind(kind string) {
 	b.t.Helper()
+	hung := tier.RealDeadline(b.t, waitLimit)
 	for {
 		select {
 		case k := <-b.kinds:
 			if k == kind {
 				return
 			}
-		case <-b.t.Context().Done():
-			b.t.Fatalf("no %s event", kind)
+		case <-hung.Done():
+			b.t.Fatalf("no %s event within %v", kind, waitLimit)
 		}
+	}
+}
+
+// waitLimit only fails a hung test: every wait it bounds is on the fake clock's goroutines.
+const waitLimit = 20 * time.Second
+
+// waitSignal waits for one value on ch, failing with what after waitLimit.
+func waitSignal[T any](t *testing.T, ch <-chan T, what string) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-tier.RealDeadline(t, waitLimit).Done():
+		t.Fatalf("no %s within %v", what, waitLimit)
 	}
 }
 
