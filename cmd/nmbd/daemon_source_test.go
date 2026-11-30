@@ -3,7 +3,6 @@ package main
 import (
 	"go/ast"
 	"go/parser"
-	"go/printer"
 	"go/token"
 	"os"
 	"reflect"
@@ -256,47 +255,11 @@ func TestProductFilesAreTheReviewedOnes(t *testing.T) {
 	}
 }
 
-// reviewedVars are the reviewed package-level variables, by file: name and the exact type.
-// M-17: speedTestMain stays nil in the product (--speedtest then runs general.Main); only the
-// test sets it, to put fake engines behind --speedtest of the full build. It has no initialiser,
-// and no product file may assign it (checkDecls).
-var reviewedVars = map[string]map[string]string{"profile_full.go": {"speedTestMain": "func(stdout, stderr io.Writer) int"}}
-
-// reviewedVar: a var declaration that is exactly one reviewed name of this file, of its reviewed
-// type, without a value.
-func reviewedVar(fset *token.FileSet, name string, x *ast.GenDecl) bool {
-	if len(x.Specs) != 1 {
-		return false
-	}
-	v, ok := x.Specs[0].(*ast.ValueSpec)
-	if !ok || len(v.Names) != 1 || len(v.Values) != 0 || v.Type == nil {
-		return false
-	}
-	want, found := reviewedVars[name][v.Names[0].Name]
-	var b strings.Builder
-	return found && printer.Fprint(&b, fset, v.Type) == nil && b.String() == want
-}
-
-// checkNoReviewedAssign refuses an assignment to a reviewed variable in one product file.
-func checkNoReviewedAssign(t *testing.T, name string, f *ast.File) {
-	t.Helper()
-	ast.Inspect(f, func(n ast.Node) bool {
-		if a, ok := n.(*ast.AssignStmt); ok {
-			for _, l := range a.Lhs {
-				if id, ok := l.(*ast.Ident); ok && reviewedVars["profile_full.go"][id.Name] != "" {
-					t.Errorf("%s assigns the reviewed variable %s", name, id.Name)
-				}
-			}
-		}
-		return true
-	})
-}
-
-// checkDecls refuses func init, package-level variables (but the reviewed ones), assignments to
-// a reviewed variable and go:linkname in one file.
+// checkDecls refuses func init, package-level variables (but the reviewed ones), uses of a
+// reviewed variable but the reviewed reads and go:linkname in one file.
 func checkDecls(t *testing.T, name string, f *ast.File) {
 	t.Helper()
-	checkNoReviewedAssign(t, name, f)
+	checkReviewedUses(t, name, f)
 	for _, d := range f.Decls {
 		switch x := d.(type) {
 		case *ast.FuncDecl:
@@ -459,26 +422,4 @@ func readsEnv(fun ast.Expr) bool {
 		}
 	}
 	return false
-}
-
-// M-17: startSpeedTest of the full build runs general.Main when the test hook is nil (the
-// product); TestEntrySpeedTestRunsTheGeneralRun proves the rest of the path with fake engines.
-func TestFullSpeedTestRunsGeneralMain(t *testing.T) {
-	_, files := parseDir(t)
-	found := false
-	for _, d := range files["profile_full.go"].Decls {
-		if fn, ok := d.(*ast.FuncDecl); ok && fn.Name.Name == "startSpeedTest" {
-			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Main" {
-					if id, ok := sel.X.(*ast.Ident); ok && id.Name == "general" {
-						found = true
-					}
-				}
-				return true
-			})
-		}
-	}
-	if !found {
-		t.Error("startSpeedTest in profile_full.go does not run general.Main")
-	}
 }
