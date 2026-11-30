@@ -300,6 +300,7 @@ func (s *Store) writeOver(ctx context.Context, channel, reason string, p plan, o
 	if err := s.conf.WriteAtomic(FileName, text, s.fileRule()); err != nil {
 		return Result{}, s.refusal(codeSaveFail, "")
 	}
+	s.noteWritten()
 	res.Snapshot = s.publish(reading{text: text, state: StateOK}).ID()
 	s.emit("config_saved", channel, res.Changed)
 	s.emitSecurity(channel, res.Changed)

@@ -101,6 +101,10 @@ type Store struct {
 	pendDir    *statefile.Dir
 	pend       *pendingRecord // the pending timed change (guarded by mu)
 	stopTimer  func() bool
+	lastID     fileID // the identity last published or written (guarded by mu)
+	inplace    fileID // a changed identity of the same inode, waiting one poll
+	stopWatch  func()
+	closed     bool
 	restoreIDs map[string]nmbclock.Mono // BeginRestore's ids (guarded by mu; memory only, B16)
 }
 
@@ -132,6 +136,9 @@ func Open(opts Options) (*Store, error) {
 	if opts.Startup {
 		s.startUp()
 	}
+	s.mu.Lock()
+	s.startWatch()
+	s.mu.Unlock()
 	return s, nil
 }
 
@@ -197,6 +204,13 @@ func (s *Store) closeFolders() {
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+	if s.stopWatch != nil {
+		s.stopWatch()
+	}
 	s.closeFolders()
 	return nil
 }
@@ -253,11 +267,3 @@ func (s *Store) publish(r reading) *Snapshot {
 
 // Snapshot returns the current snapshot; readers never lock.
 func (s *Store) Snapshot() *Snapshot { return s.snap.Load() }
-
-// Reload reads the file again and publishes it (a change by another writer, SIGHUP). A file
-// that became unreadable keeps the values of the failsafe; the reason is in the status.
-func (s *Store) Reload() *Snapshot {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.publish(s.read())
-}
