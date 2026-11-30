@@ -23,3 +23,14 @@ email sk-ssh-ed25519@openssh.com not an address: the OpenSSH key type name of FI
 email pgpsign-22.03@openwrt.org the uid of the public OpenWrt 22.03 release signing key, quoted in the image record docs/images/openwrt-22.03.7-assets.md; a project address, no person
 key xoxa-xoxb-xoxp-xoxr-xoxs- not a key: the five Slack token prefixes of the log redaction rules (internal/redact/detect_shapes.go) laid side by side by the Go linker in the string data of nmbd (dist/ only); a detection pattern, no secret (owner approved 2026-11-20)
 ipv6 ::4 not an address: three bytes of machine data in the router build of nmbd (dist/router-mips_24kc) that read as text by chance, no string of the sources; found with RT-1043b1 (owner approved 2026-11-20)
+mac 00:00:5e:00:53:01 documentation MAC address (RFC 7042 section 2.1.2, 00-00-5E-00-53-xx) used in the router Wi-Fi test cases; no device
+mac 0000.0000.0001 not a device: an invented dotted MAC-like token in a FuzzScrub seed (C-04b-1) quoted in the status file and notes
+ipv4 11.22.33.44 an invented address in a redaction test case quoted in the status file ("deployed to 11.22.33.44"); no host of the owner
+ipv4 100.0.0.1 inside the IPv4-embedded IPv6 test literal 2001:db8::100.0.0.1 (documentation prefix) of internal/redact/ipv6_test.go
+email 0@0.AA not an address: a FuzzScrub seed (://0@0.AA) named in a commit message
+email 0sk-ssh-ed25519@openssh.com not an address: the OpenSSH key type name read across a \0 separator in a shell test (printf '...\0sk-ssh-ed25519@openssh.com')
+email sk-ecdsa-sha2-nistp256@openssh.com not an address: the OpenSSH key type name of FIDO security-key ECDSA keys (PROTOCOL.u2f) in the router ipktool tests
+key sk-ecdsa-sha2-nistp256 not a secret: the OpenSSH key type name of FIDO security-key ECDSA keys
+key sk-ssh-ed25519@openssh.com not a secret: the OpenSSH key type name of FIDO security-key Ed25519 keys
+key -----BEGIN OPENSSH PRIVATE KEY----- not a secret: the PEM header line alone, in tests that check that key material is refused or masked (the bodies are invented)
+key -----BEGIN RSA PRIVATE KEY----- not a secret: the PEM header line alone, in a test that checks that key material is refused (the body is invented)
