@@ -1,0 +1,225 @@
+//go:build !router
+
+package librespeed
+
+import (
+	"bufio"
+	"context"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"nmb/internal/speed"
+)
+
+// redirecting answers the ping URL with a redirect to location.
+func redirecting(s *fakeSrv, location string) {
+	s.handle = func(w *bufio.Writer, rq fakeReq) bool {
+		_, _ = w.WriteString("HTTP/1.1 301 Moved\r\nLocation: " + location + "\r\nContent-Length: 0\r\n\r\n")
+		return true
+	}
+}
+
+// M17-R12: lowest connect time wins.
+func TestPickLowestConnect(t *testing.T) {
+	b := newBed(t)
+	b.cfg.Servers = []string{"https://a.example/", "https://b.example/"}
+	b.serve("a.example:443", true)
+	sb := b.serve("b.example:443", true)
+	b.net.delay["a.example:443"] = 50 * time.Millisecond
+	b.net.delay["b.example:443"] = 10 * time.Millisecond
+	b.cfg.Server = ""
+	b.pre = func() { // both probes sleep; step to b's connect, wait until b's probe closed
+		if b.clk.BlockUntilWaiters(2, 0) == nil { // (after its time was read), then step to a's
+			b.clk.Advance(10 * time.Millisecond)
+			<-b.progress
+			b.clk.Advance(40 * time.Millisecond)
+		}
+	}
+	req := b.request()
+	req.Plan.Direction = speed.DirectionDown
+	res := b.run(req, true)
+	if rec(t, res)["server_host"] != "b.example" || len(paths(sb.requests(), "/garbage.php")) == 0 {
+		t.Fatalf("chose %v", rec(t, res)["server_host"])
+	}
+}
+
+func TestPickSkipsFailing(t *testing.T) {
+	b := newBed(t)
+	b.cfg.Servers = []string{"https://a.example/", "https://down.example/", "https://c.example/"}
+	sa := b.serve("a.example:443", true)
+	sa.handle = func(w *bufio.Writer, rq fakeReq) bool {
+		_, _ = w.WriteString("HTTP/1.1 500 x\r\nContent-Length: 0\r\n\r\n")
+		return true
+	}
+	b.serve("c.example:443", true)
+	res := b.run(b.request(), true)
+	m := rec(t, res)
+	if m["server_host"] != "c.example" || res.Reason != "" {
+		t.Fatalf("chose %v %q dropped %v", m["server_host"], res.Reason, m["dropped"])
+	}
+}
+
+// M17-R13: a bad certificate fails, and no plain connection is tried.
+func TestBadCertNoDowngrade(t *testing.T) {
+	b, _ := basic(t)
+	b.deps.Roots = newCA(t).pool // another CA
+	plain := b.serve("speed.example:80", false)
+	res := b.run(b.request(), true)
+	if res.Reason != ReasonTLSFailed || plain.connCount() != 0 || b.net.count("speed.example:80") != 0 {
+		t.Fatalf("%q plain conns %d", res.Reason, plain.connCount())
+	}
+}
+
+// M17-R14: plain HTTP only for declared servers and with allow_http.
+func TestHTTPOnlyWhenDeclared(t *testing.T) {
+	for _, allow := range []bool{false, true} {
+		b := newBed(t)
+		b.cfg.AllowHTTP = allow
+		b.cfg.Servers = []string{"http://lan.example/"}
+		b.cfg.Server = "lan.example"
+		b.serve("lan.example:80", false)
+		res := b.run(b.request(), true)
+		if !allow && res.Reason != speed.ReasonNotConfigured {
+			t.Fatalf("allow=false: %q", res.Reason)
+		}
+		if allow && (rec(t, res)["scheme"] != "http" || res.Reason != "") {
+			t.Fatalf("allow=true: %v %q", rec(t, res)["scheme"], res.Reason)
+		}
+	}
+	b := newBed(t)
+	if _, ok := (&Engine{cfg: b.cfg}).scheme(Server{HTTPS: true, HTTPOK: true}); !ok {
+		t.Fatal("https server not usable")
+	}
+	if https, _ := (&Engine{cfg: b.cfg}).scheme(Server{HTTPS: true, HTTPOK: true}); !https {
+		t.Fatal("plain used where https is offered")
+	}
+}
+
+// M17-R16: redirects.
+func TestRedirectOtherHostRefused(t *testing.T) {
+	b, s := basic(t)
+	redirecting(s, "https://evil.example/backend/empty.php")
+	other := b.serve("evil.example:443", true)
+	res := b.run(b.request(), true)
+	if res.Reason != ReasonRedirectRefused || other.connCount() != 0 {
+		t.Fatalf("%q", res.Reason)
+	}
+}
+
+func TestRedirectDowngradeRefused(t *testing.T) {
+	b, s := basic(t)
+	redirecting(s, "http://speed.example/backend/empty.php")
+	b.serve("speed.example:80", false)
+	res := b.run(b.request(), true)
+	if res.Reason != ReasonRedirectRefused || b.net.count("speed.example:80") != 0 {
+		t.Fatalf("%q", res.Reason)
+	}
+}
+
+func TestRedirectUpgradeSameHost(t *testing.T) {
+	b := newBed(t)
+	b.cfg.Servers = []string{"http://up.example/"}
+	redirecting(b.serve("up.example:80", false), "https://up.example/empty.php")
+	tls := b.serve("up.example:443", true)
+	res := b.run(b.request(), true)
+	if rec(t, res)["scheme"] != "https" || res.Reason != "" || tls.connCount() == 0 {
+		t.Fatalf("%v %q", rec(t, res)["scheme"], res.Reason)
+	}
+	if b.net.count("up.example:80") != 2 { // probe and the one check
+		t.Fatalf("plain dials %d", b.net.count("up.example:80"))
+	}
+}
+
+// A redirect during the transfer ends that direction.
+func TestRedirectDuringTransfer(t *testing.T) {
+	b, s := basic(t)
+	s.handle = func(w *bufio.Writer, rq fakeReq) bool {
+		if strings.Contains(rq.Target, "garbage.php") {
+			_, _ = w.WriteString("HTTP/1.1 302 x\r\nLocation: https://speed.example/x\r\nContent-Length: 0\r\n\r\n")
+			return true
+		}
+		return s.backend(w, rq)
+	}
+	req := b.request()
+	req.Plan.Direction = speed.DirectionDown
+	if res := b.run(req, true); res.Reason != ReasonRedirectRefused {
+		t.Fatalf("%q", res.Reason)
+	}
+}
+
+// M17-R17: an endless body ends with the window.
+func TestEndlessBodyStops(t *testing.T) {
+	b, s := basic(t)
+	s.dlBytes = -1
+	req := b.request()
+	req.Plan.Direction = speed.DirectionDown
+	res := b.run(req, true)
+	if res.DownBps == nil || res.Reason != "" {
+		t.Fatalf("%q", res.Reason)
+	}
+}
+
+// M17-R18: a head that never comes times out on the fake clock.
+func TestSlowHeadTimesOut(t *testing.T) {
+	b, s := basic(t)
+	hold := make(chan struct{})
+	t.Cleanup(func() { close(hold) })
+	asked := make(chan struct{}, 1)
+	s.handle = func(*bufio.Writer, fakeReq) bool { asked <- struct{}{}; <-hold; return false }
+	e, _ := New(b.deps, b.cfg)
+	b.startAll()
+	got := make(chan speed.Result, 1)
+	go func() { r, _ := e.Run(context.Background(), b.request()); got <- r }()
+	<-asked // the check's ping request arrived; its two timers: ping timeout and head timeout
+	if err := b.clk.BlockUntilPending(2, 0); err != nil {
+		t.Fatal(err)
+	}
+	b.clk.Advance(pingTimeout)
+	res := <-got
+	if res.Reason != speed.ReasonTimeout {
+		t.Fatalf("%q", res.Reason)
+	}
+}
+
+// A body that stops sending: the bytes that came are counted, the window still ends.
+func TestSlowBodyCountsArrived(t *testing.T) {
+	b, s := basic(t)
+	s.handle = func(w *bufio.Writer, rq fakeReq) bool {
+		if !strings.Contains(rq.Target, "garbage.php") {
+			return s.backend(w, rq)
+		}
+		_, _ = w.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 100000000\r\n\r\n")
+		_, _ = w.Write(make([]byte, 1000))
+		_ = w.Flush()
+		s.tick()
+		return false // the handler leaves; the connection closes after 1000 bytes
+	}
+	req := b.request()
+	req.Plan.Direction = speed.DirectionDown
+	res := b.run(req, true)
+	if res.Usage.BytesDown < 1000 || res.DownBps != nil && *res.DownBps <= 0 {
+		t.Fatalf("usage %d", res.Usage.BytesDown)
+	}
+}
+
+// M17-R21: no body is held: allocations stay far below the bytes moved.
+func TestDownloadHeapBounded(t *testing.T) {
+	b, s := basic(t)
+	s.dlBytes = 4 << 20
+	req := b.request()
+	req.Plan.Direction = speed.DirectionDown
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	res := b.run(req, true)
+	runtime.ReadMemStats(&after)
+	if res.Usage.BytesDown < 32<<20 {
+		t.Fatalf("only %d bytes moved", res.Usage.BytesDown)
+	}
+	// the fake server's own buffers are in the same process: bound both at 1/2 of the bytes (holding the bodies would be 1/1 or more)
+	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > res.Usage.BytesDown/2 {
+		t.Fatalf("allocated %d for %d bytes", alloc, res.Usage.BytesDown)
+	}
+}
