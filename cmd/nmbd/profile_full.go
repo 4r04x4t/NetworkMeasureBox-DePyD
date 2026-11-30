@@ -9,6 +9,7 @@ import (
 	"io"
 
 	"nmb/internal/sandbox"
+	"nmb/internal/speed/general"
 )
 
 const profileName = "full"
@@ -39,14 +40,21 @@ func startResults(_ sandbox.Outcome, outages bool, _, stderr io.Writer) int {
 	return usageError(stderr, errors.New(name+" is not available in this build"))
 }
 
-// startSpeedTest: no router daemon, so no speed test to ask for (package M-04a). A usage error,
-// as --daemon.
-func startSpeedTest(_ sandbox.Outcome, cancel bool, _, stderr io.Writer) int {
-	name := "--speedtest"
+// startSpeedTest: no daemon to ask, so --speedtest runs one speed test in the foreground with
+// this build's engines (LibreSpeed, package M-17) and prints one JSON line per engine. The run
+// is general.Main, passed as an argument: cmd/nmbd keeps no package-level hook another package
+// could swap by a linkname directive, and the test hands speedTest its fake run instead.
+func startSpeedTest(_ sandbox.Outcome, cancel bool, stdout, stderr io.Writer) int {
+	return speedTest(general.Main, cancel, stdout, stderr)
+}
+
+// speedTest is --speedtest with the run given; there is no running test to cancel, so
+// --speedtest-cancel is a usage error, as --daemon.
+func speedTest(run func(stdout, stderr io.Writer) int, cancel bool, stdout, stderr io.Writer) int {
 	if cancel {
-		name = "--speedtest-cancel"
+		return usageError(stderr, errors.New("--speedtest-cancel is not available in this build"))
 	}
-	return usageError(stderr, errors.New(name+" is not available in this build"))
+	return run(stdout, stderr)
 }
 
 // startWebPassword: no router daemon and no web page of it (package S-01r). A usage error, as

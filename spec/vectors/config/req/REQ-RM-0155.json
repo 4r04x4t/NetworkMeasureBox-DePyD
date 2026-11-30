@@ -17,7 +17,7 @@
               "type": "int"
             },
             "speedtest.mixed_engines": {
-              "allowed": ["ookla", "cloudflare", "fastcom", "rtr", "iperf3"],
+              "allowed": ["ookla", "cloudflare", "fastcom", "rtr", "iperf3", "librespeed"],
               "type": "list<enum>"
             }
           }

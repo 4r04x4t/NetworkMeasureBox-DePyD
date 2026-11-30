@@ -206,7 +206,7 @@ var reviewedFiles = map[string]struct {
 	imports    []string
 }{
 	"main.go":         {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/sandbox", "os", "runtime", "runtime/debug", "strings"}},
-	"profile_full.go": {"!router", []string{"errors", "io", "nmb/internal/sandbox"}},
+	"profile_full.go": {"!router", []string{"errors", "io", "nmb/internal/sandbox", "nmb/internal/speed/general"}}, // M-17: --speedtest runs LibreSpeed
 	// M-01: net/netip (the router's targets), the probe's echo, engine and sock (its socket) and
 	// statefile's kernrand (its nonce: never crypto/rand); SPD-1: speedconf, netx and speedstore;
 	// M-04a: the iPerf3 engine and the runner (kernrand is the engine's random source too);
