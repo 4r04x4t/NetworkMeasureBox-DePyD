@@ -1,0 +1,211 @@
+// Package config is the store of nmb.conf (package C-01; F-04a 3.1-3.4, 3.10): it loads the
+// file with the tolerant reader, types every value, gives defaults, and saves one change set at
+// a time under the shared lock through its own temporary file, keeping the previous file as a
+// version. It reads no environment variable and no flag; every path comes from the caller's
+// path table (F-04d 4.9.6).
+package config
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+
+	nmbclock "nmb/internal/clock"
+	"nmb/internal/config/schema"
+	"nmb/internal/statefile"
+)
+
+// File names below the folders of the path table (register rows CONFIG/nmb.conf, its lock,
+// STATE/config/backups/; F-04c 3.9.3).
+const (
+	FileName = "nmb.conf"
+	LockName = "nmb.conf.lock"
+	// MaxFileBytes is the largest nmb.conf the store reads (F-04a 3.4.2).
+	MaxFileBytes = 1 << 20
+	fileMode     = 0o640
+	versionMode  = 0o600
+	lockMode     = 0o660
+	runIDBytes   = 16
+)
+
+// State of the file at the last load (F-04a 3.14).
+type State string
+
+// The states.
+const (
+	StateOK         State = "ok"
+	StateMissing    State = "missing"
+	StateUnreadable State = "unreadable"
+)
+
+// Options are what the wiring (P-10) hands the store: the folders from the path table, the
+// store's own user and the file's group, the clock and the key table.
+type Options struct {
+	ConfigDir    string            // the CONFIG root (Paths.Root("CONFIG"))
+	ConfigRule   statefile.DirRule // what that folder must be
+	VersionsDir  string            // STATE/config/backups
+	VersionsRule statefile.DirRule // what that folder must be
+	UID          uint32            // the store's own user: owner of the file it writes
+	GID          int64             // the file's group (nmb-conf or nmb-confread)
+	LockOwners   []uint32          // owners a lock file may have (the store's user; Python's in a bridge)
+	Clock        nmbclock.Clock    // every wait and every version time
+	Table        *schema.Table     // the key table
+	Origin       Origin            // who wrote the file: the user agent rule (F-04a 3.5.8)
+	MaxVersions  int               // versions kept (0: DefaultMaxVersions)
+	Events       func(Event)       // optional: one call per save (names and codes only)
+}
+
+// DefaultMaxVersions is the number of versions kept (brief 5.6: at most 200 files).
+const DefaultMaxVersions = 200
+
+// Event is what a save reports (F-04c kinds config_saved, config_invalid): names only.
+type Event struct {
+	Kind    string
+	Channel string
+	Keys    []string
+}
+
+// SnapshotID names a published snapshot: the store's run and a counter (O-F04-013).
+type SnapshotID struct {
+	Run     string
+	Counter uint64
+}
+
+// Store is the one owner of nmb.conf in a process.
+type Store struct {
+	opts     Options
+	conf     *statefile.Dir
+	versions *statefile.Dir
+	confDir  *folder
+	verDir   *folder
+	run      string
+	counter  atomic.Uint64
+	mu       sync.Mutex // one save at a time in this process
+	snap     atomic.Pointer[Snapshot]
+}
+
+// Open opens the folders, loads the file and publishes the first snapshot. Loading never
+// writes (F04a-R03).
+func Open(opts Options) (*Store, error) {
+	if opts.Clock == nil || opts.Table == nil {
+		return nil, errors.New("config: Open needs a clock and the key table")
+	}
+	if opts.MaxVersions <= 0 {
+		opts.MaxVersions = DefaultMaxVersions
+	}
+	if len(opts.LockOwners) == 0 {
+		opts.LockOwners = []uint32{opts.UID}
+	}
+	s := &Store{opts: opts}
+	var rnd [runIDBytes]byte
+	if _, err := rand.Read(rnd[:]); err != nil {
+		return nil, fmt.Errorf("config: run id: %w", err)
+	}
+	s.run = hex.EncodeToString(rnd[:])
+	if err := s.openFolders(); err != nil {
+		s.closeFolders()
+		return nil, err
+	}
+	s.publish(s.read())
+	return s, nil
+}
+
+func (s *Store) openFolders() error {
+	var err error
+	if s.conf, err = statefile.OpenRoot("CONFIG", s.opts.ConfigDir, s.opts.ConfigRule); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	if s.versions, err = statefile.OpenRoot("STATE/config/backups", s.opts.VersionsDir, s.opts.VersionsRule); err != nil {
+		return fmt.Errorf("config: %w", err)
+	}
+	if s.confDir, err = openFolder(s.opts.ConfigDir, s.opts.ConfigRule.UID); err != nil {
+		return err
+	}
+	s.verDir, err = openFolder(s.opts.VersionsDir, s.opts.VersionsRule.UID)
+	return err
+}
+
+func (s *Store) closeFolders() {
+	for _, d := range []*statefile.Dir{s.conf, s.versions} {
+		if d != nil {
+			_ = d.Close()
+		}
+	}
+	for _, f := range []*folder{s.confDir, s.verDir} {
+		if f != nil {
+			_ = f.close()
+		}
+	}
+}
+
+// Close releases the folders. Saves in progress finish first.
+func (s *Store) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closeFolders()
+	return nil
+}
+
+// fileRule is the reading and writing rule of nmb.conf.
+func (s *Store) fileRule() statefile.FileRule {
+	return statefile.FileRule{UID: s.opts.UID, GID: s.opts.GID, Mode: fileMode, MaxBytes: MaxFileBytes, AbsentNormal: true}
+}
+
+// reading is one read of the file with its state.
+type reading struct {
+	text   []byte
+	state  State
+	reason statefile.Reason
+}
+
+// read reads the file with the reading rules (F-04a 3.4.2): missing, or unreadable with the
+// reason (a link, two links, another owner, over 1 MiB, an I/O error).
+func (s *Store) read() reading {
+	text, err := s.conf.Read(FileName, s.fileRule())
+	switch reason := statefile.ReasonOf(err); {
+	case err == nil:
+		return reading{text: text, state: StateOK}
+	case reason == statefile.ReasonMissing:
+		return reading{state: StateMissing}
+	default:
+		if reason == "" {
+			reason = statefile.ReasonIO
+		}
+		return reading{state: StateUnreadable, reason: reason}
+	}
+}
+
+// publish loads a reading and makes it the current snapshot.
+func (s *Store) publish(r reading) *Snapshot {
+	snap := &Snapshot{
+		id:     SnapshotID{Run: s.run, Counter: s.counter.Add(1)},
+		state:  r.state,
+		reason: string(r.reason),
+		table:  s.opts.Table,
+	}
+	switch r.state {
+	case StateOK:
+		l := load(s.opts.Table, r.text, s.opts.Origin)
+		snap.values, snap.issues, snap.userAgentIgnored = l.values, l.issues, l.userAgentIgnored
+	case StateMissing:
+		snap.values = defaults(s.opts.Table, false)
+	default:
+		snap.values = defaults(s.opts.Table, true)
+	}
+	s.snap.Store(snap)
+	return snap
+}
+
+// Snapshot returns the current snapshot; readers never lock.
+func (s *Store) Snapshot() *Snapshot { return s.snap.Load() }
+
+// Reload reads the file again and publishes it (a change by another writer, SIGHUP). A file
+// that became unreadable keeps the values of the failsafe; the reason is in the status.
+func (s *Store) Reload() *Snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.publish(s.read())
+}

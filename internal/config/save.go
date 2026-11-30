@@ -1,0 +1,259 @@
+package config
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"nmb/internal/config/ini"
+	"nmb/internal/config/migrate"
+	"nmb/internal/config/schema"
+	"nmb/internal/config/value"
+)
+
+// Op is the operation of one change (F-04a 3.10.1).
+type Op string
+
+// The operations: Set a value; Clear and Remove take the line out, so the key has its default
+// again (a secret is then unset).
+const (
+	OpSet    Op = "set"
+	OpClear  Op = "clear"
+	OpRemove Op = "remove"
+)
+
+// KeepMark keeps the current value on every input path and is never stored (F-04a 3.6).
+const KeepMark = "__KEEP_CURRENT__"
+
+// Save limits (F-04a 3.10.4; C01-R05).
+const (
+	LockWait     = 10 * time.Second
+	lockRetry    = 50 * time.Millisecond
+	reasonSave   = "save"
+	codeSecret   = "secret_empty_use_clear"
+	codeWriter   = "writer_not_allowed"
+	codeUnknown  = "unknown_key"
+	codeSaveFail = "save_failed"
+	codeTooLarge = "file_too_large"
+	codeNoFile   = "file_unreadable"
+	codeInvalid  = "invalid"
+	modeKey      = "user_agent_mode" // of [speedtest] (migrate.KeyUserAgentMode)
+)
+
+// Change is one key change of a change set.
+type Change struct {
+	Key   string
+	Op    Op
+	Value string
+}
+
+// Result is the answer of a saved change set.
+type Result struct {
+	Changed    []string // the keys whose lines changed
+	Normalised bool     // the file was rewritten in the form Python reads
+	Snapshot   SnapshotID
+	Version    string // the kept previous file ("" when there was none)
+}
+
+// ValidationError refuses a change set: nothing was written. Its text holds codes and key
+// names only.
+type ValidationError struct{ Issues []Issue }
+
+func (e *ValidationError) Error() string {
+	parts := make([]string, 0, len(e.Issues))
+	for _, is := range e.Issues {
+		parts = append(parts, is.Key+": "+is.Code)
+	}
+	return "config: change refused: " + strings.Join(parts, ", ")
+}
+
+// Writer is the adapter of one channel (C01-R10): the channel is the adapter's, never a field
+// a caller fills. The wiring hands each adapter to its one caller.
+type Writer struct {
+	s       *Store
+	channel string
+}
+
+// Writer returns the adapter of channel.
+func (s *Store) Writer(channel string) *Writer { return &Writer{s: s, channel: channel} }
+
+// Update validates the change set, then under the lock re-reads the file, applies the set, keeps
+// the previous file as a version, writes through an own temporary file and publishes (F-04a
+// 3.10.1-3.10.5). Any error writes nothing.
+func (w *Writer) Update(ctx context.Context, changes []Change) (Result, error) {
+	edits, issues := w.validate(changes)
+	if len(issues) > 0 {
+		w.s.emit("config_invalid", w.channel, nil)
+		return Result{}, &ValidationError{Issues: issues}
+	}
+	if len(edits) == 0 {
+		return Result{Snapshot: w.s.Snapshot().ID()}, nil
+	}
+	return w.s.save(ctx, w.channel, edits)
+}
+
+// validate checks each change without the lock: the mark, a known active key, the writer of
+// the channel, the empty secret and the type (F-04a 3.10.1).
+func (w *Writer) validate(changes []Change) ([]ini.Edit, []Issue) {
+	tab := w.s.opts.Table
+	var edits []ini.Edit
+	var issues []Issue
+	bad := func(key, code string) {
+		issues = append(issues, Issue{Key: key, Code: code, Severity: severity(tab, code)})
+	}
+	for _, c := range changes {
+		if c.Op == OpSet && c.Value == KeepMark {
+			continue // a no-op, never stored (O-F04-173)
+		}
+		k, ok := tab.Lookup(c.Key)
+		switch {
+		case !ok || k.Status != schema.StatusActive:
+			bad(c.Key, codeUnknown)
+			continue
+		case !k.MayWrite(w.channel):
+			bad(c.Key, codeWriter)
+			continue
+		}
+		e, code := editOf(k, c)
+		if code != "" {
+			bad(c.Key, code)
+			continue
+		}
+		edits = append(edits, e)
+		if k.Name == migrate.KeyUserAgent { // a native set or clear removes the mode line (3.9)
+			edits = append(edits, ini.Edit{Section: k.Section, Key: modeKey, Remove: true})
+		}
+	}
+	return edits, issues
+}
+
+// editOf turns one change of a known key into a line edit, or a refusal code.
+func editOf(k schema.Key, c Change) (ini.Edit, string) {
+	e := ini.Edit{Section: k.Section, Key: k.Key}
+	switch c.Op {
+	case OpClear, OpRemove:
+		e.Remove = true
+		return e, ""
+	case OpSet:
+	default:
+		return e, codeInvalid
+	}
+	if c.Value == "" && k.Class == schema.ClassSecret {
+		return e, codeSecret
+	}
+	if strings.TrimSpace(c.Value) != c.Value {
+		return e, "whitespace"
+	}
+	r := value.Check(k, c.Value)
+	if !r.OK || len(r.Problems) > 0 {
+		if len(r.Problems) > 0 {
+			return e, r.Problems[0].Code
+		}
+		return e, codeInvalid
+	}
+	e.Value = r.Text
+	return e, ""
+}
+
+// emit reports one event when the wiring gave a sink.
+func (s *Store) emit(kind, channel string, keys []string) {
+	if s.opts.Events != nil {
+		s.opts.Events(Event{Kind: kind, Channel: channel, Keys: keys})
+	}
+}
+
+// refusal is a save refused after validation.
+func (s *Store) refusal(code, key string) error {
+	return &ValidationError{Issues: []Issue{{Key: key, Code: code, Severity: severity(s.opts.Table, code)}}}
+}
+
+// save runs the locked part of an update.
+func (s *Store) save(ctx context.Context, channel string, edits []ini.Edit) (Result, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lock, err := s.takeLock(ctx)
+	if err != nil {
+		return Result{}, s.refusal(codeSaveFail, "")
+	}
+	defer lock.release()
+	cur := s.read()
+	if cur.state == StateUnreadable {
+		return Result{}, s.refusal(codeNoFile, "")
+	}
+	text, normalised := ini.Parse(cur.text).Apply(edits)
+	if len(text) > MaxFileBytes {
+		return Result{}, s.refusal(codeTooLarge, "")
+	}
+	if key := s.readBack(text, edits); key != "" {
+		return Result{}, s.refusal(codeSaveFail, key)
+	}
+	res := Result{Normalised: normalised}
+	if cur.state == StateOK {
+		if res.Version, err = s.keepVersion(cur.text, reasonSave); err != nil {
+			return Result{}, s.refusal(codeSaveFail, "")
+		}
+	}
+	if err := s.conf.WriteAtomic(FileName, text, s.fileRule()); err != nil {
+		return Result{}, s.refusal(codeSaveFail, "")
+	}
+	for _, e := range edits {
+		res.Changed = append(res.Changed, e.Section+"."+e.Key)
+	}
+	res.Snapshot = s.publish(reading{text: text, state: StateOK}).ID()
+	s.emit("config_saved", channel, res.Changed)
+	return res, nil
+}
+
+// readBack parses what would be written: every set key must read back as set and every removed
+// key must be gone from the file; it returns the first key that does not ("" when all do).
+func (s *Store) readBack(text []byte, edits []ini.Edit) string {
+	l := load(s.opts.Table, text, OriginNative)
+	for _, e := range edits {
+		name := e.Section + "." + e.Key
+		_, inFile := l.doc.Get(e.Section, e.Key)
+		got, ok := l.values[name]
+		switch {
+		case e.Remove && inFile:
+			return name
+		case !e.Remove && (!ok || got != e.Value):
+			return name
+		}
+	}
+	return ""
+}
+
+// takeLock opens the lock file and takes flock, retrying on the clock for at most LockWait
+// (C01-R05); the wait ends early when ctx ends.
+func (s *Store) takeLock(ctx context.Context) (*lockFile, error) {
+	lock, err := s.confDir.openLock(LockName, lockMode, s.opts.UID, s.opts.LockOwners)
+	if err != nil {
+		return nil, err
+	}
+	if err = lock.tryLock(); !errors.Is(err, errLockBusy) {
+		if err != nil {
+			lock.release()
+			return nil, err
+		}
+		return lock, nil
+	}
+	ctx, cancel := s.opts.Clock.WithTimeout(ctx, LockWait)
+	defer cancel()
+	tick := s.opts.Clock.NewTicker(lockRetry)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			lock.release()
+			return nil, ctx.Err()
+		case <-tick.C():
+		}
+		if err = lock.tryLock(); !errors.Is(err, errLockBusy) {
+			if err != nil {
+				lock.release()
+				return nil, err
+			}
+			return lock, nil
+		}
+	}
+}
