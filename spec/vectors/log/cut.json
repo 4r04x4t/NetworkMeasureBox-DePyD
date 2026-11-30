@@ -1,0 +1,593 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "log",
+  "desc": "The length rules of brief C-03 3.1.9 (O-F04-297, O-F04-322): encoded bytes counted, text fields cut at a unit boundary with …[cut <n> bytes], values members dropped from the last back, the line cut in values, stack, msg with the total in cut. input as op line (msg_text, err_text, stack_text, text: prefix + repeat × times). expect: the line's length and SHA-256, cut, and the end of each cut text; the test also checks every rule as an invariant. The digests were produced by the Go code base after the invariants passed; the C code base must give the same bytes.",
+  "format": 1,
+  "op": "line",
+  "vectors": [
+    {
+      "desc": "msg of exactly 1,024 encoded bytes: no cut, no cut member",
+      "expect": {
+        "line_bytes": 1171,
+        "sha256": "0c70866de161fd816f9046d815eb3f01fd8426cbe06de081192b8c93d0f654e0",
+        "cut": 0
+      },
+      "id": "log.cut.msg-at-limit",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "event": "cut_case",
+        "level": "error",
+        "mono": 11231000,
+        "msg_text": {
+          "prefix": "",
+          "repeat": "a",
+          "times": 1024
+        },
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0388",
+        "KF-0212"
+      ]
+    },
+    {
+      "desc": "msg of 1,100 bytes: 1,007 kept and the marker …[cut 93 bytes], which counts toward the 1 KiB",
+      "expect": {
+        "line_bytes": 1180,
+        "sha256": "6739d1cefa8c5d5969655c17fe6edec37bfa5ce6fe10f2f869599a6208eb45b7",
+        "cut": 93,
+        "ends": {
+          "msg": "…[cut 93 bytes]"
+        }
+      },
+      "id": "log.cut.msg-over",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "event": "cut_case",
+        "level": "error",
+        "mono": 11231000,
+        "msg_text": {
+          "prefix": "",
+          "repeat": "a",
+          "times": 1100
+        },
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0388",
+        "KF-0212"
+      ]
+    },
+    {
+      "desc": "msg of quotes: the limit counts encoded bytes (2 per quote) and the cut is never inside an escape",
+      "expect": {
+        "line_bytes": 1181,
+        "sha256": "e20c14a8db1d270bfe3cbb7a214d5463efe900b9badc0751b18239c532ee3224",
+        "cut": 194,
+        "ends": {
+          "msg": "…[cut 194 bytes]"
+        }
+      },
+      "id": "log.cut.msg-escapes",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "event": "cut_case",
+        "level": "error",
+        "mono": 11231000,
+        "msg_text": {
+          "prefix": "",
+          "repeat": "\"",
+          "times": 600
+        },
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0388",
+        "KF-0212"
+      ]
+    },
+    {
+      "desc": "msg of control characters: 6 encoded bytes each, cut between two escapes",
+      "expect": {
+        "line_bytes": 1177,
+        "sha256": "dc39a19f88b757d3f1366acf61d7ba3d6096fc92f6a341ce66170d2d7aa1b2ba",
+        "cut": 198,
+        "ends": {
+          "msg": "…[cut 198 bytes]"
+        }
+      },
+      "id": "log.cut.msg-control",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "event": "cut_case",
+        "level": "error",
+        "mono": 11231000,
+        "msg_text": {
+          "prefix": "",
+          "repeat": "\u0001",
+          "times": 200
+        },
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0388",
+        "KF-0212"
+      ]
+    },
+    {
+      "desc": "msg of 3-byte runes after one byte: the cut is at a rune boundary",
+      "expect": {
+        "line_bytes": 1181,
+        "sha256": "ce29ff7370230b5b1f25846c75c44fd1a2e1ef507367935ecdd6a40cfe6aed34",
+        "cut": 195,
+        "ends": {
+          "msg": "…[cut 195 bytes]"
+        }
+      },
+      "id": "log.cut.msg-runes",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "event": "cut_case",
+        "level": "error",
+        "mono": 11231000,
+        "msg_text": {
+          "prefix": "x",
+          "repeat": "€",
+          "times": 400
+        },
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0388",
+        "KF-0212"
+      ]
+    },
+    {
+      "desc": "err over 2 KiB with the field marker",
+      "expect": {
+        "line_bytes": 2214,
+        "sha256": "93d3d5b1a3233494004305ef5c45369e5df18500988e1c7473acd427530a5c3f",
+        "cut": 69,
+        "ends": {
+          "err": "…[cut 69 bytes]"
+        }
+      },
+      "id": "log.cut.err-over",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "err_text": {
+          "prefix": "",
+          "repeat": "e",
+          "times": 2100
+        },
+        "event": "cut_case",
+        "level": "error",
+        "mono": 11231000,
+        "msg": "m",
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0388",
+        "KF-0212"
+      ]
+    },
+    {
+      "desc": "stack over 8 KiB with the field marker",
+      "expect": {
+        "line_bytes": 8361,
+        "sha256": "f716db94dd203a34baa996be1732aeee6af05011bfbf5f457e8301629007cf74",
+        "cut": 126,
+        "ends": {
+          "stack": "…[cut 126 bytes]"
+        }
+      },
+      "id": "log.cut.stack-over",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "event": "cut_case",
+        "level": "error",
+        "mono": 11231000,
+        "msg": "m",
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "stack_text": {
+          "prefix": "",
+          "repeat": "f",
+          "times": 8300
+        },
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0388",
+        "KF-0212"
+      ]
+    },
+    {
+      "desc": "a Str value over 2 KiB is cut as a text field inside values; the other members stay",
+      "expect": {
+        "line_bytes": 2230,
+        "sha256": "5a1b1895a0b61be4ff7125cdd6e67b245bf1335444eb3e7c3ce3f89947ccff9a",
+        "cut": 970
+      },
+      "id": "log.cut.str-value",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "event": "cut_case",
+        "fields": [
+          {
+            "key": "a",
+            "text": {
+              "prefix": "",
+              "repeat": "v",
+              "times": 3000
+            }
+          },
+          {
+            "int": 1,
+            "key": "b"
+          }
+        ],
+        "level": "error",
+        "mono": 11231000,
+        "msg": "m",
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0388",
+        "KF-0212"
+      ]
+    },
+    {
+      "desc": "values over 8 KiB: members dropped whole from the last back, no marker inside the object",
+      "expect": {
+        "line_bytes": 8202,
+        "sha256": "76e3831cb8fbaac6a1c0bceea359e37ff61551de98f059b805470d400c846f22",
+        "cut": 4016
+      },
+      "id": "log.cut.values-members",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "event": "cut_case",
+        "fields": [
+          {
+            "key": "k0",
+            "text": {
+              "prefix": "",
+              "repeat": "x",
+              "times": 2000
+            }
+          },
+          {
+            "key": "k1",
+            "text": {
+              "prefix": "",
+              "repeat": "x",
+              "times": 2000
+            }
+          },
+          {
+            "key": "k2",
+            "text": {
+              "prefix": "",
+              "repeat": "x",
+              "times": 2000
+            }
+          },
+          {
+            "key": "k3",
+            "text": {
+              "prefix": "",
+              "repeat": "x",
+              "times": 2000
+            }
+          },
+          {
+            "key": "k4",
+            "text": {
+              "prefix": "",
+              "repeat": "x",
+              "times": 2000
+            }
+          },
+          {
+            "key": "k5",
+            "text": {
+              "prefix": "",
+              "repeat": "x",
+              "times": 2000
+            }
+          }
+        ],
+        "level": "error",
+        "mono": 11231000,
+        "msg": "m",
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0388",
+        "KF-0212"
+      ]
+    },
+    {
+      "desc": "a line over 16 KiB after the field limits: values cut, then stack, then msg; cut is the total of both rules",
+      "expect": {
+        "line_bytes": 15469,
+        "sha256": "9441a2f29de5d25efb51b296d97cbab177441d5785890b992c77f8450cfe4651",
+        "cut": 7413,
+        "ends": {
+          "err": "…[cut 69 bytes]",
+          "msg": "…[cut 494 bytes]",
+          "stack": "…[cut 826 bytes]"
+        }
+      },
+      "id": "log.cut.line-order",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "err_text": {
+          "prefix": "",
+          "repeat": "e",
+          "times": 2100
+        },
+        "event": "cut_case",
+        "fields": [
+          {
+            "key": "k0",
+            "text": {
+              "prefix": "",
+              "repeat": "x",
+              "times": 2000
+            }
+          },
+          {
+            "key": "k1",
+            "text": {
+              "prefix": "",
+              "repeat": "x",
+              "times": 2000
+            }
+          },
+          {
+            "key": "k2",
+            "text": {
+              "prefix": "",
+              "repeat": "x",
+              "times": 2000
+            }
+          },
+          {
+            "key": "k3",
+            "text": {
+              "prefix": "",
+              "repeat": "x",
+              "times": 2000
+            }
+          },
+          {
+            "key": "k4",
+            "text": {
+              "prefix": "",
+              "repeat": "x",
+              "times": 2000
+            }
+          }
+        ],
+        "level": "error",
+        "mono": 11231000,
+        "msg_text": {
+          "prefix": "",
+          "repeat": "m",
+          "times": 1500
+        },
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "stack_text": {
+          "prefix": "",
+          "repeat": "s",
+          "times": 9000
+        },
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0388",
+        "KF-0212"
+      ]
+    },
+    {
+      "desc": "msg, err and stack at their field limits and values near 8 KiB: the line rule drops values members from the last back until the line fits. With the limits of F-04c 3.12 that is always enough (everything but values is at most about 11.6 KiB), so the line rule never reaches stack or msg; the order values, stack, msg stays the rule for both code bases",
+      "expect": {
+        "line_bytes": 16037,
+        "sha256": "51cc8e5ba93f3bb9584270e80fda67be3477ee8a3a8c739c23da33ab23bfb7ec",
+        "cut": 2816
+      },
+      "id": "log.cut.line-values-enough",
+      "input": {
+        "boot": "0000abcd",
+        "comp": "netd",
+        "err_text": {
+          "prefix": "",
+          "repeat": "e",
+          "times": 2048
+        },
+        "ev": 9007199254740991,
+        "event": "cut_case",
+        "fields": [
+          {
+            "key": "k0",
+            "text": {
+              "prefix": "",
+              "repeat": "x",
+              "times": 1500
+            }
+          },
+          {
+            "key": "k1",
+            "text": {
+              "prefix": "",
+              "repeat": "y",
+              "times": 1500
+            }
+          },
+          {
+            "key": "k2",
+            "text": {
+              "prefix": "",
+              "repeat": "z",
+              "times": 1500
+            }
+          },
+          {
+            "key": "k3",
+            "text": {
+              "prefix": "",
+              "repeat": "w",
+              "times": 1500
+            }
+          },
+          {
+            "key": "k4",
+            "text": {
+              "prefix": "",
+              "repeat": "q",
+              "times": 1300
+            }
+          }
+        ],
+        "level": "error",
+        "mono": 11231000,
+        "msg_text": {
+          "prefix": "",
+          "repeat": "m",
+          "times": 1024
+        },
+        "pid": 4242,
+        "scrubber": true,
+        "seq": 7,
+        "src": "dhcp/client.go:1",
+        "stack_text": {
+          "prefix": "",
+          "repeat": "s",
+          "times": 8192
+        },
+        "sub": "dhcp",
+        "synced": true,
+        "wall": "2026-11-12T10:00:00.123Z"
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": [
+        "REQ-CL-0388",
+        "KF-0212"
+      ]
+    }
+  ]
+}

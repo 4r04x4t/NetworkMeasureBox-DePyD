@@ -1,0 +1,532 @@
+{
+  "$schema": "../meta/log-components.schema.json",
+  "desc": "The one component registry of F-04c 3.2 (event source, log comp, status component, crash component, own-action source), with the codes and the package mapping of brief C-03 3.11.8 (O-F04-296) and the members file_sink and persist_level of request B7 (accepted 2026-11-12). file_sink: the component keeps LOG/<comp>/<comp>.jsonl where the target has a log RAM disk (the writer count of the rotation budget, brief 3.5.3); persist_level: the lowest level of its persistent tail (warn; info for update, sandbox and maint: REQ-RM-1336, REQ-RM-1356). A library logs under the code of the component that calls it.",
+  "format": 1,
+  "components": [
+    {
+      "code": "netd",
+      "file_sink": true,
+      "legacy": true,
+      "packages": [
+        "N-01",
+        "N-02",
+        "N-03",
+        "N-04",
+        "N-05",
+        "N-06",
+        "N-10",
+        "N-11",
+        "M-12"
+      ],
+      "persist_level": "warn",
+      "subs": [
+        "links",
+        "fw",
+        "modes",
+        "auto",
+        "dhcp",
+        "pppoe",
+        "lag",
+        "usb_uplink",
+        "ipv6",
+        "portfwd",
+        "dns"
+      ]
+    },
+    {
+      "code": "probe",
+      "file_sink": true,
+      "legacy": true,
+      "packages": [
+        "M-01",
+        "M-02",
+        "M-03"
+      ],
+      "persist_level": "warn",
+      "subs": [
+        "icmp",
+        "outage",
+        "gate"
+      ]
+    },
+    {
+      "code": "speed",
+      "file_sink": true,
+      "legacy": true,
+      "packages": [
+        "M-04",
+        "M-05",
+        "M-06",
+        "M-07",
+        "M-08",
+        "M-09",
+        "M-10"
+      ],
+      "persist_level": "warn",
+      "subs": [
+        "runner",
+        "cap",
+        "cloudflare",
+        "fastcom",
+        "rtr",
+        "iperf",
+        "ookla"
+      ]
+    },
+    {
+      "code": "report",
+      "file_sink": true,
+      "legacy": true,
+      "packages": [
+        "R-01",
+        "R-02",
+        "R-03",
+        "R-04",
+        "R-05"
+      ],
+      "persist_level": "warn",
+      "subs": [
+        "metrics",
+        "csv",
+        "dossier",
+        "bundle",
+        "mail",
+        "snapshot"
+      ]
+    },
+    {
+      "code": "crash",
+      "file_sink": false,
+      "legacy": true,
+      "packages": [],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "storage",
+      "file_sink": true,
+      "legacy": true,
+      "packages": [
+        "C-08"
+      ],
+      "persist_level": "warn",
+      "subs": [
+        "usb"
+      ]
+    },
+    {
+      "code": "ooni",
+      "file_sink": true,
+      "legacy": true,
+      "packages": [
+        "M-13"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "usb",
+      "file_sink": true,
+      "legacy": true,
+      "packages": [
+        "P-03"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "config",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "C-01"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "db",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "C-02"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "log",
+      "file_sink": false,
+      "legacy": false,
+      "packages": [
+        "C-03"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "secrets",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "C-04"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "ownaction",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "C-07"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "setup",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "C-11"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "tasks",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "C-09"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "location",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "C-10"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "adblock",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "N-12"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "vpn",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "N-13",
+        "N-14"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "tailscale",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "N-15"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "dyndns",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "N-16"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "wifi",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "N-07",
+        "N-08",
+        "M-14"
+      ],
+      "persist_level": "warn",
+      "subs": [
+        "radio"
+      ]
+    },
+    {
+      "code": "portal",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "N-09"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "hw",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "N-17"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "remote",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "N-18"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "tools",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "M-11"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "web",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "S-01",
+        "S-02",
+        "S-03",
+        "S-04",
+        "S-05",
+        "S-06",
+        "S-07",
+        "S-08",
+        "S-09"
+      ],
+      "persist_level": "warn",
+      "subs": [
+        "addons"
+      ]
+    },
+    {
+      "code": "cli",
+      "file_sink": false,
+      "legacy": false,
+      "packages": [
+        "S-10"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "bot",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "S-11"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "collector",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "S-12"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "collector_srv",
+      "file_sink": false,
+      "legacy": false,
+      "packages": [
+        "S-13"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "heal",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "P-01"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "update",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "P-02"
+      ],
+      "persist_level": "info",
+      "subs": []
+    },
+    {
+      "code": "backup",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "P-03"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "sandbox",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "P-04"
+      ],
+      "persist_level": "info",
+      "subs": []
+    },
+    {
+      "code": "maint",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "P-05"
+      ],
+      "persist_level": "info",
+      "subs": []
+    },
+    {
+      "code": "priv",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "P-06"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "selftest",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "P-07"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "nmbd",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "P-10"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "install",
+      "file_sink": false,
+      "legacy": false,
+      "packages": [
+        "P-11"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    },
+    {
+      "code": "migrate",
+      "file_sink": true,
+      "legacy": false,
+      "packages": [
+        "P-13"
+      ],
+      "persist_level": "warn",
+      "subs": []
+    }
+  ],
+  "libraries": [
+    {
+      "package": "C-05",
+      "note": "addresses, version, user agent, time helpers: the caller's code"
+    },
+    {
+      "package": "C-06",
+      "note": "translations: the caller's code"
+    },
+    {
+      "package": "P-08",
+      "note": "licence page, inside web"
+    },
+    {
+      "package": "P-09",
+      "note": "add-ons, inside web (sub addons)"
+    },
+    {
+      "package": "P-12",
+      "note": "manual and command reference: no run time"
+    }
+  ],
+  "no_runtime": [
+    {
+      "packages": [
+        "F-00",
+        "F-01",
+        "F-02",
+        "F-03",
+        "F-04",
+        "F-05",
+        "F-06",
+        "F-07"
+      ],
+      "note": "foundation: build and test time only"
+    },
+    {
+      "packages": [
+        "U-01",
+        "U-02"
+      ],
+      "note": "Web UI pages: run in the browser, served by web (U-02…U-0n one per page)"
+    },
+    {
+      "packages": [
+        "I-01",
+        "I-02",
+        "I-03",
+        "I-04",
+        "I-05",
+        "I-06",
+        "I-07",
+        "I-08",
+        "I-09",
+        "I-10"
+      ],
+      "note": "image analysis records"
+    }
+  ]
+}

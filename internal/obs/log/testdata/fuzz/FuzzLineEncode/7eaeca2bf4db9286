@@ -1,0 +1,7 @@
+go test fuzz v1
+string("\xa6\xc0")
+string("0")
+string("0")
+string("0")
+int64(44)
+string("0")
