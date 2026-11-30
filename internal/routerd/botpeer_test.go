@@ -14,6 +14,7 @@ import (
 	"nmb/internal/ipc"
 	"nmb/internal/speed/runner"
 	"nmb/internal/speedstore"
+	"nmb/internal/statefile"
 	"nmb/internal/status"
 	"nmb/internal/testbed/tier"
 )
@@ -67,25 +68,17 @@ func TestBotComponentVerbs(t *testing.T) {
 	d.Peers = PeerTable{b.uid: BotComponent}
 	done := b.launch(d)
 	b.waitCount(lastStartLine, 1)
-	ctx := tier.RealDeadline(t, hangLimit)
 	dir, err := b.folder().handles()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = dir.Close() }()
 	for _, verb := range names {
-		cl, err := ipc.Dial(ctx, b.clk, ipc.ComponentTarget(dir, b.uid), nil)
-		if err != nil {
-			t.Fatalf("%s: dial: %v", verb, err)
-		}
-		var raw json.RawMessage
-		err = cl.Call(ctx, verb, struct{}{}, &raw)
-		_ = cl.Close()
-		code := ipc.CodeOf(err)
+		code, raw := callAsBot(t, b, dir, verb)
 		t.Logf("%s: code %q, %d answer bytes", verb, code, len(raw))
 		if verb == status.VerbGet {
-			if rec, derr := status.Decode(raw); err != nil || derr != nil || rec.Component != Component {
-				t.Errorf("status.get was not answered for the bot: %v, %v", err, derr)
+			if rec, err := status.Decode(raw); code != "" || err != nil || rec.Component != Component {
+				t.Errorf("status.get was not answered for the bot: code %q, %v", code, err)
 			}
 			continue
 		}
@@ -94,10 +87,30 @@ func TestBotComponentVerbs(t *testing.T) {
 		}
 	}
 	// nothing was started or stopped by the walk
-	if det := b.record().details(); det["speed_state"] != "idle" || det["speed_waiting"] != 0.0 || det["speed_last_status"] != nil {
-		t.Errorf("the walk changed the runner: %v", det)
+	det := b.record().details()
+	for member, want := range map[string]any{"speed_state": "idle", "speed_waiting": 0.0, "speed_last_status": nil} {
+		if det[member] != want {
+			t.Errorf("the walk changed the runner: %s is %v", member, det[member])
+		}
 	}
 	if b.stop(done, syscall.SIGTERM) != ExitOK {
 		t.Error("unclean stop")
 	}
+}
+
+// callAsBot calls one verb on the bed's daemon over a connection of its own and returns the
+// answer's code ("" for a result) and the result's bytes.
+func callAsBot(t *testing.T, b *bed, dir *statefile.Dir, verb string) (ipc.Code, json.RawMessage) {
+	t.Helper()
+	ctx := tier.RealDeadline(t, hangLimit)
+	cl, err := ipc.Dial(ctx, b.clk, ipc.ComponentTarget(dir, b.uid), nil)
+	if err != nil {
+		t.Fatalf("%s: dial: %v", verb, err)
+	}
+	defer func() { _ = cl.Close() }()
+	var raw json.RawMessage
+	if err := cl.Call(ctx, verb, struct{}{}, &raw); err != nil {
+		return ipc.CodeOf(err), raw
+	}
+	return "", raw
 }

@@ -125,7 +125,7 @@ func TestOutageEndOnce(t *testing.T) {
 // that is open then (one message, without a time: the record does not say whether the clock
 // was set when it began).
 func TestNoHistoryAtStart(t *testing.T) {
-	speed := []any{"speed_last_status", "ok", "speed_last_ts", 1796040000000, "speed_last_down_bps", 50_000_000}
+	speed := okResult()[:6]
 	w := New(secret.NotifyAll)
 	if evs := w.Observe(base().with(append(speed, "outage_last", ended1)...).snap(t)); len(evs) != 0 {
 		t.Fatalf("history told: %v", evs)
@@ -170,7 +170,7 @@ func TestTimesOfAnUnsetClockAreLeftOut(t *testing.T) {
 // B-R19: a restart of nmbd (another pid or start count) tells nothing twice: an outage is known
 // by its key, the speed members are a baseline again, and an absent member is never an event.
 func TestNmbdRestartMakesNoDuplicate(t *testing.T) {
-	speed := []any{"speed_last_status", "ok", "speed_last_ts", 1796040000000, "speed_last_down_bps", 50_000_000}
+	speed := okResult()[:6]
 	w := New(secret.NotifyAll)
 	w.Observe(base().snap(t))
 	w.Observe(base().with("outage_current", open1).snap(t))
@@ -203,45 +203,65 @@ func TestNmbdRestartMakesNoDuplicate(t *testing.T) {
 	}
 }
 
-// B-R19, B-R22, Q4: a speed result is told once, by its sequence number when nmbd has one,
-// else by its tuple; not_run and a skip are never told; notify_speed chooses; a rate that was
-// not measured is absent, not 0.
-func TestSpeedResultOnce(t *testing.T) {
-	ok := []any{"speed_last_status", "ok", "speed_last_ts", 1796040000000, "speed_last_down_bps", 50_000_000, "speed_last_up_bps", 9_000_000}
-	failed := []any{"speed_last_status", "error", "speed_last_reason", "server_unreachable", "speed_last_ts", 1796043600000,
+// okResult and failedResult are the members of an ok and of a failed speed result.
+func okResult() []any {
+	return []any{"speed_last_status", "ok", "speed_last_ts", int64(1796040000000), "speed_last_down_bps", 50_000_000, "speed_last_up_bps", 9_000_000}
+}
+
+func failedResult() []any {
+	return []any{"speed_last_status", "error", "speed_last_reason", "server_unreachable", "speed_last_ts", int64(1796043600000),
 		"speed_last_down_bps", nil, "speed_last_up_bps", nil}
+}
+
+// B-R19, B-R22: a speed result is told once, by its tuple until nmbd has a sequence number;
+// not_run and a skip are never told; a rate that was not measured is absent, not 0.
+func TestSpeedResultOnce(t *testing.T) {
 	w := New(secret.NotifyAll)
 	w.Observe(base().snap(t))
-	evs := w.Observe(base().with(ok...).snap(t))
-	if len(evs) != 1 || evs[0].Kind != Speed || evs[0].Status != "ok" || *evs[0].Down != 50_000_000 || *evs[0].Up != 9_000_000 {
+	evs := w.Observe(base().with(okResult()...).snap(t))
+	if len(evs) != 1 || evs[0].Kind != Speed || evs[0].Status != "ok" {
 		t.Fatalf("an ok result: %+v", evs)
 	}
-	if evs := w.Observe(base().with(ok...).snap(t)); len(evs) != 0 {
+	if *evs[0].Down != 50_000_000 || *evs[0].Up != 9_000_000 {
+		t.Errorf("the rates: %d %d", *evs[0].Down, *evs[0].Up)
+	}
+	if evs := w.Observe(base().with(okResult()...).snap(t)); len(evs) != 0 {
 		t.Fatalf("told again: %v", evs)
 	}
-	evs = w.Observe(base().with(append(ok, failed...)...).snap(t))
-	if len(evs) != 1 || evs[0].Status != "error" || evs[0].Reason != "server_unreachable" || evs[0].Down != nil || evs[0].Up != nil {
+	evs = w.Observe(base().with(append(okResult(), failedResult()...)...).snap(t))
+	if len(evs) != 1 || evs[0].Status != "error" || evs[0].Reason != "server_unreachable" {
 		t.Fatalf("a failed result: %+v", evs)
+	}
+	if evs[0].Down != nil || evs[0].Up != nil {
+		t.Errorf("a failed result has rates: %+v", evs[0])
 	}
 	for _, status := range []string{"not_run", "skipped_busy", "something_new"} {
 		if evs := w.Observe(base().with("speed_last_status", status, "speed_last_reason", "line_down").snap(t)); len(evs) != 0 {
 			t.Errorf("%s told: %v", status, evs)
 		}
 	}
-	// with a sequence number two equal results in a row are two events
-	w = New(secret.NotifyAll)
-	w.Observe(base().with(append(ok, "speed_last_seq", 1)...).snap(t))
-	if got := kinds(w.Observe(base().with(append(ok, "speed_last_seq", 2)...).snap(t))); got != "3:seq 2" {
+}
+
+// B-R19 (brief section 9): with nmbd's sequence number two equal results in a row are two
+// events, and the same number is one.
+func TestSpeedResultBySequence(t *testing.T) {
+	w := New(secret.NotifyAll)
+	w.Observe(base().with(append(okResult(), "speed_last_seq", 1)...).snap(t))
+	if got := kinds(w.Observe(base().with(append(okResult(), "speed_last_seq", 2)...).snap(t))); got != "3:seq 2" {
 		t.Errorf("the next sequence number: %q", got)
 	}
-	if got := kinds(w.Observe(base().with(append(ok, "speed_last_seq", 2)...).snap(t))); got != "" {
+	if got := kinds(w.Observe(base().with(append(okResult(), "speed_last_seq", 2)...).snap(t))); got != "" {
 		t.Errorf("the same sequence number: %q", got)
 	}
+}
+
+// Q4: notify_speed chooses which finished tests are told.
+func TestNotifySpeed(t *testing.T) {
 	for notify, want := range map[string]string{secret.NotifyAll: "ok error", secret.NotifyFailed: "error", secret.NotifyNone: "", "": ""} {
 		w := New(notify)
 		w.Observe(base().snap(t))
 		var got []string
-		for _, r := range [][]any{ok, append(ok, failed...)} {
+		for _, r := range [][]any{okResult(), append(okResult(), failedResult()...)} {
 			for _, e := range w.Observe(base().with(r...).snap(t)) {
 				got = append(got, e.Status)
 			}
@@ -293,6 +313,31 @@ func TestForgedMembersAreNotRead(t *testing.T) {
 	}
 }
 
+// wrong says what is wrong with the events of one record, or "": at most one of each kind, and
+// no text that is not a code, a start text or a key made here.
+func wrong(evs []Event) string {
+	seen := map[Kind]bool{}
+	for _, e := range evs {
+		_, isStamp := stamp(e.Key)
+		switch {
+		case seen[e.Kind] || e.Kind < OutageStart || e.Kind > Speed:
+			return "kinds"
+		case !codeOrNone(e.Cause) || !codeOrNone(e.Reason) || !codeOrNone(e.Status):
+			return "a text that is no code"
+		case e.Kind != Speed && !isStamp:
+			return "an outage key that is no time"
+		case e.Duration < 0:
+			return "a negative duration"
+		case e.Kind == Speed && e.Status != StatusOK && e.Status != StatusError:
+			return "a speed event of an unfinished test"
+		}
+		seen[e.Kind] = true
+	}
+	return ""
+}
+
+func codeOrNone(s string) bool { return s == "" || Code(s) }
+
 // FuzzWatch: two arbitrary records: no panic, at most 3 events, one of each kind, and no text
 // in an event that is not a code, a start text or a key made here.
 func FuzzWatch(f *testing.F) {
@@ -307,24 +352,8 @@ func FuzzWatch(f *testing.F) {
 			if !ok {
 				continue
 			}
-			evs := w.Observe(s)
-			seen := map[Kind]bool{}
-			for _, e := range evs {
-				if seen[e.Kind] || e.Kind < OutageStart || e.Kind > Speed {
-					t.Fatalf("kinds of %+v", evs)
-				}
-				seen[e.Kind] = true
-				for _, c := range []string{e.Cause, e.Reason, e.Status} {
-					if c != "" && !Code(c) {
-						t.Fatalf("a text that is no code: %q", c)
-					}
-				}
-				if _, isStamp := stamp(e.Key); e.Kind != Speed && !isStamp {
-					t.Fatalf("an outage key that is no time: %q", e.Key)
-				}
-				if e.Duration < 0 || (e.Kind == Speed && e.Status != StatusOK && e.Status != StatusError) {
-					t.Fatalf("event %+v", e)
-				}
+			if evs := w.Observe(s); wrong(evs) != "" {
+				t.Fatalf("%s: %+v", wrong(evs), evs)
 			}
 		}
 	})

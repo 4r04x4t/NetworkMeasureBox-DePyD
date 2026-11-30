@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -70,6 +71,23 @@ func FuzzUpdates(f *testing.F) {
 	})
 }
 
+// tokenIn says whether a print of v under any verb holds the token or 8 bytes of it in a row.
+func tokenIn(v any) string {
+	key := bottest.TokenKey()
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q"} {
+		text := fmt.Sprintf(verb, v)
+		if bottest.Leak(text) != "" {
+			return verb
+		}
+		for i := 0; i+8 <= len(key); i++ {
+			if strings.Contains(text, key[i:i+8]) {
+				return verb
+			}
+		}
+	}
+	return ""
+}
+
 // FuzzErrorTextsCarryNoToken (B-R04): whatever the server answers, and also when it sends the
 // request itself back (an error page that quotes the path), nothing a call returns holds the
 // token or 8 bytes of it in a row, under any print verb.
@@ -78,7 +96,6 @@ func FuzzErrorTextsCarryNoToken(f *testing.F) {
 	f.Add([]byte("HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\n{}"), true, false)
 	f.Add([]byte("HTTP/1.1 400 Bad Request\r\nX-Path: "), true, true)
 	f.Add([]byte{}, false, true)
-	key := bottest.TokenKey()
 	f.Fuzz(func(t *testing.T, data []byte, echo, dialFails bool) {
 		b := newBed(t, nil)
 		b.f.Handler = func(r bottest.Request) bottest.Reply {
@@ -89,21 +106,13 @@ func FuzzErrorTextsCarryNoToken(f *testing.F) {
 			return bottest.Reply{Raw: raw, Close: true}
 		}
 		if dialFails {
-			b.f.DialErr = fmt.Errorf("dial https://%s/bot%s/sendMessage: refused", Host, bottest.Token())
+			b.f.DialErr = errors.New("dial " + Host + " /bot" + bottest.Token() + "/sendMessage: refused")
 		}
 		res := b.c.SendMessage(context.Background(), bottest.ChatA, "text")
 		ups, res2 := b.c.GetUpdates(context.Background())
 		for _, v := range []any{res, &res, res2, ups, res.Outcome, fmt.Errorf("call: %v", res), b.c} {
-			for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q"} {
-				text := fmt.Sprintf(verb, v)
-				for i := 0; i+8 <= len(key); i++ {
-					if strings.Contains(text, key[i:i+8]) {
-						t.Fatalf("%s of %T holds a part of the token", verb, v)
-					}
-				}
-				if bottest.Leak(text) != "" {
-					t.Fatalf("%s of %T holds the token", verb, v)
-				}
+			if verb := tokenIn(v); verb != "" {
+				t.Fatalf("%s of %T holds the token or a part of it", verb, v)
 			}
 		}
 	})

@@ -33,47 +33,47 @@ func put(t *testing.T, path, text string, mode os.FileMode) {
 	}
 }
 
+// stored puts a secret file's text through the input reader and the writer.
+func stored(t *testing.T, path, text string) []byte {
+	t.Helper()
+	data, why := ReadInput(strings.NewReader(strings.TrimSuffix(text, "\n")), false)
+	bottest.Equal(t, "the input's refusal", why, Reason(""))
+	bottest.Equal(t, "the bytes to store", string(data), text)
+	bottest.Equal(t, "the write's refusal", Write(path, data, me()), Reason(""))
+	return data
+}
+
 // B-R03: the secret comes from standard input only, is stored 0600 and reads back.
 func TestSecretOnlyFromStdin(t *testing.T) {
 	path := folder(t)
 	text := bottest.SecretFile("chat_ids = 4242, 4243", "language = hu", "name = Home box", "notify_speed = failed", "commands = false")
-	if _, why := ReadInput(strings.NewReader(text), true); why != ReasonTerminal {
-		t.Fatalf("a terminal: %q", why)
-	}
-	data, why := ReadInput(strings.NewReader(strings.TrimSuffix(text, "\n")), false)
-	if why != "" || string(data) != text {
-		t.Fatalf("input: %q", why)
-	}
-	if why := Write(path, data, me()); why != "" {
-		t.Fatalf("write: %q", why)
-	}
+	_, why := ReadInput(strings.NewReader(text), true)
+	bottest.Equal(t, "a terminal", why, ReasonTerminal)
+	data := stored(t, path, text)
 	st, err := os.Lstat(path)
-	if err != nil || st.Mode() != 0o600 {
-		t.Fatalf("mode %v %v", st.Mode(), err)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Lstat(path + tmpSuffix); !errors.Is(err, os.ErrNotExist) {
-		t.Error("the temporary file is left")
-	}
+	bottest.Equal(t, "the file's mode", st.Mode(), os.FileMode(0o600))
+	_, err = os.Lstat(path + tmpSuffix)
+	bottest.Equal(t, "the temporary file is gone", errors.Is(err, os.ErrNotExist), true)
 	s, why := Read(path, me())
-	if why != "" || s.Usable() != "" {
-		t.Fatalf("read: %q %q", why, s.Usable())
-	}
-	if got := string(s.Token.AppendPath(nil)); got != bottest.Token() {
-		t.Error("the token read is not the token stored")
-	}
-	if fmt.Sprint(s.ChatIDs) != "[4242 4243]" || s.Language != "hu" || s.Name != "Home box" || s.NotifySpeed != NotifyFailed {
-		t.Errorf("settings %+v", s)
-	}
+	bottest.Equal(t, "the read's refusal", why, Reason(""))
+	bottest.Equal(t, "usable", s.Usable(), Reason(""))
+	bottest.Equal(t, "the token read is the token stored", string(s.Token.AppendPath(nil)), bottest.Token())
+	bottest.Equal(t, "chat ids", s.ChatIDs, []int64{4242, 4243})
+	bottest.Equal(t, "the other settings", []string{s.Language, s.Name, s.NotifySpeed}, []string{"hu", "Home box", NotifyFailed})
 	staleLink(t, path, data)
-	if why := Remove(path); why != "" {
-		t.Fatal(why)
-	}
-	if _, why := Read(path, me()); why != ReasonMissing {
-		t.Errorf("after the removal: %q", why)
-	}
-	if why := Remove(path); why != "" {
-		t.Errorf("removing a missing file: %q", why)
-	}
+}
+
+// B-R03: --clear-secret's removal: the file is gone, and removing a missing file is no error.
+func TestSecretRemove(t *testing.T) {
+	path := folder(t)
+	stored(t, path, bottest.SecretFile())
+	bottest.Equal(t, "the removal", Remove(path), Reason(""))
+	_, why := Read(path, me())
+	bottest.Equal(t, "after the removal", why, ReasonMissing)
+	bottest.Equal(t, "removing a missing file", Remove(path), Reason(""))
 }
 
 // staleLink: a stale temporary file that is a link is removed and never followed.
@@ -247,15 +247,11 @@ type holder struct {
 	ptr    *Token
 }
 
-// B-R04: the token prints as the mask with every verb, alone, inside a struct, as JSON and in
-// an error; a hidden field shows no byte of it either.
-func TestTokenTypePrintsMasked(t *testing.T) {
-	tok, ok := NewToken([]byte(bottest.Token()))
-	if !ok {
-		t.Fatal("the fake token has not the token's form")
-	}
+// prints are the texts of a token under every verb: alone, inside a struct (also in a hidden
+// field), in a slice, a map, the settings, an error and as JSON.
+func prints(t *testing.T, tok Token) []string {
+	t.Helper()
 	h := holder{Open: tok, closed: tok, ptr: &tok}
-	decimal := strings.Trim(fmt.Sprint([]byte(bottest.TokenKey())), "[]")
 	var out []string
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%X", "%d", "%c", "%U", "%T", "%p", "%08v"} {
 		out = append(out, fmt.Sprintf(verb, tok), fmt.Sprintf(verb, &tok), fmt.Sprintf(verb, h), fmt.Sprintf(verb, &h),
@@ -266,23 +262,40 @@ func TestTokenTypePrintsMasked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out = append(out, string(j), tok.String(), tok.GoString())
-	for _, text := range out {
-		if bottest.Leak(text) != "" || strings.Contains(text, decimal) || strings.Contains(text, fmt.Sprintf("%x", bottest.TokenKey())) {
+	bottest.Equal(t, "as JSON", string(j), `{"T":"`+Masked+`"}`)
+	return append(out, string(j), tok.String(), tok.GoString())
+}
+
+// B-R04: the token prints as the mask with every verb, alone, inside a struct, as JSON and in
+// an error; a hidden field shows no byte of it either.
+func TestTokenTypePrintsMasked(t *testing.T) {
+	tok, ok := NewToken([]byte(bottest.Token()))
+	if !ok {
+		t.Fatal("the fake token has not the token's form")
+	}
+	decimal := strings.Trim(fmt.Sprint([]byte(bottest.TokenKey())), "[]")
+	hexKey := fmt.Sprintf("%x", bottest.TokenKey())
+	for _, text := range prints(t, tok) {
+		if bottest.Leak(text)+leakOf(text, decimal)+leakOf(text, hexKey) != "" {
 			t.Fatalf("the token is printed: %s", strings.ReplaceAll(text, bottest.Token(), "<token>"))
 		}
 	}
-	if fmt.Sprintf("%v", tok) != Masked || string(j) != `{"T":"`+Masked+`"}` {
-		t.Errorf("not the mask: %v %s", tok, j)
-	}
+	bottest.Equal(t, "%v", fmt.Sprintf("%v", tok), Masked)
 	other := tok
 	tok.Wipe()
-	if tok.Set() || other.Set() || len(other.AppendPath(nil)) != 0 {
-		t.Error("a wiped token still holds bytes")
+	bottest.Equal(t, "set after a wipe", []bool{tok.Set(), other.Set()}, []bool{false, false})
+	bottest.Equal(t, "bytes after a wipe", len(other.AppendPath(nil)), 0)
+	_, ok = NewToken(nil)
+	bottest.Equal(t, "the empty token", []bool{ok, (Token{}).Set()}, []bool{false, false})
+	bottest.Equal(t, "the zero token appends nothing", string((Token{}).AppendPath([]byte("x"))), "x")
+}
+
+// leakOf is needle when text holds it.
+func leakOf(text, needle string) string {
+	if strings.Contains(text, needle) {
+		return needle
 	}
-	if _, ok := NewToken(nil); ok || (Token{}).Set() || (Token{}).AppendPath([]byte("x"))[0] != 'x' {
-		t.Error("the zero token")
-	}
+	return ""
 }
 
 // AppendPath is the one reader of the token's bytes: outside this package only the Telegram
@@ -290,24 +303,15 @@ func TestTokenTypePrintsMasked(t *testing.T) {
 func TestTokenBytesHaveOneReader(t *testing.T) {
 	var users []string
 	for _, root := range []string{"..", "../../../cmd/nmb-bot"} {
-		err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
-				return err
-			}
-			b, err := os.ReadFile(p) // #nosec G304 -- a source file of this module
-			if err != nil {
-				return err
-			}
-			if n := strings.Count(string(b), ".AppendPath("); n > 0 {
-				users = append(users, fmt.Sprintf("%s:%d", filepath.ToSlash(p), n))
-			}
-			return nil
-		})
+		files, err := bottest.ProductSources(root)
 		if err != nil {
 			t.Fatal(err)
 		}
+		for p, text := range files {
+			if n := strings.Count(text, ".AppendPath("); n > 0 {
+				users = append(users, fmt.Sprintf("%s:%d", p, n))
+			}
+		}
 	}
-	if fmt.Sprint(users) != "[../tg/request.go:1]" {
-		t.Errorf("the token's bytes are read in %v, want one call in tg/request.go", users)
-	}
+	bottest.Equal(t, "the files that read the token's bytes", users, []string{"tg/request.go:1"})
 }

@@ -84,26 +84,33 @@ func (f *fakeSys) Status() ([]byte, error) {
 	if f.statusFails {
 		return nil, errors.New("planted")
 	}
-	return fmt.Appendf(nil, "Name:\tnmb-bot\nUid:\t%d\t%d\nCapInh:\t0000000000000000\nCapPrm:\t%s\nCapEff:\t%s\nCapBnd:\t000001ffffffffff\nCapAmb:\t0000000000000000\nNoNewPrivs:\t%s\nSeccomp:\t%s\n",
-		f.uid, f.euid, f.caps, f.caps, f.nnp, f.seccomp), nil
+	return fmt.Appendf(nil, "Name:\tnmb-bot\nUid:\t%d\t%d\t%d\t%d\nCapInh:\t0000000000000000\nCapPrm:\t%s\nCapEff:\t%s\nCapBnd:\t000001ffffffffff\nCapAmb:\t0000000000000000\nNoNewPrivs:\t%s\nSeccomp:\t%s\n",
+		f.uid, f.euid, f.euid, f.euid, f.caps, f.caps, f.nnp, f.seccomp), nil
 }
 
 var bot = Identity{UID: 373, GID: 373, Groups: []int{372}}
 
 // B-R13, attack test 5: a drop is complete (uid, gids, groups, no capability, root cannot be
-// had back), in the order groups, gid, uid; every planted fault is refused and gives no proof.
+// had back), in the order groups, gid, uid.
 func TestDropIsComplete(t *testing.T) {
 	sys := rootSys()
 	p, err := Drop(sys, bot)
-	if err != nil || p.Check(sys) != nil {
-		t.Fatalf("a clean drop: %v, %v", err, p.Check(sys))
+	if err != nil {
+		t.Fatalf("a clean drop: %v", err)
+	}
+	if err := p.Check(sys); err != nil {
+		t.Fatalf("the proof of a clean drop: %v", err)
 	}
 	if got := fmt.Sprint(sys.calls[:3]); got != "[setgroups setgid setuid]" {
 		t.Errorf("order %s", got)
 	}
-	if sys.uid != 373 || sys.euid != 373 || sys.gid != 373 || sys.egid != 373 || fmt.Sprint(sys.groups) != "[372]" {
-		t.Errorf("ids after the drop: %+v", sys)
+	if got := fmt.Sprint(sys.uid, sys.euid, sys.gid, sys.egid, sys.groups); got != "373 373 373 373 [372]" {
+		t.Errorf("ids after the drop: %s", got)
 	}
+}
+
+// B-R13, attack test 5: every planted fault of a drop is refused and gives no proof.
+func TestDropFaultsAreRefused(t *testing.T) {
 	faults := map[string]struct {
 		plant func(*fakeSys)
 		want  error
@@ -122,14 +129,15 @@ func TestDropIsComplete(t *testing.T) {
 		sys := rootSys()
 		c.plant(sys)
 		p, err := Drop(sys, bot)
-		if !errors.Is(err, c.want) || p != (Proof{}) || p.Check(sys) == nil {
+		if !errors.Is(err, c.want) || p != (Proof{}) {
 			t.Errorf("%s: %v, want %v; proof %+v", name, err, c.want, p)
+		}
+		if p.Check(sys) == nil {
+			t.Errorf("%s: the proof passes", name)
 		}
 	}
 	// a capability left after the uid change
-	sys = rootSys()
-	sysCaps := &capsStay{fakeSys: sys}
-	if _, err := Drop(sysCaps, bot); !errors.Is(err, ErrCaps) {
+	if _, err := Drop(&capsStay{fakeSys: rootSys()}, bot); !errors.Is(err, ErrCaps) {
 		t.Errorf("a capability left: %v", err)
 	}
 	for _, id := range []Identity{{}, {UID: 0, GID: 373}, {UID: 373, GID: 0}, {UID: 373, GID: 373, Groups: []int{372, 0}}, {UID: -1, GID: 1}} {
@@ -172,6 +180,31 @@ func TestProofCheck(t *testing.T) {
 	if p.Check(sys) == nil {
 		t.Error("the proof passes with an effective uid 0")
 	}
+	sys.euid, sys.statusFails = 373, true
+	if p.Check(sys) == nil {
+		t.Error("the proof passes without the status text")
+	}
+	// the check makes no id call: the filter that is on by then refuses them
+	sys.statusFails, sys.calls = false, nil
+	if err := p.Check(&noIDCalls{fakeSys: sys, t: t}); err != nil {
+		t.Errorf("the proof of a dropped process: %v", err)
+	}
+}
+
+// noIDCalls fails the test when an id call is made.
+type noIDCalls struct {
+	*fakeSys
+	t *testing.T
+}
+
+func (n *noIDCalls) Getuid() int {
+	n.t.Error("getuid called")
+	return 0
+}
+
+func (n *noIDCalls) Geteuid() int {
+	n.t.Error("geteuid called")
+	return 0
 }
 
 // B-R13: after the filter the kernel must say NoNewPrivs 1 and Seccomp 2.
@@ -209,7 +242,7 @@ func TestDropWithRealUsers(t *testing.T) {
 		if res.Err != nil || string(res.Data) != "dropped uid=1 gid=1 groups=[2] root=refused" {
 			t.Fatalf("the drop as a real user: %q (exit %d, %v)\n%s", res.Data, res.ExitCode, res.Err, res.Output)
 		}
-	}, netns.Users(3), netns.Role("drop", dropRole))
+	}, netns.Users(3), netns.Role("drop", func(t testing.TB) []byte { return dropRole(t) }))
 }
 
 // dropRole runs Drop with the real system as the bed's root.

@@ -24,15 +24,15 @@ const Component = "bot"
 
 // Events of the bot's lines.
 const (
-	EventStart      = "bot_start"
-	EventStop       = "bot_stop"
-	EventRefused    = "bot_refused_no_secret"
-	EventSecretConf = "bot_secret_in_conf"
-	EventState      = "bot_state"
-	EventSent       = "bot_sent"
-	EventDropped    = "bot_dropped"
-	EventPanic      = "bot_panic"
-	EventStartFail  = "bot_start_failed"
+	EventStart     = "bot_start"
+	EventStop      = "bot_stop"
+	EventRefused   = "bot_refused_no_secret"
+	EventInConf    = "bot_secret_in_conf"
+	EventState     = "bot_state"
+	EventSent      = "bot_sent"
+	EventDropped   = "bot_dropped"
+	EventPanic     = "bot_panic"
+	EventStartFail = "bot_start_failed"
 )
 
 // Levels.

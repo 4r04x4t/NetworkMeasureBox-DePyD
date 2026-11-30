@@ -28,7 +28,7 @@ const MaxBytes = 1024
 // timeLayout is how a time is written; the texts name the zone (UTC).
 const timeLayout = "2006-01-02 15:04:05"
 
-// ErrLanguage: the language has no texts.
+// ErrLanguage is returned for a language that has no texts.
 var ErrLanguage = errors.New("msg: no texts for the language")
 
 // Texts are the texts of one language with the box's name.

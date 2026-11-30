@@ -1,0 +1,8 @@
+#!/bin/sh
+# nmb-bot (package RT-BOT-1): the stock prerm stops and disables the service. The secret file
+# /etc/nmb/bot-secret is the owner's and stays (remove it with nmb-bot --clear-secret before the
+# package is removed); user and group nmbbot stay too, as nmb does for nmbd.
+[ "${IPKG_NO_SCRIPT}" = "1" ] && exit 0
+[ -s "${IPKG_INSTROOT}/lib/functions.sh" ] || exit 0
+. "${IPKG_INSTROOT}/lib/functions.sh"
+default_prerm "$0" "$@"

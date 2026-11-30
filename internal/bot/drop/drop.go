@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 )
 
 // Identity is the user the process becomes: its uid, its gid and its supplementary groups.
@@ -99,14 +100,33 @@ func verify(sys Sys, id Identity) error {
 	return nil
 }
 
-// Check refuses the zero value and a process that is root (again): the bot's network side and
-// its dial function call it first.
+// Check refuses the zero value and a process whose real, effective, saved or file-system uid
+// is not the one dropped to: the bot's dial function calls it before every connection. It
+// reads the kernel's status text and makes no id call, because the seccomp filter that is on
+// by then refuses getuid and its kin (they are not in the allow list).
 func (p Proof) Check(sys Sys) error {
-	if p.uid <= 0 || sys.Getuid() != p.uid || sys.Geteuid() != p.uid {
+	if p.uid <= 0 {
 		return ErrNoProof
+	}
+	status, err := sys.Status()
+	if err != nil {
+		return ErrNoProof
+	}
+	uids, ok := field(status, "Uid")
+	ids := bytes.Fields(uids)
+	if !ok || len(ids) != statusIDs {
+		return ErrNoProof
+	}
+	for _, id := range ids {
+		if string(id) != strconv.Itoa(p.uid) {
+			return ErrNoProof
+		}
 	}
 	return nil
 }
+
+// statusIDs is how many ids the Uid line of the status text has: real, effective, saved, fs.
+const statusIDs = 4
 
 // Sandboxed checks, after the seccomp filter was installed, what the kernel says of this
 // process: no_new_privs is set and the filter mode is on (Seccomp: 2).

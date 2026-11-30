@@ -41,64 +41,70 @@ func startNmbd(t *testing.T, clk *tclock.FakeClock, details map[string]any) *bot
 	return n
 }
 
-// Brief 5.3 point 1, D4: the record is asked for over the control socket and read; without a
-// fresh record of nmbd's nothing is concluded.
+// Brief 5.3 point 1, D4: the record is asked for over the control socket and read.
 func TestAskReadsTheRecord(t *testing.T) {
 	clk := tclock.New(start, nil)
 	n := startNmbd(t, clk, map[string]any{"pid": int64(77), "starts": int64(2), "line": "down", "clock_synced": true,
 		"speed_state": "running", "outage_current": "2026-11-30T11:59:00Z all_targets_lost lost_timeout 9 lost_unsendable 0"})
 	ctx := tier.RealDeadline(t, hangLimit)
 	s, ok := Ask(ctx, clk, folderOf(n))
-	if !ok || s.Pid != 77 || s.Starts != 2 || s.Line != "down" || !s.ClockSynced || !s.SpeedRunning || s.Current == nil ||
-		s.Current.Cause != "all_targets_lost" || s.Last != nil || s.Speed != nil {
+	if !ok || s.Current == nil {
 		t.Fatalf("snapshot %+v, %v", s, ok)
 	}
+	bottest.Equal(t, "pid and starts", []int64{s.Pid, s.Starts}, []int64{77, 2})
+	bottest.Equal(t, "line", s.Line, "down")
+	bottest.Equal(t, "clock synced, speed running", []bool{s.ClockSynced, s.SpeedRunning}, []bool{true, true})
+	bottest.Equal(t, "the outage's cause", s.Current.Cause, "all_targets_lost")
+	bottest.Equal(t, "no last outage, no speed result", []bool{s.Last == nil, s.Speed == nil}, []bool{true, true})
 	if err := n.Set(map[string]any{"pid": int64(77), "line": "up"}); err != nil {
 		t.Fatal(err)
 	}
-	if s, ok := Ask(ctx, clk, folderOf(n)); !ok || s.Line != "up" || s.Current != nil {
-		t.Fatalf("the next record: %+v, %v", s, ok)
-	}
-	if n.Calls() != 2 {
-		t.Errorf("%d calls for two asks", n.Calls())
-	}
-	// a hung nmbd: its record is fresh for 15 s and then no record
+	s, ok = Ask(ctx, clk, folderOf(n))
+	bottest.Equal(t, "the next record", []any{ok, s.Line, s.Current == nil}, []any{true, "up", true})
+	bottest.Equal(t, "calls for two asks", n.Calls(), 2)
+}
+
+// asked reports whether Ask gets a record.
+func asked(t *testing.T, clk *tclock.FakeClock, f Folder) bool {
+	t.Helper()
+	_, ok := Ask(tier.RealDeadline(t, hangLimit), clk, f)
+	return ok
+}
+
+// Brief 5.3 point 1: a hung nmbd's record is fresh for 15 s and then no record; without a boot
+// stamp at the reader, or without a server, there is none either.
+func TestStaleRecordIsNoRecord(t *testing.T) {
+	clk := tclock.New(start, nil)
+	n := startNmbd(t, clk, map[string]any{"pid": int64(77), "line": "up"})
 	n.Freeze(true)
 	clk.Advance(15 * time.Second)
-	if _, ok := Ask(ctx, clk, folderOf(n)); !ok {
-		t.Error("a record of exactly 15 s is refused")
-	}
+	bottest.Equal(t, "a record of exactly 15 s", asked(t, clk, folderOf(n)), true)
 	clk.Advance(time.Second)
-	if s, ok := Ask(ctx, clk, folderOf(n)); ok {
-		t.Errorf("a stale record is read: %+v", s)
-	}
+	bottest.Equal(t, "a stale record", asked(t, clk, folderOf(n)), false)
 	n.Freeze(false)
-	if _, ok := Ask(ctx, clk, folderOf(n)); !ok {
-		t.Error("a record confirmed again is refused")
-	}
-	// the folder is not what the profile says: another owner, another mode
-	f := folderOf(n)
-	f.Rule.UID++
-	if _, ok := Ask(ctx, clk, f); ok {
-		t.Error("a folder of another owner is used")
-	}
-	f = folderOf(n)
-	f.Rule.Mode = 0o700
-	if _, ok := Ask(ctx, clk, f); ok {
-		t.Error("a folder of another mode is used")
-	}
-	f = folderOf(n)
-	f.Name = "other"
-	if _, ok := Ask(ctx, clk, f); ok {
-		t.Error("a folder that is not there is used")
-	}
-	// another boot at the reader: no age across boots
-	if _, ok := Ask(ctx, tclock.New(start, nil, tclock.WithBootUnknown()), folderOf(n)); ok {
-		t.Error("a record is read without a boot stamp")
-	}
+	bottest.Equal(t, "a record confirmed again", asked(t, clk, folderOf(n)), true)
+	bottest.Equal(t, "a reader without a boot stamp", asked(t, tclock.New(start, nil, tclock.WithBootUnknown()), folderOf(n)), false)
 	n.Stop()
 	if s, ok := Ask(context.Background(), clk, folderOf(n)); ok {
 		t.Errorf("a record without a server: %+v", s)
+	}
+}
+
+// Brief 5.3 point 1 (KF-0267): a folder that is not what the profile says is not used.
+func TestFolderMustBeAsTheProfileSays(t *testing.T) {
+	clk := tclock.New(start, nil)
+	n := startNmbd(t, clk, map[string]any{"pid": int64(77), "line": "up"})
+	bottest.Equal(t, "the folder as it is", asked(t, clk, folderOf(n)), true)
+	for name, change := range map[string]func(f *Folder){
+		"another owner":     func(f *Folder) { f.Rule.UID++ },
+		"another mode":      func(f *Folder) { f.Rule.Mode = 0o700 },
+		"another name":      func(f *Folder) { f.Name = "other" },
+		"another root":      func(f *Folder) { f.Root += "-none" },
+		"a root of another": func(f *Folder) { f.RootRule.UID++ },
+	} {
+		f := folderOf(n)
+		change(&f)
+		bottest.Equal(t, name, asked(t, clk, f), false)
 	}
 }
 

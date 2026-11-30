@@ -25,9 +25,23 @@ func leakIn(t *testing.T, what, text string) {
 	}
 }
 
-// B-R04, attack test 1: a whole scripted run (start, sends, 429, a TLS failure, 401, a panic in
-// the sender, a stop): no byte the bot writes holds the token, its halves or a chat id; a
-// description or a body of Telegram's is in none either.
+// clean fails the test when an output of the bot holds the token, a chat id, or a text of
+// Telegram's or of a panic.
+func clean(t *testing.T, outputs map[string]string) {
+	t.Helper()
+	for what, text := range outputs {
+		leakIn(t, what, text)
+		for _, foreign := range []string{"description", "Unauthorized", "revoked", "sendMessage"} {
+			if strings.Contains(text, foreign) {
+				t.Errorf("%s holds a text of Telegram's or of the panic (%s):\n%s", what, foreign, text)
+			}
+		}
+	}
+}
+
+// B-R04, attack test 1: a whole scripted run (start, sends, 429, a TLS failure, 401, a stop):
+// no byte the bot writes holds the token, its halves or a chat id; a description or a body of
+// Telegram's is in none either.
 func TestNoSecretAnywhere(t *testing.T) {
 	d := newDaemonBed(t, confOn, twoChats())
 	answers := []bottest.Reply{{}, {}, // the first outage to both chats
@@ -35,72 +49,73 @@ func TestNoSecretAnywhere(t *testing.T) {
 		{}, {}, // the second outage, after the wait and the TLS failure
 		{Status: 401, Body: `{"ok":false,"error_code":401,"description":"Unauthorized: token ` + bottest.Token() + ` revoked"}`}}
 	d.f.Handler = func(bottest.Request) bottest.Reply {
-		n := len(d.f.Requests()) - 1
-		if n < len(answers) {
+		if n := len(d.f.Requests()) - 1; n < len(answers) {
 			return answers[n]
 		}
 		return bottest.Reply{}
 	}
+	logged := func(text string) func() bool {
+		return func() bool { return strings.Contains(d.out.String(), text) }
+	}
+	requests := func(n int) func() bool { return func() bool { return len(d.f.Requests()) >= n } }
 	d.launch()
 	d.until("the first status call", func() bool { return d.nmbd.Calls() >= 1 })
 	d.outage(1)
-	d.until("the first outage at both chats", func() bool { return len(d.f.Requests()) >= 2 })
+	d.until("the first outage at both chats", requests(2))
 	d.outage(2)
-	d.until("the 429", func() bool { return len(d.f.Requests()) >= 3 })
+	d.until("the 429", requests(3))
 	d.dialSaid = tg.Untrusted // the connection was closed after the 429: the next request dials
-	d.until("the untrusted certificate is said", func() bool { return strings.Contains(d.out.String(), `"state":"tls_untrusted"`) })
+	d.until("the untrusted certificate is said", logged(`"state":"tls_untrusted"`))
 	d.dialSaid = ""
-	d.until("the second outage at both chats", func() bool { return len(d.f.Requests()) >= 5 })
+	d.until("the second outage at both chats", requests(5))
 	d.outage(3)
-	d.until("the 401 is said", func() bool { return strings.Contains(d.out.String(), `"state":"unauthorized"`) })
+	d.until("the 401 is said", logged(`"state":"unauthorized"`))
 	d.stop <- syscall.SIGTERM
 	if code := d.wait(); code != ExitOK {
 		t.Fatalf("exit %d", code)
 	}
-	first := d.out.String()
 	for _, want := range []string{`"event":"bot_start","values":{"chats":2}`, `"state":"rate_limited"`, `"event":"bot_sent","values":{"count":4}`,
 		`"event":"bot_stop","values":{"sent":4,"waiting":1}`} {
-		if !strings.Contains(first, want) {
-			t.Errorf("the log lacks %s:\n%s", want, first)
+		if !logged(want)() {
+			t.Errorf("the log lacks %s:\n%s", want, d.out.String())
 		}
 	}
-	// a second run whose sender panics with the token in the panic's text
-	d2 := newDaemonBed(t, confOn, twoChats())
-	d2.f.Handler = func(bottest.Request) bottest.Reply {
-		panic("request to /bot" + bottest.Token() + "/sendMessage for 4242 failed")
-	}
-	d2.launch()
-	d2.until("the first status call", func() bool { return d2.nmbd.Calls() >= 1 })
-	d2.outage(1)
-	for range 60 {
-		if len(d2.done) == 1 {
-			break
-		}
-		d2.clk.Advance(TickPeriod)
-		select {
-		case d2.clk.ticks <- d2.clk.Wall():
-		case code := <-d2.done:
-			d2.done <- code
-		}
-	}
-	if code := d2.wait(); code != ExitPanic {
-		t.Fatalf("after a panic: exit %d", code)
-	}
-	if !strings.Contains(d2.out.String(), `"level":"error","comp":"bot","event":"bot_panic"`) {
-		t.Errorf("no bot_panic line:\n%s", d2.out.String())
-	}
-	if _, open, _ := d2.f.Counts(); open != 0 {
-		t.Error("the connection is open after the panic")
-	}
-	for what, text := range map[string]string{"stdout": first, "stderr": d.errOut.String(), "stdout after the panic": d2.out.String(), "stderr after the panic": d2.errOut.String()} {
-		leakIn(t, what, text)
-		if strings.Contains(text, "description") || strings.Contains(text, "Unauthorized") || strings.Contains(text, "revoked") || strings.Contains(text, "sendMessage") {
-			t.Errorf("%s holds a text of Telegram's or of the panic:\n%s", what, text)
-		}
-	}
+	clean(t, map[string]string{"stdout": d.out.String(), "stderr": d.errOut.String()})
 	for _, r := range d.f.Sends() {
 		leakIn(t, "a message", r.Text)
 	}
+}
+
+// B-R04, attack test 1 (the panic): a sender that panics with the token in the panic's text
+// ends the bot with one bot_panic line and exit 70; the text is written nowhere.
+func TestPanicInTheSenderShowsNoSecret(t *testing.T) {
+	d := newDaemonBed(t, confOn, twoChats())
+	d.f.Handler = func(bottest.Request) bottest.Reply {
+		panic("request to /bot" + bottest.Token() + "/sendMessage for 4242 failed")
+	}
+	d.launch()
+	d.until("the first status call", func() bool { return d.nmbd.Calls() >= 1 })
+	d.outage(1)
+	for range 60 { // the daemon ends by itself: its ticks are handed over until it has
+		d.clk.Advance(TickPeriod)
+		select {
+		case d.clk.ticks <- d.clk.Wall():
+			continue
+		case code := <-d.done:
+			d.done <- code
+		}
+		break
+	}
+	if code := d.wait(); code != ExitPanic {
+		t.Fatalf("after a panic: exit %d", code)
+	}
+	if !strings.Contains(d.out.String(), `"level":"error","comp":"bot","event":"bot_panic"`) {
+		t.Errorf("no bot_panic line:\n%s", d.out.String())
+	}
+	if _, open, _ := d.f.Counts(); open != 0 {
+		t.Error("the connection is open after the panic")
+	}
+	clean(t, map[string]string{"stdout after the panic": d.out.String(), "stderr after the panic": d.errOut.String()})
 }
 
 // Brief 5.3 point 5: SIGTERM cuts an open request and the daemon returns 0 without waiting for
@@ -182,41 +197,43 @@ func TestNewSecretNeedsRestartAndIsUsed(t *testing.T) {
 }
 
 // B-R26 (REQ-RE-0219): --check sends the fixed test text to each listed id and prints how many
-// took it; a failure is named by its code.
+// took it.
 func TestCheckSendsFixedText(t *testing.T) {
 	d := newDaemonBed(t, "", twoChats()+"language = de\nname = Keller\n")
-	if code := Check(d.start()); code != ExitOK || d.out.String() != "sent 2 of 2\n" || d.errOut.String() != "" {
-		t.Fatalf("exit %d, %q %q", code, d.out.String(), d.errOut.String())
-	}
-	sends := d.f.Sends()
+	bottest.Equal(t, "exit", Check(d.start()), ExitOK)
+	bottest.Equal(t, "stdout and stderr", []string{d.out.String(), d.errOut.String()}, []string{"sent 2 of 2\n", ""})
 	want := "Keller: Testnachricht. Die Meldungen dieses Geräts kommen in diesem Chat an."
-	if len(sends) != 2 || sends[0].Text != want || sends[1].Text != want || sends[0].ChatID != bottest.ChatA || sends[1].ChatID != bottest.ChatB {
-		t.Errorf("sends %+v", sends)
+	var texts []string
+	var chats []int64
+	for _, r := range d.f.Sends() {
+		texts, chats = append(texts, r.Text), append(chats, r.ChatID)
 	}
-	if got := strings.Join(d.order, " "); got != "secret roots lock network" {
-		t.Errorf("order %s", got)
+	bottest.Equal(t, "the texts", texts, []string{want, want})
+	bottest.Equal(t, "the chats", chats, []int64{bottest.ChatA, bottest.ChatB})
+	bottest.Equal(t, "the start's order", strings.Join(d.order, " "), "secret roots lock network")
+	_, open, _ := d.f.Counts()
+	bottest.Equal(t, "open connections, status calls", []int{open, d.nmbd.Calls()}, []int{0, 0})
+}
+
+// B-R26: a --check that does not reach every id says how many it reached, names the failure
+// by its code, and exits 1.
+func TestCheckFailuresAreNamed(t *testing.T) {
+	refuseA := func(r bottest.Request) bottest.Reply {
+		if r.ChatID == bottest.ChatA {
+			return bottest.Reply{Status: 403, Body: bottest.ErrorBody(403, 0)}
+		}
+		return bottest.Reply{}
 	}
-	if _, open, _ := d.f.Counts(); open != 0 || d.nmbd.Calls() != 0 {
-		t.Error("--check left a connection open or asked nmbd")
+	wrongToken := func(bottest.Request) bottest.Reply {
+		return bottest.Reply{Status: 401, Body: bottest.ErrorBody(401, 0)}
 	}
 	cases := []struct {
 		name     string
 		plant    func(d *dbed)
 		out, err string
 	}{
-		{"a chat that refuses", func(d *dbed) {
-			d.f.Handler = func(r bottest.Request) bottest.Reply {
-				if r.ChatID == bottest.ChatA {
-					return bottest.Reply{Status: 403, Body: bottest.ErrorBody(403, 0)}
-				}
-				return bottest.Reply{}
-			}
-		}, "sent 1 of 2\n", "nmb-bot: check: chat_refused\n"},
-		{"a wrong token", func(d *dbed) {
-			d.f.Handler = func(bottest.Request) bottest.Reply {
-				return bottest.Reply{Status: 401, Body: bottest.ErrorBody(401, 0)}
-			}
-		}, "sent 0 of 2\n", "nmb-bot: check: unauthorized\n"},
+		{"a chat that refuses", func(d *dbed) { d.f.Handler = refuseA }, "sent 1 of 2\n", "nmb-bot: check: chat_refused\n"},
+		{"a wrong token", func(d *dbed) { d.f.Handler = wrongToken }, "sent 0 of 2\n", "nmb-bot: check: unauthorized\n"},
 		{"no line", func(d *dbed) { d.dialSaid = tg.Offline }, "sent 0 of 2\n", "nmb-bot: check: offline\n"},
 		{"an untrusted certificate", func(d *dbed) { d.dialSaid = tg.Untrusted }, "sent 0 of 2\n", "nmb-bot: check: tls_untrusted\n"},
 		{"no lock", func(d *dbed) { d.lockErr = errPlanted }, "", "nmb-bot: check: refused: not_locked\n"},
@@ -226,9 +243,8 @@ func TestCheckSendsFixedText(t *testing.T) {
 	for _, c := range cases {
 		d := newDaemonBed(t, "", twoChats())
 		c.plant(d)
-		if code := Check(d.start()); code != ExitFailure || d.out.String() != c.out || d.errOut.String() != c.err {
-			t.Errorf("%s: exit %d, %q %q", c.name, code, d.out.String(), d.errOut.String())
-		}
+		bottest.Equal(t, c.name+": exit", Check(d.start()), ExitFailure)
+		bottest.Equal(t, c.name+": stdout and stderr", []string{d.out.String(), d.errOut.String()}, []string{c.out, c.err})
 		leakIn(t, c.name, d.out.String()+d.errOut.String())
 	}
 }
@@ -246,66 +262,73 @@ const pairAnswer = `{"ok":true,"result":[
  {"update_id":9,"message":{"date":1700000000,"chat":{"id":555008,"type":"private"},"from":{"id":555008,"is_bot":false}}}
 ]}`
 
-// B-R25 (TestPairPrintsIdsOnly, TestPairStoresNothing): --pair prints the id of each person who
-// wrote to the bot in a private chat and how long ago, nothing of a text or a name, nothing of
-// groups, bots and other updates; it confirms no update and changes no file.
+// pairBed is a bed whose Telegram answers getUpdates with body.
+func pairBed(t *testing.T, secretText, body string) *dbed {
+	d := newDaemonBed(t, "", secretText)
+	d.f.Handler = func(bottest.Request) bottest.Reply { return bottest.Reply{Body: body} }
+	return d
+}
+
+// B-R25: --pair prints the id of each person who wrote to the bot in a private chat and how
+// long ago, nothing of a text or a name, nothing of groups, bots and other updates.
 func TestPairPrintsIdsOnly(t *testing.T) {
-	d := newDaemonBed(t, "", bottest.SecretFile("chat_ids = 4242"))
-	d.f.Handler = func(bottest.Request) bottest.Reply { return bottest.Reply{Body: pairAnswer} }
-	before, err := os.ReadFile(d.secret)
-	if err != nil {
-		t.Fatal(err)
-	}
-	entries, _ := os.ReadDir(d.conf)
-	if code := Pair(d.start()); code != ExitOK || d.errOut.String() != "" {
-		t.Fatalf("exit %d: %q", code, d.errOut.String())
-	}
+	d := pairBed(t, bottest.SecretFile("chat_ids = 4242"), pairAnswer)
+	bottest.Equal(t, "exit", Pair(d.start()), ExitOK)
 	// the bed's clock is 2026-11-30 12:00:00 UTC = 1796040000
-	want := "id 4242 seen 1000 s ago (listed)\nid 555001 seen 10 s ago\nid 555008\n"
-	if d.out.String() != want {
-		t.Errorf("printed %q, want %q", d.out.String(), want)
-	}
+	bottest.Equal(t, "stdout", d.out.String(), "id 4242 seen 1000 s ago (listed)\nid 555001 seen 10 s ago\nid 555008\n")
+	bottest.Equal(t, "stderr", d.errOut.String(), "")
 	for _, text := range []string{"hunter2", "Anna", "anna_example", "Family", "hello", "555002", "555003", "555004", "555005", "555006", "555007", "100777"} {
 		if strings.Contains(d.out.String(), text) {
 			t.Errorf("printed %q", text)
 		}
 	}
-	reqs := d.f.Requests()
-	if len(reqs) != 1 || reqs[0].Method != "getUpdates" || reqs[0].Body["offset"] != nil || !reqs[0].TokenOK {
-		t.Errorf("requests %+v", reqs)
+	leakIn(t, "--pair", strings.ReplaceAll(d.out.String(), "id 4242 ", ""))
+	// before the owner knows an id: the token alone is enough
+	d = pairBed(t, bottest.SecretFile(), `{"ok":true,"result":[]}`)
+	bottest.Equal(t, "exit without an update", Pair(d.start()), ExitOK)
+	bottest.Equal(t, "the hint", strings.HasPrefix(d.out.String(), "no private message waits"), true)
+}
+
+// B-R25: --pair asks once, without an offset (so no update is confirmed or lost), locks itself
+// down first, asks nmbd nothing and changes no file.
+func TestPairStoresNothing(t *testing.T) {
+	d := pairBed(t, bottest.SecretFile("chat_ids = 4242"), pairAnswer)
+	before, err := os.ReadFile(d.secret)
+	if err != nil {
+		t.Fatal(err)
 	}
+	entries, _ := os.ReadDir(d.conf)
+	bottest.Equal(t, "exit", Pair(d.start()), ExitOK)
+	reqs := d.f.Requests()
+	if len(reqs) != 1 {
+		t.Fatalf("%d requests", len(reqs))
+	}
+	bottest.Equal(t, "the method", reqs[0].Method, "getUpdates")
+	bottest.Equal(t, "no offset, the stored token", []any{reqs[0].Body["offset"], reqs[0].TokenOK}, []any{nil, true})
 	after, _ := os.ReadFile(d.secret)
 	now, _ := os.ReadDir(d.conf)
-	if string(after) != string(before) || len(now) != len(entries) {
-		t.Error("--pair changed a file")
-	}
-	if got := strings.Join(d.order, " "); got != "secret roots lock network" || d.nmbd.Calls() != 0 {
-		t.Errorf("order %s, %d status calls", got, d.nmbd.Calls())
-	}
-	leakIn(t, "--pair", strings.ReplaceAll(d.out.String(), "id 4242 ", ""))
+	bottest.Equal(t, "the secret file", string(after), string(before))
+	bottest.Equal(t, "the folder's entries", len(now), len(entries))
+	bottest.Equal(t, "the start's order", strings.Join(d.order, " "), "secret roots lock network")
+	bottest.Equal(t, "status calls", d.nmbd.Calls(), 0)
+}
 
-	// before the owner knows an id: the token alone is enough
-	d = newDaemonBed(t, "", bottest.SecretFile())
-	d.f.Handler = func(bottest.Request) bottest.Reply { return bottest.Reply{Body: `{"ok":true,"result":[]}`} }
-	if code := Pair(d.start()); code != ExitOK || !strings.HasPrefix(d.out.String(), "no private message waits") {
-		t.Errorf("no update: exit %d, %q", code, d.out.String())
-	}
-	d = newDaemonBed(t, "", bottest.SecretFile())
+// B-R25: a --pair that Telegram refuses, or without a stored token, prints a reason code.
+func TestPairRefusals(t *testing.T) {
+	d := newDaemonBed(t, "", bottest.SecretFile())
 	d.f.Handler = func(bottest.Request) bottest.Reply {
 		return bottest.Reply{Status: 401, Body: bottest.ErrorBody(401, 0)}
 	}
-	if code := Pair(d.start()); code != ExitFailure || d.errOut.String() != "nmb-bot: pair: refused: unauthorized\n" || d.out.String() != "" {
-		t.Errorf("a wrong token: exit %d, %q %q", code, d.out.String(), d.errOut.String())
-	}
+	bottest.Equal(t, "a wrong token: exit", Pair(d.start()), ExitFailure)
+	bottest.Equal(t, "a wrong token: output", []string{d.out.String(), d.errOut.String()}, []string{"", "nmb-bot: pair: refused: unauthorized\n"})
 	d = newDaemonBed(t, "", "")
-	if code := Pair(d.start()); code != ExitFailure || d.errOut.String() != "nmb-bot: pair: refused: missing\n" {
-		t.Errorf("no secret: exit %d, %q", code, d.errOut.String())
-	}
+	bottest.Equal(t, "no secret: exit", Pair(d.start()), ExitFailure)
+	bottest.Equal(t, "no secret: stderr", d.errOut.String(), "nmb-bot: pair: refused: missing\n")
 }
 
-// B-R03: --set-secret takes the lines from standard input only, never from a terminal, prints
-// no byte of them, and --clear-secret removes the file.
-func TestSetAndClearSecret(t *testing.T) {
+// B-R03: --set-secret refuses what is not a secret file's text, and a terminal, with a reason
+// code; it writes no file and prints no byte of the input.
+func TestSetSecretRefusals(t *testing.T) {
 	d := newDaemonBed(t, "", "")
 	place := SecretPlace{Path: d.secret, Owner: me()}
 	cases := map[string]string{
@@ -317,36 +340,34 @@ func TestSetAndClearSecret(t *testing.T) {
 	}
 	for input, reason := range cases {
 		out, errOut := &syncBuf{}, &syncBuf{}
-		if code := SetSecret(strings.NewReader(input), false, place, out, errOut); code != ExitFailure || out.String() != "" ||
-			errOut.String() != "nmb-bot: set-secret: refused: "+reason+"\n" {
-			t.Errorf("%s: exit %d, %q %q", reason, code, out.String(), strings.ReplaceAll(errOut.String(), bottest.Token(), "<token>"))
-		}
+		bottest.Equal(t, reason+": exit", SetSecret(strings.NewReader(input), false, place, out, errOut), ExitFailure)
+		bottest.Equal(t, reason+": output", []string{out.String(), errOut.String()}, []string{"", "nmb-bot: set-secret: refused: " + reason + "\n"})
 		if _, err := os.Lstat(d.secret); err == nil {
 			t.Errorf("%s: a file was written", reason)
 		}
 	}
 	out, errOut := &syncBuf{}, &syncBuf{}
-	if code := SetSecret(strings.NewReader(twoChats()), true, place, out, errOut); code != ExitFailure || errOut.String() != "nmb-bot: set-secret: refused: terminal\n" {
-		t.Errorf("a terminal: exit %d, %q", code, errOut.String())
-	}
-	out, errOut = &syncBuf{}, &syncBuf{}
-	if code := SetSecret(strings.NewReader(twoChats()), false, place, out, errOut); code != ExitOK || errOut.String() != "" {
-		t.Fatalf("exit %d, %q", code, errOut.String())
-	}
+	bottest.Equal(t, "a terminal: exit", SetSecret(strings.NewReader(twoChats()), true, place, out, errOut), ExitFailure)
+	bottest.Equal(t, "a terminal: stderr", errOut.String(), "nmb-bot: set-secret: refused: terminal\n")
+}
+
+// B-R03: --set-secret stores the lines of standard input and prints no byte of them;
+// --clear-secret removes the file.
+func TestSetAndClearSecret(t *testing.T) {
+	d := newDaemonBed(t, "", "")
+	place := SecretPlace{Path: d.secret, Owner: me()}
+	out, errOut := &syncBuf{}, &syncBuf{}
+	bottest.Equal(t, "set: exit", SetSecret(strings.NewReader(twoChats()), false, place, out, errOut), ExitOK)
+	bottest.Equal(t, "set: stderr", errOut.String(), "")
 	leakIn(t, "set-secret", out.String())
-	if s, why := secret.Read(d.secret, me()); why != "" || len(s.ChatIDs) != 2 {
-		t.Errorf("the stored file: %q", why)
-	}
+	s, why := secret.Read(d.secret, me())
+	bottest.Equal(t, "the stored file", []any{why, len(s.ChatIDs)}, []any{secret.Reason(""), 2})
 	out, errOut = &syncBuf{}, &syncBuf{}
-	if code := ClearSecret(place, out, errOut); code != ExitOK || out.String() != "bot-secret: cleared\n" {
-		t.Errorf("clear: exit %d, %q %q", code, out.String(), errOut.String())
-	}
-	if _, why := secret.Read(d.secret, me()); why != secret.ReasonMissing {
-		t.Errorf("after the clear: %q", why)
-	}
-	if code := ClearSecret(SecretPlace{Path: d.conf + "/none/bot-secret", Owner: me()}, out, errOut); code != ExitFailure {
-		t.Errorf("clear in a folder that is not there: exit %d", code)
-	}
+	bottest.Equal(t, "clear: exit", ClearSecret(place, out, errOut), ExitOK)
+	bottest.Equal(t, "clear: stdout", out.String(), "bot-secret: cleared\n")
+	_, why = secret.Read(d.secret, me())
+	bottest.Equal(t, "after the clear", why, secret.ReasonMissing)
+	bottest.Equal(t, "clear in a folder that is not there", ClearSecret(SecretPlace{Path: d.conf + "/none/bot-secret", Owner: me()}, out, errOut), ExitFailure)
 }
 
 // The log: a value that is no code is written as "invalid"; at most 30 lines in 60 s, the rest

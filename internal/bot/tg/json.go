@@ -200,21 +200,9 @@ func (w *walker) number() error {
 	if digits == 0 || (digits > 1 && w.data[w.pos-digits] == '0') {
 		return errJSON
 	}
-	whole := true
-	if w.pos < len(w.data) && w.data[w.pos] == '.' {
-		w.pos++
-		if whole = false; w.digits() == 0 {
-			return errJSON
-		}
-	}
-	if w.pos < len(w.data) && (w.data[w.pos] == 'e' || w.data[w.pos] == 'E') {
-		w.pos++
-		if w.pos < len(w.data) && (w.data[w.pos] == '+' || w.data[w.pos] == '-') {
-			w.pos++
-		}
-		if whole = false; w.digits() == 0 {
-			return errJSON
-		}
+	whole, err := w.fraction()
+	if err != nil {
+		return err
 	}
 	if !whole {
 		return w.v.value(w.path, scalar{kind: kindFloat})
@@ -224,6 +212,27 @@ func (w *walker) number() error {
 		return errJSON
 	}
 	return w.v.value(w.path, scalar{kind: kindInt, n: n})
+}
+
+// fraction skips a number's fraction and exponent; whole says that it had neither.
+func (w *walker) fraction() (whole bool, err error) {
+	whole = true
+	if w.pos < len(w.data) && w.data[w.pos] == '.' {
+		w.pos++
+		if whole = false; w.digits() == 0 {
+			return false, errJSON
+		}
+	}
+	if w.pos < len(w.data) && (w.data[w.pos] == 'e' || w.data[w.pos] == 'E') {
+		w.pos++
+		if w.pos < len(w.data) && (w.data[w.pos] == '+' || w.data[w.pos] == '-') {
+			w.pos++
+		}
+		if whole = false; w.digits() == 0 {
+			return false, errJSON
+		}
+	}
+	return whole, nil
 }
 
 // digits skips decimal digits and returns how many there were.

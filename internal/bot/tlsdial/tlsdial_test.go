@@ -15,13 +15,12 @@ import (
 	"io"
 	"math/big"
 	"net"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"nmb/internal/bot/bottest"
 	"nmb/internal/testbed/host"
 	"nmb/internal/testbed/reserved"
 	"nmb/internal/testbed/tier"
@@ -94,19 +93,22 @@ func serve(t *testing.T, handle func(net.Conn)) *server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer func() { _ = c.Close() }()
-				handle(c)
-			}()
-		}
-	}()
+	go accept(ln, handle)
 	return &server{ln: ln}
+}
+
+// accept serves every connection of ln with handle, each on its own goroutine.
+func accept(ln net.Listener, handle func(net.Conn)) {
+	for {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		go func() {
+			defer func() { _ = c.Close() }()
+			handle(c)
+		}()
+	}
 }
 
 // tlsServer answers a completed handshake with one line.
@@ -210,7 +212,7 @@ func TestWrongRootRefused(t *testing.T) {
 
 func TestWrongNameRefused(t *testing.T) {
 	ca := newAuthority(t, "test root")
-	for _, name := range []string{reserved.Host("api"), "telegram.org", "x." + Host, "*.org"} {
+	for _, name := range []string{reserved.Host("api"), strings.TrimPrefix(Host, "api."), "x." + Host, "*.org"} {
 		if code := try(t, tlsServer(t, valid(t, ca, name)), ca.pem); code != CodeUntrusted {
 			t.Errorf("a certificate for %s: %q", name, code)
 		}
@@ -332,35 +334,47 @@ func TestRootsFile(t *testing.T) {
 	}
 }
 
+// names reports which of the texts in names text holds.
+func names(text string, names ...string) []string {
+	var found []string
+	for _, n := range names {
+		if strings.Contains(text, n) {
+			found = append(found, n)
+		}
+	}
+	return found
+}
+
 // B-R12, B-R01: no source of the bot can switch the certificate check off, only this package
 // imports crypto/tls and crypto/x509, and nothing of the bot imports net/http or reads a proxy
-// setting.
+// setting or the environment.
 func TestOnlyThisPackageDoesTLS(t *testing.T) {
-	skip := "Insecure" + "SkipVerify"
+	switches := []string{"Insecure" + "SkipVerify", "VerifyPeer" + "Certificate", "Verify" + "Connection"}
+	tlsImports := []string{`"crypto/tls"`, `"crypto/x509"`}
+	refused := []string{`"net/http"`, "ProxyFromEnvironment", "Getenv", "LookupEnv", "Environ("}
+	read := 0
 	for _, root := range []string{"..", "../../../cmd/nmb-bot"} {
-		err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") {
-				return err
-			}
-			b, err := os.ReadFile(p) // #nosec G304 -- a source file of this module
-			if err != nil {
-				return err
-			}
-			text, test := string(b), strings.HasSuffix(p, "_test.go")
-			if strings.Contains(text, skip) || strings.Contains(text, "VerifyPeer"+"Certificate") || strings.Contains(text, "Verify"+"Connection") {
-				t.Errorf("%s names a switch of the certificate check", p)
-			}
-			here := filepath.Base(filepath.Dir(p)) == "tlsdial"
-			if !test && !here && (strings.Contains(text, `"crypto/tls"`) || strings.Contains(text, `"crypto/x509"`)) {
-				t.Errorf("%s imports TLS outside tlsdial", p)
-			}
-			if !test && (strings.Contains(text, `"net/http"`) || strings.Contains(text, "ProxyFromEnvironment") || strings.Contains(text, "Getenv") || strings.Contains(text, "LookupEnv") || strings.Contains(text, "Environ(")) {
-				t.Errorf("%s imports net/http or reads the environment", p)
-			}
-			return nil
-		})
+		files, err := bottest.Sources(root)
 		if err != nil {
 			t.Fatal(err)
 		}
+		for p, text := range files {
+			read++
+			if found := names(text, switches...); len(found) != 0 {
+				t.Errorf("%s names a switch of the certificate check: %v", p, found)
+			}
+			if strings.HasSuffix(p, "_test.go") || strings.Contains(p, "bottest/") {
+				continue
+			}
+			if found := names(text, tlsImports...); len(found) != 0 && !strings.HasPrefix(p, "tlsdial/") {
+				t.Errorf("%s imports TLS outside tlsdial: %v", p, found)
+			}
+			if found := names(text, refused...); len(found) != 0 {
+				t.Errorf("%s imports net/http or reads the environment: %v", p, found)
+			}
+		}
+	}
+	if read < 40 {
+		t.Errorf("only %d sources were read", read)
 	}
 }

@@ -78,7 +78,7 @@ func Daemon(s Start) int {
 	}
 	log := s.logger()
 	if conf.Telegram.SecretKeys {
-		log.Emit(LevelWarn, EventSecretConf)
+		log.Emit(LevelWarn, EventInConf)
 	}
 	set, why := s.Secret()
 	if why == "" {
@@ -215,13 +215,7 @@ func Pair(s Start) int {
 	if res.Outcome != tg.OK {
 		return s.refuse("pair", string(res.Outcome))
 	}
-	seen := map[int64]int64{} // id -> the newest date
-	for _, u := range updates {
-		private := u.Message && u.ChatType == "private" && u.HasFrom && !u.FromIsBot && u.FromID == u.ChatID && u.FromID > 0
-		if private && u.Date >= seen[u.FromID] {
-			seen[u.FromID] = u.Date
-		}
-	}
+	seen := privateSenders(updates)
 	ids := make([]int64, 0, len(seen))
 	for id := range seen {
 		ids = append(ids, id)
@@ -242,6 +236,19 @@ func Pair(s Start) int {
 		_, _ = fmt.Fprintln(s.Stdout, "no private message waits: write to the bot from the phone, then run --pair again")
 	}
 	return ExitOK
+}
+
+// privateSenders are the people who wrote to the bot in their own private chat, each with the
+// date of the newest message: a person, not a bot, and the chat is the person's own.
+func privateSenders(updates []tg.Update) map[int64]int64 {
+	seen := map[int64]int64{}
+	for _, u := range updates {
+		person := u.Message && u.HasFrom && !u.FromIsBot && u.FromID > 0
+		if person && u.ChatType == "private" && u.FromID == u.ChatID && u.Date >= seen[u.FromID] {
+			seen[u.FromID] = u.Date
+		}
+	}
+	return seen
 }
 
 // SecretPlace is where the secret file is and who must own it.

@@ -1,0 +1,71 @@
+#!/bin/sh /etc/rc.common
+# nmb-bot: the Telegram bot of NetworkMeasureBox on OpenWrt (package RT-BOT-1, step a; brief
+# docs/briefs/RT-BOT-1.md D3, 5.8). procd starts it as root with no_new_privs: the program reads
+# its root-only secret file, then becomes user nmbbot (373) with the one extra group nmb (372)
+# for good and installs its own seccomp filter, before it opens a socket. No jail: with a
+# namespace ujail refuses a static program (brief RT-1043a3 B1), and procd's "user" would need
+# the secret readable by the bot's own user for ever.
+# No value of a file reaches a command line here. The switch ([telegram] enabled in nmb.conf)
+# and the secret file are read by the program itself: switched off, or without a usable secret,
+# it writes at most one line and exits 0.
+USE_PROCD=1
+# after sysntpd (98); the order against nmbd does not matter: the bot waits for nmbd's socket
+START=99
+# before nmbd (10)
+STOP=09
+
+PROG=/usr/sbin/nmb-bot
+RUNUSER=nmbbot
+# The fixed ids of user and group nmbbot (the package's postinst writes them).
+RUNID=373
+# Folder of passwd and group (a self-test's shim points it at fixtures).
+ETCDIR=/etc
+
+# ids_ok: nmbbot is uid and gid 373 and no other name holds either (a passwd kept by sysupgrade
+# from an older system is not checked anywhere else).
+ids_ok() {
+	awk -F: -v id="$RUNID" -v u="$RUNUSER" '
+		FILENAME ~ /passwd$/ && $1 == u { pw++; if ($3 != id || $4 != id) bad = 1; next }
+		FILENAME ~ /passwd$/ && $3 == id { bad = 1 }
+		FILENAME ~ /group$/ && $1 == u { gr++; if ($3 != id) bad = 1; next }
+		FILENAME ~ /group$/ && $3 == id { bad = 1 }
+		END { exit (bad || pw != 1 || gr != 1) }' "$ETCDIR/passwd" "$ETCDIR/group" && return 0
+	echo "nmb-bot: user and group $RUNUSER must be $RUNID and the only names with that id; refusing to start" >&2
+	return 1
+}
+
+# root_only PATH: PATH is no symlink, belongs to uid 0 and gid 0, and neither group nor others
+# may write it.
+root_only() {
+	[ ! -L "$1" ] && [ -e "$1" ] || return 1
+	# shellcheck disable=SC2012 # one named file; busybox has no stat applet on every build
+	ls -lnd "$1" | awk '{ exit !($3 == 0 && $4 == 0 && substr($1, 6, 1) != "w" && substr($1, 9, 1) != "w") }'
+}
+
+# prog_ok: entry condition E1 of the brief (section 6): procd starts this program as root, and it
+# reads a secret, so neither the program nor its folder may be writable by anybody but root
+# (nmbd's user 372 and the bot's own 373 least of all). A program on a stick whose files belong
+# to another user is refused here: the bot is then not started at all.
+prog_ok() {
+	if root_only "$PROG" && root_only "${PROG%/*}"; then
+		return 0
+	fi
+	echo "nmb-bot: $PROG or its folder is not root's alone (owner 0:0, not writable by group or others); refusing to start" >&2
+	return 1
+}
+
+start_service() {
+	ids_ok || return 1
+	prog_ok || return 1
+	procd_open_instance
+	procd_set_param command "$PROG" --daemon
+	# an exit within an hour counts; after 5 of them, 60 s apart, procd leaves the bot stopped:
+	# a bot that is switched off or has no secret does not start again and again (B-R23)
+	procd_set_param respawn 3600 60 5
+	procd_set_param no_new_privs 1
+	# data: nmbd's 9 MiB until the device's VmData of the bot is measured (brief 5.8, B-M1)
+	procd_set_param limits core="0 0" nofile="16 16" data="9437184 9437184"
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}

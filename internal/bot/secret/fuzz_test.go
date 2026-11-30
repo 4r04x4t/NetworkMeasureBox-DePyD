@@ -9,6 +9,26 @@ import (
 	"nmb/internal/bot/bottest"
 )
 
+// outside names the rule of brief D2 that taken settings break, or "".
+func outside(data []byte, s Settings) string {
+	name := utf8.RuneCountInString(s.Name)
+	switch {
+	case len(data) > MaxBytes:
+		return "size"
+	case !s.Token.Set() || !tokenForm(s.Token.AppendPath(nil)):
+		return "token"
+	case len(s.ChatIDs) > maxChatIDs || slices.Min(append([]int64{1}, s.ChatIDs...)) < 1 || slices.Max(append([]int64{1}, s.ChatIDs...)) > maxChatID:
+		return "chat ids"
+	case !slices.Contains(Languages(), s.Language):
+		return "language"
+	case name < 1 || name > maxNameRunes || bytes.ContainsAny([]byte(s.Name), "\n<>&/\\\"'"):
+		return "name"
+	case !slices.Contains([]string{NotifyAll, NotifyFailed, NotifyNone}, s.NotifySpeed):
+		return "notify_speed"
+	}
+	return ""
+}
+
 // FuzzSecretFile: the parser never panics, and what it takes is inside every rule of brief D2.
 func FuzzSecretFile(f *testing.F) {
 	f.Add([]byte(bottest.SecretFile("chat_ids = 4242,4243", "language = de", "name = box", "notify_speed = all")))
@@ -22,20 +42,8 @@ func FuzzSecretFile(f *testing.F) {
 			}
 			return
 		}
-		if len(data) > MaxBytes || !s.Token.Set() || !tokenForm(s.Token.AppendPath(nil)) || len(s.ChatIDs) > maxChatIDs {
-			t.Fatalf("taken outside the rules: %d bytes, %d ids", len(data), len(s.ChatIDs))
-		}
-		for _, id := range s.ChatIDs {
-			if id < 1 || id > maxChatID {
-				t.Fatalf("chat id %d", id)
-			}
-		}
-		if !slices.Contains(Languages(), s.Language) || utf8.RuneCountInString(s.Name) < 1 || utf8.RuneCountInString(s.Name) > maxNameRunes ||
-			bytes.ContainsAny([]byte(s.Name), "\n<>&/\\\"'") {
-			t.Fatalf("language %q name %q", s.Language, s.Name)
-		}
-		if !slices.Contains([]string{NotifyAll, NotifyFailed, NotifyNone}, s.NotifySpeed) {
-			t.Fatalf("notify %q", s.NotifySpeed)
+		if rule := outside(data, s); rule != "" {
+			t.Fatalf("taken outside the rule of %s", rule)
 		}
 	})
 }

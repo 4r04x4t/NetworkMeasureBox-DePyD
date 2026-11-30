@@ -61,53 +61,78 @@ func reply(r bottest.Reply) func(bottest.Request) bottest.Reply {
 // connection for requests that follow each other.
 func TestSendMessageRequestForm(t *testing.T) {
 	b := newBed(t, nil)
-	text := "NMB: line \"down\"\nsince 12:00 \\ <b>not markup</b> á中 \x01"
-	for i := range 2 {
-		if res := b.c.SendMessage(context.Background(), bottest.ChatA, text); res != (Result{Outcome: OK}) {
-			t.Fatalf("send %d: %+v", i, res)
-		}
+	text := "NMB: line \"down\"\nsince 12:00 \\ <b>not markup</b> \u00e1\u4e2d \x01"
+	for range 2 {
+		bottest.Equal(t, "the send", b.c.SendMessage(context.Background(), bottest.ChatA, text), Result{Outcome: OK})
 	}
 	reqs := b.f.Requests()
-	if dials, open, _ := b.f.Counts(); len(reqs) != 2 || dials != 1 || open != 1 || !b.c.Connected() {
-		t.Fatalf("%d requests on %d connections (%d open)", len(reqs), dials, open)
-	}
+	dials, open, _ := b.f.Counts()
+	bottest.Equal(t, "requests, dials, open connections", []int{len(reqs), dials, open}, []int{2, 1, 1})
+	bottest.Equal(t, "connected", b.c.Connected(), true)
 	r := reqs[0]
-	if r.Line != "POST /bot<token>/sendMessage HTTP/1.1" || !r.TokenOK {
-		t.Errorf("request line %q", r.Line)
-	}
-	want := map[string]string{"Host": Host, "User-Agent": "NetworkMeasureBox", "Content-Type": "application/json"}
-	for name, value := range want {
-		if r.Headers[name] != value {
-			t.Errorf("header %s: %q", name, r.Headers[name])
-		}
-	}
-	if len(r.Headers) != len(want)+1 || r.Headers["Content-Length"] == "" {
-		t.Errorf("headers %v", r.Headers)
-	}
-	if r.ChatID != bottest.ChatA || r.Text != text {
-		t.Errorf("chat %d text %q", r.ChatID, r.Text)
-	}
-	opts, _ := r.Body["link_preview_options"].(map[string]any)
-	if len(r.Body) != 3 || opts["is_disabled"] != true || len(opts) != 1 {
-		t.Errorf("body members %v", r.Body)
-	}
-	if _, has := r.Body["parse_mode"]; has {
-		t.Error("the request names a parse mode")
-	}
+	bottest.Equal(t, "the request line", r.Line, "POST /bot<token>/sendMessage HTTP/1.1")
+	bottest.Equal(t, "the token of the path", r.TokenOK, true)
+	delete(r.Headers, "Content-Length")
+	bottest.Equal(t, "the headers", r.Headers, map[string]string{"Host": Host, "User-Agent": "NetworkMeasureBox", "Content-Type": "application/json"})
+	bottest.Equal(t, "the chat", r.ChatID, bottest.ChatA)
+	bottest.Equal(t, "the text", r.Text, text)
+	// no parse_mode: three members and no other
+	bottest.Equal(t, "the body", r.Body, map[string]any{"chat_id": float64(bottest.ChatA), "text": text,
+		"link_preview_options": map[string]any{"is_disabled": true}})
 	b.c.Close()
-	if _, open, _ := b.f.Counts(); open != 0 || b.c.Connected() {
-		t.Error("Close left the connection open")
+	_, open, _ = b.f.Counts()
+	bottest.Equal(t, "open connections after Close", open, 0)
+	bottest.Equal(t, "connected after Close", b.c.Connected(), false)
+}
+
+// B-R21 (TestNoParseMode): no request names a parse mode, so Telegram reads no markup: a text
+// with markup characters is sent as it is, as plain text.
+func TestNoParseMode(t *testing.T) {
+	b := newBed(t, nil)
+	text := "<b>bold</b> *star* _under_ [link](http://localhost/) `code` &amp;"
+	bottest.Equal(t, "the send", b.c.SendMessage(context.Background(), bottest.ChatA, text).Outcome, OK)
+	r := b.f.Requests()[0]
+	bottest.Equal(t, "the text", r.Text, text)
+	for _, member := range []string{"parse_mode", "entities", "reply_markup"} {
+		if _, has := r.Body[member]; has {
+			t.Errorf("the request names %s", member)
+		}
 	}
 }
 
 // B-R15, brief 5.6: each status and body has its outcome; a 429's retry_after is taken inside
 // its bounds only; an answer that ends the connection makes the next request dial again.
 func TestOutcomes(t *testing.T) {
-	cases := []struct {
-		name string
-		rep  bottest.Reply
-		want Result
-	}{
+	for _, c := range outcomeCases() {
+		b := newBed(t, reply(c.rep))
+		if res := b.c.SendMessage(context.Background(), bottest.ChatA, "text"); res != c.want {
+			t.Errorf("%s: %+v, want %+v", c.name, res, c.want)
+		}
+		if bad := c.want.Outcome == BadAnswer || c.want.Outcome == Offline; bad && b.c.Connected() {
+			t.Errorf("%s: the connection is kept after a bad answer", c.name)
+		}
+	}
+	b := newBed(t, reply(bottest.Reply{Close: true}))
+	for range 2 {
+		if res := b.c.SendMessage(context.Background(), bottest.ChatA, "text"); res.Outcome != OK {
+			t.Fatalf("after Connection: close: %+v", res)
+		}
+	}
+	if dials, _, maxOpen := b.f.Counts(); dials != 2 || maxOpen != 1 {
+		t.Errorf("%d dials, %d open at once", dials, maxOpen)
+	}
+}
+
+// outcomeCase is one answer and the result it must give.
+type outcomeCase struct {
+	name string
+	rep  bottest.Reply
+	want Result
+}
+
+//nmb:allow-long one line per answer
+func outcomeCases() []outcomeCase {
+	return []outcomeCase{
 		{"ok", bottest.Reply{}, Result{Outcome: OK}},
 		{"ok chunked", bottest.Reply{Chunked: true}, Result{Outcome: OK}},
 		{"401", bottest.Reply{Status: 401, Body: bottest.ErrorBody(401, 0)}, Result{Outcome: Unauthorized}},
@@ -137,31 +162,14 @@ func TestOutcomes(t *testing.T) {
 		{"a cut answer", bottest.Reply{Raw: "HTTP/1.1 200 OK\r\nContent-Length: 200\r\n\r\n{", Close: true}, Result{Outcome: Offline}},
 		{"no answer and the end", bottest.Reply{Raw: "H", Close: true}, Result{Outcome: Offline}},
 	}
-	for _, c := range cases {
-		b := newBed(t, reply(c.rep))
-		if res := b.c.SendMessage(context.Background(), bottest.ChatA, "text"); res != c.want {
-			t.Errorf("%s: %+v, want %+v", c.name, res, c.want)
-		}
-		if bad := c.want.Outcome == BadAnswer || c.want.Outcome == Offline; bad && b.c.Connected() {
-			t.Errorf("%s: the connection is kept after a bad answer", c.name)
-		}
-	}
-	b := newBed(t, reply(bottest.Reply{Close: true}))
-	for range 2 {
-		if res := b.c.SendMessage(context.Background(), bottest.ChatA, "text"); res.Outcome != OK {
-			t.Fatalf("after Connection: close: %+v", res)
-		}
-	}
-	if dials, _, maxOpen := b.f.Counts(); dials != 2 || maxOpen != 1 {
-		t.Errorf("%d dials, %d open at once", dials, maxOpen)
-	}
 }
 
 // B-R12, attack test 6: a redirect is a bad answer; nothing follows it.
 func TestRedirectNotFollowed(t *testing.T) {
 	for _, status := range []int{301, 302, 303, 307, 308} {
-		b := newBed(t, reply(bottest.Reply{Raw: fmt.Sprintf("HTTP/1.1 %d Moved\r\nLocation: http://%s/bot/sendMessage\r\nContent-Length: %d\r\n\r\n%s",
-			status, reserved.Host("elsewhere"), len(bottest.OKBody), bottest.OKBody)}))
+		elsewhere := "http://" + reserved.Host("elsewhere") + "/bot/sendMessage"
+		b := newBed(t, reply(bottest.Reply{Raw: fmt.Sprintf("HTTP/1.1 %d Moved\r\nLocation: %s\r\nContent-Length: %d\r\n\r\n%s",
+			status, elsewhere, len(bottest.OKBody), bottest.OKBody)}))
 		if res := b.c.SendMessage(context.Background(), bottest.ChatA, "text"); res.Outcome != BadAnswer {
 			t.Errorf("%d: %+v", status, res)
 		}

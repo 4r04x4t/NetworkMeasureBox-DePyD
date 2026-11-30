@@ -48,11 +48,14 @@ func tokenForm(b []byte) bool {
 		return false
 	}
 	key := b[i+1:]
-	if len(key) < tokenKeyMin || len(key) > tokenKeyMax {
-		return false
-	}
+	return len(key) >= tokenKeyMin && len(key) <= tokenKeyMax && keyChars(key)
+}
+
+// keyChars: every byte is one of A-Z a-z 0-9 _ -.
+func keyChars(key []byte) bool {
 	for _, c := range key {
-		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '-') {
+		letter := c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+		if !letter && (c < '0' || c > '9') && c != '_' && c != '-' {
 			return false
 		}
 	}

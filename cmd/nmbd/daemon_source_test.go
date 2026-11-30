@@ -141,6 +141,8 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		routerSource + " Deps": 2, routerSource + " StatusDeps": 2, routerSource + " Folder": 2, routerSource + " PeerTable": 2,
 		routerSource + " NewBootSource": 2, routerSource + " ClockSynced": 1, routerSource + " ReadMemory": 1,
 		routerSource + " Component": 1, routerSource + " RootComponent": 1,
+		// RT-BOT-1: the component code of the peer table's third row (uid 373); a constant, no way in.
+		routerSource + " BotComponent": 1,
 		// RT-1043b4: the descriptor move handed into Deps, called by the body behind the proof.
 		routerSource + " RedirectStderr": 1,
 		// M-01: the probe's configuration handed into Deps (routerProbe), read by the body behind

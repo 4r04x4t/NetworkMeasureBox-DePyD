@@ -183,18 +183,14 @@ func (e *Engine) send(ctx context.Context, now clock.Mono) {
 		return
 	}
 	held := e.waiting && now.Before(e.notBefore)
-	if !held && (e.state == "" || e.state == StateWaitingStatus || e.state == StateWaitingClock || e.state == StateWaitingLine) {
+	if !held && e.wasWaiting() {
 		e.setState(StateOK)
 	}
 	ev, chat, ok := e.queue.Head()
 	if !ok || held || e.snap.SpeedRunning { // measuring first: no request while a speed test runs (B-R18)
 		return
 	}
-	if e.bucket == 0 {
-		e.queue.Merge() // more than 3 outage ends that wait for the bucket become one message
-		return
-	}
-	if last, sentBefore := e.lastSend[chat]; sentBefore && now.Sub(last) < ChatGap {
+	if !e.allowed(chat, now) {
 		return
 	}
 	text := e.cfg.Texts.Event(ev)
@@ -207,6 +203,22 @@ func (e *Engine) send(ctx context.Context, now clock.Mono) {
 	after := e.cfg.Clock.Mono()
 	e.lastSend[chat], e.lastActive = after, after
 	e.outcome(res, after)
+}
+
+// wasWaiting: the state written last is none or one of the waiting ones.
+func (e *Engine) wasWaiting() bool {
+	return e.state == "" || e.state == StateWaitingStatus || e.state == StateWaitingClock || e.state == StateWaitingLine
+}
+
+// allowed is the bot's own rate limit (B-R16): a message in the bucket, and 3 s since the last
+// request for this chat.
+func (e *Engine) allowed(chat int64, now clock.Mono) bool {
+	if e.bucket == 0 {
+		e.queue.Merge() // more than 3 outage ends that wait for the bucket become one message
+		return false
+	}
+	last, sentBefore := e.lastSend[chat]
+	return !sentBefore || now.Sub(last) >= ChatGap
 }
 
 // outcome acts on the answer to a request.

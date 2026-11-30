@@ -90,7 +90,7 @@ func TestNoRequestDuringSpeedTest(t *testing.T) {
 	if dials, _, _ := b.f.Counts(); dials != 0 || b.e.Waiting() != 1 {
 		t.Fatalf("during the speed test: %d dials, %d waiting", dials, b.e.Waiting())
 	}
-	b.set("speed_state", "idle", "speed_last_status", "ok", "speed_last_ts", 1796040000000, "speed_last_down_bps", 48_300_000, "speed_last_up_bps", 9_120_000)
+	b.set("speed_state", "idle", "speed_last_status", "ok", "speed_last_ts", int64(1796040000000), "speed_last_down_bps", 48_300_000, "speed_last_up_bps", 9_120_000)
 	b.run(time.Minute)
 	got := b.texts()
 	if len(got) != 2 || got[1] != "NMB: speed test: 48.3 Mbit/s down, 9.12 Mbit/s up." {

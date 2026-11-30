@@ -95,20 +95,32 @@ func TestPlaceholdersAgree(t *testing.T) {
 	}
 }
 
+// shouted are the words of text that stand in capitals (UTC aside); placeholders are no words.
+func shouted(text string) []string {
+	var out []string
+	for _, word := range strings.FieldsFunc(placeholder.ReplaceAllString(text, ""), func(r rune) bool { return !unicode.IsLetter(r) }) {
+		if len([]rune(word)) > 1 && word == strings.ToUpper(word) && word != strings.ToLower(word) && word != "UTC" {
+			out = append(out, word)
+		}
+	}
+	return out
+}
+
 // B-R21: neutral wording and plain text: no exclamation mark, no markup characters, no word in
-// capitals but the names of units and zones.
+// capitals but the name of the zone.
 func TestWordingIsNeutralAndPlain(t *testing.T) {
 	for l, table := range all(t) {
 		for key, text := range table {
 			if strings.ContainsAny(text, "!<>&*_`[]\\\n\t") || strings.Contains(text, "\uff01") {
 				t.Errorf("%s %s: %q", l, key, text)
 			}
-			for _, word := range strings.FieldsFunc(placeholder.ReplaceAllString(text, ""), func(r rune) bool { return !unicode.IsLetter(r) }) {
-				if len([]rune(word)) > 1 && word == strings.ToUpper(word) && word != strings.ToLower(word) && word != "UTC" {
-					t.Errorf("%s %s: the word %q is in capitals", l, key, word)
-				}
+			if words := shouted(text); len(words) != 0 {
+				t.Errorf("%s %s: words in capitals: %v", l, key, words)
 			}
 		}
+	}
+	if got := shouted("line DOWN since {time} UTC, ALARM"); len(got) != 2 {
+		t.Errorf("the check for capitals finds %v", got)
 	}
 }
 
@@ -238,30 +250,43 @@ func TestForgedRecordCannotInject(t *testing.T) {
 	x := load(t, "en", "NMB")
 	told := 0
 	for _, f := range forged {
-		w := watch.New(secret.NotifyAll)
-		for _, members := range []map[string]any{{}, {}, f} {
-			rec := map[string]any{}
-			for k, v := range base {
-				rec[k] = v
-			}
-			for k, v := range members {
-				rec[k] = v
-			}
-			raw, _ := json.Marshal(rec)
-			snap, ok := watch.Parse(raw)
-			if !ok {
-				t.Fatal("not parsed")
-			}
-			for _, ev := range w.Observe(snap) {
-				text := x.Event(ev)
-				told++
-				if strings.ContainsAny(text, "<>\n{}") || strings.Contains(text, "password") || strings.Contains(text, "AAAA") || len(text) > 200 {
-					t.Errorf("%v gave %q", f, text)
-				}
+		for _, text := range messagesOf(t, x, base, f) {
+			told++
+			if strings.ContainsAny(text, "<>\n{}") || strings.Contains(text, "password") || strings.Contains(text, "AAAA") || len(text) > 200 {
+				t.Errorf("%v gave %q", f, text)
 			}
 		}
 	}
 	if told < 6 {
 		t.Errorf("only %d messages were made: the forged records are not read at all", told)
 	}
+}
+
+// messagesOf are the messages a watcher makes of two baseline records and then one with the
+// members of f.
+func messagesOf(t *testing.T, x *Texts, base, f map[string]any) []string {
+	t.Helper()
+	w := watch.New(secret.NotifyAll)
+	var out []string
+	for _, members := range []map[string]any{{}, {}, f} {
+		rec := map[string]any{}
+		for k, v := range base {
+			rec[k] = v
+		}
+		for k, v := range members {
+			rec[k] = v
+		}
+		raw, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snap, ok := watch.Parse(raw)
+		if !ok {
+			t.Fatal("not parsed")
+		}
+		for _, ev := range w.Observe(snap) {
+			out = append(out, x.Event(ev))
+		}
+	}
+	return out
 }
