@@ -45,6 +45,7 @@ func tailFiles(t *testing.T, f folders, comp string) (active, old string) {
 // by append within the cap; info lines of update, sandbox and maint (B7, REQ-RM-1336,
 // REQ-RM-1356, REQ-RE-0163).
 func TestTailContentAndTimer(t *testing.T) {
+	w := &bed{t: t, ctx: tierCtx(t)}
 	f := compFolders(t, "netd")
 	clk := fake.New(testStart, nil)
 	_, l := tailProc(t, clk, f, CompNetd(), 32) // the cap of 32 keepers: 32 KiB, 16 KiB a generation
@@ -55,7 +56,7 @@ func TestTailContentAndTimer(t *testing.T) {
 		t.Fatal("the tail was written before its timer")
 	}
 	clk.Advance(TailEvery)
-	waitTail(t, l, 1)
+	waitTail(w, l, 1)
 	if l.st.tail.ops.Load() != 1 {
 		t.Fatal("the first timer round wrote nothing")
 	}
@@ -64,7 +65,7 @@ func TestTailContentAndTimer(t *testing.T) {
 		t.Fatalf("tail after 15 minutes:\n%s", a)
 	}
 	clk.Advance(TailEvery) // nothing new: nothing written
-	waitTail(t, l, 2)
+	waitTail(w, l, 2)
 	if ops := l.st.tail.ops.Load(); ops != 1 {
 		t.Fatalf("%d writes, want 1: nothing is written without new lines", ops)
 	}
@@ -74,7 +75,7 @@ func TestTailContentAndTimer(t *testing.T) {
 			l.Warn("big", text, Int("i", int64(round*100+i)))
 		}
 		clk.Advance(TailEvery)
-		waitTail(t, l, int64(3+round))
+		waitTail(w, l, int64(3+round))
 	}
 	a, old := tailFiles(t, f, "netd")
 	if old == "" || int64(len(a)) > 16<<10 || int64(len(old)) > 16<<10 {
@@ -89,9 +90,8 @@ func TestTailContentAndTimer(t *testing.T) {
 
 // waitTail waits for the n-th timer round to end: the timer function counts a round after it
 // re-armed its timer, so the next Advance of the test reaches it.
-func waitTail(t *testing.T, l *Logger, n int64) {
-	t.Helper()
-	b := &bed{t: t, ctx: tierCtx(t)}
+func waitTail(b *bed, l *Logger, n int64) {
+	b.t.Helper()
 	b.waitFor("the tail's timer round", func() bool { return l.st.tail.ticks.Load() >= n })
 }
 

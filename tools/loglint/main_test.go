@@ -50,7 +50,7 @@ func TestModulePasses(t *testing.T) {
 }
 
 func FuzzLoglintSource(f *testing.F) {
-	f.Add([]byte("package p\nimport obslog \"nmb/internal/obs/log\"\nfunc f(l *obslog.Logger) { l.Info(\"a_b\", \"m\") }\n"))
+	f.Add([]byte("package p\nimport obslog \"nmb/internal/obs/log\"\nfunc f(l *obslog.Logger) { l.Warn(\"a_b\", \"m\") }\n"))
 	f.Fuzz(func(t *testing.T, src []byte) {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "p.go"), src, 0o600); err != nil {

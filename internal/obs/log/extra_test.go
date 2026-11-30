@@ -1,6 +1,7 @@
 package log
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -12,16 +13,19 @@ import (
 // than their files hold on a 16 MiB and a 48 MiB log RAM disk shared by 12 writers: every
 // component's files stay within its budget and all of them within 40 % of the file system.
 func TestFilesWithinShare(t *testing.T) {
+	// One subtest per disk size: each bed's hang guard (newBed) then covers its own size only.
 	for _, size := range []int64{16 << 20, 48 << 20} {
-		b := newBed(t, func(o *Options) { o.Settings.Level = "DEBUG" })
-		var total int64
-		for _, comp := range []Component{CompNetd(), CompProbe(), CompSpeed()} {
-			total += fillWithinBudget(t, b, comp, size)
-		}
-		if share := size * SharePct / 100; total > share {
-			t.Errorf("%d MiB: the log files hold %d bytes, more than 40 %% (%d)", size>>20, total, share)
-		}
-		b.core.Close()
+		t.Run(strconv.FormatInt(size>>20, 10)+"MiB", func(t *testing.T) {
+			b := newBed(t, func(o *Options) { o.Settings.Level = "DEBUG" })
+			var total int64
+			for _, comp := range []Component{CompNetd(), CompProbe(), CompSpeed()} {
+				total += fillWithinBudget(t, b, comp, size)
+			}
+			if share := size * SharePct / 100; total > share {
+				t.Errorf("%d MiB: the log files hold %d bytes, more than 40 %% (%d)", size>>20, total, share)
+			}
+			b.core.Close()
+		})
 	}
 }
 

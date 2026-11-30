@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	obslog "nmb/internal/obs/log"
+	"nmb/internal/testbed/reserved"
 )
 
 // T-C03-89 (O-F04-158, O-F04-366): targets, default ports, encrypted only for TLS.
@@ -37,9 +38,11 @@ func TestTargets(t *testing.T) {
 			t.Errorf("%q: encrypted %v", c.in, got.Encrypted())
 		}
 	}
-	bad := []string{"syslog://x", "syslog+tls://", "syslog+tls://h:0", "syslog+tls://h:65536", "syslog+tls://h:+1",
-		"syslog+tls://h:01", "syslog+tcp://2001:db8::1", "syslog+tcp://[2001:db8::1", "syslog+tcp://[192.0.2.1]",
-		"syslog+tls://u@h", "syslog+tls://h/p", "syslog+tls://-h", "syslog+tls://h:", "syslog+tls://[2001:db8::1%eth0]:1",
+	h, v6 := reservedHost(), reserved.IPv6(0, 1).String()
+	bad := []string{"syslog://" + h, "syslog+tls://", "syslog+tls://" + h + ":0", "syslog+tls://" + h + ":65536",
+		"syslog+tls://" + h + ":+1", "syslog+tls://" + h + ":01", "syslog+tcp://" + v6, "syslog+tcp://[" + v6,
+		"syslog+tcp://[192.0.2.1]", "syslog+tls://u@syslog.example.test", "syslog+tls://" + h + "/p", "syslog+tls://-x.example.test",
+		"syslog+tls://" + h + ":", "syslog+tls://[" + v6 + "%eth0]:1",
 		"syslog+tls://" + string(bytes.Repeat([]byte("a"), 300))}
 	for _, s := range bad {
 		if _, err := ParseTarget(s); err == nil {

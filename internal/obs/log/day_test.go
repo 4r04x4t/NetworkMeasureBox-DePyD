@@ -7,6 +7,7 @@ import (
 
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
+	"nmb/internal/testbed/tier"
 )
 
 // T-C03-41 (REQ-RM-1448, REQ-TS-0303, REQ-RE-0185, KF-0258, KF-0212, REQ-CL-0388; O-F04-363): a
@@ -36,6 +37,9 @@ func restartBurst(clk *fake.FakeClock, proc func() (*Core, *Logger), done func(*
 }
 
 func TestSimulatedDayFlashBudget(t *testing.T) {
+	// One hang guard for the whole simulated day: its 96 rounds and 80 processes take over a
+	// minute under QEMU user mode on the PC (the guard fails a hung test only, never a result).
+	w := &bed{t: t, ctx: tier.RealDeadline(t, 5*time.Minute)}
 	f := compFolders(t, "netd")
 	clk := fake.New(testStart, nil)
 	var ops, written int64
@@ -56,7 +60,7 @@ func TestSimulatedDayFlashBudget(t *testing.T) {
 		dayRound(l, round)
 		clk.Advance(TailEvery)
 		ticks++
-		waitTail(t, l, ticks)
+		waitTail(w, l, ticks)
 		if round%16 == 15 { // every 4 hours: ten clean restarts, a minute apart
 			c.Close()
 			done(l)

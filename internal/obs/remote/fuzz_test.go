@@ -9,7 +9,7 @@ import (
 // FuzzParseTarget: remote_target from the settings: no panic; an accepted target has a port and
 // a host of its kind.
 func FuzzParseTarget(f *testing.F) {
-	for _, s := range []string{"syslog+tls://h.example.com:6514", "syslog+udp://[2001:db8::1]:514", "collector", "", "syslog+tcp://192.0.2.1"} {
+	for _, s := range []string{"syslog+tls://" + reservedHost() + ":6514", "syslog+udp://[2001:db8::1]:514", "collector", "", "syslog+tcp://192.0.2.1"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
