@@ -71,6 +71,9 @@ type Options struct {
 	Bridge func() bridgemode.Facts
 	// Identity reads and writes the box id files (brief 3.5); nil: no box id step.
 	Identity identity.Files
+	// Restart restarts a component after a save of a key with apply restart:<c> (P-10's
+	// service control); nil: every restart is reported failed.
+	Restart func(component string) error
 }
 
 // DefaultMaxVersions is the number of versions kept (brief 5.6: at most 200 files).
@@ -112,6 +115,9 @@ type Store struct {
 	stopWatch  func()
 	stopBridge func()
 	boxID      identity.Result
+	lastApply  []ApplyOutcome // the outcomes of the last save (guarded by mu)
+	subMu      sync.Mutex
+	subs       []*Subscription
 	mode       atomic.Pointer[bridgemode.Mode]
 	derived    struct {
 		sum [32]byte

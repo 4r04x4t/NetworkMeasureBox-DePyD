@@ -35,6 +35,7 @@ type Status struct {
 	PendingKeys          []string   `json:"pending_keys,omitempty"`
 	Versions             int        `json:"versions"`
 	BoxUID               string     `json:"box_uid,omitempty"`
+	ApplyFailed          []string   `json:"apply_failed,omitempty"`
 }
 
 // Status returns the status of the published snapshot.
@@ -47,6 +48,13 @@ func (s *Store) Status() Status {
 		st.PendingChange, st.PendingKeys = p.ChangeID, p.Keys
 	}
 	_, st.BoxUID = s.BoxID()
+	s.mu.Lock()
+	for _, a := range s.lastApply {
+		if a.State == ApplyFailed {
+			st.ApplyFailed = append(st.ApplyFailed, a.Component)
+		}
+	}
+	s.mu.Unlock()
 	if vs, err := s.Versions(); err == nil {
 		st.Versions = len(vs)
 	}

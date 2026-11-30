@@ -59,6 +59,7 @@ type Result struct {
 	Snapshot   SnapshotID
 	Version    string // the kept previous file ("" when there was none)
 	ChangeID   string // the pending timed change (UpdateTimed only)
+	Apply      []ApplyOutcome
 }
 
 // ValidationError refuses a change set: nothing was written. Its text holds codes and key
@@ -207,12 +208,21 @@ func (s *Store) emit(kind, channel string, keys []string) {
 const kindSecurity = "config_security_change"
 
 var eventSeverity = map[string]string{
-	"config_saved":         "info",
-	"config_invalid":       "warn",
-	kindSecurity:           "warn",
-	"config_confirmed":     "info",
-	"config_reverted":      "warn",
-	"config_revert_failed": "error",
+	"config_saved":          "info",
+	"config_invalid":        "warn",
+	kindSecurity:            "warn",
+	"config_confirmed":      "info",
+	"config_reverted":       "warn",
+	"config_revert_failed":  "error",
+	"config_restore_begun":  "info",
+	"config_import_refused": "warn",
+	"config_apply_failed":   "error",
+	"config_reloaded":       "info",
+	"config_unreadable":     "error",
+	kindConflict:            "crit",
+	"box_uid_created":       "info",
+	"box_uid_unreadable":    "warn",
+	"box_uid_replaced":      "warn",
 }
 
 // refusal is a save refused after validation.
@@ -307,6 +317,8 @@ func (s *Store) writeOver(ctx context.Context, channel, reason string, p plan, o
 	res.Snapshot = s.publish(reading{text: text, state: StateOK}).ID()
 	s.emit("config_saved", channel, res.Changed)
 	s.emitSecurity(channel, res.Changed)
+	s.notify(res.Snapshot, res.Changed, channel)
+	res.Apply = s.applyRestarts(res.Changed)
 	return res, nil
 }
 

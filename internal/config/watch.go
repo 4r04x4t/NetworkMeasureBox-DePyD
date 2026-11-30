@@ -85,8 +85,10 @@ func (s *Store) poll() {
 // one keeps the published values with status unreadable and its reason (O-F04-251).
 func (s *Store) publishOutside(r reading) {
 	if r.state != StateUnreadable {
-		s.publish(r)
+		old := s.Snapshot()
+		snap := s.publish(r)
 		s.emit("config_reloaded", "", nil)
+		s.notify(snap.ID(), changedValues(old.values, snap.values), "outside")
 		return
 	}
 	old := s.Snapshot()
@@ -100,4 +102,20 @@ func (s *Store) publishOutside(r reading) {
 // noteWritten records the identity of the file the store itself wrote.
 func (s *Store) noteWritten() {
 	s.lastID, s.inplace = s.confDir.stat(FileName), fileID{}
+}
+
+// changedValues are the names whose values differ between two value maps.
+func changedValues(a, b Values) []string {
+	var out []string
+	for k, v := range b {
+		if a[k] != v {
+			out = append(out, k)
+		}
+	}
+	for k := range a {
+		if _, ok := b[k]; !ok {
+			out = append(out, k)
+		}
+	}
+	return out
 }
