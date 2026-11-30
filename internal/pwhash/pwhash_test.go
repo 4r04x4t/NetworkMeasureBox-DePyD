@@ -70,8 +70,8 @@ func TestPwhashPHC(t *testing.T) {
 func TestPwhashBounds(t *testing.T) {
 	s16, k32 := b64.EncodeToString(make([]byte, 16)), b64.EncodeToString(make([]byte, 32))
 	bounds := []string{
-		"$pbkdf2-sha256$i=599999$" + s16 + "$" + k32,
-		"$pbkdf2-sha256$i=2000001$" + s16 + "$" + k32,
+		"$pbkdf2-sha256$i=99999$" + s16 + "$" + k32,
+		"$pbkdf2-sha256$i=10000001$" + s16 + "$" + k32,
 		"$pbkdf2-sha256$i=600000$" + b64.EncodeToString(make([]byte, 15)) + "$" + k32,
 		"$pbkdf2-sha256$i=600000$" + b64.EncodeToString(make([]byte, 65)) + "$" + k32,
 		"$pbkdf2-sha256$i=600000$" + s16 + "$" + b64.EncodeToString(make([]byte, 31)),
@@ -122,7 +122,7 @@ func TestPwhashConstantTimeCompare(t *testing.T) {
 // (REQ-RM-1078, O-F04-184).
 func FuzzPHC(f *testing.F) {
 	f.Add(pythonPHC)
-	f.Add("$pbkdf2-sha256$i=2000000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	f.Add("$pbkdf2-sha256$i=10000000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	f.Add("$pbkdf2-sha256$i=1$$")
 	calls := 0
 	counting := func(_ string, _ []byte, _, n int) ([]byte, error) {

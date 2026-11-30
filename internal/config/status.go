@@ -102,6 +102,7 @@ func (s *Store) Verbs(secretReaders map[string][]string) []ipc.Verb {
 			Handle: func(context.Context, *ipc.Request) (any, error) { return s.Status(), nil }},
 		{Spec: ipc.Spec{Name: VerbImport, Callers: ipc.Callers{Components: []string{componentPriv}}, MaxFrame: ImportFrame},
 			Handle: s.handleImport},
+		s.HandoverVerb(),
 	}
 }
 

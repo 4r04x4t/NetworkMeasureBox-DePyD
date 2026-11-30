@@ -19,12 +19,12 @@ import (
 	"strings"
 )
 
-// Parameters and bounds (O-F04-184). S-01 may raise Iterations within MaxIterations.
+// Parameters and bounds (O-F04-184; brief 3.10: i 100,000-10,000,000). S-01 may raise Iterations.
 const (
 	ID            = "pbkdf2-sha256"
 	Iterations    = 600_000
-	MinIterations = 600_000
-	MaxIterations = 2_000_000
+	MinIterations = 100_000
+	MaxIterations = 10_000_000
 	SaltLen       = 16
 	MinSaltLen    = 16
 	MaxSaltLen    = 64

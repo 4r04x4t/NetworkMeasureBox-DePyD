@@ -77,6 +77,10 @@ type Options struct {
 	// BridgeRead is the root component's bridge-config-read (F-04d 4.10.4): in the Python-writes
 	// state the store reads nmb.conf only through it.
 	BridgeRead func(ctx context.Context, ifChangedFrom string) (BridgeText, error)
+	// Trust is N-02's netd.trust_migrated for the uplink-trust fold of the migration save.
+	Trust TrustSource
+	// Version is the store's own version text (the agent line for Python, brief 3.9).
+	Version string
 }
 
 // DefaultMaxVersions is the number of versions kept (brief 5.6: at most 200 files).
@@ -180,6 +184,7 @@ func (s *Store) startUp() {
 	if s.opts.BootCopy != nil {
 		s.takeOverBootCopy(context.Background())
 	}
+	s.migrationSave(context.Background())
 }
 
 func (s *Store) openFolders() error {
