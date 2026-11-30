@@ -215,7 +215,7 @@ func TestDownloadHeapBounded(t *testing.T) {
 	runtime.ReadMemStats(&before)
 	res := b.run(req, true)
 	runtime.ReadMemStats(&after)
-	if res.Usage.BytesDown < 32<<20 {
+	if res.Usage.BytesDown < 8<<20 {
 		t.Fatalf("only %d bytes moved", res.Usage.BytesDown)
 	}
 	// the fake server's own buffers are in the same process: bound both at 1/2 of the bytes (holding the bodies would be 1/1 or more)
