@@ -89,9 +89,7 @@ func (f *fullFakeEngine) Run(context.Context, speed.Request) (speed.Result, erro
 func TestEntrySpeedTestRunsTheGeneralRun(t *testing.T) {
 	eng := &fullFakeEngine{}
 	runs := 0
-	old := speedTestMain
-	t.Cleanup(func() { speedTestMain = old })
-	speedTestMain = func(stdout, stderr io.Writer) int {
+	run := func(stdout, stderr io.Writer) int {
 		runs++
 		return general.Once(t.Context(), general.Deps{
 			Clock:    clock.New(time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC), nil),
@@ -107,7 +105,9 @@ func TestEntrySpeedTestRunsTheGeneralRun(t *testing.T) {
 		runs, eng.calls = 0, 0
 		rec := &recSystem{state: state}
 		sys := rec.system()
-		sys.speed = startSpeedTest
+		sys.speed = func(_ sandbox.Outcome, cancel bool, stdout, stderr io.Writer) int {
+			return speedTest(run, cancel, stdout, stderr)
+		}
 		var out, errOut bytes.Buffer
 		code := entry(sys, []string{"--speedtest"}, &out, &errOut)
 		var l general.Line

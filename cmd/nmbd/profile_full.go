@@ -41,24 +41,21 @@ func startResults(_ sandbox.Outcome, outages bool, _, stderr io.Writer) int {
 }
 
 // startSpeedTest: no daemon to ask, so --speedtest runs one speed test in the foreground with
-// this build's engines (LibreSpeed, package M-17) and prints one JSON line per engine; there is
-// no running test to cancel, so --speedtest-cancel is a usage error, as --daemon.
+// this build's engines (LibreSpeed, package M-17) and prints one JSON line per engine. The run
+// is general.Main, passed as an argument: cmd/nmbd keeps no package-level hook another package
+// could swap by a linkname directive, and the test hands speedTest its fake run instead.
 func startSpeedTest(_ sandbox.Outcome, cancel bool, stdout, stderr io.Writer) int {
+	return speedTest(general.Main, cancel, stdout, stderr)
+}
+
+// speedTest is --speedtest with the run given; there is no running test to cancel, so
+// --speedtest-cancel is a usage error, as --daemon.
+func speedTest(run func(stdout, stderr io.Writer) int, cancel bool, stdout, stderr io.Writer) int {
 	if cancel {
 		return usageError(stderr, errors.New("--speedtest-cancel is not available in this build"))
 	}
-	run := general.Main
-	if speedTestMain != nil {
-		run = speedTestMain
-	}
 	return run(stdout, stderr)
 }
-
-// speedTestMain is nil in the product, so --speedtest runs general.Main; only the test sets it,
-// to put fake engines behind --speedtest (no network in tests). No initialiser: package
-// initialisation refers to nothing (F-06 hermeticcheck), and no product file assigns it
-// (daemon_source_test.go).
-var speedTestMain func(stdout, stderr io.Writer) int
 
 // startWebPassword: no router daemon and no web page of it (package S-01r). A usage error, as
 // --daemon.

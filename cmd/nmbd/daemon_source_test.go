@@ -255,11 +255,9 @@ func TestProductFilesAreTheReviewedOnes(t *testing.T) {
 	}
 }
 
-// checkDecls refuses func init, package-level variables (but the reviewed ones), uses of a
-// reviewed variable but the reviewed reads and go:linkname in one file.
+// checkDecls refuses func init, package-level variables and go:linkname in one file.
 func checkDecls(t *testing.T, name string, f *ast.File) {
 	t.Helper()
-	checkReviewedUses(t, name, f)
 	for _, d := range f.Decls {
 		switch x := d.(type) {
 		case *ast.FuncDecl:
@@ -267,7 +265,7 @@ func checkDecls(t *testing.T, name string, f *ast.File) {
 				t.Errorf("%s has a func init", name)
 			}
 		case *ast.GenDecl:
-			if x.Tok == token.VAR && !reviewedVar(token.NewFileSet(), name, x) {
+			if x.Tok == token.VAR {
 				t.Errorf("%s has a package-level variable", name)
 			}
 		}
