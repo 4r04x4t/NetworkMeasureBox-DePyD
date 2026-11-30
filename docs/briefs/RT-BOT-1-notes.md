@@ -52,13 +52,13 @@ router -trimpath -ldflags='-s -w'`, `xz -9e -T1` (`tools/router/bot/build.sh`):
 | TLS probe of the brief (section 4), built again here | 5,111,999 | 1,316,924 (brief) | 158,912 / 335,624 (brief) | 5,208,268 (brief) |
 | the same probe plus the control-socket client (`nmbdlink.Ask`) | 6,160,575 | not measured | not measured | not measured |
 | the same probe plus `speedconf.Read` | 6,160,575 | not measured | not measured | not measured |
-| **`nmb-bot`** | **6,750,399** | **1,681,560 to 1,681,952** (it moves with the stamped revision) | **197,760 / 375,548** | **6,800,440** |
+| **`nmb-bot`** | **6,750,399** | **1,681,560 to 1,681,952** (it moves with the stamped revision) | **197,760 / 375,516 to 375,548** | **6,800,408 to 6,800,440** |
 | `nmb-bot` built without `GOFIPS140` (the planted fault of `bot:mem`) | not kept | not kept | memory 33,931,772 | refused |
 | the brief's early-warning budget | 5,570,560 | 1,441,792 | 524,288 (B-R02) | none named |
 | the script's budget (measured plus about 5 %, rounded up to 64 KiB) | 7,143,424 | 1,769,472 | 524,288 | 7,667,712 |
 
-- **B-R02 holds:** the writable segment is 375,548 B of memory (limit 524,288 B); without `GOFIPS140=certified`
-  it is 33.9 MB and the rule refuses it.
+- **B-R02 holds:** the writable segment is at most 375,548 B of memory (limit 524,288 B); without
+  `GOFIPS140=certified` it is 33.9 MB and the rule refuses it.
 - **The brief's size budget does not hold: 1,179,839 B stripped and about 240,000 B xz over.** Its estimate
   (the probe plus 30 to 50 KB xz) left out what its own design links. The control-socket client
   (`internal/ipc`, `internal/status`, `internal/statefile` with its strict JSON reader) and the settings reader
@@ -71,7 +71,8 @@ router -trimpath -ldflags='-s -w'`, `xz -9e -T1` (`tools/router/bot/build.sh`):
 - **`nmbd` is not made larger by the bot.** `tools/router/build.sh --no-test` on this branch: 5,570,751 B
   stripped (budget 5,701,632), 1,404,032 B xz -9e (budget 1,507,328), writable LOAD 206,148 B of memory (budget
   262,144), LOAD sum 5,580,788 B (budget 5,832,704). Its only changes are the peer table's third row and the
-  switch `[telegram] enabled` in the settings reader it already links.
+  switch `[telegram] enabled` in the settings reader it already links. `nmbd` of the base `76771b8`, built the
+  same way, is 5,570,751 B stripped too: 0 B more (the xz figures differ only by the stamped revision).
 
 ## 3. Requirements and their tests (step a)
 
@@ -210,8 +211,9 @@ is no code, in `msg`: the watcher's own check hid it); `TestDetailOnlyForCodes` 
 - The device: B-M1 to B-M4, E1 (the stick's mount), the filter with a TLS client and Go's resolver (the allow
   list has the sockets and options of the speed engines; whether a handshake and a DNS lookup need a call it
   refuses is not known: QEMU user mode does not enforce the filter), `nofile 16` under procd.
-- `tools/router/seccomp.sh`, `seccompgen linked` and the personal-data scan of `dist/` for `nmb-bot`;
-  `govulncheck -mode binary` for it (the gate's step looks at `dist/*/nmbd` only).
+- `tools/router/seccomp.sh` and `seccompgen linked` for `nmb-bot`; `govulncheck -mode binary` for it (the
+  gate's step looks at `dist/*/nmbd` only). The personal-data scan of `dist/` was run once with the bot's
+  binary there: 2 hits, both names of closures of `crypto/tls` that read as addresses (section 7).
 - A `sendMessage` to the real Telegram (no token exists here).
 - A reader for each of the ten translations.
 - `spec/`: no entry was written for the bot (it is a router-only program with no second code base yet; the
@@ -223,6 +225,13 @@ is no code, in `msg`: the watcher's own check hid it); `TestDetailOnlyForCodes` 
   `bot:build`, `bot:size`, `bot:mem`, `bot:run`, `bot:test`; about 1 minute at `NMB_GATE_JOBS=1`). It writes
   `dist/router-mips_24kc/nmb-bot`, so `scan.sh dist` reads it.
 - **`tools/analyse.sh`** `step_govulncheck`: also `dist/router-mips_24kc/nmb-bot`.
+- **`tools/privscan/allow.txt`**, needed before `scan.sh dist` passes with the bot's binary in `dist/` (it
+  fails today with two hits, both in `nmb-bot`): two `ipv4` entries for the ends of two closure names of
+  `crypto/tls.(*certificateRequestMsgTLS13).marshal` in the function name table of the binary. The names end
+  in `func1` followed by `.1.2.1` and by `.1.3.1`, which the scanner reads as dotted quads beginning with the
+  `1` of `func1`. Reason for both: not an address, a closure name of the Go standard library in `nmb-bot`
+  (`dist/` only), no string of the sources. The values are not written out here, because the scan of the tree
+  would hit this file. `scan.sh tree` passes.
 - **`tools/router/deps.sh`**: `nmb/internal/bot` in `FORBIDDEN_DEPS` of `nmbd` (`bot:deps` checks it today).
 - **`CHANGELOG.md`, Added:** "Router build: `nmb-bot`, a separate program that sends a Telegram message when
   the line went down, when it is back and when a speed test finished (RT-BOT-1 step a). Off until
