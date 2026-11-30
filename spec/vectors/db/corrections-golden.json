@@ -183,6 +183,69 @@
    ]
   ]
  },
+ "13": {
+  "a": [
+   [
+    "ping_us",
+    "0",
+    null,
+    "iPerf3 RTT is the TCP RTT under upload load, not an idle ping"
+   ]
+  ],
+  "b": [],
+  "c": []
+ },
+ "14": {
+  "a": [
+   [
+    "ping_us",
+    "2675",
+    null,
+    "iPerf3 RTT is the TCP RTT under upload load, not an idle ping"
+   ]
+  ],
+  "b": [],
+  "c": []
+ },
+ "15": {
+  "a": [],
+  "b": [],
+  "c": []
+ },
+ "16": {
+  "a": [],
+  "b": [],
+  "c": []
+ },
+ "17": {
+  "a": [],
+  "b": [],
+  "c": []
+ },
+ "18": {
+  "a": [],
+  "b": [],
+  "c": []
+ },
+ "19": {
+  "a": [
+   [
+    "jitter_us",
+    "900",
+    null,
+    "RTR fallback 'jitter' was median minus minimum, not jitter"
+   ]
+  ],
+  "b": [
+   [
+    "ping_us",
+    "15000",
+    null,
+    "RTR fallback invented 15 ms when no ping came back"
+   ]
+  ],
+  "c": []
+ },
  "2": {
   "a": [],
   "b": [],
@@ -192,6 +255,90 @@
     "0",
     null,
     "0 bit/s was stored for a direction that was not measured"
+   ]
+  ]
+ },
+ "20": {
+  "a": [
+   [
+    "loss_pct",
+    "0.0",
+    null,
+    "Ookla did not report packet loss for this test; 0 % was a placeholder"
+   ]
+  ],
+  "b": [],
+  "c": []
+ },
+ "21": {
+  "a": [],
+  "b": [],
+  "c": []
+ },
+ "22": {
+  "a": [],
+  "b": [
+   [
+    "down_loaded_lat_ms",
+    "5.0",
+    null,
+    "the idle latency was stored as the latency under load (no sample under load)"
+   ]
+  ],
+  "c": [
+   [
+    "down_loaded_lat_ms",
+    "5.0",
+    null,
+    "the idle latency was stored as the latency under load (no sample under load)"
+   ]
+  ]
+ },
+ "23": {
+  "a": [],
+  "b": [],
+  "c": []
+ },
+ "24": {
+  "a": [],
+  "b": [
+   [
+    "down_loaded_lat_ms",
+    "4.0",
+    null,
+    "the idle latency was stored as the latency under load (no sample under load)"
+   ],
+   [
+    "bufferbloat_grade",
+    "A",
+    null,
+    "graded from the idle latency stored as the loaded one"
+   ],
+   [
+    "bufferbloat_delta_ms",
+    "0.5",
+    null,
+    "graded from the idle latency stored as the loaded one"
+   ]
+  ],
+  "c": [
+   [
+    "down_loaded_lat_ms",
+    "4.0",
+    null,
+    "the idle latency was stored as the latency under load (no sample under load)"
+   ],
+   [
+    "bufferbloat_grade",
+    "A",
+    null,
+    "graded from the idle latency stored as the loaded one"
+   ],
+   [
+    "bufferbloat_delta_ms",
+    "0.5",
+    null,
+    "graded from the idle latency stored as the loaded one"
    ]
   ]
  },

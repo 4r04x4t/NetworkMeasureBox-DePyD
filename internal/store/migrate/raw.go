@@ -20,14 +20,50 @@ func decodeRaw(v Value) rawJSON {
 		return rawJSON{}
 	}
 	var m map[string]any
-	dec := json.NewDecoder(strings.NewReader(v.S))
+	s := pyConstants(v.S)
+	dec := json.NewDecoder(strings.NewReader(s))
 	if err := dec.Decode(&m); err != nil || m == nil {
 		return rawJSON{}
 	}
-	if strings.TrimLeft(v.S[dec.InputOffset():], jsonSpace) != "" {
+	if strings.TrimLeft(s[dec.InputOffset():], jsonSpace) != "" {
 		return rawJSON{} // json.loads refuses text after the object ("Extra data")
 	}
 	return m
+}
+
+// pyConstants turns the bare NaN, Infinity and -Infinity that Python's json.dumps writes and
+// json.loads reads into null, outside strings. No rule tells such a value from null: each one
+// asks only whether the key is there or whether it equals a text or 15.0, which NaN and the
+// infinities never do. A misplaced token stays invalid, as in Python (1NaN reads 1null).
+func pyConstants(s string) string {
+	var b strings.Builder
+	inStr, esc := false, false
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		switch {
+		case inStr:
+			inStr, esc = inStr && (esc || ch != '"'), !esc && ch == '\\'
+		case ch == '"':
+			inStr = true
+		default:
+			if n := pyConstantLen(s[i:]); n > 0 {
+				b.WriteString("null")
+				i += n - 1
+				continue
+			}
+		}
+		b.WriteByte(ch)
+	}
+	return b.String()
+}
+
+func pyConstantLen(s string) int {
+	for _, c := range []string{"NaN", "Infinity", "-Infinity"} {
+		if strings.HasPrefix(s, c) {
+			return len(c)
+		}
+	}
+	return 0
 }
 
 func (r rawJSON) has(k string) bool { _, ok := r[k]; return ok }

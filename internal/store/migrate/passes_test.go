@@ -222,3 +222,28 @@ func checkChanges(t *testing.T, r Row, fn func() ([]Change, error)) {
 		}
 	}
 }
+
+// C02-R06: raw_json is read as Python's json.loads reads it, with NaN, Infinity and -Infinity
+// outside strings; inside strings they stay text, and Python's misplaced forms stay invalid.
+func TestDecodeRawPythonConstants(t *testing.T) {
+	cases := []struct {
+		raw  string
+		key  string
+		want any
+	}{
+		{`{"a": NaN, "b": 1}`, "a", nil}, {`{"a": [Infinity, -Infinity]}`, "a", []any{nil, nil}},
+		{`{"a": "x\" NaN -Infinity\\", "b": NaN}`, "a", `x" NaN -Infinity\`},
+		{`{"a": -NaN}`, "a", "absent"}, {`{"a": 1NaN}`, "a", "absent"}, {`{"a": NaNa}`, "a", "absent"},
+	}
+	for _, c := range cases {
+		got, ok := decodeRaw(TextV(c.raw))[c.key]
+		if !ok {
+			got = "absent"
+		}
+		if g, w := fmtAny(got), fmtAny(c.want); g != w {
+			t.Errorf("%s: %s = %s, want %s", c.raw, c.key, g, w)
+		}
+	}
+}
+
+func fmtAny(v any) string { b, _ := json.Marshal(v); return string(b) }
