@@ -55,7 +55,7 @@ func (b *pendBed) openBridge(f *bridgeFacts, startup bool) *Store {
 	return b.openBridgeWith(f, startup, nil)
 }
 
-func (b *pendBed) openBridgeWith(f *bridgeFacts, startup bool, bootCopy func(context.Context) (bool, []byte, error)) *Store {
+func (b *pendBed) openBridgeWith(f *bridgeFacts, startup bool, bootCopy func(context.Context) (BootCopyAnswer, error)) *Store {
 	b.t.Helper()
 	opts := b.options()
 	opts.BootCopy = bootCopy
@@ -88,7 +88,7 @@ func TestBridgeReadsOnlyRefusesEveryWrite(t *testing.T) {
 			f.set(func(x *bridgemode.Facts) { x.State = nil })
 		}
 		asked := false
-		s := b.openBridgeWith(f, true, func(context.Context) (bool, []byte, error) { asked = true; return true, nil, nil })
+		s := b.openBridgeWith(f, true, func(context.Context) (BootCopyAnswer, error) { asked = true; return BootCopyAnswer{Edited: true}, nil })
 		if get(t, s, "web.port") != "8080" || asked {
 			t.Fatal("reads stopped, or the boot copy was asked while reading only")
 		}

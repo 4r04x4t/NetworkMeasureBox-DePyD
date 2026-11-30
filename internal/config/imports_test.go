@@ -233,7 +233,10 @@ func TestBootCopyTakeOverAtStart(t *testing.T) {
 	open := func(startup bool) *Store {
 		opts := b.options()
 		opts.Startup = startup
-		opts.BootCopy = func(context.Context) (bool, []byte, error) { asked++; return edited, copyText, nil }
+		opts.BootCopy = func(context.Context) (BootCopyAnswer, error) {
+			asked++
+			return BootCopyAnswer{Edited: edited, Text: copyText}, nil
+		}
 		s, err := Open(opts)
 		if err != nil {
 			t.Fatal(err)

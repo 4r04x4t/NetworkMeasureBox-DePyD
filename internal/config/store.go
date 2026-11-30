@@ -8,6 +8,7 @@ package config
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	nmbclock "nmb/internal/clock"
 	"nmb/internal/config/bridgemode"
 	"nmb/internal/config/ini"
+	"nmb/internal/config/mask"
 	"nmb/internal/config/schema"
 	"nmb/internal/identity"
 	"nmb/internal/statefile"
@@ -66,7 +68,10 @@ type Options struct {
 	Startup      bool              // nmbd's start-up step: a pending change of an earlier run is reverted (C01-R07)
 	// BootCopy is the root component's boot-copy-import (F-04a 3.8.2): whether the copy was
 	// edited and its text. Asked at the start-up step only; nil: no boot copy.
-	BootCopy func(context.Context) (edited bool, text []byte, err error)
+	BootCopy func(context.Context) (BootCopyAnswer, error)
+	// BootCopySync is the root component's boot-copy-sync (F-04a 3.7 point 2): it reads the file
+	// itself and rewrites the copy; nil: no boot partition.
+	BootCopySync func(context.Context) error
 	// Bridge gathers the facts of the migration's mixed states (brief 3.8); nil: a native box.
 	Bridge func() bridgemode.Facts
 	// Identity reads and writes the box id files (brief 3.5); nil: no box id step.
@@ -112,23 +117,25 @@ type Store struct {
 	mu       sync.Mutex // one save at a time in this process
 	// applyEdits applies a change set to the file text (ini's line editor; a test may replace
 	// it to prove the read-back check).
-	applyEdits func([]byte, []ini.Edit) ([]byte, bool)
-	snap       atomic.Pointer[Snapshot]
-	pendDir    *statefile.Dir
-	pend       *pendingRecord // the pending timed change (guarded by mu)
-	stopTimer  func() bool
-	lastID     fileID // the identity last published or written (guarded by mu)
-	inplace    fileID // a changed identity of the same inode, waiting one poll
-	stopWatch  func()
-	stopBridge func()
-	boxID      identity.Result
-	lastApply  []ApplyOutcome // the outcomes of the last save (guarded by mu)
-	subMu      sync.Mutex
-	rootID     string // the identity bridge-config-read gave last (guarded by mu)
-	fewer      string // an identity with fewer keys, waiting one poll (guarded by mu)
-	subs       []*Subscription
-	mode       atomic.Pointer[bridgemode.Mode]
-	derived    struct {
+	applyEdits  func([]byte, []ini.Edit) ([]byte, bool)
+	snap        atomic.Pointer[Snapshot]
+	pendDir     *statefile.Dir
+	pend        *pendingRecord // the pending timed change (guarded by mu)
+	stopTimer   func() bool
+	lastID      fileID // the identity last published or written (guarded by mu)
+	inplace     fileID // a changed identity of the same inode, waiting one poll
+	stopWatch   func()
+	stopBridge  func()
+	boxID       identity.Result
+	lastApply   []ApplyOutcome // the outcomes of the last save (guarded by mu)
+	subMu       sync.Mutex
+	syncPending bool     // a boot-copy-sync request is scheduled (guarded by mu)
+	syncedSum   [32]byte // SHA-256 of the masked text last synced
+	rootID      string   // the identity bridge-config-read gave last (guarded by mu)
+	fewer       string   // an identity with fewer keys, waiting one poll (guarded by mu)
+	subs        []*Subscription
+	mode        atomic.Pointer[bridgemode.Mode]
+	derived     struct {
 		sum [32]byte
 		phc string
 	} // the derived admin hash (guarded by mu)
@@ -161,7 +168,12 @@ func Open(opts Options) (*Store, error) {
 		s.closeFolders()
 		return nil, err
 	}
-	s.publish(s.read())
+	if first := s.read(); first.state == StateOK {
+		s.syncedSum = sha256.Sum256(mask.Mask(first.text))
+		s.publish(first)
+	} else {
+		s.publish(first)
+	}
 	s.resolveBoxID()
 	if opts.Startup && s.Mode().Writes {
 		s.startUp()

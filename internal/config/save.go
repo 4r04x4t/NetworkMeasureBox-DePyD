@@ -226,6 +226,7 @@ var eventSeverity = map[string]string{
 	"config_migrated":           "info",
 	"config_trust_fold_refused": "warn",
 	"config_trust_fold_full":    "warn",
+	"config_boot_copy_failed":   "warn",
 }
 
 // refusal is a save refused after validation.
@@ -308,6 +309,9 @@ func (s *Store) writeOver(ctx context.Context, channel, reason string, p plan, o
 		return Result{}, s.refusal(codeTooLarge, "")
 	}
 	res := Result{Normalised: normalised, Changed: changed}
+	if cur.state == StateUnreadable {
+		res.Version = s.keepUnreadable() // B19: the file the store could not read is kept aside
+	}
 	if cur.state == StateOK {
 		if res.Version, err = s.keepVersion(cur.text, reason); err != nil {
 			return Result{}, s.refusal(codeSaveFail, "")
@@ -317,6 +321,7 @@ func (s *Store) writeOver(ctx context.Context, channel, reason string, p plan, o
 		return Result{}, s.refusal(codeSaveFail, "")
 	}
 	s.noteWritten()
+	s.requestSync(text)
 	res.Snapshot = s.publish(reading{text: text, state: StateOK}).ID()
 	s.emit("config_saved", channel, res.Changed)
 	s.emitSecurity(channel, res.Changed)

@@ -7,6 +7,7 @@ import (
 	"errors"
 	nmbclock "nmb/internal/clock"
 	"slices"
+	"strings"
 	"time"
 
 	"nmb/internal/config/ini"
@@ -292,31 +293,15 @@ func (s *Store) Reset(ctx context.Context, text []byte) (Result, error) {
 	s.clearPending()
 	vs, err := s.listVersions()
 	for _, v := range vs {
+		if v.name == res.Version && strings.HasSuffix(v.name, "."+reasonUnreadable) {
+			continue // over an unreadable file: exactly the one version unreadable stays (B19)
+		}
 		if rerr := s.versions.Remove(v.name); rerr != nil && err == nil {
 			err = rerr
 		}
 	}
-	res.Version = ""
+	if !strings.HasSuffix(res.Version, "."+reasonUnreadable) {
+		res.Version = ""
+	}
 	return res, err
-}
-
-// takeOverBootCopy is the start-up step of F-04a 3.8.2: the root's boot-copy-import answers
-// whether the copy was edited; an edited copy is applied as a partial import.
-func (s *Store) takeOverBootCopy(ctx context.Context) {
-	edited, text, err := s.opts.BootCopy(ctx)
-	if err != nil || !edited {
-		return
-	}
-	res, err := s.ImportPartial(ctx, text, ChannelBootCopy)
-	if err != nil {
-		s.emit("config_invalid", ChannelBootCopy, nil)
-		return
-	}
-	names := make([]string, 0, len(res.Refused))
-	for _, is := range res.Refused {
-		names = append(names, is.Key)
-	}
-	if len(names) > 0 {
-		s.emit("config_import_refused", ChannelBootCopy, names)
-	}
 }
