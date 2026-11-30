@@ -155,7 +155,7 @@ func TestUpdateThenReopen(t *testing.T) {
 		t.Fatalf("snapshot after save: %q %+v", got, res)
 	}
 	st, err := os.Stat(b.file())
-	if err != nil || st.Mode().Perm() != fileMode {
+	if err != nil || st.Mode().Perm() != 0o640 {
 		t.Fatalf("file mode %v %v", st.Mode(), err)
 	}
 	_ = s.Close()
@@ -266,7 +266,7 @@ func TestVersionsKept(t *testing.T) {
 		t.Fatalf("kept text %q %v", data, err)
 	}
 	st, _ := os.Stat(filepath.Join(b.verDir, vs[0]))
-	if st.Mode().Perm() != versionMode {
+	if st.Mode().Perm() != 0o600 {
 		t.Fatalf("version mode %v", st.Mode())
 	}
 }

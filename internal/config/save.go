@@ -159,8 +159,17 @@ func editOf(k schema.Key, c Change) (ini.Edit, string) {
 // emit reports one event when the wiring gave a sink.
 func (s *Store) emit(kind, channel string, keys []string) {
 	if s.opts.Events != nil {
-		s.opts.Events(Event{Kind: kind, Channel: channel, Keys: keys})
+		s.opts.Events(Event{Kind: kind, Channel: channel, Keys: keys, Severity: eventSeverity[kind]})
 	}
+}
+
+// Event kinds and their severities (F-04c 3.4.5; F-04a 3.10.5: an access key is a warn).
+const kindSecurity = "config_security_change"
+
+var eventSeverity = map[string]string{
+	"config_saved":   "info",
+	"config_invalid": "warn",
+	kindSecurity:     "warn",
 }
 
 // refusal is a save refused after validation.
@@ -181,14 +190,19 @@ func (s *Store) save(ctx context.Context, channel string, edits []ini.Edit) (Res
 	if cur.state == StateUnreadable {
 		return Result{}, s.refusal(codeNoFile, "")
 	}
-	text, normalised := ini.Parse(cur.text).Apply(edits)
+	text, normalised := s.applyEdits(cur.text, edits)
 	if len(text) > MaxFileBytes {
 		return Result{}, s.refusal(codeTooLarge, "")
+	}
+	changed := changedNames(edits)
+	if issues := ruleIssues(s.opts.Table, load(s.opts.Table, text, OriginNative).values, changed); len(issues) > 0 {
+		s.emit("config_invalid", channel, nil)
+		return Result{}, &ValidationError{Issues: issues}
 	}
 	if key := s.readBack(text, edits); key != "" {
 		return Result{}, s.refusal(codeSaveFail, key)
 	}
-	res := Result{Normalised: normalised}
+	res := Result{Normalised: normalised, Changed: changed}
 	if cur.state == StateOK {
 		if res.Version, err = s.keepVersion(cur.text, reasonSave); err != nil {
 			return Result{}, s.refusal(codeSaveFail, "")
@@ -197,12 +211,29 @@ func (s *Store) save(ctx context.Context, channel string, edits []ini.Edit) (Res
 	if err := s.conf.WriteAtomic(FileName, text, s.fileRule()); err != nil {
 		return Result{}, s.refusal(codeSaveFail, "")
 	}
-	for _, e := range edits {
-		res.Changed = append(res.Changed, e.Section+"."+e.Key)
-	}
 	res.Snapshot = s.publish(reading{text: text, state: StateOK}).ID()
 	s.emit("config_saved", channel, res.Changed)
+	s.emitSecurity(channel, res.Changed)
 	return res, nil
+}
+
+// changedNames are the "section.key" names of the edits.
+func changedNames(edits []ini.Edit) []string {
+	out := make([]string, 0, len(edits))
+	for _, e := range edits {
+		out = append(out, e.Section+"."+e.Key)
+	}
+	return out
+}
+
+// emitSecurity reports one config_security_change per access key changed (F-04a 3.9.2,
+// F04a-R20, O-F04-127): the key and the channel, never the value.
+func (s *Store) emitSecurity(channel string, changed []string) {
+	for _, name := range changed {
+		if k, ok := s.opts.Table.Lookup(name); ok && k.AccessKey {
+			s.emit(kindSecurity, channel, []string{name})
+		}
+	}
 }
 
 // readBack parses what would be written: every set key must read back as set and every removed

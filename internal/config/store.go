@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 
 	nmbclock "nmb/internal/clock"
+	"nmb/internal/config/ini"
 	"nmb/internal/config/schema"
 	"nmb/internal/statefile"
 )
@@ -63,9 +64,10 @@ const DefaultMaxVersions = 200
 
 // Event is what a save reports (F-04c kinds config_saved, config_invalid): names only.
 type Event struct {
-	Kind    string
-	Channel string
-	Keys    []string
+	Kind     string
+	Channel  string
+	Keys     []string
+	Severity string
 }
 
 // SnapshotID names a published snapshot: the store's run and a counter (O-F04-013).
@@ -84,7 +86,10 @@ type Store struct {
 	run      string
 	counter  atomic.Uint64
 	mu       sync.Mutex // one save at a time in this process
-	snap     atomic.Pointer[Snapshot]
+	// applyEdits applies a change set to the file text (ini's line editor; a test may replace
+	// it to prove the read-back check).
+	applyEdits func([]byte, []ini.Edit) ([]byte, bool)
+	snap       atomic.Pointer[Snapshot]
 }
 
 // Open opens the folders, loads the file and publishes the first snapshot. Loading never
@@ -99,7 +104,9 @@ func Open(opts Options) (*Store, error) {
 	if len(opts.LockOwners) == 0 {
 		opts.LockOwners = []uint32{opts.UID}
 	}
-	s := &Store{opts: opts}
+	s := &Store{opts: opts, applyEdits: func(text []byte, edits []ini.Edit) ([]byte, bool) {
+		return ini.Parse(text).Apply(edits)
+	}}
 	var rnd [runIDBytes]byte
 	if _, err := rand.Read(rnd[:]); err != nil {
 		return nil, fmt.Errorf("config: run id: %w", err)

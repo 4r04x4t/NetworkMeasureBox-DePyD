@@ -1,0 +1,122 @@
+package config
+
+import (
+	"net/netip"
+	"slices"
+	"strconv"
+	"strings"
+
+	"nmb/internal/config/schema"
+)
+
+// The cross-key rules of spec/config/rules.json (F-04a 3.9.3, 3.10.1): a save is refused when
+// the merged values after the change set break a rule of effect "refuse" that names a changed
+// key. Every broken rule is reported and one refuses all. A rule whose check this package cannot
+// decide (pf_no_overlap and pf_not_box_port need the port-forward parser and N-11's ports) is
+// unknown and does not refuse here; a "warn" rule never refuses (it is a load status).
+
+const effectRefuse = "refuse"
+
+// verdict of a rule or a condition.
+type verdict int
+
+const (
+	vFalse verdict = iota
+	vTrue
+	vUnknown
+)
+
+func of(b bool) verdict {
+	if b {
+		return vTrue
+	}
+	return vFalse
+}
+
+// ruleIssues returns one issue per refusing rule that names a changed key and that the values
+// break.
+func ruleIssues(tab *schema.Table, v Values, changed []string) []Issue {
+	var out []Issue
+	for _, r := range tab.Rules() {
+		if r.Effect != effectRefuse {
+			continue
+		}
+		at := slices.IndexFunc(r.Keys, func(k string) bool { return slices.Contains(changed, k) })
+		if at < 0 || broken(r, v) != vTrue {
+			continue
+		}
+		out = append(out, Issue{Key: r.Keys[at], Code: r.Code, Severity: severity(tab, r.Code)})
+	}
+	return out
+}
+
+// broken: every when holds and a require does not.
+func broken(r schema.Rule, v Values) verdict {
+	for _, c := range r.When {
+		if got := cond(c, v); got != vTrue {
+			return got
+		}
+	}
+	result := vFalse
+	for _, c := range r.Require {
+		switch cond(c, v) {
+		case vFalse:
+			return vTrue
+		case vUnknown:
+			result = vUnknown
+		}
+	}
+	return result
+}
+
+func cond(c schema.Cond, v Values) verdict {
+	if c.Check != "" {
+		check, ok := ruleChecks()[c.Check]
+		if !ok {
+			return vUnknown
+		}
+		args := make([]string, len(c.Keys))
+		for i, k := range c.Keys {
+			args[i] = v[k]
+		}
+		return check(args)
+	}
+	a := v[c.Key]
+	switch c.Op {
+	case "eq":
+		return of(strings.EqualFold(a, c.Value))
+	case "ne":
+		return of(!strings.EqualFold(a, c.Value))
+	case "set":
+		return of(a != "" && a != "[]")
+	case "ne_key":
+		return of(a != v[c.Other])
+	case "le":
+		return lessEqual(a, v[c.Other])
+	}
+	return vUnknown
+}
+
+func lessEqual(a, b string) verdict {
+	if x, err := netip.ParseAddr(a); err == nil {
+		if y, err := netip.ParseAddr(b); err == nil {
+			return of(x.Compare(y) <= 0)
+		}
+	}
+	x, errA := strconv.ParseFloat(a, 64)
+	y, errB := strconv.ParseFloat(b, 64)
+	if errA != nil || errB != nil {
+		return vUnknown
+	}
+	return of(x <= y)
+}
+
+func and(a, b verdict) verdict {
+	switch {
+	case a == vFalse || b == vFalse:
+		return vFalse
+	case a == vUnknown || b == vUnknown:
+		return vUnknown
+	}
+	return vTrue
+}
