@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,17 +29,20 @@ const KeepMark = "__KEEP_CURRENT__"
 
 // Save limits (F-04a 3.10.4; C01-R05).
 const (
-	LockWait     = 10 * time.Second
-	lockRetry    = 50 * time.Millisecond
-	reasonSave   = "save"
-	codeSecret   = "secret_empty_use_clear"
-	codeWriter   = "writer_not_allowed"
-	codeUnknown  = "unknown_key"
-	codeSaveFail = "save_failed"
-	codeTooLarge = "file_too_large"
-	codeNoFile   = "file_unreadable"
-	codeInvalid  = "invalid"
-	modeKey      = "user_agent_mode" // of [speedtest] (migrate.KeyUserAgentMode)
+	LockWait           = 10 * time.Second
+	lockRetry          = 50 * time.Millisecond
+	reasonSave         = "save"
+	codeSecret         = "secret_empty_use_clear"
+	codeWriter         = "writer_not_allowed"
+	codeUnknown        = "unknown_key"
+	codeSaveFail       = "save_failed"
+	codeTooLarge       = "file_too_large"
+	codeNoFile         = "file_unreadable"
+	codeInvalid        = "invalid"
+	codeConfirmPending = "confirm_pending"
+	channelRevert      = "revert"
+	reasonRevert       = "revert"
+	modeKey            = "user_agent_mode" // of [speedtest] (migrate.KeyUserAgentMode)
 )
 
 // Change is one key change of a change set.
@@ -54,6 +58,7 @@ type Result struct {
 	Normalised bool     // the file was rewritten in the form Python reads
 	Snapshot   SnapshotID
 	Version    string // the kept previous file ("" when there was none)
+	ChangeID   string // the pending timed change (UpdateTimed only)
 }
 
 // ValidationError refuses a change set: nothing was written. Its text holds codes and key
@@ -167,9 +172,12 @@ func (s *Store) emit(kind, channel string, keys []string) {
 const kindSecurity = "config_security_change"
 
 var eventSeverity = map[string]string{
-	"config_saved":   "info",
-	"config_invalid": "warn",
-	kindSecurity:     "warn",
+	"config_saved":         "info",
+	"config_invalid":       "warn",
+	kindSecurity:           "warn",
+	"config_confirmed":     "info",
+	"config_reverted":      "warn",
+	"config_revert_failed": "error",
 }
 
 // refusal is a save refused after validation.
@@ -177,10 +185,55 @@ func (s *Store) refusal(code, key string) error {
 	return &ValidationError{Issues: []Issue{{Key: key, Code: code, Severity: severity(s.opts.Table, code)}}}
 }
 
+// plan turns the file as read under the lock into the text to write: the keys it changes and
+// whether the file was normalised. An error writes nothing.
+type plan func(cur reading) (text []byte, changed []string, normalised bool, err error)
+
 // save runs the locked part of an update.
 func (s *Store) save(ctx context.Context, channel string, edits []ini.Edit) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.writeLocked(ctx, channel, reasonSave, s.editPlan(channel, edits))
+}
+
+// editPlan applies line edits; the cross-key rules refuse it, except for the channel revert
+// (F-04a 3.9.2: a revert brings back what was there); a key of the pending timed change is
+// refused with confirm_pending for every other channel (C01-R11).
+func (s *Store) editPlan(channel string, edits []ini.Edit) plan {
+	return func(cur reading) ([]byte, []string, bool, error) {
+		changed := changedNames(edits)
+		if err := s.pendingRefusal(channel, changed); err != nil {
+			return nil, nil, false, err
+		}
+		text, normalised := s.applyEdits(cur.text, edits)
+		if channel != channelRevert {
+			if issues := ruleIssues(s.opts.Table, load(s.opts.Table, text, OriginNative).values, changed); len(issues) > 0 {
+				s.emit("config_invalid", channel, nil)
+				return nil, nil, false, &ValidationError{Issues: issues}
+			}
+		}
+		if key := s.readBack(text, edits); key != "" {
+			return nil, nil, false, s.refusal(codeSaveFail, key)
+		}
+		return text, changed, normalised, nil
+	}
+}
+
+// pendingRefusal refuses a change of a key of the pending timed change (C01-R11). The caller
+// holds s.mu.
+func (s *Store) pendingRefusal(channel string, changed []string) error {
+	if channel == channelRevert || s.pend == nil {
+		return nil
+	}
+	if i := slices.IndexFunc(changed, func(n string) bool { return slices.Contains(s.pend.Keys, n) }); i >= 0 {
+		return s.refusal(codeConfirmPending, changed[i])
+	}
+	return nil
+}
+
+// writeLocked takes the file lock, re-reads the file, runs p, keeps the previous file as a
+// version with reason, writes and publishes. The caller holds s.mu.
+func (s *Store) writeLocked(ctx context.Context, channel, reason string, p plan) (Result, error) {
 	lock, err := s.takeLock(ctx)
 	if err != nil {
 		return Result{}, s.refusal(codeSaveFail, "")
@@ -190,21 +243,16 @@ func (s *Store) save(ctx context.Context, channel string, edits []ini.Edit) (Res
 	if cur.state == StateUnreadable {
 		return Result{}, s.refusal(codeNoFile, "")
 	}
-	text, normalised := s.applyEdits(cur.text, edits)
+	text, changed, normalised, err := p(cur)
+	if err != nil {
+		return Result{}, err
+	}
 	if len(text) > MaxFileBytes {
 		return Result{}, s.refusal(codeTooLarge, "")
 	}
-	changed := changedNames(edits)
-	if issues := ruleIssues(s.opts.Table, load(s.opts.Table, text, OriginNative).values, changed); len(issues) > 0 {
-		s.emit("config_invalid", channel, nil)
-		return Result{}, &ValidationError{Issues: issues}
-	}
-	if key := s.readBack(text, edits); key != "" {
-		return Result{}, s.refusal(codeSaveFail, key)
-	}
 	res := Result{Normalised: normalised, Changed: changed}
 	if cur.state == StateOK {
-		if res.Version, err = s.keepVersion(cur.text, reasonSave); err != nil {
+		if res.Version, err = s.keepVersion(cur.text, reason); err != nil {
 			return Result{}, s.refusal(codeSaveFail, "")
 		}
 	}

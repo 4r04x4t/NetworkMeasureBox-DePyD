@@ -58,6 +58,9 @@ type Options struct {
 	MaxVersions  int               // versions kept (0: DefaultMaxVersions)
 	Events       func(Event)       // optional: one call per save (names and codes only)
 	Ops          statefile.Ops     // optional: the system calls (nil: the real ones; a test records them)
+	PendingDir   string            // optional: STATE/config, the folder of pending.json (timed confirm)
+	PendingRule  statefile.DirRule // what that folder must be
+	Startup      bool              // nmbd's start-up step: a pending change of an earlier run is reverted (C01-R07)
 }
 
 // DefaultMaxVersions is the number of versions kept (brief 5.6: at most 200 files).
@@ -91,6 +94,9 @@ type Store struct {
 	// it to prove the read-back check).
 	applyEdits func([]byte, []ini.Edit) ([]byte, bool)
 	snap       atomic.Pointer[Snapshot]
+	pendDir    *statefile.Dir
+	pend       *pendingRecord // the pending timed change (guarded by mu)
+	stopTimer  func() bool
 }
 
 // Open opens the folders, loads the file and publishes the first snapshot. Loading never
@@ -118,6 +124,9 @@ func Open(opts Options) (*Store, error) {
 		return nil, err
 	}
 	s.publish(s.read())
+	if s.pendDir != nil && opts.Startup {
+		s.startPending()
+	}
 	return s, nil
 }
 
@@ -137,6 +146,13 @@ func (s *Store) openFolders() error {
 	if s.versions, err = statefile.OpenRootWith(ops, "STATE/config/backups", s.opts.VersionsDir, verRule); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+	if s.opts.PendingDir != "" {
+		pendRule := s.opts.PendingRule
+		pendRule.Persistent = true
+		if s.pendDir, err = statefile.OpenRootWith(ops, "STATE/config", s.opts.PendingDir, pendRule); err != nil {
+			return fmt.Errorf("config: %w", err)
+		}
+	}
 	if s.confDir, err = openFolder(s.opts.ConfigDir, s.opts.ConfigRule.UID); err != nil {
 		return err
 	}
@@ -145,7 +161,11 @@ func (s *Store) openFolders() error {
 }
 
 func (s *Store) closeFolders() {
-	for _, d := range []*statefile.Dir{s.conf, s.versions} {
+	if s.stopTimer != nil {
+		s.stopTimer()
+		s.stopTimer = nil
+	}
+	for _, d := range []*statefile.Dir{s.conf, s.versions, s.pendDir} {
 		if d != nil {
 			_ = d.Close()
 		}
