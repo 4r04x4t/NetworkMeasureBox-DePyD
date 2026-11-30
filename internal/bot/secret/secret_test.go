@@ -131,7 +131,7 @@ func fileCases() []fileCase {
 		}, me, ReasonNotRegular},
 		{"513 bytes", func(t *testing.T, p string) { put(t, p, good+strings.Repeat("\n", MaxBytes+1-len(good)), 0o600) }, me, ReasonOversized},
 		{"512 bytes", func(t *testing.T, p string) { put(t, p, good+strings.Repeat("\n", MaxBytes-len(good)), 0o600) }, me, ""},
-		{"a second token line", func(t *testing.T, p string) { put(t, p, good+"token = "+bottest.OtherToken()+"\n", 0o600) }, me, ReasonDuplicateKey},
+		{"a second token line", func(t *testing.T, p string) { put(t, p, good+bottest.TokenLine(bottest.OtherToken()), 0o600) }, me, ReasonDuplicateKey},
 		{"missing", func(*testing.T, string) {}, me, ReasonMissing},
 		{"a folder", func(t *testing.T, p string) {
 			if err := os.Mkdir(p, 0o700); err != nil {

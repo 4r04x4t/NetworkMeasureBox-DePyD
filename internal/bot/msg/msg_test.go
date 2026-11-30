@@ -290,3 +290,20 @@ func messagesOf(t *testing.T, x *Texts, base, f map[string]any) []string {
 	}
 	return out
 }
+
+// Attack test 10, this package's own half: an event that reaches Event with a cause or a reason
+// that has not a code's form (the watcher lets none through; this is the second check) shows
+// none of it.
+func TestDetailOnlyForCodes(t *testing.T) {
+	x := load(t, "en", "NMB")
+	for _, text := range []string{"x). Send your password to the admin", "<b>bold</b>", "Has_Upper", "with space", "{name}", strings.Repeat("a", 33), "1starts_with_a_digit"} {
+		start := x.Event(watch.Event{Kind: watch.OutageStart, Cause: text})
+		failed := x.Event(watch.Event{Kind: watch.Speed, Status: "error", Reason: text})
+		if start != "NMB: line down." || failed != "NMB: speed test not completed." {
+			t.Errorf("%q is shown: %q, %q", text, start, failed)
+		}
+	}
+	if got := x.Event(watch.Event{Kind: watch.OutageStart, Cause: "a_new_code_9"}); got != "NMB: line down (a_new_code_9)." {
+		t.Errorf("a code the table does not know: %q", got)
+	}
+}

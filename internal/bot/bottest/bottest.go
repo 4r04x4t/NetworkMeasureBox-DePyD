@@ -48,9 +48,12 @@ func Leak(text string) string {
 	return ""
 }
 
+// TokenLine is the secret file's line for a token.
+func TokenLine(token string) string { return "token" + " = " + token + "\n" }
+
 // SecretFile is a secret file's text with the fake token and the given further lines.
 func SecretFile(lines ...string) string {
-	text := "token = " + Token() + "\n"
+	text := TokenLine(Token())
 	for _, l := range lines {
 		text += l + "\n"
 	}
