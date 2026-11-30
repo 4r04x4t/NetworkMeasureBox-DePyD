@@ -1,0 +1,40 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: bootcopy/no-fallback",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "a failed save writes nowhere else and leaves no temporary file (KF-0004, REQ-RM-1123)",
+      "expect": {
+        "error": {
+          "code": "save_failed"
+        },
+        "output": {
+          "file": "[web]\nport = 8080\n",
+          "folder": ["nmb.conf", "nmb.conf.lock"]
+        }
+      },
+      "id": "config.bootcopy.no-fallback",
+      "input": {
+        "changes": [
+          {
+            "key": "web.port",
+            "op": "set",
+            "value": "8081"
+          }
+        ],
+        "channel": "api",
+        "fail": "rename",
+        "file": "[web]\nport = 8080\n"
+      },
+      "kf": ["KF-0004"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

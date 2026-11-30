@@ -212,8 +212,8 @@ func checkImportOrder(t *testing.T, b *bed, s *Store, res ImportResult, want map
 }
 
 // TestImportRulesRefuseKeys: a refusing rule the merged result breaks refuses the keys of that
-// rule the import changes; the others are applied; a rule the file already breaks refuses
-// nothing (O-F04-168, O-F04-179).
+// rule the import changes; the others are applied; a rule the file already breaks refuses no
+// key the import does not change of it (O-F04-168, O-F04-179; rules/import-multi-key).
 func TestImportRulesRefuseKeys(t *testing.T) {
 	b := newBed(t)
 	b.write("[iperf]\nduration = 17\n")
@@ -225,9 +225,13 @@ func TestImportRulesRefuseKeys(t *testing.T) {
 	}
 	b.write("[smtp]\nenabled = true\n")
 	s2 := b.open()
+	res, err = s2.ImportPartial(t.Context(), []byte("[iperf]\nduration = 21\n"), ChannelUSB)
+	if err != nil || len(res.Refused) != 0 || get(t, s2, "iperf.duration") != "21" {
+		t.Fatalf("pre-broken file, other key: %+v %v", res, err)
+	}
 	res, err = s2.ImportPartial(t.Context(), []byte("[smtp]\nfrom_addr = nmb@example.org\n"), ChannelUSB)
-	if err != nil || len(res.Refused) != 0 || get(t, s2, "smtp.from_addr") != "nmb@example.org" {
-		t.Fatalf("pre-broken file: %+v %v", res, err)
+	if err != nil || refusedCodes(res)["smtp.from_addr"] != "rule:R-SMTP" {
+		t.Fatalf("pre-broken file, a key of the rule that leaves it broken: %+v %v", res, err)
 	}
 }
 

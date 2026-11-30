@@ -91,23 +91,32 @@ func Parse(phc string) (Params, error) {
 	if len(parts) != 5 || parts[0] != "" || parts[1] != ID || !strings.HasPrefix(parts[2], "i=") {
 		return Params{}, ErrFormat
 	}
-	digits := parts[2][2:]
-	if digits == "" || len(digits) > 9 || strings.Trim(digits, "0123456789") != "" || digits[0] == '0' {
+	iter, ok := parseIterations(parts[2][2:])
+	salt, okSalt := canonicalB64(parts[3])
+	key, okKey := canonicalB64(parts[4])
+	if !ok || !okSalt || !okKey {
 		return Params{}, ErrFormat
-	}
-	iter, err := strconv.Atoi(digits)
-	if err != nil {
-		return Params{}, ErrFormat
-	}
-	salt, err1 := b64.Strict().DecodeString(parts[3])
-	key, err2 := b64.Strict().DecodeString(parts[4])
-	if err1 != nil || err2 != nil || b64.EncodeToString(salt) != parts[3] || b64.EncodeToString(key) != parts[4] {
-		return Params{}, ErrFormat // only the canonical encoding (base64 skips \r and \n)
 	}
 	if !inBounds(iter, len(salt), len(key)) {
 		return Params{}, ErrBounds
 	}
 	return Params{Iterations: iter, Salt: salt, Key: key}, nil
+}
+
+// parseIterations reads 1-9 decimal digits without a leading zero.
+func parseIterations(digits string) (int, bool) {
+	if digits == "" || len(digits) > 9 || strings.Trim(digits, "0123456789") != "" || digits[0] == '0' {
+		return 0, false
+	}
+	n, err := strconv.Atoi(digits)
+	return n, err == nil
+}
+
+// canonicalB64 decodes standard base64 without padding, only in its canonical form (the decoder
+// skips \r and \n and Strict refuses only non-zero padding bits).
+func canonicalB64(s string) ([]byte, bool) {
+	b, err := b64.Strict().DecodeString(s)
+	return b, err == nil && b64.EncodeToString(b) == s
 }
 
 // Verify reports whether password matches phc. A malformed or out-of-bounds string is an error

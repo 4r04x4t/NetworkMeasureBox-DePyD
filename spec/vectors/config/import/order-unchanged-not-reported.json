@@ -1,0 +1,30 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: import/order-unchanged-not-reported",
+  "format": 1,
+  "op": "import",
+  "vectors": [
+    {
+      "desc": "an unedited copy plus one edited key reports exactly that key (O-F04-167)",
+      "expect": {
+        "output": {
+          "changed": ["iperf.duration"],
+          "refused": []
+        }
+      },
+      "id": "config.import.order-unchanged-not-reported",
+      "input": {
+        "channel": "bootcopy",
+        "current": "[web]\nport = 8080\n[iperf]\nduration = 17\n",
+        "mode": "partial",
+        "text": "[web]\nport = 8080\n[iperf]\nduration = 21\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

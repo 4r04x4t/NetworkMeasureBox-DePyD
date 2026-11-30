@@ -110,7 +110,7 @@ func (s *Store) partialPlan(text []byte, channel string, out *ImportResult) plan
 		for _, o := range lastOptions(ini.Parse(text)) {
 			s.importLine(o, channel, curVals, edits, out)
 		}
-		for s.refuseByRules(cur, curVals, edits, out) {
+		for s.refuseByRules(cur, edits, out) {
 		}
 		if len(edits) == 0 {
 			return nil, nil, false, errNoChange
@@ -193,7 +193,7 @@ func (s *Store) mayImport(k schema.Key, channel string, cur Values) bool {
 // refuseByRules is one round of O-F04-168: a refusing rule that the merged result breaks, and
 // the current file alone does not, refuses every key of it that the import changes. It reports
 // whether it refused anything.
-func (s *Store) refuseByRules(cur reading, curVals Values, edits map[string]ini.Edit, out *ImportResult) bool {
+func (s *Store) refuseByRules(cur reading, edits map[string]ini.Edit, out *ImportResult) bool {
 	if len(edits) == 0 {
 		return false
 	}
@@ -201,7 +201,7 @@ func (s *Store) refuseByRules(cur reading, curVals Values, edits map[string]ini.
 	merged := load(s.opts.Table, text, OriginNative).values
 	any := false
 	for _, r := range s.opts.Table.Rules() {
-		if r.Effect != effectRefuse || broken(r, merged) != vTrue || broken(r, curVals) == vTrue {
+		if r.Effect != effectRefuse || broken(r, merged) != vTrue {
 			continue
 		}
 		for _, k := range r.Keys {

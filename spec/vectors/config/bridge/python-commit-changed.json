@@ -1,0 +1,61 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: bridge/python-commit-changed",
+  "format": 1,
+  "op": "bridge",
+  "vectors": [
+    {
+      "desc": ".source-commit changed",
+      "expect": {
+        "output": {
+          "code": "bridge_state_invalid",
+          "conflict": "python_commit",
+          "writes": false
+        }
+      },
+      "id": "config.bridge.python-commit-changed",
+      "input": {
+        "own_version": "v1",
+        "source_commit": "def",
+        "state": {
+          "bridge_version": "3",
+          "components": {
+            "collector": "native",
+            "web": "python"
+          },
+          "native_version": "v1",
+          "nmb_conf_writer": "native",
+          "python_commit": "abc",
+          "state_id": "s2"
+        },
+        "table": {
+          "python_units": ["nmb-web.service"],
+          "states": {
+            "s2": {
+              "components": {
+                "collector": "native",
+                "web": "python"
+              },
+              "units": ["nmb-web.service"],
+              "version": "3"
+            }
+          }
+        },
+        "units": {
+          "nmb-web.service": {
+            "active": false,
+            "masked": true,
+            "present": true
+          }
+        },
+        "units_known": true
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

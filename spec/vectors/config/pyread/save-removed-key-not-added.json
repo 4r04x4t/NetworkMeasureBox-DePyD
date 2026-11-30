@@ -1,0 +1,32 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: pyread/save-removed-key-not-added",
+  "format": 1,
+  "op": "pyread",
+  "vectors": [
+    {
+      "desc": "Python's strict parser reads the file of config.save.removed-key-not-added",
+      "expect": {
+        "output": {
+          "map": {
+            "system": {
+              "language": "en"
+            }
+          }
+        }
+      },
+      "id": "config.pyread.save-removed-key-not-added.0",
+      "input": {
+        "file": "[system]\nlanguage = en\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "python": "same",
+        "ref": "configparser strict, Python 3.12",
+        "source": "recorded"
+      }
+    }
+  ]
+}

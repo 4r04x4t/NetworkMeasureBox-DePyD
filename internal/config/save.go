@@ -40,6 +40,7 @@ const (
 	codeNoFile         = "file_unreadable"
 	codeInvalid        = "invalid"
 	codeConfirmPending = "confirm_pending"
+	codeKeepMark       = "keep_mark"
 	channelRevert      = "revert"
 	reasonRevert       = "revert"
 	modeKey            = "user_agent_mode" // of [speedtest] (migrate.KeyUserAgentMode)
@@ -60,6 +61,7 @@ type Result struct {
 	Version    string // the kept previous file ("" when there was none)
 	ChangeID   string // the pending timed change (UpdateTimed only)
 	Apply      []ApplyOutcome
+	Warnings   []Issue // rules of effect warn the saved values break (saved with a status entry)
 }
 
 // ValidationError refuses a change set: nothing was written. Its text holds codes and key
@@ -161,10 +163,11 @@ func (w *Writer) validate(changes []Change) ([]ini.Edit, []Issue) {
 			bad(c.Key, code)
 			continue
 		}
-		edits = append(edits, e)
-		if k.Name == migrate.KeyUserAgent { // a native set or clear removes the mode line (3.9)
-			edits = append(edits, ini.Edit{Section: k.Section, Key: modeKey, Remove: true})
+		if k.Name == migrate.KeyUserAgent {
+			edits = append(edits, w.s.agentLines(k, c, e)...) // 3.9: native form, or the bridge form
+			continue
 		}
+		edits = append(edits, e)
 	}
 	return edits, issues
 }
@@ -323,6 +326,7 @@ func (s *Store) writeOver(ctx context.Context, channel, reason string, p plan, o
 	s.noteWritten()
 	s.requestSync(text)
 	res.Snapshot = s.publish(reading{text: text, state: StateOK}).ID()
+	res.Warnings = warnIssues(s.opts.Table, load(s.opts.Table, text, OriginNative).values, changed)
 	s.emit("config_saved", channel, res.Changed)
 	s.emitSecurity(channel, res.Changed)
 	s.notify(res.Snapshot, res.Changed, channel)
@@ -355,8 +359,11 @@ func (s *Store) readBack(text []byte, edits []ini.Edit) string {
 	l := load(s.opts.Table, text, OriginNative)
 	for _, e := range edits {
 		name := e.Section + "." + e.Key
-		_, inFile := l.doc.Get(e.Section, e.Key)
+		o, inFile := l.doc.Get(e.Section, e.Key)
 		got, ok := l.values[name]
+		if k, known := s.opts.Table.Lookup(name); !known || k.Status != schema.StatusActive || name == migrate.KeyUserAgent {
+			got, ok = o.Value, inFile // a line the value table does not hold (the bridge's mode line)
+		}
 		switch {
 		case e.Remove && inFile:
 			return name
@@ -400,4 +407,19 @@ func (s *Store) takeLock(ctx context.Context) (*lockFile, error) {
 			return lock, nil
 		}
 	}
+}
+
+// agentLines are the edits of a native set or clear of user_agent (brief 3.9): without a Python
+// reader of the lines the mode line goes; with one the bridge form is written (custom and the
+// value, or nmb_identity and the own identity text for Python).
+func (s *Store) agentLines(k schema.Key, c Change, e ini.Edit) []ini.Edit {
+	if !s.Mode().PythonReader {
+		return []ini.Edit{e, {Section: k.Section, Key: modeKey, Remove: true}}
+	}
+	custom := ""
+	if c.Op == OpSet {
+		custom = e.Value
+	}
+	lines := migrate.LinesForSet(custom, false, true, "NetworkMeasureBox/"+s.opts.Version+" (python)")
+	return []ini.Edit{{Section: k.Section, Key: modeKey, Value: lines.Mode}, {Section: k.Section, Key: k.Key, Value: lines.Value}}
 }

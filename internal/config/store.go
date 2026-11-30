@@ -315,6 +315,7 @@ func (s *Store) publish(r reading) *Snapshot {
 	case StateOK:
 		l := load(s.opts.Table, r.text, s.opts.Origin)
 		l.loadRules(s.opts.Table)
+		snap.contractUnconfirmed = l.contractUnconfirmed
 		snap.values, snap.issues, snap.userAgentIgnored = l.values, l.issues, l.userAgentIgnored
 		snap.fileKeys = fileKeys(r.text)
 		s.derivedAdminHash(l.doc, snap.values)

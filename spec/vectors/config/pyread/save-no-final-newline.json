@@ -1,0 +1,35 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: pyread/save-no-final-newline",
+  "format": 1,
+  "op": "pyread",
+  "vectors": [
+    {
+      "desc": "Python's strict parser reads the file of config.save.no-final-newline",
+      "expect": {
+        "output": {
+          "map": {
+            "iperf": {
+              "duration": "17"
+            },
+            "web": {
+              "port": "8081"
+            }
+          }
+        }
+      },
+      "id": "config.pyread.save-no-final-newline.0",
+      "input": {
+        "file": "[web]\nport = 8081\n[iperf]\nduration = 17\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "python": "same",
+        "ref": "configparser strict, Python 3.12",
+        "source": "recorded"
+      }
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: import/usb-mark-any-key",
+  "format": 1,
+  "op": "import",
+  "vectors": [
+    {
+      "desc": "the mark keeps any key",
+      "expect": {
+        "output": {
+          "changed": [],
+          "values": {
+            "iperf.duration": "17"
+          }
+        }
+      },
+      "id": "config.import.usb-mark-any-key",
+      "input": {
+        "channel": "usb",
+        "current": "[iperf]\nduration = 17\n",
+        "mode": "partial",
+        "text": "[iperf]\nduration = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

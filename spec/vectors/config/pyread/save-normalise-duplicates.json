@@ -1,0 +1,33 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: pyread/save-normalise-duplicates",
+  "format": 1,
+  "op": "pyread",
+  "vectors": [
+    {
+      "desc": "Python's strict parser reads the file of config.save.normalise-duplicates",
+      "expect": {
+        "output": {
+          "map": {
+            "web": {
+              "host": "0.0.0.0",
+              "port": "8081"
+            }
+          }
+        }
+      },
+      "id": "config.pyread.save-normalise-duplicates.0",
+      "input": {
+        "file": "[web]\nport = 8081\nhost = 0.0.0.0\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "python": "same",
+        "ref": "configparser strict, Python 3.12",
+        "source": "recorded"
+      }
+    }
+  ]
+}

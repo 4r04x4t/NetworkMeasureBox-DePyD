@@ -172,7 +172,9 @@ func (s *Store) expire(changeID, why string) {
 	rec := *s.pend
 	edits, err := s.versionEdits(rec.Version, rec.Keys)
 	if err == nil {
-		_, err = s.writeLocked(context.Background(), channelRevert, reasonRevert, s.editPlan(channelRevert, edits))
+		// the kept lines go back as file text: a value a stricter type now refuses is a status
+		// warning at the next load, never a failed revert (O-F04-181)
+		_, err = s.writeLocked(context.Background(), channelRevert, reasonRevert, linePlan(edits))
 	}
 	if err != nil {
 		s.emit("config_revert_failed", why, rec.Keys)

@@ -1,0 +1,26 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: migrate/compat-ignored-kept",
+  "format": 1,
+  "op": "migrate",
+  "vectors": [
+    {
+      "desc": "compat-ignored keys are read, reported, never written",
+      "expect": {
+        "output": {
+          "file": "[system]\ndata_dir = /srv/nmb\n[logging]\nfile_path = /srv/nmb.log\n"
+        }
+      },
+      "id": "config.migrate.compat-ignored-kept",
+      "input": {
+        "file": "[system]\ndata_dir = /srv/nmb\n[logging]\nfile_path = /srv/nmb.log\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

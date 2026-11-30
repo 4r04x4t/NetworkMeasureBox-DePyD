@@ -1,0 +1,33 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: import/usb-only-given-keys",
+  "format": 1,
+  "op": "import",
+  "vectors": [
+    {
+      "desc": "keys missing from the stick stay",
+      "expect": {
+        "output": {
+          "changed": ["iperf.duration"],
+          "values": {
+            "iperf.duration": "20",
+            "web.port": "8080"
+          }
+        }
+      },
+      "id": "config.import.usb-only-given-keys",
+      "input": {
+        "channel": "usb",
+        "current": "[iperf]\nduration = 17\n[web]\nport = 8080\n",
+        "mode": "partial",
+        "text": "[iperf]\nduration = 20\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

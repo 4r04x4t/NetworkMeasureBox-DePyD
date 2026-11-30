@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"nmb/internal/config/migrate"
 	"nmb/internal/config/schema"
 )
 
@@ -36,13 +37,30 @@ func of(b bool) verdict {
 // ruleIssues returns one issue per refusing rule that names a changed key and that the values
 // break.
 func ruleIssues(tab *schema.Table, v Values, changed []string) []Issue {
+	return effectIssues(tab, v, changed, effectRefuse)
+}
+
+// warnIssues are the same for the rules of effect warn: the save stands, the result and the
+// status say it (F-04a 3.9.3).
+func warnIssues(tab *schema.Table, v Values, changed []string) []Issue {
+	return effectIssues(tab, v, changed, effectWarn)
+}
+
+const effectWarn = "warn"
+
+func effectIssues(tab *schema.Table, v Values, changed []string, effect string) []Issue {
 	var out []Issue
 	for _, r := range tab.Rules() {
-		if r.Effect != effectRefuse {
+		if r.Effect != effect {
 			continue
 		}
 		at := slices.IndexFunc(r.Keys, func(k string) bool { return slices.Contains(changed, k) })
 		if at < 0 || broken(r, v) != vTrue {
+			continue
+		}
+		if effect == effectWarn { // the key to fix: the one the failing requirement names
+			out = append(out, Issue{Key: warnKey(r, v, r.Keys[at]), Code: r.Code, Severity: effectWarn,
+				Details: map[string]any{"id": r.ID}})
 			continue
 		}
 		out = append(out, Issue{Key: r.Keys[at], Code: r.Code, Severity: severity(tab, r.Code)})
@@ -129,6 +147,11 @@ const ruleCap = "R-CAP"
 // decision "cap" without its number becomes "" (O-F04-161). Only the published snapshot gets
 // this; a save validates the merged values without it.
 func (l *loaded) loadRules(tab *schema.Table) {
+	if ex := migrate.DefaultExampleTable(); ex.ExampleUnconfirmed(rawValues(l.doc)) {
+		n := ex.Notice()
+		l.issues = append(l.issues, Issue{Key: n.Key, Code: n.Code, Severity: severity(tab, n.Code)})
+		l.contractUnconfirmed = true
+	}
 	for _, r := range tab.Rules() {
 		if broken(r, l.values) != vTrue {
 			continue
@@ -143,4 +166,24 @@ func (l *loaded) loadRules(tab *schema.Table) {
 			}
 		}
 	}
+}
+
+// warnKey is the key a warning names (rules/*/save vectors): with exactly one failing
+// requirement, its key (the one setting to fix); with several, the changed key of the rule.
+func warnKey(r schema.Rule, v Values, changed string) string {
+	var failing []string
+	for _, c := range r.Require {
+		if cond(c, v) != vFalse {
+			continue
+		}
+		if c.Key != "" {
+			failing = append(failing, c.Key)
+		} else {
+			failing = append(failing, c.Keys[0])
+		}
+	}
+	if len(failing) == 1 {
+		return failing[0]
+	}
+	return changed
 }

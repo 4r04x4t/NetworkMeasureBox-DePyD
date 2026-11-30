@@ -2,6 +2,7 @@ package config
 
 import (
 	"slices"
+	"strings"
 
 	"nmb/internal/config/ini"
 	"nmb/internal/config/migrate"
@@ -45,6 +46,8 @@ type loaded struct {
 	issues           []Issue
 	doc              *ini.Doc
 	userAgentIgnored string // the status field user_agent_mode_ignored
+	// contractUnconfirmed: the [isp] example placeholders are unchanged and unanswered (3.11)
+	contractUnconfirmed bool
 }
 
 // severity is the code's severity from the table; an unknown code counts as an error.
@@ -114,6 +117,10 @@ func (l *loaded) known(tab *schema.Table) (migrate.Values, map[string]int) {
 
 // typed checks one value; an invalid one keeps the default.
 func (l *loaded) typed(tab *schema.Table, k schema.Key, text string, line int) {
+	if strings.TrimSpace(text) == KeepMark {
+		l.add(tab, k.Name, codeKeepMark, line, nil) // the mark is never a value (F-04a 3.6)
+		return
+	}
 	r := value.Check(k, text)
 	for _, p := range r.Problems {
 		l.add(tab, k.Name, p.Code, line, p.Details)

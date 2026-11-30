@@ -54,7 +54,33 @@ Delivered in the C-01a round (commit after 11fd4b8):
   TestEveryKeyHasManualEntry, TestBootPartitionFromLayout,
   TestAddressChecksUseClassifier).
 
-Open: nothing except declared tier skips.
+- Fix round (verifiers): the store vectors of brief 6.1 below
+  `spec/vectors/config/` (load/, types/, mark/, save/, import/, revert/,
+  migrate/, bridge/, identity/, pyread/, bootcopy/no-fallback,
+  bootcopy/edited-then-api-change) and the runners in
+  `internal/config/storevectors*_test.go`, which run every save, import,
+  revert, migrate, bridge, identity, open, type, watch, takeover and pyread
+  vector (the C-01c rules/ and keys/ ones included) against the real store;
+  `TestEveryVectorOpHasRunner` fails on an op without a runner. Load
+  evaluates the cross-key rules (KF-0294; the load gap list is gone).
+
+Not complete. Open items of brief 6.1 (vectors not yet written):
+
+- `load/control-in-names`; a `load/reader-codes` case for a line that is not
+  UTF-8 (a JSON vector cannot carry such bytes: it needs a byte form of the
+  vector format, F-07);
+- `bootcopy/ini-ignored`, `bootcopy/after-restore`;
+- `migrate/owner-handover`, `migrate/aliases-written`,
+  `migrate/read-before-writer`, `migrate/bridge-saves-repeated`,
+  `migrate/removed-keys-python-writes`, `migrate/admin-hash-derived` (the
+  behaviour of the last is tested by TestDerivedAdminHash);
+- `save/version-name-collision`, `save/group-not-member`;
+- `pyread/` goldens of the bootcopy/ and migrate/ outputs, and the goldens
+  were made with the PC's Python 3.12.3, not F-05's Debian 13 Python 3.13.5;
+- `arch/`: the load/ and save/ sets byte-identical on amd64, arm64, armv7
+  (needs the qemu-user runs of the gate).
+
+Declared tier skip:
 
 - TestOutsideReplacementOwnerRoot (the owner case of O-F04-251) needs root to
   give the file another owner: `tier.Need(tier.Netns, feature box, users)`;

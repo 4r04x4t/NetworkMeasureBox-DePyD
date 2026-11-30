@@ -1,0 +1,38 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: pyread/migrate-removed-keys",
+  "format": 1,
+  "op": "pyread",
+  "vectors": [
+    {
+      "desc": "Python's strict parser reads the file of config.migrate.removed-keys",
+      "expect": {
+        "output": {
+          "map": {
+            "iperf": {
+              "duration": "20"
+            },
+            "system": {
+              "sqm_algorithm": "cake"
+            },
+            "traffic_gate": {
+              "cooldown_sec": "5"
+            }
+          }
+        }
+      },
+      "id": "config.pyread.migrate-removed-keys.0",
+      "input": {
+        "file": "[system]\nsqm_algorithm = cake\n[traffic_gate]\ncooldown_sec = 5\n[iperf]\nduration = 20\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "python": "same",
+        "ref": "configparser strict, Python 3.12",
+        "source": "recorded"
+      }
+    }
+  ]
+}
