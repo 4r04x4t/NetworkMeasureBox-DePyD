@@ -4,6 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"nmb/internal/testbed/netns"
+	"nmb/internal/testbed/tier"
 )
 
 // replaceFile puts text at nmb.conf through a rename (a new inode), as an editor or a root-run
@@ -105,4 +108,28 @@ func TestWatchTicker(t *testing.T) {
 	if get(t, s, "web.port") != "8095" {
 		t.Fatal("not reloaded on the tick")
 	}
+}
+
+// TestOutsideReplacementOwnerRoot: a replacement whose owner is no longer the store's user
+// (here uid 1, set by root in a netns bed) keeps the published values, status unreadable with
+// reason wrong_owner, every save refused (O-F04-251). It needs root, so it runs in the netns
+// tier with the users feature.
+func TestOutsideReplacementOwnerRoot(t *testing.T) {
+	tier.Need(t, tier.Netns, tier.Feature("box"), tier.Feature("users"))
+	netns.Run(t, func(*netns.Bed) {
+		b := newPendBed(t)
+		b.write("[web]\nport = 8080\n")
+		s := b.openWith(false)
+		replaceFile(t, b.bed, "[web]\nport = 9999\n", 0o640)
+		if err := os.Lchown(b.file(), 1, 1); err != nil {
+			t.Fatal(err)
+		}
+		s.Reload()
+		if state, reason := s.Snapshot().State(); state != StateUnreadable || reason != "wrong_owner" || get(t, s, "web.port") != "8080" {
+			t.Fatalf("state %s (%s), port %s", state, reason, get(t, s, "web.port"))
+		}
+		if _, err := update(s, "api", set("web.port", "8081")); codeOf(err) != codeNoFile {
+			t.Fatalf("save over a file of another owner: %v", err)
+		}
+	}, netns.Users(2))
 }

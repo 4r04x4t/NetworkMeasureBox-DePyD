@@ -36,6 +36,7 @@ type Status struct {
 	Versions             int        `json:"versions"`
 	BoxUID               string     `json:"box_uid,omitempty"`
 	ApplyFailed          []string   `json:"apply_failed,omitempty"`
+	BootCopy             string     `json:"boot_copy"`
 }
 
 // Status returns the status of the published snapshot.
@@ -49,6 +50,7 @@ func (s *Store) Status() Status {
 	}
 	_, st.BoxUID = s.BoxID()
 	s.mu.Lock()
+	st.BootCopy = s.bootCopyState()
 	for _, a := range s.lastApply {
 		if a.State == ApplyFailed {
 			st.ApplyFailed = append(st.ApplyFailed, a.Component)

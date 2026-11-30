@@ -142,3 +142,16 @@ func (s *Store) keepUnreadable() string {
 }
 
 const reasonUnreadable = "unreadable"
+
+// bootCopyState is the status boot_copy: none without a boot partition (the wiring hands no
+// sync, F-04a 3.7 point 1, O-F04-012), pending while a request waits, else synced. The caller
+// holds s.mu.
+func (s *Store) bootCopyState() string {
+	switch {
+	case s.opts.BootCopySync == nil:
+		return "none"
+	case s.syncPending:
+		return "pending"
+	}
+	return "synced"
+}

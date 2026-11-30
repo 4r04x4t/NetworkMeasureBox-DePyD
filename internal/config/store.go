@@ -88,6 +88,13 @@ type Options struct {
 	Version string
 }
 
+// KeyInfo is one key as Schema shows it to forms and the manual (F-04a 4.1).
+type KeyInfo struct {
+	Name, Type, Default, Class, Doc string
+	Writers                         []string
+	NotSet                          bool // the default 0 means "not set": no form pre-fills it (REQ-CL-0203)
+}
+
 // DefaultMaxVersions is the number of versions kept (brief 5.6: at most 200 files).
 const DefaultMaxVersions = 200
 

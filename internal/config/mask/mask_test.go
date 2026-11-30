@@ -188,6 +188,20 @@ func TestEditedWithoutRecord(t *testing.T) {
 	}
 }
 
+// TestMaskUsesClassColumn: Mask's decision is the class column of keys.json and nothing else:
+// for every key, plain is kept and personal or secret is masked (REQ-CL-0391, O-F04-155: [web]
+// host is class I and masked).
+func TestMaskUsesClassColumn(t *testing.T) {
+	for _, k := range schema.Load().Keys() {
+		if got := Plain(k.Section, k.Key); got != (k.Class == schema.ClassPlain) {
+			t.Errorf("%s: plain %v, class %s", k.Name, got, k.Class)
+		}
+	}
+	if out := string(Mask([]byte("[web]\nhost = 192.0.2.10\n"))); !strings.Contains(out, "host = "+Mark) {
+		t.Fatalf("[web] host not masked: %q", out)
+	}
+}
+
 // pyLineRef is a second, regular-expression form of _CONFIG_LINE for the fuzz cross-check.
 var pyLineRef = regexp.MustCompile("^([\t\n\v\f\r\x1c-\x1f \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*)" +
 	"([A-Za-z0-9_.-]+)([\t\n\v\f\r\x1c-\x1f \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*=" +

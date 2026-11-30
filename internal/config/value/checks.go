@@ -43,8 +43,8 @@ func rowChecks() map[string]func(string) (string, string) {
 		"zone_chars":            textRule(zoneChars, CodeType),
 		"country_alpha2":        upperLetters,
 		"wifi_country":          wifiCountry,
-		"unicast_host":          addrRule(unicastHost, CodeRange),
-		"private_v4":            addrRule(func(a netip.Addr) bool { return a.Is4() && a.IsPrivate() }, CodeRange),
+		"unicast_host":          addrRule(IsUnicastHost, CodeRange),
+		"private_v4":            addrRule(IsPrivateV4, CodeRange),
 		"not_network_address":   prefixRule(func(p netip.Prefix) bool { return p.Addr() != p.Masked().Addr() }),
 		"not_broadcast_address": prefixRule(notBroadcast),
 		"network_address_24":    textRule(func(s string) bool { return strings.HasSuffix(s, ".0") }, CodeType),
@@ -159,13 +159,6 @@ func addrRule(ok func(netip.Addr) bool, code string) func(string) (string, strin
 		}
 		return s, ""
 	}
-}
-
-// unicastHost: a unicast address a host may have (not unspecified, loopback, multicast,
-// link-local or the limited broadcast).
-func unicastHost(a netip.Addr) bool {
-	bcast := netip.AddrFrom4([4]byte{255, 255, 255, 255})
-	return !(a.IsUnspecified() || a.IsLoopback() || a.IsMulticast() || a.IsLinkLocalUnicast() || a == bcast)
 }
 
 func prefixRule(ok func(netip.Prefix) bool) func(string) (string, string) {

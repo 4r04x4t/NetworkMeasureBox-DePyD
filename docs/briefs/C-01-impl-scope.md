@@ -38,14 +38,28 @@ Delivered in the C-01a round (commit after 11fd4b8):
   `bridgemode` with the hourly check (TestBridgeModes, TestBridgeHourlyCheck,
   TestDerivedAdminHash); the box id at Open (TestBoxUIDAtOpen).
 
-Not delivered (follow-up packages needed; tests named in brief 6.3 and 12):
+- C-01b, round 5 groups: apply restarts, subscribers, base-snapshot conflict,
+  event severities (TestApplyRestart, TestApplyFailureReported,
+  TestSubscriberNoticesMerge, TestPasswordChangeNotified,
+  TestBaseOfOtherRunIsConflict, TestEventsSeverities); bridge-config-read and
+  the fewer-keys retry (TestPythonWritesReadThroughRoot,
+  TestWatchFewerKeysRetried); the migration save with the trust fold and
+  config.bridge_handover (TestTrustFoldAtStart, TestMigrationSave,
+  TestBridgeHandover, TestLinePlanReadBack); the debounced boot-copy sync,
+  B17 and B19 (TestBootCopySyncDebounced, TestBootCopyTakeOverEditedLinesOnly,
+  TestUnreadableKeptAside); the other 6.3 rows (TestRuntimeValuesNeverWritten,
+  TestResetReadable, TestWriterRestrictions, TestWriterCollectorRefused,
+  TestEnumsCheckedOnRead, TestMaskUsesClassColumn, TestSchemaNotSetMarks,
+  TestNoExampleCopied, TestBadValuesLoggedEverywhere, TestChangelogItems,
+  TestEveryKeyHasManualEntry, TestBootPartitionFromLayout,
+  TestAddressChecksUseClassifier).
 
-- TestApplyFailureReported (apply restarts and Result.Apply),
-  TestBaseOfOtherRunIsConflict (an Update with a base snapshot id),
-  TestPythonWritesReadThroughRoot (bridge-config-read), the trust fold
-  (TestTrustFold), config.bridge_handover, the boot-copy sync request
-  (debounced 30 s), the "only the lines the person edited" rule of B17 for
-  the take-over, keeping an unreadable file aside as version `unreadable`
-  before Reset/ImportWhole (B19), the "fewer keys" retry of the watcher,
-  the owner case of TestOutsideReplacementCaught (needs a guest as root), and
-  the remaining 6.3 rows not named above.
+Open: nothing except declared tier skips.
+
+- TestOutsideReplacementOwnerRoot (the owner case of O-F04-251) needs root to
+  give the file another owner: `tier.Need(tier.Netns, feature box, users)`;
+  it is skipped with an NMB-NOT-RUN line in a unit run.
+- Noted dependency, not a skip: TestAddressChecksUseClassifier proves C-01's
+  checks go through one classifier file (`value/addrclass.go`); C-05's shared
+  classifier does not exist in this tree yet, so that file holds the checks
+  until C-05 lands.
