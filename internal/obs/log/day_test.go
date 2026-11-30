@@ -79,6 +79,12 @@ func TestSimulatedDayFlashBudget(t *testing.T) {
 	}
 	c.Close()
 	done(l)
+	checkDayBudget(t, f, ops, written)
+}
+
+// checkDayBudget checks the PERSIST write count of a simulated day and that nothing went to boot.
+func checkDayBudget(t *testing.T, f folders, ops, written int64) {
+	t.Helper()
 	limit := int64(96 + 6*6 + 2 + 8) // timer, clean stops, crashes, generation changes
 	if ops > limit {
 		t.Errorf("%d writes to PERSIST in a simulated day, more than %d", ops, limit)
