@@ -154,10 +154,22 @@ type speedLast struct {
 	CPULimited *bool  `json:"cpu_limited,omitempty"`
 }
 
+// webJob is the test the page started last (package RT-WEB-2, brief D6): queued, running or done.
+type webJob struct {
+	ID    int64  `json:"id"`
+	State string `json:"state"`
+}
+
 type speedView struct {
 	State  string     `json:"state,omitempty"`
 	Last   *speedLast `json:"last,omitempty"`
 	NextTS *int64     `json:"next_ts,omitempty"`
+	// the running job and how many wait (the runner's), what the page may do (off, test, all)
+	// and the page's own job
+	JobID   *int64  `json:"job_id,omitempty"`
+	Waiting *int64  `json:"waiting,omitempty"`
+	Actions string  `json:"actions,omitempty"`
+	WebJob  *webJob `json:"web_job,omitempty"`
 }
 
 type sysView struct {
@@ -335,7 +347,11 @@ func parseToday(s string) *int64 {
 }
 
 func speedOf(d details) speedView {
-	v := speedView{State: code(d.str("speed_state")), NextTS: d.num("speed_next_run_ts")}
+	v := speedView{State: code(d.str("speed_state")), NextTS: d.num("speed_next_run_ts"), JobID: d.num("speed_job_id"),
+		Waiting: d.num("speed_waiting"), Actions: code(d.str("web_actions"))}
+	if id, state := d.num("web_job_id"), code(d.str("web_job_state")); id != nil && state != "" {
+		v.WebJob = &webJob{ID: *id, State: state}
+	}
 	if status := code(d.str("speed_last_status")); status != "" {
 		v.Last = &speedLast{TS: d.num("speed_last_ts"), Status: status, Reason: code(d.str("speed_last_reason")),
 			DownBps: d.num("speed_last_down_bps"), UpBps: d.num("speed_last_up_bps"), CPULimited: d.truth("speed_last_cpu_limited")}

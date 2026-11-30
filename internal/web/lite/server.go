@@ -5,9 +5,11 @@
 // pages need: GET and HEAD, the shell for every page address, hashed assets with ETag and 304,
 // three JSON answers under /api/ and one Server-Sent Events stream that sends changes only.
 // Every address but the login page, the login and the hashed files needs a session of the
-// login (package S-01r, routes.go); the only POSTs are login and logout.
+// login (package S-01r, routes.go). The POSTs are login, logout and the four actions of package
+// RT-WEB-2 (actions.go): start and stop a speed test, save and reset the speed settings.
 //
-// It changes nothing: no request reaches a setting, a file name or a command. It never blocks
+// Of itself it changes nothing: no request reaches a file name or a command, and what an action
+// does is the daemon's (Config.Actions; nil: no action). It never blocks
 // the daemon: every connection has its own goroutine, bounded in number, reading and writing
 // under timers, and a panic in one of them ends that connection and is counted.
 package lite
@@ -116,6 +118,9 @@ type Config struct {
 	// Auth is the login every request but the open ones is checked against (package S-01r);
 	// it is required: a server without one is not made.
 	Auth Auth
+	// Actions is what the pages may do (package RT-WEB-2, actions.go); nil: nothing, the action
+	// routes answer 404.
+	Actions Actions
 	// Notice counts an event of the kinds above; nil: not counted.
 	Notice               func(kind string)
 	MaxConns, MaxStreams int
@@ -267,7 +272,7 @@ func (s *Server) handle(c net.Conn) {
 	w := bufio.NewWriterSize(c, writeBuffer)
 	for range maxRequests {
 		stop := s.cfg.Clock.AfterFunc(idleTimeout, func() { _ = c.Close() })
-		req, err := readRequest(br)
+		req, err := readRequest(br, s.bodyLimit)
 		stop()
 		if err != nil {
 			s.refuse(c, w, err)

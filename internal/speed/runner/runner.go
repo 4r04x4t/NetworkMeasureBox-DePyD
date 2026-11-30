@@ -163,7 +163,16 @@ func (r *Runner) Close() {
 
 // Submit is a person's run (speed.run, brief M-04a R4): accepted once the lock or a queue place
 // is taken, then run on its own goroutine. It returns the job's id and whether it waits.
-func (r *Runner) Submit() (int64, bool, error) {
+func (r *Runner) Submit() (int64, bool, error) { return r.SubmitFrom(budget.OriginPerson) }
+
+// SubmitFrom is Submit for a run of the given origin (package RT-WEB-2, brief D5): OriginWeb is
+// queued and waited for like a person's job and is not held by the line state or the quiet
+// window, its rows say trigger web, and it is admitted against the data caps. The lock or a queue
+// place is taken before it returns (KF-0387). A scheduled origin is not taken here.
+func (r *Runner) SubmitFrom(origin budget.Origin) (int64, bool, error) {
+	if origin == budget.OriginScheduled {
+		return 0, false, ErrClosed
+	}
 	if len(serversOf(r.o.Settings().Iperf)) == 0 {
 		return 0, false, ErrNotConfigured
 	}
@@ -172,7 +181,7 @@ func (r *Runner) Submit() (int64, bool, error) {
 	if r.closed {
 		return 0, false, ErrClosed
 	}
-	j := r.newJobLocked(budget.OriginPerson)
+	j := r.newJobLocked(origin)
 	w, err := r.lock.enqueue(j.id)
 	if err != nil {
 		r.dropJobLocked(j)

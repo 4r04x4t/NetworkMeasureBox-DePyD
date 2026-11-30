@@ -41,6 +41,9 @@ type WebDeps struct {
 	Listen func() (lite.Listener, error)
 	// Login is the web UI's login (internal/web/login); nil: none.
 	Login WebLogin
+	// Settings is where the page's own speed settings live (package RT-WEB-2, webactions.go);
+	// the zero value: none can be saved.
+	Settings WebSettings
 }
 
 // WebLogin is the login of S-01's router-minimum (package S-01r; roadmap 4.4A point 1, 6B.1):
@@ -81,6 +84,10 @@ type webPart struct {
 	off       string // stateWebOff or stateWebNoLogin: not opened by decision ("" otherwise)
 	allowed   bool   // decideWeb allowed the port
 	login     WebLogin
+	// act is the pages' actions (webactions.go; nil: none) and seen what the last settings read
+	// said of root's switch and of the override
+	act  *webActions
+	seen webSeen
 	// counted by the server's goroutines
 	refused, busy, panics, bad, acceptFailed atomic.Int64
 	broken                                   atomic.Bool
@@ -95,6 +102,9 @@ func (dm *daemon) decideWeb(d WebDeps) bool {
 	dm.web.allowed = dm.webAllowed(d.Login)
 	if dm.web.allowed {
 		dm.web.login = d.Login
+		if dm.speed.conf.Web.ActionsBad {
+			dm.log.emit(record{level: levelWarn, event: "web_actions_invalid", msg: "[web] actions is not off, test or all: the page's actions are off"})
+		}
 	}
 	return dm.web.allowed
 }
@@ -126,7 +136,12 @@ func (dm *daemon) startWeb(d WebDeps) {
 		gate := &resultsGate{clk: dm.clock, read: func(before int64, limit int) (lite.ResultPage, error) { return webResults(store, before, limit) }}
 		src.Results = gate.Page
 	}
-	srv, err := lite.New(lite.Config{Clock: dm.clock, UI: u, Source: src, Auth: d.Login, Notice: dm.web.count})
+	cfg := lite.Config{Clock: dm.clock, UI: u, Source: src, Auth: d.Login, Notice: dm.web.count}
+	if read := dm.speed.read; read != nil {
+		dm.web.act = newWebActions(dm.clock, read, d.Settings, dm.jobRunner())
+		cfg.Actions = dm.web.act
+	}
+	srv, err := lite.New(cfg)
 	if err != nil {
 		dm.web.reason = stateWebInternal
 		dm.publish("")
@@ -201,12 +216,41 @@ func (dm *daemon) webListen() {
 	dm.log.emit(record{level: levelInfo, event: "web_listen_ok", msg: "web port listening"})
 }
 
-// webTick tries the port again when a try is due.
+// webTick tries the port again when a try is due, and takes the actions' share of the tick.
 func (dm *daemon) webTick() {
 	w := &dm.web
 	if w.srv != nil && !w.listening && !dm.clock.Mono().Before(w.next) {
 		dm.webListen()
 	}
+	dm.webAudit()
+}
+
+// webAudit writes the actions' queued audit lines (the logger is the loop's) and marks the
+// record for the next tick while a test of the page is not done or something changed, so the
+// page sees its test's progress at every tick instead of every third (brief D6).
+func (dm *daemon) webAudit() {
+	a := dm.web.act
+	if a == nil {
+		return
+	}
+	lines, dropped, dirty := a.tick()
+	for _, l := range lines {
+		dm.log.emit(l)
+	}
+	if dropped > 0 {
+		dm.log.emit(record{level: levelWarn, event: "web_audit_dropped", msg: "web audit lines dropped", values: []kv{{"lines", dropped}}})
+	}
+	if dirty {
+		dm.status.dirty = true
+	}
+}
+
+// jobRunner is the runner for the actions; nil (the interface's) without one.
+func (dm *daemon) jobRunner() jobRunner {
+	if dm.speed.run == nil {
+		return nil
+	}
+	return dm.speed.run
 }
 
 // stopWeb closes the server, waited for webCloseBound at most.
@@ -215,6 +259,7 @@ func (dm *daemon) stopWeb(until clock.Mono) {
 		if !dm.bounded(srv.Close, dm.left(until, webCloseBound)) {
 			dm.cutShort("web")
 		}
+		dm.webAudit() // the lines of the last actions
 	}
 }
 
@@ -256,7 +301,22 @@ func (dm *daemon) webMembers() []status.Member {
 			m = append(m, status.Member{Name: c.name, Value: min(c.n, maxFigure)})
 		}
 	}
-	return append(m, w.loginMembers()...)
+	return append(append(m, w.loginMembers()...), w.actionMembers()...)
+}
+
+// actionMembers are what the page may do (web_actions: off, test, all), what became of its own
+// settings (web_settings: speedconf's Override* states), both as the last settings read said,
+// and the actions' counts.
+func (w *webPart) actionMembers() []status.Member {
+	if w.act == nil {
+		return nil
+	}
+	actions, settings := w.seen.get()
+	m := []status.Member{{Name: "web_actions", Value: actions}}
+	if settings != "" {
+		m = append(m, status.Member{Name: "web_settings", Value: settings})
+	}
+	return append(m, w.act.members()...)
 }
 
 // loginMembers are the login's figures that are not 0; never a password, a token or a peer.

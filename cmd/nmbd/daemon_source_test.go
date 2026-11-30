@@ -155,6 +155,10 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		// RT-WEB-1: the web server's wiring (the embedded UI and the function that opens TCP 8080),
 		// handed into Deps and used by the body behind the proof.
 		routerSource + " WebDeps": 2, // round 3: the UI loads lazily, no empty WebDeps
+		// RT-WEB-2: where the web page's own speed settings live (the stick's mount-checked opener,
+		// the file's rule, the engine's limits): the result type of routerWebSettings and its literal.
+		// It is handed into WebDeps and its reader into the settings read; nothing is opened here.
+		routerSource + " WebSettings": 2,
 	}
 	if !reflect.DeepEqual(uses, want) {
 		t.Fatalf("names of package routerd in cmd/nmbd: %v, want exactly %v", uses, want)

@@ -16,6 +16,10 @@ type Auth interface {
 	Login(peer netip.Addr, password []byte) LoginAnswer
 	// Logout ends the session of token, if there is one.
 	Logout(token string)
+	// Confirm checks the password again for the live session of token (package RT-WEB-2): the
+	// answers of Login, with no token on LoginOK, and LoginNoSession when token names no live
+	// session. A failure counts like a failed login. The password's bytes may be cleared.
+	Confirm(peer netip.Addr, token string, password []byte) LoginAnswer
 }
 
 // LoginAnswer is the outcome of one login try.
@@ -34,6 +38,7 @@ const (
 	LoginBusy        = "busy"        // another login is being checked, or the spacing of hashes
 	LoginNoLogin     = "no_login"    // the login file is gone or refused
 	LoginUnavailable = "unavailable" // no random token could be made
+	LoginNoSession   = "no_session"  // Confirm: the token names no live session
 )
 
 // CookieName is the session cookie's name; any other cookie is ignored.

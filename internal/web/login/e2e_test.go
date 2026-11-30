@@ -111,8 +111,11 @@ func (e *e2e) do(method, target, body string, headers ...string) *http.Response 
 	for _, h := range headers {
 		raw += h + "\r\n"
 	}
+	if method == "POST" {
+		raw += "Origin: http://127.0.0.1:8080\r\n"
+	}
 	if body != "" {
-		raw += "Content-Type: application/x-www-form-urlencoded\r\nOrigin: http://127.0.0.1:8080\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n"
+		raw += "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\n"
 	}
 	go func() { _, _ = io.WriteString(client, raw+"\r\n"+body) }()
 	r, err := http.ReadResponse(bufio.NewReader(client), nil)
@@ -176,7 +179,11 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("locked: %d %v", r.StatusCode, r.Header)
 	}
 	// logout ends the session
-	if r := e.do("POST", "/api/logout", "x", "Cookie: nmb_s="+tok); r.StatusCode != 204 {
+	// (package RT-WEB-2, R5: the logout takes no body; one is refused and ends nothing)
+	if r := e.do("POST", "/api/logout", "x", "Cookie: nmb_s="+tok); r.StatusCode != 400 {
+		t.Fatalf("logout with a body: %d", r.StatusCode)
+	}
+	if r := e.do("POST", "/api/logout", "", "Cookie: nmb_s="+tok); r.StatusCode != 204 {
 		t.Fatalf("logout: %d", r.StatusCode)
 	}
 	if r := e.do("GET", "/api/status", "", "Cookie: nmb_s="+tok); r.StatusCode != 401 {

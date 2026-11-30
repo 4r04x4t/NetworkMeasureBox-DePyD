@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 
 	"nmb/internal/web/ui"
@@ -62,8 +63,15 @@ var (
 // ErrorKeys are the translation keys the server can answer with (a test holds them against the
 // catalog).
 func ErrorKeys() []string {
-	return []string{errBadReq.Key, errNotFound.Key, errBusy.Key, errUnavailable.Key, errLoginRequired.Key, errLoginFailed.Key,
-		errLoginLocked.Key, errNoLogin.Key}
+	keys := []string{errBadReq.Key, errNotFound.Key, errBusy.Key, errUnavailable.Key, errLoginRequired.Key, errLoginFailed.Key,
+		errLoginLocked.Key, errNoLogin.Key, errReauthFailed.Key}
+	for _, e := range actionErrors() {
+		if !slices.Contains(keys, e.Key) {
+			keys = append(keys, e.Key)
+		}
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 // answer is one response.

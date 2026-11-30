@@ -19,9 +19,11 @@ const (
 	maxHeaderLines = 48
 	maxHeaderBytes = 8192
 	maxQueryParams = 4
-	// maxBody bounds a POST body (the login form: brief S-01r 4.4)
-	maxBody  = 256
-	typeForm = "application/x-www-form-urlencoded"
+	// maxBody bounds the login form (brief S-01r 4.4); every POST route has its own limit
+	// (routes.go), and maxLengthDigits bounds the digits of a Content-Length before it is a number
+	maxBody         = 256
+	maxLengthDigits = 4
+	typeForm        = "application/x-www-form-urlencoded"
 )
 
 var (
@@ -42,18 +44,21 @@ type request struct {
 	close      bool // the client asked for the connection to end, or speaks HTTP/1.0
 	post       bool
 	length     int // Content-Length (POST only)
+	limit      int // the route's largest body (POST only)
 	lengthSeen bool
 	form       bool   // Content-Type is the form type
 	origin     string // the Origin header
 	originSeen bool
 	token      string // the session cookie's value ("" when none, or given twice)
 	cookies    int    // session cookies seen
-	body       []byte // the POST body (at most maxBody)
+	body       []byte // the POST body (at most limit)
 }
 
 // readRequest reads one request. io.EOF before the first byte is returned as it is (the client
-// closed an idle connection).
-func readRequest(br *bufio.Reader) (request, error) {
+// closed an idle connection). limit gives the largest body of a POST to a path: it is asked once
+// the request line is read, so a body over its route's limit is refused by its Content-Length,
+// before a byte of it is read.
+func readRequest(br *bufio.Reader, limit func(path string) int) (request, error) {
 	var r request
 	line, err := readLine(br)
 	if err != nil {
@@ -62,6 +67,9 @@ func readRequest(br *bufio.Reader) (request, error) {
 	total := len(line)
 	if err := r.requestLine(line); err != nil {
 		return r, err
+	}
+	if r.post {
+		r.limit = limit(r.path)
 	}
 	for range maxHeaderLines {
 		if line, err = readLine(br); err != nil {
@@ -220,7 +228,8 @@ func (r *request) loginHeader(name, value string) error {
 	return nil
 }
 
-// contentLength: 0 for GET and HEAD; 0..maxBody digits for POST.
+// contentLength: 0 for GET and HEAD; for POST at most the route's limit, and 0 on a route that
+// takes no body.
 func (r *request) contentLength(value string) error {
 	if !r.post {
 		if value != "0" {
@@ -232,7 +241,7 @@ func (r *request) contentLength(value string) error {
 		return errBadRequest // given twice, or empty
 	}
 	r.lengthSeen = true
-	if len(value) > 3 {
+	if len(value) > maxLengthDigits {
 		return errTooLarge
 	}
 	n := 0
@@ -242,7 +251,10 @@ func (r *request) contentLength(value string) error {
 		}
 		n = 10*n + int(c-'0')
 	}
-	if n > maxBody {
+	switch {
+	case n > 0 && r.limit == 0:
+		return errBadRequest
+	case n > r.limit:
 		return errTooLarge
 	}
 	r.length = n

@@ -2,7 +2,7 @@
   "line": {"state":"up","since_ts":1795871442500},
   "targets": {"minute_ts":1795874520000,"list":[{"n":1,"addr":"192.0.2.1","sent":120,"lost":0,"rtt_avg_us":9456,"rtt_max_us":15872,"jitter_us":734},{"n":2,"addr":"198.51.100.2","sent":120,"lost":3,"rtt_avg_us":11250,"rtt_max_us":40210,"jitter_us":1210},{"n":3,"addr":"203.0.113.3","sent":120,"lost":120},{"n":4}]},
   "outage": {"last":{"start_ts":1795871400000,"duration_ms":42500,"cause":"all_targets_lost"},"today":2},
-  "speed": {"state":"idle","last":{"ts":1795871000000,"status":"ok","down_bps":93450000,"up_bps":9120000,"cpu_limited":true},"next_ts":1795890000000},
+  "speed": {"state":"idle","last":{"ts":1795871000000,"status":"ok","down_bps":93450000,"up_bps":9120000,"cpu_limited":true},"next_ts":1795890000000,"waiting":0,"actions":"all"},
   "sys": {"state":"ok","version":"0.0.0-dev","revision":"87ba3770000000000000000000000000000000ab","clock_synced":true,"store":"usb","restart":"clean"},
   "mem": {"ts":1795874585000,"uptime_s":4100,"rss_kb":4712}
 }
