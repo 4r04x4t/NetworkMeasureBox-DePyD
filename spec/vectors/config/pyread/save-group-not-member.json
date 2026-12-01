@@ -1,0 +1,32 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: pyread/save-group-not-member",
+  "format": 1,
+  "op": "pyread",
+  "vectors": [
+    {
+      "desc": "Python's strict parser reads the file of config.save.group-not-member",
+      "expect": {
+        "output": {
+          "map": {
+            "web": {
+              "port": "8080"
+            }
+          }
+        }
+      },
+      "id": "config.pyread.save-group-not-member.0",
+      "input": {
+        "file": "[web]\nport = 8080\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "python": "same",
+        "ref": "configparser strict, Python 3.13.5, F-05 Debian 13 root build/pyref/root-debian13",
+        "source": "recorded"
+      }
+    }
+  ]
+}

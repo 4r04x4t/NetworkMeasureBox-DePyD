@@ -1,0 +1,34 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: load/unknown-key-kept",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "a native save keeps the unknown key's line",
+      "expect": {
+        "output": {
+          "file": "[web]\nport = 8082\nfuture_key = x\n"
+        }
+      },
+      "id": "config.load.unknown-key-kept",
+      "input": {
+        "changes": [
+          {
+            "key": "web.port",
+            "op": "set",
+            "value": "8082"
+          }
+        ],
+        "channel": "api",
+        "file": "[web]\nport = 8081\nfuture_key = x\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

@@ -131,3 +131,21 @@ the store writes (`config_channel`, `config_version_reason`, `config_revert_reas
 
 `spec/meta/` does not exist yet (F-07 is not merged), so the `$schema` names of these files are proposals, and so
 are the members F-04a section 5 does not list: see `docs/briefs/C-01c-notes.md` section *Open format questions*.
+
+## Changelog items: keys the native version no longer uses (F-04a 3.13, REQ-RM-1241)
+
+P-13 copies this list into the changelog with the code. `TestChangelogItems` (internal/config) fails when a key of
+`keys.json` with status `removed` or `compat-ignored` is missing here.
+
+| Key | Status | What the native version does |
+| :--- | :--- | :--- |
+| `[logging] file_path` | compat-ignored | read and ignored; C-03 takes the log location from the platform part |
+| `[speedtest] user_agent_mode` | removed | one warning and the status field `user_agent_mode_ignored`; the bridge word `nmb_identity` gives neither |
+| `[system] data_dir` | compat-ignored | read and ignored; the native layout comes from the platform part (REQ-RM-1278) |
+| `[system] log_dir` | compat-ignored | read and ignored; no reader in Python either |
+| `[system] run_dir` | compat-ignored | read and ignored; the run folder comes from the platform part |
+| `[system] sqm_algorithm` | removed | an existing line is kept, never written into a file that lacks it |
+| `[traffic_gate] cooldown_sec` | removed | read and ignored (REQ-CL-0432) |
+| `[traffic_gate] sample_window_sec` | removed | read and ignored (REQ-CL-0432) |
+| `[web] admin_password` | compat-ignored | read once to migrate into `admin_password_hash`; written only by the store's migration step |
+| `[web] terminal_enabled` | compat-ignored | read and ignored; the browser terminal's switch-on is P-05's state, not a setting |

@@ -1,0 +1,36 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: load/duplicate-section",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "a repeated section is merged, the later value counts, one issue (KF-0219)",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "duplicate",
+              "key": "web",
+              "line": 3
+            }
+          ],
+          "values": {
+            "web.port": "8082"
+          }
+        }
+      },
+      "id": "config.load.duplicate-section",
+      "input": {
+        "file": "[web]\nport = 8081\n[web]\nport = 8082\n"
+      },
+      "kf": ["KF-0219"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

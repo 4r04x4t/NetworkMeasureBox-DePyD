@@ -1,0 +1,30 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: bootcopy/empty-personal",
+  "format": 1,
+  "op": "takeover",
+  "vectors": [
+    {
+      "desc": "an empty personal value is applied",
+      "expect": {
+        "output": {
+          "changed": ["smtp.user"],
+          "file": "[smtp]\nport = 587\n"
+        }
+      },
+      "id": "config.bootcopy.empty-personal",
+      "input": {
+        "api": [],
+        "copy": "[smtp]\nuser =\n",
+        "file": "[smtp]\nuser = someone\nport = 587\n",
+        "last_written": ""
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

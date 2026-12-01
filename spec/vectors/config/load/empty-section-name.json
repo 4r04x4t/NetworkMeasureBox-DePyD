@@ -1,0 +1,35 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: load/empty-section-name",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "[] is no section: it and its lines are ignored (O-F04-009)",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "ignored_line",
+              "key": "",
+              "line": 1
+            }
+          ],
+          "values": {
+            "web.port": "8081"
+          }
+        }
+      },
+      "id": "config.load.empty-section-name",
+      "input": {
+        "file": "[]\nport = 1\n[web]\nport = 8081\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

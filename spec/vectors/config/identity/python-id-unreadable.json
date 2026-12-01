@@ -1,0 +1,38 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: identity/python-id-unreadable",
+  "format": 1,
+  "op": "identity",
+  "vectors": [
+    {
+      "desc": "Python's file unreadable: no id, nothing written",
+      "expect": {
+        "output": {
+          "event": "box_uid_unreadable",
+          "id": "",
+          "status": "unreadable",
+          "written": false
+        }
+      },
+      "id": "config.identity.python-id-unreadable",
+      "input": {
+        "collector_native": true,
+        "native": {
+          "state": "absent"
+        },
+        "python": {
+          "reason": "owner",
+          "state": "unreadable"
+        },
+        "writes": true
+      },
+      "kf": ["KF-0296"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

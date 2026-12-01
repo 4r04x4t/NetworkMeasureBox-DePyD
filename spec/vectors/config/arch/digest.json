@@ -1,0 +1,27 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "one SHA-256 over the load/ results and save/ outputs; the same on amd64, arm64 and armv7 (REQ-RM-1018)",
+  "format": 1,
+  "op": "arch",
+  "vectors": [
+    {
+      "desc": "the digest of internal/config.archDigest",
+      "expect": {
+        "output": {
+          "sha256": "fbed4fc28dbd90d23bd0f74103218b7ad5887bd69ef9aff0babef4ab4b2a1c04"
+        }
+      },
+      "id": "config.arch.digest",
+      "input": {
+        "sets": ["load", "save"]
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "ref": "internal/config/arch_test.go archDigest",
+        "source": "generated"
+      }
+    }
+  ]
+}

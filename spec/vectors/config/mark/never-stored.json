@@ -1,0 +1,38 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: mark/never-stored",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "Set with the mark is a no-op: nothing is written (KF-0181, REQ-RM-1214)",
+      "expect": {
+        "output": {
+          "file": "[web]\nport = 8080\n",
+          "values": {
+            "web.port": "8080"
+          }
+        }
+      },
+      "id": "config.mark.never-stored",
+      "input": {
+        "changes": [
+          {
+            "key": "web.port",
+            "op": "set",
+            "value": "__KEEP_CURRENT__"
+          }
+        ],
+        "channel": "api",
+        "file": "[web]\nport = 8080\n"
+      },
+      "kf": ["KF-0181"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

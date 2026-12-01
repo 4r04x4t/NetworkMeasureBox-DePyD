@@ -1,0 +1,30 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: import/usb-section-ignored",
+  "format": 1,
+  "op": "import",
+  "vectors": [
+    {
+      "desc": "[usb_import] is never imported",
+      "expect": {
+        "output": {
+          "changed": [],
+          "file": "[usb_import]\nenabled = true\n"
+        }
+      },
+      "id": "config.import.usb-section-ignored",
+      "input": {
+        "channel": "usb",
+        "current": "[usb_import]\nenabled = true\n",
+        "mode": "partial",
+        "text": "[usb_import]\nenabled = false\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

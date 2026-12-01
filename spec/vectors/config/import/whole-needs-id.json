@@ -1,0 +1,32 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: import/whole-needs-id",
+  "format": 1,
+  "op": "import",
+  "vectors": [
+    {
+      "desc": "a whole restore without a valid restore id is refused (B16)",
+      "expect": {
+        "error": {
+          "code": "restore_id"
+        },
+        "output": {
+          "file": "[web]\nport = 8080\n"
+        }
+      },
+      "id": "config.import.whole-needs-id",
+      "input": {
+        "channel": "restore",
+        "current": "[web]\nport = 8080\n",
+        "mode": "whole",
+        "text": "[web]\nport = 8081\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

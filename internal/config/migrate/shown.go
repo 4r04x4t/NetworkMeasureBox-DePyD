@@ -38,3 +38,7 @@ func mustEscape(r rune) bool {
 	}
 	return false
 }
+
+// ShownText is the escaped form of a section or key name from a file for logs, status and
+// answers (O-F04-136).
+func ShownText(s string) string { return shownText(s) }

@@ -1,0 +1,36 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: import/limits",
+  "format": 1,
+  "op": "import",
+  "vectors": [
+    {
+      "desc": "a whole restore takes exactly 1 MiB; one byte more is refused",
+      "expect": {
+        "error": {
+          "code": "file_too_large"
+        },
+        "output": {
+          "file": "[web]\nport = 8080\n"
+        }
+      },
+      "id": "config.import.limits",
+      "input": {
+        "channel": "restore",
+        "current": "[web]\nport = 8080\n",
+        "mode": "whole",
+        "restore_id": "valid",
+        "text_repeat": {
+          "count": 1048577,
+          "text": "#"
+        }
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

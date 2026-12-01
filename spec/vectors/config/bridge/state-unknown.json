@@ -1,0 +1,61 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: bridge/state-unknown",
+  "format": 1,
+  "op": "bridge",
+  "vectors": [
+    {
+      "desc": "a state id the table lacks",
+      "expect": {
+        "output": {
+          "code": "bridge_state_invalid",
+          "conflict": "unknown_state",
+          "writes": false
+        }
+      },
+      "id": "config.bridge.state-unknown",
+      "input": {
+        "own_version": "v1",
+        "source_commit": "abc",
+        "state": {
+          "bridge_version": "3",
+          "components": {
+            "collector": "native",
+            "web": "python"
+          },
+          "native_version": "v1",
+          "nmb_conf_writer": "native",
+          "python_commit": "abc",
+          "state_id": "zz"
+        },
+        "table": {
+          "python_units": ["nmb-web.service"],
+          "states": {
+            "s2": {
+              "components": {
+                "collector": "native",
+                "web": "python"
+              },
+              "units": ["nmb-web.service"],
+              "version": "3"
+            }
+          }
+        },
+        "units": {
+          "nmb-web.service": {
+            "active": false,
+            "masked": true,
+            "present": true
+          }
+        },
+        "units_known": true
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}
