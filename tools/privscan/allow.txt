@@ -29,3 +29,4 @@ ipv6 8:: not an address: three bytes of the gzip stream of a generated web UI as
 key Hunter2-typed-by-mistake not a secret: an invented password in cmd/nmbd/webpassword_test.go that must never appear in output (S-01r test)
 key 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff not a secret: an invented test session token in internal/web/lite/auth_test.go (S-01r)
 key ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100 not a secret: the second invented test session token in internal/web/lite/auth_test.go (S-01r)
+ipv4 7.2.6.2 not an address: the section number "7.2.6.2" of the NIST/SEMATECH e-Handbook cited in docs/briefs/R-01.md
