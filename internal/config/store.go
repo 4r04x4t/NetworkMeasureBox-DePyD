@@ -129,6 +129,7 @@ type Store struct {
 	// it to prove the read-back check).
 	applyEdits  func([]byte, []ini.Edit) ([]byte, bool)
 	snap        atomic.Pointer[Snapshot]
+	abandoned   atomic.Int32 // lock waiters left behind by timed-out saves (at most one)
 	pendDir     *statefile.Dir
 	pend        *pendingRecord // the pending timed change (guarded by mu)
 	stopTimer   func() bool

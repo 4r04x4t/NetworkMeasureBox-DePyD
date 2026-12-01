@@ -382,58 +382,6 @@ func (s *Store) readBack(text []byte, edits []ini.Edit) string {
 	return ""
 }
 
-// takeLock takes nmb.conf's lock within LockWait (C01-R05), fairly: a saver first queues on
-// the turnstile nmb.conf.queue, then waits for nmb.conf.lock blocking in the kernel, and lets
-// the turnstile go once it holds the lock. A writer that releases the lock and wants it again
-// must pass the turnstile, which the waiter holds, so it cannot take the lock back first
-// (quality review: a polling waiter was starved). The wait ends early when ctx ends.
-func (s *Store) takeLock(ctx context.Context) (*lockFile, error) {
-	ctx, cancel := s.opts.Clock.WithTimeout(ctx, LockWait)
-	defer cancel()
-	turn, err := s.confDir.openLock(QueueName, lockMode, s.opts.UID, []uint32{s.opts.UID})
-	if err != nil {
-		return nil, err
-	}
-	if err := waitLock(ctx, turn); err != nil {
-		return nil, err
-	}
-	defer turn.release()
-	lock, err := s.confDir.openLock(LockName, lockMode, s.opts.UID, s.opts.LockOwners)
-	if err != nil {
-		return nil, err
-	}
-	if err := waitLock(ctx, lock); err != nil {
-		return nil, err
-	}
-	return lock, nil
-}
-
-// waitLock takes l's flock, waiting in the kernel until ctx ends. On failure l is released (an
-// abandoned wait lets the lock go the moment it would have been granted).
-func waitLock(ctx context.Context, l *lockFile) error {
-	if err := l.tryLock(); !errors.Is(err, errLockBusy) {
-		if err != nil {
-			l.release()
-		}
-		return err
-	}
-	got := make(chan error, 1)
-	go func() { got <- l.lockWait() }()
-	select {
-	case err := <-got:
-		if err != nil {
-			l.release()
-		}
-		return err
-	case <-ctx.Done():
-		go func() {
-			<-got
-			l.release()
-		}()
-		return ctx.Err()
-	}
-}
-
 // agentLines are the edits of a native set or clear of user_agent (brief 3.9): without a Python
 // reader of the lines the mode line goes; with one the bridge form is written (custom and the
 // value, or nmb_identity and the own identity text for Python).
