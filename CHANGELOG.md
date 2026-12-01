@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- General build, configuration (C-01a, C-01b): the settings store for nmb.conf with crash-safe saves, kept versions, undo and timed changes that undo themselves, imports from USB, restore and first start, reset, a watcher for outside changes, bridge modes next to the Python version, the box id, secrets masked in the boot copy, and PBKDF2-SHA256 password hashes. Over 900 language-neutral test cases in spec/vectors/config, checked against Python's own parser.
 - General build, LibreSpeed engine (M-17): `nmbd --speedtest` on the Pi/PC build measures download, upload, ping and jitter against LibreSpeed servers (HTTPS with a checked certificate; plain HTTP only for servers that offer nothing else); 8 `librespeed_*` settings; LibreSpeed joins `automated_engine` and `mixed_engines`, each engine keeps its own interval.
 - General build, database (C-02) and structured log (C-03b) libraries, with their spec files and vectors.
 - Router: `nmb-bot` Telegram bot step 1 (RT-BOT-1a): outage and speed notifications only, separate user, TLS outside nmbd; a stranger gets no answer; an outage message that cannot be sent while the line is down is queued.
