@@ -104,6 +104,7 @@ type run struct {
 	down    atomic.Uint64
 	up      atomic.Uint64
 	mu      sync.Mutex
+	meterMu sync.Mutex // orders the Meter stores: the last one holds the newest counts
 	cancels []context.CancelFunc
 	budget  atomic.Bool
 	rec     record
@@ -119,10 +120,15 @@ func (r *run) account(n int, down bool) {
 	} else {
 		r.up.Add(uint64(n)) // #nosec G115 -- n > 0
 	}
+	// Load and store under one lock: unlocked, a stream preempted between its load and its
+	// store could overwrite another stream's newer figure, and the Meter ended below the usage
+	// (gate main+int/2, armv7 under QEMU).
+	r.meterMu.Lock()
 	u := r.usage()
 	if r.req.Meter != nil {
 		r.req.Meter.Store(u)
 	}
+	r.meterMu.Unlock()
 	b := r.req.Budget
 	if !b.Unlimited && u.BytesDown+u.BytesUp >= b.MaxBytes && !r.budget.Swap(true) {
 		r.mu.Lock()

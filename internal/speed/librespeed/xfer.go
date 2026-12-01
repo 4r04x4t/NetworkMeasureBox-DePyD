@@ -222,6 +222,12 @@ func (st *xstream) download(ctx context.Context, c *hconn) (bool, error) {
 		n, err := body.Read(st.buf)
 		got += int64(n)
 		st.count(n)
+		if ctx.Err() != nil {
+			// The budget or a cancel ended the window: no further read. Closing the
+			// connection (conn.go) is asynchronous, and bytes already buffered would go on
+			// being read and counted past the budget's bound until it lands.
+			return false, ctx.Err()
+		}
 		if got > ckSize<<20+overAsked {
 			return false, fail(speed.ReasonProtocolError, errors.New("body longer than asked"))
 		}
@@ -251,6 +257,9 @@ func (st *xstream) upload(ctx context.Context, c *hconn) (bool, error) {
 		left -= n
 		if err != nil {
 			return false, err
+		}
+		if ctx.Err() != nil {
+			return false, ctx.Err() // the budget or a cancel: no further write
 		}
 	}
 	h, err := c.head(ctx)
