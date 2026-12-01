@@ -30,3 +30,7 @@ key Hunter2-typed-by-mistake not a secret: an invented password in cmd/nmbd/webp
 key 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff not a secret: an invented test session token in internal/web/lite/auth_test.go (S-01r)
 key ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100 not a secret: the second invented test session token in internal/web/lite/auth_test.go (S-01r)
 ipv4 7.2.6.2 not an address: the section number "7.2.6.2" of the NIST/SEMATECH e-Handbook cited in docs/briefs/R-01.md
+ipv4 1.1.3.1 not an address: the tail of the Go standard library symbol name crypto/tls.(*certificateRequestMsgTLS13).marshal.func1.1.3.1 (a nested closure) in the symbol table of every dist/*/nmbd
+ipv4 1.1.2.1 not an address: the tail of the Go standard library symbol name crypto/tls.(*certificateRequestMsgTLS13).marshal.func1.1.2.1 (a nested closure) in the symbol table of every dist/*/nmbd
+ipv6 7::ff not an address: x86-64 machine code in dist/linux-amd64/nmbd, the immediate operands of the Go standard library writing the "::ffff:" prefix of an IPv4-mapped address (bytes 07 ":" ":" "f" "f"), no string of the sources
+ipv6 7:: not an address: three bytes of the Go runtime's pc/line tables in dist/linux-amd64/nmbd and dist/linux-arm64/nmbd that read as text by chance, no string of the sources
