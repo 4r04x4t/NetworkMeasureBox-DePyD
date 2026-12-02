@@ -1,8 +1,10 @@
 package export
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
+	"unicode"
 
 	"nmb/internal/report/statuscode"
 	"nmb/internal/speedstore"
@@ -136,37 +138,74 @@ func boxID(r *speedstore.Row, o *Options) string {
 	return o.BoxID
 }
 
-// Bounds of what is read from a row's raw data for servers_all.
+// Bounds of what is read from a row's raw data for servers_all. maxServerItems bounds the work
+// on a list of other things than servers: the walk stops there whatever the size of the raw
+// data, so a list of a million zeros costs no more than its first maxServerItems elements.
 const (
-	maxRawBytes   = 1 << 20
-	maxServers    = 64
-	maxServerHost = 255
+	maxRawBytes    = 1 << 20
+	maxServers     = 64
+	maxServerItems = 256
+	maxServerHost  = 255
 )
 
 // serversAll lists every server host a multi-server test used (Fast.com measures to several at
 // once), space separated, from the row's stored raw data only (REQ-CL-0008;
-// csv_export.py@7b7b05b:84-93). Anything that is not such a list gives an empty cell.
+// csv_export.py@7b7b05b:84-93). Member names are matched exactly, as Python's dict does, and the
+// last of two equal members counts. A host that holds white space or a control is dropped, so
+// one stored host never reads back as two. Anything that is not such a list gives an empty cell.
 func serversAll(r *speedstore.Row) string {
 	if r.Engine != engineFastcom || r.RawJSON == nil || len(*r.RawJSON) > maxRawBytes {
 		return ""
 	}
-	var doc struct {
-		Servers []json.RawMessage `json:"servers"`
-	}
+	var doc map[string]json.RawMessage // exact names; the values are copied, not decoded
 	if json.Unmarshal([]byte(*r.RawJSON), &doc) != nil {
 		return ""
 	}
+	list, ok := doc["servers"]
+	if !ok {
+		return ""
+	}
+	return strings.Join(serverHosts(list), " ")
+}
+
+// serverHosts walks the elements of a JSON list (known to be valid JSON) one at a time, at most
+// maxServerItems of them, and keeps the plain hosts of the objects among them.
+func serverHosts(list json.RawMessage) []string {
+	d := json.NewDecoder(bytes.NewReader(list))
+	if tok, err := d.Token(); err != nil || tok != json.Delim('[') {
+		return nil
+	}
 	var hosts []string
-	for _, raw := range doc.Servers {
-		var s struct {
-			Host string `json:"host"`
+	for n := 0; n < maxServerItems && len(hosts) < maxServers && d.More(); n++ {
+		var item json.RawMessage
+		if d.Decode(&item) != nil {
+			return hosts
 		}
-		if json.Unmarshal(raw, &s) != nil || s.Host == "" || len(s.Host) > maxServerHost {
-			continue
-		}
-		if hosts = append(hosts, s.Host); len(hosts) == maxServers {
-			break
+		if h, ok := plainHost(item); ok {
+			hosts = append(hosts, h)
 		}
 	}
-	return strings.Join(hosts, " ")
+	return hosts
+}
+
+// plainHost reads the exact member "host" of an object: a non-empty string of at most
+// maxServerHost bytes without white space or controls.
+func plainHost(item json.RawMessage) (string, bool) {
+	if len(item) == 0 || item[0] != '{' {
+		return "", false
+	}
+	var obj map[string]json.RawMessage
+	var h string
+	if json.Unmarshal(item, &obj) != nil || json.Unmarshal(obj["host"], &h) != nil {
+		return "", false
+	}
+	if h == "" || len(h) > maxServerHost || strings.IndexFunc(h, notInHost) >= 0 {
+		return "", false
+	}
+	return h, true
+}
+
+// notInHost: white space, a control, or a line or paragraph separator.
+func notInHost(c rune) bool {
+	return unicode.IsSpace(c) || unicode.IsControl(c) || c == 0x2028 || c == 0x2029
 }

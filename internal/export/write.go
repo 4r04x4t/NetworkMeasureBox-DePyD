@@ -31,7 +31,8 @@ type Pager[T any] interface {
 const PageRows = 2000
 
 // ErrPager is returned when the source broke the Pager contract (no source, more rows than
-// asked, or a key that does not move): the export stops instead of looping or growing.
+// asked, a key that is not valid, or a key that does not move forward in the export's order):
+// the export stops instead of looping or growing.
 var ErrPager = errors.New("export: the row source broke the paging contract")
 
 // Options are the settings and lookups an export uses, all passed in.
@@ -53,24 +54,52 @@ func WritePing(ctx context.Context, out io.Writer, src Pager[PingMinute], o Opti
 	if err := o.Setup.check(); err != nil {
 		return err
 	}
-	return write(ctx, out, PingColumns(), src, func(w *Writer, m *PingMinute) { pingRow(w, m, o.Setup) })
+	return write(ctx, out, PingColumns(), oldestFirst, src, func(w *Writer, m *PingMinute) { pingRow(w, m, o.Setup) })
 }
 
 // WriteSpeed writes the speed test CSV (REQ-RE-0296).
 func WriteSpeed(ctx context.Context, out io.Writer, src Pager[speedstore.Row], o Options) error {
-	return write(ctx, out, SpeedColumns(), src, func(w *Writer, r *speedstore.Row) { speedRow(w, r, &o) })
+	return write(ctx, out, SpeedColumns(), newestFirst, src, func(w *Writer, r *speedstore.Row) { speedRow(w, r, &o) })
 }
 
 // WriteEvents writes the event CSV. The caller gives it to the logged-in owner only: event
 // details can name settings (REQ-CL-0015).
 func WriteEvents(ctx context.Context, out io.Writer, src Pager[Event]) error {
-	return write(ctx, out, EventColumns(), src, eventRow)
+	return write(ctx, out, EventColumns(), newestFirst, src, eventRow)
+}
+
+// order is the direction in which the keys of an export's pages move.
+type order bool
+
+const (
+	oldestFirst order = true  // ping minutes: each page's key after the one before
+	newestFirst order = false // speed rows and events: each page's key before the one before
+)
+
+// less orders keys by time, then id.
+func (k Key) less(o Key) bool {
+	return k.TS < o.TS || (k.TS == o.TS && k.ID < o.ID)
+}
+
+// moves reports whether next is a valid key strictly past prev in the order dir; the first
+// page (prev not valid) may start anywhere. A key that stays, goes back or goes round is
+// refused, so no source can make an export endless (REQ-CL-0142, KF-0111).
+func (dir order) moves(prev, next Key) bool {
+	switch {
+	case !next.Valid:
+		return false
+	case !prev.Valid:
+		return true
+	case dir == oldestFirst:
+		return prev.less(next)
+	}
+	return next.less(prev)
 }
 
 // write is the one loop of every export: the header, then page after page. A page is read
 // whole, then written and flushed before the next read, so memory holds one page and one
 // buffer whatever the range (brief 4.6).
-func write[T any](ctx context.Context, out io.Writer, header []string, src Pager[T], row func(*Writer, *T)) error {
+func write[T any](ctx context.Context, out io.Writer, header []string, dir order, src Pager[T], row func(*Writer, *T)) error {
 	if src == nil {
 		return ErrPager
 	}
@@ -94,7 +123,7 @@ func write[T any](ctx context.Context, out io.Writer, header []string, src Pager
 		if len(rows) == 0 {
 			return nil
 		}
-		if len(rows) > PageRows || !last.Valid || last == after {
+		if len(rows) > PageRows || !dir.moves(after, last) {
 			return ErrPager
 		}
 		for i := range rows {

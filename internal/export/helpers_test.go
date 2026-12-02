@@ -63,15 +63,19 @@ type slicePager[T any] struct {
 func (p *slicePager[T]) Next(_ context.Context, after Key, limit int) ([]T, Key, error) {
 	p.calls++
 	p.limits = append(p.limits, limit)
+	sign := int64(-1) // speed rows and events: newest first, so the key goes down
+	if _, ping := any(p.rows).([]PingMinute); ping {
+		sign = 1 // ping minutes: oldest first, the key goes up
+	}
 	start := 0
 	if after.Valid {
-		start = int(after.ID)
+		start = int(after.ID * sign)
 	}
 	if p.before != nil {
 		p.before(start)
 	}
 	end := min(start+limit, len(p.rows))
-	return p.rows[start:end], Key{ID: int64(end), Valid: true}, nil
+	return p.rows[start:end], Key{ID: int64(end) * sign, Valid: true}, nil
 }
 
 func pagerOf[T any](rows ...T) *slicePager[T] { return &slicePager[T]{rows: rows} }

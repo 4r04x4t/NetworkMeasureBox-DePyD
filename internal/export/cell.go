@@ -76,14 +76,38 @@ func (w *Writer) EndRow() {
 	w.row = append(w.row, lineEnd...)
 	_, _ = w.out.Write(w.row)
 	w.row, w.cells = w.row[:0], 0
+	if cap(w.row) > maxRowKeep {
+		w.row = nil
+	}
 }
 
 // Flush writes everything buffered to the output and returns the first write error.
 func (w *Writer) Flush() error { return w.out.Flush() }
 
+// maxCellBytes bounds one text cell: a longer stored text is cut at the last whole character
+// before it. No store text is meant to come near it (speedstore lines are at most 4 KiB), but
+// the event, target and setup stores are not all bounded yet, and one huge cell must not cost
+// the export a multiple of its size (cleaning and quoting can triple it).
+const maxCellBytes = 64 << 10
+
+// maxRowKeep is the largest row buffer kept between rows; a larger one is let go.
+const maxRowKeep = 256 << 10
+
+// cutText cuts s to at most maxCellBytes bytes without splitting a UTF-8 character.
+func cutText(s string) string {
+	if len(s) <= maxCellBytes {
+		return s
+	}
+	end := maxCellBytes
+	for i := 0; i < utf8.UTFMax && end > 0 && !utf8.RuneStart(s[end]); i++ {
+		end--
+	}
+	return s[:end]
+}
+
 // appendCell appends s as one CSV cell (RT-EXP-1 5.2 steps 1-3).
 func appendCell(dst []byte, s string) []byte {
-	s = cleanText(s)
+	s = cleanText(cutText(s))
 	risky := s != missingMark && startsFormula(s)
 	if !risky && !needsQuotes(s) {
 		return append(dst, s...)
