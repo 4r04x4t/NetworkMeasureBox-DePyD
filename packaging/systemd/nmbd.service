@@ -1,0 +1,34 @@
+# NetworkMeasureBox native measuring daemon, full profile (PC, Raspberry Pi; package P-10a,
+# docs/briefs/P-10a.md 2.4). P-04 hardens this unit further.
+#
+# The daemon stays in the foreground and writes one JSON line per record to standard output
+# (the journal). It needs no capability: the probe uses the datagram ICMP socket, which needs
+# net.ipv4.ping_group_range to cover the group of user nmbd (packaging/sysctl.d). It does not
+# wait for the network: it measures the line also while the line is down.
+#
+# The unit is not part of nmb.target: it runs beside the Python version, with a run folder, a
+# state folder and a user of its own name.
+[Unit]
+Description=NetworkMeasureBox measuring daemon (native)
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nmbd --daemon
+User=nmbd
+RuntimeDirectory=nmbd
+RuntimeDirectoryMode=0750
+StateDirectory=nmbd
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

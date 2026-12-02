@@ -1,7 +1,13 @@
-# Packages the router build of nmbd links that the full build does not (package RT-1043b1): the
-# router daemon (nmb/internal/routerd) and what it needs. router:deps compares the build with
-# this list (as go list gives it for linux/mips, CGO off), both ways: a package that appears or
-# goes is a reviewed change of this file.
+# Every package the router build of nmbd links (go list -deps -tags router ./cmd/nmbd for
+# linux/mips, CGO off), the standard library's and the module's own, one per line. router:deps
+# compares the build with this list, both ways: a package that appears or goes is a reviewed
+# change of this file.
+# P-10a: until then this file (router-only-deps.txt) held only the packages the router build
+# links beyond the full build. The full build now links the same daemon body (internal/routerd,
+# wired by internal/fulld), so that difference is empty and guarded nothing: the list is the
+# whole build now. The router build links exactly what it linked before P-10a (this list is
+# go list's answer at int/2 412413f and after the change, compared: no difference).
+# The notes below are the history of the entries, as they were written for the old list.
 # None may match the packages the brief keeps out (net/http, TLS, X.509; FORBIDDEN_DEPS).
 # Who brings what: internal/statefile brings net (its socket helpers, which RT-1043b2's control
 # socket uses: AF_UNIX only, the filter refuses every other domain) and its own
@@ -42,9 +48,95 @@
 # the shared module packages (clock, config/schema, config/speedconf, speed, statefile,
 # kernrand, strictjson). They are no longer router-only, so they left this list; nothing was
 # added. dnsmessage is net's own resolver import, linked on the router since RT-1043b1.
+bufio
+bytes
+cmp
+context
+crypto/internal/constanttime
+crypto/internal/fips140/alias
+crypto/internal/fips140/subtle
+crypto/internal/fips140deps/byteorder
+crypto/subtle
 embed
+encoding
+encoding/base32
+encoding/base64
+encoding/binary
+encoding/hex
+encoding/json
+encoding/json/internal
+encoding/json/internal/jsonflags
+encoding/json/internal/jsonopts
+encoding/json/internal/jsonwire
+encoding/json/jsontext
+encoding/json/v2
 encoding/xml
+errors
+flag
+fmt
 html
+internal/abi
+internal/asan
+internal/bisect
+internal/bytealg
+internal/byteorder
+internal/chacha8rand
+internal/coverage/rtcov
+internal/cpu
+internal/filepathlite
+internal/fmtsort
+internal/goarch
+internal/godebug
+internal/godebugs
+internal/goexperiment
+internal/goos
+internal/msan
+internal/nettrace
+internal/oserror
+internal/poll
+internal/profilerecord
+internal/race
+internal/reflectlite
+internal/runtime/atomic
+internal/runtime/cgroup
+internal/runtime/exithook
+internal/runtime/gc
+internal/runtime/gc/scan
+internal/runtime/maps
+internal/runtime/math
+internal/runtime/pprof/label
+internal/runtime/sys
+internal/runtime/syscall/linux
+internal/singleflight
+internal/strconv
+internal/stringslite
+internal/sync
+internal/synctest
+internal/syscall/execenv
+internal/syscall/unix
+internal/testlog
+internal/trace/tracev2
+internal/unsafeheader
+io
+io/fs
+iter
+log
+log/internal
+log/slog
+log/slog/internal
+log/slog/internal/buffer
+maps
+math
+math/bits
+math/rand/v2
+net
+net/netip
+net/url
+nmb/cmd/nmbd
+nmb/internal/buildinfo
+nmb/internal/clock
+nmb/internal/config/schema
+nmb/internal/config/speedconf
 nmb/internal/ipc
 nmb/internal/netx
 nmb/internal/probe/echo
@@ -56,6 +148,8 @@ nmb/internal/probe/sock
 nmb/internal/probe/timing
 nmb/internal/redact
 nmb/internal/routerd
+nmb/internal/sandbox
+nmb/internal/speed
 nmb/internal/speed/budget
 nmb/internal/speed/iperf3
 nmb/internal/speed/iperf3/client
@@ -63,10 +157,35 @@ nmb/internal/speed/iperf3/proto
 nmb/internal/speed/runner
 nmb/internal/speed/sched
 nmb/internal/speedstore
+nmb/internal/statefile
+nmb/internal/statefile/kernrand
+nmb/internal/statefile/strictjson
 nmb/internal/status
 nmb/internal/web/lite
 nmb/internal/web/login
 nmb/internal/web/login/pbkdf2
 nmb/internal/web/ui
 nmb/platform
+os
+os/signal
+path
+path/filepath
+reflect
+runtime
+runtime/debug
 runtime/metrics
+slices
+sort
+strconv
+strings
+sync
+sync/atomic
+syscall
+time
+unicode
+unicode/utf16
+unicode/utf8
+unique
+unsafe
+vendor/golang.org/x/net/dns/dnsmessage
+weak

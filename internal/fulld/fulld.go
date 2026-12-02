@@ -1,0 +1,341 @@
+// Package fulld builds what "nmbd --daemon" and its clients are given in the full profile (PC
+// amd64, Raspberry Pi arm64, arm v7; package P-10a, brief docs/briefs/P-10a.md 2.3, 6): the
+// places, the peers of the control socket, the probe, the outage engine, the speed foundation
+// with its iPerf3 runner and the read-only web page, as values of package routerd, whose body
+// serves both profiles (brief B2).
+//
+// It builds values and nothing else: it never calls routerd.Run or one of the clients, and it
+// does not import package sandbox. The way into the daemon body stays in cmd/nmbd, behind
+// sandbox.Require (TestOnlyValuesOfRouterd holds that here; cmd/nmbd's source tests hold the
+// three statements there).
+package fulld
+
+import (
+	"io"
+	"net"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"strings"
+	"syscall"
+	"time"
+
+	"nmb/internal/clock"
+	"nmb/internal/config/speedconf"
+	"nmb/internal/netx"
+	"nmb/internal/probe/echo"
+	"nmb/internal/probe/engine"
+	"nmb/internal/probe/sock"
+	"nmb/internal/routerd"
+	"nmb/internal/speed/iperf3"
+	"nmb/internal/speed/runner"
+	"nmb/internal/statefile"
+	"nmb/internal/statefile/kernrand"
+	"nmb/internal/web/lite"
+	"nmb/internal/web/login"
+	"nmb/internal/web/ui"
+)
+
+// ProfileName is the profile's code in the status record (details.profile).
+const ProfileName = "full"
+
+// The places of the full profile (brief 2.3; owner question Q2, default taken): a run folder
+// and a state folder of their own name, apart from the Python version's /run/nmb and user nmb,
+// so that both can run on one box. systemd makes both folders for the unit's user
+// (RuntimeDirectory=nmbd with mode 0750, StateDirectory=nmbd with mode 0700:
+// packaging/systemd/nmbd.service); the daemon makes neither.
+const (
+	runRoot    = "/run"
+	stateRoot  = "/var/lib"
+	folderName = "nmbd"
+	confFolder = "/etc/nmb"
+	webLogin   = "/etc/nmb/web-login"
+	runMode    = 0o750
+	stateMode  = 0o700
+	// stateFileMode is the mode of every file in the state folder: the daemon's user alone.
+	stateFileMode = 0o600
+	// rootUID owns the roots, the settings and the login file.
+	rootUID = 0
+)
+
+// The probe of the full profile (brief 6): the default of [probe] targets of
+// spec/config/keys.json, the same four public resolvers as on the router, until the full build
+// reads the probe keys of nmb.conf (C-01's reader is not wired here: declared gap); every
+// 500 ms over a datagram ICMP socket, which needs no capability but net.ipv4.ping_group_range
+// to cover the daemon's group (packaging/sysctl.d/90-nmbd-ping.conf).
+const (
+	probeTargets  = "1.1.1.1,8.8.8.8,9.9.9.9,185.222.222.222"
+	probeInterval = 500 * time.Millisecond
+	probeRcvBuf   = 32 << 10
+	probeQueue    = 32
+	// dataFileMax bounds one hour file of minute rows: an hour of 12 targets fits in one file
+	// (the router's 15 KiB is its init script's limit, which a PC or Pi does not have).
+	dataFileMax = 64 << 10
+)
+
+// WebPort is the port of the read-only web page (owner question Q3, default taken): 8080, as
+// on the router; the daemon holds no capability, so it cannot take a port below 1024.
+const WebPort = 8080
+
+// tcpRmemPath holds the kernel's receive-buffer autotuning limits.
+const tcpRmemPath = "/proc/sys/net/ipv4/tcp_rmem"
+
+// Places says where the daemon's folders and files are and whose they must be. System gives
+// the product's; a test or the trace helper gives folders of its own.
+type Places struct {
+	// RunRoot and StateRoot hold the daemon's two folders, both named "nmbd"; ConfFolder holds
+	// nmb.conf; WebLogin is the web page's password hash.
+	RunRoot, StateRoot, ConfFolder, WebLogin string
+	// RootUID owns the two roots, the settings file and the login file (0 in the product).
+	RootUID uint32
+	// UID and GID are the daemon's user and group: they own the two folders, and GID reads the
+	// login file. Known false: they could not be found; every folder is then refused.
+	UID, GID uint32
+	Known    bool
+}
+
+// System is the product's places. The daemon's user is the one the service unit gives
+// (User=nmbd, a system user made by sysusers.d); no user database is read (brief 2.3). The
+// daemon itself takes its own uid and gid, and the run folder must be owned by that uid. A
+// client started by root (nmbd --status, --web-password) takes the owner and group of the
+// state folder instead, which only root's systemd makes: /var/lib is root's and not writable by
+// anyone else. It is called behind sandbox.Require only (cmd/nmbd).
+func System() Places {
+	p := Places{RunRoot: runRoot, StateRoot: stateRoot, ConfFolder: confFolder, WebLogin: webLogin, RootUID: rootUID}
+	if uid := os.Getuid(); uid != rootUID {
+		p.UID, p.GID, p.Known = uint32(uid), uint32(os.Getgid()), true // #nosec G115 -- a uid and a gid are never negative on Linux
+		return p
+	}
+	p.UID, p.GID, p.Known = ownerOf(filepath.Join(stateRoot, folderName))
+	return p
+}
+
+// ownerOf is the owner and group of a folder, opened without following a link; false when it
+// is missing, no folder or root's own (root is never the daemon's user in the product).
+func ownerOf(path string) (uid, gid uint32, ok bool) {
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return 0, 0, false
+	}
+	defer func() { _ = syscall.Close(fd) }()
+	var st syscall.Stat_t
+	if syscall.Fstat(fd, &st) != nil || st.Uid == rootUID {
+		return 0, 0, false
+	}
+	return st.Uid, st.Gid, true
+}
+
+// rootRule is what a root must be: its owner's, not writable by group or others.
+func (p Places) rootRule() statefile.DirRule {
+	return statefile.DirRule{UID: p.RootUID, GID: statefile.AnyGroup}
+}
+
+// Folder is the run folder: the root (/run) root-owned, the daemon's folder below it owned by
+// the daemon's user with mode 0750 (REQ-AR-0048; F-04c 3.9.1). With an unknown user the
+// folder's rule names the root's owner and mode 0700, which the unit's folder never has, so it
+// is refused (run_dir_refused) and nothing else is opened.
+func (p Places) Folder() routerd.Folder {
+	rule := statefile.DirRule{UID: p.UID, GID: statefile.AnyGroup, Mode: runMode}
+	if !p.Known {
+		rule = statefile.DirRule{UID: p.RootUID, GID: statefile.AnyGroup, Mode: stateMode}
+	}
+	return routerd.Folder{Root: p.RunRoot, RootRule: p.rootRule(), Name: folderName, Rule: rule}
+}
+
+// stateRule is what the state folder must be: the daemon's, mode 0700, on persistent storage.
+func (p Places) stateRule() statefile.DirRule {
+	return statefile.DirRule{UID: p.UID, GID: statefile.AnyGroup, Mode: stateMode, Persistent: true}
+}
+
+// fileRule is the rule of the daemon's files in the state folder (max_bytes is the caller's).
+func (p Places) fileRule() statefile.FileRule {
+	return statefile.FileRule{UID: p.UID, GID: statefile.AnyGroup, Mode: stateFileMode}
+}
+
+// openState opens the state folder through its root, both checked, no link followed. It is an
+// ordinary folder of the root file system, not a mounted stick: speedstore.Mount, which needs
+// another device and vfat, is the router's (brief 2.3).
+func (p Places) openState() (*statefile.Dir, error) {
+	if !p.Known {
+		return nil, &statefile.Error{Op: "open_root", File: "STATE", Reason: statefile.ReasonWrongOwner}
+	}
+	root, err := statefile.OpenRoot("STATE", p.StateRoot, p.rootRule())
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return root.Sub(folderName, p.stateRule())
+}
+
+// Peers is the uid table of the control socket (brief 2.3): the daemon's own user and root;
+// every other uid hosts nothing and is refused.
+func (p Places) Peers() routerd.PeerTable {
+	t := routerd.PeerTable{rootUID: routerd.RootComponent}
+	if p.Known && p.UID != rootUID {
+		t[p.UID] = routerd.Component
+	}
+	return t
+}
+
+// LoginOwner is who must own the web page's login file: root, and the daemon's group reads it
+// (mode 0640), so the daemon cannot change its own password file.
+func (p Places) LoginOwner() login.Owner {
+	return login.Owner{UID: int(p.RootUID), GID: int(p.GID)}
+}
+
+// Deps wires the daemon body to the machine on the places p, without the signals (WithSignals).
+// The clock is made inside the body from the boot source.
+func Deps(p Places, stdout, stderr io.Writer) routerd.Deps {
+	return routerd.Deps{
+		Boot:            routerd.NewBootSource(),
+		Folder:          p.Folder(),
+		Stdout:          stdout,
+		Stderr:          stderr,
+		Pid:             os.Getpid(),
+		ClockSynced:     routerd.ClockSynced,
+		ClockSyncSource: routerd.ClockSyncSource,
+		Profile:         ProfileName,
+		Peers:           p.Peers(),
+		Build:           debug.ReadBuildInfo,
+		Memory:          routerd.ReadMemory,
+		Redirect:        routerd.RedirectStderr,
+		Probe:           p.Probe(),
+		Speed:           p.Speed(),
+		Web:             p.Web(clock.New(nil, nil)),
+	}
+}
+
+// WithSignals gives d the process's signals: SIGTERM, SIGINT and SIGQUIT stop the daemon.
+func WithSignals(d routerd.Deps) routerd.Deps {
+	d.Stop, d.Signals, _ = routerd.Signals()
+	return d
+}
+
+// StatusDeps wires the status client: the same folder and boot source as the daemon's.
+func StatusDeps(p Places, asJSON bool, stdout, stderr io.Writer) routerd.StatusDeps {
+	return routerd.StatusDeps{Boot: routerd.NewBootSource(), Folder: p.Folder(), Out: stdout, Stderr: stderr, JSON: asJSON}
+}
+
+// ResultsDeps wires the client of --results and --outages.
+func ResultsDeps(p Places, outages bool, stdout, stderr io.Writer) routerd.ResultsDeps {
+	return routerd.ResultsDeps{Folder: p.Folder(), Out: stdout, Stderr: stderr, Outages: outages}
+}
+
+// Targets parses the default target list; nil when it does not parse (a build error, caught by
+// TestProbeDefaults).
+func Targets() []netip.Addr {
+	var out []netip.Addr
+	for _, f := range strings.Split(probeTargets, ",") {
+		a, err := netip.ParseAddr(f)
+		if err != nil {
+			return nil
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// Probe is the probe's configuration: the minute files and the outage engine's state and list
+// go to the state folder.
+func (p Places) Probe() *routerd.ProbeConfig {
+	targets := Targets()
+	if targets == nil {
+		return nil
+	}
+	file := p.fileRule()
+	file.MaxBytes = dataFileMax
+	return &routerd.ProbeConfig{
+		Targets:  targets,
+		Interval: probeInterval,
+		Open:     openEcho,
+		Random:   kernrand.Read,
+		Data:     routerd.DataPlace{Path: filepath.Join(p.StateRoot, folderName), Rule: p.stateRule(), File: file},
+		Outage:   routerd.OutageConfig{Stick: p.openState, StickRule: p.fileRule()},
+	}
+}
+
+// openEcho opens the echo socket.
+func openEcho(f echo.Family, c clock.Clock) (engine.Conn, error) {
+	return sock.Open(f, probeRcvBuf, probeQueue, c)
+}
+
+// Speed wires the settings reader, the result store in the state folder and the runner.
+func (p Places) Speed() routerd.SpeedDeps {
+	return routerd.SpeedDeps{
+		Enabled: true,
+		Config: func() speedconf.Settings {
+			return speedconf.Read(speedconf.Source{Folder: p.ConfFolder, Owner: p.RootUID})
+		},
+		Stick:     p.openState,
+		StickRule: p.fileRule(),
+		Listening: func() (int, error) { return netx.ListeningSockets(netx.SystemSources(), p.UID) },
+		Run:       speedRun(debug.ReadBuildInfo),
+	}
+}
+
+// speedRun wires the speed-test runner: M-09a's iPerf3 engine with the router's limits (owner
+// question Q5, default taken: a limit set of the full profile is M-04's), its cookie and payload
+// seed from the kernel, the unbound dialer and the link facts of the kernel's files. An engine
+// that cannot be made leaves the runner out.
+func speedRun(read func() (*debug.BuildInfo, bool)) routerd.RunDeps {
+	e, err := iperf3.New(iperf3.Deps{Random: kernrand.Read, Version: Identity(read), RecvCeiling: tcpRmemMax}, iperf3.RouterLimits())
+	if err != nil {
+		return routerd.RunDeps{}
+	}
+	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
+		Links: runner.SysLinks{Src: netx.SystemSources()}}
+}
+
+// tcpRmemMax reads net.ipv4.tcp_rmem max at the start of a download; not read: absent.
+func tcpRmemMax() (int, bool) {
+	b, err := os.ReadFile(tcpRmemPath)
+	if err != nil {
+		return 0, false
+	}
+	return iperf3.ParseTCPRmem(b)
+}
+
+// Identity is the client_version the engine sends: the program's name and, when the build
+// recorded one, the first 12 characters of its revision; never an invented version.
+func Identity(read func() (*debug.BuildInfo, bool)) string {
+	const name, revLen = "NetworkMeasureBox", 12
+	info, ok := read()
+	if !ok || info == nil {
+		return name
+	}
+	for _, s := range info.Settings {
+		if s.Key == "vcs.revision" && len(s.Value) >= revLen && validRevision(s.Value[:revLen]) {
+			return name + "/" + s.Value[:revLen]
+		}
+	}
+	return name
+}
+
+func validRevision(v string) bool {
+	for _, c := range []byte(v) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// Web wires the read-only web page (RT-WEB-1, S-01r): the port opens only with [web] enabled =
+// true in nmb.conf and a login that is ready (owner decision A, 2026-11-28); otherwise Listen is
+// never called. The login's clock is a real clock of its own; only its monotonic time is used.
+func (p Places) Web(clk clock.Clock) routerd.WebDeps {
+	d := routerd.WebDeps{UI: ui.Load,
+		Listen: func() (lite.Listener, error) { return net.ListenTCP("tcp", &net.TCPAddr{Port: WebPort}) }}
+	if l, err := login.New(login.Config{Clock: clk, Path: p.WebLogin, Owner: p.LoginOwner(), Random: kernrand.Read}); err == nil {
+		d.Login = l
+	}
+	return d
+}
+
+// WebPassword wires the client of --web-password and --web-password-clear on standard input.
+func WebPassword(p Places, in *os.File) login.ClientDeps {
+	st, err := in.Stat()
+	return login.ClientDeps{In: in, Terminal: err != nil || st.Mode()&os.ModeCharDevice != 0,
+		Path: p.WebLogin, Owner: p.LoginOwner(), Random: kernrand.Read}
+}

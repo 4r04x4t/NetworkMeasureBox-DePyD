@@ -32,32 +32,80 @@ func TestFullProfile(t *testing.T) {
 	}
 }
 
-// B-R04: the full build refuses --daemon as a usage error (exit code 2) in every sandbox state,
-// and writes nothing to stdout.
-func TestFullProfileRefusesDaemon(t *testing.T) {
-	for _, state := range allStates() {
-		var out, errOut bytes.Buffer
-		daemon := func(stdout, stderr io.Writer) int { return startDaemon(state, stdout, stderr) }
-		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon, noStatus, noResults, noSpeed, noWebPassword)
-		if code != exitUsage || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "nmbd: --daemon is not available in this build\n") {
-			t.Errorf("state %s: exit %d, stdout %q, stderr %q", state.State(), code, out.String(), errOut.String())
+// refusalLine is the one line of a start refused for its sandbox state (brief RT-1043b 3.1
+// point 2). The full build asks for no filter (sandboxMode Off), so every state a test of this
+// package can hold says "disabled".
+const refusalLine = "nmbd: sandbox disabled: seccomp filter not installed; refusing to start\n"
+
+// P-10a B1 (REQ-RE-0234, -0235, -0244 in their native form): in the full build --daemon is the
+// daemon body behind sandbox.Require, no usage error any more. Without the proof of an installed
+// filter (the only state there is until package P-10a-1 gives the allow lists) it writes the one
+// refusal line to stderr, nothing to stdout, and exits with 1; so do the status, results and
+// outages clients and the two web password commands. None of them opens anything first
+// (TestFullStartsAreRequireThenRun, TestEveryUseOfTheProcessIsListed).
+func TestFullModesRefuseWithoutTheFilter(t *testing.T) {
+	modes := map[string]func(state sandbox.Outcome, stdout, stderr io.Writer) int{
+		"--daemon":        startDaemon,
+		"--status":        func(s sandbox.Outcome, o, e io.Writer) int { return startStatus(s, false, o, e) },
+		"--status --json": func(s sandbox.Outcome, o, e io.Writer) int { return startStatus(s, true, o, e) },
+		"--results":       func(s sandbox.Outcome, o, e io.Writer) int { return startResults(s, false, o, e) },
+		"--outages":       func(s sandbox.Outcome, o, e io.Writer) int { return startResults(s, true, o, e) },
+		"--web-password":  func(s sandbox.Outcome, o, e io.Writer) int { return startWebPassword(s, false, o, e) },
+		"--web-password-clear": func(s sandbox.Outcome, o, e io.Writer) int {
+			return startWebPassword(s, true, o, e)
+		},
+	}
+	for name, start := range modes {
+		for _, state := range allStates() {
+			var out, errOut bytes.Buffer
+			if code := start(state, &out, &errOut); code != exitFailure || out.Len() != 0 || errOut.String() != refusalLine {
+				t.Errorf("%s, state %s: exit %d, stdout %q, stderr %q", name, state.State(), code, out.String(), errOut.String())
+			}
 		}
 	}
 }
 
-// B-R04 through the whole program: entry with the full profile's own startDaemon and
-// startStatus refuses --daemon and --status with exit code 2 whatever install returned and
-// whatever the environment answers (the full build has no router daemon to ask).
+// The same through the whole program (TestFullModesWired, brief 7): entry with the full
+// profile's own functions reaches each of them with what install returned, in every
+// environment, and the refusal is the answer: exit code 1, never the usage.
 func TestEntryRefusesTheDaemonInTheFullBuild(t *testing.T) {
-	for _, c := range refusalCases() {
+	cases := refusalCases()
+	for _, state := range allStates() {
+		cases = append(cases, refusalCase{state: state, args: []string{"--web-password-clear"}})
+	}
+	for _, c := range cases {
 		rec := &recSystem{state: c.state, env: c.env}
 		sys := rec.system()
-		sys.daemon, sys.status, sys.results = startDaemon, startStatus, startResults
+		sys.daemon, sys.status, sys.results, sys.webPassword = startDaemon, startStatus, startResults, startWebPassword
 		var out, errOut bytes.Buffer
 		code := entry(sys, c.args, &out, &errOut)
-		if code != exitUsage || out.Len() != 0 || !strings.HasPrefix(errOut.String(), "nmbd: "+c.args[0]+" is not available in this build\n") {
+		if code != exitFailure || out.Len() != 0 || errOut.String() != refusalLine {
 			t.Errorf("%q, env %v: exit %d, stdout %q, stderr %q", c.args, c.env, code, out.String(), errOut.String())
 		}
+		if len(rec.modes) != 1 || rec.modes[0] != sandbox.Off {
+			t.Errorf("%q: install was asked %v, want once with Off", c.args, rec.modes)
+		}
+	}
+}
+
+// KF-0063, KF-0490 (TestFullHelpChangesNothing, brief 5): --help in the full build exits 0 and
+// writes the usage to stdout only; besides the one install call (mode Off, which installs
+// nothing) no hook of the system is reached: no daemon, no client, no build information, and
+// the full profile sets no runtime limit and writes no oom_score_adj.
+func TestFullHelpChangesNothing(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"-h"}} {
+		rec := &recSystem{state: sandbox.Install(sandbox.Off)}
+		var out, errOut bytes.Buffer
+		code := entry(rec.system(), args, &out, &errOut)
+		if code != exitOK || out.String() != usage || errOut.Len() != 0 {
+			t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, out.String(), errOut.String())
+		}
+		if len(rec.order) != 1 || rec.order[0] != "install" || len(rec.modes) != 1 || rec.modes[0] != sandbox.Off {
+			t.Errorf("%q: the system saw %v (install modes %v), want the one install with Off", args, rec.order, rec.modes)
+		}
+	}
+	if strings.Contains(usage, "router build only") {
+		t.Error("the full build's usage still says \"router build only\"")
 	}
 }
 

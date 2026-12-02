@@ -3,8 +3,10 @@
 # RT-1043b1).
 #   - the router tag selects its own files of cmd/nmbd (profile_router.go);
 #   - the router build links none of the packages the brief keeps out (net/http, TLS);
-#   - beyond the full build it links exactly the packages of router-only-deps.txt, both ways:
-#     a new package that reaches the router daemon is a new line there and needs a review;
+#   - it links exactly the packages of router-deps.txt, both ways: a new package that reaches
+#     the router daemon is a new line there and needs a review (until P-10a the list held only
+#     what the router build links beyond the full build; the full build links the daemon body
+#     too now, so that difference is empty);
 #   - of the module's own packages in it only the reviewed ones import unsafe or reflect, and
 #     none carries a go:linkname line (second check of RT-1043b1, finding 1).
 # Usage: tools/router/deps.sh (run from the repository root).   Exit: 0 as reviewed, 1 not.
@@ -14,8 +16,8 @@ set -euo pipefail
 export GOOS=linux GOARCH=mips GOMIPS=softfloat CGO_ENABLED=0
 
 readonly FORBIDDEN_DEPS='^(net/http|crypto/tls|crypto/x509|net/http/.*)$'
-# The packages only the router build links, one per line (comments with #).
-readonly ROUTER_ONLY_DEPS=tools/router/router-only-deps.txt
+# The packages the router build links, one per line (comments with #).
+readonly ROUTER_DEPS=tools/router/router-deps.txt
 # The module's own packages in the router build that import unsafe or reflect (RT-1043b1, second
 # check finding 1): with unsafe a package could forge the proof of the seccomp filter that the
 # daemon body asks for (sandbox.Proof), so each such import is reviewed here. sandbox itself
@@ -34,9 +36,9 @@ nmb/internal/statefile/kernrand unsafe
 nmb/internal/statefile/strictjson reflect'
 
 # step_deps: the router tag selects its own files (profile_router.go), the router build links
-# beyond the full build exactly the packages of ROUTER_ONLY_DEPS (RT-1043b1), none of FORBIDDEN_DEPS.
+# exactly the packages of ROUTER_DEPS (RT-1043b1, P-10a), none of FORBIDDEN_DEPS.
 step_deps() {
-	local full router files_full files_router bad extra want
+	local full router files_full files_router bad want
 	full=$(go list -deps ./cmd/nmbd | sort)
 	router=$(go list -deps -tags router ./cmd/nmbd | sort)
 	files_full=$(go list -f '{{join .GoFiles " "}}' ./cmd/nmbd)
@@ -49,11 +51,10 @@ step_deps() {
 	*" profile_router.go "*) ;;
 	*) echo "profile_router.go is not in the router build"; return 1 ;;
 	esac
-	extra=$(comm -13 <(printf '%s\n' "$full") <(printf '%s\n' "$router"))
-	want=$(grep -v '^#' -- "$ROUTER_ONLY_DEPS" | sort)
-	if [ "$extra" != "$want" ]; then
-		printf 'the packages only the router build links are not those of %s (< listed, > linked):\n' "$ROUTER_ONLY_DEPS"
-		diff <(printf '%s\n' "$want") <(printf '%s\n' "$extra") || true
+	want=$(grep -v '^#' -- "$ROUTER_DEPS" | sort)
+	if [ "$router" != "$want" ]; then
+		printf 'the packages the router build links are not those of %s (< listed, > linked):\n' "$ROUTER_DEPS"
+		diff <(printf '%s\n' "$want") <(printf '%s\n' "$router") || true
 		return 1
 	fi
 	bad=$(grep -E "$FORBIDDEN_DEPS" <<<"$router" || true)
@@ -63,7 +64,8 @@ step_deps() {
 	fi
 	step_deps_backdoors || return 1
 	printf 'files full: %s\nfiles router: %s\n' "$files_full" "$files_router"
-	printf 'packages: full %s, router %s, router only %s (as listed); left out by the tag: %s\n' "$(wc -l <<<"$full")" "$(wc -l <<<"$router")" "$(wc -l <<<"$extra")" \
+	printf 'packages: full %s, router %s (as listed), router only %s; left out by the tag: %s\n' "$(wc -l <<<"$full")" "$(wc -l <<<"$router")" \
+		"$(comm -13 <(printf '%s\n' "$full") <(printf '%s\n' "$router") | wc -l)" \
 		"$(comm -23 <(printf '%s\n' "$full") <(printf '%s\n' "$router") | tr '\n' ' ')"
 }
 

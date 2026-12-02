@@ -12,8 +12,9 @@ import (
 
 const (
 	referenceFile = "../../docs/cli/nmbd.md"
-	helpBegin     = "<!-- nmbd-help-begin -->\n```text\n"
-	helpEnd       = "```\n<!-- nmbd-help-end -->"
+	// The reference holds one block per profile: the router build's and the full build's.
+	helpBegin = "<!-- nmbd-help" + helpProfile + "-begin -->\n```text\n"
+	helpEnd   = "```\n<!-- nmbd-help" + helpProfile + "-end -->"
 )
 
 func fakeInfo() (*debug.BuildInfo, bool) {

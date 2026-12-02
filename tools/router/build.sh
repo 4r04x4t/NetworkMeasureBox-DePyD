@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Router build of package RT-1043a (TP-Link TL-WR1043ND v1, OpenWrt 22.03.7, mips_24kc):
 #   router:deps     the router build tag links none of the packages the brief keeps out (net/http, TLS),
-#                   and beyond the full build exactly the packages of router-only-deps.txt; of the
+#                   and exactly the packages of router-deps.txt (the whole build, P-10a); of the
 #                   module's packages in it only the reviewed ones import unsafe or reflect, none has
 #                   a go:linkname line; and (memory.sh deps, RT-1043b2a) neither crypto/rand nor
 #                   crypto/internal/fips140/drbg, which bring a 32 MiB zero-filled array
