@@ -47,6 +47,49 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python's list limits are fixed and it has none on results (B-17 h); the vector lowers a limit to stay small",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "the same for a poll: now_ms -1 refuses with the internal error",
+      "expect": {
+        "error": {
+          "code": "internal_error"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-clock-negative",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": -1
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "no Python counterpart (rule clock.required)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "the same for a poll: now_ms 0 refuses with the internal error",
+      "expect": {
+        "error": {
+          "code": "internal_error"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-clock-zero",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 0
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "no Python counterpart (rule clock.required)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]
@@ -67,6 +110,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python keeps the last of two members of one name (brief 5.2: a duplicate refuses the body)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]
@@ -87,6 +131,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python keeps the last of two members of one name (brief 5.2: a duplicate refuses the body)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]
@@ -107,6 +152,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 413 body too large for an empty body (NF-14; brief 5.1: 400 empty body)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]
@@ -127,6 +173,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python takes any truthy value as consent (NF-2; brief 5.2: only JSON true)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]
@@ -154,6 +201,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores str(v) cut by characters, control characters as sent (NF-20; brief 5.2 text rules, rule value.ip_form)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-RM-0141"]
@@ -239,7 +287,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python reads the text \"3\" as the id 3",
+        "python_note": "Python reads the text \"3\" as the id 3 (brief 5.2: value table, NF-13)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]
@@ -276,6 +324,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the value as sent or converted (NF-13; brief 5.2: a value outside its type or range is NULL)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]
@@ -320,7 +369,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python takes any truthy value as ok",
+        "python_note": "Python takes any truthy value as ok (brief 5.2: value table, NF-13)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]
@@ -372,6 +421,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the value as sent or converted (NF-13; brief 5.2: a value outside its type or range is NULL)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]
@@ -436,6 +486,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python's list limits are fixed and it has none on results (B-17 h); the vector lowers a limit to stay small",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]
@@ -456,7 +507,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python fails the request or takes it as empty (NF-4)",
+        "python_note": "Python fails the request or takes it as empty (NF-4) (brief 5.2: wrong shape)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]
@@ -477,7 +528,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python fails the request or takes it as empty (NF-4)",
+        "python_note": "Python fails the request or takes it as empty (NF-4) (brief 5.2: wrong shape)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]
@@ -498,7 +549,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python fails the request or takes it as empty (NF-4)",
+        "python_note": "Python fails the request or takes it as empty (NF-4) (brief 5.2: wrong shape)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]
@@ -519,7 +570,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python fails the request or takes it as empty (NF-4)",
+        "python_note": "Python fails the request or takes it as empty (NF-4) (brief 5.2: wrong shape)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0170"]

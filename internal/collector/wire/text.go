@@ -63,9 +63,11 @@ func (sc *scanner) str(out *textOut) Refusal {
 		return RefInvalidJSON
 	}
 	for sc.i < len(sc.b) {
+		sc.work++
 		if n := plainRun(sc.b[sc.i:]); n > 0 {
 			out.putPlain(sc.b[sc.i : sc.i+n])
 			sc.i += n
+			sc.work += int64(n)
 			continue
 		}
 		c := sc.b[sc.i]

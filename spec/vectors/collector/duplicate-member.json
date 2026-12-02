@@ -21,7 +21,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -42,7 +42,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -63,7 +63,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -84,7 +84,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -105,7 +105,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -126,7 +126,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -147,7 +147,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -168,7 +168,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -189,6 +189,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python names another refusal: it checks in another order (rule scan.order)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -209,7 +210,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -230,7 +231,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -251,7 +252,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -272,7 +273,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -293,7 +294,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -314,7 +315,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -335,7 +336,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -356,7 +357,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -377,7 +378,49 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "two names of one invalid byte each (0xFF, 0xFE) both decode to U+FFFD and are the same name",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-names-of-invalid-bytes",
+      "input": {
+        "body_hex": "7b22626f785f756964223a20226e6d622d616263642d656667682d6a6b6d6e222c2022ff223a20312c2022fe223a20327d",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 for invalid UTF-8 (brief 5.2: the byte becomes U+FFFD; rule scan.name)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "two names that differ only in what becomes U+FFFD (the lone surrogate escapes D800 and D801) are the same name",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-names-of-lone-surrogates",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"\\ud800\": 1, \"\\ud801\": 2}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python keeps both members: the names differ before the replacement (rule scan.name; brief 5.2: U+FFFD, duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -454,7 +497,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -475,7 +518,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -496,7 +539,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -517,7 +560,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -538,7 +581,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder keeps the last one",
+        "python_note": "Python's decoder keeps the last one (brief 5.2: duplicate member)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -559,6 +602,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]

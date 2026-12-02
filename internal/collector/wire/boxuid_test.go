@@ -45,12 +45,12 @@ func vectorUID(v vectorCase) (string, bool) {
 	if !strings.Contains(v.ID, ".box-uid-") || strings.Contains(v.ID, "not-a-string") || strings.Contains(v.ID, "absent") {
 		return "", false
 	}
-	p, r := ParsePoll([]byte(v.Input["body"].(string)), Options{Limits: PollLimits()})
+	p, r := ParsePoll([]byte(v.Input["body"].(string)), Options{Limits: PollLimits(), NowMs: testNow})
 	if r == RefNone {
 		return p.BoxUID, true
 	}
 	var probe body
-	if probe.parse([]byte(v.Input["body"].(string)), pollFields, Options{Limits: PollLimits()}) != RefNone {
+	if probe.parse([]byte(v.Input["body"].(string)), pollFields, Options{Limits: PollLimits(), NowMs: testNow}) != RefNone {
 		return "", false
 	}
 	return string(probe.uid[:probe.uidLen]), true
@@ -66,10 +66,10 @@ func TestBoxUIDNotPythonsRule(t *testing.T) {
 			t.Errorf("%q passes the strict rule", id)
 		}
 		body := []byte(`{"box_uid": "` + id + `"}`)
-		if _, r := ParseIngest(body, Options{Limits: IngestLimits()}); r != RefBoxUID {
+		if _, r := ParseIngest(body, ingestOpts()); r != RefBoxUID {
 			t.Errorf("ingest with %q: %s", id, r.Code())
 		}
-		if _, r := ParsePoll(body, Options{Limits: PollLimits()}); r != RefBoxUID {
+		if _, r := ParsePoll(body, Options{Limits: PollLimits(), NowMs: testNow}); r != RefBoxUID {
 			t.Errorf("poll with %q: %s", id, r.Code())
 		}
 	}

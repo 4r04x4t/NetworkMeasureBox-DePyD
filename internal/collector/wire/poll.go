@@ -27,19 +27,25 @@ func ParsePoll(data []byte, opt Options) (*Poll, Refusal) {
 
 // Parse is ParsePoll into a Poll that is used again (see Ingest.Parse).
 func (p *Poll) Parse(data []byte, opt Options) Refusal {
-	*p = Poll{}
+	p.clear()
 	b := &p.b
 	r := b.parse(data, pollFields, opt)
 	if r == RefNone && !b.uidOK {
 		r = RefBoxUID
 	}
 	if r != RefNone {
-		*p = Poll{}
+		p.clear()
 		return r
 	}
 	p.BoxUID = string(b.uid[:b.uidLen])
 	p.AllowRemoteControl = b.flags[flagRemote]
 	return RefNone
+}
+
+func (p *Poll) clear() {
+	gen := p.b.gen + 1
+	*p = Poll{}
+	p.b.gen = gen
 }
 
 // Stats are the counts of the validating pass.
@@ -60,3 +66,7 @@ func (ri *ResultIter) Next(res *Result) bool {
 	*res = Result{ID: v[reID].I, OK: v[reOK], Message: v[reMessage]}
 	return true
 }
+
+// Complete reports, after Next returned false, that the whole list was walked (see
+// SpeedIter.Complete).
+func (ri *ResultIter) Complete() bool { return ri.it.complete() }

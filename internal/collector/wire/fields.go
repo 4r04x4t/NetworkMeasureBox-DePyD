@@ -51,6 +51,7 @@ type field struct {
 	codes    []string
 	sub      int
 	nullOK   bool // tList: null reads as an empty list
+	whole    bool // tInt: a value with a fraction fails instead of being cut
 }
 
 func fInt(name string, lo, hi int64) field { return field{name: name, typ: tInt, min: lo, max: hi} }

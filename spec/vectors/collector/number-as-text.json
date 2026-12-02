@@ -91,6 +91,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the value as sent or converted (NF-13; brief 5.2: a value outside its type or range is NULL)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -120,7 +121,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python stores str(float): 12.5, 1000.0, 0, 100.0; equal only for whole numbers written plainly",
+        "python_note": "Python stores str(float): 12.5, 1000.0, 0, 100.0; equal only for whole numbers written plainly (brief 5.2: text rules, NF-20)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -146,7 +147,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python stores True and the print form of the list and dict",
+        "python_note": "Python stores True and the print form of the list and dict (brief 5.2: value table, NF-13)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]

@@ -24,7 +24,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python stores them as sent",
+        "python_note": "Python stores them as sent (brief 5.2: text rules, NF-20)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -51,6 +51,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores str(v) cut by characters, control characters as sent (NF-20; brief 5.2 text rules, rule value.ip_form)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -74,7 +75,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python cuts by characters: it keeps all 80 (NF-20)",
+        "python_note": "Python cuts by characters: it keeps all 80 (NF-20) (brief 5.2: text rules, NF-20)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -98,6 +99,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores str(v) cut by characters, control characters as sent (NF-20; brief 5.2 text rules, rule value.ip_form)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -124,6 +126,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores str(v) cut by characters, control characters as sent (NF-20; brief 5.2 text rules, rule value.ip_form)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -249,6 +252,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the report as sent (NF-28; brief 5.2: future time not stored, text rule)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -356,6 +360,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores str(v) cut by characters, control characters as sent (NF-20; brief 5.2 text rules, rule value.ip_form)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]

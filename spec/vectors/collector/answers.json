@@ -578,6 +578,28 @@
       "req": ["REQ-RM-0141"]
     },
     {
+      "desc": "the refusal internal_error: status 500 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"internal error\"}",
+          "status": 500
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-internal-error",
+      "input": {
+        "code": "internal_error",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
       "desc": "the refusal invalid_box_uid: status 400 and its fixed text",
       "expect": {
         "output": {
@@ -714,13 +736,35 @@
       "desc": "the refusal not_an_object: status 400 and its fixed text",
       "expect": {
         "output": {
-          "body": "{\"ok\": false, \"error\": \"body must be an object\"}",
+          "body": "{\"ok\": false, \"error\": \"expected a JSON object\"}",
           "status": 400
         }
       },
       "id": "collector.answer_write.answers-refusal-not-an-object",
       "input": {
         "code": "not_an_object",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "there is no answer for 'not refused': a writer asked for it writes the internal error, never something that reads as a success",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"internal error\"}",
+          "status": 500
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-of-no-refusal",
+      "input": {
+        "code": "none",
         "kind": "refusal"
       },
       "local": ["S13-R1"],

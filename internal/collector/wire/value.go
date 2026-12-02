@@ -4,8 +4,13 @@ package wire
 // function returns the scratch buffer it appended to; failed is true when a value was there and
 // did not fit the member's type or range, which makes the member NULL and is counted.
 
+// valueWork is what converting one value counts for in scanner.work, over the bytes of its
+// token: a number text or an address is at most 64 bytes long and is read a few times.
+const valueWork = 8
+
 // value reads the value at the position. Its own container, if it is one, is at level+1.
 func (sc *scanner) value(f *field, level int, buf []byte) (v Value, out []byte, failed bool, r Refusal) {
+	sc.work += valueWork
 	switch sc.peek() {
 	case '"':
 		return sc.fromString(f, buf)
@@ -86,6 +91,16 @@ func addressText(text, buf []byte) (Value, []byte, bool) {
 	return Value{Kind: Text, B: out[len(buf):]}, out, false
 }
 
+// intOf is the value of a number text in an integer member: cut toward zero and in the member's
+// range; where the member wants a whole number (protocol), a fraction fails instead.
+func intOf(f *field, tok []byte) (int64, bool) {
+	n, ok := cutToInt(tok)
+	if !ok || n < f.min || n > f.max || (f.whole && !isWhole(tok)) {
+		return 0, false
+	}
+	return n, true
+}
+
 // fromNumber reads a finite number text as the member's type. Where text is expected the
 // number's own text stands for it (rule value.number_for_text).
 func fromNumber(f *field, tok, buf []byte) (Value, []byte, bool) {
@@ -94,8 +109,8 @@ func fromNumber(f *field, tok, buf []byte) (Value, []byte, bool) {
 	}
 	switch f.typ {
 	case tInt:
-		n, ok := cutToInt(tok)
-		if !ok || n < f.min || n > f.max {
+		n, ok := intOf(f, tok)
+		if !ok {
 			return Value{}, buf, true
 		}
 		return Value{Kind: Int, I: n}, buf, false

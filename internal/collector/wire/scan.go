@@ -17,8 +17,12 @@ type scanner struct {
 	i       int
 	name    [maxNameBytes]byte // the member name read last, decoded
 	nameLen int
-	rawPos  int                     // where the value of the object's tRaw member starts
-	unk     [maxLevels]unknownNames // by nesting level; the body object is level 1
+	// work counts what the scanner did: one for each byte it stepped over or compared and for
+	// each token, member and element. It is the measure of the time bound (doc.go): the tests
+	// and the fuzz targets hold it under a fixed multiple of the body's length.
+	work   int64
+	rawPos int                     // where the value of the object's tRaw member starts
+	unk    [maxLevels]unknownNames // by nesting level; the body object is level 1
 }
 
 // objState is one object being read.
@@ -34,6 +38,7 @@ func (sc *scanner) ws() {
 		switch sc.b[sc.i] {
 		case ' ', '\t', '\n', '\r':
 			sc.i++
+			sc.work++
 		default:
 			return
 		}
@@ -59,6 +64,7 @@ func (sc *scanner) take(c byte) bool {
 
 // word consumes the literal w, byte for byte.
 func (sc *scanner) word(w string) Refusal {
+	sc.work += int64(len(w))
 	if len(sc.b)-sc.i < len(w) || string(sc.b[sc.i:sc.i+len(w)]) != w {
 		return RefInvalidJSON
 	}
@@ -82,6 +88,7 @@ func (sc *scanner) open(o *objState, level int) Refusal {
 // member reads up to the next member's value: the name is in sc.name and the position is the
 // first byte of the value. done is true at the "}" that ends the object.
 func (sc *scanner) member(o *objState) (done bool, r Refusal) {
+	sc.work++
 	sc.ws()
 	if o.more {
 		if sc.take('}') {
@@ -109,6 +116,7 @@ func (sc *scanner) member(o *objState) (done bool, r Refusal) {
 // element reads up to the next element of an array whose "[" was consumed. done is true at the
 // "]" that ends it.
 func (sc *scanner) element(more *bool) (done bool, r Refusal) {
+	sc.work++
 	sc.ws()
 	if *more {
 		if sc.take(']') {
@@ -153,8 +161,13 @@ func (o *objState) mark(idx int) Refusal {
 func (sc *scanner) unknown(o *objState, left int) Refusal {
 	t := &sc.unk[o.level]
 	name := sc.name[:sc.nameLen]
+	sc.work += int64(t.n)
 	for k := 0; k < t.n; k++ {
-		if t.size[k] == len(name) && string(t.name[k][:len(name)]) == string(name) {
+		if t.size[k] != len(name) {
+			continue
+		}
+		sc.work += int64(len(name))
+		if string(t.name[k][:len(name)]) == string(name) {
 			return RefDuplicate
 		}
 	}
@@ -169,6 +182,7 @@ func (sc *scanner) unknown(o *objState, left int) Refusal {
 // skip reads over one value of any type. A container it opens is at the given level and may hold
 // left-1 further levels; every object in it is checked for duplicate names like any other.
 func (sc *scanner) skip(level, left int) Refusal {
+	sc.work++
 	switch sc.peek() {
 	case '{':
 		return sc.skipObject(level, left)
@@ -263,6 +277,7 @@ func (sc *scanner) digits() int {
 	for sc.i < len(sc.b) && sc.b[sc.i] >= '0' && sc.b[sc.i] <= '9' {
 		sc.i++
 	}
+	sc.work += int64(sc.i-start) + 1
 	return sc.i - start
 }
 

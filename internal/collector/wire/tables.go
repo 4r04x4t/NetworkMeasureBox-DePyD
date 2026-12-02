@@ -165,7 +165,7 @@ var ispFields = []field{
 var diagFields = []field{fMs("ts"), fOther("markdown", tRaw)}
 
 var ingestFields = []field{
-	fInt("protocol", 1, 1), fOther("box_uid", tUID), fText("box_name", 80), fText("case_id", 80),
+	{name: "protocol", typ: tInt, min: 1, max: 1, whole: true}, fOther("box_uid", tUID), fText("box_name", 80), fText("case_id", 80),
 	fText("app_version", 40), fMs("sent_at"), fOther("isp", tISP), fList("speedtests", KindSpeed),
 	fList("ping_hours", KindPing), fList("corrections", KindCorrection),
 	fFlag("share_diagnostics", flagShare), fFlag("allow_remote_control", flagRemote),

@@ -68,7 +68,7 @@ func TestListLimitsOfTheProtocol(t *testing.T) {
 	}
 	poll := func(n int) Refusal {
 		body := strings.Replace(listBody("results", `{"id": 1, "ok": true}`, n), `"box_uid"`, `"allow_remote_control": true, "box_uid"`, 1)
-		_, r := ParsePoll([]byte(body), Options{Limits: PollLimits()})
+		_, r := ParsePoll([]byte(body), Options{Limits: PollLimits(), NowMs: testNow})
 		return r
 	}
 	if r := poll(MaxResults); r != RefNone {
@@ -91,17 +91,17 @@ func TestBodyLimitsOfTheProtocol(t *testing.T) {
 	if _, r := ParseIngest(pad(MaxIngestBody+1), ingestOpts()); r != RefBodyTooLarge {
 		t.Errorf("ingest body of %d bytes: %s", MaxIngestBody+1, r.Code())
 	}
-	if _, r := ParsePoll(pad(MaxPollBody), Options{Limits: PollLimits()}); r != RefNone {
+	if _, r := ParsePoll(pad(MaxPollBody), Options{Limits: PollLimits(), NowMs: testNow}); r != RefNone {
 		t.Errorf("poll body of %d bytes: %s", MaxPollBody, r.Code())
 	}
-	if _, r := ParsePoll(pad(MaxPollBody+1), Options{Limits: PollLimits()}); r != RefBodyTooLarge {
+	if _, r := ParsePoll(pad(MaxPollBody+1), Options{Limits: PollLimits(), NowMs: testNow}); r != RefBodyTooLarge {
 		t.Errorf("poll body of %d bytes: %s", MaxPollBody+1, r.Code())
 	}
 	if _, r := ParseIngest(nil, ingestOpts()); r != RefEmptyBody {
 		t.Errorf("nil body: %s", r.Code())
 	}
-	if _, r := ParseIngest(pad(40), Options{}); r != RefBodyTooLarge {
-		t.Errorf("the zero Options must refuse everything: %s", r.Code())
+	if _, r := ParseIngest(pad(40), Options{NowMs: testNow}); r != RefBodyTooLarge {
+		t.Errorf("Options without limits must refuse everything: %s", r.Code())
 	}
 }
 
@@ -281,16 +281,24 @@ func TestReadingRowsKeepsTheCounts(t *testing.T) {
 // The decoder reads only the bytes it is given: bytes behind the slice that would complete or
 // change the body are never seen.
 func TestNeverReadsPastTheBody(t *testing.T) {
-	whole := []byte(`{"box_uid": "` + testUID + `", "speedtests": [{"id": 1, "error": "abc"}]}  `)
-	for n := 0; n < len(whole); n++ {
-		exact := append([]byte(nil), whole[:n]...)
-		_, want := ParseIngest(exact, ingestOpts())
-		_, got := ParseIngest(whole[:n], ingestOpts())
-		if got != want {
-			t.Fatalf("cut at %d: %s with spare bytes behind the slice, %s without", n, got.Code(), want.Code())
-		}
-		if n < len(whole)-2 && want == RefNone {
-			t.Fatalf("a body cut at %d was accepted", n)
+	u, pair := "\\u00e9", "\\ud83d\\ude00"
+	for _, tail := range []string{
+		`"speedtests": [{"id": 1, "error": "abc"}]}`,
+		`"box_name": "` + u + `"}`, `"box_name": "x` + pair + `"}`, `"box_name": "\\ud83d"}`, `"` + u + `": "\\n"}`,
+		`"diagnostics": {"ts": 5, "markdown": "` + pair + u + `"}}`, `"corrections": [{"id": 1, "field": "error", "value": "` + u + `"}]}`,
+		`"speedtests": [{"id": 1e2, "loss_pct": 1.5e-1}]}`, `"later": [NaN, -Infinity, true, null]}`,
+	} {
+		whole := []byte(`{"box_uid": "` + testUID + `", ` + tail + `  `)
+		for n := 0; n < len(whole); n++ {
+			exact := append([]byte(nil), whole[:n]...)
+			_, want := ParseIngest(exact, ingestOpts())
+			_, got := ParseIngest(whole[:n], ingestOpts())
+			if got != want {
+				t.Fatalf("%s cut at %d: %s with spare bytes behind the slice, %s without", tail, n, got.Code(), want.Code())
+			}
+			if n < len(whole)-2 && want == RefNone {
+				t.Fatalf("%s: a body cut at %d was accepted", tail, n)
+			}
 		}
 	}
 }
@@ -370,7 +378,7 @@ func TestRefusalClearsEverything(t *testing.T) {
 func TestPollParseAgainClearsEverything(t *testing.T) {
 	plain := `{"box_uid": "` + testUID + `"}`
 	p := new(Poll)
-	opt := Options{Limits: PollLimits()}
+	opt := Options{Limits: PollLimits(), NowMs: testNow}
 	if r := p.Parse([]byte(`{"box_uid": "nmb-rich-rich-rich", "allow_remote_control": true, "results": [{"id": 1}]}`), opt); r != RefNone {
 		t.Fatal(r.Code())
 	}

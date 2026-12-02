@@ -115,6 +115,20 @@ func cutToInt(t []byte) (v int64, ok bool) {
 	return int64(u), true
 }
 
+// isWhole reports whether the value of a number text has no fraction: every digit that stands
+// after the decimal point, once the exponent has moved it, is 0 (1.0, 1e0 and 10e-1 are whole;
+// 1.9 and 1.0000000000000000000000001 are not).
+func isWhole(t []byte) bool {
+	d, frac := splitDecimal(t)
+	total := int64(len(d.digits) + len(frac))
+	for k := max(int64(d.whole)+d.exp, 0); k < total; k++ {
+		if digitAt(d.digits, frac, int(k)) != '0' {
+			return false
+		}
+	}
+	return true
+}
+
 // digitAt is digit k of the integer digits followed by the fraction digits.
 func digitAt(whole, frac []byte, k int) byte {
 	if k < len(whole) {

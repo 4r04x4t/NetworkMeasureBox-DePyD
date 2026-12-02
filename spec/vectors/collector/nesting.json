@@ -21,6 +21,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -41,6 +42,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python names another refusal: it checks in another order (rule scan.order)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -181,6 +183,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -201,6 +204,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python has no nesting limit of its own (brief 5.2, scanner: 8 levels in a skipped value)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -221,6 +225,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python takes a list or object of the wrong type as empty (brief 5.2: wrong shape refuses the body)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -264,6 +269,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python has no nesting limit of its own (brief 5.2, scanner: 8 levels in a skipped value)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -284,6 +290,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python has no nesting limit of its own (brief 5.2, scanner: 8 levels in a skipped value)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -304,7 +311,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python takes it as empty",
+        "python_note": "Python takes it as empty (brief 5.2: wrong shape)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -325,6 +332,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python takes a list or object of the wrong type as empty (brief 5.2: wrong shape refuses the body)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -345,6 +353,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python takes a list or object of the wrong type as empty (brief 5.2: wrong shape refuses the body)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -365,7 +374,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python takes a list of the wrong type as empty",
+        "python_note": "Python takes a list of the wrong type as empty (brief 5.2: wrong shape)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -386,7 +395,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python takes a list of the wrong type as empty",
+        "python_note": "Python takes a list of the wrong type as empty (brief 5.2: wrong shape)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -407,7 +416,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python takes a list of the wrong type as empty",
+        "python_note": "Python takes a list of the wrong type as empty (brief 5.2: wrong shape)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -428,7 +437,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python takes a list of the wrong type as empty",
+        "python_note": "Python takes a list of the wrong type as empty (brief 5.2: wrong shape)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -449,6 +458,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python takes a list or object of the wrong type as empty (brief 5.2: wrong shape refuses the body)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -509,6 +519,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python has no limit on a member name (brief 5.2, scanner: 64 bytes)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -529,6 +540,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python has no limit on a member name (brief 5.2, scanner: 64 bytes)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -574,6 +586,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python has no nesting limit of its own (brief 5.2, scanner: 8 levels in a skipped value)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -614,6 +627,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python has no limit on unknown members; 32 names per object is this decoder's bound (known limit)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -634,6 +648,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python has no limit on unknown members; 32 names per object is this decoder's bound (known limit)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -702,6 +717,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python has no nesting limit of its own (brief 5.2, scanner: 8 levels in a skipped value)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -742,7 +758,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python has no depth limit of its own: a deep body ends in no answer (NF-22)",
+        "python_note": "Python has no depth limit of its own: a deep body ends in no answer (NF-22) (brief 5.2: scanner bounds)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -763,6 +779,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -811,6 +828,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python has no nesting limit of its own (brief 5.2, scanner: 8 levels in a skipped value)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]

@@ -22,6 +22,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python checks box_uid by a count of characters and not at all on poll (S13-R4, B-17 h)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -44,7 +45,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python does not check box_uid on poll",
+        "python_note": "Python does not check box_uid on poll (S13-R4, B-17 h)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]

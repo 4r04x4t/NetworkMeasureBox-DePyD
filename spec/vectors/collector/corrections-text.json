@@ -36,12 +36,75 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python applies the correction by its own conversion (brief 5.2 corrections; rules correction.*)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0179"]
     },
     {
-      "desc": "true and an array as the value of a number column read as NULL by the rule of every number, and are counted",
+      "desc": "true, false, an array and an object as the value of a correction on an address column leave the correction out: they never set NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "corrections": [
+            {
+              "field": "server_ip",
+              "id": 41,
+              "value": null
+            }
+          ],
+          "skipped": {
+            "corrections": 4
+          }
+        }
+      },
+      "id": "collector.ingest_decode.corrections-text-boolean-and-container-on-address-column",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"id\": 41, \"field\": \"server_ip\", \"value\": true}, {\"id\": 41, \"field\": \"server_ip\", \"value\": false}, {\"id\": 41, \"field\": \"server_ip\", \"value\": [1]}, {\"id\": 41, \"field\": \"server_ip\", \"value\": {\"v\": 1}}, {\"id\": 41, \"field\": \"server_ip\", \"value\": null}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores NULL, or the words True and False on a text column (decision V-06; rule correction.skip)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0179"]
+    },
+    {
+      "desc": "true, false, an array and an object as the value of a correction on a code column leave the correction out: they never set NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "corrections": [
+            {
+              "field": "box_mode",
+              "id": 41,
+              "value": null
+            }
+          ],
+          "skipped": {
+            "corrections": 4
+          }
+        }
+      },
+      "id": "collector.ingest_decode.corrections-text-boolean-and-container-on-code-column",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"id\": 41, \"field\": \"box_mode\", \"value\": true}, {\"id\": 41, \"field\": \"box_mode\", \"value\": false}, {\"id\": 41, \"field\": \"box_mode\", \"value\": [1]}, {\"id\": 41, \"field\": \"box_mode\", \"value\": {\"v\": 1}}, {\"id\": 41, \"field\": \"box_mode\", \"value\": null}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores NULL, or the words True and False on a text column (decision V-06; rule correction.skip)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0179"]
+    },
+    {
+      "desc": "true, false, an array and an object as the value of a correction on an integer column leave the correction out: they never set NULL",
       "expect": {
         "output": {
           "box_uid": "nmb-abcd-efgh-jkmn",
@@ -50,27 +113,85 @@
               "field": "down_bps",
               "id": 41,
               "value": null
-            },
-            {
-              "field": "loss_pct",
-              "id": 41,
-              "value": null
             }
           ],
-          "failed": {
-            "corrections.value": 2
+          "skipped": {
+            "corrections": 4
           }
         }
       },
-      "id": "collector.ingest_decode.corrections-text-boolean-and-container-on-number",
+      "id": "collector.ingest_decode.corrections-text-boolean-and-container-on-integer-column",
       "input": {
-        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"id\": 41, \"field\": \"down_bps\", \"value\": true}, {\"id\": 41, \"field\": \"loss_pct\", \"value\": [1]}]}",
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"id\": 41, \"field\": \"down_bps\", \"value\": true}, {\"id\": 41, \"field\": \"down_bps\", \"value\": false}, {\"id\": 41, \"field\": \"down_bps\", \"value\": [1]}, {\"id\": 41, \"field\": \"down_bps\", \"value\": {\"v\": 1}}, {\"id\": 41, \"field\": \"down_bps\", \"value\": null}]}",
         "now_ms": 1800000000000
       },
       "provenance": {
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores NULL, or the words True and False on a text column (decision V-06; rule correction.skip)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0179"]
+    },
+    {
+      "desc": "true, false, an array and an object as the value of a correction on a real column leave the correction out: they never set NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "corrections": [
+            {
+              "field": "loss_pct",
+              "id": 41,
+              "value": null
+            }
+          ],
+          "skipped": {
+            "corrections": 4
+          }
+        }
+      },
+      "id": "collector.ingest_decode.corrections-text-boolean-and-container-on-real-column",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"id\": 41, \"field\": \"loss_pct\", \"value\": true}, {\"id\": 41, \"field\": \"loss_pct\", \"value\": false}, {\"id\": 41, \"field\": \"loss_pct\", \"value\": [1]}, {\"id\": 41, \"field\": \"loss_pct\", \"value\": {\"v\": 1}}, {\"id\": 41, \"field\": \"loss_pct\", \"value\": null}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores NULL, or the words True and False on a text column (decision V-06; rule correction.skip)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0179"]
+    },
+    {
+      "desc": "true, false, an array and an object as the value of a correction on a text column leave the correction out: they never set NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "corrections": [
+            {
+              "field": "result_url",
+              "id": 41,
+              "value": null
+            }
+          ],
+          "skipped": {
+            "corrections": 4
+          }
+        }
+      },
+      "id": "collector.ingest_decode.corrections-text-boolean-and-container-on-text-column",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"id\": 41, \"field\": \"result_url\", \"value\": true}, {\"id\": 41, \"field\": \"result_url\", \"value\": false}, {\"id\": 41, \"field\": \"result_url\", \"value\": [1]}, {\"id\": 41, \"field\": \"result_url\", \"value\": {\"v\": 1}}, {\"id\": 41, \"field\": \"result_url\", \"value\": null}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores NULL, or the words True and False on a text column (decision V-06; rule correction.skip)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0179"]
@@ -128,6 +249,30 @@
       "req": ["REQ-RM-1065", "REQ-CL-0179"]
     },
     {
+      "desc": "a non-finite token as the value leaves the correction out: it is no number and the box did not ask for NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "skipped": {
+            "corrections": 4
+          }
+        }
+      },
+      "id": "collector.ingest_decode.corrections-text-non-finite-skips",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"id\": 41, \"field\": \"loss_pct\", \"value\": NaN}, {\"id\": 41, \"field\": \"down_bps\", \"value\": Infinity}, {\"id\": 41, \"field\": \"up_bps\", \"value\": -Infinity}, {\"id\": 41, \"field\": \"error\", \"value\": NaN}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores nan or fails the request (NF-4; rule correction.skip)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0179"]
+    },
+    {
       "desc": "\"abc\" on a number column: the correction is skipped and counted, never applied as NULL",
       "expect": {
         "output": {
@@ -146,7 +291,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python stores NULL for text that is no number",
+        "python_note": "Python stores NULL for text that is no number (brief 5.2: corrections)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0179"]
@@ -180,7 +325,7 @@
       "req": ["REQ-RM-1065", "REQ-CL-0179"]
     },
     {
-      "desc": "the native client sends the value in the column's own type",
+      "desc": "the native client sends the value in the column's own type; a fraction on an integer column is cut",
       "expect": {
         "output": {
           "box_uid": "nmb-abcd-efgh-jkmn",
@@ -196,28 +341,96 @@
               "field": "down_bps",
               "id": 41,
               "value": 11000
-            },
-            {
-              "cid": 3,
-              "field": "loss_pct",
-              "id": 41,
-              "value": null
             }
-          ],
-          "failed": {
-            "corrections.value": 1
-          }
+          ]
         }
       },
       "id": "collector.ingest_decode.corrections-text-number-as-number",
       "input": {
-        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"cid\": 1, \"id\": 41, \"field\": \"up_loaded_lat_ms\", \"value\": 11.0}, {\"cid\": 2, \"id\": 41, \"field\": \"down_bps\", \"value\": 11000.5}, {\"cid\": 3, \"id\": 41, \"field\": \"loss_pct\", \"value\": NaN}]}",
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"cid\": 1, \"id\": 41, \"field\": \"up_loaded_lat_ms\", \"value\": 11.0}, {\"cid\": 2, \"id\": 41, \"field\": \"down_bps\", \"value\": 11000.5}]}",
         "now_ms": 1800000000000
       },
       "provenance": {
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0179"]
+    },
+    {
+      "desc": "a number outside the column's range sets NULL and is counted, as a fresh upload of that value would store NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "corrections": [
+            {
+              "field": "down_bps",
+              "id": 41,
+              "value": null
+            },
+            {
+              "field": "loss_pct",
+              "id": 41,
+              "value": null
+            },
+            {
+              "field": "down_bps",
+              "id": 41,
+              "value": null
+            }
+          ],
+          "failed": {
+            "corrections.value": 3
+          }
+        }
+      },
+      "id": "collector.ingest_decode.corrections-text-number-out-of-range",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"id\": 41, \"field\": \"down_bps\", \"value\": -1}, {\"id\": 41, \"field\": \"loss_pct\", \"value\": 100.5}, {\"id\": 41, \"field\": \"down_bps\", \"value\": 1e+99}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores the value, or fails the request on one too large (NF-13, NF-4; rule correction.range)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0179"]
+    },
+    {
+      "desc": "a number of 40 bytes is read in both forms; one of 41 bytes, as a number or as text, leaves the correction out",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "corrections": [
+            {
+              "field": "down_bps",
+              "id": 41,
+              "value": 1000
+            },
+            {
+              "field": "down_bps",
+              "id": 41,
+              "value": 1000
+            }
+          ],
+          "skipped": {
+            "corrections": 3
+          }
+        }
+      },
+      "id": "collector.ingest_decode.corrections-text-number-text-limit",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"id\": 41, \"field\": \"down_bps\", \"value\": 1000.00000000000000000000000000000000000}, {\"id\": 41, \"field\": \"down_bps\", \"value\": \"1000.00000000000000000000000000000000000\"}, {\"id\": 41, \"field\": \"down_bps\", \"value\": 1000.000000000000000000000000000000000000}, {\"id\": 41, \"field\": \"down_bps\", \"value\": \"1000.000000000000000000000000000000000000\"}, {\"id\": 41, \"field\": \"error\", \"value\": 11111111111111111111111111111111111111111}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python converts a number text of any length (rule correction.skip; brief 5.2: 40 bytes)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0179"]
@@ -286,7 +499,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python stores NULL for an unknown setup code",
+        "python_note": "Python stores NULL for an unknown setup code (brief 5.2: corrections)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0179", "REQ-RM-0191"]
@@ -313,12 +526,13 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python applies the correction by its own conversion (brief 5.2 corrections; rules correction.*)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0179"]
     },
     {
-      "desc": "a text column takes text by its rule, cut to 512 bytes; a number stands as its own text; true is NULL",
+      "desc": "a text column takes text by its rule, cut to 512 bytes; a number stands as its own text",
       "expect": {
         "output": {
           "box_uid": "nmb-abcd-efgh-jkmn",
@@ -332,27 +546,20 @@
               "field": "error",
               "id": 41,
               "value": "12.50"
-            },
-            {
-              "field": "result_url",
-              "id": 41,
-              "value": null
             }
-          ],
-          "failed": {
-            "corrections.value": 1
-          }
+          ]
         }
       },
       "id": "collector.ingest_decode.corrections-text-text-column",
       "input": {
-        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"id\": 41, \"field\": \"server_name\", \"value\": \"sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss\"}, {\"id\": 41, \"field\": \"error\", \"value\": 12.50}, {\"id\": 41, \"field\": \"result_url\", \"value\": true}]}",
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"id\": 41, \"field\": \"server_name\", \"value\": \"sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss\"}, {\"id\": 41, \"field\": \"error\", \"value\": 12.50}]}",
         "now_ms": 1800000000000
       },
       "provenance": {
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores str(float): 12.5 (brief 5.2: the number's own text)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0179"]
@@ -423,7 +630,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's float() takes most of these",
+        "python_note": "Python's float() takes most of these (brief 5.2: corrections)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0179"]
@@ -486,6 +693,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python fails the whole request with an uncaught exception (NF-4; brief 5.2: the member is NULL)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0179"]

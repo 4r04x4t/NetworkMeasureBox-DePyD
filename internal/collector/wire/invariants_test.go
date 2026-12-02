@@ -30,6 +30,9 @@ func decodeInto(t testing.TB, in *Ingest, data []byte) Refusal {
 		return r
 	}
 	checkIngest(t, in)
+	if work := in.b.sc.work; work > workPerByte*int64(len(data))+workFixed {
+		t.Fatalf("work %d for a body of %d bytes is over the bound", work, len(data))
+	}
 	return r
 }
 

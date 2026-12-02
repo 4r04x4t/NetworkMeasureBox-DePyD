@@ -68,12 +68,20 @@ func ParseIngest(data []byte, opt Options) (*Ingest, Refusal) {
 // decoder's state once per decode slot and not once per body. Everything of the body read
 // before is cleared first; after a refusal the Ingest holds nothing.
 func (in *Ingest) Parse(data []byte, opt Options) Refusal {
-	*in = Ingest{}
+	in.clear()
 	r := in.parse(data, opt)
 	if r != RefNone {
-		*in = Ingest{}
+		in.clear()
 	}
 	return r
+}
+
+// clear empties the decoder; only the count of bodies goes on, so that an iterator made for an
+// earlier body is known as such.
+func (in *Ingest) clear() {
+	gen := in.b.gen + 1
+	*in = Ingest{}
+	in.b.gen = gen
 }
 
 func (in *Ingest) parse(data []byte, opt Options) Refusal {
@@ -114,6 +122,11 @@ func (s *SpeedIter) Next(row *SpeedRow) bool {
 	return true
 }
 
+// Complete reports, after Next returned false, that the whole list was walked: every element
+// the validating pass counted was passed. The server checks it before it commits; false means
+// the body or the decoder was changed under the iterator and the rows read are not all rows.
+func (s *SpeedIter) Complete() bool { return s.it.complete() }
+
 // PingIter walks ping_hours.
 type PingIter struct{ it listIter }
 
@@ -128,6 +141,11 @@ func (p *PingIter) Next(row *PingHour) bool {
 	copy(row.Vals[:], p.it.b.vals[:])
 	return true
 }
+
+// Complete reports, after Next returned false, that the whole list was walked: every element
+// the validating pass counted was passed. The server checks it before it commits; false means
+// the body or the decoder was changed under the iterator and the rows read are not all rows.
+func (p *PingIter) Complete() bool { return p.it.complete() }
 
 // EventIter walks events.
 type EventIter struct{ it listIter }
@@ -144,6 +162,11 @@ func (e *EventIter) Next(row *Event) bool {
 	return true
 }
 
+// Complete reports, after Next returned false, that the whole list was walked: every element
+// the validating pass counted was passed. The server checks it before it commits; false means
+// the body or the decoder was changed under the iterator and the rows read are not all rows.
+func (e *EventIter) Complete() bool { return e.it.complete() }
+
 // CorrectionIter walks corrections.
 type CorrectionIter struct{ it listIter }
 
@@ -159,6 +182,11 @@ func (ci *CorrectionIter) Next(c *Correction) bool {
 	*c = Correction{CID: b.vals[coCID], ID: b.vals[coID].I, Field: b.corrField, Value: b.vals[coValue]}
 	return true
 }
+
+// Complete reports, after Next returned false, that the whole list was walked: every element
+// the validating pass counted was passed. The server checks it before it commits; false means
+// the body or the decoder was changed under the iterator and the rows read are not all rows.
+func (ci *CorrectionIter) Complete() bool { return ci.it.complete() }
 
 // diagnostics is the validating pass over the diagnostics member.
 func (b *body) diagnostics() Refusal {
@@ -177,7 +205,7 @@ func (b *body) diagnostics() Refusal {
 		b.diag = DiagNoText
 	case ts.Kind != Int:
 		b.diag = DiagNoTS
-	case ts.I > b.opt.NowMs+FutureMs:
+	case b.future(ts.I):
 		b.diag = DiagFuture
 	default:
 		b.diag = DiagOK

@@ -3,11 +3,12 @@ package wire
 // body is what the decoders of both routes share: the scanner over the request body, the
 // scratch memory of one row, where each list starts, and the counts of the validating pass.
 type body struct {
+	gen   uint64 // counts the bodies this decoder was given; an iterator belongs to one of them
 	sc    scanner
 	opt   Options
 	stats Stats
 
-	span      [NumKinds]int // position of each list's "[", -1 when the body has none
+	span      [NumKinds]int // position of each list's "[", 0 when the body has none
 	vals      [MaxFields]Value
 	buf       []byte // the texts of the row in vals
 	corrField int    // the member a correction names, as an index of the speed row
@@ -41,6 +42,9 @@ type Stats struct {
 
 // parse is the validating pass over a whole body by the table of its members.
 func (b *body) parse(data []byte, tab []field, opt Options) Refusal {
+	if opt.NowMs <= 0 {
+		return RefInternal
+	}
 	if len(data) == 0 {
 		return RefEmptyBody
 	}
@@ -49,9 +53,6 @@ func (b *body) parse(data []byte, tab []field, opt Options) Refusal {
 	}
 	b.sc.b, b.opt = data, opt
 	b.buf, b.hbuf = b.room[:0], b.hroom[:0]
-	for k := range b.span {
-		b.span[k] = -1
-	}
 	b.sc.ws()
 	if b.sc.peek() != '{' {
 		return b.notAnObject()
@@ -60,6 +61,12 @@ func (b *body) parse(data []byte, tab []field, opt Options) Refusal {
 		return r
 	}
 	return b.end()
+}
+
+// future reports whether a time is more than FutureMs ahead of the server's clock. NowMs is
+// above 0 and v is not negative, so the subtraction cannot overflow (an addition could).
+func (b *body) future(v int64) bool {
+	return v > b.opt.NowMs && v-b.opt.NowMs > FutureMs
 }
 
 // end: only white space may follow the body's value.
@@ -101,6 +108,7 @@ func (b *body) top(tab []field) Refusal {
 }
 
 func (b *body) topMember(tab []field, o *objState) Refusal {
+	b.sc.work += int64(len(tab))
 	idx := lookup(tab, b.sc.name[:b.sc.nameLen])
 	if idx < 0 {
 		return b.sc.unknown(o, skipDepth)
@@ -198,6 +206,7 @@ func (sc *scanner) object(tab []field, level int, vals []Value, buf []byte, fail
 }
 
 func (sc *scanner) memberValue(tab []field, o *objState, vals []Value, buf []byte, failed []int) ([]byte, Refusal) {
+	sc.work += int64(len(tab))
 	idx := lookup(tab, sc.name[:sc.nameLen])
 	if idx < 0 {
 		return buf, sc.unknown(o, skipDepth)

@@ -307,6 +307,9 @@ func pollOutput(p *Poll) map[string]any {
 }
 
 func refusalByCode(code string) (Refusal, bool) {
+	if code == "none" {
+		return RefNone, true // "not refused": the writers must turn it into the internal error
+	}
 	for r := RefNone + 1; r < numRefusals; r++ {
 		if r.Code() == code {
 			return r, true

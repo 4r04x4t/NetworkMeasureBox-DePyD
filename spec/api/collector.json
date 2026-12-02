@@ -2,7 +2,7 @@
   "$schema": "meta/api-collector.schema.json",
   "format": 1,
   "compat": "nmb-collector-protocol-1",
-  "desc": "Protocol 1 of the collector: what a box (the Python version or the native build) sends to POST /api/ingest and POST /api/poll, and how the native collector reads it. The Python wire is unchanged; the reading rules are the native server's. Members marked python false in errors are answers the Python server never sends. Texts of answers are fixed. The log and audit route is not part of this file until its contract is accepted.",
+  "desc": "Protocol 1 of the collector: what a box (the Python version or the native build) sends to POST /api/ingest and POST /api/poll, and how the native collector reads it. The Python wire is unchanged; the reading rules are the native server's. Members marked python false in errors are answers the Python server never sends. Texts of answers are fixed. The log and audit route is not part of this file until its contract is accepted. The meta-schema checks only the form of this file. What it cannot express is checked by the Go tests of internal/collector/wire (spec_test.go, specform_test.go) and must be re-implemented for a second code base: no code of errors, name of limits, codes, objects, members of one object or id of rules twice; every text member with max_bytes and every int member with min and max; every of, rows, codes, body and max_body naming an entry; no error text that needs a JSON escape; no member the meta-schema does not have; and that tables, limits, texts, paths, on_fail, the python flags and the rules' texts equal the code.",
   "contract": [
     "F-04e 4.20 (the collector protocol) as read on pkg/F-04@4ce2ae9",
     "docs/briefs/S-13.md sections 4, 5.1, 5.2, 5.5, 5.8",
@@ -77,7 +77,7 @@
       "value": 64
     },
     {
-      "desc": "different unknown member names in one object",
+      "desc": "different unknown member names in one object; a known limit: a later client that adds more than 32 members to one object is refused",
       "name": "unknown_members",
       "unit": "count",
       "value": 32
@@ -185,7 +185,7 @@
           "max": 1,
           "min": 1,
           "name": "protocol",
-          "note": "absent, or the integer rule gives 1; anything else, null included: unsupported_protocol",
+          "note": "absent, or a number whose value is the integer 1 (rule value.protocol); anything else, null included: unsupported_protocol",
           "on_fail": "refuse",
           "type": "int"
         },
@@ -784,9 +784,9 @@
     {
       "by": "decoder",
       "code": "not_an_object",
-      "python": false,
+      "python": true,
       "status": 400,
-      "text": "body must be an object",
+      "text": "expected a JSON object",
       "when": "the body is a well-formed value that is not an object"
     },
     {
@@ -964,6 +964,14 @@
       "status": 503,
       "text": "settings unavailable",
       "when": "the settings file could not be read for longer than its bound"
+    },
+    {
+      "by": "server",
+      "code": "internal_error",
+      "python": false,
+      "status": 500,
+      "text": "internal error",
+      "when": "the server's own fault, never a body's: a decoder called without a clock (rule clock.required), or the answer of 'not refused' asked for"
     }
   ],
   "answers": [
@@ -1015,7 +1023,7 @@
     },
     {
       "id": "scan.name",
-      "text": "A member name is decoded like any string and compared by its decoded bytes, exactly (no case folding, no normalisation). A decoded name longer than member_name: member_name_too_long."
+      "text": "A member name is decoded like any string (scan.string, without the text rule) and compared by its decoded bytes, exactly (no case folding, no normalisation). Two names that differ only in bytes or escapes that become U+FFFD are therefore the same name. A decoded name longer than member_name: member_name_too_long."
     },
     {
       "id": "scan.duplicate",
@@ -1067,11 +1075,23 @@
     },
     {
       "id": "value.ip",
-      "text": "An address member takes the empty string as the empty text, or an address literal of at most ip_text bytes: IPv4 as four decimal numbers 0..255 without a leading zero, or IPv6 in any valid text form without a zone. An IPv6 address is kept in the form of RFC 5952. Anything else fails."
+      "text": "An address member takes the empty string as the empty text, or an address literal of at most ip_text bytes: IPv4 as four decimal numbers 0..255 without a leading zero; or IPv6 in any valid text form (RFC 4291 2.2: with or without ::, with or without an IPv4 dotted quad as the last 32 bits), without a zone. Anything else fails."
+    },
+    {
+      "id": "value.ip_form",
+      "text": "The kept form of an address. IPv4: the dotted quad. IPv6: eight groups of lower-case hex digits without leading zeros, the first of the longest runs of two or more zero groups written as :: (RFC 5952 4.1 to 4.3). The last 32 bits are written as a dotted quad only when the first 80 bits are zero and the next 16 are ffff (::ffff:192.0.2.1); in every other case as two hex groups: ::192.0.2.1 is kept as ::c000:201 and 64:ff9b::192.0.2.1 as 64:ff9b::c000:201. The inet_ntop of glibc writes other forms (a dotted quad for ::192.0.2.1), so a C code base must not use it for the kept form."
     },
     {
       "id": "value.flag",
       "text": "share_diagnostics and allow_remote_control: only the JSON value true is consent. Every other value of any type, and an absent member, is no consent and is never a refusal."
+    },
+    {
+      "id": "value.protocol",
+      "text": "protocol must be a number of at most number_text bytes whose value is the integer 1: 1, 1.0, 1e0 and 10e-1 are accepted; a value with a fraction (1.9, 1.0000000000000000000000001) is not cut but refused, like every other value: unsupported_protocol."
+    },
+    {
+      "id": "clock.required",
+      "text": "A decoder is given the server's clock in ms. Without one (0 or below) it refuses every body with internal_error, because every real time would read as in the future. 'More than future_ms ahead' is computed without overflow: t > now and t - now > future_ms."
     },
     {
       "id": "value.bool",
@@ -1079,7 +1099,7 @@
     },
     {
       "id": "shape.list",
-      "text": "A list member must hold an array (results: null reads as empty), isp and diagnostics an object; another type: wrong_shape. An array with more elements than its limit: too_many_rows (results: too_many_results); every element counts, also one that is skipped."
+      "text": "A list member must hold an array (results: null reads as empty), isp and diagnostics an object; another type: wrong_shape. An array with more elements than its limit: too_many_rows (results: too_many_results); every element counts, also one that is skipped. The refusal is given at the start of the first element over the limit, before that element is read: whatever stands there, also bytes that are no JSON, is not looked at."
     },
     {
       "id": "row.element",
@@ -1103,19 +1123,23 @@
     },
     {
       "id": "correction.null",
-      "text": "value absent or null: the member is set to NULL."
+      "text": "value absent or null: the member is set to NULL (the box asked for it)."
+    },
+    {
+      "id": "correction.skip",
+      "text": "A correction overwrites a stored measurement, so a value that does not fit leaves the correction out (skipped and counted) and never sets NULL: true or false, an array or an object, on every kind of member; a non-finite token; a number or a number as text of more than number_text bytes; text that is no number on an integer or real member; a value that fails value.code or value.ip on a code or address member."
     },
     {
       "id": "correction.text",
-      "text": "value a string for an integer or real member (a Python box sends \"11.0\"): the decoded text must be [+-]digits[.digits][(e|E)[+-]digits] of at most number_text bytes; it is then converted by number.int or number.real and, when it is out of range, the member is set to NULL and counted. A string that is not of that form: the correction is skipped and counted, never applied as NULL."
+      "text": "value a string for an integer or real member (a Python box sends \"11.0\"): the decoded text must be [+-]digits[.digits][(e|E)[+-]digits] of at most number_text bytes; it is then converted by number.int or number.real."
     },
     {
-      "id": "correction.listed",
-      "text": "value for a code or address member that fails value.code or value.ip: the correction is skipped and counted."
+      "id": "correction.range",
+      "text": "A number, or a number as text, that is outside the member's range sets the member to NULL and is counted, as a fresh upload of that value would store NULL."
     },
     {
       "id": "correction.other",
-      "text": "Every other value is read by the rules of the member's type (value.*), NULL on failure included."
+      "text": "Every other value is read by the rules of the member's type: text by value.text, a number where text is expected by value.number_for_text."
     },
     {
       "id": "row.result",
@@ -1131,7 +1155,7 @@
     },
     {
       "id": "answer.bytes",
-      "text": "Answer bodies are written with a comma and a space between members and elements, a colon and a space after a name, the members in the order of answers, integers in decimal. An error text is one of errors; no answer ever holds a byte of the request."
+      "text": "Answer bodies are written with a comma and a space between members and elements, a colon and a space after a name, the members in the order of answers, integers in decimal. An error text is one of errors; no answer ever holds a byte of the request. There is no answer for 'not refused': a writer asked for it writes internal_error."
     },
     {
       "id": "bound.memory",

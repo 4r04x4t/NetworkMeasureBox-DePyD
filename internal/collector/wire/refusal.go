@@ -1,7 +1,8 @@
 package wire
 
 // Refusal is one of the fixed answers that refuse a request (brief S-13 5.1: no answer carries
-// any part of the request). RefNone means "not refused".
+// any part of the request). RefNone means "not refused"; it is not an answer, and its Code,
+// Status and Text are those of RefInternal.
 type Refusal uint8
 
 // The refusals of the box routes. The decoders of this package return the first group; the
@@ -35,6 +36,7 @@ const (
 	RefStorageFull
 	RefBusy
 	RefSettings
+	RefInternal // the server's own fault, never a body's: also what RefNone reads as an answer
 	numRefusals
 )
 
@@ -49,14 +51,14 @@ type refusalRow struct {
 //nmb:allow-long one line per refusal: a table, not logic
 func refusalOf(r Refusal) refusalRow {
 	switch r {
-	case RefNone:
-		return refusalRow{"none", 200, ""}
 	case RefEmptyBody:
 		return refusalRow{"empty_body", 400, "empty body"}
 	case RefBodyTooLarge:
 		return refusalRow{"body_too_large", 413, "body too large"}
+	case RefInvalidJSON:
+		return refusalRow{"invalid_json", 400, "invalid json"}
 	case RefNotObject:
-		return refusalRow{"not_an_object", 400, "body must be an object"}
+		return refusalRow{"not_an_object", 400, "expected a JSON object"}
 	case RefDuplicate:
 		return refusalRow{"duplicate_member", 400, "duplicate member"}
 	case RefDepth:
@@ -79,7 +81,9 @@ func refusalOf(r Refusal) refusalRow {
 	return serverRefusalOf(r)
 }
 
-// serverRefusalOf holds the refusals the server makes; an unknown value reads as invalid JSON.
+// serverRefusalOf holds the refusals the server makes. RefNone and every value outside the list
+// read as the internal error: asking for the answer of "not refused" is a fault of the caller,
+// and it must never become an answer that looks like a success or like a fault of the box.
 func serverRefusalOf(r Refusal) refusalRow {
 	switch r {
 	case RefInvalidToken:
@@ -109,7 +113,7 @@ func serverRefusalOf(r Refusal) refusalRow {
 	case RefSettings:
 		return refusalRow{"settings_unavailable", 503, "settings unavailable"}
 	}
-	return refusalRow{"invalid_json", 400, "invalid json"}
+	return refusalRow{"internal_error", 500, "internal error"}
 }
 
 // Code is the refusal's name in the specification and in log lines.

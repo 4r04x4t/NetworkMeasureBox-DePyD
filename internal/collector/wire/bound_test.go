@@ -1,7 +1,6 @@
 package wire
 
 import (
-	"flag"
 	"runtime"
 	"testing"
 	"unsafe"
@@ -90,42 +89,47 @@ func TestAllocationBoundPollAndReport(t *testing.T) {
 	}
 }
 
-// TestTimeIsLinear: a body 16 times as long takes about 16 times as long, for every family;
-// quadratic work would take 256 times as long. The bound is 64 times, wide enough for a busy
-// machine and for QEMU. (The benchmark, not this test, gives the figures.)
-func TestTimeIsLinear(t *testing.T) {
-	const small, factor = 32 << 10, 16
-	for _, fam := range hostileFamilies() {
-		a, b := fam.build(small), fam.build(small*factor)
-		ta, tb := fastest(t, a), fastest(t, b)
-		if tb > ta*4*factor {
-			t.Errorf("%s: %d bytes take %d ns, %d bytes take %d ns: more than %d times as long", fam.name, len(a), ta, len(b), tb, 4*factor)
+// TestWorkIsLinear: the scanner's own count of its work (scanner.work) for parsing a body and
+// reading all its rows stays under workPerByte times the body's length plus workFixed, for
+// every hostile family at three sizes; and a body 16 times as long costs at most 16 times the
+// work and a little. The count does not depend on the machine: this is the time bound without
+// a clock. (The benchmark gives the figures in seconds.)
+func TestWorkIsLinear(t *testing.T) {
+	worst, worstName := 0.0, ""
+	families := hostileFamilies()
+	for _, v := range vFamilies() { // the verifier's families too
+		families = append(families, bodyFamily(v))
+	}
+	for _, fam := range families {
+		if len(fam.build(4<<10)) == 0 {
+			continue
+		}
+		var per [3]float64
+		for k, size := range []int{4 << 10, 64 << 10, 1 << 20} {
+			data := fam.build(size)
+			in := new(Ingest)
+			readEveryList(t, in, data, wideOpen())
+			work := in.b.sc.work
+			if work > workPerByte*int64(len(data))+workFixed {
+				t.Errorf("%s, %d bytes: work %d is over the bound", fam.name, len(data), work)
+			}
+			per[k] = float64(work) / float64(len(data))
+			if per[k] > worst {
+				worst, worstName = per[k], fam.name
+			}
+		}
+		if per[2] > per[1]*1.05+0.01 {
+			t.Errorf("%s: work per byte grows with the body: %.3f at 64 KiB, %.3f at 1 MiB", fam.name, per[1], per[2])
 		}
 	}
+	t.Logf("most work per body byte: %.2f (%s); the bound is %d", worst, worstName, workPerByte)
 }
 
-// fastest is the shorter of two timed runs over data, in ns. Each run is five readings (the
-// test sets the benchmark length itself, so that it does not take a second per run).
-func fastest(t *testing.T, data []byte) int64 {
+// readEveryList parses a body and reads every row of every list and the report.
+func readEveryList(t testing.TB, in *Ingest, data []byte, opt Options) {
 	t.Helper()
-	length := flag.Lookup("test.benchtime")
-	if length == nil {
-		t.Fatal("no benchtime flag")
+	if r := in.Parse(data, opt); r != RefNone {
+		t.Fatalf("refused: %s", r.Code())
 	}
-	old := length.Value.String()
-	if err := length.Value.Set("5x"); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = length.Value.Set(old) }()
-	best := int64(1) << 62
-	for try := 0; try < 2; try++ {
-		in := new(Ingest)
-		res := testing.Benchmark(func(b *testing.B) {
-			for b.Loop() {
-				readAllInto(b, in, data, wideOpen())
-			}
-		})
-		best = min(best, max(res.NsPerOp(), 1))
-	}
-	return best
+	checkIngest(t, in)
 }

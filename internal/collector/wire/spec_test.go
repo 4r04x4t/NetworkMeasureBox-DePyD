@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"reflect"
@@ -14,6 +15,8 @@ import (
 
 const specPath = "../../../spec/api/collector.json"
 
+// The spec file as the tests read it: every member the meta-schema allows, so that a member it
+// does not allow fails the strict reading (parseSpec).
 type specMember struct {
 	Name     string `json:"name"`
 	Type     string `json:"type"`
@@ -25,48 +28,99 @@ type specMember struct {
 	Rows     string `json:"rows"`
 	NullOK   bool   `json:"null_ok"`
 	OnFail   string `json:"on_fail"`
+	Note     string `json:"note"`
+}
+
+type specLimit struct {
+	Name  string `json:"name"`
+	Unit  string `json:"unit"`
+	Value int64  `json:"value"`
+	Desc  string `json:"desc"`
+}
+
+type specCodes struct {
+	Name   string   `json:"name"`
+	Values []string `json:"values"`
+	Source string   `json:"source"`
+}
+
+type specObject struct {
+	Name    string       `json:"name"`
+	Desc    string       `json:"desc"`
+	Members []specMember `json:"members"`
+}
+
+type specRequest struct {
+	Path    string `json:"path"`
+	Method  string `json:"method"`
+	Body    string `json:"body"`
+	MaxBody string `json:"max_body"`
+}
+
+type specError struct {
+	Code   string `json:"code"`
+	Status int    `json:"status"`
+	Text   string `json:"text"`
+	By     string `json:"by"`
+	Python bool   `json:"python"`
+	When   string `json:"when"`
+}
+
+type specAnswer struct {
+	Name   string `json:"name"`
+	Status int    `json:"status"`
+	Body   string `json:"body"`
+	Desc   string `json:"desc"`
+}
+
+type specCommand struct {
+	Kind string `json:"kind"`
+	Args string `json:"args"`
+}
+
+type specRule struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
 }
 
 type specFile struct {
-	Compat string `json:"compat"`
-	Limits []struct {
-		Name  string `json:"name"`
-		Value int64  `json:"value"`
-	} `json:"limits"`
-	Codes []struct {
-		Name   string   `json:"name"`
-		Values []string `json:"values"`
-	} `json:"codes"`
-	Objects []struct {
-		Name    string       `json:"name"`
-		Members []specMember `json:"members"`
-	} `json:"objects"`
-	Requests []struct {
-		Path, Method, Body string
-		MaxBody            string `json:"max_body"`
-	} `json:"requests"`
-	Errors []struct {
-		Code   string `json:"code"`
-		Status int    `json:"status"`
-		Text   string `json:"text"`
-		By     string `json:"by"`
-	} `json:"errors"`
-	Answers []struct {
-		Name, Body string
-	} `json:"answers"`
-	Commands []struct {
-		Kind string `json:"kind"`
-	} `json:"commands"`
+	Schema   string        `json:"$schema"`
+	Format   int           `json:"format"`
+	Compat   string        `json:"compat"`
+	Desc     string        `json:"desc"`
+	Contract []string      `json:"contract"`
+	Limits   []specLimit   `json:"limits"`
+	Codes    []specCodes   `json:"codes"`
+	Objects  []specObject  `json:"objects"`
+	Requests []specRequest `json:"requests"`
+	Errors   []specError   `json:"errors"`
+	Answers  []specAnswer  `json:"answers"`
+	Commands []specCommand `json:"commands"`
+	Rules    []specRule    `json:"rules"`
 }
 
-func loadSpec(t *testing.T) specFile {
+// parseSpec reads the spec text strictly: a member the structs above do not have is an error.
+func parseSpec(raw []byte) (specFile, error) {
+	var s specFile
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(&s)
+	return s, err
+}
+
+func readSpec(t *testing.T) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(specPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var s specFile
-	if err := json.Unmarshal(raw, &s); err != nil {
+	return raw
+}
+
+func loadSpec(t *testing.T) specFile {
+	t.Helper()
+	s, err := parseSpec(readSpec(t))
+	if err != nil {
 		t.Fatal(err)
 	}
 	if s.Compat != "nmb-collector-protocol-1" {
@@ -274,8 +328,28 @@ func TestRefusalsMatchSpec(t *testing.T) {
 			t.Errorf("refusal %s: by %q in the spec", e.Code, e.By)
 		}
 	}
-	if RefNone.Status() != 200 || RefNone.Text() != "" || Refusal(200).Code() != "invalid_json" {
-		t.Error("RefNone or an unknown refusal reads wrong")
+}
+
+// V-09: there is no answer for "not refused". RefNone and every value outside the list read as
+// the internal error, so a caller's mistake can never be sent as a success, as an empty error
+// text or as a fault of the box.
+func TestNoAnswerForNotRefused(t *testing.T) {
+	want := `{"ok": false, "error": "internal error"}`
+	for _, r := range []Refusal{RefNone, numRefusals, numRefusals + 1, 200, 255} {
+		if r.Status() != 500 || r.Text() != "internal error" || r.Code() != "internal_error" {
+			t.Errorf("refusal %d reads as %d %q %q", r, r.Status(), r.Text(), r.Code())
+		}
+		if got := string(AppendRefusal([]byte("x"), r)); got != "x"+want {
+			t.Errorf("AppendRefusal(%d) = %s", r, got)
+		}
+	}
+	if RefInternal.Status() != 500 || string(AppendRefusal(nil, RefInternal)) != want {
+		t.Error("the internal error itself reads wrong")
+	}
+	for r := RefNone + 1; r < RefInternal; r++ {
+		if r.Status() < 400 || r.Status() == 500 || r.Text() == "" || r.Text() == "internal error" {
+			t.Errorf("refusal %s: status %d text %q", r.Code(), r.Status(), r.Text())
+		}
 	}
 }
 

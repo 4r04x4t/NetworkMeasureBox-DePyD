@@ -14,6 +14,13 @@ const (
 	headBytes      = 512
 )
 
+// The time bound in units of scanner.work: parsing a body of n bytes and reading every row of
+// it takes at most workPerByte*n + workFixed.
+const (
+	workPerByte = 64
+	workFixed   = 4096
+)
+
 // Shared value ranges (F-04e 4.20: id, ms, count, us).
 const (
 	maxID       = 1<<53 - 1
@@ -70,8 +77,17 @@ func PollLimits() Limits {
 	return Limits{Body: MaxPollBody, Rows: [NumKinds]int{KindResult: MaxResults}}
 }
 
+// The paths of the two box routes.
+const (
+	PathIngest = "/api/ingest"
+	PathPoll   = "/api/poll"
+)
+
 // Options are what a decoder needs besides the body.
 type Options struct {
 	Limits Limits
-	NowMs  int64 // the server's clock, ms UTC; times more than FutureMs ahead of it are not trusted
+	// NowMs is the server's clock, ms UTC; times more than FutureMs ahead of it are not trusted.
+	// It must be above 0: a decoder called without a clock refuses with RefInternal, because
+	// with a clock of 0 every real time would read as "in the future" and be lost unseen.
+	NowMs int64
 }

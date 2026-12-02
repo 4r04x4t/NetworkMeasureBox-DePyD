@@ -47,6 +47,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python's list limits are fixed and it has none on results (B-17 h); the vector lowers a limit to stay small",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -79,7 +80,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python stores the words True and False for text",
+        "python_note": "Python stores the words True and False for text (brief 5.2: value table, NF-13)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -114,7 +115,82 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python stores negative speeds",
+        "python_note": "Python stores negative speeds (brief 5.2: value table, NF-13)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a decoder called without the server's clock (now_ms -1) refuses every body with the internal error: nothing is decoded with a clock that would make every real time a future one",
+      "expect": {
+        "error": {
+          "code": "internal_error"
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-clock-negative",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"ts\": 1700000000000}]}",
+        "now_ms": -1
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "no Python counterpart: the Python server never compares a time with its clock (rule clock.required)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the smallest clock, 1 ms: a time of 86,400,001 ms is exactly 24 hours ahead and kept, one more is NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "failed": {
+            "speedtests.ts": 1
+          },
+          "speedtests": [
+            {
+              "id": 1,
+              "ts": 86400001
+            },
+            {
+              "id": 2
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-clock-one",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"ts\": 86400001}, {\"id\": 2, \"ts\": 86400002}]}",
+        "now_ms": 1
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores any ts (brief 5.2: future time)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a decoder called without the server's clock (now_ms 0) refuses every body with the internal error: nothing is decoded with a clock that would make every real time a future one",
+      "expect": {
+        "error": {
+          "code": "internal_error"
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-clock-zero",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"ts\": 1700000000000}]}",
+        "now_ms": 0
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "no Python counterpart: the Python server never compares a time with its clock (rule clock.required)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -194,7 +270,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python checks only the four setup members",
+        "python_note": "Python checks only the four setup members (brief 5.2: value table, NF-13)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-RM-0191"]
@@ -219,6 +295,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python applies the correction by its own conversion (brief 5.2 corrections; rules correction.*)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0179"]
@@ -258,6 +335,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the value as sent or converted (NF-13; brief 5.2: a value outside its type or range is NULL)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -306,7 +384,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python stores it and drops the real reports (NF-28)",
+        "python_note": "Python stores it and drops the real reports (NF-28) (brief 5.2: future time, NF-28)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -416,6 +494,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the value as sent or converted (NF-13; brief 5.2: a value outside its type or range is NULL)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -436,7 +515,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python answers body too large (NF-14)",
+        "python_note": "Python answers body too large (NF-14) (brief 5.1, NF-14)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -515,6 +594,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the row (brief 5.2 and F-04e 4.20: a row without a usable id, hour or target is skipped)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -577,6 +657,40 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python fails the whole request with an uncaught exception (NF-4; brief 5.2: the member is NULL)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "an exponent of three and more digits is read whole: 1e100 on an integer member is out of range (NULL, counted), never 1e10; leading zeros in an exponent change nothing",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "failed": {
+            "speedtests.cycle_ts": 1,
+            "speedtests.server_id": 1
+          },
+          "speedtests": [
+            {
+              "down_bps": 100000000000,
+              "duration_ms": 123,
+              "id": 1,
+              "up_bps": 100000000000
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-exponent-long",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"cycle_ts\": 1e100, \"down_bps\": 1e011, \"up_bps\": 1e0000000000000000000000000000000011, \"server_id\": 5e123, \"duration_ms\": 123456e-003}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python fails the whole request on a value too large for its database (NF-4; brief 5.2: the member is NULL)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -597,7 +711,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python takes any truthy value, the text \"false\" too",
+        "python_note": "Python takes any truthy value, the text \"false\" too (brief 5.2: consent flags, NF-2)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -660,7 +774,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python takes any truthy value, the text \"false\" too",
+        "python_note": "Python takes any truthy value, the text \"false\" too (brief 5.2: consent flags, NF-2)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -681,7 +795,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python takes any truthy value, the text \"false\" too",
+        "python_note": "Python takes any truthy value, the text \"false\" too (brief 5.2: consent flags, NF-2)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -702,7 +816,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python takes any truthy value, the text \"false\" too",
+        "python_note": "Python takes any truthy value, the text \"false\" too (brief 5.2: consent flags, NF-2)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -723,7 +837,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python takes any truthy value, the text \"false\" too",
+        "python_note": "Python takes any truthy value, the text \"false\" too (brief 5.2: consent flags, NF-2)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -777,7 +891,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python cuts through a double: int(float(v))",
+        "python_note": "Python cuts through a double: int(float(v)) (brief 5.2: text rules, NF-20)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -804,6 +918,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the row (brief 5.2 and F-04e 4.20: a row without a usable id, hour or target is skipped)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -881,6 +996,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the value as sent or converted (NF-13; brief 5.2: a value outside its type or range is NULL)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -915,7 +1031,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python reads the text \"5\" as the id 5 and stores ids of any size",
+        "python_note": "Python reads the text \"5\" as the id 5 and stores ids of any size (brief 5.2: row rules)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -950,6 +1066,42 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores str(v) cut by characters, control characters as sent (NF-20; brief 5.2 text rules, rule value.ip_form)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0010"]
+    },
+    {
+      "desc": "the kept form of IPv6: the last 32 bits are a dotted quad only in an IPv4-mapped address; ::192.0.2.1 and 64:ff9b::192.0.2.1 are kept in hex groups; the first of two equal runs of zeros is the one written ::; a single zero group is not",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "speedtests": [
+            {
+              "client_ip": "::c000:201",
+              "client_ipv6": "64:ff9b::c000:201",
+              "id": 1,
+              "server_ip": "::ffff:192.0.2.1"
+            },
+            {
+              "client_ip": "2001:db8::1:0:0:1",
+              "client_ipv6": "2001:db8:0:1::1",
+              "id": 2,
+              "server_ip": "2001:db8:0:1:2:3:4:5"
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-ip-kept-form",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"client_ip\": \"::192.0.2.1\", \"client_ipv6\": \"64:ff9b::192.0.2.1\", \"server_ip\": \"::FFFF:C000:201\"}, {\"id\": 2, \"client_ip\": \"2001:db8:0:0:1:0:0:1\", \"client_ipv6\": \"2001:db8:0:1:0:0:0:1\", \"server_ip\": \"2001:db8:0:1:2:3:4:5\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores the text as sent (rule value.ip_form; glibc's inet_ntop would write ::192.0.2.1)",
         "source": "written"
       },
       "req": ["REQ-RM-1065", "REQ-CL-0010"]
@@ -983,7 +1135,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python stores any text",
+        "python_note": "Python stores any text (brief 5.2: value table, NF-13)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1040,7 +1192,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python reads the text \"50\" as 50",
+        "python_note": "Python reads the text \"50\" as 50 (brief 5.2: value table, NF-13)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1075,6 +1227,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the value as sent or converted (NF-13; brief 5.2: a value outside its type or range is NULL)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1111,6 +1264,78 @@
       "req": ["REQ-RM-1065"]
     },
     {
+      "desc": "a duplicate member in an element within the limit is met first and named",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-list-limit-after-a-duplicate",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{}, {\"a\": 1, \"a\": 2}, {}]}",
+        "limits": {
+          "speedtests": 2
+        },
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python keeps the last of two members of one name (brief 5.2: a duplicate refuses the body)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the element over the limit holds a duplicate member: the limit is named, the element is not read",
+      "expect": {
+        "error": {
+          "code": "too_many_rows"
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-list-limit-before-a-duplicate",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{}, {}, {\"a\": 1, \"a\": 2}]}",
+        "limits": {
+          "speedtests": 2
+        },
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python keeps the last duplicate and has its own fixed limit (rule shape.list; B-17 h)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "too_many_rows is given at the start of the first element over the limit (2 for the vector), before it is read: bytes that are no JSON stand there and are not looked at",
+      "expect": {
+        "error": {
+          "code": "too_many_rows"
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-list-limit-before-the-element",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{}, {}, nonsense",
+        "limits": {
+          "speedtests": 2
+        },
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python reads the whole body first and answers 400 with its parser's message (rule shape.list; B-17 h)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
       "desc": "corrections with one element more than its limit (set to 2 for the vector) refuses the whole body",
       "expect": {
         "error": {
@@ -1129,6 +1354,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python's list limits are fixed and it has none on results (B-17 h); the vector lowers a limit to stay small",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1152,6 +1378,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python's list limits are fixed and it has none on results (B-17 h); the vector lowers a limit to stay small",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1175,6 +1402,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python's list limits are fixed and it has none on results (B-17 h); the vector lowers a limit to stay small",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1198,6 +1426,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python's list limits are fixed and it has none on results (B-17 h); the vector lowers a limit to stay small",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1245,7 +1474,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python stores a loss over 100 %",
+        "python_note": "Python stores a loss over 100 % (brief 5.2: value table, NF-13)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1298,7 +1527,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python fails the whole request on a non-finite value in an integer member",
+        "python_note": "Python fails the whole request on a non-finite value in an integer member (brief 5.2, NF-4)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1328,6 +1557,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the value as sent or converted (NF-13; brief 5.2: a value outside its type or range is NULL)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1359,6 +1589,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the row (brief 5.2 and F-04e 4.20: a row without a usable id, hour or target is skipped)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1424,7 +1655,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python stores an hour that is no whole hour and any future hour",
+        "python_note": "Python stores an hour that is no whole hour and any future hour (brief 5.2: row rules)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1463,7 +1694,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python stores more lost than sent",
+        "python_note": "Python stores more lost than sent (brief 5.2: value table, NF-13)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1489,6 +1720,27 @@
       "req": ["REQ-RM-1065"]
     },
     {
+      "desc": "protocol 1.0000000000000000000000001 refuses the body",
+      "expect": {
+        "error": {
+          "code": "unsupported_protocol"
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-protocol-almost-one",
+      "input": {
+        "body": "{\"protocol\": 1.0000000000000000000000001, \"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python does not read protocol",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
       "desc": "protocol [1] refuses the body",
       "expect": {
         "error": {
@@ -1504,7 +1756,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python does not read protocol",
+        "python_note": "Python does not read protocol (brief 5.1: protocol)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1525,6 +1777,68 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python names another refusal: it checks in another order (rule scan.order)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "protocol 1e0 is the integer 1 in value and is accepted",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn"
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-protocol-exponent-zero",
+      "input": {
+        "body": "{\"protocol\": 1e0, \"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "protocol 1.00000000000000000000000000000000000000 is the integer 1 in value and is accepted",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn"
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-protocol-long-zero-fraction",
+      "input": {
+        "body": "{\"protocol\": 1.00000000000000000000000000000000000000, \"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "protocol NaN refuses the body",
+      "expect": {
+        "error": {
+          "code": "unsupported_protocol"
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-protocol-nan",
+      "input": {
+        "body": "{\"protocol\": NaN, \"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python does not read protocol",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1545,13 +1859,55 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python does not read protocol (brief 5.1: protocol)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "protocol 1.000000000000000000000000000000000000000 refuses the body",
+      "expect": {
+        "error": {
+          "code": "unsupported_protocol"
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-protocol-number-text-41",
+      "input": {
+        "body": "{\"protocol\": 1.000000000000000000000000000000000000000, \"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
         "python_note": "Python does not read protocol",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
     },
     {
-      "desc": "protocol 1.0 is 1 by the integer rule",
+      "desc": "protocol 1.9 refuses the body",
+      "expect": {
+        "error": {
+          "code": "unsupported_protocol"
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-protocol-one-point-nine",
+      "input": {
+        "body": "{\"protocol\": 1.9, \"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python does not read protocol",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "protocol 1.0 is the integer 1 in value",
       "expect": {
         "output": {
           "box_uid": "nmb-abcd-efgh-jkmn"
@@ -1560,6 +1916,26 @@
       "id": "collector.ingest_decode.ingest-types-protocol-one-point-zero",
       "input": {
         "body": "{\"protocol\": 1.0, \"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "protocol 10e-1 is the integer 1 in value and is accepted",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn"
+        }
+      },
+      "id": "collector.ingest_decode.ingest-types-protocol-ten-tenths",
+      "input": {
+        "body": "{\"protocol\": 10e-1, \"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
         "now_ms": 1800000000000
       },
       "provenance": {
@@ -1586,7 +1962,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python does not read protocol",
+        "python_note": "Python does not read protocol (brief 5.1: protocol)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1607,7 +1983,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python does not read protocol",
+        "python_note": "Python does not read protocol (brief 5.1: protocol)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1628,7 +2004,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python does not read protocol",
+        "python_note": "Python does not read protocol (brief 5.1: protocol)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1649,7 +2025,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python does not read protocol",
+        "python_note": "Python does not read protocol (brief 5.1: protocol)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1689,6 +2065,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the value as sent or converted (NF-13; brief 5.2: a value outside its type or range is NULL)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1755,7 +2132,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python stores any ts",
+        "python_note": "Python stores any ts (brief 5.2: value table, NF-13)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1790,6 +2167,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores the value as sent or converted (NF-13; brief 5.2: a value outside its type or range is NULL)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1824,7 +2202,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python parses a string as a number and stores the print form of a list",
+        "python_note": "Python parses a string as a number and stores the print form of a list (brief 5.2: value table, NF-13)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]

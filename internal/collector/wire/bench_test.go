@@ -142,7 +142,7 @@ func BenchmarkSmallBodies(b *testing.B) {
 		p := new(Poll)
 		b.ReportAllocs()
 		for b.Loop() {
-			if r := p.Parse(poll, Options{Limits: PollLimits()}); r != RefNone {
+			if r := p.Parse(poll, Options{Limits: PollLimits(), NowMs: testNow}); r != RefNone {
 				b.Fatal(r.Code())
 			}
 		}
@@ -150,7 +150,7 @@ func BenchmarkSmallBodies(b *testing.B) {
 	b.Run("poll-new-decoder", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			if _, r := ParsePoll(poll, Options{Limits: PollLimits()}); r != RefNone {
+			if _, r := ParsePoll(poll, Options{Limits: PollLimits(), NowMs: testNow}); r != RefNone {
 				b.Fatal(r.Code())
 			}
 		}

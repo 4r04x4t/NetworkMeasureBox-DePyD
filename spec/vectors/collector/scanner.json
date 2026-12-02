@@ -6,7 +6,31 @@
   "op": "ingest_decode",
   "vectors": [
     {
-      "desc": "a byte order mark before the body is not white space",
+      "desc": "U+D7FF and U+E000 stand next to the surrogate range and are ordinary characters, also behind a lone high half",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "퟿  �"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-around-the-surrogates",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\ud7ff \\ue000 \\ud800\\ue000\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a UTF-8 byte order mark before the body is not white space: refused (no Python client writes one: json.dumps output has none)",
       "expect": {
         "error": {
           "code": "invalid_json"
@@ -21,6 +45,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python accepts a UTF-8 byte order mark (its decoder strips it); no Python client writes one; refused here",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -41,6 +66,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -104,6 +130,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -147,6 +174,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -167,6 +195,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -213,6 +242,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python stores str(v) cut by characters, control characters as sent (NF-20; brief 5.2 text rules, rule value.ip_form)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -233,6 +263,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -256,6 +287,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -276,6 +308,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -299,6 +332,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -322,6 +356,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -345,6 +380,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 for invalid UTF-8 (brief 5.2: the byte becomes U+FFFD)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -368,7 +404,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python refuses the whole body",
+        "python_note": "Python refuses the whole body (brief 5.2: U+FFFD)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -389,6 +425,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -412,6 +449,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 for invalid UTF-8 (brief 5.2: the byte becomes U+FFFD)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -435,6 +473,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -458,6 +497,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 for invalid UTF-8 (brief 5.2: the byte becomes U+FFFD)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -478,6 +518,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -501,6 +542,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -524,6 +566,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -547,6 +590,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -570,6 +614,31 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "U+DC00, the first low surrogate, is no high half: two of them are two U+FFFD",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "��"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-low-then-low-first-of-range",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\udc00\\udc00\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -590,6 +659,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -610,6 +680,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -630,6 +701,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -650,6 +722,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -674,6 +747,29 @@
       "id": "collector.ingest_decode.scanner-number-zero-forms",
       "input": {
         "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"down_bps\": 0, \"up_bps\": -0, \"ping_us\": 0.0, \"jitter_us\": 0e0, \"loss_pct\": -0.0e-0}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the last high half with the first low half is U+10FC00; the first high half with the last low half is U+103FF",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "􏰀 𐏿"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-pair-at-the-ends",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\udbff\\udc00 \\ud800\\udfff\"}",
         "now_ms": 1800000000000
       },
       "provenance": {
@@ -730,6 +826,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -744,6 +841,30 @@
       "id": "collector.ingest_decode.scanner-raw-nul-in-string",
       "input": {
         "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"a\u0000b\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "0x20 and 0x7e, the ends of the bytes that stand for themselves, are kept",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": " ~"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-raw-space-and-tilde",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \" ~\"}",
         "now_ms": 1800000000000
       },
       "provenance": {
@@ -770,7 +891,49 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
-        "python_note": "Python's decoder refuses it too",
+        "python_note": "Python's decoder refuses it too (brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a raw byte 0x1f inside a member name",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-raw-unit-separator-in-name",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"a\u001fb\": 1}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a raw byte 0x1f, the last control character, inside a string",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-raw-unit-separator-in-string",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"a\u001fb\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -814,6 +977,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -857,6 +1021,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -877,6 +1042,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -897,6 +1063,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -917,6 +1084,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -937,6 +1105,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -957,6 +1126,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -977,6 +1147,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -997,6 +1168,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1017,6 +1189,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1037,6 +1210,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1057,6 +1231,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1077,6 +1252,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1097,6 +1273,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1117,6 +1294,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1137,6 +1315,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1157,6 +1336,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1204,6 +1384,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1224,6 +1405,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1244,6 +1426,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1264,6 +1447,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1284,6 +1468,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1304,6 +1489,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
@@ -1352,6 +1538,7 @@
         "added": "2026-12-02",
         "by": "S-13a",
         "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
         "source": "written"
       },
       "req": ["REQ-RM-1065"]
