@@ -236,9 +236,24 @@ The unit is `packaging/systemd/nmbd.service` (`Type=simple`, user `nmbd`, no cap
 no `network-online.target`, `Restart=on-failure` after 3 s, at most five starts a minute). It is not installed
 by anything yet and must not be enabled before the filter exists.
 
-**Where it ran:** the daemon body with these parts ran without a filter through the test helper
-`tools/general/fullprobe` (built with the tag `nmbprobe`, never packaged), not as `nmbd --daemon`. The
-helper's lines say `"sandbox_state":"unsupported"`.
+**Where it ran (2026-12-02, commit 58bf64e):** never as `nmbd --daemon` (it refuses, see above), and never
+under a seccomp filter. The daemon body with these parts ran through the test helper
+`tools/general/fullprobe` (built with the tag `nmbprobe`, never packaged; its lines say
+`"sandbox_state":"unsupported"`), each time on a fresh folder under `/tmp` with made-up settings, for 150 s:
+
+| Machine | Ping (four default targets, 500 ms) | iPerf3 test on request | Start | Memory (RSS) |
+| :--- | :--- | :--- | :--- | :--- |
+| real x86-64 laptop (Bazzite, kernel 6.18) | 1084 sent, 1080 answered, 0 lost at 135 s; whole minute: 120 of 120 to each target | ok, against an iperf3 3.16 server on the same machine by its LAN address (no wire: 26.7 Gbit/s down, 22.4 up, a figure of the machine, not of a line) | 2 ms to the run marker | 8.6 MB |
+| real Raspberry Pi 4 (Ubuntu 26.04 arm64, kernel 7.0) | 1084 sent, 1080 answered, 0 lost at 135 s; whole minutes: 120 of 120 to each target | ok, over the wired LAN against that laptop's iperf3 3.16 server: 933 Mbit/s down, 941 up, `cpu_limited` false | 3 ms | 8.3 MB |
+
+The four requests still in flight at the status reading are neither answered nor lost yet. The package's
+tests ran on both machines from compiled test binaries. On the Pi the first try was refused with
+`run_dir_refused: RUN bad_folder`: the run root had been made group-writable by the machine's umask, which
+the daemon does not accept. Under QEMU user mode on the build PC (arm64 and arm v7) the package's tests ran, and the helper
+for 75 s each without a speed test: it pinged the same four targets with no loss (start 1039 ms and 229 ms
+under emulation on a loaded PC; the memory figure there is the emulator's, not the daemon's). Not run:
+the unit under systemd, a run as user `nmbd`, a start as `nmbd --daemon`, a scheduled speed test, a real
+outage, a run across midnight, arm v7 hardware, and the Phase 0 comparison with Python's `nmb-probe`.
 
 ## The router daemon (`--daemon`)
 

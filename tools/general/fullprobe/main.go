@@ -117,8 +117,12 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State, clk clock
 	deps.Peers = routerd.PeerTable{p.UID: routerd.RootComponent}
 	done := make(chan int, 1)
 	go func() { done <- runBody(state, deps) }()
-	reportStart(clk, began, filepath.Join(p.RunRoot, "nmbd", markerName), out)
+	reportStart(clk, began, filepath.Join(p.RunRoot, "nmbd", markerName), out, done)
 	wait(clk, time.Duration(o.seconds)*time.Second, done)
+	if len(done) > 0 {
+		// the daemon ended by itself (a refused run folder, a second instance): its code, no client
+		return <-done
+	}
 	clients := ask(p, o.speed, out, stderr)
 	_ = syscall.Kill(syscall.Getpid(), syscall.SIGTERM)
 	code := <-done
@@ -129,8 +133,9 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State, clk clock
 }
 
 // reportStart prints how long it took from the program's first statement until the daemon's
-// run marker was there (REQ-RM-0004: under 1 s on a PC), or that it never came.
-func reportStart(clk clock.Clock, began clock.Mono, markerPath string, out io.Writer) {
+// run marker was there (REQ-RM-0004: under 1 s on a PC), or that it never came: the daemon
+// ended first (done holds its code), or startBound passed.
+func reportStart(clk clock.Clock, began clock.Mono, markerPath string, out io.Writer, done <-chan int) {
 	ctx, cancel := clk.WithTimeout(context.Background(), startBound)
 	defer cancel()
 	for {
@@ -138,7 +143,7 @@ func reportStart(clk clock.Clock, began clock.Mono, markerPath string, out io.Wr
 			_, _ = fmt.Fprintf(out, "fullprobe: start_ms %d\n", clk.Mono().Sub(began).Milliseconds())
 			return
 		}
-		if clk.Sleep(ctx, startPoll) != nil {
+		if len(done) > 0 || clk.Sleep(ctx, startPoll) != nil {
 			_, _ = io.WriteString(out, "fullprobe: start_ms not reached\n")
 			return
 		}
