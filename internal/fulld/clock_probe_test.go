@@ -3,6 +3,9 @@
 package fulld
 
 import (
+	"bytes"
+	"runtime"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -26,6 +29,47 @@ type watchClock struct {
 	tickers map[*watchTicker]clock.Mono
 	// resets counts the times a timer was armed again.
 	resets atomic.Int64
+	// read holds, by goroutine, the time each last read from this clock.
+	readMu sync.Mutex
+	read   map[int64]clock.Mono
+}
+
+// Mono is the clock's time; the bed notes which goroutine read which time. A goroutine that
+// works out a wait from the time it read and then arms a timer with it means "that long after
+// the time I read": when the bed stepped the clock between the two, Reset takes the step off
+// the wait, so that the timer fires when its owner meant it to.
+func (w *watchClock) Mono() clock.Mono {
+	m := w.FakeClock.Mono()
+	id := goroutineID()
+	w.readMu.Lock()
+	w.read[id] = m
+	w.readMu.Unlock()
+	return m
+}
+
+// sinceRead is how far the clock has moved since the calling goroutine last read it.
+func (w *watchClock) sinceRead(now clock.Mono) time.Duration {
+	id := goroutineID()
+	w.readMu.Lock()
+	defer w.readMu.Unlock()
+	if m, ok := w.read[id]; ok && m.Before(now) {
+		return now.Sub(m)
+	}
+	return 0
+}
+
+// goroutineID is the number of the calling goroutine, from the first line of its stack
+// ("goroutine 123 [running]:"): the runtime gives it no other way, and the bed needs it only to
+// tell the daemon's goroutines apart.
+func goroutineID() int64 {
+	var buf [64]byte
+	line := buf[:runtime.Stack(buf[:], false)]
+	line = bytes.TrimPrefix(line, []byte("goroutine "))
+	if i := bytes.IndexByte(line, ' '); i > 0 {
+		line = line[:i]
+	}
+	id, _ := strconv.ParseInt(string(line), 10, 64)
+	return id
 }
 
 // armed is one timer's last arming: when, and when it is due.
@@ -54,13 +98,15 @@ func (w *watchClock) NewTimer(d time.Duration) clock.Timer {
 
 // note writes down the arming of t; the caller holds the lock.
 func (w *watchClock) note(t *watchTimer, d time.Duration) {
-	now := w.Mono()
+	now := w.FakeClock.Mono()
 	w.timers[t] = armed{at: now, due: now.Add(max(d, 0))}
 }
 
 func (t *watchTimer) Reset(d time.Duration) bool {
 	t.w.mu.Lock()
 	defer t.w.mu.Unlock()
+	// the wait counts from the time its owner read, not from a time the bed stepped to since
+	d = max(d-t.w.sinceRead(t.w.FakeClock.Mono()), 0)
 	t.w.note(t, d)
 	t.w.resets.Add(1)
 	return t.Timer.Reset(d)
@@ -89,7 +135,7 @@ func (w *watchClock) NewTicker(d time.Duration) clock.Ticker {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	t := &watchTicker{inner: w.FakeClock.NewTicker(d), w: w, out: make(chan time.Time), done: make(chan struct{}), period: d}
-	w.tickers[t] = w.Mono().Add(d)
+	w.tickers[t] = w.FakeClock.Mono().Add(d)
 	go t.forward()
 	return t
 }
@@ -119,7 +165,7 @@ func (t *watchTicker) taken() {
 	if !ok {
 		return
 	}
-	for now := t.w.Mono(); !now.Before(due); {
+	for now := t.w.FakeClock.Mono(); !now.Before(due); {
 		due = due.Add(t.period)
 	}
 	t.w.tickers[t] = due
@@ -139,7 +185,7 @@ func (t *watchTicker) Reset(d time.Duration) {
 	t.w.mu.Lock()
 	defer t.w.mu.Unlock()
 	t.period = d
-	t.w.tickers[t] = t.w.Mono().Add(d)
+	t.w.tickers[t] = t.w.FakeClock.Mono().Add(d)
 	t.inner.Reset(d)
 }
 
@@ -151,7 +197,7 @@ func (t *watchTicker) Reset(d time.Duration) {
 func (w *watchClock) waiting() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	now, n := w.Mono(), 0
+	now, n := w.FakeClock.Mono(), 0
 	for _, a := range w.timers {
 		if !now.Before(a.due) && a.at.Before(now) {
 			n++

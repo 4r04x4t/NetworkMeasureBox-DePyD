@@ -280,24 +280,25 @@ security --offline` (systemd 262) gives 2.9 OK; the unit before the hardening ha
 installed by anything yet, was never started by a real systemd, and must not be enabled before the filter
 exists. No file of the package names SSH, a firewall tool or a network configuration path.
 
-**Where it ran (2026-12-02, commit 58bf64e):** never as `nmbd --daemon` (it refuses, see above), and never
+**Where it ran (2026-12-02, commit ba686e3):** never as `nmbd --daemon` (it refuses, see above), and never
 under a seccomp filter. The daemon body with these parts ran through the test helper
 `tools/general/fullprobe` (built with the tag `nmbprobe`, never packaged; its lines say
-`"sandbox_state":"unsupported"`), each time on a fresh folder under `/tmp` with made-up settings, for 150 s:
+`"sandbox_state":"unsupported"`), each time on a fresh folder under `/tmp` with made-up settings, for 130 s:
 
 | Machine | Ping (four default targets, 500 ms) | iPerf3 test on request | Start | Memory (RSS) |
 | :--- | :--- | :--- | :--- | :--- |
-| real x86-64 laptop (Bazzite, kernel 6.18) | 1084 sent, 1080 answered, 0 lost at 135 s; whole minute: 120 of 120 to each target | ok, against an iperf3 3.16 server on the same machine by its LAN address (no wire: 26.7 Gbit/s down, 22.4 up, a figure of the machine, not of a line) | 2 ms to the run marker | 8.6 MB |
-| real Raspberry Pi 4 (Ubuntu 26.04 arm64, kernel 7.0) | 1084 sent, 1080 answered, 0 lost at 135 s; whole minutes: 120 of 120 to each target | ok, over the wired LAN against that laptop's iperf3 3.16 server: 933 Mbit/s down, 941 up, `cpu_limited` false | 3 ms | 8.3 MB |
+| real x86-64 laptop (Bazzite, kernel 6.18) | 964 sent, 960 answered, 0 lost at 120 s; whole minute: 120 of 120 to each target | ok, against an iperf3 3.16 server on the same machine by its LAN address (no wire: 21.6 Gbit/s down, 25.7 up, a figure of the machine, not of a line) | 4 ms to the run marker | 9.5 MB |
+| real Raspberry Pi 4 (Ubuntu 26.04 arm64, kernel 7.0) | 964 sent, 959 answered, 1 lost by timeout at 120 s | ok, over the wired LAN against that laptop's iperf3 3.16 server: 933 Mbit/s down, 941 up, `cpu_limited` false | 3 ms | 8.1 MB |
 
-The four requests still in flight at the status reading are neither answered nor lost yet. The package's
-tests ran on both machines from compiled test binaries. On the Pi the first try was refused with
-`run_dir_refused: RUN bad_folder`: the run root had been made group-writable by the machine's umask, which
-the daemon does not accept. Under QEMU user mode on the build PC (arm64 and arm v7) the package's tests ran, and the helper
-for 75 s each without a speed test: it pinged the same four targets with no loss (start 1039 ms and 229 ms
-under emulation on a loaded PC; the memory figure there is the emulator's, not the daemon's). Not run:
-the unit under systemd, a run as user `nmbd`, a start as `nmbd --daemon`, a scheduled speed test, a real
-outage, a run across midnight, arm v7 hardware, and the Phase 0 comparison with Python's `nmb-probe`.
+The four requests still in flight at the status reading are neither answered nor lost yet. On both machines
+the record was `ok` with no error and named the stores `disk`. The package's tests and the cases of the
+install step ran on both machines from compiled test binaries. The start figure (REQ-RM-0004: under 1 s on
+a PC) is this helper's `start_ms` line and no test: a test may not read the real clock (the hermetic rule),
+and on a fake clock a start takes no time at all. Under QEMU user mode on the build PC (arm64 and arm v7)
+the package's tests ran. Not run: the unit under systemd, a run as user `nmbd` or as root, a start as
+`nmbd --daemon`, `--speedtest` through the product's own client, `--speedtest-direct`, a scheduled speed
+test, a real outage, a run across midnight, arm v7 hardware, the install step on a machine, and the Phase 0
+comparison with Python's `nmb-probe`.
 
 ## The router daemon (`--daemon`)
 

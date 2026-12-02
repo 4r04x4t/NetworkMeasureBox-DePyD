@@ -114,7 +114,7 @@ type fullBed struct {
 func newFullBed(t *testing.T) *fullBed {
 	t.Helper()
 	fake := tclock.New(time.Date(2026, 11, 20, 10, 0, 0, 123_000_000, time.UTC), nil)
-	b := &fullBed{t: t, clk: &watchClock{FakeClock: fake, timers: map[*watchTimer]armed{}, tickers: map[*watchTicker]clock.Mono{}},
+	b := &fullBed{t: t, clk: &watchClock{FakeClock: fake, timers: map[*watchTimer]armed{}, tickers: map[*watchTicker]clock.Mono{}, read: map[int64]clock.Mono{}},
 		out: &lockedBuf{}, errOut: &lockedBuf{}, stop: make(chan os.Signal, 4), p: testPlaces(t)}
 	b.r = &countingConn{clk: fake, Responder: fakeicmp.New(fake, echo.V4, 256, func(int, netip.Addr) fakeicmp.Behaviour {
 		return fakeicmp.Behaviour{Delay: 20 * time.Millisecond}
@@ -207,8 +207,8 @@ func (b *fullBed) deliver() {
 // halt stops the daemon and moves the clock while its stop waits on it: the engine resolves its
 // requests in flight on that clock. The parts of a stop end in real time (a goroutine returns, a
 // server closes) while the daemon bounds each wait on its clock, so a step is taken only when
-// the daemon took the stop signal, is back in its waits and stayed still (stopStill): a step the
-// daemon did not see eats its share of the stop.
+// the daemon took the stop signal, is back in its waits, stayed still (stopStill) and needs the
+// clock (stopNeedsTime): a step the daemon did not see eats its share of the stop.
 func (b *fullBed) halt(done <-chan int) int {
 	b.t.Helper()
 	b.stopping = true
@@ -226,10 +226,23 @@ func (b *fullBed) halt(done <-chan int) int {
 			return -1
 		default:
 		}
-		if still {
+		if still && b.stopNeedsTime() {
 			b.clk.Advance(10 * time.Millisecond)
 		}
 	}
+}
+
+// stopNeedsTime: the stop waits for the clock. While the engine is still there (its socket is
+// open) it needs the clock only for replies that are still to come; with none in flight it has
+// all it needs and only has to get its turn, however long the machine makes it wait for one, so
+// the clock stands still and the engine's share of the stop is not used up. Once the engine is
+// gone, the rest of the daemon's stop is stepped.
+func (b *fullBed) stopNeedsTime() bool {
+	if b.r.Closed() || b.openErr != nil {
+		return true
+	}
+	_, inFlight := b.r.NextDue()
+	return inFlight
 }
 
 // stopStill: the clock's count of timers stayed the same over stillSpins yields of the processor
