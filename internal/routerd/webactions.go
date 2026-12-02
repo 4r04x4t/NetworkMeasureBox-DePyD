@@ -2,7 +2,6 @@ package routerd
 
 import (
 	"errors"
-	"strings"
 	"sync"
 	"time"
 
@@ -14,22 +13,27 @@ import (
 	"nmb/internal/web/lite"
 )
 
-// The actions of the web page (package RT-WEB-2; docs/briefs/RT-WEB-2.md): start and stop a speed
-// test, change eight speed settings. They run on the web connection's goroutine and never call
-// into the daemon's loop (measuring comes first): the runner's methods are safe from any
-// goroutine, the settings are read fresh by the action itself, and the loop only reads this
-// file's counters and takes its queued audit lines at its tick (webTick).
+// The actions of the web page (package RT-WEB-2; docs/briefs/RT-WEB-2.md): read the speed
+// settings, start and stop a speed test, change eight speed settings. They run on the web
+// connection's goroutine and never call into the daemon's loop (measuring comes first): the
+// runner's methods are safe from any goroutine, the settings are read fresh by the action itself,
+// and the loop only reads this file's counters and takes its queued audit lines at its tick.
 //
-// What bounds them (brief D8), all on the monotonic clock:
+// What bounds them (brief D8), all on the monotonic clock, in the order they are checked:
 //   - one action at a time: a second one while the first is in work is refused (busy). So at most
 //     one web goroutine can wait on the data stick, however many clients ask.
-//   - settings: at least settingsGap between accepted changes, at most settingsPerHour in an hour.
-//   - tests: none while a test the page started is not done, at least testGap after its end, at
-//     most testsPerHour in an hour; a stop at most once in stopGap.
+//   - every action, the read of the settings too: at most askMost in askWindow get any further.
+//     Only those reach root's file, the stick or the runner; the others cost no file access.
+//   - root's switch ([web] actions), read fresh: actions_off comes before every limit below.
+//   - settings: at least settingsGap between accepted changes, at most settingsPerHour in an hour
+//     (a save that changes nothing counts: its password was checked).
+//   - tests: none while a test the page started is not done, at least testGap after its end and
+//     between two starts, at most testsPerHour in an hour; a start the runner refuses (no server,
+//     queue full) counts like one it takes. A stop at most once in stopGap.
 //
-// The order of a save's checks: the rate, root's switch, the form, every value, the stick, the
-// password, the write. Nothing before the password costs a hash, and nothing is written before
-// the password is right.
+// The order of a save's checks after those: the form, every value, the stick, the password, the
+// write. Nothing before the password costs a hash, and nothing is written before the password is
+// right.
 
 const (
 	settingsGap     = 10 * time.Second
@@ -38,6 +42,8 @@ const (
 	testsPerHour    = 6
 	stopGap         = 5 * time.Second
 	actionWindow    = time.Hour
+	askMost         = 8
+	askWindow       = 10 * time.Second
 	// webJobsKept: the stop cancels the last tests the page started, never another one.
 	webJobsKept = 4
 	// auditQueue bounds the audit lines that wait for the loop; a line over it is counted.
@@ -51,12 +57,22 @@ const (
 	jobStateDone    = "done"
 )
 
+// The actions.
+const (
+	actGet = iota
+	actSave
+	actReset
+	actRun // this one and the next need [web] actions = test only
+	actStop
+)
+
 // actAnswer is one action's outcome inside this file.
 type actAnswer = lite.ActionAnswer
 
 // webActions is lite.Actions for the daemon.
 type webActions struct {
 	clk   clock.Clock
+	from  clock.Mono                // the limits' times count from here
 	conf  func() speedconf.Settings // root's file and the override, read fresh
 	file  WebSettings
 	table *speedconf.WebTable
@@ -64,87 +80,143 @@ type webActions struct {
 
 	mu       sync.Mutex // guards the fields below; never held during a read, a write or a hash
 	busy     bool
+	asks     rate
 	changes  rate
 	tests    rate
 	stops    rate
-	jobs     []int64 // the tests the page started, newest first, at most webJobsKept
-	jobState string  // the newest one's state as last seen: queued, running or done
-	doneAt   clock.Mono
-	publish  bool // the record changed: one publish at the next tick
+	jobs     [webJobsKept]int64 // the tests the page started, newest first; 0: none (a job's id is never 0)
+	jobState string             // the newest one's state as last seen: queued, running or done
+	doneAt   time.Duration      // when it was seen done
+	publish  bool               // the record changed: one publish at the next tick
 	lines    []record
 	dropped  int64
 	nChanges int64
 	nTests   int64
+	nStops   int64 // counted for the audit's sake; not in the record
 	nRefused int64
 }
 
 func newWebActions(clk clock.Clock, conf func() speedconf.Settings, file WebSettings, run jobRunner) *webActions {
-	return &webActions{clk: clk, conf: conf, file: file, table: speedconf.NewWebTable(file.Limits), run: run,
-		changes: rate{gap: settingsGap, most: settingsPerHour}, tests: rate{gap: testGap, most: testsPerHour}, stops: rate{gap: stopGap}}
+	return &webActions{clk: clk, from: clk.Mono(), conf: conf, file: file, table: speedconf.NewWebTable(file.Limits), run: run,
+		asks:    rate{window: askWindow, most: askMost},
+		changes: rate{gap: settingsGap, window: actionWindow, most: settingsPerHour},
+		tests:   rate{gap: testGap, window: actionWindow, most: testsPerHour},
+		stops:   rate{gap: stopGap, window: stopGap, most: 1}}
 }
+
+// The small steps below are used at many places and are kept out of line (go:noinline): inlined,
+// each copy of a lock, a limit or a queued line costs the router build more text than the call.
+
+// lock takes mu and returns the monotonic time since the actions were made.
+//
+//go:noinline
+func (a *webActions) lock() time.Duration {
+	a.mu.Lock()
+	return a.clk.Mono().Sub(a.from)
+}
+
+//go:noinline
+func (a *webActions) unlock() { a.mu.Unlock() }
 
 // Fields are the settings form's field names (lite.Actions).
 func (a *webActions) Fields() []string { return a.table.Fields() }
 
-// no is a counted refusal with a code.
-func (a *webActions) no(code string) *actAnswer { return a.refused(&actAnswer{Code: code}) }
+// Settings is GET /api/settings (lite.Actions).
+func (a *webActions) Settings() lite.ActionAnswer { return a.act(actGet, nil, nil) }
 
-// refused counts a refusal.
-func (a *webActions) refused(ans *actAnswer) *actAnswer {
-	a.mu.Lock()
-	a.nRefused++
-	a.publish = true
-	a.mu.Unlock()
+// Save changes settings (lite.Actions); the fields' values become their canonical texts.
+func (a *webActions) Save(fields []lite.Field, confirm lite.Confirm) lite.ActionAnswer {
+	return a.act(actSave, fields, confirm)
+}
+
+// Reset removes every setting made from the page (lite.Actions).
+func (a *webActions) Reset(confirm lite.Confirm) lite.ActionAnswer {
+	return a.act(actReset, nil, confirm)
+}
+
+// Run starts a speed test (lite.Actions). The runner takes the measurement lock or a queue place
+// before this returns (KF-0387), and the page's own limit holds while this action has the one
+// place in work: two requests in the same instant give one job.
+func (a *webActions) Run() lite.ActionAnswer { return a.act(actRun, nil, nil) }
+
+// Stop cancels the tests the page started that are not done (lite.Actions); never another job:
+// a session cannot cancel a scheduled test or one started over ssh.
+func (a *webActions) Stop() lite.ActionAnswer { return a.act(actStop, nil, nil) }
+
+// act runs one action: the place of the one action in work and the limit of all requests (which
+// need no file), then the settings read fresh and root's switch, then the action with its own
+// limit. Run and Stop need [web] actions = test, the others all.
+func (a *webActions) act(kind int, fields []lite.Field, confirm lite.Confirm) (ans actAnswer) {
+	entered := a.enter(&ans)
+	defer a.leave(&ans, entered)
+	if !entered {
+		return ans
+	}
+	conf := a.conf()
+	switch got := conf.Web.Actions; {
+	case got != speedconf.ActionsAll && (got != speedconf.ActionsTest || kind < actRun):
+		ans.Code = lite.ActActionsOff
+	case kind == actGet:
+		a.body(&ans, &conf)
+	case a.run == nil && kind >= actRun:
+		ans.Code = lite.ActUnavailable
+	case kind == actRun:
+		a.start(&ans)
+	case kind == actStop:
+		a.stop(&ans)
+	default:
+		a.change(&ans, &conf, kind == actReset, fields, confirm)
+	}
 	return ans
 }
 
-// limited is the refusal of a rate limit that still has wait to go, or nil when it has none.
-func (a *webActions) limited(wait time.Duration) *actAnswer {
-	if wait <= 0 {
-		return nil
-	}
-	return a.refused(&actAnswer{Code: lite.ActRateLimited, Retry: wait})
-}
-
-// do runs one action: it takes the one place of an action in work, asks pre (the action's rate
-// limit, which needs no file), reads the settings fresh and checks root's switch; need is the
-// least [web] actions word the action needs. A request refused as busy or by its rate costs no
-// file access and no hash.
-func (a *webActions) do(need string, pre func() *actAnswer, fn func(conf *speedconf.Settings) *actAnswer) actAnswer {
-	a.mu.Lock()
+// enter takes the one place of an action in work and counts the request against the limit of
+// all requests; false: refused, and ans says how. A refusal here costs no file access.
+func (a *webActions) enter(ans *actAnswer) bool {
+	now := a.lock()
 	if a.busy {
+		ans.Code, ans.Retry = lite.ActBusy, time.Second
+	} else if !limited(ans, a.asks.take(now)) {
+		a.busy = true
+	}
+	a.unlock()
+	return a.busy && ans.Code == ""
+}
+
+// leave frees the place of the action in work (a refused request never had it) and counts a
+// refusal.
+func (a *webActions) leave(ans *actAnswer, entered bool) {
+	a.lock()
+	if entered {
+		a.busy = false
+	}
+	if ans.Code != "" || ans.Login != nil {
 		a.nRefused++
-		a.mu.Unlock()
-		return actAnswer{Code: lite.ActBusy, Retry: time.Second}
+		a.publish = true
 	}
-	a.busy = true
-	a.mu.Unlock()
-	defer a.done()
-	if pre != nil {
-		if no := pre(); no != nil {
-			return *no
-		}
-	}
-	conf := a.conf()
-	if got := conf.Web.Actions; got != speedconf.ActionsAll && got != need {
-		return *a.no(lite.ActActionsOff)
-	}
-	return *fn(&conf)
+	a.unlock()
 }
 
-// done frees the place of the action in work.
-func (a *webActions) done() {
-	a.mu.Lock()
-	a.busy = false
-	a.mu.Unlock()
+// limited makes ans the refusal of a rate limit that still has wait to go.
+//
+//go:noinline
+func limited(ans *actAnswer, wait time.Duration) bool {
+	if wait > 0 {
+		ans.Code, ans.Retry = lite.ActRateLimited, wait
+	}
+	return wait > 0
 }
 
-// changeLimit is the settings' rate limit: nil when a change may be accepted.
-func (a *webActions) changeLimit() *actAnswer {
-	a.mu.Lock()
-	wait := a.changes.wait(a.clk.Mono())
-	a.mu.Unlock()
-	return a.limited(wait)
+// limit asks one of the limits for a place: the wait when it has none (counted is then not
+// changed), 0 when the event may go on; count says whether a place that is there is taken.
+func (a *webActions) limit(r *rate, count bool) time.Duration {
+	now := a.lock()
+	wait := r.wait(now)
+	if count {
+		wait = r.take(now)
+	}
+	a.unlock()
+	return wait
 }
 
 // settingsBody is the answer of GET /api/settings and of an accepted change.
@@ -156,123 +228,121 @@ type settingsBody struct {
 	Values      []speedconf.WebValue `json:"values"`
 }
 
-func (a *webActions) body(conf *speedconf.Settings) *actAnswer {
-	return &actAnswer{Body: settingsBody{Actions: conf.Web.Actions, WebSettings: conf.Override.State,
-		Code: conf.Override.Code, Values: a.table.View(conf)}}
+//go:noinline
+func (a *webActions) body(ans *actAnswer, conf *speedconf.Settings) {
+	ans.Body = settingsBody{Actions: conf.Web.Actions, WebSettings: conf.Override.State, Code: conf.Override.Code, Values: a.table.View(conf)}
 }
 
-// Settings is GET /api/settings (lite.Actions).
-func (a *webActions) Settings() lite.ActionAnswer {
-	return a.do(speedconf.ActionsAll, nil, a.body)
-}
-
-// checkFields checks every field of a save against the table and root's locks. It returns the
-// canonical values, or the refusal of the first bad field (nothing is clamped, nothing kept).
-func (a *webActions) checkFields(conf *speedconf.Settings, fields []lite.Field) (map[string]string, *actAnswer) {
-	if len(fields) == 0 {
-		return nil, a.no(lite.ActBadForm)
+// change is a save or a reset: the settings' limit, the form and every value, the stick, the
+// password, the write. A value equal to the effective one is no change: it is not stored and
+// its source stays (root's later edit of that key still counts); a save of such values alone
+// writes nothing, and counts in the limit like one that did, since its password was checked.
+func (a *webActions) change(ans *actAnswer, conf *speedconf.Settings, reset bool, fields []lite.Field, confirm lite.Confirm) {
+	if limited(ans, a.limit(&a.changes, false)) || (!reset && !a.checkFields(ans, conf, fields)) {
+		return
 	}
-	values := map[string]string{}
-	for _, f := range fields {
+	if conf.Override.State == speedconf.OverrideNoStick {
+		ans.Code = lite.ActNoStick
+		return
+	}
+	if got := confirm(); got.Result != lite.LoginOK {
+		ans.Login = &got
+		return
+	}
+	event, msg, what := "web_settings_reset", "speed settings of the web page removed", fileRemove
+	var values []kv
+	var data []byte
+	if !reset {
+		event, msg, what = "web_settings_changed", "speed settings changed from the web page", fileWrite
+		view := a.table.View(conf)
+		if values = a.changed(view, fields); values == nil {
+			event = "" // nothing to write
+		}
+		data = a.table.Encode(view)
+	}
+	var err error
+	if event != "" {
+		_, err = a.file.use(what, data)
+	}
+	switch {
+	case errors.Is(err, speedconf.ErrNoStick):
+		ans.Code = lite.ActNoStick
+		return
+	case err != nil:
+		ans.Code = lite.ActStoreFailed
+		return
+	}
+	a.limit(&a.changes, true)
+	if event != "" {
+		a.audit(event, msg, values, &a.nChanges)
+	}
+	read := a.conf()
+	a.body(ans, &read)
+}
+
+// checkFields checks every field of a save against the table and root's locks and makes each
+// value its canonical text; false: the refusal of the first bad field is in ans (nothing is
+// clamped, nothing kept).
+func (a *webActions) checkFields(ans *actAnswer, conf *speedconf.Settings, fields []lite.Field) bool {
+	if len(fields) == 0 {
+		ans.Code = lite.ActBadForm
+		return false
+	}
+	for i := range fields {
+		f := &fields[i]
 		canon, code := a.table.Check(f.Name, f.Value)
 		if code == "" && a.table.Locked(f.Name, conf) {
 			code = speedconf.CodeLockedByFile
 		}
 		if code != "" {
-			return nil, a.refused(&actAnswer{Code: lite.ActInvalid, Field: f.Name, Reason: code})
+			ans.Code, ans.Field, ans.Reason = lite.ActInvalid, f.Name, code
+			return false
 		}
-		values[f.Name] = canon
+		f.Value = canon
 	}
-	return values, nil
+	return true
 }
 
-// allowed is the last two checks before a write: the stick is there, and the password is right.
-// It returns the override's current values; a file that is missing or refused (damaged, foreign)
-// counts as empty: the change replaces it.
-func (a *webActions) allowed(confirm lite.Confirm) (map[string]string, *actAnswer) {
-	raw, err := a.file.Read()
-	if errors.Is(err, speedconf.ErrNoStick) {
-		return nil, a.no(lite.ActNoStick)
-	}
-	values, code := a.table.Parse(raw)
-	if err != nil || code != "" {
-		values = map[string]string{}
-	}
-	if got := confirm(); got.Result != lite.LoginOK {
-		return nil, a.refused(&actAnswer{Login: &got})
-	}
-	return values, nil
-}
-
-// Save changes settings (lite.Actions).
-func (a *webActions) Save(fields []lite.Field, confirm lite.Confirm) lite.ActionAnswer {
-	return a.do(speedconf.ActionsAll, a.changeLimit, func(conf *speedconf.Settings) *actAnswer {
-		values, no := a.checkFields(conf, fields)
-		if no != nil {
-			return no
-		}
-		keep, no := a.allowed(confirm)
-		if no != nil {
-			return no
-		}
-		line := record{level: levelInfo, event: "web_settings_changed", msg: "speed settings changed from the web page"}
-		var changed []string
-		for _, v := range a.table.View(conf) {
-			canon, ok := values[v.Field]
-			if !ok || canon == v.Value {
-				continue // not sent, or the effective value already
+// changed puts the checked fields that differ from the effective values into view as the web's
+// (what the override then holds: these and the values it had) and gives the audit line's values:
+// the names of the changed fields and the new values of those that are not personal data; never
+// the server's address, the password or the token. nil: no field differs.
+func (a *webActions) changed(view []speedconf.WebValue, fields []lite.Field) []kv {
+	keys, values := "", []kv{{"keys", ""}}
+	for i := range view {
+		v := &view[i]
+		for _, f := range fields {
+			if f.Name != v.Field || f.Value == v.Value {
+				continue // another field, or the effective value already
 			}
-			keep[v.Field] = canon
-			changed = append(changed, v.Field)
-			if !a.table.Personal(v.Field) { // never the server's address
-				line.values = append(line.values, kv{v.Field, canon})
+			v.Value, v.Source = f.Value, speedconf.SourceWeb
+			keys += "," + f.Name
+			if !a.table.Personal(f.Name) {
+				values = append(values, kv{f.Name, f.Value})
 			}
 		}
-		if len(changed) == 0 {
-			return a.body(conf) // nothing to write
-		}
-		line.values = append([]kv{{"keys", strings.Join(changed, ",")}}, line.values...)
-		return a.stored(a.file.write(a.table.Encode(keep)), line)
-	})
-}
-
-// stored ends a change: a failed write is the refusal, a written one is counted, queues its
-// audit line (the names of the changed fields and the new values of those that are not personal
-// data; never the password or the token) and answers with the settings read back.
-func (a *webActions) stored(err error, line record) *actAnswer {
-	switch {
-	case errors.Is(err, speedconf.ErrNoStick):
-		return a.no(lite.ActNoStick)
-	case err != nil:
-		return a.no(lite.ActStoreFailed)
 	}
-	a.mu.Lock()
-	a.changes.add(a.clk.Mono())
-	a.nChanges++
-	a.audit(line)
-	a.mu.Unlock()
-	conf := a.conf()
-	return a.body(&conf)
+	if keys == "" {
+		return nil
+	}
+	values[0].v = keys[1:]
+	return values
 }
 
-// audit queues a line for the loop; mu is held.
-func (a *webActions) audit(line record) {
+// audit counts an accepted action in count and queues its line for the loop (never the password,
+// the token or a personal value); a line over the queue's bound is dropped and counted.
+//
+//go:noinline
+func (a *webActions) audit(event, msg string, values []kv, count *int64) {
+	a.lock()
+	*count++
 	a.publish = true
 	if len(a.lines) >= auditQueue {
 		a.dropped++
-		return
+	} else {
+		a.lines = append(a.lines, record{level: levelInfo, event: event, msg: msg, values: values})
 	}
-	a.lines = append(a.lines, line)
-}
-
-// Reset removes every setting made from the page (lite.Actions).
-func (a *webActions) Reset(confirm lite.Confirm) lite.ActionAnswer {
-	return a.do(speedconf.ActionsAll, a.changeLimit, func(*speedconf.Settings) *actAnswer {
-		if _, no := a.allowed(confirm); no != nil {
-			return no
-		}
-		return a.stored(a.file.remove(), record{level: levelInfo, event: "web_settings_reset", msg: "speed settings of the web page removed"})
-	})
+	a.unlock()
 }
 
 // webRunBody is the answer of an accepted start.
@@ -281,58 +351,54 @@ type webRunBody struct {
 	Queued bool  `json:"queued"`
 }
 
-// Run starts a speed test (lite.Actions). The runner takes the measurement lock or a queue place
-// before this returns (KF-0387), and the page's own limit holds while this action has the one
-// place in work: two requests in the same instant give one job.
-func (a *webActions) Run() lite.ActionAnswer {
-	if a.run == nil {
-		return *a.no(lite.ActUnavailable)
+// start is Run after root's switch: the tests' limit (none while a test of the page is not done,
+// testGap after its end and between two starts, testsPerHour in an hour), then the runner. A
+// start that gets to the runner counts in the limit whatever the runner answers.
+func (a *webActions) start(ans *actAnswer) {
+	now := a.lock()
+	state := a.watchJob(now)
+	wait := a.tests.wait(now)
+	if state == jobStateDone {
+		wait = max(wait, testGap-(now-a.doneAt))
 	}
-	return a.do(speedconf.ActionsTest, a.runLimit, func(*speedconf.Settings) *actAnswer {
-		id, queued, err := a.run.SubmitFrom(budget.OriginWeb)
-		switch {
-		case errors.Is(err, runner.ErrNotConfigured):
-			return a.no(lite.ActNotConfigured)
-		case errors.Is(err, runner.ErrQueueFull):
-			return a.no(lite.ActQueueFull)
-		case err != nil:
-			return a.no(lite.ActUnavailable)
-		}
-		a.mu.Lock()
-		a.jobs = append([]int64{id}, a.jobs[:min(len(a.jobs), webJobsKept-1)]...)
+	asked := state != "" && state != jobStateDone
+	if !asked && wait <= 0 {
+		a.tests.add(now)
+	}
+	a.unlock()
+	if asked {
+		ans.Code = lite.ActAlreadyAsked
+		return
+	}
+	if limited(ans, wait) {
+		return
+	}
+	id, queued, err := a.run.SubmitFrom(budget.OriginWeb)
+	switch {
+	case errors.Is(err, runner.ErrNotConfigured):
+		ans.Code = lite.ActNotConfigured
+	case errors.Is(err, runner.ErrQueueFull):
+		ans.Code = lite.ActQueueFull
+	case err != nil:
+		ans.Code = lite.ActUnavailable
+	default:
+		a.lock()
+		copy(a.jobs[1:], a.jobs[:])
+		a.jobs[0] = id
 		a.jobState = jobStateRunning
 		if queued {
 			a.jobState = jobStateQueued
 		}
-		a.nTests++
-		a.tests.add(a.clk.Mono())
-		a.audit(record{level: levelInfo, event: "web_test_started", msg: "speed test started from the web page", values: []kv{{"job_id", id}}})
-		a.mu.Unlock()
-		return &actAnswer{Accepted: lite.ActAccepted, Body: webRunBody{JobID: id, Queued: queued}}
-	})
-}
-
-// runLimit is the tests' limit: none while a test of the page is not done, testGap after its
-// end, testsPerHour in an hour.
-func (a *webActions) runLimit() *actAnswer {
-	a.mu.Lock()
-	now := a.clk.Mono()
-	state := a.watchJob()
-	wait := a.tests.wait(now)
-	if state == jobStateDone {
-		wait = max(wait, testGap-now.Sub(a.doneAt))
+		a.unlock()
+		a.audit("web_test_started", "speed test started from the web page", []kv{{"job_id", id}}, &a.nTests)
+		ans.Accepted, ans.Body = lite.ActAccepted, webRunBody{JobID: id, Queued: queued}
 	}
-	a.mu.Unlock()
-	if state != "" && state != jobStateDone {
-		return a.no(lite.ActAlreadyAsked)
-	}
-	return a.limited(wait)
 }
 
 // watchJob looks at the page's newest test and notes when it is seen done ("": none was
-// started); mu is held. A job the runner no longer knows is done.
-func (a *webActions) watchJob() string {
-	if len(a.jobs) == 0 || a.jobState == jobStateDone {
+// started); mu is held, now is lock's. A job the runner no longer knows is done.
+func (a *webActions) watchJob(now time.Duration) string {
+	if a.jobs[0] == 0 || a.jobState == jobStateDone {
 		return a.jobState
 	}
 	state := jobStateDone
@@ -343,7 +409,7 @@ func (a *webActions) watchJob() string {
 		a.publish = true
 	}
 	if a.jobState = state; state == jobStateDone {
-		a.doneAt = a.clk.Mono()
+		a.doneAt = now
 	}
 	return state
 }
@@ -353,72 +419,61 @@ type stopBody struct {
 	Stopped []int64 `json:"stopped"`
 }
 
-// Stop cancels the tests the page started that are not done (lite.Actions); never another job:
-// a session cannot cancel a scheduled test or one started over ssh.
-func (a *webActions) Stop() lite.ActionAnswer {
-	if a.run == nil {
-		return *a.no(lite.ActUnavailable)
+// stop is Stop after root's switch: at most once in stopGap (asked for, not only accepted), and
+// only the jobs the page started.
+func (a *webActions) stop(ans *actAnswer) {
+	if limited(ans, a.limit(&a.stops, true)) {
+		return
 	}
-	return a.do(speedconf.ActionsTest, a.stopLimit, func(*speedconf.Settings) *actAnswer {
-		a.mu.Lock()
-		jobs := append([]int64(nil), a.jobs...)
-		a.mu.Unlock()
-		stopped := []int64{}
-		for _, id := range jobs {
+	a.lock()
+	jobs := a.jobs
+	a.unlock()
+	stopped := []int64{}
+	for _, id := range jobs {
+		if id != 0 { // never the runner's "every job" (id 0)
 			stopped = append(stopped, a.run.Stop(id)...)
 		}
-		if len(stopped) > 0 {
-			a.mu.Lock()
-			a.audit(record{level: levelInfo, event: "web_test_stopped", msg: "speed test stopped from the web page"})
-			a.mu.Unlock()
-		}
-		return &actAnswer{Body: stopBody{Stopped: stopped}}
-	})
-}
-
-// stopLimit: a stop at most once in stopGap (asked for, not only accepted).
-func (a *webActions) stopLimit() *actAnswer {
-	a.mu.Lock()
-	now := a.clk.Mono()
-	wait := a.stops.wait(now)
-	if wait <= 0 {
-		a.stops.add(now)
 	}
-	a.mu.Unlock()
-	return a.limited(wait)
+	if len(stopped) > 0 {
+		a.audit("web_test_stopped", "speed test stopped from the web page", nil, &a.nStops)
+	}
+	ans.Body = stopBody{Stopped: stopped}
 }
 
 // tick is the loop's share: the queued audit lines, how many were dropped, and whether the
 // record must be published at the next tick (a test of the page is not done, or something
 // changed since the last tick).
 func (a *webActions) tick() (lines []record, dropped int64, dirty bool) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	now := a.lock()
 	state := ""
 	if a.run != nil {
-		state = a.watchJob()
+		state = a.watchJob(now)
 	}
 	lines, dropped, dirty = a.lines, a.dropped, a.publish || (state != "" && state != jobStateDone)
 	a.lines, a.dropped, a.publish = nil, 0, false
+	a.unlock()
 	return lines, dropped, dirty
 }
 
 // members are the actions' members of the status record: codes and counts.
 func (a *webActions) members() []status.Member {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	var m []status.Member
-	add := func(name string, n int64) {
-		if n > 0 {
-			m = append(m, status.Member{Name: name, Value: min(n, maxFigure)})
-		}
+	a.lock()
+	m := countMember(nil, "web_settings_changes", a.nChanges)
+	m = countMember(m, "web_tests_started", a.nTests)
+	m = countMember(m, "web_action_refused", a.nRefused)
+	if a.jobs[0] != 0 {
+		m = append(countMember(m, "web_job_id", a.jobs[0]), status.Member{Name: "web_job_state", Value: a.jobState})
 	}
-	add("web_settings_changes", a.nChanges)
-	add("web_tests_started", a.nTests)
-	add("web_action_refused", a.nRefused)
-	if len(a.jobs) > 0 {
-		add("web_job_id", a.jobs[0])
-		m = append(m, status.Member{Name: "web_job_state", Value: a.jobState})
+	a.unlock()
+	return m
+}
+
+// countMember adds a count that is not 0.
+//
+//go:noinline
+func countMember(m []status.Member, name string, n int64) []status.Member {
+	if n > 0 {
+		m = append(m, status.Member{Name: name, Value: min(n, maxFigure)})
 	}
 	return m
 }

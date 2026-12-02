@@ -8,6 +8,10 @@ What the image measures stays as it is (ping to four targets every 500 ms, outag
 schedule and on request). This package adds two ways to act on the speed tests from the page that RT-WEB-1 and
 S-01r made read-only: (a) start a test now, (b) change eight speed keys. Nothing else becomes writable.
 
+**Fix round 2 (2026-12-02, branch `pkg/RT-WEB-2-r2`, after the verifier's FAIL on `91eb711`)** changed this brief
+where the code changed; each such place says "round 2": R6, R9, R17, D1, D3, D4, D8, section 5 (measured, no
+longer an estimate), 6.3, 6.5 and section 8.
+
 ## 1. Reading table
 
 | Source | Lines | Taken |
@@ -59,10 +63,10 @@ the first line of code.
 | R3 | Progress reaches the page through the existing stream, no timer in the page, no second stream | task (a); 4.4A-4 | D6 | `TestSpeedTopicCarriesTheJob`, `TestWebJobPublishesEveryTick`, `ui.test.mjs` "a started test" |
 | R4 | Every action is a POST with `Origin` == `http://` + `Host`; a missing Origin is refused (Python accepts it) | task; QB 7; KF-0077 | existing `originOK`, the route table | `TestEveryPostNeedsOwnOrigin` (walks the table), `TestActionRoutesNeedSession` |
 | R5 | Body limits per route; a body on a route that takes none is refused | task | D7 | `TestBodyLimitPerRoute`, `FuzzReadRequest` (extended), `FuzzParseForm` |
-| R6 | Rate limits on every action, on the daemon's clock; a refused request costs no hash and no file access | task; RTWEB-R15 | D8 | `TestActionRateLimits`, `TestRefusedActionDoesNotHashOrWrite` |
+| R6 | Rate limits on every action, the read of the settings too, on the daemon's clock; a refused request costs no hash and no write, and at most 8 requests in 10 s reach a file or the runner (round 2: root's switch is checked before an action's own limit, D8, so the bound on file reads is a limit of all requests in front of it) | task; RTWEB-R15 | D8 | `TestActionRateLimits`, `TestRefusedActionDoesNotHashOrWrite`, `TestRequestsThatReachTheFilesAreBounded`, `TestRefusedStartsCountInTheLimit`, `TestGapCountsFromTheEndOfATest`, `TestActionsOffComesBeforeEveryLimit` |
 | R7 | A settings change is validated by the schema rows of speedconf, by the engine's limits and by the web's own narrower ranges; nothing is clamped; the first bad field refuses the whole change | task (b); KF-0242 | D3 | `TestWebKeysAreSchemaRows`, `TestSaveRefusesEachBadValue` (table), `TestSaveIsAllOrNothing`, `FuzzCheckWebValue` |
 | R8 | Validate first, then write, then every reader sees it: the schedule and the next job use the new values without a restart | task (b); KF-0242 | D4 | `TestSavedSettingsReachTheSchedule`, `TestSettleCoversTheOverride` |
-| R9 | The password again for every settings change, through the login's limiter; never for reading | task | D9 | `TestSaveNeedsPassword`, `TestConfirmCountsInTheLimiter`, `TestConfirmMakesNoSession` |
+| R9 | The password again for every settings change, a reset too, through the login's limiter; never for reading | task | D9 | `TestSaveNeedsPassword`, `TestResetNeedsPassword`, `TestResetWithWrongPasswordThroughTheDaemon` (round 2), `TestConfirmCountsInTheLimiter`, `TestConfirmMakesNoSession`, `TestSettingsFormClearsBodyAndForm` |
 | R10 | nmbd never writes root's `nmb.conf`; the web's values live in a daemon-owned file on the data stick, never on flash; no stick: no change | task (b); owner's rule (never on flash) | D1, D2 | `TestOverrideOnlyOnTheMountedStick`, `TestNoWriteBelowEtc` (source test), `TestNoStickRefusesSave` |
 | R11 | Root keeps the last word: `[web] enabled` and `[web] actions` are read from root's file only; with actions off the override is not read at all; a key outside the allow-list never comes from the override | task (b) | D1, D2 | `TestOverrideCannotSetWebOrCaps`, `TestActionsOffIgnoresOverride`, `TestBadActionsValueIsOff` |
 | R12 | A damaged or foreign override is ignored whole (root's values hold) and says so in the record | fail closed, QB 7 | D2 | `TestBadOverrideIsIgnoredWhole` (table: unknown key, bad value, lost line, too big, a link, a folder), `FuzzReadOverride` |
@@ -70,7 +74,7 @@ the first line of code.
 | R14 | Every new text has a key in all 11 languages; the page has a real address `/settings` | 4.4A-6, -10; nmb-ui-text | section 7 | `webbuild -check`, `TestRealSourcesBuildCleanAndDistIsFresh`, `ui.test.mjs` "page addresses" |
 | R15 | Measuring first: no action can hold the daemon's loop; at most one web goroutine can wait on the stick | goal-is-measuring; RTWEB-R15 | D8, 6.5 | `TestActionsNeverWaitForTheLoop`, `TestHungStickHoldsOneConnection` |
 | R16 | A row of a test started from the page says `trigger: web` | `docs/cli/nmbd.md` 550 | D5 | `TestWebRunRowTrigger` |
-| R17 | Fits the board: budgets of section 5 | RTWEB-R11 | section 5 | `tools/router/build.sh` size step, `TestMemoryOfOpenConnections` (kept), `TestSaveHeapBound` |
+| R17 | Fits the board: budgets of section 5 | RTWEB-R11 | section 5 | `tools/router/build.sh` size step, `TestMemoryOfOpenConnections` (kept), `TestSaveHeapBound` (round 2: on the daemon's real settings read, every action), `TestReaderParsesOnlyWhatChanged`, `TestReaderSeesAnEditThatStatCannot`, `TestReaderEqualsAFreshReadAfterEveryChange` |
 
 ## 3. Python behaviour ported, and what is left out
 
@@ -93,7 +97,9 @@ Reference: `nmb/web/server.py` `do_POST`.
 
 **D1. Root's switch: `[web] actions` in `/etc/nmb/nmb.conf`** (`off`, `test`, `all`), read with `[web] enabled`
 by speedconf from root's file only. `test`: starting and stopping tests. `all`: also settings. A value that is not
-one of the three words is `off` and one warning line. No key: Q1 (recommended `all`). The file is root's and
+one of the three words is `off` and one warning line (round 2: one line at the start and one for each later
+change of root's file that has such a word, whoever read it: `TestBadActionsWordIsLoggedOncePerChange`; the
+logger's own rule folds the same line within 60 s into a count). No key: Q1 (recommended `all`). The file is root's and
 nmbd cannot write it, so no session and no fault in nmbd can widen this. It is read at the start and at every
 settings read (root can close the actions without a restart: at most 5 minutes, the schedule's recheck; an action
 request reads it fresh).
@@ -125,7 +131,7 @@ web's range is never wider than the schema's):
 
 | Field of the form | Key | Accepted from the web |
 | :--- | :--- | :--- |
-| server | `iperf.target_host` | an IP literal (the router wires no resolver: a name is refused `name_not_resolved`; a build with a resolver takes `parseHost` names); not loopback, unspecified, link-local or multicast |
+| server | `iperf.target_host` | an IP literal; not loopback, unspecified, link-local or multicast. A name is refused `name_not_resolved` in every build (round 2: the switch that let a build with a resolver take names is removed. A name can resolve to the box itself or to another address at every test, and nothing here checks the resolved address; a build that wants names from the page must check where it resolves. `TestNoNameIsAServerFromTheWeb`) |
 | port | `iperf.target_port` | 1-65535 |
 | duration | `iperf.duration` | 3 to the engine's `MaxDuration` (15 s on the router; the schema allows 60, the engine would refuse every test) |
 | streams | `iperf.parallel` | 1 to the engine's `MaxStreams` (4) |
@@ -137,7 +143,14 @@ web's range is never wider than the schema's):
 Only the fields present in a request are checked and stored; the others keep their place (override or file).
 `POST /api/settings/reset` removes the override.
 
-**D4. Applied live, no restart.** `cmd/nmbd` `routerSpeed().Config` becomes the merged read. The runner reads
+Round 2, decided: **a value equal to the effective one is no change.** It is checked like every value, it is not
+stored, and its source stays what it was (file or default), so root's later edit of that key still counts; the
+page sends only the fields the owner changed. A save of such values alone writes nothing and has no audit line,
+answers 200 with the values, and counts in the settings' limit like a save that wrote: its password was checked
+(`TestSaveOfEffectiveValues`).
+
+**D4. Applied live, no restart.** `cmd/nmbd` `routerSpeed().Config` becomes the merged read (round 2: through
+one `speedconf.Reader`, which looks at both files at every read and parses again only what changed; section 5). The runner reads
 the settings at every evaluation and at every job (KF-0242 is already met there), so a saved value holds for the
 next person's job at once and for the schedule at its next evaluation (at most 5 minutes, plus `settle`). The
 answer of a save carries the effective values; the record's `speed_interval_s` follows at the next evaluation.
@@ -170,15 +183,24 @@ the body):
 The form parser of the login is made general (`parseForm`: at most 10 fields, names from a fixed list, a name
 twice is refused, values percent-decoded, no control character) and the login keeps its own rule (one field).
 
-**D8. Rate limits** (monotonic clock; state in routerd, a few hundred bytes):
-- one action at a time (a second one while the first is in work: `429 busy`); this also bounds what a hung
-  stick can hold to one connection;
-- settings: at least 10 s between accepted changes, at most 12 in an hour;
-- test: none while a job the page started is not done (`already_asked`), at least 60 s after its end, at most
-  6 in an hour; stop: at most one in 5 s.
-Order of the checks of a save: route and Origin, session, actions switch, rate, body form, every value (D3),
-stick present, password (D9), write. So nothing before the password costs a hash, and a wrong field leaks only
-what `GET /api/settings` shows a session anyway.
+**D8. Rate limits** (monotonic clock; state in routerd, under 1 KB), in the order they are checked (round 2):
+1. one action at a time (a second one while the first is in work: `429 busy`); this also bounds what a hung
+   stick can hold to one connection;
+2. all five routes together, `GET /api/settings` too: at most 8 requests in any 10 s get further
+   (`429 rate_limited` with the wait). Only those read root's file, open the stick or reach the runner; a
+   request refused here or as busy costs no file access;
+3. root's switch, read fresh: `403 actions_off` comes before every limit below (a session learns nothing about
+   the page's test or the last change while the actions are closed);
+4. the action's own limit:
+   - settings: at least 10 s between accepted changes, at most 12 in an hour; a save that changes nothing
+     counts (D3), a refused one (bad value, wrong password) does not: the login's limiter holds those;
+   - test: none while a job the page started is not done (`409 already_asked`), at least 60 s after its end
+     and between two starts, at most 6 in an hour. A start that gets to the runner counts whatever the runner
+     answers: one it refuses (`not_configured`, queue full, stopped) holds the next one back like one it took;
+   - stop: at most one in 5 s (asked for, not only accepted).
+Order of the checks of a save after the session: busy, the limit of all requests, actions switch, the
+settings' limit, body form, every value (D3), stick present, password (D9), write. So nothing before the
+password costs a hash, and a wrong field leaks only what `GET /api/settings` shows a session anyway.
 
 **D9. Password again.** `lite.Auth` gains `Confirm(peer, token, password)`: the session must be live, then the
 same path as a login (limiter per source and global, one hash at a time, about 0.6 s on the board), and no new
@@ -198,29 +220,74 @@ the stick (fsync, renameat, unlinkat are in the filter for the usage file). Only
 it (QEMU user mode does not enforce the filter); a refusal must show as `503 store_failed` and one line, and
 measuring goes on.
 
-## 5. Size and RAM (measured on the PC, 2026-11-30, go1.27.4, as `build.sh` builds)
+## 5. Size and RAM (round 2: measured, 2026-12-02, go1.27.4, `tools/router/build.sh --no-test` on the PC)
 
-| Figure | int/2 `fe5c8a9` (measured here) | Estimate after RT-WEB-2 | Budget |
-| :--- | :--- | :--- | :--- |
-| nmbd `xz -9e -T1` | 1,403,132 B (38,660 B left; the task text says 37,528 B left: the build stamp differs) | plus 19 to 23 KB | 1,441,792 |
-| nmbd stripped | 5,505,215 B | **5,570,751 B or 5,636,287 B: over the budget** | 5,570,560 |
-| writable LOAD segment (memory) | 206,148 B | plus under 1 KB | 262,144 |
-| UI, one language, gzip | shell bundle 1,046-1,532 B, dashboard texts 560 B (41 keys) | settings page about 1.8 KB, its texts about 0.6 KB per language, speed page plus 0.4 KB | 40,000 / 150,000 |
+| Figure | int/2 `412413f` | int/2 with `91eb711` merged, before round 2 | Round 2 | Budget |
+| :--- | :--- | :--- | :--- | :--- |
+| nmbd stripped | 5,636,287 B | 5,767,359 B (over) | **5,636,287 B** | 5,701,632 |
+| nmbd `xz -9e -T1` | 1,413,900 B | 1,453,360 B | **1,447,504 B** (59,824 B left) | 1,507,328 |
+| writable LOAD segment (memory) | 206,020 B | 206,056 B | 221,924 B | 262,144 |
+| text segment | 3,038,464 B | 3,098,652 B | 3,076,080 B | ends 4,112 B before its 64 KiB step |
+| read-only segment | 2,379,092 B | 2,442,016 B | 2,415,020 B | ends 9,812 B before its 64 KiB step |
 
-- **The stripped budget cannot hold, whatever this package does.** Measured: the file is laid out in 64 KiB
-  steps (`readelf`): the text segment ends 1,360 B before its boundary, the read-only one 1,572 B before its
-  own. The next 1.4 KB of code moves everything by 65,536 B to 5,570,751 B, 191 B over `BUDGET_STRIPPED`. That
-  is the orchestrator's constant (section 9, item 1); build.sh calls it an early warning, the flash limit is the
-  xz figure.
-- xz estimate, by part: Go code about 20 KB of text and tables, 7 to 9 KB in xz (speedconf overlay and table
-  5 KB, routerd actions 6 KB, lite routes and form 6 KB, login and runner 2 KB); embedded UI about 12 KB that xz
-  cannot shrink (it is gzip already): page module 1.8 KB, 11 text bundles of about 0.6 KB, shell and speed page
-  0.7 KB, 11 shell bundles plus 0.1 KB, manifest 1 KB. About 16 KB stay free. The implementer measures after the
-  first compiling version and stops for a decision if less than 8 KB would stay.
-- RAM: actions state under 1 KB; one save: body 1 KB, parsed fields and the encoded file under 4 KB, the
-  override read 2 KB; the hash on the stack as the login's. One action at a time (D8), so this is the peak.
-  `TestSaveHeapBound`: under 16 KiB allocated per save on linux/mips (QEMU user mode).
-- CPU: a save costs one hash (0.6 s, spaced by the login's limiter); at most 12 an hour.
+- **Why the stripped size moves in steps.** The file is three segments, each laid out on a 64 KiB boundary: its
+  size is 64 KiB times (text steps + read-only steps + 2) plus 191 B. One step more is 5,701,823 B: 191 B over the
+  budget. So the budget holds only while neither the text nor the read-only segment needs one step more than
+  int/2's. The merge needed one more of each (text 18,460 B and read-only data 17,184 B past their steps).
+- **What the merge added, by symbol** (`go tool nm -size`, int/2 against the merged binary): text 60,188 B, all of it
+  this package's own code and no new library package: `internal/routerd` 27,144, `internal/config/speedconf`
+  16,608, `internal/web/lite` 10,820, `main` 2,056, generated struct comparisons 1,404, `strconv.FormatFloat` 688,
+  `internal/web/login` 600, `net/netip` 392, runner 364. Read-only data 62,924 B: the line table of that code
+  33,216, the embedded UI 16,079 (settings page, 11 text bundles, the larger shell bundles and manifest), type
+  data 7,880, strings and tables 5,700.
+- **What round 2 cut** (text now 37,616 B over int/2 instead of 60,188, with the new limits, the Reader and the
+  bad-word line in it):
+  - the schema rows of speedconf (`keys_gen.go`) were a literal inside a function, built by code at every read:
+    9,956 B of text and the rows on the heap each time. They are static data now (14,432 B in the data segment,
+    which has room: 86,624 B of its 131,072), and so are the key names;
+  - small steps used at many places are kept out of line (`//go:noinline`): the actions' lock, limit and audit
+    steps, `lite.code` (13 call sites), `lite.lookup`, `speedconf` hash and row lookup, the profile's
+    `routerMount` and `routerWebSettings`. Inlined, each copy cost more than the call;
+  - the actions are one entry with a switch instead of a closure per action; the table of the eight keys is a
+    constant array with a kind per row instead of two closures per row; the override file is written by string
+    concatenation; errors of an action are one static table and one write path;
+  - no generated comparison code for `lite.ActionAnswer`, `lite.speedView`, `speedconf.Override`, the table's
+    row and the daemon's `webSeen` (a zero-size field makes them not comparable); `FormatFloat` is no longer
+    linked (`AppendFloat` was there already); the `Names` switch of the limits is gone (D3).
+- **Room left** is small and is the next package's to watch: 4,112 B of text and 9,812 B of read-only data before
+  the next 64 KiB step, either of which puts the file 191 B over `BUDGET_STRIPPED` (section 9, item 1). The xz
+  figure, the one the flash depends on, has 59,824 B left.
+
+RAM (round 2, measured on linux/mips under `qemu-mips-static`, `TestSaveHeapBound` and
+`TestReaderParsesOnlyWhatChanged`, with the daemon's real settings read on real files):
+
+| What | Allocated, before round 2 | Allocated, round 2 |
+| :--- | :--- | :--- |
+| `GET /api/settings` | 122,624 B | 1,141 B |
+| a save that writes | 234,928 B | 10,698 B |
+| a save of the effective values (nothing written) | not measured | 6,282 B |
+| a reset | not measured | 2,630 B |
+| a start, with the runner's own settings read | not measured (two settings reads) | 1,440 B |
+| a stop | not measured | 810 B |
+| a settings read that finds both files unchanged (the runner's at every evaluation, too) | about 122 KB (the verifier's GET is one such read) | 168 B |
+| a settings read after root's file changed (one parse) | about 122 KB | 7,382 B |
+
+- **Bound: 16 KiB allocated per action on the board** (the first brief's figure; it holds now on the real path, the
+  largest action being 10,698 B). `TestSaveHeapBound` measures every action against it with nothing replaced; on a
+  64-bit machine, where the gate runs the test too, the bound is twice that.
+- How: one `speedconf.Reader` for the daemon (D4). At every read it opens root's file with all the checks of a
+  read, hashes its bytes through a 512 B buffer and parses again only when state, reason or sum differ from the
+  kept parse; the override (at most 1,024 B) is read whole and compared byte by byte. Not by the file's stat: the
+  flash file system stamps whole seconds and the board has no battery clock, so an edit in place that keeps the
+  size within one second would look unchanged (`TestReaderSeesAnEditThatStatCannot` makes exactly that edit).
+  Root's switch therefore holds at the very next request. A parse uses a line buffer of the file's size instead
+  of the dialect's 64 KiB, and no index maps of the key table.
+- Held for good (estimated from the types, not measured): the Reader's two parsed settings, the override's
+  bytes and its buffer, about 4 KB; two tables of the eight keys (the Reader's and the actions'), about 5 KB;
+  the actions' state under 1 KB. Measured: 14,968 B more in the data segment for the static key table (above). The 5 MiB limit of the Go heap (`GOMEMLIMIT`) is not touched.
+- One action at a time (D8), so the figures above are the peak of the web's share.
+- CPU: a save costs one hash (0.6 s, spaced by the login's limiter); at most 12 an hour. A request that gets to
+  the files hashes root's file: at most 8 in 10 s.
 
 ## 6. Security
 
@@ -245,6 +312,23 @@ the page started. It cannot change a setting (no password), cannot cancel schedu
 Worst case in data: 6 tests an hour of at most 15 s per direction, stopped by `daily_data_limit_mb` and
 `[data_cap]` when set, and refused on a metered link without a decision.
 
+Round 2, the limits a cookie is held to, and what it can use up (all on the daemon's clock, D8):
+- at most 8 requests in any 10 s, of all five routes together, reach root's file, the stick or the runner
+  (2,880 an hour; each is one hash of root's file and one read of at most 1 KiB from the stick); every other
+  request is answered `429` before any file is looked at, and only one is in work at a time;
+- at most 6 starts an hour and one in 60 s reach the runner, taken or refused by it; a stop once in 5 s;
+- the limits are the page's, not a session's: whoever holds a cookie can use them up, and the owner's own
+  request is then told to wait (at most 10 s for the limit of all requests, at most an hour for a start).
+  Measuring, the schedule and `nmbd --speedtest` over ssh are not held by any of them;
+- the effect of S-01r's limiter (verifier's finding 12, not changed here): a wrong password sent with a save or
+  a reset counts as a failed login of the sender's address. After 3 failures that address waits 2 s, doubled
+  at each further one up to 15 minutes, for a login as for a change. 20 failures of all addresses within 10
+  minutes pause every password check for 60 s, the owner's login too; one address alone cannot get there (its
+  own waits allow about 11 failures in 10 minutes), two or more with the cookie can, again and again. While a
+  check runs (about 0.6 s) another one is answered `429 login_busy`. A cookie can so delay the owner's login
+  and changes by a minute at a time; it cannot guess faster than a login can, and root's `--web-password`
+  over ssh is not held.
+
 **6.4 What a stolen password can do** (plain HTTP: whoever sees a login or a save on the wire has it). Now also:
 aim the tests at any IP address and port (the box then opens TCP connections there: a slow reachability oracle
 through the rows' reason codes, 12 changes an hour; real traffic only to a host that speaks iPerf3), switch the
@@ -256,7 +340,9 @@ hint (`login.hint_plain_http`) is repeated on the settings form.
 **6.5 Measuring first.** Actions run on the connection's goroutine; none calls into the loop. The stick is
 touched by at most one action at a time; a stick that hangs holds one of 8 connections until it answers and
 every other action is `429`. The schedule's own settings read gains one small file read per evaluation, on the
-runner's goroutine as today.
+runner's goroutine as today. Round 2: the readers share one `speedconf.Reader`, which holds its lock while it
+reads; a stick that hangs under a web action's read holds the runner's next settings read too, as the stick
+would hold that read itself. The loop reads the settings at the start only.
 
 **6.6 Attack tests required** (each must be seen to fail with its check removed):
 1. POST to each of the five routes without Origin, with `null`, with another host, with `https://`: 403.
@@ -289,23 +375,31 @@ runner's goroutine as today.
   `error.not_configured`, `code.trigger.web`, `code.speedstate.queued`), in all 11 languages (skill `nmb-ui-text`);
   refusal codes of a field are shown through keys, never as raw text.
 
-## 8. Files the implementer may touch
+## 8. Files the implementer may touch (round 2: the list is what the package touches, whole)
 
-- `internal/web/lite`: `routes.go`, `request.go`, `respond.go`, `server.go`, `view.go`, new `actions.go`, tests,
-  `testdata` (written by webbuild).
+- `internal/web/lite`: `routes.go`, `request.go`, `respond.go`, `server.go`, `view.go`, `auth.go` (the `Confirm`
+  method of the `Auth` interface, D9), new `actions.go`, tests, `testdata` (written by webbuild).
 - `internal/web/login`: `login.go` (`Confirm`), tests.
-- `internal/routerd`: new `webactions.go` and tests, `web.go` (wiring, members, `webTick`).
-- `internal/config/speedconf`: new `overlay.go`, `webkeys.go`, `speedconf.go`, `dialect.go`, tests.
-- `internal/speed/runner`: `runner.go`, `job.go`, tests; `internal/speed/budget`: `budget.go`, tests.
+- `internal/routerd`: new `webactions.go` and `websettings.go` (the store on the stick, the limits) and tests,
+  `web.go` (wiring, members, `webTick`), `speed.go` (the settings read notes what it said of the web's switch,
+  for the record and the bad-word line; no other change).
+- `internal/config/speedconf`: new `overlay.go`, `webkeys.go`, `reader.go` (round 2), `speedconf.go`,
+  `dialect.go`, `keys.go` and the generator `internal/subsetgen` with its output `keys_gen.go` (round 2: the key
+  table as static data, searched in place), tests.
+- `internal/speed/runner`: `runner.go`, `job.go`, `server.go` (one line: a web run moves the engine's interval
+  like a person's), tests; `internal/speed/budget`: `budget.go`, tests.
 - `cmd/nmbd`: `profile_router.go`, `profile_router_test.go`, `profile_web_router_test.go`,
   `daemon_source_test.go` (the reviewed names, with the reason in the file).
 - `web/`: `pages.json`, `pages/settings/page.js` (new), `pages/speed/page.js`, `shell/shell.js`,
   `styles/app.css`, `i18n/*.json`, `test/`; `internal/web/ui/dist` (by `go run ./tools/webbuild`).
-- `docs/cli/nmbd.md` (the web section), `docs/briefs/RT-WEB-2-notes.md`.
+- `docs/cli/nmbd.md` (the web section), `docs/briefs/RT-WEB-2-notes.md`, this brief (round 2).
 
 ## 9. Shared files (the orchestrator's), with what is proposed
 
-1. `tools/router/build.sh` `BUDGET_STRIPPED`: must rise (section 5); proposed 5,701,632 B (two 64 KiB steps).
+1. `tools/router/build.sh` `BUDGET_STRIPPED`: the orchestrator set it to 5,701,632 B. Round 2 did not change
+   it and is under it (5,636,287 B, int/2's own figure). It sits 191 B below the file's next 64 KiB step, and
+   the text segment has 4,112 B left before that step (section 5): the next package that adds code to the router
+   build needs either a cut like round 2's or the orchestrator's decision on the constant.
 2. `CHANGELOG.md`, `WORK_STATUS.md`, `go.mod` (no new module is needed).
 3. `spec/config/keys.json` and the generated schema: a row `web.actions` (enum off, test, all). Until it exists
    the implementer reads the key as `applyWeb` reads `enabled` (no generated row linked) and a test names the
@@ -319,7 +413,7 @@ runner's goroutine as today.
 
 ## 10. Blocked, and what never ran
 
-- Blocked: nothing hard. Item 9.1 blocks the gate's size step, not the code.
+- Blocked: nothing. (Round 2: the size step passes; item 9.1 says how little room is left.)
 - Never ran: anything on the device or in a system guest; the write to the stick under the real seccomp filter;
   the hash time of `Confirm` on the board (S-01r's 0.6 s is an estimate there too).
 

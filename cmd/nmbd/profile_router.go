@@ -243,6 +243,8 @@ func routerWeb(clk clock.Clock) routerd.WebDeps {
 // handle only (never on flash: without the stick nothing can be saved, and root's values hold).
 // nmbd writes nothing below /etc. The values' ranges are narrowed by this build's engine limits,
 // and a server is an IP literal: the router wires no name resolver (routerRun).
+//
+//go:noinline
 func routerWebSettings() routerd.WebSettings {
 	lim := iperf3.RouterLimits()
 	return routerd.WebSettings{Stick: routerMount().Open,
@@ -320,15 +322,15 @@ func openEcho(f echo.Family, c clock.Clock) (engine.Conn, error) {
 // The settings are root's nmb.conf with the web page's override read over it (package RT-WEB-2,
 // brief D4): only while root's file says [web] enabled = true and does not close the actions,
 // and only from the mounted stick. Every reader (the schedule at each evaluation, each job, each
-// action) reads both afresh, so a saved value holds without a restart.
+// action) looks at both files afresh, so a saved value and root's switch hold without a restart;
+// the one Reader parses a file again only when its bytes changed (fix round 2, finding 3: a
+// parse of root's file at every request of the page cost more memory than the board has to give).
 func routerSpeed() routerd.SpeedDeps {
 	m := routerMount()
-	overlay := routerWebSettings().Overlay()
+	conf := speedconf.NewReader(speedconf.Source{Folder: routerConfFolder, Owner: routerRootUID}, routerWebSettings().Overlay())
 	return routerd.SpeedDeps{
-		Enabled: true,
-		Config: func() speedconf.Settings {
-			return speedconf.ReadMerged(speedconf.Source{Folder: routerConfFolder, Owner: routerRootUID}, overlay)
-		},
+		Enabled:   true,
+		Config:    conf.Read,
 		Stick:     m.Open,
 		StickRule: statefile.FileRule{UID: routerUID, GID: routerUID, Mode: routerStickMode},
 		Listening: func() (int, error) { return netx.ListeningSockets(netx.SystemSources(), routerUID) },
@@ -389,6 +391,9 @@ func validRevision(v string) bool {
 }
 
 // routerMount is the data stick's folder: /mnt (root's), nmb-data and nmb (uid 372, 0700), on vfat.
+// It is used at several places and kept out of line (the build's size).
+//
+//go:noinline
 func routerMount() speedstore.Mount {
 	stick := statefile.DirRule{UID: routerUID, GID: routerUID, Mode: routerStickMode, Persistent: true}
 	return speedstore.Mount{Parent: routerStickParent, ParentRule: statefile.DirRule{UID: routerRootUID, GID: statefile.AnyGroup},

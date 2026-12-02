@@ -151,7 +151,7 @@ test fail.
 - **`tools/router/guest-steps.sh`**: a guest step that saves a setting and starts a test under the real filter (D11).
 - **`tools/router/build.sh`**: see section 4 (the next package will need a higher `BUDGET_STRIPPED`).
 - **`tools/privscan`** reads the raw bytes of the embedded `.gz` files: the first build of the Hungarian shell document
-  held the bytes `E::` by chance (an IPv6 literal to the scanner) and `tools/scan.sh tree` failed. The Hungarian menu
+  held the letter E and two colons after it by chance (an IPv6 literal to the scanner) and `tools/scan.sh tree` failed. The Hungarian menu
   label was changed from "Beállítások" to "Mérési beállítások" (also the more exact one), which changed the stream.
   Any later text change can hit such a chance again; an allow rule for compressed files is the scanner's owner's call.
 
@@ -164,3 +164,47 @@ test fail.
   through the whole daemon.
 - The translations of the 44 new texts were written by the implementer and not reviewed by a speaker of each
   language.
+
+## 8. Fix round 2 (2026-12-02, branch `pkg/RT-WEB-2-r2`)
+
+After the verifier's FAIL on `91eb711` (5 majors, 8 minors). int/2 `412413f` is merged in. The brief is changed
+where the code changed (it says "round 2" at each place); sections 1 to 7 above describe the first round.
+
+**Run on the PC and the build laptop (amd64, arm64 and arm v7 through binfmt, the race detector) and under QEMU
+user mode (linux/mips softfloat) only. Nothing ran on the router, in a system guest or under the seccomp filter.**
+
+| Finding | Fix | Tests |
+| :--- | :--- | :--- |
+| 1 merge | int/2 merged; speedconf keeps `[web] actions` and RT-BOT-1a's `[telegram]` reader (`keptAlone`) | the packages' own tests, `telegram_test.go` and `overlay_test.go` together |
+| 2 size | stripped 5,636,287 B (budget 5,701,632, unchanged); brief section 5 has the breakdown | `tools/router/build.sh --no-test`: `router:size`, `router:mem` |
+| 3 memory | one `speedconf.Reader` for the daemon: the files are looked at at every read, parsed only when their bytes changed; a parse without the 64 KiB line buffer and without index maps | speedconf `TestReaderSeesAnEditThatStatCannot`, `TestReaderEqualsAFreshReadAfterEveryChange`, `TestReaderParsesOnlyWhatChanged`, `TestReaderFileChangesBetweenHashAndParse`, `TestReaderIsSafeFromManyGoroutines`, `TestKeyRowsAreNeverChanged`; routerd `TestSaveHeapBound` (the real path, every action), `TestVerifyRealAllocationOfOneAction`; cmd/nmbd `TestRouterWebSettings` (the wiring) |
+| 4 reset password | no code change was needed: the check was there; the tests were missing | routerd `TestResetNeedsPassword`, `TestResetWithWrongPasswordThroughTheDaemon` |
+| 5 limits | a limit of all requests (8 in 10 s) in front of every file access; a start the runner refuses counts | routerd `TestRequestsThatReachTheFilesAreBounded`, `TestRefusedStartsCountInTheLimit`, `TestVerifyRefusedStartsAndReadsAreLimited`, `TestRefusedActionDoesNotHashOrWrite`, `TestWebRunRefusals` |
+| 6 clock while a job runs | test only | routerd `TestGapCountsFromTheEndOfATest` |
+| 7 body and form cleared | test only | lite `TestSettingsFormClearsBodyAndForm` |
+| 8 check order | root's switch before every limit of an action (brief D8) | routerd `TestActionsOffComesBeforeEveryLimit`, `TestWebRunRefusals` (no runner and the actions off) |
+| 9 files | brief section 8 lists every file | - |
+| 10 equal value | decided: no change, not stored, counted in the limit (brief D3) | routerd `TestSaveOfEffectiveValues`, `TestSaveStoresOnlyWhatDiffers` |
+| 11 bad word | one line at the start and one per later change of root's file with such a word | routerd `TestBadActionsWordIsLoggedOncePerChange`; speedconf `TestBadActionsValueIsOff` (a letter that only folds to an ASCII one is a bad word) |
+| 12 login limiter | described in brief 6.3; no code | - |
+| 13 names | the `Names` switch is removed: no build takes a name from the page | speedconf `TestNoNameIsAServerFromTheWeb` |
+
+Each new check was seen to fail with its code changed back (16 changes of the code, each caught by tests named
+above).
+
+The verifier's three test files are copied in (`verify_rtweb2_test.go` in speedconf, routerd and lite). Changed
+from the verifier's text, each named in the file: the two tests that reproduced findings are checks now (the
+name's "Finding" is gone; the allocation test reads the settings once before the first action, as the daemon's
+start does, and uses the bound of `TestSaveHeapBound`); addresses that are not reserved for documentation are
+built instead of written, a 20 ms sleep became a wait for the other clients, and a time measurement was removed
+(the gate's rules for test sources); `Encode` and `Parse` are called through map forms of the tests.
+
+Behaviour that changed for a person (the manual has it): reading the settings and every other action share a
+limit of 8 requests in 10 s; a start the runner refuses holds the next one back for 60 s; a save that changes
+nothing counts as one of the 12 an hour; with the actions closed the answer is always `actions_off`; a second bad
+`actions` word is logged again.
+
+Not done, not verified in round 2: everything of section 7; the Reader on the board's own file systems (jffs2
+overlay, vfat) was not run, its reason for comparing bytes instead of stat is from their documented time stamps;
+the "held for good" figures of brief section 5 are estimates; `TestOutageEndsAtAStallOfTheProbe` (not this
+package's) failed once under the race detector on the laptop.

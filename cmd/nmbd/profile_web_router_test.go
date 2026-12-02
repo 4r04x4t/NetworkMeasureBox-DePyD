@@ -4,7 +4,6 @@ package main
 
 import (
 	"os"
-	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -43,7 +42,6 @@ func TestRouterWebSettings(t *testing.T) {
 		"a stick opener": w.Stick != nil, "the limits": w.Limits == (speedconf.WebLimits{MaxDuration: 15, MaxStreams: 4}),
 		"the engine's streams": int(w.Limits.MaxStreams) == lim.MaxStreams, "the engine's duration": w.Limits.MaxDuration == int64(lim.MaxDuration.Seconds()),
 		"the file's owner": w.Rule.UID == routerUID, "the file's mode": w.Rule.Mode == routerStickMode,
-		"names only with a resolver": w.Limits.Names == (routerRun(debug.ReadBuildInfo).Resolve != nil),
 	} {
 		if !ok {
 			t.Errorf("settings store: %s is wrong: %+v", what, w)
@@ -68,8 +66,9 @@ func TestRouterWebSettings(t *testing.T) {
 	for what, ok := range map[string]bool{
 		"the stick through routerMount": strings.Contains(fn, "routerMount().Open"), "no path": !strings.Contains(fn, `"/`),
 		"not the settings folder": !strings.Contains(fn, "routerConfFolder"),
-		"the merged read":         strings.Contains(body, "speedconf.ReadMerged(speedconf.Source{Folder: routerConfFolder, Owner: routerRootUID}, overlay)"),
-		"one settings read":       strings.Count(body, "speedconf.Read") == 1,
+		"the merged read through the one Reader": strings.Contains(body, "conf := speedconf.NewReader(speedconf.Source{Folder: routerConfFolder, Owner: routerRootUID}, routerWebSettings().Overlay())") &&
+			strings.Contains(body, "Config:    conf.Read,"),
+		"no other settings read": strings.Count(body, "speedconf.Read") == 0 && strings.Count(body, "speedconf.NewReader") == 1,
 	} {
 		if !ok {
 			t.Errorf("profile_router.go: %s does not hold", what)

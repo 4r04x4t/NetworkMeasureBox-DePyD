@@ -3,6 +3,7 @@ package routerd
 import (
 	"fmt"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -50,9 +51,15 @@ func TestWebRunRefusals(t *testing.T) {
 		if ans := b.a.Run(); ans.Code != c.code || memberOf(b.a.members(), "web_tests_started") != nil {
 			t.Errorf("%s: %+v", name, ans)
 		}
+		// a start the runner refused counts in the tests' limit like one it took (fix round 2,
+		// finding 5): the next one waits testGap, and is then taken
 		b.run.err = nil
-		if ans := b.a.Run(); ans.Code != "" {
-			t.Errorf("%s: a refused start holds the next one back: %+v", name, ans)
+		if ans := b.a.Run(); ans.Code != lite.ActRateLimited || ans.Retry != testGap || b.run.submitted() != 1 {
+			t.Errorf("%s: a start right after a refused one: %+v, %d submits", name, ans, b.run.submitted())
+		}
+		b.clk.Advance(testGap)
+		if ans := b.a.Run(); ans.Code != "" || memberOf(b.a.members(), "web_tests_started") != int64(1) {
+			t.Errorf("%s: a start testGap after a refused one: %+v", name, ans)
 		}
 	}
 	b := newActBed(t, actRootConf)
@@ -63,6 +70,11 @@ func TestWebRunRefusals(t *testing.T) {
 	if ans := none.Stop(); ans.Code != lite.ActUnavailable {
 		t.Errorf("no runner, stop: %+v", ans)
 	}
+	b.rootConf(actRootConf + "[web]\nactions = off\n")
+	if ans := none.Run(); ans.Code != lite.ActActionsOff {
+		t.Errorf("no runner and the actions off, run: %+v (root's switch comes first)", ans)
+	}
+	b.rootConf(actRootConf)
 	if lines, _, dirty := none.tick(); len(lines) != 0 || !dirty {
 		t.Errorf("tick without a runner: %d lines, dirty %v", len(lines), dirty)
 	}
@@ -230,6 +242,8 @@ func TestHungStickHoldsOneConnection(t *testing.T) {
 		}
 		return inner()
 	}
+	// the stick is first touched by the settings read of the action (the override), then by its write
+	b.reader = speedconf.NewReader(speedconf.Source{Folder: b.conf, Owner: ownUID()}, b.file.Overlay())
 	b.a = newWebActions(b.clk, b.read, b.file, b.run)
 	hang.Store(true)
 	first := make(chan lite.ActionAnswer, 1)
@@ -267,36 +281,60 @@ func TestActionsNeverWaitForTheLoop(t *testing.T) {
 	}
 }
 
-// TestSaveHeapBound (RTWEB2-R17): what one accepted save allocates in the actions themselves
-// (the form's values, the stored file's read and write, the audit line; the settings read is the
-// daemon's own and is not counted: speedconf reads root's file through a 64 KiB line buffer at
-// every read, as before this package) stays under 16 KiB.
+// actionHeapBound is the most one action may allocate on the board (brief RT-WEB-2 section 5,
+// R17), on the real path: the daemon's own Reader on root's file and the stick's folder, the
+// action, the stored file's write. Section 5 has the figures measured on linux/mips under
+// qemu-mips (2026-12-02): the largest is a save that writes. On a 64-bit machine the same
+// values take up to twice the room (the gate runs these tests there too).
+const actionHeapBound = 16 << 10
+
+func heapBound() uint64 { return actionHeapBound * (strconv.IntSize / 32) }
+
+// TestSaveHeapBound (RTWEB2-R17; fix round 2, finding 3): what each action allocates with the
+// daemon's real settings read (the Reader nmbd wires, on real files: nothing is replaced by a
+// constant) stays under actionHeapBound: a read of the settings, a save that writes, a reset, a
+// start and a stop. The runner's own read at a start is the same Reader's (measured here as a
+// second read). A change of root's file is not an action: its one parse is the reader's
+// (speedconf TestReaderParsesOnlyWhatChanged).
 func TestSaveHeapBound(t *testing.T) {
 	tier.Need(t, tier.Unit)
 	if raceEnabled {
 		t.Skip("the race detector changes what is allocated")
 	}
 	b := newActBed(t, actRootConf)
-	fixed := b.read()
-	b.a = newWebActions(b.clk, func() speedconf.Settings { return fixed }, b.file, b.run)
 	n := 0
-	per := testing.AllocsPerRun(5, func() {
-		b.clk.Advance(time.Hour)
-		n++
-		if ans := b.save(actPassword, "duration", string(rune('3'+n%7)), "port", "5202"); ans.Code != "" {
-			t.Fatalf("save: %+v", ans)
+	measure := func(name string, do func() lite.ActionAnswer) {
+		t.Helper()
+		const runs = 8
+		var total uint64
+		for range runs + 1 {
+			b.run.set(b.run.next, "done")
+			b.a.tick()
+			b.clk.Advance(time.Hour)
+			n++
+			var ans lite.ActionAnswer
+			got := allocBytes(func() { ans = do() })
+			if ans.Code != "" || ans.Login != nil {
+				t.Fatalf("%s: %+v", name, ans)
+			}
+			if n > 1 { // the first action of all warms up (the reader's first parse)
+				total += got
+			}
 		}
-		b.a.tick()
-	})
-	bytesPer := allocBytes(func() {
-		b.clk.Advance(time.Hour)
-		n++
-		b.save(actPassword, "duration", string(rune('3'+n%7)), "streams", "2")
-	})
-	t.Logf("one save: %.0f allocations, %d bytes", per, bytesPer)
-	if bytesPer > 16<<10 {
-		t.Errorf("one save allocates %d bytes, the bound is 16 KiB", bytesPer)
+		per := total / runs
+		t.Logf("%s on %s: %d bytes allocated per action", name, runtime.GOARCH, per)
+		if per > heapBound() {
+			t.Errorf("%s allocates %d bytes, the bound is %d", name, per, heapBound())
+		}
 	}
+	measure("GET /api/settings", b.a.Settings)
+	measure("a save that writes", func() lite.ActionAnswer {
+		return b.save(actPassword, "duration", string(rune('3'+n%7)), "streams", string(rune('1'+n%4)), "server", actServer)
+	})
+	measure("a save of the effective values", func() lite.ActionAnswer { return b.save(actPassword, "port", "5201") })
+	measure("a reset", func() lite.ActionAnswer { return b.a.Reset(b.confirm(actPassword)) })
+	measure("a start (with the runner's own settings read)", func() lite.ActionAnswer { b.read(); return b.a.Run() })
+	measure("a stop", b.a.Stop)
 }
 
 // TestSavedSettingsReachTheSchedule (RTWEB2-R8; KF-0242): a saved value is what the runner's

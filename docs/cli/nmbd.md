@@ -763,18 +763,29 @@ actions = all
 ```
 
 `actions` is `off` (the page only reads), `test` (start and stop tests) or `all` (also the settings). Without the line
-it is `all` while `enabled = true`; any other word is `off` and one warning line (`web_actions_invalid`). nmbd cannot
-write this file, so no session can widen it.
+it is `all` while `enabled = true`; any other word is `off` and one warning line (`web_actions_invalid`: one at the
+start, and one for each later change of the file that has such a word). nmbd cannot write this file, so no session
+can widen it. The file is looked at again at every request of the page, byte for byte: a change of it, also one that
+keeps its size and its time stamp, holds at the next request, with no restart.
+
+Every action of the page, reading the settings too, is one of at most 8 requests in any 10 seconds that get as far
+as the settings file, the stick or the test runner; the others are answered `rate_limited` with the time to wait,
+and only one is in work at a time (`busy`). With the actions closed every action answers `actions_off`, whatever
+else would hold it back.
 
 - **Start a test** (`/speed`, the button): one job of the runner, queued and waited for like `--speedtest`, with
   `trigger` `web` in its row. Unlike `--speedtest` it is held to the data caps (`[data_cap]`, `daily_data_limit_mb`)
-  like a scheduled test. At most one test of the page at a time, at least 60 s after its end, at most 6 in an hour.
-  The stop cancels only tests the page started, never a scheduled one or one started over ssh.
-- **Settings** (`/settings`): the test server (an IP address; this build resolves no names), its port, the test time
+  like a scheduled test. At most one test of the page at a time, at least 60 s after its end and between two starts,
+  at most 6 in an hour. A start the runner refuses (no server set, its queue full) counts like one it takes: the next
+  start waits 60 s. The stop cancels only tests the page started, never a scheduled one or one started over ssh, and
+  is taken at most once in 5 s.
+- **Settings** (`/settings`): the test server (an IP address; a name is refused from the page), its port, the test time
   (3 to 15 s), the streams (1 to 4), the direction, the schedule on or off, the interval (15 to 10080 minutes) and the
   daily data limit of the tests. A value outside its range is refused, never corrected, and one refused field
-  refuses the whole change. Every change asks for the password again (it counts in the login's lockout like a
-  login); at most one change in 10 s and 12 in an hour.
+  refuses the whole change. Every change, and the removal of all of them, asks for the password again (it counts in
+  the login's lockout like a login); at most one change in 10 s and 12 in an hour. A value equal to the one in force
+  is no change: it is not stored and keeps following `nmb.conf`; a save of such values alone stores nothing and
+  still counts as one of the 12.
 - **Where the page's settings live:** not in `nmb.conf`. They are the file `web-settings.conf` in the data stick's
   folder (`/mnt/nmb-data/nmb`), at most 1,024 bytes, in the dialect of `nmb.conf`, sections `[iperf]` and `[speedtest]`
   only. A key in it replaces root's value of that key; every other key, `[web]` and `[data_cap]` are root's alone.
@@ -794,7 +805,8 @@ never the server's address), `web_settings_reset`, `web_test_started`, `web_test
 session are in no line and no record.
 
 What a stolen session cookie can do: read the test server's address, start tests within the limits above, stop its
-own tests. What a stolen password can do besides: aim the tests at another IP address and port, switch the schedule
+own tests, and use up the limits (8 requests in 10 s for all of the page's actions, the 6 starts an hour) so that the
+owner's own request is told to wait; wrong passwords sent with it count as failed logins of its address. What a stolen password can do besides: aim the tests at another IP address and port, switch the schedule
 on at 15 minutes or more, lift the daily limit of the tests. Neither can change `[data_cap]`, open the port wider or
 write anything but that one file. The page speaks plain HTTP: every change sends the password over the network once
 more.

@@ -31,7 +31,8 @@ type Actions interface {
 	Fields() []string
 	// Settings is the answer of GET /api/settings.
 	Settings() ActionAnswer
-	// Save changes the given settings; Reset removes every setting made from the page.
+	// Save changes the given settings (it may make the fields' values their canonical texts);
+	// Reset removes every setting made from the page.
 	Save(fields []Field, confirm Confirm) ActionAnswer
 	Reset(confirm Confirm) ActionAnswer
 	// Run starts a speed test; Stop cancels the tests the page started.
@@ -42,6 +43,7 @@ type Actions interface {
 // ActionAnswer is the outcome of one action: accepted (Code "") with a JSON body, or refused
 // with one of the Act* codes, or with the login's answer of a failed Confirm.
 type ActionAnswer struct {
+	_    [0]func() // not comparable: no equality code is generated for it (the router build's size)
 	Code string
 	// Accepted is the status of an accepted action: 0 is 200; ActAccepted (202) for a started test.
 	Accepted int
@@ -81,100 +83,105 @@ const (
 	maxFormFields = 10
 )
 
-// actionErrors gives each refusal code its answer; ActBadForm and ActUnavailable are the
-// server's own bad_request and unavailable.
-func actionErrors() []apiError {
-	return []apiError{
-		{403, "Forbidden", ActActionsOff, "error.actions_off"},
-		{429, "Too Many Requests", ActRateLimited, "error.rate_limited"},
-		{429, "Too Many Requests", ActBusy, "error.busy"},
-		{400, "Bad Request", ActInvalid, "error.setting_invalid"},
-		{503, "Service Unavailable", ActNoStick, "error.no_data_stick"},
-		{503, "Service Unavailable", ActStoreFailed, "error.unavailable"},
-		{409, "Conflict", ActAlreadyAsked, "error.already_asked"},
-		{409, "Conflict", ActNotConfigured, "error.not_configured"},
-		errBadReq, errUnavailable,
-	}
+// actionErrs gives each refusal code its answer (read, never written). A queue_full is answered
+// as 409 busy, a bad form and an action that cannot be done as the server's own bad_request and
+// unavailable.
+var actionErrs = [...]apiError{
+	{403, "Forbidden", ActActionsOff, "error.actions_off"},
+	{429, "Too Many Requests", ActRateLimited, "error.rate_limited"},
+	{429, "Too Many Requests", ActBusy, "error.busy"},
+	{400, "Bad Request", ActInvalid, "error.setting_invalid"},
+	{503, "Service Unavailable", ActNoStick, "error.no_data_stick"},
+	{503, "Service Unavailable", ActStoreFailed, "error.unavailable"},
+	{409, "Conflict", ActAlreadyAsked, "error.already_asked"},
+	{409, "Conflict", ActNotConfigured, "error.not_configured"},
+	{400, "Bad Request", ActBadForm, "error.bad_request"},
+	{409, "Conflict", ActBusy, "error.busy"}, // the last one: ActQueueFull's
 }
 
 // actionError is the answer of a refusal code; a code without one is unavailable.
-func actionError(code string) apiError {
+func actionError(code string) *apiError {
 	if code == ActQueueFull {
-		return apiError{409, "Conflict", ActBusy, "error.busy"}
+		return &actionErrs[len(actionErrs)-1]
 	}
-	for _, e := range actionErrors() {
-		if e.Code == code {
-			return e
+	for i := range actionErrs {
+		if actionErrs[i].Code == code {
+			return &actionErrs[i]
 		}
 	}
-	return errUnavailable
+	return &errUnavailable
 }
 
 // errReauthFailed: the session is live and the password of a settings change is wrong. It is
 // not login_required: the page keeps its session and shows the message at the form.
 var errReauthFailed = apiError{401, "Unauthorized", "reauth_failed", "error.reauth_failed"}
 
-// invalidBody is the error body of a refused field.
-type invalidBody struct {
-	Code   string `json:"code"`
-	Key    string `json:"key"`
-	Field  string `json:"field"`
-	Reason string `json:"reason"`
-}
-
 // writeAction writes an action's answer.
-func writeAction(w *bufio.Writer, req request, a ActionAnswer) {
+func writeAction(w *bufio.Writer, req *request, a *ActionAnswer) {
+	var e *apiError
+	wait, retry := a.Retry > 0, a.Retry
+	ans := answer{status: 200, text: "OK", ctype: typeJSON, cache: cacheNever}
+	var err error
 	switch {
 	case a.Login != nil:
-		writeLoginRefusal(w, req, *a.Login, errReauthFailed)
-	case a.Code == "":
-		body, err := json.Marshal(a.Body)
-		if err != nil {
-			writeError(w, req, errUnavailable)
-			return
-		}
-		ans := answer{status: 200, text: "OK", ctype: typeJSON, cache: cacheNever, body: body}
+		e, wait = loginRefusal(a.Login.Result, &errReauthFailed)
+		retry = a.Login.Retry
+	case a.Code == ActInvalid:
+		// the field and the code that refused its value have a code's form: no escaping is needed
+		e = actionError(a.Code)
+		ans.status, ans.text = e.status, e.text
+		ans.body = []byte(`{"code":"` + e.Code + `","key":"` + e.Key + `","field":"` + code(a.Field) + `","reason":"` + code(a.Reason) + `"}`)
+	case a.Code != "":
+		e = actionError(a.Code)
+	default:
 		if a.Accepted == ActAccepted {
 			ans.status, ans.text = ActAccepted, "Accepted"
 		}
-		write(w, req, ans)
-	default:
-		e := actionError(a.Code)
-		switch {
-		case a.Code == ActInvalid:
-			body, _ := json.Marshal(invalidBody{Code: e.Code, Key: e.Key, Field: code(a.Field), Reason: code(a.Reason)})
-			write(w, req, answer{status: e.status, text: e.text, ctype: typeJSON, cache: cacheNever, body: body})
-		case a.Retry > 0:
-			writeRetry(w, req, e, a.Retry)
-		default:
-			writeError(w, req, e)
-		}
+		ans.body, err = json.Marshal(a.Body)
 	}
+	switch {
+	case err != nil:
+		e, wait = &errUnavailable, false
+	case ans.body != nil:
+		write(w, *req, ans)
+		return
+	}
+	refuse(w, req, e, wait, retry)
 }
 
-// writeLoginRefusal writes the answer of a password check that was not LoginOK; failed is the
-// error of a wrong password (the login's own, or the re-check's).
-func writeLoginRefusal(w *bufio.Writer, req request, ans LoginAnswer, failed apiError) {
-	switch ans.Result {
-	case LoginFailed:
-		writeError(w, req, failed)
-	case LoginLocked:
-		writeRetry(w, req, errLoginLocked, ans.Retry)
-	case LoginBusy:
-		writeRetry(w, req, errLoginBusy, ans.Retry)
-	case LoginNoLogin:
-		writeError(w, req, errNoLogin)
-	case LoginNoSession:
-		writeError(w, req, errLoginRequired)
-	default:
-		writeError(w, req, errUnavailable)
+// refuse writes an error; wait: with when to ask again.
+//
+//go:noinline
+func refuse(w *bufio.Writer, req *request, e *apiError, wait bool, retry time.Duration) {
+	if wait {
+		writeRetry(w, *req, *e, retry)
+		return
 	}
+	writeError(w, *req, *e)
+}
+
+// loginRefusal is the error of a password check that was not LoginOK, and whether it names a
+// wait; failed is the error of a wrong password (the login's own, or the re-check's).
+func loginRefusal(result string, failed *apiError) (e *apiError, wait bool) {
+	switch result {
+	case LoginFailed:
+		return failed, false
+	case LoginLocked:
+		return &errLoginLocked, true
+	case LoginBusy:
+		return &errLoginBusy, true
+	case LoginNoLogin:
+		return &errNoLogin, false
+	case LoginNoSession:
+		return &errLoginRequired, false
+	}
+	return &errUnavailable, false
 }
 
 // actions is the daemon's Actions, or a 404 written when the build has none.
-func (s *Server) actions(x exchange) Actions {
+func (s *Server) actions(x *exchange) Actions {
 	if s.cfg.Actions == nil {
-		writeError(x.w, x.req, errNotFound)
+		refuse(x.w, &x.req, &errNotFound, false, 0)
 	}
 	return s.cfg.Actions
 }
@@ -189,7 +196,7 @@ const (
 // plainAction serves one of the actions that take no body.
 func plainAction(which int) func(s *Server, x exchange) bool {
 	return func(s *Server, x exchange) bool {
-		a := s.actions(x)
+		a := s.actions(&x)
 		if a == nil {
 			return false
 		}
@@ -202,7 +209,7 @@ func plainAction(which int) func(s *Server, x exchange) bool {
 		default:
 			ans = a.Settings()
 		}
-		writeAction(x.w, x.req, ans)
+		writeAction(x.w, &x.req, &ans)
 		return false
 	}
 }
@@ -213,7 +220,7 @@ func (s *Server) settingsSave(x exchange) bool  { return s.settingsForm(x, true)
 func (s *Server) settingsReset(x exchange) bool { return s.settingsForm(x, false) }
 
 func (s *Server) settingsForm(x exchange, save bool) bool {
-	a := s.actions(x)
+	a := s.actions(&x)
 	if a == nil {
 		return false
 	}
@@ -225,23 +232,27 @@ func (s *Server) settingsForm(x exchange, save bool) bool {
 	clear(x.req.body)
 	defer clearForm(form)
 	peer, err := netip.ParseAddrPort(x.c.RemoteAddr().String())
-	at := slices.IndexFunc(form, func(f formField) bool { return f.name == passwordField })
-	if !x.req.form || !ok || err != nil || at < 0 || len(form[at].value) == 0 {
-		writeError(x.w, x.req, errBadReq)
-		return false
-	}
-	confirm := func() LoginAnswer { return s.cfg.Auth.Confirm(peer.Addr(), x.req.token, form[at].value) }
-	if !save {
-		writeAction(x.w, x.req, a.Reset(confirm))
-		return false
-	}
-	fields := make([]Field, 0, len(form))
-	for i, f := range form {
-		if i != at {
+	var pw []byte
+	var fields []Field
+	for _, f := range form {
+		if f.name == passwordField {
+			pw = f.value
+		} else {
 			fields = append(fields, Field{Name: f.name, Value: string(f.value)})
 		}
 	}
-	writeAction(x.w, x.req, a.Save(fields, confirm))
+	if !x.req.form || !ok || err != nil || len(pw) == 0 {
+		refuse(x.w, &x.req, &errBadReq, false, 0)
+		return false
+	}
+	confirm := func() LoginAnswer { return s.cfg.Auth.Confirm(peer.Addr(), x.req.token, pw) }
+	var ans ActionAnswer
+	if save {
+		ans = a.Save(fields, confirm)
+	} else {
+		ans = a.Reset(confirm)
+	}
+	writeAction(x.w, &x.req, &ans)
 	return false
 }
 

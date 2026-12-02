@@ -102,11 +102,18 @@ func (dm *daemon) decideWeb(d WebDeps) bool {
 	dm.web.allowed = dm.webAllowed(d.Login)
 	if dm.web.allowed {
 		dm.web.login = d.Login
-		if dm.speed.conf.Web.ActionsBad {
-			dm.log.emit(record{level: levelWarn, event: "web_actions_invalid", msg: "[web] actions is not off, test or all: the page's actions are off"})
-		}
+		dm.webWarn()
 	}
 	return dm.web.allowed
+}
+
+// webWarn writes the line of a [web] actions word that is not off, test or all: once at the
+// start, and once for each later change of root's file that has such a word, whoever read it
+// (fix round 2, finding 11).
+func (dm *daemon) webWarn() {
+	if dm.web.allowed && dm.web.seen.takeWarn() {
+		dm.log.emit(record{level: levelWarn, event: "web_actions_invalid", msg: "[web] actions is not off, test or all: the page's actions are off"})
+	}
 }
 
 // startWeb makes the server and tries the port once, after decideWeb allowed it (WebDeps).
@@ -222,6 +229,7 @@ func (dm *daemon) webTick() {
 	if w.srv != nil && !w.listening && !dm.clock.Mono().Before(w.next) {
 		dm.webListen()
 	}
+	dm.webWarn()
 	dm.webAudit()
 }
 

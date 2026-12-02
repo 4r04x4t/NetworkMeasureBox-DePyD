@@ -264,10 +264,16 @@ func checkInvalidAndReauth(t *testing.T, b *bed, fa *fakeAuth, act *fakeActions)
 	t.Helper()
 	act.answer = ActionAnswer{Code: ActInvalid, Field: "port", Reason: "range"}
 	r := b.do(post("/api/settings/save", ownOrigin), "password=secret-password-1&port=0")
-	var inv invalidBody
-	_ = json.Unmarshal(r.body, &inv)
-	if r.status != 400 || inv != (invalidBody{"invalid", "error.setting_invalid", "port", "range"}) {
+	if r.status != 400 || string(r.body) != `{"code":"invalid","key":"error.setting_invalid","field":"port","reason":"range"}` {
 		t.Errorf("invalid: %d %s", r.status, r.body)
+	}
+	// the body is written without an encoder: a field or a reason that has not a code's form
+	// (what a faulty daemon side could hand over) is left out, never written as it is
+	act.answer = ActionAnswer{Code: ActInvalid, Field: `po"rt`, Reason: "ra\nge\"}"}
+	r = b.do(post("/api/settings/save", ownOrigin), "password=secret-password-1&port=0")
+	var inv struct{ Code, Key, Field, Reason string }
+	if err := json.Unmarshal(r.body, &inv); err != nil || r.status != 400 || inv.Code != "invalid" || inv.Field != "" || inv.Reason != "" {
+		t.Errorf("invalid with a field that is no code: %d %s (%v)", r.status, r.body, err)
 	}
 	act.confirm, act.answer = true, ActionAnswer{Body: 1}
 	for result, want := range map[string]int{LoginFailed: 401, LoginLocked: 429, LoginBusy: 429, LoginNoLogin: 503, LoginNoSession: 401} {

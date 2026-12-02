@@ -65,7 +65,7 @@ var (
 func ErrorKeys() []string {
 	keys := []string{errBadReq.Key, errNotFound.Key, errBusy.Key, errUnavailable.Key, errLoginRequired.Key, errLoginFailed.Key,
 		errLoginLocked.Key, errNoLogin.Key, errReauthFailed.Key}
-	for _, e := range actionErrors() {
+	for _, e := range actionErrs {
 		if !slices.Contains(keys, e.Key) {
 			keys = append(keys, e.Key)
 		}

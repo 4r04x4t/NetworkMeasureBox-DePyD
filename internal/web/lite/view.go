@@ -77,7 +77,10 @@ func (d details) truth(key string) *bool {
 	return &b
 }
 
-// code passes a code on when it has a code's form (lower case letters, digits, underscore).
+// code passes a code on when it has a code's form (lower case letters, digits, underscore). It
+// is used for every code of every view and kept out of line (the router build's size).
+//
+//go:noinline
 func code(s string) string {
 	if s == "" || len(s) > maxCodeLen {
 		return ""
@@ -161,6 +164,7 @@ type webJob struct {
 }
 
 type speedView struct {
+	_      [0]func()  // not comparable: no equality code is generated for it (the router build's size)
 	State  string     `json:"state,omitempty"`
 	Last   *speedLast `json:"last,omitempty"`
 	NextTS *int64     `json:"next_ts,omitempty"`

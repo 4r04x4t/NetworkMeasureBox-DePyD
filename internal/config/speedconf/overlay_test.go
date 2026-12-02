@@ -48,6 +48,10 @@ func TestBadActionsValueIsOff(t *testing.T) {
 		{"two words", webOn + "actions = test all\n", ActionsOff, true},
 		{"continued", webOn + "actions = all\n  more\n", ActionsOff, true},
 		{"the last counts", webOn + "actions = all\nactions = off\n", ActionsOff, false},
+		{"upper case", webOn + "actions = ALL\n", ActionsAll, false},
+		// a letter that only folds to an ASCII one is not that letter: the word is bad, and says so
+		{"a long s", webOn + "actions = te\u017ft\n", ActionsOff, true},
+		{"a Kelvin sign in a word", webOn + "actions = \u212a\n", ActionsOff, true},
 		{"[Web] is another section", "[Web]\nenabled = true\nactions = all\n", ActionsOff, false},
 	} {
 		s := Read(confDir(t, c.text))
@@ -68,17 +72,17 @@ func TestBadActionsValueIsOff(t *testing.T) {
 func TestWebKeysAreSchemaRows(t *testing.T) {
 	tb := NewWebTable(routerLimits())
 	want := "server,port,duration,streams,direction,schedule,interval,daily_cap"
-	if got := strings.Join(tb.Fields(), ","); got != want || len(tb.rows) != len(webNames()) {
+	if got := strings.Join(tb.Fields(), ","); got != want || len(tb.rows) != webCount {
 		t.Fatalf("fields %s", got)
 	}
 	full := table(t)
 	for i, r := range tb.rows {
 		k, ok := full.Lookup(r.name)
 		for what, bad := range map[string]bool{
-			"no schema row": !ok, "not in the table's order": r.name != webNames()[i], "another section": k.Section != r.row.Section,
+			"no schema row": !ok, "not at its place": webPlace(r.name) != i, "another section": k.Section != r.row.Section,
 			"another key": k.Key != r.row.Key, "another type": k.Type != r.row.Type,
-			"wider than the schema's minimum": r.hi > 0 && k.Min.Set && r.lo < k.Min.Value,
-			"wider than the schema's maximum": r.hi > 0 && k.Max.Set && r.hi > k.Max.Value,
+			"wider than the schema's minimum": r.hi > 0 && k.Min.Set && float64(r.lo) < k.Min.Value,
+			"wider than the schema's maximum": r.hi > 0 && k.Max.Set && float64(r.hi) > k.Max.Value,
 			"personal":                        tb.Personal(r.form) != (r.name == "iperf.target_host"),
 		} {
 			if bad {
@@ -126,15 +130,35 @@ func TestCheckWebValue(t *testing.T) {
 			t.Errorf("%s = %q: %q %q, want %q %q", c.form, c.text, canon, code, c.canon, c.code)
 		}
 	}
-	names := NewWebTable(WebLimits{MaxDuration: 60, MaxStreams: 16, Names: true})
-	if canon, code := names.Check("server", "Speed.Example.net"); canon != "speed.example.net" || code != "" {
-		t.Errorf("a name in a build that resolves: %q %q", canon, code)
-	}
-	if _, code := names.Check("duration", "60"); code != "" {
+	wide := NewWebTable(WebLimits{MaxDuration: 60, MaxStreams: 16})
+	if _, code := wide.Check("duration", "60"); code != "" {
 		t.Errorf("duration 60 under an engine that takes it: %s", code)
 	}
-	if _, code := names.Check("duration", "61"); code != "range" {
+	if _, code := wide.Check("duration", "61"); code != "range" {
 		t.Errorf("duration past the schema: %q", code)
+	}
+}
+
+// TestNoNameIsAServerFromTheWeb (fix round 2, finding 13): no build takes a server name from the
+// page: the limits have no switch for it (the two engine limits are all there is), and every
+// name is refused, also the ones that name the box itself. A name could resolve to loopback or
+// to another address at every test; an IP literal cannot.
+func TestNoNameIsAServerFromTheWeb(t *testing.T) {
+	if n := reflect.TypeOf(WebLimits{}).NumField(); n != 2 {
+		t.Fatalf("WebLimits has %d fields: a new one must not let names in without a check of the resolved address", n)
+	}
+	for _, lim := range []WebLimits{routerLimits(), {MaxDuration: 60, MaxStreams: 16}, {}} {
+		tb := NewWebTable(lim)
+		for _, name := range []string{"localhost", "LOCALHOST", "localhost.", "ip6-localhost", "localhost.localdomain", "speed.example.net",
+			"Speed.Example.net", "box.lan", "a", "127.1", "0x7f.1", "2130706433", "017700000001", "0"} {
+			if canon, code := tb.Check("server", name); canon != "" || code != string(codeNameNotResolved) {
+				t.Errorf("%+v: the name %q: %q %q", lim, name, canon, code)
+			}
+			s := ReadMerged(confDir(t, rootConf), Overlay{Limits: lim, Read: func() ([]byte, error) { return []byte("[iperf]\ntarget_host = " + name + "\n"), nil }})
+			if s.Override.State != OverrideRefused || s.Iperf.TargetHost == name {
+				t.Errorf("%+v: an override that names %q: %+v, server %q", lim, name, s.Override, s.Iperf.TargetHost)
+			}
+		}
 	}
 }
 
@@ -244,7 +268,7 @@ func TestBadOverrideIsIgnoredWhole(t *testing.T) {
 		"1,025 bytes":               {good + "#" + strings.Repeat("x", MaxOverrideBytes-len(good)-1) + "\n", CodeOversized},
 	} {
 		s := ReadMerged(confDir(t, rootConf), overlayOf(c.text))
-		if got := s.Override; got != (Override{State: OverrideRefused, Code: c.code, File: s.Override.File}) {
+		if got := s.Override; got.State != OverrideRefused || got.Code != c.code || got.Web != 0 {
 			t.Errorf("%s: override %+v, want refused %s", name, got, c.code)
 		}
 		rootHolds(t, name, s)
@@ -287,7 +311,7 @@ func TestOverrideCannotSetWebOrCaps(t *testing.T) {
 		}
 	}
 	tb := NewWebTable(routerLimits())
-	raw := tb.Encode(map[string]string{"server": "192.0.2.7", "interval": "30", "web.enabled": "true", "wired_mb": "1"})
+	raw := tb.encodeMap(map[string]string{"server": "192.0.2.7", "interval": "30", "web.enabled": "true", "wired_mb": "1"})
 	if string(raw) != "[iperf]\ntarget_host = 192.0.2.7\n[speedtest]\niperf3_interval_min = 30\n" {
 		t.Errorf("encoded override:\n%s", raw)
 	}
@@ -342,7 +366,7 @@ func FuzzCheckWebValue(f *testing.F) {
 		if again, code := tb.Check(form, canon); code != "" || again != canon || !noControl(canon) || canon == "" {
 			t.Fatalf("%s = %q: canonical %q is not stable (%q %s)", form, text, canon, again, code)
 		}
-		values, code := tb.Parse(tb.Encode(map[string]string{form: canon}))
+		values, code := tb.parseMap(tb.encodeMap(map[string]string{form: canon}))
 		if code != "" || len(values) != 1 || values[form] != canon {
 			t.Fatalf("%s = %q: written and read back: %v %s", form, canon, values, code)
 		}
@@ -364,7 +388,7 @@ func FuzzReadOverride(f *testing.F) {
 	}
 	base := decode(doc, StateOK, "", kt)
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		s := merge(base, Overlay{Limits: routerLimits(), Read: func() ([]byte, error) { return raw, nil }}, kt)
+		s := merge(base, Overlay{Limits: routerLimits(), Read: func() ([]byte, error) { return raw, nil }}, newWebTable(routerLimits(), kt))
 		for what, bad := range fuzzedOverrideFaults(base, s, len(raw)) {
 			if bad {
 				t.Fatalf("%s: %+v %+v from %q", what, s.Override, s.Iperf, raw)
@@ -391,7 +415,7 @@ func fuzzedOverrideFaults(base, s Settings, size int) map[string]bool {
 		"daily cap outside":                sp.DailyDataLimitMB < 0 || sp.DailyDataLimitMB > 1e8,
 		"interval outside":                 sp.Iperf3IntervalMin != base.Speedtest.Iperf3IntervalMin && outside(sp.Iperf3IntervalMin, 15, 10080),
 		"a server the web refuses":         ip.TargetHost != base.Iperf.TargetHost && serverCode != "",
-		"[web] changed":                    s.Web != base.Web,
+		"[web] changed":                    !reflect.DeepEqual(s.Web, base.Web),
 		"a cap changed":                    s.DataCap.WiredMB != base.DataCap.WiredMB || s.DataCap.DecisionWired != base.DataCap.DecisionWired,
 		"bidir changed":                    ip.Bidir != base.Iperf.Bidir,
 		"the extra servers changed":        strings.Join(ip.ExtraServers, ",") != strings.Join(base.Iperf.ExtraServers, ","),

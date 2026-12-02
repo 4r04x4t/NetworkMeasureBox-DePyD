@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -101,6 +102,7 @@ type actBed struct {
 	hashes  atomic.Int64 // how often the password was checked
 	run     *fakeRun
 	file    WebSettings
+	reader  *speedconf.Reader // the daemon's own reader of the two files (cmd/nmbd routerSpeed)
 	a       *webActions
 }
 
@@ -122,14 +124,22 @@ func newActBed(t *testing.T, rootConf string) *actBed {
 			}
 			return statefile.OpenRoot("DATA", b.stick, statefile.DirRule{UID: uid, GID: statefile.AnyGroup, Mode: 0o700})
 		}}
+	b.reader = speedconf.NewReader(speedconf.Source{Folder: b.conf, Owner: uid}, b.file.Overlay())
 	b.a = newWebActions(b.clk, b.read, b.file, b.run)
 	return b
 }
 
-// read is the daemon's settings read: root's file with the override over it.
+// read is the daemon's settings read, as nmbd wires it: the one Reader of root's file with the
+// override over it. Every call looks at both files.
 func (b *actBed) read() speedconf.Settings {
 	b.reads.Add(1)
-	return speedconf.ReadMerged(speedconf.Source{Folder: b.conf, Owner: ownUID()}, b.file.Overlay())
+	return b.reader.Read()
+}
+
+// rootConf writes root's settings file.
+func (b *actBed) rootConf(text string) {
+	b.t.Helper()
+	writeFile(b.t, filepath.Join(b.conf, speedconf.FileName), text, 0o644)
 }
 
 // confirm is the password check of a request that sent pw.
@@ -217,6 +227,7 @@ func TestSaveRefusesEachBadValue(t *testing.T) {
 		if ans.Code != lite.ActInvalid || ans.Field != c.field || ans.Reason != c.code {
 			t.Errorf("%s = %q: %+v, want invalid %s", c.field, c.value, ans, c.code)
 		}
+		b.clk.Advance(askWindow / askMost) // the limit of all requests is not this test's
 	}
 	if ans := b.save(actPassword); ans.Code != lite.ActBadForm {
 		t.Errorf("a save without a field: %+v", ans)
@@ -312,30 +323,29 @@ func checkTestLimits(t *testing.T, b *actBed) {
 	}
 }
 
-// TestRefusedActionDoesNotHashOrWrite (RTWEB2-R6): a request refused by its rate, as busy or by
-// root's switch costs no hash and no write; refused by its rate or as busy it reads no file at
-// all (not root's, not the stick's). 200 of each change nothing.
+// TestRefusedActionDoesNotHashOrWrite (RTWEB2-R6; fix round 2, findings 5 and 8): a request
+// refused by a limit, as busy or by root's switch costs no hash and no write. Root's switch is
+// checked before the action's own limit (brief D8), so a request must read root's file to be
+// told "rate limited" or "already asked" by its own limit; the limit of all requests bounds how
+// many do: of 600 refused requests in one instant the rest of one window's askMost reach the
+// files, the others are refused before any file is looked at.
 func TestRefusedActionDoesNotHashOrWrite(t *testing.T) {
 	b := newActBed(t, actRootConf)
 	savedValues(t, b.save(actPassword, "duration", "7"))
 	if ans := b.a.Run(); ans.Code != "" {
 		t.Fatalf("run: %+v", ans)
 	}
+	const left = askMost - 2 // the save and the run above are in the same window
 	file, hashes, reads, opens := b.override(), b.hashes.Load(), b.reads.Load(), b.opens.Load()
+	own := 0
 	for i := range 200 {
-		if ans := b.save(actPassword, "duration", "9"); ans.Code != lite.ActRateLimited {
-			t.Fatalf("save %d: %+v", i, ans)
-		}
-		if ans := b.a.Reset(b.confirm(actPassword)); ans.Code != lite.ActRateLimited {
-			t.Fatalf("reset %d: %+v", i, ans)
-		}
-		if ans := b.a.Run(); ans.Code != lite.ActAlreadyAsked {
-			t.Fatalf("run %d: %+v", i, ans)
-		}
+		own += refusedRound(t, b, i)
 	}
-	if b.override() != file || b.hashes.Load() != hashes || b.reads.Load() != reads || b.opens.Load() != opens || b.run.submitted() != 1 {
-		t.Fatalf("600 refused requests: file %q, %d hashes, %d settings reads, %d stick opens, %d jobs", b.override(),
-			b.hashes.Load()-hashes, b.reads.Load()-reads, b.opens.Load()-opens, b.run.submitted())
+	if got := [3]int64{b.reads.Load() - reads, b.opens.Load() - opens, int64(own)}; got != [3]int64{left, left, left / 3} {
+		t.Fatalf("600 refused requests: %v settings reads, stick opens and answers of the tests' own limit; want %d, %d, %d", got, left, left, left/3)
+	}
+	if got := []any{b.override(), b.hashes.Load(), b.run.submitted()}; !reflect.DeepEqual(got, []any{file, hashes, 1}) {
+		t.Fatalf("600 refused requests: file, hashes, jobs: %v", got)
 	}
 	lines, dropped, _ := b.a.tick()
 	if len(lines) != 2 || dropped != 0 {
@@ -344,6 +354,26 @@ func TestRefusedActionDoesNotHashOrWrite(t *testing.T) {
 	if n := memberOf(b.a.members(), "web_action_refused"); n != int64(600) {
 		t.Errorf("web_action_refused %v", n)
 	}
+}
+
+// refusedRound is one save, one reset and one start that must all be refused; it returns 1 when
+// the start was refused by the tests' own limit (it then read root's file).
+func refusedRound(t *testing.T, b *actBed, i int) int {
+	t.Helper()
+	if ans := b.save(actPassword, "duration", "9"); ans.Code != lite.ActRateLimited {
+		t.Fatalf("save %d: %+v", i, ans)
+	}
+	if ans := b.a.Reset(b.confirm(actPassword)); ans.Code != lite.ActRateLimited {
+		t.Fatalf("reset %d: %+v", i, ans)
+	}
+	ans := b.a.Run()
+	if ans.Code == lite.ActAlreadyAsked {
+		return 1
+	}
+	if ans.Code != lite.ActRateLimited || ans.Retry != askWindow {
+		t.Fatalf("run %d: %+v", i, ans)
+	}
+	return 0
 }
 
 func memberOf(ms []status.Member, name string) any {

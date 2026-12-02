@@ -68,6 +68,7 @@ func routes() []routeEntry {
 // bodyLimit is the largest body a POST to path may carry.
 func (s *Server) bodyLimit(path string) int { return lookup(s.routes, path).body }
 
+//go:noinline
 func lookup(table []routeEntry, path string) routeEntry {
 	for _, e := range table {
 		if e.path == path || e.prefix && strings.HasPrefix(path, e.path) {
@@ -161,7 +162,8 @@ func (s *Server) login(x exchange) bool {
 	ans := s.cfg.Auth.Login(peer.Addr(), pw)
 	clear(pw)
 	if ans.Result != LoginOK {
-		writeLoginRefusal(x.w, x.req, ans, errLoginFailed)
+		e, wait := loginRefusal(ans.Result, &errLoginFailed)
+		refuse(x.w, &x.req, e, wait, ans.Retry)
 		return false
 	}
 	cookie := "Set-Cookie: " + CookieName + "=" + ans.Token + sessionCookie + strconv.FormatInt(int64(ans.MaxAge/time.Second), 10) + "\r\n"

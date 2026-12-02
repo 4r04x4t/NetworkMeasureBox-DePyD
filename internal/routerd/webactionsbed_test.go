@@ -31,15 +31,26 @@ func webPost(path, token, body string) string {
 // settings in the bed's stick folder; it returns the listener and a session's token.
 func actionDaemon(t *testing.T, eng *stubEngine, conf string) (*bed, *webListener, string, <-chan int) {
 	t.Helper()
+	b, l, token, done, _ := actionDaemonAt(t, eng, conf)
+	return b, l, token, done
+}
+
+// actionDaemonAt is actionDaemon and the path of root's settings file, for a test that edits it
+// while the daemon runs. The settings are read as nmbd reads them: through the one Reader.
+func actionDaemonAt(t *testing.T, eng *stubEngine, conf string) (*bed, *webListener, string, <-chan int, string) {
+	t.Helper()
 	b := runBed(t, conf, eng, time.Hour)
+	confDir := filepath.Join(t.TempDir(), "nmb")
+	mkdirMode(t, confDir, 0o755)
+	confPath := filepath.Join(confDir, speedconf.FileName)
+	writeFile(t, confPath, conf, 0o644)
 	stick := filepath.Join(t.TempDir(), "nmb")
 	mkdirMode(t, stick, 0o700)
 	file := WebSettings{Rule: statefile.FileRule{UID: b.uid, GID: statefile.AnyGroup, Mode: 0o600}, Limits: speedconf.WebLimits{MaxDuration: 15, MaxStreams: 4},
 		Stick: func() (*statefile.Dir, error) {
 			return statefile.OpenRoot("DATA", stick, statefile.DirRule{UID: b.uid, GID: statefile.AnyGroup, Mode: 0o700})
 		}}
-	root := b.speed.Config
-	b.speed.Config = func() speedconf.Settings { return speedconf.Merge(root(), file.Overlay()) }
+	b.speed.Config = speedconf.NewReader(speedconf.Source{Folder: confDir, Owner: b.uid}, file.Overlay()).Read
 	l := &webListener{ch: make(chan net.Conn), done: make(chan struct{})}
 	d := b.deps()
 	d.Web = webDeps(t, func() (lite.Listener, error) { return l, nil })
@@ -52,7 +63,7 @@ func actionDaemon(t *testing.T, eng *stubEngine, conf string) (*bed, *webListene
 	}
 	_, rest, _ := strings.Cut(head, lite.CookieName+"=")
 	token, _, _ := strings.Cut(rest, ";")
-	return b, l, token, done
+	return b, l, token, done, confPath
 }
 
 const confWebOn = confOneServer + "[web]\nenabled = true\n"

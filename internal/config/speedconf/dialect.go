@@ -45,6 +45,7 @@ const (
 	fnvPrime  uint64 = 1099511628211
 )
 
+//go:noinline
 func (d *document) hash(b []byte) {
 	h := d.sum
 	for _, c := range b {

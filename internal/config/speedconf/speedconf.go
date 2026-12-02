@@ -205,15 +205,15 @@ const maxFileBytes = 1 << 20
 
 // Read reads the speed keys. It never fails: what cannot be read gives the defaults and says so.
 // The file is read as a stream (round 2, F7): its bytes are never held whole.
-func Read(src Source) Settings { return read(src, newKeyTable()) }
+func Read(src Source) Settings { return read(src, newKeyTable(), maxLineBytes) }
 
-func read(src Source, table keyTable) Settings {
+func read(src Source, table keyTable, lineMax int) Settings {
 	f, state, reason := openConf(src)
 	if f == nil {
 		return decode(nil, state, reason, table)
 	}
 	defer func() { _ = f.Close() }()
-	doc, err := parse(io.LimitReader(f, maxFileBytes+1), wantedSections())
+	doc, err := parseWith(io.LimitReader(f, maxFileBytes+1), wantedSections(), lineMax, false)
 	switch {
 	case errors.Is(err, errTooBig):
 		return decode(nil, StateUnreadable, string(statefile.ReasonOversized), table)
@@ -276,7 +276,7 @@ func applyWeb(s *Settings, doc *document) []Issue {
 	case !s.Web.Enabled:
 	case act == nil:
 		s.Web.Actions = ActionsAll
-	case !act.multiline && (strings.EqualFold(act.value, ActionsAll) || strings.EqualFold(act.value, ActionsTest) || strings.EqualFold(act.value, ActionsOff)):
+	case !act.multiline && slices.Contains(ActionWords(), strings.ToLower(act.value)):
 		s.Web.Actions = strings.ToLower(act.value)
 	default:
 		s.Web.ActionsBad = true
@@ -318,7 +318,7 @@ func applyKey(s *Settings, section, key string, e *entry, fields []field, table 
 	switch {
 	case i >= 0 && own:
 		issues := setValue(s, fields[i], k, e)
-		if at := slices.Index(webNames(), name); at >= 0 && len(issues) == 0 {
+		if at := webPlace(name); at >= 0 && len(issues) == 0 {
 			s.Override.File |= 1 << at
 		}
 		return issues
