@@ -80,6 +80,7 @@ func BenchmarkCompute30Days(b *testing.B) {
 func FuzzCompute(f *testing.F) {
 	f.Add([]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24})
 	f.Add([]byte{9, 0, 0, 0, 0, 0, 0, 1, 9, 0, 0, 0, 0, 0, 0, 1, 9, 1, 2, 0, 0, 0, 0, 2})
+	f.Add([]byte{1, 0, 0, 0, 0, 0, 0, 0, 0x80, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f, 1, 2, 3, 4, 5, 6, 7, 8})
 	f.Fuzz(func(t *testing.T, b []byte) {
 		in := fuzzInputs(b)
 		r := Compute(in)
@@ -87,8 +88,8 @@ func FuzzCompute(f *testing.F) {
 		if a.Pct.OK && (a.Pct.V.Units > 10000 || a.CountedMs <= 0) {
 			t.Fatalf("availability %+v", a)
 		}
-		if a.OutageMs > a.CountedMs || a.CountedMs+a.OwnMs+a.UnmeasuredMs > in.End-in.Start {
-			t.Fatalf("time %+v window %d", a, in.End-in.Start)
+		if a.OutageMs > a.CountedMs || a.CountedMs+a.OwnMs+a.UnmeasuredMs > r.End-r.Start || r.End-r.Start > MaxWindowMs {
+			t.Fatalf("time %+v window %+v", a, r.Window)
 		}
 		if r.Ping.Lost > r.Ping.Sent || r.Ping.LossKnown() != r.Ping.LossPct.OK || r.Ping.Sent < 0 {
 			t.Fatalf("ping %+v", r.Ping)
@@ -105,6 +106,11 @@ func FuzzCompute(f *testing.F) {
 func fuzzInputs(b []byte) Inputs {
 	in := Inputs{Window: Window{Start: t0, End: t0 + hourMs}, Targets: targets()}
 	in.IsLocal = func(string) bool { return false }
+	if len(b) >= 17 && b[0]&1 == 1 { // extreme window ends (brief 6: never panic)
+		in.Start = int64(binary.LittleEndian.Uint64(b[1:9])) // #nosec G115 -- wraparound wanted: any int64 end
+		in.End = int64(binary.LittleEndian.Uint64(b[9:17]))  // #nosec G115 -- wraparound wanted: any int64 end
+		b = b[17:]
+	}
 	for len(b) >= 8 {
 		x := binary.LittleEndian.Uint64(b[:8])
 		b = b[8:]

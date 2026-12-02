@@ -10,6 +10,69 @@ import (
 
 // Round 2 of R-01: the verifier's probes (verify/R-01 ac8d225) turned into checks.
 
+// Brief 6, never panic (verify/R-01 9a10626): extreme window ends are clamped to TimeBoundMs
+// and cut to MaxWindowMs without an overflow.
+func TestVerify2R01_HugeWindows(t *testing.T) {
+	for _, w := range []Window{{math.MinInt64, math.MaxInt64}, {-1 << 62, 1 << 62}, {math.MinInt64, math.MinInt64 + 10},
+		{math.MaxInt64 - 10, math.MaxInt64}, {math.MaxInt64, math.MinInt64}, {t0, t0 + 2*MaxWindowMs}} {
+		checkHugeWindow(t, w)
+	}
+}
+
+func checkHugeWindow(t *testing.T, w Window) {
+	defer func() {
+		if e := recover(); e != nil {
+			t.Errorf("window %+v: panic %v", w, e)
+		}
+	}()
+	in := hourInputs()
+	in.Window = w
+	r := Compute(in)
+	if r.Start < -TimeBoundMs || r.End > TimeBoundMs || r.End < r.Start || r.End-r.Start > MaxWindowMs || !r.WindowCut {
+		t.Errorf("window %+v -> %+v cut %v", w, r.Window, r.WindowCut)
+	}
+}
+
+// Open outage ends against the Python rule min(next start, first answered line minute at or
+// after the start) (verify/R-01 9a10626); it also shows that no backward pass over the open
+// outages is needed.
+func TestVerify2R01_OpenEnds(t *testing.T) {
+	in := hourInputs()
+	in.Minutes = nil
+	starts := []int64{t0 + 5*minuteMs + 1, t0 + 5*minuteMs + 1, t0 + 20*minuteMs, t0 + 31*minuteMs, t0 + 50*minuteMs}
+	for _, s := range starts {
+		in.Outages = append(in.Outages, outage.Row{StartTS: s})
+	}
+	for _, a := range []int64{t0 + 30*minuteMs, t0 + 3*minuteMs, t0 + 45*minuteMs, t0 - 2*hourMs, t0 + 2*hourMs} {
+		in.Minutes = append(in.Minutes, Minute{Target: dnsID, TS: a, Sent: 10, Lost: 1})
+	}
+	want := []Opt[int64]{some(starts[1]), some(t0 + 20*minuteMs), some(t0 + 30*minuteMs), some(t0 + 45*minuteMs), {}}
+	r := Compute(in)
+	all := append(append([]Outage{}, r.Outages...), r.OwnOutages...)
+	if len(all) != len(starts) {
+		t.Fatalf("%d outages", len(all))
+	}
+	for i, o := range all {
+		if o.StartTS != starts[i] || o.EndTS != want[i] {
+			t.Errorf("outage %d: start +%d end %+v, want %+v", i, o.StartTS-t0, o.EndTS, want[i])
+		}
+	}
+}
+
+// Duplicate target ids: the first entry wins (sorted stably, then compacted).
+func TestDuplicateTargetFirstWins(t *testing.T) {
+	in := hourInputs()
+	in.Targets = []Target{{ID: dnsID, Enabled: true}, {ID: dnsID, Gateway: true, Enabled: false}}
+	r := Compute(in)
+	if len(r.Targets) != 1 || r.Targets[0].Gateway || r.Ping.Sent != 60*60 {
+		t.Fatalf("%+v sent %d", r.Targets, r.Ping.Sent)
+	}
+	in.Targets = []Target{{ID: dnsID, Enabled: false}, {ID: dnsID, Enabled: true}}
+	if r = Compute(in); len(r.Targets) != 0 || r.Ping.Sent != 0 {
+		t.Fatalf("second entry used: %+v", r.Targets)
+	}
+}
+
 // Brief 4.2 checked adds: Sent/Lost sums that would overflow count the row as invalid, and the
 // loss is not shown (never a wrapped figure).
 func TestVerifyR01_SentOverflow(t *testing.T) {

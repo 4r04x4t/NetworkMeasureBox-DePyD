@@ -6,16 +6,25 @@ import "nmb/internal/ownaction/spans"
 // is cut to this length (Report.WindowCut). It bounds the per-minute and per-bucket arrays.
 const MaxWindowMs = 400 * 24 * 60 * minuteMs
 
-// normalWindow returns the window Compute uses: a reversed window is empty at its start, a too
-// long one is cut at its start.
+// TimeBoundMs bounds the window's ends to [-TimeBoundMs, TimeBoundMs] (about 73 million years
+// either side of 1970: no wall time lies beyond). Every offset and difference of window times
+// then fits in int64, also after aligning to minutes and buckets.
+const TimeBoundMs = int64(1) << 61
+
+func clampTime(t int64) int64 { return min(max(t, -TimeBoundMs), TimeBoundMs) }
+
+// normalWindow returns the window Compute uses: ends clamped to TimeBoundMs, a reversed window
+// empty at its start, a too long one cut at its start. cut reports a changed window.
 func normalWindow(w Window) (Window, bool) {
-	if w.End < w.Start {
-		w.End = w.Start
+	n := Window{Start: clampTime(w.Start), End: clampTime(w.End)}
+	cut := n != w
+	if n.End < n.Start {
+		n.End = n.Start
 	}
-	if w.End-w.Start > MaxWindowMs {
-		return Window{Start: w.End - MaxWindowMs, End: w.End}, true
+	if n.End-n.Start > MaxWindowMs { // both within ±2^61: no overflow
+		n.Start, cut = n.End-MaxWindowMs, true
 	}
-	return w, false
+	return n, cut
 }
 
 // Compute computes every figure of the window from the rows passed in. It reads nothing else

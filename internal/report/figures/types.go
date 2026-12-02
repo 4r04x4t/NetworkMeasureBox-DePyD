@@ -82,7 +82,7 @@ type Inputs struct {
 // Report holds every figure of one window.
 type Report struct {
 	Window            // as used: a reversed window is empty, a longer one cut to MaxWindowMs
-	WindowCut    bool // the window passed in was longer than MaxWindowMs
+	WindowCut    bool // the window passed in was cut to MaxWindowMs or its ends to TimeBoundMs
 	Availability Availability
 	Outages      []Outage // counted against the line
 	OwnOutages   []Outage // the box's own, not counted

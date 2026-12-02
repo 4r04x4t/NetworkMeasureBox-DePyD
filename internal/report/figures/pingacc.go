@@ -115,24 +115,16 @@ func collectPing(in Inputs, own spans.Spans, openStarts []int64, rep *Report) *p
 			rep.Invalid++
 		}
 	}
-	p.finishAnswers()
 	return p
 }
 
 // answered records an answered line minute for the latest open outage that started at or
-// before it; finishAnswers carries each to the earlier outages.
+// before it. An earlier open outage i needs no copy: the row after it starts at or before that
+// outage j, so its end min(next start, answer) is the next start anyway (effectiveEnds).
 func (p *pingAcc) answered(ts int64) {
 	j := sort.Search(len(p.openStarts), func(i int) bool { return p.openStarts[i] > ts }) - 1
 	if j >= 0 && (p.firstAnswer[j] == 0 || ts < p.firstAnswer[j]) {
 		p.firstAnswer[j] = ts
-	}
-}
-
-func (p *pingAcc) finishAnswers() {
-	for j := len(p.firstAnswer) - 2; j >= 0; j-- {
-		if next := p.firstAnswer[j+1]; next != 0 && (p.firstAnswer[j] == 0 || next < p.firstAnswer[j]) {
-			p.firstAnswer[j] = next
-		}
 	}
 }
 
