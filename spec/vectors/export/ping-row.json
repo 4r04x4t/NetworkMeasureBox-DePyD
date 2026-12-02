@@ -1,0 +1,217 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "export",
+  "desc": "one row of the per-minute ping CSV from a stored minute and its target's stored facts, no setup history; output the CSV line without its CRLF (brief R-02 3.1)",
+  "format": 1,
+  "op": "ping_row",
+  "vectors": [
+    {
+      "desc": "every ping lost: 100.00",
+      "expect": {
+        "output": {
+          "line": "1970-01-01T00:04:00+00:00,240000,101,192.0.2.1,GW,120,120,100.00,,,,,,Local Gateway,UTC,,,,"
+        }
+      },
+      "id": "export.ping_row.all-lost",
+      "input": {
+        "row": {
+          "addr": "192.0.2.1",
+          "label": "GW",
+          "lost": 120,
+          "role": "Local Gateway",
+          "sent": 120,
+          "target_id": 101,
+          "ts": 240000
+        }
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RE-0295", "REQ-CL-0014", "REQ-CL-0151"]
+    },
+    {
+      "desc": "times on a half: 1005, 2675, 12345, 20000 and 125 us",
+      "expect": {
+        "output": {
+          "line": "1970-01-01T00:02:00+00:00,120000,101,192.0.2.1,GW,120,1,0.83,1.01,2.68,12.35,20.00,0.13,Local Gateway,UTC,,,,"
+        }
+      },
+      "id": "export.ping_row.halves",
+      "input": {
+        "row": {
+          "addr": "192.0.2.1",
+          "jitter_us": 125,
+          "label": "GW",
+          "lost": 1,
+          "role": "Local Gateway",
+          "rtt_avg_us": 2675,
+          "rtt_max_us": 20000,
+          "rtt_min_us": 1005,
+          "rtt_p95_us": 12345,
+          "sent": 120,
+          "target_id": 101,
+          "ts": 120000
+        }
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python: rtt_min 1.0, rtt_avg 2.67, rtt_max 20.0, jitter 0.12",
+        "python_ref": "7b7b05b",
+        "source": "differential"
+      },
+      "req": ["REQ-RE-0295", "REQ-CL-0014", "REQ-CL-0151"]
+    },
+    {
+      "desc": "a target label that a spreadsheet would run",
+      "expect": {
+        "output": {
+          "line": "1970-01-01T00:04:00+00:00,240000,101,192.0.2.1,\"'=GW\",120,0,0.00,,,,,,Local Gateway,UTC,,,,"
+        }
+      },
+      "id": "export.ping_row.label-formula",
+      "input": {
+        "row": {
+          "addr": "192.0.2.1",
+          "label": "=GW",
+          "lost": 0,
+          "role": "Local Gateway",
+          "sent": 120,
+          "target_id": 101,
+          "ts": 240000
+        }
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RE-0295", "REQ-CL-0014", "REQ-CL-0151", "REQ-CL-0018"]
+    },
+    {
+      "desc": "more lost than sent cannot be true: the counts are written, no loss figure is made from them",
+      "expect": {
+        "output": {
+          "line": "1970-01-01T00:04:00+00:00,240000,101,192.0.2.1,GW,10,11,,,,,,,Local Gateway,UTC,,,,"
+        }
+      },
+      "id": "export.ping_row.lost-over-sent",
+      "input": {
+        "row": {
+          "addr": "192.0.2.1",
+          "label": "GW",
+          "lost": 11,
+          "role": "Local Gateway",
+          "sent": 10,
+          "target_id": 101,
+          "ts": 240000
+        }
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python writes 110.0",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0295", "REQ-CL-0014", "REQ-CL-0151"]
+    },
+    {
+      "desc": "120 sent, 0 lost, no time stored (the row of tests/test_csv_exports.py)",
+      "expect": {
+        "output": {
+          "line": "1970-01-01T00:01:00+00:00,60000,101,192.0.2.1,GW,120,0,0.00,,,,,,Local Gateway,UTC,,,,"
+        }
+      },
+      "id": "export.ping_row.no-answer-times",
+      "input": {
+        "row": {
+          "addr": "192.0.2.1",
+          "label": "GW",
+          "lost": 0,
+          "role": "Local Gateway",
+          "sent": 120,
+          "target_id": 101,
+          "ts": 60000
+        }
+      },
+      "kf": ["KF-0034"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python: loss_pct 0.0 (shortest form); every other cell equal",
+        "python_ref": "7b7b05b",
+        "source": "differential"
+      },
+      "req": ["REQ-RE-0295", "REQ-CL-0014", "REQ-CL-0151", "REQ-RM-1153", "REQ-RM-1154"]
+    },
+    {
+      "desc": "a store without a target table: id, label and role empty",
+      "expect": {
+        "output": {
+          "line": "1970-01-01T00:04:00+00:00,240000,,192.0.2.1,,120,0,0.00,,,,,,,UTC,,,,"
+        }
+      },
+      "id": "export.ping_row.no-target-facts",
+      "input": {
+        "row": {
+          "addr": "192.0.2.1",
+          "lost": 0,
+          "sent": 120,
+          "ts": 240000
+        }
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "not_comparable",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0295", "REQ-CL-0014", "REQ-CL-0151"]
+    },
+    {
+      "desc": "a minute without a ping sent has no loss figure",
+      "expect": {
+        "output": {
+          "line": "1970-01-01T00:03:00+00:00,180000,101,192.0.2.1,GW,0,0,,,,,,,Local Gateway,UTC,,,,"
+        }
+      },
+      "id": "export.ping_row.nothing-sent",
+      "input": {
+        "row": {
+          "addr": "192.0.2.1",
+          "label": "GW",
+          "lost": 0,
+          "role": "Local Gateway",
+          "sent": 0,
+          "target_id": 101,
+          "ts": 180000
+        }
+      },
+      "kf": ["KF-0484", "KF-0111", "KF-0034"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "differential"
+      },
+      "req": ["REQ-RE-0295", "REQ-CL-0014", "REQ-CL-0151", "REQ-CL-0152", "REQ-RM-1153", "REQ-RE-0298"]
+    }
+  ]
+}

@@ -1,0 +1,773 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "export",
+  "desc": "the number and time cells of the exports: made from integers, rounded once, half away from zero, fixed decimals, no negative zero, no exponent; a value that was not measured is an empty cell (brief R-02 3.2 N1-N3, RT-EXP-1 D8)",
+  "format": 1,
+  "op": "number",
+  "vectors": [
+    {
+      "desc": "not measured: empty",
+      "expect": {
+        "output": {
+          "cell": ""
+        }
+      },
+      "id": "export.number.float-missing",
+      "input": {
+        "form": "float"
+      },
+      "kf": ["KF-0034"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "NaN is no value: empty",
+      "expect": {
+        "output": {
+          "cell": ""
+        }
+      },
+      "id": "export.number.float-nan",
+      "input": {
+        "form": "float",
+        "value_text": "NaN"
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python writes nan",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "a negative stored delta stays a number",
+      "expect": {
+        "output": {
+          "cell": "-12.5"
+        }
+      },
+      "id": "export.number.float-negative",
+      "input": {
+        "form": "float",
+        "value_text": "-12.5"
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "no negative zero",
+      "expect": {
+        "output": {
+          "cell": "0"
+        }
+      },
+      "id": "export.number.float-negative-zero",
+      "input": {
+        "form": "float",
+        "value_text": "-0"
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python writes -0.0",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "a stored float in its shortest form",
+      "expect": {
+        "output": {
+          "cell": "0.1"
+        }
+      },
+      "id": "export.number.float-plain",
+      "input": {
+        "form": "float",
+        "value_text": "0.1"
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "no exponent form",
+      "expect": {
+        "output": {
+          "cell": "0.0000001"
+        }
+      },
+      "id": "export.number.float-small",
+      "input": {
+        "form": "float",
+        "value_text": "1e-7"
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python writes 1e-07",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "125,000 bit/s",
+      "expect": {
+        "output": {
+          "cell": "0.13"
+        }
+      },
+      "id": "export.number.mbps-125k",
+      "input": {
+        "form": "mbps_from_bps",
+        "value": 125000
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "round(0.125, 2) is 0.12 in Python",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "900 Mbit/s",
+      "expect": {
+        "output": {
+          "cell": "900.00"
+        }
+      },
+      "id": "export.number.mbps-900",
+      "input": {
+        "form": "mbps_from_bps",
+        "value": 900000000
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python writes the shortest form (900.0); the native form has fixed decimals",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "5,000 bit/s rounds up",
+      "expect": {
+        "output": {
+          "cell": "0.01"
+        }
+      },
+      "id": "export.number.mbps-at-half",
+      "input": {
+        "form": "mbps_from_bps",
+        "value": 5000
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "4,999 bit/s rounds down",
+      "expect": {
+        "output": {
+          "cell": "0.00"
+        }
+      },
+      "id": "export.number.mbps-below-half",
+      "input": {
+        "form": "mbps_from_bps",
+        "value": 4999
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python writes the shortest form (0.0); the native form has fixed decimals",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "2,675,000 bit/s",
+      "expect": {
+        "output": {
+          "cell": "2.68"
+        }
+      },
+      "id": "export.number.mbps-half",
+      "input": {
+        "form": "mbps_from_bps",
+        "value": 2675000
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "round(2.675, 2) is 2.67 in Python",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "the largest stored value does not overflow",
+      "expect": {
+        "output": {
+          "cell": "9223372036854.78"
+        }
+      },
+      "id": "export.number.mbps-max",
+      "input": {
+        "form": "mbps_from_bps",
+        "value_text": "9223372036854775807"
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "not_comparable",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "a completed 0 bit/s is 0.00",
+      "expect": {
+        "output": {
+          "cell": "0.00"
+        }
+      },
+      "id": "export.number.mbps-zero",
+      "input": {
+        "form": "mbps_from_bps",
+        "value": 0
+      },
+      "kf": ["KF-0407", "KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python writes the shortest form (0.0); the native form has fixed decimals",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "125 us",
+      "expect": {
+        "output": {
+          "cell": "0.13"
+        }
+      },
+      "id": "export.number.ms-125",
+      "input": {
+        "form": "ms_from_us",
+        "value": 125
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "round(0.125, 2) is 0.12 in Python",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "2675 us: half away from zero",
+      "expect": {
+        "output": {
+          "cell": "2.68"
+        }
+      },
+      "id": "export.number.ms-half",
+      "input": {
+        "form": "ms_from_us",
+        "value": 2675
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "round(2.675, 2) is 2.67 in Python",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "1005 us",
+      "expect": {
+        "output": {
+          "cell": "1.01"
+        }
+      },
+      "id": "export.number.ms-half-low",
+      "input": {
+        "form": "ms_from_us",
+        "value": 1005
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "round(1.005, 2) is 1.0 in Python",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "not measured: empty",
+      "expect": {
+        "output": {
+          "cell": ""
+        }
+      },
+      "id": "export.number.ms-missing",
+      "input": {
+        "form": "ms_from_us"
+      },
+      "kf": ["KF-0034"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "a negative time is no measurement: empty",
+      "expect": {
+        "output": {
+          "cell": ""
+        }
+      },
+      "id": "export.number.ms-negative",
+      "input": {
+        "form": "ms_from_us",
+        "value": -1
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python writes -0.0",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "a measured 0 is 0.00",
+      "expect": {
+        "output": {
+          "cell": "0.00"
+        }
+      },
+      "id": "export.number.ms-zero",
+      "input": {
+        "form": "ms_from_us",
+        "value": 0
+      },
+      "kf": ["KF-0034", "KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python writes the shortest form (0.0); the native form has fixed decimals",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "1 lost of 120",
+      "expect": {
+        "output": {
+          "cell": "0.83"
+        }
+      },
+      "id": "export.number.percent-1-of-120",
+      "input": {
+        "den": 120,
+        "form": "percent",
+        "num": 1,
+        "places": 2
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "0.125 % rounds to 0.13",
+      "expect": {
+        "output": {
+          "cell": "0.13"
+        }
+      },
+      "id": "export.number.percent-half",
+      "input": {
+        "den": 100000,
+        "form": "percent",
+        "num": 125,
+        "places": 2
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "round(0.125, 2) is 0.12 in Python",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "nothing sent: no loss figure",
+      "expect": {
+        "output": {
+          "cell": ""
+        }
+      },
+      "id": "export.number.percent-none-sent",
+      "input": {
+        "den": 0,
+        "form": "percent",
+        "num": 0,
+        "places": 2
+      },
+      "kf": ["KF-0484", "KF-0111"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298", "REQ-CL-0152"]
+    },
+    {
+      "desc": "a share of the offered speed, 1 decimal, from the bit/s",
+      "expect": {
+        "output": {
+          "cell": "8.9"
+        }
+      },
+      "id": "export.number.percent-share",
+      "input": {
+        "den": 30000000,
+        "form": "percent",
+        "num": 2675000,
+        "places": 1
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "0 lost of 120: a measured 0",
+      "expect": {
+        "output": {
+          "cell": "0.00"
+        }
+      },
+      "id": "export.number.percent-zero",
+      "input": {
+        "den": 120,
+        "form": "percent",
+        "num": 0,
+        "places": 2
+      },
+      "kf": ["KF-0034"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python writes the shortest form (0.0); the native form has fixed decimals",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "250 ms: half away from zero",
+      "expect": {
+        "output": {
+          "cell": "0.3"
+        }
+      },
+      "id": "export.number.seconds-250",
+      "input": {
+        "form": "seconds_from_ms",
+        "value": 250
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "round(0.25, 1) is 0.2 in Python",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "31,500 ms",
+      "expect": {
+        "output": {
+          "cell": "31.5"
+        }
+      },
+      "id": "export.number.seconds-31-5",
+      "input": {
+        "form": "seconds_from_ms",
+        "value": 31500
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "50 ms rounds up",
+      "expect": {
+        "output": {
+          "cell": "0.1"
+        }
+      },
+      "id": "export.number.seconds-half",
+      "input": {
+        "form": "seconds_from_ms",
+        "value": 50
+      },
+      "kf": ["KF-0414"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1153", "REQ-RE-0298"]
+    },
+    {
+      "desc": "1 ms before the epoch",
+      "expect": {
+        "output": {
+          "cell": "1969-12-31T23:59:59.999+00:00"
+        }
+      },
+      "id": "export.number.time-before-epoch",
+      "input": {
+        "form": "iso_time",
+        "value": -1
+      },
+      "kf": ["KF-0035"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python writes .999000",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1154"]
+    },
+    {
+      "desc": "milliseconds: always three digits",
+      "expect": {
+        "output": {
+          "cell": "2026-11-09T11:16:00.123+00:00"
+        }
+      },
+      "id": "export.number.time-ms",
+      "input": {
+        "form": "iso_time",
+        "value": 1794222960123
+      },
+      "kf": ["KF-0035"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python writes six digits: .123000",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1154"]
+    },
+    {
+      "desc": "5 ms after the epoch",
+      "expect": {
+        "output": {
+          "cell": "1970-01-01T00:00:00.005+00:00"
+        }
+      },
+      "id": "export.number.time-ms-5",
+      "input": {
+        "form": "iso_time",
+        "value": 5
+      },
+      "kf": ["KF-0035"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python writes .005000",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1154"]
+    },
+    {
+      "desc": "no ISO form after year 9999: empty",
+      "expect": {
+        "output": {
+          "cell": ""
+        }
+      },
+      "id": "export.number.time-past-9999",
+      "input": {
+        "form": "iso_time",
+        "value": 253402300800000
+      },
+      "kf": ["KF-0035"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python raises",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1154"]
+    },
+    {
+      "desc": "a time on a whole second, as Python writes it",
+      "expect": {
+        "output": {
+          "cell": "2026-11-09T11:16:00+00:00"
+        }
+      },
+      "id": "export.number.time-whole-second",
+      "input": {
+        "form": "iso_time",
+        "value": 1794222960000
+      },
+      "kf": ["KF-0035"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1154"]
+    }
+  ]
+}
