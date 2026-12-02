@@ -285,7 +285,7 @@ RAM (measured on linux/mips under `qemu-mips-static`, with the daemon's real set
 | a start, with the runner's own settings read | not measured | 1,440 B | 1,620 B |
 | a stop | not measured | 810 B | 900 B |
 | a settings read that finds both files unchanged (the runner's at every evaluation, too) | about 122 KB | 168 B | 256 B |
-| the settings read after root changed its file (one parse), lines of ordinary length, whatever the file's size (measured up to 600 KB) | about 122 KB | 7,382 B for a small file, up to 64 KiB more for a large one | 5,432 to 5,730 B |
+| the settings read after root changed its file (one parse), lines of ordinary length and no long continued value, whatever the file's size (measured up to 600 KB; a value continued over many lines costs more, see below) | about 122 KB | 7,382 B for a small file, up to 64 KiB more for a large one | 5,432 to 5,730 B |
 | the same with one line of 4,300 B (no valid value of this reader is longer) | | | 10,216 B |
 | the same with one line of the dialect's limit, 64 KiB: **the worst case** | | | 79,080 B |
 | `GET /api/settings` as the first request after root's change (9.8 KB file) | | | 6,760 B |
@@ -301,6 +301,16 @@ RAM (measured on linux/mips under `qemu-mips-static`, with the daemon's real set
   the dialect's limit (64 KiB; a longer one is dropped by the dialect and needs no room): 79,080 B once, at the
   first read after that edit. No request can cause it: only root's edit of root's file does, once per edit, and
   a session cannot change that file. The dialect's limit itself (F-04a 3.1) is not this package's to lower.
+  Not covered by those figures (round 4, R3-1): the dialect joins a continued value line by line, so a value of
+  root's file continued over many lines costs more than its longest line, growing with the square of the lines;
+  that is root's own file and the dialect's repair is a separate task.
+- **The stick's override (round 4, R3-1).** It is the only parse a request can be made to pay for (whoever can
+  write the stick plants it). Its parse is strict and stops at the first line that refuses the file, before
+  anything after it is read or joined: the first continued line (`multiline`), the first dropped line, the first
+  key the page may not set (`unknown_key`, not kept), the first repeated key. The worst planted override of
+  `TestVerifyR3HostileOverrideAllocation` (a 1 KB file of each hostile shape, a continued value of 336 lines
+  among them, which cost 124,544 B before) makes one `GET /api/settings` allocate 7,328 B on mips (QEMU user
+  mode), under the 16 KiB bound.
 - How: one `speedconf.Reader` for the daemon (D4). At every read it opens root's file with all the checks of a
   read, passes over its bytes once through a 512 B buffer (sum, size, longest line) and parses again only when
   state, reason, sum or size differ from the kept parse; the override (at most 1,024 B) is read whole and
