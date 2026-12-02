@@ -57,32 +57,41 @@ func clampSpans(in spans.Spans, w spans.Span) spans.Spans {
 }
 
 // effectiveEnds returns the end of each outage (sorted by start) as the data shows it; 0 is
-// none. lineAnswered are the start times of answered line minutes, sorted.
-func effectiveEnds(rows []outage.Row, lineAnswered []int64) []int64 {
+// none. firstAnswer holds, per open row in order, the first answered line minute at or after
+// its start (0 none).
+func effectiveEnds(rows []outage.Row, firstAnswer []int64) []int64 {
 	ends := make([]int64, len(rows))
+	k := 0
 	for i, r := range rows {
 		if r.EndTS != 0 {
 			ends[i] = r.EndTS
 			continue
 		}
-		var cands []int64
 		if i+1 < len(rows) {
-			cands = append(cands, rows[i+1].StartTS)
+			ends[i] = rows[i+1].StartTS
 		}
-		if j, _ := slices.BinarySearch(lineAnswered, r.StartTS); j < len(lineAnswered) {
-			cands = append(cands, lineAnswered[j])
+		if a := firstAnswer[k]; a != 0 && (ends[i] == 0 || a < ends[i]) {
+			ends[i] = a
 		}
-		if len(cands) > 0 {
-			ends[i] = slices.Min(cands)
-		}
+		k++
 	}
 	return ends
 }
 
+// openStarts lists the starts of the open rows, in the rows' (sorted) order.
+func openStarts(rows []outage.Row) []int64 {
+	var out []int64
+	for _, r := range rows {
+		if r.EndTS == 0 {
+			out = append(out, r.StartTS)
+		}
+	}
+	return out
+}
+
 // computeOutages classifies the outages and computes availability.
-func computeOutages(in Inputs, tb timeBase, lineAnswered []int64, lineSent int64, rep *Report) {
-	rows := validOutages(in, rep)
-	ends := effectiveEnds(rows, lineAnswered)
+func computeOutages(rows []outage.Row, tb timeBase, firstAnswer []int64, lineSent int64, rep *Report) {
+	ends := effectiveEnds(rows, firstAnswer)
 	var counted []spans.Span
 	for i, r := range rows {
 		o, parts := classifyOutage(r, ends[i], tb)
@@ -103,15 +112,16 @@ func computeOutages(in Inputs, tb timeBase, lineAnswered []int64, lineSent int64
 	}
 }
 
-// validOutages keeps the rows that touch the window and can be true, sorted by start.
+// validOutages keeps the rows that touch the window and can be true, sorted by start. A row
+// that lies outside the window is not looked at (not counted as invalid).
 func validOutages(in Inputs, rep *Report) []outage.Row {
 	var rows []outage.Row
 	for _, r := range in.Outages {
-		if r.EndTS != 0 && r.EndTS < r.StartTS {
-			rep.Invalid++
+		if r.StartTS > in.End || (r.EndTS != 0 && r.EndTS < in.Start && r.StartTS < in.Start) {
 			continue
 		}
-		if r.StartTS > in.End || (r.EndTS != 0 && r.EndTS < in.Start) {
+		if r.EndTS != 0 && r.EndTS < r.StartTS {
+			rep.Invalid++
 			continue
 		}
 		rows = append(rows, r)

@@ -77,6 +77,9 @@ type Result struct {
 	Directions []Direction
 	// Legacy: decided by Python's error-text rule (a row without reason_code).
 	Legacy bool
+	// NotJudged: a completed test that measured no ISP line (scope lan): code 1 without any
+	// judgement against the offered or guaranteed speed (REQ-CL-0133, REQ-CL-0158, KF-0107).
+	NotJudged bool
 }
 
 // Row statuses (speedstore check.go).
@@ -87,10 +90,14 @@ const (
 )
 
 // Classify gives the row's status code (status_codes.py@ad3758c:46-75, corrected: Wi-Fi from the
-// interface only, the reason from reason_code).
-func Classify(r speedstore.Row, c Contract) Result {
+// interface only, the reason from reason_code, the contract only for a test of the line). sc is
+// the row's scope (ScopeOf).
+func Classify(r speedstore.Row, c Contract, sc Scope) Result {
 	switch r.Status {
 	case statusOK:
+		if sc != ScopeInternet {
+			return Result{Code: Valid, NotJudged: true}
+		}
 		return classifyOK(r, c)
 	case statusSkipped:
 		return classifySkipped(r)
@@ -142,10 +149,10 @@ func lessShare(got, need, pct int64) bool {
 	return mulLess(u64(got), 100, u64(need), u64(pct))
 }
 
-// Reasons that decide a code (brief 4.3). reasonBusy is the scheduler's "other traffic seen";
-// every other skip reason is 10.
+// Reasons that decide a code (brief 4.3). Code 9 needs a reason that means other traffic seen
+// on the line; none exists yet (B2, M-03). "busy" is written when the box's own measuring lock
+// was not free in time (runner.go, schedule.go): an own reason, so 10 like every other skip.
 const (
-	reasonBusy          = "busy"
 	reasonTimeout       = "timeout"
 	reasonCycleDeadline = "cycle_deadline"
 )
@@ -153,9 +160,6 @@ const (
 func classifySkipped(r speedstore.Row) Result {
 	if r.ReasonCode == nil {
 		return legacySkipped(r.Error)
-	}
-	if *r.ReasonCode == reasonBusy {
-		return Result{Code: SkippedOther}
 	}
 	return Result{Code: SkippedNone}
 }

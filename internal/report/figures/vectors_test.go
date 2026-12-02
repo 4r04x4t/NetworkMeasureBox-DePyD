@@ -3,6 +3,7 @@ package figures
 import (
 	"encoding/binary"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -78,6 +79,7 @@ func BenchmarkCompute30Days(b *testing.B) {
 // an unknown value is never shown.
 func FuzzCompute(f *testing.F) {
 	f.Add([]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24})
+	f.Add([]byte{9, 0, 0, 0, 0, 0, 0, 1, 9, 0, 0, 0, 0, 0, 0, 1, 9, 1, 2, 0, 0, 0, 0, 2})
 	f.Fuzz(func(t *testing.T, b []byte) {
 		in := fuzzInputs(b)
 		r := Compute(in)
@@ -88,7 +90,7 @@ func FuzzCompute(f *testing.F) {
 		if a.OutageMs > a.CountedMs || a.CountedMs+a.OwnMs+a.UnmeasuredMs > in.End-in.Start {
 			t.Fatalf("time %+v window %d", a, in.End-in.Start)
 		}
-		if r.Ping.Lost > r.Ping.Sent || (r.Ping.Sent == 0) == r.Ping.LossPct.OK {
+		if r.Ping.Lost > r.Ping.Sent || r.Ping.LossKnown() != r.Ping.LossPct.OK || r.Ping.Sent < 0 {
 			t.Fatalf("ping %+v", r.Ping)
 		}
 		s := r.Speed
@@ -108,8 +110,13 @@ func fuzzInputs(b []byte) Inputs {
 		b = b[8:]
 		ts := t0 - hourMs/2 + int64(x%uint64(2*hourMs))
 		small := int64(x>>40) % 70
+		sent, lost := small-5, int64(x>>48)%70
+		if x&8 == 8 { // large values: sums near and past int64 (checked adds)
+			sent = math.MaxInt64 - int64(x>>40)
+			lost = sent - int64(x>>56)
+		}
 		in.Minutes = append(in.Minutes, Minute{Target: int64(x>>8) % 4, TS: ts - ts%minuteMs,
-			Sent: small - 5, Lost: int64(x>>48) % 70, RTTAvg: Opt[int64]{V: small * 1000, OK: x&1 == 1}})
+			Sent: sent, Lost: lost, RTTAvg: Opt[int64]{V: small * 1000, OK: x&1 == 1}})
 		o := outage.Row{StartTS: ts}
 		if x&2 == 2 {
 			o.EndTS = ts + int64(x>>20)%hourMs - 1000

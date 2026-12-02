@@ -26,7 +26,7 @@ func okRow(down, up *int64, iface string) speedstore.Row {
 
 // REQ-RM-1152 / KF-0033: nothing set -> nothing judged, code 1.
 func TestREQ_RM_1152_NothingSetValid(t *testing.T) {
-	r := Classify(okRow(ip(1*mbit), ip(1*mbit), "eth0"), Contract{})
+	r := Classify(okRow(ip(1*mbit), ip(1*mbit), "eth0"), Contract{}, ScopeInternet)
 	if r.Code != Valid || len(r.Directions) != 0 {
 		t.Fatalf("got %+v", r)
 	}
@@ -52,7 +52,7 @@ func TestREQ_CL_0111_OKCodes(t *testing.T) {
 		{"negative stored is no measurement", okRow(ip(-5), ip(45*mbit), ""), Valid, BasisNone, nil},
 	}
 	for _, tc := range cases {
-		r := Classify(tc.row, c)
+		r := Classify(tc.row, c, ScopeInternet)
 		if r.Code != tc.code || r.Basis != tc.basis || !slices.Equal(r.Directions, tc.dirs) || r.Legacy {
 			t.Errorf("%s: got %+v", tc.name, r)
 		}
@@ -63,7 +63,7 @@ func TestREQ_CL_0111_OKCodes(t *testing.T) {
 func TestWiFiFromInterfaceOnly(t *testing.T) {
 	r := okRow(ip(90*mbit), ip(45*mbit), "eth0")
 	r.ConnectionType = sp("wifi")
-	if got := Classify(r, Contract{}).Code; got != Valid {
+	if got := Classify(r, Contract{}, ScopeInternet).Code; got != Valid {
 		t.Fatalf("Ethernet test with line type wifi: %d", got)
 	}
 	for name, want := range map[string]bool{"wlan0": true, "WLP3s0": true, "wl0": true, "ath0": true, "ra0": true,
@@ -80,7 +80,7 @@ func TestREQ_CL_0163_ReasonTable(t *testing.T) {
 		status, reason, errText string
 		code                    Code
 	}{
-		{"skipped_busy", "busy", "", SkippedOther},
+		{"skipped_busy", "busy", "", SkippedNone},                                 // own measuring lock, not line traffic
 		{"skipped_busy", "cap_reached", "other traffic on the line", SkippedNone}, // text ignored
 		{"skipped_busy", "gate_not_visible", "", SkippedNone},
 		{"error", "timeout", "", Timeout},
@@ -93,13 +93,13 @@ func TestREQ_CL_0163_ReasonTable(t *testing.T) {
 		if c.reason != "" {
 			r.ReasonCode = sp(c.reason)
 		}
-		got := Classify(r, Contract{})
+		got := Classify(r, Contract{}, ScopeInternet)
 		if got.Code != c.code || got.Legacy {
 			t.Errorf("%s/%s: %+v", c.status, c.reason, got)
 		}
 	}
 	for _, reason := range speed.Reasons() {
-		got := Classify(speedstore.Row{Status: "error", ReasonCode: sp(string(reason))}, Contract{})
+		got := Classify(speedstore.Row{Status: "error", ReasonCode: sp(string(reason))}, Contract{}, ScopeInternet)
 		if !got.Code.Known() {
 			t.Errorf("reason %s has no known code", reason)
 		}
@@ -128,7 +128,7 @@ func TestKF0116_LegacyTextRule(t *testing.T) {
 		{"error", strings.Repeat("x", 5000) + "timeout", Error}, // beyond the capped text
 	}
 	for _, c := range cases {
-		got := Classify(speedstore.Row{Status: c.status, Error: sp(c.errText)}, Contract{})
+		got := Classify(speedstore.Row{Status: c.status, Error: sp(c.errText)}, Contract{}, ScopeInternet)
 		if got.Code != c.code || !got.Legacy {
 			t.Errorf("%s %q: %+v", c.status, c.errText[:min(20, len(c.errText))], got)
 		}
@@ -199,13 +199,47 @@ func FuzzClassify(f *testing.F) {
 		if reason != "" {
 			r.ReasonCode = &reason
 		}
-		res := Classify(r, Contract{OfferedDown: need, GuaranteedUp: need})
+		res := Classify(r, Contract{OfferedDown: need, GuaranteedUp: need}, ScopeOf(r, isLocalTest))
 		if !res.Code.Known() {
 			t.Fatalf("unknown code %d", res.Code)
+		}
+		if res.NotJudged && res.Code != Valid {
+			t.Fatalf("not judged with code %d", res.Code)
 		}
 		if (res.Code == BelowSpeed) != (len(res.Directions) > 0) {
 			t.Fatalf("directions %+v", res)
 		}
 		_ = ScopeOf(r, isLocalTest)
 	})
+}
+
+// REQ-CL-0133, REQ-CL-0158 / KF-0107 (verifier TestVerifyR01_LANCode6): a LAN test is never
+// judged against the ISP contract; the same row on the line is.
+func TestVerifyR01_LANCode6(t *testing.T) {
+	c := Contract{OfferedDown: 1000 * mbit, GuaranteedDown: 500 * mbit}
+	r := okRow(ip(100*mbit), nil, "")
+	r.ClientIPSource = sp("local")
+	sc := ScopeOf(r, nil)
+	got := Classify(r, c, sc)
+	if sc != ScopeLAN || got.Code != Valid || !got.NotJudged || got.Basis != BasisNone || len(got.Directions) != 0 {
+		t.Fatalf("LAN test: scope %s %+v", sc, got)
+	}
+	if got := Classify(r, c, ScopeInternet); got.Code != BelowSpeed || got.NotJudged {
+		t.Fatalf("line test: %+v", got)
+	}
+}
+
+// KF-0410 / B2: no stored reason gives code 9 (none means line traffic yet); only old rows by
+// Python's text rule do.
+func TestKF0410_NoReasonGivesCode9(t *testing.T) {
+	reasons := []string{"busy", "cap_reached", "link_missing", "gate_not_visible", "cycle_deadline", ""}
+	for _, x := range speed.Reasons() {
+		reasons = append(reasons, string(x))
+	}
+	for _, reason := range reasons {
+		got := Classify(speedstore.Row{Status: "skipped_busy", ReasonCode: sp(reason)}, Contract{}, ScopeInternet)
+		if got.Code != SkippedNone {
+			t.Errorf("reason %q: code %d", reason, got.Code)
+		}
+	}
 }

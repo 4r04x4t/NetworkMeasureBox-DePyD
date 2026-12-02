@@ -66,14 +66,16 @@ func validSpeedRow(r speedstore.Row) bool {
 
 // computeSpeed lists the tests and computes the summary.
 func computeSpeed(in Inputs, rep *Report) {
-	var acc speedAcc
+	n := len(in.Speed)
+	acc := speedAcc{down: sample{vals: make([]uint64, 0, n)}, up: sample{vals: make([]uint64, 0, n)}}
+	rep.Tests = make([]Test, 0, n)
 	s := &rep.Speed
 	for _, r := range in.Speed {
-		if !validSpeedRow(r) {
-			rep.Invalid++
+		if r.TS < in.Start || r.TS > in.End {
 			continue
 		}
-		if r.TS < in.Start || r.TS > in.End {
+		if !validSpeedRow(r) {
+			rep.Invalid++
 			continue
 		}
 		t := buildTest(r, in)
@@ -137,8 +139,9 @@ func judge(r speedstore.Row, t Test, c statuscode.Contract, s *SpeedSummary) {
 
 // buildTest gives one row's figures.
 func buildTest(r speedstore.Row, in Inputs) Test {
-	t := Test{ID: r.ID, TS: r.TS, Status: r.Status, Class: statuscode.Classify(r, in.Contract),
-		Scope: statuscode.ScopeOf(r, in.IsLocal), Setup: rowSetup(r)}
+	sc := statuscode.ScopeOf(r, in.IsLocal)
+	t := Test{ID: r.ID, TS: r.TS, Status: r.Status, Class: statuscode.Classify(r, in.Contract, sc),
+		Scope: sc, Setup: rowSetup(r)}
 	if r.Status == statusOK {
 		t.Down, t.DownShare = direction(r.DownBps, in.OfferedDown, in.GuaranteedDown, t.Scope)
 		t.Up, t.UpShare = direction(r.UpBps, in.OfferedUp, in.GuaranteedUp, t.Scope)

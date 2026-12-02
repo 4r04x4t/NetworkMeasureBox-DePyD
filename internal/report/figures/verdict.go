@@ -80,13 +80,13 @@ type flags struct {
 
 func thresholds(rep *Report) flags {
 	a, p, s := rep.Availability, rep.Ping, rep.Speed
-	f := flags{known: p.Sent > 0 || s.Judged > 0, ports: rep.PortsBad > 0}
+	f := flags{known: p.LossKnown() || s.Judged > 0, ports: rep.PortsBad > 0}
 	if a.Pct.OK {
 		up := a.CountedMs - a.OutageMs
 		f.upDeg = below(up, a.CountedMs, uptimeDegradedNum, uptimeDegradedDen)
 		f.upBr = below(up, a.CountedMs, uptimeBreachedNum, uptimeBreachedDen)
 	}
-	if p.Sent > 0 {
+	if p.LossKnown() {
 		f.lossDeg = above(p.Lost, p.Sent, lossDegradedNum, lossDegradedDen)
 		f.lossBr = above(p.Lost, p.Sent, lossBreachedNum, lossBreachedDen)
 	}

@@ -59,7 +59,7 @@ func (s *sample) stats(unit uint64, shift int) Stats {
 	if n == 0 {
 		return st
 	}
-	sorted := slices.Clone(s.vals)
+	sorted := s.vals // sorted in place: the sample is owned and read only here
 	slices.Sort(sorted)
 	st.Mean = s.mean(unit, placesValue)
 	st.Median = median(sorted, unit)
