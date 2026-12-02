@@ -1,0 +1,8 @@
+# SYS_ names the toolchain's runtime files define for linux/arm that the runtime group of
+# reserve_linux_arm.txt leaves out (package P-10a-1), because the runtime of this build never
+# issues them while the filter is on. Format: name<TAB>reason. Checked by seccompgen -arch arm
+# runtime: a name here that the toolchain's files no longer define fails the gate; a call of
+# one of them in a trace fails general:seccomp-drift unless allow_linux_arm.txt has it.
+access	runtime.access: called by runtime/write_err_android.go only (Android's log socket)
+connect	as a runtime function it is called by runtime/write_err_android.go only (Android's log socket); the daemon's own connect is traced and stands in allow_linux_arm.txt
+socket	as a runtime function it is called by runtime/write_err_android.go only; the daemon's own sockets are traced and ruled (seccomp_general_linux.go)

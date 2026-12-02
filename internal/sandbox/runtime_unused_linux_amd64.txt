@@ -1,0 +1,9 @@
+# SYS_ names the toolchain's runtime files define for linux/amd64 that the runtime group of
+# reserve_linux_amd64.txt leaves out (package P-10a-1), because the runtime of this build never
+# issues them while the filter is on. Format: name<TAB>reason. Checked by seccompgen -arch amd64
+# runtime: a name here that the toolchain's files no longer define fails the gate; a call of
+# one of them in a trace fails general:seccomp-drift unless allow_linux_amd64.txt has it.
+arch_prctl	runtime.settls: called from rt0_go and the cgo entry points of runtime/asm_amd64.s only, so once before main in a build without cgo; a new thread gets its TLS through CLONE_SETTLS (runtime/sys_linux_amd64.s, clone)
+connect	as a runtime function it is called by runtime/write_err_android.go only (Android's log socket); the daemon's own connect is traced and stands in allow_linux_amd64.txt
+faccessat	runtime.access: called by runtime/write_err_android.go only (Android's log socket)
+socket	as a runtime function it is called by runtime/write_err_android.go only; the daemon's own sockets are traced and ruled (seccomp_general_linux.go)

@@ -23,11 +23,10 @@ Options:
                test rows below /var/lib/nmbd. Its read-only web page (TCP
                port 8080) is off until a password is set with
                --web-password and [web] enabled = true is in nmb.conf. It
-               refuses to start without its seccomp filter, and this build
-               has no filter for its architecture yet: until it has one,
-               --daemon and the five commands that ask the daemon or set
-               its password print one line on stderr and exit with 1. It
-               takes no other option.
+               refuses to start without its seccomp filter: where the
+               kernel cannot install it, --daemon and the five commands
+               that ask the daemon or set its password print one line on
+               stderr and exit with 1. It takes no other option.
   --status     ask the running daemon for its status record and print it,
                one "key: value" line each (as root or as user nmbd). It
                writes nothing else and takes no other option but --json.

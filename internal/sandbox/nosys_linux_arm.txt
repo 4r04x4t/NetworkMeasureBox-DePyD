@@ -1,0 +1,3 @@
+# Calls the kernel's table has that the filter of linux/arm answers ENOSYS instead of EPERM, so
+# that the caller takes its fallback (as nosys_linux_mips.txt). Format: name<TAB>reason.
+clone3	its flags are behind a pointer the filter cannot read; ENOSYS makes Go and libc fall back to clone, whose flags are checked

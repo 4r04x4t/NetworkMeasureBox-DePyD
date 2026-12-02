@@ -23,13 +23,14 @@ import (
 
 const profileName = fulld.ProfileName
 
-// sandboxMode: the filter stays off outside the router build (RT-1043a3 A3-R11; owner answer to
-// Q-A3-1 of 2026-11-19). The daemon body is entered only with the proof of an installed filter
-// (routerd.Run), and internal/sandbox has no allow list for amd64, arm64 or arm, so until
-// package P-10a-1 gives these lists and sets this to sandbox.On (brief P-10a B1, question Q1)
-// --daemon and the clients below refuse with one line and exit code 1. Nothing here leads
-// around that.
-const sandboxMode = sandbox.Off
+// sandboxMode: the general build asks for its seccomp filter, as the router build does (package
+// P-10a-1; owner decision of 2026-12-02, which reverses the answer to Q-A3-1 of 2026-11-19 and
+// decides brief P-10a B1, question Q1). internal/sandbox has the allow lists of linux/amd64,
+// linux/arm64 and linux/arm. The daemon body is entered only with the proof of an installed
+// filter (routerd.Run): where the kernel cannot install it (no seccomp, or another
+// architecture) --daemon and the clients below refuse with one line and exit code 1. Nothing
+// here leads around that.
+const sandboxMode = sandbox.On
 
 func applyProfile(func(string) string, func(int) int, func(int64) int64, func(int) int, func(string) error, io.Writer) {
 }

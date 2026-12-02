@@ -1,0 +1,107 @@
+# System calls of linux/arm seen by general:seccomp-trace after the first seccomp call (package
+# P-10a-1, brief P-10a B1; tools/general/seccomp.sh): nmbd --help, --version and --daemon (the
+# refusal under QEMU user mode), and the workload of tools/general/seccomp-workload.sh run by
+# tools/general/fullprobe under QEMU user mode with -strace: the web page's password set, a
+# daemon start, the probe to four targets across a minute boundary, an outage and its end, the
+# web page with a login, the status, outages and results clients, a person's iPerf3 test through
+# the daemon (download and upload), the stop, a second start on the same folders, the password
+# cleared; and the shipped nmbd's foreground LibreSpeed run (package M-17) against
+# tools/general/lsfake: settings, two names resolved over UDP, the list and the transfers over
+# HTTPS with the system's certificate file. One name per line, sorted. Checked by general:seccomp-drift; a call the runtime
+# issues belongs in reserve_linux_arm.txt. Every call below is issued on descriptors the
+# program opened itself or, where a name is given, on names inside its own checked folders;
+# seccomp cannot read a path: what fences paths is named in seccomp_general_linux.go.
+#   _llseek         statefile's read of a file from its start on a descriptor it keeps (syscall.Seek(fd, 0, 0))
+#   accept4         net's accept on the control socket's listener (internal/ipc) and on the web page's
+#                   listener (internal/web/lite)
+#   adjtimex        internal/routerd's ClockSynced, with no mode bit: it reads the kernel's clock state and
+#                   changes nothing (CAP_SYS_TIME is not held either)
+#   bind            statefile's bindSocket (the control socket under its temporary name) and net.ListenTCP
+#                   (the web page, TCP 8080)
+#   connect         statefile's connectSocket (the clients, by the socket's name in the folder) and
+#                   internal/netx's DialDirect (the iPerf3 engine's TCP connections); in the LibreSpeed run
+#                   Go's net: the resolver's UDP sockets and the HTTPS connections
+#   dup3            ONLY dup3(fd, 2, flags): internal/routerd's RedirectStderr puts the crash file on
+#                   descriptor 2 (argument rule in seccomp_general_linux.go)
+#   fchdir          statefile's folder thread enters the checked folder descriptor, so that the socket's
+#                   one name is resolved through it (Linux has no bindat or connectat)
+#   fchmod          statefile's WriteAtomic and internal/web/login set the mode on the open temporary file
+#                   (never a path: chmod and fchmodat stay refused)
+#   fchown32        the same writers set the owner on the open temporary file (never a path: chown, lchown
+#                   and fchownat stay refused); the daemon holds no CAP_CHOWN
+#   flock           statefile's TryLock: the one-instance lock on the folder descriptor
+#   fstat64         statefile checks owner, mode and type of every descriptor it opened (folders, files,
+#                   the lock); speedconf and the login reader do the same on the settings and the login
+#                   file; os.File reads of /proc files
+#   fstatat64       syscall.Lstat on this architecture: statefile's bindSocket and connectSocket look at
+#                   the socket by its one name in the folder (type, mode, owner), internal/web/login at
+#                   the login file; always with AT_SYMLINK_NOFOLLOW
+#   fsync           statefile's WriteAtomic before the rename, and its appender
+#   getdents64      statefile's Sweep and the stores read the names of their folder; crypto/x509 reads the
+#                   names of the system's certificate folders (the LibreSpeed run)
+#   getgid32        internal/fulld's System: the daemon takes its own gid (os.Getgid) for the login file's
+#                   group; it reads no user database
+#   getpeername     net.FileConn and net's accept fill in the peer's address
+#   getrandom       ONLY getrandom(buf, len, 0): statefile's kernrand (temporary file names, the probe's
+#                   echo identifiers, the login's salt and session ids); argument rule in
+#                   seccomp_general_linux.go
+#   getrusage       ONLY getrusage(RUSAGE_SELF, ...): internal/speed/iperf3's process CPU time at the start
+#                   and end of a run (cpu_limited); argument rule in seccomp_general_linux.go
+#   getsockname     net.FileListener, net.FileConn and net's accept fill in the local address
+#   getsockopt      SO_PEERCRED (internal/ipc: each peer's uid), SO_TYPE (net.FileListener, net.FileConn),
+#                   SO_ERROR (the end of a connect), SO_RCVBUF (the probe reads back its buffer),
+#                   TCP_INFO and TCP_CONGESTION (the iPerf3 engine's report); it reads only
+#   getuid32        internal/fulld's System: the daemon takes its own uid (os.Getuid) and compares it with
+#                   the owner of its folders and with the peers of the control socket
+#   listen          statefile's bindSocket and net.ListenTCP (the web page)
+#   recvmsg         internal/probe/sock: one echo reply with its control message (the receive timestamp)
+#   renameat        statefile's WriteAtomic (temporary name to final name, both in one folder), the control
+#                   socket's temporary name to ctl.sock, and the login file
+#   sendto          internal/probe/sock: one echo request to one target address
+#   setsockopt      ONLY the options of sockoptRule (seccomp_general_linux.go): SOL_SOCKET SO_RCVBUF,
+#                   SO_BROADCAST, SO_KEEPALIVE, SO_REUSEADDR, SO_TIMESTAMPNS_NEW, SO_TIMESTAMPNS_OLD; IPPROTO_TCP
+#                   TCP_NODELAY, TCP_KEEPIDLE, TCP_KEEPINTVL, TCP_KEEPCNT; IPPROTO_IPV6 IPV6_V6ONLY
+#   socket          ONLY the forms of socketRule (seccomp_general_linux.go): AF_UNIX; AF_INET and AF_INET6
+#                   as SOCK_STREAM with protocol 0 or IPPROTO_TCP and as SOCK_DGRAM with protocol 0
+#                   (the resolver of the LibreSpeed run); AF_INET, SOCK_DGRAM, IPPROTO_ICMP
+#   umask           internal/routerd's socketOps.Bind, on the folder thread: the socket is made with mode
+#                   0660 and the mask put back
+#   unlinkat        statefile's Sweep, WriteAtomic after a failed step, the stale control socket, and the
+#                   login file's removal (--web-password-clear)
+#   unshare         ONLY unshare(CLONE_FS): statefile's folder thread gives one thread its own working
+#                   folder before fchdir (argument rule in seccomp_general_linux.go)
+# Residual risk, as on the router: bind, listen and accept4 are unruled, because their address
+# is a pointer the filter cannot read; an inet stream socket is allowed, so a fault could make
+# nmbd listen on another port above 1023 (it holds no capability). The web server takes only
+# peers with a private, link-local or loopback address, and the status record counts nmbd's
+# own listening sockets (listening_sockets: 1 with the web port, more is a fault).
+_llseek
+accept4
+adjtimex
+bind
+connect
+dup3
+fchdir
+fchmod
+fchown32
+flock
+fstat64
+fstatat64
+fsync
+getdents64
+getgid32
+getpeername
+getrandom
+getrusage
+getsockname
+getsockopt
+getuid32
+listen
+recvmsg
+renameat
+sendto
+setsockopt
+socket
+umask
+unlinkat
+unshare

@@ -7,8 +7,8 @@ rows, `--results`, and (package M-04a) the commands that ask it for a speed test
 one, `--speedtest-cancel`, and (package S-01r) the commands that set and remove the password of its
 read-only web page, `--web-password` (from standard input only) and `--web-password-clear`; the daemon pings and writes minute summaries (package M-01), and records the
 outages of the line, which `--outages` prints (package M-02a). The full build (PC, Raspberry Pi, arm v7;
-package P-10a) has the same daemon and commands wired on its own places, but cannot start the daemon yet:
-see "The full build" below.
+package P-10a) has the same daemon and commands on its own places, behind its own seccomp filter for
+amd64, arm64 and arm (package P-10a-1): see "The full build" below.
 **QEMU only, not run on the router:** the daemon and the status
 command have run in tests on the PC and under QEMU user mode (linux/mips, big-endian), where the seccomp filter
 cannot be installed; they have not run under their filter on any mips kernel, in a guest or on a device.
@@ -116,11 +116,10 @@ Options:
                test rows below /var/lib/nmbd. Its read-only web page (TCP
                port 8080) is off until a password is set with
                --web-password and [web] enabled = true is in nmb.conf. It
-               refuses to start without its seccomp filter, and this build
-               has no filter for its architecture yet: until it has one,
-               --daemon and the five commands that ask the daemon or set
-               its password print one line on stderr and exit with 1. It
-               takes no other option.
+               refuses to start without its seccomp filter: where the
+               kernel cannot install it, --daemon and the five commands
+               that ask the daemon or set its password print one line on
+               stderr and exit with 1. It takes no other option.
   --status     ask the running daemon for its status record and print it,
                one "key: value" line each (as root or as user nmbd). It
                writes nothing else and takes no other option but --json.
@@ -172,19 +171,19 @@ panic.
 | `-h`, `--help` | prints the usage above | stdout | 0 |
 | `--version` | prints the build information, one `key: value` line each | stdout | 0 |
 | `--daemon` (router build) | runs the router daemon until SIGTERM, SIGINT or SIGQUIT; see below | log lines on stdout | 0 after a clean stop, 1 when it cannot start, 70 after a panic |
-| `--daemon` (full build) | the same daemon body on the places of a PC or Pi; see "The full build" below. Until `internal/sandbox` has a seccomp allow list for the architecture it prints `nmbd: sandbox disabled: seccomp filter not installed; refusing to start` | log lines on stdout; the refusal on stderr | as the router build; 1 for the refusal |
+| `--daemon` (full build) | the same daemon body on the places of a PC or Pi; see "The full build" below. It starts only with its seccomp filter installed; where the kernel cannot install it (no seccomp, QEMU user mode) it prints `nmbd: sandbox unsupported: seccomp filter not installed; refusing to start` | log lines on stdout; the refusal on stderr | as the router build; 1 for the refusal |
 | `--status` (router build) | asks the running daemon for its status record and prints it as `key: value` lines; see below | the answer on stdout, a code on stderr when the daemon could not be asked | 0 for a fresh record in the state `ok`, 1 for every other outcome, 70 after a panic |
 | `--status --json` (router build) | the same answer as one JSON object | stdout, stderr | as `--status` |
-| `--status [--json]` (full build) | the same client, as root or as user `nmbd`; the same refusal line until the filter exists | as the router build | as the router build; 1 for the refusal |
+| `--status [--json]` (full build) | the same client, as root or as user `nmbd`; the same refusal line where the filter cannot be installed | as the router build | as the router build; 1 for the refusal |
 | `--results` (router build) | asks the running daemon for its speed test rows and prints each as one JSON line, oldest first; see below | the rows on stdout, a code on stderr when the daemon could not be asked | 0 when every row was printed (also none), 1 for every other outcome, 70 after a panic |
-| `--results` (full build) | the same client, as root; the same refusal line until the filter exists | as the router build | as the router build; 1 for the refusal |
+| `--results` (full build) | the same client, as root; the same refusal line where the filter cannot be installed | as the router build | as the router build; 1 for the refusal |
 | `--outages` (router build) | asks the running daemon for the outages it recorded and prints each as one JSON line, oldest first, the open one last; see below | the rows on stdout, a code on stderr when the daemon could not be asked | 0 when every row was printed (also none), 1 for every other outcome, 70 after a panic |
-| `--outages` (full build) | the same client, as root; the same refusal line until the filter exists | as the router build | as the router build; 1 for the refusal |
+| `--outages` (full build) | the same client, as root; the same refusal line where the filter cannot be installed | as the router build | as the router build; 1 for the refusal |
 | `--speedtest` (router build) | asks the running daemon for a person's speed test against the iPerf3 servers of `nmb.conf`, waits for its end and prints each of its rows as one JSON line; see below | the rows on stdout, a code on stderr | 0 when every row is `ok`, 1 for every other outcome, 70 after a panic |
 | `--speedtest-cancel` (router build) | asks the running daemon to stop its running and waiting speed tests and prints its answer as one JSON line | stdout, a code on stderr when the daemon could not be asked | 0 when the daemon answered, 1 otherwise, 70 after a panic |
 | `--speedtest` (full build) | runs one speed test in the foreground, without the daemon, with the engines of the full build (LibreSpeed, package M-17) and prints one JSON line per engine | stdout, a code on stderr | 0 when the run ended well, 1 otherwise |
 | `--speedtest-cancel` (full build) | prints "--speedtest-cancel is not available in this build" and the usage | stderr | 2 |
-| `--web-password`, `--web-password-clear` (full build) | the same client as the router build, as root, on `/etc/nmb/web-login` (root, the group of user `nmbd`, 0640); `no_daemon_user` when the state folder `/var/lib/nmbd` does not exist yet; the same refusal line until the filter exists | as the router build | as the router build; 1 for the refusal |
+| `--web-password`, `--web-password-clear` (full build) | the same client as the router build, as root, on `/etc/nmb/web-login` (root, the group of user `nmbd`, 0640); `no_daemon_user` when the state folder `/var/lib/nmbd` does not exist yet; the same refusal line where the filter cannot be installed | as the router build | as the router build; 1 for the refusal |
 | none, an unknown option, an extra argument, `--daemon` with another option, `--status` with another option than `--json`, `--json` without `--status`, `--results`, `--outages`, `--speedtest` or `--speedtest-cancel` with another option | prints the reason and the usage | stderr | 2 |
 
 The standard Go flag syntax applies, so `-help` and `-version` are accepted as well. When `--help` and
@@ -197,19 +196,23 @@ invented: the version is the one Go stamps from the git state of the build.
 
 ## The full build (PC amd64, Raspberry Pi arm64, arm v7; package P-10a)
 
-**State: wired, not startable yet.** The full build has the same daemon body and clients as the router build
-(package `internal/routerd`), with the places and parts of a PC or Pi from `internal/fulld`. The daemon body is
-entered only with the proof that nmbd's own seccomp filter is installed, and `internal/sandbox` has an allow
-list for linux/mips only. Until the lists for amd64, arm64 and arm exist (package P-10a-1, owner question Q1
-of `docs/briefs/P-10a.md`), `nmbd --daemon`, `--status`, `--results`, `--outages`, `--web-password` and
-`--web-password-clear` of the full build print
+**State: startable behind its filter; not installed by anything yet.** The full build has the same daemon
+body and clients as the router build (package `internal/routerd`), with the places and parts of a PC or Pi
+from `internal/fulld`. As its first statement `nmbd` installs its own seccomp filter (package P-10a-1, owner
+decision of 2026-12-02; the lists of linux/amd64, linux/arm64 and linux/arm are in `internal/sandbox`, how
+they were made and every allowed call with its reason in `docs/briefs/P-10a-1-notes.md`). The daemon body is
+entered only with the proof that the filter is installed. Where the kernel cannot install it (a kernel
+without seccomp, another architecture, QEMU user mode), `nmbd --daemon`, `--status`, `--results`,
+`--outages`, `--web-password` and `--web-password-clear` print
 
 ```text
-nmbd: sandbox disabled: seccomp filter not installed; refusing to start
+nmbd: sandbox unsupported: seccomp filter not installed; refusing to start
 ```
 
-on stderr and exit with 1; they open nothing before that. `--speedtest` (LibreSpeed in the foreground) does
-not go through the daemon and works.
+on stderr and exit with 1; they open nothing before that. The filter answers a call outside its list with
+`EPERM` (a call from another architecture ends the process); it cannot fence paths, which the unit's
+`ProtectSystem=strict` and the daemon's own user do. `--speedtest` (LibreSpeed in the foreground) does not
+go through the daemon; it runs behind the same filter.
 
 | What | Where (full build) | Made by |
 | :--- | :--- | :--- |
@@ -234,10 +237,23 @@ The status record and the rows name the state folder with the router's code `usb
 
 The unit is `packaging/systemd/nmbd.service` (`Type=simple`, user `nmbd`, no capability, `ProtectSystem=strict`,
 no `network-online.target`, `Restart=on-failure` after 3 s, at most five starts a minute). It is not installed
-by anything yet and must not be enabled before the filter exists.
+by anything yet.
 
-**Where it ran (2026-12-02, commit 58bf64e):** never as `nmbd --daemon` (it refuses, see above), and never
-under a seccomp filter. The daemon body with these parts ran through the test helper
+**Where it ran under its filter (2026-12-02, package P-10a-1):** the daemon body through
+`tools/general/fullprobe` (its lines say `"sandbox_state":"installed"`), on fresh folders under `/tmp` with
+made-up settings, for more than 10 minutes each: on the real x86-64 laptop (kernel 6.18; 4924 echo requests
+to the four default targets, 4919 answered, 1 lost), on the real Raspberry Pi 4 as arm64 (kernel 7.0; 5044
+sent, 5039 answered, 1 lost) and on the same Pi as a 32-bit arm v7 program (5044 sent, 5035 answered, 6
+lost), each with the web page and a login, the three clients and one iPerf3 test on request (on the Pi over
+the wired LAN: 933 Mbit/s down, 940 up), and with no process ended by the filter. The shipped
+`nmbd --daemon`, started by hand on both machines, installed its filter and then refused its missing run
+folder (`run_dir_refused`), as it must without an install. The foreground LibreSpeed run ran under the
+filter on x86-64 only, against a made-up local server. Not run: the unit under systemd, arm v7 hardware or a
+32-bit ARM kernel, the LibreSpeed run under the filter on arm64 and arm. The table and the full list of what
+never ran: `docs/briefs/P-10a-1-notes.md` section 9.
+
+**Where it ran before the filter existed (2026-12-02, commit 58bf64e):** never as `nmbd --daemon` (it refused
+then), and never under a seccomp filter. The daemon body with these parts ran through the test helper
 `tools/general/fullprobe` (built with the tag `nmbprobe`, never packaged; its lines say
 `"sandbox_state":"unsupported"`), each time on a fresh folder under `/tmp` with made-up settings, for 150 s:
 

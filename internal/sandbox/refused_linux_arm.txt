@@ -1,0 +1,12 @@
+# Calls the general build's programs issue on linux/arm that are answered EPERM or ENOSYS while
+# the filter is on, each reviewed (package P-10a-1). Format: name<TAB>errno<TAB>reason.
+# Checked by general:seccomp-enforce (tools/general/seccomp.sh enforce arm ...), which runs the
+# traced workload on a real kernel with the filter on, under strace: a call refused there that
+# is not listed here fails the step. A line here that a run does not show is no error (the mode
+# host makes no outage and may make no speed test). It is the counterpart of the router's
+# linked_refused_linux_mips.txt, from what the programs do instead of from a scan of their code:
+# a call on a path the workload does not take is not seen (docs/briefs/P-10a-1-notes.md).
+epoll_ctl	EPERM	the kernel's own answer, not the filter's: Go's os package offers every file it opens to the poller, and a regular file cannot be polled; os then reads it with plain blocking calls
+execve	EPERM	the self-check of sandbox.Proof.Check: execve with a null path, issued once at the start of the daemon and of each client to see that the filter refuses it; EPERM is the answer it wants
+rt_sigreturn	EPERM	not a refused call: strace prints the result of the system call a signal interrupted as the result of rt_sigreturn (here an epoll_ctl of the line above)
+socket	EPERM	Go's net package tries an MPTCP socket first for a listener and at its first use (socket(AF_INET, SOCK_STREAM, IPPROTO_MPTCP)); the filter refuses the protocol and net falls back to plain TCP (src/net/mptcpsock_linux.go, listenMPTCP: any error)

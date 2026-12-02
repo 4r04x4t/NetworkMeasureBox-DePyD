@@ -1,5 +1,7 @@
 // Command seccompgen writes and checks nmbd's seccomp allow list for linux/mips (package
-// RT-1043a3-2, brief RT-1043a3 5.3). Standard library only.
+// RT-1043a3-2, brief RT-1043a3 5.3) and, with -arch amd64, arm64 or arm, the lists of the
+// general build (package P-10a-1, brief P-10a B1; gen, check, runtime and justify only: the
+// scan of linked programs reads mips code). Standard library only.
 //
 //	seccompgen gen     -dir internal/sandbox
 //	seccompgen check   -dir internal/sandbox [-trace FILE]...   (router:seccomp-drift)
@@ -51,6 +53,8 @@ func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
 type options struct {
 	dir, src, funcs          string
 	traces, asm, sites, bins multiFlag
+	// t is the architecture of -arch; the zero value is the router's mips.
+	t target
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -65,6 +69,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("seccompgen "+args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var o options
+	arch := fs.String("arch", archMips, "the architecture of the lists: mips, amd64, arm64 or arm")
 	fs.StringVar(&o.dir, "dir", "", "the internal/sandbox folder")
 	fs.StringVar(&o.src, "src", "", "the toolchain's src folder (justify)")
 	fs.Var(&o.traces, "trace", "a qemu-mips-static -strace log (check, justify; repeatable)")
@@ -72,7 +77,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.Var(&o.sites, "sites", "a seccompgen scan listing of a router program (justify: built without inlining; linked; repeatable)")
 	fs.Var(&o.bins, "bin", "a linux/mips program (scan)")
 	fs.StringVar(&o.funcs, "funcs", "", "where scan takes the function list from: pclntab or symtab (default: pclntab if the program has one)")
-	if fs.Parse(args[1:]) != nil || fs.NArg() > 0 || badOptions(args[0], o) {
+	parsed := fs.Parse(args[1:]) == nil
+	t, known := targetOf(*arch)
+	o.t = t
+	if !parsed || !known || fs.NArg() > 0 || badOptions(args[0], o) {
 		fmt.Fprintln(stderr, "seccompgen: bad arguments")
 		return exitUsage
 	}
@@ -87,43 +95,43 @@ func run(args []string, stdout, stderr io.Writer) int {
 func badOptions(cmd string, o options) bool {
 	switch cmd {
 	case "scan":
-		return len(o.bins) != 1 || o.dir != ""
+		return len(o.bins) != 1 || o.dir != "" || !o.t.router()
 	case "runtime":
 		return o.dir == "" || len(o.asm) == 0
 	case "justify":
 		return o.dir == "" || o.src == ""
 	case "linked":
-		return o.dir == "" || len(o.sites) == 0
+		return o.dir == "" || len(o.sites) == 0 || !o.t.router()
 	}
 	return o.dir == ""
 }
 
 func cmdGen(o options, out io.Writer) error {
-	dir := o.dir
-	l, err := readLists(dir)
+	dir, gen := o.dir, o.t.file(genFile)
+	l, err := readListsFor(dir, o.t)
 	if err != nil {
 		return err
 	}
-	if err := writeFile(filepath.Join(dir, genFile), generate(l)); err != nil {
+	if err := writeFile(filepath.Join(dir, gen), generate(l)); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "%s: %d names (%d allow, %d reserve)\n", genFile, len(l.names()), len(l.Allow), len(l.Reserve))
+	fmt.Fprintf(out, "%s: %d names (%d allow, %d reserve)\n", gen, len(l.names()), len(l.Allow), len(l.Reserve))
 	return nil
 }
 
 func cmdCheck(o options, out io.Writer) error {
-	dir, traces := o.dir, o.traces
-	l, err := readLists(dir)
+	dir, traces, gen := o.dir, o.traces, o.t.file(genFile)
+	l, err := readListsFor(dir, o.t)
 	if err != nil {
 		return err
 	}
-	have, err := readFile(filepath.Join(dir, genFile))
+	have, err := readFile(filepath.Join(dir, gen))
 	if err != nil {
 		return err
 	}
 	var problems []string
 	if !bytes.Equal(have, generate(l)) {
-		problems = append(problems, genFile+" is not what seccompgen gen writes (hand edit, or gen not run)")
+		problems = append(problems, gen+" is not what seccompgen gen writes (hand edit, or gen not run)")
 	}
 	if len(traces) > 0 {
 		traced, err := readTraces(traces, l.Sysnum)
@@ -171,12 +179,12 @@ func drift(l lists, traced map[string]bool) []string {
 	var p []string
 	for _, n := range sortedKeys(traced) {
 		if !known[n] {
-			p = append(p, "traced call "+n+" is in neither "+allowFile+" nor "+reserveFile+" (it would be denied)")
+			p = append(p, "traced call "+n+" is in neither "+l.T.file(allowFile)+" nor "+l.T.file(reserveFile)+" (it would be denied)")
 		}
 	}
 	for _, n := range l.Allow {
 		if !traced[n] {
-			p = append(p, "stale "+allowFile+" entry "+n+": not traced (move it to "+reserveFile+" with a reason or delete it)")
+			p = append(p, "stale "+l.T.file(allowFile)+" entry "+n+": not traced (move it to "+l.T.file(reserveFile)+" with a reason or delete it)")
 		}
 	}
 	return p
@@ -184,11 +192,11 @@ func drift(l lists, traced map[string]bool) []string {
 
 func cmdRuntime(o options, out io.Writer) error {
 	asm := o.asm
-	l, err := readLists(o.dir)
+	l, err := readListsFor(o.dir, o.t)
 	if err != nil {
 		return err
 	}
-	sys := map[string]bool{}
+	sys, defined := map[string]bool{}, map[string]bool{}
 	for _, p := range asm {
 		names, err := readAsm(p)
 		if err != nil {
@@ -198,12 +206,16 @@ func cmdRuntime(o options, out io.Writer) error {
 			return fmt.Errorf("%s defines no SYS_ name", p)
 		}
 		for n := range names {
+			defined[n] = true
 			if _, ok := l.Sysnum[n]; !ok {
-				fmt.Fprintf(out, "runtime name %s is not in %s (the image kernel lacks it; the call can only fail): left out\n", n, sysnumFile)
+				fmt.Fprintf(out, "runtime name %s is not in %s (the image kernel lacks it; the call can only fail): left out\n", n, l.T.file(sysnumFile))
 				continue
 			}
 			sys[n] = true
 		}
+	}
+	if p := dropUnused(l, sys, defined); len(p) > 0 {
+		return errors.New(strings.Join(p, "\n"))
 	}
 	if p := runtimeDiff(l, sys); len(p) > 0 {
 		return errors.New(strings.Join(p, "\n"))
@@ -218,7 +230,27 @@ func readAsm(path string) (map[string]bool, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	return asmNames(f)
+	names, err := asmNames(f)
+	if err != nil {
+		return nil, err
+	}
+	respell(names)
+	return names, nil
+}
+
+// dropUnused takes the names of the target's unused file out of sys (P-10a-1: names the
+// toolchain's file defines for another system, such as Android's log socket, or that the
+// runtime issues before main only). A line whose name the toolchain's files do not define is
+// stale and is a problem: it would hide nothing today and a real call tomorrow.
+func dropUnused(l lists, sys, defined map[string]bool) []string {
+	var p []string
+	for _, e := range l.Unused {
+		if !defined[e.Name] {
+			p = append(p, l.T.unusedFile()+" names "+e.Name+", which the toolchain's files do not define: delete the line")
+		}
+		delete(sys, e.Name)
+	}
+	return p
 }
 
 // runtimeDiff compares the runtime group of reserve with the SYS_ names (A3-R42).
@@ -232,7 +264,7 @@ func runtimeDiff(l lists, sys map[string]bool) []string {
 	var p []string
 	for _, n := range sortedKeys(sys) {
 		if !group[n] {
-			p = append(p, "runtime calls "+n+" but the runtime group of "+reserveFile+" lacks it")
+			p = append(p, "runtime calls "+n+" but the runtime group of "+l.T.file(reserveFile)+" lacks it")
 		}
 	}
 	for _, n := range sortedKeys(group) {
