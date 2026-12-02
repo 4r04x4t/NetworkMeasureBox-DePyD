@@ -16,11 +16,13 @@ import (
 
 // fakeActions records what reached the daemon and answers with one fixed answer.
 type fakeActions struct {
-	mu      sync.Mutex
-	calls   []string
-	fields  []Field
-	confirm bool // Save and Reset ask for the password
-	answer  ActionAnswer
+	mu     sync.Mutex
+	calls  []string
+	fields []Field
+	// sessions are the session numbers of the requests, in their order
+	sessions []uint64
+	confirm  bool // Save and Reset ask for the password
+	answer   ActionAnswer
 }
 
 func (f *fakeActions) Fields() []string { return []string{"server", "port", "duration"} }
@@ -38,18 +40,14 @@ func (f *fakeActions) note(name string, confirm Confirm) ActionAnswer {
 	return ans
 }
 
-func (f *fakeActions) Settings() ActionAnswer { return f.note("settings", nil) }
-func (f *fakeActions) Run() ActionAnswer      { return f.note("run", nil) }
-func (f *fakeActions) Stop() ActionAnswer     { return f.note("stop", nil) }
-func (f *fakeActions) Reset(c Confirm) ActionAnswer {
-	return f.note("reset", c)
-}
-
-func (f *fakeActions) Save(fields []Field, c Confirm) ActionAnswer {
+func (f *fakeActions) Do(r ActionRequest) ActionAnswer {
 	f.mu.Lock()
-	f.fields = append([]Field(nil), fields...)
+	f.sessions = append(f.sessions, r.Session)
+	if r.Kind == ActionSave {
+		f.fields = append([]Field(nil), r.Fields...)
+	}
 	f.mu.Unlock()
-	return f.note("save", c)
+	return f.note([]string{"settings", "save", "reset", "run", "stop"}[r.Kind], r.Confirm)
 }
 
 func (f *fakeActions) called() []string {

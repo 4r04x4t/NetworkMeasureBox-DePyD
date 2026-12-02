@@ -768,9 +768,10 @@ start, and one for each later change of the file that has such a word). nmbd can
 can widen it. The file is looked at again at every request of the page, byte for byte: a change of it, also one that
 keeps its size and its time stamp, holds at the next request, with no restart.
 
-Every action of the page, reading the settings too, is one of at most 8 requests in any 10 seconds that get as far
-as the settings file, the stick or the test runner; the others are answered `rate_limited` with the time to wait,
-and only one is in work at a time (`busy`). With the actions closed every action answers `actions_off`, whatever
+Every action of the page, reading the settings too, is one of at most 4 requests of its login session in any 10
+seconds that get as far as the settings file, the stick or the test runner (32 of all sessions together: the login
+keeps 8); the others are answered `rate_limited` with the time to wait, and only one is in work at a time (`busy`).
+One session that asks without end takes nothing from another one's 4. With the actions closed every action answers `actions_off`, whatever
 else would hold it back.
 
 - **Start a test** (`/speed`, the button): one job of the runner, queued and waited for like `--speedtest`, with
@@ -805,8 +806,9 @@ never the server's address), `web_settings_reset`, `web_test_started`, `web_test
 session are in no line and no record.
 
 What a stolen session cookie can do: read the test server's address, start tests within the limits above, stop its
-own tests, and use up the limits (8 requests in 10 s for all of the page's actions, the 6 starts an hour) so that the
-owner's own request is told to wait; wrong passwords sent with it count as failed logins of its address. What a stolen password can do besides: aim the tests at another IP address and port, switch the schedule
+own tests, and use up the 6 starts an hour, so that the owner's own start from the page is told to wait (the
+schedule and `nmbd --speedtest` are not held); it cannot take the owner's own share of requests. Wrong passwords
+sent with it count as failed logins of its address. What a stolen password can do besides: aim the tests at another IP address and port, switch the schedule
 on at 15 minutes or more, lift the daily limit of the tests. Neither can change `[data_cap]`, open the port wider or
 write anything but that one file. The page speaks plain HTTP: every change sends the password over the network once
 more.

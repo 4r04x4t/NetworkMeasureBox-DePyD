@@ -208,3 +208,35 @@ Not done, not verified in round 2: everything of section 7; the Reader on the bo
 overlay, vfat) was not run, its reason for comparing bytes instead of stat is from their documented time stamps;
 the "held for good" figures of brief section 5 are estimates; `TestOutageEndsAtAStallOfTheProbe` (not this
 package's) failed once under the race detector on the laptop.
+
+## 9. Fix round 3 (2026-12-02, same branch)
+
+After the recheck of `b74598c` (all 13 findings of round 1 closed; FAIL on one new major, a data race).
+
+**Run on the PC and the build laptop (amd64, arm64 and arm v7 through binfmt, the race detector) and under QEMU
+user mode (linux/mips softfloat) only. Nothing ran on the router, in a system guest or under the seccomp filter.**
+
+| Finding | Fix | Tests |
+| :--- | :--- | :--- |
+| R2-1 data race | `enter` makes its answer under the lock | routerd `TestVerifyR2EnterAndLeaveAtOnce` under `-race`, 20 times, with the other concurrency tests |
+| R2-2 one cookie holds every place | a share for every session: 4 requests in 10 s each, 32 of all 8 sessions; the server hands the daemon a number for the session with every action (`lite.Actions` is `Fields` and `Do(ActionRequest)` now) | routerd `TestEverySessionHasItsOwnShare`, `TestNewSessionsCannotMintRequests`, `TestOneSessionCannotHoldAnotherOutThroughTheDaemon`, `TestVerifyR2OneCookieDoesNotHoldEveryPlace`, `TestVerifyR2UnauthenticatedRequestsDoNotUseTheLimit`; lite `TestActionCarriesItsSession` |
+| R2-3 size limit of the hash pass | the pass is a function of its own (`scan`); the size is compared too | speedconf `TestScanOfAFilesBytes`, `TestReaderComparesTheSize`, `TestVerifyR2ReaderOnOddFiles` |
+| R2-3 a failed write | test only | routerd `TestWriteThatFailsIsStoreFailed` (a folder that is not empty stands where the file belongs) |
+| R2-3 bad word once per change | test only | routerd `TestBadActionsWordIsNotedOncePerChange` |
+| R2-4 first read after root's edit | the parse's line buffer is the file's longest line the dialect takes, not the file's size | speedconf `TestReaderParseCostsTheLongestLine` (run on mips; brief section 5), routerd `TestVerifyR2ColdAndWarmAllocation` |
+| R2-5 refused requests and the record | a refusal is counted and asks for no record | routerd `TestRefusedRequestsAskForNoRecord`, `TestWebRunRefusals` |
+| R2-5 shared slices | every answer of the Reader has its own slices, map and lost line | speedconf `TestReaderAnswersAreTheCallersOwn`, `TestVerifyR2ReaderAnswersShareNoSlices` |
+
+13 changes of the new code back to the old behaviour were each caught by tests named above (the race is shown by
+the race detector, not by such a change).
+
+The verifier's round 2 test files are copied in (`verify_rtweb2_r2_test.go` in speedconf and routerd,
+`verify_rtweb2_r2race_test.go`). Changed from the verifier's text, each named in the file: the two tests that
+showed findings are checks (`...DoesNotHoldEveryPlace` with two sessions and a run of the owner alone;
+`...AnswersShareNoSlices`); requests that were five or more of one session in one instant come from two
+sessions; the two longest speedconf tests are cut into functions and their two skips are failures (the gate's
+rules for test sources).
+
+Not done, not verified in round 3: everything of sections 7 and 8; the CPU cost of 32 passes over root's file in
+10 s was not measured on the board; lite `TestMemoryOfOpenConnections` on linux/arm (see the report of this
+round).

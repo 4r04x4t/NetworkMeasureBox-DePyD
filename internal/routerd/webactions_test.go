@@ -153,12 +153,19 @@ func (b *actBed) confirm(pw string) lite.Confirm {
 	}
 }
 
-func (b *actBed) save(pw string, pairs ...string) lite.ActionAnswer {
+func (b *actBed) save(pw string, pairs ...string) lite.ActionAnswer { return b.saveAs(0, pw, pairs...) }
+
+// saveAs is a save of the session with that number; resetAs its reset.
+func (b *actBed) saveAs(session uint64, pw string, pairs ...string) lite.ActionAnswer {
 	var fields []lite.Field
 	for i := 0; i+1 < len(pairs); i += 2 {
 		fields = append(fields, lite.Field{Name: pairs[i], Value: pairs[i+1]})
 	}
-	return b.a.Save(fields, b.confirm(pw))
+	return b.a.Do(lite.ActionRequest{Kind: lite.ActionSave, Session: session, Fields: fields, Confirm: b.confirm(pw)})
+}
+
+func (b *actBed) resetAs(session uint64, pw string) lite.ActionAnswer {
+	return b.a.Do(lite.ActionRequest{Kind: lite.ActionReset, Session: session, Confirm: b.confirm(pw)})
 }
 
 // override is the override file's text ("" when there is none).
@@ -397,7 +404,7 @@ func TestActionsOffRefusesEverything(t *testing.T) {
 		writeFile(t, conf, actRootConf+"[web]\nactions = "+word+"\n", 0o644)
 		opens, hashes := b.opens.Load(), b.hashes.Load()
 		for name, ans := range map[string]lite.ActionAnswer{"settings": b.a.Settings(), "save": b.save(actPassword, "duration", "9"),
-			"reset": b.a.Reset(b.confirm(actPassword)), "run": b.a.Run(), "stop": b.a.Stop()} {
+			"reset": b.a.Reset(b.confirm(actPassword)), "run": b.a.Run(), "stop": b.a.as(1, lite.ActionStop)} { // a session has askMost requests
 			if ans.Code != lite.ActActionsOff {
 				t.Errorf("actions = %s, %s: %+v", word, name, ans)
 			}

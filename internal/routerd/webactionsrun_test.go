@@ -75,8 +75,9 @@ func TestWebRunRefusals(t *testing.T) {
 		t.Errorf("no runner and the actions off, run: %+v (root's switch comes first)", ans)
 	}
 	b.rootConf(actRootConf)
-	if lines, _, dirty := none.tick(); len(lines) != 0 || !dirty {
-		t.Errorf("tick without a runner: %d lines, dirty %v", len(lines), dirty)
+	// refused requests ask for no record (fix round 3): their count is in the next one
+	if lines, _, dirty := none.tick(); len(lines) != 0 || dirty || memberOf(none.members(), "web_action_refused") != int64(3) {
+		t.Errorf("tick without a runner: %d lines, dirty %v, members %+v", len(lines), dirty, none.members())
 	}
 }
 

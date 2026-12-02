@@ -12,6 +12,11 @@ S-01r made read-only: (a) start a test now, (b) change eight speed keys. Nothing
 where the code changed; each such place says "round 2": R6, R9, R17, D1, D3, D4, D8, section 5 (measured, no
 longer an estimate), 6.3, 6.5 and section 8.
 
+**Fix round 3 (2026-12-02, same branch, after the recheck of `b74598c`)**: every session has its own share of
+the requests (D8 point 2, 6.3), the first read after root's edit is bounded by the file's longest line (section
+5), a refused request asks for no status record, a settings read hands out no shared slices. Each place says
+"round 3".
+
 ## 1. Reading table
 
 | Source | Lines | Taken |
@@ -63,7 +68,7 @@ the first line of code.
 | R3 | Progress reaches the page through the existing stream, no timer in the page, no second stream | task (a); 4.4A-4 | D6 | `TestSpeedTopicCarriesTheJob`, `TestWebJobPublishesEveryTick`, `ui.test.mjs` "a started test" |
 | R4 | Every action is a POST with `Origin` == `http://` + `Host`; a missing Origin is refused (Python accepts it) | task; QB 7; KF-0077 | existing `originOK`, the route table | `TestEveryPostNeedsOwnOrigin` (walks the table), `TestActionRoutesNeedSession` |
 | R5 | Body limits per route; a body on a route that takes none is refused | task | D7 | `TestBodyLimitPerRoute`, `FuzzReadRequest` (extended), `FuzzParseForm` |
-| R6 | Rate limits on every action, the read of the settings too, on the daemon's clock; a refused request costs no hash and no write, and at most 8 requests in 10 s reach a file or the runner (round 2: root's switch is checked before an action's own limit, D8, so the bound on file reads is a limit of all requests in front of it) | task; RTWEB-R15 | D8 | `TestActionRateLimits`, `TestRefusedActionDoesNotHashOrWrite`, `TestRequestsThatReachTheFilesAreBounded`, `TestRefusedStartsCountInTheLimit`, `TestGapCountsFromTheEndOfATest`, `TestActionsOffComesBeforeEveryLimit` |
+| R6 | Rate limits on every action, the read of the settings too, on the daemon's clock; a refused request costs no hash and no write, and at most 4 requests in 10 s of one session, 32 of all sessions, reach a file or the runner (round 2: root's switch is checked before an action's own limit, D8, so the bound on file reads is a limit of the requests in front of it; round 3: a share for every session) | task; RTWEB-R15 | D8 | `TestActionRateLimits`, `TestRefusedActionDoesNotHashOrWrite`, `TestRequestsThatReachTheFilesAreBounded`, `TestEverySessionHasItsOwnShare`, `TestNewSessionsCannotMintRequests`, `TestOneSessionCannotHoldAnotherOutThroughTheDaemon`, `TestVerifyR2OneCookieDoesNotHoldEveryPlace`, `TestActionCarriesItsSession` (round 3), `TestRefusedStartsCountInTheLimit`, `TestGapCountsFromTheEndOfATest`, `TestActionsOffComesBeforeEveryLimit` |
 | R7 | A settings change is validated by the schema rows of speedconf, by the engine's limits and by the web's own narrower ranges; nothing is clamped; the first bad field refuses the whole change | task (b); KF-0242 | D3 | `TestWebKeysAreSchemaRows`, `TestSaveRefusesEachBadValue` (table), `TestSaveIsAllOrNothing`, `FuzzCheckWebValue` |
 | R8 | Validate first, then write, then every reader sees it: the schedule and the next job use the new values without a restart | task (b); KF-0242 | D4 | `TestSavedSettingsReachTheSchedule`, `TestSettleCoversTheOverride` |
 | R9 | The password again for every settings change, a reset too, through the login's limiter; never for reading | task | D9 | `TestSaveNeedsPassword`, `TestResetNeedsPassword`, `TestResetWithWrongPasswordThroughTheDaemon` (round 2), `TestConfirmCountsInTheLimiter`, `TestConfirmMakesNoSession`, `TestSettingsFormClearsBodyAndForm` |
@@ -186,9 +191,13 @@ twice is refused, values percent-decoded, no control character) and the login ke
 **D8. Rate limits** (monotonic clock; state in routerd, under 1 KB), in the order they are checked (round 2):
 1. one action at a time (a second one while the first is in work: `429 busy`); this also bounds what a hung
    stick can hold to one connection;
-2. all five routes together, `GET /api/settings` too: at most 8 requests in any 10 s get further
-   (`429 rate_limited` with the wait). Only those read root's file, open the stick or reach the runner; a
-   request refused here or as busy costs no file access;
+2. all five routes together, `GET /api/settings` too (round 3): of one session at most **4 requests in any
+   10 s** get further, and of all sessions together at most **32** (`429 rate_limited` with the wait). Only those
+   read root's file, open the stick or reach the runner; a request refused here or as busy costs no file access.
+   A session is told apart by a number the server makes from its cookie (a hash, never the token; in no log line
+   and no record). The daemon keeps 8 shares, as many as the login keeps sessions (S-01r `MaxSessions`; a test
+   holds the two together), so 32 is every session's whole share and holds no live session back; a session
+   that is not known takes a share never used, or the one that asked longest ago;
 3. root's switch, read fresh: `403 actions_off` comes before every limit below (a session learns nothing about
    the page's test or the last change while the actions are closed);
 4. the action's own limit:
@@ -230,6 +239,11 @@ measuring goes on.
 | text segment | 3,038,464 B | 3,098,652 B | 3,076,080 B | ends 4,112 B before its 64 KiB step |
 | read-only segment | 2,379,092 B | 2,442,016 B | 2,415,020 B | ends 9,812 B before its 64 KiB step |
 
+Round 3 (2026-12-02, the same build): stripped **5,636,287 B**, xz **1,447,828 B** (59,500 B left), writable
+segment 221,928 B, text 3,077,244 B (2,948 B before its step), read-only 2,416,104 B (8,728 B before its step).
+The shares of the sessions, the answers' own slices and the pass over root's file added 1,164 B of text; the
+five action methods became one.
+
 - **Why the stripped size moves in steps.** The file is three segments, each laid out on a 64 KiB boundary: its
   size is 64 KiB times (text steps + read-only steps + 2) plus 191 B. One step more is 5,701,823 B: 191 B over the
   budget. So the budget holds only while neither the text nor the read-only segment needs one step more than
@@ -254,40 +268,63 @@ measuring goes on.
   - no generated comparison code for `lite.ActionAnswer`, `lite.speedView`, `speedconf.Override`, the table's
     row and the daemon's `webSeen` (a zero-size field makes them not comparable); `FormatFloat` is no longer
     linked (`AppendFloat` was there already); the `Names` switch of the limits is gone (D3).
-- **Room left** is small and is the next package's to watch: 4,112 B of text and 9,812 B of read-only data before
-  the next 64 KiB step, either of which puts the file 191 B over `BUDGET_STRIPPED` (section 9, item 1). The xz
+- **Room left** is small and is the next package's to watch: 2,948 B of text and 8,728 B of read-only data (round
+  3) before the next 64 KiB step, either of which puts the file 191 B over `BUDGET_STRIPPED` (section 9, item 1). The xz
   figure, the one the flash depends on, has 59,824 B left.
 
-RAM (round 2, measured on linux/mips under `qemu-mips-static`, `TestSaveHeapBound` and
-`TestReaderParsesOnlyWhatChanged`, with the daemon's real settings read on real files):
+RAM (measured on linux/mips under `qemu-mips-static`, with the daemon's real settings read on real files:
+`TestSaveHeapBound`, `TestReaderParsesOnlyWhatChanged`, `TestReaderParseCostsTheLongestLine`,
+`TestVerifyR2ColdAndWarmAllocation`; round 3 figures, after every answer of the Reader got its own slices):
 
-| What | Allocated, before round 2 | Allocated, round 2 |
-| :--- | :--- | :--- |
-| `GET /api/settings` | 122,624 B | 1,141 B |
-| a save that writes | 234,928 B | 10,698 B |
-| a save of the effective values (nothing written) | not measured | 6,282 B |
-| a reset | not measured | 2,630 B |
-| a start, with the runner's own settings read | not measured (two settings reads) | 1,440 B |
-| a stop | not measured | 810 B |
-| a settings read that finds both files unchanged (the runner's at every evaluation, too) | about 122 KB (the verifier's GET is one such read) | 168 B |
-| a settings read after root's file changed (one parse) | about 122 KB | 7,382 B |
+| What | Allocated before round 2 | Round 2 | Round 3 |
+| :--- | :--- | :--- | :--- |
+| `GET /api/settings` | 122,624 B | 1,141 B | 1,240 B |
+| a save that writes | 234,928 B | 10,698 B | 10,950 B |
+| a save of the effective values (nothing written) | not measured | 6,282 B | 6,498 B |
+| a reset | not measured | 2,630 B | 2,839 B |
+| a start, with the runner's own settings read | not measured | 1,440 B | 1,620 B |
+| a stop | not measured | 810 B | 900 B |
+| a settings read that finds both files unchanged (the runner's at every evaluation, too) | about 122 KB | 168 B | 256 B |
+| the settings read after root changed its file (one parse), lines of ordinary length, whatever the file's size (measured up to 600 KB) | about 122 KB | 7,382 B for a small file, up to 64 KiB more for a large one | 5,432 to 5,730 B |
+| the same with one line of 4,300 B (no valid value of this reader is longer) | | | 10,216 B |
+| the same with one line of the dialect's limit, 64 KiB: **the worst case** | | | 79,080 B |
+| `GET /api/settings` as the first request after root's change (9.8 KB file) | | | 6,760 B |
 
-- **Bound: 16 KiB allocated per action on the board** (the first brief's figure; it holds now on the real path, the
-  largest action being 10,698 B). `TestSaveHeapBound` measures every action against it with nothing replaced; on a
+- **Bound: 16 KiB allocated per action on the board** (the first brief's figure; it holds on the real path, the
+  largest action being 10,950 B). `TestSaveHeapBound` measures every action against it with nothing replaced; on a
   64-bit machine, where the gate runs the test too, the bound is twice that.
+- **The first read after root edits its file (round 3).** Whoever reads first pays the one parse, a web request
+  too. Its line buffer is the longest line of the file that the dialect takes, found by the pass that hashes the
+  file; it is not the file's size and not the dialect's 64 KiB. So the parse costs 5.4 to 5.7 KB whatever the
+  file's size, and a request that pays it stays under the 16 KiB bound for every file whose longest line is at
+  most about 4,300 B (longer than any valid value of this reader). Proven worst case: root's file has a line of
+  the dialect's limit (64 KiB; a longer one is dropped by the dialect and needs no room): 79,080 B once, at the
+  first read after that edit. No request can cause it: only root's edit of root's file does, once per edit, and
+  a session cannot change that file. The dialect's limit itself (F-04a 3.1) is not this package's to lower.
 - How: one `speedconf.Reader` for the daemon (D4). At every read it opens root's file with all the checks of a
-  read, hashes its bytes through a 512 B buffer and parses again only when state, reason or sum differ from the
-  kept parse; the override (at most 1,024 B) is read whole and compared byte by byte. Not by the file's stat: the
-  flash file system stamps whole seconds and the board has no battery clock, so an edit in place that keeps the
-  size within one second would look unchanged (`TestReaderSeesAnEditThatStatCannot` makes exactly that edit).
-  Root's switch therefore holds at the very next request. A parse uses a line buffer of the file's size instead
-  of the dialect's 64 KiB, and no index maps of the key table.
+  read, passes over its bytes once through a 512 B buffer (sum, size, longest line) and parses again only when
+  state, reason, sum or size differ from the kept parse; the override (at most 1,024 B) is read whole and
+  compared byte by byte. Not by the file's stat: the flash file system stamps whole seconds and the board has no
+  battery clock, so an edit in place that keeps the size within one second would look unchanged
+  (`TestReaderSeesAnEditThatStatCannot` makes exactly that edit). Root's switch therefore holds at the very next
+  request. No index maps of the key table are built. Every answer has its own slices, map and lost line (round
+  3: `TestReaderAnswersAreTheCallersOwn`).
+- **The limits and the memory (round 3).** 8 sessions (the login keeps no more) with 4 requests in 10 s each are
+  32 requests in 10 s at the very most that get past the limit. Only one action is in work at a time, so what is
+  held at once is one action's allocation, at most 10,950 B (plus 79,080 B once after an edit by root as above),
+  never the product; the product is what the collector has to take away: at most 32 x 10,950 B = 350 KB of
+  garbage in 10 s, 35 KB a second, under the 5 MiB limit of the Go heap (`GOMEMLIMIT`). The shares themselves
+  are 8 fixed places of about 80 B (estimated from the types). A login makes a new session and so a new share:
+  it needs the password, the login's limiter lets at most one password check a second through, and the ceiling
+  of 32 holds whatever number of sessions asks (`TestNewSessionsCannotMintRequests`: 300 new sessions in one
+  window, 32 requests served); a cookie alone cannot make a session.
 - Held for good (estimated from the types, not measured): the Reader's two parsed settings, the override's
   bytes and its buffer, about 4 KB; two tables of the eight keys (the Reader's and the actions'), about 5 KB;
-  the actions' state under 1 KB. Measured: 14,968 B more in the data segment for the static key table (above). The 5 MiB limit of the Go heap (`GOMEMLIMIT`) is not touched.
-- One action at a time (D8), so the figures above are the peak of the web's share.
-- CPU: a save costs one hash (0.6 s, spaced by the login's limiter); at most 12 an hour. A request that gets to
-  the files hashes root's file: at most 8 in 10 s.
+  the actions' state under 2 KB. Measured: 14,968 B more in the data segment for the static key table (above).
+- CPU: a save costs one hash (0.6 s, spaced by the login's limiter); at most 12 an hour. A request that gets
+  past the limit passes over root's file once: at most 32 in 10 s. Not measured on the board; with a file of a
+  few KB it is nothing, and only a root file near the 1 MiB limit with all eight sessions asking without end
+  would make it a load (root's file, root's remedy).
 
 ## 6. Security
 
@@ -312,14 +349,25 @@ the page started. It cannot change a setting (no password), cannot cancel schedu
 Worst case in data: 6 tests an hour of at most 15 s per direction, stopped by `daily_data_limit_mb` and
 `[data_cap]` when set, and refused on a metered link without a decision.
 
-Round 2, the limits a cookie is held to, and what it can use up (all on the daemon's clock, D8):
-- at most 8 requests in any 10 s, of all five routes together, reach root's file, the stick or the runner
-  (2,880 an hour; each is one hash of root's file and one read of at most 1 KiB from the stick); every other
-  request is answered `429` before any file is looked at, and only one is in work at a time;
-- at most 6 starts an hour and one in 60 s reach the runner, taken or refused by it; a stop once in 5 s;
-- the limits are the page's, not a session's: whoever holds a cookie can use them up, and the owner's own
-  request is then told to wait (at most 10 s for the limit of all requests, at most an hour for a start).
-  Measuring, the schedule and `nmbd --speedtest` over ssh are not held by any of them;
+The limits a cookie is held to, and what it can use up (all on the daemon's clock, D8; round 3):
+- of its session at most 4 requests in any 10 s, of all five routes together, reach root's file, the stick or
+  the runner (1,440 an hour; each is one pass over root's file and one read of at most 1 KiB from the stick);
+  every other request of it is answered `429` before any file is looked at;
+- **a session's share is its own.** The recheck of round 2 showed that one cookie asking fast enough took
+  every place of a limit shared by the page and kept the owner out of all five routes for as long as it went
+  on. Now the owner's session is served exactly as when it is alone, whatever another session sends
+  (`TestVerifyR2OneCookieDoesNotHoldEveryPlace`, `TestOneSessionCannotHoldAnotherOutThroughTheDaemon`). All
+  sessions together are held to 32 in 10 s, which is the whole share of the 8 sessions the login keeps;
+- what a cookie can still hold up, shortly: one action is in work at a time, so a request beside another one
+  is answered `429 busy` and asked again a second later; and the limits that bound the data and the stick are
+  the page's, not a session's: 6 starts an hour and one in 60 s (taken or refused by the runner), one stop in
+  5 s. A cookie can use up the starts, and the owner's start from the page is then told to wait, at most an
+  hour. It cannot use up the settings' limit (a change needs the password). Measuring, the schedule and
+  `nmbd --speedtest` over ssh are held by none of them;
+- new sessions: only a login makes one, with the password, at most one a second (the login's limiter). Whoever
+  has the password can fill the ceiling of 32 with sessions of its own and so make others wait, and can end
+  the owner's session by logging in 8 times (S-01r keeps 8 and ends the oldest): that is what the password
+  already gives (6.4), and root's remedy is a new `--web-password`;
 - the effect of S-01r's limiter (verifier's finding 12, not changed here): a wrong password sent with a save or
   a reset counts as a failed login of the sender's address. After 3 failures that address waits 2 s, doubled
   at each further one up to 15 minutes, for a login as for a change. 20 failures of all addresses within 10
@@ -342,7 +390,9 @@ touched by at most one action at a time; a stick that hangs holds one of 8 conne
 every other action is `429`. The schedule's own settings read gains one small file read per evaluation, on the
 runner's goroutine as today. Round 2: the readers share one `speedconf.Reader`, which holds its lock while it
 reads; a stick that hangs under a web action's read holds the runner's next settings read too, as the stick
-would hold that read itself. The loop reads the settings at the start only.
+would hold that read itself. The loop reads the settings at the start only. Round 3: a refused request
+(a limit, root's switch, busy, a bad value) is counted and asks for no status record, so a flood of them cannot
+have a record published at every tick; the count is in the next record that is published anyway.
 
 **6.6 Attack tests required** (each must be seen to fail with its check removed):
 1. POST to each of the five routes without Origin, with `null`, with another host, with `https://`: 403.
@@ -398,7 +448,7 @@ would hold that read itself. The loop reads the settings at the start only.
 
 1. `tools/router/build.sh` `BUDGET_STRIPPED`: the orchestrator set it to 5,701,632 B. Round 2 did not change
    it and is under it (5,636,287 B, int/2's own figure). It sits 191 B below the file's next 64 KiB step, and
-   the text segment has 4,112 B left before that step (section 5): the next package that adds code to the router
+   the text segment has 2,948 B left before that step (section 5): the next package that adds code to the router
    build needs either a cut like round 2's or the orchestrator's decision on the constant.
 2. `CHANGELOG.md`, `WORK_STATUS.md`, `go.mod` (no new module is needed).
 3. `spec/config/keys.json` and the generated schema: a row `web.actions` (enum off, test, all). Until it exists

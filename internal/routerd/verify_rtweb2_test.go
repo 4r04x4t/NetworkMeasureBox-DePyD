@@ -121,7 +121,7 @@ func TestVerifyRootClosesActionsWithoutRestart(t *testing.T) {
 		writeFile(t, conf, "[web]\nenabled = true\nactions = "+word+"\n[iperf]\ntarget_host = 192.0.2.10\nduration = 5\n", 0o644)
 		b.clk.Advance(time.Hour)
 		for name, ans := range map[string]lite.ActionAnswer{"settings": b.a.Settings(), "save": b.save(actPassword, "port", "5202"),
-			"reset": b.a.Reset(b.confirm(actPassword)), "run": b.a.Run(), "stop": b.a.Stop()} {
+			"reset": b.a.Reset(b.confirm(actPassword)), "run": b.a.Run(), "stop": b.a.as(1, lite.ActionStop)} { // round 3: of another session, a session's share is 4
 			if ans.Code != lite.ActActionsOff {
 				t.Errorf("actions = %q, %s: %+v", word, name, ans)
 			}

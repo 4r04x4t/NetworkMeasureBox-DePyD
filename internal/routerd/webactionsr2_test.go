@@ -207,14 +207,14 @@ func TestActionsOffComesBeforeEveryLimit(t *testing.T) {
 	// now a start would be "already asked" and a change "rate limited" (TestActionRateLimits)
 	hashes := b.hashes.Load()
 	b.rootConf(actRootConf + "[web]\nactions = off\n")
-	for name, ans := range map[string]lite.ActionAnswer{"run": b.a.Run(), "stop": b.a.Stop(), "save": b.save(actPassword, "duration", "9"),
-		"reset": b.a.Reset(b.confirm(actPassword))} {
+	for name, ans := range map[string]lite.ActionAnswer{"run": b.a.Run(), "stop": b.a.Stop(), "save": b.saveAs(1, actPassword, "duration", "9"),
+		"reset": b.resetAs(1, actPassword)} {
 		if ans.Code != lite.ActActionsOff || ans.Retry != 0 {
 			t.Errorf("actions = off, %s inside its own limit: %+v", name, ans)
 		}
 	}
 	b.rootConf(actRootConf + "[web]\nactions = test\n")
-	for name, ans := range map[string]lite.ActionAnswer{"save": b.save(actPassword, "duration", "9"), "reset": b.a.Reset(b.confirm(actPassword))} {
+	for name, ans := range map[string]lite.ActionAnswer{"save": b.saveAs(1, actPassword, "duration", "9"), "reset": b.resetAs(1, actPassword)} {
 		if ans.Code != lite.ActActionsOff {
 			t.Errorf("actions = test, %s inside the settings' limit: %+v", name, ans)
 		}

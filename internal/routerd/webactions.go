@@ -22,8 +22,10 @@ import (
 // What bounds them (brief D8), all on the monotonic clock, in the order they are checked:
 //   - one action at a time: a second one while the first is in work is refused (busy). So at most
 //     one web goroutine can wait on the data stick, however many clients ask.
-//   - every action, the read of the settings too: at most askMost in askWindow get any further.
-//     Only those reach root's file, the stick or the runner; the others cost no file access.
+//   - every action, the read of the settings too: of each session at most askMost in askWindow
+//     get any further, and of all sessions together at most askAll (fix round 3: a session has
+//     its own share, so one that asks without end cannot take the others' places). Only those
+//     reach root's file, the stick or the runner; the others cost no file access.
 //   - root's switch ([web] actions), read fresh: actions_off comes before every limit below.
 //   - settings: at least settingsGap between accepted changes, at most settingsPerHour in an hour
 //     (a save that changes nothing counts: its password was checked).
@@ -42,8 +44,15 @@ const (
 	testsPerHour    = 6
 	stopGap         = 5 * time.Second
 	actionWindow    = time.Hour
-	askMost         = 8
+	askMost         = 4
 	askWindow       = 10 * time.Second
+	// askSessions is how many sessions have a share at a time: the login keeps no more sessions
+	// (internal/web/login MaxSessions; a test holds the two together). askAll is the ceiling of
+	// all sessions together: every session's whole share, so it holds no live session back, and
+	// it bounds what sessions made anew in the window (a login each, with the password, at most
+	// one a second) can add.
+	askSessions = 8
+	askAll      = askMost * askSessions
 	// webJobsKept: the stop cancels the last tests the page started, never another one.
 	webJobsKept = 4
 	// auditQueue bounds the audit lines that wait for the loop; a line over it is counted.
@@ -55,15 +64,6 @@ const (
 	jobStateQueued  = "queued"
 	jobStateRunning = "running"
 	jobStateDone    = "done"
-)
-
-// The actions.
-const (
-	actGet = iota
-	actSave
-	actReset
-	actRun // this one and the next need [web] actions = test only
-	actStop
 )
 
 // actAnswer is one action's outcome inside this file.
@@ -80,7 +80,8 @@ type webActions struct {
 
 	mu       sync.Mutex // guards the fields below; never held during a read, a write or a hash
 	busy     bool
-	asks     rate
+	asks     rate               // all sessions together
+	shares   [askSessions]share // each session's own
 	changes  rate
 	tests    rate
 	stops    rate
@@ -98,7 +99,7 @@ type webActions struct {
 
 func newWebActions(clk clock.Clock, conf func() speedconf.Settings, file WebSettings, run jobRunner) *webActions {
 	return &webActions{clk: clk, from: clk.Mono(), conf: conf, file: file, table: speedconf.NewWebTable(file.Limits), run: run,
-		asks:    rate{window: askWindow, most: askMost},
+		asks:    rate{window: askWindow, most: askAll},
 		changes: rate{gap: settingsGap, window: actionWindow, most: settingsPerHour},
 		tests:   rate{gap: testGap, window: actionWindow, most: testsPerHour},
 		stops:   rate{gap: stopGap, window: stopGap, most: 1}}
@@ -121,70 +122,91 @@ func (a *webActions) unlock() { a.mu.Unlock() }
 // Fields are the settings form's field names (lite.Actions).
 func (a *webActions) Fields() []string { return a.table.Fields() }
 
-// Settings is GET /api/settings (lite.Actions).
-func (a *webActions) Settings() lite.ActionAnswer { return a.act(actGet, nil, nil) }
-
-// Save changes settings (lite.Actions); the fields' values become their canonical texts.
-func (a *webActions) Save(fields []lite.Field, confirm lite.Confirm) lite.ActionAnswer {
-	return a.act(actSave, fields, confirm)
-}
-
-// Reset removes every setting made from the page (lite.Actions).
-func (a *webActions) Reset(confirm lite.Confirm) lite.ActionAnswer {
-	return a.act(actReset, nil, confirm)
-}
-
-// Run starts a speed test (lite.Actions). The runner takes the measurement lock or a queue place
-// before this returns (KF-0387), and the page's own limit holds while this action has the one
-// place in work: two requests in the same instant give one job.
-func (a *webActions) Run() lite.ActionAnswer { return a.act(actRun, nil, nil) }
-
-// Stop cancels the tests the page started that are not done (lite.Actions); never another job:
-// a session cannot cancel a scheduled test or one started over ssh.
-func (a *webActions) Stop() lite.ActionAnswer { return a.act(actStop, nil, nil) }
-
-// act runs one action: the place of the one action in work and the limit of all requests (which
-// need no file), then the settings read fresh and root's switch, then the action with its own
-// limit. Run and Stop need [web] actions = test, the others all.
-func (a *webActions) act(kind int, fields []lite.Field, confirm lite.Confirm) (ans actAnswer) {
-	entered := a.enter(&ans)
+// Do runs one action of a session (lite.Actions): the place of the one action in work and the
+// limits of the requests (which need no file), then the settings read fresh and root's switch,
+// then the action with its own limit. A start and a stop need [web] actions = test, the others
+// all. A change makes the fields' values their canonical texts.
+//
+// A start: the runner takes the measurement lock or a queue place before this returns (KF-0387),
+// and the page's own limit holds while this action has the one place in work: two requests in
+// the same instant give one job. A stop cancels the tests the page started that are not done,
+// never another job: a session cannot cancel a scheduled test or one started over ssh.
+func (a *webActions) Do(r lite.ActionRequest) (ans lite.ActionAnswer) {
+	entered := a.enter(&ans, r.Session)
 	defer a.leave(&ans, entered)
 	if !entered {
 		return ans
 	}
 	conf := a.conf()
 	switch got := conf.Web.Actions; {
-	case got != speedconf.ActionsAll && (got != speedconf.ActionsTest || kind < actRun):
+	case got != speedconf.ActionsAll && (got != speedconf.ActionsTest || r.Kind < lite.ActionRun):
 		ans.Code = lite.ActActionsOff
-	case kind == actGet:
+	case r.Kind == lite.ActionSettings:
 		a.body(&ans, &conf)
-	case a.run == nil && kind >= actRun:
+	case a.run == nil && r.Kind >= lite.ActionRun:
 		ans.Code = lite.ActUnavailable
-	case kind == actRun:
+	case r.Kind == lite.ActionRun:
 		a.start(&ans)
-	case kind == actStop:
+	case r.Kind == lite.ActionStop:
 		a.stop(&ans)
 	default:
-		a.change(&ans, &conf, kind == actReset, fields, confirm)
+		a.change(&ans, &conf, r.Kind == lite.ActionReset, r.Fields, r.Confirm)
 	}
 	return ans
 }
 
-// enter takes the one place of an action in work and counts the request against the limit of
-// all requests; false: refused, and ans says how. A refusal here costs no file access.
-func (a *webActions) enter(ans *actAnswer) bool {
+// share is one session's share of the requests: the session's number (lite.ActionRequest), when
+// it last asked, and its limit.
+type share struct {
+	session uint64
+	used    time.Duration
+	asks    rate
+}
+
+// shareOf is the share of a session; mu is held. A session without one takes a place never used
+// (they are the last ones: a place is never given back), or the place of the session that asked
+// longest ago. There are as many places as the login keeps sessions, so a live session loses
+// its place only when more sessions were made after it than the login keeps; it then starts a
+// new share, and askAll bounds what that adds.
+func (a *webActions) shareOf(session uint64, now time.Duration) *share {
+	at := &a.shares[0]
+	for i := range a.shares {
+		s := &a.shares[i]
+		if s.asks.window == 0 {
+			at = s
+			break
+		}
+		if s.session == session {
+			s.used = now
+			return s
+		}
+		if s.used < at.used {
+			at = s
+		}
+	}
+	*at = share{session: session, used: now, asks: rate{window: askWindow, most: askMost}}
+	return at
+}
+
+// enter takes the one place of an action in work and counts the request in its session's share
+// and in the limit of all sessions; false: refused, and ans says how. A refusal here costs no
+// file access. The answer is made under the lock (fix round 3: it was read after it).
+func (a *webActions) enter(ans *actAnswer, session uint64) (entered bool) {
 	now := a.lock()
 	if a.busy {
 		ans.Code, ans.Retry = lite.ActBusy, time.Second
-	} else if !limited(ans, a.asks.take(now)) {
-		a.busy = true
+	} else if s := a.shareOf(session, now); !limited(ans, max(s.asks.wait(now), a.asks.wait(now))) {
+		s.asks.add(now)
+		a.asks.add(now)
+		a.busy, entered = true, true
 	}
 	a.unlock()
-	return a.busy && ans.Code == ""
+	return entered
 }
 
 // leave frees the place of the action in work (a refused request never had it) and counts a
-// refusal.
+// refusal. A refusal does not ask for a record: the count is in the next one that is published
+// anyway (fix round 3: refused requests could have a record published at every tick).
 func (a *webActions) leave(ans *actAnswer, entered bool) {
 	a.lock()
 	if entered {
@@ -192,7 +214,6 @@ func (a *webActions) leave(ans *actAnswer, entered bool) {
 	}
 	if ans.Code != "" || ans.Login != nil {
 		a.nRefused++
-		a.publish = true
 	}
 	a.unlock()
 }

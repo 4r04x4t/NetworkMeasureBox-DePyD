@@ -29,15 +29,40 @@ type Confirm func() LoginAnswer
 type Actions interface {
 	// Fields are the names of the settings form's fields (the password's is not one of them).
 	Fields() []string
-	// Settings is the answer of GET /api/settings.
-	Settings() ActionAnswer
-	// Save changes the given settings (it may make the fields' values their canonical texts);
-	// Reset removes every setting made from the page.
-	Save(fields []Field, confirm Confirm) ActionAnswer
-	Reset(confirm Confirm) ActionAnswer
-	// Run starts a speed test; Stop cancels the tests the page started.
-	Run() ActionAnswer
-	Stop() ActionAnswer
+	// Do does one action of a session.
+	Do(r ActionRequest) ActionAnswer
+}
+
+// The actions: the answer of GET /api/settings; a change of the given settings (the daemon may
+// make the fields' values their canonical texts) and the removal of every setting made from
+// the page, both with the password check; the start of a speed test and the stop of the tests
+// the page started.
+const (
+	ActionSettings = iota
+	ActionSave
+	ActionReset
+	ActionRun
+	ActionStop
+)
+
+// ActionRequest is one action as the daemon gets it. Session is a number that stands for the
+// request's session (fix round 3: the daemon gives every session its own share of the requests
+// it serves); it is a hash of the session's token, never the token, and it is in no log line
+// and no record. Fields and Confirm go with ActionSave, Confirm with ActionReset.
+type ActionRequest struct {
+	Kind    int
+	Session uint64
+	Fields  []Field
+	Confirm Confirm
+}
+
+// sessionKey is the number of a session for ActionRequest (FNV-1a, 64 bit, of the token).
+func sessionKey(token string) uint64 {
+	h := uint64(14695981039346656037)
+	for i := range len(token) {
+		h = (h ^ uint64(token[i])) * 1099511628211
+	}
+	return h
 }
 
 // ActionAnswer is the outcome of one action: accepted (Code "") with a JSON body, or refused
@@ -186,30 +211,13 @@ func (s *Server) actions(x *exchange) Actions {
 	return s.cfg.Actions
 }
 
-// The actions without a body.
-const (
-	actSettings = iota
-	actRun
-	actStop
-)
-
 // plainAction serves one of the actions that take no body.
 func plainAction(which int) func(s *Server, x exchange) bool {
 	return func(s *Server, x exchange) bool {
-		a := s.actions(&x)
-		if a == nil {
-			return false
+		if a := s.actions(&x); a != nil {
+			ans := a.Do(ActionRequest{Kind: which, Session: sessionKey(x.req.token)})
+			writeAction(x.w, &x.req, &ans)
 		}
-		var ans ActionAnswer
-		switch which {
-		case actRun:
-			ans = a.Run()
-		case actStop:
-			ans = a.Stop()
-		default:
-			ans = a.Settings()
-		}
-		writeAction(x.w, &x.req, &ans)
 		return false
 	}
 }
@@ -245,13 +253,12 @@ func (s *Server) settingsForm(x exchange, save bool) bool {
 		refuse(x.w, &x.req, &errBadReq, false, 0)
 		return false
 	}
-	confirm := func() LoginAnswer { return s.cfg.Auth.Confirm(peer.Addr(), x.req.token, pw) }
-	var ans ActionAnswer
+	r := ActionRequest{Kind: ActionReset, Session: sessionKey(x.req.token), Fields: fields}
 	if save {
-		ans = a.Save(fields, confirm)
-	} else {
-		ans = a.Reset(confirm)
+		r.Kind = ActionSave
 	}
+	r.Confirm = func() LoginAnswer { return s.cfg.Auth.Confirm(peer.Addr(), x.req.token, pw) }
+	ans := a.Do(r)
 	writeAction(x.w, &x.req, &ans)
 	return false
 }
