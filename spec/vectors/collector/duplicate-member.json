@@ -1,0 +1,567 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "collector",
+  "desc": "T-COL-07: a member name twice in one object, at every level, refuses the whole body.",
+  "format": 1,
+  "op": "ingest_decode",
+  "vectors": [
+    {
+      "desc": "box_uid twice in the body, both valid",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-body-box-uid",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "share_diagnostics twice: a later false could hide an earlier true",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-body-flag",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"share_diagnostics\": true, \"share_diagnostics\": false}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "box_name twice in the body",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-body-known",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"a\", \"box_name\": \"b\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "speedtests twice in the body",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-body-list",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [], \"speedtests\": []}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "an unknown member twice in the body",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-body-unknown",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"x\": 1, \"x\": 2}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "value twice in a correction",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-correction",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"id\": 1, \"field\": \"error\", \"value\": null, \"value\": \"x\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "field twice in a correction",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-correction-field",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"corrections\": [{\"id\": 1, \"field\": \"error\", \"field\": \"down_bps\", \"value\": null}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "markdown twice in diagnostics",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-diagnostics",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"diagnostics\": {\"ts\": 1, \"markdown\": \"a\", \"markdown\": \"b\"}}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the first refusal in byte order is the answer: the duplicate stands before the broken end",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-duplicate-before-syntax-error",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"x\": 1, \"x\": 2, ",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the empty name twice",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-empty-name",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"\": 1, \"\": 2}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "names are compared after decoding: id and \\u0069d are the same name",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-escaped-name",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"\\u0069d\": 2}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "two spellings of one unknown name",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-escaped-unknown-name",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"a/b\": 1, \"a\\/b\": 2}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "detail twice in an event",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-event",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"events\": [{\"id\": 1, \"detail\": \"a\", \"detail\": \"b\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a duplicate inside an object that stands where a flag is expected",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-inside-flag-value",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"share_diagnostics\": {\"k\": 1, \"k\": 2}}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a duplicate inside a list element that is not an object",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-inside-skipped-element",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [[{\"k\": 1, \"k\": 2}]]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a duplicate inside the value of an unknown member, three levels down",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-inside-skipped-value",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"later\": [{\"a\": {\"k\": 1, \"k\": 2}}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a duplicate inside an object that stands where a number is expected",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-inside-wrong-type-value",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"down_bps\": {\"k\": 1, \"k\": 2}}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "name twice in isp",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-isp",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"isp\": {\"name\": \"a\", \"name\": \"b\"}}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "names differ by case: Id and id are two members, the first unknown",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "speedtests": [
+            {
+              "id": 1
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-not-a-duplicate-case",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"Id\": 9, \"id\": 1}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the same names in two rows, in two sibling objects of a skipped value, and at two levels are no duplicates",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "isp": {
+            "name": "n"
+          },
+          "speedtests": [
+            {
+              "id": 1
+            },
+            {
+              "id": 2
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-not-a-duplicate-other-rows",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"id\": 5, \"name\": \"top\", \"isp\": {\"name\": \"n\", \"id\": 1}, \"speedtests\": [{\"id\": 1, \"x\": {\"id\": 1}}, {\"id\": 2, \"x\": {\"id\": 1}}], \"later\": [{\"k\": 1}, {\"k\": 1}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "target twice in a ping hour",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-ping-row",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"ping_hours\": [{\"hour\": 1800000000000, \"target\": \"a\", \"target\": \"b\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "down_bps twice in a speed row",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-speed-row",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"down_bps\": 1, \"down_bps\": 2}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "id twice in a speed row",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-speed-row-id",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"id\": 2}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the duplicate is in the second row: nothing of the body is stored",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-speed-row-second",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1}, {\"id\": 2, \"ts\": 1, \"ts\": 1}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "an unknown member twice in a speed row",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-speed-row-unknown",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"zz\": 1, \"zz\": 1}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder keeps the last one",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the first refusal in byte order is the answer: the broken value stands before the duplicate",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.duplicate-member-syntax-error-before-duplicate",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"y\": tru, \"x\": 1, \"x\": 2}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    }
+  ]
+}

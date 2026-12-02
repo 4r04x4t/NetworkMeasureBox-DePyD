@@ -1,0 +1,1023 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "collector",
+  "desc": "S13-R1: the answer bodies byte for byte (Python's json.dumps separators and member order), and the fixed error texts with their status. A command list outside the fixed list is refused by the writer.",
+  "format": 1,
+  "op": "answer_write",
+  "vectors": [
+    {
+      "desc": "the answer of a stored upload, byte for byte as Python's json.dumps writes it",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": true, \"added\": {\"speedtests\": 2, \"ping_hours\": 1, \"events\": 0, \"diagnostics\": 0, \"corrected\": 0}}"
+        }
+      },
+      "id": "collector.answer_write.answers-added",
+      "input": {
+        "added": {
+          "corrected": 0,
+          "diagnostics": 0,
+          "events": 0,
+          "ping_hours": 1,
+          "speedtests": 2
+        },
+        "kind": "added"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "large counts are written in plain decimal",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": true, \"added\": {\"speedtests\": 2000, \"ping_hours\": 5000, \"events\": 2000, \"diagnostics\": 1, \"corrected\": 20000}}"
+        }
+      },
+      "id": "collector.answer_write.answers-added-large",
+      "input": {
+        "added": {
+          "corrected": 20000,
+          "diagnostics": 1,
+          "events": 2000,
+          "ping_hours": 5000,
+          "speedtests": 2000
+        },
+        "kind": "added"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "a poll with nothing to do",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": true, \"commands\": []}"
+        }
+      },
+      "id": "collector.answer_write.answers-commands-empty",
+      "input": {
+        "commands": [],
+        "kind": "commands"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "five commands, the most one answer holds, of all three kinds",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": true, \"commands\": [{\"id\": 1, \"kind\": \"speedtest\", \"args\": {\"engine\": \"all\"}}, {\"id\": 2, \"kind\": \"diagnostics\", \"args\": {}}, {\"id\": 3, \"kind\": \"upload\", \"args\": {}}, {\"id\": 4, \"kind\": \"speedtest\", \"args\": {\"engine\": \"fastcom\"}}, {\"id\": 5, \"kind\": \"speedtest\", \"args\": {\"engine\": \"cloudflare\", \"server_id\": 1}}]}"
+        }
+      },
+      "id": "collector.answer_write.answers-commands-five",
+      "input": {
+        "commands": [
+          {
+            "engine": "all",
+            "id": 1,
+            "kind": "speedtest"
+          },
+          {
+            "id": 2,
+            "kind": "diagnostics"
+          },
+          {
+            "id": 3,
+            "kind": "upload"
+          },
+          {
+            "engine": "fastcom",
+            "id": 4,
+            "kind": "speedtest"
+          },
+          {
+            "engine": "cloudflare",
+            "id": 5,
+            "kind": "speedtest",
+            "server_id": 1
+          }
+        ],
+        "kind": "commands"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "a command outside the fixed list is never written: engine on upload",
+      "expect": {
+        "error": {
+          "code": "command_refused"
+        }
+      },
+      "id": "collector.answer_write.answers-commands-refused-engine-on-upload",
+      "input": {
+        "commands": [
+          {
+            "engine": "rtr",
+            "id": 1,
+            "kind": "upload"
+          }
+        ],
+        "kind": "commands"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "a command outside the fixed list is never written: id zero",
+      "expect": {
+        "error": {
+          "code": "command_refused"
+        }
+      },
+      "id": "collector.answer_write.answers-commands-refused-id-zero",
+      "input": {
+        "commands": [
+          {
+            "id": 0,
+            "kind": "upload"
+          }
+        ],
+        "kind": "commands"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "a command outside the fixed list is never written: kind with quote",
+      "expect": {
+        "error": {
+          "code": "command_refused"
+        }
+      },
+      "id": "collector.answer_write.answers-commands-refused-kind-with-quote",
+      "input": {
+        "commands": [
+          {
+            "id": 1,
+            "kind": "upload\", \"x\": \""
+          }
+        ],
+        "kind": "commands"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "a command outside the fixed list is never written: no engine",
+      "expect": {
+        "error": {
+          "code": "command_refused"
+        }
+      },
+      "id": "collector.answer_write.answers-commands-refused-no-engine",
+      "input": {
+        "commands": [
+          {
+            "id": 1,
+            "kind": "speedtest"
+          }
+        ],
+        "kind": "commands"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "a command outside the fixed list is never written: server id negative",
+      "expect": {
+        "error": {
+          "code": "command_refused"
+        }
+      },
+      "id": "collector.answer_write.answers-commands-refused-server-id-negative",
+      "input": {
+        "commands": [
+          {
+            "engine": "rtr",
+            "id": 1,
+            "kind": "speedtest",
+            "server_id": -1
+          }
+        ],
+        "kind": "commands"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "a command outside the fixed list is never written: server id too large",
+      "expect": {
+        "error": {
+          "code": "command_refused"
+        }
+      },
+      "id": "collector.answer_write.answers-commands-refused-server-id-too-large",
+      "input": {
+        "commands": [
+          {
+            "engine": "rtr",
+            "id": 1,
+            "kind": "speedtest",
+            "server_id": 10000000
+          }
+        ],
+        "kind": "commands"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "a command outside the fixed list is never written: unknown engine",
+      "expect": {
+        "error": {
+          "code": "command_refused"
+        }
+      },
+      "id": "collector.answer_write.answers-commands-refused-unknown-engine",
+      "input": {
+        "commands": [
+          {
+            "engine": "iperf3",
+            "id": 1,
+            "kind": "speedtest"
+          }
+        ],
+        "kind": "commands"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "a command outside the fixed list is never written: unknown kind",
+      "expect": {
+        "error": {
+          "code": "command_refused"
+        }
+      },
+      "id": "collector.answer_write.answers-commands-refused-unknown-kind",
+      "input": {
+        "commands": [
+          {
+            "id": 1,
+            "kind": "reboot"
+          }
+        ],
+        "kind": "commands"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "six commands are never written",
+      "expect": {
+        "error": {
+          "code": "command_refused"
+        }
+      },
+      "id": "collector.answer_write.answers-commands-six-refused",
+      "input": {
+        "commands": [
+          {
+            "engine": "all",
+            "id": 1,
+            "kind": "speedtest"
+          },
+          {
+            "id": 2,
+            "kind": "diagnostics"
+          },
+          {
+            "id": 3,
+            "kind": "upload"
+          },
+          {
+            "engine": "fastcom",
+            "id": 4,
+            "kind": "speedtest"
+          },
+          {
+            "engine": "cloudflare",
+            "id": 5,
+            "kind": "speedtest",
+            "server_id": 1
+          },
+          {
+            "id": 6,
+            "kind": "upload"
+          }
+        ],
+        "kind": "commands"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "a speed test without a server: args holds the engine only",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": true, \"commands\": [{\"id\": 3, \"kind\": \"speedtest\", \"args\": {\"engine\": \"rtr\"}}]}"
+        }
+      },
+      "id": "collector.answer_write.answers-commands-speedtest",
+      "input": {
+        "commands": [
+          {
+            "engine": "rtr",
+            "id": 3,
+            "kind": "speedtest"
+          }
+        ],
+        "kind": "commands"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "a speed test with a server id: engine, then server_id",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": true, \"commands\": [{\"id\": 3, \"kind\": \"speedtest\", \"args\": {\"engine\": \"ookla\", \"server_id\": 9999999}}]}"
+        }
+      },
+      "id": "collector.answer_write.answers-commands-speedtest-server",
+      "input": {
+        "commands": [
+          {
+            "engine": "ookla",
+            "id": 3,
+            "kind": "speedtest",
+            "server_id": 9999999
+          }
+        ],
+        "kind": "commands"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal body_too_large: status 413 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"body too large\"}",
+          "status": 413
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-body-too-large",
+      "input": {
+        "code": "body_too_large",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal box_limit: status 403 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"box limit of this token reached\"}",
+          "status": 403
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-box-limit",
+      "input": {
+        "code": "box_limit",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal busy: status 503 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"busy, try later\"}",
+          "status": 503
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-busy",
+      "input": {
+        "code": "busy",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal conflict_limit_box: status 507 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"conflict limit of this box reached\"}",
+          "status": 507
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-conflict-limit-box",
+      "input": {
+        "code": "conflict_limit_box",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal duplicate_member: status 400 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"duplicate member\"}",
+          "status": 400
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-duplicate-member",
+      "input": {
+        "code": "duplicate_member",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal empty_body: status 400 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"empty body\"}",
+          "status": 400
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-empty-body",
+      "input": {
+        "code": "empty_body",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal invalid_box_uid: status 400 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"invalid box_uid\"}",
+          "status": 400
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-invalid-box-uid",
+      "input": {
+        "code": "invalid_box_uid",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal invalid_json: status 400 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"invalid json\"}",
+          "status": 400
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-invalid-json",
+      "input": {
+        "code": "invalid_json",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal invalid_token: status 401 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"invalid token\"}",
+          "status": 401
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-invalid-token",
+      "input": {
+        "code": "invalid_token",
+        "kind": "refusal"
+      },
+      "kf": ["KF-0184"],
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal member_name_too_long: status 400 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"member name too long\"}",
+          "status": 400
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-member-name-too-long",
+      "input": {
+        "code": "member_name_too_long",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal method_not_allowed: status 405 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"method not allowed\"}",
+          "status": 405
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-method-not-allowed",
+      "input": {
+        "code": "method_not_allowed",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal nesting_too_deep: status 400 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"nesting too deep\"}",
+          "status": 400
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-nesting-too-deep",
+      "input": {
+        "code": "nesting_too_deep",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal not_an_object: status 400 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"body must be an object\"}",
+          "status": 400
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-not-an-object",
+      "input": {
+        "code": "not_an_object",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal other_token: status 403 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"this box uploads with another token\"}",
+          "status": 403
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-other-token",
+      "input": {
+        "code": "other_token",
+        "kind": "refusal"
+      },
+      "kf": ["KF-0119"],
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal settings_unavailable: status 503 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"settings unavailable\"}",
+          "status": 503
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-settings-unavailable",
+      "input": {
+        "code": "settings_unavailable",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal storage_full: status 503 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"storage full\"}",
+          "status": 503
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-storage-full",
+      "input": {
+        "code": "storage_full",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal storage_limit_box: status 507 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"storage limit of this box reached\"}",
+          "status": 507
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-storage-limit-box",
+      "input": {
+        "code": "storage_limit_box",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal storage_limit_token: status 507 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"storage limit of this token reached\"}",
+          "status": 507
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-storage-limit-token",
+      "input": {
+        "code": "storage_limit_token",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal too_many_requests: status 429 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"too many requests\"}",
+          "status": 429
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-too-many-requests",
+      "input": {
+        "code": "too_many_requests",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal too_many_results: status 400 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"too many results\"}",
+          "status": 400
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-too-many-results",
+      "input": {
+        "code": "too_many_results",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal too_many_rows: status 400 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"too many rows in one upload\"}",
+          "status": 400
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-too-many-rows",
+      "input": {
+        "code": "too_many_rows",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal too_many_unknown_members: status 400 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"too many unknown members\"}",
+          "status": 400
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-too-many-unknown-members",
+      "input": {
+        "code": "too_many_unknown_members",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal transfer_encoding: status 400 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"transfer encoding not supported\"}",
+          "status": 400
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-transfer-encoding",
+      "input": {
+        "code": "transfer_encoding",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal unsupported_encoding: status 415 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"unsupported encoding\"}",
+          "status": 415
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-unsupported-encoding",
+      "input": {
+        "code": "unsupported_encoding",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal unsupported_protocol: status 400 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"unsupported protocol\"}",
+          "status": 400
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-unsupported-protocol",
+      "input": {
+        "code": "unsupported_protocol",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    },
+    {
+      "desc": "the refusal wrong_shape: status 400 and its fixed text",
+      "expect": {
+        "output": {
+          "body": "{\"ok\": false, \"error\": \"wrong shape\"}",
+          "status": 400
+        }
+      },
+      "id": "collector.answer_write.answers-refusal-wrong-shape",
+      "input": {
+        "code": "wrong_shape",
+        "kind": "refusal"
+      },
+      "local": ["S13-R1"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0141"]
+    }
+  ]
+}
