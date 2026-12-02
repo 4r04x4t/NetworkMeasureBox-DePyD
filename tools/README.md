@@ -16,3 +16,4 @@ The gate of the native build and its checkers. How to run them: [`docs/DEVELOPME
 | `tierreport/` | run N's backstop and `testbed.tsv` (`check`), and the gate's table of tests that did not run (`notrun`); stands in for `testbed-report` of `tools/guestrun` (F-06c) |
 | `gosecvet/` | its own module: runs the gosec rules through gosec's go/analysis entry point |
 | `general/fullprobe/` | test helper of P-10a, never packaged: runs the full profile's daemon (as `internal/fulld` wires it) on folders below one root for some seconds, without the seccomp filter; only a build with the tag `nmbprobe` has the daemon body. `nmbd --daemon` of the full build refuses to start until `internal/sandbox` has allow lists for amd64, arm64 and arm (P-10a-1) |
+| `general/ping-range-cases.sh` | the cases of `packaging/nmbd-ping-range.sh` with made-up range files in a throw-away folder (P-10a) |

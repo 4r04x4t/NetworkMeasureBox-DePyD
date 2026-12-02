@@ -28,7 +28,7 @@ func TestWebPasswordOptionsOnTheLine(t *testing.T) {
 	} {
 		var out, errOut bytes.Buffer
 		calls, clear := 0, false
-		code := run(c.args, &out, &errOut, fakeInfo, noDaemon, noStatus, noResults, noSpeed, func(cl bool, _, _ io.Writer) int { calls++; clear = cl; return exitOK })
+		code := run(c.args, &out, &errOut, fakeInfo, noDaemon, noStatus, noResults, noSpeed, func(cl bool, _, _ io.Writer) int { calls++; clear = cl; return exitOK }, noDirect)
 		if calls != c.calls || clear != c.clear || (c.calls == 0) != (code == exitUsage) {
 			t.Errorf("%v: %d calls, clear %v, code %d", c.args, calls, clear, code)
 		}
@@ -48,7 +48,7 @@ func TestPasswordArgvRefused(t *testing.T) {
 	} {
 		var out, errOut bytes.Buffer
 		calls := 0
-		code := run(args, &out, &errOut, fakeInfo, noDaemon, noStatus, noResults, noSpeed, func(bool, io.Writer, io.Writer) int { calls++; return exitOK })
+		code := run(args, &out, &errOut, fakeInfo, noDaemon, noStatus, noResults, noSpeed, func(bool, io.Writer, io.Writer) int { calls++; return exitOK }, noDirect)
 		if code != exitUsage || calls != 0 || strings.Contains(out.String()+errOut.String(), secret) {
 			t.Errorf("%v: code %d, calls %d, output %q", args, code, calls, errOut.String())
 		}

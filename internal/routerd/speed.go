@@ -178,8 +178,8 @@ func (dm *daemon) speedDetails() []status.Member {
 	// which a write to the stick holds (DIAG-1 round 2); before the first snapshot the members are
 	// left out
 	if f, tr, ok := dm.storeSnapshot(); ok {
-		add("results_store", f.ResultsStore)
-		add("usage_store", f.UsageStore)
+		add("results_store", dm.durable.placeCode(f.ResultsStore))
+		add("usage_store", dm.durable.placeCode(f.UsageStore))
 		add("usage_reset_at_boot", f.UsageResetAtBoot)
 		add("results_lost_at_restart", f.ResultsLostAtRestart)
 		add("results_bad_lines", f.BadLines)

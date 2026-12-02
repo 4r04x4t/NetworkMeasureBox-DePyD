@@ -5,8 +5,8 @@ package main
 // usage is the --help text of the full build (PC, Raspberry Pi, ARM boxes; package P-10a).
 // docs/cli/nmbd.md carries the same text; a test keeps them equal.
 const usage = `Usage: nmbd --help | --version | --daemon | --status [--json] | --results
-            | --outages | --speedtest | --speedtest-cancel | --web-password
-            | --web-password-clear
+            | --outages | --speedtest | --speedtest-cancel
+            | --speedtest-direct | --web-password | --web-password-clear
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
 nothing and need no root.
@@ -25,12 +25,13 @@ Options:
                --web-password and [web] enabled = true is in nmb.conf. It
                refuses to start without its seccomp filter, and this build
                has no filter for its architecture yet: until it has one,
-               --daemon and the five commands that ask the daemon or set
-               its password print one line on stderr and exit with 1. It
-               takes no other option.
+               --daemon and every command below print one line on stderr
+               and exit with 1. It takes no other option.
   --status     ask the running daemon for its status record and print it,
                one "key: value" line each (as root or as user nmbd). It
                writes nothing else and takes no other option but --json.
+               Root's commands find the daemon's user as --web-password
+               does.
   --json       with --status: print the answer as one JSON object
   --results    as root: ask the running daemon for its speed test rows and
                print each as one JSON line, oldest first. It takes no other
@@ -38,12 +39,21 @@ Options:
   --outages    as root: ask the running daemon for the outages of the line
                it recorded and print each as one JSON line, oldest first,
                the open one last. It takes no other option.
-  --speedtest  run one speed test now, in the foreground and without the
-               daemon, with the speed engines of this build (LibreSpeed),
-               and print one JSON line per engine. It takes no other
-               option.
+  --speedtest  as root: ask the running daemon for a speed test against the
+               iPerf3 servers of its settings, wait for its end and print
+               each of its rows as one JSON line. The daemon's data cap and
+               its rule of one test at a time apply, and the rows are
+               stored. It takes no other option.
   --speedtest-cancel
-               not available in this build: a usage error.
+               as root: ask the running daemon to stop its running and
+               waiting speed tests and print its answer as one JSON line.
+               It takes no other option.
+  --speedtest-direct
+               for diagnosis: run one LibreSpeed test now, in the
+               foreground and without the daemon, and print one JSON line
+               per engine. Nothing is stored and the daemon's data cap does
+               not count it. It runs under the seccomp filter like every
+               other command. It takes no other option.
   --web-password
                as root: read the password of the web page from standard
                input (one line, 10 to 128 bytes; never an argument, never
@@ -51,7 +61,10 @@ Options:
                read -rs P && printf '%s\n' "$P" | nmbd --web-password),
                store it as a slow hash in /etc/nmb/web-login (root, the
                group of user nmbd, 0640) and print "web-login: set". Every
-               open session of the page ends. It takes no other option.
+               open session of the page ends. It is refused, with a reason
+               code, unless /etc/passwd has the user nmbd and /var/lib/nmbd
+               is that user's folder with mode 0700. It takes no other
+               option.
   --web-password-clear
                as root: remove /etc/nmb/web-login; the page's sessions end
                and its port stays closed from the next start. It takes no
@@ -60,13 +73,16 @@ Options:
 Exit status: 0 for --help, --version, a daemon stopped by SIGTERM,
 SIGINT or SIGQUIT, --status when the daemon answered with a fresh record
 in the state ok, --results and --outages when every row was printed
-(also none), --speedtest when its run ended well, and --web-password and
---web-password-clear when the file was written or removed; 2 for any
+(also none), --speedtest when every row of the test is ok,
+--speedtest-cancel when the daemon answered, --speedtest-direct when its
+run ended well, and --web-password and --web-password-clear when the
+file was written or removed; 2 for any
 other use; 1 when the output cannot be written, the build information is
 missing, the daemon cannot start (no seccomp filter, run folder refused,
 another instance running), --status found no daemon, a record that is
 not fresh, or a state other than ok, --results or --outages could not
-ask the daemon or got a bad answer, --speedtest failed, or
---web-password was refused (its reason code on stderr); 70 after a
+ask the daemon or got a bad answer, --speedtest was refused, could not
+ask the daemon or had a row that is not ok, --speedtest-direct failed,
+or --web-password was refused (its reason code on stderr); 70 after a
 panic.
 `

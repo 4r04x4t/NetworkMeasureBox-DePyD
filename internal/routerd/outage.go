@@ -93,8 +93,12 @@ type outageWatch struct {
 	begin, dayEnd clock.Mono
 	// inFlight is engine.OldestInFlight once the engine is made (the engine's goroutine only).
 	inFlight func(target int) clock.Mono
-	store    string // outageUSB or outageMemory
-	failed   uint64 // writes that failed or found no room
+	store    string // usbCode or outageMemory
+	// usbCode is the code of the durable place: outageUSB, or the profile's (Durable).
+	usbCode string
+	// looked: the durable place was looked for at least once (before that, "memory" says nothing).
+	looked bool
+	failed uint64 // writes that failed or found no room
 	// unwritten counts the rows that ended while no stick was mounted: they are in memory only.
 	unwritten uint64
 }
@@ -110,7 +114,7 @@ func (dm *daemon) newOutage(cfg *ProbeConfig) *outageWatch {
 	}
 	boot, bootOK := dm.clock.Boot()
 	ow := &outageWatch{clk: dm.clock, synced: dm.synced, cfg: oc, wake: make(chan struct{}, 1), jobs: make(chan outageJob, outageJobs),
-		nextID: 1, begin: dm.clock.Mono(), store: outageMemory}
+		nextID: 1, begin: dm.clock.Mono(), store: outageMemory, usbCode: dm.durable.placeCode(outageUSB)}
 	ow.dayEnd = ow.begin.Add(untilMidnight(dm.clock.Wall().UnixMilli()))
 	ow.det = outage.New(outage.Config{Roles: oc.Roles, Threshold: oc.Threshold, MaxGap: outageGapTick * cfg.Interval,
 		RefMono: ow.begin, RefBoot: boot, BootOK: bootOK, InFlight: ow.oldestInFlight, Window: outageWindow(cfg.Interval)})
@@ -256,9 +260,9 @@ func (ow *outageWatch) open() *statefile.Dir {
 	}
 	ow.mu.Lock()
 	defer ow.mu.Unlock()
-	ow.store = outageMemory
+	ow.store, ow.looked = outageMemory, true
 	if dir != nil {
-		ow.store = outageUSB
+		ow.store = ow.usbCode
 	}
 	return dir
 }

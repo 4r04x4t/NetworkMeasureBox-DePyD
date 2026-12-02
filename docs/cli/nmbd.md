@@ -98,8 +98,8 @@ test compares it in that build:
 <!-- nmbd-help-full-begin -->
 ```text
 Usage: nmbd --help | --version | --daemon | --status [--json] | --results
-            | --outages | --speedtest | --speedtest-cancel | --web-password
-            | --web-password-clear
+            | --outages | --speedtest | --speedtest-cancel
+            | --speedtest-direct | --web-password | --web-password-clear
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
 nothing and need no root.
@@ -118,12 +118,13 @@ Options:
                --web-password and [web] enabled = true is in nmb.conf. It
                refuses to start without its seccomp filter, and this build
                has no filter for its architecture yet: until it has one,
-               --daemon and the five commands that ask the daemon or set
-               its password print one line on stderr and exit with 1. It
-               takes no other option.
+               --daemon and every command below print one line on stderr
+               and exit with 1. It takes no other option.
   --status     ask the running daemon for its status record and print it,
                one "key: value" line each (as root or as user nmbd). It
                writes nothing else and takes no other option but --json.
+               Root's commands find the daemon's user as --web-password
+               does.
   --json       with --status: print the answer as one JSON object
   --results    as root: ask the running daemon for its speed test rows and
                print each as one JSON line, oldest first. It takes no other
@@ -131,12 +132,21 @@ Options:
   --outages    as root: ask the running daemon for the outages of the line
                it recorded and print each as one JSON line, oldest first,
                the open one last. It takes no other option.
-  --speedtest  run one speed test now, in the foreground and without the
-               daemon, with the speed engines of this build (LibreSpeed),
-               and print one JSON line per engine. It takes no other
-               option.
+  --speedtest  as root: ask the running daemon for a speed test against the
+               iPerf3 servers of its settings, wait for its end and print
+               each of its rows as one JSON line. The daemon's data cap and
+               its rule of one test at a time apply, and the rows are
+               stored. It takes no other option.
   --speedtest-cancel
-               not available in this build: a usage error.
+               as root: ask the running daemon to stop its running and
+               waiting speed tests and print its answer as one JSON line.
+               It takes no other option.
+  --speedtest-direct
+               for diagnosis: run one LibreSpeed test now, in the
+               foreground and without the daemon, and print one JSON line
+               per engine. Nothing is stored and the daemon's data cap does
+               not count it. It runs under the seccomp filter like every
+               other command. It takes no other option.
   --web-password
                as root: read the password of the web page from standard
                input (one line, 10 to 128 bytes; never an argument, never
@@ -144,7 +154,10 @@ Options:
                read -rs P && printf '%s\n' "$P" | nmbd --web-password),
                store it as a slow hash in /etc/nmb/web-login (root, the
                group of user nmbd, 0640) and print "web-login: set". Every
-               open session of the page ends. It takes no other option.
+               open session of the page ends. It is refused, with a reason
+               code, unless /etc/passwd has the user nmbd and /var/lib/nmbd
+               is that user's folder with mode 0700. It takes no other
+               option.
   --web-password-clear
                as root: remove /etc/nmb/web-login; the page's sessions end
                and its port stays closed from the next start. It takes no
@@ -153,14 +166,17 @@ Options:
 Exit status: 0 for --help, --version, a daemon stopped by SIGTERM,
 SIGINT or SIGQUIT, --status when the daemon answered with a fresh record
 in the state ok, --results and --outages when every row was printed
-(also none), --speedtest when its run ended well, and --web-password and
---web-password-clear when the file was written or removed; 2 for any
+(also none), --speedtest when every row of the test is ok,
+--speedtest-cancel when the daemon answered, --speedtest-direct when its
+run ended well, and --web-password and --web-password-clear when the
+file was written or removed; 2 for any
 other use; 1 when the output cannot be written, the build information is
 missing, the daemon cannot start (no seccomp filter, run folder refused,
 another instance running), --status found no daemon, a record that is
 not fresh, or a state other than ok, --results or --outages could not
-ask the daemon or got a bad answer, --speedtest failed, or
---web-password was refused (its reason code on stderr); 70 after a
+ask the daemon or got a bad answer, --speedtest was refused, could not
+ask the daemon or had a row that is not ok, --speedtest-direct failed,
+or --web-password was refused (its reason code on stderr); 70 after a
 panic.
 ```
 <!-- nmbd-help-full-end -->
@@ -182,9 +198,10 @@ panic.
 | `--outages` (full build) | the same client, as root; the same refusal line until the filter exists | as the router build | as the router build; 1 for the refusal |
 | `--speedtest` (router build) | asks the running daemon for a person's speed test against the iPerf3 servers of `nmb.conf`, waits for its end and prints each of its rows as one JSON line; see below | the rows on stdout, a code on stderr | 0 when every row is `ok`, 1 for every other outcome, 70 after a panic |
 | `--speedtest-cancel` (router build) | asks the running daemon to stop its running and waiting speed tests and prints its answer as one JSON line | stdout, a code on stderr when the daemon could not be asked | 0 when the daemon answered, 1 otherwise, 70 after a panic |
-| `--speedtest` (full build) | runs one speed test in the foreground, without the daemon, with the engines of the full build (LibreSpeed, package M-17) and prints one JSON line per engine | stdout, a code on stderr | 0 when the run ended well, 1 otherwise |
-| `--speedtest-cancel` (full build) | prints "--speedtest-cancel is not available in this build" and the usage | stderr | 2 |
-| `--web-password`, `--web-password-clear` (full build) | the same client as the router build, as root, on `/etc/nmb/web-login` (root, the group of user `nmbd`, 0640); `no_daemon_user` when the state folder `/var/lib/nmbd` does not exist yet; the same refusal line until the filter exists | as the router build | as the router build; 1 for the refusal |
+| `--speedtest`, `--speedtest-cancel` (full build) | the same clients as the router build, as root: they ask the running service (its engine, data cap and one-at-a-time rule; the rows are stored); the same refusal line until the filter exists | as the router build | as the router build; 1 for the refusal |
+| `--speedtest-direct` (full build) | for diagnosis: runs one LibreSpeed test in the foreground, without the daemon (package M-17), and prints one JSON line per engine; nothing is stored, the daemon's cap does not count it; behind the same seccomp requirement as every other mode, so the same refusal line until the filter exists | stdout, a code on stderr | 0 when the run ended well, 1 otherwise or for the refusal |
+| `--speedtest-direct` (router build) | prints "--speedtest-direct is not available in this build" and the usage | stderr | 2 |
+| `--web-password`, `--web-password-clear` (full build) | the same client as the router build, as root, on `/etc/nmb/web-login` (root, the group of user `nmbd`, 0640). Setting is refused with a reason code unless root finds the daemon's user (see "The full build"): `no_user_nmbd`, `state_folder_missing`, `state_folder_not_a_folder`, `state_folder_not_of_nmbd`, `state_folder_mode`, `run_folder_not_of_nmbd`; clearing always works. The same refusal line until the filter exists | as the router build | as the router build; 1 for a refusal |
 | none, an unknown option, an extra argument, `--daemon` with another option, `--status` with another option than `--json`, `--json` without `--status`, `--results`, `--outages`, `--speedtest` or `--speedtest-cancel` with another option | prints the reason and the usage | stderr | 2 |
 
 The standard Go flag syntax applies, so `-help` and `-version` are accepted as well. When `--help` and
@@ -200,16 +217,15 @@ invented: the version is the one Go stamps from the git state of the build.
 **State: wired, not startable yet.** The full build has the same daemon body and clients as the router build
 (package `internal/routerd`), with the places and parts of a PC or Pi from `internal/fulld`. The daemon body is
 entered only with the proof that nmbd's own seccomp filter is installed, and `internal/sandbox` has an allow
-list for linux/mips only. Until the lists for amd64, arm64 and arm exist (package P-10a-1, owner question Q1
-of `docs/briefs/P-10a.md`), `nmbd --daemon`, `--status`, `--results`, `--outages`, `--web-password` and
-`--web-password-clear` of the full build print
+list for linux/mips only. Until the lists for amd64, arm64 and arm exist (package P-10a-1, decided by the owner
+on 2026-12-02), every mode of the full build but `--help` and `--version` prints
 
 ```text
 nmbd: sandbox disabled: seccomp filter not installed; refusing to start
 ```
 
-on stderr and exit with 1; they open nothing before that. `--speedtest` (LibreSpeed in the foreground) does
-not go through the daemon and works.
+on stderr and exits with 1; it opens nothing before that. That holds for `--speedtest-direct` too: the
+foreground speed test is no way around the filter.
 
 | What | Where (full build) | Made by |
 | :--- | :--- | :--- |
@@ -217,24 +233,52 @@ not go through the daemon and works.
 | state folder: minute files `pm-*.txt` (one per UTC hour, at most 64 KiB each), outage files, speed test rows and usage | `/var/lib/nmbd/`, mode 0700, user `nmbd`; every file 0600 | systemd, `StateDirectory=nmbd` |
 | settings | `/etc/nmb/nmb.conf`, root's | the owner |
 | web page's password hash | `/etc/nmb/web-login`, root, group of user `nmbd`, 0640 | `nmbd --web-password` |
-| user | `nmbd`, a system user without a fixed uid (`packaging/sysusers.d/nmbd.conf`) | systemd-sysusers |
+| user | `nmbd`, a system user; id 372 is asked for, another one is taken when it is in use (`packaging/sysusers.d/nmbd.conf`) | systemd-sysusers |
 
-The daemon takes its own uid and gid and refuses a run folder that is not owned by that uid
-(`run_dir_refused`); it reads no user database. A client started by root takes the owner and group of
-`/var/lib/nmbd` as the daemon's user. The peers of the control socket are the daemon's own user (status
-only) and root (status, results, outages). Both folders are apart from the Python version's `/run/nmb` and
-user `nmb`, so both versions can run on one box.
+**Whose the folders are.** The daemon takes its own uid and gid and refuses a run folder that is not owned
+by that uid (`run_dir_refused`). A command started by root (`--status`, `--results`, `--outages`,
+`--speedtest`, `--web-password`) does not take whoever owns `/var/lib/nmbd`: it reads the user named `nmbd`
+from `/etc/passwd` (the whole file, at most 1 MiB, no name service) and takes that uid and gid only when
+`/var/lib/nmbd` is a folder of that uid with mode 0700 exactly and `/run/nmbd`, when it exists, is that uid's
+too. Otherwise nothing is opened, only root is a peer of the control socket, and `--web-password` answers
+`web-login: refused: <reason>` (the codes are in the options table). The peers of the control socket are the
+daemon's own user (status only) and root (status, results, outages, speed test). Both folders are apart from
+the Python version's `/run/nmb` and user `nmb`, so both versions can run on one box.
 
-What it measures is the same as on the router: the four default targets of `[probe] targets` every 500 ms over
-the datagram ICMP socket (no capability; `net.ipv4.ping_group_range` must cover the group of user `nmbd`,
-`packaging/sysctl.d/90-nmbd-ping.conf`), minute summaries, outages, and iPerf3 speed tests on the schedule of
-`nmb.conf` with the router's limits. The probe keys of `nmb.conf` are not read yet (as on the router).
-The status record and the rows name the state folder with the router's code `usb` (`probe_store`,
-`results_store`): the code is the daemon body's, and a code of its own for a disk folder is open.
+**What it measures** is the same as on the router: the four default targets of `[probe] targets` every
+500 ms over the datagram ICMP socket, minute summaries, outages, and iPerf3 speed tests on request
+(`--speedtest`) and on the schedule of `nmb.conf`, with the router's limits. The probe keys of `nmb.conf`
+are not read yet (as on the router). The service runs iPerf3 only: LibreSpeed is the foreground
+`--speedtest-direct` until the service's runner takes more than one engine (package M-04).
 
-The unit is `packaging/systemd/nmbd.service` (`Type=simple`, user `nmbd`, no capability, `ProtectSystem=strict`,
-no `network-online.target`, `Restart=on-failure` after 3 s, at most five starts a minute). It is not installed
-by anything yet and must not be enabled before the filter exists.
+**The ping socket.** The datagram ICMP socket needs no capability, but the kernel gives it only to groups
+inside `net.ipv4.ping_group_range`. No file of the package sets that range for everyone. The install step
+`packaging/nmbd-ping-range.sh` (as root, after systemd-sysusers) changes nothing when the range already holds
+the group of user `nmbd`; writes the drop-in `90-nmbd-ping.conf` with exactly that one group when the range is
+the kernel's default `1 0`; and otherwise changes nothing and says that the administrator must decide
+(exit 3). Without the socket the daemon keeps running: the record is `degraded` with the error
+`probe_unavailable` and `probe: icmp_not_permitted`, and the line `probe_unavailable` names the reason.
+
+**The state folder in the record.** The record names the state folder `disk` (`probe_store`, `outage_store`,
+`results_store`, `usage_store`; the probe's write-error counter is `probe_disk_write_errors`), never `usb`,
+which is the router's data stick. The folder must be there: while minutes, outages or rows cannot go to it
+(missing, another owner or mode, a link), the daemon goes on measuring into the run folder and memory, and the
+record is `degraded` with `probe_store_unavailable`, `outage_store_unavailable` and
+`results_store_unavailable`. On the router a missing stick stays a normal state (`ok`, `ram`, `memory`).
+
+**The unit** is `packaging/systemd/nmbd.service`: `Type=simple`, user `nmbd`, no capability, no other unit
+named (no `network-online.target`), `Restart=on-failure` after 3 s, at most five starts a minute, and the
+hardening the daemon's work allows (`ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices`,
+`DevicePolicy=closed`, `ProtectProc=invisible`, `ProtectControlGroups`, `ProtectKernelModules`,
+`ProtectKernelTunables`, `ProtectKernelLogs`, `ProtectHostname`, `RestrictAddressFamilies=AF_UNIX AF_INET
+AF_INET6`, `RestrictNamespaces`, `RestrictRealtime`, `RestrictSUIDSGID`, `LockPersonality`,
+`MemoryDenyWriteExecute`, `SystemCallArchitectures=native`, `RemoveIPC`, `UMask=0077`). Left out with their
+reasons in the unit file: `SystemCallFilter` (the daemon's own filter), `ProtectClock` (it blocks the
+`adjtimex` the daemon reads the clock-sync state with), `ProcSubset=pid` (it hides the boot id, uptime,
+`tcp_rmem` and the routing table), `IPAddressDeny`, `PrivateNetwork`, `PrivateUsers`. `systemd-analyze
+security --offline` (systemd 262) gives 2.9 OK; the unit before the hardening had 5.8 MEDIUM. The unit is not
+installed by anything yet, was never started by a real systemd, and must not be enabled before the filter
+exists. No file of the package names SSH, a firewall tool or a network configuration path.
 
 **Where it ran (2026-12-02, commit 58bf64e):** never as `nmbd --daemon` (it refuses, see above), and never
 under a seccomp filter. The daemon body with these parts ran through the test helper

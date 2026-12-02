@@ -102,6 +102,13 @@ func (r *recSystem) system() system {
 			_, _ = io.WriteString(stderr, r.toStderr)
 			return r.code
 		},
+		speedDirect: func(state sandbox.Outcome, stdout, stderr io.Writer) int {
+			note("speedDirect")
+			r.states = append(r.states, state)
+			_, _ = io.WriteString(stdout, r.toStdout)
+			_, _ = io.WriteString(stderr, r.toStderr)
+			return r.code
+		},
 	}
 }
 
@@ -249,7 +256,7 @@ func TestMainAndEntryAreExactlyTheHandOff(t *testing.T) {
 		"entry": {
 			"state := sys.install(sandboxMode)",
 			"applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)",
-			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) })",
+			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) }, func(out, errOut io.Writer) int { return sys.speedDirect(state, out, errOut) })",
 		},
 	}
 	for name, stmts := range want {
@@ -332,7 +339,8 @@ func TestEveryUseOfTheProcessIsListed(t *testing.T) {
 		"main.go main: os.Stdout",
 		"main.go writeOOM: os.WriteFile",
 		// P-10a: the password from standard input, behind the filter (startWebPassword)
-		"profile_full.go setWebPassword: os.Stdin",
+		"profile_full.go setWebPassword: os.File", // the type of its input, which startWebPassword gives
+		"profile_full.go startWebPassword: os.Stdin",
 		"profile_router.go routerDeps: os.Getpid",
 		// S-01r: the password from standard input, behind the filter (startWebPassword)
 		"profile_router.go setWebPassword: os.ModeCharDevice",
@@ -347,8 +355,9 @@ func TestEveryUseOfTheProcessIsListed(t *testing.T) {
 // B-R03, B-R25: what cmd/nmbd names of package sandbox: Install once (in machine), Require
 // four times (in startDaemon, startStatus, startResults and, M-04a, startSpeedTest of the router
 // profile, whose bodies
-// TestStartDaemonIsRequireThenRun holds, and four more in startDaemon, startStatus, startResults
-// and startWebPassword of the full profile: TestFullStartsAreRequireThenRun), the type of what goes from the one to the other,
+// TestStartDaemonIsRequireThenRun holds, and six more in startDaemon, startStatus, startResults,
+// startSpeedTest, startSpeedDirect and startWebPassword of the full profile:
+// TestFullStartsAreRequireThenRun), the type of what goes from the one to the other,
 // and the mode. It names no state and, above all, no Proof: the proof exists in this package only
 // as the value Require returned, handed straight to routerd.Run. A sandbox.Proof{} written
 // down here (the only one that could be) is a new name and fails, before Run would refuse it.
@@ -363,8 +372,8 @@ func TestSandboxNamesAreTheReviewedOnes(t *testing.T) {
 			return true
 		})
 	}
-	if uses["Install"] != 1 || uses["Require"] != 9 {
-		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 9 (all uses: %v)", uses["Install"], uses["Require"], uses)
+	if uses["Install"] != 1 || uses["Require"] != 11 {
+		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 11 (all uses: %v)", uses["Install"], uses["Require"], uses)
 	}
 	for name := range uses {
 		switch name {

@@ -8,7 +8,6 @@ package main
 // internal/fulld.
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -64,24 +63,29 @@ func startResults(state sandbox.Outcome, outages bool, stdout, stderr io.Writer)
 	return routerd.Results(proof, fulld.ResultsDeps(fulld.System(), outages, stdout, stderr))
 }
 
-// startSpeedTest: --speedtest runs one speed test in the foreground with this build's engines
-// (LibreSpeed, package M-17) and prints one JSON line per engine. The run is general.Main,
-// passed as an argument: cmd/nmbd keeps no package-level hook another package could swap by a
-// linkname directive, and the test hands speedTest its fake run instead. The daemon's own
-// client of a person's test (routerd.SpeedTest, as on the router) is not wired here: brief
-// P-10a names it, M-17 was accepted with this foreground run after the brief was written, and
-// which of the two --speedtest is in the full build is the integrator's decision.
-func startSpeedTest(_ sandbox.Outcome, cancel bool, stdout, stderr io.Writer) int {
-	return speedTest(general.Main, cancel, stdout, stderr)
+// startSpeedTest is --speedtest and --speedtest-cancel of the full build (owner decision of
+// 2026-12-02): the same three statements with routerd.SpeedTest. It asks the running service
+// for a person's test (or to stop its tests): the service's engine, its cap and its
+// one-at-a-time rule apply, and the result is stored.
+func startSpeedTest(state sandbox.Outcome, cancel bool, stdout, stderr io.Writer) int {
+	proof, err := sandbox.Require(state)
+	if err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return routerd.SpeedTest(proof, fulld.SpeedTestDeps(fulld.System(), cancel, stdout, stderr))
 }
 
-// speedTest is --speedtest with the run given; the foreground run has no running test to
-// cancel, so --speedtest-cancel is a usage error.
-func speedTest(run func(stdout, stderr io.Writer) int, cancel bool, stdout, stderr io.Writer) int {
-	if cancel {
-		return usageError(stderr, errors.New("--speedtest-cancel is not available in this build"))
+// startSpeedDirect is --speedtest-direct: one speed test in the foreground with this build's
+// engines (LibreSpeed, package M-17), without the service, for diagnosis; nothing is stored and
+// the service's cap does not count it. It is no way around the fence: the same Require and
+// refusal as every other mode come first, so it runs under the filter or not at all. The run is
+// general.Main, named here and nowhere else (TestFullSpeedDirectRunsGeneralMain).
+func startSpeedDirect(state sandbox.Outcome, stdout, stderr io.Writer) int {
+	_, err := sandbox.Require(state)
+	if err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
 	}
-	return run(stdout, stderr)
+	return general.Main(stdout, stderr)
 }
 
 // startWebPassword is --web-password and --web-password-clear of the full build (package
@@ -91,24 +95,24 @@ func startWebPassword(state sandbox.Outcome, clear bool, stdout, stderr io.Write
 	if err != nil {
 		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
 	}
-	return setWebPassword(fulld.System(), clear, stdout, stderr)
+	return setWebPassword(fulld.System(), os.Stdin, clear, stdout, stderr)
 }
 
-// reasonNoDaemonUser: the daemon's user and group are not known (the service never started, so
-// its state folder is missing): the login file's group cannot be set.
-const reasonNoDaemonUser = "no_daemon_user"
-
-// setWebPassword is the client of internal/web/login on standard input, reached behind the
+// setWebPassword is the client of internal/web/login on in (standard input), reached behind the
 // filter only (startWebPassword). It prints "web-login: set" (or "cleared") or a refusal code,
-// never a byte of the password.
-func setWebPassword(p fulld.Places, clear bool, stdout, stderr io.Writer) int {
-	d := fulld.WebPassword(p, os.Stdin)
-	reason, done := reasonNoDaemonUser, "set"
+// never a byte of the password. A password is set only when the daemon's user is known (the
+// file's group is that user's): otherwise the refusal is the reason fulld.System found, and
+// nothing is opened. Clearing removes root's own file whoever the daemon's user is.
+func setWebPassword(p fulld.Places, in *os.File, clear bool, stdout, stderr io.Writer) int {
+	d := fulld.WebPassword(p, in)
+	reason, done := p.Reason, "set"
 	switch {
 	case clear:
 		reason, done = login.Clear(d), "cleared"
 	case p.Known:
 		reason = login.Set(d)
+	case reason == "":
+		reason = fulld.ReasonNoUser
 	}
 	if reason != "" {
 		_, _ = fmt.Fprintf(stderr, "web-login: refused: %s\n", reason)

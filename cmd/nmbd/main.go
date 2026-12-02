@@ -9,8 +9,8 @@
 // password of the read-only web page from standard input and --web-password-clear removes it
 // (package S-01r). The usage text is the profile's (usage_router.go, usage_full.go). In the full
 // build (package P-10a) --daemon and the clients are wired to the same daemon body on the places
-// of a PC or Pi (profile_full.go, internal/fulld), and --speedtest runs LibreSpeed in the
-// foreground (package M-17).
+// of a PC or Pi (profile_full.go, internal/fulld); --speedtest-direct, of the full build only,
+// runs one LibreSpeed test in the foreground without the daemon (package M-17), for diagnosis.
 package main
 
 import (
@@ -62,6 +62,8 @@ type system struct {
 	// webPassword is --web-password (clear false) and --web-password-clear of the build's
 	// profile (package S-01r); the same.
 	webPassword func(state sandbox.Outcome, clear bool, stdout, stderr io.Writer) int
+	// speedDirect is --speedtest-direct of the build's profile (package M-17; P-10a): the same.
+	speedDirect func(state sandbox.Outcome, stdout, stderr io.Writer) int
 }
 
 // machine is the real system.
@@ -80,6 +82,8 @@ func machine() system {
 		speed:    startSpeedTest,
 		// the web page's password (package S-01r)
 		webPassword: startWebPassword,
+		// the foreground speed test of the full build (package M-17), behind the filter too
+		speedDirect: startSpeedDirect,
 	}
 }
 
@@ -94,7 +98,7 @@ func machine() system {
 func entry(sys system, args []string, stdout, stderr io.Writer) int {
 	state := sys.install(sandboxMode)
 	applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)
-	return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) })
+	return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) }, func(out, errOut io.Writer) int { return sys.speedDirect(state, out, errOut) })
 }
 
 // daemonFunc runs the daemon mode of the build's profile and returns the exit code.
@@ -114,7 +118,7 @@ type webPasswordFunc func(clear bool, stdout, stderr io.Writer) int
 
 // modes are the options of one invocation.
 type modes struct {
-	help, version, daemon, status, json, results, outages, speed, cancel, web, webClear bool
+	help, version, daemon, status, json, results, outages, speed, cancel, web, webClear, direct bool
 }
 
 // misuse says what is wrong with the combination of options, or nil: --daemon stands alone,
@@ -126,7 +130,7 @@ func (m modes) misuse() error {
 		on   bool
 		name string
 	}{{m.results, "--results"}, {m.outages, "--outages"}, {m.speed, "--speedtest"}, {m.cancel, "--speedtest-cancel"}, {m.daemon, "--daemon"},
-		{m.web, "--web-password"}, {m.webClear, "--web-password-clear"}} {
+		{m.web, "--web-password"}, {m.webClear, "--web-password-clear"}, {m.direct, "--speedtest-direct"}} {
 		if alone.on && n > 1 {
 			return errors.New(alone.name + " takes no other option")
 		}
@@ -146,7 +150,7 @@ func (m modes) misuse() error {
 // print and exit.
 func (m modes) count() int {
 	n := 0
-	for _, on := range []bool{m.help || m.version, m.daemon, m.status, m.json, m.results, m.outages, m.speed, m.cancel, m.web, m.webClear} {
+	for _, on := range []bool{m.help || m.version, m.daemon, m.status, m.json, m.results, m.outages, m.speed, m.cancel, m.web, m.webClear, m.direct} {
 		if on {
 			n++
 		}
@@ -157,7 +161,7 @@ func (m modes) count() int {
 // run handles one invocation and returns the exit code. It only writes to stdout and stderr.
 //
 //nmb:allow-long one flag per option, as the usage lists them
-func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc, results resultsFunc, speed speedFunc, webPassword webPasswordFunc) int {
+func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc, results resultsFunc, speed speedFunc, webPassword webPasswordFunc, direct daemonFunc) int {
 	if secretArgs(args) {
 		return usageError(stderr, errors.New("--web-password takes no value and no other argument: the password is read from standard input only"))
 	}
@@ -175,6 +179,7 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 	asCancel := fs.Bool("speedtest-cancel", false, "stop the router daemon's speed tests")
 	asWeb := fs.Bool("web-password", false, "set the web page's password from standard input")
 	asWebClear := fs.Bool("web-password-clear", false, "remove the web page's password")
+	asDirect := fs.Bool("speedtest-direct", false, "run one speed test in the foreground, without the daemon")
 	if err := fs.Parse(args); err != nil {
 		return usageError(stderr, err)
 	}
@@ -182,10 +187,15 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 		return usageError(stderr, fmt.Errorf("unexpected argument %q", fs.Arg(0)))
 	}
 	m := modes{help: *help || *short, version: *version, daemon: *asDaemon, status: *asStatus, json: *asJSON, results: *asResults,
-		outages: *asOutages, speed: *asSpeed, cancel: *asCancel, web: *asWeb, webClear: *asWebClear}
+		outages: *asOutages, speed: *asSpeed, cancel: *asCancel, web: *asWeb, webClear: *asWebClear, direct: *asDirect}
 	if err := m.misuse(); err != nil {
 		return usageError(stderr, err)
 	}
+	return m.dispatch(stdout, stderr, read, daemon, status, results, speed, webPassword, direct)
+}
+
+// dispatch runs the one mode the options name.
+func (m modes) dispatch(stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc, results resultsFunc, speed speedFunc, webPassword webPasswordFunc, direct daemonFunc) int {
 	switch {
 	case m.daemon:
 		return daemon(stdout, stderr)
@@ -197,6 +207,8 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 		return speed(m.cancel, stdout, stderr)
 	case m.web || m.webClear:
 		return webPassword(m.webClear, stdout, stderr)
+	case m.direct:
+		return direct(stdout, stderr)
 	case m.help:
 		return write(stdout, stderr, usage)
 	}

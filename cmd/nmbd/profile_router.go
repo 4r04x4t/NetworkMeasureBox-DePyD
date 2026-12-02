@@ -396,6 +396,12 @@ func startSpeedTest(state sandbox.Outcome, cancel bool, stdout, stderr io.Writer
 	return routerd.SpeedTest(proof, routerd.SpeedDepsCLI{Folder: routerFolder(), Out: stdout, Stderr: stderr, Cancel: cancel})
 }
 
+// startSpeedDirect: --speedtest-direct is the full build's foreground speed test (package M-17,
+// whose engines need net/http and TLS, which the router build does not link). A usage error here.
+func startSpeedDirect(_ sandbox.Outcome, _, stderr io.Writer) int {
+	return usageError(stderr, fmt.Errorf("--speedtest-direct is not available in this build"))
+}
+
 // statusDeps wires the status client to the machine: the same folder and boot source as the
 // daemon's, so that the record's boot stamp and the reader's compare.
 func statusDeps(asJSON bool, stdout, stderr io.Writer) routerd.StatusDeps {

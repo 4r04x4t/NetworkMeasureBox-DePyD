@@ -52,28 +52,23 @@ func TestFolderRule(t *testing.T) {
 	}
 }
 
-// Brief 2.3: System takes the uid and gid of the process that is not root (the unit's user), on
-// the product's paths, and reads no file for it; root takes the owner of the state folder.
-func TestSystemTakesTheProcessUser(t *testing.T) {
-	uid := os.Getuid()
-	p := System()
-	want := madeUp()
-	want.UID, want.GID = uint32(uid), uint32(os.Getgid()) // #nosec G115 -- never negative on Linux
-	if uid == rootUID {
-		// a test run by root: the state folder's owner, or nobody when there is no such folder
-		want.UID, want.GID, want.Known = ownerOf(stateRoot + "/" + folderName)
-	}
-	if p != want {
-		t.Fatalf("System() = %+v, want %+v", p, want)
-	}
-}
-
 // Brief 2.3, 8: the peers of the control socket are the daemon's own user and root, and nobody
-// else; the login file is root's and the daemon's group reads it.
+// else: a user that is not known is no peer, root is never the daemon's component, and the row
+// is the uid's, not the gid's. The login file is root's and the daemon's group reads it.
 func TestPeersAndLoginOwner(t *testing.T) {
 	p := madeUp()
 	if got, want := p.Peers(), (routerd.PeerTable{0: routerd.RootComponent, 990: routerd.Component}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("peers %v, want %v", got, want)
+	}
+	onlyRoot := routerd.PeerTable{0: routerd.RootComponent}
+	unknown := madeUp()
+	unknown.Known = false // the ids are still set: a guard that asked only for the uid would add the row
+	asRoot := madeUp()
+	asRoot.UID, asRoot.GID = 0, 0
+	for name, q := range map[string]Places{"unknown user": unknown, "the daemon's user is root": asRoot} {
+		if got := q.Peers(); !reflect.DeepEqual(got, onlyRoot) {
+			t.Errorf("%s: peers %v, want %v", name, got, onlyRoot)
+		}
 	}
 	if got, want := p.LoginOwner(), (login.Owner{UID: 0, GID: 991}); got != want {
 		t.Fatalf("login owner %+v, want %+v", got, want)
@@ -85,7 +80,7 @@ func TestPeersAndLoginOwner(t *testing.T) {
 // not opened, and only root is a peer.
 func TestUnknownUserOpensNothing(t *testing.T) {
 	p := madeUp()
-	p.UID, p.GID, p.Known = 0, 0, false
+	p.Known = false // the ids are still set: nothing may be opened for them
 	f := p.Folder()
 	if f.Rule.UID != rootUID || f.Rule.Mode != 0o700 {
 		t.Fatalf("run folder rule %+v", f.Rule)
@@ -128,23 +123,19 @@ func do(t *testing.T, err error) {
 }
 
 // Brief 2.3, 8: the state folder is opened through its root without following a link, and only
-// when it is the daemon's own with mode 0700; a folder of another mode, a link in its place and
-// a missing folder are refused. ownerOf (the root client's way to the daemon's user) answers
-// the same questions.
+// when it is the daemon's own with mode 0700; a folder of another mode, a link in its place, a
+// missing folder and a root that is not the roots' owner's are refused.
 func TestStateFolderIsCheckedAndNoLinkFollowed(t *testing.T) {
 	p := bedPlaces(t)
 	path := filepath.Join(p.StateRoot, folderName)
 	_, err := p.openState()
-	_, _, found := ownerOf(path)
-	all(t, map[string]bool{"a missing folder is refused as missing": statefile.ReasonOf(err) == statefile.ReasonMissing,
-		"ownerOf finds no missing folder": !found})
+	all(t, map[string]bool{"a missing folder is refused as missing": statefile.ReasonOf(err) == statefile.ReasonMissing})
 
 	other := filepath.Join(p.StateRoot, "elsewhere")
 	do(t, os.Mkdir(other, 0o700))
 	do(t, os.Symlink(other, path))
 	_, err = p.openState()
-	_, _, found = ownerOf(path)
-	all(t, map[string]bool{"a link in the folder's place is not followed": err != nil, "ownerOf follows no link": !found})
+	all(t, map[string]bool{"a link in the folder's place is not followed": err != nil})
 
 	do(t, os.Remove(path))
 	do(t, os.Mkdir(path, 0o700))
@@ -156,9 +147,15 @@ func TestStateFolderIsCheckedAndNoLinkFollowed(t *testing.T) {
 	dir, err := p.openState()
 	do(t, err)
 	_ = dir.Close()
-	uid, gid, found := ownerOf(path)
-	// root's own folder is never the daemon's: ownerOf then finds nobody
-	all(t, map[string]bool{"ownerOf gives the folder's owner and group": p.UID == rootUID && !found || found && uid == p.UID && gid == p.GID})
+
+	foreign := p
+	foreign.RootUID++ // the root is the test user's, not this "root"'s
+	_, err = foreign.openState()
+	all(t, map[string]bool{"a root of another owner is refused": statefile.ReasonOf(err) == statefile.ReasonWrongOwner})
+	wrongUser := p
+	wrongUser.UID++
+	_, err = wrongUser.openState()
+	all(t, map[string]bool{"a folder of another user is refused": statefile.ReasonOf(err) == statefile.ReasonWrongOwner})
 }
 
 // Brief 6 (probe targets): the probe pings the default of [probe] targets of
@@ -202,6 +199,22 @@ func TestProbeDefaults(t *testing.T) {
 		"outage files in the state folder":     cfg.Outage.Stick != nil && cfg.Outage.StickRule == p.fileRule(),
 		"the outage threshold is the engine's": cfg.Outage.Threshold == 0 && cfg.Outage.Roles == nil,
 	})
+}
+
+// The target list is taken whole or not at all, and the echo socket is asked for with the
+// router's receive buffer and queue (32 KiB, 32 packets).
+func TestTargetListAndSocketSizes(t *testing.T) {
+	if got := parseTargets("192.0.2.1,198.51.100.7"); len(got) != 2 || got[1].String() != "198.51.100.7" {
+		t.Fatalf("parseTargets = %v", got)
+	}
+	for _, bad := range []string{"192.0.2.1,nonsense,198.51.100.7", "192.0.2.1,", "", "192.0.2.1 198.51.100.7"} {
+		if got := parseTargets(bad); got != nil {
+			t.Errorf("parseTargets(%q) = %v, want nothing", bad, got)
+		}
+	}
+	if probeRcvBuf != 32<<10 || probeQueue != 32 {
+		t.Fatalf("echo socket sizes %d, %d", probeRcvBuf, probeQueue)
+	}
 }
 
 // Brief 3, Q5: the speed foundation is on, reads nmb.conf of the settings folder as root's
@@ -253,6 +266,10 @@ func TestIdentity(t *testing.T) {
 		{&debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "0123456789abcdef0123"}}}, true, "NetworkMeasureBox/0123456789ab"},
 		{&debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "0123456789AB;rm"}}}, true, "NetworkMeasureBox"},
 		{&debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "0123"}}}, true, "NetworkMeasureBox"},
+		{&debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "0123456789a"}}}, true, "NetworkMeasureBox"},
+		{&debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "0123456789ag0000"}}}, true, "NetworkMeasureBox"},
+		{&debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "fedcba987654"}}}, true, "NetworkMeasureBox/fedcba987654"},
+		{&debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.time", Value: "0123456789abcdef"}}}, true, "NetworkMeasureBox"},
 	} {
 		if got := Identity(func() (*debug.BuildInfo, bool) { return c.info, c.ok }); got != c.want {
 			t.Errorf("identity %q, want %q", got, c.want)
@@ -262,10 +279,11 @@ func TestIdentity(t *testing.T) {
 
 // valueNames are the names of package routerd this package may use: types, constants and the
 // readers of the machine that go into Deps. Every way into the daemon body or a client (Run,
-// Status, Results, SpeedTest, RefuseStart and the nmbprobe build's *Unfiltered) is missing.
-var valueNames = []string{"ClockSyncSource", "ClockSynced", "Component", "DataPlace", "Deps", "Folder", "NewBootSource",
+// Status, Results, SpeedTest, RefuseStart and the nmbprobe build's *Unfiltered) is missing;
+// SpeedDepsCLI is the value the speed test client is given, not the client.
+var valueNames = []string{"ClockSyncSource", "ClockSynced", "Component", "DataPlace", "Deps", "Durable", "Folder", "NewBootSource",
 	"OutageConfig", "PeerTable", "ProbeConfig", "ReadMemory", "RedirectStderr", "ResultsDeps", "RootComponent", "RunDeps",
-	"Signals", "SpeedDeps", "StatusDeps", "WebDeps"}
+	"Signals", "SpeedDeps", "SpeedDepsCLI", "StatusDeps", "WebDeps"}
 
 // Brief B1, 8 (no way around the filter): the product files of this package name only values
 // of package routerd, never an entry of the daemon or a client, and do not import package
