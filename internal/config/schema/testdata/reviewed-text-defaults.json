@@ -15,6 +15,7 @@
     "probe.targets": "1.1.1.1,8.8.8.8,9.9.9.9,185.222.222.222",
     "proxy.dns": "1.1.1.1,2606:4700:4700::1111",
     "smtp.host": "localhost",
+    "speedtest.librespeed_list_url": "https://librespeed.org/backend-servers/servers.php",
     "speedtest.schedule_cron": "0 * * * *",
     "system.data_dir": "/var/lib/nmb",
     "system.log_dir": "/var/log/nmb",

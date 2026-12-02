@@ -1,0 +1,36 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: load/default-section",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "[DEFAULT] is an unknown section, warned; its keys go nowhere (F-04a 3.2 rule 6)",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "default_section",
+              "key": "DEFAULT",
+              "line": 1
+            }
+          ],
+          "values": {
+            "duckdns.enabled": "false",
+            "web.port": "8081"
+          }
+        }
+      },
+      "id": "config.load.default-section",
+      "input": {
+        "file": "[DEFAULT]\nenabled = true\n[web]\nport = 8081\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

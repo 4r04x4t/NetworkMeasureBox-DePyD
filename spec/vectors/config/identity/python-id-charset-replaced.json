@@ -1,0 +1,38 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: identity/python-id-charset-replaced",
+  "format": 1,
+  "op": "identity",
+  "vectors": [
+    {
+      "desc": "an id Python accepted but the native rule refuses is replaced (reason charset)",
+      "expect": {
+        "output": {
+          "event": "box_uid_replaced",
+          "reason": "charset",
+          "status": "replaced",
+          "written": true
+        }
+      },
+      "id": "config.identity.python-id-charset-replaced",
+      "input": {
+        "collector_native": true,
+        "native": {
+          "state": "absent"
+        },
+        "python": {
+          "state": "present",
+          "text": "nmb-abc_def-ghj\n"
+        },
+        "writes": true
+      },
+      "kf": ["KF-0296"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

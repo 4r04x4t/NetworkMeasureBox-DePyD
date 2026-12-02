@@ -28,6 +28,10 @@ func Names() []string {
 		"data_cap.lag_mb", "data_cap.decision_wired", "data_cap.decision_wifi", "data_cap.decision_usb",
 		"data_cap.decision_lag", "data_cap.by_type",
 		"isp.connection_type",
+		"speedtest.automated_engine", "speedtest.mixed_engines",
+		"speedtest.librespeed_interval_min", "speedtest.librespeed_server", "speedtest.librespeed_servers",
+		"speedtest.librespeed_streams", "speedtest.librespeed_duration", "speedtest.librespeed_allow_http",
+		"speedtest.librespeed_list_url", "speedtest.librespeed_getip",
 	}
 }
 

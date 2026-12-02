@@ -206,7 +206,7 @@
           "sub": false
         },
         {
-          "metas": ["schema"],
+          "metas": ["schema", "log-components", "log-levels", "log-limits"],
           "names": ["*.json", "*.md"],
           "owner": "F-04c",
           "path": "spec/log",
@@ -261,7 +261,7 @@
           "sub": false
         },
         {
-          "metas": [],
+          "metas": ["log-limits"],
           "names": ["limits.json"],
           "owner": "F-04c",
           "path": "spec/log",
@@ -387,6 +387,15 @@
           "path": "spec/vectors",
           "raw": false,
           "sub": true
+        },
+        {
+          "desc": "raw golden text of area db: Python's float.hex(), repr(x) and repr(round(x, 2)), tab-separated, read by C-02's tests (brief C-02 2.10, T-MIG-8)",
+          "metas": [],
+          "names": ["*.tsv"],
+          "owner": "C-02",
+          "path": "spec/vectors/db",
+          "raw": true,
+          "sub": false
         },
         {
           "desc": "F-07c down-payment on F-07b's fixture_dirs: the raw text fixtures of area ipc, indexed in its fixtures.json; F-07b replaces this row",

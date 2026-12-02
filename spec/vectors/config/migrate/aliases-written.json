@@ -1,0 +1,89 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: migrate/aliases-written",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "a file with both pairs: a native save writes the canonical key and the alias",
+      "expect": {
+        "output": {
+          "file": "[traffic_gate]\nthreshold_percent = 7.5\n[speedtest]\nidle_threshold_percent = 7.5\n"
+        }
+      },
+      "id": "config.migrate.aliases-written",
+      "input": {
+        "changes": [
+          {
+            "key": "traffic_gate.threshold_percent",
+            "op": "set",
+            "value": "7.5"
+          }
+        ],
+        "channel": "api",
+        "file": "[traffic_gate]\nthreshold_percent = 5.0\n[speedtest]\nidle_threshold_percent = 5.0\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "a file without the alias gets it while a Python reader remains",
+      "expect": {
+        "output": {
+          "file": "[traffic_gate]\nthreshold_percent = 7.5\n\n[speedtest]\nidle_threshold_percent = 7.5\n"
+        }
+      },
+      "id": "config.migrate.aliases-written-2",
+      "input": {
+        "bridge": {
+          "python_reader": true,
+          "state_id": "s-test",
+          "writer": "native"
+        },
+        "changes": [
+          {
+            "key": "traffic_gate.threshold_percent",
+            "op": "set",
+            "value": "7.5"
+          }
+        ],
+        "channel": "api",
+        "file": "[traffic_gate]\nthreshold_percent = 5.0\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "and none after the last Python reader",
+      "expect": {
+        "output": {
+          "file": "[traffic_gate]\nthreshold_percent = 7.5\n"
+        }
+      },
+      "id": "config.migrate.aliases-written-3",
+      "input": {
+        "changes": [
+          {
+            "key": "traffic_gate.threshold_percent",
+            "op": "set",
+            "value": "7.5"
+          }
+        ],
+        "channel": "api",
+        "file": "[traffic_gate]\nthreshold_percent = 5.0\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

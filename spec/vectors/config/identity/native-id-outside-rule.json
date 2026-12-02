@@ -1,0 +1,38 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: identity/native-id-outside-rule",
+  "format": 1,
+  "op": "identity",
+  "vectors": [
+    {
+      "desc": "a native file outside the rule is replaced",
+      "expect": {
+        "output": {
+          "event": "box_uid_replaced",
+          "reason": "length",
+          "status": "replaced",
+          "written": true
+        }
+      },
+      "id": "config.identity.native-id-outside-rule",
+      "input": {
+        "collector_native": true,
+        "native": {
+          "state": "present",
+          "text": "nmb-x\n"
+        },
+        "python": {
+          "state": "absent"
+        },
+        "writes": true
+      },
+      "kf": ["KF-0296"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

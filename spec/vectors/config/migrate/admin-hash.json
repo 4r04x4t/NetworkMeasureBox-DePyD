@@ -1,0 +1,27 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: migrate/admin-hash",
+  "format": 1,
+  "op": "migrate",
+  "vectors": [
+    {
+      "desc": "a plain admin password gets its PBKDF2 hash in the migration save; the plain line stays",
+      "expect": {
+        "output": {
+          "file_contains": ["admin_password = Plain-Admin-Example", "admin_password_hash = $pbkdf2-sha256$i=600000$"],
+          "hash_verifies": "Plain-Admin-Example"
+        }
+      },
+      "id": "config.migrate.admin-hash",
+      "input": {
+        "file": "[web]\nadmin_password = Plain-Admin-Example\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

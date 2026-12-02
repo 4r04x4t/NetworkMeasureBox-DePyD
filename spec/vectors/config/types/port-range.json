@@ -1,0 +1,27 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: types/port-range",
+  "format": 1,
+  "op": "type",
+  "vectors": [
+    {
+      "desc": "a port above 65535 is out of range",
+      "expect": {
+        "output": {
+          "codes": ["range"]
+        }
+      },
+      "id": "config.types.port-range",
+      "input": {
+        "key": "web.port",
+        "text": "70000"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

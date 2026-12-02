@@ -1,0 +1,42 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: save/refused-keeps-file",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "one invalid value refuses the set: nothing written",
+      "expect": {
+        "error": {
+          "code": "type"
+        },
+        "output": {
+          "file": "[web]\nport = 8080\n[iperf]\nduration = 17\n"
+        }
+      },
+      "id": "config.save.refused-keeps-file",
+      "input": {
+        "changes": [
+          {
+            "key": "iperf.duration",
+            "op": "set",
+            "value": "20"
+          },
+          {
+            "key": "web.port",
+            "op": "set",
+            "value": "nope"
+          }
+        ],
+        "channel": "api",
+        "file": "[web]\nport = 8080\n[iperf]\nduration = 17\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

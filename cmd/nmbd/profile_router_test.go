@@ -144,19 +144,20 @@ func TestRouterFolderRules(t *testing.T) {
 	}
 }
 
-// B-R22, brief RT-1043b 3.5: the uid table of the control socket has two rows and no more: the
-// daemon's user 372 hosts nmbd, root hosts priv. Every other uid hosts nothing.
+// B-R22, brief RT-1043b 3.5; RT-BOT-1 D4: the uid table of the control socket has three rows and
+// no more: the daemon's user 372 hosts nmbd, root hosts priv, the bot's user 373 hosts bot.
+// Every other uid hosts nothing.
 func TestRouterPeers(t *testing.T) {
 	peers := routerPeers()
-	if len(peers) != 2 || peers[372] != "nmbd" || peers[0] != "priv" {
-		t.Fatalf("uid table %v, want 372: nmbd and 0: priv", peers)
+	if len(peers) != 3 || peers[372] != "nmbd" || peers[0] != "priv" || peers[373] != "bot" {
+		t.Fatalf("uid table %v, want 372: nmbd, 0: priv and 373: bot", peers)
 	}
-	for _, uid := range []uint32{1, 371, 373, 1000, 65534, 1<<32 - 1} {
+	for _, uid := range []uint32{1, 371, 374, 1000, 65534, 1<<32 - 1} {
 		if comps, err := peers.ComponentOf(uid); err == nil || len(comps) != 0 {
 			t.Errorf("uid %d hosts %v", uid, comps)
 		}
 	}
-	for uid, want := range map[uint32]string{372: "nmbd", 0: "priv"} {
+	for uid, want := range map[uint32]string{372: "nmbd", 0: "priv", 373: "bot"} {
 		if comps, err := peers.ComponentOf(uid); err != nil || len(comps) != 1 || comps[0] != want {
 			t.Errorf("uid %d: %v, %v; want %s", uid, comps, err, want)
 		}

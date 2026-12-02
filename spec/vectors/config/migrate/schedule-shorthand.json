@@ -1,0 +1,26 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: migrate/schedule-shorthand",
+  "format": 1,
+  "op": "migrate",
+  "vectors": [
+    {
+      "desc": "a schedule shorthand the cron type refuses is converted",
+      "expect": {
+        "output": {
+          "file_contains": ["schedule_cron = */30 * * * *"]
+        }
+      },
+      "id": "config.migrate.schedule-shorthand",
+      "input": {
+        "file": "[speedtest]\nschedule_cron = every 30 minutes\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

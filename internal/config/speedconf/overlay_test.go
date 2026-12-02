@@ -3,6 +3,7 @@ package speedconf
 import (
 	"errors"
 	"net/netip"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -382,7 +383,7 @@ func fuzzedOverrideFaults(base, s Settings, size int) map[string]bool {
 		"neither applied nor refused":      !applied && s.Override.State != OverrideRefused,
 		"refused without a code":           !applied && s.Override.Code == "",
 		"refused and a bit set":            !applied && s.Override.Web != 0,
-		"refused and a value changed":      !applied && (ip.Duration != base.Iperf.Duration || ip.TargetHost != base.Iperf.TargetHost || sp != base.Speedtest),
+		"refused and a value changed":      !applied && (ip.Duration != base.Iperf.Duration || ip.TargetHost != base.Iperf.TargetHost || !reflect.DeepEqual(sp, base.Speedtest)),
 		"applied over the size":            applied && size > MaxOverrideBytes,
 		"duration outside the web's range": outside(ip.Duration, 3, 15),
 		"streams outside":                  outside(ip.Parallel, 1, 4),

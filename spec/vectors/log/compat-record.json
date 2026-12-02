@@ -1,0 +1,112 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "log",
+  "desc": "The compatibility record of F-04c 3.6.6: Python's fields of /api/dev/logs (DevLogRecord.to_dict, devlog.py@ad3758c:88-102) in Python's order, then the native fields. Written from the Python source; F-05's golden answers of /api/dev/logs and nmb-cli logs --json are not captured yet.",
+  "format": 1,
+  "op": "compat_record",
+  "vectors": [
+    {
+      "desc": "an empty msg shows the event; a trace line is Python's TRACE 5; no err or stack gives exc null",
+      "expect": {
+        "output": {
+          "record": {
+            "boot": "0000abcd",
+            "cursor": {
+              "boot": "0000abcd",
+              "pid": 1,
+              "seq": 1
+            },
+            "event": "echo_sent",
+            "exc": null,
+            "filename": "",
+            "func": "",
+            "id": 1,
+            "level": "TRACE",
+            "level_no": 5,
+            "line": 0,
+            "logger": "nmb.probe",
+            "message": "echo_sent",
+            "pid": 1,
+            "seq": 1,
+            "thread": "",
+            "ts": 1794477600000,
+            "ts_iso": "2026-11-12 10:00:00.000+00:00"
+          }
+        }
+      },
+      "id": "log.compat.empty-msg",
+      "input": {
+        "id": 1,
+        "line": "{\"time\":\"2026-11-12T10:00:00.000Z\",\"level\":\"trace\",\"comp\":\"probe\",\"event\":\"echo_sent\",\"msg\":\"\",\"boot\":\"0000abcd\",\"mono\":1,\"pid\":1,\"seq\":1}",
+        "zone_offset_s": 0
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RE-0331"]
+    },
+    {
+      "desc": "an error line with sub, src, err and stack, in a zone of +09:00",
+      "expect": {
+        "output": {
+          "python_keys": [
+            "id",
+            "ts",
+            "ts_iso",
+            "level",
+            "level_no",
+            "logger",
+            "func",
+            "line",
+            "filename",
+            "thread",
+            "message",
+            "exc"
+          ],
+          "record": {
+            "boot": "0000abcd",
+            "cursor": {
+              "boot": "0000abcd",
+              "pid": 4242,
+              "seq": 9
+            },
+            "event": "lease_failed",
+            "exc": "read: timeout\nnmb/x.f dhcp/client.go:12",
+            "filename": "client.go",
+            "func": "",
+            "id": 7,
+            "level": "ERROR",
+            "level_no": 40,
+            "line": 0,
+            "logger": "nmb.netd.dhcp",
+            "message": "the lease failed",
+            "pid": 4242,
+            "seq": 9,
+            "thread": "",
+            "ts": 1794477600123,
+            "ts_iso": "2026-11-12 19:00:00.123+09:00",
+            "values": {
+              "iface": "eth0"
+            }
+          }
+        }
+      },
+      "id": "log.compat.error-line",
+      "input": {
+        "id": 7,
+        "line": "{\"time\":\"2026-11-12T10:00:00.123Z\",\"level\":\"error\",\"comp\":\"netd\",\"sub\":\"dhcp\",\"event\":\"lease_failed\",\"msg\":\"the lease failed\",\"values\":{\"iface\":\"eth0\"},\"err\":\"read: timeout\",\"stack\":\"nmb/x.f dhcp/client.go:12\",\"boot\":\"0000abcd\",\"mono\":11231000,\"pid\":4242,\"seq\":9,\"src\":\"dhcp/client.go:12\"}",
+        "zone_offset_s": 32400
+      },
+      "provenance": {
+        "added": "2026-11-12",
+        "by": "C-03b",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RE-0331", "REQ-RM-1197"]
+    }
+  ]
+}

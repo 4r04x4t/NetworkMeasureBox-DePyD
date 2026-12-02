@@ -1,0 +1,34 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: save/percent",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "a percent sign is written as is (no interpolation)",
+      "expect": {
+        "output": {
+          "file": "[isp]\nname = 100% Fiber\n"
+        }
+      },
+      "id": "config.save.percent",
+      "input": {
+        "changes": [
+          {
+            "key": "isp.name",
+            "op": "set",
+            "value": "100% Fiber"
+          }
+        ],
+        "channel": "api",
+        "file": "[isp]\nname = x\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: bootcopy/after-restore",
+  "format": 1,
+  "op": "restore",
+  "vectors": [
+    {
+      "desc": "after a whole restore the boot copy is rewritten from the result; file 0640 (REQ-CL-0360)",
+      "expect": {
+        "output": {
+          "file": "[web]\nport = 8081\n",
+          "mode": "0640",
+          "sync_requested": true
+        }
+      },
+      "id": "config.bootcopy.after-restore",
+      "input": {
+        "file": "[web]\nport = 8080\n",
+        "whole": "[web]\nport = 8081\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

@@ -46,7 +46,7 @@ func personalKeys() []string {
 		"network.dns_secondary", "network.pppoe_user", "network.wan2_gateway", "network.wan2_ip", "network.wan2_mac",
 		"network.wan_gateway", "network.wan_ip", "network.wan_mac", "network.wifi_ssid", "openvpn.dns",
 		"openvpn.public_endpoint", "probe.targets", "proxy.dns", "proxy.username", "smtp.from_addr", "smtp.to_addrs",
-		"smtp.user", "system.box_id", "tailscale.hostname", "telegram.allowed_chat_ids", "uplink_trust.networks",
+		"smtp.user", "speedtest.librespeed_servers", "system.box_id", "tailscale.hostname", "telegram.allowed_chat_ids", "uplink_trust.networks",
 		"web.admin_username", "web.host", "web.host_names", "wifi_uplink.ssid", "wireguard.dns",
 		"wireguard.public_endpoint"}
 }

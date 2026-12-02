@@ -1,0 +1,34 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: migrate/removed-keys",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "removed keys in a file are kept through a native save (REQ-CL-0432)",
+      "expect": {
+        "output": {
+          "file": "[system]\nsqm_algorithm = cake\n[traffic_gate]\ncooldown_sec = 5\n[iperf]\nduration = 20\n"
+        }
+      },
+      "id": "config.migrate.removed-keys",
+      "input": {
+        "changes": [
+          {
+            "key": "iperf.duration",
+            "op": "set",
+            "value": "20"
+          }
+        ],
+        "channel": "api",
+        "file": "[system]\nsqm_algorithm = cake\n[traffic_gate]\ncooldown_sec = 5\n[iperf]\nduration = 17\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

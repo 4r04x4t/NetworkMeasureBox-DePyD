@@ -1,0 +1,26 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: migrate/schedule-kept",
+  "format": 1,
+  "op": "migrate",
+  "vectors": [
+    {
+      "desc": "a cron schedule stays byte-identical (REQ-CL-0427)",
+      "expect": {
+        "output": {
+          "file": "[speedtest]\nschedule_cron = 5 * * * *\n"
+        }
+      },
+      "id": "config.migrate.schedule-kept",
+      "input": {
+        "file": "[speedtest]\nschedule_cron = 5 * * * *\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

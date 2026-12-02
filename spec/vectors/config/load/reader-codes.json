@@ -1,0 +1,35 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: load/reader-codes",
+  "format": 1,
+  "op": "load",
+  "vectors": [
+    {
+      "desc": "a header with trailing text is read with header_trailing_text",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "header_trailing_text",
+              "key": "web",
+              "line": 1
+            }
+          ],
+          "values": {
+            "web.port": "8081"
+          }
+        }
+      },
+      "id": "config.load.reader-codes",
+      "input": {
+        "file": "[web] trailing\nport = 8081\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

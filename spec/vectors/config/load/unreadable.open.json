@@ -1,0 +1,105 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: load/unreadable",
+  "format": 1,
+  "op": "open",
+  "vectors": [
+    {
+      "desc": "an unreadable nmb.conf (symlink): status unreadable, failsafe values, saves refused (KF-0279)",
+      "expect": {
+        "output": {
+          "reason": "not_regular",
+          "save_error": "file_unreadable",
+          "state": "unreadable",
+          "values": {
+            "web.port": "80"
+          }
+        }
+      },
+      "id": "config.load.unreadable",
+      "input": {
+        "file": "[web]\nport = 8081\n",
+        "form": "symlink"
+      },
+      "kf": ["KF-0279"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "an unreadable nmb.conf (two-links): status unreadable, failsafe values, saves refused (KF-0279)",
+      "expect": {
+        "output": {
+          "reason": "not_regular",
+          "save_error": "file_unreadable",
+          "state": "unreadable",
+          "values": {
+            "web.port": "80"
+          }
+        }
+      },
+      "id": "config.load.unreadable-2",
+      "input": {
+        "file": "[web]\nport = 8081\n",
+        "form": "two-links"
+      },
+      "kf": ["KF-0279"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "an unreadable nmb.conf (fifo): status unreadable, failsafe values, saves refused (KF-0279)",
+      "expect": {
+        "output": {
+          "reason": "not_regular",
+          "save_error": "file_unreadable",
+          "state": "unreadable",
+          "values": {
+            "web.port": "80"
+          }
+        }
+      },
+      "id": "config.load.unreadable-3",
+      "input": {
+        "file": "[web]\nport = 8081\n",
+        "form": "fifo"
+      },
+      "kf": ["KF-0279"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "an unreadable nmb.conf (oversize): status unreadable, failsafe values, saves refused (KF-0279)",
+      "expect": {
+        "output": {
+          "reason": "oversized",
+          "save_error": "file_unreadable",
+          "state": "unreadable",
+          "values": {
+            "web.port": "80"
+          }
+        }
+      },
+      "id": "config.load.unreadable-4",
+      "input": {
+        "file": "[web]\nport = 8081\n",
+        "form": "oversize"
+      },
+      "kf": ["KF-0279"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

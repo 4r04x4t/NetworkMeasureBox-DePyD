@@ -1,0 +1,27 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: types/string-plain",
+  "format": 1,
+  "op": "type",
+  "vectors": [
+    {
+      "desc": "an ordinary string is its own text",
+      "expect": {
+        "output": {
+          "text": "Fiber Net"
+        }
+      },
+      "id": "config.types.string-plain",
+      "input": {
+        "key": "isp.name",
+        "text": "Fiber Net"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

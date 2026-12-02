@@ -1,0 +1,33 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: migrate/bridge-saves-repeated",
+  "format": 1,
+  "op": "switches",
+  "vectors": [
+    {
+      "desc": "forward, back, forward: each agent-line rewrite is its own migration save (O-F04-188)",
+      "expect": {
+        "output": {
+          "files": [
+            "[speedtest]\n",
+            "[speedtest]\nuser_agent_mode = nmb_identity\nuser_agent = NetworkMeasureBox/1.0 (python)\n",
+            "[speedtest]\n"
+          ],
+          "migration_versions": 3
+        }
+      },
+      "id": "config.migrate.bridge-saves-repeated",
+      "input": {
+        "file": "[speedtest]\nuser_agent_mode = nmb_identity\nuser_agent = NetworkMeasureBox/1.0 (python)\n",
+        "steps": ["forward", "back", "forward"],
+        "version_text": "1.0"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

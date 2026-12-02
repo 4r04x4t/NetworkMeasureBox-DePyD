@@ -309,15 +309,20 @@ func (s *session) account(n int, sender bool) {
 	if s.cfg.MaxBytes == 0 || t < s.cfg.MaxBytes {
 		return
 	}
-	if s.stopped.Load() {
-		return // the budget already stopped the run inside its window
-	}
+	// stopping is read before stopped: a stop inside the window stores stopped before the
+	// cancel that ends the window and sets stopping, so a stream that sees stopping also sees
+	// that stop. Read the other way round, a stream preempted between the two reads while
+	// another stream stopped the run flagged a stop inside the window as after it (gate
+	// main+int/2, mips and armv7 under QEMU).
 	if s.stopping.Load() {
-		s.overrun.Store(true) // after the window: the measurement stands (decision N-2 of round 3)
+		if !s.stopped.Load() {
+			s.overrun.Store(true) // after the window: the measurement stands (decision N-2 of round 3)
+		}
 		return
 	}
-	s.stopped.Store(true)
-	s.cancel(errBudget)
+	if s.stopped.CompareAndSwap(false, true) {
+		s.cancel(errBudget)
+	}
 }
 
 // failure turns an error of a step into a *Failure: a done context is the budget, the person's

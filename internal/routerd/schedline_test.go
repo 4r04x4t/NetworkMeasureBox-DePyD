@@ -41,8 +41,8 @@ func TestScheduleWaitsForTheLine(t *testing.T) {
 	done := b.begin()
 	b.run(21 * time.Second) // the outage opens after 15 s; the schedule is due at 20 s
 	d := b.recordWhen("the record shows the hold", func(d map[string]any) bool { return d["speed_sched_last"] == "held" })
-	wantMembers(t, "line down", d, map[string]any{"line": "down", "speed_sched_last_reason": "line_down", "speed_sched_skip_line_down": 1.0,
-		"speed_sched_skip_line_losing": nil, "speed_sched_runs": 0.0, "speed_last_status": nil})
+	wantMembers(t, "line down", d, map[string]any{"line": "down", "speed_sched_last_reason": "line_down", "speed_skip_line_down": 1.0,
+		"speed_skip_line_losing": nil, "speed_sched_runs": 0.0, "speed_last_status": nil})
 	code, rows, _ := runResults(t, b.bed)
 	if code != ExitOK || strings.Count(rows, "\n") != 1 || eng.count() != 0 ||
 		!containsAll(rows, `"status":"skipped_busy"`, `"reason_code":"line_down"`, `"trigger":"schedule"`) {
@@ -53,7 +53,7 @@ func TestScheduleWaitsForTheLine(t *testing.T) {
 		return eng.count() == 1 && d["speed_sched_last"] == "ok"
 	})
 	wantMembers(t, "line up again", d, map[string]any{"line": "up", "speed_sched_runs": 1.0, "speed_last_status": "ok",
-		"speed_sched_skip_line_down": 1.0, "speed_sched_skip_line_losing": nil, "outage_gaps": nil})
+		"speed_skip_line_down": 1.0, "speed_skip_line_losing": nil, "outage_gaps": nil})
 	b.stopOK(done)
 }
 
@@ -157,7 +157,7 @@ func TestRecordFitsTheClient(t *testing.T) {
 	d := a.details()
 	skips, absent := 0, 0
 	for name := range d {
-		if strings.HasPrefix(name, "speed_sched_skip_") {
+		if strings.HasPrefix(name, "speed_skip_") {
 			skips++
 		}
 	}

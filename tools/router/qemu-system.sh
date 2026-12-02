@@ -194,8 +194,8 @@ halted() {
 
 # wait_for TEXT LOG PID: 0 when TEXT appears in LOG, 1 when the guest ended, halted or the time ran out.
 wait_for() {
-	local end=$((SECONDS + timeout_s))
-	while [ "$SECONDS" -lt "$end" ]; do
+	local end=$(($(host_up) + timeout_s))
+	while [ "$(host_up)" -lt "$end" ]; do
 		grep -qF -- "$1" "$2" && return 0
 		if halted "$2"; then
 			echo "guest halted: $(grep -m1 -oE -- "($HALT_RE).*" "$2" | tr -d '\r')"
@@ -209,9 +209,9 @@ wait_for() {
 
 # stop_guest PID: waits for the guest to end; after the timeout stops this PID only (TERM, then KILL).
 stop_guest() {
-	local end=$((SECONDS + timeout_s))
+	local end=$(($(host_up) + timeout_s))
 	while kill -0 "$1" 2>/dev/null; do
-		if [ "$SECONDS" -ge "$end" ] || halted "$log"; then
+		if [ "$(host_up)" -ge "$end" ] || halted "$log"; then
 			kill -TERM "$1" 2>/dev/null || true
 			sleep 2
 			kill -KILL "$1" 2>/dev/null || true
@@ -226,10 +226,10 @@ stop_guest() {
 # guest NAME COMMAND: runs COMMAND in the guest; returns its exit code (99: no answer in time).
 # The guest computes the mark from $?, so the echoed command line never matches it.
 guest() {
-	local name=$1 end=$((SECONDS + timeout_s)) got
+	local name=$1 end=$(($(host_up) + timeout_s)) got
 	# shellcheck disable=SC2016 # expanded by the guest shell
 	printf '%s; echo NMB-RC-%s-$((0+$?))\n' "$2" "$name" >&8
-	while [ "$SECONDS" -lt "$end" ]; do
+	while [ "$(host_up)" -lt "$end" ]; do
 		got=$(tr -d '\r' <"$log" | grep -oE "^NMB-RC-$name-[0-9]+\$" | sed -n '$p') || true
 		[ -z "$got" ] || return "${got##*-}"
 		kill -0 "$pid" 2>/dev/null || return 99
@@ -377,7 +377,10 @@ user_clash() {
 }
 
 # host_up: the PC's own uptime in whole seconds (monotonic: bash's SECONDS follows the wall clock,
-# which the PC's time sync set back by 11 s in one self-test run).
+# which the PC's time sync set back by 11 s in one self-test run). Every wait of this runner
+# (wait_for, stop_guest, guest) counts on it: under WSL2 the wall clock jumped 21 s ahead during one
+# 'sleep 1' and back again, and a SECONDS deadline failed system:boot, system:ipk or system:fw of
+# a guest that had answered at once (gate main+int/2, 20% of self-test runs on an idle PC).
 host_up() {
 	local up _
 	read -r up _ </proc/uptime

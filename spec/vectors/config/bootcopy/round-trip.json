@@ -1,0 +1,30 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: bootcopy/round-trip",
+  "format": 1,
+  "op": "takeover",
+  "vectors": [
+    {
+      "desc": "a masked copy taken back keeps every value (REQ-CL-0392)",
+      "expect": {
+        "output": {
+          "changed": [],
+          "file": "[web]\nport = 8081\n[smtp]\npassword = s3cret-example\nuser = someone\n"
+        }
+      },
+      "id": "config.bootcopy.round-trip",
+      "input": {
+        "api": [],
+        "copy": "[web]\nport = 8081\n[smtp]\npassword = __KEEP_CURRENT__\nuser = __KEEP_CURRENT__\n",
+        "file": "[web]\nport = 8081\n[smtp]\npassword = s3cret-example\nuser = someone\n",
+        "last_written": ""
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

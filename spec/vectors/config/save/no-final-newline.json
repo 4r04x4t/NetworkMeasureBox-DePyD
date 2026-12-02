@@ -1,0 +1,35 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: save/no-final-newline",
+  "format": 1,
+  "op": "save",
+  "vectors": [
+    {
+      "desc": "a file without a final newline gets one; no line is joined (KF-0014)",
+      "expect": {
+        "output": {
+          "file": "[web]\nport = 8081\n[iperf]\nduration = 17\n"
+        }
+      },
+      "id": "config.save.no-final-newline",
+      "input": {
+        "changes": [
+          {
+            "key": "web.port",
+            "op": "set",
+            "value": "8081"
+          }
+        ],
+        "channel": "api",
+        "file": "[web]\nport = 8080\n[iperf]\nduration = 17"
+      },
+      "kf": ["KF-0014"],
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

@@ -67,6 +67,11 @@ type Speedtest struct {
 	ScheduleMode      schema.SpeedtestScheduleMode
 	ScheduleQuiet     Window
 	ScheduleJitterPct int64
+	// The engines of a scheduled run (package M-17): one engine or "all", and the engines of
+	// "all" in the order written.
+	AutomatedEngine schema.SpeedtestAutomatedEngine
+	MixedEngines    []string
+	LibreSpeed      LibreSpeed
 }
 
 // DataCap is every key of [data_cap].
@@ -119,8 +124,40 @@ const (
 // ActionWords are the three words of [web] actions.
 func ActionWords() []string { return []string{ActionsOff, ActionsTest, ActionsAll} }
 
-// webKeys are the keys of [web] the dialect keeps.
-func webKeys() map[string]bool { return map[string]bool{webKey: true, actionsKey: true} }
+// Telegram is what this reader takes of [telegram] (package RT-BOT-1, brief D2): whether the
+// owner switched the router's bot on. As Web.Enabled it is true only when the file itself sets
+// enabled to a true word (the schema's default is false; a missing, unreadable or invalid value
+// is false). The token and the chat ids are not settings of this file on the router (nmbd's
+// user reads it): SecretKeys says that the file names token or allowed_chat_ids all the same,
+// so that the bot can warn; their values are never kept by this reader.
+type Telegram struct {
+	Enabled    bool
+	SecretKeys bool
+}
+
+// The keys of [telegram] this reader looks at (spec/config/keys.json telegram.enabled, type
+// bool; telegram.token and telegram.allowed_chat_ids by name only).
+const (
+	telegramSection = "telegram"
+	telegramKey     = webKey
+)
+
+// aloneSection: a section of which the key enabled alone is kept.
+func aloneSection(section string) bool {
+	return section == webSection || section == telegramSection
+}
+
+// telegramSecretKey: a key of [telegram] whose value belongs in the bot's root-only file.
+func telegramSecretKey(key string) bool { return key == "token" || key == "allowed_chat_ids" }
+
+// keptAlone: a key the dialect keeps of a section that is not one of the speed sections: of
+// [web] enabled and actions, of [telegram] enabled.
+func keptAlone(section, key string) bool {
+	if section == webSection {
+		return key == webKey || key == actionsKey
+	}
+	return section == telegramSection && key == telegramKey
+}
 
 // Settings is one read.
 type Settings struct {
@@ -132,6 +169,7 @@ type Settings struct {
 	DataCap   DataCap
 	ISP       ISP
 	Web       Web
+	Telegram  Telegram
 	// Override is what became of the web page's own values (overlay.go); its State is "" when no
 	// overlay was asked for (Read).
 	Override Override
@@ -217,6 +255,7 @@ func decode(doc *document, state State, reason string, table keyTable) Settings 
 	s.Lost, s.Sum = doc.lost, doc.sum
 	s.Issues = append(s.Issues, doc.issues...)
 	s.Issues = append(s.Issues, applyWeb(&s, doc)...)
+	s.Issues = append(s.Issues, applyTelegram(&s, doc)...)
 	s.Issues = append(s.Issues, applyDocument(&s, doc, fields, table)...)
 	return s
 }
@@ -244,6 +283,18 @@ func applyWeb(s *Settings, doc *document) []Issue {
 		issues = append(issues, Issue{Section: webSection, Key: actionsKey, Line: act.line, Code: string(codeEnum)})
 	}
 	return issues
+}
+
+// applyTelegram sets Telegram from the file only, as applyWeb does for Web.
+func applyTelegram(s *Settings, doc *document) []Issue {
+	s.Telegram.SecretKeys = doc.telegramSecret
+	e := doc.keys[telegramSection][telegramKey]
+	delete(doc.keys, telegramSection)
+	if e == nil {
+		return nil
+	}
+	f := boolField(telegramSection+"."+telegramKey, func(s *Settings) *bool { return &s.Telegram.Enabled })
+	return setValue(s, f, schema.Key{Section: telegramSection, Key: telegramKey}, e)
 }
 
 // applyDocument sets every wanted key the file has, and reports the keys it does not take.

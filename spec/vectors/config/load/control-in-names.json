@@ -1,0 +1,26 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: load/control-in-names",
+  "format": 1,
+  "op": "status",
+  "vectors": [
+    {
+      "desc": "names from the file reach the status escaped by C-03's rule (O-F04-136)",
+      "expect": {
+        "output": {
+          "issue_keys": ["web.bad\\u{1}key", "web.ok\\u{202e}key"]
+        }
+      },
+      "id": "config.load.control-in-names",
+      "input": {
+        "file": "[web]\nbad\u0001key = 1\nok‮key = 2\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

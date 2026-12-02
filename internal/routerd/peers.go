@@ -10,12 +10,16 @@ import "errors"
 // that lands.
 type PeerTable map[uint32]string
 
-// Component codes of the two rows (F-04c 3.2; F-04d 4.10).
+// Component codes of the rows (F-04c 3.2; F-04d 4.10).
 const (
 	// Component is the component code of the daemon.
 	Component = "nmbd"
 	// RootComponent is the component code of uid 0.
 	RootComponent = "priv"
+	// BotComponent is the component code of the Telegram bot (F-04c 3.2: `bot`, S-11), a process
+	// of its own user on the router (package RT-BOT-1, brief D4). The only verb it may call is
+	// status.get, which is open to every component; no verb names this code as a caller.
+	BotComponent = "bot"
 )
 
 // errNoComponent: the uid is no NMB component.

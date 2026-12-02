@@ -1,0 +1,63 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "config",
+  "desc": "C-01 store vectors: types/cron-invalid",
+  "format": 1,
+  "op": "type",
+  "vectors": [
+    {
+      "desc": "an invalid cron: a step of 0",
+      "expect": {
+        "output": {
+          "codes": ["type"]
+        }
+      },
+      "id": "config.types.cron-invalid",
+      "input": {
+        "key": "speedtest.schedule_cron",
+        "text": "*/0 * * * *"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "an invalid cron: a range out of bounds",
+      "expect": {
+        "output": {
+          "codes": ["type"]
+        }
+      },
+      "id": "config.types.cron-invalid-2",
+      "input": {
+        "key": "speedtest.schedule_cron",
+        "text": "1-70/5 * * * *"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "an invalid cron: four fields",
+      "expect": {
+        "output": {
+          "codes": ["type"]
+        }
+      },
+      "id": "config.types.cron-invalid-3",
+      "input": {
+        "key": "speedtest.schedule_cron",
+        "text": "* * * *"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    }
+  ]
+}

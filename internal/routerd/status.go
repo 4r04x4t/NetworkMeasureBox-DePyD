@@ -257,6 +257,9 @@ func (dm *daemon) details() []status.Member {
 			add("clock_synced", synced)
 		}
 	}
+	if dm.syncSource != nil {
+		text("clock_sync_source", dm.syncSource())
+	}
 	add("log_write_errors", dm.log.writeErrors())
 	text("revision", dm.revision)
 	text("commit_time", dm.commitTime)
