@@ -157,7 +157,8 @@ func (b *fullBed) waitFor(what string, cond func() bool) {
 	for !cond() {
 		select {
 		case <-b.limit:
-			b.t.Fatalf("%s never came (stdout %s, stderr %s)", what, b.out.String(), b.errOut.String())
+			b.t.Fatalf("%s never came: at %s, %d requests sent, %d timers or ticks owed, %d replies waiting (stdout %s, stderr %s)", what,
+				b.clk.Wall().Format(time.RFC3339Nano), b.r.sends.Load(), b.clk.waiting(), len(b.r.Packets()), b.out.String(), b.errOut.String())
 		default:
 			runtime.Gosched()
 		}
@@ -214,6 +215,7 @@ func (b *fullBed) halt(done <-chan int) int {
 	b.stopping = true
 	b.stop <- syscall.SIGTERM
 	b.waitFor("the daemon to take the stop signal", func() bool { return len(b.stop) == 0 })
+	b.clk.loopGone.Store(true)
 	for {
 		b.r.Deliver() // (the engine that stops may be gone: its replies are not waited for)
 		b.settle()

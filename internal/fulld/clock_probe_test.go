@@ -29,6 +29,10 @@ type watchClock struct {
 	tickers map[*watchTicker]clock.Mono
 	// resets counts the times a timer was armed again.
 	resets atomic.Int64
+	// loopGone: the daemon was told to stop. Its loop then runs the stop and takes no tick of
+	// its ticker any more, though the ticker lives until the stop is over; a tick that comes due
+	// meanwhile is nobody's to take.
+	loopGone atomic.Bool
 	// read holds, by goroutine, the time each last read from this clock.
 	readMu sync.Mutex
 	read   map[int64]clock.Mono
@@ -202,6 +206,9 @@ func (w *watchClock) waiting() int {
 		if !now.Before(a.due) && a.at.Before(now) {
 			n++
 		}
+	}
+	if w.loopGone.Load() {
+		return n // the loop is in its stop and reads no tick any more
 	}
 	for _, due := range w.tickers {
 		if !now.Before(due) {
