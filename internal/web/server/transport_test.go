@@ -91,7 +91,7 @@ func TestHostCheck421(t *testing.T) {
 		want(t, "Host "+h, b.do(req{target: "/api/health", host: h}), 200, "")
 	}
 	bad := []string{"evil.example", "box.test.evil.example", "192.0.2.10", "localhost:port", "localhost:999999", "::1",
-		"[::1", "[::1]x", "[127.0.0.1]", "[2001:db8::9%25eth0]", "2001:db8::9"}
+		"[::1", "[::1]x", "[127.0.0.1]", "[2001:db8::9%25eth0]", "2001:db8::9", "192.0.2.9.", "127.0.0.1."}
 	for _, h := range bad {
 		want(t, "Host "+h, b.do(req{target: "/api/health", host: h}), 421, server.CodeHost)
 		a := b.do(req{target: "/", host: h})

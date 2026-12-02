@@ -30,13 +30,13 @@ func hostAllowed(header string, local netip.Addr, names []string) bool {
 	addr, err := netip.ParseAddr(host)
 	if err != nil {
 		name := strings.TrimSuffix(strings.ToLower(host), ".")
-		return !bracketed && (name == "localhost" || namesHave(names, name))
+		return !bracketed && (name == "localhost" || namesHaveName(names, name))
 	}
 	if addr.Zone() != "" || bracketed != addr.Is6() {
 		return false
 	}
 	addr = addr.Unmap()
-	return addr.IsLoopback() || (local.IsValid() && addr == local.Unmap().WithZone("")) || namesHave(names, addr.String())
+	return addr.IsLoopback() || (local.IsValid() && addr == local.Unmap().WithZone("")) || namesHaveAddr(names, addr.String())
 }
 
 // splitHost takes the port off: "[v6]" or "[v6]:port" (bracketed), "host" or "host:port".
@@ -70,13 +70,22 @@ func portText(p string) bool {
 	return true
 }
 
-// namesHave compares a lower-case name or a canonical address text with the listed names.
-func namesHave(names []string, want string) bool {
+// namesHaveAddr reports whether an address (canonical text) is among the listed names.
+func namesHaveAddr(names []string, want string) bool {
 	for _, n := range names {
-		if a, err := netip.ParseAddr(n); err == nil {
-			if a.Unmap().String() == want {
-				return true
-			}
+		if a, err := netip.ParseAddr(n); err == nil && a.Unmap().String() == want {
+			return true
+		}
+	}
+	return false
+}
+
+// namesHaveName reports whether a lower-case host name is among the listed names. A listed
+// address is never matched as a name (found by FuzzHost: "192.0.2.9." is no address literal
+// and must not pass because 192.0.2.9 is listed).
+func namesHaveName(names []string, want string) bool {
+	for _, n := range names {
+		if _, err := netip.ParseAddr(n); err == nil {
 			continue
 		}
 		if strings.TrimSuffix(strings.ToLower(n), ".") == want {

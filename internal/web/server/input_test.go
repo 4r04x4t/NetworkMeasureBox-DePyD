@@ -352,7 +352,7 @@ func FuzzQuery(f *testing.F) {
 // FuzzHost: an allowed Host is, by a second and simpler reading, a name or address of the box.
 func FuzzHost(f *testing.F) {
 	for _, s := range []string{"localhost", "localhost:8080", "[::1]:80", "127.0.0.1", "box.test", "evil.example", "192.0.2.9:80",
-		"[2001:db8::9]", "localhost.evil.example", "[::1", "localhost:", ":80", "LOCALHOST.", "127.1", "[2001:db8::9%25eth0]"} {
+		"[2001:db8::9]", "localhost.evil.example", "[::1", "localhost:", ":80", "LOCALHOST.", "127.1", "[2001:db8::9%25eth0]", "192.0.2.9."} {
 		f.Add(s)
 	}
 	local := netip.MustParseAddr("192.0.2.1")
