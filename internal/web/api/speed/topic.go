@@ -58,12 +58,15 @@ type watcher struct {
 }
 
 // value is the topic's value now and whether it differs from the last one given.
+// The job is read before the rows: the runner stores a job's rows before it marks the job done,
+// so a value that shows a job done also shows its row (never "done" with an older latest).
 func (w *watcher) value() (json.RawMessage, bool) {
+	job := w.a.shownJob()
 	if id := w.a.d.Rows.LastID(); id != w.lastID {
 		w.latest = w.a.newestRow(id)
 		w.lastID = id
 	}
-	v := topicValue{Job: w.a.shownJob(), Latest: w.latest}
+	v := topicValue{Job: job, Latest: w.latest}
 	if v.Latest == nil {
 		v.Latest = json.RawMessage("null")
 	}

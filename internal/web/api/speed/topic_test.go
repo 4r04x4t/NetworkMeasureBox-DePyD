@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"runtime"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -70,28 +69,86 @@ func TestS02b_SpeedTopicShape(t *testing.T) {
 	if len(e.list()) != 1 {
 		t.Fatalf("equal value sent again: %v", e.list())
 	}
+	// The watcher polls on its own goroutine: a tick may be read while the test changes the
+	// sources, so the test waits for the value it expects, and checks every value it saw.
 	b.do("POST", "/api/speedtest", `{}`)
 	b.clk.Advance(time.Second)
-	vals = waitLen(t, &e, 2)
-	if !strings.Contains(vals[1], `"job":{"id":"speed-1","kind":"speed","state":"running"`) {
-		t.Fatalf("job value %s", vals[1])
-	}
+	waitValue(t, b, &e, func(v topicSeen) bool { return v.Job != nil && v.Job.State == "running" })
 	b.rows.add(okRow(7))
 	b.run.finish(1, "ok", "")
 	b.clk.Advance(time.Second)
-	vals = waitLen(t, &e, 3)
-	var v struct {
-		Job    server.Job     `json:"job"`
-		Latest map[string]any `json:"latest"`
-	}
-	if err := json.Unmarshal([]byte(vals[2]), &v); err != nil || v.Job.State != "done" || v.Latest["id"] != float64(1) {
-		t.Fatalf("after the run %s", vals[2])
-	}
+	waitValue(t, b, &e, func(v topicSeen) bool { return v.Job != nil && v.Job.State == "done" })
 	b.clk.Advance(2 * time.Hour)
-	vals = waitLen(t, &e, 4)
-	if !strings.HasPrefix(vals[3], `{"job":null,"latest":{"id":1,`) {
-		t.Fatalf("old job still shown: %s", vals[3])
+	last := waitValue(t, b, &e, func(v topicSeen) bool { return v.Job == nil && v.Latest != nil })
+	if last.Latest["id"] != float64(1) {
+		t.Fatalf("latest %v", last.Latest)
+	}
+	for _, raw := range e.list() {
+		v := seen(t, raw)
+		if v.Job != nil && v.Job.State == "done" && (v.Latest == nil || v.Latest["id"] != float64(1)) {
+			t.Fatalf("a done job without its row: %s", raw)
+		}
 	}
 	cancel()
 	<-done
+}
+
+type topicSeen struct {
+	Job    *server.Job    `json:"job"`
+	Latest map[string]any `json:"latest"`
+}
+
+func seen(t *testing.T, raw string) topicSeen {
+	t.Helper()
+	var v topicSeen
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+		t.Fatalf("%s: %v", raw, err)
+	}
+	return v
+}
+
+// waitValue moves the fake clock a second at a time until a value matches (real deadline only
+// for a hung test).
+func waitValue(t *testing.T, b *bed, e *emits, ok func(topicSeen) bool) topicSeen {
+	t.Helper()
+	ctx := tier.RealDeadline(t, 20*time.Second)
+	for {
+		vals := e.list()
+		if len(vals) > 0 {
+			if v := seen(t, vals[len(vals)-1]); ok(v) {
+				return v
+			}
+		}
+		if ctx.Err() != nil {
+			t.Fatalf("not reached; values %v", vals)
+		}
+		b.clk.Advance(time.Second)
+		runtime.Gosched()
+	}
+}
+
+// S-02b r2: a job the runner finishes between the poll's two reads is never shown done with an
+// older latest row (the runner stores the row before it marks the job done; the poll reads the
+// job first). The change is made exactly between the reads, so the test is deterministic.
+func TestS02b_SpeedTopicDoneHasRow(t *testing.T) {
+	b := newBed(t)
+	b.do("POST", "/api/speedtest", `{}`)
+	b.rows.mu.Lock()
+	b.rows.onLastID = func() {
+		b.rows.add(okRow(7))
+		b.run.finish(1, "ok", "")
+	}
+	b.rows.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	var e emits
+	done := make(chan struct{})
+	go func() { capture(t, b.area).topics[speed.TopicName].Watch(ctx, e.add); close(done) }()
+	waitValue(t, b, &e, func(v topicSeen) bool { return v.Job != nil && v.Job.State == "done" })
+	cancel()
+	<-done
+	for _, raw := range e.list() {
+		if v := seen(t, raw); v.Job != nil && v.Job.State == "done" && v.Latest == nil {
+			t.Fatalf("a done job without its row: %s", raw)
+		}
+	}
 }
