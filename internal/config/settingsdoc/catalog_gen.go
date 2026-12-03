@@ -218,6 +218,7 @@ var keyDocs = [...]Doc{
 	{Name: "telegram.share_wifi_password", Label: "Share Wi-Fi password", Help: "When on, the bot may send the access point's Wi-Fi password on request."},
 	{Name: "telegram.share_wireguard_conf", Label: "Share WireGuard files", Help: "When on, the bot may send a WireGuard peer's .conf file on request."},
 	{Name: "telegram.share_wireguard_qr", Label: "Share WireGuard QR codes", Help: "When on, the bot may send a WireGuard peer's QR code on request."},
+	{Name: "telegram.summary_hour", Label: "Daily summary hour", Help: "The local hour (0-23) at which the Telegram bot sends the daily summary. Takes effect when nmb-bot restarts."},
 	{Name: "telegram.token", Label: "Bot token", Help: "The token of the Telegram bot from BotFather. It is stored secret and never shown."},
 	{Name: "traffic_gate.experimental_stop", Label: "Stop test on traffic (experimental)", Help: "Experimental: runs speed tests only on a provably idle network and stops them when traffic appears."},
 	{Name: "traffic_gate.mode", Label: "Threshold mode", Help: "How the box decides that the network is idle enough for a speed test: percent compares other traffic to the measured speed, fixed uses a set rate."},

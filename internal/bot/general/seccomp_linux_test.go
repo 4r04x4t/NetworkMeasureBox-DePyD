@@ -11,7 +11,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -68,6 +70,18 @@ func botChild(t testing.TB) {
 	defer n.Stop()
 	f := bottest.StartAPITLS(bottest.Token())
 	defer f.Close()
+	stateRoot, err := host.Layout(t).Dir(host.RootState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	me := uint32(os.Getuid()) // #nosec G115 -- a uid fits
+	if err := os.Mkdir(filepath.Join(stateRoot, "nmb-bot"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	langs := &LangFile{Root: stateRoot, RootRule: statefile.DirRule{UID: me, GID: statefile.AnyGroup}, Name: "nmb-bot",
+		Rule: statefile.DirRule{UID: me, GID: statefile.AnyGroup, Mode: 0o700},
+		File: statefile.FileRule{UID: me, GID: statefile.AnyGroup, Mode: 0o600}, Owners: []int64{4242}}
+	langs.Load()
 	st := sandbox.Install(sandbox.On)
 	if st.State() == sandbox.Unsupported {
 		fmt.Printf("%s (state %s)\n", noFilterLine, st.State())
@@ -85,18 +99,29 @@ func botChild(t testing.TB) {
 	link := nmbdctl.Link{Clock: clk, Folder: nmbdlink.Folder{Root: n.Root, RootRule: statefile.DirRule{UID: n.UID, GID: statefile.AnyGroup},
 		Name: n.Name, Rule: statefile.DirRule{UID: n.UID, GID: statefile.AnyGroup, Mode: 0o750}}}
 	d := Deps{Clock: clk, API: tgapi.NewAt(clk, f.Server.URL, f.Server.Client(), set.Token, "test"), Nmbd: link, Settings: set,
-		Log: bot.NewLogger(&lockedBuf{b: &out}, clk, 1), Stop: stop, Pace: DefaultPace(), Location: time.UTC}
+		Log: bot.NewLogger(&lockedBuf{b: &out}, clk, 1), Stop: stop, Pace: DefaultPace(), Location: time.UTC,
+		Languages: langs}
 	code := make(chan int, 1)
 	go func() { code <- Run(d) }()
 	date := strconv.FormatInt(bottest.APIDate().Unix(), 10)
 	f.Queue(`[{"update_id":1,"message":{"message_id":1,"date":` + date + `,"chat":{"id":4242,"type":"private"},"from":{"id":4242},"text":"/status"}},` +
-		`{"update_id":2,"message":{"message_id":2,"date":` + date + `,"chat":{"id":4242,"type":"private"},"from":{"id":4242},"text":"/results"}}]`)
+		`{"update_id":2,"message":{"message_id":2,"date":` + date + `,"chat":{"id":4242,"type":"private"},"from":{"id":4242},"text":"/results"}},` +
+		`{"update_id":3,"message":{"message_id":3,"date":` + date + `,"chat":{"id":4242,"type":"private"},"from":{"id":4242},"text":"/lang de"}},` +
+		`{"update_id":4,"callback_query":{"id":"9","from":{"id":4242},"data":"/ping","message":{"message_id":3,"chat":{"id":4242,"type":"private"}}}}]`)
 	wait, cancel := clk.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	f.Wait(wait, func() bool { return len(f.Sent()) >= 2 })
+	f.Wait(wait, func() bool { return len(f.Sent()) >= 4 })
 	stop <- syscall.SIGTERM
-	if c := <-code; c != 0 || len(f.Sent()) != 2 || !strings.Contains(f.Sent()[0].Text, "Line: up") {
-		t.Fatalf("exit %d, sent %+v, log %s", c, f.Sent(), out.String())
+	sent := f.Sent()
+	if c := <-code; c != 0 || len(sent) != 4 || !strings.Contains(sent[0].Text, "Line: up") || !strings.Contains(sent[2].Text, "Deutsch") ||
+		!strings.Contains(sent[3].Text, "keine Minute") { // /ping in the chat's new language
+		t.Fatalf("exit %d, sent %+v, log %s", c, sent, out.String())
+	}
+	if l, ok := langs.Get(4242); !ok || l != "de" {
+		t.Fatalf("language not kept under the filter: %q", l)
+	}
+	if methods, _ := f.Requests(); !slices.Contains(methods, "answerCallbackQuery") {
+		t.Fatalf("press not answered: %v", methods)
 	}
 	fmt.Println("bot under filter ok")
 }

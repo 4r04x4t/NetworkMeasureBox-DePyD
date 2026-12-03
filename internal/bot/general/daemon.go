@@ -6,8 +6,12 @@
 //     outage start and end, a finished speed test per notify_speed), unchanged;
 //   - the command side (internal/bot/chat): a long poll of getUpdates, one worker that answers
 //     the owner's commands from nmbd's interfaces;
-//   - the daily summary to every listed chat, once a day at SummaryHour local time, while
-//     nmbd says the clock is synchronised.
+//   - the daily summary to every listed chat, once a day at the summary hour (nmb.conf
+//     [telegram] summary_hour, default 8) local time, while nmbd says the clock is
+//     synchronised.
+//
+// A result of a test started from a chat is told by the command side only: the alert engine
+// does not see it (speedGate).
 //
 // Every message goes through one Paced sender. The token is in the client only.
 package general
@@ -15,6 +19,8 @@ package general
 import (
 	"context"
 	"os"
+	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -33,6 +39,8 @@ type API interface {
 	GetMe(ctx context.Context) (tgapi.Me, tg.Result)
 	GetUpdates(ctx context.Context, offset int64, wait time.Duration) (tgapi.Batch, tg.Result)
 	SendMessage(ctx context.Context, chatID int64, text string) tg.Result
+	SendKeyboard(ctx context.Context, chatID int64, text string, kb tgapi.Keyboard) tg.Result
+	AnswerCallback(ctx context.Context, id string) tg.Result
 	Connected() bool
 	Close()
 }
@@ -49,8 +57,8 @@ const (
 	conflictWait     = time.Minute
 	// workQueue bounds the updates waiting for the worker; more are dropped and counted.
 	workQueue = 32
-	// SummaryHour is the local hour of the daily summary.
-	SummaryHour = 8
+	// DefaultSummaryHour is the local hour of the daily summary when nmb.conf sets none.
+	DefaultSummaryHour = 8
 	// summaryCheck is how often the summary's time is looked at.
 	summaryCheck = time.Minute
 )
@@ -60,6 +68,8 @@ const (
 	EventPoll    = "bot_poll"
 	EventBusy    = "bot_busy_dropped"
 	EventSummary = "bot_summary"
+	// EventSummaryHour: the summary hour read at the start and where it came from.
+	EventSummaryHour = "bot_summary_hour"
 )
 
 // Deps is everything the daemon uses.
@@ -76,6 +86,10 @@ type Deps struct {
 	Location *time.Location
 	// FreeMemory is handed to the alert engine.
 	FreeMemory func()
+	// SummaryHour is the local hour of the daily summary (0..23; ReadSummaryHour).
+	SummaryHour int
+	// Languages keeps the chats' own languages (LangFile; nil: none).
+	Languages chat.Languages
 }
 
 // Run runs the daemon until a stop signal and returns the exit code. The settings must be
@@ -93,7 +107,7 @@ func Run(d Deps) int {
 	}
 	send := NewPaced(d.API, d.Clock, d.Pace, d.Log)
 	cb := chat.New(chat.Config{Clock: d.Clock, Nmbd: d.Nmbd, Send: send, Texts: texts, Name: d.Settings.Name,
-		Owners: d.Settings.ChatIDs, Log: d.Log})
+		Owners: d.Settings.ChatIDs, Log: d.Log, Languages: d.Languages})
 	ctx, cancel := context.WithCancel(context.Background())
 	alertStop := make(chan os.Signal, 1)
 	var wg sync.WaitGroup
@@ -129,8 +143,9 @@ func Run(d Deps) int {
 
 // job is one update with its answer's Date header.
 type job struct {
-	u    tgapi.Update
-	date time.Time
+	u     tgapi.Update
+	date  time.Time
+	fresh bool
 }
 
 // poll asks getMe until it works, then polls getUpdates. The offset is set past a batch before
@@ -138,6 +153,7 @@ type job struct {
 // twice.
 func poll(ctx context.Context, d Deps, cb *chat.Bot, work chan<- job) {
 	var back time.Duration
+	fresh := false // the first answer may hold presses of long ago
 	for ctx.Err() == nil {
 		me, r := d.API.GetMe(ctx)
 		if r.Outcome == tg.OK {
@@ -150,6 +166,7 @@ func poll(ctx context.Context, d Deps, cb *chat.Bot, work chan<- job) {
 	for ctx.Err() == nil {
 		b, r := d.API.GetUpdates(ctx, offset, PollWait)
 		if r.Outcome != tg.OK {
+			fresh = false
 			back = pause(ctx, d, r, back)
 			continue
 		}
@@ -159,11 +176,12 @@ func poll(ctx context.Context, d Deps, cb *chat.Bot, work chan<- job) {
 		}
 		for _, u := range b.Updates {
 			select {
-			case work <- job{u: u, date: b.Date}:
+			case work <- job{u: u, date: b.Date, fresh: fresh}:
 			default:
 				d.Log.Emit(bot.LevelWarn, EventBusy)
 			}
 		}
+		fresh = true
 	}
 }
 
@@ -204,12 +222,12 @@ func worker(ctx context.Context, cb *chat.Bot, work <-chan job) {
 		case <-ctx.Done():
 			return
 		case j := <-work:
-			cb.Handle(ctx, j.u, j.date)
+			cb.Handle(ctx, j.u, j.date, j.fresh)
 		}
 	}
 }
 
-// summaries sends the daily summary once a day at SummaryHour local time, only while nmbd says
+// summaries sends the daily summary once a day at d.SummaryHour local time, only while nmbd says
 // the clock is synchronised (a time from an unset clock is no day). A start after the hour
 // does not send that day's summary.
 func summaries(ctx context.Context, d Deps, cb *chat.Bot, send *Paced) {
@@ -217,10 +235,11 @@ func summaries(ctx context.Context, d Deps, cb *chat.Bot, send *Paced) {
 	if loc == nil {
 		loc = time.UTC
 	}
-	day := dayOf(d.Clock.Wall().In(loc))
-	if d.Clock.Wall().In(loc).Hour() < SummaryHour {
-		day = ""
+	hour := d.SummaryHour
+	if hour < 0 || hour > 23 {
+		hour = DefaultSummaryHour
 	}
+	day := startDay(d.Clock.Wall().In(loc), hour)
 	t := d.Clock.NewTicker(summaryCheck)
 	defer t.Stop()
 	for {
@@ -231,19 +250,85 @@ func summaries(ctx context.Context, d Deps, cb *chat.Bot, send *Paced) {
 		}
 		now := d.Clock.Wall()
 		local := now.In(loc)
-		if !cb.ClockSynced() || local.Hour() < SummaryHour || dayOf(local) == day {
+		if !due(local, hour, day, cb.ClockSynced()) {
 			continue
 		}
-		text, ok := cb.Summary(ctx, now)
+		digest, ok := cb.Summary(ctx, now)
 		if !ok {
 			continue // asked again at the next check
 		}
 		day = dayOf(local)
 		d.Log.Emit(bot.LevelInfo, EventSummary, bot.Count("chats", int64(len(d.Settings.ChatIDs))))
 		for _, id := range d.Settings.ChatIDs {
-			send.SendMessage(ctx, id, text)
+			send.SendMessage(ctx, id, cb.SummaryText(digest, id))
 		}
 	}
 }
 
 func dayOf(t time.Time) string { return t.Format(time.DateOnly) }
+
+// startDay is the day whose summary counts as sent at a start at local: today's once the hour
+// has passed (a start after the hour does not send that day's), else none.
+func startDay(local time.Time, hour int) string {
+	if local.Hour() < hour {
+		return ""
+	}
+	return dayOf(local)
+}
+
+// due: the summary is to be sent now: the clock is synchronised, the hour has come, and the
+// day's summary was not sent.
+func due(local time.Time, hour int, sent string, synced bool) bool {
+	return synced && local.Hour() >= hour && dayOf(local) != sent
+}
+
+// ownResults is what the gate asks of the command side.
+type ownResults interface {
+	TestActive() bool
+	OwnResult(status string, down, up *int64) bool
+}
+
+// speedGate keeps the results of tests started from a chat from the alert engine (the command
+// side tells them, with the job's rows). While such a test waits or runs, the engine sees the
+// last result it saw; afterwards a result that matches a row of that test is not shown either,
+// and the engine keeps seeing the one before. Any other new result passes.
+type speedGate struct {
+	own   ownResults
+	shown *watch.SpeedResult
+	held  []string // the keys of results kept back, so that they stay kept back
+}
+
+// maxHeld bounds the keys kept.
+const maxHeld = 16
+
+func (g *speedGate) filter(s *watch.Snapshot) {
+	r := s.Speed
+	switch {
+	case g.own.TestActive():
+		s.Speed = g.shown
+		return
+	case r == nil:
+	case slices.Contains(g.held, resultKey(r)):
+		s.Speed = g.shown
+		return
+	case g.own.OwnResult(r.Status, r.Down, r.Up):
+		g.held = append(g.held, resultKey(r))
+		if len(g.held) > maxHeld {
+			g.held = slices.Clone(g.held[len(g.held)-maxHeld:])
+		}
+		s.Speed = g.shown
+		return
+	}
+	g.shown = r
+}
+
+// resultKey names a result by all its members.
+func resultKey(r *watch.SpeedResult) string {
+	num := func(p *int64) string {
+		if p == nil {
+			return "-"
+		}
+		return strconv.FormatInt(*p, 10)
+	}
+	return num(r.Seq) + " " + num(r.TS) + " " + r.Status + " " + r.Reason + " " + num(r.Down) + " " + num(r.Up)
+}

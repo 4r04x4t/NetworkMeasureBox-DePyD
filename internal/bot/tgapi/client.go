@@ -228,8 +228,49 @@ func checkText(text string) error {
 // SendMessage sends a plain text (no parse mode: nothing in it is markup) without a link
 // preview. It is the bot.Sender of the alert engine and of the command answers.
 func (c *Client) SendMessage(ctx context.Context, chatID int64, text string) tg.Result {
+	return c.SendKeyboard(ctx, chatID, text, nil)
+}
+
+// Button is one inline button: its label and the command text a press sends back.
+type Button struct {
+	Text string `json:"text"`
+	Data string `json:"callback_data"`
+}
+
+// Keyboard is an inline keyboard: rows of buttons.
+type Keyboard [][]Button
+
+// Limits of a keyboard (Telegram: callback_data 1..64 bytes).
+const (
+	maxButtonData  = 64
+	maxButtonText  = 64
+	maxButtonCount = 32
+)
+
+// valid: every button has a label and data within the limits, and there are not too many.
+func (k Keyboard) valid() bool {
+	n := 0
+	for _, row := range k {
+		for _, b := range row {
+			n++
+			if b.Text == "" || len(b.Text) > maxButtonText || b.Data == "" || len(b.Data) > maxButtonData {
+				return false
+			}
+		}
+	}
+	return n <= maxButtonCount
+}
+
+// SendKeyboard is SendMessage with an inline keyboard under the text (none when kb is empty).
+func (c *Client) SendKeyboard(ctx context.Context, chatID int64, text string, kb Keyboard) tg.Result {
 	if checkText(text) != nil {
 		return tg.Result{Outcome: tg.TooLong}
+	}
+	if !kb.valid() {
+		return tg.Result{Outcome: tg.BadAnswer}
+	}
+	type markup struct {
+		Inline Keyboard `json:"inline_keyboard"`
 	}
 	body := struct {
 		ChatID  int64  `json:"chat_id"`
@@ -237,9 +278,23 @@ func (c *Client) SendMessage(ctx context.Context, chatID int64, text string) tg.
 		Preview struct {
 			Disabled bool `json:"is_disabled"`
 		} `json:"link_preview_options"`
+		Markup *markup `json:"reply_markup,omitempty"`
 	}{ChatID: chatID, Text: text}
 	body.Preview.Disabled = true
+	if len(kb) > 0 {
+		body.Markup = &markup{Inline: kb}
+	}
 	return c.call(ctx, "sendMessage", body, callTimeout).Result
+}
+
+// AnswerCallback ends a button's waiting mark (answerCallbackQuery without a text).
+func (c *Client) AnswerCallback(ctx context.Context, id string) tg.Result {
+	if id == "" || len(id) > maxCallbackID {
+		return tg.Result{Outcome: tg.BadAnswer}
+	}
+	return c.call(ctx, "answerCallbackQuery", struct {
+		ID string `json:"callback_query_id"`
+	}{ID: id}, callTimeout).Result
 }
 
 // Me is getMe's answer: the bot's id and username.
@@ -264,15 +319,15 @@ type Batch struct {
 	Date    time.Time
 }
 
-// GetUpdates is one long poll from offset, waiting up to wait for an update. Only messages are
-// asked for (brief S-11 4.2; no buttons in this build).
+// GetUpdates is one long poll from offset, waiting up to wait for an update. Only messages and
+// button presses are asked for (brief S-11 4.2; package S-11h added the buttons).
 func (c *Client) GetUpdates(ctx context.Context, offset int64, wait time.Duration) (Batch, tg.Result) {
 	body := struct {
 		Offset  int64    `json:"offset"`
 		Limit   int      `json:"limit"`
 		Timeout int64    `json:"timeout"`
 		Allowed []string `json:"allowed_updates"`
-	}{Offset: offset, Limit: pollLimit, Timeout: int64(wait / time.Second), Allowed: []string{"message"}}
+	}{Offset: offset, Limit: pollLimit, Timeout: int64(wait / time.Second), Allowed: []string{"message", "callback_query"}}
 	r := c.call(ctx, "getUpdates", body, wait+pollGrace)
 	if r.Outcome != tg.OK {
 		return Batch{}, r.Result

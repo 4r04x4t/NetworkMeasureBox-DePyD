@@ -549,6 +549,8 @@
   "config.telegram.share_wireguard_conf.label": "Надсилати файли WireGuard",
   "config.telegram.share_wireguard_qr.help": "Якщо увімкнено, бот може на запит надіслати QR-код вузла WireGuard.",
   "config.telegram.share_wireguard_qr.label": "Надсилати QR-коди WireGuard",
+  "config.telegram.summary_hour.help": "Місцева година (0-23), о якій Telegram-бот надсилає щоденний підсумок. Набирає чинності після перезапуску nmb-bot.",
+  "config.telegram.summary_hour.label": "Година щоденного підсумку",
   "config.telegram.token.help": "Токен Telegram-бота від BotFather. Зберігається таємно й ніколи не показується.",
   "config.telegram.token.label": "Токен бота",
   "config.traffic_gate.experimental_stop.help": "Експериментально: тести швидкості запускаються лише в доведено тихій мережі й зупиняються, щойно з’являється трафік.",

@@ -45,7 +45,11 @@ func (a *apiRec) GetUpdates(context.Context, int64, time.Duration) (tgapi.Batch,
 	return tgapi.Batch{}, tg.Result{Outcome: tg.OK}
 }
 func (a *apiRec) Connected() bool { return true }
-func (a *apiRec) Close()          {}
+func (a *apiRec) SendKeyboard(ctx context.Context, chat int64, text string, _ tgapi.Keyboard) tg.Result {
+	return a.SendMessage(ctx, chat, text)
+}
+func (a *apiRec) AnswerCallback(context.Context, string) tg.Result { return tg.Result{Outcome: tg.OK} }
+func (a *apiRec) Close()                                           {}
 func (a *apiRec) SendMessage(_ context.Context, chat int64, _ string) tg.Result {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -148,7 +152,8 @@ func (f *fakeNmbd) Results(context.Context, int64) ([]nmbdctl.SpeedRow, error) {
 func (f *fakeNmbd) Outages(context.Context) ([]nmbdctl.OutageRow, *nmbdctl.OutageRow, error) {
 	return nil, nil, nil
 }
-func (f *fakeNmbd) Run(context.Context) (nmbdctl.Started, error) {
+func (f *fakeNmbd) Ping(context.Context) ([]nmbdctl.PingRow, bool) { return nil, true }
+func (f *fakeNmbd) Run(context.Context, string) (nmbdctl.Started, error) {
 	f.runs++
 	return nmbdctl.Started{JobID: 1}, nil
 }
@@ -430,6 +435,7 @@ func TestUnit(t *testing.T) {
 		"NoNewPrivileges=yes", "CapabilityBoundingSet=", "AmbientCapabilities=", "ProtectSystem=strict", "PrivateTmp=yes",
 		"ProtectHome=yes", "PrivateDevices=yes", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6", "RestrictSUIDSGID=yes",
 		"SystemCallArchitectures=native", "SystemCallFilter=@system-service", "MemoryDenyWriteExecute=yes", "UMask=0077",
+		"StateDirectory=nmb-bot", "StateDirectoryMode=0700", // S-11h: the chats' languages
 	} {
 		if !slices.Contains(keys, want) {
 			t.Errorf("unit lacks %q", want)
@@ -437,7 +443,7 @@ func TestUnit(t *testing.T) {
 	}
 	for _, k := range keys {
 		if strings.HasPrefix(k, "User=root") || strings.HasPrefix(k, "AmbientCapabilities=C") || strings.HasPrefix(k, "CapabilityBoundingSet=C") ||
-			strings.HasPrefix(k, "Environment") || strings.HasPrefix(k, "StateDirectory") || strings.HasPrefix(k, "RuntimeDirectory") {
+			strings.HasPrefix(k, "Environment") || strings.HasPrefix(k, "RuntimeDirectory") || strings.HasPrefix(k, "ReadWritePaths") {
 			t.Errorf("unit has %q", k)
 		}
 	}

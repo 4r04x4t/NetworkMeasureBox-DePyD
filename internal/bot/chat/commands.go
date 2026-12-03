@@ -18,14 +18,17 @@ type handler func(b *Bot, ctx context.Context, chat int64, args []string, known 
 // commands is the command table: Python's names, with its aliases (brief S-11 4.5).
 func commands() map[string]handler {
 	help := func(b *Bot, ctx context.Context, chat int64, _ []string, _ bool) {
-		b.reply(ctx, chat, b.cfg.Texts.fill("help"))
+		x := b.tx(chat)
+		b.replyKB(ctx, chat, x.fill("help"), x.menu())
 	}
 	return map[string]handler{
 		"start": help, "help": help, "menu": help,
 		"status":  (*Bot).cmdStatus,
+		"ping":    (*Bot).cmdPing,
 		"results": (*Bot).cmdResults, "last": (*Bot).cmdResults,
 		"outages": (*Bot).cmdOutages,
-		"test":    (*Bot).cmdTest, "speedtest": (*Bot).cmdTest,
+		"test":    (*Bot).cmdTest, "speedtest": (*Bot).cmdTest, "speed": (*Bot).cmdTest,
+		"lang": (*Bot).cmdLang, "language": (*Bot).cmdLang,
 	}
 }
 
@@ -42,7 +45,7 @@ func Commands() []string {
 func (b *Bot) dispatch(ctx context.Context, chat int64, cmd Command, known bool) {
 	h, ok := commands()[cmd.Name]
 	if !ok {
-		b.reply(ctx, chat, b.cfg.Texts.fill("unknown_cmd"))
+		b.reply(ctx, chat, b.tx(chat).fill("unknown_cmd"))
 		return
 	}
 	h(b, ctx, chat, cmd.Args, known)
@@ -50,7 +53,7 @@ func (b *Bot) dispatch(ctx context.Context, chat int64, cmd Command, known bool)
 
 // cmdStatus: the line, the open or last outage, the runner, the newest result, the clock.
 func (b *Bot) cmdStatus(ctx context.Context, chat int64, _ []string, _ bool) {
-	x := b.cfg.Texts
+	x := b.tx(chat)
 	snap, ok := b.cfg.Nmbd.Status(ctx)
 	if !ok {
 		b.reply(ctx, chat, x.fill("nmbd_unreachable"))
@@ -81,7 +84,7 @@ func (b *Bot) cmdStatus(ctx context.Context, chat int64, _ []string, _ bool) {
 
 // cmdResults: the newest finished row of each engine, engines in name order.
 func (b *Bot) cmdResults(ctx context.Context, chat int64, _ []string, _ bool) {
-	x := b.cfg.Texts
+	x := b.tx(chat)
 	if err := b.hist.refresh(ctx, b.cfg.Nmbd); err != nil {
 		b.reply(ctx, chat, x.fill("nmbd_unreachable"))
 		return
@@ -103,7 +106,7 @@ const outagesShown = 5
 
 // cmdOutages: the open outage and the last ended ones, newest first.
 func (b *Bot) cmdOutages(ctx context.Context, chat int64, _ []string, _ bool) {
-	x := b.cfg.Texts
+	x := b.tx(chat)
 	rows, open, err := b.cfg.Nmbd.Outages(ctx)
 	if err != nil {
 		b.reply(ctx, chat, x.fill("nmbd_unreachable"))
@@ -125,12 +128,17 @@ func (b *Bot) cmdOutages(ctx context.Context, chat int64, _ []string, _ bool) {
 	b.reply(ctx, chat, strings.Join(lines, "\n"))
 }
 
-// cmdTest asks nmbd for a person's run and follows the job; one bot job at a time. A message
-// of unknown age does not start a run (fail closed; brief S-11 4.6).
+// cmdTest asks nmbd for a run of the named engine ("all", or none: the box's automated engine)
+// and follows the job; one bot job at a time. A message of unknown age does not start a run
+// (fail closed; brief S-11 4.6). nmbd says whether the engine is on the box.
 func (b *Bot) cmdTest(ctx context.Context, chat int64, args []string, known bool) {
-	x := b.cfg.Texts
+	x := b.tx(chat)
+	engine := ""
+	if len(args) == 1 {
+		engine = strings.ToLower(args[0])
+	}
 	switch {
-	case len(args) > 0:
+	case len(args) > 1 || (len(args) == 1 && !engineWord(engine)):
 		b.reply(ctx, chat, x.fill("test_args"))
 		return
 	case !known:
@@ -144,7 +152,7 @@ func (b *Bot) cmdTest(ctx context.Context, chat int64, args []string, known bool
 		b.reply(ctx, chat, x.fill("test_running"))
 		return
 	}
-	st, err := b.cfg.Nmbd.Run(ctx)
+	st, err := b.cfg.Nmbd.Run(ctx, engine)
 	var refused *nmbdctl.Refused
 	switch {
 	case errors.As(err, &refused):
@@ -175,7 +183,7 @@ func (b *Bot) followJob(ctx context.Context, chat, id int64) {
 		b.job = 0
 		b.mu.Unlock()
 	}()
-	x, job := b.cfg.Texts, strconv.FormatInt(id, 10)
+	x, job := b.tx(chat), strconv.FormatInt(id, 10)
 	silent := 0
 	for waited := time.Duration(0); waited < jobWaitMost && silent < jobSilentMost; waited += jobPoll {
 		if b.cfg.Clock.Sleep(ctx, jobPoll) != nil {
@@ -188,6 +196,7 @@ func (b *Bot) followJob(ctx context.Context, chat, id int64) {
 		}
 		silent = 0
 		if v.State == nmbdctl.JobDone {
+			b.remember(v.Rows)
 			b.reply(ctx, chat, x.jobText(v, job))
 			return
 		}
@@ -268,3 +277,74 @@ func languageOf(code string) string {
 
 // formatID writes a chat id.
 func formatID(id int64) string { return strconv.FormatInt(id, 10) }
+
+// engineWord: an engine's name as the runner writes them ([a-z0-9_], 1 to 16).
+func engineWord(s string) bool {
+	if len(s) == 0 || len(s) > 16 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// cmdPing: each probe target's latest minute, from nmbd's status record (Python's /ping
+// answered from the last 60 s of samples).
+func (b *Bot) cmdPing(ctx context.Context, chat int64, _ []string, _ bool) {
+	x := b.tx(chat)
+	rows, ok := b.cfg.Nmbd.Ping(ctx)
+	if !ok {
+		b.reply(ctx, chat, x.fill("nmbd_unreachable"))
+		return
+	}
+	if len(rows) == 0 {
+		b.replyKB(ctx, chat, x.fill("ping_none"), x.pingKeys())
+		return
+	}
+	lines := []string{x.fill("ping_head")}
+	for _, r := range rows {
+		addr := r.Addr.String()
+		switch {
+		case !r.Measured:
+			lines = append(lines, x.fill("ping_line_nominute", "{addr}", addr))
+		case r.AvgUs == nil:
+			lines = append(lines, x.fill("ping_line_noanswer", "{addr}", addr, "{loss}", percent(r.Lost, r.Sent)))
+		default:
+			lines = append(lines, x.fill("ping_line", "{addr}", addr, "{avg}", millis(r.AvgUs), "{loss}", percent(r.Lost, r.Sent)))
+		}
+	}
+	b.replyKB(ctx, chat, strings.Join(lines, "\n"), x.pingKeys())
+}
+
+// percent is part of whole in whole percent.
+func percent(part, whole int64) string {
+	if whole <= 0 {
+		return Unknown
+	}
+	return strconv.FormatInt((part*100+whole/2)/whole, 10)
+}
+
+// cmdLang: without an argument the language buttons; with one, the chat's language is set
+// (kept on the box; package S-11h) and the menu follows in it.
+func (b *Bot) cmdLang(ctx context.Context, chat int64, args []string, _ bool) {
+	x := b.tx(chat)
+	if len(args) == 0 || b.cfg.Languages == nil {
+		b.replyKB(ctx, chat, x.fill("lang_pick"), langKeys())
+		return
+	}
+	lang := strings.ToLower(strings.ReplaceAll(args[0], "-", "_"))
+	if len(args) > 1 || !slices.Contains(secret.Languages(), lang) {
+		b.replyKB(ctx, chat, x.fill("lang_bad"), langKeys())
+		return
+	}
+	if err := b.cfg.Languages.Set(chat, lang); err != nil {
+		b.reply(ctx, chat, x.fill("lang_failed"))
+		return
+	}
+	x = b.tx(chat)
+	b.replyKB(ctx, chat, x.fill("lang_set", "{lang}", languageName(lang)), x.menu())
+}

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"nmb/internal/bot/secret"
+	"nmb/internal/bot/tgapi"
 	"nmb/internal/bot/watch"
 )
 
@@ -117,4 +119,56 @@ func millis(us *int64) string {
 		return Unknown
 	}
 	return strconv.FormatFloat(float64(*us)/1000, 'f', 1, 64)
+}
+
+// menu is the buttons of /help and /menu.
+func (x *Texts) menu() tgapi.Keyboard {
+	return tgapi.Keyboard{
+		{x.button("btn.status", "/status"), x.button("btn.ping", "/ping")},
+		{x.button("btn.results", "/results"), x.button("btn.outages", "/outages")},
+		{x.button("btn.test", "/test"), x.button("btn.lang", "/lang")},
+	}
+}
+
+// pingKeys are Python's buttons under /ping.
+func (x *Texts) pingKeys() tgapi.Keyboard {
+	return tgapi.Keyboard{
+		{x.button("btn.refresh", "/ping"), x.button("btn.test", "/test")},
+		{x.button("btn.status", "/status"), x.button("btn.menu", "/menu")},
+	}
+}
+
+func (x *Texts) button(key, data string) tgapi.Button {
+	return tgapi.Button{Text: x.t[key], Data: data}
+}
+
+// languageNames are the languages in their own words (the buttons of /lang).
+func languageNames() map[string]string {
+	return map[string]string{"en": "English", "hu": "Magyar", "de": "Deutsch", "fr": "Français",
+		"uk": "Українська", "es": "Español", "it": "Italiano", "pt": "Português", "pt_br": "Português (Brasil)",
+		"ro": "Română", "zh": "中文"}
+}
+
+// languageName is a language in its own words.
+func languageName(code string) string {
+	if n, ok := languageNames()[code]; ok {
+		return n
+	}
+	return code
+}
+
+// langKeys are the language buttons, two in a row, in the order of secret.Languages.
+func langKeys() tgapi.Keyboard {
+	var kb tgapi.Keyboard
+	var row []tgapi.Button
+	for _, code := range secret.Languages() {
+		row = append(row, tgapi.Button{Text: languageName(code), Data: "/lang " + code})
+		if len(row) == 2 {
+			kb, row = append(kb, row), nil
+		}
+	}
+	if len(row) > 0 {
+		kb = append(kb, row)
+	}
+	return kb
 }

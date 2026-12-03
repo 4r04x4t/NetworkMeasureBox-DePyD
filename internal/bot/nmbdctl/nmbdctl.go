@@ -25,7 +25,7 @@ import (
 const (
 	VerbResults = "speed.results"
 	VerbOutages = "probe.outages"
-	VerbRun     = "speed.run"
+	VerbRun     = "speed.run_engine"
 	VerbJob     = "speed.job"
 )
 
@@ -142,15 +142,18 @@ func runSpecs() []ipc.Spec {
 	return []ipc.Spec{{Name: VerbRun, AnswerTimeout: runTimeout}, {Name: VerbJob, AnswerTimeout: runTimeout}}
 }
 
-// Run asks nmbd for a person's speed test and gives the job's id and whether it waits.
-func (l Link) Run(ctx context.Context) (Started, error) {
+// Run asks nmbd for a run of engine ("": nmbd's automated engine; "all": every engine) and gives
+// the job's id and whether it waits. nmbd admits it like a run from the web page.
+func (l Link) Run(ctx context.Context, engine string) (Started, error) {
 	cl, err := l.dial(ctx, runSpecs())
 	if err != nil {
 		return Started{}, err
 	}
 	defer func() { _ = cl.Close() }()
 	var a Started
-	if err := cl.Call(ctx, VerbRun, struct{}{}, &a); err != nil {
+	if err := cl.Call(ctx, VerbRun, struct {
+		Engine string `json:"engine,omitempty"`
+	}{Engine: engine}, &a); err != nil {
 		return Started{}, callError(err)
 	}
 	if a.JobID < 1 || a.JobID > maxSafe {

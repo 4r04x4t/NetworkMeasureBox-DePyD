@@ -5263,6 +5263,21 @@
       "type": "bool",
       "writers": ["api", "cli"]
     },
+    "telegram.summary_hour": {
+      "apply": "restart:bot",
+      "class": "plain",
+      "confirm": "none",
+      "default": "8",
+      "desc": "native key (package S-11h): the local hour of the general build's daily Telegram summary; nmb-bot reads root's nmb.conf at its start",
+      "doc": "config.telegram.summary_hour",
+      "max": 23,
+      "min": 0,
+      "owner": "S-11",
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
     "telegram.token": {
       "access_key": true,
       "apply": "live",

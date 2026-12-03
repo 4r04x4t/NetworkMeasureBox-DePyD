@@ -62,16 +62,6 @@ func Specs(callers ipc.Callers) []ipc.Spec {
 // maxJobID bounds an id a caller may name.
 const maxJobID = 1 << 53
 
-// Verbs serves the runner's verbs for callers (the root component only).
-func (r *Runner) Verbs(callers ipc.Callers) []ipc.Verb {
-	specs := Specs(callers)
-	return []ipc.Verb{
-		{Spec: specs[0], Handle: r.handleRun},
-		{Spec: specs[1], Handle: r.handleJob},
-		{Spec: specs[2], Handle: r.handleStop},
-	}
-}
-
 func (r *Runner) handleRun(_ context.Context, req *ipc.Request) (any, error) {
 	var a struct{}
 	if len(req.Args) > 0 {

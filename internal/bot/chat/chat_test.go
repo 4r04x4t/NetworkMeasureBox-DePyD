@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -40,6 +41,15 @@ type fakeNmbd struct {
 	runs    int
 	jobs    map[int64]nmbdctl.Job
 	down    bool
+	engines []string
+	ping    []nmbdctl.PingRow
+	pingOK  bool
+}
+
+func (f *fakeNmbd) Ping(context.Context) ([]nmbdctl.PingRow, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ping, f.pingOK && !f.down
 }
 
 func (f *fakeNmbd) Status(context.Context) (watch.Snapshot, bool) {
@@ -72,10 +82,11 @@ func (f *fakeNmbd) Outages(context.Context) ([]nmbdctl.OutageRow, *nmbdctl.Outag
 	return f.outages, f.open, nil
 }
 
-func (f *fakeNmbd) Run(context.Context) (nmbdctl.Started, error) {
+func (f *fakeNmbd) Run(_ context.Context, engine string) (nmbdctl.Started, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.runs++
+	f.engines = append(f.engines, engine)
 	if f.runErr != nil {
 		return nmbdctl.Started{}, f.runErr
 	}
@@ -97,15 +108,41 @@ func (f *fakeNmbd) Job(_ context.Context, id int64) (nmbdctl.Job, error) {
 
 // recorder is the sender.
 type recorder struct {
-	mu   sync.Mutex
-	sent []bottest.Sent
+	mu       sync.Mutex
+	sent     []bottest.Sent
+	kbs      []tgapi.Keyboard
+	answered []string
 }
 
-func (r *recorder) SendMessage(_ context.Context, chat int64, text string) tg.Result {
+func (r *recorder) SendMessage(ctx context.Context, chat int64, text string) tg.Result {
+	return r.SendKeyboard(ctx, chat, text, nil)
+}
+
+func (r *recorder) SendKeyboard(_ context.Context, chat int64, text string, kb tgapi.Keyboard) tg.Result {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.sent = append(r.sent, bottest.Sent{ChatID: chat, Text: text})
+	r.kbs = append(r.kbs, kb)
 	return tg.Result{Outcome: tg.OK}
+}
+
+func (r *recorder) AnswerCallback(_ context.Context, id string) tg.Result {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.answered = append(r.answered, id)
+	return tg.Result{Outcome: tg.OK}
+}
+
+// lastKeys is the keyboard of the last message, and forgets the keyboards.
+func (r *recorder) lastKeys() tgapi.Keyboard {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.kbs) == 0 {
+		return nil
+	}
+	kb := r.kbs[len(r.kbs)-1]
+	r.kbs = nil
+	return kb
 }
 
 func (r *recorder) take() []bottest.Sent {
@@ -161,7 +198,7 @@ func msg(chat int64, text string, age time.Duration) tgapi.Update {
 
 // say handles one owner command and gives the answers.
 func (b *bed) say(text string) []bottest.Sent {
-	b.b.Handle(context.Background(), msg(bottest.ChatA, text, time.Second), now())
+	b.b.Handle(context.Background(), msg(bottest.ChatA, text, time.Second), now(), true)
 	return b.rec.take()
 }
 
@@ -234,25 +271,25 @@ func TestStrangersAndGroups(t *testing.T) {
 	b := newBed(t, "en")
 	st := msg(bottest.ChatB, "/test", time.Second)
 	st.Message.From.LanguageCode = "de"
-	b.b.Handle(context.Background(), st, now())
+	b.b.Handle(context.Background(), st, now(), true)
 	got := b.rec.take()
 	if len(got) != 1 || got[0].ChatID != bottest.ChatB || !strings.Contains(got[0].Text, "4243") || !strings.Contains(got[0].Text, "nicht freigegeben") {
 		t.Fatalf("stranger: %+v", got)
 	}
-	b.b.Handle(context.Background(), st, now())
+	b.b.Handle(context.Background(), st, now(), true)
 	b.clk.Advance(9 * time.Minute)
-	b.b.Handle(context.Background(), st, now())
+	b.b.Handle(context.Background(), st, now(), true)
 	if got := b.rec.take(); len(got) != 0 {
 		t.Fatalf("told again within 10 minutes: %+v", got)
 	}
 	b.clk.Advance(time.Minute)
-	b.b.Handle(context.Background(), st, now())
+	b.b.Handle(context.Background(), st, now(), true)
 	if got := b.rec.take(); len(got) != 1 {
 		t.Fatalf("not told again after 10 minutes: %+v", got)
 	}
 	grp := msg(bottest.ChatA, "/test", time.Second)
 	grp.Message.Chat = tgapi.Chat{ID: -100, Type: "group"}
-	b.b.Handle(context.Background(), grp, now())
+	b.b.Handle(context.Background(), grp, now(), true)
 	if got := b.rec.take(); len(got) != 0 || b.n.runs != 0 {
 		t.Fatalf("group: %+v, runs %d", got, b.n.runs)
 	}
@@ -287,21 +324,21 @@ func TestParse(t *testing.T) {
 // Brief S-11 4.3: a command older than 120 s is dropped; /test of unknown age is not run.
 func TestAgeRule(t *testing.T) {
 	b := newBed(t, "en")
-	b.b.Handle(context.Background(), msg(bottest.ChatA, "/status", 121*time.Second), now())
+	b.b.Handle(context.Background(), msg(bottest.ChatA, "/status", 121*time.Second), now(), true)
 	if got := b.rec.take(); len(got) != 0 {
 		t.Fatalf("stale command answered: %+v", got)
 	}
-	b.b.Handle(context.Background(), msg(bottest.ChatA, "/status", 119*time.Second), now())
+	b.b.Handle(context.Background(), msg(bottest.ChatA, "/status", 119*time.Second), now(), true)
 	if got := b.rec.take(); len(got) != 1 {
 		t.Fatalf("fresh command: %+v", got)
 	}
 	b.b.SetClockSynced(false)
-	b.b.Handle(context.Background(), msg(bottest.ChatA, "/test", time.Second), time.Time{})
+	b.b.Handle(context.Background(), msg(bottest.ChatA, "/test", time.Second), time.Time{}, true)
 	got := b.rec.take()
 	if len(got) != 1 || !strings.Contains(got[0].Text, "age of this message is unknown") || b.n.runs != 0 {
 		t.Fatalf("unknown age: %+v, runs %d", got, b.n.runs)
 	}
-	b.b.Handle(context.Background(), msg(bottest.ChatA, "/status", 3*time.Hour), time.Time{})
+	b.b.Handle(context.Background(), msg(bottest.ChatA, "/status", 3*time.Hour), time.Time{}, true)
 	if got := b.rec.take(); len(got) != 1 {
 		t.Fatalf("read-only command of unknown age: %+v", got)
 	}
@@ -417,11 +454,13 @@ func TestOutages(t *testing.T) {
 // runs is refused; nmbd's refusal is said with its reason.
 func TestSpeedTestFlow(t *testing.T) {
 	b := newBed(t, "en")
-	if text := b.one("/test ookla"); !strings.Contains(text, "takes no argument") || b.n.runs != 0 {
-		t.Fatalf("argument: %q", text)
+	for _, bad := range []string{"/test ookla all", "/test ook-la", "/test " + strings.Repeat("a", 17)} {
+		if text := b.one(bad); !strings.Contains(text, "one engine at most") || b.n.runs != 0 {
+			t.Fatalf("%s: %q", bad, text)
+		}
 	}
-	if text := b.one("/speedtest"); !strings.Contains(text, "started (job 1)") {
-		t.Fatalf("start: %q", text)
+	if text := b.one("/speedtest OOKLA"); !strings.Contains(text, "started (job 1)") || !slices.Equal(b.n.engines, []string{"ookla"}) {
+		t.Fatalf("start: %q %v", text, b.n.engines)
 	}
 	if text := b.one("/test"); !strings.Contains(text, "still running") || b.n.runs != 1 {
 		t.Fatalf("second: %q, runs %d", text, b.n.runs)
@@ -437,9 +476,20 @@ func TestSpeedTestFlow(t *testing.T) {
 		!strings.Contains(got[0].Text, "ookla: not completed (server_busy)") {
 		t.Fatalf("result: %+v", got)
 	}
+	if !b.b.OwnResult("ok", ptr(100_000_000), ptr(20_000_000)) || b.b.OwnResult("ok", ptr(100_000_000), nil) {
+		t.Error("the test's own rows are not remembered as they were")
+	}
+	b.clk.Advance(ownKeep)
+	if b.b.OwnResult("ok", ptr(100_000_000), ptr(20_000_000)) {
+		t.Error("an own row kept past ownKeep")
+	}
 	b.n.runErr = &nmbdctl.Refused{Reason: "not_configured"}
 	if text := b.one("/test"); !strings.Contains(text, "refused (no speed test server is set)") {
 		t.Fatalf("refused: %q", text)
+	}
+	b.n.runErr = &nmbdctl.Refused{Reason: "engine_missing"}
+	if text := b.one("/test nope"); !strings.Contains(text, "refused (this engine is not on the box)") {
+		t.Fatalf("engine missing: %q", text)
 	}
 	b.n.runErr = nmbdctl.ErrUnreachable
 	if text := b.one("/test"); !strings.Contains(text, "nmbd does not answer") {
@@ -472,10 +522,11 @@ func TestSummary(t *testing.T) {
 	b.n.rows = []nmbdctl.SpeedRow{{ID: 1, TS: ms - 25*3_600_000, Status: "ok", Engine: "ookla"},
 		{ID: 2, TS: ms - 3_600_000, Status: "ok", Engine: "ookla", DownBps: ptr(5_000_000)},
 		{ID: 3, TS: ms - 1000, Status: "error", Engine: "librespeed"}}
-	text, ok := b.b.Summary(context.Background(), now())
+	d, ok := b.b.Summary(context.Background(), now())
 	if !ok {
 		t.Fatal("no summary")
 	}
+	text := b.b.SummaryText(d, bottest.ChatA)
 	for _, want := range []string{"Outages: 2, 1 min 30 s down in all", "Speed tests: 1 completed, 1 not completed", "ookla: 5.00 Mbit/s"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("summary lacks %q:\n%s", want, text)
@@ -544,7 +595,8 @@ func TestAnswersInEveryLanguage(t *testing.T) {
 		b := newBed(t, lang)
 		b.n.rows = []nmbdctl.SpeedRow{{ID: 1, TS: now().UnixMilli(), Status: "ok", Engine: "ookla", DownBps: ptr(1e6)}}
 		b.n.outages = []nmbdctl.OutageRow{{ID: 1, StartTS: 1, EndTS: 2, DurationMs: 1}}
-		for _, c := range []string{"/help", "/status", "/results", "/outages", "/nope", "/test x"} {
+		for _, c := range []string{"/help", "/status", "/results", "/outages", "/nope", "/test x y", "/ping", "/lang", "/lang xx"} {
+			b.clk.Advance(commandRefill) // past the budget
 			text := b.one(c)
 			if strings.ContainsAny(text, "{}") {
 				t.Errorf("%s %s: %q", lang, c, text)
@@ -566,8 +618,130 @@ func TestLanguageOf(t *testing.T) {
 
 // The command table holds Python's daily commands.
 func TestCommandTable(t *testing.T) {
-	want := []string{"help", "last", "menu", "outages", "results", "speedtest", "start", "status", "test"}
+	want := []string{"help", "lang", "language", "last", "menu", "outages", "ping", "results", "speed", "speedtest", "start", "status", "test"}
 	if got := Commands(); !slices.Equal(got, want) {
 		t.Fatalf("commands %v", got)
+	}
+}
+
+// memLangs is a Languages in memory.
+type memLangs struct {
+	m    map[int64]string
+	fail bool
+}
+
+func (l *memLangs) Get(chat int64) (string, bool) { v, ok := l.m[chat]; return v, ok }
+
+func (l *memLangs) Set(chat int64, lang string) error {
+	if l.fail {
+		return io.ErrClosedPipe
+	}
+	l.m[chat] = lang
+	return nil
+}
+
+// S-11h: /ping lists each target's last minute with Python's buttons; "--" never reads as 0.
+func TestPing(t *testing.T) {
+	b := newBed(t, "en")
+	b.n.pingOK = true
+	if text := b.one("/ping"); !strings.Contains(text, "no minute yet") {
+		t.Fatalf("empty: %q", text)
+	}
+	b.rec.lastKeys()
+	b.n.ping = []nmbdctl.PingRow{
+		{Addr: netip.MustParseAddr("192.0.2.1"), Measured: true, Sent: 120, Lost: 6, AvgUs: ptr(12_345)},
+		{Addr: netip.MustParseAddr("2001:db8::1"), Measured: true, Sent: 3, Lost: 3},
+	}
+	text := b.one("/ping")
+	for _, want := range []string{"192.0.2.1: 12.3 ms, loss 5 %", "2001:db8::1: no answer, loss 100 %"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("ping lacks %q:\n%s", want, text)
+		}
+	}
+	kb := b.rec.lastKeys()
+	if len(kb) != 2 || kb[0][0].Data != "/ping" || kb[0][1].Data != "/test" || kb[1][1].Data != "/menu" {
+		t.Errorf("buttons %+v", kb)
+	}
+	b.n.pingOK = false
+	if text := b.one("/ping"); !strings.Contains(text, "nmbd does not answer") {
+		t.Errorf("nmbd down: %q", text)
+	}
+}
+
+// S-11h: /lang shows the eleven languages; /lang <code> keeps the chat's language and every
+// later answer to that chat is in it; another chat keeps the box's; a failed save is said.
+func TestLanguagePerChat(t *testing.T) {
+	b := newBed(t, "en")
+	langs := &memLangs{m: map[int64]string{}}
+	b.b.cfg.Languages = langs
+	b.one("/lang")
+	kb := b.rec.lastKeys()
+	n := 0
+	for _, row := range kb {
+		for _, k := range row {
+			n++
+			if !strings.HasPrefix(k.Data, "/lang ") {
+				t.Errorf("button %+v", k)
+			}
+		}
+	}
+	if n != len(secret.Languages()) {
+		t.Fatalf("%d language buttons", n)
+	}
+	if text := b.one("/lang de"); !strings.Contains(text, "Sprache dieses Chats: Deutsch") || langs.m[bottest.ChatA] != "de" {
+		t.Fatalf("set: %q %v", text, langs.m)
+	}
+	if kb := b.rec.lastKeys(); len(kb) == 0 || kb[0][0].Text != "Status" {
+		t.Errorf("menu after the change: %+v", kb)
+	}
+	if text := b.one("/help"); !strings.Contains(text, "Befehle") {
+		t.Errorf("help not in German: %q", text)
+	}
+	if b.b.tx(bottest.ChatB) != b.b.cfg.Texts {
+		t.Error("another chat lost the box's language")
+	}
+	if text := b.one("/lang klingon"); !strings.Contains(text, "Unbekannte Sprache") {
+		t.Errorf("bad code: %q", text)
+	}
+	langs.fail = true
+	if text := b.one("/lang fr"); !strings.Contains(text, "nicht gespeichert") {
+		t.Errorf("failed save: %q", text)
+	}
+}
+
+// press is a button press of from in chat with data.
+func press(chat, from int64, data string) tgapi.Update {
+	return tgapi.Update{ID: 2, Callback: &tgapi.Callback{ID: "77", From: &tgapi.User{ID: from}, Data: data,
+		Message: &tgapi.Message{ID: 9, Chat: tgapi.Chat{ID: chat, Type: "private"}}}}
+}
+
+// S-11h: a press is the owner's only in the owner's private chat and is answered; a stranger's
+// or a group's press does nothing and gets no answer; a press of an old answer starts no test.
+func TestButtons(t *testing.T) {
+	b := newBed(t, "en")
+	ctx := context.Background()
+	b.one("/help")
+	if kb := b.rec.lastKeys(); len(kb) != 3 {
+		t.Fatalf("menu %+v", kb)
+	}
+	b.b.Handle(ctx, press(bottest.ChatA, bottest.ChatA, "/status"), now(), true)
+	if got := b.rec.take(); len(got) != 1 || !strings.Contains(got[0].Text, "Line: up") || !slices.Equal(b.rec.answered, []string{"77"}) {
+		t.Fatalf("owner press: %+v %v", got, b.rec.answered)
+	}
+	for name, u := range map[string]tgapi.Update{
+		"stranger": press(bottest.ChatB, bottest.ChatB, "/test"),
+		"other":    press(bottest.ChatA, bottest.ChatB, "/test"),
+		"bot":      {ID: 3, Callback: &tgapi.Callback{ID: "1", From: &tgapi.User{ID: bottest.ChatA, IsBot: true}, Data: "/test", Message: &tgapi.Message{Chat: tgapi.Chat{ID: bottest.ChatA, Type: "private"}}}},
+		"group":    {ID: 4, Callback: &tgapi.Callback{ID: "1", From: &tgapi.User{ID: bottest.ChatA}, Data: "/test", Message: &tgapi.Message{Chat: tgapi.Chat{ID: -5, Type: "group"}}}},
+		"nomsg":    {ID: 5, Callback: &tgapi.Callback{ID: "1", From: &tgapi.User{ID: bottest.ChatA}, Data: "/test"}},
+	} {
+		b.b.Handle(ctx, u, now(), true)
+		if got := b.rec.take(); len(got) != 0 || b.n.runs != 0 || len(b.rec.answered) != 1 {
+			t.Errorf("%s: %+v, runs %d, answered %v", name, got, b.n.runs, b.rec.answered)
+		}
+	}
+	b.b.Handle(ctx, press(bottest.ChatA, bottest.ChatA, "/test"), now(), false)
+	if got := b.rec.take(); len(got) != 1 || !strings.Contains(got[0].Text, "age of this message is unknown") || b.n.runs != 0 {
+		t.Fatalf("old press: %+v, runs %d", got, b.n.runs)
 	}
 }
