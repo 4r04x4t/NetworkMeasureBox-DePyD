@@ -143,7 +143,7 @@ type usageRun struct {
 func (r *Runner) runEngine(j *job, t target, plan speed.Plan, v budget.Verdict) bool {
 	ts, m0 := r.o.Clock.Wall().UnixMilli(), r.o.Clock.Mono()
 	j.engines++
-	if j.origin == budget.OriginPerson {
+	if j.origin != budget.OriginScheduled {
 		r.rebase(m0) // the engine's interval counts from any run of it (brief M-04b R12)
 	}
 	ctx, cancel := r.o.Clock.WithTimeout(j.ctx, deadlineOf(plan))

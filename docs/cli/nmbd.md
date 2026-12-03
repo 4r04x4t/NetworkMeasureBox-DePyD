@@ -942,7 +942,72 @@ firewall include lets TCP 8080 in from the LAN bridge and, on the other sides, o
 link-local, RFC 4193), and the server itself takes only peers with a private, link-local or loopback address and a
 `Host` header that is an IP address or `localhost`. Open it by the unit's address, for example
 `http://192.0.2.1:8080/` with the unit's own address in place of the example. Pages: `/` (line state, ping targets,
-outages, last speed test, device), `/speed` (speed test rows, newest first) and `/outages`. It changes nothing on the
-unit. While it listens the status record carries `web` (`listening`, or the reason the port is not open; it is tried
+outages, last speed test, device), `/speed` (speed test rows, newest first), `/outages` and `/settings`. Of itself it
+changes nothing on the unit; what a logged-in owner can do from it is in the next section. While it listens the status record carries `web` (`listening`, or the reason the port is not open; it is tried
 again every 30 s), `web_conns` and `web_streams` (open connections and live streams), and, when not 0,
 `web_peer_refused`, `web_busy`, `web_bad_request`, `web_accept_failed` and `web_panic`.
+
+### Actions from the web page (package RT-WEB-2)
+
+A logged-in owner can do two things from the page: start a speed test now (and stop the test the page started), and
+change eight speed settings. Nothing else is writable from the page. **Run on the PC and under QEMU user mode only:**
+no action has run under the seccomp filter on a mips kernel, in a guest or on the router.
+
+Root's switch is one line of `/etc/nmb/nmb.conf`, read from root's file only and at every settings read (no restart):
+
+```
+[web]
+enabled = true
+actions = all
+```
+
+`actions` is `off` (the page only reads), `test` (start and stop tests) or `all` (also the settings). Without the line
+it is `all` while `enabled = true`; any other word is `off` and one warning line (`web_actions_invalid`: one at the
+start, and one for each later change of the file that has such a word). nmbd cannot write this file, so no session
+can widen it. The file is looked at again at every request of the page, byte for byte: a change of it, also one that
+keeps its size and its time stamp, holds at the next request, with no restart.
+
+Every action of the page, reading the settings too, is one of at most 4 requests of its login session in any 10
+seconds that get as far as the settings file, the stick or the test runner (32 of all sessions together: the login
+keeps 8); the others are answered `rate_limited` with the time to wait, and only one is in work at a time (`busy`).
+One session that asks without end takes nothing from another one's 4. With the actions closed every action answers `actions_off`, whatever
+else would hold it back.
+
+- **Start a test** (`/speed`, the button): one job of the runner, queued and waited for like `--speedtest`, with
+  `trigger` `web` in its row. Unlike `--speedtest` it is held to the data caps (`[data_cap]`, `daily_data_limit_mb`)
+  like a scheduled test. At most one test of the page at a time, at least 60 s after its end and between two starts,
+  at most 6 in an hour. A start the runner refuses (no server set, its queue full) counts like one it takes: the next
+  start waits 60 s. The stop cancels only tests the page started, never a scheduled one or one started over ssh, and
+  is taken at most once in 5 s.
+- **Settings** (`/settings`): the test server (an IP address; a name is refused from the page), its port, the test time
+  (3 to 15 s), the streams (1 to 4), the direction, the schedule on or off, the interval (15 to 10080 minutes) and the
+  daily data limit of the tests. A value outside its range is refused, never corrected, and one refused field
+  refuses the whole change. Every change, and the removal of all of them, asks for the password again (it counts in
+  the login's lockout like a login); at most one change in 10 s and 12 in an hour. A value equal to the one in force
+  is no change: it is not stored and keeps following `nmb.conf`; a save of such values alone stores nothing and
+  still counts as one of the 12.
+- **Where the page's settings live:** not in `nmb.conf`. They are the file `web-settings.conf` in the data stick's
+  folder (`/mnt/nmb-data/nmb`), at most 1,024 bytes, in the dialect of `nmb.conf`, sections `[iperf]` and `[speedtest]`
+  only. A key in it replaces root's value of that key; every other key, `[web]` and `[data_cap]` are root's alone.
+  nmbd writes nothing below `/etc` and nothing on flash: **without the data stick no setting can be changed from the
+  page** (the page says so), and with the stick pulled root's values hold again at the next read. The file is read
+  whole or not at all: an unknown key, a value out of range, a dropped or continued line, a link, a folder or a size
+  over the limit makes nmbd ignore all of it (`web_settings: refused`).
+- **Undo:** the page's "remove" button, or as root `rm /mnt/nmb-data/nmb/web-settings.conf`, or `actions = test`.
+- **Applied without a restart:** the next test from the page or over ssh uses a saved value at once; the schedule at
+  its next evaluation (5 minutes at most, and 10 s more after a change of the files).
+
+Status record: `web_actions` (`off`, `test`, `all`) and `web_settings` (`off`, `no_stick`, `none`, `applied`,
+`refused`), both as the last settings read said; when not 0, `web_settings_changes`, `web_tests_started` and
+`web_action_refused`; `web_job_id` and `web_job_state` (`queued`, `running`, `done`) of the page's last test. Log
+lines, one per accepted action: `web_settings_changed` (the names of the changed fields and their new values, but
+never the server's address), `web_settings_reset`, `web_test_started`, `web_test_stopped`. The password and the
+session are in no line and no record.
+
+What a stolen session cookie can do: read the test server's address, start tests within the limits above, stop its
+own tests, and use up the 6 starts an hour, so that the owner's own start from the page is told to wait (the
+schedule and `nmbd --speedtest` are not held); it cannot take the owner's own share of requests. Wrong passwords
+sent with it count as failed logins of its address. What a stolen password can do besides: aim the tests at another IP address and port, switch the schedule
+on at 15 minutes or more, lift the daily limit of the tests. Neither can change `[data_cap]`, open the port wider or
+write anything but that one file. The page speaks plain HTTP: every change sends the password over the network once
+more.

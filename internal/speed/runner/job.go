@@ -113,6 +113,9 @@ func (r *Runner) trimJobsLocked() {
 	}
 }
 
+// Job is the job id as speed.job answers it (for the daemon's web actions); false: not known.
+func (r *Runner) Job(id int64) (JobView, bool) { return r.jobOf(id) }
+
 // jobOf finds a job by id.
 func (r *Runner) jobOf(id int64) (JobView, bool) {
 	r.mu.Lock()
@@ -145,16 +148,19 @@ func (j *job) view() JobView {
 
 // classCode is the run class as a code (M-04 3: schedule, person).
 func classCode(o budget.Origin) string {
-	if o == budget.OriginPerson {
-		return "person"
+	if o != budget.OriginScheduled {
+		return "person" // a run from the web page is a person's (queued and waited for like one)
 	}
 	return "schedule"
 }
 
 // triggerOf is the row's trigger code (F-04b 3.4) and the engine's (brief M-04a D16).
 func triggerOf(o budget.Origin) (string, speed.Trigger) {
-	if o == budget.OriginPerson {
+	switch o {
+	case budget.OriginPerson:
 		return "manual", speed.TriggerPerson
+	case budget.OriginWeb:
+		return "web", speed.TriggerPerson
 	}
 	return "schedule", speed.TriggerScheduled
 }

@@ -32,6 +32,9 @@ type openAuth struct{}
 func (openAuth) Check(string) bool                    { return true }
 func (openAuth) Login(netip.Addr, []byte) LoginAnswer { return LoginAnswer{Result: LoginFailed} }
 func (openAuth) Logout(string)                        {}
+func (openAuth) Confirm(netip.Addr, string, []byte) LoginAnswer {
+	return LoginAnswer{Result: LoginFailed}
+}
 
 // fakeAuth holds a set of live tokens and one answer for Login, and records what it got.
 type fakeAuth struct {
@@ -42,6 +45,25 @@ type fakeAuth struct {
 	peers    []netip.Addr
 	checked  []string
 	loggedOf []string
+	// confirmAnswer is what Confirm answers (the zero value: LoginOK); confirms what it got
+	confirmAnswer LoginAnswer
+	confirms      []confirmCall
+}
+
+func (f *fakeAuth) Confirm(peer netip.Addr, token string, pw []byte) LoginAnswer {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.confirms = append(f.confirms, confirmCall{peer, token, string(pw)})
+	if f.confirmAnswer.Result == "" {
+		return LoginAnswer{Result: LoginOK}
+	}
+	return f.confirmAnswer
+}
+
+func (f *fakeAuth) confirmed() []confirmCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]confirmCall(nil), f.confirms...)
 }
 
 func newFakeAuth() *fakeAuth {
@@ -149,7 +171,7 @@ func TestEveryRouteNeedsSession(t *testing.T) {
 			continue
 		}
 		checkUnauthorized(t, path, r)
-		if body == "" {
+		if e.method == methodGet {
 			if r := b.do(lines+"\r\n"+cookie(goodToken), ""); r.status == 401 {
 				t.Errorf("%s with a session: 401", path)
 			}
@@ -203,7 +225,7 @@ func routeRequest(e routeEntry) (lines, body, path string) {
 		path += "nothing"
 	}
 	if e.method == methodPost {
-		return "POST " + path + " HTTP/1.1\r\nHost: " + ownHost + "\r\nOrigin: " + ownOrigin + "\r\nContent-Type: " + typeForm, "password=xxxxxxxxxxxx", path
+		return "POST " + path + " HTTP/1.1\r\nHost: " + ownHost + "\r\nOrigin: " + ownOrigin + "\r\nContent-Type: " + typeForm, bodyFor(e), path
 	}
 	return "GET " + path + " HTTP/1.1\r\nHost: " + ownHost + "\r\nAccept-Encoding: gzip", "", path
 }
@@ -299,13 +321,13 @@ func TestLogoutRefusesForeignOrigin(t *testing.T) {
 // TestNoOtherPost (R6): POST is refused on every other address, GET on the POST addresses.
 func TestNoOtherPost(t *testing.T) {
 	b, _ := authBed(t)
-	for _, p := range []string{"/", "/speed", "/api/status", "/api/stream", "/api/session", "/assets/x", "/login"} {
+	for _, p := range []string{"/", "/speed", "/api/status", "/api/stream", "/api/session", "/assets/x", "/login", "/api/settings", "/api/speed/results"} {
 		r := b.do("POST "+p+" HTTP/1.1\r\nHost: "+ownHost+"\r\nOrigin: "+ownOrigin+"\r\n"+cookie(goodToken), "")
 		if r.status != 405 || r.header["allow"] != "GET, HEAD" {
 			t.Errorf("POST %s: %d %v", p, r.status, r.header)
 		}
 	}
-	for _, p := range []string{"/api/login", "/api/logout"} {
+	for _, p := range []string{"/api/login", "/api/logout", "/api/settings/save", "/api/settings/reset", "/api/speed/run", "/api/speed/stop"} {
 		r := b.do("GET "+p+" HTTP/1.1\r\nHost: "+ownHost+"\r\n"+cookie(goodToken), "")
 		if r.status != 405 || r.header["allow"] != "POST" {
 			t.Errorf("GET %s: %d %v", p, r.status, r.header)

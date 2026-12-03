@@ -53,6 +53,10 @@ func TestAdmit(t *testing.T) {
 		{"wired number without decision: not applied", ClassWired, OriginScheduled, func(d *speedconf.DataCap, _ *speedconf.Speedtest) { d.WiredMB = n(1) }, used("wan0", 9e6, 0), true, "", 0},
 		{"wired cap reached at equal", ClassWired, OriginScheduled, func(d *speedconf.DataCap, _ *speedconf.Speedtest) { d.DecisionWired = "cap"; d.WiredMB = n(5) }, used("wan0", 5e6, 0), true, ReasonCapReached, 0},
 		{"wired cap, a person runs unlimited", ClassWired, OriginPerson, func(d *speedconf.DataCap, _ *speedconf.Speedtest) { d.DecisionWired = "cap"; d.WiredMB = n(5) }, used("wan0", 9e6, 0), true, "", 0},
+		// RTWEB2 Q3: a run from the web page is held to every cap, like a scheduled one
+		{"wired cap holds a web run", ClassWired, OriginWeb, func(d *speedconf.DataCap, _ *speedconf.Speedtest) { d.DecisionWired = "cap"; d.WiredMB = n(5) }, used("wan0", 9e6, 0), true, ReasonCapReached, 0},
+		{"daily limit holds a web run", ClassWired, OriginWeb, func(_ *speedconf.DataCap, s *speedconf.Speedtest) { s.DailyDataLimitMB = 1.5 }, used("wan0", 0, 1_500_000), true, ReasonDailyLimit, 0},
+		{"no cap: a web run is unlimited", ClassWired, OriginWeb, nil, speedstore.Usage{}, true, "", 0},
 		{"wired cap left", ClassWired, OriginScheduled, func(d *speedconf.DataCap, _ *speedconf.Speedtest) { d.DecisionWired = "cap"; d.WiredMB = n(100) }, used("wan0", 10e6, 0), true, "", 90e6 - ov},
 		{"another link's usage does not count", ClassWired, OriginScheduled, func(d *speedconf.DataCap, _ *speedconf.Speedtest) { d.DecisionWired = "cap"; d.WiredMB = n(100) }, used("wlan0", 99e6, 0), true, "", 100e6 - ov},
 		{"cap, usage unreadable: fail closed", ClassWired, OriginScheduled, func(d *speedconf.DataCap, _ *speedconf.Speedtest) { d.DecisionWired = "cap"; d.WiredMB = n(100) }, speedstore.Usage{}, false, ReasonCountFailed, 0},

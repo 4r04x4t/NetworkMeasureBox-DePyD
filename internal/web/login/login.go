@@ -87,6 +87,23 @@ func (l *Login) noteFile(raw []byte, now time.Duration) {
 
 // Login tries a password (lite.Auth). password is cleared before it returns.
 func (l *Login) Login(peer netip.Addr, password []byte) lite.LoginAnswer {
+	return l.attempt(peer, password, true)
+}
+
+// Confirm checks the password again for a live session (lite.Auth; package RT-WEB-2, brief D9):
+// the same path as a login (the limiter per source and the global one, one hash at a time), and
+// no new session. A wrong password counts as a login failure of that source; a token that names
+// no live session is answered without a hash. password is cleared before it returns.
+func (l *Login) Confirm(peer netip.Addr, token string, password []byte) lite.LoginAnswer {
+	if !l.Check(token) {
+		clear(password)
+		return lite.LoginAnswer{Result: lite.LoginNoSession}
+	}
+	return l.attempt(peer, password, false)
+}
+
+// attempt is one password try; open makes a session after a right one.
+func (l *Login) attempt(peer netip.Addr, password []byte, open bool) lite.LoginAnswer {
 	defer clear(password)
 	key := sourceKey(peer)
 	l.mu.Lock()
@@ -117,6 +134,9 @@ func (l *Login) Login(peer netip.Addr, password []byte) lite.LoginAnswer {
 		return lite.LoginAnswer{Result: lite.LoginFailed}
 	}
 	l.lim.succeeded(key)
+	if !open {
+		return lite.LoginAnswer{Result: lite.LoginOK}
+	}
 	return l.open(now)
 }
 

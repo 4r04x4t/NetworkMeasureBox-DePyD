@@ -71,12 +71,21 @@ type speedPart struct {
 	listenKnown bool
 	// run is the speed-test runner (speedrun.go); nil: none.
 	run *runner.Runner
+	// read reads the settings fresh (SpeedDeps.Config) and notes what the read said of the web's
+	// switch and override for the record (package RT-WEB-2); nil: not read.
+	read func() speedconf.Settings
 }
 
 // startSpeed reads the settings and opens the store on the run folder; a failure is one line and
 // the daemon goes on without the store.
 func (dm *daemon) startSpeed(d SpeedDeps) {
-	if d.Config != nil {
+	if inner := d.Config; inner != nil {
+		d.Config = func() speedconf.Settings {
+			s := inner()
+			dm.web.seen.note(&s)
+			return s
+		}
+		dm.speed.read = d.Config
 		dm.speed.conf, dm.speed.confSet = d.Config(), true
 	}
 	dm.countListening()

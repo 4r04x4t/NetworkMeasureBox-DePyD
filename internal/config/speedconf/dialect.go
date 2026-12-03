@@ -45,6 +45,7 @@ const (
 	fnvPrime  uint64 = 1099511628211
 )
 
+//go:noinline
 func (d *document) hash(b []byte) {
 	h := d.sum
 	for _, c := range b {
@@ -61,6 +62,12 @@ type parser struct {
 	last    *entry // the option a deeper-indented line continues; nil: none, or not kept
 	cont    bool   // an option line is open (also one of a section not kept)
 	indent  int    // the indentation of that option's line
+	// strict: a header of a section that is not wanted is a lost line (the web's override, which
+	// is taken whole or not at all: overlay.go)
+	strict bool
+	// stop: the strict parse has refused the file (its first dropped or continued line); the
+	// rest is not read, so no hostile override costs a join per continuation line (R3-1)
+	stop bool
 }
 
 // errTooBig: the stream was longer than the file may be.
@@ -70,8 +77,14 @@ var errTooBig = errors.New("speedconf: file over its limit")
 // keeping the keys of the sections in want. It reads line by line (round 2, F7): what it keeps is
 // the speed keys' values, whatever the file holds besides.
 func parse(r io.Reader, want map[string]bool) (*document, error) {
-	p := &parser{doc: &document{keys: map[string]map[string]*entry{}, sum: fnvOffset}, want: want}
-	br := bufio.NewReaderSize(r, maxLineBytes+1)
+	return parseWith(r, want, maxLineBytes, false)
+}
+
+// parseWith is parse with a line buffer of lineMax bytes (a file that cannot be longer needs no
+// larger one) and the strict rule of the web's override.
+func parseWith(r io.Reader, want map[string]bool, lineMax int, strict bool) (*document, error) {
+	p := &parser{doc: &document{keys: map[string]map[string]*entry{}, sum: fnvOffset}, want: want, strict: strict}
+	br := bufio.NewReaderSize(r, lineMax+1)
 	total, n, first := 0, 0, true
 	for {
 		chunk, err := br.ReadSlice('\n')
@@ -87,6 +100,9 @@ func parse(r io.Reader, want map[string]bool) (*document, error) {
 		case errors.Is(err, bufio.ErrBufferFull):
 			n++
 			p.issue(p.section, "", n, CodeLineTooLong)
+			if p.stop {
+				return p.doc, nil
+			}
 			if total, err = p.skipLine(br, total); err != nil {
 				return p.end(err)
 			}
@@ -95,7 +111,7 @@ func parse(r io.Reader, want map[string]bool) (*document, error) {
 			return nil, err
 		}
 		n = p.lines(n, chunk)
-		if err != nil {
+		if err != nil || p.stop {
 			return p.doc, nil
 		}
 	}
@@ -132,7 +148,7 @@ func (p *parser) lines(n int, chunk []byte) int {
 		n++
 		line, rest, cr := bytes.Cut(chunk, []byte("\r"))
 		p.line(n, line)
-		if !cr {
+		if !cr || p.stop {
 			return n
 		}
 		chunk = rest
@@ -143,9 +159,10 @@ func (p *parser) issue(section, key string, line int, code string) {
 	if key == "" && code != CodeHeaderTrailingText {
 		p.lose(section, line, code) // a dropped line, in whatever section
 	}
-	if p.want[section] || (aloneSection(section) && key == webKey) {
+	if p.want[section] || keptAlone(section, key) {
 		p.doc.issues = append(p.doc.issues, Issue{Section: section, Key: key, Line: line, Code: code})
 	}
+	p.stop = p.stop || p.strict // the override is refused at its first issue
 }
 
 // lose notes the first line whose content is not known to the reader.
@@ -153,6 +170,7 @@ func (p *parser) lose(section string, line int, code string) {
 	if p.doc.lost == nil {
 		p.doc.lost = &Issue{Section: section, Line: line, Code: code}
 	}
+	p.stop = p.strict
 }
 
 // wantedSpelling reports whether name is a wanted section written in another case or with
@@ -190,6 +208,14 @@ func (p *parser) line(n int, raw []byte) {
 		return // a blank line is kept inside a value and dropped at its end
 	case trimmed[0] == '#' || trimmed[0] == ';':
 		return
+	case p.cont && indent > p.indent && p.strict:
+		// the web's override takes no continued value: refused here, before any join
+		code := CodeMultiline
+		if p.swallowedHeader(trimmed) {
+			code = CodeIgnoredLine
+		}
+		p.lose(p.section, n, code)
+		return
 	case p.cont && indent > p.indent:
 		if p.swallowedHeader(trimmed) {
 			p.lose(p.section, n, CodeIgnoredLine)
@@ -219,6 +245,9 @@ func (p *parser) header(n int, trimmed []byte) {
 	if p.wantedSpelling(p.section) {
 		p.lose(p.section, n, CodeSectionName)
 	}
+	if p.strict && !p.want[p.section] {
+		p.lose(p.section, n, CodeUnknownKey)
+	}
 	if end != len(trimmed)-1 {
 		p.issue(p.section, "", n, CodeHeaderTrailingText)
 	}
@@ -235,14 +264,20 @@ func (p *parser) option(n int, trimmed []byte, indent int) {
 	if p.section == "" {
 		p.lose("", n, CodeIgnoredLine) // an option before the first header belongs to no section
 	}
-	alone := aloneSection(p.section) // of [web] and [telegram], the key enabled alone is kept (speedconf.go)
+	// of [web], enabled and actions are kept; of [telegram], enabled (speedconf.go). The web
+	// page's own file (strict) has neither section.
+	alone := aloneSection(p.section) && !p.strict
 	if p.section == "" || (!p.want[p.section] && !alone) {
 		return // text before the first header, or a section not kept (its continuations too)
 	}
 	key := strings.ToLower(string(bytes.TrimSpace(trimmed[:at])))
-	if alone && key != webKey {
+	if alone && !keptAlone(p.section, key) {
 		// another reader's key; of [telegram]'s two secret keys only the presence is noted
 		p.doc.telegramSecret = p.doc.telegramSecret || (p.section == telegramSection && telegramSecretKey(key))
+		return
+	}
+	if p.strict && webPlace(p.section+"."+key) < 0 {
+		p.lose(p.section, n, CodeUnknownKey) // not a key the page may set: refused before it is kept
 		return
 	}
 	sec := p.doc.keys[p.section]

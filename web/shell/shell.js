@@ -144,22 +144,40 @@ const fmt = {
 
 // ---- API -------------------------------------------------------------------------------------
 
-// api(path): one JSON answer of the box; a refusal is thrown with the error's text key.
-async function api(path) {
-  const r = await fetch(path, { headers: { Accept: 'application/json' } });
-  if (r.status === 401) loginView();
+// answer(r): the JSON body of an answer; a refusal is thrown with the error's text key and its
+// codes. A 401 shows the login, but for the one that keeps the session (a wrong password of a
+// settings change).
+async function answer(r) {
   let body = null;
   try {
     body = await r.json();
   } catch (e) {
     body = null;
   }
+  const str = (v) => (body && typeof body[v] === 'string' ? body[v] : '');
+  if (r.status === 401 && str('code') !== 'reauth_failed') loginView();
   if (!r.ok || body === null) {
     const err = new Error('api');
-    err.key = body && typeof body.key === 'string' ? body.key : 'error.unreachable';
+    err.key = str('key') || 'error.unreachable';
+    err.code = str('code');
+    err.field = str('field');
+    err.reason = str('reason');
     throw err;
   }
   return body;
+}
+
+// api(path): one JSON answer of the box.
+async function api(path) {
+  return answer(await fetch(path, { headers: { Accept: 'application/json' } }));
+}
+
+// post(path, fields): one action of the box (package RT-WEB-2). The fields go in a form body,
+// never in the address; without fields there is no body.
+async function post(path, fields) {
+  const init = { method: 'POST', headers: { Accept: 'application/json' } };
+  if (fields) init.body = new URLSearchParams(fields);
+  return answer(await fetch(path, init));
 }
 
 function notice(key) {
@@ -252,7 +270,7 @@ function notFound(main) {
 
 function context(root, def) {
   return {
-    root, t, code, fmt, el, add, bind, state, show, rows, api, notice,
+    root, t, code, fmt, el, add, bind, state, show, rows, api, post, notice,
     // the page's own query state (declared parameters only)
     param(name) {
       return def.params && def.params.includes(name) ? new URLSearchParams(location.search).get(name) : null;

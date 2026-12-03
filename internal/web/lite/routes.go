@@ -13,7 +13,8 @@ import (
 // whether it is open without a session. Open are only the login page, the login itself and the
 // hashed static files (code, styles and texts: no data of the box). Everything else, every page
 // and every /api/ address including the live stream, answers 401 without a live session. A
-// test walks the whole table.
+// test walks the whole table. A POST's body is bounded per entry (package RT-WEB-2, brief D7):
+// the limit is known before the body is read, and an entry without one takes no body.
 
 const (
 	methodGet  = "GET" // GET and HEAD
@@ -38,6 +39,7 @@ type routeEntry struct {
 	prefix bool
 	method string
 	open   bool // answered without a session
+	body   int  // the largest body of a POST; 0: a body is refused
 	serve  func(s *Server, x exchange) (streamed bool)
 }
 
@@ -45,11 +47,16 @@ type routeEntry struct {
 func routes() []routeEntry {
 	return []routeEntry{
 		{path: loginPath, method: methodGet, open: true, serve: (*Server).loginPage},
-		{path: "/api/login", method: methodPost, open: true, serve: (*Server).login},
+		{path: "/api/login", method: methodPost, open: true, body: maxBody, serve: (*Server).login},
 		{path: "/api/logout", method: methodPost, serve: (*Server).logout},
 		{path: "/api/session", method: methodGet, serve: (*Server).session},
 		{path: "/api/status", method: methodGet, serve: func(s *Server, x exchange) bool { s.status(x.w, x.req); return false }},
 		{path: "/api/outages", method: methodGet, serve: (*Server).outages},
+		{path: "/api/settings", method: methodGet, serve: plainAction(ActionSettings)},
+		{path: "/api/settings/save", method: methodPost, body: maxSaveBody, serve: (*Server).settingsSave},
+		{path: "/api/settings/reset", method: methodPost, body: maxResetBody, serve: (*Server).settingsReset},
+		{path: "/api/speed/run", method: methodPost, serve: plainAction(ActionRun)},
+		{path: "/api/speed/stop", method: methodPost, serve: plainAction(ActionStop)},
 		{path: "/api/speed/results", method: methodGet, serve: func(s *Server, x exchange) bool { s.results(x.w, x.req); return false }},
 		{path: "/api/stream", method: methodGet, serve: func(s *Server, x exchange) bool { return s.stream(x.c, x.w, x.req, x.stopWrite) }},
 		{path: apiPrefix, prefix: true, method: methodGet, serve: func(_ *Server, x exchange) bool { writeError(x.w, x.req, errNotFound); return false }},
@@ -58,6 +65,10 @@ func routes() []routeEntry {
 	}
 }
 
+// bodyLimit is the largest body a POST to path may carry.
+func (s *Server) bodyLimit(path string) int { return lookup(s.routes, path).body }
+
+//go:noinline
 func lookup(table []routeEntry, path string) routeEntry {
 	for _, e := range table {
 		if e.path == path || e.prefix && strings.HasPrefix(path, e.path) {
@@ -150,21 +161,13 @@ func (s *Server) login(x exchange) bool {
 	}
 	ans := s.cfg.Auth.Login(peer.Addr(), pw)
 	clear(pw)
-	switch ans.Result {
-	case LoginOK:
-		cookie := "Set-Cookie: " + CookieName + "=" + ans.Token + sessionCookie + strconv.FormatInt(int64(ans.MaxAge/time.Second), 10) + "\r\n"
-		write(x.w, x.req, answer{status: 204, text: "No Content", cache: cacheNever, extra: cookie})
-	case LoginFailed:
-		writeError(x.w, x.req, errLoginFailed)
-	case LoginLocked:
-		writeRetry(x.w, x.req, errLoginLocked, ans.Retry)
-	case LoginBusy:
-		writeRetry(x.w, x.req, errLoginBusy, ans.Retry)
-	case LoginNoLogin:
-		writeError(x.w, x.req, errNoLogin)
-	default:
-		writeError(x.w, x.req, errUnavailable)
+	if ans.Result != LoginOK {
+		e, wait := loginRefusal(ans.Result, &errLoginFailed)
+		refuse(x.w, &x.req, e, wait, ans.Retry)
+		return false
 	}
+	cookie := "Set-Cookie: " + CookieName + "=" + ans.Token + sessionCookie + strconv.FormatInt(int64(ans.MaxAge/time.Second), 10) + "\r\n"
+	write(x.w, x.req, answer{status: 204, text: "No Content", cache: cacheNever, extra: cookie})
 	return false
 }
 
@@ -179,39 +182,6 @@ func (s *Server) logout(x exchange) bool {
 	s.cfg.Auth.Logout(x.req.token)
 	write(x.w, x.req, answer{status: 204, text: "No Content", cache: cacheNever, extra: clearCookie})
 	return false
-}
-
-// parseLoginForm reads "password=<form-encoded value>" and nothing else: one field, no other
-// name, "+" as a space and %XX escapes; a malformed escape is refused. The value's bytes are
-// returned in a new slice the caller clears.
-func parseLoginForm(body []byte) ([]byte, bool) {
-	const prefix = "password="
-	if len(body) <= len(prefix) || string(body[:len(prefix)]) != prefix {
-		return nil, false
-	}
-	v := body[len(prefix):]
-	out := make([]byte, 0, len(v))
-	for i := 0; i < len(v); i++ {
-		switch c := v[i]; c {
-		case '&', '=':
-			clear(out)
-			return nil, false
-		case '+':
-			out = append(out, ' ')
-		case '%':
-			hi, ok1 := unhex(v, i+1)
-			lo, ok2 := unhex(v, i+2)
-			if !ok1 || !ok2 {
-				clear(out)
-				return nil, false
-			}
-			out = append(out, hi<<4|lo)
-			i += 2
-		default:
-			out = append(out, c)
-		}
-	}
-	return out, true
 }
 
 func unhex(v []byte, i int) (byte, bool) {

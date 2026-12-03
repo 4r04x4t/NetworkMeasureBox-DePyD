@@ -204,7 +204,7 @@ func routerDeps(stdout, stderr io.Writer) routerd.Deps {
 	}
 }
 
-// routerWebPort is the port of the read-only web page (package RT-WEB-1): TCP 8080 on every
+// routerWebPort is the port of the web page (packages RT-WEB-1, RT-WEB-2): TCP 8080 on every
 // address of the unit. nmbd holds no capability, so it cannot take a port below 1024; the
 // package's fw4 include (tools/router/files/etc/nmbd/fw4-ports.nft) lets 8080 in from the LAN
 // bridge and from private sources on the other sides (owner decision B), and the server itself
@@ -234,7 +234,22 @@ func routerWeb(clk clock.Clock) routerd.WebDeps {
 	if l, err := login.New(login.Config{Clock: clk, Path: routerWebLogin, Owner: routerLoginOwner(), Random: kernrand.Read}); err == nil {
 		d.Login = l
 	}
+	d.Settings = routerWebSettings()
 	return d
+}
+
+// routerWebSettings is where the web page's own speed settings live (package RT-WEB-2, brief D2):
+// the file web-settings.conf in the data stick's folder, reached through the mount-checked
+// handle only (never on flash: without the stick nothing can be saved, and root's values hold).
+// nmbd writes nothing below /etc. The values' ranges are narrowed by this build's engine limits,
+// and a server is an IP literal: the router wires no name resolver (routerRun).
+//
+//go:noinline
+func routerWebSettings() routerd.WebSettings {
+	lim := iperf3.RouterLimits()
+	return routerd.WebSettings{Stick: routerMount().Open,
+		Rule:   statefile.FileRule{UID: routerUID, GID: routerUID, Mode: routerStickMode},
+		Limits: speedconf.WebLimits{MaxDuration: int64(lim.MaxDuration / time.Second), MaxStreams: int64(lim.MaxStreams)}}
 }
 
 // startWebPassword is --web-password and --web-password-clear of the router build (package
@@ -303,13 +318,19 @@ func openEcho(f echo.Family, c clock.Clock) (engine.Conn, error) {
 
 // routerSpeed wires the settings reader and the result store (package SPD-1). Every file on the
 // stick gets the mode the vfat mount gives (umask 0077: 0700); the kernel refuses another one.
+//
+// The settings are root's nmb.conf with the web page's override read over it (package RT-WEB-2,
+// brief D4): only while root's file says [web] enabled = true and does not close the actions,
+// and only from the mounted stick. Every reader (the schedule at each evaluation, each job, each
+// action) looks at both files afresh, so a saved value and root's switch hold without a restart;
+// the one Reader parses a file again only when its bytes changed (fix round 2, finding 3: a
+// parse of root's file at every request of the page cost more memory than the board has to give).
 func routerSpeed() routerd.SpeedDeps {
 	m := routerMount()
+	conf := speedconf.NewReader(speedconf.Source{Folder: routerConfFolder, Owner: routerRootUID}, routerWebSettings().Overlay())
 	return routerd.SpeedDeps{
-		Enabled: true,
-		Config: func() speedconf.Settings {
-			return speedconf.Read(speedconf.Source{Folder: routerConfFolder, Owner: routerRootUID})
-		},
+		Enabled:   true,
+		Config:    conf.Read,
 		Stick:     m.Open,
 		StickRule: statefile.FileRule{UID: routerUID, GID: routerUID, Mode: routerStickMode},
 		Listening: func() (int, error) { return netx.ListeningSockets(netx.SystemSources(), routerUID) },
@@ -370,6 +391,9 @@ func validRevision(v string) bool {
 }
 
 // routerMount is the data stick's folder: /mnt (root's), nmb-data and nmb (uid 372, 0700), on vfat.
+// It is used at several places and kept out of line (the build's size).
+//
+//go:noinline
 func routerMount() speedstore.Mount {
 	stick := statefile.DirRule{UID: routerUID, GID: routerUID, Mode: routerStickMode, Persistent: true}
 	return speedstore.Mount{Parent: routerStickParent, ParentRule: statefile.DirRule{UID: routerRootUID, GID: statefile.AnyGroup},

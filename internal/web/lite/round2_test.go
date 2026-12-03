@@ -129,13 +129,24 @@ func FuzzReadRequest(f *testing.F) {
 		"HEAD /api/speed/results?limit=5&before=9 HTTP/1.0\r\n\r\n",
 		"GET /assets/app.00d55b902a07.css HTTP/1.1\r\nIf-None-Match: \"x\"\r\nAccept-Encoding: gzip;q=0\r\n\r\n",
 		"GET / HTTP/1.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\nGET / HTTP/1.1\r\n\r\n",
+		// package RT-WEB-2: POSTs with a body, at, over and without their route's limit
+		"POST /api/settings/save HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: http://127.0.0.1\r\nContent-Length: 22\r\n\r\npassword=x&port=5201%0a",
+		"POST /api/speed/run HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 1\r\n\r\nx",
+		"POST /api/login HTTP/1.1\r\nContent-Length: 257\r\nContent-Length: 1\r\n\r\n",
+		"POST /api/settings/reset HTTP/1.1\r\nContent-Length: 99999\r\n\r\n",
 	} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, raw string) {
-		req, err := readRequest(bufio.NewReaderSize(strings.NewReader(raw), readBuffer))
+		table := routes()
+		limit := func(path string) int { return lookup(table, path).body }
+		req, err := readRequest(bufio.NewReaderSize(strings.NewReader(raw), readBuffer), limit)
 		if err != nil {
 			return
+		}
+		// package RT-WEB-2, R5: a body is taken only on a POST, and never over its route's limit
+		if len(req.body) > 0 && (!req.post || len(req.body) > limit(req.path) || len(req.body) > maxSaveBody) {
+			t.Fatalf("a body of %d bytes was taken on %q (limit %d)", len(req.body), req.path, limit(req.path))
 		}
 		if !safePath(req.path) || strings.Contains(req.path, "..") || strings.Contains(req.path, "//") || len(req.query) > maxQueryParams {
 			t.Fatalf("taken: %+v", req)

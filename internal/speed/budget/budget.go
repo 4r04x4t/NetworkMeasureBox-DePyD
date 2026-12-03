@@ -33,13 +33,16 @@ type Facts struct {
 }
 
 // Origin says who started the run: a scheduled (automatic) run is admitted against every cap, a
-// person's only against the metered-link decision (M-05 CR-1).
+// person's only against the metered-link decision (M-05 CR-1). A run started from the web page
+// (package RT-WEB-2, owner question Q3) is admitted like a scheduled one, against every cap: a
+// web session is weaker than root over ssh.
 type Origin int
 
 // The origins.
 const (
 	OriginScheduled Origin = iota
 	OriginPerson
+	OriginWeb
 )
 
 // The verdict's reasons (M-04 3.6.4 codes; data_count_failed is M-05 3.4.2's).

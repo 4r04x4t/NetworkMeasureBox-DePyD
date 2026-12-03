@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 
 	"nmb/internal/config/schema"
 	"nmb/internal/statefile"
@@ -88,20 +89,40 @@ type ISP struct {
 	ConnectionType string
 }
 
-// Web is the key of [web] this reader takes (package RT-WEB-1 round 2): whether the owner asked
-// for the router's web port. It is true only when the file itself sets enabled to a true word:
-// the schema's default (true) is the full build's, and the router keeps the port closed by
-// default (owner, 2026-11-28). A missing, unreadable or invalid value is false (fail closed).
-// Asking is not opening: the daemon also needs a login (routerd.WebDeps.Login).
+// Web is the keys of [web] this reader takes. Enabled (package RT-WEB-1 round 2): whether the
+// owner asked for the router's web port. It is true only when the file itself sets enabled to a
+// true word: the schema's default (true) is the full build's, and the router keeps the port
+// closed by default (owner, 2026-11-28). A missing, unreadable or invalid value is false (fail
+// closed). Asking is not opening: the daemon also needs a login (routerd.WebDeps.Login).
+//
+// Actions (package RT-WEB-2, brief D1) is root's switch for what the page may do: ActionsOff,
+// ActionsTest (start and stop tests) or ActionsAll (also the eight speed settings). It is read
+// from root's file only. Without the key it is ActionsAll (owner question Q1, the brief's
+// default); another word than the three is off, and ActionsBad says so. While Enabled is false,
+// or the file was not read, it is off.
 type Web struct {
-	Enabled bool
+	Enabled    bool
+	Actions    string
+	ActionsBad bool
 }
 
-// The one key of Web (spec/config/keys.json web.enabled, type bool).
+// The keys of Web (spec/config/keys.json web.enabled, type bool; web.actions has no row yet:
+// brief RT-WEB-2 section 9, item 3).
 const (
 	webSection = "web"
 	webKey     = "enabled"
+	actionsKey = "actions"
 )
+
+// The words of [web] actions.
+const (
+	ActionsOff  = "off"
+	ActionsTest = "test"
+	ActionsAll  = "all"
+)
+
+// ActionWords are the three words of [web] actions.
+func ActionWords() []string { return []string{ActionsOff, ActionsTest, ActionsAll} }
 
 // Telegram is what this reader takes of [telegram] (package RT-BOT-1, brief D2): whether the
 // owner switched the router's bot on. As Web.Enabled it is true only when the file itself sets
@@ -129,6 +150,15 @@ func aloneSection(section string) bool {
 // telegramSecretKey: a key of [telegram] whose value belongs in the bot's root-only file.
 func telegramSecretKey(key string) bool { return key == "token" || key == "allowed_chat_ids" }
 
+// keptAlone: a key the dialect keeps of a section that is not one of the speed sections: of
+// [web] enabled and actions, of [telegram] enabled.
+func keptAlone(section, key string) bool {
+	if section == webSection {
+		return key == webKey || key == actionsKey
+	}
+	return section == telegramSection && key == telegramKey
+}
+
 // Settings is one read.
 type Settings struct {
 	State State
@@ -140,7 +170,10 @@ type Settings struct {
 	ISP       ISP
 	Web       Web
 	Telegram  Telegram
-	Issues    []Issue
+	// Override is what became of the web page's own values (overlay.go); its State is "" when no
+	// overlay was asked for (Read).
+	Override Override
+	Issues   []Issue
 	// Lost is the first line anywhere in the file that the dialect dropped (too long, not UTF-8,
 	// no delimiter, a broken header, an option before the first header), a header of one of this
 	// reader's sections in another spelling, or such a header swallowed as a continued value;
@@ -172,20 +205,22 @@ const maxFileBytes = 1 << 20
 
 // Read reads the speed keys. It never fails: what cannot be read gives the defaults and says so.
 // The file is read as a stream (round 2, F7): its bytes are never held whole.
-func Read(src Source) Settings {
+func Read(src Source) Settings { return read(src, newKeyTable(), maxLineBytes) }
+
+func read(src Source, table keyTable, lineMax int) Settings {
 	f, state, reason := openConf(src)
 	if f == nil {
-		return decode(nil, state, reason, newKeyTable())
+		return decode(nil, state, reason, table)
 	}
 	defer func() { _ = f.Close() }()
-	doc, err := parse(io.LimitReader(f, maxFileBytes+1), wantedSections())
+	doc, err := parseWith(io.LimitReader(f, maxFileBytes+1), wantedSections(), lineMax, false)
 	switch {
 	case errors.Is(err, errTooBig):
-		return decode(nil, StateUnreadable, string(statefile.ReasonOversized), newKeyTable())
+		return decode(nil, StateUnreadable, string(statefile.ReasonOversized), table)
 	case err != nil:
-		return decode(nil, StateUnreadable, string(statefile.ReasonIO), newKeyTable())
+		return decode(nil, StateUnreadable, string(statefile.ReasonIO), table)
 	}
-	return decode(doc, StateOK, "", newKeyTable())
+	return decode(doc, StateOK, "", table)
 }
 
 // CodeNoRow marks a key of this reader that the schema lacks or whose default does not parse: a
@@ -194,7 +229,7 @@ const CodeNoRow = "no_schema_row"
 
 // decode types the wanted keys of data over the defaults (or the failsafe values).
 func decode(doc *document, state State, reason string, table keyTable) Settings {
-	s := Settings{State: state, Reason: reason}
+	s := Settings{State: state, Reason: reason, Web: Web{Actions: ActionsOff}}
 	var types []string
 	if k, ok := table.Lookup(connectionTypes); ok {
 		types = k.Allowed
@@ -225,17 +260,29 @@ func decode(doc *document, state State, reason string, table keyTable) Settings 
 	return s
 }
 
-// applyWeb sets Web.Enabled from the file only; no default is applied (see Web). The key's row
-// is not linked (the router build's size): the value is a bool word, as the schema's type says.
-// The [web] entry is taken out of doc, so the speed keys' pass never sees it.
+// applyWeb sets Web from the file only; no default of the schema is applied (see Web). The keys'
+// rows are not linked (the router build's size): enabled is a bool word, as the schema's type
+// says, actions one of ActionWords. The [web] entry is taken out of doc, so the speed keys' pass
+// never sees it.
 func applyWeb(s *Settings, doc *document) []Issue {
-	e := doc.keys[webSection][webKey]
+	e, act := doc.keys[webSection][webKey], doc.keys[webSection][actionsKey]
 	delete(doc.keys, webSection)
-	if e == nil {
-		return nil
+	var issues []Issue
+	if e != nil {
+		f := boolField(webSection+"."+webKey, func(s *Settings) *bool { return &s.Web.Enabled })
+		issues = setValue(s, f, schema.Key{Section: webSection, Key: webKey}, e)
 	}
-	f := boolField(webSection+"."+webKey, func(s *Settings) *bool { return &s.Web.Enabled })
-	return setValue(s, f, schema.Key{Section: webSection, Key: webKey}, e)
+	switch {
+	case !s.Web.Enabled:
+	case act == nil:
+		s.Web.Actions = ActionsAll
+	case !act.multiline && slices.Contains(ActionWords(), strings.ToLower(act.value)):
+		s.Web.Actions = strings.ToLower(act.value)
+	default:
+		s.Web.ActionsBad = true
+		issues = append(issues, Issue{Section: webSection, Key: actionsKey, Line: act.line, Code: string(codeEnum)})
+	}
+	return issues
 }
 
 // applyTelegram sets Telegram from the file only, as applyWeb does for Web.
@@ -270,7 +317,11 @@ func applyKey(s *Settings, section, key string, e *entry, fields []field, table 
 	i := slices.IndexFunc(fields, func(f field) bool { return f.name == name })
 	switch {
 	case i >= 0 && own:
-		return setValue(s, fields[i], k, e)
+		issues := setValue(s, fields[i], k, e)
+		if at := webPlace(name); at >= 0 && len(issues) == 0 {
+			s.Override.File |= 1 << at
+		}
+		return issues
 	case !table.Known(name):
 		return []Issue{{Section: section, Key: key, Line: e.line, Code: CodeUnknownKey}}
 	}

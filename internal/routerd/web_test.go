@@ -96,7 +96,10 @@ func (readyLogin) Check(string) bool { return true }
 func (readyLogin) Login(netip.Addr, []byte) lite.LoginAnswer {
 	return lite.LoginAnswer{Result: lite.LoginFailed}
 }
-func (readyLogin) Logout(string)         {}
+func (readyLogin) Logout(string) {}
+func (readyLogin) Confirm(netip.Addr, string, []byte) lite.LoginAnswer {
+	return lite.LoginAnswer{Result: lite.LoginOK}
+}
 func (readyLogin) Stats() lite.AuthStats { return lite.AuthStats{} }
 
 // webOn makes the bed's settings ask for the web port (the speed bed's file, or a read of its own).

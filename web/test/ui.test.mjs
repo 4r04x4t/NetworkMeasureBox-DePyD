@@ -101,7 +101,7 @@ async function boot(address, session = true) {
       env.posted.push({ u, body: init.body ? String(init.body) : '' });
       const answer = env.login ? env.login(u, init) : { status: 204 };
       if (answer.status === 204) env.session = u === '/api/login';
-      return { ok: answer.status === 204, status: answer.status, json: async () => answer.body };
+      return { ok: answer.status >= 200 && answer.status < 300, status: answer.status, json: async () => answer.body };
     }
     if (u === '/api/session') return env.session ? { ok: true, status: 204 } : { ok: false, status: 401, json: async () => ({ code: 'login_required', key: 'error.login_required' }) };
     if (u.startsWith('/assets/t.')) return { ok: true, json: async () => texts };
@@ -309,4 +309,116 @@ test('login: a 401 of the API shows the login', async () => {
   env.click(env.menu[1]);
   for (let i = 0; i < 6; i++) await env.settle();
   assert.ok(field(env, 'FORM'));
+});
+
+// package RT-WEB-2: the actions of the pages
+
+const button = (env, text) => env.byId.main.all().find((e) => e.tagName === 'BUTTON' && e.text === text);
+
+test('a started test: the buttons follow what the box allows and the stream; a start posts no body; no timer', async () => {
+  const env = await boot('/speed');
+  env.api = (u) => (u.startsWith('/api/speed/results') ? { rows: [], more: false } : null);
+  const start = button(env, texts['speed.start']);
+  const stop = button(env, texts['speed.stop']);
+  assert.equal(start.hidden, true, 'no button before the box says what is allowed');
+  env.live().emit('speed', { state: 'idle', waiting: 0 });
+  assert.equal(start.hidden, true, 'no button while actions are off');
+  env.live().emit('speed', { state: 'idle', waiting: 0, actions: 'test' });
+  assert.equal(start.hidden, false);
+  assert.equal(stop.hidden, true);
+  env.login = () => ({ status: 202, body: { job_id: 3, queued: true } });
+  start.on.click();
+  for (let i = 0; i < 4; i++) await env.settle();
+  assert.deepEqual(env.posted, [{ u: '/api/speed/run', body: '' }]);
+  env.live().emit('speed', { state: 'running', job_id: 2, waiting: 1, actions: 'test', web_job: { id: 3, state: 'queued' } });
+  assert.ok(mainText(env).includes(texts['code.speedstate.queued']));
+  assert.equal(start.hidden, true);
+  assert.equal(stop.hidden, false);
+  env.live().emit('speed', { state: 'running', job_id: 3, waiting: 0, actions: 'test', web_job: { id: 3, state: 'running' } });
+  assert.ok(mainText(env).includes(texts['code.speedstate.running']));
+  const loads = env.fetched.filter((u) => u.startsWith('/api/speed/results')).length;
+  env.live().emit('speed', { state: 'idle', waiting: 0, actions: 'test', web_job: { id: 3, state: 'done' }, last: { ts: 1795871000000, status: 'ok' } });
+  for (let i = 0; i < 4; i++) await env.settle();
+  assert.equal(start.hidden, false);
+  assert.equal(stop.hidden, true);
+  assert.equal(env.fetched.filter((u) => u.startsWith('/api/speed/results')).length, loads + 1, 'the list is read again at the end');
+  // a refusal is shown with its text
+  env.login = () => ({ status: 409, body: { code: 'already_asked', key: 'error.already_asked' } });
+  start.on.click();
+  for (let i = 0; i < 4; i++) await env.settle();
+  assert.equal(env.byId.notice.textContent, texts['error.already_asked']);
+});
+
+const settingsBody = (duration, source) => ({ actions: 'all', web_settings: 'none', values: [
+  { field: 'server', value: '192.0.2.10', source: 'file' },
+  { field: 'port', value: '5201', source: 'default', min: 1, max: 65535 },
+  { field: 'duration', value: duration, source, min: 3, max: 15 },
+  { field: 'direction', value: 'both', source: 'default', options: ['both', 'download', 'upload'], locked: true },
+  { field: 'schedule', value: 'false', source: 'default', options: ['true', 'false'] },
+  { field: '<b>', value: 'x', source: 'web' },
+] });
+
+test('page addresses: /settings is a real address; the form shows each value with its source and range', async () => {
+  const env = await boot('/');
+  env.api = (u) => (u === '/api/settings' ? settingsBody('5', 'file') : null);
+  env.click(env.menu[tables.pages.findIndex((p) => p.id === 'settings')]);
+  for (let i = 0; i < 6; i++) await env.settle();
+  assert.deepEqual(env.pushed, ['/settings']);
+  assert.equal(document.title, 'Speed test settings – NetworkMeasureBox');
+  assert.equal(env.live().url, '/api/stream?topics=line');
+  const shown = mainText(env);
+  for (const want of [texts['settings.server'], texts['settings.duration'], 'from nmb.conf · 3 to 15', 'default · 1 to 65535', 'default · fixed by nmb.conf', texts['settings.opt_download'], texts['login.hint_plain_http']]) {
+    assert.ok(shown.includes(want), `"${want}" is not shown; shown: ${shown.join(' | ')}`);
+  }
+  const inputs = env.byId.main.all().filter((e) => e.tagName === 'INPUT' || e.tagName === 'SELECT');
+  assert.deepEqual(inputs.map((e) => e.name), ['server', 'port', 'duration', 'direction', 'schedule', 'password'], 'a field the page does not know is not shown');
+  assert.equal(inputs[3].disabled, true, 'a field fixed by the file can be changed');
+  assert.equal(inputs[5].type, 'password');
+});
+
+test('settings: a save posts only the changed fields and the password in a form body; refusals keep the session and the form', async () => {
+  const env = await boot('/settings');
+  env.api = (u) => (u === '/api/settings' ? settingsBody('5', 'file') : null);
+  env.click(env.menu[0]);
+  for (let i = 0; i < 4; i++) await env.settle();
+  env.click(env.menu[tables.pages.findIndex((p) => p.id === 'settings')]);
+  for (let i = 0; i < 6; i++) await env.settle();
+  const by = (name) => env.byId.main.all().find((e) => e.name === name);
+  by('duration').value = '9';
+  by('password').value = 'correct horse battery';
+  env.login = () => ({ status: 200, body: settingsBody('9', 'web') });
+  field(env, 'FORM').on.submit({ preventDefault() {} });
+  for (let i = 0; i < 6; i++) await env.settle();
+  assert.deepEqual(env.posted, [{ u: '/api/settings/save', body: 'duration=9&password=correct+horse+battery' }]);
+  assert.equal(by('password').value, '');
+  assert.ok(mainText(env).includes('Saved.'));
+  assert.ok(mainText(env).includes('set on this page · 3 to 15'));
+  assert.ok(!env.fetched.some((u) => u.includes('correct')), 'the password is in no address');
+  // a refused value names the field and the reason through text keys
+  by('port').value = '0';
+  by('password').value = 'correct horse battery';
+  env.login = () => ({ status: 400, body: { code: 'invalid', key: 'error.setting_invalid', field: 'port', reason: 'range' } });
+  field(env, 'FORM').on.submit({ preventDefault() {} });
+  for (let i = 0; i < 6; i++) await env.settle();
+  assert.ok(mainText(env).includes('Port of the test server: outside the allowed range. Nothing was changed.'), mainText(env).join(' | '));
+  // a wrong password is not a lost session: the form stays, the text is shown
+  by('password').value = 'wrong password 1';
+  env.login = () => ({ status: 401, body: { code: 'reauth_failed', key: 'error.reauth_failed' } });
+  field(env, 'FORM').on.submit({ preventDefault() {} });
+  for (let i = 0; i < 6; i++) await env.settle();
+  assert.ok(by('duration'), 'the form is gone');
+  assert.equal(env.byId.notice.textContent, texts['error.reauth_failed']);
+  assert.equal(by('password').value, '');
+  // the reset sends the password alone
+  by('password').value = 'correct horse battery';
+  env.login = () => ({ status: 200, body: settingsBody('5', 'file') });
+  button(env, texts['settings.reset']).on.click();
+  for (let i = 0; i < 6; i++) await env.settle();
+  assert.deepEqual(env.posted[env.posted.length - 1], { u: '/api/settings/reset', body: 'password=correct+horse+battery' });
+  // a POST answered 401 login_required shows the login
+  env.login = () => ({ status: 401, body: { code: 'login_required', key: 'error.login_required' } });
+  by('password').value = 'correct horse battery';
+  button(env, texts['settings.reset']).on.click();
+  for (let i = 0; i < 6; i++) await env.settle();
+  assert.equal(document.title, 'Log in – NetworkMeasureBox');
 });
