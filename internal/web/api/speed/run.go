@@ -74,18 +74,20 @@ func (a *Area) serveRun(r *server.Request) server.Answer {
 	if wait := a.tests.wait(now); wait > 0 {
 		return rateLimited(wait)
 	}
-	a.tests.add(now)
 	id, waits, err := a.d.Runner.SubmitFrom(budget.OriginWeb)
 	if err != nil {
-		return a.submitRefused(err)
+		return a.submitRefused(err) // a refused start does not count (orchestrator, fix round)
 	}
+	a.tests.add(now)
 	a.rememberLocked(id)
-	state := server.JobRunning
-	if waits {
-		state = server.JobQueued
+	j := server.Job{ID: jobID(id), Kind: jobKind, State: server.JobRunning, Route: RouteRun}
+	if v, ok := a.d.Runner.Job(id); ok {
+		j = jobOf(v, false)
 	}
-	return server.JobStarted(server.Job{ID: jobID(id), Kind: jobKind, State: state, StartedTS: a.jobsAt.started[id],
-		Route: RouteRun})
+	if waits || j.State != server.JobRunning {
+		j.State = server.JobQueued
+	}
+	return server.JobStarted(j)
 }
 
 // runInput checks the members speed.run takes (KF-0489, KF-0062): an engine this build cannot
@@ -136,23 +138,36 @@ func (a *Area) submitRefused(err error) server.Answer {
 	case errors.Is(err, runner.ErrNotConfigured):
 		return server.Answer{Err: &server.Error{Code: server.CodeNotConfigured, Detail: "no iPerf3 server is set"}}
 	case errors.Is(err, runner.ErrQueueFull):
-		st := a.d.Runner.Status()
-		var id int64
-		if st.Running {
-			id = st.JobID
-		}
-		return busyAnswer(id)
+		return busyAnswer(a.namedBusyLocked())
 	case errors.Is(err, runner.ErrClosed):
 		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "the runner is stopped"}}
 	}
 	return server.Answer{Err: &server.Error{Code: server.CodeInternal, Detail: "the runner refused the start"}}
 }
 
-// rememberLocked puts id first in the page's jobs and notes its start time.
+// namedBusyLocked is the running job's id when it is the page's own or a person's (0: not
+// named; a scheduled job is not the person's to wait on by name; orchestrator, fix round).
+func (a *Area) namedBusyLocked() int64 {
+	st := a.d.Runner.Status()
+	if !st.Running || st.JobID <= 0 {
+		return 0
+	}
+	for _, id := range a.own {
+		if id == st.JobID {
+			return id
+		}
+	}
+	if v, ok := a.d.Runner.Job(st.JobID); ok && v.Class != classSchedule {
+		return st.JobID
+	}
+	return 0
+}
+
+// rememberLocked puts id first in the page's jobs.
 func (a *Area) rememberLocked(id int64) {
 	copy(a.own[1:], a.own[:ownKept-1])
 	a.own[0] = id
-	a.jobsAt.note(id, a.d.Clock.Wall().UnixMilli())
+	a.ownAt = a.d.Clock.Mono()
 }
 
 // stopBody is speed.stop's 200 answer.
@@ -177,7 +192,7 @@ func (a *Area) serveStop(*server.Request) server.Answer {
 			continue
 		}
 		if got := a.d.Runner.Stop(id); len(got) > 0 {
-			a.jobsAt.stopping[id] = true
+			a.stopAsked.add(id)
 			if newest == 0 {
 				newest = id
 			}

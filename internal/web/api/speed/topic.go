@@ -95,10 +95,9 @@ func (a *Area) shownJob() *server.Job {
 		}
 	}
 	a.mu.Lock()
-	id := a.own[0]
-	started := a.jobsAt.started[id]
+	id, at := a.own[0], a.ownAt
 	a.mu.Unlock()
-	if id == 0 || a.d.Clock.Wall().UnixMilli()-started > jobShown.Milliseconds() {
+	if id == 0 || a.d.Clock.Mono().Sub(at) > jobShown {
 		return nil
 	}
 	if j, ok := a.Job(jobID(id)); ok {

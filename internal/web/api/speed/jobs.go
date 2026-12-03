@@ -26,30 +26,25 @@ const (
 	errKeyPrefix  = "api.error.speed."
 )
 
-// jobTimes are the facts the runner does not keep: when a job was first seen (wall ms) and
-// whether a stop was asked for it. Bounded to the newest maxJobTimes ids; the area's mu.
-type jobTimes struct {
-	started  map[int64]int64
-	stopping map[int64]bool
-	order    []int64
+// stopSet are the jobs a stop was asked for (the runner does not keep that), bounded to the
+// newest maxJobTimes ids; the area's mu.
+type stopSet struct {
+	asked map[int64]bool
+	order []int64
 }
 
-func newJobTimes() jobTimes {
-	return jobTimes{started: map[int64]int64{}, stopping: map[int64]bool{}}
-}
+func newStopSet() stopSet { return stopSet{asked: map[int64]bool{}} }
 
-// note records id's start at ts once, dropping the oldest id past the bound.
-func (t *jobTimes) note(id, ts int64) {
-	if _, ok := t.started[id]; ok {
+// add records a stop of id, dropping the oldest id past the bound.
+func (t *stopSet) add(id int64) {
+	if t.asked[id] {
 		return
 	}
-	t.started[id] = ts
+	t.asked[id] = true
 	t.order = append(t.order, id)
 	if len(t.order) > maxJobTimes {
-		old := t.order[0]
+		delete(t.asked, t.order[0])
 		t.order = t.order[1:]
-		delete(t.started, old)
-		delete(t.stopping, old)
 	}
 }
 
@@ -76,17 +71,20 @@ func (a *Area) Job(id string) (server.Job, bool) {
 		return server.Job{}, false
 	}
 	a.mu.Lock()
-	a.jobsAt.note(n, a.d.Clock.Wall().UnixMilli()) // a job the page did not start: first seen now
-	started, stopping := a.jobsAt.started[n], a.jobsAt.stopping[n]
+	stopping := a.stopAsked.asked[n]
 	a.mu.Unlock()
-	return jobOf(v, started, stopping), true
+	return jobOf(v, stopping), true
 }
 
 // jobOf maps a runner job to a 4.13 job (S02-R10): queued and running as they are (stopping
 // once a stop was asked), done by outcome: ok is done, a cancel is cancelled, the rest failed
-// with the runner's reason code.
-func jobOf(v runner.JobView, started int64, stopping bool) server.Job {
-	j := server.Job{ID: jobID(v.ID), Kind: jobKind, StartedTS: started, Route: RouteRun}
+// with the runner's reason code. The start time is the runner's (absent when it has none).
+func jobOf(v runner.JobView, stopping bool) server.Job {
+	j := server.Job{ID: jobID(v.ID), Kind: jobKind, Route: RouteRun}
+	if v.StartedTS > 0 {
+		ts := v.StartedTS
+		j.StartedTS = &ts
+	}
 	switch {
 	case v.State == jobQueueState && !stopping:
 		j.State = server.JobQueued

@@ -55,6 +55,7 @@ type fakeRunner struct {
 	order     []int64
 	running   int64 // the job holding the lock (0: none)
 	submitErr error
+	slowStop  bool // a cancel is asked but lands only with land
 	calls     []string
 	statusN   int
 }
@@ -75,7 +76,7 @@ func (f *fakeRunner) SubmitFrom(o budget.Origin) (int64, bool, error) {
 	waits := f.running != 0
 	v := &runner.JobView{ID: f.next, Class: "person", State: "queued"}
 	if !waits {
-		f.running, v.State = f.next, "running"
+		f.running, v.State, v.StartedTS = f.next, "running", runnerStartTS
 	}
 	f.jobs[f.next], f.order = v, append(f.order, f.next)
 	f.calls = append(f.calls, "locked")
@@ -103,19 +104,40 @@ func (f *fakeRunner) finish(id int64, outcome, reason string, rows ...runner.Row
 	}
 }
 
+// runnerStartTS is the start time the fake runner gives a job that took the lock.
+const runnerStartTS = 1_764_750_000_000
+
+// Stop is the real runner's: id 0 cancels every job not done (scheduled ones too).
 func (f *fakeRunner) Stop(id int64) []int64 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "stop")
-	j, ok := f.jobs[id]
-	if !ok || j.State == "done" {
-		return nil
+	var out []int64
+	for jid, j := range f.jobs {
+		if j.State == "done" || id != 0 && jid != id {
+			continue
+		}
+		if !f.slowStop {
+			f.cancelLocked(jid)
+		}
+		out = append(out, jid)
 	}
+	return out
+}
+
+func (f *fakeRunner) cancelLocked(id int64) {
+	j := f.jobs[id]
 	j.State, j.Outcome, j.Reason = "done", "skipped", "cancelled"
 	if f.running == id {
 		f.running = 0
 	}
-	return []int64{id}
+}
+
+// land ends a job whose cancel was asked.
+func (f *fakeRunner) land(id int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cancelLocked(id)
 }
 
 func (f *fakeRunner) Job(id int64) (runner.JobView, bool) {
@@ -159,7 +181,7 @@ func (f *fakeRows) add(rows ...speedstore.Row) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, r := range rows {
-		r.ID = int64(len(f.rows)) + 1
+		r.ID = f.lastLocked() + 1
 		f.rows = append(f.rows, r)
 	}
 }
@@ -167,7 +189,14 @@ func (f *fakeRows) add(rows ...speedstore.Row) {
 func (f *fakeRows) LastID() int64 {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return int64(len(f.rows))
+	return f.lastLocked()
+}
+
+func (f *fakeRows) lastLocked() int64 {
+	if len(f.rows) == 0 {
+		return 0
+	}
+	return f.rows[len(f.rows)-1].ID
 }
 
 func (f *fakeRows) Rows(after int64, limit int) (speedstore.Page, error) {
@@ -186,7 +215,7 @@ func (f *fakeRows) Rows(after int64, limit int) (speedstore.Page, error) {
 			out = append(out, r)
 		}
 	}
-	more := len(out) > 0 && out[len(out)-1].ID < int64(len(f.rows))
+	more := len(out) > 0 && out[len(out)-1].ID < f.lastLocked()
 	return speedstore.Page{Store: speedstore.PlaceMemory, Rows: out, More: more}, nil
 }
 

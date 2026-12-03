@@ -55,11 +55,12 @@ type Area struct {
 	d    Deps
 	base clock.Mono
 
-	mu     sync.Mutex
-	tests  window // starts, global for the box (RT-WEB-2 D8; orchestrator 2026-12-03)
-	stops  window
-	own    [ownKept]int64 // the jobs the page started, newest first; 0: none
-	jobsAt jobTimes
+	mu        sync.Mutex
+	tests     window // starts, global for the box (RT-WEB-2 D8; orchestrator 2026-12-03)
+	stops     window
+	own       [ownKept]int64 // the jobs the page started, newest first; 0: none
+	ownAt     clock.Mono     // when the page's newest job was started (monotonic)
+	stopAsked stopSet
 }
 
 // New checks the dependencies and makes the area.
@@ -68,7 +69,7 @@ func New(d Deps) (*Area, error) {
 		return nil, errors.New("web/api/speed: missing dependency")
 	}
 	return &Area{d: d, base: d.Clock.Mono(), tests: newWindow(testGap, actionWindow, testsPerHour),
-		stops: newWindow(stopGap, stopGap, 1), jobsAt: newJobTimes()}, nil
+		stops: newWindow(stopGap, stopGap, 1), stopAsked: newStopSet()}, nil
 }
 
 // Register adds the routes and the topic of the area.

@@ -108,6 +108,26 @@ func TestS02b_ResultsPaging(t *testing.T) {
 	}
 }
 
+// S02-R12, fix B4: no next_cursor when the last row reached is the oldest the store has (also
+// when the ring dropped the first ids).
+func TestS02b_NoCursorAtOldest(t *testing.T) {
+	b := newBed(t)
+	for i := 0; i < 5; i++ {
+		b.rows.add(okRow(int64(i)))
+	}
+	if p, a := b.results("?limit=5"); len(p.Results) != 5 || p.NextCursor != nil {
+		t.Fatalf("all in one page: %s", a.body)
+	}
+	p, _ := b.results("?limit=3")
+	if p, a := b.results("?limit=3&cursor=" + *p.NextCursor); len(p.Results) != 2 || p.NextCursor != nil {
+		t.Fatalf("last page: %s", a.body)
+	}
+	b.rows.rows = b.rows.rows[2:] // the ring dropped ids 1 and 2
+	if p, a := b.results("?limit=3"); len(p.Results) != 3 || p.NextCursor != nil {
+		t.Fatalf("trimmed ring: %s", a.body)
+	}
+}
+
 // S02-R12 (B2): ts going back and forth across ids (a clock step on a box without RTC): each
 // row once, newest id first, the cursor strict on id.
 func TestS02b_FilePagerIdOrderWithNonMonotonicTS(t *testing.T) {

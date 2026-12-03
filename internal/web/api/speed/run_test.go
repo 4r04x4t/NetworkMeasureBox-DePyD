@@ -111,49 +111,32 @@ func TestS02b_TJob1(t *testing.T) {
 	}
 }
 
-// S02-R08, KF-0237: nothing running is 200 running:false; running is 202 stopping (the
-// runner's cancel takes time: the job shows stopping until it is done), then cancelled.
+// S02-R08, KF-0237, fix B3: nothing running is 200 running:false; running is 202 stopping,
+// jobs.get shows stopping until the runner's cancel lands, then cancelled.
 func TestS02b_StopTellsTruth(t *testing.T) {
 	b := newBed(t)
 	if a := b.do("POST", "/api/speedtest/stop", `{}`); a.status != 200 || string(a.body) != `{"running":false}` {
 		t.Fatalf("idle stop: %d %s", a.status, a.body)
 	}
+	b.run.slowStop = true
 	b.do("POST", "/api/speedtest", `{}`)
 	b.clk.Advance(5 * time.Second)
-	slow := &slowStop{fakeRunner: b.run}
-	area, _ := speed.New(speed.Deps{Clock: b.clk, Runner: slow, Rows: b.rows, Engine: func() string { return "all" }})
-	runFn := routeOfArea(t, area, speed.RouteRun)
-	stopFn := routeOfArea(t, area, speed.RouteStop)
-	b.run.finish(1, "ok", "")
-	if a := runFn(&server.Request{Ctx: context.Background()}); a.Status != 202 {
-		t.Fatalf("start: %+v", a.Err)
+	if a := b.do("POST", "/api/speedtest/stop", `{}`); a.status != 202 || !strings.Contains(string(a.body), `"state":"stopping"`) {
+		t.Fatalf("stop: %d %s", a.status, a.body)
 	}
-	a := stopFn(&server.Request{Ctx: context.Background()})
-	body, _ := json.Marshal(a.Body)
-	if a.Status != 202 || !strings.Contains(string(body), `"state":"stopping"`) {
-		t.Fatalf("stop: %d %s", a.Status, body)
+	if a := b.do("GET", "/api/jobs/speed-1", ""); !strings.Contains(string(a.body), `"state":"stopping"`) {
+		t.Fatalf("between the stop and its end: %s", a.body)
 	}
-	b.run.Stop(2) // the runner's cancel lands
-	if j, _ := area.Job("speed-2"); j.State != server.JobCancelled {
-		t.Fatalf("final state %q", j.State)
+	b.run.land(1)
+	if a := b.do("GET", "/api/jobs/speed-1", ""); !strings.Contains(string(a.body), `"state":"cancelled"`) {
+		t.Fatalf("after: %s", a.body)
 	}
-	// via the server too: the stop on the alias address
-	b.do("POST", "/api/speedtest", `{}`) // limited: 60 s
+	b.run.slowStop = false
 	b.clk.Advance(time.Minute)
 	b.do("POST", "/api/speedtest", `{}`)
 	if a := b.do("POST", "/api/speedtest/cancel", `{}`); a.status != 202 {
 		t.Fatalf("cancel alias: %d %s", a.status, a.body)
 	}
-}
-
-// slowStop is a runner whose cancel is asked but lands later.
-type slowStop struct{ *fakeRunner }
-
-func (s *slowStop) Stop(id int64) []int64 {
-	if v, ok := s.Job(id); ok && v.State != "done" {
-		return []int64{id}
-	}
-	return nil
 }
 
 // S02-R09: the stop cancels only the page's jobs, never a scheduled one.
@@ -187,7 +170,8 @@ func TestS02b_StopOnlyScheduled(t *testing.T) {
 }
 
 // RT-WEB-2 limits, global for the box (orchestrator 2026-12-03): 60 s between starts, 6 an
-// hour, one stop in 5 s; 429 with retry_after_s; a refused start counts.
+// hour, one stop in 5 s; 429 with retry_after_s. A start the runner refuses does not count
+// (orchestrator, fix round; brief section 12 deviation).
 func TestS02b_AreaLimitsGlobal(t *testing.T) {
 	b := newBed(t)
 	b.do("POST", "/api/speedtest", `{}`)
@@ -196,14 +180,19 @@ func TestS02b_AreaLimitsGlobal(t *testing.T) {
 	if a.status != 429 || a.code(t) != "rate_limited" || a.header.Get("Retry-After") == "" {
 		t.Fatalf("gap: %d %s", a.status, a.body)
 	}
-	for i := 0; i < 5; i++ {
-		b.clk.Advance(time.Minute)
-		b.run.submitErr = runner.ErrNotConfigured
-		if a = b.do("POST", "/api/speedtest", `{}`); a.status != 409 || a.code(t) != "not_configured" {
-			t.Fatalf("start %d: %d %s", i, a.status, a.body)
-		}
-	}
 	b.clk.Advance(time.Minute)
+	b.run.submitErr = runner.ErrNotConfigured
+	if a = b.do("POST", "/api/speedtest", `{}`); a.status != 409 || a.code(t) != "not_configured" {
+		t.Fatalf("refused: %d %s", a.status, a.body)
+	}
+	b.run.submitErr = nil
+	for i := int64(2); i <= 6; i++ {
+		if a = b.do("POST", "/api/speedtest", `{}`); a.status != 202 {
+			t.Fatalf("start %d: %d %s (a refused start was counted?)", i, a.status, a.body)
+		}
+		b.run.finish(i, "ok", "")
+		b.clk.Advance(time.Minute)
+	}
 	if a = b.do("POST", "/api/speedtest", `{}`); a.status != 429 {
 		t.Fatalf("seventh in the hour: %d %s", a.status, a.body)
 	}
@@ -224,6 +213,49 @@ func TestS02b_RunnerRefusals(t *testing.T) {
 	}
 }
 
+// Fix round: on a full queue params.job names the running job only when it is a person's.
+func TestS02b_QueueFullNamesOnlyPersonJob(t *testing.T) {
+	b := newBed(t)
+	b.run.schedule()
+	b.run.submitErr = runner.ErrQueueFull
+	if a := b.do("POST", "/api/speedtest", `{}`); a.code(t) != "busy" || strings.Contains(string(a.body), `"job"`) {
+		t.Fatalf("scheduled: %s", a.body)
+	}
+	b = newBed(t)
+	b.run.jobs[9] = &runner.JobView{ID: 9, Class: "person", State: "running"}
+	b.run.running = 9
+	b.run.submitErr = runner.ErrQueueFull
+	if a := b.do("POST", "/api/speedtest", `{}`); !strings.Contains(string(a.body), `"job":"speed-9"`) {
+		t.Fatalf("person: %s", a.body)
+	}
+}
+
+// Fix B4: an engine setting outside the enum is never echoed.
+func TestS02b_UnknownEngineSettingNotEchoed(t *testing.T) {
+	b := newBed(t)
+	b.engine = "x-evil<script>"
+	a := b.do("POST", "/api/speedtest", `{}`)
+	e, _ := a.json(t)["error"].(map[string]any)
+	p, _ := e["params"].(map[string]any)
+	if a.status != 501 || p["engine"] != "unknown" || strings.Contains(string(a.body), "evil") {
+		t.Fatalf("%d %s", a.status, a.body)
+	}
+}
+
+// Fix B1: started_ts is the runner's; a job it has not started has none (never invented).
+func TestS02b_StartedTSFromRunner(t *testing.T) {
+	b := newBed(t)
+	b.run.schedule()                     // holds the lock
+	b.do("POST", "/api/speedtest", `{}`) // queued
+	b.run.jobs[3] = &runner.JobView{ID: 3, Class: "person", State: "done", Outcome: "ok", StartedTS: runnerStartTS}
+	for id, want := range map[string]string{"speed-1": "", "speed-2": "", "speed-3": `"started_ts":1764750000000`} {
+		body := string(b.do("GET", "/api/jobs/"+id, "").body)
+		if want == "" && strings.Contains(body, "started_ts") || want != "" && !strings.Contains(body, want) {
+			t.Fatalf("%s: %s", id, body)
+		}
+	}
+}
+
 // S02-R10: each runner state and outcome is a 4.13 state; error only on failed.
 func TestS02b_JobsGetMapsStates(t *testing.T) {
 	b := newBed(t)
@@ -237,6 +269,7 @@ func TestS02b_JobsGetMapsStates(t *testing.T) {
 		{"done", "error", "", "failed", "engine_error"},
 		{"done", "skipped", "busy", "failed", "busy"},
 		{"done", "skipped", "shutdown", "failed", "shutdown"},
+		{"done", "error", "Bad Code!", "failed", "unknown"}, // fix B4: never a code that is not one
 	}
 	for i, c := range cases {
 		id := int64(100 + i)
