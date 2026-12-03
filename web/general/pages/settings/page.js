@@ -8,6 +8,9 @@ let c = null;
 let n = null;
 let loaded = null;
 
+// pick: a word for a code the box sent; only the table's own keys (no prototype member).
+const pick = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
+
 function words() {
   return {
     label: {
@@ -54,7 +57,7 @@ function control(v) {
   if (!Array.isArray(v.options) || !v.options.length) return c.el('input');
   const sel = c.el('select');
   for (const o of v.options) {
-    const opt = c.el('option', '', n.w.option[o] || o);
+    const opt = c.el('option', '', pick(n.w.option, o) || o);
     opt.value = o;
     sel.appendChild(opt);
   }
@@ -62,7 +65,7 @@ function control(v) {
 }
 
 function hint(v) {
-  const parts = [n.w.source[v.source] || ''];
+  const parts = [pick(n.w.source, v.source) || ''];
   if (typeof v.max === 'number') parts.push(c.t('settings.range', { min: typeof v.min === 'number' ? v.min : 0, max: v.max }));
   if (v.locked === true) parts.push(n.w.reason.locked_by_file);
   return parts.filter(Boolean).join(' · ');
@@ -73,20 +76,21 @@ function fill(body) {
   const list = Array.isArray(body.values) ? body.values : [];
   loaded = new Map();
   for (const v of list) {
-    if (typeof v.field !== 'string' || typeof n.w.label[v.field] !== 'string') continue;
+    const label = pick(n.w.label, v.field);
+    if (!label) continue;
     let row = n.inputs.get(v.field);
     if (!row) {
       row = { input: control(v), hint: c.el('span', 'hint') };
       row.input.name = v.field;
       n.inputs.set(v.field, row);
-      c.add(n.rows, c.add(c.el('label', '', n.w.label[v.field]), row.input, row.hint));
+      c.add(n.rows, c.add(c.el('label', '', label), row.input, row.hint));
     }
     row.input.value = String(v.value);
     row.input.disabled = v.locked === true;
     c.bind(row.hint, hint(v));
     loaded.set(v.field, String(v.value));
   }
-  c.bind(n.state, n.w.state[body.web_settings] || '');
+  c.bind(n.state, pick(n.w.state, body.web_settings) || '');
   c.show(n.form, true);
 }
 
@@ -116,8 +120,8 @@ async function send(path, fields) {
     fill(body);
   } catch (e) {
     if (c !== mine || !n) return;
-    const label = e.code === 'invalid' ? n.w.label[e.field] : '';
-    let why = n.w.reason[e.reason];
+    const label = e.code === 'invalid' ? pick(n.w.label, e.field) : '';
+    let why = pick(n.w.reason, e.reason);
     if (typeof why !== 'string') why = c.t('settings.bad_other');
     text = typeof label === 'string' && label ? c.t('settings.bad_value', { field: label, reason: why }) : '';
     if (!text) c.notice(e.key || 'error.unreachable');

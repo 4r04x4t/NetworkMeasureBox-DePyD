@@ -1,11 +1,13 @@
-// The dashboard page: the line, the ping targets' last minute, the outage now and the last one,
-// the last speed test and the device. Built once in mount; update() changes single values.
+// The dashboard of the general build (U-01-1): the members of F-04e status.get (stream topic
+// status, or GET /api/status while there is no stream) that the box measures: the ping summary
+// and the ping targets, outages and availability, the last speed test, the device. Built once in
+// mount; update() changes single values. A member the box does not send is shown empty.
 
 let c = null;
 let n = null;
 
-function card(title) {
-  return c.add(c.el('section', 'card'), c.el('h2', '', title));
+function card(title, ...body) {
+  return c.add(c.el('section', 'card'), c.el('h2', '', title), ...body);
 }
 
 function pair(dl, label) {
@@ -14,111 +16,76 @@ function pair(dl, label) {
   return dd;
 }
 
-function table(heads) {
-  const head = c.el('tr');
-  heads.forEach((h, i) => head.appendChild(c.el('th', i ? 'num' : '', h)));
-  const body = c.el('tbody');
-  const tb = c.add(c.el('table'), c.add(c.el('thead'), head), body);
-  return { wrap: c.add(c.el('div', 'scroll'), tb), body };
-}
-
 function build() {
-  const line = card(c.t('dashboard.line'));
-  const targets = card(c.t('dashboard.targets'));
-  const outage = card(c.t('dashboard.outage'));
-  const speed = card(c.t('dashboard.speed'));
-  const device = card(c.t('dashboard.device'));
-  const tt = table([c.t('dashboard.target'), c.t('dashboard.sent'), c.t('dashboard.lost'), c.t('dashboard.loss'), c.t('dashboard.rtt_avg'), c.t('dashboard.rtt_max'), c.t('dashboard.jitter')]);
-  const sp = c.el('dl');
-  const dv = c.el('dl');
+  const head = c.el('tr');
+  [c.t('dashboard.target'), c.t('dashboard.sent'), c.t('dashboard.lost'), c.t('dashboard.loss'), c.t('dashboard.rtt_avg'), c.t('dashboard.rtt_p95')]
+    .forEach((h, i) => head.appendChild(c.el('th', i ? 'num' : '', h)));
+  const body = c.el('tbody');
+  const [ping, out, sp, dv] = [c.el('dl'), c.el('dl'), c.el('dl'), c.el('dl')];
   n = {
-    state: c.el('p', 'big'), since: c.el('p', 'muted'),
-    minute: c.el('p', 'muted'), rows: tt.body,
-    now: c.el('p'), lastOut: c.el('p'), today: c.el('p', 'muted'),
+    rows: body,
+    loss: pair(ping, c.t('dashboard.loss')), avg: pair(ping, c.t('dashboard.rtt_avg')), p95: pair(ping, c.t('dashboard.rtt_p95')), jitter: pair(ping, c.t('dashboard.jitter')),
+    count: pair(out, c.t('dashboard.outage_count')), total: pair(out, c.t('dashboard.outage_time')), uptime: pair(out, c.t('dashboard.uptime_pct')),
     spTime: pair(sp, c.t('dashboard.speed_time')), spStatus: pair(sp, c.t('dashboard.speed_result')), spDown: pair(sp, c.t('dashboard.speed_down')),
-    spUp: pair(sp, c.t('dashboard.speed_up')), spNext: pair(sp, c.t('dashboard.speed_next')),
-    health: pair(dv, c.t('dashboard.health')), version: pair(dv, c.t('dashboard.version')), revision: pair(dv, c.t('dashboard.revision')),
-    uptime: pair(dv, c.t('dashboard.uptime')), rss: pair(dv, c.t('dashboard.memory')), clock: pair(dv, c.t('dashboard.clock')),
-    store: pair(dv, c.t('dashboard.store')), asof: pair(dv, c.t('dashboard.as_of')),
+    spUp: pair(sp, c.t('dashboard.speed_up')), measuring: pair(sp, c.t('dashboard.measuring')),
+    model: pair(dv, c.t('dashboard.model')), version: pair(dv, c.t('dashboard.version')), clock: pair(dv, c.t('dashboard.box_time')),
   };
-  n.now.dataset.state = 'down';
-  c.add(line, n.state, n.since);
-  c.add(targets, n.minute, tt.wrap);
-  c.add(outage, n.now, n.lastOut, n.today);
-  c.add(speed, sp);
-  c.add(device, dv);
-  c.add(c.root, c.el('h1', '', c.t('page.dashboard.title')), line, targets, outage, speed, device);
+  const tb = c.add(c.el('table'), c.add(c.el('thead'), head), body);
+  c.add(c.root, c.el('h1', '', c.t('page.dashboard.title')), card(c.t('dashboard.ping'), ping),
+    card(c.t('dashboard.targets'), c.add(c.el('div', 'scroll'), tb)), card(c.t('dashboard.outage'), out),
+    card(c.t('dashboard.speed'), sp), card(c.t('dashboard.device'), dv));
 }
 
-function line(v) {
-  c.state(n.state, v.state);
-  c.bind(n.state, c.code('line', v.state));
-  let since = '';
-  if (c.fmt.time(v.since_ts)) since = c.t('dashboard.since', { time: c.fmt.time(v.since_ts) });
-  else if (v.state === 'up' && c.fmt.time(v.started_ts)) since = c.t('dashboard.since_start', { time: c.fmt.time(v.started_ts) });
-  c.bind(n.since, since);
-}
+const num = (v) => typeof v === 'number' && Number.isFinite(v);
+const msText = (v) => (num(v) ? c.fmt.ms(v * 1000) : null);
+const pct = (v) => (num(v) ? c.fmt.percent(v, 100) : null);
+const obj = (v) => (v && typeof v === 'object' ? v : {});
+const str = (v) => (typeof v === 'string' ? v : '');
 
 function targetRow() {
   const tr = c.el('tr');
-  for (let i = 0; i < 7; i++) tr.appendChild(c.el('td', i ? 'num' : ''));
+  for (let i = 0; i < 6; i++) tr.appendChild(c.el('td', i ? 'num' : ''));
   return tr;
 }
 
-function targets(v) {
-  c.bind(n.minute, c.fmt.time(v.minute_ts) ? c.t('dashboard.minute', { time: c.fmt.time(v.minute_ts) }) : c.t('dashboard.no_minute'));
-  c.rows(n.rows, Array.isArray(v.list) ? v.list : [], (r) => r.n, targetRow, (tr, r) => {
+function targets(list) {
+  const rows = Array.isArray(list) ? list.filter((r) => r && typeof r === 'object') : [];
+  c.rows(n.rows, rows, (r) => r.target_id, targetRow, (tr, r) => {
     const cells = tr.children;
-    const measured = typeof r.sent === 'number';
-    c.bind(cells[0], r.addr || c.t('dashboard.target_n', { n: r.n }));
-    c.bind(cells[1], measured ? c.fmt.int(r.sent) : c.t('dashboard.no_data'));
+    c.bind(cells[0], str(r.label) || str(r.addr) || c.t('dashboard.target_n', { n: r.target_id }));
+    c.bind(cells[1], num(r.sent) ? c.fmt.int(r.sent) : c.t('dashboard.no_data'));
     c.bind(cells[2], c.fmt.int(r.lost));
-    c.bind(cells[3], c.fmt.percent(r.lost, r.sent));
-    c.bind(cells[4], c.fmt.ms(r.rtt_avg_us));
-    c.bind(cells[5], c.fmt.ms(r.rtt_max_us));
-    c.bind(cells[6], c.fmt.ms(r.jitter_us));
+    c.bind(cells[3], pct(r.loss_pct));
+    c.bind(cells[4], msText(r.avg_rtt_ms));
+    c.bind(cells[5], msText(r.p95_rtt_ms));
   });
 }
 
-function outage(v) {
-  const cur = v.current;
-  c.show(n.now, Boolean(cur));
-  if (cur) c.bind(n.now, c.t('dashboard.outage_now', { time: c.fmt.time(cur.start_ts), cause: c.code('cause', cur.cause), lost: cur.lost }));
-  const prev = v.last;
-  c.bind(n.lastOut, prev
-    ? c.t('dashboard.outage_last', { time: c.fmt.time(prev.start_ts), duration: c.fmt.duration(prev.duration_ms), cause: c.code('cause', prev.cause) })
-    : c.t('dashboard.outage_none'));
-  c.bind(n.today, typeof v.today === 'number' ? c.t('dashboard.outages_today', { n: v.today }) : '');
-}
-
-function speed(v) {
-  const l = v.last;
+function speed(l, measuring) {
   c.bind(n.spTime, l ? c.fmt.time(l.ts) : c.t('dashboard.speed_none'));
-  c.bind(n.spStatus, l ? c.code('speed', l.status) : '');
+  c.bind(n.spStatus, l && str(l.status) ? c.code('speed', l.status) : '');
   c.state(n.spStatus, l && l.status === 'ok' ? 'ok' : l ? 'failed' : '');
   c.bind(n.spDown, l ? c.fmt.mbit(l.down_bps) : '');
   c.bind(n.spUp, l ? c.fmt.mbit(l.up_bps) : '');
-  c.bind(n.spNext, v.state === 'running' ? c.code('speedstate', 'running') : c.fmt.time(v.next_ts));
+  c.bind(n.measuring, measuring === true ? c.code('speedstate', 'running') : measuring === false ? c.t('dashboard.not_measuring') : '');
 }
 
-function sys(v) {
-  const errors = Array.isArray(v.errors) && v.errors.length ? c.t('dashboard.errors', { codes: v.errors.join(', ') }) : '';
-  c.bind(n.health, c.code('daemon', v.state) + (errors ? ' ' + errors : ''));
-  c.state(n.health, v.state === 'ok' ? 'ok' : 'degraded');
-  c.bind(n.version, v.version);
-  c.bind(n.revision, typeof v.revision === 'string' ? v.revision.slice(0, 12) : '');
-  c.bind(n.clock, v.clock_synced === true ? c.t('common.yes') : v.clock_synced === false ? c.t('dashboard.clock_unsynced') : c.t('common.not_known'));
-  c.state(n.clock, v.clock_synced === false ? 'warn' : '');
-  c.bind(n.store, typeof v.store === 'string' ? c.code('store', v.store) : '');
+function status(v) {
+  const ping = obj(v.ping);
+  c.bind(n.loss, pct(ping.loss_pct));
+  c.bind(n.avg, msText(ping.avg_rtt_ms));
+  c.bind(n.p95, msText(ping.p95_rtt_ms));
+  c.bind(n.jitter, msText(ping.jitter_ms));
+  targets(v.target_stats);
+  c.bind(n.count, c.fmt.int(v.outages_count));
+  c.bind(n.total, num(v.total_outage_sec) ? c.fmt.duration(v.total_outage_sec * 1000) : null);
+  c.bind(n.uptime, pct(v.uptime_pct));
+  speed(v.latest_speedtest && typeof v.latest_speedtest === 'object' ? v.latest_speedtest : null, v.is_measuring);
+  const sys = obj(v.system_info);
+  c.bind(n.model, str(sys.device_model));
+  c.bind(n.version, str(sys.firmware_version));
+  c.bind(n.clock, c.fmt.time(sys.system_time_ms));
 }
-
-function mem(v) {
-  c.bind(n.uptime, typeof v.uptime_s === 'number' ? c.fmt.duration(v.uptime_s * 1000) : '');
-  c.bind(n.rss, c.fmt.kb(v.rss_kb));
-  c.bind(n.asof, c.fmt.time(v.ts));
-}
-
-const parts = { line, targets, outage, speed, sys, mem };
 
 export default {
   id: 'dashboard',
@@ -127,7 +94,7 @@ export default {
     build();
   },
   update(topic, value) {
-    if (n && value && parts[topic]) parts[topic](value);
+    if (n && topic === 'status') status(obj(value));
   },
   unmount() {
     c = null;

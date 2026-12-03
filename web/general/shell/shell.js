@@ -17,6 +17,8 @@ const MAX_PASSWORD = 128;
 const POLL_MS = 5000;
 const CLOSED = 2;
 const JSON_TYPE = 'application/json';
+const MAX_USER = 64;
+const POLL_ROUTES = new Map([['status', '/api/status']]);
 let current = null;
 let stream = null;
 let streamTopics = '';
@@ -186,7 +188,7 @@ function onEvent(topic, data) {
     return;
   }
   last.set(topic, data);
-  if (topic === 'line') header(value);
+  if (topic === 'status') header(value);
   if (current && current.mod && current.def.topics.includes(topic)) current.mod.update(topic, value);
 }
 
@@ -233,24 +235,28 @@ async function streamFailed(s, topics) {
   return undefined;
 }
 
-// poll(turn, topics): the topics' current values from one GET every POLL_MS while this turn lasts.
+// poll: every POLL_MS, each topic with a GET route of its shape (F-04e 4.12: status.get).
 async function poll(turn, topics) {
   notice('shell.polling', { n: POLL_MS / 1000 });
+  const routes = topics.split(',').filter((x) => POLL_ROUTES.has(x));
   while (turn === polling && !doc.hidden) {
-    try {
-      const body = await api('/api/status');
-      const got = body.topics && typeof body.topics === 'object' ? body.topics : {};
-      for (const topic of topics.split(',')) if (turn === polling && topic in got) onEvent(topic, JSON.stringify(got[topic]));
-    } catch (e) {
-      if (turn === polling) notice(e.key);
+    for (const topic of routes) {
+      try {
+        const body = await api(POLL_ROUTES.get(topic));
+        if (turn === polling) onEvent(topic, JSON.stringify(body));
+      } catch (e) {
+        if (turn === polling) notice(e.key);
+      }
     }
     await wait(POLL_MS);
   }
 }
 
-function header(line) {
+// header(status): status.line.state (contract addition, U-01 report); else unknown.
+function header(status) {
   const pill = doc.getElementById('live');
-  const s = line && typeof line.state === 'string' ? line.state : 'unknown';
+  const line = status && typeof status.line === 'object' ? status.line : null;
+  const s = line && typeof line.state === 'string' && /^[a-z_]{1,32}$/.test(line.state) ? line.state : 'unknown';
   state(pill, s);
   bind(pill, code('line', s));
 }
@@ -362,6 +368,7 @@ function loginView(why) {
   const { f, msg } = form('login.title', '');
   const user = field('login.username', 'text', 'username', 'username');
   user.input.value = OWNER;
+  user.input.maxLength = MAX_USER;
   const pw = field('login.password', 'password', 'password', 'current-password');
   pw.input.required = true;
   const button = el('button', '', t('login.submit'));
