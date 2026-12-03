@@ -14,9 +14,12 @@ import (
 )
 
 // Choice bounds (brief M-17 3.3; Python probe_iperf_server: TCP connect time, lowest wins).
+// Every server of the list up to maxCandidates is probed (SPEED-TUNE: the first 8 of the
+// alphabetical public list left out Frankfurt and Prague, and a far server was chosen), 16 at a
+// time, so the probes still take at most two probeTimeout rounds within ChoiceBound.
 const (
-	maxCandidates  = 8
-	probeParallel  = 4
+	maxCandidates  = 32
+	probeParallel  = 16
 	probeTimeout   = 3 * time.Second
 	maxChoiceTries = 3
 )
@@ -89,19 +92,28 @@ func (r *run) probeAll(ctx context.Context, cands []Server) []probe {
 	return out
 }
 
+// probe connects twice within probeTimeout and keeps the shorter time: the first connect of a
+// name carries a cold name lookup (measured: 170-1600 ms against 16-52 ms warm), which ranked
+// servers by their DNS instead of their distance. A failed second connect keeps the first.
 func (r *run) probe(ctx context.Context, s Server) probe {
 	https, _ := r.e.scheme(s)
 	_, addr := s.hostHeader(https)
 	pctx, cancel := r.req.Clock.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	start := r.req.Clock.Mono()
-	c, err := r.req.Dial(pctx, "tcp", addr)
-	if err != nil {
-		return probe{srv: s}
+	out := probe{srv: s}
+	for range 2 {
+		start := r.req.Clock.Mono()
+		c, err := r.req.Dial(pctx, "tcp", addr)
+		if err != nil {
+			return out
+		}
+		d := r.req.Clock.Mono().Sub(start)
+		_ = c.Close()
+		if !out.ok || d < out.d {
+			out.d, out.ok = d, true
+		}
 	}
-	d := r.req.Clock.Mono().Sub(start)
-	_ = c.Close()
-	return probe{srv: s, d: d, ok: true}
+	return out
 }
 
 // check GETs the ping URL once. A redirect from http to https on the same host and port is

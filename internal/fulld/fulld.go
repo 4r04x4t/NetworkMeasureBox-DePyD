@@ -277,19 +277,25 @@ func engineDeps(read func() (*debug.BuildInfo, bool)) iperf3.Deps {
 	return iperf3.Deps{Random: kernrand.Read, Version: Identity(read), RecvCeiling: tcpRmemMax}
 }
 
-// speedRun wires the speed-test runner: M-09a's iPerf3 engine with the router's limits (owner
-// question Q5, default taken: a limit set of the full profile is M-04's), its cookie and payload
+// speedRun wires the speed-test runner: M-09a's iPerf3 engine with the limits of the PC and the
+// Pi (GeneralLimits), its cookie and payload
 // seed from the kernel, the unbound dialer and the link facts of the kernel's files, and the
 // engine set of the general build (M-04c: RTR and LibreSpeed, speedset.go). An iPerf3 engine that cannot
 // be made leaves the runner out.
 func speedRun(read func() (*debug.BuildInfo, bool), state StateOpener) routerd.RunDeps {
-	e, err := iperf3.New(engineDeps(read), iperf3.RouterLimits())
+	e, err := iperf3.New(engineDeps(read), GeneralLimits())
 	if err != nil {
 		return routerd.RunDeps{}
 	}
 	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
 		Links: runner.SysLinks{Src: netx.SystemSources()}, General: engineSet(read, netx.SystemSources(), state)}
 }
+
+// GeneralLimits are the iPerf3 engine's limits on the general build: the brief's limits for the
+// PC and the Pi (iperf3.DefaultLimits: up to 16 streams and 60 s, as iperf.parallel and
+// iperf.duration allow, 128 KiB writes), not the 32 MiB router's (4 streams, 15 s, 32 KiB).
+// The router build does not link this package.
+func GeneralLimits() iperf3.Limits { return iperf3.DefaultLimits() }
 
 // tcpRmemMax reads net.ipv4.tcp_rmem max at the start of a download; not read: absent.
 func tcpRmemMax() (int, bool) { return rmemMax(tcpRmemPath) }

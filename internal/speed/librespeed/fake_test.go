@@ -232,7 +232,9 @@ func (n *fakeNet) dial(ctx context.Context, network, address string) (net.Conn, 
 	}
 	to, ok := n.to[address]
 	d := n.delay[address]
-	delete(n.delay, address) // a delay holds the first dial only (the connect-time probe)
+	if n.dials[address] > 2 { // a delay holds the first two dials only (the probe's two connects)
+		d = 0
+	}
 	n.mu.Unlock()
 	if d > 0 {
 		if err := n.wait(ctx, d); err != nil {

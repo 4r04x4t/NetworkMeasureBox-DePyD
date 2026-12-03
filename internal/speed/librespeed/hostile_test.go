@@ -22,7 +22,8 @@ func redirecting(s *fakeSrv, location string) {
 	}
 }
 
-// M17-R12: lowest connect time wins.
+// M17-R12: lowest connect time wins. Both probe connects of a take 50 ms, of b 10 ms; the
+// driver steps to each of b's connects and waits until b's server saw it, then to a's.
 func TestPickLowestConnect(t *testing.T) {
 	b := newBed(t)
 	b.cfg.Servers = []string{"https://a.example/", "https://b.example/"}
@@ -31,18 +32,24 @@ func TestPickLowestConnect(t *testing.T) {
 	b.net.delay["a.example:443"] = 50 * time.Millisecond
 	b.net.delay["b.example:443"] = 10 * time.Millisecond
 	b.cfg.Server = ""
-	b.pre = func() { // both probes sleep; step to b's connect, wait until b's probe closed
-		if b.clk.BlockUntilWaiters(2, 0) == nil { // (after its time was read), then step to a's
+	b.pre = func() {
+		for range 2 { // b's two connects, a's first one waiting throughout
+			if b.clk.BlockUntilWaiters(2, 0) != nil {
+				return
+			}
 			b.clk.Advance(10 * time.Millisecond)
 			<-b.progress
-			b.clk.Advance(40 * time.Millisecond)
+		}
+		b.clk.Advance(30 * time.Millisecond) // a's first connect ends at 50 ms
+		if b.clk.BlockUntilWaiters(1, 0) == nil {
+			b.clk.Advance(50 * time.Millisecond) // a's second
 		}
 	}
 	req := b.request()
 	req.Plan.Direction = speed.DirectionDown
 	res := b.run(req, true)
 	if rec(t, res)["server_host"] != "b.example" || len(paths(sb.requests(), "/garbage.php")) == 0 {
-		t.Fatalf("chose %v", rec(t, res)["server_host"])
+		t.Fatalf("chose %v %q", rec(t, res)["server_host"], res.Reason)
 	}
 }
 
@@ -62,13 +69,13 @@ func TestPickSkipsFailing(t *testing.T) {
 	}
 }
 
-// M17-R12: of 12 list servers only the first 8 are probed, at most 4 at a time. Every probe
+// M17-R12 (SPEED-TUNE bounds): of 40 list servers only the first 32 are probed, at most 16 at a time. Every probe
 // waits 1 s of fake time to connect; the driver steps only once 4 of them wait.
 func TestPickCandidateBounds(t *testing.T) {
 	b := newBed(t)
 	b.cfg.ListURL = "https://list.example/servers.php"
 	var entries []string
-	for i := range 12 {
+	for i := range 40 {
 		host := fmt.Sprintf("h%d.example", i)
 		entries = append(entries, entryJSON(i+1, host, "https://"+host+"/"))
 		b.net.delay[host+":443"] = time.Second
@@ -81,7 +88,7 @@ func TestPickCandidateBounds(t *testing.T) {
 		t.Fatalf("%q: %d addresses dialed (want %d), %d at once (want %d)", res.Reason, addresses, maxCandidates,
 			most, probeParallel)
 	}
-	if addresses != 8 || probeParallel != 4 {
+	if addresses != 32 || probeParallel != 16 {
 		t.Fatalf("bounds changed: %d candidates, %d at a time", addresses, probeParallel)
 	}
 }
@@ -178,7 +185,7 @@ func TestRedirectUpgradeSameHost(t *testing.T) {
 	if rec(t, res)["scheme"] != "https" || res.Reason != "" || tls.connCount() == 0 {
 		t.Fatalf("%v %q", rec(t, res)["scheme"], res.Reason)
 	}
-	if b.net.count("up.example:80") != 2 { // probe and the one check
+	if b.net.count("up.example:80") != 3 { // the two probe connects and the one check
 		t.Fatalf("plain dials %d", b.net.count("up.example:80"))
 	}
 }

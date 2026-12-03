@@ -18,6 +18,8 @@ import (
 	"nmb/internal/speed/runner"
 	"nmb/internal/statefile"
 	"nmb/internal/statefile/kernrand"
+
+	"golang.org/x/sys/cpu"
 )
 
 // The general build's engine set beside iPerf3 (package M-04c, brief M-04c R10): RTR-NetTest
@@ -117,13 +119,14 @@ func libreSpeed(identity string) runner.EngineMaker {
 }
 
 // fastCom is M-07's engine with the build's identity as its User-Agent and the system roots
-// (HTTPS servers; no settings of its own yet). Bounds: brief M-04c D9.
+// (no settings of its own yet). Bounds: brief M-04c D9.
 func fastCom(identity string) runner.EngineMaker {
+	conf := fastComConfig(aesHardware())
 	return runner.EngineMaker{
 		Code:    fastcom.Code,
 		Version: fastcom.EngineVersion,
 		Make: func(speedconf.Settings) (speed.Engine, error) {
-			return fastcom.New(fastcom.Deps{Random: kernrand.Read, Version: identity}, fastcom.Config{})
+			return fastcom.New(fastcom.Deps{Random: kernrand.Read, Version: identity}, conf)
 		},
 		Bounds: func(speedconf.Settings) (time.Duration, uint64) { return fastcom.RunBound(), fastcom.Overshoot() },
 	}
@@ -143,4 +146,19 @@ func lookup(src netx.Sources) runner.LookupFunc {
 		}
 		return res.Lookup(ctx, network, host)
 	}
+}
+
+// fastComConfig is REQ-CL-0075 (Q-27): the transfers go over TLS where the CPU has AES
+// instructions and over plain HTTP where it has none. Measured 2026-12-03 on the same line: the
+// Pi 4 (Cortex-A72, no AES) reached 292 Mbit/s down over TLS at 240 % CPU, the x86-64 laptop
+// (AES-NI) 929 over TLS; Python's fastcom.py made the same choice for the Pi (USE_TLS = False,
+// TLS 77-88 % CPU at 910 Mbit/s). The token and the API request stay on HTTPS either way.
+func fastComConfig(hasAES bool) fastcom.Config {
+	return fastcom.Config{PlainHTTP: !hasAES}
+}
+
+// aesHardware says whether this CPU has the instructions Go's AES-GCM uses (x86-64: AES-NI and
+// PCLMULQDQ; arm64: AES and PMULL). Any other architecture counts as without.
+func aesHardware() bool {
+	return cpu.X86.HasAES && cpu.X86.HasPCLMULQDQ || cpu.ARM64.HasAES && cpu.ARM64.HasPMULL
 }
