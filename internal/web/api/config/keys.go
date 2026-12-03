@@ -26,7 +26,7 @@ func (a *Area) serveKeys(*server.Request) server.Answer {
 var (
 	ErrNotEditable = errors.New("not settable on this build")
 	ErrUnknownKey  = errors.New("no such key")
-	ErrOff         = errors.New("root's nmb.conf does not allow settings outside the file ([web] actions)")
+	ErrOff         = errors.New("root's settings file does not allow settings outside it ([web] actions)")
 )
 
 // SetResult is what SetOne did: the F-04a key, whether the value changed, and the check's code

@@ -70,10 +70,10 @@
    "type": "application/json",
    "etag": "\"d3e665c914dd\""
   },
-  "/assets/t.en.settings.0cf01cf1aa3f.json": {
-   "file": "assets/t.en.settings.0cf01cf1aa3f.json.gz",
+  "/assets/t.en.settings.fb4feb50d156.json": {
+   "file": "assets/t.en.settings.fb4feb50d156.json.gz",
    "type": "application/json",
-   "etag": "\"0cf01cf1aa3f\""
+   "etag": "\"fb4feb50d156\""
   },
   "/assets/t.en.shell.19d1fc44e4a8.json": {
    "file": "assets/t.en.shell.19d1fc44e4a8.json.gz",
@@ -320,7 +320,7 @@
   "en": {
    "file": "shell/en.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"00e76d9c2a31\""
+   "etag": "\"cc89c809bc89\""
   },
   "es": {
    "file": "shell/es.html.gz",

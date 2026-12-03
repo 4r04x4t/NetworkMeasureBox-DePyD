@@ -129,9 +129,9 @@ func configSet(area *config.Area, arg string, stdout io.Writer, refuse func(int,
 	case errors.Is(err, config.ErrUnknownKey):
 		return refuse(1, "unknown_key")
 	case errors.Is(err, config.ErrNotEditable):
-		return refuse(1, "not_settable_on_this_build: "+r.Key+" (root's /etc/nmb/nmb.conf only, or not read by this build)")
+		return refuse(1, "not_settable_on_this_build: "+r.Key+" (set in root's settings file only, or not read by this build)")
 	case errors.Is(err, config.ErrOff):
-		return refuse(1, "web_actions_off: [web] actions in nmb.conf does not allow settings outside the file")
+		return refuse(1, "web_actions_off: [web] actions of root's settings file does not allow settings outside the file")
 	case err != nil:
 		return refuse(1, "save_failed")
 	case r.Code != "":
@@ -199,7 +199,7 @@ func stateText(s string) string {
 	case config.StateEditable:
 		return "settable: nmbd --config-set or the web page"
 	case config.StateReadOnly:
-		return "read only: set in /etc/nmb/nmb.conf"
+		return "read only: root sets it in the settings file"
 	}
 	return "not in this build"
 }

@@ -177,22 +177,22 @@ Options:
                series are deleted, the stored rows stay. It takes no other
                option.
   --config-list [section]
-               as root: print every setting of nmb.conf (or those of one
+               as root: print every setting of the box (or those of one
                section): its description, type, allowed values or range,
                default, when it takes effect, whether this build can
-               change it here, reads it from nmb.conf only or does not use
+               change it here, reads it from root's file only or does not use
                it, and its current value. A secret is printed only as set
                or not set.
   --config-get key
-               as root: the same for one key (its nmb.conf name, for
+               as root: the same for one key (its settings file name, for
                example iperf.target_port, or its web API name).
   --config-set key=value
                as root: check the value as the web page does and write it
                to the web page's settings file in /var/lib/nmbd (user
                nmbd, 0600), which the daemon reads at its next speed test.
                Only the keys the list shows as settable here are taken;
-               every other key is refused (set it in /etc/nmb/nmb.conf).
-               The value is never printed. [web] actions in nmb.conf must
+               every other key is refused (root sets it in the settings
+               file). The value is never printed. [web] actions there must
                allow settings outside the file.
 
 Exit status: 0 for --help, --version, a daemon stopped by SIGTERM,
