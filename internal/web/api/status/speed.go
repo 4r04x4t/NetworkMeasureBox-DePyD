@@ -28,20 +28,20 @@ type speedMembers struct {
 	tests  []json.RawMessage
 }
 
-// readSpeed reads the newest rows, newest first.
-func readSpeed(rows Rows) speedMembers {
+// readSpeed reads the newest rows, newest first; ok false: the store could not be read.
+func readSpeed(rows Rows) (speedMembers, bool) {
 	if rows == nil {
-		return speedMembers{}
+		return speedMembers{}, true
 	}
 	top := rows.LastID()
 	out := speedMembers{tests: []json.RawMessage{}}
 	if top <= 0 {
-		return out
+		return out, true
 	}
 	lo := max(top-scanRows, 0)
 	got, err := span(rows, lo, top)
 	if err != nil {
-		return speedMembers{}
+		return speedMembers{}, false
 	}
 	for i := len(got) - 1; i >= 0; i-- {
 		r := &got[i]
@@ -58,7 +58,7 @@ func readSpeed(rows Rows) speedMembers {
 			break
 		}
 	}
-	return out
+	return out, true
 }
 
 // span reads the rows with ids in (lo, hi], oldest first, in short reads.

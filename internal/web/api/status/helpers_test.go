@@ -24,6 +24,7 @@ import (
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
 	"nmb/internal/web/lite"
+	"nmb/internal/web/login"
 	"nmb/internal/web/server"
 	"nmb/internal/web/ui"
 )
@@ -44,6 +45,16 @@ func (fakeAuth) Confirm(netip.Addr, string, []byte) lite.LoginAnswer {
 	return lite.LoginAnswer{Result: lite.LoginFailed}
 }
 func (f fakeAuth) Left(t string) (time.Duration, bool) { return time.Hour, t == f.token }
+
+// The general login's methods (package S-01h), fail closed: no default, no must-change, no change.
+func (fakeAuth) LoginFrom(netip.Addr, []byte, bool) lite.LoginAnswer {
+	return lite.LoginAnswer{Result: lite.LoginFailed}
+}
+func (fakeAuth) MustChange(string) bool { return false }
+func (fakeAuth) Source() login.Source   { return login.SourceRefused }
+func (fakeAuth) Change(netip.Addr, string, []byte, []byte, bool) login.ChangeAnswer {
+	return login.ChangeAnswer{}
+}
 
 // counts are the calls the sources saw.
 type counts struct {

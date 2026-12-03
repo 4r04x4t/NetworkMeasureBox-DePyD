@@ -14,11 +14,14 @@ import (
 // missed while Run runs) and keeps them in memory. They start empty at each start of the
 // daemon; C-02's minute table replaces this feed (S-02x).
 
+// The targets are fixed at the probe's start (a new list needs a restart of nmbd), so the ring
+// keys a target by its index in the probe's list (id = index + 1).
+
 const (
 	minuteMs   = 60_000
-	maxTargets = 64
-	// maxMinutes bounds the ring: one day of minutes of maxTargets targets (about 4 MB at most;
-	// the probe's own limit on targets is far lower).
+	maxTargets = engine.MaxTargets
+	// maxMinutes bounds the ring: one day of minutes of every target the probe allows, 1,441 x
+	// 16 rows of 96 bytes (figures.Minute on 64-bit), about 2.2 MB at most.
 	maxMinutes = (windowMs/minuteMs + 1) * maxTargets
 	// Outage list reads: routerd's page size (MaxOutageRows) and a bound on pages.
 	outagePageRows = 64
@@ -83,9 +86,12 @@ func minuteRow(id int64, s minute.Summary) figures.Minute {
 }
 
 // readOutages reads routerd's outage list (bounded) and keeps the rows that reach into the
-// window; the open outage is kept as it is.
-func readOutages(read OutageReader, start int64) []outage.Row {
-	var out []outage.Row
+// window; the open outage is kept as it is. partial: the list is full (routerd keeps the
+// newest outagePageRows closed rows) and its oldest row still reaches into the window, so
+// older outages of the window may have been dropped: the outage figures would undercount.
+func readOutages(read OutageReader, start int64) (out []outage.Row, partial bool) {
+	closed := 0
+	oldestEnd := int64(-1)
 	after := int64(0)
 	for range maxOutagePages {
 		p := read(after, outagePageRows)
@@ -95,6 +101,10 @@ func readOutages(read OutageReader, start int64) []outage.Row {
 				continue
 			}
 			after, moved = row.ID, true
+			if closed == 0 {
+				oldestEnd = row.EndTS
+			}
+			closed++
 			if row.EndTS == 0 || row.EndTS >= start {
 				out = append(out, row)
 			}
@@ -106,5 +116,5 @@ func readOutages(read OutageReader, start int64) []outage.Row {
 			break
 		}
 	}
-	return out
+	return out, closed >= outagePageRows && (oldestEnd == 0 || oldestEnd >= start)
 }

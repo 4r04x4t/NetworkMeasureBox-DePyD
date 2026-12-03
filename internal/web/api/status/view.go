@@ -74,12 +74,15 @@ func (v *View) Step() {
 		b.figs = v.figures(f, wall)
 		b.figAt, b.figOK = now, true
 	}
-	if b.built && !figDue && m == b.marks {
+	if b.built && !figDue && m == b.marks && m.lastID == b.speedID {
 		return
 	}
 	if m.lastID != b.speedID || !b.built {
-		b.speed = readSpeed(v.d.Rows)
-		b.speedID = m.lastID
+		var ok bool
+		b.speed, ok = readSpeed(v.d.Rows)
+		if ok { // a failed read is tried again at the next step, not hidden until the next row
+			b.speedID = m.lastID
+		}
 	}
 	b.marks, b.built = m, true
 	v.store(v.encode(m, wall))
@@ -116,10 +119,15 @@ func (v *View) figures(f *Feed, wall int64) figureMembers {
 		in.Targets[i] = figures.Target{ID: int64(i) + 1, Enabled: true}
 	}
 	in.Minutes = v.b.minutes.window(in.Start)
+	partial := false
 	if r := v.outages.Load(); r != nil {
-		in.Outages = readOutages(*r, in.Start)
+		in.Outages, partial = readOutages(*r, in.Start)
 	}
-	return figureMembersOf(figures.Compute(in), targets)
+	fm := figureMembersOf(figures.Compute(in), targets)
+	if partial { // never an undercount: the availability and outage figures are not known
+		fm.uptime, fm.outages, fm.total = nil, nil, nil
+	}
+	return fm
 }
 
 // scheduler is scheduler_status (4.17 scheduler.status rule): available only when the runner
