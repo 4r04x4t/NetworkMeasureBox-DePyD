@@ -424,6 +424,7 @@ func (dm *daemon) start() {
 	}
 	dm.openHistory() // general build: before the runner and the probe feed it (samples_general.go)
 	dm.startSpeed(dm.speedDeps)
+	dm.importFiles()                // general build: the one-time import of the file history
 	web := dm.decideWeb(dm.webDeps) // before the status server: every record has the web member
 	dm.startStatus()
 	dm.startMeasureFed(dm.probe)

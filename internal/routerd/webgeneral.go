@@ -37,6 +37,8 @@ type GeneralParts struct {
 	Runner *runner.Runner
 	// Store is the speed result store; nil: none.
 	Store *speedstore.Store
+	// History is the history database's sink the daemon opened (package S-02x); nil: none.
+	History HistorySink
 	// Settings reads the settings fresh; nil: not read.
 	Settings func() speedconf.Settings
 	// Notice counts one of the server's events by kind (from any goroutine).
@@ -157,7 +159,7 @@ func (dm *daemon) startGeneral(d WebDeps) bool {
 		dm.publish("")
 		return true
 	}
-	parts := GeneralParts{Clock: dm.clock, UI: u, Record: dm.status.pub.Record, Runner: dm.speed.run, Store: dm.speed.store,
+	parts := GeneralParts{Clock: dm.clock, UI: u, Record: dm.status.pub.Record, Runner: dm.speed.run, Store: dm.speed.store, History: dm.hist,
 		Settings: dm.speed.read, Notice: func(string) { g.notices.Add(1) }, Audit: g.audit, Warn: g.warn}
 	srv, err := d.General(parts)
 	if err != nil || srv == nil {

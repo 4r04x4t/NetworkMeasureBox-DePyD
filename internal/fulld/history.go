@@ -35,6 +35,12 @@ type History struct {
 	st  *sqlite.Store
 	clk clock.Clock
 	ids []int64 // store target id per probe target index
+	// byAddr is the store target id of each probe target's address (the import's minute lines).
+	byAddr map[netip.Addr]int64
+	// files is the state folder the file history is imported from once (openHistory); "": none.
+	files string
+	// imports is the one-time import running; Close waits for it.
+	imports sync.WaitGroup
 	// rtt is the round trip the engine booked for each target's request just before its
 	// Answered outcome (same goroutine, so no lock), keyed by its send time.
 	rtt    []pendingRTT
@@ -47,6 +53,8 @@ type History struct {
 	stop    chan struct{}
 	done    chan struct{}
 	once    sync.Once
+	// db is the opened database the web readers read (openHistory); nil in tests over a store.
+	db *sqlite.Store
 	// closeStore closes the store after the last flush (openHistory); nil: the caller's.
 	closeStore func() error
 }
@@ -56,13 +64,14 @@ func NewHistory(ctx context.Context, st *sqlite.Store, clk clock.Clock, targets 
 	h := &History{st: st, clk: clk, ch: make(chan store.Sample, historyQueue),
 		outs: make(chan outage.Event, historyOutages), open: map[int64]int64{},
 		speeds: make(chan speedstore.Row, historyOutages),
-		stop:   make(chan struct{}), done: make(chan struct{})}
+		stop:   make(chan struct{}), done: make(chan struct{}), byAddr: map[netip.Addr]int64{}}
 	for _, a := range targets {
 		r, err := st.EnsureTarget(ctx, a.String(), a.String(), historyRole)
 		if err != nil {
 			return nil, err
 		}
 		h.ids = append(h.ids, r.ID)
+		h.byAddr[a] = r.ID
 	}
 	h.rtt = make([]pendingRTT, len(h.ids))
 	if err := h.loadOpen(ctx); err != nil {
@@ -157,6 +166,7 @@ func (h *History) Close(d time.Duration) {
 		defer close(fin)
 		h.once.Do(func() { close(h.stop) })
 		<-h.done
+		h.imports.Wait()
 		if h.closeStore != nil {
 			_ = h.closeStore()
 		}
@@ -195,7 +205,7 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 		_ = st.Close()
 		return nil, err
 	}
-	h.closeStore = st.Close
+	h.closeStore, h.db, h.files = st.Close, st, filepath.Join(p.StateRoot, folderName)
 	return h, nil
 }
 

@@ -50,6 +50,8 @@ type Deps struct {
 	Clock  clock.Clock
 	Runner Runner
 	Rows   Rows
+	// HistoryRows: Rows reads the history database (package S-02x); the cursor is v2.
+	HistoryRows bool
 	// Engine is [speedtest] automated_engine, read fresh on every start without an engine.
 	Engine func() string
 }

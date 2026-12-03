@@ -149,3 +149,13 @@ func (s *Store) CorrectionsSince(ctx context.Context, id int64, limit int) ([]Co
 	})
 	return rows, err
 }
+
+// LastSpeedtestID is the newest run's id (0: none); the web page's speed list starts there.
+func (s *Store) LastSpeedtestID(ctx context.Context) (int64, error) {
+	var id int64
+	err := s.read(ctx, func(r *stmts) error {
+		_, err := r.one("SELECT coalesce(max(id), 0) FROM speedtest", func(st *sq.Stmt) error { id = st.ColumnInt64(0); return nil })
+		return err
+	})
+	return id, err
+}

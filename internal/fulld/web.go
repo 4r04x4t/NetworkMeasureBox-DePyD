@@ -161,7 +161,13 @@ func (g *generalWeb) register(srv *server.Server, view *status.View, area *speed
 			return err
 		}
 	}
-	if err := events.Register(srv, events.Deps{Source: g.events}); err != nil {
+	var src events.Source = g.events
+	if st := historyOf(p); st != nil { // the history database (S-02x): cursor v2
+		if s, err := events.NewStoreSource(outageRowsOf(st)); err == nil {
+			src = s
+		}
+	}
+	if err := events.Register(srv, events.Deps{Source: src}); err != nil {
 		return err
 	}
 	for _, reg := range g.areas {
@@ -209,7 +215,11 @@ func speedArea(p routerd.GeneralParts) (*speed.Area, error) {
 		}
 		return string(read().Speedtest.AutomatedEngine)
 	}
-	return speed.New(speed.Deps{Clock: p.Clock, Runner: p.Runner, Rows: p.Store, Engine: engine})
+	d := speed.Deps{Clock: p.Clock, Runner: p.Runner, Rows: p.Store, Engine: engine}
+	if st := historyOf(p); st != nil { // the history database (S-02x): cursor v2
+		d.Rows, d.HistoryRows = historyRows{st: st}, true
+	}
+	return speed.New(d)
 }
 
 // health maps the published record's state to /api/health's: ok, degraded and starting as they

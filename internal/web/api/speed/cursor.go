@@ -16,7 +16,8 @@ import (
 // pager will use v2 with the key (ts, id) in its order; a v1 cursor then is 400 pattern (N4).
 
 const (
-	cursorVersion = "v1"
+	cursorVersion = "v1" // the file store's (id order)
+	cursorV2      = "v2" // the history database's (S-02x): a v1 cursor is refused, the list starts again
 	maxSafe       = 1<<53 - 1
 )
 
@@ -33,13 +34,13 @@ func cursorChars(s string) bool {
 
 // encodeCursor is the cursor of key.
 // The ts is ignored for ordering in v1, so one out of 0..2^53-1 is written as its bound.
-func encodeCursor(k export.Key) string {
-	text := cursorVersion + "." + strconv.FormatInt(min(max(k.TS, 0), maxSafe), 10) + "." + strconv.FormatInt(k.ID, 10)
+func encodeCursor(v string, k export.Key) string {
+	text := v + "." + strconv.FormatInt(min(max(k.TS, 0), maxSafe), 10) + "." + strconv.FormatInt(k.ID, 10)
 	return base64.RawURLEncoding.EncodeToString([]byte(text))
 }
 
 // parseCursor reads a cursor; false for anything that is not exactly one encodeCursor gives.
-func parseCursor(s string) (export.Key, bool) {
+func parseCursor(v, s string) (export.Key, bool) {
 	if s == "" || len(s) > maxCursor || !cursorChars(s) {
 		return export.Key{}, false
 	}
@@ -48,13 +49,13 @@ func parseCursor(s string) (export.Key, bool) {
 		return export.Key{}, false
 	}
 	parts := strings.Split(string(raw), ".")
-	if len(parts) != 3 || parts[0] != cursorVersion {
+	if len(parts) != 3 || parts[0] != v {
 		return export.Key{}, false
 	}
 	ts, ok1 := number(parts[1], 0)
 	id, ok2 := number(parts[2], 1)
 	k := export.Key{TS: ts, ID: id, Valid: true}
-	if !ok1 || !ok2 || encodeCursor(k) != s {
+	if !ok1 || !ok2 || encodeCursor(v, k) != s {
 		return export.Key{}, false
 	}
 	return k, true

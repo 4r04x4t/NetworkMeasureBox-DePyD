@@ -3,6 +3,7 @@
 package routerd
 
 import (
+	"io"
 	"time"
 
 	"nmb/internal/clock"
@@ -24,6 +25,8 @@ type HistorySink interface {
 	Outage(outage.Event)
 	// Speed takes each speed-test row the result store accepted (with its id); it must not block.
 	Speed(speedstore.Row)
+	// Import starts the one-time import of the file history with the result store's rows.
+	Import([]speedstore.Row)
 	Close(d time.Duration)
 }
 
@@ -120,3 +123,41 @@ func (dm *daemon) historyStop() {
 		dm.hist = nil
 	}
 }
+
+// importFiles hands the history the result store's rows once the store is open (the history
+// imports the file history once, below the minute it was opened).
+func (dm *daemon) importFiles() {
+	if dm.hist == nil || dm.speed.store == nil {
+		dm.importNoSpeed()
+		return
+	}
+	var rows []speedstore.Row
+	after := int64(0)
+	for range 1 << 12 {
+		p, err := dm.speed.store.Rows(after, speedstore.MaxPageRows)
+		if err != nil || len(p.Rows) == 0 {
+			break
+		}
+		rows = append(rows, p.Rows...)
+		after = p.Rows[len(p.Rows)-1].ID
+		if !p.More {
+			break
+		}
+	}
+	dm.hist.Import(rows)
+}
+
+func (dm *daemon) importNoSpeed() {
+	if dm.hist != nil {
+		dm.hist.Import(nil)
+	}
+}
+
+// resultsExtra is the general build's fallback of --results and --outages: Offline prints the
+// history database's rows (opened read-only) when the daemon cannot be reached; false: it
+// could not either, and the dial's refusal stands.
+type resultsExtra struct {
+	Offline func(out io.Writer) bool
+}
+
+func (d *ResultsDeps) offline(out io.Writer) bool { return d.Offline != nil && d.Offline(out) }

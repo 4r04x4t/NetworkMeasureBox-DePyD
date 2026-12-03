@@ -3,6 +3,7 @@
 package routerd
 
 import (
+	"io"
 	"nmb/internal/probe/engine"
 	"nmb/internal/probe/outage"
 	"nmb/internal/speedstore"
@@ -26,3 +27,9 @@ func (*daemon) openHistory() {}
 
 // runnerStore is the file store alone on the router.
 func (dm *daemon) runnerStore() *speedstore.Store { return dm.speed.store }
+
+func (*daemon) importFiles() {}
+
+type resultsExtra struct{}
+
+func (*ResultsDeps) offline(io.Writer) bool { return false }

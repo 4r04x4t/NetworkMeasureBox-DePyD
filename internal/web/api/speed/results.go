@@ -42,7 +42,7 @@ func (a *Area) serveResults(r *server.Request) server.Answer {
 	}
 	var before export.Key
 	if r.Query.Has("cursor") {
-		k, ok := parseCursor(r.Query.Str("cursor"))
+		k, ok := parseCursor(a.cursorV(), r.Query.Str("cursor"))
 		if !ok {
 			return refuse(server.CodePattern, "cursor", "the cursor is not one this box gave", nil)
 		}
@@ -98,7 +98,7 @@ func (a *Area) page(before export.Key, limit int, want string) (resultsBody, err
 		top = lo
 	}
 	if last.Valid && last.ID > oldest {
-		out.NextCursor = encodeCursor(last)
+		out.NextCursor = encodeCursor(a.cursorV(), last)
 	}
 	return out, nil
 }
@@ -184,4 +184,12 @@ func publicRow(row *speedstore.Row) json.RawMessage {
 	}
 	b.WriteByte('}')
 	return b.Bytes()
+}
+
+// cursorV is the cursor version of the rows' source: v2 on the history database.
+func (a *Area) cursorV() string {
+	if a.d.HistoryRows {
+		return cursorV2
+	}
+	return cursorVersion
 }

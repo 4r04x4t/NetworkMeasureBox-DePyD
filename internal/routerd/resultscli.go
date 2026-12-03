@@ -41,10 +41,11 @@ const (
 
 // ResultsDeps is everything the results client uses.
 type ResultsDeps struct {
-	Clock  clock.Clock
-	Folder Folder
-	Out    io.Writer
-	Stderr io.Writer
+	resultsExtra // general build: the database read when the daemon is stopped (samples_general.go)
+	Clock        clock.Clock
+	Folder       Folder
+	Out          io.Writer
+	Stderr       io.Writer
 	// Outages: --outages instead of --results.
 	Outages bool
 }
@@ -85,6 +86,9 @@ func resultsBody(d ResultsDeps) (code int) {
 	}
 	cl, err := ipc.Dial(ctx, d.Clock, ipc.ComponentTarget(dir, d.Folder.Rule.UID), []ipc.Spec{{Name: verb}})
 	if err != nil {
+		if d.offline(d.Out) {
+			return ExitOK
+		}
 		refuse(d.Clock, d.Stderr, nil, unreachable, dialCodes(err))
 		return ExitFailure
 	}
