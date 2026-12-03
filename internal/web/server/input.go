@@ -25,6 +25,14 @@ const (
 	KindNum       // a finite number within FMin..FMax
 	KindStr       // text of Min..Max bytes without control characters, then Check
 	KindEnum      // exactly one of Enum
+	// KindStrList is a JSON array of at most MaxItems texts, each checked as KindStr (Min..Max
+	// bytes, no control character, then Check); bodies only (brief S-02 4.4 config.set clear).
+	KindStrList
+	// KindText is one JSON scalar taken as its text: a string as sent, a number as written, a bool
+	// as true or false; then checked as KindStr. For members whose type the area checks itself
+	// (brief S-02 4.4: config.set takes a setting's value in either JSON form, and the
+	// __KEEP_CURRENT__ mark for any key, F-04a 3.6).
+	KindText
 )
 
 // Limits of a body (F-04e 4.6.2).
@@ -46,6 +54,7 @@ type Field struct {
 	FMin, FMax float64 // KindNum: the range
 	Enum       []string
 	Check      func(string) bool // KindStr: the rule of a named type; false is "pattern"
+	MaxItems   int               // KindStrList: the most items
 }
 
 type value struct {
@@ -54,6 +63,7 @@ type value struct {
 	i    int64
 	f    float64
 	s    string
+	l    []string
 }
 
 // Values are the validated members of a body or parameters of a query, by declared name.
@@ -70,6 +80,9 @@ func (v Values) Int(name string) int64 { return v.m[name].i }
 
 // Num is a KindNum member.
 func (v Values) Num(name string) float64 { return v.m[name].f }
+
+// List is a KindStrList member (a copy; nil when it was not sent).
+func (v Values) List(name string) []string { return append([]string(nil), v.m[name].l...) }
 
 // Bool is a KindBool member.
 func (v Values) Bool(name string) bool { return v.m[name].b }
@@ -237,6 +250,9 @@ func findField(fields []Field, name string) *Field {
 
 // fromJSON checks one JSON value by the field's type (F-04e 4.6.3): a code when refused.
 func (f *Field) fromJSON(raw any) (value, string, map[string]any) {
+	if f.Kind == KindText {
+		return f.scalarText(raw)
+	}
 	switch t := raw.(type) {
 	case bool:
 		if f.Kind == KindBool {
@@ -256,8 +272,52 @@ func (f *Field) fromJSON(raw any) (value, string, map[string]any) {
 		if f.Kind == KindStr || f.Kind == KindEnum {
 			return f.textValue(t)
 		}
+	case []any:
+		if f.Kind == KindStrList {
+			return f.listValue(t)
+		}
 	}
 	return value{}, CodeType, nil
+}
+
+// scalarText takes a KindText member: its text, then the checks of a KindStr.
+func (f *Field) scalarText(raw any) (value, string, map[string]any) {
+	var text string
+	switch t := raw.(type) {
+	case string:
+		text = t
+	case json.Number:
+		text = string(t)
+	case bool:
+		text = strconv.FormatBool(t)
+	default:
+		return value{}, CodeType, nil
+	}
+	item := Field{Kind: KindStr, Min: f.Min, Max: f.Max, Check: f.Check}
+	v, code, params := item.textValue(text)
+	v.kind = KindText
+	return v, code, params
+}
+
+// listValue checks a KindStrList: the number of items, then each item as a KindStr.
+func (f *Field) listValue(items []any) (value, string, map[string]any) {
+	if len(items) > f.MaxItems {
+		return value{}, CodeLength, map[string]any{"max_items": f.MaxItems}
+	}
+	item := Field{Kind: KindStr, Min: f.Min, Max: f.Max, Check: f.Check}
+	out := make([]string, 0, len(items))
+	for _, raw := range items {
+		text, ok := raw.(string)
+		if !ok {
+			return value{}, CodeType, nil
+		}
+		v, code, params := item.textValue(text)
+		if code != "" {
+			return value{}, code, params
+		}
+		out = append(out, v.s)
+	}
+	return value{kind: KindStrList, l: out}, "", nil
 }
 
 func (f *Field) intValue(text string) (value, string, map[string]any) {

@@ -31,7 +31,7 @@ func TestStreamWritesOneEventAtATime(t *testing.T) {
 	keep, _ := b.openStream(ses, "topics=speed")
 	go func() { _, _ = io.Copy(io.Discard, keep.r) }()
 	for v := 1; v <= 8; v++ {
-		b.clk.Advance(time.Second)
+		b.tick(time.Second)
 		f.send(t, bigValue(v))
 	}
 	r, _ := b.openStream(ses, "topics=speed", "Last-Event-ID: 0")
@@ -56,7 +56,7 @@ func TestRingBytesCapped(t *testing.T) {
 	keep, _ := b.openStream(ses, "topics=speed")
 	go func() { _, _ = io.Copy(io.Discard, keep.r) }()
 	for v := 1; v <= 256; v++ {
-		b.clk.Advance(time.Second)
+		b.tick(time.Second)
 		f.send(t, bigValue(v))
 	}
 	r, _ := b.openStream(ses, "topics=speed", "Last-Event-ID: 0")
@@ -206,12 +206,13 @@ func TestTopicLeakCounted(t *testing.T) {
 	waitFor(t, "the source runs", func() bool { return b.srv.TopicRuns() == 1 })
 	closed := make(chan struct{})
 	go func() { b.srv.Close(); close(closed) }()
-	waitFor(t, "Close waits", func() bool { return server.CloseWaits(b.srv) })
+	// settle: the stream has ended (its timers are gone), Close waits; from here only the
+	// close timer is the clock's to fire, and Advance removes a fired timer before it returns
+	waitFor(t, "Close waits", func() bool { return server.CloseWaits(b.srv) && b.srv.Streams() == 0 })
+	pending := b.clk.Pending()
 	b.clk.Advance(2*time.Second - time.Nanosecond)
-	select {
-	case <-closed:
+	if b.clk.Pending() != pending || !server.CloseWaits(b.srv) {
 		t.Fatal("Close gave up before 2 s")
-	default:
 	}
 	b.clk.Advance(time.Nanosecond)
 	<-closed
@@ -231,7 +232,7 @@ func TestStreamLiftsWriteTimer(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	b.clk.Advance(time.Second)
+	b.tick(time.Second)
 	ses := b.signInStream()
 	s, a := b.openStream(ses, "topics=speed")
 	want(t, "stream", a, 200, "")
@@ -259,7 +260,7 @@ func TestStreamDoesNotKeepSessionAlive(t *testing.T) {
 	s, _ := b.openStream(b.signIn(), "topics=speed")
 	steps := int(login.IdleExpiry / (15 * time.Second))
 	for i := 0; i <= steps+2; i++ {
-		b.clk.Advance(15 * time.Second)
+		b.tick(15 * time.Second)
 		if !s.comment() {
 			if i < steps-1 {
 				t.Fatalf("the stream ended after %d keep-alives, before the idle limit", i)

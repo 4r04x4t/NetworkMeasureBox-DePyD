@@ -7,7 +7,10 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
+
+	"nmb/internal/web/lite"
 )
 
 // The route table (brief D5; REQ-RM-1248): one list of every address the server answers, with
@@ -47,6 +50,10 @@ type Request struct {
 	Body    Values
 	// Path holds the values of the pattern's {name} segments.
 	Path map[string]string
+
+	// The session seams (confirm.go): never the token itself.
+	confirm func(pw []byte) lite.LoginAnswer
+	key     string
 }
 
 // Answer is a handler's result: Body as JSON with Status (200 when 0), or Err.
@@ -142,6 +149,8 @@ func refusedRow(rt Route) string {
 		return "a POST needs a session"
 	case rt.MaxBody < 0 || (!post && len(rt.Body) > 0):
 		return "body declared wrongly"
+	case slices.ContainsFunc(rt.Query, func(f Field) bool { return f.Kind == KindStrList || f.Kind == KindText }):
+		return "a list or a scalar text is a body member only"
 	}
 	return ""
 }

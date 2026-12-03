@@ -69,3 +69,6 @@ func CookieOf(token string) string {
 
 // CloseWaits reports whether Close is waiting for the stream sources now.
 func CloseWaits(s *Server) bool { return s.hub.waiting.Load() }
+
+// SessionKeyOf is the key Request.SessionKey gives the session of token on s.
+func SessionKeyOf(s *Server, token string) string { return s.sessionKeyOf(token) }
