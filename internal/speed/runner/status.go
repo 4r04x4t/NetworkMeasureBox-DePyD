@@ -24,7 +24,9 @@ type Status struct {
 	LastUp      *int64
 	CPULimited  *bool
 	BudgetAfter bool
-	Sched       SchedStatus
+	// GeneralStatus are the general build's members (package M-04c); none on the router.
+	GeneralStatus
+	Sched SchedStatus
 }
 
 // SchedStatus is the schedule's part (brief M-04b R13): codes, counts and times from the
@@ -76,6 +78,7 @@ func (r *Runner) Status() Status {
 			st.NextRunTS = wall.Add(st.Sched.NextIn).UnixMilli()
 		}
 	}
+	r.generalStatusLocked(&st)
 	if l := r.last; l.known {
 		st.Last, st.LastTS, st.LastStatus, st.LastReason = true, l.ts, l.status, string(l.reason)
 		st.LastDown, st.LastUp, st.CPULimited, st.BudgetAfter = l.down, l.up, l.cpuLimited, l.budgetAfter

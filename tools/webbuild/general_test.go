@@ -1,0 +1,90 @@
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
+
+// The general build's UI (package U-01-1): its own sources (web/general) and output
+// (internal/web/gui/dist), the same build and checks as the router's, the pc_pi budget.
+const (
+	generalWeb  = "../../web/general"
+	generalDist = "../../internal/web/gui/dist"
+)
+
+// U01-1-R01 (REQ-RM-0038, -0039; brief 4.3.3): the real sources have no finding, are inside the
+// pc_pi budget, the committed dist is what they build, and the build is the same twice.
+func TestGeneralSourcesBuildCleanAndDistIsFresh(t *testing.T) {
+	s, err := load(generalWeb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := Check(s); len(f) != 0 {
+		t.Fatalf("findings in web/general:\n%s", strings.Join(f, "\n"))
+	}
+	out, err := Build(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, first, whole := Sizes(s, out)
+	if f := CheckBudgets(s, "pc_pi", first, whole); len(f) != 0 {
+		t.Fatalf("over the pc_pi budget: %v", f)
+	}
+	// printed, not enforced in step 1 (brief 4.3.3 router class, T-U01-21)
+	t.Logf("pc_pi: shell with the largest first page %d B gzip (60000), whole UI %d B gzip (150000), all files %d B; router class within: %v",
+		first, whole, total(out), len(CheckBudgets(s, "router", first, whole)) == 0)
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"-web", generalWeb, "-out", generalDist, "-class", "pc_pi", "-testdata", "", "-check"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("internal/web/gui/dist is not what web/general builds: exit %d: %s", code, stderr.String())
+	}
+	if len(s.Tables.Languages) != 11 {
+		t.Errorf("%d languages, want 11", len(s.Tables.Languages))
+	}
+	again, _ := Build(s)
+	for i, f := range out.Files {
+		if !bytes.Equal(f.Gzip, again.Files[i].Gzip) || f.Name != again.Files[i].Name {
+			t.Fatalf("%s: the build is not the same twice", f.Name)
+		}
+	}
+}
+
+// U01-1-R02: the general UI has the pages the orchestrator named, at their addresses, and every
+// visible text is in all 11 languages with the parameters of English (checkTexts, planted here).
+func TestGeneralPagesAndTexts(t *testing.T) {
+	s, err := load(generalWeb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"dashboard": "/", "speed": "/speed", "settings": "/speed/settings", "outages": "/outages"}
+	for _, p := range s.Tables.Pages {
+		if want[p.ID] != p.Path {
+			t.Errorf("page %s at %s, want %q", p.ID, p.Path, want[p.ID])
+		}
+		delete(want, p.ID)
+	}
+	if len(want) != 0 {
+		t.Errorf("pages missing: %v", want)
+	}
+	for _, key := range []string{"password.title", "password.intro_initial", "login.username", "shell.polling", "error.bad_credentials"} {
+		for _, l := range s.Tables.Languages {
+			if s.Texts[l.ID][key] == "" {
+				t.Errorf("%s: no text for %s", l.ID, key)
+			}
+		}
+	}
+	c := clone(s)
+	delete(c.Texts["zh"], "password.rule")
+	c.Texts["hu"]["password.too_short"] = "rövid"
+	f := strings.Join(Check(c), "\n")
+	if !strings.Contains(f, "i18n/zh.json: key_missing: password.rule") || !strings.Contains(f, "i18n/hu.json: parameters_differ: password.too_short") {
+		t.Errorf("a missing translation or a lost parameter was not found:\n%s", f)
+	}
+}
+
+// U-01-1 M8: the manifest attribute escapes & and the quote, whatever json.Marshal left in it.
+func TestManifestAttributeEscaped(t *testing.T) {
+	if got, want := attrJSON(`{"a":"x&y'z"}`), `{"a":"x&amp;y&#39;z"}`; got != want {
+		t.Errorf("attrJSON = %s, want %s", got, want)
+	}
+}

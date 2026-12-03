@@ -72,9 +72,12 @@ type job struct {
 	state   string
 	outcome string
 	reason  speed.Reason
+	gen     jobGeneral
 	rows    []RowSummary
 	cycleTS int64
 	lockAt  clock.Mono
+	// startedTS is the wall ms the job took the lock; 0: not started or the clock not synced.
+	startedTS int64
 	// engines counts the engine runs of the job (its own goroutine's; round 2, F3).
 	engines int
 }
@@ -136,10 +139,14 @@ type JobView struct {
 	Outcome string       `json:"outcome,omitempty"`
 	Reason  string       `json:"reason,omitempty"`
 	Rows    []RowSummary `json:"rows"`
+	// StartedTS is when the job took the lock (wall ms); 0: not started yet or the clock was not
+	// synced then (never a made-up time).
+	StartedTS int64 `json:"started_ts,omitempty"`
 }
 
 func (j *job) view() JobView {
-	v := JobView{ID: j.id, Class: classCode(j.origin), State: j.state, Rows: append([]RowSummary{}, j.rows...)}
+	v := JobView{ID: j.id, Class: classCode(j.origin), State: j.state, Rows: append([]RowSummary{}, j.rows...),
+		StartedTS: j.startedTS}
 	if j.state == jobDone {
 		v.Outcome, v.Reason = j.outcome, string(j.reason)
 	}
@@ -170,6 +177,9 @@ func (r *Runner) setRunning(j *job) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	j.state, j.lockAt, j.cycleTS = jobRunning, r.o.Clock.Mono(), r.o.Clock.Wall().UnixMilli()
+	if r.sched.synced {
+		j.startedTS = j.cycleTS
+	}
 }
 
 // addRow records one row summary of a job and the status's last result.

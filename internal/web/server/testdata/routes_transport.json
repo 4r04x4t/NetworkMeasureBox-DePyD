@@ -1,0 +1,36 @@
+{
+  "source": "F-04e 4.17, group 'Transport, login, pages' (pkg/F-04:docs/briefs/F-04e.md), typed by hand for S-01g-1; replaced by spec/api/routes.json when F-04 is merged",
+  "routes": [
+    {"id": "page.shell", "method": "GET", "path": "/", "role": "A", "rate": "r"},
+    {"id": "page.logout", "method": "GET", "path": "/logout", "role": "A", "rate": "r"},
+    {"id": "asset", "method": "GET", "path": "/assets/{file}", "role": "A", "rate": "r"},
+    {"id": "auth.login", "method": "POST", "path": "/api/auth/login", "role": "A", "rate": "l"},
+    {"id": "auth.session", "method": "GET", "path": "/api/auth/session", "role": "A", "rate": "r"},
+    {"id": "auth.logout", "method": "POST", "path": "/api/auth/logout", "role": "O", "rate": "a"},
+    {"id": "health", "method": "GET", "path": "/api/health", "role": "A", "rate": "r"},
+    {"id": "stream", "method": "GET", "path": "/api/stream", "role": "O", "rate": "s"},
+    {"id": "jobs.get", "method": "GET", "path": "/api/jobs/{id}", "role": "O", "rate": "r"},
+    {"id": "i18n.get", "method": "GET", "path": "/api/i18n", "role": "A", "rate": "r"},
+    {"id": "i18n.bundle", "method": "GET", "path": "/i18n/{lang}/{module}.{hash}.json", "role": "A", "rate": "r"},
+    {"id": "i18n.set", "method": "POST", "path": "/api/i18n", "role": "O", "rate": "a"},
+    {"id": "theme.get", "method": "GET", "path": "/api/theme", "role": "O", "rate": "r"},
+    {"id": "theme.set", "method": "POST", "path": "/api/system/theme", "role": "O", "rate": "a"},
+    {"id": "licences", "method": "GET", "path": "/api/licences", "role": "A", "rate": "r"}
+  ],
+  "also_built": {
+    "source": "F-04e 4.17 line 969 (sys.credentials, group System) and its alias, built by S-01h (docs/briefs/S-01h.md 2.2, D6); role O, rate class l",
+    "routes": [
+      {"id": "sys.credentials", "method": "POST", "path": "/api/system/credentials", "role": "O", "rate": "l"},
+      {"id": "sys.credentials.alias", "method": "POST", "path": "/api/credentials", "role": "O", "rate": "l"}
+    ]
+  },
+  "not_built_in_this_step": {
+    "page.logout": "U-01: the logout page is a page of the UI build list",
+    "i18n.get": "C-06: the bundle list",
+    "i18n.bundle": "C-06",
+    "i18n.set": "S-08",
+    "theme.get": "S-08 and P-09",
+    "theme.set": "S-08 and P-09",
+    "licences": "P-08"
+  }
+}

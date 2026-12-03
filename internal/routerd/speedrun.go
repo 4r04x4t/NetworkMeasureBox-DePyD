@@ -18,10 +18,10 @@ import (
 // startRunner makes and starts the runner when the profile gave an engine and the settings.
 func (dm *daemon) startRunner(d SpeedDeps) {
 	rd := d.Run
-	if rd.Engine == nil || d.Config == nil || dm.speed.store == nil {
+	if !rd.hasEngine() || d.Config == nil || dm.speed.store == nil {
 		return
 	}
-	r, err := runner.New(runner.Options{Clock: dm.clock, Engine: rd.Engine, EngineVersion: rd.EngineVersion,
+	r, err := runner.New(runner.Options{Clock: dm.clock, Engine: rd.Engine, GeneralOptions: rd.General, EngineVersion: rd.EngineVersion,
 		Store: dm.speed.store, Settings: d.Config, Links: rd.Links, Dial: rd.Dial, Resolve: rd.Resolve,
 		FirstDelay: rd.FirstDelay, Line: dm.lineSource(rd), Synced: dm.clockSynced})
 	if err != nil {
@@ -107,6 +107,7 @@ func (dm *daemon) runnerDetails() []status.Member {
 	}
 	add("speed_waiting", int64(st.Waiting))
 	add("speed_interval_s", st.IntervalS)
+	m = append(m, engineDetails(st)...)
 	if st.LastRunTS > 0 {
 		add("speed_last_run_ts", st.LastRunTS)
 	}

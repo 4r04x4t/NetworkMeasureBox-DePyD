@@ -353,7 +353,7 @@ func (dm *daemon) startOutage() {
 		dm.log.emit(record{level: levelWarn, event: "outage_state_refused", msg: "open outage state not read",
 			values: []kv{{"reason", reason}, {"entries", int64(extra)}}})
 	}
-	dm.outageLog()
+	dm.outageStarted(ow)
 }
 
 // outageWake is the channel the loop watches; nil without the engine (never ready).

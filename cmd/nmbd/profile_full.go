@@ -104,14 +104,19 @@ func startWebPassword(state sandbox.Outcome, clear bool, stdout, stderr io.Write
 // never a byte of the password. A password is set only when the daemon's user is known (the
 // file's group is that user's): otherwise the refusal is the reason fulld.System found, and
 // nothing is opened. Clearing removes root's own file whoever the daemon's user is.
+//
+// Package S-01h D3 (general build): setting also removes the daemon's own file
+// (/var/lib/nmbd/web-login, written from the web page), and clearing removes both, which
+// returns the box to the factory login admin/admin with the forced change: the documented
+// "forgot my password" path, root over ssh only.
 func setWebPassword(p fulld.Places, in *os.File, clear bool, stdout, stderr io.Writer) int {
 	d := fulld.WebPassword(p, in)
 	reason, done := p.Reason, "set"
 	switch {
 	case clear:
-		reason, done = login.Clear(d), "cleared"
+		reason, done = login.ClearAll(d, p.OwnWebLogin()), "cleared"
 	case p.Known:
-		reason = login.Set(d)
+		reason = login.SetRoot(d, p.OwnWebLogin())
 	case reason == "":
 		reason = fulld.ReasonNoUser
 	}

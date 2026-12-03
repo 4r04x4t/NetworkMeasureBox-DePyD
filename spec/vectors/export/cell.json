@@ -1,0 +1,692 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "export",
+  "desc": "one text cell of a CSV export: control characters to space, formula trigger guarded with a single quote, RFC 4180 quoting (brief R-02 4.2, RT-EXP-1 5.2). Input text, or hex for bytes JSON cannot carry plainly; output the cell's bytes",
+  "format": 1,
+  "op": "cell",
+  "vectors": [
+    {
+      "desc": "a byte that is not UTF-8 becomes U+FFFD",
+      "expect": {
+        "output": {
+          "cell_hex": "61efbfbd62"
+        }
+      },
+      "id": "export.cell.bad-utf8",
+      "input": {
+        "hex": "61ff62"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "not_comparable",
+        "python_note": "a Python str cannot hold the byte",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "a C1 control (U+0085) becomes a space",
+      "expect": {
+        "output": {
+          "cell": "a b"
+        }
+      },
+      "id": "export.cell.c1",
+      "input": {
+        "hex": "61c28562"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python keeps the control character",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "a comma: quoted",
+      "expect": {
+        "output": {
+          "cell": "\"a,b\""
+        }
+      },
+      "id": "export.cell.comma",
+      "input": {
+        "text": "a,b"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "CR LF inside become two spaces",
+      "expect": {
+        "output": {
+          "cell": "a  b"
+        }
+      },
+      "id": "export.cell.crlf-inside",
+      "input": {
+        "hex": "610d0a62"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python keeps the line break in a quoted cell",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "DEL becomes a space",
+      "expect": {
+        "output": {
+          "cell": "a b"
+        }
+      },
+      "id": "export.cell.del",
+      "input": {
+        "hex": "617f62"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python keeps the control character",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "an empty cell",
+      "expect": {
+        "output": {
+          "cell": ""
+        }
+      },
+      "id": "export.cell.empty",
+      "input": {
+        "text": ""
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "an escape character becomes a space",
+      "expect": {
+        "output": {
+          "cell": "a [31m"
+        }
+      },
+      "id": "export.cell.escape",
+      "input": {
+        "hex": "611b5b33316d"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python keeps the control character",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "a trigger that is not first is harmless",
+      "expect": {
+        "output": {
+          "cell": "a=b"
+        }
+      },
+      "id": "export.cell.inner-eq",
+      "input": {
+        "text": "a=b"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "a line break inside becomes a space: a row is always one line",
+      "expect": {
+        "output": {
+          "cell": "a b"
+        }
+      },
+      "id": "export.cell.inner-newline",
+      "input": {
+        "hex": "610a62"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python keeps the line break in a quoted cell",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "U+2028 becomes a space",
+      "expect": {
+        "output": {
+          "cell": "a b"
+        }
+      },
+      "id": "export.cell.line-separator",
+      "input": {
+        "hex": "61e280a862"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python keeps it",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "the not-measured mark -- stays as it is",
+      "expect": {
+        "output": {
+          "cell": "--"
+        }
+      },
+      "id": "export.cell.missing-mark",
+      "input": {
+        "text": "--"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "plain text is written as it is",
+      "expect": {
+        "output": {
+          "cell": "Example ISP"
+        }
+      },
+      "id": "export.cell.plain",
+      "input": {
+        "text": "Example ISP"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "the server name of tests/test_csv_exports.py",
+      "expect": {
+        "output": {
+          "cell": "\"'=HYPERLINK(\"\"x\"\")\""
+        }
+      },
+      "id": "export.cell.python-test-hyperlink",
+      "input": {
+        "text": "=HYPERLINK(\"x\")"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "a quote is doubled",
+      "expect": {
+        "output": {
+          "cell": "\"say \"\"hi\"\"\""
+        }
+      },
+      "id": "export.cell.quote",
+      "input": {
+        "text": "say \"hi\""
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "a semicolon: quoted in both dialects",
+      "expect": {
+        "output": {
+          "cell": "\"a;b\""
+        }
+      },
+      "id": "export.cell.semicolon",
+      "input": {
+        "text": "a;b"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python's comma dialect leaves a semicolon unquoted; the parsed value is the same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "TAB before plain text: a leading space, quoted, no guard",
+      "expect": {
+        "output": {
+          "cell": "\" x\""
+        }
+      },
+      "id": "export.cell.tab-then-text",
+      "input": {
+        "hex": "0978"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python guards and keeps the tab",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "--- is not the mark: guarded",
+      "expect": {
+        "output": {
+          "cell": "\"'---\""
+        }
+      },
+      "id": "export.cell.three-dashes",
+      "input": {
+        "text": "---"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python's csv.writer leaves the guarded cell unquoted; the parsed value is the same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "a trailing space: quoted",
+      "expect": {
+        "output": {
+          "cell": "\"a \""
+        }
+      },
+      "id": "export.cell.trailing-space",
+      "input": {
+        "text": "a "
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python leaves it unquoted; the parsed value is the same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "a trigger after leading spaces",
+      "expect": {
+        "output": {
+          "cell": "\"'  =1\""
+        }
+      },
+      "id": "export.cell.trigger-after-spaces",
+      "input": {
+        "text": "  =1"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python looks at the first character only",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "@ first",
+      "expect": {
+        "output": {
+          "cell": "\"'@SUM(A1)\""
+        }
+      },
+      "id": "export.cell.trigger-at",
+      "input": {
+        "text": "@SUM(A1)"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python's csv.writer leaves the guarded cell unquoted; the parsed value is the same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "CR first: becomes a space, the = behind it is guarded",
+      "expect": {
+        "output": {
+          "cell": "\"' =1\""
+        }
+      },
+      "id": "export.cell.trigger-cr",
+      "input": {
+        "hex": "0d3d31"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python guards the CR but keeps it in the cell",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "= first: guarded with a single quote and quoted",
+      "expect": {
+        "output": {
+          "cell": "\"'=1+1\""
+        }
+      },
+      "id": "export.cell.trigger-eq",
+      "input": {
+        "text": "=1+1"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python's csv.writer leaves the guarded cell unquoted; the parsed value is the same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "full-width @ (U+FF20)",
+      "expect": {
+        "output": {
+          "cell_hex": "2227efbca03122"
+        }
+      },
+      "id": "export.cell.trigger-fullwidth-at",
+      "input": {
+        "hex": "efbca031"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python misses the full-width forms",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "full-width = (U+FF1D)",
+      "expect": {
+        "output": {
+          "cell_hex": "2227efbc9d3122"
+        }
+      },
+      "id": "export.cell.trigger-fullwidth-eq",
+      "input": {
+        "hex": "efbc9d31"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python misses the full-width forms",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "full-width - (U+FF0D)",
+      "expect": {
+        "output": {
+          "cell_hex": "2227efbc8d3122"
+        }
+      },
+      "id": "export.cell.trigger-fullwidth-minus",
+      "input": {
+        "hex": "efbc8d31"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python misses the full-width forms",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "full-width + (U+FF0B)",
+      "expect": {
+        "output": {
+          "cell_hex": "2227efbc8b3122"
+        }
+      },
+      "id": "export.cell.trigger-fullwidth-plus",
+      "input": {
+        "hex": "efbc8b31"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python misses the full-width forms",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "LF first: Python does not guard it",
+      "expect": {
+        "output": {
+          "cell": "\"' =1\""
+        }
+      },
+      "id": "export.cell.trigger-lf",
+      "input": {
+        "hex": "0a3d31"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python misses a leading line feed (csv_export.py _safe)",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "- first (text, not a number cell)",
+      "expect": {
+        "output": {
+          "cell": "\"'-2+3\""
+        }
+      },
+      "id": "export.cell.trigger-minus",
+      "input": {
+        "text": "-2+3"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python's csv.writer leaves the guarded cell unquoted; the parsed value is the same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "+ first",
+      "expect": {
+        "output": {
+          "cell": "\"'+cmd\""
+        }
+      },
+      "id": "export.cell.trigger-plus",
+      "input": {
+        "text": "+cmd"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python's csv.writer leaves the guarded cell unquoted; the parsed value is the same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    },
+    {
+      "desc": "TAB first: the tab becomes a space, the = behind it is guarded",
+      "expect": {
+        "output": {
+          "cell": "\"' =1\""
+        }
+      },
+      "id": "export.cell.trigger-tab",
+      "input": {
+        "hex": "093d31"
+      },
+      "kf": ["KF-0129"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python guards the tab but keeps it in the cell",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0018", "REQ-RE-0009"]
+    }
+  ]
+}

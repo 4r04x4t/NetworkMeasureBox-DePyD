@@ -11,7 +11,7 @@ exactly these columns. The gate fails when:
 - a `go.mod` of the repository requires a module that has no `module` row with the same path and version, or a
   `module` row is in no `go.mod` (stale);
 - a licence is not one of the SPDX ids `depcheck` knows, or a part `built in` to `nmbd` has a licence other than
-  MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, 0BSD or MPL-2.0 (anything else waits for the owner, question Q4
+  MIT, MIT-0 (owner, 2026-12-03), BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, 0BSD or MPL-2.0 (anything else waits for the owner, question Q4
   of brief F-00);
 - the licence file (`LICENSE`, `LICENSE.txt`, `LICENSE.md`, `LICENCE` or `COPYING`) of a module, gate tool or the
   toolchain is missing or its SHA-256 differs from the row (a changed licence text is noticed);
@@ -39,7 +39,10 @@ as found on the development PC on the date in **Checked**; the gate does not che
 | Go module support | module | `golang.org/x/mod` | `v0.42.0` | BSD-3-Clause | https://go.googlesource.com/mod | build only | `911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad` | F-00 | 2026-11-11 |
 | Go sync extras | module | `golang.org/x/sync` | `v0.24.0` | BSD-3-Clause | https://go.googlesource.com/sync | build only | `911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad` | F-00 | 2026-11-11 |
 | Password strength estimator (used by a gosec rule) | module | `github.com/ccojocar/zxcvbn-go` | `v1.0.4` | MIT | https://github.com/ccojocar/zxcvbn-go | build only | `cf0492a938bfb94aeff5261fe47da430ae8742ae0363e11894f99f0bb6ddbdf5` | F-00 | 2026-11-11 |
-| Go system calls (namespaces, netlink and tc constants of the test bed) | module | `golang.org/x/sys` | `v0.50.0` | BSD-3-Clause | https://go.googlesource.com/sys | test only | `911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad` | F-06 | 2026-11-12 |
+| Go system calls (test bed namespaces and netlink; store folder lock) | module | `golang.org/x/sys` | `v0.50.0` | BSD-3-Clause | https://go.googlesource.com/sys | built in | `911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad` | F-06 | 2026-11-12 |
+| SQLite driver (cgo-free, Wasm build translated to Go; brief C-02 4.1) | module | `github.com/ncruces/go-sqlite3` | `v0.38.2` | MIT | https://github.com/ncruces/go-sqlite3 | built in | `8929c89a593807bf0c042272adc7301376a661050876bd702ebdd36cd7c55d2b` | C-02 | 2026-12-03 |
+| SQLite 3.54.1 translated to Go (needed by the driver) | module | `github.com/ncruces/go-sqlite3-wasm/v6` | `v6.7.35401` | MIT-0 | https://github.com/ncruces/go-sqlite3-wasm | built in | `13219037ddf63dbbcf174bf59525d602df7a2e30083f63be566715c858fcb19e` | C-02 | 2026-12-03 |
+| Julian day conversion (needed by the driver) | module | `github.com/ncruces/julianday` | `v1.0.0` | MIT | https://github.com/ncruces/julianday | built in | `38ae43959daf953a393a585b2988672cb65a5a541aca0d0be5e72595a0a16883` | C-02 | 2026-12-03 |
 | staticcheck | gate-tool | `honnef.co/go/tools/cmd/staticcheck` | `v0.8.2` | MIT | https://staticcheck.dev | build only | `f221780eca6d16dc9dce29ce46cd089ce1ca1178998b31ebbcc89ff822c6072b` | F-00 | 2026-11-11 |
 | govulncheck | gate-tool | `golang.org/x/vuln/cmd/govulncheck` | `v1.9.0` | BSD-3-Clause | https://go.googlesource.com/vuln | build only | `911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad` | F-00 | 2026-11-11 |
 | gocyclo | gate-tool | `github.com/fzipp/gocyclo/cmd/gocyclo` | `v0.6.0` | BSD-3-Clause | https://github.com/fzipp/gocyclo | build only | `3fee689d85fe208d5e9a809fd8a2790e2012e054ff8961661792311b01924c91` | F-00 | 2026-11-11 |

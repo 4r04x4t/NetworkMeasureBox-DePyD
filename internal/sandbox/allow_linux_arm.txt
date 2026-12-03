@@ -54,6 +54,9 @@
 #   getuid32        internal/fulld's System: the daemon takes its own uid (os.Getuid) and compares it with
 #                   the owner of its folders and with the peers of the control socket
 #   listen          statefile's bindSocket and net.ListenTCP (the web page)
+#   recvfrom        net.Interfaces and Interface.Addrs (syscall.NetlinkRIB): the answers of the NETLINK_ROUTE
+#                   dumps RTM_GETLINK and RTM_GETADDR, the general web server's address-to-interface table
+#                   (internal/fulld iface.go, package S-02w); read only
 #   recvmsg         internal/probe/sock: one echo reply with its control message (the receive timestamp)
 #   renameat        statefile's WriteAtomic (temporary name to final name, both in one folder), the control
 #                   socket's temporary name to ctl.sock, and the login file
@@ -61,7 +64,8 @@
 #   setsockopt      ONLY the options of sockoptRule (seccomp_general_linux.go): SOL_SOCKET SO_RCVBUF,
 #                   SO_BROADCAST, SO_KEEPALIVE, SO_REUSEADDR, SO_TIMESTAMPNS_NEW, SO_TIMESTAMPNS_OLD; IPPROTO_TCP
 #                   TCP_NODELAY, TCP_KEEPIDLE, TCP_KEEPINTVL, TCP_KEEPCNT; IPPROTO_IPV6 IPV6_V6ONLY
-#   socket          ONLY the forms of socketRule (seccomp_general_linux.go): AF_UNIX; AF_INET and AF_INET6
+#   socket          ONLY the forms of socketRule (seccomp_general_linux.go): AF_UNIX; AF_NETLINK as SOCK_RAW
+#                   with protocol NETLINK_ROUTE (the address table above); AF_INET and AF_INET6
 #                   as SOCK_STREAM with protocol 0 or IPPROTO_TCP and as SOCK_DGRAM with protocol 0
 #                   (the resolver of the LibreSpeed run); AF_INET, SOCK_DGRAM, IPPROTO_ICMP
 #   umask           internal/routerd's socketOps.Bind, on the folder thread: the socket is made with mode
@@ -97,6 +101,7 @@ getsockname
 getsockopt
 getuid32
 listen
+recvfrom
 recvmsg
 renameat
 sendto

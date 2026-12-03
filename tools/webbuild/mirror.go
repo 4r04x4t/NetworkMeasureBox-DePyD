@@ -20,7 +20,11 @@ func mirrorName(rel string) string {
 }
 
 // mirror writes (check false) or compares (check true) the copies; the result is run's exit code.
+// An empty dir mirrors nothing (the general build's UI has no server test that holds copies).
 func mirror(web, dir string, check bool, stderr io.Writer) int {
+	if dir == "" {
+		return 0
+	}
 	for _, rel := range mirrored {
 		want, err := os.ReadFile(filepath.Join(web, filepath.FromSlash(rel))) // #nosec G304 -- the shared sources
 		if err != nil {

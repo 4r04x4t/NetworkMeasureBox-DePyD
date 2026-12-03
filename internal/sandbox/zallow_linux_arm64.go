@@ -65,6 +65,7 @@ func allowList() []uint32 {
 		204, // getsockname
 		205, // getpeername
 		206, // sendto
+		207, // recvfrom
 		208, // setsockopt
 		209, // getsockopt
 		212, // recvmsg

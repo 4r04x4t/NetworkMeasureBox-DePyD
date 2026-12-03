@@ -63,9 +63,9 @@ Landlock rules, for the router either, so none were added here.
 
 | Architecture | Allowed calls | From the trace | Runtime group | Kernel | Table (v6.18) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| linux/amd64 | 71 | 30 | 40 | 1 | 366 names |
-| linux/arm64 | 71 | 30 | 40 | 1 | 323 names |
-| linux/arm (EABI) | 74 | 30 | 43 | 1 | 417 names |
+| linux/amd64 | 72 | 31 | 40 | 1 | 366 names |
+| linux/arm64 | 72 | 31 | 40 | 1 | 323 names |
+| linux/arm (EABI) | 75 | 31 | 43 | 1 | 417 names |
 
 - **From the trace** (`allow_linux_ARCH.txt`): every call seen after the first `seccomp` call in the runs of
   section 5 that the runtime group does not hold. `general:seccomp-drift` fails when a traced call is in no
@@ -144,6 +144,7 @@ is allowed without a row here for its architecture, or a row stands for a call t
 | `prctl` | amd64 arm64 arm | runtime | PR_SET_VMA names of memory regions; PR_SET_NO_NEW_PRIVS of the install itself (Go internal/runtime/syscall/linux/defs_linux_ARCH.go) |
 | `pread64` | amd64 arm64 arm | runtime | the periodic read of the cgroup CPU limit (Go internal/runtime/syscall/linux/defs_linux_ARCH.go) |
 | `read` | amd64 arm64 arm | runtime | reads of the runtime and of the program (Go runtime/sys_linux_ARCH.s) |
+| `recvfrom` | amd64 arm64 arm | trace (S-02w workload: a request on a non-loopback local address) | net.Interfaces and Interface.Addrs (syscall.NetlinkRIB): the answers of the NETLINK_ROUTE dumps RTM_GETLINK and RTM_GETADDR, the general web server's address-to-interface table (internal/fulld iface.go, package S-02w); read only |
 | `recvmsg` | amd64 arm64 arm | trace | internal/probe/sock: one echo reply with its control message (the receive timestamp) |
 | `renameat` | amd64 arm64 arm | trace | statefile's WriteAtomic (temporary name to final name, both in one folder), the control socket's temporary name to ctl.sock, and the login file |
 | `restart_syscall` | amd64 arm64 arm | kernel | issued by the kernel's signal return path, never by a call site (kernel) |
@@ -156,7 +157,7 @@ is allowed without a row here for its architecture, or a row stands for a call t
 | `setitimer` | amd64 arm64 arm | runtime | the profiling timer is set and cleared (Go runtime/sys_linux_ARCH.s) |
 | `setsockopt` | amd64 arm64 arm | trace | ONLY the options of sockoptRule (seccomp_general_linux.go): SOL_SOCKET SO_RCVBUF, SO_BROADCAST, SO_KEEPALIVE, SO_REUSEADDR, SO_TIMESTAMPNS_NEW, SO_TIMESTAMPNS_OLD; IPPROTO_TCP TCP_NODELAY, TCP_KEEPIDLE, TCP_KEEPINTVL, TCP_KEEPCNT; IPPROTO_IPV6 IPV6_V6ONLY |
 | `sigaltstack` | amd64 arm64 arm | runtime | the signal stack of every new thread (Go runtime/sys_linux_ARCH.s) |
-| `socket` | amd64 arm64 arm | trace | ONLY the forms of socketRule (seccomp_general_linux.go): AF_UNIX; AF_INET and AF_INET6 as SOCK_STREAM with protocol 0 or IPPROTO_TCP and as SOCK_DGRAM with protocol 0 (the resolver of the LibreSpeed run); AF_INET, SOCK_DGRAM, IPPROTO_ICMP |
+| `socket` | amd64 arm64 arm | trace | ONLY the forms of socketRule (seccomp_general_linux.go): AF_UNIX; AF_INET and AF_INET6 as SOCK_STREAM with protocol 0 or IPPROTO_TCP and as SOCK_DGRAM with protocol 0 (the resolver of the LibreSpeed run); AF_INET, SOCK_DGRAM, IPPROTO_ICMP; AF_NETLINK, SOCK_RAW, NETLINK_ROUTE (S-02w: net.Interfaces) |
 | `tgkill` | amd64 arm64 arm | runtime | preemption (SIGURG to a thread) and signals to one thread (Go runtime/sys_linux_ARCH.s) |
 | `timer_create` | amd64 arm64 arm | runtime | per-thread profiling timers (Go runtime/sys_linux_ARCH.s) |
 | `timer_delete` | amd64 arm64 arm | runtime | per-thread profiling timers (Go runtime/sys_linux_ARCH.s) |
@@ -180,7 +181,7 @@ and, through `CONFIG_CLONE_BACKWARDS`, on arm and arm64: `kernel/fork.c` v6.18 l
 | `getrandom` | flags 0 | `GRND_NONBLOCK`, `GRND_RANDOM`, `GRND_INSECURE` |
 | `dup3` | new descriptor 2 | every other new descriptor |
 | `getrusage` | `RUSAGE_SELF` | `RUSAGE_CHILDREN`, `RUSAGE_THREAD` |
-| `socket` | `AF_UNIX`; `AF_INET` and `AF_INET6` as `SOCK_STREAM` with protocol 0 or `IPPROTO_TCP` and as `SOCK_DGRAM` with protocol 0; `AF_INET`, `SOCK_DGRAM`, `IPPROTO_ICMP` (`SOCK_NONBLOCK` and `SOCK_CLOEXEC` may stand beside the type) | raw, packet and netlink sockets, MPTCP (262), every other protocol and family |
+| `socket` | `AF_UNIX`; `AF_INET` and `AF_INET6` as `SOCK_STREAM` with protocol 0 or `IPPROTO_TCP` and as `SOCK_DGRAM` with protocol 0; `AF_INET`, `SOCK_DGRAM`, `IPPROTO_ICMP`; `AF_NETLINK`, `SOCK_RAW`, `NETLINK_ROUTE` (package S-02w; it reads the link and address lists, every change needs `CAP_NET_ADMIN`) (`SOCK_NONBLOCK` and `SOCK_CLOEXEC` may stand beside the type) | raw and packet sockets, netlink of any other protocol or type, MPTCP (262), every other protocol and family |
 | `setsockopt` | `SOL_SOCKET`: `SO_RCVBUF`, `SO_BROADCAST`, `SO_KEEPALIVE`, `SO_REUSEADDR`, `SO_TIMESTAMPNS_NEW` (64), `SO_TIMESTAMPNS_OLD` (35); `IPPROTO_TCP`: `TCP_NODELAY`, `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT`; `IPPROTO_IPV6`: `IPV6_V6ONLY` | every other level and option |
 
 Two differences from the router's rules, both narrower: `setsockopt` has no `SO_BINDTODEVICE` and no

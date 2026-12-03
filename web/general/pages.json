@@ -1,0 +1,98 @@
+{
+  "pages": [
+    {
+      "id": "dashboard",
+      "path": "/",
+      "title_key": "page.dashboard.title",
+      "label_key": "page.dashboard.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "speed",
+      "path": "/speed",
+      "title_key": "page.speed.title",
+      "label_key": "page.speed.label",
+      "topics": [
+        "status",
+        "speed"
+      ]
+    },
+    {
+      "id": "settings",
+      "path": "/speed/settings",
+      "title_key": "page.settings.title",
+      "label_key": "page.settings.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "outages",
+      "path": "/outages",
+      "title_key": "page.outages.title",
+      "label_key": "page.outages.label",
+      "topics": [
+        "status"
+      ]
+    }
+  ],
+  "languages": [
+    {
+      "id": "en",
+      "tag": "en",
+      "name": "English"
+    },
+    {
+      "id": "hu",
+      "tag": "hu",
+      "name": "Magyar"
+    },
+    {
+      "id": "de",
+      "tag": "de",
+      "name": "Deutsch"
+    },
+    {
+      "id": "fr",
+      "tag": "fr",
+      "name": "Français"
+    },
+    {
+      "id": "uk",
+      "tag": "uk",
+      "name": "Українська"
+    },
+    {
+      "id": "es",
+      "tag": "es",
+      "name": "Español"
+    },
+    {
+      "id": "it",
+      "tag": "it",
+      "name": "Italiano"
+    },
+    {
+      "id": "pt",
+      "tag": "pt",
+      "name": "Português"
+    },
+    {
+      "id": "pt_br",
+      "tag": "pt-BR",
+      "name": "Português (Brasil)"
+    },
+    {
+      "id": "ro",
+      "tag": "ro",
+      "name": "Română"
+    },
+    {
+      "id": "zh",
+      "tag": "zh",
+      "name": "中文"
+    }
+  ]
+}

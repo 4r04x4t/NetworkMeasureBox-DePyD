@@ -1,0 +1,20 @@
+{
+  "system_info": {"firmware_version": "0.0.0-dev", "device_model": "Raspberry Pi 4 Model B", "system_time_ms": 1795874585000},
+  "is_measuring": false,
+  "uptime_pct": 99.5,
+  "outages_count": 2,
+  "total_outage_sec": 85,
+  "ping": {"loss_pct": 0.8, "avg_rtt_ms": 9.456, "p95_rtt_ms": 15.872, "jitter_ms": 0.734},
+  "target_stats": [
+    {"target_id": 1, "addr": "192.0.2.1", "label": "", "sent": 120, "lost": 0, "loss_pct": 0, "avg_rtt_ms": 9.456, "p95_rtt_ms": 15.872},
+    {"target_id": 2, "addr": "198.51.100.2", "label": "gateway", "sent": 120, "lost": 3, "loss_pct": 2.5, "avg_rtt_ms": 11.25, "p95_rtt_ms": 40.21},
+    {"target_id": 3, "addr": "203.0.113.3", "sent": null, "lost": null, "loss_pct": null, "avg_rtt_ms": null, "p95_rtt_ms": null}
+  ],
+  "latest_speedtest": {"ts": 1795871000000, "status": "ok", "down_bps": 93450000, "up_bps": 9120000, "ping_us": 8100, "server_name": "speed.example", "trigger": "schedule", "engine": "iperf3", "id": 12, "server_ip": "192.0.2.10", "client_ip": "198.51.100.7", "bound_iface": "eth1", "bound_ip": "192.168.1.20"},
+  "speed_tests": [
+    {"id": 12, "ts": 1795871000000, "status": "ok", "down_bps": 93450000, "up_bps": 9120000, "ping_us": 8100, "server_name": "speed.example", "server_ip": "192.0.2.10", "client_ip": "198.51.100.7", "bound_iface": "eth1", "bound_ip": "192.168.1.20", "trigger": "schedule", "engine": "iperf3"},
+    {"id": 11, "ts": 1795867400000, "status": "error", "reason_code": "server_busy", "server_name": "speed.example", "trigger": "manual", "engine": "iperf3"}
+  ],
+  "scheduler_status": {"available": true, "next_run_ts": 1795890000000},
+  "line": {"state": "up", "since_ts": 1795871442500}
+}

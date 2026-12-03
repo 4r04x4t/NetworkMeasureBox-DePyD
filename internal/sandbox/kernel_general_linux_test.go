@@ -275,20 +275,22 @@ func refusedOnTheKernel(t testing.TB) int {
 // clone3Nr is clone3 on the three architectures; Go's frozen syscall package has no name for it.
 const clone3Nr = 435
 
-// refusedSockets: no raw, packet or netlink socket, no socket option outside the list; the
-// control socket's domain and a TCP socket work.
+// refusedSockets: no raw, packet or netlink socket but NETLINK_ROUTE, no socket option outside
+// the list; the control socket's domain and a TCP socket work.
 func refusedSockets(t testing.TB) int {
 	n := 0
 	for name, s := range map[string][3]int{
-		"AF_NETLINK":          {syscall.AF_NETLINK, syscall.SOCK_RAW, 0},
-		"AF_NETLINK dgram":    {syscall.AF_NETLINK, syscall.SOCK_DGRAM, 0},
-		"AF_PACKET":           {syscall.AF_PACKET, syscall.SOCK_DGRAM, 0},
-		"AF_INET raw ICMP":    {syscall.AF_INET, syscall.SOCK_RAW, syscall.IPPROTO_ICMP},
-		"AF_INET6 dgram ICMP": {syscall.AF_INET6, syscall.SOCK_DGRAM, syscall.IPPROTO_ICMPV6},
-		"AF_INET UDP-Lite":    {syscall.AF_INET, syscall.SOCK_DGRAM, syscall.IPPROTO_UDPLITE},
-		"AF_UNSPEC":           {syscall.AF_UNSPEC, syscall.SOCK_STREAM, 0},
-		"AF_INET UDP proto":   {syscall.AF_INET, syscall.SOCK_DGRAM | syscall.SOCK_CLOEXEC, syscall.IPPROTO_UDP},
-		"AF_INET MPTCP":       {syscall.AF_INET, syscall.SOCK_STREAM, 262},
+		"AF_NETLINK sock_diag": {syscall.AF_NETLINK, syscall.SOCK_RAW, syscall.NETLINK_INET_DIAG},
+		"AF_NETLINK audit":     {syscall.AF_NETLINK, syscall.SOCK_RAW, syscall.NETLINK_AUDIT},
+		"AF_NETLINK uevent":    {syscall.AF_NETLINK, syscall.SOCK_RAW, syscall.NETLINK_KOBJECT_UEVENT},
+		"AF_NETLINK dgram":     {syscall.AF_NETLINK, syscall.SOCK_DGRAM, 0},
+		"AF_PACKET":            {syscall.AF_PACKET, syscall.SOCK_DGRAM, 0},
+		"AF_INET raw ICMP":     {syscall.AF_INET, syscall.SOCK_RAW, syscall.IPPROTO_ICMP},
+		"AF_INET6 dgram ICMP":  {syscall.AF_INET6, syscall.SOCK_DGRAM, syscall.IPPROTO_ICMPV6},
+		"AF_INET UDP-Lite":     {syscall.AF_INET, syscall.SOCK_DGRAM, syscall.IPPROTO_UDPLITE},
+		"AF_UNSPEC":            {syscall.AF_UNSPEC, syscall.SOCK_STREAM, 0},
+		"AF_INET UDP proto":    {syscall.AF_INET, syscall.SOCK_DGRAM | syscall.SOCK_CLOEXEC, syscall.IPPROTO_UDP},
+		"AF_INET MPTCP":        {syscall.AF_INET, syscall.SOCK_STREAM, 262},
 	} {
 		n++
 		if fd, err := syscall.Socket(s[0], s[1], s[2]); err != syscall.EPERM {

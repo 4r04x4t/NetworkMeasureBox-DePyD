@@ -1,0 +1,47 @@
+package fulld
+
+import (
+	"time"
+
+	"nmb/internal/config/speedconf"
+	"nmb/internal/routerd"
+	"nmb/internal/speed/iperf3"
+	"nmb/internal/web/api/config"
+	"nmb/internal/web/server"
+)
+
+// The settings area of the general web server (package S-02d, wired by S-02w): config.get and
+// config.set over the web page's override file in the state folder (routerd.WebSettings, the
+// daemon's user, mode 0600) merged over root's nmb.conf (speedconf.ReadMerged). The daemon's
+// own speed settings read the same merge (Places.Speed), so a saved value is the one the next
+// test uses. The audit lines carry the event and the API names only, never a value.
+
+// webSettings is config.Settings over the override file and root's file.
+type webSettings struct {
+	ws  routerd.WebSettings
+	src speedconf.Source
+}
+
+func (s webSettings) Read() speedconf.Settings { return speedconf.ReadMerged(s.src, s.ws.Overlay()) }
+func (s webSettings) Write(data []byte) error  { return s.ws.Write(data) }
+func (s webSettings) Remove() error            { return s.ws.Remove() }
+
+// webSettings is the override file of p: the state folder, the daemon's file rule, the iPerf3
+// engine's limits (the ranges the page may set).
+func (p Places) webSettings() webSettings {
+	lim := iperf3.RouterLimits()
+	ws := routerd.WebSettings{Stick: p.openState, Rule: p.fileRule(),
+		Limits: speedconf.WebLimits{MaxDuration: int64(lim.MaxDuration / time.Second), MaxStreams: int64(lim.MaxStreams)}}
+	return webSettings{ws: ws, src: p.speedconfSource()}
+}
+
+// configArea registers the settings area on srv with the daemon's clock and audit.
+func configArea(s webSettings) area {
+	return func(srv *server.Server, p routerd.GeneralParts) error {
+		a, err := config.New(config.Deps{Clock: p.Clock, Settings: s, Table: speedconf.NewWebTable(s.ws.Limits), Audit: p.Audit})
+		if err != nil {
+			return err
+		}
+		return a.Register(srv)
+	}
+}

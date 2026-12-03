@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"nmb/internal/clock"
-	"nmb/internal/config/speedconf"
 	"nmb/internal/netx"
 	"nmb/internal/probe/echo"
 	"nmb/internal/probe/engine"
@@ -31,9 +30,9 @@ import (
 	"nmb/internal/speed/runner"
 	"nmb/internal/statefile"
 	"nmb/internal/statefile/kernrand"
+	"nmb/internal/web/gui"
 	"nmb/internal/web/lite"
 	"nmb/internal/web/login"
-	"nmb/internal/web/ui"
 )
 
 // ProfileName is the profile's code in the status record (details.profile).
@@ -190,7 +189,8 @@ func WithSignals(d routerd.Deps) routerd.Deps {
 
 // StatusDeps wires the status client: the same folder and boot source as the daemon's.
 func StatusDeps(p Places, asJSON bool, stdout, stderr io.Writer) routerd.StatusDeps {
-	return routerd.StatusDeps{Boot: routerd.NewBootSource(), Folder: p.Folder(), Out: stdout, Stderr: stderr, JSON: asJSON}
+	out := &webLoginOut{to: stdout, state: p.WebLoginState, json: asJSON}
+	return routerd.StatusDeps{Boot: routerd.NewBootSource(), Folder: p.Folder(), Out: out, Stderr: stderr, JSON: asJSON}
 }
 
 // ResultsDeps wires the client of --results and --outages.
@@ -250,9 +250,8 @@ func openEcho(f echo.Family, c clock.Clock) (engine.Conn, error) {
 func (p Places) Speed() routerd.SpeedDeps {
 	return routerd.SpeedDeps{
 		Enabled: true,
-		Config: func() speedconf.Settings {
-			return speedconf.Read(speedconf.Source{Folder: p.ConfFolder, Owner: p.RootUID})
-		},
+		// root's file with the web page's override over it (S-02d's settings area, S-02w)
+		Config:    p.webSettings().Read,
 		Stick:     p.openState,
 		StickRule: p.fileRule(),
 		Listening: p.listening(netx.SystemSources()),
@@ -273,15 +272,16 @@ func engineDeps(read func() (*debug.BuildInfo, bool)) iperf3.Deps {
 
 // speedRun wires the speed-test runner: M-09a's iPerf3 engine with the router's limits (owner
 // question Q5, default taken: a limit set of the full profile is M-04's), its cookie and payload
-// seed from the kernel, the unbound dialer and the link facts of the kernel's files. An engine
-// that cannot be made leaves the runner out.
+// seed from the kernel, the unbound dialer and the link facts of the kernel's files, and the
+// engine set of the general build (M-04c: LibreSpeed, speedset.go). An iPerf3 engine that cannot
+// be made leaves the runner out.
 func speedRun(read func() (*debug.BuildInfo, bool)) routerd.RunDeps {
 	e, err := iperf3.New(engineDeps(read), iperf3.RouterLimits())
 	if err != nil {
 		return routerd.RunDeps{}
 	}
 	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
-		Links: runner.SysLinks{Src: netx.SystemSources()}}
+		Links: runner.SysLinks{Src: netx.SystemSources()}, General: engineSet(read, netx.SystemSources())}
 }
 
 // tcpRmemMax reads net.ipv4.tcp_rmem max at the start of a download; not read: absent.
@@ -321,20 +321,28 @@ func validRevision(v string) bool {
 	return true
 }
 
-// Web wires the read-only web page (RT-WEB-1, S-01r): the port opens only with [web] enabled =
-// true in nmb.conf and a login that is ready (owner decision A, 2026-11-28); otherwise Listen is
+// Web wires the general web server (package S-02w): internal/web/server with the API areas
+// and the general Web UI (U-01) in place of the router's lite page. The port opens only with
+// [web] enabled = true in nmb.conf and a login that is ready (owner decision A, 2026-11-28); the
+// general login (S-01h) is ready with its factory default admin/admin, which must be changed at
+// the first login, and refused only when a login file is there and wrong. Otherwise Listen is
 // never called. The login's clock is a real clock of its own; only its monotonic time is used.
+// The lite page's /api/settings routes and actions are not served (the
+// settings area of S-02d is the general server's config.get and config.set: config.go).
 func (p Places) Web(clk clock.Clock) routerd.WebDeps {
-	d := routerd.WebDeps{UI: ui.Load,
+	d := routerd.WebDeps{UI: gui.Load,
 		Listen: func() (lite.Listener, error) { return net.ListenTCP("tcp", webAddr()) }}
-	if l, err := login.New(login.Config{Clock: clk, Path: p.WebLogin, Owner: p.LoginOwner(), Random: kernrand.Read}); err == nil {
-		d.Login = l
+	gl, err := login.NewGeneral(login.GeneralConfig{
+		Config:  login.Config{Clock: clk, Path: p.WebLogin, Owner: p.LoginOwner(), Random: kernrand.Read},
+		OwnPath: p.OwnWebLogin(), OwnOwner: p.OwnLoginOwner()})
+	if err != nil {
+		return d // no login: the port stays closed (no_login)
 	}
-	// RT-WEB-2's page actions (start a test, the page's own speed settings): the settings file
-	// lives in the state folder, owned by the daemon's user like every other state file.
-	lim := iperf3.RouterLimits()
-	d.Settings = routerd.WebSettings{Stick: p.openState, Rule: p.fileRule(),
-		Limits: speedconf.WebLimits{MaxDuration: int64(lim.MaxDuration / time.Second), MaxStreams: int64(lim.MaxStreams)}}
+	d.Login = gl
+	g := p.newGeneralWeb(gl)
+	w := &loginWatch{state: p.WebLoginState, clk: clk}
+	d.General, d.Outages, d.Status = g.build, g.setOutages, g.setFeed
+	d.LoginState, d.LoginNotice, d.TrustRefused = w.State, w.Notice, g.trustCode
 	return d
 }
 
