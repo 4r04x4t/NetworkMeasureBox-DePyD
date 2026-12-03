@@ -311,3 +311,16 @@ func TestS02c_ContextCancelled(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+// The file source follows the reader's More past its first page (64 rows): 70 closed outages
+// give all 140 events.
+func TestS02c_FileSourceFollowsMore(t *testing.T) {
+	b := newBed(t)
+	for i := range 70 {
+		b.out.close(baseTS+int64(i)*60_000, "all_targets_lost")
+	}
+	ids, _ := b.walk("limit=500")
+	if len(ids) != 140 || ids[0] != 141 || ids[len(ids)-1] != 2 {
+		t.Fatalf("%d events, first %d", len(ids), ids[0])
+	}
+}

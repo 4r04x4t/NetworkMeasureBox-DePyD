@@ -39,6 +39,12 @@ func TestOutageReaderHandOff(t *testing.T) {
 	if len(rp.Rows) != 3 || rp.Open == nil || rp.Open.ID != 4 || ow.page(0, MaxOutageRows).Open.ID != 0 {
 		t.Fatalf("reader's page: %d rows, open %+v", len(rp.Rows), rp.Open)
 	}
+	if p := got(0, 1); len(p.Rows) != 1 || !p.More || p.Open != nil {
+		t.Fatalf("page of one of three: %d rows, more %v, open %v", len(p.Rows), p.More, p.Open)
+	}
+	if p := got(1, 1); len(p.Rows) != 1 || p.Rows[0].ID != 2 || !p.More {
+		t.Fatalf("second page of one: %+v", p)
+	}
 	for _, bad := range [][2]int64{{-1, 1}, {0, 0}, {0, MaxOutageRows + 1}} {
 		if p := got(bad[0], int(bad[1])); len(p.Rows) != 0 || p.Open != nil {
 			t.Fatalf("%v: %+v", bad, p)
