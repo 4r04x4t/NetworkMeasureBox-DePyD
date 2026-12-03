@@ -40,6 +40,10 @@ type Page struct {
 	LabelKey string   `json:"label_key"`
 	Topics   []string `json:"topics"`
 	Params   []string `json:"params,omitempty"`
+	// TextPrefixes are further key prefixes whose texts are the page's own (package
+	// SETTINGS-ALL: the settings page's config.* descriptions, generated from keys.json and named
+	// by the page through the keys the box sends, not as literals).
+	TextPrefixes []string `json:"text_prefixes,omitempty"`
 }
 
 // Language is one built-in language: its id (the catalog's file name), its BCP 47 tag and its
@@ -154,12 +158,27 @@ func readJSON(path string, v any) error {
 
 // moduleOf is the text bundle a key belongs to: a page's when the key starts with its id.
 func moduleOf(key string, pages []Page) string {
+	if p := prefixPage(key, pages); p != "" {
+		return p
+	}
 	for _, p := range pages {
 		if strings.HasPrefix(key, p.ID+".") {
 			return p.ID
 		}
 	}
 	return shellModule
+}
+
+// prefixPage is the page that declares one of key's prefixes in text_prefixes, or "".
+func prefixPage(key string, pages []Page) string {
+	for _, p := range pages {
+		for _, pre := range p.TextPrefixes {
+			if pre != "" && strings.HasPrefix(key, pre) {
+				return p.ID
+			}
+		}
+	}
+	return ""
 }
 
 func hashOf(b []byte) string {

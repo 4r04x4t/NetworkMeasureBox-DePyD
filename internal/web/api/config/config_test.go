@@ -15,11 +15,11 @@ import (
 	"nmb/internal/web/server"
 )
 
-// The member names of the build's web keys: keys.json's api_name, and the F-04a name for the
-// three keys keys.json does not name yet (pendingAPIName).
+// The member names of the build's web keys: keys.json's api_name (none is pending since the
+// SETTINGS-ALL package named the last three: pendingAPIName is empty).
 var (
-	servedNames    = []string{"iperf_target_host", "iperf_port", "iperf_duration", "iperf_parallel", "iperf.auto_direction", "iperf_automated_enabled", "speedtest.iperf3_interval_min", "speedtest.daily_data_limit_mb"}
-	pendingAPIName = []string{"iperf.auto_direction", "speedtest.iperf3_interval_min", "speedtest.daily_data_limit_mb"}
+	servedNames    = []string{"iperf_target_host", "iperf_port", "iperf_duration", "iperf_parallel", "iperf_direction", "iperf_automated_enabled", "iperf3_interval_min", "daily_data_limit_mb"}
+	pendingAPIName = []string{}
 )
 
 // REQ-TS-0124: a saved setting is read back with its new value and source web.
@@ -69,14 +69,14 @@ func TestS02d_ConfigGetSpeedKeys(t *testing.T) {
 		t.Fatalf("members %v, want %v", got, want)
 	}
 	if m["iperf_target_host"] != nil || m["iperf_duration"] != 12.0 || m["iperf_automated_enabled"] != false ||
-		m["iperf.auto_direction"] != "both" || m["web_settings"] != "none" {
+		m["iperf_direction"] != "both" || m["web_settings"] != "none" {
 		t.Fatalf("values: %v", m)
 	}
 	d := meta(t, m, "iperf_duration")
 	if d["source"] != "file" || d["locked"] != false || d["min"] != 3.0 || d["max"] != 60.0 {
 		t.Fatalf("duration meta %v", d)
 	}
-	if dir := meta(t, m, "iperf.auto_direction"); !slices.Equal(anyStrings(dir["allowed"]), []string{"both", "download", "upload"}) {
+	if dir := meta(t, m, "iperf_direction"); !slices.Equal(anyStrings(dir["allowed"]), []string{"both", "download", "upload"}) {
 		t.Fatalf("direction meta %v", dir)
 	}
 	if h := meta(t, m, "iperf_target_host"); h["min"] != nil || h["max"] != nil || h["source"] != "default" {
@@ -96,7 +96,7 @@ func anyStrings(v any) []string {
 
 // Brief 5.4: the names come from spec/config/keys.json, not from a hand-written list; a web key
 // without an api_name is served under its F-04a name, and only the three listed in
-// pendingAPIName are (when keys.json names them, this test fails until the list is emptied).
+// pendingAPIName are (none now; when keys.json names them, this test fails until the list is emptied).
 func TestS02d_NamesFromKeysJSON(t *testing.T) {
 	raw, err := os.ReadFile("../../../../spec/config/keys.json")
 	if err != nil {
@@ -166,7 +166,7 @@ func TestS02d_OneMemberOneKey(t *testing.T) {
 // refuses all, every issue is listed, and the password is not even checked.
 func TestS02d_AllOrNothing(t *testing.T) {
 	b := newBed(t, rootConf)
-	a := b.set(`"iperf_parallel":2,"iperf_port":70000,"iperf_target_host":"example.com","speedtest.daily_data_limit_mb":-1`)
+	a := b.set(`"iperf_parallel":2,"iperf_port":70000,"iperf_target_host":"example.com","daily_data_limit_mb":-1`)
 	if a.status != 400 || a.code(t) != "invalid" {
 		t.Fatalf("status %d %s", a.status, a.body)
 	}
@@ -179,7 +179,7 @@ func TestS02d_AllOrNothing(t *testing.T) {
 			t.Errorf("issue key %v", is["key"])
 		}
 	}
-	if len(got) != 3 || got["iperf_port"] == "" || got["iperf_target_host"] != "name_not_resolved" || got["speedtest.daily_data_limit_mb"] == "" {
+	if len(got) != 3 || got["iperf_port"] == "" || got["iperf_target_host"] != "name_not_resolved" || got["daily_data_limit_mb"] == "" {
 		t.Fatalf("issues %v", got)
 	}
 	if strings.Contains(string(a.body), "example.com") {
@@ -325,10 +325,10 @@ func TestS02d_StoreAndRootRefusals(t *testing.T) {
 		t.Fatal("config.get does not say the page may not set")
 	}
 	bidir := newBed(t, rootConf+"bidir = true\n")
-	if meta(t, bidir.get(), "iperf.auto_direction")["locked"] != true {
+	if meta(t, bidir.get(), "iperf_direction")["locked"] != true {
 		t.Fatal("direction not shown locked")
 	}
-	if a := bidir.set(`"iperf.auto_direction":"upload"`); a.status != 400 || !strings.Contains(string(a.body), `"code":"locked_by_file"`) {
+	if a := bidir.set(`"iperf_direction":"upload"`); a.status != 400 || !strings.Contains(string(a.body), `"code":"locked_by_file"`) {
 		t.Fatalf("locked: %d %s", a.status, a.body)
 	}
 }

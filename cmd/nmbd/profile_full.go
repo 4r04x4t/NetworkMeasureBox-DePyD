@@ -146,3 +146,27 @@ func startRTRConsent(state sandbox.Outcome, withdraw bool, stdout, stderr io.Wri
 	}
 	return fulld.RTRConsentSystem(withdraw, stdout, stderr)
 }
+
+// configEntry runs a settings command when args name one (ok true), behind the same Require and
+// refusal as every other command.
+func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer) (int, bool) {
+	if !namesConfig(args) {
+		return 0, false
+	}
+	op, arg, err := parseConfig(args)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "nmbd: %v\n\n%s", err, usage)
+		return exitUsage, true
+	}
+	return startConfig(state, op, arg, stdout, stderr), true
+}
+
+// startConfig is --config-list, --config-get and --config-set (package SETTINGS-ALL): behind
+// the same Require, then fulld.ConfigSystem as the caller (root only).
+func startConfig(state sandbox.Outcome, op fulld.ConfigOp, arg string, stdout, stderr io.Writer) int {
+	_, err := sandbox.Require(state)
+	if err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return fulld.ConfigSystem(op, arg, stdout, stderr)
+}

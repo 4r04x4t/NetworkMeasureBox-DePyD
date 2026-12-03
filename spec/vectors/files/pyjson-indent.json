@@ -1,7 +1,7 @@
 {
   "$schema": "meta/vector.schema.json",
   "area": "files",
-  "desc": "json.dumps with an indent (netd_state.json uses 2): ',' plus newline and indentation. Expected: CPython 3.12.3 json.dumps on the PC; F-05 capture pending.",
+  "desc": "json.dumps with an indent (netd_state.json uses 2): ',' plus newline and indentation. Expected: CPython 3.13.5 json.dumps on the PC; F-05 capture pending.",
   "format": 1,
   "op": "pyjson",
   "vectors": [

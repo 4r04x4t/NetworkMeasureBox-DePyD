@@ -100,7 +100,8 @@ test compares it in that build:
 Usage: nmbd --help | --version | --daemon | --status [--json] | --results
             | --outages | --speedtest | --speedtest-cancel
             | --speedtest-direct | --web-password | --web-password-clear
-            | --rtr-accept | --rtr-withdraw
+            | --rtr-accept | --rtr-withdraw | --config-list [section]
+            | --config-get key | --config-set key=value
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
 nothing and need no root.
@@ -175,22 +176,40 @@ Options:
                as root: withdraw the acceptance; the RTR client ID and loop
                series are deleted, the stored rows stay. It takes no other
                option.
+  --config-list [section]
+               as root: print every setting of the box (or those of one
+               section): its description, type, allowed values or range,
+               default, when it takes effect, whether this build can
+               change it here, reads it from root's file only or does not use
+               it, and its current value. A secret is printed only as set
+               or not set.
+  --config-get key
+               as root: the same for one key (its settings file name, for
+               example iperf.target_port, or its web API name).
+  --config-set key=value
+               as root: check the value as the web page does and write it
+               to the web page's settings file in /var/lib/nmbd (user
+               nmbd, 0600), which the daemon reads at its next speed test.
+               Only the keys the list shows as settable here are taken;
+               every other key is refused (root sets it in the settings
+               file). The value is never printed. [web] actions there must
+               allow settings outside the file.
 
 Exit status: 0 for --help, --version, a daemon stopped by SIGTERM,
 SIGINT or SIGQUIT, --status when the daemon answered with a fresh record
 in the state ok, --results and --outages when every row was printed
 (also none), --speedtest when every row of the test is ok,
 --speedtest-cancel when the daemon answered, --speedtest-direct when its
-run ended well, and --web-password and --web-password-clear when the
-file was written or removed; 2 for any
+run ended well, --web-password and --web-password-clear when the
+file was written or removed, and --config-* when done; 2 for any
 other use; 1 when the output cannot be written, the build information is
 missing, the daemon cannot start (no seccomp filter, run folder refused,
 another instance running), --status found no daemon, a record that is
 not fresh, or a state other than ok, --results or --outages could not
 ask the daemon or got a bad answer, --speedtest was refused, could not
 ask the daemon or had a row that is not ok, --speedtest-direct failed,
-or --web-password was refused (its reason code on stderr); 70 after a
-panic.
+or --web-password or a --config-* command was refused (its reason code
+on stderr); 70 after a panic.
 ```
 <!-- nmbd-help-full-end -->
 
@@ -215,6 +234,8 @@ panic.
 | `--speedtest-direct` (full build) | for diagnosis: runs one LibreSpeed test in the foreground, without the daemon (package M-17), and prints one JSON line per engine; nothing is stored, the daemon's cap does not count it; behind the same seccomp requirement as every other mode, so the same refusal line where the filter cannot be installed | stdout, a code on stderr | 0 when the run ended well, 1 otherwise or for the refusal |
 | `--speedtest-direct` (router build) | prints "--speedtest-direct is not available in this build" and the usage | stderr | 2 |
 | `--web-password`, `--web-password-clear` (full build) | the same client as the router build, as root, on `/etc/nmb/web-login` (root, the group of user `nmbd`, 0640). Setting is refused with a reason code unless root finds the daemon's user (see "The full build"): `no_user_nmbd`, `state_folder_missing`, `state_folder_not_a_folder`, `state_folder_not_of_nmbd`, `state_folder_mode`, `run_folder_not_of_nmbd`; clearing always works. The same refusal line where the filter cannot be installed | as the router build | as the router build; 1 for a refusal |
+| `--config-list [section]`, `--config-get key` (full build) | as root: every active key of `nmb.conf` (or one section, or one key by its `nmb.conf` or API name) with its English label and help (generated from `spec/config/keys.json`), type, range or allowed words, default, apply (at once or after a restart), timed confirm, state (`settable`: a key of the web page's table; `read only`: the build reads it from `nmb.conf` only; `not in this build`) and value with its source (`default`, `file`, `web`, `invalid`, `unreadable`); a secret only as `set` or `not set`. Refusals on stderr: `config: refused: root only`, the daemon user's reason codes as `--web-password`, `unknown_key`, `unknown_section`; a bad name (not `[a-z0-9_.]`, over 64 bytes) exits 2 | stdout; the refusal on stderr | 0, 1 for a refusal, 2 for a bad name |
+| `--config-set key=value` (full build) | as root: one settable key, checked by the web page's own table (same ranges, same refusal codes) and written to the web page's override file `/var/lib/nmbd/web-settings.conf` (user `nmbd`, 0600), read by the daemon at its next speed test; no password re-check (root). Never prints the value. Refusals: `not_settable_on_this_build` (every key that is not settable: root's `nmb.conf` only, or not read by this build, or a secret/access key), `invalid_value: <key>: <code>`, `web_actions_off` (`[web] actions` does not allow it), `unknown_key`, `save_failed`; a value over 512 bytes or with a control character, or a name that is not `key=value`, exits 2. A usage error with `--config-set` never repeats its value | one line on stdout (`config-set: <key> saved` or `unchanged`); the refusal on stderr | 0, 1 for a refusal, 2 for misuse |
 | none, an unknown option, an extra argument, `--daemon` with another option, `--status` with another option than `--json`, `--json` without `--status`, `--results`, `--outages`, `--speedtest` or `--speedtest-cancel` with another option | prints the reason and the usage | stderr | 2 |
 
 The standard Go flag syntax applies, so `-help` and `-version` are accepted as well. When `--help` and

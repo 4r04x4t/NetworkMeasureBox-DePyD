@@ -1,7 +1,7 @@
 {
   "$schema": "meta/vector.schema.json",
   "area": "files",
-  "desc": "float repr: shortest digits, fixed for exponents -4 to 15, else d[.ddd]e±XX. Expected: CPython 3.12.3 json.dumps on the PC; F-05 capture pending.",
+  "desc": "float repr: shortest digits, fixed for exponents -4 to 15, else d[.ddd]e±XX. Expected: CPython 3.13.5 json.dumps on the PC; F-05 capture pending.",
   "format": 1,
   "op": "pyjson",
   "vectors": [

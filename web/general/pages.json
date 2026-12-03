@@ -24,6 +24,9 @@
       "path": "/speed/settings",
       "title_key": "page.settings.title",
       "label_key": "page.settings.label",
+      "text_prefixes": [
+        "config."
+      ],
       "topics": [
         "status"
       ]
