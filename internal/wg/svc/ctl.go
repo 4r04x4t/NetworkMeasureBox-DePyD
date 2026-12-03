@@ -27,8 +27,10 @@ const (
 type Server struct {
 	Listener *net.UnixListener
 	PeerUIDs []uint32
-	Svc      *Service
-	Clock    clock.Clock // socket deadlines (wall time); nil: the service's
+	// BotUIDs may send BotVerbs only (nmb-bot's /vpn: brief N-13 4.10).
+	BotUIDs []uint32
+	Svc     *Service
+	Clock   clock.Clock // socket deadlines (wall time); nil: the service's
 }
 
 // Listen opens the socket (0666: SO_PEERCRED is the gate, as nmb-netd's).
@@ -63,7 +65,9 @@ func (s *Server) Serve(ctx context.Context) error {
 
 func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 	defer func() { _ = c.Close() }()
-	if uid, ok := peerUID(c); !ok || !slices.Contains(s.PeerUIDs, uid) {
+	uid, ok := peerUID(c)
+	peer, botPeer := ok && slices.Contains(s.PeerUIDs, uid), ok && slices.Contains(s.BotUIDs, uid)
+	if !peer && !botPeer {
 		s.Svc.log("wg_peer_refused")
 		return
 	}
@@ -75,7 +79,7 @@ func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 	line, err := bufio.NewReaderSize(c, ctlproto.RequestMax+1).ReadSlice('\n')
 	rep := Reply{Code: "invalid"}
 	if err == nil {
-		if r, ok := ctlproto.Decode(line); ok {
+		if r, ok := ctlproto.Decode(line); ok && (peer || slices.Contains(BotVerbs, r.Verb)) {
 			rep = s.Svc.Call(ctx, r)
 		}
 	}
@@ -83,6 +87,10 @@ func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 	b, _ := json.Marshal(rep)                  // plain types
 	_, _ = c.Write(append(b, '\n'))
 }
+
+// BotVerbs are the verbs nmb-bot's uid may send: the status, a device added (its profile goes
+// to the owner's private chat once) and a device revoked. No start, stop or settings change.
+var BotVerbs = []string{"status", "peer.add", "peer.delete"}
 
 func peerUID(c *net.UnixConn) (uint32, bool) {
 	raw, err := c.SyscallConn()

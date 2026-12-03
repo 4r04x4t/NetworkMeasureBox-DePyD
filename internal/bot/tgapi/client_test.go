@@ -220,3 +220,30 @@ func TestKeyboardsAndPresses(t *testing.T) {
 		t.Errorf("methods %v", methods)
 	}
 }
+
+// sendPhoto uploads the image protected with its caption and buttons and gives the message id;
+// deleteMessage names it; bad inputs never leave.
+func TestPhotoAgainstFakeTelegram(t *testing.T) {
+	f, c := fake(t)
+	ctx := context.Background()
+	png := []byte("\x89PNG fake")
+	id, r := c.SendPhoto(ctx, bottest.ChatA, png, "scan me", Keyboard{{{Text: "Revoke", Data: "/vpn del tab"}}})
+	if r.Outcome != tg.OK || id <= 0 {
+		t.Fatalf("%v %d", r, id)
+	}
+	if r := c.DeleteMessage(ctx, bottest.ChatA, id); r.Outcome != tg.OK {
+		t.Fatal(r)
+	}
+	s := f.Sent()
+	if len(s) != 2 || string(s[0].Photo) != string(png) || !s[0].Protected || s[0].Text != "scan me" || s[0].Buttons[0] != "/vpn del tab" || s[1].Deleted != id {
+		t.Fatalf("%+v", s)
+	}
+	for _, bad := range [][]byte{nil, make([]byte, maxPhoto+1)} {
+		if _, r := c.SendPhoto(ctx, bottest.ChatA, bad, "x", nil); r.Outcome != tg.BadAnswer {
+			t.Errorf("%d bytes sent", len(bad))
+		}
+	}
+	if r := c.DeleteMessage(ctx, bottest.ChatA, 0); r.Outcome != tg.BadAnswer || len(f.Sent()) != 2 {
+		t.Fatal("message 0 deleted")
+	}
+}

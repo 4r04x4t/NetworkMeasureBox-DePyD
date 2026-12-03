@@ -3,6 +3,7 @@
 package svc
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -87,7 +88,7 @@ func TestNames(t *testing.T) {
 		t.Fatalf("%v", n)
 	}
 	p := filepath.Join(dir, "list-adaway.names")
-	raw, _ := os.ReadFile(p) // #nosec G304 -- the test's folder
+	raw, _ := os.ReadFile(p)                                                                     // #nosec G304 -- the test's folder
 	if err := os.WriteFile(p, append(raw, []byte("\nevil.example.com")...), 0o600); err != nil { // #nosec G703 -- the test's own folder
 		t.Fatal(err)
 	}
@@ -138,5 +139,59 @@ func TestDay(t *testing.T) {
 	s.rollDay()
 	if s.Status().Today.Queries != 0 {
 		t.Fatal("a new day kept the counts")
+	}
+}
+
+// The owner's rules: allow beats deny beats the lists, a name covers the names below it, the
+// rules survive a restart, bad names and a full list are refused, a broken state file keeps
+// only valid names.
+func TestRules(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := newSvc(t, dir)
+	yes, no := true, false
+	for _, r := range []Request{{Verb: "rules.set", Kind: "deny", Name: "Ads.Example.", Enabled: &yes},
+		{Verb: "rules.set", Kind: "allow", Name: "ok.ads.example", Enabled: &yes}} {
+		if rep := s.Call(r); !rep.OK {
+			t.Fatalf("%+v: %+v", r, rep)
+		}
+	}
+	rules := s.h.Policy.Load().Rules
+	for name, want := range map[string]bool{"ads.example": true, "x.ads.example": true, "ok.ads.example": false, "a.ok.ads.example": false, "example": false} {
+		if got, _ := rules.Decide(name); got != want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	again, _ := newSvc(t, dir)
+	if st := again.Status(); fmt.Sprint(st.Allow, st.Deny) != "[ok.ads.example] [ads.example]" {
+		t.Fatalf("not kept: %+v %+v", st.Allow, st.Deny)
+	}
+	for _, r := range []Request{{Verb: "rules.set", Kind: "deny", Name: "192.0.2.1", Enabled: &yes}, {Verb: "rules.set", Kind: "deny", Name: "localhost", Enabled: &yes},
+		{Verb: "rules.set", Kind: "regex", Name: "a.example", Enabled: &yes}, {Verb: "rules.set", Kind: "deny", Name: "a b.example", Enabled: &yes},
+		{Verb: "rules.set", Kind: "deny", Name: "a.example"}} {
+		if rep := s.Call(r); rep.Code != "invalid" {
+			t.Errorf("%+v: %+v", r, rep)
+		}
+	}
+	if rep := s.Call(Request{Verb: "rules.set", Kind: "deny", Name: "ads.example", Enabled: &no}); fmt.Sprint(rep.OK, s.Status().Deny) != "true []" {
+		t.Fatal("remove")
+	}
+}
+
+// The rule list is bounded, and a state file's rules are cleaned when read.
+func TestRulesBounds(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := newSvc(t, dir)
+	yes := true
+	s.mu.Lock()
+	for i := range MaxRules {
+		s.st.Deny = append(s.st.Deny, fmt.Sprintf("n%d.example", i))
+	}
+	s.mu.Unlock()
+	if rep := s.Call(Request{Verb: "rules.set", Kind: "deny", Name: "more.example", Enabled: &yes}); rep.Code != "full" {
+		t.Fatalf("over the bound: %+v", rep)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "state.json"), []byte(`{"format":"nmb-adblock-state/1","blocking":true,"deny":["../x","ok.example","ok.example","192.0.2.4"]}`), 0o600)
+	if st := (Store{Dir: dir}).Load(); fmt.Sprint(st.Deny) != "[ok.example]" {
+		t.Fatalf("loaded %v", st.Deny)
 	}
 }

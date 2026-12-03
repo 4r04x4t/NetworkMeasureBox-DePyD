@@ -1,11 +1,16 @@
 package bottest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -72,6 +77,11 @@ type Sent struct {
 	Text   string
 	// Buttons are the inline buttons' data, row after row (package S-11h).
 	Buttons []string
+	// Photo is the uploaded image's bytes (sendPhoto; Text is then the caption), Protected
+	// its protect_content; Deleted is a deleteMessage's message id (Text empty).
+	Photo     []byte
+	Protected bool
+	Deleted   int64
 }
 
 // APIReply forces a method's answer: an HTTP status and a body.
@@ -174,6 +184,18 @@ func (f *FakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		f.sendMessage(w, body)
 	case "getUpdates":
 		f.getUpdates(w, r)
+	case "sendPhoto":
+		f.sendPhoto(w, r, body)
+	case "deleteMessage":
+		var m struct {
+			ChatID int64 `json:"chat_id"`
+			ID     int64 `json:"message_id"`
+		}
+		_ = json.Unmarshal(body, &m)
+		f.mu.Lock()
+		f.sent = append(f.sent, Sent{ChatID: m.ChatID, Deleted: m.ID})
+		f.mu.Unlock()
+		_, _ = io.WriteString(w, `{"ok":true,"result":true}`)
 	case "answerCallbackQuery":
 		_, _ = io.WriteString(w, `{"ok":true,"result":true}`)
 	default:
@@ -209,6 +231,54 @@ func (f *FakeAPI) sendMessage(w http.ResponseWriter, body []byte) {
 	f.sent = append(f.sent, sent)
 	f.mu.Unlock()
 	_, _ = io.WriteString(w, `{"ok":true,"result":{"message_id":1,"date":1,"chat":{"id":1,"type":"private"}}}`)
+}
+
+// sendPhoto reads the multipart upload: chat, caption, protection, buttons and the image.
+func (f *FakeAPI) sendPhoto(w http.ResponseWriter, r *http.Request, body []byte) {
+	_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	mr := multipart.NewReader(bytes.NewReader(body), params["boundary"])
+	sent := Sent{}
+	for p, err := mr.NextPart(); err == nil; p, err = mr.NextPart() {
+		v, _ := io.ReadAll(io.LimitReader(p, 1<<20))
+		switch p.FormName() {
+		case "chat_id":
+			sent.ChatID, _ = strconv.ParseInt(string(v), 10, 64)
+		case "caption":
+			sent.Text = string(v)
+		case "protect_content":
+			sent.Protected = string(v) == "true"
+		case "photo":
+			sent.Photo = v
+		case "reply_markup":
+			sent.Buttons = buttonData(v)
+		}
+	}
+	f.mu.Lock()
+	f.sent = append(f.sent, sent)
+	id := len(f.sent) + 100
+	f.mu.Unlock()
+	_, _ = fmt.Fprintf(w, `{"ok":true,"result":{"message_id":%d,"date":1,"chat":{"id":1,"type":"private"}}}`, id)
+}
+
+// buttonData is the data of an inline keyboard's buttons, row after row.
+func buttonData(markup []byte) []string {
+	var m struct {
+		Inline [][]struct {
+			Data string `json:"callback_data"`
+		} `json:"inline_keyboard"`
+	}
+	_ = json.Unmarshal(markup, &m)
+	var out []string
+	for _, row := range m.Inline {
+		for _, b := range row {
+			out = append(out, b.Data)
+		}
+	}
+	return out
 }
 
 // getUpdates answers the next queued batch, or waits for one until the request ends (a long

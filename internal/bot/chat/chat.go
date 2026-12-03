@@ -60,6 +60,9 @@ type Config struct {
 	// Owners are the listed private chats.
 	Owners []int64
 	Log    *bot.Logger
+	// VPN is nmb-wg (nil: /vpn says it is not there); Photos sends the QR image.
+	VPN    VPN
+	Photos Photos
 }
 
 // The age rule and the following of a test (brief S-11 4.3, 4.6, 4.11).
@@ -101,6 +104,7 @@ type Bot struct {
 	texts     map[string]*Texts
 	synced    bool // the last status record said the clock is synchronised
 	name      string
+	pending   map[string]pending // /vpn add confirmations (in memory only)
 	follow    sync.WaitGroup
 }
 

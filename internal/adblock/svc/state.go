@@ -15,9 +15,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
+
+	"nmb/internal/adblock/lists"
 )
 
 const (
@@ -25,6 +28,7 @@ const (
 	nameMagic   = "NMBADB1"
 	maxState    = 256 << 10
 	maxNameFile = 64 << 20
+	maxRules    = 500 // MaxRules
 )
 
 // ListState is one enabled list's last download.
@@ -45,7 +49,9 @@ type State struct {
 	Blocking bool        `json:"blocking"`
 	PausedTo int64       `json:"paused_until_ts,omitempty"`
 	Lists    []ListState `json:"lists"`
-	Day      string      `json:"day,omitempty"` // YYYY-MM-DD in the box's zone
+	Allow    []string    `json:"allow,omitempty"` // the owner's names never blocked (and below them)
+	Deny     []string    `json:"deny,omitempty"`  // the owner's names always blocked (and below them)
+	Day      string      `json:"day,omitempty"`   // YYYY-MM-DD in the box's zone
 	Since    int64       `json:"counted_since_ts,omitempty"`
 	Counts   []uint64    `json:"counts,omitempty"`
 }
@@ -62,7 +68,20 @@ func (s Store) Load() State {
 	if err != nil || json.Unmarshal(b, &st) != nil || st.Format != stateFormat {
 		return State{Format: stateFormat, Blocking: true}
 	}
+	st.Allow, st.Deny = names(st.Allow), names(st.Deny)
 	return st
+}
+
+// names keeps the valid, distinct rule names of a loaded state, sorted, at most maxRules.
+func names(in []string) []string {
+	var out []string
+	for _, n := range in {
+		if lists.Name(n) && !slices.Contains(out, n) && len(out) < maxRules {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // Save writes the state atomically.

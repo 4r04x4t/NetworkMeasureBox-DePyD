@@ -21,6 +21,7 @@ const (
 	StateDir   = "/var/lib/nmb-wg"
 	passwdPath = "/etc/passwd"
 	peerUser   = "nmbd"
+	botUser    = "nmb-bot"
 	// syncedFlag is systemd-timesyncd's mark of a synchronised clock; without it handshake
 	// times are not shown as measured (brief N-13 4.5).
 	syncedFlag = "/run/systemd/timesync/synchronized"
@@ -49,6 +50,9 @@ func ServeSystem(stderr io.Writer) int {
 	done := make(chan struct{})
 	go func() { s.Run(ctx); close(done) }()
 	srv := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, Svc: s}
+	if bu, ok := ooklasvc.LookupUID(b, botUser); ok && bu != 0 && bu != uid {
+		srv.BotUIDs = []uint32{bu}
+	}
 	err = srv.Serve(ctx)
 	stop()
 	<-done

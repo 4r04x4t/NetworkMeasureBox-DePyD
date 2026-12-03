@@ -8,8 +8,10 @@
 // /api/network/mode the measuring link, the dead default routes, the firewall (rules count, owner
 // links) and the LAN DHCP server with its leases (address, host name; the MAC comes masked to its
 // last two bytes from nmb-netd). Every value is text.
-// DNS blocker (brief N-12): GET /api/adblock gives its state, today's counts and whether it
-// answers on the LAN; POST /api/adblock/state {state: on|off} switches blocking.
+// DNS blocker (brief N-12): GET /api/adblock gives its state, today's counts, whether it answers
+// on the LAN, the lists with their terms and the owner's rules; POST /api/adblock/state {state}
+// switches blocking; /pause {minutes}; /update {}; /lists {preset, enabled}; /rules {kind:
+// allow|deny, name, enabled}.
 // WireGuard has its own page (pages/vpn).
 
 let c = null;
@@ -96,7 +98,67 @@ function buildViews() {
   for (const b of [n.ab.on, n.ab.off]) b.type = 'button';
   n.ab.on.addEventListener('click', () => switchAdblock('on'));
   n.ab.off.addEventListener('click', () => switchAdblock('off'));
-  card(c.t('network.adblock_title'), n.ab.state, n.ab.today, n.ab.where, n.ab.lists, n.ab.note, c.add(c.el('p'), n.ab.on, n.ab.off), n.ab.msg);
+  buildAdblockManage();
+  const a = n.ab;
+  card(c.t('network.adblock_title'), a.state, a.today, a.where, a.lists, a.note, c.add(c.el('p'), a.on, a.off),
+    c.add(c.el('p'), a.minutes, a.pause, a.update), a.presets.el, a.rules.el, c.add(c.el('p'), a.name, a.allow, a.deny), a.msg);
+}
+
+// buildAdblockManage: pause, update, the presets and the owner's allow and deny names (N-12b).
+function buildAdblockManage() {
+  const a = n.ab;
+  const mk = (text) => { const b = c.el('button', '', text); b.type = 'button'; return b; };
+  Object.assign(a, { pause: mk(c.t('network.adblock_pause')), update: mk(c.t('network.adblock_update')), allow: mk(c.t('network.adblock_allow')),
+    deny: mk(c.t('network.adblock_deny')), minutes: c.el('input'), name: c.el('input'),
+    presets: table([c.t('network.adblock_list_name'), c.t('network.adblock_list_terms'), c.t('network.adblock_list_names'), c.t('network.adblock_list_action')]),
+    rules: table([c.t('network.adblock_rule_name'), c.t('network.adblock_rule_kind'), c.t('network.adblock_list_action')]) });
+  a.minutes.name = 'minutes';
+  a.minutes.inputMode = 'numeric';
+  a.minutes.value = '30';
+  a.minutes.maxLength = 4;
+  a.name.name = 'rule_name';
+  a.name.maxLength = 253;
+  a.name.placeholder = c.t('network.adblock_rule_hint');
+  a.pause.addEventListener('click', () => abCall('/api/adblock/pause', { minutes: Number(a.minutes.value.trim()) || 0 }));
+  a.update.addEventListener('click', () => abCall('/api/adblock/update', {}));
+  for (const [b, kind] of [[a.allow, 'allow'], [a.deny, 'deny']]) {
+    b.addEventListener('click', () => abCall('/api/adblock/rules', { kind, name: a.name.value.trim(), enabled: true }).then(() => { a.name.value = ''; }));
+  }
+}
+
+function actionCell(text, fn) {
+  const b = c.el('button', '', text);
+  b.type = 'button';
+  b.addEventListener('click', fn);
+  return c.add(c.el('td'), b);
+}
+
+function termsText(l) {
+  const terms = { attribution: c.t('network.adblock_terms_attribution'), non_commercial: c.t('network.adblock_terms_non_commercial') }[str(l.terms)];
+  return c.t('network.adblock_terms', { licence: str(l.licence), terms: terms || c.t('network.adblock_terms_none') });
+}
+
+function fillAdblockManage(v) {
+  const a = n.ab;
+  for (const tb of [a.presets.body, a.rules.body]) for (const tr of [...tb.children]) tb.removeChild(tr);
+  for (const it of list(v.lists)) {
+    const l = obj(it);
+    const tr = c.el('tr');
+    const count = l.enabled === true ? String(num(l.names) ?? 0) : '';
+    for (const text of [str(l.name), termsText(l), count]) tr.appendChild(c.el('td', '', text));
+    const on = l.enabled !== true;
+    tr.appendChild(actionCell(on ? c.t('network.adblock_enable') : c.t('network.adblock_disable'),
+      () => abCall('/api/adblock/lists', { preset: str(l.id), enabled: on })));
+    a.presets.body.appendChild(tr);
+  }
+  for (const [kind, key] of [['allow', c.t('network.adblock_kind_allow')], ['deny', c.t('network.adblock_kind_deny')]]) {
+    for (const name of list(v[kind]).map(str)) {
+      const tr = c.el('tr');
+      for (const text of [name, key]) tr.appendChild(c.el('td', '', text));
+      tr.appendChild(actionCell(c.t('network.adblock_remove'), () => abCall('/api/adblock/rules', { kind, name, enabled: false })));
+      a.rules.body.appendChild(tr);
+    }
+  }
 }
 
 function adblockState(s) {
@@ -123,6 +185,7 @@ function fillAdblock(v) {
   c.bind(n.ab.note, adblockNote(str(v.code)));
   c.show(n.ab.on, st === 'off');
   c.show(n.ab.off, st !== 'off');
+  fillAdblockManage(v);
 }
 
 async function loadAdblock() {
@@ -140,14 +203,25 @@ async function loadAdblock() {
   }
 }
 
-async function switchAdblock(state) {
+const switchAdblock = (state) => abCall('/api/adblock/state', { state });
+
+function abError(e) {
+  if (e.code === 'unavailable') return 'network.adblock_unreachable';
+  if (e.code === 'busy') return 'network.adblock_busy';
+  if (e.reason === 'full') return 'network.adblock_full';
+  if (e.field === 'name') return 'network.adblock_bad_name';
+  if (e.field === 'minutes') return 'network.adblock_bad_minutes';
+  return e.key || 'error.unreachable';
+}
+
+async function abCall(path, body) {
   const mine = c;
   c.say(n.ab.msg, '');
   try {
-    await c.post('/api/adblock/state', { state });
+    await c.post(path, body);
     if (c === mine && n) c.say(n.ab.msg, 'network.adblock_done');
   } catch (e) {
-    if (c === mine && n) c.say(n.ab.msg, e.code === 'unavailable' ? 'network.adblock_unreachable' : e.key || 'error.unreachable');
+    if (c === mine && n) c.say(n.ab.msg, abError(e));
   }
   if (c === mine && n) await loadAdblock();
 }

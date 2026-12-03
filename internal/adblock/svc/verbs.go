@@ -4,6 +4,7 @@ package svc
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"nmb/internal/adblock/ctlproto"
@@ -49,6 +50,8 @@ type Status struct {
 	Today     Today            `json:"today"`
 	SetSize   int              `json:"set_size"`
 	Lists     []ListView       `json:"lists"`
+	Allow     []string         `json:"allow"`
+	Deny      []string         `json:"deny"`
 	Cache     int              `json:"cache_entries"`
 	Updating  bool             `json:"updating"`
 }
@@ -70,6 +73,8 @@ func (s *Service) Call(r Request) Reply {
 		return Reply{OK: true}
 	case "lists.set":
 		return s.setPreset(r.Preset, r.Enabled)
+	case "rules.set":
+		return s.setRule(r.Kind, r.Name, r.Enabled)
 	}
 	return Reply{Code: "invalid"}
 }
@@ -122,6 +127,38 @@ func (s *Service) setPreset(id string, on *bool) Reply {
 	return Reply{OK: true}
 }
 
+// MaxRules bounds each of the owner's allow and deny lists.
+const MaxRules = maxRules
+
+// setRule adds or removes one of the owner's names (brief N-12 4.3: allow before deny before the
+// lists, a name covers the names below it). The name is read like a list entry.
+func (s *Service) setRule(kind, name string, on *bool) Reply {
+	name = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), ".")
+	if (kind != "allow" && kind != "deny") || on == nil || !lists.Name(name) {
+		return Reply{Code: "invalid"}
+	}
+	s.mu.Lock()
+	rules := &s.st.Allow
+	if kind == "deny" {
+		rules = &s.st.Deny
+	}
+	i := slices.Index(*rules, name)
+	switch {
+	case *on && i < 0 && len(*rules) >= MaxRules:
+		s.mu.Unlock()
+		return Reply{Code: "full"}
+	case *on && i < 0:
+		*rules = append(*rules, name)
+		slices.Sort(*rules)
+	case !*on && i >= 0:
+		*rules = slices.Delete(*rules, i, i+1)
+	}
+	s.mu.Unlock()
+	s.rebuild()
+	s.saveDay()
+	return Reply{OK: true}
+}
+
 // Status is the newest status.
 func (s *Service) Status() Status {
 	s.mu.Lock()
@@ -138,6 +175,7 @@ func (s *Service) Status() Status {
 	}
 	s.stateOf(&out, st)
 	out.Lists = views(st.Lists)
+	out.Allow, out.Deny = append([]string{}, st.Allow...), append([]string{}, st.Deny...)
 	if l, failed := s.ls.where(); l.Link != "" {
 		out.Listening = &l
 	} else if failed {

@@ -90,6 +90,9 @@ type Deps struct {
 	SummaryHour int
 	// Languages keeps the chats' own languages (LangFile; nil: none).
 	Languages chat.Languages
+	// VPN is nmb-wg's link and Photos the client's photo calls (/vpn; nil: none).
+	VPN    chat.VPN
+	Photos chat.Photos
 }
 
 // Run runs the daemon until a stop signal and returns the exit code. The settings must be
@@ -107,7 +110,8 @@ func Run(d Deps) int {
 	}
 	send := NewPaced(d.API, d.Clock, d.Pace, d.Log)
 	cb := chat.New(chat.Config{Clock: d.Clock, Nmbd: d.Nmbd, Send: send, Texts: texts, Name: d.Settings.Name,
-		Owners: d.Settings.ChatIDs, Log: d.Log, Languages: d.Languages})
+		Owners: d.Settings.ChatIDs, Log: d.Log, Languages: d.Languages,
+		VPN: d.VPN, Photos: d.Photos})
 	ctx, cancel := context.WithCancel(context.Background())
 	alertStop := make(chan os.Signal, 1)
 	var wg sync.WaitGroup

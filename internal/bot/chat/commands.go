@@ -28,6 +28,7 @@ func commands() map[string]handler {
 		"results": (*Bot).cmdResults, "last": (*Bot).cmdResults,
 		"outages": (*Bot).cmdOutages,
 		"test":    (*Bot).cmdTest, "speedtest": (*Bot).cmdTest, "speed": (*Bot).cmdTest,
+		"vpn":  (*Bot).cmdVPN,
 		"lang": (*Bot).cmdLang, "language": (*Bot).cmdLang,
 		"report": (*Bot).cmdReport,
 	}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -35,6 +36,8 @@ type bed struct {
 	clk    *fake.FakeClock
 	srv    *server.Server
 	calls  []bool
+	acts   []area.Action
+	code   string
 	status string
 	ok     bool
 	audits []string
@@ -77,6 +80,10 @@ func newBed(t *testing.T) *bed {
 		SetState: func(_ context.Context, on bool) (bool, string, error) {
 			b.calls = append(b.calls, on)
 			return b.ok, "invalid", nil
+		},
+		Do: func(_ context.Context, a area.Action) (bool, string, error) {
+			b.acts = append(b.acts, a)
+			return b.code == "", b.code, nil
 		},
 		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) }})
 	if err != nil {
@@ -171,5 +178,68 @@ func TestAdblockSwitch(t *testing.T) {
 	}
 	if len(b.audits) != 1 || b.audits[0] != "web_adblock_state_changed:adblock.state,off" {
 		t.Fatalf("audit %v", b.audits)
+	}
+}
+
+// Slice b: pause in minutes, update, a preset on or off, an allow or deny name; CSRF and bounds
+// before the blocker is asked; busy and refusals are the blocker's; the audit never holds a
+// rule's name.
+func TestAdblockManage(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	if w := b.do("POST", "/api/adblock/pause", `{"minutes":5}`, false); errCode(w) != server.CodeCSRF {
+		t.Fatalf("no CSRF: %d", w.Code)
+	}
+	for _, c := range []struct{ path, body string }{{"/api/adblock/pause", `{"minutes":5}`}, {"/api/adblock/update", `{}`},
+		{"/api/adblock/lists", `{"preset":"adaway","enabled":false}`}, {"/api/adblock/rules", `{"kind":"deny","name":"ads.example","enabled":true}`}} {
+		if w := b.do("POST", c.path, c.body, true); w.Code != 200 {
+			t.Fatalf("%s: %d %s", c.path, w.Code, w.Body)
+		}
+	}
+	a := b.acts
+	if got := fmt.Sprintln(len(a), a[0].Seconds, a[1].Verb, a[2].Preset, *a[2].Enabled, a[3].Kind, a[3].Name, *a[3].Enabled); got != "4 300 update adaway false deny ads.example true\n" {
+		t.Fatalf("%s", got)
+	}
+	for _, a := range b.audits {
+		if strings.Contains(a, "ads.example") {
+			t.Fatalf("a rule name in the audit: %v", b.audits)
+		}
+	}
+	for _, c := range []struct{ path, body string }{{"/api/adblock/pause", `{"minutes":0}`}, {"/api/adblock/pause", `{"minutes":1441}`},
+		{"/api/adblock/lists", `{"preset":"../x","enabled":true}`}, {"/api/adblock/rules", `{"kind":"regex","name":"a","enabled":true}`}} {
+		if w := b.do("POST", c.path, c.body, true); w.Code != 400 {
+			t.Errorf("%s %s: %d", c.path, c.body, w.Code)
+		}
+	}
+	if len(b.acts) != 4 {
+		t.Fatal("a bad body reached the blocker")
+	}
+}
+
+// The blocker's refusals are named: busy, and a full rule list.
+func TestAdblockRefused(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	b.code = "busy"
+	if w := b.do("POST", "/api/adblock/update", `{}`, true); errCode(w) != "busy" {
+		t.Fatalf("busy: %d %s", w.Code, w.Body)
+	}
+	b.code = "full"
+	if w := b.do("POST", "/api/adblock/rules", `{"kind":"allow","name":"a.example","enabled":true}`, true); w.Code != 400 || !strings.Contains(w.Body.String(), `"full"`) {
+		t.Fatalf("full: %d %s", w.Code, w.Body)
+	}
+}
+
+// The view lists the presets without their address and the owner's rules.
+func TestAdblockView(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	b.status = `{"state":"on","today":{},"lists":[{"id":"adaway","name":"AdAway","url":"https://adaway.example/hosts","licence":"CC-BY-3.0","terms":"attribution","enabled":true,"names":9}],` +
+		`"allow":["ok.example"],"deny":["ads.example","<b>"]}`
+	w := b.do("GET", "/api/adblock", "", false)
+	body := w.Body.String()
+	if w.Code != 200 || strings.Contains(body, "adaway.example") || !strings.Contains(body, `"terms":"attribution"`) || !strings.Contains(body, `"allow":["ok.example"]`) ||
+		!strings.Contains(body, `"deny":["ads.example"]`) {
+		t.Fatalf("%d %s", w.Code, body)
 	}
 }

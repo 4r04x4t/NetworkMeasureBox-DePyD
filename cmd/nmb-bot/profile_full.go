@@ -4,6 +4,8 @@ package main
 
 import (
 	"io"
+	"nmb/internal/bot/wglink"
+	"nmb/internal/wg/ctlproto"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -106,9 +108,10 @@ func startDaemon(stdout, stderr io.Writer) int {
 		Name: stateName, Rule: statefile.DirRule{UID: me, GID: statefile.AnyGroup, Mode: stateMode},
 		File: statefile.FileRule{UID: me, GID: statefile.AnyGroup, Mode: langMode}, Owners: set.ChatIDs}
 	langs.Load()
-	return general.Run(general.Deps{Clock: clk, API: tgapi.New(clk, set.Token, userAgent), Nmbd: link, Settings: set, Log: log,
+	api := tgapi.New(clk, set.Token, userAgent)
+	return general.Run(general.Deps{Clock: clk, API: api, Nmbd: link, Settings: set, Log: log,
 		Stop: stopSignals(), Pace: general.DefaultPace(), Location: time.Local, FreeMemory: debug.FreeOSMemory,
-		SummaryHour: hour, Languages: langs})
+		SummaryHour: hour, Languages: langs, VPN: wglink.Link{Path: ctlproto.SocketPath, Now: clk.Wall}, Photos: api})
 }
 
 // nmbdUID is nmbd's uid from the user file.

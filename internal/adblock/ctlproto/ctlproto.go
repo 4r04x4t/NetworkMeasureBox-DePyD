@@ -26,7 +26,9 @@ type Request struct {
 	State   string `json:"state,omitempty"`   // set_state: on, off
 	Seconds int    `json:"seconds,omitempty"` // pause: 1..86400
 	Preset  string `json:"preset,omitempty"`  // lists.set
-	Enabled *bool  `json:"enabled,omitempty"` // lists.set
+	Enabled *bool  `json:"enabled,omitempty"` // lists.set, rules.set
+	Kind    string `json:"kind,omitempty"`    // rules.set: allow, deny
+	Name    string `json:"name,omitempty"`    // rules.set: a DNS name (it and every name below it)
 }
 
 // Reply is the real outcome (KF-0237); Status is the status record for "status".

@@ -114,7 +114,7 @@ func (s *Service) rebuild() {
 			break
 		}
 	}
-	p := &serve.Policy{Blocking: st.Blocking, Rules: &match.Rules{List: match.Build(names)},
+	p := &serve.Policy{Blocking: st.Blocking, Rules: &match.Rules{List: match.Build(names), Allow: match.Build(st.Allow), Deny: match.Build(st.Deny)},
 		Special: wire.SpecialRules{PlainNames: true}}
 	if st.PausedTo > 0 {
 		if left := time.Unix(st.PausedTo, 0).Sub(s.Clock.Wall()); left > 0 {

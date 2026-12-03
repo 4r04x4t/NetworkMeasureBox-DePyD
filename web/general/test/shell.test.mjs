@@ -1087,11 +1087,62 @@ test('network page: DNS blocker counts, where it answers, lists, and the switch 
 test('network page: DNS blocker off, not in router mode, no list, no upstream; unreachable', async () => {
   let env = await boot('/network', { api: abAPI(abView({ state: 'off', listening: false, lists_enabled: 0, code: 'no_upstream', today: { queries: 0, blocked: 0, blocked_share: null } })) });
   for (const want of ['Blocking: off', 'No queries yet today.', 'Not answering: it serves the LAN in router mode only.',
-    'No list enabled yet: nothing is blocked. Enable one with: nmb-adblock list-enable ID', 'No upstream DNS server is usable: LAN clients get an error.']) has(env, want);
+    'No list enabled yet: nothing is blocked. Enable one below.', 'No upstream DNS server is usable: LAN clients get an error.']) has(env, want);
   assert.equal(button(env, 'Switch blocking off').hidden, true);
   env = await boot('/network', { api: netAPI(netState()) });
   has(env, 'The DNS blocker does not answer.');
   assert.equal(button(env, 'Switch blocking on').hidden, true);
+});
+
+// N-12b: lists with their terms, pause, update, the owner's allow and deny names.
+const abManaged = () => abView({ lists: [
+  { id: 'adaway', name: 'AdAway', licence: 'CC-BY-3.0', terms: 'attribution', enabled: true, names: 9000 },
+  { id: 'yoyo', name: '<b>Yoyo</b>', licence: 'none_stated', terms: 'none_stated', enabled: false, names: 0 }],
+allow: ['ok.ads.example'], deny: ['ads.example'] });
+
+test('network page: DNS blocker lists, rules, pause and update post what the owner chose', async () => {
+  const env = await boot('/network', { api: abAPI(abManaged()) });
+  for (const want of ['AdAway', 'CC-BY-3.0; attribution required', '9000', '<b>Yoyo</b>', 'none_stated; no terms stated', 'ok.ads.example', 'always allowed',
+    'ads.example', 'always blocked']) has(env, want);
+  assert.ok(!env.byId.main.all().some((e) => e.tagName === 'B'), 'a list name became markup');
+  button(env, 'Enable').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/lists').body, { preset: 'yoyo', enabled: true });
+  named(env, 'minutes').value = '15';
+  button(env, 'Pause (minutes)').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/pause').body, { minutes: 15 });
+  button(env, 'Update lists now').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/update').body, {});
+  named(env, 'rule_name').value = ' tracker.example ';
+  button(env, 'Always block').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/rules').body, { kind: 'deny', name: 'tracker.example', enabled: true });
+  env.posts.length = 0;
+  env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Remove')[0].on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/rules').body, { kind: 'allow', name: 'ok.ads.example', enabled: false });
+});
+
+test('network page: DNS blocker refusals are named', async () => {
+  const env = await boot('/network', { api: abAPI(abManaged()) });
+  env.box.post = () => refusal(409, 'busy');
+  button(env, 'Update lists now').on.click();
+  await env.settle();
+  has(env, 'A download is already running.');
+  env.box.post = () => refusal(400, 'invalid', { issues: [{ field: 'name', code: 'invalid' }] });
+  button(env, 'Always allow').on.click();
+  await env.settle();
+  has(env, 'Not a DNS name (like ads.example.com).');
+  env.box.post = () => refusal(400, 'invalid', { issues: [{ field: 'name', code: 'full' }] });
+  button(env, 'Always allow').on.click();
+  await env.settle();
+  has(env, 'The rule list is full (500 names).');
+  env.box.post = () => refusal(400, 'range', { issues: [{ field: 'minutes', code: 'range' }] });
+  button(env, 'Pause (minutes)').on.click();
+  await env.settle();
+  has(env, 'Enter 1 to 1440 minutes.');
 });
 
 // ---- N-13: the VPN page.
