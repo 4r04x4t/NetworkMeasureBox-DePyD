@@ -84,6 +84,17 @@ func serveTerms(c net.Conn, mu *sync.Mutex, got *[]string) {
 		strconv.Itoa(len(ans))+"\r\n\r\n"+ans)
 }
 
+// consentPlaces are bed places (a persistent file system, as the state folder must be) with the
+// daemon's folder made.
+func consentPlaces(t *testing.T) Places {
+	t.Helper()
+	p := bedPlaces(t)
+	if err := os.Mkdir(filepath.Join(p.StateRoot, folderName), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 func consentDeps(t *testing.T, p Places, uid int) RTRConsentDeps {
 	addr, pool, _ := termsServer(t)
 	return consentDepsAt(p, uid, addr, pool)
@@ -105,7 +116,7 @@ func consentDepsAt(p Places, uid int, addr string, pool *x509.CertPool) RTRConse
 // M-08 (owner, 2026-12-03): nmbd --rtr-accept reads the terms with no client UUID and no
 // acceptance sent, and writes the consent file the daemon's engine reads (mode 0600).
 func TestRTRAcceptWritesConsent(t *testing.T) {
-	p := tempPlaces(t)
+	p := consentPlaces(t)
 	addr, pool, bodies := termsServer(t)
 	var out, errOut bytes.Buffer
 	if code := RTRConsent(context.Background(), consentDepsAt(p, 0, addr, pool), false, &out, &errOut); code != 0 {
@@ -132,7 +143,7 @@ func TestRTRAcceptWritesConsent(t *testing.T) {
 // M-08: nmbd --rtr-withdraw removes the consent, the client UUID and the loop series; a second
 // withdraw finds nothing and still succeeds.
 func TestRTRWithdrawRemovesState(t *testing.T) {
-	p := tempPlaces(t)
+	p := consentPlaces(t)
 	dir := filepath.Join(p.StateRoot, folderName)
 	for _, n := range []string{"rmbt-control.test.consent.json", "rmbt-control.test.uuid", "rmbt-control.test.loop.json"} {
 		if err := os.WriteFile(filepath.Join(dir, n), []byte("{}"), 0o600); err != nil {
