@@ -73,6 +73,10 @@ type Route struct {
 	// MaxBody is the body limit in bytes; 0 is 64 KiB.
 	MaxBody int64
 	Handler Handler
+	// AllowMustChange: a session opened under the factory default may call it (brief S-01h
+	// D4). Only this package's own login routes set it; Register refuses it, so a route of
+	// another area is gated by default.
+	AllowMustChange bool
 
 	raw   func(s *Server, x *exchange) // a built-in route that writes its own answer
 	pages bool                         // the page route: every address outside the reserved prefixes
@@ -133,6 +137,8 @@ func refusedRow(rt Route) string {
 		return "a POST needs a session"
 	case rt.MaxBody < 0 || (!post && len(rt.Body) > 0):
 		return "body declared wrongly"
+	case rt.AllowMustChange:
+		return "only the login's routes are open to a session that must change its password"
 	}
 	return ""
 }

@@ -114,20 +114,24 @@ func TestLoginLocked(t *testing.T) {
 	}
 }
 
-// KF-0056: no factory login. Without a login file nobody gets in, and the answer says so.
-func TestNoLoginFileNoAccess(t *testing.T) {
+// KF-0056 on the general build (brief S-01h section 0, D2): no login file is the factory
+// default admin/admin with the forced change, not "no login"; any other password is wrong.
+// The router build keeps S-01r's rule (login TestRouterHasNoDefault, lite's tests).
+func TestNoLoginFileIsDefault(t *testing.T) {
 	b := newBed(t, nil)
 	if err := os.Remove(b.loginPath); err != nil {
 		t.Fatal(err)
 	}
-	b.clk.Advance(time.Second)
-	for _, pw := range []string{password, "admin", "password", "nmb"} {
-		a := b.post("/api/auth/login", `{"username":"admin","password":"`+pw+`"}`)
-		want(t, "login without a file", a, 409, server.CodeNotConfigured)
-		if a.header.Get("Set-Cookie") != "" {
-			t.Fatal("a cookie without a login file")
-		}
+	for _, pw := range []string{password, "password", "nmb"} {
 		b.clk.Advance(time.Second)
+		a := b.post("/api/auth/login", `{"username":"admin","password":"`+pw+`"}`)
+		want(t, "another password without a file", a, 401, server.CodeBadCredentials)
+	}
+	b.clk.Advance(time.Minute)
+	a := b.post("/api/auth/login", `{"username":"admin","password":"admin"}`)
+	want(t, "admin without a file", a, 200, "")
+	if m := sessionState(t, a); m["must_change_password"] != true {
+		t.Fatalf("the default session is not must-change: %v", m)
 	}
 }
 

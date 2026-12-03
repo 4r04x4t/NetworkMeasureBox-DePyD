@@ -80,6 +80,11 @@ type specFile struct {
 		ID, Method, Path, Role, Rate string
 	} `json:"routes"`
 	NotBuilt map[string]string `json:"not_built_in_this_step"`
+	Also     struct {
+		Routes []struct {
+			ID, Method, Path, Role, Rate string
+		} `json:"routes"`
+	} `json:"also_built"`
 }
 
 // REQ-RM-1248 (brief D5): the table's own rows are the rows of F-04e 4.17's transport group;
@@ -106,6 +111,13 @@ func TestRoutesMatchSpec(t *testing.T) {
 		case ok == later:
 			t.Errorf("%s: built %v, named as not built %v", row.ID, ok, later)
 		case ok && (rt.Method != row.Method || rt.Pattern != row.Path || string(rt.Role) != row.Role || rt.Rate != row.Rate):
+			t.Errorf("%s: table %+v, contract %+v", row.ID, rt, row)
+		}
+		delete(built, row.ID)
+	}
+	for _, row := range spec.Also.Routes {
+		rt, ok := built[row.ID]
+		if !ok || rt.Method != row.Method || rt.Pattern != row.Path || string(rt.Role) != row.Role || rt.Rate != row.Rate {
 			t.Errorf("%s: table %+v, contract %+v", row.ID, rt, row)
 		}
 		delete(built, row.ID)
@@ -164,8 +176,8 @@ func TestEveryRouteRole(t *testing.T) {
 	}
 	s := b.signIn()
 	for _, rt := range b.srv.Routes() {
-		if rt.ID == "auth.login" || rt.ID == "auth.logout" {
-			continue
+		if rt.ID == "auth.login" || rt.ID == "auth.logout" || strings.HasPrefix(rt.ID, "sys.credentials") {
+			continue // the password change has tests of its own (credentials_test.go)
 		}
 		b.clk.Advance(time.Second)
 		a := b.do(req{method: rt.Method, target: target(rt.Pattern), headers: s.headers()})

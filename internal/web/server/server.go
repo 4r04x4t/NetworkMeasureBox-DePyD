@@ -27,6 +27,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/web/lite"
+	"nmb/internal/web/login"
 	"nmb/internal/web/ui"
 )
 
@@ -52,13 +53,23 @@ const (
 	NetTrusted
 )
 
-// SessionAuth is the login the server asks: lite's Auth (internal/web/login is the one
-// implementation) and how long a session still lives.
+// SessionAuth is the login the server asks: lite's Auth (internal/web/login's General is the
+// one implementation), how long a session still lives, and the general build's factory login
+// with its forced change (package S-01h).
 type SessionAuth interface {
 	lite.Auth
 	// Left is the time until the session of token ends by its absolute limit; false when
 	// token names no live session.
 	Left(token string) (time.Duration, bool)
+	// LoginFrom is Login where allowDefault says the request may use the factory default
+	// (brief S-01h D5(a)).
+	LoginFrom(peer netip.Addr, password []byte, allowDefault bool) lite.LoginAnswer
+	// MustChange: the session of token was opened under the factory default (D4).
+	MustChange(token string) bool
+	// Source is where the password comes from now.
+	Source() login.Source
+	// Change replaces the password of the session of token (D6).
+	Change(peer netip.Addr, token string, current, next []byte) login.ChangeAnswer
 }
 
 // Config is everything the server uses. Clock, UI, Auth and Health are required.
@@ -72,6 +83,11 @@ type Config struct {
 	// loopback is trusted (LoopbackOnly), so the UI is reached on the machine itself or
 	// through a forwarded port.
 	Trust func(local netip.AddrPort) Network
+	// Interface names the interface a connection's local address belongs to and whether it is
+	// listed in [web] trusted_interfaces (brief S-01h D5(a)); nil: unknown, and a Tailscale
+	// address 100.64.0.0/10 never takes the factory default. It must come from the same
+	// address-to-interface snapshot as Trust: NewInterfaceTrust builds both from one.
+	Interface func(local netip.AddrPort) (name string, listed bool)
 	// FirstStartOpen reports the first-start state (P-03); nil: never open.
 	FirstStartOpen func() bool
 	// PublicResults reports [web] public_results; nil: off.
@@ -297,6 +313,9 @@ func (s *Server) admit(x *exchange) *Error {
 		return errCode(CodeNotFound, "no such address")
 	}
 	s.session(x)
+	if e := s.mustChange(x); e != nil {
+		return e
+	}
 	if e := s.role(x); e != nil {
 		return e
 	}
@@ -329,12 +348,33 @@ func (s *Server) network(x *exchange) *Error {
 	return errCode(CodeUntrustedNetwork, "the request came from a network that is not trusted")
 }
 
+// mustChange is the gate of brief S-01h D4, D13: a session opened under the factory default
+// reaches only the routes marked AllowMustChange. Any other route that needs a session is
+// refused with password_change_required; one that does not (A, or P while public results are
+// on) is served as if the request had no session.
+func (s *Server) mustChange(x *exchange) *Error {
+	if !x.session || x.route.AllowMustChange || !s.cfg.Auth.MustChange(x.token) {
+		return nil
+	}
+	x.session = false
+	if s.needsSession(x.route) {
+		return errCode(CodePasswordChangeRequired, "the password must be changed first")
+	}
+	x.cookie, x.token = "", ""
+	return nil
+}
+
+// needsSession: the route needs a session now.
+func (s *Server) needsSession(rt *Route) bool {
+	if rt.Role == RolePublic {
+		return !(s.cfg.PublicResults != nil && s.cfg.PublicResults())
+	}
+	return rt.Role == RoleOwner || rt.Role == RoleFirstStart
+}
+
 // role refuses a route that needs a session when the request has none.
 func (s *Server) role(x *exchange) *Error {
-	need := x.route.Role == RoleOwner || x.route.Role == RoleFirstStart
-	if x.route.Role == RolePublic {
-		need = !(s.cfg.PublicResults != nil && s.cfg.PublicResults())
-	}
+	need := s.needsSession(x.route)
 	switch {
 	case !need || x.session:
 		return nil

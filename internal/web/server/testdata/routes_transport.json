@@ -17,6 +17,13 @@
     {"id": "theme.set", "method": "POST", "path": "/api/system/theme", "role": "O", "rate": "a"},
     {"id": "licences", "method": "GET", "path": "/api/licences", "role": "A", "rate": "r"}
   ],
+  "also_built": {
+    "source": "F-04e 4.17 line 969 (sys.credentials, group System) and its alias, built by S-01h (docs/briefs/S-01h.md 2.2, D6); role O, rate class l",
+    "routes": [
+      {"id": "sys.credentials", "method": "POST", "path": "/api/system/credentials", "role": "O", "rate": "l"},
+      {"id": "sys.credentials.alias", "method": "POST", "path": "/api/credentials", "role": "O", "rate": "l"}
+    ]
+  },
   "not_built_in_this_step": {
     "page.logout": "U-01: the logout page is a page of the UI build list",
     "stream": "S-01g-3",
