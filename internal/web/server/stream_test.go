@@ -140,6 +140,17 @@ func wantEvent(t *testing.T, e sseEvent, topic, data string) {
 	}
 }
 
+// tick moves the fake clock once every stream write has been taken by its client. A client
+// that reads in a goroutine of its own may lag behind a test that steps the clock in a loop;
+// 60 stepped seconds with a write still pending are, for the server, a client that read
+// nothing for 60 s, and it drops the stream (KF-0111) as it must. Tests that want that drop
+// step the clock with b.clk.Advance directly.
+func (b *bed) tick(d time.Duration) {
+	b.t.Helper()
+	waitFor(b.t, "every stream write taken", func() bool { return server.StreamWrites(b.srv) == 0 })
+	b.clk.Advance(d)
+}
+
 func streamBed(t *testing.T, edit func(*server.Config), topics ...server.Topic) *bed {
 	t.Helper()
 	return newBedTuned(t, edit, func(s *server.Server) {
@@ -167,24 +178,24 @@ func TestStreamChangesOnly(t *testing.T) {
 	f.send(t, `{"v":1}`) // the same value: no event
 	f.send(t, `{"v":2}`) // within the second: waits
 	f.send(t, `{"v":3}`) // replaces the waiting value
-	b.clk.Advance(time.Second)
+	b.tick(time.Second)
 	e2 := s.next()
 	wantEvent(t, e2, "speed", `{"v":3}`)
 	if e2.id != e1.id+1 {
 		t.Fatalf("ids %d then %d: an event was sent between", e1.id, e2.id)
 	}
-	b.clk.Advance(time.Second)
+	b.tick(time.Second)
 	f.send(t, `{"v":3}`)
 	f.send(t, `{"v":4}`) // a second later: at once
 	wantEvent(t, s.next(), "speed", `{"v":4}`)
 	f.send(t, `[1]`) // not an object: refused, counted
 	f.send(t, `{"v":5}`)
-	b.clk.Advance(time.Second)
+	b.tick(time.Second)
 	wantEvent(t, s.next(), "speed", `{"v":5}`)
 	if b.noticed(server.NoticeTopicBad) != 1 {
 		t.Fatal("the refused value was not counted")
 	}
-	b.clk.Advance(15 * time.Second)
+	b.tick(15 * time.Second)
 	s.nextComment() // the 15-s keep-alive
 	s.close()
 }
@@ -231,7 +242,7 @@ func TestLastEventID(t *testing.T) {
 	first := s.next()
 	s.close()
 	for v := 2; v <= 3; v++ {
-		b.clk.Advance(time.Second)
+		b.tick(time.Second)
 		f.send(t, `{"v":`+strconv.Itoa(v)+`}`)
 	}
 	id := strconv.FormatUint(first.id, 10)
@@ -245,10 +256,15 @@ func TestLastEventID(t *testing.T) {
 		r.close()
 	}
 	for v := 4; v < 4+256; v++ {
-		b.clk.Advance(time.Second)
+		b.tick(time.Second)
 		f.send(t, `{"v":`+strconv.Itoa(v)+`}`)
 	}
-	waitFor(t, "a free slot", func() bool { return b.srv.Streams() == 1 })
+	waitFor(t, "a free slot", func() bool {
+		if b.noticed(server.NoticeStalled) != 0 {
+			t.Fatal("the drained stream was dropped as stalled: the clock ran ahead of its reader")
+		}
+		return b.srv.Streams() == 1
+	})
 	r, _ = b.openStream(ses, "topics=speed", "Last-Event-ID: "+id)
 	wantEvent(t, r.next(), "speed", `{"v":259}`)
 	r.close()
@@ -315,7 +331,7 @@ func TestStreamEndsWithSession(t *testing.T) {
 	ses := b.signIn()
 	s, _ := b.openStream(ses, "topics=speed")
 	want(t, "logout", b.post("/api/auth/logout", "", ses.headers()...), 200, "")
-	b.clk.Advance(15 * time.Second)
+	b.tick(15 * time.Second)
 	if !s.ended() {
 		t.Fatal("the stream did not end")
 	}
@@ -371,14 +387,14 @@ func TestStatusFromCache(t *testing.T) {
 	wantEvent(t, s2.next(), "status", string(rec))
 	before := levels.Load()
 	for i := 0; i < 3; i++ {
-		b.clk.Advance(15 * time.Second)
+		b.tick(15 * time.Second)
 		s.nextComment()
 		s2.nextComment()
 	}
 	if got := levels.Load() - before; got != 0 {
 		t.Fatalf("%d records were made without a publish", got)
 	}
-	b.clk.Advance(time.Second)
+	b.tick(time.Second)
 	if err := pub.Publish(status.Update{State: status.StateDegraded}); err != nil {
 		t.Fatal(err)
 	}
@@ -409,4 +425,25 @@ func TestRegisterTopic(t *testing.T) {
 		}
 	})
 	_ = b2
+}
+
+// Slot release when the client goes (the verifier's suspicion of a leak): the server is
+// blocked in a write the client never takes, then the client closes; or the stream waits
+// between events. In both cases the slot and the source are freed without the clock moving.
+func TestSlotFreedWhenClientGone(t *testing.T) {
+	f := &feed{}
+	b := streamBed(t, nil, f.topic("speed"))
+	ses := b.signIn()
+	s, _ := b.openStream(ses, "topics=speed")
+	f.send(t, `{"v":"`+strings.Repeat("x", 32<<10)+`"}`)
+	waitFor(t, "the write waits for the client", func() bool { return server.StreamWrites(b.srv) == 1 })
+	s.close()
+	waitFor(t, "the slot is freed (blocked write)", func() bool { return b.srv.Streams() == 0 && f.live.Load() == 0 })
+	idle, _ := b.openStream(ses, "topics=speed")
+	waitFor(t, "the stream waits", func() bool { return b.srv.Streams() == 1 && server.StreamWrites(b.srv) == 0 })
+	idle.close()
+	waitFor(t, "the slot is freed (between events)", func() bool { return b.srv.Streams() == 0 && f.live.Load() == 0 })
+	if b.noticed(server.NoticeStalled) != 0 {
+		t.Fatal("a closed client was counted as stalled")
+	}
 }

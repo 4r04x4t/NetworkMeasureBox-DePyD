@@ -121,6 +121,8 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	ctx := guard(t)
 	for !cond() {
 		if ctx.Err() != nil {
+			buf := make([]byte, 8<<20)
+			t.Logf("goroutines when the guard fired:\n%s", buf[:runtime.Stack(buf, true)])
 			t.Fatalf("not reached: %s", what)
 		}
 		runtime.Gosched()
