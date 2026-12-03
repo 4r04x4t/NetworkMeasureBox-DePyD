@@ -14,7 +14,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"nmb/internal/web/server"
 )
@@ -98,16 +97,11 @@ func TestVerifyH2StreamsUnbounded(t *testing.T) {
 		}
 	}()
 	reading := 0
-	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		buf := make([]byte, 64<<20)
+	buf := make([]byte, 64<<20)
+	waitFor(t, "every stream reads its body or returned", func() bool {
 		reading = strings.Count(string(buf[:runtime.Stack(buf, true)]), "server.(*Server).readBody(")
-		if reading+int(returned.Load()) >= streams {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("not settled: %d bodies read, %d of %d round trips returned", reading, returned.Load(), streams)
-		}
-	}
+		return reading+int(returned.Load()) >= streams
+	})
 	if reading > server.MaxConnsPerAddr {
 		t.Fatalf("%d open connection(s) (limit %d per address) carry %d login bodies being read at once",
 			b.srv.OpenConns(), server.MaxConnsPerAddr, reading)

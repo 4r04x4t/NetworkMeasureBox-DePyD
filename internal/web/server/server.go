@@ -228,10 +228,10 @@ func (s *Server) Close() {
 	s.closed = true
 	srv := s.srv
 	s.mu.Unlock()
-	s.hub.close(topicStopWait)
 	if srv != nil {
-		_ = srv.Close()
+		_ = srv.Close() // the connections first: their streams end and leave their topics
 	}
+	s.hub.close(topicStopWait)
 }
 
 // TopicRuns is the number of stream topic sources still running; after Close, a source that
