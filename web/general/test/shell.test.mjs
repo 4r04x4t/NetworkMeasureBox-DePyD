@@ -1022,3 +1022,74 @@ test('outages page: outages_count null shows not known in the summary', async ()
   env.live().emit('status', { ...status, outages_count: null });
   has(env, 'Outages in the report period: not known, together 1 min 25 s.');
 });
+
+
+// ---- N-03 part 6: the read-only views of the network page (owner only, like its routes).
+
+const netState = (more = {}) => ({
+  mode: { active: 'router', state: 'stable', last_switch: { from: 'standalone', to: 'router', reason: 'owner', result: 'applied' } },
+  firewall: { state: 'verified', enforce: true, rules: 42, owner_links: ['eth0'], forwarding: true },
+  measuring: { state: 'ok', link: 'eth1', reason: '' },
+  dead_routes: [{ link: 'wlan0', family: 4, metric: 600, foreign: true, removed: false }],
+  dhcp_server: { state: 'serving', leases: 2, requests: 9, lease_list: [
+    { ip: '198.51.100.10', hostname: 'laptop', mac: '**:**:**:**:00:0a', expires_ts: 1764331400 },
+    { ip: '198.51.100.11', hostname: '<b>x</b>', mac: '**:**:**:**:00:0b', expires_ts: 0 }], lease_list_truncated: false },
+  ...more,
+});
+const linkView = { state: 'ok', links: [{ name: 'eth1', kind: 'ether', admin_up: true, carrier: true, operstate: 'up', addresses: ['203.0.113.5/24'],
+  default_routes: [{ family: 4, gateway: '203.0.113.1', metric: 100, nmb: false, linkdown: false }] },
+{ name: 'wlan0', kind: 'wlan', admin_up: true, carrier: false, operstate: 'down', addresses: [], default_routes: [{ family: 4, gateway: null, metric: 600, linkdown: true }] }] };
+const netAPI = (state, links = linkView) => (u) => (u === '/api/network/mode' ? state : u === '/api/links' ? links : null);
+
+test('network page: links, measuring link, dead routes, firewall, mode and DHCP leases with masked MACs', async () => {
+  const env = await boot('/network', { api: netAPI(netState()) });
+  assert.ok(env.fetched.includes('/api/links'), 'links not asked');
+  for (const want of ['Links', 'eth1', 'ether', 'up', '203.0.113.5/24', 'IPv4 via 203.0.113.1, metric 100', 'down · no carrier', 'IPv4 via -, metric 600 · dead',
+    'Measuring link: eth1 (ok)', 'wlan0 IPv4, metric 600 · not NMB\'s', 'Firewall: verified · enforcing', '42 rules loaded', 'Owner links (always open): eth0',
+    'Running mode: Router · state stable', 'Last switch: Measuring box (standalone) → Router: applied', 'Serving · 2 leases',
+    '198.51.100.10', 'laptop', '**:**:**:**:00:0a', '2025-11-28 12:03:20 UTC', 'never', '<b>x</b>']) has(env, want);
+  assert.ok(!env.byId.main.all().some((e) => e.tagName === 'B'), 'a host name became markup');
+  assert.ok(!mainText(env).some((t) => /([0-9a-f]{2}:){5}[0-9a-f]{2}/.test(t)), 'a whole MAC is shown');
+});
+
+test('network page: DHCP off, refused by a foreign server, a server seen later, a cut list; links not available', async () => {
+  let env = await boot('/network', { api: netAPI(netState({ dhcp_server: undefined, dead_routes: [], firewall: { state: 'off', rules: 0, owner_links: [] } }), { res: json(503, {}) }) });
+  for (const want of ['The DHCP server is not running.', 'No dead default routes.', 'Firewall: off · not enforcing', '0 rules loaded',
+    'Owner links: none known yet', 'The link list is not available.']) has(env, want);
+  env = await boot('/network', { api: netAPI(netState({ dhcp_server: { state: 'foreign_server', leases: 0, foreign_servers: ['198.51.100.2'], lease_list: [] } })) });
+  has(env, 'Not serving: another DHCP server answers on the LAN (198.51.100.2) · 0 leases');
+  has(env, 'No leases.');
+  env = await boot('/network', { api: netAPI(netState({ dhcp_server: { state: 'serving', leases: 300, foreign_servers: ['198.51.100.3'], warning: 'foreign_server_seen',
+    lease_list: [{ ip: '198.51.100.10', mac: '**:**:**:**:00:0a' }], lease_list_truncated: true } })) });
+  has(env, 'Another DHCP server was seen on the LAN (198.51.100.3).');
+  has(env, 'Only the first 1 leases are shown.');
+  has(env, '-');
+});
+
+
+// ---- N-12 slice a: the DNS blocker's section of the network page.
+
+const abView = (more = {}) => ({ state: 'on', listening: true, today: { queries: 120, blocked: 30, blocked_share: 0.25, counted_since_ts: 1764720000 },
+  set_size: 4200, lists_enabled: 1, updating: false, ...more });
+const abAPI = (ab) => (u) => (u === '/api/adblock' ? ab : netAPI(netState())(u));
+
+test('network page: DNS blocker counts, where it answers, lists, and the switch posts on or off', async () => {
+  const env = await boot('/network', { api: abAPI(abView()) });
+  for (const want of ['DNS blocker', 'Blocking: on', '30 of 120 queries blocked today', 'Answers DNS on the LAN.', '1 lists enabled, 4200 names']) has(env, want);
+  assert.equal(button(env, 'Switch blocking on').hidden, true);
+  button(env, 'Switch blocking off').on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/adblock/state');
+  assert.deepEqual(p && p.body, { state: 'off' });
+  has(env, 'Done.');
+});
+
+test('network page: DNS blocker off, not in router mode, no list, no upstream; unreachable', async () => {
+  let env = await boot('/network', { api: abAPI(abView({ state: 'off', listening: false, lists_enabled: 0, code: 'no_upstream', today: { queries: 0, blocked: 0, blocked_share: null } })) });
+  for (const want of ['Blocking: off', 'No queries yet today.', 'Not answering: it serves the LAN in router mode only.',
+    'No list enabled yet: nothing is blocked. Enable one with: nmb-adblock list-enable ID', 'No upstream DNS server is usable: LAN clients get an error.']) has(env, want);
+  assert.equal(button(env, 'Switch blocking off').hidden, true);
+  env = await boot('/network', { api: netAPI(netState()) });
+  has(env, 'The DNS blocker does not answer.');
+  assert.equal(button(env, 'Switch blocking on').hidden, true);
+});

@@ -105,7 +105,7 @@ func TestPoolFullAndDecline(t *testing.T) {
 	h := handler(&now)
 	for i, mac := range [][6]byte{{2, 1}, {2, 2}, {2, 3}} {
 		a, ok := h.Pool.Offer(mac, netip.Addr{})
-		if !ok || !h.Pool.Commit(mac, a) {
+		if !ok || !h.Pool.Commit(mac, a, "") {
 			t.Fatalf("client %d: %v", i, a)
 		}
 	}
@@ -114,7 +114,7 @@ func TestPoolFullAndDecline(t *testing.T) {
 	}
 	now = now.Add(2 * time.Hour) // every lease expired
 	a, ok := h.Pool.Offer([6]byte{2, 4}, netip.Addr{})
-	if !ok || !h.Pool.Commit([6]byte{2, 4}, a) {
+	if !ok || !h.Pool.Commit([6]byte{2, 4}, a, "") {
 		t.Fatal("expired leases not reused")
 	}
 	h.Pool.Decline([6]byte{2, 4}, a)
@@ -125,10 +125,10 @@ func TestPoolFullAndDecline(t *testing.T) {
 
 func TestLeaseFile(t *testing.T) {
 	f := &LeaseFile{Path: filepath.Join(t.TempDir(), "leases.json")}
-	in := []Lease{{MAC: macA, IP: netip.MustParseAddr("198.51.100.10"), Expires: t0.Add(time.Hour)}, {MAC: macB, IP: netip.MustParseAddr("198.51.100.11")}}
+	in := []Lease{{MAC: macA, IP: netip.MustParseAddr("198.51.100.10"), Expires: t0.Add(time.Hour), Host: "pc-1"}, {MAC: macB, IP: netip.MustParseAddr("198.51.100.11")}}
 	f.Save(in)
 	got := f.Load()
-	if len(got) != 2 || got[0].IP != in[0].IP || !got[0].Expires.Equal(in[0].Expires) || !got[1].Expires.IsZero() {
+	if len(got) != 2 || got[0].IP != in[0].IP || !got[0].Expires.Equal(in[0].Expires) || !got[1].Expires.IsZero() || got[0].Host != "pc-1" {
 		t.Fatalf("%+v", got)
 	}
 	now := t0
@@ -161,5 +161,35 @@ func TestDNSFrom(t *testing.T) {
 	delete(files, ResolverFiles[0])
 	if got := DNSFrom(func(p string) []byte { return []byte(files[p]) }); got != nil {
 		t.Fatalf("stub only: %v", got)
+	}
+}
+
+// The owner's lease list: host name from option 12 (a hostile one dropped), MAC masked to its
+// last two bytes, sorted by address, bounded by MaxListed.
+func TestLeaseViews(t *testing.T) {
+	m := request(Request, macA, func(m *Msg) { m.ReqIP = netip.MustParseAddr("198.51.100.11") })
+	b := raw(m)
+	b = append(b[:len(b)-1], 12, 6, 'l', 'a', 'p', 't', 'o', 'p', 255)
+	got, err := Parse(b)
+	if err != nil || got.Hostname != "laptop" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if cleanHost([]byte("<b>x</b>")) != "" || cleanHost([]byte("a b")) != "" {
+		t.Fatal("a hostile host name was kept")
+	}
+	now := t0
+	h := handler(&now)
+	answer(t, h, got)
+	h.Pool.Commit(macB, netip.MustParseAddr("198.51.100.10"), "")
+	v, cut := views(h.Pool.Leases())
+	if cut || len(v) != 2 || v[0].IP != "198.51.100.10" || v[1].Host != "laptop" || v[1].MAC != "**:**:**:**:00:0a" || v[1].Expires != t0.Add(time.Hour).Unix() {
+		t.Fatalf("%+v", v)
+	}
+	many := make([]Lease, MaxListed+1)
+	for i := range many {
+		many[i] = Lease{IP: netip.AddrFrom4([4]byte{10, 0, byte(i >> 8), byte(i)})}
+	}
+	if v, cut := views(many); !cut || len(v) != MaxListed {
+		t.Fatal("the list is not bounded")
 	}
 }

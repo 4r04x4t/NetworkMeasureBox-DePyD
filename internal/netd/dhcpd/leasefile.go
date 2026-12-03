@@ -24,6 +24,7 @@ type leaseRow struct {
 	MAC     string `json:"mac"`
 	IP      string `json:"ip"`
 	Expires int64  `json:"expires_ts"` // 0: infinite
+	Host    string `json:"host,omitempty"`
 }
 
 type leaseDoc struct {
@@ -58,7 +59,7 @@ func (r leaseRow) lease() (Lease, error) {
 	if err != nil || perr != nil || len(hw) != 6 || !ip.Is4() || r.Expires < 0 {
 		return Lease{}, errors.New("bad lease row")
 	}
-	l := Lease{MAC: [6]byte(hw), IP: ip}
+	l := Lease{MAC: [6]byte(hw), IP: ip, Host: cleanHost([]byte(r.Host))}
 	if r.Expires > 0 {
 		l.Expires = time.Unix(r.Expires, 0)
 	}
@@ -69,7 +70,7 @@ func (r leaseRow) lease() (Lease, error) {
 func (f *LeaseFile) Save(ls []Lease) {
 	d := leaseDoc{Format: leaseFormat, Leases: make([]leaseRow, 0, len(ls))}
 	for _, l := range ls {
-		r := leaseRow{MAC: net.HardwareAddr(l.MAC[:]).String(), IP: l.IP.String()}
+		r := leaseRow{MAC: net.HardwareAddr(l.MAC[:]).String(), IP: l.IP.String(), Host: l.Host}
 		if !l.Expires.IsZero() {
 			r.Expires = l.Expires.Unix()
 		}

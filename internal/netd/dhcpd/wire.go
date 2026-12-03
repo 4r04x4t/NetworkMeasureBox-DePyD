@@ -49,6 +49,7 @@ type Msg struct {
 	CHAddr   [6]byte
 	ReqIP    netip.Addr // option 50
 	ServerID netip.Addr // option 54
+	Hostname string     // option 12, checked by cleanHost; "" when absent or not a host name
 }
 
 var errShort = errors.New("dhcp: short or malformed")
@@ -98,6 +99,8 @@ func (m *Msg) options(o []byte) error {
 			m.ReqIP = addr4(v)
 		case code == 54 && len(v) == 4:
 			m.ServerID = addr4(v)
+		case code == 12:
+			m.Hostname = cleanHost(v)
 		}
 	}
 	if types > 1 {
@@ -205,4 +208,19 @@ func maskAddr(bits int) netip.Addr {
 	var b [4]byte
 	binary.BigEndian.PutUint32(b[:], ^uint32(0)<<(32-bits))
 	return netip.AddrFrom4(b)
+}
+
+// cleanHost keeps a client's host name only when it is a plain DNS label sequence (letters,
+// digits, "-", "_" and "."; at most 63 bytes): it is shown on the owner's page as text.
+func cleanHost(v []byte) string {
+	if len(v) == 0 || len(v) > 63 {
+		return ""
+	}
+	for _, c := range v {
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.'
+		if !ok {
+			return ""
+		}
+	}
+	return string(v)
 }

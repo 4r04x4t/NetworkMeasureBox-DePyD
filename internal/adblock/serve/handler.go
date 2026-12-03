@@ -1,0 +1,123 @@
+//go:build !router
+
+// Package serve answers DNS queries for the blocker (brief N-12 4.1, 4.4): the pipeline from a
+// raw query to the answer, and the UDP and TCP loops with their bounds.
+package serve
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+
+	"github.com/miekg/dns"
+
+	"nmb/internal/adblock/cache"
+	"nmb/internal/adblock/match"
+	"nmb/internal/adblock/upstream"
+	"nmb/internal/adblock/wire"
+	"nmb/internal/clock"
+)
+
+// Policy is one snapshot of how to answer (swapped whole).
+type Policy struct {
+	Blocking bool         // off or paused: everything is forwarded
+	PausedTo clock.Mono   // zero: no pause
+	NXDomain bool         // blocking_mode nxdomain
+	Rules    *match.Rules // nil: nothing blocked
+	Special  wire.SpecialRules
+}
+
+// Forwarder is the upstream pool (upstream.Pool; a fake in tests).
+type Forwarder interface {
+	Forward(ctx context.Context, q upstream.Question) (*dns.Msg, error)
+}
+
+// Handler is the pipeline; safe for concurrent use.
+type Handler struct {
+	Clock  clock.Clock
+	Cache  *cache.Cache
+	Up     Forwarder
+	Policy atomic.Pointer[Policy]
+	Stats  *Stats
+}
+
+// Answer gives the packed answer to raw, or nil (dropped).
+func (h *Handler) Answer(ctx context.Context, raw []byte, tcp bool) []byte {
+	q, v := wire.Read(raw)
+	switch v {
+	case wire.Drop:
+		h.Stats.Dropped.Add(1)
+		return nil
+	case wire.Answer:
+		return pack(wire.Reply(q, q.Rcode, 0), q, tcp)
+	}
+	h.Stats.count(OutQuery)
+	m, out := h.decide(ctx, q)
+	h.Stats.count(out)
+	return pack(m, q, tcp)
+}
+
+func (h *Handler) decide(ctx context.Context, q wire.Query) (*dns.Msg, Outcome) {
+	p := h.Policy.Load()
+	if p == nil {
+		p = &Policy{}
+	}
+	if m, ok := wire.Special(q, p.Special); ok {
+		return m, OutLocal
+	}
+	if h.blocking(p) {
+		if blocked, _ := p.Rules.Decide(q.Name); blocked {
+			return wire.Sinkhole(q, p.NXDomain), OutBlocked
+		}
+	}
+	key := keyOf(q)
+	if m, ok := h.Cache.Get(key); ok {
+		return forClient(m, q), OutCache
+	}
+	a, err := h.Up.Forward(ctx, upstream.Question{Name: q.Msg.Question[0].Name, Type: q.Type, Class: dns.ClassINET,
+		RD: q.Msg.RecursionDesired, CD: q.Msg.CheckingDisabled, AD: q.Msg.AuthenticatedData, DO: q.DO})
+	switch {
+	case errors.Is(err, upstream.ErrBusy):
+		return wire.Reply(q, dns.RcodeServerFailure, wire.EDENetwork), OutBusy
+	case err != nil:
+		return wire.Reply(q, dns.RcodeServerFailure, wire.EDENetwork), OutFailed
+	}
+	h.Cache.Put(key, a)
+	return forClient(a, q), OutForwarded
+}
+
+func (h *Handler) blocking(p *Policy) bool {
+	if !p.Blocking {
+		return false
+	}
+	return p.PausedTo.IsZero() || !h.Clock.Mono().Before(p.PausedTo)
+}
+
+func keyOf(q wire.Query) cache.Key {
+	m := q.Msg
+	return cache.Key{Name: q.Name, Type: q.Type, Class: dns.ClassINET, RD: m.RecursionDesired, CD: m.CheckingDisabled,
+		AD: m.AuthenticatedData, EDNS: q.EDNS, DO: q.DO}
+}
+
+// forClient is an upstream or cached answer for this client: its ID and question bytes, RD and
+// CD echoed, AD only when it set AD or DO, the OPT rebuilt (N12-R2; brief N-12 4.5.5).
+func forClient(a *dns.Msg, q wire.Query) *dns.Msg {
+	r := wire.Reply(q, a.Rcode, 0)
+	r.Authoritative = a.Authoritative
+	r.AuthenticatedData = a.AuthenticatedData && (q.Msg.AuthenticatedData || q.DO)
+	r.Answer, r.Ns = a.Answer, a.Ns
+	for _, rr := range a.Extra {
+		if rr.Header().Rrtype != dns.TypeOPT {
+			r.Extra = append(r.Extra, rr)
+		}
+	}
+	return r
+}
+
+func pack(m *dns.Msg, q wire.Query, tcp bool) []byte {
+	b, err := wire.Pack(m, q, tcp)
+	if err != nil {
+		return nil
+	}
+	return b
+}

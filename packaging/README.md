@@ -46,16 +46,29 @@ state as `netd_*` members. Install steps, as root:
 3. `install -m 0644 systemd/nmb-netd.service /etc/systemd/system/ && systemctl daemon-reload`
 4. `systemctl enable --now nmb-netd.service`
 
+## DNS blocker (nmb-adblock, general build)
+
+`nmb-adblock.service` (`/usr/bin/nmb-adblock --serve`, user `nmb-adblock`, only `CAP_NET_BIND_SERVICE`)
+answers DNS on port 53 of the LAN address while router mode runs, and nowhere else; in router mode the LAN
+DHCP server hands out the box as DNS server, so install it together with nmb-netd. nmbd reaches it over
+`/run/nmb-adblock/ctl.sock` (nmbd and root only). No list is enabled at first: `nmb-adblock lists` shows the
+lists with their licence and terms, `nmb-adblock list-enable ID` enables one. Install steps, as root:
+
+1. `install -m 0755 nmb-adblock /usr/bin/nmb-adblock`
+2. `install -m 0644 sysusers.d/nmb-adblock.conf /usr/lib/sysusers.d/ && systemd-sysusers`
+3. `install -m 0644 systemd/nmb-adblock.service /etc/systemd/system/ && systemctl daemon-reload`
+4. `systemctl enable --now nmb-adblock.service`
+
 ## Telegram bot (nmb-bot, general build, package S-11g)
 
-`nmb-bot.service` runs `/usr/local/bin/nmb-bot --daemon` as user `nmb-bot` (no capability, no
+`nmb-bot.service` runs `/usr/bin/nmb-bot --daemon` as user `nmb-bot` (no capability, no
 root) with nmbd's group, so it can reach nmbd's control socket; nmbd's peer table gives this user
 the component `bot` (status.get, speed.results, probe.outages, speed.run, speed.job). The token
 lives in `/etc/nmb/bot-secret` (root:root, 0600); systemd hands the service a copy through
 `LoadCredential=`. The bot is off until the file holds a token and a chat id.
 
-1. Install the binary: `install -m 0755 nmb-bot /usr/local/bin/nmb-bot`.
-2. `install -m 0644 sysusers.d/nmb-bot.conf /etc/sysusers.d/ && systemd-sysusers`.
+1. Install the binary: `install -m 0755 nmb-bot /usr/bin/nmb-bot`.
+2. `install -m 0644 sysusers.d/nmb-bot.conf /usr/lib/sysusers.d/ && systemd-sysusers`.
 3. `systemctl restart nmbd` (nmbd reads the bot's user at start).
 4. `install -d -m 0755 /etc/nmb`, then `nmb-bot --set-secret` as root (stdin, no echo; end with Ctrl-D).
 5. `install -m 0644 systemd/nmb-bot.service /etc/systemd/system/ && systemctl daemon-reload &&

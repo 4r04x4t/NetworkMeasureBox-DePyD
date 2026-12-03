@@ -1,0 +1,134 @@
+//go:build !router
+
+package svc
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/miekg/dns"
+
+	"nmb/internal/adblock/match"
+	"nmb/internal/adblock/serve"
+	"nmb/internal/adblock/upstream"
+	nmbclock "nmb/internal/clock"
+	"nmb/internal/testbed/netns"
+	"nmb/internal/testbed/reserved"
+	"nmb/internal/testbed/tier"
+)
+
+// T-N12-01 and T-N12-25 (this slice): with the LAN published, a LAN client gets blocked and
+// forwarded answers over UDP and TCP; the WAN side gets nothing; without the file nothing listens.
+func TestServeInNamespace(t *testing.T) {
+	tier.Need(t, tier.Netns, tier.Feature("box"))
+	netns.Run(t, func(b *netns.Bed) {
+		box, cl, isp := b.Node("box"), b.Node("cl"), b.Node("isp")
+		lanIP, wanIP, ispIP := topology(b, box, cl, isp)
+		stopFake := resolverIn(t, isp, ispIP)
+		defer stopFake()
+		dir := t.TempDir()
+		s := New(nmbclock.New(nil, nil), Store{Dir: dir})
+		s.LANPath = filepath.Join(dir, "lan.json")
+		s.pool.Exchange = func(ctx context.Context, to netip.AddrPort, q upstream.Question, dl func(time.Duration) time.Time) (a *dns.Msg, err error) {
+			err = box.Do(func() (e error) { a, e = upstream.Exchange(ctx, to, q, dl); return e })
+			return a, err
+		}
+		s.pool.Set([]netip.AddrPort{netip.AddrPortFrom(ispIP, 53)}, nil)
+		s.h.Policy.Store(&serve.Policy{Blocking: true, Rules: &match.Rules{List: match.Build([]string{"ads.example.com"})}})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer func() { cancel(); s.ls.close() }()
+		follow := func() { _ = box.Do(func() error { s.followLAN(ctx); return nil }) }
+		follow()
+		if l, _ := s.ls.where(); l.Link != "" {
+			t.Fatal("listening without a published LAN")
+		}
+		raw, _ := json.Marshal(LAN{Link: "lan0", Addr: netip.PrefixFrom(lanIP, 24).String()})
+		if err := os.WriteFile(s.LANPath, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		follow()
+		lan := netip.AddrPortFrom(lanIP, 53)
+		for _, tcp := range []bool{false, true} {
+			if a := askIn(t, cl, lan, "ads.example.com.", tcp); a == nil || a.Answer[0].(*dns.A).A.String() != "0.0.0.0" {
+				t.Fatalf("tcp %v: not blocked: %v", tcp, a)
+			}
+			if a := askIn(t, cl, lan, "www.example.com.", tcp); a == nil || a.Answer[0].(*dns.A).A.String() != "192.0.2.7" {
+				t.Fatalf("tcp %v: not forwarded: %v", tcp, a)
+			}
+		}
+		if a := askIn(t, isp, netip.AddrPortFrom(wanIP, 53), "www.example.com.", false); a != nil {
+			t.Fatal("answered on the WAN")
+		}
+		_ = os.Remove(s.LANPath)
+		follow()
+		if a := askIn(t, cl, lan, "www.example.com.", false); a != nil {
+			t.Fatal("still answering after the LAN went away")
+		}
+	})
+}
+
+// topology: box lan0 to the client, box wan0 to the ISP node; it gives the box's LAN and WAN
+// addresses and the ISP's.
+func topology(b *netns.Bed, box, cl, isp *netns.Node) (lanIP, wanIP, ispIP netip.Addr) {
+	b.Cable(box, "lan0", cl, "c0")
+	b.Cable(box, "wan0", isp, "i0")
+	lanIP, wanIP, ispIP = reserved.IPv4(reserved.BlockISP, 1), reserved.IPv4(reserved.BlockBoxWAN, 2), reserved.IPv4(reserved.BlockBoxWAN, 1)
+	b.Addr(box, "lan0", netip.PrefixFrom(lanIP, 24))
+	b.Addr(cl, "c0", netip.PrefixFrom(reserved.IPv4(reserved.BlockISP, 50), 24))
+	b.Addr(box, "wan0", netip.PrefixFrom(wanIP, 24))
+	b.Addr(isp, "i0", netip.PrefixFrom(ispIP, 24))
+	return lanIP, wanIP, ispIP
+}
+
+// askIn sends one query from node n; nil when nothing answers within a second.
+func askIn(t *testing.T, n *netns.Node, to netip.AddrPort, name string, tcp bool) (a *dns.Msg) {
+	t.Helper()
+	m := new(dns.Msg)
+	m.SetQuestion(name, dns.TypeA)
+	c := &dns.Client{Timeout: time.Second}
+	if tcp {
+		c.Net = "tcp"
+	}
+	_ = n.Do(func() error {
+		r, _, err := c.Exchange(m, to.String())
+		if err == nil {
+			a = r
+		}
+		return nil
+	})
+	return a
+}
+
+// resolverIn is a resolver in node n that answers every A query with 192.0.2.7.
+func resolverIn(t *testing.T, n *netns.Node, at netip.Addr) func() {
+	t.Helper()
+	var pc net.PacketConn
+	if err := n.Do(func() (e error) { pc, e = net.ListenPacket("udp4", netip.AddrPortFrom(at, 53).String()); return e }); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			k, from, err := pc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			q := new(dns.Msg)
+			if q.Unpack(buf[:k]) != nil {
+				continue
+			}
+			r := new(dns.Msg)
+			r.SetReply(q)
+			r.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: q.Question[0].Name, Rrtype: dns.TypeA, Class: 1, Ttl: 60}, A: net.IPv4(192, 0, 2, 7)}}
+			out, _ := r.Pack()
+			_, _ = pc.WriteTo(out, from)
+		}
+	}()
+	return func() { _ = pc.Close() }
+}

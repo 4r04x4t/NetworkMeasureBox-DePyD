@@ -2,8 +2,10 @@ package dhcpd
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -22,13 +24,41 @@ const (
 // Recheck is how often the link is probed again (brief N-05 4.4.3).
 const Recheck = time.Minute
 
-// Status is the service's part of netd's status (no client address or MAC).
+// Status is the service's part of netd's status. Lease addresses and host names are shown to
+// the logged-in owner only (the web route is owner-only); a MAC never leaves netd whole.
 type Status struct {
-	State    string   `json:"state"`
-	Leases   int      `json:"leases"`
-	Requests uint64   `json:"requests"`                  // valid messages answered or not
-	Foreign  []string `json:"foreign_servers,omitempty"` // server ids (LAN side)
-	Warning  string   `json:"warning,omitempty"`         // a server seen while serving
+	State     string      `json:"state"`
+	Leases    int         `json:"leases"`
+	Requests  uint64      `json:"requests"`                  // valid messages answered or not
+	Foreign   []string    `json:"foreign_servers,omitempty"` // server ids (LAN side)
+	Warning   string      `json:"warning,omitempty"`         // a server seen while serving
+	List      []LeaseView `json:"lease_list"`                // at most MaxListed, by address
+	Truncated bool        `json:"lease_list_truncated"`
+}
+
+// MaxListed bounds the leases in the status (netd's status reply is at most 64 KiB).
+const MaxListed = 200
+
+// LeaseView is one lease for the owner's page, the MAC masked to its last two bytes.
+type LeaseView struct {
+	IP      string `json:"ip"`
+	Host    string `json:"hostname"`
+	MAC     string `json:"mac"`        // "**:**:**:**:ab:cd"
+	Expires int64  `json:"expires_ts"` // 0: infinite
+}
+
+// views is the masked list, sorted by address, at most MaxListed.
+func views(ls []Lease) ([]LeaseView, bool) {
+	slices.SortFunc(ls, func(a, b Lease) int { return a.IP.Compare(b.IP) })
+	out := make([]LeaseView, 0, min(len(ls), MaxListed))
+	for _, l := range ls[:min(len(ls), MaxListed)] {
+		v := LeaseView{IP: l.IP.String(), Host: l.Host, MAC: fmt.Sprintf("**:**:**:**:%02x:%02x", l.MAC[4], l.MAC[5])}
+		if !l.Expires.IsZero() {
+			v.Expires = l.Expires.Unix()
+		}
+		out = append(out, v)
+	}
+	return out, len(ls) > MaxListed
 }
 
 // Service serves one LAN link until its context ends.
@@ -59,6 +89,7 @@ func (s *Service) Status() Status {
 	defer s.mu.Unlock()
 	st := s.st
 	st.Foreign = append([]string(nil), s.st.Foreign...)
+	st.List = append([]LeaseView(nil), s.st.List...)
 	return st
 }
 
@@ -89,7 +120,8 @@ func (s *Service) Run(ctx context.Context) {
 	if s.Store != nil {
 		pool.Restore(s.Store.Load())
 	}
-	s.set(func(st *Status) { st.State, st.Leases = StateServing, len(pool.Leases()) })
+	s.set(func(st *Status) { st.State = StateServing })
+	s.keep(pool, false)
 	done := make(chan struct{})
 	go func() { s.serve(c, pool); close(done) }()
 	s.watch(ctx, tick)
@@ -160,15 +192,16 @@ func (s *Service) serve(c *net.UDPConn, pool *Pool) {
 			_, _ = c.WriteToUDPAddrPort(out, to)
 		}
 		if m.Type == Request || m.Type == Release || m.Type == Decline {
-			s.keep(pool)
+			s.keep(pool, true)
 		}
 	}
 }
 
-func (s *Service) keep(pool *Pool) {
+func (s *Service) keep(pool *Pool, save bool) {
 	ls := pool.Leases()
-	s.set(func(st *Status) { st.Leases = len(ls) })
-	if s.Store != nil {
+	list, cut := views(slices.Clone(ls))
+	s.set(func(st *Status) { st.Leases, st.List, st.Truncated = len(ls), list, cut })
+	if save && s.Store != nil {
 		s.Store.Save(ls)
 	}
 }

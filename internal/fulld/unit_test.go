@@ -200,8 +200,9 @@ func packagedFiles(t *testing.T) map[string]string {
 // Brief 2.4 and verifier finding F1: the packaged files are exactly these. There is no sysctl
 // file: none that would give the ping socket to every group or narrow an administrator's range.
 func TestPackagedFilesAreTheReviewedOnes(t *testing.T) {
-	want := []string{"README.md", "nmbd-ping-range.sh", "systemd/nmb-bot.service", "systemd/nmb-netd.service", "systemd/nmb-ookla.service",
-		"systemd/nmbd.service", "sysusers.d/nmb-bot.conf", "sysusers.d/nmb-netd.conf", "sysusers.d/nmb-ookla.conf", "sysusers.d/nmbd.conf"} // nmb-bot: S-11g // nmb-ookla: M-10, decision 2026-12-03; nmb-netd: N-01 5.7 (CAP_NET_ADMIN only)
+	want := []string{"README.md", "nmbd-ping-range.sh", "systemd/nmb-adblock.service", "systemd/nmb-bot.service", "systemd/nmb-netd.service",
+		"systemd/nmb-ookla.service", "systemd/nmbd.service", "sysusers.d/nmb-adblock.conf", "sysusers.d/nmb-bot.conf", "sysusers.d/nmb-netd.conf",
+		"sysusers.d/nmb-ookla.conf", "sysusers.d/nmbd.conf"} // nmb-ookla: M-10, decision 2026-12-03; nmb-netd: N-01 5.7 (CAP_NET_ADMIN only); nmb-adblock: N-12 8 (CAP_NET_BIND_SERVICE only); nmb-bot: S-11g (no capability)
 	var got []string
 	for name := range packagedFiles(t) {
 		got = append(got, name)
