@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"nmb/internal/clock"
@@ -72,15 +73,16 @@ type hub struct {
 	ctx    context.Context
 	stop   context.CancelFunc
 
-	mu     sync.Mutex
-	topics map[string]*topicState
-	seq    uint64
-	ring   []event // oldest first, at most ringSize events and ringBytes of data
-	bytes  int
-	floor  uint64        // the newest seq dropped for room: a resume needs a later id
-	wake   chan struct{} // closed and replaced on every new event
-	runs   sync.WaitGroup
-	live   int // source runs that have not returned (a source that ignores ctx shows here)
+	mu      sync.Mutex
+	topics  map[string]*topicState
+	seq     uint64
+	ring    []event // oldest first, at most ringSize events and ringBytes of data
+	bytes   int
+	floor   uint64        // the newest seq dropped for room: a resume needs a later id
+	wake    chan struct{} // closed and replaced on every new event
+	runs    sync.WaitGroup
+	waiting atomic.Bool // close waits for the sources (the tests' view of the wait)
+	live    int         // source runs that have not returned (a source that ignores ctx shows here)
 }
 
 func newHub(clk clock.Clock, notice func(string)) *hub {
@@ -164,11 +166,13 @@ func (h *hub) close(limit time.Duration) int {
 	h.stop()
 	done := make(chan struct{})
 	go func() { h.runs.Wait(); close(done) }()
-	t := time.NewTimer(limit)
+	t := h.clk.NewTimer(limit) // the injected clock: a test sees the wait and ends it
 	defer t.Stop()
+	h.waiting.Store(true)
+	defer h.waiting.Store(false)
 	select {
 	case <-done:
-	case <-t.C:
+	case <-t.C():
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()

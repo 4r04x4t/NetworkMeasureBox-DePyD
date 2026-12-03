@@ -96,10 +96,29 @@ func loadUI(t *testing.T) *ui.UI {
 	return u
 }
 
-// waitFor yields until cond holds; the real deadline only fails a hung test.
+// hangGuard is a test's one real-time guard: it only fails a test that hangs, and is never a
+// pass condition. One guard spans the whole test (a guard made per wait would outlive its wait
+// and fail a slow but healthy test, and a guard per connection would close the connections of
+// a long test under load).
+const hangGuard = 120 * time.Second
+
+var guards sync.Map // testing.TB -> context.Context
+
+func guard(t testing.TB) context.Context {
+	if g, ok := guards.Load(t); ok {
+		return g.(context.Context)
+	}
+	g, loaded := guards.LoadOrStore(t, tier.RealDeadline(t, hangGuard))
+	if !loaded {
+		t.Cleanup(func() { guards.Delete(t) })
+	}
+	return g.(context.Context)
+}
+
+// waitFor yields until cond holds; the test's hang guard only fails a hung test.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	ctx := tier.RealDeadline(t, 20*time.Second)
+	ctx := guard(t)
 	for !cond() {
 		if ctx.Err() != nil {
 			t.Fatalf("not reached: %s", what)
@@ -222,7 +241,7 @@ func (b *bed) dial(local, remote string) net.Conn {
 	b.t.Helper()
 	c, s := net.Pipe()
 	b.t.Cleanup(func() { _ = c.Close() })
-	stop := context.AfterFunc(tier.RealDeadline(b.t, 30*time.Second), func() { _ = c.Close() })
+	stop := context.AfterFunc(guard(b.t), func() { _ = c.Close() })
 	b.t.Cleanup(func() { stop() })
 	select {
 	case b.ln.ch <- pipeConn{Conn: s, local: tcpAddr(local), remote: tcpAddr(remote)}:

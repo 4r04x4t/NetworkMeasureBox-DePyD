@@ -60,3 +60,6 @@ func CookieOf(token string) string {
 	raw, _ := hex.DecodeString(token)
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
+
+// CloseWaits reports whether Close is waiting for the stream sources now.
+func CloseWaits(s *Server) bool { return s.hub.waiting.Load() }

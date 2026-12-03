@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -157,20 +158,65 @@ func TestTopicPanic(t *testing.T) {
 	s.close()
 }
 
-// Close stops the sources; a source that ignores its ctx is counted as a leak.
+// Close stops the sources and waits for them (at most 2 s on the server's clock); a source
+// that ignores its ctx is counted as a leak once the wait ran out.
 func TestTopicTeardown(t *testing.T) {
 	f := &feed{}
-	release := make(chan struct{})
-	b := streamBed(t, nil, f.topic("good"), server.Topic{Name: "leaky", Watch: func(context.Context, func(json.RawMessage)) {
+	entered, release, slowDone := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	b := streamBed(t, nil, f.topic("good"), server.Topic{Name: "slow", Watch: func(ctx context.Context, _ func(json.RawMessage)) {
+		<-ctx.Done()
+		once.Do(func() { close(entered) })
 		<-release
+		close(slowDone)
 	}})
-	t.Cleanup(func() { close(release) })
 	ses := b.signIn()
-	s, _ := b.openStream(ses, "topics=good,leaky")
+	s, _ := b.openStream(ses, "topics=good,slow")
 	waitFor(t, "both run", func() bool { return b.srv.TopicRuns() == 2 && f.live.Load() == 1 })
-	b.srv.Close()
-	if f.live.Load() != 0 || b.srv.TopicRuns() != 1 {
-		t.Fatalf("after Close: good runs %d, runs counted %d (want 0 and the leak 1)", f.live.Load(), b.srv.TopicRuns())
+	closed := make(chan struct{})
+	go func() { b.srv.Close(); close(closed) }()
+	<-entered
+	waitFor(t, "Close waits for the slow source", func() bool {
+		select {
+		case <-closed:
+			t.Fatal("Close returned while a source still ran")
+		default:
+		}
+		return server.CloseWaits(b.srv)
+	})
+	select {
+	case <-closed:
+		t.Fatal("Close returned while a source still ran")
+	default:
+	}
+	close(release) // the slow source returns: Close returns without the 2 s
+	<-closed
+	<-slowDone
+	if f.live.Load() != 0 || b.srv.TopicRuns() != 0 {
+		t.Fatalf("after Close: good runs %d, runs counted %d", f.live.Load(), b.srv.TopicRuns())
+	}
+	s.close()
+}
+
+func TestTopicLeakCounted(t *testing.T) {
+	release := make(chan struct{})
+	b := streamBed(t, nil, server.Topic{Name: "leaky", Watch: func(context.Context, func(json.RawMessage)) { <-release }})
+	t.Cleanup(func() { close(release) })
+	s, _ := b.openStream(b.signIn(), "topics=leaky")
+	waitFor(t, "the source runs", func() bool { return b.srv.TopicRuns() == 1 })
+	closed := make(chan struct{})
+	go func() { b.srv.Close(); close(closed) }()
+	waitFor(t, "Close waits", func() bool { return server.CloseWaits(b.srv) })
+	b.clk.Advance(2*time.Second - time.Nanosecond)
+	select {
+	case <-closed:
+		t.Fatal("Close gave up before 2 s")
+	default:
+	}
+	b.clk.Advance(time.Nanosecond)
+	<-closed
+	if b.srv.TopicRuns() != 1 {
+		t.Fatalf("the leak was counted as %d", b.srv.TopicRuns())
 	}
 	s.close()
 }
