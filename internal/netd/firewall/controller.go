@@ -1,0 +1,248 @@
+package firewall
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"os"
+	"slices"
+	"sort"
+	"strings"
+
+	"nmb/platform/linux/nft"
+	"nmb/platform/linux/rtnl"
+	"nmb/platform/linux/sockdiag"
+)
+
+// States of the status (5.10, with "off" and "refused" for the enforce switch).
+const (
+	StateOff        = "off"
+	StateRefused    = "refused"
+	StateVerified   = "verified"
+	StateUnverified = "unverified"
+)
+
+// Reasons.
+const (
+	ReasonNoOwnerLink = "no_owner_link"
+	ReasonOwnerRead   = "owner_unreadable"
+	ReasonApply       = "apply_failed"
+	ReasonVerify      = "verify_failed"
+	ReasonRemove      = "remove_failed"
+)
+
+// Backend is what the controller needs of platform/linux/nft.
+type Backend interface {
+	Apply(ctx context.Context, tables []nft.Table) error
+	Verify(ctx context.Context, t nft.Table) (string, error)
+	Remove(ctx context.Context, names []string) error
+}
+
+// Status is the controller's state for netd's status.
+type Status struct {
+	State      string   `json:"state"`
+	Reason     string   `json:"reason,omitempty"`
+	Enforce    bool     `json:"enforce"`
+	OwnerLinks []string `json:"owner_links"`
+	Uplinks    []string `json:"uplinks"`
+	Foreign    []string `json:"foreign"`
+	Rules      int      `json:"rules"`
+}
+
+// Controller decides and applies; one goroutine (netd's loop) calls Step.
+type Controller struct {
+	Backend Backend
+	Enforce func() (bool, string)                                              // [firewall] enforce and why it is false
+	Conns   func(ctx context.Context, ports []uint16) ([]sockdiag.Conn, error) // the owner's connections
+	State   string                                                             // file of the owner's links ("": not kept)
+
+	owner   []string
+	applied string // canonical text of what is in the kernel ("": nothing of ours)
+	st      Status
+}
+
+// Status is the newest status.
+func (c *Controller) Status() Status { return c.st }
+
+// Step recomputes the model from the snapshot and makes the kernel match it.
+func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
+	on, code := c.Enforce()
+	links := Roles(s)
+	c.st = Status{Enforce: on, OwnerLinks: []string{}, Uplinks: names(links, untrusted), Foreign: names(links, func(r string) bool { return r == RoleForeign })}
+	if !on {
+		c.off(ctx, code)
+		return
+	}
+	if err := c.learnOwner(ctx, s); err != nil {
+		c.refuse(ReasonOwnerRead)
+		return
+	}
+	owner := present(c.owner, links)
+	if len(owner) == 0 {
+		c.refuse(ReasonNoOwnerLink)
+		return
+	}
+	c.st.OwnerLinks = owner
+	c.enforce(ctx, Model(links, owner))
+}
+
+func names(links []Link, pick func(string) bool) []string {
+	out := []string{}
+	for _, l := range links {
+		if pick(l.Role) {
+			out = append(out, l.Name)
+		}
+	}
+	return out
+}
+
+// off removes NMB's tables when they are there.
+func (c *Controller) off(ctx context.Context, code string) {
+	c.st.State, c.st.Reason = StateOff, code
+	if c.applied == "" {
+		return
+	}
+	if err := c.Backend.Remove(ctx, []string{TableGuard, TableHost}); err != nil {
+		c.st.State, c.st.Reason = StateUnverified, ReasonRemove
+		return
+	}
+	c.applied = ""
+}
+
+// refuse applies nothing new. Tables of an earlier enforce stay as they are: they hold the
+// owner links they were made with, so removing or changing them could only close more.
+func (c *Controller) refuse(reason string) {
+	c.st.State, c.st.Reason = StateRefused, reason
+	if c.applied != "" {
+		c.st.Reason += "_tables_kept"
+	}
+}
+
+func (c *Controller) enforce(ctx context.Context, model []nft.Table) {
+	text := ""
+	for _, t := range model {
+		text += nft.Text(t)
+		for _, ch := range t.Chains {
+			c.st.Rules += len(ch.Rules)
+		}
+	}
+	if text != c.applied {
+		if err := c.Backend.Apply(ctx, model); err != nil {
+			c.st.State, c.st.Reason = StateUnverified, ReasonApply
+			return
+		}
+		c.applied = text
+	}
+	c.st.State = StateVerified
+	c.verify(ctx, model)
+}
+
+// verify compares the kernel with the model after every apply and on every step (N02-R06).
+func (c *Controller) verify(ctx context.Context, model []nft.Table) {
+	for _, t := range model {
+		if d, err := c.Backend.Verify(ctx, t); d != "" || err != nil {
+			c.st.State, c.st.Reason = StateUnverified, ReasonVerify
+			c.applied = "" // applied again at the next step
+			return
+		}
+	}
+}
+
+// learnOwner adds the links of the connections to SSH and the web port now open; the list is
+// kept (State) so a restart without a session keeps them open.
+func (c *Controller) learnOwner(ctx context.Context, s *rtnl.Snapshot) error {
+	if c.owner == nil {
+		c.owner = c.load()
+	}
+	conns, err := c.Conns(ctx, []uint16{PortSSH, PortWeb})
+	if err != nil {
+		return err
+	}
+	added := false
+	for _, cn := range conns {
+		if n := linkOf(s, cn.Local.Addr()); n != "" && n != "lo" && !slices.Contains(c.owner, n) {
+			c.owner = append(c.owner, n)
+			added = true
+		}
+	}
+	if added {
+		sort.Strings(c.owner)
+		c.save()
+	}
+	return nil
+}
+
+// linkOf is the link holding a local address (the strong-host rule makes it the arrival link).
+func linkOf(s *rtnl.Snapshot, a netip.Addr) string {
+	for _, x := range s.Addrs {
+		if x.Prefix.Addr() == a.Unmap() {
+			return s.Links[x.Link].Name
+		}
+	}
+	return ""
+}
+
+func present(owner []string, links []Link) []string {
+	out := []string{}
+	for _, o := range owner {
+		if slices.ContainsFunc(links, func(l Link) bool { return l.Name == o }) {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+const maxOwnerLinks = 16
+
+func (c *Controller) load() []string {
+	if c.State == "" {
+		return []string{}
+	}
+	b, err := readSmall(c.State)
+	var v struct {
+		Links []string `json:"links"`
+	}
+	if err != nil || json.Unmarshal(b, &v) != nil || len(v.Links) > maxOwnerLinks {
+		return []string{}
+	}
+	out := []string{}
+	for _, n := range v.Links {
+		if nft.ValidName(n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func (c *Controller) save() {
+	if c.State == "" {
+		return
+	}
+	links := c.owner
+	if len(links) > maxOwnerLinks {
+		links = links[len(links)-maxOwnerLinks:]
+	}
+	b, _ := json.Marshal(struct {
+		Format string   `json:"format"`
+		Links  []string `json:"links"`
+	}{"nmb-owner-links/1", links})
+	tmp := c.State + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) == nil {
+		_ = os.Rename(tmp, c.State)
+	}
+}
+
+func readSmall(p string) ([]byte, error) {
+	f, err := os.Open(p) // #nosec G304 -- netd's own state file
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	b := make([]byte, 4097)
+	n, _ := f.Read(b)
+	if n > 4096 {
+		return nil, errors.New("owner links file too large")
+	}
+	return []byte(strings.TrimSpace(string(b[:n]))), nil
+}

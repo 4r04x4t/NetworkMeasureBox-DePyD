@@ -14,10 +14,20 @@ import (
 	"syscall"
 
 	"nmb/internal/clock"
+	"nmb/internal/config/speedconf"
+	"nmb/internal/netd/firewall"
 	"nmb/internal/ooklasvc"
 	"nmb/netd/link"
+	"nmb/platform/linux/nft"
 	"nmb/platform/linux/rtnl"
+	"nmb/platform/linux/sockdiag"
 	"nmb/platform/linux/tune"
+)
+
+// Files of the firewall: root's settings (read only) and netd's own state.
+const (
+	ConfFolder     = "/etc/nmb"
+	OwnerLinksFile = "/var/lib/nmb-netd/owner_links.json"
 )
 
 const (
@@ -83,8 +93,15 @@ func ServeSystem(stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	clk := clock.New(nil, nil)
+	fw, err := nft.Open()
+	if err != nil {
+		return refuse("nftables", err)
+	}
+	defer func() { _ = fw.Close() }()
 	loop := &Loop{Kernel: kernel{b, w}, Tuner: sys, Clock: clk, Logf: logf,
-		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
+		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath))),
+		Firewall: &firewall.Controller{Backend: fw, Conns: sockdiag.Established, State: OwnerLinksFile,
+			Enforce: func() (bool, string) { return speedconf.FirewallEnforce(speedconf.Source{Folder: ConfFolder}) }}}
 	go func() { _ = w.Run(ctx); stop() }()
 	go loop.Run(ctx)
 	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, Status: loop.Status, Clock: clk, Logf: logf}

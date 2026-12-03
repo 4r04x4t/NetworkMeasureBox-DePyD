@@ -29,371 +29,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-1414"
-      ]
-    },
-    {
-      "desc": "a datagram whose sender is not the kernel (port id 1234) is dropped and counted; the kernel's answer after it counts (net/nl-forged-sender)",
-      "expect": {
-        "error": {
-          "code": "permission",
-          "errno": "EPERM"
-        }
-      },
-      "id": "platform.nl_answer.forged-sender",
-      "input": {
-        "datagrams": [
-          {
-            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000",
-            "sender": 1234
-          },
-          {
-            "hex": "24000000020000010100000092100000ffffffff10000000100005000100000092100000"
-          }
-        ],
-        "request": "ack"
-      },
-      "provenance": {
-        "added": "2026-12-03",
-        "by": "N-01",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "O-F04-457"
-      ]
-    },
-    {
-      "desc": "a datagram without a netlink source address is dropped",
-      "expect": {
-        "output": {
-          "forged": 1,
-          "stray": 0,
-          "types": []
-        }
-      },
-      "id": "platform.nl_answer.not-netlink-sender",
-      "input": {
-        "datagrams": [
-          {
-            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000",
-            "not_netlink": true
-          },
-          {
-            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000"
-          }
-        ],
-        "request": "ack"
-      },
-      "provenance": {
-        "added": "2026-12-03",
-        "by": "N-01",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "O-F04-457"
-      ]
-    },
-    {
-      "desc": "an answer of another sequence number is stray, not the answer (net/nl-wrong-seq)",
-      "expect": {
-        "output": {
-          "forged": 0,
-          "stray": 1,
-          "types": []
-        }
-      },
-      "id": "platform.nl_answer.wrong-seq",
-      "input": {
-        "datagrams": [
-          {
-            "hex": "24000000020000010700000092100000efffffff10000000100005000700000092100000"
-          },
-          {
-            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000"
-          }
-        ],
-        "request": "ack"
-      },
-      "provenance": {
-        "added": "2026-12-03",
-        "by": "N-01",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "O-F04-457"
-      ]
-    },
-    {
-      "desc": "an answer to another port id is stray",
-      "expect": {
-        "output": {
-          "forged": 0,
-          "stray": 1,
-          "types": []
-        }
-      },
-      "id": "platform.nl_answer.wrong-pid",
-      "input": {
-        "datagrams": [
-          {
-            "hex": "24000000020000010100000063000000efffffff10000000100005000100000092100000"
-          },
-          {
-            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000"
-          }
-        ],
-        "request": "ack"
-      },
-      "provenance": {
-        "added": "2026-12-03",
-        "by": "N-01",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "O-F04-457"
-      ]
-    },
-    {
-      "desc": "a datagram the kernel cut is lost, never decoded (net/nl-truncated)",
-      "expect": {
-        "error": {
-          "code": "lost"
-        }
-      },
-      "id": "platform.nl_answer.truncated",
-      "input": {
-        "datagrams": [
-          {
-            "cut": true,
-            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000"
-          }
-        ],
-        "request": "ack"
-      },
-      "provenance": {
-        "added": "2026-12-03",
-        "by": "N-01",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "O-F04-457"
-      ]
-    },
-    {
-      "desc": "a datagram over the 1 MiB read limit is consumed and lost, never allocated",
-      "expect": {
-        "error": {
-          "code": "lost"
-        }
-      },
-      "id": "platform.nl_answer.too-large",
-      "input": {
-        "datagrams": [
-          {
-            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000",
-            "peek_len": 1048577
-          }
-        ],
-        "request": "ack"
-      },
-      "provenance": {
-        "added": "2026-12-03",
-        "by": "N-01",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "O-F04-457"
-      ]
-    },
-    {
-      "desc": "a refusal keeps the errno and the kernel's extended-acknowledgement text (net/nl-extack)",
-      "expect": {
-        "error": {
-          "code": "exists",
-          "errno": "EEXIST",
-          "reason": "interface name in use"
-        }
-      },
-      "id": "platform.nl_answer.extack",
-      "input": {
-        "datagrams": [
-          {
-            "hex": "40000000020000030100000092100000efffffff100000001000050001000000921000001a000100696e74657266616365206e616d6520696e20757365000000"
-          }
-        ],
-        "request": "ack"
-      },
-      "provenance": {
-        "added": "2026-12-03",
-        "by": "N-01",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "O-F04-457"
-      ]
-    },
-    {
-      "desc": "an extended-acknowledgement text over 256 bytes is cut to 256",
-      "expect": {
-        "error": {
-          "code": "refused",
-          "errno": "EINVAL",
-          "reason": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-        }
-      },
-      "id": "platform.nl_answer.extack-long",
-      "input": {
-        "datagrams": [
-          {
-            "hex": "58010000020000030100000092100000eaffffff100000001000050001000000921000003101010041414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414100000000"
-          }
-        ],
-        "request": "ack"
-      },
-      "provenance": {
-        "added": "2026-12-03",
-        "by": "N-01",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "O-F04-457"
-      ]
-    },
-    {
-      "desc": "ENODEV is not_found",
-      "expect": {
-        "error": {
-          "code": "not_found",
-          "errno": "ENODEV"
-        }
-      },
-      "id": "platform.nl_answer.enodev",
-      "input": {
-        "datagrams": [
-          {
-            "hex": "24000000020000010100000092100000edffffff10000000100005000100000092100000"
-          }
-        ],
-        "request": "ack"
-      },
-      "provenance": {
-        "added": "2026-12-03",
-        "by": "N-01",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "O-F04-457"
-      ]
-    },
-    {
-      "desc": "an error code above 0 is malformed: lost, never success",
-      "expect": {
-        "error": {
-          "code": "lost"
-        }
-      },
-      "id": "platform.nl_answer.error-positive",
-      "input": {
-        "datagrams": [
-          {
-            "hex": "240000000200000101000000921000000500000010000000100005000100000092100000"
-          }
-        ],
-        "request": "ack"
-      },
-      "provenance": {
-        "added": "2026-12-03",
-        "by": "N-01",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "O-F04-457"
-      ]
-    },
-    {
-      "desc": "an error message shorter than its int is lost",
-      "expect": {
-        "error": {
-          "code": "lost"
-        }
-      },
-      "id": "platform.nl_answer.error-short",
-      "input": {
-        "datagrams": [
-          {
-            "hex": "1200000002000000010000009210000000000000"
-          }
-        ],
-        "request": "ack"
-      },
-      "provenance": {
-        "added": "2026-12-03",
-        "by": "N-01",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "O-F04-457"
-      ]
-    },
-    {
-      "desc": "a header that claims more than the datagram holds is lost",
-      "expect": {
-        "error": {
-          "code": "lost"
-        }
-      },
-      "id": "platform.nl_answer.length-over",
-      "input": {
-        "datagrams": [
-          {
-            "hex": "c800000002000000010000009210000000000000"
-          }
-        ],
-        "request": "ack"
-      },
-      "provenance": {
-        "added": "2026-12-03",
-        "by": "N-01",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "O-F04-457"
-      ]
-    },
-    {
-      "desc": "no answer before the deadline is timeout",
-      "expect": {
-        "error": {
-          "code": "timeout"
-        }
-      },
-      "id": "platform.nl_answer.timeout",
-      "input": {
-        "datagrams": [],
-        "request": "ack"
-      },
-      "provenance": {
-        "added": "2026-12-03",
-        "by": "N-01",
-        "history": [],
-        "source": "written"
-      },
-      "req": [
-        "REQ-RM-1414"
-      ]
+      "req": ["REQ-RM-1414"]
     },
     {
       "desc": "a dump in two datagrams ends at NLMSG_DONE",
@@ -401,11 +37,7 @@
         "output": {
           "forged": 0,
           "stray": 0,
-          "types": [
-            16,
-            16,
-            16
-          ]
+          "types": [16, 16, 16]
         }
       },
       "id": "platform.nl_answer.dump",
@@ -426,30 +58,21 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "REQ-RM-0021"
-      ]
+      "req": ["REQ-RM-0021"]
     },
     {
-      "desc": "a dump marked NLM_F_DUMP_INTR is read again; the second clean answer counts (net/nl-dump-intr)",
+      "desc": "a dump that ends with an error in NLMSG_DONE fails with it",
       "expect": {
-        "output": {
-          "forged": 0,
-          "stray": 0,
-          "types": [
-            16,
-            16
-          ]
+        "error": {
+          "code": "busy",
+          "errno": "EBUSY"
         }
       },
-      "id": "platform.nl_answer.dump-intr-once",
+      "id": "platform.nl_answer.dump-done-error",
       "input": {
         "datagrams": [
           {
-            "hex": "20000000100012000100000092100000000000000000000000000000000000001400000003000200010000009210000000000000"
-          },
-          {
-            "hex": "200000001000020002000000921000000000000000000000000000000000000020000000100002000200000092100000000000000000000000000000000000001400000003000200020000009210000000000000"
+            "hex": "200000001000020001000000921000000000000000000000000000000000000014000000030002000100000092100000f0ffffff"
           }
         ],
         "request": "dump"
@@ -460,9 +83,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "O-F04-457"
-      ]
+      "req": ["O-F04-457"]
     },
     {
       "desc": "a dump interrupted three times fails as busy (net/nl-dump-intr)",
@@ -492,23 +113,25 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "O-F04-457"
-      ]
+      "req": ["O-F04-457"]
     },
     {
-      "desc": "a dump that ends with an error in NLMSG_DONE fails with it",
+      "desc": "a dump marked NLM_F_DUMP_INTR is read again; the second clean answer counts (net/nl-dump-intr)",
       "expect": {
-        "error": {
-          "code": "busy",
-          "errno": "EBUSY"
+        "output": {
+          "forged": 0,
+          "stray": 0,
+          "types": [16, 16]
         }
       },
-      "id": "platform.nl_answer.dump-done-error",
+      "id": "platform.nl_answer.dump-intr-once",
       "input": {
         "datagrams": [
           {
-            "hex": "200000001000020001000000921000000000000000000000000000000000000014000000030002000100000092100000f0ffffff"
+            "hex": "20000000100012000100000092100000000000000000000000000000000000001400000003000200010000009210000000000000"
+          },
+          {
+            "hex": "200000001000020002000000921000000000000000000000000000000000000020000000100002000200000092100000000000000000000000000000000000001400000003000200020000009210000000000000"
           }
         ],
         "request": "dump"
@@ -519,9 +142,7 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "O-F04-457"
-      ]
+      "req": ["O-F04-457"]
     },
     {
       "desc": "a dump the kernel refuses at once (strict check) fails with the errno",
@@ -546,9 +167,343 @@
         "history": [],
         "source": "written"
       },
-      "req": [
-        "O-F04-457"
-      ]
+      "req": ["O-F04-457"]
+    },
+    {
+      "desc": "ENODEV is not_found",
+      "expect": {
+        "error": {
+          "code": "not_found",
+          "errno": "ENODEV"
+        }
+      },
+      "id": "platform.nl_answer.enodev",
+      "input": {
+        "datagrams": [
+          {
+            "hex": "24000000020000010100000092100000edffffff10000000100005000100000092100000"
+          }
+        ],
+        "request": "ack"
+      },
+      "provenance": {
+        "added": "2026-12-03",
+        "by": "N-01",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["O-F04-457"]
+    },
+    {
+      "desc": "an error code above 0 is malformed: lost, never success",
+      "expect": {
+        "error": {
+          "code": "lost"
+        }
+      },
+      "id": "platform.nl_answer.error-positive",
+      "input": {
+        "datagrams": [
+          {
+            "hex": "240000000200000101000000921000000500000010000000100005000100000092100000"
+          }
+        ],
+        "request": "ack"
+      },
+      "provenance": {
+        "added": "2026-12-03",
+        "by": "N-01",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["O-F04-457"]
+    },
+    {
+      "desc": "an error message shorter than its int is lost",
+      "expect": {
+        "error": {
+          "code": "lost"
+        }
+      },
+      "id": "platform.nl_answer.error-short",
+      "input": {
+        "datagrams": [
+          {
+            "hex": "1200000002000000010000009210000000000000"
+          }
+        ],
+        "request": "ack"
+      },
+      "provenance": {
+        "added": "2026-12-03",
+        "by": "N-01",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["O-F04-457"]
+    },
+    {
+      "desc": "a refusal keeps the errno and the kernel's extended-acknowledgement text (net/nl-extack)",
+      "expect": {
+        "error": {
+          "code": "exists",
+          "errno": "EEXIST",
+          "reason": "interface name in use"
+        }
+      },
+      "id": "platform.nl_answer.extack",
+      "input": {
+        "datagrams": [
+          {
+            "hex": "40000000020000030100000092100000efffffff100000001000050001000000921000001a000100696e74657266616365206e616d6520696e20757365000000"
+          }
+        ],
+        "request": "ack"
+      },
+      "provenance": {
+        "added": "2026-12-03",
+        "by": "N-01",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["O-F04-457"]
+    },
+    {
+      "desc": "an extended-acknowledgement text over 256 bytes is cut to 256",
+      "expect": {
+        "error": {
+          "code": "refused",
+          "errno": "EINVAL",
+          "reason": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      "id": "platform.nl_answer.extack-long",
+      "input": {
+        "datagrams": [
+          {
+            "hex": "58010000020000030100000092100000eaffffff100000001000050001000000921000003101010041414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414100000000"
+          }
+        ],
+        "request": "ack"
+      },
+      "provenance": {
+        "added": "2026-12-03",
+        "by": "N-01",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["O-F04-457"]
+    },
+    {
+      "desc": "a datagram whose sender is not the kernel (port id 1234) is dropped and counted; the kernel's answer after it counts (net/nl-forged-sender)",
+      "expect": {
+        "error": {
+          "code": "permission",
+          "errno": "EPERM"
+        }
+      },
+      "id": "platform.nl_answer.forged-sender",
+      "input": {
+        "datagrams": [
+          {
+            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000",
+            "sender": 1234
+          },
+          {
+            "hex": "24000000020000010100000092100000ffffffff10000000100005000100000092100000"
+          }
+        ],
+        "request": "ack"
+      },
+      "provenance": {
+        "added": "2026-12-03",
+        "by": "N-01",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["O-F04-457"]
+    },
+    {
+      "desc": "a header that claims more than the datagram holds is lost",
+      "expect": {
+        "error": {
+          "code": "lost"
+        }
+      },
+      "id": "platform.nl_answer.length-over",
+      "input": {
+        "datagrams": [
+          {
+            "hex": "c800000002000000010000009210000000000000"
+          }
+        ],
+        "request": "ack"
+      },
+      "provenance": {
+        "added": "2026-12-03",
+        "by": "N-01",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["O-F04-457"]
+    },
+    {
+      "desc": "a datagram without a netlink source address is dropped",
+      "expect": {
+        "output": {
+          "forged": 1,
+          "stray": 0,
+          "types": []
+        }
+      },
+      "id": "platform.nl_answer.not-netlink-sender",
+      "input": {
+        "datagrams": [
+          {
+            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000",
+            "not_netlink": true
+          },
+          {
+            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000"
+          }
+        ],
+        "request": "ack"
+      },
+      "provenance": {
+        "added": "2026-12-03",
+        "by": "N-01",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["O-F04-457"]
+    },
+    {
+      "desc": "no answer before the deadline is timeout",
+      "expect": {
+        "error": {
+          "code": "timeout"
+        }
+      },
+      "id": "platform.nl_answer.timeout",
+      "input": {
+        "datagrams": [],
+        "request": "ack"
+      },
+      "provenance": {
+        "added": "2026-12-03",
+        "by": "N-01",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["REQ-RM-1414"]
+    },
+    {
+      "desc": "a datagram over the 1 MiB read limit is consumed and lost, never allocated",
+      "expect": {
+        "error": {
+          "code": "lost"
+        }
+      },
+      "id": "platform.nl_answer.too-large",
+      "input": {
+        "datagrams": [
+          {
+            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000",
+            "peek_len": 1048577
+          }
+        ],
+        "request": "ack"
+      },
+      "provenance": {
+        "added": "2026-12-03",
+        "by": "N-01",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["O-F04-457"]
+    },
+    {
+      "desc": "a datagram the kernel cut is lost, never decoded (net/nl-truncated)",
+      "expect": {
+        "error": {
+          "code": "lost"
+        }
+      },
+      "id": "platform.nl_answer.truncated",
+      "input": {
+        "datagrams": [
+          {
+            "cut": true,
+            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000"
+          }
+        ],
+        "request": "ack"
+      },
+      "provenance": {
+        "added": "2026-12-03",
+        "by": "N-01",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["O-F04-457"]
+    },
+    {
+      "desc": "an answer to another port id is stray",
+      "expect": {
+        "output": {
+          "forged": 0,
+          "stray": 1,
+          "types": []
+        }
+      },
+      "id": "platform.nl_answer.wrong-pid",
+      "input": {
+        "datagrams": [
+          {
+            "hex": "24000000020000010100000063000000efffffff10000000100005000100000092100000"
+          },
+          {
+            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000"
+          }
+        ],
+        "request": "ack"
+      },
+      "provenance": {
+        "added": "2026-12-03",
+        "by": "N-01",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["O-F04-457"]
+    },
+    {
+      "desc": "an answer of another sequence number is stray, not the answer (net/nl-wrong-seq)",
+      "expect": {
+        "output": {
+          "forged": 0,
+          "stray": 1,
+          "types": []
+        }
+      },
+      "id": "platform.nl_answer.wrong-seq",
+      "input": {
+        "datagrams": [
+          {
+            "hex": "24000000020000010700000092100000efffffff10000000100005000700000092100000"
+          },
+          {
+            "hex": "240000000200000101000000921000000000000010000000100005000100000092100000"
+          }
+        ],
+        "request": "ack"
+      },
+      "provenance": {
+        "added": "2026-12-03",
+        "by": "N-01",
+        "history": [],
+        "source": "written"
+      },
+      "req": ["O-F04-457"]
     }
   ]
 }

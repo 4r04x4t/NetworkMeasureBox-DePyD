@@ -26,6 +26,12 @@ func netdMembers(ctx context.Context, dial netdsvc.Dial, clk clock.Clock) []stat
 		{Name: "netd_measuring_state", Value: st.Measuring.State}, {Name: "netd_measuring_reason", Value: st.Measuring.Reason},
 		{Name: "netd_dead_routes", Value: int64(len(st.Dead))}, {Name: "netd_routes_removed", Value: removed},
 		{Name: "netd_resolver", Value: st.Resolver}}
+	if fw := st.Firewall; fw != nil {
+		out = append(out, status.Member{Name: "netd_fw_state", Value: fw.State},
+			status.Member{Name: "netd_fw_reason", Value: fw.Reason},
+			status.Member{Name: "netd_fw_rules", Value: int64(fw.Rules)},
+			status.Member{Name: "netd_fw_owner_links", Value: sanitize(strings.Join(fw.OwnerLinks, ","))})
+	}
 	if st.Measuring.Link != "" {
 		out = append(out, status.Member{Name: "netd_measuring_link", Value: sanitize(st.Measuring.Link)},
 			status.Member{Name: "netd_measuring_class", Value: sanitize(st.Measuring.Class)})

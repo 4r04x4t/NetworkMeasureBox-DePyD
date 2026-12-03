@@ -47,16 +47,16 @@ func TrustedInterfaces(src Source) ([]string, string) {
 		return nil, TrustedUnreadable
 	}
 	defer func() { _ = f.Close() }()
-	value, found, code := scanTrusted(io.LimitReader(f, maxFileBytes))
+	value, found, code := scanKey(io.LimitReader(f, maxFileBytes), webSection, trustedKey)
 	if code != "" || !found {
 		return nil, code
 	}
 	return ParseTrusted(value)
 }
 
-// scanTrusted finds the last value of trusted_interfaces in [web]: found false when it is
-// absent; a code when a line is too long or the value goes on over an indented line.
-func scanTrusted(r io.Reader) (string, bool, string) {
+// scanKey finds the last value of a key in a section: found false when it is absent; a code
+// when a line is too long or the value goes on over an indented line.
+func scanKey(r io.Reader, sect, key string) (string, bool, string) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 4096), maxLineBytes)
 	section, value, found, open := "", "", false, false
@@ -74,7 +74,7 @@ func scanTrusted(r io.Reader) (string, bool, string) {
 		}
 		open = false
 		at := strings.IndexAny(trimmed, "=:")
-		if section == webSection && at > 0 && strings.ToLower(strings.TrimSpace(trimmed[:at])) == trustedKey {
+		if section == sect && at > 0 && strings.ToLower(strings.TrimSpace(trimmed[:at])) == key {
 			value, found, open = strings.TrimSpace(trimmed[at+1:]), true, true
 		}
 	}

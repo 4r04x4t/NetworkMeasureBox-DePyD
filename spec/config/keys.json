@@ -570,6 +570,21 @@
         "usb"
       ]
     },
+    "firewall.enforce": {
+      "access_key": true,
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "false",
+      "desc": "native key (N-02b; orchestrator 2026-12-03): nmb-netd applies the firewall only when true; when it is switched on, SSH and the web port stay open on the links the owner is connected over, else the firewall refuses with a status and changes nothing (never locks the owner out); root's file or the CLI only",
+      "doc": "config.firewall.enforce",
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "bool",
+      "writers": ["cli"]
+    },
     "guest_wifi.auto_reconnect": {
       "apply": "live",
       "class": "plain",
@@ -6181,6 +6196,11 @@
     "duckdns": {
       "doc": "config.duckdns",
       "owner": "N-16",
+      "status": "known"
+    },
+    "firewall": {
+      "doc": "config.firewall",
+      "owner": "N-02",
       "status": "known"
     },
     "guest_wifi": {

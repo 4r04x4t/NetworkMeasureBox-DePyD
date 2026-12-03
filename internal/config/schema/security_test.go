@@ -28,6 +28,7 @@ func accessKeyList() []string {
 		"network.wifi_security", "network.wifi_psk", "proxy.tls_enabled", "web.tls_cert", "web.tls_key", "web.trusted_interfaces",
 		"tailscale.advertise_exit_node", "tailscale.accept_routes", "ooni.enabled",
 		"storage.usb_copy_enabled", // B14
+		"firewall.enforce",         // N-02b: the firewall decides who reaches the box
 	}
 }
 
@@ -75,8 +76,8 @@ func TestAccessKeys(t *testing.T) {
 	if got, want := keysWhere(tab, func(k Key) bool { return k.AccessKey }), sorted(accessKeyList()); !slices.Equal(got, want) {
 		t.Errorf("access keys %v, want the list of 3.9.2 with B3 and B14 %v", got, want)
 	}
-	if len(accessKeyList()) != 51 {
-		t.Errorf("the list holds %d keys, want 51", len(accessKeyList()))
+	if len(accessKeyList()) != 52 {
+		t.Errorf("the list holds %d keys, want 52", len(accessKeyList()))
 	}
 	exceptions := map[string][]string{
 		"network.wifi_psk":        {"api", "cli", "firststart"},
@@ -84,6 +85,8 @@ func TestAccessKeys(t *testing.T) {
 		"uplink_trust.networks":   {"api", "cli", "firststart", "migration"},
 		// SETTINGS-ALL: the web page never widens its own trust; root's file or the CLI only
 		"web.trusted_interfaces": {"cli"},
+		// N-02b: the firewall is switched on from root's file or the CLI only
+		"firewall.enforce": {"cli"},
 	}
 	for _, name := range accessKeyList() {
 		k, _ := tab.Lookup(name)

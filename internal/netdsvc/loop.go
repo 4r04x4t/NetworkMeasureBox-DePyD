@@ -11,8 +11,10 @@ package netdsvc
 import (
 	"context"
 	"sync"
+	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/netd/firewall"
 	"nmb/netd/link"
 	"nmb/platform/linux/rtnl"
 )
@@ -32,6 +34,7 @@ type Loop struct {
 	Clock    clock.Clock
 	Memory   string // the memory profile after its auto choice
 	Logf     func(code string)
+	Firewall *firewall.Controller // nil: no firewall (tests of the rest)
 
 	reaper   *link.Reaper
 	composer *link.Composer
@@ -42,12 +45,13 @@ type Loop struct {
 
 // Status is netd's answer to "status".
 type Status struct {
-	Tune      TuneState `json:"tune"`
-	Measuring Measuring `json:"measuring"`
-	Dead      []DeadRow `json:"dead_routes"`
-	Removed   uint64    `json:"routes_removed"`
-	Resolver  string    `json:"resolver"`
-	Events    uint64    `json:"events"`
+	Tune      TuneState        `json:"tune"`
+	Measuring Measuring        `json:"measuring"`
+	Dead      []DeadRow        `json:"dead_routes"`
+	Removed   uint64           `json:"routes_removed"`
+	Resolver  string           `json:"resolver"`
+	Events    uint64           `json:"events"`
+	Firewall  *firewall.Status `json:"firewall,omitempty"`
 }
 
 // TuneState is the start's tuning result.
@@ -91,6 +95,10 @@ func (l *Loop) Status() Status {
 	s := l.st
 	s.Dead = append([]DeadRow{}, l.st.Dead...)
 	s.Tune.Failed = append([]string{}, l.st.Tune.Failed...)
+	if l.st.Firewall != nil {
+		fw := *l.st.Firewall
+		s.Firewall = &fw
+	}
 	return s
 }
 
@@ -108,6 +116,8 @@ func (l *Loop) Run(ctx context.Context) {
 	l.reaper.Linkdown = fallback
 	l.composer = &link.Composer{W: l.Resolver}
 	l.known = map[int32]string{}
+	tick := l.Clock.NewTicker(Backstop)
+	defer tick.Stop()
 	for {
 		if s := l.Kernel.Current(); s != nil {
 			l.step(ctx, s)
@@ -116,9 +126,13 @@ func (l *Loop) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-l.Kernel.Notices():
+		case <-tick.C(): // the firewall's verify backstop and a change of [firewall] enforce (5.3)
 		}
 	}
 }
+
+// Backstop is the period of a step without an event (brief N-02 5.3: verify every 60 s).
+const Backstop = time.Minute
 
 func (l *Loop) step(ctx context.Context, s *rtnl.Snapshot) {
 	for idx, ln := range s.Links {
@@ -148,6 +162,13 @@ func (l *Loop) step(ctx context.Context, s *rtnl.Snapshot) {
 	l.st.Removed += uint64(len(removed))
 	l.st.Resolver = res
 	l.st.Events = s.Events
+	if l.Firewall != nil {
+		l.mu.Unlock()
+		l.Firewall.Step(ctx, s)
+		fw := l.Firewall.Status()
+		l.mu.Lock()
+		l.st.Firewall = &fw
+	}
 }
 
 // resolver composes from what netd has learned. Before N-05 and N-12 nothing is learned, so the

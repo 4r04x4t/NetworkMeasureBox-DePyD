@@ -52,7 +52,7 @@ func TestGeneratedFileIsFresh(t *testing.T) {
 // share_wireguard_qr and share_wireguard_conf (248); B13 adds [isp] example_values_confirmed (249);
 // B14 adds [storage] usb_copy_enabled (250); M-04b adds [speedtest] schedule_quiet and
 // schedule_jitter_pct (252); M-17 adds the eight librespeed_* keys of [speedtest] (260).
-const keyCount = 261
+const keyCount = 262
 
 // sectionCounts are 3.5.25's counts per section with the amendments: [telegram] 12+1 (B3), [isp]
 // 9+1 (B13), [storage] 3+1 (B14).
