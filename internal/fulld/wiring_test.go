@@ -48,10 +48,17 @@ func TestFullModesWired(t *testing.T) {
 	}
 }
 
-// statusOutTo: the status client's output is stdout with web_login added (package S-01h D5(c)).
+// statusOutTo: the status client's output is stdout with web_login added (package S-01h D5(c))
+// and, with the socket set, the tailscale line (N-15g).
 func statusOutTo(w io.Writer, out *bytes.Buffer) bool {
 	o, ok := w.(*webLoginOut)
-	return ok && o.to == io.Writer(out)
+	if !ok {
+		return false
+	}
+	if ts, isTS := o.to.(*tailscaleOut); isTS {
+		return ts.to == io.Writer(out)
+	}
+	return o.to == io.Writer(out)
 }
 
 // REQ-RM-0001, wiring (F4): the daemon's Deps carry every part: the probe, the speed foundation

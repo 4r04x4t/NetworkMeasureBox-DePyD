@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
+
+	"nmb/internal/tailscale"
 )
 
 // Who the daemon's user is (brief P-10a 2.3; verifier findings F3 and F9 of the round on 6ba80a7).
@@ -71,7 +73,8 @@ func System() Places { return systemOn(realMachine()) }
 
 // systemOn is System on the given machine.
 func systemOn(m machine) Places {
-	p := Places{RunRoot: runRoot, StateRoot: stateRoot, ConfFolder: confFolder, WebLogin: webLogin, RootUID: rootUID}
+	p := Places{RunRoot: runRoot, StateRoot: stateRoot, ConfFolder: confFolder, WebLogin: webLogin, RootUID: rootUID,
+		TailscaleSocket: tailscale.Socket}
 	if uid := m.getuid(); uid != rootUID {
 		p.UID, p.GID, p.Known = uint32(uid), uint32(m.getgid()), true // #nosec G115 -- a uid and a gid are never negative on Linux
 		return p
