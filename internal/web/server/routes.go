@@ -54,6 +54,8 @@ type Answer struct {
 	Status int
 	Body   any
 	Err    *Error
+
+	location string // set by JobStarted only
 }
 
 // Handler serves one route. It only parses and formats (REQ-RM-1247).

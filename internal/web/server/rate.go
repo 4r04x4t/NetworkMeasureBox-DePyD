@@ -16,8 +16,9 @@ import (
 // A key's state is one time (the "theoretical arrival time" of the generic cell rate
 // algorithm): a request is taken when that time is at most burst-1 intervals ahead of now.
 
-// Rate classes of a route (column Rate of F-04e 4.17). The classes h (heavy), s (stream) and
-// u (upload) are not built in this step; Register refuses a route that names them.
+// Rate classes of a route (column Rate of F-04e 4.17). The class s (stream) is the stream's
+// own count of open streams (stream.go); h (heavy) and u (upload) are not built yet. Register
+// refuses a route that names h, s or u.
 const (
 	RateLogin  = "l"
 	RateRead   = "r"
@@ -126,7 +127,7 @@ func (r rates) check(class string, key rateKey, now time.Duration) *Error {
 		if key.session {
 			t = r.read
 		}
-	default: // RateLogin: the login package limits it
+	default: // RateLogin: the login package limits it; RateStream: the stream counts its slots
 		return nil
 	}
 	ok, wait := t.take(key, now)

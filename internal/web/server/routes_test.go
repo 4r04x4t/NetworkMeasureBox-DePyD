@@ -169,7 +169,9 @@ func TestEveryRouteRole(t *testing.T) {
 		}
 		b.clk.Advance(time.Second)
 		a := b.do(req{method: rt.Method, target: target(rt.Pattern), headers: s.headers()})
-		if a.status != 200 && rt.ID != "asset" {
+		// stream and jobs.get need a value the walk does not give: past the role, the input check
+		inputFirst := (rt.ID == "stream" || rt.ID == "jobs.get") && a.status == 400
+		if a.status != 200 && rt.ID != "asset" && !inputFirst {
 			t.Errorf("%s with the session: %d %s", rt.ID, a.status, a.body)
 		}
 	}
