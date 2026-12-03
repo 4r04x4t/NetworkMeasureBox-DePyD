@@ -878,3 +878,10 @@ test('speed page: results reads are serialised', async () => {
   const body = env.byId.main.all().find((e) => e.tagName === 'TBODY');
   assert.equal(body.children.length, 0, 'an older answer landed last');
 });
+
+// Re-check gap: a null outages_count is "not known" in the outages page summary, never 0.
+test('outages page: outages_count null shows not known in the summary', async () => {
+  const env = await boot('/outages', { api: (u) => (u.startsWith('/api/events') ? { events: [] } : null) });
+  env.live().emit('status', { ...status, outages_count: null });
+  has(env, 'Outages in the report period: not known, together 1 min 25 s.');
+});
