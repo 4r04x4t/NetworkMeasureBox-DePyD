@@ -411,7 +411,7 @@ func (s *Server) run(x *exchange) {
 		return
 	}
 	req := &Request{Ctx: x.r.Context(), RouteID: x.route.ID, Peer: x.peer, Session: x.session,
-		Query: x.query, Body: x.body, Path: x.vars}
+		Query: x.query, Body: x.body, Path: x.vars, Local: localOf(x.r).Addr().Unmap().WithZone("")}
 	s.bindSession(req, x)
 	a := x.route.Handler(req)
 	if a.Err != nil {
