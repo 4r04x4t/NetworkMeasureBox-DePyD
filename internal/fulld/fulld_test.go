@@ -296,7 +296,7 @@ func TestIdentity(t *testing.T) {
 // readers of the machine that go into Deps. Every way into the daemon body or a client (Run,
 // Status, Results, SpeedTest, RefuseStart and the nmbprobe build's *Unfiltered) is missing;
 // SpeedDepsCLI is the value the speed test client is given, not the client.
-var valueNames = []string{"ClockSyncSource", "ClockSynced", "Component", "DataPlace", "Deps", "Durable", "Folder",
+var valueNames = []string{"BotComponent", "ClockSyncSource", "ClockSynced", "Component", "DataPlace", "Deps", "Durable", "Folder",
 	// GeneralParts, GeneralServer, OutageReader and StatusFeed: the general web server's hand-offs
 	// (package S-02w), values the body gives the builder
 	"GeneralParts", "GeneralServer", "NewBootSource", "OutageConfig", "OutageReader", "PeerTable", "ProbeConfig", "ReadMemory",

@@ -103,6 +103,9 @@ type Places struct {
 	// login file. Known false: they could not be found; every folder is then refused.
 	UID, GID uint32
 	Known    bool
+	// BotUID is the Telegram bot's user (nmb-bot), a peer of the component bot when BotKnown.
+	BotUID   uint32
+	BotKnown bool
 	// Reason is why they are not known (a code of system.go); "" when they are.
 	Reason string
 }
@@ -149,12 +152,16 @@ func (p Places) openState() (*statefile.Dir, error) {
 	return root.Sub(folderName, p.stateRule())
 }
 
-// Peers is the uid table of the control socket (brief 2.3): the daemon's own user and root;
-// every other uid hosts nothing and is refused.
+// Peers is the uid table of the control socket (brief 2.3): the daemon's own user, root, and
+// the Telegram bot's user when there is one (package S-11g; the bot may call status.get and
+// the verbs of internal/routerd/botverbs_general.go); every other uid hosts nothing and is refused.
 func (p Places) Peers() routerd.PeerTable {
 	t := routerd.PeerTable{rootUID: routerd.RootComponent}
 	if p.Known && p.UID != rootUID {
 		t[p.UID] = routerd.Component
+	}
+	if p.Known && p.BotKnown && p.BotUID != rootUID && p.BotUID != p.UID {
+		t[p.BotUID] = routerd.BotComponent
 	}
 	return t
 }

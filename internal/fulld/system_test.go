@@ -4,9 +4,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"syscall"
 	"testing"
+
+	"nmb/internal/routerd"
 )
 
 // madeUpPasswd is a user file with made-up users; nmbd has uid 990 and gid 991 (distinct, so a
@@ -60,17 +63,40 @@ func goodRoot() *fakeMachine {
 }
 
 // Brief 2.3: the daemon (any process that is not root) takes its own uid and gid, on the
-// product's paths, and asks neither the user file nor a folder for it.
+// product's paths, and asks no folder for it; it reads the user file only for the bot's user
+// (S-11g), which madeUpPasswd does not have.
 func TestSystemTakesTheProcessUser(t *testing.T) {
 	f := &fakeMachine{uid: 1234, gid: 5678, passwd: madeUpPasswd}
 	want := madeUpSystem()
 	want.UID, want.GID = 1234, 5678
-	if p := systemOn(f.machine()); p != want || len(f.asked) != 0 {
-		t.Fatalf("systemOn = %+v (asked %v), want %+v and nothing asked", p, f.asked, want)
+	if p := systemOn(f.machine()); p != want || strings.Join(f.asked, " ") != "passwd" {
+		t.Fatalf("systemOn = %+v (asked %v), want %+v and only the user file asked", p, f.asked, want)
 	}
 	uid, gid := os.Getuid(), os.Getgid()
 	if p := System(); uid != rootUID && (p.UID != uint32(uid) || p.GID != uint32(gid) || !p.Known || p.RunRoot != runRoot) { // #nosec G115 -- never negative
 		t.Fatalf("System() = %+v for uid %d gid %d", p, uid, gid)
+	}
+}
+
+// S-11g: the daemon's peer table gives the user nmb-bot the component bot, and nobody else;
+// a bot user that is root or the daemon's own user, or a user file that cannot be read, gives
+// no bot row.
+func TestBotPeer(t *testing.T) {
+	bot := madeUpPasswd + "nmb-botx:x:66:66::/:/x\nnmb-bot:x:1500:1500::/:/usr/sbin/nologin\n"
+	p := systemOn((&fakeMachine{uid: 1234, gid: 5678, passwd: bot}).machine())
+	want := routerd.PeerTable{0: routerd.RootComponent, 1234: routerd.Component, 1500: routerd.BotComponent}
+	if got := p.Peers(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("peers %v, want %v", got, want)
+	}
+	for name, f := range map[string]*fakeMachine{
+		"bot is root":  {uid: 1234, gid: 1, passwd: "nmb-bot:x:0:0::/:/x\n"},
+		"bot is nmbd":  {uid: 1234, gid: 1, passwd: "nmb-bot:x:1234:1::/:/x\n"},
+		"no user file": {uid: 1234, gid: 1, passwdErr: os.ErrNotExist},
+		"bad number":   {uid: 1234, gid: 1, passwd: "nmb-bot:x:-5:1::/:/x\n"},
+	} {
+		if got := systemOn(f.machine()).Peers(); len(got) != 2 || got[1234] != routerd.Component {
+			t.Errorf("%s: peers %v", name, got)
+		}
 	}
 }
 

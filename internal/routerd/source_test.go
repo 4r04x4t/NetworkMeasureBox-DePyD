@@ -270,7 +270,9 @@ func forbiddenImport(path string) bool {
 var ipcFiles = map[string]bool{"status.go": true, "notices.go": true, "sockops.go": true, "statuscli.go": true,
 	"speed.go": true, "resultscli.go": true, "speedrun.go": true, "speedcli.go": true,
 	// M-02a: the verb probe.outages (root only) is declared beside the list it serves
-	"outage.go": true}
+	"outage.go": true,
+	// S-11g: the callers of the bot's verbs (the general build opens five, the router none)
+	"botverbs_general.go": true, "botverbs_router.go": true}
 
 // forbiddenCall: a socket, process or namespace call of package syscall or os.
 func forbiddenCall(n ast.Node) string {

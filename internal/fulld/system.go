@@ -33,6 +33,8 @@ import (
 
 const (
 	daemonUser = "nmbd"
+	// botUser is the Telegram bot's user (packaging/sysusers.d/nmb-bot.conf; package S-11g).
+	botUser    = "nmb-bot"
 	passwdPath = "/etc/passwd"
 	// passwdMax bounds the read of the user file; a larger file is refused, never read in part.
 	passwdMax = 1 << 20
@@ -77,6 +79,7 @@ func systemOn(m machine) Places {
 		TailscaleSocket: tailscale.Socket, Links: true}
 	if uid := m.getuid(); uid != rootUID {
 		p.UID, p.GID, p.Known = uint32(uid), uint32(m.getgid()), true // #nosec G115 -- a uid and a gid are never negative on Linux
+		p.BotUID, p.BotKnown = botID(m, p.UID)
 		return p
 	}
 	uid, gid, reason := daemonIDs(m)
@@ -86,6 +89,23 @@ func systemOn(m machine) Places {
 	}
 	p.UID, p.GID, p.Known = uid, gid, true
 	return p
+}
+
+// botID is the bot's uid when the user file has the bot's user, and it is neither root nor the
+// daemon's own user (package S-11g). Without it no uid hosts the bot.
+func botID(m machine, daemon uint32) (uint32, bool) {
+	if m.passwd == nil {
+		return 0, false
+	}
+	raw, err := m.passwd()
+	if err != nil {
+		return 0, false
+	}
+	uid, _, ok := lookupUser(raw, botUser)
+	if !ok || uid == rootUID || uid == daemon {
+		return 0, false
+	}
+	return uid, true
 }
 
 // daemonIDs is root's answer to "who is the daemon's user": the uid and gid, or the reason why

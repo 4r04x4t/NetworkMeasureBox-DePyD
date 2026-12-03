@@ -20,8 +20,8 @@ func TestMain(m *testing.M) { host.Main(m) }
 
 const (
 	referenceFile = "../../docs/cli/nmb-bot.md"
-	helpBegin     = "<!-- nmb-bot-help-begin -->\n```text\n"
-	helpEnd       = "```\n<!-- nmb-bot-help-end -->"
+	helpBegin     = "<!-- nmb-bot-help" + helpProfile + "-begin -->\n```text\n"
+	helpEnd       = "```\n<!-- nmb-bot-help" + helpProfile + "-end -->"
 )
 
 func fakeInfo() (*debug.BuildInfo, bool) {

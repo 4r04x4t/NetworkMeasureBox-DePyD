@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"testing"
@@ -299,7 +300,7 @@ func leakOf(text, needle string) string {
 }
 
 // AppendPath is the one reader of the token's bytes: outside this package only the Telegram
-// client's request line calls it (brief 5.6).
+// client's request line calls it (brief 5.6), and the general build's client (S-11g).
 func TestTokenBytesHaveOneReader(t *testing.T) {
 	var users []string
 	for _, root := range []string{"..", "../../../cmd/nmb-bot"} {
@@ -313,5 +314,6 @@ func TestTokenBytesHaveOneReader(t *testing.T) {
 			}
 		}
 	}
-	bottest.Equal(t, "the files that read the token's bytes", users, []string{"tg/request.go:1"})
+	sort.Strings(users)
+	bottest.Equal(t, "the files that read the token's bytes", users, []string{"tg/request.go:1", "tgapi/client.go:1"})
 }

@@ -84,7 +84,7 @@ panic.
 | `--clear-secret` | removes the secret file | `bot-secret: cleared` | 0, or 1 |
 | `--pair` | asks Telegram once who wrote to the bot; prints ids, stores nothing | `id <number> seen <n> s ago` lines on stdout; `nmb-bot: pair: refused: <code>` on stderr | 0, or 1 |
 | `--check` | sends the fixed test message to each listed id | `sent <n> of <m>` on stdout; `nmb-bot: check: <code>` on stderr for a failed request | 0 when every id took it, else 1 |
-| any of the five above in a build that is not the router's | prints "`<option>` is not available in this build" | stderr | 2 |
+| `--pair` or `--check` in the general build (PC, Pi) | prints "`<option>` is not available in this build" | stderr | 2 |
 | none, an unknown option, more than one argument, a value after an option | prints one fixed line and the usage. **No argument is echoed**: an argument that is no option may be a token typed by mistake | stderr | 2 |
 
 There is no option that takes a value, and the program reads no environment variable: `NMB_TELEGRAM_TOKEN`
@@ -245,3 +245,93 @@ $ logread -e nmb-bot | tail -n 2
 {"time":"2026-11-30T12:00:15Z","level":"info","comp":"bot","event":"bot_start","values":{"chats":1},"pid":2114,"seq":1}
 {"time":"2026-11-30T12:00:15Z","level":"info","comp":"bot","event":"bot_state","values":{"state":"ok"},"pid":2114,"seq":2}
 ```
+
+## General build (PC, Raspberry Pi; package S-11g)
+
+On x86-64 and ARM `nmb-bot` is the service `nmb-bot.service` (`packaging/systemd/nmb-bot.service`): its
+own system user `nmb-bot` (`packaging/sysusers.d/nmb-bot.conf`) with `nmbd` as supplementary group, no
+capability, no root, the system read-only, the same seccomp filter as `nmbd` (installed before the first
+socket). It asks `nmbd` only, over `nmbd`'s control socket: `status.get`, `speed.results`, `probe.outages`,
+`speed.run` and `speed.job`. `nmbd`'s peer table gives the user `nmb-bot` the component `bot`, and in the
+general build exactly these verbs name it as a caller (`internal/routerd/botverbs_general.go`); `speed.stop`
+and every other verb stay closed. In the router build nothing of this changes.
+
+**What it does:** alerts on outage start and end and on a finished speed test (`notify_speed`), the router
+bot's engine unchanged; a daily summary at 08:00 local time while the clock is synchronised; and answers
+in the listed private chats:
+
+| Command (aliases) | Answer |
+| :--- | :--- |
+| `/status` | line up, down (since when) or unknown; the last outage; a running test; the newest result; the clock when it is not synchronised |
+| `/results` (`/last`) | the newest finished row of each speed engine: down, up, ping, time; `--` for what was not measured |
+| `/outages` | the open outage and the last five, newest first, with length and cause |
+| `/test` (`/speedtest`) | asks `nmbd` for a person's run (the engines set on the box), says the job id, and sends the job's rows when it is done; one at a time from the bot; no argument |
+| `/help` (`/start`, `/menu`) | the list |
+
+A private chat that is not listed is told its id, at most once in 10 minutes; groups and channels get
+nothing. A message older than 120 s (by the `Date` header of Telegram's answer) is dropped; `/test` of
+unknown age is not run. At most 6 commands at once per chat, one more every 10 s. The bot sends at most one
+message per second to a chat and 25 per second in all, and waits Telegram's `retry_after`.
+
+**The token** is in `/etc/nmb/bot-secret` (root:root 0600), written by `nmb-bot --set-secret` as root from
+standard input (on a terminal with the echo off). systemd reads it as root (`LoadCredential=`) and hands the
+service a copy only its user can read (`/run/credentials/nmb-bot.service/bot-secret`). The bot puts the token into the request path at send time only; it
+is never logged, never an argument or variable, and never on the web page. Without the file the unit does
+not start; with no chat id the bot writes one line and exits 0.
+
+Install, as root, after `nmbd`:
+
+1. `install -m 0755 nmb-bot /usr/bin/nmb-bot`
+2. `install -m 0644 sysusers.d/nmb-bot.conf /usr/lib/sysusers.d/ && systemd-sysusers`
+3. `systemctl restart nmbd` (nmbd reads the bot's user at its start)
+4. `install -d -m 0755 /etc/nmb` (if missing), then `nmb-bot --set-secret` and type
+   `token = ...`, `chat_ids = ...` and the optional lines; Ctrl-D
+5. `install -m 0644 systemd/nmb-bot.service /etc/systemd/system/ && systemctl daemon-reload`
+6. `systemctl enable --now nmb-bot.service`
+
+<!-- nmb-bot-help-full-begin -->
+```text
+Usage: nmb-bot --help | --version | --daemon | --set-secret | --clear-secret
+
+nmb-bot is the Telegram bot of NetworkMeasureBox on a PC or a Raspberry Pi
+(general build). It runs as nmb-bot.service under its own user, never as
+root, and asks nmbd only, over nmbd's control socket; it listens on
+nothing. It sends a message when the line went down and when it is back,
+a daily summary at 08:00 local time, and answers the listed private chats:
+/status, /results, /outages, /test (a speed test now), /help.
+--help and --version change nothing and need no root.
+
+Options:
+  -h, --help      print this text and exit
+  --version       print the build information and exit
+  --daemon        run as the bot (started by nmb-bot.service, not by hand;
+                  refused as root). It reads the secret file that systemd
+                  hands to the service (/run/credentials/nmb-bot.service/
+                  bot-secret, a copy of /etc/nmb/bot-secret) and installs
+                  its seccomp filter before it opens a socket. Without a
+                  usable file (a token and at least one chat id) it writes
+                  one log line and exits. It writes log lines to standard
+                  output.
+  --set-secret    as root: read the secret file's lines from standard input
+                  and store them in /etc/nmb/bot-secret (root:root, 0600).
+                  Never an argument. On a terminal nothing is shown; end
+                  with Ctrl-D. Lines:
+                    token = <the bot's token>
+                    chat_ids = <id>[,<id>...]   (1 to 4 private chats)
+                    language = en|hu|de|fr|uk|es|it|pt|pt_br|ro|zh
+                    name = <what messages call the box, 1 to 24 letters,
+                            digits, spaces, "-" and "_">
+                    notify_speed = all|failed|none
+                  A private chat that is not listed and writes to the bot
+                  is told its id. Then: systemctl restart nmb-bot
+  --clear-secret  as root: remove /etc/nmb/bot-secret, then stop the bot:
+                  systemctl stop nmb-bot
+
+Exit status: 0 for --help, --version, a bot stopped by SIGTERM or SIGINT, a
+bot without a usable secret file (one log line says why), --set-secret and
+--clear-secret when the file was written or removed; 2 for any other use;
+1 when the output cannot be written, a command was refused (its reason
+code on stderr), or the bot could not install its filter; 70 after a
+panic.
+```
+<!-- nmb-bot-help-full-end -->

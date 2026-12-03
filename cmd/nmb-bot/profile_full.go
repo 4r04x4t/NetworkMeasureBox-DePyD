@@ -2,13 +2,157 @@
 
 package main
 
-import "io"
+import (
+	"io"
+	"os"
+	"os/signal"
+	"runtime/debug"
+	"syscall"
+	"time"
 
-// Every build but the router's has no bot (brief D1): its options are usage errors, as nmbd's
-// router options are in the full build.
+	"golang.org/x/sys/unix"
 
-func startDaemon(_, stderr io.Writer) int      { return notInBuild("--daemon", stderr) }
-func startSetSecret(_, stderr io.Writer) int   { return notInBuild("--set-secret", stderr) }
-func startClearSecret(_, stderr io.Writer) int { return notInBuild("--clear-secret", stderr) }
-func startPair(_, stderr io.Writer) int        { return notInBuild("--pair", stderr) }
-func startCheck(_, stderr io.Writer) int       { return notInBuild("--check", stderr) }
+	"nmb/internal/bot"
+	"nmb/internal/bot/general"
+	"nmb/internal/bot/nmbdctl"
+	"nmb/internal/bot/nmbdlink"
+	"nmb/internal/bot/secret"
+	"nmb/internal/bot/tgapi"
+	"nmb/internal/clock"
+	"nmb/internal/sandbox"
+	"nmb/internal/statefile"
+)
+
+// The general profile of the bot (package S-11g): nmb-bot.service on a PC or a Raspberry Pi.
+// The service runs under its own user (packaging/sysusers.d/nmb-bot.conf) with nmbd's group
+// as a supplementary group, which lets it enter nmbd's run folder and connect to its socket;
+// nmbd's peer table gives that user the component bot. The paths are constants.
+
+// The root-owned secret file, the folder of the copy systemd hands to the service
+// (LoadCredential=; systemd.exec(5): $CREDENTIALS_DIRECTORY is /run/credentials/<unit>; the
+// path is fixed here so that the program reads no variable), nmbd's user.
+const (
+	secretPath     = "/etc/nmb/bot-secret"
+	credentialsDir = "/run/credentials/nmb-bot.service"
+	passwdPath     = "/etc/passwd"
+	passwdMax      = 1 << 20
+	nmbdUser       = "nmbd"
+	rootUID        = 0
+)
+
+// nmbd's run folder (internal/fulld: /run root's, /run/nmbd nmbd's with mode 0750).
+const (
+	runRoot = "/run"
+	runName = "nmbd"
+	runMode = 0o750
+)
+
+// userAgent is the bot's own user agent.
+const userAgent = "NetworkMeasureBox-bot"
+
+// refuse writes the refusal's code and gives exitFailure.
+func refuse(stderr io.Writer, reason string) int {
+	_, _ = io.WriteString(stderr, "nmb-bot: refused: "+reason+"\n")
+	return exitFailure
+}
+
+func startDaemon(stdout, stderr io.Writer) int {
+	if os.Geteuid() == rootUID {
+		return refuse(stderr, "root")
+	}
+	clk := clock.New(nmbdlink.NewBootSource(), nil)
+	log := bot.NewLogger(stdout, clk, os.Getpid())
+	set, why := general.ReadCredential(credentialsDir, uint32(os.Geteuid())) // #nosec G115 -- a uid is never negative
+	if why == "" {
+		why = set.Usable()
+	}
+	if why != "" {
+		set.Token.Wipe()
+		log.Emit(bot.LevelWarn, bot.EventRefused, bot.Code("reason", string(why)))
+		return exitOK
+	}
+	nmbd, ok := nmbdUID()
+	if !ok {
+		set.Token.Wipe()
+		log.Emit(bot.LevelErr, bot.EventStartFail, bot.Code("reason", "no_user_nmbd"))
+		return exitFailure
+	}
+	if lock() != nil {
+		set.Token.Wipe()
+		log.Emit(bot.LevelErr, bot.EventStartFail, bot.Code("reason", "no_seccomp_filter"))
+		return exitFailure
+	}
+	link := nmbdctl.Link{Clock: clk, Folder: nmbdlink.Folder{
+		Root:     runRoot,
+		RootRule: statefile.DirRule{UID: rootUID, GID: statefile.AnyGroup},
+		Name:     runName,
+		Rule:     statefile.DirRule{UID: nmbd, GID: statefile.AnyGroup, Mode: runMode},
+	}}
+	return general.Run(general.Deps{Clock: clk, API: tgapi.New(clk, set.Token, userAgent), Nmbd: link, Settings: set, Log: log,
+		Stop: stopSignals(), Pace: general.DefaultPace(), Location: time.Local, FreeMemory: debug.FreeOSMemory})
+}
+
+// nmbdUID is nmbd's uid from the user file.
+func nmbdUID() (uint32, bool) {
+	f, err := os.Open(passwdPath)
+	if err != nil {
+		return 0, false
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, passwdMax+1))
+	if err != nil || len(data) > passwdMax {
+		return 0, false
+	}
+	return general.LookupUID(data, nmbdUser)
+}
+
+// stopSignals: SIGTERM, SIGINT and SIGQUIT stop the bot; SIGHUP and SIGPIPE are taken and
+// dropped (a new secret is a restart).
+func stopSignals() <-chan os.Signal {
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT)
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP, syscall.SIGPIPE)
+	return stop
+}
+
+// lock installs the seccomp filter (nmbd's filter spec, the general build's numbers).
+func lock() error {
+	_, err := sandbox.Require(sandbox.Install(sandbox.On))
+	return err
+}
+
+func startSetSecret(stdout, stderr io.Writer) int {
+	if os.Geteuid() != rootUID {
+		return refuse(stderr, string(secret.ReasonNotRoot))
+	}
+	fd := int(os.Stdin.Fd()) // #nosec G115 -- a descriptor fits int
+	_, err := unix.IoctlGetTermios(fd, unix.TCGETS)
+	in := general.SecretInput{In: os.Stdin, Terminal: err == nil, EchoOff: func() (func(), error) { return echoOff(fd) }}
+	return general.SetSecret(in, secret.Owner{UID: rootUID, GID: rootUID}, secretPath, lock, stdout, stderr)
+}
+
+// echoOff turns the terminal's echo off and gives the function that puts it back.
+func echoOff(fd int) (func(), error) {
+	old, err := unix.IoctlGetTermios(fd, unix.TCGETS)
+	if err != nil {
+		return nil, err
+	}
+	quiet := *old
+	quiet.Lflag &^= unix.ECHO
+	if err := unix.IoctlSetTermios(fd, unix.TCSETS, &quiet); err != nil {
+		return nil, err
+	}
+	return func() { _ = unix.IoctlSetTermios(fd, unix.TCSETS, old) }, nil
+}
+
+func startClearSecret(stdout, stderr io.Writer) int {
+	if os.Geteuid() != rootUID {
+		return refuse(stderr, string(secret.ReasonNotRoot))
+	}
+	return general.ClearSecret(secretPath, lock, stdout, stderr)
+}
+
+// --pair and --check are the router's: in this build a chat that is not listed is told its id
+// when it writes to the bot.
+func startPair(_, stderr io.Writer) int  { return notInBuild("--pair", stderr) }
+func startCheck(_, stderr io.Writer) int { return notInBuild("--check", stderr) }

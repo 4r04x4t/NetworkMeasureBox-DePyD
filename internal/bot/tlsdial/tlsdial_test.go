@@ -347,7 +347,10 @@ func names(text string, names ...string) []string {
 
 // B-R12, B-R01: no source of the bot can switch the certificate check off, only this package
 // imports crypto/tls and crypto/x509, and nothing of the bot imports net/http or reads a proxy
-// setting or the environment.
+// setting or the environment. The general build's client (S-11g, internal/bot/tgapi) is the
+// one exception: net/http with the system's roots and no proxy (brief S-11 4.1 point 2), and
+// its tls and x509 imports name the certificate errors only; it is not linked into the router
+// build, and it too may not switch the check off or read the environment.
 func TestOnlyThisPackageDoesTLS(t *testing.T) {
 	switches := []string{"Insecure" + "SkipVerify", "VerifyPeer" + "Certificate", "Verify" + "Connection"}
 	tlsImports := []string{`"crypto/tls"`, `"crypto/x509"`}
@@ -365,6 +368,12 @@ func TestOnlyThisPackageDoesTLS(t *testing.T) {
 			}
 			if strings.HasSuffix(p, "_test.go") || strings.Contains(p, "bottest/") {
 				continue
+			}
+			if strings.HasPrefix(p, "tgapi/") {
+				if found := names(text, "ProxyFromEnvironment", "Getenv", "LookupEnv", "Environ("); len(found) != 0 {
+					t.Errorf("%s reads the environment: %v", p, found)
+				}
+				continue // the general build's client (above); the switches were checked
 			}
 			if found := names(text, tlsImports...); len(found) != 0 && !strings.HasPrefix(p, "tlsdial/") {
 				t.Errorf("%s imports TLS outside tlsdial: %v", p, found)

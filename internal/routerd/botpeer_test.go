@@ -54,7 +54,8 @@ func verbNames(t *testing.T) []string {
 // Attack test 9 of RT-BOT-1 (B-R10, brief D4): a peer whose uid hosts the component bot is
 // answered on status.get and refused on every other verb the server's packages declare. The
 // test walks the declared verbs, so a new verb is refused for the bot until someone decides.
-// It fails when bot is added to the callers of any verb.
+// It fails when bot is added to the callers of any verb but those of botVerbs in the general
+// build (S-11g; botMay).
 func TestBotComponentVerbs(t *testing.T) {
 	names := verbNames(t)
 	for _, must := range []string{status.VerbGet, status.VerbWatch, runner.VerbRun, runner.VerbJob, runner.VerbStop,
@@ -74,8 +75,18 @@ func TestBotComponentVerbs(t *testing.T) {
 	}
 	defer func() { _ = dir.Close() }()
 	for _, verb := range names {
+		if botMay(verb) && verb == runner.VerbRun {
+			continue // it would start a job; TestOpenToBot checks its callers
+		}
 		code, raw := callAsBot(t, b, dir, verb)
 		t.Logf("%s: code %q, %d answer bytes", verb, code, len(raw))
+		if botMay(verb) {
+			// the general build opens these to the bot (S-11g)
+			if code == ipc.CodeRefused {
+				t.Errorf("%s is refused for the bot in the general build", verb)
+			}
+			continue
+		}
 		if verb == status.VerbGet {
 			if rec, err := status.Decode(raw); code != "" || err != nil || rec.Component != Component {
 				t.Errorf("status.get was not answered for the bot: code %q, %v", code, err)

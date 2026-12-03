@@ -133,7 +133,7 @@ func (dm *daemon) speedVerbs() []ipc.Verb {
 	}
 	v := dm.speed.store.Verb(ipc.Callers{Components: []string{RootComponent}})
 	v.Handle = dm.status.guarded(v.Handle)
-	return append([]ipc.Verb{v}, dm.runnerVerbs()...)
+	return openToBot(append([]ipc.Verb{v}, dm.runnerVerbs()...))
 }
 
 // speedTick looks for the stick every stickCheckTicks ticks.

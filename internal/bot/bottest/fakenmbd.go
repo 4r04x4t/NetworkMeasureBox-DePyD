@@ -45,17 +45,23 @@ func (botPeer) ComponentOf(uint32) ([]string, error) { return []string{"bot"}, n
 // StartNmbd serves a record with details from a new folder "nmbd" below the run root root,
 // which must be a folder of the calling user. Stop ends it.
 func StartNmbd(clk clock.Clock, root string, details map[string]any) (*FakeNmbd, error) {
+	return StartNmbdWith(clk, root, details, nil)
+}
+
+// StartNmbdWith is StartNmbd with more verbs beside status.get (the general build's bot calls
+// the speed rows, the outages and the runner; package S-11g).
+func StartNmbdWith(clk clock.Clock, root string, details map[string]any, extra []ipc.Verb) (*FakeNmbd, error) {
 	n := &FakeNmbd{Root: root, Name: "nmbd", UID: uint32(os.Getuid())} // #nosec G115 -- a uid fits uint32
 	if err := os.Mkdir(filepath.Join(root, n.Name), 0o750); err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, err
 	}
-	if err := n.listen(clk); err != nil {
+	if err := n.listen(clk, extra); err != nil {
 		return nil, err
 	}
 	return n, n.Set(details)
 }
 
-func (n *FakeNmbd) listen(clk clock.Clock) error {
+func (n *FakeNmbd) listen(clk clock.Clock, extra []ipc.Verb) error {
 	pub, err := status.NewPublisher(status.Options{Clock: clk, Component: "nmbd", MaxAge: nmbdMaxAge,
 		LastRestart: status.Restart{Reason: "clean", TS: 1},
 		Level:       func() (string, int64, bool) { return "info", 0, false }})
@@ -74,7 +80,7 @@ func (n *FakeNmbd) listen(clk clock.Clock) error {
 		}
 		return answer(ctx, req)
 	}
-	srv, err := ipc.NewServer(ipc.Config{Clock: clk, Self: []string{"nmbd"}, Peers: botPeer{}, Verbs: []ipc.Verb{verb}})
+	srv, err := ipc.NewServer(ipc.Config{Clock: clk, Self: []string{"nmbd"}, Peers: botPeer{}, Verbs: append([]ipc.Verb{verb}, extra...)})
 	if err != nil {
 		return err
 	}
