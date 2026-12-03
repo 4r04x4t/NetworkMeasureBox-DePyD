@@ -127,3 +127,23 @@ func FuzzScan(f *testing.F) {
 		}
 	})
 }
+
+func TestAllowEscapes(t *testing.T) {
+	hdr := j("-----BEGIN", " RSA PRIVATE ", "KEY-----")
+	allow, err := LoadAllow([]byte(j("key -----BEGIN", `\sRSA\sPRIVATE\s`, "KEY----- invented test header\n") +
+		`path C:\\x\\y a backslash literal` + "\nipv4 100.64.0.0 the range in the docs\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !allow[catKey][hdr] || !allow[catPath][`C:\x\y`] || !allow[catIPv4]["100.64.0.0"] {
+		t.Errorf("decoded entries wrong: %v", allow)
+	}
+	if hits := scanText(t, NewScanner(allow, nil), hdr); len(hits) != 0 {
+		t.Errorf("escaped value with a space did not match: %v", hits)
+	}
+	for _, bad := range []string{`key a\tb reason`, `key ab\ reason`, `key a\x reason`} {
+		if _, err := LoadAllow([]byte(bad + "\n")); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}
