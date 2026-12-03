@@ -205,6 +205,9 @@ type applier struct {
 	next, last *firewall.RouterLinks
 	cur        *firewall.RouterLinks
 	lan        *ownAddr
+	newDHCP    NewDHCP
+	dns        func() []netip.Addr
+	dhcp       *dhcpRun
 }
 
 // ownAddr is the LAN address NMB added.
@@ -236,6 +239,7 @@ func (a *applier) Rollback(ctx context.Context, saved any) error {
 	if !ok {
 		return errors.New("checkpoint")
 	}
+	a.stopDHCP()
 	if a.cp != nil {
 		if err := a.cp.Rollback(ctx, cp.rt); err != nil {
 			return err
@@ -249,6 +253,7 @@ func (a *applier) Rollback(ctx context.Context, saved any) error {
 func (a *applier) Apply(ctx context.Context, m string) error {
 	switch m {
 	case link.ModeStandalone:
+		a.stopDHCP()
 		a.setRouter(ctx, nil)
 		return a.dropLAN(ctx)
 	case link.ModeRouter:
@@ -275,6 +280,7 @@ func (a *applier) router(ctx context.Context) error {
 		return errors.New(CodeGuard)
 	}
 	a.last = rl
+	a.startDHCP(s, rl.LAN)
 	return nil
 }
 

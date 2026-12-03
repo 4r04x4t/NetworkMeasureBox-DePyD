@@ -60,7 +60,7 @@ func (f *fakeTuner) Apply(p []tune.Setting) tune.Applied {
 func (f *fakeTuner) Get(tune.Name) (string, error) { return "cubic", nil }
 
 func snapshot() *rtnl.Snapshot {
-	eth := rtnl.Link{Index: 2, Name: "eth0", ARPType: 1, Flags: 1, Carrier: true, ParentDev: "pci"}
+	eth := rtnl.Link{Index: 2, Name: "eth0", ARPType: 1, Flags: 1, Carrier: true, ParentDev: "pci", MAC: net.HardwareAddr{2, 0, 0, 0, 0, 2}}
 	wan := rtnl.Link{Index: 3, Name: "eth1", ARPType: 1, Flags: 1, Carrier: true, ParentDev: "pci"}
 	def := func(idx int32, gw string, metric uint32, proto uint8) rtnl.Route {
 		return rtnl.Route{Family: 2, Table: rtnl.TableMain, Dst: netip.MustParsePrefix("0.0.0.0/0"),
@@ -173,8 +173,8 @@ func TestUnit(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"ExecStart=/usr/bin/nmb-netd --serve", "User=nmb-netd", "NoNewPrivileges=yes",
-		"CapabilityBoundingSet=CAP_NET_ADMIN", "AmbientCapabilities=CAP_NET_ADMIN", "ProtectSystem=strict",
-		"RestrictAddressFamilies=AF_UNIX AF_NETLINK", "SystemCallFilter=@system-service",
+		"CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE", "AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE",
+		"ProtectSystem=strict", "RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET", "SystemCallFilter=@system-service",
 		"RuntimeDirectory=" + filepath.Base(filepath.Dir(SocketPath))} {
 		if !slices.Contains(keys, want) {
 			t.Errorf("unit lacks %q", want)

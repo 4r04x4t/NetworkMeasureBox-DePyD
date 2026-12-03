@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/netd/dhcpd"
 	"nmb/internal/netd/firewall"
 	"nmb/netd/link"
 	"nmb/netd/mode"
@@ -56,6 +57,7 @@ type Status struct {
 	Events    uint64           `json:"events"`
 	Firewall  *firewall.Status `json:"firewall,omitempty"`
 	Mode      *mode.Status     `json:"mode,omitempty"`
+	DHCP      *dhcpd.Status    `json:"dhcp_server,omitempty"`
 }
 
 // TuneState is the start's tuning result.
@@ -106,6 +108,11 @@ func (l *Loop) Status() Status {
 	if l.st.Mode != nil {
 		md := *l.st.Mode
 		s.Mode = &md
+	}
+	if l.st.DHCP != nil {
+		d := *l.st.DHCP
+		d.Foreign = append([]string(nil), l.st.DHCP.Foreign...)
+		s.DHCP = &d
 	}
 	return s
 }
@@ -163,8 +170,9 @@ func (l *Loop) modeStatus() {
 		return
 	}
 	ms := l.Mode.sw.Status(l.Clock.Mono())
+	ds := l.Mode.ap.dhcpStatus()
 	l.mu.Lock()
-	l.st.Mode = &ms
+	l.st.Mode, l.st.DHCP = &ms, ds
 	l.mu.Unlock()
 }
 

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	nmbclock "nmb/internal/clock"
+	"nmb/internal/netd/dhcpd"
 	"nmb/internal/netd/firewall"
 	"nmb/internal/netd/lan"
 	"nmb/internal/testbed/clock"
@@ -78,7 +79,22 @@ type bed struct {
 	dir  string
 	kern *fakeKernel
 	net  *fakeNet
+	dhcp *fakeDHCP
 }
+
+type fakeDHCP struct {
+	link    string
+	plan    dhcpd.Plan
+	running chan struct{}
+	stopped bool
+}
+
+func (f *fakeDHCP) Run(ctx context.Context) {
+	close(f.running)
+	<-ctx.Done()
+	f.stopped = true
+}
+func (f *fakeDHCP) Status() dhcpd.Status { return dhcpd.Status{State: dhcpd.StateServing} }
 
 func newBed(t *testing.T, dir string) *bed {
 	t.Helper()
@@ -91,8 +107,12 @@ func newBed(t *testing.T, dir string) *bed {
 	b.net = &fakeNet{k: b.kern}
 	b.ctl = NewModeCtl(fw, b.kern, b.net, mode.FileStore{Path: filepath.Join(dir, "pending.json")}, filepath.Join(dir, "mode.json"),
 		func() int64 { return 1700000000 }, nil).WithLAN(func() (lan.Config, error) {
-		return lan.Config{Addr: netip.MustParsePrefix("198.51.100.1/26")}, nil
-	})
+		return lan.Config{Addr: netip.MustParsePrefix("198.51.100.1/26"), DHCP: true,
+			Start: netip.MustParseAddr("198.51.100.10"), End: netip.MustParseAddr("198.51.100.20")}, nil
+	}).WithDHCP(func(link string, mac [6]byte, p dhcpd.Plan) DHCPServer {
+		b.dhcp = &fakeDHCP{link: link, plan: p, running: make(chan struct{})}
+		return b.dhcp
+	}, nil)
 	b.ctl.start(context.Background())
 	return b
 }
@@ -117,8 +137,12 @@ func TestModeRouterReverts(t *testing.T) {
 	if !b.be.tables[firewall.TableNAT] || !b.fwd.on || strings.Join(b.net.ops, ",") != "add 198.51.100.1/26" {
 		t.Fatalf("router not built: %v fwd %v addr %v", b.be.tables, b.fwd.on, b.net.ops)
 	}
+	checkDHCPStarted(t, b)
 	b.clk.Advance(61 * time.Second)
 	b.ctl.tick(context.Background(), b.clk.Mono())
+	if !b.dhcp.stopped || b.ctl.ap.dhcpStatus() != nil {
+		t.Fatal("DHCP kept serving after the revert")
+	}
 	if b.ctl.sw.Active() != link.ModeStandalone || b.fwd.on || b.be.tables[firewall.TableNAT] || len(b.net.ops) != 2 || b.net.ops[1] != "del 198.51.100.1/26" {
 		t.Fatalf("not reverted: %s fwd %v tables %v addr %v", b.ctl.sw.Active(), b.fwd.on, b.be.tables, b.net.ops)
 	}
@@ -193,4 +217,12 @@ func TestServerMode(t *testing.T) {
 	if string(buf[:n]) != `{"refused":"bad_request"}`+"\n" {
 		t.Fatalf("extra member: %q", buf[:n])
 	}
+}
+
+func checkDHCPStarted(t *testing.T, b *bed) {
+	t.Helper()
+	if b.dhcp == nil || b.dhcp.link != "eth0" || b.dhcp.plan.Addr.String() != "198.51.100.1/26" {
+		t.Fatalf("DHCP not started: %+v", b.dhcp)
+	}
+	<-b.dhcp.running
 }

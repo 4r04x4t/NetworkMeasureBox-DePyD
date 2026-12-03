@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"os/signal"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/config/speedconf"
+	"nmb/internal/netd/dhcpd"
 	"nmb/internal/netd/firewall"
 	"nmb/internal/netd/lan"
 	"nmb/internal/ooklasvc"
@@ -32,6 +34,7 @@ const (
 	OwnerLinksFile = "/var/lib/nmb-netd/owner_links.json"
 	PendingFile    = "/var/lib/nmb-netd/pending.json"
 	ModeFile       = "/var/lib/nmb-netd/mode.json"
+	LeaseFile      = "/var/lib/nmb-netd/leases.json"
 )
 
 const (
@@ -143,7 +146,9 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 		Enforce: func() (bool, string) { return speedconf.FirewallEnforce(speedconf.Source{Folder: ConfFolder}) }}
 	modeLog := func(f string, a ...any) { _, _ = fmt.Fprintf(stderr, "nmb-netd: "+f+"\n", a...) }
 	mc := NewModeCtl(ctl, k, k.Backend, mode.FileStore{Path: PendingFile}, ModeFile, func() int64 { return clk.Wall().Unix() }, modeLog).
-		WithLAN(lanPlan)
+		WithLAN(lanPlan).WithDHCP(func(link string, mac [6]byte, p dhcpd.Plan) DHCPServer {
+		return dhcpd.NewService(link, mac, p, clk, &dhcpd.LeaseFile{Path: LeaseFile})
+	}, func() []netip.Addr { return dhcpd.DNSFrom(readSmall) })
 	return &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
 }

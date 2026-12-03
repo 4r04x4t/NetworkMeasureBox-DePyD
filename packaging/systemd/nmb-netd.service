@@ -3,13 +3,16 @@
 # (Required and Basic profiles at start, per link on a new link) and for removing NMB's own dead
 # default routes (protocol 229; a foreign route is reported, never touched, until N-03 gives NMB
 # a link role). nmbd keeps no capability: it reads this daemon's status over
-# /run/nmb-netd/netd.sock (SO_PEERCRED: nmbd and root only; the only request is "status").
+# /run/nmb-netd/netd.sock (SO_PEERCRED: nmbd and root only; "status" and the owner's mode change).
+# CAP_NET_BIND_SERVICE (N-03 part 5): router mode's LAN DHCP server binds UDP 67 on the LAN link and
+# its check for another server sends from UDP 68; both are plain UDP sockets (AF_INET).
 #
 # Left out, each for a reason:
 #   ProtectKernelTunables=  the net.* sysctls are this daemon's job. The user is not root, so of
 #                           /proc/sys only the net.* files of its own namespace are writable
 #                           (the kernel's CAP_NET_ADMIN permission hook); vm.* stay root's.
-#   CAP_NET_RAW, CAP_NET_BIND_SERVICE  named by the brief for N-05 and N-11; not used yet.
+#   CAP_NET_RAW  named by the brief for N-05 and N-11; not used: replies to clients without an
+#                address are broadcast, so no raw socket and no ARP entry is needed.
 #
 # The packet filter (N-02b) is applied only when the owner switches it on in /etc/nmb/nmb.conf
 # (read only). It keeps remote login and the web port open on the links the owner was connected
@@ -34,8 +37,8 @@ Restart=on-failure
 RestartSec=10s
 UMask=0077
 NoNewPrivileges=yes
-CapabilityBoundingSet=CAP_NET_ADMIN
-AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
@@ -47,7 +50,7 @@ ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectHostname=yes
 ProtectClock=yes
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes

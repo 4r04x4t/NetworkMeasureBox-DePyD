@@ -37,7 +37,7 @@ nmbd has no fork or exec under its seccomp filter, so Ookla's program is started
 
 nmbd holds no capability. The network work that needs `CAP_NET_ADMIN` (the `net.*` sysctls of
 the Required and Basic profiles, the removal of NMB's own dead default routes) runs in
-`nmb-netd.service` (`/usr/bin/nmb-netd --serve`, user `nmb-netd`, only `CAP_NET_ADMIN`, socket
+`nmb-netd.service` (`/usr/bin/nmb-netd --serve`, user `nmb-netd`, only `CAP_NET_ADMIN` and `CAP_NET_BIND_SERVICE` (the LAN DHCP server of router mode), socket
 `/run/nmb-netd/netd.sock`, answers `status` to `nmbd` and root only). `nmbd --status` shows its
 state as `netd_*` members. Install steps, as root:
 
