@@ -1,0 +1,45 @@
+# The packages of this module that the full build of nmbd links (go list -deps ./cmd/nmbd for
+# linux/amd64, linux/arm64 and linux/arm, CGO off; the standard library left out), one per line.
+# general:deps (tools/general/deps.sh) compares the build with this list, both ways: a package
+# that appears or goes is a reviewed change of this file. The router build has its own list,
+# tools/router/router-deps.txt, which says who brings what.
+# P-10a: the daemon body (internal/routerd) and what it needs, wired by internal/fulld; M-17:
+# the foreground speed test (internal/speed/general, librespeed, plainhttp).
+nmb/cmd/nmbd
+nmb/internal/buildinfo
+nmb/internal/clock
+nmb/internal/config/schema
+nmb/internal/config/speedconf
+nmb/internal/fulld
+nmb/internal/ipc
+nmb/internal/netx
+nmb/internal/probe/echo
+nmb/internal/probe/engine
+nmb/internal/probe/minute
+nmb/internal/probe/outage
+nmb/internal/probe/result
+nmb/internal/probe/sock
+nmb/internal/probe/timing
+nmb/internal/redact
+nmb/internal/routerd
+nmb/internal/sandbox
+nmb/internal/speed
+nmb/internal/speed/budget
+nmb/internal/speed/general
+nmb/internal/speed/iperf3
+nmb/internal/speed/iperf3/client
+nmb/internal/speed/iperf3/proto
+nmb/internal/speed/librespeed
+nmb/internal/speed/plainhttp
+nmb/internal/speed/runner
+nmb/internal/speed/sched
+nmb/internal/speedstore
+nmb/internal/statefile
+nmb/internal/statefile/kernrand
+nmb/internal/statefile/strictjson
+nmb/internal/status
+nmb/internal/web/lite
+nmb/internal/web/login
+nmb/internal/web/login/pbkdf2
+nmb/internal/web/ui
+nmb/platform

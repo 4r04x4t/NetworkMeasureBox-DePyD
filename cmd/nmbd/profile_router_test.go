@@ -113,7 +113,7 @@ func TestStartDaemonRefusesWithoutFilter(t *testing.T) {
 	for _, state := range allStates() {
 		var out, errOut bytes.Buffer
 		daemon := func(stdout, stderr io.Writer) int { return startDaemon(state, stdout, stderr) }
-		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon, noStatus, noResults, noSpeed, noWebPassword)
+		code := run([]string{"--daemon"}, &out, &errOut, fakeInfo, daemon, noStatus, noResults, noSpeed, noWebPassword, noDirect)
 		if code != exitFailure || out.Len() != 0 || errOut.String() != refusalLine("disabled") {
 			t.Errorf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 		}
@@ -128,7 +128,7 @@ func TestStartStatusRefusesWithoutFilter(t *testing.T) {
 		for _, args := range [][]string{{"--status"}, {"--status", "--json"}} {
 			var out, errOut bytes.Buffer
 			status := func(asJSON bool, stdout, stderr io.Writer) int { return startStatus(state, asJSON, stdout, stderr) }
-			code := run(args, &out, &errOut, fakeInfo, noDaemon, status, noResults, noSpeed, noWebPassword)
+			code := run(args, &out, &errOut, fakeInfo, noDaemon, status, noResults, noSpeed, noWebPassword, noDirect)
 			if code != exitFailure || out.Len() != 0 || errOut.String() != refusalLine("disabled") {
 				t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, out.String(), errOut.String())
 			}

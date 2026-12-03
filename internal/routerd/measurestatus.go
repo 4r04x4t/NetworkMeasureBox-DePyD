@@ -59,13 +59,16 @@ func (dm *daemon) measureMembers() []status.Member {
 		add(n+"_total", probeTotal(t))
 	}
 	if rec.store != storeNone {
-		add("probe_store", string(rec.store))
+		add("probe_store", dm.durable.placeCode(string(rec.store)))
 	}
 	if snap.SendError != "" {
 		add("probe_send_error", snap.SendError) // the errno code of the last send that failed
 	}
 	for _, c := range probeCounters(snap, rec, ms.dropped.Load()) {
 		if c.always || c.n > 0 {
+			if c.name == dataWriteErrors {
+				c.name = "probe_" + dm.durable.placeCode(string(storeUSB)) + "_write_errors"
+			}
 			add(c.name, int64(min(c.n, maxFigure))) // #nosec G115 -- capped at 2^53 - 1
 		}
 	}
@@ -90,8 +93,12 @@ func probeCounters(s engine.Snapshot, rec recView, minutesDropped uint64) []prob
 		{"probe_dropped", s.OverCapacity, false}, {"probe_ticks_skipped", s.TicksSkipped, false}, {"probe_foreign", s.Foreign, false},
 		{"probe_late", s.Late, false}, {"probe_duplicate", s.Duplicate, false}, {"probe_rtt_kernel", s.RTTKernel, false},
 		{"probe_rtt_mono", s.RTTMono, false}, {"probe_minutes_dropped", minutesDropped, false},
-		{"probe_ram_write_errors", rec.ramErrors, false}, {"probe_usb_write_errors", rec.dataErrors, false}}
+		{"probe_ram_write_errors", rec.ramErrors, false}, {dataWriteErrors, rec.dataErrors, false}}
 }
+
+// dataWriteErrors is the counter of failed writes to the durable place, under the router's
+// name; a profile with another code for the place has that code in the name (Durable).
+const dataWriteErrors = "probe_usb_write_errors"
 
 // probeTotal is one target's outcomes since the start.
 func probeTotal(t engine.TargetReading) string {
@@ -193,7 +200,7 @@ func (dm *daemon) measureTick() {
 	}
 	if store := ms.rec.snapshot().store; store != ms.lastStore {
 		ms.lastStore = store
-		dm.log.emit(record{level: levelInfo, event: "probe_store", msg: "probe minutes stored", values: []kv{{"store", string(store)}}})
+		dm.log.emit(record{level: levelInfo, event: "probe_store", msg: "probe minutes stored", values: []kv{{"store", dm.durable.placeCode(string(store))}}})
 	}
 }
 

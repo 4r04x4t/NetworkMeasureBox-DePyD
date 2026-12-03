@@ -4,269 +4,28 @@ package fulld
 
 import (
 	"bytes"
-	"net/netip"
+	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
-	"nmb/internal/clock"
-	"nmb/internal/probe/echo"
 	"nmb/internal/probe/engine"
 	"nmb/internal/probe/minute"
+	"nmb/internal/probe/sock"
 	"nmb/internal/routerd"
 	"nmb/internal/sandbox"
-	tclock "nmb/internal/testbed/clock"
-	fakeicmp "nmb/internal/testbed/fakes/icmp"
-	"nmb/internal/testbed/host"
-	"nmb/internal/testbed/tier"
 )
 
 // The daemon body with the full profile's parts (REQ-RM-0001, measuring part; brief P-10a 7).
 // Only a build with the tag nmbprobe can enter the body without the proof of the seccomp filter
 // (routerd.RunUnfiltered), and internal/sandbox has no allow list for amd64, arm64 or arm yet
 // (P-10a-1), so these tests carry that tag; without it the package's other tests run.
-
-const (
-	testPid   = 4242
-	hangLimit = 4 * time.Minute
-	// stillSpins is how many turns the daemon gets, with nothing changing, before a step of
-	// its stop.
-	stillSpins = 2000
-)
-
-// countingConn is the ICMP fake as the daemon's echo socket; it counts the requests, so that
-// the bed can ask for their number without copying the fake's list at every look.
-type countingConn struct {
-	*fakeicmp.Responder
-	sends atomic.Int64
-}
-
-func (c *countingConn) Send(b []byte, dst netip.Addr) error {
-	err := c.Responder.Send(b, dst)
-	c.sends.Add(1)
-	return err
-}
-
-// lockedBuf is the daemon's stdout: written by its writer goroutine, read by the test.
-type lockedBuf struct {
-	mu sync.Mutex
-	b  bytes.Buffer
-}
-
-func (l *lockedBuf) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.Write(p)
-}
-
-func (l *lockedBuf) String() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.String()
-}
-
-// fullBed is one daemon of the full profile on a fake clock, with the ICMP fake as its echo
-// socket and folders of the test bed in the places of /run and /var/lib.
-type fullBed struct {
-	t      *testing.T
-	clk    *watchClock
-	r      *countingConn
-	p      Places
-	out    *lockedBuf
-	errOut *lockedBuf
-	stop   chan os.Signal
-	limit  <-chan struct{}
-}
-
-func newFullBed(t *testing.T) *fullBed {
-	t.Helper()
-	fake := tclock.New(time.Date(2026, 11, 20, 10, 0, 0, 123_000_000, time.UTC), nil)
-	b := &fullBed{t: t, clk: &watchClock{FakeClock: fake, timers: map[*watchTimer]armed{}},
-		out: &lockedBuf{}, errOut: &lockedBuf{}, stop: make(chan os.Signal, 4), p: testPlaces(t)}
-	b.r = &countingConn{Responder: fakeicmp.New(fake, echo.V4, 256, func(int, netip.Addr) fakeicmp.Behaviour {
-		return fakeicmp.Behaviour{Delay: 20 * time.Millisecond}
-	})}
-	b.limit = tier.RealDeadline(t, hangLimit).Done()
-	return b
-}
-
-// deps are the product's Deps on the bed's places, with the clock, the stop channel and the
-// echo socket of the bed; descriptor 2 of the test binary is left alone.
-func (b *fullBed) deps() routerd.Deps {
-	d := Deps(b.p, b.out, b.errOut)
-	d.Clock, d.Stop, d.Pid, d.Redirect = b.clk, b.stop, testPid, nil
-	d.Probe.Open = func(echo.Family, clock.Clock) (engine.Conn, error) { return b.r, nil }
-	d.Probe.Random = func(p []byte) error { copy(p, "nmbnonce"); return nil }
-	return d
-}
-
-func (b *fullBed) launch() <-chan int {
-	done := make(chan int, 1)
-	d := b.deps()
-	go func() { done <- routerd.RunUnfiltered(sandbox.Unsupported, d) }()
-	b.waitFor("the probe's start line", func() bool {
-		return len(done) > 0 || strings.Contains(b.out.String(), `"event":"probe_start"`)
-	})
-	if len(done) > 0 {
-		b.t.Fatalf("the daemon ended at its start (stderr %s)", b.errOut.String())
-	}
-	return done
-}
-
-// waitFor yields until cond holds; the bed's one real deadline fails a hung test.
-func (b *fullBed) waitFor(what string, cond func() bool) {
-	b.t.Helper()
-	for !cond() {
-		select {
-		case <-b.limit:
-			b.t.Fatalf("%s never came (stdout %s, stderr %s)", what, b.out.String(), b.errOut.String())
-		default:
-			runtime.Gosched()
-		}
-	}
-}
-
-// watchClock is the bed's FakeClock as the daemon sees it: it notes when each timer the daemon
-// holds was armed and when it is due. A timer that is due and was armed before the clock's
-// present time belongs to a goroutine that has not yet done what the last step asked of it.
-type watchClock struct {
-	*tclock.FakeClock
-	mu     sync.Mutex
-	timers map[*watchTimer]armed
-}
-
-// armed is one timer's last arming: when, and when it is due.
-type armed struct{ at, due clock.Mono }
-
-type watchTimer struct {
-	clock.Timer
-	w *watchClock
-}
-
-// Advance moves the clock. It holds the lock of the notes, so that a timer is never armed on
-// the clock at one time and noted at another.
-func (w *watchClock) Advance(d time.Duration) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.FakeClock.Advance(d)
-}
-
-func (w *watchClock) NewTimer(d time.Duration) clock.Timer {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	t := &watchTimer{w: w, Timer: w.FakeClock.NewTimer(d)}
-	w.note(t, d)
-	return t
-}
-
-// note writes down the arming of t; the caller holds the lock.
-func (w *watchClock) note(t *watchTimer, d time.Duration) {
-	now := w.Mono()
-	w.timers[t] = armed{at: now, due: now.Add(max(d, 0))}
-}
-
-func (t *watchTimer) Reset(d time.Duration) bool {
-	t.w.mu.Lock()
-	defer t.w.mu.Unlock()
-	t.w.note(t, d)
-	return t.Timer.Reset(d)
-}
-
-func (t *watchTimer) Stop() bool {
-	t.w.mu.Lock()
-	delete(t.w.timers, t)
-	t.w.mu.Unlock()
-	return t.Timer.Stop()
-}
-
-// waiting is how many of the daemon's timers are due and were armed before the present time:
-// their owners have not acted on it yet. A timer armed at the present time with no wait left
-// is not counted: its owner saw this time (the probe engine arms a wait of zero while a minute
-// or an expiry is due at this very instant, until the clock moves).
-func (w *watchClock) waiting() int {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	now, n := w.Mono(), 0
-	for _, a := range w.timers {
-		if !now.Before(a.due) && a.at.Before(now) {
-			n++
-		}
-	}
-	return n
-}
-
-// settle waits until the daemon has taken what the step gave it: no reply waits in the fake's
-// channel, the round of requests is whole (one to each target) and no timer of the daemon is
-// waiting (watchClock.waiting): the probe engine arms its one timer again after everything it
-// does, so it has acted on the present time, and the clock is stepped only then (brief 7).
-// Every timer the daemon lets fire is armed again or stopped by its owner; one that were not
-// would hold the bed until its real deadline fails the test.
-func (b *fullBed) settle() {
-	b.t.Helper()
-	targets := int64(len(Targets()))
-	b.waitFor("a quiet daemon", func() bool {
-		return len(b.r.Packets()) == 0 && b.r.sends.Load()%targets == 0 && b.clk.waiting() == 0
-	})
-}
-
-// advance moves the clock by d in steps and delivers the fake's replies after each.
-func (b *fullBed) advance(d, step time.Duration) {
-	b.t.Helper()
-	for done := time.Duration(0); done < d; done += step {
-		b.clk.Advance(step)
-		b.settle()
-		b.r.Deliver()
-		b.settle()
-	}
-}
-
-// halt stops the daemon and moves the clock while its stop waits on it: the engine resolves its
-// requests in flight on that clock. The parts of a stop end in real time (a goroutine returns, a
-// server closes) while the daemon bounds each wait on its clock, so a step is taken only when
-// the daemon took the stop signal, is back in its waits and stayed still (stopStill): a step the
-// daemon did not see eats its share of the stop.
-func (b *fullBed) halt(done <-chan int) int {
-	b.t.Helper()
-	b.stop <- syscall.SIGTERM
-	b.waitFor("the daemon to take the stop signal", func() bool { return len(b.stop) == 0 })
-	for {
-		b.r.Deliver()
-		b.settle()
-		still := b.stopStill(done)
-		select {
-		case code := <-done:
-			return code
-		case <-b.limit:
-			b.t.Fatal("the daemon did not stop")
-			return -1
-		default:
-		}
-		if still {
-			b.clk.Advance(10 * time.Millisecond)
-		}
-	}
-}
-
-// stopStill: the clock's count of timers stayed the same over stillSpins yields of the processor
-// and the daemon has not returned meanwhile (as internal/routerd's own stop tests wait): the
-// goroutines that had work had their turn, and a step of the clock falls on a wait.
-func (b *fullBed) stopStill(done <-chan int) bool {
-	p := b.clk.Pending()
-	for range stillSpins {
-		runtime.Gosched()
-		if len(done) > 0 || b.clk.Pending() != p {
-			return false
-		}
-	}
-	return true
-}
+// The bed is in bed_probe_test.go, its clock in clock_probe_test.go; tools/general/build.sh runs
+// these tests (general:test-probe).
 
 // minuteRows are the rows of a minute file by target, after its header.
 func minuteRows(t *testing.T, path string) map[string][][]string {
@@ -314,13 +73,105 @@ func TestFullDaemonMeasures(t *testing.T) {
 	for _, target := range Targets() {
 		checkWholeMinute(t, target.String(), rows[target.String()])
 	}
+	if t.Failed() {
+		_, _, d := b.record()
+		t.Logf("the engine's counters: skipped %v late %v dropped %v foreign %v duplicate %v", d["probe_ticks_skipped"], d["probe_late"],
+			d["probe_dropped"], d["probe_foreign"], d["probe_duplicate"])
+	}
 	if st, err := os.Stat(hour); err != nil || st.Mode().Perm() != stateFileMode {
 		t.Errorf("the hour file: %v, mode %v, want %o", err, st.Mode().Perm(), stateFileMode)
+	}
+	recState, codes, details := b.recordWhen("ok and where the minutes go", func(st any, _ []string, d map[string]any) bool {
+		return st == "ok" && d["probe_store"] != nil
+	})
+	if recState != "ok" || len(codes) != 0 {
+		t.Errorf("the record before the stop: state %v, errors %v", recState, codes)
+	}
+	for _, name := range []string{"probe_store", "outage_store", "results_store", "usage_store"} {
+		if details[name] != StoreCode {
+			t.Errorf("%s is %v, want %q (a folder of the disk is no USB stick)", name, details[name], StoreCode)
+		}
 	}
 	if code := b.halt(done); code != routerd.ExitOK {
 		t.Fatalf("exit %d (stderr %s)", code, b.errOut.String())
 	}
 	b.checkLinesAndStop(run)
+}
+
+// Brief 6 (run-time detection) and verifier finding F1: when the kernel does not give the
+// daemon's group the datagram ICMP socket (net.ipv4.ping_group_range does not hold it), the
+// daemon keeps running and says so clearly: the record is degraded with the error
+// probe_unavailable and probe: icmp_not_permitted, one warning line names the reason, no minute
+// is written, and the stop is clean.
+func TestFullDaemonWithoutPingRange(t *testing.T) {
+	b := newFullBed(t)
+	b.openErr = errors.Join(sock.ErrNotPermitted, syscall.EACCES)
+	done := b.launch()
+	b.advance(10*time.Second, 10*time.Millisecond)
+	state, codes, details := b.recordWhen("the refused socket", func(_ any, c []string, d map[string]any) bool {
+		return len(c) == 1 && d["probe"] != nil
+	})
+	if state != "degraded" || strings.Join(codes, " ") != "probe_unavailable" || details["probe"] != engine.ReasonNotPermitted {
+		t.Fatalf("state %v, errors %v, probe %v", state, codes, details["probe"])
+	}
+	if code := b.halt(done); code != routerd.ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	out := b.out.String()
+	if !strings.Contains(out, `"event":"probe_unavailable"`) || !strings.Contains(out, `"reason":"`+engine.ReasonNotPermitted+`"`) ||
+		!strings.Contains(out, `"event":"component_stop"`) {
+		t.Errorf("the daemon's lines:\n%s", out)
+	}
+	if b.r.sends.Load() != 0 {
+		t.Errorf("%d requests without a socket", b.r.sends.Load())
+	}
+	if entries, err := os.ReadDir(filepath.Join(b.p.StateRoot, folderName)); err != nil || containsMinutes(entries) {
+		t.Errorf("minute files without a socket: %v, %v", entries, err)
+	}
+}
+
+// containsMinutes: a minute file is among the entries.
+func containsMinutes(entries []os.DirEntry) bool {
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "pm-") {
+			return true
+		}
+	}
+	return false
+}
+
+// Verifier finding F10: with a state folder the daemon may not use (here mode 0755: not the
+// daemon's alone) it goes on measuring into the run folder, writes nothing into that folder, and
+// says so: the record is degraded and its errors name the three stores that are not on the
+// disk. It does not say ok with no error.
+func TestFullDaemonSaysARefusedStateFolder(t *testing.T) {
+	b := newFullBed(t)
+	state := filepath.Join(b.p.StateRoot, folderName)
+	if err := os.Chmod(state, 0o755); err != nil { // #nosec G302 -- the wrong mode is the test
+		t.Fatal(err)
+	}
+	done := b.launch()
+	// the minute 10:00 is written some seconds after its end, and the record is renewed at a tick
+	b.advance(70*time.Second, 10*time.Millisecond)
+	st, codes, details := b.recordWhen("the three stores", func(_ any, c []string, _ map[string]any) bool {
+		return strings.Join(c, " ") == "outage_store_unavailable probe_store_unavailable results_store_unavailable"
+	})
+	want := "outage_store_unavailable probe_store_unavailable results_store_unavailable"
+	if st != "degraded" || strings.Join(codes, " ") != want {
+		t.Fatalf("state %v, errors %v; want degraded with %s", st, codes, want)
+	}
+	if details["probe_store"] != "ram" || details["outage_store"] != "memory" || details["probe"] != "ok" {
+		t.Fatalf("details %v", details)
+	}
+	if code := b.halt(done); code != routerd.ExitOK {
+		t.Fatalf("exit %d", code)
+	}
+	if entries, err := os.ReadDir(state); err != nil || len(entries) != 0 {
+		t.Fatalf("the refused folder was written to: %v, %v", entries, err)
+	}
+	if _, err := os.Stat(filepath.Join(b.p.RunRoot, folderName, "probe.txt")); err != nil {
+		t.Fatalf("no minute file in the run folder: %v", err)
+	}
 }
 
 // checkLinesAndStop: the daemon's lines show the start, the probe and the clean stop, the web
@@ -380,36 +231,5 @@ func TestFullDaemonRefusesAForeignRunFolder(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Join(b.p.StateRoot, folderName))
 	if err != nil || len(entries) != 0 || b.r.sends.Load() != 0 {
 		t.Fatalf("state folder %v (%v), requests %d", entries, err, b.r.sends.Load())
-	}
-}
-
-// testPlaces are the full profile's places on folders of the test bed, the test's user in the
-// place of both root and nmbd.
-func testPlaces(t *testing.T) Places {
-	t.Helper()
-	l := host.Layout(t)
-	dir := func(root string) string {
-		d, err := l.Dir(root)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return d
-	}
-	uid, gid := uint32(os.Getuid()), uint32(os.Getgid()) // #nosec G115 -- never negative on Linux
-	p := Places{RunRoot: dir(host.RootRun), StateRoot: dir(host.RootState), ConfFolder: dir(host.RootConfig),
-		WebLogin: filepath.Join(dir(host.RootConfig), "web-login"), RootUID: uid, UID: uid, GID: gid, Known: true}
-	mkdirMode(t, filepath.Join(p.RunRoot, folderName), runMode)
-	mkdirMode(t, filepath.Join(p.StateRoot, folderName), stateMode)
-	return p
-}
-
-// mkdirMode makes a folder with exactly this mode, whatever the umask is.
-func mkdirMode(t *testing.T, path string, mode os.FileMode) {
-	t.Helper()
-	if err := os.Mkdir(path, mode); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(path, mode); err != nil {
-		t.Fatal(err)
 	}
 }

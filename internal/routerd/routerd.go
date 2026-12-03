@@ -113,6 +113,8 @@ type Deps struct {
 	Probe *ProbeConfig
 	// Web wires the read-only web server (package RT-WEB-1; web.go); zero: none.
 	Web WebDeps
+	// Durable describes the profile's durable place (durable.go); zero: the router's USB stick.
+	Durable Durable
 }
 
 // daemon is one run.
@@ -157,6 +159,10 @@ type daemon struct {
 	// web is the read-only web server (web.go); webDeps what wires it.
 	web     webPart
 	webDeps WebDeps
+	// durable is the profile's durable place and durableSince since when (wall ms) each store
+	// that needs it is without it (durable.go).
+	durable      Durable
+	durableSince [durableParts]int64
 	// stopCut is the first part of the stop that did not end within its share ("": none).
 	stopCut string
 	seal    stopSeal // the probe's writes end at the stop (stopseal.go)
@@ -242,7 +248,7 @@ func (d Deps) daemon(dir *statefile.Dir) *daemon {
 	dm := &daemon{clock: d.Clock, dir: dir, rule: d.Folder.fileRule(), stopSig: d.Stop, signals: d.Signals,
 		stderr: d.Stderr, pid: d.Pid, started: d.Clock.Mono(), peers: d.Peers, sandbox: d.sandbox,
 		seccompDefault: d.seccompDefault, profile: d.Profile, memory: d.Memory, synced: d.ClockSynced, syncSource: d.ClockSyncSource, probe: d.Probe,
-		speedDeps: d.Speed, webDeps: d.Web}
+		speedDeps: d.Speed, webDeps: d.Web, durable: d.Durable}
 	dm.status.broken = make(chan struct{})
 	dm.revision, dm.commitTime = buildFacts(d.Build)
 	return dm

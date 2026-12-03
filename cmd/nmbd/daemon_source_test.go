@@ -123,11 +123,12 @@ func TestStartDaemonIsRequireThenRun(t *testing.T) {
 const fullSource = "profile_full.go"
 
 // P-10a (REQ-RE-0234, -0235, -0244 in their native form; brief 2.1, B1): the full profile's
-// --daemon, --status, --results and --outages, and --web-password are wired exactly as the
+// --daemon, --status, --results, --outages, --speedtest and --web-password are wired exactly as the
 // router's: sandbox.Require on what install returned, the refusal, and then the one routerd
 // entry with the proof and the values internal/fulld builds on the product's places. The
 // places are looked up as an argument of that last statement, so nothing is opened before the
-// proof. (--speedtest is M-17's foreground run: TestFullSpeedTestRunsGeneralMain.)
+// proof. --speedtest and --speedtest-cancel are the service's client the same way, and
+// --speedtest-direct (M-17's foreground run) and --web-password come behind the same Require.
 func TestFullStartsAreRequireThenRun(t *testing.T) {
 	require := "proof, err := sandbox.Require(state)"
 	refuse := "if err != nil { return routerd.RefuseStart(clock.New(nil, nil), stderr, err) }"
@@ -135,7 +136,9 @@ func TestFullStartsAreRequireThenRun(t *testing.T) {
 		"startDaemon":      {require, refuse, "return routerd.Run(proof, fulld.WithSignals(fulld.Deps(fulld.System(), stdout, stderr)))"},
 		"startStatus":      {require, refuse, "return routerd.Status(proof, fulld.StatusDeps(fulld.System(), asJSON, stdout, stderr))"},
 		"startResults":     {require, refuse, "return routerd.Results(proof, fulld.ResultsDeps(fulld.System(), outages, stdout, stderr))"},
-		"startWebPassword": {"_, err := sandbox.Require(state)", refuse, "return setWebPassword(fulld.System(), clear, stdout, stderr)"},
+		"startSpeedTest":   {require, refuse, "return routerd.SpeedTest(proof, fulld.SpeedTestDeps(fulld.System(), cancel, stdout, stderr))"},
+		"startSpeedDirect": {"_, err := sandbox.Require(state)", refuse, "return general.Main(stdout, stderr)"},
+		"startWebPassword": {"_, err := sandbox.Require(state)", refuse, "return setWebPassword(fulld.System(), os.Stdin, clear, stdout, stderr)"},
 	} {
 		if got := bodyText(t, fullSource, fn); !reflect.DeepEqual(got, want) {
 			t.Errorf("func %s of %s is\n  %s\nwant exactly\n  %s", fn, fullSource, strings.Join(got, "\n  "), strings.Join(want, "\n  "))
@@ -181,10 +184,11 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		// RT-WEB-1: the web server's wiring (the embedded UI and the function that opens TCP 8080),
 		// handed into Deps and used by the body behind the proof.
 		routerSource + " WebDeps": 2, // round 3: the UI loads lazily, no empty WebDeps
-		// P-10a: the full profile's file names the three ways in, each once and behind
+		// P-10a: the full profile's file names the four ways in, each once and behind
 		// sandbox.Require (TestFullStartsAreRequireThenRun), and the refusal; every value they
 		// are given is built by internal/fulld, which names no way in (its TestOnlyValuesOfRouterd).
-		fullSource + " Run": 1, fullSource + " Status": 1, fullSource + " Results": 1, fullSource + " RefuseStart": 4,
+		fullSource + " Run": 1, fullSource + " Status": 1, fullSource + " Results": 1, fullSource + " SpeedTest": 1,
+		fullSource + " RefuseStart": 6,
 	}
 	if !reflect.DeepEqual(uses, want) {
 		t.Fatalf("names of package routerd in cmd/nmbd: %v, want exactly %v", uses, want)
@@ -237,7 +241,7 @@ var reviewedFiles = map[string]struct {
 	// M-17: --speedtest runs LibreSpeed (general); P-10a: the daemon body and its clients
 	// (routerd, behind sandbox.Require), their values (fulld), the refusal's clock, and the web
 	// page's login client on standard input (login, os, fmt)
-	"profile_full.go": {"!router", []string{"errors", "fmt", "io", "nmb/internal/clock", "nmb/internal/fulld", "nmb/internal/routerd",
+	"profile_full.go": {"!router", []string{"fmt", "io", "nmb/internal/clock", "nmb/internal/fulld", "nmb/internal/routerd",
 		"nmb/internal/sandbox", "nmb/internal/speed/general", "nmb/internal/web/login", "os"}},
 	// P-10a: the --help text of each profile, a constant and nothing else
 	"usage_full.go":   {"!router", nil},
@@ -389,7 +393,7 @@ func TestEveryFlagIsListed(t *testing.T) {
 	}
 	sort.Strings(flags)
 	sort.Strings(other)
-	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go json", "main.go outages", "main.go results", "main.go speedtest", "main.go speedtest-cancel", "main.go status", "main.go version", "main.go web-password", "main.go web-password-clear"}
+	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go json", "main.go outages", "main.go results", "main.go speedtest", "main.go speedtest-cancel", "main.go speedtest-direct", "main.go status", "main.go version", "main.go web-password", "main.go web-password-clear"}
 	wantOther := []string{"main.go flag.ContinueOnError", "main.go flag.NewFlagSet"}
 	if !reflect.DeepEqual(flags, wantFlags) || !reflect.DeepEqual(other, wantOther) {
 		t.Fatalf("flags defined in cmd/nmbd: %v, uses of package flag: %v; reviewed: %v and %v", flags, other, wantFlags, wantOther)

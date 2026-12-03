@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
-	"syscall"
 	"time"
 
 	"nmb/internal/clock"
@@ -74,6 +73,11 @@ const (
 	dataFileMax = 64 << 10
 )
 
+// StoreCode is the status code of the state folder as the place of the minute files, the
+// outages and the speed test rows (probe_store, outage_store, results_store, usage_store): a
+// folder on the machine's disk, not the router's USB stick.
+const StoreCode = "disk"
+
 // WebPort is the port of the read-only web page (owner question Q3, default taken): 8080, as
 // on the router; the daemon holds no capability, so it cannot take a port below 1024.
 const WebPort = 8080
@@ -93,37 +97,8 @@ type Places struct {
 	// login file. Known false: they could not be found; every folder is then refused.
 	UID, GID uint32
 	Known    bool
-}
-
-// System is the product's places. The daemon's user is the one the service unit gives
-// (User=nmbd, a system user made by sysusers.d); no user database is read (brief 2.3). The
-// daemon itself takes its own uid and gid, and the run folder must be owned by that uid. A
-// client started by root (nmbd --status, --web-password) takes the owner and group of the
-// state folder instead, which only root's systemd makes: /var/lib is root's and not writable by
-// anyone else. It is called behind sandbox.Require only (cmd/nmbd).
-func System() Places {
-	p := Places{RunRoot: runRoot, StateRoot: stateRoot, ConfFolder: confFolder, WebLogin: webLogin, RootUID: rootUID}
-	if uid := os.Getuid(); uid != rootUID {
-		p.UID, p.GID, p.Known = uint32(uid), uint32(os.Getgid()), true // #nosec G115 -- a uid and a gid are never negative on Linux
-		return p
-	}
-	p.UID, p.GID, p.Known = ownerOf(filepath.Join(stateRoot, folderName))
-	return p
-}
-
-// ownerOf is the owner and group of a folder, opened without following a link; false when it
-// is missing, no folder or root's own (root is never the daemon's user in the product).
-func ownerOf(path string) (uid, gid uint32, ok bool) {
-	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
-	if err != nil {
-		return 0, 0, false
-	}
-	defer func() { _ = syscall.Close(fd) }()
-	var st syscall.Stat_t
-	if syscall.Fstat(fd, &st) != nil || st.Uid == rootUID {
-		return 0, 0, false
-	}
-	return st.Uid, st.Gid, true
+	// Reason is why they are not known (a code of system.go); "" when they are.
+	Reason string
 }
 
 // rootRule is what a root must be: its owner's, not writable by group or others.
@@ -200,6 +175,7 @@ func Deps(p Places, stdout, stderr io.Writer) routerd.Deps {
 		Build:           debug.ReadBuildInfo,
 		Memory:          routerd.ReadMemory,
 		Redirect:        routerd.RedirectStderr,
+		Durable:         routerd.Durable{Code: StoreCode, Required: true},
 		Probe:           p.Probe(),
 		Speed:           p.Speed(),
 		Web:             p.Web(clock.New(nil, nil)),
@@ -222,11 +198,21 @@ func ResultsDeps(p Places, outages bool, stdout, stderr io.Writer) routerd.Resul
 	return routerd.ResultsDeps{Folder: p.Folder(), Out: stdout, Stderr: stderr, Outages: outages}
 }
 
-// Targets parses the default target list; nil when it does not parse (a build error, caught by
+// SpeedTestDeps wires the client of --speedtest and --speedtest-cancel: it asks the running
+// daemon over its control socket.
+func SpeedTestDeps(p Places, cancel bool, stdout, stderr io.Writer) routerd.SpeedDepsCLI {
+	return routerd.SpeedDepsCLI{Folder: p.Folder(), Out: stdout, Stderr: stderr, Cancel: cancel}
+}
+
+// Targets is the default target list; nil when it does not parse (a build error, caught by
 // TestProbeDefaults).
-func Targets() []netip.Addr {
+func Targets() []netip.Addr { return parseTargets(probeTargets) }
+
+// parseTargets parses a comma list of addresses; one that is no address makes the whole list
+// nothing (a list with a hole is never measured as if it were whole).
+func parseTargets(list string) []netip.Addr {
 	var out []netip.Addr
-	for _, f := range strings.Split(probeTargets, ",") {
+	for _, f := range strings.Split(list, ",") {
 		a, err := netip.ParseAddr(f)
 		if err != nil {
 			return nil
@@ -269,9 +255,20 @@ func (p Places) Speed() routerd.SpeedDeps {
 		},
 		Stick:     p.openState,
 		StickRule: p.fileRule(),
-		Listening: func() (int, error) { return netx.ListeningSockets(netx.SystemSources(), p.UID) },
+		Listening: p.listening(netx.SystemSources()),
 		Run:       speedRun(debug.ReadBuildInfo),
 	}
+}
+
+// listening counts the daemon's own listening network sockets in the socket tables of src.
+func (p Places) listening(src netx.Sources) func() (int, error) {
+	return func() (int, error) { return netx.ListeningSockets(src, p.UID) }
+}
+
+// engineDeps are the iPerf3 engine's parts: its cookie and payload seed from the kernel, the
+// build's identity, and the kernel's receive-buffer ceiling read at the start of a download.
+func engineDeps(read func() (*debug.BuildInfo, bool)) iperf3.Deps {
+	return iperf3.Deps{Random: kernrand.Read, Version: Identity(read), RecvCeiling: tcpRmemMax}
 }
 
 // speedRun wires the speed-test runner: M-09a's iPerf3 engine with the router's limits (owner
@@ -279,7 +276,7 @@ func (p Places) Speed() routerd.SpeedDeps {
 // seed from the kernel, the unbound dialer and the link facts of the kernel's files. An engine
 // that cannot be made leaves the runner out.
 func speedRun(read func() (*debug.BuildInfo, bool)) routerd.RunDeps {
-	e, err := iperf3.New(iperf3.Deps{Random: kernrand.Read, Version: Identity(read), RecvCeiling: tcpRmemMax}, iperf3.RouterLimits())
+	e, err := iperf3.New(engineDeps(read), iperf3.RouterLimits())
 	if err != nil {
 		return routerd.RunDeps{}
 	}
@@ -288,8 +285,11 @@ func speedRun(read func() (*debug.BuildInfo, bool)) routerd.RunDeps {
 }
 
 // tcpRmemMax reads net.ipv4.tcp_rmem max at the start of a download; not read: absent.
-func tcpRmemMax() (int, bool) {
-	b, err := os.ReadFile(tcpRmemPath)
+func tcpRmemMax() (int, bool) { return rmemMax(tcpRmemPath) }
+
+// rmemMax reads the third number of a tcp_rmem file.
+func rmemMax(path string) (int, bool) {
+	b, err := os.ReadFile(path) // #nosec G304 -- the kernel's one file, or a test's
 	if err != nil {
 		return 0, false
 	}
@@ -326,12 +326,16 @@ func validRevision(v string) bool {
 // never called. The login's clock is a real clock of its own; only its monotonic time is used.
 func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	d := routerd.WebDeps{UI: ui.Load,
-		Listen: func() (lite.Listener, error) { return net.ListenTCP("tcp", &net.TCPAddr{Port: WebPort}) }}
+		Listen: func() (lite.Listener, error) { return net.ListenTCP("tcp", webAddr()) }}
 	if l, err := login.New(login.Config{Clock: clk, Path: p.WebLogin, Owner: p.LoginOwner(), Random: kernrand.Read}); err == nil {
 		d.Login = l
 	}
 	return d
 }
+
+// webAddr is where the web page listens: WebPort on every address of the machine (the server
+// itself takes only private, link-local and loopback peers).
+func webAddr() *net.TCPAddr { return &net.TCPAddr{Port: WebPort} }
 
 // WebPassword wires the client of --web-password and --web-password-clear on standard input.
 func WebPassword(p Places, in *os.File) login.ClientDeps {

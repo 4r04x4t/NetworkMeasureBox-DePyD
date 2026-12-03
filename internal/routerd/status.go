@@ -214,7 +214,7 @@ func (dm *daemon) statusErrors() []status.ErrorItem {
 	if ts := dm.status.listenFailedTS; ts != 0 {
 		out = append(out, status.ErrorItem{Code: errStatusListen, SinceTS: ts})
 	}
-	return append(out, dm.measureErrors()...)
+	return append(append(out, dm.measureErrors()...), dm.durableErrors()...)
 }
 
 // details are the members of the record's details, in the order of brief 3.5: codes and
