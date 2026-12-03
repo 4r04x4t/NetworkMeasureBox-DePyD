@@ -33,7 +33,8 @@ func TestHistorySamplesIntoStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	ms := t0.UnixMilli()
-	h.Sample(result.Result{Target: 0, Outcome: result.Answered, TxWallMs: ms, RTT: 1500 * time.Microsecond})
+	h.RTT(0, ms, 1500*time.Microsecond)
+	h.Sample(result.Result{Target: 0, Outcome: result.Answered, TxWallMs: ms})
 	h.Sample(result.Result{Target: 0, Outcome: result.LostTimeout, TxWallMs: ms + 500})
 	h.Sample(result.Result{Target: 1, Outcome: result.NotMeasured, TxWallMs: ms})
 	h.Sample(result.Result{Target: 7, Outcome: result.Answered, TxWallMs: ms})

@@ -11,7 +11,6 @@ import (
 	"nmb/internal/probe/echo"
 	"nmb/internal/probe/engine"
 	"nmb/internal/probe/minute"
-	"nmb/internal/probe/result"
 	"nmb/internal/statefile"
 )
 
@@ -25,6 +24,7 @@ import (
 
 // ProbeConfig is what the daemon measures; nil in Deps: it measures nothing.
 type ProbeConfig struct {
+	probeExtra
 	Targets  []netip.Addr
 	Interval time.Duration
 	// AllowLoopback: see engine.Config; the trace helper's alone.
@@ -38,9 +38,6 @@ type ProbeConfig struct {
 	Data DataPlace
 	// Outage is the outage engine's part (package M-02a; outage.go).
 	Outage OutageConfig
-	// Samples, when set (the general build only, samples_general.go), takes every request's
-	// outcome for the history database; it must not block.
-	Samples func(result.Result)
 	// started, when set (the tests of this package), gets the engine once it runs.
 	started func(*engine.Engine)
 }

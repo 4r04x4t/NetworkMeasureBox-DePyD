@@ -121,7 +121,7 @@ func (e *Engine) expire(now clock.Mono) {
 		if s.state == slotPending && now.Sub(s.txMono) >= Timeout {
 			e.resolve(s, slotExpired)
 			e.stats.addTarget(s.target, &e.stats.lostTimeout)
-			e.outcome(s.target, result.LostTimeout, s.txMono, s.txWallNs, 0)
+			e.outcome(s.target, result.LostTimeout, s.txMono, s.txWallNs)
 		}
 	}
 }

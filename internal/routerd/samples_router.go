@@ -4,5 +4,8 @@ package routerd
 
 import "nmb/internal/probe/engine"
 
-// chainSamples: the router keeps no history database; ProbeConfig.Samples is never set there.
+// probeExtra is empty on the router: it keeps no history database (samples_general.go).
+type probeExtra struct{}
+
+// chainSamples does nothing on the router.
 func chainSamples(*ProbeConfig, *engine.Deps) {}

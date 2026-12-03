@@ -4,11 +4,7 @@
 // imports nothing of the sockets.
 package result
 
-import (
-	"time"
-
-	"nmb/internal/clock"
-)
+import "nmb/internal/clock"
 
 // Outcome is what became of one due request.
 type Outcome uint8
@@ -36,7 +32,4 @@ type Result struct {
 	Outcome  Outcome
 	TxMono   clock.Mono
 	TxWallMs int64
-	// RTT is the round trip of an Answered request as the minute books it (timing.Select);
-	// zero for every other outcome (a value that was not measured is absent).
-	RTT time.Duration
 }

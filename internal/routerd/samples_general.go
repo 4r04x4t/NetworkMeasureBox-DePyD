@@ -3,13 +3,21 @@
 package routerd
 
 import (
+	"time"
+
 	"nmb/internal/probe/engine"
 	"nmb/internal/probe/result"
 )
 
-// chainSamples hands every request's outcome to ProbeConfig.Samples as well (the general
-// build's history database, package S-02x; brief C-02 2.5: the store computes the minutes from
-// the raw samples). Samples must not block: it runs on the engine's goroutine.
+// probeExtra is the general build's part of ProbeConfig (package S-02x): the history database's
+// sink. Samples takes every request's outcome, RTT the round trip of an answered one just before
+// its outcome; neither may block (they run on the engine's goroutine).
+type probeExtra struct {
+	Samples func(result.Result)
+	RTT     func(target int, txWallMs int64, rtt time.Duration)
+}
+
+// chainSamples hands the outcomes to Samples as well as to the outage engine.
 func chainSamples(cfg *ProbeConfig, deps *engine.Deps) {
 	if cfg.Samples == nil {
 		return
@@ -21,4 +29,5 @@ func chainSamples(cfg *ProbeConfig, deps *engine.Deps) {
 		}
 		take(r)
 	}
+	deps.RTT = cfg.RTT
 }

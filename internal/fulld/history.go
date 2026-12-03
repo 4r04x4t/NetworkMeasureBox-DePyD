@@ -27,6 +27,9 @@ type History struct {
 	st      *sqlite.Store
 	clk     clock.Clock
 	ids     []int64 // store target id per probe target index
+	// rtt is the round trip the engine booked for each target's request just before its
+	// Answered outcome (same goroutine, so no lock), keyed by its send time.
+	rtt []pendingRTT
 	ch      chan store.Sample
 	dropped atomic.Int64
 	stop    chan struct{}
@@ -45,8 +48,22 @@ func NewHistory(ctx context.Context, st *sqlite.Store, clk clock.Clock, targets 
 		}
 		h.ids = append(h.ids, r.ID)
 	}
+	h.rtt = make([]pendingRTT, len(h.ids))
 	go h.run()
 	return h, nil
+}
+
+type pendingRTT struct {
+	txWallMs int64
+	rtt      time.Duration
+	set      bool
+}
+
+// RTT is ProbeConfig.RTT: the booked round trip of an answered request.
+func (h *History) RTT(target int, txWallMs int64, rtt time.Duration) {
+	if target >= 0 && target < len(h.rtt) {
+		h.rtt[target] = pendingRTT{txWallMs, rtt, true}
+	}
 }
 
 // Sample is ProbeConfig.Samples: one request's outcome. A request that is no sample
@@ -56,9 +73,10 @@ func (h *History) Sample(r result.Result) {
 		return
 	}
 	x := store.Sample{TargetID: h.ids[r.Target], TS: time.UnixMilli(r.TxWallMs).UTC()}
-	if r.Outcome == result.Answered && r.RTT > 0 {
-		x.RTTus = store.Some(max(r.RTT.Microseconds(), 1))
+	if p := h.rtt[r.Target]; r.Outcome == result.Answered && p.set && p.txWallMs == r.TxWallMs && p.rtt > 0 {
+		x.RTTus = store.Some(max(p.rtt.Microseconds(), 1))
 	}
+	h.rtt[r.Target] = pendingRTT{}
 	select {
 	case h.ch <- x:
 	default:
