@@ -4,7 +4,6 @@ package routerd
 
 import (
 	"io"
-	"nmb/internal/ipc"
 	"nmb/internal/probe/engine"
 	"nmb/internal/probe/outage"
 	"nmb/internal/speedstore"
@@ -35,4 +34,4 @@ type resultsExtra struct{}
 
 func (*ResultsDeps) offline(io.Writer) bool { return false }
 
-func (*daemon) historyResults(h ipc.Handler) ipc.Handler { return h }
+func (*daemon) historyRows() func(int64, int) ([]speedstore.Row, bool, bool) { return nil }
