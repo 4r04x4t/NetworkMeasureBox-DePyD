@@ -538,6 +538,8 @@
   "config.telegram.allowed_chat_ids.label": "Engedélyezett csevegés-azonosítók",
   "config.telegram.backup_passphrase.help": "A jelmondat, amellyel a bot a Telegramra küldött mentéseket titkosítja. Titkosan tárolódik, és soha nem jelenik meg.",
   "config.telegram.backup_passphrase.label": "Mentési jelmondat",
+  "config.telegram.daily_report.help": "A Telegram-bot minden csevegésnek elküldi az előző nap SLA-jelentését (HTML-fájlként) helyi idő szerint 00:05-kor. Az nmb-bot újraindításakor lép életbe.",
+  "config.telegram.daily_report.label": "Napi SLA-jelentés",
   "config.telegram.enabled.help": "Be- vagy kikapcsolja a Telegram-botot.",
   "config.telegram.enabled.label": "Telegram-bot",
   "config.telegram.label": "Telegram-bot",

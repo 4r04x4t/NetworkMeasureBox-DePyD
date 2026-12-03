@@ -74,7 +74,8 @@ func (h *History) makeReport(ctx context.Context, req *ipc.Request) (any, error)
 	if err := req.Decode(&a); err != nil {
 		return nil, err
 	}
-	d, ok := report.ParseWindow(a.Window, report.MaxWebWindow)
+	now := h.clk.Wall()
+	start, end, ok := reportWindow(a.Window, now, time.Local)
 	if !ok || !dossier.Known(a.Lang) || h.db == nil {
 		return nil, ipc.NewError(ipc.CodeInvalid, "window or lang out of range")
 	}
@@ -84,9 +85,7 @@ func (h *History) makeReport(ctx context.Context, req *ipc.Request) (any, error)
 	}
 	ctx, cancel := context.WithTimeout(ctx, reportTimeout)
 	defer cancel()
-	end := h.clk.Wall().UnixMilli()
-	start := end - d.Milliseconds()
-	data, err := loadDossier(ctx, h.db, h.conf, start, end, end)
+	data, err := loadDossier(ctx, h.db, h.conf, start, end, now.UnixMilli())
 	if err != nil {
 		return nil, ipc.NewError(ipc.CodeUnavailable, "the stored measurements cannot be read")
 	}
@@ -129,4 +128,23 @@ func (h *History) reportPart(_ context.Context, req *ipc.Request) (any, error) {
 		c.token, c.data = "", nil // read once
 	}
 	return p, nil
+}
+
+// DayWindow is the report window "day" (package B11): the previous calendar day in the box's
+// zone, 23, 24 or 25 hours at a DST change (brief R-03 4.15, R03-R07).
+const DayWindow = "day"
+
+// reportWindow is the window's start and end (ms): "day", else a window of report.ParseWindow
+// (at most report.MaxWebWindow) ending now.
+func reportWindow(w string, now time.Time, loc *time.Location) (start, end int64, ok bool) {
+	if w == DayWindow {
+		l := now.In(loc)
+		today := time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, loc)
+		return today.AddDate(0, 0, -1).UnixMilli(), today.UnixMilli(), true
+	}
+	d, ok := report.ParseWindow(w, report.MaxWebWindow)
+	if !ok {
+		return 0, 0, false
+	}
+	return now.UnixMilli() - d.Milliseconds(), now.UnixMilli(), true
 }

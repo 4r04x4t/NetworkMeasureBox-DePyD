@@ -5193,6 +5193,19 @@
         "usb"
       ]
     },
+    "telegram.daily_report": {
+      "apply": "restart:bot",
+      "class": "plain",
+      "confirm": "none",
+      "default": "false",
+      "desc": "native key (package B11): whether the general build's bot sends every listed chat the SLA dossier of the previous calendar day (the box's zone) at 00:05 local time; nmb-bot reads root's nmb.conf at its start",
+      "doc": "config.telegram.daily_report",
+      "owner": "S-11",
+      "python": "none",
+      "status": "active",
+      "type": "bool",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
     "telegram.enabled": {
       "access_key": true,
       "apply": "live",

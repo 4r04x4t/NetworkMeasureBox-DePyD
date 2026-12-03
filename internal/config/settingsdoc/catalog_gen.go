@@ -213,6 +213,7 @@ var keyDocs = [...]Doc{
 	{Name: "telegram.alert_on_loss", Label: "Packet loss alerts", Help: "When on, the bot sends a message when the packet loss goes above its threshold."},
 	{Name: "telegram.allowed_chat_ids", Label: "Allowed chat IDs", Help: "The Telegram chat IDs the bot answers and sends alerts to. Messages from any other chat are ignored."},
 	{Name: "telegram.backup_passphrase", Label: "Backup passphrase", Help: "The passphrase that encrypts backups the bot sends to Telegram. It is stored secret and never shown."},
+	{Name: "telegram.daily_report", Label: "Daily SLA report", Help: "Send every chat of the Telegram bot the SLA report of the previous day (as an HTML file) at 00:05 local time. Takes effect when nmb-bot restarts."},
 	{Name: "telegram.enabled", Label: "Telegram bot", Help: "Turns the Telegram bot on or off."},
 	{Name: "telegram.share_openvpn", Label: "Share OpenVPN profiles", Help: "When on, the bot may send an OpenVPN client profile on request."},
 	{Name: "telegram.share_wifi_password", Label: "Share Wi-Fi password", Help: "When on, the bot may send the access point's Wi-Fi password on request."},

@@ -538,6 +538,8 @@
   "config.telegram.allowed_chat_ids.label": "允许的聊天 ID",
   "config.telegram.backup_passphrase.help": "机器人用来加密发送到 Telegram 的备份的密码短语。它保密存储，从不显示。",
   "config.telegram.backup_passphrase.label": "备份密码短语",
+  "config.telegram.daily_report.help": "Telegram 机器人在当地时间 00:05 向每个聊天发送前一天的 SLA 报告（HTML 文件）。重启 nmb-bot 后生效。",
+  "config.telegram.daily_report.label": "每日 SLA 报告",
   "config.telegram.enabled.help": "开启或关闭 Telegram 机器人。",
   "config.telegram.enabled.label": "Telegram 机器人",
   "config.telegram.label": "Telegram 机器人",

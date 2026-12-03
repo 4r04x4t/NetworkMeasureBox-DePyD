@@ -214,6 +214,14 @@
           "sub": false
         },
         {
+          "metas": [],
+          "names": ["*.md"],
+          "owner": "R-03",
+          "path": "spec/report",
+          "raw": false,
+          "sub": false
+        },
+        {
           "desc": "reserved for X2-01",
           "metas": [],
           "names": ["*.md"],

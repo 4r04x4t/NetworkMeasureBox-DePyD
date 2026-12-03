@@ -538,6 +538,8 @@
   "config.telegram.allowed_chat_ids.label": "Дозволені ID чатів",
   "config.telegram.backup_passphrase.help": "Парольна фраза, якою бот шифрує резервні копії, надіслані в Telegram. Зберігається таємно й ніколи не показується.",
   "config.telegram.backup_passphrase.label": "Парольна фраза резервних копій",
+  "config.telegram.daily_report.help": "Надсилає кожному чату Telegram-бота звіт SLA за попередній день (файлом HTML) о 00:05 за місцевим часом. Діє після перезапуску nmb-bot.",
+  "config.telegram.daily_report.label": "Щоденний звіт SLA",
   "config.telegram.enabled.help": "Вмикає або вимикає Telegram-бота.",
   "config.telegram.enabled.label": "Telegram-бот",
   "config.telegram.label": "Telegram-бот",

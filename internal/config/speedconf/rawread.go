@@ -30,17 +30,20 @@ func ReadRaw(src Source) ([]byte, State, string) {
 
 // GeneralReadKeys are the keys of nmb.conf the general build reads: the speed reader's keys (its
 // generated rows), [web] enabled (the port's switch) and [web] trusted_interfaces
-// (TrustedInterfaces) and [telegram] summary_hour (read by nmb-bot at its start; package
-// S-11h). [telegram] enabled is read by the dialect but used only by the router's bot, which
+// (TrustedInterfaces) and [telegram] summary_hour and daily_report (read by nmb-bot at its start; packages
+// S-11h, B11). [telegram] enabled is read by the dialect but used only by the router's bot, which
 // the general build does not run, so it is not listed.
 func GeneralReadKeys() []string {
 	rows := keyRows()
-	out := make([]string, 0, len(rows)+3)
+	out := make([]string, 0, len(rows)+4)
 	for i := range rows {
 		out = append(out, rows[i].Name)
 	}
-	return append(out, webSection+"."+webKey, webSection+"."+trustedKey, SummaryHourKey)
+	return append(out, webSection+"."+webKey, webSection+"."+trustedKey, SummaryHourKey, DailyReportKey)
 }
 
 // SummaryHourKey is the general build's bot's summary hour (spec/config/keys.json).
 const SummaryHourKey = "telegram.summary_hour"
+
+// DailyReportKey switches the general build's bot's daily SLA dossier (package B11).
+const DailyReportKey = "telegram.daily_report"

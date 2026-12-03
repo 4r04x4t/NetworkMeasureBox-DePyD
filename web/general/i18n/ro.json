@@ -538,6 +538,8 @@
   "config.telegram.allowed_chat_ids.label": "ID-uri de chat permise",
   "config.telegram.backup_passphrase.help": "Fraza de acces cu care botul criptează copiile de rezervă trimise pe Telegram. Este stocată secret și nu este afișată niciodată.",
   "config.telegram.backup_passphrase.label": "Fraza de acces pentru copii de rezervă",
+  "config.telegram.daily_report.help": "Trimite fiecărei conversații a botului Telegram raportul SLA al zilei precedente (fișier HTML) la 00:05, ora locală. Intră în vigoare la repornirea nmb-bot.",
+  "config.telegram.daily_report.label": "Raport SLA zilnic",
   "config.telegram.enabled.help": "Pornește sau oprește botul Telegram.",
   "config.telegram.enabled.label": "Bot Telegram",
   "config.telegram.label": "Bot Telegram",

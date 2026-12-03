@@ -88,6 +88,9 @@ type Deps struct {
 	FreeMemory func()
 	// SummaryHour is the local hour of the daily summary (0..23; ReadSummaryHour).
 	SummaryHour int
+	// DailyReport: send the previous day's SLA dossier at 00:05 local time (ReadDailyReport;
+	// package B11).
+	DailyReport bool
 	// Languages keeps the chats' own languages (LangFile; nil: none).
 	Languages chat.Languages
 	// VPN is nmb-wg's link and Photos the client's photo calls (/vpn; nil: none).
@@ -133,6 +136,10 @@ func Run(d Deps) int {
 	go func() { defer wg.Done(); poll(ctx, d, cb, work) }()
 	go func() { defer wg.Done(); worker(ctx, cb, work) }()
 	go func() { defer wg.Done(); summaries(ctx, d, cb, send) }()
+	if d.DailyReport {
+		wg.Add(1)
+		go func() { defer wg.Done(); dailyReports(ctx, d, cb) }()
+	}
 	select {
 	case <-d.Stop:
 	case <-ctx.Done():
@@ -267,6 +274,79 @@ func summaries(ctx context.Context, d Deps, cb *chat.Bot, send *Paced) {
 			send.SendMessage(ctx, id, cb.SummaryText(digest, id))
 		}
 	}
+}
+
+// The daily report (package B11; brief R-03 4.15): at 00:05 local time, the previous calendar
+// day, while nmbd says the clock is synchronised; a failed day is tried again every
+// reportRetry until reportGiveUp local time. A start after 00:05 does not send that day's.
+const (
+	reportMinute = 5
+	reportRetry  = 15 * time.Minute
+	reportGiveUp = 6 // hour
+	// EventDailyReport: the day's dossier was sent (or given up).
+	EventDailyReport = "bot_daily_report"
+)
+
+func dailyReports(ctx context.Context, d Deps, cb *chat.Bot) {
+	loc := d.Location
+	if loc == nil {
+		loc = time.UTC
+	}
+	done := reportStartDone(d.Clock.Wall().In(loc))
+	var next time.Time
+	t := d.Clock.NewTicker(summaryCheck)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C():
+		}
+		now := d.Clock.Wall()
+		local := now.In(loc)
+		today := dayOf(local)
+		act := reportAction(local, done)
+		if act == reportWait || now.Before(next) || !cb.ClockSynced() {
+			continue
+		}
+		if act == reportLate {
+			done = today
+			d.Log.Emit(bot.LevelWarn, EventDailyReport, bot.Code("result", "given_up"))
+			continue
+		}
+		y := local.AddDate(0, 0, -1)
+		if cb.DailyReport(ctx, d.Settings.ChatIDs, dayOf(y)) {
+			done = today
+			d.Log.Emit(bot.LevelInfo, EventDailyReport, bot.Count("chats", int64(len(d.Settings.ChatIDs))))
+			continue
+		}
+		next = now.Add(reportRetry)
+	}
+}
+
+// reportStartDone is the day counted as sent at a start at local: today's once 00:05 has passed.
+func reportStartDone(local time.Time) string {
+	if local.Hour() > 0 || local.Minute() >= reportMinute {
+		return dayOf(local)
+	}
+	return ""
+}
+
+// What the daily report loop does at local time with the day done sent.
+const (
+	reportWait = iota // not yet 00:05, or today's is sent
+	reportSend        // send (or try again)
+	reportLate        // past reportGiveUp: today's is given up
+)
+
+func reportAction(local time.Time, done string) int {
+	switch {
+	case dayOf(local) == done || local.Hour() == 0 && local.Minute() < reportMinute:
+		return reportWait
+	case local.Hour() >= reportGiveUp:
+		return reportLate
+	}
+	return reportSend
 }
 
 func dayOf(t time.Time) string { return t.Format(time.DateOnly) }
