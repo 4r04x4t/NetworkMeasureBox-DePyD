@@ -18,18 +18,31 @@ type wtx struct {
 
 // wreq is one write request on the writer's queue (brief 2.3, 4.2).
 type wreq struct {
-	rows int
-	fn   func(*wtx) error
-	done chan error
+	rows  int
+	maint bool // the store's own maintenance: accepted while Close drains
+	raw   bool // run outside a transaction (checkpoint, incremental_vacuum, journal work)
+	fn    func(*wtx) error
+	done  chan error
 }
 
 // write queues fn on the writer and waits for its own answer. A full queue is ErrUnavailable at
 // once (brief 2.14); a closed store is ErrUnavailable. When ctx ends first the request may
 // still commit; its answer is then dropped.
 func (s *Store) write(ctx context.Context, rows int, fn func(*wtx) error) error {
-	r := &wreq{rows: max(rows, 1), fn: fn, done: make(chan error, 1)}
+	return s.submit(ctx, &wreq{rows: max(rows, 1), fn: fn, done: make(chan error, 1)})
+}
+
+// writeRaw runs fn on the writer connection outside any transaction (maintenance only).
+func (s *Store) writeRaw(ctx context.Context, fn func(*wtx) error) error {
+	return s.submit(ctx, &wreq{rows: 1, raw: true, fn: fn, done: make(chan error, 1)})
+}
+
+func (s *Store) submit(ctx context.Context, r *wreq) error {
+	if s.readOnly {
+		return store.Refused("readonly", nil)
+	}
 	s.mu.RLock()
-	if s.closed {
+	if s.closed || s.closing && !r.maint {
 		s.mu.RUnlock()
 		return store.Unavailable("closed", nil)
 	}
@@ -55,16 +68,32 @@ func (s *Store) write(ctx context.Context, rows int, fn func(*wtx) error) error 
 func (s *Store) run() {
 	defer close(s.writerDone)
 	for first := range s.reqs {
-		s.group(first)
+		for r := first; r != nil; {
+			r = s.dispatch(r)
+		}
 	}
 }
 
-func (s *Store) group(first *wreq) {
+// dispatch runs one request outside a transaction, or a group; it returns a request taken from
+// the queue that could not join the group (a raw one), to run next.
+func (s *Store) dispatch(r *wreq) *wreq {
+	if r.raw {
+		err := r.fn(&wtx{s: s.w, now: s.clk.Wall().UTC()})
+		if err != nil {
+			s.health.failedWrites.Add(1)
+		}
+		r.done <- typed(err)
+		return nil
+	}
+	return s.group(r)
+}
+
+func (s *Store) group(first *wreq) (carry *wreq) {
 	batch := []*wreq{first}
 	errs := []error{nil}
 	if _, err := s.w.exec("BEGIN IMMEDIATE"); err != nil {
 		first.done <- store.Unavailable("busy", err)
-		return
+		return nil
 	}
 	start := s.clk.Mono()
 	rows := 0
@@ -76,6 +105,10 @@ func (s *Store) group(first *wreq) {
 		}
 		next, ok := s.tryNext()
 		if !ok {
+			break
+		}
+		if next.raw {
+			carry = next
 			break
 		}
 		batch = append(batch, next)
@@ -92,6 +125,7 @@ func (s *Store) group(first *wreq) {
 	for i, r := range batch {
 		r.done <- errs[i]
 	}
+	return carry
 }
 
 func (s *Store) tryNext() (*wreq, bool) {

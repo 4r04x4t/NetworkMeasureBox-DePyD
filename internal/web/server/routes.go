@@ -46,8 +46,10 @@ type Request struct {
 	// Peer is the client's address; Session whether the request carries a live session.
 	Peer    netip.Addr
 	Session bool
-	Query   Values
-	Body    Values
+	// Local is the box's own address the request arrived on (no zone); invalid when unknown.
+	Local netip.Addr
+	Query Values
+	Body  Values
 	// Path holds the values of the pattern's {name} segments.
 	Path map[string]string
 

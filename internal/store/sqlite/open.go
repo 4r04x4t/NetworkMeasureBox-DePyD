@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,26 +15,103 @@ import (
 	"nmb/internal/store/header"
 )
 
-// Open opens or creates RUN/db/live.db in mode live (F-04b 3.14 lifecycle). A file that is not
-// a native database of this schema is refused with its code and left as it is; the migration
-// of a Python file and the open order with the persistent copy are C-02c's and C-02b's.
+// Open opens the live database in mode live or verify, or the persistent copy in mode readonly
+// (F-04b 3.14 lifecycle; brief 2.8, 2.16). Mode live runs the boot order of F-04b 3.9 steps
+// 1-4 with PersistDir: stale temporary copy removed, a bad live file refused and kept, a missing
+// one restored from the persistent copy, else an empty seeded file. The migration of a Python
+// file (step 4's first branch) and the bridge decision (step 0) are C-02c's.
 func Open(o Options) (*Store, error) {
 	if o.Clock == nil || o.Dir == "" || o.Profile.Name == "" {
 		return nil, store.Invalid("options")
+	}
+	switch o.Mode {
+	case ModeReadonly:
+		return openReadonly(o)
+	case ModeVerify:
+		if err := verifyPaths(o); err != nil {
+			return nil, err
+		}
+	case ModeLive:
+	default:
+		return nil, store.Invalid("mode")
 	}
 	dir, err := lockDir(o.Dir)
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{clk: o.Clock, dir: dir, path: filepath.Join(o.Dir, LiveName), prof: o.Profile, done: make(chan struct{})}
-	if err := s.openFiles(o); err != nil {
+	s := newStore(o, dir)
+	if err := s.openAll(o); err != nil {
+		if s.pdir != nil {
+			_ = s.pdir.Close()
+		}
 		_ = dir.Close()
 		return nil, err
+	}
+	return s, nil
+}
+
+func newStore(o Options, dir *os.File) *Store {
+	return &Store{clk: o.Clock, dir: dir, path: filepath.Join(o.Dir, LiveName), prof: o.Profile,
+		done: make(chan struct{}), mode: o.Mode, roll: newRollupState(), prune: newPruneState(),
+		snapMu: make(chan struct{}, 1)}
+}
+
+func (s *Store) openAll(o Options) error {
+	if o.PersistDir != "" && o.Mode == ModeLive {
+		p, err := openDirChecked(o.PersistDir)
+		if err != nil {
+			return err
+		}
+		s.pdir = p
+	}
+	if err := s.bootOrder(o); err != nil {
+		return err
+	}
+	if err := s.openFiles(o); err != nil {
+		return err
 	}
 	s.reqs = make(chan *wreq, WriterQueue)
 	s.writerDone = make(chan struct{})
 	go s.run()
-	return s, nil
+	s.life.runNotRAM = !runIsRAM(s.dir)
+	ctx := context.Background()
+	for _, r := range s.life.refused {
+		s.event("db_refused", "crit", map[string]any{"file": r.File, "reason": r.Reason, "renamed_to": r.Name})
+	}
+	if c := s.life.restoreFailed; c != "" {
+		s.event("db_refused", "crit", map[string]any{"file": "persistent", "reason": c})
+	}
+	s.moveRefusedOut()
+	if err := s.loadRollup(ctx, o.Clock.Wall()); err != nil {
+		return s.abort(err)
+	}
+	if err := s.loadNewest(ctx); err != nil {
+		return s.abort(err)
+	}
+	s.startMaint(o.Synced)
+	return nil
+}
+
+// abort stops a store whose start failed after the writer began.
+func (s *Store) abort(err error) error {
+	s.mu.Lock()
+	s.closed = true
+	close(s.reqs)
+	close(s.done)
+	s.mu.Unlock()
+	<-s.writerDone
+	s.closeConns()
+	return store.Refused("io_error", err)
+}
+
+// runIsRAM: RUN should be tmpfs or ramfs (REQ-RE-0103); the store only reports it.
+func runIsRAM(dir *os.File) bool {
+	var st unix.Statfs_t
+	if unix.Fstatfs(int(dir.Fd()), &st) != nil { // #nosec G115 -- a descriptor fits an int
+		return false
+	}
+	t := uint32(st.Type) // #nosec G115 -- f_type is a 32-bit magic on every architecture
+	return t == uint32(unix.TMPFS_MAGIC) || t == uint32(unix.RAMFS_MAGIC)
 }
 
 // lockDir checks the folder (a real directory, no group or other access, brief 2.1) and holds
@@ -156,7 +234,7 @@ func (s *Store) restrictModes() error {
 		if err != nil || !fi.Mode().IsRegular() || linkCount(fi) != 1 {
 			return store.Refused("io_error", fmt.Errorf("%s: not a plain file with one link", filepath.Base(p)))
 		}
-		if err := os.Chmod(p, fileMode); err != nil { // #nosec G302 -- 0640 is the contract's mode of the database files (F-04b 7)
+		if err := chmodNoFollow(p); err != nil {
 			return store.Refused("io_error", err)
 		}
 	}
@@ -190,4 +268,14 @@ func (s *Store) closeConns() {
 		s.w.close()
 		_ = c.Close()
 	}
+}
+
+// chmodNoFollow sets 0640 through a descriptor (fchmod; no path call, no link followed).
+func chmodNoFollow(p string) error {
+	f, err := os.OpenFile(p, os.O_RDONLY|noFollow, 0) // #nosec G304 -- the store's own file in its folder
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return f.Chmod(fileMode) // #nosec G302 -- 0640 is the contract's mode of the database files (F-04b 7)
 }

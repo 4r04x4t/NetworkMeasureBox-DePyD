@@ -119,6 +119,7 @@ type Deps struct {
 
 // daemon is one run.
 type daemon struct {
+	daemonExtra
 	clock   clock.Clock
 	dir     *statefile.Dir
 	rule    statefile.FileRule
@@ -421,7 +422,9 @@ func (dm *daemon) start() {
 		// it for the line state: package M-04b)
 		dm.outage = dm.newOutage(dm.sealedProbe())
 	}
+	dm.openHistory() // general build: before the runner and the probe feed it (samples_general.go)
 	dm.startSpeed(dm.speedDeps)
+	dm.importFiles()                // general build: the one-time import of the file history
 	web := dm.decideWeb(dm.webDeps) // before the status server: every record has the web member
 	dm.startStatus()
 	dm.startMeasureFed(dm.probe)
@@ -466,6 +469,7 @@ func (dm *daemon) stop() int {
 	dm.closeServer(dm.left(until, serverCloseBound))
 	dm.stopSpeed(until)
 	dm.stopMeasure(until.Add(-flushBound))
+	dm.historyStop() // general build: final rollup and snapshot, beyond StopBound (samples_general.go)
 	dm.outageLog()
 	dm.flushNotices()
 	values := []kv{{"uptime_s", int64(dm.clock.Mono().Sub(dm.started) / time.Second)}}

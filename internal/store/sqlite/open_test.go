@@ -158,8 +158,9 @@ func TestLinksRefused(t *testing.T) {
 	mustErrCode(t, err, store.ErrRefused, "io_error")
 }
 
-// A Python file (application_id 0), a newer native file and a file that is not SQLite are
-// refused with their codes and left byte-identical (F-04b 3.10; the migration is C-02c's).
+// A Python file (application_id 0), a newer native file and a file that is not SQLite at the
+// live path are refused with their codes, renamed live.db.refused.<UTC> byte-identical, and the
+// box goes on with an empty file (F-04b 3.9 step 2; T-SNAP-10, T-SNAP-13).
 func TestForeignFilesRefused(t *testing.T) {
 	for name, mk := range map[string]func(c *sq.Conn) error{
 		"python": func(c *sq.Conn) error {
@@ -180,21 +181,15 @@ func TestForeignFilesRefused(t *testing.T) {
 			}
 			_ = c.Close()
 			before, _ := os.ReadFile(filepath.Join(b.dir, LiveName))
-			_, err = Open(b.opts())
 			want := map[string]string{"python": "foreign_file", "newer": "newer_version"}[name]
-			mustErrCode(t, err, store.ErrRefused, want)
-			after, _ := os.ReadFile(filepath.Join(b.dir, LiveName))
-			if !bytes.Equal(before, after) {
-				t.Error("refused file changed")
-			}
+			mustRefusedKept(t, b, before, want)
 		})
 	}
 	b := newBed(t)
 	if err := os.WriteFile(filepath.Join(b.dir, LiveName), bytes.Repeat([]byte("x"), 200), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Open(b.opts())
-	mustErrCode(t, err, store.ErrRefused, "foreign_file")
+	mustRefusedKept(t, b, bytes.Repeat([]byte("x"), 200), "foreign_file")
 }
 
 // F-04b 3.1: Python's init() sets user_version 1 on a native file it restored; the store

@@ -68,6 +68,7 @@ type outageJob struct {
 
 // outageWatch is the daemon's share of the engine.
 type outageWatch struct {
+	outageExtra
 	clk    clock.Clock
 	synced func() (synced, known bool)
 	cfg    OutageConfig
@@ -186,6 +187,7 @@ func (ow *outageWatch) take(ev outage.Event, now clock.Mono) {
 		}
 	}
 	ow.hand(job, now)
+	ow.noteOutage(ev)
 	if len(ow.pending) < outagePending {
 		ow.pending = append(ow.pending, ev)
 	}

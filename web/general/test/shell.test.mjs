@@ -1093,3 +1093,66 @@ test('network page: DNS blocker off, not in router mode, no list, no upstream; u
   has(env, 'The DNS blocker does not answer.');
   assert.equal(button(env, 'Switch blocking on').hidden, true);
 });
+
+// ---- N-13: the WireGuard section of the network page.
+
+const wgView = (more = {}) => ({ supported: true, enabled: true, state: 'running', port: 51820, subnet: '10.8.0.1/24', subnet_ipv6: 'fd42:42:42::1/64',
+  register: 'ok', peers_total: 2, peers_online: 1, endpoint_suggestion: '192.0.2.10', peers: [
+    { name: 'phone', ipv4: '10.8.0.2', ipv6: 'fd42:42:42::2', state: 'active', online: true, handshake_age_s: 12, rx_bytes: 300, tx_bytes: 200 },
+    { name: '<b>x</b>', ipv4: '10.8.0.3', state: 'active', online: null, handshake_age_s: null, rx_bytes: null, tx_bytes: null }], ...more });
+const wgAPI = (wg) => (u) => (u === '/api/wg' ? wg : netAPI(netState())(u));
+const named = (env, name) => env.byId.main.all().filter((e) => e.tagName === 'INPUT' && e.name === name).pop();
+
+test('network page: WireGuard state, peers with unknowns, and the switch', async () => {
+  const env = await boot('/network', { api: wgAPI(wgView()) });
+  for (const want of ['WireGuard VPN', 'Server: running', 'UDP port 51820, addresses 10.8.0.1/24 fd42:42:42::1/64', '2 devices, 1 connected',
+    'phone', '10.8.0.2, fd42:42:42::2', 'yes', '12 s ago', '300 in, 200 out', '<b>x</b>', 'unknown']) has(env, want);
+  assert.ok(!env.byId.main.all().some((e) => e.tagName === 'B'), 'a peer name became markup');
+  assert.equal(named(env, 'endpoint').value, '192.0.2.10');
+  assert.equal(button(env, 'Start VPN server').hidden, true);
+  button(env, 'Stop VPN server').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/wg/state').body, { state: 'off' });
+});
+
+test('network page: WireGuard add shows the profile and QR once; Done clears them; revoke posts the name', async () => {
+  const env = await boot('/network', { api: wgAPI(wgView()) });
+  env.box.post = (u) => (u === '/api/wg/peers' ? json(200, { name: 'tab', applied: false, profile: '[Interface]\nPrivateKey = k\n', qr_png: 'data:image/png;base64,iVBO' }) : null);
+  named(env, 'name').value = 'tab';
+  named(env, 'current_password').value = 'x';
+  button(env, 'Add device').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/wg/peers').body, { name: 'tab', endpoint: '192.0.2.10', current_password: 'x' });
+  assert.equal(named(env, 'current_password').value, '', 'the password stays in the field');
+  has(env, '[Interface]\nPrivateKey = k\n');
+  has(env, 'The server is off: the device can connect once the server is started.');
+  const img = env.byId.main.all().find((e) => e.tagName === 'IMG');
+  assert.equal(img.src, 'data:image/png;base64,iVBO');
+  button(env, 'Done: hide the key').on.click();
+  assert.ok(!mainText(env).some((t) => t.includes('PrivateKey')), 'the key is still on the page');
+  assert.equal(img.hasAttribute('src'), false);
+  env.box.post = null;
+  button(env, 'Revoke').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/wg/peers/delete').body, { name: 'phone' });
+});
+
+test('network page: WireGuard refusals, a hostile QR value, unsupported, unreachable', async () => {
+  let env = await boot('/network', { api: wgAPI(wgView()) });
+  env.box.post = () => refusal(409, 'exists');
+  button(env, 'Add device').on.click();
+  await env.settle();
+  has(env, 'A device of that name exists already.');
+  env.box.post = () => json(200, { profile: 'p', qr_png: 'javascript:alert(1)' });
+  button(env, 'Add device').on.click();
+  await env.settle();
+  assert.equal(env.byId.main.all().find((e) => e.tagName === 'IMG').src, '');
+  env = await boot('/network', { api: wgAPI(wgView({ supported: false, state: 'off', peers_online: null, peers: [], peers_total: 0 })) });
+  has(env, "This system's kernel has no WireGuard support.");
+  has(env, '0 devices; connected unknown (the clock is not synchronised)');
+  assert.equal(button(env, 'Start VPN server').hidden, true);
+  env = await boot('/network', { api: wgAPI(wgView({ mismatch: 'running_while_off', register: 'invalid' })) });
+  has(env, 'The device list cannot be read: changes are refused until it is repaired.');
+  env = await boot('/network', { api: netAPI(netState()) });
+  has(env, 'The WireGuard service does not answer.');
+});

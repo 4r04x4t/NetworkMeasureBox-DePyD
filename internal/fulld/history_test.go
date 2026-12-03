@@ -1,0 +1,215 @@
+package fulld
+
+import (
+	"net/netip"
+	"nmb/internal/probe/minute"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"nmb/internal/probe/outage"
+	"nmb/internal/probe/result"
+	"nmb/internal/speedstore"
+	"nmb/internal/store"
+	"nmb/internal/store/sqlite"
+	fakeclock "nmb/internal/testbed/clock"
+)
+
+// The probe's outcomes reach the store as raw samples: answered with its RTT in µs, lost
+// without one, not-measured not at all; the store computes the minute.
+func TestHistorySamplesIntoStore(t *testing.T) {
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	clk := fakeclock.New(t0, nil)
+	dir := filepath.Join(t.TempDir(), "db")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st, err := sqlite.Open(sqlite.Options{Dir: dir, Profile: sqlite.Profiles["low"], Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	targets := []netip.Addr{netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2")}
+	h, err := NewHistory(t.Context(), st, clk, targets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms := t0.UnixMilli()
+	h.RTT(0, ms, 1500*time.Microsecond)
+	h.Sample(result.Result{Target: 0, Outcome: result.Answered, TxWallMs: ms})
+	h.Sample(result.Result{Target: 0, Outcome: result.LostTimeout, TxWallMs: ms + 500})
+	h.Sample(result.Result{Target: 1, Outcome: result.NotMeasured, TxWallMs: ms})
+	h.Sample(result.Result{Target: 7, Outcome: result.Answered, TxWallMs: ms})
+	h.Close(time.Minute)
+	p, err := st.Samples(t.Context(), store.None[int64](), t0, t0.Add(time.Minute), "", 10)
+	if err != nil || len(p.Rows) != 2 {
+		t.Fatalf("stored %d samples, %v", len(p.Rows), err)
+	}
+	if v, ok := p.Rows[0].RTTus.Get(); !ok || v != 1500 || p.Rows[1].RTTus.Set() {
+		t.Fatalf("rows %+v", p.Rows)
+	}
+	if n, _ := st.Rollup(t.Context(), t0.Add(2*time.Minute)); n != 1 {
+		t.Fatalf("rolled %d minutes", n)
+	}
+}
+
+// An outage the engine opens and closes is one stored row with its end and duration; a row left
+// open by a run before is found again and closed, never stored twice.
+func TestHistoryOutages(t *testing.T) {
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	clk := fakeclock.New(t0, nil)
+	dir := filepath.Join(t.TempDir(), "db")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st, err := sqlite.Open(sqlite.Options{Dir: dir, Profile: sqlite.Profiles["low"], Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	targets := []netip.Addr{netip.MustParseAddr("192.0.2.1")}
+	row := outage.Row{StartTS: t0.UnixMilli(), Cause: outage.CauseAllLost}
+	h, _ := NewHistory(t.Context(), st, clk, targets)
+	h.Outage(outage.Event{Kind: outage.Opened, Row: row})
+	h.Close(time.Minute)
+	h2, err := NewHistory(t.Context(), st, clk, targets) // a restart: the engine resumes the row
+	if err != nil {
+		t.Fatal(err)
+	}
+	h2.Outage(outage.Event{Kind: outage.Resumed, Row: row})
+	row.EndTS, row.DurationMs, row.DurationSrc = row.StartTS+90_000, 90_000, outage.SrcMono
+	h2.Outage(outage.Event{Kind: outage.Closed, Row: row})
+	h2.Close(time.Minute)
+	p, err := st.Outages(t.Context(), t0.Add(-time.Hour), t0.Add(time.Hour), "", 10)
+	if err != nil || len(p.Rows) != 1 {
+		t.Fatalf("%d rows %v", len(p.Rows), err)
+	}
+	o := p.Rows[0]
+	if d, ok := o.DurationMS.Get(); !ok || d != 90_000 || !o.End.Set() || o.CauseCode.Or("") != outage.CauseAllLost {
+		t.Fatalf("row %+v", o)
+	}
+}
+
+// A speed-test row the result store accepted reaches the history with its values; an absent
+// value stays absent.
+func TestHistorySpeedRow(t *testing.T) {
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	clk := fakeclock.New(t0, nil)
+	dir := filepath.Join(t.TempDir(), "db")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st, err := sqlite.Open(sqlite.Options{Dir: dir, Profile: sqlite.Profiles["low"], Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	h, _ := NewHistory(t.Context(), st, clk, nil)
+	down, ping, gate := int64(94_000_000), int64(12_500), int64(1)
+	h.Speed(speedstore.Row{ID: 7, TS: t0.UnixMilli(), Trigger: "manual", Status: "ok", Engine: "librespeed",
+		DownBps: &down, PingUs: &ping, GateVisible: &gate})
+	h.Close(time.Minute)
+	rows, err := st.SpeedtestsSince(t.Context(), 0, 10)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("%d rows %v", len(rows), err)
+	}
+	r := rows[0]
+	if r.DownBps.Or(0) != down || r.PingUs.Or(0) != ping || r.UpBps.Set() || !r.GateVisible.Or(false) || r.Engine != "librespeed" {
+		t.Fatalf("row %+v", r)
+	}
+}
+
+// The file history is imported once below the floor: a minute line, a closed outage and a
+// speed row; a second Import adds nothing; a line at or above the floor is left out.
+func TestHistoryImportOnce(t *testing.T) {
+	t0 := time.Date(2026, 12, 3, 10, 0, 30, 0, time.UTC)
+	clk := fakeclock.New(t0, nil)
+	root := t.TempDir()
+	db, files := filepath.Join(root, "db"), filepath.Join(root, "nmbd")
+	for _, d := range []string{db, files} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addr := netip.MustParseAddr("192.0.2.1")
+	old, now := t0.Add(-time.Hour).Unix()/60*60, t0.Unix()/60*60
+	line := func(min int64) string {
+		var s minute.Summary
+		s.Minute, s.Sent, s.HasRTT, s.Min, s.Avg, s.Max, s.P95 = min/60, 120, true, 900, 1000, 1500, 1400
+		return string(minute.AppendLine(nil, s, addr))
+	}
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(files, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("pm-20261203T09.txt", minute.Header+"\n"+line(old)+line(now)+"garbage\n")
+	write("outages-2026-12.txt", outage.ListHeader+"\n"+`{"start_ts":`+strconv.FormatInt(t0.Add(-2*time.Hour).UnixMilli(), 10)+
+		`,"end_ts":`+strconv.FormatInt(t0.Add(-2*time.Hour+time.Minute).UnixMilli(), 10)+`,"duration_ms":60000,"duration_src":"mono","cause":"all_targets_lost","lost_timeout":1,"lost_unsendable":0}`+"\n")
+	st, err := sqlite.Open(sqlite.Options{Dir: db, Profile: sqlite.Profiles["low"], Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	h, err := NewHistory(t.Context(), st, clk, []netip.Addr{addr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.db, h.files = st, files
+	down := int64(5e7)
+	rows := []speedstore.Row{{ID: 1, TS: t0.Add(-30 * time.Minute).UnixMilli(), Trigger: "schedule", Status: "ok", Engine: "librespeed", DownBps: &down}}
+	h.Import(rows)
+	h.imports.Wait()
+	h.Import(rows)
+	h.Close(time.Minute)
+	mins, err := st.Minutes(t.Context(), time.Time{}, t0.Add(time.Hour), store.Some(h.ids[0]), "", 100)
+	if err != nil || len(mins.Rows) != 1 {
+		t.Fatalf("minutes %+v %v", mins, err)
+	}
+	sp, _ := st.SpeedtestsSince(t.Context(), 0, 10)
+	outs, _ := st.Outages(t.Context(), time.Time{}, t0, "", 10)
+	if len(sp) != 1 || len(outs.Rows) != 1 {
+		t.Fatalf("speed %d outages %d", len(sp), len(outs.Rows))
+	}
+	if ok, _ := st.Imported(t.Context()); !ok {
+		t.Fatal("no import row")
+	}
+}
+
+// --results and --outages read the persistent copy read-only while the daemon is stopped.
+func TestOfflineResults(t *testing.T) {
+	root := t.TempDir()
+	p := Places{RunRoot: filepath.Join(root, "run"), StateRoot: filepath.Join(root, "state")}
+	for _, d := range []string{p.RunRoot, p.StateRoot} {
+		if err := os.MkdirAll(filepath.Join(d, historyFolder), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	clk := fakeclock.New(t0, nil)
+	st, err := sqlite.Open(sqlite.Options{Dir: filepath.Join(p.RunRoot, historyFolder),
+		PersistDir: filepath.Join(p.StateRoot, historyFolder), Profile: sqlite.Profiles["low"], Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddSpeedtest(t.Context(), speedRow(speedstore.Row{TS: t0.UnixMilli(), Trigger: "manual", Status: "ok", Engine: "librespeed"})); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	if p.offline(false)(&b) {
+		t.Fatal("read while the store runs")
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !p.offline(false)(&b) || !strings.Contains(b.String(), `"engine":"librespeed"`) {
+		t.Fatalf("results %q", b.String())
+	}
+	b.Reset()
+	if !p.offline(true)(&b) || b.Len() != 0 {
+		t.Fatalf("outages %q", b.String())
+	}
+}

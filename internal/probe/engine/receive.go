@@ -86,6 +86,7 @@ func (e *Engine) answer(s *pending, p sock.Packet) {
 	open := t.acc[s.acc].Used && t.acc[s.acc].Minute == s.minute
 	e.resolve(s, slotAnswered)
 	// the line answered in time, whatever became of the request's minute
+	e.noteRTT(s, rtt)
 	e.outcome(s.target, result.Answered, s.txMono, s.txWallNs)
 	acc := &t.acc[s.acc]
 	if !open {

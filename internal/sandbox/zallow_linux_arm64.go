@@ -13,9 +13,14 @@ func allowList() []uint32 {
 		22,  // epoll_pwait
 		24,  // dup3
 		25,  // fcntl
+		29,  // ioctl
 		32,  // flock
 		35,  // unlinkat
 		38,  // renameat
+		44,  // fstatfs
+		46,  // ftruncate
+		47,  // fallocate
+		48,  // faccessat
 		50,  // fchdir
 		52,  // fchmod
 		55,  // fchown
@@ -27,9 +32,11 @@ func allowList() []uint32 {
 		63,  // read
 		64,  // write
 		67,  // pread64
+		68,  // pwrite64
 		79,  // newfstatat
 		80,  // fstat
 		82,  // fsync
+		83,  // fdatasync
 		93,  // exit
 		94,  // exit_group
 		97,  // unshare

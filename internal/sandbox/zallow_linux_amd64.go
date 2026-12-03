@@ -19,7 +19,9 @@ func allowList() []uint32 {
 		13,  // rt_sigaction
 		14,  // rt_sigprocmask
 		15,  // rt_sigreturn
+		16,  // ioctl
 		17,  // pread64
+		18,  // pwrite64
 		24,  // sched_yield
 		27,  // mincore
 		28,  // madvise
@@ -44,6 +46,8 @@ func allowList() []uint32 {
 		72,  // fcntl
 		73,  // flock
 		74,  // fsync
+		75,  // fdatasync
+		77,  // ftruncate
 		81,  // fchdir
 		91,  // fchmod
 		93,  // fchown
@@ -52,6 +56,7 @@ func allowList() []uint32 {
 		102, // getuid
 		104, // getgid
 		131, // sigaltstack
+		138, // fstatfs
 		157, // prctl
 		159, // adjtimex
 		186, // gettid
@@ -70,8 +75,10 @@ func allowList() []uint32 {
 		262, // newfstatat
 		263, // unlinkat
 		264, // renameat
+		269, // faccessat
 		272, // unshare
 		281, // epoll_pwait
+		285, // fallocate
 		288, // accept4
 		290, // eventfd2
 		291, // epoll_create1

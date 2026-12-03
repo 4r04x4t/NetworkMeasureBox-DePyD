@@ -14,6 +14,7 @@ type connKind int
 const (
 	kindWriter connKind = iota
 	kindReader
+	kindCopy // a copy being written alone (snapshot, export): FULL sync, mmap off
 )
 
 // dbConfigs are set on every connection the store opens (brief 2.2; O-F04-209): defensive mode
@@ -86,6 +87,10 @@ func pragmas(kind connKind, p Profile) []string {
 	}
 	if kind == kindReader {
 		return append(out, "PRAGMA query_only=ON")
+	}
+	if kind == kindCopy {
+		out[3] = "PRAGMA mmap_size=0"
+		return append(out, "PRAGMA synchronous=FULL", "PRAGMA cell_size_check=ON")
 	}
 	return append(out,
 		"PRAGMA synchronous=NORMAL",

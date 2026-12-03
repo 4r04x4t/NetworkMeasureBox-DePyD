@@ -22,7 +22,7 @@ func (dm *daemon) startRunner(d SpeedDeps) {
 		return
 	}
 	r, err := runner.New(runner.Options{Clock: dm.clock, Engine: rd.Engine, GeneralOptions: rd.General, EngineVersion: rd.EngineVersion,
-		Store: dm.speed.store, Settings: d.Config, Links: rd.Links, Dial: rd.Dial, Resolve: rd.Resolve,
+		Store: dm.runnerStore(), Settings: d.Config, Links: rd.Links, Dial: rd.Dial, Resolve: rd.Resolve,
 		FirstDelay: rd.FirstDelay, Line: dm.lineSource(rd), Synced: dm.clockSynced})
 	if err != nil {
 		dm.log.emit(record{level: levelWarn, event: "speed_runner_failed", msg: "speed test runner not made"})

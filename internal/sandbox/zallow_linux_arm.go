@@ -30,6 +30,7 @@ func allowList() []uint32 {
 		133, // fchdir
 		140, // _llseek
 		143, // flock
+		148, // fdatasync
 		158, // sched_yield
 		162, // nanosleep
 		172, // prctl
@@ -37,8 +38,10 @@ func allowList() []uint32 {
 		174, // rt_sigaction
 		175, // rt_sigprocmask
 		180, // pread64
+		181, // pwrite64
 		186, // sigaltstack
 		192, // mmap2
+		194, // ftruncate64
 		197, // fstat64
 		199, // getuid32
 		200, // getgid32
@@ -46,6 +49,7 @@ func allowList() []uint32 {
 		217, // getdents64
 		219, // mincore
 		220, // madvise
+		221, // fcntl64
 		224, // gettid
 		240, // futex
 		242, // sched_getaffinity
@@ -55,6 +59,7 @@ func allowList() []uint32 {
 		258, // timer_settime
 		261, // timer_delete
 		263, // clock_gettime
+		267, // fstatfs64
 		268, // tgkill
 		281, // socket
 		282, // bind
@@ -71,8 +76,10 @@ func allowList() []uint32 {
 		327, // fstatat64
 		328, // unlinkat
 		329, // renameat
+		334, // faccessat
 		337, // unshare
 		346, // epoll_pwait
+		352, // fallocate
 		356, // eventfd2
 		357, // epoll_create1
 		358, // dup3

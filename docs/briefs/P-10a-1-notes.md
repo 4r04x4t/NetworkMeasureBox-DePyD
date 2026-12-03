@@ -113,6 +113,16 @@ is allowed without a row here for its architecture, or a row stands for a call t
 | `fstat64` | arm | trace | statefile checks owner, mode and type of every descriptor it opened (folders, files, the lock); speedconf and the login reader do the same on the settings and the login file; os.File reads of /proc files |
 | `fstatat64` | arm | trace | syscall.Lstat on this architecture: statefile's bindSocket and connectSocket look at the socket by its one name in the folder (type, mode, owner), internal/web/login at the login file; always with AT_SYMLINK_NOFOLLOW |
 | `fsync` | amd64 arm64 arm | trace | statefile's WriteAtomic before the rename, and its appender |
+| `faccessat` | amd64 arm64 arm | trace | S-02x: the history database's VFS (ncruces) asks whether live.db-wal and -journal exist (SQLite xAccess) |
+| `fallocate` | amd64 arm64 arm | trace | S-02x: the history database's VFS sizes the WAL index (-shm) and grows the database file in chunks |
+| `fcntl64` | arm | trace | S-02x: the history database's VFS takes POSIX advisory locks on the database and its -shm (fcntl is reserved on amd64/arm64) |
+| `fdatasync` | amd64 arm64 arm | trace | S-02x: SQLite's sync of the WAL and of a snapshot copy |
+| `fstatfs` | amd64 arm64 | trace | S-02x: the history database: free space of PERSIST and size and kind of RUN, on the folder descriptor |
+| `fstatfs64` | arm | trace | S-02x: the same as fstatfs on amd64 and arm64 |
+| `ftruncate` | amd64 arm64 | trace | S-02x: the history database: WAL reset after a checkpoint (journal_size_limit), incremental_vacuum, the -shm size; by descriptor only (truncate by path stays refused) |
+| `ftruncate64` | arm | trace | S-02x: the same as ftruncate on amd64 and arm64 |
+| `ioctl` | amd64 arm64 | trace | S-02x: ONLY ioctl(fd, F2FS_IOC_GET_FEATURES): the history database's VFS asks once per file whether F2FS atomic writes exist (argument rule archRules) |
+| `pwrite64` | amd64 arm64 arm | trace | S-02x: every page write of the history database's VFS |
 | `futex` | amd64 arm64 arm | runtime | locks, and sleep and wake of threads (Go runtime/sys_linux_ARCH.s) |
 | `futex_time64` | arm | runtime | the same with a 64-bit timeout (32-bit arm) (Go runtime/sys_linux_ARCH.s) |
 | `getdents64` | amd64 arm64 arm | trace | statefile's Sweep and the stores read the names of their folder; crypto/x509 reads the names of the system's certificate folders (the LibreSpeed run) |

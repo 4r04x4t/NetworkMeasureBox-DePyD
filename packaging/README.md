@@ -59,6 +59,19 @@ lists with their licence and terms, `nmb-adblock list-enable ID` enables one. In
 3. `install -m 0644 systemd/nmb-adblock.service /etc/systemd/system/ && systemctl daemon-reload`
 4. `systemctl enable --now nmb-adblock.service`
 
+## WireGuard server (nmb-wg, general build)
+
+`nmb-wg.service` (`/usr/bin/nmb-wg --serve`, user `nmb-wg`, only `CAP_NET_ADMIN`) keeps the kernel WireGuard
+link `nmbwg0` once the owner starts the server on the network page (or `nmb-wg start` as root). The kernel
+module `wireguard` is loaded by the kernel on first use. nmbd reaches the service over `/run/nmb-wg/ctl.sock`
+(nmbd and root only). Until the next slice the box does not forward the VPN clients' traffic, and the
+box's own packet filter, when it enforces, does not open the WireGuard port. Install steps, as root:
+
+1. `install -m 0755 nmb-wg /usr/bin/nmb-wg`
+2. `install -m 0644 sysusers.d/nmb-wg.conf /usr/lib/sysusers.d/ && systemd-sysusers`
+3. `install -m 0644 systemd/nmb-wg.service /etc/systemd/system/ && systemctl daemon-reload`
+4. `systemctl enable --now nmb-wg.service`
+
 ## Telegram bot (nmb-bot, general build, package S-11g)
 
 `nmb-bot.service` runs `/usr/bin/nmb-bot --daemon` as user `nmb-bot` (no capability, no

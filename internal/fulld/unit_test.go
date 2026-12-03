@@ -70,10 +70,10 @@ var reviewedUnit = map[string]string{
 	"Service/ExecStart": "/usr/bin/nmbd --daemon",
 	// brief 2.3, REQ-AR-0048: an unprivileged user and the two folders the program expects
 	"Service/User":                     "nmbd",
-	"Service/RuntimeDirectory":         folderName,
+	"Service/RuntimeDirectory":         folderName + " " + historyFolder, // the history database's live file in RAM (S-02x)
 	"Service/RuntimeDirectoryMode":     fmt.Sprintf("%04o", runMode),
-	"Service/RuntimeDirectoryPreserve": "restart", // the crash file of a failed run must reach the next start (P-10a verify B1)
-	"Service/StateDirectory":           folderName,
+	"Service/RuntimeDirectoryPreserve": "restart",                        // the crash file of a failed run must reach the next start (P-10a verify B1)
+	"Service/StateDirectory":           folderName + " " + historyFolder, // its persistent copy
 	"Service/StateDirectoryMode":       fmt.Sprintf("%04o", stateMode),
 	"Service/UMask":                    "0077",
 	// brief 2.4, 8: no privilege and no capability
@@ -201,8 +201,8 @@ func packagedFiles(t *testing.T) map[string]string {
 // file: none that would give the ping socket to every group or narrow an administrator's range.
 func TestPackagedFilesAreTheReviewedOnes(t *testing.T) {
 	want := []string{"README.md", "nmbd-ping-range.sh", "systemd/nmb-adblock.service", "systemd/nmb-bot.service", "systemd/nmb-netd.service",
-		"systemd/nmb-ookla.service", "systemd/nmbd.service", "sysusers.d/nmb-adblock.conf", "sysusers.d/nmb-bot.conf", "sysusers.d/nmb-netd.conf",
-		"sysusers.d/nmb-ookla.conf", "sysusers.d/nmbd.conf"} // nmb-ookla: M-10, decision 2026-12-03; nmb-netd: N-01 5.7 (CAP_NET_ADMIN only); nmb-adblock: N-12 8 (CAP_NET_BIND_SERVICE only); nmb-bot: S-11g (no capability)
+		"systemd/nmb-ookla.service", "systemd/nmb-wg.service", "systemd/nmbd.service", "sysusers.d/nmb-adblock.conf", "sysusers.d/nmb-bot.conf",
+		"sysusers.d/nmb-netd.conf", "sysusers.d/nmb-ookla.conf", "sysusers.d/nmb-wg.conf", "sysusers.d/nmbd.conf"} // nmb-ookla: M-10, decision 2026-12-03; nmb-netd: N-01 5.7 (CAP_NET_ADMIN only); nmb-adblock: N-12 8 (CAP_NET_BIND_SERVICE only); nmb-bot: S-11g (no capability); nmb-wg: N-13 8 (CAP_NET_ADMIN only)
 	var got []string
 	for name := range packagedFiles(t) {
 		got = append(got, name)

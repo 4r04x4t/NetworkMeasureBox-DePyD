@@ -1,0 +1,59 @@
+# NetworkMeasureBox WireGuard VPN server, general build (brief N-13). It keeps the kernel
+# WireGuard link nmbwg0 (alias nmb:wireguard) and its peers: the server key and the peer list in
+# its own folder (0700, files 0600), peers added and revoked without restarting the link, every
+# change confirmed by reading the link back. A client's private key is put into its profile and
+# QR code once and is never kept. The link starts only when the owner switched the server on.
+#
+# Its only right is CAP_NET_ADMIN, for the link and its addresses. It opens no internet socket
+# (the kernel listens on the WireGuard port), reads no configuration file and runs no program.
+# nmbd reaches it over /run/nmb-wg/ctl.sock (SO_PEERCRED: nmbd and root only) and holds no
+# right of its own.
+[Unit]
+Description=NetworkMeasureBox WireGuard server (native, general build)
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nmb-wg --serve
+User=nmb-wg
+Group=nmb-wg
+RuntimeDirectory=nmb-wg
+RuntimeDirectoryMode=0755
+StateDirectory=nmb-wg
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectProc=invisible
+ProcSubset=pid
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectKernelTunables=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+RemoveIPC=yes
+MemoryMax=32M
+TasksMax=16
+CPUWeight=50
+
+[Install]
+WantedBy=multi-user.target

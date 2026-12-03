@@ -43,6 +43,8 @@ h2 { font-size: 1rem; margin: 0 0 .5rem; color: var(--nmb-text_muted); font-weig
 .muted { color: var(--nmb-text_muted); }
 p { margin: .25rem 0; }
 .scroll { overflow-x: auto; }
+img.qr { display: block; width: 18rem; max-width: 100%; height: auto; image-rendering: pixelated; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: .25rem .75rem .25rem 0; white-space: nowrap; }
 th { color: var(--nmb-text_muted); background: var(--nmb-surface_alt); font-weight: 600; font-size: .875rem; border-bottom: 1px solid var(--nmb-border); }

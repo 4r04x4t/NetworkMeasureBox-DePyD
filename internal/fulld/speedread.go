@@ -1,0 +1,121 @@
+package fulld
+
+import (
+	"context"
+	"time"
+
+	"nmb/internal/routerd"
+	"nmb/internal/speedstore"
+	"nmb/internal/store"
+	"nmb/internal/store/sqlite"
+	"nmb/internal/web/api/events"
+)
+
+// historyOf is the database behind the daemon's history sink; nil: none.
+func historyOf(p routerd.GeneralParts) *sqlite.Store {
+	if h, ok := p.History.(*History); ok && h != nil {
+		return h.db
+	}
+	return nil
+}
+
+func ptrOf[T any](o store.Opt[T]) *T {
+	if v, ok := o.Get(); ok {
+		return &v
+	}
+	return nil
+}
+
+func msPtr(o store.Opt[time.Time]) *int64 {
+	if v, ok := o.Get(); ok {
+		ms := store.MS(v)
+		return &ms
+	}
+	return nil
+}
+
+func boolPtr(o store.Opt[bool]) *int64 {
+	if v, ok := o.Get(); ok {
+		n := int64(0)
+		if v {
+			n = 1
+		}
+		return &n
+	}
+	return nil
+}
+
+// rowOf is speedRow backwards: the history's row in the result store's shape (the page's JSON).
+func rowOf(x store.Speedtest) speedstore.Row {
+	r := speedstore.Row{ID: x.ID, TS: store.MS(x.TS), Trigger: x.Trigger, Status: x.Status, Engine: x.Engine,
+		ServerID: ptrOf(x.ServerID), ServerName: ptrOf(x.ServerName), ServerHost: ptrOf(x.ServerHost),
+		ServerLocation: ptrOf(x.ServerLocation), ServerIP: ptrOf(x.ServerIP), Colo: ptrOf(x.Colo),
+		DownBps: ptrOf(x.DownBps), UpBps: ptrOf(x.UpBps), PingUs: ptrOf(x.PingUs), JitterUs: ptrOf(x.JitterUs),
+		LossPct: ptrOf(x.LossPct), DownLoadedLatMs: ptrOf(x.DownLoadedLatMS), UpLoadedLatMs: ptrOf(x.UpLoadedLatMS),
+		BufferbloatGrade: ptrOf(x.BufferbloatGrade), BufferbloatDeltaMs: ptrOf(x.BufferbloatDeltaMS),
+		ResultURL: ptrOf(x.ResultURL), Error: ptrOf(x.Error),
+		ConnectionType: ptrOf(x.ConnectionType), ConnectionTypeSource: ptrOf(x.ConnectionTypeSource),
+		ClientIP: ptrOf(x.ClientIP), ClientIPv6: ptrOf(x.ClientIPv6), ClientIPSource: ptrOf(x.ClientIPSource),
+		ClientIPCheckedTS: msPtr(x.ClientIPCheckedTS), BoundIface: ptrOf(x.BoundIface), BoundIP: ptrOf(x.BoundIP),
+		Retransmits: ptrOf(x.Retransmits), TCPWindow: ptrOf(x.TCPWindow), CycleTS: msPtr(x.CycleTS),
+		DurationMs: ptrOf(x.DurationMS), NMBVersion: ptrOf(x.NMBVersion),
+		BoxMode: ptrOf(x.Setup.BoxMode), UplinkKind: ptrOf(x.Setup.UplinkKind), ISPPath: ptrOf(x.Setup.ISPPath),
+		SetupSource: ptrOf(x.Setup.SetupSource),
+		ReasonCode:  ptrOf(x.ReasonCode), EngineVersion: ptrOf(x.EngineVersion), BytesDown: ptrOf(x.BytesDown),
+		BytesUp: ptrOf(x.BytesUp), StreamsDown: ptrOf(x.StreamsDown), StreamsUp: ptrOf(x.StreamsUp),
+		IPVersion: ptrOf(x.IPVersion), GateVisible: boolPtr(x.GateVisible), GatePeakKbps: ptrOf(x.GatePeakKbps),
+		CPUPeakPct: ptrOf(x.CPUPeakPct), BoxUID: ptrOf(x.BoxUID), ISPName: ptrOf(x.ISPName),
+		ISPNameSource: ptrOf(x.ISPNameSource), UserAgentCustom: boolPtr(x.UserAgentCustom)}
+	if x.RawJSON != nil {
+		s := string(x.RawJSON)
+		r.RawJSON = &s
+	}
+	return r
+}
+
+// readTimeout bounds one web read of the database.
+const readTimeout = 5 * time.Second
+
+// historyRows is the speed area's Rows over the history database (cursor v2).
+type historyRows struct{ st *sqlite.Store }
+
+func (h historyRows) LastID() int64 {
+	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
+	defer cancel()
+	id, _ := h.st.LastSpeedtestID(ctx)
+	return id
+}
+
+func (h historyRows) Rows(after int64, limit int) (speedstore.Page, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
+	defer cancel()
+	limit = max(1, min(limit, store.MaxPage))
+	xs, err := h.st.SpeedtestsSince(ctx, after, limit+1)
+	if err != nil {
+		return speedstore.Page{}, err
+	}
+	p := speedstore.Page{Store: "history", More: len(xs) > limit}
+	for i := range xs[:min(len(xs), limit)] {
+		p.Rows = append(p.Rows, rowOf(xs[i]))
+	}
+	return p, nil
+}
+
+// outageRowsOf reads every outage of the database for the events list.
+func outageRowsOf(st *sqlite.Store) events.OutageRows {
+	return func(ctx context.Context) ([]store.Outage, error) {
+		var out []store.Outage
+		var cur store.Cursor
+		for {
+			p, err := st.Outages(ctx, time.Time{}, time.UnixMilli(1<<53-1), cur, store.MaxPage)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, p.Rows...)
+			if p.Next == "" || len(out) > 1<<16 {
+				return out, nil
+			}
+			cur = p.Next
+		}
+	}
+}
