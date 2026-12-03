@@ -182,10 +182,13 @@ func (f *fakeRunner) submits() int {
 
 // fakeRows is the speed store: rows by id, oldest first, pages of at most MaxPageRows.
 type fakeRows struct {
-	mu    sync.Mutex
-	rows  []speedstore.Row
-	err   error
-	reads int
+	// onLastID runs once, outside the lock, right after the next LastID has read its answer: a
+	// change made by another goroutine between two reads of the topic's poll.
+	onLastID func()
+	mu       sync.Mutex
+	rows     []speedstore.Row
+	err      error
+	reads    int
 }
 
 func (f *fakeRows) add(rows ...speedstore.Row) {
@@ -199,8 +202,14 @@ func (f *fakeRows) add(rows ...speedstore.Row) {
 
 func (f *fakeRows) LastID() int64 {
 	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.lastLocked()
+	hook := f.onLastID
+	f.onLastID = nil
+	id := f.lastLocked()
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return id
 }
 
 func (f *fakeRows) lastLocked() int64 {
