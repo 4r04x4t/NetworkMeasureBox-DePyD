@@ -2,6 +2,7 @@ package fulld
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -177,4 +178,62 @@ func TestImportPythonStagedAndImportedAtStart(t *testing.T) {
 		t.Fatalf("speed rows %d %v", len(page.Rows), err)
 	}
 	h.Close(time.Second)
+}
+
+// Imported Python rows carry up to 5 KB of raw_json each: a results page is cut to one IPC frame
+// (the live --results got "internal" on the Pi before).
+func TestResultsPageFitsAFrame(t *testing.T) {
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	clk := fakeclock.New(t0, nil)
+	path := pyFixture(t, t0)
+	c, err := sq.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	big := `{"x":"` + strings.Repeat("a", 4900) + `"}`
+	for i := range 60 {
+		if err := c.Exec("INSERT INTO speedtest(id, ts, trigger, status, engine, raw_json) VALUES(" + itoa(int64(100+i)) + ", " +
+			itoa(t0.Add(-time.Duration(60-i)*time.Minute).UnixMilli()-7) + ", 'schedule', 'ok', 'fastcom', '" + big + "')"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = c.Close()
+	dir := filepath.Join(t.TempDir(), "db")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st, err := sqlite.Open(sqlite.Options{Dir: dir, Profile: sqlite.Profiles["low"], Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	py, err := sqlite.OpenPython(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer py.Close()
+	if _, err := importPy(t.Context(), py, st, t0); err != nil {
+		t.Fatal(err)
+	}
+	h := &History{db: st}
+	seen, after := 0, int64(0)
+	for range 100 {
+		rows, more, ok := h.Rows(after, 50)
+		size := 0
+		for _, r := range rows {
+			b, _ := json.Marshal(r)
+			size += len(b)
+		}
+		if !ok || size > resultsPageBytes+6000 || len(rows) == 0 && more {
+			t.Fatalf("page of %d rows, %d bytes, ok %v", len(rows), size, ok)
+		}
+		seen += len(rows)
+		if !more {
+			break
+		}
+		after = rows[len(rows)-1].ID
+	}
+	if seen != 64 {
+		t.Fatalf("saw %d rows, want 64", seen)
+	}
 }

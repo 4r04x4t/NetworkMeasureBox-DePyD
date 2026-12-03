@@ -2,6 +2,7 @@ package fulld
 
 import (
 	"context"
+	"encoding/json"
 	"nmb/internal/probe/outage"
 	"nmb/internal/report/figures"
 	"time"
@@ -77,6 +78,9 @@ func rowOf(x store.Speedtest) speedstore.Row {
 
 // readTimeout bounds one web read of the database.
 const readTimeout = 5 * time.Second
+
+// resultsPageBytes bounds the rows of one speed.results answer (speedstore keeps 48 KiB too).
+const resultsPageBytes = 48 << 10
 
 // historyRows is the speed area's Rows over the history database (cursor v2).
 type historyRows struct{ st *sqlite.Store }
@@ -186,6 +190,15 @@ func (h *History) Rows(after int64, limit int) ([]speedstore.Row, bool, bool) {
 	}
 	if p.Rows == nil {
 		p.Rows = []speedstore.Row{}
+	}
+	// one answer is one IPC frame (64 KiB): imported Python rows carry up to 5 KB of raw_json,
+	// so a page is cut by bytes as the file store's is (package C-02c follow-up)
+	total := 0
+	for i, r := range p.Rows {
+		line, err := json.Marshal(r)
+		if total += len(line); err != nil || total > resultsPageBytes && i > 0 {
+			return p.Rows[:i], true, true
+		}
 	}
 	return p.Rows, p.More, true
 }
