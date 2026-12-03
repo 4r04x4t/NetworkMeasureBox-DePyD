@@ -59,18 +59,8 @@ func TestS02b_RealRunnerStopLeavesScheduledJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conf := speedconf.Read(speedconf.Source{Folder: filepath.Join(t.TempDir(), "none")})
-	conf.Iperf.TargetHost, conf.Iperf.Duration = "192.0.2.10", 3
-	conf.Iperf.AutoDirection, conf.Iperf.AutomatedEnabled = schema.IperfAutoDirectionBoth, true
-	conf.Speedtest.ScheduleJitterPct = 0
 	eng := blockEngine{started: make(chan context.Context, 8)}
-	r, err := runner.New(runner.Options{Clock: clk, Engine: eng, EngineVersion: "t", Store: trustedStore{st},
-		Settings: func() speedconf.Settings { return conf }, Links: wiredLinks{},
-		Dial: func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no dial") },
-		Line: func() string { return "up" }, Synced: func() (bool, bool) { return true, true }, FirstDelay: time.Minute})
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := realRunner(t, clk, st, eng)
 	t.Cleanup(r.Close)
 	r.Start()
 	ctx := tier.RealDeadline(t, 20*time.Second)
@@ -108,4 +98,21 @@ func TestS02b_RealRunnerStopLeavesScheduledJob(t *testing.T) {
 	if err := schedCtx.Err(); err == nil {
 		t.Fatal("the scheduled run never ended")
 	}
+}
+
+// realRunner is M-04's runner with one iPerf3 server, its schedule due after a minute.
+func realRunner(t *testing.T, clk *fake.FakeClock, st *speedstore.Store, eng blockEngine) *runner.Runner {
+	t.Helper()
+	conf := speedconf.Read(speedconf.Source{Folder: filepath.Join(t.TempDir(), "none")})
+	conf.Iperf.TargetHost, conf.Iperf.Duration = "192.0.2.10", 3
+	conf.Iperf.AutoDirection, conf.Iperf.AutomatedEnabled = schema.IperfAutoDirectionBoth, true
+	conf.Speedtest.ScheduleJitterPct = 0
+	r, err := runner.New(runner.Options{Clock: clk, Engine: eng, EngineVersion: "t", Store: trustedStore{st},
+		Settings: func() speedconf.Settings { return conf }, Links: wiredLinks{},
+		Dial: func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no dial") },
+		Line: func() string { return "up" }, Synced: func() (bool, bool) { return true, true }, FirstDelay: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }
