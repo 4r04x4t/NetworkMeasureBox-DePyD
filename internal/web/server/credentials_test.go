@@ -100,7 +100,7 @@ func TestDefaultOnlyPrivatePeer(t *testing.T) {
 		{"fc00::9", "10.9.9.2", true}, {"fd12::1", "10.9.9.2", true}, {"fe80::1", "10.9.9.2", true},
 		{"::ffff:192.168.1.5", "10.9.9.2", true}, {"::ffff:10.0.0.1", "10.9.9.2", true},
 		{"100.64.0.0", "10.9.9.1", true}, {"100.127.255.255", "10.9.9.1", true}, {"::ffff:100.64.0.1", "10.9.9.1", true},
-		{"100.64.0.1", "10.9.9.3", true}, // listed in trusted_interfaces
+		{"100.64.0.1", "10.9.9.3", true},  // listed in trusted_interfaces
 		{"100.64.0.1", "10.9.9.2", false}, // eth1: neither tailscale* nor listed
 		{"100.63.255.255", "10.9.9.1", false}, {"100.128.0.0", "10.9.9.1", false}, {"192.0.2.1", "10.9.9.2", false},
 		{"::ffff:192.0.2.1", "10.9.9.2", false}, {"2001:db8::1", "10.9.9.2", false}, {"8.8.8.8", "10.9.9.1", false},
