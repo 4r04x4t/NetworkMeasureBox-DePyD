@@ -24,7 +24,8 @@ import (
 // madeUp are places with a made-up daemon user (uid 990, gid 991) and root as the roots' owner,
 // on the product's paths: what System gives the daemon started by the unit.
 func madeUp() Places {
-	p := Places{RunRoot: runRoot, StateRoot: stateRoot, ConfFolder: confFolder, WebLogin: webLogin, RootUID: rootUID}
+	p := Places{RunRoot: runRoot, StateRoot: stateRoot, ConfFolder: confFolder, WebLogin: webLogin, RootUID: rootUID,
+		TailscaleSocket: "/run/tailscale/tailscaled.sock"}
 	p.UID, p.GID, p.Known = 990, 991, true
 	return p
 }
