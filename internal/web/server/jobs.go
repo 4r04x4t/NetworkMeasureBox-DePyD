@@ -36,12 +36,13 @@ func jobStates() []string {
 	return []string{JobQueued, JobRunning, JobStopping, JobDone, JobFailed, JobCancelled}
 }
 
-// Job is one job as the answers show it. FinishedTS, Result and Error are absent until known.
+// Job is one job as the answers show it. StartedTS, FinishedTS, Result and Error are absent
+// until known (a store that does not know a start time leaves it absent, never invents one).
 type Job struct {
 	ID         string          `json:"id"`
 	Kind       string          `json:"kind"`
 	State      string          `json:"state"`
-	StartedTS  int64           `json:"started_ts"`
+	StartedTS  *int64          `json:"started_ts,omitempty"`
 	Route      string          `json:"route"`
 	FinishedTS *int64          `json:"finished_ts,omitempty"`
 	Result     json.RawMessage `json:"result,omitempty"`
