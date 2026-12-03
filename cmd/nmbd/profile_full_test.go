@@ -144,7 +144,48 @@ func loginPlaces(t *testing.T) fulld.Places {
 	t.Helper()
 	dir := t.TempDir()
 	uid, gid := uint32(os.Getuid()), uint32(os.Getgid()) // #nosec G115 -- never negative on Linux
-	return fulld.Places{WebLogin: filepath.Join(dir, "web-login"), RootUID: uid, UID: uid, GID: gid, Known: true}
+	if err := os.Mkdir(filepath.Join(dir, "nmbd"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return fulld.Places{WebLogin: filepath.Join(dir, "web-login"), StateRoot: dir, RootUID: uid, UID: uid, GID: gid, Known: true}
+}
+
+// TestWebPasswordRemovesOwnFile (package S-01h D3): --web-password writes root's file and
+// removes the daemon's own one.
+func TestWebPasswordRemovesOwnFile(t *testing.T) {
+	const secret = "made-up-pass-phrase-18" // #nosec G101 -- a made-up password of this test
+	p := loginPlaces(t)
+	if err := os.WriteFile(p.OwnWebLogin(), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	if code := setWebPassword(p, passwordInput(t, secret+"\n"), false, &out, &errOut); code != exitOK || out.String() != "web-login: set\n" {
+		t.Fatalf("exit %d %q %q", code, out.String(), errOut.String())
+	}
+	if _, err := os.Lstat(p.OwnWebLogin()); !os.IsNotExist(err) {
+		t.Fatal("the own file is still there")
+	}
+	if p.WebLoginState() != fulld.WebLoginRoot {
+		t.Fatalf("state %s", p.WebLoginState())
+	}
+}
+
+// TestWebPasswordClearReturnsDefault (D3): --web-password-clear removes both files; the box is
+// back at the factory default with the forced change.
+func TestWebPasswordClearReturnsDefault(t *testing.T) {
+	p := loginPlaces(t)
+	for _, f := range []string{p.OwnWebLogin(), p.WebLogin} {
+		if err := os.WriteFile(f, []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, errOut bytes.Buffer
+	if code := setWebPassword(p, passwordInput(t, ""), true, &out, &errOut); code != exitOK || out.String() != "web-login: cleared\n" {
+		t.Fatalf("exit %d %q %q", code, out.String(), errOut.String())
+	}
+	if p.WebLoginState() != fulld.WebLoginDefault {
+		t.Fatalf("state %s", p.WebLoginState())
+	}
 }
 
 // passwordInput is a pipe that holds one line, as "printf ... | nmbd --web-password" gives it.

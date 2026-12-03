@@ -197,7 +197,7 @@ func ClearAll(d ClientDeps, ownPath string) string {
 	if r := writeReason(RemoveFile(d.Path)); r != "" {
 		return r
 	}
-	return writeReason(RemoveFile(ownPath))
+	return writeReason(removeOwn(ownPath))
 }
 
 // SetRoot is nmbd --web-password of the general build (D3): root's file is written and then the
@@ -206,5 +206,17 @@ func SetRoot(d ClientDeps, ownPath string) string {
 	if r := Set(d); r != "" {
 		return r
 	}
-	return writeReason(RemoveFile(ownPath))
+	return writeReason(removeOwn(ownPath))
+}
+
+// removeOwn removes the own file; one that is not there (its folder included) is done.
+func removeOwn(path string) error {
+	err := os.Remove(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil
+	case err != nil:
+		return err
+	}
+	return syncDir(filepath.Dir(path))
 }

@@ -165,5 +165,12 @@ func (g *General) FileReason() string {
 	return st.reason
 }
 
+// ReadSource is the state of the two files without a login (nmbd --status of the general build,
+// D5c): the source and, when refused, the file's reason code.
+func ReadSource(rootPath string, root Owner, ownPath string, own Owner) (Source, string) {
+	st := (&General{rootPath: rootPath, root: root, ownPath: ownPath, own: own}).read()
+	return st.src, st.reason
+}
+
 // Hashes is how many password hashes the login computed (the tests' timing seam, D4).
 func (g *General) Hashes() int64 { return g.hashes.Load() }
