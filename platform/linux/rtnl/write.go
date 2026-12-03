@@ -132,6 +132,29 @@ func (b *Backend) AddrAdd(ctx context.Context, index int32, p netip.Prefix) erro
 	return err
 }
 
+// AddrLease adds or replaces an address with lifetimes in seconds (0xffffffff: forever), so the
+// kernel removes a leased address at its end even when nmb-netd is gone (brief N-05 4.2.4, B3).
+// Marked with protocol 229 like AddrAdd, with the same retry for a kernel without IFA_PROTO.
+func (b *Backend) AddrLease(ctx context.Context, index int32, p netip.Prefix, valid, preferred uint32) error {
+	lease := func(proto bool) ([]byte, error) {
+		body, err := addrBody(index, p, proto)
+		if err != nil {
+			return nil, err
+		}
+		ci := make([]byte, 16)
+		order.PutUint32(ci[0:], min(preferred, valid))
+		order.PutUint32(ci[4:], valid)
+		return nl.NewBuilder(order).Raw(body).Bytes(ifaCacheinfo, ci).Done()
+	}
+	body, err := lease(true)
+	err = b.do(ctx, "address lease", unix.RTM_NEWADDR, nl.FlagCreate|nl.FlagReplace, body, err)
+	if isCode(err, "refused") {
+		body, berr := lease(false)
+		return b.do(ctx, "address lease", unix.RTM_NEWADDR, nl.FlagCreate|nl.FlagReplace, body, berr)
+	}
+	return err
+}
+
 // AddrDel deletes an address.
 func (b *Backend) AddrDel(ctx context.Context, index int32, p netip.Prefix) error {
 	body, err := addrBody(index, p, false)

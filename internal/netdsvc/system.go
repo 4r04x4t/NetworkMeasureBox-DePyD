@@ -16,9 +16,11 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/config/speedconf"
+	"nmb/internal/netd/dhcpc"
 	"nmb/internal/netd/dhcpd"
 	"nmb/internal/netd/firewall"
 	"nmb/internal/netd/lan"
+	wanplan "nmb/internal/netd/wan"
 	"nmb/internal/ooklasvc"
 	"nmb/netd/link"
 	"nmb/netd/mode"
@@ -152,7 +154,8 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 	mc := NewModeCtl(ctl, k, k.Backend, mode.FileStore{Path: PendingFile}, ModeFile, func() int64 { return clk.Wall().Unix() }, modeLog).
 		WithLAN(lanPlan).WithDHCP(func(link string, mac [6]byte, p dhcpd.Plan) DHCPServer {
 		return dhcpd.NewService(link, mac, p, clk, &dhcpd.LeaseFile{Path: LeaseFile})
-	}, func() []netip.Addr { return dhcpd.DNSFrom(readSmall) }).WithLANFile(LANFile)
+	}, func() []netip.Addr { return dhcpd.DNSFrom(readSmall) }).WithLANFile(LANFile).
+		WithWAN(wanPlan, k.Backend, func(link string) (dhcpc.Conn, error) { return dhcpc.Open(link) }, clk, logf)
 	return &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
 }
@@ -173,6 +176,15 @@ func acceptRA(name string) (int, bool) {
 	}
 	v, err := strconv.Atoi(string(bytes.TrimSpace(readSmall(ipv6Conf + "/" + name + "/accept_ra"))))
 	return v, err == nil
+}
+
+// wanPlan is router mode's WAN from root's [network] keys, checked before any change.
+func wanPlan() (wanplan.Config, error) {
+	raw, code := speedconf.SectionValues(speedconf.Source{Folder: ConfFolder}, "network", wanplan.Keys)
+	if code != "" {
+		return wanplan.Config{}, fmt.Errorf("settings: %s", code)
+	}
+	return wanplan.Load(raw)
 }
 
 // lanPlan is router mode's LAN from root's [network] keys, checked before any change.

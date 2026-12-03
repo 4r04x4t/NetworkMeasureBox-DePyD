@@ -1239,3 +1239,15 @@ test('vpn page: settings are prefilled, saved as typed values, and refusals are 
   await env.settle();
   has(env, 'That port belongs to another service of the box.');
 });
+
+// R-03b: the report link opens the dossier of the chosen period in a new tab, without opener.
+test('outages page: the SLA report link follows the chosen period and opens apart', async () => {
+  const env = await boot('/outages', { api: (u) => (u.startsWith('/api/events') ? { events: [] } : null) });
+  const link = env.byId.main.all().find((e) => e.tagName === 'A' && e.getAttribute('target') === '_blank');
+  assert.equal(link.getAttribute('rel'), 'noreferrer');
+  assert.equal(link.href, '/api/report/dossier?window=24h&lang=en');
+  const pick = env.byId.main.all().find((e) => e.tagName === 'SELECT');
+  pick.value = '31d';
+  pick.on.change();
+  assert.equal(link.href, '/api/report/dossier?window=31d&lang=en');
+});

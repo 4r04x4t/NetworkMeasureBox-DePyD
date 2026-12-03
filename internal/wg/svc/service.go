@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/netip"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -164,7 +165,7 @@ func (s *Service) bringUp(ctx context.Context, idx int32, key wgkey.Key, set Set
 	if err := s.Kernel.Configure(c, idx, cfg); err != nil {
 		return Code(err)
 	}
-	if err := s.Kernel.Setup(c, idx, serverAddrs(set)); err != nil {
+	if err := s.Kernel.Setup(c, idx, serverAddrs(set), s.wantMTU(c)); err != nil {
 		return Code(err)
 	}
 	d, err := s.Kernel.Device(c, idx)
@@ -268,6 +269,31 @@ func (s *Service) Stop(ctx context.Context) string {
 	return ""
 }
 
+// wantMTU is the link's MTU for the uplink now (MTU when it cannot be read).
+func (s *Service) wantMTU(ctx context.Context) uint32 {
+	up, err := s.Kernel.UplinkMTU(ctx)
+	if err != nil {
+		return MTU
+	}
+	return MTUFor(up)
+}
+
+// followMTU sets the link's MTU again when the uplink's changed (N13-R6: a PPPoE link that came
+// up later, a new default route).
+func (s *Service) followMTU(ctx context.Context, idx int32) {
+	up, err := s.Kernel.UplinkMTU(ctx)
+	if err != nil {
+		return
+	}
+	want := MTUFor(up)
+	if have, err := s.Kernel.LinkMTU(ctx, idx); err != nil || have == want {
+		return
+	}
+	if s.Kernel.SetMTU(ctx, idx, want) == nil {
+		s.log("vpn_wg_mtu " + strconv.FormatUint(uint64(want), 10))
+	}
+}
+
 // Reconcile makes the running device match the register (4.1): removing entries first, then
 // the active set with REPLACE_PEERS when anything differs.
 func (s *Service) Reconcile(ctx context.Context) {
@@ -293,6 +319,7 @@ func (s *Service) Reconcile(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	s.followMTU(c, idx)
 	if !samePeers(d, active(peers)) {
 		cfg := wgnl.Config{ReplacePeers: true}
 		for _, p := range active(peers) {

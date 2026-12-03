@@ -58,10 +58,11 @@ function report() {
   option('24h', c.t('outages.report.24h'));
   option('7d', c.t('outages.report.7d'));
   option('31d', c.t('outages.report.31d'));
+  pick.value = '24h';
   const open = c.el('a', 'button', c.t('outages.report.open'));
-  open.target = '_blank';
-  open.relList.add('noopener', 'noreferrer');
-  const href = () => { open.href = '/api/report/dossier?window=' + encodeURIComponent(pick.value) + '&lang=' + encodeURIComponent(reportLang()); };
+  open.setAttribute('target', '_blank');
+  open.setAttribute('rel', 'noreferrer'); // implies noopener
+  const href = () => { open.setAttribute('href', '/api/report/dossier?window=' + encodeURIComponent(pick.value) + '&lang=' + encodeURIComponent(reportLang())); };
   pick.addEventListener('change', href);
   href();
   return c.add(c.el('section', 'card'), c.el('h2', '', c.t('outages.report.title')),

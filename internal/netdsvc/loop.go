@@ -61,6 +61,7 @@ type Status struct {
 	Firewall  *firewall.Status `json:"firewall,omitempty"`
 	Mode      *mode.Status     `json:"mode,omitempty"`
 	DHCP      *dhcpd.Status    `json:"dhcp_server,omitempty"`
+	WAN       *WANStatus       `json:"wan,omitempty"`
 }
 
 // TuneState is the start's tuning result.
@@ -117,6 +118,10 @@ func (l *Loop) Status() Status {
 		d.Foreign = append([]string(nil), l.st.DHCP.Foreign...)
 		d.List = append([]dhcpd.LeaseView(nil), l.st.DHCP.List...)
 		s.DHCP = &d
+	}
+	if l.st.WAN != nil {
+		w := *l.st.WAN
+		s.WAN = &w
 	}
 	return s
 }
@@ -176,9 +181,9 @@ func (l *Loop) modeStatus() {
 		return
 	}
 	ms := l.Mode.sw.Status(l.Clock.Mono())
-	ds := l.Mode.ap.dhcpStatus()
+	ds, ws := l.Mode.ap.dhcpStatus(), l.Mode.ap.wanStatus()
 	l.mu.Lock()
-	l.st.Mode, l.st.DHCP = &ms, ds
+	l.st.Mode, l.st.DHCP, l.st.WAN = &ms, ds, ws
 	l.mu.Unlock()
 }
 

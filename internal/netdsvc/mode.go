@@ -15,6 +15,7 @@ import (
 	"nmb/internal/clock"
 	"nmb/internal/netd/firewall"
 	"nmb/internal/netd/lan"
+	wanplan "nmb/internal/netd/wan"
 	"nmb/netd/link"
 	"nmb/netd/mode"
 	"nmb/platform"
@@ -209,6 +210,12 @@ type applier struct {
 	dns        func() []netip.Addr
 	dhcp       *dhcpRun
 	lanFile    string // the published LAN for the DNS forwarder ("" : none)
+	clk        clock.Clock
+	wanPlan    func() (wanplan.Config, error)
+	wanW       WANWriter
+	wanOpen    OpenDHCP
+	wanLog     func(string)
+	wan        *wanRun
 }
 
 // ownAddr is the LAN address NMB added.
@@ -241,6 +248,7 @@ func (a *applier) Rollback(ctx context.Context, saved any) error {
 		return errors.New("checkpoint")
 	}
 	a.stopDHCP()
+	a.stopWAN(ctx)
 	if a.cp != nil {
 		if err := a.cp.Rollback(ctx, cp.rt); err != nil {
 			return err
@@ -257,6 +265,7 @@ func (a *applier) Apply(ctx context.Context, m string) error {
 	switch m {
 	case link.ModeStandalone:
 		a.stopDHCP()
+		a.stopWAN(ctx)
 		a.setRouter(ctx, nil)
 		return a.dropLAN(ctx)
 	case link.ModeRouter:
@@ -283,6 +292,7 @@ func (a *applier) router(ctx context.Context) error {
 		return errors.New(CodeGuard)
 	}
 	a.last = rl
+	a.startWAN(ctx, s, rl.WAN)
 	a.startDHCP(s, rl.LAN)
 	return nil
 }

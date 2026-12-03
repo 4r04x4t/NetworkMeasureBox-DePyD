@@ -32,6 +32,15 @@ type fakeKernel struct {
 	configs   []wgnl.Config
 	addrs     []netip.Prefix
 	handshake int64
+	uplink    uint32 // the default route's link MTU; 0: none
+	mtu       uint32 // NMB's link
+}
+
+func (k *fakeKernel) UplinkMTU(context.Context) (uint32, error)      { return k.uplink, nil }
+func (k *fakeKernel) LinkMTU(context.Context, int32) (uint32, error) { return k.mtu, nil }
+func (k *fakeKernel) SetMTU(_ context.Context, _ int32, m uint32) error {
+	k.calls, k.mtu = append(k.calls, "mtu"), m
+	return nil
 }
 
 func (k *fakeKernel) Find(context.Context) (int32, error) {
@@ -48,8 +57,8 @@ func (k *fakeKernel) Delete(context.Context, int32) error {
 	k.idx, k.dev = 0, wgnl.Device{}
 	return nil
 }
-func (k *fakeKernel) Setup(_ context.Context, _ int32, a []netip.Prefix) error {
-	k.calls, k.addrs = append(k.calls, "setup"), a
+func (k *fakeKernel) Setup(_ context.Context, _ int32, a []netip.Prefix, mtu uint32) error {
+	k.calls, k.addrs, k.mtu = append(k.calls, "setup"), a, mtu
 	return nil
 }
 func (k *fakeKernel) Configure(_ context.Context, _ int32, c wgnl.Config) error {
@@ -332,5 +341,31 @@ func TestUnsupported(t *testing.T) {
 	}
 	if rep := s.Call(context.Background(), Request{Verb: "nope"}); rep.Code != "invalid" {
 		t.Fatal("unknown verb")
+	}
+}
+
+// N13-R6: the link's MTU is the uplink's − 80 within 1280..1420, set at the start and followed.
+func TestMTUFollowsUplink(t *testing.T) {
+	for up, want := range map[uint32]uint32{0: 1420, 1500: 1420, 9000: 1420, 1492: 1412, 1400: 1320, 1300: 1280, 576: 1280} {
+		if got := MTUFor(up); got != want {
+			t.Errorf("%d: %d", up, got)
+		}
+	}
+	s, k, _ := newSvc(t)
+	k.uplink = 1492
+	if code := s.Start(context.Background()); code != "" || k.mtu != 1412 {
+		t.Fatalf("%q %d", code, k.mtu)
+	}
+	if err := s.Store.SaveSettings(Settings{Enabled: true, Port: DefaultPort, Subnet4: DefaultSubnet4, Subnet6: DefaultSubnet6, DNS: DefaultDNS}); err != nil {
+		t.Fatal(err)
+	}
+	k.uplink = 1500
+	s.Reconcile(context.Background())
+	if k.mtu != 1420 || k.count("mtu") != 1 {
+		t.Fatalf("%d %v", k.mtu, k.calls)
+	}
+	s.Reconcile(context.Background())
+	if k.count("mtu") != 1 {
+		t.Fatal("set again without a change")
 	}
 }

@@ -93,7 +93,12 @@ func natTable(r RouterLinks) nft.Table {
 		fwd = append(fwd, rule(nft.Accept, iif(r.LAN), oif(r.DMZ)), rule(nft.Accept, iif(r.DMZ), oif(r.WAN)))
 	}
 	fwd = append(fwd, rule(nft.Drop))
-	post := []nft.Rule{rule(nft.Masquerade, oif(r.WAN), nft.Match{Kind: nft.NfProto, U8: unix.NFPROTO_IPV4})}
+	// The box's own DHCP client on the WAN sends from 0.0.0.0 before it has an address:
+	// masquerading would drop it (no address to take), so it leaves untranslated.
+	post := []nft.Rule{
+		rule(nft.Accept, oif(r.WAN), nft.Match{Kind: nft.L4Proto, U8: unix.IPPROTO_UDP}, nft.Match{Kind: nft.SPort, U16: 68}, nft.Match{Kind: nft.DPort, U16: 67}),
+		rule(nft.Masquerade, oif(r.WAN), nft.Match{Kind: nft.NfProto, U8: unix.NFPROTO_IPV4}),
+	}
 	return nft.Table{Name: TableNAT, Comment: comment, Chains: []nft.Chain{
 		{Name: "forward", Type: nft.TypeFilter, Hook: nft.HookForward, Priority: nft.PrioFilter + 5, Rules: fwd},
 		{Name: "postrouting", Type: nft.TypeNAT, Hook: nft.HookPostrouting, Priority: nft.PrioSrcNAT, Rules: post}}}

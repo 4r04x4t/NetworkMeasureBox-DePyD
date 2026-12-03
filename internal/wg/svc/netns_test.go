@@ -162,3 +162,50 @@ func phoneFrom(t *testing.T, n *netns.Node, f profileFields) func() {
 	must(rt.RouteAdd(ctx, rtnl.Route{Dst: DefaultSubnet4.Masked(), Link: l.Index}))
 	return func() { _ = wg.Close(); _ = rt.Close() }
 }
+
+// N13-R6 on the real kernel: a PPPoE-sized uplink gives 1412; a new uplink MTU is followed.
+func TestMTUInNamespace(t *testing.T) {
+	tier.Need(t, tier.Netns, tier.Feature("box"))
+	netns.Run(t, func(b *netns.Bed) {
+		b.NeedKind("wireguard")
+		box, isp := b.Node("box"), b.Node("isp")
+		b.Cable(box, "wan0", isp, "i0")
+		b.Addr(box, "wan0", netip.PrefixFrom(reserved.IPv4(reserved.BlockBoxWAN, 2), 24))
+		b.Route(box, netip.MustParsePrefix("0.0.0.0/0"), reserved.IPv4(reserved.BlockBoxWAN, 1))
+		s := &Service{Clock: nmbclock.New(nil, nil), Store: Store{Dir: t.TempDir()}, Synced: func() bool { return true }}
+		defer openIn(t, box, s)()
+		ctx := context.Background()
+		rt := s.Kernel.(*System).RT
+		wan, err := rt.LinkByName(ctx, "wan0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		mtuOf := func() uint32 {
+			l, err := rt.LinkByName(ctx, LinkName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return l.MTU
+		}
+		if err := rt.LinkSetMTU(ctx, wan.Index, 1492); err != nil {
+			t.Fatal(err)
+		}
+		if rep := s.Call(ctx, Request{Verb: "start"}); !rep.OK {
+			t.Fatalf("start: %s", rep.Code)
+		}
+		if got := mtuOf(); got != 1412 {
+			t.Fatalf("mtu %d at the start", got)
+		}
+		if err := rt.LinkSetMTU(ctx, wan.Index, 1500); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Store.SaveSettings(Settings{Enabled: true, Port: DefaultPort, Subnet4: DefaultSubnet4, Subnet6: DefaultSubnet6, DNS: DefaultDNS}); err != nil {
+			t.Fatal(err)
+		}
+		s.Reconcile(ctx)
+		if got := mtuOf(); got != 1420 {
+			t.Fatalf("mtu %d after the uplink changed", got)
+		}
+		_ = s.Call(ctx, Request{Verb: "stop"})
+	})
+}

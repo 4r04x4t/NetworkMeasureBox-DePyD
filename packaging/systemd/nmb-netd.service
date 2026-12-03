@@ -17,8 +17,12 @@
 #   ProtectKernelTunables=  the net.* sysctls are this daemon's job. The user is not root, so of
 #                           /proc/sys only the net.* files of its own namespace are writable
 #                           (the kernel's CAP_NET_ADMIN permission hook); vm.* stay root's.
-#   CAP_NET_RAW  named by the brief for N-05 and N-11; not used: replies to clients without an
-#                address are broadcast, so no raw socket and no ARP entry is needed.
+#
+# CAP_NET_RAW and AF_PACKET (N-03 WAN): router mode's DHCP client on the WAN link reads the
+# server's answers and sends its broadcasts on a packet socket of that link only, with a kernel
+# filter that passes IPv4 UDP to port 68 and nothing else. Before the link has an address the
+# kernel's reverse-path check and the packet filter's would drop the answers on the IP path, and
+# a broadcast there would carry the LAN's address as its source.
 #
 # The packet filter (N-02b) is applied only when the owner switches it on in /etc/nmb/nmb.conf
 # (read only). It keeps remote login and the web port open on the links the owner was connected
@@ -43,8 +47,8 @@ Restart=on-failure
 RestartSec=10s
 UMask=0077
 NoNewPrivileges=yes
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
-AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
@@ -56,7 +60,7 @@ ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectHostname=yes
 ProtectClock=yes
-RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_PACKET
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes

@@ -1,0 +1,68 @@
+//go:build !router
+
+package dhcpc
+
+import (
+	"net"
+	"net/netip"
+	"os"
+	"testing"
+	"time"
+
+	"nmb/internal/netd/dhcpd"
+	"nmb/internal/testbed/netns"
+	"nmb/internal/testbed/reserved"
+	"nmb/internal/testbed/tier"
+)
+
+// On a real kernel, the UDP socket on a link without an address sends a broadcast DISCOVER that
+// a server on the far end receives (no raw socket needed).
+func TestBroadcastFromNoAddressInNamespace(t *testing.T) {
+	tier.Need(t, tier.Netns, tier.Feature("box"))
+	netns.Run(t, func(b *netns.Bed) {
+		box, isp := b.Node("box"), b.Node("isp")
+		b.Cable(box, "wan0", isp, "i0")
+		b.Addr(isp, "i0", netip.PrefixFrom(reserved.IPv4(reserved.BlockBoxWAN, 1), 24))
+		var srv *net.UDPConn
+		if err := isp.Do(func() (e error) { srv, e = dhcpd.Listen("i0", 67); return e }); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = srv.Close() }()
+		var u *UDP
+		if err := box.Do(func() (e error) { u, e = Open("wan0"); return e }); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = u.Close() }()
+		_ = box.Do(func() error { return os.WriteFile("/proc/sys/net/ipv4/conf/wan0/rp_filter", []byte("1"), 0o600) })
+		if err := u.Send(ask{typ: discover, xid: 1, mac: mac, bcast: true}.build(), netip.MustParseAddr("255.255.255.255")); err != nil {
+			t.Fatal("send:", err)
+		}
+		_ = srv.SetReadDeadline(time.Now().Add(3 * time.Second))
+		buf := make([]byte, 1500)
+		n, from, err := srv.ReadFromUDPAddrPort(buf)
+		if err != nil {
+			t.Fatal("not received:", err)
+		}
+		m, err := dhcpd.Parse(buf[:n])
+		if err != nil || m.Type != dhcpd.Discover || from.Port() != 68 {
+			t.Fatalf("%v %v %v", m, err, from)
+		}
+		// The answer is broadcast from an address the box has no route to: the packet socket
+		// still gets it.
+		off := dhcpd.Build(dhcpd.Reply{Type: dhcpd.Offer, To: m, Server: reserved.IPv4(reserved.BlockBoxWAN, 1),
+			YIAddr: reserved.IPv4(reserved.BlockBoxWAN, 9), Lease: time.Hour})
+		if _, err := srv.WriteToUDPAddrPort(off, netip.MustParseAddrPort("255.255.255.255:68")); err != nil {
+			t.Fatal(err)
+		}
+		got := make(chan []byte, 1)
+		go func() { b, _ := u.Recv(); got <- b }()
+		select {
+		case b := <-got:
+			if a, err := parse(b); err != nil || a.typ != offer || a.xid != 1 {
+				t.Fatalf("%+v %v", a, err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("the offer did not arrive")
+		}
+	})
+}
