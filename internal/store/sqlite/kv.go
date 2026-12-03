@@ -14,7 +14,7 @@ const selKV = "SELECT v, ts FROM kv WHERE k = ?"
 // PutKV writes a registered key (F-04b 3.7). ts is the time the value is about (for
 // active_mode the switch time). There is no free-form Put: the key carries its own check.
 func (s *Store) PutKV(ctx context.Context, key store.KVKey, value string, ts time.Time) error {
-	if key.Check == nil || store.ReadOnlyKey(key.Name) || len(key.Name) > 128 {
+	if !key.Registered() || store.ReadOnlyKey(key.Name) || len(key.Name) > 128 {
 		return store.Invalid("key")
 	}
 	if len(value) > store.MaxKVValue {
@@ -39,7 +39,7 @@ func (s *Store) GetKV(ctx context.Context, key store.KVKey) (value string, ts ti
 		}, key.Name)
 		return err
 	})
-	if err == nil && ok && key.Check != nil && !store.ReadOnlyKey(key.Name) {
+	if err == nil && ok && key.Registered() {
 		err = key.Check(value)
 	}
 	return value, ts, ok, err
@@ -47,7 +47,7 @@ func (s *Store) GetKV(ctx context.Context, key store.KVKey) (value string, ts ti
 
 // DBID gives the database's random id (F-04b 3.7).
 func (s *Store) DBID(ctx context.Context) (string, error) {
-	v, _, ok, err := s.GetKV(ctx, store.KVKey{Name: "db_id"})
+	v, _, ok, err := s.GetKV(ctx, store.StoreKey("db_id"))
 	if err == nil && !ok {
 		err = store.Unavailable("no_db_id", nil)
 	}

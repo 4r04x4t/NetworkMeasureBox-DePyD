@@ -46,7 +46,7 @@ func lockDir(dir string) (*os.File, error) {
 	if !fi.IsDir() || fi.Mode().Perm()&0o077 != 0 {
 		return nil, store.Refused("io_error", fmt.Errorf("folder mode %v", fi.Mode()))
 	}
-	f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0) // #nosec G304 -- the RUN/db folder of Layout(), no link followed, mode checked
 	if err != nil {
 		return nil, store.Refused("io_error", err)
 	}
@@ -105,7 +105,7 @@ func checkExisting(path string) (fresh bool, err error) {
 	if fi.Size() == 0 {
 		return true, nil
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|noFollow, 0) // #nosec G304 -- live.db in the store's own folder, no link followed, header read only
 	if err != nil {
 		return false, store.Refused("io_error", err)
 	}
@@ -157,7 +157,7 @@ func (s *Store) restrictModes() error {
 		if err != nil || !fi.Mode().IsRegular() {
 			return store.Refused("io_error", fmt.Errorf("%s: not a plain file", filepath.Base(p)))
 		}
-		if err := os.Chmod(p, fileMode); err != nil {
+		if err := os.Chmod(p, fileMode); err != nil { // #nosec G302 -- 0640 is the contract's mode of the database files (F-04b 7)
 			return store.Refused("io_error", err)
 		}
 	}

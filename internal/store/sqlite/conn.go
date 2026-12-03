@@ -18,14 +18,18 @@ const (
 
 // dbConfigs are set on every connection the store opens (brief 2.2; O-F04-209): defensive mode
 // on, triggers, views and a trusted schema off.
-var dbConfigs = []struct {
+type dbConfig struct {
 	op sq.DBConfig
 	on bool
-}{
-	{sq.DBCONFIG_DEFENSIVE, true},
-	{sq.DBCONFIG_ENABLE_TRIGGER, false},
-	{sq.DBCONFIG_ENABLE_VIEW, false},
-	{sq.DBCONFIG_TRUSTED_SCHEMA, false},
+}
+
+func dbConfigs() []dbConfig {
+	return []dbConfig{
+		{sq.DBCONFIG_DEFENSIVE, true},
+		{sq.DBCONFIG_ENABLE_TRIGGER, false},
+		{sq.DBCONFIG_ENABLE_VIEW, false},
+		{sq.DBCONFIG_TRUSTED_SCHEMA, false},
+	}
 }
 
 // openConn opens path with the fixed settings of its kind. Pragma text is built from constants
@@ -47,7 +51,7 @@ func openConn(path string, kind connKind, p Profile) (*sq.Conn, error) {
 }
 
 func configure(c *sq.Conn, kind connKind, p Profile) error {
-	for _, d := range dbConfigs {
+	for _, d := range dbConfigs() {
 		got, err := c.Config(d.op, d.on)
 		if err != nil || got != d.on {
 			return fmt.Errorf("db_config %d: %v", d.op, err)

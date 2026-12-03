@@ -32,7 +32,7 @@ func (s *Store) Health(ctx context.Context) (Health, error) {
 			dst *int64
 		}{{"PRAGMA page_size", &h.PageSize}, {"PRAGMA page_count", &h.PageCount},
 			{"PRAGMA freelist_count", &h.FreelistCount}, {"PRAGMA auto_vacuum", &h.AutoVacuum}} {
-			if _, err := r.one(p.q, func(st *sq.Stmt) error { *p.dst = st.ColumnInt64(0); return nil }); err != nil {
+			if err := readInt(r, p.q, p.dst); err != nil {
 				return err
 			}
 		}
@@ -40,4 +40,9 @@ func (s *Store) Health(ctx context.Context) (Health, error) {
 	})
 	h.LiveBytes = (h.PageCount - h.FreelistCount) * h.PageSize
 	return h, err
+}
+
+func readInt(r *stmts, q string, dst *int64) error {
+	_, err := r.one(q, func(st *sq.Stmt) error { *dst = st.ColumnInt64(0); return nil })
+	return err
 }

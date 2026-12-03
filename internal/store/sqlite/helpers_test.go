@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"bytes"
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -80,8 +79,6 @@ func queryText(t *testing.T, c *sq.Conn, q string) string {
 	}
 	return st.ColumnText(0)
 }
-
-var ctx = context.Background()
 
 func mustErrCode(t *testing.T, err error, kind error, code string) {
 	t.Helper()

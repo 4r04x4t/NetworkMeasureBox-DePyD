@@ -66,10 +66,8 @@ func (s *Store) Timeline(ctx context.Context, from, to time.Time, after store.Cu
 	}
 	var rows []store.NetworkState
 	err = s.read(ctx, func(r *stmts) error {
-		if !more {
-			if _, err := r.one(selNSBefore, func(st *sq.Stmt) error { rows = append(rows, scanNS(st)); return nil }, store.MS(from)); err != nil {
-				return err
-			}
+		if err := nsBefore(r, more, from, &rows); err != nil {
+			return err
 		}
 		return r.query(selNSRange, func(st *sq.Stmt) error { rows = append(rows, scanNS(st)); return nil },
 			store.MS(from), store.MS(to), more, cur[0], cur[1], int64(limit+1))
@@ -82,6 +80,15 @@ func (s *Store) Timeline(ctx context.Context, from, to time.Time, after store.Cu
 		return p, err
 	}
 	return pageOf(rows, limit, nsKey), err
+}
+
+// nsBefore adds the newest row before from on the first page (the setup in force at from).
+func nsBefore(r *stmts, more bool, from time.Time, rows *[]store.NetworkState) error {
+	if more {
+		return nil
+	}
+	_, err := r.one(selNSBefore, func(st *sq.Stmt) error { *rows = append(*rows, scanNS(st)); return nil }, store.MS(from))
+	return err
 }
 
 func nsKey(x store.NetworkState) store.Cursor { return encodeCursor(store.MS(x.TS), x.ID) }

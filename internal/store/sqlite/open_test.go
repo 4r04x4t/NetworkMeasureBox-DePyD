@@ -46,7 +46,7 @@ func TestOpenNewFile(t *testing.T) {
 			t.Errorf("marker %s = %q", k, v)
 		}
 	}
-	id, err := s.DBID(ctx)
+	id, err := s.DBID(t.Context())
 	if err != nil || id != "abababababababababababababababab" {
 		t.Errorf("db_id %q %v", id, err)
 	}
@@ -103,22 +103,22 @@ func TestFileModes(t *testing.T) {
 func TestReopenKeepsRows(t *testing.T) {
 	b := newBed(t)
 	s := b.open(t)
-	id, err := s.AddEvent(ctx, store.Event{TS: t0, Severity: "info", Source: "db", Kind: "db_migrated"})
+	id, err := s.AddEvent(t.Context(), store.Event{TS: t0, Severity: "info", Source: "db", Kind: "db_migrated"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AddEvent(ctx, store.Event{TS: t0, Severity: "info", Source: "db", Kind: "x"}); !errors.Is(err, store.ErrUnavailable) {
+	if _, err := s.AddEvent(t.Context(), store.Event{TS: t0, Severity: "info", Source: "db", Kind: "x"}); !errors.Is(err, store.ErrUnavailable) {
 		t.Fatalf("write after Close: %v", err)
 	}
 	s2 := b.open(t)
-	rows, err := s2.EventsSince(ctx, 0, 10)
+	rows, err := s2.EventsSince(t.Context(), 0, 10)
 	if err != nil || len(rows) != 1 || rows[0].ID != id {
 		t.Fatalf("after reopen: %v %v", rows, err)
 	}
-	if n, _ := s2.DBID(ctx); n != "abababababababababababababababab" {
+	if n, _ := s2.DBID(t.Context()); n != "abababababababababababababababab" {
 		t.Errorf("db_id changed: %q", n)
 	}
 }
@@ -151,7 +151,7 @@ func TestLinksRefused(t *testing.T) {
 	_, err = Open(b.opts())
 	mustErrCode(t, err, store.ErrRefused, "io_error")
 	_ = os.Remove(live)
-	if err := os.Chmod(b.dir, 0o755); err != nil {
+	if err := os.Chmod(b.dir, 0o755); err != nil { // #nosec G302 -- the refused folder mode under test
 		t.Fatal(err)
 	}
 	_, err = Open(b.opts())

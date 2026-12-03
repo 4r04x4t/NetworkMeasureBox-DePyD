@@ -44,16 +44,52 @@ func DecodeDataUsed(v string) (DataUsed, error) {
 	return DataUsed{Date: date, MB: f}, nil
 }
 
+// kvKind is the value format of a registered key.
+type kvKind int
+
+const (
+	kvNone kvKind = iota
+	kvMode
+	kvOverride
+	kvIfname
+	kvToken
+	kvLang
+	kvJSON
+	kvDataUsed
+	kvDecimal
+)
+
 // KVKey is one registered key (F-04b 3.7); nothing else is written.
 type KVKey struct {
-	Name  string
-	Check func(string) error
+	Name string
+	kind kvKind
 }
 
-func checkCode(l CodeList) func(string) error { return l.Check }
-
-func checkToken(limit int) func(string) error {
-	return func(v string) error { return Token(v, limit) }
+// Check checks a value against the key's registered format.
+func (k KVKey) Check(v string) error {
+	switch k.kind {
+	case kvMode:
+		return BoxMode.Check(v)
+	case kvOverride:
+		if v == "auto" {
+			return nil
+		}
+		return BoxMode.Check(v)
+	case kvIfname:
+		return Token(v, limIfname)
+	case kvToken:
+		return Token(v, limSource)
+	case kvLang:
+		return Token(v, 16)
+	case kvJSON:
+		return JSONObject([]byte(v), MaxKVValue)
+	case kvDataUsed:
+		_, err := DecodeDataUsed(v)
+		return err
+	case kvDecimal:
+		return checkDecimal(v)
+	}
+	return Invalid("key")
 }
 
 func checkDecimal(v string) error {
@@ -64,42 +100,37 @@ func checkDecimal(v string) error {
 	return nil
 }
 
-func checkJSON(v string) error { return JSONObject([]byte(v), MaxKVValue) }
-
-func checkDataUsed(v string) error { _, err := DecodeDataUsed(v); return err }
-
-func checkOverride(v string) error {
-	if v == "auto" {
-		return nil
-	}
-	return BoxMode.Check(v)
-}
-
 // Registered keys with fixed names.
 var (
-	KeyActiveMode        = KVKey{"active_mode", checkCode(BoxMode)}
-	KeyActiveWANIface    = KVKey{"active_wan_iface", checkToken(limIfname)}
-	KeyOverrideMode      = KVKey{"override_mode", checkOverride}
-	KeyTrafficVisibility = KVKey{"traffic_visibility", checkToken(limSource)}
-	KeySilentFirstHops   = KVKey{"silent_first_hops", checkJSON}
-	KeyPPPPeersSeen      = KVKey{"ppp_peers_seen", checkJSON}
-	KeyDataUsed          = KVKey{"speedtest_data_used", checkDataUsed}
-	KeyDataUsedUSB       = KVKey{"speedtest_data_used_usb", checkDataUsed}
-	KeyCollectorSpeedID  = KVKey{"collector_last_speed_id", checkDecimal}
-	KeyCollectorEventID  = KVKey{"collector_last_event_id", checkDecimal}
-	KeyCollectorCorrID   = KVKey{"collector_last_correction_id", checkDecimal}
-	KeyCollectorPingHour = KVKey{"collector_last_ping_hour", checkDecimal}
-	KeyCollectorDiagTS   = KVKey{"collector_last_diag_ts", checkDecimal}
-	KeyCollectorStatus   = KVKey{"collector_status", checkJSON}
+	KeyActiveMode        = KVKey{"active_mode", kvMode}
+	KeyActiveWANIface    = KVKey{"active_wan_iface", kvIfname}
+	KeyOverrideMode      = KVKey{"override_mode", kvOverride}
+	KeyTrafficVisibility = KVKey{"traffic_visibility", kvToken}
+	KeySilentFirstHops   = KVKey{"silent_first_hops", kvJSON}
+	KeyPPPPeersSeen      = KVKey{"ppp_peers_seen", kvJSON}
+	KeyDataUsed          = KVKey{"speedtest_data_used", kvDataUsed}
+	KeyDataUsedUSB       = KVKey{"speedtest_data_used_usb", kvDataUsed}
+	KeyCollectorSpeedID  = KVKey{"collector_last_speed_id", kvDecimal}
+	KeyCollectorEventID  = KVKey{"collector_last_event_id", kvDecimal}
+	KeyCollectorCorrID   = KVKey{"collector_last_correction_id", kvDecimal}
+	KeyCollectorPingHour = KVKey{"collector_last_ping_hour", kvDecimal}
+	KeyCollectorDiagTS   = KVKey{"collector_last_diag_ts", kvDecimal}
+	KeyCollectorStatus   = KVKey{"collector_status", kvJSON}
 )
 
 // KeyTelegramLang is the language of one chat (F-04b 3.7); chat ids are decimal, possibly
 // negative (groups).
 func KeyTelegramLang(chat int64) KVKey {
-	return KVKey{fmt.Sprintf("telegram_lang_%d", chat), checkToken(16)}
+	return KVKey{fmt.Sprintf("telegram_lang_%d", chat), kvLang}
 }
 
-// ReadOnlyKeys are written by the store itself only (db_id, id_hw:*, the markers).
+// StoreKey is a key the store writes itself (db_id, id_hw:*), readable through GetKV only.
+func StoreKey(name string) KVKey { return KVKey{Name: name} }
+
+// Registered reports whether the key has a format callers may write.
+func (k KVKey) Registered() bool { return k.kind != kvNone }
+
+// ReadOnlyKey reports a key written by the store itself only (db_id, id_hw:*, the markers).
 func ReadOnlyKey(name string) bool {
 	return name == "db_id" || strings.HasPrefix(name, "id_hw:") || strings.HasPrefix(name, "data_correction_") ||
 		strings.HasPrefix(name, "setup_backfill_")

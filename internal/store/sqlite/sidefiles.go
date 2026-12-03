@@ -54,7 +54,7 @@ func freeName(name string) (string, error) {
 // (brief 2.1; T-SEC-4). Existing files are left to restrictModes.
 func precreate(path string) error {
 	for _, suf := range []string{"", "-wal", "-shm"} {
-		f, err := os.OpenFile(path+suf, os.O_RDWR|os.O_CREATE|os.O_EXCL|noFollow, fileMode)
+		f, err := os.OpenFile(path+suf, os.O_RDWR|os.O_CREATE|os.O_EXCL|noFollow, fileMode) // #nosec G304 G302 -- the store's own files in its folder, O_EXCL, no link followed; 0640 is the contract's mode (F-04b 7)
 		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
