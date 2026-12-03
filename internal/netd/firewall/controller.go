@@ -41,13 +41,21 @@ type Backend interface {
 
 // Status is the controller's state for netd's status.
 type Status struct {
-	State      string   `json:"state"`
-	Reason     string   `json:"reason,omitempty"`
-	Enforce    bool     `json:"enforce"`
-	OwnerLinks []string `json:"owner_links"`
-	Uplinks    []string `json:"uplinks"`
-	Foreign    []string `json:"foreign"`
-	Rules      int      `json:"rules"`
+	State      string       `json:"state"`
+	Reason     string       `json:"reason,omitempty"`
+	Enforce    bool         `json:"enforce"`
+	OwnerLinks []string     `json:"owner_links"`
+	Uplinks    []string     `json:"uplinks"`
+	Foreign    []string     `json:"foreign"`
+	Rules      int          `json:"rules"`
+	Router     *RouterLinks `json:"router,omitempty"`
+	Forwarding bool         `json:"forwarding"`
+	FwdOwners  []string     `json:"forwarding_owners"`
+}
+
+// ForwardSetter writes ip_forward (nft.Forwarding).
+type ForwardSetter interface {
+	Set(key string, on bool) error
 }
 
 // Controller decides and applies; one goroutine (netd's loop) calls Step.
@@ -56,6 +64,11 @@ type Controller struct {
 	Enforce func() (bool, string)                                              // [firewall] enforce and why it is false
 	Conns   func(ctx context.Context, ports []uint16) ([]sockdiag.Conn, error) // the owner's connections
 	State   string                                                             // file of the owner's links ("": not kept)
+	Forward ForwardSetter                                                      // nil: forwarding is never written
+
+	router    *RouterLinks
+	fwdOwners map[string]bool
+	fwdOn     bool
 
 	owner   []string
 	applied string // canonical text of what is in the kernel ("": nothing of ours)
@@ -67,9 +80,14 @@ func (c *Controller) Status() Status { return c.st }
 
 // Step recomputes the model from the snapshot and makes the kernel match it.
 func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
+	defer c.forwarding()
 	on, code := c.Enforce()
+	on = on || c.router != nil // router mode never runs without its firewall
 	links := Roles(s)
-	c.st = Status{Enforce: on, OwnerLinks: []string{}, Uplinks: names(links, untrusted), Foreign: names(links, func(r string) bool { return r == RoleForeign })}
+	if c.router != nil {
+		links = WithRouter(links, *c.router)
+	}
+	c.st = Status{Enforce: on, OwnerLinks: []string{}, Uplinks: names(links, untrusted), Foreign: names(links, func(r string) bool { return r == RoleForeign }), Router: c.router}
 	if !on {
 		c.off(ctx, code)
 		return
@@ -84,6 +102,10 @@ func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
 		return
 	}
 	c.st.OwnerLinks = owner
+	if c.router != nil {
+		c.enforce(ctx, RouterModel(links, owner, *c.router))
+		return
+	}
 	c.enforce(ctx, Model(links, owner))
 }
 
@@ -103,7 +125,7 @@ func (c *Controller) off(ctx context.Context, code string) {
 	if c.applied == "" {
 		return
 	}
-	if err := c.Backend.Remove(ctx, []string{TableGuard, TableHost}); err != nil {
+	if err := c.Backend.Remove(ctx, []string{TableGuard, TableHost, TableNAT}); err != nil {
 		c.st.State, c.st.Reason = StateUnverified, ReasonRemove
 		return
 	}
@@ -120,6 +142,13 @@ func (c *Controller) refuse(reason string) {
 }
 
 func (c *Controller) enforce(ctx context.Context, model []nft.Table) {
+	if c.router == nil && c.applied != "" && strings.Contains(c.applied, TableNAT) {
+		if err := c.Backend.Remove(ctx, []string{TableNAT}); err != nil {
+			c.st.State, c.st.Reason = StateUnverified, ReasonRemove
+			return
+		}
+		c.applied = ""
+	}
 	text := ""
 	for _, t := range model {
 		text += nft.Text(t)
@@ -143,7 +172,7 @@ func (c *Controller) verify(ctx context.Context, model []nft.Table) {
 	for _, t := range model {
 		if d, err := c.Backend.Verify(ctx, t); d != "" || err != nil {
 			c.st.State, c.st.Reason = StateUnverified, ReasonVerify
-			c.applied = "" // applied again at the next step
+			c.applied = "stale:" + c.applied // applied again at the next step; still ours to remove
 			return
 		}
 	}

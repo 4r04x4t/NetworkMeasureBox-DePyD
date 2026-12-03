@@ -1,0 +1,137 @@
+package firewall
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/netip"
+	"testing"
+	"time"
+
+	"nmb/internal/testbed/netns"
+	"nmb/internal/testbed/reserved"
+	"nmb/internal/testbed/tier"
+	"nmb/platform/linux/nft"
+	"nmb/platform/linux/sockdiag"
+	"nmb/platform/linux/tune"
+)
+
+func lanIP(n int) netip.Addr { return reserved.IPv4(reserved.BlockISP, n) }
+
+const echoPort = 9000
+
+// listenAt serves on addr in node n: SSH-like holders, or the echo of the peer's address.
+func listenAt(t *testing.T, n *netns.Node, ap netip.AddrPort, echo bool) {
+	t.Helper()
+	var l net.Listener
+	if err := n.Do(func() (err error) { l, err = net.Listen("tcp", ap.String()); return err }); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	go func() {
+		for c, err := l.Accept(); err == nil; c, err = l.Accept() {
+			if echo {
+				_, _ = io.WriteString(c, c.RemoteAddr().String())
+				_ = c.Close()
+				continue
+			}
+			go hold(c)
+		}
+	}()
+}
+
+// via dials the upstream from the LAN client and returns the source the upstream saw.
+func via(n *netns.Node) (string, error) {
+	var seen string
+	err := n.Do(func() error {
+		d := net.Dialer{Timeout: time.Second}
+		c, err := d.Dial("tcp", netip.AddrPortFrom(wan(2), echoPort).String())
+		if err != nil {
+			return err
+		}
+		defer func() { _ = c.Close() }()
+		b, err := io.ReadAll(io.LimitReader(c, 64))
+		seen = string(b)
+		return err
+	})
+	return seen, err
+}
+
+// fwdStep is step with ip_forward of the box's namespace as the forwarding target.
+func fwdStep(n *netns.Node, ctx context.Context, c *Controller) error {
+	if err := n.Do(func() error {
+		f, err := nft.OpenForwarding(tune.ProcSys)
+		c.Forward = f
+		return err
+	}); err != nil {
+		return err
+	}
+	return step(n, ctx, c)
+}
+
+// T-NAT-1: router mode NATs the LAN to the WAN with the box's address, forwarding follows the
+// verified tables, and leaving router mode takes NAT and forwarding away again.
+func TestRouterInNamespace(t *testing.T) {
+	tier.Need(t, tier.Netns, tier.Feature("box"))
+	netns.Run(t, func(b *netns.Bed) {
+		box, cl, up := b.Node("box"), b.Node("cl"), b.Node("up")
+		b.Cable(box, "lan0", cl, "c0")
+		b.Cable(box, "wan0", up, "u0")
+		b.Addr(box, "lan0", netip.PrefixFrom(lanIP(1), 24))
+		b.Addr(cl, "c0", netip.PrefixFrom(lanIP(2), 24))
+		b.Addr(box, "wan0", netip.PrefixFrom(wan(1), 24))
+		b.Addr(up, "u0", netip.PrefixFrom(wan(2), 24))
+		b.Route(cl, netip.MustParsePrefix("0.0.0.0/0"), lanIP(1))
+		listenAt(t, box, netip.AddrPortFrom(lanIP(1), PortSSH), false)
+		listenAt(t, box, netip.AddrPortFrom(wan(1), PortIperf3), false)
+		listenAt(t, up, netip.AddrPortFrom(wan(2), echoPort), true)
+		ctx := tier.RealDeadline(t, 30*time.Second)
+		c := &Controller{Enforce: func() (bool, string) { return false, "off" }, Conns: sockdiag.Established}
+		if err := routerCheck(ctx, box, cl, up, c); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func routerCheck(ctx context.Context, box, cl, up *netns.Node, c *Controller) error {
+	if _, err := via(cl); err == nil {
+		return errors.New("forwarded before router mode")
+	}
+	var held net.Conn
+	if err := cl.Do(func() (err error) {
+		held, err = net.Dial("tcp", netip.AddrPortFrom(lanIP(1), PortSSH).String())
+		return err
+	}); err != nil {
+		return err
+	}
+	defer func() { _ = held.Close() }()
+	if !c.SetRouter(&RouterLinks{LAN: "lan0", WAN: "wan0"}) {
+		return errors.New("router links refused")
+	}
+	if err := fwdStep(box, ctx, c); err != nil {
+		return err
+	}
+	if st := c.Status(); st.State != StateVerified || !st.Forwarding {
+		return fmt.Errorf("router: %+v", st)
+	}
+	seen, err := via(cl)
+	if ap, perr := netip.ParseAddrPort(seen); err != nil || perr != nil || ap.Addr() != wan(1) {
+		return fmt.Errorf("NAT: seen %q, %v", seen, err)
+	}
+	if reach(up, PortIperf3) == nil {
+		return errors.New("iPerf3 open from the WAN")
+	}
+	c.SetRouter(nil)
+	if err := fwdStep(box, ctx, c); err != nil {
+		return err
+	}
+	if st := c.Status(); st.State != StateOff || st.Forwarding {
+		return fmt.Errorf("after router: %+v", st)
+	}
+	if _, err := via(cl); err == nil {
+		return errors.New("still forwarding after router mode")
+	}
+	return nil
+}
