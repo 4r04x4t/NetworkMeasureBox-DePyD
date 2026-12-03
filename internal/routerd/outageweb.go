@@ -19,8 +19,10 @@ type outageHook struct {
 	Outages func(OutageReader)
 }
 
-// handOutages gives the reader to the hook, when one is set.
-func (dm *daemon) handOutages(ow *outageWatch) {
+// outageStarted is the end of startOutage: the log of what the start found, then the reader
+// to the hook, when one is set.
+func (dm *daemon) outageStarted(ow *outageWatch) {
+	dm.outageLog()
 	if hand := dm.webDeps.Outages; hand != nil {
 		hand(ow.readPage)
 	}
@@ -34,9 +36,20 @@ func (ow *outageWatch) readPage(after int64, limit int) OutagePage {
 	}
 	ow.mu.Lock()
 	defer ow.mu.Unlock()
-	p := ow.pageLocked(after, limit)
-	if p.Open != nil {
-		p.Open.ID = ow.nextID
+	p := OutagePage{Store: ow.store, Rows: []outage.Row{}}
+	for _, row := range ow.rows { // as page (outage.go), under the same lock as the open id
+		if row.ID <= after {
+			continue
+		}
+		if len(p.Rows) == limit {
+			p.More = true
+			return p
+		}
+		p.Rows = append(p.Rows, row)
+	}
+	if row, open := ow.det.Open(); open {
+		row.ID = ow.nextID
+		p.Open = &row
 	}
 	return p
 }

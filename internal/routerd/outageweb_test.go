@@ -31,7 +31,7 @@ func TestOutageReaderHandOff(t *testing.T) {
 		feed(result.Answered, 1)
 	}
 	feed(result.LostUnsendable, 3)
-	dm.handOutages(ow)
+	dm.outageStarted(ow)
 	if got == nil {
 		t.Fatal("the reader was not handed out")
 	}
@@ -49,5 +49,5 @@ func TestOutageReaderHandOff(t *testing.T) {
 		t.Fatalf("the closed outage kept another id: %+v", last.Rows)
 	}
 	dm2 := &daemon{clock: b.clk}
-	dm2.handOutages(ow) // no hook: nothing happens
+	dm2.outageStarted(ow) // no hook: nothing happens
 }

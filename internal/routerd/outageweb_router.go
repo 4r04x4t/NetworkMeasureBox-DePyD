@@ -2,7 +2,9 @@
 
 package routerd
 
-// The router build has no outage hand-off (outageweb.go is the general build's).
-type outageHook struct{}
+// outageStarted is the end of startOutage; the router build hands the list to no one
+// (outageweb.go is the general build's).
+func (dm *daemon) outageStarted(*outageWatch) { dm.outageLog() }
 
-func (*daemon) handOutages(*outageWatch) {}
+// outageHook is empty on the router: no hand-off.
+type outageHook struct{}

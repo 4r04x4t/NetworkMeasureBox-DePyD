@@ -353,8 +353,7 @@ func (dm *daemon) startOutage() {
 		dm.log.emit(record{level: levelWarn, event: "outage_state_refused", msg: "open outage state not read",
 			values: []kv{{"reason", reason}, {"entries", int64(extra)}}})
 	}
-	dm.outageLog()
-	dm.handOutages(ow)
+	dm.outageStarted(ow)
 }
 
 // outageWake is the channel the loop watches; nil without the engine (never ready).
@@ -418,11 +417,6 @@ type OutagePage struct {
 func (ow *outageWatch) page(after int64, limit int) OutagePage {
 	ow.mu.Lock()
 	defer ow.mu.Unlock()
-	return ow.pageLocked(after, limit)
-}
-
-// pageLocked is page with ow.mu held.
-func (ow *outageWatch) pageLocked(after int64, limit int) OutagePage {
 	p := OutagePage{Store: ow.store, Rows: []outage.Row{}}
 	for _, row := range ow.rows {
 		if row.ID <= after {
