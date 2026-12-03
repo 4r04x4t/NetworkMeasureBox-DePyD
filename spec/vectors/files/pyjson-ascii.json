@@ -1,7 +1,7 @@
 {
   "$schema": "meta/vector.schema.json",
   "area": "files",
-  "desc": "ensure_ascii: lower-case \\uxxxx escapes, surrogate pairs outside the BMP. Expected: CPython 3.12.3 json.dumps on the PC; F-05 capture pending.",
+  "desc": "ensure_ascii: lower-case \\uxxxx escapes, surrogate pairs outside the BMP. Expected: CPython 3.13.5 json.dumps on the PC; F-05 capture pending.",
   "format": 1,
   "op": "pyjson",
   "vectors": [

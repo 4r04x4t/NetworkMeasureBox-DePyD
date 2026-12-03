@@ -88,3 +88,29 @@ func TestManifestAttributeEscaped(t *testing.T) {
 		t.Errorf("attrJSON = %s, want %s", got, want)
 	}
 }
+
+// SETTINGS-ALL: the settings page's config.* descriptions are its own bundle's (not the shell's,
+// so the first page stays small), count as used without a literal key, and a missing translation
+// of one is still found.
+func TestTextPrefixesGoToTheirPage(t *testing.T) {
+	s, err := load(generalWeb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := moduleOf("config.iperf.duration.label", s.Tables.Pages); got != "settings" {
+		t.Fatalf("config.* text in bundle %q", got)
+	}
+	if got := moduleOf("configx.a", s.Tables.Pages); got != shellModule {
+		t.Fatalf("a key that only starts like the prefix went to %q", got)
+	}
+	if f := Check(s); len(f) != 0 {
+		t.Fatalf("findings: %v", f)
+	}
+	c := clone(s)
+	delete(c.Texts["uk"], "config.iperf.duration.help")
+	c.Texts["en"]["configx.unused"] = "x"
+	f := strings.Join(Check(c), "\n")
+	if !strings.Contains(f, "i18n/uk.json: key_missing: config.iperf.duration.help") || !strings.Contains(f, "text_not_used: configx.unused") {
+		t.Fatalf("not found:\n%s", f)
+	}
+}

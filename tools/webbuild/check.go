@@ -197,7 +197,7 @@ func checkTexts(s Source) []string {
 	for _, key := range sortedKeys(en) {
 		parts := strings.SplitN(key, ".", 3)
 		_, named := keys[key]
-		if !named && !(parts[0] == "code" && groups[parts[1]]) && parts[0] != "error" {
+		if !named && !(parts[0] == "code" && groups[parts[1]]) && parts[0] != "error" && prefixPage(key, s.Tables.Pages) == "" {
 			out = append(out, "i18n/en.json: text_not_used: "+key)
 		}
 	}
