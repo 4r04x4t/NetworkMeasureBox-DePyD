@@ -115,15 +115,22 @@ func TestRoutesMatchSpec(t *testing.T) {
 		}
 		delete(built, row.ID)
 	}
+	alsoBuilt(t, spec, built)
+	for id := range built {
+		t.Errorf("%s is in the table and not in the contract", id)
+	}
+}
+
+// alsoBuilt checks the rows of other groups built here (S-01h: sys.credentials and its alias)
+// and takes them out of built.
+func alsoBuilt(t *testing.T, spec specFile, built map[string]server.RouteInfo) {
+	t.Helper()
 	for _, row := range spec.Also.Routes {
 		rt, ok := built[row.ID]
 		if !ok || rt.Method != row.Method || rt.Pattern != row.Path || string(rt.Role) != row.Role || rt.Rate != row.Rate {
 			t.Errorf("%s: table %+v, contract %+v", row.ID, rt, row)
 		}
 		delete(built, row.ID)
-	}
-	for id := range built {
-		t.Errorf("%s is in the table and not in the contract", id)
 	}
 }
 
