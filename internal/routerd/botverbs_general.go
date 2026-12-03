@@ -3,7 +3,11 @@
 package routerd
 
 import (
+	"context"
+	"math"
 	"slices"
+
+	"nmb/internal/probe/outage"
 
 	"nmb/internal/ipc"
 	"nmb/internal/speed/runner"
@@ -48,4 +52,38 @@ func (dm *daemon) historyVerbs() []ipc.Verb {
 		return nil
 	}
 	return openToBot(vs.Verbs())
+}
+
+// outageSource is a history that lists the closed outages (package C-02c follow-up).
+type outageSource interface {
+	OutageRows(after int64, limit int) ([]outage.Row, bool, bool)
+}
+
+// historyOutages serves probe.outages' closed rows from the history when there is one; the
+// open outage, the store name and the checks stay the probe's (h). A history that cannot be read
+// leaves h's answer.
+func (dm *daemon) historyOutages(ow *outageWatch) ipc.Handler {
+	h := ow.serve
+	src, ok := dm.historyAny().(outageSource)
+	if !ok {
+		return h
+	}
+	return func(ctx context.Context, req *ipc.Request) (any, error) {
+		out, err := h(ctx, req)
+		page, ok := out.(OutagePage)
+		if err != nil || !ok {
+			return out, err
+		}
+		a := OutageArgs{Limit: MaxOutageRows}
+		if len(req.Args) > 0 && req.Decode(&a) != nil {
+			return out, err
+		}
+		if rows, more, got := src.OutageRows(a.AfterID, a.Limit); got {
+			page.Rows, page.More, page.Open = rows, more, nil
+			if !more {
+				page.Open = ow.page(math.MaxInt64, 1).Open // the probe's open outage, on the last page
+			}
+		}
+		return page, nil
+	}
 }

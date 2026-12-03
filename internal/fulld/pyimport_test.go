@@ -103,6 +103,40 @@ func TestImportPythonDatabase(t *testing.T) {
 	}
 }
 
+// probe.outages on the database: the closed outages, imported ones too, numbered in time order.
+func TestOutageRowsFromStore(t *testing.T) {
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	clk := fakeclock.New(t0, nil)
+	dir := filepath.Join(t.TempDir(), "db")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st, err := sqlite.Open(sqlite.Options{Dir: dir, Profile: sqlite.Profiles["low"], Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	py, err := sqlite.OpenPython(pyFixture(t, t0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer py.Close()
+	if _, err := importPy(t.Context(), py, st, t0); err != nil {
+		t.Fatal(err)
+	}
+	h := &History{db: st}
+	rows, more, ok := h.OutageRows(0, 64)
+	if !ok || more || len(rows) != 1 || rows[0].ID != 1 || rows[0].EndTS-rows[0].StartTS != 60_000 || rows[0].Cause != "all_targets_lost" {
+		t.Fatalf("%+v %v %v", rows, more, ok)
+	}
+	if rows, more, ok := h.OutageRows(1, 64); !ok || more || len(rows) != 0 {
+		t.Fatalf("after 1: %+v", rows)
+	}
+	if rows, more, _ := h.OutageRows(0, 0); len(rows) != 0 || !more {
+		t.Fatalf("limit 0: %+v %v", rows, more)
+	}
+}
+
 func TestImportPythonRefusals(t *testing.T) {
 	bad := filepath.Join(t.TempDir(), "notadb")
 	if err := os.WriteFile(bad, []byte("hello"), 0o600); err != nil {

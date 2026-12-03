@@ -202,3 +202,36 @@ func (h *History) Rows(after int64, limit int) ([]speedstore.Row, bool, bool) {
 	}
 	return p.Rows, p.More, true
 }
+
+// OutageRows is probe.outages on the database (package C-02c follow-up): the closed outages,
+// imported ones included, oldest first, numbered 1.. in that order for the verb's paging (a row's
+// id is no stored id, outage.Row.ID). False: the database could not be read.
+func (h *History) OutageRows(after int64, limit int) ([]outage.Row, bool, bool) {
+	if h.db == nil {
+		return nil, false, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
+	defer cancel()
+	all, err := outageRowsOf(h.db)(ctx)
+	if err != nil {
+		return nil, false, false
+	}
+	out := []outage.Row{}
+	n := int64(0)
+	for _, o := range all {
+		e, closed := o.End.Get()
+		if !closed {
+			continue
+		}
+		n++
+		if n <= after {
+			continue
+		}
+		if len(out) == limit {
+			return out, true, true
+		}
+		out = append(out, outage.Row{ID: n, StartTS: store.MS(o.Start), EndTS: store.MS(e), Cause: o.CauseCode.Or(""),
+			DurationMs: o.DurationMS.Or(0), DurationSrc: o.DurationSource.Or("")})
+	}
+	return out, false, true
+}

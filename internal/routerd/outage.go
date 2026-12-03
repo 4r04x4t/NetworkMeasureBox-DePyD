@@ -457,5 +457,5 @@ func (dm *daemon) outageVerbs() []ipc.Verb {
 		return nil
 	}
 	return openToBot([]ipc.Verb{{Spec: ipc.Spec{Name: VerbOutages, Callers: ipc.Callers{Components: []string{RootComponent}}},
-		Handle: dm.status.guarded(ow.serve)}})
+		Handle: dm.status.guarded(dm.historyOutages(ow))}})
 }

@@ -9,3 +9,5 @@ import "nmb/internal/ipc"
 func openToBot(verbs []ipc.Verb) []ipc.Verb { return verbs }
 
 func (*daemon) historyVerbs() []ipc.Verb { return nil }
+
+func (*daemon) historyOutages(ow *outageWatch) ipc.Handler { return ow.serve }
