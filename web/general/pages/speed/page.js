@@ -1,89 +1,220 @@
-// The speed tests page of the general build (U-01-1): the tests F-04e status.get lists
-// (speed_tests, newest first), whether a test runs (is_measuring, and the state of the running job
-// on the speed topic), the next scheduled run (scheduler_status.next_run_ts). Start and stop are
-// the routes speed.run and speed.stop, sent by ctx.post with the CSRF token; their outcome comes
-// back through the stream. The settings are a sub-page, /speed/settings. No timer.
+// The speed tests page of the general build (U-01-1, U-01-2 on the S-02b routes). The results are
+// GET /api/speed/results (speed.results: newest first, next_cursor for older rows, ?status
+// ok|error|all, skipped_count shown as one line, a failed row with its reason_code, the public,
+// server and bound addresses: owner decision 2026-12-03). The stream topic speed is {job, latest}:
+// the page's or a person's job (queued, running, stopping, done, cancelled, failed with error
+// {code, key}) and the newest row; a new latest row reloads the first page. Start and stop are
+// speed.run and speed.stop, sent by ctx.post with the CSRF token. The settings are a sub-page,
+// /speed/settings. No timer.
 
 let c = null;
 let n = null;
-let job = '';
+let job = null;
+let latestId = null;
+let measuring = false;
 
+const LIMIT = 20;
+const ACTIVE = ['queued', 'running', 'stopping'];
+const FILTERS = ['all', 'ok', 'error'];
+const COLS = 11;
+const NUMS = [3, 4, 5];
 const str = (v) => (typeof v === 'string' ? v : '');
+const word = (v) => (typeof v === 'string' && /^[a-z0-9_]{1,40}$/.test(v) ? v : '');
+const obj = (v) => (v && typeof v === 'object' ? v : null);
 
 function build() {
   const head = c.el('tr');
-  [c.t('speed.time'), c.t('speed.result'), c.t('speed.down'), c.t('speed.up'), c.t('speed.ping'), c.t('speed.server'), c.t('speed.trigger')].forEach((h, i) => {
-    head.appendChild(c.el('th', i >= 2 && i <= 4 ? 'num' : '', h));
+  [c.t('speed.time'), c.t('speed.result'), c.t('speed.reason'), c.t('speed.down'), c.t('speed.up'), c.t('speed.ping'), c.t('speed.server'),
+    c.t('speed.engine'), c.t('speed.trigger'), c.t('speed.client_ip'), c.t('speed.bound_ip')].forEach((h, i) => {
+    head.appendChild(c.el('th', NUMS.includes(i) ? 'num' : '', h));
   });
-  n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('speed.none')), now: c.el('p', 'muted'),
-    start: c.el('button', '', c.t('speed.start')), stop: c.el('button', '', c.t('speed.stop')), settings: c.el('a', '', c.t('speed.settings')) };
+  n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('speed.none')), now: c.el('p', 'muted'), skipped: c.el('p', 'muted'),
+    start: c.el('button', '', c.t('speed.start')), stop: c.el('button', '', c.t('speed.stop')), settings: c.el('a', '', c.t('speed.settings')),
+    more: c.el('button', '', c.t('speed.more')), filter: c.el('select'), cursor: '', next: null };
   n.settings.setAttribute('href', '/speed/settings');
-  for (const [b, path] of [[n.start, '/api/speedtest'], [n.stop, '/api/speedtest/stop']]) {
-    b.type = 'button';
-    b.addEventListener('click', () => act(b, path));
+  for (const b of [n.start, n.stop, n.more]) b.type = 'button';
+  n.start.addEventListener('click', start);
+  n.stop.addEventListener('click', stop);
+  n.more.addEventListener('click', () => load(false));
+  const names = { all: c.t('speed.filter_all'), ok: c.t('speed.filter_ok'), error: c.t('speed.filter_error') };
+  for (const f of FILTERS) {
+    const o = c.el('option', '', names[f]);
+    o.value = f;
+    n.filter.appendChild(o);
   }
+  n.filter.name = 'status';
+  n.filter.value = 'all';
+  n.filter.addEventListener('change', () => load(true));
   c.show(n.stop, false);
+  c.show(n.more, false);
+  c.show(n.skipped, false);
   const tb = c.add(c.el('table'), c.add(c.el('thead'), head), n.body);
   c.add(c.root, c.el('h1', '', c.t('page.speed.title')), n.now, c.add(c.el('p'), n.start, n.stop), c.add(c.el('p'), n.settings),
-    c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty));
+    c.add(c.el('label', '', c.t('speed.filter')), n.filter),
+    c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty, n.skipped, n.more));
 }
 
 function makeRow() {
   const tr = c.el('tr');
-  for (let i = 0; i < 7; i++) tr.appendChild(c.el('td', i >= 2 && i <= 4 ? 'num' : ''));
+  for (let i = 0; i < COLS; i++) tr.appendChild(c.el('td', NUMS.includes(i) ? 'num' : ''));
   return tr;
 }
 
+const joined = (...v) => v.map(str).filter(Boolean).join(' · ');
+
 function fillRow(tr, r) {
   const cells = tr.children;
+  const ok = r.status === 'ok';
   c.bind(cells[0], c.fmt.time(r.ts) || c.t('common.not_known'));
-  c.bind(cells[1], str(r.status) ? c.code('speed', r.status) : '');
-  c.state(cells[1], r.status === 'ok' ? 'ok' : 'failed');
-  c.bind(cells[2], c.fmt.mbit(r.down_bps));
-  c.bind(cells[3], c.fmt.mbit(r.up_bps));
-  c.bind(cells[4], c.fmt.ms(r.ping_us));
-  c.bind(cells[5], str(r.server_name));
-  c.bind(cells[6], str(r.trigger) ? c.code('trigger', r.trigger) : '');
+  c.bind(cells[1], word(r.status) ? c.code('speed', r.status) : '');
+  c.state(cells[1], ok ? 'ok' : 'failed');
+  c.bind(cells[2], !ok && word(r.reason_code) ? c.code('reason', r.reason_code) : '');
+  c.bind(cells[3], c.fmt.mbit(r.down_bps));
+  c.bind(cells[4], c.fmt.mbit(r.up_bps));
+  c.bind(cells[5], c.fmt.ms(r.ping_us));
+  c.bind(cells[6], joined(r.server_name, r.server_ip));
+  c.bind(cells[7], word(r.engine) ? c.code('engine', r.engine) : '');
+  c.bind(cells[8], word(r.trigger) ? c.code('trigger', r.trigger) : '');
+  c.bind(cells[9], joined(r.client_ip, r.client_ipv6));
+  c.bind(cells[10], joined(r.bound_iface, r.bound_ip));
 }
 
-async function act(button, path) {
+function rowKey(r) { return Number.isInteger(r.id) ? 'id' + r.id : 'ts' + String(r.ts) + '/' + str(r.engine); }
+
+function showPage(body, first) {
+  const got = Array.isArray(body.results) ? body.results.filter((r) => r && typeof r === 'object') : [];
+  const have = first ? [] : Array.from(n.body.children).map((tr) => tr.row);
+  const seen = new Set(have.map(rowKey));
+  const list = have.concat(got.filter((r) => !seen.has(rowKey(r))));
+  c.rows(n.body, list, rowKey, makeRow, (tr, r) => { tr.row = r; fillRow(tr, r); });
+  c.show(n.empty, list.length === 0);
+  n.cursor = typeof body.next_cursor === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(body.next_cursor) ? body.next_cursor : '';
+  c.show(n.more, n.cursor !== '');
+  const skipped = Number.isInteger(body.skipped_count) && body.skipped_count > 0 ? body.skipped_count : 0;
+  c.bind(n.skipped, skipped ? c.t('speed.skipped', { n: skipped }) : '');
+  c.show(n.skipped, skipped > 0);
+}
+
+// load(first): the first page again (first) or the next older one; a page with nothing on it and
+// a cursor is valid (the box scanned without a match): the button stays.
+async function load(first) {
   const mine = c;
-  button.disabled = true;
+  const filter = FILTERS.includes(n.filter.value) ? n.filter.value : 'all';
+  let path = '/api/speed/results?limit=' + LIMIT + '&status=' + filter;
+  if (!first) path += '&cursor=' + encodeURIComponent(n.cursor);
+  n.more.disabled = true;
   try {
-    await c.post(path, {});
-    if (c === mine) c.notice('');
+    const body = await c.api(path);
+    if (c === mine && n) showPage(body, first);
   } catch (e) {
     if (c === mine) c.notice(e.key || 'error.unreachable');
   }
-  button.disabled = false;
+  if (n && c === mine) n.more.disabled = false;
+}
+
+// refusal: the notice of a start or stop the box refused (a wait, busy with the job it names, a
+// test this build cannot run).
+function refusal(e) {
+  if (e.code === 'rate_limited' && e.retry !== null) return c.notice('shell.retry_after', { n: e.retry });
+  if (e.code === 'busy' && e.job) return c.notice('speed.busy_job');
+  if (e.code === 'not_supported') return c.notice('speed.not_supported');
+  return c.notice(e.key || 'error.unreachable');
+}
+
+async function start() {
+  const mine = c;
+  n.start.disabled = true;
+  try {
+    const body = await c.post('/api/speedtest', {});
+    if (c !== mine) return;
+    c.notice('');
+    if (obj(body.job)) showJob(body.job);
+  } catch (e) {
+    if (c === mine) refusal(e);
+  }
+  if (n && c === mine) n.start.disabled = false;
+}
+
+// stop: 202 {job: stopping}, 200 {running: false} (nothing to stop), 200 {running: true,
+// stoppable: false} (a scheduled test runs; the page cannot stop it).
+async function stop() {
+  const mine = c;
+  n.stop.disabled = true;
+  try {
+    const body = await c.post('/api/speedtest/stop', {});
+    if (c !== mine) return;
+    if (obj(body.job)) {
+      c.notice('');
+      showJob(body.job);
+    } else if (body.running === true && body.stoppable === false) c.notice('speed.not_stoppable');
+    else if (body.running === false) c.notice('speed.nothing_running');
+  } catch (e) {
+    if (c === mine) refusal(e);
+  }
+  if (n && c === mine) buttons();
+}
+
+// jobText: the line of a job: its state, since when it runs (only when the box knows it), why it failed.
+function jobText(j) {
+  const s = word(j.state);
+  if (!s) return '';
+  let text = c.code('speedstate', s);
+  const since = c.fmt.time(j.started_ts);
+  if (since && ACTIVE.includes(s)) text = c.t('speed.job_since', { state: text, time: since });
+  const err = obj(j.error);
+  if (s === 'failed' && err && word(err.code)) text = c.t('speed.job_failed', { state: text, reason: c.code('reason', err.code) });
+  return text;
+}
+
+function showJob(j) {
+  job = obj(j);
+  buttons();
+  now();
+}
+
+function buttons() {
+  const active = Boolean(job && ACTIVE.includes(job.state));
+  c.show(n.start, !active && !measuring);
+  c.show(n.stop, active || measuring);
+  n.stop.disabled = Boolean(job && job.state === 'stopping');
+}
+
+function now() {
+  const text = job ? jobText(job) : '';
+  c.bind(n.now, text || (measuring ? c.code('speedstate', 'running') : n.next ? c.t('speed.next', { time: n.next }) : ''));
 }
 
 function status(v) {
-  const list = Array.isArray(v.speed_tests) ? v.speed_tests.filter((r) => r && typeof r === 'object') : [];
-  c.rows(n.body, list, (r) => String(r.ts) + '/' + str(r.engine), makeRow, fillRow);
-  c.show(n.empty, list.length === 0);
-  const running = v.is_measuring === true;
-  c.show(n.start, !running);
-  c.show(n.stop, running);
-  const sched = v.scheduler_status && typeof v.scheduler_status === 'object' ? v.scheduler_status : {};
-  const next = c.fmt.time(sched.next_run_ts);
-  c.bind(n.now, job || (running ? c.code('speedstate', 'running') : next ? c.t('speed.next', { time: next }) : ''));
+  measuring = v.is_measuring === true;
+  const sched = obj(v.scheduler_status) || {};
+  n.next = sched.available === true ? c.fmt.time(sched.next_run_ts) : null;
+  buttons();
+  now();
+}
+
+// speedTopic: {job, latest}; a latest row with a new id reloads the first page.
+function speedTopic(v) {
+  showJob(v.job);
+  const latest = obj(v.latest);
+  const id = latest && Number.isInteger(latest.id) ? latest.id : null;
+  if (id !== null && latestId !== null && id !== latestId) load(true);
+  if (id !== null) latestId = id;
 }
 
 export default {
   id: 'speed',
   mount(ctx) {
     c = ctx;
-    job = '';
+    job = null;
+    latestId = null;
+    measuring = false;
     build();
+    load(true);
   },
   update(topic, v) {
     if (!n || !v || typeof v !== 'object') return;
     if (topic === 'status') status(v);
-    if (topic === 'speed') {
-      job = /^[a-z_]{1,32}$/.test(str(v.state)) && v.state !== 'done' ? c.code('speedstate', v.state) : '';
-      if (job) c.bind(n.now, job);
-    }
+    if (topic === 'speed') speedTopic(v);
   },
   unmount() {
     c = null;
