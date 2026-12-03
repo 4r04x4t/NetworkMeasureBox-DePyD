@@ -46,6 +46,13 @@ state as `netd_*` members. Install steps, as root:
 3. `install -m 0644 systemd/nmb-netd.service /etc/systemd/system/ && systemctl daemon-reload`
 4. `systemctl enable --now nmb-netd.service`
 
+With `wan_proto = pppoe` in router mode nmb-netd runs the PPPoE session itself (no pppd): discovery
+on a packet socket of the WAN link, the session in the kernel through `/dev/ppp` (the unit's
+`DeviceAllow` and `BindPaths`) and an `AF_PPPOX` socket; its link is `nmbppp0`. The kernel loads
+`pppoe` and `ppp_generic` on first use; where module loading is off, load them at boot
+(`/etc/modules-load.d/`). The account is `[network] pppoe_user` and `pppoe_password` in root's
+`nmb.conf`; the password is never logged.
+
 ## DNS blocker (nmb-adblock, general build)
 
 `nmb-adblock.service` (`/usr/bin/nmb-adblock --serve`, user `nmb-adblock`, only `CAP_NET_BIND_SERVICE`)

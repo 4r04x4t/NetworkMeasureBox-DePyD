@@ -54,13 +54,16 @@ ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 DevicePolicy=closed
+# PPPoE WAN (router mode, wan_proto pppoe): the kernel's PPP device, opened only then.
+BindPaths=-/dev/ppp
+DeviceAllow=/dev/ppp rw
 ProtectProc=invisible
 ProtectControlGroups=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectHostname=yes
 ProtectClock=yes
-RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_PACKET
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_PACKET AF_PPPOX
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes

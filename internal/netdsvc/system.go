@@ -20,6 +20,7 @@ import (
 	"nmb/internal/netd/dhcpd"
 	"nmb/internal/netd/firewall"
 	"nmb/internal/netd/lan"
+	"nmb/internal/netd/pppoe"
 	wanplan "nmb/internal/netd/wan"
 	"nmb/internal/ooklasvc"
 	"nmb/netd/link"
@@ -157,6 +158,16 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 		return dhcpd.NewService(link, mac, p, clk, &dhcpd.LeaseFile{Path: LeaseFile})
 	}, func() []netip.Addr { return dhcpd.DNSFrom(readSmall) }).WithLANFile(LANFile).
 		WithWAN(wanPlan, k.Backend, func(link string) (dhcpc.Conn, error) { return dhcpc.Open(link) }, clk, logf).
+		WithPPPoE(PPPoEParts{
+			Disc: func(link string) (pppoe.DiscConn, error) { return pppoe.OpenDisc(link) },
+			Open: func(link string, p pppoe.Peer, mru int) (pppoe.Session, error) { return pppoe.OpenKernel(link, p, mru) },
+			Index: func(name string) (int32, error) {
+				ifi, err := net.InterfaceByName(name)
+				if err != nil {
+					return 0, err
+				}
+				return int32(ifi.Index), nil // #nosec G115 -- an interface index
+			}}).
 		WithWANLease(WANLeaseFile, func(link string, mac [6]byte) dhcpc.Prober { return dhcpc.ARPProber(link, mac, clk) })
 	return &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}

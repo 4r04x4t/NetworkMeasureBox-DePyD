@@ -8,15 +8,15 @@ import (
 	"errors"
 	"io"
 	"net/netip"
-
-	"nmb/internal/netd/dhcpc"
 	"os"
 	"syscall"
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/netd/dhcpc"
 	"nmb/internal/netd/firewall"
 	"nmb/internal/netd/lan"
+	"nmb/internal/netd/pppoe"
 	wanplan "nmb/internal/netd/wan"
 	"nmb/netd/link"
 	"nmb/netd/mode"
@@ -162,6 +162,11 @@ func (m *ModeCtl) do(ctx context.Context, r ModeRequest, now clock.Mono) ModeRep
 	}
 	if r.Mode == link.ModeRouter {
 		rl := firewall.RouterLinks{LAN: r.LAN, WAN: r.WAN, DMZ: r.DMZ}
+		if m.ap.wanPlan != nil && m.ap.wanPPP != nil {
+			if cfg, err := m.ap.wanPlan(); err == nil && cfg.Proto == wanplan.PPPoE {
+				rl.PPP = pppoe.LinkName
+			}
+		}
 		if !rl.Valid() {
 			return ModeReply{Code: mode.CodeInvalid}
 		}
@@ -218,6 +223,7 @@ type applier struct {
 	wanOpen    OpenDHCP
 	wanLease   string
 	wanProbe   func(link string, mac [6]byte) dhcpc.Prober
+	wanPPP     *PPPoEParts
 	wanLog     func(string)
 	wan        *wanRun
 }

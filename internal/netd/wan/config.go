@@ -1,12 +1,14 @@
 // Package wan is router mode's WAN plan in nmb-netd (package N-03 WAN; brief N-05 4.2, 4.3):
 // how the WAN link gets its address. "dhcp" runs the built-in DHCPv4 client on the link,
 // "static" sets network.wan_ip with network.wan_netmask and the default route through
-// network.wan_gateway; "pppoe" is not built yet and leaves the link alone. The values are read
+// network.wan_gateway; "pppoe" runs the built-in PPPoE client with network.pppoe_user,
+// network.pppoe_password (a secret: never printed) and network.pppoe_service_name. The values are read
 // from root's file and checked by the settings' own rules and as a whole before anything is
 // changed (N-05 4.3: an invalid mask or gateway is refused, never half applied).
 package wan
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -24,14 +26,38 @@ const (
 )
 
 // Keys are the keys of [network] the WAN plan reads.
-var Keys = []string{"wan_proto", "wan_ip", "wan_netmask", "wan_gateway"}
+var Keys = []string{"wan_proto", "wan_ip", "wan_netmask", "wan_gateway", "pppoe_user", "pppoe_password", "pppoe_service_name", "pppoe_vlan"}
 
 // Config is the checked WAN plan.
 type Config struct {
 	Proto   string
 	Addr    netip.Prefix // static: the box's WAN address with its prefix
 	Gateway netip.Addr   // static: the default route's next hop
+	Account Account      // pppoe: the account
 }
+
+// Account is the account of a PPPoE WAN. Its printed form never shows the user nor the password:
+// Sum (a hash of both, for "did the plan change") stands for them.
+type Account struct {
+	User     Hidden
+	Password Hidden
+	Service  string
+	Sum      [32]byte
+}
+
+// Hidden is a value that is printed as "set" or "unset" only.
+type Hidden string
+
+// String is the printed form.
+func (h Hidden) String() string {
+	if h == "" {
+		return "unset"
+	}
+	return "set"
+}
+
+// GoString is the %#v form.
+func (h Hidden) GoString() string { return h.String() }
 
 // Load checks the raw values; absent keys take their defaults.
 func Load(raw map[string]string) (Config, error) {
@@ -56,10 +82,28 @@ func Load(raw map[string]string) (Config, error) {
 		v[k] = res.Text
 	}
 	c := Config{Proto: v["wan_proto"]}
-	if c.Proto != Static {
-		return c, nil
+	switch c.Proto {
+	case Static:
+		return static(c, v)
+	case PPPoE:
+		return pppoe(c, v)
 	}
-	return static(c, v)
+	return c, nil
+}
+
+func pppoe(c Config, v map[string]string) (Config, error) {
+	user, pass := v["pppoe_user"], v["pppoe_password"]
+	switch {
+	case user == "" || pass == "":
+		return Config{}, errors.New("pppoe: pppoe_user and pppoe_password are needed")
+	case len(user) > 255 || len(pass) > 255:
+		return Config{}, errors.New("pppoe: user or password longer than 255 bytes")
+	case v["pppoe_vlan"] != "" && v["pppoe_vlan"] != "0":
+		return Config{}, errors.New("pppoe_vlan: a VLAN for PPPoE is not built yet")
+	}
+	c.Account = Account{User: Hidden(user), Password: Hidden(pass), Service: v["pppoe_service_name"],
+		Sum: sha256.Sum256([]byte(user + "\x00" + pass + "\x00" + v["pppoe_service_name"]))}
+	return c, nil
 }
 
 func static(c Config, v map[string]string) (Config, error) {

@@ -22,11 +22,25 @@ type RouterLinks struct {
 	LAN string `json:"lan"`
 	WAN string `json:"wan"`
 	DMZ string `json:"dmz,omitempty"`
+	// PPP is the PPPoE session's link over the WAN (wan_proto pppoe): it is the uplink the
+	// LAN's traffic leaves by, masqueraded and clamped as the WAN is.
+	PPP string `json:"ppp,omitempty"`
+}
+
+// uplinks are the links the LAN's traffic leaves by: the WAN and, with PPPoE, its session.
+func (r RouterLinks) uplinks() []string {
+	if r.PPP == "" {
+		return []string{r.WAN}
+	}
+	return []string{r.WAN, r.PPP}
 }
 
 // Valid reports names of the grammar, a LAN and a WAN, and no link in two roles.
 func (r RouterLinks) Valid() bool {
 	if !nft.ValidName(r.LAN) || !nft.ValidName(r.WAN) || r.LAN == r.WAN {
+		return false
+	}
+	if r.PPP != "" && (!nft.ValidName(r.PPP) || r.PPP == r.LAN || r.PPP == r.WAN || r.PPP == r.DMZ) {
 		return false
 	}
 	return r.DMZ == "" || (nft.ValidName(r.DMZ) && r.DMZ != r.LAN && r.DMZ != r.WAN)
@@ -39,7 +53,7 @@ func WithRouter(links []Link, r RouterLinks) []Link {
 		switch out[i].Name {
 		case r.LAN:
 			out[i].Role = RoleLAN
-		case r.WAN:
+		case r.WAN, r.PPP:
 			out[i].Role = RoleUplink
 		case r.DMZ:
 			out[i].Role = RoleDMZ
@@ -81,23 +95,27 @@ func routerInput(r RouterLinks) []nft.Rule {
 func oif(name string) nft.Match { return nft.Match{Kind: nft.Oif, Name: name} }
 
 func natTable(r RouterLinks) nft.Table {
-	fwd := []nft.Rule{
-		rule(nft.ClampMSS, oif(r.WAN), m(nft.TCPSyn)),
-		rule(nft.ClampMSS, iif(r.WAN), m(nft.TCPSyn)),
-		rule(nft.Accept, nft.Match{Kind: nft.CtState, U32: nft.StateEstablished | nft.StateRelated}),
-		rule(nft.Drop, nft.Match{Kind: nft.CtState, U32: nft.StateInvalid}),
-		rule(nft.Accept, iif(r.WAN), nft.Match{Kind: nft.CtStatus, U32: nft.StatusDNAT}),
-		rule(nft.Accept, iif(r.LAN), oif(r.WAN)),
+	var fwd, post []nft.Rule
+	for _, up := range r.uplinks() {
+		fwd = append(fwd, rule(nft.ClampMSS, oif(up), m(nft.TCPSyn)), rule(nft.ClampMSS, iif(up), m(nft.TCPSyn)))
+	}
+	fwd = append(fwd, rule(nft.Accept, nft.Match{Kind: nft.CtState, U32: nft.StateEstablished | nft.StateRelated}),
+		rule(nft.Drop, nft.Match{Kind: nft.CtState, U32: nft.StateInvalid}))
+	for _, up := range r.uplinks() {
+		fwd = append(fwd, rule(nft.Accept, iif(up), nft.Match{Kind: nft.CtStatus, U32: nft.StatusDNAT}), rule(nft.Accept, iif(r.LAN), oif(up)))
+		if r.DMZ != "" {
+			fwd = append(fwd, rule(nft.Accept, iif(r.DMZ), oif(up)))
+		}
 	}
 	if r.DMZ != "" {
-		fwd = append(fwd, rule(nft.Accept, iif(r.LAN), oif(r.DMZ)), rule(nft.Accept, iif(r.DMZ), oif(r.WAN)))
+		fwd = append(fwd, rule(nft.Accept, iif(r.LAN), oif(r.DMZ)))
 	}
 	fwd = append(fwd, rule(nft.Drop))
 	// The box's own DHCP client on the WAN sends from 0.0.0.0 before it has an address:
 	// masquerading would drop it (no address to take), so it leaves untranslated.
-	post := []nft.Rule{
-		rule(nft.Accept, oif(r.WAN), nft.Match{Kind: nft.L4Proto, U8: unix.IPPROTO_UDP}, nft.Match{Kind: nft.SPort, U16: 68}, nft.Match{Kind: nft.DPort, U16: 67}),
-		rule(nft.Masquerade, oif(r.WAN), nft.Match{Kind: nft.NfProto, U8: unix.NFPROTO_IPV4}),
+	post = append(post, rule(nft.Accept, oif(r.WAN), nft.Match{Kind: nft.L4Proto, U8: unix.IPPROTO_UDP}, nft.Match{Kind: nft.SPort, U16: 68}, nft.Match{Kind: nft.DPort, U16: 67}))
+	for _, up := range r.uplinks() {
+		post = append(post, rule(nft.Masquerade, oif(up), nft.Match{Kind: nft.NfProto, U8: unix.NFPROTO_IPV4}))
 	}
 	return nft.Table{Name: TableNAT, Comment: comment, Chains: []nft.Chain{
 		{Name: "forward", Type: nft.TypeFilter, Hook: nft.HookForward, Priority: nft.PrioFilter + 5, Rules: fwd},

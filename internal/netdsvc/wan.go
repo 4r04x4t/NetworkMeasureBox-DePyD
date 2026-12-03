@@ -10,6 +10,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/netd/dhcpc"
+	"nmb/internal/netd/pppoe"
 	wanplan "nmb/internal/netd/wan"
 	"nmb/platform/linux/rtnl"
 )
@@ -21,6 +22,22 @@ type WANWriter interface {
 	AddrDel(ctx context.Context, index int32, p netip.Prefix) error
 	RouteReplace(ctx context.Context, r rtnl.Route) error
 	RouteDelete(ctx context.Context, r rtnl.Route, foreign bool) error
+	LinkSetUp(ctx context.Context, index int32, up bool) error
+	LinkSetMTU(ctx context.Context, index int32, mtu uint32) error
+}
+
+// PPPoEParts open the PPPoE client's discovery socket and the kernel's session on the WAN,
+// and find a link's index (pppoe.OpenDisc, pppoe.OpenKernel; fakes in tests).
+type PPPoEParts struct {
+	Disc  func(link string) (pppoe.DiscConn, error)
+	Open  func(link string, p pppoe.Peer, mru int) (pppoe.Session, error)
+	Index func(name string) (int32, error)
+}
+
+// WithPPPoE gives router mode its PPPoE WAN (wan_proto pppoe).
+func (m *ModeCtl) WithPPPoE(p PPPoEParts) *ModeCtl {
+	m.ap.wanPPP = &p
+	return m
 }
 
 // OpenDHCP opens the DHCP client's socket on a link (dhcpc.Open; a fake in tests).
@@ -33,6 +50,7 @@ type WANStatus struct {
 	Proto string        `json:"proto"`
 	State string        `json:"state"` // static, dhcp states (dhcpc.Status), not_built, plan_invalid, failed
 	DHCP  *dhcpc.Status `json:"dhcp,omitempty"`
+	PPPoE *pppoe.Status `json:"pppoe,omitempty"`
 }
 
 type wanRun struct {
@@ -41,6 +59,7 @@ type wanRun struct {
 	idx    int32
 	static *dhcpc.Lease
 	client *dhcpc.Client
+	ppp    *pppoe.Client
 	cancel context.CancelFunc
 	done   chan struct{}
 }
@@ -66,7 +85,7 @@ func (a *applier) startWAN(ctx context.Context, s *rtnl.Snapshot, link string) {
 		return
 	}
 	cfg, err := a.wanPlan()
-	key := fmt.Sprintf("%s %+v %v", link, cfg, err)
+	key := fmt.Sprintf("%s %+v %v", link, cfg, err) // the account shows as its hash only
 	if a.wan != nil && a.wan.key == key {
 		return
 	}
@@ -80,6 +99,8 @@ func (a *applier) startWAN(ctx context.Context, s *rtnl.Snapshot, link string) {
 		a.staticWAN(ctx, r, cfg)
 	case cfg.Proto == wanplan.DHCP:
 		a.dhcpWAN(r, s, link)
+	case cfg.Proto == wanplan.PPPoE && a.wanPPP != nil:
+		a.pppoeWAN(r, link, cfg.Account)
 	default:
 		r.st.State = "not_built" // PPPoE: the link is left alone
 	}
@@ -119,6 +140,53 @@ func (a *applier) dhcpWAN(r *wanRun, s *rtnl.Snapshot, link string) {
 	go func() { c.Run(ctx); close(r.done) }()
 }
 
+// pppoeWAN runs the PPPoE client on the WAN link; its session's link carries the address.
+func (a *applier) pppoeWAN(r *wanRun, link string, acc wanplan.Account) {
+	p := a.wanPPP
+	c := &pppoe.Client{Link: link, User: string(acc.User), Password: []byte(acc.Password), Service: acc.Service, Clock: a.clk,
+		Disc: p.Disc, Open: p.Open, Host: pppHost{w: a.wanW, index: p.Index}, Logf: a.wanLogf}
+	ctx, cancel := context.WithCancel(context.Background())
+	r.ppp, r.cancel, r.done, r.st.State = c, cancel, make(chan struct{}), "pppoe"
+	go func() { c.Run(ctx); close(r.done) }()
+}
+
+// pppHost applies an up session on its link: MTU, up, the local address and the default route
+// through the link (point to point: no gateway).
+type pppHost struct {
+	w     WANWriter
+	index func(string) (int32, error)
+}
+
+func pppRoute(idx int32) rtnl.Route {
+	return rtnl.Route{Dst: netip.PrefixFrom(netip.IPv4Unspecified(), 0), Link: idx, Table: rtnl.TableMain}
+}
+
+func (h pppHost) Up(ctx context.Context, link string, u pppoe.Up) error {
+	idx, err := h.index(link)
+	if err != nil {
+		return err
+	}
+	if err := h.w.LinkSetMTU(ctx, idx, uint32(u.MRU)); err != nil { // #nosec G115 -- 576..1492
+		return err
+	}
+	if err := h.w.LinkSetUp(ctx, idx, true); err != nil {
+		return err
+	}
+	if err := h.w.AddrLease(ctx, idx, netip.PrefixFrom(u.Local, 32), 0xffffffff, 0xffffffff); err != nil {
+		return err
+	}
+	return h.w.RouteReplace(ctx, pppRoute(idx))
+}
+
+func (h pppHost) Down(ctx context.Context, link string, u pppoe.Up) {
+	idx, err := h.index(link)
+	if err != nil {
+		return // the link is gone, and its address and route with it
+	}
+	_ = h.w.RouteDelete(ctx, pppRoute(idx), false)
+	_ = h.w.AddrDel(ctx, idx, netip.PrefixFrom(u.Local, 32))
+}
+
 // stopWAN ends the client (which drops its lease) or removes the static address and route.
 func (a *applier) stopWAN(ctx context.Context) {
 	r := a.wan
@@ -143,6 +211,10 @@ func (a *applier) wanStatus() *WANStatus {
 	if a.wan.client != nil {
 		ds := a.wan.client.Status()
 		st.State, st.DHCP = ds.State, &ds
+	}
+	if a.wan.ppp != nil {
+		ps := a.wan.ppp.Status()
+		st.State, st.PPPoE = "pppoe_"+ps.State, &ps
 	}
 	return &st
 }
