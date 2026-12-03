@@ -127,6 +127,15 @@ func setWebPassword(p fulld.Places, in *os.File, clear bool, stdout, stderr io.W
 	return write(stdout, stderr, "web-login: "+done+"\n")
 }
 
+// rtrBuild: the full build has the RTR engine and its consent commands (package M-08).
+const rtrBuild = true
+
+// withRTR adds the consent command of the full build: RTR's terms, root only.
+func withRTR(s system) system {
+	s.rtrConsent = startRTRConsent
+	return s
+}
+
 // startRTRConsent is --rtr-accept and --rtr-withdraw (package M-08; owner, 2026-12-03): behind
 // the same Require, then fulld.RTRConsent as the caller (root only). The daemon reads the files
 // at its next RTR run; no restart.

@@ -455,8 +455,9 @@ func routerFolder() routerd.Folder {
 	}
 }
 
-// startRTRConsent: --rtr-accept and --rtr-withdraw belong to the full build's RTR engine
-// (package M-08); the router build has no RTR engine.
-func startRTRConsent(_ sandbox.Outcome, _ bool, _, stderr io.Writer) int {
-	return usageError(stderr, fmt.Errorf("--rtr-accept and --rtr-withdraw are not available in this build"))
-}
+// rtrBuild: the router build has no RTR engine (package M-08); --rtr-accept and --rtr-withdraw
+// are not defined in it and nothing of them is linked.
+const rtrBuild = false
+
+// withRTR leaves the system as it is: see rtrBuild.
+func withRTR(s system) system { return s }
