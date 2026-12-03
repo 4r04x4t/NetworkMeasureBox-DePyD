@@ -19,12 +19,14 @@ func (s jobStore) Job(id string) (server.Job, bool) { j, ok := s[id]; return j, 
 // F-04e 4.13: the id grammar <kind>-<1..2^53-1>; a known job, an unknown one, a broken store;
 // a start answers 202 with Location.
 func TestJobsIdGrammar(t *testing.T) {
+	one := int64(1)
 	fin := int64(1764666000000)
 	store := jobStore{
-		"speed-1":                    {ID: "speed-1", Kind: "speed", State: server.JobDone, StartedTS: 1, Route: "speed.run", FinishedTS: &fin, Result: json.RawMessage(`{"down":1}`)},
-		"wifi_scan-9007199254740991": {ID: "wifi_scan-9007199254740991", Kind: "wifi_scan", State: server.JobRunning, StartedTS: 1, Route: "wifi.scan"},
-		"ooni-7":                     {ID: "ooni-8", Kind: "ooni", State: server.JobDone, Route: "ooni.run"},    // the store gives another job
-		"trace-2":                    {ID: "trace-2", Kind: "speed", State: server.JobDone, Route: "trace.run"}, // kind does not fit the id
+		"speed-1":                    {ID: "speed-1", Kind: "speed", State: server.JobDone, StartedTS: &one, Route: "speed.run", FinishedTS: &fin, Result: json.RawMessage(`{"down":1}`)},
+		"wifi_scan-9007199254740991": {ID: "wifi_scan-9007199254740991", Kind: "wifi_scan", State: server.JobRunning, StartedTS: &one, Route: "wifi.scan"},
+		"ooni-7":                     {ID: "ooni-8", Kind: "ooni", State: server.JobDone, Route: "ooni.run"},      // the store gives another job
+		"trace-2":                    {ID: "trace-2", Kind: "speed", State: server.JobDone, Route: "trace.run"},   // kind does not fit the id
+		"speed-3":                    {ID: "speed-3", Kind: "speed", State: server.JobQueued, Route: "speed.run"}, // start not known
 	}
 	start := server.Route{ID: "test.start", Method: "POST", Pattern: "/api/test/start", Role: server.RoleOwner, Rate: server.RateAction,
 		Handler: func(*server.Request) server.Answer { return server.JobStarted(store["wifi_scan-9007199254740991"]) }}
@@ -47,6 +49,10 @@ func TestJobsIdGrammar(t *testing.T) {
 	if err := json.Unmarshal(b.get("/api/jobs/speed-1", ses.headers()...).body, &got); err != nil ||
 		got.Job.State != "done" || got.Job.FinishedTS == nil || string(got.Job.Result) != `{"down":1}` {
 		t.Fatalf("job %+v %v", got.Job, err)
+	}
+	// S-02b fix B1: a start time the store does not know is absent, never 0
+	if body := b.get("/api/jobs/speed-3", ses.headers()...).body; strings.Contains(string(body), "started_ts") {
+		t.Fatalf("unknown start shown: %s", body)
 	}
 	want(t, "without a session", b.get("/api/jobs/speed-1"), 401, server.CodeUnauthenticated)
 	a := b.post("/api/test/start", "", ses.headers()...)
