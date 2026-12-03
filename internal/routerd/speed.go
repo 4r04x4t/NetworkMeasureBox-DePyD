@@ -132,7 +132,7 @@ func (dm *daemon) speedVerbs() []ipc.Verb {
 		return nil
 	}
 	v := dm.speed.store.Verb(ipc.Callers{Components: []string{RootComponent}})
-	v.Handle = dm.status.guarded(v.Handle)
+	v.Handle = dm.status.guarded(dm.historyResults(v.Handle))
 	return openToBot(append([]ipc.Verb{v}, dm.runnerVerbs()...))
 }
 

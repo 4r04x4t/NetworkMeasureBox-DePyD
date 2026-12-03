@@ -3,7 +3,9 @@
 package routerd
 
 import (
+	"context"
 	"io"
+	"nmb/internal/ipc"
 	"time"
 
 	"nmb/internal/clock"
@@ -27,6 +29,9 @@ type HistorySink interface {
 	Speed(speedstore.Row)
 	// Import starts the one-time import of the file history with the result store's rows.
 	Import([]speedstore.Row)
+	// Rows reads the database's speed rows with an id above after, oldest first (speed.results
+	// with the database's ids, package S-02y); false: not read.
+	Rows(after int64, limit int) ([]speedstore.Row, bool, bool)
 	Close(d time.Duration)
 }
 
@@ -161,3 +166,32 @@ type resultsExtra struct {
 }
 
 func (d *ResultsDeps) offline(out io.Writer) bool { return d.Offline != nil && d.Offline(out) }
+
+// historyResults serves speed.results from the database when the history is open, so the CLI,
+// the bot and the web page number the rows alike (package S-02y). The file store's page gives
+// the store code and the usage; its rows are replaced. A failed read is the file store's page.
+func (dm *daemon) historyResults(h ipc.Handler) ipc.Handler {
+	return func(ctx context.Context, req *ipc.Request) (any, error) {
+		out, err := h(ctx, req)
+		page, ok := out.(speedstore.Page)
+		if err != nil || !ok || dm.hist == nil {
+			return out, err
+		}
+		var a speedstore.Args
+		if len(req.Args) > 0 {
+			if req.Decode(&a) != nil {
+				return out, err
+			}
+		}
+		limit := a.Limit
+		if limit == 0 {
+			limit = speedstore.MaxPageRows
+		}
+		rows, more, read := dm.hist.Rows(a.AfterID, limit)
+		if !read {
+			return out, err
+		}
+		page.Rows, page.More = rows, more
+		return page, nil
+	}
+}

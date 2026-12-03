@@ -2,6 +2,8 @@ package fulld
 
 import (
 	"context"
+	"nmb/internal/probe/outage"
+	"nmb/internal/report/figures"
 	"time"
 
 	"nmb/internal/routerd"
@@ -118,4 +120,72 @@ func outageRowsOf(st *sqlite.Store) events.OutageRows {
 			cur = p.Next
 		}
 	}
+}
+
+// statusWindow is the status view's minutes and outages from the database (package S-02y):
+// the store's target ids are given as the probe's index + 1, the view's ids.
+func statusWindow(h *History) func(start, end int64) ([]figures.Minute, []outage.Row, bool) {
+	idx := map[int64]int64{}
+	for i, id := range h.ids {
+		idx[id] = int64(i) + 1
+	}
+	return func(start, end int64) ([]figures.Minute, []outage.Row, bool) {
+		ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
+		defer cancel()
+		var mins []figures.Minute
+		var cur store.Cursor
+		for range 1 << 10 {
+			p, err := h.db.Minutes(ctx, time.UnixMilli(start), time.UnixMilli(end), store.None[int64](), cur, store.MaxPage)
+			if err != nil {
+				return nil, nil, false
+			}
+			for _, m := range p.Rows {
+				if id, ok := idx[m.TargetID]; ok {
+					mins = append(mins, figures.Minute{Target: id, TS: store.MS(m.TS), Sent: m.Sent, Lost: m.Lost,
+						RTTMin: fopt(m.RTTMin), RTTAvg: fopt(m.RTTAvg), RTTMax: fopt(m.RTTMax), Jitter: fopt(m.JitterUs)})
+				}
+			}
+			if p.Next == "" {
+				break
+			}
+			cur = p.Next
+		}
+		all, err := outageRowsOf(h.db)(ctx)
+		if err != nil {
+			return nil, nil, false
+		}
+		var outs []outage.Row
+		for _, o := range all {
+			r := outage.Row{ID: o.ID, StartTS: store.MS(o.Start), Cause: o.CauseCode.Or(""),
+				DurationMs: o.DurationMS.Or(0), DurationSrc: o.DurationSource.Or("")}
+			if e, ok := o.End.Get(); ok {
+				r.EndTS = store.MS(e)
+				if r.EndTS < start {
+					continue
+				}
+			}
+			outs = append(outs, r)
+		}
+		return mins, outs, true
+	}
+}
+
+func fopt(o store.Opt[int64]) figures.Opt[int64] {
+	v, ok := o.Get()
+	return figures.Opt[int64]{V: v, OK: ok}
+}
+
+// Rows is speed.results on the database (routerd.HistorySink): ids above after, oldest first.
+func (h *History) Rows(after int64, limit int) ([]speedstore.Row, bool, bool) {
+	if h.db == nil {
+		return nil, false, false
+	}
+	p, err := historyRows{st: h.db}.Rows(after, limit)
+	if err != nil {
+		return nil, false, false
+	}
+	if p.Rows == nil {
+		p.Rows = []speedstore.Row{}
+	}
+	return p.Rows, p.More, true
 }
