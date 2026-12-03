@@ -57,3 +57,31 @@ func TestOutageReaderHandOff(t *testing.T) {
 	dm2 := &daemon{clock: b.clk}
 	dm2.outageStarted(ow) // no hook: nothing happens
 }
+
+// S-02 P4 (S-02a): the status feed is handed out after the probe's start, its line reader
+// gives the outage engine's state, and without a probe its Probe member is nil.
+func TestStatusFeedHandOff(t *testing.T) {
+	b := newOutageBed(t, lineAnswers, false)
+	var got *StatusFeed
+	dm := &daemon{clock: b.clk}
+	dm.webDeps.Status = func(f StatusFeed) { got = &f }
+	ow := dm.newOutage(&ProbeConfig{Targets: []netip.Addr{probeA}, Interval: 500 * time.Millisecond, Outage: OutageConfig{Threshold: time.Second}})
+	dm.outage = ow
+	dm.startMeasureFed(nil) // no probe configured: startMeasure does nothing, the feed still comes
+	if got == nil || got.Line == nil || got.Probe != nil {
+		t.Fatalf("feed %+v", got)
+	}
+	if s := got.Line(); s != "unknown" {
+		t.Fatalf("line before any sample: %s", s)
+	}
+	tx := b.clk.Mono()
+	for range 4 {
+		tx = tx.Add(500 * time.Millisecond)
+		ow.feed(result.Result{Outcome: result.LostUnsendable, TxMono: tx, TxWallMs: testStart().UnixMilli()})
+	}
+	if s := got.Line(); s != "down" {
+		t.Fatalf("line after losses: %s", s)
+	}
+	dm2 := &daemon{clock: b.clk}
+	dm2.startMeasureFed(nil) // no hook: nothing happens
+}
