@@ -5,7 +5,6 @@ import (
 
 	"nmb/internal/config/speedconf"
 	"nmb/internal/routerd"
-	"nmb/internal/speed/iperf3"
 	"nmb/internal/web/api/config"
 	"nmb/internal/web/server"
 )
@@ -27,9 +26,9 @@ func (s webSettings) Write(data []byte) error  { return s.ws.Write(data) }
 func (s webSettings) Remove() error            { return s.ws.Remove() }
 
 // webSettings is the override file of p: the state folder, the daemon's file rule, the iPerf3
-// engine's limits (the ranges the page may set).
+// engine's limits of the general build (the ranges the page may set).
 func (p Places) webSettings() webSettings {
-	lim := iperf3.RouterLimits()
+	lim := GeneralLimits()
 	ws := routerd.WebSettings{Stick: p.openState, Rule: p.fileRule(),
 		Limits: speedconf.WebLimits{MaxDuration: int64(lim.MaxDuration / time.Second), MaxStreams: int64(lim.MaxStreams)}}
 	return webSettings{ws: ws, src: p.speedconfSource()}
