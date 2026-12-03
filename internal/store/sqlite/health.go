@@ -2,6 +2,8 @@ package sqlite
 
 import (
 	"context"
+	"slices"
+	"time"
 
 	sq "github.com/ncruces/go-sqlite3"
 )
@@ -20,6 +22,54 @@ type Health struct {
 	QueueFull     int64
 	FailedWrites  int64
 	Duplicates    int64
+
+	// lifecycle (brief 2.13; C-02b)
+	Mode           string
+	CapSource      string
+	CapExceeded    bool
+	RunNotRAM      bool
+	RefusedBytes   int64
+	RefusedInRAM   bool
+	Refused        []RefusedFile
+	Replaced       []string
+	RestoreFailed  string
+	Snapshot       SnapshotStatus
+	DirtyMinutes   int64
+	LateBelowFloor int64
+	HeldBackStep   int64
+	RollupFloorMS  int64
+	SkippedClock   int64
+}
+
+// SnapshotStatus is the `snapshot` object of brief 2.13.
+type SnapshotStatus struct {
+	LastOK, LastTry time.Time
+	Result          string
+	PersistBytes    int64
+	Restarts        int
+}
+
+func modeName(m Mode) string {
+	return [...]string{"live", "verify", "readonly"}[m]
+}
+
+func (s *Store) lifeHealth(h *Health) {
+	h.Mode = modeName(s.mode)
+	h.CapBytes, h.CapSource = s.effectiveCap()
+	l := &s.life
+	l.mu.Lock()
+	h.RunNotRAM, h.RefusedBytes, h.RefusedInRAM = l.runNotRAM, l.refusedBytes, l.refusedInRAM
+	h.Refused, h.Replaced, h.RestoreFailed = slices.Clone(l.refused), slices.Clone(l.replaced), l.restoreFailed
+	h.Snapshot = SnapshotStatus{l.snapLastOK, l.snapLastTry, l.snapResult, l.snapPersist, l.snapRestarts}
+	l.mu.Unlock()
+	r := s.roll
+	r.mu.Lock()
+	h.DirtyMinutes, h.LateBelowFloor, h.HeldBackStep, h.RollupFloorMS = int64(len(r.dirty)), r.late, r.held, r.floor
+	r.mu.Unlock()
+	p := s.prune
+	p.mu.Lock()
+	h.CapExceeded, h.SkippedClock = p.capExceeded, p.skipped
+	p.mu.Unlock()
 }
 
 // Health reads the file figures on a pooled connection and the counters.
@@ -39,6 +89,7 @@ func (s *Store) Health(ctx context.Context) (Health, error) {
 		return nil
 	})
 	h.LiveBytes = (h.PageCount - h.FreelistCount) * h.PageSize
+	s.lifeHealth(&h)
 	return h, err
 }
 
