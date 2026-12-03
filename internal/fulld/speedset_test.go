@@ -12,6 +12,7 @@ import (
 
 	"nmb/internal/config/speedconf"
 	"nmb/internal/netx"
+	"nmb/internal/speed/cloudflare"
 	"nmb/internal/speed/fastcom"
 	"nmb/internal/speed/librespeed"
 	"nmb/internal/speed/rtr"
@@ -22,7 +23,7 @@ import (
 // through resolv.conf's servers and none is an error.
 func TestSpeedRunWiresEngineSet(t *testing.T) {
 	rd := speedRun(func() (*debug.BuildInfo, bool) { return nil, false }, StateOpener{})
-	if rd.Engine == nil || rd.Resolve != nil || len(rd.General.Engines) != 4 || rd.General.Lookup == nil {
+	if rd.Engine == nil || rd.Resolve != nil || len(rd.General.Engines) != 5 || rd.General.Lookup == nil {
 		t.Fatalf("deps %+v", rd)
 	}
 	if r := rd.General.Engines[0]; r.Code != rtr.Code || r.Version != rtr.EngineVersion {
@@ -43,6 +44,14 @@ func TestSpeedRunWiresEngineSet(t *testing.T) {
 	}
 	if d, o := f.Bounds(st); d != fastcom.RunBound() || o != fastcom.Overshoot() {
 		t.Fatalf("fastcom bounds %v %d", d, o)
+	}
+	c := rd.General.Engines[4]
+	ce, err := c.Make(st)
+	if err != nil || ce.Code() != cloudflare.Code || c.Code != cloudflare.Code || c.Version != cloudflare.EngineVersion {
+		t.Fatalf("cloudflare maker %v %v", ce, err)
+	}
+	if d, o := c.Bounds(st); d != cloudflare.RunBound() || o == 0 {
+		t.Fatalf("cloudflare bounds %v %d", d, o)
 	}
 	dir := t.TempDir()
 	rc := filepath.Join(dir, "resolv.conf")

@@ -12,6 +12,7 @@ import (
 	"nmb/internal/config/speedconf"
 	"nmb/internal/netx"
 	"nmb/internal/speed"
+	"nmb/internal/speed/cloudflare"
 	"nmb/internal/speed/fastcom"
 	"nmb/internal/speed/librespeed"
 	"nmb/internal/speed/rtr"
@@ -31,9 +32,10 @@ import (
 // opens the daemon's state folder, where RTR keeps its consent and client UUID per service.
 func engineSet(read func() (*debug.BuildInfo, bool), src netx.Sources, state StateOpener) runner.GeneralOptions {
 	return runner.GeneralOptions{
-		Engines: []runner.EngineMaker{rtrEngine(Identity(read), state), libreSpeed(Identity(read)), fastCom(Identity(read)), ooklaEngine(state, ooklaDial)},
-		Lookup:  lookup(src),
-		Pauses:  pauseStore{st: rtrState{o: state}},
+		Engines: []runner.EngineMaker{rtrEngine(Identity(read), state), libreSpeed(Identity(read)), fastCom(Identity(read)),
+			ooklaEngine(state, ooklaDial), cloudFlare(Identity(read), src)},
+		Lookup: lookup(src),
+		Pauses: pauseStore{st: rtrState{o: state}},
 	}
 }
 
@@ -131,6 +133,33 @@ func fastCom(identity string) runner.EngineMaker {
 			return fastcom.New(fastcom.Deps{Random: kernrand.Read, Version: identity}, conf)
 		},
 		Bounds: func(speedconf.Settings) (time.Duration, uint64) { return fastcom.RunBound(), fastcom.Overshoot() },
+	}
+}
+
+// cloudFlare is M-06's engine (M-04c3): the build's identity as its User-Agent, names through
+// the daemon's resolver, the system roots, tcp_rmem max for its budget estimate.
+func cloudFlare(identity string, src netx.Sources) runner.EngineMaker {
+	look := lookup(src)
+	return runner.EngineMaker{
+		Code:    cloudflare.Code,
+		Version: cloudflare.EngineVersion,
+		Make: func(speedconf.Settings) (speed.Engine, error) {
+			return cloudflare.New(cloudflare.Deps{
+				Random:    kernrand.Read,
+				UserAgent: identity,
+				Resolve: func(ctx context.Context, host string) ([]netip.Addr, error) {
+					return look(ctx, "ip", host)
+				},
+				RmemMax: func() (uint64, bool) {
+					n, ok := tcpRmemMax()
+					return uint64(max(n, 0)), ok
+				},
+			})
+		},
+		Bounds: func(speedconf.Settings) (time.Duration, uint64) {
+			n, _ := tcpRmemMax()
+			return cloudflare.RunBound(), cloudflare.Overshoot(uint64(max(n, 0)))
+		},
 	}
 }
 
