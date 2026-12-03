@@ -4,8 +4,13 @@ package routerd
 
 import "nmb/internal/probe/engine"
 
-// probeExtra is empty on the router: it keeps no history database (samples_general.go).
-type probeExtra struct{}
+// probeExtra and daemonExtra are empty on the router: it keeps no history database
+// (samples_general.go).
+type (
+	probeExtra  struct{}
+	daemonExtra struct{}
+)
 
-// chainSamples does nothing on the router.
-func chainSamples(*ProbeConfig, *engine.Deps) {}
+func (*daemon) chainSamples(*ProbeConfig, *engine.Deps) {}
+
+func (*daemon) historyStop() {}

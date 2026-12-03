@@ -5,29 +5,64 @@ package routerd
 import (
 	"time"
 
+	"nmb/internal/clock"
 	"nmb/internal/probe/engine"
 	"nmb/internal/probe/result"
 )
 
-// probeExtra is the general build's part of ProbeConfig (package S-02x): the history database's
-// sink. Samples takes every request's outcome, RTT the round trip of an answered one just before
-// its outcome; neither may block (they run on the engine's goroutine).
-type probeExtra struct {
-	Samples func(result.Result)
-	RTT     func(target int, txWallMs int64, rtt time.Duration)
+// HistorySink is the general build's history database as the probe sees it (package S-02x):
+// Sample takes every request's outcome, RTT the round trip of an answered one just before its
+// outcome (neither may block: they run on the engine's goroutine), and Close writes what is
+// queued and closes the database within d.
+type HistorySink interface {
+	Sample(result.Result)
+	RTT(target int, txWallMs int64, rtt time.Duration)
+	Close(d time.Duration)
 }
 
-// chainSamples hands the outcomes to Samples as well as to the outage engine.
-func chainSamples(cfg *ProbeConfig, deps *engine.Deps) {
-	if cfg.Samples == nil {
+// probeExtra is the general build's part of ProbeConfig: History opens the database on the
+// daemon's clock when the probe starts; nil: no history.
+type probeExtra struct {
+	History func(clock.Clock) (HistorySink, error)
+}
+
+// daemonExtra is the general build's part of the daemon: the open history.
+type daemonExtra struct {
+	hist HistorySink
+}
+
+// historyStopBound is the history's share of the stop, after the daemon's own stop line: the
+// final rollup and the snapshot to the state folder (brief C-02 2.7, C02-R05). The unit's stop
+// timeout (systemd's default 90 s) holds it.
+const historyStopBound = 60 * time.Second
+
+// chainSamples opens the history and hands it the probe's outcomes as well as the outage
+// engine. A history that cannot be opened leaves the probe measuring without it.
+func (dm *daemon) chainSamples(cfg *ProbeConfig, deps *engine.Deps) {
+	if cfg.History == nil {
 		return
 	}
-	prev, take := deps.Result, cfg.Samples
+	h, err := cfg.History(dm.clock)
+	if err != nil || h == nil {
+		dm.log.emit(record{level: levelWarn, event: eventProbeUnavailable, msg: "history database not opened",
+			values: []kv{{"reason", "history"}}})
+		return
+	}
+	dm.hist = h
+	prev := deps.Result
 	deps.Result = func(r result.Result) {
 		if prev != nil {
 			prev(r)
 		}
-		take(r)
+		h.Sample(r)
 	}
-	deps.RTT = cfg.RTT
+	deps.RTT = h.RTT
+}
+
+// historyStop closes the history once the probe has stopped.
+func (dm *daemon) historyStop() {
+	if dm.hist != nil {
+		dm.hist.Close(historyStopBound)
+		dm.hist = nil
+	}
 }

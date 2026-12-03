@@ -3,12 +3,15 @@ package fulld
 import (
 	"context"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"nmb/internal/clock"
 	"nmb/internal/probe/result"
+	"nmb/internal/routerd"
 	"nmb/internal/store"
 	"nmb/internal/store/sqlite"
 )
@@ -24,17 +27,19 @@ const (
 
 // History feeds one open store from the probe.
 type History struct {
-	st      *sqlite.Store
-	clk     clock.Clock
-	ids     []int64 // store target id per probe target index
+	st  *sqlite.Store
+	clk clock.Clock
+	ids []int64 // store target id per probe target index
 	// rtt is the round trip the engine booked for each target's request just before its
 	// Answered outcome (same goroutine, so no lock), keyed by its send time.
-	rtt []pendingRTT
+	rtt     []pendingRTT
 	ch      chan store.Sample
 	dropped atomic.Int64
 	stop    chan struct{}
 	done    chan struct{}
 	once    sync.Once
+	// closeStore closes the store after the last flush (openHistory); nil: the caller's.
+	closeStore func() error
 }
 
 // NewHistory makes sure every probe target has its row and starts the writer.
@@ -123,8 +128,59 @@ func (h *History) flush() {
 	}
 }
 
-// Close writes what is queued and stops the writer; the store is the caller's to close.
-func (h *History) Close() {
-	h.once.Do(func() { close(h.stop) })
-	<-h.done
+// Close writes what is queued, stops the writer and closes the store it opened (final rollup
+// and snapshot), waiting d at most; the store's close goes on past d.
+func (h *History) Close(d time.Duration) {
+	fin := make(chan struct{})
+	go func() {
+		defer close(fin)
+		h.once.Do(func() { close(h.stop) })
+		<-h.done
+		if h.closeStore != nil {
+			_ = h.closeStore()
+		}
+	}()
+	t := h.clk.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-fin:
+	case <-t.C():
+	}
+}
+
+// historyFolder is the name of the database's folders under RunRoot (the live file, in RAM) and
+// StateRoot (the persistent copy); the unit makes both (RuntimeDirectory=, StateDirectory=).
+const historyFolder = "nmbd-db"
+
+// historyProfile is the store's memory profile until C-08's Effective(cfg, mem) is wired
+// (brief C-02 2.2 fallback): standard fits the Pi 4 and the PC.
+const historyProfile = "standard"
+
+// openHistory opens the store in its two folders and the probe's sink on it (ProbeConfig.History).
+// The run folder is made 0750 by the unit like the daemon's own; the store wants no group access,
+// so the daemon, its owner, takes the group bits away first.
+func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
+	run := filepath.Join(p.RunRoot, historyFolder)
+	if err := os.Chmod(run, 0o700); err != nil {
+		return nil, err
+	}
+	st, err := sqlite.Open(sqlite.Options{Dir: run, PersistDir: filepath.Join(p.StateRoot, historyFolder),
+		Profile: sqlite.Profiles[historyProfile], Clock: clk, Synced: syncedNow})
+	if err != nil {
+		return nil, err
+	}
+	h, err := NewHistory(context.Background(), st, clk, Targets())
+	if err != nil {
+		_ = st.Close()
+		return nil, err
+	}
+	h.closeStore = st.Close
+	return h, nil
+}
+
+// syncedNow is the kernel's clock-sync state; not known counts as not synchronised, so
+// retention deletes nothing by age (brief C-02 2.6).
+func syncedNow() bool {
+	s, known := routerd.ClockSynced()
+	return s && known
 }

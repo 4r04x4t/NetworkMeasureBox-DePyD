@@ -245,7 +245,7 @@ func (p Places) Probe() *routerd.ProbeConfig {
 	}
 	file := p.fileRule()
 	file.MaxBytes = dataFileMax
-	return &routerd.ProbeConfig{
+	cfg := &routerd.ProbeConfig{
 		Targets:  targets,
 		Interval: probeInterval,
 		Open:     openEcho,
@@ -253,6 +253,8 @@ func (p Places) Probe() *routerd.ProbeConfig {
 		Data:     routerd.DataPlace{Path: filepath.Join(p.StateRoot, folderName), Rule: p.stateRule(), File: file},
 		Outage:   routerd.OutageConfig{Stick: p.openState, StickRule: p.fileRule()},
 	}
+	cfg.History = p.openHistory
+	return cfg
 }
 
 // openEcho opens the echo socket.

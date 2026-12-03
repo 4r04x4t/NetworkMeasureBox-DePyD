@@ -110,7 +110,7 @@ func (dm *daemon) startMeasure(cfg *ProbeConfig) {
 	if ow := dm.outage; ow != nil {
 		deps.Result, jobs = ow.feed, ow.jobs
 	}
-	chainSamples(cfg, &deps)
+	dm.chainSamples(cfg, &deps)
 	eng, err := engine.New(engine.Config{Targets: cfg.Targets, Interval: cfg.Interval, AllowLoopback: cfg.AllowLoopback}, deps)
 	if err != nil {
 		dm.log.emit(record{level: levelWarn, event: eventProbeUnavailable, msg: "probe not started",

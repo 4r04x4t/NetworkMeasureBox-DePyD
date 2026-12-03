@@ -119,6 +119,7 @@ type Deps struct {
 
 // daemon is one run.
 type daemon struct {
+	daemonExtra
 	clock   clock.Clock
 	dir     *statefile.Dir
 	rule    statefile.FileRule
@@ -466,6 +467,7 @@ func (dm *daemon) stop() int {
 	dm.closeServer(dm.left(until, serverCloseBound))
 	dm.stopSpeed(until)
 	dm.stopMeasure(until.Add(-flushBound))
+	dm.historyStop() // general build: final rollup and snapshot, beyond StopBound (samples_general.go)
 	dm.outageLog()
 	dm.flushNotices()
 	values := []kv{{"uptime_s", int64(dm.clock.Mono().Sub(dm.started) / time.Second)}}

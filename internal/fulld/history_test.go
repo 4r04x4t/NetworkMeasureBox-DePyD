@@ -38,7 +38,7 @@ func TestHistorySamplesIntoStore(t *testing.T) {
 	h.Sample(result.Result{Target: 0, Outcome: result.LostTimeout, TxWallMs: ms + 500})
 	h.Sample(result.Result{Target: 1, Outcome: result.NotMeasured, TxWallMs: ms})
 	h.Sample(result.Result{Target: 7, Outcome: result.Answered, TxWallMs: ms})
-	h.Close()
+	h.Close(time.Minute)
 	p, err := st.Samples(t.Context(), store.None[int64](), t0, t0.Add(time.Minute), "", 10)
 	if err != nil || len(p.Rows) != 2 {
 		t.Fatalf("stored %d samples, %v", len(p.Rows), err)

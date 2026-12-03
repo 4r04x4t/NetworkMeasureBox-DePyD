@@ -1,6 +1,10 @@
 # NetworkMeasureBox native measuring daemon, full profile (PC, Raspberry Pi; package P-10a,
 # docs/briefs/P-10a.md 2.4).
 #
+# The history database (package S-02x): its live file in /run/nmbd-db (RAM, kept over a
+# restart; the daemon sets that folder to 0700 itself) and its persistent copy in
+# /var/lib/nmbd-db, written every 15 min and at the stop.
+#
 # The daemon stays in the foreground and writes one JSON line per record to standard output
 # (the journal). It needs no capability: the probe uses the datagram ICMP socket, which needs
 # net.ipv4.ping_group_range to hold the group of user nmbd (packaging/nmbd-ping-range.sh). It
@@ -32,10 +36,10 @@ StartLimitBurst=5
 Type=simple
 ExecStart=/usr/bin/nmbd --daemon
 User=nmbd
-RuntimeDirectory=nmbd
+RuntimeDirectory=nmbd nmbd-db
 RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=restart
-StateDirectory=nmbd
+StateDirectory=nmbd nmbd-db
 StateDirectoryMode=0700
 Restart=on-failure
 RestartSec=3s
