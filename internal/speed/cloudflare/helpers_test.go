@@ -65,6 +65,8 @@ func (n *fakeNet) dial(ctx context.Context, network, address string) (net.Conn, 
 		return nil, fmt.Errorf("fake net: refused")
 	}
 	var d net.Dialer
+	n.lock.dialing(1)
+	defer n.lock.dialing(-1)
 	c, err := d.DialContext(ctx, network, n.to)
 	if err != nil {
 		return nil, err

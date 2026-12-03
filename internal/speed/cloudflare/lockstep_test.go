@@ -17,6 +17,14 @@ type lockstep struct {
 	open   map[*lconn]bool // -> moved since the last step
 	exempt map[string]bool // client addresses
 	signal chan struct{}
+	dials  int // connects in progress: no step while one runs (a real connect takes no fake time)
+}
+
+func (l *lockstep) dialing(d int) {
+	l.mu.Lock()
+	l.dials += d
+	l.mu.Unlock()
+	l.poke()
 }
 
 func newLockstep() *lockstep {
@@ -42,6 +50,9 @@ func (l *lockstep) exemptAddr(a string) {
 func (l *lockstep) allMoved() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.dials > 0 {
+		return false
+	}
 	for c, m := range l.open {
 		if !m && !l.exempt[c.LocalAddr().String()] {
 			return false
