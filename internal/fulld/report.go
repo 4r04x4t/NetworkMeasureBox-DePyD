@@ -2,10 +2,12 @@ package fulld
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"math/big"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -252,6 +254,52 @@ func writeCSV(ctx context.Context, st *sqlite.Store, src speedconf.Source, kind 
 		}
 		return export.WriteSpeed(ctx, out, &slicePager[speedstore.Row]{rows: rows,
 			key: func(r *speedstore.Row) export.Key { return export.Key{TS: r.TS, ID: r.ID, Valid: true} }}, o)
+	case report.KindOutages:
+		rows, err := outageCSVRows(ctx, st, src, start, end)
+		if err != nil {
+			return err
+		}
+		return export.WriteOutages(ctx, out, &slicePager[export.Outage]{rows: rows,
+			key: func(o *export.Outage) export.Key { return export.Key{TS: o.StartTS, ID: o.ID, Valid: true} }})
 	}
 	return errors.New("fulld: unknown CSV kind")
+}
+
+// outageCSVRows are the outage CSV's rows: R-01's outages of the window (the dossier's figures),
+// joined by start time to the stored rows for the id and the setup at the start.
+func outageCSVRows(ctx context.Context, st *sqlite.Store, src speedconf.Source, start, end int64) ([]export.Outage, error) {
+	d, err := loadDossier(ctx, st, src, start, end, end)
+	if err != nil {
+		return nil, err
+	}
+	all, err := outageRowsOf(st)(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byStart := make(map[int64]store.Outage, len(all))
+	for _, o := range all {
+		byStart[store.MS(o.Start)] = o
+	}
+	var out []export.Outage
+	for _, f := range dossier.Outages(d) {
+		s, ok := byStart[f.StartTS]
+		if !ok {
+			continue
+		}
+		r := export.Outage{ID: s.ID, StartTS: f.StartTS, Cause: f.Cause, Own: f.Own, CountedMs: f.CountedMs, OwnMs: f.OwnMs,
+			Setup: export.SetupCodes{Mode: s.Setup.BoxMode.Or(""), Uplink: s.Setup.UplinkKind.Or(""),
+				ISPPath: s.Setup.ISPPath.Or(""), Source: s.Setup.SetupSource.Or("")}}
+		if e, ok := s.End.Get(); ok {
+			ms := store.MS(e)
+			r.EndTS = &ms
+		}
+		out = append(out, r)
+	}
+	slices.SortFunc(out, func(a, b export.Outage) int {
+		if a.StartTS != b.StartTS {
+			return cmp.Compare(a.StartTS, b.StartTS)
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	return out, nil
 }

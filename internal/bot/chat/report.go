@@ -56,3 +56,37 @@ func (b *Bot) cmdReport(ctx context.Context, chat int64, args []string, _ bool) 
 		b.reply(ctx, chat, x.fill("report_failed"))
 	}
 }
+
+// DailyReport sends every chat in chats the dossier of the previous calendar day (nmbd's window
+// "day", package B11) in its language, made once per language. date names the day in the
+// caption. False: no dossier could be made or sent to any chat (asked again later).
+func (b *Bot) DailyReport(ctx context.Context, chats []int64, date string) bool {
+	rep, canReport := b.cfg.Nmbd.(Reporter)
+	doc, canSend := b.cfg.Send.(DocumentSender)
+	if !canReport || !canSend {
+		return false
+	}
+	type made struct {
+		data []byte
+		name string
+		ok   bool
+	}
+	byLang := map[string]made{}
+	sent := false
+	for _, chat := range chats {
+		x := b.tx(chat)
+		m, have := byLang[x.lang]
+		if !have {
+			data, name, err := rep.Report(ctx, "day", x.lang)
+			m = made{data, name, err == nil}
+			byLang[x.lang] = m
+		}
+		if !m.ok {
+			continue
+		}
+		if r := doc.SendDocument(ctx, chat, m.name, x.fill("report_daily_caption", "{date}", date), m.data); r.Outcome == tg.OK {
+			sent = true
+		}
+	}
+	return sent
+}

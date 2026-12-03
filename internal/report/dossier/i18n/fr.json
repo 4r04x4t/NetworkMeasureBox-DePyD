@@ -131,6 +131,7 @@
  "report.method.speed": "Les tests de débit sont les exécutions des moteurs de test de débit listés dans le tableau. Les tests via le réseau local et les valeurs de la passerelle sont exclus des valeurs de la ligne.",
  "report.method.own": "Les périodes pendant lesquelles le boîtier a lui-même interrompu la mesure sont exclues des valeurs.",
  "report.downloads.title": "Fichiers de données",
+ "report.downloads.outages": "Coupures (CSV)",
  "report.downloads.ping": "Minutes de ping (CSV)",
  "report.downloads.speed": "Tests de débit (CSV)",
  "report.footer": "Boîtier {box}, période {from} – {to}, généré le {generated}, version {version}.",

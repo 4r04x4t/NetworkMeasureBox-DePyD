@@ -538,6 +538,8 @@
   "config.telegram.allowed_chat_ids.label": "ID de discussion autorisés",
   "config.telegram.backup_passphrase.help": "La phrase secrète qui chiffre les sauvegardes envoyées par le bot sur Telegram. Elle est stockée secrètement et n'est jamais affichée.",
   "config.telegram.backup_passphrase.label": "Phrase secrète des sauvegardes",
+  "config.telegram.daily_report.help": "Envoie à chaque discussion du bot Telegram le rapport SLA de la veille (fichier HTML) à 00:05, heure locale. Prend effet au redémarrage de nmb-bot.",
+  "config.telegram.daily_report.label": "Rapport SLA quotidien",
   "config.telegram.enabled.help": "Active ou désactive le bot Telegram.",
   "config.telegram.enabled.label": "Bot Telegram",
   "config.telegram.label": "Bot Telegram",

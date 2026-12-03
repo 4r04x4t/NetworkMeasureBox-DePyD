@@ -41,3 +41,25 @@ func ReadSummaryHour(src speedconf.Source) (hour int, source string) {
 
 // sourceInvalid: the file held a value the key's type refuses.
 const sourceInvalid = "invalid"
+
+// ReadDailyReport reads [telegram] daily_report of root's nmb.conf (package B11) the same way:
+// true only when the file sets a valid true; source as ReadSummaryHour's.
+func ReadDailyReport(src speedconf.Source) (on bool, source string) {
+	key, ok := schema.Load().Lookup(speedconf.DailyReportKey)
+	if !ok {
+		return false, speedconf.SourceDefault
+	}
+	raw, state, _ := speedconf.ReadRaw(src)
+	if state != speedconf.StateOK {
+		return false, speedconf.SourceDefault
+	}
+	opt, found := ini.Parse(raw).Get(key.Section, key.Key)
+	if !found {
+		return false, speedconf.SourceDefault
+	}
+	res := value.Check(key, opt.Value)
+	if !res.OK {
+		return false, sourceInvalid
+	}
+	return res.Text == "true", speedconf.SourceFile
+}

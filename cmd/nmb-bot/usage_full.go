@@ -11,7 +11,9 @@ nmb-bot is the Telegram bot of NetworkMeasureBox on a PC or a Raspberry Pi
 root, and asks nmbd only, over nmbd's control socket; it listens on
 nothing. It sends a message when the line went down and when it is back,
 a daily summary (at the [telegram] summary_hour setting, default 8,
-local time), and answers the listed private chats, with buttons: /status,
+local time), with [telegram] daily_report = true the previous day's SLA
+report as an HTML file at 00:05 local time, and answers the listed
+private chats, with buttons: /status,
 /ping, /results, /outages, /test [engine|all], /lang (each chat's own
 language), /help.
 --help and --version change nothing and need no root.

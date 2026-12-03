@@ -131,6 +131,7 @@
  "report.method.speed": "测速是表中所列测速引擎的运行结果。经由本地网络的测试和网关的数据不计入线路数据。",
  "report.method.own": "设备自身中断测量的时段不计入数据。",
  "report.downloads.title": "数据文件",
+ "report.downloads.outages": "中断 (CSV)",
  "report.downloads.ping": "ping 分钟数据（CSV）",
  "report.downloads.speed": "测速（CSV）",
  "report.footer": "设备 {box}，期间 {from} – {to}，生成于 {generated}，版本 {version}。",

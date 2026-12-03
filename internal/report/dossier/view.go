@@ -344,7 +344,7 @@ func (r renderer) minutes(v *view, d *Data) {
 }
 
 func (r renderer) downloads(v *view, d *Data) {
-	for _, l := range []struct{ key, href string }{{"report.downloads.ping", d.CSV.Ping}, {"report.downloads.speed", d.CSV.Speed}} {
+	for _, l := range []struct{ key, href string }{{"report.downloads.ping", d.CSV.Ping}, {"report.downloads.speed", d.CSV.Speed}, {"report.downloads.outages", d.CSV.Outages}} {
 		if l.href != "" && l.href[0] == '/' { // the box's own relative address only
 			v.Downloads = append(v.Downloads, link{Text: r.t(l.key), Href: template.URL(l.href)}) // #nosec G203 -- a fixed path of this box
 		}

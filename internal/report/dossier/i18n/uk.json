@@ -131,6 +131,7 @@
  "report.method.speed": "Тести швидкості — це запуски рушіїв тесту швидкості, перелічених у таблиці. Тести через локальну мережу та значення шлюзу не входять до значень лінії.",
  "report.method.own": "Періоди, коли пристрій сам переривав вимірювання, не входять до значень.",
  "report.downloads.title": "Файли даних",
+ "report.downloads.outages": "Перебої (CSV)",
  "report.downloads.ping": "Хвилини ping (CSV)",
  "report.downloads.speed": "Тести швидкості (CSV)",
  "report.footer": "Пристрій {box}, період {from} – {to}, створено {generated}, версія {version}.",

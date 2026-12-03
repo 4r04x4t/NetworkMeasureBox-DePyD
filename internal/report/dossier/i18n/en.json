@@ -131,6 +131,7 @@
  "report.method.speed": "Speed tests are the runs of the speed test engines listed in the table. Tests over the local network and the gateway's figures are left out of the line's figures.",
  "report.method.own": "Periods when the box itself interrupted the measurement are left out of the figures.",
  "report.downloads.title": "Data files",
+ "report.downloads.outages": "Outages (CSV)",
  "report.downloads.ping": "Ping minutes (CSV)",
  "report.downloads.speed": "Speed tests (CSV)",
  "report.footer": "Box {box}, period {from} – {to}, generated {generated}, version {version}.",

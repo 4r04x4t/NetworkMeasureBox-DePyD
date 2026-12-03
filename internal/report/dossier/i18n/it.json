@@ -131,6 +131,7 @@
  "report.method.speed": "I test di velocità sono le esecuzioni dei motori di test di velocità elencati nella tabella. I test sulla rete locale e i valori del gateway sono esclusi dai valori della linea.",
  "report.method.own": "I periodi in cui il dispositivo stesso ha interrotto la misurazione sono esclusi dai valori.",
  "report.downloads.title": "File di dati",
+ "report.downloads.outages": "Interruzioni (CSV)",
  "report.downloads.ping": "Minuti ping (CSV)",
  "report.downloads.speed": "Test di velocità (CSV)",
  "report.footer": "Dispositivo {box}, periodo {from} – {to}, generato {generated}, versione {version}.",

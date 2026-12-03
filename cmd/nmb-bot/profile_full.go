@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -103,6 +104,8 @@ func startDaemon(stdout, stderr io.Writer) int {
 	}}
 	hour, source := general.ReadSummaryHour(speedconf.Source{Folder: confFolder, Owner: rootUID})
 	log.Emit(bot.LevelInfo, general.EventSummaryHour, bot.Count("hour", int64(hour)), bot.Code("source", source))
+	daily, dailySource := general.ReadDailyReport(speedconf.Source{Folder: confFolder, Owner: rootUID})
+	log.Emit(bot.LevelInfo, general.EventDailyReport, bot.Code("enabled", strconv.FormatBool(daily)), bot.Code("source", dailySource))
 	me := uint32(os.Geteuid()) // #nosec G115 -- a uid is never negative
 	langs := &general.LangFile{Root: stateRoot, RootRule: statefile.DirRule{UID: rootUID, GID: statefile.AnyGroup},
 		Name: stateName, Rule: statefile.DirRule{UID: me, GID: statefile.AnyGroup, Mode: stateMode},
@@ -111,7 +114,7 @@ func startDaemon(stdout, stderr io.Writer) int {
 	api := tgapi.New(clk, set.Token, userAgent)
 	return general.Run(general.Deps{Clock: clk, API: api, Nmbd: link, Settings: set, Log: log,
 		Stop: stopSignals(), Pace: general.DefaultPace(), Location: time.Local, FreeMemory: debug.FreeOSMemory,
-		SummaryHour: hour, Languages: langs, VPN: wglink.Link{Path: ctlproto.SocketPath, Now: clk.Wall}, Photos: api})
+		SummaryHour: hour, DailyReport: daily, Languages: langs, VPN: wglink.Link{Path: ctlproto.SocketPath, Now: clk.Wall}, Photos: api})
 }
 
 // nmbdUID is nmbd's uid from the user file.

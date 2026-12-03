@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/netip"
 	"slices"
@@ -791,5 +792,26 @@ func TestReportCommand(t *testing.T) {
 	b.cmdReport(context.Background(), 1, []string{"2h"}, true)
 	if n2.window != "" || s.texts[len(s.texts)-1] != x.fill("report_args") {
 		t.Fatal("bad window not refused")
+	}
+}
+
+// The daily report (package B11) asks nmbd for the window "day" and sends every chat the file;
+// a failed dossier sends nothing and reports false.
+func TestDailyReport(t *testing.T) {
+	x, err := LoadTexts("en", "box")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, s := &reportNmbd{}, &docSender{}
+	b := &Bot{cfg: Config{Nmbd: n, Send: s, Texts: x}}
+	if !b.DailyReport(context.Background(), []int64{1, 2}, "2026-12-02") || n.window != "day" || s.name != "nmb-dossier_x.html" {
+		t.Fatalf("%+v %+v", n, s)
+	}
+	if !strings.Contains(x.fill("report_daily_caption", "{date}", "2026-12-02"), "2026-12-02") {
+		t.Fatal("caption without the day")
+	}
+	bad := &Bot{cfg: Config{Nmbd: &reportNmbd{err: errors.New("x")}, Send: &docSender{}, Texts: x}}
+	if bad.DailyReport(context.Background(), []int64{1}, "2026-12-02") {
+		t.Fatal("a failed dossier counted as sent")
 	}
 }
