@@ -1,24 +1,44 @@
-// The outages page of the general build (U-01-1): the outage events of F-04c 3.4.5 read with
-// F-04e events.list (outage_start with its cause, outage_end with its duration, joined by the
-// outage number), newest first, plus status.get's count and total. The list is read once and again
-// when status.get's outages_count changes.
+// The outages page of the general build (U-01-1, U-01-2 on S-02c): the outage events of F-04c
+// 3.4.5 read with events.list (GET /api/events: newest first, next_cursor for older events, the
+// from/to filters as days), outage_start with its cause and outage_end with its duration joined by
+// the outage number, plus status.get's count and total. An event timed on a clock that was not
+// synced (params.clock "unsynced") is marked. The first page is read again when status.get's
+// outages_count changes.
 
 let c = null;
 let n = null;
 let seen = null;
+let events = [];
 
 const LIMIT = 100;
+const KINDS = ['outage_start', 'outage_end'];
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const obj = (v) => (v && typeof v === 'object' ? v : {});
+const unsynced = (e) => Boolean(e) && obj(e.params).clock === 'unsynced';
+
+function dayInput(name) {
+  const i = c.el('input');
+  i.type = 'date';
+  i.name = name;
+  i.addEventListener('change', () => load(true));
+  return i;
+}
 
 function build() {
   const head = c.el('tr');
   [c.t('outages.start'), c.t('outages.end'), c.t('outages.duration'), c.t('outages.cause')].forEach((h, i) => {
     head.appendChild(c.el('th', i === 2 ? 'num' : '', h));
   });
-  n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('outages.none')), sum: c.el('p', 'muted') };
+  n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('outages.none')), sum: c.el('p', 'muted'), from: dayInput('from'), to: dayInput('to'),
+    more: c.el('button', '', c.t('outages.more')), cursor: '' };
+  n.more.type = 'button';
+  n.more.addEventListener('click', () => load(false));
   const tb = c.add(c.el('table'), c.add(c.el('thead'), head), n.body);
   c.show(n.empty, false);
-  c.add(c.root, c.el('h1', '', c.t('page.outages.title')), n.sum, c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty));
+  c.show(n.more, false);
+  const filters = c.add(c.el('p'), c.add(c.el('label', '', c.t('outages.from')), n.from), c.add(c.el('label', '', c.t('outages.to')), n.to));
+  c.add(c.root, c.el('h1', '', c.t('page.outages.title')), n.sum, filters,
+    c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty, n.more), c.el('p', 'hint', c.t('outages.unsynced_hint')));
 }
 
 function makeRow() {
@@ -27,37 +47,73 @@ function makeRow() {
   return tr;
 }
 
+// when: the time of an event, marked when its clock was not synced.
+function when(e) {
+  const time = c.fmt.time(e.ts) || c.t('common.not_known');
+  return unsynced(e) ? c.t('outages.unsynced', { time }) : time;
+}
+
 function fillRow(tr, r) {
   const cells = tr.children;
   const open = r.end === null;
-  c.bind(cells[0], c.fmt.time(r.start_ts));
-  c.bind(cells[1], open ? c.t('outages.open') : c.fmt.time(r.end.ts));
-  c.state(cells[1], open ? 'down' : '');
+  c.bind(cells[0], r.start ? when(r.start) : c.t('common.not_known'));
+  c.state(cells[0], unsynced(r.start) ? 'unsynced' : '');
+  c.bind(cells[1], open ? c.t('outages.open') : when(r.end));
+  c.state(cells[1], open ? 'down' : unsynced(r.end) ? 'unsynced' : '');
   c.bind(cells[2], open ? '' : c.fmt.duration(obj(r.end.params).duration_ms));
-  c.bind(cells[3], typeof r.cause === 'string' ? c.code('cause', r.cause) : '');
+  c.bind(cells[3], r.start && typeof obj(r.start.params).cause === 'string' ? c.code('cause', obj(r.start.params).cause) : '');
 }
 
-// join: one row per outage number of the start events, with its end event when there is one.
-function join(starts, ends) {
-  const endOf = new Map();
-  for (const e of ends) if (Number.isInteger(obj(e.params).outage)) endOf.set(e.params.outage, e);
-  return starts.filter((s) => Number.isInteger(obj(s.params).outage)).map((s) => ({
-    id: s.params.outage, start_ts: s.ts, cause: s.params.cause, end: endOf.get(s.params.outage) || null,
-  }));
+// join: one row per outage number, newest first, its start and its end event when there are.
+function join(list) {
+  const rows = new Map();
+  for (const e of list) {
+    const id = obj(e.params).outage;
+    if (!Number.isInteger(id) || !KINDS.includes(e.kind)) continue;
+    const row = rows.get(id) || { id, start: null, end: null };
+    if (e.kind === 'outage_start') row.start = e;
+    else row.end = e;
+    rows.set(id, row);
+  }
+  return Array.from(rows.values()).sort((a, b) => b.id - a.id);
 }
 
-async function load() {
+// dayEnd: the last ms of a UTC day as epoch ms (a time_arg form of the box): the box reads a day
+// as its 00:00 UTC, so "to" a day would leave out that day's own events.
+function dayEnd(day) {
+  const [y, m, d] = day.split('-').map(Number);
+  return Date.UTC(y, m - 1, d + 1) - 1;
+}
+
+function query(first) {
+  let q = '/api/events?limit=' + LIMIT;
+  if (DAY.test(n.from.value)) q += '&from=' + n.from.value;
+  if (DAY.test(n.to.value) && Number.isFinite(dayEnd(n.to.value))) q += '&to=' + dayEnd(n.to.value);
+  return first ? q : q + '&cursor=' + encodeURIComponent(n.cursor);
+}
+
+// load(first): the first page again, or the next older page added to what is shown. A page with no
+// event and a cursor is valid (the box scanned without a match): the button stays.
+async function load(first) {
   const mine = c;
-  const list = (body) => (Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === 'object') : []);
+  n.more.disabled = true;
   try {
-    const [s, e] = await Promise.all([c.api('/api/events?kind=outage_start&limit=' + LIMIT), c.api('/api/events?kind=outage_end&limit=' + LIMIT)]);
+    const body = await c.api(query(first));
     if (c !== mine || !n) return;
-    const rows = join(list(s), list(e));
+    const got = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === 'object') : [];
+    events = first ? got : events.concat(got);
+    const rows = join(events);
     c.rows(n.body, rows, (r) => r.id, makeRow, fillRow);
     c.show(n.empty, rows.length === 0);
+    n.cursor = typeof body.next_cursor === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(body.next_cursor) ? body.next_cursor : '';
+    c.show(n.more, n.cursor !== '');
   } catch (err) {
-    if (c === mine) c.notice(err.key || 'error.unreachable');
+    if (c !== mine) return;
+    // a cursor the box no longer takes (400 pattern, for example after its store changed): from the top
+    if (!first && err.code === 'pattern') return load(true);
+    c.notice(err.key || 'error.unreachable');
   }
+  if (n && c === mine) n.more.disabled = false;
 }
 
 export default {
@@ -65,19 +121,22 @@ export default {
   mount(ctx) {
     c = ctx;
     seen = null;
+    events = [];
     build();
-    load();
+    load(true);
   },
   update(topic, v) {
     if (topic !== 'status' || !n || !v) return;
     const count = typeof v.outages_count === 'number' ? v.outages_count : null;
     const total = typeof v.total_outage_sec === 'number' ? c.fmt.duration(v.total_outage_sec * 1000) : null;
-    c.bind(n.sum, count === null ? '' : c.t('outages.summary', { n: count, time: total || c.t('common.not_known') }));
-    if (seen !== null && count !== seen) load();
+    const known = c.t('common.not_known');
+    c.bind(n.sum, v.outages_count === undefined ? '' : c.t('outages.summary', { n: count === null ? known : count, time: total || known }));
+    if (seen !== null && count !== seen) load(true);
     seen = count;
   },
   unmount() {
     c = null;
     n = null;
+    events = [];
   },
 };
