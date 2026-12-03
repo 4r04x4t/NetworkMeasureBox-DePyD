@@ -23,6 +23,7 @@ import (
 	"net/netip"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"nmb/internal/clock"
@@ -88,6 +89,8 @@ type Config struct {
 	Notice func(kind string)
 	// Getuid is the process's user id; nil: os.Getuid. A server is never made as root.
 	Getuid func() int
+	// Jobs is the job store GET /api/jobs/{id} reads (F-04e 4.13); nil: no job is known.
+	Jobs Jobs
 }
 
 // LoopbackOnly trusts a connection whose local address is a loopback address and nothing else.
@@ -105,6 +108,9 @@ type Server struct {
 	rates  rates
 	bodies *bodyGate // bodies being read at once (HTTP/2 streams included)
 	cop    *http.CrossOriginProtection
+	hub    *hub
+	// writing counts the stream writes in progress (each has its 60-s timer armed)
+	writing atomic.Int64
 
 	headerTimeout, idleTimeout, writeTimeout time.Duration
 
@@ -114,6 +120,9 @@ type Server struct {
 	closed bool
 	srv    *http.Server
 	ln     *limitListener
+
+	streams   int            // open live streams
+	streamsOf map[string]int // open live streams per session cookie
 }
 
 // New checks the configuration and builds the table of this package's own routes.
@@ -137,8 +146,9 @@ func New(cfg Config) (*Server, error) {
 		cfg.Notice = func(string) {}
 	}
 	s := &Server{cfg: cfg, base: cfg.Clock.Mono(), rates: newRates(), bodies: newBodyGate(cfg.Trust), cop: http.NewCrossOriginProtection(),
-		headerTimeout: headerTimeout, idleTimeout: idleTimeout, writeTimeout: writeTimeout}
-	for _, rt := range s.ownRoutes() {
+		headerTimeout: headerTimeout, idleTimeout: idleTimeout, writeTimeout: writeTimeout,
+		hub: newHub(cfg.Clock, cfg.Notice), streamsOf: map[string]int{}}
+	for _, rt := range append(s.ownRoutes(), s.streamRoute(), s.jobsRoute()) {
 		if err := s.add(rt); err != nil {
 			return nil, err
 		}
@@ -199,6 +209,7 @@ func (s *Server) Close() {
 	s.closed = true
 	srv := s.srv
 	s.mu.Unlock()
+	s.hub.stop()
 	if srv != nil {
 		_ = srv.Close()
 	}
@@ -355,6 +366,9 @@ func (s *Server) run(x *exchange) {
 	if a.Err != nil {
 		x.fail(a.Err)
 		return
+	}
+	if a.location != "" {
+		x.w.Header().Set("Location", a.location)
 	}
 	writeJSON(x, a.Status, a.Body)
 }

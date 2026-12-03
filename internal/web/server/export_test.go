@@ -4,6 +4,7 @@ package server
 
 import (
 	"net/netip"
+	"nmb/internal/clock"
 	"time"
 )
 
@@ -37,3 +38,9 @@ func (t *RateTable) Take(a netip.Addr, now time.Duration) (bool, time.Duration) 
 func (t *RateTable) Size() int { return t.size() }
 
 const MaxRateKeys = maxRateKeys
+
+// ClockOf is the server's clock, for a topic source made in a test.
+func ClockOf(s *Server) clock.Clock { return s.cfg.Clock }
+
+// StreamWrites is the number of stream writes in progress (each with its stall timer armed).
+func StreamWrites(s *Server) int64 { return s.writing.Load() }
