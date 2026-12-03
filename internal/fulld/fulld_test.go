@@ -30,6 +30,14 @@ func madeUp() Places {
 	return p
 }
 
+// madeUpSystem is madeUp as System gives it: with the link watcher on (tests of other parts keep
+// it off, so they never read the machine's links).
+func madeUpSystem() Places {
+	p := madeUp()
+	p.Links = true
+	return p
+}
+
 // REQ-AR-0048 (TestFullFolderRule, brief 2.3, 7): the run folder is "nmbd" below the root-owned
 // run root, owned by the daemon's user with mode 0750; the state folder is "nmbd" below the
 // root-owned state root, the daemon's alone (0700) and persistent; every file there is 0600.

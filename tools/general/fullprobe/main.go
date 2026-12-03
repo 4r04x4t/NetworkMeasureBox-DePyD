@@ -109,12 +109,13 @@ func parse(args []string, stderr io.Writer) (options, bool) {
 	return options{root: *root, seconds: *seconds, speed: *speed, web: *web, webClear: *webClear}, true
 }
 
-// places are the full profile's places below root, all the caller's own.
+// places are the full profile's places below root, all the caller's own, with the link
+// watcher on as in the product (the workload runs in its own network namespace).
 func places(root string) fulld.Places {
 	uid, gid := uint32(os.Getuid()), uint32(os.Getgid()) // #nosec G115 -- a uid and a gid are never negative on Linux
 	return fulld.Places{RunRoot: filepath.Join(root, "run"), StateRoot: filepath.Join(root, "lib"),
 		ConfFolder: filepath.Join(root, "etc"), WebLogin: filepath.Join(root, "etc", "web-login"),
-		RootUID: uid, UID: uid, GID: gid, Known: true}
+		RootUID: uid, UID: uid, GID: gid, Known: true, Links: true}
 }
 
 func run(args []string, stdout, stderr io.Writer, state sandbox.State, clk clock.Clock, began clock.Mono) int {

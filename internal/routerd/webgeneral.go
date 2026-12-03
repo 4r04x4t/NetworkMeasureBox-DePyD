@@ -72,6 +72,10 @@ type generalHook struct {
 	// TrustRefused is why [web] trusted_interfaces gave no list (a speedconf.Trusted* code;
 	// "": none): one warning line when the server is made, so a list that is ignored is said.
 	TrustRefused string
+	// NetMembers are the record's members of the general build's link watcher (N-01b:
+	// net_watch, net_links, net_resyncs, net_events), whether or not the web port is open; nil:
+	// none.
+	NetMembers func() []status.Member
 	// gen is the running general server's state (set by startGeneral; never by the wiring).
 	gen *generalWeb
 }
@@ -238,9 +242,13 @@ func (dm *daemon) stopGeneral(until clock.Mono) {
 // the reason the port is not open), web_conns, web_notices when not 0 and the login's figures.
 // nil: the general server was not started (the router's members apply).
 func (dm *daemon) generalMembers() []status.Member {
+	var net []status.Member
+	if f := dm.webDeps.NetMembers; f != nil {
+		net = f()
+	}
 	g := dm.webDeps.gen
 	if g == nil || g.srv == nil {
-		return nil
+		return net
 	}
 	state := stateWebOn
 	switch {
@@ -256,7 +264,7 @@ func (dm *daemon) generalMembers() []status.Member {
 	if n := g.notices.Load(); n > 0 {
 		m = append(m, status.Member{Name: "web_notices", Value: min(n, maxFigure)})
 	}
-	return append(m, dm.web.loginMembers()...)
+	return append(append(m, dm.web.loginMembers()...), net...)
 }
 
 // webLoginMember is the record member of S-01h D5(c) whatever the port's state; nil without

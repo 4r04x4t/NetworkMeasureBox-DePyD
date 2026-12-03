@@ -64,7 +64,7 @@ func TestPlacesBelowTheRoot(t *testing.T) {
 	p := places(root)
 	uid := uint32(os.Getuid()) // #nosec G115 -- never negative on Linux
 	want := fulld.Places{RunRoot: filepath.Join(root, "run"), StateRoot: filepath.Join(root, "lib"), ConfFolder: filepath.Join(root, "etc"),
-		WebLogin: filepath.Join(root, "etc", "web-login"), RootUID: uid, UID: uid, GID: uint32(os.Getgid()), Known: true} // #nosec G115 -- never negative on Linux
+		WebLogin: filepath.Join(root, "etc", "web-login"), RootUID: uid, UID: uid, GID: uint32(os.Getgid()), Known: true, Links: true} // #nosec G115 -- never negative on Linux
 	if p != want {
 		t.Fatalf("places %+v, want %+v", p, want)
 	}
