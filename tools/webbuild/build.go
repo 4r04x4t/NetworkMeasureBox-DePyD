@@ -290,7 +290,7 @@ func shellDoc(s Source, l Language, fixed, modules, bundles map[string]File) ([]
 		case verb == "manifest":
 			// in a single-quoted attribute (round 2: 260 B of the image): json.Marshal already
 			// writes <, > and & as \u escapes; & and the quote are escaped all the same (U-01-1 M8)
-			return strings.NewReplacer("&", "&amp;", "'", "&#39;").Replace(string(manJSON))
+			return attrJSON(string(manJSON))
 		case verb == "menu":
 			return menu
 		case verb == "langs":
@@ -308,6 +308,9 @@ func shellDoc(s Source, l Language, fixed, modules, bundles map[string]File) ([]
 	}
 	return []byte(doc), nil
 }
+
+// attrJSON escapes JSON for a single-quoted HTML attribute: & and the quote (U-01-1 M8).
+func attrJSON(s string) string { return strings.NewReplacer("&", "&amp;", "'", "&#39;").Replace(s) }
 
 // shellManifest is the shell's manifest: the languages, the shell's texts and every page.
 func shellManifest(s Source, modules, bundles map[string]File) ([]byte, error) {

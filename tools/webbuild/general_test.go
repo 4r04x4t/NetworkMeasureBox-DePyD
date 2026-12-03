@@ -81,3 +81,10 @@ func TestGeneralPagesAndTexts(t *testing.T) {
 		t.Errorf("a missing translation or a lost parameter was not found:\n%s", f)
 	}
 }
+
+// U-01-1 M8: the manifest attribute escapes & and the quote, whatever json.Marshal left in it.
+func TestManifestAttributeEscaped(t *testing.T) {
+	if got, want := attrJSON(`{"a":"x&y'z"}`), `{"a":"x&amp;y&#39;z"}`; got != want {
+		t.Errorf("attrJSON = %s, want %s", got, want)
+	}
+}

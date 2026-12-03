@@ -408,3 +408,37 @@ test('an error code outside [a-z_] is the unreachable text, not a key made from 
   await env.settle();
   assert.ok(mainText(env).includes('The box does not answer.'));
 });
+
+// T3, CSRF half: after a 401 leads to the login view, a POST made before a new session answer
+// carries no token of the ended session.
+test('loginView forgets the CSRF token: the next POST sends no old token', async () => {
+  const env = await boot('/', { mustChange: true });
+  const [cur, next, again] = env.inputs();
+  cur.value = 'admin'; next.value = 'a-long-password'; again.value = 'a-long-password';
+  env.box.post = (u) => (u === '/api/system/credentials' ? refusal(401, 'session_expired') : null);
+  env.submit();
+  await env.settle();
+  env.box.post = null;
+  history.pushState(null, '', '/speed');
+  env.win.popstate();
+  await env.settle();
+  const start = env.byId.main.all().find((e) => e.tagName === 'BUTTON' && e.text === 'Start a test now');
+  start.on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/speedtest');
+  assert.ok(p, 'no start posted');
+  assert.ok(!p.headers['X-NMB-CSRF'], 'the token of the ended session was sent: ' + p.headers['X-NMB-CSRF']);
+});
+
+// M4: a code the box sends is looked up only among the page's own words, never a prototype member.
+test('settings: codes like constructor or __proto__ are not words of the page', async () => {
+  const env = await boot('/speed/settings', { api: (u) => (u === '/api/settings' ? { web_settings: 'constructor', values: [
+    { field: 'constructor', value: 1, source: 'default' },
+    { field: '__proto__', value: 1, source: 'default' },
+    { field: 'duration', value: 10, source: 'toString', min: 1, max: 30 }] } : null) });
+  await env.settle();
+  const labels = env.byId.main.all().filter((e) => e.tagName === 'LABEL').map((e) => e.text);
+  assert.ok(labels.includes('Test time (seconds)'));
+  assert.equal(env.byId.main.all().filter((e) => e.tagName === 'INPUT' && e.name !== 'password').length, 1, 'a field named by a prototype member was made');
+  for (const s of mainText(env)) assert.ok(!/function|\[object/.test(s), 'a prototype member was shown: ' + s);
+});
