@@ -48,8 +48,15 @@ type generalWeb struct {
 type area func(*server.Server, routerd.GeneralParts) error
 
 // laterAreas are the areas registered after events: the settings area (S-02d, config.get and
-// config.set; config.go). The lite page's /api/settings routes are never served here.
-func (p Places) laterAreas() []area { return []area{configArea(p.webSettings())} }
+// config.set; config.go) and the Tailscale area (N-15g, ts.*; tailscale.go). The lite page's
+// /api/settings routes are never served here.
+func (p Places) laterAreas() []area {
+	out := []area{configArea(p.webSettings())}
+	if p.TailscaleSocket != "" {
+		out = append(out, tailscaleArea(p.TailscaleSocket))
+	}
+	return out
+}
 
 // setFeed takes the status feed (routerd.WebDeps.Status) and gives it to the view once made.
 func (g *generalWeb) setFeed(f routerd.StatusFeed) {
