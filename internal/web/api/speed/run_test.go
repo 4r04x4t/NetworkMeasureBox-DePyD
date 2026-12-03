@@ -24,7 +24,7 @@ func TestS02b_RunInput(t *testing.T) {
 	}{
 		{"unknown engine", `{"engine":"speedtest"}`, "all", 400, "not_allowed"},
 		{"ookla not on this build", `{"engine":"ookla"}`, "all", 501, "not_supported"},
-		{"librespeed not on this build", `{"engine":"librespeed"}`, "all", 501, "not_supported"},
+		{"rtr not on this build", `{"engine":"rtr"}`, "all", 501, "not_supported"},
 		{"setting names an engine this build lacks", `{}`, "ookla", 501, "not_supported"},
 		{"server_id not an integer", `{"server_id":"12"}`, "all", 400, "type"},
 		{"server_id with iperf3", `{"engine":"iperf3","server_id":12}`, "all", 400, "not_allowed"},
@@ -322,4 +322,23 @@ func routeOfArea(t *testing.T, a *speed.Area, id string) server.Handler {
 		t.Fatalf("no route %s", id)
 	}
 	return r.Handler
+}
+
+// M04C-R6: speed.run takes the engines of the runner's set and all; the others are 501, and the
+// engine asked is the one the runner is given.
+func TestS02b_EngineFromRunnerSet(t *testing.T) {
+	for body, want := range map[string]int{`{"engine":"librespeed"}`: 202, `{"engine":"iperf3"}`: 202,
+		`{"engine":"all"}`: 202, `{"engine":"ookla"}`: 501, `{"engine":"rtr"}`: 501, `{"engine":"cloudflare"}`: 501} {
+		b := newBed(t)
+		a := b.do("POST", "/api/speedtest", body)
+		if a.status != want {
+			t.Fatalf("%s: %d %s", body, a.status, a.body)
+		}
+		b.run.mu.Lock()
+		got := b.run.engines
+		b.run.mu.Unlock()
+		if want == 202 && (len(got) != 1 || !strings.Contains(body, `"`+got[0]+`"`)) {
+			t.Fatalf("%s: runner asked for %v", body, got)
+		}
+	}
 }

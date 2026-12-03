@@ -23,6 +23,10 @@ import (
 // Runner is the part of M-04's runner the area uses (*runner.Runner).
 type Runner interface {
 	SubmitFrom(budget.Origin) (int64, bool, error)
+	// SubmitEngine starts a run of one engine of the set, or "all" (package M-04c R6).
+	SubmitEngine(o budget.Origin, engine string) (int64, bool, error)
+	// Engines is the build's engine set in run order.
+	Engines() []string
 	Stop(id int64) []int64
 	Job(id int64) (runner.JobView, bool)
 	Status() runner.Status

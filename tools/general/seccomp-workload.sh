@@ -114,6 +114,9 @@ write_conf() {
 	{
 		printf '[web]\nenabled = true\n'
 		[ -z "$1" ] || printf '[data_cap]\nperiod = day\n[iperf]\ntarget_host = %s\ntarget_port = %s\nduration = 3\nparallel = 2\nauto_direction = both\n' "$1" "$2"
+		# the person's run of the daemon is iPerf3's (M-04c: the general runner runs automated_engine,
+		# whose default all would add LibreSpeed; its daemon trace needs lsfake and a name server here)
+		[ -z "$1" ] || printf '[speedtest]\nautomated_engine = iperf3\n'
 	} >"$ROOT/etc/nmb.conf"
 	chmod 0600 -- "$ROOT/etc/nmb.conf"
 }

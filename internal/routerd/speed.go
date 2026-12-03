@@ -55,7 +55,9 @@ type RunDeps struct {
 	Dial          speed.DialFunc
 	Links         runner.Links
 	Resolve       runner.ResolveFunc
-	FirstDelay    time.Duration
+	// General is the general build's engine set (package M-04c); empty on the router.
+	General    runner.GeneralOptions
+	FirstDelay time.Duration
 	// line is the tests' seam for the line state; nil: the daemon's outage engine.
 	line func() string
 }
