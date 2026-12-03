@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nmb/internal/netd/firewall"
+	"nmb/internal/netd/lan"
 	"nmb/internal/testbed/clock"
 	"nmb/internal/testbed/netns"
 	"nmb/internal/testbed/reserved"
@@ -18,6 +19,7 @@ import (
 	"nmb/netd/link"
 	"nmb/netd/mode"
 	"nmb/platform/linux/nft"
+	"nmb/platform/linux/rtnl"
 	"nmb/platform/linux/sockdiag"
 	"nmb/platform/linux/tune"
 )
@@ -47,10 +49,10 @@ func TestModeLoopInNamespace(t *testing.T) {
 		defer func() { _ = be.Close(); _ = sys.Close() }()
 		c := b.Node("c")
 		b.Cable(a, "lan0", c, "c0")
-		lan := reserved.IPv4(reserved.BlockISP, 1)
-		b.Addr(a, "lan0", netip.PrefixFrom(lan, 24))
+		lanGW := reserved.IPv4(reserved.BlockISP, 1)
+		b.Addr(a, "lan0", netip.PrefixFrom(lanGW, 24))
 		b.Addr(c, "c0", netip.PrefixFrom(reserved.IPv4(reserved.BlockISP, 2), 24))
-		owner := ownerSession(t, a, c, lan)
+		owner := ownerSession(t, a, c, lanGW)
 		defer func() { _ = owner.Close() }()
 		ctx, stop := context.WithCancel(tier.RealDeadline(t, 30*time.Second))
 		defer stop()
@@ -64,7 +66,9 @@ func TestModeLoopInNamespace(t *testing.T) {
 		clk := clock.New(time.Unix(1700000000, 0), time.UTC)
 		k := &tee{Backend: be, Watcher: w, loop: make(chan struct{})}
 		dir := t.TempDir()
-		mc := NewModeCtl(ctl, k, be, mode.FileStore{Path: dir + "/pending.json"}, dir+"/mode.json", func() int64 { return 1 }, nil)
+		lanAddr := netip.PrefixFrom(reserved.IPv4(reserved.BlockISP, 5), 24)
+		mc := NewModeCtl(ctl, k, be, mode.FileStore{Path: dir + "/pending.json"}, dir+"/mode.json", func() int64 { return 1 }, nil).
+			WithLAN(func() (lan.Config, error) { return lan.Config{Addr: lanAddr}, nil })
 		l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Memory: tune.MemoryLow, Firewall: ctl, Mode: mc}
 		go func() { _ = w.Run(ctx) }()
 		go l.Run(ctx)
@@ -72,11 +76,14 @@ func TestModeLoopInNamespace(t *testing.T) {
 		if a := mc.Call(ctx, r); !a.Applied {
 			t.Fatalf("set: %+v (firewall %+v)", a, l.Status().Firewall)
 		}
-		if !f.get() {
-			t.Fatal("forwarding off in router mode")
+		if !f.get() || !hasAddr(t, ctx, be, lanAddr) {
+			t.Fatal("forwarding off or no LAN address in router mode")
 		}
 		clk.Advance(61 * time.Second)
 		waitMode(t, ctx, l, link.ModeStandalone)
+		if hasAddr(t, ctx, be, lanAddr) {
+			t.Fatal("the LAN address stayed after the revert")
+		}
 		if f.get() {
 			t.Fatalf("forwarding stayed on after the revert: %+v %+v", l.Status().Firewall, l.Status().Mode)
 		}
@@ -134,4 +141,19 @@ func openFw(t *testing.T, a *netns.Node) (*nft.Conn, *nft.Forwarding) {
 	}
 	t.Cleanup(func() { _ = fw.Close() })
 	return fw, fwdf
+}
+
+// hasAddr: the address is on a link of the box, marked as NMB's.
+func hasAddr(t *testing.T, ctx context.Context, be *rtnl.Backend, p netip.Prefix) bool {
+	t.Helper()
+	s, err := be.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range s.Addrs {
+		if a.Prefix == p && a.Proto == rtnl.ProtoNMB {
+			return true
+		}
+	}
+	return false
 }

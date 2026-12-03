@@ -7,15 +7,19 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	nmbclock "nmb/internal/clock"
 	"nmb/internal/netd/firewall"
+	"nmb/internal/netd/lan"
 	"nmb/internal/testbed/clock"
 	"nmb/netd/link"
 	"nmb/netd/mode"
 	"nmb/platform/linux/nft"
+	"nmb/platform/linux/rtnl"
 	"nmb/platform/linux/sockdiag"
 )
 
@@ -37,6 +41,33 @@ func (b *fwBackend) Remove(_ context.Context, names []string) error {
 
 type fwd struct{ on bool }
 
+// fakeNet records the LAN address writes and keeps them in the fake kernel's snapshot.
+type fakeNet struct {
+	k   *fakeKernel
+	ops []string
+}
+
+func (f *fakeNet) Checkpoint(context.Context) (rtnl.Checkpoint, error) { return rtnl.Checkpoint{}, nil }
+func (f *fakeNet) Rollback(context.Context, rtnl.Checkpoint) error     { return nil }
+func (f *fakeNet) AddrAdd(_ context.Context, idx int32, p netip.Prefix) error {
+	f.ops = append(f.ops, "add "+p.String())
+	f.k.mu.Lock()
+	defer f.k.mu.Unlock()
+	next := *f.k.snap
+	next.Addrs = append(slices.Clone(next.Addrs), rtnl.Addr{Link: idx, Prefix: p, Proto: rtnl.ProtoNMB})
+	f.k.snap = &next
+	return nil
+}
+func (f *fakeNet) AddrDel(_ context.Context, idx int32, p netip.Prefix) error {
+	f.ops = append(f.ops, "del "+p.String())
+	f.k.mu.Lock()
+	defer f.k.mu.Unlock()
+	next := *f.k.snap
+	next.Addrs = slices.DeleteFunc(slices.Clone(next.Addrs), func(a rtnl.Addr) bool { return a.Link == idx && a.Prefix == p })
+	f.k.snap = &next
+	return nil
+}
+
 func (f *fwd) Set(_ string, on bool) error { f.on = on; return nil }
 
 type bed struct {
@@ -46,6 +77,7 @@ type bed struct {
 	clk  *clock.FakeClock
 	dir  string
 	kern *fakeKernel
+	net  *fakeNet
 }
 
 func newBed(t *testing.T, dir string) *bed {
@@ -56,8 +88,11 @@ func newBed(t *testing.T, dir string) *bed {
 		Conns: func(context.Context, []uint16) ([]sockdiag.Conn, error) {
 			return []sockdiag.Conn{{Local: netip.MustParseAddrPort("192.0.2.10:22")}}, nil
 		}}
-	b.ctl = NewModeCtl(fw, b.kern, nil, mode.FileStore{Path: filepath.Join(dir, "pending.json")}, filepath.Join(dir, "mode.json"),
-		func() int64 { return 1700000000 }, nil)
+	b.net = &fakeNet{k: b.kern}
+	b.ctl = NewModeCtl(fw, b.kern, b.net, mode.FileStore{Path: filepath.Join(dir, "pending.json")}, filepath.Join(dir, "mode.json"),
+		func() int64 { return 1700000000 }, nil).WithLAN(func() (lan.Config, error) {
+		return lan.Config{Addr: netip.MustParsePrefix("198.51.100.1/26")}, nil
+	})
 	b.ctl.start(context.Background())
 	return b
 }
@@ -79,13 +114,13 @@ func TestModeRouterReverts(t *testing.T) {
 	if a := b.call(routerReq("c1")); !a.Applied || a.ConfirmBy != 1700000060 {
 		t.Fatalf("set: %+v", a)
 	}
-	if !b.be.tables[firewall.TableNAT] || !b.fwd.on {
-		t.Fatalf("router not built: %v fwd %v", b.be.tables, b.fwd.on)
+	if !b.be.tables[firewall.TableNAT] || !b.fwd.on || strings.Join(b.net.ops, ",") != "add 198.51.100.1/26" {
+		t.Fatalf("router not built: %v fwd %v addr %v", b.be.tables, b.fwd.on, b.net.ops)
 	}
 	b.clk.Advance(61 * time.Second)
 	b.ctl.tick(context.Background(), b.clk.Mono())
-	if b.ctl.sw.Active() != link.ModeStandalone || b.fwd.on || b.be.tables[firewall.TableNAT] {
-		t.Fatalf("not reverted: %s fwd %v tables %v", b.ctl.sw.Active(), b.fwd.on, b.be.tables)
+	if b.ctl.sw.Active() != link.ModeStandalone || b.fwd.on || b.be.tables[firewall.TableNAT] || len(b.net.ops) != 2 || b.net.ops[1] != "del 198.51.100.1/26" {
+		t.Fatalf("not reverted: %s fwd %v tables %v addr %v", b.ctl.sw.Active(), b.fwd.on, b.be.tables, b.net.ops)
 	}
 }
 

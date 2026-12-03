@@ -7,14 +7,18 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/netip"
 	"os"
 	"syscall"
 	"time"
 
 	"nmb/internal/clock"
 	"nmb/internal/netd/firewall"
+	"nmb/internal/netd/lan"
 	"nmb/netd/link"
 	"nmb/netd/mode"
+	"nmb/platform"
+	"nmb/platform/linux/nft"
 	"nmb/platform/linux/rtnl"
 )
 
@@ -31,6 +35,7 @@ const (
 	CodeGuard       = "guard_unverified"
 	CodeNoMode      = "no_mode"
 	CodeBusy        = "busy"
+	CodeAddrFailed  = "address_failed"
 )
 
 // ModeRequest is a verb of the mode.
@@ -51,10 +56,13 @@ type ModeReply struct {
 	ConfirmBy int64  `json:"confirm_by_ts,omitempty"`
 }
 
-// Checkpointer is the rtnl backend's checkpoint of NMB's routes, rules and addresses.
-type Checkpointer interface {
+// NetWriter is the rtnl backend: the checkpoint of NMB's routes, rules and addresses, and the
+// LAN address (protocol 229).
+type NetWriter interface {
 	Checkpoint(ctx context.Context) (rtnl.Checkpoint, error)
 	Rollback(ctx context.Context, cp rtnl.Checkpoint) error
+	AddrAdd(ctx context.Context, index int32, p netip.Prefix) error
+	AddrDel(ctx context.Context, index int32, p netip.Prefix) error
 }
 
 // ModeCtl is the mode part of the loop: the switcher, its applier and the verbs' queue.
@@ -72,7 +80,7 @@ type modeCall struct {
 
 // NewModeCtl makes the mode part over the firewall controller. stateFile keeps the running
 // mode across restarts ("": not kept); the pending record is store's.
-func NewModeCtl(fw *firewall.Controller, k Kernel, cp Checkpointer, store mode.Store, stateFile string, wall func() int64, logf func(string, ...any)) *ModeCtl {
+func NewModeCtl(fw *firewall.Controller, k Kernel, cp NetWriter, store mode.Store, stateFile string, wall func() int64, logf func(string, ...any)) *ModeCtl {
 	ap := &applier{fw: fw, k: k, cp: cp}
 	return &ModeCtl{ap: ap, stateFile: stateFile, calls: make(chan modeCall),
 		sw: &mode.Switcher{Applier: ap, Store: store, Wall: wall, Logf: logf}}
@@ -94,10 +102,18 @@ func (m *ModeCtl) Call(ctx context.Context, r ModeRequest) ModeReply {
 	}
 }
 
-// saved is the running mode across restarts, with the router's last links.
+// WithLAN gives router mode its LAN plan (the address; nil: the LAN is left as it is).
+func (m *ModeCtl) WithLAN(plan func() (lan.Config, error)) *ModeCtl {
+	m.ap.plan = plan
+	return m
+}
+
+// saved is the running mode across restarts, with the router's last links and the LAN address
+// NMB set (so that leaving router mode after a restart still removes it).
 type saved struct {
 	Mode   string                `json:"mode"`
 	Router *firewall.RouterLinks `json:"router,omitempty"`
+	LAN    *ownAddr              `json:"lan_addr,omitempty"`
 }
 
 // start converges on the saved mode, then lets the switcher revert a change left pending.
@@ -105,6 +121,9 @@ func (m *ModeCtl) start(ctx context.Context) {
 	sv := m.load()
 	if sv.Router != nil && sv.Router.Valid() { // also kept outside router mode, for a revert to it
 		m.ap.last = sv.Router
+	}
+	if sv.LAN != nil && sv.LAN.Prefix.IsValid() && nft.ValidName(sv.LAN.Link) {
+		m.ap.lan = sv.LAN
 	}
 	running := link.ModeStandalone
 	if sv.Mode == link.ModeRouter && m.ap.Apply(ctx, link.ModeRouter) == nil {
@@ -168,7 +187,7 @@ func (m *ModeCtl) save() {
 	if m.stateFile == "" {
 		return
 	}
-	sv := saved{Mode: m.sw.Active(), Router: m.ap.last}
+	sv := saved{Mode: m.sw.Active(), Router: m.ap.last, LAN: m.ap.lan}
 	b, _ := json.Marshal(sv) // plain types
 	tmp := m.stateFile + ".tmp"
 	if os.WriteFile(tmp, b, 0o600) == nil {
@@ -181,18 +200,27 @@ func (m *ModeCtl) save() {
 type applier struct {
 	fw         *firewall.Controller
 	k          Kernel
-	cp         Checkpointer
+	cp         NetWriter
+	plan       func() (lan.Config, error)
 	next, last *firewall.RouterLinks
 	cur        *firewall.RouterLinks
+	lan        *ownAddr
+}
+
+// ownAddr is the LAN address NMB added.
+type ownAddr struct {
+	Link   string       `json:"link"`
+	Prefix netip.Prefix `json:"prefix"`
 }
 
 type checkpoint struct {
 	rt     rtnl.Checkpoint
 	router *firewall.RouterLinks
+	lan    *ownAddr
 }
 
 func (a *applier) Checkpoint(ctx context.Context) (any, error) {
-	cp := checkpoint{router: a.cur}
+	cp := checkpoint{router: a.cur, lan: a.lan}
 	if a.cp != nil {
 		rt, err := a.cp.Checkpoint(ctx)
 		if err != nil {
@@ -213,6 +241,7 @@ func (a *applier) Rollback(ctx context.Context, saved any) error {
 			return err
 		}
 	}
+	a.lan = cp.lan
 	a.setRouter(ctx, cp.router)
 	return nil
 }
@@ -221,7 +250,7 @@ func (a *applier) Apply(ctx context.Context, m string) error {
 	switch m {
 	case link.ModeStandalone:
 		a.setRouter(ctx, nil)
-		return nil
+		return a.dropLAN(ctx)
 	case link.ModeRouter:
 		return a.router(ctx)
 	}
@@ -236,6 +265,9 @@ func (a *applier) router(ctx context.Context) error {
 	s := a.k.Current()
 	if rl == nil || s == nil || !hasLink(s, rl.LAN) || !hasLink(s, rl.WAN) || (rl.DMZ != "" && !hasLink(s, rl.DMZ)) {
 		return errors.New(CodeLinkMissing)
+	}
+	if err := a.ensureLAN(ctx, s, rl.LAN); err != nil {
+		return err
 	}
 	a.setRouter(ctx, rl)
 	st := a.fw.Status()
@@ -252,6 +284,74 @@ func (a *applier) setRouter(ctx context.Context, rl *firewall.RouterLinks) {
 	if s := a.k.Current(); s != nil {
 		a.fw.Step(ctx, s)
 	}
+}
+
+// ensureLAN puts the plan's address on the LAN link (protocol 229) and removes an earlier one
+// of NMB's that differs. An equal address another program set is used, never taken over.
+func (a *applier) ensureLAN(ctx context.Context, s *rtnl.Snapshot, name string) error {
+	if a.plan == nil || a.cp == nil {
+		return nil
+	}
+	cfg, err := a.plan()
+	if err != nil {
+		return errors.New(mode.CodeInvalid)
+	}
+	want := ownAddr{Link: name, Prefix: cfg.Addr}
+	idx := linkIndex(s, name)
+	proto, found := addrOn(s, idx, cfg.Addr)
+	if a.lan == nil || *a.lan != want {
+		if err := a.dropLAN(ctx); err != nil {
+			return err
+		}
+	}
+	if found {
+		a.lan = nil
+		if proto == rtnl.ProtoNMB {
+			a.lan = &want
+		}
+		return nil
+	}
+	if err := a.cp.AddrAdd(ctx, idx, cfg.Addr); err != nil {
+		return errors.New(CodeAddrFailed)
+	}
+	a.lan = &want
+	return nil
+}
+
+// dropLAN removes the LAN address NMB added; one already gone is fine.
+func (a *applier) dropLAN(ctx context.Context) error {
+	if a.lan == nil || a.cp == nil {
+		return nil
+	}
+	if s := a.k.Current(); s != nil {
+		if idx := linkIndex(s, a.lan.Link); idx != 0 {
+			err := a.cp.AddrDel(ctx, idx, a.lan.Prefix)
+			var pe *platform.Error
+			if err != nil && !(errors.As(err, &pe) && pe.Code == "not_found") {
+				return errors.New(CodeAddrFailed)
+			}
+		}
+	}
+	a.lan = nil
+	return nil
+}
+
+func linkIndex(s *rtnl.Snapshot, name string) int32 {
+	for _, l := range s.Links {
+		if l.Name == name {
+			return l.Index
+		}
+	}
+	return 0
+}
+
+func addrOn(s *rtnl.Snapshot, idx int32, p netip.Prefix) (uint8, bool) {
+	for _, x := range s.Addrs {
+		if x.Link == idx && x.Prefix == p {
+			return x.Proto, true
+		}
+	}
+	return 0, false
 }
 
 func hasLink(s *rtnl.Snapshot, name string) bool {

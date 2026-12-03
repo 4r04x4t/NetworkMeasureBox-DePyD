@@ -16,6 +16,7 @@ import (
 	"nmb/internal/clock"
 	"nmb/internal/config/speedconf"
 	"nmb/internal/netd/firewall"
+	"nmb/internal/netd/lan"
 	"nmb/internal/ooklasvc"
 	"nmb/netd/link"
 	"nmb/netd/mode"
@@ -141,7 +142,17 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 	ctl := &firewall.Controller{Backend: fw, Conns: sockdiag.Established, State: OwnerLinksFile, Forward: fwd,
 		Enforce: func() (bool, string) { return speedconf.FirewallEnforce(speedconf.Source{Folder: ConfFolder}) }}
 	modeLog := func(f string, a ...any) { _, _ = fmt.Fprintf(stderr, "nmb-netd: "+f+"\n", a...) }
-	mc := NewModeCtl(ctl, k, k.Backend, mode.FileStore{Path: PendingFile}, ModeFile, func() int64 { return clk.Wall().Unix() }, modeLog)
+	mc := NewModeCtl(ctl, k, k.Backend, mode.FileStore{Path: PendingFile}, ModeFile, func() int64 { return clk.Wall().Unix() }, modeLog).
+		WithLAN(lanPlan)
 	return &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
+}
+
+// lanPlan is router mode's LAN from root's [network] keys, checked before any change.
+func lanPlan() (lan.Config, error) {
+	raw, code := speedconf.SectionValues(speedconf.Source{Folder: ConfFolder}, "network", lan.Keys)
+	if code != "" {
+		return lan.Config{}, fmt.Errorf("settings: %s", code)
+	}
+	return lan.Load(raw)
 }
