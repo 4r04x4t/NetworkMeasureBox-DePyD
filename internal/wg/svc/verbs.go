@@ -30,6 +30,16 @@ func (s *Service) Call(ctx context.Context, r Request) Reply {
 		}
 		b, _ := json.Marshal(out)
 		return Reply{OK: true, Applied: &out.Applied, Issued: b}
+	case "settings.set":
+		c, ok := changeOf(r.Settings)
+		if !ok {
+			return Reply{Code: CodeInvalid}
+		}
+		applied, code := s.SetSettings(ctx, c)
+		if code != "" {
+			return Reply{Code: code}
+		}
+		return Reply{OK: true, Applied: &applied}
 	case "peer.delete":
 		applied, code := s.Delete(ctx, r.Name)
 		if code != "" {

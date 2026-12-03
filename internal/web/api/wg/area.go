@@ -26,10 +26,12 @@ const (
 	RouteToggle = "wg.toggle"
 	RouteAdd    = "wg.peer.add"
 	RouteDelete = "wg.peer.delete"
+	RouteSave   = "wg.save"
 	base        = "/api/wg"
 	auditToggle = "web_wg_toggled"
 	auditAdd    = "web_wg_peer_added"
 	auditDelete = "web_wg_peer_removed"
+	auditSave   = "web_wg_settings_saved"
 	memberPW    = "current_password"
 	maxPassword = 128
 	maxBody     = 1024
@@ -48,6 +50,8 @@ type Reply struct {
 type Deps struct {
 	Call  func(ctx context.Context, verb, name, endpoint, publicKey string) (Reply, error)
 	Audit func(event string, names []string) // nil: none
+	// Save sends settings.set with the change as JSON (nil: the route answers unavailable).
+	Save func(ctx context.Context, change json.RawMessage) (Reply, error)
 }
 
 // Registrar is where the area puts its routes (*server.Server).
@@ -79,6 +83,12 @@ func (a *Area) Register(r Registrar) error {
 				{Name: memberPW, Kind: server.KindStr, Required: true, Min: 1, Max: maxPassword}}, Handler: a.serveAdd},
 		{ID: RouteDelete, Method: http.MethodPost, Pattern: base + "/peers/delete", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
 			Body: []server.Field{name}, Handler: a.serveDelete},
+		{ID: RouteSave, Method: http.MethodPost, Pattern: base + "/settings", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
+			Body: []server.Field{{Name: "port", Kind: server.KindInt, Required: true, Min: 1, Max: 65535},
+				{Name: "subnet", Kind: server.KindStr, Required: true, Min: 9, Max: 18},
+				{Name: "subnet_ipv6", Kind: server.KindStr, Max: 43},
+				{Name: "dns", Kind: server.KindStrList, Min: 2, Max: 39, MaxItems: 4},
+				{Name: "public_endpoint", Kind: server.KindStr, Max: 260}}, Handler: a.serveSave},
 	} {
 		if err := r.Register(rt); err != nil {
 			return err
@@ -205,6 +215,36 @@ func (a *Area) serveDelete(r *server.Request) server.Answer {
 	return server.Answer{Body: map[string]bool{"applied": rep.Applied != nil && *rep.Applied}}
 }
 
+// change is the settings.set member (svc.Change's form).
+type change struct {
+	Port           int64    `json:"port"`
+	Subnet4        string   `json:"subnet"`
+	Subnet6        string   `json:"subnet_ipv6"`
+	DNS            []string `json:"dns"`
+	PublicEndpoint string   `json:"public_endpoint"`
+}
+
+func (a *Area) serveSave(r *server.Request) server.Answer {
+	if a.d.Save == nil {
+		return unavailable()
+	}
+	dns := r.Body.List("dns")
+	if dns == nil {
+		dns = []string{}
+	}
+	raw, _ := json.Marshal(change{Port: r.Body.Int("port"), Subnet4: r.Body.Str("subnet"), Subnet6: r.Body.Str("subnet_ipv6"),
+		DNS: dns, PublicEndpoint: r.Body.Str("public_endpoint")})
+	rep, err := a.d.Save(r.Ctx, raw)
+	if err != nil {
+		return unavailable()
+	}
+	if !rep.OK {
+		return refusal(rep.Code, "settings")
+	}
+	a.audit(auditSave, RouteSave, "")
+	return a.serveStatus(r)
+}
+
 func (a *Area) audit(event, route, what string) {
 	if a.d.Audit != nil {
 		a.d.Audit(event, []string{route, what})
@@ -217,6 +257,11 @@ func refusal(code, field string) server.Answer {
 	switch code {
 	case "invalid":
 		e.Issues = []server.Issue{{Field: field, Code: server.CodeInvalid}}
+	case "port_reserved":
+		e.Code, e.Issues = server.CodeInvalid, []server.Issue{{Field: "port", Code: server.CodeRange}}
+	case "peers_exist":
+		e.Code, e.Params = "conflict", map[string]any{"reason": code}
+		e.Issues = []server.Issue{{Field: "subnet", Code: code}}
 	case "removing", "register_invalid":
 		e.Code, e.Params = "conflict", map[string]any{"reason": code}
 	case "exists", "full", "not_configured", "not_supported", "not_found", "busy":

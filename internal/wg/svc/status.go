@@ -52,6 +52,7 @@ type Status struct {
 	Total       int          `json:"peers_total"`
 	Online      *int         `json:"peers_online"`
 	Peers       []PeerStatus `json:"peers"`
+	Forwarding  Forwarding   `json:"forwarding"`
 }
 
 // Status reads the kernel each time (never from the setting: N13-R1) and never makes a key.
@@ -60,7 +61,11 @@ func (s *Service) Status(ctx context.Context) Status {
 	defer s.mu.Unlock()
 	set := s.Store.Settings()
 	st := Status{Supported: s.Kernel != nil, Reason: s.Reason, Enabled: set.Enabled, State: "off", Port: set.Port,
-		Subnet4: set.Subnet4.String(), Endpoint: set.PublicEndpoint, Register: "ok", Peers: []PeerStatus{}, DNS: []string{}}
+		Subnet4: set.Subnet4.String(), Endpoint: set.PublicEndpoint, Register: "ok", Peers: []PeerStatus{}, DNS: []string{},
+		Forwarding: s.fwd}
+	if st.Forwarding.State == "" {
+		st.Forwarding.State = "off"
+	}
 	if set.Subnet6.IsValid() {
 		st.Subnet6 = set.Subnet6.String()
 	}

@@ -22,10 +22,11 @@ const (
 
 // Request is one call (unknown fields are refused).
 type Request struct {
-	Verb      string `json:"verb"`                 // status, start, stop, peer.add, peer.delete
-	Name      string `json:"name,omitempty"`       // peer.add, peer.delete
-	Endpoint  string `json:"endpoint,omitempty"`   // peer.add: hostport
-	PublicKey string `json:"public_key,omitempty"` // peer.add: the device's own key
+	Verb      string          `json:"verb"`                 // status, start, stop, peer.add, peer.delete, settings.set
+	Name      string          `json:"name,omitempty"`       // peer.add, peer.delete
+	Endpoint  string          `json:"endpoint,omitempty"`   // peer.add: hostport
+	PublicKey string          `json:"public_key,omitempty"` // peer.add: the device's own key
+	Settings  json.RawMessage `json:"settings,omitempty"`   // settings.set: port, subnet, subnet_ipv6, dns, public_endpoint
 }
 
 // Reply is the real outcome (KF-0237). Issued is the one-time profile of peer.add.

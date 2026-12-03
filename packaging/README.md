@@ -64,8 +64,9 @@ lists with their licence and terms, `nmb-adblock list-enable ID` enables one. In
 `nmb-wg.service` (`/usr/bin/nmb-wg --serve`, user `nmb-wg`, only `CAP_NET_ADMIN`) keeps the kernel WireGuard
 link `nmbwg0` once the owner starts the server on the network page (or `nmb-wg start` as root). The kernel
 module `wireguard` is loaded by the kernel on first use. nmbd reaches the service over `/run/nmb-wg/ctl.sock`
-(nmbd and root only). Until the next slice the box does not forward the VPN clients' traffic, and the
-box's own packet filter, when it enforces, does not open the WireGuard port. Install steps, as root:
+(nmbd and root only). It tells nmb-netd its port and ranges; nmb-netd then lets the VPN clients out to the
+uplinks with masquerade and opens the WireGuard port when its packet filter is on, so install it together
+with nmb-netd. Install steps, as root:
 
 1. `install -m 0755 nmb-wg /usr/bin/nmb-wg`
 2. `install -m 0644 sysusers.d/nmb-wg.conf /usr/lib/sysusers.d/ && systemd-sysusers`

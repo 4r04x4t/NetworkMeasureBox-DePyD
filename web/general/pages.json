@@ -41,6 +41,15 @@
       ]
     },
     {
+      "id": "vpn",
+      "path": "/vpn",
+      "title_key": "page.vpn.title",
+      "label_key": "page.vpn.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "outages",
       "path": "/outages",
       "title_key": "page.outages.title",

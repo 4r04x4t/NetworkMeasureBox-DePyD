@@ -7,9 +7,12 @@
 # Its only right is CAP_NET_ADMIN, for the link and its addresses. It opens no internet socket
 # (the kernel listens on the WireGuard port), reads no configuration file and runs no program.
 # nmbd reaches it over /run/nmb-wg/ctl.sock (SO_PEERCRED: nmbd and root only) and holds no
-# right of its own.
+# right of its own. It tells nmb-netd its port and address ranges over /run/nmb-netd/netd.sock
+# (its uid may send those two verbs and nothing else); nmb-netd alone writes the packet rules
+# and switches routing for the VPN clients on, after those rules are in place.
 [Unit]
 Description=NetworkMeasureBox WireGuard server (native, general build)
+After=nmb-netd.service
 StartLimitIntervalSec=60
 StartLimitBurst=5
 

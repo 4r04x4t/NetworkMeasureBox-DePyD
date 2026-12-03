@@ -40,6 +40,15 @@ type View struct {
 	Online      *int     `json:"peers_online"`
 	Peers       []Peer   `json:"peers"`
 	Suggestion  string   `json:"endpoint_suggestion"`
+	Forwarding  Fwd      `json:"forwarding"`
+}
+
+// Fwd is netd's report of the VPN's rules and forwarding.
+type Fwd struct {
+	State       string `json:"state"`
+	Forwarding  bool   `json:"forwarding"`
+	Forwarding6 bool   `json:"forwarding6"`
+	Reason6     string `json:"reason6,omitempty"`
 }
 
 // clean keeps the codes to the code grammar, so the page shows a translation key, never text.
@@ -47,7 +56,10 @@ func (v *View) clean() bool {
 	if !word(v.State) || v.State == "" || !word(v.Register) {
 		return false
 	}
-	for _, p := range []*string{&v.Reason, &v.Code, &v.Mismatch} {
+	if v.Forwarding.State == "" {
+		v.Forwarding.State = "off"
+	}
+	for _, p := range []*string{&v.Reason, &v.Code, &v.Mismatch, &v.Forwarding.State, &v.Forwarding.Reason6} {
 		if !word(*p) {
 			*p = "internal"
 		}

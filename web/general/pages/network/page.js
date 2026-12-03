@@ -10,10 +10,7 @@
 // last two bytes from nmb-netd). Every value is text.
 // DNS blocker (brief N-12): GET /api/adblock gives its state, today's counts and whether it
 // answers on the LAN; POST /api/adblock/state {state: on|off} switches blocking.
-// WireGuard (brief N-13): GET /api/wg gives the server and its peers (null where a value is not
-// known); POST /api/wg/state {state} starts or stops it; POST /api/wg/peers {name, endpoint,
-// current_password} answers the device's profile and QR code once: the page shows them until
-// "Done" and keeps them nowhere; POST /api/wg/peers/delete {name} revokes a device.
+// WireGuard has its own page (pages/vpn).
 
 let c = null;
 let n = null;
@@ -100,161 +97,6 @@ function buildViews() {
   n.ab.on.addEventListener('click', () => switchAdblock('on'));
   n.ab.off.addEventListener('click', () => switchAdblock('off'));
   card(c.t('network.adblock_title'), n.ab.state, n.ab.today, n.ab.where, n.ab.lists, n.ab.note, c.add(c.el('p'), n.ab.on, n.ab.off), n.ab.msg);
-  buildWG();
-}
-
-function input(name, max, type) {
-  const i = c.el('input');
-  i.name = name;
-  i.maxLength = max;
-  i.autocomplete = type === 'password' ? 'current-password' : 'off';
-  if (type) i.type = type;
-  return i;
-}
-
-function buildWG() {
-  const w = { state: c.el('p'), facts: c.el('p', 'muted'), count: c.el('p', 'muted'), note: c.el('p', 'notice'), msg: c.el('p', 'notice'),
-    on: c.el('button', '', c.t('network.wg_switch_on')), off: c.el('button', '', c.t('network.wg_switch_off')),
-    peers: table([c.t('network.wg_peer_name'), c.t('network.wg_peer_address'), c.t('network.wg_peer_online'), c.t('network.wg_peer_handshake'),
-      c.t('network.wg_peer_traffic'), c.t('network.wg_peer_action')]),
-    name: input('name', 32), endpoint: input('endpoint', 260), pw: input('current_password', 128, 'password'),
-    add: c.el('button', '', c.t('network.wg_add')), hide: c.el('button', '', c.t('network.wg_hide')),
-    issued: c.el('div'), qr: c.el('img', 'qr'), profile: c.el('pre'), applied: c.el('p', 'muted') };
-  n.wg = w;
-  w.msg.setAttribute('role', 'alert');
-  w.qr.alt = c.t('network.wg_qr_alt');
-  for (const b of [w.on, w.off, w.add, w.hide]) b.type = 'button';
-  w.on.addEventListener('click', () => switchWG('on'));
-  w.off.addEventListener('click', () => switchWG('off'));
-  w.add.addEventListener('click', () => addPeer());
-  w.hide.addEventListener('click', () => hideIssued());
-  c.add(w.issued, c.el('p', 'notice', c.t('network.wg_once')), w.qr, w.profile, w.applied, w.hide);
-  c.show(w.issued, false);
-  const form = c.add(c.el('div', 'login'), c.el('h3', '', c.t('network.wg_add_title')),
-    c.add(c.el('label', '', c.t('network.wg_name')), w.name), c.add(c.el('label', '', c.t('network.wg_endpoint')), w.endpoint),
-    c.add(c.el('label', '', c.t('network.password')), w.pw), w.add);
-  card(c.t('network.wg_title'), w.state, w.facts, w.count, w.note, c.add(c.el('p'), w.on, w.off), w.peers.el, form, w.issued, w.msg,
-    c.el('p', 'muted', c.t('network.wg_no_forwarding')));
-}
-
-function wgState(v) {
-  if (v.supported !== true) return c.t('network.wg_unsupported');
-  if (str(v.state) === 'running') return c.t('network.wg_state', { state: c.t('network.wg_running') });
-  if (str(v.state) === 'failed') return c.t('network.wg_state', { state: c.t('network.wg_failed', { code: str(v.code) }) });
-  return c.t('network.wg_state', { state: c.t('network.wg_off') });
-}
-
-function wgNote(v) {
-  if (str(v.register) === 'invalid') return c.t('network.wg_register_invalid');
-  if (str(v.mismatch) === 'running_while_off') return c.t('network.wg_running_while_off');
-  return '';
-}
-
-function online(p) {
-  if (p.online === true) return c.t('network.wg_yes');
-  if (p.online === false) return c.t('network.wg_no');
-  if (str(p.state) === 'removing') return c.t('network.wg_removing');
-  return c.t('network.wg_unknown');
-}
-
-function handshake(p) {
-  const age = num(p.handshake_age_s);
-  if (age !== null) return c.t('network.wg_ago', { s: age });
-  return num(p.rx_bytes) === 0 ? c.t('network.wg_never') : c.t('network.wg_unknown');
-}
-
-function traffic(p) {
-  const rx = num(p.rx_bytes);
-  const tx = num(p.tx_bytes);
-  return rx === null || tx === null ? c.t('network.wg_unknown') : c.t('network.wg_traffic', { rx, tx });
-}
-
-function fillWG(v) {
-  const w = n.wg;
-  const running = str(v.state) === 'running';
-  c.bind(w.state, wgState(v));
-  c.bind(w.facts, c.t('network.wg_facts', { port: num(v.port) ?? '', subnet: str(v.subnet), ula: str(v.subnet_ipv6) }));
-  const total = num(v.peers_total) ?? 0;
-  const on = num(v.peers_online);
-  c.bind(w.count, on === null ? c.t('network.wg_count_unknown', { total }) : c.t('network.wg_count', { total, online: on }));
-  c.bind(w.note, wgNote(v));
-  c.show(w.on, v.supported === true && !running);
-  c.show(w.off, running);
-  if (!w.endpoint.value) w.endpoint.value = str(v.endpoint_suggestion);
-  for (const tr of [...w.peers.body.children]) w.peers.body.removeChild(tr);
-  for (const it of list(v.peers)) {
-    const p = obj(it);
-    const tr = c.el('tr');
-    const addr = [str(p.ipv4), str(p.ipv6)].filter(Boolean).join(', ');
-    for (const text of [str(p.name), addr, online(p), handshake(p), traffic(p)]) tr.appendChild(c.el('td', '', text));
-    const del = c.el('button', '', c.t('network.wg_delete'));
-    del.type = 'button';
-    del.addEventListener('click', () => deletePeer(str(p.name)));
-    tr.appendChild(c.add(c.el('td'), del));
-    w.peers.body.appendChild(tr);
-  }
-}
-
-async function loadWG() {
-  const mine = c;
-  try {
-    const v = obj(await c.api('/api/wg'));
-    if (c === mine && n) fillWG(v);
-  } catch (e) {
-    if (c === mine && n) {
-      c.bind(n.wg.state, c.t('network.wg_unreachable'));
-      for (const el of [n.wg.facts, n.wg.count, n.wg.note]) c.bind(el, '');
-      c.show(n.wg.on, false);
-      c.show(n.wg.off, false);
-    }
-  }
-}
-
-function wgError(e) {
-  switch (e.code) {
-    case 'unavailable': return 'network.wg_unreachable';
-    case 'exists': return 'network.wg_exists';
-    case 'full': return 'network.wg_full';
-    case 'conflict': return 'network.wg_conflict';
-    case 'not_configured': return 'network.wg_no_endpoint';
-    case 'apply_failed': return 'network.wg_apply_failed';
-    default: return e.key || 'error.unreachable';
-  }
-}
-
-async function wgCall(path, body, after) {
-  const mine = c;
-  c.say(n.wg.msg, '');
-  try {
-    const out = await c.post(path, body);
-    if (c === mine && n) after(obj(out));
-  } catch (e) {
-    if (c === mine && n) c.say(n.wg.msg, wgError(e));
-  }
-  if (c === mine && n) await loadWG();
-}
-
-const switchWG = (state) => wgCall('/api/wg/state', { state }, () => c.say(n.wg.msg, 'network.wg_done'));
-const deletePeer = (name) => wgCall('/api/wg/peers/delete', { name }, () => c.say(n.wg.msg, 'network.wg_deleted'));
-
-function addPeer() {
-  const w = n.wg;
-  const body = { name: w.name.value.trim(), endpoint: w.endpoint.value.trim(), current_password: w.pw.value };
-  w.pw.value = '';
-  return wgCall('/api/wg/peers', body, (out) => {
-    w.qr.src = str(out.qr_png).startsWith('data:image/png;base64,') ? str(out.qr_png) : '';
-    c.bind(w.profile, str(out.profile));
-    c.bind(w.applied, out.applied === true ? '' : c.t('network.wg_not_applied'));
-    c.show(w.issued, true);
-    w.name.value = '';
-  });
-}
-
-function hideIssued() {
-  const w = n.wg;
-  w.qr.removeAttribute('src');
-  c.bind(w.profile, '');
-  c.show(w.issued, false);
 }
 
 function adblockState(s) {
@@ -487,7 +329,6 @@ export default {
     load().then((waiting) => { if (waiting) poll(ctx); });
     loadLinks();
     loadAdblock();
-    loadWG();
   },
   update() {},
   unmount() {

@@ -4,6 +4,7 @@ package fulld
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"nmb/internal/clock"
@@ -27,6 +28,10 @@ func wgArea(clk clock.Clock) area {
 				return wg.Reply{OK: rep.OK, Code: rep.Code, Applied: rep.Applied, Status: rep.Status, Issued: rep.Issued}, err
 			},
 			Audit: p.Audit,
+			Save: func(ctx context.Context, change json.RawMessage) (wg.Reply, error) {
+				rep, err := ctlproto.Call(ctx, ctlproto.SocketPath, ctlproto.Request{Verb: "settings.set", Settings: change}, clk.Wall().Add(wgBound))
+				return wg.Reply{OK: rep.OK, Code: rep.Code, Applied: rep.Applied, Status: rep.Status}, err
+			},
 		})
 		if err != nil {
 			return err

@@ -40,6 +40,9 @@ type Loop struct {
 	Firewall *firewall.Controller // nil: no firewall (tests of the rest)
 	Mode     *ModeCtl             // nil: no mode verbs (needs Firewall)
 
+	vpnOnce sync.Once
+	vpnCh   chan vpnCall
+
 	reaper   *link.Reaper
 	composer *link.Composer
 	known    map[int32]string
@@ -151,6 +154,8 @@ func (l *Loop) Run(ctx context.Context) {
 			return
 		case <-l.Kernel.Notices():
 		case <-tick.C(): // the firewall's verify backstop and a change of [firewall] enforce (5.3)
+		case c := <-l.vpnCalls():
+			l.vpn(ctx, c)
 		case c := <-calls:
 			a := l.Mode.handle(ctx, c, l.Clock.Mono())
 			l.modeStatus()

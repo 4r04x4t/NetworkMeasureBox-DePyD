@@ -49,6 +49,7 @@ type Status struct {
 	Foreign    []string     `json:"foreign"`
 	Rules      int          `json:"rules"`
 	Router     *RouterLinks `json:"router,omitempty"`
+	VPN        *VPNStatus   `json:"vpn,omitempty"`
 	Forwarding bool         `json:"forwarding"`
 	FwdOwners  []string     `json:"forwarding_owners"`
 }
@@ -65,10 +66,18 @@ type Controller struct {
 	Conns   func(ctx context.Context, ports []uint16) ([]sockdiag.Conn, error) // the owner's connections
 	State   string                                                             // file of the owner's links ("": not kept)
 	Forward ForwardSetter                                                      // nil: forwarding is never written
+	// AcceptRA reads net.ipv6.conf.<link>.accept_ra (nil: IPv6 forwarding is never switched on).
+	AcceptRA func(link string) (int, bool)
 
 	router    *RouterLinks
 	fwdOwners map[string]bool
 	fwdOn     bool
+	fwd6On    bool
+
+	vpn        *VPN
+	vpnOK      bool   // nmb_vpn is in the kernel and verified
+	vpnApplied string // canonical text of nmb_vpn in the kernel ("": none)
+	raOK       bool   // the uplinks keep their router adverts with IPv6 forwarding on
 
 	owner   []string
 	applied string // canonical text of what is in the kernel ("": nothing of ours)
@@ -87,6 +96,11 @@ func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
 	if c.router != nil {
 		links = WithRouter(links, *c.router)
 	}
+	vpn := c.vpn != nil && vpnLink(s)
+	if vpn {
+		links = WithVPN(links)
+	}
+	defer func() { c.vpnStep(ctx, s, links); c.raOK = c.raSafe(links) }()
 	c.st = Status{Enforce: on, OwnerLinks: []string{}, Uplinks: names(links, untrusted), Foreign: names(links, func(r string) bool { return r == RoleForeign }), Router: c.router}
 	if !on {
 		c.off(ctx, code)
@@ -102,11 +116,14 @@ func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
 		return
 	}
 	c.st.OwnerLinks = owner
+	model := Model(links, owner)
 	if c.router != nil {
-		c.enforce(ctx, RouterModel(links, owner, *c.router))
-		return
+		model = RouterModel(links, owner, *c.router)
 	}
-	c.enforce(ctx, Model(links, owner))
+	if vpn {
+		model = vpnInput(model, *c.vpn)
+	}
+	c.enforce(ctx, model)
 }
 
 func names(links []Link, pick func(string) bool) []string {

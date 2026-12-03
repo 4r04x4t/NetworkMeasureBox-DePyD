@@ -1094,17 +1094,17 @@ test('network page: DNS blocker off, not in router mode, no list, no upstream; u
   assert.equal(button(env, 'Switch blocking on').hidden, true);
 });
 
-// ---- N-13: the WireGuard section of the network page.
+// ---- N-13: the VPN page.
 
 const wgView = (more = {}) => ({ supported: true, enabled: true, state: 'running', port: 51820, subnet: '10.8.0.1/24', subnet_ipv6: 'fd42:42:42::1/64',
   register: 'ok', peers_total: 2, peers_online: 1, endpoint_suggestion: '192.0.2.10', peers: [
     { name: 'phone', ipv4: '10.8.0.2', ipv6: 'fd42:42:42::2', state: 'active', online: true, handshake_age_s: 12, rx_bytes: 300, tx_bytes: 200 },
     { name: '<b>x</b>', ipv4: '10.8.0.3', state: 'active', online: null, handshake_age_s: null, rx_bytes: null, tx_bytes: null }], ...more });
-const wgAPI = (wg) => (u) => (u === '/api/wg' ? wg : netAPI(netState())(u));
+const wgAPI = (wg) => (u) => (u === '/api/wg' ? wg : null);
 const named = (env, name) => env.byId.main.all().filter((e) => e.tagName === 'INPUT' && e.name === name).pop();
 
-test('network page: WireGuard state, peers with unknowns, and the switch', async () => {
-  const env = await boot('/network', { api: wgAPI(wgView()) });
+test('vpn page: WireGuard state, peers with unknowns, and the switch', async () => {
+  const env = await boot('/vpn', { api: wgAPI(wgView()) });
   for (const want of ['WireGuard VPN', 'Server: running', 'UDP port 51820, addresses 10.8.0.1/24 fd42:42:42::1/64', '2 devices, 1 connected',
     'phone', '10.8.0.2, fd42:42:42::2', 'yes', '12 s ago', '300 in, 200 out', '<b>x</b>', 'unknown']) has(env, want);
   assert.ok(!env.byId.main.all().some((e) => e.tagName === 'B'), 'a peer name became markup');
@@ -1115,8 +1115,8 @@ test('network page: WireGuard state, peers with unknowns, and the switch', async
   assert.deepEqual(env.posts.find((x) => x.u === '/api/wg/state').body, { state: 'off' });
 });
 
-test('network page: WireGuard add shows the profile and QR once; Done clears them; revoke posts the name', async () => {
-  const env = await boot('/network', { api: wgAPI(wgView()) });
+test('vpn page: WireGuard add shows the profile and QR once; Done clears them; revoke posts the name', async () => {
+  const env = await boot('/vpn', { api: wgAPI(wgView()) });
   env.box.post = (u) => (u === '/api/wg/peers' ? json(200, { name: 'tab', applied: false, profile: '[Interface]\nPrivateKey = k\n', qr_png: 'data:image/png;base64,iVBO' }) : null);
   named(env, 'name').value = 'tab';
   named(env, 'current_password').value = 'x';
@@ -1137,8 +1137,8 @@ test('network page: WireGuard add shows the profile and QR once; Done clears the
   assert.deepEqual(env.posts.find((x) => x.u === '/api/wg/peers/delete').body, { name: 'phone' });
 });
 
-test('network page: WireGuard refusals, a hostile QR value, unsupported, unreachable', async () => {
-  let env = await boot('/network', { api: wgAPI(wgView()) });
+test('vpn page: WireGuard refusals, a hostile QR value, unsupported, unreachable', async () => {
+  let env = await boot('/vpn', { api: wgAPI(wgView()) });
   env.box.post = () => refusal(409, 'exists');
   button(env, 'Add device').on.click();
   await env.settle();
@@ -1147,12 +1147,44 @@ test('network page: WireGuard refusals, a hostile QR value, unsupported, unreach
   button(env, 'Add device').on.click();
   await env.settle();
   assert.equal(env.byId.main.all().find((e) => e.tagName === 'IMG').src, '');
-  env = await boot('/network', { api: wgAPI(wgView({ supported: false, state: 'off', peers_online: null, peers: [], peers_total: 0 })) });
+  env = await boot('/vpn', { api: wgAPI(wgView({ supported: false, state: 'off', peers_online: null, peers: [], peers_total: 0 })) });
   has(env, "This system's kernel has no WireGuard support.");
   has(env, '0 devices; connected unknown (the clock is not synchronised)');
   assert.equal(button(env, 'Start VPN server').hidden, true);
-  env = await boot('/network', { api: wgAPI(wgView({ mismatch: 'running_while_off', register: 'invalid' })) });
+  env = await boot('/vpn', { api: wgAPI(wgView({ mismatch: 'running_while_off', register: 'invalid' })) });
   has(env, 'The device list cannot be read: changes are refused until it is repaired.');
-  env = await boot('/network', { api: netAPI(netState()) });
+  env = await boot('/vpn', { api: () => null });
   has(env, 'The WireGuard service does not answer.');
+});
+
+test('vpn page: forwarding as netd reports it, IPv6 held back by router adverts', async () => {
+  let env = await boot('/vpn', { api: wgAPI(wgView({ forwarding: { state: 'active', forwarding: true, forwarding6: false, reason6: 'accept_ra' } })) });
+  has(env, "Connected devices reach the internet and the box's own network.");
+  has(env, 'IPv6 in the tunnel is not forwarded: an uplink takes its IPv6 router adverts in the kernel.');
+  env = await boot('/vpn', { api: wgAPI(wgView({ forwarding: { state: 'unreachable' } })) });
+  has(env, 'The network daemon does not answer: a connected device may reach only the box.');
+  env = await boot('/vpn', { api: wgAPI(wgView({ forwarding: { state: 'apply_failed' } })) });
+  has(env, 'The network daemon has not confirmed the forwarding rules (apply_failed): a connected device reaches only the box.');
+});
+
+test('vpn page: settings are prefilled, saved as typed values, and refusals are named', async () => {
+  const env = await boot('/vpn', { api: wgAPI(wgView({ dns: ['192.0.2.53', '2001:db8::53'], public_endpoint: 'box.example:4500' })) });
+  assert.equal(named(env, 'port').value, '51820');
+  assert.equal(named(env, 'dns').value, '192.0.2.53, 2001:db8::53');
+  assert.equal(named(env, 'public_endpoint').value, 'box.example:4500');
+  named(env, 'port').value = '51821';
+  named(env, 'subnet_ipv6').value = '';
+  button(env, 'Save settings').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/wg/settings').body,
+    { port: 51821, subnet: '10.8.0.1/24', subnet_ipv6: '', dns: ['192.0.2.53', '2001:db8::53'], public_endpoint: 'box.example:4500' });
+  has(env, 'Settings saved.');
+  env.box.post = () => refusal(409, 'conflict', { issues: [{ field: 'subnet', code: 'peers_exist' }] });
+  button(env, 'Save settings').on.click();
+  await env.settle();
+  has(env, 'Revoke every device before changing the address ranges.');
+  env.box.post = () => refusal(400, 'invalid', { issues: [{ field: 'port', code: 'range' }] });
+  button(env, 'Save settings').on.click();
+  await env.settle();
+  has(env, 'That port belongs to another service of the box.');
 });

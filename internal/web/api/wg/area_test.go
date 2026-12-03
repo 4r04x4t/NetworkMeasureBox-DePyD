@@ -37,6 +37,7 @@ type bed struct {
 	calls  []string
 	status string
 	rep    area.Reply
+	saved  []string
 	audits []string
 	cookie string
 	csrf   string
@@ -80,7 +81,11 @@ func newBed(t *testing.T) *bed {
 			}
 			return b.rep, nil
 		},
-		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) }})
+		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) },
+		Save: func(_ context.Context, change json.RawMessage) (area.Reply, error) {
+			b.saved = append(b.saved, string(change))
+			return b.rep, nil
+		}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,5 +210,35 @@ func TestDeleteAndToggle(t *testing.T) {
 	b.rep = area.Reply{Code: "busy"}
 	if w := b.do("POST", "/api/wg/state", `{"state":"off"}`, true); w.Code != 409 {
 		t.Fatalf("refused stop: %d %s", w.Code, w.Body)
+	}
+}
+
+// wg.save: the typed members become settings.set's change; refusals keep their codes; a body
+// out of bounds never reaches the service.
+func TestSave(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	b.rep = area.Reply{OK: true}
+	body := `{"port":51821,"subnet":"192.0.2.1/24","subnet_ipv6":"","dns":["192.0.2.53"],"public_endpoint":"box.example"}`
+	if w := b.do("POST", "/api/wg/settings", body, true); w.Code != 200 || len(b.saved) != 1 ||
+		b.saved[0] != `{"port":51821,"subnet":"192.0.2.1/24","subnet_ipv6":"","dns":["192.0.2.53"],"public_endpoint":"box.example"}` {
+		t.Fatalf("save: %d %s %v", w.Code, w.Body, b.saved)
+	}
+	b.rep = area.Reply{Code: "peers_exist"}
+	if w := b.do("POST", "/api/wg/settings", body, true); w.Code != 409 || !strings.Contains(w.Body.String(), `"code":"peers_exist"`) {
+		t.Fatalf("peers_exist: %d %s", w.Code, w.Body)
+	}
+	b.rep = area.Reply{Code: "port_reserved"}
+	if w := b.do("POST", "/api/wg/settings", body, true); w.Code != 400 || !strings.Contains(w.Body.String(), `"field":"port"`) {
+		t.Fatalf("port: %d %s", w.Code, w.Body)
+	}
+	for _, bad := range []string{`{"port":0,"subnet":"192.0.2.1/24"}`, `{"port":70000,"subnet":"192.0.2.1/24"}`,
+		`{"port":1,"subnet":"192.0.2.1/24","dns":["a","b","c","d","e"]}`, `{"port":1}`} {
+		if w := b.do("POST", "/api/wg/settings", bad, true); w.Code != 400 {
+			t.Errorf("%s: %d", bad, w.Code)
+		}
+	}
+	if len(b.saved) != 3 {
+		t.Fatalf("a bad body reached the service: %v", b.saved)
 	}
 }

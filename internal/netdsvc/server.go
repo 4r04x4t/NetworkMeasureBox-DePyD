@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -32,8 +33,11 @@ type Server struct {
 	PeerUIDs []uint32
 	Status   func() Status
 	Mode     func(ctx context.Context, r ModeRequest) ModeReply // nil: the mode verbs are refused
-	Clock    clock.Clock
-	Logf     func(code string)
+	// VPNUIDs may send the VPN verbs and nothing else (nmb-wg); root is in PeerUIDs.
+	VPNUIDs []uint32
+	VPN     func(ctx context.Context, r VPNRequest) VPNReply // nil: the VPN verbs are refused
+	Clock   clock.Clock
+	Logf    func(code string)
 }
 
 // Serve accepts until ctx ends or the listener fails; one connection at a time is enough for a
@@ -61,7 +65,9 @@ func (s *Server) Serve(ctx context.Context) error {
 
 func (s *Server) handle(c *net.UnixConn) {
 	defer func() { _ = c.Close() }()
-	if uid, ok := peerUID(c); !ok || !slices.Contains(s.PeerUIDs, uid) {
+	uid, ok := peerUID(c)
+	peer, vpnPeer := ok && slices.Contains(s.PeerUIDs, uid), ok && slices.Contains(s.VPNUIDs, uid)
+	if !peer && !vpnPeer {
 		if s.Logf != nil {
 			s.Logf("netd_peer_refused")
 		}
@@ -74,6 +80,9 @@ func (s *Server) handle(c *net.UnixConn) {
 	switch {
 	case err != nil:
 		b = []byte(`{"refused":"bad_request"}`)
+	case vpnPeer || (uid == 0 && strings.HasPrefix(opOf(line), "vpn.")):
+		b = s.vpnVerb(line) // nmb-wg's uid gets nothing but its own verbs
+		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	case string(line) == opStatus:
 		b, _ = json.Marshal(s.Status()) // plain types
 	default:

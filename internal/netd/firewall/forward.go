@@ -29,23 +29,41 @@ func (c *Controller) RequestForwarding(owner string, on bool) {
 	}
 }
 
-// forwarding writes ip_forward after every step when NMB's wish changed.
+// forwarding writes the keys after every step when NMB's wish changed. Router mode's owner
+// counts only with its tables verified, the VPN's only with nmb_vpn verified (KF-0017); IPv6
+// forwarding is the VPN's alone, for its ULA range, and only when the uplinks keep their router
+// adverts (KF-0158).
 func (c *Controller) forwarding() {
-	want := len(c.fwdOwners) > 0 && c.router != nil && c.st.State == StateVerified
+	router := c.fwdOwners["router"] && c.router != nil && c.st.State == StateVerified
+	vpn := c.fwdOwners[OwnerVPN] && c.vpnOK
+	want, want6 := router || vpn, vpn && c.vpn != nil && c.vpn.Subnet6.IsValid() && c.raOK
 	c.st.FwdOwners = []string{}
 	for o := range c.fwdOwners {
 		c.st.FwdOwners = append(c.st.FwdOwners, o)
 	}
 	sort.Strings(c.st.FwdOwners)
+	if c.st.VPN != nil && vpn && c.vpn.Subnet6.IsValid() && !c.raOK {
+		c.st.VPN.Reason6 = VPNRAUnsafe
+	}
 	if c.Forward == nil {
 		c.st.Forwarding = false
 		return
 	}
-	if want != c.fwdOn { // only NMB's own change is written: forwarding another owner set is left alone
-		if err := c.Forward.Set(nft.FwdIPv4, want); err != nil {
-			c.st.Forwarding = c.fwdOn
-			return
-		}
+	c.fwdOn = c.set(nft.FwdIPv4, want, c.fwdOn)
+	c.fwd6On = c.set(nft.FwdIPv6, want6, c.fwd6On)
+	c.st.Forwarding = c.fwdOn
+	if c.st.VPN != nil {
+		c.st.VPN.Forwarding6 = c.fwd6On
 	}
-	c.fwdOn, c.st.Forwarding = want, want
+}
+
+// set writes key only when NMB's own wish changed: forwarding another owner set is left alone.
+func (c *Controller) set(key string, want, cur bool) bool {
+	if want == cur {
+		return cur
+	}
+	if err := c.Forward.Set(key, want); err != nil {
+		return cur
+	}
+	return want
 }

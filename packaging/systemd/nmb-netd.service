@@ -7,6 +7,12 @@
 # CAP_NET_BIND_SERVICE (N-03 part 5): router mode's LAN DHCP server binds UDP 67 on the LAN link and
 # its check for another server sends from UDP 68; both are plain UDP sockets (AF_INET).
 #
+# nmb-wg (N-13) reports its WireGuard port and ranges over the same socket (its uid: those
+# verbs only). While NMB's own WireGuard link exists, the daemon keeps the table nmb_vpn (the
+# VPN clients out to the uplinks with masquerade, nothing new in), opens the port when the packet
+# filter is on, and only then switches routing on; IPv6 routing only when no uplink takes its
+# router adverts in the kernel (accept_ra 1).
+#
 # Left out, each for a reason:
 #   ProtectKernelTunables=  the net.* sysctls are this daemon's job. The user is not root, so of
 #                           /proc/sys only the net.* files of its own namespace are writable

@@ -42,7 +42,8 @@ func ServeSystem(stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	s := &Service{Clock: clock.New(nil, nil), Store: Store{Dir: StateDir}, Logf: logf, Synced: synced}
+	s := &Service{Clock: clock.New(nil, nil), Store: Store{Dir: StateDir}, Logf: logf, Synced: synced,
+		Netd: NetdSocketClient{Path: NetdSocket}}
 	closeK := s.openKernel(ctx)
 	defer closeK()
 	done := make(chan struct{})

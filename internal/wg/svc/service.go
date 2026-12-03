@@ -32,9 +32,11 @@ type Service struct {
 	Logf   func(code string)            // events: codes and peer names only, never a key or an endpoint
 	Now    func() time.Time             // wall time for created_ts (nil: Clock.Wall)
 	Gen    func() (psk, priv wgkey.Key) // key source (nil: wgkey)
+	Netd   Netd                         // nil: no firewall inputs are reported (tests)
 
 	mu     sync.Mutex
-	failed string // the last start's error code, kept until the next start
+	failed string     // the last start's error code, kept until the next start
+	fwd    Forwarding // netd's last answer
 }
 
 func (s *Service) log(code string) {
@@ -74,6 +76,9 @@ func (s *Service) boot(ctx context.Context) {
 	if !s.Store.Settings().Enabled {
 		if idx, _ := s.find(ctx); idx != 0 {
 			s.log("vpn_wg_running_while_off")
+			s.mu.Lock()
+			s.report(ctx, true) // the running link keeps its port (KF-0021)
+			s.mu.Unlock()
 		}
 		return
 	}
@@ -97,6 +102,7 @@ func (s *Service) Start(ctx context.Context) string {
 	s.failed = code
 	if code == "" {
 		s.log("vpn_wg_started")
+		s.report(ctx, true)
 	}
 	return code
 }
@@ -240,6 +246,7 @@ func (s *Service) Stop(ctx context.Context) string {
 	if s.Kernel == nil {
 		return "not_supported"
 	}
+	s.report(ctx, false) // netd closes the port and stops forwarding first (4.1)
 	c, cancel := s.call(ctx)
 	defer cancel()
 	idx, err := s.Kernel.Find(c)
@@ -266,7 +273,14 @@ func (s *Service) Stop(ctx context.Context) string {
 func (s *Service) Reconcile(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.Kernel == nil || !s.Store.Settings().Enabled {
+	if s.Kernel == nil {
+		return
+	}
+	idx, err := s.find(ctx)
+	if err == nil {
+		s.report(ctx, idx != 0) // also while off: a running link keeps its port (KF-0021); netd may have restarted
+	}
+	if err != nil || idx == 0 || !s.Store.Settings().Enabled {
 		return
 	}
 	peers, err := s.Store.Peers()
@@ -275,10 +289,6 @@ func (s *Service) Reconcile(ctx context.Context) {
 	}
 	c, cancel := s.call(ctx)
 	defer cancel()
-	idx, err := s.Kernel.Find(c)
-	if err != nil || idx == 0 {
-		return
-	}
 	d, err := s.Kernel.Device(c, idx)
 	if err != nil {
 		return

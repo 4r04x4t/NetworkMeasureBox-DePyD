@@ -42,6 +42,8 @@ const (
 	passwdPath  = "/etc/passwd"
 	meminfoPath = "/proc/meminfo"
 	peerUser    = "nmbd"
+	vpnUser     = "nmb-wg"
+	ipv6Conf    = "/proc/sys/net/ipv6/conf"
 	readMax     = 1 << 20
 )
 
@@ -114,7 +116,8 @@ func ServeSystem(stderr io.Writer) int {
 	loop := newLoop(kernel{b, w}, sys, fw, fwd, clk, stderr)
 	go func() { _ = w.Run(ctx); stop() }()
 	go loop.Run(ctx)
-	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, Status: loop.Status, Mode: loop.Mode.Call, Clock: clk, Logf: logf}
+	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, VPNUIDs: vpnUIDs(uid), Status: loop.Status, Mode: loop.Mode.Call,
+		VPN: loop.VPNCall, Clock: clk, Logf: logf}
 	if err := s.Serve(ctx); err != nil {
 		return refuse("serve", err)
 	}
@@ -143,7 +146,7 @@ type kernel struct {
 // newLoop is the loop with the firewall controller and the mode part over the system's files.
 func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk clock.Clock, stderr io.Writer) *Loop {
 	logf := func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-netd: %s\n", code) }
-	ctl := &firewall.Controller{Backend: fw, Conns: sockdiag.Established, State: OwnerLinksFile, Forward: fwd,
+	ctl := &firewall.Controller{Backend: fw, Conns: sockdiag.Established, State: OwnerLinksFile, Forward: fwd, AcceptRA: acceptRA,
 		Enforce: func() (bool, string) { return speedconf.FirewallEnforce(speedconf.Source{Folder: ConfFolder}) }}
 	modeLog := func(f string, a ...any) { _, _ = fmt.Fprintf(stderr, "nmb-netd: "+f+"\n", a...) }
 	mc := NewModeCtl(ctl, k, k.Backend, mode.FileStore{Path: PendingFile}, ModeFile, func() int64 { return clk.Wall().Unix() }, modeLog).
@@ -152,6 +155,24 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 	}, func() []netip.Addr { return dhcpd.DNSFrom(readSmall) }).WithLANFile(LANFile)
 	return &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
+}
+
+// vpnUIDs is nmb-wg's uid when that user exists (and is neither root nor nmbd).
+func vpnUIDs(nmbd uint32) []uint32 {
+	if wg, ok := ooklasvc.LookupUID(readSmall(passwdPath), vpnUser); ok && wg != 0 && wg != nmbd {
+		return []uint32{wg}
+	}
+	return nil
+}
+
+// acceptRA reads net.ipv6.conf.<link>.accept_ra; the name is of the ifname grammar, so it is
+// one path element.
+func acceptRA(name string) (int, bool) {
+	if !nft.ValidName(name) {
+		return 0, false
+	}
+	v, err := strconv.Atoi(string(bytes.TrimSpace(readSmall(ipv6Conf + "/" + name + "/accept_ra"))))
+	return v, err == nil
 }
 
 // lanPlan is router mode's LAN from root's [network] keys, checked before any change.
