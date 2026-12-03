@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,8 +17,9 @@ import (
 var t0 = time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 
 type bed struct {
-	dir string
-	clk *fakeclock.FakeClock
+	dir    string
+	clk    *fakeclock.FakeClock
+	synced atomic.Bool // what the store's own prune ticker is told
 }
 
 func newBed(t *testing.T) *bed {
@@ -31,7 +33,7 @@ func newBed(t *testing.T) *bed {
 
 func (b *bed) opts() Options {
 	return Options{Dir: b.dir, Profile: Profiles["standard"], Clock: b.clk,
-		Version: store.Some("dev+0123456789ab"), Rand: bytes.NewReader(bytes.Repeat([]byte{0xab}, 16))}
+		Version: store.Some("dev+0123456789ab"), Rand: bytes.NewReader(bytes.Repeat([]byte{0xab}, 16)), Synced: b.synced.Load}
 }
 
 func (b *bed) open(t *testing.T) *Store {
@@ -85,5 +87,23 @@ func mustErrCode(t *testing.T, err error, kind error, code string) {
 	e, ok := err.(*store.Error)
 	if !ok || e.Kind != kind || e.Code != code {
 		t.Fatalf("error %v, want %v with code %q", err, kind, code)
+	}
+}
+
+// mustRefusedKept opens the bed and checks the live file was refused with code, kept under
+// live.db.refused.<UTC> with the bytes given, and that the store runs on a new file.
+func mustRefusedKept(t *testing.T, b *bed, before []byte, code string) {
+	t.Helper()
+	s := b.open(t)
+	h, err := s.Health(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h.Refused) != 1 || h.Refused[0].Reason != code || h.Refused[0].File != "live" {
+		t.Fatalf("refused %+v, want one live %s", h.Refused, code)
+	}
+	got, err := os.ReadFile(filepath.Join(b.dir, h.Refused[0].Name)) // #nosec G304 -- the test's own folder
+	if err != nil || !bytes.Equal(got, before) {
+		t.Fatalf("refused file not kept byte-identical: %v", err)
 	}
 }
