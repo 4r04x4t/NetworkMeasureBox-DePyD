@@ -3,7 +3,6 @@
 package routerd
 
 import (
-	"net"
 	"sync/atomic"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 	"nmb/internal/speedstore"
 	"nmb/internal/statefile"
 	"nmb/internal/status"
+	"nmb/internal/web/lite"
 	"nmb/internal/web/ui"
 )
 
@@ -44,7 +44,7 @@ type GeneralParts struct {
 // GeneralServer is the server the builder made: the daemon serves it on its listener, asks it
 // for its open connections and closes it at the stop.
 type GeneralServer interface {
-	Serve(ln net.Listener) error
+	Serve(ln lite.Listener) error
 	Close()
 	OpenConns() int
 }
@@ -67,7 +67,7 @@ type generalHook struct {
 // generalWeb is the state of the general server while the daemon runs.
 type generalWeb struct {
 	srv       GeneralServer
-	listen    func() (net.Listener, error)
+	listen    func() (lite.Listener, error)
 	listening bool
 	reason    string
 	next      clock.Mono
