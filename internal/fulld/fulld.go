@@ -330,6 +330,11 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	if l, err := login.New(login.Config{Clock: clk, Path: p.WebLogin, Owner: p.LoginOwner(), Random: kernrand.Read}); err == nil {
 		d.Login = l
 	}
+	// RT-WEB-2's page actions (start a test, the page's own speed settings): the settings file
+	// lives in the state folder, owned by the daemon's user like every other state file.
+	lim := iperf3.RouterLimits()
+	d.Settings = routerd.WebSettings{Stick: p.openState, Rule: p.fileRule(),
+		Limits: speedconf.WebLimits{MaxDuration: int64(lim.MaxDuration / time.Second), MaxStreams: int64(lim.MaxStreams)}}
 	return d
 }
 

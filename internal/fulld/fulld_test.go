@@ -283,7 +283,7 @@ func TestIdentity(t *testing.T) {
 // SpeedDepsCLI is the value the speed test client is given, not the client.
 var valueNames = []string{"ClockSyncSource", "ClockSynced", "Component", "DataPlace", "Deps", "Durable", "Folder", "NewBootSource",
 	"OutageConfig", "PeerTable", "ProbeConfig", "ReadMemory", "RedirectStderr", "ResultsDeps", "RootComponent", "RunDeps",
-	"Signals", "SpeedDeps", "SpeedDepsCLI", "StatusDeps", "WebDeps"}
+	"Signals", "SpeedDeps", "SpeedDepsCLI", "StatusDeps", "WebDeps", "WebSettings"}
 
 // Brief B1, 8 (no way around the filter): the product files of this package name only values
 // of package routerd, never an entry of the daemon or a client, and do not import package
