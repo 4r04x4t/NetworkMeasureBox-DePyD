@@ -39,6 +39,7 @@ func retentions() []retention {
 	return []retention{
 		{"ping_sample", "ts", 3, false, true},
 		{"iface_stat", "ts", 7, false, true},
+		{"wifi_sample", "ts", 120, false, true},
 		{"ping_minute", "ts", 120, false, true},
 		{"event", "ts", 180, false, false},
 		{"alert", "ts", 180, false, false},

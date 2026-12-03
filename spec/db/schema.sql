@@ -1,4 +1,5 @@
--- NetworkMeasureBox native database, schema version 2 (contract F-04b 3.5).
+-- NetworkMeasureBox native database, schema version 3 (contract F-04b 3.5; version 3 adds
+-- wifi_sample, brief N-07a, through the store's migration from version 2).
 -- Times are INTEGER milliseconds since 1970-01-01T00:00:00Z. Unknown is NULL, never 0.
 -- Every column of the Python file (ad3758c) keeps its name, type and place; the columns new in
 -- version 2 come last in their table, in the order a migration adds them, all nullable without
@@ -210,3 +211,16 @@ CREATE TABLE IF NOT EXISTS schema_history (
     nmb_version  TEXT,
     detail       TEXT
 );
+
+-- Version 3 (brief N-07a): the Wi-Fi link beside the probe, one row a minute per station
+-- interface. No network name and no hardware address (BSSID) are stored.
+CREATE TABLE IF NOT EXISTS wifi_sample (
+    ts             INTEGER NOT NULL,
+    iface          TEXT NOT NULL,
+    signal_dbm     INTEGER NOT NULL,
+    signal_avg_dbm INTEGER,
+    tx_kbps        INTEGER,
+    rx_kbps        INTEGER,
+    freq_mhz       INTEGER,
+    PRIMARY KEY (iface, ts)
+) WITHOUT ROWID;

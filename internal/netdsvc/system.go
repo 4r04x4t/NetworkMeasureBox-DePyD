@@ -121,7 +121,7 @@ func ServeSystem(stderr io.Writer) int {
 	go func() { _ = w.Run(ctx); stop() }()
 	go loop.Run(ctx)
 	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, VPNUIDs: vpnUIDs(uid), Status: loop.Status, Mode: loop.Mode.Call,
-		VPN: loop.VPNCall, Clock: clk, Logf: logf}
+		VPN: loop.VPNCall, Wifi: ReadWifi, Clock: clk, Logf: logf}
 	if err := s.Serve(ctx); err != nil {
 		return refuse("serve", err)
 	}

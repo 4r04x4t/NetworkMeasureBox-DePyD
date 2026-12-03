@@ -40,7 +40,7 @@ type History struct {
 	byAddr map[netip.Addr]int64
 	// files is the state folder the file history is imported from once (openHistory); "": none.
 	files string
-	// imports is the one-time import running; Close waits for it.
+	// imports is the one-time import and the Wi-Fi sampler (wifisample.go); Close waits for them.
 	imports sync.WaitGroup
 	// conf is the settings file the report reads ([isp], [system]); reports the bot's reports.
 	conf    speedconf.Source
@@ -215,6 +215,7 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 	h.conf = p.speedconfSource()
 	h.importStaged(filepath.Join(p.StateRoot, historyFolder)) // package C-02c
 	h.bot = &botConf{p}                                       // package BOTCONF
+	h.startWifi(netdDial)                                     // brief N-07a
 	return h, nil
 }
 

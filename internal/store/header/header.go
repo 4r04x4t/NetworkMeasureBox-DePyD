@@ -28,10 +28,10 @@ const Magic = "SQLite format 3\x00"
 // AppIDNMB1 is the application_id of a native NMB database: the bytes "NMB1" (F-04b 3.2).
 const AppIDNMB1 uint32 = 0x4E4D4231
 
-// Schema versions this build knows (F-04b 3.2: user_version 2).
+// Schema versions this build knows (F-04b 3.2: user_version 2; 3 adds wifi_sample, brief N-07a).
 const (
 	MinKnownVersion uint32 = 2
-	MaxKnownVersion uint32 = 2
+	MaxKnownVersion uint32 = 3
 )
 
 // Page size bounds of SQLite (fileformat 1.3.2); the stored value 1 means the maximum.

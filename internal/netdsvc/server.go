@@ -36,8 +36,10 @@ type Server struct {
 	// VPNUIDs may send the VPN verbs and nothing else (nmb-wg); root is in PeerUIDs.
 	VPNUIDs []uint32
 	VPN     func(ctx context.Context, r VPNRequest) VPNReply // nil: the VPN verbs are refused
-	Clock   clock.Clock
-	Logf    func(code string)
+	// Wifi reads the Wi-Fi state (the read-only verb "wifi"); nil: refused.
+	Wifi  func(ctx context.Context) WifiStatus
+	Clock clock.Clock
+	Logf  func(code string)
 }
 
 // Serve accepts until ctx ends or the listener fails; one connection at a time is enough for a
@@ -85,6 +87,8 @@ func (s *Server) handle(c *net.UnixConn) {
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	case string(line) == opStatus:
 		b, _ = json.Marshal(s.Status()) // plain types
+	case string(line) == opWifi:
+		b = s.wifi()
 	default:
 		b = s.mode(line)
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))

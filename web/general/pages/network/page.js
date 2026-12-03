@@ -12,6 +12,9 @@
 // on the LAN, the lists with their terms and the owner's rules; POST /api/adblock/state {state}
 // switches blocking; /pause {minutes}; /update {}; /lists {preset, enabled}; /rules {kind:
 // allow|deny, name, enabled}.
+// Wi-Fi (brief N-07a): GET /api/wifi gives nmb-netd's read-only view: each wireless interface,
+// a station's signal and bit rates, and the networks the kernel has seen (strongest first, no
+// hardware address). Nothing here changes a radio.
 // WireGuard has its own page (pages/vpn).
 
 let c = null;
@@ -88,6 +91,9 @@ function buildViews() {
   n.leases = table([c.t('network.lease_ip'), c.t('network.lease_host'), c.t('network.lease_mac'), c.t('network.lease_expires')]);
   n.leasesNote = c.el('p', 'muted');
   card(c.t('network.links_title'), n.links.el, n.linksNote);
+  n.wifi = c.el('div');
+  n.wifiNote = c.el('p', 'muted');
+  card(c.t('network.wifi_title'), n.wifi, n.wifiNote);
   card(c.t('network.measuring_title'), n.measuring, n.dead, n.deadNote);
   card(c.t('network.firewall_title'), n.fwState, n.fwRules, n.fwOwners);
   card(c.t('network.mode_title'), n.modeState, n.modeLast);
@@ -307,6 +313,37 @@ async function loadLinks() {
   }
 }
 
+function wifiIface(x) {
+  const l = obj(x.link);
+  const mbit = (v) => (num(v) ? (v / 1000).toFixed(1) : '-');
+  const head = c.el('p', '', c.t('network.wifi_iface', { name: str(x.name) || '-', type: str(x.type) || '-', mhz: num(x.freq_mhz) ?? '-' }));
+  const link = str(x.type) !== 'station' ? null : c.el('p', l.connected === true ? '' : 'muted', l.connected === true
+    ? c.t('network.wifi_link', { dbm: num(l.signal_dbm) ?? '-', tx: mbit(l.tx_kbps), rx: mbit(l.rx_kbps) }) : c.t('network.wifi_not_connected'));
+  const scan = list(x.scan);
+  const t = table([c.t('network.wifi_scan_name'), c.t('network.wifi_scan_freq'), c.t('network.wifi_scan_signal')]);
+  rows(t.body, scan, (b) => [(str(b.ssid) || c.t('network.wifi_hidden')) + (b.associated === true ? ' · ' + c.t('network.wifi_joined') : ''),
+    String(num(b.freq_mhz) ?? '-'), String(num(b.signal_dbm) ?? '-')]);
+  return [head, link, scan.length ? t.el : c.el('p', 'muted', c.t('network.wifi_scan_none'))].filter(Boolean);
+}
+
+function fillWifi(v) {
+  for (const el of [...n.wifi.children]) n.wifi.removeChild(el);
+  const ifaces = list(v.ifaces);
+  if (str(v.state) === 'ok' && ifaces.length) c.add(n.wifi, ...ifaces.flatMap((x) => wifiIface(obj(x))));
+  const none = str(v.state) === 'none' ? c.t('network.wifi_none') : c.t('network.wifi_unknown');
+  c.bind(n.wifiNote, str(v.state) === 'ok' && ifaces.length ? c.t('network.wifi_note') : none);
+}
+
+async function loadWifi() {
+  const mine = c;
+  try {
+    const v = obj(await c.api('/api/wifi'));
+    if (c === mine && n) fillWifi(v);
+  } catch (e) {
+    if (c === mine && n) fillWifi({});
+  }
+}
+
 function modeName(m) {
   if (m === 'router') return c.t('network.mode_router');
   if (m === 'bridge') return c.t('network.mode_bridge');
@@ -402,6 +439,7 @@ export default {
     build();
     load().then((waiting) => { if (waiting) poll(ctx); });
     loadLinks();
+    loadWifi();
     loadAdblock();
   },
   update() {},

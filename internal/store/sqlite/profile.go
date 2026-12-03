@@ -26,7 +26,7 @@ var Profiles = map[string]Profile{
 const (
 	PageSize       = 4096
 	AppID          = 0x4E4D4231
-	SchemaVersion  = 2
+	SchemaVersion  = 3
 	BusyTimeout    = 5000 * time.Millisecond
 	ReadPoolSize   = 3
 	ReaderCacheKiB = 2048

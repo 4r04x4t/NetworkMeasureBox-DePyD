@@ -42,7 +42,7 @@ func (s *Store) prepareFile(fresh bool, o Options) error {
 		if err := s.initNew(o); err != nil {
 			return store.Refused("io_error", fmt.Errorf("create: %w", err))
 		}
-	} else if err := s.checkOld(); err != nil {
+	} else if err := s.checkOld(o); err != nil {
 		return err
 	}
 	mode, err := s.journalWAL()
@@ -105,7 +105,7 @@ func newDBID(r io.Reader) (string, error) {
 // checkOld checks an existing native file: quick_check (brief 2.2, only at open), the tables of
 // the schema, and user_version, which Python's init() sets to 1 on a native file it restored;
 // it is repaired from schema_history (F-04b 3.1), else the file is refused.
-func (s *Store) checkOld() error {
+func (s *Store) checkOld(o Options) error {
 	if ok, err := s.quickCheck(); err != nil || !ok {
 		return store.Refused("check_failed", err)
 	}
@@ -118,6 +118,9 @@ func (s *Store) checkOld() error {
 	uv, err := pragmaInt(s.w.c, "user_version")
 	if err != nil {
 		return store.Refused("io_error", err)
+	}
+	if err := s.migrateV3(uv, o.Version); err != nil {
+		return err
 	}
 	if uv == SchemaVersion {
 		return nil
@@ -153,7 +156,8 @@ func (s *Store) journalWAL() (string, error) {
 	return mode, err
 }
 
-// tables are the tables of schema version 2 (F-04b 3.5); the names come from here only, never
+// tables are the tables of schema version 2 (F-04b 3.5), checked before migrateV3 adds
+// version 3's wifi_sample; the names come from here only, never
 // from input (F-04b 3.3 point 8).
 var tables = []string{
 	"kv", "target", "ping_sample", "ping_minute", "speedtest", "port_check", "event", "outage",
