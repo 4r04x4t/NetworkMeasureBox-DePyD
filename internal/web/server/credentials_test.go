@@ -479,3 +479,31 @@ func acceptedCredentials(t *testing.T, vals server.Values) {
 func notUser64(r rune) bool {
 	return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '.' || r == '-')
 }
+
+// Review M4: a must-change cookie used from a public peer (trusted network) cannot change the
+// password with the factory one: the default needs D5(a) at the change as at the login.
+func TestCredentialsDefaultFromPublicPeer(t *testing.T) {
+	b := defaultBed(t, func(c *server.Config) { c.Trust = trustEverything })
+	s := b.signInDefault()
+	b.clk.Advance(time.Second)
+	a := b.do(req{method: "POST", target: "/api/system/credentials", body: credBody("admin", "admin", newPassword),
+		headers: s.headers(), remote: farClient})
+	want(t, "change from a public peer", a, 401, server.CodeBadCredentials)
+	if b.login.Source() != login.SourceDefault || b.login.Stats().Failed != 1 {
+		t.Fatalf("source %s, %d failures", b.login.Source(), b.login.Stats().Failed)
+	}
+}
+
+// Review M5: a mapped public address is refused by the address rule itself.
+func TestDefaultPeerMappedPublic(t *testing.T) {
+	for _, iface := range []string{"", "eth0", "tailscale0"} {
+		for _, listed := range []bool{false, true} {
+			if server.DefaultPeer(netip.MustParseAddr("::ffff:192.0.2.1"), iface, listed) {
+				t.Fatalf("::ffff:192.0.2.1 accepted on %q listed %v", iface, listed)
+			}
+		}
+	}
+	if !server.DefaultPeer(netip.MustParseAddr("::ffff:127.0.0.1"), "", false) {
+		t.Fatal("mapped loopback refused")
+	}
+}

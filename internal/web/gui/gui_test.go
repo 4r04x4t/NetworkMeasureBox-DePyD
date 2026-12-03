@@ -87,7 +87,7 @@ func (noAuth) LoginFrom(netip.Addr, []byte, bool) lite.LoginAnswer {
 }
 func (noAuth) MustChange(string) bool { return false }
 func (noAuth) Source() login.Source   { return login.SourceRefused }
-func (noAuth) Change(netip.Addr, string, []byte, []byte) login.ChangeAnswer {
+func (noAuth) Change(netip.Addr, string, []byte, []byte, bool) login.ChangeAnswer {
 	return login.ChangeAnswer{}
 }
 

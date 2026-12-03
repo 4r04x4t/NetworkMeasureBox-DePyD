@@ -54,7 +54,7 @@ func (fakeAuth) LoginFrom(netip.Addr, []byte, bool) lite.LoginAnswer {
 }
 func (fakeAuth) MustChange(string) bool { return false }
 func (fakeAuth) Source() login.Source   { return login.SourceRefused }
-func (fakeAuth) Change(netip.Addr, string, []byte, []byte) login.ChangeAnswer {
+func (fakeAuth) Change(netip.Addr, string, []byte, []byte, bool) login.ChangeAnswer {
 	return login.ChangeAnswer{}
 }
 

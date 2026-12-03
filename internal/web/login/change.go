@@ -76,8 +76,10 @@ func CheckNew(current, next []byte, weak []string) string {
 }
 
 // Change replaces the password of the session of token: current must be right (counted as a
-// login try of peer), next must already have passed CheckNew. Both are cleared.
-func (g *General) Change(peer netip.Addr, token string, current, next []byte) ChangeAnswer {
+// login try of peer), next must already have passed CheckNew. Both are cleared. allowDefault is
+// D5(a) for the request, as at the login: from a peer that does not meet it the factory
+// password is a wrong current password (review M4).
+func (g *General) Change(peer netip.Addr, token string, current, next []byte, allowDefault bool) ChangeAnswer {
 	defer clear(next)
 	if !g.changing.TryLock() {
 		clear(current)
@@ -96,7 +98,7 @@ func (g *General) Change(peer netip.Addr, token string, current, next []byte) Ch
 		clear(current)
 		return ChangeAnswer{Result: ChangeNoLogin}
 	}
-	if a, ok := changeRefusal(g.attempt(peer, current, false, true)); !ok {
+	if a, ok := changeRefusal(g.attempt(peer, current, false, allowDefault)); !ok {
 		return a
 	}
 	g.hashes.Add(1)
@@ -151,13 +153,20 @@ const ownPerm = 0o600
 // new file next to it made with O_EXCL and O_NOFOLLOW (a stale one, or a link there, is removed
 // first, never followed), mode set on the descriptor, written and synced, renamed over path,
 // and the folder synced. No chown: the daemon owns what it creates.
-func WriteOwn(path string, content []byte) error {
+func WriteOwn(path string, content []byte) error { return writeOwn(path, content, nil) }
+
+// writeOwn is WriteOwn; afterRemove, when set, runs between the removal of a stale temporary
+// file and the exclusive create (the tests' seam for a file planted in that gap).
+func writeOwn(path string, content []byte, afterRemove func(tmp string)) error {
 	if len(content) > MaxFileSize {
 		return errors.New("login: content too long")
 	}
 	tmp := path + ".new"
 	if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("remove %s: %w", filepath.Base(tmp), err)
+	}
+	if afterRemove != nil {
+		afterRemove(tmp)
 	}
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, ownPerm) // #nosec G304 -- next to the daemon's own login file; O_EXCL, no link followed
 	if err != nil {
@@ -194,10 +203,12 @@ func fillOwn(f *os.File, content []byte) error {
 // box goes back to the factory default with the forced change). It returns "" or a refusal
 // code of the client.
 func ClearAll(d ClientDeps, ownPath string) string {
-	if r := writeReason(RemoveFile(d.Path)); r != "" {
+	// the own file first: a failure on root's file then leaves root's file, the stronger
+	// state, never root's file gone and an old own password promoted (review M7)
+	if r := writeReason(removeOwn(ownPath)); r != "" {
 		return r
 	}
-	return writeReason(removeOwn(ownPath))
+	return writeReason(RemoveFile(d.Path))
 }
 
 // SetRoot is nmbd --web-password of the general build (D3): root's file is written and then the

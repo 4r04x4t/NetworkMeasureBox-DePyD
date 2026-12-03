@@ -57,7 +57,7 @@ func serveCredentials(s *Server, x *exchange) {
 		x.fail(fieldError("password", code))
 		return
 	}
-	ans := s.cfg.Auth.Change(x.peer, x.token, current, next)
+	ans := s.cfg.Auth.Change(x.peer, x.token, current, next, s.defaultAllowed(x))
 	if e := changeError(ans); e != nil {
 		x.fail(e)
 		return

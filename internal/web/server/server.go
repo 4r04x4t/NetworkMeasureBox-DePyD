@@ -72,7 +72,7 @@ type SessionAuth interface {
 	// Source is where the password comes from now.
 	Source() login.Source
 	// Change replaces the password of the session of token (D6).
-	Change(peer netip.Addr, token string, current, next []byte) login.ChangeAnswer
+	Change(peer netip.Addr, token string, current, next []byte, allowDefault bool) login.ChangeAnswer
 }
 
 // Config is everything the server uses. Clock, UI, Auth and Health are required.
