@@ -4,6 +4,9 @@ package server_test
 
 import (
 	"encoding/json"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"nmb/internal/web/server"
@@ -20,6 +23,7 @@ func TestJobsIdGrammar(t *testing.T) {
 	store := jobStore{
 		"speed-1":                    {ID: "speed-1", Kind: "speed", State: server.JobDone, StartedTS: 1, Route: "speed.run", FinishedTS: &fin, Result: json.RawMessage(`{"down":1}`)},
 		"wifi_scan-9007199254740991": {ID: "wifi_scan-9007199254740991", Kind: "wifi_scan", State: server.JobRunning, StartedTS: 1, Route: "wifi.scan"},
+		"ooni-7":                     {ID: "ooni-8", Kind: "ooni", State: server.JobDone, Route: "ooni.run"},    // the store gives another job
 		"trace-2":                    {ID: "trace-2", Kind: "speed", State: server.JobDone, Route: "trace.run"}, // kind does not fit the id
 	}
 	start := server.Route{ID: "test.start", Method: "POST", Pattern: "/api/test/start", Role: server.RoleOwner, Rate: server.RateAction,
@@ -29,7 +33,7 @@ func TestJobsIdGrammar(t *testing.T) {
 	b := newBed(t, func(c *server.Config) { c.Jobs = store }, start, bad)
 	ses := b.signIn()
 	for id, status := range map[string]int{
-		"speed-1": 200, "wifi_scan-9007199254740991": 200, "ooni-5": 404, "trace-2": 500,
+		"speed-1": 200, "wifi_scan-9007199254740991": 200, "ooni-5": 404, "trace-2": 500, "ooni-7": 500,
 		"speed-0": 400, "speed-01": 400, "speed-9007199254740992": 400, "speed-": 400, "-1": 400, "speed": 400,
 		"nope-1": 400, "speed-1x": 400, "speed--1": 400, "speed-+1": 400, "SPEED-1": 400,
 	} {
@@ -60,7 +64,13 @@ func FuzzJobID(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		if server.ValidJobID(s) && len(s) > 40 {
+		if !server.ValidJobID(s) {
+			return
+		}
+		i := strings.LastIndexByte(s, '-')
+		kind, num := s[:i], s[i+1:]
+		n, err := strconv.ParseUint(num, 10, 64)
+		if !slices.Contains(server.JobKinds(), kind) || err != nil || n == 0 || n > 1<<53-1 || strconv.FormatUint(n, 10) != num {
 			t.Fatalf("%q taken", s)
 		}
 	})

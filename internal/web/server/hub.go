@@ -23,11 +23,15 @@ import (
 // only the newest waiting value is sent. The last ringSize events are kept for Last-Event-ID.
 
 const (
-	ringSize       = 256
-	defaultEvery   = time.Second
-	maxTopicBytes  = 64 << 10
-	maxTopics      = 32
-	NoticeTopicBad = "web_topic_value_refused" // a source gave a value that is not one JSON object
+	ringSize = 256
+	// ringBytes caps the data the ring keeps (the worst case of 256 values of 64 KiB would be
+	// 16 MiB, over the server's budget of brief section 4); the oldest events go first.
+	ringBytes        = 1 << 20
+	defaultEvery     = time.Second
+	maxTopicBytes    = 64 << 10
+	maxTopics        = 32
+	NoticeTopicBad   = "web_topic_value_refused" // a source gave a value that is not one JSON object
+	NoticeTopicPanic = "web_topic_panic"         // a source panicked; its run ended
 )
 
 var topicName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
@@ -71,9 +75,12 @@ type hub struct {
 	mu     sync.Mutex
 	topics map[string]*topicState
 	seq    uint64
-	ring   [ringSize]event
+	ring   []event // oldest first, at most ringSize events and ringBytes of data
+	bytes  int
+	floor  uint64        // the newest seq dropped for room: a resume needs a later id
 	wake   chan struct{} // closed and replaced on every new event
-	starts int64         // Watch calls, for the tests
+	runs   sync.WaitGroup
+	live   int // source runs that have not returned (a source that ignores ctx shows here)
 }
 
 func newHub(clk clock.Clock, notice func(string)) *hub {
@@ -129,9 +136,43 @@ func (h *hub) join(names []string) {
 		}
 		ctx, cancel := context.WithCancel(h.ctx)
 		ts.cancel = cancel
-		h.starts++
-		go ts.t.Watch(ctx, func(v json.RawMessage) { h.emit(ts, ctx, v) })
+		h.live++
+		h.runs.Add(1)
+		go h.watch(ts, ctx)
 	}
+}
+
+// watch runs a topic's source; a panic of the source ends this run only (counted).
+func (h *hub) watch(ts *topicState, ctx context.Context) {
+	defer h.runs.Done()
+	defer func() {
+		h.mu.Lock()
+		h.live--
+		h.mu.Unlock()
+	}()
+	defer func() {
+		if recover() != nil {
+			h.notice(NoticeTopicPanic)
+		}
+	}()
+	ts.t.Watch(ctx, func(v json.RawMessage) { h.emit(ts, ctx, v) })
+}
+
+// close ends every source run and waits for them, at most limit; it returns the runs that did
+// not return (leaks of a source that ignores its ctx).
+func (h *hub) close(limit time.Duration) int {
+	h.stop()
+	done := make(chan struct{})
+	go func() { h.runs.Wait(); close(done) }()
+	t := time.NewTimer(limit)
+	defer t.Stop()
+	select {
+	case <-done:
+	case <-t.C:
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.live
 }
 
 // leave ends one stream's subscriptions; a topic left without subscribers stops and forgets its
@@ -150,7 +191,23 @@ func (h *hub) leave(names []string) {
 			ts.timer()
 		}
 		ts.cancel, ts.timer, ts.last, ts.pending, ts.sent = nil, nil, nil, nil, false
+		h.forget(n)
 	}
+}
+
+// forget drops a stopped topic's events from the ring: a resume never replays a value of a
+// run that ended as if it were current. mu is held.
+func (h *hub) forget(topic string) {
+	kept := h.ring[:0]
+	for _, e := range h.ring {
+		if e.topic == topic {
+			h.bytes -= len(e.data)
+			continue
+		}
+		kept = append(kept, e)
+	}
+	clear(h.ring[len(kept):])
+	h.ring = kept
 }
 
 // emit takes a value of a running source.
@@ -199,7 +256,14 @@ func (h *hub) flush(ts *topicState, ctx context.Context) {
 // publish makes data the topic's next event and wakes the streams. mu is held.
 func (h *hub) publish(ts *topicState, data []byte) {
 	h.seq++
-	h.ring[h.seq%ringSize] = event{seq: h.seq, topic: ts.t.Name, data: data}
+	h.ring = append(h.ring, event{seq: h.seq, topic: ts.t.Name, data: data})
+	h.bytes += len(data)
+	for len(h.ring) > ringSize || h.bytes > ringBytes {
+		h.floor = h.ring[0].seq
+		h.bytes -= len(h.ring[0].data)
+		h.ring[0] = event{}
+		h.ring = h.ring[1:]
+	}
 	ts.last, ts.lastSeq, ts.lastAt, ts.sent = data, h.seq, h.clk.Mono(), true
 	close(h.wake)
 	h.wake = make(chan struct{})
@@ -211,10 +275,9 @@ func (h *hub) publish(ts *topicState, data []byte) {
 func (h *hub) since(seq uint64, resume bool, want map[string]bool) (out []event, newest uint64, wake <-chan struct{}, ok bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	held := h.seq < ringSize || seq >= h.seq-ringSize
-	if resume && seq <= h.seq && held {
-		for n := seq + 1; n <= h.seq; n++ {
-			if e := h.ring[n%ringSize]; want[e.topic] {
+	if resume && seq <= h.seq && seq >= h.floor {
+		for _, e := range h.ring {
+			if e.seq > seq && want[e.topic] {
 				out = append(out, e)
 			}
 		}
@@ -229,13 +292,9 @@ func (h *hub) since(seq uint64, resume bool, want map[string]bool) (out []event,
 	return out, h.seq, h.wake, false
 }
 
-func (h *hub) running() (starts int64, live int) {
+// liveRuns is the number of source runs that have not returned.
+func (h *hub) liveRuns() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for _, ts := range h.topics {
-		if ts.subs > 0 {
-			live++
-		}
-	}
-	return h.starts, live
+	return h.live
 }
