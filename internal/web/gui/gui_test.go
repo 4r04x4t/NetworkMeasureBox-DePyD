@@ -17,10 +17,13 @@ import (
 	"time"
 
 	fake "nmb/internal/testbed/clock"
+	"nmb/internal/testbed/host"
 	"nmb/internal/web/gui"
 	"nmb/internal/web/lite"
 	"nmb/internal/web/server"
 )
+
+func TestMain(m *testing.M) { host.Main(m) }
 
 var langs = []string{"en", "hu", "de", "fr", "uk", "es", "it", "pt", "pt_br", "ro", "zh"}
 
