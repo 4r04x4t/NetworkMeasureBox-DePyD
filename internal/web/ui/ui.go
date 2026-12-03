@@ -8,7 +8,6 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"sort"
 	"strconv"
 	"strings"
@@ -38,7 +37,7 @@ type Lang struct {
 // UI is the loaded set: the manifest's tables. A file's bytes are read from the binary when it
 // is asked for (embed gives a copy, so nothing of the set stays on the heap between requests).
 type UI struct {
-	files  fs.FS
+	files  embed.FS
 	root   string
 	assets map[string]entry
 	shells map[string]entry
@@ -65,9 +64,9 @@ func Load() (*UI, error) { return LoadFS(dist, "dist") }
 
 // LoadFS is Load for another embedded set of the same build (tools/webbuild): the folder root of
 // files holds manifest.json and the files it names. The general build's UI (internal/web/gui) is
-// loaded this way; the set must be read-only and in the binary.
-func LoadFS(files fs.FS, root string) (*UI, error) {
-	raw, err := fs.ReadFile(files, root+"/manifest.json")
+// loaded this way. The concrete embed.FS (not fs.FS) keeps the router binary as it was.
+func LoadFS(files embed.FS, root string) (*UI, error) {
+	raw, err := files.ReadFile(root + "/manifest.json")
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +94,7 @@ func LoadFS(files fs.FS, root string) (*UI, error) {
 }
 
 func (u *UI) read(e entry) (Asset, bool) {
-	b, err := fs.ReadFile(u.files, u.root+"/"+e.File)
+	b, err := u.files.ReadFile(u.root + "/" + e.File)
 	return Asset{Type: e.Type, ETag: e.ETag, Gzip: b}, err == nil
 }
 
