@@ -9,6 +9,8 @@ import (
 	"nmb/internal/probe/engine"
 	"nmb/internal/probe/outage"
 	"nmb/internal/probe/result"
+	"nmb/internal/speed/runner"
+	"nmb/internal/speedstore"
 )
 
 // HistorySink is the general build's history database as the probe sees it (package S-02x):
@@ -20,6 +22,8 @@ type HistorySink interface {
 	RTT(target int, txWallMs int64, rtt time.Duration)
 	// Outage takes each transition of the outage engine (ow.mu held: it must not block).
 	Outage(outage.Event)
+	// Speed takes each speed-test row the result store accepted (with its id); it must not block.
+	Speed(speedstore.Row)
 	Close(d time.Duration)
 }
 
@@ -51,10 +55,11 @@ type daemonExtra struct {
 // timeout (systemd's default 90 s) holds it.
 const historyStopBound = 60 * time.Second
 
-// chainSamples opens the history and hands it the probe's outcomes as well as the outage
-// engine. A history that cannot be opened leaves the probe measuring without it.
-func (dm *daemon) chainSamples(cfg *ProbeConfig, deps *engine.Deps) {
-	if cfg.History == nil {
+// openHistory opens the history before the speed runner and the probe start (both feed it). A
+// history that cannot be opened leaves the daemon measuring without it.
+func (dm *daemon) openHistory() {
+	cfg := dm.probe
+	if cfg == nil || cfg.History == nil {
 		return
 	}
 	h, err := cfg.History(dm.clock)
@@ -64,6 +69,37 @@ func (dm *daemon) chainSamples(cfg *ProbeConfig, deps *engine.Deps) {
 		return
 	}
 	dm.hist = h
+}
+
+// runnerStore is the speed runner's result store: the file store, and the history behind it.
+func (dm *daemon) runnerStore() runner.Store {
+	if dm.hist == nil {
+		return dm.speed.store
+	}
+	return speedTee{Store: dm.speed.store, hist: dm.hist}
+}
+
+// speedTee appends to the file store and hands each accepted row, with its id, to the history.
+type speedTee struct {
+	*speedstore.Store
+	hist HistorySink
+}
+
+func (t speedTee) Append(row speedstore.Row) (int64, error) {
+	id, err := t.Store.Append(row)
+	if err == nil {
+		row.ID = id
+		t.hist.Speed(row)
+	}
+	return id, err
+}
+
+// chainSamples hands the history the probe's outcomes as well as the outage engine.
+func (dm *daemon) chainSamples(_ *ProbeConfig, deps *engine.Deps) {
+	h := dm.hist
+	if h == nil {
+		return
+	}
 	prev := deps.Result
 	deps.Result = func(r result.Result) {
 		if prev != nil {

@@ -5,6 +5,7 @@ package routerd
 import (
 	"nmb/internal/probe/engine"
 	"nmb/internal/probe/outage"
+	"nmb/internal/speedstore"
 )
 
 // probeExtra and daemonExtra are empty on the router: it keeps no history database
@@ -20,3 +21,8 @@ func (*daemon) chainSamples(*ProbeConfig, *engine.Deps) {}
 func (*daemon) historyStop() {}
 
 func (*outageWatch) noteOutage(outage.Event) {}
+
+func (*daemon) openHistory() {}
+
+// runnerStore is the file store alone on the router.
+func (dm *daemon) runnerStore() *speedstore.Store { return dm.speed.store }

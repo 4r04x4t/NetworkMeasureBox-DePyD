@@ -422,6 +422,7 @@ func (dm *daemon) start() {
 		// it for the line state: package M-04b)
 		dm.outage = dm.newOutage(dm.sealedProbe())
 	}
+	dm.openHistory() // general build: before the runner and the probe feed it (samples_general.go)
 	dm.startSpeed(dm.speedDeps)
 	web := dm.decideWeb(dm.webDeps) // before the status server: every record has the web member
 	dm.startStatus()

@@ -14,6 +14,7 @@ import (
 	"nmb/internal/probe/outage"
 	"nmb/internal/probe/result"
 	"nmb/internal/routerd"
+	"nmb/internal/speedstore"
 	"nmb/internal/store"
 	"nmb/internal/store/sqlite"
 )
@@ -36,9 +37,10 @@ type History struct {
 	ids []int64 // store target id per probe target index
 	// rtt is the round trip the engine booked for each target's request just before its
 	// Answered outcome (same goroutine, so no lock), keyed by its send time.
-	rtt  []pendingRTT
-	ch   chan store.Sample
-	outs chan outage.Event
+	rtt    []pendingRTT
+	ch     chan store.Sample
+	outs   chan outage.Event
+	speeds chan speedstore.Row
 	// open maps an open outage's start (wall ms) to its store id; the writer's goroutine only.
 	open    map[int64]int64
 	dropped atomic.Int64
@@ -53,7 +55,8 @@ type History struct {
 func NewHistory(ctx context.Context, st *sqlite.Store, clk clock.Clock, targets []netip.Addr) (*History, error) {
 	h := &History{st: st, clk: clk, ch: make(chan store.Sample, historyQueue),
 		outs: make(chan outage.Event, historyOutages), open: map[int64]int64{},
-		stop: make(chan struct{}), done: make(chan struct{})}
+		speeds: make(chan speedstore.Row, historyOutages),
+		stop:   make(chan struct{}), done: make(chan struct{})}
 	for _, a := range targets {
 		r, err := st.EnsureTarget(ctx, a.String(), a.String(), historyRole)
 		if err != nil {
@@ -112,10 +115,13 @@ func (h *History) run() {
 		case <-h.stop:
 			h.flush()
 			h.drainOutages()
+			h.drainSpeeds()
 			return
 		case ev := <-h.outs:
 			h.flush() // the samples before a transition are stored first
 			h.outage(ev)
+		case r := <-h.speeds:
+			h.speed(r)
 		case <-t.C():
 			h.flush()
 		}
@@ -276,4 +282,30 @@ func (h *History) outage(ev outage.Event) {
 		h.dropped.Add(1)
 	}
 	delete(h.open, r.StartTS)
+}
+
+// Speed is the result store's accepted row (routerd.HistorySink); it never blocks.
+func (h *History) Speed(r speedstore.Row) {
+	select {
+	case h.speeds <- r:
+	default:
+		h.dropped.Add(1)
+	}
+}
+
+func (h *History) speed(r speedstore.Row) {
+	if _, err := h.st.AddSpeedtest(context.Background(), speedRow(r)); err != nil {
+		h.dropped.Add(1)
+	}
+}
+
+func (h *History) drainSpeeds() {
+	for {
+		select {
+		case r := <-h.speeds:
+			h.speed(r)
+		default:
+			return
+		}
+	}
 }

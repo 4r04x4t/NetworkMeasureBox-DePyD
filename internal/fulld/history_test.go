@@ -9,6 +9,7 @@ import (
 
 	"nmb/internal/probe/outage"
 	"nmb/internal/probe/result"
+	"nmb/internal/speedstore"
 	"nmb/internal/store"
 	"nmb/internal/store/sqlite"
 	fakeclock "nmb/internal/testbed/clock"
@@ -86,5 +87,34 @@ func TestHistoryOutages(t *testing.T) {
 	o := p.Rows[0]
 	if d, ok := o.DurationMS.Get(); !ok || d != 90_000 || !o.End.Set() || o.CauseCode.Or("") != outage.CauseAllLost {
 		t.Fatalf("row %+v", o)
+	}
+}
+
+// A speed-test row the result store accepted reaches the history with its values; an absent
+// value stays absent.
+func TestHistorySpeedRow(t *testing.T) {
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	clk := fakeclock.New(t0, nil)
+	dir := filepath.Join(t.TempDir(), "db")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st, err := sqlite.Open(sqlite.Options{Dir: dir, Profile: sqlite.Profiles["low"], Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	h, _ := NewHistory(t.Context(), st, clk, nil)
+	down, ping, gate := int64(94_000_000), int64(12_500), int64(1)
+	h.Speed(speedstore.Row{ID: 7, TS: t0.UnixMilli(), Trigger: "manual", Status: "ok", Engine: "librespeed",
+		DownBps: &down, PingUs: &ping, GateVisible: &gate})
+	h.Close(time.Minute)
+	rows, err := st.SpeedtestsSince(t.Context(), 0, 10)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("%d rows %v", len(rows), err)
+	}
+	r := rows[0]
+	if r.DownBps.Or(0) != down || r.PingUs.Or(0) != ping || r.UpBps.Set() || !r.GateVisible.Or(false) || r.Engine != "librespeed" {
+		t.Fatalf("row %+v", r)
 	}
 }
