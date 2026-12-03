@@ -21,7 +21,9 @@ import (
 // Package S-02w (verify B2): the address table behind the web server's trust, the trusted list
 // from nmb.conf, the health mapping and the server's Close.
 
-func fakeClock() *tclock.FakeClock { return tclock.New(time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC), nil) }
+func fakeClock() *tclock.FakeClock {
+	return tclock.New(time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC), nil)
+}
 
 func ipNet(s string) *net.IPNet {
 	p := netip.MustParsePrefix(s)
