@@ -29,6 +29,7 @@ function copies() {
 }
 
 class Element {
+  static sinks = [];
   constructor(tag) {
     Object.assign(this, { tagName: tag.toUpperCase(), children: [], parentNode: null, attrs: new Map(), dataset: {}, className: '', hidden: false, text: '', writes: 0, value: '' });
   }
@@ -54,6 +55,8 @@ class Element {
   closest() { return this.tagName === 'A' && this.attrs.has('href') ? this : null; }
   focus() { this.focused = true; }
   addEventListener(name, fn) { this.on = this.on || {}; this.on[name] = fn; }
+  set innerHTML(v) { Element.sinks.push(String(v)); }
+  get innerHTML() { return ''; }
   all(out = []) { for (const c of this.children) { out.push(c); c.all(out); } return out; }
 }
 
@@ -108,6 +111,7 @@ async function boot(address, box = {}) {
     if (u.startsWith('/assets/t.')) return json(200, texts);
     if (!b.session) return refusal(401, 'unauthenticated');
     const body = b.api ? b.api(u) : null;
+    if (body && body.res) return body.res;
     return body ? json(200, body) : refusal(404, 'not_found');
   };
   globalThis.EventSource = class {
@@ -195,7 +199,7 @@ test('must_change_password: only the change-password screen opens, its POST goes
   assert.deepEqual(p.body, { current_password: 'admin', username: 'admin', password: 'a-long-password' });
   assert.equal(p.headers['X-NMB-CSRF'], CSRF);
   assert.equal(document.title, 'Outages – NetworkMeasureBox');
-  assert.equal(env.inputs().length, 0, 'the password fields stay');
+  assert.equal(env.inputs().filter((i) => i.type === 'password').length, 0, 'the password fields stay');
 });
 
 test('must_change_password: a box without the credentials route says so, nothing else opens', async () => {
@@ -225,7 +229,7 @@ test('stream: one EventSource per tab on the F-04e status topic; status.get memb
   assert.equal(writes(), before + 1, 'one changed figure must write one cell');
   assert.deepEqual(env.byId.main.all(), nodes, 'the page was rebuilt');
   const shown = mainText(env);
-  for (const want of ['0.8 %', '9.46 ms', '15.9 ms', '0.73 ms', '192.0.2.1', 'gateway', '2.5 %', '40.2 ms', 'no data', '2', '1 min 25 s', '99.5 %',
+  for (const want of ['0.8 %', '9.46 ms', '15.9 ms', '0.73 ms', '192.0.2.1', '198.51.100.2', '2.5 %', '40.2 ms', 'no data', '2', '1 min 25 s', '99.5 %',
     '2026-11-28 13:03:20 UTC', 'OK', '93.5 Mbit/s', '9.12 Mbit/s', 'no test running', 'Raspberry Pi 4 Model B', '0.0.0-dev', '2026-11-28 14:03:05 UTC']) {
     assert.ok(shown.includes(want), `"${want}" is not shown; shown: ${shown.join(' | ')}`);
   }
@@ -262,14 +266,16 @@ test('a stream refused for an ended session shows the login, not polling', async
 
 test('an API 401 shows the login; a wrong password of a re-check keeps the page', async () => {
   const env = await boot('/speed/settings');
-  env.box.post = (u) => (u === '/api/settings/save' ? refusal(401, 'bad_credentials') : null);
-  env.box.api = (u) => (u === '/api/settings' ? { values: [{ field: 'duration', value: 10, source: 'default', min: 1, max: 30 }] } : null);
+  env.box.post = (u) => (u === '/api/config' ? refusal(401, 'bad_credentials') : null);
+  env.box.api = (u) => (u === '/api/config' ? { iperf_duration: 10, config_meta: { iperf_duration: { source: 'default', locked: false, min: 3, max: 30 } }, web_settings: 'none' } : null);
+  history.pushState(null, '', '/speed/settings');
+  env.win.popstate();
   await env.settle();
   env.byId.main.all().find((e) => e.tagName === 'FORM').on.submit({ preventDefault() {} });
   await env.settle();
   assert.equal(document.title, 'Speed test settings – NetworkMeasureBox', 'the page was left');
   const env2 = await boot('/outages');
-  assert.ok(env2.inputs().length === 0);
+  assert.ok(!env2.inputs().some((i) => i.type === 'password'));
   env2.box.session = false;
   document.hidden = true;
   env2.listeners.visibilitychange();
@@ -308,9 +314,10 @@ test('page addresses: the speed settings are a sub-page; a link keeps ?lang; an 
 test('a hostile value is text, never markup; a refusal body that is not the error form is the unreachable text', async () => {
   const env = await boot('/');
   const evil = '<img src=x onerror=alert(1)>';
-  env.live().emit('status', { system_info: { firmware_version: evil }, target_stats: [{ target_id: 1, label: evil }], line: { state: '<b>' } });
+  env.live().emit('status', { system_info: { firmware_version: evil }, target_stats: [{ target_id: 1, addr: evil }], line: { state: '<b>' } });
   assert.equal(env.byId.live.textContent, 'Unknown', 'a state that is not a code word is not shown');
   assert.ok(mainText(env).includes(evil));
+  assert.deepEqual(Element.sinks, [], 'a value went to an HTML sink');
   const out = await boot('/outages', { broken: true });
   assert.equal(out.byId.notice.text, 'The box does not answer.');
 });
@@ -322,39 +329,6 @@ test('header: the line state of status.line; without it the pill says unknown', 
   assert.equal(env.byId.live.dataset.state, 'up');
   env.live().emit('status', { ...status, line: undefined });
   assert.equal(env.byId.live.textContent, 'Unknown');
-});
-
-test('speed page: rows from status.speed_tests, start and stop follow is_measuring, the job state of the speed topic', async () => {
-  const env = await boot('/speed');
-  assert.equal(env.live().url, '/api/stream?topics=status,speed');
-  env.live().emit('status', status);
-  const shown = mainText(env);
-  for (const want of ['2026-11-28 13:03:20 UTC', '93.5 Mbit/s', '8.10 ms', 'speed.example', 'scheduled', 'Failed', 'manual', 'Next scheduled test: 2026-11-28 18:20:00 UTC']) {
-    assert.ok(shown.includes(want), `"${want}" is not shown; shown: ${shown.join(' | ')}`);
-  }
-  const btn = (text) => env.byId.main.all().find((e) => e.tagName === 'BUTTON' && e.text === text);
-  assert.equal(btn('Start a test now').hidden, false);
-  assert.equal(btn('Stop my test').hidden, true);
-  env.live().emit('status', { ...status, is_measuring: true });
-  assert.equal(btn('Start a test now').hidden, true);
-  assert.equal(btn('Stop my test').hidden, false);
-  env.live().emit('speed', { state: 'queued' });
-  assert.ok(mainText(env).includes('Your test waits for its turn'));
-});
-
-test('outages page: outage_start and outage_end events of events.list are joined by outage number', async () => {
-  const env = await boot('/outages', { api: (u) => {
-    if (u === '/api/events?kind=outage_start&limit=100') return { events: [{ id: 9, ts: 1795874400000, kind: 'outage_start', params: { outage: 8, cause: 'all_targets_lost' } },
-      { id: 5, ts: 1795871400000, kind: 'outage_start', params: { outage: 7, cause: 'new_cause' } }] };
-    if (u === '/api/events?kind=outage_end&limit=100') return { events: [{ id: 6, ts: 1795871442500, kind: 'outage_end', params: { outage: 7, duration_ms: 42500 } }] };
-    return null;
-  } });
-  env.live().emit('status', status);
-  const shown = mainText(env);
-  for (const want of ['2026-11-28 14:00:00 UTC', 'in progress', 'all targets lost', '2026-11-28 13:10:00 UTC', '2026-11-28 13:10:42 UTC', '42 s', 'Code: new_cause',
-    'Outages in the report period: 2, together 1 min 25 s.']) {
-    assert.ok(shown.includes(want), `"${want}" is not shown; shown: ${shown.join(' | ')}`);
-  }
 });
 
 // T1, T2: only same-origin page links are taken by the shell; another origin and /api/ are the browser's.
@@ -430,15 +404,484 @@ test('loginView forgets the CSRF token: the next POST sends no old token', async
   assert.ok(!p.headers['X-NMB-CSRF'], 'the token of the ended session was sent: ' + p.headers['X-NMB-CSRF']);
 });
 
-// M4: a code the box sends is looked up only among the page's own words, never a prototype member.
-test('settings: codes like constructor or __proto__ are not words of the page', async () => {
-  const env = await boot('/speed/settings', { api: (u) => (u === '/api/settings' ? { web_settings: 'constructor', values: [
-    { field: 'constructor', value: 1, source: 'default' },
-    { field: '__proto__', value: 1, source: 'default' },
-    { field: 'duration', value: 10, source: 'toString', min: 1, max: 30 }] } : null) });
+
+// ---- U-01-2: the pages on the accepted S-02 areas (S-02a status, S-02b speed, S-02c events,
+// S-02d config) and the S-01h must-change flow. Each test fails without the flow it names.
+
+const shown = (env) => mainText(env).join(' | ');
+const has = (env, want) => assert.ok(mainText(env).includes(want), `"${want}" is not shown; shown: ${shown(env)}`);
+const button = (env, text) => env.byId.main.all().find((e) => e.tagName === 'BUTTON' && e.text === text);
+const results = (rows, more = {}) => ({ results: rows, skipped_count: 0, ...more });
+
+// U01-2-F1a: the results list is speed.results, newest first as the box sends it, with the
+// reason_code of a failed row, the addresses, the engine and the C-02 trigger codes.
+test('speed page: rows of GET /api/speed/results with reason, addresses, engine and trigger', async () => {
+  const asked = [];
+  const env = await boot('/speed', { api: (u) => (u.startsWith('/api/speed/results') ? (asked.push(u), results(status.speed_tests)) : null) });
+  assert.deepEqual(asked, ['/api/speed/results?limit=20&status=all']);
+  for (const want of ['2026-11-28 13:03:20 UTC', '93.5 Mbit/s', '8.10 ms', 'speed.example · 192.0.2.10', 'schedule', 'manual', 'iPerf3', 'Failed',
+    'the test server was busy', '198.51.100.7', 'eth1 · 192.168.1.20']) has(env, want);
+  const body = env.byId.main.all().find((e) => e.tagName === 'TBODY');
+  assert.deepEqual(body.children.map((tr) => tr.dataset.key), ['id12', 'id11'], 'not newest first');
+  assert.equal(body.children[0].children[2].text, '', 'an ok row shows a reason');
+});
+
+// U01-2-F1b: next_cursor gives the next older page (strict cursor of the box), added below; an
+// empty page with a cursor keeps the button; skipped_count is one line; the filter asks ?status.
+test('speed page: older pages by next_cursor, skipped_count line, status filter', async () => {
+  const asked = [];
+  const env = await boot('/speed', { api: (u) => {
+    if (!u.startsWith('/api/speed/results')) return null;
+    asked.push(u);
+    if (u.includes('cursor=djEuMS4xMQ')) return results([], { next_cursor: 'djEuMS4xMA' });
+    if (u.includes('cursor=djEuMS4xMA')) return results([{ id: 3, ts: 1795800000000, status: 'ok', trigger: 'web', engine: 'iperf3', down_bps: 5e7 }]);
+    return results([status.speed_tests[0]], { next_cursor: 'djEuMS4xMQ', skipped_count: 4 });
+  } });
+  has(env, '4 scheduled tests were skipped because the box was busy.');
+  const more = button(env, 'Show older tests');
+  assert.equal(more.hidden, false);
+  more.on.click();
   await env.settle();
+  assert.equal(asked[1], '/api/speed/results?limit=20&status=all&cursor=djEuMS4xMQ');
+  assert.equal(more.hidden, false, 'an empty page with a cursor ended the list');
+  more.on.click();
+  await env.settle();
+  assert.equal(more.hidden, true);
+  const body = env.byId.main.all().find((e) => e.tagName === 'TBODY');
+  assert.deepEqual(body.children.map((tr) => tr.dataset.key), ['id12', 'id3']);
+  has(env, 'web page');
+  const sel = env.byId.main.all().find((e) => e.tagName === 'SELECT');
+  sel.value = 'error';
+  sel.on.change();
+  await env.settle();
+  assert.equal(asked[asked.length - 1], '/api/speed/results?limit=20&status=error');
+});
+
+// U01-2-F1c: the speed topic is {job, latest}: the state is v.job.state; started_ts absent shows
+// no time; a failed job shows its error code's text; a new latest id reloads the list.
+test('speed page: speed topic {job, latest} drives the job line and reloads on a new row', async () => {
+  let reads = 0;
+  const env = await boot('/speed', { api: (u) => (u.startsWith('/api/speed/results') ? (reads++, results([])) : null) });
+  env.live().emit('status', status);
+  has(env, 'Next scheduled test: 2026-11-28 18:20:00 UTC');
+  env.live().emit('speed', { job: { id: 'speed-4', kind: 'speed', state: 'queued', route: 'speed.run' }, latest: { id: 12, status: 'ok' } });
+  has(env, 'Your test waits for its turn');
+  assert.equal(button(env, 'Stop my test').hidden, false);
+  assert.equal(button(env, 'Start a test now').hidden, true);
+  env.live().emit('speed', { job: { id: 'speed-4', kind: 'speed', state: 'running', route: 'speed.run', started_ts: 1795871000000 }, latest: { id: 12 } });
+  has(env, 'A test is running since 2026-11-28 13:03:20 UTC');
+  assert.equal(reads, 1);
+  env.live().emit('speed', { job: { id: 'speed-4', kind: 'speed', state: 'failed', route: 'speed.run', error: { code: 'timeout', key: 'api.error.speed.timeout' } }, latest: { id: 13 } });
+  await env.settle();
+  has(env, 'The test failed: the test took too long');
+  assert.equal(reads, 2, 'a new latest row did not reload the list');
+  assert.equal(button(env, 'Start a test now').hidden, false);
+  env.live().emit('speed', { job: null, latest: null });
+  has(env, 'Next scheduled test: 2026-11-28 18:20:00 UTC');
+});
+
+// U01-2-F1d: the answers of speed.run and speed.stop (S-02b 4.2).
+test('speed page: stop answers 202 stopping, running:false, a scheduled test; start refusals 409/429/501', async () => {
+  const env = await boot('/speed', { api: () => results([]) });
+  env.live().emit('status', { ...status, is_measuring: true });
+  const stop = button(env, 'Stop my test');
+  const answers = [json(202, { job: { id: 'speed-4', kind: 'speed', state: 'stopping', route: 'speed.run' } }), json(200, { running: false }),
+    json(200, { running: true, stoppable: false })];
+  env.box.post = (u) => (u === '/api/speedtest/stop' ? answers.shift() : null);
+  stop.on.click();
+  await env.settle();
+  has(env, 'The test is being stopped');
+  assert.equal(stop.disabled, true, 'stop stays pressable while stopping');
+  stop.on.click();
+  await env.settle();
+  assert.equal(env.byId.notice.text, 'No test of this page is running.');
+  stop.on.click();
+  await env.settle();
+  assert.equal(env.byId.notice.text, 'A scheduled test is running: it cannot be stopped from this page.');
+  env.live().emit('status', status);
+  env.live().emit('speed', { job: null, latest: null });
+  const start = button(env, 'Start a test now');
+  const refusals = [refusal(409, 'busy', { params: { job: 'speed-9' } }), refusal(429, 'rate_limited', { retry_after_s: 42 }), refusal(501, 'not_supported', { params: { engine: 'ookla' } }),
+    json(202, { job: { id: 'speed-5', kind: 'speed', state: 'queued', route: 'speed.run' } })];
+  env.box.post = (u) => (u === '/api/speedtest' ? refusals.shift() : null);
+  for (const want of ['Another test is already running or waiting. Try again when it has finished.', 'Too often. Try again in 42 s.', 'This box cannot run this kind of test.']) {
+    start.on.click();
+    await env.settle();
+    assert.equal(env.byId.notice.text, want);
+  }
+  start.on.click();
+  await env.settle();
+  has(env, 'Your test waits for its turn');
+  assert.equal(env.byId.notice.hidden, true);
+});
+
+// U01-2-F2: status.get / topic status: a null member is "not known", never 0; line {state, since_ts};
+// outage figures null while partial.
+test('dashboard: null members show not known, never 0; line state and since', async () => {
+  const env = await boot('/');
+  env.live().emit('status', { ...status, outages_count: null, total_outage_sec: null, uptime_pct: null, ping: { loss_pct: null, avg_rtt_ms: 9.456, p95_rtt_ms: null, jitter_ms: null },
+    line: { state: 'down', since_ts: 1795871442500 } });
+  const dds = env.byId.main.all().filter((e) => e.tagName === 'DD').map((e) => e.text);
+  assert.equal(dds.filter((x) => x === 'not known').length, 6, dds.join(' | '));
+  assert.ok(!dds.includes('0') && !dds.includes('0 %') && !dds.includes('0.0 %'), dds.join(' | '));
+  has(env, 'Down');
+  has(env, '2026-11-28 13:10:42 UTC');
+  env.live().emit('status', { ...status, line: { state: 'unknown', since_ts: null } });
+  has(env, 'Unknown');
+  assert.equal(env.byId.main.all().filter((e) => e.tagName === 'DD' && e.text === 'not known').length, 1, 'since_ts null is not "not known"');
+});
+
+// U01-2-F3: events.list with a cursor and the day filters; outage_start/outage_end joined; an
+// unsynced clock is marked.
+test('outages page: GET /api/events pages by cursor, filters by day, marks unsynced times', async () => {
+  const asked = [];
+  const env = await boot('/outages', { api: (u) => {
+    if (!u.startsWith('/api/events')) return null;
+    asked.push(u);
+    if (u.includes('cursor=djEuMTc')) return { events: [{ id: 14, ts: 1795871400000, kind: 'outage_start', params: { outage: 7, cause: 'new_cause' } }] };
+    return { events: [{ id: 17, ts: 1795874400000, kind: 'outage_start', params: { outage: 8, cause: 'all_targets_lost', clock: 'unsynced' } },
+      { id: 15, ts: 1795871442500, kind: 'outage_end', params: { outage: 7, duration_ms: 42500 } }], next_cursor: 'djEuMTc' };
+  } });
+  assert.deepEqual(asked, ['/api/events?limit=100']);
+  env.live().emit('status', status);
+  for (const want of ['2026-11-28 14:00:00 UTC (clock not synced)', 'in progress', 'all targets lost', '2026-11-28 13:10:42 UTC', '42 s',
+    'Outages in the report period: 2, together 1 min 25 s.']) has(env, want);
+  const cells = env.byId.main.all().filter((e) => e.tagName === 'TD');
+  assert.equal(cells[0].dataset.state, 'unsynced');
+  button(env, 'Show older outages').on.click();
+  await env.settle();
+  assert.equal(asked[1], '/api/events?limit=100&cursor=djEuMTc');
+  has(env, '2026-11-28 13:10:00 UTC');
+  has(env, 'Code: new_cause');
+  assert.equal(button(env, 'Show older outages').hidden, true);
+  const from = env.inputs().find((i) => i.name === 'from');
+  from.value = '2026-11-27';
+  from.on.change();
+  await env.settle();
+  assert.equal(asked[2], '/api/events?limit=100&from=2026-11-27');
+  from.value = '2026-11-27&kind=x';
+  from.on.change();
+  await env.settle();
+  assert.equal(asked[3], '/api/events?limit=100', 'a value that is not a day went into the query');
+});
+
+const CONFIG = {
+  iperf_target_host: null, iperf_port: 5201, iperf_duration: 12, iperf_parallel: 2, 'iperf.auto_direction': 'both', iperf_automated_enabled: false,
+  'speedtest.iperf3_interval_min': 60, 'speedtest.daily_data_limit_mb': 0, web_settings: 'applied',
+  config_meta: {
+    iperf_target_host: { source: 'default', locked: false }, iperf_port: { source: 'web', locked: false, min: 1, max: 65535 },
+    iperf_duration: { source: 'file', locked: true, min: 3, max: 30 }, iperf_parallel: { source: 'default', locked: false, min: 1, max: 8 },
+    'iperf.auto_direction': { source: 'default', locked: false, allowed: ['both', 'download', 'upload'] },
+    iperf_automated_enabled: { source: 'default', locked: false, allowed: ['true', 'false'] },
+    'speedtest.iperf3_interval_min': { source: 'default', locked: false, min: 15, max: 10080 },
+    'speedtest.daily_data_limit_mb': { source: 'default', locked: false, min: 0, max: 100000000 },
+  },
+};
+const field = (env, name) => env.byId.main.all().find((e) => (e.tagName === 'INPUT' || e.tagName === 'SELECT') && e.name === name);
+
+// U01-2-F4a: config.get's flat values and config_meta; a save sends only the changed members and
+// current_password to POST /api/config, then reads GET /api/config again.
+test('settings: GET /api/config fields; save posts changed members + current_password, then reloads', async () => {
+  let gets = 0;
+  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? (gets++, structuredClone(CONFIG)) : null) });
+  assert.equal(gets, 1);
+  assert.equal(field(env, 'iperf_port').value, '5201');
+  assert.equal(field(env, 'iperf_target_host').value, '', 'a null host is shown as a value');
+  assert.equal(field(env, 'iperf_duration').disabled, true, 'a locked key can be edited');
+  assert.equal(field(env, 'iperf.auto_direction').tagName, 'SELECT');
+  for (const want of ['set on this page · 1 to 65535', 'from nmb.conf · 3 to 30 · fixed by nmb.conf']) has(env, want);
+  env.box.post = (u, b) => (u === '/api/config' ? json(200, { saved_keys: Object.keys(b).filter((k) => k !== 'current_password'), warnings: [], apply: { reload: ['speed'], restart: [] } }) : null);
+  field(env, 'iperf_parallel').value = '4';
+  field(env, 'current_password').value = 'right-password';
+  env.submit();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/config');
+  assert.deepEqual(p.body, { iperf_parallel: '4', current_password: 'right-password' });
+  assert.equal(p.headers['X-NMB-CSRF'], CSRF);
+  assert.equal(field(env, 'current_password').value, '');
+  assert.equal(gets, 2, 'no GET after the save');
+  has(env, 'Saved.');
+});
+
+// U01-2-F4b: reset is {clear: [names set on this page], current_password}.
+test('settings: reset sends clear with the keys set on this page', async () => {
+  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? structuredClone(CONFIG) : null) });
+  env.box.post = () => json(200, { saved_keys: ['iperf_port'], warnings: [], apply: { reload: ['speed'], restart: [] } });
+  field(env, 'current_password').value = 'right-password';
+  button(env, 'Remove the settings of this page').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/config').body, { clear: ['iperf_port'], current_password: 'right-password' });
+});
+
+// U01-2-F4c: 400 invalid shows every issue at once by label and code text.
+test('settings: 400 invalid lists every issue {field, code} at once', async () => {
+  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? structuredClone(CONFIG) : null) });
+  env.box.post = () => refusal(400, 'invalid', { issues: [{ field: 'iperf_port', code: 'range', key: 'config.error.range' },
+    { field: 'iperf_target_host', code: 'name_not_resolved', key: 'config.error.name_not_resolved' },
+    { field: 'speedtest.daily_data_limit_mb', code: 'something_new', key: 'config.error.something_new' }, { field: '<b>', code: 'range' }] });
+  field(env, 'iperf_port').value = '70000';
+  env.submit();
+  await env.settle();
+  const items = env.byId.main.all().filter((e) => e.tagName === 'LI').map((e) => e.text);
+  assert.deepEqual(items, ['Port of the test server: outside the allowed range', 'Test server (IP address): a name cannot be used here, give an IP address',
+    'Daily data limit of the tests (MB, 0: none): Code: something_new']);
+  has(env, 'Nothing was saved.');
+});
+
+// U01-2-F4d: the refusal codes of config.set and the web_settings states.
+test('settings: bad_credentials, login_locked, rate_limited, feature_off, unavailable, save_failed; web_settings off', async () => {
+  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? structuredClone(CONFIG) : null) });
+  const cases = [[refusal(401, 'bad_credentials'), 'Wrong password. Nothing was changed.'], [refusal(429, 'login_locked', { retry_after_s: 120 }), 'Too often. Try again in 120 s.'],
+    [refusal(429, 'rate_limited', { retry_after_s: 9.2 }), 'Too often. Try again in 10 s.'], [refusal(409, 'feature_off'), 'nmb.conf does not allow settings from the web page.'],
+    [refusal(503, 'unavailable'), 'The box cannot give this data now.'], [refusal(500, 'save_failed'), 'The settings could not be saved. Nothing was changed.']];
+  for (const [answer, want] of cases) {
+    env.box.post = () => answer;
+    field(env, 'iperf_parallel').value = '3';
+    env.submit();
+    await env.settle();
+    has(env, want);
+    assert.equal(document.title, 'Speed test settings – NetworkMeasureBox');
+  }
+  const off = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? { ...structuredClone(CONFIG), web_settings: 'off' } : null) });
+  has(off, 'nmb.conf does not allow settings from this page: the values of nmb.conf are used.');
+  assert.equal(field(off, 'iperf_port').disabled, true);
+  assert.equal(button(off, 'Save').disabled, true);
+  const stick = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? { ...structuredClone(CONFIG), web_settings: 'no_stick' } : null) });
+  has(stick, 'No data stick is mounted: the values of nmb.conf are used and cannot be changed here.');
+});
+
+// M4 (kept): a code or name the box sends is looked up only among the page's own words.
+test('settings: names like constructor or __proto__ are not fields of the page', async () => {
+  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? JSON.parse('{"constructor":1,"__proto__":{"x":1},"iperf_duration":10,"web_settings":"constructor",' +
+    '"config_meta":{"constructor":{"source":"default"},"iperf_duration":{"source":"toString","min":1,"max":30}}}') : null) });
   const labels = env.byId.main.all().filter((e) => e.tagName === 'LABEL').map((e) => e.text);
   assert.ok(labels.includes('Test time (seconds)'));
-  assert.equal(env.byId.main.all().filter((e) => e.tagName === 'INPUT' && e.name !== 'password').length, 1, 'a field named by a prototype member was made');
-  for (const s of mainText(env)) assert.ok(!/function|\[object/.test(s), 'a prototype member was shown: ' + s);
+  assert.equal(env.byId.main.all().filter((e) => e.tagName === 'INPUT' && e.name !== 'current_password').length, 1);
+  for (const x of mainText(env)) assert.ok(!/function|\[object/.test(x), 'a prototype member was shown: ' + x);
+});
+
+// U01-2-F5a: a must-change session that reaches a page route (403 password_change_required) gets
+// only the change-password form.
+test('must-change: 403 password_change_required from any route shows only the change form', async () => {
+  const env = await boot('/outages', { api: (u) => (u.startsWith('/api/events') ? { res: refusal(403, 'password_change_required') } : null) });
+  assert.ok(mainText(env).some((x) => x.startsWith('The box still uses its first password')), shown(env));
+  assert.equal(env.inputs().filter((i) => i.type === 'password').length, 3);
+  assert.equal(env.sources.filter((x) => !x.closed).length, 0, 'the stream stayed open');
+  env.win.popstate();
+  await env.settle();
+  assert.equal(env.inputs().filter((i) => i.type === 'password').length, 3, 'another page opened');
+});
+
+// U01-2-F5b: the codes of sys.credentials (S-01h D6).
+test('must-change: weak, same, length, bad current, credentials_managed, login_locked are said', async () => {
+  const env = await boot('/', { mustChange: true });
+  const cases = [[refusal(400, 'invalid', { issues: [{ field: 'password', code: 'weak' }] }), 'This password is too easy to guess. Choose another one.'],
+    [refusal(400, 'invalid', { issues: [{ field: 'password', code: 'same' }] }), 'The new password must differ from the current one.'],
+    [refusal(400, 'invalid', { issues: [{ field: 'password', code: 'control_char' }] }), 'The new password contains a character that cannot be used.'],
+    [refusal(401, 'bad_credentials'), 'The current password is wrong.'],
+    [refusal(409, 'credentials_managed'), 'The password is set by root on the box; it cannot be changed from this page.'],
+    [refusal(429, 'login_locked', { retry_after_s: 30 }), 'Too often. Try again in 30 s.']];
+  for (const [answer, want] of cases) {
+    env.box.post = (u) => (u === '/api/system/credentials' ? answer : null);
+    const [cur, next, again] = env.inputs();
+    cur.value = 'admin'; next.value = 'a-long-password'; again.value = 'a-long-password';
+    env.submit();
+    await env.settle();
+    has(env, want);
+    assert.equal(env.sources.length, 0);
+  }
+});
+
+// U01-2-F6: the fixture holds only values the box sends (C-02 trigger CHECK, the runner's engine).
+test('fixture: trigger codes schedule|manual|telegram|web, engine iperf3, row status ok|error', () => {
+  const rows = [status.latest_speedtest, ...status.speed_tests];
+  for (const r of rows) {
+    assert.ok(['schedule', 'manual', 'telegram', 'web'].includes(r.trigger), r.trigger);
+    assert.equal(r.engine, 'iperf3');
+    assert.ok(['ok', 'error'].includes(r.status), r.status);
+  }
+  for (const k of ['code.trigger.schedule', 'code.trigger.telegram', 'code.trigger.web', 'code.trigger.manual', 'code.speed.error', 'code.engine.iperf3']) assert.ok(k in texts, k);
+  assert.ok(!('code.trigger.scheduled' in texts));
+});
+
+// ---- U-01-2 fix round 1 (verify of e5303be): B1, m1-m8.
+
+// B1: "to" a day is that whole UTC day: the box reads a day as 00:00 UTC, so the page sends the
+// day's last ms (epoch ms, a time_arg form); an outage at noon of that day is listed.
+test('outages page: to a day sends the end of that UTC day; an outage at its noon is listed', async () => {
+  const noon = Date.UTC(2026, 10, 27, 12);
+  const asked = [];
+  const env = await boot('/outages', { api: (u) => {
+    if (!u.startsWith('/api/events')) return null;
+    asked.push(u);
+    const to = /[?&]to=(\d+)/.exec(u);
+    const all = [{ id: 21, ts: noon, kind: 'outage_start', params: { outage: 10, cause: 'all_targets_lost' } }];
+    return { events: all.filter((e) => !to || e.ts <= Number(to[1])) };
+  } });
+  const to = env.inputs().find((i) => i.name === 'to');
+  to.value = '2026-11-27';
+  to.on.change();
+  await env.settle();
+  assert.equal(asked[asked.length - 1], '/api/events?limit=100&to=' + (Date.UTC(2026, 10, 28) - 1));
+  has(env, '2026-11-27 12:00:00 UTC');
+  assert.ok(mainText(env).some((x) => x.includes('UTC') && x.startsWith('To (day')), 'the day filter does not say UTC');
+});
+
+// m1: plants the verify left alive.
+test('dashboard: lost null of a measured target, down_bps null of the last test, outages_count null are not known', async () => {
+  const env = await boot('/');
+  const s = structuredClone(status);
+  s.target_stats[0].lost = null;
+  s.latest_speedtest.down_bps = null;
+  s.outages_count = null;
+  env.live().emit('status', s);
+  const row = env.byId.main.all().find((e) => e.tagName === 'TR' && e.dataset.key === '1');
+  assert.equal(row.children[2].text, 'not known');
+  const dds = env.byId.main.all().filter((e) => e.tagName === 'DD');
+  const dd = (label) => dds[env.byId.main.all().filter((e) => e.tagName === 'DT').findIndex((e) => e.text === label)].text;
+  assert.equal(dd('Download'), 'not known');
+  assert.equal(dd('Outages'), 'not known');
+  assert.ok(!mainText(env).includes('gateway'), 'target_stats[].label is shown (m4)');
+});
+
+test('outages page: a changed outages_count reads the first page again', async () => {
+  let reads = 0;
+  const env = await boot('/outages', { api: (u) => (u.startsWith('/api/events') ? (reads++, { events: [] }) : null) });
+  env.live().emit('status', status);
+  assert.equal(reads, 1);
+  env.live().emit('status', { ...status, outages_count: 3 });
+  await env.settle();
+  assert.equal(reads, 2);
+});
+
+test('speed page: an ok row never shows a reason; client_ipv6 is shown; the skipped line is visible; null figures not known', async () => {
+  const rows = [{ id: 5, ts: 1795871000000, status: 'ok', reason_code: 'partial', client_ip: '198.51.100.7', client_ipv6: '2001:db8::7', engine: 'iperf3', trigger: 'web', down_bps: null, up_bps: 1e7, ping_us: null }];
+  const env = await boot('/speed', { api: (u) => (u.startsWith('/api/speed/results') ? results(rows, { skipped_count: 2 }) : null) });
+  const tr = env.byId.main.all().find((e) => e.tagName === 'TR' && e.dataset.key === 'id5');
+  assert.equal(tr.children[2].text, '', 'an ok row shows a reason');
+  assert.equal(tr.children[9].text, '198.51.100.7 · 2001:db8::7');
+  assert.equal(tr.children[3].text, 'not known');
+  assert.equal(tr.children[5].text, 'not known');
+  assert.equal(tr.children[4].text, '10.0 Mbit/s');
+  const line = env.byId.main.all().find((e) => e.text === '2 scheduled tests were skipped because the box was busy.');
+  assert.equal(line.hidden, false);
+});
+
+test('settings: a locked field is never sent, even when its value was changed', async () => {
+  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? structuredClone(CONFIG) : null) });
+  env.box.post = () => json(200, { saved_keys: [], warnings: [], apply: { reload: [], restart: [] } });
+  field(env, 'iperf_duration').value = '25';
+  field(env, 'iperf_parallel').value = '3';
+  env.submit();
+  await env.settle();
+  const body = env.posts.find((x) => x.u === '/api/config').body;
+  assert.deepEqual(Object.keys(body).sort(), ['current_password', 'iperf_parallel']);
+});
+
+// m2: every code the Go sources can send has a text: the runner's reasons and outcomes (and
+// "unknown" of web/api/speed's failCode) as code.reason.*, the settings issue codes and S-01g's
+// input codes as code.issue.*, S-01g's error codes and the areas' own as error.*.
+test('texts: every reason, issue and error code of the Go sources has a text', async () => {
+  const fs = await import('node:fs');
+  const root = path.resolve(web, '../..');
+  const goFiles = (dir) => fs.readdirSync(path.join(root, dir), { recursive: true }).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go'))
+    .map((f) => fs.readFileSync(path.join(root, dir, f), 'utf8'));
+  const grab = (srcs, re) => srcs.flatMap((src) => Array.from(src.matchAll(re), (m) => m[1] || m[2]));
+  const reasons = new Set([...grab(goFiles('internal/speed'), /\b\w+\s+(?:speed\.)?Reason\s*=\s*"([a-z_]+)"/g),
+    ...grab(goFiles('internal/speed/runner'), /\boutcome(?!OK)\w*\s*=\s*"([a-z_]+)"/g), 'unknown']);
+  const errorsGo = goFiles('internal/web/server').join('\n');
+  const errors = new Set([...grab([errorsGo], /\bCode\w+\s*=\s*"([a-z_]+)"/g), ...grab(goFiles('internal/web/api'), /refuse\("([a-z_]+)"|Code:\s*"([a-z_]+)"/g),
+    'busy', 'not_supported', 'feature_off', 'save_failed']);
+  const input = ['invalid_json', 'not_object', 'duplicate_key', 'unknown_field', 'unknown_param', 'duplicate_param', 'missing_field', 'type', 'range', 'length',
+    'not_allowed', 'pattern', 'control_char', 'invalid'];
+  const issues = new Set([...grab(goFiles('internal/config/speedconf'), /errCode\s*=\s*"([a-z_]+)"|CodeLockedByFile\s*=\s*"([a-z_]+)"/g),
+    ...input.filter((c) => errors.has(c) && c !== 'invalid_json' && c !== 'not_object')]);
+  assert.ok(reasons.size > 25 && errors.size > 30 && issues.size > 15, `lists too short: ${reasons.size} ${errors.size} ${issues.size}`);
+  const missing = [...[...reasons].map((r) => 'code.reason.' + r), ...[...issues].filter(Boolean).map((r) => 'code.issue.' + r),
+    ...[...errors].filter(Boolean).map((r) => 'error.' + r)].filter((k) => !(k in texts));
+  assert.deepEqual(missing, []);
+});
+
+// m3: a cursor the box refuses (400 pattern) is dropped; the list is read again from the top.
+test('speed and outages pages: 400 pattern on a cursor reloads from the top', async () => {
+  const asked = [];
+  const env = await boot('/speed', { api: (u) => {
+    if (!u.startsWith('/api/speed/results')) return null;
+    asked.push(u);
+    return u.includes('cursor=') ? { res: refusal(400, 'pattern', { params: { field: 'cursor' } }) } : results([status.speed_tests[0]], { next_cursor: 'djEuMS4xMQ' });
+  } });
+  button(env, 'Show older tests').on.click();
+  await env.settle();
+  assert.deepEqual(asked, ['/api/speed/results?limit=20&status=all', '/api/speed/results?limit=20&status=all&cursor=djEuMS4xMQ', '/api/speed/results?limit=20&status=all']);
+  assert.equal(env.byId.notice.hidden, true);
+  const ev = [];
+  const out = await boot('/outages', { api: (u) => {
+    if (!u.startsWith('/api/events')) return null;
+    ev.push(u);
+    return u.includes('cursor=') ? { res: refusal(400, 'pattern') } : { events: [], next_cursor: 'djEuMTc' };
+  } });
+  button(out, 'Show older outages').on.click();
+  await out.settle();
+  assert.deepEqual(ev, ['/api/events?limit=100', '/api/events?limit=100&cursor=djEuMTc', '/api/events?limit=100']);
+});
+
+// m6: params that are not an object break nothing.
+test('outages page: an event whose params is not an object is skipped, the page stays', async () => {
+  const env = await boot('/outages', { api: (u) => (u.startsWith('/api/events') ? { events: [{ id: 1, ts: 1, kind: 'outage_start', params: null },
+    { id: 3, ts: 1795874400000, kind: 'outage_start', params: { outage: 2, cause: 'all_targets_lost' } }, { id: 4, ts: 1795874400000, kind: 'outage_end', params: 'x' }] } : null) });
+  has(env, 'all targets lost');
+  assert.equal(env.byId.notice.hidden, true);
+});
+
+// m7: the change went through but the session cannot be read: say so and ask for a new login.
+test('must-change: after a changed password a failed session read asks to log in with the new one', async () => {
+  const env = await boot('/', { mustChange: true });
+  env.box.post = (u) => {
+    if (u !== '/api/system/credentials') return null;
+    env.box.broken = true;
+    return json(200, { admin_username: 'admin', csrf: CSRF });
+  };
+  const [cur, next, again] = env.inputs();
+  cur.value = 'admin'; next.value = 'a-long-password'; again.value = 'a-long-password';
+  env.submit();
+  await env.settle();
+  has(env, 'The password is changed. Log in again with the new password.');
+  assert.ok(env.inputs().some((i) => i.name === 'username'), 'the login form is not shown');
+});
+
+// m8: reads of the results are one at a time and in order: a slow first page never lands after a
+// reload asked later.
+test('speed page: results reads are serialised', async () => {
+  let open = 0;
+  let most = 0;
+  const pending = [];
+  const env = await boot('/speed', { api: () => null });
+  globalThis.fetch = ((inner) => async (u, init) => {
+    if (!String(u).startsWith('/api/speed/results')) return inner(u, init);
+    open++;
+    most = Math.max(most, open);
+    await new Promise((r) => pending.push(r));
+    open--;
+    return json(200, results(u.includes('status=error') ? [] : [status.speed_tests[0]]));
+  })(globalThis.fetch);
+  const sel = env.byId.main.all().find((e) => e.tagName === 'SELECT');
+  sel.value = 'all';
+  sel.on.change();
+  sel.value = 'error';
+  sel.on.change();
+  for (let i = 0; i < 4; i++) {
+    await env.settle();
+    while (pending.length) pending.shift()();
+  }
+  await env.settle();
+  assert.equal(most, 1, 'two reads at once');
+  const body = env.byId.main.all().find((e) => e.tagName === 'TBODY');
+  assert.equal(body.children.length, 0, 'an older answer landed last');
+});
+
+// Re-check gap: a null outages_count is "not known" in the outages page summary, never 0.
+test('outages page: outages_count null shows not known in the summary', async () => {
+  const env = await boot('/outages', { api: (u) => (u.startsWith('/api/events') ? { events: [] } : null) });
+  env.live().emit('status', { ...status, outages_count: null });
+  has(env, 'Outages in the report period: not known, together 1 min 25 s.');
 });

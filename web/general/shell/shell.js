@@ -27,9 +27,7 @@ let opening = 0;
 let csrf = '';
 let mustChange = false;
 
-function fill(text, params) {
-  return text.replace(/\{([a-z_]+)\}/g, (m, name) => (params && name in params ? String(params[name]) : m));
-}
+const fill = (text, params) => text.replace(/\{([a-z_]+)\}/g, (m, name) => (params && name in params ? String(params[name]) : m));
 
 // t(key, params): the text of a key in the page language; a key without a text is shown marked.
 function t(key, params) {
@@ -67,9 +65,7 @@ function bind(node, value) {
   if (node.textContent !== s) node.textContent = s;
 }
 
-function state(node, value) {
-  if (node.dataset.state !== String(value || '')) node.dataset.state = String(value || '');
-}
+function state(node, value) { if (node.dataset.state !== String(value || '')) node.dataset.state = String(value || ''); }
 
 function show(node, on) { if (node.hidden === on) node.hidden = !on; }
 function say(msg, key, params) { show(msg, Boolean(key)); bind(msg, key ? t(key, params) : ''); }
@@ -129,18 +125,27 @@ const fmt = {
   int: (n) => (isNum(n) ? String(n) : null),
 };
 
-// failure(status, body): the refusal as the pages read it: the error code, its text key, the first
-// issue's field and code, the wait the box asks for. Nothing of the body is shown but through keys.
+const word = (v) => (typeof v === 'string' && /^[a-z_]{1,40}$/.test(v) ? v : '');
+
+// issuesOf: the issues of an error body (F-04e 4.8) as {field, code}; field is a member name of the
+// box's own grammar, code a code word; anything else is left out. At most 64.
+const issueOK = (i) => i && typeof i === 'object' && typeof i.field === 'string' && /^[a-z0-9_.[\]]{1,80}$/.test(i.field) && word(i.code);
+const issuesOf = (list) => (Array.isArray(list) ? list.slice(0, 64).filter(issueOK).map((i) => ({ field: i.field, code: i.code })) : []);
+
+// failure(status, body): the refusal as the pages read it: the error code, its text key, every
+// issue (and the first one's field and code), the wait the box asks for, the job it names.
+// Nothing of the body is shown but through keys.
 function failure(status, body) {
   const e = body && typeof body.error === 'object' && body.error ? body.error : {};
-  const issue = Array.isArray(e.issues) && e.issues[0] && typeof e.issues[0] === 'object' ? e.issues[0] : {};
   const err = new Error('api');
   err.status = status;
-  err.code = typeof e.code === 'string' && /^[a-z_]{1,40}$/.test(e.code) ? e.code : '';
+  err.code = word(e.code);
   err.key = err.code ? 'error.' + err.code : 'error.unreachable';
-  err.field = typeof issue.field === 'string' ? issue.field : '';
-  err.reason = typeof issue.code === 'string' ? issue.code : '';
-  err.retry = isNum(e.retry_after_s) ? e.retry_after_s : null;
+  err.issues = issuesOf(e.issues);
+  [err.field, err.reason] = err.issues.length ? [err.issues[0].field, err.issues[0].code] : ['', ''];
+  err.retry = isNum(e.retry_after_s) && e.retry_after_s >= 0 ? Math.ceil(e.retry_after_s) : null;
+  const job = e.params && typeof e.params === 'object' ? e.params.job : '';
+  err.job = typeof job === 'string' && /^[a-z0-9_-]{1,64}$/.test(job) ? job : '';
   return err;
 }
 
@@ -148,21 +153,17 @@ function failure(status, body) {
 // or ended session shows the login; a wrong password of a re-check keeps the page.
 async function call(path, init) {
   let r;
-  try {
-    r = await fetch(path, init);
-  } catch (x) {
-    throw failure(0, null);
-  }
+  try { r = await fetch(path, init); } catch (x) { throw failure(0, null); }
   let body = null;
-  try {
-    body = await r.json();
-  } catch (x) {
-    body = null;
-  }
+  try { body = await r.json(); } catch (x) { body = null; }
   const ok = r.status >= 200 && r.status < 300 && body !== null && typeof body === 'object';
   if (ok) return body;
   const err = failure(r.status, body);
   if (r.status === 401 && err.code !== 'bad_credentials') loginView('error.' + (err.code || 'unauthenticated'));
+  if (r.status === 403 && err.code === 'password_change_required' && !mustChange) {
+    mustChange = true;
+    passwordView();
+  }
   throw err;
 }
 
@@ -182,11 +183,7 @@ function wait(ms) { return new Promise((done) => AbortSignal.timeout(ms).addEven
 function onEvent(topic, data) {
   if (last.get(topic) === data) return;
   let value;
-  try {
-    value = JSON.parse(data);
-  } catch (e) {
-    return;
-  }
+  try { value = JSON.parse(data); } catch (e) { return; }
   last.set(topic, data);
   if (topic === 'status') header(value);
   if (current && current.mod && current.def.topics.includes(topic)) current.mod.update(topic, value);
@@ -225,11 +222,7 @@ async function streamFailed(s, topics) {
   s.close();
   stream = null;
   let live = false;
-  try {
-    live = (await readSession()).authenticated === true;
-  } catch (e) {
-    live = false;
-  }
+  try { live = (await readSession()).authenticated === true; } catch (e) { live = false; }
   if (!live) return loginView('error.session_expired');
   if (streamTopics === topics) poll(++polling, topics);
   return undefined;
@@ -293,7 +286,7 @@ function notFound(main) {
 
 function context(root, def) {
   return {
-    root, t, code, fmt, el, add, bind, state, show, rows, api, post, notice,
+    root, t, code, fmt, el, add, bind, state, show, rows, api, post, notice, say,
     param(name) {
       return def.params && def.params.includes(name) ? new URLSearchParams(location.search).get(name) : null;
     },
@@ -428,6 +421,17 @@ function passwordFault(cur, next, again) {
   return '';
 }
 
+// PASSWORD_KEYS: the text of a refused change (S-01h D6) by its code, or by the new password's
+// issue code; a wait the box names is said with its seconds; else the error's own text.
+const PASSWORD_KEYS = new Map([['not_found', 'password.not_ready'], ['bad_credentials', 'password.bad_current'], ['weak', 'password.weak'],
+  ['same', 'password.same'], ['length', 'password.too_short'], ['control_char', 'password.control_char']]);
+const WAITS = ['login_locked', 'rate_limited'];
+function passwordKey(err) {
+  const by = err.code === 'invalid' ? err.reason : err.code;
+  if (PASSWORD_KEYS.has(by)) return PASSWORD_KEYS.get(by);
+  return WAITS.includes(err.code) && err.retry !== null ? 'shell.retry_after' : err.key;
+}
+
 async function submitPassword(inputs, button, msg) {
   const [cur, next, again] = inputs.map((i) => i.value);
   const fault = passwordFault(cur, next, again);
@@ -436,21 +440,17 @@ async function submitPassword(inputs, button, msg) {
   button.disabled = true;
   try {
     await post('/api/system/credentials', { current_password: cur, username: OWNER, password: next });
-    await readSession();
-    return enter(new URL(location.href));
   } catch (err) {
     button.disabled = false;
-    say(msg, err.code === 'not_found' ? 'password.not_ready' : err.key);
+    return say(msg, passwordKey(err), { n: err.retry === null ? MIN_PASSWORD : err.retry });
   }
-  return undefined;
+  // the password is changed; a session that cannot be read now is a login with the new one
+  try { await readSession(); } catch (e) { return loginView('password.changed_login'); }
+  return enter(new URL(location.href));
 }
 
 async function logout() {
-  try {
-    await post('/api/auth/logout', {});
-  } catch (e) {
-    csrf = '';
-  }
+  try { await post('/api/auth/logout', {}); } catch (e) { csrf = ''; }
   loginView('login.logged_out');
 }
 
