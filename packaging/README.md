@@ -24,7 +24,8 @@ nmbd has no fork or exec under its seccomp filter, so Ookla's program is started
 1. `install -m 0755 nmb-ookla /usr/bin/nmb-ookla`
 2. `install -m 0644 sysusers.d/nmb-ookla.conf /usr/lib/sysusers.d/ && systemd-sysusers`
 3. `install -d -o root -g root -m 0755 /var/lib/nmb-ookla /var/lib/nmb-ookla/1.2.0`
-   (nmbd's filter has no mkdir; `--ookla-install` makes them itself when it can)
+   (nmbd's filter refuses mkdir; `--ookla-install` uses these folders as they are and
+   writes the program and `install.json` there, outside nmbd's own `/var/lib/nmbd`)
 4. `install -m 0644 systemd/nmb-ookla.service /etc/systemd/system/ && systemctl daemon-reload`
 5. `nmbd --ookla-accept` (the owner reads and accepts the terms), then `nmbd --ookla-install`
    (pinned download, SHA-256 checked, program and `install.json` root-owned read-only)
