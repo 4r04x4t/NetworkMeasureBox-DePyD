@@ -170,7 +170,10 @@ func (s *Server) Serve(ln net.Listener) error {
 		WriteTimeout:      s.writeTimeout,
 		MaxHeaderBytes:    maxHeaderBytes,
 		Protocols:         protocols,
-		ErrorLog:          log.New(io.Discard, "", 0), // net/http's lines name peers; nothing is logged here
+		HTTP2:             &http.HTTP2Config{MaxConcurrentStreams: MaxStreamsPerConn},
+		// "OPTIONS *" goes through the network and Host checks like every request
+		DisableGeneralOptionsHandler: true,
+		ErrorLog:                     log.New(io.Discard, "", 0), // net/http's lines name peers; nothing is logged here
 	}
 	s.ln = newLimitListener(ln, s.cfg.Clock, s.cfg.TLS == nil, s.cfg.Notice, s.cfg.Trust)
 	srv, limited := s.srv, s.ln

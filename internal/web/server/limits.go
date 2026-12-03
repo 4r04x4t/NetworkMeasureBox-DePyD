@@ -29,9 +29,12 @@ const (
 	// network that is not trusted.
 	MaxUntrustedConns   = 16
 	MaxUntrustedPerAddr = 4
-	untrustedV6Prefix   = 64
-	refuseWriters       = 8
-	refuseTimeout       = 2 * time.Second
+	// MaxStreamsPerConn bounds the requests one HTTP/2 connection carries at once, so the
+	// connection limits above still bound the requests in flight (KF-0273/KF-0278).
+	MaxStreamsPerConn = 4
+	untrustedV6Prefix = 64
+	refuseWriters     = 8
+	refuseTimeout     = 2 * time.Second
 	// NoticeOverloaded counts a connection turned away; NoticePanic a handler that panicked.
 	NoticeOverloaded = "web_overloaded"
 	NoticePanic      = "web_panic"
