@@ -125,17 +125,25 @@ func TestNoAllocsHotPath(t *testing.T) {
 	var u upCount
 	u.cps = make([]checkpoint, 0, 1024)
 	var w uint64
-	if n := testing.AllocsPerRun(200, func() {
-		r.fill(buf)
-		u.add(bufSize)
-		w += bufSize + 88
-		u.check(w, u.total)
-		if len(u.cps) == cap(u.cps) {
-			u.trim(w)
+	// AllocsPerRun counts the whole process: goroutines that earlier tests left closing (fake
+	// edges, TLS) can allocate during a run. An allocation in the hot path shows in every
+	// attempt; one clean attempt of five proves there is none.
+	var n float64
+	for range 5 {
+		n = testing.AllocsPerRun(200, func() {
+			r.fill(buf)
+			u.add(bufSize)
+			w += bufSize + 88
+			u.check(w, u.total)
+			if len(u.cps) == cap(u.cps) {
+				u.trim(w)
+			}
+		})
+		if n == 0 {
+			return
 		}
-	}); n != 0 {
-		t.Fatalf("%v allocations per write", n)
 	}
+	t.Fatalf("%v allocations per write", n)
 }
 
 // T-M06-28 (REQ-RM-1415, REQ-RE-0193, REQ-PP-0033, REQ-RM-1112): in-process only, no

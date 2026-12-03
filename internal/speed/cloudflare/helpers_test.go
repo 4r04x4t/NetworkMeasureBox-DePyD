@@ -57,7 +57,10 @@ func (n *fakeNet) dial(ctx context.Context, network, address string) (net.Conn, 
 	fail, delay := n.fail, n.delay
 	n.mu.Unlock()
 	if delay > 0 {
-		if err := n.sleep(ctx, delay); err != nil {
+		n.lock.delaying(1)
+		err := n.sleep(ctx, delay)
+		n.lock.delaying(-1)
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -194,6 +197,7 @@ func (b *bed) awaitProgress() {
 		case <-b.lock.signal:
 		case <-stall:
 			b.fallbacks.Add(1)
+			b.t.Logf("lock-step bound at %v: %s (waiters %d pending %d)", b.clk.Wall().Format("15:04:05.000"), b.lock.state(), b.clk.Waiters(), b.clk.Pending())
 			return
 		}
 	}
