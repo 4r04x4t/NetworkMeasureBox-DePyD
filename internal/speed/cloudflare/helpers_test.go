@@ -129,6 +129,7 @@ func (b *bed) runCtx(ctx context.Context, req speed.Request) speed.Result {
 	res, err := e.Run(ctx, req)
 	close(done)
 	_ = b.edge.ln.Close()
+	b.edge.release()
 	b.edge.wg.Wait() // every request the client sent is recorded
 	if err != nil {
 		b.t.Fatalf("Run: %v", err)

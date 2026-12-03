@@ -51,8 +51,9 @@ func (r *run) phase(ctx context.Context, down bool) *dirResult {
 		go func() { defer wg.Done(); st.run(pctx, c) }()
 	}
 	res.taking = len(res.streams)
-	wg.Add(1)
+	wg.Add(2)
 	go func() { defer wg.Done(); r.probe(pctx, from, to, &res.lat) }()
+	go func() { defer wg.Done(); r.watch(pctx, res.streams) }()
 	r.window(pctx, res, from, to)
 	cancel()
 	wg.Wait()
@@ -123,6 +124,9 @@ func (r *run) judge(ctx context.Context, res *dirResult) {
 		return
 	case res.windowNs < uint64(minWindow):
 		res.reason = ReasonWindowShort
+		return
+	case res.bytes == 0:
+		res.reason = speed.ReasonNoData // nothing moved in the window: no value, never 0 bit/s
 		return
 	}
 	for _, st := range res.streams {

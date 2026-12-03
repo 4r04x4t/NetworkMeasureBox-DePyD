@@ -49,13 +49,21 @@ type fakeEdge struct {
 	answer func(rq fakeReq, n int) (head string, use bool, closeConn bool)
 	// cut, when set, closes a download connection after that many body bytes (a drop).
 	cut func(conn, req int) int64
+	// stall, when it says so, sends 64 KiB of the answer and then nothing until the client
+	// closes the connection (a stalled stream).
+	stall func(conn, req int) bool
 	// slowUp, when > 0, reads an upload body at most that many bytes per progress tick.
 	mu      sync.Mutex
 	reqs    []fakeReq
 	conns   int
 	upBytes int64
 	wg      sync.WaitGroup
+	done    chan struct{}
+	once    sync.Once
 }
+
+// release ends every stalled answer.
+func (s *fakeEdge) release() { s.once.Do(func() { close(s.done) }) }
 
 const defaultMeta = "colo: XXA\r\ncity: Testville\r\ncountry: ZZ\r\nasn: 64500\r\nlatitude: 1.5\r\nlongitude: 2.5\r\n" +
 	"postalcode: 99999\r\ntimezone: Etc/UTC\r\ncf-meta-ip: 2001:db8::7\r\ncf-ray: 0123456789abcdef-XXA\r\n" +
@@ -70,7 +78,8 @@ func startEdge(t *testing.T, ca testCA) *fakeEdge {
 		t.Fatalf("listen: %v", err)
 	}
 	s := &fakeEdge{ln: ln, tls: ca.srv, progress: make(chan struct{}, 1), dlCap: 1 << 20, meta: defaultMeta}
-	t.Cleanup(func() { _ = ln.Close(); s.wg.Wait() })
+	s.done = make(chan struct{})
+	t.Cleanup(func() { _ = ln.Close(); s.release(); s.wg.Wait() })
 	return s
 }
 
@@ -207,6 +216,13 @@ func (s *fakeEdge) down(w *bufio.Writer, n int64, connNo, reqNo int) bool {
 		meta = s.meta
 	}
 	fmt.Fprintf(w, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n%sContent-Length: %d\r\n\r\n", meta, n)
+	if s.stall != nil && n > 0 && s.stall(connNo, reqNo) {
+		_, _ = w.Write(make([]byte, 64<<10))
+		_ = w.Flush()
+		s.tick()
+		<-s.done
+		return false
+	}
 	limit := int64(-1)
 	if s.cut != nil {
 		limit = s.cut(connNo, reqNo)

@@ -34,7 +34,10 @@ type stream struct {
 	gaps    []gap
 	drops   []drop
 	reconns int
-	written bool // the acknowledged offset came from bytes written (no TCP_INFO)
+	reqs    int        // requests sent (the size sequence; per stream, not reset by a reconnect)
+	moved   uint64     // stall watch: the delivered count last seen
+	movedAt clock.Mono // and when it last changed
+	written bool       // the acknowledged offset came from bytes written (no TCP_INFO)
 }
 
 // gap is a time without a connection; end zero: still open.
@@ -49,6 +52,14 @@ type drop struct {
 	Retrans *uint32 `json:"retrans,omitempty"`
 	Lost    *uint32 `json:"lost,omitempty"`
 	Reconn  bool    `json:"reconnected"`
+}
+
+// nextSize is the stream's next request length: the sequence, then its last size again.
+func (st *stream) nextSize() int {
+	seq := st.r.e.sizes
+	n := seq[min(st.reqs, len(seq)-1)]
+	st.reqs++
+	return n
 }
 
 func newStream(r *run, down bool, idx int) *stream {
@@ -130,6 +141,7 @@ func (st *stream) attach(c *tconn) {
 	st.cur = c
 	st.up = upCount{}
 	st.up.check(c.w.written.Load(), 0)
+	st.movedAt = st.r.req.Clock.Mono() // a new connection starts its stall clock
 	if n := len(st.gaps); n > 0 && st.gaps[n-1].end.IsZero() {
 		st.gaps[n-1].end = st.r.req.Clock.Mono()
 	}
@@ -220,9 +232,9 @@ func (st *stream) session(ctx context.Context, c *tconn) error {
 	}
 }
 
-// download GETs __down?bytes=100000000 and counts its body bytes as they are read.
+// download GETs __down with the next size of the sequence and counts its body bytes as they are read.
 func (st *stream) download(ctx context.Context, c *tconn) error {
-	if err := c.send("GET", pathDown+strconv.Itoa(downRequest), 0); err != nil {
+	if err := c.send("GET", pathDown+strconv.Itoa(st.nextSize()), 0); err != nil {
 		return err
 	}
 	h, err := c.head(ctx, "download")
@@ -247,10 +259,10 @@ func (st *stream) download(ctx context.Context, c *tconn) error {
 	}
 }
 
-// upload POSTs upRequest bytes of the run's random stream; after each write the pair (wire
+// upload POSTs the next size of the sequence in bytes of the run's random stream; after each write the pair (wire
 // offset, body offset) is kept for the acknowledged count (brief 4.2 step 4).
 func (st *stream) upload(ctx context.Context, c *tconn) error {
-	size := st.r.e.upSize
+	size := st.nextSize()
 	if err := c.send("POST", pathUp, int64(size)); err != nil {
 		return err
 	}

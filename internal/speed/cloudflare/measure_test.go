@@ -187,7 +187,7 @@ func TestUnmeasuredIsNull(t *testing.T) {
 // its cause in raw; never ok.
 func TestPartialRun(t *testing.T) {
 	b := newBed(t)
-	b.tune = func(e *Engine) { e.upSize = 64 << 10 }
+	b.tune = func(e *Engine) { e.sizes = []int{64 << 10} }
 	b.edge.answer = func(rq fakeReq, _ int) (string, bool, bool) {
 		return "HTTP/1.1 500 Internal Server Error", rq.Target == "/__up", true
 	}
@@ -214,7 +214,7 @@ func TestRefusalEndsRun(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b := newBed(t)
-			b.tune = func(e *Engine) { e.upSize = 2 << 20 }
+			b.tune = func(e *Engine) { e.sizes = []int{100_000, 2 << 20} }
 			b.edge.answer = func(rq fakeReq, _ int) (string, bool, bool) {
 				return c.head, rq.Target == "/__up", false
 			}
@@ -248,7 +248,7 @@ func TestDropReconnects(t *testing.T) {
 	b := newBed(t)
 	b.step = 20 * time.Millisecond // slow hosts (QEMU): less fake time passes during a real handshake
 	b.edge.cut = func(conn, req int) int64 {
-		if conn == 2+idleSamples && req == 0 { // the first download stream's first answer
+		if conn == 2+idleSamples && req == 1 { // the first download stream's 1 MB answer
 			return 100 << 10
 		}
 		return -1

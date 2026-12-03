@@ -23,7 +23,22 @@ func TestFullRun(t *testing.T) {
 	if m["engine"] != "cloudflare" || m["engine_version"] != EngineVersion {
 		t.Fatalf("engine %v", m["engine"])
 	}
-	downs := paths(b.edge.requests(), "/__down?bytes=100000000")
+	// the size sequence of Cloudflare's own test, none above 25 MB, the last one repeated
+	var seq []string
+	for _, rq := range b.edge.requests() {
+		if rq.Target == "/__down?bytes=0" || !strings.HasPrefix(rq.Target, "/__down") {
+			continue
+		}
+		seq = append(seq, strings.TrimPrefix(rq.Target, "/__down?bytes="))
+	}
+	counts := map[string]int{}
+	for _, s := range seq {
+		counts[s]++
+	}
+	if counts["100000"] != streams || counts["1000000"] != streams || counts["10000000"] != streams || counts["25000000"] < streams || len(counts) != 4 {
+		t.Fatalf("download sizes %v", counts)
+	}
+	downs := seq
 	if len(downs) <= streams {
 		t.Fatalf("download requests %d: no keep-alive repeat", len(downs))
 	}

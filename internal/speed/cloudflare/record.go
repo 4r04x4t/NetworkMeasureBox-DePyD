@@ -47,6 +47,8 @@ type record struct {
 	UserAgentCustom  int               `json:"user_agent_custom"`
 	Down             *dirRecord        `json:"download,omitempty"`
 	Up               *dirRecord        `json:"upload,omitempty"`
+	UploadSkipped    bool              `json:"upload_skipped_budget,omitempty"`
+	EstimateBytes    uint64            `json:"estimate_bytes,omitempty"`
 	StreamsDropped   int               `json:"streams_dropped"`
 	BytesInflightMax uint64            `json:"bytes_down_inflight_max"`
 	FailedDirection  *failedDir        `json:"failed_direction,omitempty"`
@@ -103,7 +105,7 @@ type refusalRecord struct {
 
 func methodRecord() method {
 	return method{Streams: streams, PhaseS: int(phaseLen.Seconds()), WarmupS: int(warmup.Seconds()),
-		DownRequest: downRequest, UpRequest: upRequest, IdleSamples: idleSamples,
+		DownRequest: maxRequest, UpRequest: maxRequest, IdleSamples: idleSamples,
 		ProbeMs: int(probeInterval.Milliseconds()), Unit: "http_body", UploadCount: "tcp_acked",
 		ByteCount: "tcp_info", TLSOverheadNt: "removed_by_checkpoints"}
 }
@@ -143,6 +145,9 @@ func (r *run) assemble(res speed.Result) speed.Result {
 		r.rec.Refusal = &refusalRecord{Code: ref.Code, RetryAfterS: int64(ref.RetryAfter.Seconds()), Phase: ref.Phase}
 	}
 	res.Usage = r.usage()
+	if res.DownBps != nil && res.UpBps != nil {
+		r.rec.EstimateBytes = EstimateBytes(uint64(*res.DownBps), uint64(*res.UpBps), r.rmemMax())
+	}
 	r.rec.BytesInflightMax = r.inflight.Load()
 	r.rec.Engine, r.rec.EngineVersion, r.rec.ServerHost = Code, EngineVersion, r.e.d.Host
 	if r.rec.ServerName == "" {

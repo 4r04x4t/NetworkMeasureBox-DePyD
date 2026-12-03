@@ -35,8 +35,8 @@ const (
 	idleSamples      = 20
 	idleInterval     = 80 * time.Millisecond
 	probeInterval    = 500 * time.Millisecond
-	downRequest      = 100_000_000
-	upRequest        = 25_000_000
+	maxRequest       = 25_000_000 // no request above 25 MB (orchestrator, 2026-12-03)
+	stallTimeout     = 5 * time.Second
 	connectTimeout   = 5 * time.Second
 	headTimeout      = 5 * time.Second
 	reconnectPause   = 200 * time.Millisecond
@@ -67,15 +67,26 @@ type Deps struct {
 	Host string
 	// TCPInfo reads a socket's counters; nil: the kernel's TCP_INFO.
 	TCPInfo func(any) (TCPInfo, bool)
+	// RmemMax is the kernel's largest TCP receive buffer (tcp_rmem max) for EstimateBytes; nil
+	// or false: 6 MiB, the kernel default.
+	RmemMax func() (uint64, bool)
 	// IPVersion 4 or 6 asks a family; 0: IPv4 when the answer has one, else IPv6 (brief 4.1).
 	IPVersion int
 }
 
-// Engine is the Cloudflare engine. upSize is the upload request length (upRequest; tests
+// requestSizes is the size sequence of each stream's requests, the steps of Cloudflare's own
+// public test up to 25 MB (defaultConfig.ts: 1e5, 1e6, 1e7, 2.5e7); the last size repeats until
+// the window ends. Decision of 2026-12-03 (orchestrator) after speed.cloudflare.com answered
+// 403 to a single 100 MB request under the box's own identity: the fixed-time window method is
+// unchanged (bytes counted in [t0+2 s, t0+8 s] over 4 keep-alive streams); only the request
+// lengths differ from brief 4.2 (100 MB / 25 MB), recorded as a brief note.
+func requestSizes() []int { return []int{100_000, 1_000_000, 10_000_000, maxRequest} }
+
+// Engine is the Cloudflare engine. sizes is the request size sequence (requestSizes; tests
 // shorten it so that requests end inside a fake-clock window).
 type Engine struct {
-	d      Deps
-	upSize int
+	d     Deps
+	sizes []int
 }
 
 // New checks the parts.
@@ -92,7 +103,7 @@ func New(d Deps) (*Engine, error) {
 	if d.TCPInfo == nil {
 		d.TCPInfo = readTCPInfo
 	}
-	return &Engine{d: d, upSize: upRequest}, nil
+	return &Engine{d: d, sizes: requestSizes()}, nil
 }
 
 // Code returns "cloudflare".
@@ -145,6 +156,12 @@ func (r *run) directions(ctx context.Context) (down, up *dirResult) {
 		return down, up
 	}
 	if dir == speed.DirectionUp || dir == speed.DirectionBoth {
+		if !r.uploadFits(down) {
+			r.mu.Lock()
+			r.rec.UploadSkipped = true
+			r.mu.Unlock()
+			return down, &dirResult{reason: speed.ReasonDataBudget}
+		}
 		up = r.phase(ctx, false)
 	}
 	return down, up
