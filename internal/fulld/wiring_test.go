@@ -185,8 +185,9 @@ func pipeWith(t *testing.T, text string) *os.File {
 func TestWebLoginIsThePlacesFile(t *testing.T) {
 	p := bedPlaces(t)
 	p.WebLogin = filepath.Join(p.StateRoot, "web-login")
-	if l := p.Web(clock.New(nil, nil)).Login; l == nil || l.Ready() {
-		t.Fatal("a login is ready without its file")
+	// the general login is ready with its factory default (S-01h): no file is no refusal
+	if l := p.Web(clock.New(nil, nil)).Login; l == nil || !l.Ready() {
+		t.Fatal("the factory login is not ready without a file")
 	}
 	null, err := os.Open(os.DevNull)
 	do(t, err)
@@ -213,7 +214,10 @@ func TestWebLoginIsThePlacesFile(t *testing.T) {
 	}
 	elsewhere := p
 	elsewhere.WebLogin = filepath.Join(p.StateRoot, "other-login")
-	if l := elsewhere.Web(clock.New(nil, nil)).Login; l == nil || l.Ready() {
-		t.Fatal("a login at another path is ready")
+	if src := elsewhere.WebLoginState(); src != WebLoginDefault {
+		t.Fatalf("a login at another path is taken: web_login %s", src)
+	}
+	if src := p.WebLoginState(); src != WebLoginRoot {
+		t.Fatalf("the client's file is not root's login: web_login %s", src)
 	}
 }

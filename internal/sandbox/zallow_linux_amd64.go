@@ -29,6 +29,7 @@ func allowList() []uint32 {
 		41,  // socket
 		42,  // connect
 		44,  // sendto
+		45,  // recvfrom
 		47,  // recvmsg
 		49,  // bind
 		50,  // listen

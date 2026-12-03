@@ -72,6 +72,7 @@ type job struct {
 	state   string
 	outcome string
 	reason  speed.Reason
+	gen     jobGeneral
 	rows    []RowSummary
 	cycleTS int64
 	lockAt  clock.Mono

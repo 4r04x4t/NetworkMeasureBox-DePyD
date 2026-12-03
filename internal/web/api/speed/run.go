@@ -5,6 +5,7 @@ package speed
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"nmb/internal/speed/budget"
@@ -62,7 +63,8 @@ func rateLimited(wait time.Duration) server.Answer {
 // then, under the area's lock, the page's job, the limit and the runner's lock or queue place:
 // so of two starts at one instant one is taken and the other is busy (KF-0387, T-JOB-1).
 func (a *Area) serveRun(r *server.Request) server.Answer {
-	if ans, bad := a.runInput(r); bad {
+	engine, ans, bad := a.runInput(r)
+	if bad {
 		return ans
 	}
 	a.mu.Lock()
@@ -74,7 +76,7 @@ func (a *Area) serveRun(r *server.Request) server.Answer {
 	if wait := a.tests.wait(now); wait > 0 {
 		return rateLimited(wait)
 	}
-	id, waits, err := a.d.Runner.SubmitFrom(budget.OriginWeb)
+	id, waits, err := a.d.Runner.SubmitEngine(budget.OriginWeb, engine)
 	if err != nil {
 		return a.submitRefused(err) // a refused start does not count (orchestrator, fix round)
 	}
@@ -90,24 +92,25 @@ func (a *Area) serveRun(r *server.Request) server.Answer {
 	return server.JobStarted(j)
 }
 
-// runInput checks the members speed.run takes (KF-0489, KF-0062): an engine this build cannot
-// run is 501, never another engine; an Ookla server id with iPerf3 is not allowed; a named
-// interface is 501 until the runner binds per request.
-func (a *Area) runInput(r *server.Request) (server.Answer, bool) {
+// runInput checks the members speed.run takes (KF-0489, KF-0062) and gives the engine to run:
+// an engine that is not in the runner's set (package M-04c R6) is 501, never another engine;
+// an Ookla server id is not allowed (this build has no Ookla); a named interface is 501 until
+// the runner binds per request.
+func (a *Area) runInput(r *server.Request) (string, server.Answer, bool) {
 	engine := a.d.Engine()
 	if r.Body.Has("engine") {
 		engine = r.Body.Str("engine")
 	}
-	if engine != engineIperf3 && engine != engineAll {
-		return refuse("not_supported", "", "the engine is not on this build", map[string]any{"engine": safeCode(engine)}), true
+	if engine != engineAll && !slices.Contains(a.d.Runner.Engines(), engine) {
+		return "", refuse("not_supported", "", "the engine is not on this build", map[string]any{"engine": safeCode(engine)}), true
 	}
 	if r.Body.Has("server_id") {
-		return refuse(server.CodeNotAllowed, "server_id", "the iPerf3 server is a setting", nil), true
+		return "", refuse(server.CodeNotAllowed, "server_id", "the iPerf3 server is a setting", nil), true
 	}
 	if r.Body.Has("interface") && r.Body.Str("interface") != ifaceAuto {
-		return refuse("not_supported", "", "no per-request interface yet", map[string]any{"reason": "bind"}), true
+		return "", refuse("not_supported", "", "no per-request interface yet", map[string]any{"reason": "bind"}), true
 	}
-	return server.Answer{}, false
+	return engine, server.Answer{}, false
 }
 
 // busyLocked: a job the page started that is not done, else a person's job that runs.
@@ -137,6 +140,8 @@ func (a *Area) submitRefused(err error) server.Answer {
 	switch {
 	case errors.Is(err, runner.ErrNotConfigured):
 		return server.Answer{Err: &server.Error{Code: server.CodeNotConfigured, Detail: "no iPerf3 server is set"}}
+	case errors.Is(err, runner.ErrEngineMissing):
+		return refuse("not_supported", "", "the engine is not on this build", nil)
 	case errors.Is(err, runner.ErrQueueFull):
 		return busyAnswer(a.namedBusyLocked())
 	case errors.Is(err, runner.ErrClosed):

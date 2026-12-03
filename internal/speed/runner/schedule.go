@@ -155,6 +155,7 @@ func (r *Runner) loop(t clock.Timer) {
 func (r *Runner) evaluate() time.Duration {
 	conf := r.o.Settings()
 	c := sched.ConfigOf(conf, len(serversOf(conf.Iperf)))
+	r.generalConfig(&c, &conf)
 	synced := r.synced()
 	now := r.o.Clock.Mono()
 	due, armed, settled := r.arm(c, synced, now, readKey{string(conf.State), conf.Reason, conf.Sum})
@@ -175,6 +176,9 @@ func (r *Runner) evaluate() time.Duration {
 	if h := sched.Judge(c, in); h != sched.HoldNone {
 		r.hold(h, now, retry)
 		return retry
+	}
+	if r.emptyPlan(&conf) {
+		return 0 // no engine is due: the cycle passes without a job (brief M-04c R2)
 	}
 	switch r.scheduled(c, &conf, now) {
 	case jobBusy:
@@ -365,6 +369,9 @@ func (r *Runner) execute(j *job, read *speedconf.Settings) {
 		conf = *read // the schedule's: the settings its evaluation read and judged
 	} else {
 		conf = r.o.Settings()
+	}
+	if r.executeSet(j, conf) {
+		return
 	}
 	servers, plan := serversOf(conf.Iperf), planOf(conf.Iperf)
 	if len(servers) == 0 {

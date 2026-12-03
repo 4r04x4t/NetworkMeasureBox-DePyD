@@ -243,8 +243,8 @@ func TestGeneralExactRules(t *testing.T) {
 }
 
 // socket: the control socket's domain, the TCP and UDP sockets of Go's net package and of the
-// iPerf3 engine, and the probe's echo socket; nothing else, in particular no raw, packet,
-// netlink or MPTCP socket.
+// iPerf3 engine, the probe's echo socket, and net.Interfaces' NETLINK_ROUTE socket (S-02w);
+// nothing else, in particular no raw, packet, other netlink or MPTCP socket.
 func TestGeneralSocketRule(t *testing.T) {
 	prog := mustBuild(t, filterSpec())
 	sock := func(domain, typ, proto uint64) uint32 {
@@ -257,13 +257,20 @@ func TestGeneralSocketRule(t *testing.T) {
 		{syscall.AF_INET6, syscall.SOCK_STREAM | flags, syscall.IPPROTO_TCP}, {syscall.AF_INET6, syscall.SOCK_STREAM | flags, 0},
 		{syscall.AF_INET, syscall.SOCK_DGRAM | flags, syscall.IPPROTO_ICMP},
 		{syscall.AF_INET, syscall.SOCK_DGRAM | flags, 0}, {syscall.AF_INET6, syscall.SOCK_DGRAM | flags, 0},
+		// net.Interfaces' NETLINK_ROUTE socket (package S-02w)
+		{syscall.AF_NETLINK, syscall.SOCK_RAW | syscall.SOCK_CLOEXEC, syscall.NETLINK_ROUTE}, {syscall.AF_NETLINK, syscall.SOCK_RAW, 0},
 	} {
 		if got := sock(ok[0], ok[1], ok[2]); got != seccompRetAllow {
 			t.Errorf("socket(%d, %#x, %d): %#x, want allow", ok[0], ok[1], ok[2], got)
 		}
 	}
 	for _, bad := range [][3]uint64{
-		{syscall.AF_NETLINK, syscall.SOCK_RAW, 0}, {syscall.AF_NETLINK, syscall.SOCK_DGRAM | flags, 0},
+		// netlink only as NETLINK_ROUTE over SOCK_RAW: no other protocol, no datagram socket
+		{syscall.AF_NETLINK, syscall.SOCK_DGRAM | flags, 0}, {syscall.AF_NETLINK, syscall.SOCK_DGRAM, syscall.NETLINK_ROUTE},
+		{syscall.AF_NETLINK, syscall.SOCK_RAW, syscall.NETLINK_INET_DIAG}, {syscall.AF_NETLINK, syscall.SOCK_RAW, syscall.NETLINK_AUDIT},
+		{syscall.AF_NETLINK, syscall.SOCK_RAW, syscall.NETLINK_NETFILTER}, {syscall.AF_NETLINK, syscall.SOCK_RAW, syscall.NETLINK_KOBJECT_UEVENT},
+		{syscall.AF_NETLINK, syscall.SOCK_RAW, syscall.NETLINK_GENERIC}, {syscall.AF_NETLINK, syscall.SOCK_RAW, syscall.NETLINK_XFRM},
+		{syscall.AF_NETLINK, syscall.SOCK_RAW | 0x100, 0}, {syscall.AF_NETLINK, syscall.SOCK_SEQPACKET, 0},
 		// a UDP socket only with protocol 0, as Go's net makes it; no MPTCP socket (262)
 		{syscall.AF_INET, syscall.SOCK_DGRAM, syscall.IPPROTO_UDP}, {syscall.AF_INET, syscall.SOCK_STREAM | flags, 262},
 		{syscall.AF_PACKET, syscall.SOCK_RAW, 0}, {syscall.AF_PACKET, syscall.SOCK_DGRAM, 0},

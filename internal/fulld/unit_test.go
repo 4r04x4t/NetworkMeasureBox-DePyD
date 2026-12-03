@@ -93,7 +93,7 @@ var reviewedUnit = map[string]string{
 	"Service/ProtectKernelTunables":   "yes",
 	"Service/ProtectKernelLogs":       "yes",
 	"Service/ProtectHostname":         "yes",
-	"Service/RestrictAddressFamilies": "AF_UNIX AF_INET AF_INET6",
+	"Service/RestrictAddressFamilies": "AF_UNIX AF_INET AF_INET6 AF_NETLINK", // AF_NETLINK: the web trust's address table (S-02w)
 	"Service/RestrictNamespaces":      "yes",
 	"Service/RestrictRealtime":        "yes",
 	"Service/RestrictSUIDSGID":        "yes",
