@@ -172,7 +172,7 @@ func (s *Server) Serve(ln net.Listener) error {
 		Protocols:         protocols,
 		ErrorLog:          log.New(io.Discard, "", 0), // net/http's lines name peers; nothing is logged here
 	}
-	s.ln = newLimitListener(ln, s.cfg.Clock, s.cfg.TLS == nil, s.cfg.Notice)
+	s.ln = newLimitListener(ln, s.cfg.Clock, s.cfg.TLS == nil, s.cfg.Notice, s.cfg.Trust)
 	srv, limited := s.srv, s.ln
 	s.mu.Unlock()
 	var err error
@@ -375,16 +375,5 @@ func addrOf(hostPort string) netip.Addr {
 // localOf is the local address a request's connection arrived on, with its zone.
 func localOf(r *http.Request) netip.AddrPort {
 	a, _ := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
-	if a == nil {
-		return netip.AddrPort{}
-	}
-	if tcp, ok := a.(*net.TCPAddr); ok {
-		ap := tcp.AddrPort()
-		return netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
-	}
-	ap, err := netip.ParseAddrPort(a.String())
-	if err != nil {
-		return netip.AddrPort{}
-	}
-	return netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
+	return addrPortOf(a)
 }

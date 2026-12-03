@@ -233,6 +233,24 @@ func TestRateLimits(t *testing.T) {
 	}
 }
 
+// KF-0273, KF-0278 (F-04e 4.11): a public route asked with a session counts in the read
+// table of that session, not in the public table.
+func TestRatePublicWithSession(t *testing.T) {
+	b, e := roleBed(t, nil)
+	b.public.Store(true)
+	s := b.signIn()
+	for i := range 40 {
+		if a := b.get("/api/health", s.headers()...); a.status != 200 {
+			t.Fatalf("session read %d: %d", i, a.status)
+		}
+	}
+	want(t, "public route with a spent session read count", b.get("/api/test/results", s.headers()...), 429, server.CodeRateLimited)
+	want(t, "the same route without the session", b.get("/api/test/results"), 200, "")
+	if e.runs.Load() != 1 {
+		t.Fatalf("runs %d, want 1", e.runs.Load())
+	}
+}
+
 // Python is wrong (server.py 99-121: a dict without bound): at most 4,096 keys are kept, the
 // one used longest ago is dropped.
 func TestRateTableBounded(t *testing.T) {

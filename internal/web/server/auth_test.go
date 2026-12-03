@@ -238,6 +238,11 @@ func TestCSRFCrossOrigin(t *testing.T) {
 		{"Origin: https://localhost"},
 		{"Origin: null"},
 		{"Origin: http://localhost:81"},
+		{"Origin: http://localhost/x"},
+		{"Origin: http://localhost/"},
+		{"Origin: http://localhost?a"},
+		{"Origin: http://u@localhost"},
+		{"Origin: http://u:p@localhost"},
 	}
 	for _, marks := range cross {
 		b.clk.Advance(time.Second)

@@ -13,7 +13,11 @@ import (
 )
 
 // Connection limits (F-04e 4.2; KF-0273, KF-0278): at most MaxConns open connections and
-// MaxConnsPerAddr from one client address. A connection over a limit gets one fixed 503
+// MaxConnsPerAddr from one client address. A connection that arrives on a network that is
+// not trusted (Config.Trust of its local address, decided in Accept before any slot is taken)
+// counts in its own, smaller pool: MaxUntrustedConns in all and MaxUntrustedPerAddr from one
+// address, an IPv6 address counted by its /64. Peers that only ever get 403 (or the first
+// start) can therefore never take the trusted owner's places. A connection over a limit gets one fixed 503
 // "overloaded" answer and is closed; the answer is written by a bounded number of helpers
 // under a timer, so refusing never waits for a slow client and never holds the accept loop.
 
@@ -21,8 +25,13 @@ const (
 	// MaxConns and MaxConnsPerAddr are the limits of F-04e 4.2.
 	MaxConns        = 64
 	MaxConnsPerAddr = 16
-	refuseWriters   = 8
-	refuseTimeout   = 2 * time.Second
+	// MaxUntrustedConns and MaxUntrustedPerAddr are the separate pool of connections from a
+	// network that is not trusted.
+	MaxUntrustedConns   = 16
+	MaxUntrustedPerAddr = 4
+	untrustedV6Prefix   = 64
+	refuseWriters       = 8
+	refuseTimeout       = 2 * time.Second
 	// NoticeOverloaded counts a connection turned away; NoticePanic a handler that panicked.
 	NoticeOverloaded = "web_overloaded"
 	NoticePanic      = "web_panic"
@@ -33,15 +42,43 @@ type limitListener struct {
 	clk    clock.Clock
 	plain  bool // the 503 can be written as text (no TLS on this listener)
 	notice func(string)
+	trust  func(local netip.AddrPort) Network
 	slots  chan struct{} // the helpers that write a refusal
 	mu     sync.Mutex
-	total  int
-	per    map[netip.Addr]int
+	pools  [2]connPool // [0] trusted, [1] not trusted
 }
 
-func newLimitListener(ln net.Listener, clk clock.Clock, plain bool, notice func(string)) *limitListener {
-	return &limitListener{Listener: ln, clk: clk, plain: plain, notice: notice,
-		slots: make(chan struct{}, refuseWriters), per: map[netip.Addr]int{}}
+// connPool counts the open connections of one pool.
+type connPool struct {
+	max, maxPer int
+	total       int
+	per         map[netip.Addr]int
+}
+
+func newLimitListener(ln net.Listener, clk clock.Clock, plain bool, notice func(string),
+	trust func(local netip.AddrPort) Network) *limitListener {
+	return &limitListener{Listener: ln, clk: clk, plain: plain, notice: notice, trust: trust,
+		slots: make(chan struct{}, refuseWriters), pools: [2]connPool{
+			{max: MaxConns, maxPer: MaxConnsPerAddr, per: map[netip.Addr]int{}},
+			{max: MaxUntrustedConns, maxPer: MaxUntrustedPerAddr, per: map[netip.Addr]int{}},
+		}}
+}
+
+// poolOf picks the pool and the counted address of a connection. The trust decision is the
+// same one network() makes per request; without both addresses it is untrusted (fail closed).
+func (l *limitListener) poolOf(c net.Conn) (int, netip.Addr) {
+	peer := addrPortOf(c.RemoteAddr())
+	local := addrPortOf(c.LocalAddr())
+	addr := peer.Addr().WithZone("")
+	if peer.IsValid() && local.IsValid() && l.trust(local) == NetTrusted {
+		return 0, addr
+	}
+	if addr.Is6() {
+		if p, err := addr.Prefix(untrustedV6Prefix); err == nil {
+			addr = p.Addr()
+		}
+	}
+	return 1, addr
 }
 
 // Accept returns the next connection that is within the limits.
@@ -51,39 +88,41 @@ func (l *limitListener) Accept() (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		addr := connAddr(c.RemoteAddr())
-		if l.take(addr) {
-			return &countedConn{Conn: c, release: func() { l.release(addr) }}, nil
+		pool, addr := l.poolOf(c)
+		if l.take(pool, addr) {
+			return &countedConn{Conn: c, release: func() { l.release(pool, addr) }}, nil
 		}
 		l.notice(NoticeOverloaded)
 		l.refuse(c)
 	}
 }
 
-func (l *limitListener) take(addr netip.Addr) bool {
+func (l *limitListener) take(pool int, addr netip.Addr) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.total >= MaxConns || l.per[addr] >= MaxConnsPerAddr {
+	p := &l.pools[pool]
+	if p.total >= p.max || p.per[addr] >= p.maxPer {
 		return false
 	}
-	l.total++
-	l.per[addr]++
+	p.total++
+	p.per[addr]++
 	return true
 }
 
-func (l *limitListener) release(addr netip.Addr) {
+func (l *limitListener) release(pool int, addr netip.Addr) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.total--
-	if l.per[addr]--; l.per[addr] <= 0 {
-		delete(l.per, addr)
+	p := &l.pools[pool]
+	p.total--
+	if p.per[addr]--; p.per[addr] <= 0 {
+		delete(p.per, addr)
 	}
 }
 
 func (l *limitListener) open() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.total
+	return l.pools[0].total + l.pools[1].total
 }
 
 // refuse answers 503 and closes; without a free helper, or under TLS, it only closes.
@@ -129,18 +168,19 @@ func (c *countedConn) Close() error {
 	return err
 }
 
-// connAddr is the address of a connection's end without its port and zone, an IPv4-mapped
-// address as IPv4; the zero address when it cannot be read.
-func connAddr(a net.Addr) netip.Addr {
+// addrPortOf is a connection end's address and port, an IPv4-mapped address as IPv4; the
+// zero value when it cannot be read.
+func addrPortOf(a net.Addr) netip.AddrPort {
 	if a == nil {
-		return netip.Addr{}
+		return netip.AddrPort{}
 	}
 	if tcp, ok := a.(*net.TCPAddr); ok {
-		return tcp.AddrPort().Addr().Unmap().WithZone("")
+		ap := tcp.AddrPort()
+		return netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
 	}
 	ap, err := netip.ParseAddrPort(a.String())
 	if err != nil {
-		return netip.Addr{}
+		return netip.AddrPort{}
 	}
-	return ap.Addr().Unmap().WithZone("")
+	return netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
 }

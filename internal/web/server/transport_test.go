@@ -341,3 +341,73 @@ func TestSizeLimits(t *testing.T) {
 		t.Fatal("the login ran")
 	}
 }
+
+// S01g-SEC-1, verifier's repro (TestVerifyUntrustedPeersStarveTrusted): 64 connections from
+// an untrusted network, each answered 403 or turned away 503 by its own pool, and the
+// trusted owner still gets 200.
+func TestUntrustedPeersCannotStarveTrusted(t *testing.T) {
+	b := newBed(t, func(c *server.Config) { c.Trust = trustOf })
+	var held []net.Conn
+	for i := range server.MaxConns {
+		c := b.dial("192.0.2.1:80", "203.0.113."+strconv.Itoa(1+i/server.MaxConnsPerAddr)+":7")
+		a := b.exchange(c, bufio.NewReader(c), req{target: "/api/health", local: "192.0.2.1:80"})
+		if a.status != 403 && a.status != 503 {
+			t.Fatalf("untrusted connection %d: status %d", i, a.status)
+		}
+		held = append(held, c)
+	}
+	c := b.dial(loopback, client)
+	a := b.exchange(c, bufio.NewReader(c), req{target: "/api/health"})
+	if a.status != 200 {
+		t.Fatalf("trusted owner refused after %d untrusted connections: status %d", len(held), a.status)
+	}
+}
+
+// S01g-SEC-1: connections from a network that is not trusted (an unknown one included) have
+// their own pool of MaxUntrustedConns, MaxUntrustedPerAddr from one address.
+func TestUntrustedPoolSeparate(t *testing.T) {
+	b := newBed(t, func(c *server.Config) { c.Trust = trustOf })
+	var held []net.Conn
+	for i := range server.MaxUntrustedConns {
+		c := b.dial("192.0.2.1:80", "203.0.113."+strconv.Itoa(1+i/server.MaxUntrustedPerAddr)+":7")
+		a := b.exchange(c, bufio.NewReader(c), req{target: "/api/health", local: "192.0.2.1:80"})
+		want(t, "untrusted within its pool", a, 403, server.CodeUntrustedNetwork)
+		held = append(held, c)
+	}
+	over := b.dial("192.0.2.1:80", "203.0.113.200:7")
+	a := b.exchange(over, bufio.NewReader(over), req{target: "/api/health", local: "192.0.2.1:80"})
+	want(t, "untrusted pool full", a, 503, server.CodeOverloaded)
+	unk := b.dial("198.18.0.1:80", "203.0.113.201:7")
+	a = b.exchange(unk, bufio.NewReader(unk), req{target: "/api/health", local: "198.18.0.1:80"})
+	want(t, "unknown network counts in the untrusted pool", a, 503, server.CodeOverloaded)
+	if n := b.srv.OpenConns(); n != server.MaxUntrustedConns {
+		t.Fatalf("%d open, want %d", n, server.MaxUntrustedConns)
+	}
+	_ = held[0].Close()
+	waitFor(t, "a closed untrusted connection frees its place", func() bool { return b.srv.OpenConns() == server.MaxUntrustedConns-1 })
+	again := b.dial("192.0.2.1:80", "203.0.113.200:7")
+	a = b.exchange(again, bufio.NewReader(again), req{target: "/api/health", local: "192.0.2.1:80"})
+	want(t, "after a close", a, 403, server.CodeUntrustedNetwork)
+}
+
+// S01g-SEC-1: an untrusted IPv6 peer is counted by its /64, so new addresses in one /64 do
+// not get past the per-address cap.
+func TestUntrustedV6PerPrefix(t *testing.T) {
+	b := newBed(t, func(c *server.Config) { c.Trust = trustOf })
+	var held []net.Conn
+	for i := range server.MaxUntrustedPerAddr {
+		c := b.dial("192.0.2.1:80", "[2001:db8:1:2::"+strconv.Itoa(i+1)+"]:7")
+		a := b.exchange(c, bufio.NewReader(c), req{target: "/api/health", local: "192.0.2.1:80"})
+		want(t, "v6 within the cap", a, 403, server.CodeUntrustedNetwork)
+		held = append(held, c)
+	}
+	same := b.dial("192.0.2.1:80", "[2001:db8:1:2:ffff::9]:7")
+	a := b.exchange(same, bufio.NewReader(same), req{target: "/api/health", local: "192.0.2.1:80"})
+	want(t, "same /64", a, 503, server.CodeOverloaded)
+	other := b.dial("192.0.2.1:80", "[2001:db8:1:3::1]:7")
+	a = b.exchange(other, bufio.NewReader(other), req{target: "/api/health", local: "192.0.2.1:80"})
+	want(t, "another /64", a, 403, server.CodeUntrustedNetwork)
+	if len(held) != server.MaxUntrustedPerAddr {
+		t.Fatal("held")
+	}
+}
