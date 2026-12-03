@@ -31,6 +31,13 @@ func TestS02c_EventsFilterAndPage(t *testing.T) {
 			t.Errorf("%s: %d %s, want 400", q, a.status, a.body)
 		}
 	}
+	edge := strconv.FormatInt(baseTS, 10)
+	if a := b.get("/api/events?from=" + strconv.FormatInt(baseTS+1, 10) + "&to=" + edge); a.status != http.StatusBadRequest || a.code(t) != server.CodeInvalid {
+		t.Fatalf("from = to + 1: %d %s", a.status, a.body)
+	}
+	if l := b.get("/api/events?from=" + edge + "&to=" + edge).list(t); len(l.Events) != 1 || l.Events[0].TS != baseTS {
+		t.Fatalf("from = to: %+v", l.Events)
+	}
 	if a := b.get("/api/events?from=2026-12-04&to=2026-12-03"); a.status != http.StatusBadRequest || a.code(t) != server.CodeInvalid {
 		t.Fatalf("from > to: %d %s", a.status, a.body)
 	}
@@ -140,6 +147,25 @@ func TestS02c_OutageEvents(t *testing.T) {
 	}
 }
 
+// S02-R15 (verify m1): an outage timed on an unsynced clock marks its end too, and a clock
+// step while it was open is shown on the end.
+func TestS02c_OutageEndClockMarks(t *testing.T) {
+	b := newBed(t)
+	id := b.out.closeMarked(baseTS)
+	plain := b.out.close(baseTS+60_000, "all_targets_lost")
+	l := b.get("/api/events?kind=outage_end").list(t)
+	if len(l.Events) != 2 {
+		t.Fatalf("%+v", l.Events)
+	}
+	marked, clean := l.Events[1], l.Events[0]
+	if num(marked.Params["outage"]) != id || marked.Params["clock"] != "unsynced" || marked.Params["clock_step"] != true {
+		t.Fatalf("marked end: %+v", marked)
+	}
+	if num(clean.Params["outage"]) != plain || len(clean.Params) != 3 {
+		t.Fatalf("plain end: %+v", clean)
+	}
+}
+
 func num(v any) int64 {
 	f, _ := v.(float64)
 	return int64(f)
@@ -237,6 +263,15 @@ func TestS02c_NoReaderAndBrokenReader(t *testing.T) {
 	b.out.close(baseTS, "all_targets_lost")
 	if a := get(srv, b.clk, cookie, "/api/events"); a.status != http.StatusServiceUnavailable {
 		t.Fatalf("broken reader: %d %s", a.status, a.body)
+	}
+	// verify m2: ids that do not grow inside one page (no More) are caught by the id check
+	src.Attach(func(after int64, limit int) events.OutagePage {
+		rows := b.out.read(0, limit).Rows
+		dup := rows[0]
+		return events.OutagePage{Rows: append(rows, dup)}
+	})
+	if a := get(srv, b.clk, cookie, "/api/events"); a.status != http.StatusServiceUnavailable {
+		t.Fatalf("ids not growing: %d %s", a.status, a.body)
 	}
 	if err := events.Register(srv, events.Deps{}); err == nil {
 		t.Fatal("registered without a source")

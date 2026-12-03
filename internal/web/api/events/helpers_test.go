@@ -65,6 +65,16 @@ func (f *fakeOutages) close(ts int64, cause string) int64 {
 	return f.nextID
 }
 
+// closeMarked adds a closed outage timed on an unsynced clock across which the clock stepped.
+func (f *fakeOutages) closeMarked(ts int64) int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextID++
+	f.rows = append(f.rows, outage.Row{ID: f.nextID, StartTS: ts, EndTS: ts + 5000, DurationMs: 5000,
+		DurationSrc: "wall_uncertain", Cause: "all_targets_lost", Clock: outage.ClockUnsynced, ClockStep: true})
+	return f.nextID
+}
+
 // openOne opens an outage at ts (no id yet in routerd's list: the reader fills the next one).
 func (f *fakeOutages) openOne(ts int64) {
 	f.mu.Lock()
