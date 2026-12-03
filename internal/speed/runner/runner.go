@@ -45,8 +45,10 @@ type ResolveFunc func(ctx context.Context, host string) ([]netip.Addr, error)
 
 // Options is everything a Runner uses.
 type Options struct {
-	Clock         clock.Clock
-	Engine        speed.Engine
+	Clock  clock.Clock
+	Engine speed.Engine
+	// GeneralOptions are the general build's engine set (package M-04c); empty on the router.
+	GeneralOptions
 	EngineVersion string // the engine's record version (engine_version)
 	NMBVersion    string // the build's version text; "": NULL
 	Store         Store
@@ -83,6 +85,7 @@ const keptJobs = 8
 // Runner runs the jobs. Its methods may be called from several goroutines.
 type Runner struct {
 	o    Options
+	gen  generalState
 	lock lock
 	logq logQueue
 
@@ -102,7 +105,7 @@ type Runner struct {
 
 // New checks the options and makes a runner; Start starts its schedule.
 func New(o Options) (*Runner, error) {
-	if o.Clock == nil || o.Engine == nil || o.Store == nil || o.Settings == nil || o.Links == nil || o.Dial == nil {
+	if o.Clock == nil || !o.hasEngine() || o.Store == nil || o.Settings == nil || o.Links == nil || o.Dial == nil {
 		return nil, errors.New("runner: missing dependency")
 	}
 	if o.StopWait <= 0 {
@@ -172,6 +175,9 @@ func (r *Runner) Submit() (int64, bool, error) { return r.SubmitFrom(budget.Orig
 func (r *Runner) SubmitFrom(origin budget.Origin) (int64, bool, error) {
 	if origin == budget.OriginScheduled {
 		return 0, false, ErrClosed
+	}
+	if r.multi() {
+		return r.submitSet(origin)
 	}
 	if len(serversOf(r.o.Settings().Iperf)) == 0 {
 		return 0, false, ErrNotConfigured

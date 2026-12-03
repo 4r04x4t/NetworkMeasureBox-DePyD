@@ -44,7 +44,9 @@ type textCol struct {
 // Code lists of F-04b 3.4 the row uses.
 func triggers() []string { return []string{"schedule", "manual", "telegram", "web"} }
 func statuses() []string { return []string{"ok", "skipped_busy", "error"} }
-func engines() []string  { return []string{"ookla", "cloudflare", "fastcom", "rtr", "iperf3"} }
+func engines() []string {
+	return []string{"ookla", "cloudflare", "fastcom", "rtr", "iperf3", "librespeed"}
+}
 
 // textCols are the text columns with their limits (F-04b 3.5.5, 3.3 point 6, 3.4).
 //

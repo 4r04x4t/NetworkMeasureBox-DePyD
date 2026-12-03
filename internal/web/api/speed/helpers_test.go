@@ -69,6 +69,7 @@ type fakeRunner struct {
 	slowStop  bool // a cancel is asked but lands only with land
 	calls     []string
 	statusN   int
+	engines   []string // the engines SubmitEngine was asked for
 }
 
 func newFakeRunner() *fakeRunner { return &fakeRunner{jobs: map[int64]*runner.JobView{}} }
@@ -92,6 +93,17 @@ func (f *fakeRunner) SubmitFrom(o budget.Origin) (int64, bool, error) {
 	f.jobs[f.next], f.order = v, append(f.order, f.next)
 	f.calls = append(f.calls, "locked")
 	return f.next, waits, nil
+}
+
+// Engines is the set the fake runner holds (iPerf3 and LibreSpeed, package M-04c).
+func (f *fakeRunner) Engines() []string { return []string{"librespeed", "iperf3"} }
+
+// SubmitEngine records the engine asked and submits like SubmitFrom.
+func (f *fakeRunner) SubmitEngine(o budget.Origin, engine string) (int64, bool, error) {
+	f.mu.Lock()
+	f.engines = append(f.engines, engine)
+	f.mu.Unlock()
+	return f.SubmitFrom(o)
 }
 
 // schedule adds a scheduled job that holds the lock.
