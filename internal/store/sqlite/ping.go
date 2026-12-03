@@ -45,9 +45,6 @@ func (s *Store) AddSamples(ctx context.Context, batch []store.Sample) (added, du
 		return 0, 0, err
 	}
 	s.health.duplicates.Add(int64(duplicates))
-	if added > 0 {
-		s.roll.mark(batch)
-	}
 	return added, duplicates, nil
 }
 

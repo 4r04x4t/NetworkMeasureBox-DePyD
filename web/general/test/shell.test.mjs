@@ -1065,3 +1065,31 @@ test('network page: DHCP off, refused by a foreign server, a server seen later, 
   has(env, 'Only the first 1 leases are shown.');
   has(env, '-');
 });
+
+
+// ---- N-12 slice a: the DNS blocker's section of the network page.
+
+const abView = (more = {}) => ({ state: 'on', listening: true, today: { queries: 120, blocked: 30, blocked_share: 0.25, counted_since_ts: 1764720000 },
+  set_size: 4200, lists_enabled: 1, updating: false, ...more });
+const abAPI = (ab) => (u) => (u === '/api/adblock' ? ab : netAPI(netState())(u));
+
+test('network page: DNS blocker counts, where it answers, lists, and the switch posts on or off', async () => {
+  const env = await boot('/network', { api: abAPI(abView()) });
+  for (const want of ['DNS blocker', 'Blocking: on', '30 of 120 queries blocked today', 'Answers DNS on the LAN.', '1 lists enabled, 4200 names']) has(env, want);
+  assert.equal(button(env, 'Switch blocking on').hidden, true);
+  button(env, 'Switch blocking off').on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/adblock/state');
+  assert.deepEqual(p && p.body, { state: 'off' });
+  has(env, 'Done.');
+});
+
+test('network page: DNS blocker off, not in router mode, no list, no upstream; unreachable', async () => {
+  let env = await boot('/network', { api: abAPI(abView({ state: 'off', listening: false, lists_enabled: 0, code: 'no_upstream', today: { queries: 0, blocked: 0, blocked_share: null } })) });
+  for (const want of ['Blocking: off', 'No queries yet today.', 'Not answering: it serves the LAN in router mode only.',
+    'No list enabled yet: nothing is blocked. Enable one with: nmb-adblock list-enable ID', 'No upstream DNS server is usable: LAN clients get an error.']) has(env, want);
+  assert.equal(button(env, 'Switch blocking off').hidden, true);
+  env = await boot('/network', { api: netAPI(netState()) });
+  has(env, 'The DNS blocker does not answer.');
+  assert.equal(button(env, 'Switch blocking on').hidden, true);
+});

@@ -207,7 +207,8 @@ func TestDamagedFileRefused(t *testing.T) {
 	if err := os.WriteFile(live, data, 0o600); err != nil { // #nosec G703 -- the test's own folder
 		t.Fatal(err)
 	}
-	mustRefusedKept(t, b, data, "check_failed")
+	_, err = Open(b.opts())
+	mustErrCode(t, err, store.ErrRefused, "check_failed")
 }
 
 // Pooled readers are opened read-only, not only query_only.

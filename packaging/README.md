@@ -45,3 +45,16 @@ state as `netd_*` members. Install steps, as root:
 2. `install -m 0644 sysusers.d/nmb-netd.conf /usr/lib/sysusers.d/ && systemd-sysusers`
 3. `install -m 0644 systemd/nmb-netd.service /etc/systemd/system/ && systemctl daemon-reload`
 4. `systemctl enable --now nmb-netd.service`
+
+## DNS blocker (nmb-adblock, general build)
+
+`nmb-adblock.service` (`/usr/bin/nmb-adblock --serve`, user `nmb-adblock`, only `CAP_NET_BIND_SERVICE`)
+answers DNS on port 53 of the LAN address while router mode runs, and nowhere else; in router mode the LAN
+DHCP server hands out the box as DNS server, so install it together with nmb-netd. nmbd reaches it over
+`/run/nmb-adblock/ctl.sock` (nmbd and root only). No list is enabled at first: `nmb-adblock lists` shows the
+lists with their licence and terms, `nmb-adblock list-enable ID` enables one. Install steps, as root:
+
+1. `install -m 0755 nmb-adblock /usr/bin/nmb-adblock`
+2. `install -m 0644 sysusers.d/nmb-adblock.conf /usr/lib/sysusers.d/ && systemd-sysusers`
+3. `install -m 0644 systemd/nmb-adblock.service /etc/systemd/system/ && systemctl daemon-reload`
+4. `systemctl enable --now nmb-adblock.service`

@@ -4,8 +4,10 @@ package netdsvc
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/netip"
+	"os"
 
 	"nmb/internal/netd/dhcpd"
 	"nmb/platform/linux/rtnl"
@@ -49,7 +51,10 @@ func (a *applier) startDHCP(s *rtnl.Snapshot, link string) {
 		return
 	}
 	var dns []netip.Addr
-	if a.dns != nil {
+	switch {
+	case a.lanFile != "":
+		dns = []netip.Addr{cfg.Addr.Addr()} // the box's forwarder (brief N-12 4.1.4: decided by the mode)
+	case a.dns != nil:
 		dns = a.dns()
 	}
 	p := dhcpd.Plan{Addr: cfg.Addr, Start: cfg.Start, End: cfg.End, Lease: cfg.Lease, DNS: dns}
@@ -79,4 +84,34 @@ func (a *applier) dhcpStatus() *dhcpd.Status {
 	}
 	st := a.dhcp.srv.Status()
 	return &st
+}
+
+// WithLANFile publishes router mode's LAN at path for nmb-adblock, the LAN's DNS forwarder, and
+// makes DHCP hand out the box's LAN address as the DNS server (brief N-12 4.1.1, 4.1.4).
+func (m *ModeCtl) WithLANFile(path string) *ModeCtl {
+	m.ap.lanFile = path
+	return m
+}
+
+// publish writes {link, addr} while router mode runs with its LAN address, and removes the file
+// otherwise; a world-readable file in netd's runtime folder, written atomically.
+func (a *applier) publish() {
+	if a.lanFile == "" {
+		return
+	}
+	if a.cur == nil || a.lan == nil {
+		_ = os.Remove(a.lanFile)
+		return
+	}
+	b, err := json.Marshal(struct {
+		Link string `json:"link"`
+		Addr string `json:"addr"`
+	}{a.lan.Link, a.lan.Prefix.String()})
+	if err != nil {
+		return
+	}
+	tmp := a.lanFile + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) == nil && os.Chmod(tmp, 0o644) == nil { // #nosec G302 -- read by nmb-adblock (UMask=0077); no secret
+		_ = os.Rename(tmp, a.lanFile)
+	}
 }

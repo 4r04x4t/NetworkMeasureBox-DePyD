@@ -366,7 +366,7 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	d.Login = gl
 	g := p.newGeneralWeb(gl)
 	if links != nil {
-		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk))
+		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), adblockArea(clk))
 	}
 	w := &loginWatch{state: p.WebLoginState, clk: clk}
 	d.General, d.Outages, d.Status = g.build, g.setOutages, g.setFeed

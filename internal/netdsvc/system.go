@@ -35,6 +35,7 @@ const (
 	PendingFile    = "/var/lib/nmb-netd/pending.json"
 	ModeFile       = "/var/lib/nmb-netd/mode.json"
 	LeaseFile      = "/var/lib/nmb-netd/leases.json"
+	LANFile        = "/run/nmb-netd/lan.json"
 )
 
 const (
@@ -148,7 +149,7 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 	mc := NewModeCtl(ctl, k, k.Backend, mode.FileStore{Path: PendingFile}, ModeFile, func() int64 { return clk.Wall().Unix() }, modeLog).
 		WithLAN(lanPlan).WithDHCP(func(link string, mac [6]byte, p dhcpd.Plan) DHCPServer {
 		return dhcpd.NewService(link, mac, p, clk, &dhcpd.LeaseFile{Path: LeaseFile})
-	}, func() []netip.Addr { return dhcpd.DNSFrom(readSmall) })
+	}, func() []netip.Addr { return dhcpd.DNSFrom(readSmall) }).WithLANFile(LANFile)
 	return &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
 }

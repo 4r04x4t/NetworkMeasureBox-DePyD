@@ -208,6 +208,7 @@ type applier struct {
 	newDHCP    NewDHCP
 	dns        func() []netip.Addr
 	dhcp       *dhcpRun
+	lanFile    string // the published LAN for the DNS forwarder ("" : none)
 }
 
 // ownAddr is the LAN address NMB added.
@@ -247,10 +248,12 @@ func (a *applier) Rollback(ctx context.Context, saved any) error {
 	}
 	a.lan = cp.lan
 	a.setRouter(ctx, cp.router)
+	a.publish()
 	return nil
 }
 
 func (a *applier) Apply(ctx context.Context, m string) error {
+	defer a.publish()
 	switch m {
 	case link.ModeStandalone:
 		a.stopDHCP()

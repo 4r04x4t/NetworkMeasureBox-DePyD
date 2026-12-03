@@ -8,6 +8,8 @@
 // /api/network/mode the measuring link, the dead default routes, the firewall (rules count, owner
 // links) and the LAN DHCP server with its leases (address, host name; the MAC comes masked to its
 // last two bytes from nmb-netd). Every value is text.
+// DNS blocker (brief N-12): GET /api/adblock gives its state, today's counts and whether it
+// answers on the LAN; POST /api/adblock/state {state: on|off} switches blocking.
 
 let c = null;
 let n = null;
@@ -87,6 +89,66 @@ function buildViews() {
   card(c.t('network.firewall_title'), n.fwState, n.fwRules, n.fwOwners);
   card(c.t('network.mode_title'), n.modeState, n.modeLast);
   card(c.t('network.dhcp_title'), n.dhcp, n.dhcpNote, n.leases.el, n.leasesNote);
+  n.ab = { state: c.el('p'), today: c.el('p'), where: c.el('p', 'muted'), lists: c.el('p', 'muted'), note: c.el('p', 'notice'),
+    on: c.el('button', '', c.t('network.adblock_switch_on')), off: c.el('button', '', c.t('network.adblock_switch_off')), msg: c.el('p', 'notice') };
+  n.ab.msg.setAttribute('role', 'alert');
+  for (const b of [n.ab.on, n.ab.off]) b.type = 'button';
+  n.ab.on.addEventListener('click', () => switchAdblock('on'));
+  n.ab.off.addEventListener('click', () => switchAdblock('off'));
+  card(c.t('network.adblock_title'), n.ab.state, n.ab.today, n.ab.where, n.ab.lists, n.ab.note, c.add(c.el('p'), n.ab.on, n.ab.off), n.ab.msg);
+}
+
+function adblockState(s) {
+  if (s === 'on') return c.t('network.adblock_on');
+  if (s === 'paused') return c.t('network.adblock_paused');
+  return c.t('network.adblock_off');
+}
+
+function adblockNote(code) {
+  if (code === 'no_upstream') return c.t('network.adblock_no_upstream');
+  if (code === 'listener_error') return c.t('network.adblock_listener_error');
+  return '';
+}
+
+function fillAdblock(v) {
+  const st = str(v.state);
+  const today = obj(v.today);
+  const q = num(today.queries) ?? 0;
+  c.bind(n.ab.state, c.t('network.adblock_state', { state: adblockState(st) }));
+  c.bind(n.ab.today, q > 0 ? c.t('network.adblock_today', { blocked: num(today.blocked) ?? 0, queries: q }) : c.t('network.adblock_no_queries'));
+  c.bind(n.ab.where, v.listening === true ? c.t('network.adblock_listening') : c.t('network.adblock_not_listening'));
+  const lists = num(v.lists_enabled) ?? 0;
+  c.bind(n.ab.lists, lists > 0 ? c.t('network.adblock_lists', { n: lists, names: num(v.set_size) ?? 0 }) : c.t('network.adblock_no_lists'));
+  c.bind(n.ab.note, adblockNote(str(v.code)));
+  c.show(n.ab.on, st === 'off');
+  c.show(n.ab.off, st !== 'off');
+}
+
+async function loadAdblock() {
+  const mine = c;
+  try {
+    const v = obj(await c.api('/api/adblock'));
+    if (c === mine && n) fillAdblock(v);
+  } catch (e) {
+    if (c === mine && n) {
+      c.bind(n.ab.state, c.t('network.adblock_unreachable'));
+      for (const el of [n.ab.today, n.ab.where, n.ab.lists, n.ab.note]) c.bind(el, '');
+      c.show(n.ab.on, false);
+      c.show(n.ab.off, false);
+    }
+  }
+}
+
+async function switchAdblock(state) {
+  const mine = c;
+  c.say(n.ab.msg, '');
+  try {
+    await c.post('/api/adblock/state', { state });
+    if (c === mine && n) c.say(n.ab.msg, 'network.adblock_done');
+  } catch (e) {
+    if (c === mine && n) c.say(n.ab.msg, e.code === 'unavailable' ? 'network.adblock_unreachable' : e.key || 'error.unreachable');
+  }
+  if (c === mine && n) await loadAdblock();
 }
 
 function rows(body, items, cells) {
@@ -265,6 +327,7 @@ export default {
     build();
     load().then((waiting) => { if (waiting) poll(ctx); });
     loadLinks();
+    loadAdblock();
   },
   update() {},
   unmount() {

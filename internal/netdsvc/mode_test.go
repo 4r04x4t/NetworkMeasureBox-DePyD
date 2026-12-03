@@ -112,7 +112,7 @@ func newBed(t *testing.T, dir string) *bed {
 	}).WithDHCP(func(link string, mac [6]byte, p dhcpd.Plan) DHCPServer {
 		b.dhcp = &fakeDHCP{link: link, plan: p, running: make(chan struct{})}
 		return b.dhcp
-	}, nil)
+	}, nil).WithLANFile(filepath.Join(dir, "lan.json"))
 	b.ctl.start(context.Background())
 	return b
 }
@@ -138,11 +138,13 @@ func TestModeRouterReverts(t *testing.T) {
 		t.Fatalf("router not built: %v fwd %v addr %v", b.be.tables, b.fwd.on, b.net.ops)
 	}
 	checkDHCPStarted(t, b)
+	checkPublished(t, b, true)
 	b.clk.Advance(61 * time.Second)
 	b.ctl.tick(context.Background(), b.clk.Mono())
 	if !b.dhcp.stopped || b.ctl.ap.dhcpStatus() != nil {
 		t.Fatal("DHCP kept serving after the revert")
 	}
+	checkPublished(t, b, false)
 	if b.ctl.sw.Active() != link.ModeStandalone || b.fwd.on || b.be.tables[firewall.TableNAT] || len(b.net.ops) != 2 || b.net.ops[1] != "del 198.51.100.1/26" {
 		t.Fatalf("not reverted: %s fwd %v tables %v addr %v", b.ctl.sw.Active(), b.fwd.on, b.be.tables, b.net.ops)
 	}
@@ -225,4 +227,25 @@ func checkDHCPStarted(t *testing.T, b *bed) {
 		t.Fatalf("DHCP not started: %+v", b.dhcp)
 	}
 	<-b.dhcp.running
+}
+
+// N-12: router mode publishes its LAN for the forwarder (readable by others) and DHCP hands out
+// the box's LAN address as DNS; leaving router mode removes the file.
+func checkPublished(t *testing.T, b *bed, want bool) {
+	t.Helper()
+	p := filepath.Join(b.dir, "lan.json")
+	raw, err := os.ReadFile(p) // #nosec G304 -- the test's own folder
+	if !want {
+		if err == nil {
+			t.Fatalf("lan.json left: %s", raw)
+		}
+		return
+	}
+	fi, serr := os.Stat(p)
+	if err != nil || serr != nil || string(raw) != `{"link":"eth0","addr":"198.51.100.1/26"}` || fi.Mode().Perm() != 0o644 {
+		t.Fatalf("lan.json %q %v", raw, err)
+	}
+	if d := b.dhcp.plan.DNS; len(d) != 1 || d[0].String() != "198.51.100.1" {
+		t.Fatalf("DHCP DNS %v", d)
+	}
 }
