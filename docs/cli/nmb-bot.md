@@ -252,21 +252,32 @@ On x86-64 and ARM `nmb-bot` is the service `nmb-bot.service` (`packaging/systemd
 own system user `nmb-bot` (`packaging/sysusers.d/nmb-bot.conf`) with `nmbd` as supplementary group, no
 capability, no root, the system read-only, the same seccomp filter as `nmbd` (installed before the first
 socket). It asks `nmbd` only, over `nmbd`'s control socket: `status.get`, `speed.results`, `probe.outages`,
-`speed.run` and `speed.job`. `nmbd`'s peer table gives the user `nmb-bot` the component `bot`, and in the
-general build exactly these verbs name it as a caller (`internal/routerd/botverbs_general.go`); `speed.stop`
-and every other verb stay closed. In the router build nothing of this changes.
+`speed.run_engine` and `speed.job`. `nmbd`'s peer table gives the user `nmb-bot` the component `bot`, and in
+the general build exactly these verbs name it as a caller (`internal/routerd/botverbs_general.go`);
+`speed.run` (a root's run), `speed.stop` and every other verb stay closed. `speed.run_engine` (package
+S-11h) runs one engine of the set, or `all`, and is admitted like a run from the web page (against every
+cap). In the router build nothing of this changes.
 
 **What it does:** alerts on outage start and end and on a finished speed test (`notify_speed`), the router
-bot's engine unchanged; a daily summary at 08:00 local time while the clock is synchronised; and answers
-in the listed private chats:
+bot's engine unchanged, except that a result of a test started from a chat is told once, by the command
+(the engine does not see it); a daily summary at `[telegram] summary_hour` of `/etc/nmb/nmb.conf` (0 to 23,
+default 8, local time; read at the bot's start, shown read-only in the web settings list) while the clock is
+synchronised; and answers in the listed private chats, with inline buttons as in Python (the menu under
+`/help`, Refresh / Speed test / Status / Menu under `/ping`, the languages under `/lang`):
 
 | Command (aliases) | Answer |
 | :--- | :--- |
 | `/status` | line up, down (since when) or unknown; the last outage; a running test; the newest result; the clock when it is not synchronised |
 | `/results` (`/last`) | the newest finished row of each speed engine: down, up, ping, time; `--` for what was not measured |
 | `/outages` | the open outage and the last five, newest first, with length and cause |
-| `/test` (`/speedtest`) | asks `nmbd` for a person's run (the engines set on the box), says the job id, and sends the job's rows when it is done; one at a time from the bot; no argument |
-| `/help` (`/start`, `/menu`) | the list |
+| `/ping` | each probe target's latest minute from `nmbd`'s status record: mean round trip and loss, "no answer" or "no samples" |
+| `/test [engine]` (`/speedtest`, `/speed`) | asks `nmbd` for a run (`speed.run_engine`) of the named engine, `all`, or without a word the box's automated engine; says the job id and sends the job's rows when it is done; one at a time from the bot; an engine not on the box is refused with that reason |
+| `/lang [code]` (`/language`) | without a code the eleven languages as buttons; with one, this chat's language from now on (kept in `/var/lib/nmb-bot/languages`, the service's state folder; other chats keep the secret file's `language`) |
+| `/help` (`/start`, `/menu`) | the list and the menu buttons |
+
+A button press is taken only from a listed person in that person's private chat (the check of a message)
+and is answered (`answerCallbackQuery`); a press that arrives in the first answer after the bot's start or
+after a failed poll is of unknown age, so it starts no test.
 
 A private chat that is not listed is told its id, at most once in 10 minutes; groups and channels get
 nothing. A message older than 120 s (by the `Date` header of Telegram's answer) is dropped; `/test` of
@@ -274,7 +285,8 @@ unknown age is not run. At most 6 commands at once per chat, one more every 10 s
 message per second to a chat and 25 per second in all, and waits Telegram's `retry_after`.
 
 **The token** is in `/etc/nmb/bot-secret` (root:root 0600), written by `nmb-bot --set-secret` as root from
-standard input (on a terminal with the echo off). systemd reads it as root (`LoadCredential=`) and hands the
+standard input (on a terminal with the echo off). A line replaces its key in the stored file and the other
+keys are kept: `printf 'chat_ids = 4242\n' | nmb-bot --set-secret` changes the chats and keeps the token. systemd reads it as root (`LoadCredential=`) and hands the
 service a copy only its user can read (`/run/credentials/nmb-bot.service/bot-secret`). The bot puts the token into the request path at send time only; it
 is never logged, never an argument or variable, and never on the web page. Without the file the unit does
 not start; with no chat id the bot writes one line and exits 0.
@@ -297,8 +309,10 @@ nmb-bot is the Telegram bot of NetworkMeasureBox on a PC or a Raspberry Pi
 (general build). It runs as nmb-bot.service under its own user, never as
 root, and asks nmbd only, over nmbd's control socket; it listens on
 nothing. It sends a message when the line went down and when it is back,
-a daily summary at 08:00 local time, and answers the listed private chats:
-/status, /results, /outages, /test (a speed test now), /help.
+a daily summary (at the [telegram] summary_hour setting, default 8,
+local time), and answers the listed private chats, with buttons: /status,
+/ping, /results, /outages, /test [engine|all], /lang (each chat's own
+language), /help.
 --help and --version change nothing and need no root.
 
 Options:
@@ -312,10 +326,12 @@ Options:
                   usable file (a token and at least one chat id) it writes
                   one log line and exits. It writes log lines to standard
                   output.
-  --set-secret    as root: read the secret file's lines from standard input
-                  and store them in /etc/nmb/bot-secret (root:root, 0600).
-                  Never an argument. On a terminal nothing is shown; end
-                  with Ctrl-D. Lines:
+  --set-secret    as root: read lines from standard input and store them in
+                  /etc/nmb/bot-secret (root:root, 0600). Never an argument.
+                  On a terminal nothing is shown; end with Ctrl-D. A line
+                  replaces its key in the stored file and the other keys
+                  are kept, so the token is typed only the first time.
+                  Lines:
                     token = <the bot's token>
                     chat_ids = <id>[,<id>...]   (1 to 4 private chats)
                     language = en|hu|de|fr|uk|es|it|pt|pt_br|ro|zh

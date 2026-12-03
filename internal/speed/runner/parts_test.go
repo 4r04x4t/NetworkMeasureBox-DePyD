@@ -55,11 +55,22 @@ func call(t *testing.T, h ipc.Handler, args string) (any, error) {
 	return h(context.Background(), &ipc.Request{Args: json.RawMessage(args)})
 }
 
+func specsOf(verbs []ipc.Verb) []ipc.Spec {
+	out := make([]ipc.Spec, 0, len(verbs))
+	for i, v := range verbs {
+		if v.Name != verbNames[i] {
+			return nil
+		}
+		out = append(out, v.Spec)
+	}
+	return out
+}
+
 // M04A-R4, R6: the three verbs: a run, its job, a stop; refusals carry their reason.
 func TestVerbs(t *testing.T) {
 	f := newFixture(t)
 	verbs := f.r.Verbs(ipc.Callers{Components: []string{"priv"}})
-	if len(verbs) != 3 || ipc.ValidateSpecs([]ipc.Spec{verbs[0].Spec, verbs[1].Spec, verbs[2].Spec}) != nil {
+	if len(verbs) != len(verbNames) || ipc.ValidateSpecs(specsOf(verbs)) != nil {
 		t.Fatalf("verbs %+v", verbs)
 	}
 	run, job, stop := verbs[0].Handle, verbs[1].Handle, verbs[2].Handle

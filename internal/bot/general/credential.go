@@ -1,6 +1,7 @@
 package general
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -105,9 +106,12 @@ type SecretInput struct {
 }
 
 // SetSecret is "nmb-bot --set-secret" of the general build: the lines from standard input
-// (never an argument; on a terminal with the echo off), checked, then lock (the seccomp
-// filter: nothing but the write may follow) and the file written 0600 for owner. It prints
-// "bot-secret: set" and never a byte of the input.
+// (never an argument; on a terminal with the echo off). A line's key replaces that key of the
+// stored file; the stored file's other lines are kept, so one field (chat_ids, language, ...)
+// can be changed without typing the token again (package S-11h). Without a stored file the
+// token is required. The result is checked as a whole, then lock (the seccomp filter: nothing
+// but the write may follow) and the file written 0600 for owner. It prints "bot-secret: set"
+// and never a byte of the input or the file.
 func SetSecret(in SecretInput, place secret.Owner, path string, lock func() error, stdout, stderr io.Writer) int {
 	if in.Terminal {
 		if in.EchoOff == nil {
@@ -117,17 +121,92 @@ func SetSecret(in SecretInput, place secret.Owner, path string, lock func() erro
 		if err != nil {
 			return refusedSecret(stderr, "set-secret", secret.ReasonTerminal)
 		}
-		_, _ = io.WriteString(stderr, "nmb-bot: type the lines (nothing is shown), then Ctrl-D\n")
-		data, why := secret.ReadInput(in.In, false)
+		_, _ = io.WriteString(stderr, "nmb-bot: type the lines to set (nothing is shown), then Ctrl-D\n")
+		data, why := readLines(in.In)
 		restore()
-		return storeSecret(data, why, place, path, lock, stdout, stderr)
+		return mergeAndStore(data, why, place, path, lock, stdout, stderr)
 	}
-	data, why := secret.ReadInput(in.In, false)
-	return storeSecret(data, why, place, path, lock, stdout, stderr)
+	data, why := readLines(in.In)
+	return mergeAndStore(data, why, place, path, lock, stdout, stderr)
+}
+
+// readLines reads the input, at most secret.MaxBytes; the caller clears it.
+func readLines(in io.Reader) ([]byte, secret.Reason) {
+	data, err := io.ReadAll(io.LimitReader(in, secret.MaxBytes+1))
+	switch {
+	case err != nil:
+		clear(data)
+		return nil, secret.ReasonIO
+	case len(data) > secret.MaxBytes:
+		clear(data)
+		return nil, secret.ReasonOversized
+	}
+	return data, ""
+}
+
+// mergeAndStore puts the stored file's lines whose keys the input does not name under the
+// input, checks the whole and stores it.
+func mergeAndStore(data []byte, why secret.Reason, owner secret.Owner, path string, lock func() error, stdout, stderr io.Writer) int {
+	defer clear(data)
+	if why != "" {
+		return refusedSecret(stderr, "set-secret", why)
+	}
+	old, oldWhy := secret.ReadBytes(path, owner, secret.MaxBytes, groupOthersAll)
+	defer clear(old)
+	if oldWhy != "" && oldWhy != secret.ReasonMissing {
+		return refusedSecret(stderr, "set-secret", oldWhy) // a stored file that is not as it must be is not merged
+	}
+	merged, why := MergeSecret(old, data)
+	defer clear(merged)
+	if why != "" {
+		return refusedSecret(stderr, "set-secret", why)
+	}
+	return storeSecret(merged, "", owner, path, lock, stdout, stderr)
+}
+
+// MergeSecret is the new file: the stored lines whose keys new does not name, then new's lines;
+// the whole must parse (secret.Parse). A line of new without "=" is refused before anything is
+// merged. The caller clears the result.
+func MergeSecret(stored, next []byte) ([]byte, secret.Reason) {
+	named := map[string]bool{}
+	var out []byte
+	for _, line := range bytes.Split(next, []byte("\n")) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		key, _, ok := bytes.Cut(line, []byte("="))
+		if !ok {
+			clear(out)
+			return nil, secret.ReasonBadLine
+		}
+		named[string(bytes.TrimSpace(key))] = true
+	}
+	for _, line := range bytes.Split(stored, []byte("\n")) {
+		key, _, ok := bytes.Cut(line, []byte("="))
+		if !ok || named[string(bytes.TrimSpace(key))] {
+			continue
+		}
+		out = append(append(out, line...), '\n')
+	}
+	for _, line := range bytes.Split(next, []byte("\n")) {
+		if len(bytes.TrimSpace(line)) > 0 {
+			out = append(append(out, line...), '\n')
+		}
+	}
+	if len(out) > secret.MaxBytes {
+		clear(out)
+		return nil, secret.ReasonOversized
+	}
+	s, why := secret.Parse(out)
+	s.Token.Wipe()
+	if why != "" {
+		clear(out)
+		return nil, why
+	}
+	return out, ""
 }
 
 func storeSecret(data []byte, why secret.Reason, owner secret.Owner, path string, lock func() error, stdout, stderr io.Writer) int {
-	defer clear(data)
 	if why != "" {
 		return refusedSecret(stderr, "set-secret", why)
 	}

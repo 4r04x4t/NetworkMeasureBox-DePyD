@@ -549,6 +549,8 @@
   "config.telegram.share_wireguard_conf.label": "分享 WireGuard 文件",
   "config.telegram.share_wireguard_qr.help": "开启后，机器人可按请求发送 WireGuard 对端的二维码。",
   "config.telegram.share_wireguard_qr.label": "分享 WireGuard 二维码",
+  "config.telegram.summary_hour.help": "Telegram 机器人发送每日摘要的本地小时（0-23）。重启 nmb-bot 后生效。",
+  "config.telegram.summary_hour.label": "每日摘要时间",
   "config.telegram.token.help": "从 BotFather 获得的 Telegram 机器人令牌。它保密存储，从不显示。",
   "config.telegram.token.label": "机器人令牌",
   "config.traffic_gate.experimental_stop.help": "实验性：仅在确认空闲的网络上运行测速，出现流量时即停止。",

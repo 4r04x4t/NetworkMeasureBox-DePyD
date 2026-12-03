@@ -27,8 +27,10 @@ func TestOpenToBot(t *testing.T) {
 	if slices.Contains(root.Components, BotComponent) {
 		t.Error("the shared callers were changed")
 	}
-	if botMay(runner.VerbStop) {
-		t.Error("speed.stop open to the bot")
+	for _, closed := range []string{runner.VerbStop, runner.VerbRun} {
+		if botMay(closed) {
+			t.Errorf("%s open to the bot", closed)
+		}
 	}
 }
 
@@ -37,5 +39,6 @@ func runnerVerbsFor(c ipc.Callers) []ipc.Verb {
 	for _, s := range runner.Specs(c) {
 		out = append(out, ipc.Verb{Spec: s})
 	}
+	out = append(out, ipc.Verb{Spec: ipc.Spec{Name: runner.VerbRunEngine, Callers: c}})
 	return out
 }

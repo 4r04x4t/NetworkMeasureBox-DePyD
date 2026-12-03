@@ -70,6 +70,8 @@ func (f *FakeAPI) SetDate(t time.Time) {
 type Sent struct {
 	ChatID int64
 	Text   string
+	// Buttons are the inline buttons' data, row after row (package S-11h).
+	Buttons []string
 }
 
 // APIReply forces a method's answer: an HTTP status and a body.
@@ -172,6 +174,8 @@ func (f *FakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		f.sendMessage(w, body)
 	case "getUpdates":
 		f.getUpdates(w, r)
+	case "answerCallbackQuery":
+		_, _ = io.WriteString(w, `{"ok":true,"result":true}`)
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"ok":false,"error_code":404}`)
@@ -182,14 +186,27 @@ func (f *FakeAPI) sendMessage(w http.ResponseWriter, body []byte) {
 	var m struct {
 		ChatID int64  `json:"chat_id"`
 		Text   string `json:"text"`
+		Markup *struct {
+			Inline [][]struct {
+				Data string `json:"callback_data"`
+			} `json:"inline_keyboard"`
+		} `json:"reply_markup"`
 	}
 	if json.Unmarshal(body, &m) != nil || m.ChatID == 0 || m.Text == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = io.WriteString(w, `{"ok":false,"error_code":400}`)
 		return
 	}
+	sent := Sent{ChatID: m.ChatID, Text: m.Text}
+	if m.Markup != nil {
+		for _, row := range m.Markup.Inline {
+			for _, b := range row {
+				sent.Buttons = append(sent.Buttons, b.Data)
+			}
+		}
+	}
 	f.mu.Lock()
-	f.sent = append(f.sent, Sent{ChatID: m.ChatID, Text: m.Text})
+	f.sent = append(f.sent, sent)
 	f.mu.Unlock()
 	_, _ = io.WriteString(w, `{"ok":true,"result":{"message_id":1,"date":1,"chat":{"id":1,"type":"private"}}}`)
 }

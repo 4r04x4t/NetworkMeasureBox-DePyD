@@ -549,6 +549,8 @@
   "config.telegram.share_wireguard_conf.label": "WireGuard-fájlok megosztása",
   "config.telegram.share_wireguard_qr.help": "Bekapcsolva a bot kérésre elküldheti egy WireGuard-társ QR-kódját.",
   "config.telegram.share_wireguard_qr.label": "WireGuard QR-kódok megosztása",
+  "config.telegram.summary_hour.help": "A helyi óra (0-23), amikor a Telegram-bot elküldi a napi összefoglalót. Az nmb-bot újraindításakor lép életbe.",
+  "config.telegram.summary_hour.label": "Napi összefoglaló órája",
   "config.telegram.token.help": "A Telegram-bot BotFathertől kapott tokenje. Titkosan tárolódik, és soha nem jelenik meg.",
   "config.telegram.token.label": "Bot tokenje",
   "config.traffic_gate.experimental_stop.help": "Kísérleti: sebességmérés csak bizonyítottan csendes hálózaton fut, és leáll, ha forgalom jelenik meg.",

@@ -10,6 +10,7 @@ package chat
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -26,13 +27,24 @@ type Nmbd interface {
 	Status(ctx context.Context) (watch.Snapshot, bool)
 	Results(ctx context.Context, after int64) ([]nmbdctl.SpeedRow, error)
 	Outages(ctx context.Context) ([]nmbdctl.OutageRow, *nmbdctl.OutageRow, error)
-	Run(ctx context.Context) (nmbdctl.Started, error)
+	Run(ctx context.Context, engine string) (nmbdctl.Started, error)
 	Job(ctx context.Context, id int64) (nmbdctl.Job, error)
+	Ping(ctx context.Context) ([]nmbdctl.PingRow, bool)
 }
 
-// Sender sends one text to one chat (the paced Telegram client).
+// Sender sends one text to one chat (the paced Telegram client), with inline buttons when
+// asked, and ends a button's waiting mark.
 type Sender interface {
 	SendMessage(ctx context.Context, chatID int64, text string) tg.Result
+	SendKeyboard(ctx context.Context, chatID int64, text string, kb tgapi.Keyboard) tg.Result
+	AnswerCallback(ctx context.Context, id string) tg.Result
+}
+
+// Languages keeps each listed chat's own language (package S-11h; general.LangFile). Get is
+// false for a chat that chose none: the box's language applies.
+type Languages interface {
+	Get(chat int64) (string, bool)
+	Set(chat int64, language string) error
 }
 
 // Config is everything the bot uses.
@@ -43,6 +55,8 @@ type Config struct {
 	// Texts are the box's language; Name is what messages call the box (for strangers' texts).
 	Texts *Texts
 	Name  string
+	// Languages holds the chats' own languages; nil: every chat has the box's.
+	Languages Languages
 	// Owners are the listed private chats.
 	Owners []int64
 	Log    *bot.Logger
@@ -58,6 +72,11 @@ const (
 	jobWaitMost = 45 * time.Minute
 	// jobSilentMost: this many failed questions in a row end the following.
 	jobSilentMost = 12
+	// ownKeep is how long a finished test of the bot is remembered, so that its result is not
+	// told twice (once by the command, once by the alert engine).
+	ownKeep = 10 * time.Minute
+	// maxOwn bounds the remembered rows.
+	maxOwn = 16
 )
 
 // Log events of this package (codes and counts only).
@@ -78,13 +97,82 @@ type Bot struct {
 	strangers strangers
 	budgets   map[int64]*budget
 	job       int64 // the bot's running test job; 0: none
-	synced    bool  // the last status record said the clock is synchronised
+	own       []ownRow
+	texts     map[string]*Texts
+	synced    bool // the last status record said the clock is synchronised
 	name      string
 	follow    sync.WaitGroup
 }
 
 // New makes the bot.
-func New(cfg Config) *Bot { return &Bot{cfg: cfg, budgets: map[int64]*budget{}} }
+func New(cfg Config) *Bot {
+	return &Bot{cfg: cfg, budgets: map[int64]*budget{}, texts: map[string]*Texts{}}
+}
+
+// tx is the texts of the chat's own language, else the box's.
+func (b *Bot) tx(chat int64) *Texts {
+	if b.cfg.Languages == nil {
+		return b.cfg.Texts
+	}
+	lang, ok := b.cfg.Languages.Get(chat)
+	if !ok {
+		return b.cfg.Texts
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if x := b.texts[lang]; x != nil {
+		return x
+	}
+	x, err := LoadTexts(lang, b.cfg.Name)
+	if err != nil {
+		return b.cfg.Texts
+	}
+	b.texts[lang] = x
+	return x
+}
+
+// ownRow is one row of a finished test of the bot.
+type ownRow struct {
+	at       clock.Mono
+	status   string
+	down, up *int64
+}
+
+// TestActive: a test started from a chat is waiting or running.
+func (b *Bot) TestActive() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.job != 0
+}
+
+// OwnResult: a result of this status and these rates is a row of a test the bot started and
+// told in the last ownKeep.
+func (b *Bot) OwnResult(status string, down, up *int64) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := b.cfg.Clock.Mono()
+	for _, r := range b.own {
+		if now.Sub(r.at) < ownKeep && r.status == status && sameRate(r.down, down) && sameRate(r.up, up) {
+			return true
+		}
+	}
+	return false
+}
+
+func sameRate(a, b *int64) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
+
+// remember notes the rows of a finished test of the bot.
+func (b *Bot) remember(rows []nmbdctl.JobRow) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := b.cfg.Clock.Mono()
+	for _, r := range rows {
+		b.own = append(b.own, ownRow{at: now, status: r.Status, down: r.DownBps, up: r.UpBps})
+	}
+	if len(b.own) > maxOwn {
+		b.own = slices.Clone(b.own[len(b.own)-maxOwn:])
+	}
+}
 
 // SetClockSynced notes what nmbd's last record said of the clock (the alert loop reads it).
 func (b *Bot) SetClockSynced(v bool) {
@@ -104,8 +192,13 @@ func (b *Bot) ClockSynced() bool {
 func (b *Bot) Wait() { b.follow.Wait() }
 
 // Handle judges and answers one update; date is the Date header of the answer that brought it
-// (zero: none).
-func (b *Bot) Handle(ctx context.Context, u tgapi.Update, date time.Time) {
+// (zero: none); fresh is false for the first answer after the bot's start or after a failed
+// poll, which may hold presses of long ago (a press carries no time of its own).
+func (b *Bot) Handle(ctx context.Context, u tgapi.Update, date time.Time, fresh bool) {
+	if u.Callback != nil {
+		b.press(ctx, u.Callback, fresh)
+		return
+	}
 	m := u.Message
 	switch Judge(m, b.cfg.Owners) {
 	case Stranger:
@@ -117,7 +210,7 @@ func (b *Bot) Handle(ctx context.Context, u tgapi.Update, date time.Time) {
 	cmd, ok := Parse(m.Text, b.botName())
 	if !ok {
 		if len(m.Text) > 0 && m.Text[0] == '/' {
-			b.reply(ctx, m.Chat.ID, b.cfg.Texts.fill("unknown_cmd"))
+			b.reply(ctx, m.Chat.ID, b.tx(m.Chat.ID).fill("unknown_cmd"))
 		}
 		return
 	}
@@ -131,6 +224,26 @@ func (b *Bot) Handle(ctx context.Context, u tgapi.Update, date time.Time) {
 	}
 	b.cfg.Log.Emit(bot.LevelInfo, EventCommand, bot.Code("command", cmd.Name))
 	b.dispatch(ctx, m.Chat.ID, cmd, known)
+}
+
+// press answers a button: only an owner's, in the owner's private chat (the same check as a
+// message's); its data is a command text of the bot's own. Nothing is said to anyone else.
+// The age of a press is known only when it came in a fresh answer.
+func (b *Bot) press(ctx context.Context, c *tgapi.Callback, fresh bool) {
+	if c.Message == nil || c.From == nil {
+		return
+	}
+	m := &tgapi.Message{Chat: c.Message.Chat, From: c.From, Text: c.Data}
+	if Judge(m, b.cfg.Owners) != Owner {
+		return
+	}
+	_ = b.cfg.Send.AnswerCallback(ctx, c.ID)
+	cmd, ok := Parse(c.Data, b.botName())
+	if !ok || !b.allow(ctx, m.Chat.ID) {
+		return
+	}
+	b.cfg.Log.Emit(bot.LevelInfo, EventCommand, bot.Code("command", cmd.Name))
+	b.dispatch(ctx, m.Chat.ID, cmd, fresh)
 }
 
 // SetName notes the bot's username from getMe: "/cmd@name" is taken for this name only.
@@ -178,7 +291,7 @@ func (b *Bot) allow(ctx context.Context, chat int64) bool {
 	if !ok {
 		b.cfg.Log.Emit(bot.LevelWarn, EventBudget)
 		if warn {
-			b.reply(ctx, chat, b.cfg.Texts.fill("slow_down"))
+			b.reply(ctx, chat, b.tx(chat).fill("slow_down"))
 		}
 	}
 	return ok
@@ -204,6 +317,11 @@ func (b *Bot) stranger(ctx context.Context, m *tgapi.Message) {
 // reply sends text; the outcome is the sender's to log.
 func (b *Bot) reply(ctx context.Context, chat int64, text string) {
 	_ = b.cfg.Send.SendMessage(ctx, chat, text)
+}
+
+// replyKB sends text with inline buttons.
+func (b *Bot) replyKB(ctx context.Context, chat int64, text string, kb tgapi.Keyboard) {
+	_ = b.cfg.Send.SendKeyboard(ctx, chat, text, kb)
 }
 
 func boolCount(v bool) int64 {

@@ -7,6 +7,7 @@ import (
 
 	"nmb/internal/bot"
 	"nmb/internal/bot/tg"
+	"nmb/internal/bot/tgapi"
 	"nmb/internal/clock"
 )
 
@@ -50,10 +51,15 @@ func (p *Paced) Close() { p.api.Close() }
 // SendMessage waits for the chat's and the overall slot, sends, and after a 429 waits the
 // named time (bounded by the client) and sends once more.
 func (p *Paced) SendMessage(ctx context.Context, chat int64, text string) tg.Result {
+	return p.SendKeyboard(ctx, chat, text, nil)
+}
+
+// SendKeyboard is SendMessage with an inline keyboard.
+func (p *Paced) SendKeyboard(ctx context.Context, chat int64, text string, kb tgapi.Keyboard) tg.Result {
 	if err := p.wait(ctx, chat); err != nil {
 		return tg.Result{Outcome: tg.Offline}
 	}
-	r := p.api.SendMessage(ctx, chat, text)
+	r := p.api.SendKeyboard(ctx, chat, text, kb)
 	if r.Outcome == tg.RateLimited && r.RetryAfter > 0 {
 		if p.clk.Sleep(ctx, r.RetryAfter) != nil {
 			return r
@@ -61,10 +67,15 @@ func (p *Paced) SendMessage(ctx context.Context, chat int64, text string) tg.Res
 		if err := p.wait(ctx, chat); err != nil {
 			return tg.Result{Outcome: tg.Offline}
 		}
-		r = p.api.SendMessage(ctx, chat, text)
+		r = p.api.SendKeyboard(ctx, chat, text, kb)
 	}
 	p.log.Emit(levelOf(r.Outcome), bot.EventSent, bot.Code("outcome", string(r.Outcome)))
 	return r
+}
+
+// AnswerCallback is the client's: it sends no message, so it takes no slot.
+func (p *Paced) AnswerCallback(ctx context.Context, id string) tg.Result {
+	return p.api.AnswerCallback(ctx, id)
 }
 
 // wait blocks until the chat's gap and the overall rate allow a send, then takes the slot.

@@ -8,12 +8,25 @@ import (
 // maxSafeID is the largest id Telegram gives (52 significant bits; brief S-11 4.1 point 6).
 const maxSafeID = 1<<53 - 1
 
-// Update is one update as the bot reads it: only messages, only the members the access check
-// and the dispatcher use. Every other member of Telegram's answer is ignored.
+// Update is one update as the bot reads it: a message or a button press (callback query), only
+// the members the access check and the dispatcher use. Every other member is ignored.
 type Update struct {
-	ID      int64    `json:"update_id"`
-	Message *Message `json:"message"`
+	ID       int64     `json:"update_id"`
+	Message  *Message  `json:"message"`
+	Callback *Callback `json:"callback_query"`
 }
+
+// Callback is a press of an inline button: who pressed it, the message the button was on (its
+// chat), and the button's data (one of the bot's own command texts, at most 64 bytes).
+type Callback struct {
+	ID      string   `json:"id"`
+	From    *User    `json:"from"`
+	Message *Message `json:"message"`
+	Data    string   `json:"data"`
+}
+
+// maxCallbackID bounds a callback's id (Telegram's are short decimal strings).
+const maxCallbackID = 64
 
 // Message is the part of a message the bot reads.
 type Message struct {
@@ -59,6 +72,9 @@ func decodeUpdates(raw json.RawMessage) ([]Update, error) {
 	last := int64(-1)
 	for _, u := range ups {
 		if u.ID < 0 || u.ID > maxSafeID || u.ID <= last {
+			return nil, errBadUpdate
+		}
+		if u.Callback != nil && (len(u.Callback.ID) == 0 || len(u.Callback.ID) > maxCallbackID) {
 			return nil, errBadUpdate
 		}
 		last = u.ID

@@ -549,6 +549,8 @@
   "config.telegram.share_wireguard_conf.label": "Partajare fișiere WireGuard",
   "config.telegram.share_wireguard_qr.help": "Când este activ, botul poate trimite la cerere codul QR al unui partener WireGuard.",
   "config.telegram.share_wireguard_qr.label": "Partajare coduri QR WireGuard",
+  "config.telegram.summary_hour.help": "Ora locală (0-23) la care botul Telegram trimite rezumatul zilnic. Se aplică la repornirea nmb-bot.",
+  "config.telegram.summary_hour.label": "Ora rezumatului zilnic",
   "config.telegram.token.help": "Tokenul botului Telegram primit de la BotFather. Este stocat secret și nu este afișat niciodată.",
   "config.telegram.token.label": "Tokenul botului",
   "config.traffic_gate.experimental_stop.help": "Experimental: testele de viteză rulează doar într-o rețea dovedit liniștită și se opresc când apare trafic.",

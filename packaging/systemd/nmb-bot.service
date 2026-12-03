@@ -1,7 +1,8 @@
 # NetworkMeasureBox Telegram bot, general build (package S-11g). It talks to Telegram over
 # HTTPS and to nmbd over nmbd's control socket only (status.get, speed.results,
-# probe.outages, speed.run, speed.job: nmbd's peer table gives this unit's user the component
-# bot). It holds no capability, writes no file and listens on nothing.
+# probe.outages, speed.run_engine, speed.job: nmbd's peer table gives this unit's user the component
+# bot). It holds no capability, writes only its state folder (the chats' languages) and
+# listens on nothing.
 #
 # The token: /etc/nmb/bot-secret is root's, mode 0600 (nmb-bot --set-secret). systemd reads
 # it as root and hands the service a copy in /run/credentials/nmb-bot.service that only this
@@ -28,6 +29,9 @@ User=nmb-bot
 Group=nmb-bot
 SupplementaryGroups=nmbd
 LoadCredential=bot-secret:/etc/nmb/bot-secret
+# the chats' own languages (/lang): /var/lib/nmb-bot/languages, this user's, 0600
+StateDirectory=nmb-bot
+StateDirectoryMode=0700
 Restart=on-failure
 RestartSec=10s
 UMask=0077

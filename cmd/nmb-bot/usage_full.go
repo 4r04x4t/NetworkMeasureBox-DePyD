@@ -10,8 +10,10 @@ nmb-bot is the Telegram bot of NetworkMeasureBox on a PC or a Raspberry Pi
 (general build). It runs as nmb-bot.service under its own user, never as
 root, and asks nmbd only, over nmbd's control socket; it listens on
 nothing. It sends a message when the line went down and when it is back,
-a daily summary at 08:00 local time, and answers the listed private chats:
-/status, /results, /outages, /test (a speed test now), /help.
+a daily summary (at the [telegram] summary_hour setting, default 8,
+local time), and answers the listed private chats, with buttons: /status,
+/ping, /results, /outages, /test [engine|all], /lang (each chat's own
+language), /help.
 --help and --version change nothing and need no root.
 
 Options:
@@ -25,10 +27,12 @@ Options:
                   usable file (a token and at least one chat id) it writes
                   one log line and exits. It writes log lines to standard
                   output.
-  --set-secret    as root: read the secret file's lines from standard input
-                  and store them in /etc/nmb/bot-secret (root:root, 0600).
-                  Never an argument. On a terminal nothing is shown; end
-                  with Ctrl-D. Lines:
+  --set-secret    as root: read lines from standard input and store them in
+                  /etc/nmb/bot-secret (root:root, 0600). Never an argument.
+                  On a terminal nothing is shown; end with Ctrl-D. A line
+                  replaces its key in the stored file and the other keys
+                  are kept, so the token is typed only the first time.
+                  Lines:
                     token = <the bot's token>
                     chat_ids = <id>[,<id>...]   (1 to 4 private chats)
                     language = en|hu|de|fr|uk|es|it|pt|pt_br|ro|zh

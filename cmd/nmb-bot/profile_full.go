@@ -19,6 +19,7 @@ import (
 	"nmb/internal/bot/secret"
 	"nmb/internal/bot/tgapi"
 	"nmb/internal/clock"
+	"nmb/internal/config/speedconf"
 	"nmb/internal/sandbox"
 	"nmb/internal/statefile"
 )
@@ -38,6 +39,16 @@ const (
 	passwdMax      = 1 << 20
 	nmbdUser       = "nmbd"
 	rootUID        = 0
+	// confFolder holds root's nmb.conf ([telegram] summary_hour).
+	confFolder = "/etc/nmb"
+)
+
+// The service's state folder (StateDirectory=nmb-bot, 0700): the chats' languages.
+const (
+	stateRoot = "/var/lib"
+	stateName = "nmb-bot"
+	stateMode = 0o700
+	langMode  = 0o600
 )
 
 // nmbd's run folder (internal/fulld: /run root's, /run/nmbd nmbd's with mode 0750).
@@ -88,8 +99,16 @@ func startDaemon(stdout, stderr io.Writer) int {
 		Name:     runName,
 		Rule:     statefile.DirRule{UID: nmbd, GID: statefile.AnyGroup, Mode: runMode},
 	}}
+	hour, source := general.ReadSummaryHour(speedconf.Source{Folder: confFolder, Owner: rootUID})
+	log.Emit(bot.LevelInfo, general.EventSummaryHour, bot.Count("hour", int64(hour)), bot.Code("source", source))
+	me := uint32(os.Geteuid()) // #nosec G115 -- a uid is never negative
+	langs := &general.LangFile{Root: stateRoot, RootRule: statefile.DirRule{UID: rootUID, GID: statefile.AnyGroup},
+		Name: stateName, Rule: statefile.DirRule{UID: me, GID: statefile.AnyGroup, Mode: stateMode},
+		File: statefile.FileRule{UID: me, GID: statefile.AnyGroup, Mode: langMode}, Owners: set.ChatIDs}
+	langs.Load()
 	return general.Run(general.Deps{Clock: clk, API: tgapi.New(clk, set.Token, userAgent), Nmbd: link, Settings: set, Log: log,
-		Stop: stopSignals(), Pace: general.DefaultPace(), Location: time.Local, FreeMemory: debug.FreeOSMemory})
+		Stop: stopSignals(), Pace: general.DefaultPace(), Location: time.Local, FreeMemory: debug.FreeOSMemory,
+		SummaryHour: hour, Languages: langs})
 }
 
 // nmbdUID is nmbd's uid from the user file.

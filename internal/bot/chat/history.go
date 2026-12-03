@@ -94,35 +94,49 @@ func (h *history) since(from int64) (ok, failed int) {
 // SummaryWindow is the daily summary's window.
 const SummaryWindow = 24 * time.Hour
 
-// Summary is the daily summary at the wall time now (synchronised; the caller checks): the
+// Digest is what the daily summary says, before it is put into one chat's language.
+type Digest struct {
+	outages  int
+	down     time.Duration
+	ok, fail int
+	engines  []nmbdctl.SpeedRow
+}
+
+// Summary gathers the daily summary at the wall time now (synchronised; the caller checks): the
 // outages that ended or are open in the window with their time down, the tests finished in
 // it, and the newest result of each engine. ok is false when nmbd did not answer.
-func (b *Bot) Summary(ctx context.Context, now time.Time) (string, bool) {
-	x := b.cfg.Texts
+func (b *Bot) Summary(ctx context.Context, now time.Time) (Digest, bool) {
 	rows, open, err := b.cfg.Nmbd.Outages(ctx)
 	if err != nil || b.hist.refresh(ctx, b.cfg.Nmbd) != nil {
-		return "", false
+		return Digest{}, false
 	}
 	from := now.Add(-SummaryWindow).UnixMilli()
-	n, down := 0, time.Duration(0)
+	var d Digest
 	for _, r := range rows {
 		if r.EndTS >= from {
-			n++
-			down += time.Duration(r.DurationMs) * time.Millisecond
+			d.outages++
+			d.down += time.Duration(r.DurationMs) * time.Millisecond
 		}
 	}
 	if open != nil {
-		n++
+		d.outages++
 		if open.TimeKnown() && open.StartTS > 0 {
-			down += max(now.Sub(time.UnixMilli(max(open.StartTS, from))), 0)
+			d.down += max(now.Sub(time.UnixMilli(max(open.StartTS, from))), 0)
 		}
 	}
-	ok, failed := b.hist.since(from)
+	d.ok, d.fail = b.hist.since(from)
+	d.engines = b.hist.perEngine()
+	return d, true
+}
+
+// SummaryText is the digest in the chat's language.
+func (b *Bot) SummaryText(d Digest, chat int64) string {
+	x := b.tx(chat)
 	lines := []string{x.fill("summary_head"),
-		x.fill("summary_outages", "{n}", strconv.Itoa(n), "{total}", x.duration(down)),
-		x.fill("summary_tests", "{ok}", strconv.Itoa(ok), "{failed}", strconv.Itoa(failed))}
-	for _, r := range b.hist.perEngine() {
+		x.fill("summary_outages", "{n}", strconv.Itoa(d.outages), "{total}", x.duration(d.down)),
+		x.fill("summary_tests", "{ok}", strconv.Itoa(d.ok), "{failed}", strconv.Itoa(d.fail))}
+	for _, r := range d.engines {
 		lines = append(lines, x.resultLine(r))
 	}
-	return strings.Join(lines, "\n"), true
+	return strings.Join(lines, "\n")
 }

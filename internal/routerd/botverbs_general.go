@@ -11,10 +11,11 @@ import (
 )
 
 // botVerbs are the verbs the general build's bot may call beside status.get (package S-11g):
-// the speed rows, the outages, a person's run and its job. speed.stop and every other verb
-// stay closed to it.
+// the speed rows, the outages, a run of one engine (speed.run_engine, admitted like the web
+// page's) and its job (package S-11h). speed.run (a root's run), speed.stop and every other
+// verb stay closed to it.
 func botVerbs() []string {
-	return []string{speedstore.VerbResults, VerbOutages, runner.VerbRun, runner.VerbJob}
+	return []string{speedstore.VerbResults, VerbOutages, runner.VerbRunEngine, runner.VerbJob}
 }
 
 // openToBot adds the component bot to the callers of the verbs of botVerbs.

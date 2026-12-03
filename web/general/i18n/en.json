@@ -549,6 +549,8 @@
   "config.telegram.share_wireguard_conf.label": "Share WireGuard files",
   "config.telegram.share_wireguard_qr.help": "When on, the bot may send a WireGuard peer's QR code on request.",
   "config.telegram.share_wireguard_qr.label": "Share WireGuard QR codes",
+  "config.telegram.summary_hour.help": "The local hour (0-23) at which the Telegram bot sends the daily summary. Takes effect when nmb-bot restarts.",
+  "config.telegram.summary_hour.label": "Daily summary hour",
   "config.telegram.token.help": "The token of the Telegram bot from BotFather. It is stored secret and never shown.",
   "config.telegram.token.label": "Bot token",
   "config.traffic_gate.experimental_stop.help": "Experimental: runs speed tests only on a provably idle network and stops them when traffic appears.",

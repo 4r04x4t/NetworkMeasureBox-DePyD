@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -178,5 +179,44 @@ func TestRelayed(t *testing.T) {
 		if err := json.Unmarshal([]byte(body), &m); err != nil || m.Relayed() != want {
 			t.Errorf("%s: %v %v", body, m.Relayed(), err)
 		}
+	}
+}
+
+// S-11h: a keyboard goes as reply_markup; a keyboard over the limits is not sent; a press is
+// decoded and answered; a press without an id is a bad answer.
+func TestKeyboardsAndPresses(t *testing.T) {
+	f, c := fake(t)
+	ctx := context.Background()
+	kb := Keyboard{{{Text: "Status", Data: "/status"}, {Text: "Ping", Data: "/ping"}}}
+	if r := c.SendKeyboard(ctx, bottest.ChatA, "menu", kb); r.Outcome != tg.OK {
+		t.Fatalf("keyboard: %v", r)
+	}
+	for _, bad := range []Keyboard{{{{Text: "", Data: "/x"}}}, {{{Text: "x", Data: strings.Repeat("a", 65)}}}} {
+		if r := c.SendKeyboard(ctx, bottest.ChatA, "menu", bad); r.Outcome != tg.BadAnswer {
+			t.Errorf("bad keyboard sent: %v", r)
+		}
+	}
+	if sent := f.Sent(); len(sent) != 1 || !slices.Equal(sent[0].Buttons, []string{"/status", "/ping"}) {
+		t.Fatalf("sent %+v", sent)
+	}
+	f.Queue(`[{"update_id":8,"callback_query":{"id":"55","from":{"id":4242},"data":"/ping","message":{"message_id":2,"chat":{"id":4242,"type":"private"}}}}]`)
+	b, r := c.GetUpdates(ctx, 0, time.Second)
+	if r.Outcome != tg.OK || len(b.Updates) != 1 || b.Updates[0].Callback == nil || b.Updates[0].Callback.Data != "/ping" ||
+		b.Updates[0].Callback.Message.Chat.ID != 4242 {
+		t.Fatalf("press: %v %+v", r, b)
+	}
+	if r := c.AnswerCallback(ctx, "55"); r.Outcome != tg.OK {
+		t.Fatalf("answer: %v", r)
+	}
+	if r := c.AnswerCallback(ctx, ""); r.Outcome != tg.BadAnswer {
+		t.Fatalf("empty id: %v", r)
+	}
+	f.Queue(`[{"update_id":9,"callback_query":{"id":"","data":"/ping"}}]`)
+	if _, r := c.GetUpdates(ctx, 0, time.Second); r.Outcome != tg.BadAnswer {
+		t.Fatalf("press without id: %v", r)
+	}
+	methods, _ := f.Requests()
+	if !slices.Contains(methods, "answerCallbackQuery") {
+		t.Errorf("methods %v", methods)
 	}
 }

@@ -10,9 +10,6 @@ import (
 	"nmb/internal/bot/bottest"
 	"nmb/internal/bot/nmbdlink"
 	"nmb/internal/ipc"
-	"nmb/internal/routerd"
-	"nmb/internal/speed/runner"
-	"nmb/internal/speedstore"
 	"nmb/internal/statefile"
 	"nmb/internal/testbed/host"
 	"nmb/internal/testbed/tier"
@@ -23,12 +20,6 @@ import (
 func TestMain(m *testing.M) { host.Main(m) }
 
 const hangLimit = 30 * time.Second
-
-// The verb names are nmbd's.
-func TestVerbNames(t *testing.T) {
-	bottest.Equal(t, "verbs", []string{VerbResults, VerbOutages, VerbRun, VerbJob},
-		[]string{speedstore.VerbResults, routerd.VerbOutages, runner.VerbRun, runner.VerbJob})
-}
 
 // answer is a verb that answers with a fixed JSON value, or with an error.
 func answer(name string, v any, err error) ipc.Verb {
@@ -78,7 +69,7 @@ func TestCalls(t *testing.T) {
 	if err != nil || len(out) != 1 || open == nil || open.Cause != "" || out[0].Cause != "all_targets_lost" {
 		t.Fatalf("outages %+v %+v %v", out, open, err)
 	}
-	st, err := l.Run(ctx)
+	st, err := l.Run(ctx, "")
 	if err != nil || st.JobID != 3 || !st.Queued {
 		t.Fatalf("run %+v %v", st, err)
 	}
@@ -105,7 +96,7 @@ func TestBadAnswersAndRefusals(t *testing.T) {
 		t.Errorf("outages: %v", err)
 	}
 	var r *Refused
-	if _, err := l.Run(ctx); !errors.As(err, &r) || r.Reason != "not_configured" {
+	if _, err := l.Run(ctx, ""); !errors.As(err, &r) || r.Reason != "not_configured" {
 		t.Errorf("run: %v", err)
 	}
 }
@@ -114,11 +105,33 @@ func TestBadAnswersAndRefusals(t *testing.T) {
 func TestNotOpenAndAbsent(t *testing.T) {
 	l, ctx := start(t)
 	var r *Refused
-	if _, err := l.Run(ctx); !errors.As(err, &r) && !errors.Is(err, ErrUnreachable) {
+	if _, err := l.Run(ctx, ""); !errors.As(err, &r) && !errors.Is(err, ErrUnreachable) {
 		t.Errorf("unserved verb: %v", err)
 	}
 	l.Folder.Name = "missing"
 	if _, err := l.Results(ctx, 0); !errors.Is(err, ErrUnreachable) {
 		t.Errorf("absent: %v", err)
+	}
+}
+
+// S-11h: /ping reads the probe members of the record strictly: a member not of its form, a
+// zone, lost above sent or a count out of range is left out; no member, no row.
+func TestParsePing(t *testing.T) {
+	rows, ok := ParsePing([]byte(`{"probe_targets":4,` +
+		`"probe_1":"192.0.2.1 sent 120 lost 2 rtt_us 900/12345/30000/20000 jitter_us 40",` +
+		`"probe_2":"2001:db8::1 sent 3 lost 3",` +
+		`"probe_3":"2001:db8::2%eth0 sent 3 lost 0",` +
+		`"probe_4":"192.0.2.9 sent 3 lost 4"}`))
+	if !ok || len(rows) != 2 || *rows[0].AvgUs != 12345 || rows[0].Lost != 2 || rows[1].AvgUs != nil || rows[1].Addr.String() != "2001:db8::1" {
+		t.Fatalf("%+v %v", rows, ok)
+	}
+	for _, d := range []string{`{"probe_targets":99,"probe_1":"192.0.2.1 sent 1 lost 0"}`, `{}`, `{"probe_targets":1,"probe_1":5}`,
+		`{"probe_targets":1,"probe_1":"192.0.2.1 sent 1 lost 0 rtt_us 1/2/3"}`} {
+		if rows, ok := ParsePing([]byte(d)); !ok || len(rows) != 0 {
+			t.Errorf("%s: %+v %v", d, rows, ok)
+		}
+	}
+	if _, ok := ParsePing([]byte(`[`)); ok {
+		t.Error("not a record taken")
 	}
 }

@@ -76,9 +76,11 @@ box's own packet filter, when it enforces, does not open the WireGuard port. Ins
 
 `nmb-bot.service` runs `/usr/bin/nmb-bot --daemon` as user `nmb-bot` (no capability, no
 root) with nmbd's group, so it can reach nmbd's control socket; nmbd's peer table gives this user
-the component `bot` (status.get, speed.results, probe.outages, speed.run, speed.job). The token
+the component `bot` (status.get, speed.results, probe.outages, speed.run_engine, speed.job). The token
 lives in `/etc/nmb/bot-secret` (root:root, 0600); systemd hands the service a copy through
-`LoadCredential=`. The bot is off until the file holds a token and a chat id.
+`LoadCredential=`. The bot is off until the file holds a token and a chat id. Its only writable place is
+`/var/lib/nmb-bot` (StateDirectory, 0700): the chats' own languages. `[telegram] summary_hour` of
+nmb.conf (default 8) is the hour of the daily summary; restart nmb-bot after changing it.
 
 1. Install the binary: `install -m 0755 nmb-bot /usr/bin/nmb-bot`.
 2. `install -m 0644 sysusers.d/nmb-bot.conf /usr/lib/sysusers.d/ && systemd-sysusers`.
