@@ -11,6 +11,7 @@ import (
 	"nmb/internal/config/speedconf"
 	"nmb/internal/netx"
 	"nmb/internal/speed"
+	"nmb/internal/speed/fastcom"
 	"nmb/internal/speed/librespeed"
 	"nmb/internal/speed/runner"
 	"nmb/internal/statefile/kernrand"
@@ -24,7 +25,7 @@ import (
 // engineSet is the set: every engine is made per job, so none is missing at the start.
 func engineSet(read func() (*debug.BuildInfo, bool), src netx.Sources) runner.GeneralOptions {
 	return runner.GeneralOptions{
-		Engines: []runner.EngineMaker{libreSpeed(Identity(read))},
+		Engines: []runner.EngineMaker{libreSpeed(Identity(read)), fastCom(Identity(read))},
 		Lookup:  lookup(src),
 	}
 }
@@ -42,6 +43,19 @@ func libreSpeed(identity string) runner.EngineMaker {
 			c := librespeed.FromSettings(st.Speedtest.LibreSpeed)
 			return librespeed.RunBound(c), librespeed.Overshoot(c)
 		},
+	}
+}
+
+// fastCom is M-07's engine with the build's identity as its User-Agent and the system roots
+// (HTTPS servers; no settings of its own yet). Bounds: brief M-04c D9.
+func fastCom(identity string) runner.EngineMaker {
+	return runner.EngineMaker{
+		Code:    fastcom.Code,
+		Version: fastcom.EngineVersion,
+		Make: func(speedconf.Settings) (speed.Engine, error) {
+			return fastcom.New(fastcom.Deps{Random: kernrand.Read, Version: identity}, fastcom.Config{})
+		},
+		Bounds: func(speedconf.Settings) (time.Duration, uint64) { return fastcom.RunBound(), fastcom.Overshoot() },
 	}
 }
 
