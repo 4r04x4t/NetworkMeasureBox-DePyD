@@ -304,6 +304,9 @@ func TestGeneralSockoptRule(t *testing.T) {
 		{syscall.IPPROTO_TCP, syscall.TCP_NODELAY}, {syscall.IPPROTO_TCP, syscall.TCP_KEEPIDLE}, {syscall.IPPROTO_TCP, syscall.TCP_KEEPINTVL},
 		{syscall.IPPROTO_TCP, syscall.TCP_KEEPCNT}, {syscall.IPPROTO_IPV6, syscall.IPV6_V6ONLY},
 		{syscall.SOL_SOCKET, soTimestampnsNew}, {syscall.SOL_SOCKET, soTimestampnsOld},
+		// the link watcher's netlink sockets (N-01b): no other SOL_NETLINK option
+		{solNetlink, netlinkAddMembership}, {solNetlink, netlinkExtAck}, {solNetlink, netlinkGetStrictChk},
+		{syscall.SOL_SOCKET, syscall.SO_RCVBUFFORCE}, {syscall.SOL_SOCKET, syscall.SO_RCVTIMEO},
 	} {
 		allowed[ok] = true
 		if got := opt(ok[0], ok[1]); got != seccompRetAllow {
