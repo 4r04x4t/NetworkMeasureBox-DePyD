@@ -53,7 +53,7 @@ type Row struct {
 func licences() map[string]bool {
 	return map[string]bool{
 		"MIT": true, "BSD-2-Clause": true, "BSD-3-Clause": true, "Apache-2.0": true, "ISC": true,
-		"0BSD": true, "MPL-2.0": true,
+		"0BSD": true, "MPL-2.0": true, "MIT-0": true, // MIT-0: owner, 2026-12-03 (SQLite translated to Go, C-02)
 		"GPL-2.0-only": false, "GPL-2.0-or-later": false, "GPL-3.0-only": false, "GPL-3.0-or-later": false,
 		"GPL-3.0-or-later WITH GCC-exception-3.1": false, "LGPL-2.1-or-later": false,
 		"Apache-2.0 WITH LLVM-exception": false, "LicenseRef-Public-Domain": false,

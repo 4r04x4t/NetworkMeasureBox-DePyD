@@ -26,8 +26,6 @@
   },
   "not_built_in_this_step": {
     "page.logout": "U-01: the logout page is a page of the UI build list",
-    "stream": "S-01g-3",
-    "jobs.get": "S-01g-3",
     "i18n.get": "C-06: the bundle list",
     "i18n.bundle": "C-06",
     "i18n.set": "S-08",

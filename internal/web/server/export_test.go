@@ -3,7 +3,10 @@
 package server
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"net/netip"
+	"nmb/internal/clock"
 	"time"
 )
 
@@ -43,3 +46,23 @@ func CredentialsFields() []Field { return credentialsRoute("x", "/api/x").Body }
 
 // WeakValues is the server's copy of F-04a's weak list (TestWeakListMatchesConfig).
 func WeakValues() []string { return weakValues }
+
+// ClockOf is the server's clock, for a topic source made in a test.
+func ClockOf(s *Server) clock.Clock { return s.cfg.Clock }
+
+// StreamWrites is the number of stream writes in progress (each with its stall timer armed).
+func StreamWrites(s *Server) int64 { return s.writing.Load() }
+
+// LargestStreamWrite is the largest single write a stream made.
+func LargestStreamWrite(s *Server) int64 { return s.largestWrite.Load() }
+
+// SetWriteTimeout changes net/http's write timer (real time) for the test of its lift.
+func SetWriteTimeout(s *Server, d time.Duration) { s.writeTimeout = d }
+
+const RingBytes = ringBytes
+
+// CookieOf is the cookie value of a login package token.
+func CookieOf(token string) string {
+	raw, _ := hex.DecodeString(token)
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
