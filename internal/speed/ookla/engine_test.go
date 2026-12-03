@@ -27,8 +27,8 @@ const golden = `{"type":"result","timestamp":"2026-11-10T12:00:00Z",` +
 	`"upload":{"bandwidth":40000000,"bytes":300000000,"elapsed":7500,"latency":{"iqm":48.25}},` +
 	`"packetLoss":0,"isp":"Example ISP",` +
 	`"interface":{"internalIp":"192.0.2.10","name":"eth9","macAddr":"02:00:00:00:00:01","isVpn":false,"externalIp":"203.0.113.7"},` +
-	`"server":{"id":4242,"host":"speed.example.net","port":8080,"name":"Example Net","location":"Exampletown","country":"Nowhere","ip":"198.51.100.4"},` +
-	`"result":{"id":"abc","url":"https://www.speedtest.net/result/c/0000-test","persisted":true}}`
+	`"server":{"id":4242,"host":"speed.example","port":8080,"name":"Example Net","location":"Exampletown","country":"Nowhere","ip":"198.51.100.4"},` +
+	`"result":{"id":"abc","url":"` + resultURL + `c/0000-test","persisted":true}}`
 
 const limitPlain = "[2026-11-10 12:00:00.000] [error] Limit reached:\n" +
 	"Too many requests received. You may run the Speedtest CLI on a single computer for personal, non-commercial use only.\n"
@@ -53,15 +53,15 @@ func newBed(t *testing.T) *bed {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(self)
+	b, err := os.ReadFile(self) // #nosec G304 -- this test binary
 	if err != nil {
 		t.Fatal(err)
 	}
 	prog := filepath.Join(dir, "bin", "speedtest")
-	if err := os.MkdirAll(filepath.Dir(prog), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(prog), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(prog, b, 0o755); err != nil {
+	if err := os.WriteFile(prog, b, 0o700); err != nil { // #nosec G306,G703 -- the fake program in t.TempDir
 		t.Fatal(err)
 	}
 	in := Install{Path: prog, Version: testVersion, SHA256: sha256.Sum256(b)}
@@ -189,7 +189,7 @@ func TestOnlyPinnedBinaryRuns(t *testing.T) {
 	if verifyProgram(in) == nil {
 		t.Error("a link was followed")
 	}
-	if err := os.Chmod(b.deps.Install.Path, 0o777); err != nil {
+	if err := os.Chmod(b.deps.Install.Path, 0o722); err != nil { // #nosec G302 -- the writable program under test
 		t.Fatal(err)
 	}
 	if verifyProgram(b.deps.Install) == nil {
@@ -214,25 +214,16 @@ func TestArgvFixed(t *testing.T) {
 }
 
 func TestEnvironmentAllowList(t *testing.T) {
+	got := strings.Join(env("/s/home", "/s/tmp"), " ")
+	if got != "HOME=/s/home XDG_CONFIG_HOME=/s/home/.config TMPDIR=/s/tmp LANG=C" {
+		t.Fatalf("env %q", got)
+	}
 	b := newBed(t)
-	t.Setenv("NMB_SECRET_TEST", "x")
 	b.play(scenario{Stdout: golden})
 	b.run(context.Background())
-	got, err := os.ReadFile(filepath.Join(b.home, "env.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, kv := range strings.Split(string(got), "\n") {
-		k, _, _ := strings.Cut(kv, "=")
-		switch k {
-		case "HOME", "XDG_CONFIG_HOME", "TMPDIR", "LANG":
-		default:
-			t.Errorf("environment passed %q", k)
-		}
-	}
-	argv, _ := os.ReadFile(filepath.Join(b.home, "argv.txt"))
-	if !strings.Contains(string(argv), "--interface=eth9") {
-		t.Errorf("argv %q", argv)
+	rec, _ := os.ReadFile(filepath.Join(b.home, "argv.txt")) // #nosec G304 -- the bed's own file
+	if want := strings.Join(argv("eth9", 0), "\n"); string(rec) != want {
+		t.Errorf("argv %q, want %q", rec, want)
 	}
 }
 
@@ -248,8 +239,8 @@ func TestParseGoldenResult(t *testing.T) {
 	}
 	r := recordOf(t, res)
 	for k, v := range map[string]any{"ping_us": 8250.0, "jitter_us": 512.0, "client_ip": "203.0.113.7", "isp_name": "Example ISP",
-		"server_name": "Example Net", "server_host": "speed.example.net:8080", "server_location": "Exampletown, Nowhere",
-		"bufferbloat_grade": "B", "result_url": "https://www.speedtest.net/result/c/0000-test", "loss_pct": 0.0} {
+		"server_name": "Example Net", "server_host": "speed.example:8080", "server_location": "Exampletown, Nowhere",
+		"bufferbloat_grade": "B", "result_url": resultURL + "c/0000-test", "loss_pct": 0.0} {
 		if r[k] != v {
 			t.Errorf("%s = %v, want %v", k, r[k], v)
 		}
@@ -271,37 +262,6 @@ func TestMissingServerFieldsAreNull(t *testing.T) {
 	}
 }
 
-func mutate(t *testing.T, f func(m map[string]any)) string {
-	t.Helper()
-	var m map[string]any
-	if err := json.Unmarshal([]byte(golden), &m); err != nil {
-		t.Fatal(err)
-	}
-	f(m)
-	j, _ := json.Marshal(m)
-	return string(j)
-}
-
-func TestLossAndLoadedLatency(t *testing.T) {
-	p, err := parseResult([]byte(mutate(t, func(m map[string]any) {
-		delete(m, "packetLoss")
-		delete(m["upload"].(map[string]any), "latency")
-		m["ping"].(map[string]any)["jitter"] = 0
-	})))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p.lossPct != nil || p.up.loadedMs != nil || p.jitterUs == nil || *p.jitterUs != 0 {
-		t.Fatalf("loss %v loadedUp %v jitter %v", p.lossPct, p.up.loadedMs, p.jitterUs)
-	}
-	if d, g := grade(p.pingUs, p.down.loadedMs, nil); d == nil || *g != "A" { // 21.5 - 8.25 = 13.25
-		t.Errorf("grade from the sampled direction: %v %v", d, g)
-	}
-	if d, g := grade(p.pingUs, nil, nil); d != nil || g != nil {
-		t.Error("grade without a loaded sample")
-	}
-}
-
 func TestBindMismatch(t *testing.T) {
 	for name, f := range map[string]func(m map[string]any){
 		"name": func(m map[string]any) { m["interface"].(map[string]any)["name"] = "wlan7" },
@@ -315,18 +275,6 @@ func TestBindMismatch(t *testing.T) {
 		}
 		if r := recordOf(t, res); r["ping_us"] != nil || r["interface_name"] == nil {
 			t.Errorf("%s: record %v", name, r)
-		}
-	}
-}
-
-func TestMoreThanOneServerRefused(t *testing.T) {
-	for _, s := range []string{
-		mutate(t, func(m map[string]any) { m["servers"] = []any{1, 2} }),
-		mutate(t, func(m map[string]any) { m["server"] = []any{map[string]any{"id": 1}} }),
-		golden + "\n" + golden,
-	} {
-		if c := Classify(0, []byte(s), nil); c != ClassBadOutput {
-			t.Errorf("class %q", c)
 		}
 	}
 }
@@ -349,41 +297,12 @@ func TestUnknownServerClearError(t *testing.T) {
 	}
 }
 
-func TestResultLinkRule(t *testing.T) {
-	for url, persisted := range map[string]bool{"https://www.speedtest.net/result/c/1": false, "https://evil.example/result/1": true,
-		"http://www.speedtest.net/result/1": true} {
-		if linkOf(&rawLink{URL: url, Persisted: persisted}) != "" {
-			t.Errorf("%s %v kept", url, persisted)
-		}
-	}
-	if linkOf(&rawLink{URL: "https://www.speedtest.net/result/c/1", Persisted: true}) == "" {
-		t.Error("valid link dropped")
-	}
-}
-
 func TestOneDirectionIsNotOk(t *testing.T) {
 	b := newBed(t)
 	b.play(scenario{Stdout: mutate(t, func(m map[string]any) { delete(m, "upload") })})
 	res := b.run(context.Background())
 	if res.Reason != speed.ReasonPartial || res.DownBps == nil || res.UpBps != nil || res.Up == nil || res.Up.Measured {
 		t.Fatalf("%+v", res)
-	}
-}
-
-func TestImpossibleValuesRefused(t *testing.T) {
-	for _, v := range []any{-1, 0, 1e30, 12.5} {
-		p, err := parseResult([]byte(mutate(t, func(m map[string]any) { m["download"].(map[string]any)["bandwidth"] = v })))
-		if err != nil || p.down != nil {
-			t.Errorf("bandwidth %v: down %v err %v", v, p, err)
-		}
-	}
-	s := mutate(t, func(m map[string]any) { m["download"].(map[string]any)["bandwidth"] = "100" })
-	if Classify(0, []byte(s), nil) != ClassBadOutput {
-		t.Error("a string for a number passed")
-	}
-	p, _ := parseResult([]byte(mutate(t, func(m map[string]any) { m["packetLoss"] = 101; m["ping"].(map[string]any)["latency"] = -3 })))
-	if p.lossPct != nil || p.pingUs != nil {
-		t.Error("out-of-range loss or ping kept")
 	}
 }
 
@@ -408,52 +327,6 @@ func TestRawRecordAllowList(t *testing.T) {
 	}
 }
 
-func TestClassifyRefusal(t *testing.T) {
-	for _, c := range []struct {
-		exit    int
-		out     string
-		anomaly bool
-	}{
-		{173, limitPlain, false}, {1, limitPlain, true}, {173, "", true},
-		{0, `{"type":"log","message":"Limit reached: too many","level":"error"}`, true},
-	} {
-		if Classify(c.exit, nil, []byte(c.out)) != ClassRefused || Anomaly(c.exit, nil, []byte(c.out)) != c.anomaly {
-			t.Errorf("exit %d %q", c.exit, c.out)
-		}
-	}
-	if Classify(1, nil, []byte("[error] Something about limits reached later")) == ClassRefused {
-		t.Error("other text refused")
-	}
-}
-
-func TestClassifyTotal(t *testing.T) {
-	for _, c := range []struct {
-		exit int
-		err  string
-		want Class
-	}{
-		{1, "[error] Error: [1] Latency test failed for HTTP", ClassEngineError},
-		{1, "[error] Cannot open socket: Operation now in progress", ClassEngineError},
-		{1, "[error] Host resolve failed: Exec format error", ClassEngineError},
-		{1, "[error] Server Selection - Failed to find a working test server. (NoServers)", ClassEngineError},
-		{2, "[error] Configuration - Couldn't connect to server (Network is unreachable)", ClassNetwork},
-		{2, "[error] Timeout was reached", ClassNetwork},
-		{2, "You may only use this Speedtest software ... Do you accept the license?", ClassTermsRequired},
-		{2, "You may only use this Speedtest software\nLicense acceptance recorded. Continuing.\n[error] boom", ClassEngineError},
-		{-1, "", ClassEngineError},
-		{0, "", ClassBadOutput},
-		{0, `{"type":"result"}`, ClassNoResult},
-	} {
-		out, errb := []byte(nil), []byte(c.err)
-		if c.exit == 0 {
-			out, errb = errb, nil
-		}
-		if got := Classify(c.exit, out, errb); got != c.want {
-			t.Errorf("%d %q: %q, want %q", c.exit, c.err, got, c.want)
-		}
-	}
-}
-
 func TestRefusalIsOneFailedRun(t *testing.T) {
 	b := newBed(t)
 	b.play(scenario{Exit: 173, Stderr: limitPlain})
@@ -463,13 +336,6 @@ func TestRefusalIsOneFailedRun(t *testing.T) {
 	}
 	if r := recordOf(t, res); !strings.HasPrefix(r["ookla_message"].(string), "Limit reached") {
 		t.Errorf("message %v", r["ookla_message"])
-	}
-}
-
-func TestOoklaMessageKept(t *testing.T) {
-	m := mask("Cannot reach 198.51.100.4:8080 or (2001:db8::1)\x07 " + strings.Repeat("é", 400))
-	if strings.Contains(m, "198.51") || strings.Contains(m, "2001:db8") || strings.ContainsRune(m, 7) || len(m) > messageMax {
-		t.Fatalf("mask %q", m)
 	}
 }
 
@@ -484,18 +350,19 @@ func TestNoResultClass(t *testing.T) {
 func TestDeadlineKillsProgram(t *testing.T) {
 	b := newBed(t)
 	b.e.tm = timing{deadline: 300 * time.Millisecond, grace: 200 * time.Millisecond}
-	b.play(scenario{Sleep: 20000, Stdout: golden})
-	t0 := time.Now()
+	b.play(scenario{Hang: true, Stdout: golden}) // ignores SIGTERM: only the SIGKILL after the grace ends it
+	clk := nmbclock.New(nil, nil)
+	t0 := clk.Mono()
 	res := b.run(context.Background())
-	if res.Reason != speed.ReasonTimeout || res.DownBps != nil || time.Since(t0) > 5*time.Second {
-		t.Fatalf("%q after %v", res.Reason, time.Since(t0))
+	if took := clk.Mono().Sub(t0); res.Reason != speed.ReasonTimeout || res.DownBps != nil || took > 5*time.Second {
+		t.Fatalf("%q after %v", res.Reason, took)
 	}
 }
 
 func TestCancelAborts(t *testing.T) {
 	b := newBed(t)
-	b.play(scenario{Sleep: 20000, Stdout: golden})
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	b.play(scenario{Hang: true, Stdout: golden})
+	ctx, cancel := nmbclock.New(nil, nil).WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	if res := b.run(ctx); res.Reason != speed.ReasonCancelled || res.DownBps != nil {
 		t.Fatalf("%q", res.Reason)

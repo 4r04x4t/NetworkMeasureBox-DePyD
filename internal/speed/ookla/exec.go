@@ -49,7 +49,7 @@ func (w *boundedBuf) Write(p []byte) (int, error) {
 func (e *Engine) exec(ctx context.Context, req speed.Request, args []string) output {
 	rctx, cancel := req.Clock.WithTimeout(ctx, e.tm.deadline)
 	defer cancel()
-	cmd := exec.Command(e.deps.Install.Path, args...)
+	cmd := exec.Command(e.deps.Install.Path, args...) // #nosec G204 -- the pinned, hash-checked program; fixed argv, no shell
 	cmd.Env = env(e.deps.Home, e.deps.TmpDir)
 	cmd.Dir = e.deps.Home
 	out, errb := &boundedBuf{max: stdoutMax}, &boundedBuf{max: stderrMax}

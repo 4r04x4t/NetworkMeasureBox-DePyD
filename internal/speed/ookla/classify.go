@@ -95,21 +95,28 @@ func messages(stdout, stderr []byte) []string {
 	var out []string
 	for _, b := range [][]byte{stderr, stdout} {
 		for _, line := range bytes.Split(b, []byte{'\n'}) {
-			line = bytes.TrimSpace(line)
-			if len(line) == 0 {
-				continue
+			if m, ok := lineMessage(bytes.TrimSpace(line)); ok {
+				out = append(out, m)
 			}
-			if line[0] == '{' {
-				var l logLine
-				if json.Unmarshal(line, &l) == nil && l.Type == "log" {
-					out = append(out, strings.TrimSpace(l.Message))
-				}
-				continue
-			}
-			out = append(out, plainMessage(string(line)))
 		}
 	}
 	return out
+}
+
+// lineMessage is one line's message: a JSON log line's, or a plain line's text; other JSON
+// (the result) and empty lines have none.
+func lineMessage(line []byte) (string, bool) {
+	if len(line) == 0 {
+		return "", false
+	}
+	if line[0] != '{' {
+		return plainMessage(string(line)), true
+	}
+	var l logLine
+	if json.Unmarshal(line, &l) != nil || l.Type != "log" {
+		return "", false
+	}
+	return strings.TrimSpace(l.Message), true
 }
 
 func plainMessage(s string) string {

@@ -91,7 +91,7 @@ func (e *Engine) failure(o output, rec *record) speed.Result {
 	case ClassRefused:
 		rec.Anomaly = Anomaly(o.exit, o.stdout, o.stderr)
 		res.Reason = ReasonRefused
-		res.Refused = &speed.Refused{Service: Code, Code: int32(o.exit), Phase: "configuration"}
+		res.Refused = &speed.Refused{Service: Code, Code: int32(o.exit), Phase: "configuration"} // #nosec G115 -- an exit status, -1..255
 		e.log("ookla_refused")
 	case ClassServerNotFound:
 		res.Reason = ReasonServerNotFound
