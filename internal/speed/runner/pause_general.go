@@ -5,6 +5,8 @@ package runner
 import (
 	"time"
 
+	"nmb/internal/clock"
+
 	"nmb/internal/config/speedconf"
 	"nmb/internal/speed"
 	"nmb/internal/speed/budget"
@@ -17,8 +19,9 @@ import (
 // paused no trigger starts the engine (a person's test included: one skipped row with the
 // reason). An engine with a minimum interval (Ookla's hourly rule) is not started by a run a
 // person did not start until that interval since its last attempt is over. The record is kept
-// across restarts through PauseStore; the times are wall-clock milliseconds, so a clock set
-// back lengthens a pause, never shortens it.
+// across restarts through PauseStore. Times are on boot time (CLOCK_BOOTTIME, clock.Boot) within
+// one boot, so a wall clock set back or forward changes nothing; across a reboot the persisted
+// wall-clock time is the fallback (CR-2).
 
 // Reasons of a start the pause or the interval held back.
 const (
@@ -34,10 +37,14 @@ const (
 
 // PauseRecord is one engine's attempts and pause.
 type PauseRecord struct {
-	LastAttemptMs int64  `json:"last_attempt_ms"`
-	Attempts      uint64 `json:"attempts"`
-	Refusals      int    `json:"refusals"` // refusals in a row
-	PauseUntilMs  int64  `json:"pause_until_ms"`
+	LastAttemptMs     int64  `json:"last_attempt_ms"` // wall clock: the fallback after a reboot
+	LastAttemptBoot   string `json:"last_attempt_boot,omitempty"`
+	LastAttemptBootMs int64  `json:"last_attempt_boot_ms,omitempty"`
+	Attempts          uint64 `json:"attempts"`
+	Refusals          int    `json:"refusals"`       // refusals in a row
+	PauseUntilMs      int64  `json:"pause_until_ms"` // wall clock: the fallback after a reboot
+	PauseBoot         string `json:"pause_boot,omitempty"`
+	PauseUntilBootMs  int64  `json:"pause_until_boot_ms,omitempty"`
 }
 
 // PauseStore keeps the records across restarts (the daemon's state folder). A Load that fails
@@ -59,22 +66,47 @@ func nextPause(n int, retryAfter time.Duration) time.Duration {
 	return min(d, pauseMax)
 }
 
-// Attempt is the record after a start at now.
-func (p PauseRecord) Attempt(now time.Time) PauseRecord {
-	p.LastAttemptMs = now.UnixMilli()
+// Attempt is the record after a start now.
+func (p PauseRecord) Attempt(c clock.Clock) PauseRecord {
+	p.LastAttemptMs = c.Wall().UnixMilli()
+	p.LastAttemptBoot, p.LastAttemptBootMs = "", 0
+	if b, ok := c.Boot(); ok && b.Boot != "" {
+		p.LastAttemptBoot, p.LastAttemptBootMs = b.Boot, b.Ms
+	}
 	p.Attempts++
 	return p
 }
 
-// Refused is the record after a refusal at now: Retry-After as given, else the doubling pause.
-func (p PauseRecord) Refused(now time.Time, retryAfter time.Duration) PauseRecord {
+// Refused is the record after a refusal now: Retry-After as given, else the doubling pause.
+func (p PauseRecord) Refused(c clock.Clock, retryAfter time.Duration) PauseRecord {
 	p.Refusals++
-	p.PauseUntilMs = now.Add(nextPause(p.Refusals, retryAfter)).UnixMilli()
+	d := nextPause(p.Refusals, retryAfter)
+	p.PauseUntilMs = c.Wall().Add(d).UnixMilli()
+	p.PauseBoot, p.PauseUntilBootMs = "", 0
+	if b, ok := c.Boot(); ok && b.Boot != "" {
+		p.PauseBoot, p.PauseUntilBootMs = b.Boot, b.Ms+d.Milliseconds()
+	}
 	return p
 }
 
-// PausedAt says whether the engine is paused at now.
-func (p PauseRecord) PausedAt(now time.Time) bool { return now.UnixMilli() < p.PauseUntilMs }
+// PausedAt says whether the engine is paused now: on boot time within the boot the pause was
+// set in, else on the persisted wall-clock end.
+func (p PauseRecord) PausedAt(c clock.Clock) bool {
+	if b, ok := c.Boot(); ok && p.PauseBoot != "" && b.Boot == p.PauseBoot {
+		return b.Ms < p.PauseUntilBootMs
+	}
+	return c.Wall().UnixMilli() < p.PauseUntilMs
+}
+
+// SinceAttempt is the time since the last attempt, on boot time within its boot.
+func (p PauseRecord) SinceAttempt(c clock.Clock) time.Duration {
+	if b, ok := c.Boot(); ok && p.LastAttemptBoot != "" {
+		if age, ok := clock.Age(clock.BootStamp{Boot: p.LastAttemptBoot, Ms: p.LastAttemptBootMs}, b); ok {
+			return age
+		}
+	}
+	return time.Duration(c.Wall().UnixMilli()-p.LastAttemptMs) * time.Millisecond
+}
 
 // pauseOf is the engine's record: memory first, then the store.
 func (r *Runner) pauseOf(code string) PauseRecord {
@@ -110,14 +142,14 @@ func (r *Runner) setPause(code string, p PauseRecord) {
 
 // held is why the engine may not start now, or "".
 func (r *Runner) held(j *job, m EngineMaker, conf speedconf.Settings) speed.Reason {
-	p, now := r.pauseOf(m.Code), r.o.Clock.Wall().UnixMilli()
-	if p.PausedAt(r.o.Clock.Wall()) {
+	p := r.pauseOf(m.Code)
+	if p.PausedAt(r.o.Clock) {
 		return ReasonEnginePaused
 	}
 	if j.origin == budget.OriginPerson || m.MinInterval == nil || p.Attempts == 0 {
 		return ""
 	}
-	if iv := m.MinInterval(conf); iv > 0 && now-p.LastAttemptMs < iv.Milliseconds() {
+	if iv := m.MinInterval(conf); iv > 0 && p.SinceAttempt(r.o.Clock) < iv {
 		return ReasonEngineInterval
 	}
 	return ""
@@ -125,7 +157,7 @@ func (r *Runner) held(j *job, m EngineMaker, conf speedconf.Settings) speed.Reas
 
 // attempt records a start before the engine runs.
 func (r *Runner) attempt(code string) {
-	r.setPause(code, r.pauseOf(code).Attempt(r.o.Clock.Wall()))
+	r.setPause(code, r.pauseOf(code).Attempt(r.o.Clock))
 }
 
 // settle records the run's outcome: a refusal starts or doubles the pause, a run that was not
@@ -134,7 +166,7 @@ func (r *Runner) settle(code string, res speed.Result, ran bool) {
 	p := r.pauseOf(code)
 	switch {
 	case res.Refused != nil:
-		p = p.Refused(r.o.Clock.Wall(), res.Refused.RetryAfter)
+		p = p.Refused(r.o.Clock, res.Refused.RetryAfter)
 		r.logq.add(logLine{level: levelWarn, event: "speed_engine_paused", values: []kv{{"engine", code}}})
 	case ran:
 		p.Refusals = 0

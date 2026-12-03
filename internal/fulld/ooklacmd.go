@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/ooklasvc"
 	"nmb/internal/speed/ookla"
 )
 
@@ -28,7 +29,7 @@ import (
 // version and archive. Install needs that acceptance, honours Ookla's refusal pause, records
 // the attempt, downloads the pinned archive over verified TLS with a size bound, checks its
 // SHA-256, takes the program from it with the bounded reader and writes it root-owned and
-// read-only into the folder the installer made. Withdraw deletes the records, the program and
+// read-only into STATE/nmb-ookla/<version>/ (made here when missing; nmbd's filter has no mkdir, so the install steps make it first). Withdraw deletes the records, the program and
 // the home's files; the pause record stays.
 
 // The actions.
@@ -82,7 +83,7 @@ func OoklaCommand(ctx context.Context, d OoklaDeps, action string, stdout, stder
 		return refuse("no_program_for_this_machine")
 	}
 	st := rtrState{o: StateOpener{Open: d.Places.openState, Rule: d.Places.fileRule(), Root: d.Places.StateRoot}}
-	pl := ooklaPlaces{root: d.Places.StateRoot}
+	pl := ooklaPlacesOf(d.Places.StateRoot)
 	var reason string
 	switch action {
 	case OoklaAccept:
@@ -116,7 +117,7 @@ func ooklaWithdraw(st rtrState, pl ooklaPlaces, stdout io.Writer) string {
 			return "state_write_failed"
 		}
 	}
-	for _, p := range []string{filepath.Join(pl.programDir(), "speedtest"), filepath.Join(pl.programDir(), "speedtest.md")} {
+	for _, p := range []string{filepath.Join(pl.programDir(), ooklasvc.InstallFile), filepath.Join(pl.programDir(), "speedtest"), filepath.Join(pl.programDir(), "speedtest.md")} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "program_remove_failed"
 		}
@@ -157,16 +158,20 @@ func ooklaInstall(ctx context.Context, d OoklaDeps, st rtrState, pl ooklaPlaces,
 	if !ok || err != nil || !a.ValidFor(ookla.Install{Version: ookla.PinnedVersion, Archive: pin}) {
 		return "terms_required"
 	}
+	for _, dir := range []string{pl.root, pl.programDir()} { // root-owned 0755; EPERM under nmbd's filter (no mkdir): the install steps make them
+		if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, os.ErrExist) { // #nosec G301 -- the program folder is world-readable by design
+			return "program_folder_missing"
+		}
+	}
 	if r := d.ownerCheck(pl); r != "" {
 		return r
 	}
 	ps := pauseStore{st: st}
 	rec, _ := ps.Load(ookla.Code)
-	now := d.Clock.Wall()
-	if rec.PausedAt(now) {
+	if rec.PausedAt(d.Clock) {
 		return "paused until " + time.UnixMilli(rec.PauseUntilMs).UTC().Format(time.RFC3339)
 	}
-	_ = ps.Save(ookla.Code, rec.Attempt(now)) // the attempt before the request
+	_ = ps.Save(ookla.Code, rec.Attempt(d.Clock)) // the attempt before the request
 	body, reason := d.download(ctx, ps, url)
 	if reason != "" {
 		return reason
@@ -186,6 +191,9 @@ func ooklaInstall(ctx context.Context, d OoklaDeps, st rtrState, pl ooklaPlaces,
 		_ = writeReadOnly(filepath.Join(pl.programDir(), "speedtest.md"), prog.Manual, 0o444)
 	}
 	in := ookla.Install{Path: path, Version: ookla.PinnedVersion, Archive: pin, SHA256: sha256.Sum256(prog.Binary)}
+	if err := writeReadOnly(filepath.Join(pl.programDir(), ooklasvc.InstallFile), ookla.MarshalInstall(in), 0o444); err != nil {
+		return "program_write_failed"
+	}
 	if err := st.Write(ookla.FileInstall, ookla.MarshalInstall(in)); err != nil {
 		return "state_write_failed"
 	}
@@ -207,7 +215,7 @@ func (d OoklaDeps) download(ctx context.Context, ps pauseStore, url string) ([]b
 		return nil, "download_failed"
 	case status == http.StatusTooManyRequests || status == http.StatusForbidden:
 		rec, _ := ps.Load(ookla.Code)
-		_ = ps.Save(ookla.Code, rec.Refused(d.Clock.Wall(), retryAfter(ra, d.Clock.Wall())))
+		_ = ps.Save(ookla.Code, rec.Refused(d.Clock, retryAfter(ra, d.Clock.Wall())))
 		return nil, "ookla_refused"
 	case status != http.StatusOK:
 		return nil, "download_status_" + strconv.Itoa(status)

@@ -31,7 +31,7 @@ import (
 // opens the daemon's state folder, where RTR keeps its consent and client UUID per service.
 func engineSet(read func() (*debug.BuildInfo, bool), src netx.Sources, state StateOpener) runner.GeneralOptions {
 	return runner.GeneralOptions{
-		Engines: []runner.EngineMaker{rtrEngine(Identity(read), state), libreSpeed(Identity(read)), fastCom(Identity(read)), ooklaEngine(state, state.Root)},
+		Engines: []runner.EngineMaker{rtrEngine(Identity(read), state), libreSpeed(Identity(read)), fastCom(Identity(read)), ooklaEngine(state, ooklaDial)},
 		Lookup:  lookup(src),
 		Pauses:  pauseStore{st: rtrState{o: state}},
 	}

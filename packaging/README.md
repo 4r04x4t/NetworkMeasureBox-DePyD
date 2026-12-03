@@ -14,3 +14,20 @@ packet filter or a file of its network set-up (`TestPackagingNeverTouchesSSH` ho
 package must never touch the remote access to the box. `nmbd --daemon` of the full build refuses to start
 until `internal/sandbox` has seccomp allow lists for amd64, arm64 and arm (P-10a-1), so the unit is
 not to be enabled before that.
+
+## Ookla (full profile only, package M-10)
+
+nmbd has no fork or exec under its seccomp filter, so Ookla's program is started only by
+`nmb-ookla.service` (`/usr/bin/nmb-ookla --serve`, user `nmb-ookla`, socket
+`/run/nmb-ookla/ookla.sock`, peer uid of `nmbd` only). Install steps, as root, after nmbd:
+
+1. `install -m 0755 nmb-ookla /usr/bin/nmb-ookla`
+2. `install -m 0644 sysusers.d/nmb-ookla.conf /usr/lib/sysusers.d/ && systemd-sysusers`
+3. `install -d -o root -g root -m 0755 /var/lib/nmb-ookla /var/lib/nmb-ookla/1.2.0`
+   (nmbd's filter has no mkdir; `--ookla-install` makes them itself when it can)
+4. `install -m 0644 systemd/nmb-ookla.service /etc/systemd/system/ && systemctl daemon-reload`
+5. `nmbd --ookla-accept` (the owner reads and accepts the terms), then `nmbd --ookla-install`
+   (pinned download, SHA-256 checked, program and `install.json` root-owned read-only)
+6. `systemctl enable --now nmb-ookla.service` (it refuses to start without the install record;
+   systemd makes `/var/lib/nmb-ookla/home` owned by `nmb-ookla`, 0700)
+7. add `ookla` to `speedtest.mixed_engines` if it should run in the mixed run (not by default).

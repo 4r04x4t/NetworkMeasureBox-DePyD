@@ -7,12 +7,12 @@ import (
 	"runtime"
 )
 
-// PinnedVersion is the program version this build installs (spec/engines/ookla.json).
+// PinnedVersion is the program version this build installs (internal/speed/ookla/testdata/pins.json).
 const PinnedVersion = "1.2.0"
 
 const archiveURL = "https://install.speedtest.net/app/cli/ookla-speedtest-" + PinnedVersion + "-linux-"
 
-// pins are the archives' SHA-256 per Ookla architecture name (spec/engines/ookla.json; read
+// pins are the archives' SHA-256 per Ookla architecture name (internal/speed/ookla/testdata/pins.json; read
 // from the official archives on 2026-12-03, matching the brief's S-06 prefixes).
 func pins() map[string]string {
 	return map[string]string{

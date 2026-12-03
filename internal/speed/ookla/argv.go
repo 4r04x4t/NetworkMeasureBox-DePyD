@@ -15,7 +15,7 @@ const maxServerID = 1<<31 - 1
 // acceptance for this version. No -v (its log lines could carry addresses), no multi-server.
 func argv(iface string, serverID uint32) []string {
 	a := []string{"--format=json", "--progress=no", "--accept-license", "--accept-gdpr"}
-	if validIface(iface) {
+	if ValidIface(iface) {
 		a = append(a, "--interface="+iface)
 	}
 	if serverID >= 1 && serverID <= maxServerID {
@@ -24,8 +24,8 @@ func argv(iface string, serverID uint32) []string {
 	return a
 }
 
-// validIface: a Linux interface name (1..15 bytes, no '/', no space, no control, not "." or "..").
-func validIface(s string) bool {
+// ValidIface: a Linux interface name (1..15 bytes, no '/', no space, no control, not "." or "..").
+func ValidIface(s string) bool {
 	if s == "" || len(s) > 15 || s == "." || s == ".." {
 		return false
 	}

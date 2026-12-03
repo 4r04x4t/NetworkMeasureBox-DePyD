@@ -4251,7 +4251,7 @@
       "apply": "live",
       "class": "plain",
       "confirm": "none",
-      "default": "cloudflare,fastcom,rtr,iperf3",
+      "default": "cloudflare,rtr,iperf3,librespeed",
       "desc": "unknown items dropped with a warning; written in the order of allowed; empty = none",
       "doc": "config.speedtest.mixed_engines",
       "maxitems": 6,

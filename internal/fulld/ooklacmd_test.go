@@ -52,14 +52,14 @@ func newOoklaBed(t *testing.T) *ooklaBed {
 	b := &ooklaBed{clk: tclock.New(time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC), time.UTC), status: 200}
 	b.archive = ooklaTgz(t, []byte("\x7fELF fake program"))
 	pin := sha256.Sum256(b.archive)
-	pl := ooklaPlaces{root: p.StateRoot}
+	pl := ooklaPlacesOf(p.StateRoot)
 	if err := os.Mkdir(filepath.Join(p.StateRoot, folderName), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(pl.programDir(), 0o755); err != nil { // #nosec G301 -- the root-owned program folder, as the installer makes it
 		t.Fatal(err)
 	}
-	for _, d := range []string{p.StateRoot, filepath.Join(p.StateRoot, "thirdparty"), filepath.Dir(pl.programDir()), pl.programDir()} {
+	for _, d := range []string{p.StateRoot, pl.root, pl.programDir()} {
 		if err := os.Chmod(d, 0o755); err != nil { // #nosec G302 -- as the installer makes it
 			t.Fatal(err)
 		}
@@ -119,7 +119,7 @@ func TestOoklaAcceptInstallWithdraw(t *testing.T) {
 		t.Errorf("attempt not recorded: %+v", rec)
 	}
 	so := StateOpener{Open: b.d.Places.openState, Rule: b.d.Places.fileRule(), Root: b.d.Places.StateRoot}
-	if e, err := ooklaEngine(so, so.Root).Make(speedconf.Settings{}); err != nil || e == nil || e.Code() != ookla.Code {
+	if e, err := ooklaEngine(so, nil).Make(speedconf.Settings{}); err != nil || e == nil || e.Code() != ookla.Code {
 		t.Fatalf("engine after install: %v %v", e, err)
 	}
 	if code, _ := b.do(OoklaWithdraw); code != 0 {
@@ -163,7 +163,7 @@ func TestOoklaDownloadRefusalPauses(t *testing.T) {
 func TestOoklaProgramFolderChecked(t *testing.T) {
 	b := newOoklaBed(t)
 	b.do(OoklaAccept)
-	if err := os.Chmod(ooklaPlaces{root: b.d.Places.StateRoot}.programDir(), 0o777); err != nil { // #nosec G302 -- the fault under test
+	if err := os.Chmod(ooklaPlacesOf(b.d.Places.StateRoot).programDir(), 0o777); err != nil { // #nosec G302 -- the fault under test
 		t.Fatal(err)
 	}
 	if code, out := b.do(OoklaInstall); code != 1 || !strings.Contains(out, "program_folder_refused") || b.fetches != 0 {

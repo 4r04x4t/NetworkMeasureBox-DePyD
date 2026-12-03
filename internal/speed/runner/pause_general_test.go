@@ -11,6 +11,7 @@ import (
 	"nmb/internal/config/speedconf"
 	"nmb/internal/speed"
 	"nmb/internal/speed/budget"
+	tclock "nmb/internal/testbed/clock"
 )
 
 // memPauses is a PauseStore in memory that outlives a runner (a restart).
@@ -89,7 +90,8 @@ func TestPauseDoubles(t *testing.T) {
 			t.Errorf("refusal %d: %v", n, got)
 		}
 	}
-	p := PauseRecord{}.Refused(time.Unix(0, 0), 0).Refused(time.Unix(0, 0), 0)
+	c := tclock.New(time.Unix(0, 0), time.UTC)
+	p := PauseRecord{}.Refused(c, 0).Refused(c, 0)
 	if p.Refusals != 2 || p.PauseUntilMs != time.Hour.Milliseconds() {
 		t.Fatalf("%+v", p)
 	}
@@ -130,7 +132,7 @@ func TestMinIntervalHoldsOnlyUnstartedByPerson(t *testing.T) {
 	m := newMulti(t, nil, nil)
 	mk := m.maker()
 	mk.MinInterval = func(speedconf.Settings) time.Duration { return time.Hour }
-	m.r.setPause("librespeed", PauseRecord{}.Attempt(m.clk.Wall()))
+	m.r.setPause("librespeed", PauseRecord{}.Attempt(m.clk))
 	conf := m.conf
 	for o, want := range map[budget.Origin]speed.Reason{budget.OriginScheduled: ReasonEngineInterval, budget.OriginPerson: ""} {
 		if got := m.r.held(&job{origin: o}, mk, conf); got != want {
@@ -154,5 +156,30 @@ func TestAttemptRecordedBeforeStart(t *testing.T) {
 	m.personEngine("librespeed")
 	if seen != 1 || m.r.pauseOf("librespeed").Refusals != 0 {
 		t.Fatalf("attempts seen during the run %d", seen)
+	}
+}
+
+// CR-2: the pause runs on boot time: a wall clock set back or forward neither lengthens nor
+// shortens it; after a reboot the persisted wall-clock end is the fallback.
+func TestPauseOnBootTime(t *testing.T) {
+	c := tclock.New(time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC), time.UTC)
+	p := PauseRecord{}.Refused(c, 0) // 30 min
+	c.StepWall(time.Hour)
+	if !p.PausedAt(c) {
+		t.Fatal("a wall step forward ended the pause")
+	}
+	c.StepWall(-3 * time.Hour)
+	c.Advance(31 * time.Minute)
+	if p.PausedAt(c) {
+		t.Fatal("a wall step back held the pause past its boot-time end")
+	}
+	q := PauseRecord{}.Refused(c, 0)
+	c.NewBoot(time.Minute)
+	if !q.PausedAt(c) {
+		t.Fatal("reboot: the wall-clock fallback lost the pause")
+	}
+	c.Advance(31 * time.Minute)
+	if q.PausedAt(c) {
+		t.Fatal("reboot: still paused after the wall-clock end")
 	}
 }

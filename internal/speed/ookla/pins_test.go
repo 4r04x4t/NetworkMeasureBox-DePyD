@@ -12,7 +12,7 @@ import (
 
 // The code's pins are the spec's, and the brief's truncated pins (S-06) are their ends.
 func TestPinsMatchSpec(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "spec", "engines", "ookla.json")) // #nosec G304 -- the repository's spec file
+	raw, err := os.ReadFile(filepath.Join("testdata", "pins.json")) // #nosec G304 -- the repository's spec file
 	if err != nil {
 		t.Fatal(err)
 	}

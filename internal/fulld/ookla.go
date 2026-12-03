@@ -3,6 +3,7 @@
 package fulld
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"net/netip"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"nmb/internal/config/speedconf"
+	"nmb/internal/ooklasvc"
 	"nmb/internal/speed"
 	"nmb/internal/speed/ookla"
 	"nmb/internal/speed/runner"
@@ -17,19 +19,19 @@ import (
 
 // Ookla on the general build (package M-10; owner, 2026-12-03): the owner's acceptance and the
 // install record are files of the daemon's state folder (written by nmbd --ookla-accept and
-// --ookla-install as root); the program lives root-owned in STATE/thirdparty/ookla/<version>/
-// and its home in STATE/ookla-home (owned by the daemon's user). Both folders are made by the
-// installer: the filter of nmbd has no mkdir. The engine runs only when both records are valid
-// for the pinned version and archive.
+// --ookla-install as root); the program lives root-owned in STATE/nmb-ookla/<version>/ and is
+// started only by nmb-ookla.service (its own user, whose home is STATE/nmb-ookla/home): nmbd's
+// filter allows no fork or exec, so the engine asks the service over its socket. The engine
+// runs only when both records are valid for the pinned version and archive.
 
-// ooklaPlaces are the engine's folders below the state root.
+// ooklaPlaces are the service's folders below the state root (STATE/nmb-ookla).
 type ooklaPlaces struct{ root string }
 
-func (o ooklaPlaces) programDir() string {
-	return filepath.Join(o.root, "thirdparty", "ookla", ookla.PinnedVersion)
+func ooklaPlacesOf(stateRoot string) ooklaPlaces {
+	return ooklaPlaces{root: filepath.Join(stateRoot, filepath.Base(ooklasvc.Base))}
 }
-func (o ooklaPlaces) home() string { return filepath.Join(o.root, "ookla-home") }
-func (o ooklaPlaces) tmp() string  { return filepath.Join(o.home(), "tmp") }
+func (o ooklaPlaces) programDir() string { return ooklasvc.ProgramDir(o.root) }
+func (o ooklaPlaces) home() string       { return ooklasvc.HomeDir(o.root) }
 
 // ooklaRecords reads the acceptance and the install record; ok false when either is missing,
 // malformed or not for each other.
@@ -53,15 +55,13 @@ func ooklaRecords(st rtrState) (ookla.Acceptance, ookla.Install, bool) {
 // ooklaEngine is M-10's engine in the general set: made from the state records at each job,
 // refused (engine_config row) while they are missing; Ookla's hourly rule
 // (speedtest.ookla_interval_min) holds runs a person did not start.
-func ooklaEngine(state StateOpener, stateRoot string) runner.EngineMaker {
-	pl := ooklaPlaces{root: stateRoot}
+func ooklaEngine(state StateOpener, dial ooklasvc.Dial) runner.EngineMaker {
 	return runner.EngineMaker{
 		Code:    ookla.Code,
 		Version: ookla.EngineVersion,
 		Make: func(speedconf.Settings) (speed.Engine, error) {
 			a, in, _ := ooklaRecords(rtrState{o: state})
-			e, err := ookla.New(ookla.Deps{Home: pl.home(), TmpDir: pl.tmp(), Install: in, Acceptance: a,
-				Addrs: ifaceAddrs})
+			e, err := ookla.New(ookla.Deps{Install: in, Acceptance: a, Addrs: ifaceAddrs, Exec: ooklasvc.Client(dial)})
 			if err != nil {
 				return nil, err // no typed nil in the interface
 			}
@@ -72,6 +72,12 @@ func ooklaEngine(state StateOpener, stateRoot string) runner.EngineMaker {
 			return time.Duration(st.Speedtest.OoklaIntervalMin) * time.Minute
 		},
 	}
+}
+
+// ooklaDial opens nmb-ookla.service's socket.
+func ooklaDial(ctx context.Context) (net.Conn, error) {
+	var d net.Dialer
+	return d.DialContext(ctx, "unix", ooklasvc.SocketPath)
 }
 
 // ifaceAddrs are the interface's addresses at the start of a run (the bind check).

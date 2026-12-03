@@ -50,24 +50,29 @@ type dirRec struct {
 }
 
 // finish maps one program outcome to the run's result (4.5-4.7).
-func (e *Engine) finish(o output, iface string, start []netip.Addr) speed.Result {
+func (e *Engine) finish(o Output, iface string, start []netip.Addr) speed.Result {
 	rec := record{Schema: 1, Engine: Code, ProgramVersion: e.deps.Install.Version}
 	switch {
-	case o.cancelled:
+	case o.Cancelled:
 		return e.withRecord(speed.Result{Reason: speed.ReasonCancelled}, &rec)
-	case o.timedOut:
+	case o.TimedOut:
 		return e.withRecord(speed.Result{Reason: speed.ReasonTimeout}, &rec)
-	case o.startErr:
+	case o.HomeUnwritable:
+		return e.withRecord(speed.Result{Reason: ReasonHomeUnwritable}, &rec)
+	case o.Unavailable:
+		return e.withRecord(speed.Result{Reason: ReasonUnavailable}, &rec)
+	case o.StartFailed:
+		e.log("ookla_start_failed")
 		return e.withRecord(speed.Result{Reason: ReasonEngineError}, &rec)
-	case o.overflow:
+	case o.Overflow:
 		rec.Class = ClassBadOutput
 		return e.withRecord(speed.Result{Reason: ReasonBadOutput}, &rec)
 	}
-	rec.Class = Classify(o.exit, o.stdout, o.stderr)
+	rec.Class = Classify(o.Exit, o.Stdout, o.Stderr)
 	if rec.Class != ClassOK && rec.Class != ClassPartial && rec.Class != ClassNoResult {
 		return e.failure(o, &rec)
 	}
-	p, err := parseResult(o.stdout)
+	p, err := parseResult(o.Stdout)
 	if err != nil { // Classify parsed the same bytes; unreachable, failed closed
 		rec.Class = ClassBadOutput
 		return e.withRecord(speed.Result{Reason: ReasonBadOutput}, &rec)
@@ -84,14 +89,14 @@ func (e *Engine) finish(o output, iface string, start []netip.Addr) speed.Result
 }
 
 // failure: a class with no measured value; a refusal goes to the pause, Ookla's message kept.
-func (e *Engine) failure(o output, rec *record) speed.Result {
-	rec.OoklaMessage = mask(firstMessage(o.stdout, o.stderr))
+func (e *Engine) failure(o Output, rec *record) speed.Result {
+	rec.OoklaMessage = mask(firstMessage(o.Stdout, o.Stderr))
 	res := speed.Result{}
 	switch rec.Class {
 	case ClassRefused:
-		rec.Anomaly = Anomaly(o.exit, o.stdout, o.stderr)
+		rec.Anomaly = Anomaly(o.Exit, o.Stdout, o.Stderr)
 		res.Reason = ReasonRefused
-		res.Refused = &speed.Refused{Service: Code, Code: int32(o.exit), Phase: "configuration"} // #nosec G115 -- an exit status, -1..255
+		res.Refused = &speed.Refused{Service: Code, Code: int32(o.Exit), Phase: "configuration"} // #nosec G115 -- an exit status, -1..255
 		e.log("ookla_refused")
 	case ClassServerNotFound:
 		res.Reason = ReasonServerNotFound

@@ -14,9 +14,7 @@ package ookla
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/netip"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -66,30 +64,29 @@ var ErrUnavailable = errors.New("ookla: the program is not installed or not veri
 // Install is the install record of the program (4.2): where it is, its version, the SHA-256
 // of the archive it came from (one of the pins) and of the program file, taken at install.
 type Install struct {
-	Path    string   // absolute, inside STATE/thirdparty/ookla/<version>/
+	Path    string   // absolute, inside STATE/nmb-ookla/<version>/ (general build; decision 2026-12-03)
 	Version string   // e.g. "1.2.0"
 	Archive [32]byte // the archive's pinned SHA-256
 	SHA256  [32]byte // the program file's SHA-256
 }
 
+// Exec runs the program once for a link and a server (0 = the program's choice) and returns
+// what it left. The general daemon's Exec asks nmb-ookla.service over its socket (the daemon's
+// own filter allows no fork or exec); Local is the service's.
+type Exec func(ctx context.Context, iface string, serverID uint32) Output
+
 // Deps are the engine's outside parts.
 type Deps struct {
-	Home       string                                    // STATE/speed/ookla: one home for every caller (7.2)
-	TmpDir     string                                    // a private, wiped temporary folder
 	Install    Install                                   // the install record
 	Acceptance Acceptance                                // the owner's acceptance record (B-05)
 	Addrs      func(ifname string) ([]netip.Addr, error) // the link's addresses at start (bind check)
+	Exec       Exec                                      // one program run
 	ServerID   uint32                                    // 0 = the program's choice
 	Logf       func(code string)                         // codes only; nil = none
 }
 
 // Engine is the Ookla engine for one job.
-type Engine struct {
-	deps Deps
-	tm   timing
-}
-
-type timing struct{ deadline, grace time.Duration }
+type Engine struct{ deps Deps }
 
 // New returns the engine, or ErrTermsRequired / ErrUnavailable when it may not start at all
 // (the runner then writes its engine_config row; no program starts, no Ookla address is asked).
@@ -100,10 +97,10 @@ func New(d Deps) (*Engine, error) {
 	if err := checkInstall(d.Install); err != nil {
 		return nil, err
 	}
-	if d.Home == "" || !filepath.IsAbs(d.Home) || d.TmpDir == "" || !filepath.IsAbs(d.TmpDir) || d.Addrs == nil {
-		return nil, errors.New("ookla: Home, TmpDir and Addrs are required")
+	if d.Addrs == nil || d.Exec == nil {
+		return nil, errors.New("ookla: Addrs and Exec are required")
 	}
-	return &Engine{deps: d, tm: timing{deadline: runDeadline, grace: killGrace}}, nil
+	return &Engine{deps: d}, nil
 }
 
 func checkInstall(in Install) error {
@@ -136,17 +133,9 @@ func (e *Engine) Run(ctx context.Context, req speed.Request) (speed.Result, erro
 	if !req.Budget.Decided {
 		return failed(speed.ReasonBudgetUndecided), nil
 	}
-	if err := homeReady(e.deps.Home); err != nil {
-		e.log("ookla_home_unwritable")
-		return failed(ReasonHomeUnwritable), nil
-	}
-	if err := verifyProgram(e.deps.Install); err != nil {
-		e.log("ookla_hash_mismatch")
-		return failed(ReasonUnavailable), nil
-	}
 	var start []netip.Addr
 	if req.Link.Name != "" {
-		if !validIface(req.Link.Name) {
+		if !ValidIface(req.Link.Name) {
 			return failed(ReasonEngineError), nil
 		}
 		a, err := e.deps.Addrs(req.Link.Name)
@@ -155,23 +144,9 @@ func (e *Engine) Run(ctx context.Context, req speed.Request) (speed.Result, erro
 		}
 		start = a
 	}
-	args := argv(req.Link.Name, e.deps.ServerID)
-	out := e.exec(ctx, req, args)
+	e.log("ookla_start")
+	out := e.deps.Exec(ctx, req.Link.Name, e.deps.ServerID)
 	return e.finish(out, req.Link.Name, start), nil
 }
 
 func failed(r speed.Reason) speed.Result { return speed.Result{Reason: r} }
-
-// homeReady: the home exists (made 0700 when missing) and is writable; else no run (NF-M10-12).
-func homeReady(home string) error {
-	if err := os.MkdirAll(filepath.Join(home, ".config"), 0o700); err != nil {
-		return fmt.Errorf("ookla: home: %w", err)
-	}
-	f, err := os.CreateTemp(home, ".w")
-	if err != nil {
-		return fmt.Errorf("ookla: home: %w", err)
-	}
-	name := f.Name()
-	_ = f.Close()
-	return os.Remove(name)
-}

@@ -38,6 +38,7 @@ type bed struct {
 	home string
 	deps Deps
 	e    *Engine
+	l    *Local
 }
 
 func accepted(in Install) Acceptance {
@@ -69,13 +70,17 @@ func newBed(t *testing.T) *bed {
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	d := Deps{Home: home, TmpDir: tmp, Install: in, Acceptance: accepted(in),
+	l, err := NewLocal(in, home, tmp, nmbclock.New(nil, nil), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Deps{Install: in, Acceptance: accepted(in), Exec: l.Run,
 		Addrs: func(string) ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr("192.0.2.10")}, nil }}
 	e, err := New(d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &bed{t: t, home: home, deps: d, e: e}
+	return &bed{t: t, home: home, deps: d, e: e, l: l}
 }
 
 func (b *bed) play(s scenario) {
@@ -116,7 +121,7 @@ func recordOf(t *testing.T, res speed.Result) map[string]any {
 
 func TestNoProgramBeforeAcceptance(t *testing.T) {
 	b := newBed(t)
-	for _, d := range []Deps{{}, {Install: b.deps.Install}, {Install: b.deps.Install, Home: b.home}} {
+	for _, d := range []Deps{{}, {Install: b.deps.Install}, {Install: b.deps.Install, Exec: b.l.Run}} {
 		if _, err := New(d); !errors.Is(err, ErrTermsRequired) {
 			t.Fatalf("New without acceptance: %v", err)
 		}
@@ -349,7 +354,7 @@ func TestNoResultClass(t *testing.T) {
 
 func TestDeadlineKillsProgram(t *testing.T) {
 	b := newBed(t)
-	b.e.tm = timing{deadline: 300 * time.Millisecond, grace: 200 * time.Millisecond}
+	b.l.deadline, b.l.grace = 300*time.Millisecond, 200*time.Millisecond
 	b.play(scenario{Hang: true, Stdout: golden}) // ignores SIGTERM: only the SIGKILL after the grace ends it
 	clk := nmbclock.New(nil, nil)
 	t0 := clk.Mono()
