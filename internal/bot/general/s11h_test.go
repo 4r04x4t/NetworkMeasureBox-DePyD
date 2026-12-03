@@ -21,7 +21,7 @@ func TestSetSecretKeepsToken(t *testing.T) {
 	uid := uint32(os.Getuid()) // #nosec G115 -- a uid fits
 	gid := uint32(os.Getgid()) // #nosec G115 -- a gid fits
 	owner := secret.Owner{UID: uid, GID: gid}
-	path := filepath.Join(t.TempDir(), "bot-secret")
+	path := filepath.Join(privateDir(t), "bot-secret")
 	ok := func() error { return nil }
 	var out, errOut bytes.Buffer
 	set := func(text string) int {
@@ -77,7 +77,7 @@ func TestMergeSecret(t *testing.T) {
 // and a broken file is an empty table.
 func TestLangFile(t *testing.T) {
 	uid := uint32(os.Getuid()) // #nosec G115 -- a uid fits
-	root := t.TempDir()
+	root := privateDir(t)
 	if err := os.Mkdir(filepath.Join(root, "nmb-bot"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -200,4 +200,15 @@ func TestSummaryHour(t *testing.T) {
 	if !due(at(0, 0), 0, "", true) {
 		t.Error("hour 0")
 	}
+}
+
+// privateDir is a new folder of the test with mode 0700 whatever the umask (a folder writable by
+// the group is refused by the checks, as on the box).
+func privateDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

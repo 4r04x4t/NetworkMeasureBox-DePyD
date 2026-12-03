@@ -26,7 +26,7 @@ func TestReadSummaryHour(t *testing.T) {
 		{"[telegram]\nsummary_hour = eight\n", DefaultSummaryHour, "invalid"},
 		{"[web]\nsummary_hour = 3\n", DefaultSummaryHour, "default"},
 	} {
-		dir := t.TempDir()
+		dir := privateDir(t)
 		if tc.text != "" {
 			if err := os.WriteFile(filepath.Join(dir, speedconf.FileName), []byte(tc.text), 0o644); err != nil { // #nosec G306 -- root's file is world-readable
 				t.Fatal(err)

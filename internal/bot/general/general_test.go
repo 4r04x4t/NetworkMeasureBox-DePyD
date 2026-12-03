@@ -360,7 +360,7 @@ func TestSetSecret(t *testing.T) {
 	uid := uint32(os.Getuid()) // #nosec G115 -- a uid fits
 	gid := uint32(os.Getgid()) // #nosec G115 -- a gid fits
 	owner := secret.Owner{UID: uid, GID: gid}
-	path := filepath.Join(t.TempDir(), "bot-secret")
+	path := filepath.Join(privateDir(t), "bot-secret")
 	ok := func() error { return nil }
 	var out, errOut bytes.Buffer
 	in := SecretInput{In: strings.NewReader(bottest.SecretFile("chat_ids = 4242"))}
