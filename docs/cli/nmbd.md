@@ -103,6 +103,7 @@ Usage: nmbd --help | --version | --daemon | --status [--json] | --results
             | --rtr-accept | --rtr-withdraw | --config-list [section]
             | --config-get key | --config-set key=value
             | --ookla-accept | --ookla-install | --ookla-withdraw
+            | --import-python FILE
             | --mode MODE [--lan IF --wan IF [--dmz IF]] | --mode-confirm ID
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
@@ -195,6 +196,13 @@ Options:
   --ookla-withdraw
                as root: withdraw the acceptance; the program and its home are
                deleted, the stored rows stay. It takes no other option.
+  --import-python FILE
+               as root, with the service stopped: import the measurements of
+               a Python NMB database file (minutes, outages, speed tests)
+               into the history database once. The file is only read. Only
+               rows older than the box's first native minute are taken; a
+               second import is refused, and an import that stopped can be
+               run again. It prints the counts and takes no other option.
   --config-list [section]
                as root: print every setting of the box (or those of one
                section): its description, type, allowed values or range,

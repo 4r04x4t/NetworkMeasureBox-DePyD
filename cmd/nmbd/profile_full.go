@@ -8,9 +8,11 @@ package main
 // internal/fulld.
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"nmb/internal/clock"
 	"nmb/internal/fulld"
@@ -177,6 +179,9 @@ func ooklaCommand(state sandbox.Outcome, args []string, stdout, stderr io.Writer
 // configEntry runs a settings or mode command when args name one (ok true), behind the same Require and
 // refusal as every other command.
 func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer) (int, bool) {
+	if len(args) > 0 && (args[0] == "--import-python" || strings.HasPrefix(args[0], "--import-python=")) {
+		return importPython(state, args, stdout, stderr), true
+	}
 	if namesMode(args) {
 		return modeEntry(state, args, stdout, stderr), true
 	}
@@ -189,6 +194,23 @@ func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer)
 		return exitUsage, true
 	}
 	return startConfig(state, op, arg, stdout, stderr), true
+}
+
+// importPython is --import-python <file> (package C-02c): the one-time import of a Python NMB
+// database, root only, alone, behind the same Require.
+func importPython(state sandbox.Outcome, args []string, stdout, stderr io.Writer) int {
+	path, given := strings.CutPrefix(args[0], "--import-python=")
+	switch {
+	case given && len(args) == 1 && path != "":
+	case !given && len(args) == 2 && args[1] != "" && !strings.HasPrefix(args[1], "-"):
+		path = args[1]
+	default:
+		return usageError(stderr, errors.New("--import-python takes one file and no other option"))
+	}
+	if _, err := sandbox.Require(state); err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return fulld.ImportPythonSystem(path, stdout, stderr)
 }
 
 // modeEntry is --mode and --mode-confirm (package N-03 part 3), behind the same Require.
