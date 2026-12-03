@@ -37,6 +37,8 @@ type Lang struct {
 // UI is the loaded set: the manifest's tables. A file's bytes are read from the binary when it
 // is asked for (embed gives a copy, so nothing of the set stays on the heap between requests).
 type UI struct {
+	files  embed.FS
+	root   string
 	assets map[string]entry
 	shells map[string]entry
 	pages  map[string]bool
@@ -58,8 +60,13 @@ type manifest struct {
 
 // Load reads the embedded manifest and checks that every file it names is there; an error means
 // a broken build.
-func Load() (*UI, error) {
-	raw, err := dist.ReadFile("dist/manifest.json")
+func Load() (*UI, error) { return LoadFS(dist, "dist") }
+
+// LoadFS is Load for another embedded set of the same build (tools/webbuild): the folder root of
+// files holds manifest.json and the files it names. The general build's UI (internal/web/gui) is
+// loaded this way. The concrete embed.FS (not fs.FS) keeps the router binary as it was.
+func LoadFS(files embed.FS, root string) (*UI, error) {
+	raw, err := files.ReadFile(root + "/manifest.json")
 	if err != nil {
 		return nil, err
 	}
@@ -67,10 +74,10 @@ func Load() (*UI, error) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		return nil, err
 	}
-	u := &UI{assets: m.Assets, shells: m.Shells, pages: map[string]bool{}, langs: m.Langs}
+	u := &UI{files: files, root: root, assets: m.Assets, shells: m.Shells, pages: map[string]bool{}, langs: m.Langs}
 	for _, set := range []map[string]entry{m.Assets, m.Shells} {
 		for _, e := range set {
-			f, err := dist.Open("dist/" + e.File)
+			f, err := files.Open(root + "/" + e.File)
 			if err != nil {
 				return nil, err
 			}
@@ -86,8 +93,8 @@ func Load() (*UI, error) {
 	return u, nil
 }
 
-func (e entry) asset() (Asset, bool) {
-	b, err := dist.ReadFile("dist/" + e.File)
+func (u *UI) read(e entry) (Asset, bool) {
+	b, err := u.files.ReadFile(u.root + "/" + e.File)
 	return Asset{Type: e.Type, ETag: e.ETag, Gzip: b}, err == nil
 }
 
@@ -97,7 +104,7 @@ func (u *UI) Asset(path string) (Asset, bool) {
 	if !ok {
 		return Asset{}, false
 	}
-	return e.asset()
+	return u.read(e)
 }
 
 // Shell is the shell document of a language id; the default language's for an unknown one.
@@ -106,7 +113,7 @@ func (u *UI) Shell(lang string) Asset {
 	if !ok {
 		e = u.shells[DefaultLang]
 	}
-	a, _ := e.asset() // Load saw the file
+	a, _ := u.read(e) // Load saw the file
 	return a
 }
 

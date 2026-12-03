@@ -4,6 +4,9 @@
 // budgets of the class.
 //
 // Usage: go run ./tools/webbuild [-web web] [-out internal/web/ui/dist] [-class router] [-testdata DIR] [-check]
+// The general build's UI (package U-01-1) is the same build of other sources:
+// go run ./tools/webbuild -web web/general -out internal/web/gui/dist -class pc_pi -testdata ""
+// (an empty -testdata: no server test holds copies of its files).
 // -check builds in memory and compares with what -out holds, and the copies in -testdata with
 // their sources (exit 1 when one is stale).
 // Exit: 0 built (or up to date), 1 a finding or a stale output, 2 usage or an unreadable source.
