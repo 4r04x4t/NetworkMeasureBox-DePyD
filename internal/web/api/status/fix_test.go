@@ -168,3 +168,30 @@ func TestS02a_FiguresTimingFullRing(t *testing.T) {
 		t.Fatalf("rows %d, %v per compute", len(b.view.b.minutes.rows), per)
 	}
 }
+
+// M3: a full list whose oldest row ended before the window is complete for the window.
+func TestS02a_OutageListFullOldestOutsideNotPartial(t *testing.T) {
+	start := int64(1_000_000_000)
+	var rows []outage.Row
+	for i := range outagePageRows {
+		s := start - 50_000 + int64(i)*1000
+		rows = append(rows, outage.Row{ID: int64(i) + 1, StartTS: s, EndTS: s + 500})
+	}
+	rows[0].StartTS, rows[0].EndTS = start-90_000, start-80_000
+	read := func(after int64, limit int) OutagePage {
+		var p OutagePage
+		for _, r := range rows {
+			if r.ID > after && len(p.Rows) < limit {
+				p.Rows = append(p.Rows, r)
+			}
+		}
+		return p
+	}
+	if _, partial := readOutages(read, start); partial {
+		t.Fatal("full list with its oldest row outside the window marked partial")
+	}
+	rows[0].EndTS = start + 1
+	if _, partial := readOutages(read, start); !partial {
+		t.Fatal("full list with its oldest row inside the window not partial")
+	}
+}
