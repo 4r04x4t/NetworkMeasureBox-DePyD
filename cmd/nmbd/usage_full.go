@@ -7,7 +7,8 @@ package main
 const usage = `Usage: nmbd --help | --version | --daemon | --status [--json] | --results
             | --outages | --speedtest | --speedtest-cancel
             | --speedtest-direct | --web-password | --web-password-clear
-            | --rtr-accept | --rtr-withdraw
+            | --rtr-accept | --rtr-withdraw | --config-list [section]
+            | --config-get key | --config-set key=value
             | --ookla-accept | --ookla-install | --ookla-withdraw
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
@@ -100,20 +101,38 @@ Options:
   --ookla-withdraw
                as root: withdraw the acceptance; the program and its home are
                deleted, the stored rows stay. It takes no other option.
+  --config-list [section]
+               as root: print every setting of the box (or those of one
+               section): its description, type, allowed values or range,
+               default, when it takes effect, whether this build can
+               change it here, reads it from root's file only or does not use
+               it, and its current value. A secret is printed only as set
+               or not set.
+  --config-get key
+               as root: the same for one key (its settings file name, for
+               example iperf.target_port, or its web API name).
+  --config-set key=value
+               as root: check the value as the web page does and write it
+               to the web page's settings file in /var/lib/nmbd (user
+               nmbd, 0600), which the daemon reads at its next speed test.
+               Only the keys the list shows as settable here are taken;
+               every other key is refused (root sets it in the settings
+               file). The value is never printed. [web] actions there must
+               allow settings outside the file.
 
 Exit status: 0 for --help, --version, a daemon stopped by SIGTERM,
 SIGINT or SIGQUIT, --status when the daemon answered with a fresh record
 in the state ok, --results and --outages when every row was printed
 (also none), --speedtest when every row of the test is ok,
 --speedtest-cancel when the daemon answered, --speedtest-direct when its
-run ended well, and --web-password and --web-password-clear when the
-file was written or removed; 2 for any
+run ended well, --web-password and --web-password-clear when the
+file was written or removed, and --config-* when done; 2 for any
 other use; 1 when the output cannot be written, the build information is
 missing, the daemon cannot start (no seccomp filter, run folder refused,
 another instance running), --status found no daemon, a record that is
 not fresh, or a state other than ok, --results or --outages could not
 ask the daemon or got a bad answer, --speedtest was refused, could not
 ask the daemon or had a row that is not ok, --speedtest-direct failed,
-or --web-password was refused (its reason code on stderr); 70 after a
-panic.
+or --web-password or a --config-* command was refused (its reason code
+on stderr); 70 after a panic.
 `

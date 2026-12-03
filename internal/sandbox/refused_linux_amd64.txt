@@ -9,4 +9,5 @@
 epoll_ctl	EPERM	the kernel's own answer, not the filter's: Go's os package offers every file it opens to the poller, and a regular file cannot be polled; os then reads it with plain blocking calls
 execve	EPERM	the self-check of sandbox.Proof.Check: execve with a null path, issued once at the start of the daemon and of each client to see that the filter refuses it; EPERM is the answer it wants
 rt_sigreturn	EPERM	not a refused call: strace prints the result of the system call a signal interrupted as the result of rt_sigreturn (here an epoll_ctl of the line above)
+setsockopt	EPERM	the kernel's own answer, not the filter's: platform/linux/nl asks SO_RCVBUFFORCE for the link watcher's 1 MiB netlink buffer, which needs CAP_NET_ADMIN that nmbd does not hold; nl then sets SO_RCVBUF (package N-01b)
 socket	EPERM	Go's net package tries an MPTCP socket first for a listener and at its first use (socket(AF_INET, SOCK_STREAM, IPPROTO_MPTCP)); the filter refuses the protocol and net falls back to plain TCP (src/net/mptcpsock_linux.go, listenMPTCP: any error)

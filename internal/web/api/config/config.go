@@ -49,6 +49,10 @@ type Deps struct {
 	Settings Settings
 	// Table is the web table of the build's engine limits (speedconf.NewWebTable).
 	Table *speedconf.WebTable
+	// Root is root's nmb.conf, read fresh for the settings list (config.keys, the CLI's list):
+	// the values of the keys the build reads from it alone. Folder "": unknown (source
+	// unreadable).
+	Root speedconf.Source
 	// Audit gets one line per accepted change: the event (web_settings_changed or
 	// web_settings_reset) and the API names changed; never a value. nil: not logged.
 	Audit func(event string, names []string)
@@ -58,6 +62,7 @@ type Deps struct {
 type Area struct {
 	d     Deps
 	names names
+	keys  *schema.Table
 	base  clock.Mono
 
 	save    sync.Mutex // one save at a time: the read, the check, the re-check and the write
@@ -70,11 +75,12 @@ func New(d Deps) (*Area, error) {
 	if d.Clock == nil || d.Settings == nil || d.Table == nil {
 		return nil, errors.New("web/api/config: missing dependency")
 	}
-	n, err := buildNames(d.Table, schema.Load())
+	keys := schema.Load()
+	n, err := buildNames(d.Table, keys)
 	if err != nil {
 		return nil, err
 	}
-	return &Area{d: d, names: n, base: d.Clock.Mono(), changes: newWindow(settingsGap, settingsWindow, settingsPerHour)}, nil
+	return &Area{d: d, names: n, keys: keys, base: d.Clock.Mono(), changes: newWindow(settingsGap, settingsWindow, settingsPerHour)}, nil
 }
 
 // Register adds the area's routes.

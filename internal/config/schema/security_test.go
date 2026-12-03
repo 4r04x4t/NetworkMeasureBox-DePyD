@@ -25,7 +25,7 @@ func accessKeyList() []string {
 		"tailscale.enabled", "tailscale.auth_key", "duckdns.enabled", "duckdns.domain", "duckdns.token",
 		"logging.remote_target", "smtp.host", "smtp.to_addrs", "smtp.tls", "uplink_trust.networks",
 		// split round, O-F04-003
-		"network.wifi_security", "network.wifi_psk", "proxy.tls_enabled", "web.tls_cert", "web.tls_key",
+		"network.wifi_security", "network.wifi_psk", "proxy.tls_enabled", "web.tls_cert", "web.tls_key", "web.trusted_interfaces",
 		"tailscale.advertise_exit_node", "tailscale.accept_routes", "ooni.enabled",
 		"storage.usb_copy_enabled", // B14
 	}
@@ -75,13 +75,15 @@ func TestAccessKeys(t *testing.T) {
 	if got, want := keysWhere(tab, func(k Key) bool { return k.AccessKey }), sorted(accessKeyList()); !slices.Equal(got, want) {
 		t.Errorf("access keys %v, want the list of 3.9.2 with B3 and B14 %v", got, want)
 	}
-	if len(accessKeyList()) != 50 {
-		t.Errorf("the list holds %d keys, want 50", len(accessKeyList()))
+	if len(accessKeyList()) != 51 {
+		t.Errorf("the list holds %d keys, want 51", len(accessKeyList()))
 	}
 	exceptions := map[string][]string{
 		"network.wifi_psk":        {"api", "cli", "firststart"},
 		"web.admin_password_hash": {"api", "cli", "firststart", "migration"},
 		"uplink_trust.networks":   {"api", "cli", "firststart", "migration"},
+		// SETTINGS-ALL: the web page never widens its own trust; root's file or the CLI only
+		"web.trusted_interfaces": {"cli"},
 	}
 	for _, name := range accessKeyList() {
 		k, _ := tab.Lookup(name)

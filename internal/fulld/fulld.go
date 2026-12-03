@@ -93,6 +93,10 @@ type Places struct {
 	// TailscaleSocket is the system tailscaled's LocalAPI socket (N-15g); "": no Tailscale area and
 	// no tailscale line in --status.
 	TailscaleSocket string
+	// Links: the daemon watches the kernel's links, addresses and routes (N-01b; record members
+	// net_*, web area links.list) and nmbd --status adds its links section. Off in tests that
+	// must not read the machine's links.
+	Links bool
 	// RootUID owns the two roots, the settings file and the login file (0 in the product).
 	RootUID uint32
 	// UID and GID are the daemon's user and group: they own the two folders, and GID reads the
@@ -195,6 +199,9 @@ func StatusDeps(p Places, asJSON bool, stdout, stderr io.Writer) routerd.StatusD
 	var to io.Writer = stdout
 	if sock := p.TailscaleSocket; sock != "" {
 		to = &tailscaleOut{to: stdout, read: func() tsSummary { return readTailscale(sock, clock.New(nil, nil)) }, json: asJSON}
+	}
+	if p.Links {
+		to = &linksOut{to: to, read: readLinks, json: asJSON}
 	}
 	out := &webLoginOut{to: to, state: p.WebLoginState, json: asJSON}
 	return routerd.StatusDeps{Boot: routerd.NewBootSource(), Folder: p.Folder(), Out: out, Stderr: stderr, JSON: asJSON}
@@ -345,6 +352,11 @@ func validRevision(v string) bool {
 func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	d := routerd.WebDeps{UI: gui.Load,
 		Listen: func() (lite.Listener, error) { return net.ListenTCP("tcp", webAddr()) }}
+	var links *netState
+	if p.Links {
+		links = startNet()
+		d.NetMembers = links.members
+	}
 	gl, err := login.NewGeneral(login.GeneralConfig{
 		Config:  login.Config{Clock: clk, Path: p.WebLogin, Owner: p.LoginOwner(), Random: kernrand.Read},
 		OwnPath: p.OwnWebLogin(), OwnOwner: p.OwnLoginOwner()})
@@ -353,6 +365,9 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	}
 	d.Login = gl
 	g := p.newGeneralWeb(gl)
+	if links != nil {
+		g.areas = append(g.areas, linksArea(links))
+	}
 	w := &loginWatch{state: p.WebLoginState, clk: clk}
 	d.General, d.Outages, d.Status = g.build, g.setOutages, g.setFeed
 	d.LoginState, d.LoginNotice, d.TrustRefused = w.State, w.Notice, g.trustCode

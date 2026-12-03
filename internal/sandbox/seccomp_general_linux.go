@@ -62,6 +62,11 @@ const (
 	soTimestampnsOld = syscall.SO_TIMESTAMPNS
 	ipprotoICMP      = syscall.IPPROTO_ICMP
 	netlinkRoute     = syscall.NETLINK_ROUTE
+	// SOL_NETLINK and its options (linux/netlink.h; syscall has none of them).
+	solNetlink           = 270
+	netlinkAddMembership = 1
+	netlinkExtAck        = 11
+	netlinkGetStrictChk  = 12
 )
 
 //go:generate go run ../../tools/router/seccompgen gen -arch amd64 -dir .
@@ -128,7 +133,11 @@ func socketRule() altRule {
 // net package sets on a TCP connection (TCP_NODELAY and the keep-alive options), on a listener
 // (SO_REUSEADDR), on an AF_INET6 socket (IPV6_V6ONLY) and on every datagram socket
 // (SO_BROADCAST: its error ends the resolver's UDP dial), and what the probe's socket sets
-// (SO_RCVBUF and the two receive timestamp options). Narrower than the router's rule on
+// (SO_RCVBUF and the two receive timestamp options), and what platform/linux/nl sets on the
+// link watcher's NETLINK_ROUTE sockets (package N-01b): NETLINK_EXT_ACK, NETLINK_GET_STRICT_CHK
+// and NETLINK_ADD_MEMBERSHIP at level SOL_NETLINK, SO_RCVBUFFORCE (refused without
+// CAP_NET_ADMIN; nl then sets SO_RCVBUF) and SO_RCVTIMEO (the receive wait of each read).
+// Narrower than the router's rule on
 // purpose: SO_BINDTODEVICE (a pinned link) and SO_SNDBUF are not here, because nothing of the
 // general build sets them today.
 func sockoptRule() altRule {
@@ -147,5 +156,10 @@ func sockoptRule() altRule {
 		opt(syscall.IPPROTO_IPV6, syscall.IPV6_V6ONLY),
 		opt(syscall.SOL_SOCKET, soTimestampnsNew),
 		opt(syscall.SOL_SOCKET, soTimestampnsOld),
+		opt(solNetlink, netlinkAddMembership),
+		opt(solNetlink, netlinkExtAck),
+		opt(solNetlink, netlinkGetStrictChk),
+		opt(syscall.SOL_SOCKET, syscall.SO_RCVBUFFORCE),
+		opt(syscall.SOL_SOCKET, syscall.SO_RCVTIMEO),
 	}}
 }

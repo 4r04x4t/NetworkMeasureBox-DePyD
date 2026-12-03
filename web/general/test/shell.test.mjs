@@ -267,13 +267,14 @@ test('a stream refused for an ended session shows the login, not polling', async
 test('an API 401 shows the login; a wrong password of a re-check keeps the page', async () => {
   const env = await boot('/speed/settings');
   env.box.post = (u) => (u === '/api/config' ? refusal(401, 'bad_credentials') : null);
-  env.box.api = (u) => (u === '/api/config' ? { iperf_duration: 10, config_meta: { iperf_duration: { source: 'default', locked: false, min: 3, max: 30 } }, web_settings: 'none' } : null);
+  env.box.api = (u) => (u === '/api/config' ? { iperf_duration: 10, config_meta: { iperf_duration: { source: 'default', locked: false, min: 3, max: 30 } }, web_settings: 'none' }
+    : u === '/api/config/keys' ? { keys: [ed('iperf.duration', 'iperf_duration', 'int')] } : null);
   history.pushState(null, '', '/speed/settings');
   env.win.popstate();
   await env.settle();
   env.byId.main.all().find((e) => e.tagName === 'FORM').on.submit({ preventDefault() {} });
   await env.settle();
-  assert.equal(document.title, 'Speed test settings – NetworkMeasureBox', 'the page was left');
+  assert.equal(document.title, 'Settings – NetworkMeasureBox', 'the page was left');
   const env2 = await boot('/outages');
   assert.ok(!env2.inputs().some((i) => i.type === 'password'));
   env2.box.session = false;
@@ -566,29 +567,50 @@ test('outages page: GET /api/events pages by cursor, filters by day, marks unsyn
 });
 
 const CONFIG = {
-  iperf_target_host: null, iperf_port: 5201, iperf_duration: 12, iperf_parallel: 2, 'iperf.auto_direction': 'both', iperf_automated_enabled: false,
-  'speedtest.iperf3_interval_min': 60, 'speedtest.daily_data_limit_mb': 0, web_settings: 'applied',
+  iperf_target_host: null, iperf_port: 5201, iperf_duration: 12, iperf_parallel: 2, iperf_direction: 'both', iperf_automated_enabled: false,
+  iperf3_interval_min: 60, daily_data_limit_mb: 0, web_settings: 'applied',
   config_meta: {
     iperf_target_host: { source: 'default', locked: false }, iperf_port: { source: 'web', locked: false, min: 1, max: 65535 },
     iperf_duration: { source: 'file', locked: true, min: 3, max: 30 }, iperf_parallel: { source: 'default', locked: false, min: 1, max: 8 },
-    'iperf.auto_direction': { source: 'default', locked: false, allowed: ['both', 'download', 'upload'] },
+    iperf_direction: { source: 'default', locked: false, allowed: ['both', 'download', 'upload'] },
     iperf_automated_enabled: { source: 'default', locked: false, allowed: ['true', 'false'] },
-    'speedtest.iperf3_interval_min': { source: 'default', locked: false, min: 15, max: 10080 },
-    'speedtest.daily_data_limit_mb': { source: 'default', locked: false, min: 0, max: 100000000 },
+    iperf3_interval_min: { source: 'default', locked: false, min: 15, max: 10080 },
+    daily_data_limit_mb: { source: 'default', locked: false, min: 0, max: 100000000 },
   },
 };
-const field = (env, name) => env.byId.main.all().find((e) => (e.tagName === 'INPUT' || e.tagName === 'SELECT') && e.name === name);
+const ed = (key, api, type, more = {}) => ({ key, section: key.split('.')[0], state: 'editable', api, type, class: 'plain', apply: 'live', confirm: 'none', ...more });
+const KEYS = { web_settings: 'applied', keys: [
+  ed('iperf.target_host', 'iperf_target_host', 'host', { default: '' }), ed('iperf.target_port', 'iperf_port', 'port', { default: '5201', min: 1, max: 65535 }),
+  ed('iperf.duration', 'iperf_duration', 'int', { default: '10', min: 3, max: 30 }), ed('iperf.parallel', 'iperf_parallel', 'int', { default: '1', min: 1, max: 8 }),
+  ed('iperf.auto_direction', 'iperf_direction', 'enum', { default: 'both', allowed: ['both', 'download', 'upload'] }),
+  ed('iperf.automated_enabled', 'iperf_automated_enabled', 'bool', { default: 'false' }),
+  ed('speedtest.iperf3_interval_min', 'iperf3_interval_min', 'int', { default: '60', min: 0, max: 10080 }),
+  ed('speedtest.daily_data_limit_mb', 'daily_data_limit_mb', 'float', { default: '0.0', min: 0, max: 100000000 }),
+  { key: 'data_cap.period', section: 'data_cap', state: 'read_only', type: 'enum', class: 'plain', apply: 'live', confirm: 'none', default: 'month', allowed: ['month', 'day'], value: 'month', source: 'file' },
+  { key: 'web.trusted_interfaces', section: 'web', state: 'read_only', type: 'list<ifname>', class: 'plain', apply: 'restart:web', confirm: 'none', default: '', maxitems: 16, value: 'eth0, wlan0', source: 'file' },
+  { key: 'telegram.token', section: 'telegram', state: 'not_in_build', type: 'telegram_token', class: 'secret', apply: 'live', confirm: 'none' },
+  { key: 'network.lan_ports', section: 'network', state: 'not_in_build', type: 'list<ifname>', class: 'plain', apply: 'live', confirm: 'timed', default_rule: 'detect' },
+  { key: 'collector.token', section: 'collector', state: 'read_only', type: 'str', class: 'secret', apply: 'live', confirm: 'none', set: true, source: 'file' },
+] };
+const settingsBox = (config = CONFIG, more = {}) => (u) => {
+  if (u === '/api/config') return structuredClone(config);
+  if (u === '/api/config/keys') return structuredClone(KEYS);
+  return Object.hasOwn(more, u) ? more[u]() : null;
+};
+const field = (env, name) => env.byId.main.all().find((e) => (e.tagName === 'INPUT' || e.tagName === 'SELECT' || e.tagName === 'TEXTAREA') && e.name === name);
+const block = (env, key) => env.byId.main.all().find((e) => e.dataset.key === key);
 
 // U01-2-F4a: config.get's flat values and config_meta; a save sends only the changed members and
 // current_password to POST /api/config, then reads GET /api/config again.
 test('settings: GET /api/config fields; save posts changed members + current_password, then reloads', async () => {
   let gets = 0;
-  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? (gets++, structuredClone(CONFIG)) : null) });
+  const base = settingsBox();
+  const env = await boot('/speed/settings', { api: (u) => { if (u === '/api/config') gets++; return base(u); } });
   assert.equal(gets, 1);
   assert.equal(field(env, 'iperf_port').value, '5201');
   assert.equal(field(env, 'iperf_target_host').value, '', 'a null host is shown as a value');
   assert.equal(field(env, 'iperf_duration').disabled, true, 'a locked key can be edited');
-  assert.equal(field(env, 'iperf.auto_direction').tagName, 'SELECT');
+  assert.equal(field(env, 'iperf_direction').tagName, 'SELECT');
   for (const want of ['set on this page · 1 to 65535', 'from nmb.conf · 3 to 30 · fixed by nmb.conf']) has(env, want);
   env.box.post = (u, b) => (u === '/api/config' ? json(200, { saved_keys: Object.keys(b).filter((k) => k !== 'current_password'), warnings: [], apply: { reload: ['speed'], restart: [] } }) : null);
   field(env, 'iperf_parallel').value = '4';
@@ -603,9 +625,45 @@ test('settings: GET /api/config fields; save posts changed members + current_pas
   has(env, 'Saved.');
 });
 
+// SETTINGS-ALL: every key with its label, help, type, range, default, apply and state; a read-only
+// key shows its value, a secret only set; keys not in this build only behind the filter.
+test('settings: every key described; read only and secret values; the filter for keys not in this build', async () => {
+  const env = await boot('/speed/settings', { api: settingsBox() });
+  const en = (k) => texts[k];
+  for (const k of ['iperf.target_port', 'data_cap.period', 'web.trusted_interfaces']) {
+    const b = block(env, k);
+    assert.ok(b && !b.hidden, k + ' not shown');
+    assert.ok(b.textContent.includes(en('config.' + k + '.label')) && b.textContent.includes(en('config.' + k + '.help')), k + ': no description');
+  }
+  has(env, 'Read only: root sets it in nmb.conf · Type: list<ifname> · at most 16 items · Default: (empty) · Takes effect after a restart of web');
+  has(env, 'Value: eth0, wlan0 · from nmb.conf');
+  has(env, 'Value: set (secret, not shown)');
+  has(env, 'Can be changed here · Type: port · 1 to 65535 · Default: 5201 · Takes effect at once');
+  assert.equal(block(env, 'telegram.token').hidden, true, 'a key of no use shown without the filter');
+  assert.equal(block(env, 'network.lan_ports').hidden, true);
+  const sections = env.byId.main.all().filter((e) => e.tagName === 'H2');
+  assert.equal(sections.find((h) => h.text === en('config.telegram.label')).hidden, true);
+  assert.equal(sections.find((h) => h.text === en('config.iperf.label')).hidden, false);
+  const filter = field(env, 'show_absent');
+  filter.checked = true;
+  filter.on.change();
+  assert.equal(block(env, 'telegram.token').hidden, false);
+  assert.ok(block(env, 'network.lan_ports').textContent.includes('Not in this build · Type: list<ifname> · Default: found by the box at run time · Takes effect at once · A change must be confirmed in time, or it is undone'));
+  assert.ok(!block(env, 'telegram.token').textContent.includes('Value'), 'a value of a key not in this build');
+  assert.equal(env.byId.main.all().filter((e) => e.tagName === 'INPUT' && e.name === 'data_cap.period').length, 0, 'a read-only key got an input');
+});
+
+// The keys list cannot be read: the notice, and nothing can be saved without the rows.
+test('settings: config.keys unreachable gives its notice', async () => {
+  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? structuredClone(CONFIG) : null) });
+  assert.equal(env.byId.notice.hidden, false);
+  assert.equal(env.byId.notice.text, 'The full list of settings cannot be shown now.');
+  assert.equal(field(env, 'iperf_port'), undefined);
+});
+
 // U01-2-F4b: reset is {clear: [names set on this page], current_password}.
 test('settings: reset sends clear with the keys set on this page', async () => {
-  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? structuredClone(CONFIG) : null) });
+  const env = await boot('/speed/settings', { api: settingsBox() });
   env.box.post = () => json(200, { saved_keys: ['iperf_port'], warnings: [], apply: { reload: ['speed'], restart: [] } });
   field(env, 'current_password').value = 'right-password';
   button(env, 'Remove the settings of this page').on.click();
@@ -615,22 +673,23 @@ test('settings: reset sends clear with the keys set on this page', async () => {
 
 // U01-2-F4c: 400 invalid shows every issue at once by label and code text.
 test('settings: 400 invalid lists every issue {field, code} at once', async () => {
-  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? structuredClone(CONFIG) : null) });
+  const env = await boot('/speed/settings', { api: settingsBox() });
   env.box.post = () => refusal(400, 'invalid', { issues: [{ field: 'iperf_port', code: 'range', key: 'config.error.range' },
     { field: 'iperf_target_host', code: 'name_not_resolved', key: 'config.error.name_not_resolved' },
-    { field: 'speedtest.daily_data_limit_mb', code: 'something_new', key: 'config.error.something_new' }, { field: '<b>', code: 'range' }] });
+    { field: 'daily_data_limit_mb', code: 'something_new', key: 'config.error.something_new' }, { field: '<b>', code: 'range' }] });
   field(env, 'iperf_port').value = '70000';
   env.submit();
   await env.settle();
   const items = env.byId.main.all().filter((e) => e.tagName === 'LI').map((e) => e.text);
-  assert.deepEqual(items, ['Port of the test server: outside the allowed range', 'Test server (IP address): a name cannot be used here, give an IP address',
-    'Daily data limit of the tests (MB, 0: none): Code: something_new']);
+  assert.deepEqual(items, [texts['config.iperf.target_port.label'] + ': outside the allowed range',
+    texts['config.iperf.target_host.label'] + ': a name cannot be used here, give an IP address',
+    texts['config.speedtest.daily_data_limit_mb.label'] + ': Code: something_new']);
   has(env, 'Nothing was saved.');
 });
 
 // U01-2-F4d: the refusal codes of config.set and the web_settings states.
 test('settings: bad_credentials, login_locked, rate_limited, feature_off, unavailable, save_failed; web_settings off', async () => {
-  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? structuredClone(CONFIG) : null) });
+  const env = await boot('/speed/settings', { api: settingsBox() });
   const cases = [[refusal(401, 'bad_credentials'), 'Wrong password. Nothing was changed.'], [refusal(429, 'login_locked', { retry_after_s: 120 }), 'Too often. Try again in 120 s.'],
     [refusal(429, 'rate_limited', { retry_after_s: 9.2 }), 'Too often. Try again in 10 s.'], [refusal(409, 'feature_off'), 'nmb.conf does not allow settings from the web page.'],
     [refusal(503, 'unavailable'), 'The box cannot give this data now.'], [refusal(500, 'save_failed'), 'The settings could not be saved. Nothing was changed.']];
@@ -640,24 +699,102 @@ test('settings: bad_credentials, login_locked, rate_limited, feature_off, unavai
     env.submit();
     await env.settle();
     has(env, want);
-    assert.equal(document.title, 'Speed test settings – NetworkMeasureBox');
+    assert.equal(document.title, 'Settings – NetworkMeasureBox');
   }
-  const off = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? { ...structuredClone(CONFIG), web_settings: 'off' } : null) });
+  const off = await boot('/speed/settings', { api: settingsBox({ ...CONFIG, web_settings: 'off' }) });
   has(off, 'nmb.conf does not allow settings from this page: the values of nmb.conf are used.');
   assert.equal(field(off, 'iperf_port').disabled, true);
   assert.equal(button(off, 'Save').disabled, true);
-  const stick = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? { ...structuredClone(CONFIG), web_settings: 'no_stick' } : null) });
+  const stick = await boot('/speed/settings', { api: settingsBox({ ...CONFIG, web_settings: 'no_stick' }) });
   has(stick, 'No data stick is mounted: the values of nmb.conf are used and cannot be changed here.');
 });
 
 // M4 (kept): a code or name the box sends is looked up only among the page's own words.
 test('settings: names like constructor or __proto__ are not fields of the page', async () => {
-  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? JSON.parse('{"constructor":1,"__proto__":{"x":1},"iperf_duration":10,"web_settings":"constructor",' +
-    '"config_meta":{"constructor":{"source":"default"},"iperf_duration":{"source":"toString","min":1,"max":30}}}') : null) });
-  const labels = env.byId.main.all().filter((e) => e.tagName === 'LABEL').map((e) => e.text);
-  assert.ok(labels.includes('Test time (seconds)'));
-  assert.equal(env.byId.main.all().filter((e) => e.tagName === 'INPUT' && e.name !== 'current_password').length, 1);
+  const bad = JSON.parse('{"constructor":1,"__proto__":{"x":1},"iperf_duration":10,"web_settings":"constructor",' +
+    '"config_meta":{"constructor":{"source":"default"},"iperf_duration":{"source":"toString","min":1,"max":30}}}');
+  const keys = { keys: [...KEYS.keys, { key: 'constructor', state: 'editable', api: 'constructor' }, { key: 'x.y', state: '__proto__' }] };
+  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? bad : u === '/api/config/keys' ? keys : null) });
+  assert.ok(block(env, 'iperf.duration').textContent.includes(texts['config.iperf.duration.label']));
+  assert.equal(env.byId.main.all().filter((e) => e.tagName === 'INPUT' && e.type !== 'password' && e.type !== 'checkbox').length, 1);
+  assert.equal(block(env, 'x.y'), undefined);
   for (const x of mainText(env)) assert.ok(!/function|\[object/.test(x), 'a prototype member was shown: ' + x);
+});
+
+const TS = { state: 'running', online: true, tailscale_ipv4: '100.64.0.5', hostname: 'nmb-box', peers_count: 3, peers_online: 2,
+  exit_node_options: [{ id: 'nodeA', name: 'exit-a', online: true }, { id: 'bad id!', name: 'x' }],
+  prefs: { want_running: true, accept_routes: false, advertise_exit_node: false, advertise_routes: ['192.168.1.0/24', '0.0.0.0/0'], exit_node_id: null },
+  measuring_through_exit_node: false };
+
+// Owner 2026-12-03 (N-15g routes): state and facts, Off, the exit node picker of offered peers only,
+// the routes editor, every change with current_password.
+test('settings tailscale: state, switch, exit node picker, routes, password on every change', async () => {
+  const env = await boot('/speed/settings', { api: settingsBox(CONFIG, { '/api/tailscale': () => structuredClone(TS) }) });
+  has(env, 'State: connected');
+  has(env, 'Address: 100.64.0.5 · Name: nmb-box · Online · Devices: 2 of 3 online');
+  const exit = field(env, 'exit_node');
+  assert.deepEqual(exit.children.map((o) => o.value), ['', 'nodeA'], 'a peer that is no exit node option was offered');
+  assert.equal(field(env, 'advertise_routes').value, '192.168.1.0/24');
+  assert.equal(button(env, 'Switch on').hidden, true);
+  env.box.post = (u) => (u.startsWith('/api/tailscale') ? json(200, { ...structuredClone(TS), measuring_through_exit_node: true, prefs: { ...TS.prefs, exit_node_id: 'nodeA' } }) : null);
+  field(env, 'ts_password').value = 'right-password';
+  exit.value = 'nodeA';
+  field(env, 'advertise_routes').value = '192.168.1.0/24\n10.1.0.0/16';
+  button(env, 'Apply').on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/tailscale/set');
+  assert.deepEqual(p.body, { exit_node: 'nodeA', advertise_routes: ['192.168.1.0/24', '10.1.0.0/16'], current_password: 'right-password' });
+  assert.equal(p.headers['X-NMB-CSRF'], CSRF);
+  assert.equal(field(env, 'ts_password').value, '', 'the password stayed in the field');
+  has(env, 'Measurements go through the exit node: they show that path, not the line of this box.');
+  field(env, 'advertise_routes').value = Array.from({ length: 17 }, (_, i) => '10.' + i + '.0.0/16').join('\n');
+  button(env, 'Apply').on.click();
+  await env.settle();
+  has(env, 'At most 16 networks.');
+  field(env, 'advertise_routes').value = 'example.com';
+  button(env, 'Apply').on.click();
+  has(env, 'A network is not valid: write it as 192.168.1.0/24.');
+  assert.equal(env.posts.filter((x) => x.u === '/api/tailscale/set').length, 1, 'a list against the rules was sent');
+  field(env, 'ts_password').value = 'right-password';
+  button(env, 'Switch off').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/tailscale/down').body, { current_password: 'right-password' });
+});
+
+// After Up: needs_login shows the login link (https only, new tab); the page asks again until running.
+test('settings tailscale: up, needs_login link in a new tab, polling until running', async () => {
+  let state = { ...structuredClone(TS), state: 'stopped', online: false };
+  const env = await boot('/speed/settings', { api: settingsBox(CONFIG, { '/api/tailscale': () => structuredClone(state) }) });
+  assert.equal(button(env, 'Switch on').hidden, false);
+  const login = { ...structuredClone(TS), state: 'needs_login', login_url: 'https://login.tailscale.com/a/abc123' };
+  env.box.post = (u) => (u === '/api/tailscale/up' ? json(200, login) : null);
+  state = login;
+  button(env, 'Switch on').on.click();
+  await env.settle();
+  const a = env.byId.main.all().find((e) => e.tagName === 'A' && e.text === 'Open the Tailscale login');
+  assert.equal(a.hidden, false);
+  assert.equal(a.href, 'https://login.tailscale.com/a/abc123');
+  assert.equal(a.target, '_blank');
+  assert.equal(a.getAttribute('rel'), 'noreferrer');
+  state = structuredClone(TS);
+  await new Promise((r) => setTimeout(r, 3500));
+  await env.settle();
+  has(env, 'State: connected');
+  assert.equal(a.hidden, true);
+  const bad = await boot('/speed/settings', { api: settingsBox(CONFIG, { '/api/tailscale': () => ({ ...login, login_url: 'javascript:alert(1)' }) }) });
+  assert.equal(bad.byId.main.all().find((e) => e.tagName === 'A' && e.text === 'Open the Tailscale login').hidden, true, 'a link that is not https');
+});
+
+// The refusals of the Tailscale routes have their own texts.
+test('settings tailscale: not operator, not running, wrong password', async () => {
+  const env = await boot('/speed/settings', { api: settingsBox(CONFIG, { '/api/tailscale': () => structuredClone(TS) }) });
+  for (const [answer, want] of [[refusal(403, 'forbidden'), 'tailscaled does not let nmbd change it. As root, run: tailscale set --operator=nmbd'],
+    [refusal(503, 'not_running'), 'tailscaled is not running on this box.'], [refusal(401, 'bad_credentials'), 'Wrong password. Nothing was changed.']]) {
+    env.box.post = () => answer;
+    button(env, 'Log out of the tailnet').on.click();
+    await env.settle();
+    has(env, want);
+  }
 });
 
 // U01-2-F5a: a must-change session that reaches a page route (403 password_change_required) gets
@@ -768,7 +905,7 @@ test('speed page: an ok row never shows a reason; client_ipv6 is shown; the skip
 });
 
 test('settings: a locked field is never sent, even when its value was changed', async () => {
-  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? structuredClone(CONFIG) : null) });
+  const env = await boot('/speed/settings', { api: settingsBox() });
   env.box.post = () => json(200, { saved_keys: [], warnings: [], apply: { reload: [], restart: [] } });
   field(env, 'iperf_duration').value = '25';
   field(env, 'iperf_parallel').value = '3';

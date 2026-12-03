@@ -63,7 +63,7 @@ func goodRoot() *fakeMachine {
 // product's paths, and asks neither the user file nor a folder for it.
 func TestSystemTakesTheProcessUser(t *testing.T) {
 	f := &fakeMachine{uid: 1234, gid: 5678, passwd: madeUpPasswd}
-	want := madeUp()
+	want := madeUpSystem()
 	want.UID, want.GID = 1234, 5678
 	if p := systemOn(f.machine()); p != want || len(f.asked) != 0 {
 		t.Fatalf("systemOn = %+v (asked %v), want %+v and nothing asked", p, f.asked, want)
@@ -80,7 +80,7 @@ func TestSystemTakesTheProcessUser(t *testing.T) {
 // user's too. The folder's group is not asked.
 func TestRootTakesTheUserNamedNmbd(t *testing.T) {
 	f := goodRoot()
-	want := madeUp()
+	want := madeUpSystem()
 	want.UID, want.GID = 990, 991
 	if p := systemOn(f.machine()); p != want {
 		t.Fatalf("systemOn = %+v, want %+v", p, want)
@@ -123,7 +123,7 @@ func TestRootRefusesWhatDoesNotAgree(t *testing.T) {
 		f := goodRoot()
 		c.change(f)
 		p := systemOn(f.machine())
-		want := madeUp()
+		want := madeUpSystem()
 		want.UID, want.GID, want.Known, want.Reason = 0, 0, false, c.reason
 		if p != want {
 			t.Errorf("%s: %+v, want %+v", name, p, want)

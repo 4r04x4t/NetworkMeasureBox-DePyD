@@ -465,3 +465,7 @@ func withRTR(s system) system { return s }
 // ooklaCommand: the router build has no Ookla engine (package M-10, D-01); --ookla-* are
 // unknown options there and nothing of them is linked.
 func ooklaCommand(sandbox.Outcome, []string, io.Writer, io.Writer) (int, bool) { return 0, false }
+
+// configEntry: the router build has no settings commands (package SETTINGS-ALL); --config-list,
+// --config-get and --config-set are unknown options there, and nothing of them is linked.
+func configEntry(sandbox.Outcome, []string, io.Writer, io.Writer) (int, bool) { return 0, false }
