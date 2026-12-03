@@ -2,7 +2,10 @@
 
 package cloudflare
 
-import "math/bits"
+import (
+	"math/bits"
+	"time"
+)
 
 // defaultRmemMax is the kernel's default tcp_rmem max (6 MiB) when it cannot be read.
 const defaultRmemMax = 6 << 20
@@ -65,4 +68,16 @@ func (r *run) rmemMax() uint64 {
 		}
 	}
 	return defaultRmemMax
+}
+
+// RunBound is the run's own deadline, for the runner's bounds table (M-04 D9).
+func RunBound() time.Duration { return runDeadline }
+
+// Overshoot is what may still arrive after the engine stopped at its byte budget: the receive
+// buffers of every connection a run may open (streams × (1 + reconnects) × tcp_rmem max).
+func Overshoot(rmemMax uint64) uint64 {
+	if rmemMax == 0 {
+		rmemMax = defaultRmemMax
+	}
+	return sat(uint64(streams*(1+reconnectsPerStr)), rmemMax)
 }

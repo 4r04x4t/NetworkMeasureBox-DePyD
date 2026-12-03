@@ -11,6 +11,7 @@ import (
 	"nmb/internal/config/speedconf"
 	"nmb/internal/netx"
 	"nmb/internal/speed"
+	"nmb/internal/speed/cloudflare"
 	"nmb/internal/speed/librespeed"
 	"nmb/internal/speed/runner"
 	"nmb/internal/statefile/kernrand"
@@ -24,7 +25,7 @@ import (
 // engineSet is the set: every engine is made per job, so none is missing at the start.
 func engineSet(read func() (*debug.BuildInfo, bool), src netx.Sources) runner.GeneralOptions {
 	return runner.GeneralOptions{
-		Engines: []runner.EngineMaker{libreSpeed(Identity(read))},
+		Engines: []runner.EngineMaker{libreSpeed(Identity(read)), cloudFlare(Identity(read), src)},
 		Lookup:  lookup(src),
 	}
 }
@@ -41,6 +42,33 @@ func libreSpeed(identity string) runner.EngineMaker {
 		Bounds: func(st speedconf.Settings) (time.Duration, uint64) {
 			c := librespeed.FromSettings(st.Speedtest.LibreSpeed)
 			return librespeed.RunBound(c), librespeed.Overshoot(c)
+		},
+	}
+}
+
+// cloudFlare is M-06's engine (M-04c3): the build's identity as its User-Agent, names through
+// the daemon's resolver, the system roots, tcp_rmem max for its budget estimate.
+func cloudFlare(identity string, src netx.Sources) runner.EngineMaker {
+	look := lookup(src)
+	return runner.EngineMaker{
+		Code:    cloudflare.Code,
+		Version: cloudflare.EngineVersion,
+		Make: func(speedconf.Settings) (speed.Engine, error) {
+			return cloudflare.New(cloudflare.Deps{
+				Random:    kernrand.Read,
+				UserAgent: identity,
+				Resolve: func(ctx context.Context, host string) ([]netip.Addr, error) {
+					return look(ctx, "ip", host)
+				},
+				RmemMax: func() (uint64, bool) {
+					n, ok := tcpRmemMax()
+					return uint64(max(n, 0)), ok
+				},
+			})
+		},
+		Bounds: func(speedconf.Settings) (time.Duration, uint64) {
+			n, _ := tcpRmemMax()
+			return cloudflare.RunBound(), cloudflare.Overshoot(uint64(max(n, 0)))
 		},
 	}
 }
