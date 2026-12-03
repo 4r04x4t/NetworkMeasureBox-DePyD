@@ -39,6 +39,7 @@ func newRun(e *Engine, req *speed.Request, cancel context.CancelFunc) *run {
 	r := &run{e: e, req: req, cancel: cancel}
 	r.rec.Engine = Code
 	r.rec.Method = methodRecord()
+	r.rec.Method.Sizes = e.sizes
 	return r
 }
 

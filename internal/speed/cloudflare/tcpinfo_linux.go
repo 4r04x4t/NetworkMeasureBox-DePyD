@@ -67,3 +67,24 @@ func convert(x *tcpInfoRaw, n uint32) TCPInfo {
 	}
 	return out
 }
+
+// readOutQ reads SIOCOUTQ (TIOCOUTQ on a socket): bytes written but not yet acknowledged.
+func readOutQ(conn any) (uint64, bool) {
+	sc, ok := conn.(syscall.Conn)
+	if !ok {
+		return 0, false
+	}
+	raw, err := sc.SyscallConn()
+	if err != nil {
+		return 0, false
+	}
+	var n int32
+	var errno syscall.Errno
+	cerr := raw.Control(func(fd uintptr) {
+		_, _, errno = syscall.Syscall(syscall.SYS_IOCTL, fd, syscall.TIOCOUTQ, uintptr(unsafe.Pointer(&n))) // #nosec G103 -- ioctl(2) writes the count through its address
+	})
+	if cerr != nil || errno != 0 || n < 0 {
+		return 0, false
+	}
+	return uint64(n), true
+}

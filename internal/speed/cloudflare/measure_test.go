@@ -73,8 +73,15 @@ func TestImpossibleResult(t *testing.T) {
 	if res.Reason != speed.ReasonImpossibleResult || res.DownBps != nil || res.UpBps != nil {
 		t.Fatalf("reason %q %v %v", res.Reason, res.DownBps, res.UpBps)
 	}
-	if imp := raw(t, res)["impossible_bps"].(map[string]any); imp["download"] == nil {
+	m := raw(t, res)
+	if imp := m["impossible_bps"].(map[string]any); imp["download"] == nil {
 		t.Fatalf("figure not kept: %v", imp)
+	}
+	if e, _ := m["error"].(string); !strings.Contains(e, "impossible_result: download ") || !strings.Contains(e, "link 1000 bit/s") {
+		t.Fatalf("error text %q", e)
+	}
+	if !strings.Contains(strings.Join(b.logged(), ","), "cloudflare_impossible_result:download") {
+		t.Fatalf("not logged: %v", b.logged())
 	}
 }
 
@@ -131,7 +138,7 @@ func TestLoadedWindowOnly(t *testing.T) {
 	n := len(d["latency_loaded_ms"].([]any))
 	// probes every 0.5 s from t0: at most the 12 starting at 2.0 .. 7.5 are inside; the 4
 	// before the window never count.
-	if n < 8 || n > 12 {
+	if n != 12 {
 		t.Fatalf("%d loaded samples, want the 12 inside the window", n)
 	}
 	if m["up_loaded_lat_ms"] != nil {
@@ -166,8 +173,7 @@ func TestGradeFromSampledOnly(t *testing.T) {
 // has no 0 figure for it.
 func TestUnmeasuredIsNull(t *testing.T) {
 	b := newBed(t)
-	k := 0
-	b.net.fail = func(n int) bool { k = n; return n > 1+idleSamples } // metadata and idle only
+	b.net.fail = func(n int) bool { return n > 1+idleSamples } // metadata and idle only
 	res := b.run(b.request())
 	if res.DownBps != nil || res.UpBps != nil || res.Reason != ReasonConnectFailed {
 		t.Fatalf("reason %q %v %v", res.Reason, res.DownBps, res.UpBps)
@@ -179,7 +185,6 @@ func TestUnmeasuredIsNull(t *testing.T) {
 	if strings.Contains(string(res.RawJSON), `"window_bytes":0`) && d["window_ns"] != float64(0) {
 		t.Fatal("0 written for a missing figure")
 	}
-	_ = k
 }
 
 // T-M06-18 (M06-R13, D5, KF-0224): every upload answer is an error and its connection is
@@ -215,6 +220,7 @@ func TestRefusalEndsRun(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			b := newBed(t)
 			b.tune = func(e *Engine) { e.sizes = []int{100_000, 2 << 20} }
+			b.deps.Grade = func(_, _, _ *float64) (*string, *float64) { g, d := "A", 1.0; return &g, &d }
 			b.edge.answer = func(rq fakeReq, _ int) (string, bool, bool) {
 				return c.head, rq.Target == "/__up", false
 			}
@@ -224,6 +230,16 @@ func TestRefusalEndsRun(t *testing.T) {
 			}
 			if res.Refused.RetryAfter != c.retry || res.Refused.Phase != "upload" {
 				t.Fatalf("refusal %+v", res.Refused)
+			}
+			// B2: refused = failed with no values, in raw too (the download had finished)
+			m := raw(t, res)
+			for _, k := range []string{"down_loaded_lat_ms", "bufferbloat_grade", "bufferbloat_delta_ms", "ping_us", "jitter_us"} {
+				if m[k] != nil {
+					t.Fatalf("refused run keeps %s = %v", k, m[k])
+				}
+			}
+			if d, ok := m["download"].(map[string]any); ok && (d["window_bytes"] != nil || d["window_ns"] != nil || d["latency_loaded_ms"] != nil) {
+				t.Fatalf("refused run keeps window figures %v", d)
 			}
 			if ups := paths(b.edge.requests(), "/__up"); len(ups) > streams {
 				t.Fatalf("%d upload requests: retried after a refusal", len(ups))

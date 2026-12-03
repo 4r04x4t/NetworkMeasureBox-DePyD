@@ -51,6 +51,9 @@ func TestFullRun(t *testing.T) {
 	// T-M06-08: on Linux the upload is counted from TCP's acknowledged bytes, the caps from
 	// TCP_INFO (loopback sockets are real TCP sockets).
 	meth := m["method"].(map[string]any)
+	if sz, _ := meth["request_sizes"].([]any); len(sz) != 4 || sz[3] != float64(maxRequest) {
+		t.Fatalf("size sequence not recorded: %v", meth["request_sizes"])
+	}
 	if !kernelTCPInfo(t) {
 		t.Logf("TCP_INFO not readable here (QEMU user mode, linux/386): fallback %v", meth)
 	} else if meth["upload_count"] != "tcp_acked" || meth["byte_count"] != "tcp_info" || meth["unit"] != "http_body" {

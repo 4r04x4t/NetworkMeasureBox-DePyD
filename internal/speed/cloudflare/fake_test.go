@@ -59,7 +59,11 @@ type fakeEdge struct {
 	upBytes int64
 	wg      sync.WaitGroup
 	done    chan struct{}
-	once    sync.Once
+	// closeAfter answers every download with Connection: close and closes after the body.
+	closeAfter bool
+	peers      map[int]string // connection number -> the client's address
+	lock       *lockstep
+	once       sync.Once
 }
 
 // release ends every stalled answer.
@@ -77,7 +81,7 @@ func startEdge(t *testing.T, ca testCA) *fakeEdge {
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	s := &fakeEdge{ln: ln, tls: ca.srv, progress: make(chan struct{}, 1), dlCap: 1 << 20, meta: defaultMeta}
+	s := &fakeEdge{peers: map[int]string{}, ln: ln, tls: ca.srv, progress: make(chan struct{}, 1), dlCap: 1 << 20, meta: defaultMeta}
 	s.done = make(chan struct{})
 	t.Cleanup(func() { _ = ln.Close(); s.release(); s.wg.Wait() })
 	return s
@@ -104,6 +108,24 @@ func (s *fakeEdge) accept() {
 	}
 }
 
+// sockBuf is the socket buffer size of both ends in the tests: small, so that what the edge
+// moved is soon what the client moved.
+const sockBuf = 32 << 10
+
+// moved signals activity.
+func (s *fakeEdge) moved(int) { s.tick() }
+
+// exempt takes a connection out of the clock lock-step (a stall the test planted on purpose),
+// by the client's address of that connection.
+func (s *fakeEdge) exempt(conn int) {
+	s.mu.Lock()
+	a := s.peers[conn]
+	s.mu.Unlock()
+	if s.lock != nil {
+		s.lock.exemptAddr(a)
+	}
+}
+
 func (s *fakeEdge) tick() {
 	select {
 	case s.progress <- struct{}{}:
@@ -114,28 +136,42 @@ func (s *fakeEdge) tick() {
 func (s *fakeEdge) serve(c net.Conn, connNo int) {
 	defer s.wg.Done()
 	defer c.Close()
+	if tc, ok := c.(*net.TCPConn); ok {
+		_ = tc.SetWriteBuffer(sockBuf)
+		_ = tc.SetReadBuffer(sockBuf)
+	}
 	tc := tls.Server(c, s.tls)
 	err := tc.Handshake()
 	s.tick()
 	if err != nil {
 		return
 	}
+	s.mu.Lock()
+	s.peers[connNo] = c.RemoteAddr().String()
+	s.mu.Unlock()
 	br, w := bufio.NewReader(tc), bufio.NewWriterSize(tc, 64<<10)
 	for reqNo := 0; ; reqNo++ {
-		rq, err := s.read(br)
+		rq, err := s.read(br, connNo)
 		if err != nil {
 			return
 		}
 		keep := s.respond(w, rq, connNo, reqNo)
 		err = w.Flush()
-		s.tick()
-		if err != nil || !keep {
+		s.moved(connNo)
+		if err != nil {
+			return
+		}
+		if !keep {
+			// orderly end: close_notify, then wait for the client to close (a close with
+			// unread input would reset the connection and lose the answer's tail)
+			_ = tc.CloseWrite()
+			_, _ = io.Copy(io.Discard, tc)
 			return
 		}
 	}
 }
 
-func (s *fakeEdge) read(br *bufio.Reader) (fakeReq, error) {
+func (s *fakeEdge) read(br *bufio.Reader, connNo int) (fakeReq, error) {
 	tr := textproto.NewReader(br)
 	line, err := tr.ReadLine()
 	if err != nil {
@@ -150,8 +186,9 @@ func (s *fakeEdge) read(br *bufio.Reader) (fakeReq, error) {
 		return fakeReq{}, err
 	}
 	rq := fakeReq{Method: f[0], Target: f[1], Header: h}
+	s.moved(connNo)
 	if cl, err := strconv.ParseInt(h.Get("Content-Length"), 10, 64); err == nil {
-		buf := make([]byte, 64<<10)
+		buf := make([]byte, sockBuf)
 		for rq.Body < cl {
 			n, err := br.Read(buf[:min(int64(len(buf)), cl-rq.Body)])
 			if len(rq.Data) < 1<<20 {
@@ -161,9 +198,7 @@ func (s *fakeEdge) read(br *bufio.Reader) (fakeReq, error) {
 			s.mu.Lock()
 			s.upBytes += int64(n)
 			s.mu.Unlock()
-			if rq.Body%(1<<20) < int64(n) { // a tick per MiB: requests end inside a window
-				s.tick()
-			}
+			s.moved(connNo)
 			if err != nil {
 				s.record(rq)
 				return rq, err
@@ -215,11 +250,15 @@ func (s *fakeEdge) down(w *bufio.Writer, n int64, connNo, reqNo int) bool {
 	if n == 0 {
 		meta = s.meta
 	}
-	fmt.Fprintf(w, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n%sContent-Length: %d\r\n\r\n", meta, n)
+	conn := ""
+	if s.closeAfter && n > 0 {
+		conn = "Connection: close\r\n"
+	}
+	fmt.Fprintf(w, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n%s%sContent-Length: %d\r\n\r\n", meta, conn, n)
 	if s.stall != nil && n > 0 && s.stall(connNo, reqNo) {
+		s.exempt(connNo)
 		_, _ = w.Write(make([]byte, 64<<10))
 		_ = w.Flush()
-		s.tick()
 		<-s.done
 		return false
 	}
@@ -227,7 +266,7 @@ func (s *fakeEdge) down(w *bufio.Writer, n int64, connNo, reqNo int) bool {
 	if s.cut != nil {
 		limit = s.cut(connNo, reqNo)
 	}
-	chunk := make([]byte, 64<<10)
+	chunk := make([]byte, sockBuf)
 	for sent := int64(0); sent < n; {
 		k := min(int64(len(chunk)), n-sent)
 		if limit >= 0 && sent+k > limit {
@@ -242,11 +281,9 @@ func (s *fakeEdge) down(w *bufio.Writer, n int64, connNo, reqNo int) bool {
 		if w.Flush() != nil {
 			return false
 		}
-		if sent%(256<<10) == 0 {
-			s.tick()
-		}
+		s.moved(connNo)
 	}
-	return true
+	return !(s.closeAfter && n > 0)
 }
 
 func (s *fakeEdge) addr() string { return s.ln.Addr().String() }
@@ -282,5 +319,3 @@ func newCA(t *testing.T) testCA {
 	cert := tls.Certificate{Certificate: [][]byte{leafDER}, PrivateKey: leafKey}
 	return testCA{pool: pool, srv: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}}
 }
-
-var _ = io.EOF

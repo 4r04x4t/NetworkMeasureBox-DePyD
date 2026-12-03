@@ -34,10 +34,14 @@ type stream struct {
 	gaps    []gap
 	drops   []drop
 	reconns int
-	reqs    int        // requests sent (the size sequence; per stream, not reset by a reconnect)
-	moved   uint64     // stall watch: the delivered count last seen
-	movedAt clock.Mono // and when it last changed
-	written bool       // the acknowledged offset came from bytes written (no TCP_INFO)
+	reqs    int // requests sent (the size sequence; per stream, not reset by a reconnect)
+	// lastProg is when a byte last moved on the stream (read, or a write returned), on the
+	// run's clock; tail is its value at the window's end. No-progress time counts as
+	// uncovered from lastProg on (B1 of the verification of 64c8eea).
+	lastProg clock.Mono
+	tail     clock.Mono
+	written  bool // the acknowledged offset came from bytes written (no TCP_INFO, no SIOCOUTQ)
+	outq     bool // it came from bytes written less SIOCOUTQ (no TCP_INFO)
 }
 
 // gap is a time without a connection; end zero: still open.
@@ -76,6 +80,15 @@ func (st *stream) mark(from, to clock.Mono) {
 func (st *stream) freeze() {
 	st.mu.Lock()
 	st.to = st.r.req.Clock.Mono()
+	st.tail = st.lastProg
+	st.mu.Unlock()
+}
+
+// progress notes that a byte moved now.
+func (st *stream) progress() {
+	now := st.r.req.Clock.Mono()
+	st.mu.Lock()
+	st.lastProg = now
 	st.mu.Unlock()
 }
 
@@ -101,11 +114,13 @@ func (st *stream) ackedLocked() uint64 {
 	if st.cur == nil {
 		return 0
 	}
-	wireOff, viaInfo := st.cur.w.written.Load(), false
+	wireOff := st.cur.w.written.Load()
 	if ti, ok := st.r.e.d.TCPInfo(st.cur.raw); ok && ti.HasAcked {
-		wireOff, viaInfo = ti.BytesAcked, true
-	}
-	if !viaInfo {
+		wireOff = ti.BytesAcked
+	} else if q, ok := st.r.e.d.OutQ(st.cur.raw); ok && q <= wireOff {
+		wireOff -= q // written less what the kernel still holds unsent or unacknowledged
+		st.outq = true
+	} else {
 		st.written = true
 	}
 	return st.up.body(wireOff)
@@ -121,16 +136,26 @@ func (st *stream) run(ctx context.Context, c *tconn) {
 			st.detach(c)
 			return
 		}
-		st.dropped(c, err)
-		if st.reconns >= reconnectsPerStr || st.r.req.Clock.Sleep(ctx, reconnectPause) != nil {
-			return
+		clean := errors.Is(err, errClosedClean)
+		if clean {
+			st.detach(c)
+		} else {
+			st.dropped(c, err)
+			if st.reconns >= reconnectsPerStr || st.r.req.Clock.Sleep(ctx, reconnectPause) != nil {
+				return
+			}
 		}
 		nc, oerr := st.r.open(ctx)
 		if oerr != nil {
+			if clean {
+				st.lost() // no new connection after an orderly close: uncovered from now
+			}
 			return
 		}
-		st.reconns++
-		st.markReconnected()
+		if !clean {
+			st.reconns++
+			st.markReconnected()
+		}
 		c = nc
 		st.attach(c)
 	}
@@ -141,7 +166,7 @@ func (st *stream) attach(c *tconn) {
 	st.cur = c
 	st.up = upCount{}
 	st.up.check(c.w.written.Load(), 0)
-	st.movedAt = st.r.req.Clock.Mono() // a new connection starts its stall clock
+	st.lastProg = st.r.req.Clock.Mono() // a new connection starts its stall clock
 	if n := len(st.gaps); n > 0 && st.gaps[n-1].end.IsZero() {
 		st.gaps[n-1].end = st.r.req.Clock.Mono()
 	}
@@ -169,9 +194,21 @@ func (st *stream) dropped(c *tconn, err error) {
 	d.Bytes = st.delivered()
 	st.mu.Lock()
 	st.drops = append(st.drops, d)
-	st.gaps = append(st.gaps, gap{start: st.r.req.Clock.Mono()})
+	// the connection was lost from its last progress on, not from when the drop was seen
+	start := st.r.req.Clock.Mono()
+	if !st.lastProg.IsZero() && st.lastProg.Before(start) {
+		start = st.lastProg
+	}
+	st.gaps = append(st.gaps, gap{start: start})
 	st.mu.Unlock()
 	st.r.e.log("cloudflare_stream_dropped", d.Class)
+}
+
+// lost opens a gap from now (no connection, no drop).
+func (st *stream) lost() {
+	st.mu.Lock()
+	st.gaps = append(st.gaps, gap{start: st.r.req.Clock.Mono()})
+	st.mu.Unlock()
 }
 
 func (st *stream) markReconnected() {
@@ -202,7 +239,16 @@ func (st *stream) covered(windowNs uint64) bool {
 // lostLocked is the time inside the window without a connection.
 func (st *stream) lostLocked() uint64 {
 	var lost uint64
-	for _, g := range st.gaps {
+	open := false
+	gaps := st.gaps
+	if n := len(gaps); n > 0 && gaps[n-1].end.IsZero() {
+		open = true
+	}
+	if !open && !st.tail.IsZero() {
+		// connected at the window's end: the time since its last progress is uncovered too
+		gaps = append(gaps[:len(gaps):len(gaps)], gap{start: st.tail})
+	}
+	for _, g := range gaps {
 		s, e := g.start, g.end
 		if e.IsZero() || e.After(st.to) {
 			e = st.to
@@ -246,10 +292,11 @@ func (st *stream) download(ctx context.Context, c *tconn) error {
 		n, err := body.Read(st.buf)
 		if n > 0 {
 			st.dl.Add(uint64(n)) // #nosec G115 -- n > 0
+			st.progress()
 		}
 		if errors.Is(err, io.EOF) {
 			if h.ph.Close {
-				return io.ErrUnexpectedEOF
+				return errClosedClean
 			}
 			return nil
 		}
@@ -272,6 +319,9 @@ func (st *stream) upload(ctx context.Context, c *tconn) error {
 		st.r.fill(p)
 		n, err := c.tls.Write(p)
 		left -= n
+		if n > 0 {
+			st.progress()
+		}
 		st.checkpoint(c, uint64(n)) // #nosec G115 -- n >= 0
 		if err != nil {
 			return err
@@ -281,9 +331,18 @@ func (st *stream) upload(ctx context.Context, c *tconn) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.drain(h, st.buf, bufSize)
-	return err
+	if _, err = c.drain(h, st.buf, bufSize); err != nil {
+		return err
+	}
+	if h.ph.Close {
+		return errClosedClean
+	}
+	return nil
 }
+
+// errClosedClean is a complete answer with Connection: close: the server ends the
+// connection in order, which is no drop (the stream opens a new one without a pause).
+var errClosedClean = errors.New("cloudflare: connection closed after a complete answer")
 
 func (st *stream) checkpoint(c *tconn, n uint64) {
 	st.mu.Lock()

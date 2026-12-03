@@ -125,15 +125,16 @@ func (r *run) judge(ctx context.Context, res *dirResult) {
 	case res.windowNs < uint64(minWindow):
 		res.reason = ReasonWindowShort
 		return
-	case res.bytes == 0:
-		res.reason = speed.ReasonNoData // nothing moved in the window: no value, never 0 bit/s
-		return
 	}
 	for _, st := range res.streams {
 		if !st.covered(res.windowNs) {
 			res.reason = ReasonStreamLoss
 			return
 		}
+	}
+	if res.bytes == 0 {
+		res.reason = speed.ReasonNoData // nothing moved in the window: no value, never 0 bit/s
+		return
 	}
 	rate := Rate(res.bytes, res.windowNs)
 	if lk := r.req.Link.SpeedBps; lk > 0 && impossible(rate, lk) {

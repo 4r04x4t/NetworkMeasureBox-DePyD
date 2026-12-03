@@ -67,6 +67,8 @@ type Deps struct {
 	Host string
 	// TCPInfo reads a socket's counters; nil: the kernel's TCP_INFO.
 	TCPInfo func(any) (TCPInfo, bool)
+	// OutQ reads a socket's unsent-or-unacknowledged byte count (SIOCOUTQ); nil: the kernel's.
+	OutQ func(any) (uint64, bool)
 	// RmemMax is the kernel's largest TCP receive buffer (tcp_rmem max) for EstimateBytes; nil
 	// or false: 6 MiB, the kernel default.
 	RmemMax func() (uint64, bool)
@@ -102,6 +104,9 @@ func New(d Deps) (*Engine, error) {
 	}
 	if d.TCPInfo == nil {
 		d.TCPInfo = readTCPInfo
+	}
+	if d.OutQ == nil {
+		d.OutQ = readOutQ
 	}
 	return &Engine{d: d, sizes: requestSizes()}, nil
 }

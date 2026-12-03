@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -43,6 +44,7 @@ type fakeNet struct {
 	times []time.Time
 	fail  func(n int) bool
 	delay time.Duration
+	lock  *lockstep
 	sleep func(context.Context, time.Duration) error
 	now   func() time.Time
 }
@@ -63,7 +65,14 @@ func (n *fakeNet) dial(ctx context.Context, network, address string) (net.Conn, 
 		return nil, fmt.Errorf("fake net: refused")
 	}
 	var d net.Dialer
-	return d.DialContext(ctx, network, n.to)
+	c, err := d.DialContext(ctx, network, n.to)
+	if err != nil {
+		return nil, err
+	}
+	tc := c.(*net.TCPConn)
+	_ = tc.SetReadBuffer(sockBuf)
+	_ = tc.SetWriteBuffer(sockBuf)
+	return n.lock.wrap(tc), nil
 }
 
 func (n *fakeNet) dialed() []string {
@@ -85,13 +94,18 @@ type bed struct {
 	logMu sync.Mutex
 	step  time.Duration
 	tune  func(*Engine)
+	lock  *lockstep
+	// fallbacks counts lock-step waits that ended by the real-time bound.
+	fallbacks atomic.Int64
 }
 
 func newBed(t *testing.T) *bed {
 	b := &bed{t: t, clk: clock.New(time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC), nil), ca: newCA(t),
-		step: 100 * time.Millisecond, addrs: []netip.Addr{edge6, edge4}}
+		step: 50 * time.Millisecond, addrs: []netip.Addr{edge6, edge4}}
 	b.edge = startEdge(t, b.ca)
-	b.net = &fakeNet{to: b.edge.addr(), sleep: b.clk.Sleep, now: b.clk.Wall}
+	b.lock = newLockstep()
+	b.edge.lock = b.lock
+	b.net = &fakeNet{to: b.edge.addr(), sleep: b.clk.Sleep, now: b.clk.Wall, lock: b.lock}
 	b.deps = Deps{Random: seeded(7), UserAgent: testUA, Roots: b.ca.pool, Host: testHost,
 		Resolve: func(context.Context, string) ([]netip.Addr, error) { return b.addrs, nil },
 		Logf: func(ev, class string) {
@@ -131,6 +145,9 @@ func (b *bed) runCtx(ctx context.Context, req speed.Request) speed.Result {
 	_ = b.edge.ln.Close()
 	b.edge.release()
 	b.edge.wg.Wait() // every request the client sent is recorded
+	if n := b.fallbacks.Load(); n > 0 {
+		b.t.Errorf("lock-step: %d clock steps were taken by the real-time bound", n)
+	}
 	if err != nil {
 		b.t.Fatalf("Run: %v", err)
 	}
@@ -148,19 +165,35 @@ func (b *bed) drive(done chan struct{}) {
 			continue
 		}
 		b.awaitProgress()
+		p0 := b.clk.Pending()
 		b.clk.Advance(b.step)
+		if b.clk.Pending() < p0 {
+			// a sleep or timer fired: wait until its goroutine is back in a Sleep (the
+			// idle loop, the probe, the watch and the coordinator all sleep again), so the
+			// next step never runs ahead of a woken goroutine. Bounded; a sleeper that does
+			// not sleep again (a phase's end) simply ends the wait.
+			_ = b.clk.BlockUntilPending(p0, 500*time.Millisecond)
+		}
 	}
 }
 
+// awaitProgress waits until every live TLS connection of the edge moved since the last step
+// (fake_test.go, lock-step). The bound is the test bed's one real-time wait, there only so a
+// broken engine cannot hang the test; a bound that fires is counted in fallbacks, and the
+// lock-step tests assert none fired, so no outcome rests on real-time scheduling.
 func (b *bed) awaitProgress() {
-	stall := make(chan struct{})
-	go func() {
-		_ = b.clk.BlockUntilWaiters(1<<20, 50*time.Millisecond)
-		close(stall)
-	}()
-	select {
-	case <-b.edge.progress:
-	case <-stall:
+	for !b.lock.allMoved() {
+		stall := make(chan struct{})
+		go func() {
+			_ = b.clk.BlockUntilWaiters(1<<20, 5*time.Second)
+			close(stall)
+		}()
+		select {
+		case <-b.lock.signal:
+		case <-stall:
+			b.fallbacks.Add(1)
+			return
+		}
 	}
 }
 

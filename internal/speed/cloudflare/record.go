@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"strconv"
 
 	"nmb/internal/speed"
 )
@@ -54,12 +55,14 @@ type record struct {
 	FailedDirection  *failedDir        `json:"failed_direction,omitempty"`
 	Refusal          *refusalRecord    `json:"refusal,omitempty"`
 	ImpossibleBps    map[string]uint64 `json:"impossible_bps,omitempty"`
+	Error            string            `json:"error,omitempty"`
 }
 
 type method struct {
 	Streams       int    `json:"streams"`
 	PhaseS        int    `json:"phase_s"`
 	WarmupS       int    `json:"warmup_s"`
+	Sizes         []int  `json:"request_sizes"`
 	DownRequest   int    `json:"down_request"`
 	UpRequest     int    `json:"up_request"`
 	IdleSamples   int    `json:"idle_samples"`
@@ -77,8 +80,8 @@ type tlsRecord struct {
 }
 
 type dirRecord struct {
-	WindowNs    uint64         `json:"window_ns"`
-	WindowBytes uint64         `json:"window_bytes"`
+	WindowNs    uint64         `json:"window_ns,omitempty"`
+	WindowBytes *uint64        `json:"window_bytes,omitempty"`
 	Streams     int            `json:"streams"`
 	PerStream   []streamRecord `json:"stream"`
 	LoadedMs    []float64      `json:"latency_loaded_ms"`
@@ -87,9 +90,9 @@ type dirRecord struct {
 }
 
 type streamRecord struct {
-	Bytes  uint64 `json:"bytes"`
-	Drops  []drop `json:"drops,omitempty"`
-	GapsNs uint64 `json:"gap_ns"`
+	Bytes  *uint64 `json:"bytes,omitempty"`
+	Drops  []drop  `json:"drops,omitempty"`
+	GapsNs uint64  `json:"gap_ns"`
 }
 
 type failedDir struct {
@@ -105,7 +108,7 @@ type refusalRecord struct {
 
 func methodRecord() method {
 	return method{Streams: streams, PhaseS: int(phaseLen.Seconds()), WarmupS: int(warmup.Seconds()),
-		DownRequest: maxRequest, UpRequest: maxRequest, IdleSamples: idleSamples,
+		Sizes: requestSizes(), DownRequest: maxRequest, UpRequest: maxRequest, IdleSamples: idleSamples,
 		ProbeMs: int(probeInterval.Milliseconds()), Unit: "http_body", UploadCount: "tcp_acked",
 		ByteCount: "tcp_info", TLSOverheadNt: "removed_by_checkpoints"}
 }
@@ -130,6 +133,22 @@ func (rec *record) setMeta(m meta) {
 		}
 	}
 	rec.ClientCity, rec.ClientCountry, rec.ClientASN = m.City, m.Country, m.ASN
+}
+
+// noValues removes every measured value of a refused run: row columns and window figures.
+func (rec *record) noValues() {
+	rec.PingUs, rec.JitterUs, rec.LatencyIdleMs, rec.LatencyHTTPMs = nil, nil, nil, nil
+	rec.DownLoadedMs, rec.UpLoadedMs, rec.Grade, rec.GradeDeltaMs = nil, nil, nil, nil
+	rec.ImpossibleBps, rec.EstimateBytes = nil, 0
+	for _, d := range []*dirRecord{rec.Down, rec.Up} {
+		if d == nil {
+			continue
+		}
+		d.WindowNs, d.WindowBytes, d.LoadedMs = 0, nil, nil
+		for i := range d.PerStream {
+			d.PerStream[i].Bytes = nil
+		}
+	}
 }
 
 // fail is a run that measured nothing (before or at the metadata).
@@ -192,12 +211,18 @@ func (r *run) result(ctx context.Context, down, up *dirResult) speed.Result {
 		res.DownBps, res.UpBps, res.UpLoadedMs = nil, nil, nil // failed or aborted: no values
 		r.rec.DownLoadedMs, r.rec.UpLoadedMs, r.rec.Grade, r.rec.GradeDeltaMs = nil, nil, nil, nil
 	}
+	if res.Reason == speed.ReasonServerRefused {
+		r.rec.noValues() // a refused run is failed with no value, in the row and in raw (D1)
+	}
 	return r.assemble(res)
 }
 
 // overall: a gate stop or cancel aborts (no values); the budget in the download fails the run;
 // both measured ok; one measured partial with the other's cause in raw; none: the first cause.
 func (r *run) overall(ctx context.Context, down, up *dirResult) speed.Reason {
+	if r.refused.Load() != nil {
+		return speed.ReasonServerRefused // overrides the partial rule (brief 4.5, D1)
+	}
 	if ctx.Err() != nil && !r.budget.Load() && r.refused.Load() == nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return speed.ReasonTimeout
@@ -278,14 +303,19 @@ func (r *run) dirRec(d *dirResult) *dirRecord {
 	}
 	out := &dirRecord{Streams: d.taking, LoadedMs: d.lat.samples, ProbeFail: d.lat.fails, Reason: string(d.reason)}
 	if d.windowNs > 0 {
-		out.WindowNs, out.WindowBytes = d.windowNs, d.bytes
+		b := d.bytes
+		out.WindowNs, out.WindowBytes = d.windowNs, &b
 	}
 	for _, st := range d.streams {
 		st.mu.Lock()
-		out.PerStream = append(out.PerStream, streamRecord{Bytes: st.deliveredLocked(), Drops: st.drops, GapsNs: st.lostLocked()})
+		b := st.deliveredLocked()
+		out.PerStream = append(out.PerStream, streamRecord{Bytes: &b, Drops: st.drops, GapsNs: st.lostLocked()})
 		r.rec.StreamsDropped += len(st.drops)
-		if st.written {
+		switch {
+		case st.written:
 			r.rec.Method.UploadCount = "written"
+		case st.outq && r.rec.Method.UploadCount != "written":
+			r.rec.Method.UploadCount = "outq"
 		}
 		st.mu.Unlock()
 	}
@@ -294,6 +324,13 @@ func (r *run) dirRec(d *dirResult) *dirRecord {
 			r.rec.ImpossibleBps = map[string]uint64{}
 		}
 		r.rec.ImpossibleBps[dirName(d)] = d.impBps
+		text := "impossible_result: " + dirName(d) + " " + strconv.FormatUint(d.impBps, 10) +
+			" bit/s above 1.05 x link " + strconv.FormatUint(r.req.Link.SpeedBps, 10) + " bit/s"
+		if r.rec.Error != "" {
+			text = r.rec.Error + "; " + text
+		}
+		r.rec.Error = text
+		r.e.log("cloudflare_impossible_result", dirName(d))
 	}
 	return out
 }
