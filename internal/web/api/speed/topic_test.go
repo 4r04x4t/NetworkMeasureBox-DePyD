@@ -5,6 +5,7 @@ package speed_test
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -40,7 +41,7 @@ func waitLen(t *testing.T, e *emits, n int) []string {
 		if ctx.Err() != nil {
 			t.Fatalf("got %v, want %d values", e.list(), n)
 		}
-		time.Sleep(time.Millisecond)
+		runtime.Gosched()
 	}
 	return e.list()
 }

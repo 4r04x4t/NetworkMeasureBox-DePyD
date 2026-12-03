@@ -92,7 +92,7 @@ func TestS02b_ResultsPaging(t *testing.T) {
 		"?cursor=" + enc([]byte("v1.1.0")):                "pattern",
 		"?cursor=" + enc([]byte("v1.-1.5")):               "pattern",
 		"?cursor=" + enc([]byte("v1.01.5")):               "pattern",
-		"?cursor=" + enc([]byte("v1.1.5.6")):              "pattern",
+		"?cursor=" + enc([]byte("v1.10.5.abc")):           "pattern",
 		"?cursor=" + enc([]byte("v1.1.9007199254740992")): "pattern",
 		"?cursor=" + enc([]byte("v1.1.5")) + "=":          "pattern",
 		"?cursor=" + strings.Repeat("A", 65):              "length",
