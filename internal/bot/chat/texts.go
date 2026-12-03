@@ -32,6 +32,7 @@ var ErrLanguage = errors.New("chat: no texts for the language")
 // Texts are one language's texts with the box's name.
 type Texts struct {
 	name string
+	lang string
 	t    map[string]string
 }
 
@@ -41,7 +42,7 @@ func LoadTexts(language, name string) (*Texts, error) {
 	if err != nil || all[language] == nil {
 		return nil, ErrLanguage
 	}
-	return &Texts{name: name, t: all[language]}, nil
+	return &Texts{name: name, lang: language, t: all[language]}, nil
 }
 
 func allTexts() (map[string]map[string]string, error) {

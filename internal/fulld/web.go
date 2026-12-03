@@ -51,7 +51,7 @@ type area func(*server.Server, routerd.GeneralParts) error
 // config.set; config.go) and the Tailscale area (N-15g, ts.*; tailscale.go). The lite page's
 // /api/settings routes are never served here.
 func (p Places) laterAreas() []area {
-	out := []area{configArea(p.webSettings())}
+	out := []area{configArea(p.webSettings()), p.reportArea()}
 	if p.TailscaleSocket != "" {
 		out = append(out, tailscaleArea(p.TailscaleSocket))
 	}

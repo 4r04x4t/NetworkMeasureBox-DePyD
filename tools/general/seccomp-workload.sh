@@ -161,7 +161,7 @@ web_client() {
 	[ "$code" = 200 ] || fail "the login gave $code"
 	csrf=$(sed -n 's/.*"csrf":"\([A-Za-z0-9_-]*\)".*/\1/p' "$OUT/web-body.txt")
 	[ -n "$csrf" ] || fail 'the login gave no CSRF token'
-	for path in / /api/auth/session /api/status /api/events /api/speed/results /api/config; do
+	for path in / /api/auth/session /api/status /api/events /api/speed/results /api/config "/api/report/dossier?window=24h&lang=en" "/api/report/csv/ping?window=24h"; do
 		code=$(curl -s --compressed -o "$OUT/web-body.txt" -w '%{http_code}' --max-time 5 -b "$jar" "$base$path")
 		[ "$code" = 200 ] || fail "GET $path with the session gave $code"
 	done

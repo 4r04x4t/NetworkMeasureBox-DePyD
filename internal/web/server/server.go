@@ -421,6 +421,10 @@ func (s *Server) run(x *exchange) {
 	if a.location != "" {
 		x.w.Header().Set("Location", a.location)
 	}
+	if d, ok := a.Body.(Document); ok {
+		writeDocument(x, d)
+		return
+	}
 	writeJSON(x, a.Status, a.Body)
 }
 

@@ -38,7 +38,34 @@ function build() {
   c.show(n.more, false);
   const filters = c.add(c.el('p'), c.add(c.el('label', '', c.t('outages.from')), n.from), c.add(c.el('label', '', c.t('outages.to')), n.to));
   c.add(c.root, c.el('h1', '', c.t('page.outages.title')), n.sum, filters,
-    c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty, n.more), c.el('p', 'hint', c.t('outages.unsynced_hint')));
+    c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty, n.more), c.el('p', 'hint', c.t('outages.unsynced_hint')),
+    report());
+}
+
+// report: the SLA dossier of a chosen period (R-03b), opened as its own page in the page's language.
+
+function reportLang() {
+  return (document.documentElement.lang || 'en').toLowerCase().replace('-', '_');
+}
+
+function report() {
+  const pick = c.el('select');
+  const option = (w, text) => {
+    const o = c.el('option', '', text);
+    o.value = w;
+    pick.appendChild(o);
+  };
+  option('24h', c.t('outages.report.24h'));
+  option('7d', c.t('outages.report.7d'));
+  option('31d', c.t('outages.report.31d'));
+  const open = c.el('a', 'button', c.t('outages.report.open'));
+  open.target = '_blank';
+  open.relList.add('noopener', 'noreferrer');
+  const href = () => { open.href = '/api/report/dossier?window=' + encodeURIComponent(pick.value) + '&lang=' + encodeURIComponent(reportLang()); };
+  pick.addEventListener('change', href);
+  href();
+  return c.add(c.el('section', 'card'), c.el('h2', '', c.t('outages.report.title')),
+    c.add(c.el('p'), c.add(c.el('label', '', c.t('outages.report.window')), pick), open), c.el('p', 'hint', c.t('outages.report.hint')));
 }
 
 function makeRow() {

@@ -7,3 +7,5 @@ import "nmb/internal/ipc"
 // openToBot is the router's: the bot calls status.get only (package RT-BOT-1, brief D4), so
 // no verb is opened to it.
 func openToBot(verbs []ipc.Verb) []ipc.Verb { return verbs }
+
+func (*daemon) historyVerbs() []ipc.Verb { return nil }

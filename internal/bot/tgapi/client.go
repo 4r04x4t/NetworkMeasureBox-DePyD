@@ -116,6 +116,11 @@ func (c *Client) call(ctx context.Context, method string, body any, timeout time
 	if err != nil {
 		return reply{Result: tg.Result{Outcome: tg.BadAnswer}}
 	}
+	return c.post(ctx, method, "application/json", payload, timeout)
+}
+
+// post sends one request body of the given type to method.
+func (c *Client) post(ctx context.Context, method, ctype string, payload []byte, timeout time.Duration) reply {
 	ctx, cancel := c.clk.WithTimeout(ctx, timeout)
 	defer cancel()
 	url := make([]byte, 0, len(c.base)+80)
@@ -129,7 +134,7 @@ func (c *Client) call(ctx context.Context, method string, body any, timeout time
 	if err != nil {
 		return reply{Result: tg.Result{Outcome: tg.BadAnswer}}
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", ctype)
 	req.Header.Set("User-Agent", c.agent)
 	resp, err := c.hc.Do(req)
 	if err != nil {

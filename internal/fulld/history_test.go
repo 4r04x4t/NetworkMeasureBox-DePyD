@@ -1,8 +1,11 @@
 package fulld
 
 import (
+	"bytes"
 	"net/netip"
+	"nmb/internal/config/speedconf"
 	"nmb/internal/probe/minute"
+	"nmb/internal/report/dossier"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -252,5 +255,60 @@ func TestStatusWindow(t *testing.T) {
 	mins, outs, ok := statusWindow(h)(t0.Add(-24*time.Hour).UnixMilli(), t0.UnixMilli())
 	if !ok || len(mins) != 1 || mins[0].Target != 2 || !mins[0].RTTAvg.OK || len(outs) != 2 || outs[1].EndTS != 0 {
 		t.Fatalf("ok %v mins %+v outs %+v", ok, mins, outs)
+	}
+}
+
+func TestMbpsToBps(t *testing.T) {
+	for s, want := range map[string]int64{"100": 100_000_000, "0.5": 500_000, "12.25": 12_250_000, "": 0, "-1": 0, "0": 0,
+		"1e3": 0, "abc": 0, "0.0000001": 0, "99999999999999": 0} {
+		if got := mbpsToBps(s); got != want {
+			t.Errorf("%q: %d, want %d", s, got, want)
+		}
+	}
+}
+
+// The dossier's rows come from the store; the CSV files are R-02's writers over the same rows.
+func TestReportFromStore(t *testing.T) {
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	clk := fakeclock.New(t0, nil)
+	dir := filepath.Join(t.TempDir(), "db")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st, err := sqlite.Open(sqlite.Options{Dir: dir, Profile: sqlite.Profiles["low"], Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	tg, err := st.EnsureTarget(t.Context(), "192.0.2.1", "one", historyRole)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ImportFiles(t.Context(), sqlite.Import{Floor: t0, Minutes: []sqlite.ImportMinute{
+		{TargetID: tg.ID, TS: t0.Add(-2 * time.Hour), Sent: 120, Lost: 2, RTTAvg: store.Some[int64](12000)},
+		{TargetID: tg.ID, TS: t0.Add(-time.Hour), Sent: 120, RTTAvg: store.Some[int64](11000)}},
+		Speeds: []store.Speedtest{speedRow(speedstore.Row{TS: t0.Add(-30 * time.Minute).UnixMilli(), Trigger: "manual", Status: "ok", Engine: "librespeed"})}}); err != nil {
+		t.Fatal(err)
+	}
+	src := speedconf.Source{Folder: t.TempDir(), Owner: uint32(os.Getuid())}
+	start, end := t0.Add(-24*time.Hour).UnixMilli(), t0.UnixMilli()
+	d, err := loadDossier(t.Context(), st, src, start, end, end)
+	if err != nil || len(d.Minutes) != 2 || len(d.Speed) != 1 || len(d.Targets) < 1 {
+		t.Fatalf("%+v %v", d, err)
+	}
+	cat, err := dossier.LoadCatalogue()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dossier.Render(t.Context(), cat, "hu", d); err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := writeCSV(t.Context(), st, src, "ping", start, end, &b); err != nil || strings.Count(b.String(), "\n") != 3 {
+		t.Fatalf("ping csv %v\n%s", err, b.String())
+	}
+	b.Reset()
+	if err := writeCSV(t.Context(), st, src, "speed", start, end, &b); err != nil || strings.Count(b.String(), "\n") != 2 {
+		t.Fatalf("speed csv %v\n%s", err, b.String())
 	}
 }
