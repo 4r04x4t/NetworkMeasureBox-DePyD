@@ -241,7 +241,8 @@ func TestSpeedAndWebAreWired(t *testing.T) {
 	}
 	all(t, map[string]bool{
 		"the web page's UI and port":        d.Web.UI != nil && d.Web.Listen != nil && WebPort == 8080,
-		"no login without its file":         !d.Web.Login.Ready(),
+		"the factory login without a file":  d.Web.Login.Ready() && d.Web.General != nil,
+		"no lite settings on the general":   d.Web.Settings.Stick == nil,
 		"profile full":                      d.Profile == "full",
 		"probe, boot, memory, build":        d.Probe != nil && d.Boot != nil && d.Memory != nil && d.Build != nil,
 		"the crash file's descriptor":       d.Redirect != nil,
@@ -281,9 +282,12 @@ func TestIdentity(t *testing.T) {
 // readers of the machine that go into Deps. Every way into the daemon body or a client (Run,
 // Status, Results, SpeedTest, RefuseStart and the nmbprobe build's *Unfiltered) is missing;
 // SpeedDepsCLI is the value the speed test client is given, not the client.
-var valueNames = []string{"ClockSyncSource", "ClockSynced", "Component", "DataPlace", "Deps", "Durable", "Folder", "NewBootSource",
-	"OutageConfig", "PeerTable", "ProbeConfig", "ReadMemory", "RedirectStderr", "ResultsDeps", "RootComponent", "RunDeps",
-	"Signals", "SpeedDeps", "SpeedDepsCLI", "StatusDeps", "WebDeps", "WebSettings"}
+var valueNames = []string{"ClockSyncSource", "ClockSynced", "Component", "DataPlace", "Deps", "Durable", "Folder",
+	// GeneralParts, GeneralServer, OutageReader and StatusFeed: the general web server's hand-offs
+	// (package S-02w), values the body gives the builder
+	"GeneralParts", "GeneralServer", "NewBootSource", "OutageConfig", "OutageReader", "PeerTable", "ProbeConfig", "ReadMemory",
+	"RedirectStderr", "ResultsDeps", "RootComponent", "RunDeps", "Signals", "SpeedDeps", "SpeedDepsCLI", "StatusDeps",
+	"StatusFeed", "WebDeps"}
 
 // Brief B1, 8 (no way around the filter): the product files of this package name only values
 // of package routerd, never an entry of the daemon or a client, and do not import package

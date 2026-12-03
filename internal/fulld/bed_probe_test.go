@@ -138,9 +138,12 @@ func (b *fullBed) deps() routerd.Deps {
 	return d
 }
 
-func (b *fullBed) launch() <-chan int {
+func (b *fullBed) launch() <-chan int { return b.launchWith(b.deps) }
+
+// launchWith starts the daemon on the Deps deps gives (the bed's, edited by a test).
+func (b *fullBed) launchWith(deps func() routerd.Deps) <-chan int {
 	done := make(chan int, 1)
-	d := b.deps()
+	d := deps()
 	go func() { done <- routerd.RunUnfiltered(sandbox.Unsupported, d) }()
 	b.waitFor("the probe's start line", func() bool { // (written whether or not the socket opens)
 		return len(done) > 0 || strings.Contains(b.out.String(), `"event":"probe_start"`)

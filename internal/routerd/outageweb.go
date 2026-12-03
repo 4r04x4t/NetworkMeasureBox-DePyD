@@ -23,6 +23,8 @@ type outageHook struct {
 	// Status, when set, is handed the status feed once the probe started (or found it could
 	// not start); nil: not handed out.
 	Status func(StatusFeed)
+	// generalHook is the general web server's part (webgeneral.go).
+	generalHook
 }
 
 // StatusFeed is what the general build's status view reads (brief S-02 P4, S-02a): the line

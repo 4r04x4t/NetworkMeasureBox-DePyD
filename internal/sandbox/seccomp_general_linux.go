@@ -61,6 +61,7 @@ const (
 	soTimestampnsNew = 64
 	soTimestampnsOld = syscall.SO_TIMESTAMPNS
 	ipprotoICMP      = syscall.IPPROTO_ICMP
+	netlinkRoute     = syscall.NETLINK_ROUTE
 )
 
 //go:generate go run ../../tools/router/seccompgen gen -arch amd64 -dir .
@@ -96,8 +97,13 @@ func filterSpec() spec {
 // run's HTTPS connections, and the probe sockets of Go's net package at its first use) and as
 // a UDP socket with protocol 0 (the foreground LibreSpeed run, package M-17: Go's resolver asks
 // the name servers of /etc/resolv.conf over UDP and sorts the answers with connected UDP
-// sockets); and the probe's ICMP echo socket (AF_INET, SOCK_DGRAM, IPPROTO_ICMP). Raw, packet
-// and netlink sockets and every other protocol stay EPERM. The MPTCP socket Go's net package
+// sockets); the probe's ICMP echo socket (AF_INET, SOCK_DGRAM, IPPROTO_ICMP); and the
+// NETLINK_ROUTE socket of net.Interfaces (AF_NETLINK, SOCK_RAW, protocol 0: package S-02w, the
+// general web server's address-to-interface table for [web] trusted_interfaces). That socket
+// reads the kernel's link and address lists; every request that changes them needs
+// CAP_NET_ADMIN, which the daemon does not hold. Raw and packet sockets, a netlink socket of
+// any other protocol or type (NETLINK_SOCK_DIAG, NETLINK_AUDIT, NETLINK_NETFILTER, uevents, a
+// datagram one) and every other protocol stay EPERM. The MPTCP socket Go's net package
 // tries first for a listener (IPPROTO_MPTCP, 262) is refused too: net falls back to plain TCP
 // on any error (src/net/mptcpsock_linux.go, listenMPTCP).
 func socketRule() altRule {
@@ -113,7 +119,8 @@ func socketRule() altRule {
 			sock(domain, syscall.SOCK_STREAM, syscall.IPPROTO_TCP),
 			sock(domain, syscall.SOCK_DGRAM, 0))
 	}
-	alts = append(alts, sock(syscall.AF_INET, syscall.SOCK_DGRAM, ipprotoICMP))
+	alts = append(alts, sock(syscall.AF_INET, syscall.SOCK_DGRAM, ipprotoICMP),
+		sock(syscall.AF_NETLINK, syscall.SOCK_RAW, netlinkRoute))
 	return altRule{nr: syscall.SYS_SOCKET, alts: alts}
 }
 

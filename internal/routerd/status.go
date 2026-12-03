@@ -266,7 +266,7 @@ func (dm *daemon) details() []status.Member {
 	m = append(m, dm.measureMembers()...)
 	m = append(m, dm.outageMembers()...)
 	m = append(m, dm.speedDetails()...)
-	return append(m, dm.webMembers()...)
+	return append(append(m, dm.webMembers()...), dm.webLoginMember()...)
 }
 
 // closeServer closes the status server at the stop: every connection is closed and the

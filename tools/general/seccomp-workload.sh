@@ -5,7 +5,7 @@
 #   the web page's password set (nmbd --web-password's client);
 #   a daemon start on fresh folders; the probe to the four default targets every 500 ms across
 #   a minute boundary; in a private namespace an outage (every target lost for more than 15 s)
-#   and its end; the web page with a login, its status, outages, results and stream; the
+#   and its end; the general web server with a login, its status, events, results and stream; the
 #   status, outages and results clients; a person's iPerf3 speed test (download, then upload)
 #   through the daemon when a server is given; the stop by SIGTERM;
 #   a second start on the same folders (old markers read, a planted temporary file swept);
@@ -119,26 +119,37 @@ netns_outage() {
 	echo 0 >/proc/sys/net/ipv4/icmp_echo_ignore_all
 }
 
-# web_client: the page as a browser asks for it: refused without a session, the login, the
-# shell, the three data calls, two seconds of the stream, the logout.
+# web_client: the general web server (package S-02w) as a browser asks it: refused without a
+# session, the login (root's password, set before), the shell, the session, the status, events
+# and speed results, two seconds of the stream, the logout. In the namespace also one request to
+# a target's address on lo: a local address that is not loopback, so the server looks up its
+# interface in the kernel's address list (netlink RTM_GETLINK and RTM_GETADDR); lo is not in
+# [web] trusted_interfaces, so the request is refused, which is what this run expects.
 web_client() {
-	local base="http://127.0.0.1:$WEB_PORT" jar="$OUT/web-cookies.txt" n=0 code path
-	until curl -s -o /dev/null --max-time 2 "$base/login"; do
+	local base="http://127.0.0.1:$WEB_PORT" jar="$OUT/web-cookies.txt" n=0 code path csrf
+	until curl -s -o /dev/null --max-time 2 "$base/api/health"; do
 		n=$((n + 1))
 		[ "$n" -lt 150 ] || fail 'the web page did not answer on its port'
 		sleep 0.2
 	done
 	code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$base/api/status")
 	[ "$code" = 401 ] || fail "the status without a session gave $code, want 401"
-	code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -c "$jar" -H "Origin: $base" --data-urlencode "password=$WEB_PASSWORD" "$base/api/login")
-	[ "$code" = 200 ] || [ "$code" = 204 ] || [ "$code" = 303 ] || fail "the login gave $code"
-	for path in / /api/session /api/status /api/outages /api/speed/results; do
+	code=$(curl -s -o "$OUT/web-body.txt" -w '%{http_code}' --max-time 20 -c "$jar" -H "Origin: $base" \
+		-H 'Content-Type: application/json' --data "{\"username\":\"admin\",\"password\":\"$WEB_PASSWORD\"}" "$base/api/auth/login")
+	[ "$code" = 200 ] || fail "the login gave $code"
+	csrf=$(sed -n 's/.*"csrf":"\([A-Za-z0-9_-]*\)".*/\1/p' "$OUT/web-body.txt")
+	[ -n "$csrf" ] || fail 'the login gave no CSRF token'
+	for path in / /api/auth/session /api/status /api/events /api/speed/results; do
 		code=$(curl -s --compressed -o "$OUT/web-body.txt" -w '%{http_code}' --max-time 5 -b "$jar" "$base$path")
-		[ "$code" = 200 ] || [ "$code" = 204 ] || fail "GET $path with the session gave $code"
+		[ "$code" = 200 ] || fail "GET $path with the session gave $code"
 	done
-	curl -s -o /dev/null --max-time 2 -b "$jar" "$base/api/stream" || true
-	code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -b "$jar" -H "Origin: $base" -X POST "$base/api/logout")
-	[ "$code" = 200 ] || [ "$code" = 204 ] || [ "$code" = 303 ] || fail "the logout gave $code"
+	curl -s -o /dev/null --max-time 2 -b "$jar" "$base/api/stream?topics=status,speed" || true
+	if [ "$MODE" = netns ]; then
+		code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://${TARGETS%% *}:$WEB_PORT/api/health") || true
+		[ "$code" != 200 ] || fail 'a request on an interface that is not trusted was answered'
+	fi
+	code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -b "$jar" -H "Origin: $base" -H "X-NMB-CSRF: $csrf" -X POST "$base/api/auth/logout")
+	[ "$code" = 200 ] || [ "$code" = 204 ] || fail "the logout gave $code"
 	rm -f -- "$jar" "$OUT/web-body.txt"
 	echo 'seccomp-workload: web ok'
 }

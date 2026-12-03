@@ -31,9 +31,9 @@ import (
 	"nmb/internal/speed/runner"
 	"nmb/internal/statefile"
 	"nmb/internal/statefile/kernrand"
+	"nmb/internal/web/gui"
 	"nmb/internal/web/lite"
 	"nmb/internal/web/login"
-	"nmb/internal/web/ui"
 )
 
 // ProfileName is the profile's code in the status record (details.profile).
@@ -322,20 +322,28 @@ func validRevision(v string) bool {
 	return true
 }
 
-// Web wires the read-only web page (RT-WEB-1, S-01r): the port opens only with [web] enabled =
-// true in nmb.conf and a login that is ready (owner decision A, 2026-11-28); otherwise Listen is
+// Web wires the general web server (package S-02w): internal/web/server with the API areas
+// and the general Web UI (U-01) in place of the router's lite page. The port opens only with
+// [web] enabled = true in nmb.conf and a login that is ready (owner decision A, 2026-11-28); the
+// general login (S-01h) is ready with its factory default admin/admin, which must be changed at
+// the first login, and refused only when a login file is there and wrong. Otherwise Listen is
 // never called. The login's clock is a real clock of its own; only its monotonic time is used.
+// No settings route is served: neither the lite page's /api/settings nor its actions (the
+// S-02d settings area comes later through generalWeb.addArea).
 func (p Places) Web(clk clock.Clock) routerd.WebDeps {
-	d := routerd.WebDeps{UI: ui.Load,
+	d := routerd.WebDeps{UI: gui.Load,
 		Listen: func() (lite.Listener, error) { return net.ListenTCP("tcp", webAddr()) }}
-	if l, err := login.New(login.Config{Clock: clk, Path: p.WebLogin, Owner: p.LoginOwner(), Random: kernrand.Read}); err == nil {
-		d.Login = l
+	gl, err := login.NewGeneral(login.GeneralConfig{
+		Config:  login.Config{Clock: clk, Path: p.WebLogin, Owner: p.LoginOwner(), Random: kernrand.Read},
+		OwnPath: p.OwnWebLogin(), OwnOwner: p.OwnLoginOwner()})
+	if err != nil {
+		return d // no login: the port stays closed (no_login)
 	}
-	// RT-WEB-2's page actions (start a test, the page's own speed settings): the settings file
-	// lives in the state folder, owned by the daemon's user like every other state file.
-	lim := iperf3.RouterLimits()
-	d.Settings = routerd.WebSettings{Stick: p.openState, Rule: p.fileRule(),
-		Limits: speedconf.WebLimits{MaxDuration: int64(lim.MaxDuration / time.Second), MaxStreams: int64(lim.MaxStreams)}}
+	d.Login = gl
+	g := p.newGeneralWeb(gl)
+	w := &loginWatch{state: p.WebLoginState, clk: clk}
+	d.General, d.Outages, d.Status = g.build, g.setOutages, g.setFeed
+	d.LoginState, d.LoginNotice = w.State, w.Notice
 	return d
 }
 

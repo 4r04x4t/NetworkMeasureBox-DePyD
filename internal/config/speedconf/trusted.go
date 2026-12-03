@@ -1,0 +1,101 @@
+//go:build !router
+
+package speedconf
+
+import (
+	"bufio"
+	"io"
+	"strings"
+)
+
+// [web] trusted_interfaces of the general build (package S-02w; briefs S-01g Q1 and S-01h
+// D5(a)): the interfaces whose addresses the general web server trusts besides the loopback.
+// The key has no row in spec/config/keys.json yet and the speed reader's dialect keeps only
+// enabled and actions of [web], so it is read here on its own, through the same checked open
+// (openConf), and fails closed: anything that is not a plain list of valid interface names
+// gives no list, so only the loopback is trusted.
+
+// trustedKey is the key's name in [web].
+const trustedKey = "trusted_interfaces"
+
+// The list's limits: at most maxTrusted names of at most maxIfName bytes (IFNAMSIZ - 1).
+const (
+	maxTrusted = 16
+	maxIfName  = 15
+)
+
+// TrustedInterfaces reads [web] trusted_interfaces: names separated by commas or spaces.
+// Missing file, missing key, an unreadable file, a value that goes on over more lines, a name
+// that is no interface name, or more than maxTrusted names: nil.
+func TrustedInterfaces(src Source) []string {
+	f, state, _ := openConf(src)
+	if f == nil || state != StateOK {
+		return nil
+	}
+	defer func() { _ = f.Close() }()
+	value, ok := scanTrusted(io.LimitReader(f, maxFileBytes))
+	if !ok {
+		return nil
+	}
+	return ParseTrusted(value)
+}
+
+// scanTrusted finds the last value of trusted_interfaces in [web]; false when it is absent, a
+// line is too long, or the value is continued on an indented line.
+func scanTrusted(r io.Reader) (string, bool) {
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 4096), maxLineBytes)
+	section, value, found, open := "", "", false, false
+	for sc.Scan() {
+		line := sc.Text()
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case trimmed == "" || trimmed[0] == '#' || trimmed[0] == ';':
+			continue
+		case open && line[0] != trimmed[0]:
+			return "", false // the value goes on over more lines
+		case trimmed[0] == '[' && strings.HasSuffix(trimmed, "]"):
+			section, open = strings.TrimSpace(trimmed[1:len(trimmed)-1]), false
+			continue
+		}
+		open = false
+		at := strings.IndexAny(trimmed, "=:")
+		if section == webSection && at > 0 && strings.ToLower(strings.TrimSpace(trimmed[:at])) == trustedKey {
+			value, found, open = strings.TrimSpace(trimmed[at+1:]), true, true
+		}
+	}
+	if sc.Err() != nil {
+		return "", false
+	}
+	return value, found
+}
+
+// ParseTrusted splits a value into interface names; nil when one is not a valid name or there
+// are too many.
+func ParseTrusted(value string) []string {
+	names := strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
+	if len(names) == 0 || len(names) > maxTrusted {
+		return nil
+	}
+	for _, n := range names {
+		if !ifName(n) {
+			return nil
+		}
+	}
+	return names
+}
+
+// ifName: 1..15 bytes of letters, digits, '.', '-' and '_' (the kernel's dev_valid_name
+// forbids '/', ':' and white space; this is stricter).
+func ifName(n string) bool {
+	if n == "" || len(n) > maxIfName || n == "." || n == ".." {
+		return false
+	}
+	for _, c := range []byte(n) {
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-' || c == '_'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}

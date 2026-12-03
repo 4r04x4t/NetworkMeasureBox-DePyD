@@ -1,0 +1,286 @@
+package fulld
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/netip"
+	"runtime/debug"
+	"sync"
+	"time"
+
+	"nmb/internal/clock"
+	"nmb/internal/config/speedconf"
+	"nmb/internal/routerd"
+	"nmb/internal/web/api/events"
+	"nmb/internal/web/api/speed"
+	"nmb/internal/web/api/status"
+	"nmb/internal/web/login"
+	"nmb/internal/web/server"
+)
+
+// The general web server of the full profile (package S-02w): internal/web/server with the
+// general login (S-01h), the trust of [web] trusted_interfaces over the kernel's address table,
+// and the API areas status (S-02a), speed (S-02b) and events (S-02c), serving the general Web UI
+// (U-01). The router's lite page and its routes (/api/settings, the page's actions) are not
+// served by the full build. The routerd body decides whether the port opens (owner decision A)
+// and calls build once its status, probe and speed foundation started.
+
+// generalWeb is what the builder keeps: the parts handed over before the server exists (the
+// status feed and the outage reader come when the probe starts) and the made view.
+type generalWeb struct {
+	login   *login.General
+	trusted []string
+	addrs   func() map[netip.Addr]string
+	areas   []func(*server.Server) error
+	events  *events.FileSource
+	version string
+
+	mu      sync.Mutex
+	feed    *routerd.StatusFeed
+	outages routerd.OutageReader
+	view    *status.View
+}
+
+// laterAreas are the areas registered after events. The seam of the settings area (S-02d,
+// config.get and config.set): until it is wired the general build serves no settings route at
+// all, neither the lite page's /api/settings nor a config.set; its wiring appends one
+// func(*server.Server) error here.
+func laterAreas() []func(*server.Server) error { return nil }
+
+// setFeed takes the status feed (routerd.WebDeps.Status) and gives it to the view once made.
+func (g *generalWeb) setFeed(f routerd.StatusFeed) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.feed = &f
+	if g.view != nil {
+		g.view.Attach(statusFeed(f))
+	}
+}
+
+// setOutages takes the outage list's reader (routerd.WebDeps.Outages): the events area's source
+// at once, and the view once made.
+func (g *generalWeb) setOutages(r routerd.OutageReader) {
+	g.events.Attach(eventsReader(r))
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.outages = r
+	if g.view != nil {
+		g.view.AttachOutages(statusReader(r))
+	}
+}
+
+// running is the server with the view's loop: Close ends both.
+type running struct {
+	*server.Server
+	stop context.CancelFunc
+}
+
+func (r running) Close() {
+	r.stop()
+	r.Server.Close()
+}
+
+// build makes the server and registers every area (routerd.WebDeps.General).
+func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error) {
+	if p.UI == nil || p.Record == nil {
+		return nil, errors.New("fulld: the web server needs the UI and the status record")
+	}
+	trust := server.InterfaceTrust{Lookup: newIfaceTable(p.Clock, g.addrs).Lookup, Listed: g.trusted}
+	area, err := speedArea(p)
+	if err != nil {
+		return nil, err
+	}
+	cfg := server.Config{Clock: p.Clock, UI: p.UI, Auth: g.login, Health: health(p.Record),
+		Trust: trust.Trust, Interface: trust.Interface, Notice: p.Notice}
+	if area != nil {
+		cfg.Jobs = area
+	}
+	srv, err := server.New(cfg)
+	if err != nil {
+		return nil, err
+	}
+	view, err := g.newView(p, cfg.Health)
+	if err != nil {
+		return nil, err
+	}
+	if err := g.register(srv, view, area); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go view.Run(ctx)
+	return running{Server: srv, stop: cancel}, nil
+}
+
+// register adds the areas' routes and topics: status, speed (when the daemon has a runner and
+// a store), events, then the later areas. server.StatusTopic (the component record) is not
+// registered under "status": the status area's topic has that name (brief S-02a).
+func (g *generalWeb) register(srv *server.Server, view *status.View, area *speed.Area) error {
+	if err := view.Register(srv); err != nil {
+		return err
+	}
+	if area != nil {
+		if err := area.Register(srv); err != nil {
+			return err
+		}
+	}
+	if err := events.Register(srv, events.Deps{Source: g.events}); err != nil {
+		return err
+	}
+	for _, reg := range g.areas {
+		if err := reg(srv); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// newView makes the status view and gives it what was handed over before.
+func (g *generalWeb) newView(p routerd.GeneralParts, health func() string) (*status.View, error) {
+	d := status.Deps{Clock: p.Clock, Health: health, Version: g.version}
+	if r := p.Runner; r != nil {
+		d.Runner = r.Status
+	}
+	if p.Store != nil {
+		d.Rows = p.Store
+	}
+	v, err := status.New(d)
+	if err != nil {
+		return nil, err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.view = v
+	if g.feed != nil {
+		v.Attach(statusFeed(*g.feed))
+	}
+	if g.outages != nil {
+		v.AttachOutages(statusReader(g.outages))
+	}
+	return v, nil
+}
+
+// speedArea is the speed area over the daemon's runner and store; nil without either.
+func speedArea(p routerd.GeneralParts) (*speed.Area, error) {
+	if p.Runner == nil || p.Store == nil {
+		return nil, nil
+	}
+	read := p.Settings
+	engine := func() string {
+		if read == nil {
+			return ""
+		}
+		return string(read().Speedtest.AutomatedEngine)
+	}
+	return speed.New(speed.Deps{Clock: p.Clock, Runner: p.Runner, Rows: p.Store, Engine: engine})
+}
+
+// health maps the published record's state to /api/health's: ok, degraded and starting as they
+// are, stopping as degraded, anything else (failed, unreadable) failed.
+func health(record func() ([]byte, error)) func() string {
+	return func() string {
+		b, err := record()
+		if err != nil {
+			return server.HealthFailed
+		}
+		var r struct {
+			State string `json:"state"`
+		}
+		if json.Unmarshal(b, &r) != nil {
+			return server.HealthFailed
+		}
+		switch r.State {
+		case server.HealthOK, server.HealthDegraded, server.HealthStarting:
+			return r.State
+		case "stopping":
+			return server.HealthDegraded
+		}
+		return server.HealthFailed
+	}
+}
+
+// statusFeed is routerd's feed in the view's form.
+func statusFeed(f routerd.StatusFeed) status.Feed { return status.Feed{Line: f.Line, Probe: f.Probe} }
+
+// statusReader is routerd's outage reader in the view's form (without the store code).
+func statusReader(r routerd.OutageReader) status.OutageReader {
+	return func(after int64, limit int) status.OutagePage {
+		p := r(after, limit)
+		return status.OutagePage{Rows: p.Rows, More: p.More, Open: p.Open}
+	}
+}
+
+// eventsReader is routerd's outage reader in the events area's form.
+func eventsReader(r routerd.OutageReader) events.OutageReader {
+	return func(after int64, limit int) events.OutagePage {
+		p := r(after, limit)
+		return events.OutagePage{Rows: p.Rows, More: p.More, Open: p.Open}
+	}
+}
+
+// revision is the build's revision (12 hex characters) for status.get's version; "" when the
+// build recorded none (null on the page: never an invented version).
+func revision(read func() (*debug.BuildInfo, bool)) string {
+	const revLen = 12
+	info, ok := read()
+	if !ok || info == nil {
+		return ""
+	}
+	for _, s := range info.Settings {
+		if s.Key == "vcs.revision" && len(s.Value) >= revLen && validRevision(s.Value[:revLen]) {
+			return s.Value[:revLen]
+		}
+	}
+	return ""
+}
+
+// loginWatch reads web_login at most every loginRead and decides the hourly notice.
+type loginWatch struct {
+	state func() string
+	clk   clock.Clock
+
+	mu     sync.Mutex
+	at     clock.Mono
+	set    bool
+	last   string
+	notice LoginNotice
+}
+
+// loginRead is how long one reading of the two login files is used.
+const loginRead = 10 * time.Second
+
+// State is the record member web_login (routerd.WebDeps.LoginState).
+func (w *loginWatch) State() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.read()
+}
+
+func (w *loginWatch) read() string {
+	now := w.clk.Mono()
+	if !w.set || now.Sub(w.at) >= loginRead {
+		w.last, w.at, w.set = w.state(), now, true
+	}
+	return w.last
+}
+
+// Notice is routerd.WebDeps.LoginNotice: web_default_login when LoginNotice says it is due.
+func (w *loginWatch) Notice(since time.Duration) (string, string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.notice.Due(since, w.read()) {
+		return NoticeDefaultLogin, NoticeDefaultMsg
+	}
+	return "", ""
+}
+
+// newGeneralWeb makes the builder over p's login files, settings and the kernel's addresses.
+func (p Places) newGeneralWeb(gl *login.General) *generalWeb {
+	return &generalWeb{login: gl, trusted: speedconf.TrustedInterfaces(p.speedconfSource()), addrs: kernelAddrs,
+		events: events.NewFileSource(), areas: laterAreas(), version: revision(debug.ReadBuildInfo)}
+}
+
+// speedconfSource is the settings file's place.
+func (p Places) speedconfSource() speedconf.Source {
+	return speedconf.Source{Folder: p.ConfFolder, Owner: p.RootUID}
+}

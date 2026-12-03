@@ -121,7 +121,7 @@ func (dm *daemon) webWarn() {
 // startWeb makes the server and tries the port once, after decideWeb allowed it (WebDeps).
 // Without a published status there is nothing to show and no server.
 func (dm *daemon) startWeb(d WebDeps) {
-	if dm.status.pub == nil {
+	if dm.status.pub == nil || dm.startGeneral(d) {
 		return
 	}
 	u, err := d.UI()
@@ -227,6 +227,7 @@ func (dm *daemon) webListen() {
 
 // webTick tries the port again when a try is due, and takes the actions' share of the tick.
 func (dm *daemon) webTick() {
+	dm.generalTick()
 	w := &dm.web
 	if w.srv != nil && !w.listening && !dm.clock.Mono().Before(w.next) {
 		dm.webListen()
@@ -265,6 +266,7 @@ func (dm *daemon) jobRunner() jobRunner {
 
 // stopWeb closes the server, waited for webCloseBound at most.
 func (dm *daemon) stopWeb(until clock.Mono) {
+	dm.stopGeneral(until)
 	if srv := dm.web.srv; srv != nil {
 		if !dm.bounded(srv.Close, dm.left(until, webCloseBound)) {
 			dm.cutShort("web")
@@ -278,6 +280,9 @@ func (dm *daemon) stopWeb(until clock.Mono) {
 // no_login by decision, starting until startWeb made the server, the reason (internal) when it
 // could not be made.
 func (dm *daemon) webMembers() []status.Member {
+	if m := dm.generalMembers(); m != nil {
+		return m
+	}
 	w := &dm.web
 	if w.srv == nil {
 		switch {
