@@ -50,7 +50,9 @@ With `wan_proto = pppoe` in router mode nmb-netd runs the PPPoE session itself (
 on a packet socket of the WAN link, the session in the kernel through `/dev/ppp` (the unit's
 `DeviceAllow` and `BindPaths`) and an `AF_PPPOX` socket; its link is `nmbppp0`. The kernel loads
 `pppoe` and `ppp_generic` on first use; where module loading is off, load them at boot
-(`/etc/modules-load.d/`). The account is `[network] pppoe_user` and `pppoe_password` in root's
+(`/etc/modules-load.d/`). `/dev/ppp` is root's alone by default: install the rule that lets the `nmb-netd` group open it
+(`install -m 0644 udev/60-nmb-netd-ppp.rules /etc/udev/rules.d/ && udevadm control --reload`, then reboot or
+`chgrp nmb-netd /dev/ppp && chmod 0660 /dev/ppp`). The account is `[network] pppoe_user` and `pppoe_password` in root's
 `nmb.conf`; the password is never logged.
 
 ## DNS blocker (nmb-adblock, general build)

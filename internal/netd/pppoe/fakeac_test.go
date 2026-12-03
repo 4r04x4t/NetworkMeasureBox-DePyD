@@ -11,25 +11,26 @@ import (
 // fakeAC is an access concentrator for the tests: discovery, LCP with PAP or CHAP-MD5, IPCP
 // giving local, peer and two DNS servers, echo, terminate, and the IPv4 frames it got.
 type fakeAC struct {
-	mu      sync.Mutex
-	mac     [6]byte
-	sid     uint16
-	service string
-	auth    uint16
-	user    string
-	pass    string
-	local   netip.Addr
-	peer    netip.Addr
-	dns     [2]netip.Addr
-	silent  bool
-	noEcho  bool
-	toDisc  func(dst [6]byte, b []byte)
-	toPPP   func(proto uint16, b []byte)
-	asked   bool
-	lcpOpen bool
-	authed  bool
-	events  []string
-	data    [][]byte
+	mu       sync.Mutex
+	mac      [6]byte
+	sid      uint16
+	service  string
+	auth     uint16
+	user     string
+	pass     string
+	local    netip.Addr
+	peer     netip.Addr
+	dns      [2]netip.Addr
+	silent   bool
+	noEcho   bool
+	echoData bool // send each IPv4 packet back with its addresses and ports swapped
+	toDisc   func(dst [6]byte, b []byte)
+	toPPP    func(proto uint16, b []byte)
+	asked    bool
+	lcpOpen  bool
+	authed   bool
+	events   []string
+	data     [][]byte
 }
 
 func (a *fakeAC) note(s string) { a.events = append(a.events, s) }
@@ -65,6 +66,9 @@ func (a *fakeAC) onPPP(proto uint16, b []byte) {
 	defer a.mu.Unlock()
 	if proto == protoIPv4 {
 		a.data = append(a.data, append([]byte(nil), b...))
+		if a.echoData {
+			a.toPPP(protoIPv4, swapped(b))
+		}
 		return
 	}
 	c, err := parseCtl(b)
@@ -191,6 +195,23 @@ func (a *fakeAC) seen() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return append([]string(nil), a.events...)
+}
+
+// swapped is an IPv4 UDP packet sent back: source and destination address and port exchanged.
+// Both checksums stay right (their sums do not depend on the order).
+func swapped(b []byte) []byte {
+	out := append([]byte(nil), b...)
+	if len(out) < 28 || out[0]>>4 != 4 || out[9] != 17 {
+		return out
+	}
+	h := int(out[0]&0x0f) * 4
+	copy(out[12:16], b[16:20])
+	copy(out[16:20], b[12:16])
+	if len(out) >= h+4 {
+		copy(out[h:h+2], b[h+2:h+4])
+		copy(out[h+2:h+4], b[h:h+2])
+	}
+	return out
 }
 
 var _ = binary.BigEndian

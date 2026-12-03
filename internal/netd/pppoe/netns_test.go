@@ -28,23 +28,30 @@ type rawSes struct {
 	peer    [6]byte
 }
 
-func openRaw(n *netns.Node, link string) (*rawSes, error) {
-	r := &rawSes{}
-	err := n.Do(func() error {
-		ifi, err := net.InterfaceByName(link)
-		if err != nil {
-			return err
-		}
-		fd, err := unix.Socket(unix.AF_PACKET, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, int(htons(unix.ETH_P_PPP_SES)))
-		if err != nil {
-			return err
-		}
-		tv := unix.NsecToTimeval(int64(pollWait))
-		r.fd, r.ifi = fd, ifi.Index
-		return errors.Join(unix.SetsockoptTimeval(fd, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &tv),
-			unix.Bind(fd, &unix.SockaddrLinklayer{Protocol: htons(unix.ETH_P_PPP_SES), Ifindex: ifi.Index}))
-	})
+func openRaw(n *netns.Node, link string) (r *rawSes, err error) {
+	err = n.Do(func() (e error) { r, e = openRawIn(link); return e })
 	return r, err
+}
+
+// openRawIn opens the session socket on link in the calling thread's namespace.
+func openRawIn(link string) (*rawSes, error) {
+	ifi, err := net.InterfaceByName(link)
+	if err != nil {
+		return nil, err
+	}
+	fd, err := unix.Socket(unix.AF_PACKET, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, int(htons(unix.ETH_P_PPP_SES)))
+	if err != nil {
+		return nil, err
+	}
+	r := &rawSes{fd: fd, ifi: ifi.Index}
+	tv := unix.NsecToTimeval(int64(pollWait))
+	err = errors.Join(unix.SetsockoptTimeval(fd, unix.SOL_SOCKET, unix.SO_RCVTIMEO, &tv),
+		unix.Bind(fd, &unix.SockaddrLinklayer{Protocol: htons(unix.ETH_P_PPP_SES), Ifindex: ifi.Index}))
+	if err != nil {
+		_ = unix.Close(fd)
+		return nil, err
+	}
+	return r, nil
 }
 
 func (r *rawSes) Send(proto uint16, b []byte) error {

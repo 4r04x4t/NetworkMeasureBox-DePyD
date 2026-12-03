@@ -204,11 +204,12 @@ func wait(t *testing.T, m *mem, c *Client, ups int) {
 		if s := c.Status(); s.State == "up" && s.Ups >= ups {
 			return
 		}
-		if m.clk.BlockUntilWaiters(1, 5*time.Millisecond) == nil {
-			m.clk.Advance(time.Second)
+		if s := c.Status(); s.State == "waiting" {
+			m.clk.Advance(time.Second) // the retry wait; the session itself moves the clock when idle
 		}
+		time.Sleep(time.Millisecond)
 	}
-	t.Fatalf("not up %d: %+v", ups, c.Status())
+	t.Fatalf("not up %d: %+v %v", ups, c.Status(), m.ac.seen())
 }
 
 // Malformed packets are refused.

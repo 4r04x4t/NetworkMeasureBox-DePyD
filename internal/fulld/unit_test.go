@@ -202,7 +202,7 @@ func packagedFiles(t *testing.T) map[string]string {
 func TestPackagedFilesAreTheReviewedOnes(t *testing.T) {
 	want := []string{"README.md", "nmbd-ping-range.sh", "systemd/nmb-adblock.service", "systemd/nmb-bot.service", "systemd/nmb-netd.service",
 		"systemd/nmb-ookla.service", "systemd/nmb-wg.service", "systemd/nmbd.service", "sysusers.d/nmb-adblock.conf", "sysusers.d/nmb-bot.conf",
-		"sysusers.d/nmb-netd.conf", "sysusers.d/nmb-ookla.conf", "sysusers.d/nmb-wg.conf", "sysusers.d/nmbd.conf"} // nmb-ookla: M-10, decision 2026-12-03; nmb-netd: N-01 5.7 (CAP_NET_ADMIN only); nmb-adblock: N-12 8 (CAP_NET_BIND_SERVICE only); nmb-bot: S-11g (no capability); nmb-wg: N-13 8 (CAP_NET_ADMIN only)
+		"sysusers.d/nmb-netd.conf", "sysusers.d/nmb-ookla.conf", "sysusers.d/nmb-wg.conf", "sysusers.d/nmbd.conf", "udev/60-nmb-netd-ppp.rules"} // nmb-ookla: M-10, decision 2026-12-03; nmb-netd: N-01 5.7 (CAP_NET_ADMIN only); nmb-adblock: N-12 8 (CAP_NET_BIND_SERVICE only); nmb-bot: S-11g (no capability); nmb-wg: N-13 8 (CAP_NET_ADMIN only); udev: /dev/ppp for nmb-netd (N-pppoe)
 	var got []string
 	for name := range packagedFiles(t) {
 		got = append(got, name)
