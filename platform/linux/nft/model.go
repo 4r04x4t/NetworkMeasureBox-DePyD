@@ -1,0 +1,184 @@
+// Package nft is the nf_tables backend of the firewall (brief N-02 5.7, part N-02a): a small
+// rule model, its encoding into nf_tables expressions, the atomic apply of whole tables in one
+// batch, the dump-based Verify and the canonical text for logs and vectors. It runs no
+// program (REQ-RM-0023): netlink only, over platform/linux/nl. Only tables whose name starts
+// with "nmb_" are ever written or removed (KF-0019).
+//
+// The model has no named sets: a rule that would match a set of links, ports or types is one
+// rule per element (the iptables-equivalent form of 5.7.5). The controller recomputes the
+// whole model on every change and applies it in one batch, so sets buy nothing here.
+package nft
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Prefix is the name prefix of every table NMB owns.
+const Prefix = "nmb_"
+
+// Hooks (linux/netfilter.h NF_INET_*).
+const (
+	HookPrerouting  = 0
+	HookInput       = 1
+	HookForward     = 2
+	HookOutput      = 3
+	HookPostrouting = 4
+)
+
+// Chain types.
+const (
+	TypeFilter = "filter"
+	TypeNAT    = "nat"
+)
+
+// Priorities of nft's names.
+const (
+	PrioDstNAT = -100
+	PrioFilter = 0
+	PrioSrcNAT = 100
+)
+
+// Table is one inet table that NMB owns.
+type Table struct {
+	Name    string
+	Comment string // "nmb:n-02"
+	Chains  []Chain
+}
+
+// Chain is a base chain; Policy is always accept (the rules end with their own drop).
+type Chain struct {
+	Name     string
+	Type     string
+	Hook     uint32
+	Priority int32
+	Rules    []Rule
+}
+
+// Kind is a match kind.
+type Kind uint8
+
+// Match kinds. Each is one nft selector of the canonical text.
+const (
+	Iif        Kind = iota + 1 // iifname
+	Oif                        // oifname
+	NfProto                    // meta nfproto (U8: 2 ipv4, 10 ipv6)
+	L4Proto                    // meta l4proto (U8)
+	SPort                      // th sport (U16; needs L4Proto tcp or udp before it)
+	DPort                      // th dport (U16; same)
+	ICMPType                   // icmp type (U8; adds l4proto icmp)
+	ICMPv6Type                 // icmpv6 type (U8; adds l4proto ipv6-icmp)
+	CtState                    // ct state (U32 bit mask, any of them)
+	CtStatus                   // ct status (U32 bit mask, any of them)
+	FibDaddr                   // fib daddr . iif type (U32 address type; with Neg: !=)
+	FibSaddr                   // fib saddr . iif oif missing (no value)
+	EtherSaddr                 // ether saddr (MAC; with Neg: !=)
+	Limit                      // limit rate U32/second
+	TCPSyn                     // tcp flags syn (adds l4proto tcp)
+)
+
+// Match is one condition; all matches of a rule must hold.
+type Match struct {
+	Kind Kind
+	Neg  bool
+	Name string // Iif, Oif
+	U8   uint8
+	U16  uint16
+	U32  uint32
+	MAC  [6]byte
+}
+
+// Verdicts and statements.
+const (
+	Accept     = "accept"
+	Drop       = "drop"
+	Masquerade = "masquerade"
+	ClampMSS   = "clamp_mss" // tcp option maxseg size set rt mtu
+)
+
+// Rule is matches plus one statement.
+type Rule struct {
+	Match []Match
+	Stmt  string
+}
+
+// ct state bits (nf_conntrack_common.h: NF_CT_STATE_BIT(ct state) and the invalid bit).
+const (
+	StateInvalid     = 1
+	StateEstablished = 1 << 1
+	StateRelated     = 1 << 2
+	StateNew         = 1 << 3
+	StatusDNAT       = 1 << 5 // IPS_DST_NAT
+)
+
+// Address types (rtnetlink.h RTN_*).
+const (
+	RTNLocal     = 2
+	RTNBroadcast = 3
+	RTNMulticast = 5
+)
+
+const ifNameSize = 16
+
+// ValidName is the ifname grammar of F-04d 4.0.2: 1-15 bytes of letters, digits and "._-@:"
+// (no quote, space, slash or non-ASCII; T-IFNAME-1). Anything else is never encoded.
+func ValidName(s string) bool {
+	if s == "" || len(s) >= ifNameSize || s == "." || s == ".." {
+		return false
+	}
+	for _, c := range []byte(s) {
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("._-@:", c) >= 0
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func validTable(t Table) error {
+	if !strings.HasPrefix(t.Name, Prefix) || len(t.Name) > 32 || !ValidName(t.Name[:min(len(t.Name), 15)]) {
+		return fmt.Errorf("table name %q", t.Name)
+	}
+	for _, c := range t.Chains {
+		if c.Name == "" || len(c.Name) > 32 || (c.Type != TypeFilter && c.Type != TypeNAT) {
+			return fmt.Errorf("chain %q", c.Name)
+		}
+		for i, r := range c.Rules {
+			if err := validRule(r); err != nil {
+				return fmt.Errorf("chain %s rule %d: %w", c.Name, i, err)
+			}
+		}
+	}
+	return nil
+}
+
+func validRule(r Rule) error {
+	switch r.Stmt {
+	case Accept, Drop, Masquerade, ClampMSS:
+	default:
+		return fmt.Errorf("statement %q", r.Stmt)
+	}
+	var l4 uint8
+	for _, m := range r.Match {
+		switch m.Kind {
+		case Iif, Oif:
+			if !ValidName(m.Name) {
+				return fmt.Errorf("link name %q", m.Name)
+			}
+		case L4Proto:
+			l4 = m.U8
+		case SPort, DPort:
+			if l4 != 6 && l4 != 17 || m.U16 == 0 {
+				return fmt.Errorf("port %d needs tcp or udp before it", m.U16)
+			}
+		case Limit:
+			if m.U32 == 0 {
+				return fmt.Errorf("limit 0")
+			}
+		case NfProto, ICMPType, ICMPv6Type, CtState, CtStatus, FibDaddr, FibSaddr, EtherSaddr, TCPSyn:
+		default:
+			return fmt.Errorf("match kind %d", m.Kind)
+		}
+	}
+	return nil
+}
