@@ -51,6 +51,14 @@ const (
 	CodeTLSFailed        = "tls_failed"
 )
 
+// Codes of package S-01h (brief D9), pending in F-04e 4.8 until its owner merges them.
+const (
+	CodePasswordChangeRequired = "password_change_required"
+	CodeCredentialsManaged     = "credentials_managed"
+	CodeWeak                   = "weak"
+	CodeSame                   = "same"
+)
+
 const (
 	keyPrefix       = "api.error."
 	keyUnknownLang  = "i18n.error.unknown_language"
@@ -90,17 +98,17 @@ func statusOf(code string) int {
 	switch code {
 	case CodeInvalidJSON, CodeNotObject, CodeDuplicateKey, CodeUnknownField, CodeUnknownParam, CodeDuplicateParam,
 		CodeMissingField, CodeType, CodeRange, CodeLength, CodeNotAllowed, CodePattern, CodeControlChar, CodeInvalid,
-		"whitespace", "secret_empty_use_clear", "confirm_required", "peer_refused":
+		CodeWeak, CodeSame, "whitespace", "secret_empty_use_clear", "confirm_required", "peer_refused":
 		return http.StatusBadRequest
 	case CodeUnauthenticated, CodeBadCredentials, CodeSessionExpired:
 		return http.StatusUnauthorized
-	case CodeForbidden, CodeCSRF, CodeCrossOrigin, CodeUntrustedNetwork, "maintenance_required":
+	case CodeForbidden, CodeCSRF, CodeCrossOrigin, CodeUntrustedNetwork, CodePasswordChangeRequired, "maintenance_required":
 		return http.StatusForbidden
 	case CodeNotFound:
 		return http.StatusNotFound
 	case CodeMethodNotAllowed:
 		return http.StatusMethodNotAllowed
-	case CodeNotConfigured, "busy", "paused", "terms_required", "cap_decision_needed", "cap_reached", "feature_off",
+	case CodeNotConfigured, CodeCredentialsManaged, "busy", "paused", "terms_required", "cap_decision_needed", "cap_reached", "feature_off",
 		"exists", "not_running", "conflict", "no_boot_partition", "no_key", "full", "maint_no_remote_target",
 		"maint_remote_unreachable":
 		return http.StatusConflict

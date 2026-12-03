@@ -41,6 +41,12 @@ func (t *RateTable) Size() int { return t.size() }
 
 const MaxRateKeys = maxRateKeys
 
+// CredentialsFields are the declared members of sys.credentials (FuzzCredentialsBody).
+func CredentialsFields() []Field { return credentialsRoute("x", "/api/x").Body }
+
+// WeakValues is the server's copy of F-04a's weak list (TestWeakListMatchesConfig).
+func WeakValues() []string { return weakValues }
+
 // ClockOf is the server's clock, for a topic source made in a test.
 func ClockOf(s *Server) clock.Clock { return s.cfg.Clock }
 

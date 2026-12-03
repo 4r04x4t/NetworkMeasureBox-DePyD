@@ -37,18 +37,22 @@ const (
 func (s *Server) ownRoutes() []Route {
 	return []Route{
 		{ID: "page.shell", Method: http.MethodGet, Pattern: "/", Role: RoleAnyone, Rate: RateRead, Lang: true,
-			raw: servePage, pages: true},
-		{ID: "asset", Method: http.MethodGet, Pattern: "/assets/{file}", Role: RoleAnyone, Rate: RateRead, raw: serveAsset},
+			raw: servePage, pages: true, AllowMustChange: true},
+		{ID: "asset", Method: http.MethodGet, Pattern: "/assets/{file}", Role: RoleAnyone, Rate: RateRead, raw: serveAsset,
+			AllowMustChange: true},
 		{ID: "auth.login", Method: http.MethodPost, Pattern: "/api/auth/login", Role: RoleAnyone, Rate: RateLogin,
 			Body: []Field{
 				{Name: "username", Kind: KindStr, Required: true, Min: 0, Max: maxUser, Check: userName},
 				{Name: "password", Kind: KindStr, Required: true, Min: 1, Max: maxPass},
-			}, raw: serveLogin},
+			}, raw: serveLogin, AllowMustChange: true},
 		{ID: "auth.session", Method: http.MethodGet, Pattern: "/api/auth/session", Role: RoleAnyone, Rate: RateRead,
-			raw: serveSession},
+			raw: serveSession, AllowMustChange: true},
 		{ID: "auth.logout", Method: http.MethodPost, Pattern: "/api/auth/logout", Role: RoleOwner, Rate: RateAction,
-			raw: serveLogout},
-		{ID: "health", Method: http.MethodGet, Pattern: "/api/health", Role: RoleAnyone, Rate: RateRead, raw: serveHealth},
+			raw: serveLogout, AllowMustChange: true},
+		{ID: "health", Method: http.MethodGet, Pattern: "/api/health", Role: RoleAnyone, Rate: RateRead, raw: serveHealth,
+			AllowMustChange: true},
+		credentialsRoute("sys.credentials", "/api/system/credentials"),
+		credentialsRoute("sys.credentials.alias", "/api/credentials"),
 	}
 }
 
@@ -87,6 +91,8 @@ type sessionAnswer struct {
 	Role          string `json:"role"`
 	CSRF          string `json:"csrf"`
 	IdleTimeoutS  int64  `json:"idle_timeout_s"`
+	// MustChangePassword: the session may only change the password (brief S-01h D4).
+	MustChangePassword bool `json:"must_change_password"`
 	// ExpiresTS is absent when the login cannot say how long the session lives.
 	ExpiresTS *int64 `json:"expires_ts,omitempty"`
 }
@@ -97,7 +103,7 @@ func (s *Server) sessionAnswer(token string, authenticated *bool) (sessionAnswer
 		return sessionAnswer{}, false
 	}
 	a := sessionAnswer{Authenticated: authenticated, User: OwnerName, Role: "owner", CSRF: csrfToken(raw),
-		IdleTimeoutS: int64(login.IdleExpiry.Seconds())}
+		IdleTimeoutS: int64(login.IdleExpiry.Seconds()), MustChangePassword: s.cfg.Auth.MustChange(token)}
 	clear(raw)
 	if left, ok := s.cfg.Auth.Left(token); ok {
 		ts := s.cfg.Clock.Wall().Add(left).UnixMilli()
@@ -110,7 +116,7 @@ func (s *Server) sessionAnswer(token string, authenticated *bool) (sessionAnswer
 func serveLogin(s *Server, x *exchange) {
 	user := x.body.Str("username")
 	userOK := user == "" || subtle.ConstantTimeCompare([]byte(user), []byte(OwnerName)) == 1
-	ans := s.cfg.Auth.Login(x.peer, []byte(x.body.Str("password")))
+	ans := s.cfg.Auth.LoginFrom(x.peer, []byte(x.body.Str("password")), s.defaultAllowed(x))
 	if ans.Result == lite.LoginOK && !userOK {
 		s.cfg.Auth.Logout(ans.Token)
 		ans = lite.LoginAnswer{Result: lite.LoginFailed}
@@ -139,12 +145,17 @@ func serveLogin(s *Server, x *exchange) {
 		x.fail(errCode(CodeUnavailable, "no session could be made"))
 		return
 	}
-	raw, _ := hex.DecodeString(ans.Token)
+	setSessionCookie(x, ans.Token)
+	writeJSON(x, http.StatusOK, body)
+}
+
+// setSessionCookie sends the cookie of a new session (a login or a password change).
+func setSessionCookie(x *exchange, token string) {
+	raw, _ := hex.DecodeString(token)
 	// #nosec G124 -- Secure is set exactly when the answer goes over TLS; the UI speaks plain HTTP by default (REQ-RE-0308)
 	http.SetCookie(x.w, &http.Cookie{Name: CookieName, Value: base64.RawURLEncoding.EncodeToString(raw), Path: "/",
 		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: x.r.TLS != nil})
 	clear(raw)
-	writeJSON(x, http.StatusOK, body)
 }
 
 // serveSession is GET /api/auth/session.

@@ -75,6 +75,10 @@ type Route struct {
 	// MaxBody is the body limit in bytes; 0 is 64 KiB.
 	MaxBody int64
 	Handler Handler
+	// AllowMustChange: a session opened under the factory default may call it (brief S-01h
+	// D4). Only this package's own login routes set it; Register refuses it, so a route of
+	// another area is gated by default.
+	AllowMustChange bool
 
 	raw   func(s *Server, x *exchange) // a built-in route that writes its own answer
 	pages bool                         // the page route: every address outside the reserved prefixes
@@ -111,6 +115,9 @@ func (s *Server) Register(rt Route) error {
 	rt.raw, rt.pages = nil, false
 	if rt.ID == "" || rt.Handler == nil {
 		return errors.New("web: a route needs an id and a handler")
+	}
+	if rt.AllowMustChange {
+		return errors.New("web: route " + rt.ID + ": only the login's routes are open to a session that must change its password")
 	}
 	if why := refusedRow(rt); why != "" {
 		return errors.New("web: route " + rt.ID + ": " + why)

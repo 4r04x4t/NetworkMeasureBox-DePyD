@@ -159,8 +159,9 @@ type bed struct {
 	clk       *fake.FakeClock
 	srv       *server.Server
 	ln        *pipeListener
-	login     *login.Login
-	loginPath string
+	login     *login.General
+	loginPath string // root's file
+	ownPath   string // the daemon's own file
 	health    atomic.Value
 	public    atomic.Bool
 	first     atomic.Bool
@@ -173,13 +174,16 @@ func newBedTuned(t *testing.T, edit func(*server.Config), tune func(*server.Serv
 	t.Helper()
 	b := &bed{t: t, clk: fake.New(time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), nil)}
 	b.health.Store(server.HealthOK)
-	b.loginPath = filepath.Join(t.TempDir(), "web-login")
+	dir := t.TempDir()
+	b.loginPath, b.ownPath = filepath.Join(dir, "web-login"), filepath.Join(dir, "own-web-login")
 	b.setPassword(password)
 	own := login.Owner{UID: os.Getuid(), GID: os.Getgid()}
-	l, err := login.New(login.Config{Clock: b.clk, Path: b.loginPath, Owner: own, Random: counting()})
+	l, err := login.NewGeneral(login.GeneralConfig{Config: login.Config{Clock: b.clk, Path: b.loginPath, Owner: own, Random: counting()},
+		OwnPath: b.ownPath, OwnOwner: own})
 	if err != nil {
 		t.Fatal(err)
 	}
+	l.SetIterations(hashRounds)
 	b.login = l
 	cfg := server.Config{Clock: b.clk, UI: loadUI(t), Auth: l, Getuid: func() int { return 1000 },
 		Health:         func() string { return b.health.Load().(string) },
