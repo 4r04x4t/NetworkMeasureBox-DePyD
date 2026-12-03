@@ -7,6 +7,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/probe/engine"
+	"nmb/internal/probe/outage"
 	"nmb/internal/probe/result"
 )
 
@@ -17,7 +18,21 @@ import (
 type HistorySink interface {
 	Sample(result.Result)
 	RTT(target int, txWallMs int64, rtt time.Duration)
+	// Outage takes each transition of the outage engine (ow.mu held: it must not block).
+	Outage(outage.Event)
 	Close(d time.Duration)
+}
+
+// outageExtra is the general build's part of the outage engine's share: the history's sink.
+type outageExtra struct {
+	sink func(outage.Event)
+}
+
+// noteOutage hands one transition to the history (ow.mu held).
+func (ow *outageWatch) noteOutage(ev outage.Event) {
+	if ow.sink != nil {
+		ow.sink(ev)
+	}
 }
 
 // probeExtra is the general build's part of ProbeConfig: History opens the database on the
@@ -57,6 +72,9 @@ func (dm *daemon) chainSamples(cfg *ProbeConfig, deps *engine.Deps) {
 		h.Sample(r)
 	}
 	deps.RTT = h.RTT
+	if dm.outage != nil {
+		dm.outage.sink = h.Outage
+	}
 }
 
 // historyStop closes the history once the probe has stopped.

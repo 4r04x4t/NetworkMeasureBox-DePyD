@@ -7,9 +7,11 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/probe/outage"
 	"nmb/internal/probe/result"
 	"nmb/internal/routerd"
 	"nmb/internal/store"
@@ -23,6 +25,8 @@ const (
 	historyQueue = 4096             // samples between the engine and the writer: 8.5 min of 4 targets at 2 Hz
 	historyFlush = 10 * time.Second // one AddSamples batch per flush (the probe's 10 s batch, REQ-AR-0024)
 	historyRole  = "Public DNS"     // every default target is a public resolver (probeTargets)
+	// historyOutages is the room for outage transitions between the engine and the writer.
+	historyOutages = 64
 )
 
 // History feeds one open store from the probe.
@@ -34,6 +38,9 @@ type History struct {
 	// Answered outcome (same goroutine, so no lock), keyed by its send time.
 	rtt     []pendingRTT
 	ch      chan store.Sample
+	outs    chan outage.Event
+	// open maps an open outage's start (wall ms) to its store id; the writer's goroutine only.
+	open map[int64]int64
 	dropped atomic.Int64
 	stop    chan struct{}
 	done    chan struct{}
@@ -45,6 +52,7 @@ type History struct {
 // NewHistory makes sure every probe target has its row and starts the writer.
 func NewHistory(ctx context.Context, st *sqlite.Store, clk clock.Clock, targets []netip.Addr) (*History, error) {
 	h := &History{st: st, clk: clk, ch: make(chan store.Sample, historyQueue),
+		outs: make(chan outage.Event, historyOutages), open: map[int64]int64{},
 		stop: make(chan struct{}), done: make(chan struct{})}
 	for _, a := range targets {
 		r, err := st.EnsureTarget(ctx, a.String(), a.String(), historyRole)
@@ -54,6 +62,9 @@ func NewHistory(ctx context.Context, st *sqlite.Store, clk clock.Clock, targets 
 		h.ids = append(h.ids, r.ID)
 	}
 	h.rtt = make([]pendingRTT, len(h.ids))
+	if err := h.loadOpen(ctx); err != nil {
+		return nil, err
+	}
 	go h.run()
 	return h, nil
 }
@@ -100,7 +111,11 @@ func (h *History) run() {
 		select {
 		case <-h.stop:
 			h.flush()
+			h.drainOutages()
 			return
+		case ev := <-h.outs:
+			h.flush() // the samples before a transition are stored first
+			h.outage(ev)
 		case <-t.C():
 			h.flush()
 		}
@@ -161,7 +176,7 @@ const historyProfile = "standard"
 // so the daemon, its owner, takes the group bits away first.
 func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 	run := filepath.Join(p.RunRoot, historyFolder)
-	if err := os.Chmod(run, 0o700); err != nil {
+	if err := restrictFolder(run); err != nil {
 		return nil, err
 	}
 	st, err := sqlite.Open(sqlite.Options{Dir: run, PersistDir: filepath.Join(p.StateRoot, historyFolder),
@@ -183,4 +198,82 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 func syncedNow() bool {
 	s, known := routerd.ClockSynced()
 	return s && known
+}
+
+// restrictFolder sets 0700 on the folder through its descriptor (fchmod, no path call).
+func restrictFolder(dir string) error {
+	f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0) // #nosec G304 -- the unit's folder under RunRoot, no link followed
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return f.Chmod(0o700)
+}
+
+// Outage is the outage engine's transition (routerd.HistorySink); it never blocks: a full queue
+// drops it and counts it.
+func (h *History) Outage(ev outage.Event) {
+	select {
+	case h.outs <- ev:
+	default:
+		h.dropped.Add(1)
+	}
+}
+
+// loadOpen finds the outages left open by the run before (a restart: the engine resumes them).
+func (h *History) loadOpen(ctx context.Context) error {
+	var after store.Cursor
+	for {
+		p, err := h.st.OpenOutages(ctx, after, store.MaxPage)
+		if err != nil {
+			return err
+		}
+		for _, o := range p.Rows {
+			h.open[store.MS(o.Start)] = o.ID
+		}
+		if p.Next == "" {
+			return nil
+		}
+		after = p.Next
+	}
+}
+
+func (h *History) drainOutages() {
+	for {
+		select {
+		case ev := <-h.outs:
+			h.outage(ev)
+		default:
+			return
+		}
+	}
+}
+
+// outage stores one transition: an opened or resumed outage gets its row once (a resumed one
+// keeps the row of the run before); a closed one ends it, opening it first when its start was
+// before the history existed. A setup the probe does not know stays unknown (NULL).
+func (h *History) outage(ev outage.Event) {
+	ctx := context.Background()
+	r := ev.Row
+	start := time.UnixMilli(r.StartTS).UTC()
+	id, ok := h.open[r.StartTS]
+	if !ok {
+		var err error
+		if id, err = h.st.OpenOutage(ctx, start, r.Cause, store.Setup{}); err != nil {
+			h.dropped.Add(1)
+			return
+		}
+		h.open[r.StartTS] = id
+	}
+	if ev.Kind != outage.Closed || r.EndTS == 0 {
+		return
+	}
+	src := r.DurationSrc
+	if src == "" {
+		src = outage.SrcWall
+	}
+	if err := h.st.CloseOutage(ctx, id, start, store.Some(r.Cause), time.UnixMilli(r.EndTS).UTC(), r.DurationMs, src); err != nil {
+		h.dropped.Add(1)
+	}
+	delete(h.open, r.StartTS)
 }

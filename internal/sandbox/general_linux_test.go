@@ -84,7 +84,8 @@ var generalNeverAllowed = []string{
 	"keyctl", "add_key", "request_key", "swapon", "swapoff", "reboot", "open_by_handle_at",
 	"setuid", "setgid", "setreuid", "setregid", "setresuid", "setresgid", "setgroups",
 	"fchmodat", "fchownat", "seccomp", "socketpair", "sendmsg", "sendmmsg", "recvmmsg", "shutdown",
-	"chdir", "truncate", "ftruncate", "settimeofday", "clock_settime", "clock_adjtime",
+	"chdir", "truncate", // ftruncate is allowed since S-02x: the history database truncates its WAL and -shm by descriptor
+	"settimeofday", "clock_settime", "clock_adjtime",
 	"io_uring_setup", "io_uring_enter", "io_uring_register", "memfd_create", "mknodat",
 	"symlinkat", "linkat", "mkdirat", "setxattr", "fsetxattr", "capset", "personality",
 	"open_tree", "move_mount", "fsopen", "fsmount", "pidfd_open", "pidfd_getfd", "landlock_restrict_self",
@@ -93,7 +94,8 @@ var generalNeverAllowed = []string{
 // generalByPath: the calls by path of the older tables (amd64 and arm have them, arm64 does
 // not): refused where they exist.
 var generalByPath = []string{"chmod", "chown", "lchown", "rename", "unlink", "fork", "vfork", "accept",
-	"mkdir", "rmdir", "symlink", "link", "mknod", "creat", "dup2", "dup", "truncate64", "ftruncate64",
+	"mkdir", "rmdir", "symlink", "link", "mknod", "creat", "dup2", "dup", "truncate64", // ftruncate64: allowed on arm since S-02x (the history database)
+	
 	"socketcall", "ipc", "syscall", "chown32", "lchown32", "setuid32", "setgid32"}
 
 // M5 for the general build: the never-allowed calls get EPERM, clone3 ENOSYS, a number

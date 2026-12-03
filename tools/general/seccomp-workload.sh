@@ -104,6 +104,8 @@ make_root() {
 	if [ ! -d "$ROOT" ] || [ -n "$(ls -A -- "$ROOT")" ]; then fail "$ROOT is not an empty folder"; fi
 	mkdir -m 0755 -- "$ROOT/run" "$ROOT/lib" "$ROOT/etc"
 	mkdir -m 0750 -- "$ROOT/run/nmbd"
+	mkdir -m 0750 -- "$ROOT/run/nmbd-db" # the history database (S-02x): the unit makes it, the daemon sets 0700
+	mkdir -m 0700 -- "$ROOT/lib/nmbd-db"
 	mkdir -m 0700 -- "$ROOT/lib/nmbd"
 	chmod 0750 -- "$ROOT/run/nmbd"
 	chmod 0700 -- "$ROOT/lib/nmbd"
@@ -271,8 +273,8 @@ root_clients() {
 	local run rc
 	mount -t tmpfs -o mode=0755 tmpfs /run
 	mount -t tmpfs -o mode=0755 tmpfs /var/lib
-	mkdir -m 0700 /var/lib/nmbd
-	mkdir -m 0750 /run/nmbd
+	mkdir -m 0700 /var/lib/nmbd /var/lib/nmbd-db
+	mkdir -m 0750 /run/nmbd /run/nmbd-db
 	printf 'root:x:0:0:root:/root:/bin/sh\nnmbd:x:%s:%s:nmbd:/var/lib/nmbd:/usr/sbin/nologin\n' "$NMBD_ID" "$NMBD_ID" >/etc/passwd
 	chmod 0644 /etc/passwd
 	printf '%s\n' "$WEB_PASSWORD" | traced rootwebset --web-password >"$OUT/run-rootwebset.out" 2>&1 && rc=0 || rc=$?

@@ -74,6 +74,14 @@
 #                   login file's removal (--web-password-clear)
 #   unshare         ONLY unshare(CLONE_FS): statefile's folder thread gives one thread its own working
 #                   folder before fchdir (argument rule in seccomp_general_linux.go)
+#   faccessat       the history database (internal/store/sqlite, ncruces VFS): SQLite's xAccess asks whether live.db-wal and -journal exist
+#   fallocate       the history database: the VFS sizes the WAL index (-shm) and grows the database file in whole chunks
+#   fdatasync       the history database: SQLite's sync of the WAL and of a snapshot copy (synchronous NORMAL/FULL)
+#   fstatfs         the history database: the free space of PERSIST and the size and kind (tmpfs) of RUN, on the folder descriptor
+#   ftruncate       the history database: WAL reset after a checkpoint (journal_size_limit), incremental_vacuum, the -shm size
+#   pwrite64        the history database: every page write of SQLite's VFS (the file at an offset)
+#   ioctl           ONLY ioctl(fd, F2FS_IOC_GET_FEATURES, ...): the history database's VFS asks once per file
+#                   whether F2FS atomic writes exist (argument rule archRules, seccomp_linux_arm64.go)
 # Residual risk, as on the router: bind, listen and accept4 are unruled, because their address
 # is a pointer the filter cannot read; an inet stream socket is allowed, so a fault could make
 # nmbd listen on another port above 1023 (it holds no capability). The web server takes only
@@ -84,12 +92,17 @@ adjtimex
 bind
 connect
 dup3
+faccessat
+fallocate
 fchdir
 fchmod
 fchown
+fdatasync
 flock
 fstat
+fstatfs
 fsync
+ftruncate
 getdents64
 getgid
 getpeername
@@ -98,9 +111,11 @@ getrusage
 getsockname
 getsockopt
 getuid
+ioctl
 listen
 lseek
 newfstatat
+pwrite64
 recvfrom
 recvmsg
 renameat

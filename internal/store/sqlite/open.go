@@ -234,7 +234,7 @@ func (s *Store) restrictModes() error {
 		if err != nil || !fi.Mode().IsRegular() || linkCount(fi) != 1 {
 			return store.Refused("io_error", fmt.Errorf("%s: not a plain file with one link", filepath.Base(p)))
 		}
-		if err := os.Chmod(p, fileMode); err != nil { // #nosec G302 -- 0640 is the contract's mode of the database files (F-04b 7)
+		if err := chmodNoFollow(p); err != nil {
 			return store.Refused("io_error", err)
 		}
 	}
@@ -268,4 +268,14 @@ func (s *Store) closeConns() {
 		s.w.close()
 		_ = c.Close()
 	}
+}
+
+// chmodNoFollow sets 0640 through a descriptor (fchmod; no path call, no link followed).
+func chmodNoFollow(p string) error {
+	f, err := os.OpenFile(p, os.O_RDONLY|noFollow, 0) // #nosec G304 -- the store's own file in its folder
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return f.Chmod(fileMode) // #nosec G302 -- 0640 is the contract's mode of the database files (F-04b 7)
 }
