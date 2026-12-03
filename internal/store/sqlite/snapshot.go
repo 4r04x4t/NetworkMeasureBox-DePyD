@@ -83,7 +83,7 @@ func (s *Store) snapshotOnce() (int64, error) {
 	if err := removeStaleTmp(dir); err != nil {
 		return 0, err
 	}
-	if err := s.spaceFor(dir); err != nil {
+	if err := s.spaceFor(); err != nil {
 		return 0, err
 	}
 	tmp := filepath.Join(dir, TmpName)
@@ -122,9 +122,9 @@ func sourceGuard(path string) error {
 }
 
 // spaceFor checks PERSIST holds the live content plus the live file's journal limit as margin.
-func (s *Store) spaceFor(dir string) error {
+func (s *Store) spaceFor() error {
 	var st unix.Statfs_t
-	if err := unix.Statfs(dir, &st); err != nil {
+	if err := unix.Fstatfs(int(s.pdir.Fd()), &st); err != nil { // #nosec G115 -- a descriptor fits an int; the folder handle, never its name
 		return store.Refused("io_error", err)
 	}
 	fi, err := os.Stat(s.path)

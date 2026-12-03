@@ -299,7 +299,7 @@ func TestIdentity(t *testing.T) {
 var valueNames = []string{"BotComponent", "ClockSyncSource", "ClockSynced", "Component", "DataPlace", "Deps", "Durable", "Folder",
 	// GeneralParts, GeneralServer, OutageReader and StatusFeed: the general web server's hand-offs
 	// (package S-02w), values the body gives the builder
-	"GeneralParts", "GeneralServer", "NewBootSource", "OutageConfig", "OutageReader", "PeerTable", "ProbeConfig", "ReadMemory",
+	"GeneralParts", "GeneralServer", "HistorySink", "NewBootSource", "OutageConfig", "OutageReader", "PeerTable", "ProbeConfig", "ReadMemory",
 	"RedirectStderr", "ResultsDeps", "RootComponent", "RunDeps", "Signals", "SpeedDeps", "SpeedDepsCLI", "StatusDeps",
 	"StatusFeed", "WebDeps", "WebSettings"}
 

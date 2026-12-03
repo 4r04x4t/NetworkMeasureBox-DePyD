@@ -216,7 +216,9 @@ func StatusDeps(p Places, asJSON bool, stdout, stderr io.Writer) routerd.StatusD
 
 // ResultsDeps wires the client of --results and --outages.
 func ResultsDeps(p Places, outages bool, stdout, stderr io.Writer) routerd.ResultsDeps {
-	return routerd.ResultsDeps{Folder: p.Folder(), Out: stdout, Stderr: stderr, Outages: outages}
+	d := routerd.ResultsDeps{Folder: p.Folder(), Out: stdout, Stderr: stderr, Outages: outages}
+	d.Offline = p.offline(outages)
+	return d
 }
 
 // SpeedTestDeps wires the client of --speedtest and --speedtest-cancel: it asks the running
@@ -252,7 +254,7 @@ func (p Places) Probe() *routerd.ProbeConfig {
 	}
 	file := p.fileRule()
 	file.MaxBytes = dataFileMax
-	return &routerd.ProbeConfig{
+	cfg := &routerd.ProbeConfig{
 		Targets:  targets,
 		Interval: probeInterval,
 		Open:     openEcho,
@@ -260,6 +262,8 @@ func (p Places) Probe() *routerd.ProbeConfig {
 		Data:     routerd.DataPlace{Path: filepath.Join(p.StateRoot, folderName), Rule: p.stateRule(), File: file},
 		Outage:   routerd.OutageConfig{Stick: p.openState, StickRule: p.fileRule()},
 	}
+	cfg.History = p.openHistory
+	return cfg
 }
 
 // openEcho opens the echo socket.

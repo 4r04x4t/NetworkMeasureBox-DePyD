@@ -70,10 +70,10 @@ var reviewedUnit = map[string]string{
 	"Service/ExecStart": "/usr/bin/nmbd --daemon",
 	// brief 2.3, REQ-AR-0048: an unprivileged user and the two folders the program expects
 	"Service/User":                     "nmbd",
-	"Service/RuntimeDirectory":         folderName,
+	"Service/RuntimeDirectory":         folderName + " " + historyFolder, // the history database's live file in RAM (S-02x)
 	"Service/RuntimeDirectoryMode":     fmt.Sprintf("%04o", runMode),
-	"Service/RuntimeDirectoryPreserve": "restart", // the crash file of a failed run must reach the next start (P-10a verify B1)
-	"Service/StateDirectory":           folderName,
+	"Service/RuntimeDirectoryPreserve": "restart",                        // the crash file of a failed run must reach the next start (P-10a verify B1)
+	"Service/StateDirectory":           folderName + " " + historyFolder, // its persistent copy
 	"Service/StateDirectoryMode":       fmt.Sprintf("%04o", stateMode),
 	"Service/UMask":                    "0077",
 	// brief 2.4, 8: no privilege and no capability

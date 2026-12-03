@@ -8,3 +8,7 @@ const (
 	sysGetrandom = 384
 	auditArch    = 0x40000028
 )
+
+// archRules: none on arm; the history database's VFS asks no ioctl there (its F2FS code is
+// built for amd64, arm64 and riscv64 only).
+func archRules() []flagRule { return nil }

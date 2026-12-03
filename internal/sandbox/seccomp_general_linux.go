@@ -82,13 +82,13 @@ const (
 func filterSpec() spec {
 	return spec{
 		arch: auditArch,
-		rules: []flagRule{
+		rules: append([]flagRule{
 			{nr: syscall.SYS_CLONE, arg: cloneFlagsArg, deny: cloneNewMask, need: cloneThread},
 			exactRule(syscall.SYS_UNSHARE, unshareFlagsArg, syscall.CLONE_FS),
 			exactRule(sysGetrandom, getrandomFlagsArg, getrandomFlags),
 			exactRule(syscall.SYS_DUP3, dup3NewFDArg, dup3NewFD),
 			exactRule(syscall.SYS_GETRUSAGE, getrusageWhoArg, getrusageSelf),
-		},
+		}, archRules()...),
 		alts:  []altRule{socketRule(), sockoptRule()},
 		noSys: noSysList(),
 		allow: allowList(),
