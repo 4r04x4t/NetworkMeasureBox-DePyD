@@ -3,12 +3,14 @@
 package dhcpc
 
 import (
+	"context"
 	"net"
 	"net/netip"
 	"os"
 	"testing"
 	"time"
 
+	nmbclock "nmb/internal/clock"
 	"nmb/internal/netd/dhcpd"
 	"nmb/internal/testbed/netns"
 	"nmb/internal/testbed/reserved"
@@ -65,4 +67,33 @@ func TestBroadcastFromNoAddressInNamespace(t *testing.T) {
 			t.Fatal("the offer did not arrive")
 		}
 	})
+}
+
+// On a real kernel, the ARP probe finds an address the far end holds and passes a free one.
+func TestARPProbeInNamespace(t *testing.T) {
+	tier.Need(t, tier.Netns, tier.Feature("box"))
+	netns.Run(t, func(b *netns.Bed) {
+		box, isp := b.Node("box"), b.Node("isp")
+		b.Cable(box, "wan0", isp, "i0")
+		taken := reserved.IPv4(reserved.BlockBoxWAN, 1)
+		b.Addr(isp, "i0", netip.PrefixFrom(taken, 24))
+		for addr, want := range map[netip.Addr]bool{taken: true, reserved.IPv4(reserved.BlockBoxWAN, 9): false} {
+			if used, err := probeOn(box, addr); err != nil || used != want {
+				t.Fatalf("%v: used %v, %v", addr, used, err)
+			}
+		}
+	})
+}
+
+// probeOn runs the ARP probe on n's wan0.
+func probeOn(n *netns.Node, addr netip.Addr) (used bool, err error) {
+	err = n.Do(func() (e error) {
+		ifi, e := net.InterfaceByName("wan0")
+		if e != nil {
+			return e
+		}
+		used, e = ARPProber("wan0", [6]byte(ifi.HardwareAddr), nmbclock.New(nil, nil))(context.Background(), addr)
+		return e
+	})
+	return used, err
 }

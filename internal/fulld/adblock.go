@@ -12,6 +12,7 @@ import (
 	"nmb/internal/clock"
 	"nmb/internal/routerd"
 	"nmb/internal/web/api/adblock"
+	"nmb/internal/web/api/backup"
 	"nmb/internal/web/server"
 )
 
@@ -51,4 +52,52 @@ func adblockArea(clk clock.Clock) area {
 		}
 		return a.Register(srv)
 	}
+}
+
+type adblockStatus struct {
+	State string `json:"state"`
+	Lists []struct {
+		ID      string `json:"id"`
+		Enabled bool   `json:"enabled"`
+	} `json:"lists"`
+	Allow []string `json:"allow"`
+	Deny  []string `json:"deny"`
+}
+
+func adblockCall(ctx context.Context, clk clock.Clock, r ctlproto.Request) (ctlproto.Reply, error) {
+	return ctlproto.Call(ctx, ctlproto.SocketPath, r, clk.Wall().Add(adblockBound))
+}
+
+func adblockPart(ctx context.Context, clk clock.Clock) (backup.AdblockPart, error) {
+	rep, err := adblockCall(ctx, clk, ctlproto.Request{Verb: "status"})
+	var st adblockStatus
+	if err == nil && (!rep.OK || json.Unmarshal(rep.Status, &st) != nil) {
+		err = errors.New("adblock: no status")
+	}
+	if err != nil {
+		return backup.AdblockPart{}, err
+	}
+	p := backup.AdblockPart{On: st.State != "off", Lists: []string{}, Allow: st.Allow, Deny: st.Deny}
+	for _, l := range st.Lists {
+		if l.Enabled {
+			p.Lists = append(p.Lists, l.ID)
+		}
+	}
+	if p.Allow == nil {
+		p.Allow = []string{}
+	}
+	if p.Deny == nil {
+		p.Deny = []string{}
+	}
+	return p, nil
+}
+
+func adblockDo(ctx context.Context, clk clock.Clock, op backup.Op) (bool, string, error) {
+	on := op.On
+	r := ctlproto.Request{Verb: op.Verb, State: op.State, Preset: op.Preset, Kind: op.Kind, Name: op.Name}
+	if op.Verb != "set_state" {
+		r.Enabled = &on
+	}
+	rep, err := adblockCall(ctx, clk, r)
+	return rep.OK, rep.Code, err
 }

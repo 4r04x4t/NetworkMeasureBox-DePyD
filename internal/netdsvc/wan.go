@@ -52,6 +52,13 @@ func (m *ModeCtl) WithWAN(plan func() (wanplan.Config, error), w WANWriter, open
 	return m
 }
 
+// WithWANLease keeps the DHCP lease across a restart in path and probes an address before it
+// is used (nil: no probe). Brief N-05 4.2.2.
+func (m *ModeCtl) WithWANLease(path string, probe func(link string, mac [6]byte) dhcpc.Prober) *ModeCtl {
+	m.ap.wanLease, m.ap.wanProbe = path, probe
+	return m
+}
+
 // startWAN brings the WAN's address up after the guard is verified (step 4 runs only after
 // step 1). It never fails the switch: router mode without internet is valid (N-03 3.3).
 func (a *applier) startWAN(ctx context.Context, s *rtnl.Snapshot, link string) {
@@ -101,6 +108,12 @@ func (a *applier) dhcpWAN(r *wanRun, s *rtnl.Snapshot, link string) {
 		return
 	}
 	c := &dhcpc.Client{MAC: [6]byte(mac), Clock: a.clk, Conn: conn, Apply: wanHost{w: a.wanW, idx: r.idx}, Logf: a.wanLogf}
+	if a.wanLease != "" {
+		c.Store = dhcpc.FileStore{Path: a.wanLease, Link: link, MAC: c.MAC}
+	}
+	if a.wanProbe != nil {
+		c.Probe = a.wanProbe(link, c.MAC)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	r.client, r.cancel, r.done, r.st.State = c, cancel, make(chan struct{}), "dhcp"
 	go func() { c.Run(ctx); close(r.done) }()

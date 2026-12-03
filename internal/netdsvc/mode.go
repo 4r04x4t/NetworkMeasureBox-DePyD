@@ -8,6 +8,8 @@ import (
 	"errors"
 	"io"
 	"net/netip"
+
+	"nmb/internal/netd/dhcpc"
 	"os"
 	"syscall"
 	"time"
@@ -214,6 +216,8 @@ type applier struct {
 	wanPlan    func() (wanplan.Config, error)
 	wanW       WANWriter
 	wanOpen    OpenDHCP
+	wanLease   string
+	wanProbe   func(link string, mac [6]byte) dhcpc.Prober
 	wanLog     func(string)
 	wan        *wanRun
 }

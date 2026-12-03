@@ -45,6 +45,19 @@ const (
 	declineWait = 10 * time.Second
 )
 
+// Store keeps the bound lease across a restart (INIT-REBOOT, RFC 2131 3.2; brief N-05 4.2.2
+// and B12): Save after every bind, Clear when the lease is lost. Load gives the saved lease and
+// when it ends (wall time); a store of another link or MAC gives nothing.
+type Store interface {
+	Load() (Lease, time.Time, bool)
+	Save(l Lease, ends time.Time)
+	Clear()
+}
+
+// Prober checks that no other host uses addr before it is used (RFC 5227 2.1.1); true: in
+// use. An error is "not known": the lease is used (a probe that cannot run never blocks the WAN).
+type Prober func(ctx context.Context, addr netip.Addr) (bool, error)
+
 // Status is what the page and the log show.
 type Status struct {
 	State  string // init, requesting, bound, renewing, rebinding, stopped
@@ -60,6 +73,9 @@ type Client struct {
 	Conn  Conn
 	Apply Host
 	Logf  func(code string)
+	// Store and Probe are optional (nil: no stored lease, no probe).
+	Store Store
+	Probe Prober
 
 	mu     sync.Mutex
 	status Status
@@ -101,12 +117,16 @@ func (c *Client) Run(ctx context.Context) {
 	stop := context.AfterFunc(ctx, func() { _ = c.Conn.Close() })
 	defer stop()
 	go c.read()
+	l, rem, ok := c.reboot(ctx)
 	for ctx.Err() == nil {
-		l, ok := c.acquire(ctx)
 		if !ok {
-			break
+			if l, ok = c.acquire(ctx); !ok {
+				break
+			}
+			rem = l.Time
 		}
-		c.hold(ctx, l)
+		c.hold(ctx, l, rem)
+		ok = false
 	}
 	c.set("stopped", nil)
 }
@@ -158,7 +178,13 @@ func (c *Client) acquire(ctx context.Context) (Lease, bool) {
 			continue
 		}
 		c.set("requesting", nil)
-		if l, ok := c.request(ctx, xid, off, start); ok {
+		l, ok := c.request(ctx, xid, off, start)
+		if ok && c.inUse(ctx, l) {
+			c.send(ask{typ: decline, xid: xid, mac: c.MAC, reqIP: l.Addr.Addr(), serverID: l.Server, bcast: true}, netip.Addr{})
+			c.decline(ctx)
+			ok = false
+		}
+		if ok {
 			return l, true
 		}
 		c.set("init", nil)
@@ -187,6 +213,78 @@ func (c *Client) request(ctx context.Context, xid uint32, off answer, start cloc
 	return Lease{}, false
 }
 
+// inUse probes the leased address; a probe error counts as free (logged).
+func (c *Client) inUse(ctx context.Context, l Lease) bool {
+	if c.Probe == nil {
+		return false
+	}
+	used, err := c.Probe(ctx, l.Addr.Addr())
+	switch {
+	case err != nil:
+		c.log("dhcpc_probe_failed")
+	case used:
+		c.log("dhcpc_address_in_use")
+	}
+	return used && err == nil
+}
+
+// reboot is INIT-REBOOT with the stored lease: a broadcast REQUEST for its address (option 50,
+// no server id) at 4, 8 and 16 s. An ACK binds the answer; a NAK clears the store and starts
+// INIT; silence keeps the stored lease for the time it has left (RFC 2131 3.2 step 4).
+func (c *Client) reboot(ctx context.Context) (Lease, time.Duration, bool) {
+	l, ends, ok := c.stored()
+	if !ok {
+		return Lease{}, 0, false
+	}
+	c.set("rebooting", nil)
+	xid, start, d := newXID(), c.Clock.Mono(), firstWait
+	for range requestTry {
+		c.send(ask{typ: request, xid: xid, mac: c.MAC, secs: c.secs(start), reqIP: l.Addr.Addr(), bcast: true, host: c.Host}, netip.Addr{})
+		a, got := c.wait(ctx, d, xid, func(a answer) bool { return a.typ == nak || a.typ == ack && a.yiaddr == l.Addr.Addr() })
+		d *= 2
+		switch {
+		case got && a.typ == ack:
+			n := leaseOf(a)
+			return n, n.Time, true
+		case got:
+			c.log("dhcpc_nak")
+			c.Store.Clear()
+			return Lease{}, 0, false
+		case ctx.Err() != nil:
+			return Lease{}, 0, false
+		}
+	}
+	return c.leftOf(l, ends)
+}
+
+// stored is the saved lease when there is one that has not ended and does not end after its
+// own time from now (a clock that moved back); else the store is cleared.
+func (c *Client) stored() (Lease, time.Time, bool) {
+	if c.Store == nil {
+		return Lease{}, time.Time{}, false
+	}
+	l, ends, ok := c.Store.Load()
+	left := ends.Sub(c.Clock.Wall())
+	if !ok || l.Time > 0 && (left <= 0 || left > l.Time) {
+		c.Store.Clear()
+		return Lease{}, time.Time{}, false
+	}
+	return l, ends, true
+}
+
+// leftOf keeps a stored lease that no server answered for the time it has left (0: infinite).
+func (c *Client) leftOf(l Lease, ends time.Time) (Lease, time.Duration, bool) {
+	if l.Time == 0 {
+		return l, 0, true
+	}
+	left := ends.Sub(c.Clock.Wall())
+	if left <= 0 {
+		c.Store.Clear()
+		return Lease{}, 0, false
+	}
+	return l, left, true
+}
+
 // leaseOf takes the lease's values: a missing or odd mask is /32; a router outside the subnet
 // is not used.
 func leaseOf(a answer) Lease {
@@ -207,14 +305,17 @@ func leaseOf(a answer) Lease {
 // hold is BOUND, RENEWING and REBINDING; it returns when the lease is lost (NAK, end, or a
 // failed bind) or ctx ends, with the lease dropped. A renewed lease is bound again in place
 // (a new address replaces the old one after it is set).
-func (c *Client) hold(ctx context.Context, l Lease) {
+func (c *Client) hold(ctx context.Context, l Lease, rem time.Duration) {
 	for {
-		bound := c.Clock.Mono()
-		if err := c.Apply.Bind(ctx, l, l.Time); err != nil {
+		bound := c.Clock.Mono().Add(-(l.Time - rem)) // a stored lease began before now
+		if err := c.Apply.Bind(ctx, l, rem); err != nil {
 			c.log("dhcpc_bind_failed")
 			c.Apply.Drop(context.WithoutCancel(ctx), l)
 			c.decline(ctx)
 			return
+		}
+		if c.Store != nil {
+			c.Store.Save(l, c.Clock.Wall().Add(rem))
 		}
 		c.set("bound", &l)
 		if l.Time == 0 {
@@ -225,6 +326,9 @@ func (c *Client) hold(ctx context.Context, l Lease) {
 		a, ok := c.renew(ctx, l, bound, l.T1, l.T2, l.Time)
 		if !ok {
 			c.Apply.Drop(context.WithoutCancel(ctx), l)
+			if ctx.Err() == nil && c.Store != nil {
+				c.Store.Clear() // lost; a stop keeps it for the next start
+			}
 			return
 		}
 		next := leaseOf(a)
@@ -233,7 +337,7 @@ func (c *Client) hold(ctx context.Context, l Lease) {
 				c.Apply.Drop(ctx, l)
 			}
 		}
-		l = next
+		l, rem = next, next.Time
 	}
 }
 

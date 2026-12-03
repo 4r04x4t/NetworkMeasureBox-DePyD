@@ -5,10 +5,12 @@ package fulld
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"nmb/internal/clock"
 	"nmb/internal/routerd"
+	"nmb/internal/web/api/backup"
 	"nmb/internal/web/api/wg"
 	"nmb/internal/web/server"
 	"nmb/internal/wg/ctlproto"
@@ -38,4 +40,34 @@ func wgArea(clk clock.Clock) area {
 		}
 		return a.Register(srv)
 	}
+}
+
+type wgStatus struct {
+	Enabled bool `json:"enabled"`
+	backup.WGSettings
+	Peers []backup.WGPeer `json:"peers"`
+}
+
+func wgPart(ctx context.Context, clk clock.Clock) (backup.WGPart, error) {
+	rep, err := ctlproto.Call(ctx, ctlproto.SocketPath, ctlproto.Request{Verb: "status"}, clk.Wall().Add(wgBound))
+	var st wgStatus
+	if err == nil && (!rep.OK || json.Unmarshal(rep.Status, &st) != nil) {
+		err = errors.New("wg: no status")
+	}
+	if err != nil {
+		return backup.WGPart{}, err
+	}
+	if st.DNS == nil {
+		st.DNS = []string{}
+	}
+	if st.Peers == nil {
+		st.Peers = []backup.WGPeer{}
+	}
+	return backup.WGPart{Enabled: st.Enabled, Settings: st.WGSettings, Peers: st.Peers}, nil
+}
+
+func wgDo(ctx context.Context, clk clock.Clock, op backup.Op) (bool, string, error) {
+	r := ctlproto.Request{Verb: op.Verb, Name: op.Name, PublicKey: op.PublicKey, Settings: op.Settings}
+	rep, err := ctlproto.Call(ctx, ctlproto.SocketPath, r, clk.Wall().Add(wgBound))
+	return rep.OK, rep.Code, err
 }

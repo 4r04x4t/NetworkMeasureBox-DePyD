@@ -54,3 +54,4 @@ ipv6 1:: not an address of anyone: a token of a fuzz corpus input of internal/pr
 key -----BEGIN\sEC\sPRIVATE\sKEY----- not a secret: the PEM header inside a strings.Repeat benchmark input quoted in docs/briefs/C-04a-notes.md (no key body)
 ipv4 178.162.226.176 a public iPerf3 speed-test server named in WORK_STATUS.md; public infrastructure, no personal or site data
 ipv4 216.218.207.42 a public iPerf3 speed-test server named in WORK_STATUS.md; public infrastructure, no personal or site data
+key regexp.MustCompile(`^[0-9a-f]{32}$`) not a secret: the form check of the report part id in internal/bot/nmbdctl/report.go (tokenForm, 32 hex digits), a pattern, no value

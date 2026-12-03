@@ -42,8 +42,8 @@ func (f *fakeNet) Send(b []byte, to netip.Addr) error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.sent = append(f.sent, map[byte]string{dhcpd.Discover: "discover", dhcpd.Request: "request"}[m.Type]+" "+to.String())
-	if f.silent {
+	f.sent = append(f.sent, map[byte]string{dhcpd.Discover: "discover", dhcpd.Request: "request", dhcpd.Decline: "decline"}[m.Type]+" "+to.String())
+	if f.silent || m.Type == dhcpd.Decline {
 		return nil
 	}
 	r := dhcpd.Reply{To: m, Server: server, YIAddr: given, Mask: netip.MustParsePrefix("192.0.2.0/24"), Lease: f.lease, Router: server,
@@ -106,11 +106,14 @@ func (h *fakeHost) Drop(context.Context, Lease) {
 	h.mu.Unlock()
 }
 
-func start(t *testing.T, lease time.Duration) (*Client, *fakeNet, *fakeHost, *tclock.FakeClock, func()) {
+func start(t *testing.T, lease time.Duration, opts ...func(*Client, *fakeNet)) (*Client, *fakeNet, *fakeHost, *tclock.FakeClock, func()) {
 	clk := tclock.New(time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), nil)
 	n := &fakeNet{in: make(chan []byte, 8), lease: lease}
 	h := &fakeHost{}
 	c := &Client{MAC: mac, Clock: clk, Conn: n, Apply: h}
+	for _, o := range opts {
+		o(c, n)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { c.Run(ctx); close(done) }()
@@ -164,10 +167,7 @@ func TestLeaseLife(t *testing.T) {
 
 // A NAK to the REQUEST starts over; stopping drops the lease.
 func TestNakAndStop(t *testing.T) {
-	c, n, h, clk, stop := start(t, time.Hour)
-	n.mu.Lock()
-	n.nak = true
-	n.mu.Unlock()
+	c, n, h, clk, stop := start(t, time.Hour, func(_ *Client, n *fakeNet) { n.nak = true })
 	until(t, clk, c, "init", 0)
 	n.mu.Lock()
 	n.nak = false

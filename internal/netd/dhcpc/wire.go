@@ -22,6 +22,7 @@ const (
 	discover byte = 1
 	offer    byte = 2
 	request  byte = 3
+	decline  byte = 4
 	ack      byte = 5
 	nak      byte = 6
 )
