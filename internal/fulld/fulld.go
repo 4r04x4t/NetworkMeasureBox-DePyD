@@ -190,7 +190,8 @@ func WithSignals(d routerd.Deps) routerd.Deps {
 
 // StatusDeps wires the status client: the same folder and boot source as the daemon's.
 func StatusDeps(p Places, asJSON bool, stdout, stderr io.Writer) routerd.StatusDeps {
-	return routerd.StatusDeps{Boot: routerd.NewBootSource(), Folder: p.Folder(), Out: stdout, Stderr: stderr, JSON: asJSON}
+	out := &webLoginOut{to: stdout, state: p.WebLoginState, json: asJSON}
+	return routerd.StatusDeps{Boot: routerd.NewBootSource(), Folder: p.Folder(), Out: out, Stderr: stderr, JSON: asJSON}
 }
 
 // ResultsDeps wires the client of --results and --outages.

@@ -20,6 +20,7 @@ import (
 	"nmb/internal/testbed/host"
 	"nmb/internal/web/gui"
 	"nmb/internal/web/lite"
+	"nmb/internal/web/login"
 	"nmb/internal/web/server"
 )
 
@@ -79,6 +80,16 @@ func (noAuth) Confirm(netip.Addr, string, []byte) lite.LoginAnswer {
 	return lite.LoginAnswer{Result: lite.LoginFailed}
 }
 func (noAuth) Left(string) (time.Duration, bool) { return 0, false }
+
+// The general login's methods (package S-01h), fail closed: no default, no must-change, no change.
+func (noAuth) LoginFrom(netip.Addr, []byte, bool) lite.LoginAnswer {
+	return lite.LoginAnswer{Result: lite.LoginFailed}
+}
+func (noAuth) MustChange(string) bool { return false }
+func (noAuth) Source() login.Source   { return login.SourceRefused }
+func (noAuth) Change(netip.Addr, string, []byte, []byte, bool) login.ChangeAnswer {
+	return login.ChangeAnswer{}
+}
 
 func general(t *testing.T) *server.Server {
 	t.Helper()

@@ -193,6 +193,26 @@ func TestNoSecretInLogs(t *testing.T) {
 	if kinds != 1 || b.noticed(server.NoticePanic) != 1 {
 		t.Fatalf("%d kinds, %d panics", kinds, b.noticed(server.NoticePanic))
 	}
+	credentialRefusals(t)
+}
+
+// credentialRefusals (S-01h section 5): every refusal of sys.credentials, with the test password
+// as the current and the new one; the bed's cleanup fails when any refusal carries it, and the
+// server notices nothing.
+func credentialRefusals(t *testing.T) {
+	d := defaultBed(t, nil)
+	s := d.signInDefault()
+	for _, body := range []string{credBody(password, "root", password), credBody(password, "admin", password),
+		credBody(password, "admin", "admin"), credBody(password, "admin", password+"\\u0001"), credBody(password, "admin", newPassword),
+		credBody("admin", "admin", password+password+password+password+password+password+password)} {
+		if a := d.changePassword(s, body); a.status < 400 {
+			t.Fatalf("not refused: %s", body)
+		}
+	}
+	root := newBed(t, nil)
+	rs := root.signIn()
+	want(t, "managed", root.changePassword(rs, credBody(password, "admin", newPassword)), 409, server.CodeCredentialsManaged)
+	d.notices.Range(func(kind, _ any) bool { t.Errorf("notice %v", kind); return true })
 }
 
 // F-04e 4.11: reads 20 a second with a burst of 40 per session or address, actions 2 a second

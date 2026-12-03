@@ -96,10 +96,29 @@ func loadUI(t *testing.T) *ui.UI {
 	return u
 }
 
-// waitFor yields until cond holds; the real deadline only fails a hung test.
+// hangGuard is a test's one real-time guard: it only fails a test that hangs, and is never a
+// pass condition. One guard spans the whole test (a guard made per wait would outlive its wait
+// and fail a slow but healthy test, and a guard per connection would close the connections of
+// a long test under load).
+const hangGuard = 120 * time.Second
+
+var guards sync.Map // testing.TB -> context.Context
+
+func guard(t testing.TB) context.Context {
+	if g, ok := guards.Load(t); ok {
+		return g.(context.Context)
+	}
+	g, loaded := guards.LoadOrStore(t, tier.RealDeadline(t, hangGuard))
+	if !loaded {
+		t.Cleanup(func() { guards.Delete(t) })
+	}
+	return g.(context.Context)
+}
+
+// waitFor yields until cond holds; the test's hang guard only fails a hung test.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	ctx := tier.RealDeadline(t, 20*time.Second)
+	ctx := guard(t)
 	for !cond() {
 		if ctx.Err() != nil {
 			t.Fatalf("not reached: %s", what)
@@ -140,8 +159,9 @@ type bed struct {
 	clk       *fake.FakeClock
 	srv       *server.Server
 	ln        *pipeListener
-	login     *login.Login
-	loginPath string
+	login     *login.General
+	loginPath string // root's file
+	ownPath   string // the daemon's own file
 	health    atomic.Value
 	public    atomic.Bool
 	first     atomic.Bool
@@ -154,13 +174,16 @@ func newBedTuned(t *testing.T, edit func(*server.Config), tune func(*server.Serv
 	t.Helper()
 	b := &bed{t: t, clk: fake.New(time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), nil)}
 	b.health.Store(server.HealthOK)
-	b.loginPath = filepath.Join(t.TempDir(), "web-login")
+	dir := t.TempDir()
+	b.loginPath, b.ownPath = filepath.Join(dir, "web-login"), filepath.Join(dir, "own-web-login")
 	b.setPassword(password)
 	own := login.Owner{UID: os.Getuid(), GID: os.Getgid()}
-	l, err := login.New(login.Config{Clock: b.clk, Path: b.loginPath, Owner: own, Random: counting()})
+	l, err := login.NewGeneral(login.GeneralConfig{Config: login.Config{Clock: b.clk, Path: b.loginPath, Owner: own, Random: counting()},
+		OwnPath: b.ownPath, OwnOwner: own})
 	if err != nil {
 		t.Fatal(err)
 	}
+	l.SetIterations(hashRounds)
 	b.login = l
 	cfg := server.Config{Clock: b.clk, UI: loadUI(t), Auth: l, Getuid: func() int { return 1000 },
 		Health:         func() string { return b.health.Load().(string) },
@@ -222,7 +245,7 @@ func (b *bed) dial(local, remote string) net.Conn {
 	b.t.Helper()
 	c, s := net.Pipe()
 	b.t.Cleanup(func() { _ = c.Close() })
-	stop := context.AfterFunc(tier.RealDeadline(b.t, 30*time.Second), func() { _ = c.Close() })
+	stop := context.AfterFunc(guard(b.t), func() { _ = c.Close() })
 	b.t.Cleanup(func() { stop() })
 	select {
 	case b.ln.ch <- pipeConn{Conn: s, local: tcpAddr(local), remote: tcpAddr(remote)}:

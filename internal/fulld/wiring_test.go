@@ -32,20 +32,26 @@ func TestFullModesWired(t *testing.T) {
 		res := ResultsDeps(p, on, &out, &errOut)
 		sp := SpeedTestDeps(p, on, &out, &errOut)
 		all(t, map[string]bool{
-			"status: --json as given":              st.JSON == on,
-			"status: the places' folder":           reflect.DeepEqual(st.Folder, p.Folder()),
-			"status: stdout and stderr":            st.Out == io.Writer(&out) && st.Stderr == io.Writer(&errOut),
-			"status: the machine's boot source":    st.Boot != nil && st.Clock == nil,
-			"results: --outages as given":          res.Outages == on,
-			"results: the places' folder":          reflect.DeepEqual(res.Folder, p.Folder()),
-			"results: stdout and stderr":           res.Out == io.Writer(&out) && res.Stderr == io.Writer(&errOut),
-			"speedtest: --speedtest-cancel given":  sp.Cancel == on,
-			"speedtest: the places' folder":        reflect.DeepEqual(sp.Folder, p.Folder()),
-			"speedtest: stdout and stderr":         sp.Out == io.Writer(&out) && sp.Stderr == io.Writer(&errOut),
-			"speedtest: the client's own poll":     sp.Poll == 0 && sp.Clock == nil,
-			"the folder is /run/nmbd of that user": p.Folder().Root == runRoot && p.Folder().Rule.UID == 990,
+			"status: --json as given":                           st.JSON == on,
+			"status: the places' folder":                        reflect.DeepEqual(st.Folder, p.Folder()),
+			"status: stdout (with web_login, S-01h) and stderr": statusOutTo(st.Out, &out) && st.Stderr == io.Writer(&errOut),
+			"status: the machine's boot source":                 st.Boot != nil && st.Clock == nil,
+			"results: --outages as given":                       res.Outages == on,
+			"results: the places' folder":                       reflect.DeepEqual(res.Folder, p.Folder()),
+			"results: stdout and stderr":                        res.Out == io.Writer(&out) && res.Stderr == io.Writer(&errOut),
+			"speedtest: --speedtest-cancel given":               sp.Cancel == on,
+			"speedtest: the places' folder":                     reflect.DeepEqual(sp.Folder, p.Folder()),
+			"speedtest: stdout and stderr":                      sp.Out == io.Writer(&out) && sp.Stderr == io.Writer(&errOut),
+			"speedtest: the client's own poll":                  sp.Poll == 0 && sp.Clock == nil,
+			"the folder is /run/nmbd of that user":              p.Folder().Root == runRoot && p.Folder().Rule.UID == 990,
 		})
 	}
+}
+
+// statusOutTo: the status client's output is stdout with web_login added (package S-01h D5(c)).
+func statusOutTo(w io.Writer, out *bytes.Buffer) bool {
+	o, ok := w.(*webLoginOut)
+	return ok && o.to == io.Writer(out)
 }
 
 // REQ-RM-0001, wiring (F4): the daemon's Deps carry every part: the probe, the speed foundation
