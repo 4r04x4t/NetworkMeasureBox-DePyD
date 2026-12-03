@@ -13,17 +13,21 @@ import (
 	"nmb/internal/config/speedconf"
 	"nmb/internal/netx"
 	"nmb/internal/speed/librespeed"
+	"nmb/internal/speed/rtr"
 )
 
 // M04C-R10: speedRun gives iPerf3 and the set with LibreSpeed, made from the settings, with its
 // bounds from the engine package; iPerf3's resolver stays as it was (nil); names resolve
 // through resolv.conf's servers and none is an error.
 func TestSpeedRunWiresEngineSet(t *testing.T) {
-	rd := speedRun(func() (*debug.BuildInfo, bool) { return nil, false })
-	if rd.Engine == nil || rd.Resolve != nil || len(rd.General.Engines) != 1 || rd.General.Lookup == nil {
+	rd := speedRun(func() (*debug.BuildInfo, bool) { return nil, false }, StateOpener{})
+	if rd.Engine == nil || rd.Resolve != nil || len(rd.General.Engines) != 2 || rd.General.Lookup == nil {
 		t.Fatalf("deps %+v", rd)
 	}
-	m := rd.General.Engines[0]
+	if r := rd.General.Engines[0]; r.Code != rtr.Code || r.Version != rtr.EngineVersion {
+		t.Fatalf("rtr maker %+v", r)
+	}
+	m := rd.General.Engines[1]
 	st := speedconf.Read(speedconf.Source{Folder: filepath.Join(t.TempDir(), "none")})
 	e, err := m.Make(st)
 	if err != nil || e.Code() != librespeed.Code || m.Code != librespeed.Code || m.Version != librespeed.EngineVersion {

@@ -4,6 +4,7 @@ package fulld
 
 import (
 	"context"
+	"errors"
 	"net/netip"
 	"runtime/debug"
 	"time"
@@ -12,21 +13,90 @@ import (
 	"nmb/internal/netx"
 	"nmb/internal/speed"
 	"nmb/internal/speed/librespeed"
+	"nmb/internal/speed/rtr"
 	"nmb/internal/speed/runner"
+	"nmb/internal/statefile"
 	"nmb/internal/statefile/kernrand"
 )
 
-// The general build's engine set beside iPerf3 (package M-04c, brief M-04c R10): LibreSpeed,
-// made per job from the settings read for it, as --speedtest-direct makes it. Its server names
-// are resolved through the daemon's resolver (netx.Resolver over resolv.conf's name servers);
-// iPerf3's resolution stays as it is (the orchestrator's decision).
+// The general build's engine set beside iPerf3 (package M-04c, brief M-04c R10): RTR-NetTest
+// (M-08) and LibreSpeed, made per job from the settings read for it, as --speedtest-direct makes
+// LibreSpeed. Their server names are resolved through the daemon's resolver (netx.Resolver over
+// resolv.conf's name servers); iPerf3's resolution stays as it is (the orchestrator's decision).
 
-// engineSet is the set: every engine is made per job, so none is missing at the start.
-func engineSet(read func() (*debug.BuildInfo, bool), src netx.Sources) runner.GeneralOptions {
+// engineSet is the set: every engine is made per job, so none is missing at the start. state
+// opens the daemon's state folder, where RTR keeps its consent and client UUID per service.
+func engineSet(read func() (*debug.BuildInfo, bool), src netx.Sources, state StateOpener) runner.GeneralOptions {
 	return runner.GeneralOptions{
-		Engines: []runner.EngineMaker{libreSpeed(Identity(read))},
+		Engines: []runner.EngineMaker{rtrEngine(Identity(read), state), libreSpeed(Identity(read))},
 		Lookup:  lookup(src),
 	}
+}
+
+// StateOpener opens the daemon's state folder with the rule of its files.
+type StateOpener struct {
+	Open func() (*statefile.Dir, error)
+	Rule statefile.FileRule
+}
+
+// rtrEngine is M-08's engine with the build's identity, the system roots, RTR's default control
+// service (the [rtr] keys do not exist yet, brief M-08 B1) and rtr_interval_min as loop mode's
+// max_delay. It runs only after a person accepted RTR's terms for the service (D5).
+func rtrEngine(identity string, state StateOpener) runner.EngineMaker {
+	return runner.EngineMaker{
+		Code:    rtr.Code,
+		Version: rtr.EngineVersion,
+		Make: func(st speedconf.Settings) (speed.Engine, error) {
+			return rtr.New(rtr.Deps{Random: kernrand.Read, Version: identity, State: rtrState{o: state}},
+				rtr.Config{IntervalMin: st.Speedtest.RTRIntervalMin})
+		},
+		Bounds: func(speedconf.Settings) (time.Duration, uint64) { return rtr.RunBound(), rtr.Overshoot() },
+	}
+}
+
+// rtrStateMax bounds each RTR state file.
+const rtrStateMax = 4 << 10
+
+// rtrState is rtr.State on the daemon's state folder: strict reads (O_NOFOLLOW, owner, size),
+// atomic writes with mode 0600.
+type rtrState struct{ o StateOpener }
+
+func (s rtrState) rule() statefile.FileRule {
+	r := s.o.Rule
+	r.MaxBytes, r.AbsentNormal = rtrStateMax, true
+	return r
+}
+
+func (s rtrState) Read(name string) ([]byte, bool) {
+	d, err := s.o.Open()
+	if err != nil {
+		return nil, false
+	}
+	defer func() { _ = d.Close() }()
+	b, err := d.Read(name, s.rule())
+	return b, err == nil
+}
+
+func (s rtrState) Write(name string, data []byte) error {
+	d, err := s.o.Open()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = d.Close() }()
+	return d.WriteAtomic(name, data, s.rule())
+}
+
+func (s rtrState) Remove(name string) error {
+	d, err := s.o.Open()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = d.Close() }()
+	var se *statefile.Error
+	if err := d.Remove(name); err != nil && !(errors.As(err, &se) && se.Reason == statefile.ReasonMissing) {
+		return err
+	}
+	return nil
 }
 
 // libreSpeed is M-17's engine with the build's identity as its User-Agent and the system roots.

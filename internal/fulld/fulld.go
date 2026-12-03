@@ -255,7 +255,7 @@ func (p Places) Speed() routerd.SpeedDeps {
 		Stick:     p.openState,
 		StickRule: p.fileRule(),
 		Listening: p.listening(netx.SystemSources()),
-		Run:       speedRun(debug.ReadBuildInfo),
+		Run:       speedRun(debug.ReadBuildInfo, StateOpener{Open: p.openState, Rule: p.fileRule()}),
 	}
 }
 
@@ -273,15 +273,15 @@ func engineDeps(read func() (*debug.BuildInfo, bool)) iperf3.Deps {
 // speedRun wires the speed-test runner: M-09a's iPerf3 engine with the router's limits (owner
 // question Q5, default taken: a limit set of the full profile is M-04's), its cookie and payload
 // seed from the kernel, the unbound dialer and the link facts of the kernel's files, and the
-// engine set of the general build (M-04c: LibreSpeed, speedset.go). An iPerf3 engine that cannot
+// engine set of the general build (M-04c: RTR and LibreSpeed, speedset.go). An iPerf3 engine that cannot
 // be made leaves the runner out.
-func speedRun(read func() (*debug.BuildInfo, bool)) routerd.RunDeps {
+func speedRun(read func() (*debug.BuildInfo, bool), state StateOpener) routerd.RunDeps {
 	e, err := iperf3.New(engineDeps(read), iperf3.RouterLimits())
 	if err != nil {
 		return routerd.RunDeps{}
 	}
 	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
-		Links: runner.SysLinks{Src: netx.SystemSources()}, General: engineSet(read, netx.SystemSources())}
+		Links: runner.SysLinks{Src: netx.SystemSources()}, General: engineSet(read, netx.SystemSources(), state)}
 }
 
 // tcpRmemMax reads net.ipv4.tcp_rmem max at the start of a download; not read: absent.

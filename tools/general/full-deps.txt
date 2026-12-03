@@ -4,7 +4,8 @@
 # that appears or goes is a reviewed change of this file. The router build has its own list,
 # tools/router/router-deps.txt, which says who brings what.
 # P-10a: the daemon body (internal/routerd) and what it needs, wired by internal/fulld; M-17:
-# the foreground speed test (internal/speed/general, librespeed, plainhttp).
+# the foreground speed test (internal/speed/general, librespeed, plainhttp). M-08: the RTR engine
+# of the daemon's engine set (internal/speed/rtr, rtr/rmbt).
 nmb/cmd/nmbd
 nmb/internal/buildinfo
 nmb/internal/clock
@@ -31,6 +32,8 @@ nmb/internal/speed/iperf3/client
 nmb/internal/speed/iperf3/proto
 nmb/internal/speed/librespeed
 nmb/internal/speed/plainhttp
+nmb/internal/speed/rtr
+nmb/internal/speed/rtr/rmbt
 nmb/internal/speed/runner
 nmb/internal/speed/sched
 nmb/internal/speedstore
