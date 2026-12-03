@@ -31,3 +31,16 @@ func TestNoBodyWithoutTheTag(t *testing.T) {
 		}
 	}
 }
+
+// The system modes too: built without the tag nothing of nmbd's code runs, not even the
+// places of fulld.System (no read of /etc/passwd).
+func TestNoSystemModeWithoutTheTag(t *testing.T) {
+	for _, m := range systemModes() {
+		var out, errOut bytes.Buffer
+		clk := clock.New(nil, nil)
+		code := run([]string{"--" + m}, &out, &errOut, sandbox.Unsupported, clk, clk.Mono())
+		if code != exitNoBody || out.Len() != 0 || !strings.Contains(errOut.String(), "built without the tag nmbprobe") {
+			t.Errorf("--%s: exit %d, stdout %q, stderr %q", m, code, out.String(), errOut.String())
+		}
+	}
+}

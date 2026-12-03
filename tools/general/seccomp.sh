@@ -8,9 +8,14 @@
 #                 tools/general/seccomp-workload.sh in a private user and network namespace
 #                 (the four targets on lo, an outage, the web page with a login, an iPerf3
 #                 test against a local iperf3 server, two starts, the password set and
-#                 cleared), and nmbd's foreground LibreSpeed run against tools/general/lsfake
-#                 in a namespace with a made-up /etc (mode direct). QEMU answers the seccomp call with ENOSYS, so the programs run on
-#                 unfiltered and the trace after the first seccomp line is everything they call.
+#                 cleared), and in a namespace with a made-up /etc, /run and /var/lib (mode
+#                 direct) nmbd's foreground LibreSpeed run (--speedtest-direct) against
+#                 tools/general/lsfake and root's clients that read /etc/passwd (--status,
+#                 --outages, --results, --speedtest, --speedtest-cancel, --web-password). QEMU
+#                 answers the seccomp call with ENOSYS, so the programs run on unfiltered and the
+#                 trace after the first seccomp line is everything they call. The shipped nmbd
+#                 refuses every one of those modes there, so the helper runs them in its system
+#                 modes: the same code on the same places, without the proof only.
 #   drift ARCH    seccompgen -arch ARCH check (allow list = trace, generated file up to date),
 #                 runtime (runtime group = the toolchain's SYS_ names without the reviewed
 #                 unused ones) and justify (every allowed call has its source), on the files
@@ -18,7 +23,8 @@
 #   enforce ARCH MODE
 #                 on a kernel that runs ARCH programs itself (amd64 on a PC; arm64 and arm on a
 #                 64-bit Pi): the same workload with the filter ON (the helper's lines must
-#                 say "installed"), MODE netns or host as in seccomp-workload.sh. With strace
+#                 say "installed"), MODE netns or host as in seccomp-workload.sh; with netns
+#                 also the mode direct with the shipped nmbd itself, filter on. With strace
 #                 in PATH the run is traced, every call after the seccomp call that the filter
 #                 answered EPERM or ENOSYS is listed, and the list must be the reviewed one
 #                 (internal/sandbox/refused_linux_ARCH.txt); a call ended by a signal fails.
@@ -32,7 +38,7 @@ readonly OUT_ROOT=${NMB_GATE_OUT:?the result folder}
 : "${NMB_GATE_JOBS:?}"
 readonly PROBE_TAGS=nmbprobe
 readonly SANDBOX=internal/sandbox
-readonly TRACES='help version refuse webset daemon1 daemon2 webclear direct'
+readonly TRACES='help version refuse webset daemon1 daemon2 webclear direct rootwebset rootstatus rootoutages rootresults rootspeed rootcancel'
 
 usage() {
 	echo 'usage: tools/general/seccomp.sh trace|drift ARCH | enforce ARCH netns|host   (ARCH: amd64, arm64 or arm)' >&2
@@ -95,9 +101,17 @@ step_trace() {
 	trap "rm -rf -- '$WORK'" RETURN
 	env NMB_TRACE=qemu NMB_QEMU="$QEMU" unshare --user --map-root-user --net \
 		bash tools/general/seccomp-workload.sh netns "$WORK/root" "$OUT" "$OUT/fullprobe"
+	# the shipped nmbd refuses --speedtest-direct and root's clients under QEMU user mode (above):
+	# the helper's system modes run the same code there
 	env NMB_TRACE=qemu NMB_QEMU="$QEMU" NMB_LSFAKE="$OUT/lsfake" unshare --user --map-root-user --net --mount \
-		bash tools/general/seccomp-workload.sh direct "$WORK/root" "$OUT" "$OUT/nmbd"
+		bash tools/general/seccomp-workload.sh direct "$WORK/root" "$OUT" "$OUT/fullprobe"
 	grep -q '"sandbox_state"' -- "$OUT/run-daemon1.out" || { echo 'the traced run does not say its sandbox state'; return 1; }
+	rc=0
+	out=$("$QEMU" "$OUT/nmbd" --speedtest-direct 2>&1) || rc=$?
+	if [ "$rc" -ne 1 ] || ! grep -q 'seccomp filter not installed; refusing to start' <<<"$out"; then
+		printf 'nmbd --speedtest-direct under QEMU user mode exited %s, want the refusal and 1:\n%s\n' "$rc" "$out"
+		return 1
+	fi
 	wc -l -- "$OUT"/trace-*.log
 }
 

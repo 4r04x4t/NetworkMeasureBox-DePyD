@@ -212,7 +212,21 @@ without a filter and the trace after the first `seccomp` line holds every call i
 | `daemon1` | `fullprobe` | a daemon start on fresh folders; 80 s of the probe to the four default targets every 500 ms, across a minute boundary; an outage of 24 s (every target lost) and its end; the web page: refused without a session, login, page, session, status, outages, results, stream, logout; the status, outages and results clients; a person's iPerf3 test through the daemon, download then upload, against iperf3 3.16; the stop by SIGTERM |
 | `daemon2` | `fullprobe` | a second start on the same folders: old markers read, a planted temporary file swept |
 | `webclear` | `fullprobe` | the password removed (`--web-password-clear`) |
-| `direct` | the shipped `nmbd` | `--speedtest`: M-17's foreground LibreSpeed run: settings read, two names resolved over UDP, the server list fetched and download, upload and ping measured over HTTPS (TLS 1.3, the certificate checked against the system file) against `tools/general/lsfake` |
+| `direct` | `fullprobe --speedtest-direct` (under QEMU; the shipped `nmbd --speedtest-direct` in the enforce step) | M-17's foreground LibreSpeed run (`general.Main`, as `nmbd --speedtest-direct` calls it): settings read, two names resolved over UDP, the server list fetched and download, upload and ping measured over HTTPS (TLS 1.3, the certificate checked against the system file) against `tools/general/lsfake` |
+| `rootwebset`, `rootstatus`, `rootoutages`, `rootresults`, `rootspeed`, `rootcancel` | `fullprobe --web-password`, `--status`, `--outages`, `--results`, `--speedtest`, `--speedtest-cancel` without `--root` (the shipped `nmbd` with the same options in the enforce step) | root's clients of P-10a-2 on `fulld.System()`: uid 0 reads a made-up `/etc/passwd` whole (`openat`, `fstat`, `read`, `close`), finds the user `nmbd` (uid 372) and opens `/var/lib/nmbd` with `O_DIRECTORY\|O_NOFOLLOW` and `fstat`s it. The namespace maps uid 0 only, so 372 owns nothing: `--web-password` must answer `web-login: refused: state_folder_not_of_nmbd` and write nothing, the clients must end with 1 (run folder refused); none may be refused a start |
+
+Since fix round 2 the shipped `nmbd` cannot be traced under QEMU at all: after the merge of P-10a-2 every
+mode but `--help` and `--version`, `--speedtest-direct` too, goes through `sandbox.Require`, and QEMU user
+mode has no seccomp, so they refuse (the trace step checks that refusal for `--daemon` and
+`--speedtest-direct`). `fullprobe` without `--root` therefore takes nmbd's own options and runs the same
+code on the same places (`fulld.System()`, `general.Main`) without the proof only
+(`tools/general/fullprobe/system.go`); the enforce step runs the mode `direct` with the shipped `nmbd` on
+the real kernel, filter on. The full-build `--speedtest` and `--speedtest-cancel` clients talking with a
+running daemon are `routerd.SpeedTest` with `fulld.SpeedTestDeps`, which `fullprobe --root DIR --speedtest`
+runs in `daemon1` (the same body, the places below DIR). What is not in any trace: root's client finding the
+user (a uid that owns `/var/lib/nmbd` and `/run/nmbd`; it needs a second mapped uid) and then talking with
+the daemon. Its calls are the same `openat`/`fstat`/`close` of a second folder and the same client talk as
+in the traces above.
 
 The daemon runs happen in a private user and network namespace: the four target addresses are put on `lo`,
 the outage is made by switching the namespace's echo answers off (`icmp_echo_ignore_all`), and the iperf3
@@ -260,6 +274,9 @@ weaker: a call on a path the workload does not take is not seen.
 | The package's numbers are the kernel table's and `x/sys/unix`'s | `TestGeneralConstants` | every build of the three architectures |
 | Never-allowed calls get `EPERM` (another program, namespaces, modules, tracing, mounts, identity, owner and mode by path, a second filter, io_uring, ...), `clone3` and numbers outside the table `ENOSYS`, runtime basics allowed | `TestGeneralFilter` | the generated program, interpreted |
 | A foreign arch value kills, for every allowed number; no x32 number passes (every allowed number with `__X32_SYSCALL_BIT`, and 512-547) | `TestGeneralOtherABIs` | interpreted |
+| On a real kernel the foreign-ABI call ends the whole process: i386 `getpid` through `int $0x80` (`internal/sandbox/foreignabi`, a test-only package) returns without the filter and kills the child (signal, never the line after the call) with `Install(On)` (fix round 2, finding F3) | `TestGeneralForeignABIKillsOnTheKernel` | amd64 real kernel; arm64 and arm have no foreign entry a program can reach and record it as not run |
+| A socket type with a bit beside `SOCK_NONBLOCK` and `SOCK_CLOEXEC` is refused (fix round 2, finding F2: a mask of `0xff` passed before) | `TestGeneralSocketRule` | interpreted |
+| The trace workload runs `--speedtest-direct` by that name and root's six clients, each under a trace name `seccomp.sh` checks | `TestWorkloadCoversTheShippedModes`, `TestSystemModesParse`, `TestSystemModesOnRootsPlacesWithoutTheUser`, `TestNoSystemModeWithoutTheTag` (`tools/general/fullprobe`) | PC |
 | `clone` makes a thread or nothing | `TestGeneralCloneRule` | interpreted |
 | `unshare`, `getrandom`, `dup3`, `getrusage` in one form | `TestGeneralExactRules` | interpreted |
 | `socket` and `setsockopt` forms (80 option names at 7 levels) | `TestGeneralSocketRule`, `TestGeneralSockoptRule` | interpreted |
@@ -340,14 +357,25 @@ Never run:
 - A forced outage under the filter on arm64 and arm (the same reason; the outage ran under the filter on
   amd64 and unfiltered under QEMU for all three).
 - `nmbd --daemon` as the service: the unit under systemd, user `nmbd`, `/run/nmbd`, `/var/lib/nmbd`.
-- A kill by the filter on a real kernel (a 32-bit `int 0x80` entry on x86-64, a compat entry on arm64): the
-  kill is tested on the interpreted program only.
+- A kill by the filter on a real arm64 or arm kernel (a compat entry cannot be made from a program of
+  either; on x86-64 the `int 0x80` kill runs since fix round 2).
 - A kernel older than the tables' v6.18 where the difference matters, a kernel without seccomp, an OABI kernel.
 - A scheduled speed test, a run across midnight, a run of hours.
 
+### Fix round 2 (2026-12-03)
+
+On the merge of int/2 and pkg/P-10a-impl: `tools/general/seccomp.sh trace` and `drift` for amd64, arm64 and
+arm on the build PC (QEMU user mode), all pass with the lists unchanged (71, 71, 74 calls); `enforce amd64
+netns` on the build PC's real kernel (WSL2, x86-64) with strace, filter on: the daemon workload, the shipped
+`nmbd --speedtest-direct` against `lsfake` and the shipped root clients; refused only the four reviewed
+calls, nothing killed. The package tests from compiled test binaries on the real Pi 4 (kernel 7.0) as arm64
+and as arm; the laptop runs the tests for amd64 and, under QEMU user mode, arm64 and arm.
+
 ## 10. Open points
 
-1. **Flag split** (owner decision 2 of 2026-12-02): not done here. The orchestrator gave it to the P-10a-2
+1. **Flag split**: done by P-10a-2 and merged here in fix round 2; the default of `NMB_DIRECT_ARG` is
+   `--speedtest-direct` and root's clients are in the workload (section 5). Text of round 1:
+   **Flag split** (owner decision 2 of 2026-12-02): not done here. The orchestrator gave it to the P-10a-2
    fix round. `nmbd --speedtest` is still M-17's foreground LibreSpeed run on this branch; the trace mode
    `direct` runs it under that name. After the split the gate must set `NMB_DIRECT_ARG=--speedtest-direct`
    (or the default in `tools/general/seccomp-workload.sh` must change), and the daemon's own `--speedtest`

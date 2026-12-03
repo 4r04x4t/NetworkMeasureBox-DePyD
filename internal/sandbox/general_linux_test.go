@@ -272,6 +272,11 @@ func TestGeneralSocketRule(t *testing.T) {
 		{syscall.AF_INET, syscall.SOCK_DGRAM, syscall.IPPROTO_UDPLITE}, {syscall.AF_INET, syscall.SOCK_STREAM, syscall.IPPROTO_SCTP},
 		{syscall.AF_INET, syscall.SOCK_SEQPACKET, 0}, {syscall.AF_UNSPEC, syscall.SOCK_STREAM, 0},
 		{syscall.AF_BLUETOOTH, syscall.SOCK_RAW, 0}, {syscall.AF_ALG, syscall.SOCK_SEQPACKET, 0}, {40 /* AF_VSOCK */, syscall.SOCK_STREAM, 0},
+		// a type with a bit beside SOCK_NONBLOCK and SOCK_CLOEXEC: the rule masks only those two
+		// off (verifier finding F2 of round 1: a mask of 0xff passed every other case)
+		{syscall.AF_INET, syscall.SOCK_STREAM | 0x100, 0}, {syscall.AF_INET, syscall.SOCK_DGRAM | 0x4000, 0},
+		{syscall.AF_INET, syscall.SOCK_STREAM | 0x1000000, 0}, {syscall.AF_INET6, syscall.SOCK_DGRAM | 0x100, 0},
+		{syscall.AF_INET, syscall.SOCK_DGRAM | flags | 0x100, syscall.IPPROTO_ICMP},
 	} {
 		if got := sock(bad[0], bad[1], bad[2]); got != retEPERM {
 			t.Errorf("socket(%d, %#x, %d): %#x, want EPERM", bad[0], bad[1], bad[2], got)

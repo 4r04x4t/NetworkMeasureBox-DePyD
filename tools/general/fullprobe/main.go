@@ -4,6 +4,8 @@
 //
 //	fullprobe --root DIR --seconds N [--speedtest]
 //	fullprobe --root DIR --web-password | --web-password-clear
+//	fullprobe --status [--json] | --outages | --results | --speedtest | --speedtest-cancel
+//	        | --speedtest-direct | --web-password | --web-password-clear     (system.go)
 //
 // It is the workload the seccomp allow lists of amd64, arm64 and arm are traced from (package
 // P-10a-1, tools/general/seccomp.sh): it calls sandbox.Install as nmbd does, does NOT call
@@ -39,6 +41,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -115,13 +118,23 @@ func places(root string) fulld.Places {
 }
 
 func run(args []string, stdout, stderr io.Writer, state sandbox.State, clk clock.Clock, began clock.Mono) int {
+	if !hasRoot(args) {
+		mode, asJSON, ok := parseSystem(args)
+		if !ok {
+			_, _ = io.WriteString(stderr, marker+"; usage: fullprobe --root DIR ... | --status [--json] | --outages | --results | --speedtest | --speedtest-cancel | --speedtest-direct | --web-password | --web-password-clear\n")
+			return exitUsage
+		}
+		if !hasBody {
+			return noBody(stderr)
+		}
+		return runSystem(mode, asJSON, fulld.System(), os.Stdin, stdout, stderr)
+	}
 	o, ok := parse(args, stderr)
 	if !ok {
 		return exitUsage
 	}
 	if !hasBody {
-		_, _ = io.WriteString(stderr, marker+"; built without the tag nmbprobe: it has no daemon body\n")
-		return exitNoBody
+		return noBody(stderr)
 	}
 	p := places(o.root)
 	if o.web || o.webClear {
@@ -148,6 +161,23 @@ func run(args []string, stdout, stderr io.Writer, state sandbox.State, clk clock
 		return exitClient
 	}
 	return code
+}
+
+// noBody says that this build has no body and gives its code.
+func noBody(stderr io.Writer) int {
+	_, _ = io.WriteString(stderr, marker+"; built without the tag nmbprobe: it has no daemon body\n")
+	return exitNoBody
+}
+
+// hasRoot tells the modes below a root (--root given, in any of the flag package's spellings)
+// from the system modes.
+func hasRoot(args []string) bool {
+	for _, a := range args {
+		if a == "--root" || a == "-root" || strings.HasPrefix(a, "--root=") || strings.HasPrefix(a, "-root=") {
+			return true
+		}
+	}
+	return false
 }
 
 // reportStart prints how long it took from the program's first statement until the daemon's

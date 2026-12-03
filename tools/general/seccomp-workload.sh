@@ -14,11 +14,20 @@
 # ROOT but, in the mode netns, the addresses and two sysctl values of the private network
 # namespace it was started in.
 #
-# The mode direct is the other program behind the filter: the shipped nmbd's foreground
-# LibreSpeed run (package M-17; nmbd --speedtest today, --speedtest-direct after the flag split
-# of P-10a-2), against tools/general/lsfake in a private user, network and mount namespace: a
-# made-up /etc (settings, resolv.conf, the made-up certificate authority as the system's), the
-# server list and the backend by their names (two DNS questions over UDP, HTTPS with TLS).
+# The mode direct is the shipped nmbd itself behind its filter, in a private user, network and
+# mount namespace with a made-up /etc (settings, resolv.conf, the made-up certificate authority
+# as the system's, passwd) and its own empty /run and /var/lib:
+#   the foreground LibreSpeed run (package M-17; nmbd --speedtest-direct since the flag split of
+#   P-10a-2) against tools/general/lsfake, the server list and the backend by their names (two
+#   DNS questions over UDP, HTTPS with TLS);
+#   root's clients (P-10a-2): nmbd --status, --outages, --results, --speedtest,
+#   --speedtest-cancel and --web-password as uid 0, each of which reads /etc/passwd whole,
+#   finds the user nmbd and looks at /var/lib/nmbd and /run/nmbd without following a link. The
+#   namespace maps uid 0 only, so the user nmbd (uid 372 in the made-up passwd) cannot own the
+#   state folder: the password is refused with state_folder_not_of_nmbd and the clients find
+#   no daemon; the calls are the ones of the path where the user is found (the same read, the
+#   same open and fstat of the folder), and the clients' talk with a running daemon is the one
+#   fullprobe's clients have in the modes netns and host (routerd.Status, Results, SpeedTest).
 #
 # Usage: seccomp-workload.sh MODE ROOT OUT FULLPROBE
 #   MODE       netns  the caller runs this script inside "unshare --user --map-root-user --net":
@@ -52,7 +61,10 @@ readonly WEB_PASSWORD
 readonly OUTAGE_AT=12 OUTAGE_FOR=24
 # TEST-NET-3 (RFC 5737): the address of the made-up LibreSpeed server, on lo of the namespace
 readonly LS_ADDR=203.0.113.10
-readonly DIRECT_ARG=${NMB_DIRECT_ARG:---speedtest}
+readonly DIRECT_ARG=${NMB_DIRECT_ARG:---speedtest-direct}
+# the uid and gid of the user nmbd in the made-up passwd of the mode direct (the id
+# packaging/sysusers.d/nmbd.conf asks for); not mapped in the namespace, so never an owner
+readonly NMBD_ID=372
 
 fail() {
 	printf 'seccomp-workload: %s\n' "$*"
@@ -213,13 +225,37 @@ direct_run() {
 		fail "the foreground LibreSpeed run exited $rc"
 	}
 	need "$OUT/run-direct.out" '"engine":"librespeed","measured":true' '"list_source":"fetched"'
-	echo "seccomp-workload: ok (direct, trace $TRACE)"
+}
+
+# root_clients: root's commands of the shipped nmbd on the made-up passwd (see the file comment).
+# Every one must have read the passwd and looked at the folder: the password set says why it
+# was refused, and each client must end with 1 and not be ended by a signal or the filter.
+root_clients() {
+	local run rc
+	mount -t tmpfs -o mode=0755 tmpfs /run
+	mount -t tmpfs -o mode=0755 tmpfs /var/lib
+	mkdir -m 0700 /var/lib/nmbd
+	mkdir -m 0750 /run/nmbd
+	printf 'root:x:0:0:root:/root:/bin/sh\nnmbd:x:%s:%s:nmbd:/var/lib/nmbd:/usr/sbin/nologin\n' "$NMBD_ID" "$NMBD_ID" >/etc/passwd
+	chmod 0644 /etc/passwd
+	printf '%s\n' "$WEB_PASSWORD" | traced rootwebset --web-password >"$OUT/run-rootwebset.out" 2>&1 && rc=0 || rc=$?
+	[ "$rc" -eq 1 ] || { cat -- "$OUT/run-rootwebset.out"; fail "root's --web-password exited $rc, want 1"; }
+	need "$OUT/run-rootwebset.out" 'web-login: refused: state_folder_not_of_nmbd'
+	[ ! -e /etc/nmb/web-login ] || fail "root's refused --web-password wrote the login file"
+	for run in rootstatus:--status rootoutages:--outages rootresults:--results rootspeed:--speedtest rootcancel:--speedtest-cancel; do
+		traced "${run%%:*}" "${run#*:}" >"$OUT/run-${run%%:*}.out" 2>&1 </dev/null && rc=0 || rc=$?
+		[ "$rc" -eq 1 ] || { cat -- "$OUT/run-${run%%:*}.out"; fail "root's ${run#*:} without a daemon exited $rc, want 1"; }
+		! grep -q 'refusing to start' -- "$OUT/run-${run%%:*}.out" || fail "root's ${run#*:} did not start: $(cat -- "$OUT/run-${run%%:*}.out")"
+	done
+	echo 'seccomp-workload: root clients ok'
 }
 
 main() {
 	local spid='' port
 	if [ "$MODE" = direct ]; then
 		direct_run
+		root_clients
+		echo "seccomp-workload: ok (direct, trace $TRACE)"
 		return 0
 	fi
 	[ "$MODE" = netns ] || [ "$MODE" = host ] || fail "unknown mode $MODE"

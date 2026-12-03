@@ -3,6 +3,8 @@
 package main
 
 import (
+	"io"
+
 	"nmb/internal/routerd"
 	"nmb/internal/sandbox"
 )
@@ -22,3 +24,6 @@ func runResults(routerd.ResultsDeps) int { return exitNoBody }
 
 // runSpeedTest of a build without the tag nmbprobe: no client either.
 func runSpeedTest(routerd.SpeedDepsCLI) int { return exitNoBody }
+
+// runDirect of a build without the tag nmbprobe: no foreground speed test either.
+func runDirect(io.Writer, io.Writer) int { return exitNoBody }

@@ -3,8 +3,11 @@
 package main
 
 import (
+	"io"
+
 	"nmb/internal/routerd"
 	"nmb/internal/sandbox"
+	"nmb/internal/speed/general"
 )
 
 // hasBody: this build can run the daemon body.
@@ -24,3 +27,6 @@ func runResults(d routerd.ResultsDeps) int { return routerd.ResultsUnfiltered(d)
 
 // runSpeedTest runs the speed test client without the proof of the filter.
 func runSpeedTest(d routerd.SpeedDepsCLI) int { return routerd.SpeedTestUnfiltered(d) }
+
+// runDirect is nmbd --speedtest-direct's run (general.Main) without the proof of the filter.
+func runDirect(stdout, stderr io.Writer) int { return general.Main(stdout, stderr) }
