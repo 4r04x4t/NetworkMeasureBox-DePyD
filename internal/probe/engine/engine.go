@@ -191,9 +191,9 @@ func checkTarget(a netip.Addr, loopbackOK bool) error {
 // the code is ten times there; nothing depends on it for correctness.
 //
 //go:noinline
-func (e *Engine) outcome(target int, o result.Outcome, tx clock.Mono, txWallNs int64) {
+func (e *Engine) outcome(target int, o result.Outcome, tx clock.Mono, txWallNs int64, rtt time.Duration) {
 	if e.deps.Result != nil {
-		e.deps.Result(result.Result{Target: target, Outcome: o, TxMono: tx, TxWallMs: txWallNs / int64(time.Millisecond)})
+		e.deps.Result(result.Result{Target: target, Outcome: o, TxMono: tx, TxWallMs: txWallNs / int64(time.Millisecond), RTT: rtt})
 	}
 }
 

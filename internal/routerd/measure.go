@@ -11,6 +11,7 @@ import (
 	"nmb/internal/probe/echo"
 	"nmb/internal/probe/engine"
 	"nmb/internal/probe/minute"
+	"nmb/internal/probe/result"
 	"nmb/internal/statefile"
 )
 
@@ -37,6 +38,9 @@ type ProbeConfig struct {
 	Data DataPlace
 	// Outage is the outage engine's part (package M-02a; outage.go).
 	Outage OutageConfig
+	// Samples, when set (the general build only, samples_general.go), takes every request's
+	// outcome for the history database; it must not block.
+	Samples func(result.Result)
 	// started, when set (the tests of this package), gets the engine once it runs.
 	started func(*engine.Engine)
 }
@@ -109,6 +113,7 @@ func (dm *daemon) startMeasure(cfg *ProbeConfig) {
 	if ow := dm.outage; ow != nil {
 		deps.Result, jobs = ow.feed, ow.jobs
 	}
+	chainSamples(cfg, &deps)
 	eng, err := engine.New(engine.Config{Targets: cfg.Targets, Interval: cfg.Interval, AllowLoopback: cfg.AllowLoopback}, deps)
 	if err != nil {
 		dm.log.emit(record{level: levelWarn, event: eventProbeUnavailable, msg: "probe not started",
