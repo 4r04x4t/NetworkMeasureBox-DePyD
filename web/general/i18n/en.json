@@ -1,4 +1,5 @@
 {
+  "backup.after_restore": "Not in the file: the bot's token is entered again and the VPN server's key is made again after a restore on a new box; devices then need their profiles again.",
   "backup.bad_file": "This is not a settings backup of this box.",
   "backup.col_item": "Setting",
   "backup.col_part": "Part",

@@ -56,7 +56,7 @@ function build() {
   card(c.t('backup.export_title'), c.el('p', 'hint', c.t('backup.export_hint')),
     c.add(c.el('label'), n.secrets, c.el('span', '', c.t('backup.include_hidden'))), c.el('p', 'hint', c.t('backup.hidden_hint')),
     n.pwLabel, button(c.t('backup.download'), () => download()), n.msg);
-  card(c.t('backup.restore_title'), c.el('p', 'hint', c.t('backup.restore_hint')),
+  card(c.t('backup.restore_title'), c.el('p', 'hint', c.t('backup.restore_hint')), c.el('p', 'hint', c.t('backup.after_restore')),
     c.add(c.el('label', '', c.t('backup.file')), n.file), n.summary, n.table,
     c.add(c.el('label', '', c.t('backup.your_pw')), n.rpw), n.restore, n.rmsg);
 }

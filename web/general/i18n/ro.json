@@ -1,4 +1,5 @@
 {
+  "backup.after_restore": "Nu este în fișier: după o restaurare pe o cutie nouă, tokenul botului se introduce din nou și cheia serverului VPN se creează din nou; dispozitivele au atunci nevoie de profiluri noi.",
   "backup.bad_file": "Nu este o copie a setărilor acestei cutii.",
   "backup.col_item": "Setare",
   "backup.col_part": "Parte",

@@ -1,4 +1,5 @@
 {
+  "backup.after_restore": "Não está no ficheiro: após um restauro numa caixa nova, o token do bot é introduzido de novo e a chave do servidor VPN é criada de novo; os dispositivos precisam então de novos perfis.",
   "backup.bad_file": "Isto não é uma cópia de definições desta caixa.",
   "backup.col_item": "Definição",
   "backup.col_part": "Parte",

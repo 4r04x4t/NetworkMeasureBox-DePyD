@@ -1,4 +1,5 @@
 {
+  "backup.after_restore": "文件中不包含：在新设备上恢复后，需要重新输入机器人的令牌，VPN 服务器的密钥会重新生成；之后设备需要新的配置文件。",
   "backup.bad_file": "这不是本设备的设置备份。",
   "backup.col_item": "设置",
   "backup.col_part": "部分",

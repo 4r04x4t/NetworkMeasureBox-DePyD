@@ -1,4 +1,5 @@
 {
+  "backup.after_restore": "Absent du fichier : après une restauration sur un nouveau boîtier, le jeton du bot est saisi à nouveau et la clé du serveur VPN est recréée ; les appareils ont alors besoin de nouveaux profils.",
   "backup.bad_file": "Ce n'est pas une sauvegarde de réglages de ce boîtier.",
   "backup.col_item": "Réglage",
   "backup.col_part": "Partie",

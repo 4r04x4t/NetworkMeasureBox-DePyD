@@ -1,4 +1,5 @@
 {
+  "backup.after_restore": "Nicht in der Datei: Nach einer Wiederherstellung auf einer neuen Box wird das Token des Bots neu eingegeben und der Schlüssel des VPN-Servers neu erzeugt; die Geräte brauchen dann neue Profile.",
   "backup.bad_file": "Dies ist keine Einstellungssicherung dieser Box.",
   "backup.col_item": "Einstellung",
   "backup.col_part": "Teil",

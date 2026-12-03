@@ -42,6 +42,9 @@ func (f *fakeNet) Send(b []byte, to netip.Addr) error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.closed { // a send after Close is the socket's error, never a send on the closed channel
+		return errors.New("closed")
+	}
 	f.sent = append(f.sent, map[byte]string{dhcpd.Discover: "discover", dhcpd.Request: "request", dhcpd.Decline: "decline"}[m.Type]+" "+to.String())
 	if f.silent || m.Type == dhcpd.Decline {
 		return nil
@@ -56,7 +59,10 @@ func (f *fakeNet) Send(b []byte, to netip.Addr) error {
 	default:
 		r.Type = dhcpd.Ack
 	}
-	f.in <- dhcpd.Build(r)
+	select {
+	case f.in <- dhcpd.Build(r):
+	default: // a full link drops the answer, as a real one would; Send never blocks under the lock
+	}
 	return nil
 }
 

@@ -1,4 +1,5 @@
 {
+  "backup.after_restore": "No está en el archivo: tras restaurar en un equipo nuevo, el token del bot se introduce de nuevo y la clave del servidor VPN se crea de nuevo; los dispositivos necesitan entonces perfiles nuevos.",
   "backup.bad_file": "No es una copia de ajustes de este equipo.",
   "backup.col_item": "Ajuste",
   "backup.col_part": "Parte",

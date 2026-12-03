@@ -1,4 +1,5 @@
 {
+  "backup.after_restore": "Nincs a fájlban: új dobozra visszaállítás után a bot tokenjét újra meg kell adni, a VPN-kiszolgáló kulcsa újra létrejön; az eszközöknek ekkor új profil kell.",
   "backup.bad_file": "Ez nem ennek a doboznak a beállításmentése.",
   "backup.col_item": "Beállítás",
   "backup.col_part": "Rész",
