@@ -131,6 +131,7 @@
  "report.method.speed": "Las pruebas de velocidad son las ejecuciones de los motores de prueba de velocidad indicados en la tabla. Las pruebas por la red local y las cifras de la puerta de enlace se excluyen de las cifras de la línea.",
  "report.method.own": "Los períodos en que el propio equipo interrumpió la medición se excluyen de las cifras.",
  "report.downloads.title": "Archivos de datos",
+ "report.downloads.outages": "Cortes (CSV)",
  "report.downloads.ping": "Minutos de ping (CSV)",
  "report.downloads.speed": "Pruebas de velocidad (CSV)",
  "report.footer": "Equipo {box}, período {from} – {to}, generado {generated}, versión {version}.",

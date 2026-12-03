@@ -131,6 +131,7 @@
  "report.method.speed": "Testele de viteză sunt rulările motoarelor de test de viteză enumerate în tabel. Testele prin rețeaua locală și valorile gateway-ului sunt excluse din valorile liniei.",
  "report.method.own": "Perioadele în care cutia însăși a întrerupt măsurarea sunt excluse din valori.",
  "report.downloads.title": "Fișiere de date",
+ "report.downloads.outages": "Întreruperi (CSV)",
  "report.downloads.ping": "Minute ping (CSV)",
  "report.downloads.speed": "Teste de viteză (CSV)",
  "report.footer": "Cutie {box}, perioada {from} – {to}, generat {generated}, versiunea {version}.",

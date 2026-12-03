@@ -131,6 +131,7 @@
  "report.method.speed": "A sebességmérések a táblázatban felsorolt sebességmérő motorok futásai. A helyi hálózaton át végzett mérések és az átjáró adatai nem számítanak bele a vonal adataiba.",
  "report.method.own": "Azok az időszakok, amikor a doboz maga szakította meg a mérést, nem számítanak bele az adatokba.",
  "report.downloads.title": "Adatfájlok",
+ "report.downloads.outages": "Kimaradások (CSV)",
  "report.downloads.ping": "Ping percek (CSV)",
  "report.downloads.speed": "Sebességmérések (CSV)",
  "report.footer": "Doboz: {box}, időszak: {from} – {to}, készült: {generated}, verzió: {version}.",

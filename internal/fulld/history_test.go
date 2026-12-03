@@ -287,6 +287,8 @@ func TestReportFromStore(t *testing.T) {
 	if _, err := st.ImportFiles(t.Context(), sqlite.Import{Floor: t0, Minutes: []sqlite.ImportMinute{
 		{TargetID: tg.ID, TS: t0.Add(-2 * time.Hour), Sent: 120, Lost: 2, RTTAvg: store.Some[int64](12000)},
 		{TargetID: tg.ID, TS: t0.Add(-time.Hour), Sent: 120, RTTAvg: store.Some[int64](11000)}},
+		Outages: []store.Outage{{Start: t0.Add(-90 * time.Minute), End: store.Some(t0.Add(-89 * time.Minute)),
+			CauseCode: store.Some("all_targets_lost")}},
 		Speeds: []store.Speedtest{speedRow(speedstore.Row{TS: t0.Add(-30 * time.Minute).UnixMilli(), Trigger: "manual", Status: "ok", Engine: "librespeed"})}}); err != nil {
 		t.Fatal(err)
 	}
@@ -310,5 +312,10 @@ func TestReportFromStore(t *testing.T) {
 	b.Reset()
 	if err := writeCSV(t.Context(), st, src, "speed", start, end, &b); err != nil || strings.Count(b.String(), "\n") != 2 {
 		t.Fatalf("speed csv %v\n%s", err, b.String())
+	}
+	b.Reset()
+	if err := writeCSV(t.Context(), st, src, "outages", start, end, &b); err != nil || strings.Count(b.String(), "\n") != 2 ||
+		!strings.Contains(b.String(), ",isp,") {
+		t.Fatalf("outages csv %v\n%s", err, b.String())
 	}
 }

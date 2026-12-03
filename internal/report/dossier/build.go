@@ -253,3 +253,10 @@ func (r renderer) causeText(code string) string {
 	}
 	return code
 }
+
+// Outages are R-01's outages of the data's window, the box's own ones included (Own set), each
+// with its counted and own time: the rows of the outage CSV (R-02, package B11 round).
+func Outages(d *Data) []figures.Outage {
+	rep := figures.Compute(inputs(d))
+	return append(rep.Outages, rep.OwnOutages...)
+}

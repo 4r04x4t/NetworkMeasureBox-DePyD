@@ -29,8 +29,9 @@ const (
 
 // CSV kinds.
 const (
-	KindPing  = "ping"
-	KindSpeed = "speed"
+	KindPing    = "ping"
+	KindSpeed   = "speed"
+	KindOutages = "outages"
 )
 
 // MaxWebWindow bounds a window on the web route: a longer dossier cannot be held in memory before
@@ -158,7 +159,7 @@ func (a *Area) serveDossier(r *server.Request) server.Answer {
 	if !r.Query.Has("window") {
 		q = "?window=24h"
 	}
-	d.CSV = dossier.CSVLinks{Ping: "/api/report/csv/ping" + q, Speed: "/api/report/csv/speed" + q}
+	d.CSV = dossier.CSVLinks{Ping: "/api/report/csv/ping" + q, Speed: "/api/report/csv/speed" + q, Outages: "/api/report/csv/outages" + q}
 	b, err := dossier.Render(r.Ctx, a.d.Catalogue, r.Query.Str("lang"), d)
 	if err != nil {
 		return refuse(server.CodeInternal, "", "the report could not be made")
@@ -169,7 +170,7 @@ func (a *Area) serveDossier(r *server.Request) server.Answer {
 
 func (a *Area) serveCSV(r *server.Request) server.Answer {
 	kind := r.Path["kind"]
-	if kind != KindPing && kind != KindSpeed {
+	if kind != KindPing && kind != KindSpeed && kind != KindOutages {
 		return refuse(server.CodeNotFound, "", "no such file")
 	}
 	start, end, bad := a.span(r)

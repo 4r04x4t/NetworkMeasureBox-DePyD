@@ -131,6 +131,7 @@
  "report.method.speed": "Geschwindigkeitstests sind die Läufe der in der Tabelle aufgeführten Geschwindigkeitstest-Engines. Tests über das lokale Netz und die Werte des Gateways fließen nicht in die Werte der Leitung ein.",
  "report.method.own": "Zeiträume, in denen die Box die Messung selbst unterbrochen hat, fließen nicht in die Werte ein.",
  "report.downloads.title": "Datendateien",
+ "report.downloads.outages": "Ausfälle (CSV)",
  "report.downloads.ping": "Ping-Minuten (CSV)",
  "report.downloads.speed": "Geschwindigkeitstests (CSV)",
  "report.footer": "Box {box}, Zeitraum {from} – {to}, erstellt {generated}, Version {version}.",
