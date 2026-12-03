@@ -5,7 +5,8 @@
 // Basic tuning at start and per new link, removes NMB's own dead default routes, keeps the
 // measuring link and composes the resolver content, all from netlink events (netd/link over
 // platform/linux/rtnl and platform/linux/tune). nmbd holds no capability: it reads netd's status
-// over /run/nmb-netd/netd.sock (status only; no request changes anything).
+// over /run/nmb-netd/netd.sock and asks it for a mode switch (mode.set, timed, and
+// mode.confirm; brief N-03 7.3). Nothing else of the socket changes anything.
 package netdsvc
 
 import (
@@ -16,6 +17,7 @@ import (
 	"nmb/internal/clock"
 	"nmb/internal/netd/firewall"
 	"nmb/netd/link"
+	"nmb/netd/mode"
 	"nmb/platform/linux/rtnl"
 )
 
@@ -35,6 +37,7 @@ type Loop struct {
 	Memory   string // the memory profile after its auto choice
 	Logf     func(code string)
 	Firewall *firewall.Controller // nil: no firewall (tests of the rest)
+	Mode     *ModeCtl             // nil: no mode verbs (needs Firewall)
 
 	reaper   *link.Reaper
 	composer *link.Composer
@@ -52,6 +55,7 @@ type Status struct {
 	Resolver  string           `json:"resolver"`
 	Events    uint64           `json:"events"`
 	Firewall  *firewall.Status `json:"firewall,omitempty"`
+	Mode      *mode.Status     `json:"mode,omitempty"`
 }
 
 // TuneState is the start's tuning result.
@@ -99,6 +103,10 @@ func (l *Loop) Status() Status {
 		fw := *l.st.Firewall
 		s.Firewall = &fw
 	}
+	if l.st.Mode != nil {
+		md := *l.st.Mode
+		s.Mode = &md
+	}
 	return s
 }
 
@@ -118,17 +126,46 @@ func (l *Loop) Run(ctx context.Context) {
 	l.known = map[int32]string{}
 	tick := l.Clock.NewTicker(Backstop)
 	defer tick.Stop()
+	confirm := l.Clock.NewTicker(ConfirmCheck)
+	defer confirm.Stop()
+	var calls chan modeCall
+	if l.Mode != nil && l.Firewall != nil {
+		calls = l.Mode.calls
+		l.Mode.start(ctx)
+	}
 	for {
 		if s := l.Kernel.Current(); s != nil {
 			l.step(ctx, s)
 		}
+		l.modeStatus()
 		select {
 		case <-ctx.Done():
 			return
 		case <-l.Kernel.Notices():
 		case <-tick.C(): // the firewall's verify backstop and a change of [firewall] enforce (5.3)
+		case c := <-calls:
+			a := l.Mode.handle(ctx, c, l.Clock.Mono())
+			l.modeStatus()
+			c.reply <- a
+		case <-confirm.C():
+			if calls != nil {
+				l.Mode.tick(ctx, l.Clock.Mono())
+			}
 		}
 	}
+}
+
+// ConfirmCheck is how often a pending mode change's deadline is checked.
+const ConfirmCheck = time.Second
+
+func (l *Loop) modeStatus() {
+	if l.Mode == nil || l.Firewall == nil {
+		return
+	}
+	ms := l.Mode.sw.Status(l.Clock.Mono())
+	l.mu.Lock()
+	l.st.Mode = &ms
+	l.mu.Unlock()
 }
 
 // Backstop is the period of a step without an event (brief N-02 5.3: verify every 60 s).

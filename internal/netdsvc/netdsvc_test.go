@@ -105,12 +105,17 @@ func TestLoop(t *testing.T) {
 
 // serve starts a server for the uids and returns its dial.
 func serve(t *testing.T, ctx context.Context, uids []uint32) Dial {
+	return serveMode(t, ctx, uids, nil)
+}
+
+// serveMode is serve with the mode verbs answered by fn.
+func serveMode(t *testing.T, ctx context.Context, uids []uint32, fn func(context.Context, ModeRequest) ModeReply) Dial {
 	sock := filepath.Join(t.TempDir(), "netd.sock")
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Listener: ln, PeerUIDs: uids, Clock: nmbclock.New(nil, nil),
+	s := &Server{Listener: ln, PeerUIDs: uids, Clock: nmbclock.New(nil, nil), Mode: fn,
 		Status: func() Status { return Status{Resolver: "no_input", Measuring: Measuring{State: "ok", Link: "eth0"}} }}
 	go func() { _ = s.Serve(ctx) }()
 	return func(ctx context.Context) (net.Conn, error) {

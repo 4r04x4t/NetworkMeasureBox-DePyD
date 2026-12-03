@@ -32,6 +32,15 @@
       ]
     },
     {
+      "id": "network",
+      "path": "/network",
+      "title_key": "page.network.title",
+      "label_key": "page.network.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "outages",
       "path": "/outages",
       "title_key": "page.outages.title",

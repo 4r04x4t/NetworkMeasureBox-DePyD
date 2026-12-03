@@ -188,7 +188,7 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		// sandbox.Require (TestFullStartsAreRequireThenRun), and the refusal; every value they
 		// are given is built by internal/fulld, which names no way in (its TestOnlyValuesOfRouterd).
 		fullSource + " Run": 1, fullSource + " Status": 1, fullSource + " Results": 1, fullSource + " SpeedTest": 1,
-		fullSource + " RefuseStart": 9, // SETTINGS-ALL: startConfig; M-10: --ookla-*
+		fullSource + " RefuseStart": 10, // SETTINGS-ALL: startConfig; M-10: --ookla-*; N-03: modeEntry
 		// RT-WEB-2: where the web page's own speed settings live (the stick's mount-checked opener,
 		// the file's rule, the engine's limits): the result type of routerWebSettings and its literal.
 		// It is handed into WebDeps and its reader into the settings read; nothing is opened here.
@@ -250,6 +250,9 @@ var reviewedFiles = map[string]struct {
 	// SETTINGS-ALL: the parser of --config-list, --config-get and --config-set (the run is
 	// profile_full.go's startConfig, behind sandbox.Require)
 	"config_full.go": {"!router", []string{"errors", "flag", "fmt", "io", "nmb/internal/fulld", "strings"}},
+	// N-03 part 3: the parser of --mode and --mode-confirm (the run is profile_full.go's
+	// modeEntry, behind sandbox.Require; nmb-netd decides)
+	"mode_full.go": {"!router", []string{"errors", "flag", "io", "nmb/internal/fulld", "strings"}},
 	// P-10a: the --help text of each profile, a constant and nothing else
 	"usage_full.go":   {"!router", nil},
 	"usage_router.go": {"router", nil},
@@ -400,8 +403,10 @@ func TestEveryFlagIsListed(t *testing.T) {
 	}
 	sort.Strings(flags)
 	sort.Strings(other)
-	wantFlags := []string{"config_full.go config-get", "config_full.go config-list", "config_full.go config-set", "main.go daemon", "main.go h", "main.go help", "main.go json", "main.go outages", "main.go results", "main.go rtr-accept", "main.go rtr-withdraw", "main.go speedtest", "main.go speedtest-cancel", "main.go speedtest-direct", "main.go status", "main.go version", "main.go web-password", "main.go web-password-clear"}
-	wantOther := []string{"config_full.go flag.ContinueOnError", "config_full.go flag.Flag", "config_full.go flag.NewFlagSet", "main.go flag.ContinueOnError", "main.go flag.NewFlagSet"}
+	wantFlags := []string{"config_full.go config-get", "config_full.go config-list", "config_full.go config-set", "main.go daemon", "main.go h", "main.go help", "main.go json", "main.go outages", "main.go results", "main.go rtr-accept", "main.go rtr-withdraw", "main.go speedtest", "main.go speedtest-cancel", "main.go speedtest-direct", "main.go status", "main.go version", "main.go web-password", "main.go web-password-clear",
+		"mode_full.go dmz", "mode_full.go lan", "mode_full.go mode", "mode_full.go mode-confirm", "mode_full.go wan"}
+	wantOther := []string{"config_full.go flag.ContinueOnError", "config_full.go flag.Flag", "config_full.go flag.NewFlagSet", "main.go flag.ContinueOnError", "main.go flag.NewFlagSet",
+		"mode_full.go flag.ContinueOnError", "mode_full.go flag.NewFlagSet"}
 	if !reflect.DeepEqual(flags, wantFlags) || !reflect.DeepEqual(other, wantOther) {
 		t.Fatalf("flags defined in cmd/nmbd: %v, uses of package flag: %v; reviewed: %v and %v", flags, other, wantFlags, wantOther)
 	}

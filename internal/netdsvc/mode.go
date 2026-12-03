@@ -1,0 +1,278 @@
+//go:build !router
+
+package netdsvc
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"syscall"
+	"time"
+
+	"nmb/internal/clock"
+	"nmb/internal/netd/firewall"
+	"nmb/netd/link"
+	"nmb/netd/mode"
+	"nmb/platform/linux/rtnl"
+)
+
+// Verbs of the mode (brief N-03 7.3), sent as one JSON line.
+const (
+	OpModeSet     = "mode.set"
+	OpModeConfirm = "mode.confirm"
+)
+
+// Codes of the applier and the verbs (brief N-03 7.9).
+const (
+	CodeLinkMissing = "link_missing"
+	CodeUnsupported = "unsupported"
+	CodeGuard       = "guard_unverified"
+	CodeNoMode      = "no_mode"
+	CodeBusy        = "busy"
+)
+
+// ModeRequest is a verb of the mode.
+type ModeRequest struct {
+	Op        string `json:"op"`
+	Mode      string `json:"mode,omitempty"`
+	LAN       string `json:"lan,omitempty"`
+	WAN       string `json:"wan,omitempty"`
+	DMZ       string `json:"dmz,omitempty"`
+	ChangeID  string `json:"change_id"`
+	DeadlineS int    `json:"deadline_s,omitempty"`
+}
+
+// ModeReply answers a verb.
+type ModeReply struct {
+	Applied   bool   `json:"applied"`
+	Code      string `json:"reason,omitempty"`
+	ConfirmBy int64  `json:"confirm_by_ts,omitempty"`
+}
+
+// Checkpointer is the rtnl backend's checkpoint of NMB's routes, rules and addresses.
+type Checkpointer interface {
+	Checkpoint(ctx context.Context) (rtnl.Checkpoint, error)
+	Rollback(ctx context.Context, cp rtnl.Checkpoint) error
+}
+
+// ModeCtl is the mode part of the loop: the switcher, its applier and the verbs' queue.
+type ModeCtl struct {
+	sw        *mode.Switcher
+	ap        *applier
+	stateFile string
+	calls     chan modeCall
+}
+
+type modeCall struct {
+	req   ModeRequest
+	reply chan ModeReply
+}
+
+// NewModeCtl makes the mode part over the firewall controller. stateFile keeps the running
+// mode across restarts ("": not kept); the pending record is store's.
+func NewModeCtl(fw *firewall.Controller, k Kernel, cp Checkpointer, store mode.Store, stateFile string, wall func() int64, logf func(string, ...any)) *ModeCtl {
+	ap := &applier{fw: fw, k: k, cp: cp}
+	return &ModeCtl{ap: ap, stateFile: stateFile, calls: make(chan modeCall),
+		sw: &mode.Switcher{Applier: ap, Store: store, Wall: wall, Logf: logf}}
+}
+
+// Call hands a verb to the loop and waits for its answer.
+func (m *ModeCtl) Call(ctx context.Context, r ModeRequest) ModeReply {
+	c := modeCall{req: r, reply: make(chan ModeReply, 1)}
+	select {
+	case m.calls <- c:
+	case <-ctx.Done():
+		return ModeReply{Code: CodeBusy}
+	}
+	select {
+	case a := <-c.reply:
+		return a
+	case <-ctx.Done():
+		return ModeReply{Code: CodeBusy}
+	}
+}
+
+// saved is the running mode across restarts, with the router's last links.
+type saved struct {
+	Mode   string                `json:"mode"`
+	Router *firewall.RouterLinks `json:"router,omitempty"`
+}
+
+// start converges on the saved mode, then lets the switcher revert a change left pending.
+func (m *ModeCtl) start(ctx context.Context) {
+	sv := m.load()
+	if sv.Router != nil && sv.Router.Valid() { // also kept outside router mode, for a revert to it
+		m.ap.last = sv.Router
+	}
+	running := link.ModeStandalone
+	if sv.Mode == link.ModeRouter && m.ap.Apply(ctx, link.ModeRouter) == nil {
+		running = link.ModeRouter
+	} else {
+		_ = m.ap.Apply(ctx, link.ModeStandalone)
+	}
+	m.sw.Start(ctx, running)
+	m.save()
+}
+
+func (m *ModeCtl) handle(ctx context.Context, c modeCall, now clock.Mono) ModeReply {
+	a := m.do(ctx, c.req, now)
+	m.save()
+	return a
+}
+
+// tick reverts a change whose confirm time ran out.
+func (m *ModeCtl) tick(ctx context.Context, now clock.Mono) {
+	before := m.sw.Active()
+	m.sw.Tick(ctx, now)
+	if m.sw.Active() != before {
+		m.save()
+	}
+}
+
+func (m *ModeCtl) do(ctx context.Context, r ModeRequest, now clock.Mono) ModeReply {
+	if r.Op == OpModeConfirm {
+		if err := m.sw.Confirm(r.ChangeID); err != nil {
+			return ModeReply{Code: err.Error()}
+		}
+		return ModeReply{Applied: true}
+	}
+	if r.Mode == link.ModeRouter {
+		rl := firewall.RouterLinks{LAN: r.LAN, WAN: r.WAN, DMZ: r.DMZ}
+		if !rl.Valid() {
+			return ModeReply{Code: mode.CodeInvalid}
+		}
+		m.ap.next = &rl
+		defer func() { m.ap.next = nil }()
+	} else if r.LAN != "" || r.WAN != "" || r.DMZ != "" {
+		return ModeReply{Code: mode.CodeInvalid}
+	}
+	res := m.sw.Request(ctx, mode.Request{Mode: r.Mode, Channel: "cli", ChangeID: r.ChangeID, Deadline: time.Duration(r.DeadlineS) * time.Second}, now)
+	return ModeReply{Applied: res.Applied, Code: res.Code, ConfirmBy: res.ConfirmBy}
+}
+
+func (m *ModeCtl) load() saved {
+	var sv saved
+	if m.stateFile == "" {
+		return sv
+	}
+	b, err := readBounded(m.stateFile, 4096)
+	if err != nil || json.Unmarshal(b, &sv) != nil || !mode.Valid(sv.Mode) {
+		return saved{Mode: link.ModeStandalone}
+	}
+	return sv
+}
+
+func (m *ModeCtl) save() {
+	if m.stateFile == "" {
+		return
+	}
+	sv := saved{Mode: m.sw.Active(), Router: m.ap.last}
+	b, _ := json.Marshal(sv) // plain types
+	tmp := m.stateFile + ".tmp"
+	if os.WriteFile(tmp, b, 0o600) == nil {
+		_ = os.Rename(tmp, m.stateFile)
+	}
+}
+
+// applier builds a mode out of the firewall's router model and forwarding (N-03 3.3 steps 1
+// and 12); addresses, the LAN bridge and DHCP are the owner's until N-05 and N-07.
+type applier struct {
+	fw         *firewall.Controller
+	k          Kernel
+	cp         Checkpointer
+	next, last *firewall.RouterLinks
+	cur        *firewall.RouterLinks
+}
+
+type checkpoint struct {
+	rt     rtnl.Checkpoint
+	router *firewall.RouterLinks
+}
+
+func (a *applier) Checkpoint(ctx context.Context) (any, error) {
+	cp := checkpoint{router: a.cur}
+	if a.cp != nil {
+		rt, err := a.cp.Checkpoint(ctx)
+		if err != nil {
+			return nil, err
+		}
+		cp.rt = rt
+	}
+	return cp, nil
+}
+
+func (a *applier) Rollback(ctx context.Context, saved any) error {
+	cp, ok := saved.(checkpoint)
+	if !ok {
+		return errors.New("checkpoint")
+	}
+	if a.cp != nil {
+		if err := a.cp.Rollback(ctx, cp.rt); err != nil {
+			return err
+		}
+	}
+	a.setRouter(ctx, cp.router)
+	return nil
+}
+
+func (a *applier) Apply(ctx context.Context, m string) error {
+	switch m {
+	case link.ModeStandalone:
+		a.setRouter(ctx, nil)
+		return nil
+	case link.ModeRouter:
+		return a.router(ctx)
+	}
+	return errors.New(CodeUnsupported)
+}
+
+func (a *applier) router(ctx context.Context) error {
+	rl := a.next
+	if rl == nil {
+		rl = a.last
+	}
+	s := a.k.Current()
+	if rl == nil || s == nil || !hasLink(s, rl.LAN) || !hasLink(s, rl.WAN) || (rl.DMZ != "" && !hasLink(s, rl.DMZ)) {
+		return errors.New(CodeLinkMissing)
+	}
+	a.setRouter(ctx, rl)
+	st := a.fw.Status()
+	if st.State != firewall.StateVerified || (a.fw.Forward != nil && !st.Forwarding) {
+		return errors.New(CodeGuard)
+	}
+	a.last = rl
+	return nil
+}
+
+func (a *applier) setRouter(ctx context.Context, rl *firewall.RouterLinks) {
+	a.fw.SetRouter(rl)
+	a.cur = rl
+	if s := a.k.Current(); s != nil {
+		a.fw.Step(ctx, s)
+	}
+}
+
+func hasLink(s *rtnl.Snapshot, name string) bool {
+	for _, l := range s.Links {
+		if l.Name == name && l.Index != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// readBounded reads netd's own small state file; a link or an oversize is an error.
+func readBounded(p string, most int64) ([]byte, error) {
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW, 0) // #nosec G304 -- netd's own state folder
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	b, err := io.ReadAll(io.LimitReader(f, most+1))
+	if err == nil && int64(len(b)) > most {
+		err = errors.New("state file too large")
+	}
+	return b, err
+}

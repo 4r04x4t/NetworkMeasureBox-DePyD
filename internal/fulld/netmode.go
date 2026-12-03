@@ -1,0 +1,48 @@
+//go:build !router
+
+package fulld
+
+import (
+	"context"
+
+	"nmb/internal/clock"
+	"nmb/internal/netdsvc"
+	"nmb/internal/routerd"
+	"nmb/internal/web/api/netmode"
+	"nmb/internal/web/server"
+)
+
+// netmodeView is netmode.get: nmb-netd's mode and the firewall's state, no addresses.
+type netmodeView struct {
+	Mode     any `json:"mode"`
+	Firewall any `json:"firewall"`
+}
+
+// netmodeArea registers netmode.* over nmb-netd's socket (package N-03 part 3).
+func netmodeArea(dial netdsvc.Dial, clk clock.Clock) area {
+	return func(srv *server.Server, p routerd.GeneralParts) error {
+		a, err := netmode.New(netmode.Deps{
+			Status: func(ctx context.Context) (any, error) {
+				st, err := netdsvc.Read(ctx, dial, clk)
+				if err != nil {
+					return nil, err
+				}
+				return netmodeView{Mode: st.Mode, Firewall: st.Firewall}, nil
+			},
+			Call: func(ctx context.Context, q netmode.Request) (netmode.Reply, error) {
+				r := netdsvc.ModeRequest{Op: netdsvc.OpModeSet, Mode: q.Mode, LAN: q.LAN, WAN: q.WAN, DMZ: q.DMZ, ChangeID: q.ChangeID}
+				if q.Confirm {
+					r = netdsvc.ModeRequest{Op: netdsvc.OpModeConfirm, ChangeID: q.ChangeID}
+				}
+				a, err := netdsvc.CallMode(ctx, dial, clk, r)
+				return netmode.Reply{Applied: a.Applied, Code: a.Code, ConfirmBy: a.ConfirmBy}, err
+			},
+			ID:    newChangeID,
+			Audit: p.Audit,
+		})
+		if err != nil {
+			return err
+		}
+		return a.Register(srv)
+	}
+}

@@ -174,9 +174,12 @@ func ooklaCommand(state sandbox.Outcome, args []string, stdout, stderr io.Writer
 	return fulld.OoklaCommandSystem(flags[args[0]], stdout, stderr), true
 }
 
-// configEntry runs a settings command when args name one (ok true), behind the same Require and
+// configEntry runs a settings or mode command when args name one (ok true), behind the same Require and
 // refusal as every other command.
 func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer) (int, bool) {
+	if namesMode(args) {
+		return modeEntry(state, args, stdout, stderr), true
+	}
 	if !namesConfig(args) {
 		return 0, false
 	}
@@ -186,6 +189,19 @@ func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer)
 		return exitUsage, true
 	}
 	return startConfig(state, op, arg, stdout, stderr), true
+}
+
+// modeEntry is --mode and --mode-confirm (package N-03 part 3), behind the same Require.
+func modeEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer) int {
+	a, err := parseMode(args)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "nmbd: %v\n\n%s", err, usage)
+		return exitUsage
+	}
+	if _, err := sandbox.Require(state); err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return fulld.ModeSystem(a, stdout, stderr)
 }
 
 // startConfig is --config-list, --config-get and --config-set (package SETTINGS-ALL): behind

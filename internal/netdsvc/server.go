@@ -19,7 +19,8 @@ import (
 // The socket and its limits.
 const (
 	SocketPath  = "/run/nmb-netd/netd.sock"
-	requestMax  = 64
+	requestMax  = 512
+	modeBound   = 30 * time.Second // a switch with its checkpoint and verify
 	responseMax = 64 << 10
 	ioBound     = 2 * time.Second
 	opStatus    = "status"
@@ -30,6 +31,7 @@ type Server struct {
 	Listener *net.UnixListener
 	PeerUIDs []uint32
 	Status   func() Status
+	Mode     func(ctx context.Context, r ModeRequest) ModeReply // nil: the mode verbs are refused
 	Clock    clock.Clock
 	Logf     func(code string)
 }
@@ -67,12 +69,41 @@ func (s *Server) handle(c *net.UnixConn) {
 	}
 	_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	line, err := bufio.NewReaderSize(c, requestMax+1).ReadSlice('\n')
-	if err != nil || string(bytes.TrimSpace(line)) != opStatus {
-		_, _ = c.Write([]byte(`{"refused":"bad_request"}` + "\n"))
-		return
+	line = bytes.TrimSpace(line)
+	var b []byte
+	switch {
+	case err != nil:
+		b = []byte(`{"refused":"bad_request"}`)
+	case string(line) == opStatus:
+		b, _ = json.Marshal(s.Status()) // plain types
+	default:
+		b = s.mode(line)
+		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	}
-	b, _ := json.Marshal(s.Status()) // plain types
 	_, _ = c.Write(append(b, '\n'))
+}
+
+// mode runs one mode verb: a strict JSON object of ModeRequest's members.
+func (s *Server) mode(line []byte) []byte {
+	var r ModeRequest
+	d := json.NewDecoder(bytes.NewReader(line))
+	d.DisallowUnknownFields()
+	if s.Mode == nil || d.Decode(&r) != nil || d.More() || (r.Op != OpModeSet && r.Op != OpModeConfirm) {
+		return []byte(`{"refused":"bad_request"}`)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	t := s.Clock.NewTimer(modeBound)
+	defer t.Stop()
+	go func() {
+		select {
+		case <-t.C():
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	b, _ := json.Marshal(s.Mode(ctx, r)) // plain types
+	return b
 }
 
 // peerUID is the connected peer's uid.
@@ -96,6 +127,38 @@ type Dial func(ctx context.Context) (net.Conn, error)
 
 // ErrRefused is netd's refusal.
 var ErrRefused = errors.New("netd: refused")
+
+// CallMode sends one mode verb and reads netd's answer.
+func CallMode(ctx context.Context, dial Dial, clk clock.Clock, r ModeRequest) (ModeReply, error) {
+	c, err := dial(ctx)
+	if err != nil {
+		return ModeReply{}, err
+	}
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(clk.Wall().Add(modeBound + ioBound))
+	b, err := json.Marshal(r)
+	if err != nil || len(b) > requestMax {
+		return ModeReply{}, errors.New("netd: request too large")
+	}
+	if _, err := c.Write(append(b, '\n')); err != nil {
+		return ModeReply{}, err
+	}
+	line, err := bufio.NewReaderSize(c, responseMax+1).ReadSlice('\n')
+	if err != nil {
+		return ModeReply{}, err
+	}
+	var a struct {
+		ModeReply
+		Refused string `json:"refused"`
+	}
+	if err := json.Unmarshal(line, &a); err != nil {
+		return ModeReply{}, err
+	}
+	if a.Refused != "" {
+		return ModeReply{}, ErrRefused
+	}
+	return a.ModeReply, nil
+}
 
 // Read asks netd for its status; the answer is bounded and read before the deadline.
 func Read(ctx context.Context, dial Dial, clk clock.Clock) (Status, error) {

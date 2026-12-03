@@ -18,6 +18,7 @@ import (
 	"nmb/internal/netd/firewall"
 	"nmb/internal/ooklasvc"
 	"nmb/netd/link"
+	"nmb/netd/mode"
 	"nmb/platform/linux/nft"
 	"nmb/platform/linux/rtnl"
 	"nmb/platform/linux/sockdiag"
@@ -28,6 +29,8 @@ import (
 const (
 	ConfFolder     = "/etc/nmb"
 	OwnerLinksFile = "/var/lib/nmb-netd/owner_links.json"
+	PendingFile    = "/var/lib/nmb-netd/pending.json"
+	ModeFile       = "/var/lib/nmb-netd/mode.json"
 )
 
 const (
@@ -98,13 +101,15 @@ func ServeSystem(stderr io.Writer) int {
 		return refuse("nftables", err)
 	}
 	defer func() { _ = fw.Close() }()
-	loop := &Loop{Kernel: kernel{b, w}, Tuner: sys, Clock: clk, Logf: logf,
-		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath))),
-		Firewall: &firewall.Controller{Backend: fw, Conns: sockdiag.Established, State: OwnerLinksFile,
-			Enforce: func() (bool, string) { return speedconf.FirewallEnforce(speedconf.Source{Folder: ConfFolder}) }}}
+	fwd, err := nft.OpenForwarding(tune.ProcSys)
+	if err != nil {
+		return refuse("forwarding", err)
+	}
+	defer func() { _ = fwd.Close() }()
+	loop := newLoop(kernel{b, w}, sys, fw, fwd, clk, stderr)
 	go func() { _ = w.Run(ctx); stop() }()
 	go loop.Run(ctx)
-	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, Status: loop.Status, Clock: clk, Logf: logf}
+	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, Status: loop.Status, Mode: loop.Mode.Call, Clock: clk, Logf: logf}
 	if err := s.Serve(ctx); err != nil {
 		return refuse("serve", err)
 	}
@@ -128,4 +133,15 @@ func listen() (*net.UnixListener, error) {
 type kernel struct {
 	*rtnl.Backend
 	*rtnl.Watcher
+}
+
+// newLoop is the loop with the firewall controller and the mode part over the system's files.
+func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk clock.Clock, stderr io.Writer) *Loop {
+	logf := func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-netd: %s\n", code) }
+	ctl := &firewall.Controller{Backend: fw, Conns: sockdiag.Established, State: OwnerLinksFile, Forward: fwd,
+		Enforce: func() (bool, string) { return speedconf.FirewallEnforce(speedconf.Source{Folder: ConfFolder}) }}
+	modeLog := func(f string, a ...any) { _, _ = fmt.Fprintf(stderr, "nmb-netd: "+f+"\n", a...) }
+	mc := NewModeCtl(ctl, k, k.Backend, mode.FileStore{Path: PendingFile}, ModeFile, func() int64 { return clk.Wall().Unix() }, modeLog)
+	return &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc,
+		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
 }
