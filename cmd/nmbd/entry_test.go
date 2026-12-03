@@ -236,6 +236,13 @@ func TestMachineIsTheRealSystem(t *testing.T) {
 	}
 	v := reflect.ValueOf(sys)
 	for i := 0; i < v.NumField(); i++ {
+		// the router build has no RTR engine: its rtrConsent stays nil (package M-08)
+		if name := v.Type().Field(i).Name; name == "rtrConsent" && !rtrBuild {
+			if !v.Field(i).IsNil() {
+				t.Errorf("machine() sets rtrConsent in a build without RTR")
+			}
+			continue
+		}
 		if v.Field(i).IsNil() {
 			t.Errorf("machine() leaves %s unset", v.Type().Field(i).Name)
 		}
@@ -264,7 +271,7 @@ func TestMainAndEntryAreExactlyTheHandOff(t *testing.T) {
 		"entry": {
 			"state := sys.install(sandboxMode)",
 			"applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)",
-			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) }, func(out, errOut io.Writer) int { return sys.speedDirect(state, out, errOut) }, func(withdraw bool, out, errOut io.Writer) int { return sys.rtrConsent(state, withdraw, out, errOut) })",
+			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) }, func(out, errOut io.Writer) int { return sys.speedDirect(state, out, errOut) }, rtrConsentOf(sys, state))",
 		},
 	}
 	for name, stmts := range want {

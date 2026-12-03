@@ -71,7 +71,7 @@ type system struct {
 
 // machine is the real system.
 func machine() system {
-	return system{
+	return withRTR(system{
 		install:  sandbox.Install,
 		getenv:   os.Getenv,
 		setProcs: runtime.GOMAXPROCS,
@@ -87,9 +87,7 @@ func machine() system {
 		webPassword: startWebPassword,
 		// the foreground speed test of the full build (package M-17), behind the filter too
 		speedDirect: startSpeedDirect,
-		// RTR's terms for the box, root only (package M-08)
-		rtrConsent: startRTRConsent,
-	}
+	})
 }
 
 // entry is the whole program. Its first statement installs the filter (RT-1043a3 A3-R06: on
@@ -103,7 +101,16 @@ func machine() system {
 func entry(sys system, args []string, stdout, stderr io.Writer) int {
 	state := sys.install(sandboxMode)
 	applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)
-	return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) }, func(out, errOut io.Writer) int { return sys.speedDirect(state, out, errOut) }, func(withdraw bool, out, errOut io.Writer) int { return sys.rtrConsent(state, withdraw, out, errOut) })
+	return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) }, func(out, errOut io.Writer) int { return sys.speedDirect(state, out, errOut) }, rtrConsentOf(sys, state))
+}
+
+// rtrConsentOf is --rtr-accept and --rtr-withdraw of the build, or nil where the build has no
+// RTR engine (rtrBuild false: the router build links none of it).
+func rtrConsentOf(sys system, state sandbox.Outcome) rtrConsentFunc {
+	if !rtrBuild {
+		return nil
+	}
+	return func(withdraw bool, out, errOut io.Writer) int { return sys.rtrConsent(state, withdraw, out, errOut) }
 }
 
 // daemonFunc runs the daemon mode of the build's profile and returns the exit code.
@@ -189,8 +196,11 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 	asWeb := fs.Bool("web-password", false, "set the web page's password from standard input")
 	asWebClear := fs.Bool("web-password-clear", false, "remove the web page's password")
 	asDirect := fs.Bool("speedtest-direct", false, "run one speed test in the foreground, without the daemon")
-	asRTRAccept := fs.Bool("rtr-accept", false, "accept RTR-NetTest's terms for this box")
-	asRTRWithdraw := fs.Bool("rtr-withdraw", false, "withdraw the acceptance of RTR-NetTest's terms")
+	asRTRAccept, asRTRWithdraw := new(bool), new(bool)
+	if rtrBuild {
+		asRTRAccept = fs.Bool("rtr-accept", false, "accept RTR-NetTest's terms for this box")
+		asRTRWithdraw = fs.Bool("rtr-withdraw", false, "withdraw the acceptance of RTR-NetTest's terms")
+	}
 	if err := fs.Parse(args); err != nil {
 		return usageError(stderr, err)
 	}
