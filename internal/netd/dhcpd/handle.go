@@ -62,7 +62,7 @@ func (h *Handler) request(m Msg, self netip.Addr) ([]byte, netip.AddrPort, bool)
 	if !a.IsValid() {
 		return nil, netip.AddrPort{}, false
 	}
-	if h.Pool.Commit(m.CHAddr, a) {
+	if h.Pool.Commit(m.CHAddr, a, m.Hostname) {
 		return h.reply(Ack, m, a, true)
 	}
 	return h.reply(Nak, m, netip.Addr{}, true)

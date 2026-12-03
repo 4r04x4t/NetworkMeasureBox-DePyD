@@ -4,6 +4,10 @@
 // current_password}; the box applies it and undoes it after its confirm time unless "Keep" sends
 // POST /api/network/mode/confirm {change_id}. "Back to standalone" is the same switch the other way.
 // A refusal names nmb-netd's code as the first issue's code.
+// Read-only views (owner only, like the routes): the links of GET /api/links; from
+// /api/network/mode the measuring link, the dead default routes, the firewall (rules count, owner
+// links) and the LAN DHCP server with its leases (address, host name; the MAC comes masked to its
+// last two bytes from nmb-netd). Every value is text.
 
 let c = null;
 let n = null;
@@ -17,6 +21,9 @@ const CODES = {
 const pick = (key) => (typeof key === 'string' && Object.hasOwn(CODES, key) ? CODES[key] : '');
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const str = (v) => (typeof v === 'string' ? v : '');
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const list = (v) => (Array.isArray(v) ? v : []);
+const fam = (v) => (num(v) === 6 ? 'IPv6' : 'IPv4');
 const pause = (ms) => new Promise((done) => AbortSignal.timeout(ms).addEventListener('abort', done));
 
 function field(name, text) {
@@ -46,6 +53,121 @@ function build() {
   const form = c.add(c.el('div', 'login'), n.lan.label, n.wan.label, n.dmz.label,
     c.add(c.el('label', '', c.t('network.password')), n.pw), n.router, n.back);
   c.add(c.root, c.el('h1', '', c.t('page.network.title')), c.el('p', 'muted', c.t('network.intro')), n.state, n.fw, n.pending, n.keep, form, n.msg);
+  buildViews();
+}
+
+function table(heads) {
+  const head = c.el('tr');
+  for (const h of heads) head.appendChild(c.el('th', '', h));
+  const body = c.el('tbody');
+  return { body, el: c.add(c.el('div', 'scroll'), c.add(c.el('table'), c.add(c.el('thead'), head), body)) };
+}
+
+function card(title, ...parts) {
+  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', title), ...parts));
+}
+
+function buildViews() {
+  n.links = table([c.t('network.link_name'), c.t('network.link_kind'), c.t('network.link_state'), c.t('network.link_addresses'), c.t('network.link_routes')]);
+  n.linksNote = c.el('p', 'muted');
+  n.measuring = c.el('p');
+  n.dead = c.el('ul');
+  n.deadNote = c.el('p', 'muted');
+  n.fwState = c.el('p');
+  n.fwRules = c.el('p', 'muted');
+  n.fwOwners = c.el('p', 'muted');
+  n.modeState = c.el('p');
+  n.modeLast = c.el('p', 'muted');
+  n.dhcp = c.el('p');
+  n.dhcpNote = c.el('p', 'notice');
+  n.leases = table([c.t('network.lease_ip'), c.t('network.lease_host'), c.t('network.lease_mac'), c.t('network.lease_expires')]);
+  n.leasesNote = c.el('p', 'muted');
+  card(c.t('network.links_title'), n.links.el, n.linksNote);
+  card(c.t('network.measuring_title'), n.measuring, n.dead, n.deadNote);
+  card(c.t('network.firewall_title'), n.fwState, n.fwRules, n.fwOwners);
+  card(c.t('network.mode_title'), n.modeState, n.modeLast);
+  card(c.t('network.dhcp_title'), n.dhcp, n.dhcpNote, n.leases.el, n.leasesNote);
+}
+
+function rows(body, items, cells) {
+  for (const tr of [...body.children]) body.removeChild(tr);
+  for (const it of items) {
+    const tr = c.el('tr');
+    for (const text of cells(obj(it))) tr.appendChild(c.el('td', '', text));
+    body.appendChild(tr);
+  }
+}
+
+function linkState(l) {
+  const o = str(l.operstate);
+  const op = o === 'up' ? c.t('network.op_up') : ['down', 'dormant', 'lowerlayerdown'].includes(o) ? c.t('network.op_down') : c.t('network.op_unknown');
+  const parts = [l.admin_up === true ? op : c.t('network.op_admin_down')];
+  if (l.carrier === false) parts.push(c.t('network.no_carrier'));
+  return parts.join(' · ');
+}
+
+function route(r) {
+  const line = c.t('network.route_line', { family: fam(r.family), gateway: str(r.gateway) || '-', metric: num(r.metric) ?? '-' });
+  return r.linkdown === true ? line + ' · ' + c.t('network.route_dead') : line;
+}
+
+function fillLinks(v) {
+  const links = list(v.links);
+  rows(n.links.body, links, (l) => [str(l.name), str(l.kind), linkState(l), list(l.addresses).map(str).join(', '), list(l.default_routes).map((r) => route(obj(r))).join('; ')]);
+  c.bind(n.linksNote, v.state === 'ok' ? (links.length ? '' : c.t('network.links_none')) : c.t('network.links_unknown'));
+}
+
+function fillMeasuring(m, dead) {
+  const link = str(m.link);
+  c.bind(n.measuring, link ? c.t('network.measuring_line', { link, state: str(m.state) || '-' }) : c.t('network.measuring_none', { reason: str(m.reason) || '-' }));
+  for (const li of [...n.dead.children]) n.dead.removeChild(li);
+  for (const d of dead.map(obj)) {
+    const marks = [d.foreign === true ? c.t('network.dead_foreign') : '', d.removed === true ? c.t('network.dead_removed') : ''].filter(Boolean);
+    const text = c.t('network.dead_row', { link: str(d.link) || '-', family: fam(d.family), metric: num(d.metric) ?? '-' });
+    n.dead.appendChild(c.el('li', '', [text, ...marks].join(' · ')));
+  }
+  c.bind(n.deadNote, dead.length ? '' : c.t('network.dead_none'));
+}
+
+function fillFirewall(fw) {
+  c.bind(n.fwState, c.t('network.firewall', { state: str(fw.state) || '-' }) + ' · ' + (fw.enforce === true ? c.t('network.fw_enforcing') : c.t('network.fw_not_enforcing')));
+  c.bind(n.fwRules, c.t('network.fw_rules', { n: num(fw.rules) ?? 0 }));
+  const owners = list(fw.owner_links).map(str).filter(Boolean);
+  c.bind(n.fwOwners, owners.length ? c.t('network.fw_owner_links', { links: owners.join(', ') }) : c.t('network.fw_owner_none'));
+}
+
+function dhcpState(st, ids) {
+  if (st === 'serving') return c.t('network.dhcp_serving');
+  if (st === 'foreign_server') return c.t('network.dhcp_foreign', { ids });
+  if (st === 'probe_failed') return c.t('network.dhcp_probe_failed');
+  if (st === 'socket_failed') return c.t('network.dhcp_socket_failed');
+  if (st === 'probing') return c.t('network.dhcp_probing');
+  return c.t('network.op_unknown');
+}
+
+function fillDHCP(d) {
+  const st = str(d.state);
+  const foreign = list(d.foreign_servers).map(str).join(', ');
+  if (!st) c.bind(n.dhcp, c.t('network.dhcp_off'));
+  else c.bind(n.dhcp, dhcpState(st, foreign || '-') + ' · ' + c.t('network.dhcp_leases', { n: num(d.leases) ?? 0 }));
+  c.bind(n.dhcpNote, d.warning === 'foreign_server_seen' ? c.t('network.dhcp_warning', { ids: foreign || '-' }) : '');
+  const leases = list(d.lease_list);
+  rows(n.leases.body, leases, (l) => [str(l.ip), str(l.hostname) || '-', str(l.mac), num(l.expires_ts) ? c.fmt.time(l.expires_ts * 1000) : c.t('network.lease_infinite')]);
+  const note = d.lease_list_truncated === true ? c.t('network.leases_truncated', { n: leases.length }) : leases.length ? '' : c.t('network.leases_none');
+  c.bind(n.leasesNote, st ? note : '');
+}
+
+async function loadLinks() {
+  const mine = c;
+  try {
+    const v = obj(await c.api('/api/links'));
+    if (c === mine && n) fillLinks(v);
+  } catch (e) {
+    if (c === mine && n) {
+      rows(n.links.body, [], () => []);
+      c.bind(n.linksNote, c.t('network.links_unknown'));
+    }
+  }
 }
 
 function modeName(m) {
@@ -59,6 +181,13 @@ function fill(body) {
   const fw = obj(body.firewall);
   c.bind(n.state, c.t('network.active', { mode: modeName(str(m.active)) }));
   c.bind(n.fw, c.t('network.firewall', { state: str(fw.state) || '-' }) + (fw.forwarding === true ? ' · ' + c.t('network.forwarding_on') : ''));
+  const last = obj(m.last_switch);
+  c.bind(n.modeState, c.t('network.mode_state', { mode: modeName(str(m.active)), state: str(m.state) || '-' }));
+  c.bind(n.modeLast, str(last.to) ? c.t('network.mode_last', { from: modeName(str(last.from)), to: modeName(str(last.to)),
+    result: [str(last.result), str(last.code)].filter(Boolean).join(' · ') || '-' }) : c.t('network.mode_last_none'));
+  fillFirewall(fw);
+  fillMeasuring(obj(body.measuring), list(body.dead_routes));
+  fillDHCP(obj(body.dhcp_server));
   const p = obj(m.pending_confirm);
   const left = typeof p.left_ms === 'number' && p.left_ms > 0 ? Math.ceil(p.left_ms / 1000) : 0;
   const waiting = str(p.change_id) !== '' && left > 0;
@@ -135,6 +264,7 @@ export default {
     c = ctx;
     build();
     load().then((waiting) => { if (waiting) poll(ctx); });
+    loadLinks();
   },
   update() {},
   unmount() {

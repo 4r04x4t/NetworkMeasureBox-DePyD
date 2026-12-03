@@ -12,10 +12,15 @@ import (
 	"nmb/internal/web/server"
 )
 
-// netmodeView is netmode.get: nmb-netd's mode and the firewall's state, no addresses.
+// netmodeView is netmode.get (owner only): nmb-netd's mode, the firewall's state, the
+// measuring link with the dead default routes, and the LAN DHCP server with its leases (address
+// and host name; the MAC masked by nmb-netd to its last two bytes).
 type netmodeView struct {
-	Mode     any `json:"mode"`
-	Firewall any `json:"firewall"`
+	Mode      any `json:"mode"`
+	Firewall  any `json:"firewall"`
+	Measuring any `json:"measuring"`
+	Dead      any `json:"dead_routes"`
+	DHCP      any `json:"dhcp_server"`
 }
 
 // netmodeArea registers netmode.* over nmb-netd's socket (package N-03 part 3).
@@ -27,7 +32,7 @@ func netmodeArea(dial netdsvc.Dial, clk clock.Clock) area {
 				if err != nil {
 					return nil, err
 				}
-				return netmodeView{Mode: st.Mode, Firewall: st.Firewall}, nil
+				return netmodeView{Mode: st.Mode, Firewall: st.Firewall, Measuring: st.Measuring, Dead: st.Dead, DHCP: st.DHCP}, nil
 			},
 			Call: func(ctx context.Context, q netmode.Request) (netmode.Reply, error) {
 				r := netdsvc.ModeRequest{Op: netdsvc.OpModeSet, Mode: q.Mode, LAN: q.LAN, WAN: q.WAN, DMZ: q.DMZ, ChangeID: q.ChangeID}

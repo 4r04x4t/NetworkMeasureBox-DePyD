@@ -112,6 +112,7 @@ func (l *Loop) Status() Status {
 	if l.st.DHCP != nil {
 		d := *l.st.DHCP
 		d.Foreign = append([]string(nil), l.st.DHCP.Foreign...)
+		d.List = append([]dhcpd.LeaseView(nil), l.st.DHCP.List...)
 		s.DHCP = &d
 	}
 	return s

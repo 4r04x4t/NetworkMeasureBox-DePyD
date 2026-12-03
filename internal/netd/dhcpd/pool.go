@@ -19,7 +19,8 @@ type Lease struct {
 	MAC     [6]byte
 	IP      netip.Addr
 	Expires time.Time
-	Offered bool // offered, not yet requested
+	Offered bool   // offered, not yet requested
+	Host    string // the client's host name (option 12), cleaned
 }
 
 // Pool hands out start..end of the LAN's subnet; the box's own address is never given.
@@ -59,15 +60,18 @@ func (p *Pool) free(a netip.Addr, mac [6]byte, now time.Time) bool {
 	return l == nil || l.MAC == mac || !p.live(l, now)
 }
 
-func (p *Pool) set(mac [6]byte, a netip.Addr, until time.Time, offered bool) {
+func (p *Pool) set(mac [6]byte, a netip.Addr, until time.Time, offered bool) *Lease {
+	host := ""
 	if old := p.byMAC[mac]; old != nil {
 		delete(p.byIP, old.IP)
+		host = old.Host
 	}
 	if other := p.byIP[a]; other != nil {
 		delete(p.byMAC, other.MAC)
 	}
-	l := &Lease{MAC: mac, IP: a, Expires: until, Offered: offered}
+	l := &Lease{MAC: mac, IP: a, Expires: until, Offered: offered, Host: host}
 	p.byMAC[mac], p.byIP[a] = l, l
+	return l
 }
 
 // Offer picks an address for mac: its own lease, the requested one when free, else the first
@@ -84,7 +88,7 @@ func (p *Pool) Offer(mac [6]byte, req netip.Addr) (netip.Addr, bool) {
 	if l := p.byMAC[mac]; l != nil && l.IP == a && !l.Offered {
 		return a, true // a committed lease stays as it is
 	}
-	p.set(mac, a, now.Add(offerHold), true)
+	_ = p.set(mac, a, now.Add(offerHold), true)
 	return a, true
 }
 
@@ -120,8 +124,8 @@ func (p *Pool) sweep(now time.Time) {
 }
 
 // Commit gives mac the address a for the lease time; false (a NAK) when a is not the pool's or
-// another client holds it.
-func (p *Pool) Commit(mac [6]byte, a netip.Addr) bool {
+// another client holds it. host, when not empty, is the client's name for the owner's page.
+func (p *Pool) Commit(mac [6]byte, a netip.Addr, host string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.init()
@@ -139,7 +143,10 @@ func (p *Pool) Commit(mac [6]byte, a netip.Addr) bool {
 	if p.Lease > 0 {
 		until = now.Add(p.Lease)
 	}
-	p.set(mac, a, until, false)
+	l := p.set(mac, a, until, false)
+	if host != "" {
+		l.Host = host
+	}
 	return true
 }
 
@@ -190,7 +197,7 @@ func (p *Pool) Restore(ls []Lease) {
 	now := p.Now()
 	for _, l := range ls {
 		if len(p.byMAC) < MaxLeases && p.free(l.IP, l.MAC, now) && p.live(&l, now) {
-			p.set(l.MAC, l.IP, l.Expires, false)
+			p.set(l.MAC, l.IP, l.Expires, false).Host = cleanHost([]byte(l.Host))
 		}
 	}
 }
