@@ -3,7 +3,6 @@
 package speedconf
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -56,11 +55,7 @@ func TestParseTrustedBound(t *testing.T) {
 // trustedFile writes nmb.conf in a folder of the test's own and reads the key from it.
 func trustedFile(t *testing.T, text string) ([]string, string) {
 	t.Helper()
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, FileName), []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return TrustedInterfaces(Source{Folder: dir, Owner: uint32(os.Getuid())}) // #nosec G115 -- never negative on Linux
+	return TrustedInterfaces(confDir(t, text)) // (t.TempDir's folder may be group-writable under umask 002)
 }
 
 func TestTrustedInterfacesFile(t *testing.T) {
@@ -89,11 +84,8 @@ func TestTrustedInterfacesFile(t *testing.T) {
 }
 
 func TestTrustedInterfacesWrongOwnerRefused(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, FileName), []byte("[web]\ntrusted_interfaces = eth0\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got, code := TrustedInterfaces(Source{Folder: dir, Owner: uint32(os.Getuid()) + 1}); got != nil || code != TrustedUnreadable { // #nosec G115
+	src := confDir(t, "[web]\ntrusted_interfaces = eth0\n")
+	if got, code := TrustedInterfaces(Source{Folder: src.Folder, Owner: src.Owner + 1}); got != nil || code != TrustedUnreadable { // #nosec G115
 		t.Fatalf("a file of another owner: %v %q, want unreadable", got, code)
 	}
 }

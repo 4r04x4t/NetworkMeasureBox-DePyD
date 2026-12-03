@@ -99,7 +99,13 @@ func TestAddrTableRules(t *testing.T) {
 // that is refused reaches the daemon as its code.
 func TestTrustedListReachesTheServer(t *testing.T) {
 	p := tempPlaces(t)
-	p.ConfFolder = t.TempDir()
+	p.ConfFolder = filepath.Join(t.TempDir(), "etc")
+	if err := os.Mkdir(p.ConfFolder, 0o755); err != nil { // #nosec G301 -- the settings folder's mode
+		t.Fatal(err)
+	}
+	if err := os.Chmod(p.ConfFolder, 0o755); err != nil { // whatever the umask (002 on the Pi)
+		t.Fatal(err)
+	}
 	write := func(text string) {
 		if err := os.WriteFile(filepath.Join(p.ConfFolder, "nmb.conf"), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
