@@ -5220,6 +5220,47 @@
       "type": "bool",
       "writers": ["api", "cli"]
     },
+    "telegram.language": {
+      "allowed": ["en", "hu", "de", "fr", "uk", "es", "it", "pt", "pt_br", "ro", "zh"],
+      "apply": "restart:bot",
+      "class": "plain",
+      "confirm": "none",
+      "default": "en",
+      "desc": "native key (owner 2026-12-03): the general build's bot's default language (a chat's own /lang choice wins); nmbd keeps it in its bot settings file and nmb-bot asks for it at its start (bot.settings); bot-secret's language is used when it is not set",
+      "doc": "config.telegram.language",
+      "owner": "S-11",
+      "python": "none",
+      "status": "active",
+      "type": "enum",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
+    "telegram.name": {
+      "apply": "restart:bot",
+      "class": "plain",
+      "confirm": "none",
+      "default": "NMB",
+      "desc": "native key (owner 2026-12-03): the box's name in the general build's bot messages: 1-24 letters, digits, spaces, '-' or '_'; nmbd keeps it in its bot settings file and nmb-bot asks for it at its start (bot.settings); bot-secret's name is used when it is not set",
+      "doc": "config.telegram.name",
+      "owner": "S-11",
+      "python": "none",
+      "status": "active",
+      "type": "str",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
+    "telegram.notify_speed": {
+      "allowed": ["all", "failed", "none"],
+      "apply": "restart:bot",
+      "class": "plain",
+      "confirm": "none",
+      "default": "all",
+      "desc": "native key (owner 2026-12-03): which finished speed tests the general build's bot tells (all, failed only, none); nmbd keeps it in its bot settings file and nmb-bot asks for it at its start (bot.settings); bot-secret's notify_speed is used when it is not set",
+      "doc": "config.telegram.notify_speed",
+      "owner": "S-11",
+      "python": "none",
+      "status": "active",
+      "type": "enum",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
     "telegram.share_openvpn": {
       "access_key": true,
       "apply": "live",

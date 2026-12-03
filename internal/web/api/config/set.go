@@ -43,6 +43,9 @@ type apply struct {
 type plan struct {
 	view           []speedconf.WebValue
 	changed, reset []string
+	// the bot's keys (package BOTCONF): the new stored map and the API names it changes
+	bot                  map[string]string
+	botChanged, botReset []string
 }
 
 // serveSet is config.set: one save at a time; the area's limit; every member checked; the
@@ -94,7 +97,7 @@ func (a *Area) check(r *server.Request, conf *speedconf.Settings) (plan, *server
 	issue := func(field, code string) {
 		issues = append(issues, server.Issue{Field: field, Code: code, Key: issueKeyPrefix + code})
 	}
-	cleared, e := a.clearList(r, issue)
+	cleared, botCleared, e := a.clearList(r, issue)
 	if e != nil {
 		return plan{}, e
 	}
@@ -126,6 +129,37 @@ func (a *Area) check(r *server.Request, conf *speedconf.Settings) (plan, *server
 		v.Value, v.Source = canon, speedconf.SourceWeb
 		p.changed = append(p.changed, n.api)
 	}
+	if len(a.names.bot) > 0 {
+		stored, err := a.readBot()
+		if err != nil {
+			return plan{}, &server.Error{Code: codeSaveFailed, Detail: "the bot settings could not be read"}
+		}
+		p.bot = stored
+		for _, n := range a.names.bot {
+			if slices.Contains(botCleared, n.key) {
+				if r.Body.Has(n.api) {
+					issue(n.api, server.CodeInvalid)
+				} else if _, ok := p.bot[n.key]; ok {
+					delete(p.bot, n.key)
+					p.botReset = append(p.botReset, n.api)
+				}
+				continue
+			}
+			if !r.Body.Has(n.api) || strings.TrimSpace(r.Body.Str(n.api)) == keepMark {
+				continue
+			}
+			canon, code := CheckBotValue(a.keys, n.key, r.Body.Str(n.api))
+			if code != "" {
+				issue(n.api, code)
+				continue
+			}
+			if cur, src := botValue(a.keys, p.bot, n.key); cur == canon && src == sourceWeb {
+				continue
+			}
+			p.bot[n.key] = canon
+			p.botChanged = append(p.botChanged, n.api)
+		}
+	}
 	if len(issues) > 0 {
 		return plan{}, &server.Error{Code: server.CodeInvalid, Issues: issues,
 			Detail: strconv.Itoa(len(issues)) + " refused; nothing was saved"}
@@ -156,11 +190,16 @@ func forbidden(member, key string) *server.Error {
 
 // clearList is the places of the web keys named in clear; a key the web may not write is 403, a
 // name that is no key an issue (by its place in the list: no value of the request is echoed).
-func (a *Area) clearList(r *server.Request, issue func(field, code string)) ([]int, *server.Error) {
+func (a *Area) clearList(r *server.Request, issue func(field, code string)) ([]int, []string, *server.Error) {
 	var out []int
+	var bot []string
 	for i, name := range r.Body.List(memberClear) {
 		if key, ok := a.names.forbidden[name]; ok {
-			return nil, forbidden(name, key)
+			return nil, nil, forbidden(name, key)
+		}
+		if b := slices.IndexFunc(a.names.bot, func(e entry) bool { return e.api == name }); b >= 0 {
+			bot = append(bot, a.names.bot[b].key)
+			continue
 		}
 		at := slices.IndexFunc(a.names.web, func(e entry) bool { return e.api == name || e.alias != "" && e.alias == name })
 		if at < 0 {
@@ -169,7 +208,7 @@ func (a *Area) clearList(r *server.Request, issue func(field, code string)) ([]i
 		}
 		out = append(out, at)
 	}
-	return out, nil
+	return out, bot, nil
 }
 
 // loginRefusal is the refusal of a password re-check that was not right (nil when it was).
@@ -194,6 +233,14 @@ func loginRefusal(ans lite.LoginAnswer) *server.Error {
 // write stores the plan: nothing when it changes nothing, the override file when web values
 // remain, else the file removed (clear of every key = the old reset).
 func (a *Area) write(p plan) *server.Error {
+	if len(p.botChanged)+len(p.botReset) > 0 {
+		if err := a.d.Bot.Write(p.bot); err != nil {
+			return &server.Error{Code: codeSaveFailed, Detail: "the bot settings could not be saved"}
+		}
+		if a.d.Audit != nil {
+			a.d.Audit(eventChanged, slices.Concat(p.botChanged, p.botReset))
+		}
+	}
 	if len(p.changed)+len(p.reset) == 0 {
 		return nil
 	}
@@ -221,12 +268,16 @@ func (a *Area) write(p plan) *server.Error {
 
 // answer is the body of an accepted save.
 func (a *Area) answer(p plan) setAnswer {
-	ans := setAnswer{SavedKeys: slices.Concat(p.changed, p.reset), Warnings: []string{},
+	ans := setAnswer{SavedKeys: slices.Concat(p.changed, p.reset, p.botChanged, p.botReset), Warnings: []string{},
 		Apply: apply{Reload: []string{}, Restart: []string{}}}
 	if ans.SavedKeys == nil {
 		ans.SavedKeys = []string{}
-	} else {
+	}
+	if len(p.changed)+len(p.reset) > 0 {
 		ans.Apply.Reload = []string{componentSpeed}
+	}
+	if len(p.botChanged)+len(p.botReset) > 0 {
+		ans.Apply.Restart = []string{componentBot}
 	}
 	return ans
 }

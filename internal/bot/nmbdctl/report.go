@@ -80,3 +80,40 @@ func (l Link) Report(ctx context.Context, window, lang string) ([]byte, string, 
 	}
 	return out, made.Name, nil
 }
+
+// VerbBotSettings is nmbd's bot settings verb (internal/routerd/botverbs_general.go).
+const VerbBotSettings = "bot.settings"
+
+// maxBotSettings bounds the answer's keys and texts.
+const (
+	maxBotKeys  = 16
+	maxBotValue = 64
+)
+
+// BotSettings asks nmbd for the bot's settings set from the web page or the CLI (package
+// BOTCONF): the set keys and their texts, bounded; nmbd has checked them.
+func (l Link) BotSettings(ctx context.Context) (map[string]string, error) {
+	cl, err := l.dial(ctx, []ipc.Spec{{Name: VerbBotSettings, AnswerTimeout: runTimeout}})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = cl.Close() }()
+	var ans struct {
+		Values map[string]string `json:"values"`
+	}
+	if err := cl.Call(ctx, VerbBotSettings, nil, &ans); err != nil {
+		return nil, callError(err)
+	}
+	if len(ans.Values) > maxBotKeys {
+		return nil, ErrBadAnswer
+	}
+	for k, v := range ans.Values {
+		if len(k) > maxBotValue || len(v) > maxBotValue {
+			return nil, ErrBadAnswer
+		}
+	}
+	if ans.Values == nil {
+		ans.Values = map[string]string{}
+	}
+	return ans.Values, nil
+}

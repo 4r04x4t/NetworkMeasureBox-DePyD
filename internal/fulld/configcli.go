@@ -68,7 +68,7 @@ func Config(d ConfigDeps, op ConfigOp, arg string, stdout, stderr io.Writer) int
 		return refuse(1, d.Places.Reason)
 	}
 	ws := d.Places.webSettings()
-	area, err := config.New(config.Deps{Clock: d.Clock, Settings: ws, Table: speedconf.NewWebTable(ws.ws.Limits), Root: ws.src})
+	area, err := config.New(config.Deps{Clock: d.Clock, Settings: ws, Table: speedconf.NewWebTable(ws.ws.Limits), Root: ws.src, Bot: ws.bot})
 	if err != nil {
 		return refuse(1, "settings_table")
 	}
@@ -138,6 +138,8 @@ func configSet(area *config.Area, arg string, stdout io.Writer, refuse func(int,
 		return refuse(1, "invalid_value: "+r.Key+": "+r.Code)
 	case !r.Changed:
 		_, _ = fmt.Fprintf(stdout, "config-set: %s unchanged\n", r.Key)
+	case r.Bot:
+		_, _ = fmt.Fprintf(stdout, "config-set: %s saved; nmb-bot restarts within a minute to apply it\n", r.Key)
 	default:
 		_, _ = fmt.Fprintf(stdout, "config-set: %s saved; the daemon reads it at its next speed test\n", r.Key)
 	}

@@ -3,6 +3,7 @@
 package config
 
 import (
+	"slices"
 	"strconv"
 
 	"nmb/internal/config/speedconf"
@@ -42,6 +43,12 @@ func (a *Area) flatMap(s *speedconf.Settings) map[string]any {
 			m.Min, m.Max = &lo, &hi
 		}
 		metas[e.api] = m
+	}
+	stored, _ := a.readBot()
+	for _, e := range a.names.bot {
+		v, src := botValue(a.keys, stored, e.key)
+		out[e.api] = typed(e.typ, v)
+		metas[e.api] = meta{Source: src, Allowed: slices.Clone(e.allowed)}
 	}
 	out["config_meta"] = metas
 	// web_settings is the override's state (speedconf's Override* codes, as RT-WEB-2's page had):

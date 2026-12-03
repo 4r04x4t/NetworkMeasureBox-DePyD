@@ -31,6 +31,7 @@ type entry struct {
 // names is the map of one build.
 type names struct {
 	web       []entry           // in the table's order
+	bot       []entry           // the bot's keys (BotKeys), when the area has a bot store
 	forbidden map[string]string // API name or alias of a key the web may not write -> its key
 }
 

@@ -18,6 +18,7 @@ package general
 
 import (
 	"context"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -91,6 +92,11 @@ type Deps struct {
 	// DailyReport: send the previous day's SLA dossier at 00:05 local time (ReadDailyReport;
 	// package B11).
 	DailyReport bool
+	// BotSettings asks nmbd for the bot's settings set from the web page or the CLI (package
+	// BOTCONF; nmbdctl.Link.BotSettings); nil: not watched. Started are those applied at the
+	// start: when nmbd's differ, Run ends with ExitSettingsChanged and systemd starts it again.
+	BotSettings func(ctx context.Context) (map[string]string, error)
+	Started     map[string]string
 	// Languages keeps the chats' own languages (LangFile; nil: none).
 	Languages chat.Languages
 	// VPN is nmb-wg's link and Photos the client's photo calls (/vpn; nil: none).
@@ -140,9 +146,16 @@ func Run(d Deps) int {
 		wg.Add(1)
 		go func() { defer wg.Done(); dailyReports(ctx, d, cb) }()
 	}
+	changed := make(chan struct{})
+	if d.BotSettings != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); watchSettings(ctx, d, changed) }()
+	}
 	select {
 	case <-d.Stop:
 	case <-ctx.Done():
+	case <-changed:
+		code = ExitSettingsChanged
 	}
 	alertStop <- os.Interrupt
 	cancel()
@@ -150,6 +163,34 @@ func Run(d Deps) int {
 	wg.Wait()
 	cb.Wait()
 	return code
+}
+
+// ExitSettingsChanged ends the bot when its settings changed in nmbd: a failure to systemd
+// (Restart=on-failure), which starts it again with them (package BOTCONF).
+const ExitSettingsChanged = 3
+
+// EventSettingsChanged: the settings nmbd keeps for the bot changed; the bot restarts.
+const EventSettingsChanged = "bot_settings_changed"
+
+// watchSettings asks nmbd for the bot's settings every summaryCheck and closes changed once
+// they differ from those applied at the start. An unreachable nmbd changes nothing.
+func watchSettings(ctx context.Context, d Deps, changed chan<- struct{}) {
+	t := d.Clock.NewTicker(summaryCheck)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C():
+		}
+		now, err := d.BotSettings(ctx)
+		if err != nil || maps.Equal(now, d.Started) || len(now) == 0 && len(d.Started) == 0 {
+			continue
+		}
+		d.Log.Emit(bot.LevelInfo, EventSettingsChanged, bot.Count("keys", int64(len(now))))
+		close(changed)
+		return
+	}
 }
 
 // job is one update with its answer's Date header.

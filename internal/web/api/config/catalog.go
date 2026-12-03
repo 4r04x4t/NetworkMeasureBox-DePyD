@@ -97,12 +97,21 @@ func (a *Area) Catalog(s *speedconf.Settings) []Entry {
 		reads[k] = true
 	}
 	var out []Entry
+	stored, _ := a.readBot()
 	for _, k := range a.keys.Keys() {
 		if k.Status != schema.StatusActive {
 			continue
 		}
 		e := describe(k)
+		bot := slices.IndexFunc(a.names.bot, func(w entry) bool { return w.key == k.Name })
 		switch at := slices.IndexFunc(a.names.web, func(w entry) bool { return w.key == k.Name }); {
+		case bot >= 0:
+			v, src := botValue(a.keys, stored, k.Name)
+			e.State, e.API, e.Source, e.Value = StateEditable, a.names.bot[bot].api, src, &v
+			if src == sourceDefault && reads[k.Name] {
+				root.fill(&e, k) // not set here: root's nmb.conf value, which the bot reads then
+				e.State, e.API = StateEditable, a.names.bot[bot].api
+			}
 		case at >= 0:
 			v := view[at]
 			e.State, e.API, e.Source, e.Locked = StateEditable, a.names.web[at].api, v.Source, a.d.Table.Locked(v.Field, s)

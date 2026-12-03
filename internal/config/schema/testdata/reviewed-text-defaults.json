@@ -20,6 +20,7 @@
     "system.data_dir": "/var/lib/nmb",
     "system.log_dir": "/var/log/nmb",
     "system.run_dir": "/run/nmb",
+    "telegram.name": "NMB",
     "uplink_trust.networks": "[]",
     "usb_uplink.interface": "auto",
     "web.admin_username": "admin",

@@ -4,6 +4,7 @@ package config
 
 import (
 	"errors"
+	"slices"
 
 	"nmb/internal/config/speedconf"
 	"nmb/internal/web/server"
@@ -35,6 +36,7 @@ type SetResult struct {
 	Key     string
 	Changed bool
 	Code    string
+	Bot     bool // a bot key: nmb-bot restarts itself to apply it
 }
 
 // SetOne is nmbd --config-set (root, on the box; SETTINGS-ALL): one key by its F-04a or API
@@ -49,6 +51,9 @@ func (a *Area) SetOne(name, text string) (SetResult, error) {
 		if e.key == name || e.api == name {
 			at = i
 		}
+	}
+	if b := slices.IndexFunc(a.names.bot, func(e entry) bool { return e.key == name || e.api == name }); at < 0 && b >= 0 {
+		return a.setBot(a.names.bot[b], text)
 	}
 	if at < 0 {
 		if _, ok := a.keys.Lookup(name); ok {
@@ -79,4 +84,28 @@ func (a *Area) SetOne(name, text string) (SetResult, error) {
 		return SetResult{Key: n.key}, errors.New(e.Detail)
 	}
 	return SetResult{Key: n.key, Changed: true}, nil
+}
+
+// setBot is SetOne for a bot key: checked, then the bot settings file written (BOTCONF).
+func (a *Area) setBot(n entry, text string) (SetResult, error) {
+	conf := a.d.Settings.Read()
+	if conf.Override.State == speedconf.OverrideOff {
+		return SetResult{Key: n.key}, ErrOff
+	}
+	canon, code := CheckBotValue(a.keys, n.key, text)
+	if code != "" {
+		return SetResult{Key: n.key, Code: code}, nil
+	}
+	stored, err := a.readBot()
+	if err != nil {
+		return SetResult{Key: n.key}, err
+	}
+	if cur, src := botValue(a.keys, stored, n.key); cur == canon && src == sourceWeb {
+		return SetResult{Key: n.key}, nil
+	}
+	stored[n.key] = canon
+	if e := a.write(plan{bot: stored, botChanged: []string{n.api}}); e != nil {
+		return SetResult{Key: n.key}, errors.New(e.Detail)
+	}
+	return SetResult{Key: n.key, Changed: true, Bot: true}, nil
 }

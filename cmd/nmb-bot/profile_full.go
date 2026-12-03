@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"nmb/internal/bot/wglink"
 	"nmb/internal/wg/ctlproto"
@@ -106,6 +107,8 @@ func startDaemon(stdout, stderr io.Writer) int {
 	log.Emit(bot.LevelInfo, general.EventSummaryHour, bot.Count("hour", int64(hour)), bot.Code("source", source))
 	daily, dailySource := general.ReadDailyReport(speedconf.Source{Folder: confFolder, Owner: rootUID})
 	log.Emit(bot.LevelInfo, general.EventDailyReport, bot.Code("enabled", strconv.FormatBool(daily)), bot.Code("source", dailySource))
+	started := botSettings(link, log)
+	general.Apply(started, &set, &hour, &daily)
 	me := uint32(os.Geteuid()) // #nosec G115 -- a uid is never negative
 	langs := &general.LangFile{Root: stateRoot, RootRule: statefile.DirRule{UID: rootUID, GID: statefile.AnyGroup},
 		Name: stateName, Rule: statefile.DirRule{UID: me, GID: statefile.AnyGroup, Mode: stateMode},
@@ -114,7 +117,7 @@ func startDaemon(stdout, stderr io.Writer) int {
 	api := tgapi.New(clk, set.Token, userAgent)
 	return general.Run(general.Deps{Clock: clk, API: api, Nmbd: link, Settings: set, Log: log,
 		Stop: stopSignals(), Pace: general.DefaultPace(), Location: time.Local, FreeMemory: debug.FreeOSMemory,
-		SummaryHour: hour, DailyReport: daily, Languages: langs, VPN: wglink.Link{Path: ctlproto.SocketPath, Now: clk.Wall}, Photos: api})
+		SummaryHour: hour, DailyReport: daily, BotSettings: link.BotSettings, Started: started, Languages: langs, VPN: wglink.Link{Path: ctlproto.SocketPath, Now: clk.Wall}, Photos: api})
 }
 
 // nmbdUID is nmbd's uid from the user file.
@@ -181,3 +184,16 @@ func startClearSecret(stdout, stderr io.Writer) int {
 // when it writes to the bot.
 func startPair(_, stderr io.Writer) int  { return notInBuild("--pair", stderr) }
 func startCheck(_, stderr io.Writer) int { return notInBuild("--check", stderr) }
+
+// botSettings asks nmbd once for the bot's settings set from the web page or the CLI (package
+// BOTCONF); without an answer (nmbd not up yet) none: the watch applies them when nmbd answers.
+func botSettings(link nmbdctl.Link, log *bot.Logger) map[string]string {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	vals, err := link.BotSettings(ctx)
+	if err != nil {
+		log.Emit(bot.LevelWarn, general.EventSettingsChanged, bot.Code("result", "unreachable"))
+		return map[string]string{}
+	}
+	return vals
+}

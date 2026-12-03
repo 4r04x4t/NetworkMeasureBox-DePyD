@@ -56,6 +56,8 @@ type Deps struct {
 	// Audit gets one line per accepted change: the event (web_settings_changed or
 	// web_settings_reset) and the API names changed; never a value. nil: not logged.
 	Audit func(event string, names []string)
+	// Bot is the bot settings file (package BOTCONF); nil: the bot's keys are not set here.
+	Bot BotSettings
 }
 
 // Area is the settings area: its name map, its limit and its one-save-at-a-time lock.
@@ -79,6 +81,18 @@ func New(d Deps) (*Area, error) {
 	n, err := buildNames(d.Table, keys)
 	if err != nil {
 		return nil, err
+	}
+	if d.Bot != nil {
+		if n.bot, err = botEntries(keys); err != nil {
+			return nil, err
+		}
+		for _, e := range n.bot {
+			for name, key := range n.forbidden {
+				if key == e.key {
+					delete(n.forbidden, name)
+				}
+			}
+		}
 	}
 	return &Area{d: d, names: n, keys: keys, base: d.Clock.Mono(), changes: newWindow(settingsGap, settingsWindow, settingsPerHour)}, nil
 }

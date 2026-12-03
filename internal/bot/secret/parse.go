@@ -203,3 +203,10 @@ func setCommands(_ *Settings, v []byte) Reason {
 	}
 	return ""
 }
+
+// ValidName reports whether s is a name the bot takes (setName's rule): 1-24 letters, digits,
+// spaces, '-' or '_'. nmbd checks a name from the settings page with it (package BOTCONF).
+func ValidName(s string) bool {
+	var x Settings
+	return setName(&x, []byte(s)) == ""
+}

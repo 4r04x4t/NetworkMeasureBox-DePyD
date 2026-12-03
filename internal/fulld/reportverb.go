@@ -63,10 +63,14 @@ type ReportPart struct {
 // Verbs are the report verbs (routerd asks a history for its verbs; root and the bot may call).
 func (h *History) Verbs() []ipc.Verb {
 	callers := ipc.Callers{Components: []string{routerd.RootComponent}}
-	return []ipc.Verb{
+	verbs := []ipc.Verb{
 		{Spec: ipc.Spec{Name: routerd.VerbReport, Callers: callers}, Handle: h.makeReport},
 		{Spec: ipc.Spec{Name: routerd.VerbReportPart, Callers: callers}, Handle: h.reportPart},
 	}
+	if h.bot != nil {
+		verbs = append(verbs, botConfVerb(*h.bot)) // package BOTCONF
+	}
+	return verbs
 }
 
 func (h *History) makeReport(ctx context.Context, req *ipc.Request) (any, error) {

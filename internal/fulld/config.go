@@ -19,6 +19,7 @@ import (
 type webSettings struct {
 	ws  routerd.WebSettings
 	src speedconf.Source
+	bot botConf // the bot's keys (package BOTCONF)
 }
 
 func (s webSettings) Read() speedconf.Settings { return speedconf.ReadMerged(s.src, s.ws.Overlay()) }
@@ -31,14 +32,14 @@ func (p Places) webSettings() webSettings {
 	lim := GeneralLimits()
 	ws := routerd.WebSettings{Stick: p.openState, Rule: p.fileRule(),
 		Limits: speedconf.WebLimits{MaxDuration: int64(lim.MaxDuration / time.Second), MaxStreams: int64(lim.MaxStreams)}}
-	return webSettings{ws: ws, src: p.speedconfSource()}
+	return webSettings{ws: ws, src: p.speedconfSource(), bot: botConf{p}}
 }
 
 // configArea registers the settings area on srv with the daemon's clock and audit.
 func configArea(s webSettings) area {
 	return func(srv *server.Server, p routerd.GeneralParts) error {
 		a, err := config.New(config.Deps{Clock: p.Clock, Settings: s, Table: speedconf.NewWebTable(s.ws.Limits),
-			Root: s.src, Audit: p.Audit})
+			Root: s.src, Audit: p.Audit, Bot: s.bot})
 		if err != nil {
 			return err
 		}

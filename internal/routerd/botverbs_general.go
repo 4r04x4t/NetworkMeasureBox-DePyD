@@ -23,10 +23,12 @@ import (
 const (
 	VerbReport     = "report.dossier"
 	VerbReportPart = "report.part"
+	// VerbBotSettings is the bot's settings set from the web page or the CLI (package BOTCONF).
+	VerbBotSettings = "bot.settings"
 )
 
 func botVerbs() []string {
-	return []string{speedstore.VerbResults, VerbOutages, runner.VerbRunEngine, runner.VerbJob, VerbReport, VerbReportPart}
+	return []string{speedstore.VerbResults, VerbOutages, runner.VerbRunEngine, runner.VerbJob, VerbReport, VerbReportPart, VerbBotSettings}
 }
 
 // openToBot adds the component bot to the callers of the verbs of botVerbs.

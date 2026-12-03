@@ -59,6 +59,8 @@ type History struct {
 	once    sync.Once
 	// db is the opened database the web readers read (openHistory); nil in tests over a store.
 	db *sqlite.Store
+	// bot is the bot settings file served as bot.settings (package BOTCONF); nil in tests.
+	bot *botConf
 	// closeStore closes the store after the last flush (openHistory); nil: the caller's.
 	closeStore func() error
 }
@@ -212,6 +214,7 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 	h.closeStore, h.db, h.files = st.Close, st, filepath.Join(p.StateRoot, folderName)
 	h.conf = p.speedconfSource()
 	h.importStaged(filepath.Join(p.StateRoot, historyFolder)) // package C-02c
+	h.bot = &botConf{p}                                       // package BOTCONF
 	return h, nil
 }
 

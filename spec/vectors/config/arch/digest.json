@@ -9,7 +9,7 @@
       "desc": "the digest of internal/config.archDigest",
       "expect": {
         "output": {
-          "sha256": "b0a6ab747d97e154a45e4eb33b9ee5527c0e4a446061bf506c66416e456f2489"
+          "sha256": "cb32c727f18642e93f26a6a2642a9434136502714a670ab087d6a0cf5f791cec"
         }
       },
       "id": "config.arch.digest",
