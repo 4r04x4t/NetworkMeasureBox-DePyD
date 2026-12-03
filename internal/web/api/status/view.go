@@ -118,10 +118,16 @@ func (v *View) figures(f *Feed, wall int64) figureMembers {
 	for i := range targets {
 		in.Targets[i] = figures.Target{ID: int64(i) + 1, Enabled: true}
 	}
-	in.Minutes = v.b.minutes.window(in.Start)
 	partial := false
-	if r := v.outages.Load(); r != nil {
-		in.Outages, partial = readOutages(*r, in.Start)
+	if v.d.Window != nil {
+		var ok bool
+		in.Minutes, in.Outages, ok = v.d.Window(in.Start-minuteMs, wall)
+		partial = !ok
+	} else {
+		in.Minutes = v.b.minutes.window(in.Start)
+		if r := v.outages.Load(); r != nil {
+			in.Outages, partial = readOutages(*r, in.Start)
+		}
 	}
 	fm := figureMembersOf(figures.Compute(in), targets)
 	if partial { // never an undercount: the availability and outage figures are not known

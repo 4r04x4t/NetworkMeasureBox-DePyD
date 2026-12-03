@@ -117,6 +117,10 @@ func TestHistorySpeedRow(t *testing.T) {
 		t.Fatalf("%d rows %v", len(rows), err)
 	}
 	r := rows[0]
+	h.db = st
+	if got, more, ok := h.Rows(0, 10); !ok || more || len(got) != 1 || got[0].ID != r.ID || *got[0].DownBps != down {
+		t.Fatalf("verb rows %+v %v %v", got, more, ok)
+	}
 	if r.DownBps.Or(0) != down || r.PingUs.Or(0) != ping || r.UpBps.Set() || !r.GateVisible.Or(false) || r.Engine != "librespeed" {
 		t.Fatalf("row %+v", r)
 	}
@@ -211,5 +215,42 @@ func TestOfflineResults(t *testing.T) {
 	b.Reset()
 	if !p.offline(true)(&b) || b.Len() != 0 {
 		t.Fatalf("outages %q", b.String())
+	}
+}
+
+// The status view's window reads the database's minutes (ids as the probe's index + 1) and
+// the outages that reach into it, the open one included.
+func TestStatusWindow(t *testing.T) {
+	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	clk := fakeclock.New(t0, nil)
+	dir := filepath.Join(t.TempDir(), "db")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st, err := sqlite.Open(sqlite.Options{Dir: dir, Profile: sqlite.Profiles["low"], Clock: clk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	a, b := netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2")
+	h, err := NewHistory(t.Context(), st, clk, []netip.Addr{a, b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close(time.Minute)
+	h.db = st
+	_, err = st.ImportFiles(t.Context(), sqlite.Import{Floor: t0, Minutes: []sqlite.ImportMinute{
+		{TargetID: h.ids[1], TS: t0.Add(-2 * time.Minute), Sent: 120, Lost: 1, RTTAvg: store.Some[int64](900)}},
+		Outages: []store.Outage{{Start: t0.Add(-48 * time.Hour), End: store.Some(t0.Add(-47 * time.Hour)), CauseCode: store.Some("all_targets_lost")},
+			{Start: t0.Add(-time.Hour), End: store.Some(t0.Add(-59 * time.Minute)), CauseCode: store.Some("all_targets_lost")}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.OpenOutage(t.Context(), t0.Add(-time.Minute), "all_targets_lost", store.Setup{}); err != nil {
+		t.Fatal(err)
+	}
+	mins, outs, ok := statusWindow(h)(t0.Add(-24*time.Hour).UnixMilli(), t0.UnixMilli())
+	if !ok || len(mins) != 1 || mins[0].Target != 2 || !mins[0].RTTAvg.OK || len(outs) != 2 || outs[1].EndTS != 0 {
+		t.Fatalf("ok %v mins %+v outs %+v", ok, mins, outs)
 	}
 }

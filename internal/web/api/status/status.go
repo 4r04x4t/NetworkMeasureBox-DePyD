@@ -24,6 +24,7 @@ package status
 
 import (
 	"errors"
+	"nmb/internal/report/figures"
 	"sync"
 	"sync/atomic"
 
@@ -77,6 +78,10 @@ type Deps struct {
 	Model   string
 	Runner  func() runner.Status
 	Rows    Rows
+	// Window reads the minutes and the outages of [start, end) (wall ms) from the history
+	// database (package S-02y); target ids are the probe's index + 1. nil: the in-memory ring
+	// and routerd's outage list. ok false: not read, the figures are not known this minute.
+	Window func(start, end int64) (minutes []figures.Minute, outages []outage.Row, ok bool)
 }
 
 // View builds the status.get object and keeps the last one.

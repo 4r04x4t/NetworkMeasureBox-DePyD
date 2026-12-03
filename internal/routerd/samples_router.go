@@ -33,3 +33,5 @@ func (*daemon) importFiles() {}
 type resultsExtra struct{}
 
 func (*ResultsDeps) offline(io.Writer) bool { return false }
+
+func (*daemon) historyRows() func(int64, int) ([]speedstore.Row, bool, bool) { return nil }

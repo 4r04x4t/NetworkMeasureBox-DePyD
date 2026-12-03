@@ -27,6 +27,9 @@ type HistorySink interface {
 	Speed(speedstore.Row)
 	// Import starts the one-time import of the file history with the result store's rows.
 	Import([]speedstore.Row)
+	// Rows reads the database's speed rows with an id above after, oldest first (speed.results
+	// with the database's ids, package S-02y); false: not read.
+	Rows(after int64, limit int) ([]speedstore.Row, bool, bool)
 	Close(d time.Duration)
 }
 
@@ -161,3 +164,12 @@ type resultsExtra struct {
 }
 
 func (d *ResultsDeps) offline(out io.Writer) bool { return d.Offline != nil && d.Offline(out) }
+
+// historyRows is the database's speed.results reader while the history is open (package
+// S-02y: the CLI, the bot and the web page number the rows alike); nil: the file store's.
+func (dm *daemon) historyRows() func(after int64, limit int) ([]speedstore.Row, bool, bool) {
+	if dm.hist == nil {
+		return nil
+	}
+	return dm.hist.Rows
+}

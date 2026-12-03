@@ -1,6 +1,7 @@
 package routerd
 
 import (
+	"context"
 	"time"
 
 	"nmb/internal/clock"
@@ -132,7 +133,7 @@ func (dm *daemon) speedVerbs() []ipc.Verb {
 		return nil
 	}
 	v := dm.speed.store.Verb(ipc.Callers{Components: []string{RootComponent}})
-	v.Handle = dm.status.guarded(v.Handle)
+	v.Handle = dm.status.guarded(historyResults(v.Handle, dm.historyRows()))
 	return openToBot(append([]ipc.Verb{v}, dm.runnerVerbs()...))
 }
 
@@ -212,4 +213,32 @@ func (dm *daemon) storeSnapshot() (speedstore.Facts, speedstore.UsageTrust, bool
 		return speedstore.Facts{}, speedstore.UsageTrust{}, false
 	}
 	return dm.speed.store.Snapshot()
+}
+
+// historyResults serves speed.results from read when it is not nil (the general build's
+// database, samples_general.go): the file store's page gives the store code and the usage, its
+// rows are replaced. A failed read leaves the file store's page.
+func historyResults(h ipc.Handler, read func(int64, int) ([]speedstore.Row, bool, bool)) ipc.Handler {
+	if read == nil {
+		return h
+	}
+	return func(ctx context.Context, req *ipc.Request) (any, error) {
+		out, err := h(ctx, req)
+		page, ok := out.(speedstore.Page)
+		if err != nil || !ok {
+			return out, err
+		}
+		var a speedstore.Args
+		if len(req.Args) > 0 && req.Decode(&a) != nil {
+			return out, err
+		}
+		limit := a.Limit
+		if limit <= 0 || limit > speedstore.MaxPageRows {
+			limit = speedstore.MaxPageRows
+		}
+		if rows, more, got := read(a.AfterID, limit); got {
+			page.Rows, page.More = rows, more
+		}
+		return page, nil
+	}
 }
