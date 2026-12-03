@@ -1,9 +1,11 @@
 package fulld
 
 import (
+	"errors"
 	"net"
 	"net/netip"
 	"sync"
+	"syscall"
 	"time"
 
 	"nmb/internal/clock"
@@ -30,7 +32,11 @@ const ifaceRefresh = 10 * time.Second
 // ifaceTable is the cached table; one per server.
 type ifaceTable struct {
 	clk  clock.Clock
-	read func() map[netip.Addr][]string
+	read func() (map[netip.Addr][]string, error)
+	// failed is told the reason of a read that failed: once, and again only after a read that
+	// worked (so a lasting fault is one journal line, not one per connection).
+	failed   func(reason string)
+	reported bool
 
 	mu  sync.Mutex
 	at  clock.Mono
@@ -38,8 +44,31 @@ type ifaceTable struct {
 	m   map[netip.Addr][]string
 }
 
-func newIfaceTable(clk clock.Clock, read func() map[netip.Addr][]string) *ifaceTable {
-	return &ifaceTable{clk: clk, read: read}
+func newIfaceTable(clk clock.Clock, read func() (map[netip.Addr][]string, error), failed func(string)) *ifaceTable {
+	if failed == nil {
+		failed = func(string) {}
+	}
+	return &ifaceTable{clk: clk, read: read, failed: failed}
+}
+
+// The events and reasons of a failed read of the address table.
+const (
+	EventIfaceReadFailed = "web_interfaces_unreadable"
+	msgIfaceReadFailed   = "the interface address list cannot be read: only the loopback is trusted"
+	reasonNotPermitted   = "not_permitted" // EPERM or EACCES: a filter (seccomp, systemd's RestrictAddressFamilies)
+	reasonFamily         = "family_not_supported"
+	reasonReadFailed     = "read_failed"
+)
+
+// readReason is the reason code of a failed read.
+func readReason(err error) string {
+	switch {
+	case errors.Is(err, syscall.EPERM), errors.Is(err, syscall.EACCES):
+		return reasonNotPermitted
+	case errors.Is(err, syscall.EAFNOSUPPORT):
+		return reasonFamily
+	}
+	return reasonReadFailed
 }
 
 // Lookup names the one interface that holds local (server.InterfaceTrust.Lookup).
@@ -48,7 +77,15 @@ func (t *ifaceTable) Lookup(local netip.Addr) (string, bool) {
 	defer t.mu.Unlock()
 	now := t.clk.Mono()
 	if !t.set || now.Sub(t.at) >= ifaceRefresh {
-		t.m, t.at, t.set = t.read(), now, true
+		m, err := t.read()
+		t.m, t.at, t.set = m, now, true
+		switch {
+		case err != nil && !t.reported:
+			t.reported = true
+			t.failed(readReason(err))
+		case err == nil:
+			t.reported = false
+		}
 	}
 	names := t.m[local.Unmap().WithZone("")]
 	if len(names) != 1 {
@@ -63,9 +100,9 @@ type linkAddrs struct {
 	addrs []net.Addr
 }
 
-// kernelAddrs reads every interface's addresses from the kernel; nil when the list cannot be
-// read.
-func kernelAddrs() map[netip.Addr][]string { return addrTable(kernelLinks) }
+// kernelAddrs reads every interface's addresses from the kernel; nil and the error when the
+// list cannot be read.
+func kernelAddrs() (map[netip.Addr][]string, error) { return addrTable(kernelLinks) }
 
 // kernelLinks is net.Interfaces with each one's Addrs; an interface whose addresses cannot be
 // read is left out (its addresses are then unknown: untrusted).
@@ -83,11 +120,12 @@ func kernelLinks() ([]linkAddrs, error) {
 	return out, nil
 }
 
-// addrTable turns the links into the address table; nil when links fails (fail closed).
-func addrTable(links func() ([]linkAddrs, error)) map[netip.Addr][]string {
+// addrTable turns the links into the address table; nil and the error when links fails (fail
+// closed).
+func addrTable(links func() ([]linkAddrs, error)) (map[netip.Addr][]string, error) {
 	ls, err := links()
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	m := map[netip.Addr][]string{}
 	for _, l := range ls {
@@ -99,5 +137,5 @@ func addrTable(links func() ([]linkAddrs, error)) map[netip.Addr][]string {
 			}
 		}
 	}
-	return m
+	return m, nil
 }

@@ -31,7 +31,7 @@ import (
 type generalWeb struct {
 	login   *login.General
 	trusted []string
-	addrs   func() map[netip.Addr][]string
+	addrs   func() (map[netip.Addr][]string, error)
 	// trustCode is why [web] trusted_interfaces gave no list ("": none)
 	trustCode string
 	areas     []area
@@ -100,7 +100,7 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 	if p.UI == nil || p.Record == nil {
 		return nil, errors.New("fulld: the web server needs the UI and the status record")
 	}
-	trust := g.trust(p.Clock)
+	trust := g.trust(p.Clock, p.Warn)
 	area, err := speedArea(p)
 	if err != nil {
 		return nil, err
@@ -132,8 +132,14 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 }
 
 // trust is the server's one InterfaceTrust: the kernel's address table and the listed names.
-func (g *generalWeb) trust(clk clock.Clock) server.InterfaceTrust {
-	return server.InterfaceTrust{Lookup: newIfaceTable(clk, g.addrs).Lookup, Listed: g.trusted}
+// A read of the address table that fails is one warning line (warn; nil: not said).
+func (g *generalWeb) trust(clk clock.Clock, warn func(event, msg, reason string)) server.InterfaceTrust {
+	failed := func(reason string) {
+		if warn != nil {
+			warn(EventIfaceReadFailed, msgIfaceReadFailed, reason)
+		}
+	}
+	return server.InterfaceTrust{Lookup: newIfaceTable(clk, g.addrs, failed).Lookup, Listed: g.trusted}
 }
 
 // register adds the areas' routes and topics: status, speed (when the daemon has a runner and

@@ -77,9 +77,9 @@ func generalWebChild(t testing.TB) {
 	if _, err := sandbox.Require(st); err != nil {
 		t.Fatalf("Install(On): state %s, %v", st.State(), err)
 	}
-	m := kernelAddrs()
-	if len(m[netip.MustParseAddr("127.0.0.1")]) == 0 {
-		t.Fatalf("the kernel's address table under the filter: %v (no loopback)", m)
+	m, err := kernelAddrs()
+	if err != nil || len(m[netip.MustParseAddr("127.0.0.1")]) == 0 {
+		t.Fatalf("the kernel's address table under the filter: %v, %v (no loopback)", m, err)
 	}
 	srv := webUnderFilter(t, dir, u)
 	defer srv.Close()

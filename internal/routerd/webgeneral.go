@@ -44,6 +44,10 @@ type GeneralParts struct {
 	// Audit writes one line of the settings area (event and the API names changed, never a
 	// value), from any goroutine: the line is queued for the loop.
 	Audit func(event string, names []string)
+	// Warn writes one warning line with a reason code (from any goroutine; queued for the loop
+	// as Audit is): the server's parts say a fault the owner must see, such as an address table
+	// that cannot be read.
+	Warn func(event, msg, reason string)
 }
 
 // GeneralServer is the server the builder made: the daemon serves it on its listener, asks it
@@ -103,6 +107,17 @@ func (g *generalWeb) audit(event string, names []string) {
 		values: []kv{{"keys", strings.Join(names, ",")}}})
 }
 
+// warn queues one warning line with its reason, as audit does.
+func (g *generalWeb) warn(event, msg, reason string) {
+	g.auditMu.Lock()
+	defer g.auditMu.Unlock()
+	if len(g.audits) >= maxAudits {
+		g.dropped++
+		return
+	}
+	g.audits = append(g.audits, record{level: levelWarn, event: event, msg: msg, values: []kv{{"reason", reason}}})
+}
+
 // takeAudits gives the queued lines and the count of dropped ones, and empties the queue.
 func (g *generalWeb) takeAudits() ([]record, int64) {
 	g.auditMu.Lock()
@@ -139,7 +154,7 @@ func (dm *daemon) startGeneral(d WebDeps) bool {
 		return true
 	}
 	parts := GeneralParts{Clock: dm.clock, UI: u, Record: dm.status.pub.Record, Runner: dm.speed.run, Store: dm.speed.store,
-		Settings: dm.speed.read, Notice: func(string) { g.notices.Add(1) }, Audit: g.audit}
+		Settings: dm.speed.read, Notice: func(string) { g.notices.Add(1) }, Audit: g.audit, Warn: g.warn}
 	srv, err := d.General(parts)
 	if err != nil || srv == nil {
 		dm.web.reason = stateWebInternal

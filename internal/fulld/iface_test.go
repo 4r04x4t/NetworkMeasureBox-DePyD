@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 
@@ -35,10 +36,10 @@ func TestIfaceTableCachedAndRefreshed(t *testing.T) {
 	clk := fakeClock()
 	reads := 0
 	name := "eth0"
-	tbl := newIfaceTable(clk, func() map[netip.Addr][]string {
+	tbl := newIfaceTable(clk, func() (map[netip.Addr][]string, error) {
 		reads++
-		return map[netip.Addr][]string{netip.MustParseAddr("192.168.8.2"): {name}}
-	})
+		return map[netip.Addr][]string{netip.MustParseAddr("192.168.8.2"): {name}}, nil
+	}, nil)
 	lan := netip.MustParseAddr("192.168.8.2")
 	for range 5 {
 		if got, ok := tbl.Lookup(lan); !ok || got != "eth0" {
@@ -65,13 +66,13 @@ func TestIfaceTableCachedAndRefreshed(t *testing.T) {
 // An address on two interfaces names none (unknown: untrusted, listed or not); a table that
 // cannot be read is empty (every address unknown).
 func TestAddrTableRules(t *testing.T) {
-	m := addrTable(func() ([]linkAddrs, error) {
+	m, _ := addrTable(func() ([]linkAddrs, error) {
 		return []linkAddrs{
 			{name: "eth0", addrs: []net.Addr{ipNet("192.168.8.2/24"), ipNet("10.0.0.1/8")}},
 			{name: "wg0", addrs: []net.Addr{ipNet("10.0.0.1/32"), &net.IPAddr{IP: net.IPv4(1, 2, 3, 4)}}},
 		}, nil
 	})
-	tbl := newIfaceTable(fakeClock(), func() map[netip.Addr][]string { return m })
+	tbl := newIfaceTable(fakeClock(), func() (map[netip.Addr][]string, error) { return m, nil }, nil)
 	it := server.InterfaceTrust{Lookup: tbl.Lookup, Listed: []string{"eth0", "wg0"}}
 	at := func(s string) netip.AddrPort { return netip.AddrPortFrom(netip.MustParseAddr(s), 8080) }
 	if it.Trust(at("192.168.8.2")) != server.NetTrusted {
@@ -83,11 +84,11 @@ func TestAddrTableRules(t *testing.T) {
 	if it.Trust(at("1.2.3.4")) == server.NetTrusted {
 		t.Error("an address the table has no net for is trusted")
 	}
-	failed := addrTable(func() ([]linkAddrs, error) { return nil, errors.New("EPERM") })
-	if failed != nil {
-		t.Fatalf("a failed read gives %v, want nothing", failed)
+	failed, err := addrTable(func() ([]linkAddrs, error) { return nil, syscall.EPERM })
+	if failed != nil || err == nil {
+		t.Fatalf("a failed read gives %v, %v; want nothing and the error", failed, err)
 	}
-	closed := server.InterfaceTrust{Lookup: newIfaceTable(fakeClock(), func() map[netip.Addr][]string { return failed }).Lookup,
+	closed := server.InterfaceTrust{Lookup: newIfaceTable(fakeClock(), func() (map[netip.Addr][]string, error) { return failed, err }, nil).Lookup,
 		Listed: []string{"eth0"}}
 	if closed.Trust(at("192.168.8.2")) == server.NetTrusted || closed.Trust(at("127.0.0.1")) != server.NetTrusted {
 		t.Error("without the table only the loopback is trusted")
@@ -110,14 +111,14 @@ func TestTrustedListReachesTheServer(t *testing.T) {
 		t.Fatalf("a good list refused: %s", d.TrustRefused)
 	}
 	g := p.newGeneralWeb(nil)
-	if got := g.trust(fakeClock()).Listed; !slices.Equal(got, []string{"eth0", "tailscale0"}) {
+	if got := g.trust(fakeClock(), nil).Listed; !slices.Equal(got, []string{"eth0", "tailscale0"}) {
 		t.Fatalf("Listed %v", got)
 	}
 	write("[web]\ntrusted_interfaces = eth0 # the LAN\n")
 	if d := p.Web(fakeClock()); d.TrustRefused != "inline_comment" {
 		t.Fatalf("an inline comment: %q, want inline_comment", d.TrustRefused)
 	}
-	if got := p.newGeneralWeb(nil).trust(fakeClock()).Listed; got != nil {
+	if got := p.newGeneralWeb(nil).trust(fakeClock(), nil).Listed; got != nil {
 		t.Fatalf("Listed %v after a refusal", got)
 	}
 }
@@ -167,5 +168,43 @@ func TestCloseEndsTheViewLoop(t *testing.T) {
 	case <-r.done:
 	case <-ctx.Done():
 		t.Fatal("the view's loop still runs after Close")
+	}
+}
+
+// A table that cannot be read (systemd's RestrictAddressFamilies without AF_NETLINK, or the
+// filter: EPERM / EAFNOSUPPORT) is one warning line with its reason, not one per connection;
+// after a read that worked, a new failure is said again.
+func TestIfaceReadFailureSaidOnce(t *testing.T) {
+	clk := fakeClock()
+	var lines []string
+	fail := error(syscall.EAFNOSUPPORT)
+	g := &generalWeb{addrs: func() (map[netip.Addr][]string, error) {
+		if fail != nil {
+			return nil, fail
+		}
+		return map[netip.Addr][]string{netip.MustParseAddr("192.168.8.2"): {"eth0"}}, nil
+	}, trusted: []string{"eth0"}}
+	it := g.trust(clk, func(event, _, reason string) { lines = append(lines, event+" "+reason) })
+	lan := netip.AddrPortFrom(netip.MustParseAddr("192.168.8.2"), 8080)
+	for range 3 {
+		if it.Trust(lan) == server.NetTrusted {
+			t.Fatal("trusted without the table")
+		}
+		clk.Advance(ifaceRefresh)
+	}
+	if !slices.Equal(lines, []string{EventIfaceReadFailed + " family_not_supported"}) {
+		t.Fatalf("lines %v, want one", lines)
+	}
+	fail = nil
+	if it.Trust(lan) != server.NetTrusted {
+		t.Fatal("not trusted once the table reads")
+	}
+	clk.Advance(ifaceRefresh)
+	fail = errors.New("x")
+	if it.Trust(lan); !slices.Equal(lines[1:], []string{EventIfaceReadFailed + " read_failed"}) {
+		t.Fatalf("lines %v after a new failure", lines)
+	}
+	if readReason(syscall.EPERM) != "not_permitted" {
+		t.Fatal("EPERM")
 	}
 }
