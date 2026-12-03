@@ -24,25 +24,39 @@ const (
 	maxIfName  = 15
 )
 
-// TrustedInterfaces reads [web] trusted_interfaces: names separated by commas or spaces.
-// Missing file, missing key, an unreadable file, a value that goes on over more lines, a name
-// that is no interface name, or more than maxTrusted names: nil.
-func TrustedInterfaces(src Source) []string {
+// The refusal codes of TrustedInterfaces: why a list that the file has gives no trust.
+const (
+	TrustedUnreadable    = "unreadable"     // the file cannot be read (as speedconf's reasons)
+	TrustedContinued     = "continued"      // the value goes on over more lines
+	TrustedInlineComment = "inline_comment" // the value holds '#' or ';' (no inline comments)
+	TrustedBadName       = "bad_name"       // a word is no interface name
+	TrustedTooMany       = "too_many"       // more than maxTrusted names
+	TrustedEmpty         = "empty"          // the key is there with no name
+)
+
+// TrustedInterfaces reads [web] trusted_interfaces: names separated by commas or spaces. A
+// missing file or key gives no list and no code; a key that is there and cannot be taken gives
+// no list and one of the Trusted* codes (fail closed: only the loopback is trusted), which the
+// daemon writes as one warning line.
+func TrustedInterfaces(src Source) ([]string, string) {
 	f, state, _ := openConf(src)
-	if f == nil || state != StateOK {
-		return nil
+	switch {
+	case state == StateMissing:
+		return nil, ""
+	case f == nil || state != StateOK:
+		return nil, TrustedUnreadable
 	}
 	defer func() { _ = f.Close() }()
-	value, ok := scanTrusted(io.LimitReader(f, maxFileBytes))
-	if !ok {
-		return nil
+	value, found, code := scanTrusted(io.LimitReader(f, maxFileBytes))
+	if code != "" || !found {
+		return nil, code
 	}
 	return ParseTrusted(value)
 }
 
-// scanTrusted finds the last value of trusted_interfaces in [web]; false when it is absent, a
-// line is too long, or the value is continued on an indented line.
-func scanTrusted(r io.Reader) (string, bool) {
+// scanTrusted finds the last value of trusted_interfaces in [web]: found false when it is
+// absent; a code when a line is too long or the value goes on over an indented line.
+func scanTrusted(r io.Reader) (string, bool, string) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 4096), maxLineBytes)
 	section, value, found, open := "", "", false, false
@@ -53,7 +67,7 @@ func scanTrusted(r io.Reader) (string, bool) {
 		case trimmed == "" || trimmed[0] == '#' || trimmed[0] == ';':
 			continue
 		case open && line[0] != trimmed[0]:
-			return "", false // the value goes on over more lines
+			return "", false, TrustedContinued
 		case trimmed[0] == '[' && strings.HasSuffix(trimmed, "]"):
 			section, open = strings.TrimSpace(trimmed[1:len(trimmed)-1]), false
 			continue
@@ -65,24 +79,30 @@ func scanTrusted(r io.Reader) (string, bool) {
 		}
 	}
 	if sc.Err() != nil {
-		return "", false
+		return "", false, TrustedUnreadable
 	}
-	return value, found
+	return value, found, ""
 }
 
-// ParseTrusted splits a value into interface names; nil when one is not a valid name or there
-// are too many.
-func ParseTrusted(value string) []string {
+// ParseTrusted splits a value into interface names; nil and a Trusted* code when it holds an
+// inline comment, no name, more than maxTrusted names or a word that is no interface name.
+func ParseTrusted(value string) ([]string, string) {
+	if strings.ContainsAny(value, "#;") {
+		return nil, TrustedInlineComment
+	}
 	names := strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
-	if len(names) == 0 || len(names) > maxTrusted {
-		return nil
+	switch {
+	case len(names) == 0:
+		return nil, TrustedEmpty
+	case len(names) > maxTrusted:
+		return nil, TrustedTooMany
 	}
 	for _, n := range names {
 		if !ifName(n) {
-			return nil
+			return nil, TrustedBadName
 		}
 	}
-	return names
+	return names, ""
 }
 
 // ifName: 1..15 bytes of letters, digits, '.', '-' and '_' (the kernel's dev_valid_name

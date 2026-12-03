@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"nmb/internal/clock"
-	"nmb/internal/config/speedconf"
 	"nmb/internal/netx"
 	"nmb/internal/probe/echo"
 	"nmb/internal/probe/engine"
@@ -251,9 +250,8 @@ func openEcho(f echo.Family, c clock.Clock) (engine.Conn, error) {
 func (p Places) Speed() routerd.SpeedDeps {
 	return routerd.SpeedDeps{
 		Enabled: true,
-		Config: func() speedconf.Settings {
-			return speedconf.Read(speedconf.Source{Folder: p.ConfFolder, Owner: p.RootUID})
-		},
+		// root's file with the web page's override over it (S-02d's settings area, S-02w)
+		Config:    p.webSettings().Read,
 		Stick:     p.openState,
 		StickRule: p.fileRule(),
 		Listening: p.listening(netx.SystemSources()),
@@ -328,8 +326,8 @@ func validRevision(v string) bool {
 // general login (S-01h) is ready with its factory default admin/admin, which must be changed at
 // the first login, and refused only when a login file is there and wrong. Otherwise Listen is
 // never called. The login's clock is a real clock of its own; only its monotonic time is used.
-// No settings route is served: neither the lite page's /api/settings nor its actions (the
-// S-02d settings area comes later through generalWeb.addArea).
+// The lite page's /api/settings routes and actions are not served (the
+// settings area of S-02d is the general server's config.get and config.set: config.go).
 func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	d := routerd.WebDeps{UI: gui.Load,
 		Listen: func() (lite.Listener, error) { return net.ListenTCP("tcp", webAddr()) }}
@@ -343,7 +341,7 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	g := p.newGeneralWeb(gl)
 	w := &loginWatch{state: p.WebLoginState, clk: clk}
 	d.General, d.Outages, d.Status = g.build, g.setOutages, g.setFeed
-	d.LoginState, d.LoginNotice = w.State, w.Notice
+	d.LoginState, d.LoginNotice, d.TrustRefused = w.State, w.Notice, g.trustCode
 	return d
 }
 

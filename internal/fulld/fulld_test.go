@@ -222,7 +222,12 @@ func TestTargetListAndSocketSizes(t *testing.T) {
 // the iPerf3 engine with the direct dialer; the web page has its UI, its port and a login that
 // is not ready without its file; the daemon's other parts are the machine's readers.
 func TestSpeedAndWebAreWired(t *testing.T) {
+	// the product's users on folders of the test (verify B3): nothing of the host's /etc/nmb or
+	// /var/lib/nmbd (an installed nmbd's login file) is read
 	p := madeUp()
+	dir := t.TempDir()
+	p.RunRoot, p.StateRoot, p.ConfFolder = filepath.Join(dir, "run"), filepath.Join(dir, "lib"), filepath.Join(dir, "etc")
+	p.WebLogin = filepath.Join(p.ConfFolder, "web-login")
 	s := p.Speed()
 	if s.Run.Engine == nil {
 		t.Fatal("no speed engine")
@@ -287,7 +292,7 @@ var valueNames = []string{"ClockSyncSource", "ClockSynced", "Component", "DataPl
 	// (package S-02w), values the body gives the builder
 	"GeneralParts", "GeneralServer", "NewBootSource", "OutageConfig", "OutageReader", "PeerTable", "ProbeConfig", "ReadMemory",
 	"RedirectStderr", "ResultsDeps", "RootComponent", "RunDeps", "Signals", "SpeedDeps", "SpeedDepsCLI", "StatusDeps",
-	"StatusFeed", "WebDeps"}
+	"StatusFeed", "WebDeps", "WebSettings"}
 
 // Brief B1, 8 (no way around the filter): the product files of this package name only values
 // of package routerd, never an entry of the daemon or a client, and do not import package

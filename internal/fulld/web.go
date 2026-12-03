@@ -31,10 +31,12 @@ import (
 type generalWeb struct {
 	login   *login.General
 	trusted []string
-	addrs   func() map[netip.Addr]string
-	areas   []func(*server.Server) error
-	events  *events.FileSource
-	version string
+	addrs   func() map[netip.Addr][]string
+	// trustCode is why [web] trusted_interfaces gave no list ("": none)
+	trustCode string
+	areas     []area
+	events    *events.FileSource
+	version   string
 
 	mu      sync.Mutex
 	feed    *routerd.StatusFeed
@@ -42,11 +44,12 @@ type generalWeb struct {
 	view    *status.View
 }
 
-// laterAreas are the areas registered after events. The seam of the settings area (S-02d,
-// config.get and config.set): until it is wired the general build serves no settings route at
-// all, neither the lite page's /api/settings nor a config.set; its wiring appends one
-// func(*server.Server) error here.
-func laterAreas() []func(*server.Server) error { return nil }
+// area registers one later area's routes on the server, with the daemon's parts.
+type area func(*server.Server, routerd.GeneralParts) error
+
+// laterAreas are the areas registered after events: the settings area (S-02d, config.get and
+// config.set; config.go). The lite page's /api/settings routes are never served here.
+func (p Places) laterAreas() []area { return []area{configArea(p.webSettings())} }
 
 // setFeed takes the status feed (routerd.WebDeps.Status) and gives it to the view once made.
 func (g *generalWeb) setFeed(f routerd.StatusFeed) {
@@ -70,15 +73,26 @@ func (g *generalWeb) setOutages(r routerd.OutageReader) {
 	}
 }
 
-// running is the server with the view's loop: Close ends both.
+// running is the server with the view's loop: Close ends both and waits for the loop's end
+// (viewStopWait at most).
 type running struct {
 	*server.Server
 	stop context.CancelFunc
+	done chan struct{} // closed when the view's Run returned
 }
+
+// viewStopWait bounds Close's wait for the view's loop.
+const viewStopWait = time.Second
 
 func (r running) Close() {
 	r.stop()
 	r.Server.Close()
+	t := time.NewTimer(viewStopWait)
+	defer t.Stop()
+	select {
+	case <-r.done:
+	case <-t.C:
+	}
 }
 
 // build makes the server and registers every area (routerd.WebDeps.General).
@@ -86,7 +100,7 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 	if p.UI == nil || p.Record == nil {
 		return nil, errors.New("fulld: the web server needs the UI and the status record")
 	}
-	trust := server.InterfaceTrust{Lookup: newIfaceTable(p.Clock, g.addrs).Lookup, Listed: g.trusted}
+	trust := g.trust(p.Clock)
 	area, err := speedArea(p)
 	if err != nil {
 		return nil, err
@@ -101,21 +115,31 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 		return nil, err
 	}
 	view, err := g.newView(p, cfg.Health)
-	if err != nil {
-		return nil, err
+	if err == nil {
+		err = g.register(srv, view, area, p)
 	}
-	if err := g.register(srv, view, area); err != nil {
+	if err != nil {
+		srv.Close() // made and never served; the view's loop is not started yet
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	go view.Run(ctx)
-	return running{Server: srv, stop: cancel}, nil
+	r := running{Server: srv, stop: cancel, done: make(chan struct{})}
+	go func() {
+		defer close(r.done)
+		view.Run(ctx)
+	}()
+	return r, nil
+}
+
+// trust is the server's one InterfaceTrust: the kernel's address table and the listed names.
+func (g *generalWeb) trust(clk clock.Clock) server.InterfaceTrust {
+	return server.InterfaceTrust{Lookup: newIfaceTable(clk, g.addrs).Lookup, Listed: g.trusted}
 }
 
 // register adds the areas' routes and topics: status, speed (when the daemon has a runner and
 // a store), events, then the later areas. server.StatusTopic (the component record) is not
 // registered under "status": the status area's topic has that name (brief S-02a).
-func (g *generalWeb) register(srv *server.Server, view *status.View, area *speed.Area) error {
+func (g *generalWeb) register(srv *server.Server, view *status.View, area *speed.Area, p routerd.GeneralParts) error {
 	if err := view.Register(srv); err != nil {
 		return err
 	}
@@ -128,7 +152,7 @@ func (g *generalWeb) register(srv *server.Server, view *status.View, area *speed
 		return err
 	}
 	for _, reg := range g.areas {
-		if err := reg(srv); err != nil {
+		if err := reg(srv, p); err != nil {
 			return err
 		}
 	}
@@ -276,8 +300,9 @@ func (w *loginWatch) Notice(since time.Duration) (string, string) {
 
 // newGeneralWeb makes the builder over p's login files, settings and the kernel's addresses.
 func (p Places) newGeneralWeb(gl *login.General) *generalWeb {
-	return &generalWeb{login: gl, trusted: speedconf.TrustedInterfaces(p.speedconfSource()), addrs: kernelAddrs,
-		events: events.NewFileSource(), areas: laterAreas(), version: revision(debug.ReadBuildInfo)}
+	trusted, code := speedconf.TrustedInterfaces(p.speedconfSource())
+	return &generalWeb{login: gl, trusted: trusted, trustCode: code, addrs: kernelAddrs,
+		events: events.NewFileSource(), areas: p.laterAreas(), version: revision(debug.ReadBuildInfo)}
 }
 
 // speedconfSource is the settings file's place.

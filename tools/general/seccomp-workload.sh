@@ -71,14 +71,31 @@ fail() {
 	exit 1
 }
 
-# traced NAME ARGS...: one run of the helper, traced as NMB_TRACE says.
+# DAEMON_UID is the uid the daemon's runs take where this script runs as (mapped) root: the
+# general web server refuses uid 0 (server.New), so in the namespace modes each daemon run gets a
+# nested user namespace of its own that maps the caller (root here) to this uid, in the same
+# network namespace (package S-02w, verify B1). Its folders, made by root here, are its own
+# there; root's password file is owned by the same uid, as fullprobe's places say.
+readonly DAEMON_UID=1000
+
+# as_daemon: the prefix of a daemon run (none when this script is not root).
+as_daemon() {
+	if [ "$(id -u)" = 0 ]; then
+		printf '%s\n' unshare --user "--map-user=$DAEMON_UID" "--map-group=$DAEMON_UID" --
+	fi
+}
+
+# traced NAME ARGS...: one run of the helper, traced as NMB_TRACE says; a run named daemon*
+# runs as DAEMON_UID (as_daemon), outside the tracer, so the trace starts at the helper.
 traced() {
 	local name=$1
+	local -a pre=()
 	shift
+	case "$name" in daemon*) mapfile -t pre < <(as_daemon) ;; esac
 	case "$TRACE" in
-	qemu) "${NMB_QEMU:?}" -strace -D "$OUT/trace-$name.log" "$FULLPROBE" "$@" ;;
-	strace) strace -f -o "$OUT/trace-$name.log" "$FULLPROBE" "$@" ;;
-	none) "$FULLPROBE" "$@" ;;
+	qemu) "${pre[@]}" "${NMB_QEMU:?}" -strace -D "$OUT/trace-$name.log" "$FULLPROBE" "$@" ;;
+	strace) "${pre[@]}" strace -f -o "$OUT/trace-$name.log" "$FULLPROBE" "$@" ;;
+	none) "${pre[@]}" "$FULLPROBE" "$@" ;;
 	*) fail "unknown NMB_TRACE $TRACE" ;;
 	esac
 }
@@ -120,8 +137,8 @@ netns_outage() {
 }
 
 # web_client: the general web server (package S-02w) as a browser asks it: refused without a
-# session, the login (root's password, set before), the shell, the session, the status, events
-# and speed results, two seconds of the stream, the logout. In the namespace also one request to
+# session, the login (root's password, set before), the shell, the session, the status, events,
+# speed results and settings, one config.set, two seconds of the stream, the logout. In the namespace also one request to
 # a target's address on lo: a local address that is not loopback, so the server looks up its
 # interface in the kernel's address list (netlink RTM_GETLINK and RTM_GETADDR); lo is not in
 # [web] trusted_interfaces, so the request is refused, which is what this run expects.
@@ -139,10 +156,16 @@ web_client() {
 	[ "$code" = 200 ] || fail "the login gave $code"
 	csrf=$(sed -n 's/.*"csrf":"\([A-Za-z0-9_-]*\)".*/\1/p' "$OUT/web-body.txt")
 	[ -n "$csrf" ] || fail 'the login gave no CSRF token'
-	for path in / /api/auth/session /api/status /api/events /api/speed/results; do
+	for path in / /api/auth/session /api/status /api/events /api/speed/results /api/config; do
 		code=$(curl -s --compressed -o "$OUT/web-body.txt" -w '%{http_code}' --max-time 5 -b "$jar" "$base$path")
 		[ "$code" = 200 ] || fail "GET $path with the session gave $code"
 	done
+	# config.set with the password again: the web override file written in the state folder
+	# (the value is the one the settings file has, so the run's speed test is unchanged)
+	sleep 1.2
+	code=$(curl -s -o "$OUT/web-body.txt" -w '%{http_code}' --max-time 20 -b "$jar" -H "Origin: $base" -H "X-NMB-CSRF: $csrf" \
+		-H 'Content-Type: application/json' --data "{\"iperf_duration\":3,\"current_password\":\"$WEB_PASSWORD\"}" "$base/api/config")
+	[ "$code" = 200 ] || { cat -- "$OUT/web-body.txt"; fail "config.set gave $code"; }
 	curl -s -o /dev/null --max-time 2 -b "$jar" "$base/api/stream?topics=status,speed" || true
 	if [ "$MODE" = netns ]; then
 		code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://${TARGETS%% *}:$WEB_PORT/api/health") || true

@@ -37,6 +37,11 @@ const noFilterLine = "general web child: no seccomp here"
 // and closes. Without the NETLINK_ROUTE form of socketRule or recvfrom in the allow list the
 // table is empty (EPERM) and the test fails.
 func TestSeccompGeneralWeb(t *testing.T) {
+	if raceOn {
+		// the race detector's runtime makes calls of its own (and threads through its own
+		// allocator) that the product never makes: its child would test the detector, not nmbd
+		t.Skip("not under -race: the race detector's own system calls are not the product's")
+	}
 	res := host.ReExec(t, "general-web", generalWebChild)
 	if host.InChild() {
 		return
@@ -73,7 +78,7 @@ func generalWebChild(t testing.TB) {
 		t.Fatalf("Install(On): state %s, %v", st.State(), err)
 	}
 	m := kernelAddrs()
-	if m[netip.MustParseAddr("127.0.0.1")] == "" {
+	if len(m[netip.MustParseAddr("127.0.0.1")]) == 0 {
 		t.Fatalf("the kernel's address table under the filter: %v (no loopback)", m)
 	}
 	srv := webUnderFilter(t, dir, u)

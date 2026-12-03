@@ -3,6 +3,8 @@
 package routerd
 
 import (
+	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -39,6 +41,9 @@ type GeneralParts struct {
 	Settings func() speedconf.Settings
 	// Notice counts one of the server's events by kind (from any goroutine).
 	Notice func(kind string)
+	// Audit writes one line of the settings area (event and the API names changed, never a
+	// value), from any goroutine: the line is queued for the loop.
+	Audit func(event string, names []string)
 }
 
 // GeneralServer is the server the builder made: the daemon serves it on its listener, asks it
@@ -60,6 +65,9 @@ type generalHook struct {
 	// written as one warning line (S-01h D5(c): web_default_login, hourly while the factory
 	// login is active).
 	LoginNotice func(since time.Duration) (event, msg string)
+	// TrustRefused is why [web] trusted_interfaces gave no list (a speedconf.Trusted* code;
+	// "": none): one warning line when the server is made, so a list that is ignored is said.
+	TrustRefused string
 	// gen is the running general server's state (set by startGeneral; never by the wiring).
 	gen *generalWeb
 }
@@ -74,6 +82,46 @@ type generalWeb struct {
 	start     clock.Mono
 	notices   atomic.Int64
 	broken    atomic.Bool
+	// audits are the settings area's lines waiting for the loop (at most maxAudits)
+	auditMu sync.Mutex
+	audits  []record
+	dropped int64
+}
+
+// maxAudits bounds the queued audit lines between two ticks.
+const maxAudits = 32
+
+// audit queues one line of the settings area: its event and the names, joined; never a value.
+func (g *generalWeb) audit(event string, names []string) {
+	g.auditMu.Lock()
+	defer g.auditMu.Unlock()
+	if len(g.audits) >= maxAudits {
+		g.dropped++
+		return
+	}
+	g.audits = append(g.audits, record{level: levelInfo, event: event, msg: "web settings changed",
+		values: []kv{{"keys", strings.Join(names, ",")}}})
+}
+
+// takeAudits gives the queued lines and the count of dropped ones, and empties the queue.
+func (g *generalWeb) takeAudits() ([]record, int64) {
+	g.auditMu.Lock()
+	defer g.auditMu.Unlock()
+	out, n := g.audits, g.dropped
+	g.audits, g.dropped = nil, 0
+	return out, n
+}
+
+// Write replaces the web page's override file (the general build's settings area, S-02d).
+func (w WebSettings) Write(data []byte) error {
+	_, err := w.use(fileWrite, data)
+	return err
+}
+
+// Remove deletes the override file; a missing file is no error.
+func (w WebSettings) Remove() error {
+	_, err := w.use(fileRemove, nil)
+	return err
 }
 
 // startGeneral makes and starts the general server when the wiring asks for it; false: the
@@ -91,7 +139,7 @@ func (dm *daemon) startGeneral(d WebDeps) bool {
 		return true
 	}
 	parts := GeneralParts{Clock: dm.clock, UI: u, Record: dm.status.pub.Record, Runner: dm.speed.run, Store: dm.speed.store,
-		Settings: dm.speed.read, Notice: func(string) { g.notices.Add(1) }}
+		Settings: dm.speed.read, Notice: func(string) { g.notices.Add(1) }, Audit: g.audit}
 	srv, err := d.General(parts)
 	if err != nil || srv == nil {
 		dm.web.reason = stateWebInternal
@@ -99,6 +147,10 @@ func (dm *daemon) startGeneral(d WebDeps) bool {
 		return true
 	}
 	g.srv = srv
+	if d.TrustRefused != "" {
+		dm.log.emit(record{level: levelWarn, event: "web_trusted_interfaces_refused",
+			msg: "[web] trusted_interfaces not taken: only the loopback is trusted", values: []kv{{"reason", d.TrustRefused}}})
+	}
 	dm.generalListen()
 	dm.publish("")
 	return true
@@ -138,6 +190,13 @@ func (dm *daemon) generalTick() {
 	if g.srv != nil && !g.listening && !dm.clock.Mono().Before(g.next) {
 		dm.generalListen()
 	}
+	lines, dropped := g.takeAudits()
+	for _, l := range lines {
+		dm.log.emit(l)
+	}
+	if dropped > 0 {
+		dm.log.emit(record{level: levelWarn, event: "web_audit_dropped", msg: "web audit lines dropped", values: []kv{{"lines", dropped}}})
+	}
 	if ask := dm.webDeps.LoginNotice; ask != nil {
 		if event, msg := ask(dm.clock.Mono().Sub(g.start)); event != "" {
 			dm.log.emit(record{level: levelWarn, event: event, msg: msg})
@@ -153,6 +212,10 @@ func (dm *daemon) stopGeneral(until clock.Mono) {
 	}
 	if !dm.bounded(g.srv.Close, dm.left(until, webCloseBound)) {
 		dm.cutShort("web")
+	}
+	lines, _ := g.takeAudits() // the lines of the last saves
+	for _, l := range lines {
+		dm.log.emit(l)
 	}
 }
 

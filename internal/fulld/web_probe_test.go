@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"nmb/internal/config/speedconf"
 	"nmb/internal/routerd"
 	"nmb/internal/testbed/tier"
 	"nmb/internal/web/lite"
@@ -147,6 +148,7 @@ func TestS02wGeneralWebEndToEnd(t *testing.T) {
 		t.Fatalf("no own login file after the change: %v", err)
 	}
 	checkAreas(t, w)
+	checkConfig(t, b, w)
 	checkLiteGone(t, w)
 	_, _, details := b.recordWhen("web listening and the login's source own", func(_ any, _ []string, d map[string]any) bool {
 		return d["web"] == "listening" && d["web_login_source"] == WebLoginOwn
@@ -204,6 +206,34 @@ func checkStream(t *testing.T, w *webClient) {
 		}
 	}
 	t.Fatalf("the stream ended without a status event: %v", sc.Err())
+}
+
+// checkConfig: config.get answers; config.set needs the password again (a wrong one changes
+// nothing), saves the web value, config.get then shows it, and the audit line names the key only.
+func checkConfig(t *testing.T, b *fullBed, w *webClient) {
+	t.Helper()
+	w.want(http.MethodGet, "/api/config", "", http.StatusOK)
+	b.advance(2*time.Second, 10*time.Millisecond) // the login's spacing of password checks
+	if code, doc := w.do(http.MethodPost, "/api/config", `{"iperf_port":6123,"current_password":"not-the-pass-phrase"}`); code == http.StatusOK {
+		t.Fatalf("config.set with a wrong password: %d %v", code, doc)
+	}
+	if _, err := os.Stat(filepath.Join(b.p.StateRoot, folderName, speedconf.OverrideFile)); err == nil {
+		t.Fatal("a refused config.set wrote the override")
+	}
+	b.advance(11*time.Second, 10*time.Millisecond) // the area's gap and the login's spacing
+	set := w.want(http.MethodPost, "/api/config", `{"iperf_port":6123,"current_password":"a-new-pass-phrase-42"}`, http.StatusOK)
+	if keys, _ := set["saved_keys"].([]any); len(keys) != 1 || keys[0] != "iperf_port" {
+		t.Fatalf("config.set: %v", set)
+	}
+	got, _ := json.Marshal(w.want(http.MethodGet, "/api/config", "", http.StatusOK))
+	if !strings.Contains(string(got), "6123") {
+		t.Fatalf("config.get after the save: %s", got)
+	}
+	b.advance(routerd.TickPeriod, 10*time.Millisecond)
+	b.waitFor("the audit line", func() bool { return strings.Contains(b.out.String(), `"event":"web_settings_changed"`) })
+	if strings.Contains(b.out.String(), "6123") {
+		t.Fatal("the audit line carries the value")
+	}
 }
 
 // checkLiteGone: the router's lite routes are not served by the full build, and no settings
