@@ -38,17 +38,22 @@ func FuzzNlMessage(f *testing.F) {
 				continue
 			}
 			for _, m := range msgs {
-				if int(m.Len) > len(b) || len(m.Data) != int(m.Len)-HeaderLen {
-					t.Fatalf("message %+v from %d bytes", m.Header, len(b))
-				}
-				_, _, _ = parseAck(order, m.Flags, m.Data)
-				_, _ = parseDone(order, m.Data)
-				if attrs, err := ParseAttrs(order, m.Data); err == nil {
-					walk(attrs, 0)
-				}
+				readMessage(t, order, m, len(b))
 			}
 		}
 	})
+}
+
+// readMessage checks one parsed message's bounds and runs every decoder on it.
+func readMessage(t *testing.T, order binary.ByteOrder, m Message, total int) {
+	if int(m.Len) > total || len(m.Data) != int(m.Len)-HeaderLen {
+		t.Fatalf("message %+v from %d bytes", m.Header, total)
+	}
+	_, _, _ = parseAck(order, m.Flags, m.Data)
+	_, _ = parseDone(order, m.Data)
+	if attrs, err := ParseAttrs(order, m.Data); err == nil {
+		walk(attrs, 0)
+	}
 }
 
 // FuzzNlAttrs (brief N-01 6.3): nested attributes of any shape decode or fail, without panic.

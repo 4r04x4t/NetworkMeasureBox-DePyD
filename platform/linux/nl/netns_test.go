@@ -79,14 +79,7 @@ func TestNlDumpMatchesTestbed(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if len(got) != len(want) || len(got) < 2 {
-				t.Errorf("links %v, test bed %v", got, want)
-			}
-			for i, n := range want {
-				if got[i] != n {
-					t.Errorf("link %d: nl %q, test bed %q", i, got[i], n)
-				}
-			}
+			sameLinks(t, got, want)
 			checkRefusal(t, c)
 			return nil
 		})
@@ -94,6 +87,18 @@ func TestNlDumpMatchesTestbed(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+func sameLinks(t *testing.T, got, want map[int32]string) {
+	t.Helper()
+	if len(got) != len(want) || len(got) < 2 {
+		t.Errorf("links %v, test bed %v", got, want)
+	}
+	for i, n := range want {
+		if got[i] != n {
+			t.Errorf("link %d: nl %q, test bed %q", i, got[i], n)
+		}
+	}
 }
 
 // checkRefusal deletes a link index that does not exist: not_found with ENODEV, confirmed by
@@ -179,10 +184,8 @@ func TestNlEventsAndResync(t *testing.T) {
 		}
 		defer func() { _, _ = fast.Close(), small.Close() }()
 		t.Logf("receive buffers: default %d bytes, smallest %d bytes", fast.RcvBuf(), small.RcvBuf())
-		start := time.Now()
 		b.Addr(a, "v0", wan24(1))
 		waitAddr(t, fast)
-		t.Logf("address event after %v", time.Since(start))
 		for n := 2; n < 120; n++ {
 			b.Addr(a, "v0", wan24(n))
 		}
@@ -190,20 +193,33 @@ func TestNlEventsAndResync(t *testing.T) {
 	})
 }
 
+// waitAddr reads events until an RTM_NEWADDR; the first one must come within one wait of
+// 100 ms after the address was added (brief N-01 T-N01-02), later reads only skip link events.
 func waitAddr(t *testing.T, s *nl.Sub) {
 	t.Helper()
-	for end := time.Now().Add(hangLimit); time.Now().Before(end); {
-		msgs, err := s.Receive(time.Second)
-		if err != nil && !errors.Is(err, nl.ErrNoEvent) {
+	ctx := tier.RealDeadline(t, hangLimit)
+	for ctx.Err() == nil {
+		msgs, err := s.Receive(100 * time.Millisecond)
+		if errors.Is(err, nl.ErrNoEvent) {
+			t.Fatal("no event within 100 ms of the change")
+		}
+		if err != nil {
 			t.Fatalf("receive: %v", err)
 		}
-		for _, m := range msgs {
-			if m.Type == unix.RTM_NEWADDR {
-				return
-			}
+		if hasType(msgs, unix.RTM_NEWADDR) {
+			return
 		}
 	}
 	t.Fatal("no RTM_NEWADDR event")
+}
+
+func hasType(msgs []nl.Message, typ uint16) bool {
+	for _, m := range msgs {
+		if m.Type == typ {
+			return true
+		}
+	}
+	return false
 }
 
 func waitResync(t *testing.T, s *nl.Sub) {

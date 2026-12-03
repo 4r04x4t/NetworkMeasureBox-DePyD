@@ -14,8 +14,15 @@ import (
 	"nmb/platform"
 )
 
-// DefaultTimeout is the deadline of a request whose context has none (F-04d 4.0.1).
+// DefaultTimeout is how long a request whose context has no deadline waits in silence for its
+// answer (F-04d 4.0.1).
 const DefaultTimeout = 5 * time.Second
+
+// waitSlice is one receive timeout; idleSlices of them make DefaultTimeout.
+const (
+	waitSlice  = 250 * time.Millisecond
+	idleSlices = int(DefaultTimeout / waitSlice)
+)
 
 // dumpTries is how often a dump the kernel marks NLM_F_DUMP_INTR is read before the request
 // fails as busy (brief N-01 5.2).
@@ -98,30 +105,33 @@ func (c *Conn) Execute(ctx context.Context, op string, m Message) ([]Message, er
 	}
 }
 
-// once sends the request once and reads its answer; intr reports NLM_F_DUMP_INTR.
+// once sends the request once and reads its answer; intr reports NLM_F_DUMP_INTR. The wait is
+// cut into slices of the kernel's receive timeout, so no clock is read here: the request ends
+// when ctx ends, or, for a context without a deadline, after DefaultTimeout of silence.
 func (c *Conn) once(ctx context.Context, op string, m Message) ([]Message, bool, error) {
-	deadline, ok := ctx.Deadline()
-	if !ok {
-		deadline = time.Now().Add(DefaultTimeout)
-	}
 	c.seq++
 	m.Seq, m.Pid = c.seq, c.pid
+	if err := c.s.setTimeout(waitSlice); err != nil {
+		return nil, false, sysError(op, c.proto, err)
+	}
 	if err := c.s.send(AppendMessage(c.order, nil, m)); err != nil {
 		return nil, false, sysError(op, c.proto, err)
 	}
+	_, bounded := ctx.Deadline()
 	a := answer{seq: m.Seq, pid: c.pid}
-	for !a.done {
+	for idle := 0; !a.done; {
 		if err := ctx.Err(); err != nil {
 			return nil, false, &platform.Error{Op: op, Object: c.proto, Code: CodeTimeout, Reason: err.Error()}
 		}
-		left := time.Until(deadline)
-		if left <= 0 {
-			return nil, false, &platform.Error{Op: op, Object: c.proto, Code: CodeTimeout, Reason: errTimedOut.Error()}
+		err := c.read(op, &a)
+		var pe *platform.Error
+		if errors.As(err, &pe) && pe.Code == CodeTimeout {
+			if idle++; !bounded && idle >= idleSlices {
+				return nil, false, err
+			}
+			continue
 		}
-		if err := c.s.setTimeout(left); err != nil {
-			return nil, false, sysError(op, c.proto, err)
-		}
-		if err := c.read(op, &a); err != nil {
+		if err != nil {
 			return nil, false, err
 		}
 	}
