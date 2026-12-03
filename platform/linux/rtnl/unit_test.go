@@ -55,9 +55,9 @@ func TestMultipathDecoded(t *testing.T) {
 	hop := func(link int32, gw string, flags uint8) []byte {
 		attrs, _ := nl.NewBuilder(order).Bytes(rtaGateway, netip.MustParseAddr(gw).AsSlice()).Done()
 		h := make([]byte, nhLen)
-		order.PutUint16(h, uint16(nhLen+len(attrs)))
+		order.PutUint16(h, uint16(nhLen+len(attrs))) // #nosec G115 -- a few bytes
 		h[2] = flags
-		order.PutUint32(h[4:], uint32(link))
+		order.PutUint32(h[4:], uint32(link)) // #nosec G115 -- a small ifindex
 		return append(h, attrs...)
 	}
 	mp := append(hop(2, "192.0.2.1", 0), hop(3, "198.51.100.1", RouteDead|RouteLinkDown)...)

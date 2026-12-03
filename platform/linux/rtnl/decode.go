@@ -215,21 +215,21 @@ func decodeAddr(data []byte) (Addr, error) {
 	return ad, ad.setAttrs(attrs)
 }
 
-func (ad *Addr) setAttrs(attrs []nl.Attr) error {
+func (a *Addr) setAttrs(attrs []nl.Attr) error {
 	var err error
-	for _, a := range attrs {
-		switch a.Type {
+	for _, at := range attrs {
+		switch at.Type {
 		case ifaFlags:
-			ad.Flags, err = u32(a)
+			a.Flags, err = u32(at)
 		case ifaLabel:
-			ad.Label = clipString(a.String(), maxNameBytes)
+			a.Label = clipString(at.String(), maxNameBytes)
 		case ifaProto:
-			ad.Proto, err = a.Uint8()
+			a.Proto, err = at.Uint8()
 		case ifaCacheinfo:
-			if len(a.Data) < cacheInfo {
-				return fmt.Errorf("%w: ifa_cacheinfo of %d bytes", nl.ErrMalformed, len(a.Data))
+			if len(at.Data) < cacheInfo {
+				return fmt.Errorf("%w: ifa_cacheinfo of %d bytes", nl.ErrMalformed, len(at.Data))
 			}
-			ad.Preferred, ad.Valid = order.Uint32(a.Data), order.Uint32(a.Data[4:])
+			a.Preferred, a.Valid = order.Uint32(at.Data), order.Uint32(at.Data[4:])
 		}
 		if err != nil {
 			return err
