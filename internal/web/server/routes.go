@@ -114,6 +114,9 @@ func (s *Server) Register(rt Route) error {
 	if rt.ID == "" || rt.Handler == nil {
 		return errors.New("web: a route needs an id and a handler")
 	}
+	if rt.AllowMustChange {
+		return errors.New("web: route " + rt.ID + ": only the login's routes are open to a session that must change its password")
+	}
 	if why := refusedRow(rt); why != "" {
 		return errors.New("web: route " + rt.ID + ": " + why)
 	}
@@ -137,8 +140,6 @@ func refusedRow(rt Route) string {
 		return "a POST needs a session"
 	case rt.MaxBody < 0 || (!post && len(rt.Body) > 0):
 		return "body declared wrongly"
-	case rt.AllowMustChange:
-		return "only the login's routes are open to a session that must change its password"
 	}
 	return ""
 }

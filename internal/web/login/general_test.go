@@ -152,37 +152,32 @@ func spoil(t *testing.T, path, how string) {
 
 func invalidNoLogin(t *testing.T, which string) {
 	for _, how := range []string{"owner", "mode", "size", "format", "symlink"} {
-		t.Run(how, func(t *testing.T) {
-			b := newGBed(t)
-			path := b.root
-			if which == "own" {
-				path = b.own
-			}
-			if which == "own" {
-				b.writeOwn(testPassword)
-			} else {
-				b.writeRoot(testPassword)
-			}
-			if how == "owner" {
-				o := self()
-				o.UID++
-				if which == "own" {
-					b.g.own = o
-				} else {
-					b.g.root = o
-				}
-			} else {
-				spoil(t, path, how)
-			}
-			if b.g.Ready() || b.g.FileReason() == "" || b.g.Source() != SourceRefused {
-				t.Fatalf("an invalid %s file is taken", which)
-			}
-			for _, pw := range []string{DefaultPassword, testPassword} {
-				if a := b.try(lanPeer, pw, true); a.Result != lite.LoginNoLogin {
-					t.Fatalf("login with an invalid %s file: %+v", which, a)
-				}
-			}
-		})
+		t.Run(how, func(t *testing.T) { invalidOne(t, which, how) })
+	}
+}
+
+// invalidOne writes the file of which, makes it invalid by how, and expects no login at all.
+func invalidOne(t *testing.T, which, how string) {
+	b := newGBed(t)
+	path, owner := b.root, &b.g.root
+	if which == "own" {
+		path, owner = b.own, &b.g.own
+		b.writeOwn(testPassword)
+	} else {
+		b.writeRoot(testPassword)
+	}
+	if how == "owner" {
+		owner.UID++
+	} else {
+		spoil(t, path, how)
+	}
+	if b.g.Ready() || b.g.FileReason() == "" || b.g.Source() != SourceRefused {
+		t.Fatalf("an invalid %s file is taken", which)
+	}
+	for _, pw := range []string{DefaultPassword, testPassword} {
+		if a := b.try(lanPeer, pw, true); a.Result != lite.LoginNoLogin {
+			t.Fatalf("login with an invalid %s file: %+v", which, a)
+		}
 	}
 }
 
@@ -330,7 +325,7 @@ func TestWriteOwnStaleTmpLink(t *testing.T) {
 	if err := WriteOwn(b.own, []byte("line\n")); err != nil {
 		t.Fatal(err)
 	}
-	if raw, _ := os.ReadFile(target); string(raw) != "keep" {
+	if raw, _ := os.ReadFile(target); string(raw) != "keep" { // #nosec G304 -- the test's own temporary file
 		t.Fatal("the link was followed")
 	}
 }

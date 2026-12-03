@@ -82,7 +82,7 @@ func (b *bed) changePassword(s session, body string) answer {
 
 // TestDefaultOnlyPrivatePeer (D5(a)): which peers take the default on a trusted network.
 func TestDefaultOnlyPrivatePeer(t *testing.T) {
-	ifaces := map[string]string{"10.9.9.1": "tailscale0", "10.9.9.2": "eth1", "10.9.9.3": "wg0"}
+	ifaces := map[string]string{"203.0.113.1": "tailscale0", "203.0.113.2": "eth1", "203.0.113.3": "wg0"}
 	b := defaultBed(t, func(c *server.Config) {
 		c.Trust = trustEverything
 		c.Interface = func(local netip.AddrPort) (string, bool) {
@@ -95,15 +95,15 @@ func TestDefaultOnlyPrivatePeer(t *testing.T) {
 		ok          bool
 	}
 	cases := []peerCase{
-		{"127.0.0.1", "10.9.9.2", true}, {"::1", "10.9.9.2", true}, {"10.1.2.3", "10.9.9.2", true},
-		{"172.16.0.9", "10.9.9.2", true}, {"172.31.255.1", "10.9.9.2", true}, {"192.168.0.9", "10.9.9.2", true},
-		{"fc00::9", "10.9.9.2", true}, {"fd12::1", "10.9.9.2", true}, {"fe80::1", "10.9.9.2", true},
-		{"::ffff:192.168.1.5", "10.9.9.2", true}, {"::ffff:10.0.0.1", "10.9.9.2", true},
-		{"100.64.0.0", "10.9.9.1", true}, {"100.127.255.255", "10.9.9.1", true}, {"::ffff:100.64.0.1", "10.9.9.1", true},
-		{"100.64.0.1", "10.9.9.3", true},  // listed in trusted_interfaces
-		{"100.64.0.1", "10.9.9.2", false}, // eth1: neither tailscale* nor listed
-		{"100.63.255.255", "10.9.9.1", false}, {"100.128.0.0", "10.9.9.1", false}, {"192.0.2.1", "10.9.9.2", false},
-		{"::ffff:192.0.2.1", "10.9.9.2", false}, {"2001:db8::1", "10.9.9.2", false}, {"8.8.8.8", "10.9.9.1", false},
+		{"127.0.0.1", "203.0.113.2", true}, {"::1", "203.0.113.2", true}, {"10.1.2.3", "203.0.113.2", true},
+		{"172.16.0.9", "203.0.113.2", true}, {"172.31.255.1", "203.0.113.2", true}, {"192.168.0.9", "203.0.113.2", true},
+		{"fc00::9", "203.0.113.2", true}, {"fd12::1", "203.0.113.2", true}, {"fe80::1", "203.0.113.2", true},
+		{"::ffff:192.168.1.5", "203.0.113.2", true}, {"::ffff:10.0.0.1", "203.0.113.2", true},
+		{"100.64.0.0", "203.0.113.1", true}, {"100.127.255.255", "203.0.113.1", true}, {"::ffff:100.64.0.1", "203.0.113.1", true},
+		{"100.64.0.1", "203.0.113.3", true},  // listed in trusted_interfaces
+		{"100.64.0.1", "203.0.113.2", false}, // eth1: neither tailscale* nor listed
+		{"100.63.255.255", "203.0.113.1", false}, {"100.128.0.0", "203.0.113.1", false}, {"192.0.2.1", "203.0.113.2", false},
+		{"::ffff:192.0.2.1", "203.0.113.2", false}, {"2001:db8::1", "203.0.113.2", false}, {"198.51.100.9", "203.0.113.1", false},
 	}
 	for i, c := range cases {
 		failed := b.login.Stats().Failed
@@ -139,10 +139,10 @@ func TestCGNATNeedsTailscaleInterface(t *testing.T) {
 		c.Trust = trustEverything
 		c.Interface = func(netip.AddrPort) (string, bool) { return "eth0", false }
 	})
-	_, a := b.signInAs(req{local: "10.9.9.2:80", remote: "100.64.0.1:5000", host: "10.9.9.2"}, "admin")
+	_, a := b.signInAs(req{local: "203.0.113.2:80", remote: "100.64.0.1:5000", host: "203.0.113.2"}, "admin")
 	want(t, "CGNAT on eth0", a, 401, server.CodeBadCredentials)
 	nilIface := defaultBed(t, func(c *server.Config) { c.Trust = trustEverything })
-	_, a = nilIface.signInAs(req{local: "10.9.9.2:80", remote: "100.64.0.1:5000", host: "10.9.9.2"}, "admin")
+	_, a = nilIface.signInAs(req{local: "203.0.113.2:80", remote: "100.64.0.1:5000", host: "203.0.113.2"}, "admin")
 	want(t, "CGNAT without an interface source", a, 401, server.CodeBadCredentials)
 }
 
@@ -161,7 +161,7 @@ func TestDefaultRefusedUntrustedNetwork(t *testing.T) {
 // TestInterfaceTrust: Trust and Interface come from one table (re-check note on D5(a)).
 func TestInterfaceTrust(t *testing.T) {
 	it := server.InterfaceTrust{Listed: []string{"br-lan", "tailscale0"}, Lookup: func(a netip.Addr) (string, bool) {
-		n, ok := map[string]string{"192.168.1.1": "br-lan", "100.100.1.1": "tailscale0", "203.0.113.4": "wan"}[a.String()]
+		n, ok := map[string]string{"192.0.2.10": "br-lan", "198.51.100.10": "tailscale0", "203.0.113.40": "wan"}[a.String()]
 		return n, ok
 	}}
 	for _, c := range []struct {
@@ -169,10 +169,10 @@ func TestInterfaceTrust(t *testing.T) {
 		trust  server.Network
 		name   string
 		listed bool
-	}{{"127.0.0.1:80", server.NetTrusted, "", false}, {"192.168.1.1:80", server.NetTrusted, "br-lan", true},
-		{"100.100.1.1:80", server.NetTrusted, "tailscale0", true}, {"203.0.113.4:80", server.NetUntrusted, "wan", false},
-		{"198.51.100.1:80", server.NetUnknown, "", false}, {"[fe80::1%br-lan]:80", server.NetTrusted, "br-lan", true},
-		{"[::ffff:192.168.1.1]:80", server.NetTrusted, "br-lan", true}} {
+	}{{"127.0.0.1:80", server.NetTrusted, "", false}, {"192.0.2.10:80", server.NetTrusted, "br-lan", true},
+		{"198.51.100.10:80", server.NetTrusted, "tailscale0", true}, {"203.0.113.40:80", server.NetUntrusted, "wan", false},
+		{"198.51.100.99:80", server.NetUnknown, "", false}, {"[fe80::1%br-lan]:80", server.NetTrusted, "br-lan", true},
+		{"[::ffff:192.0.2.10]:80", server.NetTrusted, "br-lan", true}} {
 		ap := netip.MustParseAddrPort(c.local)
 		name, listed := it.Interface(ap)
 		if it.Trust(ap) != c.trust || name != c.name || listed != c.listed {
@@ -299,17 +299,23 @@ func TestCredentialsBody(t *testing.T) {
 			if e := a.errorOf(t); c.field != "" && (len(e.Issues) == 0 || e.Issues[0].Field != c.field) {
 				t.Fatalf("%s: issues %+v", c.body, e.Issues)
 			}
-			for _, secret := range []string{newPassword, "same password 1", "short1", "NetworkMeasureBox123"} {
-				if strings.Contains(string(a.body), secret) {
-					t.Fatalf("a refusal carries a password: %s", a.body)
-				}
-			}
+			noPasswordIn(t, a.body)
 		}
 	}
 	if b.login.Stats().Failed != 0 {
 		t.Fatal("a refused body counted as a login failure")
 	}
 	want(t, "alias works", b.post("/api/credentials", credBody("admin", "admin", newPassword), s.headers()...), 200, "")
+}
+
+// noPasswordIn fails when a refusal carries one of TestCredentialsBody's passwords.
+func noPasswordIn(t *testing.T, body []byte) {
+	t.Helper()
+	for _, secret := range []string{newPassword, "same password 1", "short1", "NetworkMeasureBox123"} {
+		if strings.Contains(string(body), secret) {
+			t.Fatalf("a refusal carries a password: %s", body)
+		}
+	}
 }
 
 // TestCredentialsWrongCurrentCounts (F-04e T-AUTH-2).
@@ -452,15 +458,23 @@ func FuzzCredentialsBody(f *testing.F) {
 			}
 			return
 		}
-		for _, name := range []string{"current_password", "password"} {
-			if v := vals.Str(name); len(v) < 1 || len(v) > 128 || !utf8.ValidString(v) {
-				t.Fatalf("%s %q", name, v)
-			}
-		}
-		if u := vals.Str("username"); len(u) < 1 || len(u) > 64 || strings.ContainsFunc(u, func(r rune) bool {
-			return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '.' || r == '-')
-		}) {
-			t.Fatalf("username %q", u)
-		}
+		acceptedCredentials(t, vals)
 	})
+}
+
+// acceptedCredentials fails when an accepted body is outside the declared bounds.
+func acceptedCredentials(t *testing.T, vals server.Values) {
+	t.Helper()
+	for _, name := range []string{"current_password", "password"} {
+		if v := vals.Str(name); len(v) < 1 || len(v) > 128 || !utf8.ValidString(v) {
+			t.Fatalf("%s %q", name, v)
+		}
+	}
+	u := vals.Str("username")
+	bad := strings.ContainsFunc(u, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '.' || r == '-')
+	})
+	if len(u) < 1 || len(u) > 64 || bad {
+		t.Fatalf("username %q", u)
+	}
 }
