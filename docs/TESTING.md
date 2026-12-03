@@ -2,6 +2,13 @@
 
 ## Known limits
 
+### S-02d speed settings API (general build)
+
+- Nested groups `speedtest`/`iperf` in a `config.set` body are not served (400 `unknown_field`): S-01g's reader takes no object members (orchestrator decision 2026-12-03, M3).
+- `iperf.auto_direction`, `speedtest.iperf3_interval_min`, `speedtest.daily_data_limit_mb` have no `api_name` in keys.json and are served under their F-04a names; `TestS02d_NamesFromKeysJSON` pins the list.
+- Only the eight WebTable keys are settable; every other F-04a key (by API name, alias or F-04a name) is 403 `forbidden`.
+- Tests: `go test ./internal/web/api/config/` (`TestS02d_*`, `FuzzS02d_ChangeSet`); server seams `TestP3_*`, `TestKindStrList`, `TestKindText`.
+
 ### S-02a status API (general build)
 
 - Ping figures cover only the minutes measured since nmbd started (up to 24 h, kept in memory); C-02's minute table replaces this (S-02x).

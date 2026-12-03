@@ -52,6 +52,8 @@ type store struct {
 	has     bool
 	noStick bool
 	failW   bool
+	inWrite chan struct{} // when set: Write says it is in and waits for release
+	release chan struct{}
 	writes  int
 	log     *[]string
 }
@@ -73,6 +75,10 @@ func (s *store) Read() speedconf.Settings {
 }
 
 func (s *store) Write(data []byte) error {
+	if s.inWrite != nil {
+		s.inWrite <- struct{}{}
+		<-s.release
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	*s.log = append(*s.log, "write")

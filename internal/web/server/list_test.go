@@ -70,9 +70,12 @@ func TestKindText(t *testing.T) {
 
 func TestKindStrListNotInQuery(t *testing.T) {
 	b := newBed(t, nil)
-	err := b.srv.Register(server.Route{ID: "t.q", Method: http.MethodGet, Pattern: "/api/t/q", Role: server.RoleOwner,
-		Rate: server.RateRead, Query: listFields(), Handler: func(*server.Request) server.Answer { return server.Answer{} }})
-	if err == nil {
-		t.Fatal("a list in a query was taken")
+	for i, f := range []server.Field{listFields()[0], {Name: "v", Kind: server.KindText, Max: 8}} {
+		err := b.srv.Register(server.Route{ID: "t.q" + string(rune('a'+i)), Method: http.MethodGet, Pattern: "/api/t/q" + string(rune('a'+i)),
+			Role: server.RoleOwner, Rate: server.RateRead, Query: []server.Field{f},
+			Handler: func(*server.Request) server.Answer { return server.Answer{} }})
+		if err == nil {
+			t.Fatalf("kind %d in a query was taken", f.Kind)
+		}
 	}
 }

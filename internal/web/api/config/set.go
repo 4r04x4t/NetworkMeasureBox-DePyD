@@ -64,7 +64,7 @@ func (a *Area) serveSet(r *server.Request) server.Answer {
 	if conf.Override.State == speedconf.OverrideOff {
 		// root's file does not let the page set anything ([web] actions is not all): a save would
 		// be stored and never read (RT-WEB-2's switch, read fresh).
-		return server.Answer{Err: &server.Error{Code: codeFeatureOff, Detail: "root's nmb.conf does not allow settings from the web page",
+		return server.Answer{Err: &server.Error{Code: codeFeatureOff, Detail: "root's settings file does not allow settings from the web page",
 			Params: map[string]any{"key": keyWebActions}}}
 	}
 	p, refusal := a.check(r, &conf)
@@ -113,16 +113,18 @@ func (a *Area) check(r *server.Request, conf *speedconf.Settings) (plan, *server
 			continue
 		}
 		canon, code := a.d.Table.Check(n.form, r.Body.Str(n.api))
+		if code == "" && canon == v.Value {
+			continue // the effective value: no change, so no lock applies (M5)
+		}
 		if code == "" && a.d.Table.Locked(n.form, conf) {
 			code = speedconf.CodeLockedByFile
 		}
-		switch {
-		case code != "":
+		if code != "" {
 			issue(n.api, code)
-		case canon != v.Value:
-			v.Value, v.Source = canon, speedconf.SourceWeb
-			p.changed = append(p.changed, n.api)
+			continue
 		}
+		v.Value, v.Source = canon, speedconf.SourceWeb
+		p.changed = append(p.changed, n.api)
 	}
 	if len(issues) > 0 {
 		return plan{}, &server.Error{Code: server.CodeInvalid, Issues: issues,

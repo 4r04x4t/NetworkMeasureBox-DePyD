@@ -77,12 +77,19 @@ func buildNames(t *speedconf.WebTable, keys *schema.Table) (names, error) {
 		}
 		n.web = append(n.web, e)
 	}
+	web := map[string]bool{}
+	for _, e := range n.web {
+		web[e.key] = true
+	}
 	for _, k := range keys.Keys() {
-		if k.APIName == "" || n.byName(k.APIName) != nil {
+		if web[k.Name] {
 			continue
 		}
-		for _, name := range append([]string{k.APIName}, k.APIAliases...) {
-			n.forbidden[name] = k.Name
+		// its F-04a name too (M6), and its API names and aliases
+		for _, name := range append([]string{k.Name, k.APIName}, k.APIAliases...) {
+			if name != "" && !seen[name] {
+				n.forbidden[name] = k.Name
+			}
 		}
 	}
 	return n, nil
