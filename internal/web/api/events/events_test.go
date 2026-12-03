@@ -148,7 +148,7 @@ func TestS02c_OutageEvents(t *testing.T) {
 }
 
 // S02-R15 (verify m1): an outage timed on an unsynced clock marks its end too, and a clock
-// step while it was open is shown on the end.
+// step is not shown (clock_step waits for F-04c to declare it in spec/kinds.json).
 func TestS02c_OutageEndClockMarks(t *testing.T) {
 	b := newBed(t)
 	id := b.out.closeMarked(baseTS)
@@ -158,7 +158,7 @@ func TestS02c_OutageEndClockMarks(t *testing.T) {
 		t.Fatalf("%+v", l.Events)
 	}
 	marked, clean := l.Events[1], l.Events[0]
-	if num(marked.Params["outage"]) != id || marked.Params["clock"] != "unsynced" || marked.Params["clock_step"] != true {
+	if num(marked.Params["outage"]) != id || marked.Params["clock"] != "unsynced" || marked.Params["clock_step"] != nil {
 		t.Fatalf("marked end: %+v", marked)
 	}
 	if num(clean.Params["outage"]) != plain || len(clean.Params) != 3 {

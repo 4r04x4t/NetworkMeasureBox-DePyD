@@ -133,9 +133,6 @@ func endEvent(r *outage.Row) Event {
 	if r.Clock == outage.ClockUnsynced {
 		params["clock"] = outage.ClockUnsynced // the end belongs to an outage timed on an unsynced clock
 	}
-	if r.ClockStep {
-		params["clock_step"] = true // the wall clock stepped while it was open (not yet in kinds.json)
-	}
 	return Event{ID: 2*r.ID + 1, TS: r.EndTS, Severity: sevEnd, Source: srcProbe, Kind: kindEnd, Params: params}
 }
 
