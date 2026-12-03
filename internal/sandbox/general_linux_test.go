@@ -95,7 +95,7 @@ var generalNeverAllowed = []string{
 // not): refused where they exist.
 var generalByPath = []string{"chmod", "chown", "lchown", "rename", "unlink", "fork", "vfork", "accept",
 	"mkdir", "rmdir", "symlink", "link", "mknod", "creat", "dup2", "dup", "truncate64", // ftruncate64: allowed on arm since S-02x (the history database)
-	
+
 	"socketcall", "ipc", "syscall", "chown32", "lchown32", "setuid32", "setgid32"}
 
 // M5 for the general build: the never-allowed calls get EPERM, clone3 ENOSYS, a number

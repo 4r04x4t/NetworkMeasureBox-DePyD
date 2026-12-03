@@ -36,11 +36,11 @@ type History struct {
 	ids []int64 // store target id per probe target index
 	// rtt is the round trip the engine booked for each target's request just before its
 	// Answered outcome (same goroutine, so no lock), keyed by its send time.
-	rtt     []pendingRTT
-	ch      chan store.Sample
-	outs    chan outage.Event
+	rtt  []pendingRTT
+	ch   chan store.Sample
+	outs chan outage.Event
 	// open maps an open outage's start (wall ms) to its store id; the writer's goroutine only.
-	open map[int64]int64
+	open    map[int64]int64
 	dropped atomic.Int64
 	stop    chan struct{}
 	done    chan struct{}
