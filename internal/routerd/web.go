@@ -44,14 +44,9 @@ type WebDeps struct {
 	// Settings is where the page's own speed settings live (package RT-WEB-2, webactions.go);
 	// the zero value: none can be saved.
 	Settings WebSettings
-	// Outages, when set, is handed the outage list's reader once the outage engine has started
-	// (brief S-02 P4: the general build's events area pages it); nil: not handed out.
-	Outages func(OutageReader)
+	// outageHook is the general build's outage hand-off (outageweb.go); empty on the router.
+	outageHook
 }
-
-// OutageReader gives the closed outage rows with an id above after (limit at most, oldest
-// first) and, on the last page, the open outage with the id it will keep when it closes.
-type OutageReader func(after int64, limit int) OutagePage
 
 // WebLogin is the login of S-01's router-minimum (package S-01r; roadmap 4.4A point 1, 6B.1):
 // the web port opens only with one that is Ready (an owner password hash in place), and the

@@ -315,22 +315,6 @@ func TestOutagePages(t *testing.T) {
 	if got := len(ow.pending); got != outagePending {
 		t.Fatalf("%d lines wait for a loop that never came, bound %d", got, outagePending)
 	}
-	// S-02 P4: the reader handed out gives the open outage the id it keeps when it closes, and
-	// refuses arguments out of range with an empty page.
-	rp := ow.readPage(56, 50)
-	if rp.Open == nil || rp.Open.ID != MaxOutageRows+7 || ow.page(56, 50).Open.ID != 0 {
-		t.Fatalf("reader's open outage: %+v", rp.Open)
-	}
-	if p := ow.readPage(-1, 1); len(p.Rows) != 0 || p.Open != nil {
-		t.Fatalf("after -1: %+v", p)
-	}
-	if p := ow.readPage(0, MaxOutageRows+1); len(p.Rows) != 0 || p.Open != nil {
-		t.Fatalf("limit too big: %+v", p)
-	}
-	feed(result.Answered, 1)
-	if last := ow.readPage(MaxOutageRows+6, 1); len(last.Rows) != 1 || last.Rows[0].ID != MaxOutageRows+7 {
-		t.Fatalf("the closed outage kept another id: %+v", last.Rows)
-	}
 }
 
 // checkPage: the page holds the rows first to last in order, and says more and open as wanted.

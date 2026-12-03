@@ -354,24 +354,7 @@ func (dm *daemon) startOutage() {
 			values: []kv{{"reason", reason}, {"entries", int64(extra)}}})
 	}
 	dm.outageLog()
-	if hand := dm.webDeps.Outages; hand != nil {
-		hand(ow.readPage)
-	}
-}
-
-// readPage is page with the open outage's id filled in (the id it gets when it closes), for
-// readers outside the daemon; arguments out of range give an empty page.
-func (ow *outageWatch) readPage(after int64, limit int) OutagePage {
-	if after < 0 || limit < 1 || limit > MaxOutageRows {
-		return OutagePage{Rows: []outage.Row{}}
-	}
-	ow.mu.Lock()
-	defer ow.mu.Unlock()
-	p := ow.pageLocked(after, limit)
-	if p.Open != nil {
-		p.Open.ID = ow.nextID
-	}
-	return p
+	dm.handOutages(ow)
 }
 
 // outageWake is the channel the loop watches; nil without the engine (never ready).
