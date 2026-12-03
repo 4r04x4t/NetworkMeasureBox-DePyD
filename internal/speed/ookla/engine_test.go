@@ -171,12 +171,19 @@ func TestHashCheckedBeforeEveryStart(t *testing.T) {
 		t.Fatalf("first run: %q", res.Reason)
 	}
 	_ = os.Remove(filepath.Join(b.home, "argv.txt"))
-	f, err := os.OpenFile(b.deps.Install.Path, os.O_WRONLY|os.O_APPEND, 0)
+	// a changed program in its place (a new file renamed over it: writing into a file that a
+	// parallel test's fork still holds open fails with ETXTBSY)
+	old, err := os.ReadFile(b.deps.Install.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = f.Write([]byte{0})
-	_ = f.Close()
+	next := b.deps.Install.Path + ".new"
+	if err := os.WriteFile(next, append(old, 0), 0o500); err != nil { // #nosec G306 -- the test's fake program
+		t.Fatal(err)
+	}
+	if err := os.Rename(next, b.deps.Install.Path); err != nil {
+		t.Fatal(err)
+	}
 	res := b.run(context.Background())
 	if res.Reason != ReasonUnavailable || b.started() {
 		t.Fatalf("changed binary: reason %q, started %v", res.Reason, b.started())
