@@ -272,6 +272,7 @@ synchronised; and answers in the listed private chats, with inline buttons as in
 | `/outages` | the open outage and the last five, newest first, with length and cause |
 | `/ping` | each probe target's latest minute from `nmbd`'s status record: mean round trip and loss, "no answer" or "no samples" |
 | `/test [engine]` (`/speedtest`, `/speed`) | asks `nmbd` for a run (`speed.run_engine`) of the named engine, `all`, or without a word the box's automated engine; says the job id and sends the job's rows when it is done; one at a time from the bot; an engine not on the box is refused with that reason |
+| `/report [24h\|7d\|31d]` | asks `nmbd` for the SLA dossier of the window (`report.dossier`, then `report.part` in 32 KiB parts; size and SHA-256 checked) in this chat's language and sends it as an HTML file (`sendDocument`); default 24h; any other window is refused before `nmbd` is asked |
 | `/lang [code]` (`/language`) | without a code the eleven languages as buttons; with one, this chat's language from now on (kept in `/var/lib/nmb-bot/languages`, the service's state folder; other chats keep the secret file's `language`) |
 | `/help` (`/start`, `/menu`) | the list and the menu buttons |
 

@@ -618,7 +618,7 @@ func TestLanguageOf(t *testing.T) {
 
 // The command table holds Python's daily commands.
 func TestCommandTable(t *testing.T) {
-	want := []string{"help", "lang", "language", "last", "menu", "outages", "ping", "results", "speed", "speedtest", "start", "status", "test"}
+	want := []string{"help", "lang", "language", "last", "menu", "outages", "ping", "report", "results", "speed", "speedtest", "start", "status", "test"}
 	if got := Commands(); !slices.Equal(got, want) {
 		t.Fatalf("commands %v", got)
 	}
@@ -743,5 +743,53 @@ func TestButtons(t *testing.T) {
 	b.b.Handle(ctx, press(bottest.ChatA, bottest.ChatA, "/test"), now(), false)
 	if got := b.rec.take(); len(got) != 1 || !strings.Contains(got[0].Text, "age of this message is unknown") || b.n.runs != 0 {
 		t.Fatalf("old press: %+v, runs %d", got, b.n.runs)
+	}
+}
+
+type reportNmbd struct {
+	Nmbd
+	window, lang string
+	err          error
+}
+
+func (r *reportNmbd) Report(_ context.Context, window, lang string) ([]byte, string, error) {
+	r.window, r.lang = window, lang
+	return []byte("<html>"), "nmb-dossier_x.html", r.err
+}
+
+type docSender struct {
+	Sender
+	texts []string
+	name  string
+}
+
+func (d *docSender) SendMessage(_ context.Context, _ int64, text string) tg.Result {
+	d.texts = append(d.texts, text)
+	return tg.Result{Outcome: tg.OK}
+}
+
+func (d *docSender) SendDocument(_ context.Context, _ int64, name, _ string, _ []byte) tg.Result {
+	d.name = name
+	return tg.Result{Outcome: tg.OK}
+}
+
+// /report asks nmbd for the window in the chat's language and sends the file; a bad window is
+// refused before nmbd is asked.
+func TestReportCommand(t *testing.T) {
+	x, err := LoadTexts("de", "box")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, s := &reportNmbd{}, &docSender{}
+	b := &Bot{cfg: Config{Nmbd: n, Send: s, Texts: x}}
+	b.cmdReport(context.Background(), 1, []string{"7D"}, true)
+	if n.window != "7d" || n.lang != "de" || s.name != "nmb-dossier_x.html" {
+		t.Fatalf("%+v %+v", n, s)
+	}
+	n2 := &reportNmbd{}
+	b = &Bot{cfg: Config{Nmbd: n2, Send: s, Texts: x}}
+	b.cmdReport(context.Background(), 1, []string{"2h"}, true)
+	if n2.window != "" || s.texts[len(s.texts)-1] != x.fill("report_args") {
+		t.Fatal("bad window not refused")
 	}
 }

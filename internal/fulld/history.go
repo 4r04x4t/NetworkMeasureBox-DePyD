@@ -3,6 +3,7 @@ package fulld
 import (
 	"context"
 	"net/netip"
+	"nmb/internal/config/speedconf"
 	"os"
 	"path/filepath"
 	"sync"
@@ -41,6 +42,9 @@ type History struct {
 	files string
 	// imports is the one-time import running; Close waits for it.
 	imports sync.WaitGroup
+	// conf is the settings file the report reads ([isp], [system]); reports the bot's reports.
+	conf    speedconf.Source
+	reports reportCache
 	// rtt is the round trip the engine booked for each target's request just before its
 	// Answered outcome (same goroutine, so no lock), keyed by its send time.
 	rtt    []pendingRTT
@@ -206,6 +210,7 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 		return nil, err
 	}
 	h.closeStore, h.db, h.files = st.Close, st, filepath.Join(p.StateRoot, folderName)
+	h.conf = p.speedconfSource()
 	return h, nil
 }
 

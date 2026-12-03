@@ -1,0 +1,77 @@
+//go:build !router
+
+package server
+
+import (
+	"bytes"
+	"compress/gzip"
+	"net/http"
+	"strconv"
+	"strings"
+)
+
+// Document is an answer that is a whole file rather than JSON (the SLA dossier and its CSV
+// files, package R-03b): the bytes are made in full before anything is sent, so a failed render
+// sends nothing (brief R-03 4.16). Only the types below are allowed.
+type Document struct {
+	Type     string // DocHTML or DocCSV
+	FileName string // the download name: [A-Za-z0-9._-] only, else no name is given
+	Inline   bool   // shown in the browser (the dossier); false: saved
+	Bytes    []byte
+}
+
+// The document types.
+const (
+	DocHTML = "text/html; charset=utf-8"
+	DocCSV  = "text/csv; charset=utf-8"
+)
+
+// cspDocument is the dossier's policy: no script, no request of any kind; its own inline style
+// and inline SVG only.
+const cspDocument = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; " +
+	"base-uri 'none'; form-action 'none'"
+
+func safeFileName(n string) bool {
+	if n == "" || len(n) > 128 || strings.HasPrefix(n, ".") {
+		return false
+	}
+	for _, c := range n {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func writeDocument(x *exchange, d Document) {
+	if d.Type != DocHTML && d.Type != DocCSV {
+		x.fail(errCode(CodeInternal, "the answer could not be encoded"))
+		return
+	}
+	h := x.w.Header()
+	h.Set("Content-Type", d.Type)
+	h.Set("Cache-Control", cacheNever)
+	h.Set("Content-Security-Policy", cspDocument)
+	h.Set("Vary", "Accept-Encoding")
+	disp := "attachment"
+	if d.Inline {
+		disp = "inline"
+	}
+	if safeFileName(d.FileName) {
+		disp += `; filename="` + d.FileName + `"`
+	}
+	h.Set("Content-Disposition", disp)
+	body := d.Bytes
+	if len(body) > gzipFrom && acceptsGzip(x.r) {
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		_, _ = zw.Write(body)
+		if zw.Close() == nil {
+			body = buf.Bytes()
+			h.Set("Content-Encoding", "gzip")
+		}
+	}
+	h.Set("Content-Length", strconv.Itoa(len(body)))
+	x.w.WriteHeader(http.StatusOK)
+	_, _ = x.w.Write(body)
+}

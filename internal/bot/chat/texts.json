@@ -1,6 +1,6 @@
 {
   "en": {
-    "help": "{name}: commands\n/status – line state and the last test\n/ping – the probe targets' last minute\n/results – the last result of each speed engine\n/outages – the last outages\n/test [engine] – start a speed test now (engine: one of the box's, or all)\n/lang – the language of this chat\n/help – this list\nTimes are UTC.",
+    "help": "{name}: commands\n/status – line state and the last test\n/ping – the probe targets' last minute\n/results – the last result of each speed engine\n/outages – the last outages\n/test [engine] – start a speed test now (engine: one of the box's, or all)\n/report [24h|7d|31d] – the SLA report of the period as an HTML file\n/lang – the language of this chat\n/help – this list\nTimes are UTC.",
     "status_head": "{name}: status",
     "line_up": "Line: up",
     "line_down": "Line: down since {time}",
@@ -62,10 +62,14 @@
     "btn.outages": "Outages",
     "btn.lang": "Language",
     "btn.menu": "Menu",
-    "btn.refresh": "Refresh"
+    "btn.refresh": "Refresh",
+    "report_args": "The period is one of 24h, 7d or 31d, for example /report 7d.",
+    "report_making": "Making the report from the stored measurements…",
+    "report_failed": "The report could not be made or sent. Try again later, or open it on the web page.",
+    "report_caption": "{name}: SLA report, last {window}. Open it in a browser; it can be printed or saved as PDF."
   },
   "hu": {
-    "help": "{name}: parancsok\n/status – a vonal állapota és az utolsó mérés\n/ping – a mérési célok utolsó perce\n/results – minden sebességmérő utolsó eredménye\n/outages – az utolsó kiesések\n/test [mérő] – sebességmérés indítása most (mérő: a doboz egyik mérője vagy all)\n/lang – a csevegés nyelve\n/help – ez a lista\nAz időpontok UTC-ben.",
+    "help": "{name}: parancsok\n/status – a vonal állapota és az utolsó mérés\n/ping – a mérési célok utolsó perce\n/results – minden sebességmérő utolsó eredménye\n/outages – az utolsó kiesések\n/test [mérő] – sebességmérés indítása most (mérő: a doboz egyik mérője vagy all)\n/report [24h|7d|31d] – az időszak SLA-jelentése HTML-fájlként\n/lang – a csevegés nyelve\n/help – ez a lista\nAz időpontok UTC-ben.",
     "status_head": "{name}: állapot",
     "line_up": "Vonal: működik",
     "line_down": "Vonal: nem működik {time} óta",
@@ -127,10 +131,14 @@
     "btn.outages": "Kiesések",
     "btn.lang": "Nyelv",
     "btn.menu": "Menü",
-    "btn.refresh": "Frissítés"
+    "btn.refresh": "Frissítés",
+    "report_args": "Az időszak 24h, 7d vagy 31d lehet, például /report 7d.",
+    "report_making": "A jelentés készül a tárolt mérésekből…",
+    "report_failed": "A jelentést nem sikerült elkészíteni vagy elküldeni. Próbáld újra később, vagy nyisd meg a weboldalon.",
+    "report_caption": "{name}: SLA-jelentés, az elmúlt {window}. Böngészőben nyisd meg; kinyomtatható vagy PDF-be menthető."
   },
   "de": {
-    "help": "{name}: Befehle\n/status – Leitungszustand und letzte Messung\n/ping – die letzte Minute der Messziele\n/results – letztes Ergebnis jedes Messverfahrens\n/outages – die letzten Ausfälle\n/test [Verfahren] – jetzt eine Geschwindigkeitsmessung starten (ein Verfahren des Geräts oder all)\n/lang – die Sprache dieses Chats\n/help – diese Liste\nZeiten in UTC.",
+    "help": "{name}: Befehle\n/status – Leitungszustand und letzte Messung\n/ping – die letzte Minute der Messziele\n/results – letztes Ergebnis jedes Messverfahrens\n/outages – die letzten Ausfälle\n/test [Verfahren] – jetzt eine Geschwindigkeitsmessung starten (ein Verfahren des Geräts oder all)\n/report [24h|7d|31d] – der SLA-Bericht des Zeitraums als HTML-Datei\n/lang – die Sprache dieses Chats\n/help – diese Liste\nZeiten in UTC.",
     "status_head": "{name}: Status",
     "line_up": "Leitung: verfügbar",
     "line_down": "Leitung: ausgefallen seit {time}",
@@ -192,10 +200,14 @@
     "btn.outages": "Ausfälle",
     "btn.lang": "Sprache",
     "btn.menu": "Menü",
-    "btn.refresh": "Aktualisieren"
+    "btn.refresh": "Aktualisieren",
+    "report_args": "Der Zeitraum ist 24h, 7d oder 31d, zum Beispiel /report 7d.",
+    "report_making": "Der Bericht wird aus den gespeicherten Messungen erstellt…",
+    "report_failed": "Der Bericht konnte nicht erstellt oder gesendet werden. Versuchen Sie es später erneut oder öffnen Sie ihn auf der Webseite.",
+    "report_caption": "{name}: SLA-Bericht, letzte {window}. Im Browser öffnen; er lässt sich drucken oder als PDF speichern."
   },
   "fr": {
-    "help": "{name} : commandes\n/status – état de la ligne et dernier test\n/ping – la dernière minute des cibles de mesure\n/results – dernier résultat de chaque moteur de mesure\n/outages – dernières coupures\n/test [moteur] – lancer un test de débit maintenant (un moteur du boîtier, ou all)\n/lang – la langue de ce chat\n/help – cette liste\nHeures en UTC.",
+    "help": "{name} : commandes\n/status – état de la ligne et dernier test\n/ping – la dernière minute des cibles de mesure\n/results – dernier résultat de chaque moteur de mesure\n/outages – dernières coupures\n/test [moteur] – lancer un test de débit maintenant (un moteur du boîtier, ou all)\n/report [24h|7d|31d] – le rapport SLA de la période en fichier HTML\n/lang – la langue de ce chat\n/help – cette liste\nHeures en UTC.",
     "status_head": "{name} : état",
     "line_up": "Ligne : active",
     "line_down": "Ligne : coupée depuis {time}",
@@ -257,10 +269,14 @@
     "btn.outages": "Coupures",
     "btn.lang": "Langue",
     "btn.menu": "Menu",
-    "btn.refresh": "Actualiser"
+    "btn.refresh": "Actualiser",
+    "report_args": "La période est 24h, 7d ou 31d, par exemple /report 7d.",
+    "report_making": "Création du rapport à partir des mesures enregistrées…",
+    "report_failed": "Le rapport n'a pas pu être créé ou envoyé. Réessayez plus tard ou ouvrez-le sur la page web.",
+    "report_caption": "{name} : rapport SLA, dernières {window}. Ouvrez-le dans un navigateur ; il peut être imprimé ou enregistré en PDF."
   },
   "uk": {
-    "help": "{name}: команди\n/status – стан лінії та останній тест\n/ping – остання хвилина цілей вимірювання\n/results – останній результат кожного рушія вимірювання\n/outages – останні збої\n/test [рушій] – запустити тест швидкості зараз (рушій пристрою або all)\n/lang – мова цього чату\n/help – цей список\nЧас у UTC.",
+    "help": "{name}: команди\n/status – стан лінії та останній тест\n/ping – остання хвилина цілей вимірювання\n/results – останній результат кожного рушія вимірювання\n/outages – останні збої\n/test [рушій] – запустити тест швидкості зараз (рушій пристрою або all)\n/report [24h|7d|31d] – звіт SLA за період у вигляді HTML-файлу\n/lang – мова цього чату\n/help – цей список\nЧас у UTC.",
     "status_head": "{name}: стан",
     "line_up": "Лінія: працює",
     "line_down": "Лінія: не працює з {time}",
@@ -322,10 +338,14 @@
     "btn.outages": "Збої",
     "btn.lang": "Мова",
     "btn.menu": "Меню",
-    "btn.refresh": "Оновити"
+    "btn.refresh": "Оновити",
+    "report_args": "Період: 24h, 7d або 31d, наприклад /report 7d.",
+    "report_making": "Звіт створюється зі збережених вимірювань…",
+    "report_failed": "Не вдалося створити або надіслати звіт. Спробуйте пізніше або відкрийте його на вебсторінці.",
+    "report_caption": "{name}: звіт SLA, останні {window}. Відкрийте його в браузері; його можна надрукувати або зберегти в PDF."
   },
   "es": {
-    "help": "{name}: comandos\n/status – estado de la línea y última prueba\n/ping – el último minuto de los destinos de medición\n/results – último resultado de cada motor de medición\n/outages – últimos cortes\n/test [motor] – iniciar una prueba de velocidad ahora (un motor del equipo, o all)\n/lang – el idioma de este chat\n/help – esta lista\nHoras en UTC.",
+    "help": "{name}: comandos\n/status – estado de la línea y última prueba\n/ping – el último minuto de los destinos de medición\n/results – último resultado de cada motor de medición\n/outages – últimos cortes\n/test [motor] – iniciar una prueba de velocidad ahora (un motor del equipo, o all)\n/report [24h|7d|31d] – el informe SLA del período como archivo HTML\n/lang – el idioma de este chat\n/help – esta lista\nHoras en UTC.",
     "status_head": "{name}: estado",
     "line_up": "Línea: activa",
     "line_down": "Línea: caída desde {time}",
@@ -387,10 +407,14 @@
     "btn.outages": "Cortes",
     "btn.lang": "Idioma",
     "btn.menu": "Menú",
-    "btn.refresh": "Actualizar"
+    "btn.refresh": "Actualizar",
+    "report_args": "El período es 24h, 7d o 31d, por ejemplo /report 7d.",
+    "report_making": "Creando el informe a partir de las mediciones guardadas…",
+    "report_failed": "No se pudo crear o enviar el informe. Inténtelo más tarde o ábralo en la página web.",
+    "report_caption": "{name}: informe SLA, últimas {window}. Ábralo en un navegador; se puede imprimir o guardar como PDF."
   },
   "it": {
-    "help": "{name}: comandi\n/status – stato della linea e ultimo test\n/ping – l'ultimo minuto dei bersagli di misura\n/results – ultimo risultato di ogni motore di misura\n/outages – ultime interruzioni\n/test [motore] – avvia ora un test di velocità (un motore del dispositivo, o all)\n/lang – la lingua di questa chat\n/help – questo elenco\nOrari in UTC.",
+    "help": "{name}: comandi\n/status – stato della linea e ultimo test\n/ping – l'ultimo minuto dei bersagli di misura\n/results – ultimo risultato di ogni motore di misura\n/outages – ultime interruzioni\n/test [motore] – avvia ora un test di velocità (un motore del dispositivo, o all)\n/report [24h|7d|31d] – il report SLA del periodo come file HTML\n/lang – la lingua di questa chat\n/help – questo elenco\nOrari in UTC.",
     "status_head": "{name}: stato",
     "line_up": "Linea: attiva",
     "line_down": "Linea: interrotta dalle {time}",
@@ -452,10 +476,14 @@
     "btn.outages": "Interruzioni",
     "btn.lang": "Lingua",
     "btn.menu": "Menu",
-    "btn.refresh": "Aggiorna"
+    "btn.refresh": "Aggiorna",
+    "report_args": "Il periodo è 24h, 7d o 31d, per esempio /report 7d.",
+    "report_making": "Creazione del report dalle misure salvate…",
+    "report_failed": "Non è stato possibile creare o inviare il report. Riprova più tardi o aprilo sulla pagina web.",
+    "report_caption": "{name}: report SLA, ultime {window}. Aprilo in un browser; si può stampare o salvare in PDF."
   },
   "pt": {
-    "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas falhas\n/test [motor] – iniciar agora um teste de velocidade (um motor do equipamento, ou all)\n/lang – o idioma desta conversa\n/help – esta lista\nHoras em UTC.",
+    "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas falhas\n/test [motor] – iniciar agora um teste de velocidade (um motor do equipamento, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como ficheiro HTML\n/lang – o idioma desta conversa\n/help – esta lista\nHoras em UTC.",
     "status_head": "{name}: estado",
     "line_up": "Linha: ativa",
     "line_down": "Linha: em falha desde {time}",
@@ -517,10 +545,14 @@
     "btn.outages": "Falhas",
     "btn.lang": "Idioma",
     "btn.menu": "Menu",
-    "btn.refresh": "Atualizar"
+    "btn.refresh": "Atualizar",
+    "report_args": "O período é 24h, 7d ou 31d, por exemplo /report 7d.",
+    "report_making": "A criar o relatório a partir das medições guardadas…",
+    "report_failed": "Não foi possível criar ou enviar o relatório. Tente mais tarde ou abra-o na página web.",
+    "report_caption": "{name}: relatório SLA, últimas {window}. Abra-o num navegador; pode ser impresso ou guardado como PDF."
   },
   "pt_br": {
-    "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas quedas\n/test [motor] – iniciar agora um teste de velocidade (um motor do aparelho, ou all)\n/lang – o idioma desta conversa\n/help – esta lista\nHorários em UTC.",
+    "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas quedas\n/test [motor] – iniciar agora um teste de velocidade (um motor do aparelho, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como arquivo HTML\n/lang – o idioma desta conversa\n/help – esta lista\nHorários em UTC.",
     "status_head": "{name}: status",
     "line_up": "Linha: ativa",
     "line_down": "Linha: fora do ar desde {time}",
@@ -582,10 +614,14 @@
     "btn.outages": "Quedas",
     "btn.lang": "Idioma",
     "btn.menu": "Menu",
-    "btn.refresh": "Atualizar"
+    "btn.refresh": "Atualizar",
+    "report_args": "O período é 24h, 7d ou 31d, por exemplo /report 7d.",
+    "report_making": "Criando o relatório a partir das medições salvas…",
+    "report_failed": "Não foi possível criar ou enviar o relatório. Tente mais tarde ou abra-o na página web.",
+    "report_caption": "{name}: relatório SLA, últimas {window}. Abra-o em um navegador; ele pode ser impresso ou salvo como PDF."
   },
   "ro": {
-    "help": "{name}: comenzi\n/status – starea liniei și ultimul test\n/ping – ultimul minut al țintelor de măsurare\n/results – ultimul rezultat al fiecărui motor de măsurare\n/outages – ultimele întreruperi\n/test [motor] – pornește acum un test de viteză (un motor al dispozitivului, sau all)\n/lang – limba acestei conversații\n/help – această listă\nOrele sunt în UTC.",
+    "help": "{name}: comenzi\n/status – starea liniei și ultimul test\n/ping – ultimul minut al țintelor de măsurare\n/results – ultimul rezultat al fiecărui motor de măsurare\n/outages – ultimele întreruperi\n/test [motor] – pornește acum un test de viteză (un motor al dispozitivului, sau all)\n/report [24h|7d|31d] – raportul SLA al perioadei ca fișier HTML\n/lang – limba acestei conversații\n/help – această listă\nOrele sunt în UTC.",
     "status_head": "{name}: stare",
     "line_up": "Linie: funcțională",
     "line_down": "Linie: căzută din {time}",
@@ -647,10 +683,14 @@
     "btn.outages": "Întreruperi",
     "btn.lang": "Limbă",
     "btn.menu": "Meniu",
-    "btn.refresh": "Reîmprospătează"
+    "btn.refresh": "Reîmprospătează",
+    "report_args": "Perioada este 24h, 7d sau 31d, de exemplu /report 7d.",
+    "report_making": "Se creează raportul din măsurătorile salvate…",
+    "report_failed": "Raportul nu a putut fi creat sau trimis. Încercați mai târziu sau deschideți-l pe pagina web.",
+    "report_caption": "{name}: raport SLA, ultimele {window}. Deschideți-l într-un browser; poate fi tipărit sau salvat ca PDF."
   },
   "zh": {
-    "help": "{name}：命令\n/status – 线路状态和最近一次测试\n/ping – 探测目标最近一分钟\n/results – 每个测速引擎的最近结果\n/outages – 最近的中断\n/test [引擎] – 立即开始测速（设备上的某个引擎，或 all）\n/lang – 本对话的语言\n/help – 本列表\n时间为 UTC。",
+    "help": "{name}：命令\n/status – 线路状态和最近一次测试\n/ping – 探测目标最近一分钟\n/results – 每个测速引擎的最近结果\n/outages – 最近的中断\n/test [引擎] – 立即开始测速（设备上的某个引擎，或 all）\n/report [24h|7d|31d] – 以 HTML 文件发送该时间段的 SLA 报告\n/lang – 本对话的语言\n/help – 本列表\n时间为 UTC。",
     "status_head": "{name}：状态",
     "line_up": "线路：正常",
     "line_down": "线路：自 {time} 起中断",
@@ -712,6 +752,10 @@
     "btn.outages": "中断",
     "btn.lang": "语言",
     "btn.menu": "菜单",
-    "btn.refresh": "刷新"
+    "btn.refresh": "刷新",
+    "report_args": "时间段为 24h、7d 或 31d，例如 /report 7d。",
+    "report_making": "正在根据已存储的测量结果生成报告…",
+    "report_failed": "无法生成或发送报告。请稍后重试，或在网页上打开。",
+    "report_caption": "{name}：SLA 报告，最近 {window}。请在浏览器中打开；可打印或另存为 PDF。"
   }
 }

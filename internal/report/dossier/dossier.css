@@ -1,0 +1,17 @@
+:root{color-scheme:dark}body{margin:0 auto;max-width:1100px;padding:16px;background:#000;color:#e6e6e6;font:14px/1.45 system-ui,sans-serif}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:24px 0 8px;border-bottom:1px solid #333;padding-bottom:4px}
+.sub{color:#aaa;margin:0}.disclaimer{color:#c9a227;font-size:13px}.note{color:#999;font-size:13px}
+dl{margin:0}.facts,.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.facts div,.cards div{background:#111;border:1px solid #2a2a2a;border-radius:6px;padding:8px}dt{color:#999;font-size:12px}dd{margin:2px 0 0;font-size:16px}
+.verdict{border-left:4px solid #888;padding:4px 12px}.verdict .big{font-size:18px}.v-compliant{border-color:#2e9e4f}.v-degraded{border-color:#c9a227}.v-breached{border-color:#d0453a}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid #262626;padding:4px 6px;text-align:left}thead{display:table-header-group}
+td.met{color:#4cc36b}td.not_met{color:#ff6b5e}td.own,td.open{color:#999;font-style:italic}a{color:#6cb4ff}
+figure{margin:12px 0}svg{width:100%;height:auto}
+.frame{fill:none;stroke:#444}.grid,.tick{stroke:#2a2a2a}.xlabel,.ylabel,.empty{fill:#aaa;font-size:11px}.empty{font-size:14px}
+.series{fill:none;stroke:#6cb4ff;stroke-width:2}.series.pt,.series.dot{fill:#6cb4ff;stroke:none}.jitter .series{stroke:#b48cff}.jitter .series.pt,.jitter .series.dot{fill:#b48cff}
+.minmax{fill:#6cb4ff;opacity:.18}.bar{fill:#ff9f43}.gap{fill:#555;opacity:.25}.gap-own,.band-own{fill:#777;opacity:.3}.band-outage{fill:#d0453a;opacity:.3}.band-portal{fill:#c9a227;opacity:.3}
+.down{fill:#4cc36b}.up{fill:#6cb4ff}.ping{stroke:#aaa}.contract{stroke-width:1.5}.contract.down{stroke:#4cc36b}.contract.up{stroke:#6cb4ff}.contract.guaranteed{stroke-dasharray:6 4}
+.level{stroke:#888}.level.required{stroke-dasharray:6 4}.share.met{fill:#4cc36b}.share.not_met{fill:#ff6b5e}.share.not_judged{fill:#999}
+@media print{:root{color-scheme:light}body{background:#fff;color:#000;max-width:none}.facts div,.cards div{background:#fff;border-color:#999}
+.disclaimer,.note,dt{color:#333}th,td{border-color:#bbb;white-space:normal}tr,figure,section.verdict{break-inside:avoid}.noprint{display:none}
+.xlabel,.ylabel,.empty{fill:#333}.frame{stroke:#000}.grid,.tick{stroke:#ccc}a::after{content:" (" attr(href) ")"}@page{margin:15mm}}

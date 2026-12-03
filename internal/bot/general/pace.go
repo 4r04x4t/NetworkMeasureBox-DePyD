@@ -125,3 +125,23 @@ func levelOf(o tg.Outcome) string {
 	}
 	return bot.LevelWarn
 }
+
+// documentAPI is a client that also sends documents (tgapi.Client).
+type documentAPI interface {
+	SendDocument(ctx context.Context, chatID int64, name, caption string, data []byte) tg.Result
+}
+
+// SendDocument waits for the slots like a message and sends one document (the bot's /report);
+// a client without documents answers BadAnswer.
+func (p *Paced) SendDocument(ctx context.Context, chat int64, name, caption string, data []byte) tg.Result {
+	d, ok := p.api.(documentAPI)
+	if !ok {
+		return tg.Result{Outcome: tg.BadAnswer}
+	}
+	if err := p.wait(ctx, chat); err != nil {
+		return tg.Result{Outcome: tg.Offline}
+	}
+	r := d.SendDocument(ctx, chat, name, caption, data)
+	p.log.Emit(levelOf(r.Outcome), bot.EventSent, bot.Code("outcome", string(r.Outcome)))
+	return r
+}

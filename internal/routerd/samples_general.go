@@ -173,3 +173,11 @@ func (dm *daemon) historyRows() func(after int64, limit int) ([]speedstore.Row, 
 	}
 	return dm.hist.Rows
 }
+
+// historyAny is the history the daemon opened, nil without one (status.go asks it for verbs).
+func (dm *daemon) historyAny() any {
+	if dm.hist == nil {
+		return nil
+	}
+	return dm.hist
+}
