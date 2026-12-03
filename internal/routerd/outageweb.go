@@ -2,7 +2,10 @@
 
 package routerd
 
-import "nmb/internal/probe/outage"
+import (
+	"nmb/internal/probe/engine"
+	"nmb/internal/probe/outage"
+)
 
 // The general build's outage hand-off (brief S-02 P4): the events area of the web API pages
 // the outage list through an OutageReader. Not in the router build (outageweb_router.go), so
@@ -17,6 +20,43 @@ type outageHook struct {
 	// Outages, when set, is handed the outage list's reader once the outage engine has started;
 	// nil: not handed out.
 	Outages func(OutageReader)
+	// Status, when set, is handed the status feed once the probe started (or found it could
+	// not start); nil: not handed out.
+	Status func(StatusFeed)
+}
+
+// StatusFeed is what the general build's status view reads (brief S-02 P4, S-02a): the line
+// state (outage.LineUp, ...; nil without the outage engine) and the probe's targets with their
+// latest finished minute (nil without a probe). Both are safe to call from any goroutine.
+type StatusFeed struct {
+	Line  func() string
+	Probe func() []engine.TargetReading
+}
+
+// startMeasureFed is startMeasure, then the status feed to the hook, when one is set.
+func (dm *daemon) startMeasureFed(cfg *ProbeConfig) {
+	dm.startMeasure(cfg)
+	if hand := dm.webDeps.Status; hand != nil {
+		hand(dm.statusFeed())
+	}
+}
+
+// statusFeed reads the line state under the outage engine's lock, the probe's targets from
+// the engine's snapshot (as the status record does).
+func (dm *daemon) statusFeed() StatusFeed {
+	var f StatusFeed
+	if ow, clk := dm.outage, dm.clock; ow != nil {
+		f.Line = func() string {
+			ow.mu.Lock()
+			defer ow.mu.Unlock()
+			return ow.det.LineState(clk.Mono())
+		}
+	}
+	if ms := dm.measure; ms != nil && ms.eng != nil {
+		eng := ms.eng
+		f.Probe = func() []engine.TargetReading { return eng.Stats().Snapshot().Targets }
+	}
+	return f
 }
 
 // outageStarted is the end of startOutage: the log of what the start found, then the reader

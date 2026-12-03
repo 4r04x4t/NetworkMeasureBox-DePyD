@@ -424,7 +424,7 @@ func (dm *daemon) start() {
 	dm.startSpeed(dm.speedDeps)
 	web := dm.decideWeb(dm.webDeps) // before the status server: every record has the web member
 	dm.startStatus()
-	dm.startMeasure(dm.probe)
+	dm.startMeasureFed(dm.probe)
 	if web {
 		dm.startWeb(dm.webDeps)
 	}
