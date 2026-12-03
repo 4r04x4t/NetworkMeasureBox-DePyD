@@ -41,16 +41,17 @@ type StallWriter struct {
 	stalled atomic.Bool
 	failed  error
 	busy    *atomic.Int64 // writes in progress on the server
+	largest *atomic.Int64 // the largest single write on the server (the tests' bound check)
 }
 
 // newStallWriter lifts the server's write timer of w's connection; nil when the connection
 // cannot take a deadline (then the answer is not streamed).
-func newStallWriter(clk clock.Clock, w http.ResponseWriter, notice func(string), busy *atomic.Int64) *StallWriter {
+func newStallWriter(clk clock.Clock, w http.ResponseWriter, notice func(string), busy, largest *atomic.Int64) *StallWriter {
 	rc := http.NewResponseController(w)
 	if rc.SetWriteDeadline(time.Time{}) != nil {
 		return nil
 	}
-	return &StallWriter{clk: clk, w: w, dl: rc, notice: notice, busy: busy}
+	return &StallWriter{clk: clk, w: w, dl: rc, notice: notice, busy: busy, largest: largest}
 }
 
 // Write writes and flushes p; once a write failed, every later one fails too.
@@ -63,6 +64,11 @@ func (sw *StallWriter) Write(p []byte) (int, error) {
 		_ = sw.dl.SetWriteDeadline(time.Unix(1, 0))
 	})
 	sw.busy.Add(1)
+	for n := int64(len(p)); n > sw.largest.Load(); {
+		if sw.largest.CompareAndSwap(sw.largest.Load(), n) {
+			break
+		}
+	}
 	n, err := sw.w.Write(p)
 	if err == nil {
 		err = sw.dl.Flush()

@@ -143,3 +143,12 @@ func TestParseVersionM(t *testing.T) {
 		t.Errorf("no build information accepted")
 	}
 }
+
+// MIT-0 may be built into nmbd (owner, 2026-12-03: the SQLite translation of the C-02 driver).
+func TestMIT0BuiltInAllowed(t *testing.T) {
+	doc := strings.Replace(goodTable, "| BSD-3-Clause | https://go.dev/dl/ |", "| MIT-0 | https://go.dev/dl/ |", 1)
+	rows, err := ParseTable(doc)
+	if err != nil || len(rows) != 2 || rows[0].Licence != "MIT-0" || !rows[0].permitted {
+		t.Fatalf("rows %+v, err %v", rows, err)
+	}
+}

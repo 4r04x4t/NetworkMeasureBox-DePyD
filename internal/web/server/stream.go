@@ -69,6 +69,10 @@ func ParseEventID(v string) (uint64, bool) {
 }
 
 func serveStream(s *Server, x *exchange) {
+	if x.r.Method == http.MethodHead { // a HEAD would hold a slot for nothing
+		x.fail(&Error{Code: CodeMethodNotAllowed, Detail: "the stream takes GET only", allow: http.MethodGet})
+		return
+	}
 	if !x.query.Has("topics") {
 		x.fail(issuesError([]Issue{{Field: "topics", Code: CodeMissingField}}))
 		return
@@ -83,11 +87,7 @@ func serveStream(s *Server, x *exchange) {
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", cacheNever)
 	h.Set("X-Accel-Buffering", "no")
-	if x.r.Method == http.MethodHead {
-		x.w.WriteHeader(http.StatusOK)
-		return
-	}
-	sw := newStallWriter(s.cfg.Clock, x.w, s.cfg.Notice, &s.writing)
+	sw := newStallWriter(s.cfg.Clock, x.w, s.cfg.Notice, &s.writing, &s.largestWrite)
 	if sw == nil {
 		x.fail(errCode(CodeInternal, "the connection cannot stream"))
 		return
@@ -171,16 +171,16 @@ func (st *sseStream) alive() bool {
 	return ok
 }
 
+// send writes the events one at a time (one event's data is at most 64 KiB; a resume is never
+// joined into one buffer, KF-0111).
 func (st *sseStream) send(events []event) bool {
-	if len(events) == 0 {
-		return true
-	}
-	var b []byte
 	for _, e := range events {
-		b = append(b, "event: "+e.topic+"\nid: "+strconv.FormatUint(e.seq, 10)+"\ndata: "...)
-		b = append(b, e.data...)
-		b = append(b, "\n\n"...)
+		head := "event: " + e.topic + "\nid: " + strconv.FormatUint(e.seq, 10) + "\ndata: "
+		for _, part := range [][]byte{[]byte(head), e.data, []byte("\n\n")} {
+			if _, err := st.sw.Write(part); err != nil {
+				return false
+			}
+		}
 	}
-	_, err := st.sw.Write(b)
-	return err == nil
+	return true
 }

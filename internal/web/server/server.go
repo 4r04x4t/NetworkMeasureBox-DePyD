@@ -41,6 +41,8 @@ const (
 	// value makes the request line and headers end at 16 KiB.
 	maxHeaderBytes = 16<<10 - 4096
 	maxHeaders     = 64
+	// topicStopWait bounds how long Close waits for the stream topics' sources to return.
+	topicStopWait = 2 * time.Second
 )
 
 // Network is how far the network a request arrived on is trusted (F-04e 4.3.4).
@@ -110,7 +112,8 @@ type Server struct {
 	cop    *http.CrossOriginProtection
 	hub    *hub
 	// writing counts the stream writes in progress (each has its 60-s timer armed)
-	writing atomic.Int64
+	writing      atomic.Int64
+	largestWrite atomic.Int64
 
 	headerTimeout, idleTimeout, writeTimeout time.Duration
 
@@ -209,11 +212,15 @@ func (s *Server) Close() {
 	s.closed = true
 	srv := s.srv
 	s.mu.Unlock()
-	s.hub.stop()
+	s.hub.close(topicStopWait)
 	if srv != nil {
 		_ = srv.Close()
 	}
 }
+
+// TopicRuns is the number of stream topic sources still running; after Close, a source that
+// did not return to its ctx (a leak).
+func (s *Server) TopicRuns() int { return s.hub.liveRuns() }
 
 // OpenConns is the number of connections within the limits now (for the status).
 func (s *Server) OpenConns() int {
