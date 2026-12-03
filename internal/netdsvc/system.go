@@ -1,0 +1,114 @@
+//go:build !router
+
+package netdsvc
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+
+	"nmb/internal/clock"
+	"nmb/internal/ooklasvc"
+	"nmb/netd/link"
+	"nmb/platform/linux/rtnl"
+	"nmb/platform/linux/tune"
+)
+
+const (
+	passwdPath  = "/etc/passwd"
+	meminfoPath = "/proc/meminfo"
+	peerUser    = "nmbd"
+	readMax     = 1 << 20
+)
+
+// MemTotal is MemTotal of /proc/meminfo in bytes; 0 when it is not there.
+func MemTotal(meminfo []byte) uint64 {
+	for _, l := range bytes.Split(meminfo, []byte("\n")) {
+		f := bytes.Fields(l)
+		if len(f) == 3 && string(f[0]) == "MemTotal:" && string(f[2]) == "kB" {
+			if kb, err := strconv.ParseUint(string(f[1]), 10, 40); err == nil {
+				return kb << 10
+			}
+		}
+	}
+	return 0
+}
+
+func readSmall(p string) []byte {
+	f, err := os.Open(p) // #nosec G304 -- fixed system paths
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = f.Close() }()
+	b, _ := io.ReadAll(io.LimitReader(f, readMax))
+	return b
+}
+
+// ServeSystem is nmb-netd --serve: the watcher, the tuning, the loop and the status socket
+// (mode 0666; SO_PEERCRED admits nmbd and root only) until SIGTERM or SIGINT.
+func ServeSystem(stderr io.Writer) int {
+	logf := func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-netd: %s\n", code) }
+	refuse := func(why string, err error) int {
+		_, _ = fmt.Fprintf(stderr, "nmb-netd: refused: %s: %v\n", why, err)
+		return 1
+	}
+	uid, ok := ooklasvc.LookupUID(readSmall(passwdPath), peerUser)
+	if !ok {
+		return refuse("no_user", fmt.Errorf("%s", peerUser))
+	}
+	b, err := rtnl.Open()
+	if err != nil {
+		return refuse("netlink", err)
+	}
+	defer func() { _ = b.Close() }()
+	w, err := rtnl.NewWatcher(b)
+	if err != nil {
+		return refuse("watch", err)
+	}
+	sys, err := tune.Open(tune.ProcSys)
+	if err != nil {
+		return refuse("sysctl", err)
+	}
+	defer func() { _ = sys.Close() }()
+	ln, err := listen()
+	if err != nil {
+		return refuse("listen", err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	clk := clock.New(nil, nil)
+	loop := &Loop{Kernel: kernel{b, w}, Tuner: sys, Clock: clk, Logf: logf,
+		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
+	go func() { _ = w.Run(ctx); stop() }()
+	go loop.Run(ctx)
+	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, Status: loop.Status, Clock: clk, Logf: logf}
+	if err := s.Serve(ctx); err != nil {
+		return refuse("serve", err)
+	}
+	return 0
+}
+
+func listen() (*net.UnixListener, error) {
+	_ = os.Remove(SocketPath) // a stale socket in our own runtime folder
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: SocketPath, Net: "unix"})
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(SocketPath, 0o666); err != nil { // #nosec G302 -- SO_PEERCRED is the gate
+		_ = ln.Close()
+		return nil, err
+	}
+	return ln, nil
+}
+
+// kernel joins the backend (writes) and the watcher (snapshots).
+type kernel struct {
+	*rtnl.Backend
+	*rtnl.Watcher
+}

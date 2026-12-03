@@ -1,0 +1,202 @@
+//go:build !router
+
+// Package netdsvc is nmb-netd.service, the network daemon of the general build (brief N-01 5.7,
+// package N-01 wiring): the one process that holds CAP_NET_ADMIN. It applies the Required and
+// Basic tuning at start and per new link, removes NMB's own dead default routes, keeps the
+// measuring link and composes the resolver content, all from netlink events (netd/link over
+// platform/linux/rtnl and platform/linux/tune). nmbd holds no capability: it reads netd's status
+// over /run/nmb-netd/netd.sock (status only; no request changes anything).
+package netdsvc
+
+import (
+	"context"
+	"sync"
+
+	"nmb/internal/clock"
+	"nmb/netd/link"
+	"nmb/platform/linux/rtnl"
+)
+
+// Kernel is what the loop needs of the rtnl watcher and backend.
+type Kernel interface {
+	link.RouteWriter
+	Current() *rtnl.Snapshot
+	Notices() <-chan struct{}
+}
+
+// Loop is netd's event loop. Status is safe for concurrent use; the rest runs in Run only.
+type Loop struct {
+	Kernel   Kernel
+	Tuner    link.Tuner
+	Resolver link.ResolverWriter // nil: the resolver is composed and reported, never written
+	Clock    clock.Clock
+	Memory   string // the memory profile after its auto choice
+	Logf     func(code string)
+
+	reaper   *link.Reaper
+	composer *link.Composer
+	known    map[int32]string
+	mu       sync.Mutex
+	st       Status
+}
+
+// Status is netd's answer to "status".
+type Status struct {
+	Tune      TuneState `json:"tune"`
+	Measuring Measuring `json:"measuring"`
+	Dead      []DeadRow `json:"dead_routes"`
+	Removed   uint64    `json:"routes_removed"`
+	Resolver  string    `json:"resolver"`
+	Events    uint64    `json:"events"`
+}
+
+// TuneState is the start's tuning result.
+type TuneState struct {
+	Profile          string   `json:"profile"`
+	Changed          int      `json:"changed"`
+	Failed           []string `json:"failed"`
+	LinkdownFallback bool     `json:"linkdown_fallback"`
+}
+
+// Measuring is the measuring link without addresses.
+type Measuring struct {
+	State     string `json:"state"`
+	Link      string `json:"link,omitempty"`
+	Class     string `json:"class,omitempty"`
+	Reason    string `json:"reason"`
+	RouteLink string `json:"route_link,omitempty"`
+	HasV4     bool   `json:"has_v4"`
+	HasV6     bool   `json:"has_v6"`
+}
+
+// DeadRow is one dead default route.
+type DeadRow struct {
+	Link    string `json:"link"`
+	Family  int    `json:"family"`
+	Metric  uint32 `json:"metric"`
+	Foreign bool   `json:"foreign"`
+	Removed bool   `json:"removed"`
+}
+
+func (l *Loop) log(code string) {
+	if l.Logf != nil {
+		l.Logf(code)
+	}
+}
+
+// Status is the newest status.
+func (l *Loop) Status() Status {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	s := l.st
+	s.Dead = append([]DeadRow{}, l.st.Dead...)
+	s.Tune.Failed = append([]string{}, l.st.Tune.Failed...)
+	return s
+}
+
+// Run tunes, then handles every snapshot until ctx ends.
+func (l *Loop) Run(ctx context.Context) {
+	applied, fallback := link.StartTune(l.Tuner, l.Memory)
+	ts := TuneState{Profile: l.Memory, Changed: len(applied.Changed), Failed: []string{}, LinkdownFallback: fallback}
+	for _, f := range applied.Failed {
+		ts.Failed = append(ts.Failed, f.Name.String()+":"+f.Code)
+	}
+	l.mu.Lock()
+	l.st.Tune = ts
+	l.mu.Unlock()
+	l.reaper = link.NewReaper(nil) // no link role is NMB's before N-03: foreign routes are reported only
+	l.reaper.Linkdown = fallback
+	l.composer = &link.Composer{W: l.Resolver}
+	l.known = map[int32]string{}
+	for {
+		if s := l.Kernel.Current(); s != nil {
+			l.step(ctx, s)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-l.Kernel.Notices():
+		}
+	}
+}
+
+func (l *Loop) step(ctx context.Context, s *rtnl.Snapshot) {
+	for idx, ln := range s.Links {
+		if l.known[idx] != ln.Name && ln.Name != "" {
+			if a := link.LinkTune(l.Tuner, ln.Name); len(a.Failed) > 0 {
+				l.log("netd_link_tune_failed")
+			}
+		}
+	}
+	l.known = map[int32]string{}
+	for idx, ln := range s.Links {
+		l.known[idx] = ln.Name
+	}
+	now := l.Clock.Mono()
+	dead := l.reaper.Scan(s, now)
+	removed := l.reaper.Reap(ctx, l.Kernel, dead, now, func(link.Dead, error) { l.log("netd_route_remove_failed") })
+	for range removed {
+		l.log("netd_default_route_removed")
+	}
+	m := link.MeasuringLink(link.Input{Snap: s, Pick: link.PickAuto, Mode: link.ModeStandalone})
+	res := l.resolver(s, m)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.st.Measuring = Measuring{State: m.State, Link: m.Link, Class: m.Class, Reason: m.Reason,
+		RouteLink: m.RouteLink, HasV4: m.SourceV4.IsValid(), HasV6: m.SourceV6.IsValid()}
+	l.st.Dead = deadRows(s, dead, removed)
+	l.st.Removed += uint64(len(removed))
+	l.st.Resolver = res
+	l.st.Events = s.Events
+}
+
+// resolver composes from what netd has learned. Before N-05 and N-12 nothing is learned, so the
+// composer writes nothing ("no_input") and the base's resolver stays as it is.
+func (l *Loop) resolver(s *rtnl.Snapshot, m link.Result) string {
+	in := link.ResolverIn{RouteLink: m.Index, HasV6Def: hasDefault(s, 6)}
+	if len(link.Compose(in).Servers) == 0 {
+		return "no_input"
+	}
+	if l.Resolver == nil {
+		return "report_only"
+	}
+	if _, err := l.composer.Apply(in); err != nil {
+		return "write_failed"
+	}
+	return "ok"
+}
+
+func hasDefault(s *rtnl.Snapshot, fam int) bool {
+	for _, r := range s.Routes {
+		if r.Table == rtnl.TableMain && r.Default() && r.Dst.Addr().Is4() == (fam == 4) {
+			return true
+		}
+	}
+	return false
+}
+
+func deadRows(s *rtnl.Snapshot, dead []link.Dead, removed []link.Removed) []DeadRow {
+	out := []DeadRow{}
+	for _, d := range dead {
+		idx := d.Route.Link
+		if len(d.Hops) > 0 {
+			idx = d.Hops[0].Link
+		}
+		fam := 6
+		if d.Route.Dst.Addr().Is4() {
+			fam = 4
+		}
+		out = append(out, DeadRow{Link: s.Links[idx].Name, Family: fam, Metric: d.Route.Metric,
+			Foreign: d.Foreign, Removed: wasRemoved(removed, idx, d.Route.Metric)})
+	}
+	return out
+}
+
+func wasRemoved(rs []link.Removed, idx int32, metric uint32) bool {
+	for _, r := range rs {
+		if r.Link == idx && r.Metric == metric {
+			return true
+		}
+	}
+	return false
+}

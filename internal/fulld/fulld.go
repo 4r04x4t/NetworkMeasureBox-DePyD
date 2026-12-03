@@ -11,8 +11,6 @@
 package fulld
 
 import (
-	"context"
-	"errors"
 	"io"
 	"net"
 	"net/netip"
@@ -297,27 +295,7 @@ func speedRun(read func() (*debug.BuildInfo, bool), state StateOpener) routerd.R
 		return routerd.RunDeps{}
 	}
 	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
-		Links: runner.SysLinks{Src: netx.SystemSources()}, Resolve: resolveIperf(lookup(netx.SystemSources())),
-		General: engineSet(read, netx.SystemSources(), state)}
-}
-
-// resolveIperf is the iPerf3 server name lookup (IPERF-RESOLVE): the HTTP engines' resolver,
-// made per run from resolv.conf, IPv4 first and IPv6 when the name has no IPv4 address. Without
-// it a target_host name ended as dns_failed; Python took names.
-func resolveIperf(look runner.LookupFunc) runner.ResolveFunc {
-	return func(ctx context.Context, host string) ([]netip.Addr, error) {
-		addrs, err := look(ctx, "ip4", host)
-		if err == nil && len(addrs) > 0 {
-			return addrs, nil
-		}
-		if a6, err6 := look(ctx, "ip6", host); err6 == nil && len(a6) > 0 {
-			return a6, nil
-		}
-		if err == nil {
-			err = errors.New("no address")
-		}
-		return nil, err
-	}
+		Links: runner.SysLinks{Src: netx.SystemSources()}, General: engineSet(read, netx.SystemSources(), state)}
 }
 
 // GeneralLimits are the iPerf3 engine's limits on the general build: the brief's limits for the
@@ -377,7 +355,7 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	var links *netState
 	if p.Links {
 		links = startNet()
-		d.NetMembers = links.members
+		d.NetMembers = links.withNetd(netdDial, clk)
 	}
 	gl, err := login.NewGeneral(login.GeneralConfig{
 		Config:  login.Config{Clock: clk, Path: p.WebLogin, Owner: p.LoginOwner(), Random: kernrand.Read},

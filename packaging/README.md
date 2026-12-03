@@ -32,3 +32,16 @@ nmbd has no fork or exec under its seccomp filter, so Ookla's program is started
 6. `systemctl enable --now nmb-ookla.service` (it refuses to start without the install record;
    systemd makes `/var/lib/nmb-ookla/home` owned by `nmb-ookla`, 0700)
 7. add `ookla` to `speedtest.mixed_engines` if it should run in the mixed run (not by default).
+
+## Network daemon (nmb-netd, general build)
+
+nmbd holds no capability. The network work that needs `CAP_NET_ADMIN` (the `net.*` sysctls of
+the Required and Basic profiles, the removal of NMB's own dead default routes) runs in
+`nmb-netd.service` (`/usr/bin/nmb-netd --serve`, user `nmb-netd`, only `CAP_NET_ADMIN`, socket
+`/run/nmb-netd/netd.sock`, answers `status` to `nmbd` and root only). `nmbd --status` shows its
+state as `netd_*` members. Install steps, as root:
+
+1. `install -m 0755 nmb-netd /usr/bin/nmb-netd`
+2. `install -m 0644 sysusers.d/nmb-netd.conf /usr/lib/sysusers.d/ && systemd-sysusers`
+3. `install -m 0644 systemd/nmb-netd.service /etc/systemd/system/ && systemctl daemon-reload`
+4. `systemctl enable --now nmb-netd.service`

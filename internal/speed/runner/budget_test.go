@@ -170,12 +170,6 @@ func TestNames(t *testing.T) {
 	if r := f.rows()[1]; str(r.ServerHost) != "iperf.example" {
 		t.Errorf("server_host %s", str(r.ServerHost))
 	}
-	// IPERF-RESOLVE: a failed lookup is stored as dns_failed and the engine is not called.
-	f.r.o.Resolve = func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("nxdomain") }
-	calls := len(f.eng.calls())
-	if v := f.person(); v.Rows[0].ReasonCode != "dns_failed" || !v.Rows[0].Stored || len(f.eng.calls()) != calls {
-		t.Errorf("failed lookup: %+v", v)
-	}
 }
 
 // M04A-R7, D15: a record too long for one line keeps the runner member and drops the tries.
