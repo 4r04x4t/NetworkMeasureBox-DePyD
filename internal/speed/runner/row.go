@@ -60,6 +60,10 @@ func statusOf(res speed.Result, o budget.Origin) (status string, reason speed.Re
 
 // storeResult stores the row of an engine run that its context did not end.
 func (r *Runner) storeResult(j *job, b rowBase, res speed.Result, u *usageRun) {
+	if res.NoRow {
+		r.noRow(j, res.Reason, b.host)
+		return
+	}
 	status, reason, store := statusOf(res, j.origin)
 	store = store || r.keepRow(j)
 	row := r.baseRow(j, b, status, reason)

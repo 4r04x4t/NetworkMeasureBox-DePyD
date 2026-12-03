@@ -12,6 +12,7 @@ import (
 	"nmb/internal/config/speedconf"
 	"nmb/internal/netx"
 	"nmb/internal/speed"
+	"nmb/internal/speed/fastcom"
 	"nmb/internal/speed/librespeed"
 	"nmb/internal/speed/rtr"
 	"nmb/internal/speed/runner"
@@ -20,7 +21,7 @@ import (
 )
 
 // The general build's engine set beside iPerf3 (package M-04c, brief M-04c R10): RTR-NetTest
-// (M-08) and LibreSpeed, made per job from the settings read for it, as --speedtest-direct makes
+// (M-08), LibreSpeed and Fast.com (M-07), made per job from the settings read for it, as --speedtest-direct makes
 // LibreSpeed. Their server names are resolved through the daemon's resolver (netx.Resolver over
 // resolv.conf's name servers); iPerf3's resolution stays as it is (the orchestrator's decision).
 
@@ -28,7 +29,7 @@ import (
 // opens the daemon's state folder, where RTR keeps its consent and client UUID per service.
 func engineSet(read func() (*debug.BuildInfo, bool), src netx.Sources, state StateOpener) runner.GeneralOptions {
 	return runner.GeneralOptions{
-		Engines: []runner.EngineMaker{rtrEngine(Identity(read), state), libreSpeed(Identity(read))},
+		Engines: []runner.EngineMaker{rtrEngine(Identity(read), state), libreSpeed(Identity(read)), fastCom(Identity(read))},
 		Lookup:  lookup(src),
 	}
 }
@@ -112,6 +113,19 @@ func libreSpeed(identity string) runner.EngineMaker {
 			c := librespeed.FromSettings(st.Speedtest.LibreSpeed)
 			return librespeed.RunBound(c), librespeed.Overshoot(c)
 		},
+	}
+}
+
+// fastCom is M-07's engine with the build's identity as its User-Agent and the system roots
+// (HTTPS servers; no settings of its own yet). Bounds: brief M-04c D9.
+func fastCom(identity string) runner.EngineMaker {
+	return runner.EngineMaker{
+		Code:    fastcom.Code,
+		Version: fastcom.EngineVersion,
+		Make: func(speedconf.Settings) (speed.Engine, error) {
+			return fastcom.New(fastcom.Deps{Random: kernrand.Read, Version: identity}, fastcom.Config{})
+		},
+		Bounds: func(speedconf.Settings) (time.Duration, uint64) { return fastcom.RunBound(), fastcom.Overshoot() },
 	}
 }
 

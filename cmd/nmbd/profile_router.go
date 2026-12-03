@@ -454,3 +454,9 @@ func routerFolder() routerd.Folder {
 		Rule:     statefile.DirRule{UID: routerUID, GID: routerUID, Mode: routerRunMode},
 	}
 }
+
+// startRTRConsent: --rtr-accept and --rtr-withdraw belong to the full build's RTR engine
+// (package M-08); the router build has no RTR engine.
+func startRTRConsent(_ sandbox.Outcome, _ bool, _, stderr io.Writer) int {
+	return usageError(stderr, fmt.Errorf("--rtr-accept and --rtr-withdraw are not available in this build"))
+}

@@ -126,3 +126,14 @@ func setWebPassword(p fulld.Places, in *os.File, clear bool, stdout, stderr io.W
 	}
 	return write(stdout, stderr, "web-login: "+done+"\n")
 }
+
+// startRTRConsent is --rtr-accept and --rtr-withdraw (package M-08; owner, 2026-12-03): behind
+// the same Require, then fulld.RTRConsent as the caller (root only). The daemon reads the files
+// at its next RTR run; no restart.
+func startRTRConsent(state sandbox.Outcome, withdraw bool, stdout, stderr io.Writer) int {
+	_, err := sandbox.Require(state)
+	if err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return fulld.RTRConsentSystem(withdraw, stdout, stderr)
+}

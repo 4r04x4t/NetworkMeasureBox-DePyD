@@ -91,6 +91,9 @@ func New(deps Deps, cfg Config) (*Engine, error) {
 // Code returns "rtr".
 func (e *Engine) Code() string { return Code }
 
+// ControlURL is the configured control service's URL.
+func (e *Engine) ControlURL() string { return e.cfg.ControlURL }
+
 // Service is the configured control service.
 func (e *Engine) Service() Service { return e.svc }
 
@@ -195,7 +198,9 @@ func (e *Engine) Run(ctx context.Context, req speed.Request) (speed.Result, erro
 	consent, ok := Consent(e.deps.State, e.svc)
 	if !ok {
 		e.log("rtr_terms_not_accepted")
-		return r.fail(rec, ReasonTermsNotAccepted, nil), nil
+		res := r.fail(rec, ReasonTermsNotAccepted, nil)
+		res.NoRow = true
+		return res, nil
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

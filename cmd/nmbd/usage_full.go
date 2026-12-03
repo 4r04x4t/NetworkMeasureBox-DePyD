@@ -7,6 +7,7 @@ package main
 const usage = `Usage: nmbd --help | --version | --daemon | --status [--json] | --results
             | --outages | --speedtest | --speedtest-cancel
             | --speedtest-direct | --web-password | --web-password-clear
+            | --rtr-accept | --rtr-withdraw
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
 nothing and need no root.
@@ -69,6 +70,18 @@ Options:
                as root: remove /etc/nmb/web-login; the page's sessions end
                and its port stays closed from the next start. It takes no
                other option.
+  --rtr-accept as root: accept RTR-NetTest's terms for this box. It reads the
+               current terms version and link from RTR's control service
+               (no client ID is sent or made), prints them with "rtr-consent:
+               accepted ..." and stores the acceptance in /var/lib/nmbd. From
+               then on every completed RTR test is sent to RTR and becomes
+               RTR open data (CC BY 4.0); RTR keeps the IP address up to six
+               months. The daemon takes it at its next RTR test, without a
+               restart. It takes no other option.
+  --rtr-withdraw
+               as root: withdraw the acceptance; the RTR client ID and loop
+               series are deleted, the stored rows stay. It takes no other
+               option.
 
 Exit status: 0 for --help, --version, a daemon stopped by SIGTERM,
 SIGINT or SIGQUIT, --status when the daemon answered with a fresh record

@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"runtime/debug"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -104,6 +105,13 @@ func (r *recSystem) system() system {
 		},
 		speedDirect: func(state sandbox.Outcome, stdout, stderr io.Writer) int {
 			note("speedDirect")
+			r.states = append(r.states, state)
+			_, _ = io.WriteString(stdout, r.toStdout)
+			_, _ = io.WriteString(stderr, r.toStderr)
+			return r.code
+		},
+		rtrConsent: func(state sandbox.Outcome, withdraw bool, stdout, stderr io.Writer) int {
+			note("rtrConsent:" + strconv.FormatBool(withdraw))
 			r.states = append(r.states, state)
 			_, _ = io.WriteString(stdout, r.toStdout)
 			_, _ = io.WriteString(stderr, r.toStderr)
@@ -256,7 +264,7 @@ func TestMainAndEntryAreExactlyTheHandOff(t *testing.T) {
 		"entry": {
 			"state := sys.install(sandboxMode)",
 			"applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)",
-			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) }, func(out, errOut io.Writer) int { return sys.speedDirect(state, out, errOut) })",
+			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) }, func(out, errOut io.Writer) int { return sys.speedDirect(state, out, errOut) }, func(withdraw bool, out, errOut io.Writer) int { return sys.rtrConsent(state, withdraw, out, errOut) })",
 		},
 	}
 	for name, stmts := range want {
@@ -372,8 +380,8 @@ func TestSandboxNamesAreTheReviewedOnes(t *testing.T) {
 			return true
 		})
 	}
-	if uses["Install"] != 1 || uses["Require"] != 11 {
-		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 11 (all uses: %v)", uses["Install"], uses["Require"], uses)
+	if uses["Install"] != 1 || uses["Require"] != 12 {
+		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 12 (all uses: %v)", uses["Install"], uses["Require"], uses)
 	}
 	for name := range uses {
 		switch name {

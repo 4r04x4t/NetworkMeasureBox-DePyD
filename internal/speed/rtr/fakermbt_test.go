@@ -33,6 +33,7 @@ type fakeRMBT struct {
 	violation string
 	upBytes   int64
 	upSample  []byte
+	sampler   net.Conn // the one connection whose upload is sampled (compression is per flow)
 	pings     int
 }
 
@@ -132,7 +133,7 @@ func (f *fakeRMBT) command(fields []string, br *bufio.Reader, w *bufio.Writer, c
 			_ = c.Close()
 			return false
 		}
-		return f.receive(br, w, arg(1), fields[0] == "PUT")
+		return f.receive(c, br, w, arg(1), fields[0] == "PUT")
 	case "PING":
 		return f.ping(br, w)
 	case "QUIT":
@@ -173,7 +174,7 @@ func (f *fakeRMBT) sendChunks(br *bufio.Reader, w *bufio.Writer, k, s int, d tim
 }
 
 // receive reads chunks until 0xFF; PUT reports TIME/BYTES after every chunk.
-func (f *fakeRMBT) receive(br *bufio.Reader, w *bufio.Writer, s int, put bool) bool {
+func (f *fakeRMBT) receive(c net.Conn, br *bufio.Reader, w *bufio.Writer, s int, put bool) bool {
 	_, _ = w.WriteString("OK\n")
 	_ = w.Flush()
 	start := f.clk.Mono()
@@ -184,7 +185,7 @@ func (f *fakeRMBT) receive(br *bufio.Reader, w *bufio.Writer, s int, put bool) b
 			return false
 		}
 		total += int64(s)
-		f.keepUpload(buf)
+		f.keepUpload(c, buf)
 		f.advance(s)
 		ns := int64(f.clk.Mono().Sub(start)) + 1
 		if buf[s-1] == 0xFF {
@@ -202,11 +203,14 @@ func (f *fakeRMBT) receive(br *bufio.Reader, w *bufio.Writer, s int, put bool) b
 	}
 }
 
-func (f *fakeRMBT) keepUpload(b []byte) {
+func (f *fakeRMBT) keepUpload(c net.Conn, b []byte) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.upBytes += int64(len(b))
-	if len(f.upSample) < 256<<10 {
+	if f.sampler == nil {
+		f.sampler = c
+	}
+	if f.sampler == c && len(f.upSample) < 256<<10 {
 		f.upSample = append(f.upSample, b[:min(len(b), 256<<10-len(f.upSample))]...)
 	}
 }

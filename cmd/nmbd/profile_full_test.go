@@ -261,3 +261,19 @@ func (c webCase) run(t *testing.T, secret string) {
 		t.Errorf("%s: the password is in the output", c.name)
 	}
 }
+
+// M-08 (owner, 2026-12-03): --rtr-accept and --rtr-withdraw reach the profile's consent
+// command with what install returned, and each stands alone.
+func TestEntryReachesRTRConsent(t *testing.T) {
+	for flag, want := range map[string]string{"--rtr-accept": "install rtrConsent:false", "--rtr-withdraw": "install rtrConsent:true"} {
+		rec := &recSystem{state: sandbox.Install(sandbox.Off), toStdout: "ok\n"}
+		var out, errOut bytes.Buffer
+		if code := entry(rec.system(), []string{flag}, &out, &errOut); code != 0 || strings.Join(rec.order, " ") != want {
+			t.Errorf("%s: exit %d, order %v", flag, code, rec.order)
+		}
+		rec = &recSystem{state: sandbox.Install(sandbox.Off)}
+		if code := entry(rec.system(), []string{flag, "--speedtest"}, &out, &errOut); code != exitUsage || strings.Join(rec.order, " ") != "install" {
+			t.Errorf("%s with another option: exit %d, order %v", flag, code, rec.order)
+		}
+	}
+}

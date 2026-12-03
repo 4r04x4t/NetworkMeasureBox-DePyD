@@ -248,7 +248,7 @@ func TestNoSecretsInRecord(t *testing.T) {
 // its own consent and UUID.
 func TestTermsGate(t *testing.T) {
 	b := newBed(t)
-	if res := b.run(b.request()); res.Reason != ReasonTermsNotAccepted || len(b.net.dials) != 0 {
+	if res := b.run(b.request()); res.Reason != ReasonTermsNotAccepted || !res.NoRow || len(b.net.dials) != 0 {
 		t.Fatalf("no consent: %v %v", res.Reason, b.net.dials)
 	}
 	b.accept()

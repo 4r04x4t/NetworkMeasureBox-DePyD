@@ -64,6 +64,9 @@ type system struct {
 	webPassword func(state sandbox.Outcome, clear bool, stdout, stderr io.Writer) int
 	// speedDirect is --speedtest-direct of the build's profile (package M-17; P-10a): the same.
 	speedDirect func(state sandbox.Outcome, stdout, stderr io.Writer) int
+	// rtrConsent is --rtr-accept (withdraw false) and --rtr-withdraw of the build's profile
+	// (package M-08): the same.
+	rtrConsent func(state sandbox.Outcome, withdraw bool, stdout, stderr io.Writer) int
 }
 
 // machine is the real system.
@@ -84,6 +87,8 @@ func machine() system {
 		webPassword: startWebPassword,
 		// the foreground speed test of the full build (package M-17), behind the filter too
 		speedDirect: startSpeedDirect,
+		// RTR's terms for the box, root only (package M-08)
+		rtrConsent: startRTRConsent,
 	}
 }
 
@@ -98,7 +103,7 @@ func machine() system {
 func entry(sys system, args []string, stdout, stderr io.Writer) int {
 	state := sys.install(sandboxMode)
 	applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)
-	return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) }, func(out, errOut io.Writer) int { return sys.speedDirect(state, out, errOut) })
+	return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) }, func(out, errOut io.Writer) int { return sys.speedDirect(state, out, errOut) }, func(withdraw bool, out, errOut io.Writer) int { return sys.rtrConsent(state, withdraw, out, errOut) })
 }
 
 // daemonFunc runs the daemon mode of the build's profile and returns the exit code.
@@ -116,9 +121,12 @@ type speedFunc func(cancel bool, stdout, stderr io.Writer) int
 // webPasswordFunc runs --web-password (clear false) or --web-password-clear of the profile.
 type webPasswordFunc func(clear bool, stdout, stderr io.Writer) int
 
+// rtrConsentFunc runs --rtr-accept (withdraw false) or --rtr-withdraw of the profile.
+type rtrConsentFunc func(withdraw bool, stdout, stderr io.Writer) int
+
 // modes are the options of one invocation.
 type modes struct {
-	help, version, daemon, status, json, results, outages, speed, cancel, web, webClear, direct bool
+	help, version, daemon, status, json, results, outages, speed, cancel, web, webClear, direct, rtrAccept, rtrWithdraw bool
 }
 
 // misuse says what is wrong with the combination of options, or nil: --daemon stands alone,
@@ -130,7 +138,8 @@ func (m modes) misuse() error {
 		on   bool
 		name string
 	}{{m.results, "--results"}, {m.outages, "--outages"}, {m.speed, "--speedtest"}, {m.cancel, "--speedtest-cancel"}, {m.daemon, "--daemon"},
-		{m.web, "--web-password"}, {m.webClear, "--web-password-clear"}, {m.direct, "--speedtest-direct"}} {
+		{m.web, "--web-password"}, {m.webClear, "--web-password-clear"}, {m.direct, "--speedtest-direct"},
+		{m.rtrAccept, "--rtr-accept"}, {m.rtrWithdraw, "--rtr-withdraw"}} {
 		if alone.on && n > 1 {
 			return errors.New(alone.name + " takes no other option")
 		}
@@ -150,7 +159,7 @@ func (m modes) misuse() error {
 // print and exit.
 func (m modes) count() int {
 	n := 0
-	for _, on := range []bool{m.help || m.version, m.daemon, m.status, m.json, m.results, m.outages, m.speed, m.cancel, m.web, m.webClear, m.direct} {
+	for _, on := range []bool{m.help || m.version, m.daemon, m.status, m.json, m.results, m.outages, m.speed, m.cancel, m.web, m.webClear, m.direct, m.rtrAccept, m.rtrWithdraw} {
 		if on {
 			n++
 		}
@@ -161,7 +170,7 @@ func (m modes) count() int {
 // run handles one invocation and returns the exit code. It only writes to stdout and stderr.
 //
 //nmb:allow-long one flag per option, as the usage lists them
-func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc, results resultsFunc, speed speedFunc, webPassword webPasswordFunc, direct daemonFunc) int {
+func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc, results resultsFunc, speed speedFunc, webPassword webPasswordFunc, direct daemonFunc, rtrConsent rtrConsentFunc) int {
 	if secretArgs(args) {
 		return usageError(stderr, errors.New("--web-password takes no value and no other argument: the password is read from standard input only"))
 	}
@@ -180,6 +189,8 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 	asWeb := fs.Bool("web-password", false, "set the web page's password from standard input")
 	asWebClear := fs.Bool("web-password-clear", false, "remove the web page's password")
 	asDirect := fs.Bool("speedtest-direct", false, "run one speed test in the foreground, without the daemon")
+	asRTRAccept := fs.Bool("rtr-accept", false, "accept RTR-NetTest's terms for this box")
+	asRTRWithdraw := fs.Bool("rtr-withdraw", false, "withdraw the acceptance of RTR-NetTest's terms")
 	if err := fs.Parse(args); err != nil {
 		return usageError(stderr, err)
 	}
@@ -187,15 +198,16 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 		return usageError(stderr, fmt.Errorf("unexpected argument %q", fs.Arg(0)))
 	}
 	m := modes{help: *help || *short, version: *version, daemon: *asDaemon, status: *asStatus, json: *asJSON, results: *asResults,
-		outages: *asOutages, speed: *asSpeed, cancel: *asCancel, web: *asWeb, webClear: *asWebClear, direct: *asDirect}
+		outages: *asOutages, speed: *asSpeed, cancel: *asCancel, web: *asWeb, webClear: *asWebClear, direct: *asDirect,
+		rtrAccept: *asRTRAccept, rtrWithdraw: *asRTRWithdraw}
 	if err := m.misuse(); err != nil {
 		return usageError(stderr, err)
 	}
-	return m.dispatch(stdout, stderr, read, daemon, status, results, speed, webPassword, direct)
+	return m.dispatch(stdout, stderr, read, daemon, status, results, speed, webPassword, direct, rtrConsent)
 }
 
 // dispatch runs the one mode the options name.
-func (m modes) dispatch(stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc, results resultsFunc, speed speedFunc, webPassword webPasswordFunc, direct daemonFunc) int {
+func (m modes) dispatch(stdout, stderr io.Writer, read buildinfo.ReadFunc, daemon daemonFunc, status statusFunc, results resultsFunc, speed speedFunc, webPassword webPasswordFunc, direct daemonFunc, rtrConsent rtrConsentFunc) int {
 	switch {
 	case m.daemon:
 		return daemon(stdout, stderr)
@@ -209,6 +221,8 @@ func (m modes) dispatch(stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 		return webPassword(m.webClear, stdout, stderr)
 	case m.direct:
 		return direct(stdout, stderr)
+	case m.rtrAccept || m.rtrWithdraw:
+		return rtrConsent(m.rtrWithdraw, stdout, stderr)
 	case m.help:
 		return write(stdout, stderr, usage)
 	}

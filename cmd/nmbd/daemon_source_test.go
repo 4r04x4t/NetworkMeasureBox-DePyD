@@ -188,7 +188,7 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		// sandbox.Require (TestFullStartsAreRequireThenRun), and the refusal; every value they
 		// are given is built by internal/fulld, which names no way in (its TestOnlyValuesOfRouterd).
 		fullSource + " Run": 1, fullSource + " Status": 1, fullSource + " Results": 1, fullSource + " SpeedTest": 1,
-		fullSource + " RefuseStart": 6,
+		fullSource + " RefuseStart": 7,
 		// RT-WEB-2: where the web page's own speed settings live (the stick's mount-checked opener,
 		// the file's rule, the engine's limits): the result type of routerWebSettings and its literal.
 		// It is handed into WebDeps and its reader into the settings read; nothing is opened here.
@@ -397,7 +397,7 @@ func TestEveryFlagIsListed(t *testing.T) {
 	}
 	sort.Strings(flags)
 	sort.Strings(other)
-	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go json", "main.go outages", "main.go results", "main.go speedtest", "main.go speedtest-cancel", "main.go speedtest-direct", "main.go status", "main.go version", "main.go web-password", "main.go web-password-clear"}
+	wantFlags := []string{"main.go daemon", "main.go h", "main.go help", "main.go json", "main.go outages", "main.go results", "main.go rtr-accept", "main.go rtr-withdraw", "main.go speedtest", "main.go speedtest-cancel", "main.go speedtest-direct", "main.go status", "main.go version", "main.go web-password", "main.go web-password-clear"}
 	wantOther := []string{"main.go flag.ContinueOnError", "main.go flag.NewFlagSet"}
 	if !reflect.DeepEqual(flags, wantFlags) || !reflect.DeepEqual(other, wantOther) {
 		t.Fatalf("flags defined in cmd/nmbd: %v, uses of package flag: %v; reviewed: %v and %v", flags, other, wantFlags, wantOther)
