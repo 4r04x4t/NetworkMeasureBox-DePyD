@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"nmb/internal/web/lite"
@@ -148,6 +149,8 @@ func refusedRow(rt Route) string {
 		return "a POST needs a session"
 	case rt.MaxBody < 0 || (!post && len(rt.Body) > 0):
 		return "body declared wrongly"
+	case slices.ContainsFunc(rt.Query, func(f Field) bool { return f.Kind == KindStrList || f.Kind == KindText }):
+		return "a list or a scalar text is a body member only"
 	}
 	return ""
 }
