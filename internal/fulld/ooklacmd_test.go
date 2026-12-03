@@ -12,10 +12,12 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"nmb/internal/config/speedconf"
+	"nmb/internal/ooklasvc"
 	"nmb/internal/speed/ookla"
 	tclock "nmb/internal/testbed/clock"
 )
@@ -179,4 +181,59 @@ func TestRetryAfterForms(t *testing.T) {
 			t.Errorf("%q: %v", v, got)
 		}
 	}
+}
+
+// The real filter refuses mkdirat with EPERM even for a folder that exists (the device fault of
+// 2026-12-03: "program_folder_missing"): with the folders made by the install steps, install
+// calls no mkdir at all; with one missing it refuses by name.
+func TestOoklaInstallUnderFilterMkdir(t *testing.T) {
+	b := newOoklaBed(t)
+	calls := 0
+	b.d.Mkdir = func(string, os.FileMode) error { calls++; return syscall.EPERM }
+	if code, out := b.do(OoklaAccept); code != 0 {
+		t.Fatalf("accept %d %q", code, out)
+	}
+	if code, out := b.do(OoklaInstall); code != 0 || calls != 0 {
+		t.Fatalf("install %d %q, mkdir calls %d", code, out, calls)
+	}
+	pl := ooklaPlacesOf(b.d.Places.StateRoot)
+	if _, err := os.Stat(filepath.Join(pl.programDir(), ooklasvc.InstallFile)); err != nil {
+		t.Fatalf("install.json beside the program: %v", err)
+	}
+	if code, _ := b.do(OoklaWithdraw); code != 0 {
+		t.Fatal("withdraw")
+	}
+	if err := os.Remove(pl.programDir()); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = b.do(OoklaAccept)
+	if code, out := b.do(OoklaInstall); code == 0 || !strings.Contains(out, "program_folder_missing") || calls != 1 {
+		t.Fatalf("missing folder: %d %q calls %d", code, out, calls)
+	}
+}
+
+// The real places: nmbd --ookla-install writes where nmb-ookla.service reads, outside nmbd's
+// own 0700 state folder: /var/lib/nmb-ookla/<version> and the unit's StateDirectory home.
+func TestOoklaPlacesAreTheUnits(t *testing.T) {
+	pl := ooklaPlacesOf(systemOn(rootMachineForPlaces()).StateRoot)
+	if pl.root != ooklasvc.Base || pl.programDir() != ooklasvc.ProgramDir(ooklasvc.Base) || pl.home() != ooklasvc.HomeDir(ooklasvc.Base) {
+		t.Fatalf("places %+v, programDir %s, home %s", pl, pl.programDir(), pl.home())
+	}
+	if strings.HasPrefix(pl.programDir(), filepath.Join(stateRoot, folderName)+"/") {
+		t.Fatal("program inside nmbd's 0700 state folder")
+	}
+	for _, k := range nmbdOoklaUnit(t) {
+		if k.key == "StateDirectory" && filepath.Join(filepath.Dir(ooklasvc.Base), k.value) != pl.home() {
+			t.Fatalf("unit home %s, code home %s", k.value, pl.home())
+		}
+	}
+}
+
+func rootMachineForPlaces() machine {
+	return machine{getuid: func() int { return 1000 }, getgid: func() int { return 1000 }}
+}
+
+func nmbdOoklaUnit(t *testing.T) []unitKey {
+	t.Helper()
+	return readUnit(t, filepath.Join(packagingDir, "systemd", "nmb-ookla.service"))
 }

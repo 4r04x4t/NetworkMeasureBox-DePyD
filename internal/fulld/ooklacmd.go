@@ -55,6 +55,9 @@ type OoklaDeps struct {
 	Pin    func() (url string, sum [32]byte, ok bool)
 	Owner  func(fi os.FileInfo) (uid uint32, ok bool) // nil: the stat's uid
 	RootID uint32                                     // the owner the program folder must have (0)
+	// Mkdir makes a missing program folder; nil: os.Mkdir. Under nmbd's filter mkdirat is
+	// refused with EPERM even for a folder that exists, so it is called only for a missing one.
+	Mkdir func(path string, mode os.FileMode) error
 }
 
 // OoklaCommandSystem runs one action on the real machine as the calling user.
@@ -158,10 +161,8 @@ func ooklaInstall(ctx context.Context, d OoklaDeps, st rtrState, pl ooklaPlaces,
 	if !ok || err != nil || !a.ValidFor(ookla.Install{Version: ookla.PinnedVersion, Archive: pin}) {
 		return "terms_required"
 	}
-	for _, dir := range []string{pl.root, pl.programDir()} { // root-owned 0755; EPERM under nmbd's filter (no mkdir): the install steps make them
-		if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, os.ErrExist) { // #nosec G301 -- the program folder is world-readable by design
-			return "program_folder_missing"
-		}
+	if r := d.programFolders(pl); r != "" {
+		return r
 	}
 	if r := d.ownerCheck(pl); r != "" {
 		return r
@@ -267,6 +268,27 @@ func httpsFetch(ctx context.Context, url, ua string, max int64) (int, string, []
 
 // ownerCheck: the program folder and every folder up to the state root exist, are owned by
 // root and are not writable by group or others (the installer makes them; KF-0079).
+// programFolders makes /var/lib/nmb-ookla and its <version> folder (root, 0755) where they are
+// missing; folders that exist are left as they are (the install steps make them first: nmbd's
+// filter has no mkdirat, and the kernel's EEXIST is never reached under it).
+func (d OoklaDeps) programFolders(pl ooklaPlaces) string {
+	mkdir := d.Mkdir
+	if mkdir == nil {
+		mkdir = os.Mkdir
+	}
+	for _, dir := range []string{pl.root, pl.programDir()} {
+		if _, err := os.Lstat(dir); err == nil {
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "program_folder_refused"
+		}
+		if err := mkdir(dir, 0o755); err != nil { // #nosec G301 -- the program folder is world-readable by design
+			return "program_folder_missing"
+		}
+	}
+	return ""
+}
+
 func (d OoklaDeps) ownerCheck(pl ooklaPlaces) string {
 	owner := d.Owner
 	if owner == nil {
