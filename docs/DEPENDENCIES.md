@@ -11,7 +11,7 @@ exactly these columns. The gate fails when:
 - a `go.mod` of the repository requires a module that has no `module` row with the same path and version, or a
   `module` row is in no `go.mod` (stale);
 - a licence is not one of the SPDX ids `depcheck` knows, or a part `built in` to `nmbd` has a licence other than
-  MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, 0BSD or MPL-2.0 (anything else waits for the owner, question Q4
+  MIT, MIT-0 (owner, 2026-12-03), BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, 0BSD or MPL-2.0 (anything else waits for the owner, question Q4
   of brief F-00);
 - the licence file (`LICENSE`, `LICENSE.txt`, `LICENSE.md`, `LICENCE` or `COPYING`) of a module, gate tool or the
   toolchain is missing or its SHA-256 differs from the row (a changed licence text is noticed);

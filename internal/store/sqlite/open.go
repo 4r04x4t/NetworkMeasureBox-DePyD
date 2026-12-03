@@ -25,7 +25,7 @@ func Open(o Options) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{clk: o.Clock, dir: dir, path: filepath.Join(o.Dir, LiveName), prof: o.Profile}
+	s := &Store{clk: o.Clock, dir: dir, path: filepath.Join(o.Dir, LiveName), prof: o.Profile, done: make(chan struct{})}
 	if err := s.openFiles(o); err != nil {
 		_ = dir.Close()
 		return nil, err
@@ -127,13 +127,12 @@ func checkExisting(path string) (fresh bool, err error) {
 	return false, nil
 }
 
-// prepareFresh moves orphan side files away (only when there is no main file) and creates the
-// files with their mode.
+// prepareFresh moves side files away when there is no main file or an empty one (they belong
+// to no database the store keeps; nothing is deleted, brief 2.1) and creates the files with
+// their mode.
 func (s *Store) prepareFresh(o Options) error {
-	if _, err := os.Lstat(s.path); errors.Is(err, fs.ErrNotExist) {
-		if err := moveOrphans(s.path, o.Clock.Wall()); err != nil {
-			return err
-		}
+	if err := moveOrphans(s.path, o.Clock.Wall()); err != nil {
+		return err
 	}
 	return precreate(s.path)
 }
@@ -154,8 +153,8 @@ func (s *Store) restrictModes() error {
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if err != nil || !fi.Mode().IsRegular() {
-			return store.Refused("io_error", fmt.Errorf("%s: not a plain file", filepath.Base(p)))
+		if err != nil || !fi.Mode().IsRegular() || linkCount(fi) != 1 {
+			return store.Refused("io_error", fmt.Errorf("%s: not a plain file with one link", filepath.Base(p)))
 		}
 		if err := os.Chmod(p, fileMode); err != nil { // #nosec G302 -- 0640 is the contract's mode of the database files (F-04b 7)
 			return store.Refused("io_error", err)

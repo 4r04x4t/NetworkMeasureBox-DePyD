@@ -95,7 +95,14 @@ func (s *Store) SetTargetEnabled(ctx context.Context, id int64, on bool) error {
 // RetireTarget marks a target as no longer pinged; the row and its history stay (F-04b 3.5.2).
 func (s *Store) RetireTarget(ctx context.Context, id int64) error {
 	return s.write(ctx, 1, func(w *wtx) error {
-		_, err := w.s.exec(updTgtRet, w.ms(), id)
+		found, err := w.s.one("SELECT 1 FROM target WHERE id = ?", func(*sq.Stmt) error { return nil }, id)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return store.Invalid("id")
+		}
+		_, err = w.s.exec(updTgtRet, w.ms(), id)
 		return err
 	})
 }

@@ -86,6 +86,8 @@ func (s *Store) group(first *wreq) {
 		for i := range errs {
 			errs[i] = store.Unavailable("io_error", err)
 		}
+	} else {
+		s.health.commits.Add(1)
 	}
 	for i, r := range batch {
 		r.done <- errs[i]

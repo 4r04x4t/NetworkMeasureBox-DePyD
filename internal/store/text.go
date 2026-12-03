@@ -14,12 +14,12 @@ const MaxRawJSON = 1 << 20
 const MaxParamsJSON = 2000
 
 // FreeText cuts s to at most limit bytes at a rune boundary after replacing invalid UTF-8 and
-// every control character other than TAB and LF with U+FFFD (F-04b 3.3 point 6).
+// every control character (C0, DEL and C1) other than TAB and LF with U+FFFD (F-04b 3.3 point 6).
 func FreeText(s string, limit int) string {
 	var b strings.Builder
 	b.Grow(min(len(s), limit))
 	for _, r := range strings.ToValidUTF8(s, "�") {
-		if r < 0x20 && r != '\t' && r != '\n' || r == 0x7f {
+		if r < 0x20 && r != '\t' && r != '\n' || r >= 0x7f && r <= 0x9f {
 			r = utf8.RuneError
 		}
 		if b.Len()+utf8.RuneLen(r) > limit {

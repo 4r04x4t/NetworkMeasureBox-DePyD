@@ -15,6 +15,8 @@ func (s *Store) read(ctx context.Context, fn func(*stmts) error) error {
 	var r *reader
 	select {
 	case r = <-s.pool:
+	case <-s.done:
+		return store.Unavailable("closed", nil)
 	case <-ctx.Done():
 		return ctx.Err()
 	}

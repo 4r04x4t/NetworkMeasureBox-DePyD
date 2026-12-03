@@ -11,6 +11,7 @@ func TestFreeText(t *testing.T) {
 		"a\tb\nc":              "a\tb\nc",
 		"a\x00b\rc\x7f":        "a�b",
 		"\x00\x01":             "�",
+		"a\u0085\u009fb":       "a�",
 		"\xffok":               "�ok",
 		"ééééé":                "éé",
 		strings.Repeat("x", 9): "xxxxx",
@@ -32,7 +33,7 @@ func FuzzTextLimit(f *testing.F) {
 			t.Fatalf("FreeText(%q, %d) = %q", s, limit, got)
 		}
 		for _, r := range got {
-			if r < 0x20 && r != '\t' && r != '\n' || r == 0x7f {
+			if r < 0x20 && r != '\t' && r != '\n' || r >= 0x7f && r <= 0x9f {
 				t.Fatalf("control character in %q", got)
 			}
 		}

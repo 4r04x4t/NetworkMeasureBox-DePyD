@@ -42,6 +42,7 @@ type Store struct {
 
 	mu     sync.RWMutex
 	closed bool
+	done   chan struct{} // closed by Close: reads waiting for a connection give up
 
 	health counters
 }
@@ -52,6 +53,7 @@ type counters struct {
 	queueFull    atomic.Int64
 	failedWrites atomic.Int64
 	duplicates   atomic.Int64
+	commits      atomic.Int64
 }
 
 func randReader(r io.Reader) io.Reader {
@@ -71,10 +73,14 @@ func (s *Store) Close() error {
 	}
 	s.closed = true
 	close(s.reqs)
+	close(s.done)
 	s.mu.Unlock()
 	<-s.writerDone
 	var first error
-	for _, r := range s.readers {
+	// every reader is taken back from the pool before it is closed: a read in flight ends
+	// first and returns its connection (B1 of the C-02a verification)
+	for range s.readers {
+		r := <-s.pool
 		c := r.s.c
 		r.s.close()
 		if err := c.Close(); err != nil && first == nil {
