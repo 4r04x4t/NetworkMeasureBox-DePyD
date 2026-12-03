@@ -133,8 +133,13 @@ func webGet(i int, s *Settings) string {
 }
 
 // floatText is the shortest text that gives f back (through AppendFloat, which the build links
-// already).
-func floatText(f float64) string { return string(strconv.AppendFloat(nil, f, 'g', -1, 64)) }
+// already). A negative zero is written as 0, so a value has one canonical text only (D3).
+func floatText(f float64) string {
+	if f == 0 {
+		f = 0 // true for -0 too; the assignment drops the sign
+	}
+	return string(strconv.AppendFloat(nil, f, 'g', -1, 64))
+}
 
 // check is the web's own check of a value: its canonical text, or the refusal.
 func (r *webRow) check(text string) (string, error) {
