@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -29,19 +30,7 @@ func TestCloseDuringReads(t *testing.T) {
 	started := make(chan struct{}, 6)
 	for range 6 {
 		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := 0; ; i++ {
-				_, err := s.Events(context.Background(), t0, t0.Add(time.Hour), "", store.MaxPage)
-				if i == 0 {
-					started <- struct{}{}
-				}
-				if err != nil {
-					mustErrCode(t, err, store.ErrUnavailable, "closed")
-					return
-				}
-			}
-		}()
+		go func() { defer wg.Done(); readUntilClosed(t, s, started) }()
 	}
 	for range 6 {
 		<-started
@@ -54,31 +43,47 @@ func TestCloseDuringReads(t *testing.T) {
 	mustErrCode(t, err, store.ErrUnavailable, "closed")
 }
 
+// readUntilClosed pages events until the store answers closed; it signals after its first page.
+func readUntilClosed(t *testing.T, s *Store, started chan<- struct{}) {
+	for i := 0; ; i++ {
+		_, err := s.Events(context.Background(), t0, t0.Add(time.Hour), "", store.MaxPage)
+		if i == 0 {
+			started <- struct{}{}
+		}
+		if err != nil {
+			mustErrCode(t, err, store.ErrUnavailable, "closed")
+			return
+		}
+	}
+}
+
 // M1: side files beside an empty main file are kept as <name>.orphan.<UTC>, byte-identical.
 func TestOrphanSideFilesKept(t *testing.T) {
 	for _, main := range []string{"absent", "empty"} {
-		t.Run(main, func(t *testing.T) {
-			b := newBed(t)
-			live := filepath.Join(b.dir, LiveName)
-			if main == "empty" {
-				if err := os.WriteFile(live, nil, 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			junk := []byte(strings.Repeat("stale side file ", 512))
-			for _, suf := range []string{"-wal", "-journal"} {
-				if err := os.WriteFile(live+suf, junk, 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			b.open(t)
-			for _, suf := range []string{"-wal", "-journal"} {
-				got, err := os.ReadFile(live + suf + ".orphan." + t0.Format("20060102T150405Z"))
-				if err != nil || string(got) != string(junk) {
-					t.Errorf("%s not kept as orphan: %v", suf, err)
-				}
-			}
-		})
+		t.Run(main, func(t *testing.T) { orphansKept(t, main == "empty") })
+	}
+}
+
+func orphansKept(t *testing.T, emptyMain bool) {
+	b := newBed(t)
+	live := filepath.Join(b.dir, LiveName)
+	if emptyMain {
+		if err := os.WriteFile(live, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	junk := []byte(strings.Repeat("stale side file ", 512))
+	for _, suf := range []string{"-wal", "-journal"} {
+		if err := os.WriteFile(live+suf, junk, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.open(t)
+	for _, suf := range []string{"-wal", "-journal"} {
+		got, err := os.ReadFile(live + suf + ".orphan." + t0.Format("20060102T150405Z")) // #nosec G304 -- the test's own folder
+		if err != nil || string(got) != string(junk) {
+			t.Errorf("%s not kept as orphan: %v", suf, err)
+		}
 	}
 }
 
@@ -149,8 +154,8 @@ func queueBehindLock(t *testing.T, b *bed, s *Store, n int, fn func(int) func(*w
 
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
-	for i := 0; i < 5000 && !cond(); i++ {
-		time.Sleep(time.Millisecond) // real time: the writer's busy wait in the driver
+	for i := 0; i < 50_000_000 && !cond(); i++ {
+		runtime.Gosched() // no clock: the writer waits in the driver's busy handler
 	}
 	if !cond() {
 		t.Fatal("condition not reached")
@@ -192,14 +197,14 @@ func TestDamagedFileRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	live := filepath.Join(b.dir, LiveName)
-	data, err := os.ReadFile(live)
+	data, err := os.ReadFile(live) // #nosec G304 -- the test's own folder
 	if err != nil || len(data) < 40*PageSize {
 		t.Fatalf("file %d bytes %v", len(data), err)
 	}
 	for i := 20 * PageSize; i < 21*PageSize; i++ {
 		data[i] = 0x5a
 	}
-	if err := os.WriteFile(live, data, 0o600); err != nil {
+	if err := os.WriteFile(live, data, 0o600); err != nil { // #nosec G703 -- the test's own folder
 		t.Fatal(err)
 	}
 	_, err = Open(b.opts())
