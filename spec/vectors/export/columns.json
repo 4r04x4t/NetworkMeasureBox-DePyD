@@ -1,0 +1,182 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "export",
+  "desc": "the frozen column lists of the machine CSVs: a published column never moves, a new fact is appended (brief R-02 3.1; stands in for spec/csv/ until its meta-schema exists, F-04 O-10)",
+  "format": 1,
+  "op": "columns",
+  "vectors": [
+    {
+      "desc": "the 8 columns of the event CSV",
+      "expect": {
+        "output": {
+          "columns": ["event_id", "time_iso", "time_ms", "time_zone", "severity", "source", "kind", "detail"],
+          "count": 8
+        }
+      },
+      "id": "export.columns.events",
+      "input": {
+        "kind": "events"
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0295", "REQ-WP-0109", "REQ-CL-0015"]
+    },
+    {
+      "desc": "the 14 columns of the outage CSV (list only; the encoder is part R-02c)",
+      "expect": {
+        "output": {
+          "columns": [
+            "outage_id",
+            "start_time_iso",
+            "end_time_iso",
+            "start_ms",
+            "end_ms",
+            "duration_sec",
+            "cause",
+            "cause_kind",
+            "counted_sec",
+            "own_action_sec",
+            "box_mode",
+            "uplink_kind",
+            "isp_path",
+            "setup_source"
+          ],
+          "count": 14
+        }
+      },
+      "id": "export.columns.outages",
+      "input": {
+        "kind": "outages"
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0295", "REQ-WP-0109", "REQ-CL-0015", "REQ-CL-0191", "REQ-RM-0199"]
+    },
+    {
+      "desc": "the 19 columns of the per-minute ping CSV",
+      "expect": {
+        "output": {
+          "columns": [
+            "timestamp_iso",
+            "timestamp_ms",
+            "target_id",
+            "target_addr",
+            "target_label",
+            "sent",
+            "lost",
+            "loss_pct",
+            "rtt_min_ms",
+            "rtt_avg_ms",
+            "rtt_p95_ms",
+            "rtt_max_ms",
+            "jitter_ms",
+            "target_role",
+            "time_zone",
+            "box_mode",
+            "uplink_kind",
+            "isp_path",
+            "setup_source"
+          ],
+          "count": 19
+        }
+      },
+      "id": "export.columns.ping",
+      "input": {
+        "kind": "ping"
+      },
+      "kf": ["KF-0289"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0295", "REQ-WP-0109", "REQ-CL-0014", "REQ-RM-0199"]
+    },
+    {
+      "desc": "the speed CSV: Python's 44 columns in their order (the first 27 are the old ones), then isp_seen appended by the native build",
+      "expect": {
+        "output": {
+          "columns": [
+            "timestamp_iso",
+            "timestamp_ms",
+            "trigger",
+            "status",
+            "engine",
+            "colo",
+            "connection_type",
+            "client_ip",
+            "client_ipv6",
+            "isp_name",
+            "down_mbps",
+            "up_mbps",
+            "down_pct_of_offered",
+            "up_pct_of_offered",
+            "ping_ms",
+            "jitter_ms",
+            "loss_pct",
+            "bufferbloat_grade",
+            "bufferbloat_delta_ms",
+            "down_loaded_lat_ms",
+            "up_loaded_lat_ms",
+            "server_id",
+            "server_name",
+            "server_host",
+            "server_location",
+            "result_url",
+            "error",
+            "row_id",
+            "time_zone",
+            "cycle_time_iso",
+            "duration_s",
+            "bound_iface",
+            "bound_ip",
+            "retransmits",
+            "tcp_window",
+            "box_id",
+            "nmb_version",
+            "box_mode",
+            "client_ip_source",
+            "server_ip",
+            "servers_all",
+            "uplink_kind",
+            "isp_path",
+            "setup_source",
+            "isp_seen"
+          ],
+          "count": 45,
+          "old": 27
+        }
+      },
+      "id": "export.columns.speed",
+      "input": {
+        "kind": "speed"
+      },
+      "kf": ["KF-0289"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python has the first 44; isp_seen is new (brief R-02 question 3)",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0295", "REQ-WP-0109", "REQ-RE-0296", "REQ-CL-0008", "REQ-CL-0014", "REQ-RM-0199"]
+    }
+  ]
+}

@@ -1,0 +1,959 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "export",
+  "desc": "the range of an export from the request's from, to, days and hours (brief R-02 4.4; F-04e 4.14): start and end in Unix milliseconds, both included; a refused range gives the reason as the error",
+  "format": 1,
+  "op": "range",
+  "vectors": [
+    {
+      "desc": "days with hours",
+      "expect": {
+        "error": "both_forms"
+      },
+      "id": "export.range.both-days-hours",
+      "input": {
+        "days": "1",
+        "default_span_ms": 86400000,
+        "hours": "1",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python takes hours and ignores days",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "from with days: both forms",
+      "expect": {
+        "error": "both_forms"
+      },
+      "id": "export.range.both-from-days",
+      "input": {
+        "days": "1",
+        "default_span_ms": 86400000,
+        "from": "5",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python ignores days when from is given",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "to with hours: both forms",
+      "expect": {
+        "error": "both_forms"
+      },
+      "id": "export.range.both-to-hours",
+      "input": {
+        "default_span_ms": 86400000,
+        "hours": "1",
+        "now_ms": 1794300000000,
+        "to": "2026-11-01"
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python takes hours back from to",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "from and to the same date: the whole UTC day (Python's vector)",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1793577599999,
+          "start_ms": 1793491200000
+        }
+      },
+      "id": "export.range.date-one-day",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "2026-11-01",
+        "now_ms": 1794300000000,
+        "to": "2026-11-01"
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "days=7",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1794300000000,
+          "start_ms": 1793695200000
+        }
+      },
+      "id": "export.range.days-7",
+      "input": {
+        "days": "7",
+        "default_span_ms": 86400000,
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "days=3650 is the largest",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1794300000000,
+          "start_ms": 1478940000000
+        }
+      },
+      "id": "export.range.days-max",
+      "input": {
+        "days": "3650",
+        "default_span_ms": 86400000,
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "days=0.01 is the smallest",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1794300000000,
+          "start_ms": 1794299136000
+        }
+      },
+      "id": "export.range.days-min",
+      "input": {
+        "days": "0.01",
+        "default_span_ms": 86400000,
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "days=-1 (Python's vector)",
+      "expect": {
+        "error": "bad_days"
+      },
+      "id": "export.range.days-negative",
+      "input": {
+        "days": "-1",
+        "default_span_ms": 86400000,
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "days=3651",
+      "expect": {
+        "error": "bad_days"
+      },
+      "id": "export.range.days-over",
+      "input": {
+        "days": "3651",
+        "default_span_ms": 86400000,
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "a sign is refused",
+      "expect": {
+        "error": "bad_days"
+      },
+      "id": "export.range.days-plus-sign",
+      "input": {
+        "days": "+7",
+        "default_span_ms": 86400000,
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "float('+7') is 7",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "a space is refused",
+      "expect": {
+        "error": "bad_days"
+      },
+      "id": "export.range.days-space",
+      "input": {
+        "days": " 7",
+        "default_span_ms": 86400000,
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python strips spaces",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "three decimals are refused",
+      "expect": {
+        "error": "bad_days"
+      },
+      "id": "export.range.days-three-decimals",
+      "input": {
+        "days": "0.001",
+        "default_span_ms": 86400000,
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python takes any float text",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "no parameter, ping and outages: the last 24 hours",
+      "expect": {
+        "output": {
+          "asked": false,
+          "end_ms": 1794300000000,
+          "start_ms": 1794213600000
+        }
+      },
+      "id": "export.range.default-day",
+      "input": {
+        "default_span_ms": 86400000,
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "no parameter, speed and events: everything",
+      "expect": {
+        "output": {
+          "asked": false,
+          "end_ms": 1794300000000,
+          "start_ms": 0
+        }
+      },
+      "id": "export.range.default-everything",
+      "input": {
+        "default_span_ms": 0,
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "from and to as epoch milliseconds (Python's vector)",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 9,
+          "start_ms": 5
+        }
+      },
+      "id": "export.range.epoch",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "5",
+        "now_ms": 1794300000000,
+        "to": "9"
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "a time stamp after year 9999",
+      "expect": {
+        "error": "bad_to"
+      },
+      "id": "export.range.epoch-past-9999",
+      "input": {
+        "default_span_ms": 86400000,
+        "now_ms": 1794300000000,
+        "to": "253402300800000"
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python takes any integer",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "from after to (Python's vector)",
+      "expect": {
+        "error": "from_after_to"
+      },
+      "id": "export.range.from-after-to",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "9",
+        "now_ms": 1794300000000,
+        "to": "5"
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "from alone: up to now",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1794300000000,
+          "start_ms": 1793491200000
+        }
+      },
+      "id": "export.range.from-only",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "2026-11-01",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "full-width digits are not a time stamp",
+      "expect": {
+        "error": "bad_to"
+      },
+      "id": "export.range.fullwidth-digits",
+      "input": {
+        "default_span_ms": 86400000,
+        "now_ms": 1794300000000,
+        "to": "１２"
+      },
+      "kf": ["KF-0406"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "str.isdigit() accepts any Unicode digit",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "hours=1.5",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1794300000000,
+          "start_ms": 1794294600000
+        }
+      },
+      "id": "export.range.hours-1-5",
+      "input": {
+        "default_span_ms": 86400000,
+        "hours": "1.5",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "an exponent form is refused",
+      "expect": {
+        "error": "bad_hours"
+      },
+      "id": "export.range.hours-exponent",
+      "input": {
+        "default_span_ms": 86400000,
+        "hours": "1e3",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "float('1e3') is 1000",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "inf",
+      "expect": {
+        "error": "bad_hours"
+      },
+      "id": "export.range.hours-inf",
+      "input": {
+        "default_span_ms": 86400000,
+        "hours": "inf",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "hours=87600 is the largest",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1794300000000,
+          "start_ms": 1478940000000
+        }
+      },
+      "id": "export.range.hours-max",
+      "input": {
+        "default_span_ms": 86400000,
+        "hours": "87600",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "nan is no number here",
+      "expect": {
+        "error": "bad_hours"
+      },
+      "id": "export.range.hours-nan",
+      "input": {
+        "default_span_ms": 86400000,
+        "hours": "nan",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "refused in Python only because nan fails the comparison",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "hours=87600.01",
+      "expect": {
+        "error": "bad_hours"
+      },
+      "id": "export.range.hours-over",
+      "input": {
+        "default_span_ms": 86400000,
+        "hours": "87600.01",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "hours=0 (Python's vector)",
+      "expect": {
+        "error": "bad_hours"
+      },
+      "id": "export.range.hours-zero",
+      "input": {
+        "default_span_ms": 86400000,
+        "hours": "0",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "30 February does not exist",
+      "expect": {
+        "error": "bad_from"
+      },
+      "id": "export.range.no-such-day",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "2026-02-30",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "Arabic-Indic digits are not a time stamp",
+      "expect": {
+        "error": "bad_from"
+      },
+      "id": "export.range.non-ascii-digits",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "١٢٣",
+        "now_ms": 1794300000000
+      },
+      "kf": ["KF-0406"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "str.isdigit() accepts any Unicode digit: read as 123",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "a point without digits is refused",
+      "expect": {
+        "error": "bad_from"
+      },
+      "id": "export.range.rfc3339-empty-fraction",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "2026-11-01T10:00:00.Z",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "a fraction is cut to milliseconds",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1794300000000,
+          "start_ms": 1793527200123
+        }
+      },
+      "id": "export.range.rfc3339-fraction",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "2026-11-01T10:00:00.1239Z",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "a fraction of any length is cut to milliseconds",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1794300000000,
+          "start_ms": 1793527200999
+        }
+      },
+      "id": "export.range.rfc3339-long-fraction",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "2026-11-01T10:00:00.999999999999Z",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "not_comparable",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "lower case t and z are the same time (RFC 3339 5.6)",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1794300000000,
+          "start_ms": 1793527200000
+        }
+      },
+      "id": "export.range.rfc3339-lower-case",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "2026-11-01t10:00:00z",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "not_comparable",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "a time without a zone is refused",
+      "expect": {
+        "error": "bad_from"
+      },
+      "id": "export.range.rfc3339-no-zone",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "2026-11-01T10:00:00",
+        "now_ms": 1794300000000
+      },
+      "kf": ["KF-0035"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python reads a time without a zone as UTC; RFC 3339 requires the zone",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "an RFC 3339 time with an offset: the same moment",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1794300000000,
+          "start_ms": 1793527200000
+        }
+      },
+      "id": "export.range.rfc3339-offset",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "2026-11-01T12:00:00+02:00",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "second 60 is refused",
+      "expect": {
+        "error": "bad_to"
+      },
+      "id": "export.range.rfc3339-second-60",
+      "input": {
+        "default_span_ms": 86400000,
+        "now_ms": 1794300000000,
+        "to": "2026-11-01T10:00:60Z"
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "a space in place of T is refused",
+      "expect": {
+        "error": "bad_from"
+      },
+      "id": "export.range.rfc3339-space",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "2026-11-01 10:00:00Z",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python's fromisoformat takes a space as the separator",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "an RFC 3339 time, UTC",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1794300000000,
+          "start_ms": 1793527200000
+        }
+      },
+      "id": "export.range.rfc3339-z",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "2026-11-01T10:00:00Z",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "to alone with a 24 hour default: the day before the end",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1793577599999,
+          "start_ms": 1793491199999
+        }
+      },
+      "id": "export.range.to-only-day",
+      "input": {
+        "default_span_ms": 86400000,
+        "now_ms": 1794300000000,
+        "to": "2026-11-01"
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "to alone, everything before it",
+      "expect": {
+        "output": {
+          "asked": true,
+          "end_ms": 1793577599999,
+          "start_ms": 0
+        }
+      },
+      "id": "export.range.to-only-everything",
+      "input": {
+        "default_span_ms": 0,
+        "now_ms": 1794300000000,
+        "to": "2026-11-01"
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "a value of 65 bytes",
+      "expect": {
+        "error": "too_long"
+      },
+      "id": "export.range.too-long",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "11111111111111111111111111111111111111111111111111111111111111111",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python has no length bound",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    },
+    {
+      "desc": "a word (Python's vector)",
+      "expect": {
+        "error": "bad_from"
+      },
+      "id": "export.range.word",
+      "input": {
+        "default_span_ms": 86400000,
+        "from": "yesterday",
+        "now_ms": 1794300000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RE-0297", "REQ-CL-0017"]
+    }
+  ]
+}

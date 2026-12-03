@@ -1,0 +1,217 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "export",
+  "desc": "the download name of an export, built from the kind and integers only (brief R-02 4.5, F-04e 4.14)",
+  "format": 1,
+  "op": "file_name",
+  "vectors": [
+    {
+      "desc": "the detailed CSV carries today's UTC date; a neutral name in every language",
+      "expect": {
+        "output": {
+          "name": "nmb_speedtests_detailed_2026-11-10.csv"
+        }
+      },
+      "id": "export.file_name.detailed",
+      "input": {
+        "asked": false,
+        "end_ms": 0,
+        "kind": "speed_detailed",
+        "now_ms": 1794300000000,
+        "start_ms": 0
+      },
+      "kf": ["KF-0128", "KF-0289"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0017", "REQ-CL-0201"]
+    },
+    {
+      "desc": "the detailed CSV with a range",
+      "expect": {
+        "output": {
+          "name": "nmb_speedtests_detailed_2026-11-10_20261101-0000_20261101-2359.csv"
+        }
+      },
+      "id": "export.file_name.detailed-range",
+      "input": {
+        "asked": true,
+        "end_ms": 1793577599999,
+        "kind": "speed_detailed",
+        "now_ms": 1794300000000,
+        "start_ms": 1793491200000
+      },
+      "kf": ["KF-0128", "KF-0289"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0017", "REQ-CL-0201"]
+    },
+    {
+      "desc": "events",
+      "expect": {
+        "output": {
+          "name": "nmb_events.csv"
+        }
+      },
+      "id": "export.file_name.events",
+      "input": {
+        "asked": false,
+        "end_ms": 0,
+        "kind": "events",
+        "now_ms": 1794300000000,
+        "start_ms": 0
+      },
+      "kf": ["KF-0128", "KF-0289"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0017", "REQ-CL-0201"]
+    },
+    {
+      "desc": "outages",
+      "expect": {
+        "output": {
+          "name": "nmb_outages.csv"
+        }
+      },
+      "id": "export.file_name.outages",
+      "input": {
+        "asked": false,
+        "end_ms": 0,
+        "kind": "outages",
+        "now_ms": 1794300000000,
+        "start_ms": 0
+      },
+      "kf": ["KF-0128", "KF-0289"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0017", "REQ-CL-0201"]
+    },
+    {
+      "desc": "ping without a range",
+      "expect": {
+        "output": {
+          "name": "ping_telemetry.csv"
+        }
+      },
+      "id": "export.file_name.ping",
+      "input": {
+        "asked": false,
+        "end_ms": 0,
+        "kind": "ping",
+        "now_ms": 1794300000000,
+        "start_ms": 0
+      },
+      "kf": ["KF-0128", "KF-0289"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0017", "REQ-CL-0201"]
+    },
+    {
+      "desc": "ping with a range: from and to as YYYYmmdd-HHMM UTC",
+      "expect": {
+        "output": {
+          "name": "ping_telemetry_20261101-0000_20261101-2359.csv"
+        }
+      },
+      "id": "export.file_name.ping-range",
+      "input": {
+        "asked": true,
+        "end_ms": 1793577599999,
+        "kind": "ping",
+        "now_ms": 1794300000000,
+        "start_ms": 1793491200000
+      },
+      "kf": ["KF-0128", "KF-0289"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0017", "REQ-CL-0201"]
+    },
+    {
+      "desc": "speed without a range",
+      "expect": {
+        "output": {
+          "name": "speedtests_history.csv"
+        }
+      },
+      "id": "export.file_name.speed",
+      "input": {
+        "asked": false,
+        "end_ms": 0,
+        "kind": "speed",
+        "now_ms": 1794300000000,
+        "start_ms": 0
+      },
+      "kf": ["KF-0128", "KF-0289"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0017", "REQ-CL-0201"]
+    },
+    {
+      "desc": "speed with a range",
+      "expect": {
+        "output": {
+          "name": "speedtests_history_19700101-0000_20261110-0840.csv"
+        }
+      },
+      "id": "export.file_name.speed-range",
+      "input": {
+        "asked": true,
+        "end_ms": 1794300000000,
+        "kind": "speed",
+        "now_ms": 1794300000000,
+        "start_ms": 0
+      },
+      "kf": ["KF-0128", "KF-0289"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-CL-0017", "REQ-CL-0201"]
+    }
+  ]
+}

@@ -1,0 +1,302 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "export",
+  "desc": "the four setup codes of a ping minute from the recorded setup history: the setup in force at the minute's start, source changed when any history row inside the minute holds another setup (brief R-02 4.3, 3.2 N7). Code lists as nmb/common/net_setup.py",
+  "format": 1,
+  "op": "setup_minute",
+  "vectors": [
+    {
+      "desc": "a change in the last millisecond of the minute",
+      "expect": {
+        "output": {
+          "isp_path": "direct_public",
+          "mode": "mode_a",
+          "source": "changed",
+          "uplink": "ethernet"
+        }
+      },
+      "id": "export.setup_minute.change-at-last-ms",
+      "input": {
+        "history": [
+          {
+            "isp_path": "direct_public",
+            "mode": "mode_a",
+            "source": "recorded",
+            "ts": 5995000,
+            "uplink": "ethernet"
+          },
+          {
+            "isp_path": "direct_public",
+            "mode": "mode_b",
+            "source": "recorded",
+            "ts": 6059999,
+            "uplink": "bridge"
+          }
+        ],
+        "minute_ms": 6000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0199"]
+    },
+    {
+      "desc": "a change at the first millisecond of the next minute belongs to that minute",
+      "expect": {
+        "output": {
+          "isp_path": "direct_public",
+          "mode": "mode_a",
+          "source": "recorded",
+          "uplink": "ethernet"
+        }
+      },
+      "id": "export.setup_minute.change-at-next-minute",
+      "input": {
+        "history": [
+          {
+            "isp_path": "direct_public",
+            "mode": "mode_a",
+            "source": "recorded",
+            "ts": 5995000,
+            "uplink": "ethernet"
+          },
+          {
+            "isp_path": "direct_public",
+            "mode": "mode_b",
+            "source": "recorded",
+            "ts": 6060000,
+            "uplink": "bridge"
+          }
+        ],
+        "minute_ms": 6000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0199"]
+    },
+    {
+      "desc": "another setup begins inside the minute",
+      "expect": {
+        "output": {
+          "isp_path": "direct_public",
+          "mode": "mode_a",
+          "source": "changed",
+          "uplink": "ethernet"
+        }
+      },
+      "id": "export.setup_minute.changed",
+      "input": {
+        "history": [
+          {
+            "isp_path": "direct_public",
+            "mode": "mode_a",
+            "source": "recorded",
+            "ts": 5995000,
+            "uplink": "ethernet"
+          },
+          {
+            "isp_path": "direct_public",
+            "mode": "mode_b",
+            "source": "recorded",
+            "ts": 6030000,
+            "uplink": "bridge"
+          }
+        ],
+        "minute_ms": 6000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0199"]
+    },
+    {
+      "desc": "a change and back inside one minute is still a change",
+      "expect": {
+        "output": {
+          "isp_path": "direct_public",
+          "mode": "mode_a",
+          "source": "changed",
+          "uplink": "ethernet"
+        }
+      },
+      "id": "export.setup_minute.changed-and-back",
+      "input": {
+        "history": [
+          {
+            "isp_path": "direct_public",
+            "mode": "mode_a",
+            "source": "recorded",
+            "ts": 5995000,
+            "uplink": "ethernet"
+          },
+          {
+            "isp_path": "direct_public",
+            "mode": "mode_b",
+            "source": "recorded",
+            "ts": 6010000,
+            "uplink": "bridge"
+          },
+          {
+            "isp_path": "direct_public",
+            "mode": "mode_a",
+            "source": "recorded",
+            "ts": 6020000,
+            "uplink": "ethernet"
+          }
+        ],
+        "minute_ms": 6000000
+      },
+      "kf": ["KF-0355"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "python_wrong",
+        "python_note": "Python compares the first and the last millisecond only: recorded",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0199"]
+    },
+    {
+      "desc": "no history: empty cells, never today's setup",
+      "expect": {
+        "output": {
+          "isp_path": "",
+          "mode": "",
+          "source": "",
+          "uplink": ""
+        }
+      },
+      "id": "export.setup_minute.nothing-recorded",
+      "input": {
+        "history": [],
+        "minute_ms": 6000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0199"]
+    },
+    {
+      "desc": "the history begins inside the minute: unknown at its start",
+      "expect": {
+        "output": {
+          "isp_path": "",
+          "mode": "",
+          "source": "",
+          "uplink": ""
+        }
+      },
+      "id": "export.setup_minute.starts-inside",
+      "input": {
+        "history": [
+          {
+            "isp_path": "direct_public",
+            "mode": "mode_a",
+            "source": "recorded",
+            "ts": 6000001,
+            "uplink": "ethernet"
+          }
+        ],
+        "minute_ms": 6000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0199"]
+    },
+    {
+      "desc": "one setup before and through the minute",
+      "expect": {
+        "output": {
+          "isp_path": "direct_public",
+          "mode": "mode_a",
+          "source": "recorded",
+          "uplink": "ethernet"
+        }
+      },
+      "id": "export.setup_minute.steady",
+      "input": {
+        "history": [
+          {
+            "isp_path": "direct_public",
+            "mode": "mode_a",
+            "source": "recorded",
+            "ts": 5995000,
+            "uplink": "ethernet"
+          }
+        ],
+        "minute_ms": 6000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0199"]
+    },
+    {
+      "desc": "a code that is not in its list is empty, never a near one",
+      "expect": {
+        "output": {
+          "isp_path": "direct_public",
+          "mode": "",
+          "source": "recorded",
+          "uplink": "ethernet"
+        }
+      },
+      "id": "export.setup_minute.unknown-code",
+      "input": {
+        "history": [
+          {
+            "isp_path": "direct_public",
+            "mode": "mode_z",
+            "source": "recorded",
+            "ts": 6000000,
+            "uplink": "ethernet"
+          }
+        ],
+        "minute_ms": 6000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "R-02",
+        "history": [],
+        "python": "same",
+        "python_ref": "7b7b05b",
+        "source": "written"
+      },
+      "req": ["REQ-RM-0199"]
+    }
+  ]
+}
