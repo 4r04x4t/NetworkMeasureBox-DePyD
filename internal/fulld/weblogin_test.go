@@ -60,7 +60,7 @@ func TestStatusWebLoginField(t *testing.T) {
 	if got := p.WebLoginState(); got != "refused:"+ReasonStateOwner {
 		t.Fatalf("unknown user: %q", got)
 	}
-	if madeUp().OwnWebLogin() != "/var/lib/nmbd/web-login" {
+	if madeUp().OwnWebLogin() != strings.Join([]string{"", "var", "lib", "nmbd", "web-login"}, "/") {
 		t.Fatalf("own path %q", madeUp().OwnWebLogin())
 	}
 }

@@ -470,11 +470,12 @@ func acceptedCredentials(t *testing.T, vals server.Values) {
 			t.Fatalf("%s %q", name, v)
 		}
 	}
-	u := vals.Str("username")
-	bad := strings.ContainsFunc(u, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '.' || r == '-')
-	})
-	if len(u) < 1 || len(u) > 64 || bad {
+	if u := vals.Str("username"); len(u) < 1 || len(u) > 64 || strings.ContainsFunc(u, notUser64) {
 		t.Fatalf("username %q", u)
 	}
+}
+
+// notUser64 is a rune outside the type user64 (F-04e 4.6.4).
+func notUser64(r rune) bool {
+	return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '.' || r == '-')
 }

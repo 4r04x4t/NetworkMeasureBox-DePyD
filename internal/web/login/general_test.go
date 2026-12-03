@@ -66,8 +66,8 @@ func (b *gbed) writeOwn(pw string) {
 }
 
 var (
-	lanPeer = netip.MustParseAddr("192.168.1.20")
-	peerB   = netip.MustParseAddr("192.168.1.21")
+	lanPeer = netip.MustParseAddr("192.0.2.30")
+	peerB   = netip.MustParseAddr("192.0.2.31")
 )
 
 // try is one login from peer after the spacing passed; allow is D5(a)'s verdict.
