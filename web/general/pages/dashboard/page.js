@@ -57,7 +57,7 @@ function targets(list) {
   const rows = Array.isArray(list) ? list.filter((r) => r && typeof r === 'object') : [];
   c.rows(n.rows, rows, (r) => r.target_id, targetRow, (tr, r) => {
     const cells = tr.children;
-    c.bind(cells[0], str(r.label) || str(r.addr) || c.t('dashboard.target_n', { n: r.target_id }));
+    c.bind(cells[0], str(r.addr) || c.t('dashboard.target_n', { n: r.target_id }));
     c.bind(cells[1], num(r.sent) ? c.fmt.int(r.sent) : c.t('dashboard.no_data'));
     const measured = num(r.sent);
     c.bind(cells[2], measured ? known(r.lost, c.fmt.int(r.lost)) : '');

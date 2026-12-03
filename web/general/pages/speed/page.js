@@ -12,6 +12,7 @@ let n = null;
 let job = null;
 let latestId = null;
 let measuring = false;
+let queue = Promise.resolve();
 
 const LIMIT = 20;
 const ACTIVE = ['queued', 'running', 'stopping'];
@@ -21,6 +22,8 @@ const NUMS = [3, 4, 5];
 const str = (v) => (typeof v === 'string' ? v : '');
 const word = (v) => (typeof v === 'string' && /^[a-z0-9_]{1,40}$/.test(v) ? v : '');
 const obj = (v) => (v && typeof v === 'object' ? v : null);
+// known(v, text): null is "not known" (as the dashboard); an absent member is empty.
+const known = (v, text) => (v === null ? c.t('common.not_known') : v === undefined ? '' : text);
 
 function build() {
   const head = c.el('tr');
@@ -69,9 +72,9 @@ function fillRow(tr, r) {
   c.bind(cells[1], word(r.status) ? c.code('speed', r.status) : '');
   c.state(cells[1], ok ? 'ok' : 'failed');
   c.bind(cells[2], !ok && word(r.reason_code) ? c.code('reason', r.reason_code) : '');
-  c.bind(cells[3], c.fmt.mbit(r.down_bps));
-  c.bind(cells[4], c.fmt.mbit(r.up_bps));
-  c.bind(cells[5], c.fmt.ms(r.ping_us));
+  c.bind(cells[3], known(r.down_bps, c.fmt.mbit(r.down_bps)));
+  c.bind(cells[4], known(r.up_bps, c.fmt.mbit(r.up_bps)));
+  c.bind(cells[5], known(r.ping_us, c.fmt.ms(r.ping_us)));
   c.bind(cells[6], joined(r.server_name, r.server_ip));
   c.bind(cells[7], word(r.engine) ? c.code('engine', r.engine) : '');
   c.bind(cells[8], word(r.trigger) ? c.code('trigger', r.trigger) : '');
@@ -95,9 +98,17 @@ function showPage(body, first) {
   c.show(n.skipped, skipped > 0);
 }
 
-// load(first): the first page again (first) or the next older one; a page with nothing on it and
-// a cursor is valid (the box scanned without a match): the button stays.
-async function load(first) {
+// load(first): one read at a time, in the order asked (a reload never races an older page).
+function load(first) {
+  const mine = n;
+  queue = queue.then(() => (n === mine ? read(first) : undefined));
+  return queue;
+}
+
+// read(first): the first page again (first) or the next older one; a page with nothing on it and
+// a cursor is valid (the box scanned without a match): the button stays. A cursor the box refuses
+// (400 pattern) is dropped and the list read again from the top.
+async function read(first) {
   const mine = c;
   const filter = FILTERS.includes(n.filter.value) ? n.filter.value : 'all';
   let path = '/api/speed/results?limit=' + LIMIT + '&status=' + filter;
@@ -107,9 +118,14 @@ async function load(first) {
     const body = await c.api(path);
     if (c === mine && n) showPage(body, first);
   } catch (e) {
+    if (c === mine && !first && e.code === 'pattern') {
+      n.cursor = '';
+      return read(true);
+    }
     if (c === mine) c.notice(e.key || 'error.unreachable');
   }
   if (n && c === mine) n.more.disabled = false;
+  return undefined;
 }
 
 // refusal: the notice of a start or stop the box refused (a wait, busy with the job it names, a

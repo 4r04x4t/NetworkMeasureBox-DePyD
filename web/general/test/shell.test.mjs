@@ -29,6 +29,7 @@ function copies() {
 }
 
 class Element {
+  static sinks = [];
   constructor(tag) {
     Object.assign(this, { tagName: tag.toUpperCase(), children: [], parentNode: null, attrs: new Map(), dataset: {}, className: '', hidden: false, text: '', writes: 0, value: '' });
   }
@@ -54,6 +55,8 @@ class Element {
   closest() { return this.tagName === 'A' && this.attrs.has('href') ? this : null; }
   focus() { this.focused = true; }
   addEventListener(name, fn) { this.on = this.on || {}; this.on[name] = fn; }
+  set innerHTML(v) { Element.sinks.push(String(v)); }
+  get innerHTML() { return ''; }
   all(out = []) { for (const c of this.children) { out.push(c); c.all(out); } return out; }
 }
 
@@ -226,7 +229,7 @@ test('stream: one EventSource per tab on the F-04e status topic; status.get memb
   assert.equal(writes(), before + 1, 'one changed figure must write one cell');
   assert.deepEqual(env.byId.main.all(), nodes, 'the page was rebuilt');
   const shown = mainText(env);
-  for (const want of ['0.8 %', '9.46 ms', '15.9 ms', '0.73 ms', '192.0.2.1', 'gateway', '2.5 %', '40.2 ms', 'no data', '2', '1 min 25 s', '99.5 %',
+  for (const want of ['0.8 %', '9.46 ms', '15.9 ms', '0.73 ms', '192.0.2.1', '198.51.100.2', '2.5 %', '40.2 ms', 'no data', '2', '1 min 25 s', '99.5 %',
     '2026-11-28 13:03:20 UTC', 'OK', '93.5 Mbit/s', '9.12 Mbit/s', 'no test running', 'Raspberry Pi 4 Model B', '0.0.0-dev', '2026-11-28 14:03:05 UTC']) {
     assert.ok(shown.includes(want), `"${want}" is not shown; shown: ${shown.join(' | ')}`);
   }
@@ -311,9 +314,10 @@ test('page addresses: the speed settings are a sub-page; a link keeps ?lang; an 
 test('a hostile value is text, never markup; a refusal body that is not the error form is the unreachable text', async () => {
   const env = await boot('/');
   const evil = '<img src=x onerror=alert(1)>';
-  env.live().emit('status', { system_info: { firmware_version: evil }, target_stats: [{ target_id: 1, label: evil }], line: { state: '<b>' } });
+  env.live().emit('status', { system_info: { firmware_version: evil }, target_stats: [{ target_id: 1, addr: evil }], line: { state: '<b>' } });
   assert.equal(env.byId.live.textContent, 'Unknown', 'a state that is not a code word is not shown');
   assert.ok(mainText(env).includes(evil));
+  assert.deepEqual(Element.sinks, [], 'a value went to an HTML sink');
   const out = await boot('/outages', { broken: true });
   assert.equal(out.byId.notice.text, 'The box does not answer.');
 });
@@ -698,4 +702,179 @@ test('fixture: trigger codes schedule|manual|telegram|web, engine iperf3, row st
   }
   for (const k of ['code.trigger.schedule', 'code.trigger.telegram', 'code.trigger.web', 'code.trigger.manual', 'code.speed.error', 'code.engine.iperf3']) assert.ok(k in texts, k);
   assert.ok(!('code.trigger.scheduled' in texts));
+});
+
+// ---- U-01-2 fix round 1 (verify of e5303be): B1, m1-m8.
+
+// B1: "to" a day is that whole UTC day: the box reads a day as 00:00 UTC, so the page sends the
+// day's last ms (epoch ms, a time_arg form); an outage at noon of that day is listed.
+test('outages page: to a day sends the end of that UTC day; an outage at its noon is listed', async () => {
+  const noon = Date.UTC(2026, 10, 27, 12);
+  const asked = [];
+  const env = await boot('/outages', { api: (u) => {
+    if (!u.startsWith('/api/events')) return null;
+    asked.push(u);
+    const to = /[?&]to=(\d+)/.exec(u);
+    const all = [{ id: 21, ts: noon, kind: 'outage_start', params: { outage: 10, cause: 'all_targets_lost' } }];
+    return { events: all.filter((e) => !to || e.ts <= Number(to[1])) };
+  } });
+  const to = env.inputs().find((i) => i.name === 'to');
+  to.value = '2026-11-27';
+  to.on.change();
+  await env.settle();
+  assert.equal(asked[asked.length - 1], '/api/events?limit=100&to=' + (Date.UTC(2026, 10, 28) - 1));
+  has(env, '2026-11-27 12:00:00 UTC');
+  assert.ok(mainText(env).some((x) => x.includes('UTC') && x.startsWith('To (day')), 'the day filter does not say UTC');
+});
+
+// m1: plants the verify left alive.
+test('dashboard: lost null of a measured target, down_bps null of the last test, outages_count null are not known', async () => {
+  const env = await boot('/');
+  const s = structuredClone(status);
+  s.target_stats[0].lost = null;
+  s.latest_speedtest.down_bps = null;
+  s.outages_count = null;
+  env.live().emit('status', s);
+  const row = env.byId.main.all().find((e) => e.tagName === 'TR' && e.dataset.key === '1');
+  assert.equal(row.children[2].text, 'not known');
+  const dds = env.byId.main.all().filter((e) => e.tagName === 'DD');
+  const dd = (label) => dds[env.byId.main.all().filter((e) => e.tagName === 'DT').findIndex((e) => e.text === label)].text;
+  assert.equal(dd('Download'), 'not known');
+  assert.equal(dd('Outages'), 'not known');
+  assert.ok(!mainText(env).includes('gateway'), 'target_stats[].label is shown (m4)');
+});
+
+test('outages page: a changed outages_count reads the first page again', async () => {
+  let reads = 0;
+  const env = await boot('/outages', { api: (u) => (u.startsWith('/api/events') ? (reads++, { events: [] }) : null) });
+  env.live().emit('status', status);
+  assert.equal(reads, 1);
+  env.live().emit('status', { ...status, outages_count: 3 });
+  await env.settle();
+  assert.equal(reads, 2);
+});
+
+test('speed page: an ok row never shows a reason; client_ipv6 is shown; the skipped line is visible; null figures not known', async () => {
+  const rows = [{ id: 5, ts: 1795871000000, status: 'ok', reason_code: 'partial', client_ip: '198.51.100.7', client_ipv6: '2001:db8::7', engine: 'iperf3', trigger: 'web', down_bps: null, up_bps: 1e7, ping_us: null }];
+  const env = await boot('/speed', { api: (u) => (u.startsWith('/api/speed/results') ? results(rows, { skipped_count: 2 }) : null) });
+  const tr = env.byId.main.all().find((e) => e.tagName === 'TR' && e.dataset.key === 'id5');
+  assert.equal(tr.children[2].text, '', 'an ok row shows a reason');
+  assert.equal(tr.children[9].text, '198.51.100.7 · 2001:db8::7');
+  assert.equal(tr.children[3].text, 'not known');
+  assert.equal(tr.children[5].text, 'not known');
+  assert.equal(tr.children[4].text, '10.0 Mbit/s');
+  const line = env.byId.main.all().find((e) => e.text === '2 scheduled tests were skipped because the box was busy.');
+  assert.equal(line.hidden, false);
+});
+
+test('settings: a locked field is never sent, even when its value was changed', async () => {
+  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? structuredClone(CONFIG) : null) });
+  env.box.post = () => json(200, { saved_keys: [], warnings: [], apply: { reload: [], restart: [] } });
+  field(env, 'iperf_duration').value = '25';
+  field(env, 'iperf_parallel').value = '3';
+  env.submit();
+  await env.settle();
+  const body = env.posts.find((x) => x.u === '/api/config').body;
+  assert.deepEqual(Object.keys(body).sort(), ['current_password', 'iperf_parallel']);
+});
+
+// m2: every code the Go sources can send has a text: the runner's reasons and outcomes (and
+// "unknown" of web/api/speed's failCode) as code.reason.*, the settings issue codes and S-01g's
+// input codes as code.issue.*, S-01g's error codes and the areas' own as error.*.
+test('texts: every reason, issue and error code of the Go sources has a text', async () => {
+  const fs = await import('node:fs');
+  const root = path.resolve(web, '../..');
+  const goFiles = (dir) => fs.readdirSync(path.join(root, dir), { recursive: true }).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go'))
+    .map((f) => fs.readFileSync(path.join(root, dir, f), 'utf8'));
+  const grab = (srcs, re) => srcs.flatMap((src) => Array.from(src.matchAll(re), (m) => m[1] || m[2]));
+  const reasons = new Set([...grab(goFiles('internal/speed'), /\b\w+\s+(?:speed\.)?Reason\s*=\s*"([a-z_]+)"/g),
+    ...grab(goFiles('internal/speed/runner'), /\boutcome(?!OK)\w*\s*=\s*"([a-z_]+)"/g), 'unknown']);
+  const errorsGo = goFiles('internal/web/server').join('\n');
+  const errors = new Set([...grab([errorsGo], /\bCode\w+\s*=\s*"([a-z_]+)"/g), ...grab(goFiles('internal/web/api'), /refuse\("([a-z_]+)"|Code:\s*"([a-z_]+)"/g),
+    'busy', 'not_supported', 'feature_off', 'save_failed']);
+  const input = ['invalid_json', 'not_object', 'duplicate_key', 'unknown_field', 'unknown_param', 'duplicate_param', 'missing_field', 'type', 'range', 'length',
+    'not_allowed', 'pattern', 'control_char', 'invalid'];
+  const issues = new Set([...grab(goFiles('internal/config/speedconf'), /errCode\s*=\s*"([a-z_]+)"|CodeLockedByFile\s*=\s*"([a-z_]+)"/g),
+    ...input.filter((c) => errors.has(c) && c !== 'invalid_json' && c !== 'not_object')]);
+  assert.ok(reasons.size > 25 && errors.size > 30 && issues.size > 15, `lists too short: ${reasons.size} ${errors.size} ${issues.size}`);
+  const missing = [...[...reasons].map((r) => 'code.reason.' + r), ...[...issues].filter(Boolean).map((r) => 'code.issue.' + r),
+    ...[...errors].filter(Boolean).map((r) => 'error.' + r)].filter((k) => !(k in texts));
+  assert.deepEqual(missing, []);
+});
+
+// m3: a cursor the box refuses (400 pattern) is dropped; the list is read again from the top.
+test('speed and outages pages: 400 pattern on a cursor reloads from the top', async () => {
+  const asked = [];
+  const env = await boot('/speed', { api: (u) => {
+    if (!u.startsWith('/api/speed/results')) return null;
+    asked.push(u);
+    return u.includes('cursor=') ? { res: refusal(400, 'pattern', { params: { field: 'cursor' } }) } : results([status.speed_tests[0]], { next_cursor: 'djEuMS4xMQ' });
+  } });
+  button(env, 'Show older tests').on.click();
+  await env.settle();
+  assert.deepEqual(asked, ['/api/speed/results?limit=20&status=all', '/api/speed/results?limit=20&status=all&cursor=djEuMS4xMQ', '/api/speed/results?limit=20&status=all']);
+  assert.equal(env.byId.notice.hidden, true);
+  const ev = [];
+  const out = await boot('/outages', { api: (u) => {
+    if (!u.startsWith('/api/events')) return null;
+    ev.push(u);
+    return u.includes('cursor=') ? { res: refusal(400, 'pattern') } : { events: [], next_cursor: 'djEuMTc' };
+  } });
+  button(out, 'Show older outages').on.click();
+  await out.settle();
+  assert.deepEqual(ev, ['/api/events?limit=100', '/api/events?limit=100&cursor=djEuMTc', '/api/events?limit=100']);
+});
+
+// m6: params that are not an object break nothing.
+test('outages page: an event whose params is not an object is skipped, the page stays', async () => {
+  const env = await boot('/outages', { api: (u) => (u.startsWith('/api/events') ? { events: [{ id: 1, ts: 1, kind: 'outage_start', params: null },
+    { id: 3, ts: 1795874400000, kind: 'outage_start', params: { outage: 2, cause: 'all_targets_lost' } }, { id: 4, ts: 1795874400000, kind: 'outage_end', params: 'x' }] } : null) });
+  has(env, 'all targets lost');
+  assert.equal(env.byId.notice.hidden, true);
+});
+
+// m7: the change went through but the session cannot be read: say so and ask for a new login.
+test('must-change: after a changed password a failed session read asks to log in with the new one', async () => {
+  const env = await boot('/', { mustChange: true });
+  env.box.post = (u) => {
+    if (u !== '/api/system/credentials') return null;
+    env.box.broken = true;
+    return json(200, { admin_username: 'admin', csrf: CSRF });
+  };
+  const [cur, next, again] = env.inputs();
+  cur.value = 'admin'; next.value = 'a-long-password'; again.value = 'a-long-password';
+  env.submit();
+  await env.settle();
+  has(env, 'The password is changed. Log in again with the new password.');
+  assert.ok(env.inputs().some((i) => i.name === 'username'), 'the login form is not shown');
+});
+
+// m8: reads of the results are one at a time and in order: a slow first page never lands after a
+// reload asked later.
+test('speed page: results reads are serialised', async () => {
+  let open = 0;
+  let most = 0;
+  const pending = [];
+  const env = await boot('/speed', { api: () => null });
+  globalThis.fetch = ((inner) => async (u, init) => {
+    if (!String(u).startsWith('/api/speed/results')) return inner(u, init);
+    open++;
+    most = Math.max(most, open);
+    await new Promise((r) => pending.push(r));
+    open--;
+    return json(200, results(u.includes('status=error') ? [] : [status.speed_tests[0]]));
+  })(globalThis.fetch);
+  const sel = env.byId.main.all().find((e) => e.tagName === 'SELECT');
+  sel.value = 'all';
+  sel.on.change();
+  sel.value = 'error';
+  sel.on.change();
+  for (let i = 0; i < 4; i++) {
+    await env.settle();
+    while (pending.length) pending.shift()();
+  }
+  await env.settle();
+  assert.equal(most, 1, 'two reads at once');
+  const body = env.byId.main.all().find((e) => e.tagName === 'TBODY');
+  assert.equal(body.children.length, 0, 'an older answer landed last');
 });

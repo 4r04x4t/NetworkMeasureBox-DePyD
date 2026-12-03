@@ -440,13 +440,13 @@ async function submitPassword(inputs, button, msg) {
   button.disabled = true;
   try {
     await post('/api/system/credentials', { current_password: cur, username: OWNER, password: next });
-    await readSession();
-    return enter(new URL(location.href));
   } catch (err) {
     button.disabled = false;
-    say(msg, passwordKey(err), { n: err.retry === null ? MIN_PASSWORD : err.retry });
+    return say(msg, passwordKey(err), { n: err.retry === null ? MIN_PASSWORD : err.retry });
   }
-  return undefined;
+  // the password is changed; a session that cannot be read now is a login with the new one
+  try { await readSession(); } catch (e) { return loginView('password.changed_login'); }
+  return enter(new URL(location.href));
 }
 
 async function logout() {

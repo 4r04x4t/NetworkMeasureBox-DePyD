@@ -61,7 +61,7 @@ function fillRow(tr, r) {
   c.bind(cells[1], open ? c.t('outages.open') : when(r.end));
   c.state(cells[1], open ? 'down' : unsynced(r.end) ? 'unsynced' : '');
   c.bind(cells[2], open ? '' : c.fmt.duration(obj(r.end.params).duration_ms));
-  c.bind(cells[3], r.start && typeof r.start.params.cause === 'string' ? c.code('cause', r.start.params.cause) : '');
+  c.bind(cells[3], r.start && typeof obj(r.start.params).cause === 'string' ? c.code('cause', obj(r.start.params).cause) : '');
 }
 
 // join: one row per outage number, newest first, its start and its end event when there are.
@@ -78,9 +78,17 @@ function join(list) {
   return Array.from(rows.values()).sort((a, b) => b.id - a.id);
 }
 
+// dayEnd: the last ms of a UTC day as epoch ms (a time_arg form of the box): the box reads a day
+// as its 00:00 UTC, so "to" a day would leave out that day's own events.
+function dayEnd(day) {
+  const [y, m, d] = day.split('-').map(Number);
+  return Date.UTC(y, m - 1, d + 1) - 1;
+}
+
 function query(first) {
   let q = '/api/events?limit=' + LIMIT;
-  for (const i of [n.from, n.to]) if (DAY.test(i.value)) q += '&' + i.name + '=' + i.value;
+  if (DAY.test(n.from.value)) q += '&from=' + n.from.value;
+  if (DAY.test(n.to.value) && Number.isFinite(dayEnd(n.to.value))) q += '&to=' + dayEnd(n.to.value);
   return first ? q : q + '&cursor=' + encodeURIComponent(n.cursor);
 }
 
@@ -100,7 +108,10 @@ async function load(first) {
     n.cursor = typeof body.next_cursor === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(body.next_cursor) ? body.next_cursor : '';
     c.show(n.more, n.cursor !== '');
   } catch (err) {
-    if (c === mine) c.notice(err.key || 'error.unreachable');
+    if (c !== mine) return;
+    // a cursor the box no longer takes (400 pattern, for example after its store changed): from the top
+    if (!first && err.code === 'pattern') return load(true);
+    c.notice(err.key || 'error.unreachable');
   }
   if (n && c === mine) n.more.disabled = false;
 }
