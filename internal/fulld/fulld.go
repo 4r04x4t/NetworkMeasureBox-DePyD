@@ -90,6 +90,9 @@ type Places struct {
 	// RunRoot and StateRoot hold the daemon's two folders, both named "nmbd"; ConfFolder holds
 	// nmb.conf; WebLogin is the web page's password hash.
 	RunRoot, StateRoot, ConfFolder, WebLogin string
+	// TailscaleSocket is the system tailscaled's LocalAPI socket (N-15g); "": no Tailscale area and
+	// no tailscale line in --status.
+	TailscaleSocket string
 	// RootUID owns the two roots, the settings file and the login file (0 in the product).
 	RootUID uint32
 	// UID and GID are the daemon's user and group: they own the two folders, and GID reads the
@@ -189,7 +192,11 @@ func WithSignals(d routerd.Deps) routerd.Deps {
 
 // StatusDeps wires the status client: the same folder and boot source as the daemon's.
 func StatusDeps(p Places, asJSON bool, stdout, stderr io.Writer) routerd.StatusDeps {
-	out := &webLoginOut{to: stdout, state: p.WebLoginState, json: asJSON}
+	var to io.Writer = stdout
+	if sock := p.TailscaleSocket; sock != "" {
+		to = &tailscaleOut{to: stdout, read: func() tsSummary { return readTailscale(sock, clock.New(nil, nil)) }, json: asJSON}
+	}
+	out := &webLoginOut{to: to, state: p.WebLoginState, json: asJSON}
 	return routerd.StatusDeps{Boot: routerd.NewBootSource(), Folder: p.Folder(), Out: out, Stderr: stderr, JSON: asJSON}
 }
 
