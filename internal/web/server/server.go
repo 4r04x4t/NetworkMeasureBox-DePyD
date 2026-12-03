@@ -121,12 +121,14 @@ func LoopbackOnly(local netip.AddrPort) Network {
 
 // Server is one web server; New makes it.
 type Server struct {
-	cfg    Config
-	base   clock.Mono
-	rates  rates
-	bodies *bodyGate // bodies being read at once (HTTP/2 streams included)
-	cop    *http.CrossOriginProtection
-	hub    *hub
+	cfg Config
+	// sessSecret keys Request.SessionKey (confirm.go); made once per process.
+	sessSecret [sessionKeyLen]byte
+	base       clock.Mono
+	rates      rates
+	bodies     *bodyGate // bodies being read at once (HTTP/2 streams included)
+	cop        *http.CrossOriginProtection
+	hub        *hub
 	// writing counts the stream writes in progress (each has its 60-s timer armed)
 	writing      atomic.Int64
 	largestWrite atomic.Int64
@@ -164,7 +166,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Notice == nil {
 		cfg.Notice = func(string) {}
 	}
-	s := &Server{cfg: cfg, base: cfg.Clock.Mono(), rates: newRates(), bodies: newBodyGate(cfg.Trust), cop: http.NewCrossOriginProtection(),
+	s := &Server{cfg: cfg, sessSecret: newSessionSecret(), base: cfg.Clock.Mono(), rates: newRates(), bodies: newBodyGate(cfg.Trust), cop: http.NewCrossOriginProtection(),
 		headerTimeout: headerTimeout, idleTimeout: idleTimeout, writeTimeout: writeTimeout,
 		hub: newHub(cfg.Clock, cfg.Notice), streamsOf: map[string]int{}}
 	for _, rt := range append(s.ownRoutes(), s.streamRoute(), s.jobsRoute()) {
@@ -408,8 +410,10 @@ func (s *Server) run(x *exchange) {
 		x.route.raw(s, x)
 		return
 	}
-	a := x.route.Handler(&Request{Ctx: x.r.Context(), RouteID: x.route.ID, Peer: x.peer, Session: x.session,
-		Query: x.query, Body: x.body, Path: x.vars})
+	req := &Request{Ctx: x.r.Context(), RouteID: x.route.ID, Peer: x.peer, Session: x.session,
+		Query: x.query, Body: x.body, Path: x.vars}
+	s.bindSession(req, x)
+	a := x.route.Handler(req)
 	if a.Err != nil {
 		x.fail(a.Err)
 		return
