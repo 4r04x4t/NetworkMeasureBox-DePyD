@@ -1,0 +1,12 @@
+{
+  "engine": "ookla",
+  "version": "1.2.0",
+  "url": "https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux-<arch>.tgz",
+  "archive_max_bytes": 8388608,
+  "pins": {
+    "x86_64": "5690596c54ff9bed63fa3732f818a05dbc2db19ad36ed68f21ca5f64d5cfeeb7",
+    "aarch64": "3953d231da3783e2bf8904b6dd72767c5c6e533e163d3742fd0437affa431bd3",
+    "armhf": "e45fcdebbd8a185553535533dd032d6b10bc8c64eee4139b1147b9c09835d08d"
+  },
+  "source": "the official archives fetched from install.speedtest.net over verified HTTPS on 2026-12-03 by the M-10 implementer (sizes 1,106,829 / 1,082,287 / 1,039,260 bytes; members speedtest, speedtest.md, speedtest.5, dated 2022-07-28); x86_64 and aarch64 match the brief's truncated pins (S-06)"
+}

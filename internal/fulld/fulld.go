@@ -269,7 +269,7 @@ func (p Places) Speed() routerd.SpeedDeps {
 		Stick:     p.openState,
 		StickRule: p.fileRule(),
 		Listening: p.listening(netx.SystemSources()),
-		Run:       speedRun(debug.ReadBuildInfo, StateOpener{Open: p.openState, Rule: p.fileRule()}),
+		Run:       speedRun(debug.ReadBuildInfo, StateOpener{Open: p.openState, Rule: p.fileRule(), Root: p.StateRoot}),
 	}
 }
 

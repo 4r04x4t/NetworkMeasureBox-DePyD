@@ -102,6 +102,7 @@ Usage: nmbd --help | --version | --daemon | --status [--json] | --results
             | --speedtest-direct | --web-password | --web-password-clear
             | --rtr-accept | --rtr-withdraw | --config-list [section]
             | --config-get key | --config-set key=value
+            | --ookla-accept | --ookla-install | --ookla-withdraw
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
 nothing and need no root.
@@ -176,6 +177,23 @@ Options:
                as root: withdraw the acceptance; the RTR client ID and loop
                series are deleted, the stored rows stay. It takes no other
                option.
+  --ookla-accept
+               as root: accept Ookla's End User License Agreement, Terms of
+               Use and Privacy Policy for this box (personal, non-commercial
+               use by its owner; one computer, not a router; Ookla keeps every
+               result with the IP address). It prints NMB's summary and the
+               links and stores the acceptance for the pinned program version
+               in /var/lib/nmbd. It takes no other option.
+  --ookla-install
+               as root, after --ookla-accept: download Ookla's pinned
+               Speedtest CLI archive for this machine from install.speedtest.net
+               (verified TLS, size bound, SHA-256 pin), and install the program
+               root-owned and read-only. A refusal by Ookla pauses every Ookla
+               request (Retry-After, or 30 min doubling to 4 h). It takes no
+               other option.
+  --ookla-withdraw
+               as root: withdraw the acceptance; the program and its home are
+               deleted, the stored rows stay. It takes no other option.
   --config-list [section]
                as root: print every setting of the box (or those of one
                section): its description, type, allowed values or range,

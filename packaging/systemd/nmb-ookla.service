@@ -1,0 +1,60 @@
+# NetworkMeasureBox Ookla runner, full profile only (package M-10; orchestrator's decision of
+# 2026-12-03, option (a)). nmbd's own seccomp filter allows no fork or exec, so this small
+# service is the one place that starts Ookla's pinned Speedtest CLI: nmbd asks it over
+# /run/nmb-ookla/ookla.sock, the service checks the peer's uid (SO_PEERCRED: nmbd only), takes
+# one request kind ("run" with a validated interface and server id), checks the program's
+# SHA-256 against the root-owned install record before every start, runs it once and answers
+# with the bounded output. It does nothing before the owner ran nmbd --ookla-accept and
+# nmbd --ookla-install (no install record: it refuses to start).
+#
+# The program runs under this unit's limits: its own user, whose only writable place is the
+# program's home; no capability; the system read-only; system calls limited to the service set.
+# Left out, each for a reason:
+#   MemoryDenyWriteExecute=  Ookla's closed program is not ours; whether it maps writable code
+#                            is unknown until the first run on the box (brief B-10).
+#   IPAddressDeny=           the program measures the line: it must reach Ookla's servers.
+#   PrivateNetwork=          the same.
+[Unit]
+Description=NetworkMeasureBox Ookla runner (native, full profile)
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nmb-ookla --serve
+User=nmb-ookla
+Group=nmb-ookla
+RuntimeDirectory=nmb-ookla
+RuntimeDirectoryMode=0755
+StateDirectory=nmb-ookla/home
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=10s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectProc=invisible
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+RemoveIPC=yes
+
+[Install]
+WantedBy=multi-user.target

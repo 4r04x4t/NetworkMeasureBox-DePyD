@@ -101,6 +101,9 @@ func machine() system {
 func entry(sys system, args []string, stdout, stderr io.Writer) int {
 	state := sys.install(sandboxMode)
 	applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)
+	if code, done := ooklaCommand(state, args, stdout, stderr); done {
+		return code
+	}
 	if code, ok := configEntry(state, args, stdout, stderr); ok {
 		return code
 	}

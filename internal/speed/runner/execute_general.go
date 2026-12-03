@@ -116,6 +116,14 @@ func (r *Runner) runHTTP(j *job, m EngineMaker, conf speedconf.Settings) bool {
 	if ok, stop := r.startable(j, deadline, ""); !ok {
 		return stop
 	}
+	switch r.held(j, m, conf) {
+	case ReasonEnginePaused:
+		r.skipRow(j, "", ReasonEnginePaused)
+		return false
+	case ReasonEngineInterval:
+		r.noRow(j, ReasonEngineInterval, "")
+		return false
+	}
 	e, err := m.Make(conf)
 	if err != nil {
 		r.configRow(j, m.Code)
@@ -189,7 +197,9 @@ func (r *Runner) runHTTPEngine(j *job, e speed.Engine, t target, family int, dea
 	bd := r.boundDial(family)
 	req := speed.Request{Dial: bd.dial, Clock: r.o.Clock, Budget: v.Budget, Trigger: trig,
 		Link: speed.Link{Name: t.link}, Plan: speed.Plan{Direction: speed.DirectionBoth}, Meter: &speed.Meter{}}
+	r.attempt(e.Code())
 	res, ran := r.safeRunWith(ctx, e, req)
+	r.settle(e.Code(), res, ran)
 	samp := stop()
 	u := usageRun{link: t.link, class: t.facts.Class, metered: t.facts.Metered, ran: ran,
 		engine: res.Usage.BytesDown + res.Usage.BytesUp, counter: samp.Counter(), resets: samp.Resets()}

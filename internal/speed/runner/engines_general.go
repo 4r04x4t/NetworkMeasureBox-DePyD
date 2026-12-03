@@ -38,6 +38,9 @@ type EngineMaker struct {
 	Make func(speedconf.Settings) (speed.Engine, error)
 	// Bounds are the engine's deadline and budget overshoot with these settings (D9).
 	Bounds func(speedconf.Settings) (deadline time.Duration, overshoot uint64)
+	// MinInterval, when set, is the least time between two attempts of a run a person did not
+	// start (Ookla's hourly rule); nil or 0 = none.
+	MinInterval func(speedconf.Settings) time.Duration
 }
 
 // LookupFunc looks a name up for one family ("ip4" or "ip6"; netx.Resolver.Lookup).
@@ -52,6 +55,8 @@ type GeneralOptions struct {
 	// Lookup resolves the HTTP engines' server names (the orchestrator's decision: iPerf3's
 	// names stay with Options.Resolve).
 	Lookup LookupFunc
+	// Pauses keeps the engines' attempts and refusal pauses across restarts; nil = memory only.
+	Pauses PauseStore
 }
 
 // GeneralStatus are the general build's status members (R9).
@@ -68,6 +73,7 @@ type generalState struct {
 	lastEngine  string
 	heldCode    string // the engine of a held start's row: the first plannable engine
 	configNotes map[string]clock.Mono
+	pauses      map[string]PauseRecord
 }
 
 // jobGeneral is a job's engine: the one asked ("" = automated_engine), the code of its

@@ -147,6 +147,33 @@ func startRTRConsent(state sandbox.Outcome, withdraw bool, stdout, stderr io.Wri
 	return fulld.RTRConsentSystem(withdraw, stdout, stderr)
 }
 
+// The Ookla commands of the full build (package M-10; owner, 2026-12-03), each alone.
+func ooklaFlags() map[string]string {
+	return map[string]string{"--ookla-accept": "accept", "--ookla-withdraw": "withdraw", "--ookla-install": "install"}
+}
+
+// ooklaCommand runs --ookla-accept, --ookla-withdraw or --ookla-install when args name one
+// (done true); anything else is run's. Behind the same Require, then fulld.OoklaCommand as the
+// caller (root only). The router build's ooklaCommand is a constant "not mine".
+func ooklaCommand(state sandbox.Outcome, args []string, stdout, stderr io.Writer) (int, bool) {
+	named, flags := false, ooklaFlags()
+	for _, a := range args {
+		if _, ok := flags[a]; ok {
+			named = true
+		}
+	}
+	if !named {
+		return 0, false
+	}
+	if len(args) != 1 {
+		return usageError(stderr, fmt.Errorf("%s takes no other option", args[0])), true
+	}
+	if _, err := sandbox.Require(state); err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err), true
+	}
+	return fulld.OoklaCommandSystem(flags[args[0]], stdout, stderr), true
+}
+
 // configEntry runs a settings command when args name one (ok true), behind the same Require and
 // refusal as every other command.
 func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer) (int, bool) {
