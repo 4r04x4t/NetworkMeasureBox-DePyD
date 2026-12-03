@@ -34,6 +34,7 @@ ExecStart=/usr/bin/nmbd --daemon
 User=nmbd
 RuntimeDirectory=nmbd
 RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=restart
 StateDirectory=nmbd
 StateDirectoryMode=0700
 Restart=on-failure
