@@ -211,6 +211,7 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 	}
 	h.closeStore, h.db, h.files = st.Close, st, filepath.Join(p.StateRoot, folderName)
 	h.conf = p.speedconfSource()
+	h.importStaged(filepath.Join(p.StateRoot, historyFolder)) // package C-02c
 	return h, nil
 }
 
