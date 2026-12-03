@@ -183,3 +183,34 @@ func TestPauseOnBootTime(t *testing.T) {
 		t.Fatal("reboot: still paused after the wall-clock end")
 	}
 }
+
+// Orchestrator 2026-12-03 (M-06): a scheduled run refused with Retry-After 3600 s (Cloudflare's
+// 429; the fake LibreSpeed stands in for any HTTP engine) keeps that engine out of the cycles
+// until it expires, with no start; the other engines of the cycle still run; after it the
+// engine runs again.
+func TestScheduledRetryAfterSkipsEngineOthersRun(t *testing.T) {
+	m := newMulti(t, nil, nil)
+	m.edit(func(c *speedconf.Settings) { c.Speedtest.Iperf3IntervalMin, c.Speedtest.LibreSpeed.IntervalMin = 15, 15 })
+	m.ls.set(refusing(3600 * time.Second))
+	m.r.Start()
+	m.pass(2*time.Minute, time.Minute)
+	if len(m.ls.calls()) != 1 || len(m.eng.calls()) != 1 {
+		t.Fatalf("first cycle: ls %d iperf3 %d rows %s", len(m.ls.calls()), len(m.eng.calls()), engines(m.rows()))
+	}
+	m.ls.set(nil)
+	m.pass(55*time.Minute, time.Minute)
+	if len(m.ls.calls()) != 1 {
+		t.Fatalf("started inside Retry-After: rows %s", engines(m.rows()))
+	}
+	if rows := m.rows(); len(rows) < 3 || str(rows[2].ReasonCode) != string(ReasonEnginePaused) {
+		t.Fatalf("no engine_paused row: %s", engines(rows))
+	}
+	if len(m.eng.calls()) < 3 {
+		t.Fatalf("the other engine did not run in the next cycles: rows %s", engines(m.rows()))
+	}
+	m.pass(70*time.Minute, time.Minute)
+	if len(m.ls.calls()) < 2 {
+		t.Fatalf("not started after Retry-After: rows %s", engines(m.rows()))
+	}
+	t.Logf("rows %s", engines(m.rows()))
+}
