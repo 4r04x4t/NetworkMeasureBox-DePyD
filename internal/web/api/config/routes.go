@@ -13,9 +13,11 @@ import (
 
 // Route ids and the address (F-04e 4.17 rows config.get, config.set).
 const (
-	RouteGet = "config.get"
-	RouteSet = "config.set"
-	path     = "/api/config"
+	RouteGet  = "config.get"
+	RouteSet  = "config.set"
+	RouteKeys = "config.keys"
+	path      = "/api/config"
+	keysPath  = "/api/config/keys"
 )
 
 // Limits (F-04e 4.2, 4.17; RT-WEB-2 webactions.go D8, kept global for the box).
@@ -40,6 +42,8 @@ func (a *Area) routes() []server.Route {
 			Handler: a.serveGet},
 		{ID: RouteSet, Method: http.MethodPost, Pattern: path, Role: server.RoleOwner, Rate: server.RateAction,
 			MaxBody: maxSetBody, Body: a.setFields(), Handler: a.serveSet},
+		{ID: RouteKeys, Method: http.MethodGet, Pattern: keysPath, Role: server.RoleOwner, Rate: server.RateRead,
+			Handler: a.serveKeys},
 	}
 }
 

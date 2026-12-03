@@ -38,7 +38,8 @@ func (p Places) webSettings() webSettings {
 // configArea registers the settings area on srv with the daemon's clock and audit.
 func configArea(s webSettings) area {
 	return func(srv *server.Server, p routerd.GeneralParts) error {
-		a, err := config.New(config.Deps{Clock: p.Clock, Settings: s, Table: speedconf.NewWebTable(s.ws.Limits), Audit: p.Audit})
+		a, err := config.New(config.Deps{Clock: p.Clock, Settings: s, Table: speedconf.NewWebTable(s.ws.Limits),
+			Root: s.src, Audit: p.Audit})
 		if err != nil {
 			return err
 		}

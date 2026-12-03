@@ -755,6 +755,7 @@
     },
     "iperf.auto_direction": {
       "allowed": ["both", "download", "upload"],
+      "api_name": "iperf_direction",
       "apply": "live",
       "class": "plain",
       "confirm": "none",
@@ -3880,6 +3881,7 @@
       ]
     },
     "speedtest.daily_data_limit_mb": {
+      "api_name": "daily_data_limit_mb",
       "apply": "live",
       "class": "plain",
       "confirm": "none",
@@ -4004,6 +4006,7 @@
       ]
     },
     "speedtest.iperf3_interval_min": {
+      "api_name": "iperf3_interval_min",
       "apply": "live",
       "class": "plain",
       "confirm": "none",
@@ -5785,6 +5788,22 @@
       "status": "active",
       "type": "file_name",
       "writers": ["api", "cli"]
+    },
+    "web.trusted_interfaces": {
+      "access_key": true,
+      "apply": "restart:web",
+      "class": "plain",
+      "confirm": "none",
+      "default": "",
+      "desc": "native key (S-02w; briefs S-01g Q1, S-01h D5(a)): the interfaces whose peers the general web server trusts beside the loopback; empty = the loopback only; any invalid value trusts nothing more (fail closed); root's file only; the general reader also takes names separated by spaces",
+      "doc": "config.web.trusted_interfaces",
+      "maxitems": 16,
+      "owner": "S-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "list<ifname>",
+      "writers": ["cli"]
     },
     "wifi_share.address": {
       "apply": "live",

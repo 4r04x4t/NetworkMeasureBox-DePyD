@@ -62,6 +62,9 @@ func buildNames(t *speedconf.WebTable, keys *schema.Table) (names, error) {
 		if !ok || len(k.APIAliases) > 1 {
 			return n, errors.New("web/api/config: no single key row for field " + form)
 		}
+		if err := webWritable(k); err != nil {
+			return n, err
+		}
 		e := entry{form: form, key: key, api: k.APIName, typ: k.Type, allowed: slices.Clone(k.Allowed)}
 		if e.api == "" {
 			e.api = key // pending api_name in keys.json
@@ -109,4 +112,16 @@ func keyOfField(t *speedconf.WebTable, count, i int) (string, error) {
 		return "", errors.New("web/api/config: the web table encodes a field in an unknown form")
 	}
 	return lines[0][1:len(lines[0])-1] + "." + key, nil
+}
+
+// webWritable refuses a web key the page must never write (SETTINGS-ALL, fail closed): a secret
+// (never sent back, so never edited here), an access key (the page would widen or narrow its own
+// reach: root's file or the CLI only), a key whose change needs the timed confirm of F-04a 3.10.5
+// (not built on the general build yet) and a key that is not active.
+func webWritable(k schema.Key) error {
+	switch {
+	case k.Class == schema.ClassSecret, k.AccessKey, k.Confirm != "none", k.Status != schema.StatusActive:
+		return errors.New("web/api/config: " + k.Name + " may not be written from the web page")
+	}
+	return nil
 }

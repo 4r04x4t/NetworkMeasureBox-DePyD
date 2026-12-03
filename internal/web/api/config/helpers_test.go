@@ -136,6 +136,7 @@ type bed struct {
 	stepMu sync.Mutex
 	cookie string
 	csrf   string
+	area   *config.Area
 }
 
 func newBed(t testing.TB, root string) *bed {
@@ -152,7 +153,7 @@ func newBed(t testing.TB, root string) *bed {
 	b.st = &store{src: speedconf.Source{Folder: conf, Owner: uint32(os.Getuid())}, log: &b.steps} // #nosec G115 -- a uid fits
 	b.login = newLogin(t, b.clk, dir)
 	area, err := config.New(config.Deps{Clock: b.clk, Settings: b.st, Table: speedconf.NewWebTable(limits),
-		Audit: func(event string, names []string) { b.audits = append(b.audits, event+":"+strings.Join(names, ",")) }})
+		Root: b.st.src, Audit: func(event string, names []string) { b.audits = append(b.audits, event+":"+strings.Join(names, ",")) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,6 +167,7 @@ func newBed(t testing.TB, root string) *bed {
 	if err != nil {
 		t.Fatal(err)
 	}
+	b.area = area
 	if err := area.Register(b.srv); err != nil {
 		t.Fatal(err)
 	}

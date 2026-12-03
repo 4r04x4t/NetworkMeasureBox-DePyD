@@ -15,7 +15,7 @@ import (
 func FuzzS02d_ChangeSet(f *testing.F) {
 	for _, s := range []string{`{"iperf_port":5300,"current_password":"` + password + `"}`,
 		`{"clear":["iperf_port"],"current_password":"` + password + `"}`, `{"iperf_target_host":"192.0.2.9","current_password":"x"}`,
-		`{"iperf.auto_direction":"upload","speedtest.daily_data_limit_mb":1.5e3,"current_password":"` + password + `"}`,
+		`{"iperf_direction":"upload","daily_data_limit_mb":1.5e3,"current_password":"` + password + `"}`,
 		`{"iperf_protocol":"udp"}`, `[]`, `{"clear":[1]}`, `{"iperf_port":{"a":1}}`} {
 		f.Add(s)
 	}

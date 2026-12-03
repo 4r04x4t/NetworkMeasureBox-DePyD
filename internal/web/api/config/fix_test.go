@@ -38,11 +38,11 @@ func TestS02d_ConcurrentSavesOneWrite(t *testing.T) {
 // M5: the effective value of a locked key is no change and not refused; a real change is.
 func TestS02d_LockedEqualIsNoChange(t *testing.T) {
 	b := newBed(t, rootConf+"bidir = true\n")
-	if a := b.set(`"iperf.auto_direction":"both","iperf_port":5300`); a.status != 200 ||
+	if a := b.set(`"iperf_direction":"both","iperf_port":5300`); a.status != 200 ||
 		!strings.Contains(string(a.body), `"saved_keys":["iperf_port"]`) {
 		t.Fatalf("equal locked value: %d %s", a.status, a.body)
 	}
-	if a := b.set(`"iperf.auto_direction":"download"`); a.status != 400 || !strings.Contains(string(a.body), "locked_by_file") {
+	if a := b.set(`"iperf_direction":"download"`); a.status != 400 || !strings.Contains(string(a.body), "locked_by_file") {
 		t.Fatalf("locked change: %d %s", a.status, a.body)
 	}
 }
