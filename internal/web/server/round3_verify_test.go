@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -51,24 +52,40 @@ func TestVerifyH2StreamsUnbounded(t *testing.T) {
 		c.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, Time: certTime, MinVersion: tls.VersionTLS12}
 	})
 	clientTLS := &tls.Config{RootCAs: pool, ServerName: "localhost", Time: certTime, MinVersion: tls.VersionTLS12}
-	tr := &http.Transport{ForceAttemptHTTP2: true, TLSClientConfig: clientTLS, MaxConnsPerHost: 1,
-		DialContext: func(context.Context, string, string) (net.Conn, error) { return b.dial(loopback, client), nil }}
-	defer tr.CloseIdleConnections()
-	// warm the one connection
-	r0, _ := http.NewRequestWithContext(t.Context(), "GET", "https://localhost/api/health", nil)
-	if resp, err := tr.RoundTrip(r0); err == nil {
+	// MaxConnsPerAddr connections from one address, each with MaxStreamsPerConn login streams:
+	// without a bound on the bodies, all of them are read at once.
+	const conns, perConn = server.MaxConnsPerAddr, server.MaxStreamsPerConn
+	const streams = conns * perConn
+	var trs []*http.Transport
+	for range conns {
+		tr := &http.Transport{ForceAttemptHTTP2: true, TLSClientConfig: clientTLS, MaxConnsPerHost: 1,
+			HTTP2:       &http.HTTP2Config{StrictMaxConcurrentRequests: true},
+			DialContext: func(context.Context, string, string) (net.Conn, error) { return b.dial(loopback, client), nil }}
+		defer tr.CloseIdleConnections()
+		r0, _ := http.NewRequestWithContext(t.Context(), "GET", "https://localhost/api/health", nil)
+		resp, err := tr.RoundTrip(r0)
+		if err != nil {
+			t.Fatal(err)
+		}
 		_ = resp.Body.Close()
-	} else {
-		t.Fatal(err)
+		if resp.ProtoMajor != 2 {
+			t.Fatalf("HTTP/%d, want HTTP/2", resp.ProtoMajor)
+		}
+		trs = append(trs, tr)
 	}
-	const streams = 200
+	// Every stream ends in a known state: its body is being read (it stays there, the body never
+	// ends), or its round trip returned (503 "overloaded"). The test waits until all of them
+	// are accounted for, so it does not depend on timing.
+	var returned atomic.Int64
 	var writers []*io.PipeWriter
-	for range streams {
+	for i := range streams {
 		pr, pw := io.Pipe()
 		writers = append(writers, pw)
 		req, _ := http.NewRequestWithContext(t.Context(), "POST", "https://localhost/api/auth/login", pr)
 		req.Header.Set("Content-Type", "application/json")
+		tr := trs[i/perConn]
 		go func() {
+			defer returned.Add(1)
 			if resp, err := tr.RoundTrip(req); err == nil {
 				_ = resp.Body.Close()
 			}
@@ -81,16 +98,22 @@ func TestVerifyH2StreamsUnbounded(t *testing.T) {
 		}
 	}()
 	reading := 0
-	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		buf := make([]byte, 64<<20)
 		reading = strings.Count(string(buf[:runtime.Stack(buf, true)]), "server.(*Server).readBody(")
-		if reading >= streams {
+		if reading+int(returned.Load()) >= streams {
 			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("not settled: %d bodies read, %d of %d round trips returned", reading, returned.Load(), streams)
 		}
 	}
 	if reading > server.MaxConnsPerAddr {
 		t.Fatalf("%d open connection(s) (limit %d per address) carry %d login bodies being read at once",
 			b.srv.OpenConns(), server.MaxConnsPerAddr, reading)
+	}
+	if reading == 0 {
+		t.Fatal("no body was read at all; the test proves nothing")
 	}
 }
 

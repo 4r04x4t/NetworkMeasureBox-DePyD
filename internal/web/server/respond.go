@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -55,7 +56,12 @@ func (s *Server) input(x *exchange) *Error {
 	if x.r.Method != http.MethodPost {
 		return nil
 	}
+	leave := s.bodies.enter(netip.AddrPortFrom(x.peer, 0), x.local)
+	if leave == nil {
+		return errCode(CodeOverloaded, "too many request bodies at once")
+	}
 	raw, e := s.readBody(x)
+	leave()
 	if e != nil {
 		return e
 	}

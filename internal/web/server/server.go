@@ -100,10 +100,11 @@ func LoopbackOnly(local netip.AddrPort) Network {
 
 // Server is one web server; New makes it.
 type Server struct {
-	cfg   Config
-	base  clock.Mono
-	rates rates
-	cop   *http.CrossOriginProtection
+	cfg    Config
+	base   clock.Mono
+	rates  rates
+	bodies *bodyGate // bodies being read at once (HTTP/2 streams included)
+	cop    *http.CrossOriginProtection
 
 	headerTimeout, idleTimeout, writeTimeout time.Duration
 
@@ -135,7 +136,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Notice == nil {
 		cfg.Notice = func(string) {}
 	}
-	s := &Server{cfg: cfg, base: cfg.Clock.Mono(), rates: newRates(), cop: http.NewCrossOriginProtection(),
+	s := &Server{cfg: cfg, base: cfg.Clock.Mono(), rates: newRates(), bodies: newBodyGate(cfg.Trust), cop: http.NewCrossOriginProtection(),
 		headerTimeout: headerTimeout, idleTimeout: idleTimeout, writeTimeout: writeTimeout}
 	for _, rt := range s.ownRoutes() {
 		if err := s.add(rt); err != nil {
@@ -332,7 +333,7 @@ func (s *Server) network(x *exchange) *Error {
 func (s *Server) role(x *exchange) *Error {
 	need := x.route.Role == RoleOwner || x.route.Role == RoleFirstStart
 	if x.route.Role == RolePublic {
-		need = !(x.trusted && s.cfg.PublicResults != nil && s.cfg.PublicResults())
+		need = !(s.cfg.PublicResults != nil && s.cfg.PublicResults())
 	}
 	switch {
 	case !need || x.session:

@@ -61,19 +61,19 @@ type connPool struct {
 func newLimitListener(ln net.Listener, clk clock.Clock, plain bool, notice func(string),
 	trust func(local netip.AddrPort) Network) *limitListener {
 	return &limitListener{Listener: ln, clk: clk, plain: plain, notice: notice, trust: trust,
-		slots: make(chan struct{}, refuseWriters), pools: [2]connPool{
-			{max: MaxConns, maxPer: MaxConnsPerAddr, per: map[netip.Addr]int{}},
-			{max: MaxUntrustedConns, maxPer: MaxUntrustedPerAddr, per: map[netip.Addr]int{}},
-		}}
+		slots: make(chan struct{}, refuseWriters), pools: newPools()}
 }
 
 // poolOf picks the pool and the counted address of a connection. The trust decision is the
 // same one network() makes per request; without both addresses it is untrusted (fail closed).
 func (l *limitListener) poolOf(c net.Conn) (int, netip.Addr) {
-	peer := addrPortOf(c.RemoteAddr())
-	local := addrPortOf(c.LocalAddr())
+	return poolKey(addrPortOf(c.RemoteAddr()), addrPortOf(c.LocalAddr()), l.trust)
+}
+
+// poolKey is the pool (0 trusted, 1 not trusted) and the counted address of a peer.
+func poolKey(peer, local netip.AddrPort, trust func(netip.AddrPort) Network) (int, netip.Addr) {
 	addr := peer.Addr().WithZone("")
-	if peer.IsValid() && local.IsValid() && l.trust(local) == NetTrusted {
+	if peer.IsValid() && local.IsValid() && trust(local) == NetTrusted {
 		return 0, addr
 	}
 	if addr.Is6() {
@@ -103,7 +103,23 @@ func (l *limitListener) Accept() (net.Conn, error) {
 func (l *limitListener) take(pool int, addr netip.Addr) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	p := &l.pools[pool]
+	return l.pools[pool].take(addr)
+}
+
+func (l *limitListener) release(pool int, addr netip.Addr) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.pools[pool].release(addr)
+}
+
+func newPools() [2]connPool {
+	return [2]connPool{
+		{max: MaxConns, maxPer: MaxConnsPerAddr, per: map[netip.Addr]int{}},
+		{max: MaxUntrustedConns, maxPer: MaxUntrustedPerAddr, per: map[netip.Addr]int{}},
+	}
+}
+
+func (p *connPool) take(addr netip.Addr) bool {
 	if p.total >= p.max || p.per[addr] >= p.maxPer {
 		return false
 	}
@@ -112,13 +128,40 @@ func (l *limitListener) take(pool int, addr netip.Addr) bool {
 	return true
 }
 
-func (l *limitListener) release(pool int, addr netip.Addr) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	p := &l.pools[pool]
+func (p *connPool) release(addr netip.Addr) {
 	p.total--
 	if p.per[addr]--; p.per[addr] <= 0 {
 		delete(p.per, addr)
+	}
+}
+
+// bodyGate bounds the request bodies being read at once by the same limits as the
+// connections (F-04e 4.2; KF-0273/KF-0278). Over HTTP/1.1 a connection reads one body at a
+// time, so the gate never refuses there; over HTTP/2 one connection carries up to
+// MaxStreamsPerConn streams, and without the gate 16 connections from one address would read
+// 64 bodies at once. A body over the gate gets 503 "overloaded".
+type bodyGate struct {
+	mu    sync.Mutex
+	trust func(local netip.AddrPort) Network
+	pools [2]connPool
+}
+
+func newBodyGate(trust func(local netip.AddrPort) Network) *bodyGate {
+	return &bodyGate{trust: trust, pools: newPools()}
+}
+
+// enter takes a place for one body; the returned func gives it back, nil when there is none.
+func (g *bodyGate) enter(peer, local netip.AddrPort) func() {
+	pool, addr := poolKey(peer, local, g.trust)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.pools[pool].take(addr) {
+		return nil
+	}
+	return func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		g.pools[pool].release(addr)
 	}
 }
 
