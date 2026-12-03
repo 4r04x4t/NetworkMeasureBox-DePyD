@@ -40,6 +40,8 @@ func IntervalMin(st speedconf.Speedtest, engine string) int64 {
 		return st.FastcomIntervalMin
 	case "rtr":
 		return st.RTRIntervalMin
+	case "ookla":
+		return st.OoklaIntervalMin
 	}
 	return 0
 }

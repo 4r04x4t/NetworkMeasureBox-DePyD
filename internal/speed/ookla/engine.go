@@ -63,12 +63,13 @@ var ErrTermsRequired = errors.New("ookla: the owner's acceptance for this progra
 // ErrUnavailable: no program, an unpinned one or one whose hash does not match (4.1, 4.2).
 var ErrUnavailable = errors.New("ookla: the program is not installed or not verified")
 
-// Install is the install record of the program (4.2): where it is, its version and the
-// SHA-256 of the program file pinned at install.
+// Install is the install record of the program (4.2): where it is, its version, the SHA-256
+// of the archive it came from (one of the pins) and of the program file, taken at install.
 type Install struct {
-	Path    string // absolute, inside STATE/thirdparty/ookla/<version>/
-	Version string // e.g. "1.2.0"
-	SHA256  [32]byte
+	Path    string   // absolute, inside STATE/thirdparty/ookla/<version>/
+	Version string   // e.g. "1.2.0"
+	Archive [32]byte // the archive's pinned SHA-256
+	SHA256  [32]byte // the program file's SHA-256
 }
 
 // Deps are the engine's outside parts.

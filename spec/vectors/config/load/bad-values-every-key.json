@@ -7011,7 +7011,7 @@
             }
           ],
           "values": {
-            "speedtest.mixed_engines": "ookla,cloudflare,fastcom,rtr,iperf3"
+            "speedtest.mixed_engines": "cloudflare,fastcom,rtr,iperf3"
           }
         }
       },
@@ -7037,7 +7037,7 @@
             }
           ],
           "values": {
-            "speedtest.mixed_engines": "ookla,cloudflare,fastcom,rtr,iperf3"
+            "speedtest.mixed_engines": "cloudflare,fastcom,rtr,iperf3"
           }
         }
       },

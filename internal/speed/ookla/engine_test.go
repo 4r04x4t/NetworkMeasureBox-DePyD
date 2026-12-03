@@ -42,7 +42,7 @@ type bed struct {
 
 func accepted(in Install) Acceptance {
 	return Acceptance{PersonalUse: true, Licence: true, Privacy: true, At: time.Unix(1, 0).UTC(),
-		Version: in.Version, SHA256: in.SHA256, SummaryVersion: 1}
+		Version: in.Version, Archive: in.Archive, SummaryVersion: 1}
 }
 
 // newBed copies this test binary as the fake program "speedtest" (0755, pinned) and makes the engine.
@@ -64,7 +64,7 @@ func newBed(t *testing.T) *bed {
 	if err := os.WriteFile(prog, b, 0o700); err != nil { // #nosec G306,G703 -- the fake program in t.TempDir
 		t.Fatal(err)
 	}
-	in := Install{Path: prog, Version: testVersion, SHA256: sha256.Sum256(b)}
+	in := Install{Path: prog, Version: testVersion, Archive: [32]byte{7}, SHA256: sha256.Sum256(b)}
 	home, tmp := filepath.Join(dir, "home"), filepath.Join(dir, "tmp")
 	if err := os.MkdirAll(tmp, 0o700); err != nil {
 		t.Fatal(err)
@@ -153,9 +153,9 @@ func TestNewProgramVersionAsksAgain(t *testing.T) {
 		t.Error("new version accepted")
 	}
 	n = in
-	n.SHA256[0] ^= 1
+	n.Archive[0] ^= 1
 	if a.ValidFor(n) {
-		t.Error("new hash accepted")
+		t.Error("new archive accepted")
 	}
 }
 

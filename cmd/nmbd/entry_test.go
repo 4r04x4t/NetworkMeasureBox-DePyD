@@ -271,6 +271,7 @@ func TestMainAndEntryAreExactlyTheHandOff(t *testing.T) {
 		"entry": {
 			"state := sys.install(sandboxMode)",
 			"applyProfile(sys.getenv, sys.setProcs, sys.setLimit, sys.setGC, sys.writeOOM, stderr)",
+			"if code, done := ooklaCommand(state, args, stdout, stderr); done { return code }",
 			"return run(args, stdout, stderr, sys.build, func(out, errOut io.Writer) int { return sys.daemon(state, out, errOut) }, func(asJSON bool, out, errOut io.Writer) int { return sys.status(state, asJSON, out, errOut) }, func(outages bool, out, errOut io.Writer) int { return sys.results(state, outages, out, errOut) }, func(cancel bool, out, errOut io.Writer) int { return sys.speed(state, cancel, out, errOut) }, func(clear bool, out, errOut io.Writer) int { return sys.webPassword(state, clear, out, errOut) }, func(out, errOut io.Writer) int { return sys.speedDirect(state, out, errOut) }, rtrConsentOf(sys, state))",
 		},
 	}
@@ -387,8 +388,8 @@ func TestSandboxNamesAreTheReviewedOnes(t *testing.T) {
 			return true
 		})
 	}
-	if uses["Install"] != 1 || uses["Require"] != 12 {
-		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 12 (all uses: %v)", uses["Install"], uses["Require"], uses)
+	if uses["Install"] != 1 || uses["Require"] != 13 {
+		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 13 (all uses: %v)", uses["Install"], uses["Require"], uses)
 	}
 	for name := range uses {
 		switch name {

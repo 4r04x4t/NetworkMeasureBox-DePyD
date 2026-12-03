@@ -50,8 +50,8 @@ func FuzzClassify(f *testing.F) {
 func FuzzAcceptanceRecord(f *testing.F) {
 	f.Add(true, true, true, int64(1), "1.2.0", 1, byte(1))
 	f.Fuzz(func(t *testing.T, p, l, g bool, at int64, ver string, sv int, h byte) {
-		in := Install{Path: "/x", Version: "1.2.0", SHA256: [32]byte{1}}
-		a := Acceptance{PersonalUse: p, Licence: l, Privacy: g, Version: ver, SummaryVersion: sv, SHA256: [32]byte{h}}
+		in := Install{Path: "/x", Version: "1.2.0", Archive: [32]byte{1}}
+		a := Acceptance{PersonalUse: p, Licence: l, Privacy: g, Version: ver, SummaryVersion: sv, Archive: [32]byte{h}}
 		if at != 0 {
 			a.At = time.Unix(at, 0)
 		}

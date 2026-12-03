@@ -40,6 +40,7 @@ func Allowed() []Place {
 		{"internal/clock", KindTest, []string{RuleManualSource}, "C-05's own tests may build a ManualSource (F-04d 4.9.5)"},
 		{"internal/testbed/...", KindBoth, []string{RuleManualSource}, "FakeClock takes its Mono values from clock.NewManualSource (F-04d 4.9.5, O-F04-453)"},
 		{"platform/linux/exec", KindProduct, []string{RuleExec}, "F-04's command runner: the one product place that runs tools (F-04d 4.0.6)"},
+		{"internal/speed/ookla", KindProduct, []string{RuleExec}, "M-10: one-shot run of the pinned, hash-checked Ookla program (brief M-10 B-01 until F-04d's runner takes HOME/XDG/TMPDIR)"},
 		{"tools/depcheck", KindBoth, f00Rules(), "F-00's tool, written before the test bed and checked by F-00's own gate"},
 		{"tools/depcheck", KindTest, []string{RuleLiteral}, "its table tests carry the project addresses of real dependencies (go.dev, git-scm.com) as data of the DEPENDENCIES.md rows they parse; nothing is fetched or dialled"},
 		{"tools/privscan", KindBoth, append(f00Rules(), RuleLiteral, RuleBareSkip), "F-00's tool, written before the test bed and checked by F-00's own gate; the privacy scanner's tests need addresses and MACs that are not reserved, and skip the history case without git"},

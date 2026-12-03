@@ -12,7 +12,7 @@ import (
 func defaultSpeedtest() Speedtest {
 	return Speedtest{Iperf3IntervalMin: 60, OoklaIntervalMin: 60, ScheduleMode: schema.SpeedtestScheduleModeScheduled,
 		ScheduleJitterPct: 10, AutomatedEngine: schema.SpeedtestAutomatedEngineAll,
-		MixedEngines: []string{"ookla", "cloudflare", "fastcom", "rtr", "iperf3"},
+		MixedEngines: []string{"cloudflare", "fastcom", "rtr", "iperf3"}, // Ookla by hand only (owner, 2026-12-03)
 		LibreSpeed:   LibreSpeed{Streams: 4, Duration: 10, AllowHTTP: true, ListURL: listURLDefault()}}
 }
 

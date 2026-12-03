@@ -17,7 +17,7 @@ type Acceptance struct {
 	Privacy        bool      // the privacy notice (--accept-gdpr)
 	At             time.Time // UTC
 	Version        string    // program version accepted for (D-06)
-	SHA256         [32]byte  // program hash accepted for
+	Archive        [32]byte  // the pinned archive hash accepted for
 	SummaryVersion int       // NMB's own summary text version, > 0
 }
 
@@ -28,10 +28,10 @@ func (a Acceptance) ValidFor(in Install) bool {
 	if !a.PersonalUse || !a.Licence || !a.Privacy || a.At.IsZero() || a.SummaryVersion <= 0 {
 		return false
 	}
-	if a.Version == "" || a.Version != in.Version || a.SHA256 == ([32]byte{}) {
+	if a.Version == "" || a.Version != in.Version || a.Archive == ([32]byte{}) {
 		return false
 	}
-	return subtle.ConstantTimeCompare(a.SHA256[:], in.SHA256[:]) == 1
+	return subtle.ConstantTimeCompare(a.Archive[:], in.Archive[:]) == 1
 }
 
 // validVersion: digits and dots only, 1..16 bytes (a folder name and an argv-free value).

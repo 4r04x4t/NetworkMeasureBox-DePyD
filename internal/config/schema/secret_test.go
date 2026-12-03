@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"testing"
 
 	"nmb/internal/testbed/host"
@@ -75,7 +76,7 @@ func TestDefaultsTyped(t *testing.T) {
 		t.Errorf("numbers: %v %v", d.Speedtest.OoklaIntervalMin, d.Probe.PingIntervalMS)
 	case d.Speedtest.ServerID.Set || d.USBUplink.DailyLimitMB.Set || d.DataCap.WifiMB.Set:
 		t.Errorf("auto and not-set values must be unset, never 0")
-	case len(d.Speedtest.MixedEngines) != 5 || d.Speedtest.MixedEngines[0] != SpeedtestMixedEnginesItemOokla:
+	case len(d.Speedtest.MixedEngines) != 4 || slices.Contains(d.Speedtest.MixedEngines, SpeedtestMixedEnginesItemOokla): // Ookla by hand only (owner, 2026-12-03)
 		t.Errorf("mixed_engines %v", d.Speedtest.MixedEngines)
 	case d.Network.WifiSSID != "" || d.Network.WifiPSK.IsSet() || d.Web.AdminPasswordHash.IsSet():
 		t.Errorf("generated keys have no default value")

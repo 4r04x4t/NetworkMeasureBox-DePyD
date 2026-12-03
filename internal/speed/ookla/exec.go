@@ -58,6 +58,7 @@ func (e *Engine) exec(ctx context.Context, req speed.Request, args []string) out
 	cmd.WaitDelay = e.tm.grace // a child holding the pipes cannot hold Wait
 	e.log("ookla_start")
 	if err := cmd.Start(); err != nil {
+		e.log("ookla_start_failed") // EPERM under a filter that refuses fork and execve
 		return output{exit: -1, startErr: true}
 	}
 	done := make(chan error, 1)

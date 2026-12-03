@@ -29,8 +29,9 @@ import (
 // opens the daemon's state folder, where RTR keeps its consent and client UUID per service.
 func engineSet(read func() (*debug.BuildInfo, bool), src netx.Sources, state StateOpener) runner.GeneralOptions {
 	return runner.GeneralOptions{
-		Engines: []runner.EngineMaker{rtrEngine(Identity(read), state), libreSpeed(Identity(read)), fastCom(Identity(read)), ooklaEngine()},
+		Engines: []runner.EngineMaker{rtrEngine(Identity(read), state), libreSpeed(Identity(read)), fastCom(Identity(read)), ooklaEngine(state, state.Root)},
 		Lookup:  lookup(src),
+		Pauses:  pauseStore{st: rtrState{o: state}},
 	}
 }
 
@@ -38,6 +39,7 @@ func engineSet(read func() (*debug.BuildInfo, bool), src netx.Sources, state Sta
 type StateOpener struct {
 	Open func() (*statefile.Dir, error)
 	Rule statefile.FileRule
+	Root string // the state root (STATE), for the folders the installer makes there
 }
 
 // rtrEngine is M-08's engine with the build's identity, the system roots, RTR's default control

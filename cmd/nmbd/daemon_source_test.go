@@ -188,7 +188,7 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		// sandbox.Require (TestFullStartsAreRequireThenRun), and the refusal; every value they
 		// are given is built by internal/fulld, which names no way in (its TestOnlyValuesOfRouterd).
 		fullSource + " Run": 1, fullSource + " Status": 1, fullSource + " Results": 1, fullSource + " SpeedTest": 1,
-		fullSource + " RefuseStart": 7,
+		fullSource + " RefuseStart": 8, // + --ookla-* (M-10)
 		// RT-WEB-2: where the web page's own speed settings live (the stick's mount-checked opener,
 		// the file's rule, the engine's limits): the result type of routerWebSettings and its literal.
 		// It is handed into WebDeps and its reader into the settings read; nothing is opened here.

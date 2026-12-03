@@ -12,7 +12,7 @@ import (
 
 // Archive limits (brief 4.2; † values of the brief).
 const (
-	archiveMax = 8 << 20
+	archiveMax = ArchiveMax
 	manualMax  = 256 << 10
 	memberMax  = 64
 	memberProg = "speedtest"
@@ -81,3 +81,6 @@ func member(tr *tar.Reader, h *tar.Header, p *Program) error {
 	*dst = b
 	return nil
 }
+
+// ArchiveMax is the largest archive accepted (brief 4.2: 8 MiB; the archive is about 1.1 MB).
+const ArchiveMax = 8 << 20
