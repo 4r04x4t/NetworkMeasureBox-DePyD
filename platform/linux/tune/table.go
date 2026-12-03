@@ -47,6 +47,10 @@ func keys() []Key {
 	return []Key{
 		b("net/ipv4/conf/all/ignore_routes_with_linkdown"),
 		b("net/ipv6/conf/all/ignore_routes_with_linkdown"),
+		b("net/ipv4/conf/{link}/ignore_routes_with_linkdown"),
+		b("net/ipv6/conf/{link}/ignore_routes_with_linkdown"),
+		// read only: no word is accepted for a write (netd reads it before choosing bbr)
+		{Path: "net/ipv4/tcp_available_congestion_control", Kind: KindWord},
 		{Path: "net/core/default_qdisc", Kind: KindWord, Words: []string{"fq", "fq_codel", "pfifo_fast", "cake"}},
 		{Path: "net/ipv4/tcp_congestion_control", Kind: KindWord, Words: []string{"bbr", "cubic", "reno"}},
 		n("net/core/rmem_max", 4096, big), n("net/core/wmem_max", 4096, big),
