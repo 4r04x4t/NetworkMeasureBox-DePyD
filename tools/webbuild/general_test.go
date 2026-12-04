@@ -56,7 +56,7 @@ func TestGeneralPagesAndTexts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"dashboard": "/", "speed": "/speed", "settings": "/speed/settings", "outages": "/outages", "network": "/network", "vpn": "/vpn", "backup": "/backup"}
+	want := map[string]string{"dashboard": "/", "speed": "/speed", "settings": "/speed/settings", "outages": "/outages", "network": "/network", "vpn": "/vpn", "backup": "/backup", "account": "/account"}
 	for _, p := range s.Tables.Pages {
 		if want[p.ID] != p.Path {
 			t.Errorf("page %s at %s, want %q", p.ID, p.Path, want[p.ID])

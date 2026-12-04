@@ -109,6 +109,9 @@ type Config struct {
 	Getuid func() int
 	// Jobs is the job store GET /api/jobs/{id} reads (F-04e 4.13); nil: no job is known.
 	Jobs Jobs
+	// Audit gets one line per accepted owner change the server itself makes (the password:
+	// EventPasswordChanged); never a value. nil: not logged.
+	Audit func(event string, names []string)
 }
 
 // LoopbackOnly trusts a connection whose local address is a loopback address and nothing else.

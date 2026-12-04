@@ -1,4 +1,6 @@
 {
+  "account.intro": "L’accesso web di questo dispositivo. Il nome utente resta admin. Dopo la modifica, tutte le altre sessioni terminano.",
+  "account.managed": "La password è impostata da root sul dispositivo (nmb.conf); non si può cambiare qui.",
   "backup.after_restore": "Non nel file: dopo un ripristino su un nuovo box il token del bot va reinserito e la chiave del server VPN viene ricreata; i dispositivi hanno poi bisogno di nuovi profili.",
   "backup.bad_file": "Non è un backup delle impostazioni di questo box.",
   "backup.col_item": "Impostazione",
@@ -937,6 +939,8 @@
   "outages.to": "Al (giorno, UTC, intera giornata)",
   "outages.unsynced": "{time} (orologio non sincronizzato)",
   "outages.unsynced_hint": "Gli orari segnati come non sincronizzati sono stati presi prima che l’orologio del dispositivo fosse impostato e possono essere sbagliati.",
+  "page.account.label": "Password",
+  "page.account.title": "Cambia la password",
   "page.backup.label": "Backup",
   "page.backup.title": "Backup delle impostazioni",
   "page.dashboard.label": "Panoramica",
@@ -955,6 +959,7 @@
   "page.vpn.label": "VPN",
   "page.vpn.title": "VPN WireGuard",
   "password.bad_current": "La password attuale è errata.",
+  "password.changed": "La password è stata cambiata. Le altre sessioni sono terminate.",
   "password.changed_login": "La password è stata cambiata. Accedi di nuovo con la nuova password.",
   "password.control_char": "La nuova password contiene un carattere non utilizzabile.",
   "password.current": "Password attuale",

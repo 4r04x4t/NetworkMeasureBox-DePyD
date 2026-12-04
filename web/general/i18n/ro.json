@@ -1,4 +1,6 @@
 {
+  "account.intro": "Autentificarea web a acestui dispozitiv. Numele de utilizator rămâne admin. După schimbare, toate celelalte sesiuni se încheie.",
+  "account.managed": "Parola este setată de root pe dispozitiv (nmb.conf); nu poate fi schimbată aici.",
   "backup.after_restore": "Nu este în fișier: după o restaurare pe o cutie nouă, tokenul botului se introduce din nou și cheia serverului VPN se creează din nou; dispozitivele au atunci nevoie de profiluri noi.",
   "backup.bad_file": "Nu este o copie a setărilor acestei cutii.",
   "backup.col_item": "Setare",
@@ -937,6 +939,8 @@
   "outages.to": "Până la (zi, UTC, toată ziua)",
   "outages.unsynced": "{time} (ceas nesincronizat)",
   "outages.unsynced_hint": "Orele marcate ca nesincronizate au fost luate înainte de setarea ceasului dispozitivului și pot fi greșite.",
+  "page.account.label": "Parolă",
+  "page.account.title": "Schimbarea parolei",
   "page.backup.label": "Copie",
   "page.backup.title": "Copia setărilor",
   "page.dashboard.label": "Panou",
@@ -955,6 +959,7 @@
   "page.vpn.label": "VPN",
   "page.vpn.title": "VPN WireGuard",
   "password.bad_current": "Parola actuală este greșită.",
+  "password.changed": "Parola a fost schimbată. Celelalte sesiuni s-au încheiat.",
   "password.changed_login": "Parola a fost schimbată. Autentificați-vă din nou cu parola nouă.",
   "password.control_char": "Parola nouă conține un caracter care nu poate fi folosit.",
   "password.current": "Parola actuală",

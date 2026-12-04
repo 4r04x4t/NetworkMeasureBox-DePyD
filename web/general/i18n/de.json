@@ -1,4 +1,6 @@
 {
+  "account.intro": "Die Web-Anmeldung dieser Box. Der Benutzername bleibt admin. Nach der Änderung enden alle anderen Sitzungen.",
+  "account.managed": "Das Passwort setzt root auf der Box (nmb.conf); hier kann es nicht geändert werden.",
   "backup.after_restore": "Nicht in der Datei: Nach einer Wiederherstellung auf einer neuen Box wird das Token des Bots neu eingegeben und der Schlüssel des VPN-Servers neu erzeugt; die Geräte brauchen dann neue Profile.",
   "backup.bad_file": "Dies ist keine Einstellungssicherung dieser Box.",
   "backup.col_item": "Einstellung",
@@ -937,6 +939,8 @@
   "outages.to": "Bis (Tag, UTC, ganzer Tag)",
   "outages.unsynced": "{time} (Uhr nicht synchronisiert)",
   "outages.unsynced_hint": "Als nicht synchronisiert markierte Zeiten stammen von vor dem Stellen der Uhr des Geräts und können falsch sein.",
+  "page.account.label": "Passwort",
+  "page.account.title": "Passwort ändern",
   "page.backup.label": "Sicherung",
   "page.backup.title": "Einstellungen sichern",
   "page.dashboard.label": "Übersicht",
@@ -955,6 +959,7 @@
   "page.vpn.label": "VPN",
   "page.vpn.title": "WireGuard-VPN",
   "password.bad_current": "Das aktuelle Passwort ist falsch.",
+  "password.changed": "Das Passwort ist geändert. Andere Sitzungen sind beendet.",
   "password.changed_login": "Das Passwort ist geändert. Melden Sie sich mit dem neuen Passwort erneut an.",
   "password.control_char": "Das neue Passwort enthält ein Zeichen, das nicht erlaubt ist.",
   "password.current": "Aktuelles Passwort",

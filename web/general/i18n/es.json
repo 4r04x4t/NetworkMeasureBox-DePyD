@@ -1,4 +1,6 @@
 {
+  "account.intro": "El inicio de sesión web de este equipo. El nombre de usuario sigue siendo admin. Tras el cambio, todas las demás sesiones terminan.",
+  "account.managed": "La contraseña la establece root en el equipo (nmb.conf); no se puede cambiar aquí.",
   "backup.after_restore": "No está en el archivo: tras restaurar en un equipo nuevo, el token del bot se introduce de nuevo y la clave del servidor VPN se crea de nuevo; los dispositivos necesitan entonces perfiles nuevos.",
   "backup.bad_file": "No es una copia de ajustes de este equipo.",
   "backup.col_item": "Ajuste",
@@ -937,6 +939,8 @@
   "outages.to": "Hasta (día, UTC, día entero)",
   "outages.unsynced": "{time} (reloj sin sincronizar)",
   "outages.unsynced_hint": "Las horas marcadas sin sincronizar se tomaron antes de ajustar el reloj del equipo y pueden ser erróneas.",
+  "page.account.label": "Contraseña",
+  "page.account.title": "Cambiar la contraseña",
   "page.backup.label": "Copia",
   "page.backup.title": "Copia de los ajustes",
   "page.dashboard.label": "Panel",
@@ -955,6 +959,7 @@
   "page.vpn.label": "VPN",
   "page.vpn.title": "VPN WireGuard",
   "password.bad_current": "La contraseña actual no es correcta.",
+  "password.changed": "La contraseña se ha cambiado. Las demás sesiones han terminado.",
   "password.changed_login": "La contraseña se ha cambiado. Inicie sesión de nuevo con la nueva contraseña.",
   "password.control_char": "La nueva contraseña contiene un carácter que no se puede usar.",
   "password.current": "Contraseña actual",

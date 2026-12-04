@@ -668,6 +668,41 @@ test('settings: every key described; read only and secret values; the filter for
   assert.equal(env.byId.main.all().filter((e) => e.tagName === 'INPUT' && e.name === 'data_cap.period').length, 0, 'a read-only key got an input');
 });
 
+// SETWEB slice 1: the account page posts sys.credentials with the fixed owner
+// name, refuses a short or repeated password before sending, reads the session again for the new
+// CSRF token and clears every password field.
+test('account: change the password', async () => {
+  const env = await boot('/account');
+  const sessions = () => env.fetched.filter((u) => u === '/api/auth/session').length;
+  const form = env.byId.main.all().find((e) => e.tagName === 'FORM');
+  const set = (cur, next, again) => { field(env, 'pw_current').value = cur; field(env, 'pw_new').value = next; field(env, 'pw_repeat').value = again; };
+  set('old-password', 'short', 'short');
+  form.on.submit({ preventDefault() {} });
+  await env.settle();
+  has(env, 'The new password needs at least 10 characters.');
+  assert.equal(env.posts.filter((x) => x.u === '/api/system/credentials').length, 0);
+  env.box.post = (u) => (u === '/api/system/credentials' ? refusal(401, 'bad_credentials') : null);
+  set('wrong-password', 'a-new-password-1', 'a-new-password-1');
+  form.on.submit({ preventDefault() {} });
+  await env.settle();
+  has(env, 'The current password is wrong.');
+  env.box.post = (u) => (u === '/api/system/credentials' ? refusal(409, 'credentials_managed') : null);
+  set('old-password', 'a-new-password-1', 'a-new-password-1');
+  form.on.submit({ preventDefault() {} });
+  await env.settle();
+  has(env, 'The password is set by root on the box (nmb.conf); it cannot be changed here.');
+  env.box.post = (u) => (u === '/api/system/credentials' ? json(200, { admin_username: 'admin' }) : null);
+  const before = sessions();
+  set('old-password', 'a-new-password-1', 'a-new-password-1');
+  form.on.submit({ preventDefault() {} });
+  await env.settle();
+  const p = env.posts.filter((x) => x.u === '/api/system/credentials').at(-1);
+  assert.deepEqual(p.body, { current_password: 'old-password', username: 'admin', password: 'a-new-password-1' });
+  assert.ok(sessions() > before, 'the session was not read again');
+  has(env, 'The password is changed. Other sessions have ended.');
+  for (const n of ['pw_current', 'pw_new', 'pw_repeat']) assert.equal(field(env, n).value, '');
+});
+
 // The keys list cannot be read: the notice, and nothing can be saved without the rows.
 test('settings: config.keys unreachable gives its notice', async () => {
   const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? structuredClone(CONFIG) : null) });

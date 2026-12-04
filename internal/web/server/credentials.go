@@ -34,6 +34,9 @@ func credentialsRoute(id, pattern string) Route {
 		}, raw: serveCredentials, AllowMustChange: true}
 }
 
+// EventPasswordChanged is the audit event of an accepted password change (package SETWEB).
+const EventPasswordChanged = "web_password_changed"
+
 // credentialsAnswer is the body of a change: the new session and the fixed user name.
 type credentialsAnswer struct {
 	AdminUsername string `json:"admin_username"`
@@ -61,6 +64,9 @@ func serveCredentials(s *Server, x *exchange) {
 	if e := changeError(ans); e != nil {
 		x.fail(e)
 		return
+	}
+	if s.cfg.Audit != nil {
+		s.cfg.Audit(EventPasswordChanged, nil) // the event alone: no password, user or token
 	}
 	body, ok := s.sessionAnswer(ans.Token, nil)
 	if !ok {

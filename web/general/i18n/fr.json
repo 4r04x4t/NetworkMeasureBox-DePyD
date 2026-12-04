@@ -1,4 +1,6 @@
 {
+  "account.intro": "La connexion web de ce boîtier. Le nom d’utilisateur reste admin. Après la modification, toutes les autres sessions se terminent.",
+  "account.managed": "Le mot de passe est défini par root sur le boîtier (nmb.conf) ; il ne peut pas être modifié ici.",
   "backup.after_restore": "Absent du fichier : après une restauration sur un nouveau boîtier, le jeton du bot est saisi à nouveau et la clé du serveur VPN est recréée ; les appareils ont alors besoin de nouveaux profils.",
   "backup.bad_file": "Ce n'est pas une sauvegarde de réglages de ce boîtier.",
   "backup.col_item": "Réglage",
@@ -937,6 +939,8 @@
   "outages.to": "Au (jour, UTC, journée entière)",
   "outages.unsynced": "{time} (horloge non synchronisée)",
   "outages.unsynced_hint": "Les heures marquées non synchronisées ont été prises avant le réglage de l’horloge du boîtier et peuvent être fausses.",
+  "page.account.label": "Mot de passe",
+  "page.account.title": "Changer le mot de passe",
   "page.backup.label": "Sauvegarde",
   "page.backup.title": "Sauvegarde des réglages",
   "page.dashboard.label": "Tableau de bord",
@@ -955,6 +959,7 @@
   "page.vpn.label": "VPN",
   "page.vpn.title": "VPN WireGuard",
   "password.bad_current": "Le mot de passe actuel est incorrect.",
+  "password.changed": "Le mot de passe est modifié. Les autres sessions sont terminées.",
   "password.changed_login": "Le mot de passe est modifié. Reconnectez-vous avec le nouveau mot de passe.",
   "password.control_char": "Le nouveau mot de passe contient un caractère qui ne peut pas être utilisé.",
   "password.current": "Mot de passe actuel",

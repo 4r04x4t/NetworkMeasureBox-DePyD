@@ -286,7 +286,7 @@ function notFound(main) {
 
 function context(root, def) {
   return {
-    root, t, code, fmt, el, add, bind, state, show, rows, api, post, notice, say,
+    root, t, code, fmt, el, add, bind, state, show, rows, api, post, notice, say, refresh: readSession,
     param(name) {
       return def.params && def.params.includes(name) ? new URLSearchParams(location.search).get(name) : null;
     },
