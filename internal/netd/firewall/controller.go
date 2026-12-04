@@ -119,18 +119,7 @@ func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
 	defer c.forwarding()
 	on, code := c.Enforce()
 	on = on || c.router != nil // router mode never runs without its firewall
-	links := Roles(s)
-	if c.router != nil {
-		links = WithRouter(links, *c.router)
-	}
-	vpn := c.vpn != nil && vpnLink(s)
-	if vpn {
-		links = WithVPN(links)
-	}
-	ovpn := c.ovpn != nil && ovpnLink(s)
-	if ovpn {
-		links = WithOVPN(links)
-	}
+	links, vpn, ovpn := c.roles(s)
 	defer func() {
 		c.vpnStep(ctx, s, links)
 		c.ovpnStep(ctx, s, links)
@@ -152,6 +141,30 @@ func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
 		return
 	}
 	c.st.OwnerLinks = owner
+	c.enforce(ctx, c.model(links, owner, vpn, ovpn))
+}
+
+// roles are the links with their roles, router, VPN and OpenVPN ones included; vpn and ovpn say
+// whether those tunnels are up.
+func (c *Controller) roles(s *rtnl.Snapshot) (links []Link, vpn, ovpn bool) {
+	links = Roles(s)
+	if c.router != nil {
+		links = WithRouter(links, *c.router)
+	}
+	vpn = c.vpn != nil && vpnLink(s)
+	if vpn {
+		links = WithVPN(links)
+	}
+	ovpn = c.ovpn != nil && ovpnLink(s)
+	if ovpn {
+		links = WithOVPN(links)
+	}
+	return links, vpn, ovpn
+}
+
+// model is the ruleset to enforce for the links and owner links; it records the port forwards
+// and iperf3 state in the status.
+func (c *Controller) model(links []Link, owner []string, vpn, ovpn bool) []nft.Table {
 	var fwds []PortForward
 	if c.router != nil {
 		fwds, c.st.ForwardsOff = c.activeForwards()
@@ -173,7 +186,7 @@ func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
 		}
 		c.st.Iperf3 = true
 	}
-	c.enforce(ctx, model)
+	return model
 }
 
 func names(links []Link, pick func(string) bool) []string {
