@@ -7,12 +7,8 @@ const [bundles, modules, last] = [new Map(), new Map(), new Map()];
 const [PRODUCT, OWNER, MIN_PASSWORD, MAX_PASSWORD, MAX_USER] = ['NetworkMeasureBox', 'admin', 10, 128, 64];
 const [POLL_MS, CLOSED, JSON_TYPE] = [5000, 2, 'application/json'];
 const POLL_ROUTES = new Map([['status', '/api/status']]);
-const [TOAST_MS, TOAST_FAIL_MS, MAX_TOASTS] = [5000, 9000, 4];
 let [current, stream, streamTopics, polling, opening, csrf, mustChange] = [null, null, '', 0, 0, '', false];
 let [inflight, trigger, dirty] = [0, null, false];
-// GROUPS: the menu in four groups by page id (UX); a page of no group stays after them.
-const GROUPS = [['nav.overview', ['dashboard']], ['nav.measure', ['speed', 'automation', 'outages']],
-  ['nav.network', ['network', 'lanwan', 'vpn', 'remote']], ['nav.system', ['settings', 'backup', 'update', 'account']]];
 const byId = (id) => doc.getElementById(id) || null;
 const fill = (text, params) => text.replace(/\{([a-z_]+)\}/g, (m, name) => (params && name in params ? String(params[name]) : m));
 // t(key, params): the text of a key in the page language; a key without a text is shown marked.
@@ -30,42 +26,6 @@ function loadTexts(url) {
     bundles.set(url, fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error('texts')))).then((b) => Object.assign(texts, b)));
   }
   return bundles.get(url);
-}
-function el(tag, cls, text) {
-  const e = doc.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined && text !== null) e.textContent = String(text);
-  return e;
-}
-function add(parent, ...children) {
-  for (const c of children) if (c) parent.appendChild(c);
-  return parent;
-}
-function bind(node, value) {
-  const s = value === null || value === undefined ? '' : String(value);
-  if (node.textContent !== s) node.textContent = s;
-}
-function state(node, value) { if (node.dataset.state !== String(value || '')) node.dataset.state = String(value || ''); }
-function show(node, on) { if (node.hidden === on) node.hidden = !on; }
-function say(msg, key, params) { show(msg, Boolean(key)); bind(msg, key ? t(key, params) : ''); }
-// rows(tbody, items, key, make, update): a keyed list patched in place (insert, move, remove).
-function rows(body, items, key, make, update) {
-  const have = new Map();
-  for (const tr of Array.from(body.children)) have.set(tr.dataset.key, tr);
-  let at = body.firstChild;
-  for (const item of items) {
-    const k = String(key(item));
-    let tr = have.get(k);
-    if (tr) have.delete(k);
-    else {
-      tr = make(item);
-      tr.dataset.key = k;
-    }
-    update(tr, item);
-    if (tr !== at) body.insertBefore(tr, at);
-    else at = at.nextSibling;
-  }
-  for (const tr of have.values()) body.removeChild(tr);
 }
 function field(labelKey, type, name, autocomplete) {
   const input = el('input');
@@ -141,50 +101,19 @@ async function post(path, fields) {
   const [b, mine] = [trigger, trigger && !trigger.disabled];
   trigger = null;
   if (b) [b.disabled, b.dataset.busy] = [true, '1'];
+  if (b && b.closest && b.closest('form')) clearErrors(b.closest('form'));
   try {
     const body = await call(path, { method: 'POST', headers, body: JSON.stringify(fields || {}) });
     if (b) { dirty = false; toast('shell.toast_done', 'ok'); }
     return body;
   } catch (err) {
-    if (b && err.status !== 401) toast(err.key, 'fail', { n: err.retry === null ? '' : err.retry });
+    if (b && err.status !== 401) failed(b, err);
     throw err;
   } finally {
     if (b && b.dataset.busy) [b.disabled, b.dataset.busy] = [mine ? false : b.disabled, ''];
   }
 }
-// busy(d): the progress bar at the top while any request of the tab runs.
-function busy(d) { inflight = Math.max(0, inflight + d); if (byId('busy')) show(byId('busy'), inflight > 0); }
-// toast(key, kind, params): a short message at the bottom; it goes by itself or on a click.
-function toast(key, kind, params) {
-  const box = byId('toasts');
-  if (!box || !key) return;
-  const [m, fail] = [el('p', 'toast', t(key, params)), kind === 'fail'];
-  const drop = () => m.parentNode && m.parentNode.removeChild(m);
-  [m.dataset.state, m.tabIndex] = [fail ? 'failed' : 'ok', 0];
-  m.setAttribute('role', fail ? 'alert' : 'status');
-  m.addEventListener('click', drop);
-  while (box.children.length >= MAX_TOASTS) box.removeChild(box.firstChild);
-  box.appendChild(m);
-  wait(fail ? TOAST_FAIL_MS : TOAST_MS).then(drop);
-}
-// arm(e): the button a click or a submit starts; valid until the end of the task (capture phase, so the page's own handler that posts at once still finds it).
-function arm(e) {
-  const tg = e.target instanceof Element ? e.target : null;
-  const b = e.submitter || (tg && tg.closest ? tg.closest('button') : null);
-  if (!b || b.tagName !== 'BUTTON' || b.id === 'logout' || b.id === 'navtoggle') return;
-  trigger = b;
-  wait(0).then(() => { if (trigger === b) trigger = null; });
-}
-// onInput: a changed field of a page form is unsaved until a post started by a button succeeds.
-function onInput(e) {
-  const x = e.target;
-  if (x && current && x.type !== 'password' && !(x.dataset && x.dataset.nodirty) && x.closest && x.closest('form')) dirty = true;
-}
-// leaving(): true when the open page may be left (no unsaved change, or the owner agrees).
-function leaving() { return !dirty || window.confirm(t('shell.unsaved')) ? !(dirty = false) : false; }
 function notice(key, params) { say(doc.getElementById('notice'), key, params); }
-// wait(ms): resolves after ms; a timer that cannot run code from a string.
-function wait(ms) { return new Promise((done) => AbortSignal.timeout(ms).addEventListener('abort', done)); }
 function onEvent(topic, data) {
   if (last.get(topic) === data) return;
   let value;
@@ -273,27 +202,6 @@ function markMenu(pathname) {
     else a.removeAttribute('aria-current');
   }
   navOpen(false);
-}
-// groupMenu: the flat menu of the build put in its groups, each with a heading.
-function groupMenu() {
-  const nav = byId('menu');
-  if (!nav || nav.dataset.grouped) return;
-  nav.dataset.grouped = '1'; if (byId('navtoggle')) byId('navtoggle').setAttribute('aria-expanded', String(wide()));
-  const links = new Map(Array.from(doc.querySelectorAll('.menu a')).map((a) => [a.getAttribute('href'), a]));
-  for (const [key, ids] of GROUPS) {
-    const list = ids.map((id) => man.pages.find((p) => p.id === id)).filter(Boolean).map((p) => links.get(p.path)).filter(Boolean);
-    if (list.length) add(nav, add(el('div', 'group'), el('p', 'group-title', t(key)), ...list));
-  }
-}
-const wide = () => Boolean(window.matchMedia && window.matchMedia('(min-width: 60rem)').matches);
-// navOpen(on): the menu's state; on a narrow screen it is a panel over the page, on a wide one a side column that can be folded away.
-function navOpen(on) {
-  const b = byId('navtoggle');
-  const w = wide();
-  if (!b || !doc.body || (on === false && w)) return;
-  const want = on === undefined ? !(w ? doc.body.dataset.nav !== 'folded' : doc.body.dataset.nav === 'open') : on;
-  doc.body.dataset.nav = want ? 'open' : w ? 'folded' : '';
-  b.setAttribute('aria-expanded', String(want));
 }
 function notFound(main) {
   title('page.notfound.title');
@@ -483,7 +391,6 @@ function onPop() {
   if (leaving()) return go(new URL(location.href), false);
   return history.pushState(null, '', current ? current.def.path + withLang('') : '/');
 }
-function onKey(e) { if (e.key === 'Escape' && doc.body.dataset.nav === 'open' && !wide()) navOpen(false); }
 function start() {
   doc.addEventListener('click', onClick);
   for (const [name, fn] of [['click', arm], ['submit', arm], ['input', onInput]]) doc.addEventListener(name, fn, true);

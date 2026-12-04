@@ -5,7 +5,7 @@
 // Run: node --test web/general/test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -20,7 +20,7 @@ const CSRF = 'c'.repeat(43);
 function copies() {
   const dir = mkdtempSync(path.join(tmpdir(), 'nmb-gui-test-'));
   const out = { shell: path.join(dir, 'shell.mjs') };
-  copyFileSync(path.join(web, 'shell', 'shell.js'), out.shell);
+  writeFileSync(out.shell, readFileSync(path.join(web, 'shell', 'ui.js'), 'utf8') + '\n' + readFileSync(path.join(web, 'shell', 'shell.js'), 'utf8'));
   for (const p of tables.pages) {
     out[p.id] = path.join(dir, p.id + '.mjs');
     copyFileSync(path.join(web, 'pages', p.id, 'page.js'), out[p.id]);
@@ -1409,13 +1409,12 @@ test('a button that posts is disabled and busy until the answer, the progress ba
   env.listeners['click:capture']({ target: start });
   start.on.click();
   await env.settle();
-  const t2 = env.byId.toasts.children.at(-1);
-  assert.equal(t2.text, texts['error.busy']);
-  assert.equal(t2.dataset.state, 'failed');
-  assert.equal(t2.getAttribute('role'), 'alert');
-  t2.on.click();
-  assert.equal(env.byId.toasts.children.includes(t2), false, 'a click does not close the toast');
+  assert.equal(env.byId.notice.text, texts['error.busy'], 'the page says the refusal');
+  assert.equal(env.byId.toasts.children.length, 1, 'the refusal was said twice (page text and toast)');
+  env.byId.toasts.children[0].on.click();
+  assert.equal(env.byId.toasts.children.length, 0, 'a click does not close the toast');
 });
+
 
 test('a post no button started (a page timer) gives no toast and disables nothing', async () => {
   const env = await boot('/speed');
@@ -1472,4 +1471,37 @@ test('dashboard first screen: line, last speed, latency with loss, outages with 
   env.live().emit('status', { ...status, latest_speedtest: null, ping: null, outages_count: null });
   const big2 = tiles.map((x) => x.children[1].textContent);
   assert.deepEqual(big2.slice(1), [texts['dashboard.speed_none'], texts['common.not_known'], texts['common.not_known']]);
+});
+
+test('field errors: an issue that names a field marks it and says the issue under it; one message, no toast; typing clears it', async () => {
+  const env = await boot('/speed/settings', { api: settingsBox() });
+  env.box.post = () => refusal(400, 'invalid', { issues: [{ field: 'iperf_port', code: 'range' }, { field: '<b>', code: 'range' }] });
+  field(env, 'iperf_port').value = '70000';
+  const save = env.byId.main.all().find((e) => e.tagName === 'BUTTON' && e.type === 'submit');
+  env.listeners['submit:capture']({ submitter: save });
+  env.submit();
+  await env.settle();
+  const port = field(env, 'iperf_port');
+  assert.equal(port.getAttribute('aria-invalid'), 'true');
+  assert.equal(port.nextSibling.className, 'field-error');
+  assert.equal(port.nextSibling.text, texts['code.issue.range']);
+  assert.equal(env.byId.main.all().filter((e) => e.className === 'field-error').length, 1);
+  assert.equal(env.byId.toasts.children.length, 0, 'a toast besides the field errors');
+  env.listeners['input:capture']({ target: port });
+  assert.equal(port.getAttribute('aria-invalid'), null);
+  assert.equal(env.byId.main.all().filter((e) => e.className === 'field-error').length, 0);
+});
+
+test('stacked rows: each cell of a keyed table carries its column heading for narrow screens', async () => {
+  const env = await boot('/');
+  env.live().emit('status', status);
+  const table = env.byId.main.all().find((e) => e.tagName === 'TABLE');
+  assert.equal(table.dataset.stack, '1');
+  const cells = table.children[1].children[0].children;
+  assert.deepEqual(cells.map((td) => td.dataset.label), ['dashboard.target', 'dashboard.sent', 'dashboard.lost', 'dashboard.loss', 'dashboard.rtt_avg', 'dashboard.rtt_p95'].map((k) => texts[k]));
+});
+
+test('help text: the network mode fields each say what to enter under them', async () => {
+  const env = await boot('/network');
+  for (const k of ['network.lan_help', 'network.wan_help', 'network.dmz_help']) assert.ok(mainText(env).includes(texts[k]), k);
 });

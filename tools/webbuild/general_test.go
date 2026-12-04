@@ -114,3 +114,32 @@ func TestTextPrefixesGoToTheirPage(t *testing.T) {
 		t.Fatalf("not found:\n%s", f)
 	}
 }
+
+// UX: the shell is shell/ui.js and then shell/shell.js in one module; the rules and the size
+// limit apply to ui.js on its own; a tree without ui.js (the router UI) gets shell.js alone.
+func TestShellScriptJoinsUIFirst(t *testing.T) {
+	s, err := load(generalWeb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ui, ok := s.Files["shell/ui.js"]
+	if !ok || !strings.HasPrefix(shellScript(s), ui+"\n") || !strings.HasSuffix(shellScript(s), s.Files["shell/shell.js"]) {
+		t.Fatal("the shell module is not ui.js followed by shell.js")
+	}
+	s.Files["shell/ui.js"] += "function x(e, v) { e.innerHTML = v; }\n" + strings.Repeat("\n", maxSourceLines)
+	f := strings.Join(Check(s), "\n")
+	if !strings.Contains(f, "shell/ui.js: html_sink") || !strings.Contains(f, "shell/ui.js: file_size") {
+		t.Fatalf("ui.js is not checked: %s", f)
+	}
+	delete(s.Files, "shell/ui.js")
+	if shellScript(s) != s.Files["shell/shell.js"] {
+		t.Fatal("without ui.js the shell module changed")
+	}
+	r, err := load("../../web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.Files["shell/ui.js"]; ok {
+		t.Fatal("the router UI has a ui.js; its shell would change")
+	}
+}
