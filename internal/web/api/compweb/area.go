@@ -112,11 +112,7 @@ func (a *Area) serveState(*server.Request) server.Answer {
 	for _, c := range comp.Catalog() {
 		e := Entry{ID: c.ID, Recommended: c.Recommended, Delegated: c.Delegated, Program: c.Program, Packages: c.Packages(v.Family)}
 		if err == nil {
-			for i := range rep.Items {
-				if rep.Items[i].ID == c.ID {
-					e.Item = &rep.Items[i]
-				}
-			}
+			e.Item = itemOf(rep.Items, c.ID)
 		}
 		v.Components = append(v.Components, e)
 	}
@@ -124,6 +120,17 @@ func (a *Area) serveState(*server.Request) server.Answer {
 		v.Last.Items = nil // carried per component
 	}
 	return server.Answer{Body: v}
+}
+
+// itemOf is the report's last item for id, or nil.
+func itemOf(items []comp.Item, id string) *comp.Item {
+	var it *comp.Item
+	for i := range items {
+		if items[i].ID == id {
+			it = &items[i]
+		}
+	}
+	return it
 }
 
 func refuse(code, detail string) server.Answer {
