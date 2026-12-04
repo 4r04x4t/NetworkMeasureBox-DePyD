@@ -1525,5 +1525,14 @@
   "export.speedlog_download": "Télécharger le journal des tests (HTML)",
   "export.hint": "Les fichiers contiennent les mesures de ce boîtier sur la période et portent sa signature.",
   "speed.detail_title": "Détails du test",
-  "speed.detail_hint": "Cliquez sur une ligne pour voir toutes les valeurs du test."
+  "speed.detail_hint": "Cliquez sur une ligne pour voir toutes les valeurs du test.",
+  "automation.ookla_choose": "Choisir un serveur",
+  "automation.ookla_auto": "Automatique (le plus proche)",
+  "automation.ookla_find": "Rechercher",
+  "automation.ookla_search": "ID, sponsor, ville ou pays",
+  "automation.ookla_list": "Serveur",
+  "automation.ookla_km": "{km} km",
+  "automation.ookla_loading": "Demande à Ookla des serveurs les plus proches…",
+  "automation.ookla_empty": "Ookla n'a indiqué aucun serveur.",
+  "automation.ookla_busy": "Un test Ookla est en cours ; réessayez quand il sera terminé."
 }

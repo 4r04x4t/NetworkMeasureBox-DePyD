@@ -1525,5 +1525,14 @@
   "export.speedlog_download": "Descarregar o registo de testes (HTML)",
   "export.hint": "Os ficheiros contêm as medições desta caixa no período e levam a sua assinatura.",
   "speed.detail_title": "Detalhes do teste",
-  "speed.detail_hint": "Clique numa linha para ver todos os valores do teste."
+  "speed.detail_hint": "Clique numa linha para ver todos os valores do teste.",
+  "automation.ookla_choose": "Escolher servidor",
+  "automation.ookla_auto": "Automático (o mais próximo)",
+  "automation.ookla_find": "Pesquisar",
+  "automation.ookla_search": "ID, patrocinador, cidade ou país",
+  "automation.ookla_list": "Servidor",
+  "automation.ookla_km": "{km} km",
+  "automation.ookla_loading": "A pedir à Ookla os servidores mais próximos…",
+  "automation.ookla_empty": "A Ookla não indicou nenhum servidor.",
+  "automation.ookla_busy": "Está a decorrer um teste Ookla; tente de novo quando terminar."
 }

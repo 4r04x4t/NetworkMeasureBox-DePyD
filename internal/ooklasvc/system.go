@@ -133,7 +133,7 @@ func ServeSystem(stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	s := &Server{Listener: ln, PeerUID: uid, Run: l.Run, Clock: clk,
+	s := &Server{Listener: ln, PeerUID: uid, Run: l.Run, Servers: l.Servers, Clock: clk,
 		Logf: func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-ookla: %s\n", code) }}
 	if err := s.Serve(ctx); err != nil {
 		return refuse("serve", err)

@@ -22,6 +22,7 @@ const (
 	requestMax  = 512     // one request line
 	responseMax = 1 << 20 // the answer: bounded stdout (256 KiB) and stderr (64 KiB), base64
 	opRun       = "run"
+	opServers   = "servers" // the program's server list (package AUTO follow-up): no test
 	maxServerID = 1<<31 - 1
 )
 
@@ -40,8 +41,9 @@ type Response struct {
 
 var errRequest = errors.New("ooklasvc: request refused")
 
-// ParseRequest reads one request strictly: known members only, op "run", a valid interface
-// name (or none), a server id 0..2^31-1, nothing after the object.
+// ParseRequest reads one request strictly: known members only, op "run" with a valid interface
+// name (or none) and a server id 0..2^31-1, or op "servers" with neither; nothing after the
+// object.
 func ParseRequest(b []byte) (Request, error) {
 	if len(b) == 0 || len(b) > requestMax {
 		return Request{}, errRequest
@@ -52,7 +54,9 @@ func ParseRequest(b []byte) (Request, error) {
 	if err := dec.Decode(&r); err != nil || dec.More() {
 		return Request{}, errRequest
 	}
-	if r.Op != opRun || (r.Iface != "" && !ookla.ValidIface(r.Iface)) || r.ServerID > maxServerID {
+	switch {
+	case r.Op == opServers && r.Iface == "" && r.ServerID == 0:
+	case r.Op != opRun || (r.Iface != "" && !ookla.ValidIface(r.Iface)) || r.ServerID > maxServerID:
 		return Request{}, errRequest
 	}
 	return r, nil
