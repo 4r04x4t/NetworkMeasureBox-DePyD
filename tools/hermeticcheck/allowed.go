@@ -48,6 +48,7 @@ func Allowed() []Place {
 		{"internal/proxy", KindProduct, []string{RuleRealClock}, "N-11p: nmb-proxy's socket deadlines, head and idle timeouts are real time (ServeSystem gives time.Now and time.After to the Server)"},
 		{"cmd/nmb-proxy", KindProduct, []string{RuleRealClock}, "N-11p: the status command's socket deadline"},
 		{"internal/proxy", KindTest, []string{RuleLiteral, RuleRealClock}, "N-11p's target policy vectors name the private and reserved ranges it refuses (as data; nothing is dialled but the loopback echo of the test)"},
+		{"internal/trace", KindTest, []string{RuleLiteral}, "G3a's hop classification and resolver vectors name private, shared (RFC 6598), link-local, mapped, multicast and public addresses as data of the classes under test; nothing is dialled but loopback and one documentation address"},
 		{"internal/update", KindTest, []string{RuleLiteral}, "the release host rule's tests name the two allowed hosts (owner decision D2) as data; nothing is fetched or dialled"},
 		{"tools/depcheck", KindBoth, f00Rules(), "F-00's tool, written before the test bed and checked by F-00's own gate"},
 		{"tools/depcheck", KindTest, []string{RuleLiteral}, "its table tests carry the project addresses of real dependencies (go.dev, git-scm.com) as data of the DEPENDENCIES.md rows they parse; nothing is fetched or dialled"},

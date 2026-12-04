@@ -4,6 +4,7 @@ package fulld
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -22,6 +24,7 @@ import (
 	"nmb/internal/statefile/kernrand"
 	"nmb/internal/testbed/host"
 	"nmb/internal/testbed/tier"
+	"nmb/internal/trace"
 	"nmb/internal/web/api/boxinfo"
 	"nmb/internal/web/api/events"
 	"nmb/internal/web/gui"
@@ -89,6 +92,7 @@ func generalWebChild(t testing.TB) {
 	srv := webUnderFilter(t, dir, u)
 	defer srv.Close()
 	boxUnderFilter(t, dir)
+	traceUnderFilter(t)
 	fmt.Println("general web ok")
 }
 
@@ -135,6 +139,30 @@ func ask(t testing.TB, method, url, body string, want int) {
 	_ = resp.Body.Close()
 	if resp.StatusCode != want {
 		t.Fatalf("%s %s under the filter: %d, want %d", method, url, resp.StatusCode, want)
+	}
+}
+
+// traceUnderFilter sends one traceroute probe of each method to loopback under the filter
+// (package G3a): the hop limit and IP_RECVERR options, the ICMP datagram sockets of both
+// families, sendto and the error queue's recvmsg. An ICMP socket the host's ping_group_range
+// refuses (EACCES) is the host's rule, not the filter's (that is EPERM).
+func traceUnderFilter(t testing.TB) {
+	open := trace.LinuxOpener(clock.New(nil, nil))
+	for _, c := range []struct{ method, addr string }{{trace.MethodUDP, "127.0.0.1"}, {trace.MethodUDP, "::1"},
+		{trace.MethodICMP, "127.0.0.1"}, {trace.MethodICMP, "::1"}} {
+		dst := netip.MustParseAddr(c.addr)
+		p, err := open(c.method, dst)
+		if errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EAFNOSUPPORT) {
+			continue
+		}
+		if err != nil {
+			t.Fatalf("traceroute socket %s %s under the filter: %v", c.method, c.addr, err)
+		}
+		r, err := p.Probe(context.Background(), 1, 1)
+		_ = p.Close()
+		if err != nil || r.Kind != trace.KindReached {
+			t.Fatalf("traceroute probe %s %s under the filter: %+v %v", c.method, c.addr, r, err)
+		}
 	}
 }
 

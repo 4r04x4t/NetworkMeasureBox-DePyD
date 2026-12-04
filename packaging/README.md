@@ -226,3 +226,14 @@ Install steps, as root, after nmbd:
 2. `install -m 0755 nmb-maint-apply /usr/lib/nmbd/`
 3. `install -m 0644 systemd/nmb-maint.path systemd/nmb-maint.service systemd/nmb-maint.timer /etc/systemd/system/`
 4. `systemctl daemon-reload && systemctl enable --now nmb-maint.path nmb-maint.timer`
+
+## Traceroute (general build, package G3a)
+
+The owner's Traceroute page (Network menu) runs inside nmbd: no new unit, no root helper, no
+outside tool, no capability. UDP probes go out over an ordinary UDP socket and ICMP probes over
+the same kind of ping socket the probe uses (the group range `nmbd-ping-range.sh` sets covers both
+IPv4 and IPv6); the routers' answers come back through the socket's error queue (`IP_RECVERR`).
+nmbd's seccomp filter now also allows the IPv6 ping socket and the options `IP_TTL`,
+`IP_RECVERR`, `IPV6_UNICAST_HOPS` and `IPV6_RECVERR`; still no raw or packet socket. One trace
+at a time, at most 64 hops, three probes a hop, one second per probe, three minutes in all.
+Nothing to install beyond nmbd itself.
