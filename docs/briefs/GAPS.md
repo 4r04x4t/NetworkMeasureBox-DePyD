@@ -87,8 +87,14 @@ open.
   section on `/remote` in 11 languages; netd's refusal marks the row. nmbd writes no firewall and gains no
   capability.
 
-A factory reset sends an empty `firewall.forward.set` and removes the page's copy; netd not answering fails the
-reset's page part. Not done: UPnP (refused, see above); IPv6 pinholes; port ranges.
+A factory reset sends an empty `firewall.forward.set` and removes the page's copy only when netd answers applied,
+no code and 0 active; otherwise the reset's page part fails and the copy stays.
+
+Verifier round (2 major, 3 minor): every step checks the kept forwards against the live LAN plan and the VPN's port
+(`activeForwards`; a forward left out is in the status as `port_forwards_off` with `not_in_lan`, `no_lan` or
+`vpn_port`), so a changed LAN, router mode entered again or a restart with the kept file never forwards off the
+LAN; the `ct status dnat` accept from an uplink now also needs `oif` the LAN. The page saves and audits only a list
+netd applied and kept. The verb and netd's file refuse a JSON member given twice (strictjson). Not done: UPnP (refused, see above); IPv6 pinholes; port ranges.
 
 ## 4. SSH toggle and log level
 

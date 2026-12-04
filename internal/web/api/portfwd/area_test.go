@@ -34,6 +34,7 @@ type bed struct {
 	saved        []portfwd.Rule
 	sent         [][]portfwd.Rule
 	reply        portfwd.Reply
+	audits       int
 	cookie, csrf string
 }
 
@@ -73,7 +74,8 @@ func newBed(t *testing.T) *bed {
 		},
 		State: func(context.Context) (portfwd.State, error) {
 			return portfwd.State{Router: true, Active: len(b.saved)}, nil
-		}})
+		},
+		Audit: func(string, []string) { b.audits++ }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,6 +140,12 @@ func TestArea(t *testing.T) {
 	}
 	if len(b.sent) != n {
 		t.Error("a bad form reached netd")
+	}
+	for _, rep := range []portfwd.Reply{{Applied: true, Code: "save_failed", Index: -1}, {Code: "busy", Index: -1}, {Index: -1}} {
+		b.reply = rep
+		if w := b.send("POST", "/api/portforward/save", `{"rules":["tcp 9000 192.0.2.12 80"]}`); w.Code == 200 || len(b.saved) != 2 || b.audits != 1 {
+			t.Errorf("%+v: %d saved %v audits %d", rep, w.Code, b.saved, b.audits)
+		}
 	}
 	b.reply = portfwd.Reply{Applied: true, Index: -1}
 	if w := b.send("POST", "/api/portforward/save", `{"rules":[]}`); w.Code != 200 || len(b.saved) != 0 {

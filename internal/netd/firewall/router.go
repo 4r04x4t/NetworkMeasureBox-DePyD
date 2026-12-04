@@ -102,7 +102,7 @@ func natTable(r RouterLinks, fwds []PortForward) nft.Table {
 	fwd = append(fwd, rule(nft.Accept, nft.Match{Kind: nft.CtState, U32: nft.StateEstablished | nft.StateRelated}),
 		rule(nft.Drop, nft.Match{Kind: nft.CtState, U32: nft.StateInvalid}))
 	for _, up := range r.uplinks() {
-		fwd = append(fwd, rule(nft.Accept, iif(up), nft.Match{Kind: nft.CtStatus, U32: nft.StatusDNAT}), rule(nft.Accept, iif(r.LAN), oif(up)))
+		fwd = append(fwd, rule(nft.Accept, iif(up), oif(r.LAN), nft.Match{Kind: nft.CtStatus, U32: nft.StatusDNAT}), rule(nft.Accept, iif(r.LAN), oif(up)))
 		if r.DMZ != "" {
 			fwd = append(fwd, rule(nft.Accept, iif(r.DMZ), oif(up)))
 		}

@@ -182,8 +182,10 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 		WithNet(speedconf.Source{Folder: ConfFolder}, NetFile, NetPendingFile)
 	mc.WithLAN(mc.net.lanPlan)
 	mc.ap.wanPlan = mc.net.wanPlan
-	return &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc, ForwardsFile: ForwardsFile,
+	l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc, ForwardsFile: ForwardsFile,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
+	ctl.LAN = l.lanPrefix // every step checks the forwards against the live LAN plan
+	return l
 }
 
 // vpnUIDs is nmb-wg's uid when that user exists (and is neither root nor nmbd).

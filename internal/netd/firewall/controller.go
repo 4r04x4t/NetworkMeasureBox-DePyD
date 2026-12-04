@@ -54,6 +54,8 @@ type Status struct {
 	FwdOwners  []string     `json:"forwarding_owners"`
 	// PortForwards is the number of port forwards in nmb_nat (router mode only).
 	PortForwards int `json:"port_forwards,omitempty"`
+	// ForwardsOff are the kept forwards left out of nmb_nat, with the reason.
+	ForwardsOff []ForwardOff `json:"port_forwards_off,omitempty"`
 }
 
 // ForwardSetter writes ip_forward (nft.Forwarding).
@@ -70,6 +72,9 @@ type Controller struct {
 	Forward ForwardSetter                                                      // nil: forwarding is never written
 	// AcceptRA reads net.ipv6.conf.<link>.accept_ra (nil: IPv6 forwarding is never switched on).
 	AcceptRA func(link string) (int, bool)
+	// LAN is router mode's live LAN prefix, against which every step checks the port forwards
+	// (nil or invalid: no forward is applied).
+	LAN func() netip.Prefix
 
 	router    *RouterLinks
 	forwards  []PortForward // port forwards (router mode only)
@@ -119,12 +124,14 @@ func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
 		return
 	}
 	c.st.OwnerLinks = owner
+	var fwds []PortForward
 	if c.router != nil {
-		c.st.PortForwards = len(c.forwards)
+		fwds, c.st.ForwardsOff = c.activeForwards()
+		c.st.PortForwards = len(fwds)
 	}
 	model := Model(links, owner)
 	if c.router != nil {
-		model = RouterModel(links, owner, *c.router, c.activeForwards()...)
+		model = RouterModel(links, owner, *c.router, fwds...)
 	}
 	if vpn {
 		model = vpnInput(model, *c.vpn)

@@ -80,12 +80,24 @@ func TestCheckForwards(t *testing.T) {
 	if c.SetForwards([]PortForward{ok, ok}) || !c.SetForwards([]PortForward{ok}) || len(c.Forwards()) != 1 {
 		t.Error("controller list")
 	}
-	c.vpn = &VPN{Port: 8443}
 	o := ok
 	o.Proto = ProtoUDP
-	c.forwards = []PortForward{o}
-	if len(c.activeForwards()) != 0 {
-		t.Error("the VPN's port forwarded")
+	c.forwards = []PortForward{ok, o}
+	if on, off := c.activeForwards(); len(on) != 0 || len(off) != 2 || off[0].Reason != OffNoLAN {
+		t.Errorf("no LAN: %v %v", on, off)
+	}
+	lan := lan24()
+	c.LAN = func() netip.Prefix { return lan }
+	if on, off := c.activeForwards(); len(on) != 2 || len(off) != 0 {
+		t.Errorf("LAN: %v %v", on, off)
+	}
+	c.vpn = &VPN{Port: 8443}
+	if on, off := c.activeForwards(); len(on) != 1 || len(off) != 1 || off[0] != (ForwardOff{1, OffVPNPort}) {
+		t.Errorf("the VPN's port forwarded: %v %v", on, off)
+	}
+	lan = netip.PrefixFrom(wanHost(), 24) // the LAN moved: no target is in it now
+	if on, off := c.activeForwards(); len(on) != 0 || off[0] != (ForwardOff{0, OffLAN}) {
+		t.Errorf("LAN moved: %v %v", on, off)
 	}
 }
 

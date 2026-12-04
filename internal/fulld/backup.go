@@ -94,12 +94,19 @@ func (p Places) removePageFiles(dial netdsvc.Dial, clk clock.Clock) error {
 	if dial != nil {
 		ctx, cancel := clk.WithTimeout(context.Background(), resetNetdBound)
 		defer cancel()
-		if _, err := netdsvc.CallForward(ctx, dial, clk, netdsvc.ForwardRequest{}); err != nil {
+		a, err := netdsvc.CallForward(ctx, dial, clk, netdsvc.ForwardRequest{})
+		if err != nil {
 			return err
+		}
+		if !a.Applied || a.Code != "" || a.Active != 0 { // busy, save_failed, unsupported: netd still holds a list
+			return errResetForwards
 		}
 	}
 	return portfwdStore{p}.Remove()
 }
+
+// errResetForwards: nmb-netd did not drop and keep an empty list; the page's copy stays.
+var errResetForwards = errors.New("fulld: nmb-netd did not clear the port forwards")
 
 // resetNetdBound is the time the reset waits for nmb-netd's answer.
 const resetNetdBound = 15 * time.Second

@@ -186,6 +186,8 @@ func forwardCheck(ctx context.Context, box, cl, up *netns.Node, c *Controller) e
 		return err
 	}
 	defer func() { _ = held.Close() }()
+	lan := netip.PrefixFrom(lanIP(1), 24)
+	c.LAN = func() netip.Prefix { return lan }
 	c.SetRouter(&RouterLinks{LAN: "lan0", WAN: "wan0"})
 	if !c.SetForwards([]PortForward{{Proto: ProtoTCP, Port: 8022, To: lanIP(2), ToPort: echoPort}}) {
 		return errors.New("forward refused")
@@ -203,6 +205,9 @@ func forwardCheck(ctx context.Context, box, cl, up *netns.Node, c *Controller) e
 	if _, err := from(up, 8023); err == nil {
 		return errors.New("8023 open")
 	}
+	if err := movedLAN(ctx, box, up, c, &lan); err != nil {
+		return err
+	}
 	c.SetForwards(nil)
 	if err := fwdStep(box, ctx, c); err != nil {
 		return err
@@ -211,4 +216,44 @@ func forwardCheck(ctx context.Context, box, cl, up *netns.Node, c *Controller) e
 		return errors.New("8022 open after the list was emptied")
 	}
 	return nil
+}
+
+// movedLAN: the LAN plan changes (net.set) so the target is outside it. The next step, router
+// mode entered again, and a restart that loads the kept list all leave the DNAT out.
+func movedLAN(ctx context.Context, box, up *netns.Node, c *Controller, lan *netip.Prefix) error {
+	old := *lan
+	*lan = netip.PrefixFrom(wan(9), 24) // another block: the target is outside
+	if err := fwdStep(box, ctx, c); err != nil {
+		return err
+	}
+	if st := c.Status(); st.PortForwards != 0 || len(st.ForwardsOff) != 1 || st.ForwardsOff[0].Reason != OffLAN {
+		return fmt.Errorf("moved LAN: %+v", st)
+	}
+	if _, err := from(up, 8022); err == nil {
+		return errors.New("off-LAN forward still open")
+	}
+	c.SetRouter(nil)
+	if err := fwdStep(box, ctx, c); err != nil {
+		return err
+	}
+	c.SetRouter(&RouterLinks{LAN: "lan0", WAN: "wan0"})
+	if err := fwdStep(box, ctx, c); err != nil {
+		return err
+	}
+	if _, err := from(up, 8022); err == nil {
+		return errors.New("off-LAN forward open after router mode again")
+	}
+	restarted := &Controller{Enforce: c.Enforce, Conns: c.Conns, LAN: c.LAN} // netd's restart with the kept file
+	restarted.SetRouter(&RouterLinks{LAN: "lan0", WAN: "wan0"})
+	if !restarted.SetForwards(c.Forwards()) {
+		return errors.New("kept list refused")
+	}
+	if err := fwdStep(box, ctx, restarted); err != nil {
+		return err
+	}
+	if _, err := from(up, 8022); err == nil || restarted.Status().PortForwards != 0 {
+		return errors.New("off-LAN forward open after a restart")
+	}
+	*lan = old
+	return fwdStep(box, ctx, c)
 }

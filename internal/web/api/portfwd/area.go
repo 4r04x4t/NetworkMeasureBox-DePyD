@@ -135,8 +135,12 @@ func (a *Area) serveSave(r *server.Request) server.Answer {
 	switch {
 	case err != nil:
 		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "the network service did not answer"}}
-	case rep.Code != "" && !rep.Applied && rep.Code != "save_failed":
+	case rep.Index >= 0 || checkCodes[rep.Code]:
 		return refused(rep.Code, rep.Index)
+	case !rep.Applied || rep.Code != "":
+		// netd took no list, or did not keep it (save_failed, busy, a list not verified): the
+		// page's copy and the audit stay as they were.
+		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "the network service did not apply and keep the list"}}
 	}
 	if a.d.Save(rules) != nil {
 		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "the port forwards cannot be written"}}
@@ -146,6 +150,10 @@ func (a *Area) serveSave(r *server.Request) server.Answer {
 	}
 	return a.answer(r.Ctx)
 }
+
+// checkCodes are netd's refusals of the list itself (an issue of the page's rows).
+var checkCodes = map[string]bool{"invalid": true, "port_in_use": true, "duplicate": true, "not_in_lan": true,
+	"too_many": true, "not_router": true, "no_lan": true}
 
 // refused is netd's refusal as an issue of "rules" ("rules[i]" for one rule).
 func refused(code string, index int) server.Answer {

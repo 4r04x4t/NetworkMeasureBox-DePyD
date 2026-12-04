@@ -102,13 +102,47 @@ func (c *Controller) SetForwards(fs []PortForward) bool {
 // anyLAN is the LAN of SetForwards' own check: every unicast IPv4 address.
 var anyLAN = netip.PrefixFrom(netip.IPv4Unspecified(), 0)
 
-// activeForwards leaves out a forward of the VPN's port: a VPN set after the list keeps its
-// port (the forward stays in the list and comes back when the VPN goes).
-func (c *Controller) activeForwards() []PortForward {
-	if c.vpn == nil {
-		return c.forwards
+// ForwardOff is a kept forward left out of nmb_nat, with why.
+type ForwardOff struct {
+	Index  int    `json:"index"`
+	Reason string `json:"reason"`
+}
+
+// Reasons a kept forward is left out.
+const (
+	OffVPNPort = "vpn_port"   // the VPN took the port after the list was set
+	OffNoLAN   = "no_lan"     // no LAN prefix to check against
+	OffLAN     = "not_in_lan" // the target is not (or no more) a host of the live LAN
+)
+
+// activeForwards is the list checked against the live state at every step: the LAN prefix as
+// it is now (a changed LAN, a restart with a kept file, router mode entered again: a target
+// outside it is never forwarded) and the VPN's port. What is left out is reported.
+func (c *Controller) activeForwards() ([]PortForward, []ForwardOff) {
+	lan := netip.Prefix{}
+	if c.LAN != nil {
+		lan = c.LAN()
 	}
-	return slices.DeleteFunc(slices.Clone(c.forwards), func(f PortForward) bool { return f.Proto == ProtoUDP && f.Port == c.vpn.Port })
+	vpnPort := uint16(0)
+	if c.vpn != nil {
+		vpnPort = c.vpn.Port
+	}
+	var on []PortForward
+	var off []ForwardOff
+	for i, f := range c.forwards {
+		_, code := CheckForwards([]PortForward{f}, lan, 0)
+		switch {
+		case vpnPort != 0 && f.Proto == ProtoUDP && f.Port == vpnPort:
+			off = append(off, ForwardOff{i, OffVPNPort})
+		case !lan.IsValid():
+			off = append(off, ForwardOff{i, OffNoLAN})
+		case code != "":
+			off = append(off, ForwardOff{i, OffLAN})
+		default:
+			on = append(on, f)
+		}
+	}
+	return on, off
 }
 
 // Forwards is the list in effect.

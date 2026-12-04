@@ -15,6 +15,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/netd/firewall"
+	"nmb/internal/statefile/strictjson"
 )
 
 // Port forwarding (package GAPS item 4): nmbd's owner-only page sends the whole list with
@@ -156,7 +157,7 @@ func (l *Loop) loadForwards() {
 	}
 	b := readSmallMax(l.ForwardsFile, fwdFileMax)
 	var fs []firewall.PortForward
-	if len(b) == 0 || json.Unmarshal(b, &fs) != nil || !l.Firewall.SetForwards(fs) {
+	if len(b) == 0 || strictjson.Check(b, strictjson.DefaultDepth) != nil || json.Unmarshal(b, &fs) != nil || !l.Firewall.SetForwards(fs) {
 		if len(b) > 0 {
 			l.log("netd_port_forwards_unreadable")
 		}
@@ -181,7 +182,7 @@ func (s *Server) forwardVerb(line []byte) []byte {
 	var r ForwardRequest
 	d := json.NewDecoder(bytes.NewReader(line))
 	d.DisallowUnknownFields()
-	if s.Forward == nil || d.Decode(&r) != nil || d.More() || r.Op != OpForwardSet || len(r.Rules) > firewall.MaxForwards {
+	if s.Forward == nil || strictjson.Check(line, strictjson.DefaultDepth) != nil || d.Decode(&r) != nil || d.More() || r.Op != OpForwardSet || len(r.Rules) > firewall.MaxForwards {
 		return []byte(`{"refused":"bad_request"}`)
 	}
 	ctx, cancel := s.Clock.WithTimeout(context.Background(), fwdBound)

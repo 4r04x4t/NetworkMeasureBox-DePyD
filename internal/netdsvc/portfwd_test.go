@@ -35,6 +35,7 @@ func fwdLoop(t *testing.T, file string, router bool) (*Loop, *firewall.Controlle
 	l := &Loop{Kernel: &fakeKernel{snap: snapshot(), notices: make(chan struct{})}, Tuner: &fakeTuner{},
 		Clock: clock.New(time.Unix(1700000000, 0), time.UTC), Firewall: ctl, ForwardsFile: file,
 		LAN: func() netip.Prefix { return fwdLAN }}
+	ctl.LAN = l.lanPrefix
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { l.Run(ctx); close(done) }()
@@ -85,14 +86,28 @@ func TestLoopForward(t *testing.T) {
 // The kept list comes back at start.
 func TestForwardsKept(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "port_forwards.json")
-	b, _ := json.Marshal([]firewall.PortForward{rule(8443, "198.51.100.10")})
+	b, _ := json.Marshal([]firewall.PortForward{rule(8443, "198.51.100.10"), rule(8444, "203.0.113.10")}) // the second outside the live LAN
 	if err := os.WriteFile(file, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	l, _ := fwdLoop(t, file, true)
 	_ = l.VPNCall(context.Background(), VPNRequest{Op: OpVPNClear}) // a step in Run after the load
-	if st := l.Status().Firewall; st == nil || st.PortForwards != 1 {
-		t.Fatal("not loaded")
+	if st := l.Status().Firewall; st == nil || st.PortForwards != 1 || len(st.ForwardsOff) != 1 || st.ForwardsOff[0] != (firewall.ForwardOff{Index: 1, Reason: firewall.OffLAN}) {
+		t.Fatalf("not loaded or not checked: %+v", l.Status().Firewall)
+	}
+}
+
+// A kept file with a member twice is not taken.
+func TestForwardsFileDuplicate(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "port_forwards.json")
+	dup := `[{"proto":"tcp","port":8443,"port":22,"to":"198.51.100.10","to_port":80}]`
+	if err := os.WriteFile(file, []byte(dup), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, _ := fwdLoop(t, file, true)
+	_ = l.VPNCall(context.Background(), VPNRequest{Op: OpVPNClear})
+	if st := l.Status().Firewall; st == nil || st.PortForwards != 0 || len(st.ForwardsOff) != 0 {
+		t.Fatalf("duplicate member taken: %+v", st)
 	}
 }
 
@@ -129,7 +144,8 @@ func TestServerForwardGate(t *testing.T) {
 		t.Fatalf("nmbd: %q", out)
 	}
 	rules := strings.Repeat(`{"proto":"tcp","port":1,"to":"198.51.100.10","to_port":1},`, firewall.MaxForwards+1)
-	for _, line := range []string{`{"op":"firewall.forward.set","rules":[],"x":1}`, `{"op":"firewall.forward.set","rules":[` + strings.TrimSuffix(rules, ",") + `]}`} {
+	for _, line := range []string{`{"op":"firewall.forward.set","rules":[],"x":1}`, `{"op":"firewall.forward.set","op":"firewall.forward.set","rules":[]}`,
+		`{"op":"firewall.forward.set","rules":[{"proto":"tcp","port":8443,"port":22,"to":"198.51.100.10","to_port":443}]}`, `{"op":"firewall.forward.set","rules":[` + strings.TrimSuffix(rules, ",") + `]}`} {
 		if out := ask([]uint32{me}, nil, line); !strings.Contains(out, "bad_request") {
 			t.Errorf("%q for %.60s", out, line)
 		}
