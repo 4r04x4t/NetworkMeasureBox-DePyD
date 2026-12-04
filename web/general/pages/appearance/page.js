@@ -119,7 +119,25 @@ function facts(x) {
   return parts.filter(Boolean).join(' · ');
 }
 
+// The box's own theme packages (P-09t): their names and hints are texts of the page, never the
+// name in the file; an unknown built-in id is not shown.
+const OWN = {
+  'classic-router': { name: () => c.t('appearance.theme.classic_router'), hint: () => c.t('appearance.theme.classic_router_hint') },
+  'gaming-router': { name: () => c.t('appearance.theme.gaming_router'), hint: () => c.t('appearance.theme.gaming_router_hint') },
+};
+
+function ownRow(t, effective) {
+  const id = str(t.id);
+  if (!Object.hasOwn(OWN, id)) return null;
+  const acts = c.el('div', 'actions');
+  if (id === effective) acts.appendChild(c.el('span', 'pill', c.t('appearance.in_use')));
+  else acts.appendChild(button(c.t('appearance.choose'), () => select(id)));
+  return c.add(c.el('div', 'theme-row'), swatch(obj(t.colors)),
+    c.add(c.el('div'), c.el('strong', '', OWN[id].name()), c.el('p', 'muted', OWN[id].hint())), acts);
+}
+
 function themeRow(t, effective) {
+  if (t.state === 'builtin') return ownRow(t, effective);
   const row = c.el('div', 'theme-row');
   const head = c.add(c.el('div'), c.el('strong', '', str(t.name)), c.el('p', 'muted', facts(t)));
   const acts = c.el('div', 'actions');
@@ -140,7 +158,7 @@ function builtInRow(effective) {
 function show(d) {
   const eff = str(d.effective);
   n.list.replaceChildren(builtInRow(eff));
-  for (const t of list(d.themes).map(obj)) n.list.appendChild(themeRow(t, eff));
+  for (const t of list(d.themes).map(obj)) { const row = themeRow(t, eff); if (row) n.list.appendChild(row); }
   const broken = typeof d.broken === 'number' && d.broken > 0 ? d.broken : 0;
   c.bind(n.broken, broken ? c.t('appearance.broken', { n: broken }) : '');
   c.show(n.dropBroken, broken > 0);

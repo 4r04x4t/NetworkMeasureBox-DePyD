@@ -79,7 +79,7 @@ var (
 
 func isB64(s string) bool    { return b64Chars.MatchString(s) }
 func isHandle(s string) bool { return handleChars.MatchString(s) }
-func isID(s string) bool     { return s == store.BuiltIn || format.ValidID(s) }
+func isID(s string) bool     { return s == store.BuiltIn || format.ValidID(s) || format.IsBuiltInID(s) }
 
 // Register adds the routes.
 func (a *Area) Register(r Registrar) error {

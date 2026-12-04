@@ -60,6 +60,9 @@ type Deps struct {
 	Clock   clock.Clock
 	// Keys are the add-on public keys built into this build (never the update key).
 	Keys []ed25519.PublicKey
+	// BuiltIns are the box's own theme packages (package P-09t): listed, choosable, never
+	// removed or stored.
+	BuiltIns []format.Theme
 	// Rand is the kernel's random source (crypto/rand.Reader when nil).
 	Rand func([]byte) error
 }
@@ -241,11 +244,29 @@ func (s *Store) List(ctx context.Context, session string) ([]Entry, string, []Of
 		}
 		offers = append(offers, of)
 	}
-	return append([]Entry(nil), s.list...), s.effective(), offers, nil
+	out := make([]Entry, 0, len(s.d.BuiltIns)+len(s.list))
+	for _, t := range s.d.BuiltIns {
+		out = append(out, Entry{Theme: t, State: "builtin"})
+	}
+	return append(out, s.list...), s.effective(), offers, nil
 }
 
-// effective is the active id when it is installed and ok, else the built-in look.
+// builtIn is the built-in package of id.
+func (s *Store) builtIn(id string) (format.Theme, bool) {
+	for _, t := range s.d.BuiltIns {
+		if t.ID == id {
+			return t, true
+		}
+	}
+	return format.Theme{}, false
+}
+
+// effective is the active id when it is a built-in package or installed and ok, else the
+// built-in look.
 func (s *Store) effective() string {
+	if _, ok := s.builtIn(s.active); ok {
+		return s.active
+	}
 	if i, ok := s.find(s.active); ok && s.list[i].State == "ok" {
 		return s.active
 	}
@@ -262,6 +283,9 @@ func (s *Store) Active(ctx context.Context) (format.Theme, bool) {
 	id := s.effective()
 	if id == BuiltIn {
 		return format.Theme{}, false
+	}
+	if t, ok := s.builtIn(id); ok {
+		return t, true
 	}
 	i, _ := s.find(id)
 	return s.list[i].Theme, true

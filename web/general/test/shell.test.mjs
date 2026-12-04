@@ -1805,3 +1805,22 @@ test('theme frame: the active theme\'s layout, density and icons are html classe
   cl = document.documentElement.classList;
   assert.deepEqual([...cl.all].sort(), ['nmb-density-compact', 'nmb-icons-none', 'nmb-layout-side']);
 });
+
+// P-09t slice 2: the box's own packages are listed by the page's own names, chosen by id, never removable.
+test('appearance: built-in theme packages show their translated names, a choose button and no remove button', async () => {
+  const list = { builtin: 'amoled', effective: 'amoled', broken: 0, offers: [], themes: [
+    { id: 'classic-router', name: 'IGNORED', state: 'builtin', colors: { bg: '#eef1f4' } },
+    { id: 'gaming-router', name: 'IGNORED', state: 'builtin', colors: { bg: '#09090b' } },
+    { id: 'evil', name: 'Evil', state: 'builtin', colors: {} }] };
+  const env = await boot('/appearance', { confirm: true, api: (u) => (u === '/api/theme' ? list : u === '/api/theme/active' ? { id: 'amoled' } : null),
+    post: (u, b) => (u === '/api/theme/select' ? (list.effective = b.id, json(200, { effective: b.id })) : null) });
+  has(env, 'Classic router (built in)');
+  has(env, 'Gaming router (built in)');
+  assert.ok(!shown(env).includes('IGNORED') && !shown(env).includes('Evil'), 'the file name or an unknown built-in is shown');
+  assert.equal(env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Remove').length, 0);
+  const choose = env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Use this theme');
+  assert.equal(choose.length, 2);
+  choose[1].on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.at(-1).body, { id: 'gaming-router' });
+});

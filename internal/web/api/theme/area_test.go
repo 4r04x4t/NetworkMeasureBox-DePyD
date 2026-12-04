@@ -19,6 +19,7 @@ import (
 
 	"nmb/internal/addons/check"
 	"nmb/internal/addons/format"
+	"nmb/internal/addons/builtin"
 	"nmb/internal/addons/store"
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
@@ -84,7 +85,11 @@ func newBed(t *testing.T) *bed {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.New(store.Deps{Files: &memFiles{}, Checker: procChecker{}, Clock: b.clk})
+	pkgs, err := builtin.Themes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.New(store.Deps{Files: &memFiles{}, Checker: procChecker{}, Clock: b.clk, BuiltIns: pkgs})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,5 +267,31 @@ func TestPackageUploadAndSheet(t *testing.T) {
 	w = b.send("POST", "/api/theme/offer", `{"file":"`+base64.StdEncoding.EncodeToString([]byte(hostile))+`"}`)
 	if w.Code != 400 || !strings.Contains(w.Body.String(), "css_at_rule") || strings.Contains(w.Body.String(), "SECRET") {
 		t.Fatalf("hostile package: %d %s", w.Code, w.Body)
+	}
+}
+
+// The built-in packages (P-09t slice 2): listed, choosable, served, never removable; the default
+// stays the AMOLED look until one is chosen.
+func TestBuiltInPackages(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	if w := b.send("GET", "/api/theme", ""); !strings.Contains(w.Body.String(), `"id":"classic-router"`) || !strings.Contains(w.Body.String(), `"state":"builtin"`) ||
+		!strings.Contains(w.Body.String(), `"effective":"amoled"`) {
+		t.Fatalf("list: %s", w.Body)
+	}
+	if w := b.send("POST", "/api/theme/select", `{"id":"gaming-router"}`); w.Code != 200 {
+		t.Fatalf("select: %d %s", w.Code, w.Body)
+	}
+	if w := b.send("GET", "/api/theme/active", ""); !strings.Contains(w.Body.String(), `"layout":"top"`) || !strings.Contains(w.Body.String(), `"icons":"solid"`) {
+		t.Fatalf("active: %s", w.Body)
+	}
+	if w := b.send("GET", "/api/theme/active.css?v=1", ""); !strings.Contains(w.Body.String(), "polygon(0 0,calc(100% - 16px) 0") {
+		t.Fatalf("sheet: %s", w.Body)
+	}
+	if w := b.send("POST", "/api/theme/remove", `{"id":"gaming-router","confirm":"YES"}`); w.Code == 200 {
+		t.Fatal("a built-in package was removed")
+	}
+	if w := b.send("POST", "/api/theme/select", `{"id":"amoled"}`); w.Code != 200 {
+		t.Fatalf("back to the default: %d", w.Code)
 	}
 }
