@@ -30,7 +30,7 @@ func BotKeys() []string {
 // BoxKeys are the keys of the box settings file (package SETWEB), in the list's order. Each is
 // read by nmbd: the speed reader's keys through speedconf.ApplyStored at every settings read, the
 // [isp] contract keys by the report and the dossier, speedtest.server_id by the Ookla engine,
-// the [storage] keys by the database's prune.
+// the [storage] keys by the database's prune, web.language by the page route.
 func BoxKeys() []string {
 	return []string{
 		"isp.name", "isp.connection_type", "isp.account_id", "isp.circuit_id",
@@ -39,7 +39,14 @@ func BoxKeys() []string {
 		"data_cap.period", "data_cap.reset_day", "data_cap.wired_mb", "data_cap.wifi_mb", "data_cap.usb_mb", "data_cap.lag_mb",
 		"data_cap.decision_wired", "data_cap.decision_wifi", "data_cap.decision_usb", "data_cap.decision_lag", "data_cap.by_type",
 		"storage.keep_days", "storage.min_free_mb", "storage.auto_cleanup",
+		"web.language",
 	}
+}
+
+// uiLanguages are the language tags of the general web UI (web/general/pages.json); web.language
+// takes one of them or "" (not chosen).
+func uiLanguages() []string {
+	return []string{"en", "hu", "de", "fr", "uk", "es", "it", "pt", "pt-BR", "ro", "zh"}
 }
 
 // maxBoxText is the longest free text of a box key (a provider's name, an account or circuit id).
@@ -62,6 +69,7 @@ const (
 	componentBox    = "box"
 	componentReport = "report"
 	componentStore  = "store" // the database's next prune (every 5 minutes)
+	componentWeb    = "web"   // the next page load
 )
 
 // group is one file's keys: its store, its entries and its check.
@@ -130,6 +138,8 @@ func CheckBoxValue(keys *schema.Table, name, text string) (string, string) {
 		return "", code
 	case k.Type == "str" && len(canon) > maxBoxText:
 		return "", "too_long"
+	case name == "web.language" && canon != "" && !slices.Contains(uiLanguages(), canon):
+		return "", "not_allowed"
 	case speedconf.ReadsStored(name):
 		if code = speedconf.CheckStored(name, canon); code != "" {
 			return "", code
@@ -204,6 +214,9 @@ func reloadOf(key string) string {
 	}
 	if strings.HasPrefix(key, "storage.") {
 		return componentStore
+	}
+	if key == "web.language" {
+		return componentWeb
 	}
 	return componentSpeed
 }
