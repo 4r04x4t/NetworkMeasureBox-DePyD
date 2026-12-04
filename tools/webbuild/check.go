@@ -164,7 +164,7 @@ func usedKeys(s Source) (keys map[string][]string, groups map[string]bool) {
 		}
 	}
 	for _, m := range placeholder.FindAllStringSubmatch(s.Shell, -1) {
-		if m[1] == "t" {
+		if (m[1] == "t" || m[1] == "donate") && m[2] != "" {
 			keys[m[2]] = append(keys[m[2]], "shell/index.html")
 		}
 	}

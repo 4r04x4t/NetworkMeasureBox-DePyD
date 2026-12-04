@@ -1497,6 +1497,13 @@
   "dashboard.auto_ookla": "Ookla 最多每 {safe} 分钟",
   "code.reason.traffic_gated": "线路上的其他流量高于流量闸门",
   "error.not_listed": "不是已配置的 iPerf3 服务器之一",
+  "error.not_running": "当前没有此类任务在运行。",
+  "error.exists": "设备上已存在。",
+  "error.full": "设备上已没有空间容纳更多。",
+  "error.no_key": "尚未设置密钥。",
+  "error.confirm_required": "需要再次确认。",
+  "error.unsigned_needs_trust": "此主题未签名；请确认您信任它。",
+  "error.check_failed": "文件检查未通过。",
   "fmt.gib": "{n} GiB",
   "fmt.mib": "{n} MiB",
   "code.mode.router": "路由器",
@@ -2057,5 +2064,9 @@
   "engines.rtr_ok": "我已阅读并接受此版本的 RTR-NetTest 条款。",
   "engines.rtr_withdraw_hint": "删除同意记录、本设备的 RTR 客户端 ID 和循环测量序列。以往结果会保留。",
   "engines.rtr_changed": "RTR 的条款已更改。请在接受前重新阅读。",
-  "engines.rtr_unreachable": "RTR 服务没有响应。请稍后再试。"
+  "engines.rtr_unreachable": "RTR 服务没有响应。请稍后再试。",
+  "donate.title": "支持本项目",
+  "donate.text": "NetworkMeasureBox 免费且开源。如果它对您有帮助，捐赠可以让工作继续下去。请只发送所示网络的币种，并在粘贴后核对地址。",
+  "donate.copy": "复制",
+  "donate.copied": "地址已复制"
 }

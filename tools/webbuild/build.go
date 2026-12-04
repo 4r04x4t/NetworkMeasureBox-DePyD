@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"nmb/internal/donate"
 )
 
 // The build of the Web UI (roadmap 4.4A; package RT-WEB-1, the router subset): from the shared
@@ -329,6 +331,8 @@ func shellDoc(s Source, l Language, fixed, modules, bundles map[string]File) ([]
 			return langs
 		case verb == "asset" && fixed[arg].URL != "":
 			return fixed[arg].URL
+		case verb == "donate" && texts[arg] != "":
+			return donateList(texts[arg])
 		case verb == "t" && texts[arg] != "":
 			return html.EscapeString(texts[arg])
 		}
@@ -339,6 +343,18 @@ func shellDoc(s Source, l Language, fixed, modules, bundles map[string]File) ([]
 		return nil, fmt.Errorf("shell/index.html (%s): placeholders without a value: %s", l.ID, strings.Join(bad, " "))
 	}
 	return []byte(doc), nil
+}
+
+// donateList is the shell's list of the project's donation addresses (package SUPPORT, from
+// internal/donate, the one list), each with a copy button labelled copy (ui.js copyAddress).
+func donateList(copy string) string {
+	var b strings.Builder
+	b.WriteString("<ul>")
+	for _, a := range donate.Addresses() {
+		fmt.Fprintf(&b, `<li><span>%s</span><code>%s</code><button type="button" data-copy="%s">%s</button></li>`,
+			html.EscapeString(a.Network), html.EscapeString(a.Address), html.EscapeString(a.Address), html.EscapeString(copy))
+	}
+	return b.String() + "</ul>"
 }
 
 // attrJSON escapes JSON for a single-quoted HTML attribute: & and the quote (U-01-1 M8).
