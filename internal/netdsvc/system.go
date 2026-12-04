@@ -211,6 +211,7 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 	mc.ap.wanPlan = mc.net.wanPlan
 	l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc, ForwardsFile: ForwardsFile, FloodFile: FloodFile, Iperf3File: Iperf3File,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
+	l.Uplinks = mc.net.uplinkPlan
 	ctl.LAN = l.lanPrefix // every step checks the forwards against the live LAN plan
 	return l
 }
