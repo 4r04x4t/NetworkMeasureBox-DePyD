@@ -33,6 +33,22 @@ nmbd has no fork or exec under its seccomp filter, so Ookla's program is started
    systemd makes `/var/lib/nmb-ookla/home` owned by `nmb-ookla`, 0700)
 7. add `ookla` to `speedtest.mixed_engines` if it should run in the mixed run (not by default).
 
+From the web page instead of steps 5 and 6 (package TERMS): the owner page `/speed/engines`
+shows the state (not accepted, accepted, installed, running). "I accept" (every point ticked,
+the password again) writes the same record as `--ookla-accept`; "Install" asks the system
+actions helper (below), which starts `nmb-ookla-install.service` (`nmbd --ookla-install` as
+root: network, `ProtectSystem=strict`, writable only `/var/lib/nmb-ookla` and `/var/lib/nmbd`,
+`CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER`; it makes the program folder when missing) and then
+`systemctl enable --now nmb-ookla.service`; "Withdraw" removes the records at once and asks
+the helper to `systemctl disable --now nmb-ookla.service` and start
+`nmb-ookla-withdraw.service` (`nmbd --ookla-withdraw` as root, no network). Install steps:
+
+1. `install -m 0644 systemd/nmb-ookla-install.service systemd/nmb-ookla-withdraw.service /etc/systemd/system/ && systemctl daemon-reload`
+   (never enabled: only the helper starts them)
+2. the system actions helper of package G1 (below) installed and its path unit enabled.
+
+`tools/terms-harness.sh` runs the accept, install and withdraw code under both units' sandboxes.
+
 ## Network daemon (nmb-netd, general build)
 
 nmbd holds no capability. The network work that needs `CAP_NET_ADMIN` (the `net.*` sysctls of
@@ -194,6 +210,22 @@ nmbd has no fork or exec under its filter, so theme files are checked by a throw
 2. `systemctl enable --now nmb-addon-check.socket`
 
 Without it the appearance page refuses every upload with `check_failed` and shows the built-in look.
+
+## iPerf3 server (general build, package G3c)
+
+`nmb-iperf3.service` (`/usr/bin/nmb-iperf3 --serve`, user `nmb-iperf3`, no capability) is the box's own
+iPerf3 server, off until the owner switches it on (`/speed/iperf`, or `nmb-iperf3 on` as root). While on
+it serves TCP tests on port 5201 (one at a time, at most 120 s and 16 streams; UDP, bidirectional and
+authenticated tests are refused with upstream's error numbers) to devices of the box's own private
+networks only, and tells nmb-netd, which keeps the state in `/var/lib/nmb-netd/iperf3.json` and opens the
+port on the owner's links (router mode: the LAN already reaches it, the WAN never). Install it together
+with nmb-netd; the netd of an older build refuses the verb and the page shows the port state as refused.
+nmbd reaches it over `/run/nmb-iperf3/ctl.sock` (nmbd and root only). Install steps, as root:
+
+1. `install -m 0755 nmb-iperf3 /usr/bin/` and `install -m 0644 sysusers.d/nmb-iperf3.conf /usr/lib/sysusers.d/`
+2. `systemd-sysusers && install -m 0644 systemd/nmb-iperf3.service /etc/systemd/system/`
+3. `systemctl daemon-reload && systemctl enable --now nmb-iperf3` (it starts off), then `systemctl restart nmb-netd`
+   so that netd reads the new user
 
 ## Forward proxy (general build, package N-11p)
 

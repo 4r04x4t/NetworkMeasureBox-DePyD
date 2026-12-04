@@ -1847,3 +1847,53 @@ test('appearance: preview of an offer, stop preview, and back to the default loo
   assert.deepEqual(env.posts.at(-1), { u: '/api/theme/select', headers: env.posts.at(-1).headers, body: { id: 'amoled' } });
   assert.equal(env.posts.at(-1).headers['X-NMB-CSRF'], CSRF);
 });
+
+// TERMS: the Ookla card shows the state; nothing is ticked for the owner; accept posts only
+// after every point is ticked, with the password; a link of the answer that is not https is
+// not made a link.
+test('engines: Ookla terms are accepted only with every point ticked', async () => {
+  const st = { ookla: { state: 'not_accepted', version: '1.2.0', summary_version: 1, helper: 'ok',
+    links: { eula: 'https://www.speedtest.net/about/eula', terms: 'javascript:alert(1)', privacy: 'https://www.speedtest.net/about/privacy' } } };
+  const env = await boot('/speed/engines', { api: (u) => (u === '/api/speed/terms' ? structuredClone(st) : null) });
+  has(env, 'Terms not accepted');
+  const boxes = env.inputs().filter((i) => i.type === 'checkbox');
+  assert.ok(boxes.length >= 3 && boxes.every((b) => b.checked !== true), 'a box was ticked for the owner');
+  const links = env.byId.main.all().filter((e) => e.tagName === 'A').map((a) => a.getAttribute('href'));
+  assert.deepEqual(links, ['https://www.speedtest.net/about/eula', 'https://www.speedtest.net/about/privacy']);
+  button(env, 'I accept').on.click();
+  await env.settle();
+  assert.equal(env.posts.length, 0);
+  has(env, 'Tick every point first.');
+  boxes.slice(0, 3).forEach((b) => { b.checked = true; });
+  env.inputs().find((i) => i.type === 'password').value = 'pw';
+  button(env, 'I accept').on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/speed/terms/ookla/accept');
+  assert.deepEqual(p.body, { personal_use: true, licence: true, privacy: true, current_password: 'pw' });
+});
+
+// TERMS slice 2: the RTR card accepts only the version read from RTR, after the owner's tick.
+test('engines: RTR terms are accepted in the version read, only after the tick', async () => {
+  const st = { ookla: { state: 'running', version: '1.2.0', helper: 'ok', links: {} }, rtr: { state: 'not_accepted', service: 'c01.netztest.at' } };
+  const env = await boot('/speed/engines', { api: (u) => {
+    if (u === '/api/speed/terms') return structuredClone(st);
+    if (u === '/api/speed/terms/rtr/terms') return { version: 231018, url: 'https://www.netztest.at/tc' };
+    return null;
+  } });
+  has(env, 'c01.netztest.at');
+  const reads = env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.textContent === 'Read terms');
+  reads[1].on.click();
+  await env.settle();
+  has(env, "RTR's current terms: version 231018");
+  const accept = env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.textContent === 'I accept')[1];
+  accept.on.click();
+  await env.settle();
+  assert.equal(env.posts.length, 0);
+  const tickBox = env.inputs().filter((i) => i.type === 'checkbox').find((b) => b.parentNode.textContent.includes('RTR-NetTest'));
+  tickBox.checked = true;
+  env.inputs().filter((i) => i.type === 'password')[1].value = 'pw';
+  accept.on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/speed/terms/rtr/accept');
+  assert.deepEqual(p.body, { terms_version: 231018, current_password: 'pw' });
+});

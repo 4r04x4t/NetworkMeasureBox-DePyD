@@ -31,14 +31,30 @@ const (
 	readMax    = 64 << 10
 	outMax     = 2 << 20
 	runTimeout = 90 * time.Second
-	lastName   = "last_id"
+	// ooklaTimeout bounds one Ookla unit: the install unit's download is bounded at 120 s and
+	// the unit itself at 3 min (TimeoutStartSec).
+	ooklaTimeout = 4 * time.Minute
+	lastName     = "last_id"
 )
 
 // Machine is the real System: fixed programs, arguments as lists, no shell, a fixed environment.
-type Machine struct{}
+type Machine struct {
+	// Exec runs one program with its arguments within the bound; nil is the real one. Tests
+	// record the calls through it.
+	Exec func(bound time.Duration, prog string, args ...string) ([]byte, int, error)
+}
 
-func run(prog string, args ...string) ([]byte, int, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
+func (m Machine) exec(bound time.Duration, prog string, args ...string) ([]byte, int, error) {
+	if m.Exec != nil {
+		return m.Exec(bound, prog, args...)
+	}
+	return runFor(bound, prog, args...)
+}
+
+func run(prog string, args ...string) ([]byte, int, error) { return runFor(runTimeout, prog, args...) }
+
+func runFor(bound time.Duration, prog string, args ...string) ([]byte, int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), bound)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, prog, args...) // #nosec G204 -- fixed absolute programs, allow-listed arguments
 	cmd.Env, cmd.Dir = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C", "LC_ALL=C"}, "/"
@@ -133,6 +149,27 @@ func (Machine) Updates() (Updates, error) {
 	return Updates{Manager: "none"}, nil
 }
 
+// OoklaInstall starts the fixed install unit and waits for it (a oneshot: systemctl returns
+// when it has finished and fails when it failed), then enables and starts nmb-ookla.service.
+// Nothing of the request reaches a command line.
+func (m Machine) OoklaInstall() error {
+	if _, _, err := m.exec(ooklaTimeout, systemctl, "start", "--", OoklaInstallUnit); err != nil {
+		return err
+	}
+	_, _, err := m.exec(runTimeout, systemctl, "enable", "--now", "--", OoklaService)
+	return err
+}
+
+// OoklaWithdraw stops and disables nmb-ookla.service, then runs the fixed withdraw unit
+// (nmbd --ookla-withdraw: the program, its install record and the service's home removed).
+func (m Machine) OoklaWithdraw() error {
+	if _, _, err := m.exec(runTimeout, systemctl, "disable", "--now", "--", OoklaService); err != nil {
+		return err
+	}
+	_, _, err := m.exec(ooklaTimeout, systemctl, "start", "--", OoklaWithdrawUnit)
+	return err
+}
+
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 func readBounded(p string, max int) ([]byte, error) {
@@ -186,7 +223,7 @@ func ResultFile(dir, action string) string { return filepath.Join(dir, "result-"
 // ReadResult reads a published result (nmbd's side).
 func ReadResult(dir, action string) (Result, error) {
 	switch action {
-	case ActReboot, ActRestart, ActTasks, ActJournal, ActUpdates:
+	case ActReboot, ActRestart, ActTasks, ActJournal, ActUpdates, ActOoklaInstall, ActOoklaWithdraw:
 	default:
 		return Result{}, ErrWant
 	}

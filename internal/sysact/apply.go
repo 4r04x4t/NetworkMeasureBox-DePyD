@@ -10,6 +10,8 @@ type System interface {
 	Tasks() ([]Task, error)
 	Journal(unit string, lines int) ([]Line, error)
 	Updates() (Updates, error)
+	OoklaInstall() error  // the fixed install unit, then nmb-ookla.service enabled and started
+	OoklaWithdraw() error // nmb-ookla.service stopped and disabled, then the fixed withdraw unit
 }
 
 // Store keeps the helper's files.
@@ -76,6 +78,10 @@ func (a *Applier) do(w Want, r *Result) {
 		var u Updates
 		u, err = a.Sys.Updates()
 		r.Updates = &u
+	case ActOoklaInstall:
+		err = a.Sys.OoklaInstall()
+	case ActOoklaWithdraw:
+		err = a.Sys.OoklaWithdraw()
 	}
 	if err != nil {
 		r.Outcome, r.Reason = OutFailed, "action_failed"

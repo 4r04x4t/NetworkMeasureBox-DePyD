@@ -51,6 +51,7 @@ const (
 	meminfoPath = "/proc/meminfo"
 	peerUser    = "nmbd"
 	vpnUser     = "nmb-wg"
+	iperf3User  = "nmb-iperf3"
 	ipv6Conf    = "/proc/sys/net/ipv6/conf"
 	readMax     = 1 << 20
 )
@@ -142,7 +143,7 @@ func ServeSystem(stderr io.Writer) int {
 		st.Station = &s
 		return st
 	}
-	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, VPNUIDs: vpnUIDs(uid), Status: loop.Status, Mode: loop.Mode.Call,
+	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, VPNUIDs: vpnUIDs(uid), Iperf3UIDs: serviceUIDs(iperf3User, uid), Iperf3: loop.Iperf3Set, Status: loop.Status, Mode: loop.Mode.Call,
 		VPN: loop.VPNCall, Net: loop.Mode.NetCall, Forward: loop.ForwardCall, Flood: loop.FloodSet, Wifi: wifiRead, Station: sc.call, Clock: clk, Logf: logf}
 	lanDev := NewLANDevices(b, loop.Status, clk)
 	defer lanDev.Scanner.Stop()
@@ -183,7 +184,8 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 		Flood: func() firewall.FloodConfig {
 			return floodConfig(speedconf.FirewallFlood(speedconf.Source{Folder: ConfFolder}))
 		},
-		Clock: clk}
+		Iperf3: func() bool { return iperf3Open(Iperf3File) },
+		Clock:  clk}
 	modeLog := func(f string, a ...any) { _, _ = fmt.Fprintf(stderr, "nmb-netd: "+f+"\n", a...) }
 	mc := NewModeCtl(ctl, k, k.Backend, mode.FileStore{Path: PendingFile}, ModeFile, func() int64 { return clk.Wall().Unix() }, modeLog).
 		WithLAN(lanPlan).WithDHCP(func(link string, mac [6]byte, p dhcpd.Plan) DHCPServer {
@@ -207,16 +209,19 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 		return dhcpd.NewService(link, mac, p, clk, &dhcpd.LeaseFile{Path: APLeaseFile})
 	})
 	mc.ap.wanPlan = mc.net.wanPlan
-	l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc, ForwardsFile: ForwardsFile, FloodFile: FloodFile,
+	l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc, ForwardsFile: ForwardsFile, FloodFile: FloodFile, Iperf3File: Iperf3File,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
 	ctl.LAN = l.lanPrefix // every step checks the forwards against the live LAN plan
 	return l
 }
 
 // vpnUIDs is nmb-wg's uid when that user exists (and is neither root nor nmbd).
-func vpnUIDs(nmbd uint32) []uint32 {
-	if wg, ok := ooklasvc.LookupUID(readSmall(passwdPath), vpnUser); ok && wg != 0 && wg != nmbd {
-		return []uint32{wg}
+func vpnUIDs(nmbd uint32) []uint32 { return serviceUIDs(vpnUser, nmbd) }
+
+// serviceUIDs is a service user's uid when that user exists (and is neither root nor nmbd).
+func serviceUIDs(user string, nmbd uint32) []uint32 {
+	if u, ok := ooklasvc.LookupUID(readSmall(passwdPath), user); ok && u != 0 && u != nmbd {
+		return []uint32{u}
 	}
 	return nil
 }

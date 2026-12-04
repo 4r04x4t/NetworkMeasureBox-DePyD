@@ -21,6 +21,18 @@ const (
 	ActTasks   = "tasks"
 	ActJournal = "journal"
 	ActUpdates = "updates"
+	// ActOoklaInstall runs the fixed install unit (nmbd --ookla-install as root, package TERMS)
+	// and then enables and starts nmb-ookla.service; ActOoklaWithdraw stops and disables the
+	// service and runs the fixed withdraw unit. Neither takes an argument.
+	ActOoklaInstall  = "ookla_install"
+	ActOoklaWithdraw = "ookla_withdraw"
+)
+
+// The fixed units of the Ookla actions: the only units those actions start, stop or enable.
+const (
+	OoklaService      = "nmb-ookla.service"
+	OoklaInstallUnit  = "nmb-ookla-install.service"
+	OoklaWithdrawUnit = "nmb-ookla-withdraw.service"
 )
 
 // Bounds of a request and of what the helper publishes.
@@ -78,7 +90,7 @@ func ParseWant(b []byte) (Want, error) {
 
 func (w Want) argsOK() bool {
 	switch w.Action {
-	case ActReboot, ActTasks, ActUpdates:
+	case ActReboot, ActTasks, ActUpdates, ActOoklaInstall, ActOoklaWithdraw:
 		return w.Unit == "" && w.Lines == 0
 	case ActRestart:
 		return w.Lines == 0 && RestartUnitOK(w.Unit)

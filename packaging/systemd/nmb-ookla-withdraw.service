@@ -1,0 +1,39 @@
+# The owner's withdrawal of Ookla's terms (package TERMS), started only by the system actions
+# helper after nmb-ookla.service was stopped and disabled. It runs the fixed command
+# nmbd --ookla-withdraw as root: the acceptance and install records, the root-owned program in
+# /var/lib/nmb-ookla/<version>/ and the files of the service's home are removed; past results
+# stay. No network; nothing writable but those folders.
+[Unit]
+Description=NetworkMeasureBox Ookla terms withdrawal (root, one shot)
+After=nmbd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nmbd --ookla-withdraw
+TimeoutStartSec=1min
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=-/var/lib/nmb-ookla /var/lib/nmbd
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+ProtectProc=invisible
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER

@@ -74,6 +74,14 @@ func (f *fakeSys) Journal(u string, n int) ([]Line, error) {
 	return []Line{{TimeUS: 1, Message: "m"}}, nil
 }
 func (f *fakeSys) Updates() (Updates, error) { return Updates{Manager: "none"}, nil }
+func (f *fakeSys) OoklaInstall() error {
+	f.calls = append(f.calls, "ookla install")
+	return nil
+}
+func (f *fakeSys) OoklaWithdraw() error {
+	f.calls = append(f.calls, "ookla withdraw")
+	return nil
+}
 
 type memStore struct {
 	last  string
