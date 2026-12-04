@@ -56,8 +56,10 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
-SystemCallFilter=~@privileged @resources
+# @system-service without @privileged and @resources, as one allow list (a key given twice
+# fails the unit lint): its groups less @chown @resources @setuid, the gid calls of @setuid,
+# and its single calls less capset setfsuid setfsuid32.
+SystemCallFilter=@aio @basic-io @default @file-system @io-event @ipc @keyring @memlock @network-io @process @signal @sync @timer setgid setgid32 setregid setregid32 setresgid setresgid32 arm_fadvise64_64 capget copy_file_range fadvise64 fadvise64_64 flock get_mempolicy getcpu getpriority ioctl ioprio_get kcmp madvise mremap name_to_handle_at oldolduname olduname personality readahead readdir remap_file_pages sched_get_priority_max sched_get_priority_min sched_getattr sched_getparam sched_getscheduler sched_rr_get_interval sched_rr_get_interval_time64 sched_yield sendfile sendfile64 setfsgid setfsgid32 setpgid setsid splice sysinfo tee umask uname userfaultfd vmsplice
 SystemCallErrorNumber=EPERM
 RemoveIPC=yes
 
