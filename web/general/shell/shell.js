@@ -230,7 +230,7 @@ function notFound(main) {
 }
 function context(root, def) {
   return {
-    root, t, code, fmt, el, add, bind, state, show, rows, api, post, notice, say, toast, refresh: readSession, theme: applyTheme,
+    root, t, code, fmt, el, add, bind, state, show, rows, table, refill, api, post, notice, say, toast, refresh: readSession, theme: applyTheme,
     param(name) {
       return def.params && def.params.includes(name) ? new URLSearchParams(location.search).get(name) : null;
     },

@@ -40,6 +40,20 @@ function rows(body, items, key, make, update) {
   }
   for (const tr of have.values()) body.removeChild(tr);
 }
+// table(heads): a table in its scroll box with a heading row and an empty body: { body, el }.
+function table(heads) {
+  const head = el('tr');
+  for (const h of heads) head.appendChild(el('th', '', h));
+  const body = el('tbody');
+  return { body, el: add(el('div', 'scroll'), add(el('table'), add(el('thead'), head), body)) };
+}
+// refill(body, items, make): every row made anew by make(item) through rows, so each cell is
+// labelled with its column (stacked rows under 30rem); the body's generation keeps keys unique.
+function refill(body, items, make) {
+  const gen = String(Number(body.dataset.gen || 0) + 1);
+  body.dataset.gen = gen;
+  rows(body, items.map((x, i) => [i, x]), ([i]) => gen + ':' + i, ([, x]) => make(x), () => {});
+}
 // busy(d): the progress bar at the top while any request of the tab runs.
 function busy(d) { inflight = Math.max(0, inflight + d); if (byId('busy')) show(byId('busy'), inflight > 0); }
 // toast(key, kind, params): a short message at the bottom; it goes by itself or on a click.

@@ -14,13 +14,6 @@ const str = (v) => (typeof v === 'string' ? v : '');
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const list = (v) => (Array.isArray(v) ? v : []);
 
-function table(heads) {
-  const head = c.el('tr');
-  for (const h of heads) head.appendChild(c.el('th', '', h));
-  const body = c.el('tbody');
-  return { body, el: c.add(c.el('div', 'scroll'), c.add(c.el('table'), c.add(c.el('thead'), head), body)) };
-}
-
 function card(title, ...parts) {
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', title), ...parts));
 }
@@ -37,7 +30,7 @@ function input(name, max, type) {
 function buildWG() {
   const w = { state: c.el('p'), facts: c.el('p', 'muted'), count: c.el('p', 'muted'), note: c.el('p', 'notice'), msg: c.el('p', 'notice'),
     on: c.el('button', '', c.t('vpn.switch_on')), off: c.el('button', '', c.t('vpn.switch_off')),
-    peers: table([c.t('vpn.peer_name'), c.t('vpn.peer_address'), c.t('vpn.peer_online'), c.t('vpn.peer_handshake'),
+    peers: c.table([c.t('vpn.peer_name'), c.t('vpn.peer_address'), c.t('vpn.peer_online'), c.t('vpn.peer_handshake'),
       c.t('vpn.peer_traffic'), c.t('vpn.peer_action')]),
     name: input('name', 32), endpoint: input('endpoint', 260), pw: input('current_password', 128, 'password'),
     add: c.el('button', '', c.t('vpn.add')), hide: c.el('button', '', c.t('vpn.hide')),
@@ -146,18 +139,15 @@ function fillWG(v) {
   c.show(w.on, v.supported === true && !running);
   c.show(w.off, running);
   if (!w.endpoint.value) w.endpoint.value = str(v.endpoint_suggestion);
-  for (const tr of [...w.peers.body.children]) w.peers.body.removeChild(tr);
-  for (const it of list(v.peers)) {
-    const p = obj(it);
+  c.refill(w.peers.body, list(v.peers).map(obj), (p) => {
     const tr = c.el('tr');
     const addr = [str(p.ipv4), str(p.ipv6)].filter(Boolean).join(', ');
     for (const text of [str(p.name), addr, online(p), handshake(p), traffic(p)]) tr.appendChild(c.el('td', '', text));
     const del = c.el('button', '', c.t('vpn.delete'));
     del.type = 'button';
     del.addEventListener('click', () => deletePeer(str(p.name)));
-    tr.appendChild(c.add(c.el('td'), del));
-    w.peers.body.appendChild(tr);
-  }
+    return c.add(tr, c.add(c.el('td'), del));
+  });
 }
 
 async function loadWG() {

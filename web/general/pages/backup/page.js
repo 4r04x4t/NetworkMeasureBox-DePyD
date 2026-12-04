@@ -41,7 +41,7 @@ function card(title, ...parts) {
 function build() {
   n = { secrets: input('secrets', 'checkbox'), pw: input('current_password', 'password'), msg: c.el('p', 'notice'),
     file: input('archive', 'file'), rpw: input('restore_password', 'password'), rmsg: c.el('p', 'notice'),
-    summary: c.el('p', 'muted'), body: c.el('tbody'), text: '' };
+    summary: c.el('p', 'muted'), text: '' };
   n.file.accept = '.json,application/json';
   for (const m of [n.msg, n.rmsg]) m.setAttribute('role', 'alert');
   n.pwLabel = c.add(c.el('label', '', c.t('backup.your_pw')), n.pw);
@@ -50,11 +50,8 @@ function build() {
   n.file.addEventListener('change', () => check());
   n.restore = button(c.t('backup.restore'), () => restore());
   c.show(n.restore, false);
-  const head = c.el('tr');
-  for (const k of [c.t('backup.col_part'), c.t('backup.col_item'), c.t('backup.col_was'), c.t('backup.col_will'), c.t('backup.col_what')]) {
-    head.appendChild(c.el('th', '', k));
-  }
-  n.table = c.add(c.el('div', 'scroll'), c.add(c.el('table'), c.add(c.el('thead'), head), n.body));
+  const changes = c.table([c.t('backup.col_part'), c.t('backup.col_item'), c.t('backup.col_was'), c.t('backup.col_will'), c.t('backup.col_what')]);
+  [n.body, n.table] = [changes.body, changes.el];
   c.show(n.table, false);
   c.add(c.root, c.el('h1', '', c.t('page.backup.title')), c.el('p', 'muted', c.t('backup.intro')));
   card(c.t('backup.export_title'), c.el('p', 'hint', c.t('backup.export_hint')),
@@ -68,13 +65,12 @@ function build() {
 }
 
 function buildStored() {
-  n.sbody = c.el('tbody');
+
   n.smsg = c.el('p', 'notice');
   n.smsg.setAttribute('role', 'alert');
   n.sempty = c.el('p', 'muted', c.t('backup.stored_none'));
-  const head = c.el('tr');
-  for (const k of [c.t('backup.col_slot'), c.t('backup.col_made'), c.t('backup.col_parts'), '']) head.appendChild(c.el('th', '', k));
-  n.stable = c.add(c.el('div', 'scroll'), c.add(c.el('table'), c.add(c.el('thead'), head), n.sbody));
+  const stored = c.table([c.t('backup.col_slot'), c.t('backup.col_made'), c.t('backup.col_parts'), '']);
+  [n.sbody, n.stable] = [stored.body, stored.el];
   c.show(n.stable, false);
   card(c.t('backup.stored_title'), c.el('p', 'hint', c.t('backup.stored_hint')), n.sempty, n.stable,
     button(c.t('backup.stored_save'), () => storedSave()), n.smsg);
@@ -98,22 +94,18 @@ function buildReset() {
     c.add(c.el('label', '', c.t('backup.your_pw')), n.xpw), button(c.t('backup.reset_do'), () => reset()), n.xmsg);
 }
 
+// textRow(texts): a row of text cells.
+function textRow(texts) { return c.add(c.el('tr'), ...texts.map((text) => c.el('td', '', text))); }
+
 function fillStored(d) {
   const rows = list(obj(d).stored).map(obj);
-  n.sbody.replaceChildren();
-  for (const x of rows) {
+  c.refill(n.sbody, rows, (x) => {
     const slot = Number(x.slot);
-    const tr = c.el('tr');
-    tr.appendChild(c.el('td', '', String(slot)));
-    tr.appendChild(c.el('td', '', c.fmt.time(Number(x.made_ts) * 1000) || ''));
-    tr.appendChild(c.el('td', '', list(x.parts).map((p) => partName(str(p))).join(', ')));
-    const td = c.el('td');
-    c.add(td, button(c.t('backup.stored_download'), () => storedGet(slot, false)),
-      button(c.t('backup.stored_check'), () => storedGet(slot, true)),
-      button(c.t('backup.stored_delete'), () => storedDelete(slot)));
-    tr.appendChild(td);
-    n.sbody.appendChild(tr);
-  }
+    return c.add(textRow([String(slot), c.fmt.time(Number(x.made_ts) * 1000) || '', list(x.parts).map((p) => partName(str(p))).join(', ')]),
+      c.add(c.el('td'), button(c.t('backup.stored_download'), () => storedGet(slot, false)),
+        button(c.t('backup.stored_check'), () => storedGet(slot, true)),
+        button(c.t('backup.stored_delete'), () => storedDelete(slot))));
+  });
   c.show(n.stable, rows.length > 0);
   c.show(n.sempty, rows.length === 0);
 }
@@ -284,12 +276,7 @@ function fill(d) {
   let s = c.t('backup.summary', { made, n: changes.length });
   if (list(d.missing).length) s += ' ' + c.t('backup.missing', { parts: list(d.missing).map((p) => partName(str(p))).join(', ') });
   c.bind(n.summary, s);
-  n.body.replaceChildren();
-  for (const x of changes) {
-    const tr = c.el('tr');
-    for (const v of [partName(str(x.part)), str(x.item), str(x.was), str(x.will), what(x)]) tr.appendChild(c.el('td', '', v));
-    n.body.appendChild(tr);
-  }
+  c.refill(n.body, changes, (x) => textRow([partName(str(x.part)), str(x.item), str(x.was), str(x.will), what(x)]));
   c.show(n.table, changes.length > 0);
   if (!changes.length) c.say(n.rmsg, 'backup.no_changes');
 }

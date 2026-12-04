@@ -67,19 +67,13 @@ function build() {
   buildViews();
 }
 
-function table(heads) {
-  const head = c.el('tr');
-  for (const h of heads) head.appendChild(c.el('th', '', h));
-  const body = c.el('tbody');
-  return { body, el: c.add(c.el('div', 'scroll'), c.add(c.el('table'), c.add(c.el('thead'), head), body)) };
-}
 
 function card(title, ...parts) {
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', title), ...parts));
 }
 
 function buildViews() {
-  n.links = table([c.t('network.link_name'), c.t('network.link_kind'), c.t('network.link_state'), c.t('network.link_addresses'), c.t('network.link_routes')]);
+  n.links = c.table([c.t('network.link_name'), c.t('network.link_kind'), c.t('network.link_state'), c.t('network.link_addresses'), c.t('network.link_routes')]);
   n.linksNote = c.el('p', 'muted');
   n.measuring = c.el('p');
   n.dead = c.el('ul');
@@ -91,7 +85,7 @@ function buildViews() {
   n.modeLast = c.el('p', 'muted');
   n.dhcp = c.el('p');
   n.dhcpNote = c.el('p', 'notice');
-  n.leases = table([c.t('network.lease_ip'), c.t('network.lease_host'), c.t('network.lease_mac'), c.t('network.lease_expires')]);
+  n.leases = c.table([c.t('network.lease_ip'), c.t('network.lease_host'), c.t('network.lease_mac'), c.t('network.lease_expires')]);
   n.leasesNote = c.el('p', 'muted');
   card(c.t('network.links_title'), n.links.el, n.linksNote);
   n.wifi = c.el('div');
@@ -126,8 +120,8 @@ function buildAdblockManage() {
   const mk = (text) => { const b = c.el('button', '', text); b.type = 'button'; return b; };
   Object.assign(a, { pause: mk(c.t('network.adblock_pause')), update: mk(c.t('network.adblock_update')), allow: mk(c.t('network.adblock_allow')),
     deny: mk(c.t('network.adblock_deny')), minutes: c.el('input'), name: c.el('input'),
-    presets: table([c.t('network.adblock_list_name'), c.t('network.adblock_list_terms'), c.t('network.adblock_list_names'), c.t('network.adblock_list_action')]),
-    rules: table([c.t('network.adblock_rule_name'), c.t('network.adblock_rule_kind'), c.t('network.adblock_list_action')]) });
+    presets: c.table([c.t('network.adblock_list_name'), c.t('network.adblock_list_terms'), c.t('network.adblock_list_names'), c.t('network.adblock_list_action')]),
+    rules: c.table([c.t('network.adblock_rule_name'), c.t('network.adblock_rule_kind'), c.t('network.adblock_list_action')]) });
   a.minutes.name = 'minutes';
   a.minutes.inputMode = 'numeric';
   a.minutes.value = '30';
@@ -156,25 +150,16 @@ function termsText(l) {
 
 function fillAdblockManage(v) {
   const a = n.ab;
-  for (const tb of [a.presets.body, a.rules.body]) for (const tr of [...tb.children]) tb.removeChild(tr);
-  for (const it of list(v.lists)) {
-    const l = obj(it);
-    const tr = c.el('tr');
+  c.refill(a.presets.body, list(v.lists).map(obj), (l) => {
     const count = l.enabled === true ? String(num(l.names) ?? 0) : '';
-    for (const text of [str(l.name), termsText(l), count]) tr.appendChild(c.el('td', '', text));
     const on = l.enabled !== true;
-    tr.appendChild(actionCell(on ? c.t('network.adblock_enable') : c.t('network.adblock_disable'),
+    return c.add(textRow([str(l.name), termsText(l), count]), actionCell(on ? c.t('network.adblock_enable') : c.t('network.adblock_disable'),
       () => abCall('/api/adblock/lists', { preset: str(l.id), enabled: on })));
-    a.presets.body.appendChild(tr);
-  }
-  for (const [kind, key] of [['allow', c.t('network.adblock_kind_allow')], ['deny', c.t('network.adblock_kind_deny')]]) {
-    for (const name of list(v[kind]).map(str)) {
-      const tr = c.el('tr');
-      for (const text of [name, key]) tr.appendChild(c.el('td', '', text));
-      tr.appendChild(actionCell(c.t('network.adblock_remove'), () => abCall('/api/adblock/rules', { kind, name, enabled: false })));
-      a.rules.body.appendChild(tr);
-    }
-  }
+  });
+  const rules = [['allow', c.t('network.adblock_kind_allow')], ['deny', c.t('network.adblock_kind_deny')]]
+    .flatMap(([kind, key]) => list(v[kind]).map(str).map((name) => ({ kind, key, name })));
+  c.refill(a.rules.body, rules, (r) => c.add(textRow([r.name, r.key]),
+    actionCell(c.t('network.adblock_remove'), () => abCall('/api/adblock/rules', { kind: r.kind, name: r.name, enabled: false }))));
 }
 
 function adblockState(s) {
@@ -242,14 +227,10 @@ async function abCall(path, body) {
   if (c === mine && n) await loadAdblock();
 }
 
-function rows(body, items, cells) {
-  for (const tr of [...body.children]) body.removeChild(tr);
-  for (const it of items) {
-    const tr = c.el('tr');
-    for (const text of cells(obj(it))) tr.appendChild(c.el('td', '', text));
-    body.appendChild(tr);
-  }
-}
+// textRow(texts): a row of text cells.
+function textRow(texts) { return c.add(c.el('tr'), ...texts.map((text) => c.el('td', '', text))); }
+
+function rows(body, items, cells) { c.refill(body, items.map(obj), (x) => textRow(cells(x))); }
 
 function linkState(l) {
   const o = str(l.operstate);
@@ -330,7 +311,7 @@ function wifiIface(x) {
   const link = str(x.type) !== 'station' ? null : c.el('p', l.connected === true ? '' : 'muted', l.connected === true
     ? c.t('network.wifi_link', { dbm: num(l.signal_dbm) ?? '-', tx: mbit(l.tx_kbps), rx: mbit(l.rx_kbps) }) : c.t('network.wifi_not_connected'));
   const scan = list(x.scan);
-  const t = table([c.t('network.wifi_scan_name'), c.t('network.wifi_scan_freq'), c.t('network.wifi_scan_signal')]);
+  const t = c.table([c.t('network.wifi_scan_name'), c.t('network.wifi_scan_freq'), c.t('network.wifi_scan_signal')]);
   rows(t.body, scan, (b) => [(str(b.ssid) || c.t('network.wifi_hidden')) + (b.associated === true ? ' · ' + c.t('network.wifi_joined') : ''),
     String(num(b.freq_mhz) ?? '-'), String(num(b.signal_dbm) ?? '-')]);
   return [head, link, scan.length ? t.el : c.el('p', 'muted', c.t('network.wifi_scan_none'))].filter(Boolean);

@@ -1720,3 +1720,17 @@ test('dashboard and speed page: a server that seems gone; a result with a fallba
   const sp = await boot('/speed', { api: (u) => (u.startsWith('/api/speed/results') ? results([row]) : null) });
   assert.ok(mainText(sp).some((t) => t.startsWith('WiNext · fallback from #2265 (')), mainText(sp).join(' | '));
 });
+
+// SMALLGAPS c: the backup, VPN and network tables become stacked rows under 30rem: each cell of
+// a row made through the shell's rows carries its column's heading, also after a refill.
+const labelled = (env, label) => env.made.filter((e) => e.tagName === 'TD' && e.dataset.label === label);
+test('phone layout: vpn peers and stored backups carry their column labels; the tables stack', async () => {
+  const wg = { supported: true, running: true, peers: [{ name: 'phone', ipv4: '10.9.0.2' }, { name: 'tab', ipv4: '10.9.0.3' }] };
+  const vpn = await boot('/vpn', { api: (u) => (u === '/api/wg' ? structuredClone(wg) : null) });
+  const names = labelled(vpn, 'Device');
+  assert.deepEqual(names.map((td) => td.textContent), ['phone', 'tab']);
+  assert.equal(names[0].parentNode.parentNode.parentNode.dataset.stack, '1');
+  const stored = { stored: [{ slot: 1, made_ts: 1764800000, parts: ['config'] }] };
+  const bk = await boot('/backup', { api: (u) => (u === '/api/backup/stored' ? structuredClone(stored) : null) });
+  assert.deepEqual(labelled(bk, 'Slot').map((td) => td.textContent), ['1']);
+});
