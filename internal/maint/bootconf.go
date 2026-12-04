@@ -49,7 +49,7 @@ type BootReport struct {
 	Dir     string   `json:"dir"`    // the card's folder the file was in
 	Result  string   `json:"result"` // imported, refused, failed
 	Keys    []string `json:"keys"`
-	Refused []string `json:"refused"` // "section.key:code"
+	Refused []string `json:"refused"`      // "section.key:code"
 	At      int64    `json:"at,omitempty"` // Unix seconds of the import (package LEFTOVERS-1)
 }
 
