@@ -68,3 +68,27 @@ func TestBotLogSocketStranger(t *testing.T) {
 		t.Fatalf("answered %+v", rep)
 	}
 }
+
+// TestHarnessBotLogSocketLocked is tools/unit-harness.sh's bot run (SMALLGAPS a): the socket
+// made before the bot's own seccomp filter, then answered under it (accept4, getsockopt
+// SO_PEERCRED), inside nmb-bot.service's unit sandbox; skipped unless NMB_UNIT_HARNESS=1.
+func TestHarnessBotLogSocketLocked(t *testing.T) {
+	if os.Getenv("NMB_UNIT_HARNESS") != "1" {
+		t.Skip("tools/unit-harness.sh runs this under the unit's sandbox")
+	}
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "log.sock")
+	w, serve := openLogSocket(&bytes.Buffer{}, uint32(os.Getuid()), dir, sock) // #nosec G115 -- a uid
+	if err := lock(); err != nil {
+		t.Fatalf("seccomp: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go serve(ctx)
+	bot.NewLogger(w, clock.New(nil, nil), 1).Emit(bot.LevelInfo, bot.EventStart)
+	rep, err := logsock.Call(ctx, sock, logsock.Request{Verb: svclog.VerbGet}, time.Now().Add(2*time.Second))
+	if err != nil || !rep.OK {
+		t.Fatalf("%v %+v", err, rep)
+	}
+	t.Logf("log.get under the filter: %s", rep.Log)
+}
