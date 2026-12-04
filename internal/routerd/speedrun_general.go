@@ -49,5 +49,8 @@ func autoDetails(st runner.Status) []status.Member {
 		add("speed_gate_gated", g.Gated)
 		add("speed_gate_gated_total", int64(min(g.GatedTotal, math.MaxInt64))) // #nosec G115 -- bounded
 	}
+	if st.OoklaGone != 0 {
+		add("speed_ookla_server_gone", int64(st.OoklaGone)) // OOKLA-FAILOVER: the dashboard's note
+	}
 	return m
 }

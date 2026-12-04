@@ -49,11 +49,12 @@ type bed struct {
 	srv          *server.Server
 	r            *fakeRunner
 	list         func() ([]ookla.ServerInfo, string, error)
+	fo           *fakeFO
 	cookie, csrf string
 }
 
 func newBed(t *testing.T) *bed {
-	b := &bed{t: t, clk: fake.New(time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), nil), r: &fakeRunner{}}
+	b := &bed{t: t, clk: fake.New(time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), nil), r: &fakeRunner{}, fo: &fakeFO{auto: true}}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "web-login")
 	own := login.Owner{UID: os.Getuid(), GID: os.Getgid()}
@@ -82,7 +83,8 @@ func newBed(t *testing.T) *bed {
 	}
 	a, err := auto.New(auto.Deps{Clock: b.clk, Runner: b.r, Settings: func() speedconf.Settings { return speedconf.Settings{} },
 		Auto:         func() runner.Auto { return runner.Auto{Cron: "0 * * * *"} },
-		OoklaServers: func(context.Context) ([]ookla.ServerInfo, string, error) { return b.list() }})
+		OoklaServers: func(context.Context) ([]ookla.ServerInfo, string, error) { return b.list() },
+		Failover:     b.fo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,5 +174,49 @@ func TestOoklaServers(t *testing.T) {
 	b.list = func() ([]ookla.ServerInfo, string, error) { return nil, "", errors.New("no socket") }
 	if w := b.send("GET", "/api/automation/ookla_servers", ""); w.Code != 503 {
 		t.Errorf("no service: %d", w.Code)
+	}
+}
+
+type fakeFO struct {
+	ids  []uint32
+	auto bool
+	sets int
+}
+
+func (f *fakeFO) Fallback() ([]uint32, bool) { return f.ids, f.auto }
+func (f *fakeFO) SetFallback(ids []uint32, on bool) error {
+	f.ids, f.auto, f.sets = ids, on, f.sets+1
+	return nil
+}
+func (f *fakeFO) Health() []auto.Health {
+	return []auto.Health{{ID: 2265, State: "failing", Fails: 3}}
+}
+func (f *fakeFO) Gone() uint32 { return 2265 }
+
+// OOKLA-FAILOVER: the list is set with the password; ids are numbers, at most 5, none twice;
+// GET /api/automation and the server list carry the failover state and the health.
+func TestOoklaFallback(t *testing.T) {
+	b := newBed(t)
+	b.list = func() ([]ookla.ServerInfo, string, error) { return []ookla.ServerInfo{{ID: 1, Sponsor: "x"}}, "", nil }
+	b.signIn()
+	pw := `"current_password":"` + password + `"`
+	for _, bad := range []string{`"ids":["1","1"],"auto":true`, `"ids":["0"],"auto":true`, `"ids":["01"],"auto":true`,
+		`"ids":["2147483648"],"auto":true`, `"ids":["1","2","3","4","5","6"],"auto":true`, `"ids":["1"]`, `"ids":["x"],"auto":false`} {
+		if w := b.send("POST", "/api/automation/ookla_fallback", `{`+pw+`,`+bad+`}`); w.Code != 400 {
+			t.Errorf("%s: %d %s", bad, w.Code, w.Body)
+		}
+	}
+	if w := b.send("POST", "/api/automation/ookla_fallback", `{"current_password":"wrong","ids":["7"],"auto":false}`); w.Code == 200 || b.fo.sets != 0 {
+		t.Fatalf("wrong password: %d", w.Code)
+	}
+	w := b.send("POST", "/api/automation/ookla_fallback", `{`+pw+`,"ids":["222","333"],"auto":false}`)
+	if w.Code != 200 || b.fo.sets != 1 || len(b.fo.ids) != 2 || b.fo.auto || !strings.Contains(w.Body.String(), `"ookla_failover":{"ids":[222,333],"auto":false`) {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if !strings.Contains(w.Body.String(), `"gone":2265`) {
+		t.Fatalf("gone: %s", w.Body)
+	}
+	if w := b.send("GET", "/api/automation/ookla_servers", ""); !strings.Contains(w.Body.String(), `"health":[{"id":2265,"state":"failing"`) {
+		t.Fatalf("health: %s", w.Body)
 	}
 }

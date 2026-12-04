@@ -114,3 +114,19 @@ Install steps, as root, after nmbd:
 2. `install -d -m 0755 /usr/lib/nmbd && install -m 0755 nmb-update-apply /usr/lib/nmbd/`
 3. `install -m 0644 systemd/nmb-update.path systemd/nmb-update.service /etc/systemd/system/`
 4. `systemctl daemon-reload && systemctl enable --now nmb-update.path`
+
+## Remote shell switch (general build, package P-16)
+
+The owner turns the base's remote shell server on or off, and "keys only" on or off, on the
+web page. nmbd writes a small request to `/var/lib/nmbd/remote/want`; `nmb-remote.path` starts
+`nmb-remote.service`, the root helper `/usr/lib/nmbd/nmb-remote-apply`. It refuses "keys only"
+while no login account has a key the server reads, writes one fixed drop-in, checks the server's
+own test and effective settings (otherwise it removes the drop-in), switches the base's unit and
+publishes the state in `/var/lib/nmb-remote/status.json`. A change that removes a way in must be
+confirmed on the page within 300 s, or `nmb-remote-revert.timer` puts the previous state back.
+Install steps, as root, after nmbd:
+
+1. `install -d -o nmbd -g nmbd -m 0700 /var/lib/nmbd/remote` (nmbd's filter refuses mkdir)
+2. `install -m 0755 nmb-remote-apply /usr/lib/nmbd/`
+3. `install -m 0644 systemd/nmb-remote.path systemd/nmb-remote.service systemd/nmb-remote-revert.timer /etc/systemd/system/`
+4. `systemctl daemon-reload && systemctl enable --now nmb-remote.path nmb-remote-revert.timer`

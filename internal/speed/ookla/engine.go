@@ -6,7 +6,9 @@
 // protocol, never ships the program (D-05) and starts nothing of Ookla's before the owner's
 // acceptance for the installed program version and archive hash (4.1, D-06). Before every start
 // the program file's SHA-256 is checked against the pin recorded at install (4.2). One run is
-// one program start, never a retry, never a stand-in (KF-0225, KF-0092). Ookla's refusal (exit
+// one program start, never a retry, never a stand-in (KF-0225, KF-0092), except the owner's
+// server failover (OOKLA-FAILOVER, 2026-12-04): a chosen server that fails on its side is
+// followed by the next id of the list, then the program's choice, at most MaxTries starts. Ookla's refusal (exit
 // 173 or "Limit reached") is handed to the runner's refusal pause and stored as failed, never as
 // a lower speed (D-09, KF-0226). The router build does not link it (D-01, G-M10-4).
 package ookla
@@ -82,11 +84,20 @@ type Deps struct {
 	Addrs      func(ifname string) ([]netip.Addr, error) // the link's addresses at start (bind check)
 	Exec       Exec                                      // one program run
 	ServerID   uint32                                    // 0 = the program's choice
-	Logf       func(code string)                         // codes only; nil = none
+	// Fallback (OOKLA-FAILOVER) are the ids tried in order when the chosen server fails on its
+	// side; FallbackAuto adds the program's own choice after them. Report, when set, gets
+	// every run's tries (the health of each id, the events).
+	Fallback     []uint32
+	FallbackAuto bool
+	Report       func(Report)
+	Logf         func(code string) // codes only; nil = none
 }
 
-// Engine is the Ookla engine for one job.
-type Engine struct{ deps Deps }
+// Engine is the Ookla engine for one job; cur is the server id of the attempt that runs.
+type Engine struct {
+	deps Deps
+	cur  uint32
+}
 
 // New returns the engine, or ErrTermsRequired / ErrUnavailable when it may not start at all
 // (the runner then writes its engine_config row; no program starts, no Ookla address is asked).
@@ -144,9 +155,7 @@ func (e *Engine) Run(ctx context.Context, req speed.Request) (speed.Result, erro
 		}
 		start = a
 	}
-	e.log("ookla_start")
-	out := e.deps.Exec(ctx, req.Link.Name, e.deps.ServerID)
-	return e.finish(out, req.Link.Name, start), nil
+	return e.runPlan(ctx, req.Link.Name, start), nil
 }
 
 func failed(r speed.Reason) speed.Result { return speed.Result{Reason: r} }

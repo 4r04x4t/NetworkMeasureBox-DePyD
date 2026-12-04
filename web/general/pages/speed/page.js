@@ -74,6 +74,12 @@ function makeRow() {
 }
 
 const joined = (...v) => v.map(str).filter(Boolean).join(' · ');
+// fallback: an Ookla row whose chosen server failed (OOKLA-FAILOVER): "fallback from #id (reason)".
+function fallback(v) {
+  const f = v && typeof v === 'object' ? v : {};
+  if (!Number.isInteger(f.from) || f.from < 1) return '';
+  return c.t('speed.fallback', { id: f.from, reason: word(f.reason) ? c.code('reason', f.reason) : '' });
+}
 
 function fillRow(tr, r) {
   const cells = tr.children;
@@ -85,7 +91,7 @@ function fillRow(tr, r) {
   c.bind(cells[3], known(r.down_bps, c.fmt.mbit(r.down_bps)));
   c.bind(cells[4], known(r.up_bps, c.fmt.mbit(r.up_bps)));
   c.bind(cells[5], known(r.ping_us, c.fmt.ms(r.ping_us)));
-  c.bind(cells[6], joined(r.server_name, r.server_ip));
+  c.bind(cells[6], joined(r.server_name, r.server_ip, fallback(r.server_fallback)));
   c.bind(cells[7], word(r.engine) ? c.code('engine', r.engine) : '');
   c.bind(cells[8], word(r.trigger) ? c.code('trigger', r.trigger) : '');
   c.bind(cells[9], joined(r.client_ip, r.client_ipv6));

@@ -33,7 +33,7 @@ const (
 func ServeSystem(stderr io.Writer) int {
 	logf := func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-adblock: %s\n", code) }
 	lg, lerr := svclog.Open(obslog.CompAdblock(), svclog.Options{Out: stderr,
-		Journal: obslog.JournalMatches(os.Getenv("JOURNAL_STREAM"), os.Stderr), RunDir: runDir})
+		Journal: svclog.OnJournal(os.Stderr), RunDir: runDir})
 	if lerr == nil {
 		defer lg.Close()
 		logf = func(code string) { lg.Logf("%s", code) }

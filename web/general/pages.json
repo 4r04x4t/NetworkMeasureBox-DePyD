@@ -104,6 +104,15 @@
       ]
     },
     {
+      "id": "shellsw",
+      "path": "/remote-shell",
+      "title_key": "page.shellsw.title",
+      "label_key": "page.shellsw.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "devlog",
       "path": "/devlog",
       "title_key": "page.devlog.title",

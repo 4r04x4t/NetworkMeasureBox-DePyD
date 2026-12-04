@@ -55,23 +55,36 @@ func ooklaRecords(st rtrState) (ookla.Acceptance, ookla.Install, bool) {
 // ooklaEngine is M-10's engine in the general set: made from the state records at each job,
 // refused (engine_config row) while they are missing; Ookla's hourly rule
 // (speedtest.ookla_interval_min) holds runs a person did not start.
-func ooklaEngine(state StateOpener, dial ooklasvc.Dial) runner.EngineMaker {
+func ooklaEngine(state StateOpener, dial ooklasvc.Dial, fo *ooklaFO) runner.EngineMaker {
+	if fo == nil {
+		fo = newFailover(state, nil)
+	}
 	return runner.EngineMaker{
 		Code:    ookla.Code,
 		Version: ookla.EngineVersion,
 		Make: func(speedconf.Settings) (speed.Engine, error) {
 			a, in, _ := ooklaRecords(rtrState{o: state})
+			chosen := storedServerID(state) // the default server of the box settings (SETWEB)
+			conf := fo.Conf()
 			e, err := ookla.New(ookla.Deps{Install: in, Acceptance: a, Addrs: ifaceAddrs, Exec: ooklasvc.Client(dial),
-				ServerID: storedServerID(state)}) // the default server of the box settings (SETWEB)
+				ServerID: chosen, Fallback: conf.IDs, FallbackAuto: conf.Auto,
+				Report: func(r ookla.Report) { fo.Report(chosen, r) }})
 			if err != nil {
 				return nil, err // no typed nil in the interface
 			}
 			return e, nil
 		},
-		Bounds: func(speedconf.Settings) (time.Duration, uint64) { return ookla.RunBound(), ookla.Overshoot() },
+		// a run on a chosen server may start the program up to MaxTries times (OOKLA-FAILOVER)
+		Bounds: func(speedconf.Settings) (time.Duration, uint64) {
+			if storedServerID(state) != 0 {
+				return ookla.RunBound() * ookla.MaxTries, ookla.Overshoot()
+			}
+			return ookla.RunBound(), ookla.Overshoot()
+		},
 		// never under Ookla's safe interval (package AUTO; Python OOKLA_SAFE_INTERVAL_SEC)
 		MinInterval: func(st speedconf.Settings) time.Duration {
-			return time.Duration(max(st.Speedtest.OoklaIntervalMin, runner.OoklaSafeMin)) * time.Minute
+			// every extra start of the newest run counts: one more interval each (OOKLA-FAILOVER)
+			return fo.interval(time.Duration(max(st.Speedtest.OoklaIntervalMin, runner.OoklaSafeMin)) * time.Minute)
 		},
 	}
 }

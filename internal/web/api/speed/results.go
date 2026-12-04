@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"nmb/internal/export"
+	"nmb/internal/speed/ookla"
 	"nmb/internal/speedstore"
 	"nmb/internal/web/server"
 )
@@ -182,8 +183,26 @@ func publicRow(row *speedstore.Row) json.RawMessage {
 			b.WriteString("null")
 		}
 	}
+	if fb := fallbackOf(row); fb != nil {
+		b.WriteString(`,"server_fallback":`)
+		v, _ := json.Marshal(fb)
+		b.Write(v)
+	}
 	b.WriteByte('}')
 	return b.Bytes()
+}
+
+// fallbackOf is an Ookla row's server failover (OOKLA-FAILOVER): the id first asked for, why it
+// failed and the id used; nil when the first server answered. Only these members of raw_json.
+func fallbackOf(row *speedstore.Row) map[string]any {
+	if row.Engine != ookla.Code || row.RawJSON == nil {
+		return nil
+	}
+	from, why, used, ok := ookla.FallbackOf([]byte(*row.RawJSON))
+	if !ok {
+		return nil
+	}
+	return map[string]any{"from": from, "reason": string(why), "used": used}
 }
 
 // cursorV is the cursor version of the rows' source: v2 on the history database.
