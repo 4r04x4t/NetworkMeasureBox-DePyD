@@ -22,8 +22,9 @@ parts() {
 		"update-apply ./cmd/nmb-update-apply nmb-update.service ^TestLogRing$" \
 		"iperf3 ./internal/iperfsrv/svc nmb-iperf3.service ^TestHarnessUnit$" \
 		"capture ./internal/capture nmb-capture.service ^TestHarnessUnit$" \
-		"ooni ./internal/oonisvc nmb-ooni.service ^TestHarnessUnit$"
-		"collector ./internal/collector/server nmb-collector.service ^TestHarnessCollectorUnit$"
+		"ooni ./internal/oonisvc nmb-ooni.service ^TestHarnessUnit$" \
+		"collector ./internal/collector/server nmb-collector.service ^TestHarnessCollectorUnit$" \
+		"botact ./internal/botact nmb-botact.service ^TestHarnessUnit$"
 }
 
 build() {

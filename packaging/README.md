@@ -250,6 +250,24 @@ refuses a request older than 120 s or seen before, and publishes results in `/va
 3. `install -m 0644 systemd/nmb-sysact.path systemd/nmb-sysact.service /etc/systemd/system/`
 4. `systemctl daemon-reload && systemctl enable --now nmb-sysact.path`
 
+## Telegram bot page (general build, package BOT-WEB)
+
+**System → Telegram bot** (`/system/telegram`, owner only) shows the bot's state and saves its
+token and settings, pairs a chat, sends a test message and starts or stops the bot. nmbd writes a
+small request to `/var/lib/nmbd/botact/want` and, for a new token, the token alone to
+`/var/lib/nmbd/botact/token` (0600, nmbd's). `nmb-botact.path` starts `nmb-botact.service`, the
+root helper `/usr/lib/nmbd/nmb-botact-apply`. It deletes the token file at once, gives the token
+to `nmb-bot --set-secret` on standard input only, runs `nmb-bot --pair` and `--check`, and starts,
+stops or restarts `nmb-bot.service`; nothing else. It refuses a request older than 120 s or seen
+before and publishes `status.json` and `result.json` (0644, no token, no chat id) in
+`/var/lib/nmb-botact`. Its unit has `CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE` (nmbd's token file),
+the network (Telegram) and `/etc/nmb` writable. Install steps, as root, after nmbd and nmb-bot:
+
+1. `install -d -o nmbd -g nmbd -m 0700 /var/lib/nmbd/botact` (nmbd's filter refuses mkdir)
+2. `install -m 0755 nmb-botact-apply /usr/lib/nmbd/`
+3. `install -m 0644 systemd/nmb-botact.path systemd/nmb-botact.service /etc/systemd/system/`
+4. `systemctl daemon-reload && systemctl enable --now nmb-botact.path`
+
 ## Optional parts (general build, package COMP)
 
 **System → Components** (`/system/components`, owner only) lists the optional parts with their
