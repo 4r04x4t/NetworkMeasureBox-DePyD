@@ -64,6 +64,18 @@ ports 1-65535, not the box's own ports). **UPnP IGD is not built**: no brief all
 open the owner's ports without asking (a known security risk). `port_forward.upnp` stays refused and is listed
 open.
 
+**State 2026-12-04: not built, open.** Finding: `platform/linux/nft` has no DNAT verdict (only accept, drop,
+masquerade, MSS clamp; `model.go`, `encode.go`, `verify.go`). The forward chain of `nmb_nat` already accepts
+`ct status dnat` from the uplinks (`internal/netd/firewall/router.go` `natTable`), but nothing makes the DNAT. Work
+needed, in order: (a) `nft`: a `DNAT` verdict (nat expression, IPv4, address and port registers) with its
+encoder, read-back verifier, text form and a netns test; (b) `firewall`: a `prerouting` nat chain in `nmb_nat`
+(`PrioDstNAT`) with one DNAT rule per valid rule on each uplink, rules kept in the controller and checked R-PF /
+R-PF-LAN (LAN target inside the LAN prefix, tcp/udp, 1-65535, never a port the box serves on the WAN); (c)
+`netdsvc`: verb `firewall.forward.set` callable by nmbd's component only, applied only in router mode, replacing
+the set whole; (d) nmbd: store of `port_forward.*` in its state folder, web area and page section. (a) changes a
+shared platform package and (c) the netd loop another package is changing now, so it needs its own package and
+an independent verifier; it is not done here half way.
+
 ## 4. SSH toggle and log level
 
 Python had `/api/system/ssh` (keys-only toggle through a root helper `nmb-helper ssh-keys-only`). The native
@@ -74,7 +86,11 @@ open.
 
 ## 5. Collector upload client (S-12, brief `S-13.md` section 8)
 
-Built here only if time allows; the binding rules are `S-13.md` 8.1-8.2. `share_diagnostics` and
+**State 2026-12-04: not built, open.** No uploader exists on `int/5` (no `collector` package in `internal/`, none
+in `cmd/`). The wire library it must use (S-13a: protocol 1 encoders and decoders, spec and vectors) exists only
+on `pkg/S-13a-impl` and its verify branches, not merged into `int/5`. Building the client here would duplicate
+that library's encoders against an unaccepted copy; S-12a follows once S-13a is merged. The rules for it stay
+`S-13.md` 8.1-8.2. `share_diagnostics` and
 `allow_remote_control` are **refused** in this form (no events, no report, no poll), as 8.3 asks before the
 collector speed origin exists.
 
