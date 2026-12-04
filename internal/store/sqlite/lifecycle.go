@@ -250,18 +250,24 @@ func (s *Store) moveRefusedOut() {
 			continue
 		}
 		for _, suf := range append([]string{""}, sideSuffixes...) {
-			src := filepath.Join(filepath.Dir(s.path), r.Name+suf)
-			if _, err := os.Lstat(src); err != nil {
-				continue
-			}
-			if s.pdir == nil || copyVerified(src, filepath.Join(s.pdir.Name(), r.Name+suf)) != nil {
-				if fi, err := os.Lstat(src); err == nil {
-					s.life.refusedBytes += fi.Size()
-				}
-				s.life.refusedInRAM = true
-				continue
-			}
-			_ = os.Remove(src)
+			s.moveRefusedFile(r.Name + suf)
 		}
 	}
+}
+
+// moveRefusedFile moves one refused file to the persistent folder; when it cannot, the file
+// stays and is counted as kept in RAM. The caller holds s.life.mu.
+func (s *Store) moveRefusedFile(name string) {
+	src := filepath.Join(filepath.Dir(s.path), name)
+	if _, err := os.Lstat(src); err != nil {
+		return
+	}
+	if s.pdir == nil || copyVerified(src, filepath.Join(s.pdir.Name(), name)) != nil {
+		if fi, err := os.Lstat(src); err == nil {
+			s.life.refusedBytes += fi.Size()
+		}
+		s.life.refusedInRAM = true
+		return
+	}
+	_ = os.Remove(src)
 }

@@ -68,17 +68,7 @@ func (s *Store) ImportFiles(ctx context.Context, im Import) (bool, error) {
 		return false, errors.New("store/sqlite: import too large")
 	}
 	floor := store.MS(im.Floor)
-	speeds := make([]store.Speedtest, 0, len(im.Speeds))
-	for _, x := range im.Speeds {
-		if store.MS(x.TS) >= floor {
-			continue
-		}
-		n, err := store.NormalizeSpeedtest(x)
-		if err != nil {
-			continue // a row the store refuses is not imported
-		}
-		speeds = append(speeds, n)
-	}
+	speeds := importableSpeeds(im.Speeds, floor)
 	done := false
 	detail, _ := json.Marshal(map[string]any{"import": "files", "rollup_floor": floor})
 	err := s.write(ctx, len(im.Minutes)+len(im.Outages)+len(speeds)+1, func(w *wtx) error {
@@ -86,40 +76,14 @@ func (s *Store) ImportFiles(ctx context.Context, im Import) (bool, error) {
 		if _, err := w.s.one(selImported, func(q *sq.Stmt) error { n = q.ColumnInt64(0); return nil }); err != nil || n > 0 {
 			return err
 		}
-		for _, m := range im.Minutes {
-			if store.MS(m.TS) >= floor {
-				continue
-			}
-			if _, err := w.s.exec(insMinuteIm, store.MS(m.TS), m.TargetID, m.Sent, m.Lost, m.RTTMin.Arg(), m.RTTAvg.Arg(),
-				m.RTTMax.Arg(), m.RTTP95.Arg(), m.JitterUs.Arg()); err != nil {
-				return err
-			}
+		if err := w.importMinutes(im.Minutes, floor); err != nil {
+			return err
 		}
-		for _, o := range im.Outages {
-			end, closed := o.End.Get()
-			code, _ := o.CauseCode.Get()
-			if !closed || store.MS(o.Start) >= floor || store.OutageCause.Check(code) != nil || store.CheckSetup(o.Setup) != nil {
-				continue
-			}
-			id, err := w.nextID("outage")
-			if err != nil {
-				return err
-			}
-			if _, err := w.s.exec(insOutageIm, id, store.MS(o.Start), store.MS(end), store.OutageCauseText[code],
-				o.Setup.BoxMode.Arg(), o.Setup.UplinkKind.Arg(), o.Setup.ISPPath.Arg(), o.Setup.SetupSource.Arg(), code,
-				o.DurationMS.Arg(), o.DurationSource.Arg()); err != nil {
-				return err
-			}
+		if err := w.importOutages(im.Outages, floor); err != nil {
+			return err
 		}
-		for _, x := range speeds {
-			id, err := w.nextID("speedtest")
-			if err != nil {
-				return err
-			}
-			x.ID = id
-			if _, err := w.s.exec(insSpeed, speedArgs(x)...); err != nil {
-				return err
-			}
+		if err := w.importSpeeds(speeds); err != nil {
+			return err
 		}
 		if _, err := w.s.exec("INSERT INTO schema_history(ts, from_version, to_version, from_app, nmb_version, detail) "+
 			"VALUES(?, ?, ?, 'native', ?, ?)", store.MS(s.clk.Wall()), int64(SchemaVersion), int64(SchemaVersion),
@@ -133,4 +97,70 @@ func (s *Store) ImportFiles(ctx context.Context, im Import) (bool, error) {
 		s.roll.raiseFloor(floor)
 	}
 	return done, err
+}
+
+// importableSpeeds are the speed tests below floor that the store accepts, normalized.
+func importableSpeeds(xs []store.Speedtest, floor int64) []store.Speedtest {
+	speeds := make([]store.Speedtest, 0, len(xs))
+	for _, x := range xs {
+		if store.MS(x.TS) >= floor {
+			continue
+		}
+		n, err := store.NormalizeSpeedtest(x)
+		if err != nil {
+			continue // a row the store refuses is not imported
+		}
+		speeds = append(speeds, n)
+	}
+	return speeds
+}
+
+// importMinutes writes the file minutes below floor.
+func (w *wtx) importMinutes(ms []ImportMinute, floor int64) error {
+	for _, m := range ms {
+		if store.MS(m.TS) >= floor {
+			continue
+		}
+		if _, err := w.s.exec(insMinuteIm, store.MS(m.TS), m.TargetID, m.Sent, m.Lost, m.RTTMin.Arg(), m.RTTAvg.Arg(),
+			m.RTTMax.Arg(), m.RTTP95.Arg(), m.JitterUs.Arg()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// importOutages writes the closed, valid file outages that start below floor.
+func (w *wtx) importOutages(outs []store.Outage, floor int64) error {
+	for _, o := range outs {
+		end, closed := o.End.Get()
+		code, _ := o.CauseCode.Get()
+		if !closed || store.MS(o.Start) >= floor || store.OutageCause.Check(code) != nil || store.CheckSetup(o.Setup) != nil {
+			continue
+		}
+		id, err := w.nextID("outage")
+		if err != nil {
+			return err
+		}
+		if _, err := w.s.exec(insOutageIm, id, store.MS(o.Start), store.MS(end), store.OutageCauseText[code],
+			o.Setup.BoxMode.Arg(), o.Setup.UplinkKind.Arg(), o.Setup.ISPPath.Arg(), o.Setup.SetupSource.Arg(), code,
+			o.DurationMS.Arg(), o.DurationSource.Arg()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// importSpeeds writes the speed tests with new ids.
+func (w *wtx) importSpeeds(speeds []store.Speedtest) error {
+	for _, x := range speeds {
+		id, err := w.nextID("speedtest")
+		if err != nil {
+			return err
+		}
+		x.ID = id
+		if _, err := w.s.exec(insSpeed, speedArgs(x)...); err != nil {
+			return err
+		}
+	}
+	return nil
 }

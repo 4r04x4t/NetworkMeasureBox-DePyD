@@ -256,6 +256,28 @@ func (s *Store) ImportPythonBatch(ctx context.Context, b PyBatch) (PyCounts, err
 	if len(b.Minutes)+len(b.Outages)+len(b.Speeds) > ImportMax {
 		return c, errors.New("store/sqlite: import batch too large")
 	}
+	speeds := pySpeeds(b, &c)
+	err := s.write(ctx, len(b.Minutes)+len(b.Outages)+len(speeds)+1, func(w *wtx) error {
+		var k PyCounts
+		k.Skipped, k.Refused = c.Skipped, c.Refused
+		if err := w.pyMinutes(b, &k); err != nil {
+			return err
+		}
+		if err := w.pyOutages(b, &k); err != nil {
+			return err
+		}
+		if err := w.pySpeeds(speeds, &k); err != nil {
+			return err
+		}
+		c = k
+		return nil
+	})
+	return c, err
+}
+
+// pySpeeds are the batch's speed tests below the floor that the store accepts, normalized; a
+// raw text the store refuses is dropped and the run kept. c counts the skipped and refused.
+func pySpeeds(b PyBatch, c *PyCounts) []store.Speedtest {
 	speeds := make([]store.Speedtest, 0, len(b.Speeds))
 	for _, x := range b.Speeds {
 		if store.MS(x.TS) >= b.Floor {
@@ -273,75 +295,95 @@ func (s *Store) ImportPythonBatch(ctx context.Context, b PyBatch) (PyCounts, err
 		}
 		speeds = append(speeds, n)
 	}
-	err := s.write(ctx, len(b.Minutes)+len(b.Outages)+len(speeds)+1, func(w *wtx) error {
-		var k PyCounts
-		k.Skipped, k.Refused = c.Skipped, c.Refused
-		for _, m := range b.Minutes {
-			id, ok := b.Targets[m.Target]
-			if !ok || m.TS >= b.Floor || m.Sent < 0 || m.Lost < 0 || m.Lost > m.Sent {
-				k.Skipped++
-				continue
-			}
-			n, err := w.s.exec(insPyMinute, m.TS, id, m.Sent, m.Lost, m.RTTMin.Arg(), m.RTTAvg.Arg(), m.RTTMax.Arg(), m.RTTP95.Arg(), m.Jit.Arg())
-			if err != nil {
-				return err
-			}
-			if n == 0 {
-				k.Skipped++
-			} else {
-				k.Minutes++
-			}
+	return speeds
+}
+
+// pyMinutes writes the batch's minutes of mapped targets below the floor.
+func (w *wtx) pyMinutes(b PyBatch, k *PyCounts) error {
+	for _, m := range b.Minutes {
+		id, ok := b.Targets[m.Target]
+		if !ok || m.TS >= b.Floor || m.Sent < 0 || m.Lost < 0 || m.Lost > m.Sent {
+			k.Skipped++
+			continue
 		}
-		for _, o := range b.Outages {
-			if o.Start >= b.Floor || o.End < o.Start || store.CheckSetup(o.Setup) != nil {
-				k.Skipped++
-				continue
-			}
-			var have int64
-			if _, err := w.s.one(selPyOutage, func(q *sq.Stmt) error { have = q.ColumnInt64(0); return nil }, o.Start); err != nil {
-				return err
-			}
-			if have > 0 {
-				k.Skipped++
-				continue
-			}
-			id, err := w.nextID("outage")
-			if err != nil {
-				return err
-			}
-			cause := o.Cause
-			if len(cause) > 200 {
-				cause = cause[:200]
-			}
-			if _, err := w.s.exec(insPyOutage, id, o.Start, o.End, cause, o.Setup.BoxMode.Arg(), o.Setup.UplinkKind.Arg(),
-				o.Setup.ISPPath.Arg(), o.Setup.SetupSource.Arg(), causeCode(o.Cause).Arg(), o.End-o.Start); err != nil {
-				return err
-			}
-			k.Outages++
+		n, err := w.s.exec(insPyMinute, m.TS, id, m.Sent, m.Lost, m.RTTMin.Arg(), m.RTTAvg.Arg(), m.RTTMax.Arg(), m.RTTP95.Arg(), m.Jit.Arg())
+		if err != nil {
+			return err
 		}
-		for _, x := range speeds {
-			var have int64
-			if _, err := w.s.one(selPySpeed, func(q *sq.Stmt) error { have = q.ColumnInt64(0); return nil }, store.MS(x.TS), x.Engine, x.Status, x.DownBps.Arg(), x.UpBps.Arg(), x.ServerName.Arg()); err != nil {
-				return err
-			}
-			if have > 0 {
-				k.Skipped++
-				continue
-			}
-			id, err := w.nextID("speedtest")
-			if err != nil {
-				return err
-			}
-			x.ID = id
-			if _, err := w.s.exec(insSpeed, speedArgs(x)...); err != nil {
-				return err
-			}
-			k.Speeds++
+		if n == 0 {
+			k.Skipped++
+		} else {
+			k.Minutes++
 		}
-		c = k
-		return nil
-	})
-	return c, err
+	}
+	return nil
+}
+
+// pyOutages writes the batch's valid outages below the floor that are not there yet.
+func (w *wtx) pyOutages(b PyBatch, k *PyCounts) error {
+	for _, o := range b.Outages {
+		if o.Start >= b.Floor || o.End < o.Start || store.CheckSetup(o.Setup) != nil {
+			k.Skipped++
+			continue
+		}
+		have, err := w.count(selPyOutage, o.Start)
+		if err != nil {
+			return err
+		}
+		if have > 0 {
+			k.Skipped++
+			continue
+		}
+		if err := w.insertPyOutage(o); err != nil {
+			return err
+		}
+		k.Outages++
+	}
+	return nil
+}
+
+// maxPyCause bounds the cause text taken from Python.
+const maxPyCause = 200
+
+// insertPyOutage writes one Python outage with a new id.
+func (w *wtx) insertPyOutage(o PyOutage) error {
+	id, err := w.nextID("outage")
+	if err != nil {
+		return err
+	}
+	cause := o.Cause
+	if len(cause) > maxPyCause {
+		cause = cause[:maxPyCause]
+	}
+	_, err = w.s.exec(insPyOutage, id, o.Start, o.End, cause, o.Setup.BoxMode.Arg(), o.Setup.UplinkKind.Arg(),
+		o.Setup.ISPPath.Arg(), o.Setup.SetupSource.Arg(), causeCode(o.Cause).Arg(), o.End-o.Start)
+	return err
+}
+
+// pySpeeds writes the speed tests that are not there yet.
+func (w *wtx) pySpeeds(speeds []store.Speedtest, k *PyCounts) error {
+	for _, x := range speeds {
+		have, err := w.count(selPySpeed, store.MS(x.TS), x.Engine, x.Status, x.DownBps.Arg(), x.UpBps.Arg(), x.ServerName.Arg())
+		if err != nil {
+			return err
+		}
+		if have > 0 {
+			k.Skipped++
+			continue
+		}
+		if err := w.importSpeeds([]store.Speedtest{x}); err != nil {
+			return err
+		}
+		k.Speeds++
+	}
+	return nil
+}
+
+// count runs a SELECT count(*) query.
+func (w *wtx) count(query string, args ...any) (int64, error) {
+	var n int64
+	_, err := w.s.one(query, func(q *sq.Stmt) error { n = q.ColumnInt64(0); return nil }, args...)
+	return n, err
 }
 
 // MarkPythonImported writes the import row (rollup_floor = floor, the counts) and raises the

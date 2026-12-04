@@ -99,25 +99,33 @@ func (s *Store) Rollup(ctx context.Context, now time.Time) (int, error) {
 	for len(keys) > 0 {
 		part := keys[:min(len(keys), TxMaxRows/10)]
 		keys = keys[len(part):]
-		err := s.mwrite(ctx, len(part), func(w *wtx) error {
-			for _, k := range part {
-				if err := rollOne(w.s, k); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
+		err := s.mwrite(ctx, len(part), func(w *wtx) error { return rollAll(w, part) })
 		if err != nil {
-			s.roll.mu.Lock()
-			for _, k := range append(part, keys...) {
-				s.roll.dirty[k] = struct{}{}
-			}
-			s.roll.mu.Unlock()
+			s.roll.markDirty(append(part, keys...))
 			return n, err
 		}
 		n += len(part)
 	}
 	return n, nil
+}
+
+// rollAll computes the given minutes in one transaction.
+func rollAll(w *wtx, keys []minuteKey) error {
+	for _, k := range keys {
+		if err := rollOne(w.s, k); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// markDirty puts minutes back in the dirty set (a rollup that failed).
+func (r *rollupState) markDirty(keys []minuteKey) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, k := range keys {
+		r.dirty[k] = struct{}{}
+	}
 }
 
 const (
