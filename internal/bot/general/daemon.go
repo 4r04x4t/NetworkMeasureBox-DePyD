@@ -143,6 +143,24 @@ func Run(d Deps) int {
 			NotifySpeed: d.Settings.NotifySpeed, Log: d.Log, FreeMemory: d.FreeMemory}, alertStop)
 		cancel() // a panic of the engine ends the daemon
 	}()
+	changed := startLoops(ctx, &wg, d, cb, send)
+	select {
+	case <-d.Stop:
+	case <-ctx.Done():
+	case <-changed:
+		code = ExitSettingsChanged
+	}
+	alertStop <- os.Interrupt
+	cancel()
+	d.API.Close()
+	wg.Wait()
+	cb.Wait()
+	return code
+}
+
+// startLoops starts the chat, report and settings loops in wg; the channel is signalled
+// when the bot's settings changed in nmbd.
+func startLoops(ctx context.Context, wg *sync.WaitGroup, d Deps, cb *chat.Bot, send *Paced) <-chan struct{} {
 	work := make(chan job, workQueue)
 	wg.Add(5)
 	go func() { defer wg.Done(); qualityLoop(ctx, d, send) }()
@@ -159,18 +177,7 @@ func Run(d Deps) int {
 		wg.Add(1)
 		go func() { defer wg.Done(); watchSettings(ctx, d, changed) }()
 	}
-	select {
-	case <-d.Stop:
-	case <-ctx.Done():
-	case <-changed:
-		code = ExitSettingsChanged
-	}
-	alertStop <- os.Interrupt
-	cancel()
-	d.API.Close()
-	wg.Wait()
-	cb.Wait()
-	return code
+	return changed
 }
 
 // ExitSettingsChanged ends the bot when its settings changed in nmbd: a failure to systemd
