@@ -87,19 +87,11 @@ func issue(field, code string) server.Answer {
 
 func (a *Area) serveSave(r *server.Request) server.Answer {
 	s := proxy.Settings{Enabled: r.Body.Bool("enabled"), User: r.Body.Str("username"), Port: uint16(r.Body.Int("port"))} // #nosec G115 -- 1024..65535
-	ports := r.Body.List("ports")
-	if len(ports) == 0 {
-		ports = []string{"443"}
+	ports, ok := parsePorts(r.Body.List("ports"))
+	if !ok {
+		return issue("ports", "invalid")
 	}
-	for _, p := range ports {
-		n, err := strconv.ParseUint(p, 10, 16)
-		if err != nil || n == 0 || p[0] == '0' {
-			return issue("ports", "invalid")
-		}
-		if !slices.Contains(s.Ports, uint16(n)) {
-			s.Ports = append(s.Ports, uint16(n))
-		}
-	}
+	s.Ports = ports
 	pw := r.Body.Str("password")
 	if s.Enabled && s.User == "" {
 		return issue("username", "required")
@@ -138,6 +130,24 @@ func (a *Area) serveSave(r *server.Request) server.Answer {
 		a.d.Audit(auditSave, []string{strconv.FormatBool(s.Enabled)})
 	}
 	return server.Answer{Body: rep.Status}
+}
+
+// parsePorts reads the listed ports (443 when none), each once and in order; false on a bad one.
+func parsePorts(list []string) ([]uint16, bool) {
+	if len(list) == 0 {
+		list = []string{"443"}
+	}
+	var out []uint16
+	for _, p := range list {
+		n, err := strconv.ParseUint(p, 10, 16)
+		if err != nil || n == 0 || p[0] == '0' {
+			return nil, false
+		}
+		if !slices.Contains(out, uint16(n)) {
+			out = append(out, uint16(n))
+		}
+	}
+	return out, true
 }
 
 func loginRefusal(ans lite.LoginAnswer) *server.Error {
