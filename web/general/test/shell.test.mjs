@@ -1460,7 +1460,7 @@ test('loading: the page says it loads and marks empty values until its first sta
 test('dashboard first screen: line, last speed, latency with loss, outages with availability', async () => {
   const env = await boot('/');
   env.live().emit('status', status);
-  const tiles = env.byId.main.all().filter((e) => e.className === 'tile');
+  const tiles = env.byId.main.all().filter((e) => e.className.startsWith('tile'));
   assert.deepEqual(tiles.map((x) => x.children[0].text), ['Line now', 'Last speed test', 'RTT average', 'Outages'].map((s, i) => [texts['dashboard.line'], texts['dashboard.speed'], texts['dashboard.rtt_avg'], texts['dashboard.outage_count']][i]));
   const big = tiles.map((x) => x.children[1].textContent);
   assert.equal(big[0], 'Up');

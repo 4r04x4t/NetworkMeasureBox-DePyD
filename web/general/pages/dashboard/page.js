@@ -19,15 +19,15 @@ function pair(dl, label) {
 }
 
 // tile: one value of the first screen, with a line under it.
-function tile(title) {
+function tile(title, cls) {
   const t = { big: c.el('p', 'big'), sub: c.el('p', 'sub') };
-  t.box = c.add(c.el('section', 'tile'), c.el('h2', '', title), t.big, t.sub);
+  t.box = c.add(c.el('section', cls || 'tile'), c.el('h2', '', title), t.big, t.sub);
   return t;
 }
 
 // glance: the first screen: the line, the last speed test, the latency and loss, the outages of the period.
 function glance() {
-  const g = { line: tile(c.t('dashboard.line')), speed: tile(c.t('dashboard.speed')), ping: tile(c.t('dashboard.rtt_avg')),
+  const g = { line: tile(c.t('dashboard.line')), speed: tile(c.t('dashboard.speed'), ['tile', 'span'].join(' ')), ping: tile(c.t('dashboard.rtt_avg')),
     out: tile(c.t('dashboard.outage_count')) };
   g.box = c.add(c.el('div', 'glance'), g.line.box, g.speed.box, g.ping.box, g.out.box);
   return g;
