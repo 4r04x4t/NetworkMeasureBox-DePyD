@@ -189,7 +189,7 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		// are given is built by internal/fulld, which names no way in (its TestOnlyValuesOfRouterd).
 		fullSource + " Run": 1, fullSource + " Status": 1, fullSource + " Results": 1, fullSource + " SpeedTest": 1,
 		fullSource + " CallRoot":    1,  // P-02: updateEntry; N-07: wifiEntry asks the daemon, behind Require
-		fullSource + " RefuseStart": 15, // SETTINGS-ALL: startConfig; M-10: --ookla-*; N-03: modeEntry; C-02c: importPython; P-02: updateEntry; N-07: wifiEntry; P-09s: addonCheck; TS-INSTALL: --tailscale-key-login
+		fullSource + " RefuseStart": 16, // SETTINGS-ALL: startConfig; M-10: --ookla-*; N-03: modeEntry; C-02c: importPython; P-02: updateEntry; N-07: wifiEntry; P-09s: addonCheck; TS-INSTALL: --tailscale-key-login; G6: selftest
 		// RT-WEB-2: where the web page's own speed settings live (the stick's mount-checked opener,
 		// the file's rule, the engine's limits): the result type of routerWebSettings and its literal.
 		// It is handed into WebDeps and its reader into the settings read; nothing is opened here.

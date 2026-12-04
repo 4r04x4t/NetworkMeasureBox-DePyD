@@ -1,0 +1,109 @@
+//go:build !router
+
+// Package maint is the box's maintenance (package G6; Python nmb/common/heal.py, /api/heal/*,
+// bin/nmb-heal, bin/nmb-driver): an audit of the NMB services, disk, time sync and DNS; the one
+// safe fix (restarting an NMB service of a fixed list); kernel tuning from an allow-list with a
+// backup and a revert; a drivers report (missing firmware and devices without a driver, no
+// download). nmbd (no right) writes a small request file; the root helper nmb-maint-apply
+// (nmb-maint.path, oneshot) reads it as untrusted input, acts only on allow-listed names and
+// values, and publishes a status file nmbd reads.
+package maint
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"sort"
+)
+
+// Actions of a request.
+const (
+	ActAudit        = "audit"
+	ActRestart      = "restart"
+	ActSysctlApply  = "sysctl_apply"
+	ActSysctlRevert = "sysctl_revert"
+	WantMax         = 2048
+	idLen           = 16
+)
+
+// Want is the request nmbd writes.
+type Want struct {
+	ID     string            `json:"id"`
+	Action string            `json:"action"`
+	Unit   string            `json:"unit,omitempty"`
+	Sysctl map[string]string `json:"sysctl,omitempty"`
+}
+
+// ErrWant is any request that is not exactly the closed form.
+var ErrWant = errors.New("maint: request refused")
+
+// ParseWant reads the request strictly: at most WantMax bytes, one object, known members only,
+// a 16-hex id, a known action, an allow-listed unit for a restart, allow-listed keys and values
+// for a sysctl change, nothing else beside each action.
+func ParseWant(b []byte) (Want, error) {
+	if len(b) > WantMax {
+		return Want{}, ErrWant
+	}
+	d := json.NewDecoder(bytes.NewReader(bytes.TrimSpace(b)))
+	d.DisallowUnknownFields()
+	var w Want
+	if d.Decode(&w) != nil || d.More() || !IDOK(w.ID) {
+		return Want{}, ErrWant
+	}
+	switch w.Action {
+	case ActAudit, ActSysctlRevert:
+		if w.Unit != "" || len(w.Sysctl) != 0 {
+			return Want{}, ErrWant
+		}
+	case ActRestart:
+		if !UnitAllowed(w.Unit) || len(w.Sysctl) != 0 {
+			return Want{}, ErrWant
+		}
+	case ActSysctlApply:
+		if w.Unit != "" || len(w.Sysctl) == 0 || CheckSysctl(w.Sysctl) != nil {
+			return Want{}, ErrWant
+		}
+	default:
+		return Want{}, ErrWant
+	}
+	return w, nil
+}
+
+// IDOK reports 16 lower-case hex digits.
+func IDOK(id string) bool {
+	if len(id) != idLen {
+		return false
+	}
+	for i := range len(id) {
+		if c := id[i]; !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// Units are the NMB services the audit looks at and a fix may restart. nmbd itself is not in
+// the list: the helper is started on nmbd's request, and restarting it would end the request.
+func Units() []string {
+	return []string{"nmb-netd.service", "nmb-adblock.service", "nmb-wg.service", "nmb-ookla.service", "nmb-bot.service",
+		"nmb-addon-check.socket"}
+}
+
+// UnitAllowed: u is in Units.
+func UnitAllowed(u string) bool {
+	for _, x := range Units() {
+		if x == u {
+			return true
+		}
+	}
+	return false
+}
+
+func sortedKeys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
