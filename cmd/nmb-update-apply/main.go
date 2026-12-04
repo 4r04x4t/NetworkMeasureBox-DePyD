@@ -129,7 +129,10 @@ func selfTest(ctx context.Context, path, commit string) error {
 	return nil
 }
 
+// restart clears a start limit first: a new nmbd that failed fast hits StartLimitBurst, and a
+// plain restart of the rollback would then be refused.
 func restart(ctx context.Context) error {
+	_, _ = run(ctx, false, systemctl, "reset-failed", unit)
 	_, err := run(ctx, false, systemctl, "restart", unit)
 	return err
 }
