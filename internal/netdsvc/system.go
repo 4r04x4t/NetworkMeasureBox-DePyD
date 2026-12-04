@@ -131,7 +131,7 @@ func ServeSystem(stderr io.Writer) int {
 		return st
 	}
 	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, VPNUIDs: vpnUIDs(uid), Status: loop.Status, Mode: loop.Mode.Call,
-		VPN: loop.VPNCall, Wifi: wifiRead, Station: sc.call, Clock: clk, Logf: logf}
+		VPN: loop.VPNCall, Net: loop.Mode.NetCall, Wifi: wifiRead, Station: sc.call, Clock: clk, Logf: logf}
 	if err := s.Serve(ctx); err != nil {
 		return refuse("serve", err)
 	}
@@ -178,7 +178,10 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 				}
 				return int32(ifi.Index), nil // #nosec G115 -- an interface index
 			}}).
-		WithWANLease(WANLeaseFile, func(link string, mac [6]byte) dhcpc.Prober { return dhcpc.ARPProber(link, mac, clk) })
+		WithWANLease(WANLeaseFile, func(link string, mac [6]byte) dhcpc.Prober { return dhcpc.ARPProber(link, mac, clk) }).
+		WithNet(speedconf.Source{Folder: ConfFolder}, NetFile, NetPendingFile)
+	mc.WithLAN(mc.net.lanPlan)
+	mc.ap.wanPlan = mc.net.wanPlan
 	return &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
 }

@@ -42,6 +42,11 @@ func netmodeArea(dial netdsvc.Dial, clk clock.Clock) area {
 				a, err := netdsvc.CallMode(ctx, dial, clk, r)
 				return netmode.Reply{Applied: a.Applied, Code: a.Code, ConfirmBy: a.ConfirmBy}, err
 			},
+			Net: func(ctx context.Context, q netmode.NetRequest) (netmode.NetReply, error) {
+				a, err := netdsvc.CallNet(ctx, dial, clk, netdsvc.NetRequest{Op: "net." + q.Op, ChangeID: q.ChangeID, Values: q.Values})
+				return netmode.NetReply{Applied: a.Applied, Code: a.Code, Key: a.Key, ConfirmBy: a.ConfirmBy, Values: a.Values,
+					Locked: a.Locked, Pending: a.Pending}, err
+			},
 			ID:    newChangeID,
 			Audit: p.Audit,
 		})

@@ -20,7 +20,7 @@ import (
 // The socket and its limits.
 const (
 	SocketPath  = "/run/nmb-netd/netd.sock"
-	requestMax  = 512
+	requestMax  = 4096             // net.set carries up to 14 values
 	modeBound   = 30 * time.Second // a switch with its checkpoint and verify
 	responseMax = 64 << 10
 	ioBound     = 2 * time.Second
@@ -38,6 +38,8 @@ type Server struct {
 	VPN     func(ctx context.Context, r VPNRequest) VPNReply // nil: the VPN verbs are refused
 	// Wifi reads the Wi-Fi state (the read-only verb "wifi"); nil: refused.
 	Wifi func(ctx context.Context) WifiStatus
+	// Net runs the network settings verbs (net.get, net.set, net.confirm); nil: refused.
+	Net func(ctx context.Context, r NetRequest) NetReply
 	// Station runs the Wi-Fi station verbs (wifi.scan, wifi.connect, wifi.disconnect); nil: refused.
 	Station func(ctx context.Context, r WifiRequest) WifiReply
 	Clock   clock.Clock
@@ -91,6 +93,9 @@ func (s *Server) handle(c *net.UnixConn) {
 		b, _ = json.Marshal(s.Status()) // plain types
 	case string(line) == opWifi:
 		b = s.wifi()
+	case strings.HasPrefix(opOf(line), "net."):
+		b = s.netVerb(line)
+		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	case strings.HasPrefix(opOf(line), "wifi."):
 		b = s.wifiOpVerb(line)
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
