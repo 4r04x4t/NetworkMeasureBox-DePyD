@@ -41,9 +41,17 @@ func (r *run) idle(ctx context.Context) {
 }
 
 // probe takes a handshake every probeInterval while ctx (the phase) runs; a sample counts as
-// loaded only when its handshake started inside [from, to) (M06-R3).
+// loaded only when its handshake started inside [from, to) (M06-R3). The probes keep their
+// cadence from the phase's start: the handshake's own time is not added to the wait (the wait
+// after it was, so the probes drifted by one handshake each and fewer fell inside the window).
+// A handshake longer than the interval skips the slots it covered.
 func (r *run) probe(ctx context.Context, from, to clock.Mono, out *loaded) {
-	for r.req.Clock.Sleep(ctx, probeInterval) == nil {
+	clk := r.req.Clock
+	next := clk.Mono().Add(probeInterval)
+	for clk.Sleep(ctx, max(next.Sub(clk.Mono()), 0)) == nil {
+		for now := clk.Mono(); !next.After(now); {
+			next = next.Add(probeInterval)
+		}
 		d, start, ok := r.handshake(ctx)
 		if ctx.Err() != nil {
 			return
