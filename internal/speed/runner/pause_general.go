@@ -3,6 +3,8 @@
 package runner
 
 import (
+	"errors"
+	"slices"
 	"time"
 
 	"nmb/internal/clock"
@@ -183,6 +185,7 @@ type EnginePause struct {
 	Engine  string       `json:"engine"`
 	UntilMs int64        `json:"until_ms"`
 	Reason  speed.Reason `json:"reason"`
+	LeftMs  int64        `json:"left_ms"` // the pause left when listed, on boot time within its boot
 }
 
 // Paused lists the engines of the set paused now, in run order. Within the boot the pause was
@@ -194,11 +197,45 @@ func (r *Runner) Paused() []EnginePause {
 		if !p.PausedAt(r.o.Clock) {
 			continue
 		}
+		now := r.o.Clock.Wall().UnixMilli()
 		until := p.PauseUntilMs
 		if b, ok := r.o.Clock.Boot(); ok && p.PauseBoot != "" && b.Boot == p.PauseBoot {
-			until = r.o.Clock.Wall().UnixMilli() + p.PauseUntilBootMs - b.Ms
+			until = now + p.PauseUntilBootMs - b.Ms
 		}
-		out = append(out, EnginePause{Engine: m.Code, UntilMs: until, Reason: speed.ReasonServerRefused})
+		out = append(out, EnginePause{Engine: m.Code, UntilMs: until, Reason: speed.ReasonServerRefused, LeftMs: until - now})
 	}
 	return out
+}
+
+// ClearAll is ClearPause's engine for every engine of the set.
+const ClearAll = "all"
+
+// ErrNotInSet is a ClearPause of an engine that is not of the build's set.
+var ErrNotInSet = errors.New("speed runner: engine not in the set")
+
+// ClearPause ends the refusal pause of one engine of the set, or of all with ClearAll (Python
+// anti_ban.clear_quarantine, /api/speed/anti-ban/clear). The refusals in a row restart from
+// zero; the attempt record stays, so a minimum interval (Ookla's hourly rule) still holds. It
+// returns the engines whose pause it ended, in run order.
+func (r *Runner) ClearPause(engine string) ([]string, error) {
+	if engine != ClearAll && !slices.ContainsFunc(r.o.Engines, func(m EngineMaker) bool { return m.Code == engine }) {
+		return nil, ErrNotInSet
+	}
+	out := []string{}
+	for _, m := range r.o.Engines {
+		if engine != ClearAll && m.Code != engine {
+			continue
+		}
+		p := r.pauseOf(m.Code)
+		if !p.PausedAt(r.o.Clock) && p.Refusals == 0 {
+			continue
+		}
+		was := p.PausedAt(r.o.Clock)
+		p.Refusals, p.PauseUntilMs, p.PauseBoot, p.PauseUntilBootMs = 0, 0, "", 0
+		r.setPause(m.Code, p)
+		if was {
+			out = append(out, m.Code)
+		}
+	}
+	return out, nil
 }

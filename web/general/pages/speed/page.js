@@ -33,7 +33,7 @@ function build() {
     c.t('speed.engine'), c.t('speed.trigger'), c.t('speed.client_ip'), c.t('speed.bound_ip')].forEach((h, i) => {
     head.appendChild(c.el('th', NUMS.includes(i) ? 'num' : '', h));
   });
-  n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('speed.none')), now: c.el('p', 'muted'), paused: c.el('div', 'muted'), skipped: c.el('p', 'muted'),
+  n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('speed.none')), now: c.el('p', 'muted'), paused: c.el('section', 'card'), skipped: c.el('p', 'muted'),
     start: c.el('button', '', c.t('speed.start')), stop: c.el('button', '', c.t('speed.stop')), settings: c.el('a', '', c.t('speed.settings')),
     more: c.el('button', '', c.t('speed.more')), filter: c.el('select'), cursor: '', next: null,
     detail: c.el('section', 'card'), detailList: c.el('dl', 'kv') };
@@ -60,6 +60,7 @@ function build() {
   c.show(n.stop, false);
   c.show(n.more, false);
   c.show(n.skipped, false);
+  c.show(n.paused, false);
   const tb = c.add(c.el('table'), c.add(c.el('thead'), head), n.body);
   c.add(c.root, c.el('h1', '', c.t('page.speed.title')), n.now, n.paused, c.add(c.el('p'), n.start, n.stop), c.add(c.el('p'), n.settings),
     c.add(c.el('label', '', c.t('speed.filter')), n.filter), c.el('p', 'hint', c.t('speed.detail_hint')),
@@ -248,15 +249,50 @@ function clock(ms) {
   return c.t('fmt.utc', { time: two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()) });
 }
 
-// showPaused: one line per engine in a refusal pause; members not of their form are left out.
+// showPaused: the refusal pause card (package HEAL): one line per paused engine with its end
+// and the time left, a button that ends that pause and one that ends all; members not of their
+// form are left out. Hidden while no engine is paused.
 function showPaused(list) {
   paused = Array.isArray(list) ? list.slice(0, 16) : [];
-  n.paused.replaceChildren();
+  n.paused.replaceChildren(c.el('h2', '', c.t('speed.pause_title')));
+  let shown = 0;
   for (const p of paused) {
     const e = obj(p);
     const until = e && clock(e.until_ms);
     if (!e || !word(e.engine) || !until) continue;
-    n.paused.appendChild(c.el('p', '', c.t('speed.paused', { engine: c.code('engine', e.engine), time: until })));
+    const left = typeof e.left_ms === 'number' && e.left_ms > 0 ? Math.ceil(e.left_ms / 60000) : null;
+    const text = left === null ? c.t('speed.paused', { engine: c.code('engine', e.engine), time: until })
+      : c.t('speed.paused_left', { engine: c.code('engine', e.engine), time: until, min: left });
+    n.paused.appendChild(c.add(c.el('p'), c.el('span', '', text + ' '), clearButton(e.engine, c.t('speed.pause_clear'))));
+    shown++;
+  }
+  if (shown > 1) n.paused.appendChild(c.add(c.el('p'), clearButton('all', c.t('speed.pause_clear_all'))));
+  n.paused.appendChild(c.el('p', 'hint', c.t('speed.pause_hint')));
+  c.show(n.paused, shown > 0);
+}
+
+function clearButton(engine, text) {
+  const b = c.el('button', '', text);
+  b.type = 'button';
+  b.addEventListener('click', () => clearPause(engine, b));
+  return b;
+}
+
+// clearPause: POST speed.antiban.clear after a confirm; the answer's card replaces the list.
+async function clearPause(engine, b) {
+  if (!window.confirm(c.t('speed.pause_confirm'))) return;
+  const mine = c;
+  b.disabled = true;
+  try {
+    const a = obj(await c.post('/api/speed/anti-ban/clear', { engine }));
+    if (c !== mine || !n) return;
+    c.notice('speed.pause_cleared');
+    showPaused(obj(a && a.view) ? a.view.paused : []);
+  } catch (e) {
+    if (c === mine && n) {
+      refusal(e);
+      b.disabled = false;
+    }
   }
 }
 
