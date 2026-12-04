@@ -30,7 +30,7 @@ const (
 	stateVersion     = 1
 	BuiltIn          = "amoled"
 	handleBytes      = 16
-	MaxStateFileSize = MaxInstalled*(format.ThemeLimit+2*format.SigSize+64) + 256
+	MaxStateFileSize = MaxInstalled*(2*format.PackageLimit+2*format.SigSize+64) + 256
 )
 
 // Refusal codes the API names.

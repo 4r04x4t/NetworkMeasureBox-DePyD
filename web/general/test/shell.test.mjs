@@ -72,7 +72,7 @@ async function boot(address, box = {}) {
     box: { session: true, mustChange: false, stream: true, ...box } };
   const byId = { live: new Element('span'), notice: new Element('p'), main: new Element('main'), logout: new Element('button'),
     menu: new Element('nav'), navtoggle: new Element('button'), toasts: new Element('div'), busy: new Element('div'),
-    boxname: new Element('span'), mode: new Element('span') };
+    boxname: new Element('span'), mode: new Element('span'), theme: box.themeLink ? { disabled: true, href: '' } : undefined };
   byId.busy.hidden = true;
   byId.logout.hidden = true;
   byId.notice.hidden = true;
@@ -87,7 +87,7 @@ async function boot(address, box = {}) {
   const moveTo = (to) => { const n = new URL(to, url.href); url.pathname = n.pathname; url.search = n.search; };
   globalThis.history = { pushState(_s, _t, to) { env.pushed.push(to); moveTo(to); }, replaceState(_s, _t, to) { moveTo(to); } };
   globalThis.document = {
-    documentElement: { dataset: { manifest: JSON.stringify(manifest) } }, title: '', hidden: false,
+    documentElement: { dataset: { manifest: JSON.stringify(manifest) }, classList: (() => { const c = new Set(); return { add: (x) => c.add(x), remove: (x) => c.delete(x), contains: (x) => c.has(x), all: c }; })() }, title: '', hidden: false,
     createElement(tag) { const e = new Element(tag); env.made.push(e); return e; },
     getElementById: (id) => byId[id], querySelectorAll: () => menu, body: new Element('body'),
     addEventListener(name, fn, capture) { env.listeners[name + (capture ? ':capture' : '')] = fn; },
@@ -1791,4 +1791,17 @@ test('maintenance: a read-only image says so; a writable folder shows its free r
   has(env, 'Read-only system image (always full; not checked)');
   has(env, '80 % · 4000 MiB');
   assert.ok(!mainText(env).includes('0 % · 0 MiB'));
+});
+
+// P-09t: the theme package's layout, density and icon set become classes of fixed lists on the html element.
+test('theme frame: the active theme\'s layout, density and icons are html classes; a word outside the lists is the first word', async () => {
+  const active = { id: 'pkg', layout: 'top', density: 'compact', icons: 'solid' };
+  const env = await boot('/', { themeLink: true, api: (u) => (u === '/api/theme/active' ? active : null) });
+  let cl = document.documentElement.classList;
+  assert.ok(env.byId.theme.href.startsWith('/api/theme/active.css?v=') && !env.byId.theme.disabled, 'the sheet is linked');
+  assert.deepEqual([...cl.all].sort(), ['nmb-density-compact', 'nmb-icons-solid', 'nmb-layout-top']);
+  const odd = { id: 'x', layout: 'floating" onload="x', density: 'compact', icons: 'none' };
+  await boot('/', { themeLink: true, api: (u) => (u === '/api/theme/active' ? odd : null) });
+  cl = document.documentElement.classList;
+  assert.deepEqual([...cl.all].sort(), ['nmb-density-compact', 'nmb-icons-none', 'nmb-layout-side']);
 });

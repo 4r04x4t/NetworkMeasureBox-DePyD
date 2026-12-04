@@ -53,7 +53,7 @@ func readHead(r *bufio.Reader) (format.Kind, int, error) {
 				return "", 0, errors.New("check: bad request head")
 			}
 			n, err := strconv.Atoi(parts[2])
-			if err != nil || n < 0 || n > format.ThemeLimit+1 || strconv.Itoa(n) != parts[2] {
+			if err != nil || n < 0 || n > format.PackageLimit+1 || strconv.Itoa(n) != parts[2] {
 				return "", 0, errors.New("check: bad length")
 			}
 			return format.Kind(parts[1]), n, nil
@@ -65,7 +65,7 @@ func readHead(r *bufio.Reader) (format.Kind, int, error) {
 
 // Run reads one request from in and writes the verdict to out.
 func Run(in io.Reader, out io.Writer) int {
-	r := bufio.NewReaderSize(in, maxHeadLine+format.ThemeLimit+2)
+	r := bufio.NewReaderSize(in, maxHeadLine+format.PackageLimit+2)
 	kind, n, err := readHead(r)
 	if err != nil {
 		return ExitBad

@@ -34,7 +34,7 @@ type SocketChecker struct {
 
 // Check sends the request head and the file and reads at most format.VerdictMax+1 bytes.
 func (s SocketChecker) Check(ctx context.Context, kind format.Kind, file []byte) (format.Result, error) {
-	if len(file) > format.ThemeLimit+1 {
+	if len(file) > format.PackageLimit+1 {
 		return format.Result{}, ErrCheckFailed
 	}
 	ctx, cancel := context.WithTimeout(ctx, Timeout)

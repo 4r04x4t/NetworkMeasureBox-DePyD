@@ -229,3 +229,38 @@ func TestStylesheetAnswer(t *testing.T) {
 		t.Fatalf("sheet %q", got)
 	}
 }
+
+// A theme package (P-09t): manifest and style sheet through the checker; the active answer names
+// the layout, the sheet carries the canonical style sheet under the document policy.
+func TestPackageUploadAndSheet(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	manifest := strings.Replace(strings.Replace(string(navy(t)), `"nmb-theme/1"`, `"nmb-theme/2"`, 1), `"tokens": 1`, `"tokens": 1, "layout": "top", "density": "compact"`, 1)
+	manifest = strings.TrimRight(manifest, "\n")
+	sheet := strings.Repeat(".card { border-radius: 0 }\n", 700)
+	pkg := manifest + format.CSSSeparator + sheet
+	w := b.send("POST", "/api/theme/offer", `{"file":"`+base64.StdEncoding.EncodeToString([]byte(pkg))+`"}`)
+	var o struct {
+		Offer string `json:"offer"`
+	}
+	if json.Unmarshal(w.Body.Bytes(), &o) != nil || w.Code != 200 {
+		t.Fatalf("offer of a %d-byte package: %d %s", len(pkg), w.Code, w.Body)
+	}
+	for _, rq := range [][2]string{{"/api/theme/install", `{"offer":"` + o.Offer + `","confirm":"YES","trust":true}`}, {"/api/theme/select", `{"id":"navy"}`}} {
+		if w := b.send("POST", rq[0], rq[1]); w.Code != 200 {
+			t.Fatalf("%s: %d %s", rq[0], w.Code, w.Body)
+		}
+	}
+	if w := b.send("GET", "/api/theme/active", ""); !strings.Contains(w.Body.String(), `"layout":"top"`) || !strings.Contains(w.Body.String(), `"density":"compact"`) {
+		t.Fatalf("active: %s", w.Body)
+	}
+	w = b.send("GET", "/api/theme/active.css?v=2", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), ".card{border-radius: 0}\n") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "default-src 'none'") {
+		t.Fatalf("sheet: %d %q", w.Code, w.Header())
+	}
+	hostile := manifest + format.CSSSeparator + "@import 'SECRET-MARK';"
+	w = b.send("POST", "/api/theme/offer", `{"file":"`+base64.StdEncoding.EncodeToString([]byte(hostile))+`"}`)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "css_at_rule") || strings.Contains(w.Body.String(), "SECRET") {
+		t.Fatalf("hostile package: %d %s", w.Code, w.Body)
+	}
+}

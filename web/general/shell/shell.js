@@ -278,15 +278,26 @@ async function open(pathname) {
   return undefined;
 }
 // Theme add-ons (package P-09s): the owner's chosen theme is a style sheet the box writes from checked colours (GET /api/theme/active.css, owner only, empty for the built-in look). It is linked after app.css only after a login, fetched anew on each login and on a choice, and switched off in the login view and after a logout. Nothing is kept in the browser.
+// A theme package (P-09t) also names a layout, a density and an icon set: the shell puts them on the html element as classes of fixed lists (nmb-layout-*, nmb-density-*, nmb-icons-*); a word outside the lists is ignored.
+const FRAME = { layout: ['side', 'top'], density: ['normal', 'compact', 'roomy'], icons: ['none', 'line', 'solid'] };
 let themeTurn = 0;
-function clearTheme() { const l = byId('theme'); if (l) l.disabled = true; }
+function frameClasses(active) {
+  const cl = doc.documentElement.classList;
+  for (const [k, words] of Object.entries(FRAME)) {
+    for (const w of words) cl.remove('nmb-' + k + '-' + w);
+    const v = active && words.includes(active[k]) ? active[k] : words[0];
+    cl.add('nmb-' + k + '-' + v);
+  }
+}
+function clearTheme() { const l = byId('theme'); if (l) l.disabled = true; frameClasses(null); }
 function applyTheme() {
   const l = byId('theme');
   if (!l) return Promise.resolve();
   themeTurn += 1;
-  l.href = '/api/theme/active.css?v=' + themeTurn;
+  const turn = themeTurn;
+  l.href = '/api/theme/active.css?v=' + turn;
   l.disabled = false;
-  return Promise.resolve();
+  return api('/api/theme/active').then((a) => { if (turn === themeTurn) frameClasses(a); }, () => { if (turn === themeTurn) frameClasses(null); });
 }
 // readSession: the session answer; its CSRF token is kept for the POSTs of this tab, in memory only.
 async function readSession() {

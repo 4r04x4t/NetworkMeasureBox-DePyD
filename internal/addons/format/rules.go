@@ -25,6 +25,12 @@ const (
 	CodeColor
 	CodeUnknownMember
 	CodeContrast
+	CodeCSSChar
+	CodeCSSWord
+	CodeCSSAtRule
+	CodeCSSFunction
+	CodeCSSURL
+	CodeLayout
 	numCodes
 )
 
@@ -32,7 +38,8 @@ const (
 func CodeWords() []string {
 	return []string{"empty", "too_large", "backslash", "not_ascii", "control_char", "syntax", "string_length", "depth",
 		"duplicate_member", "missing_member", "type", "format", "kind_mismatch", "id_grammar", "id_reserved", "name",
-		"version", "licence_id", "other_version", "color", "unknown_member", "contrast"}
+		"version", "licence_id", "other_version", "color", "unknown_member", "contrast",
+		"css_char", "css_word", "css_at_rule", "css_function", "css_url", "layout"}
 }
 
 // CodeWord is the word of a code number; "" outside the list.
