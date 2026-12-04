@@ -16,6 +16,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/report/dossier"
+	"nmb/internal/report/sign"
 	"nmb/internal/web/server"
 )
 
@@ -65,6 +66,8 @@ type Deps struct {
 	Load func(ctx context.Context, start, end int64) (*dossier.Data, error)
 	// CSV writes one kind's CSV of the window (R-02's writers over the store).
 	CSV func(ctx context.Context, kind string, start, end int64, out *bytes.Buffer) error
+	// Signer is the box's export key (brief 4.13, B4); nil, or an error, sends the files unsigned.
+	Signer func() (*sign.Signer, error)
 }
 
 // Area is the report area.
@@ -160,9 +163,16 @@ func (a *Area) serveDossier(r *server.Request) server.Answer {
 		q = "?window=24h"
 	}
 	d.CSV = dossier.CSVLinks{Ping: "/api/report/csv/ping" + q, Speed: "/api/report/csv/speed" + q, Outages: "/api/report/csv/outages" + q}
+	s := a.signer()
+	if s != nil {
+		d.KeyFingerprint = s.Fingerprint()
+	}
 	b, err := dossier.Render(r.Ctx, a.d.Catalogue, r.Query.Str("lang"), d)
 	if err != nil {
 		return refuse(server.CodeInternal, "", "the report could not be made")
+	}
+	if s != nil {
+		b = s.Seal(b, sign.HTML)
 	}
 	return server.Answer{Body: server.Document{Type: server.DocHTML, Inline: true, Bytes: b,
 		FileName: FileName(d.BoxID, start, end, r.Query.Str("lang"))}}
@@ -185,8 +195,24 @@ func (a *Area) serveCSV(r *server.Request) server.Answer {
 	if err := a.d.CSV(r.Ctx, kind, start, end, &b); err != nil {
 		return refuse(server.CodeUnavailable, "", "the stored measurements cannot be read")
 	}
-	return server.Answer{Body: server.Document{Type: server.DocCSV, Bytes: b.Bytes(),
+	out := b.Bytes()
+	if s := a.signer(); s != nil {
+		out = s.Seal(out, sign.CSV)
+	}
+	return server.Answer{Body: server.Document{Type: server.DocCSV, Bytes: out,
 		FileName: "nmb-" + kind + "_" + stamp(start) + "_" + stamp(end) + ".csv"}}
+}
+
+// signer is the export key, nil when there is none (the file then says it is not signed).
+func (a *Area) signer() *sign.Signer {
+	if a.d.Signer == nil {
+		return nil
+	}
+	s, err := a.d.Signer()
+	if err != nil {
+		return nil
+	}
+	return s
 }
 
 // FileName is nmb-dossier_<box>_<from>_<to>_<lang>.html (brief 4.13); a box id outside

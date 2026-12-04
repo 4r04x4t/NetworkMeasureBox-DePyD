@@ -48,7 +48,7 @@ func (p Places) reportArea() area {
 			},
 			CSV: func(ctx context.Context, kind string, start, end int64, out *bytes.Buffer) error {
 				return writeCSV(ctx, h.db, src, kind, start, end, out)
-			}})
+			}, Signer: h.key.Signer})
 		if err != nil {
 			return err
 		}

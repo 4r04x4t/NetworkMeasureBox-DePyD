@@ -136,5 +136,15 @@
  "report.downloads.speed": "Sebességmérések (CSV)",
  "report.footer": "Doboz: {box}, időszak: {from} – {to}, készült: {generated}, verzió: {version}.",
  "report.unsigned": "Ez a fájl nincs aláírva.",
+ "report.signed": "Ezt a fájlt ez a doboz írta alá a(z) {key} kulccsal. Ellenőrzés: nmbd --verify-report FÁJL, és vesd össze a kulcsot a dobozod által mutatottal.",
+ "report.compare.title": "Összehasonlítás",
+ "report.compare.intro": "A doboz saját, befejezett vonalmérései motoronként és szerverenként, a tulajdonos által megadott vállalt sebesség arányában.",
+ "report.compare.country": "Nincs országos összehasonlítás: ebben a változatban nincs országadat-fájl, ezért nem jelenik meg országos adat és hatósági mérőeszköz.",
+ "report.compare.none": "Ebben az időszakban nincs összehasonlítható befejezett vonalmérés.",
+ "report.compare.tests": "Mérések",
+ "report.compare.down": "Átlagos letöltés",
+ "report.compare.down_share": "Letöltés a vállalt arányában",
+ "report.compare.up": "Átlagos feltöltés",
+ "report.compare.up_share": "Feltöltés a vállalt arányában",
  "report.button": "SLA-jelentés"
 }

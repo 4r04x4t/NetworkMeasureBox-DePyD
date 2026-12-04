@@ -356,7 +356,7 @@ func TestEveryUseOfTheProcessIsListed(t *testing.T) {
 		"main.go main: os.Stdout",
 		"main.go writeOOM: os.WriteFile",
 		// P-10a: the password from standard input, behind the filter (startWebPassword)
-		"profile_full.go configEntry: os.Stdin", // P-02: the yes of --update-apply, behind the filter (updateEntry)
+		"profile_full.go configEntry: os.Stdin",   // P-02: the yes of --update-apply, behind the filter (updateEntry)
 		"profile_full.go setWebPassword: os.File", // the type of its input, which startWebPassword gives
 		"profile_full.go startWebPassword: os.Stdin",
 		"profile_router.go routerDeps: os.Getpid",

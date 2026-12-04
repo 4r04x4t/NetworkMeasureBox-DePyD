@@ -103,7 +103,8 @@ Usage: nmbd --help | --version | --daemon | --status [--json] | --results
             | --rtr-accept | --rtr-withdraw | --config-list [section]
             | --config-get key | --config-set key=value
             | --ookla-accept | --ookla-install | --ookla-withdraw
-            | --import-python FILE | --update-check | --update-apply [--yes]
+            | --import-python FILE | --verify-report FILE [SIG]
+            | --update-check | --update-apply [--yes]
             | --mode MODE [--lan IF --wan IF [--dmz IF]] | --mode-confirm ID
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
@@ -244,6 +245,12 @@ Options:
                300 s, also by a restart, unless it is confirmed.
   --mode-confirm ID
                as root: keep the change ID made by --mode.
+  --verify-report FILE [SIG]
+               check that a report (dossier or CSV) was signed by a box
+               and not changed since: the signature is the file's last
+               line, or the separate file SIG. Prints GOOD or BAD and the
+               key's fingerprint; compare it with the key in the footer
+               of a report you got from your box. Needs no root.
 
 Exit status: 0 for --help, --version, a daemon stopped by SIGTERM,
 SIGINT or SIGQUIT, --status when the daemon answered with a fresh record
@@ -252,15 +259,17 @@ in the state ok, --results and --outages when every row was printed
 --speedtest-cancel when the daemon answered, --speedtest-direct when its
 run ended well, --web-password and --web-password-clear when the
 file was written or removed, --config-* when done, and --mode and
---mode-confirm when netd took the change; 2 for any
+--mode-confirm when netd took the change, --verify-report when the
+signature is good; 2 for any
 other use; 1 when the output cannot be written, the build information is
 missing, the daemon cannot start (no seccomp filter, run folder refused,
 another instance running), --status found no daemon, a record that is
 not fresh, or a state other than ok, --results or --outages could not
 ask the daemon or got a bad answer, --speedtest was refused, could not
 ask the daemon or had a row that is not ok, --speedtest-direct failed,
-or --web-password, a --config-* or a --mode command was refused (its reason code
-on stderr); 70 after a panic.
+or --web-password, a --config-* or a --mode command was refused (its
+reason code on stderr), or --verify-report found no good signature;
+70 after a panic.
 ```
 <!-- nmbd-help-full-end -->
 

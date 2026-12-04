@@ -136,5 +136,15 @@
  "report.downloads.speed": "Tests de débit (CSV)",
  "report.footer": "Boîtier {box}, période {from} – {to}, généré le {generated}, version {version}.",
  "report.unsigned": "Ce fichier n’est pas signé.",
+ "report.signed": "Ce fichier est signé par ce boîtier avec la clé {key}. Vérification : nmbd --verify-report FICHIER, puis comparez la clé avec celle qu’affiche votre boîtier.",
+ "report.compare.title": "Comparaison",
+ "report.compare.intro": "Les tests de ligne terminés du boîtier par moteur et par serveur, en part du débit proposé saisi par le propriétaire.",
+ "report.compare.country": "Pas de comparaison nationale : cette version n’a pas de fichier de pays, donc aucun chiffre national ni outil d’une autorité n’est affiché.",
+ "report.compare.none": "Aucun test de ligne terminé à comparer sur cette période.",
+ "report.compare.tests": "Tests",
+ "report.compare.down": "Débit descendant moyen",
+ "report.compare.down_share": "Part du débit descendant proposé",
+ "report.compare.up": "Débit montant moyen",
+ "report.compare.up_share": "Part du débit montant proposé",
  "report.button": "Rapport SLA"
 }

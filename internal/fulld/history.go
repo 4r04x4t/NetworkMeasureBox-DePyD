@@ -46,6 +46,8 @@ type History struct {
 	// conf is the settings file the report reads ([isp], [system]); reports the bot's reports.
 	conf    speedconf.Source
 	reports reportCache
+	// key is the box's export key that signs the reports (brief R-03 B4); nil: unsigned.
+	key *exportKey
 	// rtt is the round trip the engine booked for each target's request just before its
 	// Answered outcome (same goroutine, so no lock), keyed by its send time.
 	rtt    []pendingRTT
@@ -217,6 +219,7 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 	h.conf = p.speedconfSource()
 	h.importStaged(filepath.Join(p.StateRoot, historyFolder)) // package C-02c
 	h.bot = &botConf{p}                                       // package BOTCONF
+	h.key = p.exportKey()                                     // brief R-03 B4
 	h.upd = p.updateVerbs(clk)                                // package P-02
 	h.startWifi(netdDial)                                     // brief N-07a
 	return h, nil

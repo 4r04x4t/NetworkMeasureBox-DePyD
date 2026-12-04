@@ -4,8 +4,10 @@
 // docs/briefs/P-02.md 3). nmb-update.path starts it (through nmb-update.service) when nmbd's
 // staging folder holds "ready". It takes no arguments and trusts nothing nmbd checked: it
 // verifies the release signature and the binary's SHA-256 itself, runs the new binary's
-// --version as nobody, keeps /usr/bin/nmbd as nmbd.previous, renames the new binary over it,
-// restarts nmbd and puts the previous binary back when nmbd is not healthy within 90 s.
+// --version as nobody, keeps the installed nmbd as nmbd.previous beside it, renames the new
+// binary over it, restarts nmbd and puts the previous binary back when nmbd is not healthy
+// within 90 s. The installed binary is the one nmbd.service's ExecStart names, and only when it
+// is on the fixed list allowedBins (the Pi: /usr/bin; an ostree laptop: /usr/local/bin).
 package main
 
 import (
@@ -27,12 +29,14 @@ import (
 
 const (
 	stageDir   = "/var/lib/nmbd/update"
-	binPath    = "/usr/bin/nmbd"
 	systemctl  = "/usr/bin/systemctl"
 	unit       = "nmbd.service"
 	nobody     = 65534
 	runTimeout = 30 * time.Second
 )
+
+// allowedBins are the only places the helper writes nmbd to.
+var allowedBins = []string{"/usr/bin/nmbd", "/usr/local/bin/nmbd"}
 
 func main() {
 	if len(os.Args) != 1 {
@@ -45,12 +49,21 @@ func main() {
 	}
 	clk := clock.New(nil, nil)
 	ctx := context.Background()
+	out, err := run(ctx, false, systemctl, "show", "-p", "ExecStart", "--value", unit)
+	binPath := ""
+	if err == nil {
+		binPath = execPath(out)
+	}
+	if binPath == "" {
+		fmt.Fprintln(os.Stderr, "nmb-update-apply: nmbd.service's ExecStart is not one of", allowedBins)
+		os.Exit(1)
+	}
 	in, err := installed(ctx, binPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "nmb-update-apply: installed version: %v\n", err)
 	}
 	a := &update.Applier{StageDir: stageDir, Bin: binPath, Keys: update.Keys(), Arch: runtime.GOARCH, Installed: in,
-		SelfTest: selfTest, Restart: restart, Healthy: healthy, Sleep: clk.Sleep, Now: clk.Wall, Log: os.Stdout}
+		SelfTest: selfTest, Restart: restart, Healthy: func(ctx context.Context, commit string) bool { return healthy(ctx, binPath, commit) }, Sleep: clk.Sleep, Now: clk.Wall, Log: os.Stdout}
 	if err := a.Apply(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "nmb-update-apply: %v\n", err)
 		os.Exit(1)
@@ -123,7 +136,7 @@ func restart(ctx context.Context) error {
 
 // healthy: the unit is active, the daemon answers --status, and the installed binary is the
 // new commit.
-func healthy(ctx context.Context, commit string) bool {
+func healthy(ctx context.Context, binPath, commit string) bool {
 	if _, err := run(ctx, false, systemctl, "is-active", "--quiet", unit); err != nil {
 		return false
 	}
@@ -132,4 +145,21 @@ func healthy(ctx context.Context, commit string) bool {
 	}
 	in, err := versionOf(ctx, binPath)
 	return err == nil && in.Commit == commit
+}
+
+// execPath is the program of `systemctl show -p ExecStart --value` ("{ path=/usr/bin/nmbd ;
+// argv[]=... }"), when it is one of allowedBins; "" otherwise.
+func execPath(out []byte) string {
+	fields := strings.Fields(string(out))
+	for _, f := range fields {
+		if p, ok := strings.CutPrefix(f, "path="); ok {
+			for _, a := range allowedBins {
+				if p == a {
+					return a
+				}
+			}
+			return ""
+		}
+	}
+	return ""
 }
