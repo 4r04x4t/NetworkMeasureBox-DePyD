@@ -1525,5 +1525,14 @@
   "export.speedlog_download": "Завантажити журнал тестів (HTML)",
   "export.hint": "Файли містять власні вимірювання цього пристрою за період і мають його підпис.",
   "speed.detail_title": "Деталі тесту",
-  "speed.detail_hint": "Натисніть рядок, щоб побачити всі значення тесту."
+  "speed.detail_hint": "Натисніть рядок, щоб побачити всі значення тесту.",
+  "automation.ookla_choose": "Вибрати сервер",
+  "automation.ookla_auto": "Автоматично (найближчий)",
+  "automation.ookla_find": "Пошук",
+  "automation.ookla_search": "ID, спонсор, місто або країна",
+  "automation.ookla_list": "Сервер",
+  "automation.ookla_km": "{km} км",
+  "automation.ookla_loading": "Запит до Ookla про найближчі сервери…",
+  "automation.ookla_empty": "Ookla не назвала жодного сервера.",
+  "automation.ookla_busy": "Триває тест Ookla; спробуйте знову, коли він завершиться."
 }

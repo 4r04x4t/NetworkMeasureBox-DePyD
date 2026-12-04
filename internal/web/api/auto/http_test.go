@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,7 @@ import (
 
 	"nmb/internal/config/speedconf"
 	"nmb/internal/speed/budget"
+	"nmb/internal/speed/ookla"
 	"nmb/internal/speed/runner"
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
@@ -46,6 +48,7 @@ type bed struct {
 	clk          *fake.FakeClock
 	srv          *server.Server
 	r            *fakeRunner
+	list         func() ([]ookla.ServerInfo, string, error)
 	cookie, csrf string
 }
 
@@ -78,7 +81,8 @@ func newBed(t *testing.T) *bed {
 		t.Fatal(err)
 	}
 	a, err := auto.New(auto.Deps{Clock: b.clk, Runner: b.r, Settings: func() speedconf.Settings { return speedconf.Settings{} },
-		Auto: func() runner.Auto { return runner.Auto{Cron: "0 * * * *"} }})
+		Auto:         func() runner.Auto { return runner.Auto{Cron: "0 * * * *"} },
+		OoklaServers: func(context.Context) ([]ookla.ServerInfo, string, error) { return b.list() }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,5 +145,32 @@ func TestRoutes(t *testing.T) {
 	}
 	if w := b.send("POST", "/api/automation/test_server", `{"server":"192.0.2.11:5201"}`); w.Code != 429 {
 		t.Fatalf("second test within a minute: %d", w.Code)
+	}
+}
+
+// AUTO follow-up: the Ookla server list: owner only; the list as the service gives it, its
+// rate limit 429, a test running 409, no service 503.
+func TestOoklaServers(t *testing.T) {
+	b := newBed(t)
+	b.list = func() ([]ookla.ServerInfo, string, error) {
+		return []ookla.ServerInfo{{ID: 2265, Sponsor: "SzemerNet", Location: "Szeged", Country: "Hungary"}}, "", nil
+	}
+	if w := b.send("GET", "/api/automation/ookla_servers", ""); w.Code == 200 {
+		t.Fatal("read without a session")
+	}
+	b.signIn()
+	w := b.send("GET", "/api/automation/ookla_servers", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"id":2265`) || !strings.Contains(w.Body.String(), `"distance_given":false`) {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	for code, want := range map[string]int{"rate_limited": 429, "busy": 409} {
+		b.list = func() ([]ookla.ServerInfo, string, error) { return nil, code, nil }
+		if w := b.send("GET", "/api/automation/ookla_servers", ""); w.Code != want {
+			t.Errorf("%s: %d", code, w.Code)
+		}
+	}
+	b.list = func() ([]ookla.ServerInfo, string, error) { return nil, "", errors.New("no socket") }
+	if w := b.send("GET", "/api/automation/ookla_servers", ""); w.Code != 503 {
+		t.Errorf("no service: %d", w.Code)
 	}
 }

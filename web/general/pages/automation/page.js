@@ -16,6 +16,8 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 16) : []);
 const CRON = 'speedtest.schedule_cron';
 const FLEET = 'iperf.extra_servers';
+// SERVER_ID is the key's api_name (not the dotted key); an empty field is the program's own choice.
+const SERVER_ID = 'speedtest_server_id';
 const MAX_FLEET = 8;
 const ENGINES = ['ookla', 'cloudflare', 'fastcom', 'rtr', 'librespeed', 'iperf3'];
 const BRAND = { ookla: 'Ookla', cloudflare: 'Cloudflare', fastcom: 'Fast.com', rtr: 'RTR-NetTest', librespeed: 'LibreSpeed', iperf3: 'iPerf3', all: '' };
@@ -74,7 +76,7 @@ function build() {
   f.get(CRON).maxLength = 128;
   f.set('speedtest.automated_engine', select(ENGINES.concat(['all']).map((e) => [e, BRAND[e] || c.t('automation.engine_all')])));
   n.mixed = new Map(ENGINES.map((e) => [e, input('checkbox', 'mixed_' + e)]));
-  f.set('speedtest.server_id', input('text', 'server_id'));
+  f.set(SERVER_ID, input('text', 'server_id'));
   f.set('iperf_target_host', input('text', 'iperf_host'));
   f.set('iperf_port', input('number', 'iperf_port'));
   f.set('idle_threshold_mode', select([['percent', c.t('automation.gate_percent')], ['fixed', c.t('automation.gate_fixed')]]));
@@ -100,7 +102,7 @@ function build() {
       n.cronBox = c.add(c.el('div'), row(c.t('automation.preset'), n.preset), row(c.t('automation.cron'), f.get(CRON), c.t('automation.cron_hint')))),
     section(c.t('automation.engines'), row(c.t('automation.engine'), f.get('speedtest.automated_engine')),
       c.add(c.el('fieldset'), c.el('legend', '', c.t('automation.mixed')), ...ENGINES.map((e) => c.add(c.el('label'), n.mixed.get(e), c.el('span', '', BRAND[e])))),
-      row(c.t('automation.ookla_server'), f.get('speedtest.server_id'), c.t('automation.ookla_server_hint')), n.ookla),
+      row(c.t('automation.ookla_server'), f.get(SERVER_ID), c.t('automation.ookla_server_hint')), chooser(), n.ookla),
     section(c.t('automation.servers'), row(c.t('automation.iperf_host'), f.get('iperf_target_host')), row(c.t('automation.iperf_port'), f.get('iperf_port')),
       c.el('p', 'hint', c.t('automation.fleet_hint')), n.fleetList, c.add(c.el('div'), n.fleetNew, add), n.test),
     section(c.t('automation.gate'), c.el('p', 'hint', c.t('automation.gate_hint')), row(c.t('automation.gate_mode'), f.get('idle_threshold_mode')),
@@ -122,6 +124,79 @@ function build() {
   });
   c.add(c.root, c.el('h1', '', c.t('page.automation.title')), c.el('p', 'muted', c.t('automation.intro')),
     section(c.t('automation.now'), n.state), n.form);
+}
+
+// chooser is Python's "Choose server" list: GET /api/automation/ookla_servers (nmb-ookla's
+// server list, nearest first; the box keeps it an hour), a search box over id, sponsor, place
+// and country, and "automatic (nearest)" first, which empties the field.
+function chooser() {
+  n.pick = select([['', c.t('automation.ookla_auto')]]);
+  n.pick.name = 'ookla_pick';
+  n.pick.disabled = true;
+  n.find = input('search', 'ookla_find');
+  n.find.maxLength = 64;
+  n.find.placeholder = c.t('automation.ookla_search');
+  n.find.disabled = true;
+  n.listMsg = c.el('p', 'notice');
+  n.servers = [];
+  const get = c.el('button', '', c.t('automation.ookla_choose'));
+  get.type = 'button';
+  get.addEventListener('click', loadServers);
+  n.find.addEventListener('input', drawServers);
+  n.pick.addEventListener('change', () => {
+    if (n.f.get(SERVER_ID).disabled) return;
+    n.f.get(SERVER_ID).value = n.pick.value;
+    preview();
+  });
+  return c.add(c.el('div'), get, row(c.t('automation.ookla_find'), n.find), row(c.t('automation.ookla_list'), n.pick), n.listMsg);
+}
+
+function serverText(s) {
+  const place = [s.location, s.country].filter(Boolean).join(', ');
+  const parts = ['#' + s.id, s.sponsor, place];
+  if (isNum(s.distance_km)) parts.push(c.t('automation.ookla_km', { km: Math.round(s.distance_km) }));
+  return parts.filter(Boolean).join(' · ');
+}
+
+function drawServers() {
+  const q = n.find.value.trim().toLowerCase().replace(/^#/, '');
+  while (n.pick.children.length > 1) n.pick.removeChild(n.pick.children[n.pick.children.length - 1]);
+  for (const s of n.servers) {
+    const t = serverText(s);
+    if (q && !t.toLowerCase().includes(q)) continue;
+    option(n.pick, String(s.id), t);
+  }
+  n.pick.value = n.servers.some((s) => String(s.id) === n.f.get(SERVER_ID).value) ? n.f.get(SERVER_ID).value : '';
+}
+
+// cleanServers keeps the members the page shows, checked again (the box checked them).
+function cleanServers(v) {
+  const out = [];
+  for (const x of (Array.isArray(v) ? v : []).slice(0, 100)) {
+    const s = obj(x);
+    if (!Number.isInteger(s.id) || s.id < 1 || s.id > 2147483647 || typeof s.sponsor !== 'string') continue;
+    out.push({ id: s.id, sponsor: s.sponsor.slice(0, 128), location: str(s.location).slice(0, 128), country: str(s.country).slice(0, 64),
+      distance_km: isNum(s.distance_km) ? s.distance_km : null });
+  }
+  return out;
+}
+
+async function loadServers() {
+  const mine = c;
+  c.say(n.listMsg, 'automation.ookla_loading');
+  try {
+    const a = await c.api('/api/automation/ookla_servers');
+    if (c !== mine || !n) return;
+    n.servers = cleanServers(obj(a).servers);
+    n.find.disabled = false;
+    n.pick.disabled = n.f.get(SERVER_ID).disabled;
+    drawServers();
+    c.say(n.listMsg, n.servers.length ? '' : 'automation.ookla_empty');
+  } catch (e) {
+    if (c !== mine || !n) return;
+    if (e.code === 'rate_limited' && e.retry !== null) return c.say(n.listMsg, 'shell.retry_after', { n: e.retry });
+    c.say(n.listMsg, e.code === 'busy' ? 'automation.ookla_busy' : e.key || 'error.unreachable');
+  }
 }
 
 function pair(dl, label) {
@@ -195,7 +270,7 @@ function values() {
 
 function changes() {
   const set = {};
-  for (const [k, v] of values()) if (v !== n.loaded.get(k)) set[k] = v;
+  for (const [k, v] of values()) if (v !== n.loaded.get(k)) set[k] = k === SERVER_ID && v.trim() === '' ? 'auto' : v;
   const clear = n.kind.value !== 'cron' && n.loaded.get(CRON) ? [CRON] : [];
   return { set, clear };
 }
@@ -209,25 +284,32 @@ function preview() {
   c.bind(n.preview, lines.length ? lines.join('\n') : c.t('automation.preview_none'));
 }
 
+// editable: a member the box lets the page set is in config_meta (its value may be null: not
+// set); one root's file fixes, or every one when root's [web] actions is off, is read only.
+function editable(body, metas, name) {
+  return Object.hasOwn(metas, name) && obj(metas[name]).locked !== true && body.web_settings !== 'off';
+}
+
 function fill(body) {
   n.present.clear();
   n.loaded.clear();
+  const metas = obj(body.config_meta);
   for (const [name, el] of n.f) {
-    const v = body[name];
-    const has = v !== undefined;
+    const has = editable(body, metas, name);
+    const v = Object.hasOwn(body, name) ? body[name] : null;
     if (has) n.present.add(name);
     el.disabled = !has;
-    el.value = has && v !== null ? String(v) : '';
+    el.value = v !== null && v !== undefined && !(name === SERVER_ID && v === 'auto') ? String(v) : '';
     if (has) n.loaded.set(name, el.value);
   }
   const mixed = str(body['speedtest.mixed_engines']).split(',');
-  if (body['speedtest.mixed_engines'] !== undefined) {
+  if (editable(body, metas, 'speedtest.mixed_engines')) {
     n.present.add('speedtest.mixed_engines');
     n.loaded.set('speedtest.mixed_engines', ENGINES.filter((e) => mixed.includes(e)).join(','));
   }
   for (const e of ENGINES) n.mixed.get(e).checked = mixed.includes(e);
-  n.saved = body[FLEET] === undefined ? [] : str(body[FLEET]).split(/[,;]/).map((s) => s.trim()).filter(Boolean);
-  if (body[FLEET] !== undefined) n.present.add(FLEET);
+  n.saved = str(body[FLEET]).split(/[,;]/).map((s) => s.trim()).filter(Boolean);
+  if (editable(body, metas, FLEET)) n.present.add(FLEET);
   n.fleet = n.saved.slice(0, MAX_FLEET);
   n.loaded.set(FLEET, n.fleet.join(','));
   const cron = str(body[CRON]);

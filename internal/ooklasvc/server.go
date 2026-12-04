@@ -29,8 +29,14 @@ type Server struct {
 	Run      Runner
 	Clock    clock.Clock
 	Logf     func(code string)
-	busy     sync.Mutex
+	// Servers is one run of the program's server list (ookla.Local.Servers); nil: refused.
+	Servers Runner0
+	busy    sync.Mutex
+	list    listCache
 }
+
+// Runner0 is a run without arguments (ookla.Local.Servers).
+type Runner0 func(ctx context.Context) ookla.Output
 
 func (s *Server) log(code string) {
 	if s.Logf != nil {
@@ -76,6 +82,10 @@ func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 	if err != nil {
 		s.log("ookla_svc_request_refused")
 		s.answer(c, Response{Refused: "bad_request"})
+		return
+	}
+	if req.Op == opServers {
+		s.answer(c, s.serverList(ctx))
 		return
 	}
 	if !s.busy.TryLock() {

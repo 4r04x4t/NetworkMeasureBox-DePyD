@@ -4,6 +4,7 @@ package fulld
 
 import (
 	"nmb/internal/config/schema"
+	"nmb/internal/ooklasvc"
 	"nmb/internal/routerd"
 	"nmb/internal/web/api/auto"
 	"nmb/internal/web/server"
@@ -17,7 +18,8 @@ func (p Places) autoArea() area {
 		if gp.Runner == nil || gp.Settings == nil {
 			return nil
 		}
-		a, err := auto.New(auto.Deps{Clock: gp.Clock, Runner: gp.Runner, Settings: gp.Settings, Auto: conf.read})
+		a, err := auto.New(auto.Deps{Clock: gp.Clock, Runner: gp.Runner, Settings: gp.Settings, Auto: conf.read,
+			OoklaServers: ooklasvc.ServerList(ooklaDial)}) // nmb-ookla.service's list (no test)
 		if err != nil {
 			return err
 		}

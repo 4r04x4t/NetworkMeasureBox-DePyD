@@ -1525,5 +1525,14 @@
   "export.speedlog_download": "Download the speed test log (HTML)",
   "export.hint": "The files hold this box's own measurements of the period and carry its signature.",
   "speed.detail_title": "Test details",
-  "speed.detail_hint": "Click a row to see every value of that test."
+  "speed.detail_hint": "Click a row to see every value of that test.",
+  "automation.ookla_choose": "Choose server",
+  "automation.ookla_auto": "Automatic (nearest)",
+  "automation.ookla_find": "Search",
+  "automation.ookla_search": "ID, sponsor, city or country",
+  "automation.ookla_list": "Server",
+  "automation.ookla_km": "{km} km",
+  "automation.ookla_loading": "Asking Ookla for the nearest servers…",
+  "automation.ookla_empty": "Ookla named no server.",
+  "automation.ookla_busy": "An Ookla test is running; try again when it has ended."
 }
