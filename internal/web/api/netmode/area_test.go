@@ -205,7 +205,7 @@ func TestSettingsArea(t *testing.T) {
 	if w := b.do("POST", "/api/network/settings", `{"current_password":"`+password+`"}`, true); w.Code != 400 {
 		t.Fatalf("nothing to change: %d %s", w.Code, w.Body)
 	}
-	if w := b.do("POST", "/api/network/settings", `{"mode":"router","current_password":"`+password+`"}`, true); w.Code != 400 {
+	if w := b.do("POST", "/api/network/settings", `{"lag_mode":"x","current_password":"`+password+`"}`, true); w.Code != 400 {
 		t.Fatalf("unknown member: %d %s", w.Code, w.Body)
 	}
 	if len(b.nets) != 1 {

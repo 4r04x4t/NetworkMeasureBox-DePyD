@@ -37,6 +37,7 @@ func commands() map[string]handler {
 		"drivers": (*Bot).cmdDrivers, "driver": (*Bot).cmdDrivers,
 		"tasks": (*Bot).cmdTasks, "top": (*Bot).cmdTasks, "ps": (*Bot).cmdTasks,
 		"kill": (*Bot).cmdKill, "backup": (*Bot).cmdBackup, "purge": (*Bot).cmdPurge,
+		"mode": (*Bot).cmdMode,
 		"lang": (*Bot).cmdLang, "language": (*Bot).cmdLang,
 		"report": (*Bot).cmdReport, "dossier": (*Bot).cmdReport,
 		"sla":  (*Bot).cmdSLA,

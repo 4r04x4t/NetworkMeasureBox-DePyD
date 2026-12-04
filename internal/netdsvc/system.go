@@ -246,7 +246,8 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 	mc.WithAP(mc.net.apLink, func(link string, mac [6]byte, p dhcpd.Plan) DHCPServer {
 		return dhcpd.NewService(link, mac, p, clk, &dhcpd.LeaseFile{Path: APLeaseFile})
 	})
-	mc.ap.wanPlan = mc.net.wanPlan
+	mc.ap.wanPlan = mc.wanPlanAuto
+	mc.WithAuto(realAutoProbe(clk), clk)
 	l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc, ForwardsFile: ForwardsFile, FloodFile: FloodFile, Iperf3File: Iperf3File,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
 	l.Uplinks = mc.net.uplinkPlan
@@ -292,4 +293,35 @@ func lanPlan() (lan.Config, error) {
 		return lan.Config{}, fmt.Errorf("settings: %s", code)
 	}
 	return lan.Load(raw)
+}
+
+// internetFrom tells whether a TCP connection to a public resolver opens from src (the WAN
+// port's own address: Wi-Fi or USB internet does not count; Python auto_mode._internet).
+func internetFrom(ctx context.Context, src netip.Addr) bool {
+	d := net.Dialer{LocalAddr: net.TCPAddrFromAddrPort(netip.AddrPortFrom(src, 0))}
+	for _, to := range []string{"1.1.1.1:443", "8.8.8.8:53"} {
+		if c, err := d.DialContext(ctx, "tcp4", to); err == nil {
+			_ = c.Close()
+			return true
+		}
+	}
+	return false
+}
+
+// realAutoProbe is auto mode's probes on the box's sockets.
+func realAutoProbe(clk clock.Clock) AutoProbe {
+	return AutoProbe{
+		Offer: func(ctx context.Context, link string, mac [6]byte, self netip.Addr) (bool, error) {
+			ids, err := dhcpd.Probe(ctx, link, mac, self, clk)
+			return len(ids) > 0, err
+		},
+		PADO: func(ctx context.Context, link, service string) bool {
+			d, err := pppoe.OpenDisc(link)
+			if err != nil {
+				return false
+			}
+			defer func() { _ = d.Close() }()
+			return pppoe.Answers(ctx, d, clk, service)
+		},
+		Internet: internetFrom}
 }

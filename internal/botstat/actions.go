@@ -22,7 +22,7 @@ const (
 
 // ActionVerbs lists the slice's verbs (the bot's allow-list and the tests).
 func ActionVerbs() []string {
-	return []string{VerbServices, VerbRestart, VerbBackups, VerbBackupSave, VerbPurge}
+	return []string{VerbServices, VerbRestart, VerbBackups, VerbBackupSave, VerbPurge, VerbModeStatus, VerbModeChoose, VerbModeKeep}
 }
 
 // Bounds of a purge (the store's own).

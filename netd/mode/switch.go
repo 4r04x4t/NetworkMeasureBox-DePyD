@@ -23,6 +23,7 @@ const (
 	ReasonAuto     = "auto"
 	ReasonRevert   = "revert"
 	ReasonRollback = "rollback"
+	ReasonSetting  = "setting"
 
 	CodeInvalid        = "invalid_plan"
 	CodePending        = "confirm_pending"
@@ -224,6 +225,22 @@ func (s *Switcher) Auto(ctx context.Context, c link.Candidate) string {
 		return CodeAutoRefused
 	}
 	return s.switchTo(ctx, c.Mode, ReasonAuto)
+}
+
+// Enter applies a mode the owner's setting chose: network.mode = standalone or router, or
+// network.mode = auto's decision (package MODE-AUTO). The setting itself is a timed change, so
+// router mode is entered here only on the owner's explicit choice. It never runs while a
+// person's timed switch is pending.
+func (s *Switcher) Enter(ctx context.Context, mode, reason string) string {
+	switch {
+	case !Valid(mode):
+		return CodeInvalid
+	case s.pending != nil:
+		return CodePending
+	case mode == s.active && s.state == StateOK:
+		return ""
+	}
+	return s.switchTo(ctx, mode, reason)
 }
 
 // switchTo applies mode with a checkpoint; a failure is rolled back to the previous mode.

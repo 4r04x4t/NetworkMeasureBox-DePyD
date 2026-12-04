@@ -14,6 +14,7 @@ function card(...parts) {
 
 // The settings' fields, each with its literal label key.
 const SETTINGS = [
+  ['mode', () => c.t('lanwan.mode')],
   ['gateway_ip', () => c.t('lanwan.gateway_ip')], ['gateway_netmask', () => c.t('lanwan.gateway_netmask')],
   ['dhcp_enabled', () => c.t('lanwan.dhcp_enabled')], ['dhcp_range_start', () => c.t('lanwan.dhcp_range_start')],
   ['dhcp_range_end', () => c.t('lanwan.dhcp_range_end')], ['dhcp_lease_time', () => c.t('lanwan.dhcp_lease_time')],
@@ -31,9 +32,16 @@ const SETTINGS = [
 const CHOICES = {
   wan_proto: ['dhcp', 'static', 'pppoe'], dhcp_enabled: ['true', 'false'], dns_mode: ['auto', 'custom'], dns_fallback_enabled: ['true', 'false'],
   wifi_enabled: ['true', 'false'], wifi_security: ['wpa2', 'wpa3', 'mixed', 'open'], wifi_band: ['auto', '2.4ghz', '5ghz'],
-  wifi_channel_width: ['auto'], wifi_standard: ['auto'], wan_mode: ['single', 'failover', 'loadbalance'],
+  wifi_channel_width: ['auto'], wifi_standard: ['auto'], wan_mode: ['single', 'failover', 'loadbalance'], mode: Object.keys(MODES),
 };
 const SECRETS = ['pppoe_password', 'wifi_psk'];
+// network.mode (MODE-AUTO): '' keeps the mode last switched to.
+const MODES = { '': () => c.t('lanwan.mode_manual'), auto: () => c.t('lanwan.mode_auto'),
+  standalone: () => c.t('lanwan.mode_standalone'), router: () => c.t('lanwan.mode_router') };
+const WHY = { router_lease: () => c.t('lanwan.why_lease'), router_answers: () => c.t('lanwan.why_offer'),
+  internet_no_dhcp: () => c.t('lanwan.why_internet'), no_cable: () => c.t('lanwan.why_no_cable'),
+  no_router: () => c.t('lanwan.why_no_router'), still_no_router: () => c.t('lanwan.why_no_router'),
+  pppoe_answers: () => c.t('lanwan.why_pppoe') };
 
 function buildSettings() {
   const s = { f: {}, was: {}, pw: c.el('input'), apply: c.el('button', '', c.t('lanwan.settings_apply')),
@@ -43,7 +51,7 @@ function buildSettings() {
     let i;
     if (Object.hasOwn(CHOICES, key)) {
       i = c.el('select');
-      for (const v of CHOICES[key]) c.add(i, Object.assign(c.el('option', '', v), { value: v }));
+      for (const v of CHOICES[key]) c.add(i, Object.assign(c.el('option', '', key === 'mode' ? MODES[v]() : v), { value: v }));
     } else {
       i = c.el('input');
       i.maxLength = 256;
@@ -63,7 +71,8 @@ function buildSettings() {
   c.show(s.keep, false);
   c.show(s.pending, false);
   n.set = s;
-  card( c.el('p', 'muted', c.t('lanwan.settings_note')), form,
+  n.mode = c.el('p');
+  card( c.el('p', 'muted', c.t('lanwan.settings_note')), n.mode, form,
     c.add(c.el('label', '', c.t('login.password')), s.pw), c.add(c.el('p'), s.apply, s.keep), s.pending, s.msg);
 }
 
@@ -90,8 +99,17 @@ function fillSettings(v) {
   if (s.change) c.bind(s.pending, c.t('lanwan.settings_waiting'));
 }
 
+// The running mode and, in auto, why.
+function fillMode(v) {
+  const m = c.str(c.obj(v.mode).active);
+  const ch = c.obj(v.mode_choice);
+  const why = ch.reason === 'router_missing' ? c.t('lanwan.why_waiting', { n: c.num(ch.wait_s) ?? '-' }) : (WHY[ch.reason] || (() => ''))();
+  c.bind(n.mode, m ? c.t('lanwan.mode_now', { mode: (MODES[m] || (() => m))(), why }) : '');
+}
+
 async function loadSettings() {
   const mine = c;
+  c.api('/api/network/mode').then((v) => { if (c === mine && n) fillMode(c.obj(v)); }, () => {});
   try {
     const v = c.obj(await c.api('/api/network/settings'));
     if (c === mine && n) fillSettings(v);

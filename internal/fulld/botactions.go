@@ -13,6 +13,7 @@ import (
 	"nmb/internal/clock"
 	"nmb/internal/ipc"
 	"nmb/internal/maint"
+	"nmb/internal/netdsvc"
 	"nmb/internal/obs/log"
 	"nmb/internal/routerd"
 	"nmb/internal/statefile/kernrand"
@@ -60,6 +61,7 @@ type botActions struct {
 	backups storedBackups // nil: none on this box
 	purge   func(ctx context.Context, days int) (int64, error)
 	audit   func(event string, kv ...string)
+	mode    *botMode // nil: no /mode verbs
 }
 
 // realBotActions are the box's parts over the store db.
@@ -84,9 +86,16 @@ func (p Places) realBotActions(clk clock.Clock, db *sqlite.Store) botActions {
 				lg.Info(eventBotBackup, "owner action from the bot", fs...)
 			case eventBotPurge:
 				lg.Info(eventBotPurge, "owner action from the bot", fs...)
+			case eventBotMode:
+				lg.Info(eventBotMode, "owner action from the bot", fs...)
 			}
 		},
 	}
+	a.mode = &botMode{audit: a.audit, newID: newChangeID,
+		read: func(ctx context.Context) (netdsvc.Status, error) { return netdsvc.Read(ctx, netdDial, clk) },
+		call: func(ctx context.Context, r netdsvc.NetRequest) (netdsvc.NetReply, error) {
+			return netdsvc.CallNet(ctx, netdDial, clk, r)
+		}}
 	if ar, err := backup.New(p.backupDeps(netdDial, clk, nil)); err == nil {
 		a.backups = ar
 	}
@@ -121,13 +130,17 @@ func (a botActions) verbs() []ipc.Verb {
 			return h(ctx, r)
 		}}
 	}
-	return []ipc.Verb{
+	out := []ipc.Verb{
 		v(botstat.VerbServices, func(context.Context, *ipc.Request) (any, error) { return a.services(), nil }),
 		v(botstat.VerbRestart, a.restart),
 		v(botstat.VerbBackups, func(context.Context, *ipc.Request) (any, error) { return a.backupList() }),
 		v(botstat.VerbBackupSave, a.backupSave),
 		v(botstat.VerbPurge, a.purgeDays),
 	}
+	if a.mode != nil {
+		out = append(out, a.mode.verbs(v)...)
+	}
+	return out
 }
 
 func (a botActions) services() botstat.Services {

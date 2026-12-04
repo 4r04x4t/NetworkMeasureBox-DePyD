@@ -10,7 +10,7 @@ import "context"
 // and /mode (the network mode lives in nmb-netd, which the bot has no link to; the web page sets it). None of them changes anything.
 
 // notYet are the command names of Python's bot answered with not_yet.
-var notYet = []string{"ai", "diag", "llm", "mode"}
+var notYet = []string{"ai", "diag", "llm"}
 
 // cmdSLA: what the report's verdict means.
 func (b *Bot) cmdSLA(ctx context.Context, chat int64, _ []string, _ bool) {

@@ -229,3 +229,23 @@ func FuzzParsePending(f *testing.F) {
 		}
 	})
 }
+
+// Enter: the setting's mode is applied without a confirm; refused while a person's change is
+// pending and for an unknown mode.
+func TestEnter(t *testing.T) {
+	s, f, _, at := setup(t)
+	ctx := context.Background()
+	if c := s.Enter(ctx, "mode_x", ReasonSetting); c != CodeInvalid {
+		t.Fatalf("unknown mode: %q", c)
+	}
+	if c := s.Enter(ctx, link.ModeRouter, ReasonAuto); c != "" || s.Active() != link.ModeRouter || f.kernel != link.ModeRouter {
+		t.Fatalf("enter: %q %s", c, s.Active())
+	}
+	if st := s.Status(at(0)); st.Pending != nil || st.Last.Reason != ReasonAuto {
+		t.Fatalf("status %+v", st)
+	}
+	s.Request(ctx, Request{Mode: link.ModeStandalone, ChangeID: "c1"}, at(0))
+	if c := s.Enter(ctx, link.ModeRouter, ReasonAuto); c != CodePending || s.Active() != link.ModeStandalone {
+		t.Fatalf("pending: %q %s", c, s.Active())
+	}
+}

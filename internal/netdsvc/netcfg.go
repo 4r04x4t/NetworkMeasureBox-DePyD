@@ -44,7 +44,7 @@ const (
 )
 
 // NetKeys are the [network] keys the web may set: the ones netd applies.
-var NetKeys = slices.Concat(lan.Keys, wanplan.Keys, DNSKeys, wifi.KeysNetwork, uplink.WebKeys)
+var NetKeys = slices.Concat(lan.Keys, wanplan.Keys, DNSKeys, wifi.KeysNetwork, uplink.WebKeys, ModeKeys)
 
 // netSecret are the keys whose value is never answered.
 var netSecret = map[string]bool{"pppoe_password": true, "wifi_psk": true}
@@ -84,7 +84,8 @@ type netPending struct {
 	ChangeID string            `json:"change_id"`
 	Previous map[string]string `json:"previous"`
 	Created  int64             `json:"created"`
-	Deadline int64             `json:"deadline"` // wall seconds (information; the timer is netd's own)
+	Deadline int64             `json:"deadline"`       // wall seconds (information; the timer is netd's own)
+	Mode     string            `json:"mode,omitempty"` // the running mode before the change (network.mode may switch it)
 }
 
 func (s netStore) values() map[string]string {
@@ -177,6 +178,7 @@ type netCtl struct {
 	logf     func(string, ...any)
 	pending  *netPending
 	deadline clock.Mono
+	undoMode string // the running mode before the change being applied or undone
 }
 
 // WithNet gives the mode part the web's network values (store paths "" : not kept).
@@ -222,16 +224,17 @@ func (n *netCtl) uplinkPlan() (uplink.Config, error) {
 
 // restoreAtStart puts back the values of a change left unconfirmed by a restart (before the
 // mode converges, so the mode comes up with them).
-func (n *netCtl) restoreAtStart() {
+func (n *netCtl) restoreAtStart() string {
 	p := n.store.loadPending()
 	if p == nil {
-		return
+		return ""
 	}
 	n.logf("netd net: change %s was not confirmed before the restart: reverting", p.ChangeID)
 	if p.Previous != nil {
 		_ = n.store.save(p.Previous)
 	}
 	_ = n.store.savePending(nil)
+	return p.Mode
 }
 
 func (n *netCtl) get() NetReply {
@@ -267,6 +270,12 @@ func (n *netCtl) check(vals map[string]string) NetReply {
 			return NetReply{Code: CodeLockedByFile, Key: k}
 		}
 		if vals[k] == "" {
+			continue
+		}
+		if k == "mode" { // the native words; the spec still lists Python's mode_a and mode_b
+			if !slices.Contains(modeChoices, vals[k]) {
+				return NetReply{Code: CodeBadValue, Key: k}
+			}
 			continue
 		}
 		key, ok := t.Lookup("network." + k)
@@ -311,25 +320,15 @@ func (m *ModeCtl) netSet(ctx context.Context, r NetRequest, now clock.Mono) NetR
 		}
 	}
 	created := n.wall()
-	p := &netPending{ChangeID: r.ChangeID, Previous: prev, Created: created, Deadline: created + int64(mode.DefaultDeadline/time.Second)}
+	p := &netPending{ChangeID: r.ChangeID, Previous: prev, Created: created, Deadline: created + int64(mode.DefaultDeadline/time.Second),
+		Mode: m.sw.Active()}
+	n.undoMode = p.Mode
 	if n.store.savePending(p) != nil || n.store.save(next) != nil {
 		_ = n.store.save(prev)
 		_ = n.store.savePending(nil)
 		return NetReply{Code: mode.CodeApplyFailed}
 	}
-	if _, err := n.lanPlan(); err != nil {
-		return m.netUndo(ctx, prev, mode.CodeInvalid)
-	}
-	if _, err := n.wanPlan(); err != nil {
-		return m.netUndo(ctx, prev, mode.CodeInvalid)
-	}
-	if _, err := n.dnsPlan(); err != nil {
-		return m.netUndo(ctx, prev, mode.CodeInvalid)
-	}
-	if _, err := n.uplinkPlan(); err != nil { // the backup must not be the primary
-		return m.netUndo(ctx, prev, mode.CodeInvalid)
-	}
-	if p, err := n.wifiPlan(); err == nil && p.APErr != "" { // the access point's values must pass
+	if !n.plansLoad() {
 		return m.netUndo(ctx, prev, mode.CodeInvalid)
 	}
 	if err := m.reapply(ctx); err != nil {
@@ -340,16 +339,33 @@ func (m *ModeCtl) netSet(ctx context.Context, r NetRequest, now clock.Mono) NetR
 	return NetReply{Applied: true, ConfirmBy: p.Deadline}
 }
 
+// plansLoad: every plan loads with the stored values (the uplinks: the backup is not the
+// primary; the access point's values pass).
+func (n *netCtl) plansLoad() bool {
+	_, errL := n.lanPlan()
+	_, errW := n.wanPlan()
+	_, errD := n.dnsPlan()
+	_, errU := n.uplinkPlan()
+	p, errA := n.wifiPlan()
+	return errL == nil && errW == nil && errD == nil && errU == nil && (errA != nil || p.APErr == "")
+}
+
 func (m *ModeCtl) netUndo(ctx context.Context, prev map[string]string, code string) NetReply {
 	_ = m.net.store.save(prev)
 	_ = m.net.store.savePending(nil)
 	_ = m.reapply(ctx)
+	if m.choice() == ChoiceManual && mode.Valid(m.net.undoMode) && m.net.undoMode != m.sw.Active() {
+		_ = m.enter(ctx, m.net.undoMode, mode.ReasonRevert) // network.mode taken back: its mode too
+	}
 	return NetReply{Code: code}
 }
 
 // reapply builds the running mode again with the current values (router mode reads the LAN,
 // DHCP and WAN plans; standalone mode uses none of them).
 func (m *ModeCtl) reapply(ctx context.Context) error {
+	if code := m.applyChoice(ctx); code != "" {
+		return errors.New(code)
+	}
 	if m.sw.Active() != link.ModeRouter {
 		return nil
 	}
@@ -374,6 +390,7 @@ func (m *ModeCtl) netTick(ctx context.Context, now clock.Mono) {
 	}
 	n.logf("netd net: change %s not confirmed in time: reverting", n.pending.ChangeID)
 	prev := n.pending.Previous
+	n.undoMode = n.pending.Mode
 	n.pending = nil
 	m.netUndo(ctx, prev, "")
 }

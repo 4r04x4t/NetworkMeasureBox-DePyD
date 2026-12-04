@@ -39,7 +39,7 @@ func discover(ctx context.Context, c DiscConn, clk clock.Clock, service string) 
 	_, _ = rand.Read(uniq)
 	base := []tag{{tagServiceName, []byte(service)}, {tagHostUniq, uniq}}
 	padi := disc{code: codePADI, tags: base}.build()
-	off, from, err := exchange(ctx, c, clk, broadcast, padi, func(d disc, _ [6]byte) bool { return offers(d, uniq, service) })
+	off, from, err := exchange(ctx, c, clk, broadcast, padi, discTries, func(d disc, _ [6]byte) bool { return offers(d, uniq, service) })
 	if err != nil {
 		return Peer{}, errors.New("pppoe_no_offer")
 	}
@@ -49,7 +49,7 @@ func discover(ctx context.Context, c DiscConn, clk clock.Clock, service string) 
 			req = append(req, tag{t, v})
 		}
 	}
-	ses, _, err := exchange(ctx, c, clk, from, disc{code: codePADR, tags: req}.build(), func(d disc, src [6]byte) bool {
+	ses, _, err := exchange(ctx, c, clk, from, disc{code: codePADR, tags: req}.build(), discTries, func(d disc, src [6]byte) bool {
 		return d.code == codePADS && src == from && ownUniq(d, uniq)
 	})
 	switch {
@@ -59,6 +59,19 @@ func discover(ctx context.Context, c DiscConn, clk clock.Clock, service string) 
 		return Peer{}, errors.New("pppoe_session_refused")
 	}
 	return Peer{MAC: from, SID: ses.sid}, nil
+}
+
+// probeTries bound Answers: a PADI at 0 and 2 s, listening 6 s in all.
+const probeTries = 2
+
+// Answers tells whether a PPPoE server offers the service (any when service is "") on the
+// link: PADI and PADO only, no session is asked for (auto mode's probe, package MODE-AUTO).
+func Answers(ctx context.Context, c DiscConn, clk clock.Clock, service string) bool {
+	uniq := make([]byte, 8)
+	_, _ = rand.Read(uniq)
+	padi := disc{code: codePADI, tags: []tag{{tagServiceName, []byte(service)}, {tagHostUniq, uniq}}}.build()
+	_, _, err := exchange(ctx, c, clk, broadcast, padi, probeTries, func(d disc, _ [6]byte) bool { return offers(d, uniq, service) })
+	return err == nil
 }
 
 // offers: a PADO for this host of the service asked for (any when service is ""), no error.
@@ -74,9 +87,9 @@ func ownUniq(d disc, uniq []byte) bool {
 
 // exchange sends b to dst and waits for an answer that match takes, resending with doubling
 // waits.
-func exchange(ctx context.Context, c DiscConn, clk clock.Clock, dst [6]byte, b []byte, match func(disc, [6]byte) bool) (disc, [6]byte, error) {
+func exchange(ctx context.Context, c DiscConn, clk clock.Clock, dst [6]byte, b []byte, tries int, match func(disc, [6]byte) bool) (disc, [6]byte, error) {
 	wait := discFirst
-	for range discTries {
+	for range tries {
 		if err := c.Send(dst, b); err != nil {
 			return disc{}, [6]byte{}, err
 		}
