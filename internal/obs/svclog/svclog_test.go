@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -179,10 +180,8 @@ func TestTailNeverHoldsSecrets(t *testing.T) {
 				t.Fatalf("%s %q: %s", lv, q, code)
 			}
 			b, _ := json.Marshal(pg)
-			for _, sec := range secrets {
-				if strings.Contains(string(b), sec) {
-					t.Fatalf("secret %q in the tail (%s %q): %s", sec, lv, q, b)
-				}
+			if i := slices.IndexFunc(secrets, func(sec string) bool { return strings.Contains(string(b), sec) }); i >= 0 {
+				t.Fatalf("secret %q in the tail (%s %q): %s", secrets[i], lv, q, b)
 			}
 		}
 	}
