@@ -16,6 +16,7 @@
 // a station's signal and bit rates, and the networks the kernel has seen (strongest first, no
 // hardware address). The station (brief N-07) on [wifi] manage: POST /api/wifi/scan {},
 // /api/wifi/connect and /api/wifi/disconnect {current_password}; the network is the settings' one.
+// LAN and WAN settings have their own page (pages/lanwan).
 // WireGuard has its own page (pages/vpn).
 
 let c = null;

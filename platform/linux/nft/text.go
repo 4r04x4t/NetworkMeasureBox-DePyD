@@ -36,8 +36,11 @@ func RuleText(r Rule) string {
 		parts = append(parts, matchText(m))
 	}
 	stmt := r.Stmt
-	if stmt == ClampMSS {
+	switch stmt {
+	case ClampMSS:
 		stmt = "tcp option maxseg size set rt mtu"
+	case DNAT:
+		stmt = fmt.Sprintf("dnat ip to %d.%d.%d.%d:%d", r.To[0], r.To[1], r.To[2], r.To[3], r.ToPort)
 	}
 	return strings.Join(append(parts, stmt), " ")
 }

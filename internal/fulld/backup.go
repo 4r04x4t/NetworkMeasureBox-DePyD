@@ -5,9 +5,11 @@ package fulld
 import (
 	"context"
 	"errors"
+	"time"
 
 	"nmb/internal/clock"
 	"nmb/internal/config/speedconf"
+	"nmb/internal/netdsvc"
 	"nmb/internal/routerd"
 	"nmb/internal/statefile"
 	"nmb/internal/web/api/backup"
@@ -17,7 +19,7 @@ import (
 // backupArea registers backup.* (settings backup and restore): root's file read as Read reads
 // it, the override file through the daemon's own state folder, and the blocker's and nmb-wg's
 // settings over their control sockets with the calls the adblock and wg areas make.
-func (p Places) backupArea(clk clock.Clock) area {
+func (p Places) backupArea(dial netdsvc.Dial, clk clock.Clock) area {
 	ws, src := p.webSettings(), p.speedconfSource()
 	return func(srv *server.Server, gp routerd.GeneralParts) error {
 		a, err := backup.New(backup.Deps{
@@ -37,7 +39,7 @@ func (p Places) backupArea(clk clock.Clock) area {
 			WGDo:      func(ctx context.Context, op backup.Op) (bool, string, error) { return wgDo(ctx, clk, op) },
 			Audit:     gp.Audit,
 			Files:     storedFiles{p},
-			Reset:     backup.Reset{EraseHistory: p.markHistoryErase, PageFiles: dyndnsStore{p}.Remove},
+			Reset:     backup.Reset{EraseHistory: p.markHistoryErase, PageFiles: func() error { return p.removePageFiles(dial, clk) }},
 		})
 		if err != nil {
 			return err
@@ -77,3 +79,27 @@ func rootText(src speedconf.Source) (string, error) {
 	}
 	return string(b), nil
 }
+
+// removePageFiles removes the settings the page keeps besides the override file: dynamic DNS,
+// the collector upload (with its cursor) and the port forwards, whose list nmb-netd also drops
+// (an empty firewall.forward.set; netd not answering fails the reset's page part). The box id
+// stays: it is the box's, not a setting.
+func (p Places) removePageFiles(dial netdsvc.Dial, clk clock.Clock) error {
+	if err := (dyndnsStore{p}).Remove(); err != nil {
+		return err
+	}
+	if err := (collectorStore{p}).Remove(); err != nil {
+		return err
+	}
+	if dial != nil {
+		ctx, cancel := clk.WithTimeout(context.Background(), resetNetdBound)
+		defer cancel()
+		if _, err := netdsvc.CallForward(ctx, dial, clk, netdsvc.ForwardRequest{}); err != nil {
+			return err
+		}
+	}
+	return portfwdStore{p}.Remove()
+}
+
+// resetNetdBound is the time the reset waits for nmb-netd's answer.
+const resetNetdBound = 15 * time.Second

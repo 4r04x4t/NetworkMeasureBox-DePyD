@@ -181,3 +181,26 @@ func foreign(ctx context.Context, c *Conn) error {
 	}
 	return c.batch(ctx, "test foreign table", append(msgs, ch...))
 }
+
+// A DNAT rule acts: a connection to the outside port reaches the inside one; another port of
+// the same table does not move.
+func TestDNATActsInNamespace(t *testing.T) {
+	tier.Need(t, tier.Netns, tier.Feature("box"))
+	netns.Run(t, func(b *netns.Bed) {
+		a, z := pair(b)
+		ctx := tier.RealDeadline(t, 20*time.Second)
+		serve(t, a, 80)
+		tbl := Table{Name: "nmb_fwd", Comment: "nmb:gaps", Chains: []Chain{{Name: "prerouting", Type: TypeNAT,
+			Hook: HookPrerouting, Priority: PrioDstNAT, Rules: []Rule{forwardRule(6, 8080, wan(1).As4(), 80)}}}}
+		if err := dial(ctx, z, netip.AddrPortFrom(wan(1), 8080)); err == nil {
+			t.Fatal("8080 open before the rule")
+		}
+		withConn(t, a, func(c *Conn) error { return applyTwice(ctx, c, tbl) })
+		if err := dial(ctx, z, netip.AddrPortFrom(wan(1), 8080)); err != nil {
+			t.Errorf("8080 through dnat: %v", err)
+		}
+		if err := dial(ctx, z, netip.AddrPortFrom(wan(1), 8081)); err == nil {
+			t.Error("8081 open")
+		}
+	})
+}

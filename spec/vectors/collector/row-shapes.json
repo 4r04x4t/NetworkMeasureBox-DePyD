@@ -1,0 +1,597 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "collector",
+  "desc": "T-COL-08: the four historical shapes of a speed row under the one protocol number, a body without corrections, unknown members at every level.",
+  "format": 1,
+  "op": "ingest_decode",
+  "vectors": [
+    {
+      "desc": "a whole first upload of an old Python box: 23-member rows and no corrections member (older than b8fb934)",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "app_version": "1.2.0",
+            "box_name": "box-7",
+            "case_id": "CASE-0001",
+            "sent_at": 1800000000000
+          },
+          "isp": {
+            "account_id": "K-1001",
+            "connection_type": "fiber",
+            "contract_down_mbps": 100,
+            "contract_up_mbps": 20,
+            "name": "Example ISP"
+          },
+          "ping_hours": [
+            {
+              "hour": 1799996400000,
+              "jitter_us": 55,
+              "label": "Local Gateway",
+              "lost": 2,
+              "rtt_avg_us": 420,
+              "rtt_max_us": 9800,
+              "rtt_min_us": 310,
+              "sent": 3600,
+              "target": "192.0.2.1"
+            }
+          ],
+          "speedtests": [
+            {
+              "bound_iface": "eth0",
+              "bufferbloat_grade": "A",
+              "client_ip": "192.0.2.10",
+              "client_ipv6": "",
+              "connection_type": "fiber",
+              "down_bps": 94500000,
+              "down_loaded_lat_ms": 23.5,
+              "engine": "ookla",
+              "id": 41,
+              "jitter_us": 830,
+              "loss_pct": 0,
+              "ping_us": 11250,
+              "result_url": "https://example.net/result/41",
+              "server_host": "speed.example.net:8080",
+              "server_id": 12345,
+              "server_location": "Example City",
+              "server_name": "Example Net",
+              "status": "ok",
+              "trigger": "schedule",
+              "ts": 1799990000000,
+              "up_bps": 18800000,
+              "up_loaded_lat_ms": 31
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.row-shapes-body-without-corrections",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"box-7\", \"case_id\": \"CASE-0001\", \"app_version\": \"1.2.0\", \"sent_at\": 1800000000000, \"isp\": {\"name\": \"Example ISP\", \"account_id\": \"K-1001\", \"contract_down_mbps\": 100.0, \"contract_up_mbps\": 20.0, \"connection_type\": \"fiber\"}, \"speedtests\": [{\"id\": 41, \"ts\": 1799990000000, \"trigger\": \"schedule\", \"status\": \"ok\", \"engine\": \"ookla\", \"server_id\": 12345, \"server_name\": \"Example Net\", \"server_host\": \"speed.example.net:8080\", \"server_location\": \"Example City\", \"down_bps\": 94500000, \"up_bps\": 18800000, \"ping_us\": 11250, \"jitter_us\": 830, \"loss_pct\": 0.0, \"down_loaded_lat_ms\": 23.5, \"up_loaded_lat_ms\": 31.0, \"bufferbloat_grade\": \"A\", \"connection_type\": \"fiber\", \"client_ip\": \"192.0.2.10\", \"client_ipv6\": \"\", \"result_url\": \"https://example.net/result/41\", \"error\": null, \"bound_iface\": \"eth0\"}], \"ping_hours\": [{\"hour\": 1799996400000, \"target\": \"192.0.2.1\", \"label\": \"Local Gateway\", \"sent\": 3600, \"lost\": 2, \"rtt_min_us\": 310, \"rtt_avg_us\": 420, \"rtt_max_us\": 9800, \"jitter_us\": 55}], \"share_diagnostics\": false, \"allow_remote_control\": false}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-RM-0141"]
+    },
+    {
+      "desc": "the native client's compact form (no space after separators) reads the same as Python's",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "share_diagnostics": true,
+          "speedtests": [
+            {
+              "id": 1,
+              "ts": 5
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.row-shapes-compact-separators",
+      "input": {
+        "body": "{\"protocol\":1,\"box_uid\":\"nmb-abcd-efgh-jkmn\",\"speedtests\":[{\"id\":1,\"ts\":5}],\"share_diagnostics\":true}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "members in another order than Python's, lists before box_uid: the same result",
+      "expect": {
+        "output": {
+          "allow_remote_control": true,
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "isp": {
+            "connection_type": "dsl",
+            "name": "n"
+          },
+          "speedtests": [
+            {
+              "down_bps": 5,
+              "id": 1
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.row-shapes-member-order-free",
+      "input": {
+        "body": "{\"speedtests\": [{\"down_bps\": 5, \"id\": 1}], \"isp\": {\"connection_type\": \"dsl\", \"name\": \"n\"}, \"allow_remote_control\": true, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"protocol\": 1}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the four row shapes in one list, each read by itself",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "speedtests": [
+            {
+              "bound_iface": "eth0",
+              "bufferbloat_grade": "A",
+              "client_ip": "192.0.2.10",
+              "client_ipv6": "",
+              "connection_type": "fiber",
+              "down_bps": 94500000,
+              "down_loaded_lat_ms": 23.5,
+              "engine": "ookla",
+              "id": 41,
+              "jitter_us": 830,
+              "loss_pct": 0,
+              "ping_us": 11250,
+              "result_url": "https://example.net/result/41",
+              "server_host": "speed.example.net:8080",
+              "server_id": 12345,
+              "server_location": "Example City",
+              "server_name": "Example Net",
+              "status": "ok",
+              "trigger": "schedule",
+              "ts": 1799990000000,
+              "up_bps": 18800000,
+              "up_loaded_lat_ms": 31
+            },
+            {
+              "bound_iface": "eth0",
+              "box_mode": "mode_a",
+              "bufferbloat_grade": "A",
+              "client_ip": "192.0.2.10",
+              "client_ip_source": "engine",
+              "client_ipv6": "",
+              "connection_type": "fiber",
+              "cycle_ts": 1799989990000,
+              "down_bps": 94500000,
+              "down_loaded_lat_ms": 23.5,
+              "duration_ms": 21500,
+              "engine": "ookla",
+              "id": 42,
+              "jitter_us": 830,
+              "loss_pct": 0,
+              "nmb_version": "1.4.2",
+              "ping_us": 11250,
+              "result_url": "https://example.net/result/41",
+              "server_host": "speed.example.net:8080",
+              "server_id": 12345,
+              "server_location": "Example City",
+              "server_name": "Example Net",
+              "status": "ok",
+              "trigger": "schedule",
+              "ts": 1799990000000,
+              "up_bps": 18800000,
+              "up_loaded_lat_ms": 31
+            },
+            {
+              "bound_iface": "eth0",
+              "box_mode": "mode_a",
+              "bufferbloat_grade": "A",
+              "client_ip": "192.0.2.10",
+              "client_ip_source": "engine",
+              "client_ipv6": "",
+              "connection_type": "fiber",
+              "cycle_ts": 1799989990000,
+              "down_bps": 94500000,
+              "down_loaded_lat_ms": 23.5,
+              "duration_ms": 21500,
+              "engine": "ookla",
+              "id": 43,
+              "jitter_us": 830,
+              "loss_pct": 0,
+              "nmb_version": "1.4.2",
+              "ping_us": 11250,
+              "result_url": "https://example.net/result/41",
+              "server_host": "speed.example.net:8080",
+              "server_id": 12345,
+              "server_ip": "192.0.2.80",
+              "server_location": "Example City",
+              "server_name": "Example Net",
+              "status": "ok",
+              "trigger": "schedule",
+              "ts": 1799990000000,
+              "up_bps": 18800000,
+              "up_loaded_lat_ms": 31
+            },
+            {
+              "bound_iface": "eth0",
+              "box_mode": "mode_a",
+              "bufferbloat_grade": "A",
+              "client_ip": "192.0.2.10",
+              "client_ip_source": "engine",
+              "client_ipv6": "",
+              "connection_type": "fiber",
+              "cycle_ts": 1799989990000,
+              "down_bps": 94500000,
+              "down_loaded_lat_ms": 23.5,
+              "duration_ms": 21500,
+              "engine": "ookla",
+              "id": 44,
+              "isp_path": "direct_public",
+              "jitter_us": 830,
+              "loss_pct": 0,
+              "nmb_version": "1.4.2",
+              "ping_us": 11250,
+              "result_url": "https://example.net/result/41",
+              "server_host": "speed.example.net:8080",
+              "server_id": 12345,
+              "server_ip": "192.0.2.80",
+              "server_location": "Example City",
+              "server_name": "Example Net",
+              "setup_source": "recorded",
+              "status": "ok",
+              "trigger": "schedule",
+              "ts": 1799990000000,
+              "up_bps": 18800000,
+              "up_loaded_lat_ms": 31,
+              "uplink_kind": "ethernet"
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.row-shapes-mixed-shapes-one-body",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 41, \"ts\": 1799990000000, \"trigger\": \"schedule\", \"status\": \"ok\", \"engine\": \"ookla\", \"server_id\": 12345, \"server_name\": \"Example Net\", \"server_host\": \"speed.example.net:8080\", \"server_location\": \"Example City\", \"down_bps\": 94500000, \"up_bps\": 18800000, \"ping_us\": 11250, \"jitter_us\": 830, \"loss_pct\": 0.0, \"down_loaded_lat_ms\": 23.5, \"up_loaded_lat_ms\": 31.0, \"bufferbloat_grade\": \"A\", \"connection_type\": \"fiber\", \"client_ip\": \"192.0.2.10\", \"client_ipv6\": \"\", \"result_url\": \"https://example.net/result/41\", \"error\": null, \"bound_iface\": \"eth0\"}, {\"id\": 42, \"ts\": 1799990000000, \"trigger\": \"schedule\", \"status\": \"ok\", \"engine\": \"ookla\", \"server_id\": 12345, \"server_name\": \"Example Net\", \"server_host\": \"speed.example.net:8080\", \"server_location\": \"Example City\", \"down_bps\": 94500000, \"up_bps\": 18800000, \"ping_us\": 11250, \"jitter_us\": 830, \"loss_pct\": 0.0, \"down_loaded_lat_ms\": 23.5, \"up_loaded_lat_ms\": 31.0, \"bufferbloat_grade\": \"A\", \"connection_type\": \"fiber\", \"client_ip\": \"192.0.2.10\", \"client_ipv6\": \"\", \"result_url\": \"https://example.net/result/41\", \"error\": null, \"bound_iface\": \"eth0\", \"cycle_ts\": 1799989990000, \"duration_ms\": 21500, \"nmb_version\": \"1.4.2\", \"box_mode\": \"mode_a\", \"client_ip_source\": \"engine\"}, {\"id\": 43, \"ts\": 1799990000000, \"trigger\": \"schedule\", \"status\": \"ok\", \"engine\": \"ookla\", \"server_id\": 12345, \"server_name\": \"Example Net\", \"server_host\": \"speed.example.net:8080\", \"server_location\": \"Example City\", \"down_bps\": 94500000, \"up_bps\": 18800000, \"ping_us\": 11250, \"jitter_us\": 830, \"loss_pct\": 0.0, \"down_loaded_lat_ms\": 23.5, \"up_loaded_lat_ms\": 31.0, \"bufferbloat_grade\": \"A\", \"connection_type\": \"fiber\", \"client_ip\": \"192.0.2.10\", \"client_ipv6\": \"\", \"result_url\": \"https://example.net/result/41\", \"error\": null, \"bound_iface\": \"eth0\", \"cycle_ts\": 1799989990000, \"duration_ms\": 21500, \"nmb_version\": \"1.4.2\", \"box_mode\": \"mode_a\", \"client_ip_source\": \"engine\", \"server_ip\": \"192.0.2.80\"}, {\"id\": 44, \"ts\": 1799990000000, \"trigger\": \"schedule\", \"status\": \"ok\", \"engine\": \"ookla\", \"server_id\": 12345, \"server_name\": \"Example Net\", \"server_host\": \"speed.example.net:8080\", \"server_location\": \"Example City\", \"down_bps\": 94500000, \"up_bps\": 18800000, \"ping_us\": 11250, \"jitter_us\": 830, \"loss_pct\": 0.0, \"down_loaded_lat_ms\": 23.5, \"up_loaded_lat_ms\": 31.0, \"bufferbloat_grade\": \"A\", \"connection_type\": \"fiber\", \"client_ip\": \"192.0.2.10\", \"client_ipv6\": \"\", \"result_url\": \"https://example.net/result/41\", \"error\": null, \"bound_iface\": \"eth0\", \"cycle_ts\": 1799989990000, \"duration_ms\": 21500, \"nmb_version\": \"1.4.2\", \"box_mode\": \"mode_a\", \"client_ip_source\": \"engine\", \"server_ip\": \"192.0.2.80\", \"uplink_kind\": \"ethernet\", \"isp_path\": \"direct_public\", \"setup_source\": \"recorded\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-RM-0141"]
+    },
+    {
+      "desc": "a speed row of 23 members as a Python box of that age sends it; the members it does not have are NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "speedtests": [
+            {
+              "bound_iface": "eth0",
+              "bufferbloat_grade": "A",
+              "client_ip": "192.0.2.10",
+              "client_ipv6": "",
+              "connection_type": "fiber",
+              "down_bps": 94500000,
+              "down_loaded_lat_ms": 23.5,
+              "engine": "ookla",
+              "id": 41,
+              "jitter_us": 830,
+              "loss_pct": 0,
+              "ping_us": 11250,
+              "result_url": "https://example.net/result/41",
+              "server_host": "speed.example.net:8080",
+              "server_id": 12345,
+              "server_location": "Example City",
+              "server_name": "Example Net",
+              "status": "ok",
+              "trigger": "schedule",
+              "ts": 1799990000000,
+              "up_bps": 18800000,
+              "up_loaded_lat_ms": 31
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.row-shapes-speed-row-23",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 41, \"ts\": 1799990000000, \"trigger\": \"schedule\", \"status\": \"ok\", \"engine\": \"ookla\", \"server_id\": 12345, \"server_name\": \"Example Net\", \"server_host\": \"speed.example.net:8080\", \"server_location\": \"Example City\", \"down_bps\": 94500000, \"up_bps\": 18800000, \"ping_us\": 11250, \"jitter_us\": 830, \"loss_pct\": 0.0, \"down_loaded_lat_ms\": 23.5, \"up_loaded_lat_ms\": 31.0, \"bufferbloat_grade\": \"A\", \"connection_type\": \"fiber\", \"client_ip\": \"192.0.2.10\", \"client_ipv6\": \"\", \"result_url\": \"https://example.net/result/41\", \"error\": null, \"bound_iface\": \"eth0\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-RM-0141"]
+    },
+    {
+      "desc": "a speed row of 28 members as a Python box of that age sends it; the members it does not have are NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "speedtests": [
+            {
+              "bound_iface": "eth0",
+              "box_mode": "mode_a",
+              "bufferbloat_grade": "A",
+              "client_ip": "192.0.2.10",
+              "client_ip_source": "engine",
+              "client_ipv6": "",
+              "connection_type": "fiber",
+              "cycle_ts": 1799989990000,
+              "down_bps": 94500000,
+              "down_loaded_lat_ms": 23.5,
+              "duration_ms": 21500,
+              "engine": "ookla",
+              "id": 42,
+              "jitter_us": 830,
+              "loss_pct": 0,
+              "nmb_version": "1.4.2",
+              "ping_us": 11250,
+              "result_url": "https://example.net/result/41",
+              "server_host": "speed.example.net:8080",
+              "server_id": 12345,
+              "server_location": "Example City",
+              "server_name": "Example Net",
+              "status": "ok",
+              "trigger": "schedule",
+              "ts": 1799990000000,
+              "up_bps": 18800000,
+              "up_loaded_lat_ms": 31
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.row-shapes-speed-row-28",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 42, \"ts\": 1799990000000, \"trigger\": \"schedule\", \"status\": \"ok\", \"engine\": \"ookla\", \"server_id\": 12345, \"server_name\": \"Example Net\", \"server_host\": \"speed.example.net:8080\", \"server_location\": \"Example City\", \"down_bps\": 94500000, \"up_bps\": 18800000, \"ping_us\": 11250, \"jitter_us\": 830, \"loss_pct\": 0.0, \"down_loaded_lat_ms\": 23.5, \"up_loaded_lat_ms\": 31.0, \"bufferbloat_grade\": \"A\", \"connection_type\": \"fiber\", \"client_ip\": \"192.0.2.10\", \"client_ipv6\": \"\", \"result_url\": \"https://example.net/result/41\", \"error\": null, \"bound_iface\": \"eth0\", \"cycle_ts\": 1799989990000, \"duration_ms\": 21500, \"nmb_version\": \"1.4.2\", \"box_mode\": \"mode_a\", \"client_ip_source\": \"engine\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-RM-0141"]
+    },
+    {
+      "desc": "a speed row of 29 members as a Python box of that age sends it; the members it does not have are NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "speedtests": [
+            {
+              "bound_iface": "eth0",
+              "box_mode": "mode_a",
+              "bufferbloat_grade": "A",
+              "client_ip": "192.0.2.10",
+              "client_ip_source": "engine",
+              "client_ipv6": "",
+              "connection_type": "fiber",
+              "cycle_ts": 1799989990000,
+              "down_bps": 94500000,
+              "down_loaded_lat_ms": 23.5,
+              "duration_ms": 21500,
+              "engine": "ookla",
+              "id": 43,
+              "jitter_us": 830,
+              "loss_pct": 0,
+              "nmb_version": "1.4.2",
+              "ping_us": 11250,
+              "result_url": "https://example.net/result/41",
+              "server_host": "speed.example.net:8080",
+              "server_id": 12345,
+              "server_ip": "192.0.2.80",
+              "server_location": "Example City",
+              "server_name": "Example Net",
+              "status": "ok",
+              "trigger": "schedule",
+              "ts": 1799990000000,
+              "up_bps": 18800000,
+              "up_loaded_lat_ms": 31
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.row-shapes-speed-row-29",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 43, \"ts\": 1799990000000, \"trigger\": \"schedule\", \"status\": \"ok\", \"engine\": \"ookla\", \"server_id\": 12345, \"server_name\": \"Example Net\", \"server_host\": \"speed.example.net:8080\", \"server_location\": \"Example City\", \"down_bps\": 94500000, \"up_bps\": 18800000, \"ping_us\": 11250, \"jitter_us\": 830, \"loss_pct\": 0.0, \"down_loaded_lat_ms\": 23.5, \"up_loaded_lat_ms\": 31.0, \"bufferbloat_grade\": \"A\", \"connection_type\": \"fiber\", \"client_ip\": \"192.0.2.10\", \"client_ipv6\": \"\", \"result_url\": \"https://example.net/result/41\", \"error\": null, \"bound_iface\": \"eth0\", \"cycle_ts\": 1799989990000, \"duration_ms\": 21500, \"nmb_version\": \"1.4.2\", \"box_mode\": \"mode_a\", \"client_ip_source\": \"engine\", \"server_ip\": \"192.0.2.80\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-RM-0141"]
+    },
+    {
+      "desc": "a speed row of 32 members as a Python box of that age sends it; the members it does not have are NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "speedtests": [
+            {
+              "bound_iface": "eth0",
+              "box_mode": "mode_a",
+              "bufferbloat_grade": "A",
+              "client_ip": "192.0.2.10",
+              "client_ip_source": "engine",
+              "client_ipv6": "",
+              "connection_type": "fiber",
+              "cycle_ts": 1799989990000,
+              "down_bps": 94500000,
+              "down_loaded_lat_ms": 23.5,
+              "duration_ms": 21500,
+              "engine": "ookla",
+              "id": 44,
+              "isp_path": "direct_public",
+              "jitter_us": 830,
+              "loss_pct": 0,
+              "nmb_version": "1.4.2",
+              "ping_us": 11250,
+              "result_url": "https://example.net/result/41",
+              "server_host": "speed.example.net:8080",
+              "server_id": 12345,
+              "server_ip": "192.0.2.80",
+              "server_location": "Example City",
+              "server_name": "Example Net",
+              "setup_source": "recorded",
+              "status": "ok",
+              "trigger": "schedule",
+              "ts": 1799990000000,
+              "up_bps": 18800000,
+              "up_loaded_lat_ms": 31,
+              "uplink_kind": "ethernet"
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.row-shapes-speed-row-32",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 44, \"ts\": 1799990000000, \"trigger\": \"schedule\", \"status\": \"ok\", \"engine\": \"ookla\", \"server_id\": 12345, \"server_name\": \"Example Net\", \"server_host\": \"speed.example.net:8080\", \"server_location\": \"Example City\", \"down_bps\": 94500000, \"up_bps\": 18800000, \"ping_us\": 11250, \"jitter_us\": 830, \"loss_pct\": 0.0, \"down_loaded_lat_ms\": 23.5, \"up_loaded_lat_ms\": 31.0, \"bufferbloat_grade\": \"A\", \"connection_type\": \"fiber\", \"client_ip\": \"192.0.2.10\", \"client_ipv6\": \"\", \"result_url\": \"https://example.net/result/41\", \"error\": null, \"bound_iface\": \"eth0\", \"cycle_ts\": 1799989990000, \"duration_ms\": 21500, \"nmb_version\": \"1.4.2\", \"box_mode\": \"mode_a\", \"client_ip_source\": \"engine\", \"server_ip\": \"192.0.2.80\", \"uplink_kind\": \"ethernet\", \"isp_path\": \"direct_public\", \"setup_source\": \"recorded\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-RM-0141"]
+    },
+    {
+      "desc": "members a later client might add, in the body, isp, a speed row and a ping hour, are skipped; everything known is read as before",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "app_version": "1.2.0",
+            "box_name": "box-7",
+            "case_id": "CASE-0001",
+            "sent_at": 1800000000000
+          },
+          "isp": {
+            "account_id": "K-1001",
+            "connection_type": "fiber",
+            "contract_down_mbps": 100,
+            "contract_up_mbps": 20,
+            "name": "Example ISP"
+          },
+          "ping_hours": [
+            {
+              "hour": 1799996400000,
+              "jitter_us": 55,
+              "label": "Local Gateway",
+              "lost": 2,
+              "rtt_avg_us": 420,
+              "rtt_max_us": 9800,
+              "rtt_min_us": 310,
+              "sent": 3600,
+              "target": "192.0.2.1"
+            }
+          ],
+          "speedtests": [
+            {
+              "bound_iface": "eth0",
+              "bufferbloat_grade": "A",
+              "client_ip": "192.0.2.10",
+              "client_ipv6": "",
+              "connection_type": "fiber",
+              "down_bps": 94500000,
+              "down_loaded_lat_ms": 23.5,
+              "engine": "ookla",
+              "id": 41,
+              "jitter_us": 830,
+              "loss_pct": 0,
+              "ping_us": 11250,
+              "result_url": "https://example.net/result/41",
+              "server_host": "speed.example.net:8080",
+              "server_id": 12345,
+              "server_location": "Example City",
+              "server_name": "Example Net",
+              "status": "ok",
+              "trigger": "schedule",
+              "ts": 1799990000000,
+              "up_bps": 18800000,
+              "up_loaded_lat_ms": 31
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.row-shapes-unknown-members-every-level",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"box-7\", \"case_id\": \"CASE-0001\", \"app_version\": \"1.2.0\", \"sent_at\": 1800000000000, \"isp\": {\"name\": \"Example ISP\", \"account_id\": \"K-1001\", \"contract_down_mbps\": 100.0, \"contract_up_mbps\": 20.0, \"connection_type\": \"fiber\", \"new_isp\": 1}, \"speedtests\": [{\"id\": 41, \"ts\": 1799990000000, \"trigger\": \"schedule\", \"status\": \"ok\", \"engine\": \"ookla\", \"server_id\": 12345, \"server_name\": \"Example Net\", \"server_host\": \"speed.example.net:8080\", \"server_location\": \"Example City\", \"down_bps\": 94500000, \"up_bps\": 18800000, \"ping_us\": 11250, \"jitter_us\": 830, \"loss_pct\": 0.0, \"down_loaded_lat_ms\": 23.5, \"up_loaded_lat_ms\": 31.0, \"bufferbloat_grade\": \"A\", \"connection_type\": \"fiber\", \"client_ip\": \"192.0.2.10\", \"client_ipv6\": \"\", \"result_url\": \"https://example.net/result/41\", \"error\": null, \"bound_iface\": \"eth0\", \"new_row\": [1, 2], \"other\": {\"k\": \"v\"}}], \"ping_hours\": [{\"hour\": 1799996400000, \"target\": \"192.0.2.1\", \"label\": \"Local Gateway\", \"sent\": 3600, \"lost\": 2, \"rtt_min_us\": 310, \"rtt_avg_us\": 420, \"rtt_max_us\": 9800, \"jitter_us\": 55, \"new_ping\": true}], \"share_diagnostics\": false, \"allow_remote_control\": false, \"new_top\": \"x\", \"new_obj\": {\"a\": [1, {\"b\": null}]}}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-RM-0141"]
+    },
+    {
+      "desc": "unknown members in a correction, an event and diagnostics are skipped",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "corrections": [
+            {
+              "cid": 1,
+              "field": "error",
+              "id": 41,
+              "value": null
+            }
+          ],
+          "diagnostics": {
+            "markdown": "r",
+            "state": "ok",
+            "ts": 1800000000000
+          },
+          "events": [
+            {
+              "detail": "x",
+              "id": 3,
+              "kind": "outage_start",
+              "severity": "info",
+              "source": "probe",
+              "ts": 5
+            }
+          ],
+          "share_diagnostics": true
+        }
+      },
+      "id": "collector.ingest_decode.row-shapes-unknown-members-other-objects",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"share_diagnostics\": true, \"corrections\": [{\"cid\": 1, \"id\": 41, \"field\": \"error\", \"value\": null, \"why\": \"made up\"}], \"events\": [{\"id\": 3, \"ts\": 5, \"severity\": \"info\", \"source\": \"probe\", \"kind\": \"outage_start\", \"detail\": \"x\", \"extra\": 1}], \"diagnostics\": {\"ts\": 1800000000000, \"markdown\": \"r\", \"format\": 2}}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-RM-0141"]
+    }
+  ]
+}

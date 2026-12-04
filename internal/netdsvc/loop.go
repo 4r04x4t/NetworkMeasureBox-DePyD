@@ -11,6 +11,7 @@ package netdsvc
 
 import (
 	"context"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -40,8 +41,15 @@ type Loop struct {
 	Firewall *firewall.Controller // nil: no firewall (tests of the rest)
 	Mode     *ModeCtl             // nil: no mode verbs (needs Firewall)
 
+	// ForwardsFile keeps the port forwards ("": not kept).
+	ForwardsFile string
+	// LAN is router mode's LAN prefix for the forward check (nil: the mode's LAN plan).
+	LAN func() netip.Prefix
+
 	vpnOnce sync.Once
 	vpnCh   chan vpnCall
+	fwdOnce sync.Once
+	fwdCh   chan fwdCall
 
 	reaper   *link.Reaper
 	composer *link.Composer
@@ -144,6 +152,7 @@ func (l *Loop) Run(ctx context.Context) {
 	defer tick.Stop()
 	confirm := l.Clock.NewTicker(ConfirmCheck)
 	defer confirm.Stop()
+	l.loadForwards()
 	var calls chan modeCall
 	if l.Mode != nil && l.Firewall != nil {
 		calls = l.Mode.calls
@@ -161,6 +170,8 @@ func (l *Loop) Run(ctx context.Context) {
 		case <-tick.C(): // the firewall's verify backstop and a change of [firewall] enforce (5.3)
 		case c := <-l.vpnCalls():
 			l.vpn(ctx, c)
+		case c := <-l.fwdCalls():
+			l.forward(ctx, c)
 		case c := <-calls:
 			a := l.Mode.handle(ctx, c, l.Clock.Mono())
 			l.modeStatus()

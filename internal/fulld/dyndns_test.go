@@ -20,7 +20,7 @@ func TestDyndnsStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.ConfFolder = conf
-	root := "[duckdns]\nenabled = true\ndomain = rootbox\ntoken = 0123abcd-4567-89ab-cdef-0123456789ab\nupdate_interval_min = 30\n"
+	root := "[duckdns]\nenabled = true\ndomain = rootbox\ntoken = 00000000-0000-0000-0000-00000000000a\nupdate_interval_min = 30\n"
 	rootPath := filepath.Join(conf, "nmb.conf")
 	if err := os.WriteFile(rootPath, []byte(root), 0o644); err != nil { // #nosec G306 -- root's file is world-readable
 		t.Fatal(err)

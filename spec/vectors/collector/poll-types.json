@@ -1,0 +1,606 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "collector",
+  "desc": "T-COL-11 at decode level: the /api/poll body. ok is 1 for true and 0 for false.",
+  "format": 1,
+  "op": "poll_decode",
+  "vectors": [
+    {
+      "desc": "a poll body of exactly the limit (40 bytes for the vector)",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-body-at-limit",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\"}       ",
+        "limits": {
+          "body": 40
+        },
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "a poll body one byte over the limit (40 bytes for the vector)",
+      "expect": {
+        "error": {
+          "code": "body_too_large"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-body-over-limit",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\"}        ",
+        "limits": {
+          "body": 40
+        },
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's list limits are fixed and it has none on results (B-17 h); the vector lowers a limit to stay small",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "the same for a poll: now_ms -1 refuses with the internal error",
+      "expect": {
+        "error": {
+          "code": "internal_error"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-clock-negative",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": -1
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "no Python counterpart (rule clock.required)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "the same for a poll: now_ms 0 refuses with the internal error",
+      "expect": {
+        "error": {
+          "code": "internal_error"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-clock-zero",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 0
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "no Python counterpart (rule clock.required)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "results twice in a poll body refuses it",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-duplicate-in-body",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"results\": [], \"results\": []}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python keeps the last of two members of one name (brief 5.2: a duplicate refuses the body)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "a member twice in one result refuses the body",
+      "expect": {
+        "error": {
+          "code": "duplicate_member"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-duplicate-in-result",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"results\": [{\"id\": 1, \"ok\": true, \"ok\": false}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python keeps the last of two members of one name (brief 5.2: a duplicate refuses the body)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "a poll without a byte",
+      "expect": {
+        "error": {
+          "code": "empty_body"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-empty-body",
+      "input": {
+        "body": "",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 413 body too large for an empty body (NF-14; brief 5.1: 400 empty body)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "allow_remote_control as the text \"true\" is no consent",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-flag-not-true",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"allow_remote_control\": \"true\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python takes any truthy value as consent (NF-2; brief 5.2: only JSON true)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "a multi-line result message arrives unchanged; a control character in it becomes U+FFFD",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "results": [
+            {
+              "id": 1,
+              "message": "line 1\n\tline 2�",
+              "ok": 0
+            }
+          ]
+        }
+      },
+      "id": "collector.poll_decode.poll-types-message-multi-line-control",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"results\": [{\"id\": 1, \"ok\": false, \"message\": \"line 1\\n\\tline 2\\b\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores str(v) cut by characters, control characters as sent (NF-20; brief 5.2 text rules, rule value.ip_form)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-RM-0141"]
+    },
+    {
+      "desc": "a poll body that is a list",
+      "expect": {
+        "error": {
+          "code": "not_an_object"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-not-an-object",
+      "input": {
+        "body": "[{\"box_uid\": \"nmb-abcd-efgh-jkmn\"}]",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "a poll as the Python client writes it, with two results; a multi-line message arrives unchanged",
+      "expect": {
+        "output": {
+          "allow_remote_control": true,
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "results": [
+            {
+              "id": 3,
+              "message": "Speed test done:\nrtr 94.5 / 18.8 Mbps",
+              "ok": 1
+            },
+            {
+              "id": 4,
+              "message": "unknown command",
+              "ok": 0
+            }
+          ]
+        }
+      },
+      "id": "collector.poll_decode.poll-types-python-form",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"allow_remote_control\": true, \"results\": [{\"id\": 3, \"ok\": true, \"message\": \"Speed test done:\\nrtr 94.5 / 18.8 Mbps\"}, {\"id\": 4, \"ok\": false, \"message\": \"unknown command\"}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "a result without a usable id is skipped and counted: absent, 0, text, over 2^53-1; an element that is no object too",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "failed": {
+            "results.id": 3
+          },
+          "results": [
+            {
+              "id": 9007199254740991,
+              "ok": 1
+            }
+          ],
+          "skipped": {
+            "results": 5
+          }
+        }
+      },
+      "id": "collector.poll_decode.poll-types-result-id",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"results\": [{\"ok\": true}, {\"id\": 0, \"ok\": true}, {\"id\": \"3\", \"ok\": true}, {\"id\": 9007199254740992}, 5, {\"id\": 9007199254740991, \"ok\": true}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python reads the text \"3\" as the id 3 (brief 5.2: value table, NF-13)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "message is text of 2000 bytes: longer is cut; a number is its text; an object is NULL and counted",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "failed": {
+            "results.message": 1
+          },
+          "results": [
+            {
+              "id": 1,
+              "message": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
+            },
+            {
+              "id": 2,
+              "message": "404"
+            },
+            {
+              "id": 3
+            }
+          ]
+        }
+      },
+      "id": "collector.poll_decode.poll-types-result-message",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"results\": [{\"id\": 1, \"message\": \"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\"}, {\"id\": 2, \"message\": 404}, {\"id\": 3, \"message\": {\"e\": 1}}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores the value as sent or converted (NF-13; brief 5.2: a value outside its type or range is NULL)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "ok: true is 1 and false is 0; a string, a number and an array are NULL and counted; null and absent are NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "failed": {
+            "results.ok": 3
+          },
+          "results": [
+            {
+              "id": 1
+            },
+            {
+              "id": 2
+            },
+            {
+              "id": 3
+            },
+            {
+              "id": 4
+            },
+            {
+              "id": 5
+            },
+            {
+              "id": 6,
+              "ok": 0
+            }
+          ]
+        }
+      },
+      "id": "collector.poll_decode.poll-types-result-ok-strict",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"results\": [{\"id\": 1, \"ok\": \"yes\"}, {\"id\": 2, \"ok\": 1}, {\"id\": 3, \"ok\": [true]}, {\"id\": 4, \"ok\": null}, {\"id\": 5}, {\"id\": 6, \"ok\": false}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python takes any truthy value as ok (brief 5.2: value table, NF-13)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "results absent is an empty list",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-results-absent",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"allow_remote_control\": false}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "results with exactly its limit of entries (set to 2 for the vector)",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "results": [
+            {
+              "id": 1
+            },
+            {
+              "id": 2
+            }
+          ]
+        }
+      },
+      "id": "collector.poll_decode.poll-types-results-at-limit",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"results\": [{\"id\": 1}, {\"id\": 2}]}",
+        "limits": {
+          "results": 2
+        },
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores the value as sent or converted (NF-13; brief 5.2: a value outside its type or range is NULL)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "results [] is an empty list",
+      "expect": {
+        "output": {
+          "allow_remote_control": true,
+          "box_uid": "nmb-abcd-efgh-jkmn"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-results-empty",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"allow_remote_control\": true, \"results\": []}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "results null is an empty list",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-results-null",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"results\": null}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "results with one entry more than its limit (set to 2 for the vector) refuses the body",
+      "expect": {
+        "error": {
+          "code": "too_many_results"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-results-over-limit",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"results\": [{\"id\": 1}, {\"id\": 2}, 3]}",
+        "limits": {
+          "results": 2
+        },
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's list limits are fixed and it has none on results (B-17 h); the vector lowers a limit to stay small",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "results as false refuses the body",
+      "expect": {
+        "error": {
+          "code": "wrong_shape"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-results-wrong-type-false",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"results\": false}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python fails the request or takes it as empty (NF-4) (brief 5.2: wrong shape)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "results as 0 refuses the body",
+      "expect": {
+        "error": {
+          "code": "wrong_shape"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-results-wrong-type-number",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"results\": 0}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python fails the request or takes it as empty (NF-4) (brief 5.2: wrong shape)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "results as {\"id\": 1} refuses the body",
+      "expect": {
+        "error": {
+          "code": "wrong_shape"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-results-wrong-type-object",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"results\": {\"id\": 1}}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python fails the request or takes it as empty (NF-4) (brief 5.2: wrong shape)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "results as \"x\" refuses the body",
+      "expect": {
+        "error": {
+          "code": "wrong_shape"
+        }
+      },
+      "id": "collector.poll_decode.poll-types-results-wrong-type-string",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"results\": \"x\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python fails the request or takes it as empty (NF-4) (brief 5.2: wrong shape)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    },
+    {
+      "desc": "a poll has no protocol member: it and every other unknown member is skipped, in the body and in a result",
+      "expect": {
+        "output": {
+          "allow_remote_control": true,
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "results": [
+            {
+              "id": 1,
+              "ok": 1
+            }
+          ]
+        }
+      },
+      "id": "collector.poll_decode.poll-types-unknown-members",
+      "input": {
+        "body": "{\"protocol\": 9, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"allow_remote_control\": true, \"sent_at\": 5, \"results\": [{\"id\": 1, \"ok\": true, \"took_ms\": 12}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-CL-0170"]
+    }
+  ]
+}

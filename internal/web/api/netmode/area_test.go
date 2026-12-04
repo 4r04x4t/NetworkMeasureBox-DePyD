@@ -36,6 +36,8 @@ type bed struct {
 	srv    *server.Server
 	calls  []area.Request
 	reply  area.Reply
+	nets   []area.NetRequest
+	nreply area.NetReply
 	audits []string
 	cookie string
 	csrf   string
@@ -74,6 +76,10 @@ func newBed(t *testing.T) *bed {
 		Call: func(_ context.Context, q area.Request) (area.Reply, error) {
 			b.calls = append(b.calls, q)
 			return b.reply, nil
+		},
+		Net: func(_ context.Context, q area.NetRequest) (area.NetReply, error) {
+			b.nets = append(b.nets, q)
+			return b.nreply, nil
 		},
 		ID:    func() (string, error) { return "id1", nil },
 		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) }})
@@ -177,5 +183,52 @@ func TestModeAreaCalls(t *testing.T) {
 		if strings.Contains(a, "eth") {
 			t.Fatalf("a link in the audit: %s", a)
 		}
+	}
+}
+
+// The settings: owner, CSRF and the password before nmb-netd is asked; only the sent keys go;
+// the password is never answered; refusals name their key.
+func TestSettingsArea(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	b.nreply = area.NetReply{Values: map[string]string{"gateway_ip": "10.0.0.1", "pppoe_password": "set"}, Locked: []string{"wan_proto"}}
+	if w := b.do("GET", "/api/network/settings", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), `"locked":["wan_proto"]`) {
+		t.Fatalf("get: %d %s", w.Code, w.Body)
+	}
+	set := `{"gateway_ip":"10.1.0.1","pppoe_password":"pw on the wire","current_password":"` + password + `"}`
+	if w := b.do("POST", "/api/network/settings", set, false); errCode(w) != server.CodeCSRF {
+		t.Fatalf("no CSRF: %d %s", w.Code, w.Body)
+	}
+	if w := b.do("POST", "/api/network/settings", strings.Replace(set, password, "wrong", 1), true); errCode(w) != server.CodeBadCredentials {
+		t.Fatalf("wrong password: %d %s", w.Code, w.Body)
+	}
+	if w := b.do("POST", "/api/network/settings", `{"current_password":"`+password+`"}`, true); w.Code != 400 {
+		t.Fatalf("nothing to change: %d %s", w.Code, w.Body)
+	}
+	if w := b.do("POST", "/api/network/settings", `{"mode":"router","current_password":"`+password+`"}`, true); w.Code != 400 {
+		t.Fatalf("unknown member: %d %s", w.Code, w.Body)
+	}
+	if len(b.nets) != 1 {
+		t.Fatalf("netd asked before the checks: %+v", b.nets)
+	}
+	b.nreply = area.NetReply{Applied: true, ConfirmBy: 9}
+	w := b.do("POST", "/api/network/settings", set, true)
+	q := b.nets[len(b.nets)-1]
+	if w.Code != 200 || q.Op != "set" || q.ChangeID != "id1" || len(q.Values) != 2 || q.Values["gateway_ip"] != "10.1.0.1" ||
+		!strings.Contains(w.Body.String(), `"change_id":"id1"`) || strings.Contains(w.Body.String(), "pw on the wire") {
+		t.Fatalf("set: %d %s %+v", w.Code, w.Body, q)
+	}
+	for _, a := range b.audits {
+		if strings.Contains(a, "pw on") || strings.Contains(a, "10.1.0.1") {
+			t.Fatalf("audit holds a value: %s", a)
+		}
+	}
+	if w := b.do("POST", "/api/network/settings/confirm", `{"change_id":"id1"}`, true); w.Code != 200 || b.nets[len(b.nets)-1].Op != "confirm" {
+		t.Fatalf("confirm: %d %s", w.Code, w.Body)
+	}
+	b.nreply = area.NetReply{Code: "locked_by_file", Key: "gateway_ip"}
+	if w := b.do("POST", "/api/network/settings", set, true); w.Code != 400 || !strings.Contains(w.Body.String(), "locked_by_file") ||
+		!strings.Contains(w.Body.String(), "gateway_ip") {
+		t.Fatalf("refusal: %d %s", w.Code, w.Body)
 	}
 }

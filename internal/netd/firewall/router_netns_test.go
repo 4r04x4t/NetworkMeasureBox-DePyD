@@ -135,3 +135,80 @@ func routerCheck(ctx context.Context, box, cl, up *netns.Node, c *Controller) er
 	}
 	return nil
 }
+
+// Port forwarding: a connection from the WAN to the box's forwarded port reaches the LAN host
+// (the dnat in nmb_nat's prerouting and the forward chain's "ct status dnat"); another port
+// stays closed; an empty list closes it again.
+func TestPortForwardInNamespace(t *testing.T) {
+	tier.Need(t, tier.Netns, tier.Feature("box"))
+	netns.Run(t, func(b *netns.Bed) {
+		box, cl, up := b.Node("box"), b.Node("cl"), b.Node("up")
+		b.Cable(box, "lan0", cl, "c0")
+		b.Cable(box, "wan0", up, "u0")
+		b.Addr(box, "lan0", netip.PrefixFrom(lanIP(1), 24))
+		b.Addr(cl, "c0", netip.PrefixFrom(lanIP(2), 24))
+		b.Addr(box, "wan0", netip.PrefixFrom(wan(1), 24))
+		b.Addr(up, "u0", netip.PrefixFrom(wan(2), 24))
+		b.Route(cl, netip.MustParsePrefix("0.0.0.0/0"), lanIP(1))
+		listenAt(t, box, netip.AddrPortFrom(lanIP(1), PortSSH), false)
+		listenAt(t, cl, netip.AddrPortFrom(lanIP(2), echoPort), true)
+		ctx := tier.RealDeadline(t, 30*time.Second)
+		c := &Controller{Enforce: func() (bool, string) { return false, "off" }, Conns: sockdiag.Established}
+		if err := forwardCheck(ctx, box, cl, up, c); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// from dials the box's WAN address at port from the upstream and returns what the far end echoed.
+func from(n *netns.Node, port uint16) (string, error) {
+	var seen string
+	err := n.Do(func() error {
+		d := net.Dialer{Timeout: time.Second}
+		c, err := d.Dial("tcp", netip.AddrPortFrom(wan(1), port).String())
+		if err != nil {
+			return err
+		}
+		defer func() { _ = c.Close() }()
+		b, err := io.ReadAll(io.LimitReader(c, 64))
+		seen = string(b)
+		return err
+	})
+	return seen, err
+}
+
+func forwardCheck(ctx context.Context, box, cl, up *netns.Node, c *Controller) error {
+	var held net.Conn
+	if err := cl.Do(func() (err error) {
+		held, err = net.Dial("tcp", netip.AddrPortFrom(lanIP(1), PortSSH).String())
+		return err
+	}); err != nil {
+		return err
+	}
+	defer func() { _ = held.Close() }()
+	c.SetRouter(&RouterLinks{LAN: "lan0", WAN: "wan0"})
+	if !c.SetForwards([]PortForward{{Proto: ProtoTCP, Port: 8022, To: lanIP(2), ToPort: echoPort}}) {
+		return errors.New("forward refused")
+	}
+	if err := fwdStep(box, ctx, c); err != nil {
+		return err
+	}
+	if st := c.Status(); st.State != StateVerified || st.PortForwards != 1 {
+		return fmt.Errorf("status %+v", st)
+	}
+	seen, err := from(up, 8022)
+	if ap, perr := netip.ParseAddrPort(seen); err != nil || perr != nil || ap.Addr() != wan(2) {
+		return fmt.Errorf("forward: seen %q, %v", seen, err)
+	}
+	if _, err := from(up, 8023); err == nil {
+		return errors.New("8023 open")
+	}
+	c.SetForwards(nil)
+	if err := fwdStep(box, ctx, c); err != nil {
+		return err
+	}
+	if _, err := from(up, 8022); err == nil {
+		return errors.New("8022 open after the list was emptied")
+	}
+	return nil
+}

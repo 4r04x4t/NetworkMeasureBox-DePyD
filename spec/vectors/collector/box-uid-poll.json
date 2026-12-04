@@ -1,0 +1,54 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "collector",
+  "desc": "S13-R4: the strict box id rule on both routes. The same inputs are fed to internal/identity CheckNative by the Go test.",
+  "format": 1,
+  "op": "poll_decode",
+  "vectors": [
+    {
+      "desc": "a poll body without box_uid",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.poll_decode.box-uid-refused-absent",
+      "input": {
+        "body": "{\"allow_remote_control\": true}",
+        "now_ms": 1800000000000
+      },
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python checks box_uid by a count of characters and not at all on poll (S13-R4, B-17 h)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the strict rule also holds on /api/poll (B-17 h)",
+      "expect": {
+        "error": {
+          "code": "invalid_box_uid"
+        }
+      },
+      "id": "collector.poll_decode.box-uid-refused-path",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-/../../x\"}",
+        "now_ms": 1800000000000
+      },
+      "kf": ["KF-0119"],
+      "local": ["S13-R4"],
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python does not check box_uid on poll (S13-R4, B-17 h)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    }
+  ]
+}

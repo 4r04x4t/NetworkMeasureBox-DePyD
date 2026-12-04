@@ -1,7 +1,10 @@
 #!/bin/bash
 # The Wi-Fi station's root harness (brief N-07): two mac80211_hwsim radios in two network
 # namespaces; an access point (wpa_supplicant in AP mode, WPA2/WPA3-Personal) in one, the
-# station (TestHarnessStation, the real wpa_supplicant over its control socket) in the other.
+# station (TestHarnessStation, the real wpa_supplicant over its control socket) in the other,
+# run under nmb-netd's own unit sandbox (systemd-run with the [Service] settings of
+# packaging/systemd/nmb-netd.service, user nmb-netd), so the exec of wpa_supplicant is proven
+# under NoNewPrivileges, the system call filter and ProtectSystem.
 #
 #   tools/wifi-harness.sh build        as the user: builds the test binary
 #   sudo tools/wifi-harness.sh run     as root
@@ -13,6 +16,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=$ROOT/build/wifi-harness
 RUN=/run/nmb-wifi-harness
+UNIT=$ROOT/packaging/systemd/nmb-netd.service
 NS_AP=nmbw-ap
 NS_STA=nmbw-sta
 LOADED=""
@@ -22,6 +26,14 @@ build() {
 	mkdir -p "$OUT"
 	(cd "$ROOT" && go test -c -o "$OUT/wifi.test" ./internal/netd/wifi)
 	echo "built $OUT/wifi.test; now: sudo $0 run"
+}
+
+# props prints one -p argument per setting of the unit's [Service] section, except the ones that
+# would touch the running nmb-netd (its folders) or are the service's own start.
+props() {
+	awk '/^\[Service\]/{s=1; next} /^\[/{s=0} s && /^[A-Za-z]+=/' "$UNIT" |
+		grep -Ev '^(ExecStart|ExecStartPre|ExecReload|Type|Restart|RestartSec|RuntimeDirectory|RuntimeDirectoryMode|StateDirectory|StateDirectoryMode)=' |
+		while IFS= read -r line; do printf -- '-p\0%s\0' "$line"; done
 }
 
 cleanup() {
@@ -36,6 +48,7 @@ cleanup() {
 run() {
 	[ "$(id -u)" = 0 ] || { echo "run needs root (sudo)" >&2; exit 2; }
 	[ -x "$OUT/wifi.test" ] || { echo "run '$0 build' first" >&2; exit 2; }
+	id nmb-netd >/dev/null || { echo "no nmb-netd user: install packaging/sysusers.d/nmb-netd.conf" >&2; exit 2; }
 	local bin
 	bin=$(command -v wpa_supplicant || ls /usr/sbin/wpa_supplicant)
 	if grep -q '^mac80211_hwsim ' /proc/modules; then LOADED=1; echo "mac80211_hwsim already loaded: refused" >&2; exit 2; fi
@@ -54,10 +67,13 @@ run() {
 	sta=$(ip netns exec "$NS_STA" ls /sys/class/net | grep -v '^lo$' | head -1)
 	ip -n "$NS_AP" link set "$ap" up
 	ip -n "$NS_STA" link set "$sta" up
-	mkdir -m 0700 "$RUN"
+	mkdir -m 0755 "$RUN"
 	install -m 0755 "$OUT/wifi.test" "$RUN/wifi.test"
+	if command -v selinuxenabled >/dev/null && selinuxenabled; then
+		chcon -t bin_t "$RUN/wifi.test"
+	fi
 	cat >"$RUN/ap.conf" <<C
-ctrl_interface=$RUN/apctl
+ctrl_interface=$RUN/ap/ctl
 country=HU
 sae_pwe=2
 network={
@@ -73,15 +89,20 @@ network={
 	group=CCMP
 }
 C
+	mkdir -m 0700 "$RUN/ap"
 	ip netns exec "$NS_AP" "$bin" -i "$ap" -D nl80211 -c "$RUN/ap.conf" >"$RUN/ap.log" 2>&1 &
 	AP_PID=$!
 	sleep 2
 	local rc=0
-	ip netns exec "$NS_STA" env NMB_WIFI_HARNESS="$sta" NMB_WIFI_BIN="$bin" HOME="$RUN" TMPDIR="$RUN" \
+	local -a p
+	mapfile -d '' p < <(props)
+	systemd-run --quiet --wait --pipe --collect --unit=nmb-wifi-harness-sta \
+		-p NetworkNamespacePath="/run/netns/$NS_STA" "${p[@]}" \
+		--setenv=NMB_WIFI_HARNESS="$sta" --setenv=NMB_WIFI_BIN="$bin" --setenv=HOME=/tmp --setenv=TMPDIR=/tmp \
 		"$RUN/wifi.test" -test.run '^TestHarnessStation$' -test.v -test.count=1 || rc=$?
 	echo "--- access point log (tail)"
 	tail -5 "$RUN/ap.log"
-	if [ "$rc" = 0 ]; then echo "PASS: station joined the WPA2/WPA3 network over the control socket"; else echo FAIL; exit 1; fi
+	if [ "$rc" = 0 ]; then echo "PASS: station joined the WPA2/WPA3 network over the control socket, under the nmb-netd unit sandbox"; else echo FAIL; exit 1; fi
 }
 
 case "${1:-}" in

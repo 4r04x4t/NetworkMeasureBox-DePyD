@@ -41,6 +41,15 @@
       ]
     },
     {
+      "id": "lanwan",
+      "path": "/network/settings",
+      "title_key": "page.lanwan.title",
+      "label_key": "page.lanwan.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "vpn",
       "path": "/vpn",
       "title_key": "page.vpn.title",

@@ -7,10 +7,13 @@ import (
 	"context"
 	"errors"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 
 	nmbclock "nmb/internal/clock"
+	"nmb/internal/netdsvc"
+	"nmb/internal/web/api/netmode"
 )
 
 func TestWifiCLIRefusals(t *testing.T) {
@@ -25,5 +28,12 @@ func TestWifiCLIRefusals(t *testing.T) {
 		if rc := Wifi(rootUID, dial, clk, verb, &out, &errOut); rc != 1 || !strings.Contains(errOut.String(), "netd_unreachable") {
 			t.Fatalf("%s: %d %q", verb, rc, errOut.String())
 		}
+	}
+}
+
+// The page's settings keys are the ones nmb-netd takes.
+func TestSettingKeysEqualNetKeys(t *testing.T) {
+	if !slices.Equal(netmode.SettingKeys, netdsvc.NetKeys) {
+		t.Fatalf("web %v\nnetd %v", netmode.SettingKeys, netdsvc.NetKeys)
 	}
 }

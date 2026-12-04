@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,6 +36,9 @@ func sample() Table {
 		}},
 		{Name: "postrouting", Type: TypeNAT, Hook: HookPostrouting, Priority: PrioSrcNAT, Rules: []Rule{
 			{Match: []Match{{Kind: NfProto, U8: 2}, {Kind: Oif, Name: "v0"}}, Stmt: Masquerade},
+		}},
+		{Name: "prerouting", Type: TypeNAT, Hook: HookPrerouting, Priority: PrioDstNAT, Rules: []Rule{
+			forwardRule(6, 8080, [4]byte{192, 0, 2, 1}, 80), forwardRule(17, 5353, [4]byte{192, 0, 2, 2}, 53),
 		}},
 	}}
 }
@@ -125,4 +129,39 @@ func TestForwardingKeys(t *testing.T) {
 	if f.Set("net/ipv4/tcp_sack", true) == nil || f.Set("../x", true) == nil {
 		t.Error("another key was written")
 	}
+}
+
+// A DNAT is refused without ipv4 and tcp/udp, with port 0 or a non-unicast target; its text is
+// nft's.
+func TestDNATChecked(t *testing.T) {
+	ok := Rule{Match: []Match{{Kind: NfProto, U8: 2}, {Kind: L4Proto, U8: 6}, {Kind: DPort, U16: 2222}},
+		Stmt: DNAT, To: [4]byte{192, 0, 2, 10}, ToPort: 22}
+	if err := validRule(ok); err != nil {
+		t.Fatal(err)
+	}
+	if got := RuleText(ok); got != "meta nfproto ipv4 meta l4proto 6 th dport 2222 dnat ip to 192.0.2.10:22" {
+		t.Error(got)
+	}
+	bad := []func(r *Rule){
+		func(r *Rule) { r.Match = r.Match[1:] },
+		func(r *Rule) { r.Match = r.Match[:1] },
+		func(r *Rule) { r.ToPort = 0 },
+		func(r *Rule) { r.To = [4]byte{} },
+		func(r *Rule) { r.To = [4]byte{127, 0, 0, 1} },
+		func(r *Rule) { r.To = [4]byte{224, 0, 0, 1} },
+		func(r *Rule) { r.To = [4]byte{255, 255, 255, 255} },
+	}
+	for i, f := range bad {
+		r := ok
+		r.Match = slices.Clone(ok.Match)
+		f(&r)
+		if validRule(r) == nil {
+			t.Errorf("case %d taken", i)
+		}
+	}
+}
+
+func forwardRule(l4 uint8, port uint16, to [4]byte, toPort uint16) Rule {
+	return Rule{Match: []Match{{Kind: Iif, Name: "v0"}, {Kind: NfProto, U8: 2}, {Kind: L4Proto, U8: l4}, {Kind: DPort, U16: port}},
+		Stmt: DNAT, To: to, ToPort: toPort}
 }
