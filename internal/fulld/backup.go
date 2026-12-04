@@ -106,7 +106,12 @@ func (p Places) removePageFiles(dial netdsvc.Dial, clk clock.Clock) error {
 }
 
 // errResetForwards: nmb-netd did not drop and keep an empty list; the page's copy stays.
-var errResetForwards = errors.New("fulld: nmb-netd did not clear the port forwards")
+const errResetForwards = backupError("fulld: nmb-netd did not clear the port forwards")
+
+// backupError is an error that is a constant (fulld holds no package-level variable).
+type backupError string
+
+func (e backupError) Error() string { return string(e) }
 
 // resetNetdBound is the time the reset waits for nmb-netd's answer.
 const resetNetdBound = 15 * time.Second
