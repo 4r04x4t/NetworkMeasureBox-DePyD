@@ -14,6 +14,10 @@
 # Crash traces (package LEFTOVERS-1): it reads the journal of a fixed list of NMB units
 # (journalctl -u <unit> -o cat, from its cursor file in its state folder) and hands the masked trace
 # of a crash (exit 70 or 2) to nmbd in /var/lib/nmbd/crash-<unit>.trace.
+# Factory reset (package RESET): it removes only the fixed files of maint.ResetFiles (the web
+# login and bot secret in /etc/nmb, the WireGuard and OpenVPN state files), each by lstat and
+# unlink (a link itself, never what it names); hence -/etc/nmb, -/var/lib/nmb-wg and
+# -/var/lib/nmb-ovpn. Nothing else in those folders is written.
 [Unit]
 Description=NetworkMeasureBox maintenance (root helper)
 After=nmbd.service
