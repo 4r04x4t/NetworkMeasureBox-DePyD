@@ -74,15 +74,7 @@ func TestDNSTestIPv6InNamespace(t *testing.T) {
 		b.Addr(a, "v0", netip.PrefixFrom(cliAddr, 64))
 		b.Addr(z, "v1", netip.PrefixFrom(srvAddr, 64))
 		var pc net.PacketConn
-		if err := z.Do(func() (err error) {
-			for range 50 { // DAD: the address is usable after a moment
-				if pc, err = net.ListenPacket("udp6", netip.AddrPortFrom(srvAddr, 53).String()); err == nil {
-					return nil
-				}
-				time.Sleep(100 * time.Millisecond)
-			}
-			return err
-		}); err != nil {
+		if err := z.Do(func() (err error) { pc, err = listenUDP6(netip.AddrPortFrom(srvAddr, 53)); return err }); err != nil {
 			t.Fatal(err)
 		}
 		srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
@@ -108,4 +100,15 @@ func TestDNSTestIPv6InNamespace(t *testing.T) {
 			t.Fatalf("%+v", r.DNS)
 		}
 	})
+}
+
+// listenUDP6 listens on ap once duplicate address detection lets the address be used.
+func listenUDP6(ap netip.AddrPort) (pc net.PacketConn, err error) {
+	for range 50 {
+		if pc, err = net.ListenPacket("udp6", ap.String()); err == nil {
+			return pc, nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return nil, err
 }
