@@ -45,15 +45,57 @@ const (
 	maxPending = 8
 )
 
-// pending is a /vpn add waiting for its confirmation tap (in memory only).
+// pending is an action waiting for its confirmation tap (in memory only): a /vpn add, or one
+// of the service commands (services.go); kind says which, so a token works only for its own.
 type pending struct {
 	chat  int64
+	kind  string
 	name  string
 	until time.Time
 }
 
+// kindVPN is the kind of a /vpn add.
+const kindVPN = "vpn"
+
 // EventVPN is the log event of a /vpn action and its outcome (codes only; never a name or a profile).
 const EventVPN = "bot_vpn"
+
+// hold keeps an action of kind for chat until its tap (any older one of the chat goes) and
+// gives its token; false when too many wait.
+func (b *Bot) hold(chat int64, kind, name string) (string, bool) {
+	var raw [8]byte
+	_, _ = rand.Read(raw[:])
+	token := hex.EncodeToString(raw[:])
+	now := b.cfg.Clock.Wall()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.pending == nil {
+		b.pending = map[string]pending{}
+	}
+	for t, p := range b.pending {
+		if now.After(p.until) || p.chat == chat {
+			delete(b.pending, t)
+		}
+	}
+	if len(b.pending) >= maxPending {
+		return "", false
+	}
+	b.pending[token] = pending{chat: chat, kind: kind, name: name, until: now.Add(confirmFor)}
+	return token, true
+}
+
+// take is the tap: the held action of token, once, only in its own chat, of its own kind, in
+// time and from a message of known age.
+func (b *Bot) take(chat int64, kind, token string, known bool) (pending, bool) {
+	b.mu.Lock()
+	p, ok := b.pending[token]
+	delete(b.pending, token)
+	b.mu.Unlock()
+	if !ok || p.chat != chat || p.kind != kind || !known || b.cfg.Clock.Wall().After(p.until) {
+		return pending{}, false
+	}
+	return p, true
+}
 
 // cmdVPN: /vpn (status), /vpn add NAME (asks to confirm), /vpn send TOKEN (the tap), /vpn del NAME.
 func (b *Bot) cmdVPN(ctx context.Context, chat int64, args []string, known bool) {
@@ -110,26 +152,11 @@ func (b *Bot) vpnConfirm(ctx context.Context, chat int64, name string, known boo
 		b.reply(ctx, chat, x.fill("age_unknown"))
 		return
 	}
-	var raw [8]byte
-	_, _ = rand.Read(raw[:])
-	token := hex.EncodeToString(raw[:])
-	now := b.cfg.Clock.Wall()
-	b.mu.Lock()
-	if b.pending == nil {
-		b.pending = map[string]pending{}
-	}
-	for t, p := range b.pending {
-		if now.After(p.until) || p.chat == chat {
-			delete(b.pending, t)
-		}
-	}
-	if len(b.pending) >= maxPending {
-		b.mu.Unlock()
+	token, ok := b.hold(chat, kindVPN, name)
+	if !ok {
 		b.reply(ctx, chat, x.fill("slow_down"))
 		return
 	}
-	b.pending[token] = pending{chat: chat, name: name, until: now.Add(confirmFor)}
-	b.mu.Unlock()
 	b.replyKB(ctx, chat, x.fill("vpn_confirm", "{device}", name), tgapi.Keyboard{{x.button("vpn_send_btn", "/vpn send "+token)}})
 }
 
@@ -137,11 +164,8 @@ func (b *Bot) vpnConfirm(ctx context.Context, chat int64, name string, known boo
 // deleted after qrFor; if it cannot be sent the device is revoked again.
 func (b *Bot) vpnSend(ctx context.Context, chat int64, token string, known bool) {
 	x := b.tx(chat)
-	b.mu.Lock()
-	p, ok := b.pending[token]
-	delete(b.pending, token)
-	b.mu.Unlock()
-	if !ok || p.chat != chat || !known || b.cfg.Clock.Wall().After(p.until) {
+	p, ok := b.take(chat, kindVPN, token, known)
+	if !ok {
 		b.reply(ctx, chat, x.fill("vpn_expired"))
 		return
 	}

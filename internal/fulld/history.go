@@ -217,12 +217,12 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 	}
 	h.closeStore, h.db, h.files = st.Close, st, filepath.Join(p.StateRoot, folderName)
 	h.conf = ispConf{src: p.speedconfSource(), box: boxConf{p}}
-	h.importStaged(filepath.Join(p.StateRoot, historyFolder)) // package C-02c
-	h.bot = &botConf{p}                                       // package BOTCONF
-	h.key = p.exportKey()                                     // brief R-03 B4
-	h.upd = p.updateVerbs(clk)                                // package P-02
-	h.botst = p.realBotStatusReads(clk).verbs()               // package BOTP
-	h.startWifi(netdDial)                                     // brief N-07a
+	h.importStaged(filepath.Join(p.StateRoot, historyFolder))                                 // package C-02c
+	h.bot = &botConf{p}                                                                       // package BOTCONF
+	h.key = p.exportKey()                                                                     // brief R-03 B4
+	h.upd = p.updateVerbs(clk)                                                                // package P-02
+	h.botst = append(p.realBotStatusReads(clk).verbs(), p.realBotActions(clk, st).verbs()...) // package BOTP
+	h.startWifi(netdDial)                                                                     // brief N-07a
 	return h, nil
 }
 
