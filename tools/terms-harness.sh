@@ -1,10 +1,10 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Runs tools/terms-harness (package TERMS) as root under the [Service] settings of
 # packaging/systemd/nmb-ookla-install.service and nmb-ookla-withdraw.service, each as a
 # transient unit, on the scratch root /var/lib/nmb-terms-harness (its daemon folder owned by
 # uid 65534), which it removes afterwards. Nothing is installed; no request reaches Ookla.
 # Usage: sudo tools/terms-harness.sh /path/to/terms-harness
-set -eu
+set -euo pipefail
 bin=$1
 dir=$(dirname "$0")/../packaging/systemd
 scratch=/var/lib/nmb-terms-harness

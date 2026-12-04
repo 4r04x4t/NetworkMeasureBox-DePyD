@@ -47,8 +47,8 @@ one() { # unit test-binary test-name harness-value
 
 run() {
 	[ "$(id -u)" = 0 ] || { echo "run needs root (sudo)" >&2; exit 2; }
-	[ -x "$OUT/firewall.test" ] && [ -x "$OUT/serve.test" ] || { echo "run '$0 build' first" >&2; exit 2; }
-	id nmb-netd >/dev/null && id nmb-adblock >/dev/null || { echo "the nmb-netd and nmb-adblock users are needed" >&2; exit 2; }
+	if ! [ -x "$OUT/firewall.test" ] || ! [ -x "$OUT/serve.test" ]; then echo "run '$0 build' first" >&2; exit 2; fi
+	if ! id nmb-netd >/dev/null || ! id nmb-adblock >/dev/null; then echo "the nmb-netd and nmb-adblock users are needed" >&2; exit 2; fi
 	trap cleanup EXIT
 	ip netns add "$NS"
 	ip -n "$NS" link set lo up

@@ -1,10 +1,10 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Runs nmb-maint-apply under the real nmb-maint.service sandbox (package G6) without touching the
 # host: the unit copy lives in /run/systemd/system, gets PrivateNetwork=yes (the net.ipv4.tcp_*
 # keys it changes are those of a throw-away network namespace), a tmpfs over /var/lib/nmbd with the
 # request bound in, and its state folder bound from /run. Needs root (sudo). Usage:
 #   sudo tools/maintcheck/harness.sh path/to/nmb-maint-apply path/to/repo
-set -eu
+set -euo pipefail
 bin=$1 repo=$2
 u=nmb-maint-harness
 run=/run/$u

@@ -31,7 +31,7 @@ props() {
 }
 
 cleanup() {
-	[ -f "$RUN/client.pid" ] && kill "$(cat "$RUN/client.pid")" 2>/dev/null || true
+	if [ -f "$RUN/client.pid" ]; then kill "$(cat "$RUN/client.pid")" 2>/dev/null || true; fi
 	ip netns del "$NS" 2>/dev/null || true
 	ip netns del "$NC" 2>/dev/null || true
 	rm -rf "$RUN"

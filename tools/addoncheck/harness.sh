@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Harness of the add-on checker under its real unit sandbox (package P-09s). Run as a user with
 # sudo on a systemd host, from the repository root, with a built nmbd and probe:
 #   tools/addoncheck/harness.sh NMBD PROBE
@@ -8,15 +8,16 @@
 # /run and belongs to the calling user. Every [Service] key is the packaged one. It then sends
 # files over the socket, checks the verdicts, runs the probe the same way (it must be refused
 # every forbidden call), and removes everything again.
-set -eu
+set -euo pipefail
 NMBD=$1; PROBE=$2
 SRC=packaging/systemd
 D=/run/nmb-addoncheck-harness
 U=/run/systemd/system
 me=$(id -un)
+# shellcheck disable=SC2317 # run by the EXIT trap
 cleanup() {
-  for n in harness harness-probe; do sudo systemctl stop nmb-addon-check-$n.socket 2>/dev/null || true; done
-  sudo rm -f $U/nmb-addon-check-harness*; sudo systemctl daemon-reload; sudo rm -rf $D
+  for n in harness harness-probe; do sudo systemctl stop "nmb-addon-check-$n.socket" 2>/dev/null || true; done
+  sudo rm -f "$U"/nmb-addon-check-harness*; sudo systemctl daemon-reload; sudo rm -rf "$D"
 }
 trap cleanup EXIT
 sudo rm -rf $D; sudo install -d -m 0755 $D
@@ -53,6 +54,6 @@ start=$(date +%s%N)
 { printf 'nmb-addon-check/1 theme %s\n' "$n"; cat $navy; } | ask $D/harness.sock >/dev/null || true
 echo "one check over the socket: $(( ($(date +%s%N) - start) / 1000000 )) ms"
 out=$(ask $D/harness-probe.sock </dev/null 2>&1 || true)
-echo "$out" | sed 's/^/  probe: /'
+while IFS= read -r l; do printf '  probe: %s\n' "$l"; done <<<"$out"
 if echo "$out" | grep -q ALLOWED || ! echo "$out" | grep -q '^uid'; then echo "FAIL forbidden calls"; fail=1; else echo "PASS forbidden calls refused"; fi
 exit $fail
