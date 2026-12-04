@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"runtime"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -180,8 +179,8 @@ func TestTailNeverHoldsSecrets(t *testing.T) {
 				t.Fatalf("%s %q: %s", lv, q, code)
 			}
 			b, _ := json.Marshal(pg)
-			if i := slices.IndexFunc(secrets, func(sec string) bool { return strings.Contains(string(b), sec) }); i >= 0 {
-				t.Fatalf("secret %q in the tail (%s %q): %s", secrets[i], lv, q, b)
+			if sec := firstIn(string(b), secrets); sec != "" {
+				t.Fatalf("secret %q in the tail (%s %q): %s", sec, lv, q, b)
 			}
 		}
 	}
@@ -202,3 +201,13 @@ func TestTailNeverHoldsSecrets(t *testing.T) {
 }
 
 func fmtPage(p *obslog.Page) string { b, _ := json.Marshal(p); return string(b) }
+
+// firstIn is the first of subs that text holds, or "".
+func firstIn(text string, subs []string) string {
+	for _, sub := range subs {
+		if strings.Contains(text, sub) {
+			return sub
+		}
+	}
+	return ""
+}
