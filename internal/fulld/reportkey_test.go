@@ -53,7 +53,7 @@ func TestVerifyReport(t *testing.T) {
 	if code := VerifyReport([]string{good}, &out, &errOut); code != verifyGood || !strings.Contains(out.String(), s.Fingerprint()) {
 		t.Fatalf("good: %d %q %q", code, out.String(), errOut.String())
 	}
-	raw, _ := os.ReadFile(good)                                                                                    // #nosec G304 -- the test's file
+	raw, _ := os.ReadFile(good) // #nosec G304 -- the test's file
 	if err := os.WriteFile(good, bytes.Replace(raw, []byte("made-up"), []byte("made-uq"), 1), 0o600); err != nil { // #nosec G703 -- a file of this test's own temporary folder
 		t.Fatal(err)
 	}
