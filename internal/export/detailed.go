@@ -72,11 +72,7 @@ func WriteSpeedDetailed(ctx context.Context, out io.Writer, rows []speedstore.Ro
 	sort.Strings(raw)
 	if len(raw) > MaxRawColumns {
 		for i := range flat {
-			for _, k := range raw[MaxRawColumns:] {
-				if _, ok := flat[i][k]; ok {
-					cut[i]++
-				}
-			}
+			cut[i] += countKeys(flat[i], raw[MaxRawColumns:])
 		}
 		raw = raw[:MaxRawColumns]
 	}
@@ -180,11 +176,9 @@ func flattenRaw(raw *string) (map[string]string, int) {
 				walk(join(path, k), x[k], depth+1)
 			}
 		case []any:
-			for i, e := range x {
-				if i >= MaxRawIndex {
-					cut += len(x) - i
-					return
-				}
+			n := min(len(x), MaxRawIndex)
+			cut += len(x) - n
+			for i, e := range x[:n] {
 				walk(join(path, strconv.Itoa(i)), e, depth+1)
 			}
 		case nil:
@@ -206,4 +200,15 @@ func join(path, k string) string {
 		return k
 	}
 	return path + "." + k
+}
+
+// countKeys is how many of keys m has.
+func countKeys(m map[string]string, keys []string) int {
+	n := 0
+	for _, k := range keys {
+		if _, ok := m[k]; ok {
+			n++
+		}
+	}
+	return n
 }
