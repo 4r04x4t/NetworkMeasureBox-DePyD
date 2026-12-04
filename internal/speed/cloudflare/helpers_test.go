@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -47,6 +48,7 @@ type fakeNet struct {
 	lock  *lockstep
 	sleep func(context.Context, time.Duration) error
 	now   func() time.Time
+	woke  chan struct{} // a dial that waited out its fake delay is now connecting
 }
 
 func (n *fakeNet) dial(ctx context.Context, network, address string) (net.Conn, error) {
@@ -67,15 +69,27 @@ func (n *fakeNet) dial(ctx context.Context, network, address string) (net.Conn, 
 	if fail != nil && fail(k) {
 		return nil, fmt.Errorf("fake net: refused")
 	}
-	var d net.Dialer
+	// the small receive buffer is set before the connect: shrinking it on an open connection
+	// leaves the window the peer was offered larger than the buffer, and the sender then waits
+	// out 200 ms zero-window probes (that made one test take 22 s of real time).
+	d := net.Dialer{Control: func(_, _ string, rc syscall.RawConn) error {
+		return rc.Control(func(fd uintptr) {
+			_ = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_RCVBUF, sockBuf)
+		})
+	}}
 	n.lock.dialing(1)
 	defer n.lock.dialing(-1)
+	if delay > 0 && n.woke != nil {
+		select { // after dialing(1): the driver's next step waits for this connect
+		case n.woke <- struct{}{}:
+		default:
+		}
+	}
 	c, err := d.DialContext(ctx, network, n.to)
 	if err != nil {
 		return nil, err
 	}
 	tc := c.(*net.TCPConn)
-	_ = tc.SetReadBuffer(sockBuf)
 	_ = tc.SetWriteBuffer(sockBuf)
 	return n.lock.wrap(tc), nil
 }
@@ -110,7 +124,7 @@ func newBed(t *testing.T) *bed {
 	b.edge = startEdge(t, b.ca)
 	b.lock = newLockstep()
 	b.edge.lock = b.lock
-	b.net = &fakeNet{to: b.edge.addr(), sleep: b.clk.Sleep, now: b.clk.Wall, lock: b.lock}
+	b.net = &fakeNet{to: b.edge.addr(), sleep: b.clk.Sleep, now: b.clk.Wall, lock: b.lock, woke: make(chan struct{}, 1)}
 	b.deps = Deps{Random: seeded(7), UserAgent: testUA, Roots: b.ca.pool, Host: testHost,
 		Resolve: func(context.Context, string) ([]netip.Addr, error) { return b.addrs, nil },
 		Logf: func(ev, class string) {
@@ -170,14 +184,28 @@ func (b *bed) drive(done chan struct{}) {
 			continue
 		}
 		b.awaitProgress()
+		select { // a signal from an earlier step is stale
+		case <-b.net.woke:
+		default:
+		}
 		p0 := b.clk.Pending()
 		b.clk.Advance(b.step)
 		if b.clk.Pending() < p0 {
 			// a sleep or timer fired: wait until its goroutine is back in a Sleep (the
 			// idle loop, the probe, the watch and the coordinator all sleep again), so the
 			// next step never runs ahead of a woken goroutine. Bounded; a sleeper that does
-			// not sleep again (a phase's end) simply ends the wait.
-			_ = b.clk.BlockUntilPending(p0, 500*time.Millisecond)
+			// not sleep again (a phase's end) simply ends the wait. A dial woken from its
+			// fake delay does not sleep again either: it says so on woke, and the lock-step
+			// then holds the next step until it connected and moved.
+			back := make(chan struct{})
+			go func() {
+				_ = b.clk.BlockUntilPending(p0, 500*time.Millisecond)
+				close(back)
+			}()
+			select {
+			case <-back:
+			case <-b.net.woke:
+			}
 		}
 	}
 }
@@ -187,12 +215,17 @@ func (b *bed) drive(done chan struct{}) {
 // broken engine cannot hang the test; a bound that fires is counted in fallbacks, and the
 // lock-step tests assert none fired, so no outcome rests on real-time scheduling.
 func (b *bed) awaitProgress() {
-	for !b.lock.allMoved() {
-		stall := make(chan struct{})
-		go func() {
-			_ = b.clk.BlockUntilWaiters(1<<20, 5*time.Second)
+	if b.lock.allMoved() {
+		return
+	}
+	stop, stall := make(chan struct{}), make(chan struct{})
+	defer close(stop)
+	go func() {
+		if b.clk.Bound(stop, 5*time.Second) {
 			close(stall)
-		}()
+		}
+	}()
+	for !b.lock.allMoved() {
 		select {
 		case <-b.lock.signal:
 		case <-stall:
