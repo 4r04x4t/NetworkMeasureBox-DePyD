@@ -16,7 +16,7 @@ import (
 // hand-edited line cannot hand nmbd a bad value), and a written file reads back the same.
 func TestBoxConfRoundTrip(t *testing.T) {
 	got := parseBoxConf([]byte("isp.contract_down_mbps = 250\nisp.account_id = 4711-A\ntelegram.token = 1:x\n" +
-		"data_cap.period = day\nspeedtest.automated_engine = ookla\nspeedtest.server_id = 0\ngarbage\n"))
+		"data_cap.period = week\nspeedtest.automated_engine = ookla\nspeedtest.server_id = 0\ngarbage\n"))
 	want := map[string]string{"isp.contract_down_mbps": "250.0", "isp.account_id": "4711-A", "speedtest.automated_engine": "ookla",
 		"speedtest.server_id": "auto"} // 0 is the key's word for the program's choice
 	if !maps.Equal(got, want) {
@@ -50,13 +50,14 @@ func TestBoxConfRoundTrip(t *testing.T) {
 func TestBoxSettingsReachTheDaemon(t *testing.T) {
 	p := boxPlaces(t)
 	if err := (boxConf{p}).Write(map[string]string{"speedtest.automated_engine": "cloudflare", "speedtest.mixed_engines": "rtr,iperf3",
-		"speedtest.schedule_mode": "manual", "isp.connection_type": "fiber",
+		"speedtest.schedule_mode": "manual", "data_cap.period": "day", "data_cap.reset_day": "5", "isp.connection_type": "fiber",
 		"isp.name": "Example Net", "isp.contract_down_mbps": "500.0", "isp.guaranteed_up_mbps": "20.5"}); err != nil {
 		t.Fatal(err)
 	}
 	conf := p.webSettings().Read()
 	if conf.Speedtest.AutomatedEngine != schema.SpeedtestAutomatedEngineCloudflare || len(conf.Speedtest.MixedEngines) != 2 ||
-		conf.Speedtest.ScheduleMode != schema.SpeedtestScheduleModeManual || conf.ISP.ConnectionType != "fiber" {
+		conf.Speedtest.ScheduleMode != schema.SpeedtestScheduleModeManual || conf.DataCap.Period != schema.DataCapPeriod("day") ||
+		conf.DataCap.ResetDay != 5 || conf.ISP.ConnectionType != "fiber" {
 		t.Fatalf("settings %+v %+v %+v", conf.Speedtest, conf.DataCap, conf.ISP)
 	}
 	f := readISP(ispConf{src: p.speedconfSource(), box: boxConf{p}})

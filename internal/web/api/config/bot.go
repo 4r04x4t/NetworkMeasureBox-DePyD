@@ -35,6 +35,8 @@ func BoxKeys() []string {
 		"isp.name", "isp.connection_type", "isp.account_id", "isp.circuit_id",
 		"isp.contract_down_mbps", "isp.contract_up_mbps", "isp.guaranteed_down_mbps", "isp.guaranteed_up_mbps",
 		"speedtest.automated_engine", "speedtest.mixed_engines", "speedtest.schedule_mode", "speedtest.server_id",
+		"data_cap.period", "data_cap.reset_day", "data_cap.wired_mb", "data_cap.wifi_mb", "data_cap.usb_mb", "data_cap.lag_mb",
+		"data_cap.decision_wired", "data_cap.decision_wifi", "data_cap.decision_usb", "data_cap.decision_lag", "data_cap.by_type",
 	}
 }
 
