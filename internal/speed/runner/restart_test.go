@@ -22,6 +22,28 @@ func restartFixture(t *testing.T, clk *tclock.FakeClock, rowAge time.Duration) *
 	return f
 }
 
+// crashLoopTests is the tests run by a crash loop: twenty starts at clk, each ended after
+// 59 min; the stick holds a row of long ago.
+func crashLoopTests(t *testing.T, clk *tclock.FakeClock) int {
+	t.Helper()
+	var f *fixture
+	for range 20 {
+		if f != nil {
+			f.r.Close()
+		}
+		g := restartFixture(t, clk, 0)
+		if f != nil {
+			g.eng, g.store = f.eng, f.store
+		} else if _, err := g.store.Append(speedstore.Row{TS: 1, Trigger: "schedule", Status: "ok", Engine: "iperf3"}); err != nil {
+			t.Fatal(err)
+		}
+		f = g
+		f.r.Start()
+		f.pass(59*time.Minute, 5*time.Minute)
+	}
+	return len(f.eng.calls())
+}
+
 // M04B-R11, D6, D8: the first due time is one full interval after the start: with no row, with
 // a row but a start later than 10 min after the boot, with an unsynced clock, with a row in the
 // future. A crash loop therefore starts no test at all.
@@ -59,25 +81,8 @@ func TestRestartWaitsFullInterval(t *testing.T) {
 			t.Errorf("%s: next in %v", name, st.Sched.NextIn)
 		}
 	}
-	// a crash loop: twenty starts, each ended after 59 min; the stick holds a row of long ago
-	clk := late()
-	var f *fixture
-	for range 20 {
-		if f != nil {
-			f.r.Close()
-		}
-		g := restartFixture(t, clk, 0)
-		if f != nil {
-			g.eng, g.store = f.eng, f.store
-		} else if _, err := g.store.Append(speedstore.Row{TS: 1, Trigger: "schedule", Status: "ok", Engine: "iperf3"}); err != nil {
-			t.Fatal(err)
-		}
-		f = g
-		f.r.Start()
-		f.pass(59*time.Minute, 5*time.Minute)
-	}
-	if len(f.eng.calls()) != 0 {
-		t.Errorf("a crash loop started %d tests", len(f.eng.calls()))
+	if n := crashLoopTests(t, late()); n != 0 {
+		t.Errorf("a crash loop started %d tests", n)
 	}
 }
 
