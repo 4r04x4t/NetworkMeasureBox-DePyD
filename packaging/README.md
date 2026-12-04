@@ -142,3 +142,15 @@ nmbd has no fork or exec under its filter, so theme files are checked by a throw
 2. `systemctl enable --now nmb-addon-check.socket`
 
 Without it the appearance page refuses every upload with `check_failed` and shows the built-in look.
+
+## Forward proxy (general build, package N-11p)
+
+`nmb-proxy` is off until the owner turns it on and sets a user and password on the web page
+(`/proxy`). It then listens on port 8443 of the box's owner network addresses (the LAN and AP
+segments nmb-netd publishes in router mode), takes HTTP CONNECT to port 443 only (the owner may
+add ports), refuses plain HTTP, and never connects to the box itself or a private or reserved
+address. No capability. Install steps, as root:
+
+1. `install -m 0755 nmb-proxy /usr/bin/` and `install -m 0644 sysusers.d/nmb-proxy.conf /usr/lib/sysusers.d/`
+2. `systemd-sysusers && install -m 0644 systemd/nmb-proxy.service /etc/systemd/system/`
+3. `systemctl daemon-reload && systemctl enable --now nmb-proxy`

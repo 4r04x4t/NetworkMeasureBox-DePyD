@@ -55,6 +55,11 @@
    "type": "text/javascript; charset=utf-8",
    "etag": "\"e0266a11aad5\""
   },
+  "/assets/p.proxy.5604a5888920.js": {
+   "file": "assets/p.proxy.5604a5888920.js.gz",
+   "type": "text/javascript; charset=utf-8",
+   "etag": "\"5604a5888920\""
+  },
   "/assets/p.remote.5d69b1eaaba5.js": {
    "file": "assets/p.remote.5d69b1eaaba5.js.gz",
    "type": "text/javascript; charset=utf-8",
@@ -140,6 +145,11 @@
    "type": "application/json",
    "etag": "\"81389db0a756\""
   },
+  "/assets/t.de.proxy.80438a768729.json": {
+   "file": "assets/t.de.proxy.80438a768729.json.gz",
+   "type": "application/json",
+   "etag": "\"80438a768729\""
+  },
   "/assets/t.de.remote.a1c032b96cd7.json": {
    "file": "assets/t.de.remote.a1c032b96cd7.json.gz",
    "type": "application/json",
@@ -150,10 +160,10 @@
    "type": "application/json",
    "etag": "\"ef021bbee3ef\""
   },
-  "/assets/t.de.shell.872037dc528e.json": {
-   "file": "assets/t.de.shell.872037dc528e.json.gz",
+  "/assets/t.de.shell.f78f1801b513.json": {
+   "file": "assets/t.de.shell.f78f1801b513.json.gz",
    "type": "application/json",
-   "etag": "\"872037dc528e\""
+   "etag": "\"f78f1801b513\""
   },
   "/assets/t.de.shellsw.b370ab8fc545.json": {
    "file": "assets/t.de.shellsw.b370ab8fc545.json.gz",
@@ -225,6 +235,11 @@
    "type": "application/json",
    "etag": "\"841b2eeb0601\""
   },
+  "/assets/t.en.proxy.205507f776b0.json": {
+   "file": "assets/t.en.proxy.205507f776b0.json.gz",
+   "type": "application/json",
+   "etag": "\"205507f776b0\""
+  },
   "/assets/t.en.remote.3fbfcdd23066.json": {
    "file": "assets/t.en.remote.3fbfcdd23066.json.gz",
    "type": "application/json",
@@ -235,10 +250,10 @@
    "type": "application/json",
    "etag": "\"66f52eaa5498\""
   },
-  "/assets/t.en.shell.b6a03484afd8.json": {
-   "file": "assets/t.en.shell.b6a03484afd8.json.gz",
+  "/assets/t.en.shell.a62f45ce404f.json": {
+   "file": "assets/t.en.shell.a62f45ce404f.json.gz",
    "type": "application/json",
-   "etag": "\"b6a03484afd8\""
+   "etag": "\"a62f45ce404f\""
   },
   "/assets/t.en.shellsw.c90b0dd92b8f.json": {
    "file": "assets/t.en.shellsw.c90b0dd92b8f.json.gz",
@@ -310,6 +325,11 @@
    "type": "application/json",
    "etag": "\"62e82e4d1a68\""
   },
+  "/assets/t.es.proxy.8493e3d81fea.json": {
+   "file": "assets/t.es.proxy.8493e3d81fea.json.gz",
+   "type": "application/json",
+   "etag": "\"8493e3d81fea\""
+  },
   "/assets/t.es.remote.027f95e8e05d.json": {
    "file": "assets/t.es.remote.027f95e8e05d.json.gz",
    "type": "application/json",
@@ -320,10 +340,10 @@
    "type": "application/json",
    "etag": "\"2daa812c9a50\""
   },
-  "/assets/t.es.shell.70ce077683d6.json": {
-   "file": "assets/t.es.shell.70ce077683d6.json.gz",
+  "/assets/t.es.shell.0046d4b7103c.json": {
+   "file": "assets/t.es.shell.0046d4b7103c.json.gz",
    "type": "application/json",
-   "etag": "\"70ce077683d6\""
+   "etag": "\"0046d4b7103c\""
   },
   "/assets/t.es.shellsw.75642291c122.json": {
    "file": "assets/t.es.shellsw.75642291c122.json.gz",
@@ -395,6 +415,11 @@
    "type": "application/json",
    "etag": "\"44020bbabb7f\""
   },
+  "/assets/t.fr.proxy.b884824cb6b8.json": {
+   "file": "assets/t.fr.proxy.b884824cb6b8.json.gz",
+   "type": "application/json",
+   "etag": "\"b884824cb6b8\""
+  },
   "/assets/t.fr.remote.cd678cabb333.json": {
    "file": "assets/t.fr.remote.cd678cabb333.json.gz",
    "type": "application/json",
@@ -405,10 +430,10 @@
    "type": "application/json",
    "etag": "\"4860697abc6d\""
   },
-  "/assets/t.fr.shell.210d1e0b0fbb.json": {
-   "file": "assets/t.fr.shell.210d1e0b0fbb.json.gz",
+  "/assets/t.fr.shell.dc525c20d483.json": {
+   "file": "assets/t.fr.shell.dc525c20d483.json.gz",
    "type": "application/json",
-   "etag": "\"210d1e0b0fbb\""
+   "etag": "\"dc525c20d483\""
   },
   "/assets/t.fr.shellsw.d35bbed9ec71.json": {
    "file": "assets/t.fr.shellsw.d35bbed9ec71.json.gz",
@@ -480,6 +505,11 @@
    "type": "application/json",
    "etag": "\"ca8f2a19199f\""
   },
+  "/assets/t.hu.proxy.6074904416a4.json": {
+   "file": "assets/t.hu.proxy.6074904416a4.json.gz",
+   "type": "application/json",
+   "etag": "\"6074904416a4\""
+  },
   "/assets/t.hu.remote.493f511377f3.json": {
    "file": "assets/t.hu.remote.493f511377f3.json.gz",
    "type": "application/json",
@@ -490,10 +520,10 @@
    "type": "application/json",
    "etag": "\"06ca031d1add\""
   },
-  "/assets/t.hu.shell.312ad0ae8cda.json": {
-   "file": "assets/t.hu.shell.312ad0ae8cda.json.gz",
+  "/assets/t.hu.shell.e34af18d6eea.json": {
+   "file": "assets/t.hu.shell.e34af18d6eea.json.gz",
    "type": "application/json",
-   "etag": "\"312ad0ae8cda\""
+   "etag": "\"e34af18d6eea\""
   },
   "/assets/t.hu.shellsw.4c93598c451b.json": {
    "file": "assets/t.hu.shellsw.4c93598c451b.json.gz",
@@ -565,6 +595,11 @@
    "type": "application/json",
    "etag": "\"bdd7f03f4bc6\""
   },
+  "/assets/t.it.proxy.587d9e89091c.json": {
+   "file": "assets/t.it.proxy.587d9e89091c.json.gz",
+   "type": "application/json",
+   "etag": "\"587d9e89091c\""
+  },
   "/assets/t.it.remote.f64c406a0475.json": {
    "file": "assets/t.it.remote.f64c406a0475.json.gz",
    "type": "application/json",
@@ -575,10 +610,10 @@
    "type": "application/json",
    "etag": "\"c79376eb0b52\""
   },
-  "/assets/t.it.shell.fbf4aaf35e7f.json": {
-   "file": "assets/t.it.shell.fbf4aaf35e7f.json.gz",
+  "/assets/t.it.shell.1c267ed856ce.json": {
+   "file": "assets/t.it.shell.1c267ed856ce.json.gz",
    "type": "application/json",
-   "etag": "\"fbf4aaf35e7f\""
+   "etag": "\"1c267ed856ce\""
   },
   "/assets/t.it.shellsw.ad0e009460bd.json": {
    "file": "assets/t.it.shellsw.ad0e009460bd.json.gz",
@@ -650,6 +685,11 @@
    "type": "application/json",
    "etag": "\"7f6bc93ea58d\""
   },
+  "/assets/t.pt.proxy.8f0ff556a726.json": {
+   "file": "assets/t.pt.proxy.8f0ff556a726.json.gz",
+   "type": "application/json",
+   "etag": "\"8f0ff556a726\""
+  },
   "/assets/t.pt.remote.35e471e8a306.json": {
    "file": "assets/t.pt.remote.35e471e8a306.json.gz",
    "type": "application/json",
@@ -660,10 +700,10 @@
    "type": "application/json",
    "etag": "\"2b34624a8eb6\""
   },
-  "/assets/t.pt.shell.7eb0d7af41f6.json": {
-   "file": "assets/t.pt.shell.7eb0d7af41f6.json.gz",
+  "/assets/t.pt.shell.5f6c8678a3ab.json": {
+   "file": "assets/t.pt.shell.5f6c8678a3ab.json.gz",
    "type": "application/json",
-   "etag": "\"7eb0d7af41f6\""
+   "etag": "\"5f6c8678a3ab\""
   },
   "/assets/t.pt.shellsw.1731f7d587e3.json": {
    "file": "assets/t.pt.shellsw.1731f7d587e3.json.gz",
@@ -735,6 +775,11 @@
    "type": "application/json",
    "etag": "\"d9f2e35b4248\""
   },
+  "/assets/t.pt_br.proxy.6832f1362d4a.json": {
+   "file": "assets/t.pt_br.proxy.6832f1362d4a.json.gz",
+   "type": "application/json",
+   "etag": "\"6832f1362d4a\""
+  },
   "/assets/t.pt_br.remote.d9a97851948d.json": {
    "file": "assets/t.pt_br.remote.d9a97851948d.json.gz",
    "type": "application/json",
@@ -745,10 +790,10 @@
    "type": "application/json",
    "etag": "\"4eaf4dc81a5c\""
   },
-  "/assets/t.pt_br.shell.2a9a9afac7cc.json": {
-   "file": "assets/t.pt_br.shell.2a9a9afac7cc.json.gz",
+  "/assets/t.pt_br.shell.aa0ac6fd5a3b.json": {
+   "file": "assets/t.pt_br.shell.aa0ac6fd5a3b.json.gz",
    "type": "application/json",
-   "etag": "\"2a9a9afac7cc\""
+   "etag": "\"aa0ac6fd5a3b\""
   },
   "/assets/t.pt_br.shellsw.df7305a37694.json": {
    "file": "assets/t.pt_br.shellsw.df7305a37694.json.gz",
@@ -820,6 +865,11 @@
    "type": "application/json",
    "etag": "\"0aa5d213b2d5\""
   },
+  "/assets/t.ro.proxy.420d65d8f79e.json": {
+   "file": "assets/t.ro.proxy.420d65d8f79e.json.gz",
+   "type": "application/json",
+   "etag": "\"420d65d8f79e\""
+  },
   "/assets/t.ro.remote.6037c19bcda9.json": {
    "file": "assets/t.ro.remote.6037c19bcda9.json.gz",
    "type": "application/json",
@@ -830,10 +880,10 @@
    "type": "application/json",
    "etag": "\"aac393bc56e8\""
   },
-  "/assets/t.ro.shell.8611b9ed6227.json": {
-   "file": "assets/t.ro.shell.8611b9ed6227.json.gz",
+  "/assets/t.ro.shell.86d64d4eaccd.json": {
+   "file": "assets/t.ro.shell.86d64d4eaccd.json.gz",
    "type": "application/json",
-   "etag": "\"8611b9ed6227\""
+   "etag": "\"86d64d4eaccd\""
   },
   "/assets/t.ro.shellsw.cbdaff441a0b.json": {
    "file": "assets/t.ro.shellsw.cbdaff441a0b.json.gz",
@@ -905,6 +955,11 @@
    "type": "application/json",
    "etag": "\"0624eda4719c\""
   },
+  "/assets/t.uk.proxy.dcfbdd592424.json": {
+   "file": "assets/t.uk.proxy.dcfbdd592424.json.gz",
+   "type": "application/json",
+   "etag": "\"dcfbdd592424\""
+  },
   "/assets/t.uk.remote.63b52bc376b9.json": {
    "file": "assets/t.uk.remote.63b52bc376b9.json.gz",
    "type": "application/json",
@@ -915,10 +970,10 @@
    "type": "application/json",
    "etag": "\"bce00bba18eb\""
   },
-  "/assets/t.uk.shell.cb422af636ad.json": {
-   "file": "assets/t.uk.shell.cb422af636ad.json.gz",
+  "/assets/t.uk.shell.bcca84292f1a.json": {
+   "file": "assets/t.uk.shell.bcca84292f1a.json.gz",
    "type": "application/json",
-   "etag": "\"cb422af636ad\""
+   "etag": "\"bcca84292f1a\""
   },
   "/assets/t.uk.shellsw.fdb4cbb2fddb.json": {
    "file": "assets/t.uk.shellsw.fdb4cbb2fddb.json.gz",
@@ -990,6 +1045,11 @@
    "type": "application/json",
    "etag": "\"b71cc67ce507\""
   },
+  "/assets/t.zh.proxy.741a2179b8cc.json": {
+   "file": "assets/t.zh.proxy.741a2179b8cc.json.gz",
+   "type": "application/json",
+   "etag": "\"741a2179b8cc\""
+  },
   "/assets/t.zh.remote.6b95e6647816.json": {
    "file": "assets/t.zh.remote.6b95e6647816.json.gz",
    "type": "application/json",
@@ -1000,10 +1060,10 @@
    "type": "application/json",
    "etag": "\"0dbde149b528\""
   },
-  "/assets/t.zh.shell.7714620d9e44.json": {
-   "file": "assets/t.zh.shell.7714620d9e44.json.gz",
+  "/assets/t.zh.shell.0c67996a9a1c.json": {
+   "file": "assets/t.zh.shell.0c67996a9a1c.json.gz",
    "type": "application/json",
-   "etag": "\"7714620d9e44\""
+   "etag": "\"0c67996a9a1c\""
   },
   "/assets/t.zh.shellsw.64d4fa2d4b12.json": {
    "file": "assets/t.zh.shellsw.64d4fa2d4b12.json.gz",
@@ -1035,57 +1095,57 @@
   "de": {
    "file": "shell/de.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"c65392acaa22\""
+   "etag": "\"7cfa1647a8b9\""
   },
   "en": {
    "file": "shell/en.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"df0e7c0411e3\""
+   "etag": "\"e01dd3fa3755\""
   },
   "es": {
    "file": "shell/es.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"75f3bf3b9114\""
+   "etag": "\"b43d520e484b\""
   },
   "fr": {
    "file": "shell/fr.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"12c05785164f\""
+   "etag": "\"30669f137a7e\""
   },
   "hu": {
    "file": "shell/hu.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"6983237f07b9\""
+   "etag": "\"74ae7d7c04c3\""
   },
   "it": {
    "file": "shell/it.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"a54d49169fa7\""
+   "etag": "\"01e3a0e0cb0f\""
   },
   "pt": {
    "file": "shell/pt.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"474b4ecb93a9\""
+   "etag": "\"a520fe827117\""
   },
   "pt_br": {
    "file": "shell/pt_br.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"a57ddc8b25fd\""
+   "etag": "\"a32eee21ac83\""
   },
   "ro": {
    "file": "shell/ro.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"3aa2593cfe82\""
+   "etag": "\"ef7c70d06660\""
   },
   "uk": {
    "file": "shell/uk.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"bf158c010300\""
+   "etag": "\"662068b7a900\""
   },
   "zh": {
    "file": "shell/zh.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"83211ccfc6a9\""
+   "etag": "\"294c6e2799dd\""
   }
  },
  "pages": [
@@ -1100,6 +1160,7 @@
   "/remote",
   "/backup",
   "/remote-shell",
+  "/proxy",
   "/devlog",
   "/update",
   "/appearance",
