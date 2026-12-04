@@ -32,6 +32,9 @@ type Data struct {
 	Minutes    []export.PingMinute // oldest first; the same rows as the ping CSV
 	Outages    []outage.Row
 	Speed      []speedstore.Row
+	// KeyFingerprint is the fingerprint of the key the caller signs the rendered bytes with
+	// (sign.Signer.Fingerprint); "" when the file will not be signed (brief 4.13, B4).
+	KeyFingerprint string
 	// CSV: the links to the data files of the same window (the web route's; false offline).
 	CSV CSVLinks
 }

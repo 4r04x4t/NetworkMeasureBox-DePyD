@@ -182,6 +182,9 @@ func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer)
 	if len(args) > 0 && (args[0] == "--import-python" || strings.HasPrefix(args[0], "--import-python=")) {
 		return importPython(state, args, stdout, stderr), true
 	}
+	if len(args) > 0 && args[0] == "--verify-report" { // brief R-03 B4: no privilege, files only
+		return fulld.VerifyReport(args[1:], stdout, stderr), true
+	}
 	if namesMode(args) {
 		return modeEntry(state, args, stdout, stderr), true
 	}

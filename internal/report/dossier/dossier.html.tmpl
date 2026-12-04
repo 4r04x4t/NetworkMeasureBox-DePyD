@@ -12,6 +12,7 @@
 <section><h2>{{.TestsTitle}}</h2>{{if .TestsNone}}<p>{{.TestsNone}}</p>{{else}}{{template "table" .Tests}}{{end}}</section>
 <section><h2>{{.TargetsTitle}}</h2>{{template "table" .Targets}}</section>
 <section><h2>{{.MinutesTitle}}</h2><p>{{.MinutesIntro}}</p>{{if .MinutesNone}}<p>{{.MinutesNone}}</p>{{else}}{{if .MinutesCut}}<p class="note">{{.MinutesCut}}</p>{{end}}{{template "table" .Minutes}}{{end}}</section>
+<section><h2>{{.CompareTitle}}</h2><p>{{.CompareIntro}}</p>{{if .CompareNone}}<p>{{.CompareNone}}</p>{{else}}{{template "table" .Compare}}{{end}}<p class="note">{{.CompareCountry}}</p></section>
 {{if .Downloads}}<section class="noprint"><h2>{{.DownloadsTitle}}</h2><ul>{{range .Downloads}}<li><a href="{{.Href}}" rel="noopener noreferrer">{{.Text}}</a></li>{{end}}</ul></section>{{end}}
 <footer><p class="disclaimer">{{.Full}}</p><p>{{.Footer}}</p><p>{{.Unsigned}}</p></footer></body></html>
 {{define "table"}}<table><thead><tr>{{range .Head}}<th>{{.}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr>{{range .}}<td{{if .Class}} class="{{.Class}}"{{end}}>{{.Text}}</td>{{end}}</tr>{{end}}</tbody></table>{{end}}
