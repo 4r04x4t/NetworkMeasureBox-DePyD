@@ -1356,5 +1356,20 @@
   "shell.toast_done": "Пристрій прийняв запит.",
   "shell.unsaved": "На цій сторінці є незбережені зміни. Все одно вийти?",
   "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
-  "dashboard.glance_pair": "{label}: {value}"
+  "dashboard.glance_pair": "{label}: {value}",
+  "export.title": "Файли даних",
+  "export.window": "Період",
+  "export.24h": "Останні 24 години",
+  "export.7d": "Останні 7 днів",
+  "export.31d": "Останні 31 день",
+  "export.ping_csv": "Пінг за хвилинами (CSV)",
+  "export.speed_csv": "Тести швидкості (CSV)",
+  "export.speed_detailed_csv": "Тести швидкості, усі дані (CSV)",
+  "export.outages_csv": "Збої (CSV)",
+  "export.events_csv": "Журнал подій (CSV)",
+  "export.speedlog_open": "Відкрити журнал тестів",
+  "export.speedlog_download": "Завантажити журнал тестів (HTML)",
+  "export.hint": "Файли містять власні вимірювання цього пристрою за період і мають його підпис.",
+  "speed.detail_title": "Деталі тесту",
+  "speed.detail_hint": "Натисніть рядок, щоб побачити всі значення тесту."
 }

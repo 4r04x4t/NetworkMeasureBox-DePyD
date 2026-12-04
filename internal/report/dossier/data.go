@@ -40,7 +40,7 @@ type Data struct {
 }
 
 // CSVLinks are the addresses of the window's CSV files ("" none).
-type CSVLinks struct{ Ping, Speed, Outages string }
+type CSVLinks struct{ Ping, Speed, Outages, SpeedDetailed, Events string }
 
 // Window bounds (brief 4.15): 1 h to 120 d.
 const (

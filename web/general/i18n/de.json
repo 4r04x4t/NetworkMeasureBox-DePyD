@@ -1356,5 +1356,20 @@
   "shell.toast_done": "Von der Box angenommen.",
   "shell.unsaved": "Auf dieser Seite gibt es ungespeicherte Änderungen. Trotzdem verlassen?",
   "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
-  "dashboard.glance_pair": "{label}: {value}"
+  "dashboard.glance_pair": "{label}: {value}",
+  "export.title": "Datendateien",
+  "export.window": "Zeitraum",
+  "export.24h": "Letzte 24 Stunden",
+  "export.7d": "Letzte 7 Tage",
+  "export.31d": "Letzte 31 Tage",
+  "export.ping_csv": "Ping je Minute (CSV)",
+  "export.speed_csv": "Speedtests (CSV)",
+  "export.speed_detailed_csv": "Speedtests, alle Angaben (CSV)",
+  "export.outages_csv": "Ausfälle (CSV)",
+  "export.events_csv": "Ereignisprotokoll (CSV)",
+  "export.speedlog_open": "Speedtest-Protokoll öffnen",
+  "export.speedlog_download": "Speedtest-Protokoll herunterladen (HTML)",
+  "export.hint": "Die Dateien enthalten die eigenen Messungen dieser Box im Zeitraum und tragen ihre Signatur.",
+  "speed.detail_title": "Testdetails",
+  "speed.detail_hint": "Klicken Sie auf eine Zeile, um alle Werte des Tests zu sehen."
 }

@@ -35,7 +35,14 @@ function build() {
   });
   n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('speed.none')), now: c.el('p', 'muted'), paused: c.el('div', 'muted'), skipped: c.el('p', 'muted'),
     start: c.el('button', '', c.t('speed.start')), stop: c.el('button', '', c.t('speed.stop')), settings: c.el('a', '', c.t('speed.settings')),
-    more: c.el('button', '', c.t('speed.more')), filter: c.el('select'), cursor: '', next: null };
+    more: c.el('button', '', c.t('speed.more')), filter: c.el('select'), cursor: '', next: null,
+    detail: c.el('section', 'card'), detailList: c.el('dl', 'kv') };
+  c.add(n.detail, c.el('h2', '', c.t('speed.detail_title')), n.detailList);
+  c.show(n.detail, false);
+  n.body.addEventListener('click', (e) => {
+    const tr = e.target && typeof e.target.closest === 'function' ? e.target.closest('tr') : null;
+    if (tr && tr.row) detail(tr.row);
+  });
   n.settings.setAttribute('href', '/speed/settings');
   for (const b of [n.start, n.stop, n.more]) b.type = 'button';
   n.start.addEventListener('click', start);
@@ -55,8 +62,9 @@ function build() {
   c.show(n.skipped, false);
   const tb = c.add(c.el('table'), c.add(c.el('thead'), head), n.body);
   c.add(c.root, c.el('h1', '', c.t('page.speed.title')), n.now, n.paused, c.add(c.el('p'), n.start, n.stop), c.add(c.el('p'), n.settings),
-    c.add(c.el('label', '', c.t('speed.filter')), n.filter),
-    c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty, n.skipped, n.more));
+    c.add(c.el('label', '', c.t('speed.filter')), n.filter), c.el('p', 'hint', c.t('speed.detail_hint')),
+    c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty, n.skipped, n.more), n.detail, exportCard([[c.t('export.speed_csv'), '/api/report/csv/speed', true], [c.t('export.speed_detailed_csv'), '/api/report/csv/speed_detailed', true], [c.t('export.speedlog_open'), '/api/report/speedlog', false],
+    [c.t('export.speedlog_download'), '/api/report/speedlog', 'dl']]));
 }
 
 function makeRow() {
@@ -82,6 +90,22 @@ function fillRow(tr, r) {
   c.bind(cells[8], word(r.trigger) ? c.code('trigger', r.trigger) : '');
   c.bind(cells[9], joined(r.client_ip, r.client_ipv6));
   c.bind(cells[10], joined(r.bound_iface, r.bound_ip));
+}
+
+// detail: every member of one result row (the row the person clicked), as the box sent it; an
+// object member is left out, a long text is cut.
+function detail(r) {
+  const keys = Object.keys(r).filter((k) => /^[a-z0-9_]{1,40}$/.test(k) && r[k] !== undefined && typeof r[k] !== 'object').sort().slice(0, 120);
+  const items = [];
+  for (const k of keys) {
+    const v = r[k];
+    const text = k === 'ts' || k.endsWith('_ts') ? c.fmt.time(v) || String(v) : k.endsWith('_bps') ? c.fmt.mbit(v) : k.endsWith('_us') ? c.fmt.ms(v) : String(v);
+    items.push(c.el('dt', '', k), c.el('dd', '', String(text).slice(0, 300)));
+  }
+  n.detailList.replaceChildren();
+  c.add(n.detailList, ...items);
+  c.show(n.detail, true);
+  if (n.detail.scrollIntoView) n.detail.scrollIntoView({ block: 'nearest' });
 }
 
 function rowKey(r) { return Number.isInteger(r.id) ? 'id' + r.id : 'ts' + String(r.ts) + '/' + str(r.engine); }
@@ -238,6 +262,40 @@ function speedTopic(v) {
   const id = latest && Number.isInteger(latest.id) ? latest.id : null;
   if (id !== null && latestId !== null && id !== latestId) load(true);
   if (id !== null) latestId = id;
+}
+
+
+// exportCard (package EXPORTS): the data files of a chosen period, owner only and signed by the
+// box: CSV files (downloaded) and, on the speed page, the detailed speed test log (HTML, opened
+// or downloaded). An entry is [text, path, true for a CSV | false to open | 'dl' to download].
+function exportCard(files) {
+  const pick = c.el('select');
+  for (const [w, text] of [['24h', c.t('export.24h')], ['7d', c.t('export.7d')], ['31d', c.t('export.31d')]]) {
+    const o = c.el('option', '', text);
+    o.value = w;
+    pick.appendChild(o);
+  }
+  pick.name = 'export_window';
+  pick.value = '24h';
+  const lang = (document.documentElement.lang || 'en').toLowerCase().replace('-', '_');
+  const links = files.map(([text, path, csv]) => {
+    const a = c.el('a', 'button', text);
+    a.dataset.path = path;
+    a.dataset.kind = csv === true ? 'csv' : csv || 'open';
+    if (csv === true) a.setAttribute('download', '');
+    else a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noreferrer');
+    return a;
+  });
+  const href = () => links.forEach((a) => {
+    const q = '?window=' + encodeURIComponent(pick.value) + (a.dataset.kind === 'csv' ? '' : '&lang=' + encodeURIComponent(lang)) +
+      (a.dataset.kind === 'dl' ? '&download=1' : '');
+    a.setAttribute('href', a.dataset.path + q);
+  });
+  pick.addEventListener('change', href);
+  href();
+  return c.add(c.el('section', 'card'), c.el('h2', '', c.t('export.title')), c.add(c.el('p'), c.add(c.el('label', '', c.t('export.window')), pick)),
+    c.add(c.el('p', 'actions'), ...links), c.el('p', 'hint', c.t('export.hint')));
 }
 
 export default {

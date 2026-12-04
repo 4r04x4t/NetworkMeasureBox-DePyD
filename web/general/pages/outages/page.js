@@ -39,7 +39,7 @@ function build() {
   const filters = c.add(c.el('p'), c.add(c.el('label', '', c.t('outages.from')), n.from), c.add(c.el('label', '', c.t('outages.to')), n.to));
   c.add(c.root, c.el('h1', '', c.t('page.outages.title')), n.sum, filters,
     c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty, n.more), c.el('p', 'hint', c.t('outages.unsynced_hint')),
-    report());
+    report(), exportCard([[c.t('export.outages_csv'), '/api/report/csv/outages', true], [c.t('export.events_csv'), '/api/report/csv/events', true]]));
 }
 
 // report: the SLA dossier of a chosen period (R-03b), opened as its own page in the page's language.
@@ -142,6 +142,40 @@ async function load(first) {
     c.notice(err.key || 'error.unreachable');
   }
   if (n && c === mine) n.more.disabled = false;
+}
+
+
+// exportCard (package EXPORTS): the data files of a chosen period, owner only and signed by the
+// box: CSV files (downloaded) and, on the speed page, the detailed speed test log (HTML, opened
+// or downloaded). An entry is [text, path, true for a CSV | false to open | 'dl' to download].
+function exportCard(files) {
+  const pick = c.el('select');
+  for (const [w, text] of [['24h', c.t('export.24h')], ['7d', c.t('export.7d')], ['31d', c.t('export.31d')]]) {
+    const o = c.el('option', '', text);
+    o.value = w;
+    pick.appendChild(o);
+  }
+  pick.name = 'export_window';
+  pick.value = '24h';
+  const lang = (document.documentElement.lang || 'en').toLowerCase().replace('-', '_');
+  const links = files.map(([text, path, csv]) => {
+    const a = c.el('a', 'button', text);
+    a.dataset.path = path;
+    a.dataset.kind = csv === true ? 'csv' : csv || 'open';
+    if (csv === true) a.setAttribute('download', '');
+    else a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noreferrer');
+    return a;
+  });
+  const href = () => links.forEach((a) => {
+    const q = '?window=' + encodeURIComponent(pick.value) + (a.dataset.kind === 'csv' ? '' : '&lang=' + encodeURIComponent(lang)) +
+      (a.dataset.kind === 'dl' ? '&download=1' : '');
+    a.setAttribute('href', a.dataset.path + q);
+  });
+  pick.addEventListener('change', href);
+  href();
+  return c.add(c.el('section', 'card'), c.el('h2', '', c.t('export.title')), c.add(c.el('p'), c.add(c.el('label', '', c.t('export.window')), pick)),
+    c.add(c.el('p', 'actions'), ...links), c.el('p', 'hint', c.t('export.hint')));
 }
 
 export default {

@@ -1356,5 +1356,20 @@
   "shell.toast_done": "Acceptat de dispozitiv.",
   "shell.unsaved": "Pe această pagină există modificări nesalvate. O părăsiți totuși?",
   "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
-  "dashboard.glance_pair": "{label}: {value}"
+  "dashboard.glance_pair": "{label}: {value}",
+  "export.title": "Fișiere de date",
+  "export.window": "Perioadă",
+  "export.24h": "Ultimele 24 de ore",
+  "export.7d": "Ultimele 7 zile",
+  "export.31d": "Ultimele 31 de zile",
+  "export.ping_csv": "Ping pe minut (CSV)",
+  "export.speed_csv": "Teste de viteză (CSV)",
+  "export.speed_detailed_csv": "Teste de viteză, toate detaliile (CSV)",
+  "export.outages_csv": "Întreruperi (CSV)",
+  "export.events_csv": "Jurnal de evenimente (CSV)",
+  "export.speedlog_open": "Deschide jurnalul testelor",
+  "export.speedlog_download": "Descarcă jurnalul testelor (HTML)",
+  "export.hint": "Fișierele conțin măsurătorile acestei cutii din perioadă și poartă semnătura ei.",
+  "speed.detail_title": "Detaliile testului",
+  "speed.detail_hint": "Faceți clic pe un rând pentru toate valorile testului."
 }

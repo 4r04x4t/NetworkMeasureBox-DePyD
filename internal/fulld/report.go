@@ -274,6 +274,20 @@ func writeCSV(ctx context.Context, st *sqlite.Store, src ispConf, kind string, s
 		}
 		return export.WriteSpeed(ctx, out, &slicePager[speedstore.Row]{rows: rows,
 			key: func(r *speedstore.Row) export.Key { return export.Key{TS: r.TS, ID: r.ID, Valid: true} }}, o)
+	case report.KindSpeedDetailed:
+		rows, err := speedRows(ctx, st, start, end)
+		if err != nil {
+			return err
+		}
+		slices.Reverse(rows) // newest first, as the speed CSV
+		return export.WriteSpeedDetailed(ctx, out, rows)
+	case report.KindEvents:
+		rows, err := eventRows(ctx, st, start, end)
+		if err != nil {
+			return err
+		}
+		return export.WriteEvents(ctx, out, &slicePager[export.Event]{rows: rows,
+			key: func(e *export.Event) export.Key { return export.Key{TS: e.TS, ID: e.ID, Valid: true} }})
 	case report.KindOutages:
 		rows, err := outageCSVRows(ctx, st, src, start, end)
 		if err != nil {
@@ -283,6 +297,33 @@ func writeCSV(ctx context.Context, st *sqlite.Store, src ispConf, kind string, s
 			key: func(o *export.Outage) export.Key { return export.Key{TS: o.StartTS, ID: o.ID, Valid: true} }})
 	}
 	return errors.New("fulld: unknown CSV kind")
+}
+
+// eventRows are the stored events of the window, newest first (at most 100 000).
+func eventRows(ctx context.Context, st *sqlite.Store, start, end int64) ([]export.Event, error) {
+	var out []export.Event
+	var cur store.Cursor
+	for {
+		p, err := st.Events(ctx, time.UnixMilli(start), time.UnixMilli(end), cur, store.MaxPage)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range p.Rows {
+			out = append(out, export.Event{ID: e.ID, TS: store.MS(e.TS), Severity: e.Severity, Source: e.Source, Kind: e.Kind,
+				Detail: e.Detail.Or("")})
+		}
+		if p.Next == "" || len(out) >= 100_000 {
+			break
+		}
+		cur = p.Next
+	}
+	slices.SortFunc(out, func(a, b export.Event) int { // newest first: the pager's order
+		if a.TS != b.TS {
+			return cmp.Compare(b.TS, a.TS)
+		}
+		return cmp.Compare(b.ID, a.ID)
+	})
+	return out, nil
 }
 
 // outageCSVRows are the outage CSV's rows: R-01's outages of the window (the dossier's figures),

@@ -1356,5 +1356,20 @@
   "shell.toast_done": "设备已接受。",
   "shell.unsaved": "此页面有未保存的更改。仍要离开吗？",
   "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
-  "dashboard.glance_pair": "{label}：{value}"
+  "dashboard.glance_pair": "{label}：{value}",
+  "export.title": "数据文件",
+  "export.window": "时段",
+  "export.24h": "最近 24 小时",
+  "export.7d": "最近 7 天",
+  "export.31d": "最近 31 天",
+  "export.ping_csv": "每分钟延迟（CSV）",
+  "export.speed_csv": "测速（CSV）",
+  "export.speed_detailed_csv": "测速（全部详细信息，CSV）",
+  "export.outages_csv": "中断（CSV）",
+  "export.events_csv": "事件日志（CSV）",
+  "export.speedlog_open": "打开测速日志",
+  "export.speedlog_download": "下载测速日志（HTML）",
+  "export.hint": "这些文件包含本设备在该时段内的测量结果，并带有其签名。",
+  "speed.detail_title": "测试详情",
+  "speed.detail_hint": "点击某一行可查看该测试的全部数值。"
 }
