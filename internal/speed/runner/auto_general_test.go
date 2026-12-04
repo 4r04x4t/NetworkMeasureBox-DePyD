@@ -17,8 +17,8 @@ import (
 	"nmb/internal/speed/budget"
 	"nmb/internal/speed/sched"
 	"nmb/internal/speedstore"
-	"nmb/internal/testbed/tier"
 	tclock "nmb/internal/testbed/clock"
+	"nmb/internal/testbed/tier"
 )
 
 // The measurement automation's tests (package AUTO): the cron schedule, the traffic gate, the
