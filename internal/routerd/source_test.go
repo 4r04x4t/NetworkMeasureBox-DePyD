@@ -268,7 +268,8 @@ func forbiddenImport(path string) bool {
 // SPD-1 adds the speed.results verb of the server (speed.go) and its client (resultscli.go).
 // M-04a adds the runner's verbs on the server (speedrun.go) and the speed test client (speedcli.go).
 var ipcFiles = map[string]bool{"status.go": true, "notices.go": true, "sockops.go": true, "statuscli.go": true,
-	"speed.go": true, "resultscli.go": true, "speedrun.go": true, "speedcli.go": true,
+	"speed.go": true, "resultscli.go": true, "callroot_general.go": true, // P-02: the update CLI's one call
+	"speedrun.go": true, "speedcli.go": true,
 	// M-02a: the verb probe.outages (root only) is declared beside the list it serves
 	"outage.go": true,
 	// S-11g: the callers of the bot's verbs (the general build opens five, the router none)

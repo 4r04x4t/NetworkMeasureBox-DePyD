@@ -356,6 +356,7 @@ func TestEveryUseOfTheProcessIsListed(t *testing.T) {
 		"main.go main: os.Stdout",
 		"main.go writeOOM: os.WriteFile",
 		// P-10a: the password from standard input, behind the filter (startWebPassword)
+		"profile_full.go configEntry: os.Stdin",   // P-02: the yes of --update-apply, behind the filter (updateEntry)
 		"profile_full.go setWebPassword: os.File", // the type of its input, which startWebPassword gives
 		"profile_full.go startWebPassword: os.Stdin",
 		"profile_router.go routerDeps: os.Getpid",
@@ -389,8 +390,8 @@ func TestSandboxNamesAreTheReviewedOnes(t *testing.T) {
 			return true
 		})
 	}
-	if uses["Install"] != 1 || uses["Require"] != 16 { // N-03 part 3: modeEntry; C-02c: importPython
-		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 16 (all uses: %v)", uses["Install"], uses["Require"], uses)
+	if uses["Install"] != 1 || uses["Require"] != 17 { // N-03 part 3: modeEntry; C-02c: importPython; P-02: updateEntry
+		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 17 (all uses: %v)", uses["Install"], uses["Require"], uses)
 	}
 	for name := range uses {
 		switch name {
