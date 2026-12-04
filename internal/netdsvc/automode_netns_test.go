@@ -33,8 +33,7 @@ func TestAutoModeInNamespace(t *testing.T) {
 		ctx, stop := context.WithCancel(tier.RealDeadline(t, 60*time.Second))
 		defer stop()
 		real := nmbclock.New(nil, nil) // socket deadlines are wall times
-		var mac [6]byte
-		copy(mac[:], box.Link("v0").MAC)
+		mac := [6]byte(box.Link("v0").MAC)
 
 		b, _ := autoBed(t, map[string]string{"mode": "auto", "wan_interface": "eth1"})
 		b.ctl.auto.probe.Offer = func(ctx context.Context, _ string, _ [6]byte, self netip.Addr) (got bool, err error) {
