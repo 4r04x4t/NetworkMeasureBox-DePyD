@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	absvc "nmb/internal/adblock/svc"
 	"os"
 
 	"nmb/internal/netd/dhcpd"
@@ -121,6 +122,9 @@ func (a *applier) servedLAN() *ownAddr {
 	return nil
 }
 
+// maxPublishedSegments is nmb-adblock's bound: a longer list is no list.
+const maxPublishedSegments = absvc.MaxSegments
+
 // segment is one more LAN segment in the published file.
 type segment struct {
 	Link string `json:"link"`
@@ -141,10 +145,15 @@ func (a *applier) publish() {
 		Addr      string    `json:"addr"`
 		Upstreams []string  `json:"upstreams,omitempty"` // dns_mode custom (dnsplan.go)
 		Fallback  []string  `json:"fallback,omitempty"`
-		Segments  []segment `json:"segments,omitempty"` // the access point's segment (apseg.go)
+		Segments  []segment `json:"segments,omitempty"` // the access point's and the VPN's segments
 	}{Link: at.Link, Addr: at.Prefix.String()}
 	if a.apAddr != nil && a.apAddr.Link != at.Link {
 		out.Segments = []segment{{Link: a.apAddr.Link, Addr: a.apAddr.Prefix.String()}}
+	}
+	for _, v := range a.vpnSegs { // the VPNs' clients (vpnseg.go), within the forwarder's bound
+		if v.Link != at.Link && len(out.Segments) < maxPublishedSegments {
+			out.Segments = append(out.Segments, v)
+		}
 	}
 	if a.dnsPlan != nil {
 		if p, err := a.dnsPlan(); err == nil {

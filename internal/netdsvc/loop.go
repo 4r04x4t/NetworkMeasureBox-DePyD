@@ -240,6 +240,9 @@ func (l *Loop) step(ctx context.Context, s *rtnl.Snapshot) {
 		l.Firewall.Step(ctx, s)
 		fw := l.Firewall.Status()
 		l.noteFlood(fw.Flood)
+		if l.Mode != nil && l.Mode.ap != nil {
+			l.Mode.ap.refreshVPN(s)
+		}
 		l.mu.Lock()
 		l.st.Firewall = &fw
 	}

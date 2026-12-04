@@ -113,10 +113,28 @@
       ]
     },
     {
+      "id": "system",
+      "path": "/system",
+      "title_key": "page.system.title",
+      "label_key": "page.system.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "proxy",
       "path": "/proxy",
       "title_key": "page.proxy.title",
       "label_key": "page.proxy.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "maint",
+      "path": "/maintenance",
+      "title_key": "page.maint.title",
+      "label_key": "page.maint.label",
       "topics": [
         "status"
       ]

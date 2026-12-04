@@ -36,6 +36,9 @@ type Service struct {
 	Now    func() time.Time             // wall time for created_ts (nil: Clock.Wall)
 	Gen    func() (psk, priv wgkey.Key) // key source (nil: wgkey)
 	Netd   Netd                         // nil: no firewall inputs are reported (tests)
+	// LANFile is nmb-netd's LAN file for the DNS forwarder ("": profiles keep the owner's DNS
+	// list only; dns.go).
+	LANFile string
 
 	mu     sync.Mutex
 	failed string     // the last start's error code, kept until the next start

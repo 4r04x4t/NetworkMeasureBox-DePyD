@@ -187,6 +187,9 @@ func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer)
 	if len(args) == 1 && args[0] == "--addon-check" { // package P-09s: started by nmb-addon-check.socket only
 		return addonCheck(state, os.Stdin, stdout, stderr), true
 	}
+	if len(args) == 1 && args[0] == "--selftest" { // package G6: read-only checks, root's CLI
+		return selftest(state, stdout, stderr), true
+	}
 	if len(args) > 0 && args[0] == "--verify-report" { // brief R-03 B4: no privilege, files only
 		return fulld.VerifyReport(args[1:], stdout, stderr), true
 	}
@@ -300,11 +303,15 @@ func updateEntry(state sandbox.Outcome, args []string, stdin io.Reader, stdout, 
 	if _, err := sandbox.Require(state); err != nil {
 		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
 	}
+	return fulld.UpdateSystem(op, yes, rootCall(), stdin, stdout, stderr)
+}
+
+// rootCall asks the daemon one verb as root's CLI over the control socket.
+func rootCall() func(ctx context.Context, verb string, out any) error {
 	clk, folder := clock.New(nil, nil), fulld.System().Folder()
-	call := func(ctx context.Context, verb string, out any) error {
+	return func(ctx context.Context, verb string, out any) error {
 		return routerd.CallRoot(ctx, clk, folder, verb, struct{}{}, out)
 	}
-	return fulld.UpdateSystem(op, yes, call, stdin, stdout, stderr)
 }
 
 // addonCheck is --addon-check (package P-09s): one add-on file on standard input, the verdict
@@ -315,4 +322,13 @@ func addonCheck(state sandbox.Outcome, in io.Reader, stdout, stderr io.Writer) i
 		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
 	}
 	return check.Run(in, stdout)
+}
+
+// selftest is --selftest (package G6): the read-only checks of the daemon and of the
+// maintenance helper's audit, behind the same Require as every other command.
+func selftest(state sandbox.Outcome, stdout, stderr io.Writer) int {
+	if _, err := sandbox.Require(state); err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return fulld.SelftestSystem(rootCall(), stdout)
 }

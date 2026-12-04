@@ -254,6 +254,7 @@ type applier struct {
 	newAPDHCP  NewDHCP
 	apAddr     *ownAddr
 	apDHCP     *dhcpRun
+	vpnSegs    []segment // the VPN segments last published (vpnseg.go)
 }
 
 // ownAddr is the LAN address NMB added.

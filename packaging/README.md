@@ -164,6 +164,22 @@ Install steps, as root, after nmbd:
 3. `install -m 0644 systemd/nmb-remote.path systemd/nmb-remote.service systemd/nmb-remote-revert.timer /etc/systemd/system/`
 4. `systemctl daemon-reload && systemctl enable --now nmb-remote.path nmb-remote-revert.timer`
 
+## System actions (general build, package G1)
+
+The owner reboots the box, restarts NMB's own services and reads the task list, the journal and
+the OS package update check on the `/system` page. nmbd writes a small request to
+`/var/lib/nmbd/sysact/want`; `nmb-sysact.path` starts `nmb-sysact.service`, the root helper
+`/usr/lib/nmbd/nmb-sysact-apply`. It does only what its allow lists name (reboot; restart of
+`nmbd`, `nmb-netd`, `nmb-bot`, `nmb-adblock`, `nmb-ookla`, `nmb-wg`; tasks without command lines;
+the journal of those units or the boot's warnings; the package check from the cached lists),
+refuses a request older than 120 s or seen before, and publishes results in `/var/lib/nmb-sysact`
+(0644). Install steps, as root, after nmbd:
+
+1. `install -d -o nmbd -g nmbd -m 0700 /var/lib/nmbd/sysact` (nmbd's filter refuses mkdir)
+2. `install -m 0755 nmb-sysact-apply /usr/lib/nmbd/`
+3. `install -m 0644 systemd/nmb-sysact.path systemd/nmb-sysact.service /etc/systemd/system/`
+4. `systemctl daemon-reload && systemctl enable --now nmb-sysact.path`
+
 ## Add-on checker (general build, package P-09s)
 
 nmbd has no fork or exec under its filter, so theme files are checked by a throw-away
@@ -187,3 +203,23 @@ address. No capability. Install steps, as root:
 1. `install -m 0755 nmb-proxy /usr/bin/` and `install -m 0644 sysusers.d/nmb-proxy.conf /usr/lib/sysusers.d/`
 2. `systemd-sysusers && install -m 0644 systemd/nmb-proxy.service /etc/systemd/system/`
 3. `systemctl daemon-reload && systemctl enable --now nmb-proxy`
+
+## Maintenance (general build, package G6)
+
+The owner's Maintenance page (System menu) shows the audit of the NMB services, free disk room,
+time sync and DNS, the kernel tuning and a drivers report. nmbd writes a small request to
+`/var/lib/nmbd/maint/want`; `nmb-maint.path` starts `nmb-maint.service`, the root helper
+`/usr/lib/nmbd/nmb-maint-apply`, and `nmb-maint.timer` runs it every hour for the audit. It reads
+the request as untrusted input and does only this: restart one NMB service of a fixed list
+(never nmbd, never a unit of the base), write `net.*` kernel values of a fixed allow-list with
+ranges (runtime only, nothing under `/etc`; the values before the first change are kept in
+`/var/lib/nmb-maint/sysctl-backup.json` and put back on request; a reboot also gives the base's
+values back), and read kernel messages and `/sys` for missing firmware and devices without a
+driver (nothing is downloaded). It publishes `/var/lib/nmb-maint/status.json`. `nmbd --selftest`
+prints the read-only checks of the daemon and of this audit (exit 1 when one fails).
+Install steps, as root, after nmbd:
+
+1. `install -d -o nmbd -g nmbd -m 0700 /var/lib/nmbd/maint` (nmbd's filter refuses mkdir)
+2. `install -m 0755 nmb-maint-apply /usr/lib/nmbd/`
+3. `install -m 0644 systemd/nmb-maint.path systemd/nmb-maint.service systemd/nmb-maint.timer /etc/systemd/system/`
+4. `systemctl daemon-reload && systemctl enable --now nmb-maint.path nmb-maint.timer`

@@ -56,7 +56,7 @@ func (s *Service) Add(ctx context.Context, r AddRequest) (*Issued, string) {
 	if code != "" {
 		return nil, code
 	}
-	text, err := profile.Write(profile.Input{Name: p.Name, PrivateKey: priv, IPv4: p.IPv4, IPv6: p.IPv6, DNS: set.DNS, ServerKey: key.Public(), PSK: p.PSK, Endpoint: ep})
+	text, err := profile.Write(profile.Input{Name: p.Name, PrivateKey: priv, IPv4: p.IPv4, IPv6: p.IPv6, DNS: s.profileDNS(set), ServerKey: key.Public(), PSK: p.PSK, Endpoint: ep})
 	if err != nil {
 		return nil, "invalid"
 	}
