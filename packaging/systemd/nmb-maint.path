@@ -1,0 +1,11 @@
+# The maintenance request watch (package G6): nmbd writes /var/lib/nmbd/maint/want (its own
+# folder, made at install, 0700); this starts the root helper once per change.
+[Unit]
+Description=NetworkMeasureBox maintenance request watch
+
+[Path]
+PathChanged=/var/lib/nmbd/maint/want
+Unit=nmb-maint.service
+
+[Install]
+WantedBy=multi-user.target
