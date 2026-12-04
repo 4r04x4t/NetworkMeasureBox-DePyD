@@ -21,8 +21,9 @@ import (
 // the LAN's trust (RouterLinks.WLAN), it gets its own /24 next to the LAN's (the LAN's address
 // with the third byte one up, or the next free one) and its own DHCP service. Bridging it into
 // the LAN is not done: the LAN link may carry an address the owner set, which a bridge port
-// would strand. The DNS forwarder serves the LAN link only, so the access point's clients get the
-// line's resolvers from DHCP.
+// would strand. The DNS forwarder serves the segment too (lan.json lists it), so with the forwarder
+// published the access point's DHCP hands out the box's address on the segment; without it, the
+// line's resolvers.
 
 // apSegTries is how many /24 next to the LAN's are tried.
 const apSegTries = 8
@@ -123,7 +124,10 @@ func (a *applier) startAPDHCP(s *rtnl.Snapshot, link string, p netip.Prefix, lea
 	start, end := b, b
 	start[3], end[3] = 100, 200
 	var dns []netip.Addr
-	if a.dns != nil {
+	switch {
+	case a.lanFile != "":
+		dns = []netip.Addr{p.Addr()} // the box's forwarder on the segment, as on the LAN
+	case a.dns != nil:
 		dns = a.dns()
 	}
 	plan := dhcpd.Plan{Addr: p, Start: netip.AddrFrom4(start), End: netip.AddrFrom4(end), Lease: lease, DNS: dns}

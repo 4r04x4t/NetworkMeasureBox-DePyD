@@ -40,9 +40,10 @@ func TestServeInNamespace(t *testing.T) {
 			return a, err
 		}
 		s.pool.Set([]netip.AddrPort{netip.AddrPortFrom(ispIP, 53)}, nil)
+		s.Resolver = func() []netip.Addr { return []netip.Addr{ispIP} } // the line's resolver, chosen again when the file changes
 		s.h.Policy.Store(&serve.Policy{Blocking: true, Rules: &match.Rules{List: match.Build([]string{"ads.example.com"})}})
 		ctx, cancel := context.WithCancel(context.Background())
-		defer func() { cancel(); s.ls.close() }()
+		defer func() { cancel(); s.ls.close(); s.closeSegs() }()
 		follow := func() { _ = box.Do(func() error { s.followLAN(ctx); return nil }) }
 		follow()
 		if l, _ := s.ls.where(); l.Link != "" {
@@ -65,6 +66,33 @@ func TestServeInNamespace(t *testing.T) {
 		if a := askIn(t, isp, netip.AddrPortFrom(wanIP, 53), "www.example.com.", false); a != nil {
 			t.Fatal("answered on the WAN")
 		}
+		// the access point's segment: listed in segments, served on its own link and address
+		apIP, apc := segment(b, box)
+		raw, _ = json.Marshal(LAN{Link: "lan0", Addr: netip.PrefixFrom(lanIP, 24).String(), Segments: []Segment{{Link: "ap0", Addr: netip.PrefixFrom(apIP, 24).String()}}})
+		if err := os.WriteFile(s.LANPath, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		follow()
+		ap := netip.AddrPortFrom(apIP, 53)
+		for _, tcp := range []bool{false, true} {
+			if a := askIn(t, apc, ap, "ads.example.com.", tcp); a == nil || a.Answer[0].(*dns.A).A.String() != "0.0.0.0" {
+				t.Fatalf("ap tcp %v: not blocked: %v", tcp, a)
+			}
+			if a := askIn(t, apc, ap, "www.example.com.", tcp); a == nil || a.Answer[0].(*dns.A).A.String() != "192.0.2.7" {
+				t.Fatalf("ap tcp %v: not forwarded: %v", tcp, a)
+			}
+		}
+		if a := askIn(t, cl, lan, "www.example.com.", false); a == nil {
+			t.Fatal("the LAN stopped answering with the segment")
+		}
+		raw, _ = json.Marshal(LAN{Link: "lan0", Addr: netip.PrefixFrom(lanIP, 24).String()})
+		if err := os.WriteFile(s.LANPath, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		follow()
+		if a := askIn(t, apc, ap, "www.example.com.", false); a != nil {
+			t.Fatal("still answering on the segment after it left the file")
+		}
 		_ = os.Remove(s.LANPath)
 		follow()
 		if a := askIn(t, cl, lan, "www.example.com.", false); a != nil {
@@ -84,6 +112,16 @@ func topology(b *netns.Bed, box, cl, isp *netns.Node) (lanIP, wanIP, ispIP netip
 	b.Addr(box, "wan0", netip.PrefixFrom(wanIP, 24))
 	b.Addr(isp, "i0", netip.PrefixFrom(ispIP, 24))
 	return lanIP, wanIP, ispIP
+}
+
+// segment cables the box's ap0 to a client node apc in a /24 of its own; it gives the box's address.
+func segment(b *netns.Bed, box *netns.Node) (netip.Addr, *netns.Node) {
+	apc := b.Node("apc")
+	b.Cable(box, "ap0", apc, "a0")
+	apIP := reserved.IPv4(reserved.BlockInternet, 1)
+	b.Addr(box, "ap0", netip.PrefixFrom(apIP, 24))
+	b.Addr(apc, "a0", netip.PrefixFrom(reserved.IPv4(reserved.BlockInternet, 50), 24))
+	return apIP, apc
 }
 
 // askIn sends one query from node n; nil when nothing answers within a second.

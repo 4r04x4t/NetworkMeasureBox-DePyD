@@ -93,22 +93,59 @@ func (m *ModeCtl) WithLANFile(path string) *ModeCtl {
 	return m
 }
 
-// publish writes {link, addr, upstreams, fallback} while router mode runs with its LAN address, and removes the file
+// publish writes {link, addr, upstreams, fallback, segments} while router mode runs with its LAN address, and removes the file
 // otherwise; a world-readable file in netd's runtime folder, written atomically.
+// servedLAN is the LAN address the forwarder serves while router mode runs: NMB's own, or the
+// plan's address when the owner had already put it on the LAN link (ensureLAN uses it, never
+// takes it over); nil otherwise.
+func (a *applier) servedLAN() *ownAddr {
+	if a.cur == nil {
+		return nil
+	}
+	if a.lan != nil {
+		return a.lan
+	}
+	if a.plan == nil || a.k == nil {
+		return nil
+	}
+	cfg, err := a.plan()
+	s := a.k.Current()
+	if err != nil || s == nil {
+		return nil
+	}
+	if idx := linkIndex(s, a.cur.LAN); idx != 0 {
+		if _, found := addrOn(s, idx, cfg.Addr); found {
+			return &ownAddr{Link: a.cur.LAN, Prefix: cfg.Addr}
+		}
+	}
+	return nil
+}
+
+// segment is one more LAN segment in the published file.
+type segment struct {
+	Link string `json:"link"`
+	Addr string `json:"addr"`
+}
+
 func (a *applier) publish() {
 	if a.lanFile == "" {
 		return
 	}
-	if a.cur == nil || a.lan == nil {
+	at := a.servedLAN()
+	if at == nil {
 		_ = os.Remove(a.lanFile)
 		return
 	}
 	out := struct {
-		Link      string   `json:"link"`
-		Addr      string   `json:"addr"`
-		Upstreams []string `json:"upstreams,omitempty"` // dns_mode custom (dnsplan.go)
-		Fallback  []string `json:"fallback,omitempty"`
-	}{Link: a.lan.Link, Addr: a.lan.Prefix.String()}
+		Link      string    `json:"link"`
+		Addr      string    `json:"addr"`
+		Upstreams []string  `json:"upstreams,omitempty"` // dns_mode custom (dnsplan.go)
+		Fallback  []string  `json:"fallback,omitempty"`
+		Segments  []segment `json:"segments,omitempty"` // the access point's segment (apseg.go)
+	}{Link: at.Link, Addr: at.Prefix.String()}
+	if a.apAddr != nil && a.apAddr.Link != at.Link {
+		out.Segments = []segment{{Link: a.apAddr.Link, Addr: a.apAddr.Prefix.String()}}
+	}
 	if a.dnsPlan != nil {
 		if p, err := a.dnsPlan(); err == nil {
 			out.Upstreams, out.Fallback = addrStrings(p.Upstreams), addrStrings(p.Fallback)

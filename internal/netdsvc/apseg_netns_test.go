@@ -5,6 +5,8 @@ package netdsvc
 import (
 	"context"
 	"net/netip"
+	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -53,7 +55,8 @@ func TestAPSegmentInNamespace(t *testing.T) {
 				served = append(served, p)
 				mu.Unlock()
 				return &fakeDHCP{link: link, plan: p, running: make(chan struct{})}
-			})
+			}).
+			WithLANFile(dir + "/lan.json")
 		l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Memory: tune.MemoryLow, Firewall: ctl, Mode: mc}
 		go func() { _ = w.Run(ctx) }()
 		go l.Run(ctx)
@@ -67,10 +70,15 @@ func TestAPSegmentInNamespace(t *testing.T) {
 			t.Fatalf("no access point address %v", ap)
 		}
 		mu.Lock()
-		if len(served) != 1 || served[0].Addr != ap || served[0].Lease != time.Hour || !ap.Contains(served[0].Start) {
+		if len(served) != 1 || served[0].Addr != ap || served[0].Lease != time.Hour || !ap.Contains(served[0].Start) ||
+			len(served[0].DNS) != 1 || served[0].DNS[0] != ap.Addr() { // the forwarder on the segment
+
 			t.Fatalf("access point DHCP %+v", served)
 		}
 		mu.Unlock()
+		if b, err := os.ReadFile(dir + "/lan.json"); err != nil || !strings.Contains(string(b), `"segments":[{"link":"wl0","addr":"`+ap.String()+`"}]`) { // #nosec G304 -- the test's own file
+			t.Fatalf("published segments: %s %v", b, err)
+		}
 		if cur := mc.ap.cur; cur == nil || cur.WLAN != "wl0" { // the rules of WLAN: firewall's TestRouterModelWLAN
 			t.Fatalf("the access point is not in the router's links: %+v", cur)
 		}

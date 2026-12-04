@@ -40,6 +40,7 @@ type Service struct {
 	h      *serve.Handler
 	pool   *upstream.Pool
 	ls     listeners
+	segs   [MaxSegments]listeners // the other LAN segments (the access point)
 	mu     sync.Mutex
 	st     State
 	update chan struct{}
@@ -69,7 +70,14 @@ func (s *Service) Run(ctx context.Context) {
 	s.refreshUpstreams()
 	go s.updater(ctx)
 	follow, ups, save := s.Clock.NewTicker(followEvery), s.Clock.NewTicker(upstreamEvery), s.Clock.NewTicker(saveEvery)
-	defer func() { follow.Stop(); ups.Stop(); save.Stop(); s.ls.close(); s.saveDay() }()
+	defer func() {
+		follow.Stop()
+		ups.Stop()
+		save.Stop()
+		s.ls.close()
+		s.closeSegs()
+		s.saveDay()
+	}()
 	s.followLAN(ctx)
 	for {
 		select {
@@ -85,9 +93,23 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
+func (s *Service) closeSegs() {
+	for i := range s.segs {
+		s.segs[i].close()
+	}
+}
+
 func (s *Service) followLAN(ctx context.Context) {
 	l, ok := ReadLAN(s.LANPath)
 	s.ls.follow(ctx, l, ok, s.h)
+	extra := l.ExtraSegments()
+	for i := range s.segs {
+		if ok && i < len(extra) {
+			s.segs[i].follow(ctx, extra[i], true, s.h)
+		} else {
+			s.segs[i].follow(ctx, LAN{}, false, s.h)
+		}
+	}
 	if key := fmt.Sprint(l.Upstreams, l.Fallback); key != s.upKey {
 		s.upKey = key
 		s.refreshUpstreams() // the owner's choice changed: at once, not at the next 30 s

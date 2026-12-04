@@ -123,6 +123,20 @@ func TestReadLAN(t *testing.T) {
 	if _, ok := ReadLAN(filepath.Join(dir, "none")); ok {
 		t.Error("no file read as a LAN")
 	}
+	for raw, want := range map[string]int{
+		`{"link":"eth1","addr":"198.51.100.1/24","segments":[{"link":"wlan0","addr":"198.51.101.1/24"}]}`: 1,
+		`{"link":"eth1","addr":"198.51.100.1/24","segments":[{"link":"eth1","addr":"198.51.101.1/24"}]}`:  0,
+		`{"link":"eth1","addr":"198.51.100.1/24","segments":[{"link":"wlan0","addr":"0.0.0.0/0"}]}`:       0,
+		`{"link":"eth1","addr":"198.51.100.1/24","segments":[{"link":"a","addr":"198.51.101.1/24"},{"link":"b","addr":"198.51.102.1/24"},{"link":"c","addr":"198.51.103.1/24"},{"link":"d","addr":"198.51.104.1/24"},{"link":"e","addr":"198.51.105.1/24"}]}`: 0,
+	} {
+		if err := os.WriteFile(p, []byte(raw), 0o600); err != nil { // #nosec G703 -- the test's own folder
+			t.Fatal(err)
+		}
+		l, ok := ReadLAN(p)
+		if !ok || len(l.ExtraSegments()) != want {
+			t.Errorf("%s: %v %d", raw, ok, len(l.ExtraSegments()))
+		}
+	}
 }
 
 // The day: counts survive a restart on the same day, start again at midnight.

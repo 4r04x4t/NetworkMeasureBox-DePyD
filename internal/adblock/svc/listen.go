@@ -27,6 +27,42 @@ type LAN struct {
 	// the line's resolvers), Fallback when none of them is usable (none: no fallback).
 	Upstreams []string `json:"upstreams,omitempty"`
 	Fallback  []string `json:"fallback,omitempty"`
+	// Segments are more LAN segments the forwarder serves (the box's Wi-Fi access point), each
+	// with its link and the box's address on it.
+	Segments []Segment `json:"segments,omitempty"`
+}
+
+// Segment is one more LAN segment.
+type Segment struct {
+	Link string `json:"link"`
+	Addr string `json:"addr"`
+}
+
+// MaxSegments bounds the file's segments.
+const MaxSegments = 4
+
+// segmentOK is the check of a published link and address.
+func segmentOK(link, addr string) bool {
+	if link == "" || len(link) > 15 {
+		return false
+	}
+	p, err := netip.ParsePrefix(addr)
+	return err == nil && p.Addr().Is4() && !p.Addr().IsLoopback() && !p.Addr().IsUnspecified()
+}
+
+// ExtraSegments are the file's checked segments other than the LAN (a bad list is no list).
+func (l LAN) ExtraSegments() []LAN {
+	if len(l.Segments) > MaxSegments {
+		return nil
+	}
+	var out []LAN
+	for _, sg := range l.Segments {
+		if !segmentOK(sg.Link, sg.Addr) || sg.Link == l.Link {
+			return nil
+		}
+		out = append(out, LAN{Link: sg.Link, Addr: sg.Addr})
+	}
+	return out
 }
 
 // maxUpstreams bounds each list of the file.
@@ -58,11 +94,7 @@ func (l LAN) FallbackAddrs() []netip.Addr { return addrs(l.Fallback) }
 func ReadLAN(path string) (LAN, bool) {
 	b, err := readFile(path, 4096)
 	var l LAN
-	if err != nil || json.Unmarshal(b, &l) != nil || l.Link == "" || len(l.Link) > 15 {
-		return LAN{}, false
-	}
-	p, err := netip.ParsePrefix(l.Addr)
-	if err != nil || !p.Addr().Is4() || p.Addr().IsLoopback() || p.Addr().IsUnspecified() {
+	if err != nil || json.Unmarshal(b, &l) != nil || !segmentOK(l.Link, l.Addr) {
 		return LAN{}, false
 	}
 	return l, true

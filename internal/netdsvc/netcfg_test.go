@@ -157,7 +157,12 @@ func TestPublishCarriesDNS(t *testing.T) {
 	m.ap.cur, m.ap.lan = &firewall.RouterLinks{LAN: "lan0", WAN: "wan0"}, &ownAddr{Link: "lan0", Prefix: netip.MustParsePrefix("192.168.100.1/24")}
 	m.ap.publish()
 	b, err := os.ReadFile(m.ap.lanFile) // #nosec G304 -- the test's own file
-	if err != nil || !strings.Contains(string(b), `"upstreams":["203.0.113.1","8.8.8.8"]`) || !strings.Contains(string(b), `"fallback":["1.1.1.1"`) {
+	if err != nil || !strings.Contains(string(b), `"upstreams":["203.0.113.1","8.8.8.8"]`) || !strings.Contains(string(b), `"fallback":["1.1.1.1"`) || strings.Contains(string(b), "segments") {
+		t.Fatalf("%s %v", b, err)
+	}
+	m.ap.apAddr = &ownAddr{Link: "wlan0", Prefix: netip.MustParsePrefix("192.168.101.1/24")}
+	m.ap.publish()
+	if b, err = os.ReadFile(m.ap.lanFile); err != nil || !strings.Contains(string(b), `"segments":[{"link":"wlan0","addr":"192.168.101.1/24"}]`) { // #nosec G304 -- the test's own file
 		t.Fatalf("%s %v", b, err)
 	}
 }
