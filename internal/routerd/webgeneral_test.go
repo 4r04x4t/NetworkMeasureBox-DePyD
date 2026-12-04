@@ -32,6 +32,18 @@ func (f *fakeGeneral) Serve(ln net.Listener) error {
 func (f *fakeGeneral) Close()         { f.closed.Add(1); close(f.done) }
 func (f *fakeGeneral) OpenConns() int { return 0 }
 
+// noticeOnce is a LoginNotice that names the factory login on its first call only.
+func noticeOnce() func(time.Duration) (string, string) {
+	notices := 0
+	return func(time.Duration) (string, string) {
+		notices++
+		if notices == 1 {
+			return "web_default_login", "the factory login"
+		}
+		return "", ""
+	}
+}
+
 func TestGeneralWebRetryAuditNoticeAndStop(t *testing.T) {
 	b := newBed(t)
 	webOn(b)
@@ -48,14 +60,7 @@ func TestGeneralWebRetryAuditNoticeAndStop(t *testing.T) {
 	})
 	d.Web.General = func(p GeneralParts) (GeneralServer, error) { parts.Store(&p); return fake, nil }
 	d.Web.LoginState = func() string { return "default" }
-	notices := 0
-	d.Web.LoginNotice = func(time.Duration) (string, string) {
-		notices++
-		if notices == 1 {
-			return "web_default_login", "the factory login"
-		}
-		return "", ""
-	}
+	d.Web.LoginNotice = noticeOnce()
 	d.Web.TrustRefused = "inline_comment"
 	done := b.launch(d)
 	b.waitCount(`"event":"web_listen_failed"`, 1)
