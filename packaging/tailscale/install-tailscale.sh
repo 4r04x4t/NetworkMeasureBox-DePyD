@@ -71,9 +71,9 @@ checkkey() {
 
 authkey() { # put the key file in place for nmb-tailscale-key.service; never shown
 	[ -n "$KEYFILE" ] || return 0
-	[ -f "$KEYFILE" ] && [ -r "$KEYFILE" ] || die "auth key file $KEYFILE cannot be read"
+	if [ ! -f "$KEYFILE" ] || [ ! -r "$KEYFILE" ]; then die "auth key file $KEYFILE cannot be read"; fi
 	sz=$(wc -c <"$KEYFILE")
-	[ "$sz" -ge 16 ] && [ "$sz" -le 256 ] || die 'auth key file: not a Tailscale auth key (size)'
+	if [ "$sz" -lt 16 ] || [ "$sz" -gt 256 ]; then die 'auth key file: not a Tailscale auth key (size)'; fi
 	head -c 6 "$KEYFILE" | grep -qx 'tskey-' || die 'auth key file: not a Tailscale auth key (tskey-...)'
 	if [ "$DRY" = 1 ]; then say '[dry-run] would copy the auth key to /etc/nmb/tailscale-authkey (root 0600)'; return; fi
 	install -d -m 0755 "$ROOT/etc/nmb"
