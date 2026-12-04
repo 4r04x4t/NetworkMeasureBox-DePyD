@@ -51,3 +51,13 @@ func TestConfigNoEcho(t *testing.T) {
 		t.Fatalf("without the filter: %d %q", code, out.String())
 	}
 }
+
+func TestParseUpdate(t *testing.T) {
+	for args, ok := range map[string]bool{"--update-check": true, "--update-apply": true, "--update-apply --yes": true,
+		"--update-check --yes": false, "--update-apply --yes x": false, "--update-apply --json": false} {
+		_, _, err := parseUpdate(strings.Fields(args))
+		if (err == nil) != ok {
+			t.Errorf("%q: %v", args, err)
+		}
+	}
+}

@@ -8,6 +8,7 @@ package main
 // internal/fulld.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -185,6 +186,9 @@ func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer)
 	if namesMode(args) {
 		return modeEntry(state, args, stdout, stderr), true
 	}
+	if namesUpdate(args) {
+		return updateEntry(state, args, os.Stdin, stdout, stderr), true
+	}
 	if !namesConfig(args) {
 		return 0, false
 	}
@@ -234,4 +238,39 @@ func startConfig(state sandbox.Outcome, op fulld.ConfigOp, arg string, stdout, s
 		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
 	}
 	return fulld.ConfigSystem(op, arg, stdout, stderr)
+}
+
+// The update commands of the full build (package P-02): --update-check, and --update-apply with
+// an optional --yes; root only, nothing else on the line. Nothing is fetched without them.
+
+func namesUpdate(args []string) bool {
+	return len(args) > 0 && (args[0] == "--update-check" || args[0] == "--update-apply")
+}
+
+func parseUpdate(args []string) (fulld.UpdateOp, bool, error) {
+	switch strings.Join(args, " ") {
+	case "--update-check":
+		return fulld.UpdateCheck, false, nil
+	case "--update-apply":
+		return fulld.UpdateApply, false, nil
+	case "--update-apply --yes":
+		return fulld.UpdateApply, true, nil
+	}
+	return 0, false, errors.New("--update-check takes no other option; --update-apply takes only --yes")
+}
+
+// updateEntry runs an update command behind the same Require as every other command.
+func updateEntry(state sandbox.Outcome, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	op, yes, err := parseUpdate(args)
+	if err != nil {
+		return usageError(stderr, err)
+	}
+	if _, err := sandbox.Require(state); err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	clk, folder := clock.New(nil, nil), fulld.System().Folder()
+	call := func(ctx context.Context, verb string, out any) error {
+		return routerd.CallRoot(ctx, clk, folder, verb, struct{}{}, out)
+	}
+	return fulld.UpdateSystem(op, yes, call, stdin, stdout, stderr)
 }

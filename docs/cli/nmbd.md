@@ -103,7 +103,7 @@ Usage: nmbd --help | --version | --daemon | --status [--json] | --results
             | --rtr-accept | --rtr-withdraw | --config-list [section]
             | --config-get key | --config-set key=value
             | --ookla-accept | --ookla-install | --ookla-withdraw
-            | --import-python FILE
+            | --import-python FILE | --update-check | --update-apply [--yes]
             | --mode MODE [--lan IF --wan IF [--dmz IF]] | --mode-confirm ID
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
@@ -203,6 +203,18 @@ Options:
                rows older than the box's first native minute are taken; a
                second import is refused, and an import that stopped can be
                run again. It prints the counts and takes no other option.
+  --update-check
+               as root: ask the daemon to fetch and verify the signed release
+               manifest (GitHub Releases) and print one JSON line: available
+               or up to date, the release and the installed commit. Nothing
+               is fetched without this command or the web page's button.
+               Until the release key is in the build every check answers
+               "no release key".
+  --update-apply [--yes]
+               as root: check, ask (unless --yes), then let the daemon fetch
+               and verify the binary and stage it; nmb-update.service (root)
+               installs it, keeps /usr/bin/nmbd.previous and rolls back when
+               nmbd is not healthy within 90 s.
   --config-list [section]
                as root: print every setting of the box (or those of one
                section): its description, type, allowed values or range,
