@@ -1,0 +1,11 @@
+# The owner's remote shell switch (brief P-16): nmbd writes its request file; this unit starts
+# the root helper. The helper reads the file as untrusted input.
+[Unit]
+Description=NetworkMeasureBox remote shell switch watch
+
+[Path]
+PathChanged=/var/lib/nmbd/remote/want
+Unit=nmb-remote.service
+
+[Install]
+WantedBy=multi-user.target

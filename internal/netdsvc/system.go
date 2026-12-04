@@ -82,7 +82,7 @@ func readSmall(p string) []byte {
 // (mode 0666; SO_PEERCRED admits nmbd and root only) until SIGTERM or SIGINT.
 func ServeSystem(stderr io.Writer) int {
 	lg, lerr := svclog.Open(obslog.CompNetd(), svclog.Options{Out: stderr,
-		Journal: obslog.JournalMatches(os.Getenv("JOURNAL_STREAM"), os.Stderr), RunDir: RunDir, Trace: true})
+		Journal: svclog.OnJournal(os.Stderr), RunDir: RunDir, Trace: true})
 	if lerr == nil {
 		defer lg.Close()
 		stderr = lg.TextWriter("nmb-netd: ")

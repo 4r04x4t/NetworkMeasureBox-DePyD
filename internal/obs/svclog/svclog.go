@@ -302,3 +302,7 @@ func (w textWriter) Write(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+// OnJournal reports whether f is the journal stream systemd named in $JOURNAL_STREAM (the
+// services' supervisor stream; brief F-04c 3.5.1).
+func OnJournal(f *os.File) bool { return obslog.JournalMatches(os.Getenv("JOURNAL_STREAM"), f) }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	obslog "nmb/internal/obs/log"
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
+	"nmb/internal/testbed/reserved"
 )
 
 func TestMain(m *testing.M) { host.Main(m) }
@@ -54,10 +56,11 @@ func TestAutoRevert(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 	clk.Advance(2*time.Minute + time.Second)
-	for deadline := time.Now().Add(5 * time.Second); s.State().Level != "info"; time.Sleep(5 * time.Millisecond) {
-		if time.Now().After(deadline) {
+	for i := 0; s.State().Level != "info"; i++ { // the restore runs on its own goroutine
+		if i > 1e7 {
 			t.Fatalf("not restored: %+v", s.State())
 		}
+		runtime.Gosched()
 	}
 	s.Debugf("hidden %d", 3)
 	text := out.String()
@@ -163,7 +166,7 @@ func TestTailNeverHoldsSecrets(t *testing.T) {
 	secrets := []string{
 		"123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawX",    // a Telegram bot token
 		"MIIBVAIBADANBgkqhkiG9w0BAQEFAASCAT4wggE6AgEAAkEA", // key material
-		"aa:bb:cc:dd:ee:ff", // a MAC address
+		reserved.MAC(1, 2, 3),                              // a MAC address
 	}
 	s.Logf("token %s", secrets[0])
 	s.Debugf("key -----BEGIN PRIVATE KEY-----\n%s\n-----END PRIVATE KEY-----", secrets[1])

@@ -26,7 +26,7 @@ import (
 // gives the writer the daemon's text lines go to.
 func openNmbdLog(runDir string, stderr io.Writer) (*svclog.Svc, io.Writer) {
 	lg, err := svclog.Open(log.CompNmbd(), svclog.Options{Out: stderr,
-		Journal: log.JournalMatches(os.Getenv("JOURNAL_STREAM"), os.Stderr), RunDir: runDir, Trace: true})
+		Journal: svclog.OnJournal(os.Stderr), RunDir: runDir, Trace: true})
 	if err != nil {
 		return nil, stderr
 	}
