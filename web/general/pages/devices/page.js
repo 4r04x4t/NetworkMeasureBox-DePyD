@@ -16,7 +16,7 @@ function build() {
   const w = { msg: c.el('p', 'notice'), scan: c.el('p', 'muted'), body: c.el('tbody'), count: c.el('p', 'muted') };
   n.w = w;
   w.msg.setAttribute('role', 'alert');
-  const head = c.add(c.el('tr'), c.el('th', '', c.t('devices.col_ip')), c.el('th', '', c.t('devices.col_name')),
+  const head = c.add(c.el('tr'), c.el('th', '', c.t('trace.col_ip')), c.el('th', '', c.t('devices.col_name')),
     c.el('th', '', c.t('devices.col_vendor')), c.el('th', '', c.t('devices.col_mac')), c.el('th', '', c.t('common.link_name')),
     c.el('th', '', c.t('iperfsrv.col_state')));
   const table = c.add(c.el('table'), c.add(c.el('thead'), head), w.body);
@@ -62,7 +62,7 @@ async function load() {
     const v = c.obj(await c.api('/api/network/devices'));
     if (c === mine && n) fill(v);
   } catch (e) {
-    if (c === mine && n) c.say(n.w.msg, 'common.unreachable_');
+    if (c === mine && n) c.say(n.w.msg, 'common.unreachable');
   }
 }
 
@@ -72,7 +72,7 @@ async function post(path) {
     const v = c.obj(await c.post('/api/network/devices' + path, {}));
     if (c === mine && n) fill(v);
   } catch (e) {
-    if (c === mine && n) c.say(n.w.msg, e.key || 'common.unreachable_');
+    if (c === mine && n) c.say(n.w.msg, e.key || 'common.unreachable');
   }
 }
 

@@ -138,6 +138,7 @@ var keyDocs = [...]Doc{
 	{Name: "network.wifi_standard", Label: "Wi-Fi standard", Help: "Wi-Fi generation of the diagnostic access point (be, ax, ac, n, g, a, b); auto picks one."},
 	{Name: "network.wlan_interface", Label: "Wi-Fi interface", Help: "Wireless network interface of the box."},
 	{Name: "ooni.enabled", Label: "OONI measurements on", Help: "Runs OONI network measurements and uploads the results to the OONI receiver."},
+	{Name: "ooni.schedule_cron", Label: "OONI schedule (cron)", Help: "When the weekly OONI run starts, as a cron expression in the box's local time."},
 	{Name: "openvpn.dns", Label: "Client DNS resolvers", Help: "DNS servers (IPv4 or IPv6) handed to the VPN clients."},
 	{Name: "openvpn.enabled", Label: "OpenVPN server", Help: "Runs an OpenVPN server on the box, so your devices can reach it and use its connection from outside."},
 	{Name: "openvpn.port", Label: "OpenVPN port", Help: "The port the OpenVPN server listens on."},

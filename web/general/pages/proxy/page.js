@@ -43,7 +43,7 @@ function build() {
 function fill(v) {
   const w = n.w;
   c.bind(w.state, v.enabled === true ? (num(v.listening) > 0 ? c.t('proxy.on') : c.t('proxy.on_no_network')) : c.t('proxy.off'));
-  c.bind(w.facts, c.t('proxy.where') + ' ' + String(num(v.port)) + ' · ' + c.t('proxy.ports') + ' ' + c.arr(v.ports).map(String).join(', '));
+  c.bind(w.facts, c.t('iperfsrv.col_port') + ' ' + String(num(v.port)) + ' · ' + c.t('proxy.ports') + ' ' + c.arr(v.ports).map(String).join(', '));
   c.bind(w.counts, c.t('proxy.counts') + ' ' + String(num(v.active)) + ' / ' + String(num(v.total)) + ' · ' +
     c.t('proxy.refused') + ' ' + String(num(v.refused) + num(v.auth_failed) + num(v.locked)));
   c.show(w.warn, v.enabled === true && v.tls !== true);

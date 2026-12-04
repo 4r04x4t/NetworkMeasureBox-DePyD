@@ -261,7 +261,7 @@ function pfRow(r) {
   to.value = c.str(r.to);
   toPort.value = Number.isInteger(r.to_port) ? String(r.to_port) : '';
   row.pf = { proto, port, to, toPort };
-  c.add(row, labelled(c.t('remote.pf_proto'), proto), labelled(c.t('remote.pf_port'), port), labelled(c.t('remote.pf_to'), to),
+  c.add(row, labelled(c.t('ovpn.proto'), proto), labelled(c.t('remote.pf_port'), port), labelled(c.t('remote.pf_to'), to),
     labelled(c.t('remote.pf_to_port'), toPort), c.button(c.t('remote.pf_remove'), () => row.remove()));
   k.rows.appendChild(row);
 }

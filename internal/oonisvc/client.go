@@ -19,6 +19,11 @@ var ErrNoService = errors.New("oonisvc: the service does not answer")
 // Ask sends one request and reads the answer; ctx bounds the whole exchange (the caller's
 // timeout).
 func Ask(ctx context.Context, socket string, op string) (Response, error) {
+	return Send(ctx, socket, Request{Op: op})
+}
+
+// Send sends one request (a run's groups and URL) and reads the answer.
+func Send(ctx context.Context, socket string, req Request) (Response, error) {
 	var d net.Dialer
 	c, err := d.DialContext(ctx, "unix", socket)
 	if err != nil {
@@ -27,7 +32,7 @@ func Ask(ctx context.Context, socket string, op string) (Response, error) {
 	defer func() { _ = c.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
 	defer stop()
-	b, _ := json.Marshal(Request{Op: op})
+	b, _ := json.Marshal(req)
 	if _, err := c.Write(append(b, '\n')); err != nil {
 		return Response{}, ErrNoService
 	}

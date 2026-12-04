@@ -74,7 +74,7 @@ function build() {
 
 function fill(v) {
   if (v.netd !== true) {
-    c.bind(n.state, c.t('common.unreachable_'));
+    c.bind(n.state, c.t('common.unreachable'));
     return;
   }
   const st = c.obj(v.status);
@@ -97,7 +97,7 @@ async function load() {
     const v = c.obj(await c.api('/api/flood'));
     if (c === mine && n) fill(v);
   } catch (e) {
-    if (c === mine && n) c.bind(n.state, c.t('common.unreachable_'));
+    if (c === mine && n) c.bind(n.state, c.t('common.unreachable'));
   }
   try {
     const a = c.obj(c.obj(await c.api('/api/adblock')).status);

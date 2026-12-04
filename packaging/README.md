@@ -150,7 +150,19 @@ miniooni (v3.31.1, SHA-256 per machine in `internal/ooni/pins.go`); nmbd asks it
 `/run/nmb-ooni/ooni.sock` (nmbd's uid only). It does nothing until the owner accepts OONI's risks
 on `/speed/engines`; then it downloads the program into `/var/lib/nmb-ooni/home` (StateDirectory,
 0700). Uploading results to OONI is a separate tick of the consent, off by default. Withdrawing
-deletes the consent and the program. Usually installed from **System → Components** (part `ooni`).
+deletes the consent and the program and stops a run in progress. Usually installed from
+**System → Components** (part `ooni`).
+
+Runs (slice 2): nmbd asks `run` (the page's **Run now**, `POST /api/ooni/run`, or the weekly slot
+`ooni.schedule_cron`, default `30 3 * * 0`, Sunday 03:30 local time, only with the consent). The
+service starts miniooni through the open file it hashed (`/proc/self/fd/N`) with `--yes`, and
+`-n` unless the owner ticked uploading; one run at a time, at most 2 h (web_connectivity over
+OONI's own list at most 30 min). Groups: websites (web_connectivity), im (whatsapp, telegram,
+signal, facebook_messenger), middlebox (http_invalid_request_line,
+http_header_field_manipulation), circumvention (tor, psiphon; never scheduled). Reports go to
+`/var/lib/nmb-ooni/reports` (StateDirectory, 0750; files 0640, the newest 200 kept): the unit
+runs with `Group=nmbd`, so nmbd reads them and nothing else of the service. miniooni uses the
+box's own resolver (Python bound its own public resolver file; not copied).
 
 1. `install -m 0755 nmb-ooni /usr/bin/nmb-ooni`.
 2. `install -m 0644 sysusers.d/nmb-ooni.conf /usr/lib/sysusers.d/ && systemd-sysusers`.

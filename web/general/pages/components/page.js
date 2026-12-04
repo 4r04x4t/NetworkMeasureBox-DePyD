@@ -24,7 +24,7 @@ const NAME = {
   'openvpn': ['page.openvpn.title', 'components.d_openvpn'],
   'proxy': ['page.proxy.label', 'components.d_proxy'],
   'tailscale': ['components.c_tailscale', 'components.d_tailscale'],
-  'capture': ['components.c_capture', 'components.d_capture'],
+  'capture': ['page.capture.title', 'components.d_capture'],
   'ookla': ['common.ookla_title', 'components.d_ookla'],
 };
 
@@ -51,7 +51,7 @@ function build() {
   w.pw.autocomplete = 'current-password';
   c.add(c.root, c.el('h1', '', c.t('page.components.title')), w.helper);
   c.add(c.root, c.add(c.el('section', 'card'), c.el('p', 'muted', c.t('components.hint')),
-    c.add(c.el('label', '', c.t('common.password_')), w.pw),
+    c.add(c.el('label', '', c.t('common.password')), w.pw),
     c.button(c.t('components.refresh'), refresh), w.msg, w.last));
   c.add(c.root, w.list);
 }

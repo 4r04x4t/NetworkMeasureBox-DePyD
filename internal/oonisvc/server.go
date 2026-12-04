@@ -23,6 +23,7 @@ type Server struct {
 	Listener *net.UnixListener
 	PeerUID  uint32 // the only uid served (nmbd's user)
 	Program  *Program
+	Runner   *Runner
 	Clock    clock.Clock
 	Logf     func(code string)
 }
@@ -72,14 +73,29 @@ func (s *Server) do(ctx context.Context, req Request) Response {
 		if !s.Program.Prepare(ctx) {
 			return Response{Refused: "busy"}
 		}
+	case OpRun:
+		id, refused := s.Runner.Begin(ctx, req)
+		if refused != "" {
+			s.Logf("ooni_svc_run_refused_" + refused)
+			return Response{Refused: refused}
+		}
+		s.Logf("ooni_svc_run_started")
+		return s.status(Response{RunID: id})
 	case OpRemove:
+		s.Runner.Stop()
 		if !s.Program.Remove() {
 			return Response{Refused: "busy"}
 		}
 		s.Logf("ooni_svc_removed")
 	}
-	st, fail := s.Program.State()
-	return Response{Program: st, Version: ooni.PinnedVersion, Failure: fail}
+	return s.status(Response{})
+}
+
+func (s *Server) status(r Response) Response {
+	r.Program, r.Failure = s.Program.State()
+	r.Version = ooni.PinnedVersion
+	r.Running, r.Last = s.Runner.State()
+	return r
 }
 
 func (s *Server) answer(c *net.UnixConn, r Response) {
