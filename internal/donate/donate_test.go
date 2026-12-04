@@ -61,12 +61,39 @@ func bech32Kind(addr string) (string, int, int) {
 	return kind, values[0], (len(values) - 7) * 5 / 8
 }
 
+// keccakRC are Keccak-f[1600]'s round constants.
+var keccakRC = [24]uint64{0x1, 0x8082, 0x800000000000808A, 0x8000000080008000, 0x808B, 0x80000001, 0x8000000080008081,
+	0x8000000000008009, 0x8A, 0x88, 0x80008009, 0x8000000A, 0x8000808B, 0x800000000000008B,
+	0x8000000000008089, 0x8000000000008003, 0x8000000000008002, 0x8000000000000080, 0x800A,
+	0x800000008000000A, 0x8000000080008081, 0x8000000000008080, 0x80000001, 0x8000000080008008}
+
+// keccakRot are the rho step's rotations, by lane.
+var keccakRot = [5][5]int{{0, 36, 3, 41, 18}, {1, 44, 10, 45, 2}, {62, 6, 43, 15, 61}, {28, 55, 25, 21, 56}, {27, 20, 39, 8, 14}}
+
+// keccakRound is one round of Keccak-f[1600] (theta, rho and pi, chi, iota with c).
+func keccakRound(s *[5][5]uint64, c uint64) {
+	var col, d [5]uint64
+	for x := range 5 {
+		col[x] = s[x][0] ^ s[x][1] ^ s[x][2] ^ s[x][3] ^ s[x][4]
+	}
+	for x := range 5 {
+		d[x] = col[(x+4)%5] ^ bits.RotateLeft64(col[(x+1)%5], 1)
+	}
+	var b [5][5]uint64
+	for x := range 5 {
+		for y := range 5 {
+			b[y][(2*x+3*y)%5] = bits.RotateLeft64(s[x][y]^d[x], keccakRot[x][y])
+		}
+	}
+	for x := range 5 {
+		for y := range 5 {
+			s[x][y] = b[x][y] ^ (^b[(x+1)%5][y] & b[(x+2)%5][y])
+		}
+	}
+	s[0][0] ^= c
+}
+
 func keccak256(msg []byte) []byte {
-	rc := [24]uint64{0x1, 0x8082, 0x800000000000808A, 0x8000000080008000, 0x808B, 0x80000001, 0x8000000080008081,
-		0x8000000000008009, 0x8A, 0x88, 0x80008009, 0x8000000A, 0x8000808B, 0x800000000000008B,
-		0x8000000000008089, 0x8000000000008003, 0x8000000000008002, 0x8000000000000080, 0x800A,
-		0x800000008000000A, 0x8000000080008081, 0x8000000000008080, 0x80000001, 0x8000000080008008}
-	rot := [5][5]int{{0, 36, 3, 41, 18}, {1, 44, 10, 45, 2}, {62, 6, 43, 15, 61}, {28, 55, 25, 21, 56}, {27, 20, 39, 8, 14}}
 	const rate = 136
 	data := append(append([]byte(nil), msg...), 0x01)
 	for len(data)%rate != 0 {
@@ -84,26 +111,8 @@ func keccak256(msg []byte) []byte {
 		for i := range 17 {
 			s[i%5][i/5] ^= le(data[off+8*i:])
 		}
-		for _, c := range rc {
-			var col, d [5]uint64
-			for x := range 5 {
-				col[x] = s[x][0] ^ s[x][1] ^ s[x][2] ^ s[x][3] ^ s[x][4]
-			}
-			for x := range 5 {
-				d[x] = col[(x+4)%5] ^ bits.RotateLeft64(col[(x+1)%5], 1)
-			}
-			var b [5][5]uint64
-			for x := range 5 {
-				for y := range 5 {
-					b[y][(2*x+3*y)%5] = bits.RotateLeft64(s[x][y]^d[x], rot[x][y])
-				}
-			}
-			for x := range 5 {
-				for y := range 5 {
-					s[x][y] = b[x][y] ^ (^b[(x+1)%5][y] & b[(x+2)%5][y])
-				}
-			}
-			s[0][0] ^= c
+		for _, c := range keccakRC {
+			keccakRound(&s, c)
 		}
 	}
 	out := make([]byte, 0, 32)
