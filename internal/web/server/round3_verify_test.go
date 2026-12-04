@@ -41,6 +41,29 @@ func TestVerifyHostZoneAndMapped(t *testing.T) {
 	}
 }
 
+// h2Transports are n HTTP/2 clients of b, one connection each, each checked to speak HTTP/2.
+func h2Transports(t *testing.T, b *bed, clientTLS *tls.Config, n int) []*http.Transport {
+	t.Helper()
+	var trs []*http.Transport
+	for range n {
+		tr := &http.Transport{ForceAttemptHTTP2: true, TLSClientConfig: clientTLS, MaxConnsPerHost: 1,
+			HTTP2:       &http.HTTP2Config{StrictMaxConcurrentRequests: true},
+			DialContext: func(context.Context, string, string) (net.Conn, error) { return b.dial(loopback, client), nil }}
+		t.Cleanup(tr.CloseIdleConnections)
+		r0, _ := http.NewRequestWithContext(t.Context(), "GET", "https://localhost/api/health", nil)
+		resp, err := tr.RoundTrip(r0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.ProtoMajor != 2 {
+			t.Fatalf("HTTP/%d, want HTTP/2", resp.ProtoMajor)
+		}
+		trs = append(trs, tr)
+	}
+	return trs
+}
+
 // Verifier (S-01g security, KF-0273/KF-0278): over TLS the server speaks HTTP/2 with net/http's
 // default of 250 concurrent streams per connection. The connection limits (64 in all, 16 per
 // address) then no longer bound the requests in flight: one connection holds far more than
@@ -55,23 +78,7 @@ func TestVerifyH2StreamsUnbounded(t *testing.T) {
 	// without a bound on the bodies, all of them are read at once.
 	const conns, perConn = server.MaxConnsPerAddr, server.MaxStreamsPerConn
 	const streams = conns * perConn
-	var trs []*http.Transport
-	for range conns {
-		tr := &http.Transport{ForceAttemptHTTP2: true, TLSClientConfig: clientTLS, MaxConnsPerHost: 1,
-			HTTP2:       &http.HTTP2Config{StrictMaxConcurrentRequests: true},
-			DialContext: func(context.Context, string, string) (net.Conn, error) { return b.dial(loopback, client), nil }}
-		defer tr.CloseIdleConnections()
-		r0, _ := http.NewRequestWithContext(t.Context(), "GET", "https://localhost/api/health", nil)
-		resp, err := tr.RoundTrip(r0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = resp.Body.Close()
-		if resp.ProtoMajor != 2 {
-			t.Fatalf("HTTP/%d, want HTTP/2", resp.ProtoMajor)
-		}
-		trs = append(trs, tr)
-	}
+	trs := h2Transports(t, b, clientTLS, conns)
 	// Every stream ends in a known state: its body is being read (it stays there, the body never
 	// ends), or its round trip returned (503 "overloaded"). The test waits until all of them
 	// are accounted for, so it does not depend on timing.

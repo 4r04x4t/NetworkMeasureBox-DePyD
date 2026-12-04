@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -120,10 +121,8 @@ func TestP3_SessionKeyOpaque(t *testing.T) {
 		forms := []string{s.cookie, hex.EncodeToString(raw), strings.ToUpper(hex.EncodeToString(raw)),
 			base64.StdEncoding.EncodeToString(raw), string(raw)}
 		for _, k := range []string{k1, k2} {
-			for _, f := range forms {
-				if strings.Contains(k, f) || strings.Contains(f, k) {
-					t.Fatalf("the session key holds the token")
-				}
+			if slices.ContainsFunc(forms, func(f string) bool { return strings.Contains(k, f) || strings.Contains(f, k) }) {
+				t.Fatalf("the session key holds the token")
 			}
 		}
 		// No area can obtain the raw token: no Request an area was given shows it in any form,
@@ -131,10 +130,8 @@ func TestP3_SessionKeyOpaque(t *testing.T) {
 		p.mu.Lock()
 		for _, r := range p.seen {
 			dump := fmt.Sprintf("%#v %+v", *r, *r)
-			for _, f := range forms[:4] {
-				if strings.Contains(dump, f) {
-					t.Fatalf("a Request carries the token: %s", dump)
-				}
+			if slices.ContainsFunc(forms[:4], func(f string) bool { return strings.Contains(dump, f) }) {
+				t.Fatalf("a Request carries the token: %s", dump)
 			}
 		}
 		p.mu.Unlock()
