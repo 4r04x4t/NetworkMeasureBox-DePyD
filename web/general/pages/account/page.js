@@ -39,7 +39,7 @@ function build() {
 }
 
 // KEYS: the text of a refused change by its code or by the new password's issue code.
-const KEYS = { bad_credentials: 'password.bad_current', weak: 'password.weak', same: 'password.same', length: 'password.too_short',
+const KEYS = { bad_credentials: 'password.bad_current', weak: 'error.weak', same: 'password.same', length: 'password.too_short',
   control_char: 'password.control_char', credentials_managed: 'account.managed', not_found: 'password.not_ready' };
 const WAITS = ['login_locked', 'rate_limited'];
 

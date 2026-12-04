@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Web UI size (pc_pi): whole UI 150187 -> 148701 B gzip (budget 150000, not raised): 47 texts that read the same in all 11 languages share one key (the WireGuard page uses the OpenVPN page's shell texts), pages use the shell's `c.button`, `c.section` and `c.rootCard`; the general webbuild test now measures the trimmed CSS the pc_pi dist ships. No shown text or feature changes.
 - Speed page: the line of a paused engine is its own clean text ("Cloudflare: paused until 14:07 UTC (server refused)"); its **End pause** button stands beside it instead of inside the line with a trailing space.
 - Web UI menu: the proxy, remote shell and system pages now sit in their groups (Network, System) instead of after them; seven error codes the box can send (`not_running`, `exists`, `full`, `no_key`, `confirm_required`, `unsigned_needs_trust`, `check_failed`) have texts in 11 languages. The webbuild page test knows `/speed/engines`.
 - Self test and /maintenance on an ostree box (G3d follow-up): a folder counts as a read-only image only when its file system's super block is read-only (mountinfo's super options) or it is erofs/squashfs. The mount's own "ro" and statfs's ST_RDONLY no longer decide: nmb-maint-apply's own sandbox (ProtectSystem=strict) binds every folder read-only, so /var and /var/lib/nmbd were skipped as images. Seen on the laptop: the old helper's status still said "free_pct=0" for /; the helper must be the new build for the line to change.

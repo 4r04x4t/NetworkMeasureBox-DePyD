@@ -13,7 +13,7 @@ const END = { reached: 'trace.end_reached', max_hops: 'trace.end_max_hops', unre
   time_limit: 'trace.end_time_limit', stopped: 'trace.end_stopped', resolve: 'trace.end_resolve',
   no_address_of_family: 'trace.end_no_family', socket: 'trace.end_socket' };
 const TYPE = { target: 'trace.type_target', lan: 'trace.type_lan', cgnat: 'trace.type_cgnat',
-  public: 'trace.type_public', timeout: 'trace.type_timeout' };
+  public: 'trace.type_public', timeout: 'trace.no_answer' };
 const REFUSED = { busy: 'trace.busy', not_running: 'trace.not_running', invalid: 'trace.bad_target' };
 
 function select(pairs) {
@@ -65,7 +65,7 @@ function fillRows(hops) {
     const lost = c.num(h.lost);
     const sent = c.num(h.sent);
     c.add(w.body, c.add(c.el('tr'), c.el('td', '', String(c.num(h.hop) ?? '')),
-      c.el('td', '', ip || c.t('trace.no_answer')), c.said('td', TYPE[c.str(h.type)] || 'trace.type_timeout'),
+      c.el('td', '', ip || c.t('trace.no_answer')), c.said('td', TYPE[c.str(h.type)] || 'trace.no_answer'),
       c.el('td', '', rtts(h.rtt_ms)), c.el('td', '', lost !== null && sent !== null ? lost + '/' + sent : '')));
   }
 }

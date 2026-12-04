@@ -40,9 +40,7 @@ function build() {
   for (const s of SERVICES) c.option(w.svc, s, s === 'all' ? c.t('devlog.all_services') : s);
   const pills = c.el('p');
   for (const l of LEVELS) {
-    const b = c.el('button', '', '');
-    b.type = 'button';
-    b.addEventListener('click', () => { w.filter = l; load(); });
+    const b = c.button('', () => { w.filter = l; load(); });
     w.levels[l] = b;
     pills.appendChild(b);
   }
@@ -59,10 +57,10 @@ function build() {
   const head = c.el('tr');
   for (const h of [c.t('common.service'), c.t('devlog.level_now'), c.t('devlog.until'), c.t('devlog.change')]) head.appendChild(c.el('th', '', h));
   c.add(c.root, c.el('h1', '', c.t('page.devlog.title')));
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('devlog.levels_title')), c.el('p', 'muted', c.t('devlog.levels_hint')),
-    c.add(c.el('div', 'scroll'), c.add(c.el('table'), c.add(c.el('thead'), head), w.lvTable)), w.lvMsg));
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('devlog.lines_title')), pills,
-    c.add(c.el('p'), w.svc, w.q, w.pause, w.dl, w.clear, w.diag), w.missing, w.msg, w.out));
+  c.rootCard(c.t('devlog.levels_title'), c.el('p', 'muted', c.t('devlog.levels_hint')),
+    c.add(c.el('div', 'scroll'), c.add(c.el('table'), c.add(c.el('thead'), head), w.lvTable)), w.lvMsg);
+  c.rootCard(c.t('devlog.lines_title'), pills,
+    c.add(c.el('p'), w.svc, w.q, w.pause, w.dl, w.clear, w.diag), w.missing, w.msg, w.out);
 }
 
 const lastTime = (lines) => (lines.length ? c.str(c.obj(c.obj(lines[lines.length - 1]).record).time) : '');

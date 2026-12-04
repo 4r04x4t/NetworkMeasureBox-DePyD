@@ -35,8 +35,8 @@ function build() {
     c.add(c.el('label', ''), w.keysOnly, c.el('span', '', c.t('shellsw.keys_only'))),
     c.add(c.el('label', '', c.t('common.password')), w.pw), w.apply);
   c.add(c.root, c.el('h1', '', c.t('page.shellsw.title')));
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('shellsw.title')), w.helper, w.state, w.keys, w.accts, w.nets, w.warn,
-    w.pending, form, w.msg));
+  c.rootCard(c.t('shellsw.title'), w.helper, w.state, w.keys, w.accts, w.nets, w.warn,
+    w.pending, form, w.msg);
 }
 
 function fill(v) {

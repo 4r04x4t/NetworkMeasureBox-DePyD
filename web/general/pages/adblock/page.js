@@ -41,7 +41,7 @@ function build() {
 // buildStats: the query statistics (G4b).
 function buildStats() {
   const count = c.t('network.adblock_stats_count');
-  const name = c.t('network.adblock_stats_name');
+  const name = c.t('network.adblock_rule_name');
   n.stats = { note: c.el('p', 'muted'), hours: c.table([c.t('network.adblock_stats_hour'), c.t('network.adblock_stats_queries'), c.t('network.adblock_stats_blocked')]),
     asked: c.table([name, count]), blocked: c.table([name, count]), clients: c.table([c.t('network.adblock_stats_client'), count]) };
   const s = n.stats;
@@ -86,7 +86,7 @@ function fillStats(v) {
 function buildRecords() {
   const r = { name: input('record_name', 253, c.t('network.adblock_record_name_hint')), addr: input('record_addr', 45, c.t('network.adblock_record_addr_hint')),
     add: c.el('button', '', c.t('network.adblock_record_add')), none: c.el('p', 'muted'), msg: c.el('p', 'notice'),
-    table: c.table([c.t('network.adblock_rule_name'), c.t('network.adblock_record_addr'), c.t('network.adblock_list_action')]) };
+    table: c.table([c.t('network.adblock_rule_name'), c.t('trace.col_ip'), c.t('ovpn.peer_action')]) };
   r.msg.setAttribute('role', 'alert');
   r.add.type = 'button';
   r.add.addEventListener('click', () => abCall('/api/adblock/records', { name: r.name.value.trim(), addr: r.addr.value.trim(), enabled: true }, r.msg, recordError)
@@ -115,8 +115,8 @@ function buildAdblockManage() {
   const mk = (text) => { const b = c.el('button', '', text); b.type = 'button'; return b; };
   Object.assign(n, { pause: mk(c.t('network.adblock_pause')), update: mk(c.t('network.adblock_update')), allow: mk(c.t('network.adblock_allow')),
     deny: mk(c.t('network.adblock_deny')), minutes: c.el('input'), name: c.el('input'),
-    presets: c.table([c.t('network.adblock_list_name'), c.t('network.adblock_list_terms'), c.t('network.adblock_list_names'), c.t('network.adblock_list_action')]),
-    rules: c.table([c.t('network.adblock_rule_name'), c.t('network.adblock_rule_kind'), c.t('network.adblock_list_action')]) });
+    presets: c.table([c.t('network.adblock_list_name'), c.t('network.adblock_list_terms'), c.t('network.adblock_list_names'), c.t('ovpn.peer_action')]),
+    rules: c.table([c.t('network.adblock_rule_name'), c.t('network.adblock_rule_kind'), c.t('ovpn.peer_action')]) });
   n.minutes.name = 'minutes';
   n.minutes.inputMode = 'numeric';
   n.minutes.value = '30';

@@ -29,18 +29,18 @@ function build() {
   w.msg.setAttribute('role', 'alert');
   w.sure.type = 'checkbox';
   c.add(c.root, c.el('h1', '', c.t('page.system.title')), w.helper);
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('system.power')), c.el('p', 'muted', c.t('system.power_hint')),
+  c.rootCard(c.t('system.power'), c.el('p', 'muted', c.t('system.power_hint')),
     c.add(c.el('div', 'login'), c.add(c.el('label', '', c.t('common.service')), w.unit),
       c.add(c.el('label', ''), w.sure, c.el('span', '', c.t('system.sure'))),
       c.add(c.el('label', '', c.t('common.password_')), w.pw),
-      c.button(c.t('system.restart'), () => act('restart')), c.button(c.t('system.reboot'), () => act('reboot'))), w.msg));
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('system.tasks')), c.el('p', 'muted', c.t('system.tasks_hint')),
-    c.button(c.t('system.refresh'), () => ask('tasks', '/api/system/tasks', {})), w.tasksAt, w.tasks));
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('system.journal')), c.el('p', 'muted', c.t('system.journal_hint')),
+      c.button(c.t('system.restart'), () => act('restart')), c.button(c.t('system.reboot'), () => act('reboot'))), w.msg);
+  c.rootCard(c.t('system.tasks'), c.el('p', 'muted', c.t('system.tasks_hint')),
+    c.button(c.t('system.refresh'), () => ask('tasks', '/api/system/tasks', {})), w.tasksAt, w.tasks);
+  c.rootCard(c.t('system.journal'), c.el('p', 'muted', c.t('system.journal_hint')),
     c.add(c.el('label', '', c.t('system.source')), w.logUnit),
-    c.button(c.t('system.refresh'), () => ask('syslog', '/api/system/syslog', { unit: w.logUnit.value })), w.logAt, w.log));
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('system.updates')), c.el('p', 'muted', c.t('system.updates_hint')),
-    c.button(c.t('system.check'), () => ask('updates', '/api/system/updates/check', {})), w.updAt, w.upd));
+    c.button(c.t('system.refresh'), () => ask('syslog', '/api/system/syslog', { unit: w.logUnit.value })), w.logAt, w.log);
+  c.rootCard(c.t('system.updates'), c.el('p', 'muted', c.t('system.updates_hint')),
+    c.button(c.t('system.check'), () => ask('updates', '/api/system/updates/check', {})), w.updAt, w.upd);
 }
 
 const stamp = (sec) => new Date(sec * 1000).toLocaleString();

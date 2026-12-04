@@ -27,7 +27,7 @@ function build() {
   n.hint = c.el('p', 'muted');
   c.add(c.root, c.add(c.el('section', 'card'), n.hint,
     c.add(c.el('div', 'login'), labelled(c.t('common.link_name'), w.iface), labelled(c.t('capture.secs'), w.secs),
-      labelled(c.t('capture.host'), w.host), labelled(c.t('ovpn.port'), w.port), labelled(c.t('capture.proto'), w.proto)),
+      labelled(c.t('capture.host'), w.host), labelled(c.t('iperfsrv.col_port'), w.port), labelled(c.t('ovpn.proto'), w.proto)),
     c.add(c.el('div', 'login'), c.button(c.t('capture.start'), start), c.button(c.t('trace.stop'), () => send('/stop', {}))),
     w.msg, w.state, c.add(c.el('table'), w.body),
     c.add(w.dl, labelled(c.t('common.password'), w.pw), c.button(c.t('capture.download'), download))));

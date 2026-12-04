@@ -36,14 +36,14 @@ function build() {
     c.add(c.el('label', '', c.t('proxy.port')), w.port), c.add(c.el('label', '', c.t('proxy.ports')), w.ports),
     c.add(c.el('label', '', c.t('common.password')), w.cur), w.save);
   c.add(c.root, c.el('h1', '', c.t('page.proxy.title')));
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('proxy.title')), c.el('p', 'muted', c.t('proxy.what')), w.state, w.facts, w.counts,
-    w.warn, form, w.msg));
+  c.rootCard(c.t('proxy.title'), c.el('p', 'muted', c.t('proxy.what')), w.state, w.facts, w.counts,
+    w.warn, form, w.msg);
 }
 
 function fill(v) {
   const w = n.w;
   c.bind(w.state, v.enabled === true ? (num(v.listening) > 0 ? c.t('proxy.on') : c.t('proxy.on_no_network')) : c.t('proxy.off'));
-  c.bind(w.facts, c.t('proxy.where') + ' ' + String(num(v.port)) + ' · ' + c.t('proxy.ports') + ' ' + c.arr(v.ports).map(String).join(', '));
+  c.bind(w.facts, c.t('iperfsrv.col_port') + ' ' + String(num(v.port)) + ' · ' + c.t('proxy.ports') + ' ' + c.arr(v.ports).map(String).join(', '));
   c.bind(w.counts, c.t('proxy.counts') + ' ' + String(num(v.active)) + ' / ' + String(num(v.total)) + ' · ' +
     c.t('proxy.refused') + ' ' + String(num(v.refused) + num(v.auth_failed) + num(v.locked)));
   c.show(w.warn, v.enabled === true && v.tls !== true);

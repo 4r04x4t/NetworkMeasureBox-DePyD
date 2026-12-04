@@ -71,7 +71,7 @@ function buildViews() {
   n.modeLast = c.el('p', 'muted');
   n.dhcp = c.el('p');
   n.dhcpNote = c.el('p', 'notice');
-  n.leases = c.table([c.t('network.lease_ip'), c.t('network.lease_host'), c.t('network.lease_mac'), c.t('network.lease_expires')]);
+  n.leases = c.table([c.t('trace.col_ip'), c.t('network.lease_host'), c.t('network.lease_mac'), c.t('network.lease_expires')]);
   n.leasesNote = c.el('p', 'muted');
   n.uplinks = c.table([c.t('network.uplink_priority'), c.t('common.link_name'), c.t('network.uplink_role'), c.t('iperfsrv.col_state'), c.t('network.uplink_health'), c.t('network.uplink_metric')]);
   n.uplinksMode = c.el('p');
@@ -90,7 +90,7 @@ function buildViews() {
     c.add(c.el('p'), wb(c.t('network.wifi_scan'), '/api/wifi/scan', false), wb(c.t('network.wifi_connect'), '/api/wifi/connect', true),
       wb(c.t('network.wifi_disconnect'), '/api/wifi/disconnect', true)), w.msg);
   c.rootCard(c.t('network.measuring_title'), n.measuring, n.dead, n.deadNote);
-  c.rootCard(c.t('network.firewall_title'), n.fwState, n.fwRules, n.fwOwners);
+  c.rootCard(c.t('iperfsrv.col_firewall'), n.fwState, n.fwRules, n.fwOwners);
   c.rootCard(c.t('common.mode_title'), n.modeState, n.modeLast);
   c.rootCard(c.t('network.dhcp_title'), n.dhcp, n.dhcpNote, n.leases.el, n.leasesNote);
 }

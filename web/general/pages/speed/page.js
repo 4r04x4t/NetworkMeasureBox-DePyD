@@ -276,9 +276,7 @@ function showPaused(list) {
 }
 
 function clearButton(engine, text) {
-  const b = c.el('button', '', text);
-  b.type = 'button';
-  b.addEventListener('click', () => clearPause(engine, b));
+  const b = c.button(text, () => clearPause(engine, b));
   return b;
 }
 

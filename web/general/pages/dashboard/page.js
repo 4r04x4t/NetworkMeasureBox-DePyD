@@ -9,7 +9,7 @@ let c = null;
 let n = null;
 
 function card(title, ...body) {
-  return c.add(c.el('section', 'card'), c.el('h2', '', title), ...body);
+  return c.section(title, ...body);
 }
 
 // tile: one value of the first screen, with a line under it.

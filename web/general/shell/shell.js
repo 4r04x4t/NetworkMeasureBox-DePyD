@@ -394,7 +394,7 @@ function passwordFault(cur, next, again) {
   return next !== again ? 'password.mismatch' : next === cur ? 'password.same' : '';
 }
 // PASSWORD_KEYS: the text of a refused change (S-01h D6) by its code, or by the new password's issue code; a wait the box names is said with its seconds; else the error's own text.
-const PASSWORD_KEYS = new Map([['not_found', 'password.not_ready'], ['bad_credentials', 'password.bad_current'], ['weak', 'password.weak'],
+const PASSWORD_KEYS = new Map([['not_found', 'password.not_ready'], ['bad_credentials', 'password.bad_current'], ['weak', 'error.weak'],
   ['same', 'password.same'], ['length', 'password.too_short'], ['control_char', 'password.control_char']]);
 const WAITS = ['login_locked', 'rate_limited'];
 function passwordKey(err) {

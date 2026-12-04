@@ -296,10 +296,8 @@ function drawFleet() {
       drawFleet();
       preview();
     });
-    const test = c.el('button', '', c.t('automation.fleet_test'));
-    test.type = 'button';
+    const test = c.button(c.t('automation.fleet_test'), () => testServer(s));
     test.disabled = !n.saved.includes(s);
-    test.addEventListener('click', () => testServer(s));
     n.fleetList.appendChild(c.add(c.el('li'), c.el('code', '', s), test, del));
   });
 }

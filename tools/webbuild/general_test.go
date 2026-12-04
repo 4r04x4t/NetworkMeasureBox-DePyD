@@ -23,6 +23,7 @@ func TestGeneralSourcesBuildCleanAndDistIsFresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.TrimCSS = true // as run -class pc_pi builds the shipped dist, so the budget is of what ships
 	if f := Check(s); len(f) != 0 {
 		t.Fatalf("findings in web/general:\n%s", strings.Join(f, "\n"))
 	}

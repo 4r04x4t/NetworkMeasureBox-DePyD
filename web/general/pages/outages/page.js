@@ -65,7 +65,7 @@ function report() {
   const href = () => { open.setAttribute('href', '/api/report/dossier?window=' + encodeURIComponent(pick.value) + '&lang=' + encodeURIComponent(reportLang())); };
   pick.addEventListener('change', href);
   href();
-  return c.add(c.el('section', 'card'), c.el('h2', '', c.t('outages.report.title')),
+  return c.section(c.t('outages.report.title'),
     c.add(c.el('p'), c.add(c.el('label', '', c.t('outages.report.window')), pick), open), c.el('p', 'hint', c.t('outages.report.hint')));
 }
 

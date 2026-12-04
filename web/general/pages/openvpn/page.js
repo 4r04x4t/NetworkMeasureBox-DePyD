@@ -16,7 +16,7 @@ function build() {
   const w = { state: c.el('p'), facts: c.el('p', 'muted'), count: c.el('p', 'muted'), note: c.el('p', 'notice'), msg: c.el('p', 'notice'),
     fwd: c.el('p'), lan: c.el('p', 'muted'), dns: c.el('p', 'muted'),
     on: c.button(c.t('ovpn.switch_on'), () => toggle('on')), off: c.button(c.t('ovpn.switch_off'), () => toggle('off')),
-    clients: c.table([c.t('ovpn.col_name'), c.t('ovpn.peer_address'), c.t('ovpn.peer_online'), c.t('ovpn.peer_traffic'), c.t('ovpn.col_until'),
+    clients: c.table([c.t('ovpn.col_name'), c.t('trace.col_ip'), c.t('ovpn.peer_online'), c.t('ovpn.peer_traffic'), c.t('ovpn.col_until'),
       c.t('ovpn.peer_action')]),
     name: c.fieldInput('name', 64), endpoint: c.fieldInput('endpoint', 260), pw: c.fieldInput('current_password', 128, 'password'),
     issued: c.el('div'), file: c.el('p', 'muted') };
@@ -26,10 +26,10 @@ function build() {
   c.add(w.issued, c.el('p', 'notice', c.t('ovpn.once')), w.file, c.add(c.el('p'), c.button(c.t('ovpn.download'), () => download()), c.button(c.t('ovpn.hide'), () => hideIssued())));
   c.show(w.issued, false);
   const form = c.add(c.el('div', 'login'), c.el('h3', '', c.t('ovpn.add_title')), row(c.t('ovpn.name'), w.name),
-    row(c.t('ovpn.endpoint'), w.endpoint), row(c.t('ovpn.password'), w.pw), c.button(c.t('ovpn.add'), () => addClient()));
+    row(c.t('ovpn.endpoint'), w.endpoint), row(c.t('login.password'), w.pw), c.button(c.t('ovpn.add'), () => addClient()));
   c.add(c.root, c.el('h1', '', c.t('page.openvpn.title')));
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('ovpn.title')), w.state, w.facts, w.count, w.note, w.fwd, w.lan, w.dns,
-    c.add(c.el('p'), w.on, w.off), w.clients.el, form, w.issued, w.msg));
+  c.rootCard(c.t('ovpn.title'), w.state, w.facts, w.count, w.note, w.fwd, w.lan, w.dns,
+    c.add(c.el('p'), w.on, w.off), w.clients.el, form, w.issued, w.msg);
   buildSettings(w);
 }
 
@@ -50,11 +50,11 @@ function buildSettings(w) {
   const s = w.set;
   s.port.inputMode = 'numeric';
   s.msg.setAttribute('role', 'alert');
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('ovpn.settings_title')),
-    c.add(c.el('div', 'login'), row(c.t('ovpn.proto'), s.proto), row(c.t('ovpn.port'), s.port), row(c.t('ovpn.subnet'), s.subnet),
+  c.rootCard(c.t('ovpn.settings_title'),
+    c.add(c.el('div', 'login'), row(c.t('ovpn.proto'), s.proto), row(c.t('iperfsrv.col_port'), s.port), row(c.t('ovpn.subnet'), s.subnet),
       row(c.t('ovpn.subnet6'), s.subnet6), row(c.t('ovpn.dns'), s.dns), row(c.t('ovpn.public_endpoint'), s.endpoint),
       row(c.t('ovpn.lan_access'), s.lan), c.button(c.t('ovpn.save'), () => saveSettings())),
-    c.el('p', 'muted', c.t('ovpn.settings_note')), s.msg));
+    c.el('p', 'muted', c.t('ovpn.settings_note')), s.msg);
 }
 
 function stateText(v) {

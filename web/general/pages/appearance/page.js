@@ -83,8 +83,8 @@ function build() {
   c.show(n.previewing, false);
   c.add(c.root, c.el('h1', '', c.t('page.appearance.title')), c.el('p', 'muted', c.t('appearance.intro')),
     c.add(c.el('div', 'actions'), n.revert, n.stop), n.previewing,
-    c.add(c.el('section', 'card'), c.el('h2', '', c.t('appearance.list_title')), n.list, n.broken, n.dropBroken, n.msg),
-    c.add(c.el('section', 'card'), c.el('h2', '', c.t('appearance.add_title')), c.el('p', 'hint', c.t('appearance.add_hint')),
+    c.section(c.t('appearance.list_title'), n.list, n.broken, n.dropBroken, n.msg),
+    c.section(c.t('appearance.add_title'), c.el('p', 'hint', c.t('appearance.add_hint')),
       c.add(c.el('label', '', c.t('appearance.file')), n.file), c.add(c.el('label', '', c.t('appearance.sig')), n.sig),
       c.button(c.t('appearance.check'), () => offer()), n.omsg, n.offer));
 }

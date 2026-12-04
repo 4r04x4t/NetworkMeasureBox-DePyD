@@ -64,7 +64,7 @@ function ooklaCard() {
   c.add(o.installBox, c.el('p', 'hint', c.t('engines.install_hint')), c.button(c.t('common.install'), () => install(o)));
   c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.withdraw_hint')), o.sure.label, c.button(c.t('engines.withdraw'), () => withdraw(o)));
   const read = c.button(c.t('engines.read_terms'), () => c.show(o.terms, true));
-  o.card = c.add(c.el('section', 'card'), c.el('h2', '', c.t('common.ookla_title')), o.state, o.meta, read, o.terms,
+  o.card = c.section(c.t('common.ookla_title'), o.state, o.meta, read, o.terms,
     c.add(c.el('label', '', c.t('engines.password')), o.pw), o.acceptBox, o.installBox, o.withdrawBox, o.last, o.msg);
   return o;
 }
@@ -79,7 +79,7 @@ function rtrCard() {
   c.add(o.acceptBox, o.ok.label, c.button(c.t('engines.accept'), () => rtrAccept(o)));
   c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.rtr_withdraw_hint')), o.sure.label, c.button(c.t('engines.withdraw'), () => rtrWithdraw(o)));
   c.show(o.acceptBox, false);
-  o.card = c.add(c.el('section', 'card'), c.el('h2', '', c.t('engines.rtr_title')), c.el('p', 'muted', c.t('engines.rtr_intro')), o.state, o.meta,
+  o.card = c.section(c.t('engines.rtr_title'), c.el('p', 'muted', c.t('engines.rtr_intro')), o.state, o.meta,
     c.button(c.t('engines.read_terms'), () => rtrRead(o)), o.terms, c.add(c.el('label', '', c.t('engines.password')), o.pw), o.acceptBox, o.withdrawBox, o.msg);
   return o;
 }
@@ -96,7 +96,7 @@ function ooniCard() {
   c.add(o.acceptBox, o.ok.label, o.up.label, c.button(c.t('engines.accept'), () => ooniAccept(o)));
   c.add(o.installBox, c.el('p', 'hint', c.t('engines.ooni_install_hint')), c.button(c.t('common.install'), () => send(o, '/ooni/install', {}, 'engines.sent')));
   c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.ooni_withdraw_hint')), o.sure.label, c.button(c.t('engines.withdraw'), () => ooniWithdraw(o)));
-  o.card = c.add(c.el('section', 'card'), c.el('h2', '', c.t('engines.ooni_title')), c.el('p', 'muted', c.t('engines.ooni_intro')), o.state, o.meta,
+  o.card = c.section(c.t('engines.ooni_title'), c.el('p', 'muted', c.t('engines.ooni_intro')), o.state, o.meta,
     c.button(c.t('engines.read_terms'), () => c.show(o.terms, true)), o.terms, c.add(c.el('label', '', c.t('engines.password')), o.pw),
     o.acceptBox, o.installBox, o.withdrawBox, o.msg);
   return o;

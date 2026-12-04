@@ -44,8 +44,7 @@ function build() {
   n.pw = password('current_password');
   n.save = c.el('button', '', c.t('common.dd_save'));
   n.save.type = 'submit';
-  n.reset = c.el('button', '', c.t('settings.reset'));
-  n.reset.type = 'button';
+  n.reset = c.button(c.t('settings.reset'), () => send({ clear: fromWeb() }));
   n.filter = c.el('input');
   n.filter.type = 'checkbox';
   [n.filter.name, n.filter.dataset.nodirty] = ['show_absent', '1'];
@@ -62,11 +61,10 @@ function build() {
     e.preventDefault();
     send(changed());
   });
-  n.reset.addEventListener('click', () => send({ clear: fromWeb() }));
   const ts = c.el('a', '', c.t('settings.ts_moved'));
   ts.setAttribute('href', '/network/tailscale');
   c.add(c.root, c.el('h1', '', c.t('page.settings.title')), c.el('p', 'muted', c.t('settings.intro')), n.state, n.form,
-    c.add(c.el('section'), c.el('h2', '', c.t('settings.ts_title')), c.add(c.el('p'), ts)));
+    c.add(c.el('section'), c.el('h2', '', c.t('code.addrrole.tailscale')), c.add(c.el('p'), ts)));
 }
 
 function password(name) {

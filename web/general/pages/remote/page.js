@@ -49,13 +49,13 @@ function build() {
   n.interval.min = '1';
   n.interval.max = '1440';
   c.add(c.root, c.el('h1', '', c.t('page.remote.title')), c.el('p', 'muted', c.t('remote.intro')));
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('remote.dd_title')), c.el('p', 'hint', c.t('remote.dd_hint')),
+  c.rootCard(c.t('remote.dd_title'), c.el('p', 'hint', c.t('remote.dd_hint')),
     c.add(c.el('label'), n.on, c.el('span', '', c.t('remote.dd_enabled'))),
     labelled(c.t('remote.dd_provider'), n.provider), labelled(c.t('remote.dd_domain'), n.domain),
     labelled(c.t('remote.dd_token'), n.token), n.tokenState, c.add(c.el('label'), n.clear, c.el('span', '', c.t('common.dd_clear_token'))),
     labelled(c.t('remote.dd_interval'), n.interval), labelled(c.t('remote.dd_ip'), n.ip), c.el('p', 'hint', c.t('remote.dd_ip_hint')),
     labelled(c.t('trace.f_v6'), n.mode), labelled(c.t('remote.dd_ip6'), n.ip6), n.state,
-    c.add(c.el('p'), c.button(c.t('common.dd_save'), () => save()), c.button(c.t('remote.dd_update'), () => update())), n.msg));
+    c.add(c.el('p'), c.button(c.t('common.dd_save'), () => save()), c.button(c.t('remote.dd_update'), () => update())), n.msg);
   buildCollector();
   buildForwards();
 }
@@ -72,12 +72,12 @@ function buildCollector() {
   k.interval.min = '5';
   k.interval.max = '1440';
   n.co = k;
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('remote.co_title')), c.el('p', 'hint', c.t('remote.co_hint')),
+  c.rootCard(c.t('remote.co_title'), c.el('p', 'hint', c.t('remote.co_hint')),
     c.add(c.el('label'), k.on, c.el('span', '', c.t('remote.co_enabled'))), labelled(c.t('remote.co_url'), k.url),
     labelled(c.t('remote.co_token'), k.token), k.tokenState, c.add(c.el('label'), k.clear, c.el('span', '', c.t('common.dd_clear_token'))),
     labelled(c.t('remote.co_case'), k.caseId), labelled(c.t('remote.co_interval'), k.interval),
     c.el('p', 'hint', c.t('remote.co_consents')), k.state,
-    c.add(c.el('p'), c.button(c.t('common.dd_save'), () => coSave()), c.button(c.t('remote.co_send'), () => coSend())), k.msg));
+    c.add(c.el('p'), c.button(c.t('common.dd_save'), () => coSave()), c.button(c.t('remote.co_send'), () => coSend())), k.msg);
 }
 
 function coStateText(st) {
@@ -239,8 +239,8 @@ function buildForwards() {
   const k = { rows: c.el('div'), state: c.el('p', 'muted'), msg: c.el('p', 'notice') };
   k.msg.setAttribute('role', 'alert');
   n.pf = k;
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('remote.pf_title')), c.el('p', 'hint', c.t('remote.pf_hint')),
-    k.state, k.rows, c.add(c.el('p'), c.button(c.t('remote.pf_add'), () => pfRow({})), c.button(c.t('common.dd_save'), () => pfSave())), k.msg));
+  c.rootCard(c.t('remote.pf_title'), c.el('p', 'hint', c.t('remote.pf_hint')),
+    k.state, k.rows, c.add(c.el('p'), c.button(c.t('remote.pf_add'), () => pfRow({})), c.button(c.t('common.dd_save'), () => pfSave())), k.msg);
 }
 
 function pfRow(r) {
@@ -261,7 +261,7 @@ function pfRow(r) {
   to.value = c.str(r.to);
   toPort.value = Number.isInteger(r.to_port) ? String(r.to_port) : '';
   row.pf = { proto, port, to, toPort };
-  c.add(row, labelled(c.t('remote.pf_proto'), proto), labelled(c.t('remote.pf_port'), port), labelled(c.t('remote.pf_to'), to),
+  c.add(row, labelled(c.t('ovpn.proto'), proto), labelled(c.t('remote.pf_port'), port), labelled(c.t('remote.pf_to'), to),
     labelled(c.t('remote.pf_to_port'), toPort), c.button(c.t('remote.pf_remove'), () => row.remove()));
   k.rows.appendChild(row);
 }
