@@ -27,18 +27,22 @@ func (f *fakeBoot) ReadBootConf(p string, max int) ([]byte, error) {
 		return nil, os.ErrNotExist
 	}
 	if len(b) > max {
-		return nil, errBootFile
+		return nil, errors.New("too large")
 	}
 	return b, nil
 }
 
-func (f *fakeBoot) Rename(from, to string) error {
+func (f *fakeBoot) Retire(path string, imported bool) error {
 	f.order = append(f.order, "rename")
 	if f.failRen {
 		return errors.New("read-only")
 	}
-	f.renamed = append(f.renamed, from+">"+to)
-	delete(f.files, from)
+	how := "refused"
+	if imported {
+		how = "imported"
+	}
+	f.renamed = append(f.renamed, path+":"+how)
+	delete(f.files, path)
 	return nil
 }
 
@@ -65,13 +69,13 @@ func check(name, v string) string {
 }
 
 func importer(f *fakeBoot) *BootImporter {
-	return &BootImporter{Sys: f, Paths: []string{"/boot/firmware/nmb.conf", "/boot/nmb.conf"}, Check: check}
+	return &BootImporter{Sys: f, Dirs: []string{"/card1", "/card2"}, Check: check}
 }
 
 // MISC-B1: the file is renamed before anything is handed over; known keys pass, a secret and
 // an unknown key are refused by name, never as a value; a second run finds nothing.
 func TestBootImport(t *testing.T) {
-	f := &fakeBoot{files: map[string][]byte{"/boot/nmb.conf": []byte(
+	f := &fakeBoot{files: map[string][]byte{"/card2": []byte(
 		"# edited on a PC\r\n[iperf]\r\nduration = 20\r\n[wifi]\npsk = hunter2hunter2\n[web]\nlanguage = de\n[evil]\nkey = 1\n")}}
 	b := importer(f)
 	r := b.Run()
@@ -82,7 +86,7 @@ func TestBootImport(t *testing.T) {
 	if string(f.written) != "iperf.duration = 20\nweb.language = de\n" || strings.Contains(string(f.written), "hunter2") {
 		t.Fatalf("handed over %q", f.written)
 	}
-	if !slices.Equal(f.order, []string{"rename", "write"}) || f.renamed[0] != "/boot/nmb.conf>/boot/nmb.conf.imported" {
+	if !slices.Equal(f.order, []string{"rename", "write"}) || f.renamed[0] != "/card2:imported" {
 		t.Fatalf("order %v %v", f.order, f.renamed)
 	}
 	if b.Done = nil; b.Run() != nil || b.Done != nil {
@@ -93,15 +97,15 @@ func TestBootImport(t *testing.T) {
 // MISC-B2: a file that does not parse is renamed .refused and nothing is handed over; a file
 // that cannot be renamed is not imported (it would come back at every run).
 func TestBootImportRefusals(t *testing.T) {
-	f := &fakeBoot{files: map[string][]byte{"/boot/firmware/nmb.conf": []byte("[iperf]\nduration = 20\nduration = 30\n")}}
-	if r := importer(f).Run(); r.Result != "refused" || f.written != nil || f.renamed[0] != "/boot/firmware/nmb.conf>/boot/firmware/nmb.conf.refused" {
+	f := &fakeBoot{files: map[string][]byte{"/card1": []byte("[iperf]\nduration = 20\nduration = 30\n")}}
+	if r := importer(f).Run(); r.Result != "refused" || f.written != nil || f.renamed[0] != "/card1:refused" {
 		t.Fatalf("duplicate key: %+v %v", r, f.renamed)
 	}
-	f = &fakeBoot{failRen: true, files: map[string][]byte{"/boot/nmb.conf": []byte("[web]\nlanguage = de\n")}}
+	f = &fakeBoot{failRen: true, files: map[string][]byte{"/card2": []byte("[web]\nlanguage = de\n")}}
 	if r := importer(f).Run(); r.Result != "failed" || f.written != nil {
 		t.Fatalf("read-only card: %+v", r)
 	}
-	f = &fakeBoot{files: map[string][]byte{"/boot/nmb.conf": make([]byte, bootConfMax+1)}}
+	f = &fakeBoot{files: map[string][]byte{"/card2": make([]byte, bootConfMax+1)}}
 	if r := importer(f).Run(); r.Result != "refused" || f.written != nil {
 		t.Fatalf("too large: %+v", r)
 	}
@@ -145,33 +149,17 @@ func FuzzParseBootConf(f *testing.F) {
 	})
 }
 
-// MISC-B4: the machine reads only a regular file of the allowed size, never through a link.
-func TestReadBootConfMachine(t *testing.T) {
+// MISC-B4: the hand-over file is written owned as nmbd's folder, 0600 (the card's file itself
+// is read and retired by config.BootFiles, tested there).
+func TestWriteImportOwned(t *testing.T) {
 	dir := t.TempDir()
-	secret := filepath.Join(dir, "shadow")
-	if err := os.WriteFile(secret, []byte("[web]\nlanguage = de\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	link := filepath.Join(dir, "nmb.conf")
-	if err := os.Symlink(secret, link); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (Machine{}).ReadBootConf(link, bootConfMax); !errors.Is(err, errBootFile) {
-		t.Fatalf("link: %v", err)
-	}
-	if _, err := (Machine{}).ReadBootConf(secret, 4); !errors.Is(err, errBootFile) {
-		t.Fatalf("too large: %v", err)
-	}
-	if _, err := (Machine{}).ReadBootConf(filepath.Join(dir, "none"), bootConfMax); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("missing: %v", err)
-	}
-	if b, err := (Machine{}).ReadBootConf(secret, bootConfMax); err != nil || len(b) == 0 {
-		t.Fatal(err)
-	}
 	if err := writeOwnedIn(dir, BootImportName, []byte("web.language = de\n")); err != nil {
 		t.Fatal(err)
 	}
 	if fi, err := os.Stat(filepath.Join(dir, BootImportName)); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("handed-over file %v %v", fi, err)
+	}
+	if len(BootConfDirs()) != 2 {
+		t.Fatal(BootConfDirs())
 	}
 }

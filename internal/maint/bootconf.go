@@ -12,10 +12,11 @@ import (
 )
 
 // The boot partition's settings file (package MISCGAPS b; Python's find_drive_config_path and
-// install_drive_config): a person may put nmb.conf on the SD card's FAT boot partition. The
-// helper reads it as untrusted input (size cap, strict INI, only known keys, no secret), renames
-// it to nmb.conf.imported (nmb.conf.refused when it does not parse) before anything is applied,
-// so it is never taken twice, and hands the accepted lines to nmbd in BootImportName, which
+// install_drive_config): a person may put a settings file on the SD card's FAT boot partition.
+// The helper reads it as untrusted input (size cap, strict INI, only known keys, no secret) and
+// retires it (renamed to .imported, or .refused when it does not parse) before anything is
+// applied, so it is never taken twice; the store's package names, reads and renames the file
+// (config.BootFiles: T-30 lets only it name the file), and hands the accepted lines to nmbd in BootImportName, which
 // nmbd applies through its settings checks and removes. Python took a secret from the card as
 // it was (its own copy masked them with __KEEP_CURRENT__); here a secret key is refused and
 // named in the report, because the card stays readable by anyone holding it.
@@ -27,29 +28,25 @@ const (
 	bootKeysMax     = 200
 	bootNameMax     = 64
 	BootImportName  = "bootconf-import.conf" // in nmbd's folder, owned as the folder, 0600
-	suffixImported  = ".imported"
-	suffixRefused   = ".refused"
 	BootCodeSecret  = "secret"
 	BootCodeUnknown = "unknown"
 	BootCodeInvalid = "invalid"
 )
 
-// BootConfPaths are the files looked for, in order: Raspberry Pi OS and Ubuntu mount the FAT
-// partition at /boot/firmware, others at /boot.
-func BootConfPaths() []string { return []string{"/boot/firmware/nmb.conf", "/boot/nmb.conf"} }
-
 // BootSys is the machine side of the import.
 type BootSys interface {
-	// ReadBootConf reads a regular file (no link) of at most max bytes; os.ErrNotExist when none.
-	ReadBootConf(path string, max int) ([]byte, error)
-	Rename(from, to string) error
+	// ReadBootConf reads the card's file in a folder (a regular file, no link) of at most max
+	// bytes; os.ErrNotExist when there is none.
+	ReadBootConf(dir string, max int) ([]byte, error)
+	// Retire renames the card's file in a folder next to itself: imported, else refused.
+	Retire(dir string, imported bool) error
 	// WriteImport writes BootImportName in nmbd's folder, owned as the folder.
 	WriteImport(b []byte) error
 }
 
 // BootReport is the import's outcome for the status (names and codes, never a value).
 type BootReport struct {
-	Path    string   `json:"path"`
+	Dir     string   `json:"dir"`    // the card's folder the file was in
 	Result  string   `json:"result"` // imported, refused, failed
 	Keys    []string `json:"keys"`
 	Refused []string `json:"refused"` // "section.key:code"
@@ -58,7 +55,7 @@ type BootReport struct {
 // BootImporter runs the import. Check gives the code of a refused key and value ("" accepted).
 type BootImporter struct {
 	Sys   BootSys
-	Paths []string
+	Dirs  []string // the card's folders, in order
 	Check func(name, value string) string
 	// Done is this run's report (nil: no file was found), for the helper's journal line.
 	Done *BootReport
@@ -69,7 +66,7 @@ var ErrBootConf = errors.New("maint: the boot settings file does not parse")
 
 // Run imports the first file found; nil when there is none.
 func (b *BootImporter) Run() *BootReport {
-	for _, p := range b.Paths {
+	for _, p := range b.Dirs {
 		raw, err := b.Sys.ReadBootConf(p, bootConfMax)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -81,17 +78,17 @@ func (b *BootImporter) Run() *BootReport {
 }
 
 func (b *BootImporter) take(path string, raw []byte, readErr error) *BootReport {
-	rep := &BootReport{Path: path, Keys: []string{}, Refused: []string{}}
+	rep := &BootReport{Dir: path, Keys: []string{}, Refused: []string{}}
 	lines, err := ParseBootConf(raw)
 	if readErr != nil || err != nil {
 		rep.Result = "refused"
-		if b.Sys.Rename(path, path+suffixRefused) != nil {
+		if b.Sys.Retire(path, false) != nil {
 			rep.Result = "failed"
 		}
 		return rep
 	}
 	// renamed first: whatever happens next, the file is never taken again
-	if b.Sys.Rename(path, path+suffixImported) != nil {
+	if b.Sys.Retire(path, true) != nil {
 		rep.Result = "failed"
 		return rep
 	}

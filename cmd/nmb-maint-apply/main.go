@@ -29,7 +29,7 @@ func main() {
 	}
 	store := maint.FileStore{Dir: maint.StateDir}
 	heal := &maint.Healer{Sys: maint.Machine{}, Store: store, Valid: settingsCheck(schema.Load())}
-	boot := &maint.BootImporter{Sys: maint.Machine{}, Paths: maint.BootConfPaths(), Check: bootCheck(schema.Load())}
+	boot := &maint.BootImporter{Sys: maint.Machine{}, Dirs: maint.BootConfDirs(), Check: bootCheck(schema.Load())}
 	a := &maint.Applier{Sys: maint.Machine{}, Store: store, Heal: heal, Boot: boot}
 	st := a.Run(maint.ReadWant())
 	fmt.Printf("nmb-maint-apply: action=%s result=%s %s\n", st.LastAction, st.LastResult, st.Reason)
@@ -55,9 +55,9 @@ func bootCheck(keys *schema.Table) func(name, text string) string {
 	}
 }
 
-// bootAudit is the journal's line of an import: path, result, key names and refusal codes.
+// bootAudit is the journal's line of an import: folder, result, key names and refusal codes.
 func bootAudit(r *maint.BootReport) string {
-	return fmt.Sprintf("nmb-maint-apply: boot_config path=%s result=%s keys=%s refused=%s", r.Path, r.Result,
+	return fmt.Sprintf("nmb-maint-apply: boot_config dir=%s result=%s keys=%s refused=%s", r.Dir, r.Result,
 		strings.Join(r.Keys, ","), strings.Join(r.Refused, ","))
 }
 

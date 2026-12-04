@@ -2,39 +2,20 @@
 
 package maint
 
-import (
-	"errors"
-	"io"
-	"os"
-	"syscall"
-)
+import "nmb/internal/config"
 
-// errBootFile is a boot file that is not a regular file or is too large.
-var errBootFile = errors.New("maint: the boot settings file is not a regular file of the allowed size")
+// BootConfDirs are the card's folders looked in, in order: Raspberry Pi OS and Ubuntu mount
+// the FAT boot partition at /boot/firmware, others at /boot. The store's package names, reads
+// and retires the settings file in them (config.BootFiles; T-30).
+func BootConfDirs() []string { return []string{"/boot/firmware", "/boot"} }
 
-// ReadBootConf reads a regular file of at most max bytes without following a link.
-func (Machine) ReadBootConf(path string, max int) ([]byte, error) {
-	fi, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !fi.Mode().IsRegular() || fi.Size() > int64(max) {
-		return nil, errBootFile
-	}
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0) // #nosec G304 -- one of BootConfPaths
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	b, err := io.ReadAll(io.LimitReader(f, int64(max)+1))
-	if err == nil && len(b) > max {
-		return nil, errBootFile
-	}
-	return b, err
-}
+func bootFiles() config.BootFiles { return config.BootFiles{Dirs: BootConfDirs()} }
 
-// Rename renames a boot file next to itself.
-func (Machine) Rename(from, to string) error { return os.Rename(from, to) }
+// ReadBootConf reads the card's file in dir, at most max bytes, without following a link.
+func (Machine) ReadBootConf(dir string, max int) ([]byte, error) { return bootFiles().Read(dir, max) }
+
+// Retire renames the card's file in dir next to itself.
+func (Machine) Retire(dir string, imported bool) error { return bootFiles().Retire(dir, imported) }
 
 // WriteImport hands the accepted lines to nmbd in its folder.
 func (Machine) WriteImport(b []byte) error { return writeOwnedIn(SettingsDir, BootImportName, b) }

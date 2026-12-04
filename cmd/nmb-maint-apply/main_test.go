@@ -26,8 +26,8 @@ func TestBootCheck(t *testing.T) {
 			t.Errorf("%s: %q, want %q", k, got, want)
 		}
 	}
-	line := bootAudit(&maint.BootReport{Path: "/boot/nmb.conf", Result: "imported", Keys: []string{"iperf.duration"}, Refused: []string{"network.wifi_psk:secret"}})
-	if line != "nmb-maint-apply: boot_config path=/boot/nmb.conf result=imported keys=iperf.duration refused=network.wifi_psk:secret" {
+	line := bootAudit(&maint.BootReport{Dir: "/card", Result: "imported", Keys: []string{"iperf.duration"}, Refused: []string{"network.wifi_psk:secret"}})
+	if line != "nmb-maint-apply: boot_config dir=/card result=imported keys=iperf.duration refused=network.wifi_psk:secret" {
 		t.Fatal(line)
 	}
 }
