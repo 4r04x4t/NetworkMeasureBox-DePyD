@@ -1,3 +1,5 @@
+//go:build !router
+
 // Command fullprobe is a test helper of package P-10a (brief docs/briefs/P-10a.md B1), never
 // packaged: it runs the full profile's daemon, as internal/fulld wires it for nmbd, on folders
 // below one root of the caller's, for a number of seconds.

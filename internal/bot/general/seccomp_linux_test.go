@@ -1,4 +1,4 @@
-//go:build (amd64 || arm64 || arm) && !race && !cgo
+//go:build (amd64 || arm64 || arm) && !race && !cgo && !router
 
 // Not under -race (the race detector's own system calls are not the product's) and not with
 // cgo (a C thread of the cgo resolver starts with glibc's rseq and writev, which the filter

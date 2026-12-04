@@ -1,3 +1,5 @@
+//go:build !router
+
 // Package general is the daemon of the general build's Telegram bot (package S-11g): the
 // nmb-bot.service process on x86-64 and ARM, with its own user and no root. It runs three
 // parts side by side until a stop signal:

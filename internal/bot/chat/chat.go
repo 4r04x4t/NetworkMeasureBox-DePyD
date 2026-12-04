@@ -1,3 +1,5 @@
+//go:build !router
+
 // Package chat is the command side of the general build's Telegram bot (package S-11g; brief
 // S-11 4.3 to 4.6, 4.9, 4.11, the read-only commands of 4.13 and /test): it judges each
 // message (owner, stranger or nothing), parses it, keeps each chat's command budget and the

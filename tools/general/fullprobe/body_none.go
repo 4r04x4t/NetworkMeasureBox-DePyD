@@ -1,4 +1,4 @@
-//go:build !nmbprobe
+//go:build !nmbprobe && !router
 
 package main
 

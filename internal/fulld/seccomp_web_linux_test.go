@@ -1,4 +1,4 @@
-//go:build amd64 || arm64 || arm
+//go:build (amd64 || arm64 || arm) && !router
 
 package fulld
 

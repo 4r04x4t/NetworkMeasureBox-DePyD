@@ -1,3 +1,5 @@
+//go:build !router
+
 // Package fulld builds what "nmbd --daemon" and its clients are given in the full profile (PC
 // amd64, Raspberry Pi arm64, arm v7; package P-10a, brief docs/briefs/P-10a.md 2.3, 6): the
 // places, the peers of the control socket, the probe, the outage engine, the speed foundation
