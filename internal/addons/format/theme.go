@@ -30,7 +30,14 @@ func KnownKind(k string) bool {
 
 // Format words and limits.
 const (
-	ThemeFormat  = "nmb-theme/1"
+	ThemeFormat = "nmb-theme/1"
+	// PackageFormat is a theme package (P-09t): the manifest, CSSSeparator, a style sheet.
+	PackageFormat = "nmb-theme/2"
+	// CSSSeparator ends the manifest of a theme package; the style sheet follows it.
+	CSSSeparator = "\n@nmb-css\n"
+	// PackageLimit is the byte limit of a theme package.
+	PackageLimit = ThemeLimit + sepLen + CSSLimit
+	sepLen       = 10 // len(CSSSeparator), untyped
 	ColorsFormat = "nmb-colors/1"
 	// ThemeLimit is the byte limit of a theme file (P-09 4.4).
 	ThemeLimit = 2048
@@ -79,6 +86,39 @@ type Theme struct {
 	// Licence is the number of the licence in Licences (from 1); 0 = not stated.
 	Licence uint8
 	Colors  [NumTokens]RGB
+	// Package is true for a theme package (PackageFormat); the members below are its own.
+	Package bool
+	// Layout, Density and Icons are indexes into Layouts, Densities and IconSets.
+	Layout, Density, Icons uint8
+	// CSS is the canonical style sheet (CanonCSS).
+	CSS string
+}
+
+// Layouts are the frames the shell offers (class nmb-layout-<word> on the html element):
+// side, the menu as a column on the left; top, the menu as a bar under the header.
+func Layouts() []string { return []string{"side", "top"} }
+
+// Densities are the spacings (class nmb-density-<word>).
+func Densities() []string { return []string{"normal", "compact", "roomy"} }
+
+// IconSets are the menu icon sets drawn by the shell's own sheet (class nmb-icons-<word>).
+func IconSets() []string { return []string{"none", "line", "solid"} }
+
+// Word is list[i]; "" outside the list.
+func Word(list []string, i uint8) string {
+	if int(i) >= len(list) {
+		return ""
+	}
+	return list[i]
+}
+
+func index(list []string, s string) (uint8, bool) {
+	for i, w := range list {
+		if w == s {
+			return uint8(i), true
+		}
+	}
+	return 0, false
 }
 
 // Licences is the closed list of licence ids (P-09 4.3); the number of an id is its index + 1.
@@ -111,12 +151,23 @@ func reserved(id string) bool {
 	case "amoled", "active", "off", "basic", "default", "none", "builtin", "prtd", "proudride", "asuswrt", "ndefault":
 		return true
 	}
-	return false
+	return IsBuiltInID(id)
+}
+
+// BuiltInIDs are the ids of the box's own theme packages (package internal/addons/builtin).
+func BuiltInIDs() []string { return []string{"classic-router", "gaming-router"} }
+
+// IsBuiltInID: id is one of BuiltInIDs.
+func IsBuiltInID(id string) bool {
+	_, ok := index(BuiltInIDs(), id)
+	return ok
 }
 
 // ValidID is the id grammar of P-09 4.3 (a lower-case letter, then up to 31 of a-z 0-9 -), not reserved.
-func ValidID(s string) bool {
-	if len(s) == 0 || len(s) > IDMax || s[0] < 'a' || s[0] > 'z' || reserved(s) {
+func ValidID(s string) bool { return !reserved(s) && validIDGrammar(s) }
+
+func validIDGrammar(s string) bool {
+	if len(s) == 0 || len(s) > IDMax || s[0] < 'a' || s[0] > 'z' {
 		return false
 	}
 	for i := 1; i < len(s); i++ {

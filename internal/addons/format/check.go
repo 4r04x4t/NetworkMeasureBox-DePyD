@@ -1,5 +1,7 @@
 package format
 
+import "strings"
+
 // Phases D and E of a theme (P-09 4.2, 4.4).
 
 // Result is the checker's outcome: the accepted theme, or 1 to 8 issues.
@@ -12,8 +14,9 @@ type Result struct {
 func (r *Result) Accepted() bool { return len(r.Issues) == 0 }
 
 type walker struct {
-	issues []Issue
-	colAt  [NumTokens]int
+	issues  []Issue
+	colAt   [NumTokens]int
+	builtIn bool
 }
 
 func (w *walker) add(code, at int) {
@@ -45,14 +48,34 @@ func (w *walker) str(obj *node, name string, required bool) *node {
 	return v
 }
 
-// CheckTheme reads and checks a theme file: phases A to E.
-func CheckTheme(b []byte) Result {
-	top, f := parseFile(b, ThemeLimit)
-	if f != nil {
-		return Result{Issues: []Issue{{Code: uint16(f.code), At: uint16(f.at)}}}
+// CheckTheme reads and checks a theme file (phases A to E) or a theme package: the manifest
+// up to CSSSeparator and the style sheet after it (CanonCSS).
+func CheckTheme(b []byte) Result { return checkTheme(b, false) }
+
+// CheckBuiltIn is CheckTheme for the box's own theme packages, whose ids are reserved.
+func CheckBuiltIn(b []byte) Result { return checkTheme(b, true) }
+
+func checkTheme(b []byte, builtIn bool) Result {
+	if len(b) > PackageLimit {
+		return refused(CodeTooLarge, PackageLimit)
 	}
-	w := &walker{}
+	manifest, sheet, hasSheet := splitPackage(b)
+	top, f := parseFile(manifest, ThemeLimit)
+	if f != nil {
+		return refused(f.code, f.at)
+	}
+	w := &walker{builtIn: builtIn}
 	t := w.members(top)
+	switch {
+	case hasSheet && !t.Package:
+		w.add(CodeFormat, len(manifest))
+	case hasSheet && len(w.issues) == 0:
+		css, is, ok := CanonCSS(sheet)
+		if !ok {
+			w.add(int(is.Code), len(manifest)+len(CSSSeparator)+int(is.At))
+		}
+		t.CSS = css
+	}
 	if len(w.issues) == 0 {
 		for _, tok := range RuleFailures(&t.Colors) {
 			w.add(CodeContrast, w.colAt[tok])
@@ -64,12 +87,27 @@ func CheckTheme(b []byte) Result {
 	return Result{Theme: t}
 }
 
+func refused(code, at int) Result {
+	return Result{Issues: []Issue{{Code: uint16(code), At: uint16(at)}}}
+}
+
+// splitPackage cuts b at the first CSSSeparator.
+func splitPackage(b []byte) (manifest, sheet []byte, ok bool) {
+	i := strings.Index(string(b), CSSSeparator)
+	if i < 0 {
+		return b, nil, false
+	}
+	return b[:i], b[i+len(CSSSeparator):], true
+}
+
 // members walks the top object in table order, then the unknown members in file order.
 func (w *walker) members(top *node) Theme {
 	var t Theme
 	if v := w.str(top, "format", true); v != nil {
 		switch v.str {
 		case ThemeFormat:
+		case PackageFormat:
+			t.Package = true
 		case ColorsFormat:
 			w.add(CodeKindMismatch, v.at)
 		default:
@@ -89,17 +127,37 @@ func (w *walker) members(top *node) Theme {
 	}
 	w.tokens(top)
 	w.colors(top, &t)
-	w.unknown(top, []string{"format", "id", "name", "version", "licence", "tokens", "colors"})
+	known := []string{"format", "id", "name", "version", "licence", "tokens", "colors"}
+	if t.Package {
+		t.Layout = w.choice(top, "layout", Layouts(), true)
+		t.Density = w.choice(top, "density", Densities(), false)
+		t.Icons = w.choice(top, "icons", IconSets(), false)
+		known = append(known, "layout", "density", "icons")
+	}
+	w.unknown(top, known)
 	return t
 }
 
 func (w *walker) checkID(v *node) {
 	switch {
-	case reserved(v.str):
+	case reserved(v.str) && !w.builtIn:
 		w.add(CodeIDReserved, v.at)
-	case !ValidID(v.str):
+	case !validIDGrammar(v.str):
 		w.add(CodeIDGrammar, v.at)
 	}
+}
+
+// choice is a member whose value is a word of list; a missing optional member is the first word.
+func (w *walker) choice(obj *node, name string, list []string, required bool) uint8 {
+	v := w.str(obj, name, required)
+	if v == nil {
+		return 0
+	}
+	i, ok := index(list, v.str)
+	if !ok {
+		w.add(CodeLayout, v.at)
+	}
+	return i
 }
 
 func (w *walker) text(obj *node, name string, code int, ok func(string) bool, out *string) {

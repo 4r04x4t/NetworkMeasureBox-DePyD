@@ -1,0 +1,37 @@
+{"format": "nmb-theme/2", "id": "classic-router", "name": "Classic router", "version": "1.0.0", "licence": "MIT", "tokens": 1,
+"layout": "side", "density": "normal", "icons": "line",
+"colors": {"bg": "#eef1f4", "surface": "#ffffff", "surface_alt": "#f4f6f8", "border": "#cfd6de", "field_border": "#7a8794",
+"text": "#1d2630", "text_muted": "#4f5b66", "accent": "#00667e", "on_accent": "#ffffff", "focus": "#00667e",
+"ok": "#18733a", "warn": "#8a5200", "fail": "#b42318", "info": "#0b5c99", "skeleton": "#e3e7ec"}}
+@nmb-css
+/* Classic router: a dark top bar, a light left menu, white cards with a title strip and status
+   tiles with a coloured top edge, as on typical home router admin pages. Generic: no maker's
+   name, logo or image. */
+:root {
+  --nmb-font: "Segoe UI", Roboto, Arial, sans-serif;
+  --nmb-radius: 4px;
+  --nmb-control-radius: 3px;
+  --nmb-header-h: 3.25rem;
+  --nmb-menu-w: 14rem;
+  --nmb-card-shadow: 0 1px 2px rgba(16, 24, 32, .08);
+}
+.top { background: #263039; border-bottom: 3px solid var(--nmb-accent); }
+.top .brand, .top .boxname { color: #ffffff; }
+.top .boxname { color: #c9d2da; }
+.top .badge { color: #ffffff; border-color: #ffffff; }
+.top .pill { background: #ffffff; border-color: #ffffff; }
+.top button { color: #ffffff; background: transparent; border-color: #8a96a3; }
+.top button:hover:not(:disabled) { background: #36424d; }
+.top .bars, .top .bars::before, .top .bars::after { background: #ffffff; }
+.menu { background: var(--nmb-surface); }
+.menu .group-title { color: var(--nmb-text_muted); padding-top: .25rem; border-bottom: 1px solid var(--nmb-border); }
+.menu a { border-radius: 0; color: var(--nmb-text); }
+.menu a:hover { background: var(--nmb-surface_alt); color: var(--nmb-accent); }
+.menu a[aria-current] { color: var(--nmb-accent); background: #e3eff2; }
+h1 { font-weight: 600; padding-bottom: .5rem; border-bottom: 1px solid var(--nmb-border); }
+.card > h2:first-child { margin: -.875rem -1rem .75rem; padding: .5rem 1rem; color: var(--nmb-text); background: var(--nmb-surface_alt); border-bottom: 1px solid var(--nmb-border); border-radius: 4px 4px 0 0; }
+.tile { border-top: 3px solid var(--nmb-accent); }
+.tile h2 { text-transform: uppercase; letter-spacing: .04em; }
+th { text-transform: uppercase; font-size: .75rem; letter-spacing: .04em; }
+tbody tr:nth-child(even) td { background: var(--nmb-surface_alt); }
+button[type="submit"] { font-weight: 600; }

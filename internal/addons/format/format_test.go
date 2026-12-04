@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -80,7 +81,7 @@ func TestVectors(t *testing.T) {
 		{with(`"tokens": 1`, `"tokens": 2`), "other_version@" + fmt.Sprint(strings.Index(valid, `"tokens": 1`)+10)},
 		{with(`"tokens": 1`, `"tokens": "1"`), "type@" + fmt.Sprint(strings.Index(valid, `"tokens": 1`)+10)},
 		{with(`nmb-theme/1`, `nmb-colors/1`), "kind_mismatch@" + fmt.Sprint(strings.Index(valid, `"nmb-theme/1"`))},
-		{with(`nmb-theme/1`, `nmb-theme/2`), "format@" + fmt.Sprint(strings.Index(valid, `"nmb-theme/1"`))},
+		{with(`nmb-theme/1`, `nmb-theme/9`), "format@" + fmt.Sprint(strings.Index(valid, `"nmb-theme/1"`))},
 		{with(`"#0b101b"`, `"url(//x)"`), "color@" + fmt.Sprint(strings.Index(valid, `"#0b101b"`))},
 		{with(`"#0b101b"`, `"var(--a)"`), "color@" + fmt.Sprint(strings.Index(valid, `"#0b101b"`))},
 		{with(`"#f1f5f9"`, `"#111111"`), "contrast@" + fmt.Sprint(strings.Index(valid, `"#f1f5f9"`))},
@@ -153,7 +154,7 @@ func TestVerdictHostile(t *testing.T) {
 		set(7, "011"+lines[7][strings.Index(lines[7], " "):]), set(6, "99"), set(6, "01"),
 		set(7, strings.Repeat("0 ", 3*NumTokens-1)+"0"), // fails the contrast rules
 		"nmb-verdict/1\ntheme\nrefused\n999 0\n", "nmb-verdict/1\ntheme\nrefused\n0 0\n",
-		"nmb-verdict/1\ntheme\nrefused\n" + strings.Repeat("6 0\n", 9), "nmb-verdict/1\ntheme\nrefused\n6 2049\n",
+		"nmb-verdict/1\ntheme\nrefused\n" + strings.Repeat("6 0\n", 9), "nmb-verdict/1\ntheme\nrefused\n6 " + strconv.Itoa(PackageLimit+1) + "\n",
 		"nmb-verdict/1\ntheme\nrefused\n007 0\n", "nmb-verdict/1\ntheme\nrefused\n6 00012\n",
 		strings.Repeat("x", VerdictMax+1),
 	}

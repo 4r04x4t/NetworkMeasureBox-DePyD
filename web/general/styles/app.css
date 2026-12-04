@@ -19,6 +19,14 @@
   --nmb-info: #38bdf8;
   --nmb-skeleton: #1a1a1a;
   --nmb-shade: rgba(0, 0, 0, .6);
+  /* shapes (package P-09t): a theme package may set these and style the hook classes below */
+  --nmb-font: system-ui, sans-serif;
+  --nmb-radius: .75rem;
+  --nmb-control-radius: .5rem;
+  --nmb-gap: 1rem;
+  --nmb-menu-w: 15rem;
+  --nmb-header-h: 3.75rem;
+  --nmb-card-shadow: none;
 }
 /* light: chosen by the device (prefers-color-scheme); the same tokens, nothing else changes */
 @media (prefers-color-scheme: light) {
@@ -42,12 +50,12 @@
   }
 }
 * { box-sizing: border-box; }
-html { background: var(--nmb-bg); color: var(--nmb-text); font: 1rem/1.5 system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+html { background: var(--nmb-bg); color: var(--nmb-text); font: 1rem/1.5 var(--nmb-font); -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--nmb-bg); min-height: 100vh; }
 a { color: var(--nmb-accent); }
 :focus-visible { outline: 2px solid var(--nmb-focus); outline-offset: 2px; }
 /* the frame: a bar on top; on a wide screen the menu is a side column (folded by the button), on a narrow one a panel over the page */
-.top { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: nowrap; min-height: 3.75rem; align-items: center; gap: .5rem .75rem; padding: .5rem 1rem; background: var(--nmb-bg); border-bottom: 1px solid var(--nmb-border); }
+.top { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: nowrap; min-height: var(--nmb-header-h); align-items: center; gap: .5rem .75rem; padding: .5rem 1rem; background: var(--nmb-bg); border-bottom: 1px solid var(--nmb-border); }
 .brand { color: var(--nmb-text); font-weight: 700; text-decoration: none; margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top > * { flex-shrink: 0; }
 .top > .brand, .top > .boxname { flex-shrink: 1; }
@@ -68,9 +76,9 @@ body[data-nav="open"] .menu { display: flex; position: fixed; z-index: 15; top: 
 body[data-nav="open"]::after { content: ''; position: fixed; inset: 0; z-index: 10; background: var(--nmb-shade); }
 .content { padding: 0 1rem 5rem; max-width: 72rem; margin: 0 auto; min-width: 0; }
 @media (min-width: 60rem) {
-  body { display: grid; grid-template-columns: 15rem minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  body { display: grid; grid-template-columns: var(--nmb-menu-w) minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .top { grid-column: 1 / -1; }
-  .menu, body[data-nav="open"] .menu { display: flex; position: sticky; top: 3.75rem; padding-top: 1rem; align-self: start; max-height: calc(100vh - 3.75rem); overflow-y: auto; width: auto; border-right: 1px solid var(--nmb-border); z-index: auto; }
+  .menu, body[data-nav="open"] .menu { display: flex; position: sticky; top: var(--nmb-header-h); padding-top: 1rem; align-self: start; max-height: calc(100vh - var(--nmb-header-h)); overflow-y: auto; width: auto; border-right: 1px solid var(--nmb-border); z-index: auto; }
   body[data-nav="open"]::after { content: none; }
   body[data-nav="folded"] { grid-template-columns: minmax(0, 1fr); }
   body[data-nav="folded"] .menu { display: none; }
@@ -86,12 +94,12 @@ body[data-nav="open"]::after { content: ''; position: fixed; inset: 0; z-index: 
 .notice { border: 1px solid var(--nmb-warn); border-radius: .5rem; padding: .5rem .75rem; margin: 1rem 0 0; color: var(--nmb-warn); overflow-wrap: anywhere; }
 h1 { font-size: 1.375rem; margin: 1.25rem 0 0; }
 h2 { font-size: 1rem; margin: 0 0 .5rem; color: var(--nmb-text_muted); font-weight: 600; }
-.card { background: var(--nmb-surface); border: 1px solid var(--nmb-border); border-radius: .75rem; padding: .875rem 1rem; margin: 1rem 0 0; overflow-x: auto; min-width: 0; }
+.card { background: var(--nmb-surface); border: 1px solid var(--nmb-border); border-radius: var(--nmb-radius); box-shadow: var(--nmb-card-shadow); padding: .875rem 1rem; margin: var(--nmb-gap) 0 0; overflow-x: auto; min-width: 0; }
 /* cards side by side where there is room */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 1rem; margin-top: 1rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: var(--nmb-gap); margin-top: var(--nmb-gap); }
 .grid > .card { margin: 0; }
 .glance { display: grid; grid-auto-flow: dense; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .75rem; margin-top: 1rem; }
-.tile { border: 1px solid var(--nmb-border); border-radius: .75rem; padding: .75rem 1rem; min-width: 0; }
+.tile { border: 1px solid var(--nmb-border); border-radius: var(--nmb-radius); box-shadow: var(--nmb-card-shadow); background: var(--nmb-surface); padding: .75rem 1rem; min-width: 0; }
 .tile.span { grid-column: span 2; }
 .tile h2 { font-size: .8125rem; margin: 0; }
 .tile .big { font-size: 1.25rem; min-height: 2.25rem; overflow-wrap: anywhere; }
@@ -146,14 +154,14 @@ main[data-loading] dd:empty::before, main[data-loading] .big:empty::before, main
 @keyframes nmb-in { from { transform: translateY(.5rem); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 /* controls: at least 44 px to touch; forms in one column, fields full width on a phone */
-button { font: inherit; color: var(--nmb-text); background: var(--nmb-bg); border: 1px solid var(--nmb-accent); border-radius: .5rem; padding: .5rem 1rem; min-height: 2.75rem; cursor: pointer; touch-action: manipulation; }
+button { font: inherit; color: var(--nmb-text); background: var(--nmb-bg); border: 1px solid var(--nmb-accent); border-radius: var(--nmb-control-radius); padding: .5rem 1rem; min-height: 2.75rem; cursor: pointer; touch-action: manipulation; }
 button:hover:not(:disabled) { background: var(--nmb-surface_alt); }
 button:disabled { color: var(--nmb-text_muted); border-color: var(--nmb-border); cursor: default; }
 .logout { padding: .25rem .75rem; }
 .login { display: flex; flex-direction: column; gap: .75rem; max-width: 36rem; margin: 1.5rem 0; }
 .login label { display: flex; flex-direction: column; gap: .25rem; color: var(--nmb-text_muted); }
 .login label:has(> input[type="checkbox"]), .login label:has(> input[type="radio"]) { flex-direction: row; align-items: center; gap: .5rem; min-height: 2.75rem; color: var(--nmb-text); }
-input, select, textarea { font: inherit; color: var(--nmb-text); background: var(--nmb-surface); border: 1px solid var(--nmb-field_border); border-radius: .5rem; padding: .5rem .625rem; min-height: 2.75rem; max-width: 100%; }
+input, select, textarea { font: inherit; color: var(--nmb-text); background: var(--nmb-surface); border: 1px solid var(--nmb-field_border); border-radius: var(--nmb-control-radius); padding: .5rem .625rem; min-height: 2.75rem; max-width: 100%; }
 input[type="checkbox"], input[type="radio"] { min-height: 0; width: 1.25rem; height: 1.25rem; accent-color: var(--nmb-accent); }
 input:user-invalid, select:user-invalid, [aria-invalid="true"] { border-color: var(--nmb-fail); }
 .field-error { color: var(--nmb-fail); font-size: .875rem; margin: .25rem 0 0; }
@@ -178,3 +186,20 @@ button[type="submit"]:disabled { color: var(--nmb-text_muted); background: var(-
 .theme-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .5rem 0; border-top: 1px solid var(--nmb-border); }
 .swatches { display: flex; gap: 2px; }
 .swatch { width: 1.5rem; height: 1.5rem; padding: 0; min-height: 0; }
+/* theme hooks (package P-09t). Stable classes a theme package styles: .top (header), .brand,
+   .menu, .menu .group, .menu .group-title, .menu a, .content, .card, .grid, .glance, .tile, table,
+   th, td, button, input, .pill, .notice, footer. The html element carries nmb-layout-<side|top>,
+   nmb-density-<normal|compact|roomy> and nmb-icons-<none|line|solid> of the chosen theme. */
+html.nmb-density-compact { --nmb-gap: .5rem; font-size: .9375rem; }
+html.nmb-density-roomy { --nmb-gap: 1.5rem; }
+html.nmb-icons-line .menu a::before, html.nmb-icons-solid .menu a::before { content: ''; flex: none; width: .625rem; height: .625rem; margin-right: .625rem; border: 2px solid currentColor; border-radius: 50%; }
+html.nmb-icons-solid .menu a::before { background: currentColor; border-radius: 2px; }
+@media (min-width: 60rem) {
+  html.nmb-layout-top body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
+  html.nmb-layout-top .menu, html.nmb-layout-top body[data-nav="open"] .menu { position: sticky; top: var(--nmb-header-h); z-index: 19; flex-direction: row; flex-wrap: wrap; gap: 0 1.25rem; padding: 0 1rem; max-height: none; overflow: visible; border-right: 0; border-bottom: 1px solid var(--nmb-border); }
+  html.nmb-layout-top .menu .group { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  html.nmb-layout-top .menu .group-title { display: none; }
+  html.nmb-layout-top .menu a { border-left: 0; border-bottom: 3px solid transparent; border-radius: 0; }
+  html.nmb-layout-top .menu a[aria-current] { border-bottom-color: var(--nmb-accent); }
+  html.nmb-layout-top body[data-nav="folded"] .menu { display: none; }
+}

@@ -230,7 +230,7 @@ function notFound(main) {
 }
 function context(root, def) {
   return {
-    root, t, code, fmt, el, add, bind, state, show, rows, table, refill, api, post, notice, say, toast, refresh: readSession, theme: applyTheme,
+    root, t, code, fmt, el, add, bind, state, show, rows, table, refill, api, post, notice, say, toast, refresh: readSession, theme: applyTheme, preview: previewTheme,
     param(name) {
       return def.params && def.params.includes(name) ? new URLSearchParams(location.search).get(name) : null;
     },
@@ -278,15 +278,35 @@ async function open(pathname) {
   return undefined;
 }
 // Theme add-ons (package P-09s): the owner's chosen theme is a style sheet the box writes from checked colours (GET /api/theme/active.css, owner only, empty for the built-in look). It is linked after app.css only after a login, fetched anew on each login and on a choice, and switched off in the login view and after a logout. Nothing is kept in the browser.
+// A theme package (P-09t) also names a layout, a density and an icon set: the shell puts them on the html element as classes of fixed lists (nmb-layout-*, nmb-density-*, nmb-icons-*); a word outside the lists is ignored.
+const FRAME = { layout: ['side', 'top'], density: ['normal', 'compact', 'roomy'], icons: ['none', 'line', 'solid'] };
 let themeTurn = 0;
-function clearTheme() { const l = byId('theme'); if (l) l.disabled = true; }
+function frameClasses(active) {
+  const cl = doc.documentElement.classList;
+  for (const [k, words] of Object.entries(FRAME)) {
+    for (const w of words) cl.remove('nmb-' + k + '-' + w);
+    const v = active && words.includes(active[k]) ? active[k] : words[0];
+    cl.add('nmb-' + k + '-' + v);
+  }
+}
+function clearTheme() { const l = byId('theme'); if (l) l.disabled = true; frameClasses(null); }
 function applyTheme() {
   const l = byId('theme');
   if (!l) return Promise.resolve();
   themeTurn += 1;
-  l.href = '/api/theme/active.css?v=' + themeTurn;
+  const turn = themeTurn;
+  l.href = '/api/theme/active.css?v=' + turn;
   l.disabled = false;
-  return Promise.resolve();
+  return api('/api/theme/active').then((a) => { if (turn === themeTurn) frameClasses(a); }, () => { if (turn === themeTurn) frameClasses(null); });
+}
+// previewTheme(handle, frame): the page shows one of this session's checked offers before it is installed (P-09t); applyTheme ends the preview.
+function previewTheme(handle, frame) {
+  const l = byId('theme');
+  if (!l || !/^[0-9a-f]{32}$/.test(handle)) return;
+  themeTurn += 1;
+  l.href = '/api/theme/offer.css?offer=' + handle;
+  l.disabled = false;
+  frameClasses(frame);
 }
 // readSession: the session answer; its CSRF token is kept for the POSTs of this tab, in memory only.
 async function readSession() {

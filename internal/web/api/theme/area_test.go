@@ -19,6 +19,7 @@ import (
 
 	"nmb/internal/addons/check"
 	"nmb/internal/addons/format"
+	"nmb/internal/addons/builtin"
 	"nmb/internal/addons/store"
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
@@ -84,7 +85,11 @@ func newBed(t *testing.T) *bed {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.New(store.Deps{Files: &memFiles{}, Checker: procChecker{}, Clock: b.clk})
+	pkgs, err := builtin.Themes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.New(store.Deps{Files: &memFiles{}, Checker: procChecker{}, Clock: b.clk, BuiltIns: pkgs})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +139,7 @@ func navy(t *testing.T) []byte {
 
 func TestRoutesOwnerOnly(t *testing.T) {
 	b := newBed(t)
-	for _, r := range [][2]string{{"GET", "/api/theme"}, {"GET", "/api/theme/active"}, {"POST", "/api/theme/select"},
+	for _, r := range [][2]string{{"GET", "/api/theme"}, {"GET", "/api/theme/active"}, {"POST", "/api/theme/select"}, {"GET", "/api/theme/offer.css?offer=" + strings.Repeat("a", 32)},
 		{"POST", "/api/theme/offer"}, {"POST", "/api/theme/install"}, {"POST", "/api/theme/remove"}} {
 		if w := b.send(r[0], r[1], `{}`); w.Code != 401 && w.Code != 403 {
 			t.Errorf("%s %s without a session: %d", r[0], r[1], w.Code)
@@ -227,5 +232,75 @@ func TestStylesheetAnswer(t *testing.T) {
 	want += "color-scheme:dark}\n"
 	if got := string(theme.Sheet(&r.Theme)); got != want || !strings.Contains(got, "--nmb-surface_alt:#111827;") {
 		t.Fatalf("sheet %q", got)
+	}
+}
+
+// A theme package (P-09t): manifest and style sheet through the checker; the active answer names
+// the layout, the sheet carries the canonical style sheet under the document policy.
+func TestPackageUploadAndSheet(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	manifest := strings.Replace(strings.Replace(string(navy(t)), `"nmb-theme/1"`, `"nmb-theme/2"`, 1), `"tokens": 1`, `"tokens": 1, "layout": "top", "density": "compact"`, 1)
+	manifest = strings.TrimRight(manifest, "\n")
+	sheet := strings.Repeat(".card { border-radius: 0 }\n", 700)
+	pkg := manifest + format.CSSSeparator + sheet
+	w := b.send("POST", "/api/theme/offer", `{"file":"`+base64.StdEncoding.EncodeToString([]byte(pkg))+`"}`)
+	var o struct {
+		Offer string `json:"offer"`
+	}
+	if json.Unmarshal(w.Body.Bytes(), &o) != nil || w.Code != 200 {
+		t.Fatalf("offer of a %d-byte package: %d %s", len(pkg), w.Code, w.Body)
+	}
+	if w := b.send("GET", "/api/theme/offer.css?offer="+o.Offer, ""); w.Code != 200 || !strings.Contains(w.Body.String(), ".card{border-radius: 0}") ||
+		!strings.Contains(w.Header().Get("Content-Security-Policy"), "default-src 'none'") {
+		t.Fatalf("preview: %d %s", w.Code, w.Header())
+	}
+	for _, h := range []string{strings.Repeat("0", 32), "../../etc", strings.ToUpper(o.Offer)} {
+		if w := b.send("GET", "/api/theme/offer.css?offer="+h, ""); w.Code == 200 {
+			t.Fatalf("preview of %q: %d", h, w.Code)
+		}
+	}
+	for _, rq := range [][2]string{{"/api/theme/install", `{"offer":"` + o.Offer + `","confirm":"YES","trust":true}`}, {"/api/theme/select", `{"id":"navy"}`}} {
+		if w := b.send("POST", rq[0], rq[1]); w.Code != 200 {
+			t.Fatalf("%s: %d %s", rq[0], w.Code, w.Body)
+		}
+	}
+	if w := b.send("GET", "/api/theme/active", ""); !strings.Contains(w.Body.String(), `"layout":"top"`) || !strings.Contains(w.Body.String(), `"density":"compact"`) {
+		t.Fatalf("active: %s", w.Body)
+	}
+	w = b.send("GET", "/api/theme/active.css?v=2", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), ".card{border-radius: 0}\n") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "default-src 'none'") {
+		t.Fatalf("sheet: %d %q", w.Code, w.Header())
+	}
+	hostile := manifest + format.CSSSeparator + "@import 'SECRET-MARK';"
+	w = b.send("POST", "/api/theme/offer", `{"file":"`+base64.StdEncoding.EncodeToString([]byte(hostile))+`"}`)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "css_at_rule") || strings.Contains(w.Body.String(), "SECRET") {
+		t.Fatalf("hostile package: %d %s", w.Code, w.Body)
+	}
+}
+
+// The built-in packages (P-09t slice 2): listed, choosable, served, never removable; the default
+// stays the AMOLED look until one is chosen.
+func TestBuiltInPackages(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	if w := b.send("GET", "/api/theme", ""); !strings.Contains(w.Body.String(), `"id":"classic-router"`) || !strings.Contains(w.Body.String(), `"state":"builtin"`) ||
+		!strings.Contains(w.Body.String(), `"effective":"amoled"`) {
+		t.Fatalf("list: %s", w.Body)
+	}
+	if w := b.send("POST", "/api/theme/select", `{"id":"gaming-router"}`); w.Code != 200 {
+		t.Fatalf("select: %d %s", w.Code, w.Body)
+	}
+	if w := b.send("GET", "/api/theme/active", ""); !strings.Contains(w.Body.String(), `"layout":"top"`) || !strings.Contains(w.Body.String(), `"icons":"solid"`) {
+		t.Fatalf("active: %s", w.Body)
+	}
+	if w := b.send("GET", "/api/theme/active.css?v=1", ""); !strings.Contains(w.Body.String(), "polygon(0 0,calc(100% - 16px) 0") {
+		t.Fatalf("sheet: %s", w.Body)
+	}
+	if w := b.send("POST", "/api/theme/remove", `{"id":"gaming-router","confirm":"YES"}`); w.Code == 200 {
+		t.Fatal("a built-in package was removed")
+	}
+	if w := b.send("POST", "/api/theme/select", `{"id":"amoled"}`); w.Code != 200 {
+		t.Fatalf("back to the default: %d", w.Code)
 	}
 }

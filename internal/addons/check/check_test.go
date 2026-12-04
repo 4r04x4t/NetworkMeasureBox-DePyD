@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -87,5 +88,24 @@ func TestCheckerUnit(t *testing.T) {
 		if sock[k] != v {
 			t.Errorf("checker socket: %s=%q, want %q", k, sock[k], v)
 		}
+	}
+}
+
+// A theme package (P-09t) is read up to PackageLimit; the verdict carries the canonical sheet.
+func TestRunPackage(t *testing.T) {
+	file, err := os.ReadFile("../../../addons/theme/navy.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := strings.Replace(strings.TrimRight(string(file), "\n"), `"nmb-theme/1"`, `"nmb-theme/2"`, 1)
+	m = strings.Replace(m, `"tokens": 1`, `"tokens": 1, "layout": "side"`, 1)
+	pkg := m + format.CSSSeparator + strings.Repeat(".a { b: c }\n", 900)
+	code, out := run(string(Request(format.KindTheme, len(pkg))) + pkg)
+	r, rerr := format.ReadVerdict(format.KindTheme, []byte(out))
+	if code != ExitAccepted || rerr != nil || !r.Theme.Package || !strings.HasPrefix(r.Theme.CSS, ".a{b: c}\n") {
+		t.Fatalf("package: %d %v %.80q", code, rerr, out)
+	}
+	if code, _ := run("nmb-addon-check/1 theme " + strconv.Itoa(format.PackageLimit+2) + "\n"); code != ExitBad {
+		t.Fatalf("a length over the package limit: %d", code)
 	}
 }

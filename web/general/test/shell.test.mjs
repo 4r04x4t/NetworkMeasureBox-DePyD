@@ -72,7 +72,7 @@ async function boot(address, box = {}) {
     box: { session: true, mustChange: false, stream: true, ...box } };
   const byId = { live: new Element('span'), notice: new Element('p'), main: new Element('main'), logout: new Element('button'),
     menu: new Element('nav'), navtoggle: new Element('button'), toasts: new Element('div'), busy: new Element('div'),
-    boxname: new Element('span'), mode: new Element('span') };
+    boxname: new Element('span'), mode: new Element('span'), theme: box.themeLink ? { disabled: true, href: '' } : undefined };
   byId.busy.hidden = true;
   byId.logout.hidden = true;
   byId.notice.hidden = true;
@@ -87,7 +87,7 @@ async function boot(address, box = {}) {
   const moveTo = (to) => { const n = new URL(to, url.href); url.pathname = n.pathname; url.search = n.search; };
   globalThis.history = { pushState(_s, _t, to) { env.pushed.push(to); moveTo(to); }, replaceState(_s, _t, to) { moveTo(to); } };
   globalThis.document = {
-    documentElement: { dataset: { manifest: JSON.stringify(manifest) } }, title: '', hidden: false,
+    documentElement: { dataset: { manifest: JSON.stringify(manifest) }, classList: (() => { const c = new Set(); return { add: (x) => c.add(x), remove: (x) => c.delete(x), contains: (x) => c.has(x), all: c }; })() }, title: '', hidden: false,
     createElement(tag) { const e = new Element(tag); env.made.push(e); return e; },
     getElementById: (id) => byId[id], querySelectorAll: () => menu, body: new Element('body'),
     addEventListener(name, fn, capture) { env.listeners[name + (capture ? ':capture' : '')] = fn; },
@@ -1814,6 +1814,61 @@ test('maintenance: a read-only image says so; a writable folder shows its free r
   has(env, 'Read-only system image (always full; not checked)');
   has(env, '80 % · 4000 MiB');
   assert.ok(!mainText(env).includes('0 % · 0 MiB'));
+});
+
+// P-09t: the theme package's layout, density and icon set become classes of fixed lists on the html element.
+test('theme frame: the active theme\'s layout, density and icons are html classes; a word outside the lists is the first word', async () => {
+  const active = { id: 'pkg', layout: 'top', density: 'compact', icons: 'solid' };
+  const env = await boot('/', { themeLink: true, api: (u) => (u === '/api/theme/active' ? active : null) });
+  let cl = document.documentElement.classList;
+  assert.ok(env.byId.theme.href.startsWith('/api/theme/active.css?v=') && !env.byId.theme.disabled, 'the sheet is linked');
+  assert.deepEqual([...cl.all].sort(), ['nmb-density-compact', 'nmb-icons-solid', 'nmb-layout-top']);
+  const odd = { id: 'x', layout: 'floating" onload="x', density: 'compact', icons: 'none' };
+  await boot('/', { themeLink: true, api: (u) => (u === '/api/theme/active' ? odd : null) });
+  cl = document.documentElement.classList;
+  assert.deepEqual([...cl.all].sort(), ['nmb-density-compact', 'nmb-icons-none', 'nmb-layout-side']);
+});
+
+// P-09t slice 2: the box's own packages are listed by the page's own names, chosen by id, never removable.
+test('appearance: built-in theme packages show their translated names, a choose button and no remove button', async () => {
+  const list = { builtin: 'amoled', effective: 'amoled', broken: 0, offers: [], themes: [
+    { id: 'classic-router', name: 'IGNORED', state: 'builtin', colors: { bg: '#eef1f4' } },
+    { id: 'gaming-router', name: 'IGNORED', state: 'builtin', colors: { bg: '#09090b' } },
+    { id: 'evil', name: 'Evil', state: 'builtin', colors: {} }] };
+  const env = await boot('/appearance', { confirm: true, api: (u) => (u === '/api/theme' ? list : u === '/api/theme/active' ? { id: 'amoled' } : null),
+    post: (u, b) => (u === '/api/theme/select' ? (list.effective = b.id, json(200, { effective: b.id })) : null) });
+  has(env, 'Classic router (built in)');
+  has(env, 'Gaming router (built in)');
+  assert.ok(!shown(env).includes('IGNORED') && !shown(env).includes('Evil'), 'the file name or an unknown built-in is shown');
+  assert.equal(env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Remove').length, 0);
+  const choose = env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Use this theme');
+  assert.equal(choose.length, 2);
+  choose[1].on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.at(-1).body, { id: 'gaming-router' });
+});
+
+// P-09t slice 3: an offer is previewed on this tab only (its own sheet and frame), Stop preview
+// returns to the chosen theme, and one button goes back to the default look.
+test('appearance: preview of an offer, stop preview, and back to the default look', async () => {
+  const h = 'ab'.repeat(16);
+  const list = { builtin: 'amoled', effective: 'gaming-router', broken: 0, themes: [], offers: [
+    { offer: h, id: 'slate', name: 'Slate', state: 'offered', signed: false, layout: 'top', density: 'roomy', icons: 'line', colors: {} }] };
+  const env = await boot('/appearance', { themeLink: true, api: (u) => (u === '/api/theme' ? list : u === '/api/theme/active' ? { id: 'x', layout: 'side' } : null),
+    post: (u, b) => (u === '/api/theme/select' ? json(200, { effective: b.id }) : null) });
+  const cl = document.documentElement.classList;
+  button(env, 'Preview').on.click();
+  assert.equal(env.byId.theme.href, '/api/theme/offer.css?offer=' + h);
+  assert.ok(cl.contains('nmb-layout-top') && cl.contains('nmb-density-roomy'));
+  assert.equal(button(env, 'Stop preview').hidden, false);
+  button(env, 'Stop preview').on.click();
+  await env.settle();
+  assert.ok(env.byId.theme.href.startsWith('/api/theme/active.css?v='), 'the preview did not end');
+  assert.ok(cl.contains('nmb-layout-side'));
+  button(env, 'Back to the default look').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.at(-1), { u: '/api/theme/select', headers: env.posts.at(-1).headers, body: { id: 'amoled' } });
+  assert.equal(env.posts.at(-1).headers['X-NMB-CSRF'], CSRF);
 });
 
 // TERMS: the Ookla card shows the state; nothing is ticked for the owner; accept posts only
