@@ -10,6 +10,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/ooklasvc"
+	"nmb/internal/oonisvc"
 	"nmb/internal/routerd"
 	"nmb/internal/speed/ookla"
 	"nmb/internal/statefile/kernrand"
@@ -33,7 +34,7 @@ func (p Places) termsArea(clk clock.Clock) area {
 			Helper:        func() bool { fi, err := os.Stat(sysact.StateDir); return err == nil && fi.IsDir() },
 			Write:         func(b []byte) error { return writeWant(dir, b) },
 			Random:        kernrand.Read, Now: clk.Wall, Audit: gp.Audit,
-			RTR: p.rtrTerms(st, clk)})
+			RTR: p.rtrTerms(st, clk), OONI: ooniTerms(st, oonisvc.SocketPath)})
 		if err != nil {
 			return err
 		}

@@ -1,0 +1,89 @@
+//go:build !router
+
+package oonisvc
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"time"
+
+	"nmb/internal/clock"
+	"nmb/internal/obs/logsock"
+	"nmb/internal/ooni"
+)
+
+// readBound is how long a peer may take to send its request or read the answer.
+const readBound = 5 * time.Second
+
+// Server answers on a listener.
+type Server struct {
+	Listener *net.UnixListener
+	PeerUID  uint32 // the only uid served (nmbd's user)
+	Program  *Program
+	Clock    clock.Clock
+	Logf     func(code string)
+}
+
+// Serve accepts until ctx ends or the listener fails.
+func (s *Server) Serve(ctx context.Context) error {
+	go func() {
+		<-ctx.Done()
+		_ = s.Listener.Close()
+	}()
+	for {
+		c, err := s.Listener.AcceptUnix()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() {
+				continue
+			}
+			return err
+		}
+		go s.handle(ctx, c)
+	}
+}
+
+func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
+	defer func() { _ = c.Close() }()
+	if uid, ok := logsock.PeerUID(c); !ok || uid != s.PeerUID {
+		s.Logf("ooni_svc_peer_refused")
+		return // no answer to a stranger
+	}
+	_ = c.SetReadDeadline(s.Clock.Wall().Add(readBound))
+	line, err := bufio.NewReaderSize(c, requestMax+1).ReadSlice('\n')
+	req, perr := ParseRequest(line)
+	if err != nil || perr != nil {
+		s.Logf("ooni_svc_request_refused")
+		s.answer(c, Response{Refused: "bad_request"})
+		return
+	}
+	s.answer(c, s.do(ctx, req))
+}
+
+func (s *Server) do(ctx context.Context, req Request) Response {
+	switch req.Op {
+	case OpPrepare:
+		if !s.Program.Prepare(ctx) {
+			return Response{Refused: "busy"}
+		}
+	case OpRemove:
+		if !s.Program.Remove() {
+			return Response{Refused: "busy"}
+		}
+		s.Logf("ooni_svc_removed")
+	}
+	st, fail := s.Program.State()
+	return Response{Program: st, Version: ooni.PinnedVersion, Failure: fail}
+}
+
+func (s *Server) answer(c *net.UnixConn, r Response) {
+	b, _ := json.Marshal(r) // plain types
+	_ = c.SetWriteDeadline(s.Clock.Wall().Add(readBound))
+	_, _ = c.Write(append(b, '\n'))
+}

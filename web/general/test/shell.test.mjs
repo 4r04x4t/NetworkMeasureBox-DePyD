@@ -1933,6 +1933,29 @@ test('engines: Ookla terms are accepted only with every point ticked', async () 
   assert.deepEqual(p.body, { personal_use: true, licence: true, privacy: true, current_password: 'pw' });
 });
 
+// M-13: the OONI card: nothing ticked for the owner; no post without the risks tick; the upload
+// is its own tick and stays false unless ticked; a missing runner is named.
+test('engines: OONI consent needs the risks tick; upload is off unless ticked', async () => {
+  const st = { ookla: { state: 'running', version: '1.2.0', helper: 'ok', links: {} },
+    ooni: { state: 'not_accepted', version: 'v3.31.1', upload: false, service: 'missing' } };
+  const env = await boot('/speed/engines', { api: (u) => (u === '/api/speed/terms' ? structuredClone(st) : null) });
+  has(env, 'OONI Probe');
+  const card = env.byId.main.all().find((e) => e.tagName === 'SECTION' && e.dataset.state === 'not_accepted' && e.textContent.includes('OONI'));
+  const inCard = (tag) => card.all().filter((e) => e.tagName === tag);
+  const boxes = inCard('INPUT').filter((i) => i.type === 'checkbox');
+  assert.ok(boxes.every((b) => b.checked !== true), 'a box was ticked for the owner');
+  const accept = inCard('BUTTON').find((b) => b.textContent === 'I accept');
+  accept.on.click();
+  await env.settle();
+  assert.equal(env.posts.length, 0);
+  boxes.find((b) => b.parentNode.textContent.includes('I understand the risks')).checked = true;
+  inCard('INPUT').find((i) => i.type === 'password').value = 'pw';
+  accept.on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/speed/terms/ooni/accept');
+  assert.deepEqual(p.body, { risks: true, upload: false, current_password: 'pw' });
+});
+
 // TERMS slice 2: the RTR card accepts only the version read from RTR, after the owner's tick.
 test('engines: RTR terms are accepted in the version read, only after the tick', async () => {
   const st = { ookla: { state: 'running', version: '1.2.0', helper: 'ok', links: {} }, rtr: { state: 'not_accepted', service: 'c01.netztest.at' } };

@@ -142,6 +142,21 @@ nmb.conf (default 8) is the hour of the daily summary; restart nmb-bot after cha
 5. `install -m 0644 systemd/nmb-bot.service /etc/systemd/system/ && systemctl daemon-reload &&
    systemctl enable --now nmb-bot`.
 
+## OONI runner (nmb-ooni, general build, package M-13)
+
+`nmb-ooni.service` runs `/usr/bin/nmb-ooni --serve` as user `nmb-ooni` (no capability, no root,
+`MemoryMax=512M`, `TasksMax=128`). It is the one place that holds and starts OONI's pinned
+miniooni (v3.31.1, SHA-256 per machine in `internal/ooni/pins.go`); nmbd asks it over
+`/run/nmb-ooni/ooni.sock` (nmbd's uid only). It does nothing until the owner accepts OONI's risks
+on `/speed/engines`; then it downloads the program into `/var/lib/nmb-ooni/home` (StateDirectory,
+0700). Uploading results to OONI is a separate tick of the consent, off by default. Withdrawing
+deletes the consent and the program. Usually installed from **System → Components** (part `ooni`).
+
+1. `install -m 0755 nmb-ooni /usr/bin/nmb-ooni`.
+2. `install -m 0644 sysusers.d/nmb-ooni.conf /usr/lib/sysusers.d/ && systemd-sysusers`.
+3. `install -m 0644 systemd/nmb-ooni.service /etc/systemd/system/ && systemctl daemon-reload &&
+   systemctl enable --now nmb-ooni`.
+
 ## Tailscale (general build, package TS-INSTALL)
 
 For a box with no display, Tailscale is the way in. `tailscale/install-tailscale.sh` (root)

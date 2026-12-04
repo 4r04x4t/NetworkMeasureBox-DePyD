@@ -48,6 +48,9 @@ func Catalog() []Component {
 			Apt: []string{"openvpn"}, Dnf: []string{"openvpn"}, Program: "openvpn"},
 		{ID: "proxy", Binaries: []string{"nmb-proxy"}, Units: []string{"nmb-proxy.service"}, Sysusers: []string{"nmb-proxy.conf"}},
 		{ID: "tailscale", Units: []string{"nmb-tailscale-key.service"}, Program: "tailscale"},
+		// OONI (package M-13): the runner is installed here; it does nothing before the owner's
+		// consent on the terms page, which also fetches the pinned program.
+		{ID: "ooni", Binaries: []string{"nmb-ooni"}, Units: []string{"nmb-ooni.service"}, Sysusers: []string{"nmb-ooni.conf"}},
 		{ID: "ookla", Units: []string{"nmb-ookla.service"}, Delegated: "/speed/engines"},
 	}
 }
