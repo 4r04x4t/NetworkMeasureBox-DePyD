@@ -669,7 +669,7 @@ func TestLanguageOf(t *testing.T) {
 
 // The command table holds Python's daily commands.
 func TestCommandTable(t *testing.T) {
-	want := []string{"adblock", "ai", "audit", "diag", "donate", "dossier", "driver", "drivers", "duckdns", "dyndns", "heal", "help", "lang", "language", "last", "llm", "menu", "mode", "outages", "pihole", "ping", "pivpn", "repair", "report", "results", "sinkhole", "sla", "speed", "speedtest", "start", "status", "support", "test", "vpn", "wifi", "wireguard", "wlan"}
+	want := []string{"adblock", "ai", "audit", "backup", "diag", "donate", "dossier", "driver", "drivers", "duckdns", "dyndns", "heal", "help", "kill", "lang", "language", "last", "llm", "menu", "mode", "outages", "pihole", "ping", "pivpn", "ps", "purge", "repair", "report", "results", "sinkhole", "sla", "speed", "speedtest", "start", "status", "support", "tasks", "test", "top", "vpn", "wifi", "wireguard", "wlan"}
 	if got := Commands(); !slices.Equal(got, want) {
 		t.Fatalf("commands %v", got)
 	}

@@ -2,6 +2,7 @@ package nmbdctl
 
 import (
 	"context"
+	"time"
 
 	"nmb/internal/botstat"
 	"nmb/internal/ipc"
@@ -15,12 +16,17 @@ type checker interface{ Check() bool }
 
 // stat calls the read-only verb and decodes its answer into out (a pointer to a botstat value).
 func (l Link) stat(ctx context.Context, verb string, out checker) error {
-	cl, err := l.dial(ctx, []ipc.Spec{{Name: verb, AnswerTimeout: runTimeout}})
+	return l.call(ctx, verb, nil, runTimeout, out)
+}
+
+// call calls verb with args (nil: none) and holds its answer to its form.
+func (l Link) call(ctx context.Context, verb string, args any, wait time.Duration, out checker) error {
+	cl, err := l.dial(ctx, []ipc.Spec{{Name: verb, AnswerTimeout: wait}})
 	if err != nil {
 		return err
 	}
 	defer func() { _ = cl.Close() }()
-	if err := cl.Call(ctx, verb, nil, out); err != nil {
+	if err := cl.Call(ctx, verb, args, out); err != nil {
 		return callError(err)
 	}
 	if !out.Check() {
@@ -57,4 +63,38 @@ func (l Link) Dyndns(ctx context.Context) (botstat.Dyndns, error) {
 func (l Link) Drivers(ctx context.Context) (botstat.Drivers, error) {
 	var v botstat.Drivers
 	return v, l.stat(ctx, botstat.VerbDrivers, &v)
+}
+
+// The owner's service commands (package BOTP, slice 3). An action may take a while (a purge of
+// a large history): actionTimeout is nmbd's own bound and some more.
+const actionTimeout = 150 * time.Second
+
+// Services asks for services.status.
+func (l Link) Services(ctx context.Context) (botstat.Services, error) {
+	var v botstat.Services
+	return v, l.stat(ctx, botstat.VerbServices, &v)
+}
+
+// Restart asks nmbd to have one unit of the fixed list restarted.
+func (l Link) Restart(ctx context.Context, unit string) (botstat.Done, error) {
+	var v botstat.Done
+	return v, l.call(ctx, botstat.VerbRestart, botstat.RestartArgs{Unit: unit}, actionTimeout, &v)
+}
+
+// Backups asks for backup.list.
+func (l Link) Backups(ctx context.Context) (botstat.Backups, error) {
+	var v botstat.Backups
+	return v, l.stat(ctx, botstat.VerbBackups, &v)
+}
+
+// SaveBackup asks for backup.save.
+func (l Link) SaveBackup(ctx context.Context) (botstat.Done, error) {
+	var v botstat.Done
+	return v, l.call(ctx, botstat.VerbBackupSave, nil, actionTimeout, &v)
+}
+
+// Purge asks for history.purge of the measured rows older than days.
+func (l Link) Purge(ctx context.Context, days int) (botstat.Done, error) {
+	var v botstat.Done
+	return v, l.call(ctx, botstat.VerbPurge, botstat.PurgeArgs{Days: days}, actionTimeout, &v)
 }

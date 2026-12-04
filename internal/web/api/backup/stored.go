@@ -3,6 +3,7 @@
 package backup
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -143,24 +144,52 @@ func freeSlot(l []StoredEntry) int {
 }
 
 func (a *Area) serveStoredSave(r *server.Request) server.Answer {
-	if a.d.Files == nil {
+	slot, err := a.SaveStored(r.Ctx, RouteStoredSave)
+	if err != nil {
 		return unavailable()
 	}
 	l, err := a.stored()
 	if err != nil {
 		return unavailable()
 	}
-	slot := freeSlot(l)
-	b, err := json.Marshal(a.snapshot(r.Ctx, false))
-	if err != nil || len(b) > MaxArchive || a.d.Files.Write(SlotName(slot), b) != nil {
-		return unavailable()
-	}
-	a.audit(auditStored, RouteStoredSave, strconv.Itoa(slot))
-	if l, err = a.stored(); err != nil {
-		return unavailable()
-	}
 	return server.Answer{Body: map[string]any{"slot": slot, "max": MaxStored, "stored": l}}
 }
+
+// StoredList is the stored backups (the bot's backup.list; package BOTP).
+func (a *Area) StoredList() ([]StoredEntry, error) {
+	if a.d.Files == nil {
+		return nil, errNoFiles
+	}
+	return a.stored()
+}
+
+// SaveStored stores a backup without secrets in the first free slot (else the oldest's) and
+// audits it with by (the route or verb that asked); the slot it took.
+func (a *Area) SaveStored(ctx context.Context, by string) (int, error) {
+	l, err := a.StoredList()
+	if err != nil {
+		return 0, err
+	}
+	slot := freeSlot(l)
+	b, err := json.Marshal(a.snapshot(ctx, false))
+	if err == nil && len(b) > MaxArchive {
+		err = errTooLarge
+	}
+	if err == nil {
+		err = a.d.Files.Write(SlotName(slot), b)
+	}
+	if err != nil {
+		return 0, err
+	}
+	a.audit(auditStored, by, strconv.Itoa(slot))
+	return slot, nil
+}
+
+// Errors of the stored backups.
+var (
+	errNoFiles  = errors.New("backup: no stored backups on this box")
+	errTooLarge = errors.New("backup: the archive is too large")
+)
 
 func (a *Area) serveStoredGet(r *server.Request) server.Answer {
 	if a.d.Files == nil {

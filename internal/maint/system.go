@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"os"
 	"os/exec"
@@ -75,22 +76,48 @@ func (l *limited) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-// Services reads each allow-listed unit's LoadState and ActiveState.
+// Services reads each allow-listed unit's LoadState, ActiveState, MemoryCurrent and CPUUsageNSec.
 func (Machine) Services() []Service {
 	var out []Service
 	for _, u := range Units() {
-		b, err := run(systemctl, "show", "-p", "LoadState", "-p", "ActiveState", "--", u)
+		b, err := run(systemctl, "show", "-p", "LoadState", "-p", "ActiveState", "-p", "MemoryCurrent", "-p", "CPUUsageNSec", "--", u)
 		s := Service{Unit: u, Active: "unknown"}
 		if err == nil {
-			p := ParseShow(b)
-			s.Loaded = p["LoadState"] == "loaded"
-			if a := p["ActiveState"]; wordOK(a) {
-				s.Active = a
-			}
+			s = ServiceOf(u, ParseShow(b))
 		}
 		out = append(out, s)
 	}
 	return out
+}
+
+// ServiceOf is unit u's record from its systemctl show properties.
+func ServiceOf(u string, p map[string]string) Service {
+	s := Service{Unit: u, Active: "unknown", Loaded: p["LoadState"] == "loaded"}
+	if a := p["ActiveState"]; wordOK(a) {
+		s.Active = a
+	}
+	s.MemBytes, s.CPUNs = Figure(p["MemoryCurrent"]), Figure(p["CPUUsageNSec"])
+	return s
+}
+
+// Figure is a systemd counter: decimal digits only; "[not set]", empty, and UINT64_MAX (systemd's
+// "infinity", no value) are absent.
+func Figure(v string) *uint64 {
+	if v == "" || len(v) > 20 {
+		return nil
+	}
+	var n uint64
+	for i := 0; i < len(v); i++ {
+		c := v[i]
+		if c < '0' || c > '9' || n > (math.MaxUint64-uint64(c-'0'))/10 {
+			return nil
+		}
+		n = n*10 + uint64(c-'0')
+	}
+	if n == math.MaxUint64 {
+		return nil
+	}
+	return &n
 }
 
 // ParseShow reads "Key=Value" lines of systemctl show.
