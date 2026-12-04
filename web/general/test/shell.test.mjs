@@ -1166,6 +1166,18 @@ test('network page: no uplink, invalid uplink settings, nmb-netd without uplinks
   has(env, 'The uplink list is not available.');
 });
 
+test('network page: WAN failover state and each WAN\'s check (G5b)', async () => {
+  const links = [{ name: 'eth1', role: 'primary', priority: 1, state: 'up', metric: 100, active: false, health: 'failing' },
+    { name: 'eth2', role: 'backup', priority: 2, state: 'up', metric: 10, active: true, health: 'ok' }];
+  let env = await boot('/network', { api: netAPI(netState({ uplinks: { state: 'ok', wan_mode: 'failover', links,
+    failover: { state: 'on_backup', primary_health: 'failing', backup_health: 'ok', target: '1.1.1.1', since_sec: 125, checks: 9 } } })) });
+  for (const want of ['Check', 'no answer', 'answers', 'Failover: the WAN did not answer, the traffic goes through WAN2 (for 2 min). The box moves back after 3 good checks of the WAN.']) has(env, want);
+  env = await boot('/network', { api: netAPI(netState({ uplinks: { state: 'ok', wan_mode: 'failover', links: [],
+    failover: { state: 'standby', primary_health: 'unknown', backup_health: 'unknown', target: '<b>x</b>' } } })) });
+  has(env, 'Failover: on standby. The WAN carries the traffic; both WANs are checked against <b>x</b>.');
+  assert.ok(!env.byId.main.all().some((e) => e.tagName === 'B'), 'a target became markup');
+});
+
 // ---- N-12 slice a: the DNS blocker's page (moved from the network page in G4a).
 
 const abView = (more = {}) => ({ state: 'on', listening: true, today: { queries: 120, blocked: 30, blocked_share: 0.25, counted_since_ts: 1764720000 },

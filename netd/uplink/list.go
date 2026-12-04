@@ -31,6 +31,7 @@ type Uplink struct {
 	State    string  `json:"state"`
 	Metric   *uint32 `json:"metric"`
 	Active   bool    `json:"active"`
+	Health   string  `json:"health,omitempty"` // the failover check's (primary and backup only)
 }
 
 // List is the uplinks of the snapshot in priority order: the primary, the backup, then every

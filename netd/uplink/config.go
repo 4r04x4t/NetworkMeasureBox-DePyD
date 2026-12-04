@@ -19,12 +19,19 @@ const (
 )
 
 // Keys are the [network] keys the uplink view reads.
-var Keys = []string{"wan_interface", "wan2_interface", "wan_mode", "failover_timeout_sec", "detection_targets"}
+var Keys = []string{"wan_interface", "wan2_interface", "wan_mode", "failover_timeout_sec", "detection_targets", "wan2_gateway"}
+
+// WebKeys are the uplink keys the web may set through netd's timed net.set (package G5b): a
+// change is undone after 300 s unless the owner confirms it, so a primary WAN or failover
+// setting that cuts the owner off comes back by itself. failover_timeout_sec and
+// detection_targets stay in root's file.
+var WebKeys = []string{"wan_interface", "wan2_interface", "wan_mode", "wan2_gateway"}
 
 // Config is the checked uplink settings.
 type Config struct {
 	Primary string        // network.wan_interface ("": not set)
 	Backup  string        // network.wan2_interface ("": not set)
+	Gateway netip.Addr    // network.wan2_gateway (invalid: the backup's own default route's)
 	Mode    string        // network.wan_mode
 	Timeout time.Duration // network.failover_timeout_sec
 	Targets []netip.Addr  // the address literals of network.detection_targets (host names are skipped)
@@ -43,7 +50,7 @@ func Load(raw map[string]string) (Config, error) {
 		if !found {
 			text, _ = key.Effective()
 		}
-		if text == "" && (k == "wan_interface" || k == "wan2_interface") {
+		if text == "" && (k == "wan_interface" || k == "wan2_interface" || k == "wan2_gateway") {
 			continue
 		}
 		res := value.Check(key, text)
@@ -58,6 +65,11 @@ func Load(raw map[string]string) (Config, error) {
 	}
 	c := Config{Primary: v["wan_interface"], Backup: v["wan2_interface"], Mode: v["wan_mode"],
 		Timeout: time.Duration(secs * float64(time.Second))}
+	if g := v["wan2_gateway"]; g != "" {
+		if c.Gateway, err = netip.ParseAddr(g); err != nil {
+			return Config{}, fmt.Errorf("wan2_gateway: %w", err)
+		}
+	}
 	if c.Backup != "" && c.Backup == c.Primary {
 		return Config{}, fmt.Errorf("wan2_interface: the same link as wan_interface")
 	}

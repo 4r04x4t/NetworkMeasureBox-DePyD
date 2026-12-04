@@ -27,6 +27,7 @@ import (
 	"nmb/internal/ooklasvc"
 	"nmb/netd/link"
 	"nmb/netd/mode"
+	"nmb/netd/uplink"
 	"nmb/platform/linux/nft"
 	"nmb/platform/linux/rtnl"
 	"nmb/platform/linux/sockdiag"
@@ -212,6 +213,7 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 	l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc, ForwardsFile: ForwardsFile, FloodFile: FloodFile, Iperf3File: Iperf3File,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
 	l.Uplinks = mc.net.uplinkPlan
+	l.Echo = uplink.Check
 	ctl.LAN = l.lanPrefix // every step checks the forwards against the live LAN plan
 	return l
 }

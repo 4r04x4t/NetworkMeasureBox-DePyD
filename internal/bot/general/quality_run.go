@@ -31,7 +31,7 @@ const (
 
 // DefaultQuality is the alerts as keys.json's defaults give them.
 func DefaultQuality() Quality {
-	var q Quality
+	q := Quality{OnFailover: true}
 	keys := schema.Load()
 	for _, name := range []string{keyOnLoss, keyOnLatency, keyLossPct, keyLatencyMs, keyOnFlood} {
 		if k, ok := keys.Lookup(name); ok {
@@ -92,7 +92,8 @@ func qualityTextsOf(language string) map[string]string {
 
 // qualityText is one message: the box's name and values this program made (numbers, a time).
 func qualityText(t map[string]string, name string, n qualityNote) string {
-	return strings.NewReplacer("{name}", name, "{value}", n.value, "{limit}", n.limit, "{time}", n.label).Replace(t[n.key])
+	return strings.NewReplacer("{name}", name, "{value}", n.value, "{limit}", n.limit, "{time}", n.label,
+		"{primary}", n.primary, "{active}", n.active).Replace(t[n.key])
 }
 
 // qualityLoop asks nmbd's record every qualityEvery and sends the alerts to every listed chat.
@@ -103,6 +104,7 @@ func qualityLoop(ctx context.Context, d Deps, send *Paced) {
 	texts := qualityTextsOf(d.Settings.Language)
 	w := &qualityWatch{q: d.Quality}
 	var fw floodWatch
+	var fo failoverWatch
 	base := d.Clock.Mono()
 	tick := time.NewTicker(qualityEvery)
 	defer tick.Stop()
@@ -121,6 +123,9 @@ func qualityLoop(ctx context.Context, d Deps, send *Paced) {
 		notes := w.observe(details, d.Clock.Mono().Sub(base))
 		if d.Quality.OnFlood {
 			notes = append(notes, fw.observe(details, d.Clock.Mono().Sub(base))...)
+		}
+		if d.Quality.OnFailover {
+			notes = append(notes, fo.observe(details)...)
 		}
 		for _, n := range notes {
 			d.Log.Emit(bot.LevelInfo, EventQuality, bot.Code("change", n.key))

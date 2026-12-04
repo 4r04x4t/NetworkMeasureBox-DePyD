@@ -33,6 +33,7 @@ func netdMembers(ctx context.Context, dial netdsvc.Dial, clk clock.Clock) []stat
 			status.Member{Name: "netd_fw_owner_links", Value: sanitize(strings.Join(fw.OwnerLinks, ","))})
 		out = append(out, floodMembers(fw.Flood)...)
 	}
+	out = append(out, failoverMembers(st.Uplinks)...)
 	if st.Measuring.Link != "" {
 		out = append(out, status.Member{Name: "netd_measuring_link", Value: sanitize(st.Measuring.Link)},
 			status.Member{Name: "netd_measuring_class", Value: sanitize(st.Measuring.Class)})

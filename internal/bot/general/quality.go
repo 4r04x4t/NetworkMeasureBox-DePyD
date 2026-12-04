@@ -44,12 +44,13 @@ const (
 type Quality struct {
 	OnLoss, OnLatency  bool
 	OnFlood            bool // telegram.alert_on_flood (SEC-FLOOD)
+	OnFailover         bool // the WAN failover (G5b; no setting, on in DefaultQuality as in Python)
 	LossPct, LatencyMs float64
 }
 
 // Any reports whether either alert is switched on with a usable threshold.
 func (q Quality) Any() bool {
-	return q.OnLoss && q.LossPct >= 0 || q.OnLatency && q.LatencyMs > 0 || q.OnFlood
+	return q.OnLoss && q.LossPct >= 0 || q.OnLatency && q.LatencyMs > 0 || q.OnFlood || q.OnFailover
 }
 
 // figures are the figures of one minute over every target.
@@ -201,6 +202,7 @@ type qualityWatch struct {
 type qualityNote struct {
 	key                 string
 	value, limit, label string
+	primary, active     string // the WAN failover's links (link names, checked)
 }
 
 // observe judges a record's newest minute once; it returns the messages to send.
@@ -216,18 +218,18 @@ func (w *qualityWatch) observe(details []byte, now time.Duration) []qualityNote 
 		v := f.lossPct()
 		switch w.loss.step(v, w.q.LossPct, true, now) {
 		case alarmRaise:
-			out = append(out, qualityNote{"loss_high", number(v), number(w.q.LossPct), label})
+			out = append(out, qualityNote{key: "loss_high", value: number(v), limit: number(w.q.LossPct), label: label})
 		case alarmClear:
-			out = append(out, qualityNote{"loss_ok", number(v), number(w.q.LossPct), label})
+			out = append(out, qualityNote{key: "loss_ok", value: number(v), limit: number(w.q.LossPct), label: label})
 		}
 	}
 	if w.q.OnLatency {
 		v, has := f.latencyMs()
 		switch w.latency.step(v, w.q.LatencyMs, has, now) {
 		case alarmRaise:
-			out = append(out, qualityNote{"latency_high", number(v), number(w.q.LatencyMs), label})
+			out = append(out, qualityNote{key: "latency_high", value: number(v), limit: number(w.q.LatencyMs), label: label})
 		case alarmClear:
-			out = append(out, qualityNote{"latency_ok", number(v), number(w.q.LatencyMs), label})
+			out = append(out, qualityNote{key: "latency_ok", value: number(v), limit: number(w.q.LatencyMs), label: label})
 		}
 	}
 	return out

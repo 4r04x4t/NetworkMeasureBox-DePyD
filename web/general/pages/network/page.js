@@ -83,10 +83,11 @@ function buildViews() {
   n.dhcpNote = c.el('p', 'notice');
   n.leases = c.table([c.t('network.lease_ip'), c.t('network.lease_host'), c.t('network.lease_mac'), c.t('network.lease_expires')]);
   n.leasesNote = c.el('p', 'muted');
-  n.uplinks = c.table([c.t('network.uplink_priority'), c.t('network.link_name'), c.t('network.uplink_role'), c.t('network.link_state'), c.t('network.uplink_metric')]);
+  n.uplinks = c.table([c.t('network.uplink_priority'), c.t('network.link_name'), c.t('network.uplink_role'), c.t('network.link_state'), c.t('network.uplink_health'), c.t('network.uplink_metric')]);
   n.uplinksMode = c.el('p');
+  n.uplinksFailover = c.el('p');
   n.uplinksNote = c.el('p', 'muted');
-  card(c.t('network.uplinks_title'), c.el('p', 'muted', c.t('network.uplinks_intro')), n.uplinksMode, n.uplinks.el, n.uplinksNote);
+  card(c.t('network.uplinks_title'), c.el('p', 'muted', c.t('network.uplinks_intro')), n.uplinksMode, n.uplinksFailover, n.uplinks.el, n.uplinksNote);
   card(c.t('network.links_title'), n.links.el, n.linksNote);
   n.wifi = c.el('div');
   n.wifiNote = c.el('p', 'muted');
@@ -162,12 +163,27 @@ function wanMode(v) {
   return c.t('network.op_unknown');
 }
 
+function uplinkHealth(v) {
+  if (v === 'ok') return c.t('network.health_ok');
+  if (v === 'failing') return c.t('network.health_failing');
+  if (v === 'unknown') return c.t('network.health_unknown');
+  return '-';
+}
+
+// failoverLine: the WAN failover's state (package G5b); '' when it is off or not reported.
+function failoverLine(f) {
+  if (f.state === 'standby') return c.t('network.failover_standby', { target: str(f.target) || '-' });
+  if (f.state === 'on_backup') return c.t('network.failover_active', { min: Math.floor((num(f.since_sec) ?? 0) / 60) });
+  return '';
+}
+
 // fillUplinks: nmb-netd's uplinks (package G5a); u is absent when nmb-netd does not report them.
 function fillUplinks(u) {
   const links = list(u.links);
   rows(n.uplinks.body, links, (l) => [String(num(l.priority) ?? '-'), str(l.name),
     uplinkRole(l.role), uplinkState(l.state) + (l.active === true ? ' · ' + c.t('network.uplink_in_use') : ''),
-    String(num(l.metric) ?? '-')]);
+    uplinkHealth(l.health), String(num(l.metric) ?? '-')]);
+  c.bind(n.uplinksFailover, u.state === 'ok' ? failoverLine(obj(u.failover)) : '');
   c.bind(n.uplinksMode, u.state === 'ok' ? c.t('network.uplinks_mode', { mode: wanMode(u.wan_mode) }) : '');
   const note = u.state === 'ok' ? (links.length ? '' : c.t('network.uplinks_none')) : u.state === 'config_invalid' ? c.t('network.uplinks_invalid') : c.t('network.uplinks_unknown');
   c.bind(n.uplinksNote, note);

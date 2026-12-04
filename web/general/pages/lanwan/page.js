@@ -28,12 +28,14 @@ const SETTINGS = [
   ['dns_mode', () => c.t('lanwan.dns_mode')], ['dns_primary', () => c.t('lanwan.dns_primary')], ['dns_secondary', () => c.t('lanwan.dns_secondary')],
   ['dns_fallback_enabled', () => c.t('lanwan.dns_fallback_enabled')], ['dns_fallback_servers', () => c.t('lanwan.dns_fallback_servers')],
   ['wifi_country_code', () => c.t('lanwan.wifi_country_code')], ['wifi_enabled', () => c.t('lanwan.wifi_enabled')], ['wifi_ssid', () => c.t('lanwan.wifi_ssid')], ['wifi_psk', () => c.t('lanwan.wifi_psk')], ['wifi_security', () => c.t('lanwan.wifi_security')], ['wifi_band', () => c.t('lanwan.wifi_band')], ['wifi_channel', () => c.t('lanwan.wifi_channel')], ['wifi_channel_width', () => c.t('lanwan.wifi_channel_width')], ['wifi_standard', () => c.t('lanwan.wifi_standard')],
+  ['wan_interface', () => c.t('lanwan.wan_interface')], ['wan2_interface', () => c.t('lanwan.wan2_interface')],
+  ['wan_mode', () => c.t('lanwan.wan_mode')], ['wan2_gateway', () => c.t('lanwan.wan2_gateway')],
 ];
 
 const CHOICES = {
   wan_proto: ['dhcp', 'static', 'pppoe'], dhcp_enabled: ['true', 'false'], dns_mode: ['auto', 'custom'], dns_fallback_enabled: ['true', 'false'],
   wifi_enabled: ['true', 'false'], wifi_security: ['wpa2', 'wpa3', 'mixed', 'open'], wifi_band: ['auto', '2.4ghz', '5ghz'],
-  wifi_channel_width: ['auto'], wifi_standard: ['auto'],
+  wifi_channel_width: ['auto'], wifi_standard: ['auto'], wan_mode: ['single', 'failover', 'loadbalance'],
 };
 const SECRETS = ['pppoe_password', 'wifi_psk'];
 
