@@ -85,6 +85,10 @@ type Deps struct {
 	Pace Pace
 	// Location is the local zone of the daily summary (time.Local in the product).
 	Location *time.Location
+	// Details asks nmbd's status record as its raw details (nmbdlink.AskDetails); nil: no loss
+	// and latency alerts. Quality is their settings (DefaultQuality with ApplyQuality).
+	Details func(ctx context.Context) ([]byte, bool)
+	Quality Quality
 	// FreeMemory is handed to the alert engine.
 	FreeMemory func()
 	// SummaryHour is the local hour of the daily summary (0..23; ReadSummaryHour).
@@ -138,7 +142,8 @@ func Run(d Deps) int {
 		cancel() // a panic of the engine ends the daemon
 	}()
 	work := make(chan job, workQueue)
-	wg.Add(3)
+	wg.Add(4)
+	go func() { defer wg.Done(); qualityLoop(ctx, d, send) }()
 	go func() { defer wg.Done(); poll(ctx, d, cb, work) }()
 	go func() { defer wg.Done(); worker(ctx, cb, work) }()
 	go func() { defer wg.Done(); summaries(ctx, d, cb, send) }()

@@ -109,6 +109,8 @@ func startDaemon(stdout, stderr io.Writer) int {
 	log.Emit(bot.LevelInfo, general.EventDailyReport, bot.Code("enabled", strconv.FormatBool(daily)), bot.Code("source", dailySource))
 	started := botSettings(link, log)
 	general.Apply(started, &set, &hour, &daily)
+	quality := general.DefaultQuality()
+	general.ApplyQuality(started, &quality)
 	me := uint32(os.Geteuid()) // #nosec G115 -- a uid is never negative
 	langs := &general.LangFile{Root: stateRoot, RootRule: statefile.DirRule{UID: rootUID, GID: statefile.AnyGroup},
 		Name: stateName, Rule: statefile.DirRule{UID: me, GID: statefile.AnyGroup, Mode: stateMode},
@@ -117,7 +119,8 @@ func startDaemon(stdout, stderr io.Writer) int {
 	api := tgapi.New(clk, set.Token, userAgent)
 	return general.Run(general.Deps{Clock: clk, API: api, Nmbd: link, Settings: set, Log: log,
 		Stop: stopSignals(), Pace: general.DefaultPace(), Location: time.Local, FreeMemory: debug.FreeOSMemory,
-		SummaryHour: hour, DailyReport: daily, BotSettings: link.BotSettings, Started: started, Languages: langs, VPN: wglink.Link{Path: ctlproto.SocketPath, Now: clk.Wall}, Photos: api})
+		SummaryHour: hour, DailyReport: daily, BotSettings: link.BotSettings, Started: started, Languages: langs, VPN: wglink.Link{Path: ctlproto.SocketPath, Now: clk.Wall}, Photos: api,
+		Quality: quality, Details: func(ctx context.Context) ([]byte, bool) { return nmbdlink.AskDetails(ctx, clk, link.Folder) }})
 }
 
 // nmbdUID is nmbd's uid from the user file.
