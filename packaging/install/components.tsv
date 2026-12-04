@@ -9,4 +9,5 @@ openvpn	0	nmb-ovpn	nmb-ovpn.service	nmb-ovpn.conf	openvpn	openvpn	openvpn	-
 proxy	0	nmb-proxy	nmb-proxy.service	nmb-proxy.conf	-	-	-	-
 tailscale	0	-	nmb-tailscale-key.service	-	-	-	tailscale	-
 capture	0	nmb-capture	nmb-capture.path,nmb-capture.service	nmb-capture.conf	-	-	-	-
+ooni	0	nmb-ooni	nmb-ooni.service	nmb-ooni.conf	-	-	-	-
 ookla	0	-	nmb-ookla.service	-	-	-	-	/speed/engines

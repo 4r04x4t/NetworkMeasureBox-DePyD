@@ -7,7 +7,10 @@
 // removes the acceptance, stops the service and removes the program. RTR: the stored consent
 // (the record of nmbd --rtr-accept); "Read terms" asks GET …/rtr/terms for RTR's current version
 // and link; POST …/rtr/accept {terms_version (the one shown), current_password} and …/rtr/withdraw
-// {confirm, current_password}. Nothing is ticked for the owner; states are data, never shown text.
+// {confirm, current_password}. OONI (package M-13): …/ooni/accept {risks, upload (its own tick,
+// off unless ticked), current_password}, …/ooni/install and …/ooni/withdraw; the card shows
+// whether the runner (nmb-ooni) answers and its program's state. Nothing is ticked for the
+// owner; states are data, never shown text.
 
 let c = null;
 let n = null;
@@ -81,12 +84,32 @@ function rtrCard() {
   return o;
 }
 
+// ooniCard (package M-13): the risks (hidden until asked), the risks tick and the separate
+// upload tick (off unless ticked), install (fetch the pinned program) and withdraw.
+function ooniCard() {
+  const o = { state: c.el('p', ''), meta: c.el('p', 'muted'), msg: c.el('p', 'notice'), terms: c.el('ul'), pw: c.passwordInput(),
+    sure: tick(c.t('engines.withdraw_sure')), ok: tick(c.t('engines.ooni_ok_risks')), up: tick(c.t('engines.ooni_ok_upload')),
+    acceptBox: c.el('div', 'login'), installBox: c.el('div', 'login'), withdrawBox: c.el('div', 'login') };
+  o.msg.setAttribute('role', 'alert');
+  for (const text of [c.t('engines.ooni_sum_risk'), c.t('engines.ooni_sum_visible'), c.t('engines.ooni_sum_upload')]) o.terms.appendChild(c.el('li', '', text));
+  c.show(o.terms, false);
+  c.add(o.acceptBox, o.ok.label, o.up.label, c.button(c.t('engines.accept'), () => ooniAccept(o)));
+  c.add(o.installBox, c.el('p', 'hint', c.t('engines.ooni_install_hint')), c.button(c.t('common.install'), () => send(o, '/ooni/install', {}, 'engines.sent')));
+  c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.ooni_withdraw_hint')), o.sure.label, c.button(c.t('engines.withdraw'), () => ooniWithdraw(o)));
+  o.card = c.add(c.el('section', 'card'), c.el('h2', '', c.t('engines.ooni_title')), c.el('p', 'muted', c.t('engines.ooni_intro')), o.state, o.meta,
+    c.button(c.t('engines.read_terms'), () => c.show(o.terms, true)), o.terms, c.add(c.el('label', '', c.t('engines.password')), o.pw),
+    o.acceptBox, o.installBox, o.withdrawBox, o.msg);
+  return o;
+}
+
 function build() {
   n.helper = c.el('p', 'notice');
   n.ookla = ooklaCard();
   n.rtr = rtrCard();
+  n.ooni = ooniCard();
   c.show(n.rtr.card, false);
-  c.add(c.root, c.el('h1', '', c.t('page.engines.title')), c.el('p', 'muted', c.t('engines.intro')), n.helper, n.ookla.card, n.rtr.card);
+  c.show(n.ooni.card, false);
+  c.add(c.root, c.el('h1', '', c.t('page.engines.title')), c.el('p', 'muted', c.t('engines.intro')), n.helper, n.ookla.card, n.rtr.card, n.ooni.card);
 }
 
 const stamp = (iso) => {
@@ -134,11 +157,30 @@ function fillRTR(v) {
   c.show(o.withdrawBox, accepted);
 }
 
+const PROGRAM = { absent: 'engines.ooni_prog_absent', fetching: 'engines.ooni_prog_fetching', ready: 'engines.ooni_prog_ready', bad: 'engines.ooni_prog_bad' };
+
+function fillOONI(v) {
+  const o = n.ooni;
+  const state = Object.hasOwn(STATE, v.state) ? v.state : 'not_accepted';
+  o.card.dataset.state = state;
+  c.say(o.state, state === 'not_accepted' ? STATE[state] : v.service !== 'ok' ? 'engines.ooni_no_runner' : PROGRAM[v.program] || 'engines.ooni_prog_absent');
+  const at = stamp(c.str(v.accepted_at));
+  const parts = [c.t('engines.version', { version: c.str(v.version) })];
+  if (state !== 'not_accepted') parts.push(at ? c.t('engines.accepted_at', { time: at }) : '', v.upload === true ? c.t('engines.ooni_upload_on') : c.t('engines.ooni_upload_off'));
+  c.bind(o.meta, parts.filter(Boolean).join(' · '));
+  c.show(o.acceptBox, state === 'not_accepted');
+  c.show(o.installBox, state === 'accepted');
+  c.show(o.withdrawBox, state !== 'not_accepted');
+  if (v.program === 'fetching') n.wait = Math.max(n.wait, 1);
+}
+
 function fill(v) {
   fillOokla(c.obj(v.ookla));
-  const r = v.rtr && typeof v.rtr === 'object' ? v.rtr : null;
-  c.show(n.rtr.card, r !== null);
-  if (r) fillRTR(r);
+  for (const [k, f] of [['rtr', fillRTR], ['ooni', fillOONI]]) {
+    const r = v[k] && typeof v[k] === 'object' ? v[k] : null;
+    c.show(n[k].card, r !== null);
+    if (r) f(r);
+  }
 }
 
 async function load() {
@@ -155,7 +197,7 @@ function refused(e, msg) {
   if (e.code === 'bad_credentials') return c.say(msg, 'engines.bad_password');
   if ((e.code === 'rate_limited' || e.code === 'login_locked') && e.retry !== null) return c.say(msg, 'shell.retry_after', { n: e.retry });
   if (e.code === 'conflict') return c.say(msg, 'engines.rtr_changed');
-  if (e.code === 'unavailable') return c.say(msg, msg === n.rtr.msg ? 'engines.rtr_unreachable' : 'engines.helper_missing');
+  if (e.code === 'unavailable') return c.say(msg, msg === n.rtr.msg ? 'engines.rtr_unreachable' : msg === n.ooni.msg ? 'engines.ooni_no_runner' : 'engines.helper_missing');
   return c.say(msg, e.key || 'error.unreachable');
 }
 
@@ -220,6 +262,20 @@ function rtrWithdraw(o) {
   o.shown = 0;
   o.terms.replaceChildren();
   return send(o, '/rtr/withdraw', { confirm: 'withdraw' }, 'engines.withdrawn');
+}
+
+function ooniAccept(o) {
+  if (o.ok.box.checked !== true) return c.say(o.msg, 'engines.need_all');
+  const upload = o.up.box.checked === true;
+  o.ok.box.checked = false;
+  o.up.box.checked = false;
+  return send(o, '/ooni/accept', { risks: true, upload }, 'engines.accepted');
+}
+
+function ooniWithdraw(o) {
+  if (o.sure.box.checked !== true) return c.say(o.msg, 'engines.need_sure');
+  o.sure.box.checked = false;
+  return send(o, '/ooni/withdraw', { confirm: 'withdraw' }, 'engines.withdrawn');
 }
 
 export default {

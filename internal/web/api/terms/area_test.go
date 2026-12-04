@@ -43,6 +43,7 @@ type bed struct {
 	ookla  area.OoklaState
 	failSt bool
 	rtr    *rtrFake
+	ooni   *ooniFake
 	cookie string
 	csrf   string
 }
@@ -86,6 +87,7 @@ func newBed(t *testing.T) *bed {
 		},
 		OoklaWithdraw: func() error { b.ookla = area.OoklaState{}; return nil },
 		RTR:           b.rtrDeps(),
+		OONI:          b.ooniDeps(),
 		Result: func(a string) (sysact.Result, error) {
 			r, ok := b.res[a]
 			if !ok {

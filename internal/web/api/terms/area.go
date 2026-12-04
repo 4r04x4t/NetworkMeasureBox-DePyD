@@ -69,7 +69,8 @@ type Deps struct {
 	Random        func(p []byte) error
 	Now           func() time.Time
 	Audit         func(event string, names []string)
-	RTR           RTRDeps // the zero value: no RTR card (a build without the engine)
+	RTR           RTRDeps  // the zero value: no RTR card (a build without the engine)
+	OONI          OONIDeps // the zero value: no OONI card
 }
 
 // Registrar is where the area puts its routes.
@@ -85,6 +86,9 @@ func New(d Deps) (*Area, error) {
 		return nil, errors.New("terms area: ookla, result, helper, write, random, clock and audit are needed")
 	}
 	if err := d.RTR.check(); err != nil {
+		return nil, err
+	}
+	if err := d.OONI.check(); err != nil {
 		return nil, err
 	}
 	return &Area{d: d}, nil
@@ -117,6 +121,7 @@ func (a *Area) Register(r Registrar) error {
 			server.Field{Name: memberConfirm, Kind: server.KindEnum, Required: true, Enum: []string{confirmWithdraw}}, pw()),
 	}
 	routes = append(routes, a.rtrRoutes()...)
+	routes = append(routes, a.ooniRoutes()...)
 	for _, rt := range routes {
 		if err := r.Register(rt); err != nil {
 			return err
@@ -148,6 +153,7 @@ type OoklaView struct {
 type View struct {
 	Ookla OoklaView `json:"ookla"`
 	RTR   *RTRView  `json:"rtr,omitempty"`
+	OONI  *OONIView `json:"ooni,omitempty"`
 	Now   int64     `json:"now"`
 }
 
@@ -186,7 +192,7 @@ func (a *Area) serveState(*server.Request) server.Answer {
 	if s.Accepted && !s.AcceptedAt.IsZero() {
 		v.AcceptedAt = s.AcceptedAt.UTC().Format(time.RFC3339)
 	}
-	return server.Answer{Body: View{Ookla: v, RTR: a.rtrView(), Now: a.d.Now().Unix()}}
+	return server.Answer{Body: View{Ookla: v, RTR: a.rtrView(), OONI: a.ooniView(), Now: a.d.Now().Unix()}}
 }
 
 func refuse(code, detail string) server.Answer {

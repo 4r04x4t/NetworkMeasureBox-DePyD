@@ -1,0 +1,91 @@
+//go:build !router
+
+package ooni
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"syscall"
+)
+
+// ProgramName is the program's file in the service's home.
+const ProgramName = "miniooni"
+
+// ErrHash: the file is not the pinned program.
+var ErrHash = errors.New("ooni: the program's SHA-256 is not the pinned one")
+
+// Getter fetches a URL (an http.Client with verified TLS in the service).
+type Getter func(ctx context.Context, url string) (*http.Response, error)
+
+// Fetch downloads the pinned asset into dir/miniooni: bounded size, SHA-256 checked before the
+// file gets its name, mode 0500. A file that is already the pinned program is kept.
+func Fetch(ctx context.Context, get Getter, dir string, a Asset) error {
+	dst := filepath.Join(dir, ProgramName)
+	if Verify(dst, a) == nil {
+		return nil
+	}
+	resp, err := get(ctx, a.URL())
+	if err != nil {
+		return fmt.Errorf("ooni: download: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("ooni: download: status %d", resp.StatusCode)
+	}
+	tmp, err := os.CreateTemp(dir, ".fetch-*")
+	if err != nil {
+		return fmt.Errorf("ooni: temp file: %w", err)
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	ok, werr := copyHashed(tmp, resp.Body, a.SHA256, ProgramMax)
+	if cerr := tmp.Close(); werr == nil {
+		werr = cerr
+	}
+	switch {
+	case werr != nil:
+		return fmt.Errorf("ooni: download: %w", werr)
+	case !ok:
+		return ErrHash
+	}
+	if err := os.Chmod(tmp.Name(), 0o500); err != nil {
+		return fmt.Errorf("ooni: mode: %w", err)
+	}
+	return os.Rename(tmp.Name(), dst)
+}
+
+func copyHashed(w io.Writer, r io.Reader, sum string, limit int64) (bool, error) {
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(r, limit+1))
+	if err != nil {
+		return false, err
+	}
+	if n > limit {
+		return false, errors.New("too large")
+	}
+	return hex.EncodeToString(h.Sum(nil)) == sum, nil
+}
+
+// Verify checks that path is a regular file (no link) with the pinned SHA-256.
+func Verify(path string, a Asset) error {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0) // #nosec G304 -- the service's fixed place
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		return ErrHash
+	}
+	ok, err := copyHashed(io.Discard, f, a.SHA256, ProgramMax)
+	if err != nil || !ok {
+		return ErrHash
+	}
+	return nil
+}
