@@ -250,6 +250,7 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 	})
 	mc.ap.wanPlan = mc.wanPlanAuto
 	mc.WithAuto(realAutoProbe(clk), clk)
+	mc.WithUSB(ClassNet)
 	l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc, ForwardsFile: ForwardsFile, FloodFile: FloodFile, Iperf3File: Iperf3File,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
 	l.Uplinks = mc.net.uplinkPlan

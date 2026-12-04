@@ -81,6 +81,9 @@ func newBed(t *testing.T) *bed {
 			b.nets = append(b.nets, q)
 			return b.nreply, nil
 		},
+		Part: func(_ context.Context, name string) (any, error) {
+			return map[string]string{"part": name, "state": "ready"}, nil
+		},
 		ID:    func() (string, error) { return "id1", nil },
 		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) }})
 	if err != nil {

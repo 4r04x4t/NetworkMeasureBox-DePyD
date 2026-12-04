@@ -87,6 +87,8 @@ type Status struct {
 	DHCP      *dhcpd.Status    `json:"dhcp_server,omitempty"`
 	WAN       *WANStatus       `json:"wan,omitempty"`
 	Uplinks   *UplinkView      `json:"uplinks,omitempty"`
+	USB       *USBView         `json:"usb_uplink,omitempty"` // package USBUP
+	Share     *ShareView       `json:"wifi_share,omitempty"` // package USBUP part 2
 }
 
 // UplinkView is the uplinks with the mode of network.wan_mode (package G5). State is ok, or
@@ -239,7 +241,7 @@ func (l *Loop) modeStatus() {
 	ms := l.Mode.sw.Status(l.Clock.Mono())
 	ds, ws, cv := l.Mode.ap.dhcpStatus(), l.Mode.ap.wanStatus(), l.Mode.choiceView()
 	l.mu.Lock()
-	l.st.Mode, l.st.DHCP, l.st.WAN, l.st.Choice = &ms, ds, ws, cv
+	l.st.Mode, l.st.DHCP, l.st.WAN, l.st.Choice, l.st.Share = &ms, ds, ws, cv, l.Mode.shareView()
 	l.mu.Unlock()
 }
 
@@ -278,6 +280,9 @@ func (l *Loop) step(ctx context.Context, s *rtnl.Snapshot) {
 	l.st.Resolver = res
 	l.st.Events = s.Events
 	l.st.Uplinks = l.uplinks(s)
+	if l.Mode != nil {
+		l.st.USB = l.Mode.usbView(s) // every link event: a USB device plugged in or out
+	}
 	if l.Firewall != nil {
 		l.mu.Unlock()
 		l.Firewall.Step(ctx, s)

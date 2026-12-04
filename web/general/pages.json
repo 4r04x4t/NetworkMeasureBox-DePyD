@@ -2,6 +2,7 @@
   "pages": [
     {
       "id": "dashboard",
+      "shell_texts": true,
       "path": "/",
       "title_key": "page.dashboard.title",
       "label_key": "page.dashboard.title",
@@ -11,6 +12,7 @@
     },
     {
       "id": "speed",
+      "shell_texts": true,
       "path": "/speed",
       "title_key": "page.speed.title",
       "label_key": "page.speed.title",
@@ -109,6 +111,7 @@
     },
     {
       "id": "protect",
+      "shell_texts": true,
       "path": "/network/protection",
       "title_key": "page.protect.title",
       "label_key": "page.protect.label",
@@ -139,6 +142,7 @@
     },
     {
       "id": "vpn",
+      "shell_texts": true,
       "path": "/vpn",
       "title_key": "page.vpn.title",
       "label_key": "page.vpn.label",
@@ -186,6 +190,7 @@
     },
     {
       "id": "shellsw",
+      "shell_texts": true,
       "path": "/remote-shell",
       "title_key": "page.shellsw.title",
       "label_key": "page.shellsw.label",
@@ -195,6 +200,7 @@
     },
     {
       "id": "system",
+      "shell_texts": true,
       "path": "/system",
       "title_key": "page.system.title",
       "label_key": "page.system.title",
@@ -262,6 +268,7 @@
     },
     {
       "id": "update",
+      "shell_texts": true,
       "path": "/update",
       "title_key": "page.update.title",
       "label_key": "page.update.label",
