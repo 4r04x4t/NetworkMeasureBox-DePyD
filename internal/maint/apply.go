@@ -78,6 +78,10 @@ type System interface {
 	WriteSysctl(key, value string) error
 	Drivers() Drivers
 	Now() int64
+	// RemoveFile removes one file of ResetFiles (a missing one is done); ResetRestart restarts a
+	// unit of ResetUnitAllowed (package RESET).
+	RemoveFile(path string) error
+	ResetRestart(unit string) error
 }
 
 // Store keeps the helper's backup and status.
@@ -151,6 +155,8 @@ func (a *Applier) handle(w Want) (string, string) {
 		return a.apply(w.Sysctl)
 	case ActSysctlRevert:
 		return a.revert()
+	case ActFactoryReset:
+		return a.factoryReset(w.Clear)
 	}
 	return "done", ""
 }

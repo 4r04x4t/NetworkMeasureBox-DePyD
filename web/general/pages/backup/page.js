@@ -6,7 +6,8 @@
 //
 // Stored backups (brief GAPS 1): GET /api/backup/stored lists the box's slots; save, get, delete
 // name a slot number only. A stored file never holds secrets. The factory reset re-asks the
-// password and the typed word RESET.
+// password and the typed word RESET; the box stores a backup first, clears the ticked secrets
+// (login, bot, VPN; all off by default) and restarts.
 
 let c = null;
 let n = null;
@@ -68,14 +69,13 @@ function buildReset() {
   n.xword = input('reset_confirm');
   n.xword.maxLength = 16;
   n.xword.autocomplete = 'off';
-  n.xhist = input('reset_history', 'checkbox');
-  n.xhist.checked = true;
-  n.xstored = input('reset_stored', 'checkbox');
+  n.x = {};
+  const tick = (k, text) => c.add(c.el('label'), n.x[k] = input('reset_' + k, 'checkbox'), c.el('span', '', text));
   n.xmsg = c.el('p', 'notice');
   n.xmsg.setAttribute('role', 'alert');
   c.rootCard(c.t('backup.reset_title'), c.el('p', 'hint', c.t('backup.reset_hint')),
-    c.add(c.el('label'), n.xhist, c.el('span', '', c.t('backup.reset_history'))),
-    c.add(c.el('label'), n.xstored, c.el('span', '', c.t('backup.reset_stored'))),
+    tick('history', c.t('backup.reset_history')), tick('stored', c.t('backup.reset_stored')), tick('login', c.t('backup.reset_login')),
+    tick('bot', c.t('backup.reset_bot')), tick('vpn', c.t('backup.reset_vpn')),
     c.add(c.el('label', '', c.t('backup.reset_type', { word: 'RESET' })), n.xword),
     c.add(c.el('label', '', c.t('backup.your_pw')), n.xpw), c.button(c.t('backup.reset_do'), () => reset()), n.xmsg);
 }
@@ -140,7 +140,8 @@ async function storedDelete(slot) {
 
 async function reset() {
   const mine = c;
-  const body = { current_password: n.xpw.value, confirm: n.xword.value.trim(), history: n.xhist.checked, stored: n.xstored.checked };
+  const body = { current_password: n.xpw.value, confirm: n.xword.value.trim() };
+  for (const k in n.x) body[k] = n.x[k].checked;
   n.xpw.value = '';
   c.say(n.xmsg, '');
   if (body.confirm !== 'RESET') return c.say(n.xmsg, 'backup.reset_word');
@@ -148,8 +149,8 @@ async function reset() {
     const d = c.obj(await c.post('/api/backup/reset', body));
     if (c !== mine || !n) return;
     n.xword.value = '';
-    const ok = d.overrides === 'done' && d.history !== 'failed' && d.stored !== 'failed';
-    c.say(n.xmsg, ok ? (d.history === 'at_restart' ? 'backup.reset_done_restart' : 'backup.reset_done') : 'backup.reset_partly');
+    const ok = [d.overrides, d.history, d.stored, d.login, d.restart].every((v) => v !== 'failed');
+    c.say(n.xmsg, ok ? 'backup.reset_done' : 'backup.reset_partly');
     loadStored();
   } catch (e) {
     if (c === mine && n) c.say(n.xmsg, e.code === 'invalid' ? 'backup.reset_word' : errKey(e));

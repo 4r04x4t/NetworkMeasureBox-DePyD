@@ -47,12 +47,15 @@ type bed struct {
 	audits    []string
 	cookie    string
 	csrf      string
-	files     memFiles
+	files     *memFiles
 	erased    int
+	ownLogin  int
+	root      [][]string
+	failFiles bool
 }
 
 func newBed(t *testing.T) *bed {
-	b := &bed{files: memFiles{}, t: t, clk: fake.New(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), nil), overrides: "[iperf]\nstreams = 2\n",
+	b := &bed{files: &memFiles{m: map[string][]byte{}}, t: t, clk: fake.New(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), nil), overrides: "[iperf]\nstreams = 2\n",
 		ad: backup.AdblockPart{On: true, Lists: []string{"stevenblack"}, Allow: []string{"ok.example"}, Deny: []string{}},
 		wg: backup.WGPart{Enabled: true, Settings: backup.WGSettings{Port: 51820, Subnet4: "10.6.0.0/24", DNS: []string{}},
 			Peers: []backup.WGPeer{{Name: "phone", PublicKey: keyA}}}}
@@ -116,7 +119,9 @@ func (b *bed) deps() backup.Deps {
 		},
 		AdblockDo: do("adblock"), WGDo: do("wg"),
 		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) },
-		Files: b.files, Reset: backup.Reset{EraseHistory: func() error { b.erased++; return nil }}}
+		Files: b.files, Reset: backup.Reset{EraseHistory: func() error { b.erased++; return nil },
+			OwnLogin: func() error { b.ownLogin++; return nil },
+			Root:     func(p []string) error { b.root = append(b.root, p); return nil }}}
 }
 
 func (b *bed) signIn() {
