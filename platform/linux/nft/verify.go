@@ -44,25 +44,28 @@ func Exprs(order binary.ByteOrder, b []byte) ([]string, error) {
 		}
 		s := name.String()
 		if data, ok := nl.Find(attrs, unix.NFTA_EXPR_DATA); ok {
-			if n, done, err := normalize(s, data); done || err != nil {
-				if err != nil {
-					return nil, err
-				}
-				out = append(out, n)
-				continue
-			}
-			flat, err := flatten(data, dataNests(s), 1)
-			if s == "exthdr" { // the kernel dumps a zero NFTA_EXTHDR_FLAGS a write may not carry
-				flat = strings.Replace(flat, ",5=00000000", "", 1)
-			}
-			if err != nil {
+			if s, err = exprText(s, data); err != nil {
 				return nil, err
 			}
-			s += flat
 		}
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// exprText is a named expression with its data as comparable text.
+func exprText(s string, data nl.Attr) (string, error) {
+	if n, done, err := normalize(s, data); done || err != nil {
+		return n, err
+	}
+	flat, err := flatten(data, dataNests(s), 1)
+	if s == "exthdr" { // the kernel dumps a zero NFTA_EXTHDR_FLAGS a write may not carry
+		flat = strings.Replace(flat, ",5=00000000", "", 1)
+	}
+	if err != nil {
+		return "", err
+	}
+	return s + flat, nil
 }
 
 func sortedCopy(p []string) []string {

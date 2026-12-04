@@ -106,16 +106,7 @@ func (e enc) flood(b *nl.Builder, m Match) {
 		be32(b, unix.NFTA_DYNSET_SREG_KEY, unix.NFT_REG_1)
 		if m.Kind == MeterOver {
 			be32(b, unix.NFTA_DYNSET_OP, unix.NFT_DYNSET_OP_UPDATE)
-			b.Nest(unix.NFTA_DYNSET_EXPR, func(b *nl.Builder) {
-				b.String(unix.NFTA_EXPR_NAME, "limit")
-				b.Nest(unix.NFTA_EXPR_DATA, func(b *nl.Builder) {
-					b.Bytes(unix.NFTA_LIMIT_RATE, binary.BigEndian.AppendUint64(nil, uint64(m.U32)))
-					b.Bytes(unix.NFTA_LIMIT_UNIT, binary.BigEndian.AppendUint64(nil, 1))
-					be32(b, unix.NFTA_LIMIT_BURST, uint32(m.U16))
-					be32(b, unix.NFTA_LIMIT_TYPE, unix.NFT_LIMIT_PKTS)
-					be32(b, unix.NFTA_LIMIT_FLAGS, unix.NFT_LIMIT_F_INV)
-				})
-			})
+			b.Nest(unix.NFTA_DYNSET_EXPR, func(b *nl.Builder) { meterLimit(b, m) })
 			return
 		}
 		be32(b, unix.NFTA_DYNSET_OP, unix.NFT_DYNSET_OP_ADD)
@@ -126,6 +117,18 @@ func (e enc) flood(b *nl.Builder, m Match) {
 				be32(b, nftaConnlimitFlags, connlimitInv)
 			})
 		})
+	})
+}
+
+// meterLimit is a meter's inner limit expression: over m.U32 packets a second, burst m.U16.
+func meterLimit(b *nl.Builder, m Match) {
+	b.String(unix.NFTA_EXPR_NAME, "limit")
+	b.Nest(unix.NFTA_EXPR_DATA, func(b *nl.Builder) {
+		b.Bytes(unix.NFTA_LIMIT_RATE, binary.BigEndian.AppendUint64(nil, uint64(m.U32)))
+		b.Bytes(unix.NFTA_LIMIT_UNIT, binary.BigEndian.AppendUint64(nil, 1))
+		be32(b, unix.NFTA_LIMIT_BURST, uint32(m.U16))
+		be32(b, unix.NFTA_LIMIT_TYPE, unix.NFT_LIMIT_PKTS)
+		be32(b, unix.NFTA_LIMIT_FLAGS, unix.NFT_LIMIT_F_INV)
 	})
 }
 
@@ -211,29 +214,39 @@ func normalize(name string, data nl.Attr) (string, bool, error) {
 				continue // the kernel dumps 0: the set's own timeout holds
 			}
 		case unix.NFTA_DYNSET_EXPR:
-			inner, err := nl.ParseAttrs(binary.NativeEndian, a.Data)
+			in, err := dynsetExpr(a.Data)
 			if err != nil {
 				return "", true, err
 			}
-			var in []string
-			for _, x := range inner {
-				if x.Type == unix.NFTA_EXPR_NAME {
-					in = append(in, x.String())
-				}
-				if x.Type == unix.NFTA_EXPR_DATA {
-					f, err := flatten(x, nil, 2)
-					if err != nil {
-						return "", true, err
-					}
-					in = append(in, f)
-				}
-			}
-			parts = append(parts, fmt.Sprintf("%d=%s", a.Type, strings.Join(in, "")))
+			parts = append(parts, fmt.Sprintf("%d=%s", a.Type, in))
 		default:
 			parts = append(parts, fmt.Sprintf("%d=%x", a.Type, a.Data))
 		}
 	}
 	return "dynset{" + strings.Join(sortedCopy(parts), ",") + "}", true, nil
+}
+
+// dynsetExpr is a dynset's inner expression as text: its name, then its flattened data.
+func dynsetExpr(data []byte) (string, error) {
+	inner, err := nl.ParseAttrs(binary.NativeEndian, data)
+	if err != nil {
+		return "", err
+	}
+	var in []string
+	for _, x := range inner {
+		if x.Type == unix.NFTA_EXPR_NAME {
+			in = append(in, x.String())
+		}
+		if x.Type != unix.NFTA_EXPR_DATA {
+			continue
+		}
+		f, err := flatten(x, nil, 2)
+		if err != nil {
+			return "", err
+		}
+		in = append(in, f)
+	}
+	return strings.Join(in, ""), nil
 }
 
 // Counts are one counter's values.
