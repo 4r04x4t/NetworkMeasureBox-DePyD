@@ -317,6 +317,25 @@ nmbd reaches it over `/run/nmb-iperf3/ctl.sock` (nmbd and root only). Install st
 3. `systemctl daemon-reload && systemctl enable --now nmb-iperf3` (it starts off), then `systemctl restart nmb-netd`
    so that netd reads the new user
 
+## Packet capture (general build, package G7b/G7c)
+
+The optional component `capture` (`/system/components`, off by default: not installed) is
+`nmb-capture.path` and `nmb-capture.service` (`/usr/bin/nmb-capture`, user `nmb-capture`, group
+`nmbd`). nmbd writes its request to `/var/lib/nmb-capture/want`; the path unit starts the oneshot
+helper, whose only capability is `CAP_NET_RAW` (an `AF_PACKET` socket; nmbd never holds it). The helper
+checks the request again: one of the box's own links (never loopback), at most 120 s and 20 MB, an
+optional filter of a fixed set (host address, port, tcp/udp/icmp; no BPF text). It writes
+`capture.pcap` and a live `status.json` (packets and bytes per protocol, renewed every second) with
+mode 0640, group nmbd, in its folder (systemd's StateDirectory, 0770 `nmb-capture:nmbd`). nmbd hands the
+file out once (`/network/capture`: POST with CSRF and the password checked again, never a GET) and
+deletes it, or deletes it after an hour. `nmbd.service` has `ReadWritePaths=-/var/lib/nmb-capture`:
+restart nmbd once after the component is installed so that it sees the folder. By hand, as root:
+
+1. `install -m 0755 nmb-capture /usr/bin/` and `install -m 0644 sysusers.d/nmb-capture.conf /etc/sysusers.d/`
+2. `systemd-sysusers && install -m 0644 systemd/nmb-capture.path systemd/nmb-capture.service /etc/systemd/system/`
+3. `systemctl daemon-reload && systemctl enable --now nmb-capture.path && systemctl start nmb-capture.service`
+   (makes the folder; with no request it does nothing), then `systemctl restart nmbd`
+
 ## Forward proxy (general build, package N-11p)
 
 `nmb-proxy` is off until the owner turns it on and sets a user and password on the web page

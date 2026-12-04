@@ -77,6 +77,15 @@
       ]
     },
     {
+      "id": "capture",
+      "path": "/network/capture",
+      "title_key": "page.capture.title",
+      "label_key": "page.capture.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "ports",
       "path": "/network/ports",
       "title_key": "page.ports.title",

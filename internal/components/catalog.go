@@ -48,6 +48,7 @@ func Catalog() []Component {
 			Apt: []string{"openvpn"}, Dnf: []string{"openvpn"}, Program: "openvpn"},
 		{ID: "proxy", Binaries: []string{"nmb-proxy"}, Units: []string{"nmb-proxy.service"}, Sysusers: []string{"nmb-proxy.conf"}},
 		{ID: "tailscale", Units: []string{"nmb-tailscale-key.service"}, Program: "tailscale"},
+		{ID: "capture", Binaries: []string{"nmb-capture"}, Units: []string{"nmb-capture.path", "nmb-capture.service"}, Sysusers: []string{"nmb-capture.conf"}},
 		{ID: "ookla", Units: []string{"nmb-ookla.service"}, Delegated: "/speed/engines"},
 	}
 }

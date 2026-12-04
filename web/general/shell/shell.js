@@ -82,6 +82,7 @@ async function call(path, init) {
 async function request(path, init) {
   let r;
   try { r = await fetch(path, init); } catch (x) { throw failure(0, null); }
+  if (r.ok && /^attachment/.test(r.headers?.get('Content-Disposition') || '')) return { file: await r.blob() };
   let body = null;
   try { body = await r.json(); } catch (x) { body = null; }
   const ok = r.status >= 200 && r.status < 300 && body !== null && typeof body === 'object';

@@ -48,6 +48,7 @@ NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
 ProtectSystem=strict
+ReadWritePaths=-/var/lib/nmb-capture
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

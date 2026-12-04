@@ -14,7 +14,7 @@ import (
 // files, package R-03b): the bytes are made in full before anything is sent, so a failed render
 // sends nothing (brief R-03 4.16). Only the types below are allowed.
 type Document struct {
-	Type     string // DocHTML or DocCSV
+	Type     string // one of the Doc types below
 	FileName string // the download name: [A-Za-z0-9._-] only, else no name is given
 	Inline   bool   // shown in the browser (the dossier); false: saved
 	Bytes    []byte
@@ -27,6 +27,8 @@ const (
 	// DocCSS is a style sheet the box wrote itself from checked values (package P-09s: the
 	// chosen theme's colour tokens); never a byte of an uploaded file.
 	DocCSS = "text/css; charset=utf-8"
+	// DocPCAP is a packet capture file the box's capture helper wrote (package G7b); saved only.
+	DocPCAP = "application/vnd.tcpdump.pcap"
 )
 
 // cspDocument is the dossier's policy: no script, no request of any kind; its own inline style
@@ -47,7 +49,7 @@ func safeFileName(n string) bool {
 }
 
 func writeDocument(x *exchange, d Document) {
-	if d.Type != DocHTML && d.Type != DocCSV && d.Type != DocCSS {
+	if d.Type != DocHTML && d.Type != DocCSV && d.Type != DocCSS && d.Type != DocPCAP {
 		x.fail(errCode(CodeInternal, "the answer could not be encoded"))
 		return
 	}
@@ -57,7 +59,7 @@ func writeDocument(x *exchange, d Document) {
 	h.Set("Content-Security-Policy", cspDocument)
 	h.Set("Vary", "Accept-Encoding")
 	disp := "attachment"
-	if d.Inline {
+	if d.Inline && d.Type != DocPCAP {
 		disp = "inline"
 	}
 	if safeFileName(d.FileName) {

@@ -2,7 +2,7 @@
 const [TOAST_MS, TOAST_FAIL_MS, MAX_TOASTS] = [5000, 9000, 4];
 // GROUPS: the menu in four groups by page id (UX); a page of no group stays after them.
 const GROUPS = [['nav.overview', ['dashboard']], ['nav.measure', ['speed', 'automation', 'engines', 'iperf', 'outages']],
-  ['nav.network', ['network', 'lanwan', 'protect', 'adblock', 'tailscale', 'vpn', 'openvpn', 'remote', 'devices', 'traceroute', 'ports', 'proxy']], ['nav.system', ['system', 'components', 'settings', 'appearance', 'devlog', 'backup', 'update', 'maint', 'storage', 'shellsw', 'account']]];
+  ['nav.network', ['network', 'lanwan', 'protect', 'adblock', 'tailscale', 'vpn', 'openvpn', 'remote', 'devices', 'traceroute', 'capture', 'ports', 'proxy']], ['nav.system', ['system', 'components', 'settings', 'appearance', 'devlog', 'backup', 'update', 'maint', 'storage', 'shellsw', 'account']]];
 function el(tag, cls, text) {
   const e = doc.createElement(tag);
   if (cls) e.className = cls;

@@ -20,7 +20,8 @@ parts() {
 		"bot ./cmd/nmb-bot nmb-bot.service ^(TestBotLogSocket|TestHarnessBotLogSocketLocked)$" \
 		"update ./internal/update nmb-update.service ^TestLogRing" \
 		"update-apply ./cmd/nmb-update-apply nmb-update.service ^TestLogRing$" \
-		"iperf3 ./internal/iperfsrv/svc nmb-iperf3.service ^TestHarnessUnit$"
+		"iperf3 ./internal/iperfsrv/svc nmb-iperf3.service ^TestHarnessUnit$" \
+		"capture ./internal/capture nmb-capture.service ^TestHarnessUnit$"
 }
 
 build() {

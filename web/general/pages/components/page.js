@@ -24,6 +24,7 @@ const NAME = {
   'openvpn': ['page.openvpn.title', 'components.d_openvpn'],
   'proxy': ['page.proxy.label', 'components.d_proxy'],
   'tailscale': ['components.c_tailscale', 'components.d_tailscale'],
+  'capture': ['components.c_capture', 'components.d_capture'],
   'ookla': ['common.ookla_title', 'components.d_ookla'],
 };
 
