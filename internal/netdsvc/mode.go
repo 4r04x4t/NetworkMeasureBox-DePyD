@@ -78,6 +78,11 @@ type ModeCtl struct {
 	auto      *autoCtl                 // nil: no auto mode
 	sysRead   func(path string) []byte // the ports' sysfs speed (wired.go)
 	portNames portNames                // the wired ports (wired.go)
+	classNet  string                   // the sysfs class folder of the USB uplink (usbup.go; "": none)
+	share     ShareView                // the Wi-Fi share's last look (share.go)
+	shareLast clock.Mono
+	// shareTicked: shareLast is set.
+	shareTicked bool
 }
 
 type modeCall struct {
@@ -91,8 +96,10 @@ type modeCall struct {
 // mode across restarts ("": not kept); the pending record is store's.
 func NewModeCtl(fw *firewall.Controller, k Kernel, cp NetWriter, store mode.Store, stateFile string, wall func() int64, logf func(string, ...any)) *ModeCtl {
 	ap := &applier{fw: fw, k: k, cp: cp}
-	return &ModeCtl{ap: ap, stateFile: stateFile, calls: make(chan modeCall), sysRead: readSmall, portNames: wiredPorts,
+	m := &ModeCtl{ap: ap, stateFile: stateFile, calls: make(chan modeCall), sysRead: readSmall, portNames: wiredPorts,
 		sw: &mode.Switcher{Applier: ap, Store: store, Wall: wall, Logf: logf}}
+	ap.external = m.isWiFiLink
+	return m
 }
 
 // Call hands a verb to the loop and waits for its answer.
@@ -125,6 +132,7 @@ type saved struct {
 	LAN    *ownAddr              `json:"lan_addr,omitempty"`
 	WANMAC *macRecord            `json:"wan_mac,omitempty"`
 	AP     *ownAddr              `json:"ap_addr,omitempty"`
+	Share  bool                  `json:"wifi_share,omitempty"` // router mode is the Wi-Fi share's (share.go)
 }
 
 // start converges on the saved mode, then lets the switcher revert a change left pending.
@@ -148,6 +156,9 @@ func (m *ModeCtl) start(ctx context.Context) {
 	}
 	if sv.AP != nil && sv.AP.Prefix.IsValid() && nft.ValidName(sv.AP.Link) {
 		m.ap.apAddr = sv.AP
+	}
+	if sv.Share {
+		m.share.State = ShareActive // the next look keeps or ends it
 	}
 	running := link.ModeStandalone
 	if sv.Mode == link.ModeRouter && m.ap.Apply(ctx, link.ModeRouter) == nil {
@@ -182,6 +193,7 @@ func (m *ModeCtl) handle(ctx context.Context, c modeCall, now clock.Mono) ModeRe
 func (m *ModeCtl) tick(ctx context.Context, now clock.Mono) {
 	m.netTick(ctx, now)
 	m.autoTick(ctx, now)
+	m.shareTick(ctx, now)
 	before := m.sw.Active()
 	m.sw.Tick(ctx, now)
 	if m.sw.Active() != before {
@@ -231,7 +243,8 @@ func (m *ModeCtl) save() {
 	if m.stateFile == "" {
 		return
 	}
-	sv := saved{Mode: m.sw.Active(), Router: m.ap.last, LAN: m.ap.lan, WANMAC: m.ap.wanMAC, AP: m.ap.apAddr}
+	sv := saved{Mode: m.sw.Active(), Router: m.ap.last, LAN: m.ap.lan, WANMAC: m.ap.wanMAC, AP: m.ap.apAddr,
+		Share: m.share.State == ShareActive && m.shareOwned()}
 	b, _ := json.Marshal(sv) // plain types
 	tmp := m.stateFile + ".tmp"
 	if os.WriteFile(tmp, b, 0o600) == nil {
@@ -268,7 +281,8 @@ type applier struct {
 	newAPDHCP  NewDHCP
 	apAddr     *ownAddr
 	apDHCP     *dhcpRun
-	vpnSegs    []segment // the VPN segments last published (vpnseg.go)
+	vpnSegs    []segment              // the VPN segments last published (vpnseg.go)
+	external   func(link string) bool // a WAN whose address is another program's (the Wi-Fi share)
 }
 
 // ownAddr is the LAN address NMB added.
@@ -350,7 +364,11 @@ func (a *applier) router(ctx context.Context) error {
 		return errors.New(CodeGuard)
 	}
 	a.last = rl
-	a.startWAN(ctx, s, rl.WAN)
+	if a.external == nil || !a.external(rl.WAN) {
+		a.startWAN(ctx, s, rl.WAN)
+	} else {
+		a.stopWAN(ctx) // the station keeps the Wi-Fi link's address, route and MAC
+	}
 	a.startDHCP(s, rl.LAN)
 	a.ensureAP(ctx, s, full)
 	return nil

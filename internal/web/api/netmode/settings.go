@@ -32,7 +32,8 @@ var SettingKeys = []string{"gateway_ip", "gateway_netmask", "dhcp_enabled", "dhc
 	"wan_proto", "wan_ip", "wan_netmask", "wan_gateway", "wan_mac", "pppoe_user", "pppoe_password", "pppoe_service_name", "pppoe_vlan",
 	"dns_mode", "dns_primary", "dns_secondary", "dns_fallback_enabled", "dns_fallback_servers",
 	"wifi_country_code", "wifi_enabled", "wifi_ssid", "wifi_psk", "wifi_security", "wifi_band", "wifi_channel", "wifi_channel_width", "wifi_standard",
-	"wan_interface", "wan2_interface", "wan_mode", "wan2_gateway", "mode"}
+	"wan_interface", "wan2_interface", "wan_mode", "wan2_gateway", "mode",
+	"usb_uplink.enabled", "usb_uplink.interface", "usb_uplink.priority", "wifi_share.enabled", "wifi_share.lan_interface"}
 
 // NetRequest is one settings verb for nmb-netd: get, set (Values) or confirm.
 type NetRequest struct {

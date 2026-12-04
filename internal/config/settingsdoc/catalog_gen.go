@@ -241,6 +241,7 @@ var keyDocs = [...]Doc{
 	{Name: "usb_uplink.daily_limit_mb", Label: "Daily data limit [MB]", Help: "Your own daily data amount for the USB uplink, in megabytes. Empty means no limit is set."},
 	{Name: "usb_uplink.enabled", Label: "USB uplink on", Help: "Connects the box to the internet through a USB modem or a phone shared over USB."},
 	{Name: "usb_uplink.interface", Label: "USB interface", Help: "Network interface of the USB device. With auto the box picks it when the device is plugged in."},
+	{Name: "usb_uplink.priority", Label: "USB uplink priority", Help: "backup: the USB uplink is the WAN only when no router answers on the cable; preferred: it is the WAN before the cable."},
 	{Name: "web.admin_password_hash", Label: "Administrator password", Help: "The password of the web page's administrator account. It is stored secret, only as a hash, and is never shown. A new password replaces it."},
 	{Name: "web.admin_username", Label: "Administrator user name", Help: "The user name for logging in to the web page."},
 	{Name: "web.auth_enabled", Label: "Login required", Help: "When on, the web page asks for the user name and password before it shows anything."},

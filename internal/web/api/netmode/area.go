@@ -59,6 +59,7 @@ type Deps struct {
 	ID     func() (string, error)                              // a fresh change id
 	Audit  func(event string, names []string)                  // nil: none
 	Net    netCall                                             // the settings verbs (nil: no settings routes)
+	Part   func(ctx context.Context, name string) (any, error) // a part of nmb-netd's status (nil: no USB routes)
 }
 
 // Registrar is where the area puts its routes (*server.Server).
@@ -112,6 +113,9 @@ func (a *Area) Register(r Registrar) error {
 		routes = append(routes, a.macRoutes()...)
 		routes = append(routes, a.portRoutes()...)
 		routes = append(routes, a.dnsRoutes()...)
+	}
+	if a.d.Net != nil && a.d.Part != nil {
+		routes = append(routes, a.usbRoutes()...)
 	}
 	for _, rt := range routes {
 		if err := r.Register(rt); err != nil {

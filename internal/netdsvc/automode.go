@@ -13,6 +13,7 @@ import (
 	"nmb/internal/netd/automode"
 	"nmb/internal/netd/firewall"
 	"nmb/internal/netd/pppoe"
+	"nmb/internal/netd/usbwan"
 	wanplan "nmb/internal/netd/wan"
 	"nmb/netd/link"
 	"nmb/netd/mode"
@@ -187,10 +188,8 @@ func (m *ModeCtl) routerLinks() (*firewall.RouterLinks, string) {
 		return nil, CodeLinkMissing
 	}
 	wan := m.wanLink(s)
-	if m.auto != nil && m.auto.uplink == automode.UplinkUSB {
-		if u := usbLink(s); u != "" {
-			wan = u
-		}
+	if u, prio := m.usbPick(s); u != "" && (prio == usbwan.PriorityPreferred || m.auto != nil && m.auto.uplink == automode.UplinkUSB) {
+		wan = u
 	}
 	if wan == "" {
 		return nil, CodeNoWANLink
@@ -219,7 +218,7 @@ func (m *ModeCtl) wanLink(s *rtnl.Snapshot) string {
 		}
 	}
 	for _, rl := range []*firewall.RouterLinks{m.ap.cur, m.ap.last} {
-		if rl != nil && hasLink(s, rl.WAN) && !isUSB(rl.WAN) {
+		if rl != nil && hasLink(s, rl.WAN) && !m.isUSBLink(rl.WAN) {
 			return rl.WAN
 		}
 	}
@@ -233,7 +232,7 @@ func (m *ModeCtl) lanLink(s *rtnl.Snapshot, wan string) string {
 	if l := m.ap.last; l != nil && l.LAN != wan && hasLink(s, l.LAN) {
 		return l.LAN
 	}
-	for _, p := range wiredPorts(s) {
+	for _, p := range m.wiredPorts(s) {
 		if p != wan {
 			return p
 		}
@@ -307,7 +306,9 @@ func (m *ModeCtl) autoObserve(ctx context.Context) {
 // autoInput reads the snapshot: carrier, lease and the links; the settings: the PPPoE login.
 func (m *ModeCtl) autoInput(s *rtnl.Snapshot) autoIn {
 	wan := m.wanLink(s)
-	in := autoIn{current: m.sw.Active(), obs: automode.Obs{WAN: wan, Wired: wiredPorts(s), USB: usbLink(s) != ""}}
+	in := autoIn{current: m.sw.Active(), obs: automode.Obs{WAN: wan, Wired: m.wiredPorts(s)}}
+	u, _ := m.usbPick(s)
+	in.obs.USB = u != ""
 	if m.ap.lan != nil {
 		in.self = m.ap.lan.Prefix.Addr()
 	}
@@ -406,21 +407,6 @@ func wiredPorts(s *rtnl.Snapshot) []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-// usbLink is a USB tethering link with its carrier (rndis_host, cdc_ether: usb0).
-func usbLink(s *rtnl.Snapshot) string {
-	var names []string
-	for _, l := range s.Links {
-		if isUSB(l.Name) && l.Carrier {
-			names = append(names, l.Name)
-		}
-	}
-	slices.Sort(names)
-	if len(names) == 0 {
-		return ""
-	}
-	return names[0]
 }
 
 const arpEther = 1
