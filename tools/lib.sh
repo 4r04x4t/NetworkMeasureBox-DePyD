@@ -6,6 +6,9 @@
 # (never a pipe with tail, tee or grep in front of it); file lists are NUL-separated; every variable
 # is quoted; no eval; temporary folders are removed by a trap.
 
+# Byte order for sort, comm and globs on every host (a UTF-8 locale sorts "a b" after "a/b").
+export LC_ALL=C
+
 nmb_die() {
 	printf 'gate: %s\n' "$*" >&2
 	exit 2
