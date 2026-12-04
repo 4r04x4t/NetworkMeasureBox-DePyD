@@ -77,7 +77,7 @@ func (p Places) devlogArea(clk clock.Clock) area {
 		sources = append(sources, p.moreSources(bound)...)
 		src := p.speedconfSource()
 		a, err := devlog.New(devlog.Deps{Sources: sources, Audit: gp.Audit, Now: clk.Wall,
-			Settings: p.settingsDiag(schema.Load()), Services: p.servicesDiag(),
+			Settings: p.settingsDiag(schema.Load()), Services: p.servicesDiag(), MD: p.mdParts(gp.Store),
 			MaxMinutes: func() int { return speedconf.DebugTTLMin(src) },
 			Facts: func(context.Context) map[string]any {
 				return map[string]any{"version": Identity(debug.ReadBuildInfo), "go": runtime.Version(),

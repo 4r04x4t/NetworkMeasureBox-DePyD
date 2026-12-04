@@ -68,7 +68,9 @@ func diagSettings(context.Context) any {
 
 func diagServices(context.Context) any { return map[string]string{"bot": "running"} }
 
-func newBed(t *testing.T) *bed {
+func newBed(t *testing.T) *bed { return newBedWith(t, area.MDParts{}) }
+
+func newBedWith(t *testing.T, md area.MDParts) *bed {
 	b := &bed{t: t, clk: fake.New(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), nil)}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "web-login")
@@ -99,7 +101,7 @@ func newBed(t *testing.T) *bed {
 	a, err := area.New(area.Deps{Sources: []area.Source{b.src("nmbd", true), b.src("adblock", false), {Name: "bot"}},
 		MaxMinutes: func() int { return 30 }, Now: b.clk.Wall,
 		Facts:    func(context.Context) map[string]any { return map[string]any{"version": "x"} },
-		Settings: diagSettings, Services: diagServices,
+		Settings: diagSettings, Services: diagServices, MD: md,
 		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) }})
 	if err != nil {
 		t.Fatal(err)

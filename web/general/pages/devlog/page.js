@@ -2,7 +2,8 @@
 // at /devlog, owner only. GET /api/dev/logs?level&component&q gives the newest lines of each
 // service's in-memory ring, scrubbed when written; GET /api/dev/log-levels the level in force of
 // each service; POST /api/dev/log-level {component, level, minutes} raises a level for a while
-// (minutes 0 resets; never saved); GET /api/dev/diagnostics the bundle the page downloads. The
+// (minutes 0 resets; never saved); GET /api/dev/diagnostics.md the Markdown diagnostics file the
+// page downloads (package MISCGAPS c; masked on the box). The
 // level buttons count the lines shown; "clear view" hides the lines read so far; the live tail
 // follows the status feed. Every value is text. GET /api/crashes lists the crashes nmbd found
 // at its start (masked first lines of the trace); POST /api/crashes/clear deletes the list.
@@ -213,7 +214,7 @@ function download() {
 }
 
 function diagnostics() {
-  return c.load('/api/dev/diagnostics', (v) => save('nmb-diagnostics-' + stamp() + '.json', 'application/json', JSON.stringify(v, null, 2)), () => c.say(n.w.msg, 'devlog.unreachable'));
+  return c.load('/api/dev/diagnostics.md', (v) => save('nmb-diagnostics-' + stamp() + '.md', 'text/markdown', c.str(v.text)), () => c.say(n.w.msg, 'devlog.unreachable'));
 }
 
 // The live tail follows the status feed (update), at most once in LIVE_MS.
