@@ -2,12 +2,12 @@
 # for a VPS or a home server. Boxes running the Python version and native boxes upload their
 # speed tests and ping hours to it over HTTPS (protocol 1, unchanged).
 #
-# It listens on 8443 (TLS): with the certificate set by `nmb-collector tls-set CERT KEY`, else
+# It listens on 8600 (TLS): with the certificate set by `nmb-collector tls-set CERT KEY`, else
 # with the self-signed one it makes in its data folder (`nmb-collector fingerprint` shows its
 # SHA-256 to hand to the box owners). Plain HTTP exists only on a loopback address (--plain),
 # for a TLS proxy on the same machine. Device keys: `nmb-collector token-add NAME` as root.
 #
-# It holds no capability (8443 is above 1024; for 443 put a proxy in front or hand it a socket),
+# It holds no capability (8600 is above 1024; for 443 put a proxy in front or hand it a socket),
 # writes only its data folder, and makes no outgoing connection.
 #
 # Left out, each for a reason:
@@ -22,7 +22,7 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/nmb-collector --data /var/lib/nmb-collector serve --port 8443
+ExecStart=/usr/bin/nmb-collector --data /var/lib/nmb-collector serve --port 8600
 User=nmb-collector
 Group=nmb-collector
 StateDirectory=nmb-collector

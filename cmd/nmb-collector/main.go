@@ -4,7 +4,7 @@
 // its own, not part of nmbd, that takes uploads from boxes running the Python version (protocol
 // 1, unchanged) and from native boxes (the S-12 client), over HTTPS. It never runs on the router.
 //
-//	nmb-collector [--data DIR] serve [--port 8443] [--host ADDR] [--cert FILE --key FILE] [--plain] ...
+//	nmb-collector [--data DIR] serve [--port 8600] [--host ADDR] [--cert FILE --key FILE] [--plain] ...
 //	nmb-collector [--data DIR] token-add NAME [--max-boxes N]
 //	nmb-collector [--data DIR] token-list | token-revoke NAME
 //	nmb-collector [--data DIR] tls-set CERT KEY | tls-clear | fingerprint
@@ -48,7 +48,8 @@ type command struct {
 
 func commands() []command {
 	return []command{
-		{"serve", runServe, "serve [--port 8443] [--host ADDR] [--cert FILE --key FILE] [--plain] [--name HOST] [--trust-proxy ADDR] [--max-body BYTES]"},
+		{"serve", runServe, "serve [--port 8600] [--host ADDR] [--cert FILE --key FILE] [--plain] [--name HOST] [--trust-proxy ADDR] [--max-body BYTES]"},
+		{"set-password", runSetPassword, "set-password   (asks twice without echo, or reads one line from a pipe)"},
 		{"token-add", runTokenAdd, "token-add NAME [--max-boxes N]   (prints the new device key once)"},
 		{"token-list", runTokenList, "token-list"},
 		{"token-revoke", runTokenRevoke, "token-revoke NAME"},

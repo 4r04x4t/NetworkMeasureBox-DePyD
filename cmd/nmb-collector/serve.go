@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/collector/auth"
+	"nmb/internal/collector/pages"
 	"nmb/internal/collector/server"
 	"nmb/internal/collector/settings"
 	"nmb/internal/collector/store"
@@ -26,7 +28,7 @@ import (
 )
 
 // DefaultPort is the HTTPS port: above 1024, so the service needs no capability.
-const DefaultPort = 8443
+const DefaultPort = 8600
 
 // Log event codes of serve.
 const (
@@ -116,7 +118,10 @@ func serve(e env, f serveFlags, addr string) error {
 		return err
 	}
 	defer func() { _ = st.Close() }()
+	var srv *server.Server
 	o := server.Options{Clock: clk, Settings: hold, Store: st, Log: log, MaxBody: f.maxBody}
+	o.Pages = pages.New(pages.Options{Store: st, Settings: hold, Gate: auth.NewGate(clk),
+		Peer: func(r *http.Request) string { return srv.PeerKey(r) }})
 	if f.trust != "" {
 		if o.TrustProxy, err = netip.ParseAddr(f.trust); err != nil {
 			return errors.New("--trust-proxy is not an address")
@@ -127,7 +132,8 @@ func serve(e env, f serveFlags, addr string) error {
 		return err
 	}
 	log.Info(evStart, "collector listening", obslog.Bool("tls", !f.plain))
-	return serveUntilSignal(server.New(o).HTTPServer(), ln, log)
+	srv = server.New(o)
+	return serveUntilSignal(srv.HTTPServer(), ln, log)
 }
 
 // listen opens the listener with the connection limits, TLS unless --plain.
