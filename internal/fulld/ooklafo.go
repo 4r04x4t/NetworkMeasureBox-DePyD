@@ -211,17 +211,23 @@ func (f *ooklaFO) Report(chosen uint32, r ookla.Report) {
 	}
 }
 
+// oldestServer is the index of the record seen longest ago (ok or failed).
+func oldestServer(xs []ServerHealth) int {
+	old := 0
+	for j, s := range xs {
+		if max(s.LastOKMs, s.LastFailMs) < max(xs[old].LastOKMs, xs[old].LastFailMs) {
+			old = j
+		}
+	}
+	return old
+}
+
 // note updates one id's record; the oldest record goes when healthMax are kept.
 func (f *ooklaFO) note(h *healthFileT, id uint32, ok bool, now int64) {
 	i := slices.IndexFunc(h.Servers, func(s ServerHealth) bool { return s.ID == id })
 	if i < 0 {
 		if len(h.Servers) >= healthMax {
-			old := 0
-			for j, s := range h.Servers {
-				if max(s.LastOKMs, s.LastFailMs) < max(h.Servers[old].LastOKMs, h.Servers[old].LastFailMs) {
-					old = j
-				}
-			}
+			old := oldestServer(h.Servers)
 			h.Servers = slices.Delete(h.Servers, old, old+1)
 		}
 		h.Servers = append(h.Servers, ServerHealth{ID: id})

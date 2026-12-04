@@ -130,12 +130,25 @@ func addrTable(links func() ([]linkAddrs, error)) (map[netip.Addr][]string, erro
 	m := map[netip.Addr][]string{}
 	for _, l := range ls {
 		for _, a := range l.addrs {
-			if p, ok := a.(*net.IPNet); ok {
-				if ip, ok := netip.AddrFromSlice(p.IP); ok {
-					m[ip.Unmap()] = append(m[ip.Unmap()], l.name)
-				}
+			if ip, _, ok := ipNetOf(a); ok {
+				m[ip] = append(m[ip], l.name)
 			}
 		}
 	}
 	return m, nil
+}
+
+// ipNetOf is an interface address's IP (unmapped) and prefix length; ok false when it is not
+// an IP network.
+func ipNetOf(a net.Addr) (netip.Addr, int, bool) {
+	p, ok := a.(*net.IPNet)
+	if !ok {
+		return netip.Addr{}, 0, false
+	}
+	ip, ok := netip.AddrFromSlice(p.IP)
+	if !ok {
+		return netip.Addr{}, 0, false
+	}
+	ones, _ := p.Mask.Size()
+	return ip.Unmap(), ones, true
 }

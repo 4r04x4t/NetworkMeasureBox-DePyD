@@ -189,21 +189,7 @@ func (g *boxGatherer) network(ctx context.Context) (string, []boxinfo.Address) {
 	if g.links == nil {
 		return "", nil
 	}
-	var mode string
-	wan := map[string]bool{}
-	if g.netd != nil {
-		if st, err := netdsvc.Read(ctx, g.netd, g.clk); err == nil {
-			if st.Mode != nil {
-				mode = sanitize(st.Mode.Active)
-			}
-			if st.WAN != nil && st.WAN.Link != "" {
-				wan[st.WAN.Link] = true
-			}
-			if st.Measuring.Link != "" {
-				wan[st.Measuring.Link] = true
-			}
-		}
-	}
+	mode, wan := g.netdLinks(ctx)
 	lan := lanLink(g.lanFile)
 	ls, err := g.links()
 	if err != nil {
@@ -211,36 +197,59 @@ func (g *boxGatherer) network(ctx context.Context) (string, []boxinfo.Address) {
 	}
 	var out []boxinfo.Address
 	for _, l := range ls {
-		role := "other"
-		switch {
-		case wan[l.name]:
-			role = "wan"
-		case lan != "" && l.name == lan:
-			role = "lan"
-		case strings.HasPrefix(l.name, "tailscale"):
-			role = "tailscale"
-		}
+		role := linkRole(l.name, wan, lan)
 		for _, a := range l.addrs {
-			ipn, ok := a.(*net.IPNet)
-			if !ok {
+			ip, ones, ok := ipNetOf(a)
+			if !ok || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
 				continue
 			}
-			ip, ok := netip.AddrFromSlice(ipn.IP)
-			if !ok {
-				continue
-			}
-			ip = ip.Unmap()
-			if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
-				continue
-			}
-			ones, _ := ipn.Mask.Size()
 			out = append(out, boxinfo.Address{Role: role, Link: sanitize(l.name), Addr: netip.PrefixFrom(ip, ones).String()})
-			if len(out) >= 64 {
+			if len(out) >= maxBoxAddrs {
 				return mode, out
 			}
 		}
 	}
 	return mode, out
+}
+
+// maxBoxAddrs caps the address list of the box info.
+const maxBoxAddrs = 64
+
+// netdLinks is nmb-netd's active mode and its WAN and measuring links; empty when nmb-netd is
+// not configured or not answering.
+func (g *boxGatherer) netdLinks(ctx context.Context) (string, map[string]bool) {
+	wan := map[string]bool{}
+	if g.netd == nil {
+		return "", wan
+	}
+	st, err := netdsvc.Read(ctx, g.netd, g.clk)
+	if err != nil {
+		return "", wan
+	}
+	var mode string
+	if st.Mode != nil {
+		mode = sanitize(st.Mode.Active)
+	}
+	if st.WAN != nil && st.WAN.Link != "" {
+		wan[st.WAN.Link] = true
+	}
+	if st.Measuring.Link != "" {
+		wan[st.Measuring.Link] = true
+	}
+	return mode, wan
+}
+
+// linkRole is a link's role: wan, lan, tailscale or other.
+func linkRole(name string, wan map[string]bool, lan string) string {
+	switch {
+	case wan[name]:
+		return "wan"
+	case lan != "" && name == lan:
+		return "lan"
+	case strings.HasPrefix(name, "tailscale"):
+		return "tailscale"
+	}
+	return "other"
 }
 
 // lanLink is the LAN link of nmb-netd's LAN file (router mode only; "" without it).

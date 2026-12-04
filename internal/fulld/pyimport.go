@@ -159,45 +159,18 @@ func importPy(ctx context.Context, py *sqlite.PyReader, st *sqlite.Store, now ti
 	if err != nil {
 		return total, err
 	}
-	ids := map[int64]int64{}
-	for _, t := range targets {
-		if len(t.Addr) == 0 || len(t.Addr) > 255 || len(t.Label) > 64 || len(t.Role) > 64 {
-			continue
-		}
-		r, err := st.EnsureTarget(ctx, t.Addr, t.Label, t.Role)
-		if err != nil {
-			continue
-		}
-		ids[t.ID] = r.ID
-	}
-	add := func(c sqlite.PyCounts) {
-		total.Minutes += c.Minutes
-		total.Outages += c.Outages
-		total.Speeds += c.Speeds
-		total.Skipped += c.Skipped
-		total.Refused += c.Refused
-	}
-	var ts, tgt int64
-	for {
-		rows, err := py.Minutes(ts, tgt, pyBatch)
-		if err != nil {
-			return total, err
-		}
-		if len(rows) == 0 {
-			break
-		}
-		c, err := st.ImportPythonBatch(ctx, sqlite.PyBatch{Floor: floor, Targets: ids, Minutes: rows})
-		if err != nil {
-			return total, err
-		}
-		add(c)
-		ts, tgt = rows[len(rows)-1].TS, rows[len(rows)-1].Target
+	ids := ensureTargets(ctx, st, targets)
+	add := func(c sqlite.PyCounts) { addCounts(&total, c) }
+	c, err := importPyMinutes(ctx, py, st, sqlite.PyBatch{Floor: floor, Targets: ids})
+	add(c)
+	if err != nil {
+		return total, err
 	}
 	outs, err := py.Outages()
 	if err != nil {
 		return total, err
 	}
-	c, err := st.ImportPythonBatch(ctx, sqlite.PyBatch{Floor: floor, Outages: outs})
+	c, err = st.ImportPythonBatch(ctx, sqlite.PyBatch{Floor: floor, Outages: outs})
 	if err != nil {
 		return total, err
 	}
@@ -219,4 +192,51 @@ func importPy(ctx context.Context, py *sqlite.PyReader, st *sqlite.Store, now ti
 		add(c)
 	}
 	return total, st.MarkPythonImported(ctx, floor, total)
+}
+
+// ensureTargets creates the Python targets in the store and maps their Python ids to the
+// store's; targets with oversized fields or that fail are skipped.
+func ensureTargets(ctx context.Context, st *sqlite.Store, targets []sqlite.PyTarget) map[int64]int64 {
+	ids := map[int64]int64{}
+	for _, t := range targets {
+		if len(t.Addr) == 0 || len(t.Addr) > 255 || len(t.Label) > 64 || len(t.Role) > 64 {
+			continue
+		}
+		r, err := st.EnsureTarget(ctx, t.Addr, t.Label, t.Role)
+		if err != nil {
+			continue
+		}
+		ids[t.ID] = r.ID
+	}
+	return ids
+}
+
+// importPyMinutes copies the Python minutes in pages of pyBatch; base carries the floor and
+// target map. The counts cover the pages done, also on error.
+func importPyMinutes(ctx context.Context, py *sqlite.PyReader, st *sqlite.Store, base sqlite.PyBatch) (sqlite.PyCounts, error) {
+	var total sqlite.PyCounts
+	var ts, tgt int64
+	for {
+		rows, err := py.Minutes(ts, tgt, pyBatch)
+		if err != nil || len(rows) == 0 {
+			return total, err
+		}
+		b := base
+		b.Minutes = rows
+		c, err := st.ImportPythonBatch(ctx, b)
+		if err != nil {
+			return total, err
+		}
+		addCounts(&total, c)
+		ts, tgt = rows[len(rows)-1].TS, rows[len(rows)-1].Target
+	}
+}
+
+// addCounts adds c to total.
+func addCounts(total *sqlite.PyCounts, c sqlite.PyCounts) {
+	total.Minutes += c.Minutes
+	total.Outages += c.Outages
+	total.Speeds += c.Speeds
+	total.Skipped += c.Skipped
+	total.Refused += c.Refused
 }
