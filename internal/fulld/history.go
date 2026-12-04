@@ -62,8 +62,9 @@ type History struct {
 	// db is the opened database the web readers read (openHistory); nil in tests over a store.
 	db *sqlite.Store
 	// bot is the bot settings file served as bot.settings (package BOTCONF); nil in tests.
-	bot *botConf
-	upd []ipc.Verb // package P-02
+	bot   *botConf
+	upd   []ipc.Verb // package P-02
+	botst []ipc.Verb // package BOTP: the bot's status summaries
 	// closeStore closes the store after the last flush (openHistory); nil: the caller's.
 	closeStore func() error
 }
@@ -220,6 +221,7 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 	h.bot = &botConf{p}                                       // package BOTCONF
 	h.key = p.exportKey()                                     // brief R-03 B4
 	h.upd = p.updateVerbs(clk)                                // package P-02
+	h.botst = p.realBotStatusReads(clk).verbs()               // package BOTP
 	h.startWifi(netdDial)                                     // brief N-07a
 	return h, nil
 }

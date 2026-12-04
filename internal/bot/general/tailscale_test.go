@@ -54,6 +54,7 @@ func TestTailscaleCommand(t *testing.T) {
 		{msg(-5, 4242, "group", "/tailscale", 0), false},                // a group
 		{msg(4242, 4242, "private", "/status", 0), false},               // another command
 		{msg(4242, 4242, "private", "/tailscale", 5*time.Minute), true}, // old: dropped
+		{msg(4242, 4242, "private", "/mesh", 5*time.Minute), true},      // Python's alias, old: dropped
 	} {
 		if got := ts.handle(ctx, c.j); got != c.took {
 			t.Fatalf("%q took %v", c.j.u.Message.Text, got)

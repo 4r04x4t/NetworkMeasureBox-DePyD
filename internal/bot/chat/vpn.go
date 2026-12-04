@@ -95,8 +95,12 @@ func (b *Bot) vpnStatus(ctx context.Context, chat int64) {
 	if st.Forwarding {
 		fwd = "vpn_fwd_on"
 	}
-	b.reply(ctx, chat, x.fill("vpn_status", "{state}", x.fill(state), "{port}", strconv.Itoa(st.Port),
-		"{total}", strconv.Itoa(st.Total), "{online}", strconv.Itoa(st.Online), "{fwd}", x.fill(fwd)))
+	text := x.fill("vpn_status", "{state}", x.fill(state), "{port}", strconv.Itoa(st.Port),
+		"{total}", strconv.Itoa(st.Total), "{online}", strconv.Itoa(st.Online), "{fwd}", x.fill(fwd))
+	if line := b.ovpnLine(ctx, x); line != "" {
+		text += "\n" + line // package BOTP: OpenVPN beside WireGuard, as Python's /vpn
+	}
+	b.reply(ctx, chat, text)
 }
 
 // vpnConfirm asks for a tap first: the image holds a private key (brief N-13 4.10).

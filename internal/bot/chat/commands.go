@@ -23,18 +23,27 @@ func commands() map[string]handler {
 		x := b.tx(chat)
 		b.replyKB(ctx, chat, x.fill("help")+"\n\n\u2764 "+x.fill("donate_title")+": /donate", x.menu())
 	}
-	return map[string]handler{
+	table := map[string]handler{
 		"start": help, "help": help, "menu": help,
 		"status":  (*Bot).cmdStatus,
 		"ping":    (*Bot).cmdPing,
 		"results": (*Bot).cmdResults, "last": (*Bot).cmdResults,
 		"outages": (*Bot).cmdOutages,
 		"test":    (*Bot).cmdTest, "speedtest": (*Bot).cmdTest, "speed": (*Bot).cmdTest,
-		"vpn":  (*Bot).cmdVPN,
+		"vpn": (*Bot).cmdVPN, "wireguard": (*Bot).cmdVPN, "pivpn": (*Bot).cmdVPN,
+		"wifi": (*Bot).cmdWifi, "wlan": (*Bot).cmdWifi,
+		"adblock": (*Bot).cmdAdblock, "pihole": (*Bot).cmdAdblock, "sinkhole": (*Bot).cmdAdblock,
+		"dyndns": (*Bot).cmdDyndns, "duckdns": (*Bot).cmdDyndns,
+		"drivers": (*Bot).cmdDrivers, "driver": (*Bot).cmdDrivers,
 		"lang": (*Bot).cmdLang, "language": (*Bot).cmdLang,
-		"report": (*Bot).cmdReport,
+		"report": (*Bot).cmdReport, "dossier": (*Bot).cmdReport,
+		"sla":    (*Bot).cmdSLA,
 		"donate": (*Bot).cmdDonate, "support": (*Bot).cmdDonate,
 	}
+	for _, n := range notYet {
+		table[n] = notYetHandler(n)
+	}
+	return table
 }
 
 // Commands lists the command names (the tests and the manual's list).

@@ -74,3 +74,13 @@ func wgDo(ctx context.Context, clk clock.Clock, op backup.Op) (bool, string, err
 	rep, err := ctlproto.Call(ctx, ctlproto.SocketPath, r, clk.Wall().Add(wgBound))
 	return rep.OK, rep.Code, err
 }
+
+// ctlStatus is the "status" answer of nmb-wg or nmb-ovpn (one protocol) at sock, for the bot's
+// vpn.status (package BOTP).
+func ctlStatus(ctx context.Context, sock string, deadline time.Time) (json.RawMessage, error) {
+	rep, err := ctlproto.Call(ctx, sock, ctlproto.Request{Verb: "status"}, deadline)
+	if err == nil && !rep.OK {
+		err = errors.New("status refused")
+	}
+	return rep.Status, err
+}

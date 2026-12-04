@@ -26,6 +26,7 @@ const EventTailscale = "bot_tailscale"
 
 const (
 	tsCommand = "tailscale"
+	tsAlias   = "mesh" // Python's other name (package BOTP)
 	tsQuiet   = 5 * time.Second
 	tsAsk     = 5 * time.Second
 )
@@ -61,7 +62,7 @@ func (t *tsCmd) handle(ctx context.Context, j job) bool {
 		return false
 	}
 	name, _, _ := strings.Cut(strings.TrimPrefix(strings.Fields(m.Text + " x")[0], "/"), "@")
-	if !strings.HasPrefix(m.Text, "/") || strings.ToLower(name) != tsCommand {
+	if !strings.HasPrefix(m.Text, "/") || (!strings.EqualFold(name, tsCommand) && !strings.EqualFold(name, tsAlias)) {
 		return false
 	}
 	if _, ok := chat.Parse(m.Text, botNameOf(m.Text)); !ok {
