@@ -1501,6 +1501,13 @@
   "dashboard.auto_ookla": "Ookla cel mult o dată la {safe} min",
   "code.reason.traffic_gated": "restul traficului pe linie depășea filtrul de trafic",
   "error.not_listed": "nu este unul dintre serverele iPerf3 configurate",
+  "error.not_running": "Acum nu rulează nimic de acest fel.",
+  "error.exists": "Acesta există deja pe dispozitiv.",
+  "error.full": "Dispozitivul nu mai are loc pentru acestea.",
+  "error.no_key": "Încă nu este setată nicio cheie.",
+  "error.confirm_required": "Este nevoie de o a doua confirmare.",
+  "error.unsigned_needs_trust": "Această temă nu este semnată; confirmați că aveți încredere în ea.",
+  "error.check_failed": "Verificarea fișierului nu a reușit.",
   "fmt.gib": "{n} GiB",
   "fmt.mib": "{n} MiB",
   "code.mode.router": "Router",
@@ -2085,5 +2092,9 @@
   "engines.rtr_ok": "Am citit și accept condițiile RTR-NetTest în această versiune.",
   "engines.rtr_withdraw_hint": "Șterge acordul, ID-ul de client RTR al cutiei și seria de măsurători. Rezultatele anterioare rămân.",
   "engines.rtr_changed": "Condițiile RTR s-au schimbat. Citește-le din nou înainte să accepți.",
-  "engines.rtr_unreachable": "Serviciul RTR nu a răspuns. Încearcă mai târziu."
+  "engines.rtr_unreachable": "Serviciul RTR nu a răspuns. Încearcă mai târziu.",
+  "donate.title": "Susține proiectul",
+  "donate.text": "NetworkMeasureBox este gratuit și open source. Dacă îți este util, o donație ajută la continuarea muncii. Trimite doar moneda rețelei afișate și verifică adresa după lipire.",
+  "donate.copy": "Copiază",
+  "donate.copied": "Adresă copiată"
 }

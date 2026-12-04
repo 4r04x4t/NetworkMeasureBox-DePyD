@@ -1501,6 +1501,13 @@
   "dashboard.auto_ookla": "Ookla legfeljebb {safe} percenként",
   "code.reason.traffic_gated": "a vonalon a többi forgalom a forgalomkapu fölött volt",
   "error.not_listed": "nem a beállított iPerf3 szerverek egyike",
+  "error.not_running": "Most nem fut ilyen.",
+  "error.exists": "Ez már létezik az eszközön.",
+  "error.full": "Az eszközön nincs több hely ehhez.",
+  "error.no_key": "Még nincs kulcs beállítva.",
+  "error.confirm_required": "Ehhez második megerősítés kell.",
+  "error.unsigned_needs_trust": "Ez a téma nincs aláírva; erősítse meg, hogy megbízik benne.",
+  "error.check_failed": "A fájl ellenőrzése nem sikerült.",
   "fmt.gib": "{n} GiB",
   "fmt.mib": "{n} MiB",
   "code.mode.router": "Router",
@@ -2085,5 +2092,9 @@
   "engines.rtr_ok": "Elolvastam és elfogadom az RTR-NetTest feltételeit ebben a verzióban.",
   "engines.rtr_withdraw_hint": "Törli az elfogadást, a doboz RTR-ügyfélazonosítóját és a sorozatmérést. A korábbi eredmények megmaradnak.",
   "engines.rtr_changed": "Az RTR feltételei megváltoztak. Elfogadás előtt olvasd el újra őket.",
-  "engines.rtr_unreachable": "Az RTR szolgáltatása nem válaszolt. Próbáld újra később."
+  "engines.rtr_unreachable": "Az RTR szolgáltatása nem válaszolt. Próbáld újra később.",
+  "donate.title": "Támogasd a projektet",
+  "donate.text": "A NetworkMeasureBox ingyenes és nyílt forráskódú. Ha hasznos neked, egy adomány segít folytatni a munkát. Csak az adott hálózat érméjét küldd, és beillesztés után ellenőrizd a címet.",
+  "donate.copy": "Másolás",
+  "donate.copied": "Cím kimásolva"
 }

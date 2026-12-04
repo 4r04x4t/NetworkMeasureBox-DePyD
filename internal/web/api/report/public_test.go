@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"nmb/internal/donate"
 	"nmb/internal/report/dossier"
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/web/login"
@@ -106,6 +107,11 @@ func TestPublicResults(t *testing.T) {
 	w := b.get("/api/results?lang=de")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "Messergebnisse") || !strings.Contains(w.Body.String(), `href="/api/results/report?lang=de"`) {
 		t.Fatalf("page %d %s", w.Code, w.Body)
+	}
+	for _, a := range donate.Addresses() { // SUPPORT: the donation addresses at the page's foot, heading in German
+		if !strings.Contains(w.Body.String(), "<code>"+a.Address+"</code>") || !strings.Contains(w.Body.String(), "Das Projekt unterstützen") {
+			t.Fatalf("page without %s", a.Key)
+		}
 	}
 	if w := b.get("/api/results/report?lang=hu"); w.Code != 200 || strings.Contains(w.Body.String(), "/api/report") ||
 		strings.Contains(w.Body.String(), KindSpeedDetailed) {

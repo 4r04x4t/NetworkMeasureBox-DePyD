@@ -243,6 +243,8 @@ var reviewedFiles = map[string]struct {
 	imports    []string
 }{
 	"main.go": {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/sandbox", "os", "runtime", "runtime/debug", "strings"}},
+	// SUPPORT: --donate of the full build, the addresses only (no file, no socket, no root)
+	"donate_full.go": {"!router", []string{"errors", "io", "nmb/internal/donate"}},
 	// M-17: --speedtest runs LibreSpeed (general); P-10a: the daemon body and its clients
 	// (routerd, behind sandbox.Require), their values (fulld), the refusal's clock, and the web
 	// page's login client on standard input (login, os, fmt)

@@ -10,6 +10,8 @@ import (
 
 	"nmb/internal/bot/nmbdctl"
 	"nmb/internal/bot/secret"
+	"nmb/internal/bot/tgapi"
+	"nmb/internal/donate"
 )
 
 // handler answers one command; known says whether the message's age is known.
@@ -19,7 +21,7 @@ type handler func(b *Bot, ctx context.Context, chat int64, args []string, known 
 func commands() map[string]handler {
 	help := func(b *Bot, ctx context.Context, chat int64, _ []string, _ bool) {
 		x := b.tx(chat)
-		b.replyKB(ctx, chat, x.fill("help"), x.menu())
+		b.replyKB(ctx, chat, x.fill("help")+"\n\n\u2764 "+x.fill("donate_title")+": /donate", x.menu())
 	}
 	return map[string]handler{
 		"start": help, "help": help, "menu": help,
@@ -31,6 +33,7 @@ func commands() map[string]handler {
 		"vpn":  (*Bot).cmdVPN,
 		"lang": (*Bot).cmdLang, "language": (*Bot).cmdLang,
 		"report": (*Bot).cmdReport,
+		"donate": (*Bot).cmdDonate, "support": (*Bot).cmdDonate,
 	}
 }
 
@@ -42,6 +45,18 @@ func Commands() []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// cmdDonate: the project's donation addresses (internal/donate), each with a button that copies it.
+func (b *Bot) cmdDonate(ctx context.Context, chat int64, _ []string, _ bool) {
+	x := b.tx(chat)
+	lines := []string{"\u2764 " + x.fill("donate_title"), x.fill("donate_text")}
+	var kb tgapi.Keyboard
+	for _, a := range donate.Addresses() {
+		lines = append(lines, "", a.Network, a.Address)
+		kb = append(kb, []tgapi.Button{{Text: x.fill("donate_copy") + ": " + a.Network, Copy: &tgapi.CopyText{Text: a.Address}}})
+	}
+	b.replyKB(ctx, chat, strings.Join(lines, "\n"), kb)
 }
 
 func (b *Bot) dispatch(ctx context.Context, chat int64, cmd Command, known bool) {

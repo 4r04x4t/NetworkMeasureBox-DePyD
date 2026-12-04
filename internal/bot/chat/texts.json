@@ -90,7 +90,10 @@
     "vpn_failed": "The VPN service refused ({code}).",
     "vpn_revoked": "Device {device} revoked: its tunnel has stopped.",
     "vpn_not_found": "No device of that name.",
-    "vpn_photo_failed": "The QR code could not be sent, so the device was revoked again."
+    "vpn_photo_failed": "The QR code could not be sent, so the device was revoked again.",
+    "donate_title": "Support the project",
+    "donate_text": "NetworkMeasureBox is free and open source. If it helps you, a donation keeps the work going. Send only the coin of the network shown, and check the address after pasting. The buttons below copy an address.",
+    "donate_copy": "Copy"
   },
   "hu": {
     "help": "{name}: parancsok\n/status – a vonal állapota és az utolsó mérés\n/ping – a mérési célok utolsó perce\n/results – minden sebességmérő utolsó eredménye\n/outages – az utolsó kiesések\n/test [mérő] – sebességmérés indítása most (mérő: a doboz egyik mérője vagy all)\n/report [24h|7d|31d] – az időszak SLA-jelentése HTML-fájlként\n/vpn – a VPN-szerver; /vpn add NÉV eszközt ad hozzá\n/lang – a csevegés nyelve\n/help – ez a lista\nAz időpontok UTC-ben.",
@@ -183,7 +186,10 @@
     "vpn_failed": "A VPN-szolgáltatás elutasította ({code}).",
     "vpn_revoked": "{device} visszavonva: az alagútja leállt.",
     "vpn_not_found": "Nincs ilyen nevű eszköz.",
-    "vpn_photo_failed": "A QR-kódot nem sikerült elküldeni, ezért az eszközt visszavontuk."
+    "vpn_photo_failed": "A QR-kódot nem sikerült elküldeni, ezért az eszközt visszavontuk.",
+    "donate_title": "Támogasd a projektet",
+    "donate_text": "A NetworkMeasureBox ingyenes és nyílt forráskódú. Ha hasznos neked, egy adomány segít folytatni a munkát. Csak az adott hálózat érméjét küldd, és beillesztés után ellenőrizd a címet. Az alábbi gombok kimásolják a címet.",
+    "donate_copy": "Másolás"
   },
   "de": {
     "help": "{name}: Befehle\n/status – Leitungszustand und letzte Messung\n/ping – die letzte Minute der Messziele\n/results – letztes Ergebnis jedes Messverfahrens\n/outages – die letzten Ausfälle\n/test [Verfahren] – jetzt eine Geschwindigkeitsmessung starten (ein Verfahren des Geräts oder all)\n/report [24h|7d|31d] – der SLA-Bericht des Zeitraums als HTML-Datei\n/vpn – der VPN-Server; /vpn add NAME fügt ein Gerät hinzu\n/lang – die Sprache dieses Chats\n/help – diese Liste\nZeiten in UTC.",
@@ -276,7 +282,10 @@
     "vpn_failed": "Der VPN-Dienst hat abgelehnt ({code}).",
     "vpn_revoked": "Gerät {device} widerrufen: sein Tunnel ist beendet.",
     "vpn_not_found": "Kein Gerät dieses Namens.",
-    "vpn_photo_failed": "Der QR-Code konnte nicht gesendet werden, daher wurde das Gerät wieder widerrufen."
+    "vpn_photo_failed": "Der QR-Code konnte nicht gesendet werden, daher wurde das Gerät wieder widerrufen.",
+    "donate_title": "Das Projekt unterstützen",
+    "donate_text": "NetworkMeasureBox ist kostenlos und quelloffen. Wenn es Ihnen hilft, hält eine Spende die Arbeit am Laufen. Senden Sie nur die Münze des angegebenen Netzwerks und prüfen Sie die Adresse nach dem Einfügen. Die Tasten unten kopieren eine Adresse.",
+    "donate_copy": "Kopieren"
   },
   "fr": {
     "help": "{name} : commandes\n/status – état de la ligne et dernier test\n/ping – la dernière minute des cibles de mesure\n/results – dernier résultat de chaque moteur de mesure\n/outages – dernières coupures\n/test [moteur] – lancer un test de débit maintenant (un moteur du boîtier, ou all)\n/report [24h|7d|31d] – le rapport SLA de la période en fichier HTML\n/vpn – le serveur VPN ; /vpn add NOM ajoute un appareil\n/lang – la langue de ce chat\n/help – cette liste\nHeures en UTC.",
@@ -369,7 +378,10 @@
     "vpn_failed": "Le service VPN a refusé ({code}).",
     "vpn_revoked": "Appareil {device} révoqué : son tunnel est arrêté.",
     "vpn_not_found": "Aucun appareil de ce nom.",
-    "vpn_photo_failed": "Le code QR n'a pas pu être envoyé ; l'appareil a donc été révoqué."
+    "vpn_photo_failed": "Le code QR n'a pas pu être envoyé ; l'appareil a donc été révoqué.",
+    "donate_title": "Soutenir le projet",
+    "donate_text": "NetworkMeasureBox est gratuit et open source. S'il vous est utile, un don permet de poursuivre le travail. N'envoyez que la monnaie du réseau indiqué et vérifiez l'adresse après l'avoir collée. Les boutons ci-dessous copient une adresse.",
+    "donate_copy": "Copier"
   },
   "uk": {
     "help": "{name}: команди\n/status – стан лінії та останній тест\n/ping – остання хвилина цілей вимірювання\n/results – останній результат кожного рушія вимірювання\n/outages – останні збої\n/test [рушій] – запустити тест швидкості зараз (рушій пристрою або all)\n/report [24h|7d|31d] – звіт SLA за період у вигляді HTML-файлу\n/vpn – сервер VPN; /vpn add ІМ'Я додає пристрій\n/lang – мова цього чату\n/help – цей список\nЧас у UTC.",
@@ -462,7 +474,10 @@
     "vpn_failed": "Служба VPN відмовила ({code}).",
     "vpn_revoked": "Пристрій {device} відкликано: його тунель зупинено.",
     "vpn_not_found": "Немає пристрою з такою назвою.",
-    "vpn_photo_failed": "QR-код не вдалося надіслати, тому пристрій знову відкликано."
+    "vpn_photo_failed": "QR-код не вдалося надіслати, тому пристрій знову відкликано.",
+    "donate_title": "Підтримати проєкт",
+    "donate_text": "NetworkMeasureBox безкоштовний і з відкритим кодом. Якщо він вам корисний, пожертва допоможе продовжувати роботу. Надсилайте лише монету вказаної мережі та перевірте адресу після вставлення. Кнопки нижче копіюють адресу.",
+    "donate_copy": "Копіювати"
   },
   "es": {
     "help": "{name}: comandos\n/status – estado de la línea y última prueba\n/ping – el último minuto de los destinos de medición\n/results – último resultado de cada motor de medición\n/outages – últimos cortes\n/test [motor] – iniciar una prueba de velocidad ahora (un motor del equipo, o all)\n/report [24h|7d|31d] – el informe SLA del período como archivo HTML\n/vpn – el servidor VPN; /vpn add NOMBRE añade un dispositivo\n/lang – el idioma de este chat\n/help – esta lista\nHoras en UTC.",
@@ -555,7 +570,10 @@
     "vpn_failed": "El servicio VPN lo rechazó ({code}).",
     "vpn_revoked": "Dispositivo {device} revocado: su túnel se ha detenido.",
     "vpn_not_found": "No hay ningún dispositivo con ese nombre.",
-    "vpn_photo_failed": "No se pudo enviar el código QR, así que el dispositivo se revocó de nuevo."
+    "vpn_photo_failed": "No se pudo enviar el código QR, así que el dispositivo se revocó de nuevo.",
+    "donate_title": "Apoyar el proyecto",
+    "donate_text": "NetworkMeasureBox es gratuito y de código abierto. Si le resulta útil, una donación ayuda a continuar el trabajo. Envíe solo la moneda de la red indicada y compruebe la dirección después de pegarla. Los botones de abajo copian una dirección.",
+    "donate_copy": "Copiar"
   },
   "it": {
     "help": "{name}: comandi\n/status – stato della linea e ultimo test\n/ping – l'ultimo minuto dei bersagli di misura\n/results – ultimo risultato di ogni motore di misura\n/outages – ultime interruzioni\n/test [motore] – avvia ora un test di velocità (un motore del dispositivo, o all)\n/report [24h|7d|31d] – il report SLA del periodo come file HTML\n/vpn – il server VPN; /vpn add NOME aggiunge un dispositivo\n/lang – la lingua di questa chat\n/help – questo elenco\nOrari in UTC.",
@@ -648,7 +666,10 @@
     "vpn_failed": "Il servizio VPN ha rifiutato ({code}).",
     "vpn_revoked": "Dispositivo {device} revocato: il suo tunnel è fermo.",
     "vpn_not_found": "Nessun dispositivo con questo nome.",
-    "vpn_photo_failed": "Il codice QR non è stato inviato, quindi il dispositivo è stato revocato."
+    "vpn_photo_failed": "Il codice QR non è stato inviato, quindi il dispositivo è stato revocato.",
+    "donate_title": "Sostieni il progetto",
+    "donate_text": "NetworkMeasureBox è gratuito e open source. Se ti è utile, una donazione aiuta a portare avanti il lavoro. Invia solo la moneta della rete indicata e controlla l'indirizzo dopo averlo incollato. I pulsanti qui sotto copiano un indirizzo.",
+    "donate_copy": "Copia"
   },
   "pt": {
     "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas falhas\n/test [motor] – iniciar agora um teste de velocidade (um motor do equipamento, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como ficheiro HTML\n/vpn – o servidor VPN; /vpn add NOME adiciona um dispositivo\n/lang – o idioma desta conversa\n/help – esta lista\nHoras em UTC.",
@@ -741,7 +762,10 @@
     "vpn_failed": "O serviço VPN recusou ({code}).",
     "vpn_revoked": "Dispositivo {device} revogado: o túnel parou.",
     "vpn_not_found": "Não há nenhum dispositivo com esse nome.",
-    "vpn_photo_failed": "Não foi possível enviar o código QR, por isso o dispositivo foi revogado."
+    "vpn_photo_failed": "Não foi possível enviar o código QR, por isso o dispositivo foi revogado.",
+    "donate_title": "Apoiar o projeto",
+    "donate_text": "O NetworkMeasureBox é gratuito e de código aberto. Se lhe for útil, um donativo ajuda a continuar o trabalho. Envie apenas a moeda da rede indicada e verifique o endereço depois de o colar. Os botões abaixo copiam um endereço.",
+    "donate_copy": "Copiar"
   },
   "pt_br": {
     "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas quedas\n/test [motor] – iniciar agora um teste de velocidade (um motor do aparelho, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como arquivo HTML\n/vpn – o servidor VPN; /vpn add NOME adiciona um dispositivo\n/lang – o idioma desta conversa\n/help – esta lista\nHorários em UTC.",
@@ -834,7 +858,10 @@
     "vpn_failed": "O serviço VPN recusou ({code}).",
     "vpn_revoked": "Dispositivo {device} revogado: o túnel parou.",
     "vpn_not_found": "Não há dispositivo com esse nome.",
-    "vpn_photo_failed": "Não foi possível enviar o código QR, então o dispositivo foi revogado."
+    "vpn_photo_failed": "Não foi possível enviar o código QR, então o dispositivo foi revogado.",
+    "donate_title": "Apoie o projeto",
+    "donate_text": "O NetworkMeasureBox é gratuito e de código aberto. Se ele for útil para você, uma doação ajuda a continuar o trabalho. Envie apenas a moeda da rede indicada e confira o endereço depois de colar. Os botões abaixo copiam um endereço.",
+    "donate_copy": "Copiar"
   },
   "ro": {
     "help": "{name}: comenzi\n/status – starea liniei și ultimul test\n/ping – ultimul minut al țintelor de măsurare\n/results – ultimul rezultat al fiecărui motor de măsurare\n/outages – ultimele întreruperi\n/test [motor] – pornește acum un test de viteză (un motor al dispozitivului, sau all)\n/report [24h|7d|31d] – raportul SLA al perioadei ca fișier HTML\n/vpn – serverul VPN; /vpn add NUME adaugă un dispozitiv\n/lang – limba acestei conversații\n/help – această listă\nOrele sunt în UTC.",
@@ -927,7 +954,10 @@
     "vpn_failed": "Serviciul VPN a refuzat ({code}).",
     "vpn_revoked": "Dispozitivul {device} a fost revocat: tunelul s-a oprit.",
     "vpn_not_found": "Niciun dispozitiv cu acest nume.",
-    "vpn_photo_failed": "Codul QR nu a putut fi trimis, așa că dispozitivul a fost revocat."
+    "vpn_photo_failed": "Codul QR nu a putut fi trimis, așa că dispozitivul a fost revocat.",
+    "donate_title": "Susține proiectul",
+    "donate_text": "NetworkMeasureBox este gratuit și open source. Dacă îți este util, o donație ajută la continuarea muncii. Trimite doar moneda rețelei afișate și verifică adresa după lipire. Butoanele de mai jos copiază o adresă.",
+    "donate_copy": "Copiază"
   },
   "zh": {
     "help": "{name}：命令\n/status – 线路状态和最近一次测试\n/ping – 探测目标最近一分钟\n/results – 每个测速引擎的最近结果\n/outages – 最近的中断\n/test [引擎] – 立即开始测速（设备上的某个引擎，或 all）\n/report [24h|7d|31d] – 以 HTML 文件发送该时间段的 SLA 报告\n/vpn – VPN 服务器；/vpn add 名称 添加设备\n/lang – 本对话的语言\n/help – 本列表\n时间为 UTC。",
@@ -1020,6 +1050,9 @@
     "vpn_failed": "VPN 服务拒绝了（{code}）。",
     "vpn_revoked": "设备 {device} 已撤销：其隧道已停止。",
     "vpn_not_found": "没有该名称的设备。",
-    "vpn_photo_failed": "二维码未能发送，因此已撤销该设备。"
+    "vpn_photo_failed": "二维码未能发送，因此已撤销该设备。",
+    "donate_title": "支持本项目",
+    "donate_text": "NetworkMeasureBox 免费且开源。如果它对您有帮助，捐赠可以让工作继续下去。请只发送所示网络的币种，并在粘贴后核对地址。点按下方按钮即可复制地址。",
+    "donate_copy": "复制"
   }
 }

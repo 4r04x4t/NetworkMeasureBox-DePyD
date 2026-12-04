@@ -180,5 +180,7 @@
  "results.speed": "Testes de velocidade (CSV, últimas 24 horas)",
  "results.ping": "Resumo de ping (CSV, últimas 24 horas)",
  "results.outages": "Quedas (CSV, últimas 24 horas)",
- "results.note": "Somente leitura. Alterar as configurações exige a senha de administrador."
+ "results.note": "Somente leitura. Alterar as configurações exige a senha de administrador.",
+ "results.donate_title": "Apoie o projeto",
+ "results.donate_text": "O NetworkMeasureBox é gratuito e de código aberto. Se ele for útil para você, uma doação ajuda a continuar o trabalho. Envie apenas a moeda da rede indicada e confira o endereço depois de colar."
 }

@@ -180,5 +180,7 @@
  "results.speed": "Sebességmérések (CSV, utolsó 24 óra)",
  "results.ping": "Ping-összesítő (CSV, utolsó 24 óra)",
  "results.outages": "Kimaradások (CSV, utolsó 24 óra)",
- "results.note": "Csak olvasható. A beállítások módosításához rendszergazdai jelszó kell."
+ "results.note": "Csak olvasható. A beállítások módosításához rendszergazdai jelszó kell.",
+ "results.donate_title": "Támogasd a projektet",
+ "results.donate_text": "A NetworkMeasureBox ingyenes és nyílt forráskódú. Ha hasznos neked, egy adomány segít folytatni a munkát. Csak az adott hálózat érméjét küldd, és beillesztés után ellenőrizd a címet."
 }

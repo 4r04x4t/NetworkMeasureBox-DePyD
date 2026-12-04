@@ -180,5 +180,7 @@
  "results.speed": "Geschwindigkeitstests (CSV, letzte 24 Stunden)",
  "results.ping": "Ping-Übersicht (CSV, letzte 24 Stunden)",
  "results.outages": "Ausfälle (CSV, letzte 24 Stunden)",
- "results.note": "Nur lesend. Für Änderungen an den Einstellungen ist das Administratorpasswort nötig."
+ "results.note": "Nur lesend. Für Änderungen an den Einstellungen ist das Administratorpasswort nötig.",
+ "results.donate_title": "Das Projekt unterstützen",
+ "results.donate_text": "NetworkMeasureBox ist kostenlos und quelloffen. Wenn es Ihnen hilft, hält eine Spende die Arbeit am Laufen. Senden Sie nur die Münze des angegebenen Netzwerks und prüfen Sie die Adresse nach dem Einfügen."
 }

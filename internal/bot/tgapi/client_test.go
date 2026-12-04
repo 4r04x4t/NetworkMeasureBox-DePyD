@@ -221,6 +221,25 @@ func TestKeyboardsAndPresses(t *testing.T) {
 	}
 }
 
+// SUPPORT: a copy button carries its copy text and no data; a button with both, with neither, or
+// with a copy text over 256 characters never leaves.
+func TestCopyButtons(t *testing.T) {
+	f, c := fake(t)
+	ctx := context.Background()
+	if r := c.SendKeyboard(ctx, bottest.ChatA, "addr", Keyboard{{{Text: "Copy", Copy: &CopyText{Text: "bc1q"}}}}); r.Outcome != tg.OK {
+		t.Fatalf("copy button: %v", r)
+	}
+	for _, bad := range []Button{{Text: "x", Data: "/x", Copy: &CopyText{Text: "a"}}, {Text: "x", Copy: &CopyText{}},
+		{Text: "x", Copy: &CopyText{Text: strings.Repeat("ü", 257)}}} {
+		if r := c.SendKeyboard(ctx, bottest.ChatA, "addr", Keyboard{{bad}}); r.Outcome != tg.BadAnswer {
+			t.Errorf("%+v sent: %v", bad, r)
+		}
+	}
+	if sent := f.Sent(); len(sent) != 1 || !slices.Equal(sent[0].Buttons, []string{"copy:bc1q"}) {
+		t.Fatalf("sent %+v", sent)
+	}
+}
+
 // sendPhoto uploads the image protected with its caption and buttons and gives the message id;
 // deleteMessage names it; bad inputs never leave.
 func TestPhotoAgainstFakeTelegram(t *testing.T) {

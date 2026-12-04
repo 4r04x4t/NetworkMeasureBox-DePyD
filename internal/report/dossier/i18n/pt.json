@@ -180,5 +180,7 @@
  "results.speed": "Testes de velocidade (CSV, últimas 24 horas)",
  "results.ping": "Resumo de ping (CSV, últimas 24 horas)",
  "results.outages": "Falhas (CSV, últimas 24 horas)",
- "results.note": "Só de leitura. Alterar as definições requer a palavra-passe de administrador."
+ "results.note": "Só de leitura. Alterar as definições requer a palavra-passe de administrador.",
+ "results.donate_title": "Apoiar o projeto",
+ "results.donate_text": "O NetworkMeasureBox é gratuito e de código aberto. Se lhe for útil, um donativo ajuda a continuar o trabalho. Envie apenas a moeda da rede indicada e verifique o endereço depois de o colar."
 }
