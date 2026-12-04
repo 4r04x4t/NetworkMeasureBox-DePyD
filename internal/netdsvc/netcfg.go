@@ -44,7 +44,7 @@ const (
 )
 
 // NetKeys are the [network] keys the web may set: the ones netd applies.
-var NetKeys = slices.Concat(lan.Keys, wanplan.Keys, DNSKeys, wifi.KeysNetwork, uplink.WebKeys, ModeKeys, usbwan.Keys)
+var NetKeys = slices.Concat(lan.Keys, wanplan.Keys, DNSKeys, wifi.KeysNetwork, uplink.WebKeys, ModeKeys, usbwan.Keys, ShareKeys)
 
 // netSecret are the keys whose value is never answered.
 var netSecret = map[string]bool{"pppoe_password": true, "wifi_psk": true}
@@ -375,6 +375,7 @@ func (m *ModeCtl) reapply(ctx context.Context) error {
 	if code := m.applyChoice(ctx); code != "" {
 		return errors.New(code)
 	}
+	defer m.shareSync(ctx) // a share turned on or off by the change
 	if m.sw.Active() != link.ModeRouter {
 		return nil
 	}

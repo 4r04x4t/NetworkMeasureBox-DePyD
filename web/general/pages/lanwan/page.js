@@ -9,7 +9,8 @@
 // POST /api/network/enforce-wired-priority {current_password} (the settings' password field).
 // DNS: POST /api/network/dns/test {} lists each resolver's time and answer; /dns/fallback and
 // /dns/restore {current_password} are timed settings changes kept with "Keep".
-// usb_uplink.* (USBUP) go the same way; /api/network/mode's usb_uplink part shows the device found.
+// usb_uplink.* and wifi_share.* (USBUP) go the same way; /api/network/mode's usb_uplink and
+// wifi_share parts show the device found and the share's state.
 // Every value is text.
 
 let c = null;
@@ -35,13 +36,14 @@ const SETTINGS = [
   ['wan_interface', () => c.t('lanwan.wan_interface')], ['wan2_interface', () => c.t('lanwan.wan2_interface')],
   ['wan_mode', () => c.t('lanwan.wan_mode')], ['wan2_gateway', () => c.t('lanwan.wan2_gateway')],
   ['usb_uplink.enabled', () => c.t('lanwan.usb_enabled')], ['usb_uplink.priority', () => c.t('lanwan.usb_priority')],
+  ['wifi_share.enabled', () => c.t('lanwan.share_enabled')], ['wifi_share.lan_interface', () => c.t('lanwan.share_lan')],
 ];
 
 const CHOICES = {
   wan_proto: ['dhcp', 'static', 'pppoe'], dhcp_enabled: ['true', 'false'], dns_mode: ['auto', 'custom'], dns_fallback_enabled: ['true', 'false'],
   wifi_enabled: ['true', 'false'], wifi_security: ['wpa2', 'wpa3', 'mixed', 'open'], wifi_band: ['auto', '2.4ghz', '5ghz'],
   wifi_channel_width: ['auto'], wifi_standard: ['auto'], wan_mode: ['single', 'failover', 'loadbalance'], mode: Object.keys(MODES),
-  'usb_uplink.enabled': ['false', 'true'], 'usb_uplink.priority': ['backup', 'preferred'],
+  'usb_uplink.enabled': ['false', 'true'], 'usb_uplink.priority': ['backup', 'preferred'], 'wifi_share.enabled': ['false', 'true'],
 };
 const SECRETS = ['pppoe_password', 'wifi_psk'];
 // network.mode (MODE-AUTO): '' keeps the mode last switched to.
@@ -53,6 +55,9 @@ const WHY = { router_lease: () => c.t('lanwan.why_lease'), router_answers: () =>
   pppoe_answers: () => c.t('lanwan.why_pppoe') };
 const USB = { off: () => c.t('lanwan.usb_off'), ready: () => c.t('lanwan.usb_ready'), wan: () => c.t('lanwan.usb_wan'),
   no_carrier: () => c.t('lanwan.usb_no_carrier') };
+const SHARE = { active: (v) => c.t('lanwan.share_on', { wifi: c.str(v.wifi), lan: c.str(v.lan) }), no_wifi: () => c.t('lanwan.share_no_wifi'),
+  no_port: () => c.t('lanwan.share_no_port'), own_internet: () => c.t('lanwan.share_own'), mode_owned: () => c.t('lanwan.share_mode'),
+  failed: () => c.t('lanwan.share_failed') };
 
 function buildSettings() {
   const s = { f: {}, was: {}, pw: c.el('input'), apply: c.el('button', '', c.t('lanwan.settings_apply')),
@@ -84,7 +89,8 @@ function buildSettings() {
   n.set = s;
   n.mode = c.el('p');
   n.usb = c.el('p');
-  card( c.el('p', 'muted', c.t('lanwan.settings_note')), n.mode, n.usb, form,
+  n.share = c.el('p');
+  card( c.el('p', 'muted', c.t('lanwan.settings_note')), n.mode, n.usb, n.share, form,
     c.add(c.el('label', '', c.t('login.password')), s.pw), c.add(c.el('p'), s.apply, s.keep), s.pending, s.msg);
 }
 
@@ -201,6 +207,8 @@ function fillMode(v) {
   const l = c.obj(c.arr(u.links).find((x) => c.obj(x).link === u.link) || c.arr(u.links)[0]);
   const st = USB[u.state];
   c.bind(n.usb, !u.state ? '' : l.link && st ? c.t('lanwan.usb_line', { link: c.str(l.link), driver: c.str(l.driver), state: st() }) : c.t('lanwan.usb_none'));
+  const sh = c.obj(v.wifi_share);
+  c.bind(n.share, (SHARE[sh.state] || (() => ''))(sh));
 }
 
 function loadSettings() {

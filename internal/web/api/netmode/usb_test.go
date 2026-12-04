@@ -49,3 +49,34 @@ func TestUSBRoutes(t *testing.T) {
 		t.Fatalf("status: %d %s", w.Code, body)
 	}
 }
+
+// USBUP-11: the Wi-Fi share routes: owner with CSRF and the password; a bad value is refused
+// before nmb-netd; save sends wifi_share.* as one timed change; status shows netd's part.
+func TestShareRoutes(t *testing.T) {
+	b := newBed(t)
+	if w := b.do("POST", "/api/wifi-share/save", `{}`, false); w.Code != 401 && w.Code != 403 {
+		t.Fatalf("anonymous: %d", w.Code)
+	}
+	b.signIn()
+	save := `{"current_password":"` + password + `","enabled":"true","lan_interface":"eth0"}`
+	if w := b.do("POST", "/api/wifi-share/save", save, false); errCode(w) != server.CodeCSRF {
+		t.Fatalf("no CSRF: %d", w.Code)
+	}
+	for _, bad := range []string{`{"current_password":"wrong","enabled":"true"}`, `{"current_password":"x","lan_interface":"a b"}`, `{"current_password":"x","address":"10.0.0.1/8"}`} {
+		if w := b.do("POST", "/api/wifi-share/save", bad, true); w.Code < 400 {
+			t.Fatalf("%s: %d", bad, w.Code)
+		}
+	}
+	if w := b.do("POST", "/api/wifi-share/save", `{"current_password":"`+password+`"}`, true); errCode(w) != server.CodeMissingField || len(b.nets) != 0 {
+		t.Fatalf("nothing to change: %d %+v", w.Code, b.nets)
+	}
+	b.nreply = area.NetReply{Applied: true}
+	w := b.do("POST", "/api/wifi-share/save", save, true)
+	q := b.nets[len(b.nets)-1]
+	if w.Code != 200 || q.Op != "set" || q.Values["wifi_share.enabled"] != "true" || q.Values["wifi_share.lan_interface"] != "eth0" || !strings.Contains(b.audits[len(b.audits)-1], area.RouteShareSave) {
+		t.Fatalf("save: %d %s %+v", w.Code, w.Body, q)
+	}
+	if w := b.do("GET", "/api/wifi-share/status", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), `"part":"wifi_share"`) {
+		t.Fatalf("status: %d %s", w.Code, w.Body)
+	}
+}

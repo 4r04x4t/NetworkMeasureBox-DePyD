@@ -24,6 +24,7 @@ type netmodeView struct {
 	Uplinks   any `json:"uplinks"`
 	Choice    any `json:"mode_choice"` // network.mode, in auto with its reason (MODE-AUTO)
 	USB       any `json:"usb_uplink"`  // package USBUP
+	Share     any `json:"wifi_share"`  // package USBUP part 2
 }
 
 // netmodeArea registers netmode.* over nmb-netd's socket (package N-03 part 3).
@@ -35,7 +36,7 @@ func netmodeArea(dial netdsvc.Dial, clk clock.Clock) area {
 				if err != nil {
 					return nil, err
 				}
-				return netmodeView{Mode: st.Mode, Firewall: st.Firewall, Measuring: st.Measuring, Dead: st.Dead, DHCP: st.DHCP, Uplinks: st.Uplinks, Choice: st.Choice, USB: st.USB}, nil
+				return netmodeView{Mode: st.Mode, Firewall: st.Firewall, Measuring: st.Measuring, Dead: st.Dead, DHCP: st.DHCP, Uplinks: st.Uplinks, Choice: st.Choice, USB: st.USB, Share: st.Share}, nil
 			},
 			Call: func(ctx context.Context, q netmode.Request) (netmode.Reply, error) {
 				r := netdsvc.ModeRequest{Op: netdsvc.OpModeSet, Mode: q.Mode, LAN: q.LAN, WAN: q.WAN, DMZ: q.DMZ, ChangeID: q.ChangeID}
@@ -84,8 +85,11 @@ func netReply(a netdsvc.NetReply) netmode.NetReply {
 
 // statusPart is one part of nmb-netd's status (nil: unknown or absent).
 func statusPart(st netdsvc.Status, name string) any {
-	if name == netmode.PartUSB && st.USB != nil {
+	switch {
+	case name == netmode.PartUSB && st.USB != nil:
 		return st.USB
+	case name == netmode.PartShare && st.Share != nil:
+		return st.Share
 	}
 	return nil
 }
