@@ -65,7 +65,8 @@ ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectHostname=yes
 ProtectClock=yes
-RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_PACKET AF_PPPOX
+# AF_INET6: the DNS test asks IPv6 resolvers (package LEFTOVERS-1); nothing listens on IPv6.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6 AF_PACKET AF_PPPOX
 RestrictNamespaces=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes

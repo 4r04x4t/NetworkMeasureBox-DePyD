@@ -47,8 +47,8 @@ func TestDNSTest(t *testing.T) {
 	r := tester.Run(context.Background())
 	want := []struct{ server, role, err string }{{"192.0.2.53", DNSConfigured, ""}, {"192.0.2.54", DNSConfigured, DNSTimeout},
 		{"198.51.100.1", DNSFallback, DNSRefused}, {"198.51.100.2", DNSFallback, DNSNoAnswer}, {"198.51.100.3", DNSFallback, DNSFailed},
-		{"2001:db8::53", DNSFallback, DNSNotIPv4}}
-	if len(r.DNS) != len(want) || len(asked) != 5 {
+		{"2001:db8::53", DNSFallback, ""}}
+	if len(r.DNS) != len(want) || len(asked) != 6 {
 		t.Fatalf("%+v asked %v", r.DNS, asked)
 	}
 	for i, w := range want {

@@ -21,7 +21,8 @@ import (
 // else the line's resolvers) and each fallback server for the A record of a fixed name, all at
 // once, each at most dnsWait, and answers the time and the first address or why not. Switching to
 // the fallback list and back are net.set changes of the [network] DNS keys with their timed
-// confirm (nmbd). Only IPv4 servers are asked: nmb-netd's unit allows no AF_INET6 socket.
+// confirm (nmbd). IPv6 servers are asked the same way (package LEFTOVERS-1 item 2: nmb-netd's unit
+// allows AF_INET6 for it; nothing in nmb-netd listens on an IPv6 or dual-stack socket).
 
 // OpNetDNSTest is the verb.
 const OpNetDNSTest = "net.dns_test"
@@ -41,7 +42,6 @@ const (
 	DNSNoAnswer   = "no_answer"
 	DNSRefused    = "rcode"
 	DNSFailed     = "failed"
-	DNSNotIPv4    = "not_tested_ipv6"
 	CodeNoDNS     = "no_resolver"
 )
 
@@ -122,10 +122,6 @@ func dnsTargets(conf, fallback []netip.Addr) []dnsTarget {
 
 func (t DNSTester) check(ctx context.Context, tg dnsTarget) DNSCheck {
 	c := DNSCheck{Server: tg.addr.String(), Role: tg.role}
-	if !tg.addr.Is4() {
-		c.Error = DNSNotIPv4
-		return c
-	}
 	ctx, cancel := context.WithTimeout(ctx, dnsWait)
 	defer cancel()
 	start := t.Clock.Mono()

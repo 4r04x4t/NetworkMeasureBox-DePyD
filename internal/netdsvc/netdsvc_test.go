@@ -180,7 +180,7 @@ func TestUnit(t *testing.T) {
 	}
 	for _, want := range []string{"ExecStart=/usr/bin/nmb-netd --serve", "User=nmb-netd", "NoNewPrivileges=yes",
 		"CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW", "AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW",
-		"ProtectSystem=strict", "RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_PACKET AF_PPPOX", "SystemCallFilter=@system-service",
+		"ProtectSystem=strict", "RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6 AF_PACKET AF_PPPOX", "SystemCallFilter=@system-service",
 		"PrivateDevices=yes", "DevicePolicy=closed", "DeviceAllow=/dev/ppp rw", "BindPaths=-/dev/ppp",
 		"RuntimeDirectory=" + filepath.Base(filepath.Dir(SocketPath))} {
 		if !slices.Contains(keys, want) {
