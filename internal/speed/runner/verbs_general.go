@@ -15,6 +15,15 @@ import (
 // the web page (budget.OriginWeb: against every cap; a chat is weaker than root over ssh).
 const VerbRunEngine = "speed.run_engine"
 
+// VerbPaused lists the engines of the set in a refusal pause and when each pause ends (the
+// bot's /status; the web page reads Runner.Paused in-process). It reads only.
+const VerbPaused = "speed.paused"
+
+// PausedAnswer is speed.paused's answer.
+type PausedAnswer struct {
+	Paused []EnginePause `json:"paused"`
+}
+
 // RunEngineArgs are speed.run_engine's arguments: engine "" is automated_engine.
 type RunEngineArgs struct {
 	Engine string `json:"engine,omitempty"`
@@ -35,6 +44,7 @@ func (r *Runner) Verbs(callers ipc.Callers) []ipc.Verb {
 		{Spec: specs[1], Handle: r.handleJob},
 		{Spec: specs[2], Handle: r.handleStop},
 		{Spec: ipc.Spec{Name: VerbRunEngine, Callers: callers, AnswerTimeout: AnswerTimeout}, Handle: r.handleRunEngine},
+		{Spec: ipc.Spec{Name: VerbPaused, Callers: callers, AnswerTimeout: AnswerTimeout}, Handle: r.handlePaused},
 	}
 }
 
@@ -60,4 +70,8 @@ func (r *Runner) handleRunEngine(_ context.Context, req *ipc.Request) (any, erro
 		return nil, ipc.NewError(ipc.CodeUnavailable, "the runner is stopped").WithReason(RefusedStopped)
 	}
 	return RunAnswer{JobID: id, Queued: queued}, nil
+}
+
+func (r *Runner) handlePaused(context.Context, *ipc.Request) (any, error) {
+	return PausedAnswer{Paused: r.Paused()}, nil
 }

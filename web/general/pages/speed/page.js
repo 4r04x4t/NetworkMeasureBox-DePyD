@@ -1,9 +1,10 @@
 // The speed tests page of the general build (U-01-1, U-01-2 on the S-02b routes). The results are
 // GET /api/speed/results (speed.results: newest first, next_cursor for older rows, ?status
 // ok|error|all, skipped_count shown as one line, a failed row with its reason_code, the public,
-// server and bound addresses: owner decision 2026-12-03). The stream topic speed is {job, latest}:
-// the page's or a person's job (queued, running, stopping, done, cancelled, failed with error
-// {code, key}) and the newest row; a new latest row reloads the first page. Start and stop are
+// server and bound addresses: owner decision 2026-12-03). The stream topic speed is {job, latest,
+// paused}: the page's or a person's job (queued, running, stopping, done, cancelled, failed with
+// error {code, key}), the newest row (a new one reloads the first page) and the engines in a
+// refusal pause, each shown as "paused until HH:MM UTC (server refused)". Start and stop are
 // speed.run and speed.stop, sent by ctx.post with the CSRF token. The settings are a sub-page,
 // /speed/settings. No timer.
 
@@ -11,6 +12,7 @@ let c = null;
 let n = null;
 let job = null;
 let latestId = null;
+let paused = [];
 let measuring = false;
 let queue = Promise.resolve();
 
@@ -31,7 +33,7 @@ function build() {
     c.t('speed.engine'), c.t('speed.trigger'), c.t('speed.client_ip'), c.t('speed.bound_ip')].forEach((h, i) => {
     head.appendChild(c.el('th', NUMS.includes(i) ? 'num' : '', h));
   });
-  n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('speed.none')), now: c.el('p', 'muted'), skipped: c.el('p', 'muted'),
+  n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('speed.none')), now: c.el('p', 'muted'), paused: c.el('div', 'muted'), skipped: c.el('p', 'muted'),
     start: c.el('button', '', c.t('speed.start')), stop: c.el('button', '', c.t('speed.stop')), settings: c.el('a', '', c.t('speed.settings')),
     more: c.el('button', '', c.t('speed.more')), filter: c.el('select'), cursor: '', next: null };
   n.settings.setAttribute('href', '/speed/settings');
@@ -52,7 +54,7 @@ function build() {
   c.show(n.more, false);
   c.show(n.skipped, false);
   const tb = c.add(c.el('table'), c.add(c.el('thead'), head), n.body);
-  c.add(c.root, c.el('h1', '', c.t('page.speed.title')), n.now, c.add(c.el('p'), n.start, n.stop), c.add(c.el('p'), n.settings),
+  c.add(c.root, c.el('h1', '', c.t('page.speed.title')), n.now, n.paused, c.add(c.el('p'), n.start, n.stop), c.add(c.el('p'), n.settings),
     c.add(c.el('label', '', c.t('speed.filter')), n.filter),
     c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty, n.skipped, n.more));
 }
@@ -208,9 +210,30 @@ function status(v) {
   now();
 }
 
-// speedTopic: {job, latest}; a latest row with a new id reloads the first page.
+// clock: the hour and minute of a time in UTC (a pause's end is within hours).
+const two = (v) => (v < 10 ? '0' : '') + v;
+function clock(ms) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return null;
+  const d = new Date(ms);
+  return c.t('fmt.utc', { time: two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()) });
+}
+
+// showPaused: one line per engine in a refusal pause; members not of their form are left out.
+function showPaused(list) {
+  paused = Array.isArray(list) ? list.slice(0, 16) : [];
+  n.paused.replaceChildren();
+  for (const p of paused) {
+    const e = obj(p);
+    const until = e && clock(e.until_ms);
+    if (!e || !word(e.engine) || !until) continue;
+    n.paused.appendChild(c.el('p', '', c.t('speed.paused', { engine: c.code('engine', e.engine), time: until })));
+  }
+}
+
+// speedTopic: {job, latest, paused}; a latest row with a new id reloads the first page.
 function speedTopic(v) {
   showJob(v.job);
+  showPaused(v.paused);
   const latest = obj(v.latest);
   const id = latest && Number.isInteger(latest.id) ? latest.id : null;
   if (id !== null && latestId !== null && id !== latestId) load(true);
@@ -223,6 +246,7 @@ export default {
     c = ctx;
     job = null;
     latestId = null;
+    paused = [];
     measuring = false;
     build();
     load(true);

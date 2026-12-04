@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"time"
 
+	"nmb/internal/speed/runner"
 	"nmb/internal/web/server"
 )
 
-// The stream topic speed (A2, S02-R11): {job, latest}. job is the running job, else the
+// The stream topic speed (A2, S02-R11): {job, latest, paused}. job is the running job, else the
 // newest job the page started within the last hour, else null; latest is the newest row of
-// any status, else null. Watch runs only while a stream subscribes (the hub's rule), reads the
+// any status, else null; paused is the engines in a refusal pause, each {engine, until_ms,
+// reason}, in run order (an empty list: none). Watch runs only while a stream subscribes (the hub's rule), reads the
 // runner's state and the store's newest id once a second, reads a row only when that id moved,
 // and gives a value only when it changed.
 
@@ -24,8 +26,9 @@ const (
 )
 
 type topicValue struct {
-	Job    *server.Job     `json:"job"`
-	Latest json.RawMessage `json:"latest"`
+	Job    *server.Job          `json:"job"`
+	Latest json.RawMessage      `json:"latest"`
+	Paused []runner.EnginePause `json:"paused"`
 }
 
 func (a *Area) topic() server.Topic {
@@ -66,7 +69,10 @@ func (w *watcher) value() (json.RawMessage, bool) {
 		w.latest = w.a.newestRow(id)
 		w.lastID = id
 	}
-	v := topicValue{Job: job, Latest: w.latest}
+	v := topicValue{Job: job, Latest: w.latest, Paused: w.a.d.Runner.Paused()}
+	if v.Paused == nil {
+		v.Paused = []runner.EnginePause{}
+	}
 	if v.Latest == nil {
 		v.Latest = json.RawMessage("null")
 	}

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"nmb/internal/speed/runner"
 	"nmb/internal/testbed/tier"
 	"nmb/internal/web/api/speed"
 	"nmb/internal/web/server"
@@ -62,7 +63,7 @@ func TestS02b_SpeedTopicShape(t *testing.T) {
 	done := make(chan struct{})
 	go func() { topic.Watch(ctx, e.add); close(done) }()
 	vals := waitLen(t, &e, 1)
-	if vals[0] != `{"job":null,"latest":null}` {
+	if vals[0] != `{"job":null,"latest":null,"paused":[]}` {
 		t.Fatalf("first %s", vals[0])
 	}
 	b.clk.Advance(3 * time.Second)
@@ -96,6 +97,32 @@ func TestS02b_SpeedTopicShape(t *testing.T) {
 type topicSeen struct {
 	Job    *server.Job    `json:"job"`
 	Latest map[string]any `json:"latest"`
+	Paused []struct {
+		Engine  string `json:"engine"`
+		UntilMs int64  `json:"until_ms"`
+		Reason  string `json:"reason"`
+	} `json:"paused"`
+}
+
+// M-06 follow-up: an engine in a refusal pause is in the topic with its end and reason, and
+// leaves it when the pause ends.
+func TestSpeedTopicPausedEngine(t *testing.T) {
+	b := newBed(t)
+	topic := capture(t, b.area).topics[speed.TopicName]
+	ctx, cancel := context.WithCancel(context.Background())
+	var e emits
+	done := make(chan struct{})
+	go func() { topic.Watch(ctx, e.add); close(done) }()
+	waitLen(t, &e, 1)
+	b.run.setPaused(runner.EnginePause{Engine: "cloudflare", UntilMs: 1_764_756_000_000, Reason: "server_refused"})
+	v := waitValue(t, b, &e, func(v topicSeen) bool { return len(v.Paused) == 1 })
+	if p := v.Paused[0]; p.Engine != "cloudflare" || p.UntilMs != 1_764_756_000_000 || p.Reason != "server_refused" {
+		t.Fatalf("paused %+v", v.Paused)
+	}
+	b.run.setPaused()
+	waitValue(t, b, &e, func(v topicSeen) bool { return v.Paused != nil && len(v.Paused) == 0 })
+	cancel()
+	<-done
 }
 
 func seen(t *testing.T, raw string) topicSeen {

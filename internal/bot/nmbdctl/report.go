@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"time"
 
+	"nmb/internal/bot/watch"
 	"nmb/internal/ipc"
 )
 
@@ -116,4 +117,45 @@ func (l Link) BotSettings(ctx context.Context) (map[string]string, error) {
 		ans.Values = map[string]string{}
 	}
 	return ans.Values, nil
+}
+
+// VerbPaused is nmbd's list of engines in a refusal pause (runner.VerbPaused).
+const VerbPaused = "speed.paused"
+
+// maxPaused bounds the answer's list (the general build has five engines).
+const maxPaused = 16
+
+// Paused is one engine in a refusal pause: its code, when the pause ends and why.
+type Paused struct {
+	Engine  string    `json:"engine"`
+	UntilMs int64     `json:"until_ms"`
+	Reason  string    `json:"reason"`
+	Until   time.Time `json:"-"`
+}
+
+// Paused asks nmbd which engines are in a refusal pause. Codes that are not plain words and
+// ends that are not positive are refused as a bad answer.
+func (l Link) Paused(ctx context.Context) ([]Paused, error) {
+	cl, err := l.dial(ctx, []ipc.Spec{{Name: VerbPaused, AnswerTimeout: runTimeout}})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = cl.Close() }()
+	var ans struct {
+		Paused []Paused `json:"paused"`
+	}
+	if err := cl.Call(ctx, VerbPaused, nil, &ans); err != nil {
+		return nil, callError(err)
+	}
+	if len(ans.Paused) > maxPaused {
+		return nil, ErrBadAnswer
+	}
+	for i := range ans.Paused {
+		p := &ans.Paused[i]
+		if !watch.Code(p.Engine) || !watch.Code(p.Reason) || p.UntilMs <= 0 {
+			return nil, ErrBadAnswer
+		}
+		p.Until = time.UnixMilli(p.UntilMs).UTC()
+	}
+	return ans.Paused, nil
 }

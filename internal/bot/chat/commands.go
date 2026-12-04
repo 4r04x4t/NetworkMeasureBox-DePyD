@@ -78,6 +78,11 @@ func (b *Bot) cmdStatus(ctx context.Context, chat int64, _ []string, _ bool) {
 			lines = append(lines, x.fill("last_test", "{result}", x.resultLine(r)))
 		}
 	}
+	if paused, err := b.cfg.Nmbd.Paused(ctx); err == nil {
+		for _, p := range paused {
+			lines = append(lines, x.fill("engine_paused", "{engine}", p.Engine, "{time}", p.Until.UTC().Format("15:04")))
+		}
+	}
 	if !snap.ClockSynced {
 		lines = append(lines, x.fill("clock_unsynced"))
 	}

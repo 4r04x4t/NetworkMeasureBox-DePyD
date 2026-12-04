@@ -28,7 +28,7 @@ const (
 )
 
 func botVerbs() []string {
-	return []string{speedstore.VerbResults, VerbOutages, runner.VerbRunEngine, runner.VerbJob, VerbReport, VerbReportPart, VerbBotSettings}
+	return []string{speedstore.VerbResults, VerbOutages, runner.VerbRunEngine, runner.VerbJob, runner.VerbPaused, VerbReport, VerbReportPart, VerbBotSettings}
 }
 
 // openToBot adds the component bot to the callers of the verbs of botVerbs.

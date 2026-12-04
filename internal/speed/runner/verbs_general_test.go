@@ -10,8 +10,8 @@ import (
 	"nmb/internal/ipc"
 )
 
-// verbNames are the verbs Verbs serves on the general build (S-11h: speed.run_engine).
-var verbNames = []string{VerbRun, VerbJob, VerbStop, VerbRunEngine}
+// verbNames are the verbs Verbs serves on the general build (S-11h: speed.run_engine; M-06: speed.paused).
+var verbNames = []string{VerbRun, VerbJob, VerbStop, VerbRunEngine, VerbPaused}
 
 // S-11h: speed.run_engine refuses an engine outside the set with its reason and a word over the
 // bound as invalid, and starts a run of the automated engine for "".
@@ -35,4 +35,17 @@ func TestRunEngineVerb(t *testing.T) {
 		t.Fatalf("run: %v %v", res, err)
 	}
 	f.waitJob(res.(RunAnswer).JobID)
+}
+
+// speed.paused answers the runner's Paused list ({"paused": []} when none).
+func TestVerbPaused(t *testing.T) {
+	f := newFixture(t)
+	verbs := f.r.Verbs(ipc.Callers{Components: []string{"priv"}})
+	res, err := call(t, verbs[4].Handle, `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, ok := res.(PausedAnswer); !ok || a.Paused == nil || len(a.Paused) != 0 {
+		t.Fatalf("answer %#v", res)
+	}
 }

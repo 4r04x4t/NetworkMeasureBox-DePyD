@@ -175,3 +175,30 @@ func (r *Runner) settle(code string, res speed.Result, ran bool) {
 	}
 	r.setPause(code, p)
 }
+
+// EnginePause is an engine of the set in a refusal pause: the wall-clock time the pause ends
+// (Unix ms) and why (always server_refused: only a refusal starts a pause). The speed page and
+// the bot show it as "paused until HH:MM (server refused)".
+type EnginePause struct {
+	Engine  string       `json:"engine"`
+	UntilMs int64        `json:"until_ms"`
+	Reason  speed.Reason `json:"reason"`
+}
+
+// Paused lists the engines of the set paused now, in run order. Within the boot the pause was
+// set in, its end is now plus the boot time left, so a wall clock set since does not move it.
+func (r *Runner) Paused() []EnginePause {
+	out := []EnginePause{}
+	for _, m := range r.o.Engines {
+		p := r.pauseOf(m.Code)
+		if !p.PausedAt(r.o.Clock) {
+			continue
+		}
+		until := p.PauseUntilMs
+		if b, ok := r.o.Clock.Boot(); ok && p.PauseBoot != "" && b.Boot == p.PauseBoot {
+			until = r.o.Clock.Wall().UnixMilli() + p.PauseUntilBootMs - b.Ms
+		}
+		out = append(out, EnginePause{Engine: m.Code, UntilMs: until, Reason: speed.ReasonServerRefused})
+	}
+	return out
+}

@@ -152,7 +152,8 @@ func (f *fakeNmbd) Results(context.Context, int64) ([]nmbdctl.SpeedRow, error) {
 func (f *fakeNmbd) Outages(context.Context) ([]nmbdctl.OutageRow, *nmbdctl.OutageRow, error) {
 	return nil, nil, nil
 }
-func (f *fakeNmbd) Ping(context.Context) ([]nmbdctl.PingRow, bool) { return nil, true }
+func (f *fakeNmbd) Ping(context.Context) ([]nmbdctl.PingRow, bool)   { return nil, true }
+func (f *fakeNmbd) Paused(context.Context) ([]nmbdctl.Paused, error) { return nil, nil }
 func (f *fakeNmbd) Run(context.Context, string) (nmbdctl.Started, error) {
 	f.runs++
 	return nmbdctl.Started{JobID: 1}, nil

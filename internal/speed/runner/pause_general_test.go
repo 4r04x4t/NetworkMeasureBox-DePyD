@@ -214,3 +214,38 @@ func TestScheduledRetryAfterSkipsEngineOthersRun(t *testing.T) {
 	}
 	t.Logf("rows %s", engines(m.rows()))
 }
+
+// M-06 follow-up: Paused lists the refused engine with the end of its Retry-After on the wall
+// clock and the reason server_refused; a wall step does not move the end, a new boot falls back
+// to the stored wall-clock end, and the engine leaves the list when the pause is over.
+func TestPausedListsRefusedEngine(t *testing.T) {
+	m := newMulti(t, nil, nil)
+	m.ls.set(refusing(3600 * time.Second))
+	if got := m.r.Paused(); got == nil || len(got) != 0 {
+		t.Fatalf("paused before any refusal: %#v", got)
+	}
+	m.r.Start()
+	m.pass(2*time.Minute, time.Minute)
+	got := m.r.Paused()
+	if len(got) != 1 || got[0].Engine != "librespeed" || got[0].Reason != speed.ReasonServerRefused {
+		t.Fatalf("paused %+v", got)
+	}
+	end := got[0].UntilMs
+	now := m.clk.Wall().UnixMilli()
+	if end <= now+57*60_000 || end > now+60*60_000 {
+		t.Fatalf("end %d is not about an hour after now %d", end, now)
+	}
+	m.clk.StepWall(2 * time.Hour)
+	if g := m.r.Paused(); len(g) != 1 || g[0].UntilMs != end+2*3600_000 {
+		t.Fatalf("after a wall step: %+v, want the end two hours later on the new wall clock", g)
+	}
+	m.clk.StepWall(-2 * time.Hour)
+	m.clk.NewBoot(time.Minute)
+	if g := m.r.Paused(); len(g) != 1 || g[0].UntilMs != end {
+		t.Fatalf("after a reboot: %+v, want the stored end %d", g, end)
+	}
+	m.clk.Advance(time.Hour)
+	if g := m.r.Paused(); len(g) != 0 {
+		t.Fatalf("still paused after the end: %+v", g)
+	}
+}

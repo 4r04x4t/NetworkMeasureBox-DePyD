@@ -30,6 +30,8 @@ type Runner interface {
 	Stop(id int64) []int64
 	Job(id int64) (runner.JobView, bool)
 	Status() runner.Status
+	// Paused is the engines in a refusal pause and when each ends (package M-06 follow-up).
+	Paused() []runner.EnginePause
 }
 
 // Rows is the speed store's reading side (*speedstore.Store): rows after an id, oldest first,

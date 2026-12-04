@@ -30,6 +30,8 @@ type Nmbd interface {
 	Run(ctx context.Context, engine string) (nmbdctl.Started, error)
 	Job(ctx context.Context, id int64) (nmbdctl.Job, error)
 	Ping(ctx context.Context) ([]nmbdctl.PingRow, bool)
+	// Paused is the engines in a refusal pause (speed.paused).
+	Paused(ctx context.Context) ([]nmbdctl.Paused, error)
 }
 
 // Sender sends one text to one chat (the paced Telegram client), with inline buttons when

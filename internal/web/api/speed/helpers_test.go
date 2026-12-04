@@ -70,6 +70,7 @@ type fakeRunner struct {
 	calls     []string
 	statusN   int
 	engines   []string // the engines SubmitEngine was asked for
+	paused    []runner.EnginePause
 }
 
 func newFakeRunner() *fakeRunner { return &fakeRunner{jobs: map[int64]*runner.JobView{}} }
@@ -178,6 +179,18 @@ func (f *fakeRunner) Status() runner.Status {
 	defer f.mu.Unlock()
 	f.statusN++
 	return runner.Status{Running: f.running != 0, JobID: f.running}
+}
+
+func (f *fakeRunner) Paused() []runner.EnginePause {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]runner.EnginePause(nil), f.paused...)
+}
+
+func (f *fakeRunner) setPaused(p ...runner.EnginePause) {
+	f.mu.Lock()
+	f.paused = p
+	f.mu.Unlock()
 }
 
 func (f *fakeRunner) submits() int {

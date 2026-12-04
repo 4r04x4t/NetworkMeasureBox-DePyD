@@ -481,6 +481,21 @@ test('speed page: speed topic {job, latest} drives the job line and reloads on a
   has(env, 'Next scheduled test: 2026-11-28 18:20:00 UTC');
 });
 
+// M-06 follow-up: an engine in a refusal pause is shown as "paused until HH:MM UTC (server
+// refused)"; an entry not of its form is left out; an empty list clears the lines.
+test('speed page: paused engines from the speed topic', async () => {
+  const env = await boot('/speed', { api: () => results([]) });
+  env.live().emit('status', status);
+  const until = Date.UTC(2026, 10, 28, 14, 7, 0);
+  env.live().emit('speed', { job: null, latest: null, paused: [{ engine: 'cloudflare', until_ms: until, reason: 'server_refused' },
+    { engine: '<b>', until_ms: until }, { engine: 'rtr', until_ms: -1 }] });
+  has(env, 'Cloudflare: paused until 14:07 UTC (server refused)');
+  assert.equal(shown(env).split('paused until').length, 2, 'entries not of their form were shown');
+  assert.ok(!shown(env).includes('<b>'), 'an engine not of its form was shown');
+  env.live().emit('speed', { job: null, latest: null, paused: [] });
+  assert.ok(!shown(env).includes('paused until'), 'the lines stayed after the pause ended');
+});
+
 // U01-2-F1d: the answers of speed.run and speed.stop (S-02b 4.2).
 test('speed page: stop answers 202 stopping, running:false, a scheduled test; start refusals 409/429/501', async () => {
   const env = await boot('/speed', { api: () => results([]) });

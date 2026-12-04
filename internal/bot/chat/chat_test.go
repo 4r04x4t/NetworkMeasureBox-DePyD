@@ -45,6 +45,16 @@ type fakeNmbd struct {
 	engines []string
 	ping    []nmbdctl.PingRow
 	pingOK  bool
+	paused  []nmbdctl.Paused
+}
+
+func (f *fakeNmbd) Paused(context.Context) ([]nmbdctl.Paused, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down {
+		return nil, nmbdctl.ErrUnreachable
+	}
+	return f.paused, nil
 }
 
 func (f *fakeNmbd) Ping(context.Context) ([]nmbdctl.PingRow, bool) {
@@ -403,6 +413,21 @@ func TestStatus(t *testing.T) {
 	b.n.snap = watch.Snapshot{Line: "up"}
 	if text := b.one("/status"); !strings.Contains(text, "Line: up") || !strings.Contains(text, "not synchronised") {
 		t.Errorf("unsynced: %q", text)
+	}
+}
+
+// M-06 follow-up: /status shows an engine in a refusal pause with its end (UTC, HH:MM) and why;
+// nothing when none is paused.
+func TestStatusPausedEngine(t *testing.T) {
+	b := newBed(t, "en")
+	b.n.snap = watch.Snapshot{Line: "up", ClockSynced: true}
+	if text := b.one("/status"); strings.Contains(text, "paused") {
+		t.Fatalf("paused with none: %q", text)
+	}
+	until := time.Date(2026, 11, 11, 13, 7, 0, 0, time.UTC)
+	b.n.paused = []nmbdctl.Paused{{Engine: "cloudflare", Reason: "server_refused", UntilMs: until.UnixMilli(), Until: until}}
+	if text := b.one("/status"); !strings.Contains(text, "cloudflare: paused until 13:07 UTC (server refused)") {
+		t.Fatalf("status: %q", text)
 	}
 }
 
