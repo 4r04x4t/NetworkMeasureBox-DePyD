@@ -18,6 +18,21 @@ function pair(dl, label) {
   return dd;
 }
 
+// tile: one value of the first screen, with a line under it.
+function tile(title, cls) {
+  const t = { big: c.el('p', 'big'), sub: c.el('p', 'sub') };
+  t.box = c.add(c.el('section', cls || 'tile'), c.el('h2', '', title), t.big, t.sub);
+  return t;
+}
+
+// glance: the first screen: the line, the last speed test, the latency and loss, the outages of the period.
+function glance() {
+  const g = { line: tile(c.t('dashboard.line')), speed: tile(c.t('dashboard.speed'), ['tile', 'span'].join(' ')), ping: tile(c.t('dashboard.rtt_avg')),
+    out: tile(c.t('dashboard.outage_count')) };
+  g.box = c.add(c.el('div', 'glance'), g.line.box, g.speed.box, g.ping.box, g.out.box);
+  return g;
+}
+
 function build() {
   const head = c.el('tr');
   [c.t('dashboard.target'), c.t('dashboard.sent'), c.t('dashboard.lost'), c.t('dashboard.loss'), c.t('dashboard.rtt_avg'), c.t('dashboard.rtt_p95')]
@@ -34,9 +49,10 @@ function build() {
     model: pair(dv, c.t('dashboard.model')), version: pair(dv, c.t('dashboard.version')), clock: pair(dv, c.t('dashboard.box_time')),
   };
   const tb = c.add(c.el('table'), c.add(c.el('thead'), head), body);
-  c.add(c.root, c.el('h1', '', c.t('page.dashboard.title')), card(c.t('dashboard.ping'), ping),
-    card(c.t('dashboard.targets'), c.add(c.el('div', 'scroll'), tb)), card(c.t('dashboard.outage'), out),
-    card(c.t('dashboard.speed'), sp), card(c.t('dashboard.device'), dv), boxCard());
+  n.g = glance();
+  c.add(c.root, c.el('h1', '', c.t('page.dashboard.title')), n.g.box,
+    c.add(c.el('div', 'grid'), card(c.t('dashboard.ping'), ping), card(c.t('dashboard.outage'), out), card(c.t('dashboard.speed'), sp),
+      card(c.t('dashboard.device'), dv), boxCard()), card(c.t('dashboard.targets'), c.add(c.el('div', 'scroll'), tb)));
 }
 
 // boxCard: "This box" from GET /api/box/info (owner only, read only), asked at the mount and
@@ -165,6 +181,27 @@ function status(v) {
   c.bind(n.model, known(sys.device_model, str(sys.device_model)));
   c.bind(n.version, known(sys.firmware_version, str(sys.firmware_version)));
   c.bind(n.clock, known(sys.system_time_ms, c.fmt.time(sys.system_time_ms)));
+  atGlance(v, ping);
+}
+
+// atGlance: the four tiles from the same members as the cards below them.
+function atGlance(v, ping) {
+  const g = n.g;
+  const l = v.latest_speedtest && typeof v.latest_speedtest === 'object' ? v.latest_speedtest : null;
+  c.bind(g.line.big, n.line.textContent);
+  c.state(g.line.big, n.line.dataset.state);
+  c.bind(g.line.sub, n.since.textContent);
+  const ok = l && l.status === 'ok';
+  c.bind(g.speed.big, ok ? c.t('dashboard.glance_down_up', { down: known(l.down_bps, c.fmt.mbit(l.down_bps)), up: known(l.up_bps, c.fmt.mbit(l.up_bps)) })
+    : l ? c.code('speed', str(l.status)) : c.t('dashboard.speed_none'));
+  c.state(g.speed.big, l && !ok ? 'failed' : '');
+  c.bind(g.speed.sub, l ? c.fmt.time(l.ts) : '');
+  c.bind(g.ping.big, known(ping.avg_rtt_ms, msText(ping.avg_rtt_ms)));
+  c.bind(g.ping.sub, ping.loss_pct === undefined ? '' : c.t('dashboard.glance_pair', { label: c.t('dashboard.loss'), value: known(ping.loss_pct, pct(ping.loss_pct)) }));
+  c.state(g.ping.sub, num(ping.loss_pct) && ping.loss_pct > 0 ? 'warn' : '');
+  c.bind(g.out.big, known(v.outages_count, c.fmt.int(v.outages_count)));
+  c.state(g.out.big, num(v.outages_count) && v.outages_count > 0 ? 'warn' : '');
+  c.bind(g.out.sub, v.uptime_pct === undefined ? '' : c.t('dashboard.glance_pair', { label: c.t('dashboard.uptime_pct'), value: known(v.uptime_pct, pct(v.uptime_pct)) }));
 }
 
 // line: status.line {state, since_ts}; since_ts null while the state is unknown since the start.
