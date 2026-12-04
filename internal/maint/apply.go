@@ -23,6 +23,8 @@ type Status struct {
 	Sysctl     Tuning    `json:"sysctl"`
 	Drivers    Drivers   `json:"drivers"`
 	Heal       *Heal     `json:"heal,omitempty"` // self-heal (package HEAL); absent from an older helper
+	// Boot is the last import of the boot partition's nmb.conf (package MISCGAPS b).
+	Boot *BootReport `json:"boot,omitempty"`
 }
 
 // Service is one NMB unit: its ActiveState, whether it is installed, and its memory and CPU time
@@ -97,7 +99,8 @@ type Store interface {
 type Applier struct {
 	Sys   System
 	Store Store
-	Heal  *Healer // self-heal (package HEAL); nil: none
+	Heal  *Healer       // self-heal (package HEAL); nil: none
+	Boot  *BootImporter // the boot partition's nmb.conf (package MISCGAPS b); nil: none
 }
 
 // Reason codes.
@@ -113,7 +116,8 @@ const (
 // already handled (same bytes) is not done twice.
 func (a *Applier) Run(b []byte) Status {
 	prev := a.Store.LoadStatus()
-	st := Status{LastID: prev.LastID, LastAction: prev.LastAction, LastResult: prev.LastResult, Reason: prev.Reason, Seen: prev.Seen}
+	st := Status{LastID: prev.LastID, LastAction: prev.LastAction, LastResult: prev.LastResult, Reason: prev.Reason, Seen: prev.Seen,
+		Boot: prev.Boot}
 	if len(b) > 0 {
 		sum := sha256.Sum256(b)
 		seen := hex.EncodeToString(sum[:8])
@@ -129,6 +133,11 @@ func (a *Applier) Run(b []byte) Status {
 		}
 	}
 	a.audit(&st)
+	if a.Boot != nil {
+		if r := a.Boot.Run(); r != nil {
+			st.Boot = r
+		}
+	}
 	if a.Heal != nil {
 		h := a.Heal.Run(a.Sys, a.Sys.Now())
 		st.Heal = &h

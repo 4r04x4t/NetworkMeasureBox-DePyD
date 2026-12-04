@@ -56,6 +56,8 @@ type Deps struct {
 	Services func(ctx context.Context) any
 	Audit    func(event string, names []string)
 	Now      func() time.Time
+	// MD are the Markdown diagnostics' own parts and scrubber (package MISCGAPS c).
+	MD MDParts
 }
 
 // Registrar is where the area puts its routes.
@@ -94,6 +96,7 @@ func (a *Area) Register(r Registrar) error {
 				{Name: "component", Kind: server.KindEnum, Enum: append([]string{"all"}, a.names()...)},
 				{Name: "q", Kind: server.KindStr, Max: svclog.QMax}}, Handler: a.serveLogs},
 		{ID: RouteDiag, Method: http.MethodGet, Pattern: "/api/dev/diagnostics", Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveDiag},
+		{ID: RouteDiagMD, Method: http.MethodGet, Pattern: "/api/dev/diagnostics.md", Role: server.RoleOwner, Rate: server.RateAction, Handler: a.serveDiagMD},
 	} {
 		if err := r.Register(rt); err != nil {
 			return err

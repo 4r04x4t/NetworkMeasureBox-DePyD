@@ -55,3 +55,30 @@ key -----BEGIN\sEC\sPRIVATE\sKEY----- not a secret: the PEM header inside a stri
 ipv4 178.162.226.176 a public iPerf3 speed-test server named in WORK_STATUS.md; public infrastructure, no personal or site data
 ipv4 216.218.207.42 a public iPerf3 speed-test server named in WORK_STATUS.md; public infrastructure, no personal or site data
 key regexp.MustCompile(`^[0-9a-f]{32}$`) not a secret: the form check of the report part id in internal/bot/nmbdctl/report.go (tokenForm, 32 hex digits), a pattern, no value
+ipv4 160.242.19.254 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 102.130.68.171 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 105.235.237.2 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 197.227.12.18 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 189.25.101.151 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 189.25.97.217 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 116.169.118.91 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 59.56.22.40 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 114.230.93.99 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 122.228.230.122 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 123.53.44.221 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 69.48.236.198 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 176.23.128.102 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 69.48.237.66 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 189.25.98.63 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 194.208.89.3 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 185.3.160.57 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 148.230.45.213 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 96.45.42.156 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 185.152.46.33 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 217.61.40.96 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 195.32.110.29 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 148.230.60.200 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 204.155.243.172 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 209.40.123.215 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 148.230.59.38 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data
+ipv4 72.1.86.46 a public iPerf3 server of the bundled iperf3serverlist.net list (internal/iperfpub/servers.json, package MISCGAPS a); public infrastructure, no personal or site data

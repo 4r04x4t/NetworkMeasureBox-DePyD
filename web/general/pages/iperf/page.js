@@ -2,7 +2,9 @@
 // state of nmb-iperf3 (off by default), its port, netd's firewall state and its counts; POST
 // /api/iperf/server {state} switches it on or off. The server takes only devices of the box's own
 // private networks; the page says so and shows the command for such a device. States and codes
-// are data; the page translates them.
+// are data; the page translates them. The public servers (package MISCGAPS a): GET
+// /api/iperf/servers gives the bundled list's size and the best-server switch, POST
+// /api/iperf/probe {} probes the list, POST /api/iperf/best {on} switches the schedule's option.
 
 let c = null;
 let n = null;
@@ -30,6 +32,36 @@ function build() {
     c.add(c.el('div', 'login'), c.button(c.t('iperfsrv.on'), () => send('on')), c.button(c.t('iperfsrv.off'), () => send('off'))),
     w.msg, c.add(c.el('table'), w.body)));
   c.add(c.root, c.add(c.el('section', 'card'), c.el('p', 'muted', c.t('iperfsrv.use')), w.use));
+  buildPublic(w);
+}
+
+function buildPublic(w) {
+  Object.assign(w, { best: c.el('input'), hint: c.el('p', 'muted'), pmsg: c.el('p', 'notice'), top: c.el('tbody') });
+  w.best.type = 'checkbox';
+  w.best.addEventListener('change', () => pub('/api/iperf/best', { on: w.best.checked }));
+  w.pmsg.setAttribute('role', 'alert');
+  c.rootCard(c.t('iperfsrv.pub_title'), w.hint, c.add(c.el('label'), w.best, c.t('iperfsrv.pub_best_on')),
+    c.add(c.el('p'), c.button(c.t('iperfsrv.pub_probe'), () => pub('/api/iperf/probe', {}))), w.pmsg, c.add(c.el('table'), w.top));
+  c.load('/api/iperf/servers', (v) => { w.hint.textContent = c.t('iperfsrv.pub_hint', { n: c.num(v.count) ?? 0 }); w.best.checked = v.best_on === true; },
+    () => c.say(w.pmsg, 'iperfsrv.unreachable'));
+}
+
+// pub posts to the public area: a probe shows the best server and the five fastest.
+async function pub(path, body) {
+  const mine = c;
+  try {
+    const v = c.obj(await c.post(path, body));
+    if (c !== mine || !n) return;
+    const w = n.w;
+    if (typeof v.best_on === 'boolean') { w.best.checked = v.best_on; c.say(w.pmsg, 'common.dd_saved'); return; }
+    while (w.top.firstChild) w.top.removeChild(w.top.firstChild);
+    const ok = (Array.isArray(v.results) ? v.results : []).filter((r) => c.num(r.rtt_ms) !== null).sort((a, b) => a.rtt_ms - b.rtt_ms);
+    for (const r of ok.slice(0, 5)) c.add(w.top, c.add(c.el('tr'), c.el('td', '', c.str(r.host) + ':' + c.num(r.port)), c.el('td', '', [c.str(r.site), c.str(r.country)].join(' ')), c.el('td', '', c.num(r.rtt_ms) + ' ms')));
+    if (ok.length) c.say(w.pmsg, 'iperfsrv.pub_best', { host: c.str(ok[0].host), ms: c.num(ok[0].rtt_ms) });
+    else c.say(w.pmsg, 'iperfsrv.pub_none');
+  } catch (e) {
+    if (c === mine && n) c.say(n.w.pmsg, e.key || 'iperfsrv.unreachable');
+  }
 }
 
 function fill(v) {

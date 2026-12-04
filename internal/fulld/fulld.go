@@ -294,6 +294,9 @@ func (p Places) Speed() routerd.SpeedDeps {
 	run := speedRun(debug.ReadBuildInfo, StateOpener{Open: p.openState, Rule: p.fileRule(), Root: p.StateRoot}, p.fo)
 	run.General.Auto = autoConf{src: p.speedconfSource(), box: boxConf{p}, keys: schema.Load()}.read // package AUTO
 	run.General.Uplink, run.General.PinDial = p.newUplinkConf().choose, pinDial                      // package G5c
+	if best := p.bestPicker(); best != nil {
+		run.General.Best = best // package MISCGAPS a
+	}
 	return routerd.SpeedDeps{
 		Enabled: true,
 		// root's file with the web page's override over it (S-02d's settings area, S-02w)
@@ -399,7 +402,7 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	g := p.newGeneralWeb(gl)
 	g.areas = append(g.areas, p.updateArea(clk), p.boxInfoArea(clk, links != nil), p.themeArea(clk), p.maintArea(clk), p.storageArea(clk), p.componentsArea(clk)) // packages P-02, BOXINFO, P-09s, G6, COMP
 	if links != nil {
-		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), landevArea(netdDial, clk), adblockArea(clk), iperfArea(clk), wgArea(clk), ovpnArea(clk), p.backupArea(netdDial, clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk), floodArea(netdDial, clk), p.devlogArea(clk), p.shellArea(clk), proxyArea(clk), p.sysactArea(clk), p.botWebArea(clk), p.termsArea(clk), captureArea(clk), p.ooniArea(clk), p.crashArea(clk))
+		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), landevArea(netdDial, clk), adblockArea(clk), iperfArea(clk), p.iperfPublicArea(), wgArea(clk), ovpnArea(clk), p.backupArea(netdDial, clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk), floodArea(netdDial, clk), p.devlogArea(clk), p.shellArea(clk), proxyArea(clk), p.sysactArea(clk), p.botWebArea(clk), p.termsArea(clk), captureArea(clk), p.ooniArea(clk), p.crashArea(clk))
 	}
 	w := &loginWatch{state: p.WebLoginState, clk: clk}
 	d.General, d.Outages, d.Status = g.build, g.setOutages, g.setFeed

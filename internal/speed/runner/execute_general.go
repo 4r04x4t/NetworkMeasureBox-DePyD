@@ -4,6 +4,7 @@ package runner
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"nmb/internal/clock"
@@ -124,21 +125,38 @@ func (r *Runner) runIperf3(j *job, conf speedconf.Settings) bool {
 	return false
 }
 
-// iperfServers are the job's servers: the asked one, the rotation of a scheduled job, else the
-// configured ones in their order.
+// iperfServers are the job's servers: the asked one, the rotation of a scheduled job (the best
+// public server first when that option is on), else the configured ones in their order.
 func (r *Runner) iperfServers(j *job, c speedconf.Iperf) []server {
 	if j.gen.server != (server{}) {
 		return []server{j.gen.server}
 	}
 	servers := serversOf(c)
-	if j.origin != budget.OriginScheduled || len(servers) < 2 {
+	if j.origin != budget.OriginScheduled {
 		return servers
 	}
-	r.mu.Lock()
-	first := int(r.gen.rotate % uint64(len(servers))) // #nosec G115 -- below maxServers
-	r.gen.rotate++
-	r.mu.Unlock()
-	return append(servers[first:], servers[:first]...)
+	if len(servers) > 1 {
+		r.mu.Lock()
+		first := int(r.gen.rotate % uint64(len(servers))) // #nosec G115 -- below maxServers
+		r.gen.rotate++
+		r.mu.Unlock()
+		servers = append(servers[first:], servers[:first]...)
+	}
+	return r.withBest(j, servers)
+}
+
+// withBest puts the best public server first when the option is on and a probe found one
+// (package MISCGAPS a); the configured servers follow as the fail-over.
+func (r *Runner) withBest(j *job, servers []server) []server {
+	if !r.bestOn() {
+		return servers
+	}
+	host, port, ok := r.o.Best.Pick(j.ctx)
+	if !ok || host == "" || port == 0 {
+		return servers
+	}
+	best := server{host: host, port: port}
+	return append([]server{best}, slices.DeleteFunc(servers, func(s server) bool { return s == best })...)
 }
 
 // measured: a row of the job from from on is ok.

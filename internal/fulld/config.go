@@ -44,14 +44,22 @@ func (p Places) webSettings() webSettings {
 	return webSettings{ws: ws, src: p.speedconfSource(), bot: botConf{p}, box: boxConf{p}}
 }
 
-// configArea registers the settings area on srv with the daemon's clock and audit.
-func configArea(s webSettings) area {
+// configArea registers the settings area on srv with the daemon's clock and audit, and starts
+// the import of the boot partition's settings that the root helper hands over in stateDir
+// (package MISCGAPS b; "" none).
+func configArea(s webSettings, stateDir string) area {
 	return func(srv *server.Server, p routerd.GeneralParts) error {
 		a, err := config.New(config.Deps{Clock: p.Clock, Settings: s, Table: speedconf.NewWebTable(s.ws.Limits),
 			Root: s.src, Audit: p.Audit, Bot: s.bot, Box: s.box})
 		if err != nil {
 			return err
 		}
-		return a.Register(srv)
+		if err := a.Register(srv); err != nil {
+			return err
+		}
+		if stateDir != "" {
+			startBootImport(stateDir, a, p)
+		}
+		return nil
 	}
 }
