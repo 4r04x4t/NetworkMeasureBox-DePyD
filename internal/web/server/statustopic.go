@@ -20,18 +20,23 @@ func StatusTopic(p *status.Publisher) Topic {
 		if rec, err := p.Record(); err == nil {
 			emit(rec)
 		}
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case rec, ok := <-sub.C():
-				if !ok {
-					return
-				}
-				emit(rec)
-			}
-		}
+		forward(ctx, sub.C(), emit)
 	}}
+}
+
+// forward emits every record from c until c closes or ctx ends.
+func forward(ctx context.Context, c <-chan []byte, emit func(json.RawMessage)) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case rec, ok := <-c:
+			if !ok {
+				return
+			}
+			emit(rec)
+		}
+	}
 }
 
 // statusBuffer: a stream needs only the newest record; the hub keeps the newest waiting one.
