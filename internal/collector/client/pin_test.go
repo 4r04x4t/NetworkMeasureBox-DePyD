@@ -68,3 +68,21 @@ func FuzzFingerprint(f *testing.F) {
 		}
 	})
 }
+
+// LEFTOVERS-1 item 7: at the worker, a pin that does not match the collector's certificate is
+// the state certificate_refused: nothing reaches the collector, the cursor stays, and the right
+// pin then delivers.
+func TestWorkerCertificateRefused(t *testing.T) {
+	b := newBed(t, 2)
+	b.w.d.Post = NewHTTPS(nil, "test") // a self-signed collector: only the pin can vouch for it
+	b.s.Fingerprint = strings.Repeat("ab", 32)
+	st := b.round(true)
+	if st.State != StateCertRefused || st.Sent != 0 || st.LastTS == 0 || b.col.count() != 0 || b.cur.c.SpeedID != 0 {
+		t.Fatalf("wrong pin: %+v sent to collector %d, cursor %+v", st, b.col.count(), b.cur.c)
+	}
+	sum := sha256.Sum256(b.col.srv.Certificate().Raw)
+	b.s.Fingerprint = hex.EncodeToString(sum[:])
+	if st := b.round(true); st.State != StateOK || st.Sent != 2 || b.col.count() != 1 {
+		t.Fatalf("right pin: %+v", st)
+	}
+}
