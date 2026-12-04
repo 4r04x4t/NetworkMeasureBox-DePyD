@@ -15,15 +15,9 @@ import (
 	"nmb/internal/web/server"
 )
 
-// S02-R14, KF-0123, REQ-RM-0044: filters by F-04c codes only, from > to refused, kind exact,
-// newest first, the cursor strict; limit within 1..500.
-func TestS02c_EventsFilterAndPage(t *testing.T) {
-	b := newBed(t)
-	for i := range 10 {
-		b.out.close(baseTS+int64(i)*60_000, "all_targets_lost")
-	}
-	b.out.openOne(baseTS + 3_600_000)
-
+// checkBadQueries: every malformed filter is 400; from = to is one instant, from > to refused.
+func checkBadQueries(t *testing.T, b *bed) {
+	t.Helper()
 	for _, q := range []string{"severity=warning", "severity=CRIT", "severity=error", "source=nope", "kind=outage%25",
 		"kind=Outage_start", "kind=a", "limit=0", "limit=501", "limit=x", "from=yesterday", "to=2026-13-01",
 		"from=2026-12-03T10:00:00", "unknown=1", "cursor=***"} {
@@ -41,6 +35,18 @@ func TestS02c_EventsFilterAndPage(t *testing.T) {
 	if a := b.get("/api/events?from=2026-12-04&to=2026-12-03"); a.status != http.StatusBadRequest || a.code(t) != server.CodeInvalid {
 		t.Fatalf("from > to: %d %s", a.status, a.body)
 	}
+}
+
+// S02-R14, KF-0123, REQ-RM-0044: filters by F-04c codes only, from > to refused, kind exact,
+// newest first, the cursor strict; limit within 1..500.
+func TestS02c_EventsFilterAndPage(t *testing.T) {
+	b := newBed(t)
+	for i := range 10 {
+		b.out.close(baseTS+int64(i)*60_000, "all_targets_lost")
+	}
+	b.out.openOne(baseTS + 3_600_000)
+
+	checkBadQueries(t, b)
 
 	all := b.get("/api/events").list(t)
 	if len(all.Events) != 21 || all.NextCursor != nil {
