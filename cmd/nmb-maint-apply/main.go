@@ -9,9 +9,12 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"nmb/internal/config/schema"
+	"nmb/internal/config/value"
 	"nmb/internal/maint"
+	"nmb/internal/redact"
 	"nmb/internal/web/api/config"
 )
 
@@ -26,9 +29,36 @@ func main() {
 	}
 	store := maint.FileStore{Dir: maint.StateDir}
 	heal := &maint.Healer{Sys: maint.Machine{}, Store: store, Valid: settingsCheck(schema.Load())}
-	a := &maint.Applier{Sys: maint.Machine{}, Store: store, Heal: heal}
+	boot := &maint.BootImporter{Sys: maint.Machine{}, Paths: maint.BootConfPaths(), Check: bootCheck(schema.Load())}
+	a := &maint.Applier{Sys: maint.Machine{}, Store: store, Heal: heal, Boot: boot}
 	st := a.Run(maint.ReadWant())
 	fmt.Printf("nmb-maint-apply: action=%s result=%s %s\n", st.LastAction, st.LastResult, st.Reason)
+	if boot.Done != nil {
+		fmt.Println(bootAudit(boot.Done))
+	}
+}
+
+// bootCheck is the boot file's key check: a key of the table that the boot copy may write,
+// never a secret (schema class or a name that says it is one), its value passing its row.
+func bootCheck(keys *schema.Table) func(name, text string) string {
+	return func(name, text string) string {
+		k, ok := keys.Lookup(name)
+		switch {
+		case ok && (k.Class == schema.ClassSecret || redact.RefusedName(name)):
+			return maint.BootCodeSecret
+		case !ok || !k.MayWrite("bootcopy"):
+			return maint.BootCodeUnknown
+		case !value.Check(k, text).OK:
+			return maint.BootCodeInvalid
+		}
+		return ""
+	}
+}
+
+// bootAudit is the journal's line of an import: path, result, key names and refusal codes.
+func bootAudit(r *maint.BootReport) string {
+	return fmt.Sprintf("nmb-maint-apply: boot_config path=%s result=%s keys=%s refused=%s", r.Path, r.Result,
+		strings.Join(r.Keys, ","), strings.Join(r.Refused, ","))
 }
 
 // settingsCheck is the strict check of nmbd's settings files: each line a key of the file's own

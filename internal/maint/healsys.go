@@ -160,6 +160,11 @@ func restoreSettingIn(dir, name string, b []byte) error {
 	if !SettingAllowed(name) || len(b) > settingMax {
 		return ErrWant
 	}
+	return writeOwnedIn(dir, name, b)
+}
+
+// writeOwnedIn replaces a file of dir atomically (no link followed), owned as dir, 0600.
+func writeOwnedIn(dir, name string, b []byte) error {
 	r, err := os.OpenRoot(dir)
 	if err != nil {
 		return err

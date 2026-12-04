@@ -52,10 +52,10 @@ type generalWeb struct {
 type area func(*server.Server, routerd.GeneralParts) error
 
 // laterAreas are the areas registered after events: the settings area (S-02d, config.get and
-// config.set; config.go) and the Tailscale area (N-15g, ts.*; tailscale.go). The lite page's
+// config.set and the boot settings' import; config.go, bootimport.go) and the Tailscale area (N-15g, ts.*; tailscale.go). The lite page's
 // /api/settings routes are never served here.
 func (p Places) laterAreas() []area {
-	out := []area{configArea(p.webSettings()), p.reportArea(), p.autoArea()}
+	out := []area{configArea(p.webSettings(), p.StateRoot), p.reportArea(), p.autoArea()}
 	if p.TailscaleSocket != "" {
 		out = append(out, tailscaleArea(p.TailscaleSocket))
 	}
