@@ -1792,3 +1792,27 @@ test('maintenance: a read-only image says so; a writable folder shows its free r
   has(env, '80 % · 4000 MiB');
   assert.ok(!mainText(env).includes('0 % · 0 MiB'));
 });
+
+// TERMS: the Ookla card shows the state; nothing is ticked for the owner; accept posts only
+// after every point is ticked, with the password; a link of the answer that is not https is
+// not made a link.
+test('engines: Ookla terms are accepted only with every point ticked', async () => {
+  const st = { ookla: { state: 'not_accepted', version: '1.2.0', summary_version: 1, helper: 'ok',
+    links: { eula: 'https://www.speedtest.net/about/eula', terms: 'javascript:alert(1)', privacy: 'https://www.speedtest.net/about/privacy' } } };
+  const env = await boot('/speed/engines', { api: (u) => (u === '/api/speed/terms' ? structuredClone(st) : null) });
+  has(env, 'Terms not accepted');
+  const boxes = env.inputs().filter((i) => i.type === 'checkbox');
+  assert.ok(boxes.length >= 3 && boxes.every((b) => b.checked !== true), 'a box was ticked for the owner');
+  const links = env.byId.main.all().filter((e) => e.tagName === 'A').map((a) => a.getAttribute('href'));
+  assert.deepEqual(links, ['https://www.speedtest.net/about/eula', 'https://www.speedtest.net/about/privacy']);
+  button(env, 'I accept').on.click();
+  await env.settle();
+  assert.equal(env.posts.length, 0);
+  has(env, 'Tick every point first.');
+  boxes.slice(0, 3).forEach((b) => { b.checked = true; });
+  env.inputs().find((i) => i.type === 'password').value = 'pw';
+  button(env, 'I accept').on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/speed/terms/ookla/accept');
+  assert.deepEqual(p.body, { personal_use: true, licence: true, privacy: true, current_password: 'pw' });
+});

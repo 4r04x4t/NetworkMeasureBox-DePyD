@@ -33,6 +33,22 @@ nmbd has no fork or exec under its seccomp filter, so Ookla's program is started
    systemd makes `/var/lib/nmb-ookla/home` owned by `nmb-ookla`, 0700)
 7. add `ookla` to `speedtest.mixed_engines` if it should run in the mixed run (not by default).
 
+From the web page instead of steps 5 and 6 (package TERMS): the owner page `/speed/engines`
+shows the state (not accepted, accepted, installed, running). "I accept" (every point ticked,
+the password again) writes the same record as `--ookla-accept`; "Install" asks the system
+actions helper (below), which starts `nmb-ookla-install.service` (`nmbd --ookla-install` as
+root: network, `ProtectSystem=strict`, writable only `/var/lib/nmb-ookla` and `/var/lib/nmbd`,
+`CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER`; it makes the program folder when missing) and then
+`systemctl enable --now nmb-ookla.service`; "Withdraw" removes the records at once and asks
+the helper to `systemctl disable --now nmb-ookla.service` and start
+`nmb-ookla-withdraw.service` (`nmbd --ookla-withdraw` as root, no network). Install steps:
+
+1. `install -m 0644 systemd/nmb-ookla-install.service systemd/nmb-ookla-withdraw.service /etc/systemd/system/ && systemctl daemon-reload`
+   (never enabled: only the helper starts them)
+2. the system actions helper of package G1 (below) installed and its path unit enabled.
+
+`tools/terms-harness.sh` runs the accept, install and withdraw code under both units' sandboxes.
+
 ## Network daemon (nmb-netd, general build)
 
 nmbd holds no capability. The network work that needs `CAP_NET_ADMIN` (the `net.*` sysctls of

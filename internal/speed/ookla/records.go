@@ -18,12 +18,19 @@ const (
 	SummaryVersion = 1
 )
 
+// Ookla's documents the owner accepts (the CLI's summary and the web page link them).
+const (
+	LinkEULA    = "https://www.speedtest.net/about/eula"
+	LinkTerms   = "https://www.speedtest.net/about/terms"
+	LinkPrivacy = "https://www.speedtest.net/about/privacy"
+)
+
 // Summary is NMB's plain summary of what the owner accepts (brief 4.1, 6.1; not Ookla's text).
 const Summary = `Ookla Speedtest CLI: you accept Ookla's End User License Agreement, Terms of Use and
 Privacy Policy for this box:
-  https://www.speedtest.net/about/eula
-  https://www.speedtest.net/about/terms
-  https://www.speedtest.net/about/privacy
+  ` + LinkEULA + `
+  ` + LinkTerms + `
+  ` + LinkPrivacy + `
 - personal, non-commercial use of this box by its owner only;
 - on one personal computer; not on a router or modem; not offered to other devices over the network;
 - Ookla keeps every result and may share the IP address, device identifiers and location

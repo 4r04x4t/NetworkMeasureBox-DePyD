@@ -41,6 +41,15 @@
       ]
     },
     {
+      "id": "engines",
+      "path": "/speed/engines",
+      "title_key": "page.engines.title",
+      "label_key": "page.engines.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "iperf",
       "path": "/speed/iperf",
       "title_key": "page.iperf.title",
