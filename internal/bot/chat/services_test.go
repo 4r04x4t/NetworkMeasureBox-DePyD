@@ -179,11 +179,17 @@ func TestServiceLanguages(t *testing.T) {
 		b, _ := svcBed(t, lang)
 		for _, c := range []string{"/tasks", "/kill", "/kill x", "/backup", "/purge 3", "/purge"} {
 			b.clk.Advance(commandRefill)
-			for _, m := range b.say(c) {
-				if strings.ContainsAny(m.Text, "{}") || m.Text == "" || (lang != "en" && strings.Contains(m.Text, "Restart")) {
-					t.Errorf("%s %s: %q", lang, c, m.Text)
-				}
-			}
+			checkServiceAnswers(t, lang, c, b.say(c))
+		}
+	}
+}
+
+// checkServiceAnswers: no answer is empty or holds a placeholder, and only English says "Restart".
+func checkServiceAnswers(t *testing.T, lang, c string, sent []bottest.Sent) {
+	t.Helper()
+	for _, m := range sent {
+		if strings.ContainsAny(m.Text, "{}") || m.Text == "" || (lang != "en" && strings.Contains(m.Text, "Restart")) {
+			t.Errorf("%s %s: %q", lang, c, m.Text)
 		}
 	}
 }

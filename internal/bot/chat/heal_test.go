@@ -40,7 +40,6 @@ func healBed(t *testing.T, lang string) (*bed, *healNmbd) {
 // restore; without a name it lists what needs repair. The old "not in this version" is gone.
 func TestHealCommands(t *testing.T) {
 	b, s := healBed(t, "en")
-	x := b.b.tx(bottest.ChatA)
 	text := b.one("/heal")
 	for _, want := range []string{"helper working", "failed: nmb-bot.service", "box-settings.conf: broken", "after 3 failures in 10 min", "settings_restore box-settings.conf: done"} {
 		if !strings.Contains(text, want) {
@@ -63,7 +62,13 @@ func TestHealCommands(t *testing.T) {
 			t.Errorf("%s: %q %+v", c, text, s.asks)
 		}
 	}
-	// refusals: a name not of the form never reaches nmbd; nmbd's refusal is said as such
+}
+
+// HEAL refusals: a name not of the form never reaches nmbd; nmbd's refusal is said as such, a
+// silent nmbd as unreachable, a stranger gets no request sent, a missing helper is named.
+func TestHealRefusals(t *testing.T) {
+	b, s := healBed(t, "en")
+	x := b.b.tx(bottest.ChatA)
 	for _, c := range []string{"/repair ../etc/passwd", "/repair /usr/bin/nmbd", "/repair a;b"} {
 		b.clk.Advance(commandRefill)
 		s.asks = nil
