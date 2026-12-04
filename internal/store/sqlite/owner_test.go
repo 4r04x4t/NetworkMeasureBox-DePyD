@@ -57,3 +57,34 @@ func TestOwnerMinFree(t *testing.T) {
 		t.Fatalf("cap %d (%s), before %d", after, src, before)
 	}
 }
+
+// HEAL-STORE: the owner's cleanup now deletes by age even with auto_cleanup off, and nothing by
+// age while the clock is not synchronised.
+func TestCleanupNow(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		synced bool
+		left   int64
+	}{{"synced", true, 10}, {"clock not synced", false, 20}} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newBed(t)
+			o := b.opts()
+			o.Owner = func() OwnerRetention { return OwnerRetention{NoCleanup: true} }
+			s, err := Open(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = s.Close() })
+			addN(t, s, t0.Add(-4*24*time.Hour), 10, time.Second)
+			addN(t, s, t0, 10, time.Second)
+			_, _ = s.CleanupNow(t.Context(), t0, tc.synced)
+			b.clk.Advance(PruneEvery)
+			if _, err := s.CleanupNow(t.Context(), t0.Add(PruneEvery), tc.synced); err != nil {
+				t.Fatal(err)
+			}
+			if n := queryCount(t, b.raw(t), "ping_sample"); n != tc.left {
+				t.Fatalf("%d samples left, want %d", n, tc.left)
+			}
+		})
+	}
+}

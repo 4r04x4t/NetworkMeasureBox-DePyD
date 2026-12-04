@@ -59,7 +59,7 @@ func TestGeneralPagesAndTexts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"dashboard": "/", "speed": "/speed", "settings": "/speed/settings", "automation": "/speed/automation", "outages": "/outages", "network": "/network", "lanwan": "/network/settings", "protect": "/network/protection", "adblock": "/network/adblock", "tailscale": "/network/tailscale", "vpn": "/vpn", "openvpn": "/vpn/openvpn", "devlog": "/devlog", "proxy": "/proxy", "shellsw": "/remote-shell", "system": "/system", "backup": "/backup", "update": "/update", "remote": "/remote", "account": "/account", "appearance": "/appearance", "maint": "/maintenance", "devices": "/network/devices", "traceroute": "/network/traceroute", "ports": "/network/ports", "iperf": "/speed/iperf", "engines": "/speed/engines"}
+	want := map[string]string{"dashboard": "/", "speed": "/speed", "settings": "/speed/settings", "automation": "/speed/automation", "outages": "/outages", "network": "/network", "lanwan": "/network/settings", "protect": "/network/protection", "adblock": "/network/adblock", "tailscale": "/network/tailscale", "vpn": "/vpn", "openvpn": "/vpn/openvpn", "devlog": "/devlog", "proxy": "/proxy", "shellsw": "/remote-shell", "system": "/system", "backup": "/backup", "update": "/update", "remote": "/remote", "account": "/account", "appearance": "/appearance", "maint": "/maintenance", "devices": "/network/devices", "traceroute": "/network/traceroute", "ports": "/network/ports", "iperf": "/speed/iperf", "engines": "/speed/engines", "storage": "/system/storage"}
 	for _, p := range s.Tables.Pages {
 		if want[p.ID] != p.Path {
 			t.Errorf("page %s at %s, want %q", p.ID, p.Path, want[p.ID])

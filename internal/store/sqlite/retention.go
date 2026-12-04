@@ -41,12 +41,24 @@ type PruneResult map[string]int64
 // the size cap. It never reads the wall clock: the caller passes now and whether the clock is
 // synchronised. Without synchronisation nothing is deleted by age.
 func (s *Store) Prune(ctx context.Context, now time.Time, clockSynced bool) (PruneResult, error) {
+	return s.pruneBy(ctx, now, clockSynced, false)
+}
+
+// CleanupNow is the owner's "clean up now" (package HEAL-STORE, Python /api/storage/cleanup):
+// Prune with the owner's days even when auto_cleanup is off. The clock rule still holds: without
+// a synchronised clock nothing is deleted by age, only the size cap is held. It deletes rows of
+// this database only, never a file.
+func (s *Store) CleanupNow(ctx context.Context, now time.Time, clockSynced bool) (PruneResult, error) {
+	return s.pruneBy(ctx, now, clockSynced, true)
+}
+
+func (s *Store) pruneBy(ctx context.Context, now time.Time, clockSynced, asked bool) (PruneResult, error) {
 	out := PruneResult{}
 	if s.readOnly {
 		return out, store.Refused("readonly", nil)
 	}
 	own := s.owner()
-	if !own.NoCleanup && s.pruneAllowed(clockSynced) {
+	if (asked || !own.NoCleanup) && s.pruneAllowed(clockSynced) {
 		for _, r := range own.apply(retentions()) {
 			n, err := s.pruneTable(ctx, r, now)
 			out[r.table] += n
@@ -233,7 +245,7 @@ func (s *Store) effectiveCap() (int64, string) {
 		ref := s.life.refusedBytes
 		s.life.mu.Unlock()
 		run := int64(st.Blocks)*int64(st.Bsize) - s.prof.JournalSizeLimit - ref - CapMargin // #nosec G115 -- file system sizes fit int64
-		run -= s.owner().MinFreeBytes // the owner's room kept free on the file system
+		run -= s.owner().MinFreeBytes                                                       // the owner's room kept free on the file system
 		if run < limit {
 			limit, src = max(run, 0), "run_size"
 		}
