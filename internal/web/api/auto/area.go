@@ -25,6 +25,7 @@ import (
 	"nmb/internal/speed/cron"
 	"nmb/internal/speed/ookla"
 	"nmb/internal/speed/runner"
+	"nmb/internal/web/lite"
 	"nmb/internal/web/server"
 )
 
@@ -34,13 +35,15 @@ const (
 	RouteTest = "automation.test_server"
 	// RouteOoklaServers is the list of Ookla's servers nearest to the box (no test).
 	RouteOoklaServers = "automation.ookla_servers"
-	ooklaListBound    = 30 * time.Second
-	base              = "/api/automation"
-	maxServer         = 262 // [v6]:port, or a 253-byte name and its port
-	testGap           = 60 * time.Second
-	jobKind           = "speed" // the speed area answers GET /api/jobs/speed-<id>
-	engOokla          = "ookla"
-	engAll            = "all"
+	// RouteFallback sets the Ookla fallback list and switch (OOKLA-FAILOVER).
+	RouteFallback  = "automation.ookla_fallback"
+	ooklaListBound = 30 * time.Second
+	base           = "/api/automation"
+	maxServer      = 262 // [v6]:port, or a 253-byte name and its port
+	testGap        = 60 * time.Second
+	jobKind        = "speed" // the speed area answers GET /api/jobs/speed-<id>
+	engOokla       = "ookla"
+	engAll         = "all"
 )
 
 // Runner is the part of the runner the area uses (*runner.Runner).
@@ -58,6 +61,28 @@ type Deps struct {
 	// OoklaServers is nmb-ookla.service's server list (ooklasvc.ServerList): the list, or a
 	// refusal code (rate_limited, busy), or an error; nil: no Ookla on this box.
 	OoklaServers func(ctx context.Context) ([]ookla.ServerInfo, string, error)
+	// Failover is the Ookla server failover (OOKLA-FAILOVER); nil: none.
+	Failover Failover
+	// Audit gets one line per accepted change (event and member names, never a value); nil: none.
+	Audit func(event string, names []string)
+}
+
+// Failover is the daemon's Ookla failover state (fulld): the owner's list and switch, the health
+// of each remembered id, and the chosen id that seems gone (0: none).
+type Failover interface {
+	Fallback() (ids []uint32, auto bool)
+	SetFallback(ids []uint32, auto bool) error
+	Health() []Health
+	Gone() uint32
+}
+
+// Health is one id's record as served.
+type Health struct {
+	ID         uint32 `json:"id"`
+	State      string `json:"state"` // ok, failing, unknown
+	LastOKMs   int64  `json:"last_ok_ms,omitempty"`
+	LastFailMs int64  `json:"last_fail_ms,omitempty"`
+	Fails      int    `json:"fails"`
 }
 
 // Area is the automation area.
@@ -89,6 +114,12 @@ func (a *Area) Register(r Registrar) error {
 			MaxBody: 512, Body: body, Handler: a.serveTest},
 		{ID: RouteOoklaServers, Method: http.MethodGet, Pattern: base + "/ookla_servers", Role: server.RoleOwner, Rate: server.RateAction,
 			Handler: a.serveOoklaServers},
+		{ID: RouteFallback, Method: http.MethodPost, Pattern: base + "/ookla_fallback", Role: server.RoleOwner, Rate: server.RateAction,
+			MaxBody: 1024, Body: []server.Field{
+				{Name: "ids", Kind: server.KindStrList, Min: 1, Max: 10, MaxItems: ookla.MaxFallback},
+				{Name: "auto", Kind: server.KindBool, Required: true},
+				{Name: "current_password", Kind: server.KindStr, Required: true, Min: 1, Max: 128},
+			}, Handler: a.serveFallback},
 	} {
 		if err := r.Register(rt); err != nil {
 			return err
@@ -121,7 +152,12 @@ func hostPortOK(s string) bool {
 
 func (a *Area) serveGet(*server.Request) server.Answer {
 	conf, auto, st := a.d.Settings(), a.d.Auto(), a.d.Runner.Status()
-	return server.Answer{Body: viewOf(conf, auto, st, a.d.Clock.Wall())}
+	v := viewOf(conf, auto, st, a.d.Clock.Wall())
+	if a.d.Failover != nil {
+		ids, on := a.d.Failover.Fallback()
+		v.Failover = &failoverView{IDs: ids, Auto: on, Health: a.d.Failover.Health(), Gone: a.d.Failover.Gone()}
+	}
+	return server.Answer{Body: v}
 }
 
 // serveTest is "test this server now": one run of one configured iPerf3 server, at most one a
@@ -154,11 +190,12 @@ func (a *Area) serveTest(r *server.Request) server.Answer {
 // The answer of automation.get.
 type (
 	view struct {
-		Schedule scheduleView `json:"schedule"`
-		Engines  enginesView  `json:"engines"`
-		Ookla    ooklaView    `json:"ookla"`
-		Gate     gateView     `json:"gate"`
-		Servers  []string     `json:"iperf3_servers"`
+		Schedule scheduleView  `json:"schedule"`
+		Engines  enginesView   `json:"engines"`
+		Ookla    ooklaView     `json:"ookla"`
+		Gate     gateView      `json:"gate"`
+		Servers  []string      `json:"iperf3_servers"`
+		Failover *failoverView `json:"ookla_failover,omitempty"`
 	}
 	scheduleView struct {
 		Mode      string `json:"mode"` // speedtest.schedule_mode
@@ -291,7 +328,11 @@ func (a *Area) serveOoklaServers(r *server.Request) server.Answer {
 	if list == nil {
 		list = []ookla.ServerInfo{}
 	}
-	return server.Answer{Body: map[string]any{"servers": list, "distance_given": distanceGiven(list)}}
+	body := map[string]any{"servers": list, "distance_given": distanceGiven(list)}
+	if a.d.Failover != nil {
+		body["health"] = a.d.Failover.Health()
+	}
+	return server.Answer{Body: body}
 }
 
 func distanceGiven(list []ookla.ServerInfo) bool {
@@ -301,4 +342,60 @@ func distanceGiven(list []ookla.ServerInfo) bool {
 		}
 	}
 	return false
+}
+
+// failoverView is GET /api/automation's ookla_failover member.
+type failoverView struct {
+	IDs    []uint32 `json:"ids"`
+	Auto   bool     `json:"auto"`
+	Health []Health `json:"health"`
+	Gone   uint32   `json:"gone"` // the chosen id that failed in 3 runs in a row; 0: none
+}
+
+// serveFallback is automation.ookla_fallback: the ids (numbers 1..2^31-1, at most 5, none twice)
+// and the switch, with the session's password checked again; one audit line with member names.
+func (a *Area) serveFallback(r *server.Request) server.Answer {
+	pw := []byte(r.Body.Str("current_password"))
+	defer clear(pw)
+	if a.d.Failover == nil {
+		return server.Answer{Err: &server.Error{Code: server.CodeNotConfigured, Detail: "no Ookla on this box"}}
+	}
+	var ids []uint32
+	for _, t := range r.Body.List("ids") {
+		n, err := strconv.ParseUint(t, 10, 32)
+		if err != nil || n < 1 || n > 1<<31-1 || strconv.FormatUint(n, 10) != t || slices.Contains(ids, uint32(n)) {
+			return server.Answer{Err: &server.Error{Code: server.CodeInvalid, Detail: "a server id is not valid",
+				Issues: []server.Issue{{Field: "ids", Code: server.CodeInvalid, Key: "automation.error.invalid"}}}}
+		}
+		ids = append(ids, uint32(n))
+	}
+	if refusal := confirmRefusal(r.Confirm(pw)); refusal != nil {
+		return server.Answer{Err: refusal}
+	}
+	if ids == nil {
+		ids = []uint32{}
+	}
+	if err := a.d.Failover.SetFallback(ids, r.Body.Bool("auto")); err != nil {
+		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "the setting could not be written"}}
+	}
+	if a.d.Audit != nil {
+		a.d.Audit("web_automation_changed", []string{RouteFallback, "ids", "auto"})
+	}
+	return a.serveGet(r)
+}
+
+func confirmRefusal(ans lite.LoginAnswer) *server.Error {
+	switch ans.Result {
+	case lite.LoginOK:
+		return nil
+	case lite.LoginFailed:
+		return &server.Error{Code: server.CodeBadCredentials, Detail: "the current password is wrong"}
+	case lite.LoginLocked:
+		return &server.Error{Code: server.CodeLoginLocked, Detail: "too many failed logins", RetryAfterS: max(int64(ans.Retry/time.Second), 1)}
+	case lite.LoginBusy:
+		return &server.Error{Code: server.CodeRateLimited, Detail: "another password is being checked", RetryAfterS: max(int64(ans.Retry/time.Second), 1)}
+	case lite.LoginNoSession:
+		return &server.Error{Code: server.CodeSessionExpired, Detail: "the session has ended"}
+	}
+	return &server.Error{Code: server.CodeUnavailable, Detail: "the password could not be checked"}
 }

@@ -144,8 +144,9 @@ func Run(d Deps) int {
 		cancel() // a panic of the engine ends the daemon
 	}()
 	work := make(chan job, workQueue)
-	wg.Add(4)
+	wg.Add(5)
 	go func() { defer wg.Done(); qualityLoop(ctx, d, send) }()
+	go func() { defer wg.Done(); goneLoop(ctx, d, send) }() // OOKLA-FAILOVER
 	go func() { defer wg.Done(); poll(ctx, d, cb, work) }()
 	go func() { defer wg.Done(); worker(ctx, cb, newTSCmd(d, send), work) }()
 	go func() { defer wg.Done(); summaries(ctx, d, cb, send) }()

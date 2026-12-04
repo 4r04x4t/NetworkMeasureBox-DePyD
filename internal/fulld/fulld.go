@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"nmb/internal/obs/log"
 	"nmb/internal/obs/svclog"
 	"os"
 	"path/filepath"
@@ -94,6 +95,7 @@ type Places struct {
 	RunRoot, StateRoot, ConfFolder, WebLogin string
 	// log is the daemon's own structured log (brief C-03c), set by Deps; nil: none.
 	log *svclog.Svc
+	fo  *ooklaFO // the Ookla failover state (OOKLA-FAILOVER); nil: none
 	// TailscaleSocket is the system tailscaled's LocalAPI socket (N-15g); "": no Tailscale area and
 	// no tailscale line in --status.
 	TailscaleSocket string
@@ -181,6 +183,11 @@ func (p Places) LoginOwner() login.Owner {
 func Deps(p Places, stdout, stderr io.Writer) routerd.Deps {
 	p.eraseMarkedHistory() // a factory reset's history erase (brief GAPS 1), before anything is opened
 	p.log, stderr = openNmbdLog(p.RunRoot, stderr)
+	var lg *log.Logger
+	if p.log != nil {
+		lg = p.log.Logger()
+	}
+	p.fo = newFailover(p.stateOpener(), lg) // the Ookla failover (OOKLA-FAILOVER), shared by the runner and the page
 	return routerd.Deps{
 		Boot:            routerd.NewBootSource(),
 		Folder:          p.Folder(),
@@ -279,7 +286,7 @@ func openEcho(f echo.Family, c clock.Clock) (engine.Conn, error) {
 
 // Speed wires the settings reader, the result store in the state folder and the runner.
 func (p Places) Speed() routerd.SpeedDeps {
-	run := speedRun(debug.ReadBuildInfo, StateOpener{Open: p.openState, Rule: p.fileRule(), Root: p.StateRoot})
+	run := speedRun(debug.ReadBuildInfo, StateOpener{Open: p.openState, Rule: p.fileRule(), Root: p.StateRoot}, p.fo)
 	run.General.Auto = autoConf{src: p.speedconfSource(), box: boxConf{p}, keys: schema.Load()}.read // package AUTO
 	return routerd.SpeedDeps{
 		Enabled: true,
@@ -308,13 +315,13 @@ func engineDeps(read func() (*debug.BuildInfo, bool)) iperf3.Deps {
 // seed from the kernel, the unbound dialer and the link facts of the kernel's files, and the
 // engine set of the general build (M-04c: RTR and LibreSpeed, speedset.go). An iPerf3 engine that cannot
 // be made leaves the runner out.
-func speedRun(read func() (*debug.BuildInfo, bool), state StateOpener) routerd.RunDeps {
+func speedRun(read func() (*debug.BuildInfo, bool), state StateOpener, fo *ooklaFO) routerd.RunDeps {
 	e, err := iperf3.New(engineDeps(read), GeneralLimits())
 	if err != nil {
 		return routerd.RunDeps{}
 	}
 	return routerd.RunDeps{Engine: e, EngineVersion: iperf3.EngineVersion, Dial: netx.Dialer{}.DialDirect,
-		Links: runner.SysLinks{Src: netx.SystemSources()}, General: engineSet(read, netx.SystemSources(), state)}
+		Links: runner.SysLinks{Src: netx.SystemSources()}, General: engineSet(read, netx.SystemSources(), state, fo)}
 }
 
 // GeneralLimits are the iPerf3 engine's limits on the general build: the brief's limits for the
@@ -386,7 +393,7 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	g := p.newGeneralWeb(gl)
 	g.areas = append(g.areas, p.updateArea(clk), p.boxInfoArea(clk, links != nil)) // packages P-02, BOXINFO
 	if links != nil {
-		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), adblockArea(clk), wgArea(clk), p.backupArea(netdDial, clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk), p.devlogArea(clk))
+		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), adblockArea(clk), wgArea(clk), p.backupArea(netdDial, clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk), p.devlogArea(clk), p.shellArea(clk))
 	}
 	w := &loginWatch{state: p.WebLoginState, clk: clk}
 	d.General, d.Outages, d.Status = g.build, g.setOutages, g.setFeed
