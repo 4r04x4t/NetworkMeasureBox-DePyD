@@ -1933,5 +1933,8 @@
   "network.adblock_top_asked": "Nomes mais consultados (hoje)",
   "network.adblock_top_blocked": "Nomes mais bloqueados (hoje)",
   "network.adblock_top_clients": "Dispositivos mais ativos (hoje)",
-  "network.adblock_clients_note": "Os dispositivos aparecem como códigos anônimos, nunca como endereços. Os códigos mudam quando o bloqueador reinicia."
+  "network.adblock_clients_note": "Os dispositivos aparecem como códigos anônimos, nunca como endereços. Os códigos mudam quando o bloqueador reinicia.",
+  "network.adblock_list_switch_off": "Desligar (manter)",
+  "network.adblock_list_switch_on": "Ligar",
+  "network.adblock_list_paused": "{names} (desligada)"
 }

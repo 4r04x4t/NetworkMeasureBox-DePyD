@@ -1933,5 +1933,8 @@
   "network.adblock_top_asked": "查询最多的名称（今天）",
   "network.adblock_top_blocked": "拦截最多的名称（今天）",
   "network.adblock_top_clients": "最活跃的设备（今天）",
-  "network.adblock_clients_note": "设备以匿名代码显示，从不显示地址。拦截器重启后代码会改变。"
+  "network.adblock_clients_note": "设备以匿名代码显示，从不显示地址。拦截器重启后代码会改变。",
+  "network.adblock_list_switch_off": "关闭（保留）",
+  "network.adblock_list_switch_on": "开启",
+  "network.adblock_list_paused": "{names}（已关闭）"
 }

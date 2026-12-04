@@ -1933,5 +1933,8 @@
   "network.adblock_top_asked": "Nombres más consultados (hoy)",
   "network.adblock_top_blocked": "Nombres más bloqueados (hoy)",
   "network.adblock_top_clients": "Dispositivos más activos (hoy)",
-  "network.adblock_clients_note": "Los dispositivos aparecen como códigos anónimos, nunca como direcciones. Los códigos cambian al reiniciar el bloqueador."
+  "network.adblock_clients_note": "Los dispositivos aparecen como códigos anónimos, nunca como direcciones. Los códigos cambian al reiniciar el bloqueador.",
+  "network.adblock_list_switch_off": "Apagar (conservar)",
+  "network.adblock_list_switch_on": "Encender",
+  "network.adblock_list_paused": "{names} (apagada)"
 }

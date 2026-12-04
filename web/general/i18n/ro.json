@@ -1933,5 +1933,8 @@
   "network.adblock_top_asked": "Cele mai cerute nume (azi)",
   "network.adblock_top_blocked": "Cele mai blocate nume (azi)",
   "network.adblock_top_clients": "Cele mai active dispozitive (azi)",
-  "network.adblock_clients_note": "Dispozitivele apar ca coduri anonime, niciodată ca adrese. Codurile se schimbă la repornirea blocantului."
+  "network.adblock_clients_note": "Dispozitivele apar ca coduri anonime, niciodată ca adrese. Codurile se schimbă la repornirea blocantului.",
+  "network.adblock_list_switch_off": "Oprește (păstrează)",
+  "network.adblock_list_switch_on": "Pornește",
+  "network.adblock_list_paused": "{names} (oprită)"
 }

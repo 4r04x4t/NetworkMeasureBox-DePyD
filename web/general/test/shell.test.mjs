@@ -1172,7 +1172,7 @@ test('ad blocker page: DNS blocker off, not in router mode, no list, no upstream
 
 // N-12b: lists with their terms, pause, update, the owner's allow and deny names.
 const abManaged = () => abView({ lists: [
-  { id: 'adaway', name: 'AdAway', licence: 'CC-BY-3.0', terms: 'attribution', enabled: true, names: 9000 },
+  { id: 'adaway', name: 'AdAway', licence: 'CC-BY-3.0', terms: 'attribution', enabled: true, active: true, names: 9000 },
   { id: 'yoyo', name: '<b>Yoyo</b>', licence: 'none_stated', terms: 'none_stated', enabled: false, names: 0 }],
 allow: ['ok.ads.example'], deny: ['ads.example'] });
 
@@ -1199,6 +1199,21 @@ test('ad blocker page: DNS blocker lists, rules, pause and update post what the 
   env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Remove')[0].on.click();
   await env.settle();
   assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/rules').body, { kind: 'allow', name: 'ok.ads.example', enabled: false });
+});
+
+// G4b, G4c: the query statistics with hourly meters and devices as codes; a list switched off and on.
+test('ad blocker page: statistics per hour and top tables; an enabled list switched off and on again', async () => {
+  const view = abManaged();
+  view.lists[0].active = false;
+  const stats = { top_asked: [{ key: 'ads.example.com', count: 7 }], top_blocked: [{ key: '<b>x</b>', count: 3 }], top_clients: [{ key: '0123456789abcdef', count: 7 }],
+    hours: [{ start_ts: 1764720000, queries: 8, blocked: 4, blocked_share: 0.5 }], estimated: true };
+  const env = await boot('/network/adblock', { api: (u) => (u === '/api/adblock/stats' ? stats : abAPI(view)(u)) });
+  for (const want of ['9000 (switched off)', 'ads.example.com', '<b>x</b>', '0123456789abcdef', ' 50 %', ' 8', 'Very many different names: the top counts are lower bounds.']) has(env, want);
+  assert.ok(!env.byId.main.all().some((e) => e.tagName === 'B'), 'a name became markup');
+  assert.equal(env.byId.main.all().filter((e) => e.tagName === 'METER').length, 2);
+  button(env, 'Switch on').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/lists/active').body, { preset: 'adaway', enabled: true });
 });
 
 test('ad blocker page: DNS blocker refusals are named', async () => {

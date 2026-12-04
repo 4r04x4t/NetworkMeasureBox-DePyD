@@ -1933,5 +1933,8 @@
   "network.adblock_top_asked": "Most asked names (today)",
   "network.adblock_top_blocked": "Most blocked names (today)",
   "network.adblock_top_clients": "Busiest devices (today)",
-  "network.adblock_clients_note": "Devices appear as anonymous codes, never as addresses. The codes change when the blocker restarts."
+  "network.adblock_clients_note": "Devices appear as anonymous codes, never as addresses. The codes change when the blocker restarts.",
+  "network.adblock_list_switch_off": "Switch off (keep)",
+  "network.adblock_list_switch_on": "Switch on",
+  "network.adblock_list_paused": "{names} (switched off)"
 }

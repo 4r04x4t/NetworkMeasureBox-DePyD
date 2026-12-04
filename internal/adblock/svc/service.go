@@ -155,6 +155,9 @@ func (s *Service) rebuild() {
 	s.mu.Unlock()
 	var names []string
 	for _, l := range st.Lists {
+		if l.Off {
+			continue
+		}
 		names = append(names, s.Store.LoadNames(l.ID)...)
 		if len(names) > lists.MaxNames {
 			names = names[:lists.MaxNames]

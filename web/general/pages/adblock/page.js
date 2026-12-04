@@ -2,7 +2,8 @@
 // GET /api/adblock gives its state, today's counts, whether it answers on the LAN, the lists with
 // their terms, the owner's rules and local names; POST /api/adblock/state {state} switches
 // blocking; /pause {minutes}; /update {}; /lists {preset, enabled}; /rules {kind: allow|deny,
-// name, enabled}; /records {name, addr, enabled} adds or removes a local name (G4a), which the
+// name, enabled}; /lists/active {preset, enabled} switches an enabled list off and on again
+// without dropping its download (G4c); /records {name, addr, enabled} adds or removes a local name (G4a), which the
 // blocker answers only to the owner's segments. GET /api/adblock/stats (G4b) gives the top names
 // asked and blocked, the queries and blocked share per hour of the last day (drawn as meters) and
 // the busiest devices as anonymous codes, never addresses. Its texts are the network.adblock_* keys
@@ -140,25 +141,42 @@ function buildAdblockManage() {
   }
 }
 
-function actionCell(text, fn) {
+function button(text, fn) {
   const b = c.el('button', '', text);
   b.type = 'button';
   b.addEventListener('click', fn);
-  return c.add(c.el('td'), b);
+  return b;
 }
+
+const actionCell = (text, fn) => c.add(c.el('td'), button(text, fn));
 
 function termsText(l) {
   const terms = { attribution: c.t('network.adblock_terms_attribution'), non_commercial: c.t('network.adblock_terms_non_commercial') }[str(l.terms)];
   return c.t('network.adblock_terms', { licence: str(l.licence), terms: terms || c.t('network.adblock_terms_none') });
 }
 
+// listCount: an enabled list's names, marked when the owner switched it off (G4c).
+function listCount(l) {
+  if (l.enabled !== true) return '';
+  const names = String(num(l.names) ?? 0);
+  return l.active === true ? names : c.t('network.adblock_list_paused', { names });
+}
+
+// presetRow: a preset with enable/disable and, when enabled, the switch that keeps its download.
+function presetRow(l) {
+  const id = str(l.id);
+  const add = l.enabled !== true;
+  const buttons = [button(add ? c.t('network.adblock_enable') : c.t('network.adblock_disable'), () => abCall('/api/adblock/lists', { preset: id, enabled: add }))];
+  if (!add) {
+    const on = l.active !== true;
+    buttons.push(button(on ? c.t('network.adblock_list_switch_on') : c.t('network.adblock_list_switch_off'),
+      () => abCall('/api/adblock/lists/active', { preset: id, enabled: on })));
+  }
+  return c.add(textRow([str(l.name), termsText(l), listCount(l)]), c.add(c.el('td'), ...buttons));
+}
+
 function fillAdblockManage(v) {
-  c.refill(n.presets.body, list(v.lists).map(obj), (l) => {
-    const count = l.enabled === true ? String(num(l.names) ?? 0) : '';
-    const on = l.enabled !== true;
-    return c.add(textRow([str(l.name), termsText(l), count]), actionCell(on ? c.t('network.adblock_enable') : c.t('network.adblock_disable'),
-      () => abCall('/api/adblock/lists', { preset: str(l.id), enabled: on })));
-  });
+  c.refill(n.presets.body, list(v.lists).map(obj), presetRow);
   const rules = [['allow', c.t('network.adblock_kind_allow')], ['deny', c.t('network.adblock_kind_deny')]]
     .flatMap(([kind, key]) => list(v[kind]).map(str).map((name) => ({ kind, key, name })));
   c.refill(n.rules.body, rules, (r) => c.add(textRow([r.name, r.key]),

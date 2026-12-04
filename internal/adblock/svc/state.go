@@ -41,6 +41,7 @@ type ListState struct {
 	Result       string `json:"result,omitempty"`
 	RefusedUntil int64  `json:"refused_until_ts,omitempty"`
 	Names        int    `json:"names"`
+	Off          bool   `json:"off,omitempty"` // switched off by the owner: kept and updated, not used (G4c)
 }
 
 // State is what survives a restart (the folder is the service's own, 0700).

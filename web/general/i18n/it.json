@@ -1933,5 +1933,8 @@
   "network.adblock_top_asked": "Nomi più richiesti (oggi)",
   "network.adblock_top_blocked": "Nomi più bloccati (oggi)",
   "network.adblock_top_clients": "Dispositivi più attivi (oggi)",
-  "network.adblock_clients_note": "I dispositivi appaiono come codici anonimi, mai come indirizzi. I codici cambiano al riavvio del blocco."
+  "network.adblock_clients_note": "I dispositivi appaiono come codici anonimi, mai come indirizzi. I codici cambiano al riavvio del blocco.",
+  "network.adblock_list_switch_off": "Spegni (mantieni)",
+  "network.adblock_list_switch_on": "Accendi",
+  "network.adblock_list_paused": "{names} (spenta)"
 }
