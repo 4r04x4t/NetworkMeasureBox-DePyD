@@ -72,25 +72,7 @@ func Columns(w figures.Window, targets []figures.Target, minutes []figures.Minut
 		if gw[m.Target] || m.TS < w.Start || m.TS >= w.End || m.Sent < 1 || m.Sent > maxSent || m.Lost < 0 || m.Lost > m.Sent || inOwn(m.TS, own) {
 			continue
 		}
-		a := &acc[(m.TS-w.Start)/colMs]
-		a.any = true
-		a.sent += m.Sent
-		a.lost += m.Lost
-		ans := m.Sent - m.Lost
-		if m.RTTAvg.OK && ans > 0 && inRange(m.RTTAvg.V) {
-			a.rttSum += m.RTTAvg.V * ans
-			a.rttW += ans
-		}
-		if m.Jitter.OK && ans > 1 && inRange(m.Jitter.V) {
-			a.jitSum += m.Jitter.V * (ans - 1)
-			a.jitW += ans - 1
-		}
-		if m.RTTMin.OK && inRange(m.RTTMin.V) && (!a.hasMin || m.RTTMin.V < a.min) {
-			a.min, a.hasMin = m.RTTMin.V, true
-		}
-		if m.RTTMax.OK && inRange(m.RTTMax.V) && (!a.hasMax || m.RTTMax.V > a.max) {
-			a.max, a.hasMax = m.RTTMax.V, true
-		}
+		acc[(m.TS-w.Start)/colMs].add(m)
 	}
 	out := make([]Column, n)
 	for i := range out {
@@ -103,16 +85,7 @@ func Columns(w figures.Window, targets []figures.Target, minutes []figures.Minut
 			c.Own = coveredByOwn(c.Start, c.End, own)
 			continue
 		}
-		c.LossPm = Opt{a.lost * 1000 / a.sent, true}
-		if a.rttW > 0 {
-			c.RTT = Opt{a.rttSum / a.rttW, true}
-		}
-		if a.jitW > 0 {
-			c.Jitter = Opt{a.jitSum / a.jitW, true}
-		}
-		if a.hasMin && a.hasMax {
-			c.Min, c.Max = Opt{a.min, true}, Opt{a.max, true}
-		}
+		a.fill(c)
 	}
 	return out
 }
@@ -133,4 +106,40 @@ func coveredByOwn(start, end int64, own spans.Spans) bool {
 		}
 	}
 	return false
+}
+
+// add counts one minute into the column.
+func (a *colAcc) add(m *figures.Minute) {
+	a.any = true
+	a.sent += m.Sent
+	a.lost += m.Lost
+	ans := m.Sent - m.Lost
+	if m.RTTAvg.OK && ans > 0 && inRange(m.RTTAvg.V) {
+		a.rttSum += m.RTTAvg.V * ans
+		a.rttW += ans
+	}
+	if m.Jitter.OK && ans > 1 && inRange(m.Jitter.V) {
+		a.jitSum += m.Jitter.V * (ans - 1)
+		a.jitW += ans - 1
+	}
+	if m.RTTMin.OK && inRange(m.RTTMin.V) && (!a.hasMin || m.RTTMin.V < a.min) {
+		a.min, a.hasMin = m.RTTMin.V, true
+	}
+	if m.RTTMax.OK && inRange(m.RTTMax.V) && (!a.hasMax || m.RTTMax.V > a.max) {
+		a.max, a.hasMax = m.RTTMax.V, true
+	}
+}
+
+// fill sets the column's figures from the counted minutes.
+func (a *colAcc) fill(c *Column) {
+	c.LossPm = Opt{a.lost * 1000 / a.sent, true}
+	if a.rttW > 0 {
+		c.RTT = Opt{a.rttSum / a.rttW, true}
+	}
+	if a.jitW > 0 {
+		c.Jitter = Opt{a.jitSum / a.jitW, true}
+	}
+	if a.hasMin && a.hasMax {
+		c.Min, c.Max = Opt{a.min, true}, Opt{a.max, true}
+	}
 }

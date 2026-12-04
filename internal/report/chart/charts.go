@@ -161,17 +161,7 @@ func Speed(wr io.Writer, w figures.Window, f Format, tests []SpeedPoint, c Contr
 	o.valueAxis(pp, f, UnitMs, true)
 	o.bands(p, f, bands)
 	o.timeAxis(p, f)
-	for _, l := range []struct {
-		v     int64
-		class string
-		key   string
-	}{{c.OfferedDown, "contract down offered", "offered_down"}, {c.GuaranteedDown, "contract down guaranteed", "guaranteed_down"},
-		{c.OfferedUp, "contract up offered", "offered_up"}, {c.GuaranteedUp, "contract up guaranteed", "guaranteed_up"}} {
-		if l.v > 0 {
-			y := p.y(l.v)
-			o.line(l.class, left10, y, right10, y, f.Text("report.chart.contract."+l.key)+": "+f.Value(l.v, UnitMbps))
-		}
-	}
+	o.contract(p, f, c)
 	for _, t := range tests {
 		x := p.x(t.TS)
 		if t.Ping.OK {
@@ -187,6 +177,21 @@ func Speed(wr io.Writer, w figures.Window, f Format, tests []SpeedPoint, c Contr
 	}
 	o.close()
 	return o.done()
+}
+
+// contract draws a line for every set contract speed.
+func (o *out) contract(p plot, f Format, c Contract) {
+	for _, l := range []struct {
+		v     int64
+		class string
+		key   string
+	}{{c.OfferedDown, "contract down offered", "offered_down"}, {c.GuaranteedDown, "contract down guaranteed", "guaranteed_down"},
+		{c.OfferedUp, "contract up offered", "offered_up"}, {c.GuaranteedUp, "contract up guaranteed", "guaranteed_up"}} {
+		if l.v > 0 {
+			y := p.y(l.v)
+			o.line(l.class, left10, y, right10, y, f.Text("report.chart.contract."+l.key)+": "+f.Value(l.v, UnitMbps))
+		}
+	}
 }
 
 // Judgements of one direction of a test (R-01's; never a threshold of the chart's own).
