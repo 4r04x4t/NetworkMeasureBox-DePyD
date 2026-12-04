@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/config/schema"
 	"nmb/internal/netx"
 	"nmb/internal/probe/echo"
 	"nmb/internal/probe/engine"
@@ -274,6 +275,8 @@ func openEcho(f echo.Family, c clock.Clock) (engine.Conn, error) {
 
 // Speed wires the settings reader, the result store in the state folder and the runner.
 func (p Places) Speed() routerd.SpeedDeps {
+	run := speedRun(debug.ReadBuildInfo, StateOpener{Open: p.openState, Rule: p.fileRule(), Root: p.StateRoot})
+	run.General.Auto = autoConf{src: p.speedconfSource(), box: boxConf{p}, keys: schema.Load()}.read // package AUTO
 	return routerd.SpeedDeps{
 		Enabled: true,
 		// root's file with the web page's override over it (S-02d's settings area, S-02w)
@@ -281,7 +284,7 @@ func (p Places) Speed() routerd.SpeedDeps {
 		Stick:     p.openState,
 		StickRule: p.fileRule(),
 		Listening: p.listening(netx.SystemSources()),
-		Run:       speedRun(debug.ReadBuildInfo, StateOpener{Open: p.openState, Rule: p.fileRule(), Root: p.StateRoot}),
+		Run:       run,
 	}
 }
 

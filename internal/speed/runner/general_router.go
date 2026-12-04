@@ -3,6 +3,9 @@
 package runner
 
 import (
+	"time"
+
+	"nmb/internal/clock"
 	"nmb/internal/config/speedconf"
 	"nmb/internal/speed"
 	"nmb/internal/speed/budget"
@@ -56,3 +59,8 @@ func (r *Runner) rowExtras(*speedstore.Row, speed.Result, *job) {}
 
 // generalStatusLocked adds nothing on the router.
 func (r *Runner) generalStatusLocked(*Status) {}
+
+// cronStep: the router's schedule runs its interval only.
+func (r *Runner) cronStep(sched.Config, *speedconf.Settings, bool, clock.Mono) (time.Duration, bool) {
+	return 0, false
+}

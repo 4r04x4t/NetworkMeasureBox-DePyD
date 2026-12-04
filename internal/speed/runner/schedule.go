@@ -158,6 +158,9 @@ func (r *Runner) evaluate() time.Duration {
 	r.generalConfig(&c, &conf)
 	synced := r.synced()
 	now := r.o.Clock.Mono()
+	if d, ok := r.cronStep(c, &conf, synced, now); ok {
+		return d // the general build's cron schedule (package AUTO)
+	}
 	due, armed, settled := r.arm(c, synced, now, readKey{string(conf.State), conf.Reason, conf.Sum})
 	retry := sched.Retry(c.Interval)
 	switch {

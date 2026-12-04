@@ -57,12 +57,19 @@ type GeneralOptions struct {
 	Lookup LookupFunc
 	// Pauses keeps the engines' attempts and refusal pauses across restarts; nil = memory only.
 	Pauses PauseStore
+	// Auto reads the automation settings (cron, traffic gate; package AUTO); nil: none.
+	Auto func() Auto
 }
 
 // GeneralStatus are the general build's status members (R9).
 type GeneralStatus struct {
 	Engines    []string // the set in run order
 	LastEngine string   // the engine of the newest row; "" before one
+	// Cron is the cron expression the schedule runs on; "": the engines' intervals (package AUTO).
+	Cron         string
+	CronMissed   uint64     // ticks dropped as missed by more than the grace
+	Gate         GateStatus // the traffic gate's newest sample
+	OoklaSafeMin int64      // the least minutes between two scheduled Ookla runs
 }
 
 // generalState is the general build's part of the runner; r.mu guards it.
@@ -74,12 +81,18 @@ type generalState struct {
 	heldCode    string // the engine of a held start's row: the first plannable engine
 	configNotes map[string]clock.Mono
 	pauses      map[string]PauseRecord
+	cron        cronState
+	gate        GateStatus
+	rotate      uint64 // the scheduled iPerf3 runs' first server (the fleet's rotation)
 }
 
 // jobGeneral is a job's engine: the one asked ("" = automated_engine), the code of its
 // job-wide rows and the engine running now.
 type jobGeneral struct {
 	asked, label, current string
+	// server is the one iPerf3 server of a person's "test this server" run (SubmitIperfServer);
+	// zero: the configured servers.
+	server server
 }
 
 // hasEngine: the runner needs iPerf3 or an engine of the set, every code given once.
@@ -142,7 +155,8 @@ func (r *Runner) planFor(conf *speedconf.Settings, o budget.Origin, asked string
 		return general.Plan(conf.Speedtest, speed.TriggerPerson, asked, have, nil, 0)
 	}
 	r.seedLast()
-	return general.Plan(conf.Speedtest, speed.TriggerScheduled, "", have, r.lastOf, r.o.Clock.Wall().UnixMilli())
+	st := cronPlan(conf.Speedtest, r.cronOn())
+	return general.Plan(st, speed.TriggerScheduled, "", have, r.lastOf, r.o.Clock.Wall().UnixMilli())
 }
 
 // generalConfig is the general build's schedule (B1): the cycle of the plannable engines.
@@ -270,6 +284,10 @@ func (r *Runner) generalStatusLocked(st *Status) {
 		return
 	}
 	st.Engines, st.LastEngine = r.Engines(), r.gen.lastEngine
+	if r.gen.cron.on {
+		st.Cron = r.gen.cron.expr
+	}
+	st.CronMissed, st.Gate, st.OoklaSafeMin = r.gen.cron.missed, r.gen.gate, OoklaSafeMin
 }
 
 // lastOf is general.LastRun over the runner's per-engine last runs (D4).
@@ -345,4 +363,39 @@ func (r *Runner) seedLast() {
 	for c, at := range seen {
 		r.gen.lastRun[c] = max(r.gen.lastRun[c], at)
 	}
+}
+
+// ErrServerNotListed refuses a server that is not one of the configured iPerf3 servers.
+var ErrServerNotListed = errors.New("runner: the server is not one of the configured iPerf3 servers")
+
+// SubmitIperfServer is a person's run of one configured iPerf3 server ("test this server now",
+// package AUTO): hostport must be target_host:target_port or an item of extra_servers, as the
+// settings read now give them; nothing else is dialled.
+func (r *Runner) SubmitIperfServer(o budget.Origin, hostport string) (int64, bool, error) {
+	if o == budget.OriginScheduled {
+		return 0, false, ErrClosed
+	}
+	want, ok := parseHostPort(hostport)
+	if !ok || r.o.Engine == nil || !r.multi() {
+		return 0, false, ErrServerNotListed
+	}
+	conf := r.o.Settings()
+	if !slices.Contains(serversOf(conf.Iperf), want) {
+		return 0, false, ErrServerNotListed
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return 0, false, ErrClosed
+	}
+	j := r.newJobLocked(o)
+	j.gen.asked, j.gen.label, j.gen.server = engineCode, engineCode, want
+	w, err := r.lock.enqueue(j.id)
+	if err != nil {
+		r.dropJobLocked(j)
+		return 0, false, err
+	}
+	r.wg.Add(1)
+	go r.person(j, w)
+	return j.id, w != nil, nil
 }
