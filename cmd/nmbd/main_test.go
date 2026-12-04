@@ -8,6 +8,8 @@ import (
 	"runtime/debug"
 	"strings"
 	"testing"
+
+	"nmb/internal/donate"
 )
 
 const (
@@ -329,6 +331,25 @@ func TestOutagesMode(t *testing.T) {
 		code := run(c.args, &out, &errOut, fakeInfo, noDaemon, noStatus, results, noSpeed, noWebPassword, noDirect, noRTR)
 		if calls != c.calls || code != c.wantCode || outages != c.outages {
 			t.Errorf("%q: %d calls (outages %v), exit %d", c.args, calls, outages, code)
+		}
+	}
+}
+
+// SUPPORT: --donate prints every address of internal/donate and exits 0, alone; beside another
+// option it is a usage error.
+func TestDonate(t *testing.T) {
+	code, out, errOut := call("--donate")
+	if code != 0 || errOut != "" || !strings.Contains(usage, "\n  --donate ") {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	for _, a := range donate.Addresses() {
+		if !strings.Contains(out, "  "+a.Network+": "+a.Address+"\n") {
+			t.Errorf("no %s in %q", a.Key, out)
+		}
+	}
+	for _, args := range [][]string{{"--donate", "--status"}, {"--donate", "x"}, {"--donate=x"}} {
+		if code, _, _ := call(args...); code != exitUsage {
+			t.Errorf("%q: exit %d", args, code)
 		}
 	}
 }

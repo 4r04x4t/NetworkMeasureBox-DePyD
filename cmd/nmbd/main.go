@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"nmb/internal/buildinfo"
+	"nmb/internal/donate"
 	"nmb/internal/sandbox"
 )
 
@@ -139,7 +140,7 @@ type rtrConsentFunc func(withdraw bool, stdout, stderr io.Writer) int
 
 // modes are the options of one invocation.
 type modes struct {
-	help, version, daemon, status, json, results, outages, speed, cancel, web, webClear, direct, rtrAccept, rtrWithdraw bool
+	help, version, donate, daemon, status, json, results, outages, speed, cancel, web, webClear, direct, rtrAccept, rtrWithdraw bool
 }
 
 // misuse says what is wrong with the combination of options, or nil: --daemon stands alone,
@@ -152,7 +153,7 @@ func (m modes) misuse() error {
 		name string
 	}{{m.results, "--results"}, {m.outages, "--outages"}, {m.speed, "--speedtest"}, {m.cancel, "--speedtest-cancel"}, {m.daemon, "--daemon"},
 		{m.web, "--web-password"}, {m.webClear, "--web-password-clear"}, {m.direct, "--speedtest-direct"},
-		{m.rtrAccept, "--rtr-accept"}, {m.rtrWithdraw, "--rtr-withdraw"}} {
+		{m.rtrAccept, "--rtr-accept"}, {m.rtrWithdraw, "--rtr-withdraw"}, {m.donate, "--donate"}} {
 		if alone.on && n > 1 {
 			return errors.New(alone.name + " takes no other option")
 		}
@@ -172,7 +173,7 @@ func (m modes) misuse() error {
 // print and exit.
 func (m modes) count() int {
 	n := 0
-	for _, on := range []bool{m.help || m.version, m.daemon, m.status, m.json, m.results, m.outages, m.speed, m.cancel, m.web, m.webClear, m.direct, m.rtrAccept, m.rtrWithdraw} {
+	for _, on := range []bool{m.help || m.version, m.donate, m.daemon, m.status, m.json, m.results, m.outages, m.speed, m.cancel, m.web, m.webClear, m.direct, m.rtrAccept, m.rtrWithdraw} {
 		if on {
 			n++
 		}
@@ -192,6 +193,7 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 	help := fs.Bool("help", false, "print the usage and exit")
 	short := fs.Bool("h", false, "print the usage and exit")
 	version := fs.Bool("version", false, "print the build information and exit")
+	asDonate := fs.Bool("donate", false, "print the project's donation addresses and exit")
 	asDaemon := fs.Bool("daemon", false, "run as the router daemon")
 	asStatus := fs.Bool("status", false, "ask the router daemon for its status")
 	asJSON := fs.Bool("json", false, "with --status: the answer as JSON")
@@ -213,7 +215,7 @@ func run(args []string, stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 	if fs.NArg() > 0 {
 		return usageError(stderr, fmt.Errorf("unexpected argument %q", fs.Arg(0)))
 	}
-	m := modes{help: *help || *short, version: *version, daemon: *asDaemon, status: *asStatus, json: *asJSON, results: *asResults,
+	m := modes{help: *help || *short, version: *version, donate: *asDonate, daemon: *asDaemon, status: *asStatus, json: *asJSON, results: *asResults,
 		outages: *asOutages, speed: *asSpeed, cancel: *asCancel, web: *asWeb, webClear: *asWebClear, direct: *asDirect,
 		rtrAccept: *asRTRAccept, rtrWithdraw: *asRTRWithdraw}
 	if err := m.misuse(); err != nil {
@@ -241,8 +243,17 @@ func (m modes) dispatch(stdout, stderr io.Writer, read buildinfo.ReadFunc, daemo
 		return rtrConsent(m.rtrWithdraw, stdout, stderr)
 	case m.help:
 		return write(stdout, stderr, usage)
+	case m.donate:
+		return write(stdout, stderr, donateText())
 	}
 	return printVersion(stdout, stderr, read)
+}
+
+// donateText is --donate's output: Python's "nmb-cli donate" (package SUPPORT), the addresses
+// from internal/donate.
+func donateText() string {
+	return "Support the project: NetworkMeasureBox is free and open source; a donation keeps the work going.\n" +
+		"Send only the coin of the network shown, and check the address after pasting.\n\n" + donate.PlainText("  ") + "\n"
 }
 
 // secretArgs: --web-password is given with a value ("--web-password=...") or beside any other

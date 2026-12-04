@@ -22,7 +22,7 @@ compares the two byte for byte, so this entry and the program cannot disagree.
 ```text
 Usage: nmbd --help | --version | --daemon | --status [--json] | --results
             | --outages | --speedtest | --speedtest-cancel | --web-password
-            | --web-password-clear
+            | --web-password-clear | --donate
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
 nothing and need no root.
@@ -30,6 +30,9 @@ nothing and need no root.
 Options:
   -h, --help   print this text and exit
   --version    print the build information and exit
+  --donate     print the project's donation addresses (Solana, Bitcoin,
+               EVM) and exit. It changes nothing, needs no root and takes
+               no other option.
   --daemon     router build only: run as the router daemon (started by the
                init script, not by hand). It pings its targets every 500 ms
                and writes minute summaries. It writes log lines to standard
@@ -76,7 +79,7 @@ Options:
                page's sessions end and its port stays closed from the next
                start. It takes no other option.
 
-Exit status: 0 for --help, --version, a daemon stopped by SIGTERM,
+Exit status: 0 for --help, --version, --donate, a daemon stopped by SIGTERM,
 SIGINT or SIGQUIT, --status when the daemon answered with a fresh record
 in the state ok, --results and --outages when every row was printed
 (also none), --speedtest when every row of the test is ok,
@@ -106,7 +109,7 @@ Usage: nmbd --help | --version | --daemon | --status [--json] | --results
             | --import-python FILE | --verify-report FILE [SIG]
             | --update-check | --update-apply [--yes] | --tailscale-key-login
             | --mode MODE [--lan IF --wan IF [--dmz IF]] | --mode-confirm ID
-            | --wifi scan|connect|disconnect|status
+            | --wifi scan|connect|disconnect|status | --donate
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
 nothing and need no root.
@@ -114,6 +117,9 @@ nothing and need no root.
 Options:
   -h, --help   print this text and exit
   --version    print the build information and exit
+  --donate     print the project's donation addresses (Solana, Bitcoin,
+               EVM) and exit. It changes nothing, needs no root and takes
+               no other option.
   --daemon     run as the measuring daemon (started by nmbd.service as user
                nmbd, not by hand). It pings its targets every 500 ms and
                writes minute summaries, and records an outage when every
@@ -267,7 +273,7 @@ Options:
                key's fingerprint; compare it with the key in the footer
                of a report you got from your box. Needs no root.
 
-Exit status: 0 for --help, --version, a daemon stopped by SIGTERM,
+Exit status: 0 for --help, --version, --donate, a daemon stopped by SIGTERM,
 SIGINT or SIGQUIT, --status when the daemon answered with a fresh record
 in the state ok, --results and --outages when every row was printed
 (also none), --speedtest when every row of the test is ok,

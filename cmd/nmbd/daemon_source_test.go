@@ -242,7 +242,7 @@ var reviewedFiles = map[string]struct {
 	constraint string
 	imports    []string
 }{
-	"main.go": {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/sandbox", "os", "runtime", "runtime/debug", "strings"}},
+	"main.go": {"", []string{"errors", "flag", "fmt", "io", "nmb/internal/buildinfo", "nmb/internal/donate", "nmb/internal/sandbox", "os", "runtime", "runtime/debug", "strings"}},
 	// M-17: --speedtest runs LibreSpeed (general); P-10a: the daemon body and its clients
 	// (routerd, behind sandbox.Require), their values (fulld), the refusal's clock, and the web
 	// page's login client on standard input (login, os, fmt)
@@ -405,7 +405,7 @@ func TestEveryFlagIsListed(t *testing.T) {
 	}
 	sort.Strings(flags)
 	sort.Strings(other)
-	wantFlags := []string{"config_full.go config-get", "config_full.go config-list", "config_full.go config-set", "main.go daemon", "main.go h", "main.go help", "main.go json", "main.go outages", "main.go results", "main.go rtr-accept", "main.go rtr-withdraw", "main.go speedtest", "main.go speedtest-cancel", "main.go speedtest-direct", "main.go status", "main.go version", "main.go web-password", "main.go web-password-clear",
+	wantFlags := []string{"config_full.go config-get", "config_full.go config-list", "config_full.go config-set", "main.go daemon", "main.go donate", "main.go h", "main.go help", "main.go json", "main.go outages", "main.go results", "main.go rtr-accept", "main.go rtr-withdraw", "main.go speedtest", "main.go speedtest-cancel", "main.go speedtest-direct", "main.go status", "main.go version", "main.go web-password", "main.go web-password-clear",
 		"mode_full.go dmz", "mode_full.go lan", "mode_full.go mode", "mode_full.go mode-confirm", "mode_full.go wan"}
 	wantOther := []string{"config_full.go flag.ContinueOnError", "config_full.go flag.Flag", "config_full.go flag.NewFlagSet", "main.go flag.ContinueOnError", "main.go flag.NewFlagSet",
 		"mode_full.go flag.ContinueOnError", "mode_full.go flag.NewFlagSet"}
