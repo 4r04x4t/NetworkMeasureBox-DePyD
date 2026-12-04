@@ -12,12 +12,9 @@ import (
 	"nmb/internal/bot/secret"
 )
 
-// harnessOwner stands for nmbd in the harness: a user that is not root.
-const harnessOwner = 65534
-
 // BOT-WEB: under nmb-botact.service's sandbox (tools/unit-harness.sh) the helper is root with
-// exactly the two DAC capabilities; it can read and delete a token file that only another user
-// can read, publish its files, reach the network's address families and no other.
+// exactly the two DAC capabilities; it can read and delete a token file no mode bit lets it
+// reach, publish its files, reach the network's address families and no other.
 func TestHarnessUnit(t *testing.T) {
 	if os.Getenv("NMB_UNIT_HARNESS") == "" {
 		t.Skip("only under tools/unit-harness.sh")
@@ -41,13 +38,16 @@ func TestHarnessUnit(t *testing.T) {
 		_ = os.Remove("/usr/nmb-botact-harness")
 		t.Fatal("/usr is writable")
 	}
+	// Mode 0000 on the folder and the file: even root reads and deletes them only with the two
+	// DAC capabilities, as it must for nmbd's 0700 folder and 0600 token file.
 	dir := filepath.Join(t.TempDir(), "botact")
 	tok := filepath.Join(dir, TokenName)
 	if err := os.Mkdir(dir, 0o700); err != nil || os.WriteFile(tok, []byte("123:abc\n"), 0o600) != nil ||
-		os.Chown(tok, harnessOwner, harnessOwner) != nil || os.Chown(dir, harnessOwner, harnessOwner) != nil {
-		t.Skip("cannot hand the folder to another user here")
+		os.Chmod(tok, 0) != nil || os.Chmod(dir, 0) != nil {
+		t.Fatal("setup")
 	}
-	b, why := secret.ReadBytes(tok, secret.Owner{UID: harnessOwner}, TokenMax, 0o077)
+	defer func() { _ = os.Chmod(dir, 0o700) }()
+	b, why := secret.ReadBytes(tok, secret.Owner{UID: uint32(os.Getuid())}, TokenMax, 0o077) // #nosec G115 -- a uid is never negative
 	if why != "" || strings.TrimSpace(string(b)) != "123:abc" {
 		t.Fatalf("token file: %q %q", b, why)
 	}
