@@ -172,13 +172,13 @@ func validCatalog() bool {
 		if c.Program != "" && !NameOK(c.Program) {
 			return false
 		}
-		for _, l := range [][]string{c.Binaries, c.Units, c.Sysusers, c.Apt, c.Dnf} {
-			for _, n := range l {
-				if !NameOK(n) {
-					return false
-				}
-			}
+		if !slices.ContainsFunc(slices.Concat(c.Binaries, c.Units, c.Sysusers, c.Apt, c.Dnf), badName) {
+			continue
 		}
+		return false
 	}
 	return true
 }
+
+// badName is the negation of NameOK, for slices.ContainsFunc.
+func badName(n string) bool { return !NameOK(n) }
