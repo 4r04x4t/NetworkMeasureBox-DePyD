@@ -142,20 +142,7 @@ func Parse(status, prefs []byte, now time.Time, withLink bool) (Status, error) {
 	s := Status{State: mapState(r.BackendState), BackendState: text(r.BackendState, 32),
 		Version: text(r.Version, 64)}
 	s.ownAddrs(r.TailscaleIPs)
-	if r.Self != nil {
-		s.DNSName = text(strings.TrimSuffix(r.Self.DNSName, "."), maxDNSName)
-		s.HostName = text(r.Self.HostName, maxHostName)
-		if r.Self.KeyExpiry != nil && !r.Self.KeyExpiry.IsZero() {
-			v := r.Self.KeyExpiry.UTC().Format(time.RFC3339)
-			s.KeyExpiry = &v
-			if s.State == StateRunning && r.Self.KeyExpiry.Before(now) {
-				s.State = StateKeyExpired
-			}
-		}
-		if s.State == StateRunning && r.Self.Expired {
-			s.State = StateKeyExpired
-		}
-	}
+	s.self(r.Self, now)
 	s.online(r.Self)
 	suffix := r.MagicDNSSuffix
 	if r.CurrentTailnet != nil {
@@ -177,16 +164,42 @@ func Parse(status, prefs []byte, now time.Time, withLink bool) (Status, error) {
 		s.ExitNode, s.ExitOnline = &id, &on
 		s.MeasuringVia = true
 	}
-	if prefs != nil {
-		p, err := ParsePrefs(prefs)
-		if err == nil {
-			s.Prefs = &p
-			if p.ExitNodeID != nil {
-				s.MeasuringVia = true
-			}
+	s.prefs(prefs)
+	return s, nil
+}
+
+// self takes the box's own node: its names, key expiry (an expired key is the state).
+func (s *Status) self(me *rawPeer, now time.Time) {
+	if me == nil {
+		return
+	}
+	s.DNSName = text(strings.TrimSuffix(me.DNSName, "."), maxDNSName)
+	s.HostName = text(me.HostName, maxHostName)
+	if me.KeyExpiry != nil && !me.KeyExpiry.IsZero() {
+		v := me.KeyExpiry.UTC().Format(time.RFC3339)
+		s.KeyExpiry = &v
+		if s.State == StateRunning && me.KeyExpiry.Before(now) {
+			s.State = StateKeyExpired
 		}
 	}
-	return s, nil
+	if s.State == StateRunning && me.Expired {
+		s.State = StateKeyExpired
+	}
+}
+
+// prefs takes the readable prefs (nil when unread); an exit node set there means measuring via it.
+func (s *Status) prefs(prefs []byte) {
+	if prefs == nil {
+		return
+	}
+	p, err := ParsePrefs(prefs)
+	if err != nil {
+		return
+	}
+	s.Prefs = &p
+	if p.ExitNodeID != nil {
+		s.MeasuringVia = true
+	}
 }
 
 func mapState(b string) string {
