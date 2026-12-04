@@ -891,7 +891,7 @@ func TestParityMeasuring(t *testing.T) {
 	if text := b.one("/dossier 2h"); text != x.fill("report_args") {
 		t.Errorf("dossier: %q", text)
 	}
-	for _, c := range []string{"/ai", "/diag", "/llm", "/mode", "/mode standalone", "/MODE auto"} {
+	for _, c := range []string{"/ai", "/diag", "/llm", "/LLM auto"} {
 		b.clk.Advance(commandRefill)
 		text := b.one(c)
 		name := strings.ToLower(strings.TrimPrefix(strings.Fields(c)[0], "/"))

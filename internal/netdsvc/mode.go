@@ -75,6 +75,7 @@ type ModeCtl struct {
 	stateFile string
 	calls     chan modeCall
 	net       *netCtl
+	auto      *autoCtl // nil: no auto mode
 }
 
 type modeCall struct {
@@ -126,10 +127,14 @@ type saved struct {
 
 // start converges on the saved mode, then lets the switcher revert a change left pending.
 func (m *ModeCtl) start(ctx context.Context) {
+	undone := ""
 	if m.net != nil {
-		m.net.restoreAtStart()
+		undone = m.net.restoreAtStart()
 	}
 	sv := m.load()
+	if mode.Valid(undone) { // a change of network.mode nobody confirmed: its mode is undone too
+		sv.Mode = undone
+	}
 	if sv.Router != nil && sv.Router.Valid() { // also kept outside router mode, for a revert to it
 		m.ap.last = sv.Router
 	}
@@ -149,6 +154,9 @@ func (m *ModeCtl) start(ctx context.Context) {
 		_ = m.ap.Apply(ctx, link.ModeStandalone)
 	}
 	m.sw.Start(ctx, running)
+	if code := m.applyChoice(ctx); code != "" {
+		m.net.logf("netd mode: network.mode not applied at start: %s", code)
+	}
 	m.save()
 }
 
@@ -160,6 +168,9 @@ func (m *ModeCtl) handle(ctx context.Context, c modeCall, now clock.Mono) ModeRe
 	if m.net != nil && m.net.pending != nil && c.req.Op == OpModeSet {
 		return ModeReply{Code: mode.CodePending} // a settings change waits for its confirm
 	}
+	if code := m.modeSetRefusal(c.req); code != "" {
+		return ModeReply{Code: code}
+	}
 	a := m.do(ctx, c.req, now)
 	m.save()
 	return a
@@ -168,6 +179,7 @@ func (m *ModeCtl) handle(ctx context.Context, c modeCall, now clock.Mono) ModeRe
 // tick reverts a change whose confirm time ran out.
 func (m *ModeCtl) tick(ctx context.Context, now clock.Mono) {
 	m.netTick(ctx, now)
+	m.autoTick(ctx, now)
 	before := m.sw.Active()
 	m.sw.Tick(ctx, now)
 	if m.sw.Active() != before {

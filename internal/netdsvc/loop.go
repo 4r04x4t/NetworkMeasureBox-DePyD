@@ -83,6 +83,7 @@ type Status struct {
 	Events    uint64           `json:"events"`
 	Firewall  *firewall.Status `json:"firewall,omitempty"`
 	Mode      *mode.Status     `json:"mode,omitempty"`
+	Choice    *ChoiceView      `json:"mode_choice,omitempty"` // network.mode (package MODE-AUTO)
 	DHCP      *dhcpd.Status    `json:"dhcp_server,omitempty"`
 	WAN       *WANStatus       `json:"wan,omitempty"`
 	Uplinks   *UplinkView      `json:"uplinks,omitempty"`
@@ -157,6 +158,10 @@ func (l *Loop) Status() Status {
 		w := *l.st.WAN
 		s.WAN = &w
 	}
+	if l.st.Choice != nil {
+		c := *l.st.Choice
+		s.Choice = &c
+	}
 	return s
 }
 
@@ -211,6 +216,8 @@ func (l *Loop) Run(ctx context.Context) {
 			a := l.Mode.handle(ctx, c, l.Clock.Mono())
 			l.modeStatus()
 			c.reply <- a
+		case o := <-l.Mode.autoResults():
+			l.Mode.autoStep(ctx, o, l.Clock.Mono())
 		case h := <-l.fo.results:
 			l.failoverResult(ctx, h, l.Kernel.Current())
 		case <-confirm.C():
@@ -230,9 +237,9 @@ func (l *Loop) modeStatus() {
 		return
 	}
 	ms := l.Mode.sw.Status(l.Clock.Mono())
-	ds, ws := l.Mode.ap.dhcpStatus(), l.Mode.ap.wanStatus()
+	ds, ws, cv := l.Mode.ap.dhcpStatus(), l.Mode.ap.wanStatus(), l.Mode.choiceView()
 	l.mu.Lock()
-	l.st.Mode, l.st.DHCP, l.st.WAN = &ms, ds, ws
+	l.st.Mode, l.st.DHCP, l.st.WAN, l.st.Choice = &ms, ds, ws, cv
 	l.mu.Unlock()
 }
 
@@ -261,6 +268,9 @@ func (l *Loop) step(ctx context.Context, s *rtnl.Snapshot) {
 	res := l.resolver(s, m)
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.Mode != nil && l.Mode.auto != nil {
+		l.Mode.auto.wanSeen = m.Link // the WAN port when nothing names it
+	}
 	l.st.Measuring = Measuring{State: m.State, Link: m.Link, Class: m.Class, Reason: m.Reason,
 		RouteLink: m.RouteLink, HasV4: m.SourceV4.IsValid(), HasV6: m.SourceV6.IsValid()}
 	l.st.Dead = deadRows(s, dead, removed)

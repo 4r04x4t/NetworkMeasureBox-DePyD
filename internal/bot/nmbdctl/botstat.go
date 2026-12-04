@@ -124,3 +124,21 @@ func (l Link) Purge(ctx context.Context, days int) (botstat.Done, error) {
 	var v botstat.Done
 	return v, l.call(ctx, botstat.VerbPurge, botstat.PurgeArgs{Days: days}, actionTimeout, &v)
 }
+
+// Mode asks for netmode.status.
+func (l Link) Mode(ctx context.Context) (botstat.Mode, error) {
+	var v botstat.Mode
+	return v, l.stat(ctx, botstat.VerbModeStatus, &v)
+}
+
+// ChooseMode asks for netmode.choose: network.mode set, undone unless kept.
+func (l Link) ChooseMode(ctx context.Context, m string) (botstat.ModeDone, error) {
+	var v botstat.ModeDone
+	return v, l.call(ctx, botstat.VerbModeChoose, botstat.ModeArgs{Mode: m}, actionTimeout, &v)
+}
+
+// KeepMode asks for netmode.keep of a change.
+func (l Link) KeepMode(ctx context.Context, id string) (botstat.ModeDone, error) {
+	var v botstat.ModeDone
+	return v, l.call(ctx, botstat.VerbModeKeep, botstat.KeepArgs{ChangeID: id}, actionTimeout, &v)
+}

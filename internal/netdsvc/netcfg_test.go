@@ -90,7 +90,8 @@ func TestNetRefusals(t *testing.T) {
 		code, key string
 	}{
 		{map[string]string{"gateway_ip": "10.0.0.1"}, CodeLockedByFile, "gateway_ip"},
-		{map[string]string{"mode": "router"}, CodeUnknownKey, "mode"},
+		{map[string]string{"mode": "mode_a"}, CodeBadValue, "mode"},
+		{map[string]string{"lag_mode": "x"}, CodeUnknownKey, "lag_mode"},
 		{map[string]string{"dhcp_range_start": "not an address"}, CodeBadValue, "dhcp_range_start"},
 		{map[string]string{"wan_proto": "carrier-pigeon"}, CodeBadValue, "wan_proto"},
 	} {

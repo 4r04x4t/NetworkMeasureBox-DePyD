@@ -124,6 +124,25 @@ func TestNoOffer(t *testing.T) {
 	}
 }
 
+// Answers: a PADO is enough and no session is asked for; a silent concentrator and another
+// service are no answer.
+func TestAnswers(t *testing.T) {
+	m := newMem(protoPAP, "secret")
+	if !Answers(context.Background(), m, m.clk, "") {
+		t.Fatal("no answer")
+	}
+	if ev := fmt.Sprint(m.ac.seen()); ev != "[padi]" {
+		t.Fatalf("events %s", ev)
+	}
+	if Answers(context.Background(), m, m.clk, "other-service") {
+		t.Fatal("another service answered")
+	}
+	m.ac.silent = true
+	if Answers(context.Background(), m, m.clk, "") {
+		t.Fatal("a silent concentrator answered")
+	}
+}
+
 // An unknown protocol is rejected with LCP Protocol-Reject once LCP is open; echoes are
 // answered; a missing echo reply ends the session; the concentrator's terminate ends it.
 func TestKeep(t *testing.T) {
