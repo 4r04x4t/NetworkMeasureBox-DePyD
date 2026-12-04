@@ -160,8 +160,8 @@ func (l *Loop) Status() Status {
 	return s
 }
 
-// Run tunes, then handles every snapshot until ctx ends.
-func (l *Loop) Run(ctx context.Context) {
+// startTune applies the tuning, records it in the status and sets up the route reaper.
+func (l *Loop) startTune() {
 	applied, fallback := link.StartTune(l.Tuner, l.Memory)
 	ts := TuneState{Profile: l.Memory, Changed: len(applied.Changed), Failed: []string{}, LinkdownFallback: fallback}
 	for _, f := range applied.Failed {
@@ -172,6 +172,11 @@ func (l *Loop) Run(ctx context.Context) {
 	l.mu.Unlock()
 	l.reaper = link.NewReaper(nil) // no link role is NMB's before N-03: foreign routes are reported only
 	l.reaper.Linkdown = fallback
+}
+
+// Run tunes, then handles every snapshot until ctx ends.
+func (l *Loop) Run(ctx context.Context) {
+	l.startTune()
 	l.composer = &link.Composer{W: l.Resolver}
 	l.known = map[int32]string{}
 	tick := l.Clock.NewTicker(Backstop)

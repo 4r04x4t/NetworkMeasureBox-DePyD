@@ -143,20 +143,28 @@ func (l *Loop) failoverResult(ctx context.Context, h health, s *rtnl.Snapshot) {
 // run, and at start one an earlier run left (metric 10 belongs to the failover role only).
 func (l *Loop) failoverOff(ctx context.Context, s *rtnl.Snapshot) {
 	f := &l.fo
-	if f.m.OnBackup() || !f.resumed {
-		for idx := range s.Links {
-			if r, ok := ownFailoverRouteIdx(s, idx); ok {
-				if err := l.Kernel.RouteDelete(ctx, r, false); err != nil {
-					l.log("netd_failover_route_failed")
-					return
-				}
-				l.log("netd_wan_restored")
-			}
-		}
+	if (f.m.OnBackup() || !f.resumed) && !l.removeFailoverRoutes(ctx, s) {
+		return
 	}
 	f.m.Reset()
 	f.resumed = true
 	f.view = FailoverView{State: uplink.FailoverOff, Primary: uplink.HealthUnknown, Backup: uplink.HealthUnknown}
+}
+
+// removeFailoverRoutes deletes NMB's failover route of every link; false when a delete failed.
+func (l *Loop) removeFailoverRoutes(ctx context.Context, s *rtnl.Snapshot) bool {
+	for idx := range s.Links {
+		r, ok := ownFailoverRouteIdx(s, idx)
+		if !ok {
+			continue
+		}
+		if err := l.Kernel.RouteDelete(ctx, r, false); err != nil {
+			l.log("netd_failover_route_failed")
+			return false
+		}
+		l.log("netd_wan_restored")
+	}
+	return true
 }
 
 // failoverRoute is the route to put on the backup: via wan2_gateway, else via the gateway of the

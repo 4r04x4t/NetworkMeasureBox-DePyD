@@ -37,11 +37,8 @@ func vpnSegments(s *rtnl.Snapshot) []segment {
 			if l.Name != spec.Name || !slices.Contains(spec.Kinds, l.Kind) || l.Alias != spec.Alias {
 				continue
 			}
-			for _, a := range s.Addrs {
-				if a.Link == idx && a.Prefix.Addr().Is4() && !a.Prefix.Addr().IsLoopback() {
-					out = append(out, segment{Link: l.Name, Addr: a.Prefix.String()})
-					break
-				}
+			if p, ok := linkV4(s, idx); ok {
+				out = append(out, segment{Link: l.Name, Addr: p})
 			}
 		}
 	}
@@ -56,4 +53,14 @@ func (a *applier) refreshVPN(s *rtnl.Snapshot) {
 	}
 	a.vpnSegs = segs
 	a.publish()
+}
+
+// linkV4 is the first non-loopback IPv4 prefix of link idx.
+func linkV4(s *rtnl.Snapshot, idx int32) (string, bool) {
+	for _, a := range s.Addrs {
+		if a.Link == idx && a.Prefix.Addr().Is4() && !a.Prefix.Addr().IsLoopback() {
+			return a.Prefix.String(), true
+		}
+	}
+	return "", false
 }

@@ -100,50 +100,23 @@ func ServeSystem(stderr io.Writer) int {
 	if !ok {
 		return refuse("no_user", fmt.Errorf("%s", peerUser))
 	}
-	b, err := rtnl.Open()
+	h, why, err := openSystem()
 	if err != nil {
-		return refuse("netlink", err)
+		return refuse(why, err)
 	}
-	defer func() { _ = b.Close() }()
-	w, err := rtnl.NewWatcher(b)
-	if err != nil {
-		return refuse("watch", err)
-	}
-	sys, err := tune.Open(tune.ProcSys)
-	if err != nil {
-		return refuse("sysctl", err)
-	}
-	defer func() { _ = sys.Close() }()
-	ln, err := listen()
-	if err != nil {
-		return refuse("listen", err)
-	}
+	defer h.close()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	clk := clock.New(nil, nil)
-	fw, err := nft.Open()
-	if err != nil {
-		return refuse("nftables", err)
-	}
-	defer func() { _ = fw.Close() }()
-	fwd, err := nft.OpenForwarding(tune.ProcSys)
-	if err != nil {
-		return refuse("forwarding", err)
-	}
-	defer func() { _ = fwd.Close() }()
-	loop := newLoop(kernel{b, w}, sys, fw, fwd, clk, stderr)
-	go func() { _ = w.Run(ctx); stop() }()
+	b, ln := h.b, h.ln
+	loop := newLoop(kernel{b, h.w}, h.sys, h.fw, h.fwd, clk, stderr)
+	go func() { _ = h.w.Run(ctx); stop() }()
 	go loop.Run(ctx)
 	sc := newStation(loop.Mode.net, func() bool { st := loop.Status(); return st.Mode != nil && st.Mode.Active == link.ModeRouter })
 	stationDone := make(chan struct{})
 	go func() { sc.run(ctx, clk); close(stationDone) }()
 	defer func() { stop(); <-stationDone }() // wpa_supplicant ends with netd
-	wifiRead := func(ctx context.Context) WifiStatus {
-		st := ReadWifi(ctx)
-		s := sc.st.Refresh(ctx)
-		st.Station = &s
-		return st
-	}
+	wifiRead := sc.wifiReader()
 	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, VPNUIDs: vpnUIDs(uid), Iperf3UIDs: serviceUIDs(iperf3User, uid), Iperf3: loop.Iperf3Set,
 		OVPNUIDs: serviceUIDs(ovpnUser, uid), OVPN: loop.OVPNCall, Status: loop.Status, Mode: loop.Mode.Call,
 		VPN: loop.VPNCall, Net: loop.Mode.NetCall, Forward: loop.ForwardCall, Flood: loop.FloodSet, Wifi: wifiRead, Station: sc.call, Clock: clk, Logf: logf}
@@ -157,6 +130,69 @@ func ServeSystem(stderr io.Writer) int {
 		return refuse("serve", err)
 	}
 	return 0
+}
+
+// wifiReader reads the Wi-Fi status with this station's state filled in.
+func (sc *stationCtl) wifiReader() func(context.Context) WifiStatus {
+	return func(ctx context.Context) WifiStatus {
+		st := ReadWifi(ctx)
+		s := sc.st.Refresh(ctx)
+		st.Station = &s
+		return st
+	}
+}
+
+// sysHandles are the kernel handles nmb-netd --serve runs on.
+type sysHandles struct {
+	b      *rtnl.Backend
+	w      *rtnl.Watcher
+	sys    *tune.Sysctl
+	ln     *net.UnixListener
+	fw     *nft.Conn
+	fwd    *nft.Forwarding
+	closer []func() error
+}
+
+// openSystem opens netlink, the watcher, sysctl, the status socket and nftables in that order;
+// on failure it closes what it opened and says which step failed.
+func openSystem() (*sysHandles, string, error) {
+	h := &sysHandles{}
+	fail := func(why string, err error) (*sysHandles, string, error) {
+		h.close()
+		return nil, why, err
+	}
+	var err error
+	if h.b, err = rtnl.Open(); err != nil {
+		return fail("netlink", err)
+	}
+	h.closer = append(h.closer, h.b.Close)
+	if h.w, err = rtnl.NewWatcher(h.b); err != nil {
+		return fail("watch", err)
+	}
+	if h.sys, err = tune.Open(tune.ProcSys); err != nil {
+		return fail("sysctl", err)
+	}
+	h.closer = append(h.closer, h.sys.Close)
+	if h.ln, err = listen(); err != nil {
+		return fail("listen", err)
+	}
+	if h.fw, err = nft.Open(); err != nil {
+		return fail("nftables", err)
+	}
+	h.closer = append(h.closer, h.fw.Close)
+	if h.fwd, err = nft.OpenForwarding(tune.ProcSys); err != nil {
+		return fail("forwarding", err)
+	}
+	h.closer = append(h.closer, h.fwd.Close)
+	return h, "", nil
+}
+
+// close closes the handles in reverse order of opening.
+func (h *sysHandles) close() {
+	for i := len(h.closer) - 1; i >= 0; i-- {
+		_ = h.closer[i]()
+	}
+	h.closer = nil
 }
 
 func listen() (*net.UnixListener, error) {
