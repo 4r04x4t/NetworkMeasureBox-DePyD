@@ -2035,5 +2035,13 @@
   "engines.need_sure": "Tick \"I am sure\" first.",
   "engines.accepted": "Terms accepted.",
   "engines.withdrawn": "Acceptance withdrawn.",
-  "engines.unreachable": "The state could not be read."
+  "engines.unreachable": "The state could not be read.",
+  "engines.rtr_title": "RTR-NetTest",
+  "engines.rtr_intro": "The Austrian regulator's speed test. The box reads RTR's current terms when you ask; RTR registers this box only after you accept.",
+  "engines.rtr_accepted": "Terms accepted",
+  "engines.rtr_terms": "RTR's current terms: version {version}",
+  "engines.rtr_ok": "I have read and accept RTR-NetTest's terms in this version.",
+  "engines.rtr_withdraw_hint": "Deletes the consent, this box's RTR client ID and the loop series. Past results stay.",
+  "engines.rtr_changed": "RTR's terms have changed. Read them again before you accept.",
+  "engines.rtr_unreachable": "RTR's service did not answer. Try again later."
 }

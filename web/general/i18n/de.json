@@ -2035,5 +2035,13 @@
   "engines.need_sure": "Hake zuerst „Ich bin sicher“ an.",
   "engines.accepted": "Bedingungen angenommen.",
   "engines.withdrawn": "Annahme widerrufen.",
-  "engines.unreachable": "Der Zustand konnte nicht gelesen werden."
+  "engines.unreachable": "Der Zustand konnte nicht gelesen werden.",
+  "engines.rtr_title": "RTR-NetTest",
+  "engines.rtr_intro": "Der Speedtest der österreichischen Regulierungsbehörde. Die Box liest RTRs aktuelle Bedingungen, wenn du es willst; RTR registriert die Box erst nach deiner Annahme.",
+  "engines.rtr_accepted": "Bedingungen angenommen",
+  "engines.rtr_terms": "RTRs aktuelle Bedingungen: Version {version}",
+  "engines.rtr_ok": "Ich habe die Bedingungen von RTR-NetTest in dieser Version gelesen und nehme sie an.",
+  "engines.rtr_withdraw_hint": "Löscht die Zustimmung, die RTR-Client-ID dieser Box und die Messreihe. Frühere Ergebnisse bleiben.",
+  "engines.rtr_changed": "RTRs Bedingungen haben sich geändert. Lies sie vor der Annahme erneut.",
+  "engines.rtr_unreachable": "RTRs Dienst hat nicht geantwortet. Versuche es später erneut."
 }

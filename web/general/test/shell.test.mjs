@@ -1816,3 +1816,29 @@ test('engines: Ookla terms are accepted only with every point ticked', async () 
   const p = env.posts.find((x) => x.u === '/api/speed/terms/ookla/accept');
   assert.deepEqual(p.body, { personal_use: true, licence: true, privacy: true, current_password: 'pw' });
 });
+
+// TERMS slice 2: the RTR card accepts only the version read from RTR, after the owner's tick.
+test('engines: RTR terms are accepted in the version read, only after the tick', async () => {
+  const st = { ookla: { state: 'running', version: '1.2.0', helper: 'ok', links: {} }, rtr: { state: 'not_accepted', service: 'c01.netztest.at' } };
+  const env = await boot('/speed/engines', { api: (u) => {
+    if (u === '/api/speed/terms') return structuredClone(st);
+    if (u === '/api/speed/terms/rtr/terms') return { version: 231018, url: 'https://www.netztest.at/tc' };
+    return null;
+  } });
+  has(env, 'c01.netztest.at');
+  const reads = env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.textContent === 'Read terms');
+  reads[1].on.click();
+  await env.settle();
+  has(env, "RTR's current terms: version 231018");
+  const accept = env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.textContent === 'I accept')[1];
+  accept.on.click();
+  await env.settle();
+  assert.equal(env.posts.length, 0);
+  const tickBox = env.inputs().filter((i) => i.type === 'checkbox').find((b) => b.parentNode.textContent.includes('RTR-NetTest'));
+  tickBox.checked = true;
+  env.inputs().filter((i) => i.type === 'password')[1].value = 'pw';
+  accept.on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/speed/terms/rtr/accept');
+  assert.deepEqual(p.body, { terms_version: 231018, current_password: 'pw' });
+});

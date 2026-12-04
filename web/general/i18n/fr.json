@@ -2035,5 +2035,13 @@
   "engines.need_sure": "Cochez d'abord « J'en suis sûr ».",
   "engines.accepted": "Conditions acceptées.",
   "engines.withdrawn": "Acceptation retirée.",
-  "engines.unreachable": "L'état n'a pas pu être lu."
+  "engines.unreachable": "L'état n'a pas pu être lu.",
+  "engines.rtr_title": "RTR-NetTest",
+  "engines.rtr_intro": "Le test de débit du régulateur autrichien. Le boîtier lit les conditions actuelles de RTR à votre demande ; RTR n'enregistre ce boîtier qu'après votre acceptation.",
+  "engines.rtr_accepted": "Conditions acceptées",
+  "engines.rtr_terms": "Conditions actuelles de RTR : version {version}",
+  "engines.rtr_ok": "J'ai lu et j'accepte les conditions de RTR-NetTest dans cette version.",
+  "engines.rtr_withdraw_hint": "Supprime l'accord, l'identifiant client RTR de ce boîtier et la série de mesures. Les résultats passés restent.",
+  "engines.rtr_changed": "Les conditions de RTR ont changé. Relisez-les avant d'accepter.",
+  "engines.rtr_unreachable": "Le service de RTR n'a pas répondu. Réessayez plus tard."
 }

@@ -2035,5 +2035,13 @@
   "engines.need_sure": "请先勾选“我确定”。",
   "engines.accepted": "已接受条款。",
   "engines.withdrawn": "已撤回接受。",
-  "engines.unreachable": "无法读取状态。"
+  "engines.unreachable": "无法读取状态。",
+  "engines.rtr_title": "RTR-NetTest",
+  "engines.rtr_intro": "奥地利监管机构的测速服务。设备会在您请求时读取 RTR 的当前条款；只有在您接受后，RTR 才会登记本设备。",
+  "engines.rtr_accepted": "已接受条款",
+  "engines.rtr_terms": "RTR 当前条款：版本 {version}",
+  "engines.rtr_ok": "我已阅读并接受此版本的 RTR-NetTest 条款。",
+  "engines.rtr_withdraw_hint": "删除同意记录、本设备的 RTR 客户端 ID 和循环测量序列。以往结果会保留。",
+  "engines.rtr_changed": "RTR 的条款已更改。请在接受前重新阅读。",
+  "engines.rtr_unreachable": "RTR 服务没有响应。请稍后再试。"
 }

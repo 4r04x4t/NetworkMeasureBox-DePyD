@@ -2035,5 +2035,13 @@
   "engines.need_sure": "Marca primero «Estoy seguro».",
   "engines.accepted": "Condiciones aceptadas.",
   "engines.withdrawn": "Aceptación retirada.",
-  "engines.unreachable": "No se pudo leer el estado."
+  "engines.unreachable": "No se pudo leer el estado.",
+  "engines.rtr_title": "RTR-NetTest",
+  "engines.rtr_intro": "El test de velocidad del regulador austriaco. La caja lee las condiciones actuales de RTR cuando lo pides; RTR registra la caja solo después de que aceptes.",
+  "engines.rtr_accepted": "Condiciones aceptadas",
+  "engines.rtr_terms": "Condiciones actuales de RTR: versión {version}",
+  "engines.rtr_ok": "He leído y acepto las condiciones de RTR-NetTest en esta versión.",
+  "engines.rtr_withdraw_hint": "Borra el consentimiento, el ID de cliente RTR de esta caja y la serie de mediciones. Los resultados anteriores se conservan.",
+  "engines.rtr_changed": "Las condiciones de RTR han cambiado. Léelas de nuevo antes de aceptar.",
+  "engines.rtr_unreachable": "El servicio de RTR no respondió. Inténtalo más tarde."
 }

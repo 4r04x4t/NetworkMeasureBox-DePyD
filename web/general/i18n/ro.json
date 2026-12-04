@@ -2035,5 +2035,13 @@
   "engines.need_sure": "Bifează mai întâi „Sunt sigur”.",
   "engines.accepted": "Condiții acceptate.",
   "engines.withdrawn": "Acceptare retrasă.",
-  "engines.unreachable": "Starea nu a putut fi citită."
+  "engines.unreachable": "Starea nu a putut fi citită.",
+  "engines.rtr_title": "RTR-NetTest",
+  "engines.rtr_intro": "Testul de viteză al autorității de reglementare din Austria. Cutia citește condițiile actuale RTR când ceri; RTR înregistrează cutia doar după ce accepți.",
+  "engines.rtr_accepted": "Condiții acceptate",
+  "engines.rtr_terms": "Condițiile actuale RTR: versiunea {version}",
+  "engines.rtr_ok": "Am citit și accept condițiile RTR-NetTest în această versiune.",
+  "engines.rtr_withdraw_hint": "Șterge acordul, ID-ul de client RTR al cutiei și seria de măsurători. Rezultatele anterioare rămân.",
+  "engines.rtr_changed": "Condițiile RTR s-au schimbat. Citește-le din nou înainte să accepți.",
+  "engines.rtr_unreachable": "Serviciul RTR nu a răspuns. Încearcă mai târziu."
 }

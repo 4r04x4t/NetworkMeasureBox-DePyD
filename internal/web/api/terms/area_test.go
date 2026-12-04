@@ -42,6 +42,7 @@ type bed struct {
 	audits []string
 	ookla  area.OoklaState
 	failSt bool
+	rtr    *rtrFake
 	cookie string
 	csrf   string
 }

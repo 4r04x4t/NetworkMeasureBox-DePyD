@@ -2035,5 +2035,13 @@
   "engines.need_sure": "Előbb jelöld be a „Biztos vagyok benne” mezőt.",
   "engines.accepted": "Feltételek elfogadva.",
   "engines.withdrawn": "Elfogadás visszavonva.",
-  "engines.unreachable": "Az állapot nem olvasható."
+  "engines.unreachable": "Az állapot nem olvasható.",
+  "engines.rtr_title": "RTR-NetTest",
+  "engines.rtr_intro": "Az osztrák szabályozó hatóság sebességmérése. A doboz kérésedre olvassa be az RTR aktuális feltételeit; az RTR csak az elfogadás után regisztrálja a dobozt.",
+  "engines.rtr_accepted": "Feltételek elfogadva",
+  "engines.rtr_terms": "Az RTR aktuális feltételei: {version}. verzió",
+  "engines.rtr_ok": "Elolvastam és elfogadom az RTR-NetTest feltételeit ebben a verzióban.",
+  "engines.rtr_withdraw_hint": "Törli az elfogadást, a doboz RTR-ügyfélazonosítóját és a sorozatmérést. A korábbi eredmények megmaradnak.",
+  "engines.rtr_changed": "Az RTR feltételei megváltoztak. Elfogadás előtt olvasd el újra őket.",
+  "engines.rtr_unreachable": "Az RTR szolgáltatása nem válaszolt. Próbáld újra később."
 }

@@ -2035,5 +2035,13 @@
   "engines.need_sure": "Спершу позначте «Я впевнений».",
   "engines.accepted": "Умови прийнято.",
   "engines.withdrawn": "Згоду відкликано.",
-  "engines.unreachable": "Не вдалося прочитати стан."
+  "engines.unreachable": "Не вдалося прочитати стан.",
+  "engines.rtr_title": "RTR-NetTest",
+  "engines.rtr_intro": "Тест швидкості австрійського регулятора. Пристрій читає поточні умови RTR на ваш запит; RTR реєструє цей пристрій лише після вашої згоди.",
+  "engines.rtr_accepted": "Умови прийнято",
+  "engines.rtr_terms": "Поточні умови RTR: версія {version}",
+  "engines.rtr_ok": "Я прочитав і приймаю умови RTR-NetTest у цій версії.",
+  "engines.rtr_withdraw_hint": "Видаляє згоду, клієнтський ідентифікатор RTR цього пристрою та серію вимірювань. Попередні результати залишаються.",
+  "engines.rtr_changed": "Умови RTR змінилися. Прочитайте їх ще раз перед прийняттям.",
+  "engines.rtr_unreachable": "Сервіс RTR не відповів. Спробуйте пізніше."
 }

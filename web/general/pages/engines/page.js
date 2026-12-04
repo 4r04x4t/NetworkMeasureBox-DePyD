@@ -4,8 +4,10 @@
 // summary and Ookla's links; POST …/ookla/accept {personal_use, licence, privacy (each ticked by
 // the owner), current_password} records the acceptance; …/ookla/install {current_password} asks
 // the root helper for the pinned, SHA-256 checked install; …/ookla/withdraw {confirm, current_password}
-// removes the acceptance, stops the service and removes the program. Nothing is ticked for the
-// owner; states are data, never shown text.
+// removes the acceptance, stops the service and removes the program. RTR: the stored consent
+// (the record of nmbd --rtr-accept); "Read terms" asks GET …/rtr/terms for RTR's current version
+// and link; POST …/rtr/accept {terms_version (the one shown), current_password} and …/rtr/withdraw
+// {confirm, current_password}. Nothing is ticked for the owner; states are data, never shown text.
 
 let c = null;
 let n = null;
@@ -81,10 +83,27 @@ function ooklaCard() {
   return o;
 }
 
+// rtrCard: the stored consent; the terms are read from RTR when asked, and only the version
+// read can be accepted.
+function rtrCard() {
+  const o = { state: c.el('p', ''), meta: c.el('p', 'muted'), msg: c.el('p', 'notice'), terms: c.el('div'), shown: 0,
+    pw: password(), sure: tick(c.t('engines.withdraw_sure')), ok: tick(c.t('engines.rtr_ok')), acceptBox: c.el('div', 'login'),
+    withdrawBox: c.el('div', 'login') };
+  o.msg.setAttribute('role', 'alert');
+  c.add(o.acceptBox, o.ok.label, button(c.t('engines.accept'), () => rtrAccept(o)));
+  c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.rtr_withdraw_hint')), o.sure.label, button(c.t('engines.withdraw'), () => rtrWithdraw(o)));
+  c.show(o.acceptBox, false);
+  o.card = c.add(c.el('section', 'card'), c.el('h2', '', c.t('engines.rtr_title')), c.el('p', 'muted', c.t('engines.rtr_intro')), o.state, o.meta,
+    button(c.t('engines.read_terms'), () => rtrRead(o)), o.terms, c.add(c.el('label', '', c.t('engines.password')), o.pw), o.acceptBox, o.withdrawBox, o.msg);
+  return o;
+}
+
 function build() {
   n.helper = c.el('p', 'notice');
   n.ookla = ooklaCard();
-  c.add(c.root, c.el('h1', '', c.t('page.engines.title')), c.el('p', 'muted', c.t('engines.intro')), n.helper, n.ookla.card);
+  n.rtr = rtrCard();
+  c.show(n.rtr.card, false);
+  c.add(c.root, c.el('h1', '', c.t('page.engines.title')), c.el('p', 'muted', c.t('engines.intro')), n.helper, n.ookla.card, n.rtr.card);
 }
 
 const stamp = (iso) => {
@@ -118,8 +137,25 @@ function fillOokla(v) {
   c.say(n.helper, v.helper === 'missing' ? 'engines.helper_missing' : '');
 }
 
+function fillRTR(v) {
+  const o = n.rtr;
+  const accepted = v.state === 'accepted';
+  o.card.dataset.state = accepted ? 'accepted' : 'not_accepted';
+  c.say(o.state, accepted ? 'engines.rtr_accepted' : 'engines.state_not_accepted');
+  const at = stamp(str(v.accepted_at));
+  const parts = [str(v.service)];
+  if (accepted && Number.isInteger(v.version)) parts.push(c.t('engines.version', { version: String(v.version) }));
+  if (accepted && at) parts.push(c.t('engines.accepted_at', { time: at }));
+  c.bind(o.meta, parts.filter(Boolean).join(' · '));
+  c.show(o.acceptBox, !accepted && o.shown > 0);
+  c.show(o.withdrawBox, accepted);
+}
+
 function fill(v) {
   fillOokla(obj(v.ookla));
+  const r = v.rtr && typeof v.rtr === 'object' ? v.rtr : null;
+  c.show(n.rtr.card, r !== null);
+  if (r) fillRTR(r);
 }
 
 async function load() {
@@ -135,7 +171,8 @@ async function load() {
 function refused(e, msg) {
   if (e.code === 'bad_credentials') return c.say(msg, 'engines.bad_password');
   if ((e.code === 'rate_limited' || e.code === 'login_locked') && e.retry !== null) return c.say(msg, 'shell.retry_after', { n: e.retry });
-  if (e.code === 'unavailable') return c.say(msg, 'engines.helper_missing');
+  if (e.code === 'conflict') return c.say(msg, 'engines.rtr_changed');
+  if (e.code === 'unavailable') return c.say(msg, msg === n.rtr.msg ? 'engines.rtr_unreachable' : 'engines.helper_missing');
   return c.say(msg, e.key || 'error.unreachable');
 }
 
@@ -169,6 +206,37 @@ function withdraw(o) {
   if (o.sure.box.checked !== true) return c.say(o.msg, 'engines.need_sure');
   o.sure.box.checked = false;
   return send(o, '/ookla/withdraw', { confirm: 'withdraw' }, 'engines.withdrawn');
+}
+
+async function rtrRead(o) {
+  const mine = c;
+  c.say(o.msg, '');
+  try {
+    const t = obj(await c.api('/api/speed/terms/rtr/terms'));
+    if (c !== mine || !n) return;
+    const href = secure(t.url);
+    o.terms.replaceChildren();
+    if (!Number.isInteger(t.version) || t.version < 1 || !href) return c.say(o.msg, 'engines.unreachable');
+    o.shown = t.version;
+    c.add(o.terms, c.el('p', '', c.t('engines.rtr_terms', { version: String(t.version) })), link(c.t('engines.link_terms'), href));
+    c.show(o.acceptBox, o.card.dataset.state !== 'accepted');
+  } catch (e) {
+    if (c === mine && n) refused(e, o.msg);
+  }
+}
+
+function rtrAccept(o) {
+  if (o.ok.box.checked !== true || o.shown < 1) return c.say(o.msg, 'engines.need_all');
+  o.ok.box.checked = false;
+  return send(o, '/rtr/accept', { terms_version: o.shown }, 'engines.accepted');
+}
+
+function rtrWithdraw(o) {
+  if (o.sure.box.checked !== true) return c.say(o.msg, 'engines.need_sure');
+  o.sure.box.checked = false;
+  o.shown = 0;
+  o.terms.replaceChildren();
+  return send(o, '/rtr/withdraw', { confirm: 'withdraw' }, 'engines.withdrawn');
 }
 
 export default {
