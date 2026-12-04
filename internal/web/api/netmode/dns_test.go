@@ -29,6 +29,12 @@ func TestDNSRoutes(t *testing.T) {
 	if w := b.do("POST", "/api/network/dns/test", `{}`, true); w.Code < 400 {
 		t.Fatalf("no resolver: %d %s", w.Code, w.Body)
 	}
+	testDNSFallbackRestore(t, b)
+}
+
+// testDNSFallbackRestore covers the password-guarded fallback and restore routes.
+func testDNSFallbackRestore(t *testing.T, b *bed) {
+	t.Helper()
 	pw := `{"current_password":"` + password + `"}`
 	for _, p := range []string{"fallback", "restore"} {
 		if w := b.do("POST", "/api/network/dns/"+p, `{"current_password":"wrong"}`, true); errCode(w) != server.CodeBadCredentials {
