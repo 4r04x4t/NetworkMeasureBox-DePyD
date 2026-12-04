@@ -173,5 +173,12 @@
  "speedlog.test.summary": "{time} · {engine} · {status} · ↓ {down} · ↑ {up} · ping {ping}",
  "speedlog.footer": "Boîtier {box}, généré le {generated}, version {version}.",
  "speedlog.downloads.detailed": "Tests de débit, tous les détails (CSV)",
- "speedlog.downloads.events": "Journal des événements (CSV)"
+ "speedlog.downloads.events": "Journal des événements (CSV)",
+ "results.title": "Résultats de mesure",
+ "results.intro": "Téléchargez les résultats de ce boîtier de mesure et envoyez-les au spécialiste qui les a demandés.",
+ "results.report": "Rapport complet (HTML, dernières 24 heures)",
+ "results.speed": "Tests de débit (CSV, dernières 24 heures)",
+ "results.ping": "Résumé des pings (CSV, dernières 24 heures)",
+ "results.outages": "Coupures (CSV, dernières 24 heures)",
+ "results.note": "Lecture seule. Modifier les réglages demande le mot de passe administrateur."
 }

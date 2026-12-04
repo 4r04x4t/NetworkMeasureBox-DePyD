@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"nmb/internal/config/schema"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -115,7 +116,8 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 	}
 	cfg := server.Config{Clock: p.Clock, UI: p.UI, Auth: g.login, Health: health(p.Record),
 		Trust: trust.Trust, Interface: trust.Interface, Notice: p.Notice, Audit: p.Audit,
-		Language: func() string { return g.box.stored()["web.language"] }}
+		Language:      func() string { return g.box.stored()["web.language"] },
+		PublicResults: g.box.p.publicResults(schema.Load()), PublicPeer: lanPeer(trust.Interface, kernelPrefixes)}
 	if area != nil {
 		cfg.Jobs = area
 	}

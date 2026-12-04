@@ -173,5 +173,12 @@
  "speedlog.test.summary": "{time} · {engine} · {status} · ↓ {down} · ↑ {up} · ping {ping}",
  "speedlog.footer": "Cutia {box}, generat {generated}, versiunea {version}.",
  "speedlog.downloads.detailed": "Teste de viteză, toate detaliile (CSV)",
- "speedlog.downloads.events": "Jurnal de evenimente (CSV)"
+ "speedlog.downloads.events": "Jurnal de evenimente (CSV)",
+ "results.title": "Rezultatele măsurătorilor",
+ "results.intro": "Descărcați rezultatele acestui dispozitiv de măsurare și trimiteți-le specialistului care le-a cerut.",
+ "results.report": "Raport complet (HTML, ultimele 24 de ore)",
+ "results.speed": "Teste de viteză (CSV, ultimele 24 de ore)",
+ "results.ping": "Rezumat ping (CSV, ultimele 24 de ore)",
+ "results.outages": "Întreruperi (CSV, ultimele 24 de ore)",
+ "results.note": "Doar citire. Schimbarea setărilor cere parola administratorului."
 }

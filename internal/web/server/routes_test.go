@@ -215,6 +215,9 @@ func TestPublicResults(t *testing.T) {
 	want(t, "setup route stays closed", b.get("/api/test/setup"), 401, server.CodeUnauthenticated)
 	want(t, "every POST stays closed", b.post("/api/test/lang", "{}"), 401, server.CodeUnauthenticated)
 	want(t, "logout stays closed", b.post("/api/auth/logout", ""), 401, server.CodeUnauthenticated)
+	b.publicRefused.Store(true)
+	want(t, "on, but not a LAN client (WAN or VPN)", b.get("/api/test/results"), 401, server.CodeUnauthenticated)
+	b.publicRefused.Store(false)
 	far := b.do(req{target: "/api/test/results", local: untrusted, remote: farClient, host: "192.0.2.1"})
 	want(t, "on, untrusted network", far, 403, server.CodeUntrustedNetwork)
 	b.public.Store(false)
@@ -299,4 +302,14 @@ func TestPathValues(t *testing.T) {
 	}
 	want(t, "no segment", b.get("/api/test/items/", s.headers()...), 404, server.CodeNotFound)
 	want(t, "two segments", b.get("/api/test/items/a/b", s.headers()...), 404, server.CodeNotFound)
+}
+
+// SMALLGAPS d: without a LAN rule (PublicPeer nil) the switch alone opens nothing.
+func TestPublicResultsNeedPeerRule(t *testing.T) {
+	b, e := roleBed(t, func(c *server.Config) { c.Trust, c.PublicPeer = trustOf, nil })
+	b.public.Store(true)
+	want(t, "on, no peer rule", b.get("/api/test/results"), 401, server.CodeUnauthenticated)
+	if e.runs.Load() != 0 {
+		t.Fatal("ran without the peer rule")
+	}
 }

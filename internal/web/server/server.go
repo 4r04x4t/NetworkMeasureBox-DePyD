@@ -95,6 +95,10 @@ type Config struct {
 	FirstStartOpen func() bool
 	// PublicResults reports [web] public_results; nil: off.
 	PublicResults func() bool
+	// PublicPeer says whether a request without a session may see the public results: a client
+	// of the box's own LAN, never one of the WAN or a VPN (package SMALLGAPS d); nil: nobody,
+	// so the switch alone opens nothing.
+	PublicPeer func(peer netip.Addr, local netip.AddrPort) bool
 	// Names are the host names and address literals the box answers to besides localhost, the
 	// loopback addresses and the address a connection arrived on; read on every request.
 	Names func() []string
@@ -384,24 +388,30 @@ func (s *Server) mustChange(x *exchange) *Error {
 		return nil
 	}
 	x.session = false
-	if s.needsSession(x.route) {
+	if s.needsSession(x) {
 		return errCode(CodePasswordChangeRequired, "the password must be changed first")
 	}
 	x.cookie, x.token = "", ""
 	return nil
 }
 
-// needsSession: the route needs a session now.
-func (s *Server) needsSession(rt *Route) bool {
+// needsSession: the request's route needs a session now.
+func (s *Server) needsSession(x *exchange) bool {
+	rt := x.route
 	if rt.Role == RolePublic {
-		return !(s.cfg.PublicResults != nil && s.cfg.PublicResults())
+		return !s.publicOpen(x)
 	}
 	return rt.Role == RoleOwner || rt.Role == RoleFirstStart
 }
 
+// publicOpen: public results are switched on and the peer is a LAN client.
+func (s *Server) publicOpen(x *exchange) bool {
+	return s.cfg.PublicResults != nil && s.cfg.PublicResults() && s.cfg.PublicPeer != nil && s.cfg.PublicPeer(x.peer, x.local)
+}
+
 // role refuses a route that needs a session when the request has none.
 func (s *Server) role(x *exchange) *Error {
-	need := s.needsSession(x.route)
+	need := s.needsSession(x)
 	switch {
 	case !need || x.session:
 		return nil

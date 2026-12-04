@@ -96,18 +96,26 @@ func New(d Deps) (*Area, error) {
 // Registrar is where the area puts its routes.
 type Registrar interface{ Register(server.Route) error }
 
-// Register adds the routes (owner only).
+// Register adds the owner's routes and the public results' routes.
 func (a *Area) Register(r Registrar) error {
 	win := server.Field{Name: "window", Kind: server.KindStr, Min: 2, Max: 5, Check: window.MatchString}
 	dl := server.Field{Name: "download", Kind: server.KindStr, Min: 1, Max: 1, Check: func(s string) bool { return s == "1" }}
-	for _, rt := range []server.Route{
+	if err := registerAll(r, []server.Route{
 		{ID: RouteDossier, Method: http.MethodGet, Pattern: pathDossier, Role: server.RoleOwner, Rate: server.RateAction,
 			Lang: true, Query: []server.Field{win}, Handler: a.serveDossier},
 		{ID: RouteCSV, Method: http.MethodGet, Pattern: pathCSV, Role: server.RoleOwner, Rate: server.RateAction,
 			Query: []server.Field{win}, Handler: a.serveCSV},
 		{ID: RouteSpeedLog, Method: http.MethodGet, Pattern: pathSpeedLog, Role: server.RoleOwner, Rate: server.RateAction,
 			Lang: true, Query: []server.Field{win, dl}, Handler: a.serveSpeedLog},
-	} {
+	}); err != nil {
+		return err
+	}
+	return a.registerPublic(r)
+}
+
+// registerAll adds routes.
+func registerAll(r Registrar, routes []server.Route) error {
+	for _, rt := range routes {
 		if err := r.Register(rt); err != nil {
 			return err
 		}
@@ -162,24 +170,30 @@ func (a *Area) serveDossier(r *server.Request) server.Answer {
 	if bad != nil {
 		return *bad
 	}
-	if !a.enter(r.Ctx) {
-		return refuse(server.CodeOverloaded, "", "another report is being made")
-	}
-	defer a.leave()
-	d, err := a.d.Load(r.Ctx, start, end)
-	if err != nil {
-		return refuse(server.CodeUnavailable, "", "the stored measurements cannot be read")
-	}
 	q := "?window=" + r.Query.Str("window")
 	if !r.Query.Has("window") {
 		q = "?window=24h"
 	}
-	d.CSV = csvLinks(q)
+	return a.dossier(r.Ctx, r.Query.Str("lang"), start, end, csvLinks(pathCSVBase, q))
+}
+
+// dossier renders the window's dossier in lang with links to its CSV files, signed when a key
+// is there.
+func (a *Area) dossier(ctx context.Context, lang string, start, end int64, links dossier.CSVLinks) server.Answer {
+	if !a.enter(ctx) {
+		return refuse(server.CodeOverloaded, "", "another report is being made")
+	}
+	defer a.leave()
+	d, err := a.d.Load(ctx, start, end)
+	if err != nil {
+		return refuse(server.CodeUnavailable, "", "the stored measurements cannot be read")
+	}
+	d.CSV = links
 	s := a.signer()
 	if s != nil {
 		d.KeyFingerprint = s.Fingerprint()
 	}
-	b, err := dossier.Render(r.Ctx, a.d.Catalogue, r.Query.Str("lang"), d)
+	b, err := dossier.Render(ctx, a.d.Catalogue, lang, d)
 	if err != nil {
 		return refuse(server.CodeInternal, "", "the report could not be made")
 	}
@@ -187,7 +201,7 @@ func (a *Area) serveDossier(r *server.Request) server.Answer {
 		b = s.Seal(b, sign.HTML)
 	}
 	return server.Answer{Body: server.Document{Type: server.DocHTML, Inline: true, Bytes: b,
-		FileName: FileName(d.BoxID, start, end, r.Query.Str("lang"))}}
+		FileName: FileName(d.BoxID, start, end, lang)}}
 }
 
 func (a *Area) serveCSV(r *server.Request) server.Answer {
@@ -199,12 +213,17 @@ func (a *Area) serveCSV(r *server.Request) server.Answer {
 	if bad != nil {
 		return *bad
 	}
-	if !a.enter(r.Ctx) {
+	return a.csv(r.Ctx, kind, start, end)
+}
+
+// csv is one kind's CSV file of the window, signed when a key is there.
+func (a *Area) csv(ctx context.Context, kind string, start, end int64) server.Answer {
+	if !a.enter(ctx) {
 		return refuse(server.CodeOverloaded, "", "another report is being made")
 	}
 	defer a.leave()
 	var b bytes.Buffer
-	if err := a.d.CSV(r.Ctx, kind, start, end, &b); err != nil {
+	if err := a.d.CSV(ctx, kind, start, end, &b); err != nil {
 		return refuse(server.CodeUnavailable, "", "the stored measurements cannot be read")
 	}
 	out := b.Bytes()
@@ -215,10 +234,10 @@ func (a *Area) serveCSV(r *server.Request) server.Answer {
 		FileName: "nmb-" + kind + "_" + stamp(start) + "_" + stamp(end) + ".csv"}}
 }
 
-// csvLinks are the window's data files (q: "?window=...").
-func csvLinks(q string) dossier.CSVLinks {
-	return dossier.CSVLinks{Ping: pathCSVBase + KindPing + q, Speed: pathCSVBase + KindSpeed + q, Outages: pathCSVBase + KindOutages + q,
-		SpeedDetailed: pathCSVBase + KindSpeedDetailed + q, Events: pathCSVBase + KindEvents + q}
+// csvLinks are the window's data files under base (q: "?window=...").
+func csvLinks(base, q string) dossier.CSVLinks {
+	return dossier.CSVLinks{Ping: base + KindPing + q, Speed: base + KindSpeed + q, Outages: base + KindOutages + q,
+		SpeedDetailed: base + KindSpeedDetailed + q, Events: base + KindEvents + q}
 }
 
 const pathCSVBase = "/api/report/csv/"
@@ -256,7 +275,7 @@ func (a *Area) speedLog(ctx context.Context, w, lang string, download bool) serv
 	if err != nil {
 		return refuse(server.CodeUnavailable, "", "the stored measurements cannot be read")
 	}
-	d.CSV = csvLinks("?window=" + w)
+	d.CSV = csvLinks(pathCSVBase, "?window="+w)
 	s := a.signer()
 	if s != nil {
 		d.KeyFingerprint = s.Fingerprint()

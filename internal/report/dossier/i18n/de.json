@@ -173,5 +173,12 @@
  "speedlog.test.summary": "{time} · {engine} · {status} · ↓ {down} · ↑ {up} · ping {ping}",
  "speedlog.footer": "Box {box}, erstellt {generated}, Version {version}.",
  "speedlog.downloads.detailed": "Speedtests, alle Angaben (CSV)",
- "speedlog.downloads.events": "Ereignisprotokoll (CSV)"
+ "speedlog.downloads.events": "Ereignisprotokoll (CSV)",
+ "results.title": "Messergebnisse",
+ "results.intro": "Laden Sie die Ergebnisse dieser Messbox herunter und senden Sie sie an die Fachperson, die sie angefordert hat.",
+ "results.report": "Vollständiger Bericht (HTML, letzte 24 Stunden)",
+ "results.speed": "Geschwindigkeitstests (CSV, letzte 24 Stunden)",
+ "results.ping": "Ping-Übersicht (CSV, letzte 24 Stunden)",
+ "results.outages": "Ausfälle (CSV, letzte 24 Stunden)",
+ "results.note": "Nur lesend. Für Änderungen an den Einstellungen ist das Administratorpasswort nötig."
 }

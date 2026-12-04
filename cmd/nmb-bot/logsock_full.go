@@ -45,7 +45,13 @@ func openLogSocket(stdout io.Writer, nmbd uint32, runDir, sock string) (io.Write
 	return io.MultiWriter(stdout, mirror{l: lg.Logger()}), func(ctx context.Context) { _ = s.Serve(ctx) }
 }
 
-// mirror copies the bot's JSON lines into the structured log, keeping level, event and values.
+// The ring's one event: the bot's own event code is its value "event".
+const (
+	eventBotLine = "bot_line"
+	msgBotLine   = "a line of the bot"
+)
+
+// mirror copies the bot's JSON lines into the structured log, keeping the level, the bot's event (as the value "event") and the values.
 type mirror struct{ l *obslog.Logger }
 
 func (m mirror) Write(p []byte) (int, error) {
@@ -58,7 +64,8 @@ func (m mirror) Write(p []byte) (int, error) {
 		if len(line) == 0 || json.Unmarshal(line, &in) != nil {
 			continue
 		}
-		fs := make([]obslog.Field, 0, len(in.Values))
+		fs := make([]obslog.Field, 0, len(in.Values)+1)
+		fs = append(fs, obslog.Code("event", in.Event))
 		for _, k := range slices.Sorted(maps.Keys(in.Values)) {
 			raw := in.Values[k]
 			var n int64
@@ -72,11 +79,11 @@ func (m mirror) Write(p []byte) (int, error) {
 		}
 		switch in.Level {
 		case "error":
-			m.l.Error(in.Event, in.Event, nil, fs...)
+			m.l.Error(eventBotLine, msgBotLine, nil, fs...)
 		case "warn":
-			m.l.Warn(in.Event, in.Event, fs...)
+			m.l.Warn(eventBotLine, msgBotLine, fs...)
 		default:
-			m.l.Info(in.Event, in.Event, fs...)
+			m.l.Info(eventBotLine, msgBotLine, fs...)
 		}
 	}
 	return len(p), nil

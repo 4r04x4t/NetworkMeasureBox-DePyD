@@ -5,8 +5,8 @@ package fulld
 import (
 	"context"
 	"slices"
-	"strings"
 
+	"nmb/internal/config/ini"
 	"nmb/internal/config/schema"
 	"nmb/internal/redact"
 	"nmb/internal/web/api/backup"
@@ -56,19 +56,14 @@ func settingsValues(text string, keys *schema.Table) diagSettings {
 	if scrub.Rebuild(nil) != nil {
 		return diagSettings{Values: map[string]string{}, Redacted: d.Redacted, Error: "no_scrubber"}
 	}
-	section := ""
-	for line := range strings.Lines(cut) {
-		t := strings.TrimSpace(line)
-		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
-			section = strings.ToLower(strings.TrimSpace(t[1 : len(t)-1]))
-			continue
+	doc := ini.Parse([]byte(cut))
+	for _, section := range doc.Sections() {
+		for _, o := range doc.Options(section) {
+			name := section + "." + o.Key
+			if !slices.Contains(d.Redacted, name) {
+				d.Values[name] = string(scrub.Scrub(nil, []byte(o.Value)))
+			}
 		}
-		k, v, ok := strings.Cut(t, "=")
-		k = strings.ToLower(strings.TrimSpace(k))
-		if !ok || k == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, ";") || slices.Contains(d.Redacted, section+"."+k) {
-			continue
-		}
-		d.Values[section+"."+k] = string(scrub.Scrub(nil, []byte(strings.TrimSpace(v))))
 	}
 	return d
 }

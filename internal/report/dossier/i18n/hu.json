@@ -173,5 +173,12 @@
  "speedlog.test.summary": "{time} · {engine} · {status} · ↓ {down} · ↑ {up} · ping {ping}",
  "speedlog.footer": "Doboz: {box}, készült: {generated}, verzió: {version}.",
  "speedlog.downloads.detailed": "Sebességmérések, minden részlet (CSV)",
- "speedlog.downloads.events": "Eseménynapló (CSV)"
+ "speedlog.downloads.events": "Eseménynapló (CSV)",
+ "results.title": "Mérési eredmények",
+ "results.intro": "Töltsd le a mérőeszköz eredményeit, és küldd el annak a szakembernek, aki kérte.",
+ "results.report": "Teljes riport (HTML, utolsó 24 óra)",
+ "results.speed": "Sebességmérések (CSV, utolsó 24 óra)",
+ "results.ping": "Ping-összesítő (CSV, utolsó 24 óra)",
+ "results.outages": "Kimaradások (CSV, utolsó 24 óra)",
+ "results.note": "Csak olvasható. A beállítások módosításához rendszergazdai jelszó kell."
 }

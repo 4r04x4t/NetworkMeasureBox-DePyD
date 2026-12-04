@@ -173,5 +173,12 @@
  "speedlog.test.summary": "{time} · {engine} · {status} · ↓ {down} · ↑ {up} · ping {ping}",
  "speedlog.footer": "Пристрій {box}, створено {generated}, версія {version}.",
  "speedlog.downloads.detailed": "Тести швидкості, усі дані (CSV)",
- "speedlog.downloads.events": "Журнал подій (CSV)"
+ "speedlog.downloads.events": "Журнал подій (CSV)",
+ "results.title": "Результати вимірювань",
+ "results.intro": "Завантажте результати цього вимірювального пристрою та надішліть їх фахівцеві, який їх попросив.",
+ "results.report": "Повний звіт (HTML, останні 24 години)",
+ "results.speed": "Тести швидкості (CSV, останні 24 години)",
+ "results.ping": "Підсумок ping (CSV, останні 24 години)",
+ "results.outages": "Перебої (CSV, останні 24 години)",
+ "results.note": "Лише перегляд. Для зміни налаштувань потрібен пароль адміністратора."
 }
