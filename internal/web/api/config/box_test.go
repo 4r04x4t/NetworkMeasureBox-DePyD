@@ -63,7 +63,11 @@ func TestBoxKeysSetOne(t *testing.T) {
 	if bs.m["isp.contract_down_mbps"] != "500.0" || bs.m["speedtest.mixed_engines"] == "" || len(bs.m) != 16 {
 		t.Fatalf("stored %v", bs.m)
 	}
-	// package AUTO: the automation's keys, the cron and the fleet checked strictly
+}
+
+// Package AUTO: the automation's keys, the cron and the fleet checked strictly.
+func TestBoxKeysSetAutomation(t *testing.T) {
+	b, bs := boxBed(t, actionsAll)
 	for _, tc := range []struct{ key, text, code string }{
 		{"speedtest.schedule_cron", "*/15 * * * *", ""},
 		{"speedtest.schedule_cron", "*/5 * * *", "type"},
