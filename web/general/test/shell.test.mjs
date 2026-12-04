@@ -703,6 +703,19 @@ test('account: change the password', async () => {
   for (const n of ['pw_current', 'pw_new', 'pw_repeat']) assert.equal(field(env, n).value, '');
 });
 
+// SETWEB: a list of allowed words (speedtest.mixed_engines) is a text field, a single word a choice.
+test('settings: a list of words is a text field', async () => {
+  const config = { ...structuredClone(CONFIG), 'speedtest.mixed_engines': 'rtr,iperf3' };
+  config.config_meta['speedtest.mixed_engines'] = { source: 'web', allowed: ['ookla', 'rtr', 'iperf3'] };
+  const keys = structuredClone(KEYS);
+  keys.keys.push(ed('speedtest.mixed_engines', 'speedtest.mixed_engines', 'list<enum>', { allowed: ['ookla', 'rtr', 'iperf3'] }));
+  const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? structuredClone(config) : u === '/api/config/keys' ? structuredClone(keys) : null) });
+  const f = field(env, 'speedtest.mixed_engines');
+  assert.equal(f.tagName, 'INPUT');
+  assert.equal(f.value, 'rtr,iperf3');
+  assert.equal(field(env, 'iperf_direction').tagName, 'SELECT');
+});
+
 // The keys list cannot be read: the notice, and nothing can be saved without the rows.
 test('settings: config.keys unreachable gives its notice', async () => {
   const env = await boot('/speed/settings', { api: (u) => (u === '/api/config' ? structuredClone(CONFIG) : null) });

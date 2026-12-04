@@ -61,7 +61,8 @@ func ooklaEngine(state StateOpener, dial ooklasvc.Dial) runner.EngineMaker {
 		Version: ookla.EngineVersion,
 		Make: func(speedconf.Settings) (speed.Engine, error) {
 			a, in, _ := ooklaRecords(rtrState{o: state})
-			e, err := ookla.New(ookla.Deps{Install: in, Acceptance: a, Addrs: ifaceAddrs, Exec: ooklasvc.Client(dial)})
+			e, err := ookla.New(ookla.Deps{Install: in, Acceptance: a, Addrs: ifaceAddrs, Exec: ooklasvc.Client(dial),
+				ServerID: storedServerID(state)}) // the default server of the box settings (SETWEB)
 			if err != nil {
 				return nil, err // no typed nil in the interface
 			}

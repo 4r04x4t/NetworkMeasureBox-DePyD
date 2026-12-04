@@ -34,6 +34,7 @@ func BoxKeys() []string {
 	return []string{
 		"isp.name", "isp.connection_type", "isp.account_id", "isp.circuit_id",
 		"isp.contract_down_mbps", "isp.contract_up_mbps", "isp.guaranteed_down_mbps", "isp.guaranteed_up_mbps",
+		"speedtest.automated_engine", "speedtest.mixed_engines", "speedtest.schedule_mode", "speedtest.server_id",
 	}
 }
 

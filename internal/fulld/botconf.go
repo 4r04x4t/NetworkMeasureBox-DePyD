@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"nmb/internal/config/schema"
@@ -166,4 +167,18 @@ func botConfVerb(b botConf) ipc.Verb {
 			}
 			return map[string]map[string]string{"values": m}, nil
 		}}
+}
+
+// storedServerID is speedtest.server_id of the box settings file (package SETWEB): the Ookla
+// server a test asks for; 0 (the program's choice) when it is not set or not readable.
+func storedServerID(o StateOpener) uint32 {
+	m, err := readKVAt(o, boxConfFile, boxConfBytes, parseBoxConf)
+	if err != nil {
+		return 0
+	}
+	n, err := strconv.ParseUint(m["speedtest.server_id"], 10, 32)
+	if err != nil || n > 1<<31-1 {
+		return 0
+	}
+	return uint32(n)
 }

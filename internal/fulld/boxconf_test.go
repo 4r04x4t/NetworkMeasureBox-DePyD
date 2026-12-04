@@ -8,6 +8,7 @@ import (
 
 	"nmb/internal/config/speedconf"
 
+	"nmb/internal/config/schema"
 	"nmb/internal/web/api/config"
 )
 
@@ -15,19 +16,23 @@ import (
 // hand-edited line cannot hand nmbd a bad value), and a written file reads back the same.
 func TestBoxConfRoundTrip(t *testing.T) {
 	got := parseBoxConf([]byte("isp.contract_down_mbps = 250\nisp.account_id = 4711-A\ntelegram.token = 1:x\n" +
-		"isp.connection_type = pigeon\nisp.connection_type = fiber\ngarbage\n"))
-	want := map[string]string{"isp.contract_down_mbps": "250.0", "isp.account_id": "4711-A", "isp.connection_type": "fiber"}
+		"data_cap.period = day\nspeedtest.automated_engine = ookla\nspeedtest.server_id = 0\ngarbage\n"))
+	want := map[string]string{"isp.contract_down_mbps": "250.0", "isp.account_id": "4711-A", "speedtest.automated_engine": "ookla",
+		"speedtest.server_id": "auto"} // 0 is the key's word for the program's choice
 	if !maps.Equal(got, want) {
 		t.Fatalf("parsed %v", got)
 	}
 	p := boxPlaces(t)
 	b := boxConf{p}
-	vals := map[string]string{"isp.name": "Example Net", "isp.circuit_id": "C-1", "isp.contract_up_mbps": "40.0"}
+	vals := map[string]string{"isp.name": "Example Net", "speedtest.server_id": "1234", "speedtest.schedule_mode": "manual"}
 	if err := b.Write(vals); err != nil {
 		t.Fatal(err)
 	}
 	if m, err := b.Read(); err != nil || !maps.Equal(m, vals) {
 		t.Fatalf("read back %v %v", m, err)
+	}
+	if id := storedServerID(StateOpener{Open: p.openState, Rule: p.fileRule()}); id != 1234 {
+		t.Fatalf("server id %d", id)
 	}
 	if err := b.Write(map[string]string{"isp.name": "a\nb = c"}); err == nil {
 		t.Fatal("a value with a line break was written")
@@ -35,22 +40,24 @@ func TestBoxConfRoundTrip(t *testing.T) {
 	if err := b.Write(nil); err != nil {
 		t.Fatal(err)
 	}
-	if m, err := b.Read(); err != nil || len(m) != 0 {
-		t.Fatalf("after removal %v %v", m, err)
+	if id := storedServerID(StateOpener{Open: p.openState, Rule: p.fileRule()}); id != 0 {
+		t.Fatalf("server id %d after removal", id)
 	}
 }
 
-// SETWEB slice 2: what the page stores is what nmbd uses: the connection type in the merged
-// settings read and the report's contract.
+// SETWEB slices 2-3: what the page stores is what nmbd uses: the merged settings read (engine
+// choice, schedule mode, connection type) and the report's contract.
 func TestBoxSettingsReachTheDaemon(t *testing.T) {
 	p := boxPlaces(t)
-	if err := (boxConf{p}).Write(map[string]string{"isp.connection_type": "fiber",
+	if err := (boxConf{p}).Write(map[string]string{"speedtest.automated_engine": "cloudflare", "speedtest.mixed_engines": "rtr,iperf3",
+		"speedtest.schedule_mode": "manual", "isp.connection_type": "fiber",
 		"isp.name": "Example Net", "isp.contract_down_mbps": "500.0", "isp.guaranteed_up_mbps": "20.5"}); err != nil {
 		t.Fatal(err)
 	}
 	conf := p.webSettings().Read()
-	if conf.ISP.ConnectionType != "fiber" {
-		t.Fatalf("settings %+v", conf.ISP)
+	if conf.Speedtest.AutomatedEngine != schema.SpeedtestAutomatedEngineCloudflare || len(conf.Speedtest.MixedEngines) != 2 ||
+		conf.Speedtest.ScheduleMode != schema.SpeedtestScheduleModeManual || conf.ISP.ConnectionType != "fiber" {
+		t.Fatalf("settings %+v %+v %+v", conf.Speedtest, conf.DataCap, conf.ISP)
 	}
 	f := readISP(ispConf{src: p.speedconfSource(), box: boxConf{p}})
 	if f.provider != "Example Net" || f.contract.OfferedDown != 500_000_000 || f.contract.GuaranteedUp != 20_500_000 {
