@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"nmb/internal/obs/svclog"
 	"slices"
 	"strconv"
 	"sync"
@@ -31,6 +32,7 @@ type Service struct {
 	Reason string                       // why Kernel is nil
 	Synced func() bool                  // the wall clock is synchronised (nil: never trusted)
 	Logf   func(code string)            // events: codes and peer names only, never a key or an endpoint
+	LogSvc *svclog.Svc                  // the structured log and its run-time level (brief C-03c); nil: none
 	Now    func() time.Time             // wall time for created_ts (nil: Clock.Wall)
 	Gen    func() (psk, priv wgkey.Key) // key source (nil: wgkey)
 	Netd   Netd                         // nil: no firewall inputs are reported (tests)

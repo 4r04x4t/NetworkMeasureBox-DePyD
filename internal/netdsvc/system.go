@@ -9,6 +9,8 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	obslog "nmb/internal/obs/log"
+	"nmb/internal/obs/svclog"
 	"os"
 	"os/signal"
 	"strconv"
@@ -41,6 +43,7 @@ const (
 	APLeaseFile    = "/var/lib/nmb-netd/leases-ap.json" // the access point's DHCP service
 	WANLeaseFile   = "/var/lib/nmb-netd/wan_lease.json"
 	LANFile        = "/run/nmb-netd/lan.json"
+	RunDir         = "/run/nmb-netd" // RuntimeDirectory: the socket, lan.json and the log level
 )
 
 const (
@@ -78,6 +81,14 @@ func readSmall(p string) []byte {
 // ServeSystem is nmb-netd --serve: the watcher, the tuning, the loop and the status socket
 // (mode 0666; SO_PEERCRED admits nmbd and root only) until SIGTERM or SIGINT.
 func ServeSystem(stderr io.Writer) int {
+	lg, lerr := svclog.Open(obslog.CompNetd(), svclog.Options{Out: stderr,
+		Journal: obslog.JournalMatches(os.Getenv("JOURNAL_STREAM"), os.Stderr), RunDir: RunDir, Trace: true})
+	if lerr == nil {
+		defer lg.Close()
+		stderr = lg.TextWriter("nmb-netd: ")
+	} else {
+		_, _ = fmt.Fprintf(stderr, "nmb-netd: log_unstructured %v\n", lerr)
+	}
 	logf := func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-netd: %s\n", code) }
 	refuse := func(why string, err error) int {
 		_, _ = fmt.Fprintf(stderr, "nmb-netd: refused: %s: %v\n", why, err)
@@ -133,6 +144,9 @@ func ServeSystem(stderr io.Writer) int {
 	}
 	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, VPNUIDs: vpnUIDs(uid), Status: loop.Status, Mode: loop.Mode.Call,
 		VPN: loop.VPNCall, Net: loop.Mode.NetCall, Forward: loop.ForwardCall, Wifi: wifiRead, Station: sc.call, Clock: clk, Logf: logf}
+	if lerr == nil {
+		s.Log = lg
+	}
 	if err := s.Serve(ctx); err != nil {
 		return refuse("serve", err)
 	}

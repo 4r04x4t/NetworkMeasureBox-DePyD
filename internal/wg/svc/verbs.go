@@ -5,6 +5,7 @@ package svc
 import (
 	"context"
 	"encoding/json"
+	"nmb/internal/obs/svclog"
 
 	"nmb/internal/wg/ctlproto"
 )
@@ -17,6 +18,22 @@ type Reply = ctlproto.Reply
 
 // Call runs one verb.
 func (s *Service) Call(ctx context.Context, r Request) Reply {
+	if r.Verb == svclog.VerbTail {
+		pg, code := s.LogSvc.Tail(r.Level, r.Q, r.Limit, r.After)
+		if code != "" {
+			return Reply{Code: code}
+		}
+		b, _ := json.Marshal(pg)
+		return Reply{OK: true, Tail: b}
+	}
+	if svclog.IsVerb(r.Verb) {
+		st, code := s.LogSvc.Answer(r.Verb, r.Level, r.Minutes, r.MaxMinutes, r.By)
+		if code != "" {
+			return Reply{Code: code}
+		}
+		b, _ := json.Marshal(st)
+		return Reply{OK: true, Log: b}
+	}
 	switch r.Verb {
 	case "status":
 		b, _ := json.Marshal(s.Status(ctx))

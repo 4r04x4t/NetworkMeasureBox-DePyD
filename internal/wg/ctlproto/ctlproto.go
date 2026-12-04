@@ -27,6 +27,15 @@ type Request struct {
 	Endpoint  string          `json:"endpoint,omitempty"`   // peer.add: hostport
 	PublicKey string          `json:"public_key,omitempty"` // peer.add: the device's own key
 	Settings  json.RawMessage `json:"settings,omitempty"`   // settings.set: port, subnet, subnet_ipv6, dns, public_endpoint
+	// log.level (brief C-03c): level, minutes (0 resets), the caller's [logging] debug_ttl_min, actor.
+	Level      string `json:"level,omitempty"`
+	Minutes    int    `json:"minutes,omitempty"`
+	MaxMinutes int    `json:"max_minutes,omitempty"`
+	By         string `json:"by,omitempty"`
+	// log.tail: the lowest level, a search text, the line count, the cursor of the last read.
+	Q     string          `json:"q,omitempty"`
+	Limit int             `json:"limit,omitempty"`
+	After json.RawMessage `json:"after,omitempty"`
 }
 
 // Reply is the real outcome (KF-0237). Issued is the one-time profile of peer.add.
@@ -36,6 +45,8 @@ type Reply struct {
 	Applied *bool           `json:"applied,omitempty"`
 	Status  json.RawMessage `json:"status,omitempty"`
 	Issued  json.RawMessage `json:"issued,omitempty"`
+	Log     json.RawMessage `json:"log,omitempty"`  // log.get, log.level: the level in force
+	Tail    json.RawMessage `json:"tail,omitempty"` // log.tail: a page of lines
 }
 
 // Decode reads one request strictly: one object, known fields only, nothing after it.

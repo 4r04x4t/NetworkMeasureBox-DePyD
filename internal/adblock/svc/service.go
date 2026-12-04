@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"nmb/internal/obs/svclog"
 	"sync"
 	"time"
 
@@ -36,6 +37,7 @@ type Service struct {
 	Own      func() []netip.Addr // the box's own addresses
 	Fetcher  *lists.Fetcher
 	Logf     func(code string)
+	LogSvc   *svclog.Svc // the structured log and its run-time level (brief C-03c); nil: none
 
 	h      *serve.Handler
 	pool   *upstream.Pool

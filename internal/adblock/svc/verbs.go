@@ -3,6 +3,8 @@
 package svc
 
 import (
+	obslog "nmb/internal/obs/log"
+	"nmb/internal/obs/svclog"
 	"slices"
 	"strings"
 	"time"
@@ -18,9 +20,11 @@ type Request = ctlproto.Request
 
 // Reply is the real outcome (KF-0237).
 type Reply struct {
-	OK     bool    `json:"ok"`
-	Code   string  `json:"code,omitempty"` // invalid, not_found, busy
-	Status *Status `json:"status,omitempty"`
+	OK     bool          `json:"ok"`
+	Code   string        `json:"code,omitempty"` // invalid, not_found, busy
+	Status *Status       `json:"status,omitempty"`
+	Log    *svclog.State `json:"log,omitempty"`
+	Tail   *obslog.Page  `json:"tail,omitempty"`
 }
 
 // Today is the day's counts; Share is null without queries (never 0).
@@ -58,6 +62,20 @@ type Status struct {
 
 // Call runs one verb.
 func (s *Service) Call(r Request) Reply {
+	if r.Verb == svclog.VerbTail {
+		pg, code := s.LogSvc.Tail(r.Level, r.Q, r.Limit, r.After)
+		if code != "" {
+			return Reply{Code: code}
+		}
+		return Reply{OK: true, Tail: pg}
+	}
+	if svclog.IsVerb(r.Verb) {
+		st, code := s.LogSvc.Answer(r.Verb, r.Level, r.Minutes, r.MaxMinutes, r.By)
+		if code != "" {
+			return Reply{Code: code}
+		}
+		return Reply{OK: true, Log: st}
+	}
 	switch r.Verb {
 	case "status":
 		st := s.Status()

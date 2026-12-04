@@ -6,6 +6,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	obslog "nmb/internal/obs/log"
+	"nmb/internal/obs/svclog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -19,6 +21,7 @@ import (
 // Fixed system places.
 const (
 	StateDir   = "/var/lib/nmb-wg"
+	runDir     = "/run/nmb-wg" // RuntimeDirectory: the socket and level.json
 	passwdPath = "/etc/passwd"
 	peerUser   = "nmbd"
 	botUser    = "nmb-bot"
@@ -30,6 +33,14 @@ const (
 // ServeSystem is nmb-wg --serve until SIGTERM or SIGINT.
 func ServeSystem(stderr io.Writer) int {
 	logf := func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-wg: %s\n", code) }
+	lg, lerr := svclog.Open(obslog.CompVpn(), svclog.Options{Out: stderr,
+		Journal: obslog.JournalMatches(os.Getenv("JOURNAL_STREAM"), os.Stderr), RunDir: runDir})
+	if lerr == nil {
+		defer lg.Close()
+		logf = func(code string) { lg.Logf("%s", code) }
+	} else {
+		logf("log_unstructured " + lerr.Error())
+	}
 	b, _ := readFile(passwdPath, 1<<20)
 	uid, ok := ooklasvc.LookupUID(b, peerUser)
 	if !ok {
@@ -45,6 +56,9 @@ func ServeSystem(stderr io.Writer) int {
 	defer stop()
 	s := &Service{Clock: clock.New(nil, nil), Store: Store{Dir: StateDir}, Logf: logf, Synced: synced,
 		Netd: NetdSocketClient{Path: NetdSocket}}
+	if lerr == nil {
+		s.LogSvc = lg
+	}
 	closeK := s.openKernel(ctx)
 	defer closeK()
 	done := make(chan struct{})

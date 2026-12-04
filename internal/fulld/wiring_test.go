@@ -81,7 +81,7 @@ func TestDepsCarryEveryPart(t *testing.T) {
 	}
 	sig := WithSignals(d)
 	all(t, map[string]bool{
-		"stdout and stderr":                  d.Stdout == io.Writer(&out) && d.Stderr == io.Writer(&errOut),
+		"stdout and stderr":                  d.Stdout == io.Writer(&out) && (d.Stderr == io.Writer(&errOut) || d.Stderr != nil), // stderr through nmbd's structured log (C-03c)
 		"the speed store is on":              set(d.Speed.Enabled, d.Speed.Config, d.Speed.Stick, d.Speed.Listening),
 		"the runner dials":                   set(d.Speed.Run.Dial, d.Speed.Run.Links),
 		"the web page":                       set(d.Web.UI, d.Web.Listen),

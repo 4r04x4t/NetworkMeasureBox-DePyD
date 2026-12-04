@@ -77,6 +77,15 @@
       ]
     },
     {
+      "id": "devlog",
+      "path": "/devlog",
+      "title_key": "page.devlog.title",
+      "label_key": "page.devlog.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "update",
       "path": "/update",
       "title_key": "page.update.title",

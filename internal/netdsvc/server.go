@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/obs/svclog"
 )
 
 // The socket and its limits.
@@ -46,6 +47,9 @@ type Server struct {
 	Forward func(ctx context.Context, r ForwardRequest) ForwardReply
 	Clock   clock.Clock
 	Logf    func(code string)
+	// Log is the structured log with its run-time level (log.get, log.level); nil: refused as
+	// unsupported.
+	Log *svclog.Svc
 }
 
 // Serve accepts until ctx ends or the listener fails; one connection at a time is enough for a
@@ -101,6 +105,8 @@ func (s *Server) handle(c *net.UnixConn) {
 	case strings.HasPrefix(opOf(line), "net."):
 		b = s.netVerb(line)
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
+	case strings.HasPrefix(opOf(line), "log."):
+		b = s.logVerb(line)
 	case strings.HasPrefix(opOf(line), "wifi."):
 		b = s.wifiOpVerb(line)
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))

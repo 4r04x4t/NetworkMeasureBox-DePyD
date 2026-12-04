@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
+	obslog "nmb/internal/obs/log"
+	"nmb/internal/obs/svclog"
+	"os"
 	"os/signal"
 	"runtime/debug"
 	"syscall"
@@ -21,6 +24,7 @@ import (
 // Fixed system places.
 const (
 	StateDir   = "/var/lib/nmb-adblock"
+	runDir     = "/run/nmb-adblock" // RuntimeDirectory: the socket and level.json
 	passwdPath = "/etc/passwd"
 	peerUser   = "nmbd"
 )
@@ -28,6 +32,14 @@ const (
 // ServeSystem is nmb-adblock --serve until SIGTERM or SIGINT.
 func ServeSystem(stderr io.Writer) int {
 	logf := func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-adblock: %s\n", code) }
+	lg, lerr := svclog.Open(obslog.CompAdblock(), svclog.Options{Out: stderr,
+		Journal: obslog.JournalMatches(os.Getenv("JOURNAL_STREAM"), os.Stderr), RunDir: runDir})
+	if lerr == nil {
+		defer lg.Close()
+		logf = func(code string) { lg.Logf("%s", code) }
+	} else {
+		logf("log_unstructured " + lerr.Error())
+	}
 	uid, ok := ooklasvc.LookupUID(readSmall(passwdPath), peerUser)
 	if !ok {
 		logf("refused: no_user " + peerUser)
@@ -43,6 +55,9 @@ func ServeSystem(stderr io.Writer) int {
 	clk := clock.New(nil, nil)
 	s := New(clk, Store{Dir: StateDir})
 	s.Logf = logf
+	if lerr == nil {
+		s.LogSvc = lg
+	}
 	s.Resolver = func() []netip.Addr { return dhcpd.DNSFrom(readSmall) }
 	s.Own = upstream.OwnAddrs
 	s.Fetcher = &lists.Fetcher{Agent: identity() + " (adblock)", Own: upstream.OwnAddrs, Now: clk.Wall}

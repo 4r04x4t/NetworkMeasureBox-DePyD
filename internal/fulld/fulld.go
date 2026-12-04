@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"nmb/internal/obs/svclog"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -90,6 +91,8 @@ type Places struct {
 	// RunRoot and StateRoot hold the daemon's two folders, both named "nmbd"; ConfFolder holds
 	// nmb.conf; WebLogin is the web page's password hash.
 	RunRoot, StateRoot, ConfFolder, WebLogin string
+	// log is the daemon's own structured log (brief C-03c), set by Deps; nil: none.
+	log *svclog.Svc
 	// TailscaleSocket is the system tailscaled's LocalAPI socket (N-15g); "": no Tailscale area and
 	// no tailscale line in --status.
 	TailscaleSocket string
@@ -176,6 +179,7 @@ func (p Places) LoginOwner() login.Owner {
 // The clock is made inside the body from the boot source.
 func Deps(p Places, stdout, stderr io.Writer) routerd.Deps {
 	p.eraseMarkedHistory() // a factory reset's history erase (brief GAPS 1), before anything is opened
+	p.log, stderr = openNmbdLog(p.RunRoot, stderr)
 	return routerd.Deps{
 		Boot:            routerd.NewBootSource(),
 		Folder:          p.Folder(),
@@ -379,7 +383,7 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	g := p.newGeneralWeb(gl)
 	g.areas = append(g.areas, p.updateArea(clk)) // package P-02
 	if links != nil {
-		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), adblockArea(clk), wgArea(clk), p.backupArea(netdDial, clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk))
+		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), adblockArea(clk), wgArea(clk), p.backupArea(netdDial, clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk), p.devlogArea(clk))
 	}
 	w := &loginWatch{state: p.WebLoginState, clk: clk}
 	d.General, d.Outages, d.Status = g.build, g.setOutages, g.setFeed
