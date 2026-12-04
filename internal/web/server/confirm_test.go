@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -121,7 +120,7 @@ func TestP3_SessionKeyOpaque(t *testing.T) {
 		forms := []string{s.cookie, hex.EncodeToString(raw), strings.ToUpper(hex.EncodeToString(raw)),
 			base64.StdEncoding.EncodeToString(raw), string(raw)}
 		for _, k := range []string{k1, k2} {
-			if slices.ContainsFunc(forms, func(f string) bool { return strings.Contains(k, f) || strings.Contains(f, k) }) {
+			if overlaps(k, forms) {
 				t.Fatalf("the session key holds the token")
 			}
 		}
@@ -130,7 +129,7 @@ func TestP3_SessionKeyOpaque(t *testing.T) {
 		p.mu.Lock()
 		for _, r := range p.seen {
 			dump := fmt.Sprintf("%#v %+v", *r, *r)
-			if slices.ContainsFunc(forms[:4], func(f string) bool { return strings.Contains(dump, f) }) {
+			if holdsAny(dump, forms[:4]) {
 				t.Fatalf("a Request carries the token: %s", dump)
 			}
 		}
@@ -147,4 +146,24 @@ func TestP3_SessionKeyPerProcess(t *testing.T) {
 	if k1 == k2 || len(k1) != 43 || k1 != server.SessionKeyOf(b1.srv, token) {
 		t.Fatalf("keys %q %q", k1, k2)
 	}
+}
+
+// overlaps: k holds one of forms, or one of forms holds k.
+func overlaps(k string, forms []string) bool {
+	for _, f := range forms {
+		if strings.Contains(k, f) || strings.Contains(f, k) {
+			return true
+		}
+	}
+	return false
+}
+
+// holdsAny: text holds one of forms.
+func holdsAny(text string, forms []string) bool {
+	for _, f := range forms {
+		if strings.Contains(text, f) {
+			return true
+		}
+	}
+	return false
 }
