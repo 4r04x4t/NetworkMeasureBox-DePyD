@@ -24,7 +24,7 @@
       },
       "id": "config.load.extra-servers-bad-item",
       "input": {
-        "file": "[iperf]\nextra_servers = a.example.com:5201; bad host!, b.example.net\n"
+        "file": "[iperf]\nextra_servers = a.example.com:5201; bad_host!, b.example.net\n"
       },
       "local": ["F04a-R04"],
       "provenance": {

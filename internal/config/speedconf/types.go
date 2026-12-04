@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"nmb/internal/config/schema"
 )
@@ -193,7 +194,7 @@ func parseHostPort(s string) (string, error) {
 	return h + ":" + port, nil
 }
 
-// parseList: items split at the row's separators, trimmed, empty items dropped, at most the
+// parseList: items split at the row's separators (default "," and ";") and at white space, trimmed, empty items dropped, at most the
 // row's bytes. Where the row says "drop", a bad item and every item after the row's item limit
 // are dropped (dropped counts them); elsewhere either makes the whole value invalid.
 func parseList(s string, k schema.Key, item func(string) (string, error)) (out []string, dropped int, err error) {
@@ -202,9 +203,9 @@ func parseList(s string, k schema.Key, item func(string) (string, error)) (out [
 	}
 	seps := strings.Join(k.Separators, "")
 	if seps == "" {
-		seps = ","
+		seps = ",;" // value.DefaultSeparators; white space separates too (SCHEDFIX2)
 	}
-	for _, part := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(seps, r) }) {
+	for _, part := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(seps, r) || unicode.IsSpace(r) }) {
 		part = strings.TrimSpace(part)
 		if part == "" {
 			continue

@@ -114,3 +114,21 @@ func FuzzCheck(f *testing.F) {
 		}
 	})
 }
+
+// SCHEDFIX2: list keys read spaces and semicolons as separators and are written with commas;
+// a row that names its separators keeps them and white space.
+func TestListSeparators(t *testing.T) {
+	tab := schema.Load()
+	for _, c := range []struct{ key, in, want string }{
+		{"speedtest.mixed_engines", "iperf3 librespeed", "iperf3,librespeed"},
+		{"speedtest.mixed_engines", "rtr;cloudflare  fastcom", "cloudflare,fastcom,rtr"},
+		{"probe.targets", "1.1.1.1; 8.8.8.8 example.com", "1.1.1.1,8.8.8.8,example.com"},
+		{"iperf.extra_servers", "a.example:5201 b.example:5202;c.example:5203", "a.example:5201,b.example:5202,c.example:5203"},
+		{"speedtest.librespeed_servers", "https://a.example/ https://b.example/", "https://a.example/,https://b.example/"},
+	} {
+		r := Check(key(t, tab, c.key), c.in)
+		if !r.OK || r.Text != c.want {
+			t.Errorf("%s = %q: %q ok=%v %v, want %q", c.key, c.in, r.Text, r.OK, r.Problems, c.want)
+		}
+	}
+}

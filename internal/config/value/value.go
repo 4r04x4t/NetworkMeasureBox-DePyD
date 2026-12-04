@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"nmb/internal/config/schema"
@@ -250,20 +251,19 @@ func enumWord(k schema.Key, s string) (string, bool) {
 	return "", false
 }
 
-// checkList splits on the row's separators, checks each item, and drops invalid items with a
-// warning when the row says unknown_items = drop; otherwise one bad item makes the value invalid.
+// checkList splits on the row's separators (default "," and ";") and on white space (no list
+// item type admits it; Python's lists were written with spaces too: SCHEDFIX2), checks each item,
+// and drops invalid items with a warning when the row says unknown_items = drop; otherwise one
+// bad item makes the value invalid. The written list is joined with ",".
 func checkList(k schema.Key, text string) Result {
 	item := strings.TrimSuffix(strings.TrimPrefix(k.Type, "list<"), ">")
-	seps := k.Separators
-	if len(seps) == 0 {
-		seps = []string{","}
-	}
-	for _, s := range seps[1:] {
-		text = strings.ReplaceAll(text, s, seps[0])
+	seps := strings.Join(k.Separators, "")
+	if seps == "" {
+		seps = DefaultSeparators
 	}
 	var out []string
 	var res Result
-	for _, raw := range strings.Split(text, seps[0]) {
+	for _, raw := range SplitList(text, seps) {
 		raw = strings.TrimSpace(raw)
 		if raw == "" {
 			continue
@@ -309,4 +309,12 @@ func inAllowedOrder(allowed, items []string) []string {
 		}
 	}
 	return out
+}
+
+// DefaultSeparators are a list's read separators when its row names none.
+const DefaultSeparators = ",;"
+
+// SplitList splits a list value at any of seps and at white space; empty items are left out.
+func SplitList(text, seps string) []string {
+	return strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune(seps, r) || unicode.IsSpace(r) })
 }
