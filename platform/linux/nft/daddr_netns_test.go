@@ -15,21 +15,21 @@ func TestDaddrActsInNamespace(t *testing.T) {
 	netns.Run(t, func(b *netns.Bed) {
 		a, z := pair(b)
 		ctx := tier.RealDeadline(t, 20*time.Second)
-		serve(t, z, 80)
-		other := netip.PrefixFrom(wan(1), 32) // the box's own address: never a destination here
+		serve(t, a, 80)
+		other := netip.PrefixFrom(wan(2), 32) // z's own address: never a destination here
 		tbl := Table{Name: "nmb_daddr", Comment: "nmb:n-14b", Chains: []Chain{{Name: "output", Type: TypeFilter,
 			Hook: HookOutput, Priority: PrioFilter, Rules: []Rule{
 				{Match: []Match{{Kind: Daddr, Net: other}}, Stmt: Drop},
 				{Match: []Match{{Kind: Daddr, Net: netip.MustParsePrefix("fc00::/7")}}, Stmt: Drop},
 				{Match: []Match{{Kind: Daddr, Neg: true, Net: netip.MustParsePrefix("fe80::/10")}, {Kind: L4Proto, U8: 58}}, Stmt: Accept}}}}}
-		withConn(t, a, func(c *Conn) error { return applyTwice(ctx, c, tbl) })
-		if err := dial(ctx, a, netip.AddrPortFrom(wan(2), 80)); err != nil {
+		withConn(t, z, func(c *Conn) error { return applyTwice(ctx, c, tbl) })
+		if err := dial(ctx, z, netip.AddrPortFrom(wan(1), 80)); err != nil {
 			t.Fatalf("a /32 of another address dropped: %v", err)
 		}
-		tbl.Chains[0].Rules[0].Match[0].Net = netip.PrefixFrom(wan(2), 30).Masked()
-		withConn(t, a, func(c *Conn) error { return applyTwice(ctx, c, tbl) })
-		if err := dial(ctx, a, netip.AddrPortFrom(wan(2), 80)); err == nil {
-			t.Fatal("the /30 holding z is not dropped")
+		tbl.Chains[0].Rules[0].Match[0].Net = netip.PrefixFrom(wan(1), 30).Masked()
+		withConn(t, z, func(c *Conn) error { return applyTwice(ctx, c, tbl) })
+		if err := dial(ctx, z, netip.AddrPortFrom(wan(1), 80)); err == nil {
+			t.Fatal("the /30 holding a is not dropped")
 		}
 	})
 }

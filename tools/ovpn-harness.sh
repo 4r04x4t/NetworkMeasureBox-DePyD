@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # nmb-ovpn's root harness (brief N-14 5): the controller test binary and the real openvpn program
 # run under nmb-ovpn.service's own sandbox (systemd-run with the [Service] settings of
-# packaging/systemd/nmb-ovpn.service, user nmb-ovpn or a temporary user) inside a network
+# packaging/systemd/nmb-ovpn.service, user nmb-ovpn or systemd's DynamicUser of that name, so
+# nothing under /etc changes) inside a network
 # namespace; a real openvpn client in a second namespace connects over a veth pair, is seen,
-# deleted and refused again. Nothing is left behind (namespaces, user, files).
+# deleted and refused again. Nothing is left behind (namespaces, files).
 #
 #   tools/ovpn-harness.sh build      as the user: builds the test binary
 #   sudo tools/ovpn-harness.sh run   as root: the tunnel under the sandbox
@@ -34,7 +35,6 @@ cleanup() {
 	ip netns del "$NS" 2>/dev/null || true
 	ip netns del "$NC" 2>/dev/null || true
 	rm -rf "$RUN"
-	[ "${MADE_USER:-0}" = 1 ] && userdel "$HUSER" 2>/dev/null || true
 }
 
 client() {
@@ -47,9 +47,13 @@ run() {
 	[ -f "$OUT/svc.test" ] || { echo "run '$0 build' first" >&2; exit 2; }
 	command -v openvpn >/dev/null || { echo "openvpn not installed" >&2; exit 2; }
 	trap cleanup EXIT
-	if ! id "$HUSER" >/dev/null 2>&1; then useradd -r -M -s /usr/sbin/nologin "$HUSER"; MADE_USER=1; fi
-	install -d -m 0755 "$RUN"
-	chown "$HUSER" "$RUN"
+	local who=(-p User="$HUSER" -p Group="$HUSER")
+	if id "$HUSER" >/dev/null 2>&1; then
+		install -d -m 0755 -o "$HUSER" "$RUN"
+	else
+		who=(-p DynamicUser=yes -p User="$HUSER")
+		install -d -m 1777 "$RUN" # the dynamic uid exists only while the unit runs
+	fi
 	install -m 0755 "$OUT/svc.test" "$RUN/svc.test"
 	if command -v selinuxenabled >/dev/null && selinuxenabled; then chcon -t bin_t "$RUN/svc.test"; fi
 	ip netns add "$NS"; ip netns add "$NC"
@@ -61,7 +65,7 @@ run() {
 	mapfile -d '' p < <(props)
 	local rc=0
 	systemd-run --quiet --wait --pipe --collect --unit=nmb-ovpn-harness "${p[@]}" \
-		-p User="$HUSER" -p Group="$HUSER" -p NetworkNamespacePath=/run/netns/$NS -p ReadWritePaths=$RUN \
+		"${who[@]}" -p NetworkNamespacePath=/run/netns/$NS -p ReadWritePaths=$RUN \
 		--setenv=NMB_OVPN_HARNESS=$RUN --setenv=NMB_OVPN_USER=$HUSER --setenv=TMPDIR=/tmp \
 		"$RUN/svc.test" -test.run '^TestHarnessTunnel$' -test.v -test.count=1 || rc=$?
 	wait || true
