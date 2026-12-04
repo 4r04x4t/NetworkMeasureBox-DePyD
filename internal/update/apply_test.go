@@ -73,6 +73,16 @@ func TestApplyGood(t *testing.T) {
 	}
 }
 
+// A build that answers healthy once and then dies is rolled back.
+func TestApplyNeedsHealthInARow(t *testing.T) {
+	b, _ := newApplyBed(t, nil)
+	n := 0
+	b.a.Healthy = func(context.Context, string) bool { n++; return n%2 == 1 }
+	if err := b.a.Apply(context.Background()); !errors.Is(err, errRolledBack) {
+		t.Fatalf("flapping build kept: %v", err)
+	}
+}
+
 // REQ-PP-0157: no health within 90 s: the previous binary is back and nmbd restarted.
 func TestApplyRollsBack(t *testing.T) {
 	b, _ := newApplyBed(t, nil)

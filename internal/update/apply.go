@@ -181,14 +181,25 @@ func (a *Applier) wait() time.Duration {
 	return HealthWait
 }
 
-// waitHealthy asks until the new nmbd reports healthy or Wait is over.
+// healthyInARow is how many health answers in a row count as healthy (a build that dies a few
+// seconds after its start must not pass on one early answer).
+const healthyInARow = 4
+
+// waitHealthy asks until the new nmbd reports healthy healthyInARow times in a row, or Wait is
+// over.
 func (a *Applier) waitHealthy(ctx context.Context, commit string) bool {
 	poll := a.Poll
 	if poll <= 0 {
 		poll = 3 * time.Second
 	}
+	good := 0
 	for spent := time.Duration(0); spent <= a.wait(); spent += poll {
 		if a.Healthy(ctx, commit) {
+			good++
+		} else {
+			good = 0
+		}
+		if good >= healthyInARow {
 			return true
 		}
 		if a.Sleep(ctx, poll) != nil {
