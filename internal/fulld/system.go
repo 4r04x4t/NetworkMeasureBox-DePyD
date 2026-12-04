@@ -62,11 +62,13 @@ type machine struct {
 	passwd func() ([]byte, error)
 	// folder looks at a folder without following a link; os.ErrNotExist when there is none.
 	folder func(path string) (folderFacts, error)
+	// addonsRoot is the shipped add-on folder (package ADDONS-FIX); nil: none.
+	addonsRoot func() string
 }
 
 // realMachine is the process and the file system as they are.
 func realMachine() machine {
-	return machine{getuid: os.Getuid, getgid: os.Getgid, passwd: func() ([]byte, error) { return readBounded(passwdPath, passwdMax) }, folder: lookAtFolder}
+	return machine{getuid: os.Getuid, getgid: os.Getgid, passwd: func() ([]byte, error) { return readBounded(passwdPath, passwdMax) }, folder: lookAtFolder, addonsRoot: shippedRoot}
 }
 
 // System is the product's places (see the file comment for whose they are). It is called
@@ -77,6 +79,9 @@ func System() Places { return systemOn(realMachine()) }
 func systemOn(m machine) Places {
 	p := Places{RunRoot: runRoot, StateRoot: stateRoot, ConfFolder: confFolder, WebLogin: webLogin, RootUID: rootUID,
 		TailscaleSocket: tailscale.Socket, Links: true}
+	if m.addonsRoot != nil {
+		p.AddonsRoot = m.addonsRoot()
+	}
 	if uid := m.getuid(); uid != rootUID {
 		p.UID, p.GID, p.Known = uint32(uid), uint32(m.getgid()), true // #nosec G115 -- a uid and a gid are never negative on Linux
 		p.BotUID, p.BotKnown = botID(m, p.UID)

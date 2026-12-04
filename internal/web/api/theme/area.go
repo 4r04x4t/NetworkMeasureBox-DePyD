@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 
+	"nmb/internal/addons"
 	"nmb/internal/addons/format"
 	"nmb/internal/addons/store"
 	"nmb/internal/web/server"
@@ -35,11 +36,14 @@ const (
 	RouteSelect       = "theme.select"
 	RouteRemove       = "theme.remove"
 	RouteRemoveBroken = "theme.remove_broken"
+	RouteShipped      = "theme.shipped"
+	RouteShippedOffer = "theme.shipped_offer"
 	base              = "/api/theme"
 	confirmWord       = "YES"
 	maxFileB64        = (format.PackageLimit + 2) / 3 * 4
 	offerMaxBody      = maxFileB64 + maxSigB64 + 256
 	maxSigB64         = (format.SigSize + 2) / 3 * 4
+	maxShippedName    = 48
 )
 
 // Store is what the area needs of the store.
@@ -53,6 +57,8 @@ type Store interface {
 	RemoveBroken(ctx context.Context) error
 	Broken() int
 	OfferTheme(session, handle string) (format.Theme, bool)
+	Shipped(ctx context.Context) ([]store.Available, error)
+	OfferShipped(ctx context.Context, session, name string) (store.Offer, error)
 }
 
 // Area is the theme area.
@@ -81,7 +87,7 @@ var (
 
 func isB64(s string) bool    { return b64Chars.MatchString(s) }
 func isHandle(s string) bool { return handleChars.MatchString(s) }
-func isID(s string) bool     { return s == store.BuiltIn || format.ValidID(s) || format.IsBuiltInID(s) }
+func isID(s string) bool     { return s == store.BuiltIn || format.ValidID(s) }
 
 // Register adds the routes.
 func (a *Area) Register(r Registrar) error {
@@ -106,6 +112,10 @@ func (a *Area) Register(r Registrar) error {
 			Body: []server.Field{id, yes}, Handler: a.serveRemove},
 		{ID: RouteRemoveBroken, Method: http.MethodPost, Pattern: base + "/remove_broken", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: 64,
 			Body: []server.Field{yes}, Handler: a.serveRemoveBroken},
+		{ID: RouteShipped, Method: http.MethodGet, Pattern: base + "/shipped", Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveShipped},
+		{ID: RouteShippedOffer, Method: http.MethodPost, Pattern: base + "/shipped/offer", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: 128,
+			Body:    []server.Field{{Name: "name", Kind: server.KindStr, Min: 1, Max: maxShippedName, Check: addons.ValidShippedName, Required: true}},
+			Handler: a.serveShippedOffer},
 	} {
 		if err := r.Register(rt); err != nil {
 			return err
@@ -243,6 +253,35 @@ func (a *Area) serveOffer(r *server.Request) server.Answer {
 		a.note("addon_rejected")
 		return server.Answer{Err: &server.Error{Code: server.CodeInvalid, Detail: "the theme file is refused", Issues: issues}}
 	}
+	if err != nil {
+		return failed(err)
+	}
+	return server.Answer{Body: offerView{themeView: view(&o.Theme, o.Signed, "offered"), Offer: o.Handle, Installed: o.Installed}}
+}
+
+// shippedView is a shipped theme file as listed (package ADDONS-FIX).
+type shippedView struct {
+	themeView
+	File      string `json:"file"`
+	Installed string `json:"installed"`
+}
+
+// serveShipped lists the shipped theme files the checker accepted, with their colours.
+func (a *Area) serveShipped(r *server.Request) server.Answer {
+	list, err := a.st.Shipped(r.Ctx)
+	if err != nil {
+		return failed(err)
+	}
+	out := make([]shippedView, 0, len(list))
+	for i := range list {
+		out = append(out, shippedView{themeView: view(&list[i].Theme, list[i].Signed, "shipped"), File: list[i].Name, Installed: list[i].Installed})
+	}
+	return server.Answer{Body: map[string]any{"available": out}}
+}
+
+// serveShippedOffer offers a shipped file to this session; it is installed as an upload is.
+func (a *Area) serveShippedOffer(r *server.Request) server.Answer {
+	o, err := a.st.OfferShipped(r.Ctx, r.SessionKey(), r.Body.Str("name"))
 	if err != nil {
 		return failed(err)
 	}

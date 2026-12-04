@@ -1,6 +1,7 @@
 // The appearance page of the general build, at /appearance (package P-09s; brief P-09 5.3-5.5,
 // addendum P-09s 5; theme packages P-09t: the box's own packages, a preview of an offer before
-// it is installed, and a quick way back to the default look): the built-in look first, then the installed theme add-ons, each with its
+// it is installed, and a quick way back to the default look; ADDONS-FIX: the add-on files shipped
+// with the box, offered through the same checker and install): the built-in look first, then the installed theme add-ons, each with its
 // colours, name, id, version, licence, signature state and state; Choose and Remove. "Add a
 // theme" reads one file (a colour theme or a theme package, at most 26,634 bytes) and, if wanted, its detached signature (.sig, 64
 // bytes), sends both in base64 to POST /api/theme/offer, shows the offer and installs it after a
@@ -70,7 +71,7 @@ function check(label) {
 }
 
 function build() {
-  n = { list: c.el('div', 'themes'), msg: c.el('p', 'notice'), file: c.el('input'), sig: c.el('input'), offer: c.el('div'),
+  n = { list: c.el('div', 'themes'), avail: c.el('div', 'themes'), msg: c.el('p', 'notice'), file: c.el('input'), sig: c.el('input'), offer: c.el('div'),
     broken: c.el('p', 'muted'), omsg: c.el('p', 'notice') };
   for (const m of [n.msg, n.omsg]) m.setAttribute('role', 'alert');
   [n.file.type, n.file.accept, n.file.name] = ['file', '.json,.nmbtheme,application/json', 'theme_file'];
@@ -84,6 +85,7 @@ function build() {
   c.add(c.root, c.el('h1', '', c.t('page.appearance.title')), c.el('p', 'muted', c.t('appearance.intro')),
     c.add(c.el('div', 'actions'), n.revert, n.stop), n.previewing,
     c.section(c.t('appearance.list_title'), n.list, n.broken, n.dropBroken, n.msg),
+    c.section(c.t('appearance.avail_title'), n.avail),
     c.section(c.t('appearance.add_title'), c.el('p', 'hint', c.t('appearance.add_hint')),
       c.add(c.el('label', '', c.t('appearance.file')), n.file), c.add(c.el('label', '', c.t('appearance.sig')), n.sig),
       c.button(c.t('appearance.check'), () => offer()), n.omsg, n.offer));
@@ -115,25 +117,7 @@ function facts(x) {
   return parts.filter(Boolean).join(' · ');
 }
 
-// The box's own theme packages (P-09t): their names and hints are texts of the page, never the
-// name in the file; an unknown built-in id is not shown.
-const OWN = {
-  'classic-router': { name: () => c.t('appearance.theme.classic_router'), hint: () => c.t('appearance.theme.classic_router_hint') },
-  'gaming-router': { name: () => c.t('appearance.theme.gaming_router'), hint: () => c.t('appearance.theme.gaming_router_hint') },
-};
-
-function ownRow(t, effective) {
-  const id = c.str(t.id);
-  if (!Object.hasOwn(OWN, id)) return null;
-  const acts = c.el('div', 'actions');
-  if (id === effective) acts.appendChild(c.el('span', 'pill', c.t('appearance.in_use')));
-  else acts.appendChild(c.button(c.t('appearance.choose'), () => select(id)));
-  return c.add(c.el('div', 'theme-row'), swatch(c.obj(t.colors)),
-    c.add(c.el('div'), c.el('strong', '', OWN[id].name()), c.el('p', 'muted', OWN[id].hint())), acts);
-}
-
 function themeRow(t, effective) {
-  if (t.state === 'builtin') return ownRow(t, effective);
   const row = c.el('div', 'theme-row');
   const head = c.add(c.el('div'), c.el('strong', '', c.str(t.name)), c.el('p', 'muted', facts(t)));
   const acts = c.el('div', 'actions');
@@ -141,6 +125,19 @@ function themeRow(t, effective) {
   if (c.str(t.id) === effective) acts.appendChild(c.el('span', 'pill', c.t('appearance.in_use')));
   acts.appendChild(c.button(c.t('appearance.remove'), () => remove(c.str(t.id), c.str(t.name))));
   return c.add(row, swatch(c.obj(t.colors)), head, acts);
+}
+
+// A shipped file (ADDONS-FIX): Install offers it (then the offer below asks as for an upload),
+// Use and Remove once installed.
+function availRow(x, effective, installed) {
+  const id = c.str(x.id);
+  const acts = c.el('div', 'actions');
+  if (!c.str(x.installed)) acts.appendChild(c.button(c.t('common.install'), () => offerShipped(c.str(x.file))));
+  else {
+    if (id !== effective && installed[id] === 'ok') acts.appendChild(c.button(c.t('appearance.choose'), () => select(id)));
+    acts.appendChild(c.button(c.t('appearance.remove'), () => remove(id, c.str(x.name))));
+  }
+  return c.add(c.el('div', 'theme-row'), swatch(c.obj(x.colors)), c.add(c.el('div'), c.el('strong', '', c.str(x.name)), c.el('p', 'muted', facts(x))), acts);
 }
 
 function builtInRow(effective) {
@@ -210,7 +207,14 @@ async function load() {
   const mine = c;
   try {
     const d = c.obj(await c.api('/api/theme'));
-    if (c === mine && n) show(d);
+    if (c !== mine || !n) return;
+    show(d);
+    const a = c.obj(await c.api('/api/theme/shipped'));
+    if (c !== mine || !n) return;
+    const installed = {};
+    for (const t of c.arr(d.themes).map(c.obj)) installed[c.str(t.id)] = c.str(t.state);
+    n.avail.replaceChildren();
+    for (const x of c.arr(a.available)) n.avail.appendChild(availRow(c.obj(x), c.str(d.effective), installed));
   } catch (e) {
     if (c === mine && n) report(n.msg, e);
   }
@@ -245,6 +249,16 @@ async function offer() {
     if (c === mine && n) report(n.omsg, e);
   }
   return undefined;
+}
+
+async function offerShipped(name) {
+  const mine = c;
+  try {
+    await c.post('/api/theme/shipped/offer', { name });
+    if (c === mine && n) { await load(); n.offer.scrollIntoView(); }
+  } catch (e) {
+    if (c === mine && n) report(n.msg, e);
+  }
 }
 
 async function act(path, body) {

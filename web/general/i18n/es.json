@@ -1575,10 +1575,6 @@
   "appearance.preview": "Vista previa",
   "appearance.preview_stop": "Detener vista previa",
   "appearance.previewing": "Vista previa: solo esta pestaña muestra el tema y no se instala nada. Termina cuando la detiene o sale de esta página.",
-  "appearance.theme.classic_router": "Router clásico (integrado)",
-  "appearance.theme.classic_router_hint": "Páginas claras con barra superior oscura, menú lateral, tarjetas con franja de título y mosaicos de estado.",
-  "appearance.theme.gaming_router": "Router gaming (integrado)",
-  "appearance.theme.gaming_router_hint": "Negro y rojo con paneles biselados; en una pantalla ancha el menú es una barra bajo la cabecera.",
   "appearance.choose": "Usar este tema",
   "appearance.in_use": "En uso",
   "appearance.remove": "Eliminar",
@@ -2200,5 +2196,6 @@
   "capture.no_link": "Esta interfaz no es de la caja.",
   "components.d_capture": "Graba el tráfico de una interfaz en un archivo .pcap que se descarga una vez. Apagada hasta que la inicie.",
   "capture.start": "Iniciar",
-  "capture.download": "Descargar .pcap"
+  "capture.download": "Descargar .pcap",
+  "appearance.avail_title": "Extensiones disponibles"
 }

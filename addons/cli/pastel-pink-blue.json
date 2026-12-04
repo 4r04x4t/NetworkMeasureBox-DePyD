@@ -1,0 +1,202 @@
+{
+  "format": "nmb-cli-colors/1",
+  "id": "pastel-pink-blue",
+  "licence": "MIT",
+  "name": "Pastel pink and baby blue",
+  "variants": {
+    "any": {
+      "fail": {
+        "bg": "#ffb7d5",
+        "bg16": 5,
+        "bg256": 218,
+        "bold": true,
+        "fg": "#000000",
+        "fg16": 15,
+        "fg256": 16,
+        "underline": true
+      },
+      "heading": {
+        "bold": true
+      },
+      "key": {
+        "bold": true
+      },
+      "ok": {
+        "bg": "#89cff0",
+        "bg16": 6,
+        "bg256": 117,
+        "fg": "#000000",
+        "fg16": 0,
+        "fg256": 16
+      },
+      "selected": {
+        "bg": "#ffb7d5",
+        "bg16": 5,
+        "bg256": 218,
+        "bold": true,
+        "fg": "#000000",
+        "fg16": 15,
+        "fg256": 16
+      },
+      "title": {
+        "bg": "#89cff0",
+        "bg16": 6,
+        "bg256": 117,
+        "bold": true,
+        "fg": "#000000",
+        "fg16": 0,
+        "fg256": 16
+      },
+      "warn": {
+        "bg": "#ffb7d5",
+        "bg16": 5,
+        "bg256": 218,
+        "fg": "#000000",
+        "fg16": 15,
+        "fg256": 16
+      }
+    },
+    "dark": {
+      "accent": {
+        "fg": "#ffb7d5",
+        "fg256": 218
+      },
+      "fail": {
+        "bg": "#ffb7d5",
+        "bg16": 5,
+        "bg256": 218,
+        "bold": true,
+        "fg": "#000000",
+        "fg16": 15,
+        "fg256": 16,
+        "underline": true
+      },
+      "heading": {
+        "bold": true,
+        "fg": "#89cff0",
+        "fg16": 14,
+        "fg256": 117
+      },
+      "info": {
+        "fg": "#89cff0",
+        "fg16": 14,
+        "fg256": 117
+      },
+      "key": {
+        "bold": true,
+        "fg": "#ffb7d5",
+        "fg256": 218
+      },
+      "muted": {
+        "fg": "#aab2bd",
+        "fg16": 7,
+        "fg256": 250
+      },
+      "ok": {
+        "bg": "#89cff0",
+        "bg16": 6,
+        "bg256": 117,
+        "fg": "#000000",
+        "fg16": 0,
+        "fg256": 16
+      },
+      "selected": {
+        "bg": "#ffb7d5",
+        "bg16": 5,
+        "bg256": 218,
+        "bold": true,
+        "fg": "#000000",
+        "fg16": 15,
+        "fg256": 16
+      },
+      "title": {
+        "bg": "#89cff0",
+        "bg16": 6,
+        "bg256": 117,
+        "bold": true,
+        "fg": "#000000",
+        "fg16": 0,
+        "fg256": 16
+      },
+      "warn": {
+        "bg": "#ffb7d5",
+        "bg16": 5,
+        "bg256": 218,
+        "fg": "#000000",
+        "fg16": 15,
+        "fg256": 16
+      }
+    },
+    "light": {
+      "accent": {
+        "fg": "#a8326b",
+        "fg256": 125
+      },
+      "fail": {
+        "bg": "#ffb7d5",
+        "bg16": 5,
+        "bg256": 218,
+        "bold": true,
+        "fg": "#000000",
+        "fg16": 15,
+        "fg256": 16,
+        "underline": true
+      },
+      "heading": {
+        "bold": true,
+        "fg": "#1b5e8c",
+        "fg16": 4,
+        "fg256": 24
+      },
+      "info": {
+        "fg": "#1b5e8c",
+        "fg16": 4,
+        "fg256": 24
+      },
+      "key": {
+        "bold": true,
+        "fg": "#a8326b",
+        "fg256": 125
+      },
+      "muted": {
+        "fg": "#5a6470",
+        "fg256": 240
+      },
+      "ok": {
+        "bg": "#89cff0",
+        "bg16": 6,
+        "bg256": 117,
+        "fg": "#000000",
+        "fg16": 0,
+        "fg256": 16
+      },
+      "selected": {
+        "bg": "#ffb7d5",
+        "bg16": 5,
+        "bg256": 218,
+        "bold": true,
+        "fg": "#000000",
+        "fg16": 15,
+        "fg256": 16
+      },
+      "title": {
+        "bg": "#89cff0",
+        "bg16": 6,
+        "bg256": 117,
+        "bold": true,
+        "fg": "#000000",
+        "fg16": 0,
+        "fg256": 16
+      },
+      "warn": {
+        "bg": "#ffb7d5",
+        "bg16": 5,
+        "bg256": 218,
+        "fg": "#000000",
+        "fg16": 15,
+        "fg256": 16
+      }
+    }
+  },
+  "version": "1.0.0"
+}

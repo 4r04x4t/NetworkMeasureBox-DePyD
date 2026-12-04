@@ -1575,10 +1575,6 @@
   "appearance.preview": "Előnézet",
   "appearance.preview_stop": "Előnézet vége",
   "appearance.previewing": "Előnézet: csak ez a lap mutatja a témát, és semmi sem települ. Akkor ér véget, ha leállítja vagy elhagyja ezt az oldalt.",
-  "appearance.theme.classic_router": "Klasszikus router (beépített)",
-  "appearance.theme.classic_router_hint": "Világos oldalak sötét felső sávval, oldalsó menüvel, címsávos kártyákkal és állapotcsempékkel.",
-  "appearance.theme.gaming_router": "Gamer router (beépített)",
-  "appearance.theme.gaming_router_hint": "Fekete és piros, ferde szélű panelekkel; széles képernyőn a menü a fejléc alatti sáv.",
   "appearance.choose": "Ezt a témát használom",
   "appearance.in_use": "Használatban",
   "appearance.remove": "Eltávolítás",
@@ -2200,5 +2196,6 @@
   "capture.no_link": "Ez az interfész nem a dobozé.",
   "components.d_capture": "Egy interfész forgalmát .pcap fájlba rögzíti, amelyet egyszer tölthet le. Ki van kapcsolva, amíg el nem indítja.",
   "capture.start": "Indítás",
-  "capture.download": ".pcap letöltése"
+  "capture.download": ".pcap letöltése",
+  "appearance.avail_title": "Elérhető bővítmények"
 }

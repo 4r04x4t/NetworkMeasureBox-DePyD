@@ -151,16 +151,7 @@ func reserved(id string) bool {
 	case "amoled", "active", "off", "basic", "default", "none", "builtin", "prtd", "proudride", "asuswrt", "ndefault":
 		return true
 	}
-	return IsBuiltInID(id)
-}
-
-// BuiltInIDs are the ids of the box's own theme packages (package internal/addons/builtin).
-func BuiltInIDs() []string { return []string{"classic-router", "gaming-router"} }
-
-// IsBuiltInID: id is one of BuiltInIDs.
-func IsBuiltInID(id string) bool {
-	_, ok := index(BuiltInIDs(), id)
-	return ok
+	return false
 }
 
 // ValidID is the id grammar of P-09 4.3 (a lower-case letter, then up to 31 of a-z 0-9 -), not reserved.

@@ -110,7 +110,7 @@ func TestPackage(t *testing.T) {
 		{strings.Replace(pkgManifest, `"top"`, `"floating"`, 1), "layout"},
 		{strings.Replace(pkgManifest, `"layout": "top",`, ``, 1), "missing_member"},
 		{valid + CSSSeparator + "a{}", "format"},
-		{strings.Replace(pkgManifest, `"slate"`, `"classic-router"`, 1), "id_reserved"},
+		{strings.Replace(pkgManifest, `"slate"`, `"builtin"`, 1), "id_reserved"},
 	}
 	for _, b := range bad {
 		if got := codes(CheckTheme([]byte(b.in))); !strings.HasPrefix(got, b.want+"@") {

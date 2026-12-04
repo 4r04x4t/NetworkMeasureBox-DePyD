@@ -143,7 +143,7 @@ func (s *Store) Select(ctx context.Context, id string) error {
 	if err := s.load(ctx); err != nil {
 		return err
 	}
-	if _, pkg := s.builtIn(id); id != BuiltIn && !pkg {
+	if id != BuiltIn {
 		i, ok := s.find(id)
 		if !ok || s.list[i].State != "ok" {
 			return ErrNotAllowed

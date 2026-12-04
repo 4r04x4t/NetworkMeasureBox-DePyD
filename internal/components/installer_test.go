@@ -150,7 +150,10 @@ func TestInstallerKitLayoutAndWayBack(t *testing.T) {
 	for _, p := range []string{"usr/bin/nmbd", "usr/lib/nmbd/nmb-components-apply", "usr/lib/nmbd/kit/bin/nmb-bot",
 		"usr/lib/nmbd/kit/bin/nmb-proxy", "usr/lib/nmbd/kit/units/nmb-bot.service", "usr/lib/nmbd/kit/units/nmb-ookla.service",
 		"usr/lib/nmbd/kit/sysusers/nmb-bot.conf", "etc/systemd/system/nmb-components.path",
-		"etc/systemd/system/nmb-components.service", "etc/systemd/system/nmbd.service", "var/lib/nmb-components"} {
+		"etc/systemd/system/nmb-components.service", "etc/systemd/system/nmbd.service", "var/lib/nmb-components",
+		// ADDONS-FIX: the shipped add-on files
+		"usr/lib/nmbd/addons/theme/navy.json", "usr/lib/nmbd/addons/theme/gaming-router.nmbtheme",
+		"usr/lib/nmbd/addons/theme/classic-router.nmbtheme", "usr/lib/nmbd/addons/cli/pastel-pink-blue.json"} {
 		if _, err := os.Stat(filepath.Join(r.root, p)); err != nil {
 			t.Errorf("kit: %v", err)
 		}

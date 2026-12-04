@@ -1867,23 +1867,30 @@ test('theme frame: the active theme\'s layout, density and icons are html classe
   assert.deepEqual([...cl.all].sort(), ['nmb-density-compact', 'nmb-icons-none', 'nmb-layout-side']);
 });
 
-// P-09t slice 2: the box's own packages are listed by the page's own names, chosen by id, never removable.
-test('appearance: built-in theme packages show their translated names, a choose button and no remove button', async () => {
+// ADDONS-FIX: the shipped add-on files are listed with their colours; Install offers one (the
+// offer then asks as for an upload), Use and Remove once installed; no theme is built in but AMOLED.
+test('appearance: available extensions offer, use and remove shipped files', async () => {
   const list = { builtin: 'amoled', effective: 'amoled', broken: 0, offers: [], themes: [
-    { id: 'classic-router', name: 'IGNORED', state: 'builtin', colors: { bg: '#eef1f4' } },
-    { id: 'gaming-router', name: 'IGNORED', state: 'builtin', colors: { bg: '#09090b' } },
-    { id: 'evil', name: 'Evil', state: 'builtin', colors: {} }] };
-  const env = await boot('/appearance', { confirm: true, api: (u) => (u === '/api/theme' ? list : u === '/api/theme/active' ? { id: 'amoled' } : null),
-    post: (u, b) => (u === '/api/theme/select' ? (list.effective = b.id, json(200, { effective: b.id })) : null) });
-  has(env, 'Classic router (built in)');
-  has(env, 'Gaming router (built in)');
-  assert.ok(!shown(env).includes('IGNORED') && !shown(env).includes('Evil'), 'the file name or an unknown built-in is shown');
-  assert.equal(env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Remove').length, 0);
-  const choose = env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Use this theme');
-  assert.equal(choose.length, 2);
-  choose[1].on.click();
+    { id: 'navy', name: 'Navy', state: 'ok', colors: { bg: '#0b101b' } }] };
+  const shipped = { available: [
+    { file: 'gaming-router.nmbtheme', id: 'gaming-router', name: 'Gaming router', version: '1.0.0', signed: false, state: 'shipped', installed: '', colors: { bg: '#09090b', text: 'red;x' } },
+    { file: 'navy.json', id: 'navy', name: 'Navy', version: '1.0.0', signed: false, state: 'shipped', installed: '1.0.0', colors: { bg: '#0b101b' } }] };
+  const env = await boot('/appearance', { confirm: true, api: (u) => (u === '/api/theme' ? list : u === '/api/theme/shipped' ? shipped : u === '/api/theme/active' ? { id: 'amoled' } : null),
+    post: (u, b) => (u === '/api/theme/shipped/offer' || u === '/api/theme/select' || u === '/api/theme/remove' ? json(200, {}) : null) });
+  has(env, 'Available extensions');
+  has(env, 'Gaming router');
+  assert.ok(!env.byId.main.all().some((e) => e.value === 'red;x'), 'a colour that is not #rrggbb is used');
+  button(env, 'Install').on.click();
   await env.settle();
-  assert.deepEqual(env.posts.at(-1).body, { id: 'gaming-router' });
+  assert.deepEqual(env.posts.at(-1).body, { name: 'gaming-router.nmbtheme' });
+  const use = env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Use this theme');
+  use.at(-1).on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.at(-1).body, { id: 'navy' });
+  const rm = env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Remove');
+  rm.at(-1).on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.at(-1).body, { id: 'navy', confirm: 'YES' });
 });
 
 // P-09t slice 3: an offer is previewed on this tab only (its own sheet and frame), Stop preview

@@ -328,6 +328,24 @@ nmbd has no fork or exec under its filter, so theme files are checked by a throw
 
 Without it the appearance page refuses every upload with `check_failed` and shows the built-in look.
 
+### Shipped add-on files (package ADDONS-FIX)
+
+`install/install.sh` and `install/update.sh` copy the repository's `addons/theme/*` and
+`addons/cli/*` to `<lib>/addons/{theme,cli}` (root, 0644; only regular files with an add-on
+name, `.sig` beside a file is its signature). By hand: `install -d -m 0755 /usr/lib/nmbd/addons/{theme,cli}`
+and `install -m 0644 addons/theme/* /usr/lib/nmbd/addons/theme/`, the same for `cli`.
+
+- Themes: the AMOLED look is the only one built into nmbd. The seven colour themes and the two
+  theme packages `classic-router` and `gaming-router` (layout, shapes) are files. /appearance lists
+  them under "Available extensions"; Install sends the file through the same checker and
+  signature rule as an upload (unsigned: "Not signed" and the "I trust this file" tick), then Use
+  and Remove.
+- CLI colour: plain by default. `NMB_CLI_COLORS=pastel-pink-blue nmbd --status` colours the
+  status text with `<lib>/addons/cli/pastel-pink-blue.json` (root-owned, at most 8,192 bytes,
+  format `nmb-cli-colors/1`); `NMB_COLOR_BG=dark|light` picks the variant. `NO_COLOR`, output that
+  is not a terminal, `TERM` unset or `dumb`, and `--json` always give plain text. A scheme that
+  cannot be used prints "colour scheme not used" on stderr and the text stays plain.
+
 ## iPerf3 server (general build, package G3c)
 
 `nmb-iperf3.service` (`/usr/bin/nmb-iperf3 --serve`, user `nmb-iperf3`, no capability) is the box's own

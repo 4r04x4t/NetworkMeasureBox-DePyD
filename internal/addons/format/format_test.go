@@ -214,6 +214,30 @@ func TestThemeFilesPass(t *testing.T) {
 	}
 }
 
+// ADDONS-FIX: the two theme packages that were built into the binary (P-09t) are shipped add-on
+// files now, checked as any upload (their ids are no longer reserved), and stay style only.
+func TestThemePackagesPass(t *testing.T) {
+	files, _ := filepath.Glob("../../../addons/theme/*.nmbtheme")
+	want := map[string]string{"classic-router": "side", "gaming-router": "top"}
+	if len(files) != len(want) {
+		t.Fatalf("theme packages: %d", len(files))
+	}
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		r := CheckTheme(b)
+		x := r.Theme
+		if !r.Accepted() || !x.Package || x.CSS == "" || filepath.Base(f) != x.ID+".nmbtheme" || Word(Layouts(), x.Layout) != want[x.ID] {
+			t.Errorf("%s: %s", f, codes(r))
+		}
+		low := strings.ToLower(string(b))
+		for _, w := range []string{"tp-link", "tplink", "asus", "rog", "republic", "netgear", "linksys", "archer", "deco", "omada"} {
+			if strings.Contains(low, w) {
+				t.Errorf("%s holds %q", f, w)
+			}
+		}
+	}
+}
+
 // The built-in look (app.css :root, dark and light) passes the same rules.
 func TestBuiltInPassesRules(t *testing.T) {
 	css, err := os.ReadFile("../../../web/general/styles/app.css")
