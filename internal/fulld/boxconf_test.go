@@ -93,3 +93,17 @@ func boxPlaces(t *testing.T) Places {
 	}
 	return p
 }
+
+// SETWEB slice 5: the [storage] keys reach the database's prune as OwnerRetention.
+func TestBoxRetention(t *testing.T) {
+	p := boxPlaces(t)
+	if o := (boxConf{p}).retention(); o.KeepDays != 0 || o.MinFreeBytes != 0 || o.NoCleanup {
+		t.Fatalf("unset: %+v", o)
+	}
+	if err := (boxConf{p}).Write(map[string]string{"storage.keep_days": "30", "storage.min_free_mb": "2", "storage.auto_cleanup": "false"}); err != nil {
+		t.Fatal(err)
+	}
+	if o := (boxConf{p}).retention(); o.KeepDays != 30 || o.MinFreeBytes != 2<<20 || !o.NoCleanup {
+		t.Fatalf("set: %+v", o)
+	}
+}

@@ -29,7 +29,8 @@ func BotKeys() []string {
 
 // BoxKeys are the keys of the box settings file (package SETWEB), in the list's order. Each is
 // read by nmbd: the speed reader's keys through speedconf.ApplyStored at every settings read, the
-// [isp] contract keys by the report and the dossier, speedtest.server_id by the Ookla engine.
+// [isp] contract keys by the report and the dossier, speedtest.server_id by the Ookla engine,
+// the [storage] keys by the database's prune.
 func BoxKeys() []string {
 	return []string{
 		"isp.name", "isp.connection_type", "isp.account_id", "isp.circuit_id",
@@ -37,6 +38,7 @@ func BoxKeys() []string {
 		"speedtest.automated_engine", "speedtest.mixed_engines", "speedtest.schedule_mode", "speedtest.server_id",
 		"data_cap.period", "data_cap.reset_day", "data_cap.wired_mb", "data_cap.wifi_mb", "data_cap.usb_mb", "data_cap.lag_mb",
 		"data_cap.decision_wired", "data_cap.decision_wifi", "data_cap.decision_usb", "data_cap.decision_lag", "data_cap.by_type",
+		"storage.keep_days", "storage.min_free_mb", "storage.auto_cleanup",
 	}
 }
 
@@ -59,6 +61,7 @@ const (
 	componentBot    = "bot"
 	componentBox    = "box"
 	componentReport = "report"
+	componentStore  = "store" // the database's next prune (every 5 minutes)
 )
 
 // group is one file's keys: its store, its entries and its check.
@@ -198,6 +201,9 @@ func newGroups(d Deps, keys *schema.Table) ([]group, error) {
 func reloadOf(key string) string {
 	if strings.HasPrefix(key, "isp.") && key != "isp.connection_type" {
 		return componentReport
+	}
+	if strings.HasPrefix(key, "storage.") {
+		return componentStore
 	}
 	return componentSpeed
 }

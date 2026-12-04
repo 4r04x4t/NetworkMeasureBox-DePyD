@@ -13,6 +13,7 @@ import (
 	"nmb/internal/ipc"
 	"nmb/internal/routerd"
 	"nmb/internal/statefile"
+	"nmb/internal/store/sqlite"
 	"nmb/internal/web/api/config"
 )
 
@@ -181,4 +182,19 @@ func storedServerID(o StateOpener) uint32 {
 		return 0
 	}
 	return uint32(n)
+}
+
+// retention is the [storage] keys of the box settings file for the database's prune (package
+// SETWEB); not set or not readable: the spec's retention.
+func (b boxConf) retention() sqlite.OwnerRetention {
+	m := b.stored()
+	var o sqlite.OwnerRetention
+	if n, err := strconv.Atoi(m["storage.keep_days"]); err == nil {
+		o.KeepDays = n
+	}
+	if n, err := strconv.ParseInt(m["storage.min_free_mb"], 10, 64); err == nil && n >= 0 && n <= 100000 {
+		o.MinFreeBytes = n << 20
+	}
+	o.NoCleanup = m["storage.auto_cleanup"] == "false"
+	return o
 }
