@@ -645,7 +645,7 @@ func TestAnswersInEveryLanguage(t *testing.T) {
 		b := newBed(t, lang)
 		b.n.rows = []nmbdctl.SpeedRow{{ID: 1, TS: now().UnixMilli(), Status: "ok", Engine: "ookla", DownBps: ptr(1e6)}}
 		b.n.outages = []nmbdctl.OutageRow{{ID: 1, StartTS: 1, EndTS: 2, DurationMs: 1}}
-		for _, c := range []string{"/help", "/status", "/results", "/outages", "/nope", "/test x y", "/ping", "/lang", "/lang xx"} {
+		for _, c := range []string{"/help", "/status", "/results", "/outages", "/nope", "/test x y", "/ping", "/lang", "/lang xx", "/sla", "/mode auto", "/diag", "/dossier 2h"} {
 			b.clk.Advance(commandRefill) // past the budget
 			text := b.one(c)
 			if strings.ContainsAny(text, "{}") {
@@ -668,7 +668,7 @@ func TestLanguageOf(t *testing.T) {
 
 // The command table holds Python's daily commands.
 func TestCommandTable(t *testing.T) {
-	want := []string{"donate", "help", "lang", "language", "last", "menu", "outages", "ping", "report", "results", "speed", "speedtest", "start", "status", "support", "test", "vpn"}
+	want := []string{"ai", "audit", "diag", "donate", "dossier", "heal", "help", "lang", "language", "last", "llm", "menu", "mode", "outages", "ping", "repair", "report", "results", "sla", "speed", "speedtest", "start", "status", "support", "test", "vpn"}
 	if got := Commands(); !slices.Equal(got, want) {
 		t.Fatalf("commands %v", got)
 	}
@@ -862,5 +862,43 @@ func TestDailyReport(t *testing.T) {
 	bad := &Bot{cfg: Config{Nmbd: &reportNmbd{err: errors.New("x")}, Send: &docSender{}, Texts: x}}
 	if bad.DailyReport(context.Background(), []int64{1}, "2026-12-02") {
 		t.Fatal("a failed dossier counted as sent")
+	}
+}
+
+// BOTP slice 1: /sla explains the verdict with the report's thresholds; /dossier is /report;
+// the commands without a native feature say so, take no argument as an order, and name only
+// the table's command (never the text the person sent).
+func TestParityMeasuring(t *testing.T) {
+	b := newBed(t, "en")
+	x, err := LoadTexts("en", "Box")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{"/sla", "/mode auto", "/diag"} { // a stranger is only told its id
+		b.b.Handle(context.Background(), msg(bottest.ChatB, c, time.Second), now(), true)
+		for _, m := range b.rec.take() {
+			if m.ChatID != bottest.ChatB || strings.Contains(m.Text, "99.8") || strings.Contains(m.Text, "not in this version") {
+				t.Fatalf("stranger %s: %+v", c, m)
+			}
+		}
+		b.clk.Advance(10 * time.Minute)
+	}
+	if text := b.one("/sla"); !strings.Contains(text, "99.8 %") || !strings.Contains(text, "2.5 %") || !strings.Contains(text, "60 %") {
+		t.Errorf("sla: %q", text)
+	}
+	b.clk.Advance(commandRefill)
+	if text := b.one("/dossier 2h"); text != x.fill("report_args") {
+		t.Errorf("dossier: %q", text)
+	}
+	for _, c := range []string{"/ai", "/diag", "/llm", "/heal now", "/audit", "/repair", "/mode", "/mode standalone", "/MODE auto"} {
+		b.clk.Advance(commandRefill)
+		text := b.one(c)
+		name := strings.ToLower(strings.TrimPrefix(strings.Fields(c)[0], "/"))
+		if text != x.fill("not_yet", "{cmd}", name) {
+			t.Errorf("%s: %q", c, text)
+		}
+	}
+	if b.n.runs != 0 {
+		t.Errorf("a refused command reached nmbd: %d runs", b.n.runs)
 	}
 }

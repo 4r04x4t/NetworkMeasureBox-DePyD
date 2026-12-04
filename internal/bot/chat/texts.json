@@ -1,6 +1,6 @@
 {
   "en": {
-    "help": "{name}: commands\n/status – line state and the last test\n/ping – the probe targets' last minute\n/results – the last result of each speed engine\n/outages – the last outages\n/test [engine] – start a speed test now (engine: one of the box's, or all)\n/report [24h|7d|31d] – the SLA report of the period as an HTML file\n/vpn – the VPN server; /vpn add NAME adds a device\n/lang – the language of this chat\n/help – this list\nTimes are UTC.",
+    "help": "{name}: commands\n/status – line state and the last test\n/ping – the probe targets' last minute\n/results – the last result of each speed engine\n/outages – the last outages\n/test [engine] – start a speed test now (engine: one of the box's, or all)\n/report [24h|7d|31d] – the SLA report of the period as an HTML file\n/sla – what the report's verdict means\n/vpn – the VPN server; /vpn add NAME adds a device\n/lang – the language of this chat\n/help – this list\nTimes are UTC.",
     "status_head": "{name}: status",
     "line_up": "Line: up",
     "line_down": "Line: down since {time}",
@@ -93,10 +93,12 @@
     "vpn_photo_failed": "The QR code could not be sent, so the device was revoked again.",
     "donate_title": "Support the project",
     "donate_text": "NetworkMeasureBox is free and open source. If it helps you, a donation keeps the work going. Send only the coin of the network shown, and check the address after pasting. The buttons below copy an address.",
-    "donate_copy": "Copy"
+    "donate_copy": "Copy",
+    "sla_explain": "NMB's own evaluation\nThis evaluation is NMB's own, made from its measurements; it is not the decision of an authority.\n\n• The line fell below the set limits in this period.\n  availability under 99 %, packet loss over 2.5 %, or under 60 % of the speed tests reached the required speed\n• The line was degraded in this period.\n  availability under 99.8 %, packet loss over 0.5 %, or a throttled or blocked port\n• The line met the set limits in this period.\n  none of the above\n• There are not enough measurements in this period for an evaluation.\n\nThese thresholds are fixed in NMB and may differ from your contract. /report sends the report.",
+    "not_yet": "/{cmd} is not in this version of the box yet. /help lists what it can do."
   },
   "hu": {
-    "help": "{name}: parancsok\n/status – a vonal állapota és az utolsó mérés\n/ping – a mérési célok utolsó perce\n/results – minden sebességmérő utolsó eredménye\n/outages – az utolsó kiesések\n/test [mérő] – sebességmérés indítása most (mérő: a doboz egyik mérője vagy all)\n/report [24h|7d|31d] – az időszak SLA-jelentése HTML-fájlként\n/vpn – a VPN-szerver; /vpn add NÉV eszközt ad hozzá\n/lang – a csevegés nyelve\n/help – ez a lista\nAz időpontok UTC-ben.",
+    "help": "{name}: parancsok\n/status – a vonal állapota és az utolsó mérés\n/ping – a mérési célok utolsó perce\n/results – minden sebességmérő utolsó eredménye\n/outages – az utolsó kiesések\n/test [mérő] – sebességmérés indítása most (mérő: a doboz egyik mérője vagy all)\n/report [24h|7d|31d] – az időszak SLA-jelentése HTML-fájlként\n/sla – mit jelent a jelentés értékelése\n/vpn – a VPN-szerver; /vpn add NÉV eszközt ad hozzá\n/lang – a csevegés nyelve\n/help – ez a lista\nAz időpontok UTC-ben.",
     "status_head": "{name}: állapot",
     "line_up": "Vonal: működik",
     "line_down": "Vonal: nem működik {time} óta",
@@ -189,10 +191,12 @@
     "vpn_photo_failed": "A QR-kódot nem sikerült elküldeni, ezért az eszközt visszavontuk.",
     "donate_title": "Támogasd a projektet",
     "donate_text": "A NetworkMeasureBox ingyenes és nyílt forráskódú. Ha hasznos neked, egy adomány segít folytatni a munkát. Csak az adott hálózat érméjét küldd, és beillesztés után ellenőrizd a címet. Az alábbi gombok kimásolják a címet.",
-    "donate_copy": "Másolás"
+    "donate_copy": "Másolás",
+    "sla_explain": "Az NMB saját értékelése\nEz az értékelés az NMB saját, a méréseiből készült értékelése; nem egy hatóság döntése.\n\n• A vonal ebben az időszakban a beállított határértékek alá esett.\n  99 % alatti rendelkezésre állás, 2,5 % feletti csomagvesztés, vagy a sebességmérések kevesebb mint 60 %-a érte el az elvárt sebességet\n• A vonal ebben az időszakban romlott minőségű volt.\n  99,8 % alatti rendelkezésre állás, 0,5 % feletti csomagvesztés, vagy lassított vagy blokkolt port\n• A vonal ebben az időszakban teljesítette a beállított határértékeket.\n  egyik sem áll fenn\n• Ebben az időszakban nincs elég mérés az értékeléshez.\n\nEzek a küszöbök az NMB-ben rögzítettek, és eltérhetnek a szerződésedtől. A /report elküldi a jelentést.",
+    "not_yet": "A /{cmd} parancs még nincs meg a doboz ezen változatában. A /help felsorolja, mit tud."
   },
   "de": {
-    "help": "{name}: Befehle\n/status – Leitungszustand und letzte Messung\n/ping – die letzte Minute der Messziele\n/results – letztes Ergebnis jedes Messverfahrens\n/outages – die letzten Ausfälle\n/test [Verfahren] – jetzt eine Geschwindigkeitsmessung starten (ein Verfahren des Geräts oder all)\n/report [24h|7d|31d] – der SLA-Bericht des Zeitraums als HTML-Datei\n/vpn – der VPN-Server; /vpn add NAME fügt ein Gerät hinzu\n/lang – die Sprache dieses Chats\n/help – diese Liste\nZeiten in UTC.",
+    "help": "{name}: Befehle\n/status – Leitungszustand und letzte Messung\n/ping – die letzte Minute der Messziele\n/results – letztes Ergebnis jedes Messverfahrens\n/outages – die letzten Ausfälle\n/test [Verfahren] – jetzt eine Geschwindigkeitsmessung starten (ein Verfahren des Geräts oder all)\n/report [24h|7d|31d] – der SLA-Bericht des Zeitraums als HTML-Datei\n/sla – was die Bewertung im Bericht bedeutet\n/vpn – der VPN-Server; /vpn add NAME fügt ein Gerät hinzu\n/lang – die Sprache dieses Chats\n/help – diese Liste\nZeiten in UTC.",
     "status_head": "{name}: Status",
     "line_up": "Leitung: verfügbar",
     "line_down": "Leitung: ausgefallen seit {time}",
@@ -285,10 +289,12 @@
     "vpn_photo_failed": "Der QR-Code konnte nicht gesendet werden, daher wurde das Gerät wieder widerrufen.",
     "donate_title": "Das Projekt unterstützen",
     "donate_text": "NetworkMeasureBox ist kostenlos und quelloffen. Wenn es Ihnen hilft, hält eine Spende die Arbeit am Laufen. Senden Sie nur die Münze des angegebenen Netzwerks und prüfen Sie die Adresse nach dem Einfügen. Die Tasten unten kopieren eine Adresse.",
-    "donate_copy": "Kopieren"
+    "donate_copy": "Kopieren",
+    "sla_explain": "Eigene Bewertung von NMB\nDiese Bewertung ist die eigene Bewertung von NMB auf Grundlage ihrer Messungen; sie ist keine Entscheidung einer Behörde.\n\n• Die Leitung lag in diesem Zeitraum unter den festgelegten Grenzwerten.\n  Verfügbarkeit unter 99 %, Paketverlust über 2,5 % oder weniger als 60 % der Tests erreichten die geforderte Geschwindigkeit\n• Die Leitung war in diesem Zeitraum beeinträchtigt.\n  Verfügbarkeit unter 99,8 %, Paketverlust über 0,5 % oder ein gedrosselter oder blockierter Port\n• Die Leitung hat in diesem Zeitraum die festgelegten Grenzwerte eingehalten.\n  nichts davon trifft zu\n• In diesem Zeitraum gibt es nicht genug Messungen für eine Bewertung.\n\nDiese Schwellenwerte sind in NMB festgelegt und können von Ihrem Vertrag abweichen. /report sendet den Bericht.",
+    "not_yet": "/{cmd} gibt es in dieser Version der Box noch nicht. /help zeigt, was sie kann."
   },
   "fr": {
-    "help": "{name} : commandes\n/status – état de la ligne et dernier test\n/ping – la dernière minute des cibles de mesure\n/results – dernier résultat de chaque moteur de mesure\n/outages – dernières coupures\n/test [moteur] – lancer un test de débit maintenant (un moteur du boîtier, ou all)\n/report [24h|7d|31d] – le rapport SLA de la période en fichier HTML\n/vpn – le serveur VPN ; /vpn add NOM ajoute un appareil\n/lang – la langue de ce chat\n/help – cette liste\nHeures en UTC.",
+    "help": "{name} : commandes\n/status – état de la ligne et dernier test\n/ping – la dernière minute des cibles de mesure\n/results – dernier résultat de chaque moteur de mesure\n/outages – dernières coupures\n/test [moteur] – lancer un test de débit maintenant (un moteur du boîtier, ou all)\n/report [24h|7d|31d] – le rapport SLA de la période en fichier HTML\n/sla – ce que signifie l'évaluation du rapport\n/vpn – le serveur VPN ; /vpn add NOM ajoute un appareil\n/lang – la langue de ce chat\n/help – cette liste\nHeures en UTC.",
     "status_head": "{name} : état",
     "line_up": "Ligne : active",
     "line_down": "Ligne : coupée depuis {time}",
@@ -381,10 +387,12 @@
     "vpn_photo_failed": "Le code QR n'a pas pu être envoyé ; l'appareil a donc été révoqué.",
     "donate_title": "Soutenir le projet",
     "donate_text": "NetworkMeasureBox est gratuit et open source. S'il vous est utile, un don permet de poursuivre le travail. N'envoyez que la monnaie du réseau indiqué et vérifiez l'adresse après l'avoir collée. Les boutons ci-dessous copient une adresse.",
-    "donate_copy": "Copier"
+    "donate_copy": "Copier",
+    "sla_explain": "Évaluation propre de NMB\nCette évaluation est celle de NMB, établie à partir de ses mesures ; ce n’est pas la décision d’une autorité.\n\n• La ligne est passée sous les limites définies pendant cette période.\n  disponibilité inférieure à 99 %, perte de paquets supérieure à 2,5 % ou moins de 60 % des tests ont atteint le débit requis\n• La ligne a été dégradée pendant cette période.\n  disponibilité inférieure à 99,8 %, perte de paquets supérieure à 0,5 % ou port bridé ou bloqué\n• La ligne a respecté les limites définies pendant cette période.\n  aucun de ces cas\n• Il n’y a pas assez de mesures pendant cette période pour une évaluation.\n\nCes seuils sont fixés dans NMB et peuvent différer de votre contrat. /report envoie le rapport.",
+    "not_yet": "/{cmd} n'existe pas encore dans cette version du boîtier. /help liste ce qu'il sait faire."
   },
   "uk": {
-    "help": "{name}: команди\n/status – стан лінії та останній тест\n/ping – остання хвилина цілей вимірювання\n/results – останній результат кожного рушія вимірювання\n/outages – останні збої\n/test [рушій] – запустити тест швидкості зараз (рушій пристрою або all)\n/report [24h|7d|31d] – звіт SLA за період у вигляді HTML-файлу\n/vpn – сервер VPN; /vpn add ІМ'Я додає пристрій\n/lang – мова цього чату\n/help – цей список\nЧас у UTC.",
+    "help": "{name}: команди\n/status – стан лінії та останній тест\n/ping – остання хвилина цілей вимірювання\n/results – останній результат кожного рушія вимірювання\n/outages – останні збої\n/test [рушій] – запустити тест швидкості зараз (рушій пристрою або all)\n/report [24h|7d|31d] – звіт SLA за період у вигляді HTML-файлу\n/sla – що означає оцінка у звіті\n/vpn – сервер VPN; /vpn add ІМ'Я додає пристрій\n/lang – мова цього чату\n/help – цей список\nЧас у UTC.",
     "status_head": "{name}: стан",
     "line_up": "Лінія: працює",
     "line_down": "Лінія: не працює з {time}",
@@ -477,10 +485,12 @@
     "vpn_photo_failed": "QR-код не вдалося надіслати, тому пристрій знову відкликано.",
     "donate_title": "Підтримати проєкт",
     "donate_text": "NetworkMeasureBox безкоштовний і з відкритим кодом. Якщо він вам корисний, пожертва допоможе продовжувати роботу. Надсилайте лише монету вказаної мережі та перевірте адресу після вставлення. Кнопки нижче копіюють адресу.",
-    "donate_copy": "Копіювати"
+    "donate_copy": "Копіювати",
+    "sla_explain": "Власна оцінка NMB\nЦя оцінка є власною оцінкою NMB на основі її вимірювань; це не рішення органу влади.\n\n• У цьому періоді лінія опускалася нижче встановлених меж.\n  доступність нижче 99 %, втрата пакетів понад 2,5 % або менше 60 % тестів досягли потрібної швидкості\n• У цьому періоді якість лінії була погіршена.\n  доступність нижче 99,8 %, втрата пакетів понад 0,5 % або обмежений чи заблокований порт\n• У цьому періоді лінія дотримувалася встановлених меж.\n  нічого з переліченого\n• У цьому періоді недостатньо вимірювань для оцінки.\n\nЦі пороги зафіксовані в NMB і можуть відрізнятися від вашого договору. /report надсилає звіт.",
+    "not_yet": "/{cmd} ще немає в цій версії пристрою. /help показує, що він уміє."
   },
   "es": {
-    "help": "{name}: comandos\n/status – estado de la línea y última prueba\n/ping – el último minuto de los destinos de medición\n/results – último resultado de cada motor de medición\n/outages – últimos cortes\n/test [motor] – iniciar una prueba de velocidad ahora (un motor del equipo, o all)\n/report [24h|7d|31d] – el informe SLA del período como archivo HTML\n/vpn – el servidor VPN; /vpn add NOMBRE añade un dispositivo\n/lang – el idioma de este chat\n/help – esta lista\nHoras en UTC.",
+    "help": "{name}: comandos\n/status – estado de la línea y última prueba\n/ping – el último minuto de los destinos de medición\n/results – último resultado de cada motor de medición\n/outages – últimos cortes\n/test [motor] – iniciar una prueba de velocidad ahora (un motor del equipo, o all)\n/report [24h|7d|31d] – el informe SLA del período como archivo HTML\n/sla – qué significa la evaluación del informe\n/vpn – el servidor VPN; /vpn add NOMBRE añade un dispositivo\n/lang – el idioma de este chat\n/help – esta lista\nHoras en UTC.",
     "status_head": "{name}: estado",
     "line_up": "Línea: activa",
     "line_down": "Línea: caída desde {time}",
@@ -573,10 +583,12 @@
     "vpn_photo_failed": "No se pudo enviar el código QR, así que el dispositivo se revocó de nuevo.",
     "donate_title": "Apoyar el proyecto",
     "donate_text": "NetworkMeasureBox es gratuito y de código abierto. Si le resulta útil, una donación ayuda a continuar el trabajo. Envíe solo la moneda de la red indicada y compruebe la dirección después de pegarla. Los botones de abajo copian una dirección.",
-    "donate_copy": "Copiar"
+    "donate_copy": "Copiar",
+    "sla_explain": "Evaluación propia de NMB\nEsta evaluación es propia de NMB, basada en sus mediciones; no es la decisión de una autoridad.\n\n• La línea quedó por debajo de los límites establecidos en este período.\n  disponibilidad inferior al 99 %, pérdida de paquetes superior al 2,5 % o menos del 60 % de las pruebas alcanzó la velocidad exigida\n• La línea estuvo degradada en este período.\n  disponibilidad inferior al 99,8 %, pérdida de paquetes superior al 0,5 % o un puerto limitado o bloqueado\n• La línea cumplió los límites establecidos en este período.\n  nada de lo anterior\n• No hay suficientes mediciones en este período para una evaluación.\n\nEstos umbrales están fijados en NMB y pueden diferir de su contrato. /report envía el informe.",
+    "not_yet": "/{cmd} aún no está en esta versión del equipo. /help muestra lo que puede hacer."
   },
   "it": {
-    "help": "{name}: comandi\n/status – stato della linea e ultimo test\n/ping – l'ultimo minuto dei bersagli di misura\n/results – ultimo risultato di ogni motore di misura\n/outages – ultime interruzioni\n/test [motore] – avvia ora un test di velocità (un motore del dispositivo, o all)\n/report [24h|7d|31d] – il report SLA del periodo come file HTML\n/vpn – il server VPN; /vpn add NOME aggiunge un dispositivo\n/lang – la lingua di questa chat\n/help – questo elenco\nOrari in UTC.",
+    "help": "{name}: comandi\n/status – stato della linea e ultimo test\n/ping – l'ultimo minuto dei bersagli di misura\n/results – ultimo risultato di ogni motore di misura\n/outages – ultime interruzioni\n/test [motore] – avvia ora un test di velocità (un motore del dispositivo, o all)\n/report [24h|7d|31d] – il report SLA del periodo come file HTML\n/sla – cosa significa la valutazione del report\n/vpn – il server VPN; /vpn add NOME aggiunge un dispositivo\n/lang – la lingua di questa chat\n/help – questo elenco\nOrari in UTC.",
     "status_head": "{name}: stato",
     "line_up": "Linea: attiva",
     "line_down": "Linea: interrotta dalle {time}",
@@ -669,10 +681,12 @@
     "vpn_photo_failed": "Il codice QR non è stato inviato, quindi il dispositivo è stato revocato.",
     "donate_title": "Sostieni il progetto",
     "donate_text": "NetworkMeasureBox è gratuito e open source. Se ti è utile, una donazione aiuta a portare avanti il lavoro. Invia solo la moneta della rete indicata e controlla l'indirizzo dopo averlo incollato. I pulsanti qui sotto copiano un indirizzo.",
-    "donate_copy": "Copia"
+    "donate_copy": "Copia",
+    "sla_explain": "Valutazione propria di NMB\nQuesta valutazione è propria di NMB, basata sulle sue misurazioni; non è la decisione di un'autorità.\n\n• Nel periodo la linea è scesa sotto i limiti impostati.\n  disponibilità sotto il 99 %, perdita di pacchetti oltre il 2,5 % o meno del 60 % dei test ha raggiunto la velocità richiesta\n• Nel periodo la linea è stata degradata.\n  disponibilità sotto il 99,8 %, perdita di pacchetti oltre lo 0,5 % o una porta rallentata o bloccata\n• Nel periodo la linea ha rispettato i limiti impostati.\n  nessuno dei casi precedenti\n• Non ci sono abbastanza misurazioni in questo periodo per una valutazione.\n\nQueste soglie sono fisse in NMB e possono differire dal tuo contratto. /report invia il report.",
+    "not_yet": "/{cmd} non c'è ancora in questa versione del box. /help elenca cosa sa fare."
   },
   "pt": {
-    "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas falhas\n/test [motor] – iniciar agora um teste de velocidade (um motor do equipamento, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como ficheiro HTML\n/vpn – o servidor VPN; /vpn add NOME adiciona um dispositivo\n/lang – o idioma desta conversa\n/help – esta lista\nHoras em UTC.",
+    "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas falhas\n/test [motor] – iniciar agora um teste de velocidade (um motor do equipamento, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como ficheiro HTML\n/sla – o que significa a avaliação do relatório\n/vpn – o servidor VPN; /vpn add NOME adiciona um dispositivo\n/lang – o idioma desta conversa\n/help – esta lista\nHoras em UTC.",
     "status_head": "{name}: estado",
     "line_up": "Linha: ativa",
     "line_down": "Linha: em falha desde {time}",
@@ -765,10 +779,12 @@
     "vpn_photo_failed": "Não foi possível enviar o código QR, por isso o dispositivo foi revogado.",
     "donate_title": "Apoiar o projeto",
     "donate_text": "O NetworkMeasureBox é gratuito e de código aberto. Se lhe for útil, um donativo ajuda a continuar o trabalho. Envie apenas a moeda da rede indicada e verifique o endereço depois de o colar. Os botões abaixo copiam um endereço.",
-    "donate_copy": "Copiar"
+    "donate_copy": "Copiar",
+    "sla_explain": "Avaliação própria do NMB\nEsta avaliação é própria do NMB, feita a partir das suas medições; não é a decisão de uma autoridade.\n\n• A linha ficou abaixo dos limites definidos neste período.\n  disponibilidade abaixo de 99 %, perda de pacotes acima de 2,5 % ou menos de 60 % dos testes atingiu a velocidade exigida\n• A linha esteve degradada neste período.\n  disponibilidade abaixo de 99,8 %, perda de pacotes acima de 0,5 % ou uma porta limitada ou bloqueada\n• A linha cumpriu os limites definidos neste período.\n  nenhuma das situações acima\n• Não há medições suficientes neste período para uma avaliação.\n\nEstes limiares estão fixados no NMB e podem ser diferentes do seu contrato. /report envia o relatório.",
+    "not_yet": "/{cmd} ainda não existe nesta versão da caixa. /help indica o que ela faz."
   },
   "pt_br": {
-    "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas quedas\n/test [motor] – iniciar agora um teste de velocidade (um motor do aparelho, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como arquivo HTML\n/vpn – o servidor VPN; /vpn add NOME adiciona um dispositivo\n/lang – o idioma desta conversa\n/help – esta lista\nHorários em UTC.",
+    "help": "{name}: comandos\n/status – estado da linha e último teste\n/ping – o último minuto dos alvos de medição\n/results – último resultado de cada motor de medição\n/outages – últimas quedas\n/test [motor] – iniciar agora um teste de velocidade (um motor do aparelho, ou all)\n/report [24h|7d|31d] – o relatório SLA do período como arquivo HTML\n/sla – o que significa a avaliação do relatório\n/vpn – o servidor VPN; /vpn add NOME adiciona um dispositivo\n/lang – o idioma desta conversa\n/help – esta lista\nHorários em UTC.",
     "status_head": "{name}: status",
     "line_up": "Linha: ativa",
     "line_down": "Linha: fora do ar desde {time}",
@@ -861,10 +877,12 @@
     "vpn_photo_failed": "Não foi possível enviar o código QR, então o dispositivo foi revogado.",
     "donate_title": "Apoie o projeto",
     "donate_text": "O NetworkMeasureBox é gratuito e de código aberto. Se ele for útil para você, uma doação ajuda a continuar o trabalho. Envie apenas a moeda da rede indicada e confira o endereço depois de colar. Os botões abaixo copiam um endereço.",
-    "donate_copy": "Copiar"
+    "donate_copy": "Copiar",
+    "sla_explain": "Avaliação própria do NMB\nEsta avaliação é própria do NMB, feita a partir de suas medições; não é a decisão de uma autoridade.\n\n• A linha ficou abaixo dos limites definidos neste período.\n  disponibilidade abaixo de 99 %, perda de pacotes acima de 2,5 % ou menos de 60 % dos testes atingiu a velocidade exigida\n• A linha esteve degradada neste período.\n  disponibilidade abaixo de 99,8 %, perda de pacotes acima de 0,5 % ou uma porta limitada ou bloqueada\n• A linha cumpriu os limites definidos neste período.\n  nenhuma das situações acima\n• Não há medições suficientes neste período para uma avaliação.\n\nEsses limites são fixos no NMB e podem ser diferentes do seu contrato. /report envia o relatório.",
+    "not_yet": "/{cmd} ainda não existe nesta versão do aparelho. /help mostra o que ele faz."
   },
   "ro": {
-    "help": "{name}: comenzi\n/status – starea liniei și ultimul test\n/ping – ultimul minut al țintelor de măsurare\n/results – ultimul rezultat al fiecărui motor de măsurare\n/outages – ultimele întreruperi\n/test [motor] – pornește acum un test de viteză (un motor al dispozitivului, sau all)\n/report [24h|7d|31d] – raportul SLA al perioadei ca fișier HTML\n/vpn – serverul VPN; /vpn add NUME adaugă un dispozitiv\n/lang – limba acestei conversații\n/help – această listă\nOrele sunt în UTC.",
+    "help": "{name}: comenzi\n/status – starea liniei și ultimul test\n/ping – ultimul minut al țintelor de măsurare\n/results – ultimul rezultat al fiecărui motor de măsurare\n/outages – ultimele întreruperi\n/test [motor] – pornește acum un test de viteză (un motor al dispozitivului, sau all)\n/report [24h|7d|31d] – raportul SLA al perioadei ca fișier HTML\n/sla – ce înseamnă evaluarea din raport\n/vpn – serverul VPN; /vpn add NUME adaugă un dispozitiv\n/lang – limba acestei conversații\n/help – această listă\nOrele sunt în UTC.",
     "status_head": "{name}: stare",
     "line_up": "Linie: funcțională",
     "line_down": "Linie: căzută din {time}",
@@ -957,10 +975,12 @@
     "vpn_photo_failed": "Codul QR nu a putut fi trimis, așa că dispozitivul a fost revocat.",
     "donate_title": "Susține proiectul",
     "donate_text": "NetworkMeasureBox este gratuit și open source. Dacă îți este util, o donație ajută la continuarea muncii. Trimite doar moneda rețelei afișate și verifică adresa după lipire. Butoanele de mai jos copiază o adresă.",
-    "donate_copy": "Copiază"
+    "donate_copy": "Copiază",
+    "sla_explain": "Evaluarea proprie a NMB\nAceastă evaluare este a NMB, realizată din măsurătorile sale; nu este decizia unei autorități.\n\n• Linia a coborât sub limitele setate în această perioadă.\n  disponibilitate sub 99 %, pierdere de pachete peste 2,5 % sau sub 60 % din teste au atins viteza cerută\n• Linia a fost degradată în această perioadă.\n  disponibilitate sub 99,8 %, pierdere de pachete peste 0,5 % sau un port limitat ori blocat\n• Linia a respectat limitele setate în această perioadă.\n  niciuna dintre situațiile de mai sus\n• Nu există suficiente măsurători în această perioadă pentru o evaluare.\n\nAceste praguri sunt fixe în NMB și pot diferi de contractul tău. /report trimite raportul.",
+    "not_yet": "/{cmd} nu există încă în această versiune a dispozitivului. /help arată ce poate face."
   },
   "zh": {
-    "help": "{name}：命令\n/status – 线路状态和最近一次测试\n/ping – 探测目标最近一分钟\n/results – 每个测速引擎的最近结果\n/outages – 最近的中断\n/test [引擎] – 立即开始测速（设备上的某个引擎，或 all）\n/report [24h|7d|31d] – 以 HTML 文件发送该时间段的 SLA 报告\n/vpn – VPN 服务器；/vpn add 名称 添加设备\n/lang – 本对话的语言\n/help – 本列表\n时间为 UTC。",
+    "help": "{name}：命令\n/status – 线路状态和最近一次测试\n/ping – 探测目标最近一分钟\n/results – 每个测速引擎的最近结果\n/outages – 最近的中断\n/test [引擎] – 立即开始测速（设备上的某个引擎，或 all）\n/report [24h|7d|31d] – 以 HTML 文件发送该时间段的 SLA 报告\n/sla – 报告中评估的含义\n/vpn – VPN 服务器；/vpn add 名称 添加设备\n/lang – 本对话的语言\n/help – 本列表\n时间为 UTC。",
     "status_head": "{name}：状态",
     "line_up": "线路：正常",
     "line_down": "线路：自 {time} 起中断",
@@ -1053,6 +1073,8 @@
     "vpn_photo_failed": "二维码未能发送，因此已撤销该设备。",
     "donate_title": "支持本项目",
     "donate_text": "NetworkMeasureBox 免费且开源。如果它对您有帮助，捐赠可以让工作继续下去。请只发送所示网络的币种，并在粘贴后核对地址。点按下方按钮即可复制地址。",
-    "donate_copy": "复制"
+    "donate_copy": "复制",
+    "sla_explain": "NMB 自己的评估\n此评估是 NMB 根据自身测量作出的，并非主管机构的决定。\n\n• 该期间线路低于设定的限值。\n  可用性低于 99 %、丢包高于 2.5 %，或达到要求速度的测速不足 60 %\n• 该期间线路质量下降。\n  可用性低于 99.8 %、丢包高于 0.5 %，或有端口被限速或封锁\n• 该期间线路满足设定的限值。\n  以上情况都没有\n• 该期间测量数据不足，无法评估。\n\n这些阈值在 NMB 中是固定的，可能与您的合同不同。/report 发送报告。",
+    "not_yet": "此版本的设备尚无 /{cmd}。/help 列出它能做的事。"
   }
 }
