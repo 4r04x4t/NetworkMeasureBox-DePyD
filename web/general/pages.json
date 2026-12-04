@@ -113,6 +113,15 @@
       ]
     },
     {
+      "id": "proxy",
+      "path": "/proxy",
+      "title_key": "page.proxy.title",
+      "label_key": "page.proxy.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "devlog",
       "path": "/devlog",
       "title_key": "page.devlog.title",

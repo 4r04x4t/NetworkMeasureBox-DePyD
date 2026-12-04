@@ -218,7 +218,7 @@ func WithSignals(d routerd.Deps) routerd.Deps {
 func StatusDeps(p Places, asJSON bool, stdout, stderr io.Writer) routerd.StatusDeps {
 	var to io.Writer = stdout
 	if sock := p.TailscaleSocket; sock != "" {
-		to = &tailscaleOut{to: stdout, read: func() tsSummary { return readTailscale(sock, clock.New(nil, nil)) }, json: asJSON}
+		to = &tailscaleOut{to: stdout, read: func() tsSummary { return readTailscale(sock, clock.New(nil, nil), os.Getuid() == 0) }, json: asJSON}
 	}
 	if p.Links {
 		to = &linksOut{to: to, read: readLinks, json: asJSON}
@@ -393,7 +393,7 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	g := p.newGeneralWeb(gl)
 	g.areas = append(g.areas, p.updateArea(clk), p.boxInfoArea(clk, links != nil), p.themeArea(clk)) // packages P-02, BOXINFO, P-09s
 	if links != nil {
-		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), adblockArea(clk), wgArea(clk), p.backupArea(netdDial, clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk), p.devlogArea(clk), p.shellArea(clk), p.sysactArea(clk))
+		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), adblockArea(clk), wgArea(clk), p.backupArea(netdDial, clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk), p.devlogArea(clk), p.shellArea(clk), proxyArea(clk), p.sysactArea(clk))
 	}
 	w := &loginWatch{state: p.WebLoginState, clk: clk}
 	d.General, d.Outages, d.Status = g.build, g.setOutages, g.setFeed

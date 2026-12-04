@@ -31,8 +31,8 @@ func tailscaleArea(path string) area {
 	}
 }
 
-// tsSummary is what nmbd --status shows of Tailscale: the state and the counts, never the login
-// link (the line says only that a login is needed).
+// tsSummary is what nmbd --status shows of Tailscale: the state and the counts; the login link
+// only to root, while tailscaled waits for a login (TS-INSTALL: a box with no display).
 type tsSummary struct {
 	State       string  `json:"state"`
 	Online      *bool   `json:"online"`
@@ -45,13 +45,15 @@ type tsSummary struct {
 	AdvExit     *bool   `json:"advertise_exit_node"`
 	Routes      *int    `json:"advertised_routes"`
 	AcceptRts   *bool   `json:"accept_routes"`
+	LoginURL    *string `json:"login_url,omitempty"`
 }
 
-// readTailscale is the summary from the socket at path, within tailscale.ReadTimeout.
-func readTailscale(path string, clk clock.Clock) tsSummary {
+// readTailscale is the summary from the socket at path, within tailscale.ReadTimeout; withLink:
+// the login link too (root's --status only).
+func readTailscale(path string, clk clock.Clock, withLink bool) tsSummary {
 	ctx, cancel := context.WithTimeout(context.Background(), tailscale.ReadTimeout)
 	defer cancel()
-	st, err := tailscale.New(path).Read(ctx, clk.Wall(), false)
+	st, err := tailscale.New(path).Read(ctx, clk.Wall(), withLink)
 	switch {
 	case errors.Is(err, tailscale.ErrNotRunning):
 		return tsSummary{State: tailscale.StateNotRunning}
@@ -59,7 +61,7 @@ func readTailscale(path string, clk clock.Clock) tsSummary {
 		return tsSummary{State: tailscale.StateError}
 	}
 	s := tsSummary{State: st.State, Online: st.Online, IPv4: st.IPv4, IPv6: st.IPv6, DNSName: st.DNSName,
-		PeersCount: st.PeersCount, PeersOnline: st.PeersOnline, ExitNode: st.ExitNode}
+		PeersCount: st.PeersCount, PeersOnline: st.PeersOnline, ExitNode: st.ExitNode, LoginURL: st.LoginURL}
 	if p := st.Prefs; p != nil {
 		n := len(p.AdvertiseRoutes)
 		s.AdvExit, s.Routes, s.AcceptRts = &p.AdvertiseExitNode, &n, &p.AcceptRoutes
@@ -92,6 +94,7 @@ func (s tsSummary) line() string {
 	if s.AdvExit != nil {
 		fmt.Fprintf(&b, " advertise_exit_node=%t routes=%d accept_routes=%t", *s.AdvExit, *s.Routes, *s.AcceptRts)
 	}
+	str("login", s.LoginURL)
 	return b.String() + "\n"
 }
 
