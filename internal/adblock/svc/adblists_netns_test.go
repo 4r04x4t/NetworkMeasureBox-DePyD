@@ -37,6 +37,7 @@ func TestOwnRulesInNamespace(t *testing.T) {
 			return a, err
 		}
 		s.pool.Set([]netip.AddrPort{netip.AddrPortFrom(ispIP, 53)}, nil)
+		s.Resolver = func() []netip.Addr { return []netip.Addr{ispIP} }
 		s.mu.Lock()
 		s.st = State{Format: stateFormat, Blocking: true}
 		s.mu.Unlock()
