@@ -47,10 +47,12 @@ type bed struct {
 	audits    []string
 	cookie    string
 	csrf      string
+	files     memFiles
+	erased    int
 }
 
 func newBed(t *testing.T) *bed {
-	b := &bed{t: t, clk: fake.New(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), nil), overrides: "[iperf]\nstreams = 2\n",
+	b := &bed{files: memFiles{}, t: t, clk: fake.New(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), nil), overrides: "[iperf]\nstreams = 2\n",
 		ad: backup.AdblockPart{On: true, Lists: []string{"stevenblack"}, Allow: []string{"ok.example"}, Deny: []string{}},
 		wg: backup.WGPart{Enabled: true, Settings: backup.WGSettings{Port: 51820, Subnet4: "10.6.0.0/24", DNS: []string{}},
 			Peers: []backup.WGPeer{{Name: "phone", PublicKey: keyA}}}}
@@ -113,7 +115,8 @@ func (b *bed) deps() backup.Deps {
 			return b.wg, nil
 		},
 		AdblockDo: do("adblock"), WGDo: do("wg"),
-		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) }}
+		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) },
+		Files: b.files, Reset: backup.Reset{EraseHistory: func() error { b.erased++; return nil }}}
 }
 
 func (b *bed) signIn() {
@@ -130,8 +133,12 @@ func (b *bed) signIn() {
 }
 
 func (b *bed) do(target, body string) *httptest.ResponseRecorder {
+	return b.send("POST", target, body)
+}
+
+func (b *bed) send(method, target, body string) *httptest.ResponseRecorder {
 	b.clk.Advance(11 * time.Second)
-	r := httptest.NewRequest("POST", target, strings.NewReader(body))
+	r := httptest.NewRequest(method, target, strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("X-NMB-CSRF", b.csrf)
 	r.RemoteAddr, r.Host = "127.0.0.1:40000", "localhost"

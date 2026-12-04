@@ -50,6 +50,15 @@
       ]
     },
     {
+      "id": "remote",
+      "path": "/remote",
+      "title_key": "page.remote.title",
+      "label_key": "page.remote.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "backup",
       "path": "/backup",
       "title_key": "page.backup.title",
