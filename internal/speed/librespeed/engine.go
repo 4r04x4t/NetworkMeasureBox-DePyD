@@ -15,7 +15,7 @@ const Code = "librespeed"
 
 // Defaults of the measurement (brief M-17 2, 3.6; sources in TestConstantsMatchUpstream).
 const (
-	defaultStreams   = 4
+	defaultStreams   = 6 // worker xhr_dlMultistream (PERF; was 4, Python cloudflare.py)
 	maxUpStreams     = 3
 	maxStreams       = 8
 	defaultWindow    = 10 * time.Second
@@ -27,6 +27,7 @@ const (
 	retryDelay       = 200 * time.Millisecond
 	ckSize           = 100
 	uploadBlob       = 20 << 20
+	minUploadBlob    = 1 << 20 // the smallest body after 413 answers (PERF)
 	pingCount        = 10
 	pingTimeout      = 2 * time.Second
 	overheadFactor   = 1.06

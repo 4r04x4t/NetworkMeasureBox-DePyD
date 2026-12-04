@@ -364,7 +364,7 @@ func TestConstantsMatchUpstream(t *testing.T) {
 		{"time_dlGraceTime s (worker)", graceDown.Seconds(), 1.5},
 		{"time_ulGraceTime s (worker)", graceUp.Seconds(), 3},
 		{"stagger ms (CLI)", float64(streamStagger.Milliseconds()), 200},
-		{"down streams (Python cloudflare.py STREAMS)", defaultStreams, 4},
+		{"down streams (worker xhr_dlMultistream; PERF: 4 gave 700-745, 6 gave 820-883 Mbps on 1 GbE)", defaultStreams, 6},
 		{"up streams (worker xhr_ulMultistream)", maxUpStreams, 3},
 		{"window s (brief Q4)", defaultWindow.Seconds(), 10},
 	}
@@ -385,5 +385,37 @@ func fixedBody(s *fakeSrv) handler {
 		_, _ = w.Write(make([]byte, 128<<10))
 		s.tick()
 		return true
+	}
+}
+
+// PERF: a server with a smaller body limit answers 413; the stream goes on with a quarter of the
+// body on a new connection (20 MiB, 5 MiB, 1.25 MiB) and the upload is measured.
+func TestUpload413ShrinksTheBody(t *testing.T) {
+	b, s := basic(t)
+	base := s.handle
+	s.quietOver = 2 << 20
+	s.handle = func(w *bufio.Writer, rq fakeReq) bool {
+		if rq.Method == "POST" && rq.Body > 2<<20 {
+			_, _ = w.WriteString("HTTP/1.1 413 Request Entity Too Large\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
+			return false
+		}
+		return base(w, rq)
+	}
+	req := b.request()
+	req.Plan.Direction = speed.DirectionUp
+	res := b.run(req, true)
+	if res.UpBps == nil || res.Reason != "" {
+		t.Fatalf("upload not measured: %q %s", res.Reason, res.RawJSON)
+	}
+	sizes := map[string]bool{}
+	for _, rq := range paths(s.requests(), "/backend/empty.php") {
+		if rq.Method == "POST" {
+			sizes[rq.Header.Get("Content-Length")] = true
+		}
+	}
+	for _, want := range []string{"20971520", "5242880", "1310720"} {
+		if !sizes[want] {
+			t.Errorf("no upload of %s bytes: %v", want, sizes)
+		}
 	}
 }

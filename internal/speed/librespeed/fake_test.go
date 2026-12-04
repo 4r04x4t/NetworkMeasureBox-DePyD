@@ -35,15 +35,16 @@ type handler func(w *bufio.Writer, rq fakeReq) bool
 
 // fakeSrv is a scriptable LibreSpeed backend on loopback, plain or TLS.
 type fakeSrv struct {
-	ln       net.Listener
-	tls      *tls.Config
-	handle   handler
-	dlBytes  int
-	progress chan struct{}
-	mu       sync.Mutex
-	reqs     []fakeReq
-	conns    int
-	wg       sync.WaitGroup
+	ln        net.Listener
+	tls       *tls.Config
+	handle    handler
+	dlBytes   int
+	progress  chan struct{}
+	quietOver int64 // a body longer than this is read without ticks (a 413 server drains it)
+	mu        sync.Mutex
+	reqs      []fakeReq
+	conns     int
+	wg        sync.WaitGroup
 }
 
 func startFake(t *testing.T, tlsCfg *tls.Config) *fakeSrv {
@@ -137,7 +138,9 @@ func (s *fakeSrv) read(br *bufio.Reader) (fakeReq, error) {
 		for rq.Body < cl {
 			n, err := br.Read(buf[:min(int64(len(buf)), cl-rq.Body)])
 			rq.Body += int64(n)
-			s.tick()
+			if s.quietOver == 0 || cl <= s.quietOver {
+				s.tick()
+			}
 			if err != nil {
 				return rq, err
 			}

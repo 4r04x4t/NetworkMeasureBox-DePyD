@@ -4241,7 +4241,7 @@
       "apply": "live",
       "class": "plain",
       "confirm": "none",
-      "default": "4",
+      "default": "6",
       "desc": "native key (brief M-17 6): download streams; upload uses min(n, 3)",
       "doc": "config.speedtest.librespeed_streams",
       "max": 8,
