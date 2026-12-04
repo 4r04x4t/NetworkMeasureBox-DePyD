@@ -4,22 +4,18 @@ package wifi_test
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	fake "nmb/internal/testbed/clock"
+	"nmb/internal/testbed/websrv"
 	area "nmb/internal/web/api/wifi"
-	"nmb/internal/web/login"
 	"nmb/internal/web/server"
-	"nmb/internal/web/ui"
 )
 
 const (
@@ -39,32 +35,7 @@ type bed struct {
 
 func newBed(t *testing.T) *bed {
 	b := &bed{t: t, clk: fake.New(time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), nil)}
-	dir := t.TempDir()
-	path := filepath.Join(dir, "web-login")
-	own := login.Owner{UID: os.Getuid(), GID: os.Getgid()}
-	random := func(p []byte) error { _, err := rand.Read(p); return err }
-	h, err := login.NewHash([]byte(password), hashRounds, random)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := login.WriteFile(path, h.Format(), own); err != nil {
-		t.Fatal(err)
-	}
-	l, err := login.NewGeneral(login.GeneralConfig{Config: login.Config{Clock: b.clk, Path: path, Owner: own, Random: random},
-		OwnPath: filepath.Join(dir, "own"), OwnOwner: own})
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.SetIterations(hashRounds)
-	u, err := ui.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.srv, err = server.New(server.Config{Clock: b.clk, UI: u, Auth: l,
-		Health: func() string { return server.HealthOK }, Getuid: func() int { return 1000 }})
-	if err != nil {
-		t.Fatal(err)
-	}
+	b.srv = websrv.General(t, b.clk, password, hashRounds)
 	a, err := area.New(func(context.Context) (any, error) { return map[string]string{"state": "ok"}, nil }, nil)
 	if err != nil {
 		t.Fatal(err)

@@ -4,23 +4,19 @@ package portfwd_test
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
+	"nmb/internal/testbed/websrv"
 	"nmb/internal/web/api/portfwd"
-	"nmb/internal/web/login"
 	"nmb/internal/web/server"
-	"nmb/internal/web/ui"
 )
 
 func TestMain(m *testing.M) { host.Main(m) }
@@ -40,32 +36,7 @@ type bed struct {
 
 func newBed(t *testing.T) *bed {
 	b := &bed{t: t, clk: fake.New(time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), nil), reply: portfwd.Reply{Applied: true, Index: -1}}
-	dir := t.TempDir()
-	path := filepath.Join(dir, "web-login")
-	own := login.Owner{UID: os.Getuid(), GID: os.Getgid()}
-	random := func(p []byte) error { _, err := rand.Read(p); return err }
-	h, err := login.NewHash([]byte(password), 10000, random)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := login.WriteFile(path, h.Format(), own); err != nil {
-		t.Fatal(err)
-	}
-	l, err := login.NewGeneral(login.GeneralConfig{Config: login.Config{Clock: b.clk, Path: path, Owner: own, Random: random},
-		OwnPath: filepath.Join(dir, "own"), OwnOwner: own})
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.SetIterations(10000)
-	u, err := ui.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.srv, err = server.New(server.Config{Clock: b.clk, UI: u, Auth: l,
-		Health: func() string { return server.HealthOK }, Getuid: func() int { return 1000 }})
-	if err != nil {
-		t.Fatal(err)
-	}
+	b.srv = websrv.General(t, b.clk, password, 10000)
 	a, err := portfwd.New(portfwd.Deps{Load: func() ([]portfwd.Rule, error) { return b.saved, nil },
 		Save: func(r []portfwd.Rule) error { b.saved = r; return nil },
 		Send: func(_ context.Context, r []portfwd.Rule) (portfwd.Reply, error) {

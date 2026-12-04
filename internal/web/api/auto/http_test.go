@@ -4,14 +4,11 @@ package auto_test
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -22,10 +19,9 @@ import (
 	"nmb/internal/speed/runner"
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
+	"nmb/internal/testbed/websrv"
 	"nmb/internal/web/api/auto"
-	"nmb/internal/web/login"
 	"nmb/internal/web/server"
-	"nmb/internal/web/ui"
 )
 
 func TestMain(m *testing.M) { host.Main(m) }
@@ -55,32 +51,7 @@ type bed struct {
 
 func newBed(t *testing.T) *bed {
 	b := &bed{t: t, clk: fake.New(time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC), nil), r: &fakeRunner{}, fo: &fakeFO{auto: true}}
-	dir := t.TempDir()
-	path := filepath.Join(dir, "web-login")
-	own := login.Owner{UID: os.Getuid(), GID: os.Getgid()}
-	random := func(p []byte) error { _, err := rand.Read(p); return err }
-	h, err := login.NewHash([]byte(password), 10000, random)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := login.WriteFile(path, h.Format(), own); err != nil {
-		t.Fatal(err)
-	}
-	l, err := login.NewGeneral(login.GeneralConfig{Config: login.Config{Clock: b.clk, Path: path, Owner: own, Random: random},
-		OwnPath: filepath.Join(dir, "own"), OwnOwner: own})
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.SetIterations(10000)
-	u, err := ui.Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.srv, err = server.New(server.Config{Clock: b.clk, UI: u, Auth: l,
-		Health: func() string { return server.HealthOK }, Getuid: func() int { return 1000 }})
-	if err != nil {
-		t.Fatal(err)
-	}
+	b.srv = websrv.General(t, b.clk, password, 10000)
 	a, err := auto.New(auto.Deps{Clock: b.clk, Runner: b.r, Settings: func() speedconf.Settings { return speedconf.Settings{} },
 		Auto:         func() runner.Auto { return runner.Auto{Cron: "0 * * * *"} },
 		OoklaServers: func(context.Context) ([]ookla.ServerInfo, string, error) { return b.list() },
