@@ -164,6 +164,22 @@ Install steps, as root, after nmbd:
 3. `install -m 0644 systemd/nmb-remote.path systemd/nmb-remote.service systemd/nmb-remote-revert.timer /etc/systemd/system/`
 4. `systemctl daemon-reload && systemctl enable --now nmb-remote.path nmb-remote-revert.timer`
 
+## System actions (general build, package G1)
+
+The owner reboots the box, restarts NMB's own services and reads the task list, the journal and
+the OS package update check on the `/system` page. nmbd writes a small request to
+`/var/lib/nmbd/sysact/want`; `nmb-sysact.path` starts `nmb-sysact.service`, the root helper
+`/usr/lib/nmbd/nmb-sysact-apply`. It does only what its allow lists name (reboot; restart of
+`nmbd`, `nmb-netd`, `nmb-bot`, `nmb-adblock`, `nmb-ookla`, `nmb-wg`; tasks without command lines;
+the journal of those units or the boot's warnings; the package check from the cached lists),
+refuses a request older than 120 s or seen before, and publishes results in `/var/lib/nmb-sysact`
+(0644). Install steps, as root, after nmbd:
+
+1. `install -d -o nmbd -g nmbd -m 0700 /var/lib/nmbd/sysact` (nmbd's filter refuses mkdir)
+2. `install -m 0755 nmb-sysact-apply /usr/lib/nmbd/`
+3. `install -m 0644 systemd/nmb-sysact.path systemd/nmb-sysact.service /etc/systemd/system/`
+4. `systemctl daemon-reload && systemctl enable --now nmb-sysact.path`
+
 ## Add-on checker (general build, package P-09s)
 
 nmbd has no fork or exec under its filter, so theme files are checked by a throw-away

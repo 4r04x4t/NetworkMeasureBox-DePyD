@@ -1,0 +1,11 @@
+# The owner's system actions (package G1): nmbd writes its request file; this unit starts the
+# root helper. The helper reads the file as untrusted input and does only what its allow lists name.
+[Unit]
+Description=NetworkMeasureBox system actions watch
+
+[Path]
+PathChanged=/var/lib/nmbd/sysact/want
+Unit=nmb-sysact.service
+
+[Install]
+WantedBy=multi-user.target
