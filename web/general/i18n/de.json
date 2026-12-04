@@ -1768,6 +1768,7 @@
   "maint.svc_missing": "nicht installiert",
   "maint.health_title": "Speicher, Zeit und DNS",
   "maint.disk": "Freier Platz",
+  "maint.disk_readonly": "Schreibgeschütztes Systemabbild (immer voll; nicht geprüft)",
   "maint.time_sync": "Zeitabgleich",
   "maint.sync_yes": "synchron",
   "maint.sync_no": "nicht synchron",

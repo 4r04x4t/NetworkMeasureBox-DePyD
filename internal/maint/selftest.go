@@ -70,11 +70,7 @@ func Selftest(ctx context.Context, d SelftestDeps) []Line {
 		}
 	}
 	for _, dk := range st.Disks {
-		v := Pass
-		if dk.FreePct < MinFreePct {
-			v = Warn
-		}
-		add(v, "disk "+dk.Path, fmt.Sprintf("free_pct=%d free_mib=%d", dk.FreePct, dk.FreeMiB))
+		add(diskVerdict(dk), "disk "+dk.Path, diskDetail(dk))
 	}
 	add(map[string]string{"yes": Pass, "no": Warn}[st.TimeSync]+orSkip(st.TimeSync), "time_sync", st.TimeSync)
 	if st.DNS == "ok" {
@@ -93,6 +89,25 @@ func Selftest(ctx context.Context, d SelftestDeps) []Line {
 		add(Pass, "drivers", "devices_without_driver=0")
 	}
 	return out
+}
+
+// diskVerdict: a read-only image is skipped (always full); a writable folder warns under
+// MinFreePct.
+func diskVerdict(dk Disk) string {
+	switch {
+	case dk.ReadOnly:
+		return Skip
+	case dk.FreePct < MinFreePct:
+		return Warn
+	}
+	return Pass
+}
+
+func diskDetail(dk Disk) string {
+	if dk.ReadOnly {
+		return "read_only_image"
+	}
+	return fmt.Sprintf("free_pct=%d free_mib=%d", dk.FreePct, dk.FreeMiB)
 }
 
 func orSkip(v string) string {

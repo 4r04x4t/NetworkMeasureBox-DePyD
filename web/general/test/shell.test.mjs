@@ -1734,3 +1734,12 @@ test('phone layout: vpn peers and stored backups carry their column labels; the 
   const bk = await boot('/backup', { api: (u) => (u === '/api/backup/stored' ? structuredClone(stored) : null) });
   assert.deepEqual(labelled(bk, 'Slot').map((td) => td.textContent), ['1']);
 });
+
+// SMALLGAPS e: a read-only system image is named so on the maintenance page, not as 0 % free.
+test('maintenance: a read-only image says so; a writable folder shows its free room', async () => {
+  const st = { disks: [{ path: '/', free_pct: 0, free_mib: 0, read_only: true }, { path: '/var', free_pct: 80, free_mib: 4000, read_only: false }] };
+  const env = await boot('/maintenance', { api: (u) => (u === '/api/system/maintenance' ? structuredClone(st) : null) });
+  has(env, 'Read-only system image (always full; not checked)');
+  has(env, '80 % · 4000 MiB');
+  assert.ok(!mainText(env).includes('0 % · 0 MiB'));
+});

@@ -35,7 +35,14 @@ const (
 )
 
 // diskPaths are the folders whose free room the audit reports.
-func diskPaths() []string { return []string{"/", "/var/lib/nmbd", "/var/log"} }
+func diskPaths() []string { return []string{"/", "/var", "/var/lib/nmbd", "/var/log"} }
+
+// File system magics of read-only images (statfs(2) f_type).
+const (
+	erofsMagic    = 0xE0F5E1E2
+	squashfsMagic = 0x73717368
+	stRdonly      = 0x1 // ST_RDONLY of f_flags
+)
 
 // Machine is the real System: fixed programs, fixed arguments, no shell, an empty environment.
 type Machine struct{}
@@ -124,10 +131,21 @@ func (Machine) Disks() []Disk {
 		if syscall.Statfs(p, &st) != nil || st.Blocks == 0 {
 			continue
 		}
-		bs := uint64(st.Bsize) // #nosec G115 -- a block size is positive
-		out = append(out, Disk{Path: p, FreeMiB: st.Bavail * bs >> 20, FreePct: st.Bavail * 100 / st.Blocks})
+		out = append(out, diskOf(p, &st))
 	}
 	return out
+}
+
+// diskOf is one folder's free room from its statfs answer.
+func diskOf(path string, st *syscall.Statfs_t) Disk {
+	bs := uint64(st.Bsize) // #nosec G115 -- a block size is positive
+	return Disk{Path: path, FreeMiB: st.Bavail * bs >> 20, FreePct: st.Bavail * 100 / st.Blocks, ReadOnly: readOnlyImage(st)}
+}
+
+// readOnlyImage: mounted read-only (a composefs or overlay root over a read-only lower is
+// mounted so), or a file system that is read-only by its kind.
+func readOnlyImage(st *syscall.Statfs_t) bool {
+	return st.Flags&stRdonly != 0 || uint32(st.Type) == erofsMagic || uint32(st.Type) == squashfsMagic // #nosec G115 -- a magic number
 }
 
 // TimeSync is timedatectl's NTPSynchronized: yes, no or unknown.

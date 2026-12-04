@@ -87,7 +87,8 @@ function fillHealth(v) {
   const w = n.w;
   clear(w.health);
   for (const d of arr(v.disks).map(obj)) {
-    c.add(w.health, row(c.t('maint.disk') + ' ' + str(d.path), String(num(d.free_pct) ?? '') + ' % · ' + String(num(d.free_mib) ?? '') + ' MiB'));
+    const free = String(num(d.free_pct) ?? '') + ' % · ' + String(num(d.free_mib) ?? '') + ' MiB';
+    c.add(w.health, row(c.t('maint.disk') + ' ' + str(d.path), d.read_only === true ? c.t('maint.disk_readonly') : free));
   }
   c.add(w.health, rowKey(c.t('maint.time_sync'), SYNC[str(v.time_sync)] || 'maint.unknown'));
   c.add(w.health, rowKey(c.t('maint.dns'), DNS[str(v.dns)] || 'maint.unknown'));

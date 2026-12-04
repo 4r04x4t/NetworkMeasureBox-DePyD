@@ -1768,6 +1768,7 @@
   "maint.svc_missing": "未安装",
   "maint.health_title": "磁盘、时间和 DNS",
   "maint.disk": "可用空间",
+  "maint.disk_readonly": "只读系统镜像（始终为满；不检查）",
   "maint.time_sync": "时间同步",
   "maint.sync_yes": "已同步",
   "maint.sync_no": "未同步",

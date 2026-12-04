@@ -31,11 +31,14 @@ type Service struct {
 	Active string `json:"active"` // active, inactive, failed, activating, … or unknown
 }
 
-// Disk is the free room of one of the box's folders.
+// Disk is the free room of one of the box's folders. ReadOnly marks a read-only image (an
+// ostree/composefs root, erofs, squashfs, a read-only mount): it is always "full", so its free
+// room says nothing about the box; the writable data folders are judged instead.
 type Disk struct {
-	Path    string `json:"path"`
-	FreeMiB uint64 `json:"free_mib"`
-	FreePct uint64 `json:"free_pct"`
+	Path     string `json:"path"`
+	FreeMiB  uint64 `json:"free_mib"`
+	FreePct  uint64 `json:"free_pct"`
+	ReadOnly bool   `json:"read_only"`
 }
 
 // Tuning is the kernel tuning: the current values of the allow-list and the backup of the

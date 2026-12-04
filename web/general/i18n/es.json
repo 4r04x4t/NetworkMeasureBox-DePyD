@@ -1768,6 +1768,7 @@
   "maint.svc_missing": "no instalado",
   "maint.health_title": "Disco, hora y DNS",
   "maint.disk": "Espacio libre",
+  "maint.disk_readonly": "Imagen del sistema de solo lectura (siempre llena; no se comprueba)",
   "maint.time_sync": "Sincronización de la hora",
   "maint.sync_yes": "sincronizada",
   "maint.sync_no": "sin sincronizar",

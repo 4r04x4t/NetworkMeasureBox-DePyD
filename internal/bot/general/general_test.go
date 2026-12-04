@@ -437,9 +437,10 @@ func TestUnit(t *testing.T) {
 		"ProtectHome=yes", "PrivateDevices=yes", "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6", "RestrictSUIDSGID=yes",
 		"SystemCallArchitectures=native", "SystemCallFilter=@system-service", "MemoryDenyWriteExecute=yes", "UMask=0077",
 		"StateDirectory=nmb-bot", "StateDirectoryMode=0700", // S-11h: the chats' languages
-		// BOXINFO: an empty /run/nmb-bot, 0700, whose presence tells nmbd's "This box" card the bot
-		// runs (systemd removes it at the stop); the bot never writes there
-		"RuntimeDirectory=nmb-bot", "RuntimeDirectoryMode=0700",
+		// BOXINFO: /run/nmb-bot, whose presence tells nmbd's "This box" card the bot runs (systemd
+		// removes it at the stop); SMALLGAPS: it holds the log-only socket, 0711 so that nmbd can
+		// reach the name but not list the folder
+		"RuntimeDirectory=nmb-bot", "RuntimeDirectoryMode=0711",
 	} {
 		if !slices.Contains(keys, want) {
 			t.Errorf("unit lacks %q", want)
@@ -448,7 +449,7 @@ func TestUnit(t *testing.T) {
 	for _, k := range keys {
 		if strings.HasPrefix(k, "User=root") || strings.HasPrefix(k, "AmbientCapabilities=C") || strings.HasPrefix(k, "CapabilityBoundingSet=C") ||
 			strings.HasPrefix(k, "Environment") || strings.HasPrefix(k, "ReadWritePaths") ||
-			strings.HasPrefix(k, "RuntimeDirectory") && k != "RuntimeDirectory=nmb-bot" && k != "RuntimeDirectoryMode=0700" {
+			strings.HasPrefix(k, "RuntimeDirectory") && k != "RuntimeDirectory=nmb-bot" && k != "RuntimeDirectoryMode=0711" {
 			t.Errorf("unit has %q", k)
 		}
 	}

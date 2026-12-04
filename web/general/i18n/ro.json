@@ -1768,6 +1768,7 @@
   "maint.svc_missing": "neinstalat",
   "maint.health_title": "Disc, oră și DNS",
   "maint.disk": "Spațiu liber",
+  "maint.disk_readonly": "Imagine de sistem doar în citire (mereu plină; neverificată)",
   "maint.time_sync": "Sincronizarea orei",
   "maint.sync_yes": "sincronizată",
   "maint.sync_no": "nesincronizată",

@@ -1768,6 +1768,7 @@
   "maint.svc_missing": "не встановлено",
   "maint.health_title": "Диск, час і DNS",
   "maint.disk": "Вільне місце",
+  "maint.disk_readonly": "Образ системи лише для читання (завжди повний; не перевіряється)",
   "maint.time_sync": "Синхронізація часу",
   "maint.sync_yes": "синхронізовано",
   "maint.sync_no": "не синхронізовано",

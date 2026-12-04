@@ -1768,6 +1768,7 @@
   "maint.svc_missing": "nincs telepítve",
   "maint.health_title": "Lemez, idő és DNS",
   "maint.disk": "Szabad hely",
+  "maint.disk_readonly": "Csak olvasható rendszerkép (mindig tele; nincs ellenőrizve)",
   "maint.time_sync": "Időszinkron",
   "maint.sync_yes": "szinkronban",
   "maint.sync_no": "nincs szinkronban",

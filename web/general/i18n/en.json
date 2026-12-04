@@ -1768,6 +1768,7 @@
   "maint.svc_missing": "not installed",
   "maint.health_title": "Disk, time and DNS",
   "maint.disk": "Free room",
+  "maint.disk_readonly": "Read-only system image (always full; not checked)",
   "maint.time_sync": "Time sync",
   "maint.sync_yes": "synchronised",
   "maint.sync_no": "not synchronised",
