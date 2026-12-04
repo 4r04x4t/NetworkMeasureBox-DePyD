@@ -313,8 +313,7 @@ func internetFrom(ctx context.Context, src netip.Addr) bool {
 func realAutoProbe(clk clock.Clock) AutoProbe {
 	return AutoProbe{
 		Offer: func(ctx context.Context, link string, mac [6]byte, self netip.Addr) (bool, error) {
-			ids, err := dhcpd.Probe(ctx, link, mac, self, clk)
-			return len(ids) > 0, err
+			return dhcpc.OfferProbe(ctx, link, mac, self, clk) // packet socket: heard without an IPv4 address
 		},
 		PADO: func(ctx context.Context, link, service string) bool {
 			d, err := pppoe.OpenDisc(link)

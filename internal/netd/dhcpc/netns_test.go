@@ -97,3 +97,57 @@ func probeOn(n *netns.Node, addr netip.Addr) (used bool, err error) {
 	})
 	return used, err
 }
+
+// OPENS-1 item 1: on a real kernel, a WAN port without any IPv4 address (rp_filter on) hears a
+// router's OFFER through the packet-socket probe; the box's own server (self) is not a router.
+func TestOfferProbeBarePortInNamespace(t *testing.T) {
+	tier.Need(t, tier.Netns, tier.Feature("box"))
+	netns.Run(t, func(b *netns.Bed) {
+		box, rt := b.Node("box"), b.Node("rt")
+		b.Cable(box, "wan0", rt, "r0")
+		routerAddr := reserved.IPv4(reserved.BlockBoxWAN, 1)
+		b.Addr(rt, "r0", netip.PrefixFrom(routerAddr, 24))
+		_ = box.Do(func() error { return os.WriteFile("/proc/sys/net/ipv4/conf/all/rp_filter", []byte("1"), 0o600) })
+		_ = box.Do(func() error { return os.WriteFile("/proc/sys/net/ipv4/conf/wan0/rp_filter", []byte("1"), 0o600) })
+		ctx, stop := context.WithCancel(tier.RealDeadline(t, 60*time.Second))
+		defer stop()
+		real := nmbclock.New(nil, nil)
+		srv := &dhcpd.Service{Link: "r0", MAC: [6]byte{2, 0, 0, 0, 0, 0x99}, Clock: real,
+			Plan: dhcpd.Plan{Addr: netip.PrefixFrom(routerAddr, 24), Start: reserved.IPv4(reserved.BlockBoxWAN, 10), End: reserved.IPv4(reserved.BlockBoxWAN, 20), Lease: time.Hour}}
+		srv.Listen = func() (c *net.UDPConn, err error) {
+			err = rt.Do(func() (e error) { c, e = dhcpd.Listen("r0", 67); return e })
+			return c, err
+		}
+		srv.Probe = func(context.Context) ([]netip.Addr, error) { return nil, nil }
+		go srv.Run(ctx)
+		for srv.Status().State != dhcpd.StateServing {
+			if ctx.Err() != nil {
+				t.Fatalf("router's server: %+v", srv.Status())
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		probe := func(self netip.Addr) (bool, error) { return offerOn(ctx, box, self, real) }
+		if got, err := probe(netip.Addr{}); err != nil || !got {
+			t.Fatalf("the router was not heard on the bare port: %v %v", got, err)
+		}
+		if got, err := probe(routerAddr); err != nil || got {
+			t.Fatalf("the box's own server counted as a router: %v %v", got, err)
+		}
+		if n := srv.Status().Leases; n != 0 {
+			t.Fatalf("the probe took a lease: %d", n)
+		}
+	})
+}
+
+// offerOn runs the packet-socket offer probe on n's wan0.
+func offerOn(ctx context.Context, n *netns.Node, self netip.Addr, clk nmbclock.Clock) (got bool, err error) {
+	err = n.Do(func() error {
+		ifi, e := net.InterfaceByName("wan0")
+		if e != nil {
+			return e
+		}
+		got, e = OfferProbe(ctx, "wan0", [6]byte(ifi.HardwareAddr), self, clk)
+		return e
+	})
+	return got, err
+}

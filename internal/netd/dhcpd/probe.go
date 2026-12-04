@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"net/netip"
+	"slices"
 	"time"
 
 	"nmb/internal/clock"
@@ -51,6 +52,17 @@ func Probe(ctx context.Context, link string, mac [6]byte, self netip.Addr, clk c
 		}
 	}
 	return nil, nil
+}
+
+// ProbeWaits are the probe's rounds (a copy): the packet-socket probe of dhcpc uses the same.
+func ProbeWaits() []time.Duration { return slices.Clone(probeWaits) }
+
+// DiscoverMsg is the probe's DISCOVER for xid and mac.
+func DiscoverMsg(xid uint32, mac [6]byte) []byte { return discover(xid, mac) }
+
+// ForeignAnswer is the server id of b when b answers xid and comes from a server other than self.
+func ForeignAnswer(b []byte, from netip.AddrPort, xid uint32, self netip.Addr) (netip.Addr, bool) {
+	return foreignAnswer(b, from, xid, self)
 }
 
 // foreignAnswer: a reply to our xid from a server that is not the box.

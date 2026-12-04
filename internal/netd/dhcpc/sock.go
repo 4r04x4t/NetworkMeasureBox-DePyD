@@ -25,6 +25,7 @@ type UDP struct {
 	fd     int
 	ifi    int
 	closed atomic.Bool
+	fdDone bool // the reading goroutine closed the packet socket
 }
 
 // filter is the classic BPF program on the IP header (SOCK_DGRAM): protocol 17, no fragment,
@@ -139,26 +140,38 @@ func checksum(b []byte, sum uint32) uint16 {
 // lengths, no fragment, protocol, ports 67 to 68) and the BOOTP payload returned. The packets
 // the box sends itself are skipped.
 func (u *UDP) Recv() ([]byte, error) {
-	buf := make([]byte, 20+60+8+maxMessage)
 	for {
-		if u.closed.Load() {
-			_ = unix.Close(u.fd)
-			return nil, net.ErrClosed
-		}
-		n, from, err := unix.Recvfrom(u.fd, buf, 0)
-		if errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if ll, ok := from.(*unix.SockaddrLinklayer); ok && ll.Pkttype == unix.PACKET_OUTGOING {
-			continue
-		}
-		if p, ok := udpPayload(buf[:n]); ok {
-			return append([]byte(nil), p...), nil
+		p, _, err := u.recvOnce()
+		if p != nil || err != nil {
+			return p, err
 		}
 	}
+}
+
+// recvOnce is one wait of at most recvTick: an answer's payload and IPv4 source, or nothing.
+func (u *UDP) recvOnce() ([]byte, netip.Addr, error) {
+	if u.closed.Load() {
+		if !u.fdDone {
+			u.fdDone = true
+			_ = unix.Close(u.fd)
+		}
+		return nil, netip.Addr{}, net.ErrClosed
+	}
+	buf := make([]byte, 20+60+8+maxMessage)
+	n, from, err := unix.Recvfrom(u.fd, buf, 0)
+	if errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN) {
+		return nil, netip.Addr{}, nil
+	}
+	if err != nil {
+		return nil, netip.Addr{}, err
+	}
+	if ll, ok := from.(*unix.SockaddrLinklayer); ok && ll.Pkttype == unix.PACKET_OUTGOING {
+		return nil, netip.Addr{}, nil
+	}
+	if p, ok := udpPayload(buf[:n]); ok {
+		return append([]byte(nil), p...), netip.AddrFrom4([4]byte(buf[12:16])), nil
+	}
+	return nil, netip.Addr{}, nil
 }
 
 // udpPayload checks an IPv4 packet and gives the payload of UDP from 67 to 68.
