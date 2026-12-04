@@ -82,18 +82,7 @@ func (a *Applier) load() (Manifest, File, []byte, error) {
 		return Manifest{}, File{}, nil, err
 	}
 	defer func() { _ = root.Close() }()
-	read := func(name string, max int64) ([]byte, error) {
-		fi, err := root.Lstat(name)
-		if err != nil || !fi.Mode().IsRegular() || fi.Size() > max || !sameOwner(fi, dir) {
-			return nil, fmt.Errorf("staged %s: not a plain file of the folder's owner", name)
-		}
-		fl, err := root.Open(name)
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = fl.Close() }()
-		return io.ReadAll(io.LimitReader(fl, max+1))
-	}
+	read := func(name string, max int64) ([]byte, error) { return readStaged(root, dir, name, max) }
 	mb, err := read(ManifestName, MaxManifest)
 	if err != nil {
 		return Manifest{}, File{}, nil, err
@@ -125,6 +114,21 @@ func (a *Applier) load() (Manifest, File, []byte, error) {
 		return Manifest{}, File{}, nil, err
 	}
 	return m, f, bb, nil
+}
+
+// readStaged reads name from the staging root: a regular file of dir's owner, at most max bytes
+// (one more is read, so a longer file fails the checks after).
+func readStaged(root *os.Root, dir os.FileInfo, name string, max int64) ([]byte, error) {
+	fi, err := root.Lstat(name)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > max || !sameOwner(fi, dir) {
+		return nil, fmt.Errorf("staged %s: not a plain file of the folder's owner", name)
+	}
+	fl, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = fl.Close() }()
+	return io.ReadAll(io.LimitReader(fl, max+1))
 }
 
 // swap installs data as Bin, keeping the running binary as Bin.previous, and rolls back when
