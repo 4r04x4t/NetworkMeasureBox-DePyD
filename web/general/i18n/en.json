@@ -1284,6 +1284,7 @@
   "settings.empty": "(empty)",
   "settings.filter_absent": "Show the settings this build does not use",
   "settings.intro": "Every setting of nmb.conf with its meaning. Values you can change here are stored on the box and used in place of those in nmb.conf; the others are set by root in nmb.conf. Every change needs the password.",
+  "settings.boot_import": "SD card settings: last import {time}, {keys} keys taken, {refused} refused.",
   "settings.keys_unavailable": "The full list of settings cannot be shown now.",
   "settings.max_items": "at most {n} items",
   "settings.max_len": "at most {n} bytes",

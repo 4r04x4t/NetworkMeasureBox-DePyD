@@ -1284,6 +1284,7 @@
   "settings.empty": "（空）",
   "settings.filter_absent": "显示此版本未使用的设置",
   "settings.intro": "nmb.conf 的全部设置及其含义。可在此更改的值保存在设备上，并取代 nmb.conf 中的值；其余由 root 在 nmb.conf 中设置。每次更改都需要输入密码。",
+  "settings.boot_import": "SD 卡设置：上次导入 {time}，接受 {keys} 项，拒绝 {refused} 项。",
   "settings.keys_unavailable": "现在无法显示完整的设置列表。",
   "settings.max_items": "至多 {n} 项",
   "settings.max_len": "至多 {n} 字节",

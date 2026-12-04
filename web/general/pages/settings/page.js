@@ -39,7 +39,7 @@ function vocabulary() {
 
 function build() {
   n = { w: vocabulary(), sections: c.el('div'), form: c.el('form', 'login'), msg: c.el('p', 'notice'), issues: c.el('ul', 'notice'),
-    state: c.el('p', 'muted'), inputs: new Map(), keys: [], byApi: new Map(), rows: new Map(), heads: new Map(), absent: false };
+    state: c.el('p', 'muted'), boot: c.el('p', 'muted'), inputs: new Map(), keys: [], byApi: new Map(), rows: new Map(), heads: new Map(), absent: false };
   n.msg.setAttribute('role', 'alert');
   n.pw = password('current_password');
   n.save = c.el('button', '', c.t('common.dd_save'));
@@ -53,6 +53,7 @@ function build() {
     draw();
   });
   c.show(n.msg, false);
+  c.show(n.boot, false);
   c.show(n.issues, false);
   c.show(n.form, false);
   c.add(n.form, c.add(c.el('label'), n.filter, c.el('span', '', c.t('settings.filter_absent'))), n.sections,
@@ -63,7 +64,7 @@ function build() {
   });
   const ts = c.el('a', '', c.t('settings.ts_moved'));
   ts.setAttribute('href', '/network/tailscale');
-  c.add(c.root, c.el('h1', '', c.t('page.settings.title')), c.el('p', 'muted', c.t('settings.intro')), n.state, n.form,
+  c.add(c.root, c.el('h1', '', c.t('page.settings.title')), c.el('p', 'muted', c.t('settings.intro')), n.state, n.boot, n.form,
     c.add(c.el('section'), c.el('h2', '', c.t('code.addrrole.tailscale')), c.add(c.el('p'), ts)));
 }
 
@@ -275,8 +276,20 @@ async function send(fields) {
   }
 }
 
+// bootImport: the last import of the SD card's nmb.conf (the helper's status), read only; nothing
+// when there was none.
+function bootImport(body) {
+  const b = body && body.boot;
+  if (!b || !c.isNum(b.at)) return;
+  const refused = c.words(b.refused);
+  const line = c.t('settings.boot_import', { time: c.fmt.time(b.at * 1000) || '', keys: c.words(b.keys).length, refused: refused.length });
+  n.boot.textContent = refused.length ? line + ' ' + refused.join(', ') : line;
+  c.show(n.boot, true);
+}
+
 async function load() {
   const mine = c;
+  c.api('/api/system/maintenance').then((body) => { if (c === mine && n) bootImport(body); }, () => {});
   try {
     const list = await c.api('/api/config/keys');
     if (c === mine && n) fillKeys(list.keys);

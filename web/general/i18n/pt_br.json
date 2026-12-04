@@ -1284,6 +1284,7 @@
   "settings.empty": "(vazio)",
   "settings.filter_absent": "Mostrar as configurações que esta versão não usa",
   "settings.intro": "Todas as configurações de nmb.conf com seu significado. Os valores que você pode alterar aqui ficam salvos no aparelho e substituem os de nmb.conf; os demais são definidos pelo root em nmb.conf. Toda alteração precisa da senha.",
+  "settings.boot_import": "Configurações do cartão SD: última importação {time}, {keys} chaves aceitas, {refused} recusadas.",
   "settings.keys_unavailable": "A lista completa de configurações não pode ser exibida agora.",
   "settings.max_items": "no máximo {n} itens",
   "settings.max_len": "no máximo {n} bytes",

@@ -1284,6 +1284,7 @@
   "settings.empty": "(vuoto)",
   "settings.filter_absent": "Mostra le impostazioni non usate da questa versione",
   "settings.intro": "Tutte le impostazioni di nmb.conf con il loro significato. I valori modificabili qui sono salvati sul dispositivo e sostituiscono quelli di nmb.conf; gli altri li imposta root in nmb.conf. Ogni modifica richiede la password.",
+  "settings.boot_import": "Impostazioni dalla scheda SD: ultima importazione {time}, {keys} chiavi accettate, {refused} rifiutate.",
   "settings.keys_unavailable": "L’elenco completo delle impostazioni non può essere mostrato ora.",
   "settings.max_items": "al massimo {n} elementi",
   "settings.max_len": "al massimo {n} byte",

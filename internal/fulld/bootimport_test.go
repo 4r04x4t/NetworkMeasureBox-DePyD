@@ -70,3 +70,14 @@ func TestBootImportNoLink(t *testing.T) {
 		t.Fatalf("followed a link out of the folder: %v", set.set)
 	}
 }
+
+// LEFTOVERS-1: the helper's hand-over files are read in nmbd's own folder (maint.SettingsDir),
+// not in the root above it.
+func TestHandOverFolderIsTheHelpers(t *testing.T) {
+	if got := (Places{StateRoot: stateRoot}).stateFolder(); got != maint.SettingsDir {
+		t.Fatalf("%s, the helper writes %s", got, maint.SettingsDir)
+	}
+	if (Places{}).stateFolder() != "" {
+		t.Fatal("a folder without a root")
+	}
+}

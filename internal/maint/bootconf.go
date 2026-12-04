@@ -50,6 +50,7 @@ type BootReport struct {
 	Result  string   `json:"result"` // imported, refused, failed
 	Keys    []string `json:"keys"`
 	Refused []string `json:"refused"` // "section.key:code"
+	At      int64    `json:"at,omitempty"` // Unix seconds of the import (package LEFTOVERS-1)
 }
 
 // BootImporter runs the import. Check gives the code of a refused key and value ("" accepted).

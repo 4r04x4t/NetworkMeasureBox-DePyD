@@ -142,6 +142,15 @@ func (p Places) stateRule() statefile.DirRule {
 	return statefile.DirRule{UID: p.UID, GID: statefile.AnyGroup, Mode: stateMode, Persistent: true}
 }
 
+// stateFolder is the daemon's state folder, where the root helper hands files over
+// (/var/lib/nmbd: maint.SettingsDir); "" without a state root.
+func (p Places) stateFolder() string {
+	if p.StateRoot == "" {
+		return ""
+	}
+	return filepath.Join(p.StateRoot, folderName)
+}
+
 // fileRule is the rule of the daemon's files in the state folder (max_bytes is the caller's).
 func (p Places) fileRule() statefile.FileRule {
 	return statefile.FileRule{UID: p.UID, GID: statefile.AnyGroup, Mode: stateFileMode}

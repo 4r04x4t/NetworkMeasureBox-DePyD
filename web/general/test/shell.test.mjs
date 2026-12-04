@@ -2049,3 +2049,14 @@ test('engines: RTR terms are accepted in the version read, only after the tick',
   const p = env.posts.find((x) => x.u === '/api/speed/terms/rtr/accept');
   assert.deepEqual(p.body, { terms_version: 231018, current_password: 'pw' });
 });
+
+// LEFTOVERS-1 item 3: the last import of the SD card's nmb.conf from the helper's status, read
+// only; without one nothing is shown.
+const bootPage = (...a) => boot(...a);
+test('settings: the SD card import line from /api/system/maintenance', async () => {
+  const boot = { dir: '/boot/firmware', result: 'imported', keys: ['web.language', 'iperf.duration'], refused: ['telegram.token:secret'], at: 1764849600 };
+  const env = await bootPage('/speed/settings', { api: settingsBox(CONFIG, { '/api/system/maintenance': () => ({ boot }) }) });
+  has(env, 'SD card settings: last import 2025-12-04 12:00:00 UTC, 2 keys taken, 1 refused. telegram.token:secret');
+  const none = await bootPage('/speed/settings', { api: settingsBox(CONFIG, { '/api/system/maintenance': () => ({}) }) });
+  assert.ok(!mainText(none).includes('SD card'), 'a line without an import');
+});

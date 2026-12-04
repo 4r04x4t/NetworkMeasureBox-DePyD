@@ -136,6 +136,7 @@ func (a *Applier) Run(b []byte) Status {
 	a.audit(&st)
 	if a.Boot != nil {
 		if r := a.Boot.Run(); r != nil {
+			r.At = a.Sys.Now()
 			st.Boot = r
 		}
 	}

@@ -1284,6 +1284,7 @@
   "settings.empty": "(gol)",
   "settings.filter_absent": "Arată setările pe care această versiune nu le folosește",
   "settings.intro": "Toate setările din nmb.conf cu semnificația lor. Valorile care se pot schimba aici sunt salvate pe dispozitiv și se folosesc în locul celor din nmb.conf; celelalte sunt setate de root în nmb.conf. Fiecare modificare necesită parola.",
+  "settings.boot_import": "Setări de pe cardul SD: ultimul import {time}, {keys} chei preluate, {refused} refuzate.",
   "settings.keys_unavailable": "Lista completă a setărilor nu poate fi afișată acum.",
   "settings.max_items": "cel mult {n} elemente",
   "settings.max_len": "cel mult {n} octeți",

@@ -1284,6 +1284,7 @@
   "settings.empty": "(üres)",
   "settings.filter_absent": "Az ebben a változatban nem használt beállítások megjelenítése",
   "settings.intro": "Az nmb.conf minden beállítása a jelentésével. Az itt módosítható értékek az eszközön tárolódnak, és az nmb.conf értékei helyett érvényesek; a többit a root állítja be az nmb.conf fájlban. Minden módosításhoz kell a jelszó.",
+  "settings.boot_import": "SD-kártya beállításai: utolsó importálás {time}, {keys} kulcs átvéve, {refused} elutasítva.",
   "settings.keys_unavailable": "A beállítások teljes listája most nem jeleníthető meg.",
   "settings.max_items": "legfeljebb {n} elem",
   "settings.max_len": "legfeljebb {n} bájt",

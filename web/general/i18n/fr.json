@@ -1284,6 +1284,7 @@
   "settings.empty": "(vide)",
   "settings.filter_absent": "Afficher les réglages que cette version n’utilise pas",
   "settings.intro": "Tous les réglages de nmb.conf avec leur signification. Les valeurs modifiables ici sont enregistrées sur le boîtier et remplacent celles de nmb.conf ; les autres sont définies par root dans nmb.conf. Chaque modification demande le mot de passe.",
+  "settings.boot_import": "Réglages de la carte SD : dernier import {time}, {keys} clés reprises, {refused} refusées.",
   "settings.keys_unavailable": "La liste complète des réglages ne peut pas être affichée pour le moment.",
   "settings.max_items": "au plus {n} éléments",
   "settings.max_len": "au plus {n} octets",

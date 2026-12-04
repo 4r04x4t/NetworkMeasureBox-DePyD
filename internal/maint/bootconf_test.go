@@ -163,3 +163,21 @@ func TestWriteImportOwned(t *testing.T) {
 		t.Fatal(BootConfDirs())
 	}
 }
+
+// LEFTOVERS-1 item 3: the status's boot report carries the time of the import for the
+// Settings page; a run without a file keeps the report before.
+func TestBootReportTime(t *testing.T) {
+	f, s, a := bed()
+	boot := &fakeBoot{files: map[string][]byte{"/boot": []byte("[web]\nlanguage = de\n")}}
+	a.Boot = &BootImporter{Sys: boot, Dirs: []string{"/boot"}, Check: func(string, string) string { return "" }}
+	st := a.Run(nil)
+	if st.Boot == nil || st.Boot.At != f.Now() {
+		t.Fatalf("%+v", st.Boot)
+	}
+	s.st = st
+	f.later = 60
+	delete(boot.files, "/boot")
+	if st := a.Run(nil); st.Boot == nil || st.Boot.At != 1000 {
+		t.Fatalf("after: %+v", st.Boot)
+	}
+}

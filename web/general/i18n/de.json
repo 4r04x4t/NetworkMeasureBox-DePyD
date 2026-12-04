@@ -1284,6 +1284,7 @@
   "settings.empty": "(leer)",
   "settings.filter_absent": "Einstellungen anzeigen, die dieser Build nicht nutzt",
   "settings.intro": "Jede Einstellung von nmb.conf mit ihrer Bedeutung. Hier änderbare Werte werden auf dem Gerät gespeichert und gelten anstelle der Werte in nmb.conf; die übrigen setzt root in nmb.conf. Jede Änderung braucht das Passwort.",
+  "settings.boot_import": "Einstellungen von der SD-Karte: letzter Import {time}, {keys} Schlüssel übernommen, {refused} abgelehnt.",
   "settings.keys_unavailable": "Die vollständige Liste der Einstellungen kann gerade nicht angezeigt werden.",
   "settings.max_items": "höchstens {n} Einträge",
   "settings.max_len": "höchstens {n} Bytes",
