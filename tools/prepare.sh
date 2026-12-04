@@ -13,10 +13,12 @@ step_toolchain() {
 	go env GOROOT GOVERSION
 }
 
+# step_modules: download and verify every module; tidy -diff also fetches the modules only the
+# tests of dependencies need (not in go.mod), which the offline deps:tidy step reads.
 step_modules() {
 	local gomod
 	while IFS= read -r gomod; do
-		(cd -- "$(dirname -- "$gomod")" && go mod download && go mod verify)
+		(cd -- "$(dirname -- "$gomod")" && go mod download && go mod verify && go mod tidy -diff >/dev/null)
 	done < <(nmb_gomods)
 }
 
