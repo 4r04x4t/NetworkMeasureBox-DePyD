@@ -277,11 +277,7 @@ func (h *Healer) settings(s *HealState, now int64) []Setting {
 			st.State = SetBroken
 		default:
 			st.State = SetOK
-			if old, ok := h.Store.LoadGood(name); !ok || !bytes.Equal(old, b) {
-				if h.Store.SaveGood(name, b) == nil {
-					s.GoodAt[name] = now
-				}
-			}
+			h.keepGood(s, name, b, now)
 		}
 		_, st.Good = h.Store.LoadGood(name)
 		if st.Good {
@@ -290,6 +286,16 @@ func (h *Healer) settings(s *HealState, now int64) []Setting {
 		out = append(out, st)
 	}
 	return out
+}
+
+// keepGood stores b as name's good copy when it differs from the kept one, and notes when.
+func (h *Healer) keepGood(s *HealState, name string, b []byte, now int64) {
+	if old, ok := h.Store.LoadGood(name); ok && bytes.Equal(old, b) {
+		return
+	}
+	if h.Store.SaveGood(name, b) == nil {
+		s.GoodAt[name] = now
+	}
 }
 
 // tier3 puts nmbd.previous back once when nmbd crash-loops. A healthy nmbd clears the mark, so
