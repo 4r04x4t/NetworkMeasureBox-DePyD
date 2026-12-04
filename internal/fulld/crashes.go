@@ -4,6 +4,7 @@ package fulld
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"runtime/debug"
 
 	"nmb/internal/clock"
@@ -111,6 +112,9 @@ func (p Places) crashArea(clk clock.Clock) area {
 		files := crashFiles{p}
 		if text := p.lastCrash(); len(text) > 0 {
 			_ = noteCrash(files, crashes.Trace{Program: crashProgram, Version: revision(debug.ReadBuildInfo), Found: clk.Wall().Unix(), Text: text})
+		}
+		if p.StateRoot != "" {
+			crashImport{dir: filepath.Join(p.StateRoot, folderName), files: files, clk: clk}.start()
 		}
 		a, err := crashes.New(crashes.Deps{Files: files, Audit: gp.Audit})
 		if err != nil {

@@ -108,3 +108,36 @@ func TestNoteCrash(t *testing.T) {
 		t.Fatal("after remove")
 	}
 }
+
+// LEFTOVERS-1 item 1: a trace the helper handed over is added once under the service's name,
+// masked, and its file removed; a link or an oversized file is not taken.
+func TestCrashImportTakesHandedOverTraces(t *testing.T) {
+	p := storedPlaces(t)
+	dir := t.TempDir()
+	write := func(u, text string) {
+		if err := os.WriteFile(filepath.Join(dir, maint.CrashImportName(u)), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("nmb-netd.service", "panic: http://user:hunter2pass@example.com/x\ngoroutine 1 [running]:\n")
+	write("nmb-bot.service", strings.Repeat("x", maint.CrashTraceMax+1))
+	out := filepath.Join(t.TempDir(), "outside")
+	if err := os.WriteFile(out, []byte("panic: outside"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(out, filepath.Join(dir, maint.CrashImportName("nmb-wg.service"))); err != nil {
+		t.Fatal(err)
+	}
+	f := crashFiles{p}
+	crashImport{dir: dir, files: f, clk: fakeClock()}.run()
+	b, _ := f.Read()
+	l, err := crashes.Parse(b)
+	if err != nil || len(l) != 1 || l[0].Program != "nmb-netd" || strings.Contains(l[0].Head, "hunter2pass") || l[0].Found != fakeClock().Wall().Unix() {
+		t.Fatalf("%s %v", b, err)
+	}
+	for _, u := range []string{"nmb-netd.service", "nmb-bot.service"} {
+		if _, err := os.Lstat(filepath.Join(dir, maint.CrashImportName(u))); !os.IsNotExist(err) {
+			t.Fatalf("%s: file kept", u)
+		}
+	}
+}

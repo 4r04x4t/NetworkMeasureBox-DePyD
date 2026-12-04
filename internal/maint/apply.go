@@ -101,6 +101,7 @@ type Applier struct {
 	Store Store
 	Heal  *Healer       // self-heal (package HEAL); nil: none
 	Boot  *BootImporter // the boot partition's nmb.conf (package MISCGAPS b); nil: none
+	Crash *CrashScanner // the other services' crash traces (package LEFTOVERS-1); nil: none
 }
 
 // Reason codes.
@@ -137,6 +138,9 @@ func (a *Applier) Run(b []byte) Status {
 		if r := a.Boot.Run(); r != nil {
 			st.Boot = r
 		}
+	}
+	if a.Crash != nil {
+		a.Crash.Run()
 	}
 	if a.Heal != nil {
 		h := a.Heal.Run(a.Sys, a.Sys.Now())

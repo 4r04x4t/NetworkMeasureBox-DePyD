@@ -11,6 +11,9 @@
 # Boot settings (package MISCGAPS b): it reads nmb.conf of the FAT boot partition (/boot/firmware or
 # /boot) as untrusted input, renames it to nmb.conf.imported (or .refused) and hands the checked,
 # secret-free key lines to nmbd in /var/lib/nmbd/bootconf-import.conf; hence the two boot folders.
+# Crash traces (package LEFTOVERS-1): it reads the journal of a fixed list of NMB units
+# (journalctl -u <unit> -o cat, from its cursor file in its state folder) and hands the masked trace
+# of a crash (exit 70 or 2) to nmbd in /var/lib/nmbd/crash-<unit>.trace.
 [Unit]
 Description=NetworkMeasureBox maintenance (root helper)
 After=nmbd.service

@@ -30,12 +30,26 @@ func main() {
 	store := maint.FileStore{Dir: maint.StateDir}
 	heal := &maint.Healer{Sys: maint.Machine{}, Store: store, Valid: settingsCheck(schema.Load())}
 	boot := &maint.BootImporter{Sys: maint.Machine{}, Dirs: maint.BootConfDirs(), Check: bootCheck(schema.Load())}
-	a := &maint.Applier{Sys: maint.Machine{}, Store: store, Heal: heal, Boot: boot}
+	crash := &maint.CrashScanner{Sys: maint.Machine{}, Scrub: crashScrub()}
+	a := &maint.Applier{Sys: maint.Machine{}, Store: store, Heal: heal, Boot: boot, Crash: crash}
 	st := a.Run(maint.ReadWant())
 	fmt.Printf("nmb-maint-apply: action=%s result=%s %s\n", st.LastAction, st.LastResult, st.Reason)
 	if boot.Done != nil {
 		fmt.Println(bootAudit(boot.Done))
 	}
+	if len(crash.Found) > 0 {
+		fmt.Printf("nmb-maint-apply: crash_trace units=%s\n", strings.Join(crash.Found, ","))
+	}
+}
+
+// crashScrub masks a trace by the log profile before it leaves the helper; nil (nothing handed
+// over) when no scrubber can be built.
+func crashScrub() func([]byte) []byte {
+	sc, err := redact.BuildScrubber(redact.ProfileLog, nil)
+	if err != nil {
+		return nil
+	}
+	return func(b []byte) []byte { return sc.Scrub(nil, b) }
 }
 
 // bootCheck is the boot file's key check: a key of the table that the boot copy may write,
