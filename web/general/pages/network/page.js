@@ -83,6 +83,10 @@ function buildViews() {
   n.dhcpNote = c.el('p', 'notice');
   n.leases = c.table([c.t('network.lease_ip'), c.t('network.lease_host'), c.t('network.lease_mac'), c.t('network.lease_expires')]);
   n.leasesNote = c.el('p', 'muted');
+  n.uplinks = c.table([c.t('network.uplink_priority'), c.t('network.link_name'), c.t('network.uplink_role'), c.t('network.link_state'), c.t('network.uplink_metric')]);
+  n.uplinksMode = c.el('p');
+  n.uplinksNote = c.el('p', 'muted');
+  card(c.t('network.uplinks_title'), c.el('p', 'muted', c.t('network.uplinks_intro')), n.uplinksMode, n.uplinks.el, n.uplinksNote);
   card(c.t('network.links_title'), n.links.el, n.linksNote);
   n.wifi = c.el('div');
   n.wifiNote = c.el('p', 'muted');
@@ -134,6 +138,39 @@ function fillMeasuring(m, dead) {
     n.dead.appendChild(c.el('li', '', [text, ...marks].join(' · ')));
   }
   c.bind(n.deadNote, dead.length ? '' : c.t('network.dead_none'));
+}
+
+function uplinkRole(v) {
+  if (v === 'primary') return c.t('network.uplink_role_primary');
+  if (v === 'backup') return c.t('network.uplink_role_backup');
+  if (v === 'other') return c.t('network.uplink_role_other');
+  return c.t('network.op_unknown');
+}
+
+function uplinkState(v) {
+  if (v === 'up') return c.t('network.op_up');
+  if (v === 'down') return c.t('network.op_down');
+  if (v === 'no_address') return c.t('network.uplink_no_address');
+  if (v === 'not_found') return c.t('network.uplink_not_found');
+  return c.t('network.op_unknown');
+}
+
+function wanMode(v) {
+  if (v === 'single') return c.t('network.wan_mode_single');
+  if (v === 'failover') return c.t('network.wan_mode_failover');
+  if (v === 'loadbalance') return c.t('network.wan_mode_loadbalance');
+  return c.t('network.op_unknown');
+}
+
+// fillUplinks: nmb-netd's uplinks (package G5a); u is absent when nmb-netd does not report them.
+function fillUplinks(u) {
+  const links = list(u.links);
+  rows(n.uplinks.body, links, (l) => [String(num(l.priority) ?? '-'), str(l.name),
+    uplinkRole(l.role), uplinkState(l.state) + (l.active === true ? ' · ' + c.t('network.uplink_in_use') : ''),
+    String(num(l.metric) ?? '-')]);
+  c.bind(n.uplinksMode, u.state === 'ok' ? c.t('network.uplinks_mode', { mode: wanMode(u.wan_mode) }) : '');
+  const note = u.state === 'ok' ? (links.length ? '' : c.t('network.uplinks_none')) : u.state === 'config_invalid' ? c.t('network.uplinks_invalid') : c.t('network.uplinks_unknown');
+  c.bind(n.uplinksNote, note);
 }
 
 function fillFirewall(fw) {
@@ -256,6 +293,7 @@ function fill(body) {
     result: [str(last.result), str(last.code)].filter(Boolean).join(' · ') || '-' }) : c.t('network.mode_last_none'));
   fillFirewall(fw);
   fillMeasuring(obj(body.measuring), list(body.dead_routes));
+  fillUplinks(obj(body.uplinks));
   fillDHCP(obj(body.dhcp_server));
   const p = obj(m.pending_confirm);
   const left = typeof p.left_ms === 'number' && p.left_ms > 0 ? Math.ceil(p.left_ms / 1000) : 0;

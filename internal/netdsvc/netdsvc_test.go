@@ -17,6 +17,7 @@ import (
 	nmbclock "nmb/internal/clock"
 	"nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
+	"nmb/netd/uplink"
 	"nmb/platform/linux/rtnl"
 	"nmb/platform/linux/tune"
 )
@@ -77,7 +78,8 @@ func TestLoop(t *testing.T) {
 	clk := clock.New(time.Unix(1700000000, 0), time.UTC)
 	k := &fakeKernel{snap: snapshot(), notices: make(chan struct{})}
 	tn := &fakeTuner{}
-	l := &Loop{Kernel: k, Tuner: tn, Clock: clk, Memory: tune.MemoryLow}
+	l := &Loop{Kernel: k, Tuner: tn, Clock: clk, Memory: tune.MemoryLow,
+		Uplinks: func() (uplink.Config, error) { return uplink.Config{Primary: "eth1", Mode: uplink.ModeSingle}, nil }}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { l.Run(ctx); close(done) }()
@@ -97,6 +99,10 @@ func TestLoop(t *testing.T) {
 	if !slices.Contains(tn.sets, "net/ipv4/conf/eth1/ignore_routes_with_linkdown") ||
 		!slices.Contains(tn.sets, "net/ipv4/conf/all/ignore_routes_with_linkdown") {
 		t.Fatalf("tuning %v", tn.sets)
+	}
+	if u := st.Uplinks; u == nil || u.State != "ok" || len(u.Links) != 2 || u.Links[0].Name != "eth1" ||
+		u.Links[0].Role != uplink.RolePrimary || !u.Links[0].Active || u.Links[0].State != uplink.StateNoAddress {
+		t.Errorf("uplinks %+v", st.Uplinks)
 	}
 	if st.Resolver != "no_input" {
 		t.Errorf("resolver %q", st.Resolver)

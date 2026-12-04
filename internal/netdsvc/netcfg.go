@@ -21,6 +21,7 @@ import (
 	"nmb/internal/netd/wifi"
 	"nmb/netd/link"
 	"nmb/netd/mode"
+	"nmb/netd/uplink"
 )
 
 // The network settings from the web (orchestrator 2026-12-04, after N-07): the LAN with its DHCP
@@ -208,6 +209,15 @@ func (n *netCtl) wanPlan() (wanplan.Config, error) {
 		return wanplan.Config{}, err
 	}
 	return wanplan.Load(raw)
+}
+
+// uplinkPlan is the uplink settings from root's file with the web's values (package G5).
+func (n *netCtl) uplinkPlan() (uplink.Config, error) {
+	raw, _, err := netValues(n.root, n.store, uplink.Keys)
+	if err != nil {
+		return uplink.Config{}, err
+	}
+	return uplink.Load(raw)
 }
 
 // restoreAtStart puts back the values of a change left unconfirmed by a restart (before the

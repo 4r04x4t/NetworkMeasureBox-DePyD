@@ -1143,6 +1143,29 @@ test('network page: DHCP off, refused by a foreign server, a server seen later, 
 });
 
 
+// ---- G5a: the uplinks on the network page (nmb-netd's view in GET /api/network/mode).
+
+test('network page: uplinks with priority, role, state, the one in use and the route metric', async () => {
+  const uplinks = { state: 'ok', wan_mode: 'failover', links: [
+    { name: 'eth1', role: 'primary', priority: 1, state: 'up', metric: 50, active: true },
+    { name: 'eth2', role: 'backup', priority: 2, state: 'down', metric: null, active: false },
+    { name: '<i>u</i>', role: 'other', priority: 3, state: 'no_address', metric: 900, active: false },
+    { name: 'ppp0', role: 'evil', priority: 4, state: 'not_found', active: false }] };
+  const env = await boot('/network', { api: netAPI(netState({ uplinks })) });
+  for (const want of ['Uplinks', 'WAN mode: failover (WAN2 takes over when the WAN fails)', 'primary (WAN)', 'up · in use', '50',
+    'backup (WAN2)', 'down', 'other (has a default route)', 'no address', '900', '<i>u</i>', 'not found on the box', 'unknown']) has(env, want);
+  assert.ok(!env.byId.main.all().some((e) => e.tagName === 'I'), 'a link name became markup');
+});
+
+test('network page: no uplink, invalid uplink settings, nmb-netd without uplinks', async () => {
+  let env = await boot('/network', { api: netAPI(netState({ uplinks: { state: 'ok', wan_mode: 'single', links: [] } })) });
+  has(env, 'No uplink: no WAN is set and no link has a default route.');
+  env = await boot('/network', { api: netAPI(netState({ uplinks: { state: 'config_invalid', links: [] } })) });
+  has(env, 'The uplink settings (wan_interface, wan2_interface, wan_mode) are not valid.');
+  env = await boot('/network', { api: netAPI(netState()) });
+  has(env, 'The uplink list is not available.');
+});
+
 // ---- N-12 slice a: the DNS blocker's page (moved from the network page in G4a).
 
 const abView = (more = {}) => ({ state: 'on', listening: true, today: { queries: 120, blocked: 30, blocked_share: 0.25, counted_since_ts: 1764720000 },

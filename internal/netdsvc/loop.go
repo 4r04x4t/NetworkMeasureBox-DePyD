@@ -20,6 +20,7 @@ import (
 	"nmb/internal/netd/firewall"
 	"nmb/netd/link"
 	"nmb/netd/mode"
+	"nmb/netd/uplink"
 	"nmb/platform/linux/rtnl"
 )
 
@@ -45,6 +46,8 @@ type Loop struct {
 	ForwardsFile string
 	// Iperf3File keeps whether the iPerf3 server is on (package G3c; "": not kept, refused).
 	Iperf3File string
+	// Uplinks reads the uplink settings (package G5; nil: no uplink view).
+	Uplinks func() (uplink.Config, error)
 	// LAN is router mode's LAN prefix for the forward check (nil: the mode's LAN plan).
 	LAN func() netip.Prefix
 
@@ -77,6 +80,15 @@ type Status struct {
 	Mode      *mode.Status     `json:"mode,omitempty"`
 	DHCP      *dhcpd.Status    `json:"dhcp_server,omitempty"`
 	WAN       *WANStatus       `json:"wan,omitempty"`
+	Uplinks   *UplinkView      `json:"uplinks,omitempty"`
+}
+
+// UplinkView is the uplinks with the mode of network.wan_mode (package G5). State is ok, or
+// config_invalid when the settings do not check (Links is then empty).
+type UplinkView struct {
+	State string          `json:"state"`
+	Mode  string          `json:"wan_mode,omitempty"`
+	Links []uplink.Uplink `json:"links"`
 }
 
 // TuneState is the start's tuning result.
@@ -237,6 +249,7 @@ func (l *Loop) step(ctx context.Context, s *rtnl.Snapshot) {
 	l.st.Removed += uint64(len(removed))
 	l.st.Resolver = res
 	l.st.Events = s.Events
+	l.st.Uplinks = l.uplinks(s)
 	if l.Firewall != nil {
 		l.mu.Unlock()
 		l.Firewall.Step(ctx, s)
@@ -248,6 +261,18 @@ func (l *Loop) step(ctx context.Context, s *rtnl.Snapshot) {
 		l.mu.Lock()
 		l.st.Firewall = &fw
 	}
+}
+
+// uplinks is the uplink view of the snapshot (nil without a settings reader).
+func (l *Loop) uplinks(s *rtnl.Snapshot) *UplinkView {
+	if l.Uplinks == nil {
+		return nil
+	}
+	c, err := l.Uplinks()
+	if err != nil {
+		return &UplinkView{State: "config_invalid", Links: []uplink.Uplink{}}
+	}
+	return &UplinkView{State: "ok", Mode: c.Mode, Links: uplink.List(s, c)}
 }
 
 // resolver composes from what netd has learned. Before N-05 and N-12 nothing is learned, so the
