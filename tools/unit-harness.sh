@@ -19,7 +19,8 @@ parts() {
 		"ookla ./internal/ooklasvc nmb-ookla.service ^TestLogVerbs" \
 		"bot ./cmd/nmb-bot nmb-bot.service ^(TestBotLogSocket|TestHarnessBotLogSocketLocked)$" \
 		"update ./internal/update nmb-update.service ^TestLogRing" \
-		"update-apply ./cmd/nmb-update-apply nmb-update.service ^TestLogRing$"
+		"update-apply ./cmd/nmb-update-apply nmb-update.service ^TestLogRing$" \
+		"iperf3 ./internal/iperfsrv/svc nmb-iperf3.service ^TestHarnessUnit$"
 }
 
 build() {
@@ -31,9 +32,14 @@ build() {
 }
 
 # props: the unit's [Service] lines as systemd-run -p arguments, without what starts or places
-# the service (ExecStart, Type, Restart, its folders, credentials, write paths).
+# the service (ExecStart, Type, Restart, its folders, credentials, write paths). A unit user that
+# is not installed (sysusers.d not run, as on a build host) runs as DynamicUser=yes instead: same
+# sandbox, a fresh uid, nothing written to /etc.
 props() {
+	local user
+	user=$(awk -F= '/^User=/{print $2}' "$1")
 	awk '/^\[Service\]/{s=1; next} /^\[/{s=0} s && /^[A-Za-z]+=/' "$1" |
+		if [ -n "$user" ] && ! getent passwd "$user" >/dev/null; then grep -Ev '^(User|Group)='; echo DynamicUser=yes; else cat; fi |
 		grep -Ev '^(ExecStart|ExecStartPre|ExecReload|Type|Restart|RestartSec|TimeoutStartSec|RuntimeDirectory|RuntimeDirectoryMode|StateDirectory|StateDirectoryMode|ReadWritePaths|LoadCredential)=' |
 		while IFS= read -r line; do printf -- '-p\0%s\0' "$line"; done
 }
