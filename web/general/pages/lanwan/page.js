@@ -25,7 +25,11 @@ const SETTINGS = [
   ['wan_netmask', () => c.t('lanwan.wan_netmask')], ['wan_gateway', () => c.t('lanwan.wan_gateway')], ['wan_mac', () => c.t('lanwan.wan_mac')],
   ['pppoe_user', () => c.t('lanwan.pppoe_user')], ['pppoe_password', () => c.t('lanwan.pppoe_password')],
   ['pppoe_service_name', () => c.t('lanwan.pppoe_service_name')], ['pppoe_vlan', () => c.t('lanwan.pppoe_vlan')],
+  ['dns_mode', () => c.t('lanwan.dns_mode')], ['dns_primary', () => c.t('lanwan.dns_primary')], ['dns_secondary', () => c.t('lanwan.dns_secondary')],
+  ['dns_fallback_enabled', () => c.t('lanwan.dns_fallback_enabled')], ['dns_fallback_servers', () => c.t('lanwan.dns_fallback_servers')],
 ];
+
+const CHOICES = { wan_proto: ['dhcp', 'static', 'pppoe'], dhcp_enabled: ['true', 'false'], dns_mode: ['auto', 'custom'], dns_fallback_enabled: ['true', 'false'] };
 
 function buildSettings() {
   const s = { f: {}, was: {}, pw: c.el('input'), apply: c.el('button', '', c.t('lanwan.settings_apply')),
@@ -33,12 +37,12 @@ function buildSettings() {
   const form = c.el('div', 'login');
   for (const [key, label] of SETTINGS) {
     let i;
-    if (key === 'wan_proto' || key === 'dhcp_enabled') {
+    if (Object.hasOwn(CHOICES, key)) {
       i = c.el('select');
-      for (const v of key === 'wan_proto' ? ['dhcp', 'static', 'pppoe'] : ['true', 'false']) c.add(i, Object.assign(c.el('option', '', v), { value: v }));
+      for (const v of CHOICES[key]) c.add(i, Object.assign(c.el('option', '', v), { value: v }));
     } else {
       i = c.el('input');
-      i.maxLength = 128;
+      i.maxLength = 256;
       i.autocomplete = 'off';
       if (key === 'pppoe_password') { i.type = 'password'; i.autocomplete = 'new-password'; }
     }

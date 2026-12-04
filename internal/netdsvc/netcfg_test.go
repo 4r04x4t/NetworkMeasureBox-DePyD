@@ -4,8 +4,11 @@ package netdsvc
 
 import (
 	"context"
+	"net/netip"
+	"nmb/internal/netd/firewall"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -122,5 +125,39 @@ func TestNetRestoreAtStart(t *testing.T) {
 	m2.net.restoreAtStart()
 	if g := m2.netCall(ctx, NetRequest{Op: OpNetGet}, now); g.Values["wan_proto"] != "" {
 		t.Fatalf("%+v", g)
+	}
+}
+
+func TestLoadDNS(t *testing.T) {
+	p, err := LoadDNS(nil)
+	if err != nil || p.Upstreams != nil || len(p.Fallback) != 4 {
+		t.Fatalf("defaults: %+v %v", p, err)
+	}
+	p, err = LoadDNS(map[string]string{"dns_mode": "custom", "dns_primary": "203.0.113.1", "dns_secondary": "", "dns_fallback_enabled": "false"})
+	if err != nil || len(p.Upstreams) != 1 || p.Upstreams[0].String() != "203.0.113.1" || p.Fallback != nil {
+		t.Fatalf("custom: %+v %v", p, err)
+	}
+	if _, err := LoadDNS(map[string]string{"dns_mode": "custom", "dns_primary": "", "dns_secondary": ""}); err == nil {
+		t.Fatal("custom without a server accepted")
+	}
+	if _, err := LoadDNS(map[string]string{"dns_primary": "not an address"}); err == nil {
+		t.Fatal("bad address accepted")
+	}
+}
+
+// The published LAN file carries the owner's choice for nmb-adblock.
+func TestPublishCarriesDNS(t *testing.T) {
+	m, dir := netBed(t, "")
+	ctx := context.Background()
+	now := nmbclock.New(nil, nil).Mono()
+	if a := m.netCall(ctx, NetRequest{Op: OpNetSet, ChangeID: "c1", Values: map[string]string{"dns_mode": "custom", "dns_primary": "203.0.113.1"}}, now); !a.Applied {
+		t.Fatalf("%+v", a)
+	}
+	m.ap.lanFile = filepath.Join(dir, "lan.json")
+	m.ap.cur, m.ap.lan = &firewall.RouterLinks{LAN: "lan0", WAN: "wan0"}, &ownAddr{Link: "lan0", Prefix: netip.MustParsePrefix("192.168.100.1/24")}
+	m.ap.publish()
+	b, err := os.ReadFile(m.ap.lanFile) // #nosec G304 -- the test's own file
+	if err != nil || !strings.Contains(string(b), `"upstreams":["203.0.113.1","8.8.8.8"]`) || !strings.Contains(string(b), `"fallback":["1.1.1.1"`) {
+		t.Fatalf("%s %v", b, err)
 	}
 }

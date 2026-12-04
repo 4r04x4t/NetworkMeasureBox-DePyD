@@ -93,7 +93,7 @@ func (m *ModeCtl) WithLANFile(path string) *ModeCtl {
 	return m
 }
 
-// publish writes {link, addr} while router mode runs with its LAN address, and removes the file
+// publish writes {link, addr, upstreams, fallback} while router mode runs with its LAN address, and removes the file
 // otherwise; a world-readable file in netd's runtime folder, written atomically.
 func (a *applier) publish() {
 	if a.lanFile == "" {
@@ -103,10 +103,18 @@ func (a *applier) publish() {
 		_ = os.Remove(a.lanFile)
 		return
 	}
-	b, err := json.Marshal(struct {
-		Link string `json:"link"`
-		Addr string `json:"addr"`
-	}{a.lan.Link, a.lan.Prefix.String()})
+	out := struct {
+		Link      string   `json:"link"`
+		Addr      string   `json:"addr"`
+		Upstreams []string `json:"upstreams,omitempty"` // dns_mode custom (dnsplan.go)
+		Fallback  []string `json:"fallback,omitempty"`
+	}{Link: a.lan.Link, Addr: a.lan.Prefix.String()}
+	if a.dnsPlan != nil {
+		if p, err := a.dnsPlan(); err == nil {
+			out.Upstreams, out.Fallback = addrStrings(p.Upstreams), addrStrings(p.Fallback)
+		}
+	}
+	b, err := json.Marshal(out)
 	if err != nil {
 		return
 	}

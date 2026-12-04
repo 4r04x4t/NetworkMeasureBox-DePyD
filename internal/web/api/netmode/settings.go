@@ -10,7 +10,7 @@ import (
 )
 
 // The network settings from the page (orchestrator 2026-12-04): the LAN with its DHCP service
-// and the WAN with PPPoE, as nmb-netd applies them. netmode.settings shows the values (the PPPoE
+// the WAN with PPPoE and the DNS forwarder's upstreams, as nmb-netd applies them. netmode.settings shows the values (the PPPoE
 // password only as set or not) and the keys root's file locks; netmode.settings_set sends the
 // changed keys after the password is checked again; nmb-netd applies them at once and undoes
 // them after 300 s unless netmode.settings_confirm keeps them.
@@ -23,13 +23,14 @@ const (
 	settingsPath         = "/api/network/settings"
 	settingsConfirmPath  = settingsPath + "/confirm"
 	settingsAudit        = "web_network_settings_changed"
-	maxValue             = 128
+	maxValue             = 256 // dns_fallback_servers: a list
 	maxSettingsBody      = 4096
 )
 
 // SettingKeys are the [network] keys the page may set (netdsvc.NetKeys; a test keeps them equal).
 var SettingKeys = []string{"gateway_ip", "gateway_netmask", "dhcp_enabled", "dhcp_range_start", "dhcp_range_end", "dhcp_lease_time",
-	"wan_proto", "wan_ip", "wan_netmask", "wan_gateway", "wan_mac", "pppoe_user", "pppoe_password", "pppoe_service_name", "pppoe_vlan"}
+	"wan_proto", "wan_ip", "wan_netmask", "wan_gateway", "wan_mac", "pppoe_user", "pppoe_password", "pppoe_service_name", "pppoe_vlan",
+	"dns_mode", "dns_primary", "dns_secondary", "dns_fallback_enabled", "dns_fallback_servers"}
 
 // NetRequest is one settings verb for nmb-netd: get, set (Values) or confirm.
 type NetRequest struct {

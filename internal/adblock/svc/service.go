@@ -4,6 +4,7 @@ package svc
 
 import (
 	"context"
+	"fmt"
 	"net/netip"
 	"sync"
 	"time"
@@ -44,6 +45,7 @@ type Service struct {
 	update chan struct{}
 	busy   bool
 	since  time.Time
+	upKey  string // the LAN file's upstream lists last seen
 }
 
 // New makes the service; Run starts it.
@@ -86,18 +88,33 @@ func (s *Service) Run(ctx context.Context) {
 func (s *Service) followLAN(ctx context.Context) {
 	l, ok := ReadLAN(s.LANPath)
 	s.ls.follow(ctx, l, ok, s.h)
+	if key := fmt.Sprint(l.Upstreams, l.Fallback); key != s.upKey {
+		s.upKey = key
+		s.refreshUpstreams() // the owner's choice changed: at once, not at the next 30 s
+	}
 	s.rollDay()
 }
 
+// refreshUpstreams: the owner's custom upstreams from the LAN file, else the line's resolvers;
+// when none of them is usable, the fallback list.
 func (s *Service) refreshUpstreams() {
 	var cands, own []netip.Addr
-	if s.Resolver != nil {
+	l, _ := ReadLAN(s.LANPath)
+	cands = l.UpstreamAddrs()
+	if len(cands) == 0 && s.Resolver != nil {
 		cands = s.Resolver()
 	}
 	if s.Own != nil {
 		own = s.Own()
 	}
 	use, skip := upstream.Usable(cands, own)
+	if len(use) == 0 {
+		if fb := l.FallbackAddrs(); len(fb) > 0 {
+			var more []upstream.State
+			use, more = upstream.Usable(fb, own)
+			skip = append(skip, more...)
+		}
+	}
 	s.pool.Set(use, skip)
 }
 

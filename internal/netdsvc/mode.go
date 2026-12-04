@@ -244,7 +244,8 @@ type applier struct {
 	wanPPP     *PPPoEParts
 	wanLog     func(string)
 	wan        *wanRun
-	wanMAC     *macRecord // the WAN link whose address NMB set (wanmac.go)
+	wanMAC     *macRecord              // the WAN link whose address NMB set (wanmac.go)
+	dnsPlan    func() (DNSPlan, error) // the forwarder's upstream choice, published in lanFile
 }
 
 // ownAddr is the LAN address NMB added.

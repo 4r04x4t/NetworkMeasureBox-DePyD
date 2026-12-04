@@ -23,7 +23,36 @@ const LANFile = "/run/nmb-netd/lan.json"
 type LAN struct {
 	Link string `json:"link"`
 	Addr string `json:"addr"` // the box's address with its prefix
+	// The owner's upstream choice (nmb-netd's dnsplan.go): Upstreams for dns_mode custom (none:
+	// the line's resolvers), Fallback when none of them is usable (none: no fallback).
+	Upstreams []string `json:"upstreams,omitempty"`
+	Fallback  []string `json:"fallback,omitempty"`
 }
+
+// maxUpstreams bounds each list of the file.
+const maxUpstreams = 8
+
+// addrs parses a list of the file; a bad or long list is no list.
+func addrs(ss []string) []netip.Addr {
+	if len(ss) > maxUpstreams {
+		return nil
+	}
+	var out []netip.Addr
+	for _, s := range ss {
+		a, err := netip.ParseAddr(s)
+		if err != nil || a.Zone() != "" {
+			return nil
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// UpstreamAddrs and FallbackAddrs are the file's checked lists.
+func (l LAN) UpstreamAddrs() []netip.Addr { return addrs(l.Upstreams) }
+
+// FallbackAddrs is the fallback list.
+func (l LAN) FallbackAddrs() []netip.Addr { return addrs(l.Fallback) }
 
 // ReadLAN reads the file as untrusted input.
 func ReadLAN(path string) (LAN, bool) {
@@ -54,7 +83,7 @@ type listeners struct {
 func (ls *listeners) follow(ctx context.Context, want LAN, ok bool, h *serve.Handler) {
 	ls.mu.Lock()
 	defer ls.mu.Unlock()
-	if ok && ls.udp != nil && ls.lan == want {
+	if ok && ls.udp != nil && ls.lan.Link == want.Link && ls.lan.Addr == want.Addr {
 		return
 	}
 	ls.closeLocked()

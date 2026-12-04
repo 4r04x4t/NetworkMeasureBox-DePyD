@@ -42,7 +42,7 @@ const (
 )
 
 // NetKeys are the [network] keys the web may set: the ones netd applies.
-var NetKeys = slices.Concat(lan.Keys, wanplan.Keys)
+var NetKeys = slices.Concat(lan.Keys, wanplan.Keys, DNSKeys)
 
 // netSecret are the keys whose value is never answered.
 var netSecret = map[string]bool{"pppoe_password": true}
@@ -188,6 +188,7 @@ func (m *ModeCtl) WithNet(root speedconf.Source, file, pending string) *ModeCtl 
 		wall = func() int64 { return 0 }
 	}
 	m.net = &netCtl{store: netStore{file: file, pending: pending}, root: root, wall: wall, logf: logf}
+	m.ap.dnsPlan = m.net.dnsPlan
 	return m
 }
 
@@ -309,6 +310,9 @@ func (m *ModeCtl) netSet(ctx context.Context, r NetRequest, now clock.Mono) NetR
 		return m.netUndo(ctx, prev, mode.CodeInvalid)
 	}
 	if _, err := n.wanPlan(); err != nil {
+		return m.netUndo(ctx, prev, mode.CodeInvalid)
+	}
+	if _, err := n.dnsPlan(); err != nil {
 		return m.netUndo(ctx, prev, mode.CodeInvalid)
 	}
 	if err := m.reapply(ctx); err != nil {

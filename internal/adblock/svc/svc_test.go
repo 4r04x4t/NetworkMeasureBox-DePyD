@@ -4,8 +4,10 @@ package svc
 
 import (
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -193,5 +195,41 @@ func TestRulesBounds(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, "state.json"), []byte(`{"format":"nmb-adblock-state/1","blocking":true,"deny":["../x","ok.example","ok.example","192.0.2.4"]}`), 0o600)
 	if st := (Store{Dir: dir}).Load(); fmt.Sprint(st.Deny) != "[ok.example]" {
 		t.Fatalf("loaded %v", st.Deny)
+	}
+}
+
+// The owner's upstream choice from nmb-netd's LAN file: custom upstreams win over the line's
+// resolvers; the fallback list is used only when none of them is usable; a bad list is ignored.
+func TestUpstreamChoice(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := newSvc(t, dir)
+	s.Resolver = func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("192.0.2.53")} }
+	s.Own = func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("198.51.100.1")} }
+	addrsOf := func() []string {
+		var out []string
+		for _, st := range s.pool.States() {
+			if st.Skipped == "" {
+				out = append(out, st.Addr)
+			}
+		}
+		return out
+	}
+	write := func(text string) {
+		if err := os.WriteFile(s.LANPath, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ file, want string }{
+		{``, "192.0.2.53:53"},
+		{`{"link":"lan0","addr":"192.168.100.1/24"}`, "192.0.2.53:53"},
+		{`{"link":"lan0","addr":"192.168.100.1/24","upstreams":["203.0.113.1","203.0.113.2"]}`, "203.0.113.1:53 203.0.113.2:53"},
+		{`{"link":"lan0","addr":"192.168.100.1/24","upstreams":["198.51.100.1"],"fallback":["203.0.113.9"]}`, "203.0.113.9:53"},
+		{`{"link":"lan0","addr":"192.168.100.1/24","upstreams":["not an address"]}`, "192.0.2.53:53"},
+	} {
+		write(c.file)
+		s.refreshUpstreams()
+		if got := strings.Join(addrsOf(), " "); got != c.want {
+			t.Errorf("%s: %s, want %s", c.file, got, c.want)
+		}
 	}
 }
