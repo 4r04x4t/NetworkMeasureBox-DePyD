@@ -36,6 +36,8 @@ func (p Places) backupArea(clk clock.Clock) area {
 			WG:        func(ctx context.Context) (backup.WGPart, error) { return wgPart(ctx, clk) },
 			WGDo:      func(ctx context.Context, op backup.Op) (bool, string, error) { return wgDo(ctx, clk, op) },
 			Audit:     gp.Audit,
+			Files:     storedFiles{p},
+			Reset:     backup.Reset{EraseHistory: p.markHistoryErase},
 		})
 		if err != nil {
 			return err

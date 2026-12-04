@@ -175,6 +175,7 @@ func (p Places) LoginOwner() login.Owner {
 // Deps wires the daemon body to the machine on the places p, without the signals (WithSignals).
 // The clock is made inside the body from the boot source.
 func Deps(p Places, stdout, stderr io.Writer) routerd.Deps {
+	p.eraseMarkedHistory() // a factory reset's history erase (brief GAPS 1), before anything is opened
 	return routerd.Deps{
 		Boot:            routerd.NewBootSource(),
 		Folder:          p.Folder(),
