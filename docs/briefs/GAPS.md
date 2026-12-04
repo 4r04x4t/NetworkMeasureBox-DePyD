@@ -87,8 +87,8 @@ open.
   section on `/remote` in 11 languages; netd's refusal marks the row. nmbd writes no firewall and gains no
   capability.
 
-Not done: UPnP (refused, see above); IPv6 pinholes; port ranges; a factory reset does not clear netd's list
-(the page shows netd's active count; saving an empty list clears both).
+A factory reset sends an empty `firewall.forward.set` and removes the page's copy; netd not answering fails the
+reset's page part. Not done: UPnP (refused, see above); IPv6 pinholes; port ranges.
 
 ## 4. SSH toggle and log level
 

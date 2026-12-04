@@ -74,11 +74,14 @@ type ModeCtl struct {
 	ap        *applier
 	stateFile string
 	calls     chan modeCall
+	net       *netCtl
 }
 
 type modeCall struct {
-	req   ModeRequest
-	reply chan ModeReply
+	req    ModeRequest
+	reply  chan ModeReply
+	net    *NetRequest // a settings verb (netcfg.go) instead of req
+	nreply chan NetReply
 }
 
 // NewModeCtl makes the mode part over the firewall controller. stateFile keeps the running
@@ -121,6 +124,9 @@ type saved struct {
 
 // start converges on the saved mode, then lets the switcher revert a change left pending.
 func (m *ModeCtl) start(ctx context.Context) {
+	if m.net != nil {
+		m.net.restoreAtStart()
+	}
 	sv := m.load()
 	if sv.Router != nil && sv.Router.Valid() { // also kept outside router mode, for a revert to it
 		m.ap.last = sv.Router
@@ -139,6 +145,13 @@ func (m *ModeCtl) start(ctx context.Context) {
 }
 
 func (m *ModeCtl) handle(ctx context.Context, c modeCall, now clock.Mono) ModeReply {
+	if c.net != nil {
+		c.nreply <- m.netCall(ctx, *c.net, now)
+		return ModeReply{}
+	}
+	if m.net != nil && m.net.pending != nil && c.req.Op == OpModeSet {
+		return ModeReply{Code: mode.CodePending} // a settings change waits for its confirm
+	}
 	a := m.do(ctx, c.req, now)
 	m.save()
 	return a
@@ -146,6 +159,7 @@ func (m *ModeCtl) handle(ctx context.Context, c modeCall, now clock.Mono) ModeRe
 
 // tick reverts a change whose confirm time ran out.
 func (m *ModeCtl) tick(ctx context.Context, now clock.Mono) {
+	m.netTick(ctx, now)
 	before := m.sw.Active()
 	m.sw.Tick(ctx, now)
 	if m.sw.Active() != before {

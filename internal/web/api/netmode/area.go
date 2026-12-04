@@ -58,6 +58,7 @@ type Deps struct {
 	Call   func(ctx context.Context, r Request) (Reply, error) // nmb-netd's verbs
 	ID     func() (string, error)                              // a fresh change id
 	Audit  func(event string, names []string)                  // nil: none
+	Net    netCall                                             // the settings verbs (nil: no settings routes)
 }
 
 // Registrar is where the area puts its routes (*server.Server).
@@ -97,7 +98,7 @@ func linkName(s string) bool {
 
 // Register adds the area's routes: owner only; the writes are action-rated with the password.
 func (a *Area) Register(r Registrar) error {
-	for _, rt := range []server.Route{
+	routes := []server.Route{
 		{ID: RouteGet, Method: http.MethodGet, Pattern: base, Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveGet},
 		{ID: RouteSet, Method: http.MethodPost, Pattern: base, Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
 			Body: []server.Field{{Name: memberMode, Kind: server.KindEnum, Required: true, Enum: []string{"standalone", "router"}},
@@ -105,7 +106,11 @@ func (a *Area) Register(r Registrar) error {
 				{Name: memberPassword, Kind: server.KindStr, Required: true, Min: 1, Max: maxPassword}}, Handler: a.serveSet},
 		{ID: RouteConfirm, Method: http.MethodPost, Pattern: confirmPath, Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
 			Body: []server.Field{{Name: memberChange, Kind: server.KindStr, Required: true, Min: 1, Max: 64, Check: linkName}}, Handler: a.serveConfirm},
-	} {
+	}
+	if a.d.Net != nil {
+		routes = append(routes, a.settingsRoutes()...)
+	}
+	for _, rt := range routes {
 		if err := r.Register(rt); err != nil {
 			return err
 		}

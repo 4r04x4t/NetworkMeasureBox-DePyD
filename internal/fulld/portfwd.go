@@ -60,6 +60,9 @@ func (s portfwdStore) Save(rules []portfwd.Rule) error {
 	return storedFiles(s).with(func(d *statefile.Dir) error { return d.WriteAtomic(portfwdFile, b, s.rule()) })
 }
 
+// Remove removes the page's list (factory reset).
+func (s portfwdStore) Remove() error { return storedFiles(s).Remove(portfwdFile) }
+
 // portfwdArea registers portforward.* over nmb-netd's socket.
 func (p Places) portfwdArea(dial netdsvc.Dial, clk clock.Clock) area {
 	st := portfwdStore{p}

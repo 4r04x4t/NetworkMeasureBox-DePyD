@@ -1,0 +1,88 @@
+//go:build !router
+
+package netdsvc
+
+import (
+	"context"
+	"net/netip"
+	"os"
+	"runtime"
+	"testing"
+	"time"
+
+	"nmb/internal/config/speedconf"
+	"nmb/internal/netd/firewall"
+	"nmb/internal/testbed/clock"
+	"nmb/internal/testbed/netns"
+	"nmb/internal/testbed/reserved"
+	"nmb/internal/testbed/tier"
+	"nmb/netd/link"
+	"nmb/netd/mode"
+	"nmb/platform/linux/sockdiag"
+	"nmb/platform/linux/tune"
+)
+
+// On a real kernel: in router mode a settings change moves the LAN address at once, and the
+// address comes back when the change is not confirmed in time.
+func TestNetSetInNamespace(t *testing.T) {
+	tier.Need(t, tier.Netns, tier.Feature("box"))
+	netns.Run(t, func(b *netns.Bed) {
+		a, be, w, sys := open3(t, b)
+		defer func() { _ = be.Close(); _ = sys.Close() }()
+		c := b.Node("c")
+		b.Cable(a, "lan0", c, "c0")
+		lanGW := reserved.IPv4(reserved.BlockISP, 1)
+		b.Addr(a, "lan0", netip.PrefixFrom(lanGW, 24))
+		b.Addr(c, "c0", netip.PrefixFrom(reserved.IPv4(reserved.BlockISP, 2), 24))
+		owner := ownerSession(t, a, c, lanGW)
+		defer func() { _ = owner.Close() }()
+		ctx, stop := context.WithCancel(tier.RealDeadline(t, 30*time.Second))
+		defer stop()
+		fw, fwdf := openFw(t, a)
+		conns := func(ctx context.Context, p []uint16) (out []sockdiag.Conn, err error) {
+			err = a.Do(func() (e error) { out, e = sockdiag.Established(ctx, p); return e })
+			return out, err
+		}
+		ctl := &firewall.Controller{Backend: fw, Forward: nsFwd{a, fwdf}, Conns: conns, Enforce: func() (bool, string) { return false, "off" }}
+		clk := clock.New(time.Unix(1700000000, 0), time.UTC)
+		k := &tee{Backend: be, Watcher: w, loop: make(chan struct{})}
+		dir, rootDir := t.TempDir(), t.TempDir()
+		if err := os.Chmod(rootDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		mc := NewModeCtl(ctl, k, be, mode.FileStore{Path: dir + "/pending.json"}, dir+"/mode.json", func() int64 { return 1 }, nil).
+			WithNet(speedconf.Source{Folder: rootDir, Owner: uint32(os.Getuid())}, dir+"/network.json", dir+"/network.pending.json") // #nosec G115 -- a uid
+		mc.WithLAN(mc.net.lanPlan)
+		l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Memory: tune.MemoryLow, Firewall: ctl, Mode: mc}
+		go func() { _ = w.Run(ctx) }()
+		go l.Run(ctx)
+		if a := mc.Call(ctx, ModeRequest{Op: OpModeSet, Mode: link.ModeRouter, LAN: "lan0", WAN: "v0", ChangeID: "m1"}); !a.Applied {
+			t.Fatalf("router: %+v", a)
+		}
+		if a := mc.Call(ctx, ModeRequest{Op: OpModeConfirm, ChangeID: "m1"}); !a.Applied {
+			t.Fatalf("confirm: %+v", a)
+		}
+		def := netip.MustParsePrefix("192.168.100.1/24") // the schema's default gateway_ip
+		moved := netip.MustParsePrefix("192.168.101.1/24")
+		if !hasAddr(t, ctx, be, def) {
+			t.Fatal("no default LAN address")
+		}
+		a1 := mc.NetCall(ctx, NetRequest{Op: OpNetSet, ChangeID: "n1",
+			Values: map[string]string{"gateway_ip": "192.168.101.1", "dhcp_range_start": "192.168.101.100", "dhcp_range_end": "192.168.101.200"}})
+		if !a1.Applied || !hasAddr(t, ctx, be, moved) || hasAddr(t, ctx, be, def) {
+			t.Fatalf("set: %+v", a1)
+		}
+		clk.Advance(301 * time.Second)
+		for !hasAddr(t, ctx, be, def) || hasAddr(t, ctx, be, moved) {
+			select {
+			case <-ctx.Done():
+				t.Fatal("the LAN address did not come back")
+			default:
+				runtime.Gosched()
+			}
+		}
+		if g := mc.NetCall(ctx, NetRequest{Op: OpNetGet}); g.Pending != "" || g.Values["gateway_ip"] != "" {
+			t.Fatalf("after the revert: %+v", g)
+		}
+	})
+}
