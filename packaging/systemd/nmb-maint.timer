@@ -1,0 +1,12 @@
+# The maintenance audit every hour (package G6): the helper runs; with no new request it only
+# checks and publishes the status the page and `nmbd --selftest` read.
+[Unit]
+Description=NetworkMeasureBox maintenance audit
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1h
+Unit=nmb-maint.service
+
+[Install]
+WantedBy=timers.target

@@ -122,6 +122,15 @@
       ]
     },
     {
+      "id": "maint",
+      "path": "/maintenance",
+      "title_key": "page.maint.title",
+      "label_key": "page.maint.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "devlog",
       "path": "/devlog",
       "title_key": "page.devlog.title",
