@@ -3,13 +3,15 @@ package fulld
 import (
 	"testing"
 	"time"
+
+	tclock "nmb/internal/testbed/clock"
 )
 
 // "day" is the previous calendar day in the box's zone: 23 h after the spring DST change.
 func TestReportDayWindow(t *testing.T) {
-	loc, err := time.LoadLocation("Europe/Budapest")
+	loc, err := tclock.LoadZone("Europe/Berlin") // the same DST rule as the owner's zone
 	if err != nil {
-		t.Skip("no zone data")
+		t.Fatal(err)
 	}
 	now := time.Date(2026, 3, 30, 0, 5, 0, 0, loc)
 	start, end, ok := reportWindow(DayWindow, now, loc)
