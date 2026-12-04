@@ -180,5 +180,7 @@
  "results.speed": "Tests de débit (CSV, dernières 24 heures)",
  "results.ping": "Résumé des pings (CSV, dernières 24 heures)",
  "results.outages": "Coupures (CSV, dernières 24 heures)",
- "results.note": "Lecture seule. Modifier les réglages demande le mot de passe administrateur."
+ "results.note": "Lecture seule. Modifier les réglages demande le mot de passe administrateur.",
+ "results.donate_title": "Soutenir le projet",
+ "results.donate_text": "NetworkMeasureBox est gratuit et open source. S'il vous est utile, un don permet de poursuivre le travail. N'envoyez que la monnaie du réseau indiqué et vérifiez l'adresse après l'avoir collée."
 }

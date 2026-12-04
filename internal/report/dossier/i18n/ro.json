@@ -180,5 +180,7 @@
  "results.speed": "Teste de viteză (CSV, ultimele 24 de ore)",
  "results.ping": "Rezumat ping (CSV, ultimele 24 de ore)",
  "results.outages": "Întreruperi (CSV, ultimele 24 de ore)",
- "results.note": "Doar citire. Schimbarea setărilor cere parola administratorului."
+ "results.note": "Doar citire. Schimbarea setărilor cere parola administratorului.",
+ "results.donate_title": "Susține proiectul",
+ "results.donate_text": "NetworkMeasureBox este gratuit și open source. Dacă îți este util, o donație ajută la continuarea muncii. Trimite doar moneda rețelei afișate și verifică adresa după lipire."
 }
