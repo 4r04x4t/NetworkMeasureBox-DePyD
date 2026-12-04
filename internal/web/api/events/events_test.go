@@ -45,17 +45,14 @@ func TestS02c_EventsFilterAndPage(t *testing.T) {
 		b.out.close(baseTS+int64(i)*60_000, "all_targets_lost")
 	}
 	b.out.openOne(baseTS + 3_600_000)
-
 	checkBadQueries(t, b)
 
 	all := b.get("/api/events").list(t)
 	if len(all.Events) != 21 || all.NextCursor != nil {
 		t.Fatalf("whole list: %d events, cursor %v", len(all.Events), all.NextCursor)
 	}
-	for i := 1; i < len(all.Events); i++ {
-		if all.Events[i].ID >= all.Events[i-1].ID {
-			t.Fatalf("not newest first at %d: %d after %d", i, all.Events[i].ID, all.Events[i-1].ID)
-		}
+	if i := notNewestFirst(all.Events); i > 0 {
+		t.Fatalf("not newest first at %d: %d after %d", i, all.Events[i].ID, all.Events[i-1].ID)
 	}
 	crit := b.get("/api/events?severity=crit").list(t)
 	if len(crit.Events) != 11 {
@@ -329,4 +326,14 @@ func TestS02c_FileSourceFollowsMore(t *testing.T) {
 	if len(ids) != 140 || ids[0] != 141 || ids[len(ids)-1] != 2 {
 		t.Fatalf("%d events, first %d", len(ids), ids[0])
 	}
+}
+
+// notNewestFirst is the first index whose id is not below the one before, or 0.
+func notNewestFirst(evs []events.Event) int {
+	for i := 1; i < len(evs); i++ {
+		if evs[i].ID >= evs[i-1].ID {
+			return i
+		}
+	}
+	return 0
 }
