@@ -144,6 +144,17 @@ func acceptsGzip(r *http.Request) bool {
 	return false
 }
 
+// pageLang is the language of a page: the lang parameter, else the owner's default ([web]
+// language), else the browser's Accept-Language, else the build's default.
+func (s *Server) pageLang(param, accept string) string {
+	if s.cfg.Language != nil && s.cfg.UI.Lang(param, "") == ui.DefaultLang && param != ui.DefaultLang {
+		if own := s.cfg.Language(); own != "" && len(own) <= 16 {
+			accept = own // a single tag: matched as Accept-Language matches, never echoed
+		}
+	}
+	return s.cfg.UI.Lang(param, accept)
+}
+
 // servePage is the page route: the shell for a page address, the same document with 404 for
 // an address that is no page (the shell shows its not-found view; REQ-RM-0055).
 func servePage(s *Server, x *exchange) {
@@ -151,7 +162,7 @@ func servePage(s *Server, x *exchange) {
 	if x.r.URL.Path != "/index.html" && !s.cfg.UI.Page(x.r.URL.Path) {
 		status = http.StatusNotFound
 	}
-	lang := s.cfg.UI.Lang(x.query.Str(paramLang), x.r.Header.Get("Accept-Language"))
+	lang := s.pageLang(x.query.Str(paramLang), x.r.Header.Get("Accept-Language"))
 	h := x.w.Header()
 	h.Set("Content-Security-Policy", cspShell)
 	h.Set("Cache-Control", cacheCheck)

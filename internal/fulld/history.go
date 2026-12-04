@@ -205,7 +205,7 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 		return nil, err
 	}
 	st, err := sqlite.Open(sqlite.Options{Dir: run, PersistDir: filepath.Join(p.StateRoot, historyFolder),
-		Profile: sqlite.Profiles[historyProfile], Clock: clk, Synced: syncedNow})
+		Profile: sqlite.Profiles[historyProfile], Clock: clk, Synced: syncedNow, Owner: boxConf{p}.retention})
 	if err != nil {
 		return nil, err
 	}
