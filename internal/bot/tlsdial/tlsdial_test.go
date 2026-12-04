@@ -370,9 +370,7 @@ func TestOnlyThisPackageDoesTLS(t *testing.T) {
 				continue
 			}
 			if strings.HasPrefix(p, "tgapi/") {
-				if found := names(text, "ProxyFromEnvironment", "Getenv", "LookupEnv", "Environ("); len(found) != 0 {
-					t.Errorf("%s reads the environment: %v", p, found)
-				}
+				errorIfFound(t, names(text, "ProxyFromEnvironment", "Getenv", "LookupEnv", "Environ("), "%s reads the environment: %v", p)
 				continue // the general build's client (above); the switches were checked
 			}
 			if found := names(text, tlsImports...); len(found) != 0 && !strings.HasPrefix(p, "tlsdial/") {
@@ -385,5 +383,13 @@ func TestOnlyThisPackageDoesTLS(t *testing.T) {
 	}
 	if read < 40 {
 		t.Errorf("only %d sources were read", read)
+	}
+}
+
+// errorIfFound fails the test with format (p, found) when found names anything.
+func errorIfFound(t *testing.T, found []string, format, p string) {
+	t.Helper()
+	if len(found) != 0 {
+		t.Errorf(format, p, found)
 	}
 }
