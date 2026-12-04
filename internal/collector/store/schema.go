@@ -67,6 +67,7 @@ var addedColumns = []struct{ table, column, typ string }{
 	{"speedtest", "uplink_kind", "TEXT"}, {"speedtest", "isp_path", "TEXT"},
 	{"speedtest", "setup_source", "TEXT"},
 	{"box", "last_poll", "INTEGER"},
+	{"box", "withdrawn_at", "INTEGER"},
 	{"speedtest", "received", "INTEGER"}, {"speedtest", "upload_id", "INTEGER"},
 	{"event", "received", "INTEGER"}, {"event", "upload_id", "INTEGER"},
 	{"ping_hour", "received", "INTEGER"}, {"ping_hour", "upload_id", "INTEGER"},

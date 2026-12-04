@@ -37,6 +37,10 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.release(c)
+	if s.lowSpace() {
+		s.refuseSpace(w)
+		return
+	}
 	var in wire.Ingest
 	if ref := in.Parse(c.body, wire.Options{Limits: s.ingestLimits(), NowMs: c.who.NowMs}); ref != wire.RefNone {
 		s.refuse(w, r, ref, false)
@@ -59,6 +63,10 @@ func (s *Server) poll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.release(c)
+	if s.lowSpace() {
+		s.refuseSpace(w)
+		return
+	}
 	var p wire.Poll
 	if ref := p.Parse(c.body, wire.Options{Limits: wire.PollLimits(), NowMs: c.who.NowMs}); ref != wire.RefNone {
 		s.refuse(w, r, ref, false)

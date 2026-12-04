@@ -60,7 +60,7 @@ func (s *Store) ingestTx(w Who, in *wire.Ingest) (wire.Added, wire.Refusal, erro
 		return wire.Added{}, wire.RefNone, err
 	}
 	uploadID := s.c.LastInsertRowID()
-	if r, err := s.capped(in.BoxUID, in); r != wire.RefNone || err != nil {
+	if r, err := s.capped(w, in.BoxUID, in); r != wire.RefNone || err != nil {
 		// the box row and the upload record stay (a consent change is never lost)
 		_, _ = s.exec(sqlUploadRefusal, r.Code(), uploadID)
 		return wire.Added{}, r, err
@@ -129,29 +129,43 @@ func (s *Store) upsertBox(w Who, in *wire.Ingest) error {
 	return err
 }
 
-// capped refuses a body when the box already holds its cap of a kind the body adds to.
-func (s *Store) capped(uid string, in *wire.Ingest) (wire.Refusal, error) {
+// capped refuses a body when the box, or all boxes of its token together, already hold their cap
+// of a kind the body adds to (brief 5.3: 507, never stored "up to the cap").
+func (s *Store) capped(w Who, uid string, in *wire.Ingest) (wire.Refusal, error) {
 	st := in.Stats()
+	tok := s.Limits.forToken(w.MaxBoxes)
 	checks := []struct {
-		kind  int
-		sql   string
-		limit int64
+		kind           int
+		box, token     string
+		boxCap, tokCap int64
 	}{
-		{wire.KindSpeed, sqlCountSpeed, s.Limits.SpeedPerBox},
-		{wire.KindPing, sqlCountPing, s.Limits.PingPerBox},
-		{wire.KindEvent, sqlCountEvent, s.Limits.EventPerBox},
+		{wire.KindSpeed, sqlCountSpeed, sqlTokenSpeed, s.Limits.SpeedPerBox, tok.SpeedPerBox},
+		{wire.KindPing, sqlCountPing, sqlTokenPing, s.Limits.PingPerBox, tok.PingPerBox},
+		{wire.KindEvent, sqlCountEvent, sqlTokenEvent, s.Limits.EventPerBox, tok.EventPerBox},
 	}
 	for _, c := range checks {
-		if st.Elements[c.kind] == 0 {
+		add := int64(st.Elements[c.kind])
+		if add == 0 {
 			continue
 		}
-		n, _, err := s.one(c.sql, uid)
-		if err != nil {
-			return wire.RefNone, err
+		if r, err := s.over(c.box, uid, add, c.boxCap, wire.RefStorageBox); r != wire.RefNone || err != nil {
+			return r, err
 		}
-		if n+int64(st.Elements[c.kind]) > c.limit {
-			return wire.RefStorageBox, nil
+		if r, err := s.over(c.token, w.Token, add, c.tokCap, wire.RefStorageToken); r != wire.RefNone || err != nil {
+			return r, err
 		}
+	}
+	return wire.RefNone, nil
+}
+
+// over is ref when the count of sql(arg) plus add passes limit.
+func (s *Store) over(sql, arg string, add, limit int64, ref wire.Refusal) (wire.Refusal, error) {
+	n, _, err := s.one(sql, arg)
+	if err != nil {
+		return wire.RefNone, err
+	}
+	if n+add > limit {
+		return ref, nil
 	}
 	return wire.RefNone, nil
 }

@@ -62,27 +62,30 @@ function build() {
 
 function buildCollector() {
   const k = { on: input('co_enabled', 'checkbox'), url: input('co_url'), token: input('co_token', 'password'),
-    clear: input('co_clear_token', 'checkbox'), caseId: input('co_case_id'), interval: input('co_interval_min', 'number'),
+    clear: input('co_clear_token', 'checkbox'), caseId: input('co_case_id'), pin: input('co_fingerprint'), interval: input('co_interval_min', 'number'),
     tokenState: c.el('p', 'muted'), state: c.el('p', 'muted'), msg: c.el('p', 'notice') };
   k.msg.setAttribute('role', 'alert');
   k.url.maxLength = 300;
   k.token.maxLength = 200;
   k.token.autocomplete = 'off';
   k.caseId.maxLength = 80;
+  k.pin.maxLength = 95;
+  k.pin.autocomplete = 'off';
   k.interval.min = '5';
   k.interval.max = '1440';
   n.co = k;
   c.rootCard(c.t('remote.co_title'), c.el('p', 'hint', c.t('remote.co_hint')),
     c.add(c.el('label'), k.on, c.el('span', '', c.t('remote.co_enabled'))), labelled(c.t('remote.co_url'), k.url),
     labelled(c.t('remote.co_token'), k.token), k.tokenState, c.add(c.el('label'), k.clear, c.el('span', '', c.t('common.dd_clear_token'))),
-    labelled(c.t('remote.co_case'), k.caseId), labelled(c.t('remote.co_interval'), k.interval),
+    labelled(c.t('remote.co_case'), k.caseId), labelled(c.t('remote.co_pin'), k.pin),
+    labelled(c.t('remote.co_interval'), k.interval),
     c.el('p', 'hint', c.t('remote.co_consents')), k.state,
     c.add(c.el('p'), c.button(c.t('common.dd_save'), () => coSave()), c.button(c.t('remote.co_send'), () => coSend())), k.msg);
 }
 
 function coStateText(st) {
   const texts = { ok: c.t('remote.co_s_ok'), off: c.t('common.dd_r_off'), not_configured: c.t('remote.co_s_not_configured'),
-    no_box_id: c.t('remote.co_s_no_box_id'), unreachable: c.t('remote.co_s_unreachable'), token_refused: c.t('remote.co_s_token_refused'),
+    no_box_id: c.t('remote.co_s_no_box_id'), unreachable: c.t('remote.co_s_unreachable'), certificate_refused: c.t('remote.co_s_cert'), token_refused: c.t('remote.co_s_token_refused'),
     bound_to_other_token: c.t('remote.co_s_bound'), refused: c.t('remote.co_s_refused'), too_large: c.t('remote.co_s_too_large'),
     rate_limited: c.t('remote.co_s_rate_limited'), storage_refused: c.t('remote.co_s_storage_refused'),
     bad_answer: c.t('remote.co_s_bad_answer'), redirect_refused: c.t('remote.co_s_redirect_refused'),
@@ -99,6 +102,7 @@ function coFill(d) {
   k.token.value = '';
   k.clear.checked = false;
   k.caseId.value = c.str(s.case_id);
+  k.pin.value = c.str(s.fingerprint);
   k.interval.value = Number.isInteger(s.interval_min) ? String(s.interval_min) : '';
   c.bind(k.tokenState, s.token_set === true ? c.t('remote.dd_token_set') : c.t('remote.dd_token_none'));
   let line = coStateText(c.str(st.state));
@@ -125,7 +129,8 @@ function coLoad() {
 async function coSave() {
   const mine = c;
   const k = n.co;
-  const body = { enabled: k.on.checked, url: k.url.value.trim(), case_id: k.caseId.value.trim(), clear_token: k.clear.checked };
+  const body = { enabled: k.on.checked, url: k.url.value.trim(), case_id: k.caseId.value.trim(),
+    fingerprint: k.pin.value.trim(), clear_token: k.clear.checked };
   const iv = Number(k.interval.value);
   if (Number.isInteger(iv)) body.interval_min = iv;
   if (k.token.value) body.token = k.token.value.trim();

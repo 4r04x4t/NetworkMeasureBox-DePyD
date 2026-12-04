@@ -10,6 +10,7 @@ var keyDocs = [...]Doc{
 	{Name: "collector.allow_remote_control", Label: "Allow remote requests", Help: "With your consent the collector may ask the box to run a speed test, send fresh diagnostics or upload now. Nothing else: no commands and no setting changes."},
 	{Name: "collector.case_id", Label: "Case ID", Help: "Ticket or customer number the measurements belong to; sent with every upload."},
 	{Name: "collector.enabled", Label: "Send to collector", Help: "Sends the measurements to a central collector (nmb-collector) run by an ISP or a specialist."},
+	{Name: "collector.fingerprint", Label: "Certificate fingerprint", Help: "SHA-256 from nmb-collector fingerprint. Set: only that certificate is taken (self-signed works)."},
 	{Name: "collector.interval_min", Label: "Upload interval (min)", Help: "How often the box uploads new measurements to the collector, in minutes."},
 	{Name: "collector.share_diagnostics", Label: "Share full diagnostics", Help: "With your consent also sends the full network diagnostics (interfaces, routes, DNS, NAT, Wi-Fi, traceroute, LAN devices, events), so a specialist can see the whole connection."},
 	{Name: "collector.token", Label: "Collector token", Help: "The access token the collector gave for this box. It is stored secret and never shown."},

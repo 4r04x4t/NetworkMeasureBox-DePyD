@@ -44,6 +44,8 @@ const (
 		"contract_down_mbps = excluded.contract_down_mbps, contract_up_mbps = excluded.contract_up_mbps, " +
 		"connection_type = excluded.connection_type, app_version = excluded.app_version, " +
 		"source_ip = excluded.source_ip, last_seen = excluded.last_seen, " +
+		"withdrawn_at = CASE WHEN excluded.diagnostics_shared THEN NULL WHEN box.diagnostics_shared THEN excluded.last_seen " +
+		"ELSE box.withdrawn_at END, " +
 		"diagnostics_shared = excluded.diagnostics_shared, remote_allowed = excluded.remote_allowed"
 	sqlCaseUpsert = "INSERT INTO box_case (box_uid, case_id, first_seen, last_seen) VALUES (?, ?, ?3, ?3) " +
 		"ON CONFLICT (box_uid, case_id) DO UPDATE SET last_seen = excluded.last_seen"
@@ -51,6 +53,9 @@ const (
 	sqlCountSpeed = "SELECT count(*) FROM speedtest WHERE box_uid = ?"
 	sqlCountPing  = "SELECT count(*) FROM ping_hour WHERE box_uid = ?"
 	sqlCountEvent = "SELECT count(*) FROM event WHERE box_uid = ?"
+	sqlTokenSpeed = "SELECT count(*) FROM speedtest WHERE box_uid IN (SELECT box_uid FROM box WHERE token_name = ?)"
+	sqlTokenPing  = "SELECT count(*) FROM ping_hour WHERE box_uid IN (SELECT box_uid FROM box WHERE token_name = ?)"
+	sqlTokenEvent = "SELECT count(*) FROM event WHERE box_uid IN (SELECT box_uid FROM box WHERE token_name = ?)"
 
 	sqlUploadStart   = "INSERT INTO upload_log (received, box_uid, token_name, source_ip, route) VALUES (?, ?, ?, ?, ?)"
 	sqlUploadRefusal = "UPDATE upload_log SET refusal = ? WHERE id = ?"

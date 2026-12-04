@@ -4,7 +4,7 @@
 // its own, not part of nmbd, that takes uploads from boxes running the Python version (protocol
 // 1, unchanged) and from native boxes (the S-12 client), over HTTPS. It never runs on the router.
 //
-//	nmb-collector [--data DIR] serve [--port 8443] [--host ADDR] [--cert FILE --key FILE] [--plain] ...
+//	nmb-collector [--data DIR] serve [--port 8600] [--host ADDR] [--cert FILE --key FILE] [--plain] ...
 //	nmb-collector [--data DIR] token-add NAME [--max-boxes N]
 //	nmb-collector [--data DIR] token-list | token-revoke NAME
 //	nmb-collector [--data DIR] tls-set CERT KEY | tls-clear | fingerprint
@@ -48,10 +48,16 @@ type command struct {
 
 func commands() []command {
 	return []command{
-		{"serve", runServe, "serve [--port 8443] [--host ADDR] [--cert FILE --key FILE] [--plain] [--name HOST] [--trust-proxy ADDR] [--max-body BYTES]"},
+		{"serve", runServe, "serve [--port 8600] [--host ADDR] [--cert FILE --key FILE] [--plain] [--name HOST] [--trust-proxy ADDR] [--max-body BYTES] [--keep-days N] [--quiet-hours N]"},
+		{"set-password", runSetPassword, "set-password   (asks twice without echo, or reads one line from a pipe)"},
 		{"token-add", runTokenAdd, "token-add NAME [--max-boxes N]   (prints the new device key once)"},
 		{"token-list", runTokenList, "token-list"},
 		{"token-revoke", runTokenRevoke, "token-revoke NAME"},
+		{"box-rebind", runBoxRebind, "box-rebind UID TOKEN-NAME --yes   (binds an orphaned or other box to a current key)"},
+		{"upload-remove", runUploadRemove, "upload-remove UID --upload ID[,ID...] [--dry-run] --yes"},
+		{"box-delete", runBoxDelete, "box-delete UID --yes [--no-vacuum] | box-delete --row N --yes"},
+		{"backup", runBackup, "backup FILE   (a checked copy of collector.db; FILE must not exist)"},
+		{"check", runCheck, "check   (settings, keys, orphaned and foreign boxes, quiet boxes, free space)"},
 		{"tls-set", runTLSSet, "tls-set CERT KEY"},
 		{"tls-clear", runTLSClear, "tls-clear   (back to the self-signed certificate)"},
 		{"fingerprint", runFingerprint, "fingerprint   (SHA-256 of the certificate the server shows)"},

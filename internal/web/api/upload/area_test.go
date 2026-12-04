@@ -117,3 +117,23 @@ func TestArea(t *testing.T) {
 		t.Fatalf("clear: %d %s", w.Code, w.Body)
 	}
 }
+
+// TestFingerprintSave: a valid pin is stored and shown; a broken one is refused and changes
+// nothing; an empty one turns the pin off (back to the chain and name check).
+func TestFingerprintSave(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	pin := strings.Repeat("ab", 32)
+	if w := b.send("POST", "/api/collector/save", `{"fingerprint":"`+pin+`"}`); w.Code != 200 || b.saved.Fingerprint != pin ||
+		!strings.Contains(w.Body.String(), pin) {
+		t.Fatalf("valid pin: %d %q", w.Code, b.saved.Fingerprint)
+	}
+	for _, bad := range []string{"xyz", strings.Repeat("a", 63), strings.Repeat("ab:", 31) + "abc"} {
+		if w := b.send("POST", "/api/collector/save", `{"fingerprint":"`+bad+`"}`); w.Code != 400 || b.saved.Fingerprint != pin {
+			t.Errorf("%q: %d, stored %q", bad, w.Code, b.saved.Fingerprint)
+		}
+	}
+	if w := b.send("POST", "/api/collector/save", `{"fingerprint":""}`); w.Code != 200 || b.saved.Fingerprint != "" {
+		t.Fatalf("clear: %d", w.Code)
+	}
+}

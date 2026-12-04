@@ -52,6 +52,10 @@ type Options struct {
 	BodyBudget int64
 	// TrustProxy is the one proxy address whose X-Forwarded-For is read (rightmost entry).
 	TrustProxy netip.Addr
+	// Space reads the data folder's free space; nil: never short.
+	Space Space
+	// Pages answers every path that is not a box route or /health (the owner's view); nil: 404.
+	Pages http.Handler
 }
 
 // Server answers the collector's routes.
@@ -65,6 +69,7 @@ type Server struct {
 	boxRate *windows // requests per (token, box)
 	flight  gauges   // requests in flight per token
 	routes  map[string]route
+	space   spaceCheck
 }
 
 type route struct {
@@ -83,6 +88,7 @@ func New(o Options) *Server {
 	s := &Server{o: o, bodies: newBudget(o.BodyBudget), decodes: newBudget(decodeSlots),
 		drains: newBudget(drainSlots), fails: newWindows(o.Clock, lockoutWindow),
 		tokRate: newWindows(o.Clock, rateWindow), boxRate: newWindows(o.Clock, rateWindow)}
+	s.space.read = o.Space
 	s.routes = map[string]route{
 		"/health":       {http.MethodGet, (*Server).health},
 		wire.PathIngest: {http.MethodPost, (*Server).ingest},
@@ -101,6 +107,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Set("Strict-Transport-Security", "max-age=31536000")
 	}
 	rt, ok := s.routes[r.RequestURI]
+	if !ok && s.o.Pages != nil {
+		s.o.Pages.ServeHTTP(w, r)
+		return
+	}
 	if !ok {
 		h.Set("Connection", "close")
 		http.Error(w, "not found", http.StatusNotFound)
@@ -122,6 +132,12 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = w.Write([]byte(`{"ok": true}`))
+}
+
+// PeerKey is the request's address key for the per-address rules (the owner's login uses it).
+func (s *Server) PeerKey(r *http.Request) string {
+	k, _ := s.peer(r)
+	return k
 }
 
 // peer is the client's address key for the per-address rules; "" switches them off (a proxy on
