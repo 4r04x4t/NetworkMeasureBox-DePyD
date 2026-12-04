@@ -167,7 +167,7 @@ func (r *Runner) dropTicks(spec cron.Spec, wall time.Time) {
 // ran, or reached no engine (the gate, a cap), uses the tick.
 func (r *Runner) cronRun(c sched.Config, conf *speedconf.Settings, spec cron.Spec, now clock.Mono) time.Duration {
 	held, waiting := r.lock.state()
-	in := sched.Inputs{Line: r.line(), Busy: held != 0 || waiting > 0, Synced: true}
+	in := sched.Inputs{Line: r.line(), Busy: held != 0 || waiting > 0 || r.heavyBusy(), Synced: true}
 	if c.Quiet.Set {
 		in.Minute = sched.MinuteOf(r.localWall())
 	}

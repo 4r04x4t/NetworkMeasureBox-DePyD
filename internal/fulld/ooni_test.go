@@ -121,3 +121,38 @@ func waitEvent(t *testing.T, b *ooniBed) {
 	case <-t.Context().Done():
 	}
 }
+
+// OPENS-1 item 3: a due run waits while a speed test runs and starts once it ended (within
+// ooniHoldMax); a run held longer is skipped with an ooni_run event, outcome skipped_busy. A
+// followed run is the speed schedule's heavy job until its record is written.
+func TestScheduleWaitsForSpeedTest(t *testing.T) {
+	for _, c := range []struct {
+		busyFor time.Duration
+		runs    int
+		skipped bool
+	}{{10 * time.Minute, 1, false}, {ooniHoldMax + 2*time.Minute, 0, true}} {
+		b := &ooniBed{consent: true}
+		clk := fake.New(time.Date(2026, 12, 6, 3, 29, 0, 0, time.UTC), nil) // Sunday, the slot is 03:30
+		o := newOONIRuns(t, b, clk, t.TempDir())
+		busyUntil := clk.Wall().Add(time.Minute + c.busyFor)
+		var now time.Time
+		o.speedBusy = func() bool { return now.Before(busyUntil) }
+		for m := time.Minute; m <= ooniHoldMax+5*time.Minute; m += time.Minute {
+			now = clk.Wall().Add(m)
+			o.check(now)
+		}
+		n, _ := b.count()
+		if n != c.runs {
+			t.Fatalf("%+v: %d runs", c, n)
+		}
+		b.mu.Lock()
+		got := len(b.events) == 1 && b.events[0].Kind == eventOONIRun && string(b.events[0].Params) == `{"outcome":"skipped_busy"}`
+		b.mu.Unlock()
+		if got != c.skipped {
+			t.Fatalf("%+v: skipped event %v", c, b.events)
+		}
+		if o.Running() != (c.runs == 1) {
+			t.Fatalf("%+v: the started run is not the speed schedule's heavy job", c)
+		}
+	}
+}

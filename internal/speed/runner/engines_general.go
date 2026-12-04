@@ -102,6 +102,7 @@ type generalState struct {
 	configNotes map[string]clock.Mono
 	pauses      map[string]PauseRecord
 	cron        cronState
+	heavy       heavyGate // another heavy job (OONI, heavy_general.go)
 	gate        GateStatus
 	restarted   bool   // restartFirst has looked at the store's newest run (SCHEDFIX)
 	rotate      uint64 // the scheduled iPerf3 runs' first server (the fleet's rotation)

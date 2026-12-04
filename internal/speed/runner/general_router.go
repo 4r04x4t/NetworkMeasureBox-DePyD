@@ -70,3 +70,6 @@ func (r *Runner) generalStatusLocked(*Status) {}
 func (r *Runner) cronStep(sched.Config, *speedconf.Settings, bool, clock.Mono) (time.Duration, bool) {
 	return 0, false
 }
+
+// heavyBusy: the router has no other heavy job.
+func (r *Runner) heavyBusy() bool { return false }

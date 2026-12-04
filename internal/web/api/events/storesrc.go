@@ -4,6 +4,7 @@ package events
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sort"
 
@@ -20,9 +21,21 @@ import (
 // OutageRows reads every outage row of the store (the history database's Outages pages).
 type OutageRows func(ctx context.Context) ([]store.Outage, error)
 
-// StoreSource is the Source over the store's outages.
+// EventRows reads the store's own event rows that the list shows beside the outages (OONI's
+// ooni_run, package OPENS-1 item 3); nil: none.
+type EventRows func(ctx context.Context) ([]store.Event, error)
+
+// StoreSource is the Source over the store's outages and its listed event rows.
 type StoreSource struct {
-	rows OutageRows
+	rows  OutageRows
+	extra EventRows
+}
+
+// WithEvents adds the store's event rows that rows reads. Their ids are maxSafe - row id, far
+// above any outage's 2 x row id + 1, so the (ts, id) order stays strict.
+func (s *StoreSource) WithEvents(rows EventRows) *StoreSource {
+	s.extra = rows
+	return s
 }
 
 // NewStoreSource makes the source; rows must not be nil.
@@ -56,8 +69,31 @@ func (s *StoreSource) Next(ctx context.Context, before export.Key, limit int, f 
 			all = append(all, storeEnd(o, store.MS(end)))
 		}
 	}
+	if s.extra != nil {
+		ev, err := s.extra(ctx)
+		if err != nil {
+			return Page{}, err
+		}
+		all = appendStored(all, ev)
+	}
 	sort.Slice(all, func(i, j int) bool { return keyLess(all[j].key(), all[i].key()) })
 	return scanKeyed(all, before, limit, f), nil
+}
+
+// appendStored adds the store's event rows; a row whose params are not a JSON object has none.
+func appendStored(all []Event, rows []store.Event) []Event {
+	for i := range rows {
+		e := &rows[i]
+		if e.ID < 1 || e.ID > maxRowID {
+			continue
+		}
+		params := map[string]any{}
+		if json.Unmarshal(e.Params, &params) != nil {
+			params = map[string]any{}
+		}
+		all = append(all, Event{ID: maxSafe - e.ID, TS: store.MS(e.TS), Severity: e.Severity, Source: e.Source, Kind: e.Kind, Params: params})
+	}
+	return all
 }
 
 func keyLess(a, b export.Key) bool { return a.TS < b.TS || a.TS == b.TS && a.ID < b.ID }

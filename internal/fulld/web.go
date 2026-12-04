@@ -189,7 +189,7 @@ func (g *generalWeb) register(srv *server.Server, view *status.View, area *speed
 	var src events.Source = g.events
 	if st := historyOf(p); st != nil { // the history database (S-02x): cursor v2
 		if s, err := events.NewStoreSource(outageRowsOf(st)); err == nil {
-			src = s
+			src = s.WithEvents(ooniEventsOf(st, p.Clock))
 		}
 	}
 	if err := events.Register(srv, events.Deps{Source: src}); err != nil {

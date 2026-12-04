@@ -3,7 +3,7 @@
 // from/to filters as days), outage_start with its cause and outage_end with its duration joined by
 // the outage number, plus status.get's count and total. An event timed on a clock that was not
 // synced (params.clock "unsynced") is marked. The first page is read again when status.get's
-// outages_count changes.
+// outages_count changes. OONI's ooni_run events (OPENS-1) are listed in their own card.
 
 let c = null;
 let n = null;
@@ -30,7 +30,7 @@ function build() {
     head.appendChild(c.el('th', i === 2 ? 'num' : '', h));
   });
   n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('outages.none')), sum: c.el('p', 'muted'), from: dayInput('from'), to: dayInput('to'),
-    more: c.el('button', '', c.t('outages.more')), cursor: '' };
+    more: c.el('button', '', c.t('outages.more')), ooni: c.el('ul'), cursor: '' };
   n.more.type = 'button';
   n.more.addEventListener('click', () => load(false));
   const tb = c.add(c.el('table'), c.add(c.el('thead'), head), n.body);
@@ -39,6 +39,7 @@ function build() {
   const filters = c.add(c.el('p'), c.add(c.el('label', '', c.t('outages.from')), n.from), c.add(c.el('label', '', c.t('outages.to')), n.to));
   c.add(c.root, c.el('h1', '', c.t('page.outages.title')), n.sum, filters,
     c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty, n.more), c.el('p', 'hint', c.t('outages.unsynced_hint')),
+    n.ooniCard = c.section(c.t('outages.ooni'), n.ooni),
     report(), c.exportCard([[c.t('export.outages_csv'), '/api/report/csv/outages', true], [c.t('export.events_csv'), '/api/report/csv/events', true]]));
 }
 
@@ -92,6 +93,14 @@ function fillRow(tr, r) {
   c.bind(cells[3], r.start && typeof obj(r.start.params).cause === 'string' ? c.code('cause', obj(r.start.params).cause) : '');
 }
 
+// ooniText: an ooni_run event's outcome and counts.
+function ooniText(e) {
+  const p = obj(e.params);
+  if (p.outcome === 'skipped_busy') return c.t('outages.ooni_skipped');
+  if (p.outcome !== 'ok' || !Number.isInteger(p.measurements)) return c.t('outages.ooni_failed');
+  return c.t('outages.ooni_row', { n: p.measurements, a: Number.isInteger(p.anomalies) ? p.anomalies : c.t('common.not_known') });
+}
+
 // join: one row per outage number, newest first, its start and its end event when there are.
 function join(list) {
   const rows = new Map();
@@ -131,6 +140,10 @@ async function load(first) {
     const got = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === 'object') : [];
     events = first ? got : events.concat(got);
     const rows = join(events);
+    c.clear(n.ooni);
+    const runs = events.filter((x) => x.kind === 'ooni_run');
+    for (const e of runs) c.add(n.ooni, c.el('li', '', when(e) + ': ' + ooniText(e)));
+    c.show(n.ooniCard, runs.length > 0);
     c.rows(n.body, rows, (r) => r.id, makeRow, fillRow);
     c.show(n.empty, rows.length === 0);
     n.cursor = typeof body.next_cursor === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(body.next_cursor) ? body.next_cursor : '';

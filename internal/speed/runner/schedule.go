@@ -172,7 +172,7 @@ func (r *Runner) evaluate() time.Duration {
 		return settle
 	}
 	held, waiting := r.lock.state()
-	in := sched.Inputs{Line: r.line(), Busy: held != 0 || waiting > 0, Synced: synced}
+	in := sched.Inputs{Line: r.line(), Busy: held != 0 || waiting > 0 || r.heavyBusy(), Synced: synced}
 	if c.Quiet.Set && synced {
 		in.Minute = sched.MinuteOf(r.localWall())
 	}

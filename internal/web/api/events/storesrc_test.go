@@ -36,3 +36,23 @@ func TestStoreSourcePages(t *testing.T) {
 		t.Fatalf("end params %+v", p.Events[1].Params)
 	}
 }
+
+// OPENS-1 item 3: the store's ooni_run rows are listed beside the outages in (ts, id) order, with
+// their params, a kind filter finds them, and a row with an id out of range is left out.
+func TestStoreSourceEventRows(t *testing.T) {
+	t0 := time.Date(2026, 12, 6, 3, 30, 0, 0, time.UTC)
+	rows := []store.Outage{{ID: 1, Start: t0.Add(-time.Hour)}}
+	ev := []store.Event{
+		{ID: 7, TS: t0, Severity: "info", Source: "ooni", Kind: "ooni_run", Params: []byte(`{"outcome":"ok","anomalies":0}`)},
+		{ID: 0, TS: t0, Severity: "info", Source: "ooni", Kind: "ooni_run", Params: []byte(`{}`)},
+	}
+	src, _ := NewStoreSource(func(context.Context) ([]store.Outage, error) { return rows, nil })
+	src.WithEvents(func(context.Context) ([]store.Event, error) { return ev, nil })
+	p, err := src.Next(t.Context(), export.Key{}, 10, Filter{})
+	if err != nil || len(p.Events) != 2 || p.Events[0].Kind != "ooni_run" || p.Events[0].ID != maxSafe-7 || p.Events[0].Params["outcome"] != "ok" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if p, _ := src.Next(t.Context(), export.Key{}, 10, Filter{Kind: "ooni_run"}); len(p.Events) != 1 {
+		t.Fatalf("kind filter %+v", p)
+	}
+}
