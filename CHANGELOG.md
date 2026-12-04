@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- golang.org/x/net v0.57.0 -> v0.62.0 (govulncheck: GO-2026-6866, GO-2026-6860, GO-2026-6617, GO-2026-6612, GO-2026-6611, GO-2026-6610, GO-2026-6603). The router build does not link x/net and is byte-identical (package RELGATE).
+
 ### Fixed
 - Self-heal: nmb-capture, nmb-ooni, nmb-collector, nmb-proxy, nmb-iperf3 and nmb-ovpn now start nmb-maint.service on failure (`OnFailure=`), like the other units whose crash trace the helper reads; a crash is reported at once, not at the next hourly run. Test `TestCrashUnitsStartMaintOnFailure` (package RELGATE).
 - **LAN and WAN settings** page did not load: its module read the mode table before it was defined (a JavaScript temporal-dead-zone error at load), so the page stayed empty. The table now comes first; a page test (`lanwan: USB uplink interface field`) mounts the page (package LEFTOVERS-1).
