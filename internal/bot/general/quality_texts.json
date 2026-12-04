@@ -3,66 +3,88 @@
   "loss_high": "{name}: packet loss {value} % in the minute up to {time} UTC (alert above {limit} %).",
   "loss_ok": "{name}: packet loss back to normal: {value} % in the minute up to {time} UTC (alert above {limit} %).",
   "latency_high": "{name}: latency {value} ms in the minute up to {time} UTC (alert above {limit} ms).",
-  "latency_ok": "{name}: latency back to normal: {value} ms in the minute up to {time} UTC (alert above {limit} ms)."
+  "latency_ok": "{name}: latency back to normal: {value} ms in the minute up to {time} UTC (alert above {limit} ms).",
+  "flood_high": "{name}: possible flood: the firewall drops {value} packets a minute, far more than usual.",
+  "flood_ok": "{name}: the flood is over; the firewall drops packets at the usual rate again."
  },
  "hu": {
   "loss_high": "{name}: csomagvesztés {value} % a(z) {time} UTC-ig tartó percben (riasztás {limit} % felett).",
   "loss_ok": "{name}: a csomagvesztés újra normális: {value} % a(z) {time} UTC-ig tartó percben (riasztás {limit} % felett).",
   "latency_high": "{name}: késleltetés {value} ms a(z) {time} UTC-ig tartó percben (riasztás {limit} ms felett).",
-  "latency_ok": "{name}: a késleltetés újra normális: {value} ms a(z) {time} UTC-ig tartó percben (riasztás {limit} ms felett)."
+  "latency_ok": "{name}: a késleltetés újra normális: {value} ms a(z) {time} UTC-ig tartó percben (riasztás {limit} ms felett).",
+  "flood_high": "{name}: lehetséges elárasztás: a tűzfal percenként {value} csomagot dob el, a szokásosnál jóval többet.",
+  "flood_ok": "{name}: az elárasztás véget ért; a tűzfal ismét a szokásos ütemben dob el csomagokat."
  },
  "de": {
   "loss_high": "{name}: Paketverlust {value} % in der Minute bis {time} UTC (Alarm über {limit} %).",
   "loss_ok": "{name}: Paketverlust wieder normal: {value} % in der Minute bis {time} UTC (Alarm über {limit} %).",
   "latency_high": "{name}: Latenz {value} ms in der Minute bis {time} UTC (Alarm über {limit} ms).",
-  "latency_ok": "{name}: Latenz wieder normal: {value} ms in der Minute bis {time} UTC (Alarm über {limit} ms)."
+  "latency_ok": "{name}: Latenz wieder normal: {value} ms in der Minute bis {time} UTC (Alarm über {limit} ms).",
+  "flood_high": "{name}: mögliche Flut: die Firewall verwirft {value} Pakete pro Minute, weit mehr als üblich.",
+  "flood_ok": "{name}: die Flut ist vorbei; die Firewall verwirft Pakete wieder im üblichen Maß."
  },
  "fr": {
   "loss_high": "{name} : perte de paquets {value} % dans la minute jusqu’à {time} UTC (alerte au-dessus de {limit} %).",
   "loss_ok": "{name} : perte de paquets revenue à la normale : {value} % dans la minute jusqu’à {time} UTC (alerte au-dessus de {limit} %).",
   "latency_high": "{name} : latence {value} ms dans la minute jusqu’à {time} UTC (alerte au-dessus de {limit} ms).",
-  "latency_ok": "{name} : latence revenue à la normale : {value} ms dans la minute jusqu’à {time} UTC (alerte au-dessus de {limit} ms)."
+  "latency_ok": "{name} : latence revenue à la normale : {value} ms dans la minute jusqu’à {time} UTC (alerte au-dessus de {limit} ms).",
+  "flood_high": "{name} : inondation possible : le pare-feu rejette {value} paquets par minute, bien plus que d'habitude.",
+  "flood_ok": "{name} : l'inondation est terminée ; le pare-feu rejette de nouveau les paquets au rythme habituel."
  },
  "uk": {
   "loss_high": "{name}: втрата пакетів {value} % за хвилину до {time} UTC (сповіщення понад {limit} %).",
   "loss_ok": "{name}: втрата пакетів знову в нормі: {value} % за хвилину до {time} UTC (сповіщення понад {limit} %).",
   "latency_high": "{name}: затримка {value} мс за хвилину до {time} UTC (сповіщення понад {limit} мс).",
-  "latency_ok": "{name}: затримка знову в нормі: {value} мс за хвилину до {time} UTC (сповіщення понад {limit} мс)."
+  "latency_ok": "{name}: затримка знову в нормі: {value} мс за хвилину до {time} UTC (сповіщення понад {limit} мс).",
+  "flood_high": "{name}: можливий флуд: брандмауер відкидає {value} пакетів за хвилину, значно більше, ніж зазвичай.",
+  "flood_ok": "{name}: флуд закінчився; брандмауер знову відкидає пакети у звичному темпі."
  },
  "es": {
   "loss_high": "{name}: pérdida de paquetes {value} % en el minuto hasta las {time} UTC (alerta por encima de {limit} %).",
   "loss_ok": "{name}: la pérdida de paquetes vuelve a ser normal: {value} % en el minuto hasta las {time} UTC (alerta por encima de {limit} %).",
   "latency_high": "{name}: latencia {value} ms en el minuto hasta las {time} UTC (alerta por encima de {limit} ms).",
-  "latency_ok": "{name}: la latencia vuelve a ser normal: {value} ms en el minuto hasta las {time} UTC (alerta por encima de {limit} ms)."
+  "latency_ok": "{name}: la latencia vuelve a ser normal: {value} ms en el minuto hasta las {time} UTC (alerta por encima de {limit} ms).",
+  "flood_high": "{name}: posible inundación: el cortafuegos descarta {value} paquetes por minuto, mucho más de lo habitual.",
+  "flood_ok": "{name}: la inundación ha terminado; el cortafuegos vuelve a descartar paquetes al ritmo habitual."
  },
  "it": {
   "loss_high": "{name}: perdita di pacchetti {value} % nel minuto fino alle {time} UTC (avviso sopra {limit} %).",
   "loss_ok": "{name}: perdita di pacchetti di nuovo normale: {value} % nel minuto fino alle {time} UTC (avviso sopra {limit} %).",
   "latency_high": "{name}: latenza {value} ms nel minuto fino alle {time} UTC (avviso sopra {limit} ms).",
-  "latency_ok": "{name}: latenza di nuovo normale: {value} ms nel minuto fino alle {time} UTC (avviso sopra {limit} ms)."
+  "latency_ok": "{name}: latenza di nuovo normale: {value} ms nel minuto fino alle {time} UTC (avviso sopra {limit} ms).",
+  "flood_high": "{name}: possibile flooding: il firewall scarta {value} pacchetti al minuto, molto più del solito.",
+  "flood_ok": "{name}: il flooding è finito; il firewall scarta di nuovo pacchetti al ritmo abituale."
  },
  "pt": {
   "loss_high": "{name}: perda de pacotes {value} % no minuto até às {time} UTC (alerta acima de {limit} %).",
   "loss_ok": "{name}: perda de pacotes de novo normal: {value} % no minuto até às {time} UTC (alerta acima de {limit} %).",
   "latency_high": "{name}: latência {value} ms no minuto até às {time} UTC (alerta acima de {limit} ms).",
-  "latency_ok": "{name}: latência de novo normal: {value} ms no minuto até às {time} UTC (alerta acima de {limit} ms)."
+  "latency_ok": "{name}: latência de novo normal: {value} ms no minuto até às {time} UTC (alerta acima de {limit} ms).",
+  "flood_high": "{name}: possível inundação: a firewall descarta {value} pacotes por minuto, muito mais do que o habitual.",
+  "flood_ok": "{name}: a inundação terminou; a firewall voltou a descartar pacotes ao ritmo habitual."
  },
  "pt_br": {
   "loss_high": "{name}: perda de pacotes {value} % no minuto até {time} UTC (alerta acima de {limit} %).",
   "loss_ok": "{name}: perda de pacotes voltou ao normal: {value} % no minuto até {time} UTC (alerta acima de {limit} %).",
   "latency_high": "{name}: latência {value} ms no minuto até {time} UTC (alerta acima de {limit} ms).",
-  "latency_ok": "{name}: latência voltou ao normal: {value} ms no minuto até {time} UTC (alerta acima de {limit} ms)."
+  "latency_ok": "{name}: latência voltou ao normal: {value} ms no minuto até {time} UTC (alerta acima de {limit} ms).",
+  "flood_high": "{name}: possível inundação: o firewall descarta {value} pacotes por minuto, muito mais que o normal.",
+  "flood_ok": "{name}: a inundação terminou; o firewall voltou a descartar pacotes no ritmo normal."
  },
  "ro": {
   "loss_high": "{name}: pierdere de pachete {value} % în minutul până la {time} UTC (alertă peste {limit} %).",
   "loss_ok": "{name}: pierderea de pachete a revenit la normal: {value} % în minutul până la {time} UTC (alertă peste {limit} %).",
   "latency_high": "{name}: latență {value} ms în minutul până la {time} UTC (alertă peste {limit} ms).",
-  "latency_ok": "{name}: latența a revenit la normal: {value} ms în minutul până la {time} UTC (alertă peste {limit} ms)."
+  "latency_ok": "{name}: latența a revenit la normal: {value} ms în minutul până la {time} UTC (alertă peste {limit} ms).",
+  "flood_high": "{name}: posibilă inundare: firewall-ul aruncă {value} pachete pe minut, mult mai multe decât de obicei.",
+  "flood_ok": "{name}: inundarea s-a încheiat; firewall-ul aruncă din nou pachete în ritmul obișnuit."
  },
  "zh": {
   "loss_high": "{name}：截至 {time} UTC 的一分钟内丢包率 {value} %（超过 {limit} % 时提醒）。",
   "loss_ok": "{name}：丢包率已恢复正常：截至 {time} UTC 的一分钟内为 {value} %（超过 {limit} % 时提醒）。",
   "latency_high": "{name}：截至 {time} UTC 的一分钟内延迟 {value} 毫秒（超过 {limit} 毫秒时提醒）。",
-  "latency_ok": "{name}：延迟已恢复正常：截至 {time} UTC 的一分钟内为 {value} 毫秒（超过 {limit} 毫秒时提醒）。"
+  "latency_ok": "{name}：延迟已恢复正常：截至 {time} UTC 的一分钟内为 {value} 毫秒（超过 {limit} 毫秒时提醒）。",
+  "flood_high": "{name}：可能遭受洪泛攻击：防火墙每分钟丢弃 {value} 个数据包，远多于平常。",
+  "flood_ok": "{name}：洪泛已结束；防火墙丢弃数据包的速度已恢复正常。"
  }
 }

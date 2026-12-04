@@ -45,7 +45,7 @@ func adblockArea(clk clock.Clock) area {
 				return rep.OK, rep.Code, err
 			},
 			Do: func(ctx context.Context, x adblock.Action) (bool, string, error) {
-				rep, err := call(ctx, ctlproto.Request{Verb: x.Verb, Seconds: x.Seconds, Preset: x.Preset, Enabled: x.Enabled, Kind: x.Kind, Name: x.Name})
+				rep, err := call(ctx, ctlproto.Request{Verb: x.Verb, Seconds: x.Seconds, Preset: x.Preset, Enabled: x.Enabled, Kind: x.Kind, Name: x.Name, QPS: x.QPS})
 				return rep.OK, rep.Code, err
 			},
 			Audit: p.Audit,

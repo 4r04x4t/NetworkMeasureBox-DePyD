@@ -75,6 +75,9 @@ func (h *Handler) readUDP(ctx context.Context, c *net.UDPConn, q chan<- packet) 
 			h.Stats.Dropped.Add(1) // cut by the kernel: dropped
 			continue
 		}
+		if !h.admit(from.Addr()) {
+			continue
+		}
 		select {
 		case q <- packet{b: append([]byte(nil), buf[:n]...), from: from}:
 		default:
@@ -122,6 +125,7 @@ func (h *Handler) TCP(ctx context.Context, l *net.TCPListener) {
 
 func (h *Handler) conn(ctx context.Context, c *net.TCPConn) {
 	end := h.Clock.Wall().Add(totalTCP)
+	peer := c.RemoteAddr().(*net.TCPAddr).AddrPort().Addr() // #nosec -- a TCP connection's peer
 	next := firstByte
 	var lenb [2]byte
 	for range perConn {
@@ -136,6 +140,9 @@ func (h *Handler) conn(ctx context.Context, c *net.TCPConn) {
 		msg := make([]byte, n)
 		if _, err := io.ReadFull(c, msg); err != nil {
 			return
+		}
+		if !h.admit(peer) {
+			continue
 		}
 		out := h.Answer(ctx, msg, true)
 		if out == nil {

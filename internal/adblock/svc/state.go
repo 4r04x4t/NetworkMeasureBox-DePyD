@@ -54,6 +54,8 @@ type State struct {
 	Day      string      `json:"day,omitempty"`   // YYYY-MM-DD in the box's zone
 	Since    int64       `json:"counted_since_ts,omitempty"`
 	Counts   []uint64    `json:"counts,omitempty"`
+	// ClientQPS is the owner's rate per client (0: the default; SEC-FLOOD).
+	ClientQPS int `json:"client_qps,omitempty"`
 }
 
 // Store reads and writes the state folder.

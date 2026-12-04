@@ -58,6 +58,7 @@ type Status struct {
 	Deny      []string         `json:"deny"`
 	Cache     int              `json:"cache_entries"`
 	Updating  bool             `json:"updating"`
+	ClientQPS int              `json:"client_qps"`
 }
 
 // Call runs one verb.
@@ -93,6 +94,8 @@ func (s *Service) Call(r Request) Reply {
 		return s.setPreset(r.Preset, r.Enabled)
 	case "rules.set":
 		return s.setRule(r.Kind, r.Name, r.Enabled)
+	case "client_qps.set":
+		return s.setQPS(r.QPS)
 	}
 	return Reply{Code: "invalid"}
 }
@@ -192,6 +195,7 @@ func (s *Service) Status() Status {
 		out.SetSize = p.Rules.List.Len()
 	}
 	s.stateOf(&out, st)
+	out.ClientQPS = clientQPS(st)
 	out.Lists = views(st.Lists)
 	out.Allow, out.Deny = append([]string{}, st.Allow...), append([]string{}, st.Deny...)
 	if l, failed := s.ls.where(); l.Link != "" {

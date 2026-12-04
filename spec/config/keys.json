@@ -570,6 +570,22 @@
         "usb"
       ]
     },
+    "firewall.echo_per_second": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "10",
+      "desc": "native key (SEC-FLOOD): ping (echo) requests a second the uplinks answer; path MTU, neighbour discovery and router adverts are never limited",
+      "doc": "config.firewall.echo_per_second",
+      "max": 10000,
+      "min": 1,
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
     "firewall.enforce": {
       "access_key": true,
       "apply": "live",
@@ -584,6 +600,82 @@
       "status": "active",
       "type": "bool",
       "writers": ["cli"]
+    },
+    "firewall.flood_protect": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "true",
+      "desc": "native key (SEC-FLOOD): router mode's flood protection on the uplinks (invalid packets, echo, SYN per source and in all, forwarded ports' connections per source); counted, never logged per packet",
+      "doc": "config.firewall.flood_protect",
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "bool",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
+    "firewall.forward_conns_per_source": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "300",
+      "desc": "native key (SEC-FLOOD): open connections one outside address may hold to forwarded ports (router mode); also the box's own services with host_filter",
+      "doc": "config.firewall.forward_conns_per_source",
+      "max": 100000,
+      "min": 10,
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
+    "firewall.host_filter": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "false",
+      "desc": "native key (SEC-FLOOD): standalone mode's optional filter for the box's own services (web, iperf3, WireGuard) in its own table after the host's; off by default, never touches the host's other traffic",
+      "doc": "config.firewall.host_filter",
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "bool",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
+    "firewall.syn_per_source": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "100",
+      "desc": "native key (SEC-FLOOD): new TCP connections a second one address may open to the box",
+      "doc": "config.firewall.syn_per_source",
+      "max": 100000,
+      "min": 10,
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
+    },
+    "firewall.syn_total": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "2000",
+      "desc": "native key (SEC-FLOOD): new TCP connections a second from all uplink addresses together (router mode)",
+      "doc": "config.firewall.syn_total",
+      "max": 1000000,
+      "min": 100,
+      "owner": "N-02",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "int",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
     },
     "guest_wifi.auto_reconnect": {
       "apply": "live",
@@ -5098,6 +5190,20 @@
         "system",
         "usb"
       ]
+    },
+    "telegram.alert_on_flood": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "true",
+      "desc": "native key (SEC-FLOOD): the bot sends an alert when nmb-netd reports a possible flood",
+      "doc": "config.telegram.alert_on_flood",
+      "owner": "S-11",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "bool",
+      "writers": ["api", "bootcopy", "cli", "firststart", "migration", "reset", "restore", "revert", "system", "usb"]
     },
     "telegram.alert_on_latency": {
       "apply": "live",

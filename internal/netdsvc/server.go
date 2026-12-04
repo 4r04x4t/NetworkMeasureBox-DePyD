@@ -45,8 +45,10 @@ type Server struct {
 	Station func(ctx context.Context, r WifiRequest) WifiReply
 	// Forward sets the port forwards (firewall.forward.set); nil: refused.
 	Forward func(ctx context.Context, r ForwardRequest) ForwardReply
-	Clock   clock.Clock
-	Logf    func(code string)
+	// Flood keeps the page's flood settings (firewall.flood.set); nil: refused.
+	Flood func(ctx context.Context, r FloodRequest) FloodReply
+	Clock clock.Clock
+	Logf  func(code string)
 	// Log is the structured log with its run-time level (log.get, log.level); nil: refused as
 	// unsupported.
 	Log *svclog.Svc
@@ -99,6 +101,9 @@ func (s *Server) handle(c *net.UnixConn) {
 		b, _ = json.Marshal(s.Status()) // plain types
 	case string(line) == opWifi:
 		b = s.wifi()
+	case opOf(line) == OpFloodSet:
+		b = s.floodVerb(line)
+		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	case opOf(line) == OpForwardSet:
 		b = s.forwardVerb(line)
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))

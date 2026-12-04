@@ -43,12 +43,13 @@ const (
 // Quality is the bot's loss and latency settings.
 type Quality struct {
 	OnLoss, OnLatency  bool
+	OnFlood            bool // telegram.alert_on_flood (SEC-FLOOD)
 	LossPct, LatencyMs float64
 }
 
 // Any reports whether either alert is switched on with a usable threshold.
 func (q Quality) Any() bool {
-	return q.OnLoss && q.LossPct >= 0 || q.OnLatency && q.LatencyMs > 0
+	return q.OnLoss && q.LossPct >= 0 || q.OnLatency && q.LatencyMs > 0 || q.OnFlood
 }
 
 // figures are the figures of one minute over every target.

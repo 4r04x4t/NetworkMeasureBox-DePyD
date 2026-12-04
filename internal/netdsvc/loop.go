@@ -51,11 +51,16 @@ type Loop struct {
 	fwdOnce sync.Once
 	fwdCh   chan fwdCall
 
-	reaper   *link.Reaper
-	composer *link.Composer
-	known    map[int32]string
-	mu       sync.Mutex
-	st       Status
+	reaper     *link.Reaper
+	composer   *link.Composer
+	known      map[int32]string
+	mu         sync.Mutex
+	st         Status
+	floodAlert bool // the firewall's possible_flood, as last logged (SEC-FLOOD)
+	// FloodFile keeps the page's flood settings ("": not kept); nudgeCh asks for a step.
+	FloodFile string
+	nudgeOnce sync.Once
+	nudgeCh   chan struct{}
 }
 
 // Status is netd's answer to "status".
@@ -168,6 +173,7 @@ func (l *Loop) Run(ctx context.Context) {
 			return
 		case <-l.Kernel.Notices():
 		case <-tick.C(): // the firewall's verify backstop and a change of [firewall] enforce (5.3)
+		case <-l.nudges(): // the page's flood settings (SEC-FLOOD)
 		case c := <-l.vpnCalls():
 			l.vpn(ctx, c)
 		case c := <-l.fwdCalls():
@@ -233,6 +239,7 @@ func (l *Loop) step(ctx context.Context, s *rtnl.Snapshot) {
 		l.mu.Unlock()
 		l.Firewall.Step(ctx, s)
 		fw := l.Firewall.Status()
+		l.noteFlood(fw.Flood)
 		l.mu.Lock()
 		l.st.Firewall = &fw
 	}
