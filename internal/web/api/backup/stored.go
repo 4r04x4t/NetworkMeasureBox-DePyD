@@ -45,6 +45,9 @@ type Files interface {
 type Reset struct {
 	// EraseHistory marks the history for erasing at nmbd's next start; nil: not offered.
 	EraseHistory func() error
+	// PageFiles removes the other settings the page keeps in the state folder (dynamic DNS);
+	// nil: none.
+	PageFiles func() error
 }
 
 // SlotName is the file name of slot i (1..MaxStored).
@@ -210,7 +213,8 @@ func (a *Area) serveReset(r *server.Request) server.Answer {
 		return server.Answer{Err: refusal}
 	}
 	res := ResetResult{Overrides: "failed", History: "skipped", Stored: "skipped"}
-	if a.d.WriteOverrides != nil && a.d.WriteOverrides("") == nil {
+	pages := a.d.Reset.PageFiles == nil || a.d.Reset.PageFiles() == nil
+	if a.d.WriteOverrides != nil && a.d.WriteOverrides("") == nil && pages {
 		res.Overrides = "done"
 	}
 	if r.Body.Bool("history") {

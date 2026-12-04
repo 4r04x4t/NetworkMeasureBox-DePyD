@@ -37,7 +37,7 @@ func (p Places) backupArea(clk clock.Clock) area {
 			WGDo:      func(ctx context.Context, op backup.Op) (bool, string, error) { return wgDo(ctx, clk, op) },
 			Audit:     gp.Audit,
 			Files:     storedFiles{p},
-			Reset:     backup.Reset{EraseHistory: p.markHistoryErase},
+			Reset:     backup.Reset{EraseHistory: p.markHistoryErase, PageFiles: dyndnsStore{p}.Remove},
 		})
 		if err != nil {
 			return err

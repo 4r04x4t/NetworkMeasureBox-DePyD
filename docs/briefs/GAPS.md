@@ -49,8 +49,12 @@ timeout, answer read up to 4 KiB, the URL (holding the token) never logged or re
 `custom_ip` when set; otherwise none (the provider takes the request's source address; Python's three
 "what is my IP" services are not asked, so no third party learns the box). IPv6 is sent only with
 `ipv6_mode = custom`. State is data: `last_ts`, `result` (`ok`, `nochange`, `refused`, `unreachable`,
-`bad_answer`, `not_configured`, `off`), `fails`. Owner-only section on the network page. Interval measured on the
-monotonic clock.
+`bad_answer`, `not_configured`, `off`), `fails`. Owner-only section on a new page `/remote` ("Remote access";
+the network page is being changed by another package, so the section lives on a page of its own). Interval
+measured on the monotonic clock. Code: `internal/dyndns` (updater), `internal/web/api/ddns` (routes
+`GET /api/dyndns`, `POST /api/dyndns/save`, `POST /api/dyndns/update`), `internal/fulld/dyndns.go` (store,
+wiring). The updater runs while the web page is served. A factory reset removes `dyndns.conf` with the
+override file.
 
 ## 3. Port forwarding and UPnP (router mode only)
 
