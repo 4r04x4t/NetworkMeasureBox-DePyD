@@ -16,8 +16,8 @@ import (
 
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
-	area "nmb/internal/web/api/adblock"
 	"nmb/internal/testbed/websrv"
+	area "nmb/internal/web/api/adblock"
 	"nmb/internal/web/server"
 )
 

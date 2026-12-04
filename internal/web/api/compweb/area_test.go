@@ -16,8 +16,8 @@ import (
 	comp "nmb/internal/components"
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
-	area "nmb/internal/web/api/compweb"
 	"nmb/internal/testbed/websrv"
+	area "nmb/internal/web/api/compweb"
 	"nmb/internal/web/server"
 )
 

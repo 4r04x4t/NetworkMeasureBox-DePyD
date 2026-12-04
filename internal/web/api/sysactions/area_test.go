@@ -16,8 +16,8 @@ import (
 	"nmb/internal/sysact"
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
-	area "nmb/internal/web/api/sysactions"
 	"nmb/internal/testbed/websrv"
+	area "nmb/internal/web/api/sysactions"
 	"nmb/internal/web/server"
 )
 

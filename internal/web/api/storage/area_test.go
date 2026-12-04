@@ -16,9 +16,9 @@ import (
 
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
+	"nmb/internal/testbed/websrv"
 	"nmb/internal/web/api/boxinfo"
 	area "nmb/internal/web/api/storage"
-	"nmb/internal/testbed/websrv"
 	"nmb/internal/web/server"
 )
 
