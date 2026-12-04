@@ -333,6 +333,20 @@ func (r *Runner) noteLast(j *job, code string, from int) {
 const seedBound = 200
 
 // rowReader is the store's reading side (speedstore.Store).
+// lastRuns notes in seen each engine's latest run (its cycle's time) on page p; skips do not count.
+func lastRuns(seen map[string]int64, p speedstore.Page) {
+	for _, row := range p.Rows {
+		if row.Status == statusSkipped {
+			continue
+		}
+		at := row.TS
+		if row.CycleTS != nil {
+			at = *row.CycleTS
+		}
+		seen[row.Engine] = max(seen[row.Engine], at)
+	}
+}
+
 type rowReader interface {
 	LastID() int64
 	Rows(afterID int64, limit int) (speedstore.Page, error)
@@ -356,15 +370,7 @@ func (r *Runner) seedLast() {
 		if err != nil || len(p.Rows) == 0 {
 			break
 		}
-		for _, row := range p.Rows {
-			if row.Status != statusSkipped {
-				at := row.TS
-				if row.CycleTS != nil {
-					at = *row.CycleTS
-				}
-				seen[row.Engine] = max(seen[row.Engine], at)
-			}
-		}
+		lastRuns(seen, p)
 		n, after = n+len(p.Rows), p.Rows[len(p.Rows)-1].ID
 		if !p.More {
 			break
