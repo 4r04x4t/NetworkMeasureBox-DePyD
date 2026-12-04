@@ -25,6 +25,7 @@ type Reply struct {
 	Status *Status       `json:"status,omitempty"`
 	Log    *svclog.State `json:"log,omitempty"`
 	Tail   *obslog.Page  `json:"tail,omitempty"`
+	Stats  *serve.Report `json:"stats,omitempty"` // "stats" (G4b)
 }
 
 // Today is the day's counts; Share is null without queries (never 0).
@@ -42,6 +43,7 @@ type ListView struct {
 	Names        int    `json:"names"`
 	LastOK       int64  `json:"last_ok_ts,omitempty"`
 	RefusedUntil int64  `json:"refused_until_ts,omitempty"`
+	Active       bool   `json:"active"` // enabled and not switched off (G4c)
 }
 
 // Status is the status record (brief N-12 4.8, the parts this slice has).
@@ -99,6 +101,11 @@ func (s *Service) Call(r Request) Reply {
 		return s.setQPS(r.QPS)
 	case "records.set":
 		return s.setRecord(r.Name, r.Addr, r.Enabled)
+	case "lists.active":
+		return s.setActive(r.Preset, r.Enabled)
+	case "stats":
+		st := s.h.Query.Report(s.Clock.Wall())
+		return Reply{OK: true, Stats: &st}
 	}
 	return Reply{Code: "invalid"}
 }
@@ -231,6 +238,7 @@ func views(on []ListState) []ListView {
 		if i := slices.IndexFunc(on, func(l ListState) bool { return l.ID == p.ID }); i >= 0 {
 			l := on[i]
 			v.Enabled, v.Result, v.Names, v.LastOK, v.RefusedUntil = true, l.Result, l.Names, l.LastOK, l.RefusedUntil
+			v.Active = !l.Off
 		}
 		out = append(out, v)
 	}

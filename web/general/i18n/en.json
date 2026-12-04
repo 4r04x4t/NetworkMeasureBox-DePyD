@@ -1942,5 +1942,22 @@
   "network.adblock_record_add": "Add name",
   "network.adblock_records_none": "No local names.",
   "network.adblock_bad_addr": "Not an IPv4 or IPv6 address.",
-  "network.adblock_records_full": "No more room: at most 200 local names and 8 addresses per name."
+  "network.adblock_records_full": "No more room: at most 200 local names and 8 addresses per name.",
+  "network.adblock_stats_title": "Queries in the last 24 hours",
+  "network.adblock_stats_note": "Per hour: the queries and the share blocked. Kept in memory only; a restart starts empty.",
+  "network.adblock_stats_estimated": "Very many different names: the top counts are lower bounds.",
+  "network.adblock_stats_none": "No queries counted yet.",
+  "network.adblock_stats_hour": "Hour",
+  "network.adblock_stats_queries": "Queries",
+  "network.adblock_stats_blocked": "Blocked",
+  "network.adblock_stats_name": "Name",
+  "network.adblock_stats_count": "Count",
+  "network.adblock_stats_client": "Device",
+  "network.adblock_top_asked": "Most asked names (today)",
+  "network.adblock_top_blocked": "Most blocked names (today)",
+  "network.adblock_top_clients": "Busiest devices (today)",
+  "network.adblock_clients_note": "Devices appear as anonymous codes, never as addresses. The codes change when the blocker restarts.",
+  "network.adblock_list_switch_off": "Switch off (keep)",
+  "network.adblock_list_switch_on": "Switch on",
+  "network.adblock_list_paused": "{names} (switched off)"
 }

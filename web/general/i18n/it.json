@@ -1942,5 +1942,22 @@
   "network.adblock_record_add": "Aggiungi nome",
   "network.adblock_records_none": "Nessun nome locale.",
   "network.adblock_bad_addr": "Non è un indirizzo IPv4 o IPv6.",
-  "network.adblock_records_full": "Spazio esaurito: al massimo 200 nomi locali e 8 indirizzi per nome."
+  "network.adblock_records_full": "Spazio esaurito: al massimo 200 nomi locali e 8 indirizzi per nome.",
+  "network.adblock_stats_title": "Richieste nelle ultime 24 ore",
+  "network.adblock_stats_note": "Per ora: le richieste e la quota bloccata. Solo in memoria; dopo un riavvio riparte vuoto.",
+  "network.adblock_stats_estimated": "Moltissimi nomi diversi: i numeri della classifica sono limiti inferiori.",
+  "network.adblock_stats_none": "Nessuna richiesta ancora contata.",
+  "network.adblock_stats_hour": "Ora",
+  "network.adblock_stats_queries": "Richieste",
+  "network.adblock_stats_blocked": "Bloccate",
+  "network.adblock_stats_name": "Nome",
+  "network.adblock_stats_count": "Numero",
+  "network.adblock_stats_client": "Dispositivo",
+  "network.adblock_top_asked": "Nomi più richiesti (oggi)",
+  "network.adblock_top_blocked": "Nomi più bloccati (oggi)",
+  "network.adblock_top_clients": "Dispositivi più attivi (oggi)",
+  "network.adblock_clients_note": "I dispositivi appaiono come codici anonimi, mai come indirizzi. I codici cambiano al riavvio del blocco.",
+  "network.adblock_list_switch_off": "Spegni (mantieni)",
+  "network.adblock_list_switch_on": "Accendi",
+  "network.adblock_list_paused": "{names} (spenta)"
 }

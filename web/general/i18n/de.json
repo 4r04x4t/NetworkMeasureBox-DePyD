@@ -1942,5 +1942,22 @@
   "network.adblock_record_add": "Namen hinzufügen",
   "network.adblock_records_none": "Keine lokalen Namen.",
   "network.adblock_bad_addr": "Keine IPv4- oder IPv6-Adresse.",
-  "network.adblock_records_full": "Kein Platz mehr: höchstens 200 lokale Namen und 8 Adressen pro Name."
+  "network.adblock_records_full": "Kein Platz mehr: höchstens 200 lokale Namen und 8 Adressen pro Name.",
+  "network.adblock_stats_title": "Anfragen der letzten 24 Stunden",
+  "network.adblock_stats_note": "Pro Stunde: die Anfragen und der blockierte Anteil. Nur im Speicher; nach einem Neustart leer.",
+  "network.adblock_stats_estimated": "Sehr viele verschiedene Namen: die Top-Zahlen sind Untergrenzen.",
+  "network.adblock_stats_none": "Noch keine Anfragen gezählt.",
+  "network.adblock_stats_hour": "Stunde",
+  "network.adblock_stats_queries": "Anfragen",
+  "network.adblock_stats_blocked": "Blockiert",
+  "network.adblock_stats_name": "Name",
+  "network.adblock_stats_count": "Anzahl",
+  "network.adblock_stats_client": "Gerät",
+  "network.adblock_top_asked": "Meistgefragte Namen (heute)",
+  "network.adblock_top_blocked": "Meistblockierte Namen (heute)",
+  "network.adblock_top_clients": "Aktivste Geräte (heute)",
+  "network.adblock_clients_note": "Geräte erscheinen als anonyme Codes, nie als Adressen. Die Codes ändern sich beim Neustart des Blockers.",
+  "network.adblock_list_switch_off": "Ausschalten (behalten)",
+  "network.adblock_list_switch_on": "Einschalten",
+  "network.adblock_list_paused": "{names} (ausgeschaltet)"
 }

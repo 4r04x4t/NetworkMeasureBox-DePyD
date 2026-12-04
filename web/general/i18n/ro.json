@@ -1942,5 +1942,22 @@
   "network.adblock_record_add": "Adaugă numele",
   "network.adblock_records_none": "Niciun nume local.",
   "network.adblock_bad_addr": "Nu este o adresă IPv4 sau IPv6.",
-  "network.adblock_records_full": "Nu mai este loc: cel mult 200 de nume locale și 8 adrese pe nume."
+  "network.adblock_records_full": "Nu mai este loc: cel mult 200 de nume locale și 8 adrese pe nume.",
+  "network.adblock_stats_title": "Interogări în ultimele 24 de ore",
+  "network.adblock_stats_note": "Pe oră: interogările și proporția blocată. Doar în memorie; după o repornire începe gol.",
+  "network.adblock_stats_estimated": "Foarte multe nume diferite: numerele din top sunt limite inferioare.",
+  "network.adblock_stats_none": "Încă nicio interogare numărată.",
+  "network.adblock_stats_hour": "Ora",
+  "network.adblock_stats_queries": "Interogări",
+  "network.adblock_stats_blocked": "Blocate",
+  "network.adblock_stats_name": "Nume",
+  "network.adblock_stats_count": "Număr",
+  "network.adblock_stats_client": "Dispozitiv",
+  "network.adblock_top_asked": "Cele mai cerute nume (azi)",
+  "network.adblock_top_blocked": "Cele mai blocate nume (azi)",
+  "network.adblock_top_clients": "Cele mai active dispozitive (azi)",
+  "network.adblock_clients_note": "Dispozitivele apar ca coduri anonime, niciodată ca adrese. Codurile se schimbă la repornirea blocantului.",
+  "network.adblock_list_switch_off": "Oprește (păstrează)",
+  "network.adblock_list_switch_on": "Pornește",
+  "network.adblock_list_paused": "{names} (oprită)"
 }

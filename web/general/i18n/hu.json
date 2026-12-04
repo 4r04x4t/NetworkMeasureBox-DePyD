@@ -1942,5 +1942,22 @@
   "network.adblock_record_add": "Név hozzáadása",
   "network.adblock_records_none": "Nincs helyi név.",
   "network.adblock_bad_addr": "Ez nem IPv4- vagy IPv6-cím.",
-  "network.adblock_records_full": "Nincs több hely: legfeljebb 200 helyi név és nevenként 8 cím."
+  "network.adblock_records_full": "Nincs több hely: legfeljebb 200 helyi név és nevenként 8 cím.",
+  "network.adblock_stats_title": "Lekérdezések az elmúlt 24 órában",
+  "network.adblock_stats_note": "Óránként: a lekérdezések és a blokkolt arány. Csak memóriában; újraindítás után üresen indul.",
+  "network.adblock_stats_estimated": "Nagyon sok különböző név: a toplista számai alsó becslések.",
+  "network.adblock_stats_none": "Még nincs számolt lekérdezés.",
+  "network.adblock_stats_hour": "Óra",
+  "network.adblock_stats_queries": "Lekérdezés",
+  "network.adblock_stats_blocked": "Blokkolva",
+  "network.adblock_stats_name": "Név",
+  "network.adblock_stats_count": "Darab",
+  "network.adblock_stats_client": "Eszköz",
+  "network.adblock_top_asked": "Legtöbbet kérdezett nevek (ma)",
+  "network.adblock_top_blocked": "Legtöbbet blokkolt nevek (ma)",
+  "network.adblock_top_clients": "Legforgalmasabb eszközök (ma)",
+  "network.adblock_clients_note": "Az eszközök névtelen kódként jelennek meg, soha nem címként. A kódok a blokkoló újraindításakor megváltoznak.",
+  "network.adblock_list_switch_off": "Kikapcsolás (megtartva)",
+  "network.adblock_list_switch_on": "Bekapcsolás",
+  "network.adblock_list_paused": "{names} (kikapcsolva)"
 }

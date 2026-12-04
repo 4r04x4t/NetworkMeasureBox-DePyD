@@ -1942,5 +1942,22 @@
   "network.adblock_record_add": "Додати ім'я",
   "network.adblock_records_none": "Немає локальних імен.",
   "network.adblock_bad_addr": "Це не IPv4- чи IPv6-адреса.",
-  "network.adblock_records_full": "Місця більше немає: не більше 200 локальних імен і 8 адрес на ім'я."
+  "network.adblock_records_full": "Місця більше немає: не більше 200 локальних імен і 8 адрес на ім'я.",
+  "network.adblock_stats_title": "Запити за останні 24 години",
+  "network.adblock_stats_note": "Щогодини: запити й заблокована частка. Лише в пам'яті; після перезапуску порожньо.",
+  "network.adblock_stats_estimated": "Дуже багато різних імен: числа рейтингу — нижні межі.",
+  "network.adblock_stats_none": "Запитів ще не пораховано.",
+  "network.adblock_stats_hour": "Година",
+  "network.adblock_stats_queries": "Запити",
+  "network.adblock_stats_blocked": "Заблоковано",
+  "network.adblock_stats_name": "Ім'я",
+  "network.adblock_stats_count": "Кількість",
+  "network.adblock_stats_client": "Пристрій",
+  "network.adblock_top_asked": "Найчастіше запитувані імена (сьогодні)",
+  "network.adblock_top_blocked": "Найчастіше заблоковані імена (сьогодні)",
+  "network.adblock_top_clients": "Найактивніші пристрої (сьогодні)",
+  "network.adblock_clients_note": "Пристрої показано анонімними кодами, ніколи адресами. Коди змінюються після перезапуску блокувальника.",
+  "network.adblock_list_switch_off": "Вимкнути (зберегти)",
+  "network.adblock_list_switch_on": "Увімкнути",
+  "network.adblock_list_paused": "{names} (вимкнено)"
 }
