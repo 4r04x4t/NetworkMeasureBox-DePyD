@@ -1931,5 +1931,16 @@
   "ports.busy": "Перевірка портів уже виконується.",
   "ports.not_running": "Перевірка портів не виконується.",
   "ports.none": "Перевірки портів ще не було.",
-  "ports.unreachable": "Пристрій не відповідає."
+  "ports.unreachable": "Пристрій не відповідає.",
+  "page.adblock.title": "DNS-блокувальник",
+  "page.adblock.label": "DNS-блокувальник",
+  "network.adblock_records_title": "Локальні імена",
+  "network.adblock_records_note": "Імена ваших власних пристроїв. Відповідь на них дається лише у ваших власних сегментах (LAN, точка доступу, VPN), ніколи в гостьовій мережі.",
+  "network.adblock_record_addr": "Адреса",
+  "network.adblock_record_name_hint": "ім'я, напр. nas.home",
+  "network.adblock_record_addr_hint": "напр. 192.168.1.10 або fd00::10",
+  "network.adblock_record_add": "Додати ім'я",
+  "network.adblock_records_none": "Немає локальних імен.",
+  "network.adblock_bad_addr": "Це не IPv4- чи IPv6-адреса.",
+  "network.adblock_records_full": "Місця більше немає: не більше 200 локальних імен і 8 адрес на ім'я."
 }

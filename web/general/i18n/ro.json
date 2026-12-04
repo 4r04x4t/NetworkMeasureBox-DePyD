@@ -1931,5 +1931,16 @@
   "ports.busy": "O verificare a porturilor rulează deja.",
   "ports.not_running": "Nu rulează nicio verificare a porturilor.",
   "ports.none": "Încă nu există o verificare a porturilor.",
-  "ports.unreachable": "Dispozitivul nu răspunde."
+  "ports.unreachable": "Dispozitivul nu răspunde.",
+  "page.adblock.title": "Blocant DNS",
+  "page.adblock.label": "Blocant DNS",
+  "network.adblock_records_title": "Nume locale",
+  "network.adblock_records_note": "Numele propriilor dispozitive. Se răspunde la ele doar în segmentele proprii (LAN, punct de acces, VPN), niciodată într-o rețea pentru oaspeți.",
+  "network.adblock_record_addr": "Adresă",
+  "network.adblock_record_name_hint": "un nume, de ex. nas.home",
+  "network.adblock_record_addr_hint": "de ex. 192.168.1.10 sau fd00::10",
+  "network.adblock_record_add": "Adaugă numele",
+  "network.adblock_records_none": "Niciun nume local.",
+  "network.adblock_bad_addr": "Nu este o adresă IPv4 sau IPv6.",
+  "network.adblock_records_full": "Nu mai este loc: cel mult 200 de nume locale și 8 adrese pe nume."
 }

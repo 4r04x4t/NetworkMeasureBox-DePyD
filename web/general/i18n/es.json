@@ -1931,5 +1931,16 @@
   "ports.busy": "Ya hay una comprobación de puertos en curso.",
   "ports.not_running": "No hay ninguna comprobación de puertos en curso.",
   "ports.none": "Aún no hay comprobación de puertos.",
-  "ports.unreachable": "El equipo no responde."
+  "ports.unreachable": "El equipo no responde.",
+  "page.adblock.title": "Bloqueador DNS",
+  "page.adblock.label": "Bloqueador DNS",
+  "network.adblock_records_title": "Nombres locales",
+  "network.adblock_records_note": "Nombres de tus propios dispositivos. Solo se responden en tus propios segmentos (LAN, punto de acceso, VPN), nunca en una red de invitados.",
+  "network.adblock_record_addr": "Dirección",
+  "network.adblock_record_name_hint": "un nombre, p. ej. nas.home",
+  "network.adblock_record_addr_hint": "p. ej. 192.168.1.10 o fd00::10",
+  "network.adblock_record_add": "Añadir nombre",
+  "network.adblock_records_none": "No hay nombres locales.",
+  "network.adblock_bad_addr": "No es una dirección IPv4 o IPv6.",
+  "network.adblock_records_full": "No queda espacio: como máximo 200 nombres locales y 8 direcciones por nombre."
 }

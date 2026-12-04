@@ -1931,5 +1931,16 @@
   "ports.busy": "Já está em curso uma verificação de portas.",
   "ports.not_running": "Nenhuma verificação de portas em curso.",
   "ports.none": "Ainda não há verificação de portas.",
-  "ports.unreachable": "A caixa não responde."
+  "ports.unreachable": "A caixa não responde.",
+  "page.adblock.title": "Bloqueador de DNS",
+  "page.adblock.label": "Bloqueador de DNS",
+  "network.adblock_records_title": "Nomes locais",
+  "network.adblock_records_note": "Nomes dos seus próprios dispositivos. Só são respondidos nos seus próprios segmentos (LAN, ponto de acesso, VPN), nunca numa rede de convidados.",
+  "network.adblock_record_addr": "Endereço",
+  "network.adblock_record_name_hint": "um nome, p. ex. nas.home",
+  "network.adblock_record_addr_hint": "p. ex. 192.168.1.10 ou fd00::10",
+  "network.adblock_record_add": "Adicionar nome",
+  "network.adblock_records_none": "Sem nomes locais.",
+  "network.adblock_bad_addr": "Não é um endereço IPv4 ou IPv6.",
+  "network.adblock_records_full": "Sem mais espaço: no máximo 200 nomes locais e 8 endereços por nome."
 }

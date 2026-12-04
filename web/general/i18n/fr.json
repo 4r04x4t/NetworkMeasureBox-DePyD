@@ -1931,5 +1931,16 @@
   "ports.busy": "Un test des ports est déjà en cours.",
   "ports.not_running": "Aucun test des ports en cours.",
   "ports.none": "Pas encore de test des ports.",
-  "ports.unreachable": "Le boîtier ne répond pas."
+  "ports.unreachable": "Le boîtier ne répond pas.",
+  "page.adblock.title": "Bloqueur DNS",
+  "page.adblock.label": "Bloqueur DNS",
+  "network.adblock_records_title": "Noms locaux",
+  "network.adblock_records_note": "Noms de vos propres appareils. Ils ne sont répondus que sur vos propres segments (LAN, point d'accès, VPN), jamais sur un réseau invité.",
+  "network.adblock_record_addr": "Adresse",
+  "network.adblock_record_name_hint": "un nom, p. ex. nas.home",
+  "network.adblock_record_addr_hint": "p. ex. 192.168.1.10 ou fd00::10",
+  "network.adblock_record_add": "Ajouter le nom",
+  "network.adblock_records_none": "Aucun nom local.",
+  "network.adblock_bad_addr": "Ce n'est pas une adresse IPv4 ou IPv6.",
+  "network.adblock_records_full": "Plus de place : au plus 200 noms locaux et 8 adresses par nom."
 }

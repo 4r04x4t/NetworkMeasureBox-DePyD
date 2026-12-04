@@ -30,6 +30,7 @@ type Request struct {
 	Kind    string `json:"kind,omitempty"`    // rules.set: allow, deny
 	Name    string `json:"name,omitempty"`    // rules.set: a DNS name (it and every name below it)
 	QPS     int    `json:"qps,omitempty"`     // client_qps.set: 10..100000 queries a second per client (SEC-FLOOD)
+	Addr    string `json:"addr,omitempty"`    // records.set: the local name's IPv4 or IPv6 address (G4a)
 	// log.level (brief C-03c): level, minutes (0 resets), the caller's [logging] debug_ttl_min, actor.
 	Level      string `json:"level,omitempty"`
 	Minutes    int    `json:"minutes,omitempty"`

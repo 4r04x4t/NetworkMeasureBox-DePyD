@@ -1143,14 +1143,14 @@ test('network page: DHCP off, refused by a foreign server, a server seen later, 
 });
 
 
-// ---- N-12 slice a: the DNS blocker's section of the network page.
+// ---- N-12 slice a: the DNS blocker's page (moved from the network page in G4a).
 
 const abView = (more = {}) => ({ state: 'on', listening: true, today: { queries: 120, blocked: 30, blocked_share: 0.25, counted_since_ts: 1764720000 },
   set_size: 4200, lists_enabled: 1, updating: false, ...more });
 const abAPI = (ab) => (u) => (u === '/api/adblock' ? ab : netAPI(netState())(u));
 
-test('network page: DNS blocker counts, where it answers, lists, and the switch posts on or off', async () => {
-  const env = await boot('/network', { api: abAPI(abView()) });
+test('ad blocker page: DNS blocker counts, where it answers, lists, and the switch posts on or off', async () => {
+  const env = await boot('/network/adblock', { api: abAPI(abView()) });
   for (const want of ['DNS blocker', 'Blocking: on', '30 of 120 queries blocked today', 'Answers DNS on the LAN.', '1 lists enabled, 4200 names']) has(env, want);
   assert.equal(button(env, 'Switch blocking on').hidden, true);
   button(env, 'Switch blocking off').on.click();
@@ -1160,12 +1160,12 @@ test('network page: DNS blocker counts, where it answers, lists, and the switch 
   has(env, 'Done.');
 });
 
-test('network page: DNS blocker off, not in router mode, no list, no upstream; unreachable', async () => {
-  let env = await boot('/network', { api: abAPI(abView({ state: 'off', listening: false, lists_enabled: 0, code: 'no_upstream', today: { queries: 0, blocked: 0, blocked_share: null } })) });
+test('ad blocker page: DNS blocker off, not in router mode, no list, no upstream; unreachable', async () => {
+  let env = await boot('/network/adblock', { api: abAPI(abView({ state: 'off', listening: false, lists_enabled: 0, code: 'no_upstream', today: { queries: 0, blocked: 0, blocked_share: null } })) });
   for (const want of ['Blocking: off', 'No queries yet today.', 'Not answering: it serves the LAN in router mode only.',
     'No list enabled yet: nothing is blocked. Enable one below.', 'No upstream DNS server is usable: LAN clients get an error.']) has(env, want);
   assert.equal(button(env, 'Switch blocking off').hidden, true);
-  env = await boot('/network', { api: netAPI(netState()) });
+  env = await boot('/network/adblock', { api: netAPI(netState()) });
   has(env, 'The DNS blocker does not answer.');
   assert.equal(button(env, 'Switch blocking on').hidden, true);
 });
@@ -1176,8 +1176,8 @@ const abManaged = () => abView({ lists: [
   { id: 'yoyo', name: '<b>Yoyo</b>', licence: 'none_stated', terms: 'none_stated', enabled: false, names: 0 }],
 allow: ['ok.ads.example'], deny: ['ads.example'] });
 
-test('network page: DNS blocker lists, rules, pause and update post what the owner chose', async () => {
-  const env = await boot('/network', { api: abAPI(abManaged()) });
+test('ad blocker page: DNS blocker lists, rules, pause and update post what the owner chose', async () => {
+  const env = await boot('/network/adblock', { api: abAPI(abManaged()) });
   for (const want of ['AdAway', 'CC-BY-3.0; attribution required', '9000', '<b>Yoyo</b>', 'none_stated; no terms stated', 'ok.ads.example', 'always allowed',
     'ads.example', 'always blocked']) has(env, want);
   assert.ok(!env.byId.main.all().some((e) => e.tagName === 'B'), 'a list name became markup');
@@ -1201,8 +1201,8 @@ test('network page: DNS blocker lists, rules, pause and update post what the own
   assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/rules').body, { kind: 'allow', name: 'ok.ads.example', enabled: false });
 });
 
-test('network page: DNS blocker refusals are named', async () => {
-  const env = await boot('/network', { api: abAPI(abManaged()) });
+test('ad blocker page: DNS blocker refusals are named', async () => {
+  const env = await boot('/network/adblock', { api: abAPI(abManaged()) });
   env.box.post = () => refusal(409, 'busy');
   button(env, 'Update lists now').on.click();
   await env.settle();
@@ -1219,6 +1219,40 @@ test('network page: DNS blocker refusals are named', async () => {
   button(env, 'Pause (minutes)').on.click();
   await env.settle();
   has(env, 'Enter 1 to 1440 minutes.');
+});
+
+
+// G4a: the owner's local names: listed as text, added with the name and address trimmed, removed;
+// a full list and a bad address are named.
+test('ad blocker page: local names are listed, added, removed, and refusals named', async () => {
+  const env = await boot('/network/adblock', { api: abAPI(abView({ records: [{ name: 'nas.test', addr: '198.51.100.5' }, { name: '<b>x</b>', addr: '2001:db8::5' }] })) });
+  for (const want of ['Local names', 'nas.test', '198.51.100.5', '<b>x</b>']) has(env, want);
+  assert.ok(!env.byId.main.all().some((e) => e.tagName === 'B'), 'a local name became markup');
+  named(env, 'record_name').value = ' printer.test ';
+  named(env, 'record_addr').value = ' 198.51.100.7 ';
+  button(env, 'Add name').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/records').body, { name: 'printer.test', addr: '198.51.100.7', enabled: true });
+  assert.equal(named(env, 'record_name').value, '');
+  env.posts.length = 0;
+  env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Remove').pop().on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/records').body, { name: '<b>x</b>', addr: '2001:db8::5', enabled: false });
+  env.box.post = () => refusal(400, 'invalid', { issues: [{ field: 'name', code: 'full' }] });
+  named(env, 'record_name').value = 'x.test';
+  button(env, 'Add name').on.click();
+  await env.settle();
+  has(env, 'No more room: at most 200 local names and 8 addresses per name.');
+  assert.equal(named(env, 'record_name').value, 'x.test');
+  env.box.post = () => refusal(400, 'invalid', { issues: [{ field: 'addr', code: 'invalid' }] });
+  button(env, 'Add name').on.click();
+  await env.settle();
+  has(env, 'Not an IPv4 or IPv6 address.');
+});
+
+test('ad blocker page: no local names says so', async () => {
+  const env = await boot('/network/adblock', { api: abAPI(abView()) });
+  has(env, 'No local names.');
 });
 
 // ---- N-13: the VPN page.

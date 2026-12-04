@@ -36,6 +36,7 @@ type LAN struct {
 type Segment struct {
 	Link string `json:"link"`
 	Addr string `json:"addr"`
+	Role string `json:"role,omitempty"` // "guest": served, but never sees the owner's local records (G4a)
 }
 
 // MaxSegments bounds the file's segments.

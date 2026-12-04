@@ -1931,5 +1931,16 @@
   "ports.busy": "A port check is already running.",
   "ports.not_running": "No port check is running.",
   "ports.none": "No port check yet.",
-  "ports.unreachable": "The box does not answer."
+  "ports.unreachable": "The box does not answer.",
+  "page.adblock.title": "DNS blocker",
+  "page.adblock.label": "DNS blocker",
+  "network.adblock_records_title": "Local names",
+  "network.adblock_records_note": "Names of your own devices. They are answered only on your own segments (LAN, access point, VPN), never on a guest network.",
+  "network.adblock_record_addr": "Address",
+  "network.adblock_record_name_hint": "a name, e.g. nas.home",
+  "network.adblock_record_addr_hint": "e.g. 192.168.1.10 or fd00::10",
+  "network.adblock_record_add": "Add name",
+  "network.adblock_records_none": "No local names.",
+  "network.adblock_bad_addr": "Not an IPv4 or IPv6 address.",
+  "network.adblock_records_full": "No more room: at most 200 local names and 8 addresses per name."
 }
