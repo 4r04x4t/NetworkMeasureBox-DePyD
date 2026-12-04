@@ -36,12 +36,12 @@ const list = (v) => (Array.isArray(v) ? v : []);
 const fam = (v) => (num(v) === 6 ? 'IPv6' : 'IPv4');
 const pause = (ms) => new Promise((done) => AbortSignal.timeout(ms).addEventListener('abort', done));
 
-function field(name, text) {
+function field(name, text, help) { // help: the hint under the field
   const i = c.el('input');
   i.name = name;
   i.maxLength = 15;
   i.autocomplete = 'off';
-  return { i, label: c.add(c.el('label', '', text), i) };
+  return { i, label: c.add(c.el('label', '', text), i, c.el('span', 'hint', help)) };
 }
 
 function build() {
@@ -50,7 +50,8 @@ function build() {
   pw.name = 'current_password';
   pw.autocomplete = 'current-password';
   n = { state: c.el('p'), fw: c.el('p', 'muted'), pending: c.el('p', 'notice'), msg: c.el('p', 'notice'), pw,
-    lan: field('lan', c.t('network.lan')), wan: field('wan', c.t('network.wan')), dmz: field('dmz', c.t('network.dmz')),
+    lan: field('lan', c.t('network.lan'), c.t('network.lan_help')), wan: field('wan', c.t('network.wan'), c.t('network.wan_help')),
+    dmz: field('dmz', c.t('network.dmz'), c.t('network.dmz_help')),
     router: c.el('button', '', c.t('network.try_router')), back: c.el('button', '', c.t('network.back_standalone')),
     keep: c.el('button', '', c.t('network.keep')), change: '', polling: false };
   n.msg.setAttribute('role', 'alert');

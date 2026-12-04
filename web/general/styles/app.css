@@ -110,6 +110,12 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; ma
 dt { color: var(--nmb-text_muted); }
 dd { margin: 0; min-height: 1.5rem; overflow-wrap: anywhere; }
 @media (max-width: 30rem) {
+  table[data-stack] thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table[data-stack], table[data-stack] tbody, table[data-stack] tr, table[data-stack] td { display: block; width: 100%; }
+  table[data-stack] tr { padding: .5rem 0; border-bottom: 1px solid var(--nmb-border); }
+  table[data-stack] td { display: flex; justify-content: space-between; gap: 1rem; padding: .125rem 0; border: 0; white-space: normal; text-align: right; overflow-wrap: anywhere; }
+  table[data-stack] td::before { content: attr(data-label); color: var(--nmb-text_muted); text-align: left; flex-shrink: 0; }
+  table[data-stack] td:empty { display: none; }
   .glance { grid-template-columns: 1fr 1fr; gap: .5rem; }
   .tile { padding: .625rem .75rem; }
   .tile .big { font-size: 1.125rem; min-height: 1.75rem; }
@@ -150,6 +156,8 @@ button:disabled { color: var(--nmb-text_muted); border-color: var(--nmb-border);
 input, select, textarea { font: inherit; color: var(--nmb-text); background: var(--nmb-surface); border: 1px solid var(--nmb-field_border); border-radius: .5rem; padding: .5rem .625rem; min-height: 2.75rem; max-width: 100%; }
 input[type="checkbox"], input[type="radio"] { min-height: 0; width: 1.25rem; height: 1.25rem; accent-color: var(--nmb-accent); }
 input:user-invalid, select:user-invalid, [aria-invalid="true"] { border-color: var(--nmb-fail); }
+.field-error { color: var(--nmb-fail); font-size: .875rem; margin: .25rem 0 0; }
+.field-error::before { content: '\26A0\FE0E  '; }
 input:disabled, select:disabled { color: var(--nmb-text_muted); }
 .login .hint, .hint { color: var(--nmb-text_muted); font-size: .875rem; margin: 0; }
 .setting { padding: .5rem 0; border-bottom: 1px solid var(--nmb-border); }

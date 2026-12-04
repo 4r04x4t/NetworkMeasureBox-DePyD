@@ -5,7 +5,7 @@
 // Run: node --test web/general/test/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -20,7 +20,7 @@ const CSRF = 'c'.repeat(43);
 function copies() {
   const dir = mkdtempSync(path.join(tmpdir(), 'nmb-gui-test-'));
   const out = { shell: path.join(dir, 'shell.mjs') };
-  copyFileSync(path.join(web, 'shell', 'shell.js'), out.shell);
+  writeFileSync(out.shell, readFileSync(path.join(web, 'shell', 'ui.js'), 'utf8') + '\n' + readFileSync(path.join(web, 'shell', 'shell.js'), 'utf8'));
   for (const p of tables.pages) {
     out[p.id] = path.join(dir, p.id + '.mjs');
     copyFileSync(path.join(web, 'pages', p.id, 'page.js'), out[p.id]);
@@ -71,7 +71,8 @@ async function boot(address, box = {}) {
   const env = { made: [], pushed: [], fetched: [], posts: [], sources: [], listeners: {},
     box: { session: true, mustChange: false, stream: true, ...box } };
   const byId = { live: new Element('span'), notice: new Element('p'), main: new Element('main'), logout: new Element('button'),
-    menu: new Element('nav'), navtoggle: new Element('button'), toasts: new Element('div'), busy: new Element('div') };
+    menu: new Element('nav'), navtoggle: new Element('button'), toasts: new Element('div'), busy: new Element('div'),
+    boxname: new Element('span'), mode: new Element('span') };
   byId.busy.hidden = true;
   byId.logout.hidden = true;
   byId.notice.hidden = true;
@@ -1409,13 +1410,12 @@ test('a button that posts is disabled and busy until the answer, the progress ba
   env.listeners['click:capture']({ target: start });
   start.on.click();
   await env.settle();
-  const t2 = env.byId.toasts.children.at(-1);
-  assert.equal(t2.text, texts['error.busy']);
-  assert.equal(t2.dataset.state, 'failed');
-  assert.equal(t2.getAttribute('role'), 'alert');
-  t2.on.click();
-  assert.equal(env.byId.toasts.children.includes(t2), false, 'a click does not close the toast');
+  assert.equal(env.byId.notice.text, texts['error.busy'], 'the page says the refusal');
+  assert.equal(env.byId.toasts.children.length, 1, 'the refusal was said twice (page text and toast)');
+  env.byId.toasts.children[0].on.click();
+  assert.equal(env.byId.toasts.children.length, 0, 'a click does not close the toast');
 });
+
 
 test('a post no button started (a page timer) gives no toast and disables nothing', async () => {
   const env = await boot('/speed');
@@ -1473,6 +1473,39 @@ test('dashboard first screen: line, last speed, latency with loss, outages with 
   const big2 = tiles.map((x) => x.children[1].textContent);
   assert.deepEqual(big2.slice(1), [texts['dashboard.speed_none'], texts['common.not_known'], texts['common.not_known']]);
 });
+
+test('field errors: an issue that names a field marks it and says the issue under it; one message, no toast; typing clears it', async () => {
+  const env = await boot('/speed/settings', { api: settingsBox() });
+  env.box.post = () => refusal(400, 'invalid', { issues: [{ field: 'iperf_port', code: 'range' }, { field: '<b>', code: 'range' }] });
+  field(env, 'iperf_port').value = '70000';
+  const save = env.byId.main.all().find((e) => e.tagName === 'BUTTON' && e.type === 'submit');
+  env.listeners['submit:capture']({ submitter: save });
+  env.submit();
+  await env.settle();
+  const port = field(env, 'iperf_port');
+  assert.equal(port.getAttribute('aria-invalid'), 'true');
+  assert.equal(port.nextSibling.className, 'field-error');
+  assert.equal(port.nextSibling.text, texts['code.issue.range']);
+  assert.equal(env.byId.main.all().filter((e) => e.className === 'field-error').length, 1);
+  assert.equal(env.byId.toasts.children.length, 0, 'a toast besides the field errors');
+  env.listeners['input:capture']({ target: port });
+  assert.equal(port.getAttribute('aria-invalid'), null);
+  assert.equal(env.byId.main.all().filter((e) => e.className === 'field-error').length, 0);
+});
+
+test('stacked rows: each cell of a keyed table carries its column heading for narrow screens', async () => {
+  const env = await boot('/');
+  env.live().emit('status', status);
+  const table = env.byId.main.all().find((e) => e.tagName === 'TABLE');
+  assert.equal(table.dataset.stack, '1');
+  const cells = table.children[1].children[0].children;
+  assert.deepEqual(cells.map((td) => td.dataset.label), ['dashboard.target', 'dashboard.sent', 'dashboard.lost', 'dashboard.loss', 'dashboard.rtt_avg', 'dashboard.rtt_p95'].map((k) => texts[k]));
+});
+
+test('help text: the network mode fields each say what to enter under them', async () => {
+  const env = await boot('/network');
+  for (const k of ['network.lan_help', 'network.wan_help', 'network.dmz_help']) assert.ok(mainText(env).includes(texts[k]), k);
+});
 // BOXINFO: "This box" from GET /api/box/info; nothing of a MAC; missing facts are "not known".
 test('dashboard: the This box card shows GET /api/box/info', async () => {
   const info = { name: 'pi-living', hostname: 'nmb-pi', model: 'Raspberry Pi 4 Model B', arch: 'arm64', cores: 4, ram_total_bytes: 4 * 2 ** 30,
@@ -1485,4 +1518,14 @@ test('dashboard: the This box card shows GET /api/box/info', async () => {
   for (const want of ['This box', 'pi-living', 'nmb-pi', 'arm64, 4 cores', '4.0 GiB (2.0 GiB free)', 'Ubuntu 26.04 LTS', 'fedcba987654', '1 d 1 h',
     '1 min 1 s', 'abc123', '12.0 GiB of 32.0 GiB used, 20.0 GiB free; NMB data 5.0 MiB', '47.2 °C', 'WAN · eth0 · 10.0.0.5/24', 'netd: running',
     'bot: stopped']) has(env, want);
+});
+
+// BOXINFO: the header shows the name and the network mode badge of GET /api/box/info.
+test('header: box name and network mode', async () => {
+  const env = await boot('/speed', { api: (u) => (u === '/api/box/info' ? { name: 'pi-living', mode: 'router' } : u.startsWith('/api/speed/results') ? { results: [] } : null) });
+  await env.settle();
+  assert.equal(env.byId.boxname.text, 'pi-living');
+  assert.equal(env.byId.boxname.hidden, false);
+  assert.equal(env.byId.mode.text, 'Router');
+  assert.equal(env.byId.mode.dataset.state, 'router');
 });
