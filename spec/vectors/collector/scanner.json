@@ -1,0 +1,1547 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "collector",
+  "desc": "T-COL-08: the scanner's grammar: Python's non-finite tokens, escapes and surrogate pairs, white space, and everything that is no JSON.",
+  "format": 1,
+  "op": "ingest_decode",
+  "vectors": [
+    {
+      "desc": "U+D7FF and U+E000 stand next to the surrogate range and are ordinary characters, also behind a lone high half",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "퟿  �"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-around-the-surrogates",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\ud7ff \\ue000 \\ud800\\ue000\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a UTF-8 byte order mark before the body is not white space: refused (no Python client writes one: json.dumps output has none)",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-byte-order-mark",
+      "input": {
+        "body_hex": "efbbbf7b22626f785f756964223a20226e6d622d616263642d656667682d6a6b6d6e227d",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python accepts a UTF-8 byte order mark (its decoder strips it); no Python client writes one; refused here",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a comment",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-comment",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\" /* x */}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "empty lists and objects",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-empty-containers",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"isp\": {}, \"speedtests\": [], \"ping_hours\": [], \"corrections\": [], \"events\": [], \"later\": {}, \"more\": []}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "an empty object as a row has no id and is skipped",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "skipped": {
+            "speedtests": 1
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-empty-row",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a backslash at the end of the body",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-escape-at-end",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"a\\",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "\\u escapes of either case, as Python writes every non-ASCII character",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "éé中A"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-escape-u-ascii",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\u00e9\\u00E9\\u4e2D\\u0041\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "\\u with three hex digits",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-escape-u-short",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\u00e\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "an escape JSON does not have",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-escape-unknown",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\x41\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "U+FFFD written by the sender stays U+FFFD",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "�"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-escaped-fffd",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\ufffd\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the two-character escapes: quote, backslash, slash, and the control characters TAB and LF (kept); \\b, \\f and \\r are control characters and become U+FFFD",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "q\"b\\s/t\tn\nb�f�r�"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-escapes-simple",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"q\\\"b\\\\s\\/t\\tn\\nb\\bf\\fr\\r\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores str(v) cut by characters, control characters as sent (NF-20; brief 5.2 text rules, rule value.ip_form)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a form feed is no white space",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-form-feed-as-space",
+      "input": {
+        "body": "{\u000c\"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a high surrogate at the end of the string",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "x�"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-high-at-end",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"x\\ud83d\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a high surrogate followed by a broken \\u escape",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-high-then-broken-escape",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\ud83d\\uZZZZ\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "two high surrogates and a low one: U+FFFD, then the pair",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "�😀"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-high-then-high-then-low",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\ud83d\\ud83d\\ude00\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a high surrogate followed by another escape: U+FFFD, and the next escape is read on its own",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "�A"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-high-then-not-low",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\ud83d\\u0041\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a sequence above U+10FFFF (0xF4 0x90 0x80 0x80) is four U+FFFD",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "����"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-invalid-utf8-above-max",
+      "input": {
+        "body_hex": "7b22626f785f756964223a20226e6d622d616263642d656667682d6a6b6d6e222c2022626f785f6e616d65223a2022f4908080227d",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 for invalid UTF-8 (brief 5.2: the byte becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a byte that starts no UTF-8 sequence (0xFF) inside a string becomes U+FFFD by itself",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "a�b"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-invalid-utf8-byte",
+      "input": {
+        "body_hex": "7b22626f785f756964223a20226e6d622d616263642d656667682d6a6b6d6e222c2022626f785f6e616d65223a202261ff62227d",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python refuses the whole body (brief 5.2: U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a byte outside ASCII between tokens is no white space",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-invalid-utf8-outside-string",
+      "input": {
+        "body_hex": "7b22626f785f756964223a20226e6d622d616263642d656667682d6a6b6d6e22c2a07d",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "an overlong form (0xC0 0x80) is two bytes that each start nothing: two U+FFFD",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "��"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-invalid-utf8-overlong",
+      "input": {
+        "body_hex": "7b22626f785f756964223a20226e6d622d616263642d656667682d6a6b6d6e222c2022626f785f6e616d65223a2022c080227d",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 for invalid UTF-8 (brief 5.2: the byte becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a surrogate written as bytes (0xED 0xA0 0x80) is three U+FFFD",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "���"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-invalid-utf8-surrogate-bytes",
+      "input": {
+        "body_hex": "7b22626f785f756964223a20226e6d622d616263642d656667682d6a6b6d6e222c2022626f785f6e616d65223a2022eda080227d",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a three-byte sequence cut after two bytes (0xE4 0xB8) then a quote: two U+FFFD",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "��"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-invalid-utf8-truncated",
+      "input": {
+        "body_hex": "7b22626f785f756964223a20226e6d622d616263642d656667682d6a6b6d6e222c2022626f785f6e616d65223a2022e4b8227d",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 for invalid UTF-8 (brief 5.2: the byte becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a comma before the first member",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-leading-comma",
+      "input": {
+        "body": "{,\"box_uid\": \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a high surrogate escape without its partner is U+FFFD",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "a�b"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-lone-high-surrogate",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"a\\ud83db\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a low surrogate escape by itself is U+FFFD",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "a�b"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-lone-low-surrogate",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"a\\ude00b\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a pair in the wrong order is two U+FFFD",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "��"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-low-then-high",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\ude00\\ud83d\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "two low surrogates are two U+FFFD, never one character",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "��"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-low-then-low",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\ude00\\ude00\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "U+DC00, the first low surrogate, is no high half: two of them are two U+FFFD",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "��"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-low-then-low-first-of-range",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\udc00\\udc00\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with an exception text for a lone surrogate (brief 5.2: it becomes U+FFFD)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a member without a colon",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-missing-colon",
+      "input": {
+        "body": "{\"box_uid\" \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "two members without a comma",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-missing-comma",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\" \"box_name\": \"x\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a member name that is no string",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-name-not-a-string",
+      "input": {
+        "body": "{box_uid: \"nmb-abcd-efgh-jkmn\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a NUL byte after the body",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-nul-after-body",
+      "input": {
+        "body_hex": "7b22626f785f756964223a20226e6d622d616263642d656667682d6a6b6d6e227d00",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "0, -0, 0.0, 0e0 and -0.0e-0 are all zero",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "speedtests": [
+            {
+              "down_bps": 0,
+              "id": 1,
+              "jitter_us": 0,
+              "loss_pct": 0,
+              "ping_us": 0,
+              "up_bps": 0
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.scanner-number-zero-forms",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"down_bps\": 0, \"up_bps\": -0, \"ping_us\": 0.0, \"jitter_us\": 0e0, \"loss_pct\": -0.0e-0}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the last high half with the first low half is U+10FC00; the first high half with the last low half is U+103FF",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "􏰀 𐏿"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-pair-at-the-ends",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\udbff\\udc00 \\ud800\\udfff\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a body as Python's json.dumps writes it: \", \" and \": \" separators, non-ASCII as \\u escapes, a character above U+FFFF as a pair",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "Mérő 📦"
+          },
+          "speedtests": [
+            {
+              "error": "időtúllépés\nline 2",
+              "id": 1,
+              "loss_pct": 0.5
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.scanner-python-ensure-ascii-body",
+      "input": {
+        "body": "{\"protocol\": 1, \"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"M\\u00e9r\\u0151 \\ud83d\\udce6\", \"speedtests\": [{\"id\": 1, \"error\": \"id\\u0151t\\u00fall\\u00e9p\\u00e9s\\nline 2\", \"loss_pct\": 0.5}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065", "REQ-RM-0141"]
+    },
+    {
+      "desc": "a raw LF inside a string",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-raw-newline-in-string",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"a\nb\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a raw NUL inside a string",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-raw-nul-in-string",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"a\u0000b\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "0x20 and 0x7e, the ends of the bytes that stand for themselves, are kept",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": " ~"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-raw-space-and-tilde",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \" ~\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a raw TAB inside a string (JSON wants it escaped)",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-raw-tab-in-string",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"a\tb\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python's decoder refuses it too (brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a raw byte 0x1f inside a member name",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-raw-unit-separator-in-name",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"a\u001fb\": 1}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a raw byte 0x1f, the last control character, inside a string",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-raw-unit-separator-in-string",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"a\u001fb\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "raw UTF-8 as the native client writes it",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "é 中 😀"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-raw-utf8",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"é 中 😀\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "single quotes are no strings",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-single-quotes",
+      "input": {
+        "body": "{'box_uid': 'nmb-abcd-efgh-jkmn'}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a surrogate pair as Python writes a character above U+FFFF",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "😀"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-surrogate-pair",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"\\ud83d\\ude00\"}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "1. is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-dot-without-digit",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": 1.}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "1e+ is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-exponent-sign-only",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": 1e+}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "1e is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-exponent-without-digit",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": 1e}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "0x10 is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-hex",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": 0x10}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": ".5 is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-leading-dot",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": .5}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "01 is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-leading-zero",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": 01}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "nan is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-lower-nan",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": nan}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "-NaN is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-minus-nan",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": -NaN}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "- is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-minus-only",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": -}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "None is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-none",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": None}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "+Infinity is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-plus-infinity",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": +Infinity}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "+1 is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-plus-sign",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": +1}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "Inf is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-short-infinity",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": Inf}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "--1 is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-two-minus",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": --1}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "NULL is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-upper-null",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": NULL}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "True is no token",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-token-upper-true",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"sent_at\": True}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "NaN, Infinity and -Infinity may stand wherever a value may: in a skipped value, a list, an unknown member",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "failed": {
+            "head.sent_at": 1
+          },
+          "skipped": {
+            "speedtests": 1
+          }
+        }
+      },
+      "id": "collector.ingest_decode.scanner-tokens-non-finite-anywhere",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"later\": [NaN, Infinity, -Infinity, {\"a\": NaN}], \"sent_at\": Infinity, \"speedtests\": [NaN]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "what Python's json.dumps writes for a float that is not finite (NF-C11)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a comma before the closing bracket",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-trailing-comma-array",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [1,]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a comma before the closing brace",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-trailing-comma-object",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\",}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "something after the object",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-trailing-garbage",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\"} x",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "the body ends in the middle of a row",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-truncated",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "two objects",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-two-objects",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\"}{}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a string without its closing quote",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-unterminated-string",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": \"abc",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "space, TAB, LF and CR between all tokens",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "speedtests": [
+            {
+              "id": 1
+            },
+            {
+              "id": 2
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.scanner-white-space",
+      "input": {
+        "body": " \t\u000d\n{ \"box_uid\" :\t\"nmb-abcd-efgh-jkmn\" ,\u000d\n\"speedtests\" : [ { \"id\" : 1 } , { \"id\" : 2 } ] }\n ",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a body of white space only",
+      "expect": {
+        "error": {
+          "code": "invalid_json"
+        }
+      },
+      "id": "collector.ingest_decode.scanner-white-space-only",
+      "input": {
+        "body": "  \n ",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python answers 400 with its parser's own message (NF-29; brief 5.1: fixed error texts)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    }
+  ]
+}

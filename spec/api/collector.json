@@ -1,0 +1,1173 @@
+{
+  "$schema": "meta/api-collector.schema.json",
+  "format": 1,
+  "compat": "nmb-collector-protocol-1",
+  "desc": "Protocol 1 of the collector: what a box (the Python version or the native build) sends to POST /api/ingest and POST /api/poll, and how the native collector reads it. The Python wire is unchanged; the reading rules are the native server's. Members marked python false in errors are answers the Python server never sends. Texts of answers are fixed. The log and audit route is not part of this file until its contract is accepted. The meta-schema checks only the form of this file. What it cannot express is checked by the Go tests of internal/collector/wire (spec_test.go, specform_test.go) and must be re-implemented for a second code base: no code of errors, name of limits, codes, objects, members of one object or id of rules twice; every text member with max_bytes and every int member with min and max; every of, rows, codes, body and max_body naming an entry; no error text that needs a JSON escape; no member the meta-schema does not have; and that tables, limits, texts, paths, on_fail, the python flags and the rules' texts equal the code.",
+  "contract": [
+    "F-04e 4.20 (the collector protocol) as read on pkg/F-04@4ce2ae9",
+    "docs/briefs/S-13.md sections 4, 5.1, 5.2, 5.5, 5.8",
+    "docs/briefs/S-13.md section 16, B-17 (a) to (h): the corrections to F-04e 4.20 accepted on 2026-12-02",
+    "nmb/collector/client.py@ad3758c and nmb/collector/server.py@ad3758c (the Python reference)"
+  ],
+  "limits": [
+    {
+      "desc": "default of the server's --max-body; a longer /api/ingest body: body_too_large",
+      "name": "max_body_ingest",
+      "unit": "bytes",
+      "value": 8388608
+    },
+    {
+      "desc": "a longer /api/poll body: body_too_large",
+      "name": "max_body_poll",
+      "unit": "bytes",
+      "value": 262144
+    },
+    {
+      "desc": "elements of speedtests, skipped ones included",
+      "name": "speedtests",
+      "unit": "count",
+      "value": 2000
+    },
+    {
+      "desc": "elements of ping_hours",
+      "name": "ping_hours",
+      "unit": "count",
+      "value": 5000
+    },
+    {
+      "desc": "elements of corrections",
+      "name": "corrections",
+      "unit": "count",
+      "value": 20000
+    },
+    {
+      "desc": "elements of events",
+      "name": "events",
+      "unit": "count",
+      "value": 2000
+    },
+    {
+      "desc": "elements of results",
+      "name": "results",
+      "unit": "count",
+      "value": 100
+    },
+    {
+      "desc": "commands in one poll answer",
+      "name": "commands_per_poll",
+      "unit": "count",
+      "value": 5
+    },
+    {
+      "desc": "largest server_id of a speedtest command",
+      "name": "server_id_max",
+      "unit": "count",
+      "value": 9999999
+    },
+    {
+      "desc": "a longer number text is not converted: its member fails",
+      "name": "number_text",
+      "unit": "bytes",
+      "value": 40
+    },
+    {
+      "desc": "a member name, decoded",
+      "name": "member_name",
+      "unit": "bytes",
+      "value": 64
+    },
+    {
+      "desc": "different unknown member names in one object; a known limit: a later client that adds more than 32 members to one object is refused",
+      "name": "unknown_members",
+      "unit": "count",
+      "value": 32
+    },
+    {
+      "desc": "the body object is level 1; a list, isp or diagnostics level 2; a row level 3",
+      "name": "depth_known",
+      "unit": "levels",
+      "value": 3
+    },
+    {
+      "desc": "containers inside a value that is skipped, the value itself counted",
+      "name": "depth_skipped",
+      "unit": "levels",
+      "value": 8
+    },
+    {
+      "desc": "a longer text is no code of any list",
+      "name": "code_text",
+      "unit": "bytes",
+      "value": 32
+    },
+    {
+      "desc": "a longer text is no address",
+      "name": "ip_text",
+      "unit": "bytes",
+      "value": 64
+    },
+    {
+      "desc": "shortest box id",
+      "name": "box_uid_min",
+      "unit": "bytes",
+      "value": 10
+    },
+    {
+      "desc": "longest box id",
+      "name": "box_uid_max",
+      "unit": "bytes",
+      "value": 40
+    },
+    {
+      "desc": "a time further ahead of the server's clock is not trusted",
+      "name": "future_ms",
+      "unit": "ms",
+      "value": 86400000
+    }
+  ],
+  "codes": [
+    {
+      "name": "trigger",
+      "source": "F-04b 3.4 on pkg/F-04@4ce2ae9",
+      "values": ["schedule", "manual", "telegram", "web"]
+    },
+    {
+      "name": "status",
+      "source": "F-04b 3.4 on pkg/F-04@4ce2ae9",
+      "values": ["ok", "skipped_busy", "error"]
+    },
+    {
+      "name": "engine",
+      "source": "F-04b 3.4 on pkg/F-04@4ce2ae9, with every native engine (brief S-13 5.2, B-8): librespeed is native only",
+      "values": ["ookla", "cloudflare", "fastcom", "rtr", "iperf3", "librespeed"]
+    },
+    {
+      "name": "client_ip_source",
+      "source": "F-04b 3.4 on pkg/F-04@4ce2ae9",
+      "values": ["engine", "lookup", "socket", "local"]
+    },
+    {
+      "name": "box_mode",
+      "source": "F-04b 3.4 on pkg/F-04@4ce2ae9; nmb/common/net_setup.py@ad3758c:38",
+      "values": ["standalone", "mode_a", "mode_b"]
+    },
+    {
+      "name": "uplink_kind",
+      "source": "F-04b 3.4 on pkg/F-04@4ce2ae9; net_setup.py@ad3758c:39",
+      "values": ["ethernet", "pppoe", "wifi", "usb", "bridge", "passthrough", "lag"]
+    },
+    {
+      "name": "isp_path",
+      "source": "F-04b 3.4 on pkg/F-04@4ce2ae9; net_setup.py@ad3758c:40",
+      "values": ["direct_pppoe", "direct_public", "direct_cgnat", "behind_router"]
+    },
+    {
+      "name": "setup_source",
+      "source": "F-04b 3.4 on pkg/F-04@4ce2ae9; net_setup.py@ad3758c:41",
+      "values": ["recorded", "changed", "derived"]
+    },
+    {
+      "name": "severity",
+      "source": "F-04b 3.4 on pkg/F-04@4ce2ae9; a box never sends debug",
+      "values": ["debug", "info", "warn", "crit"]
+    },
+    {
+      "name": "command_engine",
+      "source": "collector/server.py@ad3758c, constant ENGINES; the engines a speedtest command may name",
+      "values": ["ookla", "rtr", "cloudflare", "fastcom", "all"]
+    }
+  ],
+  "objects": [
+    {
+      "desc": "the body of POST /api/ingest, members in the order the Python client writes them (collector/client.py@ad3758c, function build_payload)",
+      "members": [
+        {
+          "max": 1,
+          "min": 1,
+          "name": "protocol",
+          "note": "absent, or a number whose value is the integer 1 (rule value.protocol); anything else, null included: unsupported_protocol",
+          "on_fail": "refuse",
+          "type": "int"
+        },
+        {
+          "name": "box_uid",
+          "on_fail": "refuse",
+          "type": "box_uid"
+        },
+        {
+          "max_bytes": 80,
+          "name": "box_name",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max_bytes": 80,
+          "name": "case_id",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max_bytes": 40,
+          "name": "app_version",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max": 9007199254740991,
+          "min": 0,
+          "name": "sent_at",
+          "note": "the Python server does not read it",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "name": "isp",
+          "of": "isp",
+          "on_fail": "refuse",
+          "type": "object"
+        },
+        {
+          "name": "speedtests",
+          "of": "speed_row",
+          "on_fail": "refuse",
+          "rows": "speedtests",
+          "type": "list"
+        },
+        {
+          "name": "ping_hours",
+          "of": "ping_hour",
+          "on_fail": "refuse",
+          "rows": "ping_hours",
+          "type": "list"
+        },
+        {
+          "name": "corrections",
+          "note": "absent from boxes older than b8fb934",
+          "of": "correction",
+          "on_fail": "refuse",
+          "rows": "corrections",
+          "type": "list"
+        },
+        {
+          "name": "share_diagnostics",
+          "on_fail": "no_consent",
+          "type": "flag"
+        },
+        {
+          "name": "allow_remote_control",
+          "on_fail": "no_consent",
+          "type": "flag"
+        },
+        {
+          "name": "events",
+          "note": "stored only with share_diagnostics true in the same body (the store's rule)",
+          "of": "event",
+          "on_fail": "refuse",
+          "rows": "events",
+          "type": "list"
+        },
+        {
+          "name": "diagnostics",
+          "note": "stored only with share_diagnostics true in the same body (the store's rule)",
+          "of": "diagnostics",
+          "on_fail": "refuse",
+          "type": "object"
+        }
+      ],
+      "name": "ingest"
+    },
+    {
+      "desc": "the member isp of an ingest body",
+      "members": [
+        {
+          "max_bytes": 120,
+          "name": "name",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max_bytes": 80,
+          "name": "account_id",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max": 100000,
+          "name": "contract_down_mbps",
+          "on_fail": "null",
+          "type": "real"
+        },
+        {
+          "max": 100000,
+          "name": "contract_up_mbps",
+          "on_fail": "null",
+          "type": "real"
+        },
+        {
+          "max_bytes": 40,
+          "name": "connection_type",
+          "on_fail": "null",
+          "type": "text"
+        }
+      ],
+      "name": "isp"
+    },
+    {
+      "desc": "one element of speedtests: the 32 members of collector/client.py@ad3758c, constant SPEED_FIELDS, in its order. Older boxes send the first 23, 28 or 29 of them; a member that is absent is NULL",
+      "members": [
+        {
+          "max": 9007199254740991,
+          "min": 1,
+          "name": "id",
+          "on_fail": "skip_row",
+          "type": "int"
+        },
+        {
+          "max": 9007199254740991,
+          "min": 0,
+          "name": "ts",
+          "note": "more than future_ms ahead of the server's clock: NULL, counted (rule row.speed)",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "codes": "trigger",
+          "name": "trigger",
+          "on_fail": "null",
+          "type": "code"
+        },
+        {
+          "codes": "status",
+          "name": "status",
+          "on_fail": "null",
+          "type": "code"
+        },
+        {
+          "codes": "engine",
+          "name": "engine",
+          "on_fail": "null",
+          "type": "code"
+        },
+        {
+          "max": 2147483647,
+          "min": 0,
+          "name": "server_id",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "max_bytes": 512,
+          "name": "server_name",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max_bytes": 512,
+          "name": "server_host",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max_bytes": 512,
+          "name": "server_location",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max": 1000000000000,
+          "min": 0,
+          "name": "down_bps",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "max": 1000000000000,
+          "min": 0,
+          "name": "up_bps",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "max": 60000000,
+          "min": 0,
+          "name": "ping_us",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "max": 60000000,
+          "min": 0,
+          "name": "jitter_us",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "max": 100,
+          "name": "loss_pct",
+          "on_fail": "null",
+          "type": "real"
+        },
+        {
+          "max": 60000,
+          "name": "down_loaded_lat_ms",
+          "on_fail": "null",
+          "type": "real"
+        },
+        {
+          "max": 60000,
+          "name": "up_loaded_lat_ms",
+          "on_fail": "null",
+          "type": "real"
+        },
+        {
+          "max_bytes": 512,
+          "name": "bufferbloat_grade",
+          "note": "a code of a list its owner has not written yet (F-04b 3.4); read as text, as the Python server does, until then",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max_bytes": 512,
+          "name": "connection_type",
+          "note": "as bufferbloat_grade",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "name": "client_ip",
+          "on_fail": "null",
+          "type": "ip"
+        },
+        {
+          "name": "client_ipv6",
+          "on_fail": "null",
+          "type": "ip"
+        },
+        {
+          "max_bytes": 512,
+          "name": "result_url",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max_bytes": 512,
+          "name": "error",
+          "note": "multi-line",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max_bytes": 512,
+          "name": "bound_iface",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max": 9007199254740991,
+          "min": 0,
+          "name": "cycle_ts",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "max": 86400000,
+          "min": 0,
+          "name": "duration_ms",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "max_bytes": 512,
+          "name": "nmb_version",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "codes": "box_mode",
+          "name": "box_mode",
+          "on_fail": "null",
+          "type": "code"
+        },
+        {
+          "codes": "client_ip_source",
+          "name": "client_ip_source",
+          "on_fail": "null",
+          "type": "code"
+        },
+        {
+          "name": "server_ip",
+          "on_fail": "null",
+          "type": "ip"
+        },
+        {
+          "codes": "uplink_kind",
+          "name": "uplink_kind",
+          "on_fail": "null",
+          "type": "code"
+        },
+        {
+          "codes": "isp_path",
+          "name": "isp_path",
+          "on_fail": "null",
+          "type": "code"
+        },
+        {
+          "codes": "setup_source",
+          "name": "setup_source",
+          "on_fail": "null",
+          "type": "code"
+        }
+      ],
+      "name": "speed_row"
+    },
+    {
+      "desc": "one element of ping_hours",
+      "members": [
+        {
+          "max": 9007199254740991,
+          "min": 0,
+          "name": "hour",
+          "note": "also skipped: not a multiple of 3,600,000, or more than future_ms ahead (rule row.ping)",
+          "on_fail": "skip_row",
+          "type": "int"
+        },
+        {
+          "max_bytes": 120,
+          "name": "target",
+          "note": "also skipped when empty",
+          "on_fail": "skip_row",
+          "type": "text"
+        },
+        {
+          "max_bytes": 120,
+          "name": "label",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max": 2147483647,
+          "min": 0,
+          "name": "sent",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "max": 2147483647,
+          "min": 0,
+          "name": "lost",
+          "note": "more than sent: NULL, counted",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "max": 60000000,
+          "min": 0,
+          "name": "rtt_min_us",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "max": 60000000,
+          "min": 0,
+          "name": "rtt_avg_us",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "max": 60000000,
+          "min": 0,
+          "name": "rtt_max_us",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "max": 60000000,
+          "min": 0,
+          "name": "jitter_us",
+          "on_fail": "null",
+          "type": "int"
+        }
+      ],
+      "name": "ping_hour"
+    },
+    {
+      "desc": "one element of corrections: a new value for one member of a speed row the box sent earlier",
+      "members": [
+        {
+          "max": 9007199254740991,
+          "min": 1,
+          "name": "cid",
+          "note": "the box's cursor; not needed by the server",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "max": 9007199254740991,
+          "min": 1,
+          "name": "id",
+          "on_fail": "skip_row",
+          "type": "int"
+        },
+        {
+          "max_bytes": 64,
+          "name": "field",
+          "note": "the name of a member of speed_row other than id and ts, else the correction is skipped",
+          "on_fail": "skip_row",
+          "type": "text"
+        },
+        {
+          "name": "value",
+          "note": "read by the type of the member that field names (rules correction.*)",
+          "on_fail": "see_rule",
+          "type": "raw"
+        }
+      ],
+      "name": "correction"
+    },
+    {
+      "desc": "one element of events",
+      "members": [
+        {
+          "max": 9007199254740991,
+          "min": 1,
+          "name": "id",
+          "on_fail": "skip_row",
+          "type": "int"
+        },
+        {
+          "max": 9007199254740991,
+          "min": 0,
+          "name": "ts",
+          "note": "as speed_row.ts",
+          "on_fail": "null",
+          "type": "int"
+        },
+        {
+          "codes": "severity",
+          "name": "severity",
+          "on_fail": "null",
+          "type": "code"
+        },
+        {
+          "max_bytes": 40,
+          "name": "source",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max_bytes": 80,
+          "name": "kind",
+          "on_fail": "null",
+          "type": "text"
+        },
+        {
+          "max_bytes": 2000,
+          "name": "detail",
+          "note": "multi-line",
+          "on_fail": "null",
+          "type": "text"
+        }
+      ],
+      "name": "event"
+    },
+    {
+      "desc": "the member diagnostics of an ingest body: one report",
+      "members": [
+        {
+          "max": 9007199254740991,
+          "min": 0,
+          "name": "ts",
+          "note": "also not stored when more than future_ms ahead (rule row.diagnostics)",
+          "on_fail": "not_stored",
+          "type": "int"
+        },
+        {
+          "max_bytes": 2000000,
+          "name": "markdown",
+          "note": "a JSON string, else the report is not stored; multi-line; cut to max_bytes",
+          "on_fail": "not_stored",
+          "type": "raw"
+        }
+      ],
+      "name": "diagnostics"
+    },
+    {
+      "desc": "the body of POST /api/poll (no protocol member)",
+      "members": [
+        {
+          "name": "box_uid",
+          "on_fail": "refuse",
+          "type": "box_uid"
+        },
+        {
+          "name": "allow_remote_control",
+          "on_fail": "no_consent",
+          "type": "flag"
+        },
+        {
+          "name": "results",
+          "null_ok": true,
+          "of": "result",
+          "on_fail": "refuse",
+          "rows": "results",
+          "type": "list"
+        }
+      ],
+      "name": "poll"
+    },
+    {
+      "desc": "one element of results: what the box reports about a command it was handed",
+      "members": [
+        {
+          "max": 9007199254740991,
+          "min": 1,
+          "name": "id",
+          "on_fail": "skip_row",
+          "type": "int"
+        },
+        {
+          "name": "ok",
+          "note": "true is 1, false is 0",
+          "on_fail": "null",
+          "type": "bool"
+        },
+        {
+          "max_bytes": 2000,
+          "name": "message",
+          "note": "multi-line",
+          "on_fail": "null",
+          "type": "text"
+        }
+      ],
+      "name": "result"
+    }
+  ],
+  "requests": [
+    {
+      "body": "ingest",
+      "max_body": "max_body_ingest",
+      "method": "POST",
+      "path": "/api/ingest"
+    },
+    {
+      "body": "poll",
+      "max_body": "max_body_poll",
+      "method": "POST",
+      "path": "/api/poll"
+    }
+  ],
+  "errors": [
+    {
+      "by": "decoder",
+      "code": "empty_body",
+      "python": false,
+      "status": 400,
+      "text": "empty body",
+      "when": "the body has no byte (Content-Length absent or 0)"
+    },
+    {
+      "by": "decoder",
+      "code": "body_too_large",
+      "python": true,
+      "status": 413,
+      "text": "body too large",
+      "when": "the body is longer than the route's limit"
+    },
+    {
+      "by": "decoder",
+      "code": "invalid_json",
+      "python": false,
+      "status": 400,
+      "text": "invalid json",
+      "when": "the body is not one value of the grammar of rule scan.grammar, or something other than white space follows it"
+    },
+    {
+      "by": "decoder",
+      "code": "not_an_object",
+      "python": true,
+      "status": 400,
+      "text": "expected a JSON object",
+      "when": "the body is a well-formed value that is not an object"
+    },
+    {
+      "by": "decoder",
+      "code": "duplicate_member",
+      "python": false,
+      "status": 400,
+      "text": "duplicate member",
+      "when": "an object has two members of the same name, at any level"
+    },
+    {
+      "by": "decoder",
+      "code": "nesting_too_deep",
+      "python": false,
+      "status": 400,
+      "text": "nesting too deep",
+      "when": "a skipped value nests deeper than depth_skipped"
+    },
+    {
+      "by": "decoder",
+      "code": "member_name_too_long",
+      "python": false,
+      "status": 400,
+      "text": "member name too long",
+      "when": "a member name is longer than member_name"
+    },
+    {
+      "by": "decoder",
+      "code": "too_many_unknown_members",
+      "python": false,
+      "status": 400,
+      "text": "too many unknown members",
+      "when": "an object has more than unknown_members unknown names"
+    },
+    {
+      "by": "decoder",
+      "code": "wrong_shape",
+      "python": false,
+      "status": 400,
+      "text": "wrong shape",
+      "when": "a member that must be a list or an object holds another type"
+    },
+    {
+      "by": "decoder",
+      "code": "too_many_rows",
+      "python": true,
+      "status": 400,
+      "text": "too many rows in one upload",
+      "when": "a list of an ingest body has more elements than its limit"
+    },
+    {
+      "by": "decoder",
+      "code": "too_many_results",
+      "python": false,
+      "status": 400,
+      "text": "too many results",
+      "when": "results has more elements than its limit"
+    },
+    {
+      "by": "decoder",
+      "code": "unsupported_protocol",
+      "python": false,
+      "status": 400,
+      "text": "unsupported protocol",
+      "when": "protocol is there and is not 1"
+    },
+    {
+      "by": "decoder",
+      "code": "invalid_box_uid",
+      "python": true,
+      "status": 400,
+      "text": "invalid box_uid",
+      "when": "box_uid is absent, not a JSON string, or fails the strict rule"
+    },
+    {
+      "by": "server",
+      "code": "invalid_token",
+      "python": true,
+      "status": 401,
+      "text": "invalid token",
+      "when": "no valid bearer token"
+    },
+    {
+      "by": "server",
+      "code": "other_token",
+      "python": true,
+      "status": 403,
+      "text": "this box uploads with another token",
+      "when": "the box is bound to another token, or waits for the operator"
+    },
+    {
+      "by": "server",
+      "code": "box_limit",
+      "python": false,
+      "status": 403,
+      "text": "box limit of this token reached",
+      "when": "a new box id on a token at its box limit"
+    },
+    {
+      "by": "server",
+      "code": "transfer_encoding",
+      "python": false,
+      "status": 400,
+      "text": "transfer encoding not supported",
+      "when": "the request has a Transfer-Encoding header"
+    },
+    {
+      "by": "server",
+      "code": "method_not_allowed",
+      "python": false,
+      "status": 405,
+      "text": "method not allowed",
+      "when": "a method other than POST on a box route"
+    },
+    {
+      "by": "server",
+      "code": "unsupported_encoding",
+      "python": false,
+      "status": 415,
+      "text": "unsupported encoding",
+      "when": "a Content-Encoding other than identity"
+    },
+    {
+      "by": "server",
+      "code": "too_many_requests",
+      "python": false,
+      "status": 429,
+      "text": "too many requests",
+      "when": "a request rate or in-flight limit of the token or box"
+    },
+    {
+      "by": "server",
+      "code": "storage_limit_box",
+      "python": false,
+      "status": 507,
+      "text": "storage limit of this box reached",
+      "when": "the box is at a row cap"
+    },
+    {
+      "by": "server",
+      "code": "storage_limit_token",
+      "python": false,
+      "status": 507,
+      "text": "storage limit of this token reached",
+      "when": "the token is at its storage quota"
+    },
+    {
+      "by": "server",
+      "code": "conflict_limit_box",
+      "python": false,
+      "status": 507,
+      "text": "conflict limit of this box reached",
+      "when": "the box's conflict table is full"
+    },
+    {
+      "by": "server",
+      "code": "storage_full",
+      "python": false,
+      "status": 503,
+      "text": "storage full",
+      "when": "the data folder is below its free-space floor"
+    },
+    {
+      "by": "server",
+      "code": "busy",
+      "python": false,
+      "status": 503,
+      "text": "busy, try later",
+      "when": "no room for the body or no decode slot within the wait bound"
+    },
+    {
+      "by": "server",
+      "code": "settings_unavailable",
+      "python": false,
+      "status": 503,
+      "text": "settings unavailable",
+      "when": "the settings file could not be read for longer than its bound"
+    },
+    {
+      "by": "server",
+      "code": "internal_error",
+      "python": false,
+      "status": 500,
+      "text": "internal error",
+      "when": "the server's own fault, never a body's: a decoder called without a clock (rule clock.required), or the answer of 'not refused' asked for"
+    }
+  ],
+  "answers": [
+    {
+      "body": "{\"ok\": true, \"added\": {\"speedtests\": 2, \"ping_hours\": 1, \"events\": 0, \"diagnostics\": 0, \"corrected\": 0}}",
+      "desc": "an upload was stored: five counts in this order, each a decimal integer",
+      "name": "added",
+      "status": 200
+    },
+    {
+      "body": "{\"ok\": true, \"commands\": [{\"id\": 3, \"kind\": \"speedtest\", \"args\": {\"engine\": \"rtr\", \"server_id\": 5}}, {\"id\": 4, \"kind\": \"upload\", \"args\": {}}]}",
+      "desc": "a poll was taken: at most commands_per_poll commands, oldest first; an empty list is []",
+      "name": "commands",
+      "status": 200
+    },
+    {
+      "body": "{\"ok\": false, \"error\": \"invalid box_uid\"}",
+      "desc": "every refusal: the status and the text of one entry of errors; the text is written as it stands (no text needs an escape)",
+      "name": "refusal",
+      "status": 400
+    }
+  ],
+  "commands": [
+    {
+      "args": "{\"engine\": <a code of command_engine>} and, only when a server is named, \"server_id\": 1..server_id_max after it",
+      "kind": "speedtest"
+    },
+    {
+      "args": "{}",
+      "kind": "diagnostics"
+    },
+    {
+      "args": "{}",
+      "kind": "upload"
+    }
+  ],
+  "rules": [
+    {
+      "id": "scan.body",
+      "text": "The body is the bytes the request's Content-Length declares, held in memory. No byte: empty_body. Longer than the route's limit: body_too_large. Otherwise it must be exactly one JSON value, an object, with nothing but white space before and after it. White space is space, TAB, LF and CR, nothing else (no byte order mark). A well-formed value of another type: not_an_object. Anything else: invalid_json."
+    },
+    {
+      "id": "scan.grammar",
+      "text": "The grammar is RFC 8259, strict: no comment, no trailing comma, no leading zero and no plus sign in a number, at least one digit on each side of a decimal point and in an exponent, the words true, false and null in lower case. Three more tokens may stand where a value may stand: NaN, Infinity and -Infinity (a Python box writes them for a float that is not finite). -NaN and +Infinity are not tokens."
+    },
+    {
+      "id": "scan.string",
+      "text": "A string is decoded: the escapes \\\" \\\\ \\/ \\b \\f \\n \\r \\t and \\u with four hex digits of either case. A \\u escape of U+D800..U+DBFF followed at once by a \\u escape of U+DC00..U+DFFF is one character; any other surrogate escape is U+FFFD and what follows it is read on its own. Any other escape, and a raw byte below 0x20, is invalid_json. Bytes outside escapes are UTF-8 (RFC 3629: shortest form, no surrogate, at most U+10FFFF); a byte that starts no valid sequence becomes U+FFFD by itself and decoding goes on at the next byte."
+    },
+    {
+      "id": "scan.name",
+      "text": "A member name is decoded like any string (scan.string, without the text rule) and compared by its decoded bytes, exactly (no case folding, no normalisation). Two names that differ only in bytes or escapes that become U+FFFD are therefore the same name. A decoded name longer than member_name: member_name_too_long."
+    },
+    {
+      "id": "scan.duplicate",
+      "text": "Two members of one object with the same decoded name: duplicate_member. This holds for known and unknown names, at every level, also inside a value that is skipped."
+    },
+    {
+      "id": "scan.unknown",
+      "text": "A member whose name its object's table does not have is skipped: its value is checked by the grammar and by scan.duplicate and scan.depth, and is otherwise not read. One object may have at most unknown_members different unknown names; one more: too_many_unknown_members."
+    },
+    {
+      "id": "scan.depth",
+      "text": "A value is skipped when it is the value of an unknown member, an element of a list that is not an object, an array or object where a scalar is expected, the value of a flag that is not true, a box_uid that is not a string, or the wrong type for a list or object member. A skipped value may nest arrays and objects depth_skipped levels deep, itself counted as the first; one level more: nesting_too_deep."
+    },
+    {
+      "id": "scan.order",
+      "text": "The body is scanned once from its first byte to its last; the first refusal met in that order is the answer. Only a body that scanned whole is then checked for unsupported_protocol and after that for invalid_box_uid. Nothing is stored from a refused body."
+    },
+    {
+      "id": "number.text",
+      "text": "A number is converted from its text as it stands in the body. A text longer than number_text is not converted: its member fails (value.fail). It must still be well-formed."
+    },
+    {
+      "id": "number.int",
+      "text": "An integer member takes the exact decimal value of the text, cut toward zero, without floating point: 11000.5 is 11000, 1e3 is 1000, -0.5 is 0, 9007199254740991.9 is 9007199254740991. The result must lie in min..max, else the member fails."
+    },
+    {
+      "id": "number.real",
+      "text": "A real member takes the IEEE 754 double nearest to the text's value, ties to even. A value beyond the largest double fails; a value too small for a double is 0; negative zero is 0. The result must lie in 0..max, else the member fails."
+    },
+    {
+      "id": "value.null",
+      "text": "A member that is absent or null is NULL and is not counted. An absent list is empty. An absent flag is no consent."
+    },
+    {
+      "id": "value.fail",
+      "text": "A value that is there and does not fit its member makes the member NULL; the row is kept and the member's name is counted for the log. That is: a non-finite token; a number outside the range or with a text over number_text; true or false where a number or text is expected; an array or object where a scalar is expected; a string where a number or a boolean is expected; a text that is no code of the member's list; a text that is no address."
+    },
+    {
+      "id": "value.text",
+      "text": "A text member takes a string: after decoding, every control character (U+0000..U+001F other than TAB and LF, U+007F, U+0080..U+009F) becomes U+FFFD; then the text is cut to max_bytes bytes of UTF-8 at a character boundary: the first character that does not fit ends the text. The empty string is the empty text, not NULL."
+    },
+    {
+      "id": "value.number_for_text",
+      "text": "A finite number where text is expected is the number's own bytes as they stand in the body (at most number_text), then cut to max_bytes. For a code member those bytes are compared with the list."
+    },
+    {
+      "id": "value.code",
+      "text": "A code member takes a text that equals one value of its list byte for byte (at most code_text bytes are read); anything else fails."
+    },
+    {
+      "id": "value.ip",
+      "text": "An address member takes the empty string as the empty text, or an address literal of at most ip_text bytes: IPv4 as four decimal numbers 0..255 without a leading zero; or IPv6 in any valid text form (RFC 4291 2.2: with or without ::, with or without an IPv4 dotted quad as the last 32 bits), without a zone. Anything else fails."
+    },
+    {
+      "id": "value.ip_form",
+      "text": "The kept form of an address. IPv4: the dotted quad. IPv6: eight groups of lower-case hex digits without leading zeros, the first of the longest runs of two or more zero groups written as :: (RFC 5952 4.1 to 4.3). The last 32 bits are written as a dotted quad only when the first 80 bits are zero and the next 16 are ffff (::ffff:192.0.2.1); in every other case as two hex groups: ::192.0.2.1 is kept as ::c000:201 and 64:ff9b::192.0.2.1 as 64:ff9b::c000:201. The inet_ntop of glibc writes other forms (a dotted quad for ::192.0.2.1), so a C code base must not use it for the kept form."
+    },
+    {
+      "id": "value.flag",
+      "text": "share_diagnostics and allow_remote_control: only the JSON value true is consent. Every other value of any type, and an absent member, is no consent and is never a refusal."
+    },
+    {
+      "id": "value.protocol",
+      "text": "protocol must be a number of at most number_text bytes whose value is the integer 1: 1, 1.0, 1e0 and 10e-1 are accepted; a value with a fraction (1.9, 1.0000000000000000000000001) is not cut but refused, like every other value: unsupported_protocol."
+    },
+    {
+      "id": "clock.required",
+      "text": "A decoder is given the server's clock in ms. Without one (0 or below) it refuses every body with internal_error, because every real time would read as in the future. 'More than future_ms ahead' is computed without overflow: t > now and t - now > future_ms."
+    },
+    {
+      "id": "value.bool",
+      "text": "results[].ok: true is 1, false is 0; anything else fails."
+    },
+    {
+      "id": "shape.list",
+      "text": "A list member must hold an array (results: null reads as empty), isp and diagnostics an object; another type: wrong_shape. An array with more elements than its limit: too_many_rows (results: too_many_results); every element counts, also one that is skipped. The refusal is given at the start of the first element over the limit, before that element is read: whatever stands there, also bytes that are no JSON, is not looked at."
+    },
+    {
+      "id": "row.element",
+      "text": "An element of a list that is not an object is skipped and counted. A member of a row that the row's table does not have is skipped (scan.unknown)."
+    },
+    {
+      "id": "row.speed",
+      "text": "A speed row is skipped and counted when id fails or is absent. A ts more than future_ms ahead of the server's clock is NULL and counted; the row is kept."
+    },
+    {
+      "id": "row.event",
+      "text": "An event is skipped and counted when id fails or is absent. ts as in row.speed."
+    },
+    {
+      "id": "row.ping",
+      "text": "A ping hour is skipped and counted unless hour is an integer in its range, a multiple of 3,600,000 and not more than future_ms ahead of the server's clock, and target is a text that is not empty. When sent and lost are both there and lost is larger, lost is NULL and counted."
+    },
+    {
+      "id": "row.correction",
+      "text": "A correction is skipped and counted unless id fits and field is a text that names a member of speed_row other than id and ts."
+    },
+    {
+      "id": "correction.null",
+      "text": "value absent or null: the member is set to NULL (the box asked for it)."
+    },
+    {
+      "id": "correction.skip",
+      "text": "A correction overwrites a stored measurement, so a value that does not fit leaves the correction out (skipped and counted) and never sets NULL: true or false, an array or an object, on every kind of member; a non-finite token; a number or a number as text of more than number_text bytes; text that is no number on an integer or real member; a value that fails value.code or value.ip on a code or address member."
+    },
+    {
+      "id": "correction.text",
+      "text": "value a string for an integer or real member (a Python box sends \"11.0\"): the decoded text must be [+-]digits[.digits][(e|E)[+-]digits] of at most number_text bytes; it is then converted by number.int or number.real."
+    },
+    {
+      "id": "correction.range",
+      "text": "A number, or a number as text, that is outside the member's range sets the member to NULL and is counted, as a fresh upload of that value would store NULL."
+    },
+    {
+      "id": "correction.other",
+      "text": "Every other value is read by the rules of the member's type: text by value.text, a number where text is expected by value.number_for_text."
+    },
+    {
+      "id": "row.result",
+      "text": "A result is skipped and counted when id fails or is absent."
+    },
+    {
+      "id": "row.diagnostics",
+      "text": "The report is stored only when markdown is a JSON string and ts fits and is not more than future_ms ahead of the server's clock. markdown is read by value.text. A decoder tells the four other cases apart: no member, no usable ts, no text, a ts in the future."
+    },
+    {
+      "id": "uid.strict",
+      "text": "box_uid must be a JSON string whose decoded bytes are: the four bytes nmb-, then only ASCII letters, ASCII digits and the hyphen, box_uid_min to box_uid_max bytes in all. Python's own rule (the prefix and a count of characters) is never used."
+    },
+    {
+      "id": "answer.bytes",
+      "text": "Answer bodies are written with a comma and a space between members and elements, a colon and a space after a name, the members in the order of answers, integers in decimal. An error text is one of errors; no answer ever holds a byte of the request. There is no answer for 'not refused': a writer asked for it writes internal_error."
+    },
+    {
+      "id": "bound.memory",
+      "text": "A decoder holds, beside the body, state of a fixed size and one decoded row; it allocates nothing in proportion to the number of rows. The report text is the one large value: at most markdown's max_bytes, once."
+    },
+    {
+      "id": "bound.time",
+      "text": "Every byte of the body is read a bounded number of times, whatever the body holds: time is linear in its length. No input makes a decoder stop the program."
+    },
+    {
+      "id": "pass.two",
+      "text": "A decoder may read the body in two steps: one pass that finds every refusal, then the rows one by one. The second step reads each row by the same rules and can no longer refuse."
+    }
+  ]
+}

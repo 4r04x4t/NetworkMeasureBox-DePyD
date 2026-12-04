@@ -1,0 +1,156 @@
+{
+  "$schema": "meta/vector.schema.json",
+  "area": "collector",
+  "desc": "T-COL-01: a number where text is expected is the number's own text as it stands in the body.",
+  "format": 1,
+  "op": "ingest_decode",
+  "vectors": [
+    {
+      "desc": "\"box_name\": 7 stores the text 7",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "head": {
+            "box_name": "7"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.number-as-text-box-name-seven",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": 7}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a number where text is expected, in isp, a ping hour and an event",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "events": [
+            {
+              "detail": "6",
+              "id": 1,
+              "kind": "5",
+              "source": "4"
+            }
+          ],
+          "isp": {
+            "account_id": "20",
+            "connection_type": "3.5",
+            "name": "1"
+          },
+          "ping_hours": [
+            {
+              "hour": 1800000000000,
+              "label": "9",
+              "target": "8"
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.number-as-text-every-text-member",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"isp\": {\"name\": 1, \"account_id\": 20, \"connection_type\": 3.5}, \"ping_hours\": [{\"hour\": 1800000000000, \"target\": 8, \"label\": 9}], \"events\": [{\"id\": 1, \"source\": 4, \"kind\": 5, \"detail\": 6}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "a non-finite token and a number text of 41 bytes where text is expected store NULL",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "failed": {
+            "head.box_name": 1,
+            "head.case_id": 1
+          },
+          "head": {
+            "app_version": "1234567890123456789012345678901234567890"
+          }
+        }
+      },
+      "id": "collector.ingest_decode.number-as-text-non-finite-and-long",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": NaN, \"case_id\": 12345678901234567890123456789012345678901, \"app_version\": 1234567890123456789012345678901234567890}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores the value as sent or converted (NF-13; brief 5.2: a value outside its type or range is NULL)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "\"server_name\": 12.50 stores the text 12.50: the number's own bytes, not a re-written number",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "speedtests": [
+            {
+              "error": "1E+2",
+              "id": 1,
+              "server_host": "1e3",
+              "server_location": "-0",
+              "server_name": "12.50"
+            }
+          ]
+        }
+      },
+      "id": "collector.ingest_decode.number-as-text-server-name-keeps-its-spelling",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"speedtests\": [{\"id\": 1, \"server_name\": 12.50, \"server_host\": 1e3, \"server_location\": -0, \"error\": 1E+2}]}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores str(float): 12.5, 1000.0, 0, 100.0; equal only for whole numbers written plainly (brief 5.2: text rules, NF-20)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    },
+    {
+      "desc": "true, an array and an object where text is expected store NULL and are counted",
+      "expect": {
+        "output": {
+          "box_uid": "nmb-abcd-efgh-jkmn",
+          "failed": {
+            "head.app_version": 1,
+            "head.box_name": 1,
+            "head.case_id": 1
+          }
+        }
+      },
+      "id": "collector.ingest_decode.number-as-text-true-array-object",
+      "input": {
+        "body": "{\"box_uid\": \"nmb-abcd-efgh-jkmn\", \"box_name\": true, \"case_id\": [1, 2], \"app_version\": {\"v\": 1}}",
+        "now_ms": 1800000000000
+      },
+      "provenance": {
+        "added": "2026-12-02",
+        "by": "S-13a",
+        "python": "not_captured",
+        "python_note": "Python stores True and the print form of the list and dict (brief 5.2: value table, NF-13)",
+        "source": "written"
+      },
+      "req": ["REQ-RM-1065"]
+    }
+  ]
+}

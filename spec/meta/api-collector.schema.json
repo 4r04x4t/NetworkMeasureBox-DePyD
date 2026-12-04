@@ -1,0 +1,369 @@
+{
+  "$schema": "meta/schema.schema.json",
+  "$defs": {
+    "answer": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "type": "string",
+          "x-maxBytes": 400
+        },
+        "desc": {
+          "type": "string",
+          "x-maxBytes": 400
+        },
+        "name": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "status": {
+          "maximum": 599,
+          "minimum": 200,
+          "type": "integer"
+        }
+      },
+      "required": ["body", "desc", "name", "status"],
+      "type": "object"
+    },
+    "codes": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "source": {
+          "type": "string",
+          "x-maxBytes": 300
+        },
+        "values": {
+          "items": {
+            "type": "string",
+            "x-maxBytes": 32
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": ["name", "source", "values"],
+      "type": "object"
+    },
+    "command": {
+      "additionalProperties": false,
+      "properties": {
+        "args": {
+          "type": "string",
+          "x-maxBytes": 400
+        },
+        "kind": {
+          "type": "string",
+          "x-maxBytes": 32
+        }
+      },
+      "required": ["args", "kind"],
+      "type": "object"
+    },
+    "error": {
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "enum": ["decoder", "server"],
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "python": {
+          "type": "boolean"
+        },
+        "status": {
+          "maximum": 599,
+          "minimum": 400,
+          "type": "integer"
+        },
+        "text": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "when": {
+          "type": "string",
+          "x-maxBytes": 400
+        }
+      },
+      "required": ["by", "code", "python", "status", "text", "when"],
+      "type": "object"
+    },
+    "limit": {
+      "additionalProperties": false,
+      "properties": {
+        "desc": {
+          "type": "string",
+          "x-maxBytes": 300
+        },
+        "name": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "unit": {
+          "enum": ["bytes", "count", "levels", "ms"],
+          "type": "string"
+        },
+        "value": {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": ["desc", "name", "unit", "value"],
+      "type": "object"
+    },
+    "member": {
+      "additionalProperties": false,
+      "properties": {
+        "codes": {
+          "description": "type code: the name of the list in codes",
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "max": {
+          "description": "type int and real: the largest value",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_bytes": {
+          "description": "type text: bytes kept",
+          "maximum": 2147483647,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "min": {
+          "description": "type int: the smallest value (real: always 0)",
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "note": {
+          "type": "string",
+          "x-maxBytes": 400
+        },
+        "null_ok": {
+          "description": "type list: null reads as an empty list",
+          "type": "boolean"
+        },
+        "of": {
+          "description": "type list and object: the name of the entry in objects",
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "on_fail": {
+          "enum": ["null", "skip_row", "refuse", "no_consent", "not_stored", "see_rule"],
+          "type": "string"
+        },
+        "rows": {
+          "description": "type list: the name of the limit on its elements",
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "type": {
+          "enum": ["int", "real", "text", "code", "ip", "bool", "flag", "box_uid", "raw", "list", "object"],
+          "type": "string"
+        }
+      },
+      "required": ["name", "on_fail", "type"],
+      "type": "object"
+    },
+    "object": {
+      "additionalProperties": false,
+      "properties": {
+        "desc": {
+          "type": "string",
+          "x-maxBytes": 600
+        },
+        "members": {
+          "items": {
+            "$ref": "spec/meta/api-collector.schema.json#/$defs/member"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        "name": {
+          "type": "string",
+          "x-maxBytes": 64
+        }
+      },
+      "required": ["desc", "members", "name"],
+      "type": "object"
+    },
+    "request": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "max_body": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "method": {
+          "enum": ["POST"],
+          "type": "string"
+        },
+        "path": {
+          "type": "string",
+          "x-maxBytes": 64
+        }
+      },
+      "required": ["body", "max_body", "method", "path"],
+      "type": "object"
+    },
+    "rule": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "x-maxBytes": 64
+        },
+        "text": {
+          "type": "string",
+          "x-maxBytes": 1000
+        }
+      },
+      "required": ["id", "text"],
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "spec/api/collector.json: protocol 1 of the collector as both code bases read it (F-04e 4.20; brief S-13 4, 5.1, 5.2, 5.8, B-17). This meta-schema enforces only the form: the fixed compat name, closed objects with their required members, the lists of member types, failure rules and units, and a bound on every text, number and list. That a member table, a limit or an error text equals the code is checked by each code base's own test (Go: internal/collector/wire TestTablesMatchSpec).",
+  "properties": {
+    "$schema": {
+      "const": "meta/api-collector.schema.json",
+      "type": "string"
+    },
+    "answers": {
+      "items": {
+        "$ref": "spec/meta/api-collector.schema.json#/$defs/answer"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "type": "array"
+    },
+    "codes": {
+      "items": {
+        "$ref": "spec/meta/api-collector.schema.json#/$defs/codes"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "type": "array"
+    },
+    "commands": {
+      "items": {
+        "$ref": "spec/meta/api-collector.schema.json#/$defs/command"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "type": "array"
+    },
+    "compat": {
+      "const": "nmb-collector-protocol-1",
+      "type": "string"
+    },
+    "contract": {
+      "items": {
+        "type": "string",
+        "x-maxBytes": 300
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "type": "array"
+    },
+    "desc": {
+      "type": "string",
+      "x-maxBytes": 2000
+    },
+    "errors": {
+      "items": {
+        "$ref": "spec/meta/api-collector.schema.json#/$defs/error"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "type": "array"
+    },
+    "format": {
+      "const": 1,
+      "type": "integer"
+    },
+    "limits": {
+      "items": {
+        "$ref": "spec/meta/api-collector.schema.json#/$defs/limit"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "type": "array"
+    },
+    "objects": {
+      "items": {
+        "$ref": "spec/meta/api-collector.schema.json#/$defs/object"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "type": "array"
+    },
+    "requests": {
+      "items": {
+        "$ref": "spec/meta/api-collector.schema.json#/$defs/request"
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "type": "array"
+    },
+    "rules": {
+      "items": {
+        "$ref": "spec/meta/api-collector.schema.json#/$defs/rule"
+      },
+      "maxItems": 128,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "$schema",
+    "format",
+    "compat",
+    "desc",
+    "contract",
+    "limits",
+    "codes",
+    "objects",
+    "requests",
+    "errors",
+    "answers",
+    "commands",
+    "rules"
+  ],
+  "type": "object",
+  "x-order": [
+    "$schema",
+    "format",
+    "compat",
+    "desc",
+    "contract",
+    "limits",
+    "codes",
+    "objects",
+    "requests",
+    "errors",
+    "answers",
+    "commands",
+    "rules"
+  ]
+}
