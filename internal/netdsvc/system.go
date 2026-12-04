@@ -143,7 +143,7 @@ func ServeSystem(stderr io.Writer) int {
 		return st
 	}
 	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, VPNUIDs: vpnUIDs(uid), Status: loop.Status, Mode: loop.Mode.Call,
-		VPN: loop.VPNCall, Net: loop.Mode.NetCall, Forward: loop.ForwardCall, Wifi: wifiRead, Station: sc.call, Clock: clk, Logf: logf}
+		VPN: loop.VPNCall, Net: loop.Mode.NetCall, Forward: loop.ForwardCall, Flood: loop.FloodSet, Wifi: wifiRead, Station: sc.call, Clock: clk, Logf: logf}
 	if lerr == nil {
 		s.Log = lg
 	}
@@ -176,7 +176,11 @@ type kernel struct {
 func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk clock.Clock, stderr io.Writer) *Loop {
 	logf := func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-netd: %s\n", code) }
 	ctl := &firewall.Controller{Backend: fw, Conns: sockdiag.Established, State: OwnerLinksFile, Forward: fwd, AcceptRA: acceptRA,
-		Enforce: func() (bool, string) { return speedconf.FirewallEnforce(speedconf.Source{Folder: ConfFolder}) }}
+		Enforce: func() (bool, string) { return speedconf.FirewallEnforce(speedconf.Source{Folder: ConfFolder}) },
+		Flood: func() firewall.FloodConfig {
+			return floodConfig(speedconf.FirewallFlood(speedconf.Source{Folder: ConfFolder}))
+		},
+		Clock: clk}
 	modeLog := func(f string, a ...any) { _, _ = fmt.Fprintf(stderr, "nmb-netd: "+f+"\n", a...) }
 	mc := NewModeCtl(ctl, k, k.Backend, mode.FileStore{Path: PendingFile}, ModeFile, func() int64 { return clk.Wall().Unix() }, modeLog).
 		WithLAN(lanPlan).WithDHCP(func(link string, mac [6]byte, p dhcpd.Plan) DHCPServer {
@@ -200,7 +204,7 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 		return dhcpd.NewService(link, mac, p, clk, &dhcpd.LeaseFile{Path: APLeaseFile})
 	})
 	mc.ap.wanPlan = mc.net.wanPlan
-	l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc, ForwardsFile: ForwardsFile,
+	l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc, ForwardsFile: ForwardsFile, FloodFile: FloodFile,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}
 	ctl.LAN = l.lanPrefix // every step checks the forwards against the live LAN plan
 	return l

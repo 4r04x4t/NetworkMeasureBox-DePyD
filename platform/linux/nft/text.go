@@ -10,6 +10,9 @@ import (
 func Text(t Table) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "table inet %s {\n\tcomment %q\n", t.Name, t.Comment)
+	for _, s := range t.Sets {
+		b.WriteString("\t" + setText(s) + "\n")
+	}
 	for _, c := range t.Chains {
 		fmt.Fprintf(&b, "\tchain %s {\n\t\ttype %s hook %s priority %d; policy accept;\n", c.Name, c.Type, hookName(c.Hook), c.Priority)
 		for _, r := range c.Rules {
@@ -34,6 +37,9 @@ func RuleText(r Rule) string {
 	parts := make([]string, 0, len(r.Match)+1)
 	for _, m := range r.Match {
 		parts = append(parts, matchText(m))
+	}
+	if r.Counter != "" {
+		parts = append(parts, "counter comment "+fmt.Sprintf("%q", r.Counter))
 	}
 	stmt := r.Stmt
 	switch stmt {
@@ -66,6 +72,8 @@ func matchText(m Match) string {
 		return fmt.Sprintf("fib daddr . iif type %s%d", op(m.Neg), m.U32)
 	case EtherSaddr:
 		return fmt.Sprintf("ether saddr %s%x", op(m.Neg), m.MAC)
+	case LimitOver, MeterOver, ConnOver:
+		return floodText(m)
 	}
 	return plainText(m)
 }

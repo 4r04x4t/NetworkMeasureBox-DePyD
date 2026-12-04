@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"nmb/internal/clock"
 	"nmb/platform/linux/nft"
 	"nmb/platform/linux/rtnl"
 	"nmb/platform/linux/sockdiag"
@@ -56,6 +57,8 @@ type Status struct {
 	PortForwards int `json:"port_forwards,omitempty"`
 	// ForwardsOff are the kept forwards left out of nmb_nat, with the reason.
 	ForwardsOff []ForwardOff `json:"port_forwards_off,omitempty"`
+	// Flood is nmb_flood's state, counters and alert (SEC-FLOOD).
+	Flood *FloodStatus `json:"flood,omitempty"`
 }
 
 // ForwardSetter writes ip_forward (nft.Forwarding).
@@ -75,6 +78,10 @@ type Controller struct {
 	// LAN is router mode's live LAN prefix, against which every step checks the port forwards
 	// (nil or invalid: no forward is applied).
 	LAN func() netip.Prefix
+	// Flood reads the flood bounds (firewall.* keys; nil: the defaults). Clock times the flood
+	// alert (nil: no rate, no alert).
+	Flood func() FloodConfig
+	Clock clock.Clock
 
 	router    *RouterLinks
 	forwards  []PortForward // port forwards (router mode only)
@@ -86,6 +93,8 @@ type Controller struct {
 	vpnOK      bool   // nmb_vpn is in the kernel and verified
 	vpnApplied string // canonical text of nmb_vpn in the kernel ("": none)
 	raOK       bool   // the uplinks keep their router adverts with IPv6 forwarding on
+
+	flood floodState
 
 	owner   []string
 	applied string // canonical text of what is in the kernel ("": nothing of ours)
@@ -108,7 +117,7 @@ func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
 	if vpn {
 		links = WithVPN(links)
 	}
-	defer func() { c.vpnStep(ctx, s, links); c.raOK = c.raSafe(links) }()
+	defer func() { c.vpnStep(ctx, s, links); c.floodStep(ctx, links); c.raOK = c.raSafe(links) }()
 	c.st = Status{Enforce: on, OwnerLinks: []string{}, Uplinks: names(links, untrusted), Foreign: names(links, func(r string) bool { return r == RoleForeign }), Router: c.router}
 	if !on {
 		c.off(ctx, code)

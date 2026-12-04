@@ -33,7 +33,7 @@ const (
 func DefaultQuality() Quality {
 	var q Quality
 	keys := schema.Load()
-	for _, name := range []string{keyOnLoss, keyOnLatency, keyLossPct, keyLatencyMs} {
+	for _, name := range []string{keyOnLoss, keyOnLatency, keyLossPct, keyLatencyMs, keyOnFlood} {
 		if k, ok := keys.Lookup(name); ok {
 			if def, ok := k.Effective(); ok {
 				applyQualityKey(&q, name, def)
@@ -45,7 +45,7 @@ func DefaultQuality() Quality {
 
 // ApplyQuality puts nmbd's bot settings over q; a value that does not read is left out.
 func ApplyQuality(vals map[string]string, q *Quality) {
-	for _, name := range []string{keyOnLoss, keyOnLatency, keyLossPct, keyLatencyMs} {
+	for _, name := range []string{keyOnLoss, keyOnLatency, keyLossPct, keyLatencyMs, keyOnFlood} {
 		if v, ok := vals[name]; ok {
 			applyQualityKey(q, name, v)
 		}
@@ -54,15 +54,18 @@ func ApplyQuality(vals map[string]string, q *Quality) {
 
 func applyQualityKey(q *Quality, name, v string) {
 	switch name {
-	case keyOnLoss, keyOnLatency:
+	case keyOnLoss, keyOnLatency, keyOnFlood:
 		b, err := strconv.ParseBool(v)
 		if err != nil {
 			return
 		}
-		if name == keyOnLoss {
+		switch name {
+		case keyOnLoss:
 			q.OnLoss = b
-		} else {
+		case keyOnLatency:
 			q.OnLatency = b
+		default:
+			q.OnFlood = b
 		}
 	case keyLossPct:
 		if f, err := strconv.ParseFloat(v, 64); err == nil && f >= 0 && f <= 100 {
@@ -99,6 +102,7 @@ func qualityLoop(ctx context.Context, d Deps, send *Paced) {
 	}
 	texts := qualityTextsOf(d.Settings.Language)
 	w := &qualityWatch{q: d.Quality}
+	var fw floodWatch
 	base := d.Clock.Mono()
 	tick := time.NewTicker(qualityEvery)
 	defer tick.Stop()
@@ -114,7 +118,11 @@ func qualityLoop(ctx context.Context, d Deps, send *Paced) {
 		if !ok {
 			continue
 		}
-		for _, n := range w.observe(details, d.Clock.Mono().Sub(base)) {
+		notes := w.observe(details, d.Clock.Mono().Sub(base))
+		if d.Quality.OnFlood {
+			notes = append(notes, fw.observe(details, d.Clock.Mono().Sub(base))...)
+		}
+		for _, n := range notes {
 			d.Log.Emit(bot.LevelInfo, EventQuality, bot.Code("change", n.key))
 			for _, id := range d.Settings.ChatIDs {
 				send.SendMessage(ctx, id, qualityText(texts, d.Settings.Name, n))

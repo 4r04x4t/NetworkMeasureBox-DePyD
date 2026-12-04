@@ -171,6 +171,8 @@ func (e enc) match3(b *nl.Builder, m Match) {
 		e.cmp(b, unix.NFT_CMP_EQ, e.host16(unix.ARPHRD_ETHER))
 		e.payload(b, unix.NFT_PAYLOAD_LL_HEADER, 6, 6)
 		e.cmp(b, cmpOp(m.Neg), m.MAC[:])
+	case LimitOver, MeterOver, ConnOver:
+		e.flood(b, m)
 	case Limit:
 		e.expr(b, "limit", func(b *nl.Builder) {
 			b.Bytes(unix.NFTA_LIMIT_RATE, binary.BigEndian.AppendUint64(nil, uint64(m.U32)))
@@ -271,6 +273,12 @@ func (e enc) ruleExprs(r Rule) ([]byte, error) {
 	for _, m := range r.Match {
 		e.match(b, m)
 	}
+	if r.Counter != "" {
+		e.expr(b, "counter", func(b *nl.Builder) {
+			b.Bytes(unix.NFTA_COUNTER_BYTES, make([]byte, 8))
+			b.Bytes(unix.NFTA_COUNTER_PACKETS, make([]byte, 8))
+		})
+	}
 	if r.Stmt == DNAT {
 		e.dnat(b, r)
 	} else {
@@ -297,6 +305,13 @@ func (e enc) tableMessages(t Table) ([]nl.Message, error) {
 		{Header: nl.Header{Type: msgType(unix.NFT_MSG_NEWTABLE), Flags: nl.FlagCreate}, Data: plain},
 		{Header: nl.Header{Type: msgType(unix.NFT_MSG_DELTABLE)}, Data: plain},
 		{Header: nl.Header{Type: msgType(unix.NFT_MSG_NEWTABLE), Flags: nl.FlagCreate}, Data: full},
+	}
+	for i, st := range t.Sets {
+		m, err := e.setMessage(t.Name, st, uint32(i+1)) // #nosec G115 -- a few sets
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
 	}
 	for _, c := range t.Chains {
 		ms, err := e.chainMessages(t.Name, c)
@@ -338,6 +353,9 @@ func (e enc) chainMessages(table string, c Chain) ([]nl.Message, error) {
 		rb := nl.NewBuilder(e.order).Raw(nfgen(unix.NFPROTO_INET, 0))
 		rb.String(unix.NFTA_RULE_TABLE, table).String(unix.NFTA_RULE_CHAIN, c.Name)
 		rb.Bytes(unix.NFTA_RULE_EXPRESSIONS|nlNested, ex)
+		if r.Counter != "" {
+			rb.Bytes(unix.NFTA_RULE_USERDATA, userdata(r.Counter))
+		}
 		body, err := rb.Done()
 		if err != nil {
 			return nil, err

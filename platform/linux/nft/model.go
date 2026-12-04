@@ -45,6 +45,8 @@ type Table struct {
 	Name    string
 	Comment string // "nmb:n-02"
 	Chains  []Chain
+	// Sets are the table's per-source sets (SEC-FLOOD meters), made before its chains.
+	Sets []Set
 }
 
 // Chain is a base chain; Policy is always accept (the rules end with their own drop).
@@ -76,6 +78,10 @@ const (
 	EtherSaddr                 // ether saddr (MAC; with Neg: !=)
 	Limit                      // limit rate U32/second
 	TCPSyn                     // tcp flags syn (adds l4proto tcp)
+	// SEC-FLOOD (flood.go):
+	LimitOver // limit rate over U32/second burst U16 (packets)
+	MeterOver // update @Name { ip(6) saddr timeout limit rate over U32/second burst U16 } (U8: 4 or 6)
+	ConnOver  // add @Name { ip(6) saddr ct count over U32 } (U8: 4 or 6)
 )
 
 // Match is one condition; all matches of a rule must hold.
@@ -105,6 +111,9 @@ type Rule struct {
 	// To and ToPort are the IPv4 address and port of a DNAT statement (unused otherwise).
 	To     [4]byte
 	ToPort uint16
+	// Counter names the rule's counter (SEC-FLOOD): a counter before the statement and the
+	// name as the rule's comment, read back by Conn.Counters; "" = none.
+	Counter string
 }
 
 // ct state bits (nf_conntrack_common.h: NF_CT_STATE_BIT(ct state) and the invalid bit).
@@ -149,6 +158,9 @@ func validTable(t Table) error {
 			return fmt.Errorf("chain %q", c.Name)
 		}
 		for i, r := range c.Rules {
+			if err := validSets(t.Sets, r); err != nil {
+				return fmt.Errorf("chain %s rule %d: %w", c.Name, i, err)
+			}
 			if err := validRule(r); err != nil {
 				return fmt.Errorf("chain %s rule %d: %w", c.Name, i, err)
 			}
@@ -166,6 +178,9 @@ func validRule(r Rule) error {
 		}
 	default:
 		return fmt.Errorf("statement %q", r.Stmt)
+	}
+	if r.Counter != "" && !ValidName(r.Counter) {
+		return fmt.Errorf("counter name %q", r.Counter)
 	}
 	var l4 uint8
 	for _, m := range r.Match {
@@ -185,6 +200,10 @@ func validRule(r Rule) error {
 				return fmt.Errorf("limit 0")
 			}
 		case NfProto, ICMPType, ICMPv6Type, CtState, CtStatus, FibDaddr, FibSaddr, EtherSaddr, TCPSyn:
+		case LimitOver, MeterOver, ConnOver:
+			if err := validFlood(m); err != nil {
+				return err
+			}
 		default:
 			return fmt.Errorf("match kind %d", m.Kind)
 		}

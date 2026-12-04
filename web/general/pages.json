@@ -59,6 +59,15 @@
       ]
     },
     {
+      "id": "protect",
+      "path": "/network/protection",
+      "title_key": "page.protect.title",
+      "label_key": "page.protect.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "tailscale",
       "path": "/network/tailscale",
       "title_key": "page.tailscale.title",

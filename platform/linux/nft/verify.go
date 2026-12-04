@@ -44,6 +44,13 @@ func Exprs(order binary.ByteOrder, b []byte) ([]string, error) {
 		}
 		s := name.String()
 		if data, ok := nl.Find(attrs, unix.NFTA_EXPR_DATA); ok {
+			if n, done, err := normalize(s, data); done || err != nil {
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, n)
+				continue
+			}
 			flat, err := flatten(data, dataNests(s), 1)
 			if s == "exthdr" { // the kernel dumps a zero NFTA_EXTHDR_FLAGS a write may not carry
 				flat = strings.Replace(flat, ",5=00000000", "", 1)
@@ -56,6 +63,12 @@ func Exprs(order binary.ByteOrder, b []byte) ([]string, error) {
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+func sortedCopy(p []string) []string {
+	q := slices.Clone(p)
+	slices.Sort(q)
+	return q
 }
 
 // dataNests are the attributes of an expression's data that hold an nft_data nest (the

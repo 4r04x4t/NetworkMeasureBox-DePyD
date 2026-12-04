@@ -7,6 +7,7 @@ package serve
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"sync/atomic"
 
 	"github.com/miekg/dns"
@@ -39,6 +40,10 @@ type Handler struct {
 	Up     Forwarder
 	Policy atomic.Pointer[Policy]
 	Stats  *Stats
+	// Limit is the per-client rate (nil: none); Allowed is the source check (nil: any source),
+	// true for an address of a served segment (package SEC-FLOOD).
+	Limit   *ClientLimit
+	Allowed func(netip.Addr) bool
 }
 
 // Answer gives the packed answer to raw, or nil (dropped).
@@ -61,6 +66,11 @@ func (h *Handler) decide(ctx context.Context, q wire.Query) (*dns.Msg, Outcome) 
 	p := h.Policy.Load()
 	if p == nil {
 		p = &Policy{}
+	}
+	if q.Type == dns.TypeANY {
+		// RFC 8482 lets a server refuse ANY; it is the usual amplification query.
+		h.Stats.RefusedAny.Add(1)
+		return wire.Reply(q, dns.RcodeRefused, 0), OutLocal
 	}
 	if m, ok := wire.Special(q, p.Special); ok {
 		return m, OutLocal

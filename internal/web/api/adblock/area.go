@@ -27,6 +27,7 @@ const (
 	RouteUpd   = "adblock.update"
 	RouteLists = "adblock.lists"
 	RouteRules = "adblock.rules"
+	RouteQPS   = "adblock.client_qps"
 	maxMinutes = 1440
 	base       = "/api/adblock"
 	statePath  = base + "/state"
@@ -50,6 +51,7 @@ type Action struct {
 	Enabled *bool
 	Kind    string
 	Name    string
+	QPS     int // client_qps.set (SEC-FLOOD)
 }
 
 // Registrar is where the area puts its routes (*server.Server).
@@ -76,6 +78,8 @@ func (a *Area) Register(r Registrar) error {
 			Body: []server.Field{{Name: "state", Kind: server.KindEnum, Required: true, Enum: []string{"on", "off"}}}, Handler: a.serveState},
 		{ID: RoutePause, Method: http.MethodPost, Pattern: base + "/pause", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
 			Body: []server.Field{{Name: "minutes", Kind: server.KindInt, Required: true, Min: 1, Max: maxMinutes}}, Handler: a.servePause},
+		{ID: RouteQPS, Method: http.MethodPost, Pattern: base + "/client_qps", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
+			Body: []server.Field{{Name: "qps", Kind: server.KindInt, Required: true, Min: 10, Max: 100000}}, Handler: a.serveQPS},
 		{ID: RouteUpd, Method: http.MethodPost, Pattern: base + "/update", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
 			Handler: a.serveUpdate},
 		{ID: RouteLists, Method: http.MethodPost, Pattern: base + "/lists", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
@@ -202,6 +206,12 @@ func (a *Area) do(r *server.Request, act Action, field, route, what string) serv
 func (a *Area) servePause(r *server.Request) server.Answer {
 	m := r.Body.Int("minutes")
 	return a.do(r, Action{Verb: "pause", Seconds: int(m) * 60}, "minutes", RoutePause, strconv.FormatInt(m, 10))
+}
+
+// serveQPS sets the blocker's query rate per client (package SEC-FLOOD).
+func (a *Area) serveQPS(r *server.Request) server.Answer {
+	q := r.Body.Int("qps")
+	return a.do(r, Action{Verb: "client_qps.set", QPS: int(q)}, "qps", RouteQPS, strconv.FormatInt(q, 10))
 }
 
 func (a *Area) serveUpdate(r *server.Request) server.Answer {

@@ -88,7 +88,8 @@ func RouterModel(links []Link, owner []string, r RouterLinks, fwds ...PortForwar
 	tables := Model(links, owner)
 	host := &tables[1]
 	in := host.Chains[0].Rules
-	last := in[len(in)-1] // the final drop
+	last := in[len(in)-1]      // the final drop
+	last.Counter = CountClosed // SEC-FLOOD: closed ports stay a silent drop, counted
 	in = append(in[:len(in)-1], routerInput(r)...)
 	host.Chains[0].Rules = append(in, last)
 	return append(tables, natTable(r, fwds))
