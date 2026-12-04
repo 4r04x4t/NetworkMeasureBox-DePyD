@@ -9,6 +9,7 @@ import (
 
 	"nmb/internal/probe/outage"
 
+	"nmb/internal/botstat"
 	"nmb/internal/ipc"
 	"nmb/internal/speed/runner"
 	"nmb/internal/speedstore"
@@ -28,7 +29,8 @@ const (
 )
 
 func botVerbs() []string {
-	return []string{speedstore.VerbResults, VerbOutages, runner.VerbRunEngine, runner.VerbJob, runner.VerbPaused, VerbReport, VerbReportPart, VerbBotSettings}
+	v := []string{speedstore.VerbResults, VerbOutages, runner.VerbRunEngine, runner.VerbJob, runner.VerbPaused, VerbReport, VerbReportPart, VerbBotSettings}
+	return append(v, botstat.Verbs()...) // the read-only status summaries (package BOTP)
 }
 
 // openToBot adds the component bot to the callers of the verbs of botVerbs.

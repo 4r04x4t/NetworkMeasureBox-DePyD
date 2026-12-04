@@ -95,7 +95,8 @@ type Places struct {
 	RunRoot, StateRoot, ConfFolder, WebLogin string
 	// log is the daemon's own structured log (brief C-03c), set by Deps; nil: none.
 	log *svclog.Svc
-	fo  *ooklaFO // the Ookla failover state (OOKLA-FAILOVER); nil: none
+	fo  *ooklaFO    // the Ookla failover state (OOKLA-FAILOVER); nil: none
+	dyn *dyndnsLive // the running DynDNS updater, for the bot's dyndns.status (BOTP); nil: none
 	// TailscaleSocket is the system tailscaled's LocalAPI socket (N-15g); "": no Tailscale area and
 	// no tailscale line in --status.
 	TailscaleSocket string
@@ -188,6 +189,7 @@ func Deps(p Places, stdout, stderr io.Writer) routerd.Deps {
 		lg = p.log.Logger()
 	}
 	p.fo = newFailover(p.stateOpener(), lg) // the Ookla failover (OOKLA-FAILOVER), shared by the runner and the page
+	p.dyn = &dyndnsLive{}                   // shared by the DynDNS area and the bot's summary (BOTP)
 	return routerd.Deps{
 		Boot:            routerd.NewBootSource(),
 		Folder:          p.Folder(),

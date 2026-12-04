@@ -71,7 +71,8 @@ func (h *History) Verbs() []ipc.Verb {
 	if h.bot != nil {
 		verbs = append(verbs, botConfVerb(*h.bot)) // package BOTCONF
 	}
-	verbs = append(verbs, h.upd...) // package P-02
+	verbs = append(verbs, h.upd...)   // package P-02
+	verbs = append(verbs, h.botst...) // package BOTP
 	return verbs
 }
 

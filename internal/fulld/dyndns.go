@@ -115,6 +115,9 @@ func (p Places) dyndnsArea(clk clock.Clock) area {
 		if err := a.Register(srv); err != nil {
 			return err
 		}
+		if p.dyn != nil {
+			p.dyn.u.Store(u) // the bot's dyndns.status (package BOTP)
+		}
 		go u.Run(context.Background()) // for the daemon's life, as the page's other workers
 		return nil
 	}
