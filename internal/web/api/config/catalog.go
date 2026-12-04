@@ -97,21 +97,17 @@ func (a *Area) Catalog(s *speedconf.Settings) []Entry {
 		reads[k] = true
 	}
 	var out []Entry
-	stored, _ := a.readBot()
+	stored := a.readGroups()
 	for _, k := range a.keys.Keys() {
 		if k.Status != schema.StatusActive {
 			continue
 		}
 		e := describe(k)
-		bot := slices.IndexFunc(a.names.bot, func(w entry) bool { return w.key == k.Name })
+		g, ge := a.groupOf(k.Name, true)
 		switch at := slices.IndexFunc(a.names.web, func(w entry) bool { return w.key == k.Name }); {
-		case bot >= 0:
-			v, src := botValue(a.keys, stored, k.Name)
-			e.State, e.API, e.Source, e.Value = StateEditable, a.names.bot[bot].api, src, &v
-			if src == sourceDefault && reads[k.Name] {
-				root.fill(&e, k) // not set here: root's nmb.conf value, which the bot reads then
-				e.State, e.API = StateEditable, a.names.bot[bot].api
-			}
+		case g != nil:
+			a.groupFill(&e, k, root, g, stored[g.name])
+			e.State, e.API = StateEditable, ge.api
 		case at >= 0:
 			v := view[at]
 			e.State, e.API, e.Source, e.Locked = StateEditable, a.names.web[at].api, v.Source, a.d.Table.Locked(v.Field, s)
@@ -129,6 +125,29 @@ func (a *Area) Catalog(s *speedconf.Settings) []Entry {
 		out = append(out, e)
 	}
 	return out
+}
+
+// readGroups are the stored maps by group name; a store that cannot be read counts as empty.
+func (a *Area) readGroups() map[string]map[string]string {
+	out := make(map[string]map[string]string, len(a.groups))
+	for i := range a.groups {
+		m, err := a.groups[i].read()
+		if err != nil {
+			m = map[string]string{}
+		}
+		out[a.groups[i].name] = m
+	}
+	return out
+}
+
+// groupFill sets a group key's value: the stored one (source web), else root's nmb.conf value
+// when the reader reads it there, else the default.
+func (a *Area) groupFill(e *Entry, k schema.Key, root rootFile, g *group, stored map[string]string) {
+	v, src := g.value(a.keys, stored, k.Name)
+	e.Source, e.Value = src, &v
+	if src == sourceDefault && g.rootFirst(k.Name) {
+		root.fill(e, k) // not set here: root's nmb.conf value, which the reader takes then
+	}
 }
 
 // describe is the spec part of a key's entry.

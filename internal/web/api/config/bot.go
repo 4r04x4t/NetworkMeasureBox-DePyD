@@ -10,37 +10,68 @@ import (
 
 	"nmb/internal/bot/secret"
 	"nmb/internal/config/schema"
+	"nmb/internal/config/speedconf"
 	"nmb/internal/config/value"
 )
 
-// The bot's keys (package BOTCONF; orchestrator 2026-12-03): the telegram.* keys nmb-bot applies
-// at its start, set from this page and nmbd --config-set like the web table's keys, but kept in
-// nmbd's own bot settings file (BotSettings), which nmb-bot asks for over nmbd's socket
-// (bot.settings) and watches; it restarts itself when they change. Never a secret: the token and
-// the chat ids stay in bot-secret.
+// The keys kept in nmbd's own small files (packages BOTCONF and SETWEB), set from this page and
+// nmbd --config-set like the web table's keys, never in root's nmb.conf:
+//   - the bot's keys: the telegram.* keys nmb-bot applies at its start (BotSettings), which nmb-bot
+//     asks for over nmbd's socket (bot.settings) and watches; it restarts itself when they change.
+//     Never a secret: the token and the chat ids stay in bot-secret.
+//   - the box's keys (SETWEB): the contract, the automatic engine choice, the default Ookla
+//     server and the data cap, read fresh by nmbd at every test and every report (BoxKeys).
 
 // BotKeys are the keys of the bot settings file, in the list's order.
 func BotKeys() []string {
 	return []string{"telegram.daily_report", "telegram.language", "telegram.name", "telegram.notify_speed", "telegram.summary_hour"}
 }
 
-// BotSettings is the store of the bot's keys: the values set here by key, read fresh.
+// BoxKeys are the keys of the box settings file (package SETWEB), in the list's order. Each is
+// read by nmbd: the speed reader's keys through speedconf.ApplyStored at every settings read, the
+// [isp] contract keys by the report and the dossier, speedtest.server_id by the Ookla engine.
+func BoxKeys() []string {
+	return []string{
+		"isp.name", "isp.connection_type", "isp.account_id", "isp.circuit_id",
+		"isp.contract_down_mbps", "isp.contract_up_mbps", "isp.guaranteed_down_mbps", "isp.guaranteed_up_mbps",
+	}
+}
+
+// maxBoxText is the longest free text of a box key (a provider's name, an account or circuit id).
+const maxBoxText = 128
+
+// BotSettings is the store of one file's keys: the values set here by key, read fresh.
 type BotSettings interface {
 	Read() (map[string]string, error)
 	// Write replaces the file with values (an empty map removes it).
 	Write(values map[string]string) error
 }
 
-// ErrBotStore: the bot settings file cannot be read or written.
+// ErrBotStore: a settings file of nmbd cannot be read or written.
 var ErrBotStore = errors.New("web/api/config: the bot settings cannot be read or written")
 
-// componentBot is the apply list's name of nmb-bot.
-const componentBot = "bot"
+// The apply list's names: nmb-bot restarts itself; nmbd reads the speed keys and the report's
+// keys fresh (reload). componentBox is the box group's name.
+const (
+	componentBot    = "bot"
+	componentBox    = "box"
+	componentReport = "report"
+)
 
-// botEntries are the bot keys as entries of the name map (their api_name, else the F-04a name).
-func botEntries(keys *schema.Table) ([]entry, error) {
+// group is one file's keys: its store, its entries and its check.
+type group struct {
+	name  string
+	store BotSettings
+	keys  []entry
+	check func(keys *schema.Table, name, text string) (string, string)
+	// rootFirst: a key not set here shows root's nmb.conf value (the reader reads it there).
+	rootFirst func(name string) bool
+}
+
+// groupEntries are the keys as entries of the name map (their api_name, else the F-04a name).
+func groupEntries(keys *schema.Table, list []string) ([]entry, error) {
 	var out []entry
-	for _, name := range BotKeys() {
+	for _, name := range list {
 		k, ok := keys.Lookup(name)
 		if !ok {
 			return nil, errors.New("web/api/config: no key row for " + name)
@@ -48,7 +79,7 @@ func botEntries(keys *schema.Table) ([]entry, error) {
 		if err := webWritable(k); err != nil {
 			return nil, err
 		}
-		e := entry{key: name, api: k.APIName, typ: k.Type, allowed: slices.Clone(k.Allowed)}
+		e := entry{key: name, api: k.APIName, typ: k.Type, allowed: slices.Clone(k.Allowed), personal: k.Class != schema.ClassPlain}
 		if e.api == "" {
 			e.api = name
 		}
@@ -57,30 +88,54 @@ func botEntries(keys *schema.Table) ([]entry, error) {
 	return out, nil
 }
 
-// CheckBotValue is the canonical text of a bot key's value, or the refusal code: the key's type
-// check, and for the name the bot's own rule.
-func CheckBotValue(keys *schema.Table, name, text string) (string, string) {
+// typeCheck is value.Check's canonical text of name's value, or its refusal code.
+func typeCheck(keys *schema.Table, list []string, name, text string) (schema.Key, string, string) {
 	k, ok := keys.Lookup(name)
-	if !ok || !slices.Contains(BotKeys(), name) {
-		return "", "unknown_field"
+	if !ok || !slices.Contains(list, name) {
+		return k, "", "unknown_field"
 	}
 	res := value.Check(k, strings.TrimSpace(text))
 	if !res.OK {
 		if len(res.Problems) > 0 && res.Problems[0].Code != "" {
-			return "", res.Problems[0].Code
+			return k, "", res.Problems[0].Code
 		}
-		return "", "invalid"
+		return k, "", "invalid"
 	}
-	if name == "telegram.name" && !secret.ValidName(res.Text) {
-		return "", "bad_name"
-	}
-	return res.Text, ""
+	return k, res.Text, ""
 }
 
-// botValue is a bot key's value and source: the stored one ("web"), else the default.
-func botValue(keys *schema.Table, stored map[string]string, name string) (string, string) {
+// CheckBotValue is the canonical text of a bot key's value, or the refusal code: the key's type
+// check, and for the name the bot's own rule.
+func CheckBotValue(keys *schema.Table, name, text string) (string, string) {
+	_, canon, code := typeCheck(keys, BotKeys(), name, text)
+	if code == "" && name == "telegram.name" && !secret.ValidName(canon) {
+		return "", "bad_name"
+	}
+	return canon, code
+}
+
+// CheckBoxValue is the canonical text of a box key's value, or the refusal code: the key's type
+// check, a free text at most maxBoxText bytes, then the speed reader's own check of the keys it
+// types (the value nmbd will take).
+func CheckBoxValue(keys *schema.Table, name, text string) (string, string) {
+	k, canon, code := typeCheck(keys, BoxKeys(), name, text)
+	switch {
+	case code != "":
+		return "", code
+	case k.Type == "str" && len(canon) > maxBoxText:
+		return "", "too_long"
+	case speedconf.ReadsStored(name):
+		if code = speedconf.CheckStored(name, canon); code != "" {
+			return "", code
+		}
+	}
+	return canon, ""
+}
+
+// value is a key's value and source: the stored one ("web"), else the default.
+func (g *group) value(keys *schema.Table, stored map[string]string, name string) (string, string) {
 	if v, ok := stored[name]; ok {
-		if canon, code := CheckBotValue(keys, name, v); code == "" {
+		if canon, code := g.check(keys, name, v); code == "" {
 			return canon, sourceWeb
 		}
 	}
@@ -94,12 +149,12 @@ const (
 	sourceDefault = "default"
 )
 
-// readBot is the stored map, empty without a store or file.
-func (a *Area) readBot() (map[string]string, error) {
-	if a.d.Bot == nil {
+// read is the stored map, empty without a store or file.
+func (g *group) read() (map[string]string, error) {
+	if g.store == nil {
 		return map[string]string{}, nil
 	}
-	m, err := a.d.Bot.Read()
+	m, err := g.store.Read()
 	if err != nil {
 		return nil, ErrBotStore
 	}
@@ -107,4 +162,52 @@ func (a *Area) readBot() (map[string]string, error) {
 		m = map[string]string{}
 	}
 	return maps.Clone(m), nil
+}
+
+// newGroups are the area's groups of d's stores.
+func newGroups(d Deps, keys *schema.Table) ([]group, error) {
+	var out []group
+	reads := map[string]bool{}
+	for _, k := range speedconf.GeneralReadKeys() {
+		reads[k] = true
+	}
+	if d.Bot != nil {
+		e, err := groupEntries(keys, BotKeys())
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, group{name: componentBot, store: d.Bot, keys: e, check: CheckBotValue,
+			rootFirst: func(n string) bool { return reads[n] }})
+	}
+	if d.Box != nil {
+		e, err := groupEntries(keys, BoxKeys())
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, group{name: componentBox, store: d.Box, keys: e, check: CheckBoxValue,
+			rootFirst: func(string) bool { return true }})
+	}
+	return out, nil
+}
+
+// reloadOf is what applies a box key: the report's keys at the next report, the rest at the
+// next settings read of the speed tests.
+func reloadOf(key string) string {
+	if strings.HasPrefix(key, "isp.") && key != "isp.connection_type" {
+		return componentReport
+	}
+	return componentSpeed
+}
+
+// groupOf is the group and entry of a member name (or of an F-04a name when byKey).
+func (a *Area) groupOf(name string, byKey bool) (*group, *entry) {
+	for gi := range a.groups {
+		g := &a.groups[gi]
+		for i := range g.keys {
+			if g.keys[i].api == name || byKey && g.keys[i].key == name {
+				return g, &g.keys[i]
+			}
+		}
+	}
+	return nil, nil
 }

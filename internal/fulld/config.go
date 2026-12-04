@@ -20,11 +20,20 @@ type webSettings struct {
 	ws  routerd.WebSettings
 	src speedconf.Source
 	bot botConf // the bot's keys (package BOTCONF)
+	box boxConf // the box's keys (package SETWEB)
 }
 
-func (s webSettings) Read() speedconf.Settings { return speedconf.ReadMerged(s.src, s.ws.Overlay()) }
-func (s webSettings) Write(data []byte) error  { return s.ws.Write(data) }
-func (s webSettings) Remove() error            { return s.ws.Remove() }
+// Read is root's file, the web table's override over it, and the box settings file over both
+// (package SETWEB): what every speed test and the data cap use.
+func (s webSettings) Read() speedconf.Settings {
+	conf := speedconf.ReadMerged(s.src, s.ws.Overlay())
+	if conf.Override.State != speedconf.OverrideOff { // root's [web] actions lets the page set nothing
+		speedconf.ApplyStored(&conf, s.box.stored())
+	}
+	return conf
+}
+func (s webSettings) Write(data []byte) error { return s.ws.Write(data) }
+func (s webSettings) Remove() error           { return s.ws.Remove() }
 
 // webSettings is the override file of p: the state folder, the daemon's file rule, the iPerf3
 // engine's limits of the general build (the ranges the page may set).
@@ -32,14 +41,14 @@ func (p Places) webSettings() webSettings {
 	lim := GeneralLimits()
 	ws := routerd.WebSettings{Stick: p.openState, Rule: p.fileRule(),
 		Limits: speedconf.WebLimits{MaxDuration: int64(lim.MaxDuration / time.Second), MaxStreams: int64(lim.MaxStreams)}}
-	return webSettings{ws: ws, src: p.speedconfSource(), bot: botConf{p}}
+	return webSettings{ws: ws, src: p.speedconfSource(), bot: botConf{p}, box: boxConf{p}}
 }
 
 // configArea registers the settings area on srv with the daemon's clock and audit.
 func configArea(s webSettings) area {
 	return func(srv *server.Server, p routerd.GeneralParts) error {
 		a, err := config.New(config.Deps{Clock: p.Clock, Settings: s, Table: speedconf.NewWebTable(s.ws.Limits),
-			Root: s.src, Audit: p.Audit, Bot: s.bot})
+			Root: s.src, Audit: p.Audit, Bot: s.bot, Box: s.box})
 		if err != nil {
 			return err
 		}

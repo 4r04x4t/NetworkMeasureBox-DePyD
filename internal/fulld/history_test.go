@@ -294,7 +294,7 @@ func TestReportFromStore(t *testing.T) {
 	}
 	src := speedconf.Source{Folder: t.TempDir(), Owner: uint32(os.Getuid())}
 	start, end := t0.Add(-24*time.Hour).UnixMilli(), t0.UnixMilli()
-	d, err := loadDossier(t.Context(), st, src, start, end, end)
+	d, err := loadDossier(t.Context(), st, ispConf{src: src}, start, end, end)
 	if err != nil || len(d.Minutes) != 2 || len(d.Speed) != 1 || len(d.Targets) < 1 {
 		t.Fatalf("%+v %v", d, err)
 	}
@@ -306,15 +306,15 @@ func TestReportFromStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	var b bytes.Buffer
-	if err := writeCSV(t.Context(), st, src, "ping", start, end, &b); err != nil || strings.Count(b.String(), "\n") != 3 {
+	if err := writeCSV(t.Context(), st, ispConf{src: src}, "ping", start, end, &b); err != nil || strings.Count(b.String(), "\n") != 3 {
 		t.Fatalf("ping csv %v\n%s", err, b.String())
 	}
 	b.Reset()
-	if err := writeCSV(t.Context(), st, src, "speed", start, end, &b); err != nil || strings.Count(b.String(), "\n") != 2 {
+	if err := writeCSV(t.Context(), st, ispConf{src: src}, "speed", start, end, &b); err != nil || strings.Count(b.String(), "\n") != 2 {
 		t.Fatalf("speed csv %v\n%s", err, b.String())
 	}
 	b.Reset()
-	if err := writeCSV(t.Context(), st, src, "outages", start, end, &b); err != nil || strings.Count(b.String(), "\n") != 2 ||
+	if err := writeCSV(t.Context(), st, ispConf{src: src}, "outages", start, end, &b); err != nil || strings.Count(b.String(), "\n") != 2 ||
 		!strings.Contains(b.String(), ",isp,") {
 		t.Fatalf("outages csv %v\n%s", err, b.String())
 	}

@@ -26,12 +26,13 @@ type entry struct {
 	alias   string // keys.json's api_aliases[0], "" when none
 	typ     string // the F-04a type (int, port, float, bool, enum, host, ...)
 	allowed []string
+	// personal: the value is personal data (never in a log line; shown to the owner only)
+	personal bool
 }
 
 // names is the map of one build.
 type names struct {
 	web       []entry           // in the table's order
-	bot       []entry           // the bot's keys (BotKeys), when the area has a bot store
 	forbidden map[string]string // API name or alias of a key the web may not write -> its key
 }
 
