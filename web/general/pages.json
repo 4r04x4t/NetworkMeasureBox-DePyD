@@ -206,6 +206,15 @@
       ]
     },
     {
+      "id": "storage",
+      "path": "/system/storage",
+      "title_key": "page.storage.title",
+      "label_key": "page.storage.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "devlog",
       "path": "/devlog",
       "title_key": "page.devlog.title",
