@@ -3238,12 +3238,26 @@
       "class": "plain",
       "confirm": "none",
       "default": "false",
-      "desc": "REQ-RE-0093; access key: measurements uploaded to a new receiver",
+      "desc": "REQ-RE-0093; access key: measurements uploaded to a new receiver (not read by the native build: the owner's consent on the engines page starts OONI, M-13)",
       "doc": "config.ooni.enabled",
       "owner": "M-13",
       "python": "config.py@ad3758c:369",
       "status": "active",
       "type": "bool",
+      "writers": ["api", "cli"]
+    },
+    "ooni.schedule_cron": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "30 3 * * 0",
+      "desc": "REQ-RE-0093; M-13: the weekly OONI run (Python's nmb-ooni.timer, Sunday 03:30), only after the owner accepted OONI's risks on the engines page; read by nmbd at every check",
+      "doc": "config.ooni.schedule_cron",
+      "owner": "M-13",
+      "proposed": true,
+      "python": "none",
+      "status": "active",
+      "type": "cron",
       "writers": ["api", "cli"]
     },
     "openvpn.dns": {

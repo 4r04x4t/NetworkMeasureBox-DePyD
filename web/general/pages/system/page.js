@@ -32,7 +32,7 @@ function build() {
   c.rootCard(c.t('system.power'), c.el('p', 'muted', c.t('system.power_hint')),
     c.add(c.el('div', 'login'), c.add(c.el('label', '', c.t('common.service')), w.unit),
       c.add(c.el('label', ''), w.sure, c.el('span', '', c.t('system.sure'))),
-      c.add(c.el('label', '', c.t('common.password_')), w.pw),
+      c.add(c.el('label', '', c.t('common.password')), w.pw),
       c.button(c.t('system.restart'), () => act('restart')), c.button(c.t('system.reboot'), () => act('reboot'))), w.msg);
   c.rootCard(c.t('system.tasks'), c.el('p', 'muted', c.t('system.tasks_hint')),
     c.button(c.t('system.refresh'), () => ask('tasks', '/api/system/tasks', {})), w.tasksAt, w.tasks);

@@ -31,7 +31,7 @@ function buildWG() {
     c.add(c.el('label', '', c.t('vpn.name')), w.name), c.add(c.el('label', '', c.t('vpn.endpoint')), w.endpoint),
     c.add(c.el('label', '', c.t('login.password')), w.pw), w.add);
   c.add(c.root, c.el('h1', '', c.t('page.vpn.title')));
-  c.rootCard(c.t('vpn.title'), w.state, w.facts, w.count, w.note, w.fwd, w.fwd6, c.add(c.el('p'), w.on, w.off), w.peers.el, form, w.issued, w.msg);
+  c.rootCard(c.t('page.vpn.title'), w.state, w.facts, w.count, w.note, w.fwd, w.fwd6, c.add(c.el('p'), w.on, w.off), w.peers.el, form, w.issued, w.msg);
   buildSettings(w);
 }
 
@@ -125,7 +125,9 @@ function fillWG(v) {
     const tr = c.el('tr');
     const addr = [c.str(p.ipv4), c.str(p.ipv6)].filter(Boolean).join(', ');
     for (const text of [c.str(p.name), addr, online(p), handshake(p), traffic(p)]) tr.appendChild(c.el('td', '', text));
-    const del = c.button(c.t('ovpn.delete'), () => deletePeer(c.str(p.name)));
+    const del = c.el('button', '', c.t('ovpn.delete'));
+    del.type = 'button';
+    del.addEventListener('click', () => deletePeer(c.str(p.name)));
     return c.add(tr, c.add(c.el('td'), del));
   });
 }

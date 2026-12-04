@@ -39,7 +39,7 @@ func TestParseRealFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if len(spec.Keys) != 275 || len(spec.Rules) != 17 {
+	if len(spec.Keys) != 276 || len(spec.Rules) != 17 {
 		t.Errorf("%d keys %d rules", len(spec.Keys), len(spec.Rules))
 	}
 	a, err := Generate(spec)

@@ -62,7 +62,7 @@ async function load() {
     const v = c.obj(await c.api('/api/network/devices'));
     if (c === mine && n) fill(v);
   } catch (e) {
-    if (c === mine && n) c.say(n.w.msg, 'common.unreachable_');
+    if (c === mine && n) c.say(n.w.msg, 'common.unreachable');
   }
 }
 
@@ -72,7 +72,7 @@ async function post(path) {
     const v = c.obj(await c.post('/api/network/devices' + path, {}));
     if (c === mine && n) fill(v);
   } catch (e) {
-    if (c === mine && n) c.say(n.w.msg, e.key || 'common.unreachable_');
+    if (c === mine && n) c.say(n.w.msg, e.key || 'common.unreachable');
   }
 }
 

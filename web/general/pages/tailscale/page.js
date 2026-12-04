@@ -109,7 +109,7 @@ function fill(st) {
   if (st.online === false) line = c.t('tailscale.state_offline', word);
   c.bind(n.state, line);
   n.state.dataset.state = state;
-  const none = c.t('common.none');
+  const none = c.t('common.not_known');
   c.bind(n.f.ipv4, c.str(st.tailscale_ipv4) || none);
   c.bind(n.f.ipv6, c.str(st.tailscale_ipv6) || none);
   c.bind(n.f.dns, c.str(st.magic_dns_name) || none);

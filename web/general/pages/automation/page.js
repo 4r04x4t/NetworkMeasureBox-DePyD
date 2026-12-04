@@ -149,7 +149,7 @@ function healthText(id) {
   const h = n.fb.health.get(id);
   if (h === 'ok') return c.t('automation.health_ok');
   if (h === 'failing') return c.t('automation.health_failing');
-  return c.t('common.none');
+  return c.t('common.not_known');
 }
 
 function drawFallback() {
@@ -188,7 +188,7 @@ async function saveFallback() {
   } catch (e) {
     body.current_password = '';
     if (c !== mine || !n) return;
-    if (e.code === 'bad_credentials') return c.say(n.fb.msg, 'automation.bad_password');
+    if (e.code === 'bad_credentials') return c.say(n.fb.msg, 'common.bad_password');
     if ((e.code === 'rate_limited' || e.code === 'login_locked') && e.retry !== null) return c.say(n.fb.msg, 'shell.retry_after', { n: e.retry });
     c.say(n.fb.msg, e.key || 'error.unreachable');
   }
@@ -444,7 +444,7 @@ async function save() {
     body.current_password = '';
     if (c !== mine || !n) return;
     if (e.code === 'invalid' && e.issues.length) c.say(n.msg, 'automation.not_saved', { reason: e.issues.map((i) => i.field + ': ' + c.code('issue', i.code)).join('; ') });
-    else if (e.code === 'bad_credentials') c.say(n.msg, 'automation.bad_password');
+    else if (e.code === 'bad_credentials') c.say(n.msg, 'common.bad_password');
     else c.say(n.msg, e.key || 'error.unreachable');
   } finally {
     if (n) n.save.disabled = false;

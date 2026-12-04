@@ -3,6 +3,7 @@
   "defaults": {
     "data_cap.by_type": "{}",
     "iperf.schedule_cron": "0 */12 * * *",
+    "ooni.schedule_cron": "30 3 * * 0",
     "logging.file_path": "/var/log/nmb/nmb_developer.log",
     "network.bridge_interface": "br0",
     "network.detection_targets": "1.1.1.1,8.8.8.8,9.9.9.9",
