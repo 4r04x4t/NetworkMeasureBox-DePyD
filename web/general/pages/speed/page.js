@@ -263,7 +263,7 @@ function showPaused(list) {
     const left = typeof e.left_ms === 'number' && e.left_ms > 0 ? Math.ceil(e.left_ms / 60000) : null;
     const text = left === null ? c.t('speed.paused', { engine: c.code('engine', e.engine), time: until })
       : c.t('speed.paused_left', { engine: c.code('engine', e.engine), time: until, min: left });
-    n.paused.appendChild(c.add(c.el('p'), c.el('span', '', text + ' '), clearButton(e.engine, c.t('speed.pause_clear'))));
+    n.paused.appendChild(c.add(c.el('div', 'actions'), c.el('p', '', text), clearButton(e.engine, c.t('speed.pause_clear'))));
     shown++;
   }
   if (shown > 1) n.paused.appendChild(c.add(c.el('p'), clearButton('all', c.t('speed.pause_clear_all'))));
