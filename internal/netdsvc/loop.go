@@ -43,6 +43,8 @@ type Loop struct {
 
 	// ForwardsFile keeps the port forwards ("": not kept).
 	ForwardsFile string
+	// Iperf3File keeps whether the iPerf3 server is on (package G3c; "": not kept, refused).
+	Iperf3File string
 	// LAN is router mode's LAN prefix for the forward check (nil: the mode's LAN plan).
 	LAN func() netip.Prefix
 

@@ -195,6 +195,22 @@ nmbd has no fork or exec under its filter, so theme files are checked by a throw
 
 Without it the appearance page refuses every upload with `check_failed` and shows the built-in look.
 
+## iPerf3 server (general build, package G3c)
+
+`nmb-iperf3.service` (`/usr/bin/nmb-iperf3 --serve`, user `nmb-iperf3`, no capability) is the box's own
+iPerf3 server, off until the owner switches it on (`/speed/iperf`, or `nmb-iperf3 on` as root). While on
+it serves TCP tests on port 5201 (one at a time, at most 120 s and 16 streams; UDP, bidirectional and
+authenticated tests are refused with upstream's error numbers) to devices of the box's own private
+networks only, and tells nmb-netd, which keeps the state in `/var/lib/nmb-netd/iperf3.json` and opens the
+port on the owner's links (router mode: the LAN already reaches it, the WAN never). Install it together
+with nmb-netd; the netd of an older build refuses the verb and the page shows the port state as refused.
+nmbd reaches it over `/run/nmb-iperf3/ctl.sock` (nmbd and root only). Install steps, as root:
+
+1. `install -m 0755 nmb-iperf3 /usr/bin/` and `install -m 0644 sysusers.d/nmb-iperf3.conf /usr/lib/sysusers.d/`
+2. `systemd-sysusers && install -m 0644 systemd/nmb-iperf3.service /etc/systemd/system/`
+3. `systemctl daemon-reload && systemctl enable --now nmb-iperf3` (it starts off), then `systemctl restart nmb-netd`
+   so that netd reads the new user
+
 ## Forward proxy (general build, package N-11p)
 
 `nmb-proxy` is off until the owner turns it on and sets a user and password on the web page

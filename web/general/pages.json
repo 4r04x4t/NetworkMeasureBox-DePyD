@@ -41,6 +41,15 @@
       ]
     },
     {
+      "id": "iperf",
+      "path": "/speed/iperf",
+      "title_key": "page.iperf.title",
+      "label_key": "page.iperf.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "network",
       "path": "/network",
       "title_key": "page.network.title",
