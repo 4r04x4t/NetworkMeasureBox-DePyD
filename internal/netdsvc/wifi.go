@@ -21,6 +21,8 @@ type WifiIface struct {
 	nl80211.Iface
 	Link nl80211.Link  `json:"link"`
 	Scan []nl80211.BSS `json:"scan,omitempty"`
+	// Radio is the radio's capabilities (package WIFI-CLIENT); nil when the kernel did not say.
+	Radio *nl80211.Radio `json:"radio,omitempty"`
 }
 
 // WifiStatus is the answer of "wifi"; State is ok, none (no Wi-Fi in the kernel or no
@@ -47,6 +49,7 @@ type wifiReader interface {
 	Interfaces(ctx context.Context) ([]nl80211.Iface, error)
 	Link(ctx context.Context, index int32) (nl80211.Link, error)
 	Scan(ctx context.Context, index int32) ([]nl80211.BSS, error)
+	Wiphys(ctx context.Context) ([]nl80211.Radio, error)
 	Close() error
 }
 
@@ -69,8 +72,9 @@ func ReadWifi(ctx context.Context) WifiStatus {
 	}
 	sort.Slice(ifs, func(i, j int) bool { return ifs[i].Index < ifs[j].Index })
 	out := WifiStatus{State: WifiOK}
+	radios, _ := b.Wiphys(ctx) // capabilities are extra: an old kernel's refusal hides them only
 	for _, x := range ifs[:min(len(ifs), maxWifiIfaces)] {
-		w := WifiIface{Iface: x}
+		w := WifiIface{Iface: x, Radio: radioOf(radios, x.Wiphy)}
 		if x.Type == "station" {
 			if w.Link, err = b.Link(ctx, x.Index); err != nil {
 				return WifiStatus{State: WifiFailed}
@@ -83,6 +87,16 @@ func ReadWifi(ctx context.Context) WifiStatus {
 		out.Ifaces = append(out.Ifaces, w)
 	}
 	return out
+}
+
+func radioOf(radios []nl80211.Radio, wiphy uint32) *nl80211.Radio {
+	for i := range radios {
+		if radios[i].Wiphy == wiphy {
+			r := radios[i]
+			return &r
+		}
+	}
+	return nil
 }
 
 // CallWifi asks netd for the Wi-Fi state; the answer is bounded and read before the deadline.

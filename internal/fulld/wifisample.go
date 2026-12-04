@@ -11,6 +11,7 @@ import (
 	"nmb/internal/store/sqlite"
 	"nmb/internal/web/api/wifi"
 	"nmb/internal/web/server"
+	"nmb/platform/linux/nl80211"
 )
 
 // The Wi-Fi link beside the probe (brief N-07a): once a minute the daemon asks nmb-netd for the
@@ -90,14 +91,41 @@ func (h *History) startWifi(dial netdsvc.Dial) {
 	go w.run(h.stop, h.imports.Done)
 }
 
-// wifiArea registers wifi.status over nmb-netd's read-only verb.
+// wifiArea registers wifi.status, the station verbs and the client routes over nmb-netd.
 func wifiArea(dial netdsvc.Dial, clk clock.Clock) area {
-	return func(srv *server.Server, _ routerd.GeneralParts) error {
+	return func(srv *server.Server, gp routerd.GeneralParts) error {
 		a, err := wifi.New(func(ctx context.Context) (any, error) { return netdsvc.CallWifi(ctx, dial, clk) },
 			func(ctx context.Context, op string) (any, error) { return netdsvc.CallWifiOp(ctx, dial, clk, op) })
 		if err != nil {
 			return err
 		}
+		err = a.WithClient(wifi.Client{Audit: gp.Audit,
+			Call: func(ctx context.Context, r wifi.ClientRequest) (any, error) {
+				return netdsvc.CallWifiReq(ctx, dial, clk, netdsvc.WifiRequest{Op: r.Op, SSID: r.SSID, Pass: r.Pass, Hidden: r.Hidden, Open: r.Open, Save: r.Save})
+			},
+			Caps: func(ctx context.Context) (any, error) { return wifiCaps(ctx, dial, clk) }})
+		if err != nil {
+			return err
+		}
 		return a.Register(srv)
 	}
+}
+
+// radioView is one interface's radio capabilities for wifi.capabilities.
+type radioView struct {
+	Iface string         `json:"iface"`
+	Radio *nl80211.Radio `json:"radio"`
+}
+
+// wifiCaps is the capabilities of each wireless interface (Python's /api/wifi/capabilities).
+func wifiCaps(ctx context.Context, dial netdsvc.Dial, clk clock.Clock) (any, error) {
+	st, err := netdsvc.CallWifi(ctx, dial, clk)
+	if err != nil {
+		return nil, err
+	}
+	out := []radioView{}
+	for _, x := range st.Ifaces {
+		out = append(out, radioView{Iface: x.Name, Radio: x.Radio})
+	}
+	return map[string]any{"state": st.State, "radios": out}, nil
 }

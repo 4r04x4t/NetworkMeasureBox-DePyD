@@ -33,13 +33,20 @@ const (
 
 // WifiRequest is one station verb.
 type WifiRequest struct {
-	Op string `json:"op"`
+	Op     string `json:"op"`
+	SSID   string `json:"ssid,omitempty"`   // wifi.join and the saved verbs
+	Pass   string `json:"pass,omitempty"`   // wifi.join only; never answered or logged
+	Hidden bool   `json:"hidden,omitempty"` // wifi.join
+	Open   bool   `json:"open,omitempty"`   // wifi.join: the owner ticked "open network"
+	Save   bool   `json:"save,omitempty"`   // wifi.join: keep it in the saved networks
 }
 
 // WifiReply is the station's answer: its state after the verb, or a refusal code.
 type WifiReply struct {
-	Station wifi.Status `json:"station"`
-	Error   string      `json:"error,omitempty"` // not_running, failed
+	Station   wifi.Status `json:"station"`
+	Error     string      `json:"error,omitempty"` // not_running, failed, ErrCode*
+	Saved     []SavedNet  `json:"saved,omitempty"` // wifi.saved
+	ConfirmBy int64       `json:"confirm_by_ts,omitempty"`
 }
 
 // stationCtl keeps the station on the settings: it reads the plan at start, every 30 s and
@@ -48,10 +55,15 @@ type stationCtl struct {
 	st     *wifi.Station
 	plan   func() (wifi.Plan, error)
 	router func() bool // router mode runs: the access point may serve (nil: never)
+	saved  *savedStore
+	clk    clock.Clock
+	logf   func(string)
 	mu     sync.Mutex
-	sum    [32]byte
-	onAP   bool
-	set    bool
+	// pending is a join waiting for its confirm (wificlient.go).
+	pending *joinPending
+	sum     [32]byte
+	onAP    bool
+	set     bool
 }
 
 // routerEvery is how often the station looks whether router mode started or ended.
@@ -71,6 +83,7 @@ func (c *stationCtl) sync(ctx context.Context) {
 		return
 	}
 	c.st.Apply(ctx, p, err)
+	c.pending = nil // the settings' network replaces a join that waited
 	if err == nil {
 		c.sum, c.onAP, c.set = p.Sum, on, true
 	}
@@ -90,6 +103,7 @@ func (c *stationCtl) run(ctx context.Context, clk clock.Clock) {
 		case <-t.C():
 			c.sync(ctx)
 		case <-r.C():
+			c.revertDue(ctx)
 			c.mu.Lock()
 			changed := c.routerOn() != c.onAP
 			c.mu.Unlock()
@@ -102,6 +116,15 @@ func (c *stationCtl) run(ctx context.Context, clk clock.Clock) {
 
 // call runs one verb.
 func (c *stationCtl) call(ctx context.Context, r WifiRequest) WifiReply {
+	if isClientOp(r.Op) {
+		var rep WifiReply
+		rep.Error = c.client(ctx, r, &rep)
+		rep.Station = c.st.Refresh(ctx)
+		if rep.ConfirmBy == 0 {
+			rep.ConfirmBy = c.pendingBy()
+		}
+		return rep
+	}
 	var err error
 	switch r.Op {
 	case OpWifiScan:
@@ -112,7 +135,7 @@ func (c *stationCtl) call(ctx context.Context, r WifiRequest) WifiReply {
 	case OpWifiDisconnect:
 		err = c.st.Disconnect(ctx)
 	}
-	rep := WifiReply{Station: c.st.Refresh(ctx)}
+	rep := WifiReply{Station: c.st.Refresh(ctx), ConfirmBy: c.pendingBy()}
 	switch {
 	case errors.Is(err, wifi.ErrNotRunning):
 		rep.Error = "not_running"
@@ -127,7 +150,7 @@ func (s *Server) wifiOpVerb(line []byte) []byte {
 	var r WifiRequest
 	d := json.NewDecoder(bytes.NewReader(line))
 	d.DisallowUnknownFields()
-	if s.Station == nil || d.Decode(&r) != nil || d.More() || (r.Op != OpWifiScan && r.Op != OpWifiConnect && r.Op != OpWifiDisconnect) {
+	if s.Station == nil || d.Decode(&r) != nil || d.More() || !(isClientOp(r.Op) || r.Op == OpWifiScan || r.Op == OpWifiConnect || r.Op == OpWifiDisconnect) {
 		return []byte(`{"refused":"bad_request"}`)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), wifiOpBound)
@@ -138,13 +161,18 @@ func (s *Server) wifiOpVerb(line []byte) []byte {
 
 // CallWifiOp sends one station verb and reads netd's answer.
 func CallWifiOp(ctx context.Context, dial Dial, clk clock.Clock, op string) (WifiReply, error) {
+	return CallWifiReq(ctx, dial, clk, WifiRequest{Op: op})
+}
+
+// CallWifiReq sends one station or client verb with its values and reads netd's answer.
+func CallWifiReq(ctx context.Context, dial Dial, clk clock.Clock, r WifiRequest) (WifiReply, error) {
 	c, err := dial(ctx)
 	if err != nil {
 		return WifiReply{}, err
 	}
 	defer func() { _ = c.Close() }()
 	_ = c.SetDeadline(clk.Wall().Add(wifiOpBound + ioBound))
-	b, _ := json.Marshal(WifiRequest{Op: op})
+	b, _ := json.Marshal(r)
 	if _, err := c.Write(append(b, '\n')); err != nil {
 		return WifiReply{}, err
 	}
@@ -203,7 +231,7 @@ func wpaBinary() string {
 }
 
 // newStation is the system's station over the settings of n.
-func newStation(n *netCtl, router func() bool) *stationCtl {
+func newStation(n *netCtl, router func() bool, clk clock.Clock, logf func(string)) *stationCtl {
 	idx := func(name string) (int, error) {
 		ifi, err := net.InterfaceByName(name)
 		if err != nil {
@@ -212,5 +240,5 @@ func newStation(n *netCtl, router func() bool) *stationCtl {
 		return ifi.Index, nil
 	}
 	st := wifi.New(wifi.Paths{Dir: StationDir, Root: "/", Binary: wpaBinary()}, nil, idx)
-	return &stationCtl{st: st, plan: n.wifiPlan, router: router}
+	return &stationCtl{st: st, plan: n.wifiPlan, router: router, saved: &savedStore{file: SavedFile}, clk: clk, logf: logf}
 }

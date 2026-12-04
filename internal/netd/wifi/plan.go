@@ -124,17 +124,12 @@ func country(v string) string {
 // check applies wpa_supplicant's own limits, so nothing it would refuse is sent.
 func (p Plan) check() error {
 	switch {
-	case len(p.SSID) > 32:
-		return errors.New("wifi_uplink.ssid: longer than 32 bytes")
+	case !ssidOK(p.SSID):
+		return errors.New("wifi_uplink.ssid: longer than 32 bytes or a control character")
 	case !passOK(string(p.Pass)):
 		return errors.New("wifi_uplink.password: not 8 to 63 printable characters or 64 hex digits")
 	case p.Country != "" && p.Country != "00" && !twoLetters(p.Country):
 		return errors.New("network.wifi_country_code: not two letters")
-	}
-	for i := 0; i < len(p.SSID); i++ {
-		if p.SSID[i] < 0x20 || p.SSID[i] == 0x7f {
-			return errors.New("wifi_uplink.ssid: a control character")
-		}
 	}
 	return nil
 }

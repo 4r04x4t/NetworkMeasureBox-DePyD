@@ -112,7 +112,7 @@ func ServeSystem(stderr io.Writer) int {
 	loop := newLoop(kernel{b, h.w}, h.sys, h.fw, h.fwd, clk, stderr)
 	go func() { _ = h.w.Run(ctx); stop() }()
 	go loop.Run(ctx)
-	sc := newStation(loop.Mode.net, func() bool { st := loop.Status(); return st.Mode != nil && st.Mode.Active == link.ModeRouter })
+	sc := newStation(loop.Mode.net, func() bool { st := loop.Status(); return st.Mode != nil && st.Mode.Active == link.ModeRouter }, clk, logf)
 	stationDone := make(chan struct{})
 	go func() { sc.run(ctx, clk); close(stationDone) }()
 	defer func() { stop(); <-stationDone }() // wpa_supplicant ends with netd

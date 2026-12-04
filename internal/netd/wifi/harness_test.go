@@ -25,14 +25,7 @@ func TestHarnessStation(t *testing.T) {
 	ctx := context.Background()
 	st.Apply(ctx, Plan{Manage: iface, Enabled: true, SSID: "nmb harness", Pass: Secret("harness pass 1"), Country: "HU"}, nil)
 	_ = st.Scan(ctx)
-	deadline := time.Now().Add(45 * time.Second)
-	var s Status
-	for time.Now().Before(deadline) {
-		if s = st.Refresh(ctx); s.State == StateConnected {
-			break
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
+	s := waitConnected(ctx, st)
 	if s.State != StateConnected || s.SSID != "nmb harness" {
 		t.Fatalf("not connected: %+v", s)
 	}
@@ -40,6 +33,14 @@ func TestHarnessStation(t *testing.T) {
 	if err := st.Disconnect(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// WIFI-CLIENT: the same network joined as a picked one (Join), not from the plan.
+	if err := st.Join(ctx, Network{SSID: "nmb harness", Pass: "harness pass 1"}); err != nil {
+		t.Fatal(err)
+	}
+	if s = waitConnected(ctx, st); s.State != StateConnected {
+		t.Fatalf("join: not connected: %+v", s)
+	}
+	t.Logf("joined: %+v", s)
 	st.Apply(ctx, Plan{}, nil)
 	if s := st.Status(); s.State != StateOff {
 		t.Fatalf("not off: %+v", s)
@@ -78,4 +79,17 @@ func TestHarnessAP(t *testing.T) {
 	if s := st.Status(); s.State != StateOff {
 		t.Fatalf("not off: %+v", s)
 	}
+}
+
+// waitConnected refreshes the station until it is connected or 45 s passed.
+func waitConnected(ctx context.Context, st *Station) Status {
+	deadline := time.Now().Add(45 * time.Second)
+	var s Status
+	for time.Now().Before(deadline) {
+		if s = st.Refresh(ctx); s.State == StateConnected {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return s
 }

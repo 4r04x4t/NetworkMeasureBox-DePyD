@@ -1166,6 +1166,38 @@ test('network page: no uplink, invalid uplink settings, nmb-netd without uplinks
   has(env, 'The uplink list is not available.');
 });
 
+test('network page: Wi-Fi client: security and channel, join with the passphrase, keep before the deadline, saved networks (WIFI-CLIENT)', async () => {
+  const wifi = { state: 'ok', ifaces: [{ name: 'wlan0', type: 'station', radio: { bands: ['2.4ghz', '5ghz'], ap_and_station: true },
+    scan: [{ ssid: 'cafe', freq_mhz: 2412, channel: 1, security: 'wpa2_wpa3', signal_dbm: -50 }, { ssid: '<b>x</b>', freq_mhz: 5180, channel: 36, security: 'open', signal_dbm: -70 }] }],
+  station: { state: 'connected', ssid: 'home' } };
+  let answer = { station: { state: 'connecting' }, confirm_by_ts: 1764331400 };
+  const env = await boot('/network', { api: (u) => (u === '/api/wifi' ? wifi : u === '/api/wifi/saved' ? { saved: [{ ssid: 'cafe', open: false }] } : netAPI(netState())(u)),
+    post: (u) => (u.startsWith('/api/wifi/') ? json(200, answer) : null) });
+  for (const want of ['Channel', 'Security', 'WPA2/WPA3', 'open', 'Bands: 2.4ghz, 5ghz · access point and station at once: \u2713', 'Saved networks', 'cafe']) has(env, want);
+  assert.ok(!env.byId.main.all().some((e) => e.tagName === 'B'), 'a network name became markup');
+  field(env, 'ssid').value = 'cafe';
+  field(env, 'passphrase').value = 'cafe pass 1';
+  button(env, 'Join').on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/wifi/join');
+  assert.equal(p.body.ssid, 'cafe');
+  assert.equal(p.body.passphrase, 'cafe pass 1');
+  assert.equal(p.body.save, true);
+  assert.ok(p.body.open !== true, 'open was not ticked');
+  assert.equal(field(env, 'passphrase').value, '', 'the passphrase stays in the page');
+  assert.ok(shown(env).includes('Joined a new network. Keep it before '), 'no confirm notice');
+  button(env, 'Keep this network').on.click();
+  await env.settle();
+  assert.ok(env.posts.some((x) => x.u === '/api/wifi/confirm'), 'keep did not confirm');
+  answer = { station: { state: 'idle' }, error: 'open_not_ticked' };
+  button(env, 'Join').on.click();
+  await env.settle();
+  has(env, 'No passphrase: tick the open network box, or enter the passphrase.');
+  button(env, 'Delete').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/wifi/saved/delete').body, { ssid: 'cafe' });
+});
+
 test('network page: WAN failover state and each WAN\'s check (G5b)', async () => {
   const links = [{ name: 'eth1', role: 'primary', priority: 1, state: 'up', metric: 100, active: false, health: 'failing' },
     { name: 'eth2', role: 'backup', priority: 2, state: 'up', metric: 10, active: true, health: 'ok' }];

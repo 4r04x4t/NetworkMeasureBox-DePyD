@@ -99,8 +99,8 @@ func TestDecodeScan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []BSS{{SSID: "home", FreqMHz: 2412, SignalDBm: -55, Associated: true, SeenMsAgo: 120},
-		{SSID: "", FreqMHz: 5500, SignalDBm: -81}}
+	want := []BSS{{SSID: "home", FreqMHz: 2412, SignalDBm: -55, Channel: 1, Security: SecOpen, Associated: true, SeenMsAgo: 120},
+		{SSID: "", FreqMHz: 5500, SignalDBm: -81, Channel: 100, Security: SecOpen}}
 	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("got %+v", got)
 	}

@@ -12,6 +12,10 @@
 // a station's signal and bit rates, and the networks the kernel has seen (strongest first, no
 // hardware address). The station (brief N-07) on [wifi] manage: POST /api/wifi/scan {},
 // /api/wifi/connect and /api/wifi/disconnect {current_password}; the network is the settings' one.
+// Joining a picked network (package WIFI-CLIENT): POST /api/wifi/join {ssid, passphrase, hidden,
+// open, save, current_password}; when it left a connected network, "Keep" sends POST
+// /api/wifi/confirm before confirm_by_ts or netd goes back. GET /api/wifi/saved lists saved
+// names; /api/wifi/saved/activate {ssid, current_password} and /saved/delete {ssid}.
 // LAN and WAN settings have their own page (pages/lanwan).
 // WireGuard has its own page (pages/vpn), the DNS blocker too (pages/adblock).
 
@@ -79,20 +83,46 @@ function buildViews() {
   n.uplinksNote = c.el('p', 'muted');
   c.rootCard(c.t('network.uplinks_title'), c.el('p', 'muted', c.t('network.uplinks_intro')), n.uplinksMode, n.uplinksFailover, n.uplinks.el, n.uplinksNote);
   c.rootCard(c.t('network.links_title'), n.links.el, n.linksNote);
-  n.wifi = c.el('div');
-  n.wifiNote = c.el('p', 'muted');
-  const w = { state: c.el('p'), pw: c.el('input'), msg: c.el('p', 'notice') };
-  w.pw.type = 'password';
-  w.pw.autocomplete = 'current-password';
-  const wb = (text, path, pw) => { const b = c.el('button', '', text); b.type = 'button'; b.addEventListener('click', () => wifiCall(path, pw)); return b; };
-  n.st = w;
-  c.rootCard(c.t('common.wifi_title'), n.wifi, n.wifiNote, w.state, c.add(c.el('label', '', c.t('login.password')), w.pw),
-    c.add(c.el('p'), wb(c.t('network.wifi_scan'), '/api/wifi/scan', false), wb(c.t('network.wifi_connect'), '/api/wifi/connect', true),
-      wb(c.t('network.wifi_disconnect'), '/api/wifi/disconnect', true)), w.msg);
+  buildWifi();
   c.rootCard(c.t('network.measuring_title'), n.measuring, n.dead, n.deadNote);
   c.rootCard(c.t('iperfsrv.col_firewall'), n.fwState, n.fwRules, n.fwOwners);
   c.rootCard(c.t('common.mode_title'), n.modeState, n.modeLast);
   c.rootCard(c.t('network.dhcp_title'), n.dhcp, n.dhcpNote, n.leases.el, n.leasesNote);
+}
+
+function check(text) {
+  const i = c.el('input');
+  i.type = 'checkbox';
+  return { i, label: c.add(c.el('label', '', text), i) };
+}
+
+// The Wi-Fi card: the radios and the networks seen, netd's station, and joining a picked network.
+function buildWifi() {
+  n.wifi = c.el('div');
+  n.wifiNote = c.el('p', 'muted');
+  const w = { state: c.el('p'), pw: c.el('input'), msg: c.el('p', 'notice'), ssid: c.el('input'), pass: c.el('input'), names: c.el('datalist'),
+    hidden: check(c.t('network.wifi_hidden_net')), open: check(c.t('network.wifi_open_net')), save: check(c.t('network.wifi_save')),
+    confirm: c.el('p', 'notice'), saved: c.table([c.t('network.wifi_saved'), '']) };
+  w.pw.type = w.pass.type = 'password';
+  w.pw.autocomplete = 'current-password';
+  w.pass.autocomplete = 'off';
+  w.ssid.name = 'ssid';
+  w.pass.name = 'passphrase';
+  w.ssid.maxLength = 32;
+  w.pass.maxLength = 64;
+  w.names.id = 'wifi-names';
+  w.ssid.setAttribute('list', w.names.id);
+  w.save.i.checked = true;
+  const wb = (text, fn) => { const b = c.el('button', '', text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+  w.keep = wb(c.t('network.wifi_keep'), () => wifiCall('/api/wifi/confirm', false));
+  n.st = w;
+  const join = () => wifiCall('/api/wifi/join', true, { ssid: w.ssid.value, passphrase: w.pass.value, hidden: w.hidden.i.checked, open: w.open.i.checked, save: w.save.i.checked });
+  c.rootCard(c.t('common.wifi_title'), n.wifi, n.wifiNote, w.state, w.confirm, w.keep, c.add(c.el('label', '', c.t('login.password')), w.pw),
+    c.add(c.el('p'), wb(c.t('network.wifi_scan'), () => wifiCall('/api/wifi/scan', false)), wb(c.t('network.wifi_connect'), () => wifiCall('/api/wifi/connect', true)),
+      wb(c.t('network.wifi_disconnect'), () => wifiCall('/api/wifi/disconnect', true))),
+    c.add(c.el('label', '', c.t('network.wifi_ssid')), w.ssid, w.names), c.add(c.el('label', '', c.t('network.wifi_pass')), w.pass),
+    w.hidden.label, w.open.label, w.save.label, wb(c.t('network.wifi_join'), join), w.msg, w.saved.el);
+  c.show(w.keep, false);
 }
 
 // c.textRow(texts): a row of text cells.
@@ -220,14 +250,22 @@ function wifiIface(x) {
   const link = c.str(x.type) !== 'station' ? null : c.el('p', l.connected === true ? '' : 'muted', l.connected === true
     ? c.t('network.wifi_link', { dbm: c.num(l.signal_dbm) ?? '-', tx: mbit(l.tx_kbps), rx: mbit(l.rx_kbps) }) : c.t('network.wifi_not_connected'));
   const scan = c.arr(x.scan);
-  const t = c.table([c.t('network.wifi_scan_name'), c.t('network.wifi_scan_freq'), c.t('network.wifi_scan_signal')]);
+  const t = c.table([c.t('network.wifi_scan_name'), c.t('network.wifi_scan_freq'), c.t('network.wifi_col_channel'), c.t('network.wifi_col_security'), c.t('network.wifi_scan_signal')]);
   rows(t.body, scan, (b) => [(c.str(b.ssid) || c.t('network.wifi_hidden')) + (b.associated === true ? ' · ' + c.t('network.wifi_joined') : ''),
-    String(c.num(b.freq_mhz) ?? '-'), String(c.num(b.signal_dbm) ?? '-')]);
-  return [head, link, scan.length ? t.el : c.el('p', 'muted', c.t('network.wifi_scan_none'))].filter(Boolean);
+    String(c.num(b.freq_mhz) ?? '-'), String(c.num(b.channel) || '-'), secWord(c.str(b.security)), String(c.num(b.signal_dbm) ?? '-')]);
+  for (const b of scan.map(c.obj)) if (c.str(b.ssid)) c.add(n.st.names, Object.assign(c.el('option'), { value: c.str(b.ssid) }));
+  const r = c.obj(x.radio);
+  const caps = x.radio ? c.el('p', 'muted', c.t('network.wifi_caps', { bands: c.arr(r.bands).map(c.str).join(', ') || '-',
+    both: r.ap_and_station === true ? '\u2713' : '\u2717' })) : null;
+  return [head, caps, link, scan.length ? t.el : c.el('p', 'muted', c.t('network.wifi_scan_none'))].filter(Boolean);
 }
+
+// secWord: a security code as shown; codes are protocol names except "open".
+const secWord = (s) => (s === 'open' ? c.t('network.wifi_sec_open') : s === 'enterprise' ? '802.1X' : s.toUpperCase().replace('_', '/') || '-');
 
 function fillWifi(v) {
   for (const el of [...n.wifi.children]) n.wifi.removeChild(el);
+  for (const el of [...n.st.names.children]) n.st.names.removeChild(el);
   const ifaces = c.arr(v.ifaces);
   if (c.str(v.state) === 'ok' && ifaces.length) c.add(n.wifi, ...ifaces.flatMap((x) => wifiIface(c.obj(x))));
   const none = c.str(v.state) === 'none' ? c.t('network.wifi_none') : c.t('network.wifi_unknown');
@@ -249,15 +287,25 @@ const STATION = {
   failed: () => c.t('network.wifi_station_failed'), plan_invalid: () => c.t('network.wifi_station_plan_invalid'),
 };
 
-async function wifiCall(path, pw) {
+const WIFI_ERR = { not_running: 'network.wifi_not_running', open_not_ticked: 'network.wifi_err_open', bad_network: 'network.wifi_err_bad',
+  access_point: 'network.wifi_err_ap', confirm_pending: 'network.wifi_err_pending' };
+
+function fillConfirm(by) {
+  c.show(n.st.keep, by > 0);
+  c.bind(n.st.confirm, by > 0 ? c.t('network.wifi_confirm', { time: c.fmt.time(by * 1000) }) : '');
+}
+
+async function wifiCall(path, pw, body) {
   const mine = c;
   c.say(n.st.msg, '');
   try {
-    const a = c.obj(await c.post(path, pw ? { current_password: n.st.pw.value } : {}));
+    const a = c.obj(await c.post(path, Object.assign(pw ? { current_password: n.st.pw.value } : {}, body || {})));
     if (c === mine && n) {
-      n.st.pw.value = '';
+      n.st.pw.value = n.st.pass.value = '';
       fillStation(c.obj(a.station));
-      c.say(n.st.msg, c.str(a.error) === 'not_running' ? 'network.wifi_not_running' : c.str(a.error) ? 'network.wifi_failed' : 'network.wifi_done');
+      fillConfirm(c.num(a.confirm_by_ts) || 0);
+      const e = c.str(a.error);
+      c.say(n.st.msg, Object.hasOwn(WIFI_ERR, e) ? WIFI_ERR[e] : e ? 'network.wifi_failed' : 'network.wifi_done');
     }
   } catch (e) {
     if (c === mine && n) c.say(n.st.msg, e.code === 'bad_credentials' ? 'common.wrong_pw' : e.key || 'error.unreachable');
@@ -265,11 +313,23 @@ async function wifiCall(path, pw) {
   if (c === mine && n) await loadWifi();
 }
 
+async function loadSaved() {
+  const mine = c;
+  const v = c.obj(await c.api('/api/wifi/saved').catch(() => ({})));
+  if (c !== mine || !n) return;
+  const list = c.arr(v.saved).map(c.obj);
+  const btn = (text, fn) => { const b = c.el('button', '', text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+  c.refill(n.st.saved.body, list, (x) => c.add(c.el('tr'), c.el('td', '', c.str(x.ssid)), c.add(c.el('td'),
+    btn(c.t('network.wifi_use'), () => wifiCall('/api/wifi/saved/activate', true, { ssid: c.str(x.ssid) })),
+    btn(c.t('network.wifi_delete'), () => wifiCall('/api/wifi/saved/delete', false, { ssid: c.str(x.ssid) })))));
+  c.show(n.st.saved.el, list.length > 0);
+}
+
 async function loadWifi() {
   const mine = c;
   try {
     const v = c.obj(await c.api('/api/wifi'));
-    if (c === mine && n) { fillWifi(v); fillStation(c.obj(v.station)); }
+    if (c === mine && n) { fillWifi(v); fillStation(c.obj(v.station)); await loadSaved(); }
   } catch (e) {
     if (c === mine && n) fillWifi({});
   }

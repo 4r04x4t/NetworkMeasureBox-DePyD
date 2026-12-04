@@ -6,7 +6,8 @@
 // box are personal). No hardware address is ever shown. The station verbs: wifi.scan starts a
 // scan; wifi.connect joins the network of the settings ([wifi_uplink], never from the request)
 // and wifi.disconnect leaves it, both with the owner's current password, as they may cut a
-// link the owner uses.
+// link the owner uses. The client routes (client.go, package WIFI-CLIENT) join a network the
+// owner picks, with a confirm-or-undo of 300 s, and keep saved networks.
 package wifi
 
 import (
@@ -42,9 +43,10 @@ type Registrar interface {
 
 // Area is the Wi-Fi area.
 type Area struct {
-	read func(ctx context.Context) (any, error)
-	op   Op
-	mu   sync.Mutex
+	read   func(ctx context.Context) (any, error)
+	op     Op
+	client *Client
+	mu     sync.Mutex
 }
 
 // New makes the area over netd's read and its station verbs (op nil: no station routes).
@@ -69,6 +71,7 @@ func (a *Area) Register(r Registrar) error {
 			server.Route{ID: RouteDisconnect, Method: http.MethodPost, Pattern: base + "/disconnect", Role: server.RoleOwner, Rate: server.RateAction,
 				MaxBody: maxBody, Body: pw, Handler: a.verb(RouteDisconnect, true)})
 	}
+	routes = append(routes, a.clientRoutes()...)
 	for _, rt := range routes {
 		if err := r.Register(rt); err != nil {
 			return err

@@ -71,6 +71,7 @@ type Station struct {
 	st      Status
 	exited  chan struct{}
 	netID   string
+	cur     Network // the network last joined (Join or the plan's)
 	running bool
 	last    atomic.Value // Status, for a Refresh while the station is busy
 }
@@ -127,7 +128,7 @@ func (s *Station) Apply(ctx context.Context, p Plan, perr error) {
 			_ = s.apLocked(ctx)
 		}
 	case p.Enabled && p.SSID != "":
-		_ = s.connectLocked(ctx)
+		_ = s.connectLocked(ctx, p.network())
 	}
 }
 
@@ -282,14 +283,38 @@ func (s *Station) Connect(ctx context.Context) error {
 	if s.plan.SSID == "" {
 		return errors.New("wifi: no network name in the settings")
 	}
-	return s.connectLocked(ctx)
+	return s.connectLocked(ctx, s.plan.network())
+}
+
+// Join joins the network n (a scanned or saved one) instead of the settings' one, until the
+// settings change or Connect. n passed its checks (Network.Check).
+func (s *Station) Join(ctx context.Context, n Network) error {
+	if err := n.Check(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.running {
+		return ErrNotRunning
+	}
+	if s.plan.AP != nil {
+		return ErrAPMode
+	}
+	return s.connectLocked(ctx, n)
+}
+
+// Current is the network last joined and whether the station is connected to it now.
+func (s *Station) Current() (Network, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cur, s.running && s.st.State == StateConnected
 }
 
 // connectLocked replaces netd's one network block and selects it. WPA2-Personal and
 // WPA3-Personal (SAE) are both allowed, with management frame protection where the network
 // offers it; an empty passphrase is an open network.
-func (s *Station) connectLocked(ctx context.Context) error {
-	c, p := s.ctrl, s.plan
+func (s *Station) connectLocked(ctx context.Context, p Network) error {
+	c := s.ctrl
 	if _, err := c.Request(ctx, "REMOVE_NETWORK all"); err != nil {
 		return s.cmdFail(err)
 	}
@@ -318,7 +343,7 @@ func (s *Station) connectLocked(ctx context.Context) error {
 			return s.cmdFail(err)
 		}
 	}
-	s.netID = id
+	s.netID, s.cur = id, p
 	s.st.State = StateConnecting
 	return nil
 }

@@ -25,10 +25,12 @@ const (
 	familyName  = "nl80211"
 	genlVersion = 1
 
+	cmdGetWiphy     = 1
 	cmdGetInterface = 5
 	cmdGetStation   = 17
 	cmdGetScan      = 32
 
+	attrWiphy    = 1
 	attrIfindex  = 3
 	attrIfname   = 4
 	attrIftype   = 5
@@ -70,6 +72,7 @@ type Iface struct {
 	Name    string `json:"name"`
 	Type    string `json:"type"` // station, ap, monitor, other
 	FreqMHz uint32 `json:"freq_mhz,omitempty"`
+	Wiphy   uint32 `json:"-"` // the radio (Wiphys)
 }
 
 // Link is a station's link to its access point; Connected false: no access point.
@@ -87,6 +90,8 @@ type BSS struct {
 	SSID       string `json:"ssid"` // printable text only; "" for a hidden network
 	FreqMHz    uint32 `json:"freq_mhz"`
 	SignalDBm  int    `json:"signal_dbm"`
+	Channel    int    `json:"channel,omitempty"`
+	Security   string `json:"security"` // Sec*
 	Associated bool   `json:"associated,omitempty"`
 	SeenMsAgo  uint32 `json:"seen_ms_ago"`
 }
@@ -160,6 +165,9 @@ func decodeIface(attrs []nl.Attr) (Iface, error) {
 	}
 	if a, ok := nl.Find(attrs, attrWiphyFrq); ok {
 		x.FreqMHz, _ = a.Uint32()
+	}
+	if a, ok := nl.Find(attrs, attrWiphy); ok {
+		x.Wiphy, _ = a.Uint32()
 	}
 	return x, nil
 }
@@ -272,9 +280,17 @@ func bssOf(sub []nl.Attr) BSS {
 	if a, ok := nl.Find(sub, bssSeenMsAgo); ok {
 		b.SeenMsAgo, _ = a.Uint32()
 	}
-	if a, ok := nl.Find(sub, bssIEs); ok {
-		b.SSID = ssidOf(a.Data)
+	var capability uint16
+	if a, ok := nl.Find(sub, bssCapability); ok {
+		capability, _ = a.Uint16()
 	}
+	var ies []byte
+	if a, ok := nl.Find(sub, bssIEs); ok {
+		ies = a.Data
+		b.SSID = ssidOf(ies)
+	}
+	b.Channel = Channel(b.FreqMHz)
+	b.Security = securityOf(ies, capability)
 	return b
 }
 

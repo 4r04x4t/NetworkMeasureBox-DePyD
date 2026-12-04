@@ -20,6 +20,7 @@ type fakeWifi struct {
 	ifErr, linkErr  error
 	scanErr         error
 	closed, scanned int
+	radios          []nl80211.Radio
 }
 
 func (f *fakeWifi) Interfaces(context.Context) ([]nl80211.Iface, error) { return f.ifs, f.ifErr }
@@ -30,7 +31,8 @@ func (f *fakeWifi) Scan(context.Context, int32) ([]nl80211.BSS, error) {
 	f.scanned++
 	return []nl80211.BSS{{SSID: "a", SignalDBm: -80}, {SSID: "b", SignalDBm: -40}}, f.scanErr
 }
-func (f *fakeWifi) Close() error { f.closed++; return nil }
+func (f *fakeWifi) Wiphys(context.Context) ([]nl80211.Radio, error) { return f.radios, nil }
+func (f *fakeWifi) Close() error                                    { f.closed++; return nil }
 
 func withWifi(t *testing.T, f *fakeWifi, openErr error) {
 	old := openWifi
