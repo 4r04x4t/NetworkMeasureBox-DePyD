@@ -5,9 +5,11 @@ package speed
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"slices"
 
 	"nmb/internal/export"
+	"nmb/internal/speed/cross"
 	"nmb/internal/speed/ookla"
 	"nmb/internal/speedstore"
 	"nmb/internal/web/server"
@@ -188,6 +190,7 @@ func publicRow(row *speedstore.Row) json.RawMessage {
 		v, _ := json.Marshal(fb)
 		b.Write(v)
 	}
+	writeCross(&b, row)
 	b.WriteByte('}')
 	return b.Bytes()
 }
@@ -203,6 +206,19 @@ func fallbackOf(row *speedstore.Row) map[string]any {
 		return nil
 	}
 	return map[string]any{"from": from, "reason": string(why), "used": used}
+}
+
+// writeCross adds the run's other traffic (G7a) when it was measured: only these members of
+// raw_json's cross_traffic member, as plain numbers and a flag.
+func writeCross(b *bytes.Buffer, row *speedstore.Row) {
+	if row.RawJSON == nil {
+		return
+	}
+	f, ok := cross.FromRaw([]byte(*row.RawJSON))
+	if !ok {
+		return
+	}
+	fmt.Fprintf(b, `,"cross_other_bytes":%d,"cross_other_bps":%d,"cross_disturbed":%t`, f.OtherBytes, f.OtherBps, f.Disturbed)
 }
 
 // cursorV is the cursor version of the rows' source: v2 on the history database.

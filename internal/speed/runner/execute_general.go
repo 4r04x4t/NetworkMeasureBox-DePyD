@@ -248,6 +248,7 @@ func (r *Runner) runHTTPEngine(j *job, e speed.Engine, t target, family int, dea
 	samp := stop()
 	u := usageRun{link: t.link, class: t.facts.Class, metered: t.facts.Metered, ran: ran,
 		engine: res.Usage.BytesDown + res.Usage.BytesUp, counter: samp.Counter(), resets: samp.Resets()}
+	res.RawJSON = r.withCross(res.RawJSON, u, m0)
 	u.counted = budget.Count(u.engine, u.counter)
 	if !v.Budget.Unlimited {
 		u.budgetMax = &v.Budget.MaxBytes

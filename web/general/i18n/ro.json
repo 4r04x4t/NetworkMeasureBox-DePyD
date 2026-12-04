@@ -1672,6 +1672,7 @@
   "automation.health_unknown": "necunoscut",
   "dashboard.ookla_gone": "Serverul Ookla ales #{id} pare să fi dispărut: alege altul pe pagina Automatizare.",
   "speed.fallback": "rezervă în locul #{id} ({reason})",
+  "speed.cross_disturbed": "alt trafic {rate}",
   "page.appearance.title": "Aspect",
   "page.appearance.label": "Aspect",
   "page.protect.label": "Protecție",

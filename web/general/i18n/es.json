@@ -1672,6 +1672,7 @@
   "automation.health_unknown": "desconocido",
   "dashboard.ookla_gone": "Tu servidor Ookla elegido #{id} parece que ya no existe: elige otro en la página Automatización.",
   "speed.fallback": "reserva en lugar de #{id} ({reason})",
+  "speed.cross_disturbed": "otro tráfico {rate}",
   "page.appearance.title": "Apariencia",
   "page.appearance.label": "Apariencia",
   "page.protect.label": "Protección",

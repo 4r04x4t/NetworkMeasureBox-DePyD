@@ -1672,6 +1672,7 @@
   "automation.health_unknown": "nem ismert",
   "dashboard.ookla_gone": "A választott Ookla-szerver (#{id}) megszűntnek tűnik: válassz másikat az Automatizálás oldalon.",
   "speed.fallback": "tartalék #{id} helyett ({reason})",
+  "speed.cross_disturbed": "egyéb forgalom {rate}",
   "page.appearance.title": "Megjelenés",
   "page.appearance.label": "Megjelenés",
   "page.protect.label": "Védelem",

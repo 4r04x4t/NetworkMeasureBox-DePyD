@@ -82,13 +82,19 @@ function fallback(v) {
   return c.t('speed.fallback', { id: f.from, reason: word(f.reason) ? c.code('reason', f.reason) : '' });
 }
 
+// crossText: a result likely disturbed by other traffic on the link during the test (G7a).
+function crossText(r) {
+  if (r.cross_disturbed !== true || !Number.isInteger(r.cross_other_bps) || r.cross_other_bps < 0) return '';
+  return c.t('speed.cross_disturbed', { rate: c.fmt.mbit(r.cross_other_bps) });
+}
+
 function fillRow(tr, r) {
   const cells = tr.children;
   const ok = r.status === 'ok';
   c.bind(cells[0], c.fmt.time(r.ts) || c.t('common.not_known'));
   c.bind(cells[1], word(r.status) ? c.code('speed', r.status) : '');
   c.state(cells[1], ok ? 'ok' : 'failed');
-  c.bind(cells[2], !ok && word(r.reason_code) ? c.code('reason', r.reason_code) : '');
+  c.bind(cells[2], joined(!ok && word(r.reason_code) ? c.code('reason', r.reason_code) : '', crossText(r)));
   c.bind(cells[3], known(r.down_bps, c.fmt.mbit(r.down_bps)));
   c.bind(cells[4], known(r.up_bps, c.fmt.mbit(r.up_bps)));
   c.bind(cells[5], known(r.ping_us, c.fmt.ms(r.ping_us)));

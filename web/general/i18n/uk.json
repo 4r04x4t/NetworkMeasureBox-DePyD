@@ -1672,6 +1672,7 @@
   "automation.health_unknown": "невідомо",
   "dashboard.ookla_gone": "Вибраний сервер Ookla #{id}, схоже, зник: виберіть інший на сторінці «Автоматизація».",
   "speed.fallback": "резерв замість #{id} ({reason})",
+  "speed.cross_disturbed": "інший трафік {rate}",
   "page.appearance.title": "Вигляд",
   "page.appearance.label": "Вигляд",
   "page.protect.label": "Захист",
