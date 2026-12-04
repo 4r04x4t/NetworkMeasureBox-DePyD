@@ -1,0 +1,13 @@
+oui.txt.gz - vendor names by the first three bytes of a hardware address
+
+Source: IEEE Registration Authority, MA-L public listing,
+http://standards-oui.ieee.org/oui.txt, retrieved 2026-12-04 (40618 assignments).
+Reduced with `go run ./tools/ouigen -in oui.txt -out internal/landev/oui.txt.gz`
+(hex prefix and organisation name only; addresses dropped; names cleaned to
+printable ASCII, at most 48 bytes).
+
+Terms: the IEEE publishes this listing openly for public look-up of assigned
+identifiers. It carries no licence text; the names and numbers are factual
+registry data. NMB ships them unchanged in meaning, credits the IEEE RA as the
+source, and does not suggest any endorsement by the IEEE. Refresh by running
+the command above on a newer download.
