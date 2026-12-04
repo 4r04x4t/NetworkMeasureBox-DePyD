@@ -77,7 +77,14 @@ func (p Places) realBotActions(clk clock.Clock, db *sqlite.Store) botActions {
 			for i := 0; i+1 < len(kv); i += 2 {
 				fs = append(fs, log.Str(kv[i], kv[i+1]))
 			}
-			lg.Info(event, "owner action from the bot", fs...)
+			switch event { // loglint: each event code a constant at its call
+			case eventBotRestart:
+				lg.Info(eventBotRestart, "owner action from the bot", fs...)
+			case eventBotBackup:
+				lg.Info(eventBotBackup, "owner action from the bot", fs...)
+			case eventBotPurge:
+				lg.Info(eventBotPurge, "owner action from the bot", fs...)
+			}
 		},
 	}
 	if ar, err := backup.New(p.backupDeps(netdDial, clk, nil)); err == nil {
