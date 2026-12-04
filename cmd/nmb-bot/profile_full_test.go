@@ -11,19 +11,19 @@ import (
 	"nmb/internal/bot/bottest"
 )
 
-// S-11g: in the general build --pair and --check are the router's and are usage errors; the
-// daemon refuses root; without the credential it writes one refusal line and exits 0, having
+// S-11g, BOT-WEB: --pair and --check need root (refused before the network); the daemon
+// refuses root; without the credential it writes one refusal line and exits 0, having
 // opened nothing; --set-secret and --clear-secret need root.
 func TestGeneralProfile(t *testing.T) {
+	if os.Geteuid() == rootUID {
+		return // the refusals below are of a user
+	}
 	for _, option := range []string{"--pair", "--check"} {
 		var out, errOut bytes.Buffer
 		code := entry(machine(), []string{option}, &out, &errOut)
-		if code != exitUsage || out.Len() != 0 || errOut.String() != "nmb-bot: "+option+" is not available in this build\n" {
+		if code != exitFailure || out.Len() != 0 || errOut.String() != "nmb-bot: "+option[2:]+" refused: not_root\n" {
 			t.Errorf("%s: exit %d, %q %q", option, code, out.String(), errOut.String())
 		}
-	}
-	if os.Geteuid() == rootUID {
-		return // the refusals below are of a user
 	}
 	if _, err := os.Stat(credentialsDir); err == nil {
 		return // a machine with the installed service: --daemon would read its credential

@@ -145,6 +145,11 @@
    "type": "text/javascript; charset=utf-8",
    "etag": "\"e9960dca5581\""
   },
+  "/assets/p.telegram.e3c5ad9f30ba.js": {
+   "file": "assets/p.telegram.e3c5ad9f30ba.js.gz",
+   "type": "text/javascript; charset=utf-8",
+   "etag": "\"e3c5ad9f30ba\""
+  },
   "/assets/p.traceroute.d6e7bf87e00f.js": {
    "file": "assets/p.traceroute.d6e7bf87e00f.js.gz",
    "type": "text/javascript; charset=utf-8",
@@ -160,10 +165,10 @@
    "type": "text/javascript; charset=utf-8",
    "etag": "\"75ff73266c03\""
   },
-  "/assets/shell.a894b717fa57.js": {
-   "file": "assets/shell.a894b717fa57.js.gz",
+  "/assets/shell.a94ffc69c6ac.js": {
+   "file": "assets/shell.a94ffc69c6ac.js.gz",
    "type": "text/javascript; charset=utf-8",
-   "etag": "\"a894b717fa57\""
+   "etag": "\"a94ffc69c6ac\""
   },
   "/assets/t.de.account.3513e02c7308.json": {
    "file": "assets/t.de.account.3513e02c7308.json.gz",
@@ -275,10 +280,10 @@
    "type": "application/json",
    "etag": "\"2644201ca96d\""
   },
-  "/assets/t.de.shell.0072539ef37a.json": {
-   "file": "assets/t.de.shell.0072539ef37a.json.gz",
+  "/assets/t.de.shell.fa80a5cff6b5.json": {
+   "file": "assets/t.de.shell.fa80a5cff6b5.json.gz",
    "type": "application/json",
-   "etag": "\"0072539ef37a\""
+   "etag": "\"fa80a5cff6b5\""
   },
   "/assets/t.de.shellsw.11ed65571f43.json": {
    "file": "assets/t.de.shellsw.11ed65571f43.json.gz",
@@ -304,6 +309,11 @@
    "file": "assets/t.de.tailscale.7c2f842fdd61.json.gz",
    "type": "application/json",
    "etag": "\"7c2f842fdd61\""
+  },
+  "/assets/t.de.telegram.ccd9b335e016.json": {
+   "file": "assets/t.de.telegram.ccd9b335e016.json.gz",
+   "type": "application/json",
+   "etag": "\"ccd9b335e016\""
   },
   "/assets/t.de.traceroute.44136fa355b3.json": {
    "file": "assets/t.de.traceroute.44136fa355b3.json.gz",
@@ -430,10 +440,10 @@
    "type": "application/json",
    "etag": "\"584528b15f81\""
   },
-  "/assets/t.en.shell.3fecfcc790b0.json": {
-   "file": "assets/t.en.shell.3fecfcc790b0.json.gz",
+  "/assets/t.en.shell.2abde9b9f61d.json": {
+   "file": "assets/t.en.shell.2abde9b9f61d.json.gz",
    "type": "application/json",
-   "etag": "\"3fecfcc790b0\""
+   "etag": "\"2abde9b9f61d\""
   },
   "/assets/t.en.shellsw.894f87590e26.json": {
    "file": "assets/t.en.shellsw.894f87590e26.json.gz",
@@ -459,6 +469,11 @@
    "file": "assets/t.en.tailscale.ad6f4ce354b6.json.gz",
    "type": "application/json",
    "etag": "\"ad6f4ce354b6\""
+  },
+  "/assets/t.en.telegram.7a52b459d13f.json": {
+   "file": "assets/t.en.telegram.7a52b459d13f.json.gz",
+   "type": "application/json",
+   "etag": "\"7a52b459d13f\""
   },
   "/assets/t.en.traceroute.44136fa355b3.json": {
    "file": "assets/t.en.traceroute.44136fa355b3.json.gz",
@@ -585,10 +600,10 @@
    "type": "application/json",
    "etag": "\"5bb7e925a078\""
   },
-  "/assets/t.es.shell.180464704881.json": {
-   "file": "assets/t.es.shell.180464704881.json.gz",
+  "/assets/t.es.shell.b80877cf5f3c.json": {
+   "file": "assets/t.es.shell.b80877cf5f3c.json.gz",
    "type": "application/json",
-   "etag": "\"180464704881\""
+   "etag": "\"b80877cf5f3c\""
   },
   "/assets/t.es.shellsw.929bbd85bdb2.json": {
    "file": "assets/t.es.shellsw.929bbd85bdb2.json.gz",
@@ -614,6 +629,11 @@
    "file": "assets/t.es.tailscale.a178ad22627d.json.gz",
    "type": "application/json",
    "etag": "\"a178ad22627d\""
+  },
+  "/assets/t.es.telegram.c0fa298344ec.json": {
+   "file": "assets/t.es.telegram.c0fa298344ec.json.gz",
+   "type": "application/json",
+   "etag": "\"c0fa298344ec\""
   },
   "/assets/t.es.traceroute.44136fa355b3.json": {
    "file": "assets/t.es.traceroute.44136fa355b3.json.gz",
@@ -740,10 +760,10 @@
    "type": "application/json",
    "etag": "\"6ef50d8b7a45\""
   },
-  "/assets/t.fr.shell.9a1e719701c0.json": {
-   "file": "assets/t.fr.shell.9a1e719701c0.json.gz",
+  "/assets/t.fr.shell.50f6aa4ae8e7.json": {
+   "file": "assets/t.fr.shell.50f6aa4ae8e7.json.gz",
    "type": "application/json",
-   "etag": "\"9a1e719701c0\""
+   "etag": "\"50f6aa4ae8e7\""
   },
   "/assets/t.fr.shellsw.6a2362226a7e.json": {
    "file": "assets/t.fr.shellsw.6a2362226a7e.json.gz",
@@ -769,6 +789,11 @@
    "file": "assets/t.fr.tailscale.b1984e178b1c.json.gz",
    "type": "application/json",
    "etag": "\"b1984e178b1c\""
+  },
+  "/assets/t.fr.telegram.674620d825d8.json": {
+   "file": "assets/t.fr.telegram.674620d825d8.json.gz",
+   "type": "application/json",
+   "etag": "\"674620d825d8\""
   },
   "/assets/t.fr.traceroute.44136fa355b3.json": {
    "file": "assets/t.fr.traceroute.44136fa355b3.json.gz",
@@ -895,10 +920,10 @@
    "type": "application/json",
    "etag": "\"6ecb088befc1\""
   },
-  "/assets/t.hu.shell.75036e9a8c8b.json": {
-   "file": "assets/t.hu.shell.75036e9a8c8b.json.gz",
+  "/assets/t.hu.shell.946f0128ad48.json": {
+   "file": "assets/t.hu.shell.946f0128ad48.json.gz",
    "type": "application/json",
-   "etag": "\"75036e9a8c8b\""
+   "etag": "\"946f0128ad48\""
   },
   "/assets/t.hu.shellsw.9537579b77c1.json": {
    "file": "assets/t.hu.shellsw.9537579b77c1.json.gz",
@@ -924,6 +949,11 @@
    "file": "assets/t.hu.tailscale.9a1fd5e98dd8.json.gz",
    "type": "application/json",
    "etag": "\"9a1fd5e98dd8\""
+  },
+  "/assets/t.hu.telegram.41e02e4f7b09.json": {
+   "file": "assets/t.hu.telegram.41e02e4f7b09.json.gz",
+   "type": "application/json",
+   "etag": "\"41e02e4f7b09\""
   },
   "/assets/t.hu.traceroute.44136fa355b3.json": {
    "file": "assets/t.hu.traceroute.44136fa355b3.json.gz",
@@ -1050,10 +1080,10 @@
    "type": "application/json",
    "etag": "\"890f92f546c2\""
   },
-  "/assets/t.it.shell.77eb11e11ee3.json": {
-   "file": "assets/t.it.shell.77eb11e11ee3.json.gz",
+  "/assets/t.it.shell.4b67be38a38d.json": {
+   "file": "assets/t.it.shell.4b67be38a38d.json.gz",
    "type": "application/json",
-   "etag": "\"77eb11e11ee3\""
+   "etag": "\"4b67be38a38d\""
   },
   "/assets/t.it.shellsw.85c41c615407.json": {
    "file": "assets/t.it.shellsw.85c41c615407.json.gz",
@@ -1079,6 +1109,11 @@
    "file": "assets/t.it.tailscale.6ec37277f1d1.json.gz",
    "type": "application/json",
    "etag": "\"6ec37277f1d1\""
+  },
+  "/assets/t.it.telegram.c30823e9bc98.json": {
+   "file": "assets/t.it.telegram.c30823e9bc98.json.gz",
+   "type": "application/json",
+   "etag": "\"c30823e9bc98\""
   },
   "/assets/t.it.traceroute.44136fa355b3.json": {
    "file": "assets/t.it.traceroute.44136fa355b3.json.gz",
@@ -1205,10 +1240,10 @@
    "type": "application/json",
    "etag": "\"fba063cfc04c\""
   },
-  "/assets/t.pt.shell.c6fa1f82d9bf.json": {
-   "file": "assets/t.pt.shell.c6fa1f82d9bf.json.gz",
+  "/assets/t.pt.shell.f58722d865d0.json": {
+   "file": "assets/t.pt.shell.f58722d865d0.json.gz",
    "type": "application/json",
-   "etag": "\"c6fa1f82d9bf\""
+   "etag": "\"f58722d865d0\""
   },
   "/assets/t.pt.shellsw.0642b056db01.json": {
    "file": "assets/t.pt.shellsw.0642b056db01.json.gz",
@@ -1234,6 +1269,11 @@
    "file": "assets/t.pt.tailscale.a8a962fadf97.json.gz",
    "type": "application/json",
    "etag": "\"a8a962fadf97\""
+  },
+  "/assets/t.pt.telegram.86b659ca8ef4.json": {
+   "file": "assets/t.pt.telegram.86b659ca8ef4.json.gz",
+   "type": "application/json",
+   "etag": "\"86b659ca8ef4\""
   },
   "/assets/t.pt.traceroute.44136fa355b3.json": {
    "file": "assets/t.pt.traceroute.44136fa355b3.json.gz",
@@ -1360,10 +1400,10 @@
    "type": "application/json",
    "etag": "\"c14a49c47989\""
   },
-  "/assets/t.pt_br.shell.162a43ca2c5e.json": {
-   "file": "assets/t.pt_br.shell.162a43ca2c5e.json.gz",
+  "/assets/t.pt_br.shell.6a9498df5633.json": {
+   "file": "assets/t.pt_br.shell.6a9498df5633.json.gz",
    "type": "application/json",
-   "etag": "\"162a43ca2c5e\""
+   "etag": "\"6a9498df5633\""
   },
   "/assets/t.pt_br.shellsw.50438764e976.json": {
    "file": "assets/t.pt_br.shellsw.50438764e976.json.gz",
@@ -1389,6 +1429,11 @@
    "file": "assets/t.pt_br.tailscale.949152103a14.json.gz",
    "type": "application/json",
    "etag": "\"949152103a14\""
+  },
+  "/assets/t.pt_br.telegram.6e58473e688f.json": {
+   "file": "assets/t.pt_br.telegram.6e58473e688f.json.gz",
+   "type": "application/json",
+   "etag": "\"6e58473e688f\""
   },
   "/assets/t.pt_br.traceroute.44136fa355b3.json": {
    "file": "assets/t.pt_br.traceroute.44136fa355b3.json.gz",
@@ -1515,10 +1560,10 @@
    "type": "application/json",
    "etag": "\"554383619e8c\""
   },
-  "/assets/t.ro.shell.1b3a9dcaa36e.json": {
-   "file": "assets/t.ro.shell.1b3a9dcaa36e.json.gz",
+  "/assets/t.ro.shell.87cbbfec2e8b.json": {
+   "file": "assets/t.ro.shell.87cbbfec2e8b.json.gz",
    "type": "application/json",
-   "etag": "\"1b3a9dcaa36e\""
+   "etag": "\"87cbbfec2e8b\""
   },
   "/assets/t.ro.shellsw.4728e659177a.json": {
    "file": "assets/t.ro.shellsw.4728e659177a.json.gz",
@@ -1545,6 +1590,11 @@
    "type": "application/json",
    "etag": "\"991ecf9dff2e\""
   },
+  "/assets/t.ro.telegram.36bd54e5d987.json": {
+   "file": "assets/t.ro.telegram.36bd54e5d987.json.gz",
+   "type": "application/json",
+   "etag": "\"36bd54e5d987\""
+  },
   "/assets/t.ro.traceroute.44136fa355b3.json": {
    "file": "assets/t.ro.traceroute.44136fa355b3.json.gz",
    "type": "application/json",
@@ -1560,160 +1610,165 @@
    "type": "application/json",
    "etag": "\"f7d26caa51d1\""
   },
-  "/assets/t.uk.account.72c5a8347770.json": {
-   "file": "assets/t.uk.account.72c5a8347770.json.gz",
+  "/assets/t.uk.account.4bea4698943f.json": {
+   "file": "assets/t.uk.account.4bea4698943f.json.gz",
    "type": "application/json",
-   "etag": "\"72c5a8347770\""
+   "etag": "\"4bea4698943f\""
   },
-  "/assets/t.uk.adblock.2c1363aacc0d.json": {
-   "file": "assets/t.uk.adblock.2c1363aacc0d.json.gz",
+  "/assets/t.uk.adblock.b4a4009b92b9.json": {
+   "file": "assets/t.uk.adblock.b4a4009b92b9.json.gz",
    "type": "application/json",
-   "etag": "\"2c1363aacc0d\""
+   "etag": "\"b4a4009b92b9\""
   },
-  "/assets/t.uk.appearance.b09429d34656.json": {
-   "file": "assets/t.uk.appearance.b09429d34656.json.gz",
+  "/assets/t.uk.appearance.7b8616839412.json": {
+   "file": "assets/t.uk.appearance.7b8616839412.json.gz",
    "type": "application/json",
-   "etag": "\"b09429d34656\""
+   "etag": "\"7b8616839412\""
   },
-  "/assets/t.uk.automation.0684d36778bd.json": {
-   "file": "assets/t.uk.automation.0684d36778bd.json.gz",
+  "/assets/t.uk.automation.6fc7e7a7b22a.json": {
+   "file": "assets/t.uk.automation.6fc7e7a7b22a.json.gz",
    "type": "application/json",
-   "etag": "\"0684d36778bd\""
+   "etag": "\"6fc7e7a7b22a\""
   },
-  "/assets/t.uk.backup.a7327df819d8.json": {
-   "file": "assets/t.uk.backup.a7327df819d8.json.gz",
+  "/assets/t.uk.backup.7410dbe35b47.json": {
+   "file": "assets/t.uk.backup.7410dbe35b47.json.gz",
    "type": "application/json",
-   "etag": "\"a7327df819d8\""
+   "etag": "\"7410dbe35b47\""
   },
-  "/assets/t.uk.capture.6f8913812b28.json": {
-   "file": "assets/t.uk.capture.6f8913812b28.json.gz",
+  "/assets/t.uk.capture.de96465ae560.json": {
+   "file": "assets/t.uk.capture.de96465ae560.json.gz",
    "type": "application/json",
-   "etag": "\"6f8913812b28\""
+   "etag": "\"de96465ae560\""
   },
-  "/assets/t.uk.components.096da2b311a7.json": {
-   "file": "assets/t.uk.components.096da2b311a7.json.gz",
+  "/assets/t.uk.components.a07c22c41c74.json": {
+   "file": "assets/t.uk.components.a07c22c41c74.json.gz",
    "type": "application/json",
-   "etag": "\"096da2b311a7\""
+   "etag": "\"a07c22c41c74\""
   },
   "/assets/t.uk.dashboard.681e39db6e37.json": {
    "file": "assets/t.uk.dashboard.681e39db6e37.json.gz",
    "type": "application/json",
    "etag": "\"681e39db6e37\""
   },
-  "/assets/t.uk.devices.546134b785bd.json": {
-   "file": "assets/t.uk.devices.546134b785bd.json.gz",
+  "/assets/t.uk.devices.f13b66d0f93e.json": {
+   "file": "assets/t.uk.devices.f13b66d0f93e.json.gz",
    "type": "application/json",
-   "etag": "\"546134b785bd\""
+   "etag": "\"f13b66d0f93e\""
   },
   "/assets/t.uk.devlog.adeeab97247b.json": {
    "file": "assets/t.uk.devlog.adeeab97247b.json.gz",
    "type": "application/json",
    "etag": "\"adeeab97247b\""
   },
-  "/assets/t.uk.engines.9a2ac9d9976c.json": {
-   "file": "assets/t.uk.engines.9a2ac9d9976c.json.gz",
+  "/assets/t.uk.engines.e58621387c8a.json": {
+   "file": "assets/t.uk.engines.e58621387c8a.json.gz",
    "type": "application/json",
-   "etag": "\"9a2ac9d9976c\""
+   "etag": "\"e58621387c8a\""
   },
   "/assets/t.uk.iperf.44136fa355b3.json": {
    "file": "assets/t.uk.iperf.44136fa355b3.json.gz",
    "type": "application/json",
    "etag": "\"44136fa355b3\""
   },
-  "/assets/t.uk.lanwan.568869fb294d.json": {
-   "file": "assets/t.uk.lanwan.568869fb294d.json.gz",
+  "/assets/t.uk.lanwan.a12e936ac530.json": {
+   "file": "assets/t.uk.lanwan.a12e936ac530.json.gz",
    "type": "application/json",
-   "etag": "\"568869fb294d\""
+   "etag": "\"a12e936ac530\""
   },
-  "/assets/t.uk.maint.2c8484f3950c.json": {
-   "file": "assets/t.uk.maint.2c8484f3950c.json.gz",
+  "/assets/t.uk.maint.35445768dcae.json": {
+   "file": "assets/t.uk.maint.35445768dcae.json.gz",
    "type": "application/json",
-   "etag": "\"2c8484f3950c\""
+   "etag": "\"35445768dcae\""
   },
-  "/assets/t.uk.network.fa972015f7dc.json": {
-   "file": "assets/t.uk.network.fa972015f7dc.json.gz",
+  "/assets/t.uk.network.9ab1fc7e2131.json": {
+   "file": "assets/t.uk.network.9ab1fc7e2131.json.gz",
    "type": "application/json",
-   "etag": "\"fa972015f7dc\""
+   "etag": "\"9ab1fc7e2131\""
   },
   "/assets/t.uk.openvpn.44136fa355b3.json": {
    "file": "assets/t.uk.openvpn.44136fa355b3.json.gz",
    "type": "application/json",
    "etag": "\"44136fa355b3\""
   },
-  "/assets/t.uk.outages.0624eda4719c.json": {
-   "file": "assets/t.uk.outages.0624eda4719c.json.gz",
+  "/assets/t.uk.outages.6b7439145085.json": {
+   "file": "assets/t.uk.outages.6b7439145085.json.gz",
    "type": "application/json",
-   "etag": "\"0624eda4719c\""
+   "etag": "\"6b7439145085\""
   },
-  "/assets/t.uk.ports.3100b9b385e1.json": {
-   "file": "assets/t.uk.ports.3100b9b385e1.json.gz",
+  "/assets/t.uk.ports.891d48165ac8.json": {
+   "file": "assets/t.uk.ports.891d48165ac8.json.gz",
    "type": "application/json",
-   "etag": "\"3100b9b385e1\""
+   "etag": "\"891d48165ac8\""
   },
-  "/assets/t.uk.protect.6c29c6fa3b59.json": {
-   "file": "assets/t.uk.protect.6c29c6fa3b59.json.gz",
+  "/assets/t.uk.protect.c3b5dbcc7684.json": {
+   "file": "assets/t.uk.protect.c3b5dbcc7684.json.gz",
    "type": "application/json",
-   "etag": "\"6c29c6fa3b59\""
+   "etag": "\"c3b5dbcc7684\""
   },
-  "/assets/t.uk.proxy.edb476e64f09.json": {
-   "file": "assets/t.uk.proxy.edb476e64f09.json.gz",
+  "/assets/t.uk.proxy.ff322773c50c.json": {
+   "file": "assets/t.uk.proxy.ff322773c50c.json.gz",
    "type": "application/json",
-   "etag": "\"edb476e64f09\""
+   "etag": "\"ff322773c50c\""
   },
-  "/assets/t.uk.remote.1687446562c6.json": {
-   "file": "assets/t.uk.remote.1687446562c6.json.gz",
+  "/assets/t.uk.remote.bac7f60848aa.json": {
+   "file": "assets/t.uk.remote.bac7f60848aa.json.gz",
    "type": "application/json",
-   "etag": "\"1687446562c6\""
+   "etag": "\"bac7f60848aa\""
   },
-  "/assets/t.uk.settings.a7cf8a1956ce.json": {
-   "file": "assets/t.uk.settings.a7cf8a1956ce.json.gz",
+  "/assets/t.uk.settings.57766c7464da.json": {
+   "file": "assets/t.uk.settings.57766c7464da.json.gz",
    "type": "application/json",
-   "etag": "\"a7cf8a1956ce\""
+   "etag": "\"57766c7464da\""
   },
-  "/assets/t.uk.shell.f1796e2acbc6.json": {
-   "file": "assets/t.uk.shell.f1796e2acbc6.json.gz",
+  "/assets/t.uk.shell.61b2e9b98786.json": {
+   "file": "assets/t.uk.shell.61b2e9b98786.json.gz",
    "type": "application/json",
-   "etag": "\"f1796e2acbc6\""
+   "etag": "\"61b2e9b98786\""
   },
   "/assets/t.uk.shellsw.18ba71281039.json": {
    "file": "assets/t.uk.shellsw.18ba71281039.json.gz",
    "type": "application/json",
    "etag": "\"18ba71281039\""
   },
-  "/assets/t.uk.speed.a70255074d41.json": {
-   "file": "assets/t.uk.speed.a70255074d41.json.gz",
+  "/assets/t.uk.speed.01ddd27ef853.json": {
+   "file": "assets/t.uk.speed.01ddd27ef853.json.gz",
    "type": "application/json",
-   "etag": "\"a70255074d41\""
+   "etag": "\"01ddd27ef853\""
   },
-  "/assets/t.uk.storage.89ee33a1d573.json": {
-   "file": "assets/t.uk.storage.89ee33a1d573.json.gz",
+  "/assets/t.uk.storage.fcf7fb969078.json": {
+   "file": "assets/t.uk.storage.fcf7fb969078.json.gz",
    "type": "application/json",
-   "etag": "\"89ee33a1d573\""
+   "etag": "\"fcf7fb969078\""
   },
-  "/assets/t.uk.system.8f415a2ffce9.json": {
-   "file": "assets/t.uk.system.8f415a2ffce9.json.gz",
+  "/assets/t.uk.system.54e5c65d7bad.json": {
+   "file": "assets/t.uk.system.54e5c65d7bad.json.gz",
    "type": "application/json",
-   "etag": "\"8f415a2ffce9\""
+   "etag": "\"54e5c65d7bad\""
   },
-  "/assets/t.uk.tailscale.103846eda0d7.json": {
-   "file": "assets/t.uk.tailscale.103846eda0d7.json.gz",
+  "/assets/t.uk.tailscale.05885c68dd4d.json": {
+   "file": "assets/t.uk.tailscale.05885c68dd4d.json.gz",
    "type": "application/json",
-   "etag": "\"103846eda0d7\""
+   "etag": "\"05885c68dd4d\""
+  },
+  "/assets/t.uk.telegram.97164d53b33d.json": {
+   "file": "assets/t.uk.telegram.97164d53b33d.json.gz",
+   "type": "application/json",
+   "etag": "\"97164d53b33d\""
   },
   "/assets/t.uk.traceroute.44136fa355b3.json": {
    "file": "assets/t.uk.traceroute.44136fa355b3.json.gz",
    "type": "application/json",
    "etag": "\"44136fa355b3\""
   },
-  "/assets/t.uk.update.230b8bf981bf.json": {
-   "file": "assets/t.uk.update.230b8bf981bf.json.gz",
+  "/assets/t.uk.update.a52cc6b60adf.json": {
+   "file": "assets/t.uk.update.a52cc6b60adf.json.gz",
    "type": "application/json",
-   "etag": "\"230b8bf981bf\""
+   "etag": "\"a52cc6b60adf\""
   },
-  "/assets/t.uk.vpn.1aaffac311a2.json": {
-   "file": "assets/t.uk.vpn.1aaffac311a2.json.gz",
+  "/assets/t.uk.vpn.d8aef8eab9e8.json": {
+   "file": "assets/t.uk.vpn.d8aef8eab9e8.json.gz",
    "type": "application/json",
-   "etag": "\"1aaffac311a2\""
+   "etag": "\"d8aef8eab9e8\""
   },
   "/assets/t.zh.account.b4b9c1982efb.json": {
    "file": "assets/t.zh.account.b4b9c1982efb.json.gz",
@@ -1825,10 +1880,10 @@
    "type": "application/json",
    "etag": "\"6e2bdc8e33bc\""
   },
-  "/assets/t.zh.shell.8d1d881de066.json": {
-   "file": "assets/t.zh.shell.8d1d881de066.json.gz",
+  "/assets/t.zh.shell.ba9ff6c3b3ef.json": {
+   "file": "assets/t.zh.shell.ba9ff6c3b3ef.json.gz",
    "type": "application/json",
-   "etag": "\"8d1d881de066\""
+   "etag": "\"ba9ff6c3b3ef\""
   },
   "/assets/t.zh.shellsw.e629be0c86ab.json": {
    "file": "assets/t.zh.shellsw.e629be0c86ab.json.gz",
@@ -1855,6 +1910,11 @@
    "type": "application/json",
    "etag": "\"2f1a909ccc0d\""
   },
+  "/assets/t.zh.telegram.e1429e24e01f.json": {
+   "file": "assets/t.zh.telegram.e1429e24e01f.json.gz",
+   "type": "application/json",
+   "etag": "\"e1429e24e01f\""
+  },
   "/assets/t.zh.traceroute.44136fa355b3.json": {
    "file": "assets/t.zh.traceroute.44136fa355b3.json.gz",
    "type": "application/json",
@@ -1875,57 +1935,57 @@
   "de": {
    "file": "shell/de.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"fd6c6ae0d61a\""
+   "etag": "\"4b0a8aab9fd0\""
   },
   "en": {
    "file": "shell/en.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"d386a88c7a91\""
+   "etag": "\"81221e8b54b5\""
   },
   "es": {
    "file": "shell/es.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"4be1c772813b\""
+   "etag": "\"5dcd4896c359\""
   },
   "fr": {
    "file": "shell/fr.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"593c55a44232\""
+   "etag": "\"66cf0b6a046b\""
   },
   "hu": {
    "file": "shell/hu.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"d7f41c00950f\""
+   "etag": "\"d6afca368f6c\""
   },
   "it": {
    "file": "shell/it.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"27bb8eb75692\""
+   "etag": "\"f1d96ac17601\""
   },
   "pt": {
    "file": "shell/pt.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"70804004e0e0\""
+   "etag": "\"2f1c98c11d5d\""
   },
   "pt_br": {
    "file": "shell/pt_br.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"3a710cd40a3b\""
+   "etag": "\"9070ea76deee\""
   },
   "ro": {
    "file": "shell/ro.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"66a6be57c9ec\""
+   "etag": "\"8dcc734a7bd8\""
   },
   "uk": {
    "file": "shell/uk.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"6f9c6fe7118b\""
+   "etag": "\"5e0ae6adacc0\""
   },
   "zh": {
    "file": "shell/zh.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"00cc3edf2c4c\""
+   "etag": "\"c17092ab0d62\""
   }
  },
  "pages": [
@@ -1953,6 +2013,7 @@
   "/proxy",
   "/maintenance",
   "/system/components",
+  "/system/telegram",
   "/system/storage",
   "/devlog",
   "/update",

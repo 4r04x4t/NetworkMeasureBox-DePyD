@@ -310,7 +310,8 @@ Install, as root, after `nmbd`:
 
 <!-- nmb-bot-help-full-begin -->
 ```text
-Usage: nmb-bot --help | --version | --daemon | --set-secret | --clear-secret
+Usage: nmb-bot --help | --version | --daemon | --set-secret | --clear-secret |
+       --pair | --check
 
 nmb-bot is the Telegram bot of NetworkMeasureBox on a PC or a Raspberry Pi
 (general build). It runs as nmb-bot.service under its own user, never as
@@ -351,10 +352,18 @@ Options:
                   is told its id. Then: systemctl restart nmb-bot
   --clear-secret  as root: remove /etc/nmb/bot-secret, then stop the bot:
                   systemctl stop nmb-bot
+  --pair          as root, with the bot stopped: ask Telegram once for the
+                  messages that wait (none is confirmed) and print each
+                  person who wrote to the bot privately: "id <n>[ seen <s>
+                  s ago][ (listed)]". Stores nothing. The web page's
+                  Settings -> Telegram bot does the same and adds the id.
+  --check         as root: send the test message to each listed chat and
+                  print "sent <n> of <m>"; exit 1 unless every chat took it.
 
 Exit status: 0 for --help, --version, a bot stopped by SIGTERM or SIGINT, a
 bot without a usable secret file (one log line says why), --set-secret and
---clear-secret when the file was written or removed; 2 for any other use;
+--clear-secret when the file was written or removed, --pair when it
+asked Telegram, --check when every chat took the message; 2 for any other use;
 1 when the output cannot be written, a command was refused (its reason
 code on stderr), or the bot could not install its filter; 70 after a
 panic.

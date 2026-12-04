@@ -224,6 +224,15 @@
       ]
     },
     {
+      "id": "telegram",
+      "path": "/system/telegram",
+      "title_key": "page.telegram.title",
+      "label_key": "page.telegram.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "storage",
       "path": "/system/storage",
       "title_key": "page.storage.title",
