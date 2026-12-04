@@ -109,6 +109,13 @@ func TestNetRefusals(t *testing.T) {
 	if g := m.netCall(ctx, NetRequest{Op: OpNetGet}, now); g.Values["gateway_ip"] != "192.168.50.1" || len(g.Locked) != 1 {
 		t.Fatalf("%+v", g)
 	}
+	// G5b: the uplink keys are the web's; the backup WAN must not be the primary
+	if a := m.netCall(ctx, NetRequest{Op: OpNetSet, ChangeID: "c1", Values: map[string]string{"wan_mode": "sometimes"}}, now); a.Code != CodeBadValue || a.Key != "wan_mode" {
+		t.Fatalf("wan_mode: %+v", a)
+	}
+	if a := m.netCall(ctx, NetRequest{Op: OpNetSet, ChangeID: "c1", Values: map[string]string{"wan_interface": "eth1", "wan2_interface": "eth1"}}, now); a.Code != mode.CodeInvalid {
+		t.Fatalf("same WAN twice: %+v", a)
+	}
 	if a := m.netCall(ctx, NetRequest{Op: OpNetSet, ChangeID: "bad id!", Values: map[string]string{"wan_proto": "dhcp"}}, now); a.Code != mode.CodeInvalid {
 		t.Fatalf("%+v", a)
 	}

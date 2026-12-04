@@ -119,7 +119,7 @@ func TestQualityTextsAndSettings(t *testing.T) {
 			}
 		}
 	}
-	msg := qualityText(qualityTextsOf("de"), "Box", qualityNote{"loss_high", "7.5", "5", "2026-12-04 10:03:00"})
+	msg := qualityText(qualityTextsOf("de"), "Box", qualityNote{key: "loss_high", value: "7.5", limit: "5", label: "2026-12-04 10:03:00"})
 	if !strings.Contains(msg, "Box") || !strings.Contains(msg, "7.5 %") {
 		t.Fatal(msg)
 	}

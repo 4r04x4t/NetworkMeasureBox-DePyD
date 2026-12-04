@@ -191,3 +191,20 @@ func TestUnit(t *testing.T) {
 		t.Error("runs as root")
 	}
 }
+
+// G5b: a failover route an earlier netd left is removed when failover is off; the foreign
+// default routes stay.
+func TestFailoverOffRemovesLeftRoute(t *testing.T) {
+	s := snapshot()
+	s.Routes = append(s.Routes, rtnl.Route{Family: 2, Table: rtnl.TableMain, Dst: netip.MustParsePrefix("0.0.0.0/0"),
+		Gateway: netip.MustParseAddr("198.51.100.1"), Link: 3, Metric: 10, Protocol: rtnl.ProtoNMB})
+	k := &fakeKernel{snap: s}
+	l := &Loop{Kernel: k, Clock: clock.New(time.Unix(1700000000, 0), time.UTC),
+		Uplinks: func() (uplink.Config, error) { return uplink.Config{Primary: "eth0", Mode: uplink.ModeSingle}, nil },
+		Echo:    func(string, netip.Addr, time.Duration) error { t.Error("checked while off"); return nil }}
+	l.failoverTick(context.Background(), k.Current())
+	l.failoverTick(context.Background(), k.Current())
+	if len(k.deleted) != 1 || k.deleted[0].Metric != 10 || l.fo.view.State != uplink.FailoverOff {
+		t.Fatalf("deleted %+v view %+v", k.deleted, l.fo.view)
+	}
+}

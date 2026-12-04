@@ -48,6 +48,8 @@ type Loop struct {
 	Iperf3File string
 	// Uplinks reads the uplink settings (package G5; nil: no uplink view).
 	Uplinks func() (uplink.Config, error)
+	// Echo checks an uplink for the WAN failover (package G5b; nil: no failover).
+	Echo EchoCheck
 	// LAN is router mode's LAN prefix for the forward check (nil: the mode's LAN plan).
 	LAN func() netip.Prefix
 
@@ -56,6 +58,7 @@ type Loop struct {
 	fwdOnce sync.Once
 	fwdCh   chan fwdCall
 
+	fo         failover
 	reaper     *link.Reaper
 	composer   *link.Composer
 	known      map[int32]string
@@ -89,6 +92,8 @@ type UplinkView struct {
 	State string          `json:"state"`
 	Mode  string          `json:"wan_mode,omitempty"`
 	Links []uplink.Uplink `json:"links"`
+	// Failover is the WAN failover's state (absent: no failover check in this netd).
+	Failover *FailoverView `json:"failover,omitempty"`
 }
 
 // TuneState is the start's tuning result.
@@ -172,6 +177,7 @@ func (l *Loop) Run(ctx context.Context) {
 	confirm := l.Clock.NewTicker(ConfirmCheck)
 	defer confirm.Stop()
 	l.loadForwards()
+	l.fo.results = make(chan health, 1)
 	var calls chan modeCall
 	if l.Mode != nil && l.Firewall != nil {
 		calls = l.Mode.calls
@@ -196,10 +202,13 @@ func (l *Loop) Run(ctx context.Context) {
 			a := l.Mode.handle(ctx, c, l.Clock.Mono())
 			l.modeStatus()
 			c.reply <- a
+		case h := <-l.fo.results:
+			l.failoverResult(ctx, h, l.Kernel.Current())
 		case <-confirm.C():
 			if calls != nil {
 				l.Mode.tick(ctx, l.Clock.Mono())
 			}
+			l.failoverTick(ctx, l.Kernel.Current())
 		}
 	}
 }
@@ -272,7 +281,23 @@ func (l *Loop) uplinks(s *rtnl.Snapshot) *UplinkView {
 	if err != nil {
 		return &UplinkView{State: "config_invalid", Links: []uplink.Uplink{}}
 	}
-	return &UplinkView{State: "ok", Mode: c.Mode, Links: uplink.List(s, c)}
+	v := &UplinkView{State: "ok", Mode: c.Mode, Links: uplink.List(s, c)}
+	if l.Echo != nil {
+		fv := l.fo.view
+		if fv.State == "" {
+			fv = FailoverView{State: uplink.FailoverOff, Primary: uplink.HealthUnknown, Backup: uplink.HealthUnknown}
+		}
+		v.Failover = &fv
+		for i := range v.Links {
+			switch v.Links[i].Role {
+			case uplink.RolePrimary:
+				v.Links[i].Health = fv.Primary
+			case uplink.RoleBackup:
+				v.Links[i].Health = fv.Backup
+			}
+		}
+	}
+	return v
 }
 
 // resolver composes from what netd has learned. Before N-05 and N-12 nothing is learned, so the

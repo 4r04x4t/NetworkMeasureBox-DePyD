@@ -11,7 +11,9 @@
   "ts_login": "Tailscale needs a login. Open this link and sign in to add the box to your tailnet:\n{url}",
   "ts_state": "Tailscale: {state}",
   "flood_high": "{name}: possible flood: the firewall drops {value} packets a minute, far more than usual.",
-  "flood_ok": "{name}: the flood is over; the firewall drops packets at the usual rate again."
+  "flood_ok": "{name}: the flood is over; the firewall drops packets at the usual rate again.",
+  "wan_failover_firing": "{name}: the primary WAN ({primary}) does not answer. The traffic goes through the backup WAN ({active}).",
+  "wan_failover_resolved": "{name}: the primary WAN ({primary}) answers again. The traffic goes through it again."
  },
  "hu": {
   "loss_high": "{name}: csomagvesztés {value} % a(z) {time} UTC-ig tartó percben (riasztás {limit} % felett).",
@@ -25,7 +27,9 @@
   "ts_login": "A Tailscale bejelentkezésre vár. Nyisd meg ezt a linket és jelentkezz be, hogy a doboz a tailnetedbe kerüljön:\n{url}",
   "ts_state": "Tailscale: {state}",
   "flood_high": "{name}: lehetséges elárasztás: a tűzfal percenként {value} csomagot dob el, a szokásosnál jóval többet.",
-  "flood_ok": "{name}: az elárasztás véget ért; a tűzfal ismét a szokásos ütemben dob el csomagokat."
+  "flood_ok": "{name}: az elárasztás véget ért; a tűzfal ismét a szokásos ütemben dob el csomagokat.",
+  "wan_failover_firing": "{name}: az elsődleges WAN ({primary}) nem válaszol. A forgalom a tartalék WAN-on ({active}) megy.",
+  "wan_failover_resolved": "{name}: az elsődleges WAN ({primary}) ismét válaszol. A forgalom újra rajta megy."
  },
  "de": {
   "loss_high": "{name}: Paketverlust {value} % in der Minute bis {time} UTC (Alarm über {limit} %).",
@@ -39,7 +43,9 @@
   "ts_login": "Tailscale braucht eine Anmeldung. Diesen Link öffnen und anmelden, um die Box zum Tailnet hinzuzufügen:\n{url}",
   "ts_state": "Tailscale: {state}",
   "flood_high": "{name}: mögliche Flut: die Firewall verwirft {value} Pakete pro Minute, weit mehr als üblich.",
-  "flood_ok": "{name}: die Flut ist vorbei; die Firewall verwirft Pakete wieder im üblichen Maß."
+  "flood_ok": "{name}: die Flut ist vorbei; die Firewall verwirft Pakete wieder im üblichen Maß.",
+  "wan_failover_firing": "{name}: der primäre WAN ({primary}) antwortet nicht. Der Verkehr läuft über den Backup-WAN ({active}).",
+  "wan_failover_resolved": "{name}: der primäre WAN ({primary}) antwortet wieder. Der Verkehr läuft wieder über ihn."
  },
  "fr": {
   "loss_high": "{name} : perte de paquets {value} % dans la minute jusqu’à {time} UTC (alerte au-dessus de {limit} %).",
@@ -53,7 +59,9 @@
   "ts_login": "Tailscale attend une connexion. Ouvrez ce lien et connectez-vous pour ajouter le boîtier à votre tailnet :\n{url}",
   "ts_state": "Tailscale : {state}",
   "flood_high": "{name} : inondation possible : le pare-feu rejette {value} paquets par minute, bien plus que d'habitude.",
-  "flood_ok": "{name} : l'inondation est terminée ; le pare-feu rejette de nouveau les paquets au rythme habituel."
+  "flood_ok": "{name} : l'inondation est terminée ; le pare-feu rejette de nouveau les paquets au rythme habituel.",
+  "wan_failover_firing": "{name} : le WAN principal ({primary}) ne répond pas. Le trafic passe par le WAN de secours ({active}).",
+  "wan_failover_resolved": "{name} : le WAN principal ({primary}) répond de nouveau. Le trafic passe de nouveau par lui."
  },
  "uk": {
   "loss_high": "{name}: втрата пакетів {value} % за хвилину до {time} UTC (сповіщення понад {limit} %).",
@@ -67,7 +75,9 @@
   "ts_login": "Tailscale потребує входу. Відкрийте це посилання й увійдіть, щоб додати пристрій до свого tailnet:\n{url}",
   "ts_state": "Tailscale: {state}",
   "flood_high": "{name}: можливий флуд: брандмауер відкидає {value} пакетів за хвилину, значно більше, ніж зазвичай.",
-  "flood_ok": "{name}: флуд закінчився; брандмауер знову відкидає пакети у звичному темпі."
+  "flood_ok": "{name}: флуд закінчився; брандмауер знову відкидає пакети у звичному темпі.",
+  "wan_failover_firing": "{name}: основний WAN ({primary}) не відповідає. Трафік іде через резервний WAN ({active}).",
+  "wan_failover_resolved": "{name}: основний WAN ({primary}) знову відповідає. Трафік знову йде через нього."
  },
  "es": {
   "loss_high": "{name}: pérdida de paquetes {value} % en el minuto hasta las {time} UTC (alerta por encima de {limit} %).",
@@ -81,7 +91,9 @@
   "ts_login": "Tailscale necesita iniciar sesión. Abre este enlace e inicia sesión para añadir la caja a tu tailnet:\n{url}",
   "ts_state": "Tailscale: {state}",
   "flood_high": "{name}: posible inundación: el cortafuegos descarta {value} paquetes por minuto, mucho más de lo habitual.",
-  "flood_ok": "{name}: la inundación ha terminado; el cortafuegos vuelve a descartar paquetes al ritmo habitual."
+  "flood_ok": "{name}: la inundación ha terminado; el cortafuegos vuelve a descartar paquetes al ritmo habitual.",
+  "wan_failover_firing": "{name}: la WAN principal ({primary}) no responde. El tráfico va por la WAN de respaldo ({active}).",
+  "wan_failover_resolved": "{name}: la WAN principal ({primary}) responde de nuevo. El tráfico vuelve a ir por ella."
  },
  "it": {
   "loss_high": "{name}: perdita di pacchetti {value} % nel minuto fino alle {time} UTC (avviso sopra {limit} %).",
@@ -95,7 +107,9 @@
   "ts_login": "Tailscale richiede l'accesso. Apri questo link e accedi per aggiungere il box alla tua tailnet:\n{url}",
   "ts_state": "Tailscale: {state}",
   "flood_high": "{name}: possibile flooding: il firewall scarta {value} pacchetti al minuto, molto più del solito.",
-  "flood_ok": "{name}: il flooding è finito; il firewall scarta di nuovo pacchetti al ritmo abituale."
+  "flood_ok": "{name}: il flooding è finito; il firewall scarta di nuovo pacchetti al ritmo abituale.",
+  "wan_failover_firing": "{name}: la WAN principale ({primary}) non risponde. Il traffico passa per la WAN di riserva ({active}).",
+  "wan_failover_resolved": "{name}: la WAN principale ({primary}) risponde di nuovo. Il traffico passa di nuovo per essa."
  },
  "pt": {
   "loss_high": "{name}: perda de pacotes {value} % no minuto até às {time} UTC (alerta acima de {limit} %).",
@@ -109,7 +123,9 @@
   "ts_login": "O Tailscale precisa de início de sessão. Abra esta ligação e inicie sessão para juntar a caixa à sua tailnet:\n{url}",
   "ts_state": "Tailscale: {state}",
   "flood_high": "{name}: possível inundação: a firewall descarta {value} pacotes por minuto, muito mais do que o habitual.",
-  "flood_ok": "{name}: a inundação terminou; a firewall voltou a descartar pacotes ao ritmo habitual."
+  "flood_ok": "{name}: a inundação terminou; a firewall voltou a descartar pacotes ao ritmo habitual.",
+  "wan_failover_firing": "{name}: a WAN principal ({primary}) não responde. O tráfego passa pela WAN de reserva ({active}).",
+  "wan_failover_resolved": "{name}: a WAN principal ({primary}) responde de novo. O tráfego volta a passar por ela."
  },
  "pt_br": {
   "loss_high": "{name}: perda de pacotes {value} % no minuto até {time} UTC (alerta acima de {limit} %).",
@@ -123,7 +139,9 @@
   "ts_login": "O Tailscale precisa de login. Abra este link e entre para adicionar a caixa à sua tailnet:\n{url}",
   "ts_state": "Tailscale: {state}",
   "flood_high": "{name}: possível inundação: o firewall descarta {value} pacotes por minuto, muito mais que o normal.",
-  "flood_ok": "{name}: a inundação terminou; o firewall voltou a descartar pacotes no ritmo normal."
+  "flood_ok": "{name}: a inundação terminou; o firewall voltou a descartar pacotes no ritmo normal.",
+  "wan_failover_firing": "{name}: a WAN principal ({primary}) não responde. O tráfego passa pela WAN reserva ({active}).",
+  "wan_failover_resolved": "{name}: a WAN principal ({primary}) responde de novo. O tráfego volta a passar por ela."
  },
  "ro": {
   "loss_high": "{name}: pierdere de pachete {value} % în minutul până la {time} UTC (alertă peste {limit} %).",
@@ -137,7 +155,9 @@
   "ts_login": "Tailscale are nevoie de autentificare. Deschide acest link și autentifică-te pentru a adăuga cutia în tailnet:\n{url}",
   "ts_state": "Tailscale: {state}",
   "flood_high": "{name}: posibilă inundare: firewall-ul aruncă {value} pachete pe minut, mult mai multe decât de obicei.",
-  "flood_ok": "{name}: inundarea s-a încheiat; firewall-ul aruncă din nou pachete în ritmul obișnuit."
+  "flood_ok": "{name}: inundarea s-a încheiat; firewall-ul aruncă din nou pachete în ritmul obișnuit.",
+  "wan_failover_firing": "{name}: WAN-ul principal ({primary}) nu răspunde. Traficul trece prin WAN-ul de rezervă ({active}).",
+  "wan_failover_resolved": "{name}: WAN-ul principal ({primary}) răspunde din nou. Traficul trece din nou prin el."
  },
  "zh": {
   "loss_high": "{name}：截至 {time} UTC 的一分钟内丢包率 {value} %（超过 {limit} % 时提醒）。",
@@ -151,6 +171,8 @@
   "ts_login": "Tailscale 需要登录。打开此链接并登录，把盒子加入你的 tailnet：\n{url}",
   "ts_state": "Tailscale：{state}",
   "flood_high": "{name}：可能遭受洪泛攻击：防火墙每分钟丢弃 {value} 个数据包，远多于平常。",
-  "flood_ok": "{name}：洪泛已结束；防火墙丢弃数据包的速度已恢复正常。"
+  "flood_ok": "{name}：洪泛已结束；防火墙丢弃数据包的速度已恢复正常。",
+  "wan_failover_firing": "{name}：主 WAN（{primary}）无应答。流量改走备用 WAN（{active}）。",
+  "wan_failover_resolved": "{name}：主 WAN（{primary}）恢复应答。流量重新走主 WAN。"
  }
 }
