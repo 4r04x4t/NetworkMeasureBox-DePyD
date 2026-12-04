@@ -1347,5 +1347,14 @@
   "update.error.bad_redirect": "La descarga se redirigió a un servidor no permitido.",
   "update.error.fetch_failed": "No se pudo obtener la publicación.",
   "update.error.rolled_back": "La versión nueva no informó de buen estado en 90 segundos.",
-  "update.error.failed": "El registro de actualización indica el motivo."
+  "update.error.failed": "El registro de actualización indica el motivo.",
+  "nav.overview": "Resumen",
+  "nav.measure": "Medición",
+  "nav.network": "Red",
+  "nav.system": "Sistema",
+  "shell.loading": "Cargando…",
+  "shell.toast_done": "Aceptado por el equipo.",
+  "shell.unsaved": "Hay cambios sin guardar en esta página. ¿Salir de todos modos?",
+  "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
+  "dashboard.glance_pair": "{label}: {value}"
 }

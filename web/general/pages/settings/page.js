@@ -67,7 +67,7 @@ function build() {
   n.reset.type = 'button';
   n.filter = c.el('input');
   n.filter.type = 'checkbox';
-  n.filter.name = 'show_absent';
+  [n.filter.name, n.filter.dataset.nodirty] = ['show_absent', '1'];
   n.filter.addEventListener('change', () => {
     n.absent = n.filter.checked === true;
     draw();

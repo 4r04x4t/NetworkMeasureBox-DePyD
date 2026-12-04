@@ -1347,5 +1347,14 @@
   "update.error.bad_redirect": "Le téléchargement a été redirigé vers un serveur non autorisé.",
   "update.error.fetch_failed": "La publication n’a pas pu être récupérée.",
   "update.error.rolled_back": "La nouvelle version n’a pas signalé un bon état en 90 secondes.",
-  "update.error.failed": "Le journal de mise à jour en donne la raison."
+  "update.error.failed": "Le journal de mise à jour en donne la raison.",
+  "nav.overview": "Vue d'ensemble",
+  "nav.measure": "Mesures",
+  "nav.network": "Réseau",
+  "nav.system": "Système",
+  "shell.loading": "Chargement…",
+  "shell.toast_done": "Accepté par le boîtier.",
+  "shell.unsaved": "Cette page contient des modifications non enregistrées. La quitter quand même ?",
+  "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
+  "dashboard.glance_pair": "{label} : {value}"
 }
