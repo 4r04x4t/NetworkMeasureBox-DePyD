@@ -1497,6 +1497,13 @@
   "dashboard.auto_ookla": "Ookla at most every {safe} min",
   "code.reason.traffic_gated": "other traffic on the line was above the traffic gate",
   "error.not_listed": "not one of the configured iPerf3 servers",
+  "error.not_running": "Nothing of this kind is running now.",
+  "error.exists": "This already exists on the box.",
+  "error.full": "The box has no room for more of these.",
+  "error.no_key": "No key is set yet.",
+  "error.confirm_required": "This needs a second confirmation.",
+  "error.unsigned_needs_trust": "This theme is not signed; confirm that you trust it.",
+  "error.check_failed": "The check of the file did not pass.",
   "fmt.gib": "{n} GiB",
   "fmt.mib": "{n} MiB",
   "code.mode.router": "Router",
@@ -2075,5 +2082,9 @@
   "engines.rtr_ok": "I have read and accept RTR-NetTest's terms in this version.",
   "engines.rtr_withdraw_hint": "Deletes the consent, this box's RTR client ID and the loop series. Past results stay.",
   "engines.rtr_changed": "RTR's terms have changed. Read them again before you accept.",
-  "engines.rtr_unreachable": "RTR's service did not answer. Try again later."
+  "engines.rtr_unreachable": "RTR's service did not answer. Try again later.",
+  "donate.title": "Support the project",
+  "donate.text": "NetworkMeasureBox is free and open source. If it helps you, a donation keeps the work going. Send only the coin of the network shown, and check the address after pasting.",
+  "donate.copy": "Copy",
+  "donate.copied": "Address copied"
 }

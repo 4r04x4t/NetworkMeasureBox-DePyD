@@ -430,6 +430,7 @@ function go(url, push) {
   open(url.pathname).then(() => doc.getElementById('main').focus()).then(boxHeader);
 }
 function onClick(e) {
+  if (copyAddress(e)) return;
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
   if (!a || a.target || a.hasAttribute('download') || a.hasAttribute('hreflang')) return;

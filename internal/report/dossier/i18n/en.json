@@ -180,5 +180,7 @@
  "results.speed": "Speed tests (CSV, last 24 hours)",
  "results.ping": "Ping summary (CSV, last 24 hours)",
  "results.outages": "Outages (CSV, last 24 hours)",
- "results.note": "Read only. Changing settings needs the administrator password."
+ "results.note": "Read only. Changing settings needs the administrator password.",
+ "results.donate_title": "Support the project",
+ "results.donate_text": "NetworkMeasureBox is free and open source. If it helps you, a donation keeps the work going. Send only the coin of the network shown, and check the address after pasting."
 }

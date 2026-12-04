@@ -1497,6 +1497,13 @@
   "dashboard.auto_ookla": "Ookla como mucho cada {safe} min",
   "code.reason.traffic_gated": "el resto del tráfico de la línea superaba el filtro de tráfico",
   "error.not_listed": "no es uno de los servidores iPerf3 configurados",
+  "error.not_running": "Ahora no se está ejecutando nada de esto.",
+  "error.exists": "Esto ya existe en el dispositivo.",
+  "error.full": "El dispositivo no tiene espacio para más.",
+  "error.no_key": "Todavía no hay ninguna clave.",
+  "error.confirm_required": "Esto necesita una segunda confirmación.",
+  "error.unsigned_needs_trust": "Este tema no está firmado; confirme que confía en él.",
+  "error.check_failed": "La comprobación del archivo no se superó.",
   "fmt.gib": "{n} GiB",
   "fmt.mib": "{n} MiB",
   "code.mode.router": "Router",
@@ -2075,5 +2082,9 @@
   "engines.rtr_ok": "He leído y acepto las condiciones de RTR-NetTest en esta versión.",
   "engines.rtr_withdraw_hint": "Borra el consentimiento, el ID de cliente RTR de esta caja y la serie de mediciones. Los resultados anteriores se conservan.",
   "engines.rtr_changed": "Las condiciones de RTR han cambiado. Léelas de nuevo antes de aceptar.",
-  "engines.rtr_unreachable": "El servicio de RTR no respondió. Inténtalo más tarde."
+  "engines.rtr_unreachable": "El servicio de RTR no respondió. Inténtalo más tarde.",
+  "donate.title": "Apoyar el proyecto",
+  "donate.text": "NetworkMeasureBox es gratuito y de código abierto. Si le resulta útil, una donación ayuda a continuar el trabajo. Envíe solo la moneda de la red indicada y compruebe la dirección después de pegarla.",
+  "donate.copy": "Copiar",
+  "donate.copied": "Dirección copiada"
 }

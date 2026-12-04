@@ -181,6 +181,9 @@ func ooklaCommand(state sandbox.Outcome, args []string, stdout, stderr io.Writer
 // configEntry runs a settings or mode command when args name one (ok true), behind the same Require and
 // refusal as every other command.
 func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer) (int, bool) {
+	if code, ok := donateEntry(args, stdout, stderr); ok {
+		return code, true
+	}
 	if len(args) > 0 && (args[0] == "--import-python" || strings.HasPrefix(args[0], "--import-python=")) {
 		return importPython(state, args, stdout, stderr), true
 	}

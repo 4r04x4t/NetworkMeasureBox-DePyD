@@ -180,5 +180,7 @@
  "results.speed": "速度测试（CSV，最近 24 小时）",
  "results.ping": "Ping 摘要（CSV，最近 24 小时）",
  "results.outages": "断线记录（CSV，最近 24 小时）",
- "results.note": "只读。更改设置需要管理员密码。"
+ "results.note": "只读。更改设置需要管理员密码。",
+ "results.donate_title": "支持本项目",
+ "results.donate_text": "NetworkMeasureBox 免费且开源。如果它对您有帮助，捐赠可以让工作继续下去。请只发送所示网络的币种，并在粘贴后核对地址。"
 }

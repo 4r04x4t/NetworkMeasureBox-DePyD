@@ -20,6 +20,7 @@ import (
 	"nmb/internal/bot/tg"
 	"nmb/internal/bot/tgapi"
 	"nmb/internal/bot/watch"
+	"nmb/internal/donate"
 	"nmb/internal/testbed/host"
 
 	tclock "nmb/internal/testbed/clock"
@@ -391,6 +392,29 @@ func TestHelpAndUnknown(t *testing.T) {
 	}
 }
 
+// SUPPORT: /donate and /support give the 4 addresses of internal/donate in the chat's language,
+// each with a button that copies it; /help points to /donate.
+func TestDonate(t *testing.T) {
+	b := newBed(t, "de")
+	if text := b.one("/help"); !strings.Contains(text, "Das Projekt unterstützen: /donate") {
+		t.Errorf("help: %q", text)
+	}
+	b.rec.lastKeys()
+	for _, c := range []string{"/donate", "/support"} {
+		text := b.one(c)
+		kb := b.rec.lastKeys()
+		if !strings.Contains(text, "Das Projekt unterstützen") || len(kb) != len(donate.Addresses()) {
+			t.Fatalf("%s: %q %d buttons", c, text, len(kb))
+		}
+		for i, a := range donate.Addresses() {
+			if !strings.Contains(text, a.Network+"\n"+a.Address) || kb[i][0].Copy == nil || kb[i][0].Copy.Text != a.Address ||
+				kb[i][0].Data != "" || !strings.HasPrefix(kb[i][0].Text, "Kopieren: ") {
+				t.Errorf("%s: %s wrong: %+v", c, a.Key, kb[i])
+			}
+		}
+	}
+}
+
 // /status: the line, the last outage, the newest result; "--" for what was not measured.
 func TestStatus(t *testing.T) {
 	b := newBed(t, "en")
@@ -644,7 +668,7 @@ func TestLanguageOf(t *testing.T) {
 
 // The command table holds Python's daily commands.
 func TestCommandTable(t *testing.T) {
-	want := []string{"help", "lang", "language", "last", "menu", "outages", "ping", "report", "results", "speed", "speedtest", "start", "status", "test", "vpn"}
+	want := []string{"donate", "help", "lang", "language", "last", "menu", "outages", "ping", "report", "results", "speed", "speedtest", "start", "status", "support", "test", "vpn"}
 	if got := Commands(); !slices.Equal(got, want) {
 		t.Fatalf("commands %v", got)
 	}

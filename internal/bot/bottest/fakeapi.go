@@ -75,7 +75,8 @@ func (f *FakeAPI) SetDate(t time.Time) {
 type Sent struct {
 	ChatID int64
 	Text   string
-	// Buttons are the inline buttons' data, row after row (package S-11h).
+	// Buttons are the inline buttons' data, row after row (package S-11h); a copy button is
+	// "copy:" and its text (SUPPORT).
 	Buttons []string
 	// Photo is the uploaded image's bytes (sendPhoto; Text is then the caption), Protected
 	// its protect_content; Deleted is a deleteMessage's message id (Text empty).
@@ -209,9 +210,7 @@ func (f *FakeAPI) sendMessage(w http.ResponseWriter, body []byte) {
 		ChatID int64  `json:"chat_id"`
 		Text   string `json:"text"`
 		Markup *struct {
-			Inline [][]struct {
-				Data string `json:"callback_data"`
-			} `json:"inline_keyboard"`
+			Inline [][]fakeButton `json:"inline_keyboard"`
 		} `json:"reply_markup"`
 	}
 	if json.Unmarshal(body, &m) != nil || m.ChatID == 0 || m.Text == "" {
@@ -223,7 +222,7 @@ func (f *FakeAPI) sendMessage(w http.ResponseWriter, body []byte) {
 	if m.Markup != nil {
 		for _, row := range m.Markup.Inline {
 			for _, b := range row {
-				sent.Buttons = append(sent.Buttons, b.Data)
+				sent.Buttons = append(sent.Buttons, b.value())
 			}
 		}
 	}
@@ -264,18 +263,32 @@ func (f *FakeAPI) sendPhoto(w http.ResponseWriter, r *http.Request, body []byte)
 	_, _ = fmt.Fprintf(w, `{"ok":true,"result":{"message_id":%d,"date":1,"chat":{"id":1,"type":"private"}}}`, id)
 }
 
+// fakeButton is a sent inline button: its data, or the text a copy button copies.
+type fakeButton struct {
+	Data string `json:"callback_data"`
+	Copy *struct {
+		Text string `json:"text"`
+	} `json:"copy_text"`
+}
+
+// value is the button's data, or "copy:" and the text of a copy button.
+func (b fakeButton) value() string {
+	if b.Copy != nil {
+		return "copy:" + b.Copy.Text
+	}
+	return b.Data
+}
+
 // buttonData is the data of an inline keyboard's buttons, row after row.
 func buttonData(markup []byte) []string {
 	var m struct {
-		Inline [][]struct {
-			Data string `json:"callback_data"`
-		} `json:"inline_keyboard"`
+		Inline [][]fakeButton `json:"inline_keyboard"`
 	}
 	_ = json.Unmarshal(markup, &m)
 	var out []string
 	for _, row := range m.Inline {
 		for _, b := range row {
-			out = append(out, b.Data)
+			out = append(out, b.value())
 		}
 	}
 	return out

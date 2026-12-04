@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"nmb/internal/bot/secret"
 	"nmb/internal/bot/tg"
@@ -236,10 +237,18 @@ func (c *Client) SendMessage(ctx context.Context, chatID int64, text string) tg.
 	return c.SendKeyboard(ctx, chatID, text, nil)
 }
 
-// Button is one inline button: its label and the command text a press sends back.
+// Button is one inline button: its label and either the command text a press sends back or,
+// for Copy, a text a press puts on the person's clipboard (Bot API copy_text; nothing is sent
+// back to the bot).
 type Button struct {
+	Text string    `json:"text"`
+	Data string    `json:"callback_data,omitempty"`
+	Copy *CopyText `json:"copy_text,omitempty"`
+}
+
+// CopyText is the text a copy button copies (Telegram: 1..256 characters).
+type CopyText struct {
 	Text string `json:"text"`
-	Data string `json:"callback_data"`
 }
 
 // Keyboard is an inline keyboard: rows of buttons.
@@ -250,20 +259,31 @@ const (
 	maxButtonData  = 64
 	maxButtonText  = 64
 	maxButtonCount = 32
+	maxCopyText    = 256
 )
 
-// valid: every button has a label and data within the limits, and there are not too many.
+// valid: every button has a label and either data or a copy text within the limits, and there
+// are not too many.
 func (k Keyboard) valid() bool {
 	n := 0
 	for _, row := range k {
 		for _, b := range row {
 			n++
-			if b.Text == "" || len(b.Text) > maxButtonText || b.Data == "" || len(b.Data) > maxButtonData {
+			if b.Text == "" || len(b.Text) > maxButtonText || !b.action() {
 				return false
 			}
 		}
 	}
 	return n <= maxButtonCount
+}
+
+// action: exactly one of the data (1..64 bytes) and the copy text (1..256 characters).
+func (b Button) action() bool {
+	if b.Copy == nil {
+		return b.Data != "" && len(b.Data) <= maxButtonData
+	}
+	n := utf8.RuneCountInString(b.Copy.Text)
+	return b.Data == "" && n > 0 && n <= maxCopyText
 }
 
 // SendKeyboard is SendMessage with an inline keyboard under the text (none when kb is empty).
