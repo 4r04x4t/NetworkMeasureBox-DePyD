@@ -122,7 +122,8 @@ Install steps, as root:
 5. Python box only, before the first start: `systemctl stop nmb-ovpn`, then
    `nmb-ovpn import /var/lib/nmb/openvpn` takes the old CA, server certificate and tls-crypt key, so
    issued profiles keep working (their keys are not read), then `systemctl start nmb-ovpn`.
-6. `nmb-ovpn start`, `nmb-ovpn add NAME [HOST[:PORT]] > NAME.ovpn`, `nmb-ovpn delete NAME`, `nmb-ovpn status`.
+6. The web page `/vpn/openvpn` (owner only) starts and stops the server, changes its settings and adds and revokes clients; a new client's profile is downloaded once from the page. On the command line:
+   `nmb-ovpn start`, `nmb-ovpn add NAME [HOST[:PORT]] > NAME.ovpn`, `nmb-ovpn delete NAME`, `nmb-ovpn status`.
 
 ## Telegram bot (nmb-bot, general build, package S-11g)
 

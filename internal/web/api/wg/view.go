@@ -53,19 +53,19 @@ type Fwd struct {
 
 // clean keeps the codes to the code grammar, so the page shows a translation key, never text.
 func (v *View) clean() bool {
-	if !word(v.State) || v.State == "" || !word(v.Register) {
+	if !Word(v.State) || v.State == "" || !Word(v.Register) {
 		return false
 	}
 	if v.Forwarding.State == "" {
 		v.Forwarding.State = "off"
 	}
 	for _, p := range []*string{&v.Reason, &v.Code, &v.Mismatch, &v.Forwarding.State, &v.Forwarding.Reason6} {
-		if !word(*p) {
+		if !Word(*p) {
 			*p = "internal"
 		}
 	}
 	for _, p := range v.Peers {
-		if !word(p.State) || !name32(p.Name) {
+		if !Word(p.State) || !name32(p.Name) {
 			return false
 		}
 	}
@@ -75,8 +75,8 @@ func (v *View) clean() bool {
 	return true
 }
 
-// word keeps a code to the code grammar (lower case, digits, "_"; at most 40 bytes).
-func word(s string) bool {
+// Word keeps a code to the code grammar (lower case, digits, "_"; at most 40 bytes).
+func Word(s string) bool {
 	if len(s) > 40 {
 		return false
 	}
