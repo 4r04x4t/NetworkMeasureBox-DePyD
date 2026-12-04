@@ -11,9 +11,6 @@
 let c = null;
 let n = null;
 
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const str = (v) => (typeof v === 'string' ? v : '');
-const list = (v) => (Array.isArray(v) ? v : []);
 const MAX_FILE = 512 * 1024;
 
 function input(name, type) {
@@ -27,17 +24,6 @@ function input(name, type) {
   return i;
 }
 
-function button(label, run) {
-  const b = c.el('button', '', label);
-  b.type = 'button';
-  b.addEventListener('click', run);
-  return b;
-}
-
-function card(title, ...parts) {
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', title), ...parts));
-}
-
 function build() {
   n = { secrets: input('secrets', 'checkbox'), pw: input('current_password', 'password'), msg: c.el('p', 'notice'),
     file: input('archive', 'file'), rpw: input('restore_password', 'password'), rmsg: c.el('p', 'notice'),
@@ -48,17 +34,17 @@ function build() {
   c.show(n.pwLabel, false);
   n.secrets.addEventListener('change', () => c.show(n.pwLabel, n.secrets.checked));
   n.file.addEventListener('change', () => check());
-  n.restore = button(c.t('backup.restore'), () => restore());
+  n.restore = c.button(c.t('backup.restore'), () => restore());
   c.show(n.restore, false);
   const changes = c.table([c.t('backup.col_part'), c.t('backup.col_item'), c.t('backup.col_was'), c.t('backup.col_will'), c.t('backup.col_what')]);
   [n.body, n.table] = [changes.body, changes.el];
   c.show(n.table, false);
   c.add(c.root, c.el('h1', '', c.t('page.backup.title')), c.el('p', 'muted', c.t('backup.intro')));
-  card(c.t('backup.export_title'), c.el('p', 'hint', c.t('backup.export_hint')),
+  c.rootCard(c.t('backup.export_title'), c.el('p', 'hint', c.t('backup.export_hint')),
     c.add(c.el('label'), n.secrets, c.el('span', '', c.t('backup.include_hidden'))), c.el('p', 'hint', c.t('backup.hidden_hint')),
-    n.pwLabel, button(c.t('backup.download'), () => download()), n.msg);
+    n.pwLabel, c.button(c.t('backup.download'), () => download()), n.msg);
   buildStored();
-  card(c.t('backup.restore_title'), c.el('p', 'hint', c.t('backup.restore_hint')), c.el('p', 'hint', c.t('backup.after_restore')),
+  c.rootCard(c.t('backup.restore_title'), c.el('p', 'hint', c.t('backup.restore_hint')), c.el('p', 'hint', c.t('backup.after_restore')),
     c.add(c.el('label', '', c.t('backup.file')), n.file), n.summary, n.table,
     c.add(c.el('label', '', c.t('backup.your_pw')), n.rpw), n.restore, n.rmsg);
   buildReset();
@@ -72,8 +58,8 @@ function buildStored() {
   const stored = c.table([c.t('backup.col_slot'), c.t('backup.col_made'), c.t('backup.col_parts'), '']);
   [n.sbody, n.stable] = [stored.body, stored.el];
   c.show(n.stable, false);
-  card(c.t('backup.stored_title'), c.el('p', 'hint', c.t('backup.stored_hint')), n.sempty, n.stable,
-    button(c.t('backup.stored_save'), () => storedSave()), n.smsg);
+  c.rootCard(c.t('backup.stored_title'), c.el('p', 'hint', c.t('backup.stored_hint')), n.sempty, n.stable,
+    c.button(c.t('backup.stored_save'), () => storedSave()), n.smsg);
   loadStored();
 }
 
@@ -87,24 +73,23 @@ function buildReset() {
   n.xstored = input('reset_stored', 'checkbox');
   n.xmsg = c.el('p', 'notice');
   n.xmsg.setAttribute('role', 'alert');
-  card(c.t('backup.reset_title'), c.el('p', 'hint', c.t('backup.reset_hint')),
+  c.rootCard(c.t('backup.reset_title'), c.el('p', 'hint', c.t('backup.reset_hint')),
     c.add(c.el('label'), n.xhist, c.el('span', '', c.t('backup.reset_history'))),
     c.add(c.el('label'), n.xstored, c.el('span', '', c.t('backup.reset_stored'))),
     c.add(c.el('label', '', c.t('backup.reset_type', { word: 'RESET' })), n.xword),
-    c.add(c.el('label', '', c.t('backup.your_pw')), n.xpw), button(c.t('backup.reset_do'), () => reset()), n.xmsg);
+    c.add(c.el('label', '', c.t('backup.your_pw')), n.xpw), c.button(c.t('backup.reset_do'), () => reset()), n.xmsg);
 }
 
-// textRow(texts): a row of text cells.
-function textRow(texts) { return c.add(c.el('tr'), ...texts.map((text) => c.el('td', '', text))); }
+// c.textRow(texts): a row of text cells.
 
 function fillStored(d) {
-  const rows = list(obj(d).stored).map(obj);
+  const rows = c.arr(c.obj(d).stored).map(c.obj);
   c.refill(n.sbody, rows, (x) => {
     const slot = Number(x.slot);
-    return c.add(textRow([String(slot), c.fmt.time(Number(x.made_ts) * 1000) || '', list(x.parts).map((p) => partName(str(p))).join(', ')]),
-      c.add(c.el('td'), button(c.t('backup.stored_download'), () => storedGet(slot, false)),
-        button(c.t('backup.stored_check'), () => storedGet(slot, true)),
-        button(c.t('backup.stored_delete'), () => storedDelete(slot))));
+    return c.add(c.textRow([String(slot), c.fmt.time(Number(x.made_ts) * 1000) || '', c.arr(x.parts).map((p) => partName(c.str(p))).join(', ')]),
+      c.add(c.el('td'), c.button(c.t('backup.stored_download'), () => storedGet(slot, false)),
+        c.button(c.t('backup.stored_check'), () => storedGet(slot, true)),
+        c.button(c.t('backup.stored_delete'), () => storedDelete(slot))));
   });
   c.show(n.stable, rows.length > 0);
   c.show(n.sempty, rows.length === 0);
@@ -166,7 +151,7 @@ async function reset() {
   c.say(n.xmsg, '');
   if (body.confirm !== 'RESET') return c.say(n.xmsg, 'backup.reset_word');
   try {
-    const d = obj(await c.post('/api/backup/reset', body));
+    const d = c.obj(await c.post('/api/backup/reset', body));
     if (c !== mine || !n) return;
     n.xword.value = '';
     const ok = d.overrides === 'done' && d.history !== 'failed' && d.stored !== 'failed';
@@ -179,7 +164,7 @@ async function reset() {
 
 function errKey(e) {
   switch (e.code) {
-    case 'bad_credentials': return 'backup.wrong_pw';
+    case 'bad_credentials': return 'common.wrong_pw';
     case 'invalid': return 'backup.bad_file';
     case 'not_found': return 'backup.stored_gone';
     case 'unavailable': return 'backup.unreachable';
@@ -245,11 +230,11 @@ async function checkText(text) {
   const mine = c;
   clearCheck();
   try {
-    const d = obj(await c.post('/api/backup/check', { archive: text }));
+    const d = c.obj(await c.post('/api/backup/check', { archive: text }));
     if (c !== mine || !n) return;
     n.text = text;
     fill(d);
-    c.show(n.restore, list(d.changes).some((x) => obj(x).apply === true));
+    c.show(n.restore, c.arr(d.changes).some((x) => c.obj(x).apply === true));
   } catch (e) {
     if (c === mine && n) c.say(n.rmsg, errKey(e));
   }
@@ -263,20 +248,20 @@ function partName(p) {
 
 function what(x) {
   if (x.result === 'done') return c.t('backup.result_done');
-  if (str(x.result)) return c.t('backup.result_failed', { code: str(x.result) });
+  if (c.str(x.result)) return c.t('backup.result_failed', { code: c.str(x.result) });
   if (x.apply === true) return c.t('backup.will_apply');
   const why = { root_file: c.t('backup.why_root_file'), never_stopped: c.t('backup.why_never_stopped'),
     name_taken: c.t('backup.why_name_taken'), kept: c.t('backup.why_kept') };
-  return why[str(x.why)] || '';
+  return why[c.str(x.why)] || '';
 }
 
 function fill(d) {
-  const changes = list(d.changes).map(obj);
+  const changes = c.arr(d.changes).map(c.obj);
   const made = c.fmt.time(d.made_ts * 1000) || '';
   let s = c.t('backup.summary', { made, n: changes.length });
-  if (list(d.missing).length) s += ' ' + c.t('backup.missing', { parts: list(d.missing).map((p) => partName(str(p))).join(', ') });
+  if (c.arr(d.missing).length) s += ' ' + c.t('backup.missing', { parts: c.arr(d.missing).map((p) => partName(c.str(p))).join(', ') });
   c.bind(n.summary, s);
-  c.refill(n.body, changes, (x) => textRow([partName(str(x.part)), str(x.item), str(x.was), str(x.will), what(x)]));
+  c.refill(n.body, changes, (x) => c.textRow([partName(c.str(x.part)), c.str(x.item), c.str(x.was), c.str(x.will), what(x)]));
   c.show(n.table, changes.length > 0);
   if (!changes.length) c.say(n.rmsg, 'backup.no_changes');
 }
@@ -287,11 +272,11 @@ async function restore() {
   n.rpw.value = '';
   c.say(n.rmsg, '');
   try {
-    const d = obj(await c.post('/api/backup/restore', body));
+    const d = c.obj(await c.post('/api/backup/restore', body));
     if (c !== mine || !n) return;
     fill(d);
     c.show(n.restore, false);
-    const failed = list(d.changes).some((x) => str(obj(x).result) && obj(x).result !== 'done');
+    const failed = c.arr(d.changes).some((x) => c.str(c.obj(x).result) && c.obj(x).result !== 'done');
     c.say(n.rmsg, failed ? 'backup.restored_partly' : 'backup.restored');
   } catch (e) {
     if (c === mine && n) c.say(n.rmsg, errKey(e));

@@ -9,10 +9,6 @@
 let c = null;
 let n = null;
 
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const str = (v) => (typeof v === 'string' ? v : '');
-const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-
 // The protection rules' counters, each with its literal label key.
 const COUNTERS = [
   ['invalid', () => c.t('protect.count_invalid')], ['echo', () => c.t('protect.count_echo')],
@@ -44,7 +40,7 @@ function check(name, label) {
 
 function build() {
   n = { f: {}, rows: {}, state: c.el('p'), alert: c.el('p', 'notice'), msg: c.el('p', 'notice'), qmsg: c.el('p', 'notice'),
-    apply: c.el('button', '', c.t('protect.apply')), qapply: c.el('button', '', c.t('protect.apply')), qps: c.el('input') };
+    apply: c.el('button', '', c.t('common.apply')), qapply: c.el('button', '', c.t('common.apply')), qps: c.el('input') };
   n.msg.setAttribute('role', 'alert');
   n.qmsg.setAttribute('role', 'alert');
   const table = c.el('table');
@@ -53,7 +49,7 @@ function build() {
     c.add(table, c.add(c.el('tr'), c.el('th', '', label()), n.rows[key]));
   }
   c.show(n.alert, false);
-  card(c.el('h2', '', c.t('protect.status')), n.state, n.alert, table);
+  card(c.el('h2', '', c.t('common.status')), n.state, n.alert, table);
   const form = c.el('div', 'login');
   let box;
   [n.f.flood_protect, box] = check('flood_protect', c.t('protect.label_flood_protect'));
@@ -78,34 +74,34 @@ function build() {
 
 function fill(v) {
   if (v.netd !== true) {
-    c.bind(n.state, c.t('protect.unreachable'));
+    c.bind(n.state, c.t('common.unreachable_'));
     return;
   }
-  const st = obj(v.status);
-  const set = obj(v.settings);
-  const word = Object.hasOwn(STATES, str(st.state)) ? STATES[str(st.state)] : STATES.off;
-  c.bind(n.state, word() + ' · ' + c.t('protect.per_minute', { n: String(num(st.per_minute) ?? 0) }));
+  const st = c.obj(v.status);
+  const set = c.obj(v.settings);
+  const word = Object.hasOwn(STATES, c.str(st.state)) ? STATES[c.str(st.state)] : STATES.off;
+  c.bind(n.state, word() + ' · ' + c.t('protect.per_minute', { n: String(c.num(st.per_minute) ?? 0) }));
   c.show(n.alert, st.possible_flood === true);
   if (st.possible_flood === true) c.bind(n.alert, c.t('protect.possible_flood'));
-  const counts = obj(st.counters);
-  for (const [k] of COUNTERS) c.bind(n.rows[k], String(num(counts[k]) ?? 0));
+  const counts = c.obj(st.counters);
+  for (const [k] of COUNTERS) c.bind(n.rows[k], String(c.num(counts[k]) ?? 0));
   if (document.activeElement && n.apply.parentNode.parentNode.contains(document.activeElement)) return;
   n.f.flood_protect.checked = set.flood_protect === true;
   n.f.host_filter.checked = set.host_filter === true;
-  for (const [k] of BOUNDS) n.f[k].value = String(num(set[k]) ?? '');
+  for (const [k] of BOUNDS) n.f[k].value = String(c.num(set[k]) ?? '');
 }
 
 async function load() {
   const mine = c;
   try {
-    const v = obj(await c.api('/api/flood'));
+    const v = c.obj(await c.api('/api/flood'));
     if (c === mine && n) fill(v);
   } catch (e) {
-    if (c === mine && n) c.bind(n.state, c.t('protect.unreachable'));
+    if (c === mine && n) c.bind(n.state, c.t('common.unreachable_'));
   }
   try {
-    const a = obj(obj(await c.api('/api/adblock')).status);
-    if (c === mine && n && document.activeElement !== n.qps && num(a.client_qps) !== null) n.qps.value = String(a.client_qps);
+    const a = c.obj(c.obj(await c.api('/api/adblock')).status);
+    if (c === mine && n && document.activeElement !== n.qps && c.num(a.client_qps) !== null) n.qps.value = String(a.client_qps);
   } catch (e) {
     // the blocker is not running: its field stays empty
   }

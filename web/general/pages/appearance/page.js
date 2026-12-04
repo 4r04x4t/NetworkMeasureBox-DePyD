@@ -11,25 +11,21 @@
 let c = null;
 let n = null;
 
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const str = (v) => (typeof v === 'string' ? v : '');
-const list = (v) => (Array.isArray(v) ? v : []);
 const hex = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v) ? v : '');
-const word = (v) => (typeof v === 'string' && /^[a-z_]{1,40}$/.test(v) ? v : '');
 const MAX_FILE = 26634;
 const SIG_BYTES = 64;
 const SWATCH = ['bg', 'surface_alt', 'text', 'text_muted', 'accent', 'ok', 'warn', 'fail', 'info', 'field_border'];
 // The texts of the closed code lists, each named once (the build checks every key is used).
 const STATES = {
   ok: () => c.t('appearance.state.ok'),
-  in_use: () => c.t('appearance.state.in_use'),
+  in_use: () => c.t('common.peer_is_exit'),
   broken: () => c.t('appearance.state.broken'),
   unchecked: () => c.t('appearance.state.unchecked'),
   offered: () => c.t('appearance.state.offered'),
 };
 const CODES = {
   empty: () => c.t('appearance.code.empty'),
-  too_large: () => c.t('appearance.code.too_large'),
+  too_large: () => c.t('common.too_large'),
   backslash: () => c.t('appearance.code.backslash'),
   not_ascii: () => c.t('appearance.code.not_ascii'),
   control_char: () => c.t('appearance.code.control_char'),
@@ -67,13 +63,6 @@ const ERRS = {
   no_key: () => c.t('appearance.err.no_key'),
 };
 
-function button(label, run) {
-  const b = c.el('button', '', label);
-  b.type = 'button';
-  b.addEventListener('click', run);
-  return b;
-}
-
 function check(label) {
   const i = c.el('input');
   i.type = 'checkbox';
@@ -86,9 +75,9 @@ function build() {
   for (const m of [n.msg, n.omsg]) m.setAttribute('role', 'alert');
   [n.file.type, n.file.accept, n.file.name] = ['file', '.json,.nmbtheme,application/json', 'theme_file'];
   [n.sig.type, n.sig.accept, n.sig.name] = ['file', '.sig', 'theme_sig'];
-  n.dropBroken = button(c.t('appearance.remove_broken'), () => removeBroken());
-  n.revert = button(c.t('appearance.revert'), () => select('amoled'));
-  n.stop = button(c.t('appearance.preview_stop'), () => stopPreview());
+  n.dropBroken = c.button(c.t('appearance.remove_broken'), () => removeBroken());
+  n.revert = c.button(c.t('appearance.revert'), () => select('amoled'));
+  n.stop = c.button(c.t('appearance.preview_stop'), () => stopPreview());
   n.previewing = c.el('p', 'notice', c.t('appearance.previewing'));
   c.show(n.stop, false);
   c.show(n.previewing, false);
@@ -97,7 +86,7 @@ function build() {
     c.add(c.el('section', 'card'), c.el('h2', '', c.t('appearance.list_title')), n.list, n.broken, n.dropBroken, n.msg),
     c.add(c.el('section', 'card'), c.el('h2', '', c.t('appearance.add_title')), c.el('p', 'hint', c.t('appearance.add_hint')),
       c.add(c.el('label', '', c.t('appearance.file')), n.file), c.add(c.el('label', '', c.t('appearance.sig')), n.sig),
-      button(c.t('appearance.check'), () => offer()), n.omsg, n.offer));
+      c.button(c.t('appearance.check'), () => offer()), n.omsg, n.offer));
 }
 
 // The colours are shown as disabled colour fields whose value is a checked #rrggbb: the build
@@ -120,9 +109,9 @@ function stateText(s) {
 }
 
 function facts(x) {
-  const t = obj(x);
-  const parts = [str(t.id), str(t.version) && 'v' + str(t.version), str(t.licence) || c.t('appearance.no_licence'),
-    t.signed === true ? c.t('appearance.signed') : c.t('appearance.unsigned'), stateText(word(t.state))];
+  const t = c.obj(x);
+  const parts = [c.str(t.id), c.str(t.version) && 'v' + c.str(t.version), c.str(t.licence) || c.t('appearance.no_licence'),
+    t.signed === true ? c.t('appearance.signed') : c.t('appearance.unsigned'), stateText(c.wordOf(t.state))];
   return parts.filter(Boolean).join(' · ');
 }
 
@@ -134,62 +123,62 @@ const OWN = {
 };
 
 function ownRow(t, effective) {
-  const id = str(t.id);
+  const id = c.str(t.id);
   if (!Object.hasOwn(OWN, id)) return null;
   const acts = c.el('div', 'actions');
   if (id === effective) acts.appendChild(c.el('span', 'pill', c.t('appearance.in_use')));
-  else acts.appendChild(button(c.t('appearance.choose'), () => select(id)));
-  return c.add(c.el('div', 'theme-row'), swatch(obj(t.colors)),
+  else acts.appendChild(c.button(c.t('appearance.choose'), () => select(id)));
+  return c.add(c.el('div', 'theme-row'), swatch(c.obj(t.colors)),
     c.add(c.el('div'), c.el('strong', '', OWN[id].name()), c.el('p', 'muted', OWN[id].hint())), acts);
 }
 
 function themeRow(t, effective) {
   if (t.state === 'builtin') return ownRow(t, effective);
   const row = c.el('div', 'theme-row');
-  const head = c.add(c.el('div'), c.el('strong', '', str(t.name)), c.el('p', 'muted', facts(t)));
+  const head = c.add(c.el('div'), c.el('strong', '', c.str(t.name)), c.el('p', 'muted', facts(t)));
   const acts = c.el('div', 'actions');
-  if (t.state === 'ok') acts.appendChild(button(c.t('appearance.choose'), () => select(str(t.id))));
-  if (str(t.id) === effective) acts.appendChild(c.el('span', 'pill', c.t('appearance.in_use')));
-  acts.appendChild(button(c.t('appearance.remove'), () => remove(str(t.id), str(t.name))));
-  return c.add(row, swatch(obj(t.colors)), head, acts);
+  if (t.state === 'ok') acts.appendChild(c.button(c.t('appearance.choose'), () => select(c.str(t.id))));
+  if (c.str(t.id) === effective) acts.appendChild(c.el('span', 'pill', c.t('appearance.in_use')));
+  acts.appendChild(c.button(c.t('appearance.remove'), () => remove(c.str(t.id), c.str(t.name))));
+  return c.add(row, swatch(c.obj(t.colors)), head, acts);
 }
 
 function builtInRow(effective) {
   const row = c.el('div', 'theme-row');
   const acts = c.el('div', 'actions');
   if (effective === 'amoled') acts.appendChild(c.el('span', 'pill', c.t('appearance.in_use')));
-  else acts.appendChild(button(c.t('appearance.choose'), () => select('amoled')));
+  else acts.appendChild(c.button(c.t('appearance.choose'), () => select('amoled')));
   return c.add(row, c.add(c.el('div'), c.el('strong', '', c.t('appearance.builtin')), c.el('p', 'muted', c.t('appearance.builtin_hint'))), acts);
 }
 
 function show(d) {
-  const eff = str(d.effective);
+  const eff = c.str(d.effective);
   n.list.replaceChildren(builtInRow(eff));
-  for (const t of list(d.themes).map(obj)) { const row = themeRow(t, eff); if (row) n.list.appendChild(row); }
+  for (const t of c.arr(d.themes).map(c.obj)) { const row = themeRow(t, eff); if (row) n.list.appendChild(row); }
   const broken = typeof d.broken === 'number' && d.broken > 0 ? d.broken : 0;
   c.bind(n.broken, broken ? c.t('appearance.broken', { n: broken }) : '');
   c.show(n.dropBroken, broken > 0);
-  showOffers(list(d.offers).map(obj));
+  showOffers(c.arr(d.offers).map(c.obj));
 }
 
 function showOffers(offers) {
   n.offer.replaceChildren();
   for (const o of offers) {
-    if (!/^[0-9a-f]{32}$/.test(str(o.offer))) continue;
+    if (!/^[0-9a-f]{32}$/.test(c.str(o.offer))) continue;
     const trust = check(c.t('appearance.trust'));
-    const replace = check(c.t('appearance.replace', { version: str(o.installed) }));
-    const install = button(c.t('appearance.install'), () => installOffer(str(o.offer), trust.box.checked, replace.box.checked));
-    const look = button(c.t('appearance.preview'), () => startPreview(str(o.offer), o));
-    const box = c.add(c.el('div', 'theme-row'), swatch(obj(o.colors)), c.add(c.el('div'), c.el('strong', '', str(o.name)),
+    const replace = check(c.t('appearance.replace', { version: c.str(o.installed) }));
+    const install = c.button(c.t('common.install'), () => installOffer(c.str(o.offer), trust.box.checked, replace.box.checked));
+    const look = c.button(c.t('appearance.preview'), () => startPreview(c.str(o.offer), o));
+    const box = c.add(c.el('div', 'theme-row'), swatch(c.obj(o.colors)), c.add(c.el('div'), c.el('strong', '', c.str(o.name)),
       c.el('p', 'muted', facts(o))));
     if (o.signed !== true) c.add(box, c.el('p', 'hint', c.t('appearance.unsigned_warn')), trust.label);
-    if (str(o.installed)) box.appendChild(replace.label);
+    if (c.str(o.installed)) box.appendChild(replace.label);
     n.offer.appendChild(c.add(box, c.add(c.el('div', 'actions'), look, install)));
   }
 }
 
 function codeText(code) {
-  const w = word(code);
+  const w = c.wordOf(code);
   return Object.hasOwn(CODES, w) ? CODES[w]() : '';
 }
 
@@ -220,7 +209,7 @@ function report(node, e) {
 async function load() {
   const mine = c;
   try {
-    const d = obj(await c.api('/api/theme'));
+    const d = c.obj(await c.api('/api/theme'));
     if (c === mine && n) show(d);
   } catch (e) {
     if (c === mine && n) report(n.msg, e);
@@ -246,7 +235,7 @@ async function offer() {
     file = await readFile(n.file, MAX_FILE);
     sig = await readFile(n.sig, SIG_BYTES);
   } catch (e) {
-    return c.say(n.omsg, 'appearance.too_large');
+    return c.say(n.omsg, 'common.too_large');
   }
   if (!file) return c.say(n.omsg, 'appearance.pick_file');
   try {
@@ -261,7 +250,7 @@ async function offer() {
 async function act(path, body) {
   const mine = c;
   try {
-    const d = obj(await c.post(path, body));
+    const d = c.obj(await c.post(path, body));
     if (c !== mine || !n) return;
     if (d.unchosen === true) c.toast('appearance.unchosen', 'ok');
     previewing = false;
@@ -279,7 +268,7 @@ async function act(path, body) {
 let previewing = false;
 function startPreview(handle, o) {
   previewing = true;
-  c.preview(handle, { layout: str(o.layout), density: str(o.density), icons: str(o.icons) });
+  c.preview(handle, { layout: c.str(o.layout), density: c.str(o.density), icons: c.str(o.icons) });
   c.show(n.stop, true);
   c.show(n.previewing, true);
 }

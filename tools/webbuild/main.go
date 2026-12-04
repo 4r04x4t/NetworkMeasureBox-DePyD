@@ -41,6 +41,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "webbuild: %v\n", err)
 		return 2
 	}
+	src.TrimCSS = *class != "router"
 	findings := Check(src)
 	out, err := Build(src)
 	if err != nil {

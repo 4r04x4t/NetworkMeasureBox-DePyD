@@ -8,27 +8,8 @@
 let c = null;
 let n = null;
 
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const arr = (v) => (Array.isArray(v) ? v : []);
-const str = (v) => (typeof v === 'string' ? v : '');
-const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 // A read-only request waits for the helper's result with its id; each status update looks again.
 const WAIT_UPDATES = 40;
-
-function button(text, fn) {
-  const b = c.el('button', '', text);
-  b.type = 'button';
-  b.addEventListener('click', fn);
-  return b;
-}
-
-function password() {
-  const i = c.el('input');
-  i.type = 'password';
-  i.maxLength = 128;
-  i.autocomplete = 'current-password';
-  return i;
-}
 
 function select(values) {
   const s = c.el('select');
@@ -41,7 +22,7 @@ function select(values) {
 }
 
 function build() {
-  const w = { helper: c.el('p', 'notice'), msg: c.el('p', 'notice'), unit: select(['all']), pw: password(),
+  const w = { helper: c.el('p', 'notice'), msg: c.el('p', 'notice'), unit: select(['all']), pw: c.passwordInput(),
     sure: c.el('input'), tasks: c.el('div'), log: c.el('div'), upd: c.el('div'), logUnit: select(['system']),
     tasksAt: c.el('p', 'muted'), logAt: c.el('p', 'muted'), updAt: c.el('p', 'muted') };
   n.w = w;
@@ -49,17 +30,17 @@ function build() {
   w.sure.type = 'checkbox';
   c.add(c.root, c.el('h1', '', c.t('page.system.title')), w.helper);
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('system.power')), c.el('p', 'muted', c.t('system.power_hint')),
-    c.add(c.el('div', 'login'), c.add(c.el('label', '', c.t('system.unit')), w.unit),
+    c.add(c.el('div', 'login'), c.add(c.el('label', '', c.t('common.service')), w.unit),
       c.add(c.el('label', ''), w.sure, c.el('span', '', c.t('system.sure'))),
-      c.add(c.el('label', '', c.t('system.password')), w.pw),
-      button(c.t('system.restart'), () => act('restart')), button(c.t('system.reboot'), () => act('reboot'))), w.msg));
+      c.add(c.el('label', '', c.t('common.password_')), w.pw),
+      c.button(c.t('system.restart'), () => act('restart')), c.button(c.t('system.reboot'), () => act('reboot'))), w.msg));
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('system.tasks')), c.el('p', 'muted', c.t('system.tasks_hint')),
-    button(c.t('system.refresh'), () => ask('tasks', '/api/system/tasks', {})), w.tasksAt, w.tasks));
+    c.button(c.t('system.refresh'), () => ask('tasks', '/api/system/tasks', {})), w.tasksAt, w.tasks));
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('system.journal')), c.el('p', 'muted', c.t('system.journal_hint')),
     c.add(c.el('label', '', c.t('system.source')), w.logUnit),
-    button(c.t('system.refresh'), () => ask('syslog', '/api/system/syslog', { unit: w.logUnit.value })), w.logAt, w.log));
+    c.button(c.t('system.refresh'), () => ask('syslog', '/api/system/syslog', { unit: w.logUnit.value })), w.logAt, w.log));
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('system.updates')), c.el('p', 'muted', c.t('system.updates_hint')),
-    button(c.t('system.check'), () => ask('updates', '/api/system/updates/check', {})), w.updAt, w.upd));
+    c.button(c.t('system.check'), () => ask('updates', '/api/system/updates/check', {})), w.updAt, w.upd));
 }
 
 const stamp = (sec) => new Date(sec * 1000).toLocaleString();
@@ -83,35 +64,35 @@ function table(head, rows) {
 }
 
 function fillTasks(v) {
-  const r = obj(v.result);
-  c.bind(n.w.tasksAt, when(num(r.done)));
-  n.w.tasks.replaceChildren(table([c.t('system.pid'), c.t('system.name'), c.t('system.user'), c.t('system.memory'), c.t('system.cpu')],
-    arr(r.tasks).map((x) => [String(num(x.pid) ?? ''), str(x.name), str(x.user) || String(num(x.uid) ?? ''),
-      String(Math.round((num(x.rss_kb) || 0) / 1024)) + ' MiB', String(num(x.cpu_s) ?? '') + ' s'])));
+  const r = c.obj(v.result);
+  c.bind(n.w.tasksAt, when(c.num(r.done)));
+  n.w.tasks.replaceChildren(table([c.t('system.pid'), c.t('common.box.name'), c.t('system.user'), c.t('system.memory'), c.t('system.cpu')],
+    c.arr(r.tasks).map((x) => [String(c.num(x.pid) ?? ''), c.str(x.name), c.str(x.user) || String(c.num(x.uid) ?? ''),
+      String(Math.round((c.num(x.rss_kb) || 0) / 1024)) + ' MiB', String(c.num(x.cpu_s) ?? '') + ' s'])));
 }
 
 function fillLog(v) {
-  const r = obj(v.result);
-  c.bind(n.w.logAt, [when(num(r.done)), str(r.unit)].filter(Boolean).join(' · '));
-  n.w.log.replaceChildren(table([c.t('system.time'), c.t('system.unit'), c.t('system.message')],
-    arr(r.journal).map((x) => [new Date((num(x.time_us) || 0) / 1000).toLocaleString(), str(x.unit), str(x.message)])));
+  const r = c.obj(v.result);
+  c.bind(n.w.logAt, [when(c.num(r.done)), c.str(r.unit)].filter(Boolean).join(' · '));
+  n.w.log.replaceChildren(table([c.t('system.time'), c.t('common.service'), c.t('system.message')],
+    c.arr(r.journal).map((x) => [new Date((c.num(x.time_us) || 0) / 1000).toLocaleString(), c.str(x.unit), c.str(x.message)])));
 }
 
 function fillUpd(v) {
-  const r = obj(v.result);
-  const u = obj(r.updates);
-  c.bind(n.w.updAt, when(num(r.done)));
+  const r = c.obj(v.result);
+  const u = c.obj(r.updates);
+  c.bind(n.w.updAt, when(c.num(r.done)));
   const lines = [];
   if (r.outcome === 'failed') lines.push(c.t('system.check_failed'));
   else if (u.manager === 'none') lines.push(c.t('system.no_manager'));
   else if (u.manager) {
-    lines.push(c.t('system.manager') + ' ' + str(u.manager));
-    if (num(u.count) !== null) lines.push(c.t('system.count') + ' ' + String(u.count));
-    if (str(u.version)) lines.push(c.t('system.version') + ' ' + str(u.version));
-    if (str(u.cached)) lines.push(c.t('system.cached') + ' ' + str(u.cached));
+    lines.push(c.t('system.manager') + ' ' + c.str(u.manager));
+    if (c.num(u.count) !== null) lines.push(c.t('system.count') + ' ' + String(u.count));
+    if (c.str(u.version)) lines.push(c.t('system.version') + ' ' + c.str(u.version));
+    if (c.str(u.cached)) lines.push(c.t('system.cached') + ' ' + c.str(u.cached));
     if (u.staged === true) lines.push(c.t('system.staged'));
   }
-  n.w.upd.replaceChildren(...lines.map((l) => c.el('p', '', l)), ...arr(u.packages).map((p) => c.el('p', 'muted', str(p))));
+  n.w.upd.replaceChildren(...lines.map((l) => c.el('p', '', l)), ...arr(u.packages).map((p) => c.el('p', 'muted', c.str(p))));
 }
 
 const FILL = { tasks: fillTasks, syslog: fillLog, updates: fillUpd };
@@ -119,7 +100,7 @@ const FILL = { tasks: fillTasks, syslog: fillLog, updates: fillUpd };
 async function load(which) {
   const mine = c;
   try {
-    const v = obj(await c.api('/api/system/' + which));
+    const v = c.obj(await c.api('/api/system/' + which));
     if (c === mine && n) FILL[which](v);
     return v;
   } catch (e) {
@@ -131,10 +112,10 @@ async function load(which) {
 async function loadState() {
   const mine = c;
   try {
-    const v = obj(await c.api('/api/system/actions'));
+    const v = c.obj(await c.api('/api/system/actions'));
     if (c !== mine || !n) return;
-    c.bind(n.w.helper, str(v.helper) === 'missing' ? c.t('system.helper_missing') : '');
-    if (n.w.unit.options.length === 1) for (const u of arr(v.units)) n.w.unit.append(Object.assign(c.el('option', '', str(u)), { value: str(u) }));
+    c.bind(n.w.helper, c.str(v.helper) === 'missing' ? c.t('system.helper_missing') : '');
+    if (n.w.unit.options.length === 1) for (const u of c.arr(v.units)) n.w.unit.append(Object.assign(c.el('option', '', c.str(u)), { value: c.str(u) }));
   } catch (e) {
     if (c === mine && n) c.say(n.w.msg, 'system.unreachable');
   }
@@ -150,7 +131,7 @@ async function ask(which, path, body) {
   const mine = c;
   c.say(n.w.msg, '');
   try {
-    const id = str(obj(await c.post(path, body)).id);
+    const id = c.str(c.obj(await c.post(path, body)).id);
     if (c === mine && n && id) n.wait[which] = { id, left: WAIT_UPDATES };
   } catch (e) {
     if (c === mine && n) c.say(n.w.msg, errKey(e));
@@ -160,12 +141,12 @@ async function ask(which, path, body) {
 async function poll() {
   for (const which of Object.keys(n.wait)) {
     const p = n.wait[which];
-    const got = str(obj((await load(which)).result).id) === p.id;
+    const got = c.str(c.obj((await load(which)).result).id) === p.id;
     if (!n) return;
     if (got) delete n.wait[which];
     else if (--p.left <= 0) {
       delete n.wait[which];
-      c.say(n.w.msg, 'system.no_answer');
+      c.say(n.w.msg, 'common.no_answer');
     }
   }
 }

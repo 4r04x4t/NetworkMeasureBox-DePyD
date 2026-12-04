@@ -230,7 +230,12 @@ function notFound(main) {
 }
 function context(root, def) {
   return {
-    root, t, code, fmt, el, add, bind, state, show, rows, table, refill, api, post, notice, say, toast, refresh: readSession, theme: applyTheme, preview: previewTheme,
+    root, t, code, fmt, el, add, bind, state, show, rows, table, refill, api, post, notice, say, toast, refresh: readSession,
+    button: actionButton, exportCard, str: textOf, obj: objectOf, num: numberOf, arr: arrayOf, isNum, keyButton, passwordInput,
+    keyCard, kvRow, fieldInput, typedInput, wordOf, textRow, pick: pickOf, pair: pairOf, pause: pauseFor, words: wordsOf,
+    option: addOption, clear: clearNode, said: saidEl, section: sectionOf, known: knownOr, theme: applyTheme,
+    preview: previewTheme,
+    rootCard(title, ...parts) { add(root, add(el('section', 'card'), el('h2', '', title), ...parts)); },
     param(name) {
       return def.params && def.params.includes(name) ? new URLSearchParams(location.search).get(name) : null;
     },

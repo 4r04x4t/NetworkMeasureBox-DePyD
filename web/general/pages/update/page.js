@@ -8,17 +8,7 @@
 let c = null;
 let n = null;
 
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const str = (v) => (typeof v === 'string' ? v : '');
-const word = (v) => (typeof v === 'string' && /^[a-z_]{1,40}$/.test(v) ? v : '');
 const hex = (v) => (typeof v === 'string' && /^[0-9a-f]{7,40}$/.test(v) ? v.slice(0, 12) : '');
-
-function button(label, run) {
-  const b = c.el('button', '', label);
-  b.type = 'button';
-  b.addEventListener('click', run);
-  return b;
-}
 
 function build() {
   n = { state: c.el('p', ''), installed: c.el('p', 'muted'), msg: c.el('p', 'notice'), pw: c.el('input') };
@@ -27,12 +17,12 @@ function build() {
   n.pw.name = 'current_password';
   n.pw.autocomplete = 'current-password';
   n.pw.maxLength = 128;
-  n.install = button(c.t('update.install'), () => act('/api/update/apply', true));
+  n.install = c.button(c.t('common.install'), () => act('/api/update/apply', true));
   n.pwLabel = c.add(c.el('label', '', c.t('update.your_pw')), n.pw);
   c.show(n.install, false);
   c.show(n.pwLabel, false);
   c.add(c.root, c.el('h1', '', c.t('page.update.title')), c.el('p', 'muted', c.t('update.intro')),
-    c.add(c.el('section', 'card'), n.installed, n.state, button(c.t('update.check'), () => act('/api/update/check', false)),
+    c.add(c.el('section', 'card'), n.installed, n.state, c.button(c.t('update.check'), () => act('/api/update/check', false)),
       n.pwLabel, n.install, n.msg));
 }
 
@@ -66,9 +56,9 @@ function errorText(e) {
 }
 
 function show(d) {
-  const s = word(d.state);
-  let text = stateText(s, { version: str(d.version).slice(0, 64), commit: hex(d.commit) });
-  const e = errorText(word(d.error));
+  const s = c.wordOf(d.state);
+  let text = stateText(s, { version: c.str(d.version).slice(0, 64), commit: hex(d.commit) });
+  const e = errorText(c.wordOf(d.error));
   if (e) text += ' ' + e;
   c.bind(n.state, text);
   c.bind(n.installed, hex(d.installed) ? c.t('update.installed', { commit: hex(d.installed) }) : '');
@@ -83,7 +73,7 @@ async function act(path, withPw) {
   n.pw.value = '';
   c.say(n.msg, '');
   try {
-    const d = obj(await c.post(path, body));
+    const d = c.obj(await c.post(path, body));
     if (c === mine && n) show(d);
   } catch (e) {
     if (c === mine && n) c.say(n.msg, e.code === 'bad_credentials' ? 'update.wrong_pw' : e.key || 'error.unreachable');
@@ -93,7 +83,7 @@ async function act(path, withPw) {
 async function load() {
   const mine = c;
   try {
-    const d = obj(await c.api('/api/update'));
+    const d = c.obj(await c.api('/api/update'));
     if (c === mine && n) show(d);
   } catch (e) {
     if (c === mine && n) c.say(n.msg, e.key || 'error.unreachable');

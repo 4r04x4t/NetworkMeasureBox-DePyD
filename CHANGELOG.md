@@ -127,6 +127,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - General build, database (C-02) and structured log (C-03b) libraries, with their spec files and vectors.
 - Router: `nmb-bot` Telegram bot step 1 (RT-BOT-1a): outage and speed notifications only, separate user, TLS outside nmbd; a stranger gets no answer; an outage message that cannot be sent while the line is down is queued.
 
+### Changed
+
+- General Web UI back under its whole-UI budget (roadmap 4.4A, pc_pi 150,000 B gzip): 151,039 B after the HEAL and int/5 merge, now 145,962 B. Helpers repeated in the page modules (the export card, buttons, value readers and small DOM helpers) are offered once by the shell; texts with the same words in all 11 languages share one key; the general build ships app.css without comments and indentation (the router class is unchanged). No page, feature or shown text changes.
+
 ### Security
 - Components helper (package COMP): requests are a strict 256-byte JSON with a catalog id and one of four actions (unknown ids, extra members, delegated parts and stale or repeated requests refused); no shell and no free-form name reach a command; a target that is a symbolic link, or a folder not owned by root or writable by others, refuses the action before anything changes (tests fail without the check).
 - Public results are open only to a LAN client (SMALLGAPS d): the request must arrive on a trusted interface that is not a VPN, tunnel or PPP link (NMB's WireGuard link, `wg*`, `tailscale*`, `tun*`, `tap*`, `ppp*`, `zt*`), from an RFC 1918, ULA or link-local address inside a prefix that interface holds; never loopback (nmb-proxy and SSH forwards arrive there), CGNAT 100.64.0.0/10 or a public address. Without that rule (`server.Config.PublicPeer` nil) the switch alone opens nothing.

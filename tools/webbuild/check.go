@@ -76,6 +76,9 @@ func Check(s Source) []string {
 			out = append(out, scan(name, jsComment.ReplaceAllString(text, ""), jsRules(), strings.HasPrefix(name, "pages/"))...)
 		case strings.HasSuffix(name, ".css"):
 			css := cssComment.ReplaceAllString(text, "")
+			if strings.Join(strings.Fields(string(trimCSS(text))), "") != strings.Join(strings.Fields(css), "") {
+				out = append(out, name+": css_trim_unsafe: a comment mark inside a string (trimCSS would change it)")
+			}
 			out = append(out, scan(name, css, cssRules(), false)...)
 			if m := cssColour.FindString(cssRoot.ReplaceAllString(css, "")); m != "" {
 				out = append(out, name+": colour_literal: "+m+" outside the :root variables")

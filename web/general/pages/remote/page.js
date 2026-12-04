@@ -14,9 +14,6 @@
 let c = null;
 let n = null;
 
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const str = (v) => (typeof v === 'string' ? v : '');
-
 function input(name, type) {
   const i = c.el('input');
   i.name = name;
@@ -33,13 +30,6 @@ function select(name, options) {
     s.appendChild(o);
   }
   return s;
-}
-
-function button(label, run) {
-  const b = c.el('button', '', label);
-  b.type = 'button';
-  b.addEventListener('click', run);
-  return b;
 }
 
 function labelled(text, el) {
@@ -62,10 +52,10 @@ function build() {
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('remote.dd_title')), c.el('p', 'hint', c.t('remote.dd_hint')),
     c.add(c.el('label'), n.on, c.el('span', '', c.t('remote.dd_enabled'))),
     labelled(c.t('remote.dd_provider'), n.provider), labelled(c.t('remote.dd_domain'), n.domain),
-    labelled(c.t('remote.dd_token'), n.token), n.tokenState, c.add(c.el('label'), n.clear, c.el('span', '', c.t('remote.dd_clear_token'))),
+    labelled(c.t('remote.dd_token'), n.token), n.tokenState, c.add(c.el('label'), n.clear, c.el('span', '', c.t('common.dd_clear_token'))),
     labelled(c.t('remote.dd_interval'), n.interval), labelled(c.t('remote.dd_ip'), n.ip), c.el('p', 'hint', c.t('remote.dd_ip_hint')),
-    labelled(c.t('remote.dd_v6'), n.mode), labelled(c.t('remote.dd_ip6'), n.ip6), n.state,
-    c.add(c.el('p'), button(c.t('remote.dd_save'), () => save()), button(c.t('remote.dd_update'), () => update())), n.msg));
+    labelled(c.t('trace.f_v6'), n.mode), labelled(c.t('remote.dd_ip6'), n.ip6), n.state,
+    c.add(c.el('p'), c.button(c.t('common.dd_save'), () => save()), c.button(c.t('remote.dd_update'), () => update())), n.msg));
   buildCollector();
   buildForwards();
 }
@@ -84,14 +74,14 @@ function buildCollector() {
   n.co = k;
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('remote.co_title')), c.el('p', 'hint', c.t('remote.co_hint')),
     c.add(c.el('label'), k.on, c.el('span', '', c.t('remote.co_enabled'))), labelled(c.t('remote.co_url'), k.url),
-    labelled(c.t('remote.co_token'), k.token), k.tokenState, c.add(c.el('label'), k.clear, c.el('span', '', c.t('remote.co_clear_token'))),
+    labelled(c.t('remote.co_token'), k.token), k.tokenState, c.add(c.el('label'), k.clear, c.el('span', '', c.t('common.dd_clear_token'))),
     labelled(c.t('remote.co_case'), k.caseId), labelled(c.t('remote.co_interval'), k.interval),
     c.el('p', 'hint', c.t('remote.co_consents')), k.state,
-    c.add(c.el('p'), button(c.t('remote.dd_save'), () => coSave()), button(c.t('remote.co_send'), () => coSend())), k.msg));
+    c.add(c.el('p'), c.button(c.t('common.dd_save'), () => coSave()), c.button(c.t('remote.co_send'), () => coSend())), k.msg));
 }
 
 function coStateText(st) {
-  const texts = { ok: c.t('remote.co_s_ok'), off: c.t('remote.co_s_off'), not_configured: c.t('remote.co_s_not_configured'),
+  const texts = { ok: c.t('remote.co_s_ok'), off: c.t('common.dd_r_off'), not_configured: c.t('remote.co_s_not_configured'),
     no_box_id: c.t('remote.co_s_no_box_id'), unreachable: c.t('remote.co_s_unreachable'), token_refused: c.t('remote.co_s_token_refused'),
     bound_to_other_token: c.t('remote.co_s_bound'), refused: c.t('remote.co_s_refused'), too_large: c.t('remote.co_s_too_large'),
     rate_limited: c.t('remote.co_s_rate_limited'), storage_refused: c.t('remote.co_s_storage_refused'),
@@ -102,16 +92,16 @@ function coStateText(st) {
 
 function coFill(d) {
   const k = n.co;
-  const s = obj(obj(d).settings);
-  const st = obj(obj(d).status);
+  const s = c.obj(c.obj(d).settings);
+  const st = c.obj(c.obj(d).status);
   k.on.checked = s.enabled === true;
-  k.url.value = str(s.url);
+  k.url.value = c.str(s.url);
   k.token.value = '';
   k.clear.checked = false;
-  k.caseId.value = str(s.case_id);
+  k.caseId.value = c.str(s.case_id);
   k.interval.value = Number.isInteger(s.interval_min) ? String(s.interval_min) : '';
   c.bind(k.tokenState, s.token_set === true ? c.t('remote.dd_token_set') : c.t('remote.dd_token_none'));
-  let line = coStateText(str(st.state));
+  let line = coStateText(c.str(st.state));
   if (Number.isInteger(st.last_ts) && st.last_ts > 0) line += ' ' + c.t('remote.dd_last', { when: c.fmt.time(st.last_ts * 1000) || '' });
   if (Number.isInteger(st.sent) && st.sent > 0) line += ' ' + c.t('remote.co_sent', { n: String(st.sent) });
   if (Array.isArray(s.ignored) && s.ignored.length) line += ' ' + c.t('remote.co_ignored');
@@ -119,7 +109,7 @@ function coFill(d) {
 }
 
 function coErr(e) {
-  const issue = obj((Array.isArray(e.issues) && e.issues[0]) || {});
+  const issue = c.obj((Array.isArray(e.issues) && e.issues[0]) || {});
   if (issue.code === 'not_available') return 'remote.co_not_available';
   switch (e.code) {
     case 'invalid': return 'remote.co_invalid';
@@ -151,7 +141,7 @@ async function coSave() {
     const d = await c.post('/api/collector/save', body);
     if (c !== mine || !n) return;
     coFill(d);
-    c.say(n.co.msg, 'remote.dd_saved');
+    c.say(n.co.msg, 'common.dd_saved');
   } catch (e) {
     if (c === mine && n) c.say(n.co.msg, coErr(e));
   }
@@ -173,27 +163,27 @@ async function coSend() {
 function resultText(r) {
   const texts = { ok: c.t('remote.dd_r_ok'), nochange: c.t('remote.dd_r_nochange'), refused: c.t('remote.dd_r_refused'),
     unreachable: c.t('remote.dd_r_unreachable'), bad_answer: c.t('remote.dd_r_bad_answer'),
-    not_configured: c.t('remote.dd_r_not_configured'), off: c.t('remote.dd_r_off') };
+    not_configured: c.t('remote.dd_r_not_configured'), off: c.t('common.dd_r_off') };
   return texts[r] || '';
 }
 
 function fill(d) {
-  const s = obj(obj(d).settings);
-  const st = obj(obj(d).status);
+  const s = c.obj(c.obj(d).settings);
+  const st = c.obj(c.obj(d).status);
   n.on.checked = s.enabled === true;
-  n.provider.value = str(s.provider) || 'duckdns';
-  n.domain.value = str(s.domain);
+  n.provider.value = c.str(s.provider) || 'duckdns';
+  n.domain.value = c.str(s.domain);
   n.token.value = '';
   n.clear.checked = false;
   n.interval.value = Number.isInteger(s.update_interval_min) ? String(s.update_interval_min) : '';
-  n.ip.value = str(s.custom_ip);
-  n.ip6.value = str(s.custom_ipv6);
-  n.mode.value = str(s.ipv6_mode) || 'auto';
+  n.ip.value = c.str(s.custom_ip);
+  n.ip6.value = c.str(s.custom_ipv6);
+  n.mode.value = c.str(s.ipv6_mode) || 'auto';
   c.bind(n.tokenState, s.token_set === true ? c.t('remote.dd_token_set') : c.t('remote.dd_token_none'));
-  let line = resultText(str(st.result));
+  let line = resultText(c.str(st.result));
   if (Number.isInteger(st.last_ts) && st.last_ts > 0) line += ' ' + c.t('remote.dd_last', { when: c.fmt.time(st.last_ts * 1000) || '' });
-  if (str(s.fqdn)) line += ' ' + c.t('remote.dd_name', { name: str(s.fqdn) });
-  if (str(st.ip)) line += ' ' + c.t('remote.dd_seen_ip', { ip: str(st.ip) });
+  if (c.str(s.fqdn)) line += ' ' + c.t('remote.dd_name', { name: c.str(s.fqdn) });
+  if (c.str(st.ip)) line += ' ' + c.t('remote.dd_seen_ip', { ip: c.str(st.ip) });
   c.bind(n.state, line.trim());
 }
 
@@ -228,7 +218,7 @@ async function save() {
     const d = await c.post('/api/dyndns/save', body);
     if (c !== mine || !n) return;
     fill(d);
-    c.say(n.msg, 'remote.dd_saved');
+    c.say(n.msg, 'common.dd_saved');
   } catch (e) {
     if (c === mine && n) c.say(n.msg, errKey(e));
   }
@@ -250,7 +240,7 @@ function buildForwards() {
   k.msg.setAttribute('role', 'alert');
   n.pf = k;
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('remote.pf_title')), c.el('p', 'hint', c.t('remote.pf_hint')),
-    k.state, k.rows, c.add(c.el('p'), button(c.t('remote.pf_add'), () => pfRow({})), button(c.t('remote.dd_save'), () => pfSave())), k.msg));
+    k.state, k.rows, c.add(c.el('p'), c.button(c.t('remote.pf_add'), () => pfRow({})), c.button(c.t('common.dd_save'), () => pfSave())), k.msg));
 }
 
 function pfRow(r) {
@@ -268,25 +258,25 @@ function pfRow(r) {
   }
   to.maxLength = 15;
   port.value = Number.isInteger(r.port) ? String(r.port) : '';
-  to.value = str(r.to);
+  to.value = c.str(r.to);
   toPort.value = Number.isInteger(r.to_port) ? String(r.to_port) : '';
   row.pf = { proto, port, to, toPort };
   c.add(row, labelled(c.t('remote.pf_proto'), proto), labelled(c.t('remote.pf_port'), port), labelled(c.t('remote.pf_to'), to),
-    labelled(c.t('remote.pf_to_port'), toPort), button(c.t('remote.pf_remove'), () => row.remove()));
+    labelled(c.t('remote.pf_to_port'), toPort), c.button(c.t('remote.pf_remove'), () => row.remove()));
   k.rows.appendChild(row);
 }
 
 function pfFill(d) {
   const k = n.pf;
   k.rows.replaceChildren();
-  for (const r of Array.isArray(d.rules) ? d.rules.slice(0, 32) : []) pfRow(obj(r));
+  for (const r of Array.isArray(d.rules) ? d.rules.slice(0, 32) : []) pfRow(c.obj(r));
   let line = c.t('remote.pf_netd_down');
   if (d.netd === true) line = d.router === true ? c.t('remote.pf_active', { n: String(Number.isInteger(d.active) ? d.active : 0) }) : c.t('remote.pf_not_router');
   c.bind(k.state, line);
 }
 
 function pfErr(e) {
-  const issue = obj((Array.isArray(e.issues) && e.issues[0]) || {});
+  const issue = c.obj((Array.isArray(e.issues) && e.issues[0]) || {});
   const codes = { port_in_use: 'remote.pf_e_port_in_use', not_in_lan: 'remote.pf_e_not_in_lan', duplicate: 'remote.pf_e_duplicate',
     not_router: 'remote.pf_not_router', too_many: 'remote.pf_e_too_many', no_lan: 'remote.pf_not_router', invalid: 'remote.pf_e_invalid' };
   if (codes[issue.code]) return codes[issue.code];
@@ -295,8 +285,8 @@ function pfErr(e) {
 }
 
 function pfMark(e) {
-  const issue = obj((Array.isArray(e.issues) && e.issues[0]) || {});
-  const m = /^rules\[(\d+)\]$/.exec(str(issue.field));
+  const issue = c.obj((Array.isArray(e.issues) && e.issues[0]) || {});
+  const m = /^rules\[(\d+)\]$/.exec(c.str(issue.field));
   const rows = n.pf.rows.children;
   for (let i = 0; i < rows.length; i++) rows[i].classList.toggle('error', !!m && Number(m[1]) === i);
 }
@@ -305,7 +295,7 @@ async function pfLoad() {
   const mine = c;
   try {
     const d = await c.api('/api/portforward');
-    if (c === mine && n) pfFill(obj(d));
+    if (c === mine && n) pfFill(c.obj(d));
   } catch (e) {
     if (c === mine && n) c.say(n.pf.msg, pfErr(e));
   }
@@ -322,8 +312,8 @@ async function pfSave() {
   try {
     const d = await c.post('/api/portforward/save', { rules });
     if (c !== mine || !n) return;
-    pfFill(obj(d));
-    c.say(n.pf.msg, 'remote.dd_saved');
+    pfFill(c.obj(d));
+    c.say(n.pf.msg, 'common.dd_saved');
   } catch (e) {
     if (c !== mine || !n) return;
     pfMark(e);

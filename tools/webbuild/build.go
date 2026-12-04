@@ -69,6 +69,7 @@ type Source struct {
 	Files   map[string]string // the other sources by their path below web/
 	Texts   map[string]map[string]string
 	Budgets map[string]map[string]int
+	TrimCSS bool // drop the style sheet's comments and indentation (not the router class: its image keeps its size)
 }
 
 // File is one file of dist.
@@ -216,6 +217,35 @@ func trimJS(src string) []byte {
 	return []byte(b.String())
 }
 
+// trimCSS drops the block comments, the blank lines and the indentation of the style sheet; no
+// rule, selector or value changes. It is safe only for a sheet without "/*" inside a string,
+// which Check refuses (css_trim_unsafe).
+func trimCSS(src string) []byte {
+	var b strings.Builder
+	for {
+		i := strings.Index(src, "/*")
+		if i < 0 {
+			break
+		}
+		j := strings.Index(src[i+2:], "*/")
+		if j < 0 {
+			break
+		}
+		b.WriteString(src[:i])
+		src = src[i+2+j+2:]
+	}
+	b.WriteString(src)
+	return trimJS(b.String())
+}
+
+// styleSheet is app.css as the build ships it.
+func styleSheet(s Source) []byte {
+	if s.TrimCSS {
+		return trimCSS(s.Files["styles/app.css"])
+	}
+	return []byte(s.Files["styles/app.css"])
+}
+
 // asset makes the hashed file of one source: base.<hash>.ext, served below /assets/.
 func asset(base, ext, typ string, raw []byte) File {
 	h := hashOf(raw)
@@ -237,7 +267,7 @@ func shellScript(s Source) string {
 func Build(s Source) (Output, error) {
 	var out Output
 	fixed := map[string]File{
-		"app.css":  asset("app", "css", typeCSS, []byte(s.Files["styles/app.css"])),
+		"app.css":  asset("app", "css", typeCSS, styleSheet(s)),
 		"shell.js": asset("shell", "js", typeJS, trimJS(shellScript(s))),
 		"icon.svg": asset("icon", "svg", typeSVG, []byte(s.Files["shell/icon.svg"])),
 	}

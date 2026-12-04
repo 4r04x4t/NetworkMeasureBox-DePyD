@@ -9,10 +9,6 @@
 let c = null;
 let n = null;
 
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const str = (v) => (typeof v === 'string' ? v : '');
-const list = (v) => (Array.isArray(v) ? v : []);
-const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const LEVELS = ['all', 'trace', 'debug', 'info', 'warn', 'error'];
 const SERVICES = ['all', 'nmbd', 'netd', 'adblock', 'wg', 'bot', 'ookla', 'update'];
 const LIVE_MS = 2000;
@@ -28,12 +24,6 @@ function levelText(l) {
   }
 }
 
-function option(sel, value, text) {
-  const o = c.el('option', '', text);
-  o.value = value;
-  sel.appendChild(o);
-}
-
 function build() {
   const w = { levels: {}, filter: 'all', lines: [], clearedAt: '', live: true, last: 0,
     svc: c.el('select'), q: c.el('input'), out: c.el('pre', 'log'), msg: c.el('p', 'notice'), missing: c.el('p', 'muted'),
@@ -46,8 +36,8 @@ function build() {
   w.q.maxLength = 64;
   w.q.placeholder = c.t('devlog.search');
   w.q.setAttribute('aria-label', c.t('devlog.search'));
-  w.svc.setAttribute('aria-label', c.t('devlog.service'));
-  for (const s of SERVICES) option(w.svc, s, s === 'all' ? c.t('devlog.all_services') : s);
+  w.svc.setAttribute('aria-label', c.t('common.service'));
+  for (const s of SERVICES) c.option(w.svc, s, s === 'all' ? c.t('devlog.all_services') : s);
   const pills = c.el('p');
   for (const l of LEVELS) {
     const b = c.el('button', '', '');
@@ -67,7 +57,7 @@ function build() {
   w.clear.addEventListener('click', () => { w.clearedAt = lastTime(w.lines); render(); });
   w.diag.addEventListener('click', () => diagnostics());
   const head = c.el('tr');
-  for (const h of [c.t('devlog.service'), c.t('devlog.level_now'), c.t('devlog.until'), c.t('devlog.change')]) head.appendChild(c.el('th', '', h));
+  for (const h of [c.t('common.service'), c.t('devlog.level_now'), c.t('devlog.until'), c.t('devlog.change')]) head.appendChild(c.el('th', '', h));
   c.add(c.root, c.el('h1', '', c.t('page.devlog.title')));
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('devlog.levels_title')), c.el('p', 'muted', c.t('devlog.levels_hint')),
     c.add(c.el('div', 'scroll'), c.add(c.el('table'), c.add(c.el('thead'), head), w.lvTable)), w.lvMsg));
@@ -75,16 +65,16 @@ function build() {
     c.add(c.el('p'), w.svc, w.q, w.pause, w.dl, w.clear, w.diag), w.missing, w.msg, w.out));
 }
 
-const lastTime = (lines) => (lines.length ? str(obj(obj(lines[lines.length - 1]).record).time) : '');
+const lastTime = (lines) => (lines.length ? c.str(c.obj(c.obj(lines[lines.length - 1]).record).time) : '');
 
 function shown() {
   const w = n.w;
-  return w.lines.filter((l) => !w.clearedAt || str(obj(obj(l).record).time) > w.clearedAt);
+  return w.lines.filter((l) => !w.clearedAt || c.str(c.obj(c.obj(l).record).time) > w.clearedAt);
 }
 
 function lineText(l) {
-  const r = obj(obj(l).record);
-  return [str(r.time), str(r.level).toUpperCase().padEnd(5), str(obj(l).service).padEnd(7), str(r.event), str(r.msg)].join(' ');
+  const r = c.obj(c.obj(l).record);
+  return [c.str(r.time), c.str(r.level).toUpperCase().padEnd(5), c.str(c.obj(l).service).padEnd(7), c.str(r.event), c.str(r.msg)].join(' ');
 }
 
 function render() {
@@ -92,7 +82,7 @@ function render() {
   const rows = shown();
   const count = { all: rows.length };
   for (const r of rows) {
-    const lv = str(obj(obj(r).record).level);
+    const lv = c.str(c.obj(c.obj(r).record).level);
     count[lv] = (count[lv] || 0) + 1;
   }
   for (const l of LEVELS) {
@@ -109,10 +99,10 @@ async function load() {
   const q = w.q.value.trim();
   if (q) qs.set('q', q);
   try {
-    const v = obj(await c.api('/api/dev/logs?' + qs.toString()));
+    const v = c.obj(await c.api('/api/dev/logs?' + qs.toString()));
     if (c !== mine || !n) return;
-    w.lines = list(v.lines);
-    const miss = list(v.unavailable).map(str).filter(Boolean);
+    w.lines = c.arr(v.lines);
+    const miss = c.arr(v.unavailable).map(c.str).filter(Boolean);
     c.bind(w.missing, miss.length ? c.t('devlog.unavailable') + ' ' + miss.join(', ') : '');
     c.say(w.msg, '');
     render();
@@ -122,20 +112,20 @@ async function load() {
 }
 
 function untilText(ts) {
-  const t = num(ts);
+  const t = c.num(ts);
   return t && t > 0 ? new Date(t).toLocaleTimeString() : '';
 }
 
 function fillLevels(v) {
   const w = n.w;
-  const max = num(v.max_minutes) || 60;
+  const max = c.num(v.max_minutes) || 60;
   w.lvTable.textContent = '';
-  for (const it of list(v.services)) {
-    const s = obj(it);
-    const name = str(s.name);
+  for (const it of c.arr(v.services)) {
+    const s = c.obj(it);
+    const name = c.str(s.name);
     const tr = c.el('tr');
     tr.appendChild(c.el('td', '', name));
-    tr.appendChild(c.el('td', '', s.available ? str(s.level) : c.t('devlog.not_available')));
+    tr.appendChild(c.el('td', '', s.available ? c.str(s.level) : c.t('devlog.not_available')));
     tr.appendChild(c.el('td', '', untilText(s.until_ts)));
     const td = c.el('td');
     if (s.available) {
@@ -143,7 +133,7 @@ function fillLevels(v) {
       sel.setAttribute('aria-label', c.t('devlog.level_now') + ' ' + name);
       for (const l of ['debug', 'trace', 'info', 'warn', 'error']) {
         if (l === 'trace' && s.trace_allowed !== true) continue;
-        option(sel, l, levelText(l));
+        c.option(sel, l, levelText(l));
       }
       const min = c.el('input');
       min.type = 'number';
@@ -151,12 +141,12 @@ function fillLevels(v) {
       min.max = String(max);
       min.value = String(Math.min(30, max));
       min.setAttribute('aria-label', c.t('devlog.minutes'));
-      const set = c.el('button', '', c.t('devlog.apply'));
+      const set = c.el('button', '', c.t('common.apply'));
       const reset = c.el('button', '', c.t('devlog.reset'));
       set.type = 'button';
       reset.type = 'button';
       set.addEventListener('click', () => setLevel(name, sel.value, Number(min.value)));
-      reset.addEventListener('click', () => setLevel(name, str(s.configured) || 'info', 0));
+      reset.addEventListener('click', () => setLevel(name, c.str(s.configured) || 'info', 0));
       c.add(td, sel, min, c.el('span', 'muted', c.t('devlog.minutes')), set, reset);
     }
     tr.appendChild(td);
@@ -167,7 +157,7 @@ function fillLevels(v) {
 async function loadLevels() {
   const mine = c;
   try {
-    const v = obj(await c.api('/api/dev/log-levels'));
+    const v = c.obj(await c.api('/api/dev/log-levels'));
     if (c === mine && n) fillLevels(v);
   } catch (e) {
     if (c === mine && n) c.say(n.w.lvMsg, 'devlog.unreachable');
