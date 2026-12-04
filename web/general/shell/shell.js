@@ -230,7 +230,7 @@ function notFound(main) {
 }
 function context(root, def) {
   return {
-    root, t, code, fmt, el, add, bind, state, show, rows, table, refill, api, post, notice, say, toast, refresh: readSession, theme: applyTheme,
+    root, t, code, fmt, el, add, bind, state, show, rows, table, refill, api, post, notice, say, toast, refresh: readSession, theme: applyTheme, preview: previewTheme,
     param(name) {
       return def.params && def.params.includes(name) ? new URLSearchParams(location.search).get(name) : null;
     },
@@ -298,6 +298,15 @@ function applyTheme() {
   l.href = '/api/theme/active.css?v=' + turn;
   l.disabled = false;
   return api('/api/theme/active').then((a) => { if (turn === themeTurn) frameClasses(a); }, () => { if (turn === themeTurn) frameClasses(null); });
+}
+// previewTheme(handle, frame): the page shows one of this session's checked offers before it is installed (P-09t); applyTheme ends the preview.
+function previewTheme(handle, frame) {
+  const l = byId('theme');
+  if (!l || !/^[0-9a-f]{32}$/.test(handle)) return;
+  themeTurn += 1;
+  l.href = '/api/theme/offer.css?offer=' + handle;
+  l.disabled = false;
+  frameClasses(frame);
 }
 // readSession: the session answer; its CSRF token is kept for the POSTs of this tab, in memory only.
 async function readSession() {

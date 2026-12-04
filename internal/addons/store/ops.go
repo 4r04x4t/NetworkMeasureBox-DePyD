@@ -200,3 +200,16 @@ func (s *Store) RemoveBroken(ctx context.Context) error {
 	}
 	return nil
 }
+
+// OfferTheme is the checked theme of one of this session's offers (P-09t preview): ok false for
+// an unknown, expired or other session's handle.
+func (s *Store) OfferTheme(session, handle string) (format.Theme, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.expire()
+	o, ok := s.offers[handle]
+	if !ok || o.session != session {
+		return format.Theme{}, false
+	}
+	return o.theme, true
+}

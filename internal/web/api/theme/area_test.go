@@ -139,7 +139,7 @@ func navy(t *testing.T) []byte {
 
 func TestRoutesOwnerOnly(t *testing.T) {
 	b := newBed(t)
-	for _, r := range [][2]string{{"GET", "/api/theme"}, {"GET", "/api/theme/active"}, {"POST", "/api/theme/select"},
+	for _, r := range [][2]string{{"GET", "/api/theme"}, {"GET", "/api/theme/active"}, {"POST", "/api/theme/select"}, {"GET", "/api/theme/offer.css?offer=" + strings.Repeat("a", 32)},
 		{"POST", "/api/theme/offer"}, {"POST", "/api/theme/install"}, {"POST", "/api/theme/remove"}} {
 		if w := b.send(r[0], r[1], `{}`); w.Code != 401 && w.Code != 403 {
 			t.Errorf("%s %s without a session: %d", r[0], r[1], w.Code)
@@ -250,6 +250,15 @@ func TestPackageUploadAndSheet(t *testing.T) {
 	}
 	if json.Unmarshal(w.Body.Bytes(), &o) != nil || w.Code != 200 {
 		t.Fatalf("offer of a %d-byte package: %d %s", len(pkg), w.Code, w.Body)
+	}
+	if w := b.send("GET", "/api/theme/offer.css?offer="+o.Offer, ""); w.Code != 200 || !strings.Contains(w.Body.String(), ".card{border-radius: 0}") ||
+		!strings.Contains(w.Header().Get("Content-Security-Policy"), "default-src 'none'") {
+		t.Fatalf("preview: %d %s", w.Code, w.Header())
+	}
+	for _, h := range []string{strings.Repeat("0", 32), "../../etc", strings.ToUpper(o.Offer)} {
+		if w := b.send("GET", "/api/theme/offer.css?offer="+h, ""); w.Code == 200 {
+			t.Fatalf("preview of %q: %d", h, w.Code)
+		}
 	}
 	for _, rq := range [][2]string{{"/api/theme/install", `{"offer":"` + o.Offer + `","confirm":"YES","trust":true}`}, {"/api/theme/select", `{"id":"navy"}`}} {
 		if w := b.send("POST", rq[0], rq[1]); w.Code != 200 {

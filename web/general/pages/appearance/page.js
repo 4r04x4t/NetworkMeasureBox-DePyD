@@ -1,7 +1,8 @@
 // The appearance page of the general build, at /appearance (package P-09s; brief P-09 5.3-5.5,
-// addendum P-09s 5): the built-in look first, then the installed theme add-ons, each with its
+// addendum P-09s 5; theme packages P-09t: the box's own packages, a preview of an offer before
+// it is installed, and a quick way back to the default look): the built-in look first, then the installed theme add-ons, each with its
 // colours, name, id, version, licence, signature state and state; Choose and Remove. "Add a
-// theme" reads one file (at most 2,048 bytes) and, if wanted, its detached signature (.sig, 64
+// theme" reads one file (a colour theme or a theme package, at most 26,634 bytes) and, if wanted, its detached signature (.sig, 64
 // bytes), sends both in base64 to POST /api/theme/offer, shows the offer and installs it after a
 // confirmation (a second tick when it is not signed). A theme changes colours only: it can never
 // change a figure, a unit or a state word. Every value of the box is shown with textContent; a
@@ -15,7 +16,7 @@ const str = (v) => (typeof v === 'string' ? v : '');
 const list = (v) => (Array.isArray(v) ? v : []);
 const hex = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v) ? v : '');
 const word = (v) => (typeof v === 'string' && /^[a-z_]{1,40}$/.test(v) ? v : '');
-const MAX_FILE = 2048;
+const MAX_FILE = 26634;
 const SIG_BYTES = 64;
 const SWATCH = ['bg', 'surface_alt', 'text', 'text_muted', 'accent', 'ok', 'warn', 'fail', 'info', 'field_border'];
 // The texts of the closed code lists, each named once (the build checks every key is used).
@@ -83,10 +84,16 @@ function build() {
   n = { list: c.el('div', 'themes'), msg: c.el('p', 'notice'), file: c.el('input'), sig: c.el('input'), offer: c.el('div'),
     broken: c.el('p', 'muted'), omsg: c.el('p', 'notice') };
   for (const m of [n.msg, n.omsg]) m.setAttribute('role', 'alert');
-  [n.file.type, n.file.accept, n.file.name] = ['file', '.json,application/json', 'theme_file'];
+  [n.file.type, n.file.accept, n.file.name] = ['file', '.json,.nmbtheme,application/json', 'theme_file'];
   [n.sig.type, n.sig.accept, n.sig.name] = ['file', '.sig', 'theme_sig'];
   n.dropBroken = button(c.t('appearance.remove_broken'), () => removeBroken());
+  n.revert = button(c.t('appearance.revert'), () => select('amoled'));
+  n.stop = button(c.t('appearance.preview_stop'), () => stopPreview());
+  n.previewing = c.el('p', 'notice', c.t('appearance.previewing'));
+  c.show(n.stop, false);
+  c.show(n.previewing, false);
   c.add(c.root, c.el('h1', '', c.t('page.appearance.title')), c.el('p', 'muted', c.t('appearance.intro')),
+    c.add(c.el('div', 'actions'), n.revert, n.stop), n.previewing,
     c.add(c.el('section', 'card'), c.el('h2', '', c.t('appearance.list_title')), n.list, n.broken, n.dropBroken, n.msg),
     c.add(c.el('section', 'card'), c.el('h2', '', c.t('appearance.add_title')), c.el('p', 'hint', c.t('appearance.add_hint')),
       c.add(c.el('label', '', c.t('appearance.file')), n.file), c.add(c.el('label', '', c.t('appearance.sig')), n.sig),
@@ -172,11 +179,12 @@ function showOffers(offers) {
     const trust = check(c.t('appearance.trust'));
     const replace = check(c.t('appearance.replace', { version: str(o.installed) }));
     const install = button(c.t('appearance.install'), () => installOffer(str(o.offer), trust.box.checked, replace.box.checked));
+    const look = button(c.t('appearance.preview'), () => startPreview(str(o.offer), o));
     const box = c.add(c.el('div', 'theme-row'), swatch(obj(o.colors)), c.add(c.el('div'), c.el('strong', '', str(o.name)),
       c.el('p', 'muted', facts(o))));
     if (o.signed !== true) c.add(box, c.el('p', 'hint', c.t('appearance.unsigned_warn')), trust.label);
     if (str(o.installed)) box.appendChild(replace.label);
-    n.offer.appendChild(c.add(box, install));
+    n.offer.appendChild(c.add(box, c.add(c.el('div', 'actions'), look, install)));
   }
 }
 
@@ -256,11 +264,30 @@ async function act(path, body) {
     const d = obj(await c.post(path, body));
     if (c !== mine || !n) return;
     if (d.unchosen === true) c.toast('appearance.unchosen', 'ok');
+    previewing = false;
+    c.show(n.stop, false);
+    c.show(n.previewing, false);
     await c.theme();
     load();
   } catch (e) {
     if (c === mine && n) report(n.msg, e);
   }
+}
+
+// A preview shows a checked offer on this tab only; it ends with Stop preview, a choice, an
+// install or leaving the page. Nothing is stored.
+let previewing = false;
+function startPreview(handle, o) {
+  previewing = true;
+  c.preview(handle, { layout: str(o.layout), density: str(o.density), icons: str(o.icons) });
+  c.show(n.stop, true);
+  c.show(n.previewing, true);
+}
+function stopPreview() {
+  if (!previewing) return undefined;
+  previewing = false;
+  if (n) { c.show(n.stop, false); c.show(n.previewing, false); }
+  return c.theme();
 }
 
 function installOffer(handle, trust, replace) { return act('/api/theme/install', { offer: handle, confirm: 'YES', trust, replace }); }
@@ -282,5 +309,5 @@ export default {
     load();
   },
   update() {},
-  unmount() { c = null; n = null; },
+  unmount() { stopPreview(); c = null; n = null; },
 };

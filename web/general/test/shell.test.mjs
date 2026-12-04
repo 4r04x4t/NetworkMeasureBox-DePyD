@@ -1824,3 +1824,26 @@ test('appearance: built-in theme packages show their translated names, a choose 
   await env.settle();
   assert.deepEqual(env.posts.at(-1).body, { id: 'gaming-router' });
 });
+
+// P-09t slice 3: an offer is previewed on this tab only (its own sheet and frame), Stop preview
+// returns to the chosen theme, and one button goes back to the default look.
+test('appearance: preview of an offer, stop preview, and back to the default look', async () => {
+  const h = 'ab'.repeat(16);
+  const list = { builtin: 'amoled', effective: 'gaming-router', broken: 0, themes: [], offers: [
+    { offer: h, id: 'slate', name: 'Slate', state: 'offered', signed: false, layout: 'top', density: 'roomy', icons: 'line', colors: {} }] };
+  const env = await boot('/appearance', { themeLink: true, api: (u) => (u === '/api/theme' ? list : u === '/api/theme/active' ? { id: 'x', layout: 'side' } : null),
+    post: (u, b) => (u === '/api/theme/select' ? json(200, { effective: b.id }) : null) });
+  const cl = document.documentElement.classList;
+  button(env, 'Preview').on.click();
+  assert.equal(env.byId.theme.href, '/api/theme/offer.css?offer=' + h);
+  assert.ok(cl.contains('nmb-layout-top') && cl.contains('nmb-density-roomy'));
+  assert.equal(button(env, 'Stop preview').hidden, false);
+  button(env, 'Stop preview').on.click();
+  await env.settle();
+  assert.ok(env.byId.theme.href.startsWith('/api/theme/active.css?v='), 'the preview did not end');
+  assert.ok(cl.contains('nmb-layout-side'));
+  button(env, 'Back to the default look').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.at(-1), { u: '/api/theme/select', headers: env.posts.at(-1).headers, body: { id: 'amoled' } });
+  assert.equal(env.posts.at(-1).headers['X-NMB-CSRF'], CSRF);
+});

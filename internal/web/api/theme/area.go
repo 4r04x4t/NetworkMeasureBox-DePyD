@@ -29,6 +29,7 @@ const (
 	RouteList         = "theme.list"
 	RouteActive       = "theme.active"
 	RouteSheet        = "theme.sheet"
+	RoutePreview      = "theme.preview"
 	RouteOffer        = "theme.offer"
 	RouteInstall      = "theme.install"
 	RouteSelect       = "theme.select"
@@ -51,6 +52,7 @@ type Store interface {
 	Remove(ctx context.Context, id string) (bool, error)
 	RemoveBroken(ctx context.Context) error
 	Broken() int
+	OfferTheme(session, handle string) (format.Theme, bool)
 }
 
 // Area is the theme area.
@@ -90,6 +92,8 @@ func (a *Area) Register(r Registrar) error {
 		{ID: RouteActive, Method: http.MethodGet, Pattern: base + "/active", Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveActive},
 		{ID: RouteSheet, Method: http.MethodGet, Pattern: base + "/active.css", Role: server.RoleOwner, Rate: server.RateRead,
 			Query: []server.Field{{Name: "v", Kind: server.KindInt, Min: 0, Max: server.MaxSafeInt}}, Handler: a.serveSheet},
+		{ID: RoutePreview, Method: http.MethodGet, Pattern: base + "/offer.css", Role: server.RoleOwner, Rate: server.RateRead,
+			Query: []server.Field{{Name: "offer", Kind: server.KindStr, Min: 32, Max: 32, Check: isHandle, Required: true}}, Handler: a.servePreview},
 		{ID: RouteOffer, Method: http.MethodPost, Pattern: base + "/offer", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: offerMaxBody,
 			Body: []server.Field{{Name: "file", Kind: server.KindStr, Min: 1, Max: maxFileB64, Check: isB64, Required: true},
 				{Name: "sig", Kind: server.KindStr, Min: 0, Max: maxSigB64, Check: isB64}}, Handler: a.serveOffer},
@@ -120,6 +124,9 @@ func colours(t *format.Theme) map[string]string {
 }
 
 type themeView struct {
+	Layout  string            `json:"layout"`
+	Density string            `json:"density"`
+	Icons   string            `json:"icons"`
 	ID      string            `json:"id"`
 	Name    string            `json:"name"`
 	Version string            `json:"version"`
@@ -136,7 +143,8 @@ type offerView struct {
 }
 
 func view(t *format.Theme, signed bool, state string) themeView {
-	return themeView{ID: t.ID, Name: t.Name, Version: t.Version, Licence: format.LicenceID(t.Licence), Signed: signed, State: state, Colors: colours(t)}
+	return themeView{ID: t.ID, Name: t.Name, Version: t.Version, Licence: format.LicenceID(t.Licence), Signed: signed, State: state, Colors: colours(t),
+		Layout: format.Word(format.Layouts(), t.Layout), Density: format.Word(format.Densities(), t.Density), Icons: format.Word(format.IconSets(), t.Icons)}
 }
 
 func (a *Area) serveList(r *server.Request) server.Answer {
@@ -201,6 +209,17 @@ func (a *Area) serveSheet(r *server.Request) server.Answer {
 		css = Sheet(&t)
 	}
 	return server.Answer{Body: server.Document{Type: server.DocCSS, Inline: true, Bytes: css}}
+}
+
+// servePreview is the style sheet of one of this session's offers (P-09t): the page links it in
+// place of the chosen theme's sheet to show the theme before it is installed. Not found for any
+// other handle; the same checked, canonical bytes as Sheet, under the document policy.
+func (a *Area) servePreview(r *server.Request) server.Answer {
+	t, ok := a.st.OfferTheme(r.SessionKey(), r.Query.Str("offer"))
+	if !ok {
+		return server.Answer{Err: &server.Error{Code: server.CodeNotFound, Detail: "no such offer"}}
+	}
+	return server.Answer{Body: server.Document{Type: server.DocCSS, Inline: true, Bytes: Sheet(&t)}}
 }
 
 func (a *Area) serveOffer(r *server.Request) server.Answer {
