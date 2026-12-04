@@ -5,7 +5,7 @@ package main
 // usage is the --help text. docs/cli/nmbd.md carries the same text; a test keeps them equal.
 const usage = `Usage: nmbd --help | --version | --daemon | --status [--json] | --results
             | --outages | --speedtest | --speedtest-cancel | --web-password
-            | --web-password-clear | --donate
+            | --web-password-clear
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
 nothing and need no root.
@@ -13,9 +13,6 @@ nothing and need no root.
 Options:
   -h, --help   print this text and exit
   --version    print the build information and exit
-  --donate     print the project's donation addresses (Solana, Bitcoin,
-               EVM) and exit. It changes nothing, needs no root and takes
-               no other option.
   --daemon     router build only: run as the router daemon (started by the
                init script, not by hand). It pings its targets every 500 ms
                and writes minute summaries. It writes log lines to standard
@@ -62,7 +59,7 @@ Options:
                page's sessions end and its port stays closed from the next
                start. It takes no other option.
 
-Exit status: 0 for --help, --version, --donate, a daemon stopped by SIGTERM,
+Exit status: 0 for --help, --version, a daemon stopped by SIGTERM,
 SIGINT or SIGQUIT, --status when the daemon answered with a fresh record
 in the state ok, --results and --outages when every row was printed
 (also none), --speedtest when every row of the test is ok,
