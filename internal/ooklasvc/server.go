@@ -9,10 +9,11 @@ import (
 	"errors"
 	"net"
 	"sync"
-	"syscall"
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/obs/logsock"
+	"nmb/internal/obs/svclog"
 	"nmb/internal/speed/ookla"
 )
 
@@ -31,8 +32,10 @@ type Server struct {
 	Logf     func(code string)
 	// Servers is one run of the program's server list (ookla.Local.Servers); nil: refused.
 	Servers Runner0
-	busy    sync.Mutex
-	list    listCache
+	// LogSvc answers the log verbs (nil: unsupported).
+	LogSvc *svclog.Svc
+	busy   sync.Mutex
+	list   listCache
 }
 
 // Runner0 is a run without arguments (ookla.Local.Servers).
@@ -68,7 +71,7 @@ func (s *Server) Serve(ctx context.Context) error {
 
 func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 	defer func() { _ = c.Close() }()
-	if uid, ok := peerUID(c); !ok || uid != s.PeerUID {
+	if uid, ok := logsock.PeerUID(c); !ok || uid != s.PeerUID {
 		s.log("ookla_svc_peer_refused")
 		return // no answer to a stranger
 	}
@@ -82,6 +85,11 @@ func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 	if err != nil {
 		s.log("ookla_svc_request_refused")
 		s.answer(c, Response{Refused: "bad_request"})
+		return
+	}
+	if svclog.IsVerb(req.Op) {
+		rep := logsock.Answer(s.LogSvc, req.logOnly())
+		s.answer(c, Response{Refused: rep.Code, Log: rep.Log, Tail: rep.Tail})
 		return
 	}
 	if req.Op == opServers {
@@ -112,20 +120,4 @@ func (s *Server) answer(c *net.UnixConn, r Response) {
 	b, _ := json.Marshal(r) // plain types
 	_ = c.SetWriteDeadline(s.Clock.Wall().Add(readBound))
 	_, _ = c.Write(append(b, '\n'))
-}
-
-// peerUID is the connected peer's uid (SO_PEERCRED).
-func peerUID(c *net.UnixConn) (uint32, bool) {
-	raw, err := c.SyscallConn()
-	if err != nil {
-		return 0, false
-	}
-	var cred *syscall.Ucred
-	var cerr error
-	if err := raw.Control(func(fd uintptr) {
-		cred, cerr = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
-	}); err != nil || cerr != nil || cred == nil {
-		return 0, false
-	}
-	return cred.Uid, true
 }

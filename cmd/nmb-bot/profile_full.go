@@ -88,15 +88,14 @@ func startDaemon(stdout, stderr io.Writer) int {
 	}
 	nmbd, ok := nmbdUID()
 	if !ok {
-		set.Token.Wipe()
-		log.Emit(bot.LevelErr, bot.EventStartFail, bot.Code("reason", "no_user_nmbd"))
-		return exitFailure
+		return startFailed(log, &set, "no_user_nmbd")
 	}
+	logOut, serveLog := openLogSocket(stdout, nmbd, botRunDir, botLogSocket)
+	log = bot.NewLogger(logOut, clk, os.Getpid())
 	if lock() != nil {
-		set.Token.Wipe()
-		log.Emit(bot.LevelErr, bot.EventStartFail, bot.Code("reason", "no_seccomp_filter"))
-		return exitFailure
+		return startFailed(log, &set, "no_seccomp_filter")
 	}
+	go serveLog(context.Background())
 	link := nmbdctl.Link{Clock: clk, Folder: nmbdlink.Folder{
 		Root:     runRoot,
 		RootRule: statefile.DirRule{UID: rootUID, GID: statefile.AnyGroup},
@@ -121,6 +120,13 @@ func startDaemon(stdout, stderr io.Writer) int {
 		Stop: stopSignals(), Pace: general.DefaultPace(), Location: time.Local, FreeMemory: debug.FreeOSMemory,
 		SummaryHour: hour, DailyReport: daily, BotSettings: link.BotSettings, Started: started, Languages: langs, VPN: wglink.Link{Path: ctlproto.SocketPath, Now: clk.Wall}, Photos: api, Tailscale: general.SystemTSRead,
 		Quality: quality, Details: func(ctx context.Context) ([]byte, bool) { return nmbdlink.AskDetails(ctx, clk, link.Folder) }})
+}
+
+// startFailed wipes the token and logs why the daemon did not start.
+func startFailed(log *bot.Logger, set *secret.Settings, reason string) int {
+	set.Token.Wipe()
+	log.Emit(bot.LevelErr, bot.EventStartFail, bot.Code("reason", reason))
+	return exitFailure
 }
 
 // nmbdUID is nmbd's uid from the user file.

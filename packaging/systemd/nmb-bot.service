@@ -1,8 +1,8 @@
 # NetworkMeasureBox Telegram bot, general build (package S-11g). It talks to Telegram over
 # HTTPS and to nmbd over nmbd's control socket only (status.get, speed.results,
 # probe.outages, speed.run_engine, speed.job: nmbd's peer table gives this unit's user the component
-# bot). It holds no capability, writes only its state folder (the chats' languages) and
-# listens on nothing.
+# bot). It holds no capability, writes only its state folder (the chats' languages) and its
+# runtime folder, and listens only on its log-only unix socket (no network port).
 #
 # The token: /etc/nmb/bot-secret is root's, mode 0600 (nmb-bot --set-secret). systemd reads
 # it as root and hands the service a copy in /run/credentials/nmb-bot.service that only this
@@ -32,9 +32,12 @@ LoadCredential=bot-secret:/etc/nmb/bot-secret
 # the chats' own languages (/lang): /var/lib/nmb-bot/languages, this user's, 0600
 StateDirectory=nmb-bot
 StateDirectoryMode=0700
-# empty; its presence tells nmbd's "This box" card that the bot runs (systemd removes it at the stop)
+# its presence tells nmbd's "This box" card that the bot runs (systemd removes it at the stop);
+# it holds log.sock, the bot's log-only socket for nmbd's Logs page (log.get, log.level,
+# log.tail; answered to nmbd's uid only, SO_PEERCRED) and the ring's level file. 0711: nmbd can
+# reach the socket by its name but cannot list the folder.
 RuntimeDirectory=nmb-bot
-RuntimeDirectoryMode=0700
+RuntimeDirectoryMode=0711
 Restart=on-failure
 RestartSec=10s
 UMask=0077

@@ -53,21 +53,9 @@ func cancelled(ctx context.Context, o ookla.Output) ookla.Output {
 // reached or its answer is not a list.
 func ServerList(dial Dial) func(ctx context.Context) ([]ookla.ServerInfo, string, error) {
 	return func(ctx context.Context) ([]ookla.ServerInfo, string, error) {
-		c, err := dial(ctx)
+		r, err := ask(ctx, dial, Request{Op: opServers})
 		if err != nil {
 			return nil, "", err
-		}
-		defer func() { _ = c.Close() }()
-		stop := context.AfterFunc(ctx, func() { _ = c.Close() })
-		defer stop()
-		req, _ := json.Marshal(Request{Op: opServers})
-		if _, err := c.Write(append(req, '\n')); err != nil {
-			return nil, "", err
-		}
-		line, err := bufio.NewReaderSize(io.LimitReader(c, responseMax+1), 64<<10).ReadBytes('\n')
-		var r Response
-		if err != nil || len(line) > responseMax || json.Unmarshal(line, &r) != nil {
-			return nil, "", errAnswer
 		}
 		if r.Refused != "" {
 			return nil, r.Refused, nil
@@ -80,4 +68,40 @@ func ServerList(dial Dial) func(ctx context.Context) ([]ookla.ServerInfo, string
 	}
 }
 
+// ask sends one request and reads the one answer line; a cancel closes the connection.
+func ask(ctx context.Context, dial Dial, req Request) (Response, error) {
+	c, err := dial(ctx)
+	if err != nil {
+		return Response{}, err
+	}
+	defer func() { _ = c.Close() }()
+	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+	defer stop()
+	b, _ := json.Marshal(req)
+	if _, err := c.Write(append(b, '\n')); err != nil {
+		return Response{}, err
+	}
+	line, err := bufio.NewReaderSize(io.LimitReader(c, responseMax+1), 64<<10).ReadBytes('\n')
+	var r Response
+	if err != nil || len(line) > responseMax || json.Unmarshal(line, &r) != nil {
+		return Response{}, errAnswer
+	}
+	return r, nil
+}
+
 var errAnswer = errors.New("ooklasvc: no server list")
+
+// LogCall sends one log verb (log.get, log.level, log.tail) to the service and gives the State
+// (log) or the Page (tail) as the service wrote them; a refusal is an error.
+func LogCall(dial Dial) func(ctx context.Context, r Request) (json.RawMessage, json.RawMessage, error) {
+	return func(ctx context.Context, r Request) (json.RawMessage, json.RawMessage, error) {
+		rep, err := ask(ctx, dial, r)
+		if err != nil {
+			return nil, nil, err
+		}
+		if rep.Refused != "" {
+			return nil, nil, errors.New("ooklasvc: log verb refused: " + rep.Refused)
+		}
+		return rep.Log, rep.Tail, nil
+	}
+}
