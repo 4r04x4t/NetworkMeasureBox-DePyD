@@ -53,12 +53,7 @@ func (f *fakeWPA) serve(t *testing.T, path string) Proc {
 			_, _ = c.WriteToUnix([]byte(a), from)
 			if cmd == "TERMINATE" {
 				_ = c.Close()
-				f.mu.Lock()
-				if !f.killed {
-					f.killed = true
-					close(done)
-				}
-				f.mu.Unlock()
+				f.markKilled(done)
 				return
 			}
 		}
@@ -93,6 +88,16 @@ func (f *fakeWPA) answer(cmd string) string {
 		return "wpa_state=" + f.state + "\n"
 	}
 	return "OK\n"
+}
+
+// markKilled notes the end of the fake (after TERMINATE) and closes done once.
+func (f *fakeWPA) markKilled(done chan struct{}) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.killed {
+		f.killed = true
+		close(done)
+	}
 }
 
 func (f *fakeWPA) Kill() error {
