@@ -1865,5 +1865,16 @@
   "devices.scan_running": "Scansione in corso…",
   "devices.scan_done": "Scansione terminata.",
   "devices.scan_stopped": "Scansione fermata.",
-  "devices.scan_no_subnet": "Nessuna sottorete locale /22 o più piccola da scansionare."
+  "devices.scan_no_subnet": "Nessuna sottorete locale /22 o più piccola da scansionare.",
+  "page.adblock.title": "Blocco DNS",
+  "page.adblock.label": "Blocco DNS",
+  "network.adblock_records_title": "Nomi locali",
+  "network.adblock_records_note": "Nomi dei tuoi dispositivi. Ricevono risposta solo nei tuoi segmenti (LAN, access point, VPN), mai su una rete ospiti.",
+  "network.adblock_record_addr": "Indirizzo",
+  "network.adblock_record_name_hint": "un nome, ad es. nas.home",
+  "network.adblock_record_addr_hint": "ad es. 192.168.1.10 o fd00::10",
+  "network.adblock_record_add": "Aggiungi nome",
+  "network.adblock_records_none": "Nessun nome locale.",
+  "network.adblock_bad_addr": "Non è un indirizzo IPv4 o IPv6.",
+  "network.adblock_records_full": "Spazio esaurito: al massimo 200 nomi locali e 8 indirizzi per nome."
 }

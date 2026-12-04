@@ -1865,5 +1865,16 @@
   "devices.scan_running": "Varredura em andamento…",
   "devices.scan_done": "Varredura concluída.",
   "devices.scan_stopped": "Varredura interrompida.",
-  "devices.scan_no_subnet": "Nenhuma sub-rede local de /22 ou menor para varrer."
+  "devices.scan_no_subnet": "Nenhuma sub-rede local de /22 ou menor para varrer.",
+  "page.adblock.title": "Bloqueador de DNS",
+  "page.adblock.label": "Bloqueador de DNS",
+  "network.adblock_records_title": "Nomes locais",
+  "network.adblock_records_note": "Nomes dos seus próprios dispositivos. Só são respondidos nos seus próprios segmentos (LAN, ponto de acesso, VPN), nunca em uma rede de convidados.",
+  "network.adblock_record_addr": "Endereço",
+  "network.adblock_record_name_hint": "um nome, ex. nas.home",
+  "network.adblock_record_addr_hint": "ex. 192.168.1.10 ou fd00::10",
+  "network.adblock_record_add": "Adicionar nome",
+  "network.adblock_records_none": "Nenhum nome local.",
+  "network.adblock_bad_addr": "Não é um endereço IPv4 ou IPv6.",
+  "network.adblock_records_full": "Sem mais espaço: no máximo 200 nomes locais e 8 endereços por nome."
 }

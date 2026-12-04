@@ -13,28 +13,26 @@ import (
 // segment's prefix (the LAN and the access point; a VPN client is not served at all, the
 // sockets are bound to the LAN links), and each source at most its client rate.
 
-// served is the prefixes of the segments the listeners follow.
-type served struct {
+// prefixSet is a set of prefixes swapped whole; nil until the first set.
+type prefixSet struct {
 	p atomic.Pointer[[]netip.Prefix]
 }
 
-func (v *served) set(l LAN, ok bool) {
-	var out []netip.Prefix
-	if ok {
-		for _, x := range append([]LAN{l}, l.ExtraSegments()...) {
-			if p, err := netip.ParsePrefix(x.Addr); err == nil {
-				out = append(out, p.Masked())
-			}
+func (v *prefixSet) store(segs []LAN) {
+	out := []netip.Prefix{}
+	for _, x := range segs {
+		if p, err := netip.ParsePrefix(x.Addr); err == nil {
+			out = append(out, p.Masked())
 		}
 	}
 	v.p.Store(&out)
 }
 
-// allowed is true for an address of a served segment (none set yet: every address).
-func (v *served) allowed(a netip.Addr) bool {
+// contains is true for an address inside a prefix; unset gives unset.
+func (v *prefixSet) contains(a netip.Addr, unset bool) bool {
 	ps := v.p.Load()
 	if ps == nil {
-		return true
+		return unset
 	}
 	for _, p := range *ps {
 		if p.Contains(a) {
@@ -43,6 +41,20 @@ func (v *served) allowed(a netip.Addr) bool {
 	}
 	return false
 }
+
+// served is the prefixes of the segments the listeners follow.
+type served struct{ prefixSet }
+
+func (v *served) set(l LAN, ok bool) {
+	var segs []LAN
+	if ok {
+		segs = append([]LAN{l}, l.ExtraSegments()...)
+	}
+	v.store(segs)
+}
+
+// allowed is true for an address of a served segment (none set yet: every address).
+func (v *served) allowed(a netip.Addr) bool { return v.contains(a, true) }
 
 // clientQPS is the state's client rate, or the default.
 func clientQPS(st State) int {

@@ -50,6 +50,7 @@ type Service struct {
 	since  time.Time
 	upKey  string // the LAN file's upstream lists last seen
 	srv    served // the served segments' prefixes (SEC-FLOOD)
+	own    owners // the owner's segments' prefixes (G4a: local records)
 }
 
 // New makes the service; Run starts it.
@@ -57,7 +58,7 @@ func New(clk clock.Clock, store Store) *Service {
 	pool := &upstream.Pool{Clock: clk, Exchange: upstream.Exchange}
 	s := &Service{Clock: clk, Store: store, LANPath: LANFile, pool: pool, update: make(chan struct{}, 1)}
 	s.h = &serve.Handler{Clock: clk, Cache: &cache.Cache{Clock: clk, MaxTTL: CacheTTLMax}, Up: pool, Stats: &serve.Stats{},
-		Limit: serve.NewClientLimit(serve.DefaultQPS), Allowed: s.srv.allowed}
+		Limit: serve.NewClientLimit(serve.DefaultQPS), Allowed: s.srv.allowed, Owner: s.own.owner}
 	return s
 }
 
@@ -106,6 +107,7 @@ func (s *Service) closeSegs() {
 func (s *Service) followLAN(ctx context.Context) {
 	l, ok := ReadLAN(s.LANPath)
 	s.srv.set(l, ok)
+	s.own.set(l, ok)
 	s.ls.follow(ctx, l, ok, s.h)
 	extra := l.ExtraSegments()
 	for i := range s.segs {
@@ -159,7 +161,7 @@ func (s *Service) rebuild() {
 		}
 	}
 	p := &serve.Policy{Blocking: st.Blocking, Rules: &match.Rules{List: match.Build(names), Allow: match.Build(st.Allow), Deny: match.Build(st.Deny)},
-		Special: wire.SpecialRules{PlainNames: true}}
+		Special: wire.SpecialRules{PlainNames: true}, Records: recordMap(st.Records)}
 	if st.PausedTo > 0 {
 		if left := time.Unix(st.PausedTo, 0).Sub(s.Clock.Wall()); left > 0 {
 			p.PausedTo = s.Clock.Mono().Add(left)

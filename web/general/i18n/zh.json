@@ -1865,5 +1865,16 @@
   "devices.scan_running": "正在扫描…",
   "devices.scan_done": "扫描完成。",
   "devices.scan_stopped": "扫描已停止。",
-  "devices.scan_no_subnet": "没有 /22 或更小的本地子网可扫描。"
+  "devices.scan_no_subnet": "没有 /22 或更小的本地子网可扫描。",
+  "page.adblock.title": "DNS 拦截器",
+  "page.adblock.label": "DNS 拦截器",
+  "network.adblock_records_title": "本地名称",
+  "network.adblock_records_note": "您自己设备的名称。仅在您自己的网段（LAN、接入点、VPN）中应答，绝不在访客网络中应答。",
+  "network.adblock_record_addr": "地址",
+  "network.adblock_record_name_hint": "名称，例如 nas.home",
+  "network.adblock_record_addr_hint": "例如 192.168.1.10 或 fd00::10",
+  "network.adblock_record_add": "添加名称",
+  "network.adblock_records_none": "没有本地名称。",
+  "network.adblock_bad_addr": "不是 IPv4 或 IPv6 地址。",
+  "network.adblock_records_full": "没有更多空间：最多 200 个本地名称，每个名称最多 8 个地址。"
 }

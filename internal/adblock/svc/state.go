@@ -56,6 +56,8 @@ type State struct {
 	Counts   []uint64    `json:"counts,omitempty"`
 	// ClientQPS is the owner's rate per client (0: the default; SEC-FLOOD).
 	ClientQPS int `json:"client_qps,omitempty"`
+	// Records are the owner's local DNS names (package G4a).
+	Records []Record `json:"records,omitempty"`
 }
 
 // Store reads and writes the state folder.
@@ -71,6 +73,7 @@ func (s Store) Load() State {
 		return State{Format: stateFormat, Blocking: true}
 	}
 	st.Allow, st.Deny = names(st.Allow), names(st.Deny)
+	st.Records = records(st.Records)
 	return st
 }
 

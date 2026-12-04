@@ -28,11 +28,14 @@ const (
 	RouteLists = "adblock.lists"
 	RouteRules = "adblock.rules"
 	RouteQPS   = "adblock.client_qps"
+	RouteRecs  = "adblock.records" // G4a: local DNS records
 	maxMinutes = 1440
 	base       = "/api/adblock"
 	statePath  = base + "/state"
 	auditEvent = "web_adblock_state_changed"
 	maxBody    = 256
+	// maxRecordBody fits a 254-byte name, an IPv6 address and the JSON around them (G4a).
+	maxRecordBody = 512
 )
 
 // Deps are the area's outside parts.
@@ -51,7 +54,8 @@ type Action struct {
 	Enabled *bool
 	Kind    string
 	Name    string
-	QPS     int // client_qps.set (SEC-FLOOD)
+	QPS     int    // client_qps.set (SEC-FLOOD)
+	Addr    string // records.set (G4a)
 }
 
 // Registrar is where the area puts its routes (*server.Server).
@@ -89,6 +93,10 @@ func (a *Area) Register(r Registrar) error {
 			Body: []server.Field{{Name: "kind", Kind: server.KindEnum, Required: true, Enum: []string{"allow", "deny"}},
 				{Name: "name", Kind: server.KindStr, Required: true, Min: 1, Max: 254},
 				{Name: "enabled", Kind: server.KindBool, Required: true}}, Handler: a.serveRules},
+		{ID: RouteRecs, Method: http.MethodPost, Pattern: base + "/records", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxRecordBody,
+			Body: []server.Field{{Name: "name", Kind: server.KindStr, Required: true, Min: 1, Max: 254},
+				{Name: "addr", Kind: server.KindStr, Required: true, Min: 2, Max: 45},
+				{Name: "enabled", Kind: server.KindBool, Required: true}}, Handler: a.serveRecords},
 	} {
 		if err := r.Register(rt); err != nil {
 			return err
@@ -110,6 +118,7 @@ type View struct {
 	Presets   []List   `json:"lists"`
 	Allow     []string `json:"allow"`
 	Deny      []string `json:"deny"`
+	Records   []Record `json:"records"`
 }
 
 // List is one preset as the page shows it: no URL.
@@ -160,6 +169,7 @@ func (a *Area) serveGet(r *server.Request) server.Answer {
 		v.Code = ""
 	}
 	v.Allow, v.Deny = names(v.Allow), names(v.Deny)
+	v.Records = recordsOf(v.Records)
 	return server.Answer{Body: v}
 }
 

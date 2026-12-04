@@ -1865,5 +1865,16 @@
   "devices.scan_running": "Suche läuft…",
   "devices.scan_done": "Suche beendet.",
   "devices.scan_stopped": "Suche gestoppt.",
-  "devices.scan_no_subnet": "Kein lokales Subnetz von /22 oder kleiner zum Durchsuchen."
+  "devices.scan_no_subnet": "Kein lokales Subnetz von /22 oder kleiner zum Durchsuchen.",
+  "page.adblock.title": "DNS-Blocker",
+  "page.adblock.label": "DNS-Blocker",
+  "network.adblock_records_title": "Lokale Namen",
+  "network.adblock_records_note": "Namen Ihrer eigenen Geräte. Sie werden nur in Ihren eigenen Segmenten (LAN, Zugangspunkt, VPN) beantwortet, nie in einem Gastnetz.",
+  "network.adblock_record_addr": "Adresse",
+  "network.adblock_record_name_hint": "ein Name, z. B. nas.home",
+  "network.adblock_record_addr_hint": "z. B. 192.168.1.10 oder fd00::10",
+  "network.adblock_record_add": "Namen hinzufügen",
+  "network.adblock_records_none": "Keine lokalen Namen.",
+  "network.adblock_bad_addr": "Keine IPv4- oder IPv6-Adresse.",
+  "network.adblock_records_full": "Kein Platz mehr: höchstens 200 lokale Namen und 8 Adressen pro Name."
 }

@@ -1865,5 +1865,16 @@
   "devices.scan_running": "Keresés fut…",
   "devices.scan_done": "A keresés befejeződött.",
   "devices.scan_stopped": "A keresés leállt.",
-  "devices.scan_no_subnet": "Nincs /22-es vagy kisebb helyi alhálózat a kereséshez."
+  "devices.scan_no_subnet": "Nincs /22-es vagy kisebb helyi alhálózat a kereséshez.",
+  "page.adblock.title": "DNS-blokkoló",
+  "page.adblock.label": "DNS-blokkoló",
+  "network.adblock_records_title": "Helyi nevek",
+  "network.adblock_records_note": "A saját eszközeid nevei. Csak a saját szegmenseidben (LAN, hozzáférési pont, VPN) kapnak választ, vendéghálózaton soha.",
+  "network.adblock_record_addr": "Cím",
+  "network.adblock_record_name_hint": "egy név, pl. nas.home",
+  "network.adblock_record_addr_hint": "pl. 192.168.1.10 vagy fd00::10",
+  "network.adblock_record_add": "Név hozzáadása",
+  "network.adblock_records_none": "Nincs helyi név.",
+  "network.adblock_bad_addr": "Ez nem IPv4- vagy IPv6-cím.",
+  "network.adblock_records_full": "Nincs több hely: legfeljebb 200 helyi név és nevenként 8 cím."
 }
