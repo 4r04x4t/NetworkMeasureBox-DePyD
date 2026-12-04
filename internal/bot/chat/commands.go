@@ -35,6 +35,8 @@ func commands() map[string]handler {
 		"adblock": (*Bot).cmdAdblock, "pihole": (*Bot).cmdAdblock, "sinkhole": (*Bot).cmdAdblock,
 		"dyndns": (*Bot).cmdDyndns, "duckdns": (*Bot).cmdDyndns,
 		"drivers": (*Bot).cmdDrivers, "driver": (*Bot).cmdDrivers,
+		"tasks": (*Bot).cmdTasks, "top": (*Bot).cmdTasks, "ps": (*Bot).cmdTasks,
+		"kill": (*Bot).cmdKill, "backup": (*Bot).cmdBackup, "purge": (*Bot).cmdPurge,
 		"lang": (*Bot).cmdLang, "language": (*Bot).cmdLang,
 		"report": (*Bot).cmdReport, "dossier": (*Bot).cmdReport,
 		"sla":  (*Bot).cmdSLA,

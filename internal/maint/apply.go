@@ -25,11 +25,15 @@ type Status struct {
 	Heal       *Heal     `json:"heal,omitempty"` // self-heal (package HEAL); absent from an older helper
 }
 
-// Service is one NMB unit: its ActiveState and whether it is installed.
+// Service is one NMB unit: its ActiveState, whether it is installed, and its memory and CPU time
+// as systemd counts them (MemoryCurrent, CPUUsageNSec; package BOTP). A figure systemd does not
+// have (accounting off, the unit not running) is absent, never 0.
 type Service struct {
-	Unit   string `json:"unit"`
-	Loaded bool   `json:"loaded"`
-	Active string `json:"active"` // active, inactive, failed, activating, … or unknown
+	Unit     string  `json:"unit"`
+	Loaded   bool    `json:"loaded"`
+	Active   string  `json:"active"` // active, inactive, failed, activating, … or unknown
+	MemBytes *uint64 `json:"mem_bytes,omitempty"`
+	CPUNs    *uint64 `json:"cpu_ns,omitempty"`
 }
 
 // Disk is the free room of one of the box's folders. ReadOnly marks a read-only image (an

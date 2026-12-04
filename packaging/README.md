@@ -223,6 +223,72 @@ refuses a request older than 120 s or seen before, and publishes results in `/va
 3. `install -m 0644 systemd/nmb-sysact.path systemd/nmb-sysact.service /etc/systemd/system/`
 4. `systemctl daemon-reload && systemctl enable --now nmb-sysact.path`
 
+## Optional parts (general build, package COMP)
+
+**System → Components** (`/system/components`, owner only) lists the optional parts with their
+state (not installed, installed, running, needs a restart) and installs, removes, switches on and
+off: the iPerf3 client (distro package `iperf3`), the iPerf3 server, the Telegram bot, the ad
+blocker, WireGuard, OpenVPN (with the distro package `openvpn`), the proxy and the Tailscale key
+login (its `tailscale` program comes from `tailscale/install-tailscale.sh`). Ookla is installed
+only on the terms page (`/speed/engines`, package TERMS). Install and remove ask for the owner's
+password again. nmbd writes a small request to `/var/lib/nmbd/components/want`;
+`nmb-components.path` starts `nmb-components.service`, the root helper
+`/usr/lib/nmbd/nmb-components-apply`. It takes one catalog id (`internal/components`, copied for
+the installer in `install/components.tsv`, a test keeps them equal) and one of install, remove,
+enable, disable; it copies NMB's files from the kit `/usr/lib/nmbd/kit/{bin,units,sysusers}`
+(on ostree `/usr/local/lib/nmbd/kit`, binaries to `/usr/local/bin`), runs `systemd-sysusers`,
+`systemctl` on those units and `apt-get`, `dnf` or `rpm-ostree` with the fixed package names, by
+exact argument lists, never a shell. A target that is a link, or a folder not root's or writable
+by others, refuses the action. Every changed file is first copied to
+`/var/backups/nmb-components/<time>-<id>-<action>/` (0700); every request gets a line in
+`/var/lib/nmb-components/audit.log` (0600); the states are published in `state.json` (0644).
+Removing keeps distro packages and system users. `tools/components-harness.sh` runs the helper's
+tests under the unit's sandbox. `install/install.sh` does these steps (see "Install kit" below);
+by hand, as root, after nmbd:
+
+1. `install -d -o nmbd -g nmbd -m 0700 /var/lib/nmbd/components` (nmbd's filter refuses mkdir)
+2. `install -m 0755 nmb-components-apply /usr/lib/nmbd/` and the kit below `/usr/lib/nmbd/kit/`
+3. `install -m 0644 systemd/nmb-components.path systemd/nmb-components.service /etc/systemd/system/`
+4. `systemctl daemon-reload && systemctl enable --now nmb-components.path`
+
+The helper also takes `nmb-components-apply ACTION ID` on the command line (root): the two words
+become the same request the page writes and go through the same checks, audit line and report
+(exit 0 done, 3 refused, 1 failed, 2 not a catalog action). The installer uses this form.
+
+## Install kit (general build, package COMP slice 2)
+
+`install/` installs the general build on x86-64 and arm64 (tested: Ubuntu 26.04, Bazzite, Fedora,
+AlmaLinux 10, RHEL 10). `DIR` holds the built binaries (`nmbd`, `nmb-components-apply` and the
+parts' binaries: `nmb-bot`, `nmb-iperf3`, `nmb-adblock`, `nmb-wg`, `nmb-ovpn`, `nmb-proxy`).
+
+- `sudo install/install.sh --bin-dir DIR (--components a,b | --recommended | --none) [--no-start]`:
+  checks first (architecture and ELF of the binaries, seccomp, os-release, free space, id 372,
+  port 8080, the ping range, port 22 listening, the tools) and changes nothing when one fails;
+  then a backup and pre-install record in `/var/backups/nmb-install-<time>/`, nmbd and its unit,
+  the kit `<lib>/kit/{bin,units,sysusers}` with every part whose files are in the kit
+  (`<lib>` is `/usr/lib/nmbd`, on ostree `/usr/local/lib/nmbd` with binaries in `/usr/local/bin`
+  and the units' paths rewritten), `nmb-components-apply` in `<lib>`, `nmb-components.path`/
+  `.service`, `/var/lib/nmbd/components` (nmbd, 0700) and `/var/lib/nmb-components`. After the
+  start it waits for nmbd to measure and checks port 22; a failure runs `uninstall.sh`. Then each
+  chosen part goes through `nmb-components-apply install ID` and `enable ID` (as the web page);
+  a refused part is listed and the exit is 4, nmbd keeps measuring. On a terminal without a
+  choice option a checklist from `components.tsv` opens (recommended parts ticked); headless
+  runs without one are refused. Ookla is chosen on its terms page only. The Tailscale part runs
+  `tailscale/install-tailscale.sh` first when `tailscale` is missing. No password is asked or set:
+  the web page's factory login is admin/admin with a forced change at the first login.
+- `--dry-run` (any user) prints the checks and every command; `--root TREE` runs in a fake tree
+  (tests; system commands are the test's stubs).
+- `sudo install/enable.sh [--iperf-host HOST]` adds scheduled iPerf3 tests to nmb.conf once.
+- `sudo install/update.sh --bin-dir DIR` replaces nmbd, the helper, the kit binaries and the
+  installed parts' binaries (`/usr/local/bin` on ostree), keeps the old ones as `.previous` and
+  puts them back when nmbd does not come up.
+- `sudo install/uninstall.sh` removes the parts through the helper, then everything the install
+  placed, and proves each recorded path is back to its pre-install state (distro packages stay).
+
+The scripts only look at the remote login service (`systemctl is-active`, port 22); they never
+change it, the packet filter or a network setting. Tests: `internal/components/installer_test.go`
+(fake tree, stub commands), `shellcheck -x packaging/install/*.sh`.
+
 ## Add-on checker (general build, package P-09s)
 
 nmbd has no fork or exec under its filter, so theme files are checked by a throw-away

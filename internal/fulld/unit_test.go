@@ -200,9 +200,9 @@ func packagedFiles(t *testing.T) map[string]string {
 // Brief 2.4 and verifier finding F1: the packaged files are exactly these. There is no sysctl
 // file: none that would give the ping socket to every group or narrow an administrator's range.
 func TestPackagedFilesAreTheReviewedOnes(t *testing.T) {
-	want := []string{"README.md", "nmbd-ping-range.sh", "systemd/nmb-adblock.service", "systemd/nmb-addon-check.socket", "systemd/nmb-addon-check@.service", "systemd/nmb-bot.service", "systemd/nmb-iperf3.service", "systemd/nmb-maint.path", "systemd/nmb-maint.service", "systemd/nmb-maint.timer", "systemd/nmb-netd.service",
+	want := []string{"README.md", "install/choose.sh", "install/components.tsv", "install/enable.sh", "install/install-steps.sh", "install/install.sh", "install/lib.sh", "install/uninstall.sh", "install/update.sh", "nmbd-ping-range.sh", "systemd/nmb-adblock.service", "systemd/nmb-addon-check.socket", "systemd/nmb-addon-check@.service", "systemd/nmb-bot.service", "systemd/nmb-components.path", "systemd/nmb-components.service", "systemd/nmb-iperf3.service", "systemd/nmb-maint.path", "systemd/nmb-maint.service", "systemd/nmb-maint.timer", "systemd/nmb-netd.service",
 		"systemd/nmb-ookla-install.service", "systemd/nmb-ookla-withdraw.service", "systemd/nmb-ookla.service", "systemd/nmb-ovpn.service", "systemd/nmb-proxy.service", "systemd/nmb-remote-revert.timer", "systemd/nmb-remote.path", "systemd/nmb-remote.service", "systemd/nmb-sysact.path", "systemd/nmb-sysact.service", "systemd/nmb-tailscale-key.service", "systemd/nmb-update.path", "systemd/nmb-update.service", "systemd/nmb-wg.service", "systemd/nmbd.service", "sysusers.d/nmb-adblock.conf", "sysusers.d/nmb-bot.conf",
-		"sysusers.d/nmb-iperf3.conf", "sysusers.d/nmb-netd.conf", "sysusers.d/nmb-ookla.conf", "sysusers.d/nmb-ovpn.conf", "sysusers.d/nmb-proxy.conf", "sysusers.d/nmb-wg.conf", "sysusers.d/nmbd.conf", "tailscale/install-tailscale.sh", "udev/60-nmb-netd-ppp.rules"} // nmb-ookla: M-10, decision 2026-12-03; nmb-netd: N-01 5.7 (CAP_NET_ADMIN only); nmb-adblock: N-12 8 (CAP_NET_BIND_SERVICE only); nmb-bot: S-11g (no capability); nmb-wg: N-13 8 (CAP_NET_ADMIN only); udev: /dev/ppp for nmb-netd (N-pppoe); nmb-update.path/.service: P-02 root helper (owner 2026-12-04); nmb-remote.*: P-16 root helper (owner 2026-12-04); nmb-addon-check.socket/@.service: P-09s checker (no user, no network); nmb-proxy: N-11p (no capability); nmb-tailscale-key.service + tailscale/install-tailscale.sh: TS-INSTALL (owner 2026-12-04; root oneshot, no capability, AF_UNIX only); nmb-sysact.*: G1 root helper (allow-listed system actions); nmb-iperf3: G3c (no capability); nmb-ookla-install/-withdraw.service: TERMS root oneshots of the fixed nmbd --ookla-install/--ookla-withdraw, started only by nmb-sysact-apply; nmb-ovpn: N-14 (CAP_NET_ADMIN and /dev/net/tun only)
+		"sysusers.d/nmb-iperf3.conf", "sysusers.d/nmb-netd.conf", "sysusers.d/nmb-ookla.conf", "sysusers.d/nmb-ovpn.conf", "sysusers.d/nmb-proxy.conf", "sysusers.d/nmb-wg.conf", "sysusers.d/nmbd.conf", "tailscale/install-tailscale.sh", "udev/60-nmb-netd-ppp.rules"} // nmb-ookla: M-10, decision 2026-12-03; nmb-netd: N-01 5.7 (CAP_NET_ADMIN only); nmb-adblock: N-12 8 (CAP_NET_BIND_SERVICE only); nmb-bot: S-11g (no capability); nmb-wg: N-13 8 (CAP_NET_ADMIN only); udev: /dev/ppp for nmb-netd (N-pppoe); nmb-update.path/.service: P-02 root helper (owner 2026-12-04); nmb-remote.*: P-16 root helper (owner 2026-12-04); nmb-addon-check.socket/@.service: P-09s checker (no user, no network); nmb-proxy: N-11p (no capability); nmb-tailscale-key.service + tailscale/install-tailscale.sh: TS-INSTALL (owner 2026-12-04; root oneshot, no capability, AF_UNIX only); nmb-sysact.*: G1 root helper (allow-listed system actions); nmb-iperf3: G3c (no capability); nmb-ookla-install/-withdraw.service: TERMS root oneshots of the fixed nmbd --ookla-install/--ookla-withdraw, started only by nmb-sysact-apply; nmb-ovpn: N-14 (CAP_NET_ADMIN and /dev/net/tun only); nmb-components.*: COMP root helper (fixed catalog, package manager by exact argv); install/components.tsv: COMP catalog copy for the installer; install/*.sh: COMP slice 2 install kit (looks at the remote login service and port 22 only, read-only)
 	var got []string
 	for name := range packagedFiles(t) {
 		got = append(got, name)
@@ -220,13 +220,28 @@ var sshWords = regexp.MustCompile(`(?i)\b(ssh|sshd|dropbear|nft|nftables|iptable
 	`netplan|networkmanager|nmcli|systemd-networkd|networkd|ifupdown|interfaces\.d|dhcpcd|wpa_supplicant|resolv\.conf|` +
 	`ip_forward|rp_filter)\b|/etc/(network|netplan|NetworkManager|systemd/network|sysconfig/network|hosts)|sysctl\.d/[0-9]*-?(network|ssh)`)
 
+// readOnlyLook is the one packaged line allowed to name the remote login service: the install
+// kit's post-check, which asks systemctl whether it is active and nothing else (owner rule: the
+// install checks that port 22 still answers and takes the way back when not).
+func readOnlyLook(name, line string) bool {
+	return name == "install/lib.sh" && strings.TrimSpace(line) == "for u in ssh.service sshd.service ssh.socket; do"
+}
+
+// The allowed line only feeds "systemctl is-active": the loop variable reaches no other command.
+func TestInstallKitOnlyLooksAtRemoteLogin(t *testing.T) {
+	lib := packagedFiles(t)["install/lib.sh"]
+	if n := strings.Count(lib, `"$u"`); n != 1 || !strings.Contains(lib, `systemctl is-active --quiet "$u" 2>/dev/null`) {
+		t.Errorf("install/lib.sh uses the service name %d times; want only systemctl is-active", n)
+	}
+}
+
 // Standing owner rule (verifier finding F8): no packaged file names SSH, a firewall tool or a
 // network configuration path, in a setting or in a comment, and the unit names no other
 // service. The one kernel setting the install step may write is the ping range.
 func TestPackagingNeverTouchesSSH(t *testing.T) {
 	for name, text := range packagedFiles(t) {
 		for n, line := range strings.Split(text, "\n") {
-			if m := sshWords.FindString(line); m != "" {
+			if m := sshWords.FindString(line); m != "" && !readOnlyLook(name, line) {
 				t.Errorf("packaging/%s line %d names %q: %s", name, n+1, m, line)
 			}
 		}

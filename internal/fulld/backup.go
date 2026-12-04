@@ -20,31 +20,36 @@ import (
 // it, the override file through the daemon's own state folder, and the blocker's and nmb-wg's
 // settings over their control sockets with the calls the adblock and wg areas make.
 func (p Places) backupArea(dial netdsvc.Dial, clk clock.Clock) area {
-	ws, src := p.webSettings(), p.speedconfSource()
 	return func(srv *server.Server, gp routerd.GeneralParts) error {
-		a, err := backup.New(backup.Deps{
-			Clock:          clk,
-			Config:         func() (string, error) { return rootText(src) },
-			Overrides:      func() (string, error) { return overrideText(ws) },
-			CheckOverrides: func(s string) error { return checkOverride(src, ws.ws.Limits, s) },
-			WriteOverrides: func(s string) error {
-				if s == "" {
-					return ws.Remove()
-				}
-				return ws.Write([]byte(s))
-			},
-			Adblock:   func(ctx context.Context) (backup.AdblockPart, error) { return adblockPart(ctx, clk) },
-			AdblockDo: func(ctx context.Context, op backup.Op) (bool, string, error) { return adblockDo(ctx, clk, op) },
-			WG:        func(ctx context.Context) (backup.WGPart, error) { return wgPart(ctx, clk) },
-			WGDo:      func(ctx context.Context, op backup.Op) (bool, string, error) { return wgDo(ctx, clk, op) },
-			Audit:     gp.Audit,
-			Files:     storedFiles{p},
-			Reset:     backup.Reset{EraseHistory: p.markHistoryErase, PageFiles: func() error { return p.removePageFiles(dial, clk) }},
-		})
+		a, err := backup.New(p.backupDeps(dial, clk, gp.Audit))
 		if err != nil {
 			return err
 		}
 		return a.Register(srv)
+	}
+}
+
+// backupDeps are the backup area's parts; the bot's backup verbs (botactions.go) use the same.
+func (p Places) backupDeps(dial netdsvc.Dial, clk clock.Clock, audit func(string, []string)) backup.Deps {
+	ws, src := p.webSettings(), p.speedconfSource()
+	return backup.Deps{
+		Clock:          clk,
+		Config:         func() (string, error) { return rootText(src) },
+		Overrides:      func() (string, error) { return overrideText(ws) },
+		CheckOverrides: func(s string) error { return checkOverride(src, ws.ws.Limits, s) },
+		WriteOverrides: func(s string) error {
+			if s == "" {
+				return ws.Remove()
+			}
+			return ws.Write([]byte(s))
+		},
+		Adblock:   func(ctx context.Context) (backup.AdblockPart, error) { return adblockPart(ctx, clk) },
+		AdblockDo: func(ctx context.Context, op backup.Op) (bool, string, error) { return adblockDo(ctx, clk, op) },
+		WG:        func(ctx context.Context) (backup.WGPart, error) { return wgPart(ctx, clk) },
+		WGDo:      func(ctx context.Context, op backup.Op) (bool, string, error) { return wgDo(ctx, clk, op) },
+		Audit:     audit,
+		Files:     storedFiles{p},
+		Reset:     backup.Reset{EraseHistory: p.markHistoryErase, PageFiles: func() error { return p.removePageFiles(dial, clk) }},
 	}
 }
 

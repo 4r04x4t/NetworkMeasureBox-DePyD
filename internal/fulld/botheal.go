@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"time"
 
@@ -107,17 +108,38 @@ func (h botHeal) request(_ context.Context, req *ipc.Request) (any, error) {
 	case botstat.HealRestore:
 		w.Action, w.File = maint.ActSettingsRestore, a.Target
 	}
-	id := make([]byte, 8)
-	if h.random(id) != nil {
-		return nil, ipc.NewError(ipc.CodeUnavailable, "no request id")
-	}
-	w.ID = hex.EncodeToString(id)
-	b, _ := json.Marshal(w)
-	if _, err := maint.ParseWant(b); err != nil {
+	id, err := sendWant(h.random, h.write, w)
+	if errors.Is(err, errWantRefused) {
 		return nil, ipc.NewError(ipc.CodeRefused, "not a unit or file of the fixed lists")
 	}
-	if h.write(b) != nil {
+	if err != nil {
 		return nil, ipc.NewError(ipc.CodeUnavailable, "the request cannot be written")
 	}
-	return botstat.HealAnswer{ID: w.ID}, nil
+	return botstat.HealAnswer{ID: id}, nil
+}
+
+// wantRefused: the request is not of the maintenance helper's form.
+type wantRefused string
+
+func (e wantRefused) Error() string { return string(e) }
+
+const errWantRefused = wantRefused("fulld: not a request of the helper's form")
+
+// sendWant is the one path of the bot's requests to the maintenance helper (heal.request and
+// service.restart): it gives w a fresh id, holds it to the helper's own request form
+// (maint.ParseWant) and writes it. It returns the id.
+func sendWant(random, write func([]byte) error, w maint.Want) (string, error) {
+	id := make([]byte, 8)
+	if err := random(id); err != nil {
+		return "", err
+	}
+	w.ID = hex.EncodeToString(id)
+	b, err := json.Marshal(w)
+	if err != nil {
+		return "", err
+	}
+	if _, err := maint.ParseWant(b); err != nil {
+		return "", errWantRefused
+	}
+	return w.ID, write(b)
 }

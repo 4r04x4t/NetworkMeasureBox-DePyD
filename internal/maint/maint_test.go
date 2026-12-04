@@ -216,3 +216,31 @@ func FuzzParseWant(f *testing.F) {
 		}
 	})
 }
+
+// BOTP slice 3: systemd's MemoryCurrent and CPUUsageNSec; "[not set]", UINT64_MAX ("infinity")
+// and anything not a plain decimal are absent, never 0.
+func TestServiceFigures(t *testing.T) {
+	s := ServiceOf("nmb-bot.service", ParseShow([]byte("LoadState=loaded\nActiveState=active\nMemoryCurrent=5242880\nCPUUsageNSec=1200000000\n")))
+	if !s.Loaded || s.Active != "active" || s.MemBytes == nil || *s.MemBytes != 5242880 || s.CPUNs == nil || *s.CPUNs != 1200000000 {
+		t.Fatalf("%+v", s)
+	}
+	for _, v := range []string{"", "[not set]", "18446744073709551615", "18446744073709551616", "-1", "1e9", "12 ", "99999999999999999999"} {
+		if Figure(v) != nil {
+			t.Errorf("%q gave a figure", v)
+		}
+	}
+	if s := ServiceOf("nmb-wg.service", ParseShow([]byte("ActiveState=Weird State\n"))); s.Active != "unknown" || s.MemBytes != nil {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func FuzzFigure(f *testing.F) {
+	for _, s := range []string{"0", "18446744073709551614", "[not set]"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if v := Figure(s); v != nil && *v == 1<<64-1 {
+			t.Fatal("infinity passed")
+		}
+	})
+}
