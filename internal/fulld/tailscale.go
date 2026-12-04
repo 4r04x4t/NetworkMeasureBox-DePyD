@@ -23,7 +23,7 @@ import (
 // tailscaleArea registers the Tailscale area over the socket at path.
 func tailscaleArea(path string) area {
 	return func(srv *server.Server, p routerd.GeneralParts) error {
-		a, err := ts.New(ts.Deps{Clock: p.Clock, Client: tailscale.New(path), Audit: p.Audit})
+		a, err := ts.New(ts.Deps{Clock: p.Clock, Client: tailscale.New(path), Audit: p.Audit, WebPort: WebPort})
 		if err != nil {
 			return err
 		}

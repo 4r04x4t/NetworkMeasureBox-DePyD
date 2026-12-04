@@ -7011,7 +7011,7 @@
             }
           ],
           "values": {
-            "speedtest.librespeed_streams": "4"
+            "speedtest.librespeed_streams": "6"
           }
         }
       },
@@ -7037,7 +7037,7 @@
             }
           ],
           "values": {
-            "speedtest.librespeed_streams": "4"
+            "speedtest.librespeed_streams": "6"
           }
         }
       },

@@ -1,7 +1,8 @@
 //go:build !router
 
 // Package ts is the Tailscale area of the general build's web API (package N-15g, brief
-// docs/briefs/N-15g.md 4): tailscale.status, and tailscale.up, tailscale.down, tailscale.logout and tailscale.set over the system
+// docs/briefs/N-15g.md 4): tailscale.status, and tailscale.up, tailscale.down, tailscale.logout, tailscale.set and
+// tailscale.login_key (TS-UI) over the system
 // tailscaled's LocalAPI (internal/tailscale). Every route needs the owner; every change is a
 // POST (the server checks the CSRF token and the origin), re-checks the session's password
 // (Request.Confirm), runs one at a time, and writes one audit line with the member names only.
@@ -12,7 +13,11 @@ package ts
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
+	"net/netip"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,6 +34,7 @@ const (
 	RouteDown   = "tailscale.down"
 	RouteLogout = "tailscale.logout"
 	RouteSet    = "tailscale.set"
+	RouteKey    = "tailscale.login_key" // TS-UI: login with an auth key
 	base        = "/api/tailscale"
 )
 
@@ -39,6 +45,10 @@ const (
 	memberAdvertiseExt = "advertise_exit_node"
 	memberRoutes       = "advertise_routes"
 	memberAcceptRoutes = "accept_routes"
+	memberSSH          = "tailscale_ssh"
+	memberAcceptDNS    = "accept_dns"
+	memberAuthKey      = "auth_key"
+	maxAuthKey         = 200
 	maxPassword        = 128
 	maxRouteText       = 43 // the longest IPv6 prefix text
 	maxNodeID          = 64
@@ -55,6 +65,7 @@ type Client interface {
 	SetRunning(ctx context.Context, on bool, now time.Time) error
 	Logout(ctx context.Context) error
 	Apply(ctx context.Context, c tailscale.Change, now time.Time) error
+	LoginAuthKey(ctx context.Context, key string) error
 }
 
 // Registrar is where the area puts its routes (*server.Server).
@@ -69,6 +80,15 @@ type Deps struct {
 	// Audit gets one line per accepted change: the event and the route id and member names,
 	// never a value. nil: not logged.
 	Audit func(event string, names []string)
+	// WebPort is the box's web port (plain HTTP): the status answer's open_urls reach this page
+	// over the tailnet by the box's Tailscale IPv4 and MagicDNS name (TS-UI). 0: none.
+	WebPort int
+}
+
+// statusView is tailscale.status's body: the status and the addresses of this page in the tailnet.
+type statusView struct {
+	tailscale.Status
+	OpenURLs []string `json:"open_urls"`
 }
 
 // Area is the Tailscale area.
@@ -106,13 +126,17 @@ func (a *Area) routes() []server.Route {
 		{Name: memberAdvertiseExt, Kind: server.KindBool},
 		{Name: memberRoutes, Kind: server.KindStrList, Min: 1, Max: maxRouteText, MaxItems: tailscale.MaxRoutes},
 		{Name: memberAcceptRoutes, Kind: server.KindBool},
+		{Name: memberSSH, Kind: server.KindBool},
+		{Name: memberAcceptDNS, Kind: server.KindBool},
 	}
+	key := []server.Field{{Name: memberAuthKey, Kind: server.KindStr, Required: true, Min: 1, Max: maxAuthKey}}
 	return []server.Route{
 		{ID: RouteStatus, Method: http.MethodGet, Pattern: base, Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveStatus},
 		post(RouteUp, "/up", nil, a.serveUp),
 		post(RouteDown, "/down", nil, a.serveDown),
 		post(RouteLogout, "/logout", nil, a.serveLogout),
 		post(RouteSet, "/set", set, a.serveSet),
+		post(RouteKey, "/login_key", key, a.serveKey),
 	}
 }
 
@@ -126,7 +150,47 @@ func (a *Area) serveStatus(r *server.Request) server.Answer {
 		code := "status_unreadable"
 		return server.Answer{Body: tailscale.Status{State: tailscale.StateError, Code: &code}}
 	}
-	return server.Answer{Body: st}
+	return server.Answer{Body: statusView{Status: st, OpenURLs: a.openURLs(st)}}
+}
+
+// openURLs: http://<host>:<port>/ for the box's own Tailscale IPv4 (in 100.64.0.0/10) and its
+// MagicDNS name (a checked DNS name), only while running.
+func (a *Area) openURLs(st tailscale.Status) []string {
+	out := []string{}
+	if a.d.WebPort < 1 || a.d.WebPort > 65535 || st.State != tailscale.StateRunning {
+		return out
+	}
+	port := strconv.Itoa(a.d.WebPort)
+	if st.IPv4 != nil {
+		if ip, err := netip.ParseAddr(*st.IPv4); err == nil && cgnat.Contains(ip) {
+			out = append(out, "http://"+net.JoinHostPort(ip.String(), port)+"/")
+		}
+	}
+	if st.DNSName != nil && dnsName(*st.DNSName) {
+		out = append(out, "http://"+net.JoinHostPort(strings.ToLower(*st.DNSName), port)+"/")
+	}
+	return out
+}
+
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+// dnsName: 2..9 labels of letters, digits and '-', each 1..63 bytes, not starting or ending '-'.
+func dnsName(s string) bool {
+	labels := strings.Split(s, ".")
+	if len(s) > 253 || len(labels) < 2 || len(labels) > 9 {
+		return false
+	}
+	for _, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+		for _, c := range []byte(l) {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (a *Area) serveUp(r *server.Request) server.Answer {
@@ -151,6 +215,17 @@ func (a *Area) serveSet(r *server.Request) server.Answer {
 	return a.change(r, RouteSet, names, func(ctx context.Context) error { return a.d.Client.Apply(ctx, ch, a.d.Clock.Wall()) })
 }
 
+// serveKey is tailscale.login_key: the key is checked, sent once to tailscaled and kept nowhere;
+// the audit line names the member only.
+func (a *Area) serveKey(r *server.Request) server.Answer {
+	k := r.Body.Str(memberAuthKey)
+	if !tailscale.ValidAuthKey(k) {
+		clear([]byte(r.Body.Str(memberPassword)))
+		return server.Answer{Err: invalid(memberAuthKey)}
+	}
+	return a.change(r, RouteKey, []string{memberAuthKey}, func(ctx context.Context) error { return a.d.Client.LoginAuthKey(ctx, k) })
+}
+
 func parseSet(b server.Values) (tailscale.Change, []string, *server.Error) {
 	var ch tailscale.Change
 	var names []string
@@ -172,6 +247,14 @@ func parseSet(b server.Values) (tailscale.Change, []string, *server.Error) {
 	if b.Has(memberAcceptRoutes) {
 		v := b.Bool(memberAcceptRoutes)
 		ch.AcceptRoutes, names = &v, append(names, memberAcceptRoutes)
+	}
+	if b.Has(memberSSH) {
+		v := b.Bool(memberSSH)
+		ch.RunSSH, names = &v, append(names, memberSSH)
+	}
+	if b.Has(memberAcceptDNS) {
+		v := b.Bool(memberAcceptDNS)
+		ch.AcceptDNS, names = &v, append(names, memberAcceptDNS)
 	}
 	if len(names) == 0 {
 		return ch, nil, &server.Error{Code: server.CodeMissingField, Detail: "nothing to change"}
@@ -214,6 +297,8 @@ func callRefusal(err error) *server.Error {
 			Params: map[string]any{"reason": reasonNotOperator}}
 	case errors.Is(err, tailscale.ErrBadExitNode):
 		return invalid(memberExitNode)
+	case errors.Is(err, tailscale.ErrBadAuthKey):
+		return invalid(memberAuthKey)
 	}
 	return &server.Error{Code: codeRefused, Detail: "tailscaled refused the change"}
 }

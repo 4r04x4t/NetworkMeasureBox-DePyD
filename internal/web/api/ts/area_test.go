@@ -40,6 +40,7 @@ type client struct {
 	changes []tailscale.Change
 	err     error
 	state   tailscale.Status
+	key     string
 }
 
 func (c *client) Read(_ context.Context, _ time.Time, withLink bool) (tailscale.Status, error) {
@@ -67,6 +68,12 @@ func (c *client) SetRunning(_ context.Context, on bool, _ time.Time) error {
 	return c.note("down")
 }
 func (c *client) Logout(context.Context) error { return c.note("logout") }
+func (c *client) LoginAuthKey(_ context.Context, key string) error {
+	c.mu.Lock()
+	c.key = key
+	c.mu.Unlock()
+	return c.note("key")
+}
 func (c *client) Apply(_ context.Context, ch tailscale.Change, _ time.Time) error {
 	c.mu.Lock()
 	c.changes = append(c.changes, ch)
@@ -262,5 +269,35 @@ func TestSetRefusals(t *testing.T) {
 	}
 	if ch := b.c.changes[0]; !ch.SetRoutes || len(ch.AdvertiseRoutes) != 0 {
 		t.Fatalf("change %+v", ch)
+	}
+}
+
+// TS-UI: the SSH and accept-DNS switches, and the auth key login (checked, sent once, never in
+// the audit line or the answer).
+func TestTSUISetAndKey(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	pw := `"current_password":"` + password + `"`
+	if w := b.do("POST", "/api/tailscale/set", `{`+pw+`,"tailscale_ssh":true,"accept_dns":false}`, true); w.Code != 200 {
+		t.Fatalf("set: %d %s", w.Code, w.Body)
+	}
+	if ch := b.c.changes[0]; ch.RunSSH == nil || !*ch.RunSSH || ch.AcceptDNS == nil || *ch.AcceptDNS {
+		t.Fatalf("change %+v", ch)
+	}
+	for _, bad := range []string{`"auth_key":"x"`, `"auth_key":"tskey-auth-abc\u0000defghijklmn"`, `"auth_key":""`} {
+		if w := b.do("POST", "/api/tailscale/login_key", `{`+pw+`,`+bad+`}`, true); w.Code != 400 {
+			t.Fatalf("%s: %d", bad, w.Code)
+		}
+	}
+	key := "tskey-auth-kAbCdE1CNTRL-0123456789abcdef"
+	w := b.do("POST", "/api/tailscale/login_key", `{`+pw+`,"auth_key":"`+key+`"}`, true)
+	if w.Code != 200 || b.c.key != key || strings.Contains(w.Body.String(), key) {
+		t.Fatalf("key: %d %s", w.Code, w.Body)
+	}
+	if last := b.audits[len(b.audits)-1]; last != "web_tailscale_changed:tailscale.login_key,auth_key" {
+		t.Fatalf("audit %q", last)
+	}
+	if w := b.do("POST", "/api/tailscale/login_key", `{"auth_key":"`+key+`"}`, true); w.Code != 400 {
+		t.Fatalf("no password: %d", w.Code)
 	}
 }

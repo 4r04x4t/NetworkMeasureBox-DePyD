@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -44,6 +45,7 @@ type xstream struct {
 	buf    []byte
 	block  []byte
 	status int
+	blob   int // the upload body; smaller after a 413 (PERF)
 }
 
 // transfer runs one direction: n streams started streamStagger apart, then the window; bytes of
@@ -68,7 +70,7 @@ func (r *run) transfer(ctx context.Context, ch choice, down bool, n int, window 
 	go func() { wg.Wait(); cancel() }() // every stream gone: the window ends
 	started := 0
 	for i := range streams {
-		streams[i] = &xstream{r: r, ch: ch, down: down, total: &total, block: block, buf: make([]byte, bufSize)}
+		streams[i] = &xstream{r: r, ch: ch, down: down, total: &total, block: block, buf: make([]byte, bufSize), blob: uploadBlob}
 		go func(st *xstream) { defer wg.Done(); st.run(tctx) }(streams[i])
 		started++
 		if i < n-1 && r.req.Clock.Sleep(tctx, streamStagger) != nil {
@@ -240,7 +242,7 @@ func (st *xstream) download(ctx context.Context, c *hconn) (bool, error) {
 	}
 }
 
-// upload POSTs uploadBlob bytes of the shared block to empty.php; bytes count when Write
+// upload POSTs st.blob bytes (uploadBlob, less after a 413) of the shared block to empty.php; bytes count when Write
 // returns. At the deadline the connection is closed without reading an answer.
 func (st *xstream) upload(ctx context.Context, c *hconn) (bool, error) {
 	q, err := st.r.query()
@@ -248,10 +250,10 @@ func (st *xstream) upload(ctx context.Context, c *hconn) (bool, error) {
 		return false, err
 	}
 	s := st.ch.srv
-	if err := c.send("POST", s.target(s.UL)+"?r="+q, uploadBlob); err != nil {
+	if err := c.send("POST", s.target(s.UL)+"?r="+q, int64(st.blob)); err != nil {
 		return false, err
 	}
-	for left := uploadBlob; left > 0; {
+	for left := st.blob; left > 0; {
 		n, err := c.conn.Write(st.block[:min(left, len(st.block))])
 		st.count(n)
 		left -= n
@@ -264,6 +266,13 @@ func (st *xstream) upload(ctx context.Context, c *hconn) (bool, error) {
 	}
 	h, err := c.head(ctx)
 	st.status = h.Status
+	if h.Status == http.StatusRequestEntityTooLarge && st.blob > minUploadBlob {
+		// PERF: a server with a smaller body limit (nginx client_max_body_size; Clouvider
+		// Amsterdam answered 413 to 20 MiB) gets a quarter of the body on a new connection,
+		// down to minUploadBlob, instead of ending the stream
+		st.blob = max(st.blob/4, minUploadBlob)
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}

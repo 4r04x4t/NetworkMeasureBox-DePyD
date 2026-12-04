@@ -59,6 +59,15 @@
       ]
     },
     {
+      "id": "tailscale",
+      "path": "/network/tailscale",
+      "title_key": "page.tailscale.title",
+      "label_key": "page.tailscale.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "vpn",
       "path": "/vpn",
       "title_key": "page.vpn.title",

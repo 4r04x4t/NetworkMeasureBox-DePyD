@@ -793,6 +793,8 @@ test('settings: names like constructor or __proto__ are not fields of the page',
   for (const x of mainText(env)) assert.ok(!/function|\[object/.test(x), 'a prototype member was shown: ' + x);
 });
 
+// tsBox answers GET /api/tailscale with f() (TS-UI: the Tailscale page of its own).
+const tsBox = (f) => (u) => (u === '/api/tailscale' ? f() : null);
 const TS = { state: 'running', online: true, tailscale_ipv4: '100.64.0.5', hostname: 'nmb-box', peers_count: 3, peers_online: 2,
   exit_node_options: [{ id: 'nodeA', name: 'exit-a', online: true }, { id: 'bad id!', name: 'x' }],
   prefs: { want_running: true, accept_routes: false, advertise_exit_node: false, advertise_routes: ['192.168.1.0/24', '0.0.0.0/0'], exit_node_id: null },
@@ -800,10 +802,12 @@ const TS = { state: 'running', online: true, tailscale_ipv4: '100.64.0.5', hostn
 
 // Owner 2026-12-03 (N-15g routes): state and facts, Off, the exit node picker of offered peers only,
 // the routes editor, every change with current_password.
-test('settings tailscale: state, switch, exit node picker, routes, password on every change', async () => {
-  const env = await boot('/speed/settings', { api: settingsBox(CONFIG, { '/api/tailscale': () => structuredClone(TS) }) });
-  has(env, 'State: connected');
-  has(env, 'Address: 100.64.0.5 · Name: nmb-box · Online · Devices: 2 of 3 online');
+test('tailscale page: state, switch, exit node picker, routes, password on every change', async () => {
+  const env = await boot('/network/tailscale', { api: tsBox(() => structuredClone(TS)) });
+  has(env, 'State: connected · Online');
+  has(env, '100.64.0.5');
+  has(env, 'nmb-box');
+  has(env, '2 of 3 online');
   const exit = field(env, 'exit_node');
   assert.deepEqual(exit.children.map((o) => o.value), ['', 'nodeA'], 'a peer that is no exit node option was offered');
   assert.equal(field(env, 'advertise_routes').value, '192.168.1.0/24');
@@ -834,9 +838,9 @@ test('settings tailscale: state, switch, exit node picker, routes, password on e
 });
 
 // After Up: needs_login shows the login link (https only, new tab); the page asks again until running.
-test('settings tailscale: up, needs_login link in a new tab, polling until running', async () => {
+test('tailscale page: up, needs_login link in a new tab, polling until running', async () => {
   let state = { ...structuredClone(TS), state: 'stopped', online: false };
-  const env = await boot('/speed/settings', { api: settingsBox(CONFIG, { '/api/tailscale': () => structuredClone(state) }) });
+  const env = await boot('/network/tailscale', { api: tsBox(() => structuredClone(state)) });
   assert.equal(button(env, 'Switch on').hidden, false);
   const login = { ...structuredClone(TS), state: 'needs_login', login_url: 'https://login.tailscale.com/a/abc123' };
   env.box.post = (u) => (u === '/api/tailscale/up' ? json(200, login) : null);
@@ -851,15 +855,15 @@ test('settings tailscale: up, needs_login link in a new tab, polling until runni
   state = structuredClone(TS);
   await new Promise((r) => setTimeout(r, 3500));
   await env.settle();
-  has(env, 'State: connected');
+  has(env, 'State: connected · Online');
   assert.equal(a.hidden, true);
-  const bad = await boot('/speed/settings', { api: settingsBox(CONFIG, { '/api/tailscale': () => ({ ...login, login_url: 'javascript:alert(1)' }) }) });
+  const bad = await boot('/network/tailscale', { api: tsBox(() => ({ ...login, login_url: 'javascript:alert(1)' })) });
   assert.equal(bad.byId.main.all().find((e) => e.tagName === 'A' && e.text === 'Open the Tailscale login').hidden, true, 'a link that is not https');
 });
 
 // The refusals of the Tailscale routes have their own texts.
-test('settings tailscale: not operator, not running, wrong password', async () => {
-  const env = await boot('/speed/settings', { api: settingsBox(CONFIG, { '/api/tailscale': () => structuredClone(TS) }) });
+test('tailscale page: not operator, not running, wrong password', async () => {
+  const env = await boot('/network/tailscale', { api: tsBox(() => structuredClone(TS)) });
   for (const [answer, want] of [[refusal(403, 'forbidden'), 'tailscaled does not let nmbd change it. As root, run: tailscale set --operator=nmbd'],
     [refusal(503, 'not_running'), 'tailscaled is not running on this box.'], [refusal(401, 'bad_credentials'), 'Wrong password. Nothing was changed.']]) {
     env.box.post = () => answer;
@@ -1554,6 +1558,53 @@ test('dashboard and outages pages: the CSV files of the period', async () => {
   }
   const out = await boot('/outages', { api: (u) => (u.startsWith('/api/events') ? { events: [] } : null) });
   assert.ok(out.byId.main.all().some((e) => e.tagName === 'A' && e.getAttribute('href') === '/api/report/csv/events?window=24h'));
+});
+
+// TS-UI: the settings page links to the Tailscale page; the facts, the open links, the peers,
+// Tailscale SSH and accept DNS, and the auth key (sent once, the field emptied at once).
+test('tailscale page: a link from the settings page; the menu lists it under Network', async () => {
+  const env = await boot('/speed/settings', { api: settingsBox(CONFIG) });
+  const a = env.byId.main.all().find((e) => e.tagName === 'A' && e.getAttribute('href') === '/network/tailscale');
+  assert.ok(a, 'no link to the Tailscale page');
+  assert.ok(!env.fetched.includes('/api/tailscale'), 'the settings page still reads Tailscale');
+});
+
+test('tailscale page: facts, open links, peers with count, SSH and DNS switches', async () => {
+  const st = { ...structuredClone(TS), tailscale_ipv6: 'fd7a:115c:a1e0::5', magic_dns_name: 'nmb-box.tail1.ts.net', magic_dns_suffix: 'tail1.ts.net',
+    magic_dns_enabled: true, open_urls: ['http://100.64.0.5:8080/', 'http://nmb-box.tail1.ts.net:8080/', 'http://evil.example/'], prefs: { ...TS.prefs, tailscale_ssh: false, accept_dns: true },
+    peers: [{ name: 'phone', ips: ['100.64.0.2'], os: 'android', online: true, exit_node: false },
+      { name: '<b>exit</b>', ips: ['100.64.0.3'], os: 'linux', online: false, last_seen: '2026-12-01T10:00:00Z', exit_node: true }] };
+  const env = await boot('/network/tailscale', { api: tsBox(() => structuredClone(st)) });
+  for (const want of ['fd7a:115c:a1e0::5', 'nmb-box.tail1.ts.net', 'MagicDNS on (tail1.ts.net)', 'phone', '<b>exit</b>', 'in use', 'android']) has(env, want);
+  const links = env.byId.main.all().filter((e) => e.tagName === 'A' && e.getAttribute('target') === '_blank' && !e.hidden).map((e) => e.getAttribute('href'));
+  assert.deepEqual(links, ['http://100.64.0.5:8080/', 'http://nmb-box.tail1.ts.net:8080/']);
+  assert.equal(Element.sinks.length, 0, 'markup was written');
+  env.box.post = (u) => (u === '/api/tailscale/set' ? json(200, structuredClone(st)) : null);
+  field(env, 'tailscale_ssh').checked = true;
+  field(env, 'accept_dns').checked = false;
+  field(env, 'ts_password').value = 'right-password';
+  button(env, 'Apply').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/tailscale/set').body, { tailscale_ssh: true, accept_dns: false, current_password: 'right-password' });
+});
+
+test('tailscale page: an auth key is checked, sent once with the password, and leaves the field', async () => {
+  const st = { ...structuredClone(TS), state: 'needs_login', online: null };
+  const env = await boot('/network/tailscale', { api: tsBox(() => structuredClone(st)) });
+  field(env, 'auth_key').value = 'not-a-key';
+  button(env, 'Log in with the key').on.click();
+  await env.settle();
+  has(env, 'This is not a Tailscale auth key (tskey-…).');
+  assert.equal(field(env, 'auth_key').value, '');
+  assert.equal(env.posts.length, 0);
+  env.box.post = (u) => (u === '/api/tailscale/login_key' ? json(200, structuredClone(TS)) : null);
+  field(env, 'auth_key').value = 'tskey-auth-kAbC1CNTRL-0123456789';
+  field(env, 'ts_password').value = 'right-password';
+  button(env, 'Log in with the key').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/tailscale/login_key').body, { auth_key: 'tskey-auth-kAbC1CNTRL-0123456789', current_password: 'right-password' });
+  assert.equal(field(env, 'auth_key').value, '');
+  has(env, 'State: connected · Online');
 });
 
 // AUTO follow-up: the automation page enables a field by config_meta, not by a value: unset keys
