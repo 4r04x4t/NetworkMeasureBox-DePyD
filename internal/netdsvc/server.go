@@ -42,6 +42,9 @@ type Server struct {
 	// in PeerUIDs. Iperf3 keeps the state (nil: refused).
 	Iperf3UIDs []uint32
 	Iperf3     func(ctx context.Context, r Iperf3Request) Iperf3Reply
+	// OVPNUIDs may send the OpenVPN verbs and nothing else (nmb-ovpn).
+	OVPNUIDs []uint32
+	OVPN     func(ctx context.Context, r OVPNRequest) OVPNReply // nil: the OpenVPN verbs are refused
 	// Wifi reads the Wi-Fi state (the read-only verb "wifi"); nil: refused.
 	Wifi func(ctx context.Context) WifiStatus
 	// Net runs the network settings verbs (net.get, net.set, net.confirm); nil: refused.
@@ -133,29 +136,34 @@ func (s *Server) handle(c *net.UnixConn) {
 }
 
 // grant is what a peer uid may send: everything but the services' verbs (peer: root and
-// nmbd), nmb-wg's vpn.* (vpn), nmb-iperf3's firewall.iperf3.set (iperf); root sends both.
-type grant struct{ peer, vpn, iperf, root bool }
+// nmbd), nmb-wg's vpn.* (vpn), nmb-iperf3's firewall.iperf3.set (iperf), nmb-ovpn's ovpn.*
+// (ovpn); root sends them all.
+type grant struct{ peer, vpn, iperf, ovpn, root bool }
 
 func (s *Server) grantOf(uid uint32, ok bool) grant {
 	return grant{peer: ok && slices.Contains(s.PeerUIDs, uid), vpn: ok && slices.Contains(s.VPNUIDs, uid),
-		iperf: ok && slices.Contains(s.Iperf3UIDs, uid), root: ok && uid == 0}
+		iperf: ok && slices.Contains(s.Iperf3UIDs, uid), ovpn: ok && slices.Contains(s.OVPNUIDs, uid), root: ok && uid == 0}
 }
 
-func (g grant) any() bool { return g.peer || g.vpn || g.iperf }
+func (g grant) any() bool { return g.peer || g.vpn || g.iperf || g.ovpn }
 
 // service: the line goes to serviceVerb (a service uid's every line, or root's service verb).
 func (g grant) service(line []byte) bool {
 	op := opOf(line)
-	return g.vpn || g.iperf || (g.root && (strings.HasPrefix(op, "vpn.") || op == OpIperf3Set))
+	return g.vpn || g.iperf || g.ovpn ||
+		(g.root && (strings.HasPrefix(op, "vpn.") || strings.HasPrefix(op, "ovpn.") || op == OpIperf3Set))
 }
 
 // serviceVerb runs a service's verb when the caller may send it; anything else is a bad request.
 func (s *Server) serviceVerb(line []byte, g grant) []byte {
-	iperf := opOf(line) == OpIperf3Set
+	op := opOf(line)
+	iperf, ovpn, vpn := op == OpIperf3Set, strings.HasPrefix(op, "ovpn."), strings.HasPrefix(op, "vpn.")
 	switch {
 	case iperf && (g.iperf || g.root):
 		return s.iperf3Verb(line)
-	case !iperf && (g.vpn || g.root):
+	case ovpn && (g.ovpn || g.root):
+		return s.ovpnVerb(line)
+	case vpn && (g.vpn || g.root):
 		return s.vpnVerb(line)
 	}
 	return []byte(`{"refused":"bad_request"}`)

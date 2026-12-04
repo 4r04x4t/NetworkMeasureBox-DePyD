@@ -132,7 +132,8 @@ func (c *Controller) activeForwards() ([]PortForward, []ForwardOff) {
 	for i, f := range c.forwards {
 		_, code := CheckForwards([]PortForward{f}, lan, 0)
 		switch {
-		case vpnPort != 0 && f.Proto == ProtoUDP && f.Port == vpnPort:
+		case vpnPort != 0 && f.Proto == ProtoUDP && f.Port == vpnPort,
+			f.Port == c.ovpnPort(f.Proto) && f.Port != 0:
 			off = append(off, ForwardOff{i, OffVPNPort})
 		case !lan.IsValid():
 			off = append(off, ForwardOff{i, OffNoLAN})

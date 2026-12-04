@@ -7,7 +7,6 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 
 	"nmb/internal/netd/firewall"
@@ -42,13 +41,10 @@ func TestVPNSegmentPublished(t *testing.T) {
 	if s := read(); len(s) != 0 {
 		t.Fatalf("a foreign link published: %+v", s)
 	}
-	// a second VPN (as OpenVPN will add) and the access point: all within the bound
-	old := VPNLinks
-	defer func() { VPNLinks = old }()
-	VPNLinks = append(slices.Clone(old), VPNLinkSpec{Name: "nmbovpn0", Kind: "tun", Alias: "nmb:openvpn"})
+	// OpenVPN (kind tun) and the access point: all within the bound
 	a.apAddr = &ownAddr{Link: "ap0", Prefix: netip.MustParsePrefix("192.168.51.1/24")}
 	two := snap(firewall.VPNAlias)
-	two.Links[8] = rtnl.Link{Index: 8, Name: "nmbovpn0", Kind: "tun", Alias: "nmb:openvpn"}
+	two.Links[8] = rtnl.Link{Index: 8, Name: firewall.OVPNLink, Kind: "tun", Alias: firewall.OVPNAlias}
 	two.Addrs = append(two.Addrs, rtnl.Addr{Link: 8, Prefix: netip.MustParsePrefix("10.67.0.1/24")})
 	a.refreshVPN(two)
 	if s := read(); len(s) != 3 || s[0].Link != "ap0" || s[1].Link != firewall.VPNLink || s[2] != (segment{Link: "nmbovpn0", Addr: "10.67.0.1/24"}) {

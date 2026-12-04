@@ -394,7 +394,7 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	g := p.newGeneralWeb(gl)
 	g.areas = append(g.areas, p.updateArea(clk), p.boxInfoArea(clk, links != nil), p.themeArea(clk), p.maintArea(clk)) // packages P-02, BOXINFO, P-09s, G6
 	if links != nil {
-		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), landevArea(netdDial, clk), adblockArea(clk), iperfArea(clk), wgArea(clk), p.backupArea(netdDial, clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk), floodArea(netdDial, clk), p.devlogArea(clk), p.shellArea(clk), proxyArea(clk), p.sysactArea(clk), p.termsArea(clk))
+		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), landevArea(netdDial, clk), adblockArea(clk), iperfArea(clk), wgArea(clk), ovpnArea(clk), p.backupArea(netdDial, clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk), floodArea(netdDial, clk), p.devlogArea(clk), p.shellArea(clk), proxyArea(clk), p.sysactArea(clk), p.termsArea(clk))
 	}
 	w := &loginWatch{state: p.WebLoginState, clk: clk}
 	d.General, d.Outages, d.Status = g.build, g.setOutages, g.setFeed

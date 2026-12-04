@@ -183,7 +183,7 @@ type issuedRec struct {
 
 func (a *Area) serveAdd(r *server.Request) server.Answer {
 	pw := []byte(r.Body.Str(memberPW))
-	if refusal := loginRefusal(r.Confirm(pw)); refusal != nil {
+	if refusal := LoginRefusal(r.Confirm(pw)); refusal != nil {
 		return server.Answer{Err: refusal}
 	}
 	clear(pw)
@@ -276,7 +276,8 @@ func refusal(code, field string) server.Answer {
 	return server.Answer{Err: e}
 }
 
-func loginRefusal(ans lite.LoginAnswer) *server.Error {
+// LoginRefusal maps a password re-check to its error (nil: confirmed); the OpenVPN area shares it.
+func LoginRefusal(ans lite.LoginAnswer) *server.Error {
 	switch ans.Result {
 	case lite.LoginOK:
 		return nil
