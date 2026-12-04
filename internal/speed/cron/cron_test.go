@@ -3,13 +3,15 @@ package cron
 import (
 	"testing"
 	"time"
+
+	tclock "nmb/internal/testbed/clock"
 )
 
 func zone(t *testing.T, name string) *time.Location {
 	t.Helper()
-	loc, err := time.LoadLocation(name)
+	loc, err := tclock.LoadZone(name)
 	if err != nil {
-		t.Skipf("zone %s: %v", name, err)
+		t.Fatalf("zone %s: %v", name, err)
 	}
 	return loc
 }
