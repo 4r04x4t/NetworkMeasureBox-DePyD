@@ -39,6 +39,7 @@ func (s *Service) rollDay() {
 	defer s.mu.Unlock()
 	if d := dayOf(now, s.zone()); d != s.st.Day {
 		s.h.Stats.Restore(serve.Counts{})
+		s.h.Query.Reset()
 		y, m, dd := now.In(s.zone()).Date()
 		s.st.Day, s.since = d, time.Date(y, m, dd, 0, 0, 0, 0, s.zone())
 	}

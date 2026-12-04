@@ -15,10 +15,10 @@
    "type": "text/javascript; charset=utf-8",
    "etag": "\"1b6151616fc2\""
   },
-  "/assets/p.adblock.0e6c830db15c.js": {
-   "file": "assets/p.adblock.0e6c830db15c.js.gz",
+  "/assets/p.adblock.b5febd71fd7d.js": {
+   "file": "assets/p.adblock.b5febd71fd7d.js.gz",
    "type": "text/javascript; charset=utf-8",
-   "etag": "\"0e6c830db15c\""
+   "etag": "\"b5febd71fd7d\""
   },
   "/assets/p.appearance.71b3a3d00864.js": {
    "file": "assets/p.appearance.71b3a3d00864.js.gz",
@@ -135,10 +135,10 @@
    "type": "application/json",
    "etag": "\"3513e02c7308\""
   },
-  "/assets/t.de.adblock.389527bafa15.json": {
-   "file": "assets/t.de.adblock.389527bafa15.json.gz",
+  "/assets/t.de.adblock.83af5fc5d8a1.json": {
+   "file": "assets/t.de.adblock.83af5fc5d8a1.json.gz",
    "type": "application/json",
-   "etag": "\"389527bafa15\""
+   "etag": "\"83af5fc5d8a1\""
   },
   "/assets/t.de.appearance.a2e38a5ab4d1.json": {
    "file": "assets/t.de.appearance.a2e38a5ab4d1.json.gz",
@@ -255,10 +255,10 @@
    "type": "application/json",
    "etag": "\"18a2f846a1ca\""
   },
-  "/assets/t.en.adblock.5cfa860976e3.json": {
-   "file": "assets/t.en.adblock.5cfa860976e3.json.gz",
+  "/assets/t.en.adblock.935dba3c55fb.json": {
+   "file": "assets/t.en.adblock.935dba3c55fb.json.gz",
    "type": "application/json",
-   "etag": "\"5cfa860976e3\""
+   "etag": "\"935dba3c55fb\""
   },
   "/assets/t.en.appearance.f40b0971e54e.json": {
    "file": "assets/t.en.appearance.f40b0971e54e.json.gz",
@@ -375,10 +375,10 @@
    "type": "application/json",
    "etag": "\"9045ab436e68\""
   },
-  "/assets/t.es.adblock.c43029299b12.json": {
-   "file": "assets/t.es.adblock.c43029299b12.json.gz",
+  "/assets/t.es.adblock.01588a59ee66.json": {
+   "file": "assets/t.es.adblock.01588a59ee66.json.gz",
    "type": "application/json",
-   "etag": "\"c43029299b12\""
+   "etag": "\"01588a59ee66\""
   },
   "/assets/t.es.appearance.b8264a2da3ca.json": {
    "file": "assets/t.es.appearance.b8264a2da3ca.json.gz",
@@ -495,10 +495,10 @@
    "type": "application/json",
    "etag": "\"a9e803525b58\""
   },
-  "/assets/t.fr.adblock.3cbc9da3cab1.json": {
-   "file": "assets/t.fr.adblock.3cbc9da3cab1.json.gz",
+  "/assets/t.fr.adblock.e1fde1bb4f19.json": {
+   "file": "assets/t.fr.adblock.e1fde1bb4f19.json.gz",
    "type": "application/json",
-   "etag": "\"3cbc9da3cab1\""
+   "etag": "\"e1fde1bb4f19\""
   },
   "/assets/t.fr.appearance.e71680ca59d0.json": {
    "file": "assets/t.fr.appearance.e71680ca59d0.json.gz",
@@ -615,10 +615,10 @@
    "type": "application/json",
    "etag": "\"974ef00d3f12\""
   },
-  "/assets/t.hu.adblock.8dc02bdf85f6.json": {
-   "file": "assets/t.hu.adblock.8dc02bdf85f6.json.gz",
+  "/assets/t.hu.adblock.9af70f0682a4.json": {
+   "file": "assets/t.hu.adblock.9af70f0682a4.json.gz",
    "type": "application/json",
-   "etag": "\"8dc02bdf85f6\""
+   "etag": "\"9af70f0682a4\""
   },
   "/assets/t.hu.appearance.d5792d280221.json": {
    "file": "assets/t.hu.appearance.d5792d280221.json.gz",
@@ -735,10 +735,10 @@
    "type": "application/json",
    "etag": "\"6c3526c65a58\""
   },
-  "/assets/t.it.adblock.330390566014.json": {
-   "file": "assets/t.it.adblock.330390566014.json.gz",
+  "/assets/t.it.adblock.dcab961e799f.json": {
+   "file": "assets/t.it.adblock.dcab961e799f.json.gz",
    "type": "application/json",
-   "etag": "\"330390566014\""
+   "etag": "\"dcab961e799f\""
   },
   "/assets/t.it.appearance.e75b2341f69c.json": {
    "file": "assets/t.it.appearance.e75b2341f69c.json.gz",
@@ -855,10 +855,10 @@
    "type": "application/json",
    "etag": "\"c4ab75a480ee\""
   },
-  "/assets/t.pt.adblock.61fe6ba2189f.json": {
-   "file": "assets/t.pt.adblock.61fe6ba2189f.json.gz",
+  "/assets/t.pt.adblock.df2798202fa2.json": {
+   "file": "assets/t.pt.adblock.df2798202fa2.json.gz",
    "type": "application/json",
-   "etag": "\"61fe6ba2189f\""
+   "etag": "\"df2798202fa2\""
   },
   "/assets/t.pt.appearance.b8c6d8e2ac54.json": {
    "file": "assets/t.pt.appearance.b8c6d8e2ac54.json.gz",
@@ -975,10 +975,10 @@
    "type": "application/json",
    "etag": "\"1e80dd607b32\""
   },
-  "/assets/t.pt_br.adblock.78732fcc50ec.json": {
-   "file": "assets/t.pt_br.adblock.78732fcc50ec.json.gz",
+  "/assets/t.pt_br.adblock.30868bfb0aa0.json": {
+   "file": "assets/t.pt_br.adblock.30868bfb0aa0.json.gz",
    "type": "application/json",
-   "etag": "\"78732fcc50ec\""
+   "etag": "\"30868bfb0aa0\""
   },
   "/assets/t.pt_br.appearance.4189b71e3b57.json": {
    "file": "assets/t.pt_br.appearance.4189b71e3b57.json.gz",
@@ -1095,10 +1095,10 @@
    "type": "application/json",
    "etag": "\"0d57a34ba482\""
   },
-  "/assets/t.ro.adblock.cf25e94de24f.json": {
-   "file": "assets/t.ro.adblock.cf25e94de24f.json.gz",
+  "/assets/t.ro.adblock.7b6c469003cb.json": {
+   "file": "assets/t.ro.adblock.7b6c469003cb.json.gz",
    "type": "application/json",
-   "etag": "\"cf25e94de24f\""
+   "etag": "\"7b6c469003cb\""
   },
   "/assets/t.ro.appearance.bb37a38b4304.json": {
    "file": "assets/t.ro.appearance.bb37a38b4304.json.gz",
@@ -1215,10 +1215,10 @@
    "type": "application/json",
    "etag": "\"72c5a8347770\""
   },
-  "/assets/t.uk.adblock.2ad646ff6a87.json": {
-   "file": "assets/t.uk.adblock.2ad646ff6a87.json.gz",
+  "/assets/t.uk.adblock.21ec365f7559.json": {
+   "file": "assets/t.uk.adblock.21ec365f7559.json.gz",
    "type": "application/json",
-   "etag": "\"2ad646ff6a87\""
+   "etag": "\"21ec365f7559\""
   },
   "/assets/t.uk.appearance.7468c8aaed87.json": {
    "file": "assets/t.uk.appearance.7468c8aaed87.json.gz",
@@ -1335,10 +1335,10 @@
    "type": "application/json",
    "etag": "\"b4b9c1982efb\""
   },
-  "/assets/t.zh.adblock.c3a0b4bb36dd.json": {
-   "file": "assets/t.zh.adblock.c3a0b4bb36dd.json.gz",
+  "/assets/t.zh.adblock.398e08814005.json": {
+   "file": "assets/t.zh.adblock.398e08814005.json.gz",
    "type": "application/json",
-   "etag": "\"c3a0b4bb36dd\""
+   "etag": "\"398e08814005\""
   },
   "/assets/t.zh.appearance.2d83da93437d.json": {
    "file": "assets/t.zh.appearance.2d83da93437d.json.gz",
@@ -1455,57 +1455,57 @@
   "de": {
    "file": "shell/de.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"27c7d9048f3f\""
+   "etag": "\"4284e27d45e1\""
   },
   "en": {
    "file": "shell/en.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"ae3b7b0f8b59\""
+   "etag": "\"73c664dca793\""
   },
   "es": {
    "file": "shell/es.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"c1dee3e8b78e\""
+   "etag": "\"2c8dd941b6d7\""
   },
   "fr": {
    "file": "shell/fr.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"6e10e79bcb8a\""
+   "etag": "\"cb71d3305170\""
   },
   "hu": {
    "file": "shell/hu.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"99d74e495a6f\""
+   "etag": "\"41559ad2620f\""
   },
   "it": {
    "file": "shell/it.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"52597a5d3e3a\""
+   "etag": "\"ae92ca488c2d\""
   },
   "pt": {
    "file": "shell/pt.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"9998664ab907\""
+   "etag": "\"61b0e9179de2\""
   },
   "pt_br": {
    "file": "shell/pt_br.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"06dc71b4d333\""
+   "etag": "\"3254803a6329\""
   },
   "ro": {
    "file": "shell/ro.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"524a90750587\""
+   "etag": "\"68eeb184a839\""
   },
   "uk": {
    "file": "shell/uk.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"26154d387d3a\""
+   "etag": "\"d27fd5f0802c\""
   },
   "zh": {
    "file": "shell/zh.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"e0ea0f51b385\""
+   "etag": "\"7e833e34e3e7\""
   }
  },
  "pages": [

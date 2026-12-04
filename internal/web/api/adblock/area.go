@@ -29,6 +29,7 @@ const (
 	RouteRules = "adblock.rules"
 	RouteQPS   = "adblock.client_qps"
 	RouteRecs  = "adblock.records" // G4a: local DNS records
+	RouteStats = "adblock.stats"   // G4b: query statistics
 	maxMinutes = 1440
 	base       = "/api/adblock"
 	statePath  = base + "/state"
@@ -44,6 +45,7 @@ type Deps struct {
 	SetState func(ctx context.Context, on bool) (bool, string, error)
 	Do       func(ctx context.Context, a Action) (bool, string, error) // nil: the slice-b routes answer unavailable
 	Audit    func(event string, names []string)                        // nil: none
+	Stats    func(ctx context.Context) (json.RawMessage, error)        // the query statistics; nil: unavailable (G4b)
 }
 
 // Action is one of the blocker's verbs with its members (ctlproto.Request's).
@@ -97,6 +99,7 @@ func (a *Area) Register(r Registrar) error {
 			Body: []server.Field{{Name: "name", Kind: server.KindStr, Required: true, Min: 1, Max: 254},
 				{Name: "addr", Kind: server.KindStr, Required: true, Min: 2, Max: 45},
 				{Name: "enabled", Kind: server.KindBool, Required: true}}, Handler: a.serveRecords},
+		{ID: RouteStats, Method: http.MethodGet, Pattern: base + "/stats", Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveStats},
 	} {
 		if err := r.Register(rt); err != nil {
 			return err

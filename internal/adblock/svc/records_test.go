@@ -3,8 +3,10 @@
 package svc
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/netip"
+	"strings"
 	"testing"
 )
 
@@ -73,5 +75,18 @@ func TestRecordBoundsAndRefusedSegments(t *testing.T) {
 	l := LAN{Link: "br-lan", Addr: "198.51.100.1/24", Segments: []Segment{{Link: "wlan0", Addr: "bad"}, {Link: "wlan1", Addr: "192.0.2.1/24"}}}
 	if got := l.ownerSegments(); got != nil {
 		t.Fatalf("refused list gave %v", got)
+	}
+}
+
+// G4b-VERB: "stats" answers the handler's report; no client address is in it.
+func TestStatsVerb(t *testing.T) {
+	s, clk := newSvc(t, t.TempDir())
+	s.h.Query.Note("ads.example.", true, netip.MustParseAddr("192.168.10.20"), clk.Wall())
+	rep := s.Call(Request{Verb: "stats"})
+	if !rep.OK || rep.Stats == nil || len(rep.Stats.TopBlocked) != 1 || len(rep.Stats.Hours) != 1 {
+		t.Fatalf("%+v", rep)
+	}
+	if b, _ := json.Marshal(rep); strings.Contains(string(b), "192.168") {
+		t.Fatalf("address in the reply: %s", b)
 	}
 }

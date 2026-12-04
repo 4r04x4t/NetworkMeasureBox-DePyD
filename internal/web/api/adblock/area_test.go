@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -39,6 +40,7 @@ type bed struct {
 	acts   []area.Action
 	code   string
 	status string
+	stats  string // "": the Stats dep answers an error
 	ok     bool
 	audits []string
 	cookie string
@@ -84,6 +86,12 @@ func newBed(t *testing.T) *bed {
 		Do: func(_ context.Context, a area.Action) (bool, string, error) {
 			b.acts = append(b.acts, a)
 			return b.code == "", b.code, nil
+		},
+		Stats: func(context.Context) (json.RawMessage, error) {
+			if b.stats == "" {
+				return nil, errors.New("down")
+			}
+			return json.RawMessage(b.stats), nil
 		},
 		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) }})
 	if err != nil {

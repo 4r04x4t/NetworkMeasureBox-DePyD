@@ -3,7 +3,9 @@
 // their terms, the owner's rules and local names; POST /api/adblock/state {state} switches
 // blocking; /pause {minutes}; /update {}; /lists {preset, enabled}; /rules {kind: allow|deny,
 // name, enabled}; /records {name, addr, enabled} adds or removes a local name (G4a), which the
-// blocker answers only to the owner's segments. Its texts are the network.adblock_* keys
+// blocker answers only to the owner's segments. GET /api/adblock/stats (G4b) gives the top names
+// asked and blocked, the queries and blocked share per hour of the last day (drawn as meters) and
+// the busiest devices as anonymous codes, never addresses. Its texts are the network.adblock_* keys
 // (pages.json text_prefixes). Every value is text.
 
 let c = null;
@@ -42,6 +44,51 @@ function build() {
   card(c.t('network.adblock_title'), n.state, n.today, n.where, n.lists, n.note, c.add(c.el('p'), n.on, n.off),
     c.add(c.el('p'), n.minutes, n.pause, n.update), n.presets.el, n.rules.el, c.add(c.el('p'), n.name, n.allow, n.deny), n.msg);
   buildRecords();
+  buildStats();
+}
+
+// buildStats: the query statistics (G4b).
+function buildStats() {
+  const count = c.t('network.adblock_stats_count');
+  const name = c.t('network.adblock_stats_name');
+  n.stats = { note: c.el('p', 'muted'), hours: c.table([c.t('network.adblock_stats_hour'), c.t('network.adblock_stats_queries'), c.t('network.adblock_stats_blocked')]),
+    asked: c.table([name, count]), blocked: c.table([name, count]), clients: c.table([c.t('network.adblock_stats_client'), count]) };
+  const s = n.stats;
+  card(c.t('network.adblock_stats_title'), s.note, s.hours.el);
+  card(c.t('network.adblock_top_asked'), s.asked.el);
+  card(c.t('network.adblock_top_blocked'), s.blocked.el);
+  card(c.t('network.adblock_top_clients'), c.el('p', 'muted', c.t('network.adblock_clients_note')), s.clients.el);
+}
+
+// meterCell: a cell with a meter of value out of max and its text.
+function meterCell(value, max, text) {
+  const m = c.el('meter');
+  m.min = 0;
+  m.max = max;
+  m.value = value;
+  return c.add(c.el('td'), m, c.el('span', '', ' ' + text));
+}
+
+function hourRow(h, most) {
+  const q = num(h.queries) ?? 0;
+  const share = num(h.blocked_share);
+  const when = new Date((num(h.start_ts) ?? 0) * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return c.add(c.el('tr'), c.el('td', '', when), meterCell(q, most, String(q)),
+    share === null ? c.el('td') : meterCell(share, 1, Math.round(share * 100) + ' %'));
+}
+
+function fillStats(v) {
+  const s = n.stats;
+  const hours = list(v.hours).map(obj);
+  const most = Math.max(1, ...hours.map((h) => num(h.queries) ?? 0));
+  let note = c.t('network.adblock_stats_note');
+  if (hours.length === 0) note = c.t('network.adblock_stats_none');
+  else if (v.estimated === true) note = c.t('network.adblock_stats_estimated');
+  c.bind(s.note, note);
+  c.refill(s.hours.body, hours, (h) => hourRow(h, most));
+  for (const [t, rows] of [[s.asked, v.top_asked], [s.blocked, v.top_blocked], [s.clients, v.top_clients]]) {
+    c.refill(t.body, list(rows).map(obj), (e) => textRow([str(e.key), String(num(e.count) ?? 0)]));
+  }
 }
 
 // buildRecords: the owner's local names (G4a).
@@ -161,6 +208,16 @@ async function loadAdblock() {
   }
 }
 
+async function loadStats() {
+  const mine = c;
+  try {
+    const v = obj(await c.api('/api/adblock/stats'));
+    if (c === mine && n) fillStats(v);
+  } catch (e) {
+    if (c === mine && n) c.bind(n.stats.note, c.t('network.adblock_unreachable'));
+  }
+}
+
 const switchAdblock = (state) => abCall('/api/adblock/state', { state });
 
 function abError(e) {
@@ -184,7 +241,7 @@ async function abCall(path, body, msg = n.msg, refuse = abError) {
   } catch (e) {
     if (c === mine && n) c.say(msg, refuse(e));
   }
-  if (c === mine && n) await loadAdblock();
+  if (c === mine && n) await Promise.all([loadAdblock(), loadStats()]);
   return ok;
 }
 
@@ -194,6 +251,7 @@ export default {
     c = ctx;
     build();
     loadAdblock();
+    loadStats();
   },
   update() {},
   unmount() {

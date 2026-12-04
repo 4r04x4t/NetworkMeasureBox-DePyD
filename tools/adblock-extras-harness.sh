@@ -1,6 +1,6 @@
 #!/bin/bash
 # The DNS blocker extras' root harness (package G4): TestHarnessExtras (local names answered to
-# the owner's segment only, on the real UDP loop, port 53) as user nmb-adblock under
+# the owner's segment only, on the real UDP loop, port 53); G4b: query statistics with clients as hashes as user nmb-adblock under
 # packaging/systemd/nmb-adblock.service's [Service] settings, in a network namespace of its own
 # (systemd-run NetworkNamespacePath), so the running service and the machine are never touched.
 #

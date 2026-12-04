@@ -48,6 +48,8 @@ type Handler struct {
 	// Owner is true for a source in one of the owner's segments (not a guest one); nil: none,
 	// so local records are answered to nobody (package G4a).
 	Owner func(netip.Addr) bool
+	// Query is the query statistics (G4b); nil: none kept.
+	Query *QueryStats
 }
 
 // Answer gives the packed answer to raw, or nil (dropped), for an unknown source.
@@ -68,6 +70,7 @@ func (h *Handler) AnswerFrom(ctx context.Context, raw []byte, tcp bool, from net
 	h.Stats.count(OutQuery)
 	m, out := h.decide(ctx, q, from)
 	h.Stats.count(out)
+	h.Query.Note(q.Name, out == OutBlocked, from, h.Clock.Wall())
 	return pack(m, q, tcp)
 }
 

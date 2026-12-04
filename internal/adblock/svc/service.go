@@ -58,7 +58,8 @@ func New(clk clock.Clock, store Store) *Service {
 	pool := &upstream.Pool{Clock: clk, Exchange: upstream.Exchange}
 	s := &Service{Clock: clk, Store: store, LANPath: LANFile, pool: pool, update: make(chan struct{}, 1)}
 	s.h = &serve.Handler{Clock: clk, Cache: &cache.Cache{Clock: clk, MaxTTL: CacheTTLMax}, Up: pool, Stats: &serve.Stats{},
-		Limit: serve.NewClientLimit(serve.DefaultQPS), Allowed: s.srv.allowed, Owner: s.own.owner}
+		Limit: serve.NewClientLimit(serve.DefaultQPS), Allowed: s.srv.allowed, Owner: s.own.owner,
+		Query: serve.NewQueryStats()}
 	return s
 }
 

@@ -1919,5 +1919,19 @@
   "network.adblock_record_add": "Añadir nombre",
   "network.adblock_records_none": "No hay nombres locales.",
   "network.adblock_bad_addr": "No es una dirección IPv4 o IPv6.",
-  "network.adblock_records_full": "No queda espacio: como máximo 200 nombres locales y 8 direcciones por nombre."
+  "network.adblock_records_full": "No queda espacio: como máximo 200 nombres locales y 8 direcciones por nombre.",
+  "network.adblock_stats_title": "Consultas de las últimas 24 horas",
+  "network.adblock_stats_note": "Por hora: las consultas y la parte bloqueada. Solo en memoria; tras un reinicio empieza vacío.",
+  "network.adblock_stats_estimated": "Muchísimos nombres distintos: las cifras del ranking son mínimos.",
+  "network.adblock_stats_none": "Aún no hay consultas contadas.",
+  "network.adblock_stats_hour": "Hora",
+  "network.adblock_stats_queries": "Consultas",
+  "network.adblock_stats_blocked": "Bloqueadas",
+  "network.adblock_stats_name": "Nombre",
+  "network.adblock_stats_count": "Cantidad",
+  "network.adblock_stats_client": "Dispositivo",
+  "network.adblock_top_asked": "Nombres más consultados (hoy)",
+  "network.adblock_top_blocked": "Nombres más bloqueados (hoy)",
+  "network.adblock_top_clients": "Dispositivos más activos (hoy)",
+  "network.adblock_clients_note": "Los dispositivos aparecen como códigos anónimos, nunca como direcciones. Los códigos cambian al reiniciar el bloqueador."
 }

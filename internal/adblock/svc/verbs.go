@@ -25,6 +25,7 @@ type Reply struct {
 	Status *Status       `json:"status,omitempty"`
 	Log    *svclog.State `json:"log,omitempty"`
 	Tail   *obslog.Page  `json:"tail,omitempty"`
+	Stats  *serve.Report `json:"stats,omitempty"` // "stats" (G4b)
 }
 
 // Today is the day's counts; Share is null without queries (never 0).
@@ -99,6 +100,9 @@ func (s *Service) Call(r Request) Reply {
 		return s.setQPS(r.QPS)
 	case "records.set":
 		return s.setRecord(r.Name, r.Addr, r.Enabled)
+	case "stats":
+		st := s.h.Query.Report(s.Clock.Wall())
+		return Reply{OK: true, Stats: &st}
 	}
 	return Reply{Code: "invalid"}
 }

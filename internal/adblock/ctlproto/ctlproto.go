@@ -47,8 +47,9 @@ type Reply struct {
 	OK     bool            `json:"ok"`
 	Code   string          `json:"code,omitempty"` // invalid, busy
 	Status json.RawMessage `json:"status,omitempty"`
-	Log    json.RawMessage `json:"log,omitempty"`  // log.get, log.level: the level in force
-	Tail   json.RawMessage `json:"tail,omitempty"` // log.tail: a page of lines
+	Log    json.RawMessage `json:"log,omitempty"`   // log.get, log.level: the level in force
+	Tail   json.RawMessage `json:"tail,omitempty"`  // log.tail: a page of lines
+	Stats  json.RawMessage `json:"stats,omitempty"` // stats: the query statistics (G4b)
 }
 
 // Decode reads one request strictly: one object, known fields only, nothing after it.
