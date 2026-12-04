@@ -1,0 +1,12 @@
+# Software update trigger (package P-02, docs/briefs/P-02.md 3): when nmbd has staged a checked
+# release (its state folder's update/ready, written last), start the root helper once. nmbd itself
+# never writes /usr; it only writes its own state folder.
+[Unit]
+Description=NetworkMeasureBox staged update watch
+
+[Path]
+PathExists=/var/lib/nmbd/update/ready
+Unit=nmb-update.service
+
+[Install]
+WantedBy=multi-user.target
