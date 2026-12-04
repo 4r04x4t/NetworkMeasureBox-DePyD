@@ -45,7 +45,7 @@ A **key row** has these members (absent optional members take the value in brack
 | `alternatives` | literal words valid beside the type, each with the value it means: `[{word, means}]` (`means` `""` = not set) |
 | `empty_allowed` | (false) `""` is valid beside the type and means "not set" (or "detect", with `default_rule: detect`) |
 | `unknown_items` | (`refuse`) for lists: `drop` drops an invalid item with a warning instead of refusing the value |
-| `separators` | (`[","]`) read separators of a list; the written separator is always `,` |
+| `separators` | (`[",", ";"]`) read separators of a list; white space always separates too (no item type admits it; SCHEDFIX2); the written separator is always `,` |
 | `schemes` | URL schemes a `url` key takes (O-F04-133) |
 | `cidr_form` | `interface` (host bits kept as written) or `network` (host bits zero) (O-F04-154) |
 | `prefix_min`, `prefix_max` | prefix length limits of a `cidr4`/`cidr6` or `ipv4mask` key |

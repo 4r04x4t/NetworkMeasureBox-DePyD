@@ -138,3 +138,28 @@ func TestBoxKeysAreWritable(t *testing.T) {
 		}
 	}
 }
+
+// AUTO follow-up: an unset box key is in config.get as null with its config_meta member (the
+// page enables a field by config_meta, not by a value), and server_id takes "auto" back.
+func TestBoxKeysUnsetServed(t *testing.T) {
+	b, bs := boxBed(t, actionsAll)
+	got := b.get()
+	metas := got["config_meta"].(map[string]any)
+	for _, k := range []string{"speedtest_server_id", "speedtest.schedule_cron", "iperf.extra_servers", "data_cap.wired_mb", "data_cap.wifi_mb",
+		"data_cap.usb_mb", "data_cap.lag_mb", "data_cap.period", "idle_threshold_mode", "idle_threshold_percent", "idle_threshold_kbps", "iperf_target_host",
+		"iperf_port", "speedtest.schedule_mode", "speedtest.automated_engine", "speedtest.mixed_engines"} { // every field of the automation page {
+		if v, ok := got[k]; !ok || (k == "speedtest_server_id" && v != nil && v != "auto") {
+			t.Errorf("%s: %v %v", k, v, ok)
+		}
+		if _, ok := metas[k]; !ok {
+			t.Errorf("%s: no config_meta", k)
+		}
+	}
+	if a := b.set(`"speedtest_server_id":"2265"`); a.status != 200 || bs.m["speedtest.server_id"] != "2265" {
+		t.Fatalf("set: %d %s", a.status, a.body)
+	}
+	if a := b.set(`"speedtest_server_id":"auto"`); a.status != 200 {
+		t.Fatalf("auto: %d %s", a.status, a.body)
+	}
+	t.Logf("server_id after auto: %v", b.get()["speedtest_server_id"])
+}

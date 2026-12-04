@@ -1606,3 +1606,79 @@ test('tailscale page: an auth key is checked, sent once with the password, and l
   assert.equal(field(env, 'auth_key').value, '');
   has(env, 'State: connected · Online');
 });
+
+// AUTO follow-up: the automation page enables a field by config_meta, not by a value: unset keys
+// (null, as config.get sends them) are editable and saved; the Ookla "Choose server" list.
+function autoBox(more = {}) {
+  const metas = {};
+  const body = { 'speedtest.schedule_mode': 'scheduled', 'speedtest.schedule_cron': null, 'speedtest.automated_engine': 'all',
+    'speedtest.mixed_engines': 'cloudflare', speedtest_server_id: null, iperf_target_host: null, iperf_port: 5201,
+    idle_threshold_mode: 'percent', idle_threshold_percent: 2, idle_threshold_kbps: 500, 'data_cap.wired_mb': null,
+    'data_cap.wifi_mb': null, 'data_cap.usb_mb': null, 'data_cap.lag_mb': null, 'data_cap.period': null, 'iperf.extra_servers': null,
+    web_settings: 'on', ...more };
+  for (const k of Object.keys(body)) if (k !== 'web_settings') metas[k] = { source: 'default', locked: false };
+  body.config_meta = metas;
+  return body;
+}
+
+test('automation: unset keys are editable; the server id is saved by its API name', async () => {
+  const env = await boot('/speed/automation', { api: (u) => (u === '/api/config' ? autoBox() : u === '/api/automation' ? { schedule: { kind: 'interval' } } : null) });
+  for (const name of ['server_id', 'iperf_host', 'iperf_port', 'gate_pct', 'gate_kbps', 'data_cap_wired_mb', 'data_cap_lag_mb', 'cron']) {
+    assert.equal(field(env, name).disabled, false, name + ' is disabled');
+  }
+  assert.equal(field(env, 'server_id').value, '');
+  env.box.post = (u) => (u === '/api/config' ? json(200, { saved_keys: [], warnings: [] }) : null);
+  field(env, 'server_id').value = '2265';
+  field(env, 'data_cap_wired_mb').value = '5000';
+  field(env, 'current_password').value = 'right-password';
+  env.submit();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/config');
+  assert.deepEqual(p.body, { speedtest_server_id: '2265', 'data_cap.wired_mb': '5000', current_password: 'right-password' });
+});
+
+test('automation: a key missing from config_meta or locked stays read only', async () => {
+  const b = autoBox();
+  delete b.config_meta.speedtest_server_id;
+  b.config_meta.iperf_port.locked = true;
+  const env = await boot('/speed/automation', { api: (u) => (u === '/api/config' ? b : u === '/api/automation' ? {} : null) });
+  assert.equal(field(env, 'server_id').disabled, true);
+  assert.equal(field(env, 'iperf_port').disabled, true);
+  assert.equal(field(env, 'iperf_host').disabled, false);
+});
+
+test('automation: Choose server lists Ookla servers, search filters, a pick fills the id, automatic empties it', async () => {
+  const list = { servers: [{ id: 2265, sponsor: 'SzemerNet', location: 'Szeged', country: 'Hungary' },
+    { id: 11500, sponsor: 'Digi', location: 'Timisoara', country: 'Romania', distance_km: 98.4 }, { id: 'x', sponsor: '<b>' }] };
+  let gets = 0;
+  const env = await boot('/speed/automation', { api: (u) => {
+    if (u === '/api/automation/ookla_servers') { gets++; return list; }
+    return u === '/api/config' ? autoBox({ speedtest_server_id: 11500 }) : u === '/api/automation' ? {} : null;
+  } });
+  button(env, 'Choose server').on.click();
+  await env.settle();
+  assert.equal(gets, 1);
+  const pick = field(env, 'ookla_pick');
+  assert.deepEqual(pick.children.map((o) => o.text), ['Automatic (nearest)', '#2265 · SzemerNet · Szeged, Hungary', '#11500 · Digi · Timisoara, Romania · 98 km']);
+  assert.equal(pick.value, '11500');
+  field(env, 'ookla_find').value = 'hung';
+  field(env, 'ookla_find').on.input();
+  assert.equal(pick.children.length, 2);
+  pick.value = '2265';
+  pick.on.change();
+  assert.equal(field(env, 'server_id').value, '2265');
+  pick.value = '';
+  pick.on.change();
+  assert.equal(field(env, 'server_id').value, '');
+});
+
+test('automation: the server list says rate_limited and busy', async () => {
+  let answer = refusal(429, 'rate_limited');
+  const env = await boot('/speed/automation', { api: (u) => (u === '/api/automation/ookla_servers' ? { res: answer } : u === '/api/config' ? autoBox() : {}) });
+  button(env, 'Choose server').on.click();
+  await env.settle();
+  answer = refusal(409, 'busy');
+  button(env, 'Choose server').on.click();
+  await env.settle();
+  has(env, 'An Ookla test is running; try again when it has ended.');
+});

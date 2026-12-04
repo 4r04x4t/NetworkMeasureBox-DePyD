@@ -73,3 +73,16 @@ func homeReady(home, tmp string) error {
 	_ = f.Close()
 	return os.Remove(name)
 }
+
+// Servers runs the program's server list once (no test; the same home and hash checks as Run).
+func (l *Local) Servers(ctx context.Context) Output {
+	if err := homeReady(l.Home, l.TmpDir); err != nil {
+		l.log("ookla_home_unwritable")
+		return Output{Exit: -1, HomeUnwritable: true}
+	}
+	if err := verifyProgram(l.Install); err != nil {
+		l.log("ookla_hash_mismatch")
+		return Output{Exit: -1, Unavailable: true}
+	}
+	return l.exec(ctx, serversArgv())
+}

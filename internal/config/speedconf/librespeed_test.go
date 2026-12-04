@@ -76,3 +76,17 @@ func countCode(issues []Issue, code string) int {
 	}
 	return n
 }
+
+// SCHEDFIX2: a list written with spaces or semicolons (as on the boxes: "iperf3 librespeed")
+// reads as its items, with no issue.
+func TestSpeedconfListSeparators(t *testing.T) {
+	for _, in := range []string{"iperf3 librespeed", "iperf3;librespeed", "iperf3 ; librespeed", " iperf3  librespeed "} {
+		s := Read(confDir(t, "[speedtest]\nmixed_engines = "+in+"\n"))
+		if !reflect.DeepEqual(s.Speedtest.MixedEngines, []string{"iperf3", "librespeed"}) {
+			t.Errorf("%q: mixed_engines %v", in, s.Speedtest.MixedEngines)
+		}
+		if len(s.Issues) != 0 {
+			t.Errorf("%q: issues %v", in, s.Issues)
+		}
+	}
+}

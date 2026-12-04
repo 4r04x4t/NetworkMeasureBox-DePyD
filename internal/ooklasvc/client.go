@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 
@@ -46,3 +47,37 @@ func cancelled(ctx context.Context, o ookla.Output) ookla.Output {
 	}
 	return o
 }
+
+// ServerList asks the service for the program's server list (package AUTO follow-up): the
+// parsed list, or the refusal code (rate_limited, busy), or an error when the service cannot be
+// reached or its answer is not a list.
+func ServerList(dial Dial) func(ctx context.Context) ([]ookla.ServerInfo, string, error) {
+	return func(ctx context.Context) ([]ookla.ServerInfo, string, error) {
+		c, err := dial(ctx)
+		if err != nil {
+			return nil, "", err
+		}
+		defer func() { _ = c.Close() }()
+		stop := context.AfterFunc(ctx, func() { _ = c.Close() })
+		defer stop()
+		req, _ := json.Marshal(Request{Op: opServers})
+		if _, err := c.Write(append(req, '\n')); err != nil {
+			return nil, "", err
+		}
+		line, err := bufio.NewReaderSize(io.LimitReader(c, responseMax+1), 64<<10).ReadBytes('\n')
+		var r Response
+		if err != nil || len(line) > responseMax || json.Unmarshal(line, &r) != nil {
+			return nil, "", errAnswer
+		}
+		if r.Refused != "" {
+			return nil, r.Refused, nil
+		}
+		if r.Output == nil || r.Output.Exit != 0 {
+			return nil, "", errAnswer
+		}
+		list, err := ookla.ParseServers(r.Output.Stdout)
+		return list, "", err
+	}
+}
+
+var errAnswer = errors.New("ooklasvc: no server list")

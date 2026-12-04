@@ -9,6 +9,7 @@
 package auto
 
 import (
+	"context"
 	"errors"
 	"net"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 	"nmb/internal/config/speedconf"
 	"nmb/internal/speed/budget"
 	"nmb/internal/speed/cron"
+	"nmb/internal/speed/ookla"
 	"nmb/internal/speed/runner"
 	"nmb/internal/web/server"
 )
@@ -30,12 +32,15 @@ import (
 const (
 	RouteGet  = "automation.get"
 	RouteTest = "automation.test_server"
-	base      = "/api/automation"
-	maxServer = 262 // [v6]:port, or a 253-byte name and its port
-	testGap   = 60 * time.Second
-	jobKind   = "speed" // the speed area answers GET /api/jobs/speed-<id>
-	engOokla  = "ookla"
-	engAll    = "all"
+	// RouteOoklaServers is the list of Ookla's servers nearest to the box (no test).
+	RouteOoklaServers = "automation.ookla_servers"
+	ooklaListBound    = 30 * time.Second
+	base              = "/api/automation"
+	maxServer         = 262 // [v6]:port, or a 253-byte name and its port
+	testGap           = 60 * time.Second
+	jobKind           = "speed" // the speed area answers GET /api/jobs/speed-<id>
+	engOokla          = "ookla"
+	engAll            = "all"
 )
 
 // Runner is the part of the runner the area uses (*runner.Runner).
@@ -50,6 +55,9 @@ type Deps struct {
 	Runner   Runner
 	Settings func() speedconf.Settings
 	Auto     func() runner.Auto
+	// OoklaServers is nmb-ookla.service's server list (ooklasvc.ServerList): the list, or a
+	// refusal code (rate_limited, busy), or an error; nil: no Ookla on this box.
+	OoklaServers func(ctx context.Context) ([]ookla.ServerInfo, string, error)
 }
 
 // Area is the automation area.
@@ -79,6 +87,8 @@ func (a *Area) Register(r Registrar) error {
 		{ID: RouteGet, Method: http.MethodGet, Pattern: base, Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveGet},
 		{ID: RouteTest, Method: http.MethodPost, Pattern: base + "/test_server", Role: server.RoleOwner, Rate: server.RateAction,
 			MaxBody: 512, Body: body, Handler: a.serveTest},
+		{ID: RouteOoklaServers, Method: http.MethodGet, Pattern: base + "/ookla_servers", Role: server.RoleOwner, Rate: server.RateAction,
+			Handler: a.serveOoklaServers},
 	} {
 		if err := r.Register(rt); err != nil {
 			return err
@@ -259,4 +269,36 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// serveOoklaServers is the program's server list through nmb-ookla.service: nearest first; the
+// service keeps it an hour and runs the program for it at most once a minute (rate_limited).
+func (a *Area) serveOoklaServers(r *server.Request) server.Answer {
+	if a.d.OoklaServers == nil {
+		return server.Answer{Err: &server.Error{Code: server.CodeNotConfigured, Detail: "no Ookla on this box"}}
+	}
+	ctx, cancel := a.d.Clock.WithTimeout(r.Ctx, ooklaListBound)
+	defer cancel()
+	list, refused, err := a.d.OoklaServers(ctx)
+	switch {
+	case refused == "rate_limited":
+		return server.Answer{Err: &server.Error{Code: server.CodeRateLimited, Detail: "one server list a minute", RetryAfterS: 60}}
+	case refused != "":
+		return server.Answer{Err: &server.Error{Code: "busy", Detail: "an Ookla test runs"}}
+	case err != nil:
+		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "the Ookla service gave no server list"}}
+	}
+	if list == nil {
+		list = []ookla.ServerInfo{}
+	}
+	return server.Answer{Body: map[string]any{"servers": list, "distance_given": distanceGiven(list)}}
+}
+
+func distanceGiven(list []ookla.ServerInfo) bool {
+	for _, s := range list {
+		if s.Distance != nil {
+			return true
+		}
+	}
+	return false
 }

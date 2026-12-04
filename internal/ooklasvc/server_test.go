@@ -24,7 +24,7 @@ type svcBed struct {
 	s     *Server
 }
 
-func newSvc(t *testing.T, peer uint32, run Runner) *svcBed {
+func newSvc(t *testing.T, peer uint32, run Runner, setup ...func(*Server)) *svcBed {
 	t.Helper()
 	b := &svcBed{path: filepath.Join(t.TempDir(), "o.sock")}
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: b.path, Net: "unix"})
@@ -39,6 +39,9 @@ func newSvc(t *testing.T, peer uint32, run Runner) *svcBed {
 		}
 	}
 	b.s = &Server{Listener: ln, PeerUID: peer, Run: run, Clock: nmbclock.New(nil, nil)}
+	for _, f := range setup {
+		f(b.s)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go func() { _ = b.s.Serve(ctx) }()
