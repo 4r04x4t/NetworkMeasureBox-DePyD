@@ -51,6 +51,7 @@ type Status struct {
 	Rules      int          `json:"rules"`
 	Router     *RouterLinks `json:"router,omitempty"`
 	VPN        *VPNStatus   `json:"vpn,omitempty"`
+	OVPN       *VPNStatus   `json:"ovpn,omitempty"` // OpenVPN (N-14b)
 	Forwarding bool         `json:"forwarding"`
 	FwdOwners  []string     `json:"forwarding_owners"`
 	// PortForwards is the number of port forwards in nmb_nat (router mode only).
@@ -95,10 +96,13 @@ type Controller struct {
 	fwdOn     bool
 	fwd6On    bool
 
-	vpn        *VPN
-	vpnOK      bool   // nmb_vpn is in the kernel and verified
-	vpnApplied string // canonical text of nmb_vpn in the kernel ("": none)
-	raOK       bool   // the uplinks keep their router adverts with IPv6 forwarding on
+	vpn         *VPN
+	vpnOK       bool   // nmb_vpn is in the kernel and verified
+	vpnApplied  string // canonical text of nmb_vpn in the kernel ("": none)
+	ovpn        *OVPN
+	ovpnOK      bool   // nmb_ovpn is in the kernel and verified
+	ovpnApplied string // canonical text of nmb_ovpn in the kernel ("": none)
+	raOK        bool   // the uplinks keep their router adverts with IPv6 forwarding on
 
 	flood floodState
 
@@ -123,7 +127,16 @@ func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
 	if vpn {
 		links = WithVPN(links)
 	}
-	defer func() { c.vpnStep(ctx, s, links); c.floodStep(ctx, links); c.raOK = c.raSafe(links) }()
+	ovpn := c.ovpn != nil && ovpnLink(s)
+	if ovpn {
+		links = WithOVPN(links)
+	}
+	defer func() {
+		c.vpnStep(ctx, s, links)
+		c.ovpnStep(ctx, s, links)
+		c.floodStep(ctx, links)
+		c.raOK = c.raSafe(links)
+	}()
 	c.st = Status{Enforce: on, OwnerLinks: []string{}, Uplinks: names(links, untrusted), Foreign: names(links, func(r string) bool { return r == RoleForeign }), Router: c.router}
 	if !on {
 		c.off(ctx, code)
@@ -150,6 +163,9 @@ func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
 	}
 	if vpn {
 		model = vpnInput(model, *c.vpn)
+	}
+	if ovpn {
+		model = ovpnInput(model, *c.ovpn)
 	}
 	if c.iperfOn() {
 		if c.router == nil {

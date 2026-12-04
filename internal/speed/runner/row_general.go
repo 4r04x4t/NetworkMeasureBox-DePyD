@@ -55,7 +55,7 @@ func (b *boundDialer) dial(ctx context.Context, network, addr string) (net.Conn,
 	if b.family == 6 {
 		tcp = "tcp6"
 	}
-	return b.r.o.Dial(ctx, tcp, netip.AddrPortFrom(ip, uint16(p)).String()) // #nosec G115 -- 16 bits parsed
+	return b.r.runDial()(ctx, tcp, netip.AddrPortFrom(ip, uint16(p)).String()) // #nosec G115 -- 16 bits parsed
 }
 
 // addr is the host's address of the bound family.
@@ -116,6 +116,7 @@ type httpRecord struct {
 // rowExtras maps an HTTP engine's record to its row: ping and jitter when measured, and the
 // client address only when it is a public one (REQ-CL-0175, REQ-CL-0199; else NULL).
 func (r *Runner) rowExtras(row *speedstore.Row, res speed.Result, j *job) {
+	r.boundColumns(row)
 	if !r.multi() || r.codeOf(j) == engineCode || len(res.RawJSON) == 0 {
 		return
 	}

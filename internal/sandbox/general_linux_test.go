@@ -313,6 +313,8 @@ func TestGeneralSockoptRule(t *testing.T) {
 		// the traceroute's hop limit and error queue (G3a)
 		{syscall.IPPROTO_IP, syscall.IP_TTL}, {syscall.IPPROTO_IP, syscall.IP_RECVERR},
 		{syscall.IPPROTO_IPV6, syscall.IPV6_UNICAST_HOPS}, {syscall.IPPROTO_IPV6, syscall.IPV6_RECVERR},
+		// the speed tests' pin to the measuring uplink (G5c)
+		{syscall.SOL_SOCKET, syscall.SO_BINDTODEVICE},
 	} {
 		allowed[ok] = true
 		if got := opt(ok[0], ok[1]); got != seccompRetAllow {

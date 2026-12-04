@@ -54,6 +54,12 @@ func (r *Runner) versionOf(*job) string { return r.o.EngineVersion }
 // keepRow: a scheduled iPerf3 run's busy or unreachable server writes no row (statusOf).
 func (r *Runner) keepRow(*job) bool { return false }
 
+// routeOf is the link of the default route of the family: the router's runs are not bound.
+func (r *Runner) routeOf(family int) (string, error) { return r.o.Links.Route(family) }
+
+// runDial is the unbound dialer on the router.
+func (r *Runner) runDial() speed.DialFunc { return r.o.Dial }
+
 // rowExtras adds nothing on the router.
 func (r *Runner) rowExtras(*speedstore.Row, speed.Result, *job) {}
 

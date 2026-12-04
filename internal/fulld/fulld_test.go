@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	ovpnsvc "nmb/internal/ovpn/svc"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -371,4 +372,11 @@ func refusedDecl(d ast.Decl) bool {
 	}
 	g, ok := d.(*ast.GenDecl)
 	return ok && g.Tok == token.VAR
+}
+
+// N-14c: nmbd dials nmb-ovpn's own socket.
+func TestOVPNSocketIsTheService(t *testing.T) {
+	if ovpnSocket != ovpnsvc.SocketPath {
+		t.Fatal(ovpnSocket)
+	}
 }

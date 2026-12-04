@@ -53,10 +53,12 @@ type Loop struct {
 	// LAN is router mode's LAN prefix for the forward check (nil: the mode's LAN plan).
 	LAN func() netip.Prefix
 
-	vpnOnce sync.Once
-	vpnCh   chan vpnCall
-	fwdOnce sync.Once
-	fwdCh   chan fwdCall
+	vpnOnce  sync.Once
+	vpnCh    chan vpnCall
+	ovpnOnce sync.Once
+	ovpnCh   chan ovpnCall
+	fwdOnce  sync.Once
+	fwdCh    chan fwdCall
 
 	fo         failover
 	reaper     *link.Reaper
@@ -196,6 +198,8 @@ func (l *Loop) Run(ctx context.Context) {
 		case <-l.nudges(): // the page's flood settings (SEC-FLOOD)
 		case c := <-l.vpnCalls():
 			l.vpn(ctx, c)
+		case c := <-l.ovpnCalls():
+			l.ovpn(ctx, c)
 		case c := <-l.fwdCalls():
 			l.forward(ctx, c)
 		case c := <-calls:
