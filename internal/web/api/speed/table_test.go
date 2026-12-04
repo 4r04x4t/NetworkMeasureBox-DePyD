@@ -19,6 +19,9 @@ func TestS02_RoutesMatchTable(t *testing.T) {
 		"speed.stop":        {ID: "speed.stop", Method: "POST", Pattern: "/api/speedtest/stop", Role: "O", Rate: "a"},
 		"speed.stop.cancel": {ID: "speed.stop.cancel", Method: "POST", Pattern: "/api/speedtest/cancel", Role: "O", Rate: "a"},
 		"speed.results":     {ID: "speed.results", Method: "GET", Pattern: "/api/speed/results", Role: "O", Rate: "r"},
+		"speed.antiban":     {ID: "speed.antiban", Method: "GET", Pattern: "/api/speed/anti-ban", Role: "O", Rate: "r"},
+		"speed.antiban.clear": {ID: "speed.antiban.clear", Method: "POST", Pattern: "/api/speed/anti-ban/clear", Role: "O",
+			Rate: "a"},
 	}
 	b := newBed(t)
 	got := 0

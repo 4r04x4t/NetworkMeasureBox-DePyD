@@ -249,3 +249,46 @@ func TestPausedListsRefusedEngine(t *testing.T) {
 		t.Fatalf("still paused after the end: %+v", g)
 	}
 }
+
+// HEAL slice 2 (Python anti_ban.clear_quarantine): ClearPause ends a pause at once and the
+// engine runs again; refusals in a row restart from 30 min; an engine not of the set is refused;
+// the cleared record is saved (a restart keeps it cleared); clearing a free engine lists nothing.
+func TestClearPause(t *testing.T) {
+	m := newMulti(t, nil, nil)
+	store := &memPauses{}
+	o := m.r.o
+	o.Pauses = store
+	r, err := New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.r.Close()
+	m.r = r
+	defer r.Close()
+	m.ls.set(refusing(0))
+	if _, err := m.r.ClearPause("nope"); err != ErrNotInSet {
+		t.Fatalf("unknown engine: %v", err)
+	}
+	if got, err := m.r.ClearPause(ClearAll); err != nil || len(got) != 0 {
+		t.Fatalf("nothing paused: %v %v", got, err)
+	}
+	m.personEngine("librespeed")
+	m.personEngine("librespeed")
+	if len(m.ls.calls()) != 1 {
+		t.Fatal("not paused")
+	}
+	got, err := m.r.ClearPause("librespeed")
+	if err != nil || len(got) != 1 || got[0] != "librespeed" || len(m.r.Paused()) != 0 {
+		t.Fatalf("clear: %v %v paused %v", got, err, m.r.Paused())
+	}
+	if rec, _ := store.Load("librespeed"); rec.PauseUntilMs != 0 || rec.Refusals != 0 {
+		t.Fatalf("stored record not cleared: %+v", rec)
+	}
+	m.personEngine("librespeed")
+	if len(m.ls.calls()) != 2 {
+		t.Fatal("not started after clear")
+	}
+	if p := m.r.Paused(); len(p) != 1 || p[0].LeftMs != 30*60_000 {
+		t.Fatalf("after a new refusal: %+v, want 30 min left", p)
+	}
+}

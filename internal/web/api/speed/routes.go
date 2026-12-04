@@ -55,7 +55,7 @@ func (a *Area) routes() []server.Route {
 		{Name: "cursor", Kind: server.KindStr, Min: 1, Max: maxCursor, Check: cursorChars},
 		{Name: "status", Kind: server.KindEnum, Enum: []string{statusOK, statusError, statusAll}},
 	}
-	return []server.Route{
+	return append([]server.Route{
 		{ID: RouteRun, Method: http.MethodPost, Pattern: pathRun, Role: server.RoleOwner, Rate: server.RateAction,
 			Body: run, Handler: a.serveRun},
 		{ID: RouteStop, Method: http.MethodPost, Pattern: pathStop, Role: server.RoleOwner, Rate: server.RateAction,
@@ -64,7 +64,7 @@ func (a *Area) routes() []server.Route {
 			Rate: server.RateAction, Handler: a.serveStop},
 		{ID: RouteResults, Method: http.MethodGet, Pattern: pathResults, Role: server.RoleOwner, Rate: server.RateRead,
 			Query: results, Handler: a.serveResults},
-	}
+	}, a.antiBanRoutes()...)
 }
 
 // ifnameOK is the grammar of a Linux interface name: 1..15 bytes, no '/', no space, not . or ..

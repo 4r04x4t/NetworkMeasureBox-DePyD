@@ -187,6 +187,24 @@ func (f *fakeRunner) Paused() []runner.EnginePause {
 	return append([]runner.EnginePause(nil), f.paused...)
 }
 
+func (f *fakeRunner) ClearPause(engine string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if engine != runner.ClearAll && engine != "librespeed" && engine != "iperf3" {
+		return nil, runner.ErrNotInSet
+	}
+	out, keep := []string{}, f.paused[:0]
+	for _, p := range f.paused {
+		if engine == runner.ClearAll || p.Engine == engine {
+			out = append(out, p.Engine)
+		} else {
+			keep = append(keep, p)
+		}
+	}
+	f.paused = keep
+	return out, nil
+}
+
 func (f *fakeRunner) setPaused(p ...runner.EnginePause) {
 	f.mu.Lock()
 	f.paused = p
@@ -283,6 +301,7 @@ type bed struct {
 	srv    *server.Server
 	cookie string
 	csrf   string
+	audits []string
 }
 
 func newBed(t testing.TB) *bed {
@@ -292,7 +311,8 @@ func newBed(t testing.TB) *bed {
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)
 	b.cookie = base64.RawURLEncoding.EncodeToString(raw)
-	area, err := speed.New(speed.Deps{Clock: b.clk, Runner: b.run, Rows: b.rows, Engine: func() string { return b.engine }})
+	area, err := speed.New(speed.Deps{Clock: b.clk, Runner: b.run, Rows: b.rows, Engine: func() string { return b.engine },
+		Audit: func(ev string, names []string) { b.audits = append(b.audits, ev+":"+strings.Join(names, ",")) }})
 	if err != nil {
 		t.Fatal(err)
 	}

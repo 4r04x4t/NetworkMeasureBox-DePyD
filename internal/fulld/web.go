@@ -243,7 +243,7 @@ func speedArea(p routerd.GeneralParts) (*speed.Area, error) {
 		}
 		return string(read().Speedtest.AutomatedEngine)
 	}
-	d := speed.Deps{Clock: p.Clock, Runner: p.Runner, Rows: p.Store, Engine: engine}
+	d := speed.Deps{Clock: p.Clock, Runner: p.Runner, Rows: p.Store, Engine: engine, Audit: p.Audit}
 	if st := historyOf(p); st != nil { // the history database (S-02x): cursor v2
 		d.Rows, d.HistoryRows = historyRows{st: st}, true
 	}

@@ -32,6 +32,8 @@ type Runner interface {
 	Status() runner.Status
 	// Paused is the engines in a refusal pause and when each ends (package M-06 follow-up).
 	Paused() []runner.EnginePause
+	// ClearPause ends the refusal pause of one engine of the set or of all (package HEAL).
+	ClearPause(engine string) ([]string, error)
 }
 
 // Rows is the speed store's reading side (*speedstore.Store): rows after an id, oldest first,
@@ -56,6 +58,8 @@ type Deps struct {
 	HistoryRows bool
 	// Engine is [speedtest] automated_engine, read fresh on every start without an engine.
 	Engine func() string
+	// Audit records a clear of a refusal pause (event, the engines cleared); nil: not recorded.
+	Audit func(event string, names []string)
 }
 
 // Area is the speed area: its limits, the page's own jobs and the jobs seam.
