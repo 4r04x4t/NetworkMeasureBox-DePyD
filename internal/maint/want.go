@@ -27,8 +27,11 @@ const (
 	ActSettingsRestore = "settings_restore"
 	// ActAutoPolicy sets the automatic tier 1 (Policy; off by default).
 	ActAutoPolicy = "auto_policy"
-	WantMax       = 2048
-	idLen         = 16
+	// ActFactoryReset removes the root-owned secrets of the parts in Clear (ResetParts) and
+	// restarts nmbd (package RESET); nmbd has cleared its own files before it asks.
+	ActFactoryReset = "factory_reset"
+	WantMax         = 2048
+	idLen           = 16
 )
 
 // Want is the request nmbd writes.
@@ -39,6 +42,7 @@ type Want struct {
 	Sysctl map[string]string `json:"sysctl,omitempty"`
 	File   string            `json:"file,omitempty"`
 	Auto   *Policy           `json:"auto,omitempty"`
+	Clear  []string          `json:"clear,omitempty"`
 	By     string            `json:"by,omitempty"` // who asked: ByWeb or ByBot
 }
 
@@ -77,6 +81,9 @@ func ParseWant(b []byte) (Want, error) {
 // wantShape: each action carries exactly its own members, each checked.
 func wantShape(w Want) bool {
 	unit, sysctl, file, auto := w.Unit != "", len(w.Sysctl) != 0, w.File != "", w.Auto != nil
+	if w.Clear != nil && w.Action != ActFactoryReset {
+		return false
+	}
 	switch w.Action {
 	case ActAudit, ActSysctlRevert:
 		return !unit && !sysctl && !file && !auto
@@ -88,6 +95,8 @@ func wantShape(w Want) bool {
 		return !unit && !sysctl && SettingAllowed(w.File) && !auto
 	case ActAutoPolicy:
 		return !unit && !sysctl && !file && auto && w.Auto.Valid()
+	case ActFactoryReset:
+		return !unit && !sysctl && !file && !auto && ClearOK(w.Clear)
 	}
 	return false
 }

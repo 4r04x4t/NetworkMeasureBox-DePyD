@@ -23,13 +23,10 @@ const (
 	RouteStoredSave   = "backup.stored.save"
 	RouteStoredGet    = "backup.stored.get"
 	RouteStoredDelete = "backup.stored.delete"
-	RouteReset        = "backup.reset"
 	MaxStored         = 5
-	ResetWord         = "RESET"
 	memberSlot        = "slot"
 	auditStored       = "web_backup_stored"
 	auditStoredDelete = "web_backup_stored_deleted"
-	auditReset        = "web_factory_reset"
 )
 
 // ErrMissing is what a Files.Read answers for a slot with no file.
@@ -40,15 +37,6 @@ type Files interface {
 	Read(name string) ([]byte, error) // ErrMissing when there is none
 	Write(name string, data []byte) error
 	Remove(name string) error // a missing file is no error
-}
-
-// Reset is what a factory reset may erase besides the override file.
-type Reset struct {
-	// EraseHistory marks the history for erasing at nmbd's next start; nil: not offered.
-	EraseHistory func() error
-	// PageFiles removes the other settings the page keeps in the state folder (dynamic DNS);
-	// nil: none.
-	PageFiles func() error
 }
 
 // SlotName is the file name of slot i (1..MaxStored).
@@ -69,10 +57,7 @@ func (a *Area) storedRoutes() []server.Route {
 		{ID: RouteStoredSave, Method: http.MethodPost, Pattern: base + "/stored/save", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: 64, Handler: a.serveStoredSave},
 		{ID: RouteStoredGet, Method: http.MethodPost, Pattern: base + "/stored/get", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: 64, Body: slot, Handler: a.serveStoredGet},
 		{ID: RouteStoredDelete, Method: http.MethodPost, Pattern: base + "/stored/delete", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: 64, Body: slot, Handler: a.serveStoredDelete},
-		{ID: RouteReset, Method: http.MethodPost, Pattern: base + "/reset", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: 1024,
-			Body: []server.Field{{Name: memberPW, Kind: server.KindStr, Required: true, Min: 1, Max: maxPassword},
-				{Name: "confirm", Kind: server.KindStr, Required: true, Min: 1, Max: 16},
-				{Name: "history", Kind: server.KindBool}, {Name: "stored", Kind: server.KindBool}}, Handler: a.serveReset},
+		a.resetRoute(),
 	}
 }
 
@@ -223,50 +208,4 @@ func (a *Area) serveStoredDelete(r *server.Request) server.Answer {
 		return unavailable()
 	}
 	return server.Answer{Body: map[string]any{"max": MaxStored, "stored": l}}
-}
-
-// ResetResult is the reset's answer: each part's result ("done", "failed", "at_restart",
-// "skipped").
-type ResetResult struct {
-	Overrides string `json:"overrides"`
-	History   string `json:"history"`
-	Stored    string `json:"stored"`
-}
-
-func (a *Area) serveReset(r *server.Request) server.Answer {
-	if r.Body.Str("confirm") != ResetWord {
-		return server.Answer{Err: &server.Error{Code: server.CodeInvalid, Detail: "type the confirmation word",
-			Issues: []server.Issue{{Field: "confirm", Code: server.CodeInvalid}}}}
-	}
-	if refusal := loginRefusal(r.Confirm([]byte(r.Body.Str(memberPW)))); refusal != nil {
-		return server.Answer{Err: refusal}
-	}
-	res := ResetResult{Overrides: "failed", History: "skipped", Stored: "skipped"}
-	pages := a.d.Reset.PageFiles == nil || a.d.Reset.PageFiles() == nil
-	if a.d.WriteOverrides != nil && a.d.WriteOverrides("") == nil && pages {
-		res.Overrides = "done"
-	}
-	if r.Body.Bool("history") {
-		res.History = "failed"
-		if a.d.Reset.EraseHistory != nil && a.d.Reset.EraseHistory() == nil {
-			res.History = "at_restart"
-		}
-	}
-	if r.Body.Bool("stored") {
-		res.Stored = a.removeStored()
-	}
-	a.audit(auditReset, RouteReset, "overrides:"+res.Overrides, "history:"+res.History, "stored:"+res.Stored)
-	return server.Answer{Body: res}
-}
-
-func (a *Area) removeStored() string {
-	if a.d.Files == nil {
-		return "failed"
-	}
-	for i := 1; i <= MaxStored; i++ {
-		if a.d.Files.Remove(SlotName(i)) != nil {
-			return "failed"
-		}
-	}
-	return "done"
 }

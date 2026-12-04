@@ -15,7 +15,19 @@ type fakeSys struct {
 	restarts  []string
 	writes    []string
 	later     int64 // seconds added to the clock
+	removed   []string
+	failRm    string
+	resets    []string
 }
+
+func (f *fakeSys) RemoveFile(p string) error {
+	if p == f.failRm {
+		return errors.New("remove")
+	}
+	f.removed = append(f.removed, p)
+	return nil
+}
+func (f *fakeSys) ResetRestart(u string) error { f.resets = append(f.resets, u); return nil }
 
 func (f *fakeSys) Services() []Service {
 	return []Service{{Unit: "nmb-netd.service", Loaded: true, Active: "active"}, {Unit: "nmb-bot.service", Loaded: true, Active: "failed"}}
