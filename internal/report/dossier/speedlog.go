@@ -90,19 +90,12 @@ func RenderSpeedLog(ctx context.Context, c Catalogue, lang string, d *Data) ([]b
 		v.TestsCut = r.t("speedlog.tests.cut", "n", strconv.Itoa(maxLogTests))
 		rows = rows[:maxLogTests]
 	}
-	for i := range rows {
-		if i%500 == 0 {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-		}
-		v.Tests = append(v.Tests, logEntry(r, &rows[i]))
+	tests, err := logEntries(ctx, r, rows)
+	if err != nil {
+		return nil, err
 	}
-	for _, l := range []struct{ key, href string }{{"speedlog.downloads.detailed", d.CSV.SpeedDetailed}, {"report.downloads.speed", d.CSV.Speed}} {
-		if l.href != "" && l.href[0] == '/' {
-			v.Downloads = append(v.Downloads, link{Text: r.t(l.key), Href: template.URL(l.href)}) // #nosec G203 -- a fixed path of this box
-		}
-	}
+	v.Tests = tests
+	v.Downloads = speedDownloads(r, d)
 	if len(v.Downloads) > 0 {
 		v.DownloadsTitle = r.t("report.downloads.title")
 	}
@@ -189,6 +182,31 @@ func fieldText(r renderer, name string, f reflect.Value) (string, bool) {
 	return "", false
 }
 
+// logEntries are the log's test entries; ctx is checked every 500 rows.
+func logEntries(ctx context.Context, r renderer, rows []speedstore.Row) ([]logTest, error) {
+	var out []logTest
+	for i := range rows {
+		if i%500 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, logEntry(r, &rows[i]))
+	}
+	return out, nil
+}
+
+// speedDownloads are the links to the speed CSV files; only paths of this box are linked.
+func speedDownloads(r renderer, d *Data) []link {
+	var out []link
+	for _, l := range []struct{ key, href string }{{"speedlog.downloads.detailed", d.CSV.SpeedDetailed}, {"report.downloads.speed", d.CSV.Speed}} {
+		if l.href != "" && l.href[0] == '/' {
+			out = append(out, link{Text: r.t(l.key), Href: template.URL(l.href)}) // #nosec G203 -- a fixed path of this box
+		}
+	}
+	return out
+}
+
 // flatRaw is the raw answer's members by path, at most maxRawShown, and how many more there were.
 func flatRaw(raw *string) ([]kpi, int) {
 	if raw == nil || *raw == "" {
@@ -230,20 +248,24 @@ func flatRaw(raw *string) ([]kpi, int) {
 				cut++
 				return
 			}
-			s := ""
-			switch y := x.(type) {
-			case json.Number:
-				s = y.String()
-			case bool:
-				s = strconv.FormatBool(y)
-			case string:
-				s = y
-			}
-			out = append(out, kpi{short(path), short(s)})
+			out = append(out, kpi{short(path), short(scalarText(x))})
 		}
 	}
 	walk("", v, 0)
 	return out, cut
+}
+
+// scalarText is a JSON scalar as text; null and other values are empty.
+func scalarText(v any) string {
+	switch y := v.(type) {
+	case json.Number:
+		return y.String()
+	case bool:
+		return strconv.FormatBool(y)
+	case string:
+		return y
+	}
+	return ""
 }
 
 func joinPath(path, k string) string {

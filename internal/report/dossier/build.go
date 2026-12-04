@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"html/template"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -150,69 +151,94 @@ func fo(p *int64) figures.Opt[int64] {
 func charts(r renderer, d *Data, in figures.Inputs, rep *figures.Report) ([]template.HTML, error) {
 	w := figures.Window{Start: d.Start, End: d.End}
 	cols := chart.Columns(w, in.Targets, in.Minutes, spans.Spans(nil))
+	bands := append(outageBands(rep.Outages, d.End, chart.BandOutage), outageBands(rep.OwnOutages, d.End, chart.BandOwn)...)
+	pts, shares := speedPoints(d, rep.Tests)
+	required := requiredPermille(d.Contract)
+	f := r.format()
+	ct := chart.Contract{OfferedDown: d.Contract.OfferedDown, OfferedUp: d.Contract.OfferedUp,
+		GuaranteedDown: d.Contract.GuaranteedDown, GuaranteedUp: d.Contract.GuaranteedUp}
+	return drawAll([]func(*bytes.Buffer) error{
+		func(b *bytes.Buffer) error { return chart.Speed(b, w, f, pts, ct, bands) },
+		func(b *bytes.Buffer) error { return chart.Compliance(b, w, f, shares, required, bands) },
+		func(b *bytes.Buffer) error { return chart.Latency(b, w, f, cols, bands) },
+		func(b *bytes.Buffer) error { return chart.Loss(b, w, f, cols, bands) },
+		func(b *bytes.Buffer) error { return chart.Jitter(b, w, f, cols, bands) },
+	})
+}
+
+// outageBands are the outages as chart bands of kind; an open one runs to end.
+func outageBands(outs []figures.Outage, end int64, kind string) []chart.Band {
 	var bands []chart.Band
-	for _, o := range rep.Outages {
-		end := d.End
+	for _, o := range outs {
+		e := end
 		if o.EndTS.OK {
-			end = o.EndTS.V
+			e = o.EndTS.V
 		}
-		bands = append(bands, chart.Band{Start: o.StartTS, End: end, Kind: chart.BandOutage})
+		bands = append(bands, chart.Band{Start: o.StartTS, End: e, Kind: kind})
 	}
-	for _, o := range rep.OwnOutages {
-		end := d.End
-		if o.EndTS.OK {
-			end = o.EndTS.V
-		}
-		bands = append(bands, chart.Band{Start: o.StartTS, End: end, Kind: chart.BandOwn})
-	}
+	return bands
+}
+
+// speedPoints are the measured internet tests as speed points and their offered-share points.
+func speedPoints(d *Data, tests []figures.Test) ([]chart.SpeedPoint, []chart.SharePoint) {
 	var pts []chart.SpeedPoint
 	var shares []chart.SharePoint
 	byID := map[int64]int{}
 	for i := range d.Speed {
 		byID[d.Speed[i].ID] = i
 	}
-	for _, t := range rep.Tests {
+	for _, t := range tests {
 		i, ok := byID[t.ID]
 		if !ok || t.Scope == statuscode.ScopeLAN || t.Status != "ok" {
 			continue
 		}
 		row := &d.Speed[i]
 		pts = append(pts, chart.SpeedPoint{TS: t.TS, Down: co(row.DownBps), Up: co(row.UpBps), Ping: co(row.PingUs)})
-		for _, dir := range []struct {
-			up    bool
-			share figures.Shares
-			d     statuscode.Direction
-		}{{false, t.DownShare, statuscode.Down}, {true, t.UpShare, statuscode.Up}} {
-			if !dir.share.OfOffered.OK {
-				continue
-			}
-			pm := permille(dir.share.OfOffered.V)
-			j := chart.NotJudged
-			if !t.Class.NotJudged && (t.Class.Code == statuscode.Valid || t.Class.Code == statuscode.BelowSpeed) {
-				j = chart.Met
-				for _, bad := range t.Class.Directions {
-					if bad == dir.d {
-						j = chart.NotMet
-					}
-				}
-			}
-			shares = append(shares, chart.SharePoint{TS: t.TS, Up: dir.up, SharePm: pm, Judgement: j})
+		shares = append(shares, sharePoints(t)...)
+	}
+	return pts, shares
+}
+
+// sharePoints are a test's download and upload shares of the offered speed, judged.
+func sharePoints(t figures.Test) []chart.SharePoint {
+	var out []chart.SharePoint
+	for _, dir := range []struct {
+		up    bool
+		share figures.Shares
+		d     statuscode.Direction
+	}{{false, t.DownShare, statuscode.Down}, {true, t.UpShare, statuscode.Up}} {
+		if !dir.share.OfOffered.OK {
+			continue
 		}
+		out = append(out, chart.SharePoint{TS: t.TS, Up: dir.up, SharePm: permille(dir.share.OfOffered.V), Judgement: judge(t.Class, dir.d)})
 	}
-	required := int64(800)
-	if c := d.Contract; c.OfferedDown > 0 && c.GuaranteedDown > 0 {
-		required = c.GuaranteedDown * 1000 / c.OfferedDown
+	return out
+}
+
+// judge is a direction's judgement: not judged, met, or not met when the class names it.
+func judge(c statuscode.Result, d statuscode.Direction) string {
+	if c.NotJudged || (c.Code != statuscode.Valid && c.Code != statuscode.BelowSpeed) {
+		return chart.NotJudged
 	}
-	f := r.format()
-	ct := chart.Contract{OfferedDown: d.Contract.OfferedDown, OfferedUp: d.Contract.OfferedUp,
-		GuaranteedDown: d.Contract.GuaranteedDown, GuaranteedUp: d.Contract.GuaranteedUp}
-	draws := []func(*bytes.Buffer) error{
-		func(b *bytes.Buffer) error { return chart.Speed(b, w, f, pts, ct, bands) },
-		func(b *bytes.Buffer) error { return chart.Compliance(b, w, f, shares, required, bands) },
-		func(b *bytes.Buffer) error { return chart.Latency(b, w, f, cols, bands) },
-		func(b *bytes.Buffer) error { return chart.Loss(b, w, f, cols, bands) },
-		func(b *bytes.Buffer) error { return chart.Jitter(b, w, f, cols, bands) },
+	if slices.Contains(c.Directions, d) {
+		return chart.NotMet
 	}
+	return chart.Met
+}
+
+// defaultRequiredPm is the required share of the offered speed when the contract gives none.
+const defaultRequiredPm = 800
+
+// requiredPermille is the guaranteed share of the offered download speed in permille.
+func requiredPermille(c statuscode.Contract) int64 {
+	if c.OfferedDown > 0 && c.GuaranteedDown > 0 {
+		return c.GuaranteedDown * 1000 / c.OfferedDown
+	}
+	return defaultRequiredPm
+}
+
+// drawAll runs each chart drawer into its own HTML fragment.
+func drawAll(draws []func(*bytes.Buffer) error) ([]template.HTML, error) {
 	out := make([]template.HTML, 0, len(draws))
 	for _, draw := range draws {
 		var b bytes.Buffer
