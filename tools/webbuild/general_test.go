@@ -184,8 +184,12 @@ func TestShellTextsRideInTheShellBundle(t *testing.T) {
 	if got := moduleOf("ports.title_x", s.Tables.Pages); got != shellModule {
 		t.Fatalf("a shell_texts page's key went to %q", got)
 	}
-	if got := moduleOf("network.adblock_title", s.Tables.Pages); got != "adblock" {
+	if got := moduleOf("config.x", s.Tables.Pages); got != "settings" {
 		t.Fatalf("an own bundle's key went to %q", got)
+	}
+	// LEFTOVERS-1: a text_prefixes page marked shell_texts sends its prefixed keys to the shell.
+	if got := moduleOf("network.adblock_title", s.Tables.Pages); got != shellModule {
+		t.Fatalf("a shell_texts page's prefixed key went to %q", got)
 	}
 	out, err := Build(s)
 	if err != nil {

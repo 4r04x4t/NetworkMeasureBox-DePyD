@@ -102,6 +102,7 @@
     },
     {
       "id": "lanwan",
+      "shell_texts": true,
       "path": "/network/settings",
       "title_key": "page.lanwan.title",
       "label_key": "page.lanwan.title",
@@ -121,6 +122,7 @@
     },
     {
       "id": "adblock",
+      "shell_texts": true,
       "path": "/network/adblock",
       "title_key": "page.adblock.title",
       "label_key": "page.adblock.title",
@@ -133,6 +135,7 @@
     },
     {
       "id": "tailscale",
+      "shell_texts": true,
       "path": "/network/tailscale",
       "title_key": "page.tailscale.title",
       "label_key": "page.tailscale.title",
@@ -162,6 +165,7 @@
     },
     {
       "id": "remote",
+      "shell_texts": true,
       "path": "/remote",
       "title_key": "page.remote.title",
       "label_key": "page.remote.label",
@@ -181,6 +185,7 @@
     },
     {
       "id": "backup",
+      "shell_texts": true,
       "path": "/backup",
       "title_key": "page.backup.title",
       "label_key": "page.backup.label",
@@ -220,6 +225,7 @@
     },
     {
       "id": "maint",
+      "shell_texts": true,
       "path": "/maintenance",
       "title_key": "page.maint.title",
       "label_key": "page.maint.title",
@@ -229,6 +235,7 @@
     },
     {
       "id": "components",
+      "shell_texts": true,
       "path": "/system/components",
       "title_key": "page.components.title",
       "label_key": "page.components.title",

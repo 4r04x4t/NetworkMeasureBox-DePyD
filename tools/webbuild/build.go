@@ -191,7 +191,7 @@ func prefixPage(key string, pages []Page) string {
 	for _, p := range pages {
 		for _, pre := range p.TextPrefixes {
 			if pre != "" && strings.HasPrefix(key, pre) {
-				return p.ID
+				return textsOf(p)
 			}
 		}
 	}
