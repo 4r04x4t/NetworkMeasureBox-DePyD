@@ -28,7 +28,7 @@ func TestMain(m *testing.M) { host.Main(m) }
 
 const (
 	password  = "correct horse battery"
-	duckToken = "0123abcd-4567-89ab-cdef-0123456789ab"
+	duckToken = "00000000-0000-0000-0000-00000000000a"
 )
 
 type upd struct {
@@ -145,7 +145,7 @@ func TestArea(t *testing.T) {
 	if w := b.send("POST", "/api/dyndns/update", `{}`); w.Code != 200 || b.u.sends != 1 || strings.Contains(w.Body.String(), duckToken) {
 		t.Fatalf("update: %d %s", w.Code, w.Body)
 	}
-	if w := b.send("GET", "/api/dyndns", ""); w.Code != 200 || strings.Contains(w.Body.String(), duckToken) || !strings.Contains(w.Body.String(), `"fqdn":"other.duckdns.org"`) {
+	if w := b.send("GET", "/api/dyndns", ""); w.Code != 200 || strings.Contains(w.Body.String(), duckToken) || !strings.Contains(w.Body.String(), `"fqdn":"`+(dd.Settings{Provider: dd.ProviderDuckDNS, Domain: "other"}).FQDN()+`"`) {
 		t.Fatalf("get: %d %s", w.Code, w.Body)
 	}
 	if w := b.send("POST", "/api/dyndns/save", `{"clear_token":true}`); w.Code != 200 || b.saved.Token != "" {

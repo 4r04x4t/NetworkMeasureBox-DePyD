@@ -37,7 +37,7 @@ func (p Places) backupArea(clk clock.Clock) area {
 			WGDo:      func(ctx context.Context, op backup.Op) (bool, string, error) { return wgDo(ctx, clk, op) },
 			Audit:     gp.Audit,
 			Files:     storedFiles{p},
-			Reset:     backup.Reset{EraseHistory: p.markHistoryErase, PageFiles: dyndnsStore{p}.Remove},
+			Reset:     backup.Reset{EraseHistory: p.markHistoryErase, PageFiles: p.removePageFiles},
 		})
 		if err != nil {
 			return err
@@ -76,4 +76,13 @@ func rootText(src speedconf.Source) (string, error) {
 		return "", errors.New("root settings: " + string(state) + " " + reason)
 	}
 	return string(b), nil
+}
+
+// removePageFiles removes the settings the page keeps besides the override file: dynamic DNS
+// and the collector upload (with its cursor). The box id stays: it is the box's, not a setting.
+func (p Places) removePageFiles() error {
+	if err := (dyndnsStore{p}).Remove(); err != nil {
+		return err
+	}
+	return collectorStore{p}.Remove()
 }
