@@ -4,10 +4,13 @@ package fulld
 
 import (
 	"context"
+	"path/filepath"
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/iperfpub"
 	"nmb/internal/iperfsrv/ctlproto"
+	"nmb/internal/netx"
 	"nmb/internal/routerd"
 	"nmb/internal/web/api/iperf"
 	"nmb/internal/web/server"
@@ -23,6 +26,43 @@ func iperfArea(clk clock.Clock) area {
 		a, err := iperf.New(func(ctx context.Context, r ctlproto.Request) (ctlproto.Reply, error) {
 			return ctlproto.Call(ctx, ctlproto.SocketPath, r, clk.Wall().Add(iperfBound))
 		}, p.Audit)
+		if err != nil {
+			return err
+		}
+		return a.Register(srv)
+	}
+}
+
+// iperfBestFile is the "best server" switch of the iPerf3 schedule in nmbd's state folder.
+const iperfBestFile = "iperf-best"
+
+// bestPicker is the public iPerf3 server list with its probe (package MISCGAPS a): the
+// bundled list, direct TCP connects timed on the monotonic clock. nil when the bundled list
+// cannot be read (a build fault the tests catch).
+func (p Places) bestPicker() *iperfpub.Picker {
+	list, err := iperfpub.Bundled()
+	if err != nil || len(list) == 0 {
+		return nil
+	}
+	return &iperfpub.Picker{Path: filepath.Join(p.StateRoot, iperfBestFile), List: list,
+		Prober: iperfpub.Prober{Connect: tcpConnect}}
+}
+
+// tcpConnect opens and closes one connection and gives the handshake's time.
+func tcpConnect(ctx context.Context, addr string) (time.Duration, error) {
+	start := time.Now()
+	c, err := netx.Dialer{}.DialDirect(ctx, "tcp", addr)
+	if err != nil {
+		return 0, err
+	}
+	took := time.Since(start)
+	return took, c.Close()
+}
+
+// iperfPublicArea registers iperf.public.* (the public list, its probe, the best-server switch).
+func (p Places) iperfPublicArea() area {
+	return func(srv *server.Server, gp routerd.GeneralParts) error {
+		a, err := iperf.NewPublic(p.bestPicker(), gp.Audit)
 		if err != nil {
 			return err
 		}

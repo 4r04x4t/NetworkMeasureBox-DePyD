@@ -66,7 +66,19 @@ type GeneralOptions struct {
 	Uplink func() (Uplink, error)
 	// PinDial is the dialer bound to an uplink; nil with Uplink set: the runs are not made.
 	PinDial func(link string) speed.DialFunc
+	// Best is the iPerf3 schedule's best public server (package MISCGAPS a); nil: none.
+	Best BestServer
 }
+
+// BestServer is the "best server" option of the iPerf3 schedule: whether the owner turned it
+// on, and the lowest-latency public server found by a probe now.
+type BestServer interface {
+	On() bool
+	Pick(ctx context.Context) (host string, port uint16, ok bool)
+}
+
+// bestOn: the option is wired and on.
+func (r *Runner) bestOn() bool { return r.o.Best != nil && r.o.Best.On() }
 
 // GeneralStatus are the general build's status members (R9).
 type GeneralStatus struct {
@@ -150,11 +162,18 @@ func (r *Runner) maker(code string) (EngineMaker, bool) {
 	return EngineMaker{}, false
 }
 
-// haveFor are the engines a plan may take: iPerf3 only with a server, and for the schedule only
-// while [iperf] automated_enabled is on (owner decision Q1).
+// haveFor are the engines a plan may take: iPerf3 only with a server (for the schedule also the
+// best public server, when that option is on), and for the schedule only while [iperf]
+// automated_enabled is on (owner decision Q1).
 func (r *Runner) haveFor(conf *speedconf.Settings, o budget.Origin) []string {
 	return slices.DeleteFunc(r.Engines(), func(c string) bool {
-		return c == engineCode && (len(serversOf(conf.Iperf)) == 0 || o == budget.OriginScheduled && !conf.Iperf.AutomatedEnabled)
+		if c != engineCode {
+			return false
+		}
+		if o == budget.OriginScheduled {
+			return !conf.Iperf.AutomatedEnabled || len(serversOf(conf.Iperf)) == 0 && !r.bestOn()
+		}
+		return len(serversOf(conf.Iperf)) == 0
 	})
 }
 
