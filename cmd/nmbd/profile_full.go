@@ -195,6 +195,15 @@ func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer)
 	if namesUpdate(args) {
 		return updateEntry(state, args, os.Stdin, stdout, stderr), true
 	}
+	if len(args) > 0 && args[0] == "--tailscale-key-login" { // TS-INSTALL: root, alone
+		if len(args) != 1 {
+			return usageError(stderr, errors.New("--tailscale-key-login takes no other option")), true
+		}
+		if _, err := sandbox.Require(state); err != nil {
+			return routerd.RefuseStart(clock.New(nil, nil), stderr, err), true
+		}
+		return fulld.TailscaleKeySystem(stdout, stderr), true
+	}
 	if !namesConfig(args) {
 		return 0, false
 	}
