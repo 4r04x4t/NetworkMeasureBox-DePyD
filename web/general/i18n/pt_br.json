@@ -879,6 +879,7 @@
   "config.usb_uplink.priority.label": "Prioridade da conexão por USB",
   "config.usb_uplink.priority.help": "backup: a conexão por USB só é a WAN quando nenhum roteador responde no cabo; preferred: é a WAN antes do cabo.",
   "lanwan.usb_enabled": "Conexão por USB (celular por USB, modem 4G)",
+  "lanwan.usb_interface": "Interface USB (auto: o dispositivo encontrado)",
   "lanwan.usb_priority": "Prioridade da conexão por USB (backup: só sem roteador no cabo; preferred: antes do cabo)",
   "lanwan.usb_line": "Conexão por USB: {link} ({driver}), {state}",
   "lanwan.usb_none": "Conexão por USB: nenhum celular ou modem 4G encontrado",

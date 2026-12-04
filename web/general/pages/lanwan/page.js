@@ -35,10 +35,14 @@ const SETTINGS = [
   ['wifi_country_code', () => c.t('lanwan.wifi_country_code')], ['wifi_enabled', () => c.t('lanwan.wifi_enabled')], ['wifi_ssid', () => c.t('lanwan.wifi_ssid')], ['wifi_psk', () => c.t('lanwan.wifi_psk')], ['wifi_security', () => c.t('lanwan.wifi_security')], ['wifi_band', () => c.t('lanwan.wifi_band')], ['wifi_channel', () => c.t('lanwan.wifi_channel')], ['wifi_channel_width', () => c.t('lanwan.wifi_channel_width')], ['wifi_standard', () => c.t('lanwan.wifi_standard')],
   ['wan_interface', () => c.t('lanwan.wan_interface')], ['wan2_interface', () => c.t('lanwan.wan2_interface')],
   ['wan_mode', () => c.t('lanwan.wan_mode')], ['wan2_gateway', () => c.t('lanwan.wan2_gateway')],
-  ['usb_uplink.enabled', () => c.t('lanwan.usb_enabled')], ['usb_uplink.priority', () => c.t('lanwan.usb_priority')],
+  ['usb_uplink.enabled', () => c.t('lanwan.usb_enabled')], ['usb_uplink.interface', () => c.t('lanwan.usb_interface')],
+  ['usb_uplink.priority', () => c.t('lanwan.usb_priority')],
   ['wifi_share.enabled', () => c.t('lanwan.share_enabled')], ['wifi_share.lan_interface', () => c.t('lanwan.share_lan')],
 ];
 
+// network.mode (MODE-AUTO): '' keeps the mode last switched to.
+const MODES = { '': () => c.t('lanwan.mode_manual'), auto: () => c.t('lanwan.mode_auto'),
+  standalone: () => c.t('lanwan.mode_standalone'), router: () => c.t('lanwan.mode_router') };
 const CHOICES = {
   wan_proto: ['dhcp', 'static', 'pppoe'], dhcp_enabled: ['true', 'false'], dns_mode: ['auto', 'custom'], dns_fallback_enabled: ['true', 'false'],
   wifi_enabled: ['true', 'false'], wifi_security: ['wpa2', 'wpa3', 'mixed', 'open'], wifi_band: ['auto', '2.4ghz', '5ghz'],
@@ -46,9 +50,6 @@ const CHOICES = {
   'usb_uplink.enabled': ['false', 'true'], 'usb_uplink.priority': ['backup', 'preferred'], 'wifi_share.enabled': ['false', 'true'],
 };
 const SECRETS = ['pppoe_password', 'wifi_psk'];
-// network.mode (MODE-AUTO): '' keeps the mode last switched to.
-const MODES = { '': () => c.t('lanwan.mode_manual'), auto: () => c.t('lanwan.mode_auto'),
-  standalone: () => c.t('lanwan.mode_standalone'), router: () => c.t('lanwan.mode_router') };
 const WHY = { router_lease: () => c.t('lanwan.why_lease'), router_answers: () => c.t('lanwan.why_offer'),
   internet_no_dhcp: () => c.t('lanwan.why_internet'), no_cable: () => c.t('lanwan.why_no_cable'),
   no_router: () => c.t('lanwan.why_no_router'), still_no_router: () => c.t('lanwan.why_no_router'),

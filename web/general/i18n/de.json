@@ -879,6 +879,7 @@
   "config.usb_uplink.priority.label": "Vorrang des USB-Uplinks",
   "config.usb_uplink.priority.help": "backup: der USB-Uplink ist nur dann das WAN, wenn am Kabel kein Router antwortet; preferred: er ist das WAN vor dem Kabel.",
   "lanwan.usb_enabled": "USB-Uplink (Handy über USB, 4G-Stick)",
+  "lanwan.usb_interface": "USB-Schnittstelle (auto: das gefundene Gerät)",
   "lanwan.usb_priority": "Vorrang des USB-Uplinks (backup: nur ohne Router am Kabel; preferred: vor dem Kabel)",
   "lanwan.usb_line": "USB-Uplink: {link} ({driver}), {state}",
   "lanwan.usb_none": "USB-Uplink: kein Handy und kein 4G-Stick gefunden",

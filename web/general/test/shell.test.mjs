@@ -2081,3 +2081,18 @@ test('engines: OONI run with a group and, for websites only, an address', async 
   }
   for (const [got, want] of runs) assert.deepEqual(got, want);
 });
+
+// LEFTOVERS-1 item 6: the USB uplink's interface is a field of the LAN/WAN settings; a change
+// goes with the other changed keys to POST /api/network/settings.
+test('lanwan: USB uplink interface field', async () => {
+  const env = await boot('/network/settings', { api: (u) => (u === '/api/network/settings' ? { values: { 'usb_uplink.interface': 'auto' }, locked: [] } : null),
+    post: (u) => (u === '/api/network/settings' ? json(200, { change_id: 'c1' }) : null) });
+  const f = field(env, 'usb_uplink.interface');
+  assert.equal(f.value, 'auto');
+  has(env, 'USB interface (auto: the device found)');
+  f.value = 'usb0';
+  env.inputs().find((i) => i.type === 'password' && i.autocomplete === 'current-password').value = 'pw';
+  env.byId.main.all().find((e) => e.tagName === 'BUTTON' && e.textContent === 'Apply').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/network/settings').body, { 'usb_uplink.interface': 'usb0', current_password: 'pw' });
+});

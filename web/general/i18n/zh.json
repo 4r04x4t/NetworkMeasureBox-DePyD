@@ -879,6 +879,7 @@
   "config.usb_uplink.priority.label": "USB 上行优先级",
   "config.usb_uplink.priority.help": "backup：仅当网线上没有路由器应答时，USB 上行才作为 WAN；preferred：优先于网线作为 WAN。",
   "lanwan.usb_enabled": "USB 上行（手机 USB 共享、4G 上网棒）",
+  "lanwan.usb_interface": "USB 接口（auto：自动选用找到的设备）",
   "lanwan.usb_priority": "USB 上行优先级（backup：仅在网线上没有路由器时；preferred：优先于网线）",
   "lanwan.usb_line": "USB 上行：{link}（{driver}），{state}",
   "lanwan.usb_none": "USB 上行：未找到手机或 4G 上网棒",

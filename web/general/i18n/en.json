@@ -879,6 +879,7 @@
   "config.usb_uplink.priority.label": "USB uplink priority",
   "config.usb_uplink.priority.help": "backup: the USB uplink is the WAN only when no router answers on the cable; preferred: it is the WAN before the cable.",
   "lanwan.usb_enabled": "USB uplink (phone over USB, 4G stick)",
+  "lanwan.usb_interface": "USB interface (auto: the device found)",
   "lanwan.usb_priority": "USB uplink priority (backup: only without a router on the cable; preferred: before the cable)",
   "lanwan.usb_line": "USB uplink: {link} ({driver}), {state}",
   "lanwan.usb_none": "USB uplink: no phone or 4G stick found",

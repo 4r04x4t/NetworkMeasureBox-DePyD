@@ -879,6 +879,7 @@
   "config.usb_uplink.priority.label": "Пріоритет підключення через USB",
   "config.usb_uplink.priority.help": "backup: USB стає WAN, лише коли роутер на кабелі мовчить; preferred: USB раніше за кабель.",
   "lanwan.usb_enabled": "Підключення через USB (телефон через USB, 4G-модем)",
+  "lanwan.usb_interface": "Інтерфейс USB (auto: знайдений пристрій)",
   "lanwan.usb_priority": "Пріоритет USB (backup: лише без роутера на кабелі; preferred: раніше за кабель)",
   "lanwan.usb_line": "Підключення через USB: {link} ({driver}), {state}",
   "lanwan.usb_none": "Підключення через USB: телефон або 4G-модем не знайдено",

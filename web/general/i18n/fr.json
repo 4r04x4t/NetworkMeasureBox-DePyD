@@ -879,6 +879,7 @@
   "config.usb_uplink.priority.label": "Priorité de la liaison USB",
   "config.usb_uplink.priority.help": "backup : la liaison USB n’est le WAN que si aucun routeur ne répond sur le câble ; preferred : elle est le WAN avant le câble.",
   "lanwan.usb_enabled": "Liaison USB (téléphone en USB, clé 4G)",
+  "lanwan.usb_interface": "Interface USB (auto : l’appareil trouvé)",
   "lanwan.usb_priority": "Priorité de la liaison USB (backup : seulement sans routeur sur le câble ; preferred : avant le câble)",
   "lanwan.usb_line": "Liaison USB : {link} ({driver}), {state}",
   "lanwan.usb_none": "Liaison USB : aucun téléphone ni clé 4G trouvé",

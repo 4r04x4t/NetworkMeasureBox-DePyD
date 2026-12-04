@@ -879,6 +879,7 @@
   "config.usb_uplink.priority.label": "Prioritatea conexiunii prin USB",
   "config.usb_uplink.priority.help": "backup: conexiunea prin USB este WAN doar când niciun router nu răspunde pe cablu; preferred: este WAN înaintea cablului.",
   "lanwan.usb_enabled": "Conexiune prin USB (telefon prin USB, stick 4G)",
+  "lanwan.usb_interface": "Interfață USB (auto: dispozitivul găsit)",
   "lanwan.usb_priority": "Prioritatea conexiunii prin USB (backup: doar fără router pe cablu; preferred: înaintea cablului)",
   "lanwan.usb_line": "Conexiune prin USB: {link} ({driver}), {state}",
   "lanwan.usb_none": "Conexiune prin USB: niciun telefon sau stick 4G găsit",

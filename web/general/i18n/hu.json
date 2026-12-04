@@ -879,6 +879,7 @@
   "config.usb_uplink.priority.label": "USB internetkapcsolat elsőbbsége",
   "config.usb_uplink.priority.help": "backup: az USB internetkapcsolat csak akkor WAN, ha a kábelen nem válaszol router; preferred: a kábel előtt is WAN.",
   "lanwan.usb_enabled": "USB internetkapcsolat (telefon USB-n, 4G-modem)",
+  "lanwan.usb_interface": "USB interfész (auto: a talált eszköz)",
   "lanwan.usb_priority": "USB internetkapcsolat elsőbbsége (backup: csak router nélküli kábelnél; preferred: a kábel előtt)",
   "lanwan.usb_line": "USB internetkapcsolat: {link} ({driver}), {state}",
   "lanwan.usb_none": "USB internetkapcsolat: nincs telefon vagy 4G-modem",
