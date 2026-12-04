@@ -12,6 +12,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/config/speedconf"
+	"nmb/internal/portcheck"
 	"nmb/internal/routerd"
 	"nmb/internal/trace"
 	"nmb/internal/web/api/events"
@@ -90,6 +91,7 @@ type running struct {
 	stop   context.CancelFunc
 	done   chan struct{} // closed when the view's Run returned
 	traces *trace.Service
+	ports  *portcheck.Service
 }
 
 // viewStopWait bounds Close's wait for the view's loop.
@@ -99,6 +101,7 @@ func (r running) Close() {
 	r.stop()
 	r.Server.Close()
 	r.traces.Close()
+	r.ports.Close()
 	t := time.NewTimer(viewStopWait)
 	defer t.Stop()
 	select {
@@ -121,7 +124,11 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 	if err != nil {
 		return nil, err
 	}
-	jobs := jobKinds{"trace": traceArea}
+	ports, portArea, err := newPortCheck(p.Clock)
+	if err != nil {
+		return nil, err
+	}
+	jobs := jobKinds{"trace": traceArea, "portcheck": portArea}
 	if area != nil {
 		jobs["speed"] = area
 	}
@@ -140,12 +147,15 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 	if err == nil {
 		err = traceArea.Register(srv)
 	}
+	if err == nil {
+		err = portArea.Register(srv)
+	}
 	if err != nil {
 		srv.Close() // made and never served; the view's loop is not started yet
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r := running{Server: srv, stop: cancel, done: make(chan struct{}), traces: traces}
+	r := running{Server: srv, stop: cancel, done: make(chan struct{}), traces: traces, ports: ports}
 	go func() {
 		defer close(r.done)
 		view.Run(ctx)

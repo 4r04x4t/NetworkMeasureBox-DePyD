@@ -59,6 +59,15 @@
       ]
     },
     {
+      "id": "ports",
+      "path": "/network/ports",
+      "title_key": "page.ports.title",
+      "label_key": "page.ports.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "lanwan",
       "path": "/network/settings",
       "title_key": "page.lanwan.title",

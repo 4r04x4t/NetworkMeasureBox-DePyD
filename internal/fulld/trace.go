@@ -4,7 +4,9 @@ import (
 	"strings"
 
 	"nmb/internal/clock"
+	"nmb/internal/portcheck"
 	"nmb/internal/trace"
+	"nmb/internal/web/api/ports"
 	"nmb/internal/web/api/traceroute"
 	"nmb/internal/web/server"
 )
@@ -18,6 +20,20 @@ func newTrace(clk clock.Clock) (*trace.Service, *traceroute.Area, error) {
 		return nil, nil, err
 	}
 	a, err := traceroute.New(svc)
+	if err != nil {
+		return nil, nil, err
+	}
+	return svc, a, nil
+}
+
+// newPortCheck is the outbound port check (package G3b): TCP to the fixed table over the
+// system's dialer, behind the owner's area.
+func newPortCheck(clk clock.Clock) (*portcheck.Service, *ports.Area, error) {
+	svc, err := portcheck.New(clk, portcheck.NetDialer(), portcheck.Targets())
+	if err != nil {
+		return nil, nil, err
+	}
+	a, err := ports.New(svc)
 	if err != nil {
 		return nil, nil, err
 	}

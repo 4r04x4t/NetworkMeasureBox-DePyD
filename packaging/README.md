@@ -237,3 +237,9 @@ nmbd's seccomp filter now also allows the IPv6 ping socket and the options `IP_T
 `IP_RECVERR`, `IPV6_UNICAST_HOPS` and `IPV6_RECVERR`; still no raw or packet socket. One trace
 at a time, at most 64 hops, three probes a hop, one second per probe, three minutes in all.
 Nothing to install beyond nmbd itself.
+
+## Port check (general build, package G3b)
+
+The owner's Port check page (Network menu) runs inside nmbd over ordinary outbound TCP
+connections to a fixed table of public servers (1.1.1.1, 8.8.8.8, portquiz.net); no unit, helper,
+capability or seccomp change. Nothing to install beyond nmbd itself.
