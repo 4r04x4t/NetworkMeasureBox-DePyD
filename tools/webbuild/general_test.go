@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"html"
 	"strings"
 	"testing"
+
+	"nmb/internal/donate"
 )
 
 // The general build's UI (package U-01-1): its own sources (web/general) and output
@@ -56,7 +59,7 @@ func TestGeneralPagesAndTexts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"dashboard": "/", "speed": "/speed", "settings": "/speed/settings", "automation": "/speed/automation", "outages": "/outages", "network": "/network", "lanwan": "/network/settings", "protect": "/network/protection", "tailscale": "/network/tailscale", "vpn": "/vpn", "devlog": "/devlog", "proxy": "/proxy", "shellsw": "/remote-shell", "backup": "/backup", "update": "/update", "remote": "/remote", "account": "/account", "appearance": "/appearance"}
+	want := map[string]string{"dashboard": "/", "speed": "/speed", "settings": "/speed/settings", "automation": "/speed/automation", "outages": "/outages", "network": "/network", "lanwan": "/network/settings", "protect": "/network/protection", "adblock": "/network/adblock", "tailscale": "/network/tailscale", "vpn": "/vpn", "devlog": "/devlog", "proxy": "/proxy", "shellsw": "/remote-shell", "system": "/system", "backup": "/backup", "update": "/update", "remote": "/remote", "account": "/account", "appearance": "/appearance", "maint": "/maintenance", "devices": "/network/devices", "traceroute": "/network/traceroute", "ports": "/network/ports", "iperf": "/speed/iperf", "engines": "/speed/engines"}
 	for _, p := range s.Tables.Pages {
 		if want[p.ID] != p.Path {
 			t.Errorf("page %s at %s, want %q", p.ID, p.Path, want[p.ID])
@@ -141,5 +144,31 @@ func TestShellScriptJoinsUIFirst(t *testing.T) {
 	}
 	if _, ok := r.Files["shell/ui.js"]; ok {
 		t.Fatal("the router UI has a ui.js; its shell would change")
+	}
+}
+
+// SUPPORT: the general shell of every language shows the 4 donation addresses of internal/donate,
+// each with a copy button in the language's text; nothing is fetched from outside for it.
+func TestGeneralShellShowsDonationAddresses(t *testing.T) {
+	s, err := load(generalWeb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixed := map[string]File{"app.css": {URL: "/a.css"}, "shell.js": {URL: "/s.js"}, "icon.svg": {URL: "/i.svg"}}
+	for _, l := range s.Tables.Languages {
+		doc, err := shellDoc(s, l, fixed, map[string]File{}, map[string]File{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(doc)
+		for _, a := range donate.Addresses() {
+			want := `<code>` + a.Address + `</code><button type="button" data-copy="` + a.Address + `">` + html.EscapeString(s.Texts[l.ID]["donate.copy"]) + `</button>`
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: no %s with its copy button", l.ID, a.Key)
+			}
+		}
+		if !strings.Contains(text, html.EscapeString(s.Texts[l.ID]["donate.title"])) || strings.Contains(text, "<img") {
+			t.Errorf("%s: no donation title, or an image", l.ID)
+		}
 	}
 }

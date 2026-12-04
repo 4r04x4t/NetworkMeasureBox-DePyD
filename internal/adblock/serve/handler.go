@@ -26,6 +26,7 @@ type Policy struct {
 	NXDomain bool         // blocking_mode nxdomain
 	Rules    *match.Rules // nil: nothing blocked
 	Special  wire.SpecialRules
+	Records  Records // the owner's local names (package G4a); nil: none
 }
 
 // Forwarder is the upstream pool (upstream.Pool; a fake in tests).
@@ -44,10 +45,20 @@ type Handler struct {
 	// true for an address of a served segment (package SEC-FLOOD).
 	Limit   *ClientLimit
 	Allowed func(netip.Addr) bool
+	// Owner is true for a source in one of the owner's segments (not a guest one); nil: none,
+	// so local records are answered to nobody (package G4a).
+	Owner func(netip.Addr) bool
+	// Query is the query statistics (G4b); nil: none kept.
+	Query *QueryStats
 }
 
-// Answer gives the packed answer to raw, or nil (dropped).
+// Answer gives the packed answer to raw, or nil (dropped), for an unknown source.
 func (h *Handler) Answer(ctx context.Context, raw []byte, tcp bool) []byte {
+	return h.AnswerFrom(ctx, raw, tcp, netip.Addr{})
+}
+
+// AnswerFrom is Answer for a query from the source from.
+func (h *Handler) AnswerFrom(ctx context.Context, raw []byte, tcp bool, from netip.Addr) []byte {
 	q, v := wire.Read(raw)
 	switch v {
 	case wire.Drop:
@@ -57,12 +68,13 @@ func (h *Handler) Answer(ctx context.Context, raw []byte, tcp bool) []byte {
 		return pack(wire.Reply(q, q.Rcode, 0), q, tcp)
 	}
 	h.Stats.count(OutQuery)
-	m, out := h.decide(ctx, q)
+	m, out := h.decide(ctx, q, from)
 	h.Stats.count(out)
+	h.Query.Note(q.Name, out == OutBlocked, from, h.Clock.Wall())
 	return pack(m, q, tcp)
 }
 
-func (h *Handler) decide(ctx context.Context, q wire.Query) (*dns.Msg, Outcome) {
+func (h *Handler) decide(ctx context.Context, q wire.Query, from netip.Addr) (*dns.Msg, Outcome) {
 	p := h.Policy.Load()
 	if p == nil {
 		p = &Policy{}
@@ -73,6 +85,9 @@ func (h *Handler) decide(ctx context.Context, q wire.Query) (*dns.Msg, Outcome) 
 		return wire.Reply(q, dns.RcodeRefused, 0), OutLocal
 	}
 	if m, ok := wire.Special(q, p.Special); ok {
+		return m, OutLocal
+	}
+	if m, ok := h.local(p, q, from); ok {
 		return m, OutLocal
 	}
 	if h.blocking(p) {

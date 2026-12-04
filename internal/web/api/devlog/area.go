@@ -50,8 +50,12 @@ type Deps struct {
 	MaxMinutes func() int
 	// Facts is the diagnostics' head: versions and service facts, never a secret.
 	Facts func(ctx context.Context) map[string]any
-	Audit func(event string, names []string)
-	Now   func() time.Time
+	// Settings are the box's settings for the diagnostics, secrets already cut (package
+	// SMALLGAPS b); Services the state of each service. Either may be nil.
+	Settings func(ctx context.Context) any
+	Services func(ctx context.Context) any
+	Audit    func(event string, names []string)
+	Now      func() time.Time
 }
 
 // Registrar is where the area puts its routes.
@@ -196,7 +200,8 @@ func (a *Area) serveLogs(r *server.Request) server.Answer {
 	return server.Answer{Body: map[string]any{"lines": lines, "unavailable": missing}}
 }
 
-// serveDiag is the diagnostics bundle: facts, levels and the newest warn and error lines. Every
+// serveDiag is the diagnostics bundle: facts, levels, the settings without secrets, the
+// services' states and the newest warn and error lines. Every
 // line was scrubbed when written (tokens, keys, PSKs, MAC addresses, chat ids never reach it).
 func (a *Area) serveDiag(r *server.Request) server.Answer {
 	lines, missing := a.gather(r.Ctx, "", "warn", "", diagLines)
@@ -204,6 +209,12 @@ func (a *Area) serveDiag(r *server.Request) server.Answer {
 	if a.d.Facts != nil {
 		facts = a.d.Facts(r.Ctx)
 	}
-	return server.Answer{Body: map[string]any{"generated": a.d.Now().UTC().Format(time.RFC3339),
-		"facts": facts, "levels": a.levels(r.Ctx), "warnings": lines, "unavailable": missing}}
+	body := map[string]any{"generated": a.d.Now().UTC().Format(time.RFC3339),
+		"facts": facts, "levels": a.levels(r.Ctx), "warnings": lines, "unavailable": missing}
+	for key, part := range map[string]func(context.Context) any{"settings": a.d.Settings, "services": a.d.Services} {
+		if part != nil {
+			body[key] = part(r.Ctx)
+		}
+	}
+	return server.Answer{Body: body}
 }

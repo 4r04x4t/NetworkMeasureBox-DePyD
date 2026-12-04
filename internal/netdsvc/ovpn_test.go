@@ -4,7 +4,6 @@ package netdsvc
 
 import (
 	"context"
-	"encoding/json"
 	"net"
 	"net/netip"
 	"os"
@@ -79,36 +78,5 @@ func TestOVPNSocketWithServiceClient(t *testing.T) {
 	wgOnly := ovpnsvc.NetdSocketClient{Path: serve(nil, []uint32{me})}
 	if a := wgOnly.Report(ctx, r); a.State != "refused" || be.tables[firewall.TableOVPN] {
 		t.Fatalf("the WireGuard uid set OpenVPN: %+v", a)
-	}
-}
-
-// lan.json holds the OpenVPN segment (the box's tunnel address) while router mode serves a LAN
-// and nmb_ovpn is verified, and loses it when the server is cleared.
-func TestOVPNSegmentPublished(t *testing.T) {
-	ctl, _, _ := ovpnCtl()
-	k := &fakeKernel{snap: ovpnSnapshot(), notices: make(chan struct{})}
-	file := filepath.Join(t.TempDir(), "lan.json")
-	m := &ModeCtl{ap: &applier{fw: ctl, k: k, lanFile: file, cur: &firewall.RouterLinks{LAN: "eth0", WAN: "eth1"},
-		lan: &ownAddr{Link: "eth0", Prefix: netip.MustParsePrefix("192.0.2.10/24")}}}
-	l := &Loop{Kernel: k, Firewall: ctl, Mode: m}
-	read := func() []segment {
-		var out struct{ Segments []segment }
-		b, err := os.ReadFile(file) // #nosec G304 -- the test's own file
-		if err != nil || json.Unmarshal(b, &out) != nil {
-			t.Fatalf("lan.json: %v", err)
-		}
-		return out.Segments
-	}
-	ctl.SetOVPN(&firewall.OVPN{Port: 1194, Proto: "udp", Subnet4: otun4})
-	ctl.Step(context.Background(), k.snap)
-	l.publishSegments()
-	if s := read(); len(s) != 1 || s[0].Link != firewall.OVPNLink || s[0].Addr != "10.9.0.1/24" {
-		t.Fatalf("segments %+v", s)
-	}
-	ctl.SetOVPN(nil)
-	ctl.Step(context.Background(), k.snap)
-	l.publishSegments()
-	if s := read(); len(s) != 0 {
-		t.Fatalf("segment after clear: %+v", s)
 	}
 }

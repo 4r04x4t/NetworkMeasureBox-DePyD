@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	absvc "nmb/internal/adblock/svc"
 	obslog "nmb/internal/obs/log"
 	"nmb/internal/obs/svclog"
 	"os"
@@ -54,7 +55,7 @@ func ServeSystem(stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	s := &Service{Clock: clock.New(nil, nil), Store: Store{Dir: StateDir}, Logf: logf, Synced: synced,
+	s := &Service{Clock: clock.New(nil, nil), Store: Store{Dir: StateDir}, Logf: logf, Synced: synced, LANFile: absvc.LANFile,
 		Netd: NetdSocketClient{Path: NetdSocket}}
 	if lerr == nil {
 		s.LogSvc = lg

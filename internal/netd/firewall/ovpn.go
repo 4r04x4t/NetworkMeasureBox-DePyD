@@ -150,22 +150,3 @@ func (c *Controller) ovpnStep(ctx context.Context, s *rtnl.Snapshot, links []Lin
 	c.st.OVPN.State = c.tunnelStep(ctx, ovpnLink(s), ovpnTable(links, *c.ovpn), &c.ovpnApplied)
 	c.ovpnOK = c.st.OVPN.State == VPNActive
 }
-
-// OVPNSegment is the OpenVPN link and the box's address on it while nmb_ovpn is verified (the
-// forwarder serves the clients there); ok false otherwise.
-func (c *Controller) OVPNSegment(s *rtnl.Snapshot) (string, netip.Prefix, bool) {
-	if !c.ovpnOK || c.ovpn == nil || s == nil {
-		return "", netip.Prefix{}, false
-	}
-	for _, l := range s.Links {
-		if l.Name != OVPNLink {
-			continue
-		}
-		for _, a := range s.Addrs {
-			if a.Link == l.Index && a.Prefix.Addr().Is4() && c.ovpn.Subnet4.Contains(a.Prefix.Addr()) {
-				return OVPNLink, a.Prefix, true
-			}
-		}
-	}
-	return "", netip.Prefix{}, false
-}

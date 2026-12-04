@@ -72,7 +72,7 @@ async function boot(address, box = {}) {
     box: { session: true, mustChange: false, stream: true, ...box } };
   const byId = { live: new Element('span'), notice: new Element('p'), main: new Element('main'), logout: new Element('button'),
     menu: new Element('nav'), navtoggle: new Element('button'), toasts: new Element('div'), busy: new Element('div'),
-    boxname: new Element('span'), mode: new Element('span') };
+    boxname: new Element('span'), mode: new Element('span'), theme: box.themeLink ? { disabled: true, href: '' } : undefined };
   byId.busy.hidden = true;
   byId.logout.hidden = true;
   byId.notice.hidden = true;
@@ -87,7 +87,7 @@ async function boot(address, box = {}) {
   const moveTo = (to) => { const n = new URL(to, url.href); url.pathname = n.pathname; url.search = n.search; };
   globalThis.history = { pushState(_s, _t, to) { env.pushed.push(to); moveTo(to); }, replaceState(_s, _t, to) { moveTo(to); } };
   globalThis.document = {
-    documentElement: { dataset: { manifest: JSON.stringify(manifest) } }, title: '', hidden: false,
+    documentElement: { dataset: { manifest: JSON.stringify(manifest) }, classList: (() => { const c = new Set(); return { add: (x) => c.add(x), remove: (x) => c.delete(x), contains: (x) => c.has(x), all: c }; })() }, title: '', hidden: false,
     createElement(tag) { const e = new Element(tag); env.made.push(e); return e; },
     getElementById: (id) => byId[id], querySelectorAll: () => menu, body: new Element('body'),
     addEventListener(name, fn, capture) { env.listeners[name + (capture ? ':capture' : '')] = fn; },
@@ -1143,14 +1143,37 @@ test('network page: DHCP off, refused by a foreign server, a server seen later, 
 });
 
 
-// ---- N-12 slice a: the DNS blocker's section of the network page.
+// ---- G5a: the uplinks on the network page (nmb-netd's view in GET /api/network/mode).
+
+test('network page: uplinks with priority, role, state, the one in use and the route metric', async () => {
+  const uplinks = { state: 'ok', wan_mode: 'failover', links: [
+    { name: 'eth1', role: 'primary', priority: 1, state: 'up', metric: 50, active: true },
+    { name: 'eth2', role: 'backup', priority: 2, state: 'down', metric: null, active: false },
+    { name: '<i>u</i>', role: 'other', priority: 3, state: 'no_address', metric: 900, active: false },
+    { name: 'ppp0', role: 'evil', priority: 4, state: 'not_found', active: false }] };
+  const env = await boot('/network', { api: netAPI(netState({ uplinks })) });
+  for (const want of ['Uplinks', 'WAN mode: failover (WAN2 takes over when the WAN fails)', 'primary (WAN)', 'up · in use', '50',
+    'backup (WAN2)', 'down', 'other (has a default route)', 'no address', '900', '<i>u</i>', 'not found on the box', 'unknown']) has(env, want);
+  assert.ok(!env.byId.main.all().some((e) => e.tagName === 'I'), 'a link name became markup');
+});
+
+test('network page: no uplink, invalid uplink settings, nmb-netd without uplinks', async () => {
+  let env = await boot('/network', { api: netAPI(netState({ uplinks: { state: 'ok', wan_mode: 'single', links: [] } })) });
+  has(env, 'No uplink: no WAN is set and no link has a default route.');
+  env = await boot('/network', { api: netAPI(netState({ uplinks: { state: 'config_invalid', links: [] } })) });
+  has(env, 'The uplink settings (wan_interface, wan2_interface, wan_mode) are not valid.');
+  env = await boot('/network', { api: netAPI(netState()) });
+  has(env, 'The uplink list is not available.');
+});
+
+// ---- N-12 slice a: the DNS blocker's page (moved from the network page in G4a).
 
 const abView = (more = {}) => ({ state: 'on', listening: true, today: { queries: 120, blocked: 30, blocked_share: 0.25, counted_since_ts: 1764720000 },
   set_size: 4200, lists_enabled: 1, updating: false, ...more });
 const abAPI = (ab) => (u) => (u === '/api/adblock' ? ab : netAPI(netState())(u));
 
-test('network page: DNS blocker counts, where it answers, lists, and the switch posts on or off', async () => {
-  const env = await boot('/network', { api: abAPI(abView()) });
+test('ad blocker page: DNS blocker counts, where it answers, lists, and the switch posts on or off', async () => {
+  const env = await boot('/network/adblock', { api: abAPI(abView()) });
   for (const want of ['DNS blocker', 'Blocking: on', '30 of 120 queries blocked today', 'Answers DNS on the LAN.', '1 lists enabled, 4200 names']) has(env, want);
   assert.equal(button(env, 'Switch blocking on').hidden, true);
   button(env, 'Switch blocking off').on.click();
@@ -1160,24 +1183,24 @@ test('network page: DNS blocker counts, where it answers, lists, and the switch 
   has(env, 'Done.');
 });
 
-test('network page: DNS blocker off, not in router mode, no list, no upstream; unreachable', async () => {
-  let env = await boot('/network', { api: abAPI(abView({ state: 'off', listening: false, lists_enabled: 0, code: 'no_upstream', today: { queries: 0, blocked: 0, blocked_share: null } })) });
+test('ad blocker page: DNS blocker off, not in router mode, no list, no upstream; unreachable', async () => {
+  let env = await boot('/network/adblock', { api: abAPI(abView({ state: 'off', listening: false, lists_enabled: 0, code: 'no_upstream', today: { queries: 0, blocked: 0, blocked_share: null } })) });
   for (const want of ['Blocking: off', 'No queries yet today.', 'Not answering: it serves the LAN in router mode only.',
     'No list enabled yet: nothing is blocked. Enable one below.', 'No upstream DNS server is usable: LAN clients get an error.']) has(env, want);
   assert.equal(button(env, 'Switch blocking off').hidden, true);
-  env = await boot('/network', { api: netAPI(netState()) });
+  env = await boot('/network/adblock', { api: netAPI(netState()) });
   has(env, 'The DNS blocker does not answer.');
   assert.equal(button(env, 'Switch blocking on').hidden, true);
 });
 
 // N-12b: lists with their terms, pause, update, the owner's allow and deny names.
 const abManaged = () => abView({ lists: [
-  { id: 'adaway', name: 'AdAway', licence: 'CC-BY-3.0', terms: 'attribution', enabled: true, names: 9000 },
+  { id: 'adaway', name: 'AdAway', licence: 'CC-BY-3.0', terms: 'attribution', enabled: true, active: true, names: 9000 },
   { id: 'yoyo', name: '<b>Yoyo</b>', licence: 'none_stated', terms: 'none_stated', enabled: false, names: 0 }],
 allow: ['ok.ads.example'], deny: ['ads.example'] });
 
-test('network page: DNS blocker lists, rules, pause and update post what the owner chose', async () => {
-  const env = await boot('/network', { api: abAPI(abManaged()) });
+test('ad blocker page: DNS blocker lists, rules, pause and update post what the owner chose', async () => {
+  const env = await boot('/network/adblock', { api: abAPI(abManaged()) });
   for (const want of ['AdAway', 'CC-BY-3.0; attribution required', '9000', '<b>Yoyo</b>', 'none_stated; no terms stated', 'ok.ads.example', 'always allowed',
     'ads.example', 'always blocked']) has(env, want);
   assert.ok(!env.byId.main.all().some((e) => e.tagName === 'B'), 'a list name became markup');
@@ -1201,8 +1224,23 @@ test('network page: DNS blocker lists, rules, pause and update post what the own
   assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/rules').body, { kind: 'allow', name: 'ok.ads.example', enabled: false });
 });
 
-test('network page: DNS blocker refusals are named', async () => {
-  const env = await boot('/network', { api: abAPI(abManaged()) });
+// G4b, G4c: the query statistics with hourly meters and devices as codes; a list switched off and on.
+test('ad blocker page: statistics per hour and top tables; an enabled list switched off and on again', async () => {
+  const view = abManaged();
+  view.lists[0].active = false;
+  const stats = { top_asked: [{ key: 'ads.example.com', count: 7 }], top_blocked: [{ key: '<b>x</b>', count: 3 }], top_clients: [{ key: '0123456789abcdef', count: 7 }],
+    hours: [{ start_ts: 1764720000, queries: 8, blocked: 4, blocked_share: 0.5 }], estimated: true };
+  const env = await boot('/network/adblock', { api: (u) => (u === '/api/adblock/stats' ? stats : abAPI(view)(u)) });
+  for (const want of ['9000 (switched off)', 'ads.example.com', '<b>x</b>', '0123456789abcdef', ' 50 %', ' 8', 'Very many different names: the top counts are lower bounds.']) has(env, want);
+  assert.ok(!env.byId.main.all().some((e) => e.tagName === 'B'), 'a name became markup');
+  assert.equal(env.byId.main.all().filter((e) => e.tagName === 'METER').length, 2);
+  button(env, 'Switch on').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/lists/active').body, { preset: 'adaway', enabled: true });
+});
+
+test('ad blocker page: DNS blocker refusals are named', async () => {
+  const env = await boot('/network/adblock', { api: abAPI(abManaged()) });
   env.box.post = () => refusal(409, 'busy');
   button(env, 'Update lists now').on.click();
   await env.settle();
@@ -1219,6 +1257,40 @@ test('network page: DNS blocker refusals are named', async () => {
   button(env, 'Pause (minutes)').on.click();
   await env.settle();
   has(env, 'Enter 1 to 1440 minutes.');
+});
+
+
+// G4a: the owner's local names: listed as text, added with the name and address trimmed, removed;
+// a full list and a bad address are named.
+test('ad blocker page: local names are listed, added, removed, and refusals named', async () => {
+  const env = await boot('/network/adblock', { api: abAPI(abView({ records: [{ name: 'nas.test', addr: '198.51.100.5' }, { name: '<b>x</b>', addr: '2001:db8::5' }] })) });
+  for (const want of ['Local names', 'nas.test', '198.51.100.5', '<b>x</b>']) has(env, want);
+  assert.ok(!env.byId.main.all().some((e) => e.tagName === 'B'), 'a local name became markup');
+  named(env, 'record_name').value = ' printer.test ';
+  named(env, 'record_addr').value = ' 198.51.100.7 ';
+  button(env, 'Add name').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/records').body, { name: 'printer.test', addr: '198.51.100.7', enabled: true });
+  assert.equal(named(env, 'record_name').value, '');
+  env.posts.length = 0;
+  env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Remove').pop().on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/records').body, { name: '<b>x</b>', addr: '2001:db8::5', enabled: false });
+  env.box.post = () => refusal(400, 'invalid', { issues: [{ field: 'name', code: 'full' }] });
+  named(env, 'record_name').value = 'x.test';
+  button(env, 'Add name').on.click();
+  await env.settle();
+  has(env, 'No more room: at most 200 local names and 8 addresses per name.');
+  assert.equal(named(env, 'record_name').value, 'x.test');
+  env.box.post = () => refusal(400, 'invalid', { issues: [{ field: 'addr', code: 'invalid' }] });
+  button(env, 'Add name').on.click();
+  await env.settle();
+  has(env, 'Not an IPv4 or IPv6 address.');
+});
+
+test('ad blocker page: no local names says so', async () => {
+  const env = await boot('/network/adblock', { api: abAPI(abView()) });
+  has(env, 'No local names.');
 });
 
 // ---- N-13: the VPN page.
@@ -1365,7 +1437,7 @@ test('menu: the flat links go into four groups with a heading each; the open pag
   assert.equal(kids(env.byId.menu).filter((x) => x.tagName === 'A').length, 0, 'a page without a group');
   assert.equal(groups.reduce((n, g) => n + g.children.length - 1, 0), tables.pages.length);
   const measure = groups[1].children.slice(1).map((a) => a.getAttribute('href'));
-  assert.deepEqual(measure, ['/speed', '/speed/automation', '/outages']);
+  assert.deepEqual(measure, ['/speed', '/speed/automation', '/speed/engines', '/speed/iperf', '/outages']);
   assert.equal(env.menu.find((a) => a.getAttribute('href') === '/outages').getAttribute('aria-current'), 'page');
   assert.equal(env.menu.find((a) => a.getAttribute('href') === '/').getAttribute('aria-current'), null);
 });
@@ -1719,4 +1791,132 @@ test('dashboard and speed page: a server that seems gone; a result with a fallba
   const row = { id: 1, ts: 1764800000000, status: 'ok', engine: 'ookla', trigger: 'schedule', server_name: 'WiNext', server_fallback: { from: 2265, reason: 'server_not_found', used: 47964 } };
   const sp = await boot('/speed', { api: (u) => (u.startsWith('/api/speed/results') ? results([row]) : null) });
   assert.ok(mainText(sp).some((t) => t.startsWith('WiNext · fallback from #2265 (')), mainText(sp).join(' | '));
+});
+
+// SMALLGAPS c: the backup, VPN and network tables become stacked rows under 30rem: each cell of
+// a row made through the shell's rows carries its column's heading, also after a refill.
+const labelled = (env, label) => env.made.filter((e) => e.tagName === 'TD' && e.dataset.label === label);
+test('phone layout: vpn peers and stored backups carry their column labels; the tables stack', async () => {
+  const wg = { supported: true, running: true, peers: [{ name: 'phone', ipv4: '10.9.0.2' }, { name: 'tab', ipv4: '10.9.0.3' }] };
+  const vpn = await boot('/vpn', { api: (u) => (u === '/api/wg' ? structuredClone(wg) : null) });
+  const names = labelled(vpn, 'Device');
+  assert.deepEqual(names.map((td) => td.textContent), ['phone', 'tab']);
+  assert.equal(names[0].parentNode.parentNode.parentNode.dataset.stack, '1');
+  const stored = { stored: [{ slot: 1, made_ts: 1764800000, parts: ['config'] }] };
+  const bk = await boot('/backup', { api: (u) => (u === '/api/backup/stored' ? structuredClone(stored) : null) });
+  assert.deepEqual(labelled(bk, 'Slot').map((td) => td.textContent), ['1']);
+});
+
+// SMALLGAPS e: a read-only system image is named so on the maintenance page, not as 0 % free.
+test('maintenance: a read-only image says so; a writable folder shows its free room', async () => {
+  const st = { disks: [{ path: '/', free_pct: 0, free_mib: 0, read_only: true }, { path: '/var', free_pct: 80, free_mib: 4000, read_only: false }] };
+  const env = await boot('/maintenance', { api: (u) => (u === '/api/system/maintenance' ? structuredClone(st) : null) });
+  has(env, 'Read-only system image (always full; not checked)');
+  has(env, '80 % · 4000 MiB');
+  assert.ok(!mainText(env).includes('0 % · 0 MiB'));
+});
+
+// P-09t: the theme package's layout, density and icon set become classes of fixed lists on the html element.
+test('theme frame: the active theme\'s layout, density and icons are html classes; a word outside the lists is the first word', async () => {
+  const active = { id: 'pkg', layout: 'top', density: 'compact', icons: 'solid' };
+  const env = await boot('/', { themeLink: true, api: (u) => (u === '/api/theme/active' ? active : null) });
+  let cl = document.documentElement.classList;
+  assert.ok(env.byId.theme.href.startsWith('/api/theme/active.css?v=') && !env.byId.theme.disabled, 'the sheet is linked');
+  assert.deepEqual([...cl.all].sort(), ['nmb-density-compact', 'nmb-icons-solid', 'nmb-layout-top']);
+  const odd = { id: 'x', layout: 'floating" onload="x', density: 'compact', icons: 'none' };
+  await boot('/', { themeLink: true, api: (u) => (u === '/api/theme/active' ? odd : null) });
+  cl = document.documentElement.classList;
+  assert.deepEqual([...cl.all].sort(), ['nmb-density-compact', 'nmb-icons-none', 'nmb-layout-side']);
+});
+
+// P-09t slice 2: the box's own packages are listed by the page's own names, chosen by id, never removable.
+test('appearance: built-in theme packages show their translated names, a choose button and no remove button', async () => {
+  const list = { builtin: 'amoled', effective: 'amoled', broken: 0, offers: [], themes: [
+    { id: 'classic-router', name: 'IGNORED', state: 'builtin', colors: { bg: '#eef1f4' } },
+    { id: 'gaming-router', name: 'IGNORED', state: 'builtin', colors: { bg: '#09090b' } },
+    { id: 'evil', name: 'Evil', state: 'builtin', colors: {} }] };
+  const env = await boot('/appearance', { confirm: true, api: (u) => (u === '/api/theme' ? list : u === '/api/theme/active' ? { id: 'amoled' } : null),
+    post: (u, b) => (u === '/api/theme/select' ? (list.effective = b.id, json(200, { effective: b.id })) : null) });
+  has(env, 'Classic router (built in)');
+  has(env, 'Gaming router (built in)');
+  assert.ok(!shown(env).includes('IGNORED') && !shown(env).includes('Evil'), 'the file name or an unknown built-in is shown');
+  assert.equal(env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Remove').length, 0);
+  const choose = env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Use this theme');
+  assert.equal(choose.length, 2);
+  choose[1].on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.at(-1).body, { id: 'gaming-router' });
+});
+
+// P-09t slice 3: an offer is previewed on this tab only (its own sheet and frame), Stop preview
+// returns to the chosen theme, and one button goes back to the default look.
+test('appearance: preview of an offer, stop preview, and back to the default look', async () => {
+  const h = 'ab'.repeat(16);
+  const list = { builtin: 'amoled', effective: 'gaming-router', broken: 0, themes: [], offers: [
+    { offer: h, id: 'slate', name: 'Slate', state: 'offered', signed: false, layout: 'top', density: 'roomy', icons: 'line', colors: {} }] };
+  const env = await boot('/appearance', { themeLink: true, api: (u) => (u === '/api/theme' ? list : u === '/api/theme/active' ? { id: 'x', layout: 'side' } : null),
+    post: (u, b) => (u === '/api/theme/select' ? json(200, { effective: b.id }) : null) });
+  const cl = document.documentElement.classList;
+  button(env, 'Preview').on.click();
+  assert.equal(env.byId.theme.href, '/api/theme/offer.css?offer=' + h);
+  assert.ok(cl.contains('nmb-layout-top') && cl.contains('nmb-density-roomy'));
+  assert.equal(button(env, 'Stop preview').hidden, false);
+  button(env, 'Stop preview').on.click();
+  await env.settle();
+  assert.ok(env.byId.theme.href.startsWith('/api/theme/active.css?v='), 'the preview did not end');
+  assert.ok(cl.contains('nmb-layout-side'));
+  button(env, 'Back to the default look').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.at(-1), { u: '/api/theme/select', headers: env.posts.at(-1).headers, body: { id: 'amoled' } });
+  assert.equal(env.posts.at(-1).headers['X-NMB-CSRF'], CSRF);
+});
+
+// TERMS: the Ookla card shows the state; nothing is ticked for the owner; accept posts only
+// after every point is ticked, with the password; a link of the answer that is not https is
+// not made a link.
+test('engines: Ookla terms are accepted only with every point ticked', async () => {
+  const st = { ookla: { state: 'not_accepted', version: '1.2.0', summary_version: 1, helper: 'ok',
+    links: { eula: 'https://www.speedtest.net/about/eula', terms: 'javascript:alert(1)', privacy: 'https://www.speedtest.net/about/privacy' } } };
+  const env = await boot('/speed/engines', { api: (u) => (u === '/api/speed/terms' ? structuredClone(st) : null) });
+  has(env, 'Terms not accepted');
+  const boxes = env.inputs().filter((i) => i.type === 'checkbox');
+  assert.ok(boxes.length >= 3 && boxes.every((b) => b.checked !== true), 'a box was ticked for the owner');
+  const links = env.byId.main.all().filter((e) => e.tagName === 'A').map((a) => a.getAttribute('href'));
+  assert.deepEqual(links, ['https://www.speedtest.net/about/eula', 'https://www.speedtest.net/about/privacy']);
+  button(env, 'I accept').on.click();
+  await env.settle();
+  assert.equal(env.posts.length, 0);
+  has(env, 'Tick every point first.');
+  boxes.slice(0, 3).forEach((b) => { b.checked = true; });
+  env.inputs().find((i) => i.type === 'password').value = 'pw';
+  button(env, 'I accept').on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/speed/terms/ookla/accept');
+  assert.deepEqual(p.body, { personal_use: true, licence: true, privacy: true, current_password: 'pw' });
+});
+
+// TERMS slice 2: the RTR card accepts only the version read from RTR, after the owner's tick.
+test('engines: RTR terms are accepted in the version read, only after the tick', async () => {
+  const st = { ookla: { state: 'running', version: '1.2.0', helper: 'ok', links: {} }, rtr: { state: 'not_accepted', service: 'c01.netztest.at' } };
+  const env = await boot('/speed/engines', { api: (u) => {
+    if (u === '/api/speed/terms') return structuredClone(st);
+    if (u === '/api/speed/terms/rtr/terms') return { version: 231018, url: 'https://www.netztest.at/tc' };
+    return null;
+  } });
+  has(env, 'c01.netztest.at');
+  const reads = env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.textContent === 'Read terms');
+  reads[1].on.click();
+  await env.settle();
+  has(env, "RTR's current terms: version 231018");
+  const accept = env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.textContent === 'I accept')[1];
+  accept.on.click();
+  await env.settle();
+  assert.equal(env.posts.length, 0);
+  const tickBox = env.inputs().filter((i) => i.type === 'checkbox').find((b) => b.parentNode.textContent.includes('RTR-NetTest'));
+  tickBox.checked = true;
+  env.inputs().filter((i) => i.type === 'password')[1].value = 'pw';
+  accept.on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/speed/terms/rtr/accept');
+  assert.deepEqual(p.body, { terms_version: 231018, current_password: 'pw' });
 });

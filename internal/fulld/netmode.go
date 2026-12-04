@@ -21,6 +21,7 @@ type netmodeView struct {
 	Measuring any `json:"measuring"`
 	Dead      any `json:"dead_routes"`
 	DHCP      any `json:"dhcp_server"`
+	Uplinks   any `json:"uplinks"`
 }
 
 // netmodeArea registers netmode.* over nmb-netd's socket (package N-03 part 3).
@@ -32,7 +33,7 @@ func netmodeArea(dial netdsvc.Dial, clk clock.Clock) area {
 				if err != nil {
 					return nil, err
 				}
-				return netmodeView{Mode: st.Mode, Firewall: st.Firewall, Measuring: st.Measuring, Dead: st.Dead, DHCP: st.DHCP}, nil
+				return netmodeView{Mode: st.Mode, Firewall: st.Firewall, Measuring: st.Measuring, Dead: st.Dead, DHCP: st.DHCP, Uplinks: st.Uplinks}, nil
 			},
 			Call: func(ctx context.Context, q netmode.Request) (netmode.Reply, error) {
 				r := netdsvc.ModeRequest{Op: netdsvc.OpModeSet, Mode: q.Mode, LAN: q.LAN, WAN: q.WAN, DMZ: q.DMZ, ChangeID: q.ChangeID}

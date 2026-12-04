@@ -274,7 +274,8 @@ synchronised; and answers in the listed private chats, with inline buttons as in
 | `/test [engine]` (`/speedtest`, `/speed`) | asks `nmbd` for a run (`speed.run_engine`) of the named engine, `all`, or without a word the box's automated engine; says the job id and sends the job's rows when it is done; one at a time from the bot; an engine not on the box is refused with that reason |
 | `/report [24h\|7d\|31d]` | asks `nmbd` for the SLA dossier of the window (`report.dossier`, then `report.part` in 32 KiB parts; size and SHA-256 checked) in this chat's language and sends it as an HTML file (`sendDocument`); default 24h; any other window is refused before `nmbd` is asked |
 | `/lang [code]` (`/language`) | without a code the eleven languages as buttons; with one, this chat's language from now on (kept in `/var/lib/nmb-bot/languages`, the service's state folder; other chats keep the secret file's `language`) |
-| `/help` (`/start`, `/menu`) | the list and the menu buttons |
+| `/help` (`/start`, `/menu`) | the list and the menu buttons, with a pointer to `/donate` |
+| `/donate` (`/support`) | the project's four donation addresses (`internal/donate`) in the chat's language, each with a Telegram copy button (`copy_text`; a press copies, nothing comes back to the bot) |
 | `/tailscale` (general build only, TS-INSTALL) | Tailscale's state from the system tailscaled (read only), the box's Tailscale IPv4 and MagicDNS name, and while a login is needed the login link, so a box with no display can be added; the owner's private chat only, fresh messages only, one answer per 5 s; not in `/help`'s menu |
 
 A button press is taken only from a listed person in that person's private chat (the check of a message)

@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"nmb/internal/config/schema"
 	"runtime/debug"
 	"sync"
 	"time"
 
 	"nmb/internal/clock"
 	"nmb/internal/config/speedconf"
+	"nmb/internal/portcheck"
 	"nmb/internal/routerd"
+	"nmb/internal/trace"
 	"nmb/internal/web/api/events"
 	"nmb/internal/web/api/speed"
 	"nmb/internal/web/api/status"
@@ -85,8 +88,10 @@ func (g *generalWeb) setOutages(r routerd.OutageReader) {
 // (viewStopWait at most).
 type running struct {
 	*server.Server
-	stop context.CancelFunc
-	done chan struct{} // closed when the view's Run returned
+	stop   context.CancelFunc
+	done   chan struct{} // closed when the view's Run returned
+	traces *trace.Service
+	ports  *portcheck.Service
 }
 
 // viewStopWait bounds Close's wait for the view's loop.
@@ -95,6 +100,8 @@ const viewStopWait = time.Second
 func (r running) Close() {
 	r.stop()
 	r.Server.Close()
+	r.traces.Close()
+	r.ports.Close()
 	t := time.NewTimer(viewStopWait)
 	defer t.Stop()
 	select {
@@ -113,12 +120,22 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 	if err != nil {
 		return nil, err
 	}
+	traces, traceArea, err := newTrace(p.Clock)
+	if err != nil {
+		return nil, err
+	}
+	ports, portArea, err := newPortCheck(p.Clock)
+	if err != nil {
+		return nil, err
+	}
+	jobs := jobKinds{"trace": traceArea, "portcheck": portArea}
+	if area != nil {
+		jobs["speed"] = area
+	}
 	cfg := server.Config{Clock: p.Clock, UI: p.UI, Auth: g.login, Health: health(p.Record),
 		Trust: trust.Trust, Interface: trust.Interface, Notice: p.Notice, Audit: p.Audit,
-		Language: func() string { return g.box.stored()["web.language"] }}
-	if area != nil {
-		cfg.Jobs = area
-	}
+		Language:      func() string { return g.box.stored()["web.language"] },
+		PublicResults: g.box.p.publicResults(schema.Load()), PublicPeer: lanPeer(trust.Interface, kernelPrefixes), Jobs: jobs}
 	srv, err := server.New(cfg)
 	if err != nil {
 		return nil, err
@@ -127,12 +144,18 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 	if err == nil {
 		err = g.register(srv, view, area, p)
 	}
+	if err == nil {
+		err = traceArea.Register(srv)
+	}
+	if err == nil {
+		err = portArea.Register(srv)
+	}
 	if err != nil {
 		srv.Close() // made and never served; the view's loop is not started yet
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r := running{Server: srv, stop: cancel, done: make(chan struct{})}
+	r := running{Server: srv, stop: cancel, done: make(chan struct{}), traces: traces, ports: ports}
 	go func() {
 		defer close(r.done)
 		view.Run(ctx)

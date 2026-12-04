@@ -49,7 +49,7 @@ func (h *Handler) UDP(ctx context.Context, c *net.UDPConn) {
 
 func (h *Handler) work(ctx context.Context, c *net.UDPConn, q <-chan packet) {
 	for p := range q {
-		if out := h.Answer(ctx, p.b, false); out != nil {
+		if out := h.AnswerFrom(ctx, p.b, false, p.from.Addr().Unmap()); out != nil {
 			_, _ = c.WriteToUDPAddrPort(out, p.from)
 		}
 	}
@@ -144,7 +144,7 @@ func (h *Handler) conn(ctx context.Context, c *net.TCPConn) {
 		if !h.admit(peer) {
 			continue
 		}
-		out := h.Answer(ctx, msg, true)
+		out := h.AnswerFrom(ctx, msg, true, peer.Unmap())
 		if out == nil {
 			continue
 		}

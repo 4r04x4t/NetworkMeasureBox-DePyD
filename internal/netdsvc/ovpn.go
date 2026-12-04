@@ -64,8 +64,7 @@ func (l *Loop) ovpnCalls() chan ovpnCall {
 	return l.ovpnCh
 }
 
-// ovpn applies a request inside Run, steps at once, publishes the forwarder's segments and
-// answers with the result.
+// ovpn applies a request inside Run, steps at once and answers with the result.
 func (l *Loop) ovpn(ctx context.Context, c ovpnCall) {
 	if l.Firewall == nil {
 		c.reply <- OVPNReply{Code: CodeUnsupported}
@@ -83,34 +82,8 @@ func (l *Loop) ovpn(ctx context.Context, c ovpnCall) {
 	if s := l.Kernel.Current(); s != nil {
 		l.step(ctx, s)
 	}
-	l.publishSegments()
 	st := l.Firewall.Status()
 	c.reply <- OVPNReply{Applied: o == nil || (st.OVPN != nil && st.OVPN.State == firewall.VPNActive), OVPN: st.OVPN, Forwarding: st.Forwarding}
-}
-
-// publishSegments rewrites lan.json when the OpenVPN segment it would hold changed.
-func (l *Loop) publishSegments() {
-	if l.Mode == nil || l.Mode.ap == nil {
-		return
-	}
-	seg := l.Mode.ap.ovpnSegment()
-	if seg == l.ovpnSeg {
-		return
-	}
-	l.ovpnSeg = seg
-	l.Mode.ap.publish()
-}
-
-// ovpnSegment is the OpenVPN segment the forwarder serves while router mode runs (zero: none).
-func (a *applier) ovpnSegment() segment {
-	if a.fw == nil || a.k == nil || a.servedLAN() == nil {
-		return segment{}
-	}
-	link, p, ok := a.fw.OVPNSegment(a.k.Current())
-	if !ok {
-		return segment{}
-	}
-	return segment{Link: link, Addr: p.String()}
 }
 
 // ovpnVerb reads one strict OVPNRequest line.

@@ -41,6 +41,7 @@ type ListState struct {
 	Result       string `json:"result,omitempty"`
 	RefusedUntil int64  `json:"refused_until_ts,omitempty"`
 	Names        int    `json:"names"`
+	Off          bool   `json:"off,omitempty"` // switched off by the owner: kept and updated, not used (G4c)
 }
 
 // State is what survives a restart (the folder is the service's own, 0700).
@@ -56,6 +57,8 @@ type State struct {
 	Counts   []uint64    `json:"counts,omitempty"`
 	// ClientQPS is the owner's rate per client (0: the default; SEC-FLOOD).
 	ClientQPS int `json:"client_qps,omitempty"`
+	// Records are the owner's local DNS names (package G4a).
+	Records []Record `json:"records,omitempty"`
 }
 
 // Store reads and writes the state folder.
@@ -71,6 +74,7 @@ func (s Store) Load() State {
 		return State{Format: stateFormat, Blocking: true}
 	}
 	st.Allow, st.Deny = names(st.Allow), names(st.Deny)
+	st.Records = records(st.Records)
 	return st
 }
 

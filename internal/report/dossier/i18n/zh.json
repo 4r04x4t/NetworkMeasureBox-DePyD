@@ -173,5 +173,14 @@
  "speedlog.test.summary": "{time} · {engine} · {status} · ↓ {down} · ↑ {up} · ping {ping}",
  "speedlog.footer": "设备 {box}，生成于 {generated}，版本 {version}。",
  "speedlog.downloads.detailed": "测速（全部详细信息，CSV）",
- "speedlog.downloads.events": "事件日志（CSV）"
+ "speedlog.downloads.events": "事件日志（CSV）",
+ "results.title": "测量结果",
+ "results.intro": "下载本测量设备的结果，并发送给索取结果的专业人员。",
+ "results.report": "完整报告（HTML，最近 24 小时）",
+ "results.speed": "速度测试（CSV，最近 24 小时）",
+ "results.ping": "Ping 摘要（CSV，最近 24 小时）",
+ "results.outages": "断线记录（CSV，最近 24 小时）",
+ "results.note": "只读。更改设置需要管理员密码。",
+ "results.donate_title": "支持本项目",
+ "results.donate_text": "NetworkMeasureBox 免费且开源。如果它对您有帮助，捐赠可以让工作继续下去。请只发送所示网络的币种，并在粘贴后核对地址。"
 }

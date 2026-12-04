@@ -58,6 +58,9 @@ type Status struct {
 	PortForwards int `json:"port_forwards,omitempty"`
 	// ForwardsOff are the kept forwards left out of nmb_nat, with the reason.
 	ForwardsOff []ForwardOff `json:"port_forwards_off,omitempty"`
+	// Iperf3 is true when the iPerf3 server's port is open to the owner's side: on the owner's
+	// links, or router mode's LAN (package G3c).
+	Iperf3 bool `json:"iperf3_open,omitempty"`
 	// Flood is nmb_flood's state, counters and alert (SEC-FLOOD).
 	Flood *FloodStatus `json:"flood,omitempty"`
 }
@@ -83,6 +86,9 @@ type Controller struct {
 	// alert (nil: no rate, no alert).
 	Flood func() FloodConfig
 	Clock clock.Clock
+	// Iperf3 reports whether the box's iPerf3 server is on (netd's own file, package G3c; nil:
+	// off): its port then opens on the owner's links (iperf3.go).
+	Iperf3 func() bool
 
 	router    *RouterLinks
 	forwards  []PortForward // port forwards (router mode only)
@@ -160,6 +166,12 @@ func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
 	}
 	if ovpn {
 		model = ovpnInput(model, *c.ovpn)
+	}
+	if c.iperfOn() {
+		if c.router == nil {
+			model = iperfInput(model, owner)
+		}
+		c.st.Iperf3 = true
 	}
 	c.enforce(ctx, model)
 }

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/landev"
 	"nmb/internal/obs/svclog"
 )
 
@@ -37,6 +38,10 @@ type Server struct {
 	// VPNUIDs may send the VPN verbs and nothing else (nmb-wg); root is in PeerUIDs.
 	VPNUIDs []uint32
 	VPN     func(ctx context.Context, r VPNRequest) VPNReply // nil: the VPN verbs are refused
+	// Iperf3UIDs may send firewall.iperf3.set and nothing else (nmb-iperf3); root and nmbd are
+	// in PeerUIDs. Iperf3 keeps the state (nil: refused).
+	Iperf3UIDs []uint32
+	Iperf3     func(ctx context.Context, r Iperf3Request) Iperf3Reply
 	// OVPNUIDs may send the OpenVPN verbs and nothing else (nmb-ovpn).
 	OVPNUIDs []uint32
 	OVPN     func(ctx context.Context, r OVPNRequest) OVPNReply // nil: the OpenVPN verbs are refused
@@ -50,6 +55,8 @@ type Server struct {
 	Forward func(ctx context.Context, r ForwardRequest) ForwardReply
 	// Flood keeps the page's flood settings (firewall.flood.set); nil: refused.
 	Flood func(ctx context.Context, r FloodRequest) FloodReply
+	// LAN lists the LAN's devices and runs the bounded scan (lan.*, package G2); nil: refused.
+	LAN   func(ctx context.Context, op string) landev.List
 	Clock clock.Clock
 	Logf  func(code string)
 	// Log is the structured log with its run-time level (log.get, log.level); nil: refused as
@@ -83,9 +90,8 @@ func (s *Server) Serve(ctx context.Context) error {
 func (s *Server) handle(c *net.UnixConn) {
 	defer func() { _ = c.Close() }()
 	uid, ok := peerUID(c)
-	peer, vpnPeer := ok && slices.Contains(s.PeerUIDs, uid), ok && slices.Contains(s.VPNUIDs, uid)
-	ovpnPeer := ok && slices.Contains(s.OVPNUIDs, uid)
-	if !peer && !vpnPeer && !ovpnPeer {
+	g := s.grantOf(uid, ok)
+	if !g.any() {
 		if s.Logf != nil {
 			s.Logf("netd_peer_refused")
 		}
@@ -98,11 +104,8 @@ func (s *Server) handle(c *net.UnixConn) {
 	switch {
 	case err != nil:
 		b = []byte(`{"refused":"bad_request"}`)
-	case ovpnPeer || (uid == 0 && strings.HasPrefix(opOf(line), "ovpn.")):
-		b = s.ovpnVerb(line) // nmb-ovpn's uid gets nothing but its own verbs
-		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
-	case vpnPeer || (uid == 0 && strings.HasPrefix(opOf(line), "vpn.")):
-		b = s.vpnVerb(line) // nmb-wg's uid gets nothing but its own verbs
+	case g.service(line):
+		b = s.serviceVerb(line, g) // each service uid: its own verbs only
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	case string(line) == opStatus:
 		b, _ = json.Marshal(s.Status()) // plain types
@@ -117,6 +120,9 @@ func (s *Server) handle(c *net.UnixConn) {
 	case strings.HasPrefix(opOf(line), "net."):
 		b = s.netVerb(line)
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
+	case strings.HasPrefix(opOf(line), "lan."):
+		b = s.lanVerb(line)
+		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	case strings.HasPrefix(opOf(line), "log."):
 		b = s.logVerb(line)
 	case strings.HasPrefix(opOf(line), "wifi."):
@@ -127,6 +133,40 @@ func (s *Server) handle(c *net.UnixConn) {
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	}
 	_, _ = c.Write(append(b, '\n'))
+}
+
+// grant is what a peer uid may send: everything but the services' verbs (peer: root and
+// nmbd), nmb-wg's vpn.* (vpn), nmb-iperf3's firewall.iperf3.set (iperf), nmb-ovpn's ovpn.*
+// (ovpn); root sends them all.
+type grant struct{ peer, vpn, iperf, ovpn, root bool }
+
+func (s *Server) grantOf(uid uint32, ok bool) grant {
+	return grant{peer: ok && slices.Contains(s.PeerUIDs, uid), vpn: ok && slices.Contains(s.VPNUIDs, uid),
+		iperf: ok && slices.Contains(s.Iperf3UIDs, uid), ovpn: ok && slices.Contains(s.OVPNUIDs, uid), root: ok && uid == 0}
+}
+
+func (g grant) any() bool { return g.peer || g.vpn || g.iperf || g.ovpn }
+
+// service: the line goes to serviceVerb (a service uid's every line, or root's service verb).
+func (g grant) service(line []byte) bool {
+	op := opOf(line)
+	return g.vpn || g.iperf || g.ovpn ||
+		(g.root && (strings.HasPrefix(op, "vpn.") || strings.HasPrefix(op, "ovpn.") || op == OpIperf3Set))
+}
+
+// serviceVerb runs a service's verb when the caller may send it; anything else is a bad request.
+func (s *Server) serviceVerb(line []byte, g grant) []byte {
+	op := opOf(line)
+	iperf, ovpn, vpn := op == OpIperf3Set, strings.HasPrefix(op, "ovpn."), strings.HasPrefix(op, "vpn.")
+	switch {
+	case iperf && (g.iperf || g.root):
+		return s.iperf3Verb(line)
+	case ovpn && (g.ovpn || g.root):
+		return s.ovpnVerb(line)
+	case vpn && (g.vpn || g.root):
+		return s.vpnVerb(line)
+	}
+	return []byte(`{"refused":"bad_request"}`)
 }
 
 // mode runs one mode verb: a strict JSON object of ModeRequest's members.
@@ -208,28 +248,7 @@ func CallMode(ctx context.Context, dial Dial, clk clock.Clock, r ModeRequest) (M
 
 // Read asks netd for its status; the answer is bounded and read before the deadline.
 func Read(ctx context.Context, dial Dial, clk clock.Clock) (Status, error) {
-	c, err := dial(ctx)
-	if err != nil {
-		return Status{}, err
-	}
-	defer func() { _ = c.Close() }()
-	_ = c.SetDeadline(clk.Wall().Add(ioBound))
-	if _, err := c.Write([]byte(opStatus + "\n")); err != nil {
-		return Status{}, err
-	}
-	line, err := bufio.NewReaderSize(c, responseMax+1).ReadSlice('\n')
-	if err != nil {
-		return Status{}, err
-	}
-	var st struct {
-		Status
-		Refused string `json:"refused"`
-	}
-	if err := json.Unmarshal(line, &st); err != nil {
-		return Status{}, err
-	}
-	if st.Refused != "" {
-		return Status{}, ErrRefused
-	}
-	return st.Status, nil
+	var st Status
+	err := exchange(ctx, dial, clk, ioBound, []byte(opStatus), &st)
+	return st, err
 }

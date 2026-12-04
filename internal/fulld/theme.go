@@ -4,6 +4,7 @@ package fulld
 
 import (
 	"nmb/internal/addons"
+	"nmb/internal/addons/builtin"
 	"nmb/internal/addons/store"
 	"nmb/internal/clock"
 	"nmb/internal/routerd"
@@ -51,8 +52,12 @@ func (f themeFiles) Write(b []byte) error {
 // themeArea registers theme.* (owner only).
 func (p Places) themeArea(clk clock.Clock) area {
 	return func(srv *server.Server, gp routerd.GeneralParts) error {
+		own, err := builtin.Themes()
+		if err != nil {
+			return err
+		}
 		st, err := store.New(store.Deps{Files: themeFiles{p}, Checker: store.SocketChecker{Path: AddonCheckSocket},
-			Clock: clk, Keys: addons.Keys()})
+			Clock: clk, Keys: addons.Keys(), BuiltIns: own})
 		if err != nil {
 			return err
 		}

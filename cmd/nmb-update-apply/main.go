@@ -16,14 +16,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 
 	"nmb/internal/clock"
+	obslog "nmb/internal/obs/log"
+	"nmb/internal/obs/svclog"
 	"nmb/internal/update"
 )
 
@@ -62,12 +66,33 @@ func main() {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "nmb-update-apply: installed version: %v\n", err)
 	}
+	logOut, closeLog := openLog(clk)
 	a := &update.Applier{StageDir: stageDir, Bin: binPath, Keys: update.Keys(), Arch: runtime.GOARCH, Installed: in,
-		SelfTest: selfTest, Restart: restart, Healthy: func(ctx context.Context, commit string) bool { return healthy(ctx, binPath, commit) }, Sleep: clk.Sleep, Now: clk.Wall, Log: os.Stdout}
-	if err := a.Apply(ctx); err != nil {
+		SelfTest: selfTest, Restart: restart, Healthy: func(ctx context.Context, commit string) bool { return healthy(ctx, binPath, commit) }, Sleep: clk.Sleep, Now: clk.Wall, Log: logOut}
+	err = a.Apply(ctx)
+	if err != nil {
+		_, _ = fmt.Fprintf(logOut, "nmb-update: apply refused: %v\n", err)
+	}
+	closeLog() // the ring's lines are written by the log's own goroutine: flush before the exit
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "nmb-update-apply: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+// openLog: the journal (stdout) and the ring file nmbd's Logs page reads (package SMALLGAPS a).
+// The ring gets svclog's lines, scrubbed when written; without the structured log only the
+// journal is written.
+func openLog(clk clock.Clock) (io.Writer, func()) {
+	return openLogIn(clk, stageDir, os.Stdout)
+}
+
+func openLogIn(clk clock.Clock, dir string, journal io.Writer) (io.Writer, func()) {
+	lg, err := svclog.Open(obslog.CompUpdate(), svclog.Options{Clock: clk, Out: &update.LogRing{Dir: dir}})
+	if err != nil {
+		return journal, func() {}
+	}
+	return io.MultiWriter(journal, lg.TextWriter("nmb-update: ")), lg.Close
 }
 
 // run runs a fixed program with a fixed argument list, no shell, an empty environment.
@@ -156,10 +181,8 @@ func execPath(out []byte) string {
 	fields := strings.Fields(string(out))
 	for _, f := range fields {
 		if p, ok := strings.CutPrefix(f, "path="); ok {
-			for _, a := range allowedBins {
-				if p == a {
-					return a
-				}
+			if slices.Contains(allowedBins, p) {
+				return p
 			}
 			return ""
 		}

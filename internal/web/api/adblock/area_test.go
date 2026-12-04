@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -39,6 +40,7 @@ type bed struct {
 	acts   []area.Action
 	code   string
 	status string
+	stats  string // "": the Stats dep answers an error
 	ok     bool
 	audits []string
 	cookie string
@@ -48,7 +50,7 @@ type bed struct {
 func newBed(t *testing.T) *bed {
 	b := &bed{t: t, clk: fake.New(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), nil), ok: true,
 		status: `{"state":"on","listening":{"link":"eth1","addr":"198.51.100.1/24"},"today":{"queries":10,"blocked":4,"blocked_share":0.4,"counted_since_ts":1764720000},` +
-			`"set_size":1200,"lists":[{"id":"adaway","enabled":true},{"id":"x","enabled":false}],"upstreams":[{"addr":"203.0.113.53:53","state":"ok"}],"updating":false}`}
+			`"set_size":1200,"lists":[{"id":"adaway","enabled":true,"active":true},{"id":"x","enabled":false}],"upstreams":[{"addr":"203.0.113.53:53","state":"ok"}],"updating":false}`}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "web-login")
 	own := login.Owner{UID: os.Getuid(), GID: os.Getgid()}
@@ -84,6 +86,12 @@ func newBed(t *testing.T) *bed {
 		Do: func(_ context.Context, a area.Action) (bool, string, error) {
 			b.acts = append(b.acts, a)
 			return b.code == "", b.code, nil
+		},
+		Stats: func(context.Context) (json.RawMessage, error) {
+			if b.stats == "" {
+				return nil, errors.New("down")
+			}
+			return json.RawMessage(b.stats), nil
 		},
 		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) }})
 	if err != nil {

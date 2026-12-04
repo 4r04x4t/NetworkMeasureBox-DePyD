@@ -43,6 +43,31 @@ type bed struct {
 	csrf   string
 }
 
+func rec(svc, msg string) json.RawMessage {
+	return json.RawMessage(`{"time":"2026-12-03T09:00:0` + svc[:1] + `Z","level":"warn","comp":"` + svc + `","event":"message","msg":"` + msg + `"}`)
+}
+
+// src is a source that records level changes in the bed.
+func (b *bed) src(name string, trace bool) area.Source {
+	return area.Source{Name: name, Trace: trace,
+		Get: func(context.Context) (svclog.State, error) {
+			return svclog.State{Component: name, Level: "info", Configured: "info", Trace: trace}, nil
+		},
+		Level: func(_ context.Context, l string, m, max int) (svclog.State, error) {
+			b.sets = append(b.sets, name+":"+l+":"+strconv.Itoa(m)+":"+strconv.Itoa(max))
+			return svclog.State{Component: name, Level: l, Trace: trace}, nil
+		},
+		Tail: func(_ context.Context, lv, q string, n int) (obslog.Page, error) {
+			return obslog.Page{Records: []json.RawMessage{rec(name, name+" line "+lv+" "+q)}}, nil
+		}}
+}
+
+func diagSettings(context.Context) any {
+	return map[string]any{"root": map[string]string{"speedtest.duration": "10"}}
+}
+
+func diagServices(context.Context) any { return map[string]string{"bot": "running"} }
+
 func newBed(t *testing.T) *bed {
 	b := &bed{t: t, clk: fake.New(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), nil)}
 	dir := t.TempDir()
@@ -71,25 +96,10 @@ func newBed(t *testing.T) *bed {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := func(svc, msg string) json.RawMessage {
-		return json.RawMessage(`{"time":"2026-12-03T09:00:0` + svc[:1] + `Z","level":"warn","comp":"` + svc + `","event":"message","msg":"` + msg + `"}`)
-	}
-	src := func(name string, trace bool) area.Source {
-		return area.Source{Name: name, Trace: trace,
-			Get: func(context.Context) (svclog.State, error) {
-				return svclog.State{Component: name, Level: "info", Configured: "info", Trace: trace}, nil
-			},
-			Level: func(_ context.Context, l string, m, max int) (svclog.State, error) {
-				b.sets = append(b.sets, name+":"+l+":"+strconv.Itoa(m)+":"+strconv.Itoa(max))
-				return svclog.State{Component: name, Level: l, Trace: trace}, nil
-			},
-			Tail: func(_ context.Context, lv, q string, n int) (obslog.Page, error) {
-				return obslog.Page{Records: []json.RawMessage{rec(name, name+" line "+lv+" "+q)}}, nil
-			}}
-	}
-	a, err := area.New(area.Deps{Sources: []area.Source{src("nmbd", true), src("adblock", false), {Name: "bot"}},
+	a, err := area.New(area.Deps{Sources: []area.Source{b.src("nmbd", true), b.src("adblock", false), {Name: "bot"}},
 		MaxMinutes: func() int { return 30 }, Now: b.clk.Wall,
-		Facts: func(context.Context) map[string]any { return map[string]any{"version": "x"} },
+		Facts:    func(context.Context) map[string]any { return map[string]any{"version": "x"} },
+		Settings: diagSettings, Services: diagServices,
 		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) }})
 	if err != nil {
 		t.Fatal(err)
@@ -197,7 +207,8 @@ func TestLogsAndDiagnostics(t *testing.T) {
 		t.Fatalf("bad level: %d", w.Code)
 	}
 	w = b.do("GET", "/api/dev/diagnostics", "", false)
-	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `"version":"x"`) || !strings.Contains(body, "nmbd line warn") {
+	if body := w.Body.String(); w.Code != 200 || !strings.Contains(body, `"version":"x"`) || !strings.Contains(body, "nmbd line warn") ||
+		!strings.Contains(body, `"speedtest.duration":"10"`) || !strings.Contains(body, `"services":{"bot":"running"}`) {
 		t.Fatalf("%d %s", w.Code, body)
 	}
 }

@@ -105,20 +105,34 @@ func OoklaCommand(ctx context.Context, d OoklaDeps, action string, stdout, stder
 }
 
 func ooklaAccept(d OoklaDeps, st rtrState, pin [32]byte, stdout io.Writer) string {
-	a := ookla.Acceptance{PersonalUse: true, Licence: true, Privacy: true, At: d.Clock.Wall().UTC(),
-		Version: ookla.PinnedVersion, Archive: pin, SummaryVersion: ookla.SummaryVersion}
-	if err := st.Write(ookla.FileAcceptance, ookla.MarshalAcceptance(a)); err != nil {
+	if err := writeOoklaAcceptance(st, pin, d.Clock.Wall()); err != nil {
 		return "state_write_failed"
 	}
 	_, _ = fmt.Fprintf(stdout, "%s\nookla: accepted for version %s (personal use, licence, privacy)\n", ookla.Summary, ookla.PinnedVersion)
 	return ""
 }
 
-func ooklaWithdraw(st rtrState, pl ooklaPlaces, stdout io.Writer) string {
+// writeOoklaAcceptance records the owner's three confirmations for the pinned version and
+// archive at the time given: the one record of --ookla-accept and of the web page (TERMS).
+func writeOoklaAcceptance(st rtrState, pin [32]byte, at time.Time) error {
+	a := ookla.Acceptance{PersonalUse: true, Licence: true, Privacy: true, At: at.UTC(),
+		Version: ookla.PinnedVersion, Archive: pin, SummaryVersion: ookla.SummaryVersion}
+	return st.Write(ookla.FileAcceptance, ookla.MarshalAcceptance(a))
+}
+
+// removeOoklaRecords deletes the acceptance and the install record (the engine stops at once).
+func removeOoklaRecords(st rtrState) error {
 	for _, n := range []string{ookla.FileAcceptance, ookla.FileInstall} {
 		if err := st.Remove(n); err != nil {
-			return "state_write_failed"
+			return err
 		}
+	}
+	return nil
+}
+
+func ooklaWithdraw(st rtrState, pl ooklaPlaces, stdout io.Writer) string {
+	if err := removeOoklaRecords(st); err != nil {
+		return "state_write_failed"
 	}
 	for _, p := range []string{filepath.Join(pl.programDir(), ooklasvc.InstallFile), filepath.Join(pl.programDir(), "speedtest"), filepath.Join(pl.programDir(), "speedtest.md")} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {

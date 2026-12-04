@@ -41,10 +41,46 @@
       ]
     },
     {
+      "id": "engines",
+      "path": "/speed/engines",
+      "title_key": "page.engines.title",
+      "label_key": "page.engines.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "iperf",
+      "path": "/speed/iperf",
+      "title_key": "page.iperf.title",
+      "label_key": "page.iperf.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "network",
       "path": "/network",
       "title_key": "page.network.title",
       "label_key": "page.network.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "traceroute",
+      "path": "/network/traceroute",
+      "title_key": "page.traceroute.title",
+      "label_key": "page.traceroute.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "ports",
+      "path": "/network/ports",
+      "title_key": "page.ports.title",
+      "label_key": "page.ports.label",
       "topics": [
         "status"
       ]
@@ -63,6 +99,18 @@
       "path": "/network/protection",
       "title_key": "page.protect.title",
       "label_key": "page.protect.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "adblock",
+      "path": "/network/adblock",
+      "title_key": "page.adblock.title",
+      "label_key": "page.adblock.label",
+      "text_prefixes": [
+        "network.adblock_"
+      ],
       "topics": [
         "status"
       ]
@@ -95,6 +143,15 @@
       ]
     },
     {
+      "id": "devices",
+      "path": "/network/devices",
+      "title_key": "page.devices.title",
+      "label_key": "page.devices.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "backup",
       "path": "/backup",
       "title_key": "page.backup.title",
@@ -113,10 +170,28 @@
       ]
     },
     {
+      "id": "system",
+      "path": "/system",
+      "title_key": "page.system.title",
+      "label_key": "page.system.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "proxy",
       "path": "/proxy",
       "title_key": "page.proxy.title",
       "label_key": "page.proxy.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
+      "id": "maint",
+      "path": "/maintenance",
+      "title_key": "page.maint.title",
+      "label_key": "page.maint.label",
       "topics": [
         "status"
       ]

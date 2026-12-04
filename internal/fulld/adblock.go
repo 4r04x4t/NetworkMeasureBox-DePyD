@@ -45,8 +45,15 @@ func adblockArea(clk clock.Clock) area {
 				return rep.OK, rep.Code, err
 			},
 			Do: func(ctx context.Context, x adblock.Action) (bool, string, error) {
-				rep, err := call(ctx, ctlproto.Request{Verb: x.Verb, Seconds: x.Seconds, Preset: x.Preset, Enabled: x.Enabled, Kind: x.Kind, Name: x.Name, QPS: x.QPS})
+				rep, err := call(ctx, ctlproto.Request{Verb: x.Verb, Seconds: x.Seconds, Preset: x.Preset, Enabled: x.Enabled, Kind: x.Kind, Name: x.Name, QPS: x.QPS, Addr: x.Addr})
 				return rep.OK, rep.Code, err
+			},
+			Stats: func(ctx context.Context) (json.RawMessage, error) {
+				rep, err := call(ctx, ctlproto.Request{Verb: "stats"})
+				if err == nil && !rep.OK {
+					err = errors.New("adblock: stats refused")
+				}
+				return rep.Stats, err
 			},
 			Audit: p.Audit,
 		})

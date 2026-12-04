@@ -1,0 +1,37 @@
+# The maintenance root helper (package G6): audit of the NMB services, disk, time sync and DNS;
+# a restart of one NMB service of a fixed list; kernel tuning of an allow-list of net.* keys with
+# a backup and a revert (runtime only: nothing under /etc); the drivers report (reads kernel
+# messages and /sys, downloads nothing). It reads nmbd's request as untrusted input and writes only
+# its own state folder and the allow-listed /proc/sys/net keys.
+[Unit]
+Description=NetworkMeasureBox maintenance (root helper)
+After=nmbd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nmbd/nmb-maint-apply
+TimeoutStartSec=3min
+UMask=0022
+StateDirectory=nmb-maint
+StateDirectoryMode=0755
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=CAP_NET_ADMIN
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+AmbientCapabilities=

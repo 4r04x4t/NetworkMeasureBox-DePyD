@@ -1,6 +1,7 @@
 package format
 
 import (
+	"encoding/base64"
 	"errors"
 	"strconv"
 	"strings"
@@ -10,13 +11,14 @@ import (
 //
 //	verdict  = "nmb-verdict/1" LF "theme" LF ( refused / accepted )
 //	refused  = "refused" LF 1*8( code SP at LF )
-//	accepted = "accepted" LF id LF name LF version LF num LF numbers LF   ; 45 numbers
+//	accepted = "accepted" LF id LF name LF version LF num LF numbers LF [ package ]  ; 45 numbers
+//	package  = layout SP density SP icons LF base64 LF   ; a theme package: list indexes, the sheet
 //
 // One spelling per value: no leading zero anywhere. The parent reads it with ReadVerdict and
 // believes nothing it has not checked again.
 
 // VerdictMax is the longest verdict the parent reads.
-const VerdictMax = 4096
+const VerdictMax = 4096 + (CSSLimit+2)/3*4
 
 const verdictHead = "nmb-verdict/1"
 
@@ -45,6 +47,10 @@ func WriteVerdict(kind Kind, r *Result) []byte {
 		}
 	}
 	b.WriteByte('\n')
+	if t.Package {
+		b.WriteString(strconv.Itoa(int(t.Layout)) + " " + strconv.Itoa(int(t.Density)) + " " + strconv.Itoa(int(t.Icons)) + "\n")
+		b.WriteString(base64.StdEncoding.EncodeToString([]byte(t.CSS)) + "\n")
+	}
 	return []byte(b.String())
 }
 
@@ -96,7 +102,7 @@ func readRefused(lines []string) (Result, error) {
 	for _, l := range lines {
 		code, at, ok := strings.Cut(l, " ")
 		c, ok1 := num(code, numCodes-1)
-		a, ok2 := num(at, ThemeLimit)
+		a, ok2 := num(at, PackageLimit)
 		if !ok || !ok1 || !ok2 || c == 0 {
 			return Result{}, ErrVerdict
 		}
@@ -106,7 +112,7 @@ func readRefused(lines []string) (Result, error) {
 }
 
 func readAccepted(lines []string) (Result, error) {
-	if len(lines) != 5 {
+	if len(lines) != 5 && len(lines) != 7 {
 		return Result{}, ErrVerdict
 	}
 	t := Theme{ID: lines[0], Name: lines[1], Version: lines[2]}
@@ -126,8 +132,38 @@ func readAccepted(lines []string) (Result, error) {
 		}
 		t.Colors[i/3][i%3] = uint8(v)
 	}
+	if len(lines) == 7 && !readPackage(&t, lines[5], lines[6]) {
+		return Result{}, ErrVerdict
+	}
 	if !CheckValues(&t) {
 		return Result{}, ErrVerdict
 	}
 	return Result{Theme: t}, nil
+}
+
+// readPackage reads the package lines: three list indexes and a sheet that is its own canonical
+// form under CanonCSS (the parent checks the sheet again; it is never taken on trust).
+func readPackage(t *Theme, choices, sheet string) bool {
+	parts := strings.Split(choices, " ")
+	if len(parts) != 3 {
+		return false
+	}
+	var v [3]uint8
+	for i, list := range [3][]string{Layouts(), Densities(), IconSets()} {
+		n, ok := num(parts[i], len(list)-1)
+		if !ok {
+			return false
+		}
+		v[i] = uint8(n)
+	}
+	css, err := base64.StdEncoding.Strict().DecodeString(sheet)
+	if err != nil {
+		return false
+	}
+	canon, _, ok := CanonCSS(css)
+	if !ok || canon != string(css) {
+		return false
+	}
+	t.Package, t.Layout, t.Density, t.Icons, t.CSS = true, v[0], v[1], v[2], canon
+	return true
 }

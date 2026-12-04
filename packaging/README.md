@@ -33,13 +33,32 @@ nmbd has no fork or exec under its seccomp filter, so Ookla's program is started
    systemd makes `/var/lib/nmb-ookla/home` owned by `nmb-ookla`, 0700)
 7. add `ookla` to `speedtest.mixed_engines` if it should run in the mixed run (not by default).
 
+From the web page instead of steps 5 and 6 (package TERMS): the owner page `/speed/engines`
+shows the state (not accepted, accepted, installed, running). "I accept" (every point ticked,
+the password again) writes the same record as `--ookla-accept`; "Install" asks the system
+actions helper (below), which starts `nmb-ookla-install.service` (`nmbd --ookla-install` as
+root: network, `ProtectSystem=strict`, writable only `/var/lib/nmb-ookla` and `/var/lib/nmbd`,
+`CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER`; it makes the program folder when missing) and then
+`systemctl enable --now nmb-ookla.service`; "Withdraw" removes the records at once and asks
+the helper to `systemctl disable --now nmb-ookla.service` and start
+`nmb-ookla-withdraw.service` (`nmbd --ookla-withdraw` as root, no network). Install steps:
+
+1. `install -m 0644 systemd/nmb-ookla-install.service systemd/nmb-ookla-withdraw.service /etc/systemd/system/ && systemctl daemon-reload`
+   (never enabled: only the helper starts them)
+2. the system actions helper of package G1 (below) installed and its path unit enabled.
+
+`tools/terms-harness.sh` runs the accept, install and withdraw code under both units' sandboxes.
+
 ## Network daemon (nmb-netd, general build)
 
 nmbd holds no capability. The network work that needs `CAP_NET_ADMIN` (the `net.*` sysctls of
 the Required and Basic profiles, the removal of NMB's own dead default routes) runs in
 `nmb-netd.service` (`/usr/bin/nmb-netd --serve`, user `nmb-netd`, only `CAP_NET_ADMIN` and `CAP_NET_BIND_SERVICE` (the LAN DHCP server of router mode), socket
 `/run/nmb-netd/netd.sock`, answers `status` to `nmbd` and root only). `nmbd --status` shows its
-state as `netd_*` members. Install steps, as root:
+state as `netd_*` members. The LAN devices page (package G2) asks it with `lan.devices`,
+`lan.scan` and `lan.scan_stop`: a neighbour-table read over netlink and, on request, one UDP
+datagram to the discard port of each LAN address (private IPv4 subnets of /22 or narrower,
+50 a second); no unit change, no new capability or address family. Install steps, as root:
 
 1. `install -m 0755 nmb-netd /usr/bin/nmb-netd`
 2. `install -m 0644 sysusers.d/nmb-netd.conf /usr/lib/sysusers.d/ && systemd-sysusers`
@@ -187,6 +206,22 @@ Install steps, as root, after nmbd:
 3. `install -m 0644 systemd/nmb-remote.path systemd/nmb-remote.service systemd/nmb-remote-revert.timer /etc/systemd/system/`
 4. `systemctl daemon-reload && systemctl enable --now nmb-remote.path nmb-remote-revert.timer`
 
+## System actions (general build, package G1)
+
+The owner reboots the box, restarts NMB's own services and reads the task list, the journal and
+the OS package update check on the `/system` page. nmbd writes a small request to
+`/var/lib/nmbd/sysact/want`; `nmb-sysact.path` starts `nmb-sysact.service`, the root helper
+`/usr/lib/nmbd/nmb-sysact-apply`. It does only what its allow lists name (reboot; restart of
+`nmbd`, `nmb-netd`, `nmb-bot`, `nmb-adblock`, `nmb-ookla`, `nmb-wg`; tasks without command lines;
+the journal of those units or the boot's warnings; the package check from the cached lists),
+refuses a request older than 120 s or seen before, and publishes results in `/var/lib/nmb-sysact`
+(0644). Install steps, as root, after nmbd:
+
+1. `install -d -o nmbd -g nmbd -m 0700 /var/lib/nmbd/sysact` (nmbd's filter refuses mkdir)
+2. `install -m 0755 nmb-sysact-apply /usr/lib/nmbd/`
+3. `install -m 0644 systemd/nmb-sysact.path systemd/nmb-sysact.service /etc/systemd/system/`
+4. `systemctl daemon-reload && systemctl enable --now nmb-sysact.path`
+
 ## Add-on checker (general build, package P-09s)
 
 nmbd has no fork or exec under its filter, so theme files are checked by a throw-away
@@ -199,6 +234,22 @@ nmbd has no fork or exec under its filter, so theme files are checked by a throw
 
 Without it the appearance page refuses every upload with `check_failed` and shows the built-in look.
 
+## iPerf3 server (general build, package G3c)
+
+`nmb-iperf3.service` (`/usr/bin/nmb-iperf3 --serve`, user `nmb-iperf3`, no capability) is the box's own
+iPerf3 server, off until the owner switches it on (`/speed/iperf`, or `nmb-iperf3 on` as root). While on
+it serves TCP tests on port 5201 (one at a time, at most 120 s and 16 streams; UDP, bidirectional and
+authenticated tests are refused with upstream's error numbers) to devices of the box's own private
+networks only, and tells nmb-netd, which keeps the state in `/var/lib/nmb-netd/iperf3.json` and opens the
+port on the owner's links (router mode: the LAN already reaches it, the WAN never). Install it together
+with nmb-netd; the netd of an older build refuses the verb and the page shows the port state as refused.
+nmbd reaches it over `/run/nmb-iperf3/ctl.sock` (nmbd and root only). Install steps, as root:
+
+1. `install -m 0755 nmb-iperf3 /usr/bin/` and `install -m 0644 sysusers.d/nmb-iperf3.conf /usr/lib/sysusers.d/`
+2. `systemd-sysusers && install -m 0644 systemd/nmb-iperf3.service /etc/systemd/system/`
+3. `systemctl daemon-reload && systemctl enable --now nmb-iperf3` (it starts off), then `systemctl restart nmb-netd`
+   so that netd reads the new user
+
 ## Forward proxy (general build, package N-11p)
 
 `nmb-proxy` is off until the owner turns it on and sets a user and password on the web page
@@ -210,3 +261,40 @@ address. No capability. Install steps, as root:
 1. `install -m 0755 nmb-proxy /usr/bin/` and `install -m 0644 sysusers.d/nmb-proxy.conf /usr/lib/sysusers.d/`
 2. `systemd-sysusers && install -m 0644 systemd/nmb-proxy.service /etc/systemd/system/`
 3. `systemctl daemon-reload && systemctl enable --now nmb-proxy`
+
+## Maintenance (general build, package G6)
+
+The owner's Maintenance page (System menu) shows the audit of the NMB services, free disk room,
+time sync and DNS, the kernel tuning and a drivers report. nmbd writes a small request to
+`/var/lib/nmbd/maint/want`; `nmb-maint.path` starts `nmb-maint.service`, the root helper
+`/usr/lib/nmbd/nmb-maint-apply`, and `nmb-maint.timer` runs it every hour for the audit. It reads
+the request as untrusted input and does only this: restart one NMB service of a fixed list
+(never nmbd, never a unit of the base), write `net.*` kernel values of a fixed allow-list with
+ranges (runtime only, nothing under `/etc`; the values before the first change are kept in
+`/var/lib/nmb-maint/sysctl-backup.json` and put back on request; a reboot also gives the base's
+values back), and read kernel messages and `/sys` for missing firmware and devices without a
+driver (nothing is downloaded). It publishes `/var/lib/nmb-maint/status.json`. `nmbd --selftest`
+prints the read-only checks of the daemon and of this audit (exit 1 when one fails).
+Install steps, as root, after nmbd:
+
+1. `install -d -o nmbd -g nmbd -m 0700 /var/lib/nmbd/maint` (nmbd's filter refuses mkdir)
+2. `install -m 0755 nmb-maint-apply /usr/lib/nmbd/`
+3. `install -m 0644 systemd/nmb-maint.path systemd/nmb-maint.service systemd/nmb-maint.timer /etc/systemd/system/`
+4. `systemctl daemon-reload && systemctl enable --now nmb-maint.path nmb-maint.timer`
+
+## Traceroute (general build, package G3a)
+
+The owner's Traceroute page (Network menu) runs inside nmbd: no new unit, no root helper, no
+outside tool, no capability. UDP probes go out over an ordinary UDP socket and ICMP probes over
+the same kind of ping socket the probe uses (the group range `nmbd-ping-range.sh` sets covers both
+IPv4 and IPv6); the routers' answers come back through the socket's error queue (`IP_RECVERR`).
+nmbd's seccomp filter now also allows the IPv6 ping socket and the options `IP_TTL`,
+`IP_RECVERR`, `IPV6_UNICAST_HOPS` and `IPV6_RECVERR`; still no raw or packet socket. One trace
+at a time, at most 64 hops, three probes a hop, one second per probe, three minutes in all.
+Nothing to install beyond nmbd itself.
+
+## Port check (general build, package G3b)
+
+The owner's Port check page (Network menu) runs inside nmbd over ordinary outbound TCP
+connections to a fixed table of public servers (1.1.1.1, 8.8.8.8, portquiz.net); no unit, helper,
+capability or seccomp change. Nothing to install beyond nmbd itself.

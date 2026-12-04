@@ -1,8 +1,8 @@
 // NetworkMeasureBox Web UI shell, part 1 of 2 (package UX): the DOM helpers and the feedback of the shell: the grouped menu and its toggle, the progress bar, busy buttons, toasts, field errors, unsaved changes. The build puts this file before shell/shell.js in one module (tools/webbuild), so both share one scope; nothing here runs at load.
 const [TOAST_MS, TOAST_FAIL_MS, MAX_TOASTS] = [5000, 9000, 4];
 // GROUPS: the menu in four groups by page id (UX); a page of no group stays after them.
-const GROUPS = [['nav.overview', ['dashboard']], ['nav.measure', ['speed', 'automation', 'outages']],
-  ['nav.network', ['network', 'lanwan', 'protect', 'tailscale', 'vpn', 'remote']], ['nav.system', ['settings', 'appearance', 'devlog', 'backup', 'update', 'account']]];
+const GROUPS = [['nav.overview', ['dashboard']], ['nav.measure', ['speed', 'automation', 'engines', 'iperf', 'outages']],
+  ['nav.network', ['network', 'lanwan', 'protect', 'adblock', 'tailscale', 'vpn', 'remote', 'devices', 'traceroute', 'ports', 'proxy']], ['nav.system', ['system', 'settings', 'appearance', 'devlog', 'backup', 'update', 'maint', 'shellsw', 'account']]];
 function el(tag, cls, text) {
   const e = doc.createElement(tag);
   if (cls) e.className = cls;
@@ -40,6 +40,20 @@ function rows(body, items, key, make, update) {
   }
   for (const tr of have.values()) body.removeChild(tr);
 }
+// table(heads): a table in its scroll box with a heading row and an empty body: { body, el }.
+function table(heads) {
+  const head = el('tr');
+  for (const h of heads) head.appendChild(el('th', '', h));
+  const body = el('tbody');
+  return { body, el: add(el('div', 'scroll'), add(el('table'), add(el('thead'), head), body)) };
+}
+// refill(body, items, make): every row made anew by make(item) through rows, so each cell is
+// labelled with its column (stacked rows under 30rem); the body's generation keeps keys unique.
+function refill(body, items, make) {
+  const gen = String(Number(body.dataset.gen || 0) + 1);
+  body.dataset.gen = gen;
+  rows(body, items.map((x, i) => [i, x]), ([i]) => gen + ':' + i, ([, x]) => make(x), () => {});
+}
 // busy(d): the progress bar at the top while any request of the tab runs.
 function busy(d) { inflight = Math.max(0, inflight + d); if (byId('busy')) show(byId('busy'), inflight > 0); }
 // toast(key, kind, params): a short message at the bottom; it goes by itself or on a click.
@@ -62,6 +76,24 @@ function arm(e) {
   if (!b || b.tagName !== 'BUTTON' || b.id === 'logout' || b.id === 'navtoggle') return;
   trigger = b;
   wait(0).then(() => { if (trigger === b) trigger = null; });
+}
+// copyAddress(e): true for a click on the copy button of a donation address (package SUPPORT; the build's {{donate}}). The clipboard where the browser allows it (https or localhost); otherwise, or when it refuses, the address is selected for the owner's own copy.
+function copyAddress(e) {
+  const b = e.target instanceof Element ? e.target.closest('button[data-copy]') : null;
+  if (!b) return false;
+  const pick = () => {
+    const code = b.parentNode && b.parentNode.querySelector('code');
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (!code || !sel || !doc.createRange) return;
+    const r = doc.createRange();
+    r.selectNodeContents(code);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  };
+  const clip = navigator.clipboard;
+  if (!clip || !window.isSecureContext) pick();
+  else clip.writeText(b.dataset.copy).then(() => toast('donate.copied'), pick);
+  return true;
 }
 // onInput: a changed field of a page form is unsaved until a post started by a button succeeds.
 function onInput(e) {

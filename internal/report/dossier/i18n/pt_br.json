@@ -173,5 +173,14 @@
  "speedlog.test.summary": "{time} · {engine} · {status} · ↓ {down} · ↑ {up} · ping {ping}",
  "speedlog.footer": "Caixa {box}, gerado {generated}, versão {version}.",
  "speedlog.downloads.detailed": "Testes de velocidade, todos os detalhes (CSV)",
- "speedlog.downloads.events": "Registro de eventos (CSV)"
+ "speedlog.downloads.events": "Registro de eventos (CSV)",
+ "results.title": "Resultados das medições",
+ "results.intro": "Baixe os resultados deste dispositivo de medição e envie-os ao especialista que os pediu.",
+ "results.report": "Relatório completo (HTML, últimas 24 horas)",
+ "results.speed": "Testes de velocidade (CSV, últimas 24 horas)",
+ "results.ping": "Resumo de ping (CSV, últimas 24 horas)",
+ "results.outages": "Quedas (CSV, últimas 24 horas)",
+ "results.note": "Somente leitura. Alterar as configurações exige a senha de administrador.",
+ "results.donate_title": "Apoie o projeto",
+ "results.donate_text": "O NetworkMeasureBox é gratuito e de código aberto. Se ele for útil para você, uma doação ajuda a continuar o trabalho. Envie apenas a moeda da rede indicada e confira o endereço depois de colar."
 }

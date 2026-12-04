@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/config/schema"
 	"nmb/internal/config/speedconf"
 	"nmb/internal/netdsvc"
 	"nmb/internal/obs/log"
@@ -73,11 +74,10 @@ func (p Places) devlogArea(clk clock.Clock) area {
 				}
 				return *a.Tail, nil
 			}})
-		sources = append(sources, socketSource("adblock", adblockLogCall(bound)), socketSource("wg", wgLogCall(bound)),
-			// No control socket with log verbs yet: listed as unavailable.
-			devlog.Source{Name: "bot"}, devlog.Source{Name: "ookla"}, devlog.Source{Name: "update"})
+		sources = append(sources, p.moreSources(bound)...)
 		src := p.speedconfSource()
 		a, err := devlog.New(devlog.Deps{Sources: sources, Audit: gp.Audit, Now: clk.Wall,
+			Settings: p.settingsDiag(schema.Load()), Services: p.servicesDiag(),
 			MaxMinutes: func() int { return speedconf.DebugTTLMin(src) },
 			Facts: func(context.Context) map[string]any {
 				return map[string]any{"version": Identity(debug.ReadBuildInfo), "go": runtime.Version(),

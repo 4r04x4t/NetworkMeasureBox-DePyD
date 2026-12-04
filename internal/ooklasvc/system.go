@@ -16,6 +16,8 @@ import (
 	"syscall"
 
 	"nmb/internal/clock"
+	obslog "nmb/internal/obs/log"
+	"nmb/internal/obs/svclog"
 	"nmb/internal/speed/ookla"
 )
 
@@ -101,6 +103,15 @@ func LookupUID(passwd []byte, name string) (uint32, bool) {
 // ServeSystem is nmb-ookla --serve: the install record, nmbd's uid, the socket (mode 0666:
 // the peer's uid is the gate), then Serve until SIGTERM or SIGINT. One line on refusal.
 func ServeSystem(stderr io.Writer) int {
+	logf := func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-ookla: %s\n", code) }
+	lg, lerr := svclog.Open(obslog.CompSpeed(), svclog.Options{Out: stderr,
+		Journal: svclog.OnJournal(os.Stderr), RunDir: filepath.Dir(SocketPath)})
+	if lerr == nil {
+		defer lg.Close()
+		logf = func(code string) { lg.Logf("%s", code) }
+	} else {
+		logf("log_unstructured " + lerr.Error())
+	}
 	refuse := func(why string, err error) int {
 		_, _ = fmt.Fprintf(stderr, "nmb-ookla: refused: %s: %v\n", why, err)
 		return 1
@@ -133,8 +144,7 @@ func ServeSystem(stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	s := &Server{Listener: ln, PeerUID: uid, Run: l.Run, Servers: l.Servers, Clock: clk,
-		Logf: func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-ookla: %s\n", code) }}
+	s := &Server{Listener: ln, PeerUID: uid, Run: l.Run, Servers: l.Servers, Clock: clk, Logf: logf, LogSvc: lg}
 	if err := s.Serve(ctx); err != nil {
 		return refuse("serve", err)
 	}

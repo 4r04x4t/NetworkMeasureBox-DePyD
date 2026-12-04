@@ -28,11 +28,16 @@ const (
 	RouteLists = "adblock.lists"
 	RouteRules = "adblock.rules"
 	RouteQPS   = "adblock.client_qps"
+	RouteRecs  = "adblock.records"      // G4a: local DNS records
+	RouteStats = "adblock.stats"        // G4b: query statistics
+	RouteAct   = "adblock.lists_active" // G4c: an enabled list switched on or off, kept
 	maxMinutes = 1440
 	base       = "/api/adblock"
 	statePath  = base + "/state"
 	auditEvent = "web_adblock_state_changed"
 	maxBody    = 256
+	// maxRecordBody fits a 254-byte name, an IPv6 address and the JSON around them (G4a).
+	maxRecordBody = 512
 )
 
 // Deps are the area's outside parts.
@@ -41,6 +46,7 @@ type Deps struct {
 	SetState func(ctx context.Context, on bool) (bool, string, error)
 	Do       func(ctx context.Context, a Action) (bool, string, error) // nil: the slice-b routes answer unavailable
 	Audit    func(event string, names []string)                        // nil: none
+	Stats    func(ctx context.Context) (json.RawMessage, error)        // the query statistics; nil: unavailable (G4b)
 }
 
 // Action is one of the blocker's verbs with its members (ctlproto.Request's).
@@ -51,7 +57,8 @@ type Action struct {
 	Enabled *bool
 	Kind    string
 	Name    string
-	QPS     int // client_qps.set (SEC-FLOOD)
+	QPS     int    // client_qps.set (SEC-FLOOD)
+	Addr    string // records.set (G4a)
 }
 
 // Registrar is where the area puts its routes (*server.Server).
@@ -89,6 +96,14 @@ func (a *Area) Register(r Registrar) error {
 			Body: []server.Field{{Name: "kind", Kind: server.KindEnum, Required: true, Enum: []string{"allow", "deny"}},
 				{Name: "name", Kind: server.KindStr, Required: true, Min: 1, Max: 254},
 				{Name: "enabled", Kind: server.KindBool, Required: true}}, Handler: a.serveRules},
+		{ID: RouteRecs, Method: http.MethodPost, Pattern: base + "/records", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxRecordBody,
+			Body: []server.Field{{Name: "name", Kind: server.KindStr, Required: true, Min: 1, Max: 254},
+				{Name: "addr", Kind: server.KindStr, Required: true, Min: 2, Max: 45},
+				{Name: "enabled", Kind: server.KindBool, Required: true}}, Handler: a.serveRecords},
+		{ID: RouteAct, Method: http.MethodPost, Pattern: base + "/lists/active", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
+			Body: []server.Field{{Name: "preset", Kind: server.KindStr, Required: true, Min: 1, Max: 32, Check: id},
+				{Name: "enabled", Kind: server.KindBool, Required: true}}, Handler: a.serveActive},
+		{ID: RouteStats, Method: http.MethodGet, Pattern: base + "/stats", Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveStats},
 	} {
 		if err := r.Register(rt); err != nil {
 			return err
@@ -110,6 +125,7 @@ type View struct {
 	Presets   []List   `json:"lists"`
 	Allow     []string `json:"allow"`
 	Deny      []string `json:"deny"`
+	Records   []Record `json:"records"`
 }
 
 // List is one preset as the page shows it: no URL.
@@ -119,6 +135,7 @@ type List struct {
 	Licence string `json:"licence"`
 	Terms   string `json:"terms"`
 	Enabled bool   `json:"enabled"`
+	Active  bool   `json:"active"` // enabled and in use; false: switched off, kept (G4c)
 	Result  string `json:"result,omitempty"`
 	Names   int    `json:"names"`
 	LastOK  int64  `json:"last_ok_ts,omitempty"`
@@ -151,8 +168,9 @@ func (a *Area) serveGet(r *server.Request) server.Answer {
 		if !id(l.ID) || !word(l.Terms) || !word(l.Result) {
 			continue
 		}
+		l.Active = l.Active && l.Enabled
 		v.Presets = append(v.Presets, l)
-		if l.Enabled {
+		if l.Active {
 			v.Lists++
 		}
 	}
@@ -160,6 +178,7 @@ func (a *Area) serveGet(r *server.Request) server.Answer {
 		v.Code = ""
 	}
 	v.Allow, v.Deny = names(v.Allow), names(v.Deny)
+	v.Records = recordsOf(v.Records)
 	return server.Answer{Body: v}
 }
 

@@ -286,7 +286,7 @@ func refusedSockets(t testing.TB) int {
 		"AF_NETLINK dgram":     {syscall.AF_NETLINK, syscall.SOCK_DGRAM, 0},
 		"AF_PACKET":            {syscall.AF_PACKET, syscall.SOCK_DGRAM, 0},
 		"AF_INET raw ICMP":     {syscall.AF_INET, syscall.SOCK_RAW, syscall.IPPROTO_ICMP},
-		"AF_INET6 dgram ICMP":  {syscall.AF_INET6, syscall.SOCK_DGRAM, syscall.IPPROTO_ICMPV6},
+		"AF_INET6 raw ICMP":    {syscall.AF_INET6, syscall.SOCK_RAW, syscall.IPPROTO_ICMPV6},
 		"AF_INET UDP-Lite":     {syscall.AF_INET, syscall.SOCK_DGRAM, syscall.IPPROTO_UDPLITE},
 		"AF_UNSPEC":            {syscall.AF_UNSPEC, syscall.SOCK_STREAM, 0},
 		"AF_INET UDP proto":    {syscall.AF_INET, syscall.SOCK_DGRAM | syscall.SOCK_CLOEXEC, syscall.IPPROTO_UDP},

@@ -96,16 +96,13 @@ func TestOVPNForeignAndClear(t *testing.T) {
 		t.Fatal("a wireguard nmbovpn0 got rules")
 	}
 	c.Step(context.Background(), ovpnSnap("tun"))
-	if _, _, ok := c.OVPNSegment(ovpnSnap("tun")); !ok {
-		t.Fatal("no segment while active")
+	if applied(b, TableOVPN) == "" {
+		t.Fatal("no table while active")
 	}
 	c.SetOVPN(nil)
 	c.Step(context.Background(), ovpnSnap("tun"))
 	if f[nft.FwdIPv4] || c.Status().OVPN != nil || b.removed == 0 {
 		t.Fatal("clear left rules or forwarding")
-	}
-	if _, _, ok := c.OVPNSegment(ovpnSnap("tun")); ok {
-		t.Fatal("segment after clear")
 	}
 }
 

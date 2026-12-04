@@ -166,10 +166,12 @@ type bed struct {
 	ownPath   string // the daemon's own file
 	health    atomic.Value
 	public    atomic.Bool
-	first     atomic.Bool
-	notices   sync.Map
-	mu        sync.Mutex
-	refusals  [][]byte // every answer that was not 2xx, as received
+	// publicRefused: PublicPeer says no (a WAN or VPN client, SMALLGAPS d)
+	publicRefused atomic.Bool
+	first         atomic.Bool
+	notices       sync.Map
+	mu            sync.Mutex
+	refusals      [][]byte // every answer that was not 2xx, as received
 }
 
 func newBedTuned(t *testing.T, edit func(*server.Config), tune func(*server.Server), routes ...server.Route) *bed {
@@ -190,6 +192,7 @@ func newBedTuned(t *testing.T, edit func(*server.Config), tune func(*server.Serv
 	cfg := server.Config{Clock: b.clk, UI: loadUI(t), Auth: l, Getuid: func() int { return 1000 },
 		Health:         func() string { return b.health.Load().(string) },
 		PublicResults:  b.public.Load,
+		PublicPeer:     func(p netip.Addr, _ netip.AddrPort) bool { return !b.publicRefused.Load() },
 		FirstStartOpen: b.first.Load,
 		Notice: func(kind string) {
 			n, _ := b.notices.LoadOrStore(kind, new(atomic.Int64))
