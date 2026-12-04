@@ -11,7 +11,7 @@ const [TOAST_MS, TOAST_FAIL_MS, MAX_TOASTS] = [5000, 9000, 4];
 let [current, stream, streamTopics, polling, opening, csrf, mustChange] = [null, null, '', 0, 0, '', false];
 let [inflight, trigger, dirty] = [0, null, false];
 // GROUPS: the menu in four groups by page id (UX); a page of no group stays after them.
-const GROUPS = [['nav.overview', ['dashboard']], ['nav.measure', ['speed', 'outages']],
+const GROUPS = [['nav.overview', ['dashboard']], ['nav.measure', ['speed', 'automation', 'outages']],
   ['nav.network', ['network', 'lanwan', 'vpn', 'remote']], ['nav.system', ['settings', 'backup', 'update', 'account']]];
 const byId = (id) => doc.getElementById(id) || null;
 const fill = (text, params) => text.replace(/\{([a-z_]+)\}/g, (m, name) => (params && name in params ? String(params[name]) : m));
