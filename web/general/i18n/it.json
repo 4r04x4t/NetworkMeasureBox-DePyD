@@ -1576,10 +1576,6 @@
   "appearance.preview": "Anteprima",
   "appearance.preview_stop": "Termina anteprima",
   "appearance.previewing": "Anteprima: solo questa scheda mostra il tema e nulla viene installato. Termina quando la fermi o lasci questa pagina.",
-  "appearance.theme.classic_router": "Router classico (integrato)",
-  "appearance.theme.classic_router_hint": "Pagine chiare con barra superiore scura, menu laterale, schede con fascia del titolo e riquadri di stato.",
-  "appearance.theme.gaming_router": "Router gaming (integrato)",
-  "appearance.theme.gaming_router_hint": "Nero e rosso con pannelli smussati; su uno schermo largo il menu è una barra sotto l'intestazione.",
   "appearance.choose": "Usa questo tema",
   "appearance.in_use": "In uso",
   "appearance.remove": "Rimuovi",
@@ -2205,5 +2201,6 @@
   "capture.no_link": "Questa interfaccia non è del box.",
   "components.d_capture": "Registra il traffico di un'interfaccia in un file .pcap da scaricare una volta. Spenta finché non la avvii.",
   "capture.start": "Avvia",
-  "capture.download": "Scarica .pcap"
+  "capture.download": "Scarica .pcap",
+  "appearance.avail_title": "Estensioni disponibili"
 }

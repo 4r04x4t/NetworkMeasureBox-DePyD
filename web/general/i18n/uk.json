@@ -1576,10 +1576,6 @@
   "appearance.preview": "Попередній перегляд",
   "appearance.preview_stop": "Зупинити перегляд",
   "appearance.previewing": "Попередній перегляд: тему показує лише ця вкладка, нічого не встановлено. Він завершиться, коли ви його зупините або покинете цю сторінку.",
-  "appearance.theme.classic_router": "Класичний роутер (вбудована)",
-  "appearance.theme.classic_router_hint": "Світлі сторінки з темною верхньою панеллю, боковим меню, картками із заголовком і плитками стану.",
-  "appearance.theme.gaming_router": "Ігровий роутер (вбудована)",
-  "appearance.theme.gaming_router_hint": "Чорне й червоне зі скошеними панелями; на широкому екрані меню — смуга під заголовком.",
   "appearance.choose": "Використати цю тему",
   "appearance.in_use": "Використовується",
   "appearance.remove": "Видалити",
@@ -2205,5 +2201,6 @@
   "capture.no_link": "Цей інтерфейс не належить пристрою.",
   "components.d_capture": "Записує трафік одного інтерфейсу у файл .pcap, який можна завантажити один раз. Вимкнено, доки ви його не запустите.",
   "capture.start": "Запустити",
-  "capture.download": "Завантажити .pcap"
+  "capture.download": "Завантажити .pcap",
+  "appearance.avail_title": "Доступні розширення"
 }

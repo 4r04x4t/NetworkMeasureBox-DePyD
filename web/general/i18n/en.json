@@ -1576,10 +1576,6 @@
   "appearance.preview": "Preview",
   "appearance.preview_stop": "Stop preview",
   "appearance.previewing": "Preview: only this tab shows the theme, and nothing is installed. It ends when you stop it or leave this page.",
-  "appearance.theme.classic_router": "Classic router (built in)",
-  "appearance.theme.classic_router_hint": "Light pages with a dark top bar, a side menu, cards with a title strip and status tiles.",
-  "appearance.theme.gaming_router": "Gaming router (built in)",
-  "appearance.theme.gaming_router_hint": "Black and red with angled panels; the menu is a bar under the header on a wide screen.",
   "appearance.choose": "Use this theme",
   "appearance.in_use": "In use",
   "appearance.remove": "Remove",
@@ -2205,5 +2201,6 @@
   "capture.no_link": "This link is not one of the box's.",
   "components.d_capture": "Records the traffic of one link to a .pcap file you download once. Off unless you start it.",
   "capture.start": "Start",
-  "capture.download": "Download .pcap"
+  "capture.download": "Download .pcap",
+  "appearance.avail_title": "Available extensions"
 }

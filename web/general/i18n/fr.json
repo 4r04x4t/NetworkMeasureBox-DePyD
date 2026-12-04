@@ -1576,10 +1576,6 @@
   "appearance.preview": "Aperçu",
   "appearance.preview_stop": "Arrêter l'aperçu",
   "appearance.previewing": "Aperçu : seul cet onglet montre le thème, et rien n'est installé. Il prend fin quand vous l'arrêtez ou quittez cette page.",
-  "appearance.theme.classic_router": "Routeur classique (intégré)",
-  "appearance.theme.classic_router_hint": "Pages claires avec une barre supérieure sombre, un menu latéral, des cartes à bandeau de titre et des tuiles d'état.",
-  "appearance.theme.gaming_router": "Routeur gaming (intégré)",
-  "appearance.theme.gaming_router_hint": "Noir et rouge avec des panneaux biseautés ; sur un grand écran, le menu est une barre sous l'en-tête.",
   "appearance.choose": "Utiliser ce thème",
   "appearance.in_use": "Utilisé",
   "appearance.remove": "Supprimer",
@@ -2205,5 +2201,6 @@
   "capture.no_link": "Cette interface n'appartient pas au boîtier.",
   "components.d_capture": "Enregistre le trafic d'une interface dans un fichier .pcap à télécharger une fois. Inactive tant que vous ne la lancez pas.",
   "capture.start": "Démarrer",
-  "capture.download": "Télécharger le .pcap"
+  "capture.download": "Télécharger le .pcap",
+  "appearance.avail_title": "Extensions disponibles"
 }

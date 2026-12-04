@@ -1576,10 +1576,6 @@
   "appearance.preview": "Previzualizare",
   "appearance.preview_stop": "Opriți previzualizarea",
   "appearance.previewing": "Previzualizare: doar această filă arată tema și nimic nu este instalat. Se termină când o opriți sau părăsiți această pagină.",
-  "appearance.theme.classic_router": "Router clasic (inclusă)",
-  "appearance.theme.classic_router_hint": "Pagini luminoase cu bară superioară închisă, meniu lateral, carduri cu bandă de titlu și plăci de stare.",
-  "appearance.theme.gaming_router": "Router de gaming (inclusă)",
-  "appearance.theme.gaming_router_hint": "Negru și roșu, cu panouri teșite; pe un ecran lat meniul este o bară sub antet.",
   "appearance.choose": "Folosește această temă",
   "appearance.in_use": "În uz",
   "appearance.remove": "Elimină",
@@ -2205,5 +2201,6 @@
   "capture.no_link": "Această interfață nu este a cutiei.",
   "components.d_capture": "Înregistrează traficul unei interfețe într-un fișier .pcap descărcat o singură dată. Oprită până o porniți.",
   "capture.start": "Pornește",
-  "capture.download": "Descarcă .pcap"
+  "capture.download": "Descarcă .pcap",
+  "appearance.avail_title": "Extensii disponibile"
 }

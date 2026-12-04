@@ -3,9 +3,14 @@
 package fulld
 
 import (
+	"io"
+	"os"
+	"path/filepath"
+
 	"nmb/internal/addons"
-	"nmb/internal/addons/builtin"
+	"nmb/internal/addons/format"
 	"nmb/internal/addons/store"
+	"nmb/internal/addons/termcolor"
 	"nmb/internal/clock"
 	"nmb/internal/routerd"
 	"nmb/internal/statefile"
@@ -52,12 +57,8 @@ func (f themeFiles) Write(b []byte) error {
 // themeArea registers theme.* (owner only).
 func (p Places) themeArea(clk clock.Clock) area {
 	return func(srv *server.Server, gp routerd.GeneralParts) error {
-		own, err := builtin.Themes()
-		if err != nil {
-			return err
-		}
 		st, err := store.New(store.Deps{Files: themeFiles{p}, Checker: store.SocketChecker{Path: AddonCheckSocket},
-			Clock: clk, Keys: addons.Keys(), BuiltIns: own})
+			Clock: clk, Keys: addons.Keys(), Shipped: p.shippedThemes()})
 		if err != nil {
 			return err
 		}
@@ -67,4 +68,32 @@ func (p Places) themeArea(clk clock.Clock) area {
 		}
 		return a.Register(srv)
 	}
+}
+
+// shippedThemes reads <lib>/addons/theme (package ADDONS-FIX); nil when the places name no
+// shipped root (tests).
+func (p Places) shippedThemes() func() ([]addons.Shipped, error) {
+	if p.AddonsRoot == "" {
+		return nil
+	}
+	dir := filepath.Join(p.AddonsRoot, addons.ThemeFolder)
+	return func() ([]addons.Shipped, error) { return addons.ReadShipped(dir, format.PackageLimit, format.SigSize) }
+}
+
+// shippedRoot is <lib>/addons of this machine (the ostree mark picks /usr/local/lib).
+func shippedRoot() string {
+	return addons.ShippedRoot(func(p string) bool { _, err := os.Lstat(p); return err == nil })
+}
+
+// colourStatus is stdout of nmbd --status with the user's CLI colour scheme (package
+// ADDONS-FIX): never for JSON; plain unless termcolor.Decide finds a usable scheme.
+func colourStatus(asJSON bool, stdout, stderr io.Writer) io.Writer {
+	if asJSON {
+		return stdout
+	}
+	p := termcolor.Decide(termcolor.System(), stdout, stderr)
+	if p.Plain() {
+		return stdout
+	}
+	return termcolor.StatusOut{To: stdout, P: p}
 }

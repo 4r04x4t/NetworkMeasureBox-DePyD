@@ -23,6 +23,12 @@ TESTED_OS='ubuntu 26.04, bazzite, fedora, almalinux 10, rhel 10'
 KIT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 PKG_DIR=$(dirname -- "$KIT_DIR")
 CATALOG=$KIT_DIR/components.tsv
+# ADDON_SRC: the add-on files shipped with NMB (the repository's addons/{theme,cli}; package
+# ADDONS-FIX). They go to <lib>/addons/{theme,cli}: nmbd offers the themes on /appearance through
+# its checker, nmbd --status reads a CLI scheme named by NMB_CLI_COLORS.
+ADDON_SRC=$(dirname -- "$PKG_DIR")/addons
+ADDON_KINDS='theme cli'
+ADDON_NAME='^[a-z][a-z0-9-]{0,31}\.(json|nmbtheme)(\.sig)?$'
 
 say() { printf 'nmb-install: %s\n' "$*"; }
 warn() { printf 'nmb-install: WARNING: %s\n' "$*" >&2; }
@@ -70,6 +76,28 @@ act() {
 		return 0
 	fi
 	"$@"
+}
+
+# install_addons: <lib>/addons/{theme,cli} are filled anew with the shipped add-on files: only
+# regular files (no link) whose name is an add-on name, root's, mode 0644. Used by install.sh
+# and update.sh; uninstall.sh removes them with <lib>.
+install_addons() {
+	local kind f name dst=$ROOT$LIBDIR/addons
+	if [ ! -d "$ADDON_SRC" ]; then
+		say "no add-on files next to the kit ($ADDON_SRC): none shipped"
+		return 0
+	fi
+	say "installing the shipped add-ons in $LIBDIR/addons"
+	act rm -rf -- "$dst"
+	act install -d -m 0755 -- "$dst"
+	for kind in $ADDON_KINDS; do
+		act install -d -m 0755 -- "$dst/$kind"
+		for f in "$ADDON_SRC/$kind"/*; do
+			name=${f##*/}
+			if [ ! -f "$f" ] || [ -L "$f" ] || ! [[ $name =~ $ADDON_NAME ]]; then continue; fi
+			act install -m 0644 -- "$f" "$dst/$kind/$name"
+		done
+	done
 }
 
 # own UID:GID PATH: chown on the real machine only; a link is changed itself, never followed.

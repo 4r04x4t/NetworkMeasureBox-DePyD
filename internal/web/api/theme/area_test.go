@@ -19,7 +19,7 @@ import (
 
 	"nmb/internal/addons/check"
 	"nmb/internal/addons/format"
-	"nmb/internal/addons/builtin"
+	"nmb/internal/addons"
 	"nmb/internal/addons/store"
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"
@@ -85,11 +85,10 @@ func newBed(t *testing.T) *bed {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pkgs, err := builtin.Themes()
-	if err != nil {
-		t.Fatal(err)
+	shipped := func() ([]addons.Shipped, error) {
+		return addons.ReadShipped("../../../../addons/theme", format.PackageLimit, format.SigSize)
 	}
-	st, err := store.New(store.Deps{Files: &memFiles{}, Checker: procChecker{}, Clock: b.clk, BuiltIns: pkgs})
+	st, err := store.New(store.Deps{Files: &memFiles{}, Checker: procChecker{}, Clock: b.clk, Shipped: shipped})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,14 +278,41 @@ func TestPackageUploadAndSheet(t *testing.T) {
 	}
 }
 
-// The built-in packages (P-09t slice 2): listed, choosable, served, never removable; the default
-// stays the AMOLED look until one is chosen.
-func TestBuiltInPackages(t *testing.T) {
+// ADDONS-FIX: the shipped files are listed with their colours (no built-in package any more);
+// a shipped file is offered and installed as an upload: unsigned needs the trust tick; then it
+// can be chosen, is served, and can be removed. A name outside the grammar is refused.
+func TestShippedExtensions(t *testing.T) {
 	b := newBed(t)
 	b.signIn()
-	if w := b.send("GET", "/api/theme", ""); !strings.Contains(w.Body.String(), `"id":"classic-router"`) || !strings.Contains(w.Body.String(), `"state":"builtin"`) ||
-		!strings.Contains(w.Body.String(), `"effective":"amoled"`) {
-		t.Fatalf("list: %s", w.Body)
+	w := b.send("GET", "/api/theme/shipped", "")
+	for _, want := range []string{`"file":"gaming-router.nmbtheme"`, `"file":"navy.json"`, `"state":"shipped"`, `"bg":"#0b101b"`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("shipped list lacks %s: %s", want, w.Body)
+		}
+	}
+	if w := b.send("GET", "/api/theme", ""); strings.Contains(w.Body.String(), `"builtin","effective"`) && strings.Contains(w.Body.String(), "gaming-router") {
+		t.Fatalf("a theme package is still built in: %s", w.Body)
+	}
+	if w := b.send("POST", "/api/theme/select", `{"id":"gaming-router"}`); w.Code == 200 {
+		t.Fatal("a theme that is not installed was chosen")
+	}
+	for _, bad := range []string{`../navy.json`, `navy.json.sig`, `.navy.json`, `navy`, `missing.json`} {
+		if w := b.send("POST", "/api/theme/shipped/offer", `{"name":"`+bad+`"}`); w.Code == 200 {
+			t.Fatalf("name %q offered: %s", bad, w.Body)
+		}
+	}
+	w = b.send("POST", "/api/theme/shipped/offer", `{"name":"gaming-router.nmbtheme"}`)
+	var o struct{ Offer string }
+	_ = json.Unmarshal(w.Body.Bytes(), &o)
+	handle := o.Offer
+	if w.Code != 200 || len(handle) != 32 || !strings.Contains(w.Body.String(), `"signed":false`) {
+		t.Fatalf("offer: %d %s", w.Code, w.Body)
+	}
+	if w := b.send("POST", "/api/theme/install", `{"offer":"`+handle+`","confirm":"YES"}`); w.Code == 200 || !strings.Contains(w.Body.String(), "unsigned_needs_trust") {
+		t.Fatalf("unsigned without trust: %d %s", w.Code, w.Body)
+	}
+	if w := b.send("POST", "/api/theme/install", `{"offer":"`+handle+`","confirm":"YES","trust":true}`); w.Code != 200 {
+		t.Fatalf("install: %d %s", w.Code, w.Body)
 	}
 	if w := b.send("POST", "/api/theme/select", `{"id":"gaming-router"}`); w.Code != 200 {
 		t.Fatalf("select: %d %s", w.Code, w.Body)
@@ -294,13 +320,10 @@ func TestBuiltInPackages(t *testing.T) {
 	if w := b.send("GET", "/api/theme/active", ""); !strings.Contains(w.Body.String(), `"layout":"top"`) || !strings.Contains(w.Body.String(), `"icons":"solid"`) {
 		t.Fatalf("active: %s", w.Body)
 	}
-	if w := b.send("GET", "/api/theme/active.css?v=1", ""); !strings.Contains(w.Body.String(), "polygon(0 0,calc(100% - 16px) 0") {
-		t.Fatalf("sheet: %s", w.Body)
+	if w := b.send("GET", "/api/theme/shipped", ""); !strings.Contains(w.Body.String(), `"installed":"1.0.0"`) {
+		t.Fatalf("installed version not listed: %s", w.Body)
 	}
-	if w := b.send("POST", "/api/theme/remove", `{"id":"gaming-router","confirm":"YES"}`); w.Code == 200 {
-		t.Fatal("a built-in package was removed")
-	}
-	if w := b.send("POST", "/api/theme/select", `{"id":"amoled"}`); w.Code != 200 {
-		t.Fatalf("back to the default: %d", w.Code)
+	if w := b.send("POST", "/api/theme/remove", `{"id":"gaming-router","confirm":"YES"}`); w.Code != 200 || !strings.Contains(w.Body.String(), `"unchosen":true`) {
+		t.Fatalf("remove: %d %s", w.Code, w.Body)
 	}
 }

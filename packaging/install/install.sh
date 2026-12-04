@@ -61,6 +61,7 @@ run_checks
 make_record
 install_nmbd
 install_kit
+install_addons
 enable_units
 if [ "$START" = 1 ]; then start_and_check; fi
 apply_parts

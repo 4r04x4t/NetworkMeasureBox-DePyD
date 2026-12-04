@@ -14,9 +14,8 @@ type Result struct {
 func (r *Result) Accepted() bool { return len(r.Issues) == 0 }
 
 type walker struct {
-	issues  []Issue
-	colAt   [NumTokens]int
-	builtIn bool
+	issues []Issue
+	colAt  [NumTokens]int
 }
 
 func (w *walker) add(code, at int) {
@@ -50,12 +49,7 @@ func (w *walker) str(obj *node, name string, required bool) *node {
 
 // CheckTheme reads and checks a theme file (phases A to E) or a theme package: the manifest
 // up to CSSSeparator and the style sheet after it (CanonCSS).
-func CheckTheme(b []byte) Result { return checkTheme(b, false) }
-
-// CheckBuiltIn is CheckTheme for the box's own theme packages, whose ids are reserved.
-func CheckBuiltIn(b []byte) Result { return checkTheme(b, true) }
-
-func checkTheme(b []byte, builtIn bool) Result {
+func CheckTheme(b []byte) Result {
 	if len(b) > PackageLimit {
 		return refused(CodeTooLarge, PackageLimit)
 	}
@@ -64,7 +58,7 @@ func checkTheme(b []byte, builtIn bool) Result {
 	if f != nil {
 		return refused(f.code, f.at)
 	}
-	w := &walker{builtIn: builtIn}
+	w := &walker{}
 	t := w.members(top)
 	switch {
 	case hasSheet && !t.Package:
@@ -140,7 +134,7 @@ func (w *walker) members(top *node) Theme {
 
 func (w *walker) checkID(v *node) {
 	switch {
-	case reserved(v.str) && !w.builtIn:
+	case reserved(v.str):
 		w.add(CodeIDReserved, v.at)
 	case !validIDGrammar(v.str):
 		w.add(CodeIDGrammar, v.at)

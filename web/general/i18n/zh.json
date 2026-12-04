@@ -1576,10 +1576,6 @@
   "appearance.preview": "预览",
   "appearance.preview_stop": "停止预览",
   "appearance.previewing": "预览：只有此标签页显示该主题，且未安装任何内容。停止预览或离开此页面时结束。",
-  "appearance.theme.classic_router": "经典路由器（内置）",
-  "appearance.theme.classic_router_hint": "浅色页面，深色顶栏、侧边菜单、带标题条的卡片和状态磁贴。",
-  "appearance.theme.gaming_router": "电竞路由器（内置）",
-  "appearance.theme.gaming_router_hint": "黑红配色，斜角面板；宽屏时菜单是页眉下方的横栏。",
   "appearance.choose": "使用此主题",
   "appearance.in_use": "使用中",
   "appearance.remove": "删除",
@@ -2205,5 +2201,6 @@
   "capture.no_link": "该接口不属于本设备。",
   "components.d_capture": "将一个接口的流量记录为 .pcap 文件，只能下载一次。在您启动前保持关闭。",
   "capture.start": "开始",
-  "capture.download": "下载 .pcap"
+  "capture.download": "下载 .pcap",
+  "appearance.avail_title": "可用扩展"
 }

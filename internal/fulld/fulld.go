@@ -100,6 +100,9 @@ type Places struct {
 	// TailscaleSocket is the system tailscaled's LocalAPI socket (N-15g); "": no Tailscale area and
 	// no tailscale line in --status.
 	TailscaleSocket string
+	// AddonsRoot is the folder of the shipped add-on files (<lib>/addons; package ADDONS-FIX);
+	// "": none are offered.
+	AddonsRoot string
 	// Links: the daemon watches the kernel's links, addresses and routes (N-01b; record members
 	// net_*, web area links.list) and nmbd --status adds its links section. Off in tests that
 	// must not read the machine's links.
@@ -218,9 +221,9 @@ func WithSignals(d routerd.Deps) routerd.Deps {
 
 // StatusDeps wires the status client: the same folder and boot source as the daemon's.
 func StatusDeps(p Places, asJSON bool, stdout, stderr io.Writer) routerd.StatusDeps {
-	var to io.Writer = stdout
+	to := colourStatus(asJSON, stdout, stderr)
 	if sock := p.TailscaleSocket; sock != "" {
-		to = &tailscaleOut{to: stdout, read: func() tsSummary { return readTailscale(sock, clock.New(nil, nil), os.Getuid() == 0) }, json: asJSON}
+		to = &tailscaleOut{to: to, read: func() tsSummary { return readTailscale(sock, clock.New(nil, nil), os.Getuid() == 0) }, json: asJSON}
 	}
 	if p.Links {
 		to = &linksOut{to: to, read: readLinks, json: asJSON}

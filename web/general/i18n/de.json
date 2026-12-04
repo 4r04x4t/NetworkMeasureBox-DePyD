@@ -1576,10 +1576,6 @@
   "appearance.preview": "Vorschau",
   "appearance.preview_stop": "Vorschau beenden",
   "appearance.previewing": "Vorschau: Nur dieser Tab zeigt das Theme, und nichts wird installiert. Sie endet, wenn Sie sie beenden oder diese Seite verlassen.",
-  "appearance.theme.classic_router": "Klassischer Router (eingebaut)",
-  "appearance.theme.classic_router_hint": "Helle Seiten mit dunkler Kopfleiste, Seitenmenü, Karten mit Titelleiste und Status-Kacheln.",
-  "appearance.theme.gaming_router": "Gaming-Router (eingebaut)",
-  "appearance.theme.gaming_router_hint": "Schwarz und Rot mit abgeschrägten Feldern; auf breitem Bildschirm ist das Menü eine Leiste unter der Kopfzeile.",
   "appearance.choose": "Dieses Theme verwenden",
   "appearance.in_use": "In Gebrauch",
   "appearance.remove": "Entfernen",
@@ -2205,5 +2201,6 @@
   "capture.no_link": "Diese Schnittstelle gehört nicht zur Box.",
   "components.d_capture": "Zeichnet den Verkehr einer Schnittstelle in eine .pcap-Datei auf, die Sie einmal herunterladen. Aus, solange Sie ihn nicht starten.",
   "capture.start": "Starten",
-  "capture.download": ".pcap herunterladen"
+  "capture.download": ".pcap herunterladen",
+  "appearance.avail_title": "Verfügbare Erweiterungen"
 }

@@ -51,6 +51,9 @@ targets() {
 }
 
 mapfile -t PAIRS < <(targets)
+# The shipped add-on files are replaced whole (they are data: the old nmbd reads the same
+# formats, so the way back leaves them).
+install_addons
 for pair in "${PAIRS[@]}"; do
 	read -r src dst <<<"$pair"
 	act cp -a -- "$ROOT$dst" "$ROOT$dst$OLD_SUFFIX"
