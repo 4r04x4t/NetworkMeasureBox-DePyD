@@ -75,6 +75,9 @@ func TestResetPagesFailFirst(t *testing.T) {
 func TestNoteCrash(t *testing.T) {
 	p := storedPlaces(t)
 	run := filepath.Join(p.RunRoot, folderName)
+	if err := os.Chmod(p.RunRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Mkdir(run, 0o750); err != nil || os.Chmod(run, 0o750) != nil {
 		t.Fatal(err)
 	}
