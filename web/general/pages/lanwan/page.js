@@ -3,6 +3,8 @@
 // root's file locks and a change waiting for its confirm. "Apply" sends POST
 // /api/network/settings with the changed keys and current_password; nmb-netd applies them at once
 // and undoes them after 300 s unless "Keep" sends POST /api/network/settings/confirm {change_id}.
+// GET /api/network/mac shows the WAN link's MAC address now and its factory one; the buttons put a
+// random locally administered address or "" (the factory one) into the wan_mac field.
 // Every value is text.
 
 let c = null;
@@ -74,6 +76,23 @@ function buildSettings() {
   n.mode = c.el('p');
   card( c.el('p', 'muted', c.t('lanwan.settings_note')), n.mode, form,
     c.add(c.el('label', '', c.t('login.password')), s.pw), c.add(c.el('p'), s.apply, s.keep), s.pending, s.msg);
+}
+
+// randomMAC: a locally administered unicast address.
+function randomMAC() {
+  const b = crypto.getRandomValues(new Uint8Array(6));
+  b[0] = (b[0] & 0xfc) | 2;
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join(':');
+}
+
+function buildMAC() {
+  n.mac = c.el('p', 'muted');
+  const put = (v) => { n.set.f.wan_mac.value = v; };
+  card(n.mac, c.add(c.el('p'), c.button(c.t('lanwan.mac_random'), () => put(randomMAC())), c.button(c.t('lanwan.mac_factory'), () => put(''))));
+  c.load('/api/network/mac', (v) => {
+    const m = c.obj(v.mac);
+    c.bind(n.mac, c.t('lanwan.mac_line', { link: c.str(m.link), now: c.str(m.current) || '-', own: c.str(m.factory) || '-' }));
+  }, () => {});
 }
 
 function fillSettings(v) {
@@ -167,6 +186,7 @@ export default {
     n = {};
     c.add(c.root, c.el('h1', '', c.t('page.lanwan.title')));
     buildSettings();
+    buildMAC();
     loadSettings();
   },
   update() {},

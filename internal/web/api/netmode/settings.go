@@ -51,6 +51,7 @@ type NetReply struct {
 	Values    map[string]string `json:"values,omitempty"`
 	Locked    []string          `json:"locked,omitempty"`
 	Pending   string            `json:"pending_change,omitempty"`
+	MAC       any               `json:"mac,omitempty"` // mac: the WAN link's addresses
 }
 
 func (a *Area) settingsRoutes() []server.Route {
@@ -76,8 +77,6 @@ func (a *Area) serveSettings(r *server.Request) server.Answer {
 }
 
 func (a *Area) serveSettingsSet(r *server.Request) server.Answer {
-	pw := []byte(r.Body.Str(memberPassword))
-	defer clear(pw)
 	vals := map[string]string{}
 	for _, k := range SettingKeys {
 		if r.Body.Has(k) {
@@ -87,6 +86,13 @@ func (a *Area) serveSettingsSet(r *server.Request) server.Answer {
 	if len(vals) == 0 {
 		return server.Answer{Err: &server.Error{Code: server.CodeMissingField, Detail: "no setting to change"}}
 	}
+	return a.applyValues(r, vals, RouteSettingsSet)
+}
+
+// applyValues checks the password again and sends vals as one timed change (route: the audit's).
+func (a *Area) applyValues(r *server.Request, vals map[string]string, route string) server.Answer {
+	pw := []byte(r.Body.Str(memberPassword))
+	defer clear(pw)
 	if !a.mu.TryLock() {
 		return server.Answer{Err: &server.Error{Code: server.CodeRateLimited, Detail: "another network change runs", RetryAfterS: 1}}
 	}
@@ -99,7 +105,7 @@ func (a *Area) serveSettingsSet(r *server.Request) server.Answer {
 		return server.Answer{Err: &server.Error{Code: server.CodeInternal, Detail: "no change id"}}
 	}
 	rep, err := a.d.Net(r.Ctx, NetRequest{Op: "set", ChangeID: id, Values: vals})
-	return a.settingsAnswer(rep, err, id, RouteSettingsSet)
+	return a.settingsAnswer(rep, err, id, route)
 }
 
 func (a *Area) serveSettingsConfirm(r *server.Request) server.Answer {

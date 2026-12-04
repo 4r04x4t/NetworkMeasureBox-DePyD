@@ -109,6 +109,7 @@ func (a *Area) Register(r Registrar) error {
 	}
 	if a.d.Net != nil {
 		routes = append(routes, a.settingsRoutes()...)
+		routes = append(routes, a.macRoutes()...)
 	}
 	for _, rt := range routes {
 		if err := r.Register(rt); err != nil {

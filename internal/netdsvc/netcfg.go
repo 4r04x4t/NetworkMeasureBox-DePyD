@@ -66,6 +66,7 @@ type NetReply struct {
 	Values    map[string]string `json:"values,omitempty"` // net.get: the effective values
 	Locked    []string          `json:"locked,omitempty"` // net.get: set in root's file
 	Pending   string            `json:"pending_change,omitempty"`
+	MAC       *MACView          `json:"mac,omitempty"` // net.mac
 }
 
 // Codes of the verbs, beside mode's.
@@ -406,6 +407,8 @@ func (m *ModeCtl) netCall(ctx context.Context, r NetRequest, now clock.Mono) Net
 		return m.netSet(ctx, r, now)
 	case OpNetConfirm:
 		return m.netConfirm(r)
+	case OpNetMAC:
+		return m.macView()
 	}
 	return NetReply{Code: mode.CodeInvalid}
 }
