@@ -1,0 +1,25 @@
+{
+  "colors": {
+    "accent": "#ffb7d5",
+    "bg": "#10121a",
+    "border": "#2a3040",
+    "fail": "#ff8f85",
+    "field_border": "#66789f",
+    "focus": "#ffb7d5",
+    "info": "#a8c8ff",
+    "ok": "#89cff0",
+    "on_accent": "#10121a",
+    "skeleton": "#20242f",
+    "surface": "#10121a",
+    "surface_alt": "#181b26",
+    "text": "#f3f5fa",
+    "text_muted": "#b3bdd1",
+    "warn": "#ffe0a3"
+  },
+  "format": "nmb-theme/1",
+  "id": "pastel-pink-blue",
+  "licence": "MIT",
+  "name": "Pastel pink and baby blue",
+  "tokens": 1,
+  "version": "1.0.0"
+}

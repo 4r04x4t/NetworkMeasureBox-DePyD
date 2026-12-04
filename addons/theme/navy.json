@@ -1,0 +1,25 @@
+{
+  "colors": {
+    "accent": "#38bdf8",
+    "bg": "#0b101b",
+    "border": "#1f2a3d",
+    "fail": "#f87171",
+    "field_border": "#566f9c",
+    "focus": "#38bdf8",
+    "info": "#93c5fd",
+    "ok": "#34d399",
+    "on_accent": "#0b101b",
+    "skeleton": "#1a2233",
+    "surface": "#0b101b",
+    "surface_alt": "#111827",
+    "text": "#f1f5f9",
+    "text_muted": "#8fa0ba",
+    "warn": "#fbbf24"
+  },
+  "format": "nmb-theme/1",
+  "id": "navy",
+  "licence": "MIT",
+  "name": "Navy",
+  "tokens": 1,
+  "version": "1.0.0"
+}

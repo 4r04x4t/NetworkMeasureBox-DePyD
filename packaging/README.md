@@ -163,3 +163,15 @@ Install steps, as root, after nmbd:
 2. `install -m 0755 nmb-remote-apply /usr/lib/nmbd/`
 3. `install -m 0644 systemd/nmb-remote.path systemd/nmb-remote.service systemd/nmb-remote-revert.timer /etc/systemd/system/`
 4. `systemctl daemon-reload && systemctl enable --now nmb-remote.path nmb-remote-revert.timer`
+
+## Add-on checker (general build, package P-09s)
+
+nmbd has no fork or exec under its filter, so theme files are checked by a throw-away
+`nmbd --addon-check` that systemd starts per connection to `/run/nmb-addon-check/check.sock`
+(owner `nmbd`, 0600). The service holds nothing: DynamicUser, no network, no file it may open,
+64 MiB, 2 CPU seconds, 5 s, no core. Install steps, as root, after nmbd:
+
+1. `install -m 0644 systemd/nmb-addon-check.socket 'systemd/nmb-addon-check@.service' /etc/systemd/system/ && systemctl daemon-reload`
+2. `systemctl enable --now nmb-addon-check.socket`
+
+Without it the appearance page refuses every upload with `check_failed` and shows the built-in look.
