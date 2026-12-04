@@ -24,6 +24,9 @@ type Document struct {
 const (
 	DocHTML = "text/html; charset=utf-8"
 	DocCSV  = "text/csv; charset=utf-8"
+	// DocCSS is a style sheet the box wrote itself from checked values (package P-09s: the
+	// chosen theme's colour tokens); never a byte of an uploaded file.
+	DocCSS = "text/css; charset=utf-8"
 )
 
 // cspDocument is the dossier's policy: no script, no request of any kind; its own inline style
@@ -44,7 +47,7 @@ func safeFileName(n string) bool {
 }
 
 func writeDocument(x *exchange, d Document) {
-	if d.Type != DocHTML && d.Type != DocCSV {
+	if d.Type != DocHTML && d.Type != DocCSV && d.Type != DocCSS {
 		x.fail(errCode(CodeInternal, "the answer could not be encoded"))
 		return
 	}
@@ -60,7 +63,9 @@ func writeDocument(x *exchange, d Document) {
 	if safeFileName(d.FileName) {
 		disp += `; filename="` + d.FileName + `"`
 	}
-	h.Set("Content-Disposition", disp)
+	if d.Type != DocCSS {
+		h.Set("Content-Disposition", disp)
+	}
 	body := d.Bytes
 	if len(body) > gzipFrom && acceptsGzip(x.r) {
 		var buf bytes.Buffer

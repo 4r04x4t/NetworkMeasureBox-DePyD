@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"nmb/internal/addons/check"
 	"os"
 	"strings"
 
@@ -183,6 +184,9 @@ func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer)
 	if len(args) > 0 && (args[0] == "--import-python" || strings.HasPrefix(args[0], "--import-python=")) {
 		return importPython(state, args, stdout, stderr), true
 	}
+	if len(args) == 1 && args[0] == "--addon-check" { // package P-09s: started by nmb-addon-check.socket only
+		return addonCheck(state, os.Stdin, stdout, stderr), true
+	}
 	if len(args) > 0 && args[0] == "--verify-report" { // brief R-03 B4: no privilege, files only
 		return fulld.VerifyReport(args[1:], stdout, stderr), true
 	}
@@ -194,6 +198,15 @@ func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer)
 	}
 	if namesUpdate(args) {
 		return updateEntry(state, args, os.Stdin, stdout, stderr), true
+	}
+	if len(args) > 0 && args[0] == "--tailscale-key-login" { // TS-INSTALL: root, alone
+		if len(args) != 1 {
+			return usageError(stderr, errors.New("--tailscale-key-login takes no other option")), true
+		}
+		if _, err := sandbox.Require(state); err != nil {
+			return routerd.RefuseStart(clock.New(nil, nil), stderr, err), true
+		}
+		return fulld.TailscaleKeySystem(stdout, stderr), true
 	}
 	if !namesConfig(args) {
 		return 0, false
@@ -292,4 +305,14 @@ func updateEntry(state sandbox.Outcome, args []string, stdin io.Reader, stdout, 
 		return routerd.CallRoot(ctx, clk, folder, verb, struct{}{}, out)
 	}
 	return fulld.UpdateSystem(op, yes, call, stdin, stdout, stderr)
+}
+
+// addonCheck is --addon-check (package P-09s): one add-on file on standard input, the verdict
+// on standard output, behind the same Require as every other command (the checker runs under
+// nmbd's own filter, inside the sandbox of nmb-addon-check@.service).
+func addonCheck(state sandbox.Outcome, in io.Reader, stdout, stderr io.Writer) int {
+	if _, err := sandbox.Require(state); err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return check.Run(in, stdout)
 }

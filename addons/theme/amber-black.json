@@ -1,0 +1,25 @@
+{
+  "colors": {
+    "accent": "#f59e0b",
+    "bg": "#000000",
+    "border": "#2a1d0c",
+    "fail": "#ff8f85",
+    "field_border": "#b45309",
+    "focus": "#f59e0b",
+    "info": "#fcd9a8",
+    "ok": "#5bd69a",
+    "on_accent": "#000000",
+    "skeleton": "#1a140a",
+    "surface": "#000000",
+    "surface_alt": "#0d0a05",
+    "text": "#ffffff",
+    "text_muted": "#d4a373",
+    "warn": "#fde047"
+  },
+  "format": "nmb-theme/1",
+  "id": "amber-black",
+  "licence": "MIT",
+  "name": "Amber on black",
+  "tokens": 1,
+  "version": "1.0.0"
+}

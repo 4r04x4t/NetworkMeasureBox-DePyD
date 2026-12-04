@@ -390,8 +390,8 @@ func TestSandboxNamesAreTheReviewedOnes(t *testing.T) {
 			return true
 		})
 	}
-	if uses["Install"] != 1 || uses["Require"] != 18 { // N-03 part 3: modeEntry; C-02c: importPython; P-02: updateEntry; N-07: wifiEntry
-		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 17 (all uses: %v)", uses["Install"], uses["Require"], uses)
+	if uses["Install"] != 1 || uses["Require"] != 20 { // N-03 part 3: modeEntry; C-02c: importPython; P-02: updateEntry; N-07: wifiEntry; P-09s: addonCheck; TS-INSTALL: --tailscale-key-login
+		t.Fatalf("sandbox.Install named %d times and sandbox.Require %d times in cmd/nmbd; want 1 and 20 (all uses: %v)", uses["Install"], uses["Require"], uses)
 	}
 	for name := range uses {
 		switch name {

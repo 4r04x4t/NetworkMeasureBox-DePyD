@@ -1,0 +1,60 @@
+# NetworkMeasureBox forward proxy, general build (brief N-11p). Off until the owner turns it on
+# and sets its credentials on the web page. It then listens on port 8443 of the box's owner
+# network addresses that nmb-netd publishes in /run/nmb-netd/lan.json, bound to their links,
+# never on the uplink and never on the wildcard address. It takes HTTP CONNECT to allowed ports
+# (443 unless the owner adds more) with the owner's credentials (checked against a stored hash),
+# and never connects to the box itself or a private or reserved address. Plain HTTP is refused.
+#
+# It has no capability (the port is above 1024), reads no configuration file, opens no netlink
+# socket and runs no program. nmbd reaches it over /run/nmb-proxy/ctl.sock (SO_PEERCRED: nmbd
+# and root only) and holds no right of its own. Its log holds codes and counts, never a target.
+[Unit]
+Description=NetworkMeasureBox forward proxy (native, general build)
+After=nmb-netd.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nmb-proxy --serve
+User=nmb-proxy
+Group=nmb-proxy
+RuntimeDirectory=nmb-proxy
+RuntimeDirectoryMode=0755
+StateDirectory=nmb-proxy
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+ProtectProc=invisible
+ProcSubset=pid
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectKernelTunables=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+RemoveIPC=yes
+MemoryMax=48M
+TasksMax=256
+CPUWeight=30
+
+[Install]
+WantedBy=multi-user.target

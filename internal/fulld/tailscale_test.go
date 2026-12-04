@@ -50,7 +50,7 @@ func serveLocalAPI(t testing.TB, status string) string {
 func TestStatusTailscaleLine(t *testing.T) {
 	path := serveLocalAPI(t, tsStatus)
 	clk := fake.New(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), nil)
-	s := readTailscale(path, clk)
+	s := readTailscale(path, clk, false)
 	got := s.line()
 	want := "tailscale: running ipv4=100.101.102.103 name=nmb.tail1.ts.net online=true peers=1/2 advertise_exit_node=true routes=1 accept_routes=true\n"
 	if got != want {
@@ -76,7 +76,7 @@ func TestStatusTailscaleLine(t *testing.T) {
 
 func TestStatusTailscaleNotRunning(t *testing.T) {
 	clk := fake.New(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), nil)
-	s := readTailscale(filepath.Join(t.TempDir(), "none"), clk)
+	s := readTailscale(filepath.Join(t.TempDir(), "none"), clk, false)
 	if s.line() != "tailscale: not_running\n" {
 		t.Fatalf("%q", s.line())
 	}
@@ -100,5 +100,18 @@ func TestStatusDepsAddTailscale(t *testing.T) {
 	}
 	if len(p.laterAreas()) != 4 { // settings, report (R-03b), automation (AUTO), Tailscale
 		t.Fatal("the Tailscale area is not registered")
+	}
+}
+
+// TestStatusTailscaleLoginLink (TS-INSTALL): while tailscaled waits for a login, root's --status
+// has the link (a box with no display); without withLink (anyone else) it has not.
+func TestStatusTailscaleLoginLink(t *testing.T) {
+	path := serveLocalAPI(t, `{"BackendState":"NeedsLogin","AuthURL":"https://login.tailscale.com/a/1a2b3c4d5e6f"}`)
+	clk := fake.New(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), nil)
+	if got := readTailscale(path, clk, true).line(); !strings.Contains(got, "needs_login") || !strings.HasSuffix(got, " login=https://login.tailscale.com/a/1a2b3c4d5e6f\n") {
+		t.Fatalf("root line %q", got)
+	}
+	if got := readTailscale(path, clk, false).line(); strings.Contains(got, "login.tailscale") {
+		t.Fatalf("line %q", got)
 	}
 }

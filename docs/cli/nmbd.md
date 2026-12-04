@@ -104,7 +104,7 @@ Usage: nmbd --help | --version | --daemon | --status [--json] | --results
             | --config-get key | --config-set key=value
             | --ookla-accept | --ookla-install | --ookla-withdraw
             | --import-python FILE | --verify-report FILE [SIG]
-            | --update-check | --update-apply [--yes]
+            | --update-check | --update-apply [--yes] | --tailscale-key-login
             | --mode MODE [--lan IF --wan IF [--dmz IF]] | --mode-confirm ID
             | --wifi scan|connect|disconnect|status
 
@@ -212,6 +212,12 @@ Options:
                is fetched without this command or the web page's button.
                Until the release key is in the build every check answers
                "no release key".
+  --tailscale-key-login
+               as root (nmb-tailscale-key.service): log Tailscale in once with
+               the auth key in /etc/nmb/tailscale-authkey (or on the boot
+               partition as nmb-tailscale-authkey), then overwrite and remove
+               the file. The key is never printed. Without a file it does
+               nothing.
   --update-apply [--yes]
                as root: check, ask (unless --yes), then let the daemon fetch
                and verify the binary and stage it; nmb-update.service (root)
