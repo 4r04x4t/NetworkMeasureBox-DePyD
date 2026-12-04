@@ -18,7 +18,7 @@ import (
 	"nmb/internal/testbed/tier"
 	"nmb/netd/link"
 	"nmb/netd/mode"
-	"nmb/platform/linux/sockdiag"
+	"nmb/platform/linux/rtnl"
 	"nmb/platform/linux/tune"
 )
 
@@ -27,25 +27,9 @@ import (
 func TestNetSetInNamespace(t *testing.T) {
 	tier.Need(t, tier.Netns, tier.Feature("box"))
 	netns.Run(t, func(b *netns.Bed) {
-		a, be, w, sys := open3(t, b)
-		defer func() { _ = be.Close(); _ = sys.Close() }()
-		c := b.Node("c")
-		b.Cable(a, "lan0", c, "c0")
-		lanGW := reserved.IPv4(reserved.BlockISP, 1)
-		b.Addr(a, "lan0", netip.PrefixFrom(lanGW, 24))
-		b.Addr(c, "c0", netip.PrefixFrom(reserved.IPv4(reserved.BlockISP, 2), 24))
-		owner := ownerSession(t, a, c, lanGW)
-		defer func() { _ = owner.Close() }()
-		ctx, stop := context.WithCancel(tier.RealDeadline(t, 30*time.Second))
-		defer stop()
-		fw, fwdf := openFw(t, a)
-		conns := func(ctx context.Context, p []uint16) (out []sockdiag.Conn, err error) {
-			err = a.Do(func() (e error) { out, e = sockdiag.Established(ctx, p); return e })
-			return out, err
-		}
-		ctl := &firewall.Controller{Backend: fw, Forward: nsFwd{a, fwdf}, Conns: conns, Enforce: func() (bool, string) { return false, "off" }}
-		clk := clock.New(time.Unix(1700000000, 0), time.UTC)
-		k := &tee{Backend: be, Watcher: w, loop: make(chan struct{})}
+		r := newLANRig(t, b)
+		defer r.close()
+		be, w, sys, ctx, ctl, clk, k := r.be, r.w, r.sys, r.ctx, r.ctl, r.clk, r.k
 		dir, rootDir := t.TempDir(), t.TempDir()
 		if err := os.Chmod(rootDir, 0o700); err != nil { // #nosec G302 -- a folder: owner only
 			t.Fatal(err)
@@ -85,4 +69,48 @@ func TestNetSetInNamespace(t *testing.T) {
 			t.Fatalf("after the revert: %+v", g)
 		}
 	})
+}
+
+// lanRig is box a with lan0 cabled to the client c, the owner's session held, the firewall
+// controller in a's namespace and the kernel tee the loop steps on.
+type lanRig struct {
+	a     *netns.Node
+	be    *rtnl.Backend
+	w     *rtnl.Watcher
+	sys   *tune.Sysctl
+	ctx   context.Context
+	ctl   *firewall.Controller
+	clk   *clock.FakeClock
+	k     *tee
+	lanGW netip.Addr
+	done  []func()
+}
+
+// close releases the rig in reverse order; call it with defer inside the bed.
+func (r *lanRig) close() {
+	for i := len(r.done) - 1; i >= 0; i-- {
+		r.done[i]()
+	}
+}
+
+// newLANRig builds the rig; the caller defers its close.
+func newLANRig(t *testing.T, b *netns.Bed) *lanRig {
+	t.Helper()
+	r := &lanRig{lanGW: reserved.IPv4(reserved.BlockISP, 1)}
+	r.a, r.be, r.w, r.sys = open3(t, b)
+	r.done = append(r.done, func() { _ = r.be.Close(); _ = r.sys.Close() })
+	c := b.Node("c")
+	b.Cable(r.a, "lan0", c, "c0")
+	b.Addr(r.a, "lan0", netip.PrefixFrom(r.lanGW, 24))
+	b.Addr(c, "c0", netip.PrefixFrom(reserved.IPv4(reserved.BlockISP, 2), 24))
+	owner := ownerSession(t, r.a, c, r.lanGW)
+	r.done = append(r.done, func() { _ = owner.Close() })
+	ctx, stop := context.WithCancel(tier.RealDeadline(t, 30*time.Second))
+	r.done = append(r.done, stop)
+	r.ctx = ctx
+	fw, fwdf := openFw(t, r.a)
+	r.ctl = &firewall.Controller{Backend: fw, Forward: nsFwd{r.a, fwdf}, Conns: nsConns(r.a), Enforce: func() (bool, string) { return false, "off" }}
+	r.clk = clock.New(time.Unix(1700000000, 0), time.UTC)
+	r.k = &tee{Backend: r.be, Watcher: r.w, loop: make(chan struct{})}
+	return r
 }
