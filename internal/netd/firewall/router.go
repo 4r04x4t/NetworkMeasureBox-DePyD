@@ -65,7 +65,7 @@ func WithRouter(links []Link, r RouterLinks) []Link {
 // RouterModel is the standalone model with the LAN and DMZ input rules, plus nmb_nat:
 // masquerade on the WAN for IPv4 only, and a forward chain that passes LAN→WAN, LAN→DMZ and
 // DMZ→WAN, answers and forwarded ports, with the MSS clamp; everything else is dropped.
-func RouterModel(links []Link, owner []string, r RouterLinks) []nft.Table {
+func RouterModel(links []Link, owner []string, r RouterLinks, fwds ...PortForward) []nft.Table {
 	links = WithRouter(links, r)
 	tables := Model(links, owner)
 	host := &tables[1]
@@ -73,7 +73,7 @@ func RouterModel(links []Link, owner []string, r RouterLinks) []nft.Table {
 	last := in[len(in)-1] // the final drop
 	in = append(in[:len(in)-1], routerInput(r)...)
 	host.Chains[0].Rules = append(in, last)
-	return append(tables, natTable(r))
+	return append(tables, natTable(r, fwds))
 }
 
 func udp(port uint16) []nft.Match {
@@ -94,7 +94,7 @@ func routerInput(r RouterLinks) []nft.Rule {
 
 func oif(name string) nft.Match { return nft.Match{Kind: nft.Oif, Name: name} }
 
-func natTable(r RouterLinks) nft.Table {
+func natTable(r RouterLinks, fwds []PortForward) nft.Table {
 	var fwd, post []nft.Rule
 	for _, up := range r.uplinks() {
 		fwd = append(fwd, rule(nft.ClampMSS, oif(up), m(nft.TCPSyn)), rule(nft.ClampMSS, iif(up), m(nft.TCPSyn)))
@@ -117,7 +117,11 @@ func natTable(r RouterLinks) nft.Table {
 	for _, up := range r.uplinks() {
 		post = append(post, rule(nft.Masquerade, oif(up), nft.Match{Kind: nft.NfProto, U8: unix.NFPROTO_IPV4}))
 	}
-	return nft.Table{Name: TableNAT, Comment: comment, Chains: []nft.Chain{
+	t := nft.Table{Name: TableNAT, Comment: comment, Chains: []nft.Chain{
 		{Name: "forward", Type: nft.TypeFilter, Hook: nft.HookForward, Priority: nft.PrioFilter + 5, Rules: fwd},
 		{Name: "postrouting", Type: nft.TypeNAT, Hook: nft.HookPostrouting, Priority: nft.PrioSrcNAT, Rules: post}}}
+	if pre := prerouting(r, fwds); pre != nil {
+		t.Chains = append(t.Chains, *pre)
+	}
+	return t
 }

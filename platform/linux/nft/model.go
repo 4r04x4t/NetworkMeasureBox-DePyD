@@ -11,6 +11,7 @@ package nft
 
 import (
 	"fmt"
+	"golang.org/x/sys/unix"
 	"strings"
 )
 
@@ -94,12 +95,16 @@ const (
 	Drop       = "drop"
 	Masquerade = "masquerade"
 	ClampMSS   = "clamp_mss" // tcp option maxseg size set rt mtu
+	DNAT       = "dnat"      // dnat ip to To:ToPort (needs nfproto ipv4 and tcp or udp before it)
 )
 
 // Rule is matches plus one statement.
 type Rule struct {
 	Match []Match
 	Stmt  string
+	// To and ToPort are the IPv4 address and port of a DNAT statement (unused otherwise).
+	To     [4]byte
+	ToPort uint16
 }
 
 // ct state bits (nf_conntrack_common.h: NF_CT_STATE_BIT(ct state) and the invalid bit).
@@ -155,6 +160,10 @@ func validTable(t Table) error {
 func validRule(r Rule) error {
 	switch r.Stmt {
 	case Accept, Drop, Masquerade, ClampMSS:
+	case DNAT:
+		if err := validDNAT(r); err != nil {
+			return err
+		}
 	default:
 		return fmt.Errorf("statement %q", r.Stmt)
 	}
@@ -179,6 +188,26 @@ func validRule(r Rule) error {
 		default:
 			return fmt.Errorf("match kind %d", m.Kind)
 		}
+	}
+	return nil
+}
+
+// validDNAT: a DNAT needs meta nfproto ipv4 and a tcp or udp protocol among its matches, a
+// unicast target address (not 0.0.0.0, loopback, multicast or broadcast) and a port.
+func validDNAT(r Rule) error {
+	var v4, l4 bool
+	for _, m := range r.Match {
+		v4 = v4 || m.Kind == NfProto && m.U8 == unix.NFPROTO_IPV4
+		l4 = l4 || m.Kind == L4Proto && (m.U8 == unix.IPPROTO_TCP || m.U8 == unix.IPPROTO_UDP)
+	}
+	a := r.To
+	switch {
+	case !v4 || !l4:
+		return fmt.Errorf("dnat needs meta nfproto ipv4 and tcp or udp")
+	case r.ToPort == 0:
+		return fmt.Errorf("dnat port 0")
+	case a[0] == 0 || a[0] == 127 || a[0] >= 224:
+		return fmt.Errorf("dnat address %d.%d.%d.%d", a[0], a[1], a[2], a[3])
 	}
 	return nil
 }

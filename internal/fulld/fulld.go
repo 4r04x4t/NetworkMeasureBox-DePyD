@@ -379,7 +379,7 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	g := p.newGeneralWeb(gl)
 	g.areas = append(g.areas, p.updateArea(clk)) // package P-02
 	if links != nil {
-		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), adblockArea(clk), wgArea(clk), p.backupArea(clk), p.dyndnsArea(clk), p.collectorArea(clk))
+		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), adblockArea(clk), wgArea(clk), p.backupArea(clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk))
 	}
 	w := &loginWatch{state: p.WebLoginState, clk: clk}
 	d.General, d.Outages, d.Status = g.build, g.setOutages, g.setFeed

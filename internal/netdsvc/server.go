@@ -20,7 +20,7 @@ import (
 // The socket and its limits.
 const (
 	SocketPath  = "/run/nmb-netd/netd.sock"
-	requestMax  = 512
+	requestMax  = 4096             // the port forward list (32 rules)
 	modeBound   = 30 * time.Second // a switch with its checkpoint and verify
 	responseMax = 64 << 10
 	ioBound     = 2 * time.Second
@@ -40,6 +40,8 @@ type Server struct {
 	Wifi func(ctx context.Context) WifiStatus
 	// Station runs the Wi-Fi station verbs (wifi.scan, wifi.connect, wifi.disconnect); nil: refused.
 	Station func(ctx context.Context, r WifiRequest) WifiReply
+	// Forward sets the port forwards (firewall.forward.set); nil: refused.
+	Forward func(ctx context.Context, r ForwardRequest) ForwardReply
 	Clock   clock.Clock
 	Logf    func(code string)
 }
@@ -91,6 +93,9 @@ func (s *Server) handle(c *net.UnixConn) {
 		b, _ = json.Marshal(s.Status()) // plain types
 	case string(line) == opWifi:
 		b = s.wifi()
+	case opOf(line) == OpForwardSet:
+		b = s.forwardVerb(line)
+		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	case strings.HasPrefix(opOf(line), "wifi."):
 		b = s.wifiOpVerb(line)
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))

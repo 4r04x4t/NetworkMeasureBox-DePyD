@@ -64,17 +64,31 @@ ports 1-65535, not the box's own ports). **UPnP IGD is not built**: no brief all
 open the owner's ports without asking (a known security risk). `port_forward.upnp` stays refused and is listed
 open.
 
-**State 2026-12-04: not built, open.** Finding: `platform/linux/nft` has no DNAT verdict (only accept, drop,
-masquerade, MSS clamp; `model.go`, `encode.go`, `verify.go`). The forward chain of `nmb_nat` already accepts
-`ct status dnat` from the uplinks (`internal/netd/firewall/router.go` `natTable`), but nothing makes the DNAT. Work
-needed, in order: (a) `nft`: a `DNAT` verdict (nat expression, IPv4, address and port registers) with its
-encoder, read-back verifier, text form and a netns test; (b) `firewall`: a `prerouting` nat chain in `nmb_nat`
-(`PrioDstNAT`) with one DNAT rule per valid rule on each uplink, rules kept in the controller and checked R-PF /
-R-PF-LAN (LAN target inside the LAN prefix, tcp/udp, 1-65535, never a port the box serves on the WAN); (c)
-`netdsvc`: verb `firewall.forward.set` callable by nmbd's component only, applied only in router mode, replacing
-the set whole; (d) nmbd: store of `port_forward.*` in its state folder, web area and page section. (a) changes a
-shared platform package and (c) the netd loop another package is changing now, so it needs its own package and
-an independent verifier; it is not done here half way.
+**State 2026-12-04: built (port forwarding package), steps (a)-(d):**
+
+- (a) `platform/linux/nft`: statement `DNAT` (`Rule.To`, `Rule.ToPort`): immediate address into register 1,
+  port in network order into register 2, `nat` with type dnat, family ipv4, both ranges on those registers and
+  flags map-ips|proto-specified (what the kernel dumps, so the read-back compares equal). Refused without
+  `meta nfproto ipv4` and tcp/udp, with port 0 or a non-unicast target. Text `dnat ip to A:P`. netns: the sample
+  table with a prerouting chain applies and verifies twice; a DNAT moves 8080 to 80, 8081 stays closed.
+- (b) `internal/netd/firewall`: `nmb_nat` gets a `prerouting` nat chain (`PrioDstNAT`) only when the list is not
+  empty: one rule per forward on each uplink (WAN and the PPPoE link). `CheckForwards`: at most 32, tcp/udp,
+  ports 1-65535, no outside port twice, never a box port (SSH, the web port, DNS, DHCP/DHCPv6 client, iperf3, 80,
+  443, NTP/udp, the VPN's port), target a unicast IPv4 host inside the LAN prefix, not the LAN address, the network
+  or the broadcast. A VPN set later keeps its port: such a forward is left out of the table. netns: from the WAN,
+  the forwarded port reaches the LAN host (it sees the WAN peer's address), another port stays closed, an empty
+  list closes it again.
+- (c) `internal/netdsvc`: verb `firewall.forward.set` (whole list), from root and nmbd's uid only (nmb-wg's uid is
+  refused), strict JSON, the request limit raised from 512 to 4096 bytes for 32 rules. A list needs router mode
+  (`not_router`) and the LAN plan (`no_lan`); a refusal names the rule's index; an empty list is always taken.
+  netd keeps the list in `/var/lib/nmb-netd/port_forwards.json` (0600) and loads it at start.
+- (d) nmbd: `port_forwards` in its state folder (0600), web area `internal/web/api/portfwd` (`GET
+  /api/portforward`, `POST /api/portforward/save` with rules as "proto port address port", owner only, audited),
+  section on `/remote` in 11 languages; netd's refusal marks the row. nmbd writes no firewall and gains no
+  capability.
+
+Not done: UPnP (refused, see above); IPv6 pinholes; port ranges; a factory reset does not clear netd's list
+(the page shows netd's active count; saving an empty list clears both).
 
 ## 4. SSH toggle and log level
 

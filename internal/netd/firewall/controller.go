@@ -52,6 +52,8 @@ type Status struct {
 	VPN        *VPNStatus   `json:"vpn,omitempty"`
 	Forwarding bool         `json:"forwarding"`
 	FwdOwners  []string     `json:"forwarding_owners"`
+	// PortForwards is the number of port forwards in nmb_nat (router mode only).
+	PortForwards int `json:"port_forwards,omitempty"`
 }
 
 // ForwardSetter writes ip_forward (nft.Forwarding).
@@ -70,6 +72,7 @@ type Controller struct {
 	AcceptRA func(link string) (int, bool)
 
 	router    *RouterLinks
+	forwards  []PortForward // port forwards (router mode only)
 	fwdOwners map[string]bool
 	fwdOn     bool
 	fwd6On    bool
@@ -116,9 +119,12 @@ func (c *Controller) Step(ctx context.Context, s *rtnl.Snapshot) {
 		return
 	}
 	c.st.OwnerLinks = owner
+	if c.router != nil {
+		c.st.PortForwards = len(c.forwards)
+	}
 	model := Model(links, owner)
 	if c.router != nil {
-		model = RouterModel(links, owner, *c.router)
+		model = RouterModel(links, owner, *c.router, c.activeForwards()...)
 	}
 	if vpn {
 		model = vpnInput(model, *c.vpn)

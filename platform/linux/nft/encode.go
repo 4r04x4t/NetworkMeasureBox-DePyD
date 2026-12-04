@@ -204,6 +204,36 @@ func (e enc) stmt(b *nl.Builder, s string) {
 	}
 }
 
+// dnat is "dnat ip to A:P": the address into register 1, the port (network order) into
+// register 2, then nat with both ranges' minimum and maximum on those registers. The flags are
+// what the kernel sets for them (NF_NAT_RANGE_MAP_IPS | NF_NAT_RANGE_PROTO_SPECIFIED) and dumps.
+func (e enc) dnat(b *nl.Builder, r Rule) {
+	e.immediate(b, unix.NFT_REG_1, r.To[:])
+	e.immediate(b, unix.NFT_REG_2, binary.BigEndian.AppendUint16(nil, r.ToPort))
+	e.expr(b, "nat", func(b *nl.Builder) {
+		be32(b, unix.NFTA_NAT_TYPE, unix.NFT_NAT_DNAT)
+		be32(b, unix.NFTA_NAT_FAMILY, unix.NFPROTO_IPV4)
+		be32(b, unix.NFTA_NAT_REG_ADDR_MIN, unix.NFT_REG_1)
+		be32(b, unix.NFTA_NAT_REG_ADDR_MAX, unix.NFT_REG_1)
+		be32(b, unix.NFTA_NAT_REG_PROTO_MIN, unix.NFT_REG_2)
+		be32(b, unix.NFTA_NAT_REG_PROTO_MAX, unix.NFT_REG_2)
+		be32(b, unix.NFTA_NAT_FLAGS, natMapIPs|natProtoSpecified)
+	})
+}
+
+// NAT range flags (linux/netfilter/nf_nat.h; not in x/sys).
+const (
+	natMapIPs         = 1
+	natProtoSpecified = 2
+)
+
+func (e enc) immediate(b *nl.Builder, reg uint32, v []byte) {
+	e.expr(b, "immediate", func(b *nl.Builder) {
+		be32(b, unix.NFTA_IMMEDIATE_DREG, reg)
+		b.Nest(unix.NFTA_IMMEDIATE_DATA, func(b *nl.Builder) { b.Bytes(unix.NFTA_DATA_VALUE, v) })
+	})
+}
+
 func (e enc) verdict(b *nl.Builder, code uint32) {
 	e.expr(b, "immediate", func(b *nl.Builder) {
 		be32(b, unix.NFTA_IMMEDIATE_DREG, unix.NFT_REG_VERDICT)
@@ -241,7 +271,11 @@ func (e enc) ruleExprs(r Rule) ([]byte, error) {
 	for _, m := range r.Match {
 		e.match(b, m)
 	}
-	e.stmt(b, r.Stmt)
+	if r.Stmt == DNAT {
+		e.dnat(b, r)
+	} else {
+		e.stmt(b, r.Stmt)
+	}
 	return b.Done()
 }
 
