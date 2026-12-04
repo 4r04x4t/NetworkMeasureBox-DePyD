@@ -258,6 +258,7 @@ func TestGeneralSocketRule(t *testing.T) {
 		{syscall.AF_INET, syscall.SOCK_STREAM | flags, 0}, {syscall.AF_INET, syscall.SOCK_STREAM, syscall.IPPROTO_TCP},
 		{syscall.AF_INET6, syscall.SOCK_STREAM | flags, syscall.IPPROTO_TCP}, {syscall.AF_INET6, syscall.SOCK_STREAM | flags, 0},
 		{syscall.AF_INET, syscall.SOCK_DGRAM | flags, syscall.IPPROTO_ICMP},
+		{syscall.AF_INET6, syscall.SOCK_DGRAM | flags, syscall.IPPROTO_ICMPV6}, // the traceroute (G3a)
 		{syscall.AF_INET, syscall.SOCK_DGRAM | flags, 0}, {syscall.AF_INET6, syscall.SOCK_DGRAM | flags, 0},
 		// net.Interfaces' NETLINK_ROUTE socket (package S-02w)
 		{syscall.AF_NETLINK, syscall.SOCK_RAW | syscall.SOCK_CLOEXEC, syscall.NETLINK_ROUTE}, {syscall.AF_NETLINK, syscall.SOCK_RAW, 0},
@@ -277,7 +278,7 @@ func TestGeneralSocketRule(t *testing.T) {
 		{syscall.AF_INET, syscall.SOCK_DGRAM, syscall.IPPROTO_UDP}, {syscall.AF_INET, syscall.SOCK_STREAM | flags, 262},
 		{syscall.AF_PACKET, syscall.SOCK_RAW, 0}, {syscall.AF_PACKET, syscall.SOCK_DGRAM, 0},
 		{syscall.AF_INET, syscall.SOCK_RAW, syscall.IPPROTO_ICMP}, {syscall.AF_INET, syscall.SOCK_RAW, syscall.IPPROTO_RAW},
-		{syscall.AF_INET6, syscall.SOCK_RAW, syscall.IPPROTO_ICMPV6}, {syscall.AF_INET6, syscall.SOCK_DGRAM, syscall.IPPROTO_ICMPV6},
+		{syscall.AF_INET6, syscall.SOCK_RAW, syscall.IPPROTO_ICMPV6}, {syscall.AF_INET, syscall.SOCK_DGRAM, syscall.IPPROTO_ICMPV6},
 		{syscall.AF_INET, syscall.SOCK_DGRAM, syscall.IPPROTO_UDPLITE}, {syscall.AF_INET, syscall.SOCK_STREAM, syscall.IPPROTO_SCTP},
 		{syscall.AF_INET, syscall.SOCK_SEQPACKET, 0}, {syscall.AF_UNSPEC, syscall.SOCK_STREAM, 0},
 		{syscall.AF_BLUETOOTH, syscall.SOCK_RAW, 0}, {syscall.AF_ALG, syscall.SOCK_SEQPACKET, 0}, {40 /* AF_VSOCK */, syscall.SOCK_STREAM, 0},
@@ -309,6 +310,9 @@ func TestGeneralSockoptRule(t *testing.T) {
 		// the link watcher's netlink sockets (N-01b): no other SOL_NETLINK option
 		{solNetlink, netlinkAddMembership}, {solNetlink, netlinkExtAck}, {solNetlink, netlinkGetStrictChk},
 		{syscall.SOL_SOCKET, syscall.SO_RCVBUFFORCE}, {syscall.SOL_SOCKET, syscall.SO_RCVTIMEO},
+		// the traceroute's hop limit and error queue (G3a)
+		{syscall.IPPROTO_IP, syscall.IP_TTL}, {syscall.IPPROTO_IP, syscall.IP_RECVERR},
+		{syscall.IPPROTO_IPV6, syscall.IPV6_UNICAST_HOPS}, {syscall.IPPROTO_IPV6, syscall.IPV6_RECVERR},
 	} {
 		allowed[ok] = true
 		if got := opt(ok[0], ok[1]); got != seccompRetAllow {

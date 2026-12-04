@@ -50,6 +50,15 @@
       ]
     },
     {
+      "id": "traceroute",
+      "path": "/network/traceroute",
+      "title_key": "page.traceroute.title",
+      "label_key": "page.traceroute.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "lanwan",
       "path": "/network/settings",
       "title_key": "page.lanwan.title",

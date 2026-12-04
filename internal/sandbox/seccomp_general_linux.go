@@ -102,7 +102,8 @@ func filterSpec() spec {
 // run's HTTPS connections, and the probe sockets of Go's net package at its first use) and as
 // a UDP socket with protocol 0 (the foreground LibreSpeed run, package M-17: Go's resolver asks
 // the name servers of /etc/resolv.conf over UDP and sorts the answers with connected UDP
-// sockets); the probe's ICMP echo socket (AF_INET, SOCK_DGRAM, IPPROTO_ICMP); and the
+// sockets); the probe's ICMP echo socket (AF_INET, SOCK_DGRAM, IPPROTO_ICMP) and the
+// traceroute's IPv6 one (AF_INET6, SOCK_DGRAM, IPPROTO_ICMPV6; package G3a); and the
 // NETLINK_ROUTE socket of net.Interfaces (AF_NETLINK, SOCK_RAW, protocol 0: package S-02w, the
 // general web server's address-to-interface table for [web] trusted_interfaces). That socket
 // reads the kernel's link and address lists; every request that changes them needs
@@ -125,6 +126,7 @@ func socketRule() altRule {
 			sock(domain, syscall.SOCK_DGRAM, 0))
 	}
 	alts = append(alts, sock(syscall.AF_INET, syscall.SOCK_DGRAM, ipprotoICMP),
+		sock(syscall.AF_INET6, syscall.SOCK_DGRAM, syscall.IPPROTO_ICMPV6),
 		sock(syscall.AF_NETLINK, syscall.SOCK_RAW, netlinkRoute))
 	return altRule{nr: syscall.SYS_SOCKET, alts: alts}
 }
@@ -136,7 +138,9 @@ func socketRule() altRule {
 // (SO_RCVBUF and the two receive timestamp options), and what platform/linux/nl sets on the
 // link watcher's NETLINK_ROUTE sockets (package N-01b): NETLINK_EXT_ACK, NETLINK_GET_STRICT_CHK
 // and NETLINK_ADD_MEMBERSHIP at level SOL_NETLINK, SO_RCVBUFFORCE (refused without
-// CAP_NET_ADMIN; nl then sets SO_RCVBUF) and SO_RCVTIMEO (the receive wait of each read).
+// CAP_NET_ADMIN; nl then sets SO_RCVBUF) and SO_RCVTIMEO (the receive wait of each read), and
+// what the traceroute sets on its datagram sockets (package G3a): the hop limit (IP_TTL,
+// IPV6_UNICAST_HOPS) and the error queue (IP_RECVERR, IPV6_RECVERR).
 // Narrower than the router's rule on
 // purpose: SO_BINDTODEVICE (a pinned link) and SO_SNDBUF are not here, because nothing of the
 // general build sets them today.
@@ -161,5 +165,9 @@ func sockoptRule() altRule {
 		opt(solNetlink, netlinkGetStrictChk),
 		opt(syscall.SOL_SOCKET, syscall.SO_RCVBUFFORCE),
 		opt(syscall.SOL_SOCKET, syscall.SO_RCVTIMEO),
+		opt(syscall.IPPROTO_IP, syscall.IP_TTL),
+		opt(syscall.IPPROTO_IP, syscall.IP_RECVERR),
+		opt(syscall.IPPROTO_IPV6, syscall.IPV6_UNICAST_HOPS),
+		opt(syscall.IPPROTO_IPV6, syscall.IPV6_RECVERR),
 	}}
 }
