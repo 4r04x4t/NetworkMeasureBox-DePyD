@@ -190,8 +190,9 @@ func FuzzIngestRoute(f *testing.F) {
 	f.Add([]byte(`{"box_uid": "` + uid + `", "corrections": [{"cid": 1, "id": 1, "field": "down_bps", "value": "1e400"}]}`))
 	f.Add([]byte(`{"box_uid": "` + uid + `", "share_diagnostics": true, "diagnostics": {"ts": 1, "markdown": "\ud800"}}`))
 	f.Add([]byte(`[[[[[[[[[[[[`))
+	fx := newFixture(f)
 	f.Fuzz(func(t *testing.T, payload []byte) {
-		fx := newFixture(t)
+		fx.clk.Advance(rateWindow) // every input meets fresh rate windows
 		w := fx.post(key1, string(payload))
 		switch w.Code {
 		case 200, 400, 403, 413, 507:

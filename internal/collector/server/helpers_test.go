@@ -34,7 +34,7 @@ type fixture struct {
 	srv   *Server
 }
 
-func newFixture(t *testing.T) *fixture {
+func newFixture(t testing.TB) *fixture {
 	t.Helper()
 	f := &fixture{dir: t.TempDir(), clk: tbclock.New(time.Unix(1_800_000_000, 0), time.UTC)}
 	for i, k := range []string{key1, key2} {
@@ -57,7 +57,7 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
-func testLog(t *testing.T) *obslog.Logger {
+func testLog(t testing.TB) *obslog.Logger {
 	t.Helper()
 	lg, err := svclog.Open(obslog.CompCollectorSrv(), svclog.Options{Out: io.Discard})
 	if err != nil {
