@@ -66,6 +66,10 @@ type NetReply struct {
 	Values    map[string]string `json:"values,omitempty"` // net.get: the effective values
 	Locked    []string          `json:"locked,omitempty"` // net.get: set in root's file
 	Pending   string            `json:"pending_change,omitempty"`
+	MAC       *MACView          `json:"mac,omitempty"`   // net.mac
+	Ports     []PortView        `json:"ports,omitempty"` // net.ports
+	Wired     []string          `json:"wired,omitempty"` // net.wired: the ports given the wired route
+	DNS       []DNSCheck        `json:"dns,omitempty"`   // net.dns_test
 }
 
 // Codes of the verbs, beside mode's.
@@ -406,6 +410,12 @@ func (m *ModeCtl) netCall(ctx context.Context, r NetRequest, now clock.Mono) Net
 		return m.netSet(ctx, r, now)
 	case OpNetConfirm:
 		return m.netConfirm(r)
+	case OpNetMAC:
+		return m.macView()
+	case OpNetPorts:
+		return m.portsView()
+	case OpNetWired:
+		return m.wiredPriority(ctx)
 	}
 	return NetReply{Code: mode.CodeInvalid}
 }
@@ -436,6 +446,13 @@ func (s *Server) netVerb(line []byte) []byte {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), modeBound)
 	defer cancel()
+	if r.Op == OpNetDNSTest { // network I/O: here, never in the loop
+		if s.DNSTest == nil {
+			return []byte(`{"refused":"bad_request"}`)
+		}
+		b, _ := json.Marshal(s.DNSTest(ctx)) // plain types
+		return b
+	}
 	b, _ := json.Marshal(s.Net(ctx, r)) // plain types
 	return b
 }

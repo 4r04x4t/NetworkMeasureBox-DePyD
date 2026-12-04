@@ -3,6 +3,12 @@
 // root's file locks and a change waiting for its confirm. "Apply" sends POST
 // /api/network/settings with the changed keys and current_password; nmb-netd applies them at once
 // and undoes them after 300 s unless "Keep" sends POST /api/network/settings/confirm {change_id}.
+// GET /api/network/mac shows the WAN link's MAC address now and its factory one; the buttons put a
+// random locally administered address or "" (the factory one) into the wan_mac field.
+// GET /api/network/lan-topology lists the wired ports with cable and speed; "Prefer the cable" sends
+// POST /api/network/enforce-wired-priority {current_password} (the settings' password field).
+// DNS: POST /api/network/dns/test {} lists each resolver's time and answer; /dns/fallback and
+// /dns/restore {current_password} are timed settings changes kept with "Keep".
 // Every value is text.
 
 let c = null;
@@ -74,6 +80,85 @@ function buildSettings() {
   n.mode = c.el('p');
   card( c.el('p', 'muted', c.t('lanwan.settings_note')), n.mode, form,
     c.add(c.el('label', '', c.t('login.password')), s.pw), c.add(c.el('p'), s.apply, s.keep), s.pending, s.msg);
+}
+
+// randomMAC: a locally administered unicast address.
+function randomMAC() {
+  const b = crypto.getRandomValues(new Uint8Array(6));
+  b[0] = (b[0] & 0xfc) | 2;
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join(':');
+}
+
+function buildMAC() {
+  n.mac = c.el('p', 'muted');
+  const put = (v) => { n.set.f.wan_mac.value = v; };
+  card(n.mac, c.add(c.el('p'), c.button(c.t('lanwan.mac_random'), () => put(randomMAC())), c.button(c.t('lanwan.mac_factory'), () => put(''))));
+  c.load('/api/network/mac', (v) => {
+    const m = c.obj(v.mac);
+    c.bind(n.mac, c.t('lanwan.mac_line', { link: c.str(m.link), now: c.str(m.current) || '-', own: c.str(m.factory) || '-' }));
+  }, () => {});
+}
+
+function buildPorts() {
+  n.ports = c.table([c.t('common.link_name'), c.t('lanwan.port_cable'), c.t('lanwan.port_speed')]);
+  n.portMsg = c.el('p', 'notice');
+  c.rootCard(c.t('lanwan.ports'), n.ports.el, c.button(c.t('lanwan.prefer_cable'), () => preferCable()), n.portMsg);
+}
+
+function loadPorts() {
+  c.load('/api/network/lan-topology', (v) => c.refill(n.ports.body, c.arr(v.ports).map(c.obj), (p) => c.textRow([c.str(p.name),
+    p.carrier !== true ? c.t('lanwan.cable_no') : p.wired_priority === true ? c.t('lanwan.cable_first') : c.t('lanwan.cable_yes'),
+    String(c.num(p.speed_mbps) ?? '-')])), () => {});
+}
+
+async function preferCable() {
+  const mine = c;
+  const pw = n.set.pw.value;
+  n.set.pw.value = '';
+  try {
+    const links = c.arr(c.obj(await c.post('/api/network/enforce-wired-priority', { current_password: pw })).wired).map(c.str);
+    if (c === mine && n) c.say(n.portMsg, links.length ? 'lanwan.prefer_done' : 'lanwan.prefer_none', { links: links.join(', ') });
+  } catch (e) {
+    if (c === mine && n) c.say(n.portMsg, e.reason === 'router_mode' ? 'lanwan.prefer_router' : e.code === 'bad_credentials' ? 'common.wrong_pw' : e.key || 'error.unreachable');
+  }
+  if (c === mine && n) loadPorts();
+}
+
+function buildDNS() {
+  n.dns = c.el('ul');
+  n.dnsMsg = c.el('p', 'notice');
+  card(c.add(c.el('p'), c.button(c.t('lanwan.dns_test'), () => dnsTest()), c.button(c.t('lanwan.dns_use_fallback'), () => dnsChange('fallback')),
+    c.button(c.t('lanwan.dns_restore'), () => dnsChange('restore'))), n.dns, n.dnsMsg);
+}
+
+function dnsLine(d) {
+  const line = d.ok === true ? c.t('lanwan.dns_ok', { server: c.str(d.server), ms: c.num(d.ms) ?? '-', answer: c.str(d.answer) })
+    : c.t('lanwan.dns_fail', { server: c.str(d.server) });
+  return d.role === 'fallback' ? line + ' · ' + c.t('lanwan.dns_fallback_enabled') : line;
+}
+
+async function dnsTest() {
+  const mine = c;
+  c.say(n.dnsMsg, '');
+  try {
+    const list = c.arr(c.obj(await c.post('/api/network/dns/test', {})).dns).map(c.obj);
+    if (c === mine && n) c.refill(n.dns, list, (d) => c.el('li', '', dnsLine(d)));
+  } catch (e) {
+    if (c === mine && n) c.say(n.dnsMsg, e.code === 'not_configured' ? 'lanwan.dns_none' : e.key || 'error.unreachable');
+  }
+}
+
+async function dnsChange(what) {
+  const mine = c;
+  const pw = n.set.pw.value;
+  n.set.pw.value = '';
+  try {
+    n.set.change = c.str(c.obj(await c.post('/api/network/dns/' + what, { current_password: pw })).change_id);
+    if (c === mine && n) c.say(n.dnsMsg, 'lanwan.settings_applied');
+  } catch (e) {
+    if (c === mine && n) c.say(n.dnsMsg, e.code === 'bad_credentials' ? 'common.wrong_pw' : e.code === 'busy' ? 'common.code_confirm_pending' : 'lanwan.settings_bad');
+  }
+  if (c === mine && n) loadSettings();
 }
 
 function fillSettings(v) {
@@ -167,7 +252,11 @@ export default {
     n = {};
     c.add(c.root, c.el('h1', '', c.t('page.lanwan.title')));
     buildSettings();
+    buildMAC();
+    buildPorts();
+    buildDNS();
     loadSettings();
+    loadPorts();
   },
   update() {},
   unmount() {
