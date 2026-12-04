@@ -120,8 +120,18 @@ func ServeSystem(stderr io.Writer) int {
 	loop := newLoop(kernel{b, w}, sys, fw, fwd, clk, stderr)
 	go func() { _ = w.Run(ctx); stop() }()
 	go loop.Run(ctx)
+	sc := newStation()
+	stationDone := make(chan struct{})
+	go func() { sc.run(ctx, clk); close(stationDone) }()
+	defer func() { stop(); <-stationDone }() // wpa_supplicant ends with netd
+	wifiRead := func(ctx context.Context) WifiStatus {
+		st := ReadWifi(ctx)
+		s := sc.st.Refresh(ctx)
+		st.Station = &s
+		return st
+	}
 	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, VPNUIDs: vpnUIDs(uid), Status: loop.Status, Mode: loop.Mode.Call,
-		VPN: loop.VPNCall, Wifi: ReadWifi, Clock: clk, Logf: logf}
+		VPN: loop.VPNCall, Wifi: wifiRead, Station: sc.call, Clock: clk, Logf: logf}
 	if err := s.Serve(ctx); err != nil {
 		return refuse("serve", err)
 	}

@@ -14,7 +14,8 @@
 // allow|deny, name, enabled}.
 // Wi-Fi (brief N-07a): GET /api/wifi gives nmb-netd's read-only view: each wireless interface,
 // a station's signal and bit rates, and the networks the kernel has seen (strongest first, no
-// hardware address). Nothing here changes a radio.
+// hardware address). The station (brief N-07) on [wifi] manage: POST /api/wifi/scan {},
+// /api/wifi/connect and /api/wifi/disconnect {current_password}; the network is the settings' one.
 // WireGuard has its own page (pages/vpn).
 
 let c = null;
@@ -93,7 +94,14 @@ function buildViews() {
   card(c.t('network.links_title'), n.links.el, n.linksNote);
   n.wifi = c.el('div');
   n.wifiNote = c.el('p', 'muted');
-  card(c.t('network.wifi_title'), n.wifi, n.wifiNote);
+  const w = { state: c.el('p'), pw: c.el('input'), msg: c.el('p', 'notice') };
+  w.pw.type = 'password';
+  w.pw.autocomplete = 'current-password';
+  const wb = (text, path, pw) => { const b = c.el('button', '', text); b.type = 'button'; b.addEventListener('click', () => wifiCall(path, pw)); return b; };
+  n.st = w;
+  card(c.t('network.wifi_title'), n.wifi, n.wifiNote, w.state, c.add(c.el('label', '', c.t('network.password')), w.pw),
+    c.add(c.el('p'), wb(c.t('network.wifi_scan'), '/api/wifi/scan', false), wb(c.t('network.wifi_connect'), '/api/wifi/connect', true),
+      wb(c.t('network.wifi_disconnect'), '/api/wifi/disconnect', true)), w.msg);
   card(c.t('network.measuring_title'), n.measuring, n.dead, n.deadNote);
   card(c.t('network.firewall_title'), n.fwState, n.fwRules, n.fwOwners);
   card(c.t('network.mode_title'), n.modeState, n.modeLast);
@@ -334,11 +342,42 @@ function fillWifi(v) {
   c.bind(n.wifiNote, str(v.state) === 'ok' && ifaces.length ? c.t('network.wifi_note') : none);
 }
 
+function fillStation(s) {
+  const st = str(s.state) || 'off';
+  const where = str(s.iface) ? str(s.iface) + ': ' : '';
+  const extra = st === 'connected' ? ' · ' + [str(s.ssid), num(s.freq_mhz) ? s.freq_mhz + ' MHz' : '', str(s.key_mgmt)].filter(Boolean).join(' · ') : '';
+  const word = (Object.hasOwn(STATION, st) ? STATION[st] : STATION.failed)();
+  c.bind(n.st.state, where + word + extra + (str(s.reason) ? ' (' + str(s.reason) + ')' : ''));
+}
+
+const STATION = {
+  off: () => c.t('network.wifi_station_off'), refused: () => c.t('network.wifi_station_refused'),
+  starting: () => c.t('network.wifi_station_starting'), idle: () => c.t('network.wifi_station_idle'),
+  connecting: () => c.t('network.wifi_station_connecting'), connected: () => c.t('network.wifi_station_connected'),
+  failed: () => c.t('network.wifi_station_failed'), plan_invalid: () => c.t('network.wifi_station_plan_invalid'),
+};
+
+async function wifiCall(path, pw) {
+  const mine = c;
+  c.say(n.st.msg, '');
+  try {
+    const a = obj(await c.post(path, pw ? { current_password: n.st.pw.value } : {}));
+    if (c === mine && n) {
+      n.st.pw.value = '';
+      fillStation(obj(a.station));
+      c.say(n.st.msg, str(a.error) === 'not_running' ? 'network.wifi_not_running' : str(a.error) ? 'network.wifi_failed' : 'network.wifi_done');
+    }
+  } catch (e) {
+    if (c === mine && n) c.say(n.st.msg, e.code === 'bad_credentials' ? 'network.bad_password' : e.key || 'error.unreachable');
+  }
+  if (c === mine && n) await loadWifi();
+}
+
 async function loadWifi() {
   const mine = c;
   try {
     const v = obj(await c.api('/api/wifi'));
-    if (c === mine && n) fillWifi(v);
+    if (c === mine && n) { fillWifi(v); fillStation(obj(v.station)); }
   } catch (e) {
     if (c === mine && n) fillWifi({});
   }

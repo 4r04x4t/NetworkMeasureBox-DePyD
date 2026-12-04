@@ -45,8 +45,9 @@ func (s *Store) Prune(ctx context.Context, now time.Time, clockSynced bool) (Pru
 	if s.readOnly {
 		return out, store.Refused("readonly", nil)
 	}
-	if s.pruneAllowed(clockSynced) {
-		for _, r := range retentions() {
+	own := s.owner()
+	if !own.NoCleanup && s.pruneAllowed(clockSynced) {
+		for _, r := range own.apply(retentions()) {
 			n, err := s.pruneTable(ctx, r, now)
 			out[r.table] += n
 			if err != nil {
@@ -232,6 +233,7 @@ func (s *Store) effectiveCap() (int64, string) {
 		ref := s.life.refusedBytes
 		s.life.mu.Unlock()
 		run := int64(st.Blocks)*int64(st.Bsize) - s.prof.JournalSizeLimit - ref - CapMargin // #nosec G115 -- file system sizes fit int64
+		run -= s.owner().MinFreeBytes // the owner's room kept free on the file system
 		if run < limit {
 			limit, src = max(run, 0), "run_size"
 		}

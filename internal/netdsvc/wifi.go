@@ -9,6 +9,7 @@ import (
 	"sort"
 
 	"nmb/internal/clock"
+	"nmb/internal/netd/wifi"
 	"nmb/platform/linux/nl80211"
 )
 
@@ -28,6 +29,8 @@ type WifiIface struct {
 type WifiStatus struct {
 	State  string      `json:"state"`
 	Ifaces []WifiIface `json:"ifaces,omitempty"`
+	// Station is netd's own station on [wifi] manage (brief N-07); nil where none is wired.
+	Station *wifi.Status `json:"station,omitempty"`
 }
 
 // The states of WifiStatus.

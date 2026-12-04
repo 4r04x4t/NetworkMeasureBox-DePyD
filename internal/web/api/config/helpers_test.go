@@ -139,7 +139,7 @@ type bed struct {
 	area   *config.Area
 }
 
-func newBed(t testing.TB, root string) *bed {
+func newBed(t testing.TB, root string, opts ...func(*config.Deps)) *bed {
 	t.Helper()
 	b := &bed{t: t, clk: fake.New(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), nil)}
 	dir := t.TempDir()
@@ -152,8 +152,12 @@ func newBed(t testing.TB, root string) *bed {
 	}
 	b.st = &store{src: speedconf.Source{Folder: conf, Owner: uint32(os.Getuid())}, log: &b.steps} // #nosec G115 -- a uid fits
 	b.login = newLogin(t, b.clk, dir)
-	area, err := config.New(config.Deps{Clock: b.clk, Settings: b.st, Table: speedconf.NewWebTable(limits),
-		Root: b.st.src, Audit: func(event string, names []string) { b.audits = append(b.audits, event+":"+strings.Join(names, ",")) }})
+	d := config.Deps{Clock: b.clk, Settings: b.st, Table: speedconf.NewWebTable(limits),
+		Root: b.st.src, Audit: func(event string, names []string) { b.audits = append(b.audits, event+":"+strings.Join(names, ",")) }}
+	for _, o := range opts {
+		o(&d)
+	}
+	area, err := config.New(d)
 	if err != nil {
 		t.Fatal(err)
 	}

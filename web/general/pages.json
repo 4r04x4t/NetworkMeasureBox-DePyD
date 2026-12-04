@@ -84,6 +84,15 @@
       "topics": [
         "status"
       ]
+    },
+    {
+      "id": "account",
+      "path": "/account",
+      "title_key": "page.account.title",
+      "label_key": "page.account.label",
+      "topics": [
+        "status"
+      ]
     }
   ],
   "languages": [

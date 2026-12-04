@@ -507,3 +507,22 @@ func TestDefaultPeerMappedPublic(t *testing.T) {
 		t.Fatal("mapped loopback refused")
 	}
 }
+
+// TestCredentialsAudited (SETWEB slice 1): an accepted change writes one audit line with the
+// event alone; a refused one writes none; no password reaches the line.
+func TestCredentialsAudited(t *testing.T) {
+	var lines [][]string
+	var events []string
+	b := defaultBed(t, func(c *server.Config) {
+		c.Audit = func(event string, names []string) { events, lines = append(events, event), append(lines, names) }
+	})
+	s := b.signInDefault()
+	want(t, "wrong", b.changePassword(s, credBody("wrong-current", "admin", newPassword)), 401, server.CodeBadCredentials)
+	if len(events) != 0 {
+		t.Fatalf("a refused change was audited: %v", events)
+	}
+	want(t, "change", b.changePassword(s, credBody("admin", "admin", newPassword)), 200, "")
+	if len(events) != 1 || events[0] != server.EventPasswordChanged || len(lines[0]) != 0 {
+		t.Fatalf("audit %v %v", events, lines)
+	}
+}

@@ -189,6 +189,9 @@ func configEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer)
 	if namesMode(args) {
 		return modeEntry(state, args, stdout, stderr), true
 	}
+	if namesWifi(args) {
+		return wifiEntry(state, args, stdout, stderr), true
+	}
 	if namesUpdate(args) {
 		return updateEntry(state, args, os.Stdin, stdout, stderr), true
 	}
@@ -231,6 +234,19 @@ func modeEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer) i
 		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
 	}
 	return fulld.ModeSystem(a, stdout, stderr)
+}
+
+// wifiEntry is --wifi (brief N-07), behind the same Require.
+func wifiEntry(state sandbox.Outcome, args []string, stdout, stderr io.Writer) int {
+	verb, err := parseWifi(args)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "nmbd: %v\n\n%s", err, usage)
+		return exitUsage
+	}
+	if _, err := sandbox.Require(state); err != nil {
+		return routerd.RefuseStart(clock.New(nil, nil), stderr, err)
+	}
+	return fulld.WifiSystem(verb, stdout, stderr)
 }
 
 // startConfig is --config-list, --config-get and --config-set (package SETTINGS-ALL): behind

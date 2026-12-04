@@ -4,7 +4,6 @@ package config
 
 import (
 	"errors"
-	"slices"
 
 	"nmb/internal/config/speedconf"
 	"nmb/internal/web/server"
@@ -52,8 +51,8 @@ func (a *Area) SetOne(name, text string) (SetResult, error) {
 			at = i
 		}
 	}
-	if b := slices.IndexFunc(a.names.bot, func(e entry) bool { return e.key == name || e.api == name }); at < 0 && b >= 0 {
-		return a.setBot(a.names.bot[b], text)
+	if g, ge := a.groupOf(name, true); at < 0 && g != nil {
+		return a.setGroup(g, *ge, text)
 	}
 	if at < 0 {
 		if _, ok := a.keys.Lookup(name); ok {
@@ -86,26 +85,29 @@ func (a *Area) SetOne(name, text string) (SetResult, error) {
 	return SetResult{Key: n.key, Changed: true}, nil
 }
 
-// setBot is SetOne for a bot key: checked, then the bot settings file written (BOTCONF).
-func (a *Area) setBot(n entry, text string) (SetResult, error) {
+// setGroup is SetOne for a key of nmbd's own files: checked, then the file written.
+func (a *Area) setGroup(g *group, n entry, text string) (SetResult, error) {
 	conf := a.d.Settings.Read()
 	if conf.Override.State == speedconf.OverrideOff {
 		return SetResult{Key: n.key}, ErrOff
 	}
-	canon, code := CheckBotValue(a.keys, n.key, text)
+	canon, code := g.check(a.keys, n.key, text)
 	if code != "" {
 		return SetResult{Key: n.key, Code: code}, nil
 	}
-	stored, err := a.readBot()
+	stored, err := g.read()
 	if err != nil {
 		return SetResult{Key: n.key}, err
 	}
-	if cur, src := botValue(a.keys, stored, n.key); cur == canon && src == sourceWeb {
+	if cur, src := g.value(a.keys, stored, n.key); cur == canon && src == sourceWeb {
 		return SetResult{Key: n.key}, nil
 	}
 	stored[n.key] = canon
-	if e := a.write(plan{bot: stored, botChanged: []string{n.api}}); e != nil {
+	p := plan{}
+	gp := p.group(g.name)
+	gp.values, gp.changed, gp.keys = stored, []string{n.api}, []string{n.key}
+	if e := a.write(p); e != nil {
 		return SetResult{Key: n.key}, errors.New(e.Detail)
 	}
-	return SetResult{Key: n.key, Changed: true, Bot: true}, nil
+	return SetResult{Key: n.key, Changed: true, Bot: g.name == componentBot}, nil
 }

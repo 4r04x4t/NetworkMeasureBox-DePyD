@@ -88,6 +88,7 @@ func (s *Store) openAll(o Options) error {
 	if err := s.loadNewest(ctx); err != nil {
 		return s.abort(err)
 	}
+	s.own = o.Owner
 	s.startMaint(o.Synced)
 	return nil
 }
