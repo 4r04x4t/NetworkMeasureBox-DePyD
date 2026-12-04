@@ -142,20 +142,7 @@ func TestHistoryImportOnce(t *testing.T) {
 		}
 	}
 	addr := netip.MustParseAddr("192.0.2.1")
-	old, now := t0.Add(-time.Hour).Unix()/60*60, t0.Unix()/60*60
-	line := func(min int64) string {
-		var s minute.Summary
-		s.Minute, s.Sent, s.HasRTT, s.Min, s.Avg, s.Max, s.P95 = min/60, 120, true, 900, 1000, 1500, 1400
-		return string(minute.AppendLine(nil, s, addr))
-	}
-	write := func(name, body string) {
-		if err := os.WriteFile(filepath.Join(files, name), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("pm-20261203T09.txt", minute.Header+"\n"+line(old)+line(now)+"garbage\n")
-	write("outages-2026-12.txt", outage.ListHeader+"\n"+`{"start_ts":`+strconv.FormatInt(t0.Add(-2*time.Hour).UnixMilli(), 10)+
-		`,"end_ts":`+strconv.FormatInt(t0.Add(-2*time.Hour+time.Minute).UnixMilli(), 10)+`,"duration_ms":60000,"duration_src":"mono","cause":"all_targets_lost","lost_timeout":1,"lost_unsendable":0}`+"\n")
+	writeImportFiles(t, files, t0, addr)
 	st, err := sqlite.Open(sqlite.Options{Dir: db, Profile: sqlite.Profiles["low"], Clock: clk})
 	if err != nil {
 		t.Fatal(err)
@@ -184,6 +171,26 @@ func TestHistoryImportOnce(t *testing.T) {
 	if ok, _ := st.Imported(t.Context()); !ok {
 		t.Fatal("no import row")
 	}
+}
+
+// writeImportFiles writes the file history: a minute file with a line an hour before t0, one
+// at t0 and garbage, and an outage list with one closed outage two hours before t0.
+func writeImportFiles(t *testing.T, files string, t0 time.Time, addr netip.Addr) {
+	t.Helper()
+	old, now := t0.Add(-time.Hour).Unix()/60*60, t0.Unix()/60*60
+	line := func(min int64) string {
+		var s minute.Summary
+		s.Minute, s.Sent, s.HasRTT, s.Min, s.Avg, s.Max, s.P95 = min/60, 120, true, 900, 1000, 1500, 1400
+		return string(minute.AppendLine(nil, s, addr))
+	}
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(files, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("pm-20261203T09.txt", minute.Header+"\n"+line(old)+line(now)+"garbage\n")
+	write("outages-2026-12.txt", outage.ListHeader+"\n"+`{"start_ts":`+strconv.FormatInt(t0.Add(-2*time.Hour).UnixMilli(), 10)+
+		`,"end_ts":`+strconv.FormatInt(t0.Add(-2*time.Hour+time.Minute).UnixMilli(), 10)+`,"duration_ms":60000,"duration_src":"mono","cause":"all_targets_lost","lost_timeout":1,"lost_unsendable":0}`+"\n")
 }
 
 // --results and --outages read the persistent copy read-only while the daemon is stopped.

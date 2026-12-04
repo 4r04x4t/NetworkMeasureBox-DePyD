@@ -19,7 +19,7 @@ import (
 )
 
 // BOTP slice 2: the bot's summaries hold counts and code words only; a service's name, a
-// network's name, a key or a domain never reaches them; a silent service is "unavailable".
+// network's name, a key or a domain never reaches them.
 func TestBotStatusSummaries(t *testing.T) {
 	ctx := context.Background()
 	raw := func(s string) func(context.Context) (json.RawMessage, error) {
@@ -58,8 +58,13 @@ func TestBotStatusSummaries(t *testing.T) {
 			t.Errorf("%q in %s", secret, all)
 		}
 	}
+}
+
+// TestBotStatusUnavailable: a silent service is "unavailable"; every verb is for root only.
+func TestBotStatusUnavailable(t *testing.T) {
+	ctx := context.Background()
 	fail := func(context.Context) (json.RawMessage, error) { return nil, errors.New("down") }
-	r = botStatusReads{wifi: func(context.Context) (netdsvc.WifiStatus, error) { return netdsvc.WifiStatus{}, errors.New("down") },
+	r := botStatusReads{wifi: func(context.Context) (netdsvc.WifiStatus, error) { return netdsvc.WifiStatus{}, errors.New("down") },
 		wg: fail, ovpn: fail, adblock: fail, dyndns: func() (dyndns.Settings, *dyndns.Status) { return dyndns.Settings{}, nil },
 		maint: func() (maint.Status, error) { return maint.Status{}, errors.New("none") }}
 	if r.wifiSummary(ctx).State != botstat.Unavailable || r.vpnSummary(ctx).OpenVPN.State != botstat.Unavailable ||

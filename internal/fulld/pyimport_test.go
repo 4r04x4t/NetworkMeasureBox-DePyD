@@ -220,18 +220,7 @@ func TestResultsPageFitsAFrame(t *testing.T) {
 	t0 := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 	clk := fakeclock.New(t0, nil)
 	path := pyFixture(t, t0)
-	c, err := sq.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	big := `{"x":"` + strings.Repeat("a", 4900) + `"}`
-	for i := range 60 {
-		if err := c.Exec("INSERT INTO speedtest(id, ts, trigger, status, engine, raw_json) VALUES(" + itoa(int64(100+i)) + ", " +
-			itoa(t0.Add(-time.Duration(60-i)*time.Minute).UnixMilli()-7) + ", 'schedule', 'ok', 'fastcom', '" + big + "')"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	_ = c.Close()
+	addBigRows(t, path, t0)
 	dir := filepath.Join(t.TempDir(), "db")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -249,7 +238,32 @@ func TestResultsPageFitsAFrame(t *testing.T) {
 	if _, err := importPy(t.Context(), py, st, t0); err != nil {
 		t.Fatal(err)
 	}
-	h := &History{db: st}
+	seen := pageThrough(t, &History{db: st})
+	if seen != 64 {
+		t.Fatalf("saw %d rows, want 64", seen)
+	}
+}
+
+// addBigRows adds 60 speed rows of about 5 KB raw_json each to the Python fixture at path.
+func addBigRows(t *testing.T, path string, t0 time.Time) {
+	t.Helper()
+	c, err := sq.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	big := `{"x":"` + strings.Repeat("a", 4900) + `"}`
+	for i := range 60 {
+		if err := c.Exec("INSERT INTO speedtest(id, ts, trigger, status, engine, raw_json) VALUES(" + itoa(int64(100+i)) + ", " +
+			itoa(t0.Add(-time.Duration(60-i)*time.Minute).UnixMilli()-7) + ", 'schedule', 'ok', 'fastcom', '" + big + "')"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = c.Close()
+}
+
+// pageThrough reads every results page from h, each within one IPC frame, and returns the rows seen.
+func pageThrough(t *testing.T, h *History) int {
+	t.Helper()
 	seen, after := 0, int64(0)
 	for range 100 {
 		rows, more, ok := h.Rows(after, 50)
@@ -267,7 +281,5 @@ func TestResultsPageFitsAFrame(t *testing.T) {
 		}
 		after = rows[len(rows)-1].ID
 	}
-	if seen != 64 {
-		t.Fatalf("saw %d rows, want 64", seen)
-	}
+	return seen
 }

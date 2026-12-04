@@ -62,19 +62,9 @@ func TestBoxGather(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "state", folderName), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	mac, _ := net.ParseMAC("02:00:00:aa:bb:cc")
-	links := func() ([]linkAddrs, error) {
-		ipn := func(s string) net.Addr { ip, n, _ := net.ParseCIDR(s); n.IP = ip; return n }
-		return []linkAddrs{
-			{name: "lo", addrs: []net.Addr{ipn("127.0.0.1/8")}},
-			{name: "br-lan", addrs: []net.Addr{ipn("192.168.50.1/24"), ipn("fe80::1/64")}},
-			{name: "eth0", addrs: []net.Addr{ipn("10.0.0.5/24"), &net.IPAddr{IP: net.IP(mac)}}},
-			{name: "tailscale0", addrs: []net.Addr{ipn("100.64.1.2/32")}},
-		}, nil
-	}
 	clk := tclock.New(time.Unix(1_800_000_000, 0), time.UTC)
 	g := &boxGatherer{p: Places{StateRoot: filepath.Join(root, "state")}, files: boxinfo.Files{Proc: filepath.Join(root, "proc"),
-		Sys: filepath.Join(root, "sys"), Etc: filepath.Join(root, "etc")}, started: clk.Wall(), clk: clk, links: links,
+		Sys: filepath.Join(root, "sys"), Etc: filepath.Join(root, "etc")}, started: clk.Wall(), clk: clk, links: fakeLinks,
 		lanFile:  filepath.Join(root, "run/lan.json"),
 		services: []serviceCheck{{name: "x", state: func(context.Context) string { return "stopped" }}},
 		build: func() (*debug.BuildInfo, bool) {
@@ -103,4 +93,17 @@ func TestBoxGather(t *testing.T) {
 	if strings.Contains(strings.Join(got, " "), "aa:bb") {
 		t.Error("a MAC address is shown")
 	}
+}
+
+// fakeLinks are the box's links: loopback, the LAN bridge, an uplink with a MAC entry and the
+// tailnet.
+func fakeLinks() ([]linkAddrs, error) {
+	mac, _ := net.ParseMAC("02:00:00:aa:bb:cc")
+	ipn := func(s string) net.Addr { ip, n, _ := net.ParseCIDR(s); n.IP = ip; return n }
+	return []linkAddrs{
+		{name: "lo", addrs: []net.Addr{ipn("127.0.0.1/8")}},
+		{name: "br-lan", addrs: []net.Addr{ipn("192.168.50.1/24"), ipn("fe80::1/64")}},
+		{name: "eth0", addrs: []net.Addr{ipn("10.0.0.5/24"), &net.IPAddr{IP: net.IP(mac)}}},
+		{name: "tailscale0", addrs: []net.Addr{ipn("100.64.1.2/32")}},
+	}, nil
 }
