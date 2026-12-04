@@ -142,7 +142,9 @@ func (Machine) Disks() []Disk {
 }
 
 // mountReadOnly: the mount that holds path (the longest mount point above it, the last one
-// mounted wins) is "ro" in its mount or super options, whatever its file system type.
+// mounted wins) has a read-only super block ("ro" in its super options), whatever its file
+// system type. The mount's own "ro" is not enough: a sandbox (ProtectSystem=strict, as the
+// helper's own unit) binds every folder read-only over a writable file system.
 func mountReadOnly(mountinfo []byte, path string) bool {
 	best, ro := -1, false
 	for _, line := range strings.Split(string(mountinfo), "\n") {
@@ -156,7 +158,7 @@ func mountReadOnly(mountinfo []byte, path string) bool {
 			continue
 		}
 		best = len(mp)
-		ro = hasOpt(f[5], "ro") || hasOpt(f[sep+3], "ro")
+		ro = hasOpt(f[sep+3], "ro")
 	}
 	return ro
 }
@@ -169,10 +171,11 @@ func diskOf(path string, st *syscall.Statfs_t) Disk {
 	return Disk{Path: path, FreeMiB: st.Bavail * bs >> 20, FreePct: st.Bavail * 100 / st.Blocks, ReadOnly: readOnlyImage(st)}
 }
 
-// readOnlyImage: mounted read-only (a composefs or overlay root over a read-only lower is
-// mounted so), or a file system that is read-only by its kind.
+// readOnlyImage: a file system that is read-only by its kind. statfs's ST_RDONLY is the
+// mount's flag, which a sandbox's read-only bind also sets, so mountinfo's super options
+// decide the rest (mountReadOnly).
 func readOnlyImage(st *syscall.Statfs_t) bool {
-	return st.Flags&stRdonly != 0 || uint32(st.Type) == erofsMagic || uint32(st.Type) == squashfsMagic // #nosec G115 -- a magic number
+	return uint32(st.Type) == erofsMagic || uint32(st.Type) == squashfsMagic // #nosec G115 -- a magic number
 }
 
 // TimeSync is timedatectl's NTPSynchronized: yes, no or unknown.

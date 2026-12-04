@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Self test and /maintenance on an ostree box (G3d follow-up): a folder counts as a read-only image only when its file system's super block is read-only (mountinfo's super options) or it is erofs/squashfs. The mount's own "ro" and statfs's ST_RDONLY no longer decide: nmb-maint-apply's own sandbox (ProtectSystem=strict) binds every folder read-only, so /var and /var/lib/nmbd were skipped as images. Seen on the laptop: the old helper's status still said "free_pct=0" for /; the helper must be the new build for the line to change.
+
 ### Added
 - Port check (package G3b, general build; Python's `/api/portcheck`): owner page **Network → Port check** (`/network/ports`, 11 languages) with `POST /api/portcheck/run`, `POST /api/portcheck/stop` and `GET /api/portcheck/status`, as the job kind `portcheck` of `GET /api/jobs/{id}`. nmbd opens outbound TCP connections to Python's fixed table (80, 443, 8443 to 1.1.1.1; 53 to 8.8.8.8 with a DNS query over TCP; 8080, 22, 5060, 6881 to portquiz.net), sends one small request on each and compares each port's rate with port 443's: open, slowed (under 60 %), blocked (timeout, refused, reset) or error. No request names a host or a port, so the check is never a relay. One check at a time, 3.5 s to connect and 2.5 s to read per port, 90 s in all, with stop. Not ported: Python's made-up 5 Mbit/s baseline when 443 gives no rate; the ports that answered are then "unknown", with no ratio. Not ported either: binding to the preferred interface (the box's default route is used).
 - DNS blocker extras (package G4, general build; Python's `/api/adblock/localdns/*`):

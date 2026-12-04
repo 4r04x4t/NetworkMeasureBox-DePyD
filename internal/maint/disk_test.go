@@ -18,12 +18,15 @@ func TestReadOnlyImage(t *testing.T) {
 		return st
 	}
 	for name, st := range map[string]*syscall.Statfs_t{
-		"composefs root": full(0x794c7630, stRdonly), "erofs": full(erofsMagic, 0), "squashfs": full(squashfsMagic, 0),
+		"erofs": full(erofsMagic, 0), "squashfs": full(squashfsMagic, 0),
 	} {
 		d := diskOf("/", st)
 		if !d.ReadOnly || diskVerdict(d) != Skip || diskDetail(d) != "read_only_image" {
 			t.Errorf("%s: %+v %s", name, d, diskVerdict(d))
 		}
+	}
+	if sandboxBind := diskOf("/var", full(0x9123683e, stRdonly)); sandboxBind.ReadOnly { // btrfs bound ro by ProtectSystem
+		t.Errorf("a read-only bind is not an image: %+v", sandboxBind)
 	}
 	nearlyFull := diskOf("/var/lib/nmbd", &syscall.Statfs_t{Bsize: 4096, Blocks: 1000, Bavail: 50})
 	roomy := diskOf("/var", &syscall.Statfs_t{Bsize: 4096, Blocks: 1000, Bavail: 900})
@@ -50,10 +53,11 @@ func TestMountReadOnly(t *testing.T) {
 70 77 259:3 /ostree/deploy/default/var /var rw,relatime shared:4 - btrfs /dev/nvme0n1p3 rw,seclabel
 71 70 259:3 /x /var/lib/nmbd rw,relatime - btrfs /dev/nvme0n1p3 ro
 72 70 259:3 /y /var/logs rw,relatime - btrfs /dev/nvme0n1p3 rw
+90 70 259:3 /z /var/sandboxed ro,nosuid,nodev,relatime - btrfs /dev/nvme0n1p3 rw,seclabel
 bad line
 `)
 	for p, want := range map[string]bool{"/": true, "/usr": true, "/var": false, "/var/log": false,
-		"/var/lib/nmbd": true, "/var/logs/x": false, "/variable": true} {
+		"/var/lib/nmbd": true, "/var/logs/x": false, "/var/sandboxed/x": false, "/variable": true} {
 		if got := mountReadOnly(mi, p); got != want {
 			t.Errorf("%s: %v", p, got)
 		}
