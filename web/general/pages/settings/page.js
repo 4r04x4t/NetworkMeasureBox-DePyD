@@ -31,6 +31,7 @@ function vocabulary() {
     option: {
       both: c.t('settings.opt_both'), download: c.t('settings.opt_download'), upload: c.t('settings.opt_upload'),
       true: c.t('settings.opt_true'), false: c.t('settings.opt_false'),
+      auto: c.t('settings.opt_auto'), ethernet: c.t('settings.opt_ethernet'), wifi: c.t('settings.opt_wifi'), usb: c.t('settings.opt_usb'),
     },
     source: {
       file: c.t('settings.source_file'), web: c.t('settings.source_web'), default: c.t('settings.source_default'),

@@ -70,7 +70,7 @@ func (r *Runner) prepare(ctx context.Context, s server) (target, speed.Reason) {
 	if addr.Is6() {
 		family = 6
 	}
-	link, err := r.o.Links.Route(family)
+	link, err := r.routeOf(family)
 	if err != nil {
 		return t, reasonLinkMissing
 	}
@@ -150,7 +150,7 @@ func (r *Runner) runEngine(j *job, t target, plan speed.Plan, v budget.Verdict) 
 	defer cancel()
 	stop := r.sample(t.link)
 	_, trig := triggerOf(j.origin)
-	req := speed.Request{Dial: r.o.Dial, Clock: r.o.Clock, Budget: v.Budget, Trigger: trig,
+	req := speed.Request{Dial: r.runDial(), Clock: r.o.Clock, Budget: v.Budget, Trigger: trig,
 		Link: speed.Link{Name: t.link}, Target: speed.Target{Host: t.addr.String(), Port: t.s.port}, Plan: plan,
 		Meter: &speed.Meter{}}
 	res, ran := r.safeRun(ctx, req)

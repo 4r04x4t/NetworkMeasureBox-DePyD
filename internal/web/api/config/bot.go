@@ -49,6 +49,8 @@ func BoxKeys() []string {
 		// for the fleet, by the speed reader
 		"speedtest.schedule_cron", "traffic_gate.mode", "traffic_gate.threshold_percent", "traffic_gate.threshold_kbps",
 		"iperf.extra_servers",
+		// the measuring uplink (package G5c): read by nmbd's runner at every run (fulld.uplinkConf)
+		"network.measurement_link",
 	}
 }
 

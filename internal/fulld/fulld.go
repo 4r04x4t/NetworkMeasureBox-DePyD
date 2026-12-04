@@ -288,6 +288,7 @@ func openEcho(f echo.Family, c clock.Clock) (engine.Conn, error) {
 func (p Places) Speed() routerd.SpeedDeps {
 	run := speedRun(debug.ReadBuildInfo, StateOpener{Open: p.openState, Rule: p.fileRule(), Root: p.StateRoot}, p.fo)
 	run.General.Auto = autoConf{src: p.speedconfSource(), box: boxConf{p}, keys: schema.Load()}.read // package AUTO
+	run.General.Uplink, run.General.PinDial = p.newUplinkConf().choose, pinDial                      // package G5c
 	return routerd.SpeedDeps{
 		Enabled: true,
 		// root's file with the web page's override over it (S-02d's settings area, S-02w)
