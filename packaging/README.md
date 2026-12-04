@@ -223,6 +223,33 @@ refuses a request older than 120 s or seen before, and publishes results in `/va
 3. `install -m 0644 systemd/nmb-sysact.path systemd/nmb-sysact.service /etc/systemd/system/`
 4. `systemctl daemon-reload && systemctl enable --now nmb-sysact.path`
 
+## Optional parts (general build, package COMP)
+
+**System → Components** (`/system/components`, owner only) lists the optional parts with their
+state (not installed, installed, running, needs a restart) and installs, removes, switches on and
+off: the iPerf3 client (distro package `iperf3`), the iPerf3 server, the Telegram bot, the ad
+blocker, WireGuard, OpenVPN (with the distro package `openvpn`), the proxy and the Tailscale key
+login (its `tailscale` program comes from `tailscale/install-tailscale.sh`). Ookla is installed
+only on the terms page (`/speed/engines`, package TERMS). Install and remove ask for the owner's
+password again. nmbd writes a small request to `/var/lib/nmbd/components/want`;
+`nmb-components.path` starts `nmb-components.service`, the root helper
+`/usr/lib/nmbd/nmb-components-apply`. It takes one catalog id (`internal/components`, copied for
+the installer in `install/components.tsv`, a test keeps them equal) and one of install, remove,
+enable, disable; it copies NMB's files from the kit `/usr/lib/nmbd/kit/{bin,units,sysusers}`
+(on ostree `/usr/local/lib/nmbd/kit`, binaries to `/usr/local/bin`), runs `systemd-sysusers`,
+`systemctl` on those units and `apt-get`, `dnf` or `rpm-ostree` with the fixed package names, by
+exact argument lists, never a shell. A target that is a link, or a folder not root's or writable
+by others, refuses the action. Every changed file is first copied to
+`/var/backups/nmb-components/<time>-<id>-<action>/` (0700); every request gets a line in
+`/var/lib/nmb-components/audit.log` (0600); the states are published in `state.json` (0644).
+Removing keeps distro packages and system users. `tools/components-harness.sh` runs the helper's
+tests under the unit's sandbox. Install steps, as root, after nmbd:
+
+1. `install -d -o nmbd -g nmbd -m 0700 /var/lib/nmbd/components` (nmbd's filter refuses mkdir)
+2. `install -m 0755 nmb-components-apply /usr/lib/nmbd/` and the kit below `/usr/lib/nmbd/kit/`
+3. `install -m 0644 systemd/nmb-components.path systemd/nmb-components.service /etc/systemd/system/`
+4. `systemctl daemon-reload && systemctl enable --now nmb-components.path`
+
 ## Add-on checker (general build, package P-09s)
 
 nmbd has no fork or exec under its filter, so theme files are checked by a throw-away

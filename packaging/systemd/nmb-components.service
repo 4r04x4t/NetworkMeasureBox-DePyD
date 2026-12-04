@@ -1,0 +1,38 @@
+# Root helper of the optional parts (package COMP). It takes one catalog id and one of install,
+# remove, enable, disable (or a state refresh), never a name or a path: it copies NMB's own
+# binary, unit and sysusers file from the kit shipped with nmbd (/usr/lib/nmbd/kit, on ostree
+# /usr/local/lib/nmbd/kit), runs systemd-sysusers on that file, systemctl on those units, and the
+# package manager (apt-get, dnf, rpm-ostree) by an exact argument list with the catalog's fixed
+# package names. No shell. Every changed file is backed up first in /var/backups/nmb-components
+# (0700), every request gets an audit line in its folder (audit.log, 0600), and the states are
+# published in state.json (0644) for nmbd.
+# Left out, each for a reason:
+#   ProtectSystem=  the parts go to /usr/bin, /etc/systemd/system, /etc/sysusers.d and the
+#                   package manager writes the whole system.
+#   IPAddressDeny=  the package manager downloads from the distribution's mirrors.
+#   NoNewPrivileges= package scripts (dpkg/rpm maintainer scripts) may run set-uid helpers.
+#   RestrictNamespaces=, SystemCallFilter= rpm and dnf scriptlets use more than @system-service.
+[Unit]
+Description=NetworkMeasureBox optional parts (root helper)
+After=network-online.target nmbd.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nmbd/nmb-components-apply
+TimeoutStartSec=20min
+UMask=0022
+StateDirectory=nmb-components
+StateDirectoryMode=0755
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native

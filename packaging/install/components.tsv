@@ -1,0 +1,11 @@
+# Generated from internal/components.Catalog (package COMP); a test keeps it equal.
+# id	recommended	binaries	units	sysusers	apt	dnf	program	delegated
+iperf3-client	1	-	-	-	iperf3	iperf3	iperf3	-
+iperf3-server	0	nmb-iperf3	nmb-iperf3.service	nmb-iperf3.conf	-	-	-	-
+bot	1	nmb-bot	nmb-bot.service	nmb-bot.conf	-	-	-	-
+adblock	0	nmb-adblock	nmb-adblock.service	nmb-adblock.conf	-	-	-	-
+wireguard	0	nmb-wg	nmb-wg.service	nmb-wg.conf	-	-	-	-
+openvpn	0	nmb-ovpn	nmb-ovpn.service	nmb-ovpn.conf	openvpn	openvpn	openvpn	-
+proxy	0	nmb-proxy	nmb-proxy.service	nmb-proxy.conf	-	-	-	-
+tailscale	0	-	nmb-tailscale-key.service	-	-	-	tailscale	-
+ookla	0	-	nmb-ookla.service	-	-	-	-	/speed/engines

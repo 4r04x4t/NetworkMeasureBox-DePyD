@@ -206,6 +206,15 @@
       ]
     },
     {
+      "id": "components",
+      "path": "/system/components",
+      "title_key": "page.components.title",
+      "label_key": "page.components.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "storage",
       "path": "/system/storage",
       "title_key": "page.storage.title",
