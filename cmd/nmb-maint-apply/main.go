@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"os"
 
+	"nmb/internal/config/schema"
 	"nmb/internal/maint"
+	"nmb/internal/web/api/config"
 )
 
 func main() {
@@ -22,7 +24,29 @@ func main() {
 		fmt.Fprintln(os.Stderr, "nmb-maint-apply: must run as root")
 		os.Exit(1)
 	}
-	a := &maint.Applier{Sys: maint.Machine{}, Store: maint.FileStore{Dir: maint.StateDir}}
+	store := maint.FileStore{Dir: maint.StateDir}
+	heal := &maint.Healer{Sys: maint.Machine{}, Store: store, Valid: settingsCheck(schema.Load())}
+	a := &maint.Applier{Sys: maint.Machine{}, Store: store, Heal: heal}
 	st := a.Run(maint.ReadWant())
 	fmt.Printf("nmb-maint-apply: action=%s result=%s %s\n", st.LastAction, st.LastResult, st.Reason)
+}
+
+// settingsCheck is the strict check of nmbd's settings files: each line a key of the file's own
+// list whose value passes the same check the web page uses.
+func settingsCheck(keys *schema.Table) func(name string, b []byte) bool {
+	type rule struct {
+		keys  []string
+		check func(*schema.Table, string, string) (string, string)
+	}
+	rules := map[string]rule{
+		"bot-settings.conf": {config.BotKeys(), config.CheckBotValue},
+		"box-settings.conf": {config.BoxKeys(), config.CheckBoxValue},
+	}
+	return func(name string, b []byte) bool {
+		r, ok := rules[name]
+		return ok && maint.StrictKV(b, r.keys, func(k, v string) bool {
+			canon, code := r.check(keys, k, v)
+			return code == "" && canon == v
+		})
+	}
 }

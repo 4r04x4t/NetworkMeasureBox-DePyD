@@ -3,6 +3,8 @@
 # throw-away nmb-addon-check@.service per connection, the connection on its standard input and
 # output. Only user nmbd may connect (the socket is 0600, owned by nmbd).
 [Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper (tiers 1 and 3).
+OnFailure=nmb-maint.service
 Description=NetworkMeasureBox add-on checker socket
 
 [Socket]

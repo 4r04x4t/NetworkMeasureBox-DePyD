@@ -30,7 +30,8 @@ const (
 
 func botVerbs() []string {
 	v := []string{speedstore.VerbResults, VerbOutages, runner.VerbRunEngine, runner.VerbJob, runner.VerbPaused, VerbReport, VerbReportPart, VerbBotSettings}
-	return append(v, botstat.Verbs()...) // the read-only status summaries (package BOTP)
+	v = append(v, botstat.VerbHeal, botstat.VerbHealRequest) // self-heal (package HEAL)
+	return append(v, botstat.Verbs()...)                     // the read-only status summaries (package BOTP)
 }
 
 // openToBot adds the component bot to the callers of the verbs of botVerbs.

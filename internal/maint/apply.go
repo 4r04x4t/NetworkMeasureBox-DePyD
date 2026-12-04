@@ -22,6 +22,7 @@ type Status struct {
 	DNS        string    `json:"dns"`       // ok, failed
 	Sysctl     Tuning    `json:"sysctl"`
 	Drivers    Drivers   `json:"drivers"`
+	Heal       *Heal     `json:"heal,omitempty"` // self-heal (package HEAL); absent from an older helper
 }
 
 // Service is one NMB unit: its ActiveState and whether it is installed.
@@ -88,6 +89,7 @@ type Store interface {
 type Applier struct {
 	Sys   System
 	Store Store
+	Heal  *Healer // self-heal (package HEAL); nil: none
 }
 
 // Reason codes.
@@ -119,16 +121,28 @@ func (a *Applier) Run(b []byte) Status {
 		}
 	}
 	a.audit(&st)
+	if a.Heal != nil {
+		h := a.Heal.Run(a.Sys, a.Sys.Now())
+		st.Heal = &h
+	}
 	_ = a.Store.SaveStatus(st)
 	return st
 }
 
 func (a *Applier) handle(w Want) (string, string) {
+	if res, why, ok := a.Heal.Request(w, a.Sys.Now()); ok {
+		return res, why
+	}
 	switch w.Action {
+	case ActSettingsRestore, ActAutoPolicy:
+		return "refused", ReasonBadRequest // no self-heal in this helper
 	case ActRestart:
+		res, why := "done", ""
 		if a.Sys.Restart(w.Unit) != nil {
-			return "failed", ReasonRestart
+			res, why = "failed", ReasonRestart
 		}
+		a.Heal.Noted(w, a.Sys.Now(), res, why)
+		return res, why
 	case ActSysctlApply:
 		return a.apply(w.Sysctl)
 	case ActSysctlRevert:

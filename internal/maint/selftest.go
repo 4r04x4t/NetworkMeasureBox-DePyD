@@ -36,7 +36,11 @@ type SelftestDeps struct {
 }
 
 // Line is one check's result.
-type Line struct{ Verdict, Name, Detail string }
+type Line struct {
+	Verdict string `json:"verdict"`
+	Name    string `json:"name"`
+	Detail  string `json:"detail"`
+}
 
 // Selftest runs the checks.
 func Selftest(ctx context.Context, d SelftestDeps) []Line {
@@ -87,6 +91,28 @@ func Selftest(ctx context.Context, d SelftestDeps) []Line {
 		add(Warn, "drivers", "devices_without_driver="+strconv.Itoa(n))
 	} else {
 		add(Pass, "drivers", "devices_without_driver=0")
+	}
+	return append(out, healLines(st.Heal)...)
+}
+
+// healLines are the self-heal's checks: each settings file and the last rollback of nmbd.
+func healLines(h *Heal) []Line {
+	if h == nil {
+		return nil
+	}
+	var out []Line
+	for _, s := range h.Settings {
+		v := map[string]string{SetOK: Pass, SetMissing: Skip}[s.State]
+		if v == "" {
+			v = Fail
+		}
+		out = append(out, Line{v, "settings " + s.File, s.State})
+	}
+	switch h.Rollback {
+	case RollDone:
+		out = append(out, Line{Warn, "nmbd_rollback", h.Rollback})
+	case RollFailed, RollNoPrevious:
+		out = append(out, Line{Fail, "nmbd_rollback", h.Rollback})
 	}
 	return out
 }

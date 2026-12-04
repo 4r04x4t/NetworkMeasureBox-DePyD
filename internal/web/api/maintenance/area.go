@@ -8,6 +8,7 @@
 package maintenance
 
 import (
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -26,6 +27,8 @@ const (
 	RouteRestart = "system.maint.restart"
 	RouteSysctl  = "system.maint.sysctl"
 	RouteRevert  = "system.maint.sysctl_revert"
+	RouteRestore = "system.maint.settings_restore"
+	RouteAuto    = "system.maint.auto"
 	base         = "/api/system/maintenance"
 	auditEvent   = "web_maintenance_request"
 	maxBody      = 2048
@@ -74,6 +77,13 @@ func (a *Area) Register(r Registrar) error {
 			Handler: a.serveSysctl},
 		{ID: RouteRevert, Method: http.MethodPost, Pattern: base + "/sysctl_revert", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: 64,
 			Body: []server.Field{yes}, Handler: a.serveRevert},
+		{ID: RouteRestore, Method: http.MethodPost, Pattern: base + "/settings_restore", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: 256,
+			Body: []server.Field{{Name: "file", Kind: server.KindEnum, Enum: m.SettingsFiles(), Required: true}, yes}, Handler: a.serveRestore},
+		{ID: RouteAuto, Method: http.MethodPost, Pattern: base + "/auto", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: 256,
+			Body: []server.Field{{Name: "on", Kind: server.KindBool, Required: true},
+				{Name: "failures", Kind: server.KindInt, Min: m.MinFailures, Max: m.MaxFailures, Required: true},
+				{Name: "minutes", Kind: server.KindInt, Min: m.MinMinutes, Max: m.MaxMinutes, Required: true}, yes},
+			Handler: a.serveAuto},
 	} {
 		if err := r.Register(rt); err != nil {
 			return err
@@ -90,16 +100,23 @@ type View struct {
 	Units    []string          `json:"units"`
 	Keys     []string          `json:"keys"`
 	Proposed map[string]string `json:"proposed"`
+	Files    []string          `json:"files"` // the settings files tier 2 looks after
+	Audit    []m.Line          `json:"audit"` // the self test's lines over the helper's status
 }
 
 func (a *Area) view() View {
 	st, err := a.d.Status()
-	v := View{Status: st, Helper: "ok", Now: a.d.Now().Unix(), Units: m.Units(), Keys: m.SysctlKeys(), Proposed: m.Measuring()}
+	v := View{Status: st, Helper: "ok", Now: a.d.Now().Unix(), Units: m.Units(), Keys: m.SysctlKeys(), Proposed: m.Measuring(),
+		Files: m.SettingsFiles(), Audit: []m.Line{}}
 	switch {
 	case err != nil:
 		v.Status, v.Helper = m.Status{}, "missing"
 	case v.Now-st.Checked > staleAfter:
 		v.Helper = "stale"
+	}
+	if err == nil {
+		v.Audit = m.Selftest(context.Background(), m.SelftestDeps{Daemon: func(context.Context) error { return nil }, // nmbd answers: it serves this page
+			Status: func() (m.Status, error) { return st, nil }, Now: func() int64 { return v.Now }})
 	}
 	if v.Services == nil {
 		v.Services = []m.Service{}
@@ -117,7 +134,7 @@ func (a *Area) request(w m.Want) server.Answer {
 	if a.d.Random(id) != nil {
 		return unavailable()
 	}
-	w.ID = hex.EncodeToString(id)
+	w.ID, w.By = hex.EncodeToString(id), m.ByWeb
 	if _, err := m.ParseWant(mustJSON(w)); err != nil {
 		return server.Answer{Err: &server.Error{Code: server.CodeInvalid, Detail: "the request is not taken"}}
 	}
@@ -125,9 +142,19 @@ func (a *Area) request(w m.Want) server.Answer {
 		return unavailable()
 	}
 	if a.d.Audit != nil {
-		a.d.Audit(auditEvent, []string{w.Action})
+		a.d.Audit(auditEvent, append([]string{w.Action}, target(w)...))
 	}
 	return server.Answer{Status: http.StatusAccepted, Body: map[string]any{"id": w.ID, "view": a.view()}}
+}
+
+// target is the fixed name a request acts on (a unit or a settings file of the fixed lists).
+func target(w m.Want) []string {
+	for _, t := range []string{w.Unit, w.File} {
+		if t != "" {
+			return []string{t}
+		}
+	}
+	return nil
 }
 
 func mustJSON(w m.Want) []byte {
@@ -162,4 +189,13 @@ func (a *Area) serveSysctl(r *server.Request) server.Answer {
 
 func (a *Area) serveRevert(*server.Request) server.Answer {
 	return a.request(m.Want{Action: m.ActSysctlRevert})
+}
+
+func (a *Area) serveRestore(r *server.Request) server.Answer {
+	return a.request(m.Want{Action: m.ActSettingsRestore, File: r.Body.Str("file")})
+}
+
+func (a *Area) serveAuto(r *server.Request) server.Answer {
+	p := m.Policy{On: r.Body.Bool("on"), Failures: int(r.Body.Int("failures")), Minutes: int(r.Body.Int("minutes"))}
+	return a.request(m.Want{Action: m.ActAutoPolicy, Auto: &p})
 }

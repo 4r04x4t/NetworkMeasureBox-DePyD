@@ -14,6 +14,7 @@ type fakeSys struct {
 	failWrite string
 	restarts  []string
 	writes    []string
+	later     int64 // seconds added to the clock
 }
 
 func (f *fakeSys) Services() []Service {
@@ -40,7 +41,7 @@ func (f *fakeSys) WriteSysctl(k, v string) error {
 func (f *fakeSys) Drivers() Drivers {
 	return Drivers{MissingFirmware: []string{"iwlwifi-x.ucode"}, Unbound: []Device{}}
 }
-func (f *fakeSys) Now() int64 { return 1000 }
+func (f *fakeSys) Now() int64 { return 1000 + f.later }
 
 type memStore struct {
 	backup map[string]string

@@ -211,3 +211,68 @@ func TestGetHelperState(t *testing.T) {
 		t.Fatalf("%s", w.Body)
 	}
 }
+
+// HEAL slice 3: the restore of a settings file of the fixed list and the automatic tier 1's
+// policy are requests of the closed form (by "web", audited with their target); a file outside
+// the list, a path, numbers outside their bounds or no confirm write nothing.
+func TestHealRequests(t *testing.T) {
+	b := newBed(t)
+	b.signIn()
+	for path, bodies := range map[string][]string{
+		"/settings_restore": {`{"file":"../nmb.conf"` + yes + `}`, `{"file":"/etc/nmb/nmb.conf"` + yes + `}`, `{"file":"web-login"` + yes + `}`,
+			`{"file":"bot-settings.conf"}`},
+		"/auto": {`{"on":true,"failures":1,"minutes":10` + yes + `}`, `{"on":true,"failures":3,"minutes":4` + yes + `}`,
+			`{"on":true,"failures":3,"minutes":1441` + yes + `}`, `{"on":"yes","failures":3,"minutes":10` + yes + `}`, `{"on":true,"failures":3,"minutes":10}`},
+	} {
+		for _, body := range bodies {
+			if w := b.do("POST", "/api/system/maintenance"+path, body, true); w.Code < 400 {
+				t.Fatalf("taken: %s %s", path, body)
+			}
+		}
+	}
+	if len(b.wrote) != 0 {
+		t.Fatalf("a refused request wrote: %v", b.wrote)
+	}
+	if w := b.do("POST", "/api/system/maintenance/settings_restore", `{"file":"box-settings.conf"`+yes+`}`, true); w.Code != 202 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if w := b.do("POST", "/api/system/maintenance/auto", `{"on":true,"failures":3,"minutes":10`+yes+`}`, true); w.Code != 202 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	r, err := m.ParseWant([]byte(b.wrote[0]))
+	if err != nil || r.Action != m.ActSettingsRestore || r.File != "box-settings.conf" || r.By != m.ByWeb {
+		t.Fatalf("%+v %v", r, err)
+	}
+	p, err := m.ParseWant([]byte(b.wrote[1]))
+	if err != nil || p.Auto == nil || *p.Auto != (m.Policy{On: true, Failures: 3, Minutes: 10}) {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if b.audits[0] != "web_maintenance_request:settings_restore,box-settings.conf" {
+		t.Fatalf("%v", b.audits)
+	}
+}
+
+// The page's audit is the self test's lines over the helper's status, the heal lines included.
+func TestGetAuditLines(t *testing.T) {
+	b := newBed(t)
+	b.st = m.Status{Services: []m.Service{{Unit: "nmb-bot.service", Loaded: true, Active: "failed"}}, DNS: "ok",
+		Heal: &m.Heal{Settings: []m.Setting{{File: "box-settings.conf", State: m.SetBroken}}, Rollback: m.RollNoPrevious}}
+	b.signIn()
+	var v struct {
+		Audit []m.Line `json:"audit"`
+		Files []string `json:"files"`
+	}
+	w := b.do("GET", "/api/system/maintenance", "", false)
+	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"service nmb-bot.service": m.Fail, "settings box-settings.conf": m.Fail, "nmbd_rollback": m.Fail, "dns": m.Pass}
+	for _, l := range v.Audit {
+		if w, ok := want[l.Name]; ok && w == l.Verdict {
+			delete(want, l.Name)
+		}
+	}
+	if len(want) != 0 || len(v.Files) != 2 {
+		t.Fatalf("missing %v in %+v", want, v)
+	}
+}

@@ -9,6 +9,8 @@
 # netlink socket and runs no program. nmbd reaches it over /run/nmb-adblock/ctl.sock
 # (SO_PEERCRED: nmbd and root only) and holds no right of its own.
 [Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper (tiers 1 and 3).
+OnFailure=nmb-maint.service
 Description=NetworkMeasureBox DNS blocker (native, general build)
 After=nmb-netd.service
 StartLimitIntervalSec=60

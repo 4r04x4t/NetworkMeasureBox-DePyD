@@ -3,6 +3,11 @@
 # a backup and a revert (runtime only: nothing under /etc); the drivers report (reads kernel
 # messages and /sys, downloads nothing). It reads nmbd's request as untrusted input and writes only
 # its own state folder and the allow-listed /proc/sys/net keys.
+# Self-heal (package HEAL): it keeps good copies of nmbd's two settings files and puts a broken
+# one back (tier 2: the only files it writes in /var/lib/nmbd, owned as that folder, hence
+# CAP_CHOWN and CAP_DAC_OVERRIDE); when nmbd crash-loops it renames nmbd.previous back to nmbd
+# in the folder nmbd.service's ExecStart names (tier 3: /usr/bin or /usr/local/bin) and starts
+# nmbd again. nmbd.service and the listed units start it on their failure (OnFailure=).
 [Unit]
 Description=NetworkMeasureBox maintenance (root helper)
 After=nmbd.service
@@ -16,6 +21,7 @@ StateDirectory=nmb-maint
 StateDirectoryMode=0755
 NoNewPrivileges=yes
 ProtectSystem=strict
+ReadWritePaths=/var/lib/nmbd /usr/bin -/usr/local/bin
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
@@ -31,7 +37,7 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
-CapabilityBoundingSet=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_CHOWN CAP_DAC_OVERRIDE
 SystemCallFilter=@system-service
 SystemCallErrorNumber=EPERM
 AmbientCapabilities=

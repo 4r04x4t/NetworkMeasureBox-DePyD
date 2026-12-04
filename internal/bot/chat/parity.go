@@ -6,12 +6,11 @@ import "context"
 // /sla explains the report's verdict (the thresholds of internal/report/figures/verdict.go,
 // the verdict sentences of the dossier); /dossier is Python's other name of /report (in the
 // command table). The commands whose feature the native build does not have yet answer so
-// honestly instead of "unknown command": /ai, /diag and /llm (Python's LLM diagnostic bundle),
-// /heal, /audit and /repair (Python's self-repair) and /mode (the network mode lives in
-// nmb-netd, which the bot has no link to; the web page sets it). None of them changes anything.
+// honestly instead of "unknown command": /ai, /diag and /llm (Python's LLM diagnostic bundle)
+// and /mode (the network mode lives in nmb-netd, which the bot has no link to; the web page sets it). None of them changes anything.
 
 // notYet are the command names of Python's bot answered with not_yet.
-var notYet = []string{"ai", "diag", "llm", "heal", "audit", "repair", "mode"}
+var notYet = []string{"ai", "diag", "llm", "mode"}
 
 // cmdSLA: what the report's verdict means.
 func (b *Bot) cmdSLA(ctx context.Context, chat int64, _ []string, _ bool) {

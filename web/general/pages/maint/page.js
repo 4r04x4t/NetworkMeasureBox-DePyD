@@ -4,6 +4,10 @@
 // restarts one NMB service of the fixed list; …/sysctl {values ["key=value"], confirm} applies
 // kernel tuning from the allow-list (the first values are kept); …/sysctl_revert {confirm} puts
 // them back. Every value is shown as text; states are data.
+// Self-heal (package HEAL slice 3): the view's audit (the self test's lines), the settings files
+// with their state and a restore from the helper's good copy (…/settings_restore {file,
+// confirm}), the automatic restart (…/auto {on, failures, minutes, confirm}; off by default),
+// the last switch back to the previous nmbd and the helper's last heal steps.
 
 let c = null;
 let n = null;
@@ -18,7 +22,13 @@ const ACTIVE = { active: 'maint.svc_active', failed: 'maint.svc_failed', inactiv
 const SYNC = { yes: 'maint.sync_yes', no: 'maint.sync_no' };
 const DNS = { ok: 'maint.dns_ok', failed: 'maint.dns_failed' };
 const RESULT = { bad_request: 'maint.r_bad_request', no_backup: 'maint.r_no_backup', write_failed: 'maint.r_write_failed',
-  restart_failed: 'maint.r_restart_failed', backup_failed: 'maint.r_backup_failed' };
+  restart_failed: 'maint.r_restart_failed', backup_failed: 'maint.r_backup_failed', not_broken: 'maint.r_not_broken',
+  no_good_copy: 'maint.r_no_good_copy', restore_failed: 'maint.r_restore_failed', no_previous: 'maint.r_no_previous',
+  rollback_failed: 'maint.r_rollback_failed', daily_limit: 'maint.r_daily_limit' };
+const VERDICT = { PASS: 'maint.v_pass', WARN: 'maint.v_warn', FAIL: 'maint.v_fail', SKIP: 'maint.v_skip' };
+const FILESTATE = { ok: 'maint.file_ok', broken: 'maint.file_broken', missing: 'maint.file_missing' };
+const ROLLBACK = { done: 'maint.roll_done', failed: 'maint.roll_failed', no_previous: 'maint.roll_no_previous' };
+const BY = { web: 'maint.by_web', bot: 'maint.by_bot', auto: 'maint.by_auto' };
 
 function button(key, fn) {
   const b = c.el('button');
@@ -37,7 +47,8 @@ function card(titleKey, ...kids) {
 function build() {
   const w = { helper: c.el('p', 'notice'), checked: c.el('p', 'muted'), msg: c.el('p', 'notice'), last: c.el('p', 'muted'),
     services: c.el('div'), health: c.el('div'), tuning: c.el('div'), backup: c.el('p', 'muted'), values: c.el('textarea'),
-    firmware: c.el('div'), unbound: c.el('div'), v: {} };
+    firmware: c.el('div'), unbound: c.el('div'), audit: c.el('div'), files: c.el('div'), roll: c.el('p', 'muted'),
+    history: c.el('div'), autoOn: c.el('input'), autoN: c.el('input'), autoM: c.el('input'), v: {} };
   n.w = w;
   w.msg.setAttribute('role', 'alert');
   w.values.rows = 8;
@@ -50,6 +61,19 @@ function build() {
   c.add(c.root, card('maint.tuning_title', c.el('p', 'muted', c.t('maint.tuning_hint')), w.tuning, w.backup,
     c.add(c.el('label', '', c.t('maint.tuning_values')), w.values),
     button('maint.tuning_proposed', propose), button('maint.tuning_apply', apply), button('maint.tuning_revert', revert)));
+  w.autoOn.type = 'checkbox';
+  for (const [i, lo, hi] of [[w.autoN, 2, 10], [w.autoM, 5, 1440]]) {
+    i.type = 'number';
+    i.min = String(lo);
+    i.max = String(hi);
+  }
+  c.add(c.root, card('maint.heal_title', c.el('p', 'muted', c.t('maint.heal_hint')), w.audit));
+  c.add(c.root, card('maint.files_title', c.el('p', 'muted', c.t('maint.files_hint')), w.files, w.roll));
+  c.add(c.root, card('maint.auto_title', c.el('p', 'muted', c.t('maint.auto_hint')),
+    c.add(c.el('label'), w.autoOn, c.el('span', '', ' ' + c.t('maint.auto_on'))),
+    c.add(c.el('label', '', c.t('maint.auto_failures')), w.autoN), c.add(c.el('label', '', c.t('maint.auto_minutes')), w.autoM),
+    button('maint.auto_save', saveAuto)));
+  c.add(c.root, card('maint.history_title', w.history));
   c.add(c.root, card('maint.drivers_title', c.el('p', 'muted', c.t('maint.drivers_hint')), w.firmware, w.unbound));
 }
 
@@ -120,6 +144,47 @@ function fillDrivers(v) {
   for (const u of ub) c.add(w.unbound, row(str(u.bus) + ' ' + str(u.name), str(u.modalias)));
 }
 
+function fillAudit(v) {
+  const w = n.w;
+  clear(w.audit);
+  for (const l of arr(v.audit).map(obj)) {
+    const r = rowKey(str(l.name), VERDICT[str(l.verdict)] || 'maint.unknown');
+    c.add(r, c.el('code', 'muted', ' ' + str(l.detail)));
+    c.add(w.audit, r);
+  }
+}
+
+function fillHeal(v) {
+  const w = n.w;
+  const h = obj(v.heal);
+  clear(w.files);
+  for (const f of arr(h.settings).map(obj)) {
+    const file = str(f.file);
+    const r = rowKey(file, FILESTATE[str(f.state)] || 'maint.unknown');
+    if (f.good === true && num(f.good_at)) c.add(r, c.el('span', 'muted', ' ' + c.t('maint.good_at') + ' '), c.el('time', '', when(num(f.good_at))));
+    if (str(f.state) === 'broken' && f.good === true && arr(v.files).includes(file)) c.add(r, button('maint.restore', () => restore(file)));
+    c.add(w.files, r);
+  }
+  c.say(w.roll, ROLLBACK[str(h.rollback)] || '');
+  const p = obj(h.policy);
+  w.autoOn.checked = p.on === true;
+  w.autoN.value = String(num(p.failures) ?? 3);
+  w.autoM.value = String(num(p.minutes) ?? 10);
+  clear(w.history);
+  const hist = arr(h.history).map(obj);
+  if (!hist.length) c.add(w.history, c.el('p', 'muted', c.t('maint.history_none')));
+  for (const e of hist.reverse()) {
+    const r = c.el('div', 'kv');
+    const res = c.el('span');
+    c.say(res, str(e.result) === 'done' ? 'maint.r_done' : RESULT[str(e.reason)] || 'maint.r_failed');
+    const by = c.el('span', 'muted');
+    c.say(by, BY[str(e.by)] || 'maint.unknown');
+    c.add(r, c.el('time', 'muted', num(e.at) ? when(num(e.at)) : ''), c.el('code', '', ' ' + c.t('maint.tier') + ' ' + String(num(e.tier) ?? '') + ' ' +
+      str(e.action) + ' ' + str(e.target) + ' '), res, c.el('span', '', ' · '), by);
+    c.add(w.history, r);
+  }
+}
+
 function fill(v) {
   const w = n.w;
   w.v = v;
@@ -138,6 +203,8 @@ function fill(v) {
   fillHealth(v);
   fillTuning(v);
   fillDrivers(v);
+  fillAudit(v);
+  fillHeal(v);
 }
 
 async function load() {
@@ -168,6 +235,21 @@ const audit = () => post('/audit', {});
 
 function restart(unit) {
   if (window.confirm(c.t('maint.restart_confirm') + ' ' + unit)) post('/restart', { unit, confirm: 'YES' });
+}
+
+function restore(file) {
+  if (window.confirm(c.t('maint.restore_confirm') + ' ' + file)) post('/settings_restore', { file, confirm: 'YES' });
+}
+
+function saveAuto() {
+  const w = n.w;
+  const failures = Number(w.autoN.value);
+  const minutes = Number(w.autoM.value);
+  if (!Number.isInteger(failures) || !Number.isInteger(minutes)) {
+    c.say(w.msg, 'maint.auto_bad');
+    return;
+  }
+  if (window.confirm(c.t('maint.auto_confirm'))) post('/auto', { on: w.autoOn.checked, failures, minutes, confirm: 'YES' });
 }
 
 function propose() {
