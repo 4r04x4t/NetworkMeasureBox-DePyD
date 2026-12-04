@@ -1347,5 +1347,14 @@
   "update.error.bad_redirect": "The download was redirected to a server that is not allowed.",
   "update.error.fetch_failed": "The release could not be fetched.",
   "update.error.rolled_back": "The new version did not report healthy within 90 seconds.",
-  "update.error.failed": "See the update log for the reason."
+  "update.error.failed": "See the update log for the reason.",
+  "nav.overview": "Overview",
+  "nav.measure": "Measure",
+  "nav.network": "Network",
+  "nav.system": "System",
+  "shell.loading": "Loading…",
+  "shell.toast_done": "Accepted by the box.",
+  "shell.unsaved": "There are unsaved changes on this page. Leave it anyway?",
+  "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
+  "dashboard.glance_pair": "{label}: {value}"
 }

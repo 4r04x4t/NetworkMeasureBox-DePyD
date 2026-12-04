@@ -1347,5 +1347,14 @@
   "update.error.bad_redirect": "Завантаження переспрямовано на недозволений сервер.",
   "update.error.fetch_failed": "Не вдалося отримати випуск.",
   "update.error.rolled_back": "Нова версія не повідомила про справність протягом 90 секунд.",
-  "update.error.failed": "Причину показано в журналі оновлення."
+  "update.error.failed": "Причину показано в журналі оновлення.",
+  "nav.overview": "Огляд",
+  "nav.measure": "Вимірювання",
+  "nav.network": "Мережа",
+  "nav.system": "Система",
+  "shell.loading": "Завантаження…",
+  "shell.toast_done": "Пристрій прийняв запит.",
+  "shell.unsaved": "На цій сторінці є незбережені зміни. Все одно вийти?",
+  "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
+  "dashboard.glance_pair": "{label}: {value}"
 }

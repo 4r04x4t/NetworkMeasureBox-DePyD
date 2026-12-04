@@ -1347,5 +1347,14 @@
   "update.error.bad_redirect": "Descărcarea a fost redirecționată către un server nepermis.",
   "update.error.fetch_failed": "Lansarea nu a putut fi descărcată.",
   "update.error.rolled_back": "Versiunea nouă nu a raportat stare bună în 90 de secunde.",
-  "update.error.failed": "Jurnalul actualizării arată motivul."
+  "update.error.failed": "Jurnalul actualizării arată motivul.",
+  "nav.overview": "Prezentare generală",
+  "nav.measure": "Măsurare",
+  "nav.network": "Rețea",
+  "nav.system": "Sistem",
+  "shell.loading": "Se încarcă…",
+  "shell.toast_done": "Acceptat de dispozitiv.",
+  "shell.unsaved": "Pe această pagină există modificări nesalvate. O părăsiți totuși?",
+  "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
+  "dashboard.glance_pair": "{label}: {value}"
 }

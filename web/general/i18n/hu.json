@@ -1347,5 +1347,14 @@
   "update.error.bad_redirect": "A letöltést nem engedélyezett szerverre irányították át.",
   "update.error.fetch_failed": "A kiadást nem sikerült letölteni.",
   "update.error.rolled_back": "Az új verzió 90 másodpercen belül nem jelezte, hogy rendben van.",
-  "update.error.failed": "Az okot a frissítési napló mutatja."
+  "update.error.failed": "Az okot a frissítési napló mutatja.",
+  "nav.overview": "Áttekintés",
+  "nav.measure": "Mérés",
+  "nav.network": "Hálózat",
+  "nav.system": "Rendszer",
+  "shell.loading": "Betöltés…",
+  "shell.toast_done": "Az eszköz elfogadta.",
+  "shell.unsaved": "Az oldalon nem mentett módosítások vannak. Mégis elhagyja?",
+  "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
+  "dashboard.glance_pair": "{label}: {value}"
 }

@@ -52,7 +52,10 @@ class Element {
   removeAttribute(k) { this.attrs.delete(k); }
   get href() { return this.getAttribute('href'); }
   get target() { return this.getAttribute('target') || ''; }
-  closest() { return this.tagName === 'A' && this.attrs.has('href') ? this : null; }
+  closest(sel) {
+    for (let e = this; e; e = e.parentNode) if (sel.startsWith('a') ? e.tagName === 'A' && e.attrs.has('href') : e.tagName === sel.toUpperCase()) return e;
+    return null;
+  }
   focus() { this.focused = true; }
   addEventListener(name, fn) { this.on = this.on || {}; this.on[name] = fn; }
   set innerHTML(v) { Element.sinks.push(String(v)); }
@@ -67,10 +70,12 @@ const refusal = (status, code, more = {}) => json(status, { error: { code, key: 
 async function boot(address, box = {}) {
   const env = { made: [], pushed: [], fetched: [], posts: [], sources: [], listeners: {},
     box: { session: true, mustChange: false, stream: true, ...box } };
-  const byId = { live: new Element('span'), notice: new Element('p'), main: new Element('main'), logout: new Element('button') };
+  const byId = { live: new Element('span'), notice: new Element('p'), main: new Element('main'), logout: new Element('button'),
+    menu: new Element('nav'), navtoggle: new Element('button'), toasts: new Element('div'), busy: new Element('div') };
+  byId.busy.hidden = true;
   byId.logout.hidden = true;
   byId.notice.hidden = true;
-  const menu = tables.pages.map((p) => { const a = new Element('a'); a.setAttribute('href', p.path); return a; });
+  const menu = tables.pages.map((p) => { const a = new Element('a'); a.setAttribute('href', p.path); byId.menu.appendChild(a); return a; });
   const url = new URL(address, 'http://127.0.0.1:8080');
   const files = copies();
   const manifest = { langs: tables.languages.map((l) => l.id), texts: '/assets/t.en.shell.json',
@@ -83,10 +88,13 @@ async function boot(address, box = {}) {
   globalThis.document = {
     documentElement: { dataset: { manifest: JSON.stringify(manifest) } }, title: '', hidden: false,
     createElement(tag) { const e = new Element(tag); env.made.push(e); return e; },
-    getElementById: (id) => byId[id], querySelectorAll: () => menu,
-    addEventListener(name, fn) { env.listeners[name] = fn; },
+    getElementById: (id) => byId[id], querySelectorAll: () => menu, body: new Element('body'),
+    addEventListener(name, fn, capture) { env.listeners[name + (capture ? ':capture' : '')] = fn; },
   };
-  globalThis.window = { addEventListener(name, fn) { env.win = env.win || {}; env.win[name] = fn; } };
+  env.confirms = [];
+  globalThis.window = { addEventListener(name, fn) { env.win = env.win || {}; env.win[name] = fn; },
+    confirm(q) { env.confirms.push(q); return env.box.confirm === true; },
+    matchMedia: () => ({ matches: env.box.wide === true }) };
   globalThis.fetch = async (u, init = {}) => {
     env.fetched.push(u);
     const b = env.box;
@@ -1341,4 +1349,127 @@ test('update page: check, install with the password, no release key', async () =
   await env.settle();
   has(env, 'The update did not succeed. No release key is set in this version yet, so no update is accepted.');
   assert.equal(button(env, 'Install').hidden, true);
+});
+
+// UX: grouped menu, menu toggle, feedback (busy button, progress bar, toasts), unsaved changes, loading, first screen.
+const kids = (e) => e.children;
+test('menu: the flat links go into four groups with a heading each; the open page is marked', async () => {
+  const env = await boot('/outages');
+  const groups = kids(env.byId.menu).filter((g) => g.className === 'group');
+  assert.deepEqual(groups.map((g) => g.children[0].text), ['Overview', 'Measure', 'Network', 'System']);
+  assert.equal(kids(env.byId.menu).filter((x) => x.tagName === 'A').length, 0, 'a page without a group');
+  assert.equal(groups.reduce((n, g) => n + g.children.length - 1, 0), tables.pages.length);
+  const measure = groups[1].children.slice(1).map((a) => a.getAttribute('href'));
+  assert.deepEqual(measure, ['/speed', '/outages']);
+  assert.equal(env.menu.find((a) => a.getAttribute('href') === '/outages').getAttribute('aria-current'), 'page');
+  assert.equal(env.menu.find((a) => a.getAttribute('href') === '/').getAttribute('aria-current'), null);
+});
+
+test('menu toggle: on a phone it opens a panel that a page link or Escape closes; on a desktop it folds the side menu', async () => {
+  const env = await boot('/');
+  const body = document.body;
+  assert.equal(env.byId.navtoggle.getAttribute('aria-expanded'), 'false');
+  env.byId.navtoggle.on.click();
+  assert.equal(body.dataset.nav, 'open');
+  assert.equal(env.byId.navtoggle.getAttribute('aria-expanded'), 'true');
+  env.listeners.click({ button: 0, target: env.menu[1], preventDefault() {} });
+  await env.settle();
+  assert.equal(body.dataset.nav, '', 'the panel stays open after a page was chosen');
+  env.byId.navtoggle.on.click();
+  env.listeners.keydown({ key: 'Escape' });
+  assert.equal(body.dataset.nav, '');
+  const wide = await boot('/', { wide: true });
+  assert.equal(wide.byId.navtoggle.getAttribute('aria-expanded'), 'true');
+  wide.byId.navtoggle.on.click();
+  assert.equal(document.body.dataset.nav, 'folded');
+  assert.equal(wide.byId.navtoggle.getAttribute('aria-expanded'), 'false');
+  wide.listeners.click({ button: 0, target: wide.menu[1], preventDefault() {} });
+  await wide.settle();
+  assert.equal(document.body.dataset.nav, 'folded', 'a page link unfolded the desktop menu');
+});
+
+test('a button that posts is disabled and busy until the answer, the progress bar shows, a toast says the result', async () => {
+  const env = await boot('/speed');
+  env.live().emit('status', status);
+  const start = env.byId.main.all().find((e) => e.tagName === 'BUTTON' && e.text === 'Start a test now');
+  env.listeners['click:capture']({ target: start });
+  start.on.click();
+  await Promise.resolve();
+  assert.equal(start.disabled, true);
+  assert.equal(start.dataset.busy, '1');
+  assert.equal(env.byId.busy.hidden, false);
+  await env.settle();
+  assert.equal(start.disabled, false);
+  assert.equal(start.dataset.busy, '');
+  assert.equal(env.byId.busy.hidden, true);
+  const t1 = env.byId.toasts.children.at(-1);
+  assert.equal(t1.text, 'Accepted by the box.');
+  assert.equal(t1.dataset.state, 'ok');
+  env.box.post = () => refusal(409, 'busy');
+  env.listeners['click:capture']({ target: start });
+  start.on.click();
+  await env.settle();
+  const t2 = env.byId.toasts.children.at(-1);
+  assert.equal(t2.text, texts['error.busy']);
+  assert.equal(t2.dataset.state, 'failed');
+  assert.equal(t2.getAttribute('role'), 'alert');
+  t2.on.click();
+  assert.equal(env.byId.toasts.children.includes(t2), false, 'a click does not close the toast');
+});
+
+test('a post no button started (a page timer) gives no toast and disables nothing', async () => {
+  const env = await boot('/speed');
+  env.live().emit('status', status);
+  const start = env.byId.main.all().find((e) => e.tagName === 'BUTTON' && e.text === 'Start a test now');
+  start.on.click();
+  await env.settle();
+  assert.equal(env.byId.toasts.children.length, 0);
+});
+
+test('unsaved changes: a changed field of a form asks before the page is left; a password field does not count', async () => {
+  const env = await boot('/');
+  const f = document.createElement('form');
+  const [pw, x] = [document.createElement('input'), document.createElement('input')];
+  pw.type = 'password';
+  f.appendChild(pw);
+  f.appendChild(x);
+  env.byId.main.appendChild(f);
+  env.listeners['input:capture']({ target: pw });
+  env.listeners.click({ button: 0, target: env.menu[1], preventDefault() {} });
+  await env.settle();
+  assert.equal(env.confirms.length, 0);
+  env.byId.main.appendChild(f);
+  env.listeners['input:capture']({ target: x });
+  env.listeners.click({ button: 0, target: env.menu[2], preventDefault() {} });
+  await env.settle();
+  assert.deepEqual(env.confirms, [texts['shell.unsaved']]);
+  assert.deepEqual(env.pushed, ['/speed'], 'left a page with unsaved changes without consent');
+  env.box.confirm = true;
+  env.listeners.click({ button: 0, target: env.menu[2], preventDefault() {} });
+  await env.settle();
+  assert.deepEqual(env.pushed, ['/speed', '/speed/settings']);
+});
+
+test('loading: the page says it loads and marks empty values until its first status arrives', async () => {
+  const env = await boot('/');
+  assert.equal(env.byId.main.dataset.loading, '1');
+  env.live().emit('status', status);
+  assert.equal(env.byId.main.dataset.loading, undefined);
+});
+
+test('dashboard first screen: line, last speed, latency with loss, outages with availability', async () => {
+  const env = await boot('/');
+  env.live().emit('status', status);
+  const tiles = env.byId.main.all().filter((e) => e.className === 'tile');
+  assert.deepEqual(tiles.map((x) => x.children[0].text), ['Line now', 'Last speed test', 'RTT average', 'Outages'].map((s, i) => [texts['dashboard.line'], texts['dashboard.speed'], texts['dashboard.rtt_avg'], texts['dashboard.outage_count']][i]));
+  const big = tiles.map((x) => x.children[1].textContent);
+  assert.equal(big[0], 'Up');
+  assert.ok(big[1].startsWith('↓ 93.5') && big[1].includes('↑ 9.12'), big[1]);
+  assert.ok(big[2].includes('9.46'), big[2]);
+  assert.equal(big[3], '2');
+  assert.equal(tiles[3].children[1].dataset.state, 'warn');
+  assert.ok(tiles[2].children[2].textContent.startsWith(texts['dashboard.loss'] + ': '));
+  env.live().emit('status', { ...status, latest_speedtest: null, ping: null, outages_count: null });
+  const big2 = tiles.map((x) => x.children[1].textContent);
+  assert.deepEqual(big2.slice(1), [texts['dashboard.speed_none'], texts['common.not_known'], texts['common.not_known']]);
 });

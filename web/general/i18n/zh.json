@@ -1347,5 +1347,14 @@
   "update.error.bad_redirect": "下载被重定向到不允许的服务器。",
   "update.error.fetch_failed": "无法获取发布。",
   "update.error.rolled_back": "新版本在 90 秒内没有报告正常。",
-  "update.error.failed": "原因见更新日志。"
+  "update.error.failed": "原因见更新日志。",
+  "nav.overview": "概览",
+  "nav.measure": "测量",
+  "nav.network": "网络",
+  "nav.system": "系统",
+  "shell.loading": "正在加载…",
+  "shell.toast_done": "设备已接受。",
+  "shell.unsaved": "此页面有未保存的更改。仍要离开吗？",
+  "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
+  "dashboard.glance_pair": "{label}：{value}"
 }
