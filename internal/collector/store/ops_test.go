@@ -18,7 +18,7 @@ func speedBody(box string, ids ...int) string {
 		if i > 0 {
 			b += ","
 		}
-		b += `{"id": ` + strconv.Itoa(id) + `, "ts": ` + strconv.Itoa(1799999000000+id) + `, "engine": "rtr"}`
+		b += `{"id": ` + strconv.Itoa(id) + `, "ts": ` + strconv.FormatInt(1799999000000+int64(id), 10) + `, "engine": "rtr"}`
 	}
 	return b + `], "events": [{"id": 1, "ts": 1799999000000, "kind": "outage"}]}`
 }
