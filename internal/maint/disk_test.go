@@ -41,3 +41,24 @@ func TestDiskPathsHaveData(t *testing.T) {
 		}
 	}
 }
+
+// TestMountReadOnly (G3d): the ostree laptop's root is an overlay mounted "ro" over a composefs
+// lower; whatever the type, a read-only mount is a read-only image. A writable mount below it
+// (/var) and a bind remounted ro below a writable one are judged by their own line.
+func TestMountReadOnly(t *testing.T) {
+	mi := []byte(`77 1 0:38 / / ro,relatime shared:1 - overlay composefs ro,seclabel,lowerdir+=/run/ostree/.private/cfsroot-lower
+70 77 259:3 /ostree/deploy/default/var /var rw,relatime shared:4 - btrfs /dev/nvme0n1p3 rw,seclabel
+71 70 259:3 /x /var/lib/nmbd rw,relatime - btrfs /dev/nvme0n1p3 ro
+72 70 259:3 /y /var/logs rw,relatime - btrfs /dev/nvme0n1p3 rw
+bad line
+`)
+	for p, want := range map[string]bool{"/": true, "/usr": true, "/var": false, "/var/log": false,
+		"/var/lib/nmbd": true, "/var/logs/x": false, "/variable": true} {
+		if got := mountReadOnly(mi, p); got != want {
+			t.Errorf("%s: %v", p, got)
+		}
+	}
+	if mountReadOnly(nil, "/") {
+		t.Error("no mountinfo is not read-only")
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -21,17 +22,18 @@ import (
 
 // The machine's fixed places.
 const (
-	WantFile     = "/var/lib/nmbd/maint/want"
-	StateDir     = "/var/lib/nmb-maint" // the helper's StateDirectory (0755): status 0644, backup 0600
-	systemctl    = "/usr/bin/systemctl"
-	timedatectl  = "/usr/bin/timedatectl"
-	journalctl   = "/usr/bin/journalctl"
-	readMax      = 256 << 10
-	runTimeout   = 30 * time.Second
-	statusName   = "status.json"
-	backupName   = "sysctl-backup.json"
-	dnsProbeName = "example.com" // IANA's reserved name: resolvable everywhere, tells nothing about the box
-	maxListed    = 64
+	WantFile      = "/var/lib/nmbd/maint/want"
+	StateDir      = "/var/lib/nmb-maint" // the helper's StateDirectory (0755): status 0644, backup 0600
+	systemctl     = "/usr/bin/systemctl"
+	timedatectl   = "/usr/bin/timedatectl"
+	journalctl    = "/usr/bin/journalctl"
+	readMax       = 256 << 10
+	runTimeout    = 30 * time.Second
+	statusName    = "status.json"
+	backupName    = "sysctl-backup.json"
+	dnsProbeName  = "example.com" // IANA's reserved name: resolvable everywhere, tells nothing about the box
+	maxListed     = 64
+	mountinfoPath = "/proc/self/mountinfo"
 )
 
 // diskPaths are the folders whose free room the audit reports.
@@ -125,16 +127,41 @@ func (Machine) Restart(unit string) error {
 
 // Disks is the free room of the fixed folders that exist.
 func (Machine) Disks() []Disk {
+	mi, _ := readBounded(mountinfoPath) // without it statfs alone decides
 	var out []Disk
 	for _, p := range diskPaths() {
 		var st syscall.Statfs_t
 		if syscall.Statfs(p, &st) != nil || st.Blocks == 0 {
 			continue
 		}
-		out = append(out, diskOf(p, &st))
+		d := diskOf(p, &st)
+		d.ReadOnly = d.ReadOnly || mountReadOnly(mi, p)
+		out = append(out, d)
 	}
 	return out
 }
+
+// mountReadOnly: the mount that holds path (the longest mount point above it, the last one
+// mounted wins) is "ro" in its mount or super options, whatever its file system type.
+func mountReadOnly(mountinfo []byte, path string) bool {
+	best, ro := -1, false
+	for _, line := range strings.Split(string(mountinfo), "\n") {
+		f := strings.Fields(line)
+		sep := slices.Index(f, "-")
+		if len(f) < 6 || sep < 6 || sep+3 >= len(f) {
+			continue
+		}
+		mp := f[4]
+		if !(mp == "/" || path == mp || strings.HasPrefix(path, mp+"/")) || len(mp) < best {
+			continue
+		}
+		best = len(mp)
+		ro = hasOpt(f[5], "ro") || hasOpt(f[sep+3], "ro")
+	}
+	return ro
+}
+
+func hasOpt(opts, o string) bool { return slices.Contains(strings.Split(opts, ","), o) }
 
 // diskOf is one folder's free room from its statfs answer.
 func diskOf(path string, st *syscall.Statfs_t) Disk {
