@@ -144,6 +144,9 @@ func ServeSystem(stderr io.Writer) int {
 	}
 	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, VPNUIDs: vpnUIDs(uid), Status: loop.Status, Mode: loop.Mode.Call,
 		VPN: loop.VPNCall, Net: loop.Mode.NetCall, Forward: loop.ForwardCall, Flood: loop.FloodSet, Wifi: wifiRead, Station: sc.call, Clock: clk, Logf: logf}
+	lanDev := NewLANDevices(b, loop.Status, clk)
+	defer lanDev.Scanner.Stop()
+	s.LAN = lanDev.Call
 	if lerr == nil {
 		s.Log = lg
 	}

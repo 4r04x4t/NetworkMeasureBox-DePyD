@@ -39,7 +39,10 @@ nmbd holds no capability. The network work that needs `CAP_NET_ADMIN` (the `net.
 the Required and Basic profiles, the removal of NMB's own dead default routes) runs in
 `nmb-netd.service` (`/usr/bin/nmb-netd --serve`, user `nmb-netd`, only `CAP_NET_ADMIN` and `CAP_NET_BIND_SERVICE` (the LAN DHCP server of router mode), socket
 `/run/nmb-netd/netd.sock`, answers `status` to `nmbd` and root only). `nmbd --status` shows its
-state as `netd_*` members. Install steps, as root:
+state as `netd_*` members. The LAN devices page (package G2) asks it with `lan.devices`,
+`lan.scan` and `lan.scan_stop`: a neighbour-table read over netlink and, on request, one UDP
+datagram to the discard port of each LAN address (private IPv4 subnets of /22 or narrower,
+50 a second); no unit change, no new capability or address family. Install steps, as root:
 
 1. `install -m 0755 nmb-netd /usr/bin/nmb-netd`
 2. `install -m 0644 sysusers.d/nmb-netd.conf /usr/lib/sysusers.d/ && systemd-sysusers`

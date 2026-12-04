@@ -95,6 +95,15 @@
       ]
     },
     {
+      "id": "devices",
+      "path": "/network/devices",
+      "title_key": "page.devices.title",
+      "label_key": "page.devices.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "backup",
       "path": "/backup",
       "title_key": "page.backup.title",

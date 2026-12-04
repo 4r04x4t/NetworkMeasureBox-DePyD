@@ -3,7 +3,6 @@
 package netdsvc
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"sort"
@@ -88,30 +87,14 @@ func ReadWifi(ctx context.Context) WifiStatus {
 
 // CallWifi asks netd for the Wi-Fi state; the answer is bounded and read before the deadline.
 func CallWifi(ctx context.Context, dial Dial, clk clock.Clock) (WifiStatus, error) {
-	c, err := dial(ctx)
-	if err != nil {
+	var st WifiStatus
+	if err := exchange(ctx, dial, clk, ioBound, []byte(opWifi), &st); err != nil {
 		return WifiStatus{}, err
 	}
-	defer func() { _ = c.Close() }()
-	_ = c.SetDeadline(clk.Wall().Add(ioBound))
-	if _, err := c.Write([]byte(opWifi + "\n")); err != nil {
-		return WifiStatus{}, err
-	}
-	line, err := bufio.NewReaderSize(c, responseMax+1).ReadSlice('\n')
-	if err != nil {
-		return WifiStatus{}, err
-	}
-	var st struct {
-		WifiStatus
-		Refused string `json:"refused"`
-	}
-	if err := json.Unmarshal(line, &st); err != nil {
-		return WifiStatus{}, err
-	}
-	if st.Refused != "" || st.State == "" {
+	if st.State == "" {
 		return WifiStatus{}, ErrRefused
 	}
-	return st.WifiStatus, nil
+	return st, nil
 }
 
 // wifi answers the verb.

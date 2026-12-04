@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/landev"
 	"nmb/internal/obs/svclog"
 )
 
@@ -47,6 +48,8 @@ type Server struct {
 	Forward func(ctx context.Context, r ForwardRequest) ForwardReply
 	// Flood keeps the page's flood settings (firewall.flood.set); nil: refused.
 	Flood func(ctx context.Context, r FloodRequest) FloodReply
+	// LAN lists the LAN's devices and runs the bounded scan (lan.*, package G2); nil: refused.
+	LAN   func(ctx context.Context, op string) landev.List
 	Clock clock.Clock
 	Logf  func(code string)
 	// Log is the structured log with its run-time level (log.get, log.level); nil: refused as
@@ -109,6 +112,9 @@ func (s *Server) handle(c *net.UnixConn) {
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	case strings.HasPrefix(opOf(line), "net."):
 		b = s.netVerb(line)
+		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
+	case strings.HasPrefix(opOf(line), "lan."):
+		b = s.lanVerb(line)
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	case strings.HasPrefix(opOf(line), "log."):
 		b = s.logVerb(line)
@@ -201,28 +207,7 @@ func CallMode(ctx context.Context, dial Dial, clk clock.Clock, r ModeRequest) (M
 
 // Read asks netd for its status; the answer is bounded and read before the deadline.
 func Read(ctx context.Context, dial Dial, clk clock.Clock) (Status, error) {
-	c, err := dial(ctx)
-	if err != nil {
-		return Status{}, err
-	}
-	defer func() { _ = c.Close() }()
-	_ = c.SetDeadline(clk.Wall().Add(ioBound))
-	if _, err := c.Write([]byte(opStatus + "\n")); err != nil {
-		return Status{}, err
-	}
-	line, err := bufio.NewReaderSize(c, responseMax+1).ReadSlice('\n')
-	if err != nil {
-		return Status{}, err
-	}
-	var st struct {
-		Status
-		Refused string `json:"refused"`
-	}
-	if err := json.Unmarshal(line, &st); err != nil {
-		return Status{}, err
-	}
-	if st.Refused != "" {
-		return Status{}, ErrRefused
-	}
-	return st.Status, nil
+	var st Status
+	err := exchange(ctx, dial, clk, ioBound, []byte(opStatus), &st)
+	return st, err
 }
