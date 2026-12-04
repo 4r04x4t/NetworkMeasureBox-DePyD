@@ -39,8 +39,13 @@ type record struct {
 	ServerLocation *string  `json:"server_location"`
 	ServerIP       *string  `json:"server_ip"`
 	ResultURL      *string  `json:"result_url"`
-	Download       *dirRec  `json:"download,omitempty"`
-	Upload         *dirRec  `json:"upload,omitempty"`
+	// Server failover (OOKLA-FAILOVER): the earlier tries of this run, the id first asked for
+	// and why it failed; nil when the first server answered.
+	Tries          []Try   `json:"tries,omitempty"`
+	FallbackFrom   *uint32 `json:"fallback_from,omitempty"`
+	FallbackReason Class   `json:"fallback_reason,omitempty"`
+	Download       *dirRec `json:"download,omitempty"`
+	Upload         *dirRec `json:"upload,omitempty"`
 }
 
 type dirRec struct {
@@ -173,7 +178,7 @@ func (e *Engine) serverFields(res *speed.Result, rec *record, s rawServer) {
 	if s.ID != nil && *s.ID > 0 && *s.ID <= maxServerID {
 		rec.ServerID = s.ID
 	}
-	if id := e.deps.ServerID; id != 0 {
+	if id := e.cur; id != 0 {
 		rec.RequestedID = &id
 		rec.ServerMismatch = rec.ServerID == nil || *rec.ServerID != int64(id)
 	}

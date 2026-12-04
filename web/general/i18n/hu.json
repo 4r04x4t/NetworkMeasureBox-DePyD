@@ -1534,5 +1534,19 @@
   "automation.ookla_km": "{km} km",
   "automation.ookla_loading": "A legközelebbi szerverek lekérése az Ooklától…",
   "automation.ookla_empty": "Az Ookla nem adott szervert.",
-  "automation.ookla_busy": "Ookla-mérés fut; próbáld újra, ha véget ért."
+  "automation.ookla_busy": "Ookla-mérés fut; próbáld újra, ha véget ért.",
+  "automation.fb_title": "Tartalék szerverek",
+  "automation.fb_hint": "Ha a választott szerver a saját oldalán hibázik (megszűnt, nem érhető el), a következőt próbálja, aztán a legközelebbit. Mérésenként legfeljebb 3 próba; mindegyik beleszámít az Ookla időközébe.",
+  "automation.fb_add": "A listában kiválasztott szerver hozzáadása",
+  "automation.fb_auto": "Utána automatikus (legközelebbi)",
+  "automation.fb_save": "Tartaléklista mentése",
+  "automation.fb_pick": "Előbb válassz szervert a listában.",
+  "automation.fb_full": "Ez a szerver már a listán van, vagy a lista tele van (5).",
+  "automation.fb_gone": "A választott Ookla-szerver (#{id}) 3 mérésben egymás után hibázott, úgy tűnik, megszűnt: válassz másikat.",
+  "automation.fb_missing": "Az Ookla már nem listázza a választott szervert (#{id}): válassz másikat.",
+  "automation.health_ok": "rendben",
+  "automation.health_failing": "hibázik",
+  "automation.health_unknown": "nem ismert",
+  "dashboard.ookla_gone": "A választott Ookla-szerver (#{id}) megszűntnek tűnik: válassz másikat az Automatizálás oldalon.",
+  "speed.fallback": "tartalék #{id} helyett ({reason})"
 }

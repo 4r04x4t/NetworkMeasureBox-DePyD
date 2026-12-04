@@ -1534,5 +1534,19 @@
   "automation.ookla_km": "{km} km",
   "automation.ookla_loading": "Ookla wird nach den nächsten Servern gefragt…",
   "automation.ookla_empty": "Ookla hat keinen Server genannt.",
-  "automation.ookla_busy": "Ein Ookla-Test läuft; bitte nach seinem Ende erneut versuchen."
+  "automation.ookla_busy": "Ein Ookla-Test läuft; bitte nach seinem Ende erneut versuchen.",
+  "automation.fb_title": "Ersatzserver",
+  "automation.fb_hint": "Fällt der gewählte Server auf seiner Seite aus (weg, nicht erreichbar), wird der nächste versucht, dann der nächstgelegene. Höchstens 3 Versuche je Lauf; jeder zählt für Ooklas Intervall.",
+  "automation.fb_add": "Den in der Liste gewählten Server hinzufügen",
+  "automation.fb_auto": "Danach automatisch (nächstgelegener)",
+  "automation.fb_save": "Ersatzliste speichern",
+  "automation.fb_pick": "Bitte zuerst einen Server in der Liste wählen.",
+  "automation.fb_full": "Dieser Server ist schon in der Liste, oder die Liste ist voll (5).",
+  "automation.fb_gone": "Ihr gewählter Ookla-Server #{id} ist 3 Läufe hintereinander ausgefallen und scheint weg zu sein: bitte einen anderen wählen.",
+  "automation.fb_missing": "Ookla führt Ihren gewählten Server #{id} nicht mehr: bitte einen anderen wählen.",
+  "automation.health_ok": "in Ordnung",
+  "automation.health_failing": "fällt aus",
+  "automation.health_unknown": "nicht bekannt",
+  "dashboard.ookla_gone": "Ihr gewählter Ookla-Server #{id} scheint weg zu sein: bitte auf der Seite Automatisierung einen anderen wählen.",
+  "speed.fallback": "Ersatz für #{id} ({reason})"
 }

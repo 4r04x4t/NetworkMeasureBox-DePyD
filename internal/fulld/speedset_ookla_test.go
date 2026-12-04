@@ -16,7 +16,7 @@ import (
 // Python ookla_terms_accepted = true included) Make refuses with ErrTermsRequired: nothing
 // of Ookla's starts; its bounds come from the engine package.
 func TestEngineSetOoklaNeedsAcceptance(t *testing.T) {
-	rd := speedRun(func() (*debug.BuildInfo, bool) { return nil, false }, StateOpener{})
+	rd := speedRun(func() (*debug.BuildInfo, bool) { return nil, false }, StateOpener{}, nil)
 	var found bool
 	for _, m := range rd.General.Engines {
 		if m.Code != ookla.Code {

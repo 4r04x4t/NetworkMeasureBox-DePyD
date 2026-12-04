@@ -1534,5 +1534,19 @@
   "automation.ookla_km": "{km} km",
   "automation.ookla_loading": "Asking Ookla for the nearest servers…",
   "automation.ookla_empty": "Ookla named no server.",
-  "automation.ookla_busy": "An Ookla test is running; try again when it has ended."
+  "automation.ookla_busy": "An Ookla test is running; try again when it has ended.",
+  "automation.fb_title": "Fallback servers",
+  "automation.fb_hint": "When the chosen server fails on its side (gone, not reachable), the next one is tried, then the nearest. At most 3 tries a run; each counts toward Ookla's interval.",
+  "automation.fb_add": "Add the server chosen in the list",
+  "automation.fb_auto": "Then automatic (nearest)",
+  "automation.fb_save": "Save the fallback list",
+  "automation.fb_pick": "Choose a server in the list first.",
+  "automation.fb_full": "This server is in the list already, or the list is full (5).",
+  "automation.fb_gone": "Your chosen Ookla server #{id} failed in 3 runs in a row and seems gone: pick another.",
+  "automation.fb_missing": "Ookla no longer lists your chosen server #{id}: pick another.",
+  "automation.health_ok": "ok",
+  "automation.health_failing": "failing",
+  "automation.health_unknown": "not known",
+  "dashboard.ookla_gone": "Your chosen Ookla server #{id} seems gone: pick another on the Automation page.",
+  "speed.fallback": "fallback from #{id} ({reason})"
 }

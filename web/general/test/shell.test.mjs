@@ -1604,9 +1604,10 @@ test('automation: Choose server lists Ookla servers, search filters, a pick fill
     if (u === '/api/automation/ookla_servers') { gets++; return list; }
     return u === '/api/config' ? autoBox({ speedtest_server_id: 11500 }) : u === '/api/automation' ? {} : null;
   } });
+  assert.equal(gets, 1, 'a chosen server: the list is read at once');
   button(env, 'Choose server').on.click();
   await env.settle();
-  assert.equal(gets, 1);
+  assert.equal(gets, 2);
   const pick = field(env, 'ookla_pick');
   assert.deepEqual(pick.children.map((o) => o.text), ['Automatic (nearest)', '#2265 · SzemerNet · Szeged, Hungary', '#11500 · Digi · Timisoara, Romania · 98 km']);
   assert.equal(pick.value, '11500');
@@ -1630,4 +1631,41 @@ test('automation: the server list says rate_limited and busy', async () => {
   button(env, 'Choose server').on.click();
   await env.settle();
   has(env, 'An Ookla test is running; try again when it has ended.');
+});
+
+// OOKLA-FAILOVER: the fallback list from the server list with the password, the health per id,
+// the warning for a chosen id Ookla no longer lists, the note for a server that seems gone.
+test('automation: fallback list, health, a chosen server missing from the list, gone', async () => {
+  const list = { servers: [{ id: 2265, sponsor: 'SzemerNet', location: 'Szeged', country: 'Hungary' }, { id: 47964, sponsor: 'WiNext', location: 'Szeged', country: 'Hungary' }],
+    health: [{ id: 47964, state: 'failing', fails: 2 }] };
+  const auto = { ookla_failover: { ids: [], auto: true, health: [], gone: 999 } };
+  const env = await boot('/speed/automation', { api: (u) => (u === '/api/automation/ookla_servers' ? list
+    : u === '/api/config' ? autoBox({ speedtest_server_id: 999 }) : u === '/api/automation' ? structuredClone(auto) : null) });
+  has(env, 'Ookla no longer lists your chosen server #999: pick another.');
+  has(env, 'Your chosen Ookla server #999 failed in 3 runs in a row and seems gone: pick another.');
+  const pick = field(env, 'ookla_pick');
+  assert.ok(pick.children.some((o) => o.text === '#47964 · WiNext · Szeged, Hungary · failing'), pick.children.map((o) => o.text).join('|'));
+  button(env, 'Add the server chosen in the list').on.click();
+  has(env, 'Choose a server in the list first.');
+  pick.value = '2265';
+  button(env, 'Add the server chosen in the list').on.click();
+  pick.value = '47964';
+  button(env, 'Add the server chosen in the list').on.click();
+  field(env, 'ookla_fallback_auto').checked = false;
+  env.box.post = (u) => (u === '/api/automation/ookla_fallback' ? json(200, { ookla_failover: { ids: [2265, 47964], auto: false, health: [], gone: 0 } }) : null);
+  field(env, 'current_password').value = 'right-password';
+  button(env, 'Save the fallback list').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/automation/ookla_fallback').body, { ids: ['2265', '47964'], auto: false, current_password: 'right-password' });
+  assert.equal(field(env, 'current_password').value, '');
+  has(env, 'Saved.');
+});
+
+test('dashboard and speed page: a server that seems gone; a result with a fallback', async () => {
+  const env = await boot('/', { api: (u) => (u === '/api/automation' ? { schedule: { mode: 'scheduled', kind: 'interval' }, ookla_failover: { gone: 2265 } } : null) });
+  await env.settle();
+  has(env, 'Your chosen Ookla server #2265 seems gone: pick another on the Automation page.');
+  const row = { id: 1, ts: 1764800000000, status: 'ok', engine: 'ookla', trigger: 'schedule', server_name: 'WiNext', server_fallback: { from: 2265, reason: 'server_not_found', used: 47964 } };
+  const sp = await boot('/speed', { api: (u) => (u.startsWith('/api/speed/results') ? results([row]) : null) });
+  assert.ok(mainText(sp).some((t) => t.startsWith('WiNext · fallback from #2265 (')), mainText(sp).join(' | '));
 });

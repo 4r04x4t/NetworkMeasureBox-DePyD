@@ -1534,5 +1534,19 @@
   "automation.ookla_km": "{km} km",
   "automation.ookla_loading": "Demande à Ookla des serveurs les plus proches…",
   "automation.ookla_empty": "Ookla n'a indiqué aucun serveur.",
-  "automation.ookla_busy": "Un test Ookla est en cours ; réessayez quand il sera terminé."
+  "automation.ookla_busy": "Un test Ookla est en cours ; réessayez quand il sera terminé.",
+  "automation.fb_title": "Serveurs de secours",
+  "automation.fb_hint": "Si le serveur choisi échoue de son côté (disparu, injoignable), le suivant est essayé, puis le plus proche. Au plus 3 essais par mesure ; chacun compte pour l'intervalle d'Ookla.",
+  "automation.fb_add": "Ajouter le serveur choisi dans la liste",
+  "automation.fb_auto": "Puis automatique (le plus proche)",
+  "automation.fb_save": "Enregistrer la liste de secours",
+  "automation.fb_pick": "Choisissez d'abord un serveur dans la liste.",
+  "automation.fb_full": "Ce serveur est déjà dans la liste, ou la liste est pleine (5).",
+  "automation.fb_gone": "Votre serveur Ookla choisi #{id} a échoué 3 fois de suite et semble avoir disparu : choisissez-en un autre.",
+  "automation.fb_missing": "Ookla ne liste plus votre serveur choisi #{id} : choisissez-en un autre.",
+  "automation.health_ok": "ok",
+  "automation.health_failing": "en échec",
+  "automation.health_unknown": "inconnu",
+  "dashboard.ookla_gone": "Votre serveur Ookla choisi #{id} semble avoir disparu : choisissez-en un autre sur la page Automatisation.",
+  "speed.fallback": "secours à la place de #{id} ({reason})"
 }

@@ -146,15 +146,110 @@ function chooser() {
   n.pick.addEventListener('change', () => {
     if (n.f.get(SERVER_ID).disabled) return;
     n.f.get(SERVER_ID).value = n.pick.value;
+    missingCheck();
     preview();
   });
-  return c.add(c.el('div'), get, row(c.t('automation.ookla_find'), n.find), row(c.t('automation.ookla_list'), n.pick), n.listMsg);
+  // OOKLA-FAILOVER: the fallback list (up to 5 ids from the list), then automatic or not
+  n.fb = { ids: [], auto: true, list: c.el('ul'), autoBox: input('checkbox', 'ookla_fallback_auto'), msg: c.el('p', 'notice'),
+    gone: c.el('p', 'notice'), missing: c.el('p', 'notice'), health: new Map() };
+  const addFb = c.el('button', '', c.t('automation.fb_add'));
+  addFb.type = 'button';
+  addFb.addEventListener('click', addFallback);
+  const saveFb = c.el('button', '', c.t('automation.fb_save'));
+  saveFb.type = 'button';
+  saveFb.addEventListener('click', saveFallback);
+  n.fb.autoBox.checked = true;
+  for (const x of [n.fb.gone, n.fb.missing]) c.show(x, false);
+  return c.add(c.el('div'), n.fb.gone, get, row(c.t('automation.ookla_find'), n.find), row(c.t('automation.ookla_list'), n.pick), n.listMsg,
+    n.fb.missing, c.add(c.el('fieldset'), c.el('legend', '', c.t('automation.fb_title')), c.el('p', 'hint', c.t('automation.fb_hint')),
+      n.fb.list, addFb, c.add(c.el('label'), n.fb.autoBox, c.el('span', '', c.t('automation.fb_auto'))), saveFb, n.fb.msg));
+}
+
+function healthText(id) {
+  const h = n.fb.health.get(id);
+  if (h === 'ok') return c.t('automation.health_ok');
+  if (h === 'failing') return c.t('automation.health_failing');
+  return c.t('automation.health_unknown');
+}
+
+function drawFallback() {
+  n.fb.list.replaceChildren();
+  for (const id of n.fb.ids) {
+    const s = n.servers.find((x) => x.id === id);
+    const del = c.el('button', '', c.t('automation.fleet_remove'));
+    del.type = 'button';
+    del.addEventListener('click', () => {
+      n.fb.ids = n.fb.ids.filter((x) => x !== id);
+      drawFallback();
+    });
+    n.fb.list.appendChild(c.add(c.el('li'), c.el('span', '', (s ? serverText(s) : '#' + id) + ' · ' + healthText(id)), del));
+  }
+}
+
+function addFallback() {
+  const id = Number(n.pick.value);
+  if (!Number.isInteger(id) || id < 1) return c.say(n.fb.msg, 'automation.fb_pick');
+  if (n.fb.ids.includes(id) || n.fb.ids.length >= 5) return c.say(n.fb.msg, 'automation.fb_full');
+  c.say(n.fb.msg, '');
+  n.fb.ids.push(id);
+  drawFallback();
+}
+
+async function saveFallback() {
+  const mine = c;
+  const body = { ids: n.fb.ids.map(String), auto: n.fb.autoBox.checked === true, current_password: n.pw.value };
+  n.pw.value = '';
+  try {
+    const a = await c.post('/api/automation/ookla_fallback', body);
+    body.current_password = '';
+    if (c !== mine || !n) return;
+    status(obj(a));
+    c.say(n.fb.msg, 'automation.saved');
+  } catch (e) {
+    body.current_password = '';
+    if (c !== mine || !n) return;
+    if (e.code === 'bad_credentials') return c.say(n.fb.msg, 'automation.bad_password');
+    if ((e.code === 'rate_limited' || e.code === 'login_locked') && e.retry !== null) return c.say(n.fb.msg, 'shell.retry_after', { n: e.retry });
+    c.say(n.fb.msg, e.key || 'error.unreachable');
+  }
+}
+
+// failover: GET /api/automation's ookla_failover: the list, the switch, the health per id and
+// the chosen id that seems gone.
+function failover(v) {
+  const f = obj(v);
+  n.fb.ids = (Array.isArray(f.ids) ? f.ids : []).filter((x) => Number.isInteger(x) && x > 0 && x < 2147483648).slice(0, 5);
+  n.fb.autoBox.checked = f.auto !== false;
+  health(f.health);
+  const gone = Number.isInteger(f.gone) && f.gone > 0 ? f.gone : 0;
+  c.bind(n.fb.gone, gone ? c.t('automation.fb_gone', { id: gone }) : '');
+  c.state(n.fb.gone, gone ? 'failed' : '');
+  c.show(n.fb.gone, gone > 0);
+  drawFallback();
+}
+
+function health(v) {
+  n.fb.health = new Map();
+  for (const x of (Array.isArray(v) ? v : []).slice(0, 64)) {
+    const h = obj(x);
+    if (Number.isInteger(h.id) && (h.state === 'ok' || h.state === 'failing')) n.fb.health.set(h.id, h.state);
+  }
+}
+
+// missingCheck: the chosen id is not in the server list Ookla gives now.
+function missingCheck() {
+  const id = Number(n.f.get(SERVER_ID).value);
+  const gone = Number.isInteger(id) && id > 0 && n.servers.length > 0 && !n.servers.some((s) => s.id === id);
+  c.bind(n.fb.missing, gone ? c.t('automation.fb_missing', { id }) : '');
+  c.state(n.fb.missing, gone ? 'failed' : '');
+  c.show(n.fb.missing, gone);
 }
 
 function serverText(s) {
   const place = [s.location, s.country].filter(Boolean).join(', ');
   const parts = ['#' + s.id, s.sponsor, place];
   if (isNum(s.distance_km)) parts.push(c.t('automation.ookla_km', { km: Math.round(s.distance_km) }));
+  if (n.fb.health.has(s.id)) parts.push(healthText(s.id));
   return parts.filter(Boolean).join(' · ');
 }
 
@@ -188,9 +283,12 @@ async function loadServers() {
     const a = await c.api('/api/automation/ookla_servers');
     if (c !== mine || !n) return;
     n.servers = cleanServers(obj(a).servers);
+    if (Array.isArray(obj(a).health)) health(obj(a).health);
     n.find.disabled = false;
     n.pick.disabled = n.f.get(SERVER_ID).disabled;
     drawServers();
+    drawFallback();
+    missingCheck();
     c.say(n.listMsg, n.servers.length ? '' : 'automation.ookla_empty');
   } catch (e) {
     if (c !== mine || !n) return;
@@ -335,6 +433,7 @@ function status(a) {
     : c.t('automation.gate_unread'));
   const o = obj(a.ookla);
   c.say(n.ookla, o.used ? (o.warn ? 'automation.ookla_warn' : 'automation.ookla_note') : '', { safe: isNum(o.safe_min) ? o.safe_min : 60 });
+  failover(a.ookla_failover);
 }
 
 async function load() {
@@ -348,6 +447,9 @@ async function load() {
   try {
     const body = await c.api('/api/config');
     if (c === mine && n) fill(body);
+    // a chosen server: the list at once, so a server Ookla no longer names is said (the
+    // service keeps the list an hour; at most one program run a minute)
+    if (c === mine && n && Number(n.f.get(SERVER_ID).value) > 0) loadServers();
   } catch (e) {
     if (c === mine) c.notice(e.key || 'error.unreachable');
   }

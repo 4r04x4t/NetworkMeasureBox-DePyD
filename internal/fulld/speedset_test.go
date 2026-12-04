@@ -22,7 +22,7 @@ import (
 // bounds from the engine package; iPerf3's resolver stays as it was (nil); names resolve
 // through resolv.conf's servers and none is an error.
 func TestSpeedRunWiresEngineSet(t *testing.T) {
-	rd := speedRun(func() (*debug.BuildInfo, bool) { return nil, false }, StateOpener{})
+	rd := speedRun(func() (*debug.BuildInfo, bool) { return nil, false }, StateOpener{}, nil)
 	if rd.Engine == nil || rd.Resolve != nil || len(rd.General.Engines) != 5 || rd.General.Lookup == nil {
 		t.Fatalf("deps %+v", rd)
 	}

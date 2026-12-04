@@ -121,7 +121,7 @@ func TestOoklaAcceptInstallWithdraw(t *testing.T) {
 		t.Errorf("attempt not recorded: %+v", rec)
 	}
 	so := StateOpener{Open: b.d.Places.openState, Rule: b.d.Places.fileRule(), Root: b.d.Places.StateRoot}
-	if e, err := ooklaEngine(so, nil).Make(speedconf.Settings{}); err != nil || e == nil || e.Code() != ookla.Code {
+	if e, err := ooklaEngine(so, nil, nil).Make(speedconf.Settings{}); err != nil || e == nil || e.Code() != ookla.Code {
 		t.Fatalf("engine after install: %v %v", e, err)
 	}
 	if code, _ := b.do(OoklaWithdraw); code != 0 {

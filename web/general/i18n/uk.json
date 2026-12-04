@@ -1534,5 +1534,19 @@
   "automation.ookla_km": "{km} км",
   "automation.ookla_loading": "Запит до Ookla про найближчі сервери…",
   "automation.ookla_empty": "Ookla не назвала жодного сервера.",
-  "automation.ookla_busy": "Триває тест Ookla; спробуйте знову, коли він завершиться."
+  "automation.ookla_busy": "Триває тест Ookla; спробуйте знову, коли він завершиться.",
+  "automation.fb_title": "Резервні сервери",
+  "automation.fb_hint": "Якщо вибраний сервер збоїть зі свого боку (зник, недоступний), пробується наступний, потім найближчий. Не більше 3 спроб за вимірювання; кожна враховується в інтервал Ookla.",
+  "automation.fb_add": "Додати сервер, вибраний у списку",
+  "automation.fb_auto": "Потім автоматично (найближчий)",
+  "automation.fb_save": "Зберегти резервний список",
+  "automation.fb_pick": "Спершу виберіть сервер у списку.",
+  "automation.fb_full": "Цей сервер уже в списку, або список повний (5).",
+  "automation.fb_gone": "Вибраний сервер Ookla #{id} не спрацював 3 рази поспіль і, схоже, зник: виберіть інший.",
+  "automation.fb_missing": "Ookla більше не показує вибраний сервер #{id}: виберіть інший.",
+  "automation.health_ok": "гаразд",
+  "automation.health_failing": "збоїть",
+  "automation.health_unknown": "невідомо",
+  "dashboard.ookla_gone": "Вибраний сервер Ookla #{id}, схоже, зник: виберіть інший на сторінці «Автоматизація».",
+  "speed.fallback": "резерв замість #{id} ({reason})"
 }

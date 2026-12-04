@@ -52,7 +52,9 @@ function build() {
   n.g = glance();
   n.auto = c.el('p', 'badge');
   c.show(n.auto, false);
-  c.add(c.root, c.el('h1', '', c.t('page.dashboard.title')), n.auto, n.g.box,
+  n.gone = c.el('p', 'notice');
+  c.show(n.gone, false);
+  c.add(c.root, c.el('h1', '', c.t('page.dashboard.title')), n.auto, n.gone, n.g.box,
     c.add(c.el('div', 'grid'), card(c.t('dashboard.ping'), ping), card(c.t('dashboard.outage'), out), card(c.t('dashboard.speed'), sp),
       card(c.t('dashboard.device'), dv), boxCard()), card(c.t('dashboard.targets'), c.add(c.el('div', 'scroll'), tb)),
     exportCard([[c.t('export.ping_csv'), '/api/report/csv/ping', true], [c.t('export.speed_csv'), '/api/report/csv/speed', true],
@@ -238,6 +240,12 @@ async function autoBadge() {
   c.bind(n.auto, parts.join(' · '));
   c.state(n.auto, o.warn === true ? 'failed' : '');
   c.show(n.auto, true);
+  // OOKLA-FAILOVER: the chosen Ookla server failed in 3 runs in a row
+  const gone = obj(a.ookla_failover).gone;
+  const isGone = Number.isInteger(gone) && gone > 0;
+  c.bind(n.gone, isGone ? c.t('dashboard.ookla_gone', { id: gone }) : '');
+  c.state(n.gone, isGone ? 'failed' : '');
+  c.show(n.gone, isGone);
 }
 
 // exportCard (package EXPORTS): the data files of a chosen period, owner only and signed by the

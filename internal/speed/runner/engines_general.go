@@ -59,6 +59,9 @@ type GeneralOptions struct {
 	Pauses PauseStore
 	// Auto reads the automation settings (cron, traffic gate; package AUTO); nil: none.
 	Auto func() Auto
+	// OoklaGone is the chosen Ookla server id that failed on its side in 3 runs in a row, 0:
+	// none (OOKLA-FAILOVER: the dashboard's note and the bot's alert); nil: none.
+	OoklaGone func() uint32
 }
 
 // GeneralStatus are the general build's status members (R9).
@@ -70,6 +73,7 @@ type GeneralStatus struct {
 	CronMissed   uint64     // ticks dropped as missed by more than the grace
 	Gate         GateStatus // the traffic gate's newest sample
 	OoklaSafeMin int64      // the least minutes between two scheduled Ookla runs
+	OoklaGone    uint32     // the chosen Ookla server that seems gone; 0: none
 }
 
 // generalState is the general build's part of the runner; r.mu guards it.
@@ -290,6 +294,9 @@ func (r *Runner) generalStatusLocked(st *Status) {
 		st.Cron = r.gen.cron.expr
 	}
 	st.CronMissed, st.Gate, st.OoklaSafeMin = r.gen.cron.missed, r.gen.gate, OoklaSafeMin
+	if r.o.OoklaGone != nil {
+		st.OoklaGone = r.o.OoklaGone()
+	}
 }
 
 // lastOf is general.LastRun over the runner's per-engine last runs (D4).

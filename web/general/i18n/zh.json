@@ -1534,5 +1534,19 @@
   "automation.ookla_km": "{km} 公里",
   "automation.ookla_loading": "正在向 Ookla 查询最近的服务器…",
   "automation.ookla_empty": "Ookla 未给出任何服务器。",
-  "automation.ookla_busy": "Ookla 测量正在运行；请在其结束后重试。"
+  "automation.ookla_busy": "Ookla 测量正在运行；请在其结束后重试。",
+  "automation.fb_title": "备用服务器",
+  "automation.fb_hint": "所选服务器自身出错（已不存在、无法连接）时，依次尝试下一个，然后是最近的服务器。每次测量最多 3 次尝试；每次都计入 Ookla 的间隔。",
+  "automation.fb_add": "添加列表中选中的服务器",
+  "automation.fb_auto": "之后自动（最近）",
+  "automation.fb_save": "保存备用列表",
+  "automation.fb_pick": "请先在列表中选择服务器。",
+  "automation.fb_full": "该服务器已在列表中，或列表已满（5 个）。",
+  "automation.fb_gone": "所选的 Ookla 服务器 #{id} 连续 3 次失败，似乎已不存在：请另选一个。",
+  "automation.fb_missing": "Ookla 已不再列出所选服务器 #{id}：请另选一个。",
+  "automation.health_ok": "正常",
+  "automation.health_failing": "失败中",
+  "automation.health_unknown": "未知",
+  "dashboard.ookla_gone": "所选的 Ookla 服务器 #{id} 似乎已不存在：请在“自动化”页面另选一个。",
+  "speed.fallback": "代替 #{id} 的备用（{reason}）"
 }

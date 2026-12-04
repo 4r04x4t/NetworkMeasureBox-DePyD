@@ -38,7 +38,7 @@ run() {
 	mapfile -d '' p < <(props)
 	systemd-run --quiet --wait --pipe --collect --unit=nmb-ookla-harness "${p[@]}" \
 		--setenv=NMB_OOKLA_HARNESS=1 --setenv=HOME=/tmp --setenv=TMPDIR=/tmp \
-		"$run/ooklasvc.test" -test.run '^TestHarnessServerList$' -test.v -test.count=1 || rc=$?
+		"$run/ooklasvc.test" -test.run '^TestHarness(ServerList|Failover)$' -test.v -test.count=1 || rc=$?
 	rm -rf "$run"
 	if [ "$rc" = 0 ]; then echo "PASS: server list under the nmb-ookla unit sandbox"; else echo FAIL; exit 1; fi
 }

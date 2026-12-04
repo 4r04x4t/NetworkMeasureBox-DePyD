@@ -1534,5 +1534,19 @@
   "automation.ookla_km": "{km} km",
   "automation.ookla_loading": "Se cer de la Ookla serverele cele mai apropiate…",
   "automation.ookla_empty": "Ookla nu a indicat niciun server.",
-  "automation.ookla_busy": "Rulează un test Ookla; încearcă din nou după ce se termină."
+  "automation.ookla_busy": "Rulează un test Ookla; încearcă din nou după ce se termină.",
+  "automation.fb_title": "Servere de rezervă",
+  "automation.fb_hint": "Dacă serverul ales eșuează din partea lui (a dispărut, nu răspunde), se încearcă următorul, apoi cel mai apropiat. Cel mult 3 încercări pe măsurătoare; fiecare contează la intervalul Ookla.",
+  "automation.fb_add": "Adaugă serverul ales în listă",
+  "automation.fb_auto": "Apoi automat (cel mai apropiat)",
+  "automation.fb_save": "Salvează lista de rezervă",
+  "automation.fb_pick": "Alege mai întâi un server din listă.",
+  "automation.fb_full": "Serverul este deja în listă sau lista este plină (5).",
+  "automation.fb_gone": "Serverul Ookla ales #{id} a eșuat de 3 ori la rând și pare să fi dispărut: alege altul.",
+  "automation.fb_missing": "Ookla nu mai listează serverul ales #{id}: alege altul.",
+  "automation.health_ok": "ok",
+  "automation.health_failing": "eșuează",
+  "automation.health_unknown": "necunoscut",
+  "dashboard.ookla_gone": "Serverul Ookla ales #{id} pare să fi dispărut: alege altul pe pagina Automatizare.",
+  "speed.fallback": "rezervă în locul #{id} ({reason})"
 }
