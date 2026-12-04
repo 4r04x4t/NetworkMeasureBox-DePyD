@@ -136,5 +136,15 @@
  "report.downloads.speed": "Test di velocità (CSV)",
  "report.footer": "Dispositivo {box}, periodo {from} – {to}, generato {generated}, versione {version}.",
  "report.unsigned": "Questo file non è firmato.",
+ "report.signed": "Questo file è firmato da questo box con la chiave {key}. Verifica: nmbd --verify-report FILE, e confronta la chiave con quella mostrata dal tuo box.",
+ "report.compare.title": "Confronto",
+ "report.compare.intro": "I test di linea completati del box per motore e server, come quota della velocità offerta inserita dal proprietario.",
+ "report.compare.country": "Nessun confronto nazionale: questa versione non ha un file del paese, quindi non sono mostrati dati nazionali né lo strumento di un’autorità.",
+ "report.compare.none": "Nessun test di linea completato da confrontare in questo periodo.",
+ "report.compare.tests": "Test",
+ "report.compare.down": "Download medio",
+ "report.compare.down_share": "Quota del download offerto",
+ "report.compare.up": "Upload medio",
+ "report.compare.up_share": "Quota dell’upload offerto",
  "report.button": "Rapporto SLA"
 }

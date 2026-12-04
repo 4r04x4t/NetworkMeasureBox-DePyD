@@ -136,5 +136,15 @@
  "report.downloads.speed": "Geschwindigkeitstests (CSV)",
  "report.footer": "Box {box}, Zeitraum {from} – {to}, erstellt {generated}, Version {version}.",
  "report.unsigned": "Diese Datei ist nicht signiert.",
+ "report.signed": "Diese Datei ist von dieser Box mit dem Schlüssel {key} signiert. Prüfen mit: nmbd --verify-report DATEI, und den Schlüssel mit dem vergleichen, den Ihre Box anzeigt.",
+ "report.compare.title": "Vergleich",
+ "report.compare.intro": "Die eigenen abgeschlossenen Leitungstests der Box nach Engine und Server, als Anteil der vom Besitzer eingetragenen angebotenen Geschwindigkeit.",
+ "report.compare.country": "Kein Ländervergleich: Dieser Build hat keine Länderdatei, daher werden keine nationalen Zahlen und kein Messwerkzeug einer Behörde gezeigt.",
+ "report.compare.none": "Kein abgeschlossener Leitungstest zum Vergleichen in diesem Zeitraum.",
+ "report.compare.tests": "Tests",
+ "report.compare.down": "Mittlerer Download",
+ "report.compare.down_share": "Download-Anteil am Angebot",
+ "report.compare.up": "Mittlerer Upload",
+ "report.compare.up_share": "Upload-Anteil am Angebot",
  "report.button": "SLA-Bericht"
 }

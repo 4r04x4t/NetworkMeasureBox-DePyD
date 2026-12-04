@@ -10,6 +10,7 @@ import (
 
 	"nmb/internal/ipc"
 	"nmb/internal/report/dossier"
+	"nmb/internal/report/sign"
 	"nmb/internal/routerd"
 	"nmb/internal/web/api/report"
 )
@@ -93,7 +94,14 @@ func (h *History) makeReport(ctx context.Context, req *ipc.Request) (any, error)
 	if err != nil {
 		return nil, ipc.NewError(ipc.CodeUnavailable, "the stored measurements cannot be read")
 	}
+	s, serr := h.key.Signer()
+	if serr == nil {
+		data.KeyFingerprint = s.Fingerprint()
+	}
 	b, err := dossier.Render(ctx, cat, a.Lang, data)
+	if err == nil && serr == nil {
+		b = s.Seal(b, sign.HTML)
+	}
 	if err != nil || len(b) > reportMax {
 		return nil, ipc.NewError(ipc.CodeUnavailable, "the report could not be made")
 	}
