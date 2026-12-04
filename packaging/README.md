@@ -82,6 +82,28 @@ with nmb-netd. Install steps, as root:
 3. `install -m 0644 systemd/nmb-wg.service /etc/systemd/system/ && systemctl daemon-reload`
 4. `systemctl enable --now nmb-wg.service`
 
+## OpenVPN server (nmb-ovpn, general build, package N-14a)
+
+`nmb-ovpn.service` (`/usr/bin/nmb-ovpn --serve`, user `nmb-ovpn`, only `CAP_NET_ADMIN`, the device
+`/dev/net/tun` only) is the controller of the OpenVPN server. It keeps the settings, the PKI (EC P-256 CA
+of 10 years, server and client certificates of 825 days, tls-crypt key, CRL) and the client register in
+`/var/lib/nmb-ovpn` (0700) and runs the distribution's `openvpn` program as its child while the server is
+on, from a config it writes itself (no script hook, no plugin). The program is not part of the image:
+install it with the package manager (`apt install openvpn`, `dnf install openvpn`); until then the status
+says `not_installed`. A client's private key is printed into its profile once and never kept. nmbd and root
+reach the controller over `/run/nmb-ovpn/ctl.sock`. In this slice nmb-netd does not yet open the port or
+NAT the clients (package N-14b); with netd's packet filter on, the server is not reachable from outside.
+Install steps, as root:
+
+1. `install -m 0755 nmb-ovpn /usr/bin/nmb-ovpn`
+2. `install -m 0644 sysusers.d/nmb-ovpn.conf /usr/lib/sysusers.d/ && systemd-sysusers`
+3. `install -m 0644 systemd/nmb-ovpn.service /etc/systemd/system/ && systemctl daemon-reload`
+4. `systemctl enable --now nmb-ovpn.service`
+5. Python box only, before the first start: `systemctl stop nmb-ovpn`, then
+   `nmb-ovpn import /var/lib/nmb/openvpn` takes the old CA, server certificate and tls-crypt key, so
+   issued profiles keep working (their keys are not read), then `systemctl start nmb-ovpn`.
+6. `nmb-ovpn start`, `nmb-ovpn add NAME [HOST[:PORT]] > NAME.ovpn`, `nmb-ovpn delete NAME`, `nmb-ovpn status`.
+
 ## Telegram bot (nmb-bot, general build, package S-11g)
 
 `nmb-bot.service` runs `/usr/bin/nmb-bot --daemon` as user `nmb-bot` (no capability, no

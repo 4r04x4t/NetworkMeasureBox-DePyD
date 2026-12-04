@@ -1,0 +1,65 @@
+# NetworkMeasureBox OpenVPN server, general build (brief N-14). A small controller keeps the
+# server's settings, its PKI (CA, server pair, tls-crypt key, CRL) and the client register in its
+# own folder (0700, files 0600) and runs the distribution's openvpn program as its child from a
+# config it writes itself from typed values: no script hook, no plugin, no second config file.
+# A client's private key goes into its profile once and is never kept. openvpn runs only while
+# the owner has switched the server on, and only when the program is installed (it is not part
+# of the image: install the distribution's openvpn package).
+#
+# Its only right is CAP_NET_ADMIN, which openvpn inherits for its tun link nmbovpn0 (the
+# controller then marks the link nmb:openvpn so nmb-netd trusts it). openvpn's management
+# socket is /run/nmb-ovpn/mgmt.sock (0600, this user only). nmbd reaches the controller over
+# /run/nmb-ovpn/ctl.sock (SO_PEERCRED: nmbd and root). nmb-netd alone opens the port and writes
+# the forward and NAT rules for the clients. The CA key never leaves this folder.
+[Unit]
+Description=NetworkMeasureBox OpenVPN server (native, general build)
+After=nmb-netd.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/nmb-ovpn --serve
+User=nmb-ovpn
+Group=nmb-ovpn
+RuntimeDirectory=nmb-ovpn
+RuntimeDirectoryMode=0755
+StateDirectory=nmb-ovpn
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=no
+DevicePolicy=closed
+DeviceAllow=/dev/net/tun rw
+ProtectProc=invisible
+ProcSubset=pid
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectKernelTunables=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+InaccessiblePaths=-/etc/nmb -/var/lib/nmb -/var/lib/nmb-wg -/var/lib/nmb-netd
+RemoveIPC=yes
+MemoryMax=64M
+TasksMax=16
+CPUWeight=50
+
+[Install]
+WantedBy=multi-user.target
