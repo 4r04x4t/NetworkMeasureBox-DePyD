@@ -112,6 +112,10 @@ type Config struct {
 	// Audit gets one line per accepted owner change the server itself makes (the password:
 	// EventPasswordChanged); never a value. nil: not logged.
 	Audit func(event string, names []string)
+	// Language is the owner's default language of the pages ([web] language, a language tag;
+	// "" or nil: not chosen). A page's lang parameter comes first; the browser's
+	// Accept-Language is used only when the owner chose none.
+	Language func() string
 }
 
 // LoopbackOnly trusts a connection whose local address is a loopback address and nothing else.

@@ -293,3 +293,22 @@ func TestRateTableBounded(t *testing.T) {
 		}
 	}
 }
+
+// SETWEB slice 7: the owner's [web] language is the pages' default; a lang parameter still
+// comes first, and the browser's Accept-Language decides only when the owner chose none.
+func TestOwnerLanguage(t *testing.T) {
+	own := "de"
+	b := newBed(t, func(c *server.Config) { c.Language = func() string { return own } })
+	de, en := b.get("/?lang=de"), b.get("/?lang=en")
+	if a := b.get("/", "Accept-Language: fr"); !bytes.Equal(a.body, de.body) {
+		t.Fatal("the owner's language did not win over Accept-Language")
+	}
+	if a := b.get("/?lang=en"); !bytes.Equal(a.body, en.body) {
+		t.Fatal("the lang parameter did not come first")
+	}
+	own = ""
+	fr := b.get("/?lang=fr")
+	if a := b.get("/", "Accept-Language: fr"); !bytes.Equal(a.body, fr.body) {
+		t.Fatal("Accept-Language not used without the owner's choice")
+	}
+}

@@ -36,6 +36,9 @@ type Options struct {
 	Synced func() bool
 	// LiveLayout is the box's own RUN/db and PERSIST/db, compared in mode verify only.
 	LiveLayout [2]string
+	// Owner is the owner's storage settings (package SETWEB), asked at every prune; nil: the
+	// spec's retention only.
+	Owner func() OwnerRetention
 }
 
 // Mode is the open mode of F-04b 3.14 lifecycle.
@@ -54,6 +57,7 @@ type Store struct {
 	dir  *os.File
 	path string
 	prof Profile
+	own  func() OwnerRetention
 
 	w          *stmts
 	reqs       chan *wreq

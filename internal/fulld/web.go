@@ -37,6 +37,7 @@ type generalWeb struct {
 	areas     []area
 	events    *events.FileSource
 	version   string
+	box       boxConf // the owner's default page language (SETWEB)
 
 	mu      sync.Mutex
 	feed    *routerd.StatusFeed
@@ -113,7 +114,8 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 		return nil, err
 	}
 	cfg := server.Config{Clock: p.Clock, UI: p.UI, Auth: g.login, Health: health(p.Record),
-		Trust: trust.Trust, Interface: trust.Interface, Notice: p.Notice, Audit: p.Audit}
+		Trust: trust.Trust, Interface: trust.Interface, Notice: p.Notice, Audit: p.Audit,
+		Language: func() string { return g.box.stored()["web.language"] }}
 	if area != nil {
 		cfg.Jobs = area
 	}
@@ -328,7 +330,7 @@ func (w *loginWatch) Notice(since time.Duration) (string, string) {
 func (p Places) newGeneralWeb(gl *login.General) *generalWeb {
 	trusted, code := speedconf.TrustedInterfaces(p.speedconfSource())
 	return &generalWeb{login: gl, trusted: trusted, trustCode: code, addrs: kernelAddrs,
-		events: events.NewFileSource(), areas: p.laterAreas(), version: revision(debug.ReadBuildInfo)}
+		events: events.NewFileSource(), areas: p.laterAreas(), version: revision(debug.ReadBuildInfo), box: boxConf{p}}
 }
 
 // speedconfSource is the settings file's place.

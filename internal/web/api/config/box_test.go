@@ -21,7 +21,7 @@ func boxBed(t *testing.T, root string) (*bed, *botStore) {
 	return b, bs
 }
 
-// SETWEB slices 2-3: the box keys are set by nmbd --config-set, checked by value.Check and the
+// SETWEB slices 2-5, 7: the box keys are set by nmbd --config-set, checked by value.Check and the
 // speed reader's own check, stored in the box store; a same value writes nothing.
 func TestBoxKeysSetOne(t *testing.T) {
 	b, bs := boxBed(t, actionsAll)
@@ -42,13 +42,25 @@ func TestBoxKeysSetOne(t *testing.T) {
 		{"speedtest.schedule_mode", "manual", "", true},
 		{"speedtest.server_id", "1234", "", true},
 		{"speedtest.server_id", "x", "type", false},
+		{"data_cap.period", "day", "", true},
+		{"data_cap.reset_day", "29", "range", false},
+		{"data_cap.wired_mb", "5000", "", true},
+		{"data_cap.decision_wifi", "cap", "", true},
+		{"data_cap.by_type", `{"fiber":5000}`, "", true},
+		{"data_cap.by_type", `{"pigeon":5000}`, "not_allowed", false},
+		{"storage.keep_days", "30", "", true},
+		{"storage.keep_days", "0", "range", false},
+		{"storage.min_free_mb", "500", "", true},
+		{"storage.auto_cleanup", "false", "", true},
+		{"web.language", "pt-BR", "", true},
+		{"web.language", "xx", "not_allowed", false},
 	} {
 		r, err := b.area.SetOne(tc.key, tc.text)
 		if err != nil || r.Changed != tc.changed || (tc.code == "") != (r.Code == "") || r.Bot {
 			t.Errorf("%s=%q: %+v %v", tc.key, tc.text, r, err)
 		}
 	}
-	if bs.m["isp.contract_down_mbps"] != "500.0" || bs.m["speedtest.mixed_engines"] == "" || len(bs.m) != 8 {
+	if bs.m["isp.contract_down_mbps"] != "500.0" || bs.m["speedtest.mixed_engines"] == "" || len(bs.m) != 16 {
 		t.Fatalf("stored %v", bs.m)
 	}
 	if _, err := b.area.SetOne("speedtest.schedule_cron", "0 * * * *"); err == nil {
