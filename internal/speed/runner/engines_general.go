@@ -62,6 +62,10 @@ type GeneralOptions struct {
 	// OoklaGone is the chosen Ookla server id that failed on its side in 3 runs in a row, 0:
 	// none (OOKLA-FAILOVER: the dashboard's note and the bot's alert); nil: none.
 	OoklaGone func() uint32
+	// Uplink is the measuring uplink of a run (package G5c); nil: the default route's link, unbound.
+	Uplink func() (Uplink, error)
+	// PinDial is the dialer bound to an uplink; nil with Uplink set: the runs are not made.
+	PinDial func(link string) speed.DialFunc
 }
 
 // GeneralStatus are the general build's status members (R9).
@@ -89,6 +93,8 @@ type generalState struct {
 	gate        GateStatus
 	restarted   bool   // restartFirst has looked at the store's newest run (SCHEDFIX)
 	rotate      uint64 // the scheduled iPerf3 runs' first server (the fleet's rotation)
+	// bound is the uplink of the run in progress (package G5c); only the job's goroutine uses it.
+	bound boundRun
 }
 
 // jobGeneral is a job's engine: the one asked ("" = automated_engine), the code of its

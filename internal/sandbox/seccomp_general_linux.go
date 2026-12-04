@@ -140,10 +140,10 @@ func socketRule() altRule {
 // and NETLINK_ADD_MEMBERSHIP at level SOL_NETLINK, SO_RCVBUFFORCE (refused without
 // CAP_NET_ADMIN; nl then sets SO_RCVBUF) and SO_RCVTIMEO (the receive wait of each read), and
 // what the traceroute sets on its datagram sockets (package G3a): the hop limit (IP_TTL,
-// IPV6_UNICAST_HOPS) and the error queue (IP_RECVERR, IPV6_RECVERR).
-// Narrower than the router's rule on
-// purpose: SO_BINDTODEVICE (a pinned link) and SO_SNDBUF are not here, because nothing of the
-// general build sets them today.
+// IPV6_UNICAST_HOPS) and the error queue (IP_RECVERR, IPV6_RECVERR), and SO_BINDTODEVICE, which
+// pins a speed test's sockets to the measuring uplink (package G5c; on a fresh socket the kernel
+// asks for no capability). Narrower than the router's rule on purpose: SO_SNDBUF is not here,
+// because nothing of the general build sets it today.
 func sockoptRule() altRule {
 	opt := func(level, name uint32) []argCond {
 		return []argCond{equal(sockoptLevelArg, level), equal(sockoptNameArg, name)}
@@ -169,5 +169,6 @@ func sockoptRule() altRule {
 		opt(syscall.IPPROTO_IP, syscall.IP_RECVERR),
 		opt(syscall.IPPROTO_IPV6, syscall.IPV6_UNICAST_HOPS),
 		opt(syscall.IPPROTO_IPV6, syscall.IPV6_RECVERR),
+		opt(syscall.SOL_SOCKET, syscall.SO_BINDTODEVICE),
 	}}
 }

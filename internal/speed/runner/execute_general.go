@@ -192,7 +192,7 @@ func (r *Runner) runHTTP(j *job, m EngineMaker, conf speedconf.Settings) bool {
 // defaultLink is the link of the default route, IPv4 first, with its facts.
 func (r *Runner) defaultLink() (target, int, bool) {
 	for _, family := range []int{4, 6} {
-		link, err := r.o.Links.Route(family)
+		link, err := r.routeOf(family)
 		if err != nil {
 			continue
 		}
