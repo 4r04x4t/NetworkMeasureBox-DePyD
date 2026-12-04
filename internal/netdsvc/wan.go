@@ -62,6 +62,7 @@ type wanRun struct {
 	ppp    *pppoe.Client
 	cancel context.CancelFunc
 	done   chan struct{}
+	mac    [6]byte // the link's address for the DHCP client (wan_mac's when set)
 }
 
 // WithWAN gives router mode its WAN uplink (package N-03 WAN; brief N-03 3.3 step 4, N-05 4.2
@@ -92,6 +93,9 @@ func (a *applier) startWAN(ctx context.Context, s *rtnl.Snapshot, link string) {
 	a.stopWAN(ctx)
 	r := &wanRun{key: key, idx: linkIndex(s, link), st: WANStatus{Link: link, Proto: cfg.Proto}}
 	a.wan = r
+	if err == nil {
+		r.mac = a.applyMAC(ctx, s, link, cfg.MAC)
+	}
 	switch {
 	case err != nil:
 		r.st.State = "plan_invalid"
@@ -119,7 +123,10 @@ func (a *applier) staticWAN(ctx context.Context, r *wanRun, cfg wanplan.Config) 
 }
 
 func (a *applier) dhcpWAN(r *wanRun, s *rtnl.Snapshot, link string) {
-	mac := s.Links[r.idx].MAC
+	mac := r.mac[:]
+	if r.mac == ([6]byte{}) {
+		mac = s.Links[r.idx].MAC
+	}
 	conn, err := a.wanOpen(link)
 	if err != nil || len(mac) != 6 {
 		if conn != nil {

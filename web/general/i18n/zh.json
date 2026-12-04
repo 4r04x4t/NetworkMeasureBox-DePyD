@@ -844,6 +844,7 @@
   "lanwan.unreachable": "网络服务没有响应。",
   "lanwan.wan_gateway": "WAN 网关",
   "lanwan.wan_ip": "WAN 地址",
+  "lanwan.wan_mac": "WAN MAC 地址",
   "lanwan.wan_netmask": "WAN 子网掩码",
   "lanwan.wan_proto": "WAN 连接类型",
   "page.lanwan.label": "LAN 和 WAN 设置",

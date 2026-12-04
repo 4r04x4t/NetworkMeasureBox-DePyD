@@ -120,6 +120,7 @@ type saved struct {
 	Mode   string                `json:"mode"`
 	Router *firewall.RouterLinks `json:"router,omitempty"`
 	LAN    *ownAddr              `json:"lan_addr,omitempty"`
+	WANMAC *macRecord            `json:"wan_mac,omitempty"`
 }
 
 // start converges on the saved mode, then lets the switcher revert a change left pending.
@@ -133,6 +134,9 @@ func (m *ModeCtl) start(ctx context.Context) {
 	}
 	if sv.LAN != nil && sv.LAN.Prefix.IsValid() && nft.ValidName(sv.LAN.Link) {
 		m.ap.lan = sv.LAN
+	}
+	if sv.WANMAC != nil && nft.ValidName(sv.WANMAC.Link) {
+		m.ap.wanMAC = sv.WANMAC
 	}
 	running := link.ModeStandalone
 	if sv.Mode == link.ModeRouter && m.ap.Apply(ctx, link.ModeRouter) == nil {
@@ -209,7 +213,7 @@ func (m *ModeCtl) save() {
 	if m.stateFile == "" {
 		return
 	}
-	sv := saved{Mode: m.sw.Active(), Router: m.ap.last, LAN: m.ap.lan}
+	sv := saved{Mode: m.sw.Active(), Router: m.ap.last, LAN: m.ap.lan, WANMAC: m.ap.wanMAC}
 	b, _ := json.Marshal(sv) // plain types
 	tmp := m.stateFile + ".tmp"
 	if os.WriteFile(tmp, b, 0o600) == nil {
@@ -240,6 +244,7 @@ type applier struct {
 	wanPPP     *PPPoEParts
 	wanLog     func(string)
 	wan        *wanRun
+	wanMAC     *macRecord // the WAN link whose address NMB set (wanmac.go)
 }
 
 // ownAddr is the LAN address NMB added.
@@ -290,6 +295,7 @@ func (a *applier) Apply(ctx context.Context, m string) error {
 	case link.ModeStandalone:
 		a.stopDHCP()
 		a.stopWAN(ctx)
+		a.restoreMAC(ctx)
 		a.setRouter(ctx, nil)
 		return a.dropLAN(ctx)
 	case link.ModeRouter:

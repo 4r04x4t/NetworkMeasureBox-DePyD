@@ -844,6 +844,7 @@
   "lanwan.unreachable": "Serviciul de rețea nu răspunde.",
   "lanwan.wan_gateway": "Gateway WAN",
   "lanwan.wan_ip": "Adresă WAN",
+  "lanwan.wan_mac": "Adresă MAC WAN",
   "lanwan.wan_netmask": "Mască WAN",
   "lanwan.wan_proto": "Tip conexiune WAN",
   "page.lanwan.label": "Setări LAN și WAN",

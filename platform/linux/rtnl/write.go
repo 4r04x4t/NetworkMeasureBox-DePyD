@@ -98,6 +98,16 @@ func (b *Backend) LinkSetMTU(ctx context.Context, index int32, mtu uint32) error
 	return b.do(ctx, "link set mtu", unix.RTM_NEWLINK, 0, body, err)
 }
 
+// LinkSetMAC sets a link's hardware address (a unicast, non-zero Ethernet address). Many drivers
+// take a new address only while the link is down: the caller brings it down and up around it.
+func (b *Backend) LinkSetMAC(ctx context.Context, index int32, mac [6]byte) error {
+	if index <= 0 || mac == ([6]byte{}) || mac[0]&1 != 0 {
+		return invalid("link set mac", fmt.Sprintf("link %d", index))
+	}
+	body, err := nl.NewBuilder(order).Raw(ifinfo(0, index, 0, 0)).Bytes(iflaAddress, mac[:]).Done()
+	return b.do(ctx, "link set mac", unix.RTM_NEWLINK, 0, body, err)
+}
+
 func famOf(a netip.Addr) uint8 {
 	if a.Is4() {
 		return afInet

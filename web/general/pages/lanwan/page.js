@@ -22,7 +22,7 @@ const SETTINGS = [
   ['dhcp_enabled', () => c.t('lanwan.dhcp_enabled')], ['dhcp_range_start', () => c.t('lanwan.dhcp_range_start')],
   ['dhcp_range_end', () => c.t('lanwan.dhcp_range_end')], ['dhcp_lease_time', () => c.t('lanwan.dhcp_lease_time')],
   ['wan_proto', () => c.t('lanwan.wan_proto')], ['wan_ip', () => c.t('lanwan.wan_ip')],
-  ['wan_netmask', () => c.t('lanwan.wan_netmask')], ['wan_gateway', () => c.t('lanwan.wan_gateway')],
+  ['wan_netmask', () => c.t('lanwan.wan_netmask')], ['wan_gateway', () => c.t('lanwan.wan_gateway')], ['wan_mac', () => c.t('lanwan.wan_mac')],
   ['pppoe_user', () => c.t('lanwan.pppoe_user')], ['pppoe_password', () => c.t('lanwan.pppoe_password')],
   ['pppoe_service_name', () => c.t('lanwan.pppoe_service_name')], ['pppoe_vlan', () => c.t('lanwan.pppoe_vlan')],
 ];

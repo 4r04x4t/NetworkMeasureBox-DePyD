@@ -12,6 +12,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 
 	"nmb/internal/config/schema"
@@ -26,7 +27,7 @@ const (
 )
 
 // Keys are the keys of [network] the WAN plan reads.
-var Keys = []string{"wan_proto", "wan_ip", "wan_netmask", "wan_gateway", "pppoe_user", "pppoe_password", "pppoe_service_name", "pppoe_vlan"}
+var Keys = []string{"wan_proto", "wan_ip", "wan_netmask", "wan_gateway", "wan_mac", "pppoe_user", "pppoe_password", "pppoe_service_name", "pppoe_vlan"}
 
 // Config is the checked WAN plan.
 type Config struct {
@@ -34,6 +35,18 @@ type Config struct {
 	Addr    netip.Prefix // static: the box's WAN address with its prefix
 	Gateway netip.Addr   // static: the default route's next hop
 	Account Account      // pppoe: the account
+	MAC     MAC          // the WAN link's hardware address while router mode runs (zero: the link's own)
+}
+
+// MAC is a WAN hardware address; it prints as "set" or "unset" (network.wan_mac is personal).
+type MAC [6]byte
+
+// String is the printed form.
+func (m MAC) String() string {
+	if m == (MAC{}) {
+		return "unset"
+	}
+	return fmt.Sprintf("set-%x", sha256.Sum256(m[:]))[:12] // stands for the value in a plan's key
 }
 
 // Account is the account of a PPPoE WAN. Its printed form never shows the user nor the password:
@@ -82,6 +95,13 @@ func Load(raw map[string]string) (Config, error) {
 		v[k] = res.Text
 	}
 	c := Config{Proto: v["wan_proto"]}
+	if m := v["wan_mac"]; m != "" {
+		hw, err := net.ParseMAC(m)
+		if err != nil || len(hw) != 6 || hw[0]&1 != 0 || MAC(hw) == (MAC{}) {
+			return Config{}, errors.New("wan_mac: a unicast Ethernet address is needed")
+		}
+		c.MAC = MAC(hw)
+	}
 	switch c.Proto {
 	case Static:
 		return static(c, v)

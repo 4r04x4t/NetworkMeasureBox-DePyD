@@ -844,6 +844,7 @@
   "lanwan.unreachable": "A hálózati szolgáltatás nem válaszol.",
   "lanwan.wan_gateway": "WAN átjáró",
   "lanwan.wan_ip": "WAN cím",
+  "lanwan.wan_mac": "WAN MAC-cím",
   "lanwan.wan_netmask": "WAN hálózati maszk",
   "lanwan.wan_proto": "WAN kapcsolattípus",
   "page.lanwan.label": "LAN- és WAN-beállítások",

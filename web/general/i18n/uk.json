@@ -844,6 +844,7 @@
   "lanwan.unreachable": "Мережева служба не відповідає.",
   "lanwan.wan_gateway": "Шлюз WAN",
   "lanwan.wan_ip": "Адреса WAN",
+  "lanwan.wan_mac": "MAC-адреса WAN",
   "lanwan.wan_netmask": "Маска мережі WAN",
   "lanwan.wan_proto": "Тип з'єднання WAN",
   "page.lanwan.label": "Налаштування LAN і WAN",

@@ -844,6 +844,7 @@
   "lanwan.unreachable": "O serviço de rede não responde.",
   "lanwan.wan_gateway": "Gateway WAN",
   "lanwan.wan_ip": "Endereço WAN",
+  "lanwan.wan_mac": "Endereço MAC WAN",
   "lanwan.wan_netmask": "Máscara WAN",
   "lanwan.wan_proto": "Tipo de ligação WAN",
   "page.lanwan.label": "Definições de LAN e WAN",

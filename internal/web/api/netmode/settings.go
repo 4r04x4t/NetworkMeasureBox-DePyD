@@ -29,7 +29,7 @@ const (
 
 // SettingKeys are the [network] keys the page may set (netdsvc.NetKeys; a test keeps them equal).
 var SettingKeys = []string{"gateway_ip", "gateway_netmask", "dhcp_enabled", "dhcp_range_start", "dhcp_range_end", "dhcp_lease_time",
-	"wan_proto", "wan_ip", "wan_netmask", "wan_gateway", "pppoe_user", "pppoe_password", "pppoe_service_name", "pppoe_vlan"}
+	"wan_proto", "wan_ip", "wan_netmask", "wan_gateway", "wan_mac", "pppoe_user", "pppoe_password", "pppoe_service_name", "pppoe_vlan"}
 
 // NetRequest is one settings verb for nmb-netd: get, set (Values) or confirm.
 type NetRequest struct {

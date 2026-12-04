@@ -32,15 +32,21 @@ import (
 // static plan.
 func TestRouterOnRawUplinkDHCPInNamespace(t *testing.T) {
 	tier.Need(t, tier.Netns, tier.Feature("box"))
-	netns.Run(t, func(b *netns.Bed) { rawUplink(t, b, wanplan.DHCP) })
+	netns.Run(t, func(b *netns.Bed) { rawUplink(t, b, wanplan.DHCP, wanplan.MAC{}) })
+}
+
+// wan_mac: the WAN link has the plan's address while router mode runs and its own one after.
+func TestRouterWANMACInNamespace(t *testing.T) {
+	tier.Need(t, tier.Netns, tier.Feature("box"))
+	netns.Run(t, func(b *netns.Bed) { rawUplink(t, b, wanplan.DHCP, wanplan.MAC{0x02, 0x4e, 0x4d, 0x42, 0x00, 0x07}) })
 }
 
 func TestRouterOnRawUplinkStaticInNamespace(t *testing.T) {
 	tier.Need(t, tier.Netns, tier.Feature("box"))
-	netns.Run(t, func(b *netns.Bed) { rawUplink(t, b, wanplan.Static) })
+	netns.Run(t, func(b *netns.Bed) { rawUplink(t, b, wanplan.Static, wanplan.MAC{}) })
 }
 
-func rawUplink(t *testing.T, b *netns.Bed, proto string) {
+func rawUplink(t *testing.T, b *netns.Bed, proto string, mac wanplan.MAC) {
 	a, isp, c := b.Node("a"), b.Node("isp"), b.Node("c")
 	b.Cable(a, "v0", isp, "i0")
 	b.Addr(isp, "i0", netip.PrefixFrom(wan(1), 24))
@@ -64,6 +70,11 @@ func rawUplink(t *testing.T, b *netns.Bed, proto string) {
 	k := &tee{Backend: be, Watcher: w, loop: make(chan struct{})}
 	dir := t.TempDir()
 	plan, open := wanOf(a, proto)
+	if mac != (wanplan.MAC{}) {
+		inner := plan
+		plan = func() (wanplan.Config, error) { c, err := inner(); c.MAC = mac; return c, err }
+	}
+	own := linkMAC(t, ctx, be, "v0")
 	mc := NewModeCtl(ctl, k, be, mode.FileStore{Path: dir + "/pending.json"}, dir+"/mode.json", func() int64 { return 1 }, nil).
 		WithLAN(func() (lan.Config, error) { return lan.Config{Addr: netip.PrefixFrom(lanGW, 24)}, nil }).
 		WithWAN(plan, be, open, nmbclock.New(nil, nil), func(code string) { t.Log(code) })
@@ -74,8 +85,14 @@ func rawUplink(t *testing.T, b *netns.Bed, proto string) {
 		t.Fatalf("set: %+v (firewall %+v)", r, l.Status().Firewall)
 	}
 	got := routed(t, ctx, l, be, isp, c, proto)
+	if mac != (wanplan.MAC{}) && linkMAC(t, ctx, be, "v0") != [6]byte(mac) {
+		t.Fatalf("WAN address %x, want the plan's", linkMAC(t, ctx, be, "v0"))
+	}
 	clk.Advance(61 * time.Second)
 	waitMode(t, ctx, l, link.ModeStandalone)
+	if linkMAC(t, ctx, be, "v0") != own {
+		t.Fatalf("WAN address %x after the revert, want its own %x", linkMAC(t, ctx, be, "v0"), own)
+	}
 	if hasAddr(t, ctx, be, got) || defaultVia(t, ctx, be, wan(1)) || l.Status().WAN != nil {
 		t.Fatalf("the WAN stayed after the revert: %+v", l.Status().WAN)
 	}
@@ -208,4 +225,13 @@ func reach(t *testing.T, isp, c *netns.Node, to netip.Addr) netip.Addr {
 	}
 	_ = s.Close()
 	return <-seen
+}
+
+func linkMAC(t *testing.T, ctx context.Context, be *rtnl.Backend, name string) [6]byte {
+	t.Helper()
+	l, err := be.LinkByName(ctx, name)
+	if err != nil || len(l.MAC) != 6 {
+		t.Fatalf("link %s: %v", name, err)
+	}
+	return [6]byte(l.MAC)
 }
