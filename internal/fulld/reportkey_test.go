@@ -36,7 +36,14 @@ func TestExportKey(t *testing.T) {
 	if err != nil || s2.Fingerprint() != s.Fingerprint() {
 		t.Fatalf("second load: %v", err)
 	}
+}
 
+// B4: --verify-report accepts a signed file and refuses a changed one, no file and a folder.
+func TestVerifyReport(t *testing.T) {
+	s, err := sign.NewSigner(bytes.Repeat([]byte{8}, 32)) // made-up seed
+	if err != nil {
+		t.Fatal(err)
+	}
 	tmp := t.TempDir()
 	good := filepath.Join(tmp, "d.html")
 	if err := os.WriteFile(good, s.Seal([]byte("<html>made-up</html>"), sign.HTML), 0o600); err != nil {
@@ -47,7 +54,7 @@ func TestExportKey(t *testing.T) {
 		t.Fatalf("good: %d %q %q", code, out.String(), errOut.String())
 	}
 	raw, _ := os.ReadFile(good) // #nosec G304 -- the test's file
-	if err := os.WriteFile(good, bytes.Replace(raw, []byte("made-up"), []byte("made-uq"), 1), 0o600); err != nil {
+	if err := os.WriteFile(good, bytes.Replace(raw, []byte("made-up"), []byte("made-uq"), 1), 0o600); err != nil { // #nosec G703 -- a file of this test's own temporary folder
 		t.Fatal(err)
 	}
 	out.Reset()
