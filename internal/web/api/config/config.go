@@ -91,11 +91,7 @@ func New(d Deps) (*Area, error) {
 	}
 	for _, g := range groups {
 		for _, e := range g.keys {
-			for name, key := range n.forbidden {
-				if key == e.key {
-					delete(n.forbidden, name)
-				}
-			}
+			n.allow(e.key)
 		}
 	}
 	return &Area{d: d, names: n, groups: groups, keys: keys, base: d.Clock.Mono(),

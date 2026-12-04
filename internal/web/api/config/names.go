@@ -46,6 +46,15 @@ func (n *names) byName(name string) *entry {
 	return nil
 }
 
+// allow drops key from the forbidden names: a group writes it.
+func (n names) allow(key string) {
+	for name, k := range n.forbidden {
+		if k == key {
+			delete(n.forbidden, name)
+		}
+	}
+}
+
 // buildNames makes the map; an error is a build fault (a web field without a key row, a key
 // with more than one alias, a name used twice).
 func buildNames(t *speedconf.WebTable, keys *schema.Table) (names, error) {
