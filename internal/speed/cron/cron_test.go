@@ -69,9 +69,9 @@ func TestNextBasic(t *testing.T) {
 	}
 }
 
-// TestDSTSpringForward: 02:30 does not exist on 2026-03-29 in Budapest: no tick that day.
+// TestDSTSpringForward: 02:30 does not exist on 2026-03-29 in Berlin: no tick that day.
 func TestDSTSpringForward(t *testing.T) {
-	loc := zone(t, "Europe/Budapest")
+	loc := zone(t, "Europe/Berlin")
 	s := mustParse(t, "30 2 * * *")
 	got, ok := s.Next(time.Date(2026, 3, 29, 1, 0, 0, 0, loc), loc)
 	want := time.Date(2026, 3, 30, 2, 30, 0, 0, loc)
@@ -85,9 +85,9 @@ func TestDSTSpringForward(t *testing.T) {
 	}
 }
 
-// TestDSTFallBack: 02:30 exists twice on 2026-10-25 in Budapest: one tick.
+// TestDSTFallBack: 02:30 exists twice on 2026-10-25 in Berlin: one tick.
 func TestDSTFallBack(t *testing.T) {
-	loc := zone(t, "Europe/Budapest")
+	loc := zone(t, "Europe/Berlin")
 	s := mustParse(t, "30 2 * * *")
 	first, ok := s.Next(time.Date(2026, 10, 25, 0, 0, 0, 0, loc), loc)
 	if !ok || first.Hour() != 2 || first.Minute() != 30 {
@@ -141,4 +141,18 @@ func FuzzParseNext(f *testing.F) {
 			t.Fatalf("%q: %v not after %v", expr, next, at)
 		}
 	})
+}
+
+// A zone whose DST moves the clock by 30 minutes (Lord Howe): hourly ticks stay one an hour.
+func TestDSTHalfHourZone(t *testing.T) {
+	loc := zone(t, "Australia/Lord_Howe")
+	s := mustParse(t, "0 * * * *")
+	at := time.Date(2026, 4, 4, 22, 0, 0, 0, loc)
+	for i := 0; i < 8; i++ {
+		next, ok := s.Next(at, loc)
+		if !ok || next.Minute() != 0 || !next.After(at) {
+			t.Fatalf("tick %d: %v", i, next)
+		}
+		at = next
+	}
 }
