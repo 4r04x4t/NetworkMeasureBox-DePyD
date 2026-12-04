@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -33,6 +35,7 @@ type rawPrefs struct {
 	ExitNodeID      string
 	AdvertiseRoutes []string
 	RunSSH          bool
+	CorpDNS         bool
 }
 
 // ParsePrefs is the shown part of tailscaled's prefs.
@@ -41,7 +44,7 @@ func ParsePrefs(b []byte) (PrefsView, error) {
 	if err := json.Unmarshal(b, &r); err != nil {
 		return PrefsView{}, err
 	}
-	p := PrefsView{WantRunning: r.WantRunning, AcceptRoutes: r.RouteAll, RunSSH: r.RunSSH, AdvertiseRoutes: []string{}}
+	p := PrefsView{WantRunning: r.WantRunning, AcceptRoutes: r.RouteAll, RunSSH: r.RunSSH, AcceptDNS: r.CorpDNS, AdvertiseRoutes: []string{}}
 	if validNodeID(r.ExitNodeID) {
 		id := r.ExitNodeID
 		p.ExitNodeID = &id
@@ -83,6 +86,8 @@ type Change struct {
 	AdvertiseRoutes   []netip.Prefix // with SetRoutes
 	SetRoutes         bool
 	AcceptRoutes      *bool
+	RunSSH            *bool // Tailscale SSH (tailscale up --ssh)
+	AcceptDNS         *bool // the tailnet's DNS (--accept-dns)
 }
 
 // ParseRoutes checks the routes of a change: canonical prefixes, no default route (that is
@@ -106,7 +111,8 @@ func ParseRoutes(list []string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
-// maskedPrefs is the PATCH body: only these four masks are ever sent (brief N-15g 3).
+// maskedPrefs is the PATCH body: only these six masks are ever sent (brief N-15g 3; TS-UI adds
+// RunSSH and CorpDNS).
 type maskedPrefs struct {
 	WantRunning        bool     `json:",omitempty"`
 	WantRunningSet     bool     `json:",omitempty"`
@@ -116,6 +122,10 @@ type maskedPrefs struct {
 	AdvertiseRoutesSet bool     `json:",omitempty"`
 	RouteAll           bool     `json:",omitempty"`
 	RouteAllSet        bool     `json:",omitempty"`
+	RunSSH             bool     `json:",omitempty"`
+	RunSSHSet          bool     `json:",omitempty"`
+	CorpDNS            bool     `json:",omitempty"`
+	CorpDNSSet         bool     `json:",omitempty"`
 }
 
 // masked builds the PATCH body of c over the current status st (exit node offered, the routes
@@ -130,6 +140,12 @@ func (c Change) masked(st Status) (maskedPrefs, error) {
 	}
 	if c.AcceptRoutes != nil {
 		m.RouteAll, m.RouteAllSet = *c.AcceptRoutes, true
+	}
+	if c.RunSSH != nil {
+		m.RunSSH, m.RunSSHSet = *c.RunSSH, true
+	}
+	if c.AcceptDNS != nil {
+		m.CorpDNS, m.CorpDNSSet = *c.AcceptDNS, true
 	}
 	if c.SetRoutes || c.AdvertiseExitNode != nil {
 		routes, exit := currentRoutes(st.Prefs)
@@ -182,7 +198,7 @@ func (c *Client) Apply(ctx context.Context, ch Change, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	if !m.WantRunningSet && !m.ExitNodeIDSet && !m.AdvertiseRoutesSet && !m.RouteAllSet {
+	if !m.WantRunningSet && !m.ExitNodeIDSet && !m.AdvertiseRoutesSet && !m.RouteAllSet && !m.RunSSHSet && !m.CorpDNSSet {
 		return nil
 	}
 	return c.send(ctx, m)
@@ -210,4 +226,50 @@ func (c *Client) SetRunning(ctx context.Context, on bool, now time.Time) error {
 		return c.LoginInteractive(ctx)
 	}
 	return nil
+}
+
+// Auth keys (TS-UI; Python's tailscale up --auth-key): "tskey-" and Tailscale's key alphabet,
+// bounded. The key is sent once to tailscaled's start call and kept nowhere.
+const (
+	authKeyMin = 16
+	authKeyMax = 200
+)
+
+// ErrBadAuthKey refuses a text that is not a Tailscale auth key.
+var ErrBadAuthKey = errors.New("tailscale: auth_key: not a Tailscale auth key")
+
+// ValidAuthKey: tskey-..., letters, digits and '-', 16..200 bytes.
+func ValidAuthKey(k string) bool {
+	if len(k) < authKeyMin || len(k) > authKeyMax || !strings.HasPrefix(k, "tskey-") {
+		return false
+	}
+	for _, c := range []byte(k) {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// startOptions is ipn.Options as LocalAPI's start takes it: no UpdatePrefs (the prefs stay).
+type startOptions struct {
+	AuthKey string
+}
+
+// LoginAuthKey logs the node in with an auth key: start with the key, then running on. The key
+// is in one request body only; it is not logged, kept or answered.
+func (c *Client) LoginAuthKey(ctx context.Context, key string) error {
+	if !ValidAuthKey(key) {
+		return ErrBadAuthKey
+	}
+	body, err := json.Marshal(startOptions{AuthKey: key})
+	if err != nil {
+		return err
+	}
+	_, err = c.call(ctx, http.MethodPost, "start", body, WriteTimeout, maxSmall)
+	clear(body)
+	if err != nil {
+		return err
+	}
+	return c.send(ctx, maskedPrefs{WantRunning: true, WantRunningSet: true})
 }

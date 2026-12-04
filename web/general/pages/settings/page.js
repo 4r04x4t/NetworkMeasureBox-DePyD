@@ -11,18 +11,12 @@
 // settings of this page" sends {clear: [names set on this page], current_password}. A refusal 400
 // invalid lists every issue {field, code} at once. The box checks every value, never corrects.
 //
-// The Tailscale part (owner, 2026-12-03; routes of N-15g): GET /api/tailscale for the state;
-// POST /api/tailscale/up, /down, /logout and /set, each with current_password. After Up, a
-// needs_login state shows the login link (a new tab) and the page asks for the state again until
-// it is running.
+// Tailscale has its own page, /network/tailscale (TS-UI); this page links to it.
 
 let c = null;
 let n = null;
 let loaded = null;
 
-const MAX_ROUTES = 16;
-const TS_POLL_MS = 3000;
-const TS_POLL_MAX = 200;
 
 // pick: a word for a code the box sent; only the table's own keys (no prototype member).
 const pick = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
@@ -31,7 +25,6 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const str = (v) => (typeof v === 'string' ? v : '');
 const keyName = (v) => (typeof v === 'string' && /^[a-z0-9_]{1,40}\.[a-z0-9_]{1,40}$/.test(v) ? v : '');
 const words = (v) => (Array.isArray(v) ? v.filter((o) => typeof o === 'string').slice(0, 64) : []);
-const pause = (ms) => new Promise((done) => AbortSignal.timeout(ms).addEventListener('abort', done));
 
 function vocabulary() {
   return {
@@ -47,18 +40,12 @@ function vocabulary() {
     kind: {
       editable: c.t('settings.state_editable'), read_only: c.t('settings.state_read_only'), not_in_build: c.t('settings.state_not_in_build'),
     },
-    ts: {
-      not_running: c.t('settings.ts_state_not_running'), starting: c.t('settings.ts_state_starting'), needs_login: c.t('settings.ts_state_needs_login'),
-      needs_approval: c.t('settings.ts_state_needs_approval'), running: c.t('settings.ts_state_running'), stopped: c.t('settings.ts_state_stopped'),
-      key_expired: c.t('settings.ts_state_key_expired'), in_use_other_user: c.t('settings.ts_state_in_use_other_user'),
-      error: c.t('settings.ts_state_error'), unknown: c.t('settings.ts_state_unknown'),
-    },
   };
 }
 
 function build() {
   n = { w: vocabulary(), sections: c.el('div'), form: c.el('form', 'login'), msg: c.el('p', 'notice'), issues: c.el('ul', 'notice'),
-    state: c.el('p', 'muted'), inputs: new Map(), keys: [], byApi: new Map(), rows: new Map(), heads: new Map(), absent: false, ts: null };
+    state: c.el('p', 'muted'), inputs: new Map(), keys: [], byApi: new Map(), rows: new Map(), heads: new Map(), absent: false };
   n.msg.setAttribute('role', 'alert');
   n.pw = password('current_password');
   n.save = c.el('button', '', c.t('settings.save'));
@@ -82,8 +69,10 @@ function build() {
     send(changed());
   });
   n.reset.addEventListener('click', () => send({ clear: fromWeb() }));
-  n.ts = tsBuild();
-  c.add(c.root, c.el('h1', '', c.t('page.settings.title')), c.el('p', 'muted', c.t('settings.intro')), n.state, n.form, n.ts.box);
+  const ts = c.el('a', '', c.t('settings.ts_moved'));
+  ts.setAttribute('href', '/network/tailscale');
+  c.add(c.root, c.el('h1', '', c.t('page.settings.title')), c.el('p', 'muted', c.t('settings.intro')), n.state, n.form,
+    c.add(c.el('section'), c.el('h2', '', c.t('settings.ts_title')), c.add(c.el('p'), ts)));
 }
 
 function password(name) {
@@ -310,186 +299,12 @@ async function load() {
   }
 }
 
-// --- Tailscale (N-15g routes) ---
-
-function check(name, label) {
-  const box = c.el('input');
-  box.type = 'checkbox';
-  box.name = name;
-  return { box, label: c.add(c.el('label'), box, c.el('span', '', label)) };
-}
-
-function tsBuild() {
-  const s = { box: c.el('section'), state: c.el('p'), facts: c.el('p', 'muted'), via: c.el('p', 'notice'), msg: c.el('p', 'notice'),
-    on: c.el('button', '', c.t('settings.ts_on')), off: c.el('button', '', c.t('settings.ts_off')), logout: c.el('button', '', c.t('settings.ts_logout')),
-    login: c.el('a', 'button', c.t('settings.ts_login')), loginHint: c.el('p', 'hint', c.t('settings.ts_login_hint')), exit: c.el('select'),
-    adv: check('advertise_exit_node', c.t('settings.ts_advertise_exit')), accept: check('accept_routes', c.t('settings.ts_accept_routes')),
-    routes: c.el('textarea'), apply: c.el('button', '', c.t('settings.ts_apply')), pw: password('ts_password'), form: c.el('div', 'login'),
-    polling: false, last: null, loaded: { exit: '', adv: false, accept: false, routes: '' } };
-  s.msg.setAttribute('role', 'alert');
-  s.login.setAttribute('target', '_blank');
-  s.login.setAttribute('rel', 'noreferrer');
-  s.routes.name = 'advertise_routes';
-  s.routes.rows = 4;
-  s.exit.name = 'exit_node';
-  for (const b of [s.on, s.off, s.logout, s.apply]) b.type = 'button';
-  for (const x of [s.via, s.msg, s.login, s.loginHint, s.form, s.on, s.off, s.logout]) c.show(x, false);
-  s.on.addEventListener('click', () => tsSend('/api/tailscale/up', {}));
-  s.off.addEventListener('click', () => tsSend('/api/tailscale/down', {}));
-  s.logout.addEventListener('click', () => tsSend('/api/tailscale/logout', {}));
-  s.apply.addEventListener('click', () => tsApply());
-  c.add(s.form, c.add(c.el('label', '', c.t('settings.ts_exit_node')), s.exit), s.adv.label, s.accept.label,
-    c.add(c.el('label', '', c.t('settings.ts_routes', { n: MAX_ROUTES })), s.routes), s.apply);
-  c.add(s.box, c.el('h2', '', c.t('settings.ts_title')), c.el('p', 'muted', c.t('settings.ts_intro')), s.state, s.facts, s.via, s.login, s.loginHint,
-    s.on, s.off, s.logout, s.form, c.add(c.el('label', '', c.t('settings.password')), s.pw), s.msg);
-  return s;
-}
-
-// loginLink: the status answer's login link when it is an https address without credentials.
-function loginLink(v) {
-  if (typeof v !== 'string' || v.length > 2048) return '';
-  try {
-    const u = new URL(v);
-    return u.protocol.length === 6 && u.protocol.startsWith('https') && !u.username && !u.password ? u.href : '';
-  } catch (x) {
-    return '';
-  }
-}
-
-function tsFill(st) {
-  const s = n.ts;
-  s.last = st;
-  const state = typeof st.state === 'string' && Object.hasOwn(n.w.ts, st.state) ? st.state : 'unknown';
-  c.bind(s.state, c.t('settings.ts_state', { state: n.w.ts[state] }));
-  s.state.dataset.state = state;
-  const facts = [];
-  if (typeof st.tailscale_ipv4 === 'string') facts.push(c.t('settings.ts_address', { ip: st.tailscale_ipv4 }));
-  if (typeof st.hostname === 'string') facts.push(c.t('settings.ts_name', { name: st.hostname }));
-  if (typeof st.online === 'boolean') facts.push(st.online ? c.t('settings.ts_online') : c.t('settings.ts_offline'));
-  if (isNum(st.peers_count) && isNum(st.peers_online)) facts.push(c.t('settings.ts_peers', { online: st.peers_online, count: st.peers_count }));
-  c.bind(s.facts, facts.join(' · '));
-  const link = state === 'needs_login' ? loginLink(st.login_url) : '';
-  if (link) s.login.setAttribute('href', link);
-  else s.login.removeAttribute('href');
-  c.show(s.login, Boolean(link));
-  c.show(s.loginHint, Boolean(link));
-  const on = state === 'running' || state === 'starting' || state === 'needs_login' || state === 'needs_approval';
-  c.show(s.on, !on && state !== 'not_running' && state !== 'error');
-  c.show(s.off, on);
-  c.show(s.logout, state === 'running' || state === 'stopped' || state === 'key_expired');
-  const via = st.measuring_through_exit_node === true;
-  c.bind(s.via, via ? c.t('settings.ts_measuring_via') : '');
-  c.show(s.via, via);
-  tsPrefs(st, state === 'running');
-}
-
-// tsPrefs: the exit node picker (only the peers that offer themselves as exit nodes) and the prefs.
-function tsPrefs(st, running) {
-  const s = n.ts;
-  const prefs = obj(st.prefs);
-  const opts = (Array.isArray(st.exit_node_options) ? st.exit_node_options : [])
-    .filter((o) => o && typeof o.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(o.id)).slice(0, 256);
-  s.exit.replaceChildren();
-  const none = c.el('option', '', c.t('settings.ts_exit_none'));
-  none.value = '';
-  s.exit.appendChild(none);
-  for (const o of opts) {
-    const opt = c.el('option', '', typeof o.name === 'string' ? o.name : o.id);
-    opt.value = o.id;
-    s.exit.appendChild(opt);
-  }
-  s.exit.value = typeof prefs.exit_node_id === 'string' && opts.some((o) => o.id === prefs.exit_node_id) ? prefs.exit_node_id : '';
-  s.adv.box.checked = prefs.advertise_exit_node === true;
-  s.accept.box.checked = prefs.accept_routes === true;
-  s.routes.value = words(prefs.advertise_routes).filter((r) => r !== '0.0.0.0/0' && r !== '::/0').join('\n');
-  s.loaded = { exit: s.exit.value, adv: s.adv.box.checked, accept: s.accept.box.checked, routes: s.routes.value };
-  c.show(s.form, running);
-}
-
-// routeList: the routes field as a list, or the text key of the server rule it breaks.
-function routeList(value) {
-  const list = value.split(/[\s,]+/).filter(Boolean);
-  if (list.length > MAX_ROUTES) return { err: 'settings.ts_too_many' };
-  for (const r of list) if (r.length > 43 || !/^[0-9a-fA-F.:]+\/[0-9]{1,3}$/.test(r)) return { err: 'settings.ts_bad_routes' };
-  return { list };
-}
-
-function tsApply() {
-  const s = n.ts;
-  const body = {};
-  if (s.exit.value !== s.loaded.exit) body.exit_node = s.exit.value;
-  if (s.adv.box.checked !== s.loaded.adv) body.advertise_exit_node = s.adv.box.checked;
-  if (s.accept.box.checked !== s.loaded.accept) body.accept_routes = s.accept.box.checked;
-  if (s.routes.value !== s.loaded.routes) {
-    const r = routeList(s.routes.value);
-    if (r.err) return c.say(s.msg, r.err, { n: MAX_ROUTES });
-    body.advertise_routes = r.list;
-  }
-  if (!Object.keys(body).length) return c.say(s.msg, 'settings.unchanged');
-  return tsSend('/api/tailscale/set', body);
-}
-
-const TS_CODES = { not_running: 'settings.ts_not_running', forbidden: 'settings.ts_not_operator', upstream: 'settings.ts_refused' };
-
-async function tsSend(path, body) {
-  const mine = c;
-  const s = n.ts;
-  body.current_password = s.pw.value;
-  s.pw.value = '';
-  c.say(s.msg, '');
-  try {
-    const st = await c.post(path, body);
-    body.current_password = '';
-    if (c !== mine || !n) return;
-    tsFill(obj(st));
-    c.say(s.msg, 'settings.ts_done');
-    if (path.endsWith('/up')) tsPoll(mine);
-  } catch (e) {
-    body.current_password = '';
-    if (c !== mine || !n) return;
-    if (e.code === 'invalid' && e.field === 'exit_node') return c.say(s.msg, 'settings.ts_bad_exit');
-    if (e.code === 'invalid' && e.field === 'advertise_routes') return c.say(s.msg, 'settings.ts_bad_routes');
-    const key = pick(TS_CODES, e.code);
-    if (key) return c.say(s.msg, key);
-    refused(e, s.msg);
-  }
-}
-
-// tsPoll: after Up, the state again every few seconds until it settles (or the page closes).
-async function tsPoll(mine) {
-  const s = n.ts;
-  if (s.polling) return;
-  s.polling = true;
-  try {
-    for (let i = 0; i < TS_POLL_MAX && c === mine && n; i++) {
-      const st = s.last ? s.last.state : '';
-      if (st === 'running' || st === 'stopped' || st === 'not_running' || st === 'error') return;
-      await pause(TS_POLL_MS);
-      if (c !== mine || !n) return;
-      await tsLoad();
-    }
-  } finally {
-    s.polling = false;
-  }
-}
-
-async function tsLoad() {
-  const mine = c;
-  try {
-    const st = await c.api('/api/tailscale');
-    if (c === mine && n) tsFill(obj(st));
-  } catch (e) {
-    if (c === mine && n) c.show(n.ts.box, false);
-  }
-}
-
 export default {
   id: 'settings',
   mount(ctx) {
     c = ctx;
     build();
     load();
-    tsLoad();
   },
   update() {},
   unmount() {

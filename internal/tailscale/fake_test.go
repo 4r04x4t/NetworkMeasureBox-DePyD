@@ -22,6 +22,7 @@ type fakeAPI struct {
 	readOnly bool
 	patches  []map[string]any
 	posts    []string
+	bodies   map[string]string
 	hosts    []string
 	headers  []http.Header
 	path     string
@@ -73,8 +74,13 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.patches = append(f.patches, m)
 		}
 		_, _ = io.WriteString(w, f.prefs)
-	case "/localapi/v0/login-interactive", "/localapi/v0/logout":
+	case "/localapi/v0/login-interactive", "/localapi/v0/logout", "/localapi/v0/start":
 		f.posts = append(f.posts, r.URL.Path)
+		if f.bodies == nil {
+			f.bodies = map[string]string{}
+		}
+		b, _ := io.ReadAll(r.Body)
+		f.bodies[r.URL.Path] = string(b)
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		http.NotFound(w, r)
@@ -96,6 +102,8 @@ const statusRunning = `{
  "BackendState": "Running",
  "AuthURL": "",
  "TailscaleIPs": ["100.101.102.103", "fd7a:115c:a1e0::1"],
+ "MagicDNSSuffix": "tail1234.ts.net",
+ "CurrentTailnet": {"Name": "owner@example.com", "MagicDNSSuffix": "tail1234.ts.net", "MagicDNSEnabled": true},
  "Self": {"ID": "nSELF1CNTRL", "HostName": "nmb", "DNSName": "nmb.tail1234.ts.net.", "OS": "linux",
           "TailscaleIPs": ["100.101.102.103"], "Online": true, "KeyExpiry": "2027-05-01T00:00:00Z"},
  "Peer": {

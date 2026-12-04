@@ -28,7 +28,7 @@ const (
 
 // Bounds of what is shown.
 const (
-	MaxPeersShown   = 10
+	MaxPeersShown   = 100 // the owner's page lists them (TS-UI); the count is of all
 	maxExitOptions  = 64
 	maxRoutesShown  = 64
 	maxDNSName      = 253
@@ -70,6 +70,8 @@ type Status struct {
 	IPv6         *string      `json:"tailscale_ipv6"`
 	IPs          []string     `json:"tailscale_ips"`
 	DNSName      *string      `json:"magic_dns_name"`
+	DNSSuffix    *string      `json:"magic_dns_suffix"`
+	MagicDNS     *bool        `json:"magic_dns_enabled"`
 	HostName     *string      `json:"hostname"`
 	Version      *string      `json:"version"`
 	KeyExpiry    *string      `json:"key_expiry"`
@@ -94,6 +96,7 @@ type PrefsView struct {
 	AdvertiseRoutes   []string `json:"advertise_routes"`
 	ExitNodeID        *string  `json:"exit_node_id"`
 	RunSSH            bool     `json:"tailscale_ssh"`
+	AcceptDNS         bool     `json:"accept_dns"`
 }
 
 // rawPeer and rawStatus are the members of ipnstate.Status that are read (v1.104).
@@ -118,6 +121,11 @@ type rawStatus struct {
 	TailscaleIPs   []string
 	Self           *rawPeer
 	Peer           map[string]*rawPeer
+	MagicDNSSuffix string
+	CurrentTailnet *struct {
+		MagicDNSSuffix  string
+		MagicDNSEnabled bool
+	}
 	ExitNodeStatus *struct {
 		ID     string
 		Online bool
@@ -149,6 +157,15 @@ func Parse(status, prefs []byte, now time.Time, withLink bool) (Status, error) {
 		}
 	}
 	s.online(r.Self)
+	suffix := r.MagicDNSSuffix
+	if r.CurrentTailnet != nil {
+		on := r.CurrentTailnet.MagicDNSEnabled
+		s.MagicDNS = &on
+		if suffix == "" {
+			suffix = r.CurrentTailnet.MagicDNSSuffix
+		}
+	}
+	s.DNSSuffix = text(strings.TrimSuffix(suffix, "."), maxDNSName)
 	if withLink && s.State == StateNeedsLogin {
 		if u, ok := CheckLoginURL(r.AuthURL); ok {
 			s.LoginURL = &u
