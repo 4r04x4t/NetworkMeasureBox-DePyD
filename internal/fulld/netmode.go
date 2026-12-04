@@ -61,7 +61,10 @@ func netmodeArea(dial netdsvc.Dial, clk clock.Clock) area {
 // netReply is nmb-netd's settings answer for the area; an absent part stays absent.
 func netReply(a netdsvc.NetReply) netmode.NetReply {
 	r := netmode.NetReply{Applied: a.Applied, Code: a.Code, Key: a.Key, ConfirmBy: a.ConfirmBy, Values: a.Values,
-		Locked: a.Locked, Pending: a.Pending}
+		Locked: a.Locked, Pending: a.Pending, Wired: a.Wired}
+	if a.Ports != nil {
+		r.Ports = a.Ports
+	}
 	if a.MAC != nil {
 		r.MAC = a.MAC
 	}

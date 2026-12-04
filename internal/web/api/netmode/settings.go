@@ -51,7 +51,9 @@ type NetReply struct {
 	Values    map[string]string `json:"values,omitempty"`
 	Locked    []string          `json:"locked,omitempty"`
 	Pending   string            `json:"pending_change,omitempty"`
-	MAC       any               `json:"mac,omitempty"` // mac: the WAN link's addresses
+	MAC       any               `json:"mac,omitempty"`   // mac: the WAN link's addresses
+	Ports     any               `json:"ports,omitempty"` // ports: the wired ports
+	Wired     []string          `json:"wired,omitempty"` // wired: the ports given the wired route
 }
 
 func (a *Area) settingsRoutes() []server.Route {
@@ -91,6 +93,18 @@ func (a *Area) serveSettingsSet(r *server.Request) server.Answer {
 
 // applyValues checks the password again and sends vals as one timed change (route: the audit's).
 func (a *Area) applyValues(r *server.Request, vals map[string]string, route string) server.Answer {
+	return a.withPassword(r, func() server.Answer {
+		id, err := a.d.ID()
+		if err != nil {
+			return server.Answer{Err: &server.Error{Code: server.CodeInternal, Detail: "no change id"}}
+		}
+		rep, err := a.d.Net(r.Ctx, NetRequest{Op: "set", ChangeID: id, Values: vals})
+		return a.settingsAnswer(rep, err, id, route)
+	})
+}
+
+// withPassword runs change, one network change at a time, once the password is checked again.
+func (a *Area) withPassword(r *server.Request, change func() server.Answer) server.Answer {
 	pw := []byte(r.Body.Str(memberPassword))
 	defer clear(pw)
 	if !a.mu.TryLock() {
@@ -100,12 +114,7 @@ func (a *Area) applyValues(r *server.Request, vals map[string]string, route stri
 	if refusal := loginRefusal(r.Confirm(pw)); refusal != nil {
 		return server.Answer{Err: refusal}
 	}
-	id, err := a.d.ID()
-	if err != nil {
-		return server.Answer{Err: &server.Error{Code: server.CodeInternal, Detail: "no change id"}}
-	}
-	rep, err := a.d.Net(r.Ctx, NetRequest{Op: "set", ChangeID: id, Values: vals})
-	return a.settingsAnswer(rep, err, id, route)
+	return change()
 }
 
 func (a *Area) serveSettingsConfirm(r *server.Request) server.Answer {

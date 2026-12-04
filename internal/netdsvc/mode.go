@@ -75,7 +75,9 @@ type ModeCtl struct {
 	stateFile string
 	calls     chan modeCall
 	net       *netCtl
-	auto      *autoCtl // nil: no auto mode
+	auto      *autoCtl                 // nil: no auto mode
+	sysRead   func(path string) []byte // the ports' sysfs speed (wired.go)
+	portNames portNames                // the wired ports (wired.go)
 }
 
 type modeCall struct {
@@ -89,7 +91,7 @@ type modeCall struct {
 // mode across restarts ("": not kept); the pending record is store's.
 func NewModeCtl(fw *firewall.Controller, k Kernel, cp NetWriter, store mode.Store, stateFile string, wall func() int64, logf func(string, ...any)) *ModeCtl {
 	ap := &applier{fw: fw, k: k, cp: cp}
-	return &ModeCtl{ap: ap, stateFile: stateFile, calls: make(chan modeCall),
+	return &ModeCtl{ap: ap, stateFile: stateFile, calls: make(chan modeCall), sysRead: readSmall, portNames: wiredPorts,
 		sw: &mode.Switcher{Applier: ap, Store: store, Wall: wall, Logf: logf}}
 }
 

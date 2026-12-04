@@ -5,6 +5,8 @@
 // and undoes them after 300 s unless "Keep" sends POST /api/network/settings/confirm {change_id}.
 // GET /api/network/mac shows the WAN link's MAC address now and its factory one; the buttons put a
 // random locally administered address or "" (the factory one) into the wan_mac field.
+// GET /api/network/lan-topology lists the wired ports with cable and speed; "Prefer the cable" sends
+// POST /api/network/enforce-wired-priority {current_password} (the settings' password field).
 // Every value is text.
 
 let c = null;
@@ -93,6 +95,31 @@ function buildMAC() {
     const m = c.obj(v.mac);
     c.bind(n.mac, c.t('lanwan.mac_line', { link: c.str(m.link), now: c.str(m.current) || '-', own: c.str(m.factory) || '-' }));
   }, () => {});
+}
+
+function buildPorts() {
+  n.ports = c.table([c.t('common.link_name'), c.t('lanwan.port_cable'), c.t('lanwan.port_speed')]);
+  n.portMsg = c.el('p', 'notice');
+  c.rootCard(c.t('lanwan.ports'), n.ports.el, c.button(c.t('lanwan.prefer_cable'), () => preferCable()), n.portMsg);
+}
+
+function loadPorts() {
+  c.load('/api/network/lan-topology', (v) => c.refill(n.ports.body, c.arr(v.ports).map(c.obj), (p) => c.textRow([c.str(p.name),
+    p.carrier !== true ? c.t('lanwan.cable_no') : p.wired_priority === true ? c.t('lanwan.cable_first') : c.t('lanwan.cable_yes'),
+    String(c.num(p.speed_mbps) ?? '-')])), () => {});
+}
+
+async function preferCable() {
+  const mine = c;
+  const pw = n.set.pw.value;
+  n.set.pw.value = '';
+  try {
+    const links = c.arr(c.obj(await c.post('/api/network/enforce-wired-priority', { current_password: pw })).wired).map(c.str);
+    if (c === mine && n) c.say(n.portMsg, links.length ? 'lanwan.prefer_done' : 'lanwan.prefer_none', { links: links.join(', ') });
+  } catch (e) {
+    if (c === mine && n) c.say(n.portMsg, e.reason === 'router_mode' ? 'lanwan.prefer_router' : e.code === 'bad_credentials' ? 'common.wrong_pw' : e.key || 'error.unreachable');
+  }
+  if (c === mine && n) loadPorts();
 }
 
 function fillSettings(v) {
@@ -187,7 +214,9 @@ export default {
     c.add(c.root, c.el('h1', '', c.t('page.lanwan.title')));
     buildSettings();
     buildMAC();
+    buildPorts();
     loadSettings();
+    loadPorts();
   },
   update() {},
   unmount() {
