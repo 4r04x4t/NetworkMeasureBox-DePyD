@@ -32,6 +32,15 @@
       ]
     },
     {
+      "id": "automation",
+      "path": "/speed/automation",
+      "title_key": "page.automation.title",
+      "label_key": "page.automation.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "network",
       "path": "/network",
       "title_key": "page.network.title",

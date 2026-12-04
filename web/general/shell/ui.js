@@ -1,7 +1,7 @@
 // NetworkMeasureBox Web UI shell, part 1 of 2 (package UX): the DOM helpers and the feedback of the shell: the grouped menu and its toggle, the progress bar, busy buttons, toasts, field errors, unsaved changes. The build puts this file before shell/shell.js in one module (tools/webbuild), so both share one scope; nothing here runs at load.
 const [TOAST_MS, TOAST_FAIL_MS, MAX_TOASTS] = [5000, 9000, 4];
 // GROUPS: the menu in four groups by page id (UX); a page of no group stays after them.
-const GROUPS = [['nav.overview', ['dashboard']], ['nav.measure', ['speed', 'outages']],
+const GROUPS = [['nav.overview', ['dashboard']], ['nav.measure', ['speed', 'automation', 'outages']],
   ['nav.network', ['network', 'lanwan', 'vpn', 'remote']], ['nav.system', ['settings', 'backup', 'update', 'account']]];
 function el(tag, cls, text) {
   const e = doc.createElement(tag);

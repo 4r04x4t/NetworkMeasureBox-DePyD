@@ -34,6 +34,14 @@ func (r *Runner) executeSet(j *job, conf speedconf.Settings) bool {
 	if j.gen.label == "" {
 		j.gen.label = plan[0]
 	}
+	if r.gated(j) { // package AUTO: a scheduled job waits for a quiet line
+		r.gateRow(j)
+		r.finish(j, outcomeSkipped, ReasonTrafficGated)
+		return true
+	}
+	if j.gen.label == "" {
+		j.gen.label = plan[0]
+	}
 	for i, code := range plan {
 		if j.ctx.Err() != nil {
 			if i == 0 { // stopped before its first engine: one aborted row
@@ -86,13 +94,17 @@ func (r *Runner) startable(j *job, deadline time.Duration, host string) (ok, sto
 	return true, false
 }
 
-// runIperf3 is iPerf3's part of a job: its servers in turn, as the router's execute.
+// runIperf3 is iPerf3's part of a job. A person's run takes its servers in turn, as the
+// router's execute (or the one server it asked for). A scheduled run is the fleet's (package
+// AUTO): it starts at the next server of a rotation and fails over to the following ones until
+// one measures.
 func (r *Runner) runIperf3(j *job, conf speedconf.Settings) bool {
-	servers, plan := serversOf(conf.Iperf), planOf(conf.Iperf)
+	servers, plan := r.iperfServers(j, conf.Iperf), planOf(conf.Iperf)
 	if len(servers) == 0 {
 		r.noRow(j, reasonNotConfigured, "")
 		return false
 	}
+	failover := j.origin == budget.OriginScheduled
 	for _, s := range servers {
 		if j.ctx.Err() != nil {
 			return true
@@ -101,7 +113,40 @@ func (r *Runner) runIperf3(j *job, conf speedconf.Settings) bool {
 		if !ok {
 			return stop
 		}
+		from := r.rowCount(j)
 		if r.runServer(j, s, plan, conf) {
+			return true
+		}
+		if failover && r.measured(j, from) {
+			return false
+		}
+	}
+	return false
+}
+
+// iperfServers are the job's servers: the asked one, the rotation of a scheduled job, else the
+// configured ones in their order.
+func (r *Runner) iperfServers(j *job, c speedconf.Iperf) []server {
+	if j.gen.server != (server{}) {
+		return []server{j.gen.server}
+	}
+	servers := serversOf(c)
+	if j.origin != budget.OriginScheduled || len(servers) < 2 {
+		return servers
+	}
+	r.mu.Lock()
+	first := int(r.gen.rotate % uint64(len(servers))) // #nosec G115 -- below maxServers
+	r.gen.rotate++
+	r.mu.Unlock()
+	return append(servers[first:], servers[:first]...)
+}
+
+// measured: a row of the job from from on is ok.
+func (r *Runner) measured(j *job, from int) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, s := range j.rows[from:] {
+		if s.Status == statusOK {
 			return true
 		}
 	}

@@ -5,6 +5,8 @@ package config
 import (
 	"errors"
 	"maps"
+	"net"
+	"net/netip"
 	"slices"
 	"strings"
 
@@ -12,6 +14,7 @@ import (
 	"nmb/internal/config/schema"
 	"nmb/internal/config/speedconf"
 	"nmb/internal/config/value"
+	"nmb/internal/speed/cron"
 )
 
 // The keys kept in nmbd's own small files (packages BOTCONF and SETWEB), set from this page and
@@ -41,6 +44,10 @@ func BoxKeys() []string {
 		"data_cap.decision_wired", "data_cap.decision_wifi", "data_cap.decision_usb", "data_cap.decision_lag", "data_cap.by_type",
 		"storage.keep_days", "storage.min_free_mb", "storage.auto_cleanup",
 		"web.language",
+		// the measurement automation (package AUTO): read by nmbd's runner (fulld.autoConf) and,
+		// for the fleet, by the speed reader
+		"speedtest.schedule_cron", "traffic_gate.mode", "traffic_gate.threshold_percent", "traffic_gate.threshold_kbps",
+		"iperf.extra_servers",
 	}
 }
 
@@ -141,12 +148,51 @@ func CheckBoxValue(keys *schema.Table, name, text string) (string, string) {
 		return "", "too_long"
 	case name == "web.language" && canon != "" && !slices.Contains(uiLanguages(), canon):
 		return "", "not_allowed"
+	case name == "speedtest.schedule_cron":
+		if _, err := cron.Parse(canon); err != nil {
+			return "", "type"
+		}
+	case name == "iperf.extra_servers":
+		if code = checkFleet(strings.TrimSpace(text)); code != "" { // the text sent: no item dropped unseen
+			return "", code
+		}
 	case speedconf.ReadsStored(name):
 		if code = speedconf.CheckStored(name, canon); code != "" {
 			return "", code
 		}
 	}
 	return canon, ""
+}
+
+// checkFleet is the page's rule of the iPerf3 server fleet (package AUTO): every item an IP
+// literal with a port, as the web table takes target_host (speedconf.webHost: a name could
+// resolve to the box itself or to another address at every test), never loopback, unspecified,
+// link-local or multicast.
+func checkFleet(list string) string {
+	if list == "" {
+		return ""
+	}
+	items := strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ';' })
+	if len(items) == 0 {
+		return "type"
+	}
+	for _, item := range items {
+		ap, err := netip.ParseAddrPort(strings.TrimSpace(item))
+		if err != nil {
+			if _, _, e := net.SplitHostPort(strings.TrimSpace(item)); e == nil {
+				return "name_not_resolved"
+			}
+			return "type"
+		}
+		ip := ap.Addr().Unmap()
+		switch {
+		case ap.Port() == 0, ip.Zone() != "":
+			return "type"
+		case ip.IsLoopback(), ip.IsUnspecified(), ip.IsLinkLocalUnicast(), ip.IsMulticast():
+			return "address_refused"
+		}
+	}
+	return ""
 }
 
 // value is a key's value and source: the stored one ("web"), else the default.

@@ -50,7 +50,9 @@ function build() {
   };
   const tb = c.add(c.el('table'), c.add(c.el('thead'), head), body);
   n.g = glance();
-  c.add(c.root, c.el('h1', '', c.t('page.dashboard.title')), n.g.box,
+  n.auto = c.el('p', 'badge');
+  c.show(n.auto, false);
+  c.add(c.root, c.el('h1', '', c.t('page.dashboard.title')), n.auto, n.g.box,
     c.add(c.el('div', 'grid'), card(c.t('dashboard.ping'), ping), card(c.t('dashboard.outage'), out), card(c.t('dashboard.speed'), sp),
       card(c.t('dashboard.device'), dv)), card(c.t('dashboard.targets'), c.add(c.el('div', 'scroll'), tb)));
 }
@@ -140,11 +142,35 @@ function line(l) {
   c.bind(n.since, x ? known(x.since_ts, c.fmt.time(x.since_ts)) : '');
 }
 
+// autoBadge: the measurement automation's mode (package AUTO, GET /api/automation): the
+// schedule, the traffic gate's threshold and Ookla's safe interval when Ookla is used.
+async function autoBadge() {
+  const mine = c;
+  let a;
+  try {
+    a = obj(await c.api('/api/automation'));
+  } catch (e) {
+    return;
+  }
+  if (c !== mine || !n) return;
+  const s = obj(a.schedule);
+  const parts = [s.mode === 'manual' ? c.t('dashboard.auto_manual') : s.kind === 'cron'
+    ? c.t('dashboard.auto_cron', { cron: str(s.cron) }) : c.t('dashboard.auto_interval')];
+  const g = obj(a.gate);
+  if (num(g.effective_kbps)) parts.push(c.t('dashboard.auto_gate', { kbps: g.effective_kbps }));
+  const o = obj(a.ookla);
+  if (o.used === true) parts.push(c.t('dashboard.auto_ookla', { safe: num(o.safe_min) ? o.safe_min : 60 }));
+  c.bind(n.auto, parts.join(' · '));
+  c.state(n.auto, o.warn === true ? 'failed' : '');
+  c.show(n.auto, true);
+}
+
 export default {
   id: 'dashboard',
   mount(ctx) {
     c = ctx;
     build();
+    autoBadge();
   },
   update(topic, value) {
     if (n && topic === 'status') status(obj(value));

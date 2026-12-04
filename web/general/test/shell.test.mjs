@@ -1360,7 +1360,7 @@ test('menu: the flat links go into four groups with a heading each; the open pag
   assert.equal(kids(env.byId.menu).filter((x) => x.tagName === 'A').length, 0, 'a page without a group');
   assert.equal(groups.reduce((n, g) => n + g.children.length - 1, 0), tables.pages.length);
   const measure = groups[1].children.slice(1).map((a) => a.getAttribute('href'));
-  assert.deepEqual(measure, ['/speed', '/outages']);
+  assert.deepEqual(measure, ['/speed', '/speed/automation', '/outages']);
   assert.equal(env.menu.find((a) => a.getAttribute('href') === '/outages').getAttribute('aria-current'), 'page');
   assert.equal(env.menu.find((a) => a.getAttribute('href') === '/').getAttribute('aria-current'), null);
 });

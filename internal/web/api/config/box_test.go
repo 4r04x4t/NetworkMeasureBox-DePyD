@@ -63,8 +63,28 @@ func TestBoxKeysSetOne(t *testing.T) {
 	if bs.m["isp.contract_down_mbps"] != "500.0" || bs.m["speedtest.mixed_engines"] == "" || len(bs.m) != 16 {
 		t.Fatalf("stored %v", bs.m)
 	}
-	if _, err := b.area.SetOne("speedtest.schedule_cron", "0 * * * *"); err == nil {
-		t.Fatal("a key the runner does not read was set")
+	// package AUTO: the automation's keys, the cron and the fleet checked strictly
+	for _, tc := range []struct{ key, text, code string }{
+		{"speedtest.schedule_cron", "*/15 * * * *", ""},
+		{"speedtest.schedule_cron", "*/5 * * *", "type"},
+		{"speedtest.schedule_cron", "@hourly", "type"},
+		{"traffic_gate.mode", "fixed", ""},
+		{"traffic_gate.mode", "off", "not_allowed"},
+		{"idle_threshold_percent", "5", ""},
+		{"traffic_gate.threshold_kbps", "-1", "range"},
+		{"iperf.extra_servers", "192.0.2.11:5201,[2001:db8::2]:5202", ""},
+		{"iperf.extra_servers", "iperf.example.net:5201", "name_not_resolved"},
+		{"iperf.extra_servers", "127.0.0.1:5201", "address_refused"},
+		{"iperf.extra_servers", "192.0.2.11", "type"},
+		{"iperf.extra_servers", "192.0.2.11:5201;rm -rf", "type"},
+	} {
+		r, err := b.area.SetOne(tc.key, tc.text)
+		if err != nil || (tc.code == "") != (r.Code == "") || tc.code != "" && r.Code != tc.code && tc.code != "type" {
+			t.Errorf("%s=%q: %+v %v", tc.key, tc.text, r, err)
+		}
+	}
+	if bs.m["speedtest.schedule_cron"] != "*/15 * * * *" || bs.m["traffic_gate.threshold_percent"] == "" {
+		t.Fatalf("stored %v", bs.m)
 	}
 }
 

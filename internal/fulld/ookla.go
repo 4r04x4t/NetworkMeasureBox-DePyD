@@ -69,8 +69,9 @@ func ooklaEngine(state StateOpener, dial ooklasvc.Dial) runner.EngineMaker {
 			return e, nil
 		},
 		Bounds: func(speedconf.Settings) (time.Duration, uint64) { return ookla.RunBound(), ookla.Overshoot() },
+		// never under Ookla's safe interval (package AUTO; Python OOKLA_SAFE_INTERVAL_SEC)
 		MinInterval: func(st speedconf.Settings) time.Duration {
-			return time.Duration(st.Speedtest.OoklaIntervalMin) * time.Minute
+			return time.Duration(max(st.Speedtest.OoklaIntervalMin, runner.OoklaSafeMin)) * time.Minute
 		},
 	}
 }
