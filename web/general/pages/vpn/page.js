@@ -12,10 +12,10 @@ let n = null;
 function buildWG() {
   const w = { state: c.el('p'), facts: c.el('p', 'muted'), count: c.el('p', 'muted'), note: c.el('p', 'notice'), msg: c.el('p', 'notice'),
     on: c.el('button', '', c.t('vpn.switch_on')), off: c.el('button', '', c.t('vpn.switch_off')),
-    peers: c.table([c.t('vpn.peer_name'), c.t('vpn.peer_address'), c.t('vpn.peer_online'), c.t('vpn.peer_handshake'),
-      c.t('vpn.peer_traffic'), c.t('vpn.peer_action')]),
+    peers: c.table([c.t('vpn.peer_name'), c.t('trace.col_ip'), c.t('ovpn.peer_online'), c.t('vpn.peer_handshake'),
+      c.t('ovpn.peer_traffic'), c.t('ovpn.peer_action')]),
     name: c.fieldInput('name', 32), endpoint: c.fieldInput('endpoint', 260), pw: c.fieldInput('current_password', 128, 'password'),
-    add: c.el('button', '', c.t('vpn.add')), hide: c.el('button', '', c.t('vpn.hide')),
+    add: c.el('button', '', c.t('vpn.add')), hide: c.el('button', '', c.t('ovpn.hide')),
     issued: c.el('div'), qr: c.el('img', 'qr'), profile: c.el('pre'), applied: c.el('p', 'muted'), fwd: c.el('p'), fwd6: c.el('p', 'muted') };
   n.wg = w;
   w.msg.setAttribute('role', 'alert');
@@ -29,57 +29,57 @@ function buildWG() {
   c.show(w.issued, false);
   const form = c.add(c.el('div', 'login'), c.el('h3', '', c.t('vpn.add_title')),
     c.add(c.el('label', '', c.t('vpn.name')), w.name), c.add(c.el('label', '', c.t('vpn.endpoint')), w.endpoint),
-    c.add(c.el('label', '', c.t('vpn.password')), w.pw), w.add);
+    c.add(c.el('label', '', c.t('login.password')), w.pw), w.add);
   c.add(c.root, c.el('h1', '', c.t('page.vpn.title')));
-  c.rootCard(c.t('vpn.title'), w.state, w.facts, w.count, w.note, w.fwd, w.fwd6, c.add(c.el('p'), w.on, w.off), w.peers.el, form, w.issued, w.msg);
+  c.rootCard(c.t('page.vpn.title'), w.state, w.facts, w.count, w.note, w.fwd, w.fwd6, c.add(c.el('p'), w.on, w.off), w.peers.el, form, w.issued, w.msg);
   buildSettings(w);
 }
 
 // buildSettings: port, ranges, DNS and the public address (POST /api/wg/settings).
 function buildSettings(w) {
   w.set = { port: c.fieldInput('port', 5), subnet: c.fieldInput('subnet', 18), subnet6: c.fieldInput('subnet_ipv6', 43), dns: c.fieldInput('dns', 170),
-    endpoint: c.fieldInput('public_endpoint', 260), save: c.el('button', '', c.t('vpn.save')), msg: c.el('p', 'notice') };
+    endpoint: c.fieldInput('public_endpoint', 260), save: c.el('button', '', c.t('ovpn.save')), msg: c.el('p', 'notice') };
   const s = w.set;
   s.port.inputMode = 'numeric';
   s.save.type = 'button';
   s.msg.setAttribute('role', 'alert');
   s.save.addEventListener('click', () => saveSettings());
   const row = (text, el) => c.add(c.el('label', '', text), el);
-  c.rootCard(c.t('vpn.settings_title'), c.add(c.el('div', 'login'), row(c.t('vpn.port'), s.port), row(c.t('vpn.subnet'), s.subnet),
-    row(c.t('vpn.subnet6'), s.subnet6), row(c.t('vpn.dns'), s.dns), row(c.t('vpn.public_endpoint'), s.endpoint), s.save),
+  c.rootCard(c.t('ovpn.settings_title'), c.add(c.el('div', 'login'), row(c.t('vpn.port'), s.port), row(c.t('ovpn.subnet'), s.subnet),
+    row(c.t('ovpn.subnet6'), s.subnet6), row(c.t('ovpn.dns'), s.dns), row(c.t('ovpn.public_endpoint'), s.endpoint), s.save),
   c.el('p', 'muted', c.t('vpn.settings_note')), s.msg);
 }
 
 function wgState(v) {
   if (v.supported !== true) return c.t('vpn.unsupported');
-  if (c.str(v.state) === 'running') return c.t('vpn.state', { state: c.t('vpn.running') });
-  if (c.str(v.state) === 'failed') return c.t('vpn.state', { state: c.t('vpn.failed', { code: c.str(v.code) }) });
-  return c.t('vpn.state', { state: c.t('vpn.off') });
+  if (c.str(v.state) === 'running') return c.t('ovpn.state', { state: c.t('ovpn.running') });
+  if (c.str(v.state) === 'failed') return c.t('ovpn.state', { state: c.t('ovpn.failed', { code: c.str(v.code) }) });
+  return c.t('ovpn.state', { state: c.t('ovpn.off') });
 }
 
 function wgNote(v) {
-  if (c.str(v.register) === 'invalid') return c.t('vpn.register_invalid');
+  if (c.str(v.register) === 'invalid') return c.t('ovpn.register_invalid');
   if (c.str(v.mismatch) === 'running_while_off') return c.t('vpn.running_while_off');
   return '';
 }
 
 function online(p) {
-  if (p.online === true) return c.t('vpn.yes');
-  if (p.online === false) return c.t('vpn.no');
+  if (p.online === true) return c.t('ovpn.yes');
+  if (p.online === false) return c.t('ovpn.no');
   if (c.str(p.state) === 'removing') return c.t('vpn.removing');
-  return c.t('vpn.unknown');
+  return c.t('ovpn.unknown');
 }
 
 function handshake(p) {
   const age = c.num(p.handshake_age_s);
   if (age !== null) return c.t('vpn.ago', { s: age });
-  return c.num(p.rx_bytes) === 0 ? c.t('vpn.never') : c.t('vpn.unknown');
+  return c.num(p.rx_bytes) === 0 ? c.t('vpn.never') : c.t('ovpn.unknown');
 }
 
 function traffic(p) {
   const rx = c.num(p.rx_bytes);
   const tx = c.num(p.tx_bytes);
-  return rx === null || tx === null ? c.t('vpn.unknown') : c.t('vpn.traffic', { rx, tx });
+  return rx === null || tx === null ? c.t('ovpn.unknown') : c.t('ovpn.traffic', { rx, tx });
 }
 
 // forwarding: netd's word on the rules that let the clients out (brief N-13 4.9).
@@ -87,9 +87,9 @@ function forwarding(v) {
   const f = c.obj(v.forwarding);
   const st = c.str(f.state);
   if (c.str(v.state) !== 'running' && !c.str(v.mismatch)) return ['', ''];
-  if (st === 'unreachable' || st === 'refused') return [c.t('vpn.fwd_unreachable'), ''];
-  if (st !== 'active') return [c.t('vpn.fwd_wait', { state: st || 'off' }), ''];
-  if (f.forwarding !== true) return [c.t('vpn.fwd_off'), ''];
+  if (st === 'unreachable' || st === 'refused') return [c.t('ovpn.fwd_unreachable'), ''];
+  if (st !== 'active') return [c.t('ovpn.fwd_wait', { state: st || 'off' }), ''];
+  if (f.forwarding !== true) return [c.t('ovpn.fwd_off'), ''];
   const six = f.forwarding6 === true ? c.t('vpn.fwd_v6') : (c.str(f.reason6) === 'accept_ra' ? c.t('vpn.fwd_no_v6') : '');
   return [c.t('vpn.fwd_on'), six];
 }
@@ -125,7 +125,7 @@ function fillWG(v) {
     const tr = c.el('tr');
     const addr = [c.str(p.ipv4), c.str(p.ipv6)].filter(Boolean).join(', ');
     for (const text of [c.str(p.name), addr, online(p), handshake(p), traffic(p)]) tr.appendChild(c.el('td', '', text));
-    const del = c.el('button', '', c.t('vpn.delete'));
+    const del = c.el('button', '', c.t('ovpn.delete'));
     del.type = 'button';
     del.addEventListener('click', () => deletePeer(c.str(p.name)));
     return c.add(tr, c.add(c.el('td'), del));
@@ -150,12 +150,12 @@ async function loadWG() {
 function wgError(e) {
   switch (e.code) {
     case 'unavailable': return 'vpn.unreachable';
-    case 'exists': return 'vpn.exists';
+    case 'exists': return 'ovpn.exists';
     case 'full': return 'vpn.full';
     case 'conflict': return e.reason === 'peers_exist' ? 'vpn.peers_exist' : 'vpn.conflict';
     case 'not_configured': return 'vpn.no_endpoint';
-    case 'apply_failed': return 'vpn.apply_failed';
-    case 'invalid': return e.field === 'port' ? 'vpn.port_reserved' : 'vpn.invalid';
+    case 'apply_failed': return 'ovpn.apply_failed';
+    case 'invalid': return e.field === 'port' ? 'vpn.port_reserved' : 'ovpn.invalid';
     default: return e.key || 'error.unreachable';
   }
 }
@@ -173,7 +173,7 @@ async function wgCall(path, body, after, msg) {
   if (c === mine && n) await loadWG();
 }
 
-const switchWG = (state) => wgCall('/api/wg/state', { state }, () => c.say(n.wg.msg, 'vpn.done'));
+const switchWG = (state) => wgCall('/api/wg/state', { state }, () => c.say(n.wg.msg, 'ovpn.done'));
 const deletePeer = (name) => wgCall('/api/wg/peers/delete', { name }, () => c.say(n.wg.msg, 'vpn.deleted'));
 
 function addPeer() {
@@ -195,7 +195,7 @@ function saveSettings() {
   const dns = s.dns.value.split(',').map((x) => x.trim()).filter(Boolean);
   const body = { port: Number.isInteger(port) ? port : 0, subnet: s.subnet.value.trim(), subnet_ipv6: s.subnet6.value.trim(), dns,
     public_endpoint: s.endpoint.value.trim() };
-  return wgCall('/api/wg/settings', body, () => c.say(s.msg, 'vpn.saved'), s.msg);
+  return wgCall('/api/wg/settings', body, () => c.say(s.msg, 'ovpn.saved'), s.msg);
 }
 
 function hideIssued() {

@@ -58,7 +58,7 @@ function build() {
   c.add(n.form, c.add(c.el('label', '', c.t('tailscale.exit_node')), n.exit), n.adv.label, n.accept.label, n.ssh.label, n.dns.label,
     c.add(c.el('label', '', c.t('tailscale.routes', { n: MAX_ROUTES })), n.routes), c.button(c.t('tailscale.apply'), apply));
   const head = c.el('tr');
-  for (const k of [c.t('common.box.name'), c.t('common.link_addresses'), c.t('tailscale.peer_os'), c.t('tailscale.peer_seen'), c.t('tailscale.peer_exit')]) {
+  for (const k of [c.t('common.box.name'), c.t('common.link_addresses'), c.t('nav.system'), c.t('tailscale.peer_seen'), c.t('tailscale.peer_exit')]) {
     head.appendChild(c.el('th', '', k));
   }
   c.add(c.root, c.el('h1', '', c.t('page.tailscale.title')), c.el('p', 'muted', c.t('tailscale.intro')),

@@ -17,7 +17,7 @@ function build() {
   const w = { msg: c.el('p', 'notice'), state: c.el('p', 'muted'), body: c.el('tbody') };
   n.w = w;
   w.msg.setAttribute('role', 'alert');
-  const head = c.add(c.el('tr'), c.el('th', '', c.t('ports.col_port')), c.el('th', '', c.t('common.ookla_list')),
+  const head = c.add(c.el('tr'), c.el('th', '', c.t('iperfsrv.col_port')), c.el('th', '', c.t('common.ookla_list')),
     c.el('th', '', c.t('ports.col_rate')), c.el('th', '', c.t('ports.col_ratio')), c.el('th', '', c.t('common.speed_result')));
   c.add(c.root, c.el('h1', '', c.t('page.ports.title')));
   c.add(c.root, c.add(c.el('section', 'card'), c.el('p', 'muted', c.t('ports.hint')),
