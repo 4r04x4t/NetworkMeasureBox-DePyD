@@ -64,12 +64,15 @@ type Service struct {
 	Netd     Netd      // nil: nothing reported (tests)
 	Rand     io.Reader // key and serial source
 	Logf     func(code string)
+	// Forwarder reports whether nmb-adblock serves the clients (nil: never; the list is pushed).
+	Forwarder func() bool
 
-	mu       sync.Mutex
-	proc     Proc
-	failed   string
-	fwd      Forwarding
-	restarts int
+	mu        sync.Mutex
+	proc      Proc
+	failed    string
+	fwd       Forwarding
+	dnsSource string // what the running config pushes ("": not started)
+	restarts  int
 }
 
 func (s *Service) log(code string) {

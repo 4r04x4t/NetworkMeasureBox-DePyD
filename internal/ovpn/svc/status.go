@@ -33,20 +33,23 @@ type Status struct {
 	Settings   ovpn.Settings  `json:"settings"`
 	Clients    []ClientStatus `json:"clients"`
 	Forwarding Forwarding     `json:"forwarding"`
-	DNSSource  string         `json:"dns_source"` // list: the settings' resolvers are pushed
+	DNSSource  string         `json:"dns_source"` // list: the settings' resolvers; box: the box's forwarder
 }
 
 // Status reads the state, the register and, while running, the sessions.
 func (s *Service) Status(ctx context.Context) Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := Status{Settings: s.Store.Settings(), Forwarding: s.fwd, DNSSource: "list", Clients: []ClientStatus{}}
+	st := Status{Settings: s.Store.Settings(), Forwarding: s.fwd, DNSSource: DNSList, Clients: []ClientStatus{}}
 	running := s.proc != nil && !exited(s.proc)
 	switch {
 	case s.Bin == "":
 		st.State = StateNotInstalled
 	case running:
 		st.State = StateRunning
+		if s.dnsSource != "" {
+			st.DNSSource = s.dnsSource
+		}
 	case s.failed != "":
 		st.State, st.Reason = StateFailed, s.failed
 	default:

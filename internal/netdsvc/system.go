@@ -13,6 +13,7 @@ import (
 	"nmb/internal/obs/svclog"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"syscall"
 
@@ -142,7 +143,7 @@ func ServeSystem(stderr io.Writer) int {
 		st.Station = &s
 		return st
 	}
-	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, VPNUIDs: vpnUIDs(uid), Status: loop.Status, Mode: loop.Mode.Call,
+	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, VPNUIDs: vpnUIDs(uid), OVPNUIDs: ovpnUIDs(uid), OVPN: loop.OVPNCall, Status: loop.Status, Mode: loop.Mode.Call,
 		VPN: loop.VPNCall, Net: loop.Mode.NetCall, Forward: loop.ForwardCall, Flood: loop.FloodSet, Wifi: wifiRead, Station: sc.call, Clock: clk, Logf: logf}
 	if lerr == nil {
 		s.Log = lg
@@ -214,6 +215,15 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 func vpnUIDs(nmbd uint32) []uint32 {
 	if wg, ok := ooklasvc.LookupUID(readSmall(passwdPath), vpnUser); ok && wg != 0 && wg != nmbd {
 		return []uint32{wg}
+	}
+	return nil
+}
+
+// ovpnUIDs is nmb-ovpn's uid when that user exists (and is neither root, nmbd nor nmb-wg).
+func ovpnUIDs(nmbd uint32) []uint32 {
+	u, ok := ooklasvc.LookupUID(readSmall(passwdPath), ovpnUser)
+	if ok && u != 0 && u != nmbd && !slices.Contains(vpnUIDs(nmbd), u) {
+		return []uint32{u}
 	}
 	return nil
 }

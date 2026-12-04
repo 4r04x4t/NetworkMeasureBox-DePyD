@@ -11,8 +11,10 @@ package nft
 
 import (
 	"fmt"
-	"golang.org/x/sys/unix"
+	"net/netip"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 // Prefix is the name prefix of every table NMB owns.
@@ -82,6 +84,8 @@ const (
 	LimitOver // limit rate over U32/second burst U16 (packets)
 	MeterOver // update @Name { ip(6) saddr timeout limit rate over U32/second burst U16 } (U8: 4 or 6)
 	ConnOver  // add @Name { ip(6) saddr ct count over U32 } (U8: 4 or 6)
+	// N-14b:
+	Daddr // ip(6) daddr Net (adds meta nfproto of Net's family; with Neg: !=)
 )
 
 // Match is one condition; all matches of a rule must hold.
@@ -93,6 +97,7 @@ type Match struct {
 	U16  uint16
 	U32  uint32
 	MAC  [6]byte
+	Net  netip.Prefix // Daddr
 }
 
 // Verdicts and statements.
@@ -200,6 +205,10 @@ func validRule(r Rule) error {
 				return fmt.Errorf("limit 0")
 			}
 		case NfProto, ICMPType, ICMPv6Type, CtState, CtStatus, FibDaddr, FibSaddr, EtherSaddr, TCPSyn:
+		case Daddr:
+			if !m.Net.IsValid() || m.Net.Addr().Is4In6() || m.Net.Addr().Zone() != "" {
+				return fmt.Errorf("daddr %v", m.Net)
+			}
 		case LimitOver, MeterOver, ConnOver:
 			if err := validFlood(m); err != nil {
 				return err

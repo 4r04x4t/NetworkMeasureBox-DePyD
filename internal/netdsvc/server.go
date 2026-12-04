@@ -37,6 +37,9 @@ type Server struct {
 	// VPNUIDs may send the VPN verbs and nothing else (nmb-wg); root is in PeerUIDs.
 	VPNUIDs []uint32
 	VPN     func(ctx context.Context, r VPNRequest) VPNReply // nil: the VPN verbs are refused
+	// OVPNUIDs may send the OpenVPN verbs and nothing else (nmb-ovpn).
+	OVPNUIDs []uint32
+	OVPN     func(ctx context.Context, r OVPNRequest) OVPNReply // nil: the OpenVPN verbs are refused
 	// Wifi reads the Wi-Fi state (the read-only verb "wifi"); nil: refused.
 	Wifi func(ctx context.Context) WifiStatus
 	// Net runs the network settings verbs (net.get, net.set, net.confirm); nil: refused.
@@ -81,7 +84,8 @@ func (s *Server) handle(c *net.UnixConn) {
 	defer func() { _ = c.Close() }()
 	uid, ok := peerUID(c)
 	peer, vpnPeer := ok && slices.Contains(s.PeerUIDs, uid), ok && slices.Contains(s.VPNUIDs, uid)
-	if !peer && !vpnPeer {
+	ovpnPeer := ok && slices.Contains(s.OVPNUIDs, uid)
+	if !peer && !vpnPeer && !ovpnPeer {
 		if s.Logf != nil {
 			s.Logf("netd_peer_refused")
 		}
@@ -94,6 +98,9 @@ func (s *Server) handle(c *net.UnixConn) {
 	switch {
 	case err != nil:
 		b = []byte(`{"refused":"bad_request"}`)
+	case ovpnPeer || (uid == 0 && strings.HasPrefix(opOf(line), "ovpn.")):
+		b = s.ovpnVerb(line) // nmb-ovpn's uid gets nothing but its own verbs
+		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	case vpnPeer || (uid == 0 && strings.HasPrefix(opOf(line), "vpn.")):
 		b = s.vpnVerb(line) // nmb-wg's uid gets nothing but its own verbs
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))

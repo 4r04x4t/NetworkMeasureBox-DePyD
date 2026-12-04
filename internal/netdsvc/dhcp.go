@@ -146,6 +146,9 @@ func (a *applier) publish() {
 	if a.apAddr != nil && a.apAddr.Link != at.Link {
 		out.Segments = []segment{{Link: a.apAddr.Link, Addr: a.apAddr.Prefix.String()}}
 	}
+	if o := a.ovpnSegment(); o.Link != "" {
+		out.Segments = append(out.Segments, o) // OpenVPN's clients (N-14b)
+	}
 	if a.dnsPlan != nil {
 		if p, err := a.dnsPlan(); err == nil {
 			out.Upstreams, out.Fallback = addrStrings(p.Upstreams), addrStrings(p.Fallback)

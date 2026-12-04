@@ -82,7 +82,7 @@ with nmb-netd. Install steps, as root:
 3. `install -m 0644 systemd/nmb-wg.service /etc/systemd/system/ && systemctl daemon-reload`
 4. `systemctl enable --now nmb-wg.service`
 
-## OpenVPN server (nmb-ovpn, general build, package N-14a)
+## OpenVPN server (nmb-ovpn, general build, packages N-14a, N-14b)
 
 `nmb-ovpn.service` (`/usr/bin/nmb-ovpn --serve`, user `nmb-ovpn`, only `CAP_NET_ADMIN`, the device
 `/dev/net/tun` only) is the controller of the OpenVPN server. It keeps the settings, the PKI (EC P-256 CA
@@ -91,8 +91,9 @@ of 10 years, server and client certificates of 825 days, tls-crypt key, CRL) and
 on, from a config it writes itself (no script hook, no plugin). The program is not part of the image:
 install it with the package manager (`apt install openvpn`, `dnf install openvpn`); until then the status
 says `not_installed`. A client's private key is printed into its profile once and never kept. nmbd and root
-reach the controller over `/run/nmb-ovpn/ctl.sock`. In this slice nmb-netd does not yet open the port or
-NAT the clients (package N-14b); with netd's packet filter on, the server is not reachable from outside.
+reach the controller over `/run/nmb-ovpn/ctl.sock`. nmb-netd opens the OpenVPN port and forwards and
+masquerades the clients' range only while the server runs (table `nmb_ovpn`, package N-14b); the private
+networks stay closed to the clients unless `lan_access` is on. netd must run for the server to be reachable.
 Install steps, as root:
 
 1. `install -m 0755 nmb-ovpn /usr/bin/nmb-ovpn`

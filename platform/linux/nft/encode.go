@@ -158,8 +158,40 @@ func (e enc) match2(b *nl.Builder, m Match) {
 	}
 }
 
+// daddr is "meta nfproto F; ip(6) daddr & mask ==/!= net" (nft's form of a prefix match;
+// a full-length prefix has no bitwise).
+func (e enc) daddr(b *nl.Builder, m Match) {
+	p := m.Net.Masked()
+	proto, off := uint8(unix.NFPROTO_IPV6), uint32(24)
+	if p.Addr().Is4() {
+		proto, off = unix.NFPROTO_IPV4, 16
+	}
+	addr := p.Addr().AsSlice()
+	n := uint32(len(addr)) // #nosec G115 -- 4 or 16
+	e.meta(b, unix.NFT_META_NFPROTO)
+	e.cmp(b, unix.NFT_CMP_EQ, []byte{proto})
+	e.payload(b, unix.NFT_PAYLOAD_NETWORK_HEADER, off, n)
+	if p.Bits() < len(addr)*8 {
+		mask := make([]byte, len(addr))
+		for i := range p.Bits() {
+			mask[i/8] |= 0x80 >> (i % 8)
+		}
+		e.expr(b, "bitwise", func(b *nl.Builder) {
+			be32(b, unix.NFTA_BITWISE_SREG, unix.NFT_REG_1)
+			be32(b, unix.NFTA_BITWISE_DREG, unix.NFT_REG_1)
+			be32(b, unix.NFTA_BITWISE_LEN, n)
+			b.Nest(unix.NFTA_BITWISE_MASK, func(b *nl.Builder) { b.Bytes(unix.NFTA_DATA_VALUE, mask) })
+			b.Nest(unix.NFTA_BITWISE_XOR, func(b *nl.Builder) { b.Bytes(unix.NFTA_DATA_VALUE, make([]byte, len(addr))) })
+			be32(b, nftaBitwiseOp, 0)
+		})
+	}
+	e.cmp(b, cmpOp(m.Neg), addr)
+}
+
 func (e enc) match3(b *nl.Builder, m Match) {
 	switch m.Kind {
+	case Daddr:
+		e.daddr(b, m)
 	case FibDaddr:
 		e.fib(b, unix.NFTA_FIB_F_DADDR|unix.NFTA_FIB_F_IIF, unix.NFT_FIB_RESULT_ADDRTYPE)
 		e.cmp(b, cmpOp(m.Neg), e.host32(m.U32))

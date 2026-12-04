@@ -87,9 +87,16 @@ func WithVPN(links []Link) []Link {
 	return out
 }
 
-// vpnInput opens the box to the VPN's clients and the WireGuard port on every link; it goes
-// before the final drop of each input chain, and router mode's forward chain passes the clients.
+// vpnInput opens the box to the VPN's clients and the WireGuard port on every link; router
+// mode's forward chain passes the clients.
 func vpnInput(tables []nft.Table, v VPN) []nft.Table {
+	return beforeDrop(tables, []nft.Rule{rule(nft.Accept, iif(VPNLink)), rule(nft.Accept, udp(v.Port)...)},
+		[]nft.Rule{rule(nft.Accept, iif(VPNLink), nft.Match{Kind: nft.Oif, Neg: true, Name: VPNLink})})
+}
+
+// beforeDrop adds in to every input chain and fwd to router mode's forward chain, before the
+// final drop each of them ends with.
+func beforeDrop(tables []nft.Table, in, fwd []nft.Rule) []nft.Table {
 	out := slices.Clone(tables)
 	for i := range out {
 		t := &out[i]
@@ -99,14 +106,14 @@ func vpnInput(tables []nft.Table, v VPN) []nft.Table {
 			var add []nft.Rule
 			switch {
 			case ch.Hook == nft.HookInput:
-				add = []nft.Rule{rule(nft.Accept, iif(VPNLink)), rule(nft.Accept, udp(v.Port)...)}
+				add = in
 			case t.Name == TableNAT && ch.Hook == nft.HookForward:
-				add = []nft.Rule{rule(nft.Accept, iif(VPNLink), nft.Match{Kind: nft.Oif, Neg: true, Name: VPNLink})}
+				add = fwd
 			default:
 				continue
 			}
 			rs := slices.Clone(ch.Rules)
-			last := rs[len(rs)-1] // every input chain and router's forward chain end with a drop
+			last := rs[len(rs)-1]
 			ch.Rules = append(append(rs[:len(rs)-1], add...), last)
 		}
 	}
@@ -118,61 +125,70 @@ func vpnInput(tables []nft.Table, v VPN) []nft.Table {
 // from outside; the uplinks keep the forwarding guard; masquerade of both families towards the
 // uplinks (NAT66 for the ULA, as Python).
 func vpnTable(links []Link) nft.Table {
+	return tunnelTable(TableVPN, VPNLink, 10, nil, links)
+}
+
+// tunnelTable is a tunnel's table: established first, then the clients' own limits (limits),
+// then everything else from the clients, nothing new to them, the uplinks' forwarding guard
+// and masquerade towards the uplinks.
+func tunnelTable(name, link string, prio int32, limits []nft.Rule, links []Link) nft.Table {
 	fwd := []nft.Rule{
 		rule(nft.Accept, nft.Match{Kind: nft.CtState, U32: nft.StateEstablished | nft.StateRelated}),
 		rule(nft.Drop, nft.Match{Kind: nft.CtState, U32: nft.StateInvalid}),
-		rule(nft.Drop, iif(VPNLink), oif(VPNLink)),
-		rule(nft.Accept, iif(VPNLink)),
-		rule(nft.Drop, oif(VPNLink)),
+		rule(nft.Drop, iif(link), oif(link)),
 	}
+	fwd = append(append(fwd, limits...), rule(nft.Accept, iif(link)), rule(nft.Drop, oif(link)))
 	var post []nft.Rule
 	for _, l := range links {
 		if untrusted(l.Role) {
 			fwd = append(fwd, rule(nft.Accept, iif(l.Name), nft.Match{Kind: nft.CtStatus, U32: nft.StatusDNAT}),
 				rule(nft.Drop, iif(l.Name), nft.Match{Kind: nft.Oif, Neg: true, Name: l.Name}))
-			post = append(post, rule(nft.Masquerade, iif(VPNLink), oif(l.Name)))
+			post = append(post, rule(nft.Masquerade, iif(link), oif(l.Name)))
 		}
 	}
-	return nft.Table{Name: TableVPN, Comment: comment, Chains: []nft.Chain{
-		{Name: "forward", Type: nft.TypeFilter, Hook: nft.HookForward, Priority: nft.PrioFilter + 10, Rules: fwd},
-		{Name: "postrouting", Type: nft.TypeNAT, Hook: nft.HookPostrouting, Priority: nft.PrioSrcNAT + 5, Rules: post}}}
+	return nft.Table{Name: name, Comment: comment, Chains: []nft.Chain{
+		{Name: "forward", Type: nft.TypeFilter, Hook: nft.HookForward, Priority: nft.PrioFilter + prio, Rules: fwd},
+		{Name: "postrouting", Type: nft.TypeNAT, Hook: nft.HookPostrouting, Priority: nft.PrioSrcNAT + prio/2, Rules: post}}}
 }
 
 // vpnStep keeps nmb_vpn in step with the inputs and the link; it runs after every step.
 func (c *Controller) vpnStep(ctx context.Context, s *rtnl.Snapshot, links []Link) {
-	c.vpnOK = false
+	c.st.VPN, c.vpnOK = nil, false
 	if c.vpn == nil {
-		c.st.VPN = nil
-		c.dropVPN(ctx)
+		c.dropTable(ctx, TableVPN, &c.vpnApplied)
 		return
 	}
-	c.st.VPN = &VPNStatus{State: VPNNoLink, Port: c.vpn.Port}
-	if !vpnLink(s) {
-		c.dropVPN(ctx)
-		return
-	}
-	t := vpnTable(links)
-	if text := nft.Text(t); text != c.vpnApplied {
-		if err := c.Backend.Apply(ctx, []nft.Table{t}); err != nil {
-			c.st.VPN.State = VPNApplyFailed
-			return
-		}
-		c.vpnApplied = text
-	}
-	if d, err := c.Backend.Verify(ctx, t); d != "" || err != nil {
-		c.st.VPN.State = VPNVerifyFail
-		c.vpnApplied = "stale:" + c.vpnApplied
-		return
-	}
-	c.st.VPN.State, c.vpnOK = VPNActive, true
+	c.st.VPN = &VPNStatus{Port: c.vpn.Port}
+	c.st.VPN.State = c.tunnelStep(ctx, vpnLink(s), vpnTable(links), &c.vpnApplied)
+	c.vpnOK = c.st.VPN.State == VPNActive
 }
 
-func (c *Controller) dropVPN(ctx context.Context) {
-	if c.vpnApplied == "" {
+// tunnelStep applies and verifies a tunnel's table while its link is there, removes it
+// otherwise, and says which.
+func (c *Controller) tunnelStep(ctx context.Context, link bool, t nft.Table, applied *string) string {
+	if !link {
+		c.dropTable(ctx, t.Name, applied)
+		return VPNNoLink
+	}
+	if text := nft.Text(t); text != *applied {
+		if err := c.Backend.Apply(ctx, []nft.Table{t}); err != nil {
+			return VPNApplyFailed
+		}
+		*applied = text
+	}
+	if d, err := c.Backend.Verify(ctx, t); d != "" || err != nil {
+		*applied = "stale:" + *applied
+		return VPNVerifyFail
+	}
+	return VPNActive
+}
+
+func (c *Controller) dropTable(ctx context.Context, name string, applied *string) {
+	if *applied == "" {
 		return
 	}
-	if err := c.Backend.Remove(ctx, []string{TableVPN}); err == nil {
-		c.vpnApplied = ""
+	if err := c.Backend.Remove(ctx, []string{name}); err == nil {
+		*applied = ""
 	}
 }
 

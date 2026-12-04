@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	absvc "nmb/internal/adblock/svc"
 	"nmb/internal/ovpn"
 	"nmb/internal/testbed/clock"
 	"nmb/internal/wg/ctlproto"
@@ -281,5 +282,40 @@ func TestReconcileRestartsChild(t *testing.T) {
 	g.s.reconcile(context.Background())
 	if len(g.r.procs) != 2 || g.s.Status(context.Background()).State != StateRunning {
 		t.Fatal("not restarted")
+	}
+}
+
+// N-14b: the box's tunnel address is pushed while the forwarder serves, else the list; the
+// file form is nmb-adblock's.
+func TestPushedDNS(t *testing.T) {
+	dir := t.TempDir()
+	lan := filepath.Join(dir, "lan.json")
+	s := &Service{Forwarder: ForwarderFile(lan)}
+	set := ovpn.Defaults()
+	if d, src := s.pushedDNS(set); src != DNSList || len(d) != len(set.DNS) {
+		t.Fatalf("no file: %v %s", d, src)
+	}
+	if err := os.WriteFile(lan, []byte(`{"link":"br0","addr":"192.168.8.1/24"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := absvc.ReadLAN(lan); !ok {
+		t.Fatal("the test's file is not nmb-adblock's form")
+	}
+	d, src := s.pushedDNS(set)
+	if src != DNSBox || len(d) != 1 || d[0] != set.Subnet4.Addr().Next() {
+		t.Fatalf("forwarder: %v %s", d, src)
+	}
+	conf, err := ovpn.ServerConf{Settings: set, Dir: dir, Mgmt: filepath.Join(dir, "m"), User: "u", DNS: d}.Write()
+	if err != nil || !strings.Contains(string(conf), `push "dhcp-option DNS 10.9.0.1"`) || strings.Contains(string(conf), "1.1.1.1") {
+		t.Fatalf("%v\n%s", err, conf)
+	}
+	if err := os.WriteFile(lan, []byte(`{"addr":"x"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, src := s.pushedDNS(set); src != DNSList {
+		t.Fatal("a broken file counted as a forwarder")
+	}
+	if LANFile != absvc.LANFile {
+		t.Fatal("lan.json path differs from nmb-adblock's")
 	}
 }

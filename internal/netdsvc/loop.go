@@ -46,10 +46,13 @@ type Loop struct {
 	// LAN is router mode's LAN prefix for the forward check (nil: the mode's LAN plan).
 	LAN func() netip.Prefix
 
-	vpnOnce sync.Once
-	vpnCh   chan vpnCall
-	fwdOnce sync.Once
-	fwdCh   chan fwdCall
+	vpnOnce  sync.Once
+	vpnCh    chan vpnCall
+	ovpnOnce sync.Once
+	ovpnCh   chan ovpnCall
+	ovpnSeg  segment // the OpenVPN segment lan.json holds
+	fwdOnce  sync.Once
+	fwdCh    chan fwdCall
 
 	reaper     *link.Reaper
 	composer   *link.Composer
@@ -167,6 +170,7 @@ func (l *Loop) Run(ctx context.Context) {
 		if s := l.Kernel.Current(); s != nil {
 			l.step(ctx, s)
 		}
+		l.publishSegments()
 		l.modeStatus()
 		select {
 		case <-ctx.Done():
@@ -176,6 +180,8 @@ func (l *Loop) Run(ctx context.Context) {
 		case <-l.nudges(): // the page's flood settings (SEC-FLOOD)
 		case c := <-l.vpnCalls():
 			l.vpn(ctx, c)
+		case c := <-l.ovpnCalls():
+			l.ovpn(ctx, c)
 		case c := <-l.fwdCalls():
 			l.forward(ctx, c)
 		case c := <-calls:

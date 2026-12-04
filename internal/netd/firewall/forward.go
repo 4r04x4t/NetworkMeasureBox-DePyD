@@ -36,7 +36,9 @@ func (c *Controller) RequestForwarding(owner string, on bool) {
 func (c *Controller) forwarding() {
 	router := c.fwdOwners["router"] && c.router != nil && c.st.State == StateVerified
 	vpn := c.fwdOwners[OwnerVPN] && c.vpnOK
-	want, want6 := router || vpn, vpn && c.vpn != nil && c.vpn.Subnet6.IsValid() && c.raOK
+	ovpn := c.fwdOwners[OwnerOVPN] && c.ovpnOK
+	want := router || vpn || ovpn
+	want6 := c.raOK && ((vpn && c.vpn != nil && c.vpn.Subnet6.IsValid()) || (ovpn && c.ovpn != nil && c.ovpn.Subnet6.IsValid()))
 	c.st.FwdOwners = []string{}
 	for o := range c.fwdOwners {
 		c.st.FwdOwners = append(c.st.FwdOwners, o)
@@ -44,6 +46,9 @@ func (c *Controller) forwarding() {
 	sort.Strings(c.st.FwdOwners)
 	if c.st.VPN != nil && vpn && c.vpn.Subnet6.IsValid() && !c.raOK {
 		c.st.VPN.Reason6 = VPNRAUnsafe
+	}
+	if c.st.OVPN != nil && ovpn && c.ovpn.Subnet6.IsValid() && !c.raOK {
+		c.st.OVPN.Reason6 = VPNRAUnsafe
 	}
 	if c.Forward == nil {
 		c.st.Forwarding = false
@@ -54,6 +59,9 @@ func (c *Controller) forwarding() {
 	c.st.Forwarding = c.fwdOn
 	if c.st.VPN != nil {
 		c.st.VPN.Forwarding6 = c.fwd6On
+	}
+	if c.st.OVPN != nil {
+		c.st.OVPN.Forwarding6 = c.fwd6On
 	}
 }
 

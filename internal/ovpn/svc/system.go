@@ -68,7 +68,7 @@ func ServeSystem(stderr io.Writer) int {
 	defer stop()
 	s := &Service{Clock: clock.New(nil, nil), Store: Store{Dir: StateDir}, Bin: FindBin(), MgmtPath: MgmtSocket,
 		User: serviceUser, Mgmt: ovpn.Mgmt{Path: MgmtSocket}, Netd: NetdSocketClient{Path: NetdSocket},
-		Rand: rand.Reader, Logf: logf}
+		Rand: rand.Reader, Logf: logf, Forwarder: ForwarderFile(LANFile)}
 	s.Runner = execRunner{bin: s.Bin, out: stderr}
 	if rt, err := rtnl.Open(); err == nil {
 		defer func() { _ = rt.Close() }()

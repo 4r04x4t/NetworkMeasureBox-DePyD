@@ -65,10 +65,12 @@ func (s *Service) prepare() string {
 	if syncCCD(s.Store, reg.Clients) != nil {
 		return "ccd_write"
 	}
-	conf, err := ovpn.ServerConf{Settings: set, Dir: s.Store.Dir, Mgmt: s.MgmtPath, User: s.User, DNS: set.DNS}.Write()
+	dns, src := s.pushedDNS(set)
+	conf, err := ovpn.ServerConf{Settings: set, Dir: s.Store.Dir, Mgmt: s.MgmtPath, User: s.User, DNS: dns}.Write()
 	if err != nil {
 		return "conf_invalid"
 	}
+	s.dnsSource = src
 	if s.Store.Write(fileConf, conf) != nil {
 		return "conf_write"
 	}

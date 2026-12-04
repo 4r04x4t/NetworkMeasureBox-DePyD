@@ -70,6 +70,12 @@ func matchText(m Match) string {
 		return fmt.Sprintf("ct state %s0x%x", op(m.Neg), m.U32)
 	case FibDaddr:
 		return fmt.Sprintf("fib daddr . iif type %s%d", op(m.Neg), m.U32)
+	case Daddr:
+		fam := "ip6"
+		if m.Net.Addr().Is4() {
+			fam = "ip"
+		}
+		return fmt.Sprintf("%s daddr %s%s", fam, op(m.Neg), m.Net.Masked())
 	case EtherSaddr:
 		return fmt.Sprintf("ether saddr %s%x", op(m.Neg), m.MAC)
 	case LimitOver, MeterOver, ConnOver:
