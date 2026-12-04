@@ -233,11 +233,7 @@ func TestRefusalEndsRun(t *testing.T) {
 			}
 			// B2: refused = failed with no values, in raw too (the download had finished)
 			m := raw(t, res)
-			for _, k := range []string{"down_loaded_lat_ms", "bufferbloat_grade", "bufferbloat_delta_ms", "ping_us", "jitter_us"} {
-				if m[k] != nil {
-					t.Fatalf("refused run keeps %s = %v", k, m[k])
-				}
-			}
+			assertAbsent(t, m, "down_loaded_lat_ms", "bufferbloat_grade", "bufferbloat_delta_ms", "ping_us", "jitter_us")
 			if d, ok := m["download"].(map[string]any); ok && (d["window_bytes"] != nil || d["window_ns"] != nil || d["latency_loaded_ms"] != nil) {
 				t.Fatalf("refused run keeps window figures %v", d)
 			}
@@ -360,19 +356,40 @@ func TestUploadRandom(t *testing.T) {
 		b.run(req)
 		ups := paths(b.edge.requests(), "/__up")
 		for i, rq := range ups {
-			for off := 0; off+4096 <= len(rq.Data); off += 4096 {
-				h := sha256.Sum256(rq.Data[off : off+4096])
-				if seen[h] {
-					t.Fatalf("run %d body %d block %d repeats", run, i, off/4096)
-				}
-				seen[h] = true
-				if off == 0 && i == 0 {
-					firsts = append(firsts, h)
-				}
+			if h, ok := markBlocks(t, seen, rq.Data, run, i); ok && i == 0 {
+				firsts = append(firsts, h)
 			}
 		}
 	}
 	if len(firsts) != 2 || firsts[0] == firsts[1] {
 		t.Fatal("two runs sent the same data")
 	}
+}
+
+// assertAbsent fails if the raw record keeps any of the keys.
+func assertAbsent(t *testing.T, m map[string]any, keys ...string) {
+	t.Helper()
+	for _, k := range keys {
+		if m[k] != nil {
+			t.Fatalf("refused run keeps %s = %v", k, m[k])
+		}
+	}
+}
+
+// markBlocks records the hash of every aligned 4 KiB block of one upload body, failing on a
+// repeat, and returns the first block's hash (ok false when the body has no full block).
+func markBlocks(t *testing.T, seen map[[32]byte]bool, data []byte, run byte, body int) ([32]byte, bool) {
+	t.Helper()
+	var first [32]byte
+	for off := 0; off+4096 <= len(data); off += 4096 {
+		h := sha256.Sum256(data[off : off+4096])
+		if seen[h] {
+			t.Fatalf("run %d body %d block %d repeats", run, body, off/4096)
+		}
+		seen[h] = true
+		if off == 0 {
+			first = h
+		}
+	}
+	return first, len(data) >= 4096
 }

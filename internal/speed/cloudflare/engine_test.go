@@ -24,13 +24,7 @@ func TestFullRun(t *testing.T) {
 		t.Fatalf("engine %v", m["engine"])
 	}
 	// the size sequence of Cloudflare's own test, none above 25 MB, the last one repeated
-	var seq []string
-	for _, rq := range b.edge.requests() {
-		if rq.Target == "/__down?bytes=0" || !strings.HasPrefix(rq.Target, "/__down") {
-			continue
-		}
-		seq = append(seq, strings.TrimPrefix(rq.Target, "/__down?bytes="))
-	}
+	seq := downSizes(b.edge.requests())
 	counts := map[string]int{}
 	for _, s := range seq {
 		counts[s]++
@@ -171,15 +165,33 @@ func TestOneAddressPerRun(t *testing.T) {
 			if res.Reason != c.reason {
 				t.Fatalf("reason %q want %q", res.Reason, c.reason)
 			}
-			for _, d := range b.net.dialed() {
-				if d != c.want {
-					t.Fatalf("dialed %s, want only %s", d, c.want)
-				}
-			}
+			assertDialedOnly(t, b.net.dialed(), c.want)
 			if c.reason == "" && res.ServerIP+":443" != strings.Trim(strings.Replace(c.want, "]:", ":", 1), "[") {
 				t.Fatalf("server_ip %s", res.ServerIP)
 			}
 		})
+	}
+}
+
+// downSizes lists the byte counts of the download requests, the zero-byte probe left out.
+func downSizes(reqs []fakeReq) []string {
+	var seq []string
+	for _, rq := range reqs {
+		if rq.Target == "/__down?bytes=0" || !strings.HasPrefix(rq.Target, "/__down") {
+			continue
+		}
+		seq = append(seq, strings.TrimPrefix(rq.Target, "/__down?bytes="))
+	}
+	return seq
+}
+
+// assertDialedOnly fails if any dialed address is not want.
+func assertDialedOnly(t *testing.T, dialed []string, want string) {
+	t.Helper()
+	for _, d := range dialed {
+		if d != want {
+			t.Fatalf("dialed %s, want only %s", d, want)
+		}
 	}
 }
 

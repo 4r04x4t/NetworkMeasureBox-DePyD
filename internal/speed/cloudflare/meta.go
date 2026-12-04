@@ -130,37 +130,49 @@ type timing struct {
 // parseTiming reads server-timing values: entries "name;dur=<ms>;desc=..." separated by commas.
 // Numbers must be finite and in 0..60000 ms; at most maxTimings entries and L4 fields.
 func parseTiming(values []string) timing {
-	var t timing
-	var sum, req float64
-	var haveSum, haveReq bool
+	var acc timingAcc
 	n := 0
 	for _, v := range values {
 		for _, entry := range strings.Split(v, ",") {
 			if n++; n > maxTimings {
-				return t.finish(sum, req, haveSum, haveReq)
+				return acc.finish()
 			}
-			name, params := splitEntry(entry)
-			switch {
-			case name == "cfL4":
-				t.L4 = l4(params["desc"])
-			case name == "cfRequestDuration":
-				req, haveReq = dur(params["dur"])
-			case strings.HasPrefix(name, "cfSpeed"):
-				if d, ok := dur(params["dur"]); ok {
-					sum, haveSum = sum+d, true
-				}
-			}
+			acc.add(entry)
 		}
 	}
-	return t.finish(sum, req, haveSum, haveReq)
+	return acc.finish()
 }
 
-func (t timing) finish(sum, req float64, haveSum, haveReq bool) timing {
+// timingAcc collects the server-timing entries of one response.
+type timingAcc struct {
+	t                timing
+	sum, req         float64
+	haveSum, haveReq bool
+}
+
+// add takes one "name;param=value..." entry.
+func (a *timingAcc) add(entry string) {
+	name, params := splitEntry(entry)
 	switch {
-	case haveReq:
-		t.ServerMs = &req
-	case haveSum:
-		t.ServerMs = &sum
+	case name == "cfL4":
+		a.t.L4 = l4(params["desc"])
+	case name == "cfRequestDuration":
+		a.req, a.haveReq = dur(params["dur"])
+	case strings.HasPrefix(name, "cfSpeed"):
+		if d, ok := dur(params["dur"]); ok {
+			a.sum, a.haveSum = a.sum+d, true
+		}
+	}
+}
+
+// finish picks cfRequestDuration if present, else the cfSpeed* sum.
+func (a *timingAcc) finish() timing {
+	t := a.t
+	switch {
+	case a.haveReq:
+		t.ServerMs = &a.req
+	case a.haveSum:
+		t.ServerMs = &a.sum
 	}
 	return t
 }
