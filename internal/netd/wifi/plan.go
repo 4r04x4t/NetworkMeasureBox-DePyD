@@ -59,24 +59,7 @@ func (s Secret) GoString() string { return s.String() }
 // Load checks the raw values of the three sections; absent keys take their defaults.
 func Load(wifiSec, uplink, network map[string]string) (Plan, error) {
 	t := schema.Load()
-	get := func(sec string, raw map[string]string, k string) (string, error) {
-		key, ok := t.Lookup(sec + "." + k)
-		if !ok {
-			return "", fmt.Errorf("%s.%s: not in the spec", sec, k)
-		}
-		text, found := raw[k]
-		if !found {
-			text, _ = key.Effective()
-		}
-		if text == "" {
-			return "", nil
-		}
-		res := value.Check(key, text)
-		if !res.OK {
-			return "", fmt.Errorf("%s.%s: invalid", sec, k)
-		}
-		return res.Text, nil
-	}
+	get := func(sec string, raw map[string]string, k string) (string, error) { return checked(t, sec, raw, k) }
 	var p Plan
 	var errs []error
 	read := func(sec string, raw map[string]string, k string) string {
@@ -109,6 +92,26 @@ func Load(wifiSec, uplink, network map[string]string) (Plan, error) {
 	p.Sum = sha256.Sum256([]byte(strings.Join([]string{p.Manage, fmt.Sprint(p.Enabled), p.SSID, string(p.Pass),
 		fmt.Sprint(p.Hidden), p.Country, p.AP.sum()}, "\x00")))
 	return p, nil
+}
+
+// checked is key sec.k's value from raw (its default when absent), checked against the spec.
+func checked(t *schema.Table, sec string, raw map[string]string, k string) (string, error) {
+	key, ok := t.Lookup(sec + "." + k)
+	if !ok {
+		return "", fmt.Errorf("%s.%s: not in the spec", sec, k)
+	}
+	text, found := raw[k]
+	if !found {
+		text, _ = key.Effective()
+	}
+	if text == "" {
+		return "", nil
+	}
+	res := value.Check(key, text)
+	if !res.OK {
+		return "", fmt.Errorf("%s.%s: invalid", sec, k)
+	}
+	return res.Text, nil
 }
 
 func country(v string) string {
