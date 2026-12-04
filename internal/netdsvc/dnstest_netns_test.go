@@ -26,7 +26,10 @@ func TestDNSTestInNamespace(t *testing.T) {
 		b.Addr(a, "v0", netip.PrefixFrom(wan(1), 24))
 		b.Addr(z, "v1", netip.PrefixFrom(wan(2), 24))
 		var pc net.PacketConn
-		if err := z.Do(func() (err error) { pc, err = net.ListenPacket("udp4", netip.AddrPortFrom(wan(2), 53).String()); return err }); err != nil {
+		if err := z.Do(func() (err error) {
+			pc, err = net.ListenPacket("udp4", netip.AddrPortFrom(wan(2), 53).String())
+			return err
+		}); err != nil {
 			t.Fatal(err)
 		}
 		srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
@@ -39,7 +42,9 @@ func TestDNSTestInNamespace(t *testing.T) {
 		go func() { _ = srv.ActivateAndServe() }()
 		defer func() { _ = srv.Shutdown() }()
 		tester := DNSTester{Clock: clock.New(time.Unix(1700000000, 0), time.UTC),
-			Plan: func() (DNSPlan, error) { return DNSPlan{Upstreams: []netip.Addr{wan(2)}, Fallback: []netip.Addr{wan(3)}}, nil },
+			Plan: func() (DNSPlan, error) {
+				return DNSPlan{Upstreams: []netip.Addr{wan(2)}, Fallback: []netip.Addr{wan(3)}}, nil
+			},
 			Ask: func(ctx context.Context, s netip.Addr, name string) (ip netip.Addr, err error) {
 				derr := a.Do(func() error { ip, err = AskUDP(ctx, s, name); return nil })
 				if derr != nil {

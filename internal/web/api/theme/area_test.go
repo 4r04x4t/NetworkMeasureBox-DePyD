@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"nmb/internal/addons"
 	"nmb/internal/addons/check"
 	"nmb/internal/addons/format"
-	"nmb/internal/addons"
 	"nmb/internal/addons/store"
 	fake "nmb/internal/testbed/clock"
 	"nmb/internal/testbed/host"

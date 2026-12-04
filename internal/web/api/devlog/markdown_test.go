@@ -38,9 +38,13 @@ func mdOf(t *testing.T, b *bed) string {
 // MAC address, a token and a public address from any part never reach it.
 func TestDiagnosticsMarkdown(t *testing.T) {
 	b := newBedWith(t, area.MDParts{Scrub: llmScrub(t),
-		Links:   func(context.Context) []string { return []string{"eth9: up, MTU 1500, 192.168.1.20/24 02:11:22:33:44:55"} },
-		Routes:  func(context.Context) []string { return []string{"IPv4 default: link eth9, metric 0"} },
-		Results: func(context.Context) []string { return []string{"2026-12-03T08:00:00Z iperf3 scheduled ok, error: token="+fakeToken} },
+		Links: func(context.Context) []string {
+			return []string{"eth9: up, MTU 1500, 192.168.1.20/24 02:11:22:33:44:55"}
+		},
+		Routes: func(context.Context) []string { return []string{"IPv4 default: link eth9, metric 0"} },
+		Results: func(context.Context) []string {
+			return []string{"2026-12-03T08:00:00Z iperf3 scheduled ok, error: token=" + fakeToken}
+		},
 		Crashes: func(context.Context) []string { return []string{"nmbd: panic: runtime error"} }})
 	if w := b.do("GET", "/api/dev/diagnostics.md", "", false); w.Code != http.StatusUnauthorized && w.Code != http.StatusForbidden {
 		t.Fatalf("without a session: %d", w.Code)

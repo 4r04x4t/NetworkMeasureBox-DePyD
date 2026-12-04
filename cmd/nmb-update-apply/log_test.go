@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"nmb/internal/update"
 	fake "nmb/internal/testbed/clock"
+	"nmb/internal/update"
 )
 
 // TestLogRing (SMALLGAPS a): the helper's lines reach the journal and the ring file nmbd reads;

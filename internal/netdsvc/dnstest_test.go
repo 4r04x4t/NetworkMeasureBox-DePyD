@@ -69,7 +69,10 @@ func TestDNSTest(t *testing.T) {
 
 // NETGAPS 3: no server at all, or a choice that does not load, is a refusal without a query.
 func TestDNSTestRefusals(t *testing.T) {
-	ask := func(context.Context, netip.Addr, string) (netip.Addr, error) { t.Fatal("asked"); return netip.Addr{}, nil }
+	ask := func(context.Context, netip.Addr, string) (netip.Addr, error) {
+		t.Fatal("asked")
+		return netip.Addr{}, nil
+	}
 	clk := fake.New(time.Unix(1700000000, 0), time.UTC)
 	none := DNSTester{Clock: clk, Ask: ask, Plan: func() (DNSPlan, error) { return DNSPlan{}, nil }, Line: func() []netip.Addr { return nil }}
 	if r := none.Run(context.Background()); r.Code != CodeNoDNS || r.DNS != nil {

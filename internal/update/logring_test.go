@@ -77,7 +77,11 @@ func TestLogRingNoFollow(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan struct{})
-	go func() { _, _ = (&LogRing{Dir: fifo}).Write([]byte(line(2, "info"))); _, _ = TailLog(fifo, "", "", 0); close(done) }()
+	go func() {
+		_, _ = (&LogRing{Dir: fifo}).Write([]byte(line(2, "info")))
+		_, _ = TailLog(fifo, "", "", 0)
+		close(done)
+	}()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):

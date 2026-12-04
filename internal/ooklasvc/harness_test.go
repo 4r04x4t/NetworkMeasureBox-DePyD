@@ -4,9 +4,9 @@ package ooklasvc
 
 import (
 	"context"
+	"net/netip"
 	"os"
 	"path/filepath"
-	"net/netip"
 	"testing"
 	"time"
 

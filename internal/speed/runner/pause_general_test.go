@@ -190,7 +190,9 @@ func TestPauseOnBootTime(t *testing.T) {
 // engine runs again.
 func TestScheduledRetryAfterSkipsEngineOthersRun(t *testing.T) {
 	m := newMulti(t, nil, nil)
-	m.edit(func(c *speedconf.Settings) { c.Speedtest.Iperf3IntervalMin, c.Speedtest.LibreSpeed.IntervalMin = 15, 15 })
+	m.edit(func(c *speedconf.Settings) {
+		c.Speedtest.Iperf3IntervalMin, c.Speedtest.LibreSpeed.IntervalMin = 15, 15
+	})
 	m.ls.set(refusing(3600 * time.Second))
 	m.r.Start()
 	m.pass(2*time.Minute, time.Minute)
