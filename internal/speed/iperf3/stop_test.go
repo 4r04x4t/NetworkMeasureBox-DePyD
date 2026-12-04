@@ -321,7 +321,9 @@ func TestCPURecordAndLimit(t *testing.T) {
 	for _, tc := range []struct {
 		step    time.Duration
 		limited bool
-	}{{100 * time.Millisecond, false}, {2 * time.Second, true}} {
+	}{{100 * time.Millisecond, false}, {time.Hour, true}} {
+		// the run's elapsed fake time is whole driver steps and differs with the machine's speed
+		// (4 s on the Pi): the CPU figures are far on either side of 85 % of any such time
 		srv := startServer(t)
 		srv.Push(fakeserver.Script{})
 		clk := newClock()
