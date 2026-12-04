@@ -136,5 +136,15 @@
  "report.downloads.speed": "Teste de viteză (CSV)",
  "report.footer": "Cutie {box}, perioada {from} – {to}, generat {generated}, versiunea {version}.",
  "report.unsigned": "Acest fișier nu este semnat.",
+ "report.signed": "Acest fișier este semnat de această cutie cu cheia {key}. Verificare: nmbd --verify-report FIȘIER, apoi comparați cheia cu cea afișată de cutia dumneavoastră.",
+ "report.compare.title": "Comparație",
+ "report.compare.intro": "Testele de linie încheiate ale cutiei, pe motor și server, ca procent din viteza oferită introdusă de proprietar.",
+ "report.compare.country": "Fără comparație cu țara: această versiune nu are fișier de țară, deci nu se arată cifre naționale și nici instrumentul unei autorități.",
+ "report.compare.none": "Niciun test de linie încheiat de comparat în această perioadă.",
+ "report.compare.tests": "Teste",
+ "report.compare.down": "Descărcare medie",
+ "report.compare.down_share": "Procent din descărcarea oferită",
+ "report.compare.up": "Încărcare medie",
+ "report.compare.up_share": "Procent din încărcarea oferită",
  "report.button": "Raport SLA"
 }

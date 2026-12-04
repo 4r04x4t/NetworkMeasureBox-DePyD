@@ -136,5 +136,15 @@
  "report.downloads.speed": "Pruebas de velocidad (CSV)",
  "report.footer": "Equipo {box}, período {from} – {to}, generado {generated}, versión {version}.",
  "report.unsigned": "Este archivo no está firmado.",
+ "report.signed": "Este archivo está firmado por esta caja con la clave {key}. Compruébelo con: nmbd --verify-report ARCHIVO, y compare la clave con la que muestra su caja.",
+ "report.compare.title": "Comparación",
+ "report.compare.intro": "Las pruebas de línea completadas de la caja por motor y servidor, como porcentaje de la velocidad ofrecida que introdujo el propietario.",
+ "report.compare.country": "Sin comparación nacional: esta versión no tiene archivo de país, así que no se muestran cifras nacionales ni la herramienta de una autoridad.",
+ "report.compare.none": "No hay pruebas de línea completadas para comparar en este periodo.",
+ "report.compare.tests": "Pruebas",
+ "report.compare.down": "Descarga media",
+ "report.compare.down_share": "Porcentaje de la descarga ofrecida",
+ "report.compare.up": "Subida media",
+ "report.compare.up_share": "Porcentaje de la subida ofrecida",
  "report.button": "Informe SLA"
 }

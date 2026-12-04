@@ -50,6 +50,9 @@ type view struct {
 	Minutes                            table
 	MethodTitle                        string
 	Method                             []string
+	CompareTitle, CompareIntro         string
+	CompareCountry, CompareNone        string
+	Compare                            table
 	DownloadsTitle                     string
 	Downloads                          []link
 	Footer, Unsigned                   string
@@ -100,6 +103,10 @@ func Render(ctx context.Context, c Catalogue, lang string, d *Data) ([]byte, err
 	v.Footer = r.t("report.footer", "box", orUnknown(r, d.BoxID), "from", r.time(d.Start), "to", r.time(d.End),
 		"generated", r.time(d.Generated), "version", orUnknown(r, d.Version))
 	v.Unsigned = r.t("report.unsigned")
+	if d.KeyFingerprint != "" {
+		v.Unsigned = r.t("report.signed", "key", d.KeyFingerprint)
+	}
+	r.comparison(&v, d, &rep)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

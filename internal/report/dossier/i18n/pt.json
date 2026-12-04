@@ -136,5 +136,15 @@
  "report.downloads.speed": "Testes de velocidade (CSV)",
  "report.footer": "Equipamento {box}, período {from} – {to}, gerado em {generated}, versão {version}.",
  "report.unsigned": "Este ficheiro não está assinado.",
+ "report.signed": "Este ficheiro está assinado por esta caixa com a chave {key}. Verifique com: nmbd --verify-report FICHEIRO, e compare a chave com a que a sua caixa mostra.",
+ "report.compare.title": "Comparação",
+ "report.compare.intro": "Os testes de linha concluídos da caixa por motor e servidor, como percentagem da velocidade oferecida introduzida pelo proprietário.",
+ "report.compare.country": "Sem comparação nacional: esta versão não tem ficheiro do país, por isso não são mostrados números nacionais nem a ferramenta de uma autoridade.",
+ "report.compare.none": "Nenhum teste de linha concluído para comparar neste período.",
+ "report.compare.tests": "Testes",
+ "report.compare.down": "Download médio",
+ "report.compare.down_share": "Percentagem do download oferecido",
+ "report.compare.up": "Upload médio",
+ "report.compare.up_share": "Percentagem do upload oferecido",
  "report.button": "Relatório SLA"
 }
