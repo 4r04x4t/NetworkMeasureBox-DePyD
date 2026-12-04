@@ -1356,5 +1356,8 @@
   "shell.toast_done": "Accepted by the box.",
   "shell.unsaved": "There are unsaved changes on this page. Leave it anyway?",
   "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
-  "dashboard.glance_pair": "{label}: {value}"
+  "dashboard.glance_pair": "{label}: {value}",
+  "network.lan_help": "The name of the port your devices are on, for example eth1. The Links table below lists the names.",
+  "network.wan_help": "The name of the port towards the internet or the provider's modem.",
+  "network.dmz_help": "Only for a third port with devices that must be reachable from outside. Leave it empty otherwise."
 }

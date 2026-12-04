@@ -1356,5 +1356,8 @@
   "shell.toast_done": "Aceptado por el equipo.",
   "shell.unsaved": "Hay cambios sin guardar en esta página. ¿Salir de todos modos?",
   "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
-  "dashboard.glance_pair": "{label}: {value}"
+  "dashboard.glance_pair": "{label}: {value}",
+  "network.lan_help": "El nombre del puerto al que están conectados sus dispositivos, por ejemplo eth1. La tabla de enlaces de abajo muestra los nombres.",
+  "network.wan_help": "El nombre del puerto hacia Internet o el módem del proveedor.",
+  "network.dmz_help": "Solo para un tercer puerto con dispositivos que deben ser accesibles desde fuera. Si no, déjelo vacío."
 }

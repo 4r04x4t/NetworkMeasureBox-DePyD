@@ -1356,5 +1356,8 @@
   "shell.toast_done": "Accettato dal box.",
   "shell.unsaved": "In questa pagina ci sono modifiche non salvate. Uscire comunque?",
   "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
-  "dashboard.glance_pair": "{label}: {value}"
+  "dashboard.glance_pair": "{label}: {value}",
+  "network.lan_help": "Il nome della porta a cui sono collegati i tuoi dispositivi, per esempio eth1. La tabella dei collegamenti qui sotto riporta i nomi.",
+  "network.wan_help": "Il nome della porta verso Internet o il modem del fornitore.",
+  "network.dmz_help": "Solo per una terza porta con dispositivi che devono essere raggiungibili dall'esterno. Altrimenti lascialo vuoto."
 }

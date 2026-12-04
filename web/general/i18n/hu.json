@@ -1356,5 +1356,8 @@
   "shell.toast_done": "Az eszköz elfogadta.",
   "shell.unsaved": "Az oldalon nem mentett módosítások vannak. Mégis elhagyja?",
   "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
-  "dashboard.glance_pair": "{label}: {value}"
+  "dashboard.glance_pair": "{label}: {value}",
+  "network.lan_help": "Annak a portnak a neve, amelyen az eszközei vannak, például eth1. A nevek lent, a Kapcsolatok táblázatban láthatók.",
+  "network.wan_help": "Az internet vagy a szolgáltató modemje felé néző port neve.",
+  "network.dmz_help": "Csak egy harmadik porthoz, amelyen kívülről elérhető eszközök vannak. Egyébként hagyja üresen."
 }

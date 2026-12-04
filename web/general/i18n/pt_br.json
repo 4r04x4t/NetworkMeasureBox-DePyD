@@ -1356,5 +1356,8 @@
   "shell.toast_done": "Aceito pela caixa.",
   "shell.unsaved": "Há alterações não salvas nesta página. Sair mesmo assim?",
   "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
-  "dashboard.glance_pair": "{label}: {value}"
+  "dashboard.glance_pair": "{label}: {value}",
+  "network.lan_help": "O nome da porta onde estão seus dispositivos, por exemplo eth1. A tabela de links abaixo mostra os nomes.",
+  "network.wan_help": "O nome da porta para a internet ou para o modem do provedor.",
+  "network.dmz_help": "Apenas para uma terceira porta com dispositivos que devem ser acessíveis de fora. Caso contrário, deixe vazio."
 }

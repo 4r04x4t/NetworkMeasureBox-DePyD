@@ -121,6 +121,9 @@ func load(dir string) (Source, error) {
 	for _, p := range s.Tables.Pages {
 		names = append(names, "pages/"+p.ID+"/page.js")
 	}
+	if b, err := os.ReadFile(filepath.Join(dir, "shell", "ui.js")); err == nil { // #nosec G304 -- the same; optional (the router UI has none)
+		s.Files["shell/ui.js"] = string(b)
+	}
 	for _, name := range names {
 		b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name))) // #nosec G304 -- a build tool reading its source tree
 		if err != nil {
@@ -218,12 +221,22 @@ func asset(base, ext, typ string, raw []byte) File {
 	return File{Name: "assets/" + name + ".gz", URL: "/assets/" + name, Type: typ, ETag: `"` + h + `"`, Gzip: gz(raw), Raw: len(raw)}
 }
 
+// shellScript is the shell's one module: shell/ui.js (helpers and feedback, package UX) and then
+// shell/shell.js, joined so that both share one scope; each file keeps its own size limit. A source
+// tree without shell/ui.js (the router UI) builds exactly as before.
+func shellScript(s Source) string {
+	if ui, ok := s.Files["shell/ui.js"]; ok {
+		return ui + "\n" + s.Files["shell/shell.js"]
+	}
+	return s.Files["shell/shell.js"]
+}
+
 // Build makes dist from the sources.
 func Build(s Source) (Output, error) {
 	var out Output
 	fixed := map[string]File{
 		"app.css":  asset("app", "css", typeCSS, []byte(s.Files["styles/app.css"])),
-		"shell.js": asset("shell", "js", typeJS, trimJS(s.Files["shell/shell.js"])),
+		"shell.js": asset("shell", "js", typeJS, trimJS(shellScript(s))),
 		"icon.svg": asset("icon", "svg", typeSVG, []byte(s.Files["shell/icon.svg"])),
 	}
 	modules := map[string]File{}

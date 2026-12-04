@@ -1356,5 +1356,8 @@
   "shell.toast_done": "Von der Box angenommen.",
   "shell.unsaved": "Auf dieser Seite gibt es ungespeicherte Änderungen. Trotzdem verlassen?",
   "dashboard.glance_down_up": "↓ {down} · ↑ {up}",
-  "dashboard.glance_pair": "{label}: {value}"
+  "dashboard.glance_pair": "{label}: {value}",
+  "network.lan_help": "Der Name des Anschlusses, an dem Ihre Geräte hängen, zum Beispiel eth1. Die Tabelle „Verbindungen“ unten nennt die Namen.",
+  "network.wan_help": "Der Name des Anschlusses zum Internet oder zum Modem des Anbieters.",
+  "network.dmz_help": "Nur für einen dritten Anschluss mit Geräten, die von außen erreichbar sein müssen. Sonst leer lassen."
 }
