@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	nmbclock "nmb/internal/clock"
+	"nmb/internal/netd/wifi"
 	"nmb/platform/linux/nl80211"
 )
 
@@ -116,5 +117,62 @@ func TestServerWifi(t *testing.T) {
 	}
 	if _, err := CallWifi(ctx, dialFor(nil), clk); !errors.Is(err, ErrRefused) {
 		t.Fatalf("no reader: %v", err)
+	}
+}
+
+// The station verbs reach Station; an unknown wifi.* op and a server without a station refuse.
+func TestServerStationVerbs(t *testing.T) {
+	clk := nmbclock.New(nil, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	me := uint32(os.Getuid()) // #nosec G115 -- a uid fits
+	var got []string
+	dialFor := func(fn func(context.Context, WifiRequest) WifiReply) Dial {
+		sock := filepath.Join(t.TempDir(), "netd.sock")
+		ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &Server{Listener: ln, PeerUIDs: []uint32{me}, Clock: clk, Station: fn, Status: func() Status { return Status{} }}
+		go func() { _ = s.Serve(ctx) }()
+		return func(ctx context.Context) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", sock)
+		}
+	}
+	dial := dialFor(func(_ context.Context, r WifiRequest) WifiReply {
+		got = append(got, r.Op)
+		return WifiReply{Station: wifi.Status{State: wifi.StateConnecting, Iface: "wlan9"}}
+	})
+	for _, op := range []string{OpWifiScan, OpWifiConnect, OpWifiDisconnect} {
+		a, err := CallWifiOp(ctx, dial, clk, op)
+		if err != nil || a.Station.Iface != "wlan9" {
+			t.Fatalf("%s: %+v %v", op, a, err)
+		}
+	}
+	if len(got) != 3 {
+		t.Fatalf("ops %v", got)
+	}
+	if _, err := CallWifiOp(ctx, dial, clk, "wifi.psk"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("unknown op: %v", err)
+	}
+	if _, err := CallWifiOp(ctx, dialFor(nil), clk, OpWifiScan); !errors.Is(err, ErrRefused) {
+		t.Fatalf("no station: %v", err)
+	}
+}
+
+// stationCtl applies a changed plan once and reports a station that does not run.
+func TestStationCtl(t *testing.T) {
+	n := 0
+	sc := &stationCtl{st: wifi.New(wifi.Paths{Dir: t.TempDir(), Root: t.TempDir()}, nil, func(string) (int, error) { return 1, nil }),
+		plan: func() (wifi.Plan, error) { n++; return wifi.Plan{}, nil }}
+	ctx := context.Background()
+	sc.sync(ctx)
+	sc.sync(ctx)
+	if n != 2 || sc.st.Status().State != wifi.StateOff {
+		t.Fatalf("n=%d %+v", n, sc.st.Status())
+	}
+	if r := sc.call(ctx, WifiRequest{Op: OpWifiConnect}); r.Error != "not_running" {
+		t.Fatalf("%+v", r)
 	}
 }

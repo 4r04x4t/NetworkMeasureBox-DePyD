@@ -93,7 +93,8 @@ func (h *History) startWifi(dial netdsvc.Dial) {
 // wifiArea registers wifi.status over nmb-netd's read-only verb.
 func wifiArea(dial netdsvc.Dial, clk clock.Clock) area {
 	return func(srv *server.Server, _ routerd.GeneralParts) error {
-		a, err := wifi.New(func(ctx context.Context) (any, error) { return netdsvc.CallWifi(ctx, dial, clk) })
+		a, err := wifi.New(func(ctx context.Context) (any, error) { return netdsvc.CallWifi(ctx, dial, clk) },
+			func(ctx context.Context, op string) (any, error) { return netdsvc.CallWifiOp(ctx, dial, clk, op) })
 		if err != nil {
 			return err
 		}

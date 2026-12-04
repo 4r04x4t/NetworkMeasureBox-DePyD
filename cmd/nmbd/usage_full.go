@@ -13,6 +13,7 @@ const usage = `Usage: nmbd --help | --version | --daemon | --status [--json] | -
             | --import-python FILE | --verify-report FILE [SIG]
             | --update-check | --update-apply [--yes]
             | --mode MODE [--lan IF --wan IF [--dmz IF]] | --mode-confirm ID
+            | --wifi scan|connect|disconnect|status
 
 nmbd is the native NetworkMeasureBox program. --help and --version change
 nothing and need no root.
@@ -152,6 +153,14 @@ Options:
                300 s, also by a restart, unless it is confirmed.
   --mode-confirm ID
                as root: keep the change ID made by --mode.
+  --wifi scan|connect|disconnect|status
+               as root: drive nmb-netd's Wi-Fi station on the interface of
+               [wifi] manage (none by default; an interface netplan or
+               NetworkManager manages is refused). connect joins the
+               network of [wifi_uplink] ssid and password (WPA2/WPA3-
+               Personal, or open without a password); scan starts a scan;
+               disconnect leaves the network. It prints the station's state
+               as one JSON line, never the password.
   --verify-report FILE [SIG]
                check that a report (dossier or CSV) was signed by a box
                and not changed since: the signature is the file's last
@@ -165,16 +174,16 @@ in the state ok, --results and --outages when every row was printed
 (also none), --speedtest when every row of the test is ok,
 --speedtest-cancel when the daemon answered, --speedtest-direct when its
 run ended well, --web-password and --web-password-clear when the
-file was written or removed, --config-* when done, and --mode and
---mode-confirm when netd took the change, --verify-report when the
-signature is good; 2 for any
+file was written or removed, --config-* when done, --mode and
+--mode-confirm when netd took the change, --wifi when netd answered
+without an error, --verify-report when the signature is good; 2 for any
 other use; 1 when the output cannot be written, the build information is
 missing, the daemon cannot start (no seccomp filter, run folder refused,
 another instance running), --status found no daemon, a record that is
 not fresh, or a state other than ok, --results or --outages could not
 ask the daemon or got a bad answer, --speedtest was refused, could not
 ask the daemon or had a row that is not ok, --speedtest-direct failed,
-or --web-password, a --config-* or a --mode command was refused (its
-reason code on stderr), or --verify-report found no good signature;
+or --web-password, a --config-*, a --mode or a --wifi command was refused
+(its reason code on stderr), or --verify-report found no good signature;
 70 after a panic.
 `

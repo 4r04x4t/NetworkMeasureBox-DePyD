@@ -37,9 +37,11 @@ type Server struct {
 	VPNUIDs []uint32
 	VPN     func(ctx context.Context, r VPNRequest) VPNReply // nil: the VPN verbs are refused
 	// Wifi reads the Wi-Fi state (the read-only verb "wifi"); nil: refused.
-	Wifi  func(ctx context.Context) WifiStatus
-	Clock clock.Clock
-	Logf  func(code string)
+	Wifi func(ctx context.Context) WifiStatus
+	// Station runs the Wi-Fi station verbs (wifi.scan, wifi.connect, wifi.disconnect); nil: refused.
+	Station func(ctx context.Context, r WifiRequest) WifiReply
+	Clock   clock.Clock
+	Logf    func(code string)
 }
 
 // Serve accepts until ctx ends or the listener fails; one connection at a time is enough for a
@@ -89,6 +91,9 @@ func (s *Server) handle(c *net.UnixConn) {
 		b, _ = json.Marshal(s.Status()) // plain types
 	case string(line) == opWifi:
 		b = s.wifi()
+	case strings.HasPrefix(opOf(line), "wifi."):
+		b = s.wifiOpVerb(line)
+		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))
 	default:
 		b = s.mode(line)
 		_ = c.SetDeadline(s.Clock.Wall().Add(ioBound))

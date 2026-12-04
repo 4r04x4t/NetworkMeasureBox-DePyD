@@ -11030,6 +11030,58 @@
       }
     },
     {
+      "desc": "wifi.manage: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "wifi.manage",
+              "line": 2
+            }
+          ],
+          "values": {
+            "wifi.manage": ""
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-481",
+      "input": {
+        "file": "[wifi]\nmanage = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "wifi.manage: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "wifi.manage",
+              "line": 2
+            }
+          ],
+          "values": {
+            "wifi.manage": ""
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-482",
+      "input": {
+        "file": "[wifi]\nmanage = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "wifi_share.address: a control character loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -11045,7 +11097,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-481",
+      "id": "config.load.bad-values-every-key-483",
       "input": {
         "file": "[wifi_share]\naddress = a\u0007b\n"
       },
@@ -11071,7 +11123,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-482",
+      "id": "config.load.bad-values-every-key-484",
       "input": {
         "file": "[wifi_share]\naddress = __KEEP_CURRENT__\n"
       },
@@ -11097,7 +11149,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-483",
+      "id": "config.load.bad-values-every-key-485",
       "input": {
         "file": "[wifi_share]\nenabled = a\u0007b\n"
       },
@@ -11123,7 +11175,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-484",
+      "id": "config.load.bad-values-every-key-486",
       "input": {
         "file": "[wifi_share]\nenabled = __KEEP_CURRENT__\n"
       },
@@ -11149,7 +11201,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-485",
+      "id": "config.load.bad-values-every-key-487",
       "input": {
         "file": "[wifi_share]\nlan_interface = a\u0007b\n"
       },
@@ -11175,7 +11227,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-486",
+      "id": "config.load.bad-values-every-key-488",
       "input": {
         "file": "[wifi_share]\nlan_interface = __KEEP_CURRENT__\n"
       },
@@ -11201,61 +11253,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-487",
-      "input": {
-        "file": "[wifi_uplink]\nenabled = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "wifi_uplink.enabled: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "wifi_uplink.enabled",
-              "line": 2
-            }
-          ],
-          "values": {
-            "wifi_uplink.enabled": "false"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-488",
-      "input": {
-        "file": "[wifi_uplink]\nenabled = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "wifi_uplink.hidden: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "wifi_uplink.hidden",
-              "line": 2
-            }
-          ],
-          "values": {
-            "wifi_uplink.hidden": "false"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-489",
       "input": {
-        "file": "[wifi_uplink]\nhidden = a\u0007b\n"
+        "file": "[wifi_uplink]\nenabled = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -11290,6 +11290,58 @@
       }
     },
     {
+      "desc": "wifi_uplink.enabled: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "wifi_uplink.enabled",
+              "line": 2
+            }
+          ],
+          "values": {
+            "wifi_uplink.enabled": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-490",
+      "input": {
+        "file": "[wifi_uplink]\nenabled = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "wifi_uplink.hidden: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "wifi_uplink.hidden",
+              "line": 2
+            }
+          ],
+          "values": {
+            "wifi_uplink.hidden": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-491",
+      "input": {
+        "file": "[wifi_uplink]\nhidden = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "wifi_uplink.hidden: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -11305,7 +11357,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-490",
+      "id": "config.load.bad-values-every-key-492",
       "input": {
         "file": "[wifi_uplink]\nhidden = __KEEP_CURRENT__\n"
       },
@@ -11331,7 +11383,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-491",
+      "id": "config.load.bad-values-every-key-493",
       "input": {
         "file": "[wifi_uplink]\ninterface = a\u0007b\n"
       },
@@ -11357,7 +11409,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-492",
+      "id": "config.load.bad-values-every-key-494",
       "input": {
         "file": "[wifi_uplink]\ninterface = __KEEP_CURRENT__\n"
       },
@@ -11383,7 +11435,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-493",
+      "id": "config.load.bad-values-every-key-495",
       "input": {
         "file": "[wifi_uplink]\npassword = a\u0007b\n"
       },
@@ -11409,7 +11461,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-494",
+      "id": "config.load.bad-values-every-key-496",
       "input": {
         "file": "[wifi_uplink]\npassword = __KEEP_CURRENT__\n"
       },
@@ -11435,7 +11487,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-495",
+      "id": "config.load.bad-values-every-key-497",
       "input": {
         "file": "[wifi_uplink]\nssid = a\u0007b\n"
       },
@@ -11461,7 +11513,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-496",
+      "id": "config.load.bad-values-every-key-498",
       "input": {
         "file": "[wifi_uplink]\nssid = __KEEP_CURRENT__\n"
       },
@@ -11487,61 +11539,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-497",
-      "input": {
-        "file": "[wireguard]\ndns = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "wireguard.dns: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "wireguard.dns",
-              "line": 2
-            }
-          ],
-          "values": {
-            "wireguard.dns": "1.1.1.1,2606:4700:4700::1111"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-498",
-      "input": {
-        "file": "[wireguard]\ndns = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "wireguard.enabled: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "wireguard.enabled",
-              "line": 2
-            }
-          ],
-          "values": {
-            "wireguard.enabled": "false"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-499",
       "input": {
-        "file": "[wireguard]\nenabled = a\u0007b\n"
+        "file": "[wireguard]\ndns = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -11602,6 +11602,58 @@
       }
     },
     {
+      "desc": "wireguard.dns: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "wireguard.dns",
+              "line": 2
+            }
+          ],
+          "values": {
+            "wireguard.dns": "1.1.1.1,2606:4700:4700::1111"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-500",
+      "input": {
+        "file": "[wireguard]\ndns = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "wireguard.enabled: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "wireguard.enabled",
+              "line": 2
+            }
+          ],
+          "values": {
+            "wireguard.enabled": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-501",
+      "input": {
+        "file": "[wireguard]\nenabled = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "wireguard.enabled: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -11617,7 +11669,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-500",
+      "id": "config.load.bad-values-every-key-502",
       "input": {
         "file": "[wireguard]\nenabled = __KEEP_CURRENT__\n"
       },
@@ -11643,7 +11695,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-501",
+      "id": "config.load.bad-values-every-key-503",
       "input": {
         "file": "[wireguard]\nport = a\u0007b\n"
       },
@@ -11669,7 +11721,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-502",
+      "id": "config.load.bad-values-every-key-504",
       "input": {
         "file": "[wireguard]\nport = __KEEP_CURRENT__\n"
       },
@@ -11695,7 +11747,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-503",
+      "id": "config.load.bad-values-every-key-505",
       "input": {
         "file": "[wireguard]\npublic_endpoint = a\u0007b\n"
       },
@@ -11721,7 +11773,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-504",
+      "id": "config.load.bad-values-every-key-506",
       "input": {
         "file": "[wireguard]\npublic_endpoint = __KEEP_CURRENT__\n"
       },
@@ -11747,7 +11799,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-505",
+      "id": "config.load.bad-values-every-key-507",
       "input": {
         "file": "[wireguard]\nsubnet = a\u0007b\n"
       },
@@ -11773,7 +11825,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-506",
+      "id": "config.load.bad-values-every-key-508",
       "input": {
         "file": "[wireguard]\nsubnet = __KEEP_CURRENT__\n"
       },
@@ -11799,35 +11851,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-507",
+      "id": "config.load.bad-values-every-key-509",
       "input": {
         "file": "[wireguard]\nsubnet_ipv6 = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "wireguard.subnet_ipv6: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "wireguard.subnet_ipv6",
-              "line": 2
-            }
-          ],
-          "values": {
-            "wireguard.subnet_ipv6": "fd42:42:42::1/64"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-508",
-      "input": {
-        "file": "[wireguard]\nsubnet_ipv6 = __KEEP_CURRENT__\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -11854,6 +11880,32 @@
       "id": "config.load.bad-values-every-key-51",
       "input": {
         "file": "[duckdns]\nupdate_interval_min = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "wireguard.subnet_ipv6: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "wireguard.subnet_ipv6",
+              "line": 2
+            }
+          ],
+          "values": {
+            "wireguard.subnet_ipv6": "fd42:42:42::1/64"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-510",
+      "input": {
+        "file": "[wireguard]\nsubnet_ipv6 = __KEEP_CURRENT__\n"
       },
       "provenance": {
         "added": "2026-11-30",

@@ -188,8 +188,8 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		// sandbox.Require (TestFullStartsAreRequireThenRun), and the refusal; every value they
 		// are given is built by internal/fulld, which names no way in (its TestOnlyValuesOfRouterd).
 		fullSource + " Run": 1, fullSource + " Status": 1, fullSource + " Results": 1, fullSource + " SpeedTest": 1,
-		fullSource + " CallRoot":    1,  // P-02: updateEntry asks the daemon, behind Require
-		fullSource + " RefuseStart": 12, // SETTINGS-ALL: startConfig; M-10: --ookla-*; N-03: modeEntry; C-02c: importPython; P-02: updateEntry
+		fullSource + " CallRoot":    1,  // P-02: updateEntry; N-07: wifiEntry asks the daemon, behind Require
+		fullSource + " RefuseStart": 13, // SETTINGS-ALL: startConfig; M-10: --ookla-*; N-03: modeEntry; C-02c: importPython; P-02: updateEntry; N-07: wifiEntry
 		// RT-WEB-2: where the web page's own speed settings live (the stick's mount-checked opener,
 		// the file's rule, the engine's limits): the result type of routerWebSettings and its literal.
 		// It is handed into WebDeps and its reader into the settings read; nothing is opened here.
@@ -254,6 +254,7 @@ var reviewedFiles = map[string]struct {
 	// N-03 part 3: the parser of --mode and --mode-confirm (the run is profile_full.go's
 	// modeEntry, behind sandbox.Require; nmb-netd decides)
 	"mode_full.go": {"!router", []string{"errors", "flag", "io", "nmb/internal/fulld", "strings"}},
+	"wifi_full.go": {"!router", []string{"errors", "strings"}},
 	// P-10a: the --help text of each profile, a constant and nothing else
 	"usage_full.go":   {"!router", nil},
 	"usage_router.go": {"router", nil},
