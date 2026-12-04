@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Web UI of the general build easier to use on a phone and a desktop (package UX):
+  - **Menu:** the pages are in four groups (Overview, Measure, Network, System), and the open page is highlighted. On a desktop the menu is a side column that can be folded away; on a phone it opens as a panel from the menu button.
+  - **Layout:** cards sit in a fluid grid, buttons and fields are at least 44 px, and under 30rem tables become stacked rows with each value under its column name.
+  - **Feedback:** a button that sends something is disabled with a spinner until the box answers, and a progress bar shows meanwhile. The answer comes as a short toast, unless the page says it itself. When the box refuses a value, the field is marked and the reason is shown under it.
+  - **Unsaved changes:** a changed form asks before the page is left.
+  - **Loading:** a page that is loading says so, and values not yet received pulse.
+  - **Dashboard:** it opens with four tiles: the line, the last speed test, RTT with loss, and outages with availability.
+  - **Light colours:** follow the device setting (`prefers-color-scheme`), with all colours in one set of variables for themes.
+  - **Help:** the network mode fields have help texts.
+
+  New texts are in all 11 languages. The router UI is unchanged.
 - Wi-Fi access point in router mode (brief N-07c): on the `[wifi] manage` interface nmb-netd's own `wpa_supplicant` serves an access point in AP mode (`mode=2`, no hostapd) with `network.wifi_ssid`, `wifi_psk` (write-only), `wifi_security` (wpa2, wpa3, mixed, open), `wifi_band` (2.4 or 5 GHz; 6 GHz not built), `wifi_channel` and `wifi_country_code`; `wifi_channel_width` and `wifi_standard` take `auto` only. The passphrase goes over the control socket only. The access point is a second LAN segment: the firewall gives it the LAN's trust, it gets the /24 next to the LAN's and its own DHCP service (`leases-ap.json`); its clients get the line's resolvers, because the DNS forwarder serves the LAN link only. It stops when router mode ends, and the interface goes back to the station. Editable on `/network/settings` with the 300 s confirm. `tools/wifi-harness.sh run-ap`: a WPA3 client joins netd's access point under nmb-netd's unit sandbox (mac80211_hwsim).
 - DNS upstream choice for the forwarder (brief N-07c): `dns_mode` (auto: the line's resolvers; custom: `dns_primary`, `dns_secondary`) and `dns_fallback_enabled` with `dns_fallback_servers` (used when none of the chosen upstreams is usable) now choose nmb-adblock's upstreams. nmb-netd hands the choice over in the LAN file it already publishes in router mode (`/run/nmb-netd/lan.json`, the only time the forwarder serves); nmb-adblock takes a change within 2 s. Editable on `/network/settings` with the 300 s confirm.
 - `network.wan_mac` (brief N-07c): in router mode nmb-netd gives the WAN link this hardware address before the DHCP or PPPoE client starts, and puts the link's own address back when router mode ends (also after a restart; the own address is kept in `mode.json`). Editable on `/network/settings`.
