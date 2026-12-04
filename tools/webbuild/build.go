@@ -46,6 +46,9 @@ type Page struct {
 	// SETTINGS-ALL: the settings page's config.* descriptions, generated from keys.json and named
 	// by the page through the keys the box sends, not as literals).
 	TextPrefixes []string `json:"text_prefixes,omitempty"`
+	// ShellTexts: the page's few texts ride in the shell's bundle instead of one of their own
+	// (package ADB-LISTS: a small bundle costs its own gzip header and dictionary in the budget).
+	ShellTexts bool `json:"shell_texts,omitempty"`
 }
 
 // Language is one built-in language: its id (the catalog's file name), its BCP 47 tag and its
@@ -168,11 +171,19 @@ func moduleOf(key string, pages []Page) string {
 		return p
 	}
 	for _, p := range pages {
-		if strings.HasPrefix(key, p.ID+".") {
+		if strings.HasPrefix(key, p.ID+".") && !p.ShellTexts {
 			return p.ID
 		}
 	}
 	return shellModule
+}
+
+// textsOf is the module whose bundle holds the page's texts.
+func textsOf(p Page) string {
+	if p.ShellTexts {
+		return shellModule
+	}
+	return p.ID
 }
 
 // prefixPage is the page that declares one of key's prefixes in text_prefixes, or "".
@@ -311,7 +322,7 @@ func Build(s Source) (Output, error) {
 func textBundles(s Source, l Language) map[string]File {
 	parts := map[string]map[string]string{shellModule: {}}
 	for _, p := range s.Tables.Pages {
-		parts[p.ID] = map[string]string{}
+		parts[textsOf(p)] = map[string]string{}
 	}
 	for key, text := range s.Texts[l.ID] {
 		parts[moduleOf(key, s.Tables.Pages)][key] = text
@@ -402,7 +413,7 @@ func shellManifest(s Source, modules, bundles map[string]File) ([]byte, error) {
 	}
 	for _, p := range s.Tables.Pages {
 		man.Pages = append(man.Pages, pageEntry{ID: p.ID, Path: p.Path, Title: p.TitleKey, Topics: p.Topics, Params: p.Params,
-			Module: modules[p.ID].URL, Texts: bundles[p.ID].URL})
+			Module: modules[p.ID].URL, Texts: bundles[textsOf(p)].URL})
 	}
 	return json.Marshal(man)
 }

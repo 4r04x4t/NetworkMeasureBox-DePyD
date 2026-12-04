@@ -173,3 +173,35 @@ func TestGeneralShellShowsDonationAddresses(t *testing.T) {
 		}
 	}
 }
+
+// ADB-LISTS: a page marked shell_texts has no bundle of its own; its texts are in the shell's
+// bundle and its manifest entry names that bundle; other pages keep theirs.
+func TestShellTextsRideInTheShellBundle(t *testing.T) {
+	s, err := load(generalWeb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := moduleOf("ports.title_x", s.Tables.Pages); got != shellModule {
+		t.Fatalf("a shell_texts page's key went to %q", got)
+	}
+	if got := moduleOf("network.adblock_title", s.Tables.Pages); got != "adblock" {
+		t.Fatalf("an own bundle's key went to %q", got)
+	}
+	out, err := Build(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell := ""
+	for _, f := range out.Files {
+		if strings.HasPrefix(f.Name, "assets/t.uk.ports.") {
+			t.Fatalf("a bundle of its own: %s", f.Name)
+		}
+		if strings.HasPrefix(f.Name, "assets/t.uk.shell.") {
+			shell = f.URL
+		}
+	}
+	man, _ := shellManifest(s, map[string]File{}, textBundles(s, s.Tables.Languages[4]))
+	if shell == "" || !strings.Contains(string(man), `"id":"ports","path":"/network/ports"`) || !strings.Contains(string(man), `"texts":"`+shell+`"}`) {
+		t.Fatalf("manifest: %s", man)
+	}
+}

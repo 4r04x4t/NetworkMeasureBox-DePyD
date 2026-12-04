@@ -50,6 +50,8 @@ type Handler struct {
 	Owner func(netip.Addr) bool
 	// Query is the query statistics (G4b); nil: none kept.
 	Query *QueryStats
+	// Log is the query log (ADB-LISTS); nil: none kept.
+	Log *QueryLog
 }
 
 // Answer gives the packed answer to raw, or nil (dropped), for an unknown source.
@@ -68,13 +70,19 @@ func (h *Handler) AnswerFrom(ctx context.Context, raw []byte, tcp bool, from net
 		return pack(wire.Reply(q, q.Rcode, 0), q, tcp)
 	}
 	h.Stats.count(OutQuery)
-	m, out := h.decide(ctx, q, from)
+	m, out, why := h.decide(ctx, q, from)
 	h.Stats.count(out)
-	h.Query.Note(q.Name, out == OutBlocked, from, h.Clock.Wall())
+	now := h.Clock.Wall()
+	h.Query.Note(q.Name, out == OutBlocked, from, now)
+	if why == match.KindNone {
+		why = outcomeWord(out)
+	}
+	h.Log.Add(now, from, q.Name, q.Type, out == OutBlocked, why)
 	return pack(m, q, tcp)
 }
 
-func (h *Handler) decide(ctx context.Context, q wire.Query, from netip.Addr) (*dns.Msg, Outcome) {
+// decide answers q; why is the rule kind that decided (match.KindNone: no rule did).
+func (h *Handler) decide(ctx context.Context, q wire.Query, from netip.Addr) (*dns.Msg, Outcome, string) {
 	p := h.Policy.Load()
 	if p == nil {
 		p = &Policy{}
@@ -82,19 +90,27 @@ func (h *Handler) decide(ctx context.Context, q wire.Query, from netip.Addr) (*d
 	if q.Type == dns.TypeANY {
 		// RFC 8482 lets a server refuse ANY; it is the usual amplification query.
 		h.Stats.RefusedAny.Add(1)
-		return wire.Reply(q, dns.RcodeRefused, 0), OutLocal
+		return wire.Reply(q, dns.RcodeRefused, 0), OutLocal, match.KindNone
 	}
 	if m, ok := wire.Special(q, p.Special); ok {
-		return m, OutLocal
+		return m, OutLocal, match.KindNone
 	}
 	if m, ok := h.local(p, q, from); ok {
-		return m, OutLocal
+		return m, OutLocal, match.KindNone
 	}
+	why := match.KindNone
 	if h.blocking(p) {
-		if blocked, _ := p.Rules.Decide(q.Name); blocked {
-			return wire.Sinkhole(q, p.NXDomain), OutBlocked
+		var blocked bool
+		if blocked, why = p.Rules.Decide(q.Name); blocked {
+			return wire.Sinkhole(q, p.NXDomain), OutBlocked, why
 		}
 	}
+	m, out := h.forward(ctx, q)
+	return m, out, why
+}
+
+// forward answers q from the cache or the upstream pool.
+func (h *Handler) forward(ctx context.Context, q wire.Query) (*dns.Msg, Outcome) {
 	key := keyOf(q)
 	if m, ok := h.Cache.Get(key); ok {
 		return forClient(m, q), OutCache

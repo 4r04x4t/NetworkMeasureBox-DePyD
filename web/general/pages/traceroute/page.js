@@ -88,14 +88,8 @@ function fill(v) {
   fillRows(last.hops);
 }
 
-async function load() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/traceroute/status'));
-    if (c === mine && n) fill(v);
-  } catch (e) {
-    if (c === mine && n) c.say(n.w.msg, e.key || 'trace.unreachable');
-  }
+function load() {
+  return c.load('/api/traceroute/status', fill, (e) => c.say(n.w.msg, e.key || 'trace.unreachable'));
 }
 
 async function send(path, body) {

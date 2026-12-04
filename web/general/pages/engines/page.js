@@ -223,14 +223,8 @@ function fill(v) {
   }
 }
 
-async function load() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/speed/terms'));
-    if (c === mine && n) fill(v);
-  } catch (e) {
-    if (c === mine && n) c.say(n.ookla.msg, 'engines.unreachable');
-  }
+function load() {
+  return c.load('/api/speed/terms', fill, () => c.say(n.ookla.msg, 'engines.unreachable'));
 }
 
 function refused(e, msg) {

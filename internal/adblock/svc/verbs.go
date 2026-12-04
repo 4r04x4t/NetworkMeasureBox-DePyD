@@ -6,7 +6,6 @@ import (
 	obslog "nmb/internal/obs/log"
 	"nmb/internal/obs/svclog"
 	"slices"
-	"strings"
 	"time"
 
 	"nmb/internal/adblock/ctlproto"
@@ -26,6 +25,8 @@ type Reply struct {
 	Log    *svclog.State `json:"log,omitempty"`
 	Tail   *obslog.Page  `json:"tail,omitempty"`
 	Stats  *serve.Report `json:"stats,omitempty"` // "stats" (G4b)
+	// QueryLog is "querylog"'s page of entries (ADB-LISTS), newest first.
+	QueryLog []serve.LogEntry `json:"querylog,omitempty"`
 }
 
 // Today is the day's counts; Share is null without queries (never 0).
@@ -62,6 +63,9 @@ type Status struct {
 	Updating  bool             `json:"updating"`
 	ClientQPS int              `json:"client_qps"`
 	Records   []Record         `json:"records"`
+	AllowRx   []string         `json:"allow_regex"`
+	DenyRx    []string         `json:"deny_regex"`
+	QueryLog  bool             `json:"query_log"` // the query log keeps queries
 }
 
 // Call runs one verb.
@@ -103,6 +107,10 @@ func (s *Service) Call(r Request) Reply {
 		return s.setRecord(r.Name, r.Addr, r.Enabled)
 	case "lists.active":
 		return s.setActive(r.Preset, r.Enabled)
+	case "querylog":
+		return Reply{OK: true, QueryLog: s.h.Log.Find(serve.Filter{Client: r.Addr, Name: r.Q, Limit: r.Limit})}
+	case "querylog.set":
+		return s.setQueryLog(r.Enabled)
 	case "stats":
 		st := s.h.Query.Report(s.Clock.Wall())
 		return Reply{OK: true, Stats: &st}
@@ -162,15 +170,19 @@ func (s *Service) setPreset(id string, on *bool) Reply {
 const MaxRules = maxRules
 
 // setRule adds or removes one of the owner's names (brief N-12 4.3: allow before deny before the
-// lists, a name covers the names below it). The name is read like a list entry.
+// lists, a name covers the names below it) or patterns (ADB-LISTS). A name is read by
+// lists.RuleName ("*.example.com" is example.com and below), a pattern by match.Regex.
 func (s *Service) setRule(kind, name string, on *bool) Reply {
-	name = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), ".")
-	if (kind != "allow" && kind != "deny") || on == nil || !lists.Name(name) {
+	if on != nil && (kind == kindAllowRegex || kind == kindDenyRegex) {
+		return s.setRegex(kind, name, *on)
+	}
+	name, ok := lists.RuleName(name)
+	if (kind != kindAllow && kind != kindDeny) || on == nil || !ok {
 		return Reply{Code: "invalid"}
 	}
 	s.mu.Lock()
 	rules := &s.st.Allow
-	if kind == "deny" {
+	if kind == kindDeny {
 		rules = &s.st.Deny
 	}
 	i := slices.Index(*rules, name)
@@ -209,6 +221,8 @@ func (s *Service) Status() Status {
 	out.Lists = views(st.Lists)
 	out.Allow, out.Deny = append([]string{}, st.Allow...), append([]string{}, st.Deny...)
 	out.Records = append([]Record{}, st.Records...)
+	out.AllowRx, out.DenyRx = append([]string{}, st.AllowRegex...), append([]string{}, st.DenyRegex...)
+	out.QueryLog = s.h.Log.On()
 	if l, failed := s.ls.where(); l.Link != "" {
 		out.Listening = &l
 	} else if failed {

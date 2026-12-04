@@ -56,14 +56,8 @@ function fill(v) {
   fillRows(v.devices);
 }
 
-async function load() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/network/devices'));
-    if (c === mine && n) fill(v);
-  } catch (e) {
-    if (c === mine && n) c.say(n.w.msg, 'common.unreachable');
-  }
+function load() {
+  return c.load('/api/network/devices', fill, () => c.say(n.w.msg, 'common.unreachable'));
 }
 
 async function post(path) {

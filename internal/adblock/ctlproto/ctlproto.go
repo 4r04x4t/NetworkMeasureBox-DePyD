@@ -50,6 +50,8 @@ type Reply struct {
 	Log    json.RawMessage `json:"log,omitempty"`   // log.get, log.level: the level in force
 	Tail   json.RawMessage `json:"tail,omitempty"`  // log.tail: a page of lines
 	Stats  json.RawMessage `json:"stats,omitempty"` // stats: the query statistics (G4b)
+	// QueryLog is "querylog"'s entries, newest first (ADB-LISTS).
+	QueryLog json.RawMessage `json:"querylog,omitempty"`
 }
 
 // Decode reads one request strictly: one object, known fields only, nothing after it.

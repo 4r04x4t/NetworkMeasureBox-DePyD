@@ -55,14 +55,8 @@ function fill(v) {
   fillRows(last.results);
 }
 
-async function load() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/portcheck/status'));
-    if (c === mine && n) fill(v);
-  } catch (e) {
-    if (c === mine && n) c.say(n.w.msg, e.key || 'ports.unreachable');
-  }
+function load() {
+  return c.load('/api/portcheck/status', fill, (e) => c.say(n.w.msg, e.key || 'ports.unreachable'));
 }
 
 async function send(path) {

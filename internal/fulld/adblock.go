@@ -55,6 +55,13 @@ func adblockArea(clk clock.Clock) area {
 				}
 				return rep.Stats, err
 			},
+			QueryLog: func(ctx context.Context, f adblock.LogFilter) (json.RawMessage, error) {
+				rep, err := call(ctx, ctlproto.Request{Verb: "querylog", Addr: f.Client, Q: f.Name})
+				if err == nil && !rep.OK {
+					err = errors.New("adblock: querylog refused")
+				}
+				return rep.QueryLog, err
+			},
 			Audit: p.Audit,
 		})
 		if err != nil {

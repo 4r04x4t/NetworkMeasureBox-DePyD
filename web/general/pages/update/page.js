@@ -80,14 +80,8 @@ async function act(path, withPw) {
   }
 }
 
-async function load() {
-  const mine = c;
-  try {
-    const d = c.obj(await c.api('/api/update'));
-    if (c === mine && n) show(d);
-  } catch (e) {
-    if (c === mine && n) c.say(n.msg, e.key || 'error.unreachable');
-  }
+function load() {
+  return c.load('/api/update', show, (e) => c.say(n.msg, e.key || 'error.unreachable'));
 }
 
 export default {

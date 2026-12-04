@@ -60,14 +60,8 @@ function fill(v) {
   if (v.cleanup !== true) c.say(w.msg, 'storage.cleanup_none');
 }
 
-async function load() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/system/storage'));
-    if (c === mine && n) fill(v);
-  } catch (e) {
-    if (c === mine && n) c.say(n.w.msg, 'storage.unreachable');
-  }
+function load() {
+  return c.load('/api/system/storage', fill, () => c.say(n.w.msg, 'storage.unreachable'));
 }
 
 async function cleanup() {

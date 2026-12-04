@@ -232,7 +232,7 @@ function notFound(main) {
 function context(root, def) {
   return {
     root, t, code, fmt, el, add, bind, state, show, rows, table, refill, api, post, notice, say, toast, refresh: readSession,
-    button: actionButton, exportCard, str: textOf, obj: objectOf, num: numberOf, arr: arrayOf, isNum, keyButton, passwordInput,
+    button: actionButton, load: loadFor, exportCard, str: textOf, obj: objectOf, num: numberOf, arr: arrayOf, isNum, keyButton, passwordInput,
     keyCard, kvRow, fieldInput, typedInput, wordOf, textRow, pick: pickOf, pair: pairOf, pause: pauseFor, words: wordsOf,
     option: addOption, clear: clearNode, said: saidEl, section: sectionOf, known: knownOr, theme: applyTheme,
     preview: previewTheme,

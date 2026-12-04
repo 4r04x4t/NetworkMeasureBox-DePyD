@@ -59,6 +59,11 @@ type State struct {
 	ClientQPS int `json:"client_qps,omitempty"`
 	// Records are the owner's local DNS names (package G4a).
 	Records []Record `json:"records,omitempty"`
+	// AllowRegex and DenyRegex are the owner's patterns (package ADB-LISTS), in the order added.
+	AllowRegex []string `json:"allow_regex,omitempty"`
+	DenyRegex  []string `json:"deny_regex,omitempty"`
+	// QueryLogOff: the owner switched the query log off (it is on by default, as in Python).
+	QueryLogOff bool `json:"query_log_off,omitempty"`
 }
 
 // Store reads and writes the state folder.
@@ -75,6 +80,7 @@ func (s Store) Load() State {
 	}
 	st.Allow, st.Deny = names(st.Allow), names(st.Deny)
 	st.Records = records(st.Records)
+	st.AllowRegex, st.DenyRegex = patterns(st.AllowRegex), patterns(st.DenyRegex)
 	return st
 }
 
@@ -82,7 +88,7 @@ func (s Store) Load() State {
 func names(in []string) []string {
 	var out []string
 	for _, n := range in {
-		if lists.Name(n) && !slices.Contains(out, n) && len(out) < maxRules {
+		if n, ok := lists.RuleName(n); ok && !slices.Contains(out, n) && len(out) < maxRules {
 			out = append(out, n)
 		}
 	}

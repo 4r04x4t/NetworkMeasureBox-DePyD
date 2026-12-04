@@ -53,14 +53,8 @@ function fill(v) {
   w.ports.value = c.arr(v.ports).map(String).join(', ') || '443';
 }
 
-async function load() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/proxy'));
-    if (c === mine && n) fill(v);
-  } catch (e) {
-    if (c === mine && n) c.bind(n.w.state, c.t('proxy.unreachable'));
-  }
+function load() {
+  return c.load('/api/proxy', fill, () => c.bind(n.w.state, c.t('proxy.unreachable')));
 }
 
 function errKey(e) {

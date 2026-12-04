@@ -1300,6 +1300,35 @@ test('ad blocker page: local names are listed, added, removed, and refusals name
   has(env, 'Not an IPv4 or IPv6 address.');
 });
 
+// ADB-LISTS: patterns are added and listed with their kind; the query log is shown as text with
+// its reasons, filtered, switched; a refused pattern is named.
+test('ad blocker page: patterns, the query log with its filter and switch, a refused pattern', async () => {
+  const urls = [];
+  const log = { queries: [{ ts: 1764720000, client: '192.0.2.10', name: 'ads.example.com', type: 'A', blocked: true, why: 'deny_regex' },
+    { ts: 1764720001, client: '', name: '<b>x</b>', type: 'AAAA', blocked: false, why: 'forwarded' }] };
+  const view = abView({ allow: [], deny: [], allow_regex: ['^ok\\.'], deny_regex: [], query_log: true });
+  const env = await boot('/network/adblock', { api: (u) => { urls.push(u); return u.startsWith('/api/adblock/querylog') ? log : abAPI(view)(u); } });
+  for (const want of ['^ok\\.', 'always allowed · pattern', 'Recent queries', '192.0.2.10', 'ads.example.com A', 'always blocked · pattern', '<b>x</b> AAAA', 'allowed']) has(env, want);
+  assert.ok(!env.byId.main.all().some((e) => e.tagName === 'B'), 'a logged name became markup');
+  named(env, 'rule_regex').checked = true;
+  named(env, 'rule_name').value = ' ^ads\\. ';
+  button(env, 'Always block').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/rules').body, { kind: 'deny_regex', name: '^ads\\.', enabled: true });
+  named(env, 'log_client').value = '192.0.2.10';
+  named(env, 'log_q').value = 'ads';
+  named(env, 'log_q').on.change();
+  await env.settle();
+  assert.ok(urls.includes('/api/adblock/querylog?client=192.0.2.10&q=ads'), urls.join(' '));
+  button(env, 'Switch the log off').on.click();
+  await env.settle();
+  assert.deepEqual(env.posts.find((x) => x.u === '/api/adblock/querylog').body, { enabled: false });
+  env.box.post = () => refusal(400, 'invalid', { issues: [{ field: 'name', code: 'full' }] });
+  button(env, 'Always allow').on.click();
+  await env.settle();
+  has(env, 'Pattern refused: not valid, over 150 characters, or no room left.');
+});
+
 test('ad blocker page: no local names says so', async () => {
   const env = await boot('/network/adblock', { api: abAPI(abView()) });
   has(env, 'No local names.');

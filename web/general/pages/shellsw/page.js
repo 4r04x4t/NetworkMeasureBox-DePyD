@@ -72,14 +72,8 @@ function tickPending() {
   c.bind(w.left, c.t('shellsw.pending') + ' ' + String(left) + ' s');
 }
 
-async function load() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/system/remote-shell'));
-    if (c === mine && n) fill(v);
-  } catch (e) {
-    if (c === mine && n) c.say(n.w.msg, 'shellsw.unreachable');
-  }
+function load() {
+  return c.load('/api/system/remote-shell', fill, () => c.say(n.w.msg, 'shellsw.unreachable'));
 }
 
 function errKey(e) {

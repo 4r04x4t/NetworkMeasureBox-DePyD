@@ -152,14 +152,8 @@ function fillLevels(v) {
   }
 }
 
-async function loadLevels() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/dev/log-levels'));
-    if (c === mine && n) fillLevels(v);
-  } catch (e) {
-    if (c === mine && n) c.say(n.w.lvMsg, 'devlog.unreachable');
-  }
+function loadLevels() {
+  return c.load('/api/dev/log-levels', fillLevels, () => c.say(n.w.lvMsg, 'devlog.unreachable'));
 }
 
 async function setLevel(component, level, minutes) {
@@ -191,14 +185,8 @@ function download() {
   save('nmb-log-' + stamp() + '.log', 'text/plain', shown().map(lineText).join('\n') + '\n');
 }
 
-async function diagnostics() {
-  const mine = c;
-  try {
-    const v = await c.api('/api/dev/diagnostics');
-    if (c === mine && n) save('nmb-diagnostics-' + stamp() + '.json', 'application/json', JSON.stringify(v, null, 2));
-  } catch (e) {
-    if (c === mine && n) c.say(n.w.msg, 'devlog.unreachable');
-  }
+function diagnostics() {
+  return c.load('/api/dev/diagnostics', (v) => save('nmb-diagnostics-' + stamp() + '.json', 'application/json', JSON.stringify(v, null, 2)), () => c.say(n.w.msg, 'devlog.unreachable'));
 }
 
 // The live tail follows the status feed (update), at most once in LIVE_MS.

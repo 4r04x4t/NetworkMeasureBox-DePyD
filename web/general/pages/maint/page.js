@@ -180,14 +180,8 @@ function fill(v) {
   fillHeal(v);
 }
 
-async function load() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/system/maintenance'));
-    if (c === mine && n) fill(v);
-  } catch (e) {
-    if (c === mine && n) c.say(n.w.msg, 'maint.unreachable');
-  }
+function load() {
+  return c.load('/api/system/maintenance', fill, () => c.say(n.w.msg, 'maint.unreachable'));
 }
 
 async function post(path, body) {

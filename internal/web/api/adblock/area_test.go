@@ -29,18 +29,20 @@ const (
 )
 
 type bed struct {
-	t      *testing.T
-	clk    *fake.FakeClock
-	srv    *server.Server
-	calls  []bool
-	acts   []area.Action
-	code   string
-	status string
-	stats  string // "": the Stats dep answers an error
-	ok     bool
-	audits []string
-	cookie string
-	csrf   string
+	t       *testing.T
+	clk     *fake.FakeClock
+	srv     *server.Server
+	calls   []bool
+	acts    []area.Action
+	code    string
+	status  string
+	stats   string // "": the Stats dep answers an error
+	ok      bool
+	audits  []string
+	cookie  string
+	csrf    string
+	qlog    string
+	filters []area.LogFilter
 }
 
 func newBed(t *testing.T) *bed {
@@ -63,6 +65,13 @@ func newBed(t *testing.T) *bed {
 				return nil, errors.New("down")
 			}
 			return json.RawMessage(b.stats), nil
+		},
+		QueryLog: func(_ context.Context, f area.LogFilter) (json.RawMessage, error) {
+			b.filters = append(b.filters, f)
+			if b.qlog == "" {
+				return nil, errors.New("down")
+			}
+			return json.RawMessage(b.qlog), nil
 		},
 		Audit: func(e string, n []string) { b.audits = append(b.audits, e+":"+strings.Join(n, ",")) }})
 	if err != nil {

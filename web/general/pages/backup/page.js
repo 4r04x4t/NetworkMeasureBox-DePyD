@@ -95,14 +95,8 @@ function fillStored(d) {
   c.show(n.sempty, rows.length === 0);
 }
 
-async function loadStored() {
-  const mine = c;
-  try {
-    const d = await c.api('/api/backup/stored');
-    if (c === mine && n) fillStored(d);
-  } catch (e) {
-    if (c === mine && n) c.say(n.smsg, errKey(e));
-  }
+function loadStored() {
+  return c.load('/api/backup/stored', fillStored, (e) => c.say(n.smsg, errKey(e)));
 }
 
 async function storedSave() {

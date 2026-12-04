@@ -132,19 +132,13 @@ function fillWG(v) {
   });
 }
 
-async function loadWG() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/wg'));
-    if (c === mine && n) fillWG(v);
-  } catch (e) {
-    if (c === mine && n) {
-      c.bind(n.wg.state, c.t('vpn.unreachable'));
-      for (const el of [n.wg.facts, n.wg.count, n.wg.note]) c.bind(el, '');
-      c.show(n.wg.on, false);
-      c.show(n.wg.off, false);
-    }
-  }
+function loadWG() {
+  return c.load('/api/wg', fillWG, () => {
+    c.bind(n.wg.state, c.t('vpn.unreachable'));
+    for (const el of [n.wg.facts, n.wg.count, n.wg.note]) c.bind(el, '');
+    c.show(n.wg.on, false);
+    c.show(n.wg.off, false);
+  });
 }
 
 function wgError(e) {

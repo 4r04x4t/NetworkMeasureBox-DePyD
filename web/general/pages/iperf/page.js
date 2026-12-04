@@ -49,18 +49,11 @@ function fill(v) {
   else row(c.t('iperfsrv.col_last') + ' (' + (c.fmt.time(last * 1000) || '') + ')', '', LAST[c.str(v.last_code)] || 'iperfsrv.c_protocol_error');
   if (v.running === true) row(c.t('iperfsrv.col_running'), '', 'iperfsrv.running');
   const cmd = 'iperf3 -c ' + c.t('iperfsrv.addr') + ' -p ' + port;
-  w.use.textContent = cmd + '
-' + cmd + ' -R';
+  w.use.textContent = cmd + '\n' + cmd + ' -R';
 }
 
-async function load() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/iperf/server'));
-    if (c === mine && n) fill(v);
-  } catch (e) {
-    if (c === mine && n) c.say(n.w.msg, e.key || 'iperfsrv.unreachable');
-  }
+function load() {
+  return c.load('/api/iperf/server', fill, (e) => c.say(n.w.msg, e.key || 'iperfsrv.unreachable'));
 }
 
 async function send(state) {

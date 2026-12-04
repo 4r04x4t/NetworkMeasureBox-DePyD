@@ -21,21 +21,25 @@ import (
 
 // Route ids and addresses.
 const (
-	RouteGet   = "adblock.get"
-	RouteState = "adblock.state"
-	RoutePause = "adblock.pause"
-	RouteUpd   = "adblock.update"
-	RouteLists = "adblock.lists"
-	RouteRules = "adblock.rules"
-	RouteQPS   = "adblock.client_qps"
-	RouteRecs  = "adblock.records"      // G4a: local DNS records
-	RouteStats = "adblock.stats"        // G4b: query statistics
-	RouteAct   = "adblock.lists_active" // G4c: an enabled list switched on or off, kept
-	maxMinutes = 1440
-	base       = "/api/adblock"
-	statePath  = base + "/state"
-	auditEvent = "web_adblock_state_changed"
-	maxBody    = 256
+	RouteGet    = "adblock.get"
+	RouteState  = "adblock.state"
+	RoutePause  = "adblock.pause"
+	RouteUpd    = "adblock.update"
+	RouteLists  = "adblock.lists"
+	RouteRules  = "adblock.rules"
+	RouteQPS    = "adblock.client_qps"
+	RouteRecs   = "adblock.records"      // G4a: local DNS records
+	RouteStats  = "adblock.stats"        // G4b: query statistics
+	RouteAct    = "adblock.lists_active" // G4c: an enabled list switched on or off, kept
+	RouteLog    = "adblock.querylog"     // ADB-LISTS: the last queries
+	RouteLogSet = "adblock.querylog_set" // ADB-LISTS: the query log on or off
+	maxMinutes  = 1440
+	base        = "/api/adblock"
+	statePath   = base + "/state"
+	auditEvent  = "web_adblock_state_changed"
+	maxBody     = 256
+	// maxRuleBody fits a 254-byte name or a 150-byte pattern with every byte escaped.
+	maxRuleBody = 512
 	// maxRecordBody fits a 254-byte name, an IPv6 address and the JSON around them (G4a).
 	maxRecordBody = 512
 )
@@ -44,9 +48,10 @@ const (
 type Deps struct {
 	Status   func(ctx context.Context) (json.RawMessage, error) // the blocker's status record
 	SetState func(ctx context.Context, on bool) (bool, string, error)
-	Do       func(ctx context.Context, a Action) (bool, string, error) // nil: the slice-b routes answer unavailable
-	Audit    func(event string, names []string)                        // nil: none
-	Stats    func(ctx context.Context) (json.RawMessage, error)        // the query statistics; nil: unavailable (G4b)
+	Do       func(ctx context.Context, a Action) (bool, string, error)       // nil: the slice-b routes answer unavailable
+	Audit    func(event string, names []string)                              // nil: none
+	Stats    func(ctx context.Context) (json.RawMessage, error)              // the query statistics; nil: unavailable (G4b)
+	QueryLog func(ctx context.Context, f LogFilter) (json.RawMessage, error) // the query log's entries; nil: unavailable (ADB-LISTS)
 }
 
 // Action is one of the blocker's verbs with its members (ctlproto.Request's).
@@ -92,8 +97,8 @@ func (a *Area) Register(r Registrar) error {
 		{ID: RouteLists, Method: http.MethodPost, Pattern: base + "/lists", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
 			Body: []server.Field{{Name: "preset", Kind: server.KindStr, Required: true, Min: 1, Max: 32, Check: id},
 				{Name: "enabled", Kind: server.KindBool, Required: true}}, Handler: a.serveLists},
-		{ID: RouteRules, Method: http.MethodPost, Pattern: base + "/rules", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
-			Body: []server.Field{{Name: "kind", Kind: server.KindEnum, Required: true, Enum: []string{"allow", "deny"}},
+		{ID: RouteRules, Method: http.MethodPost, Pattern: base + "/rules", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxRuleBody,
+			Body: []server.Field{{Name: "kind", Kind: server.KindEnum, Required: true, Enum: []string{"allow", "deny", "allow_regex", "deny_regex"}},
 				{Name: "name", Kind: server.KindStr, Required: true, Min: 1, Max: 254},
 				{Name: "enabled", Kind: server.KindBool, Required: true}}, Handler: a.serveRules},
 		{ID: RouteRecs, Method: http.MethodPost, Pattern: base + "/records", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxRecordBody,
@@ -104,6 +109,10 @@ func (a *Area) Register(r Registrar) error {
 			Body: []server.Field{{Name: "preset", Kind: server.KindStr, Required: true, Min: 1, Max: 32, Check: id},
 				{Name: "enabled", Kind: server.KindBool, Required: true}}, Handler: a.serveActive},
 		{ID: RouteStats, Method: http.MethodGet, Pattern: base + "/stats", Role: server.RoleOwner, Rate: server.RateRead, Handler: a.serveStats},
+		{ID: RouteLog, Method: http.MethodGet, Pattern: base + "/querylog", Role: server.RoleOwner, Rate: server.RateRead,
+			Query: []server.Field{{Name: "client", Kind: server.KindStr, Max: 45}, {Name: "q", Kind: server.KindStr, Max: maxFilter}}, Handler: a.serveQueryLog},
+		{ID: RouteLogSet, Method: http.MethodPost, Pattern: base + "/querylog", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: maxBody,
+			Body: []server.Field{{Name: "enabled", Kind: server.KindBool, Required: true}}, Handler: a.serveLogSwitch},
 	} {
 		if err := r.Register(rt); err != nil {
 			return err
@@ -126,6 +135,9 @@ type View struct {
 	Allow     []string `json:"allow"`
 	Deny      []string `json:"deny"`
 	Records   []Record `json:"records"`
+	AllowRx   []string `json:"allow_regex"`
+	DenyRx    []string `json:"deny_regex"`
+	QueryLog  bool     `json:"query_log"` // the blocker keeps the last queries in memory
 }
 
 // List is one preset as the page shows it: no URL.
@@ -159,7 +171,7 @@ func (a *Area) serveGet(r *server.Request) server.Answer {
 	raw, err := a.d.Status(r.Ctx)
 	var rec record
 	if err != nil || json.Unmarshal(raw, &rec) != nil || rec.State == "" || !word(rec.State) {
-		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "the DNS blocker does not answer"}}
+		return unavailable()
 	}
 	v := rec.View
 	v.Listening = rec.Listening != nil && string(*rec.Listening) != "null"
@@ -179,6 +191,7 @@ func (a *Area) serveGet(r *server.Request) server.Answer {
 	}
 	v.Allow, v.Deny = names(v.Allow), names(v.Deny)
 	v.Records = recordsOf(v.Records)
+	v.AllowRx, v.DenyRx = patterns(v.AllowRx), patterns(v.DenyRx)
 	return server.Answer{Body: v}
 }
 

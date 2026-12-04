@@ -206,17 +206,11 @@ function fillDHCP(d) {
   c.bind(n.leasesNote, st ? note : '');
 }
 
-async function loadLinks() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/links'));
-    if (c === mine && n) fillLinks(v);
-  } catch (e) {
-    if (c === mine && n) {
-      rows(n.links.body, [], () => []);
-      c.bind(n.linksNote, c.t('network.links_unknown'));
-    }
-  }
+function loadLinks() {
+  return c.load('/api/links', fillLinks, () => {
+    rows(n.links.body, [], () => []);
+    c.bind(n.linksNote, c.t('network.links_unknown'));
+  });
 }
 
 function wifiIface(x) {

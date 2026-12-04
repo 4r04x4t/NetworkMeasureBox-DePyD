@@ -4,7 +4,7 @@
       "id": "dashboard",
       "path": "/",
       "title_key": "page.dashboard.title",
-      "label_key": "page.dashboard.label",
+      "label_key": "page.dashboard.title",
       "topics": [
         "status"
       ]
@@ -13,7 +13,7 @@
       "id": "speed",
       "path": "/speed",
       "title_key": "page.speed.title",
-      "label_key": "page.speed.label",
+      "label_key": "page.speed.title",
       "topics": [
         "status",
         "speed"
@@ -51,9 +51,10 @@
     },
     {
       "id": "iperf",
+      "shell_texts": true,
       "path": "/speed/iperf",
       "title_key": "page.iperf.title",
-      "label_key": "page.iperf.label",
+      "label_key": "page.iperf.title",
       "topics": [
         "status"
       ]
@@ -62,34 +63,37 @@
       "id": "network",
       "path": "/network",
       "title_key": "page.network.title",
-      "label_key": "page.network.label",
+      "label_key": "page.network.title",
       "topics": [
         "status"
       ]
     },
     {
       "id": "traceroute",
+      "shell_texts": true,
       "path": "/network/traceroute",
       "title_key": "page.traceroute.title",
-      "label_key": "page.traceroute.label",
+      "label_key": "page.traceroute.title",
       "topics": [
         "status"
       ]
     },
     {
       "id": "capture",
+      "shell_texts": true,
       "path": "/network/capture",
       "title_key": "page.capture.title",
-      "label_key": "page.capture.label",
+      "label_key": "page.capture.title",
       "topics": [
         "status"
       ]
     },
     {
       "id": "ports",
+      "shell_texts": true,
       "path": "/network/ports",
       "title_key": "page.ports.title",
-      "label_key": "page.ports.label",
+      "label_key": "page.ports.title",
       "topics": [
         "status"
       ]
@@ -98,7 +102,7 @@
       "id": "lanwan",
       "path": "/network/settings",
       "title_key": "page.lanwan.title",
-      "label_key": "page.lanwan.label",
+      "label_key": "page.lanwan.title",
       "topics": [
         "status"
       ]
@@ -116,7 +120,7 @@
       "id": "adblock",
       "path": "/network/adblock",
       "title_key": "page.adblock.title",
-      "label_key": "page.adblock.label",
+      "label_key": "page.adblock.title",
       "text_prefixes": [
         "network.adblock_"
       ],
@@ -128,7 +132,7 @@
       "id": "tailscale",
       "path": "/network/tailscale",
       "title_key": "page.tailscale.title",
-      "label_key": "page.tailscale.label",
+      "label_key": "page.tailscale.title",
       "topics": [
         "status"
       ]
@@ -144,9 +148,10 @@
     },
     {
       "id": "openvpn",
+      "shell_texts": true,
       "path": "/vpn/openvpn",
       "title_key": "page.openvpn.title",
-      "label_key": "page.openvpn.label",
+      "label_key": "page.openvpn.title",
       "topics": [
         "status"
       ]
@@ -162,9 +167,10 @@
     },
     {
       "id": "devices",
+      "shell_texts": true,
       "path": "/network/devices",
       "title_key": "page.devices.title",
-      "label_key": "page.devices.label",
+      "label_key": "page.devices.title",
       "topics": [
         "status"
       ]
@@ -191,13 +197,14 @@
       "id": "system",
       "path": "/system",
       "title_key": "page.system.title",
-      "label_key": "page.system.label",
+      "label_key": "page.system.title",
       "topics": [
         "status"
       ]
     },
     {
       "id": "proxy",
+      "shell_texts": true,
       "path": "/proxy",
       "title_key": "page.proxy.title",
       "label_key": "page.proxy.label",
@@ -209,7 +216,7 @@
       "id": "maint",
       "path": "/maintenance",
       "title_key": "page.maint.title",
-      "label_key": "page.maint.label",
+      "label_key": "page.maint.title",
       "topics": [
         "status"
       ]
@@ -218,31 +225,34 @@
       "id": "components",
       "path": "/system/components",
       "title_key": "page.components.title",
-      "label_key": "page.components.label",
+      "label_key": "page.components.title",
       "topics": [
         "status"
       ]
     },
     {
       "id": "telegram",
+      "shell_texts": true,
       "path": "/system/telegram",
       "title_key": "page.telegram.title",
-      "label_key": "page.telegram.label",
+      "label_key": "page.telegram.title",
       "topics": [
         "status"
       ]
     },
     {
       "id": "storage",
+      "shell_texts": true,
       "path": "/system/storage",
       "title_key": "page.storage.title",
-      "label_key": "page.storage.label",
+      "label_key": "page.storage.title",
       "topics": [
         "status"
       ]
     },
     {
       "id": "devlog",
+      "shell_texts": true,
       "path": "/devlog",
       "title_key": "page.devlog.title",
       "label_key": "page.devlog.label",
@@ -263,13 +273,14 @@
       "id": "appearance",
       "path": "/appearance",
       "title_key": "page.appearance.title",
-      "label_key": "page.appearance.label",
+      "label_key": "page.appearance.title",
       "topics": [
         "status"
       ]
     },
     {
       "id": "outages",
+      "shell_texts": true,
       "path": "/outages",
       "title_key": "page.outages.title",
       "label_key": "page.outages.label",
@@ -279,6 +290,7 @@
     },
     {
       "id": "account",
+      "shell_texts": true,
       "path": "/account",
       "title_key": "page.account.title",
       "label_key": "page.account.label",

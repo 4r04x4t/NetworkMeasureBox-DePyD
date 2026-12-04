@@ -118,14 +118,8 @@ function coErr(e) {
   }
 }
 
-async function coLoad() {
-  const mine = c;
-  try {
-    const d = await c.api('/api/collector');
-    if (c === mine && n) coFill(d);
-  } catch (e) {
-    if (c === mine && n) c.say(n.co.msg, coErr(e));
-  }
+function coLoad() {
+  return c.load('/api/collector', coFill, (e) => c.say(n.co.msg, coErr(e)));
 }
 
 async function coSave() {
@@ -195,14 +189,8 @@ function errKey(e) {
   }
 }
 
-async function load() {
-  const mine = c;
-  try {
-    const d = await c.api('/api/dyndns');
-    if (c === mine && n) fill(d);
-  } catch (e) {
-    if (c === mine && n) c.say(n.msg, errKey(e));
-  }
+function load() {
+  return c.load('/api/dyndns', fill, (e) => c.say(n.msg, errKey(e)));
 }
 
 async function save() {
@@ -291,14 +279,8 @@ function pfMark(e) {
   for (let i = 0; i < rows.length; i++) rows[i].classList.toggle('error', !!m && Number(m[1]) === i);
 }
 
-async function pfLoad() {
-  const mine = c;
-  try {
-    const d = await c.api('/api/portforward');
-    if (c === mine && n) pfFill(c.obj(d));
-  } catch (e) {
-    if (c === mine && n) c.say(n.pf.msg, pfErr(e));
-  }
+function pfLoad() {
+  return c.load('/api/portforward', (d) => pfFill(c.obj(d)), (e) => c.say(n.pf.msg, pfErr(e)));
 }
 
 async function pfSave() {

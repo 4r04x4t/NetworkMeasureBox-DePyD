@@ -139,19 +139,13 @@ function fill(v) {
   c.refill(w.clients.body, clients, clientRow);
 }
 
-async function load() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/openvpn'));
-    if (c === mine && n) fill(v);
-  } catch (e) {
-    if (c === mine && n) {
-      c.bind(n.w.state, c.t('ovpn.unreachable'));
-      for (const el of [n.w.facts, n.w.count, n.w.note, n.w.fwd, n.w.lan, n.w.dns]) c.bind(el, '');
-      c.show(n.w.on, false);
-      c.show(n.w.off, false);
-    }
-  }
+function load() {
+  return c.load('/api/openvpn', fill, () => {
+    c.bind(n.w.state, c.t('ovpn.unreachable'));
+    for (const el of [n.w.facts, n.w.count, n.w.note, n.w.fwd, n.w.lan, n.w.dns]) c.bind(el, '');
+    c.show(n.w.on, false);
+    c.show(n.w.off, false);
+  });
 }
 
 function errorKey(e) {

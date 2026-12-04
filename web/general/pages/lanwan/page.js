@@ -90,14 +90,8 @@ function fillSettings(v) {
   if (s.change) c.bind(s.pending, c.t('lanwan.settings_waiting'));
 }
 
-async function loadSettings() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/network/settings'));
-    if (c === mine && n) fillSettings(v);
-  } catch (e) {
-    if (c === mine && n) c.say(n.set.msg, 'common.unreachable');
-  }
+function loadSettings() {
+  return c.load('/api/network/settings', fillSettings, () => c.say(n.set.msg, 'common.unreachable'));
 }
 
 function settingsRefused(e) {

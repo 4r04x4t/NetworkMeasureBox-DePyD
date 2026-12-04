@@ -59,7 +59,7 @@ func New(clk clock.Clock, store Store) *Service {
 	s := &Service{Clock: clk, Store: store, LANPath: LANFile, pool: pool, update: make(chan struct{}, 1)}
 	s.h = &serve.Handler{Clock: clk, Cache: &cache.Cache{Clock: clk, MaxTTL: CacheTTLMax}, Up: pool, Stats: &serve.Stats{},
 		Limit: serve.NewClientLimit(serve.DefaultQPS), Allowed: s.srv.allowed, Owner: s.own.owner,
-		Query: serve.NewQueryStats()}
+		Query: serve.NewQueryStats(), Log: &serve.QueryLog{}}
 	return s
 }
 
@@ -71,6 +71,7 @@ func (s *Service) Run(ctx context.Context) {
 	s.mu.Lock()
 	s.st = s.Store.Load()
 	s.restoreDay()
+	s.h.Log.SetOn(!s.st.QueryLogOff)
 	s.mu.Unlock()
 	s.rebuild()
 	s.refreshUpstreams()
@@ -164,7 +165,10 @@ func (s *Service) rebuild() {
 			break
 		}
 	}
-	p := &serve.Policy{Blocking: st.Blocking, Rules: &match.Rules{List: match.Build(names), Allow: match.Build(st.Allow), Deny: match.Build(st.Deny)},
+	allowRx, used := match.Regexes(st.AllowRegex, match.MaxRegexCost)
+	denyRx, _ := match.Regexes(st.DenyRegex, match.MaxRegexCost-used)
+	p := &serve.Policy{Blocking: st.Blocking, Rules: &match.Rules{List: match.Build(names), Allow: match.Build(st.Allow), Deny: match.Build(st.Deny),
+		AllowRegex: allowRx, DenyRegex: denyRx},
 		Special: wire.SpecialRules{PlainNames: true}, Records: recordMap(st.Records)}
 	if st.PausedTo > 0 {
 		if left := time.Unix(st.PausedTo, 0).Sub(s.Clock.Wall()); left > 0 {

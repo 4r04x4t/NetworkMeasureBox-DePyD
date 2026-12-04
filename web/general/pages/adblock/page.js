@@ -4,7 +4,9 @@
 // blocking; /pause {minutes}; /update {}; /lists {preset, enabled}; /rules {kind: allow|deny,
 // name, enabled}; /lists/active {preset, enabled} switches an enabled list off and on again
 // without dropping its download (G4c); /records {name, addr, enabled} adds or removes a local name (G4a), which the
-// blocker answers only to the owner's segments. GET /api/adblock/stats (G4b) gives the top names
+// blocker answers only to the owner's segments. Rules of kind allow_regex and deny_regex are
+// patterns (ADB-LISTS); GET /api/adblock/querylog?client=&q= gives the last queries, POST
+// /api/adblock/querylog {enabled} switches that log. GET /api/adblock/stats (G4b) gives the top names
 // asked and blocked, the queries and blocked share per hour of the last day (drawn as meters) and
 // the busiest devices as anonymous codes, never addresses. Its texts are the network.adblock_* keys
 // (pages.json text_prefixes). Every value is text.
@@ -26,16 +28,43 @@ function input(name, max, hint) {
 function build() {
   c.add(c.root, c.el('h1', '', c.t('page.adblock.title')));
   n = { state: c.el('p'), today: c.el('p'), where: c.el('p', 'muted'), lists: c.el('p', 'muted'), note: c.el('p', 'notice'),
-    on: c.el('button', '', c.t('network.adblock_switch_on')), off: c.el('button', '', c.t('network.adblock_switch_off')), msg: c.el('p', 'notice') };
+    on: c.button(c.t('network.adblock_switch_on'), () => switchAdblock('on')), off: c.button(c.t('network.adblock_switch_off'), () => switchAdblock('off')),
+    msg: c.el('p', 'notice') };
   n.msg.setAttribute('role', 'alert');
-  for (const b of [n.on, n.off]) b.type = 'button';
-  n.on.addEventListener('click', () => switchAdblock('on'));
-  n.off.addEventListener('click', () => switchAdblock('off'));
   buildAdblockManage();
   c.rootCard(c.t('network.adblock_title'), n.state, n.today, n.where, n.lists, n.note, c.add(c.el('p'), n.on, n.off),
-    c.add(c.el('p'), n.minutes, n.pause, n.update), n.presets.el, n.rules.el, c.add(c.el('p'), n.name, n.allow, n.deny), n.msg);
+    c.add(c.el('p'), n.minutes, n.pause, n.update), n.presets.el, n.rules.el, c.add(c.el('p'), n.name, n.allow, n.deny,
+      c.add(c.el('label'), n.rx, c.el('span', '', c.t('network.adblock_regex')))), n.msg);
   buildRecords();
+  buildLog();
   buildStats();
+}
+
+// buildLog: the query log (ADB-LISTS): the last queries with each device's address, in memory only.
+function buildLog() {
+  const g = { client: input('log_client', 45, c.t('trace.col_ip')), q: input('log_q', 64, c.t('network.adblock_rule_name')),
+    sw: c.button('', () => abCall('/api/adblock/querylog', { enabled: !n.logOn })),
+    table: c.table([c.t('common.speed_time'), c.t('trace.col_ip'), c.t('network.adblock_rule_name'), c.t('common.status')]) };
+  n.log = g;
+  for (const i of [g.client, g.q]) i.addEventListener('change', loadLog);
+  c.rootCard(c.t('network.adblock_log_title'), c.el('p', 'muted', c.t('network.adblock_log_note')), c.add(c.el('p'), g.client, g.q, g.sw), g.table.el);
+}
+
+// why: the outcome of a logged query; a rule's kind when one decided.
+function why(e) {
+  const [k, rx] = c.str(e.why).split('_');
+  let text = e.blocked === true ? c.t('network.adblock_stats_blocked') : c.t('network.adblock_allowed');
+  if (k === 'allow') text = c.t('network.adblock_kind_allow');
+  if (k === 'deny') text = c.t('network.adblock_kind_deny');
+  return rx ? text + ' · ' + c.t('network.adblock_regex') : text;
+}
+
+const logRow = (e) => c.textRow([new Date((c.num(e.ts) ?? 0) * 1000).toLocaleTimeString(), c.str(e.client), c.str(e.name) + ' ' + c.str(e.type), why(e)]);
+
+function loadLog() {
+  const g = n.log;
+  return c.load('/api/adblock/querylog?' + new URLSearchParams({ client: g.client.value.trim(), q: g.q.value.trim() }),
+    (v) => c.refill(g.table.body, c.arr(v.queries).map(c.obj), logRow), () => c.refill(g.table.body, [], null));
 }
 
 // buildStats: the query statistics (G4b).
@@ -114,7 +143,7 @@ function recordError(e) {
 function buildAdblockManage() {
   const mk = (text) => { const b = c.el('button', '', text); b.type = 'button'; return b; };
   Object.assign(n, { pause: mk(c.t('network.adblock_pause')), update: mk(c.t('network.adblock_update')), allow: mk(c.t('network.adblock_allow')),
-    deny: mk(c.t('network.adblock_deny')), minutes: c.el('input'), name: c.el('input'),
+    deny: mk(c.t('network.adblock_deny')), minutes: c.el('input'), name: c.el('input'), rx: c.el('input'),
     presets: c.table([c.t('network.adblock_list_name'), c.t('network.adblock_list_terms'), c.t('network.adblock_list_names'), c.t('ovpn.peer_action')]),
     rules: c.table([c.t('network.adblock_rule_name'), c.t('network.adblock_rule_kind'), c.t('ovpn.peer_action')]) });
   n.minutes.name = 'minutes';
@@ -124,10 +153,13 @@ function buildAdblockManage() {
   n.name.name = 'rule_name';
   n.name.maxLength = 253;
   n.name.placeholder = c.t('network.adblock_rule_hint');
+  n.rx.type = 'checkbox';
+  n.rx.name = 'rule_regex';
   n.pause.addEventListener('click', () => abCall('/api/adblock/pause', { minutes: Number(n.minutes.value.trim()) || 0 }));
   n.update.addEventListener('click', () => abCall('/api/adblock/update', {}));
   for (const [b, kind] of [[n.allow, 'allow'], [n.deny, 'deny']]) {
-    b.addEventListener('click', () => abCall('/api/adblock/rules', { kind, name: n.name.value.trim(), enabled: true }).then(() => { n.name.value = ''; }));
+    b.addEventListener('click', () => abCall('/api/adblock/rules', { kind: kind + (n.rx.checked ? '_regex' : ''), name: n.name.value.trim(), enabled: true },
+      n.msg, (e) => (n.rx.checked && e.field === 'name' ? 'network.adblock_regex_refused' : abError(e))).then((ok) => { if (ok) n.name.value = ''; }));
   }
 }
 
@@ -160,7 +192,9 @@ function presetRow(l) {
 
 function fillAdblockManage(v) {
   c.refill(n.presets.body, c.arr(v.lists).map(c.obj), presetRow);
-  const rules = [['allow', c.t('network.adblock_kind_allow')], ['deny', c.t('network.adblock_kind_deny')]]
+  const rx = ' · ' + c.t('network.adblock_regex');
+  const rules = [['allow', c.t('network.adblock_kind_allow')], ['deny', c.t('network.adblock_kind_deny')],
+    ['allow_regex', c.t('network.adblock_kind_allow') + rx], ['deny_regex', c.t('network.adblock_kind_deny') + rx]]
     .flatMap(([kind, key]) => c.arr(v[kind]).map(c.str).map((name) => ({ kind, key, name })));
   c.refill(n.rules.body, rules, (r) => c.add(c.textRow([r.name, r.key]),
     actionCell(c.t('network.adblock_remove'), () => abCall('/api/adblock/rules', { kind: r.kind, name: r.name, enabled: false }))));
@@ -192,32 +226,18 @@ function fillAdblock(v) {
   c.show(n.off, st !== 'off');
   fillAdblockManage(v);
   fillRecords(v);
+  n.logOn = v.query_log === true;
+  c.bind(n.log.sw, n.logOn ? c.t('network.adblock_log_switch_off') : c.t('network.adblock_log_switch_on'));
 }
 
-async function loadAdblock() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/adblock'));
-    if (c === mine && n) fillAdblock(v);
-  } catch (e) {
-    if (c === mine && n) {
-      c.bind(n.state, c.t('network.adblock_unreachable'));
-      for (const el of [n.today, n.where, n.lists, n.note]) c.bind(el, '');
-      c.show(n.on, false);
-      c.show(n.off, false);
-    }
-  }
-}
+const loadAdblock = () => c.load('/api/adblock', fillAdblock, () => {
+  c.bind(n.state, c.t('network.adblock_unreachable'));
+  for (const el of [n.today, n.where, n.lists, n.note]) c.bind(el, '');
+  c.show(n.on, false);
+  c.show(n.off, false);
+});
 
-async function loadStats() {
-  const mine = c;
-  try {
-    const v = c.obj(await c.api('/api/adblock/stats'));
-    if (c === mine && n) fillStats(v);
-  } catch (e) {
-    if (c === mine && n) c.bind(n.stats.note, c.t('network.adblock_unreachable'));
-  }
-}
+const loadStats = () => c.load('/api/adblock/stats', fillStats, () => c.bind(n.stats.note, c.t('network.adblock_unreachable')));
 
 const switchAdblock = (state) => abCall('/api/adblock/state', { state });
 
@@ -242,7 +262,7 @@ async function abCall(path, body, msg = n.msg, refuse = abError) {
   } catch (e) {
     if (c === mine && n) c.say(msg, refuse(e));
   }
-  if (c === mine && n) await Promise.all([loadAdblock(), loadStats()]);
+  if (c === mine && n) await Promise.all([loadAdblock(), loadStats(), loadLog()]);
   return ok;
 }
 
@@ -253,6 +273,7 @@ export default {
     build();
     loadAdblock();
     loadStats();
+    loadLog();
   },
   update() {},
   unmount() {

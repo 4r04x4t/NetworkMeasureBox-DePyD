@@ -179,6 +179,16 @@ function failed(b, err) {
   wait(0).then(() => { if (!placed && !said(before)) toast(err.key, 'fail', { n: err.retry === null ? '' : err.retry }); });
 }
 // actionButton(text, fn): a plain button that runs fn on a click (the pages' c.button).
+// load(path, fill, fail) (the pages' c.load): a GET for the open page; fill gets the answer as an object, fail the refusal or fault (fill's own included); neither runs once the page is left.
+async function loadFor(path, fill, fail) {
+  const turn = opening;
+  try {
+    const v = objectOf(await api(path));
+    if (turn === opening) fill(v);
+  } catch (e) {
+    if (turn === opening) fail(e);
+  }
+}
 function actionButton(text, fn) {
   const b = el('button', '', text);
   b.type = 'button';

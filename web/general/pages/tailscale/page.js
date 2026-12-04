@@ -261,14 +261,8 @@ async function poll(mine) {
   }
 }
 
-async function load() {
-  const mine = c;
-  try {
-    const st = await c.api('/api/tailscale');
-    if (c === mine && n) fill(c.obj(st));
-  } catch (e) {
-    if (c === mine && n) c.notice(e.key || 'error.unreachable');
-  }
+function load() {
+  return c.load('/api/tailscale', (st) => fill(c.obj(st)), (e) => c.notice(e.key || 'error.unreachable'));
 }
 
 export default {
