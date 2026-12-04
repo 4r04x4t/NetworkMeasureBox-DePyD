@@ -14,6 +14,9 @@
 #   PrivateNetwork=    it must take connections from boxes.
 #   IPAddressDeny=     boxes upload from any address.
 [Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper, which also reads the
+# crash trace (maint.CrashUnits lists this unit).
+OnFailure=nmb-maint.service
 Description=NetworkMeasureBox results collector
 After=network-online.target
 Wants=network-online.target

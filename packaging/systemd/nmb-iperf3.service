@@ -11,6 +11,9 @@
 # /run/nmb-iperf3/ctl.sock (SO_PEERCRED: nmbd and root only). Its log holds codes and counts,
 # never a peer's address.
 [Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper, which also reads the
+# crash trace (maint.CrashUnits lists this unit).
+OnFailure=nmb-maint.service
 Description=NetworkMeasureBox iPerf3 server (native, general build)
 After=nmb-netd.service
 StartLimitIntervalSec=60

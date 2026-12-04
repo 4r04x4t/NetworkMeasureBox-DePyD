@@ -5,6 +5,9 @@
 # a live status (0640, group nmbd) into its folder, which nmbd shares (0770, group nmbd). nmbd
 # hands the file out once and deletes it, or after an hour. Its log holds codes and counts only.
 [Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper, which also reads the
+# crash trace (maint.CrashUnits lists this unit).
+OnFailure=nmb-maint.service
 Description=NetworkMeasureBox packet capture (CAP_NET_RAW only)
 After=nmbd.service
 

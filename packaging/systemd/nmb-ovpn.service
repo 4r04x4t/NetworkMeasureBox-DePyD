@@ -12,6 +12,9 @@
 # /run/nmb-ovpn/ctl.sock (SO_PEERCRED: nmbd and root). nmb-netd alone opens the port and writes
 # the forward and NAT rules for the clients. The CA key never leaves this folder.
 [Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper, which also reads the
+# crash trace (maint.CrashUnits lists this unit).
+OnFailure=nmb-maint.service
 Description=NetworkMeasureBox OpenVPN server (native, general build)
 After=nmb-netd.service
 StartLimitIntervalSec=60

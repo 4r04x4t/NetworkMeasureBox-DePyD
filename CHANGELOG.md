@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Self-heal: nmb-capture, nmb-ooni, nmb-collector, nmb-proxy, nmb-iperf3 and nmb-ovpn now start nmb-maint.service on failure (`OnFailure=`), like the other units whose crash trace the helper reads; a crash is reported at once, not at the next hourly run. Test `TestCrashUnitsStartMaintOnFailure` (package RELGATE).
 - **LAN and WAN settings** page did not load: its module read the mode table before it was defined (a JavaScript temporal-dead-zone error at load), so the page stayed empty. The table now comes first; a page test (`lanwan: USB uplink interface field`) mounts the page (package LEFTOVERS-1).
 - Boot partition import: nmbd looked for the helper's hand-over file `bootconf-import.conf` in /var/lib instead of its own folder /var/lib/nmbd where nmb-maint-apply writes it, so imported keys were never applied (package LEFTOVERS-1; test `TestHandOverFolderIsTheHelpers`).
 - Web UI size (pc_pi) before LEFTOVERS-1: whole UI 146994 -> 143308 B gzip (budget 150000, not raised). Seven more pages with few texts (tailscale, components, backup, adblock, maint, remote, lanwan) keep them in the shell's bundle (shell first page 58721 B, budget 60000), and four long Ukrainian texts are shorter with the same meaning. webbuild: a page with `text_prefixes` marked `shell_texts` now sends its prefixed keys to the shell's bundle (it crashed before).

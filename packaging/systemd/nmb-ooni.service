@@ -19,6 +19,9 @@
 #   IPAddressDeny=           OONI measures the line: it must reach the tested sites.
 #   PrivateNetwork=          the same.
 [Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper, which also reads the
+# crash trace (maint.CrashUnits lists this unit).
+OnFailure=nmb-maint.service
 Description=NetworkMeasureBox OONI runner (native, general build)
 After=network-online.target
 StartLimitIntervalSec=60
