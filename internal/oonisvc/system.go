@@ -28,6 +28,7 @@ const (
 	// Home is the service user's folder (StateDirectory=nmb-ooni/home): the program and its
 	// state; nobody else reads it.
 	Home       = "/var/lib/nmb-ooni/home"
+	homeMode   = 0o700 // StateDirectoryMode= is the reports folder's (0750); the home is ours only
 	peerUser   = "nmbd"
 	passwdPath = "/etc/passwd"
 	passwdMax  = 1 << 20
@@ -77,8 +78,13 @@ func ServeSystem(stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	if err := os.Chmod(Home, homeMode); err != nil {
+		return refuse("home_mode", err)
+	}
+	clk := clock.New(nil, nil)
 	p := &Program{Dir: Home, Asset: a, Get: HTTPGetter(), Logf: logf}
-	s := &Server{Listener: ln, PeerUID: uid, Program: p, Clock: clock.New(nil, nil), Logf: logf}
+	r := &Runner{Program: p, Reports: ooni.ReportsDir, Home: Home, Clock: clk, Start: ExecStarter(Home, clk), Logf: logf}
+	s := &Server{Listener: ln, PeerUID: uid, Program: p, Runner: r, Clock: clk, Logf: logf}
 	logf("ooni_svc_started " + filepath.Base(a.Name))
 	if err := s.Serve(ctx); err != nil {
 		return refuse("serve", err)

@@ -4738,6 +4738,58 @@
       }
     },
     {
+      "desc": "ooni.schedule_cron: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "ooni.schedule_cron",
+              "line": 2
+            }
+          ],
+          "values": {
+            "ooni.schedule_cron": "30 3 * * 0"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-263",
+      "input": {
+        "file": "[ooni]\nschedule_cron = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "ooni.schedule_cron: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "ooni.schedule_cron",
+              "line": 2
+            }
+          ],
+          "values": {
+            "ooni.schedule_cron": "30 3 * * 0"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-264",
+      "input": {
+        "file": "[ooni]\nschedule_cron = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "openvpn.dns: a control character loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -4753,7 +4805,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-263",
+      "id": "config.load.bad-values-every-key-265",
       "input": {
         "file": "[openvpn]\ndns = a\u0007b\n"
       },
@@ -4779,7 +4831,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-264",
+      "id": "config.load.bad-values-every-key-266",
       "input": {
         "file": "[openvpn]\ndns = __KEEP_CURRENT__\n"
       },
@@ -4805,7 +4857,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-265",
+      "id": "config.load.bad-values-every-key-267",
       "input": {
         "file": "[openvpn]\nenabled = a\u0007b\n"
       },
@@ -4831,7 +4883,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-266",
+      "id": "config.load.bad-values-every-key-268",
       "input": {
         "file": "[openvpn]\nenabled = __KEEP_CURRENT__\n"
       },
@@ -4857,61 +4909,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-267",
-      "input": {
-        "file": "[openvpn]\nport = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "openvpn.port: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "openvpn.port",
-              "line": 2
-            }
-          ],
-          "values": {
-            "openvpn.port": "1194"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-268",
-      "input": {
-        "file": "[openvpn]\nport = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "openvpn.proto: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "openvpn.proto",
-              "line": 2
-            }
-          ],
-          "values": {
-            "openvpn.proto": "udp"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-269",
       "input": {
-        "file": "[openvpn]\nproto = a\u0007b\n"
+        "file": "[openvpn]\nport = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -4946,6 +4946,58 @@
       }
     },
     {
+      "desc": "openvpn.port: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "openvpn.port",
+              "line": 2
+            }
+          ],
+          "values": {
+            "openvpn.port": "1194"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-270",
+      "input": {
+        "file": "[openvpn]\nport = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "openvpn.proto: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "openvpn.proto",
+              "line": 2
+            }
+          ],
+          "values": {
+            "openvpn.proto": "udp"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-271",
+      "input": {
+        "file": "[openvpn]\nproto = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "openvpn.proto: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -4961,7 +5013,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-270",
+      "id": "config.load.bad-values-every-key-272",
       "input": {
         "file": "[openvpn]\nproto = __KEEP_CURRENT__\n"
       },
@@ -4987,7 +5039,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-271",
+      "id": "config.load.bad-values-every-key-273",
       "input": {
         "file": "[openvpn]\npublic_endpoint = a\u0007b\n"
       },
@@ -5013,7 +5065,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-272",
+      "id": "config.load.bad-values-every-key-274",
       "input": {
         "file": "[openvpn]\npublic_endpoint = __KEEP_CURRENT__\n"
       },
@@ -5039,7 +5091,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-273",
+      "id": "config.load.bad-values-every-key-275",
       "input": {
         "file": "[openvpn]\nsubnet = a\u0007b\n"
       },
@@ -5065,7 +5117,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-274",
+      "id": "config.load.bad-values-every-key-276",
       "input": {
         "file": "[openvpn]\nsubnet = __KEEP_CURRENT__\n"
       },
@@ -5091,7 +5143,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-275",
+      "id": "config.load.bad-values-every-key-277",
       "input": {
         "file": "[openvpn]\nsubnet_ipv6 = a\u0007b\n"
       },
@@ -5117,7 +5169,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-276",
+      "id": "config.load.bad-values-every-key-278",
       "input": {
         "file": "[openvpn]\nsubnet_ipv6 = __KEEP_CURRENT__\n"
       },
@@ -5143,61 +5195,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-277",
-      "input": {
-        "file": "[port_forward]\nenabled = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "port_forward.enabled: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "port_forward.enabled",
-              "line": 2
-            }
-          ],
-          "values": {
-            "port_forward.enabled": "false"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-278",
-      "input": {
-        "file": "[port_forward]\nenabled = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "port_forward.rules: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "port_forward.rules",
-              "line": 2
-            }
-          ],
-          "values": {
-            "port_forward.rules": "[]"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-279",
       "input": {
-        "file": "[port_forward]\nrules = a\u0007b\n"
+        "file": "[port_forward]\nenabled = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -5232,6 +5232,58 @@
       }
     },
     {
+      "desc": "port_forward.enabled: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "port_forward.enabled",
+              "line": 2
+            }
+          ],
+          "values": {
+            "port_forward.enabled": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-280",
+      "input": {
+        "file": "[port_forward]\nenabled = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "port_forward.rules: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "port_forward.rules",
+              "line": 2
+            }
+          ],
+          "values": {
+            "port_forward.rules": "[]"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-281",
+      "input": {
+        "file": "[port_forward]\nrules = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "port_forward.rules: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -5247,7 +5299,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-280",
+      "id": "config.load.bad-values-every-key-282",
       "input": {
         "file": "[port_forward]\nrules = __KEEP_CURRENT__\n"
       },
@@ -5273,7 +5325,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-281",
+      "id": "config.load.bad-values-every-key-283",
       "input": {
         "file": "[port_forward]\nupnp = a\u0007b\n"
       },
@@ -5299,7 +5351,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-282",
+      "id": "config.load.bad-values-every-key-284",
       "input": {
         "file": "[port_forward]\nupnp = __KEEP_CURRENT__\n"
       },
@@ -5325,7 +5377,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-283",
+      "id": "config.load.bad-values-every-key-285",
       "input": {
         "file": "[probe]\nbatch_flush_sec = a\u0007b\n"
       },
@@ -5351,7 +5403,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-284",
+      "id": "config.load.bad-values-every-key-286",
       "input": {
         "file": "[probe]\nbatch_flush_sec = __KEEP_CURRENT__\n"
       },
@@ -5377,7 +5429,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-285",
+      "id": "config.load.bad-values-every-key-287",
       "input": {
         "file": "[probe]\nisp_first_hop = a\u0007b\n"
       },
@@ -5403,7 +5455,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-286",
+      "id": "config.load.bad-values-every-key-288",
       "input": {
         "file": "[probe]\nisp_first_hop = __KEEP_CURRENT__\n"
       },
@@ -5429,61 +5481,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-287",
-      "input": {
-        "file": "[probe]\noutage_loss_seconds = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "probe.outage_loss_seconds: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "probe.outage_loss_seconds",
-              "line": 2
-            }
-          ],
-          "values": {
-            "probe.outage_loss_seconds": "15.0"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-288",
-      "input": {
-        "file": "[probe]\noutage_loss_seconds = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "probe.ping_interval_ms: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "probe.ping_interval_ms",
-              "line": 2
-            }
-          ],
-          "values": {
-            "probe.ping_interval_ms": "500.0"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-289",
       "input": {
-        "file": "[probe]\nping_interval_ms = a\u0007b\n"
+        "file": "[probe]\noutage_loss_seconds = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -5518,6 +5518,58 @@
       }
     },
     {
+      "desc": "probe.outage_loss_seconds: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "probe.outage_loss_seconds",
+              "line": 2
+            }
+          ],
+          "values": {
+            "probe.outage_loss_seconds": "15.0"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-290",
+      "input": {
+        "file": "[probe]\noutage_loss_seconds = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "probe.ping_interval_ms: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "probe.ping_interval_ms",
+              "line": 2
+            }
+          ],
+          "values": {
+            "probe.ping_interval_ms": "500.0"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-291",
+      "input": {
+        "file": "[probe]\nping_interval_ms = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "probe.ping_interval_ms: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -5533,7 +5585,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-290",
+      "id": "config.load.bad-values-every-key-292",
       "input": {
         "file": "[probe]\nping_interval_ms = __KEEP_CURRENT__\n"
       },
@@ -5559,7 +5611,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-291",
+      "id": "config.load.bad-values-every-key-293",
       "input": {
         "file": "[probe]\nsocket_buffer_kb = a\u0007b\n"
       },
@@ -5585,7 +5637,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-292",
+      "id": "config.load.bad-values-every-key-294",
       "input": {
         "file": "[probe]\nsocket_buffer_kb = __KEEP_CURRENT__\n"
       },
@@ -5611,7 +5663,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-293",
+      "id": "config.load.bad-values-every-key-295",
       "input": {
         "file": "[probe]\ntargets = a\u0007b\n"
       },
@@ -5637,7 +5689,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-294",
+      "id": "config.load.bad-values-every-key-296",
       "input": {
         "file": "[probe]\ntargets = __KEEP_CURRENT__\n"
       },
@@ -5663,7 +5715,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-295",
+      "id": "config.load.bad-values-every-key-297",
       "input": {
         "file": "[proxy]\nauth_enabled = a\u0007b\n"
       },
@@ -5689,7 +5741,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-296",
+      "id": "config.load.bad-values-every-key-298",
       "input": {
         "file": "[proxy]\nauth_enabled = __KEEP_CURRENT__\n"
       },
@@ -5715,61 +5767,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-297",
-      "input": {
-        "file": "[proxy]\ndns = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "proxy.dns: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "proxy.dns",
-              "line": 2
-            }
-          ],
-          "values": {
-            "proxy.dns": "1.1.1.1,2606:4700:4700::1111"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-298",
-      "input": {
-        "file": "[proxy]\ndns = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "proxy.enabled: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "proxy.enabled",
-              "line": 2
-            }
-          ],
-          "values": {
-            "proxy.enabled": "false"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-299",
       "input": {
-        "file": "[proxy]\nenabled = a\u0007b\n"
+        "file": "[proxy]\ndns = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -5830,6 +5830,58 @@
       }
     },
     {
+      "desc": "proxy.dns: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "proxy.dns",
+              "line": 2
+            }
+          ],
+          "values": {
+            "proxy.dns": "1.1.1.1,2606:4700:4700::1111"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-300",
+      "input": {
+        "file": "[proxy]\ndns = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "proxy.enabled: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "proxy.enabled",
+              "line": 2
+            }
+          ],
+          "values": {
+            "proxy.enabled": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-301",
+      "input": {
+        "file": "[proxy]\nenabled = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "proxy.enabled: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -5845,7 +5897,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-300",
+      "id": "config.load.bad-values-every-key-302",
       "input": {
         "file": "[proxy]\nenabled = __KEEP_CURRENT__\n"
       },
@@ -5871,7 +5923,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-301",
+      "id": "config.load.bad-values-every-key-303",
       "input": {
         "file": "[proxy]\nlisten_ipv6 = a\u0007b\n"
       },
@@ -5897,7 +5949,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-302",
+      "id": "config.load.bad-values-every-key-304",
       "input": {
         "file": "[proxy]\nlisten_ipv6 = __KEEP_CURRENT__\n"
       },
@@ -5923,7 +5975,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-303",
+      "id": "config.load.bad-values-every-key-305",
       "input": {
         "file": "[proxy]\npassword = a\u0007b\n"
       },
@@ -5949,7 +6001,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-304",
+      "id": "config.load.bad-values-every-key-306",
       "input": {
         "file": "[proxy]\npassword = __KEEP_CURRENT__\n"
       },
@@ -5975,7 +6027,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-305",
+      "id": "config.load.bad-values-every-key-307",
       "input": {
         "file": "[proxy]\nport = a\u0007b\n"
       },
@@ -6001,7 +6053,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-306",
+      "id": "config.load.bad-values-every-key-308",
       "input": {
         "file": "[proxy]\nport = __KEEP_CURRENT__\n"
       },
@@ -6027,61 +6079,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-307",
-      "input": {
-        "file": "[proxy]\ntls_enabled = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "proxy.tls_enabled: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "proxy.tls_enabled",
-              "line": 2
-            }
-          ],
-          "values": {
-            "proxy.tls_enabled": "false"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-308",
-      "input": {
-        "file": "[proxy]\ntls_enabled = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "proxy.username: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "proxy.username",
-              "line": 2
-            }
-          ],
-          "values": {
-            "proxy.username": ""
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-309",
       "input": {
-        "file": "[proxy]\nusername = a\u0007b\n"
+        "file": "[proxy]\ntls_enabled = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -6116,6 +6116,58 @@
       }
     },
     {
+      "desc": "proxy.tls_enabled: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "proxy.tls_enabled",
+              "line": 2
+            }
+          ],
+          "values": {
+            "proxy.tls_enabled": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-310",
+      "input": {
+        "file": "[proxy]\ntls_enabled = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "proxy.username: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "proxy.username",
+              "line": 2
+            }
+          ],
+          "values": {
+            "proxy.username": ""
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-311",
+      "input": {
+        "file": "[proxy]\nusername = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "proxy.username: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -6131,7 +6183,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-310",
+      "id": "config.load.bad-values-every-key-312",
       "input": {
         "file": "[proxy]\nusername = __KEEP_CURRENT__\n"
       },
@@ -6157,7 +6209,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-311",
+      "id": "config.load.bad-values-every-key-313",
       "input": {
         "file": "[smtp]\nenabled = a\u0007b\n"
       },
@@ -6183,7 +6235,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-312",
+      "id": "config.load.bad-values-every-key-314",
       "input": {
         "file": "[smtp]\nenabled = __KEEP_CURRENT__\n"
       },
@@ -6209,7 +6261,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-313",
+      "id": "config.load.bad-values-every-key-315",
       "input": {
         "file": "[smtp]\nfrom_addr = a\u0007b\n"
       },
@@ -6235,7 +6287,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-314",
+      "id": "config.load.bad-values-every-key-316",
       "input": {
         "file": "[smtp]\nfrom_addr = __KEEP_CURRENT__\n"
       },
@@ -6261,7 +6313,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-315",
+      "id": "config.load.bad-values-every-key-317",
       "input": {
         "file": "[smtp]\nhost = a\u0007b\n"
       },
@@ -6287,7 +6339,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-316",
+      "id": "config.load.bad-values-every-key-318",
       "input": {
         "file": "[smtp]\nhost = __KEEP_CURRENT__\n"
       },
@@ -6313,61 +6365,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-317",
-      "input": {
-        "file": "[smtp]\npassword = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "smtp.password: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "smtp.password",
-              "line": 2
-            }
-          ],
-          "values": {
-            "smtp.password": ""
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-318",
-      "input": {
-        "file": "[smtp]\npassword = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "smtp.port: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "smtp.port",
-              "line": 2
-            }
-          ],
-          "values": {
-            "smtp.port": "587"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-319",
       "input": {
-        "file": "[smtp]\nport = a\u0007b\n"
+        "file": "[smtp]\npassword = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -6402,6 +6402,58 @@
       }
     },
     {
+      "desc": "smtp.password: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "smtp.password",
+              "line": 2
+            }
+          ],
+          "values": {
+            "smtp.password": ""
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-320",
+      "input": {
+        "file": "[smtp]\npassword = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "smtp.port: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "smtp.port",
+              "line": 2
+            }
+          ],
+          "values": {
+            "smtp.port": "587"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-321",
+      "input": {
+        "file": "[smtp]\nport = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "smtp.port: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -6417,7 +6469,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-320",
+      "id": "config.load.bad-values-every-key-322",
       "input": {
         "file": "[smtp]\nport = __KEEP_CURRENT__\n"
       },
@@ -6443,7 +6495,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-321",
+      "id": "config.load.bad-values-every-key-323",
       "input": {
         "file": "[smtp]\ntls = a\u0007b\n"
       },
@@ -6469,7 +6521,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-322",
+      "id": "config.load.bad-values-every-key-324",
       "input": {
         "file": "[smtp]\ntls = __KEEP_CURRENT__\n"
       },
@@ -6495,7 +6547,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-323",
+      "id": "config.load.bad-values-every-key-325",
       "input": {
         "file": "[smtp]\nto_addrs = a\u0007b\n"
       },
@@ -6521,7 +6573,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-324",
+      "id": "config.load.bad-values-every-key-326",
       "input": {
         "file": "[smtp]\nto_addrs = __KEEP_CURRENT__\n"
       },
@@ -6547,7 +6599,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-325",
+      "id": "config.load.bad-values-every-key-327",
       "input": {
         "file": "[smtp]\nuser = a\u0007b\n"
       },
@@ -6573,7 +6625,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-326",
+      "id": "config.load.bad-values-every-key-328",
       "input": {
         "file": "[smtp]\nuser = __KEEP_CURRENT__\n"
       },
@@ -6599,61 +6651,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-327",
-      "input": {
-        "file": "[speedtest]\nautomated_engine = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "speedtest.automated_engine: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "speedtest.automated_engine",
-              "line": 2
-            }
-          ],
-          "values": {
-            "speedtest.automated_engine": "all"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-328",
-      "input": {
-        "file": "[speedtest]\nautomated_engine = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "speedtest.cloudflare_interval_min: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "speedtest.cloudflare_interval_min",
-              "line": 2
-            }
-          ],
-          "values": {
-            "speedtest.cloudflare_interval_min": "0"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-329",
       "input": {
-        "file": "[speedtest]\ncloudflare_interval_min = a\u0007b\n"
+        "file": "[speedtest]\nautomated_engine = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -6688,6 +6688,58 @@
       }
     },
     {
+      "desc": "speedtest.automated_engine: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "speedtest.automated_engine",
+              "line": 2
+            }
+          ],
+          "values": {
+            "speedtest.automated_engine": "all"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-330",
+      "input": {
+        "file": "[speedtest]\nautomated_engine = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "speedtest.cloudflare_interval_min: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "speedtest.cloudflare_interval_min",
+              "line": 2
+            }
+          ],
+          "values": {
+            "speedtest.cloudflare_interval_min": "0"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-331",
+      "input": {
+        "file": "[speedtest]\ncloudflare_interval_min = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "speedtest.cloudflare_interval_min: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -6703,7 +6755,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-330",
+      "id": "config.load.bad-values-every-key-332",
       "input": {
         "file": "[speedtest]\ncloudflare_interval_min = __KEEP_CURRENT__\n"
       },
@@ -6729,7 +6781,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-331",
+      "id": "config.load.bad-values-every-key-333",
       "input": {
         "file": "[speedtest]\ndaily_data_limit_mb = a\u0007b\n"
       },
@@ -6755,7 +6807,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-332",
+      "id": "config.load.bad-values-every-key-334",
       "input": {
         "file": "[speedtest]\ndaily_data_limit_mb = __KEEP_CURRENT__\n"
       },
@@ -6781,7 +6833,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-333",
+      "id": "config.load.bad-values-every-key-335",
       "input": {
         "file": "[speedtest]\nfastcom_interval_min = a\u0007b\n"
       },
@@ -6807,7 +6859,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-334",
+      "id": "config.load.bad-values-every-key-336",
       "input": {
         "file": "[speedtest]\nfastcom_interval_min = __KEEP_CURRENT__\n"
       },
@@ -6833,7 +6885,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-335",
+      "id": "config.load.bad-values-every-key-337",
       "input": {
         "file": "[speedtest]\nidle_wait_max_sec = a\u0007b\n"
       },
@@ -6859,7 +6911,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-336",
+      "id": "config.load.bad-values-every-key-338",
       "input": {
         "file": "[speedtest]\nidle_wait_max_sec = __KEEP_CURRENT__\n"
       },
@@ -6885,61 +6937,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-337",
-      "input": {
-        "file": "[speedtest]\niperf3_interval_min = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "speedtest.iperf3_interval_min: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "speedtest.iperf3_interval_min",
-              "line": 2
-            }
-          ],
-          "values": {
-            "speedtest.iperf3_interval_min": "60"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-338",
-      "input": {
-        "file": "[speedtest]\niperf3_interval_min = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "speedtest.librespeed_allow_http: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "speedtest.librespeed_allow_http",
-              "line": 2
-            }
-          ],
-          "values": {
-            "speedtest.librespeed_allow_http": "true"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-339",
       "input": {
-        "file": "[speedtest]\nlibrespeed_allow_http = a\u0007b\n"
+        "file": "[speedtest]\niperf3_interval_min = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -6974,6 +6974,58 @@
       }
     },
     {
+      "desc": "speedtest.iperf3_interval_min: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "speedtest.iperf3_interval_min",
+              "line": 2
+            }
+          ],
+          "values": {
+            "speedtest.iperf3_interval_min": "60"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-340",
+      "input": {
+        "file": "[speedtest]\niperf3_interval_min = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "speedtest.librespeed_allow_http: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "speedtest.librespeed_allow_http",
+              "line": 2
+            }
+          ],
+          "values": {
+            "speedtest.librespeed_allow_http": "true"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-341",
+      "input": {
+        "file": "[speedtest]\nlibrespeed_allow_http = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "speedtest.librespeed_allow_http: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -6989,7 +7041,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-340",
+      "id": "config.load.bad-values-every-key-342",
       "input": {
         "file": "[speedtest]\nlibrespeed_allow_http = __KEEP_CURRENT__\n"
       },
@@ -7015,7 +7067,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-341",
+      "id": "config.load.bad-values-every-key-343",
       "input": {
         "file": "[speedtest]\nlibrespeed_duration = a\u0007b\n"
       },
@@ -7041,7 +7093,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-342",
+      "id": "config.load.bad-values-every-key-344",
       "input": {
         "file": "[speedtest]\nlibrespeed_duration = __KEEP_CURRENT__\n"
       },
@@ -7067,7 +7119,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-343",
+      "id": "config.load.bad-values-every-key-345",
       "input": {
         "file": "[speedtest]\nlibrespeed_getip = a\u0007b\n"
       },
@@ -7093,7 +7145,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-344",
+      "id": "config.load.bad-values-every-key-346",
       "input": {
         "file": "[speedtest]\nlibrespeed_getip = __KEEP_CURRENT__\n"
       },
@@ -7119,7 +7171,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-345",
+      "id": "config.load.bad-values-every-key-347",
       "input": {
         "file": "[speedtest]\nlibrespeed_interval_min = a\u0007b\n"
       },
@@ -7145,7 +7197,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-346",
+      "id": "config.load.bad-values-every-key-348",
       "input": {
         "file": "[speedtest]\nlibrespeed_interval_min = __KEEP_CURRENT__\n"
       },
@@ -7171,61 +7223,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-347",
-      "input": {
-        "file": "[speedtest]\nlibrespeed_list_url = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "speedtest.librespeed_list_url: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "speedtest.librespeed_list_url",
-              "line": 2
-            }
-          ],
-          "values": {
-            "speedtest.librespeed_list_url": "https://librespeed.org/backend-servers/servers.php"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-348",
-      "input": {
-        "file": "[speedtest]\nlibrespeed_list_url = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "speedtest.librespeed_server: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "speedtest.librespeed_server",
-              "line": 2
-            }
-          ],
-          "values": {
-            "speedtest.librespeed_server": ""
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-349",
       "input": {
-        "file": "[speedtest]\nlibrespeed_server = a\u0007b\n"
+        "file": "[speedtest]\nlibrespeed_list_url = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -7260,6 +7260,58 @@
       }
     },
     {
+      "desc": "speedtest.librespeed_list_url: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "speedtest.librespeed_list_url",
+              "line": 2
+            }
+          ],
+          "values": {
+            "speedtest.librespeed_list_url": "https://librespeed.org/backend-servers/servers.php"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-350",
+      "input": {
+        "file": "[speedtest]\nlibrespeed_list_url = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "speedtest.librespeed_server: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "speedtest.librespeed_server",
+              "line": 2
+            }
+          ],
+          "values": {
+            "speedtest.librespeed_server": ""
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-351",
+      "input": {
+        "file": "[speedtest]\nlibrespeed_server = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "speedtest.librespeed_server: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -7275,7 +7327,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-350",
+      "id": "config.load.bad-values-every-key-352",
       "input": {
         "file": "[speedtest]\nlibrespeed_server = __KEEP_CURRENT__\n"
       },
@@ -7301,7 +7353,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-351",
+      "id": "config.load.bad-values-every-key-353",
       "input": {
         "file": "[speedtest]\nlibrespeed_servers = a\u0007b\n"
       },
@@ -7327,7 +7379,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-352",
+      "id": "config.load.bad-values-every-key-354",
       "input": {
         "file": "[speedtest]\nlibrespeed_servers = __KEEP_CURRENT__\n"
       },
@@ -7353,7 +7405,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-353",
+      "id": "config.load.bad-values-every-key-355",
       "input": {
         "file": "[speedtest]\nlibrespeed_streams = a\u0007b\n"
       },
@@ -7379,7 +7431,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-354",
+      "id": "config.load.bad-values-every-key-356",
       "input": {
         "file": "[speedtest]\nlibrespeed_streams = __KEEP_CURRENT__\n"
       },
@@ -7405,7 +7457,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-355",
+      "id": "config.load.bad-values-every-key-357",
       "input": {
         "file": "[speedtest]\nmixed_engines = a\u0007b\n"
       },
@@ -7431,7 +7483,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-356",
+      "id": "config.load.bad-values-every-key-358",
       "input": {
         "file": "[speedtest]\nmixed_engines = __KEEP_CURRENT__\n"
       },
@@ -7457,61 +7509,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-357",
-      "input": {
-        "file": "[speedtest]\nookla_interval_min = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "speedtest.ookla_interval_min: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "speedtest.ookla_interval_min",
-              "line": 2
-            }
-          ],
-          "values": {
-            "speedtest.ookla_interval_min": "60"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-358",
-      "input": {
-        "file": "[speedtest]\nookla_interval_min = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "speedtest.ookla_terms_accepted: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "speedtest.ookla_terms_accepted",
-              "line": 2
-            }
-          ],
-          "values": {
-            "speedtest.ookla_terms_accepted": "false"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-359",
       "input": {
-        "file": "[speedtest]\nookla_terms_accepted = a\u0007b\n"
+        "file": "[speedtest]\nookla_interval_min = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -7546,6 +7546,58 @@
       }
     },
     {
+      "desc": "speedtest.ookla_interval_min: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "speedtest.ookla_interval_min",
+              "line": 2
+            }
+          ],
+          "values": {
+            "speedtest.ookla_interval_min": "60"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-360",
+      "input": {
+        "file": "[speedtest]\nookla_interval_min = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "speedtest.ookla_terms_accepted: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "speedtest.ookla_terms_accepted",
+              "line": 2
+            }
+          ],
+          "values": {
+            "speedtest.ookla_terms_accepted": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-361",
+      "input": {
+        "file": "[speedtest]\nookla_terms_accepted = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "speedtest.ookla_terms_accepted: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -7561,7 +7613,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-360",
+      "id": "config.load.bad-values-every-key-362",
       "input": {
         "file": "[speedtest]\nookla_terms_accepted = __KEEP_CURRENT__\n"
       },
@@ -7587,7 +7639,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-361",
+      "id": "config.load.bad-values-every-key-363",
       "input": {
         "file": "[speedtest]\nookla_terms_accepted_at = a\u0007b\n"
       },
@@ -7613,7 +7665,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-362",
+      "id": "config.load.bad-values-every-key-364",
       "input": {
         "file": "[speedtest]\nookla_terms_accepted_at = __KEEP_CURRENT__\n"
       },
@@ -7639,7 +7691,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-363",
+      "id": "config.load.bad-values-every-key-365",
       "input": {
         "file": "[speedtest]\nport_throttle_ports = a\u0007b\n"
       },
@@ -7665,7 +7717,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-364",
+      "id": "config.load.bad-values-every-key-366",
       "input": {
         "file": "[speedtest]\nport_throttle_ports = __KEEP_CURRENT__\n"
       },
@@ -7691,7 +7743,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-365",
+      "id": "config.load.bad-values-every-key-367",
       "input": {
         "file": "[speedtest]\nrtr_interval_min = a\u0007b\n"
       },
@@ -7717,7 +7769,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-366",
+      "id": "config.load.bad-values-every-key-368",
       "input": {
         "file": "[speedtest]\nrtr_interval_min = __KEEP_CURRENT__\n"
       },
@@ -7743,61 +7795,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-367",
-      "input": {
-        "file": "[speedtest]\nschedule_cron = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "speedtest.schedule_cron: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "speedtest.schedule_cron",
-              "line": 2
-            }
-          ],
-          "values": {
-            "speedtest.schedule_cron": "0 * * * *"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-368",
-      "input": {
-        "file": "[speedtest]\nschedule_cron = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "speedtest.schedule_jitter_pct: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "speedtest.schedule_jitter_pct",
-              "line": 2
-            }
-          ],
-          "values": {
-            "speedtest.schedule_jitter_pct": "10"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-369",
       "input": {
-        "file": "[speedtest]\nschedule_jitter_pct = a\u0007b\n"
+        "file": "[speedtest]\nschedule_cron = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -7832,6 +7832,58 @@
       }
     },
     {
+      "desc": "speedtest.schedule_cron: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "speedtest.schedule_cron",
+              "line": 2
+            }
+          ],
+          "values": {
+            "speedtest.schedule_cron": "0 * * * *"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-370",
+      "input": {
+        "file": "[speedtest]\nschedule_cron = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "speedtest.schedule_jitter_pct: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "speedtest.schedule_jitter_pct",
+              "line": 2
+            }
+          ],
+          "values": {
+            "speedtest.schedule_jitter_pct": "10"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-371",
+      "input": {
+        "file": "[speedtest]\nschedule_jitter_pct = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "speedtest.schedule_jitter_pct: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -7847,7 +7899,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-370",
+      "id": "config.load.bad-values-every-key-372",
       "input": {
         "file": "[speedtest]\nschedule_jitter_pct = __KEEP_CURRENT__\n"
       },
@@ -7873,7 +7925,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-371",
+      "id": "config.load.bad-values-every-key-373",
       "input": {
         "file": "[speedtest]\nschedule_mode = a\u0007b\n"
       },
@@ -7899,7 +7951,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-372",
+      "id": "config.load.bad-values-every-key-374",
       "input": {
         "file": "[speedtest]\nschedule_mode = __KEEP_CURRENT__\n"
       },
@@ -7925,7 +7977,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-373",
+      "id": "config.load.bad-values-every-key-375",
       "input": {
         "file": "[speedtest]\nschedule_quiet = a\u0007b\n"
       },
@@ -7951,7 +8003,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-374",
+      "id": "config.load.bad-values-every-key-376",
       "input": {
         "file": "[speedtest]\nschedule_quiet = __KEEP_CURRENT__\n"
       },
@@ -7977,7 +8029,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-375",
+      "id": "config.load.bad-values-every-key-377",
       "input": {
         "file": "[speedtest]\nserver_host = a\u0007b\n"
       },
@@ -8003,7 +8055,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-376",
+      "id": "config.load.bad-values-every-key-378",
       "input": {
         "file": "[speedtest]\nserver_host = __KEEP_CURRENT__\n"
       },
@@ -8029,61 +8081,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-377",
-      "input": {
-        "file": "[speedtest]\nserver_id = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "speedtest.server_id: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "speedtest.server_id",
-              "line": 2
-            }
-          ],
-          "values": {
-            "speedtest.server_id": "auto"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-378",
-      "input": {
-        "file": "[speedtest]\nserver_id = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "speedtest.server_name: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "speedtest.server_name",
-              "line": 2
-            }
-          ],
-          "values": {
-            "speedtest.server_name": ""
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-379",
       "input": {
-        "file": "[speedtest]\nserver_name = a\u0007b\n"
+        "file": "[speedtest]\nserver_id = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -8118,6 +8118,58 @@
       }
     },
     {
+      "desc": "speedtest.server_id: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "speedtest.server_id",
+              "line": 2
+            }
+          ],
+          "values": {
+            "speedtest.server_id": "auto"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-380",
+      "input": {
+        "file": "[speedtest]\nserver_id = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "speedtest.server_name: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "speedtest.server_name",
+              "line": 2
+            }
+          ],
+          "values": {
+            "speedtest.server_name": ""
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-381",
+      "input": {
+        "file": "[speedtest]\nserver_name = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "speedtest.server_name: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -8133,7 +8185,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-380",
+      "id": "config.load.bad-values-every-key-382",
       "input": {
         "file": "[speedtest]\nserver_name = __KEEP_CURRENT__\n"
       },
@@ -8159,7 +8211,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-381",
+      "id": "config.load.bad-values-every-key-383",
       "input": {
         "file": "[speedtest]\nuser_agent = a\u0007b\n"
       },
@@ -8185,7 +8237,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-382",
+      "id": "config.load.bad-values-every-key-384",
       "input": {
         "file": "[speedtest]\nuser_agent = __KEEP_CURRENT__\n"
       },
@@ -8211,7 +8263,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-383",
+      "id": "config.load.bad-values-every-key-385",
       "input": {
         "file": "[storage]\nauto_cleanup = a\u0007b\n"
       },
@@ -8237,7 +8289,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-384",
+      "id": "config.load.bad-values-every-key-386",
       "input": {
         "file": "[storage]\nauto_cleanup = __KEEP_CURRENT__\n"
       },
@@ -8263,7 +8315,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-385",
+      "id": "config.load.bad-values-every-key-387",
       "input": {
         "file": "[storage]\nkeep_days = a\u0007b\n"
       },
@@ -8289,7 +8341,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-386",
+      "id": "config.load.bad-values-every-key-388",
       "input": {
         "file": "[storage]\nkeep_days = __KEEP_CURRENT__\n"
       },
@@ -8315,61 +8367,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-387",
-      "input": {
-        "file": "[storage]\nmin_free_mb = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "storage.min_free_mb: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "storage.min_free_mb",
-              "line": 2
-            }
-          ],
-          "values": {
-            "storage.min_free_mb": "0"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-388",
-      "input": {
-        "file": "[storage]\nmin_free_mb = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "storage.usb_copy_enabled: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "storage.usb_copy_enabled",
-              "line": 2
-            }
-          ],
-          "values": {
-            "storage.usb_copy_enabled": "true"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-389",
       "input": {
-        "file": "[storage]\nusb_copy_enabled = a\u0007b\n"
+        "file": "[storage]\nmin_free_mb = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -8404,6 +8404,58 @@
       }
     },
     {
+      "desc": "storage.min_free_mb: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "storage.min_free_mb",
+              "line": 2
+            }
+          ],
+          "values": {
+            "storage.min_free_mb": "0"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-390",
+      "input": {
+        "file": "[storage]\nmin_free_mb = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "storage.usb_copy_enabled: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "storage.usb_copy_enabled",
+              "line": 2
+            }
+          ],
+          "values": {
+            "storage.usb_copy_enabled": "true"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-391",
+      "input": {
+        "file": "[storage]\nusb_copy_enabled = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "storage.usb_copy_enabled: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -8419,7 +8471,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-390",
+      "id": "config.load.bad-values-every-key-392",
       "input": {
         "file": "[storage]\nusb_copy_enabled = __KEEP_CURRENT__\n"
       },
@@ -8445,7 +8497,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-391",
+      "id": "config.load.bad-values-every-key-393",
       "input": {
         "file": "[system]\nbox_id = a\u0007b\n"
       },
@@ -8471,7 +8523,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-392",
+      "id": "config.load.bad-values-every-key-394",
       "input": {
         "file": "[system]\nbox_id = __KEEP_CURRENT__\n"
       },
@@ -8497,7 +8549,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-393",
+      "id": "config.load.bad-values-every-key-395",
       "input": {
         "file": "[system]\ncountry = a\u0007b\n"
       },
@@ -8523,7 +8575,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-394",
+      "id": "config.load.bad-values-every-key-396",
       "input": {
         "file": "[system]\ncountry = __KEEP_CURRENT__\n"
       },
@@ -8549,7 +8601,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-395",
+      "id": "config.load.bad-values-every-key-397",
       "input": {
         "file": "[system]\nmemory_profile = a\u0007b\n"
       },
@@ -8575,7 +8627,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-396",
+      "id": "config.load.bad-values-every-key-398",
       "input": {
         "file": "[system]\nmemory_profile = __KEEP_CURRENT__\n"
       },
@@ -8601,61 +8653,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-397",
-      "input": {
-        "file": "[system]\ntime_zone = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "system.time_zone: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "system.time_zone",
-              "line": 2
-            }
-          ],
-          "values": {
-            "system.time_zone": ""
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-398",
-      "input": {
-        "file": "[system]\ntime_zone = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "tailscale.accept_dns: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "tailscale.accept_dns",
-              "line": 2
-            }
-          ],
-          "values": {
-            "tailscale.accept_dns": "false"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-399",
       "input": {
-        "file": "[tailscale]\naccept_dns = a\u0007b\n"
+        "file": "[system]\ntime_zone = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -8716,6 +8716,58 @@
       }
     },
     {
+      "desc": "system.time_zone: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "system.time_zone",
+              "line": 2
+            }
+          ],
+          "values": {
+            "system.time_zone": ""
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-400",
+      "input": {
+        "file": "[system]\ntime_zone = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "tailscale.accept_dns: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "tailscale.accept_dns",
+              "line": 2
+            }
+          ],
+          "values": {
+            "tailscale.accept_dns": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-401",
+      "input": {
+        "file": "[tailscale]\naccept_dns = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "tailscale.accept_dns: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -8731,7 +8783,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-400",
+      "id": "config.load.bad-values-every-key-402",
       "input": {
         "file": "[tailscale]\naccept_dns = __KEEP_CURRENT__\n"
       },
@@ -8757,7 +8809,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-401",
+      "id": "config.load.bad-values-every-key-403",
       "input": {
         "file": "[tailscale]\naccept_routes = a\u0007b\n"
       },
@@ -8783,7 +8835,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-402",
+      "id": "config.load.bad-values-every-key-404",
       "input": {
         "file": "[tailscale]\naccept_routes = __KEEP_CURRENT__\n"
       },
@@ -8809,7 +8861,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-403",
+      "id": "config.load.bad-values-every-key-405",
       "input": {
         "file": "[tailscale]\nadvertise_exit_node = a\u0007b\n"
       },
@@ -8835,7 +8887,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-404",
+      "id": "config.load.bad-values-every-key-406",
       "input": {
         "file": "[tailscale]\nadvertise_exit_node = __KEEP_CURRENT__\n"
       },
@@ -8861,7 +8913,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-405",
+      "id": "config.load.bad-values-every-key-407",
       "input": {
         "file": "[tailscale]\nauth_key = a\u0007b\n"
       },
@@ -8887,7 +8939,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-406",
+      "id": "config.load.bad-values-every-key-408",
       "input": {
         "file": "[tailscale]\nauth_key = __KEEP_CURRENT__\n"
       },
@@ -8913,61 +8965,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-407",
-      "input": {
-        "file": "[tailscale]\nenabled = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "tailscale.enabled: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "tailscale.enabled",
-              "line": 2
-            }
-          ],
-          "values": {
-            "tailscale.enabled": "false"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-408",
-      "input": {
-        "file": "[tailscale]\nenabled = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "tailscale.hostname: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "tailscale.hostname",
-              "line": 2
-            }
-          ],
-          "values": {
-            "tailscale.hostname": null
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-409",
       "input": {
-        "file": "[tailscale]\nhostname = a\u0007b\n"
+        "file": "[tailscale]\nenabled = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -9002,6 +9002,58 @@
       }
     },
     {
+      "desc": "tailscale.enabled: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "tailscale.enabled",
+              "line": 2
+            }
+          ],
+          "values": {
+            "tailscale.enabled": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-410",
+      "input": {
+        "file": "[tailscale]\nenabled = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "tailscale.hostname: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "tailscale.hostname",
+              "line": 2
+            }
+          ],
+          "values": {
+            "tailscale.hostname": null
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-411",
+      "input": {
+        "file": "[tailscale]\nhostname = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "tailscale.hostname: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -9017,7 +9069,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-410",
+      "id": "config.load.bad-values-every-key-412",
       "input": {
         "file": "[tailscale]\nhostname = __KEEP_CURRENT__\n"
       },
@@ -9043,7 +9095,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-411",
+      "id": "config.load.bad-values-every-key-413",
       "input": {
         "file": "[telegram]\nalert_jitter_threshold_ms = a\u0007b\n"
       },
@@ -9069,7 +9121,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-412",
+      "id": "config.load.bad-values-every-key-414",
       "input": {
         "file": "[telegram]\nalert_jitter_threshold_ms = __KEEP_CURRENT__\n"
       },
@@ -9095,7 +9147,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-413",
+      "id": "config.load.bad-values-every-key-415",
       "input": {
         "file": "[telegram]\nalert_latency_threshold_ms = a\u0007b\n"
       },
@@ -9121,7 +9173,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-414",
+      "id": "config.load.bad-values-every-key-416",
       "input": {
         "file": "[telegram]\nalert_latency_threshold_ms = __KEEP_CURRENT__\n"
       },
@@ -9147,7 +9199,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-415",
+      "id": "config.load.bad-values-every-key-417",
       "input": {
         "file": "[telegram]\nalert_loss_threshold_pct = a\u0007b\n"
       },
@@ -9173,7 +9225,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-416",
+      "id": "config.load.bad-values-every-key-418",
       "input": {
         "file": "[telegram]\nalert_loss_threshold_pct = __KEEP_CURRENT__\n"
       },
@@ -9199,61 +9251,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-417",
-      "input": {
-        "file": "[telegram]\nalert_on_flood = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "telegram.alert_on_flood: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "telegram.alert_on_flood",
-              "line": 2
-            }
-          ],
-          "values": {
-            "telegram.alert_on_flood": "true"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-418",
-      "input": {
-        "file": "[telegram]\nalert_on_flood = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "telegram.alert_on_latency: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "telegram.alert_on_latency",
-              "line": 2
-            }
-          ],
-          "values": {
-            "telegram.alert_on_latency": "true"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-419",
       "input": {
-        "file": "[telegram]\nalert_on_latency = a\u0007b\n"
+        "file": "[telegram]\nalert_on_flood = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -9288,6 +9288,58 @@
       }
     },
     {
+      "desc": "telegram.alert_on_flood: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "telegram.alert_on_flood",
+              "line": 2
+            }
+          ],
+          "values": {
+            "telegram.alert_on_flood": "true"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-420",
+      "input": {
+        "file": "[telegram]\nalert_on_flood = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "telegram.alert_on_latency: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "telegram.alert_on_latency",
+              "line": 2
+            }
+          ],
+          "values": {
+            "telegram.alert_on_latency": "true"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-421",
+      "input": {
+        "file": "[telegram]\nalert_on_latency = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "telegram.alert_on_latency: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -9303,7 +9355,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-420",
+      "id": "config.load.bad-values-every-key-422",
       "input": {
         "file": "[telegram]\nalert_on_latency = __KEEP_CURRENT__\n"
       },
@@ -9329,7 +9381,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-421",
+      "id": "config.load.bad-values-every-key-423",
       "input": {
         "file": "[telegram]\nalert_on_loss = a\u0007b\n"
       },
@@ -9355,7 +9407,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-422",
+      "id": "config.load.bad-values-every-key-424",
       "input": {
         "file": "[telegram]\nalert_on_loss = __KEEP_CURRENT__\n"
       },
@@ -9381,7 +9433,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-423",
+      "id": "config.load.bad-values-every-key-425",
       "input": {
         "file": "[telegram]\nallowed_chat_ids = a\u0007b\n"
       },
@@ -9407,7 +9459,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-424",
+      "id": "config.load.bad-values-every-key-426",
       "input": {
         "file": "[telegram]\nallowed_chat_ids = __KEEP_CURRENT__\n"
       },
@@ -9433,7 +9485,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-425",
+      "id": "config.load.bad-values-every-key-427",
       "input": {
         "file": "[telegram]\nbackup_passphrase = a\u0007b\n"
       },
@@ -9459,7 +9511,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-426",
+      "id": "config.load.bad-values-every-key-428",
       "input": {
         "file": "[telegram]\nbackup_passphrase = __KEEP_CURRENT__\n"
       },
@@ -9485,61 +9537,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-427",
-      "input": {
-        "file": "[telegram]\ndaily_report = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "telegram.daily_report: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "telegram.daily_report",
-              "line": 2
-            }
-          ],
-          "values": {
-            "telegram.daily_report": "false"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-428",
-      "input": {
-        "file": "[telegram]\ndaily_report = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "telegram.enabled: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "telegram.enabled",
-              "line": 2
-            }
-          ],
-          "values": {
-            "telegram.enabled": "false"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-429",
       "input": {
-        "file": "[telegram]\nenabled = a\u0007b\n"
+        "file": "[telegram]\ndaily_report = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -9574,6 +9574,58 @@
       }
     },
     {
+      "desc": "telegram.daily_report: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "telegram.daily_report",
+              "line": 2
+            }
+          ],
+          "values": {
+            "telegram.daily_report": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-430",
+      "input": {
+        "file": "[telegram]\ndaily_report = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "telegram.enabled: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "telegram.enabled",
+              "line": 2
+            }
+          ],
+          "values": {
+            "telegram.enabled": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-431",
+      "input": {
+        "file": "[telegram]\nenabled = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "telegram.enabled: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -9589,7 +9641,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-430",
+      "id": "config.load.bad-values-every-key-432",
       "input": {
         "file": "[telegram]\nenabled = __KEEP_CURRENT__\n"
       },
@@ -9615,7 +9667,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-431",
+      "id": "config.load.bad-values-every-key-433",
       "input": {
         "file": "[telegram]\nlanguage = a\u0007b\n"
       },
@@ -9641,7 +9693,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-432",
+      "id": "config.load.bad-values-every-key-434",
       "input": {
         "file": "[telegram]\nlanguage = __KEEP_CURRENT__\n"
       },
@@ -9667,7 +9719,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-433",
+      "id": "config.load.bad-values-every-key-435",
       "input": {
         "file": "[telegram]\nname = a\u0007b\n"
       },
@@ -9693,7 +9745,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-434",
+      "id": "config.load.bad-values-every-key-436",
       "input": {
         "file": "[telegram]\nname = __KEEP_CURRENT__\n"
       },
@@ -9719,7 +9771,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-435",
+      "id": "config.load.bad-values-every-key-437",
       "input": {
         "file": "[telegram]\nnotify_speed = a\u0007b\n"
       },
@@ -9745,7 +9797,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-436",
+      "id": "config.load.bad-values-every-key-438",
       "input": {
         "file": "[telegram]\nnotify_speed = __KEEP_CURRENT__\n"
       },
@@ -9771,61 +9823,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-437",
-      "input": {
-        "file": "[telegram]\nshare_openvpn = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "telegram.share_openvpn: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "telegram.share_openvpn",
-              "line": 2
-            }
-          ],
-          "values": {
-            "telegram.share_openvpn": "false"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-438",
-      "input": {
-        "file": "[telegram]\nshare_openvpn = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "telegram.share_wifi_password: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "telegram.share_wifi_password",
-              "line": 2
-            }
-          ],
-          "values": {
-            "telegram.share_wifi_password": "false"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-439",
       "input": {
-        "file": "[telegram]\nshare_wifi_password = a\u0007b\n"
+        "file": "[telegram]\nshare_openvpn = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -9860,6 +9860,58 @@
       }
     },
     {
+      "desc": "telegram.share_openvpn: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "telegram.share_openvpn",
+              "line": 2
+            }
+          ],
+          "values": {
+            "telegram.share_openvpn": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-440",
+      "input": {
+        "file": "[telegram]\nshare_openvpn = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "telegram.share_wifi_password: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "telegram.share_wifi_password",
+              "line": 2
+            }
+          ],
+          "values": {
+            "telegram.share_wifi_password": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-441",
+      "input": {
+        "file": "[telegram]\nshare_wifi_password = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "telegram.share_wifi_password: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -9875,7 +9927,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-440",
+      "id": "config.load.bad-values-every-key-442",
       "input": {
         "file": "[telegram]\nshare_wifi_password = __KEEP_CURRENT__\n"
       },
@@ -9901,7 +9953,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-441",
+      "id": "config.load.bad-values-every-key-443",
       "input": {
         "file": "[telegram]\nshare_wireguard_conf = a\u0007b\n"
       },
@@ -9927,7 +9979,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-442",
+      "id": "config.load.bad-values-every-key-444",
       "input": {
         "file": "[telegram]\nshare_wireguard_conf = __KEEP_CURRENT__\n"
       },
@@ -9953,7 +10005,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-443",
+      "id": "config.load.bad-values-every-key-445",
       "input": {
         "file": "[telegram]\nshare_wireguard_qr = a\u0007b\n"
       },
@@ -9979,7 +10031,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-444",
+      "id": "config.load.bad-values-every-key-446",
       "input": {
         "file": "[telegram]\nshare_wireguard_qr = __KEEP_CURRENT__\n"
       },
@@ -10005,7 +10057,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-445",
+      "id": "config.load.bad-values-every-key-447",
       "input": {
         "file": "[telegram]\nsummary_hour = a\u0007b\n"
       },
@@ -10031,7 +10083,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-446",
+      "id": "config.load.bad-values-every-key-448",
       "input": {
         "file": "[telegram]\nsummary_hour = __KEEP_CURRENT__\n"
       },
@@ -10057,61 +10109,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-447",
-      "input": {
-        "file": "[telegram]\ntoken = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "telegram.token: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "telegram.token",
-              "line": 2
-            }
-          ],
-          "values": {
-            "telegram.token": ""
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-448",
-      "input": {
-        "file": "[telegram]\ntoken = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "traffic_gate.experimental_stop: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "traffic_gate.experimental_stop",
-              "line": 2
-            }
-          ],
-          "values": {
-            "traffic_gate.experimental_stop": "false"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-449",
       "input": {
-        "file": "[traffic_gate]\nexperimental_stop = a\u0007b\n"
+        "file": "[telegram]\ntoken = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -10146,6 +10146,58 @@
       }
     },
     {
+      "desc": "telegram.token: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "telegram.token",
+              "line": 2
+            }
+          ],
+          "values": {
+            "telegram.token": ""
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-450",
+      "input": {
+        "file": "[telegram]\ntoken = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "traffic_gate.experimental_stop: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "traffic_gate.experimental_stop",
+              "line": 2
+            }
+          ],
+          "values": {
+            "traffic_gate.experimental_stop": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-451",
+      "input": {
+        "file": "[traffic_gate]\nexperimental_stop = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "traffic_gate.experimental_stop: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -10161,7 +10213,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-450",
+      "id": "config.load.bad-values-every-key-452",
       "input": {
         "file": "[traffic_gate]\nexperimental_stop = __KEEP_CURRENT__\n"
       },
@@ -10187,7 +10239,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-451",
+      "id": "config.load.bad-values-every-key-453",
       "input": {
         "file": "[traffic_gate]\nmode = a\u0007b\n"
       },
@@ -10213,7 +10265,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-452",
+      "id": "config.load.bad-values-every-key-454",
       "input": {
         "file": "[traffic_gate]\nmode = __KEEP_CURRENT__\n"
       },
@@ -10239,7 +10291,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-453",
+      "id": "config.load.bad-values-every-key-455",
       "input": {
         "file": "[traffic_gate]\nthreshold_kbps = a\u0007b\n"
       },
@@ -10265,7 +10317,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-454",
+      "id": "config.load.bad-values-every-key-456",
       "input": {
         "file": "[traffic_gate]\nthreshold_kbps = __KEEP_CURRENT__\n"
       },
@@ -10291,7 +10343,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-455",
+      "id": "config.load.bad-values-every-key-457",
       "input": {
         "file": "[traffic_gate]\nthreshold_percent = a\u0007b\n"
       },
@@ -10317,7 +10369,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-456",
+      "id": "config.load.bad-values-every-key-458",
       "input": {
         "file": "[traffic_gate]\nthreshold_percent = __KEEP_CURRENT__\n"
       },
@@ -10343,61 +10395,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-457",
-      "input": {
-        "file": "[uplink_trust]\nnetworks = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "uplink_trust.networks: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "uplink_trust.networks",
-              "line": 2
-            }
-          ],
-          "values": {
-            "uplink_trust.networks": "[]"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-458",
-      "input": {
-        "file": "[uplink_trust]\nnetworks = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "usb_import.enabled: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "usb_import.enabled",
-              "line": 2
-            }
-          ],
-          "values": {
-            "usb_import.enabled": "true"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-459",
       "input": {
-        "file": "[usb_import]\nenabled = a\u0007b\n"
+        "file": "[uplink_trust]\nnetworks = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -10432,6 +10432,58 @@
       }
     },
     {
+      "desc": "uplink_trust.networks: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "uplink_trust.networks",
+              "line": 2
+            }
+          ],
+          "values": {
+            "uplink_trust.networks": "[]"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-460",
+      "input": {
+        "file": "[uplink_trust]\nnetworks = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "usb_import.enabled: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "usb_import.enabled",
+              "line": 2
+            }
+          ],
+          "values": {
+            "usb_import.enabled": "true"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-461",
+      "input": {
+        "file": "[usb_import]\nenabled = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "usb_import.enabled: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -10447,7 +10499,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-460",
+      "id": "config.load.bad-values-every-key-462",
       "input": {
         "file": "[usb_import]\nenabled = __KEEP_CURRENT__\n"
       },
@@ -10473,7 +10525,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-461",
+      "id": "config.load.bad-values-every-key-463",
       "input": {
         "file": "[usb_uplink]\ndaily_limit_mb = a\u0007b\n"
       },
@@ -10499,7 +10551,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-462",
+      "id": "config.load.bad-values-every-key-464",
       "input": {
         "file": "[usb_uplink]\ndaily_limit_mb = __KEEP_CURRENT__\n"
       },
@@ -10525,7 +10577,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-463",
+      "id": "config.load.bad-values-every-key-465",
       "input": {
         "file": "[usb_uplink]\nenabled = a\u0007b\n"
       },
@@ -10551,7 +10603,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-464",
+      "id": "config.load.bad-values-every-key-466",
       "input": {
         "file": "[usb_uplink]\nenabled = __KEEP_CURRENT__\n"
       },
@@ -10577,7 +10629,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-465",
+      "id": "config.load.bad-values-every-key-467",
       "input": {
         "file": "[usb_uplink]\ninterface = a\u0007b\n"
       },
@@ -10603,7 +10655,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-466",
+      "id": "config.load.bad-values-every-key-468",
       "input": {
         "file": "[usb_uplink]\ninterface = __KEEP_CURRENT__\n"
       },
@@ -10629,61 +10681,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-467",
-      "input": {
-        "file": "[web]\nadmin_password_hash = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "web.admin_password_hash: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "web.admin_password_hash",
-              "line": 2
-            }
-          ],
-          "values": {
-            "web.admin_password_hash": null
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-468",
-      "input": {
-        "file": "[web]\nadmin_password_hash = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "web.admin_username: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "web.admin_username",
-              "line": 2
-            }
-          ],
-          "values": {
-            "web.admin_username": "admin"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-469",
       "input": {
-        "file": "[web]\nadmin_username = a\u0007b\n"
+        "file": "[web]\nadmin_password_hash = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -10718,6 +10718,58 @@
       }
     },
     {
+      "desc": "web.admin_password_hash: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "web.admin_password_hash",
+              "line": 2
+            }
+          ],
+          "values": {
+            "web.admin_password_hash": null
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-470",
+      "input": {
+        "file": "[web]\nadmin_password_hash = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "web.admin_username: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "web.admin_username",
+              "line": 2
+            }
+          ],
+          "values": {
+            "web.admin_username": "admin"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-471",
+      "input": {
+        "file": "[web]\nadmin_username = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "web.admin_username: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -10733,7 +10785,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-470",
+      "id": "config.load.bad-values-every-key-472",
       "input": {
         "file": "[web]\nadmin_username = __KEEP_CURRENT__\n"
       },
@@ -10759,7 +10811,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-471",
+      "id": "config.load.bad-values-every-key-473",
       "input": {
         "file": "[web]\nauth_enabled = a\u0007b\n"
       },
@@ -10785,7 +10837,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-472",
+      "id": "config.load.bad-values-every-key-474",
       "input": {
         "file": "[web]\nauth_enabled = __KEEP_CURRENT__\n"
       },
@@ -10811,7 +10863,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-473",
+      "id": "config.load.bad-values-every-key-475",
       "input": {
         "file": "[web]\nenabled = a\u0007b\n"
       },
@@ -10837,7 +10889,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-474",
+      "id": "config.load.bad-values-every-key-476",
       "input": {
         "file": "[web]\nenabled = __KEEP_CURRENT__\n"
       },
@@ -10863,7 +10915,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-475",
+      "id": "config.load.bad-values-every-key-477",
       "input": {
         "file": "[web]\nhost = a\u0007b\n"
       },
@@ -10889,7 +10941,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-476",
+      "id": "config.load.bad-values-every-key-478",
       "input": {
         "file": "[web]\nhost = __KEEP_CURRENT__\n"
       },
@@ -10915,61 +10967,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-477",
-      "input": {
-        "file": "[web]\nhost_names = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "web.host_names: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "web.host_names",
-              "line": 2
-            }
-          ],
-          "values": {
-            "web.host_names": ""
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-478",
-      "input": {
-        "file": "[web]\nhost_names = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "web.language: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "web.language",
-              "line": 2
-            }
-          ],
-          "values": {
-            "web.language": ""
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-479",
       "input": {
-        "file": "[web]\nlanguage = a\u0007b\n"
+        "file": "[web]\nhost_names = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -11004,6 +11004,58 @@
       }
     },
     {
+      "desc": "web.host_names: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "web.host_names",
+              "line": 2
+            }
+          ],
+          "values": {
+            "web.host_names": ""
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-480",
+      "input": {
+        "file": "[web]\nhost_names = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "web.language: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "web.language",
+              "line": 2
+            }
+          ],
+          "values": {
+            "web.language": ""
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-481",
+      "input": {
+        "file": "[web]\nlanguage = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "web.language: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -11019,7 +11071,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-480",
+      "id": "config.load.bad-values-every-key-482",
       "input": {
         "file": "[web]\nlanguage = __KEEP_CURRENT__\n"
       },
@@ -11045,7 +11097,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-481",
+      "id": "config.load.bad-values-every-key-483",
       "input": {
         "file": "[web]\nport = a\u0007b\n"
       },
@@ -11071,7 +11123,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-482",
+      "id": "config.load.bad-values-every-key-484",
       "input": {
         "file": "[web]\nport = __KEEP_CURRENT__\n"
       },
@@ -11097,7 +11149,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-483",
+      "id": "config.load.bad-values-every-key-485",
       "input": {
         "file": "[web]\npublic_results = a\u0007b\n"
       },
@@ -11123,7 +11175,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-484",
+      "id": "config.load.bad-values-every-key-486",
       "input": {
         "file": "[web]\npublic_results = __KEEP_CURRENT__\n"
       },
@@ -11149,7 +11201,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-485",
+      "id": "config.load.bad-values-every-key-487",
       "input": {
         "file": "[web]\ntheme = a\u0007b\n"
       },
@@ -11175,7 +11227,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-486",
+      "id": "config.load.bad-values-every-key-488",
       "input": {
         "file": "[web]\ntheme = __KEEP_CURRENT__\n"
       },
@@ -11201,61 +11253,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-487",
-      "input": {
-        "file": "[web]\ntls_cert = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "web.tls_cert: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "web.tls_cert",
-              "line": 2
-            }
-          ],
-          "values": {
-            "web.tls_cert": "server.crt"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-488",
-      "input": {
-        "file": "[web]\ntls_cert = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "web.tls_enabled: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "web.tls_enabled",
-              "line": 2
-            }
-          ],
-          "values": {
-            "web.tls_enabled": "false"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-489",
       "input": {
-        "file": "[web]\ntls_enabled = a\u0007b\n"
+        "file": "[web]\ntls_cert = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -11290,6 +11290,58 @@
       }
     },
     {
+      "desc": "web.tls_cert: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "web.tls_cert",
+              "line": 2
+            }
+          ],
+          "values": {
+            "web.tls_cert": "server.crt"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-490",
+      "input": {
+        "file": "[web]\ntls_cert = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "web.tls_enabled: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "web.tls_enabled",
+              "line": 2
+            }
+          ],
+          "values": {
+            "web.tls_enabled": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-491",
+      "input": {
+        "file": "[web]\ntls_enabled = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "web.tls_enabled: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -11305,7 +11357,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-490",
+      "id": "config.load.bad-values-every-key-492",
       "input": {
         "file": "[web]\ntls_enabled = __KEEP_CURRENT__\n"
       },
@@ -11331,7 +11383,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-491",
+      "id": "config.load.bad-values-every-key-493",
       "input": {
         "file": "[web]\ntls_key = a\u0007b\n"
       },
@@ -11357,7 +11409,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-492",
+      "id": "config.load.bad-values-every-key-494",
       "input": {
         "file": "[web]\ntls_key = __KEEP_CURRENT__\n"
       },
@@ -11383,7 +11435,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-493",
+      "id": "config.load.bad-values-every-key-495",
       "input": {
         "file": "[web]\ntrusted_interfaces = a\u0007b\n"
       },
@@ -11409,7 +11461,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-494",
+      "id": "config.load.bad-values-every-key-496",
       "input": {
         "file": "[web]\ntrusted_interfaces = __KEEP_CURRENT__\n"
       },
@@ -11435,7 +11487,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-495",
+      "id": "config.load.bad-values-every-key-497",
       "input": {
         "file": "[wifi]\nmanage = a\u0007b\n"
       },
@@ -11461,7 +11513,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-496",
+      "id": "config.load.bad-values-every-key-498",
       "input": {
         "file": "[wifi]\nmanage = __KEEP_CURRENT__\n"
       },
@@ -11487,61 +11539,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-497",
-      "input": {
-        "file": "[wifi_share]\naddress = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "wifi_share.address: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "wifi_share.address",
-              "line": 2
-            }
-          ],
-          "values": {
-            "wifi_share.address": "192.168.77.1/24"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-498",
-      "input": {
-        "file": "[wifi_share]\naddress = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "wifi_share.enabled: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "wifi_share.enabled",
-              "line": 2
-            }
-          ],
-          "values": {
-            "wifi_share.enabled": "false"
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-499",
       "input": {
-        "file": "[wifi_share]\nenabled = a\u0007b\n"
+        "file": "[wifi_share]\naddress = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -11602,6 +11602,58 @@
       }
     },
     {
+      "desc": "wifi_share.address: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "wifi_share.address",
+              "line": 2
+            }
+          ],
+          "values": {
+            "wifi_share.address": "192.168.77.1/24"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-500",
+      "input": {
+        "file": "[wifi_share]\naddress = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "wifi_share.enabled: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "wifi_share.enabled",
+              "line": 2
+            }
+          ],
+          "values": {
+            "wifi_share.enabled": "false"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-501",
+      "input": {
+        "file": "[wifi_share]\nenabled = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "wifi_share.enabled: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -11617,7 +11669,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-500",
+      "id": "config.load.bad-values-every-key-502",
       "input": {
         "file": "[wifi_share]\nenabled = __KEEP_CURRENT__\n"
       },
@@ -11643,7 +11695,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-501",
+      "id": "config.load.bad-values-every-key-503",
       "input": {
         "file": "[wifi_share]\nlan_interface = a\u0007b\n"
       },
@@ -11669,7 +11721,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-502",
+      "id": "config.load.bad-values-every-key-504",
       "input": {
         "file": "[wifi_share]\nlan_interface = __KEEP_CURRENT__\n"
       },
@@ -11695,7 +11747,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-503",
+      "id": "config.load.bad-values-every-key-505",
       "input": {
         "file": "[wifi_uplink]\nenabled = a\u0007b\n"
       },
@@ -11721,7 +11773,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-504",
+      "id": "config.load.bad-values-every-key-506",
       "input": {
         "file": "[wifi_uplink]\nenabled = __KEEP_CURRENT__\n"
       },
@@ -11747,7 +11799,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-505",
+      "id": "config.load.bad-values-every-key-507",
       "input": {
         "file": "[wifi_uplink]\nhidden = a\u0007b\n"
       },
@@ -11773,7 +11825,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-506",
+      "id": "config.load.bad-values-every-key-508",
       "input": {
         "file": "[wifi_uplink]\nhidden = __KEEP_CURRENT__\n"
       },
@@ -11799,61 +11851,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-507",
-      "input": {
-        "file": "[wifi_uplink]\ninterface = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "wifi_uplink.interface: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "wifi_uplink.interface",
-              "line": 2
-            }
-          ],
-          "values": {
-            "wifi_uplink.interface": "auto"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-508",
-      "input": {
-        "file": "[wifi_uplink]\ninterface = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "wifi_uplink.password: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "wifi_uplink.password",
-              "line": 2
-            }
-          ],
-          "values": {
-            "wifi_uplink.password": ""
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-509",
       "input": {
-        "file": "[wifi_uplink]\npassword = a\u0007b\n"
+        "file": "[wifi_uplink]\ninterface = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -11888,6 +11888,58 @@
       }
     },
     {
+      "desc": "wifi_uplink.interface: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "wifi_uplink.interface",
+              "line": 2
+            }
+          ],
+          "values": {
+            "wifi_uplink.interface": "auto"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-510",
+      "input": {
+        "file": "[wifi_uplink]\ninterface = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "wifi_uplink.password: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "wifi_uplink.password",
+              "line": 2
+            }
+          ],
+          "values": {
+            "wifi_uplink.password": ""
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-511",
+      "input": {
+        "file": "[wifi_uplink]\npassword = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "wifi_uplink.password: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -11903,7 +11955,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-510",
+      "id": "config.load.bad-values-every-key-512",
       "input": {
         "file": "[wifi_uplink]\npassword = __KEEP_CURRENT__\n"
       },
@@ -11929,7 +11981,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-511",
+      "id": "config.load.bad-values-every-key-513",
       "input": {
         "file": "[wifi_uplink]\nssid = a\u0007b\n"
       },
@@ -11955,7 +12007,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-512",
+      "id": "config.load.bad-values-every-key-514",
       "input": {
         "file": "[wifi_uplink]\nssid = __KEEP_CURRENT__\n"
       },
@@ -11981,7 +12033,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-513",
+      "id": "config.load.bad-values-every-key-515",
       "input": {
         "file": "[wireguard]\ndns = a\u0007b\n"
       },
@@ -12007,7 +12059,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-514",
+      "id": "config.load.bad-values-every-key-516",
       "input": {
         "file": "[wireguard]\ndns = __KEEP_CURRENT__\n"
       },
@@ -12033,7 +12085,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-515",
+      "id": "config.load.bad-values-every-key-517",
       "input": {
         "file": "[wireguard]\nenabled = a\u0007b\n"
       },
@@ -12059,7 +12111,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-516",
+      "id": "config.load.bad-values-every-key-518",
       "input": {
         "file": "[wireguard]\nenabled = __KEEP_CURRENT__\n"
       },
@@ -12085,61 +12137,9 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-517",
-      "input": {
-        "file": "[wireguard]\nport = a\u0007b\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "wireguard.port: the mark loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "keep_mark",
-              "key": "wireguard.port",
-              "line": 2
-            }
-          ],
-          "values": {
-            "wireguard.port": "51820"
-          }
-        }
-      },
-      "id": "config.load.bad-values-every-key-518",
-      "input": {
-        "file": "[wireguard]\nport = __KEEP_CURRENT__\n"
-      },
-      "provenance": {
-        "added": "2026-11-30",
-        "by": "C-01",
-        "source": "written"
-      }
-    },
-    {
-      "desc": "wireguard.public_endpoint: a control character loads, the key has its default and one issue",
-      "expect": {
-        "output": {
-          "issues": [
-            {
-              "code": "control_char",
-              "key": "wireguard.public_endpoint",
-              "line": 2
-            }
-          ],
-          "values": {
-            "wireguard.public_endpoint": ""
-          }
-        }
-      },
       "id": "config.load.bad-values-every-key-519",
       "input": {
-        "file": "[wireguard]\npublic_endpoint = a\u0007b\n"
+        "file": "[wireguard]\nport = a\u0007b\n"
       },
       "provenance": {
         "added": "2026-11-30",
@@ -12174,6 +12174,58 @@
       }
     },
     {
+      "desc": "wireguard.port: the mark loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "keep_mark",
+              "key": "wireguard.port",
+              "line": 2
+            }
+          ],
+          "values": {
+            "wireguard.port": "51820"
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-520",
+      "input": {
+        "file": "[wireguard]\nport = __KEEP_CURRENT__\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
+      "desc": "wireguard.public_endpoint: a control character loads, the key has its default and one issue",
+      "expect": {
+        "output": {
+          "issues": [
+            {
+              "code": "control_char",
+              "key": "wireguard.public_endpoint",
+              "line": 2
+            }
+          ],
+          "values": {
+            "wireguard.public_endpoint": ""
+          }
+        }
+      },
+      "id": "config.load.bad-values-every-key-521",
+      "input": {
+        "file": "[wireguard]\npublic_endpoint = a\u0007b\n"
+      },
+      "provenance": {
+        "added": "2026-11-30",
+        "by": "C-01",
+        "source": "written"
+      }
+    },
+    {
       "desc": "wireguard.public_endpoint: the mark loads, the key has its default and one issue",
       "expect": {
         "output": {
@@ -12189,7 +12241,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-520",
+      "id": "config.load.bad-values-every-key-522",
       "input": {
         "file": "[wireguard]\npublic_endpoint = __KEEP_CURRENT__\n"
       },
@@ -12215,7 +12267,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-521",
+      "id": "config.load.bad-values-every-key-523",
       "input": {
         "file": "[wireguard]\nsubnet = a\u0007b\n"
       },
@@ -12241,7 +12293,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-522",
+      "id": "config.load.bad-values-every-key-524",
       "input": {
         "file": "[wireguard]\nsubnet = __KEEP_CURRENT__\n"
       },
@@ -12267,7 +12319,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-523",
+      "id": "config.load.bad-values-every-key-525",
       "input": {
         "file": "[wireguard]\nsubnet_ipv6 = a\u0007b\n"
       },
@@ -12293,7 +12345,7 @@
           }
         }
       },
-      "id": "config.load.bad-values-every-key-524",
+      "id": "config.load.bad-values-every-key-526",
       "input": {
         "file": "[wireguard]\nsubnet_ipv6 = __KEEP_CURRENT__\n"
       },

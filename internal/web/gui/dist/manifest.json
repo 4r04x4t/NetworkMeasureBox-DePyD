@@ -25,10 +25,10 @@
    "type": "text/javascript; charset=utf-8",
    "etag": "\"a909cefb52cc\""
   },
-  "/assets/p.automation.7c4f42ba78fc.js": {
-   "file": "assets/p.automation.7c4f42ba78fc.js.gz",
+  "/assets/p.automation.04abaf0a09e1.js": {
+   "file": "assets/p.automation.04abaf0a09e1.js.gz",
    "type": "text/javascript; charset=utf-8",
-   "etag": "\"7c4f42ba78fc\""
+   "etag": "\"04abaf0a09e1\""
   },
   "/assets/p.backup.a99d6e553d75.js": {
    "file": "assets/p.backup.a99d6e553d75.js.gz",
@@ -40,30 +40,30 @@
    "type": "text/javascript; charset=utf-8",
    "etag": "\"1e7596507721\""
   },
-  "/assets/p.components.c836755d3856.js": {
-   "file": "assets/p.components.c836755d3856.js.gz",
+  "/assets/p.components.a7973c547663.js": {
+   "file": "assets/p.components.a7973c547663.js.gz",
    "type": "text/javascript; charset=utf-8",
-   "etag": "\"c836755d3856\""
+   "etag": "\"a7973c547663\""
   },
   "/assets/p.dashboard.38f5598401a0.js": {
    "file": "assets/p.dashboard.38f5598401a0.js.gz",
    "type": "text/javascript; charset=utf-8",
    "etag": "\"38f5598401a0\""
   },
-  "/assets/p.devices.a2f8332a6f41.js": {
-   "file": "assets/p.devices.a2f8332a6f41.js.gz",
+  "/assets/p.devices.645a6b921698.js": {
+   "file": "assets/p.devices.645a6b921698.js.gz",
    "type": "text/javascript; charset=utf-8",
-   "etag": "\"a2f8332a6f41\""
+   "etag": "\"645a6b921698\""
   },
   "/assets/p.devlog.a826c2ea9beb.js": {
    "file": "assets/p.devlog.a826c2ea9beb.js.gz",
    "type": "text/javascript; charset=utf-8",
    "etag": "\"a826c2ea9beb\""
   },
-  "/assets/p.engines.36865864c8cd.js": {
-   "file": "assets/p.engines.36865864c8cd.js.gz",
+  "/assets/p.engines.a63a6c56dae4.js": {
+   "file": "assets/p.engines.a63a6c56dae4.js.gz",
    "type": "text/javascript; charset=utf-8",
-   "etag": "\"36865864c8cd\""
+   "etag": "\"a63a6c56dae4\""
   },
   "/assets/p.iperf.905e60e7daaf.js": {
    "file": "assets/p.iperf.905e60e7daaf.js.gz",
@@ -100,10 +100,10 @@
    "type": "text/javascript; charset=utf-8",
    "etag": "\"90b6efb2acf7\""
   },
-  "/assets/p.protect.3dd445a5f50c.js": {
-   "file": "assets/p.protect.3dd445a5f50c.js.gz",
+  "/assets/p.protect.8c54ac803796.js": {
+   "file": "assets/p.protect.8c54ac803796.js.gz",
    "type": "text/javascript; charset=utf-8",
-   "etag": "\"3dd445a5f50c\""
+   "etag": "\"8c54ac803796\""
   },
   "/assets/p.proxy.6a27e6282e28.js": {
    "file": "assets/p.proxy.6a27e6282e28.js.gz",
@@ -135,15 +135,15 @@
    "type": "text/javascript; charset=utf-8",
    "etag": "\"ffa572a2f957\""
   },
-  "/assets/p.system.4869664a83da.js": {
-   "file": "assets/p.system.4869664a83da.js.gz",
+  "/assets/p.system.a8df3bb24646.js": {
+   "file": "assets/p.system.a8df3bb24646.js.gz",
    "type": "text/javascript; charset=utf-8",
-   "etag": "\"4869664a83da\""
+   "etag": "\"a8df3bb24646\""
   },
-  "/assets/p.tailscale.4376c6a8deae.js": {
-   "file": "assets/p.tailscale.4376c6a8deae.js.gz",
+  "/assets/p.tailscale.e247fd554f0e.js": {
+   "file": "assets/p.tailscale.e247fd554f0e.js.gz",
    "type": "text/javascript; charset=utf-8",
-   "etag": "\"4376c6a8deae\""
+   "etag": "\"e247fd554f0e\""
   },
   "/assets/p.traceroute.4b4e55c00d95.js": {
    "file": "assets/p.traceroute.4b4e55c00d95.js.gz",
@@ -180,10 +180,10 @@
    "type": "application/json",
    "etag": "\"4ac26a7049b2\""
   },
-  "/assets/t.de.automation.262fa9b7e1ce.json": {
-   "file": "assets/t.de.automation.262fa9b7e1ce.json.gz",
+  "/assets/t.de.automation.c81e5ab4d180.json": {
+   "file": "assets/t.de.automation.c81e5ab4d180.json.gz",
    "type": "application/json",
-   "etag": "\"262fa9b7e1ce\""
+   "etag": "\"c81e5ab4d180\""
   },
   "/assets/t.de.backup.197abf9f7d9a.json": {
    "file": "assets/t.de.backup.197abf9f7d9a.json.gz",
@@ -215,10 +215,10 @@
    "type": "application/json",
    "etag": "\"4edaa6745428\""
   },
-  "/assets/t.de.engines.e39adf7aab1d.json": {
-   "file": "assets/t.de.engines.e39adf7aab1d.json.gz",
+  "/assets/t.de.engines.5143cf310d17.json": {
+   "file": "assets/t.de.engines.5143cf310d17.json.gz",
    "type": "application/json",
-   "etag": "\"e39adf7aab1d\""
+   "etag": "\"5143cf310d17\""
   },
   "/assets/t.de.iperf.44136fa355b3.json": {
    "file": "assets/t.de.iperf.44136fa355b3.json.gz",
@@ -270,15 +270,15 @@
    "type": "application/json",
    "etag": "\"dd8bac8d4f37\""
   },
-  "/assets/t.de.settings.d833f27b1b92.json": {
-   "file": "assets/t.de.settings.d833f27b1b92.json.gz",
+  "/assets/t.de.settings.b29b676e28f5.json": {
+   "file": "assets/t.de.settings.b29b676e28f5.json.gz",
    "type": "application/json",
-   "etag": "\"d833f27b1b92\""
+   "etag": "\"b29b676e28f5\""
   },
-  "/assets/t.de.shell.eeccd226276d.json": {
-   "file": "assets/t.de.shell.eeccd226276d.json.gz",
+  "/assets/t.de.shell.cfcee981bd68.json": {
+   "file": "assets/t.de.shell.cfcee981bd68.json.gz",
    "type": "application/json",
-   "etag": "\"eeccd226276d\""
+   "etag": "\"cfcee981bd68\""
   },
   "/assets/t.de.shellsw.11ed65571f43.json": {
    "file": "assets/t.de.shellsw.11ed65571f43.json.gz",
@@ -335,10 +335,10 @@
    "type": "application/json",
    "etag": "\"d27d5d8cb28e\""
   },
-  "/assets/t.en.automation.634ce714b722.json": {
-   "file": "assets/t.en.automation.634ce714b722.json.gz",
+  "/assets/t.en.automation.0fa58895d2b3.json": {
+   "file": "assets/t.en.automation.0fa58895d2b3.json.gz",
    "type": "application/json",
-   "etag": "\"634ce714b722\""
+   "etag": "\"0fa58895d2b3\""
   },
   "/assets/t.en.backup.ace04782c3b0.json": {
    "file": "assets/t.en.backup.ace04782c3b0.json.gz",
@@ -370,10 +370,10 @@
    "type": "application/json",
    "etag": "\"80dcc2fb83f4\""
   },
-  "/assets/t.en.engines.9ea5c12e4006.json": {
-   "file": "assets/t.en.engines.9ea5c12e4006.json.gz",
+  "/assets/t.en.engines.98bd74ff5a83.json": {
+   "file": "assets/t.en.engines.98bd74ff5a83.json.gz",
    "type": "application/json",
-   "etag": "\"9ea5c12e4006\""
+   "etag": "\"98bd74ff5a83\""
   },
   "/assets/t.en.iperf.44136fa355b3.json": {
    "file": "assets/t.en.iperf.44136fa355b3.json.gz",
@@ -425,15 +425,15 @@
    "type": "application/json",
    "etag": "\"b2b29793a35f\""
   },
-  "/assets/t.en.settings.1719e3f9f24f.json": {
-   "file": "assets/t.en.settings.1719e3f9f24f.json.gz",
+  "/assets/t.en.settings.43230d30e77e.json": {
+   "file": "assets/t.en.settings.43230d30e77e.json.gz",
    "type": "application/json",
-   "etag": "\"1719e3f9f24f\""
+   "etag": "\"43230d30e77e\""
   },
-  "/assets/t.en.shell.9e16e4f76db5.json": {
-   "file": "assets/t.en.shell.9e16e4f76db5.json.gz",
+  "/assets/t.en.shell.e50acd436c72.json": {
+   "file": "assets/t.en.shell.e50acd436c72.json.gz",
    "type": "application/json",
-   "etag": "\"9e16e4f76db5\""
+   "etag": "\"e50acd436c72\""
   },
   "/assets/t.en.shellsw.894f87590e26.json": {
    "file": "assets/t.en.shellsw.894f87590e26.json.gz",
@@ -490,10 +490,10 @@
    "type": "application/json",
    "etag": "\"fc4cf9efe0af\""
   },
-  "/assets/t.es.automation.746cb30fc7ef.json": {
-   "file": "assets/t.es.automation.746cb30fc7ef.json.gz",
+  "/assets/t.es.automation.2000837a9b38.json": {
+   "file": "assets/t.es.automation.2000837a9b38.json.gz",
    "type": "application/json",
-   "etag": "\"746cb30fc7ef\""
+   "etag": "\"2000837a9b38\""
   },
   "/assets/t.es.backup.785f763f5cce.json": {
    "file": "assets/t.es.backup.785f763f5cce.json.gz",
@@ -525,10 +525,10 @@
    "type": "application/json",
    "etag": "\"ad0c9e2fa4aa\""
   },
-  "/assets/t.es.engines.7e88a9fc8c74.json": {
-   "file": "assets/t.es.engines.7e88a9fc8c74.json.gz",
+  "/assets/t.es.engines.3aac5ba6c593.json": {
+   "file": "assets/t.es.engines.3aac5ba6c593.json.gz",
    "type": "application/json",
-   "etag": "\"7e88a9fc8c74\""
+   "etag": "\"3aac5ba6c593\""
   },
   "/assets/t.es.iperf.44136fa355b3.json": {
    "file": "assets/t.es.iperf.44136fa355b3.json.gz",
@@ -580,15 +580,15 @@
    "type": "application/json",
    "etag": "\"775d19910d4e\""
   },
-  "/assets/t.es.settings.a0682ab1cdfc.json": {
-   "file": "assets/t.es.settings.a0682ab1cdfc.json.gz",
+  "/assets/t.es.settings.6d9ecabd6861.json": {
+   "file": "assets/t.es.settings.6d9ecabd6861.json.gz",
    "type": "application/json",
-   "etag": "\"a0682ab1cdfc\""
+   "etag": "\"6d9ecabd6861\""
   },
-  "/assets/t.es.shell.5cff5697ebdc.json": {
-   "file": "assets/t.es.shell.5cff5697ebdc.json.gz",
+  "/assets/t.es.shell.a09ccdead7aa.json": {
+   "file": "assets/t.es.shell.a09ccdead7aa.json.gz",
    "type": "application/json",
-   "etag": "\"5cff5697ebdc\""
+   "etag": "\"a09ccdead7aa\""
   },
   "/assets/t.es.shellsw.929bbd85bdb2.json": {
    "file": "assets/t.es.shellsw.929bbd85bdb2.json.gz",
@@ -645,10 +645,10 @@
    "type": "application/json",
    "etag": "\"67dd026c4b40\""
   },
-  "/assets/t.fr.automation.70726edb77d8.json": {
-   "file": "assets/t.fr.automation.70726edb77d8.json.gz",
+  "/assets/t.fr.automation.639cfe7fd6b7.json": {
+   "file": "assets/t.fr.automation.639cfe7fd6b7.json.gz",
    "type": "application/json",
-   "etag": "\"70726edb77d8\""
+   "etag": "\"639cfe7fd6b7\""
   },
   "/assets/t.fr.backup.1ff213437427.json": {
    "file": "assets/t.fr.backup.1ff213437427.json.gz",
@@ -680,10 +680,10 @@
    "type": "application/json",
    "etag": "\"410f0ce22043\""
   },
-  "/assets/t.fr.engines.efa6401679ea.json": {
-   "file": "assets/t.fr.engines.efa6401679ea.json.gz",
+  "/assets/t.fr.engines.6fdc7819e226.json": {
+   "file": "assets/t.fr.engines.6fdc7819e226.json.gz",
    "type": "application/json",
-   "etag": "\"efa6401679ea\""
+   "etag": "\"6fdc7819e226\""
   },
   "/assets/t.fr.iperf.44136fa355b3.json": {
    "file": "assets/t.fr.iperf.44136fa355b3.json.gz",
@@ -735,15 +735,15 @@
    "type": "application/json",
    "etag": "\"7379ad416c4f\""
   },
-  "/assets/t.fr.settings.b99938498f30.json": {
-   "file": "assets/t.fr.settings.b99938498f30.json.gz",
+  "/assets/t.fr.settings.6ea5bdf4e93e.json": {
+   "file": "assets/t.fr.settings.6ea5bdf4e93e.json.gz",
    "type": "application/json",
-   "etag": "\"b99938498f30\""
+   "etag": "\"6ea5bdf4e93e\""
   },
-  "/assets/t.fr.shell.bf84c3bdec54.json": {
-   "file": "assets/t.fr.shell.bf84c3bdec54.json.gz",
+  "/assets/t.fr.shell.e3628cbe33de.json": {
+   "file": "assets/t.fr.shell.e3628cbe33de.json.gz",
    "type": "application/json",
-   "etag": "\"bf84c3bdec54\""
+   "etag": "\"e3628cbe33de\""
   },
   "/assets/t.fr.shellsw.6a2362226a7e.json": {
    "file": "assets/t.fr.shellsw.6a2362226a7e.json.gz",
@@ -800,10 +800,10 @@
    "type": "application/json",
    "etag": "\"97bb300917fd\""
   },
-  "/assets/t.hu.automation.5249b06a2a71.json": {
-   "file": "assets/t.hu.automation.5249b06a2a71.json.gz",
+  "/assets/t.hu.automation.4cfea53d90f6.json": {
+   "file": "assets/t.hu.automation.4cfea53d90f6.json.gz",
    "type": "application/json",
-   "etag": "\"5249b06a2a71\""
+   "etag": "\"4cfea53d90f6\""
   },
   "/assets/t.hu.backup.89dac7a8e5b9.json": {
    "file": "assets/t.hu.backup.89dac7a8e5b9.json.gz",
@@ -835,10 +835,10 @@
    "type": "application/json",
    "etag": "\"152baa75f826\""
   },
-  "/assets/t.hu.engines.6df1022bd98b.json": {
-   "file": "assets/t.hu.engines.6df1022bd98b.json.gz",
+  "/assets/t.hu.engines.9f0df7738a14.json": {
+   "file": "assets/t.hu.engines.9f0df7738a14.json.gz",
    "type": "application/json",
-   "etag": "\"6df1022bd98b\""
+   "etag": "\"9f0df7738a14\""
   },
   "/assets/t.hu.iperf.44136fa355b3.json": {
    "file": "assets/t.hu.iperf.44136fa355b3.json.gz",
@@ -890,15 +890,15 @@
    "type": "application/json",
    "etag": "\"0be8bff1b868\""
   },
-  "/assets/t.hu.settings.222416e5e2f9.json": {
-   "file": "assets/t.hu.settings.222416e5e2f9.json.gz",
+  "/assets/t.hu.settings.c3b08a42796a.json": {
+   "file": "assets/t.hu.settings.c3b08a42796a.json.gz",
    "type": "application/json",
-   "etag": "\"222416e5e2f9\""
+   "etag": "\"c3b08a42796a\""
   },
-  "/assets/t.hu.shell.d43e12b7e10e.json": {
-   "file": "assets/t.hu.shell.d43e12b7e10e.json.gz",
+  "/assets/t.hu.shell.fb8e78aeb0fb.json": {
+   "file": "assets/t.hu.shell.fb8e78aeb0fb.json.gz",
    "type": "application/json",
-   "etag": "\"d43e12b7e10e\""
+   "etag": "\"fb8e78aeb0fb\""
   },
   "/assets/t.hu.shellsw.9537579b77c1.json": {
    "file": "assets/t.hu.shellsw.9537579b77c1.json.gz",
@@ -955,10 +955,10 @@
    "type": "application/json",
    "etag": "\"1829e598224d\""
   },
-  "/assets/t.it.automation.c0b6378bbc12.json": {
-   "file": "assets/t.it.automation.c0b6378bbc12.json.gz",
+  "/assets/t.it.automation.7ea1e28b8d39.json": {
+   "file": "assets/t.it.automation.7ea1e28b8d39.json.gz",
    "type": "application/json",
-   "etag": "\"c0b6378bbc12\""
+   "etag": "\"7ea1e28b8d39\""
   },
   "/assets/t.it.backup.c79b4c507987.json": {
    "file": "assets/t.it.backup.c79b4c507987.json.gz",
@@ -990,10 +990,10 @@
    "type": "application/json",
    "etag": "\"a91f182f4fbd\""
   },
-  "/assets/t.it.engines.247bcf70a7f1.json": {
-   "file": "assets/t.it.engines.247bcf70a7f1.json.gz",
+  "/assets/t.it.engines.a012f744c03b.json": {
+   "file": "assets/t.it.engines.a012f744c03b.json.gz",
    "type": "application/json",
-   "etag": "\"247bcf70a7f1\""
+   "etag": "\"a012f744c03b\""
   },
   "/assets/t.it.iperf.44136fa355b3.json": {
    "file": "assets/t.it.iperf.44136fa355b3.json.gz",
@@ -1045,15 +1045,15 @@
    "type": "application/json",
    "etag": "\"7b5e59614993\""
   },
-  "/assets/t.it.settings.5c15a64af338.json": {
-   "file": "assets/t.it.settings.5c15a64af338.json.gz",
+  "/assets/t.it.settings.76636d7da6f9.json": {
+   "file": "assets/t.it.settings.76636d7da6f9.json.gz",
    "type": "application/json",
-   "etag": "\"5c15a64af338\""
+   "etag": "\"76636d7da6f9\""
   },
-  "/assets/t.it.shell.f818f24fa628.json": {
-   "file": "assets/t.it.shell.f818f24fa628.json.gz",
+  "/assets/t.it.shell.3f07548736ed.json": {
+   "file": "assets/t.it.shell.3f07548736ed.json.gz",
    "type": "application/json",
-   "etag": "\"f818f24fa628\""
+   "etag": "\"3f07548736ed\""
   },
   "/assets/t.it.shellsw.85c41c615407.json": {
    "file": "assets/t.it.shellsw.85c41c615407.json.gz",
@@ -1110,10 +1110,10 @@
    "type": "application/json",
    "etag": "\"69de10ae6eb2\""
   },
-  "/assets/t.pt.automation.f3002c624bcb.json": {
-   "file": "assets/t.pt.automation.f3002c624bcb.json.gz",
+  "/assets/t.pt.automation.eb5ce084454a.json": {
+   "file": "assets/t.pt.automation.eb5ce084454a.json.gz",
    "type": "application/json",
-   "etag": "\"f3002c624bcb\""
+   "etag": "\"eb5ce084454a\""
   },
   "/assets/t.pt.backup.324cb8fcbe94.json": {
    "file": "assets/t.pt.backup.324cb8fcbe94.json.gz",
@@ -1145,10 +1145,10 @@
    "type": "application/json",
    "etag": "\"b76d133729ba\""
   },
-  "/assets/t.pt.engines.3adce98dbfc0.json": {
-   "file": "assets/t.pt.engines.3adce98dbfc0.json.gz",
+  "/assets/t.pt.engines.2eb43f736dc3.json": {
+   "file": "assets/t.pt.engines.2eb43f736dc3.json.gz",
    "type": "application/json",
-   "etag": "\"3adce98dbfc0\""
+   "etag": "\"2eb43f736dc3\""
   },
   "/assets/t.pt.iperf.44136fa355b3.json": {
    "file": "assets/t.pt.iperf.44136fa355b3.json.gz",
@@ -1200,15 +1200,15 @@
    "type": "application/json",
    "etag": "\"8a5cef1f1f82\""
   },
-  "/assets/t.pt.settings.5142155553aa.json": {
-   "file": "assets/t.pt.settings.5142155553aa.json.gz",
+  "/assets/t.pt.settings.51a1f092c413.json": {
+   "file": "assets/t.pt.settings.51a1f092c413.json.gz",
    "type": "application/json",
-   "etag": "\"5142155553aa\""
+   "etag": "\"51a1f092c413\""
   },
-  "/assets/t.pt.shell.22e58e8b2c45.json": {
-   "file": "assets/t.pt.shell.22e58e8b2c45.json.gz",
+  "/assets/t.pt.shell.f5bad98f624a.json": {
+   "file": "assets/t.pt.shell.f5bad98f624a.json.gz",
    "type": "application/json",
-   "etag": "\"22e58e8b2c45\""
+   "etag": "\"f5bad98f624a\""
   },
   "/assets/t.pt.shellsw.0642b056db01.json": {
    "file": "assets/t.pt.shellsw.0642b056db01.json.gz",
@@ -1265,10 +1265,10 @@
    "type": "application/json",
    "etag": "\"3b95bbf7a768\""
   },
-  "/assets/t.pt_br.automation.9b2a55d9e6bb.json": {
-   "file": "assets/t.pt_br.automation.9b2a55d9e6bb.json.gz",
+  "/assets/t.pt_br.automation.f4be1b898e89.json": {
+   "file": "assets/t.pt_br.automation.f4be1b898e89.json.gz",
    "type": "application/json",
-   "etag": "\"9b2a55d9e6bb\""
+   "etag": "\"f4be1b898e89\""
   },
   "/assets/t.pt_br.backup.c97502afb197.json": {
    "file": "assets/t.pt_br.backup.c97502afb197.json.gz",
@@ -1300,10 +1300,10 @@
    "type": "application/json",
    "etag": "\"4741c1d36ce5\""
   },
-  "/assets/t.pt_br.engines.3e314cdd959b.json": {
-   "file": "assets/t.pt_br.engines.3e314cdd959b.json.gz",
+  "/assets/t.pt_br.engines.c47444dbf9da.json": {
+   "file": "assets/t.pt_br.engines.c47444dbf9da.json.gz",
    "type": "application/json",
-   "etag": "\"3e314cdd959b\""
+   "etag": "\"c47444dbf9da\""
   },
   "/assets/t.pt_br.iperf.44136fa355b3.json": {
    "file": "assets/t.pt_br.iperf.44136fa355b3.json.gz",
@@ -1355,15 +1355,15 @@
    "type": "application/json",
    "etag": "\"9fe10b0e2c63\""
   },
-  "/assets/t.pt_br.settings.48d0ad9c3728.json": {
-   "file": "assets/t.pt_br.settings.48d0ad9c3728.json.gz",
+  "/assets/t.pt_br.settings.c26b1b71ac20.json": {
+   "file": "assets/t.pt_br.settings.c26b1b71ac20.json.gz",
    "type": "application/json",
-   "etag": "\"48d0ad9c3728\""
+   "etag": "\"c26b1b71ac20\""
   },
-  "/assets/t.pt_br.shell.a14a26e5c65c.json": {
-   "file": "assets/t.pt_br.shell.a14a26e5c65c.json.gz",
+  "/assets/t.pt_br.shell.4b9b1d1c5440.json": {
+   "file": "assets/t.pt_br.shell.4b9b1d1c5440.json.gz",
    "type": "application/json",
-   "etag": "\"a14a26e5c65c\""
+   "etag": "\"4b9b1d1c5440\""
   },
   "/assets/t.pt_br.shellsw.50438764e976.json": {
    "file": "assets/t.pt_br.shellsw.50438764e976.json.gz",
@@ -1420,10 +1420,10 @@
    "type": "application/json",
    "etag": "\"252c123519bf\""
   },
-  "/assets/t.ro.automation.04bbc923f562.json": {
-   "file": "assets/t.ro.automation.04bbc923f562.json.gz",
+  "/assets/t.ro.automation.acf4c171a137.json": {
+   "file": "assets/t.ro.automation.acf4c171a137.json.gz",
    "type": "application/json",
-   "etag": "\"04bbc923f562\""
+   "etag": "\"acf4c171a137\""
   },
   "/assets/t.ro.backup.feac6cfa162a.json": {
    "file": "assets/t.ro.backup.feac6cfa162a.json.gz",
@@ -1455,10 +1455,10 @@
    "type": "application/json",
    "etag": "\"84110bd6aee2\""
   },
-  "/assets/t.ro.engines.ddc22f5ea22d.json": {
-   "file": "assets/t.ro.engines.ddc22f5ea22d.json.gz",
+  "/assets/t.ro.engines.6ac97c6e77dc.json": {
+   "file": "assets/t.ro.engines.6ac97c6e77dc.json.gz",
    "type": "application/json",
-   "etag": "\"ddc22f5ea22d\""
+   "etag": "\"6ac97c6e77dc\""
   },
   "/assets/t.ro.iperf.44136fa355b3.json": {
    "file": "assets/t.ro.iperf.44136fa355b3.json.gz",
@@ -1510,15 +1510,15 @@
    "type": "application/json",
    "etag": "\"55f23527a508\""
   },
-  "/assets/t.ro.settings.e32b00148b39.json": {
-   "file": "assets/t.ro.settings.e32b00148b39.json.gz",
+  "/assets/t.ro.settings.8c62261398b7.json": {
+   "file": "assets/t.ro.settings.8c62261398b7.json.gz",
    "type": "application/json",
-   "etag": "\"e32b00148b39\""
+   "etag": "\"8c62261398b7\""
   },
-  "/assets/t.ro.shell.b173eae044e9.json": {
-   "file": "assets/t.ro.shell.b173eae044e9.json.gz",
+  "/assets/t.ro.shell.e97ae74518d3.json": {
+   "file": "assets/t.ro.shell.e97ae74518d3.json.gz",
    "type": "application/json",
-   "etag": "\"b173eae044e9\""
+   "etag": "\"e97ae74518d3\""
   },
   "/assets/t.ro.shellsw.4728e659177a.json": {
    "file": "assets/t.ro.shellsw.4728e659177a.json.gz",
@@ -1575,10 +1575,10 @@
    "type": "application/json",
    "etag": "\"1616f53bcdbe\""
   },
-  "/assets/t.uk.automation.0d8de7e71c7b.json": {
-   "file": "assets/t.uk.automation.0d8de7e71c7b.json.gz",
+  "/assets/t.uk.automation.0684d36778bd.json": {
+   "file": "assets/t.uk.automation.0684d36778bd.json.gz",
    "type": "application/json",
-   "etag": "\"0d8de7e71c7b\""
+   "etag": "\"0684d36778bd\""
   },
   "/assets/t.uk.backup.a7327df819d8.json": {
    "file": "assets/t.uk.backup.a7327df819d8.json.gz",
@@ -1610,10 +1610,10 @@
    "type": "application/json",
    "etag": "\"adeeab97247b\""
   },
-  "/assets/t.uk.engines.3365166028da.json": {
-   "file": "assets/t.uk.engines.3365166028da.json.gz",
+  "/assets/t.uk.engines.9a2ac9d9976c.json": {
+   "file": "assets/t.uk.engines.9a2ac9d9976c.json.gz",
    "type": "application/json",
-   "etag": "\"3365166028da\""
+   "etag": "\"9a2ac9d9976c\""
   },
   "/assets/t.uk.iperf.44136fa355b3.json": {
    "file": "assets/t.uk.iperf.44136fa355b3.json.gz",
@@ -1665,15 +1665,15 @@
    "type": "application/json",
    "etag": "\"429d4d5754e7\""
   },
-  "/assets/t.uk.settings.c3366439fc31.json": {
-   "file": "assets/t.uk.settings.c3366439fc31.json.gz",
+  "/assets/t.uk.settings.fd8952908654.json": {
+   "file": "assets/t.uk.settings.fd8952908654.json.gz",
    "type": "application/json",
-   "etag": "\"c3366439fc31\""
+   "etag": "\"fd8952908654\""
   },
-  "/assets/t.uk.shell.d0f9f1cd5400.json": {
-   "file": "assets/t.uk.shell.d0f9f1cd5400.json.gz",
+  "/assets/t.uk.shell.23ec7a340976.json": {
+   "file": "assets/t.uk.shell.23ec7a340976.json.gz",
    "type": "application/json",
-   "etag": "\"d0f9f1cd5400\""
+   "etag": "\"23ec7a340976\""
   },
   "/assets/t.uk.shellsw.18ba71281039.json": {
    "file": "assets/t.uk.shellsw.18ba71281039.json.gz",
@@ -1730,10 +1730,10 @@
    "type": "application/json",
    "etag": "\"5f1745979aa5\""
   },
-  "/assets/t.zh.automation.169bfe683901.json": {
-   "file": "assets/t.zh.automation.169bfe683901.json.gz",
+  "/assets/t.zh.automation.7425d7809f01.json": {
+   "file": "assets/t.zh.automation.7425d7809f01.json.gz",
    "type": "application/json",
-   "etag": "\"169bfe683901\""
+   "etag": "\"7425d7809f01\""
   },
   "/assets/t.zh.backup.5ba94d3de30a.json": {
    "file": "assets/t.zh.backup.5ba94d3de30a.json.gz",
@@ -1765,10 +1765,10 @@
    "type": "application/json",
    "etag": "\"ddf6ffca6cc8\""
   },
-  "/assets/t.zh.engines.a3514d682e55.json": {
-   "file": "assets/t.zh.engines.a3514d682e55.json.gz",
+  "/assets/t.zh.engines.43dac8e4a4c3.json": {
+   "file": "assets/t.zh.engines.43dac8e4a4c3.json.gz",
    "type": "application/json",
-   "etag": "\"a3514d682e55\""
+   "etag": "\"43dac8e4a4c3\""
   },
   "/assets/t.zh.iperf.44136fa355b3.json": {
    "file": "assets/t.zh.iperf.44136fa355b3.json.gz",
@@ -1820,15 +1820,15 @@
    "type": "application/json",
    "etag": "\"2a47a7c1fa01\""
   },
-  "/assets/t.zh.settings.f6c45f2f3dbe.json": {
-   "file": "assets/t.zh.settings.f6c45f2f3dbe.json.gz",
+  "/assets/t.zh.settings.49eabd3dc924.json": {
+   "file": "assets/t.zh.settings.49eabd3dc924.json.gz",
    "type": "application/json",
-   "etag": "\"f6c45f2f3dbe\""
+   "etag": "\"49eabd3dc924\""
   },
-  "/assets/t.zh.shell.4265019983b7.json": {
-   "file": "assets/t.zh.shell.4265019983b7.json.gz",
+  "/assets/t.zh.shell.5a8b54840559.json": {
+   "file": "assets/t.zh.shell.5a8b54840559.json.gz",
    "type": "application/json",
-   "etag": "\"4265019983b7\""
+   "etag": "\"5a8b54840559\""
   },
   "/assets/t.zh.shellsw.e629be0c86ab.json": {
    "file": "assets/t.zh.shellsw.e629be0c86ab.json.gz",
@@ -1875,57 +1875,57 @@
   "de": {
    "file": "shell/de.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"6bf55cf2cff8\""
+   "etag": "\"22cee51fa649\""
   },
   "en": {
    "file": "shell/en.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"efbddf1c30e4\""
+   "etag": "\"8e017f95c95b\""
   },
   "es": {
    "file": "shell/es.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"a32e4f0387c1\""
+   "etag": "\"613499a9026a\""
   },
   "fr": {
    "file": "shell/fr.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"3729571ecdb9\""
+   "etag": "\"ec2fd3a91caf\""
   },
   "hu": {
    "file": "shell/hu.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"6083d14d7bc5\""
+   "etag": "\"79fb45911ccf\""
   },
   "it": {
    "file": "shell/it.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"b413d4796fc7\""
+   "etag": "\"86264f6f0284\""
   },
   "pt": {
    "file": "shell/pt.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"503280e3f303\""
+   "etag": "\"299c1c985848\""
   },
   "pt_br": {
    "file": "shell/pt_br.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"c7f2019bccdc\""
+   "etag": "\"ce0b867ba4a9\""
   },
   "ro": {
    "file": "shell/ro.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"cf41d3e6149d\""
+   "etag": "\"7e756251d3e2\""
   },
   "uk": {
    "file": "shell/uk.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"a0db92122582\""
+   "etag": "\"9b90148a43e9\""
   },
   "zh": {
    "file": "shell/zh.html.gz",
    "type": "text/html; charset=utf-8",
-   "etag": "\"d608408cb5f3\""
+   "etag": "\"913f3314ff5c\""
   }
  },
  "pages": [

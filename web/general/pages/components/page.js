@@ -51,7 +51,7 @@ function build() {
   w.pw.autocomplete = 'current-password';
   c.add(c.root, c.el('h1', '', c.t('page.components.title')), w.helper);
   c.add(c.root, c.add(c.el('section', 'card'), c.el('p', 'muted', c.t('components.hint')),
-    c.add(c.el('label', '', c.t('common.password_')), w.pw),
+    c.add(c.el('label', '', c.t('common.password')), w.pw),
     c.button(c.t('components.refresh'), refresh), w.msg, w.last));
   c.add(c.root, w.list);
 }

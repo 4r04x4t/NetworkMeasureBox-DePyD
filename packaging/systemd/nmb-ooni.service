@@ -5,7 +5,14 @@
 # version, SHA-256 checked before the file gets its name and before every start) only when nmbd
 # asks after the owner accepted OONI's risks on the page /speed/engines; withdrawing deletes it.
 #
-# Its own user, whose only writable place is its home; no capability; the system read-only;
+# Runs: nmbd asks (the owner's consent first, then the page or the weekly schedule); the service
+# starts miniooni through the open file it hashed, with --yes and -n unless the owner consented
+# to uploading, one run at a time, bounded to 2 h, writing -o into /var/lib/nmb-ooni/reports.
+# Group=nmbd: the reports folder (0750) and its files (0640) are nmbd's to read; the home is
+# made 0700 by the service at start. miniooni uses the box's own resolver (no bound resolver
+# file, unlike Python's 1.1.1.1).
+#
+# Its own user, whose only writable places are its home and the reports folder; no capability; the system read-only;
 # bounded memory, tasks and CPU weight. Left out, each for a reason:
 #   MemoryDenyWriteExecute=  miniooni is OONI's program, not ours (Go, but its runtime and
 #                            plugins are unknown until it runs on the box).
@@ -21,11 +28,11 @@ StartLimitBurst=5
 Type=simple
 ExecStart=/usr/bin/nmb-ooni --serve
 User=nmb-ooni
-Group=nmb-ooni
+Group=nmbd
 RuntimeDirectory=nmb-ooni
 RuntimeDirectoryMode=0755
-StateDirectory=nmb-ooni/home
-StateDirectoryMode=0700
+StateDirectory=nmb-ooni/home nmb-ooni/reports
+StateDirectoryMode=0750
 Restart=on-failure
 RestartSec=10s
 UMask=0077

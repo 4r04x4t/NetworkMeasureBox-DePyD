@@ -61,7 +61,10 @@ func startServer(t *testing.T, p *Program, peer uint32) string {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s := &Server{Listener: ln, PeerUID: peer, Program: p, Clock: clock.New(nil, nil), Logf: func(string) {}}
+	clk := clock.New(nil, nil)
+	r := &Runner{Program: p, Reports: t.TempDir(), Home: t.TempDir(), Clock: clk, Logf: func(string) {},
+		Start: func(context.Context, *os.File, []string) int { return 0 }}
+	s := &Server{Listener: ln, PeerUID: peer, Program: p, Runner: r, Clock: clk, Logf: func(string) {}}
 	go func() { _ = s.Serve(ctx) }()
 	return sock
 }
@@ -143,9 +146,25 @@ func TestBadRequestRefused(t *testing.T) {
 
 func FuzzParseRequest(f *testing.F) {
 	f.Add([]byte(`{"op":"status"}`))
+	f.Add([]byte(`{"op":"run","groups":["websites"],"url":"https://example.com"}`))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		r, err := ParseRequest(b)
-		if err == nil && r.Op != OpStatus && r.Op != OpPrepare && r.Op != OpRemove {
+		if err != nil {
+			return
+		}
+		switch r.Op {
+		case OpStatus, OpPrepare, OpRemove:
+			if len(r.Groups) != 0 || r.URL != "" || r.Upload {
+				t.Fatalf("a run's members on %q", r.Op)
+			}
+		case OpRun:
+			if !ooni.ValidGroups(r.Groups) {
+				t.Fatalf("groups %q", r.Groups)
+			}
+			if u, err := ooni.ValidTarget(r.URL); err != nil || u != r.URL {
+				t.Fatalf("url %q", r.URL)
+			}
+		default:
 			t.Fatalf("accepted %q", r.Op)
 		}
 	})

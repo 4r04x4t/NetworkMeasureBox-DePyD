@@ -74,18 +74,30 @@ func copyHashed(w io.Writer, r io.Reader, sum string, limit int64) (bool, error)
 
 // Verify checks that path is a regular file (no link) with the pinned SHA-256.
 func Verify(path string, a Asset) error {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0) // #nosec G304 -- the service's fixed place
+	f, err := OpenVerified(path, a)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = f.Close() }()
+	return f.Close()
+}
+
+// OpenVerified opens path (no link, close-on-exec), checks that it is a regular file with the
+// pinned SHA-256 and returns it rewound: the caller starts this open file
+// (/proc/self/fd/N), so what was hashed is what runs.
+func OpenVerified(path string, a Asset) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0) // #nosec G304 -- the service's fixed place
+	if err != nil {
+		return nil, err
+	}
 	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() {
-		return ErrHash
+	if err == nil && fi.Mode().IsRegular() {
+		var ok bool
+		if ok, err = copyHashed(io.Discard, f, a.SHA256, ProgramMax); err == nil && ok {
+			if _, err = f.Seek(0, io.SeekStart); err == nil {
+				return f, nil
+			}
+		}
 	}
-	ok, err := copyHashed(io.Discard, f, a.SHA256, ProgramMax)
-	if err != nil || !ok {
-		return ErrHash
-	}
-	return nil
+	_ = f.Close()
+	return nil, ErrHash
 }

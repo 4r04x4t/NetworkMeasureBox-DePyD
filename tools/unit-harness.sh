@@ -21,7 +21,7 @@ parts() {
 		"update ./internal/update nmb-update.service ^TestLogRing" \
 		"update-apply ./cmd/nmb-update-apply nmb-update.service ^TestLogRing$" \
 		"iperf3 ./internal/iperfsrv/svc nmb-iperf3.service ^TestHarnessUnit$" \
-		"capture ./internal/capture nmb-capture.service ^TestHarnessUnit$"
+		"capture ./internal/capture nmb-capture.service ^TestHarnessUnit$" \
 		"ooni ./internal/oonisvc nmb-ooni.service ^TestHarnessUnit$"
 }
 

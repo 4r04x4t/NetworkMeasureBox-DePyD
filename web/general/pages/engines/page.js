@@ -9,7 +9,9 @@
 // and link; POST …/rtr/accept {terms_version (the one shown), current_password} and …/rtr/withdraw
 // {confirm, current_password}. OONI (package M-13): …/ooni/accept {risks, upload (its own tick,
 // off unless ticked), current_password}, …/ooni/install and …/ooni/withdraw; the card shows
-// whether the runner (nmb-ooni) answers and its program's state. Nothing is ticked for the
+// whether the runner (nmb-ooni) answers and its program's state. Installed: POST /api/ooni/run
+// {} (the weekly groups) and the last runs of GET /api/ooni/results (counts; OONI's blocking types as sent).
+// Nothing is ticked for the
 // owner; states are data, never shown text.
 
 let c = null;
@@ -65,7 +67,7 @@ function ooklaCard() {
   c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.withdraw_hint')), o.sure.label, c.button(c.t('engines.withdraw'), () => withdraw(o)));
   const read = c.button(c.t('engines.read_terms'), () => c.show(o.terms, true));
   o.card = c.add(c.el('section', 'card'), c.el('h2', '', c.t('common.ookla_title')), o.state, o.meta, read, o.terms,
-    c.add(c.el('label', '', c.t('engines.password')), o.pw), o.acceptBox, o.installBox, o.withdrawBox, o.last, o.msg);
+    c.add(c.el('label', '', c.t('common.password')), o.pw), o.acceptBox, o.installBox, o.withdrawBox, o.last, o.msg);
   return o;
 }
 
@@ -80,7 +82,7 @@ function rtrCard() {
   c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.rtr_withdraw_hint')), o.sure.label, c.button(c.t('engines.withdraw'), () => rtrWithdraw(o)));
   c.show(o.acceptBox, false);
   o.card = c.add(c.el('section', 'card'), c.el('h2', '', c.t('engines.rtr_title')), c.el('p', 'muted', c.t('engines.rtr_intro')), o.state, o.meta,
-    c.button(c.t('engines.read_terms'), () => rtrRead(o)), o.terms, c.add(c.el('label', '', c.t('engines.password')), o.pw), o.acceptBox, o.withdrawBox, o.msg);
+    c.button(c.t('engines.read_terms'), () => rtrRead(o)), o.terms, c.add(c.el('label', '', c.t('common.password')), o.pw), o.acceptBox, o.withdrawBox, o.msg);
   return o;
 }
 
@@ -89,7 +91,9 @@ function rtrCard() {
 function ooniCard() {
   const o = { state: c.el('p', ''), meta: c.el('p', 'muted'), msg: c.el('p', 'notice'), terms: c.el('ul'), pw: c.passwordInput(),
     sure: tick(c.t('engines.withdraw_sure')), ok: tick(c.t('engines.ooni_ok_risks')), up: tick(c.t('engines.ooni_ok_upload')),
-    acceptBox: c.el('div', 'login'), installBox: c.el('div', 'login'), withdrawBox: c.el('div', 'login') };
+    acceptBox: c.el('div', 'login'), installBox: c.el('div', 'login'), withdrawBox: c.el('div', 'login'), runBox: c.el('div', 'login'),
+    runs: c.el('ul') };
+  c.add(o.runBox, c.button(c.t('engines.ooni_run'), () => ooniRun(o)), o.runs);
   o.msg.setAttribute('role', 'alert');
   for (const text of [c.t('engines.ooni_sum_risk'), c.t('engines.ooni_sum_visible'), c.t('engines.ooni_sum_upload')]) o.terms.appendChild(c.el('li', '', text));
   c.show(o.terms, false);
@@ -97,8 +101,8 @@ function ooniCard() {
   c.add(o.installBox, c.el('p', 'hint', c.t('engines.ooni_install_hint')), c.button(c.t('common.install'), () => send(o, '/ooni/install', {}, 'engines.sent')));
   c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.ooni_withdraw_hint')), o.sure.label, c.button(c.t('engines.withdraw'), () => ooniWithdraw(o)));
   o.card = c.add(c.el('section', 'card'), c.el('h2', '', c.t('engines.ooni_title')), c.el('p', 'muted', c.t('engines.ooni_intro')), o.state, o.meta,
-    c.button(c.t('engines.read_terms'), () => c.show(o.terms, true)), o.terms, c.add(c.el('label', '', c.t('engines.password')), o.pw),
-    o.acceptBox, o.installBox, o.withdrawBox, o.msg);
+    c.button(c.t('engines.read_terms'), () => c.show(o.terms, true)), o.terms, c.add(c.el('label', '', c.t('common.password')), o.pw),
+    o.acceptBox, o.installBox, o.runBox, o.withdrawBox, o.msg);
   return o;
 }
 
@@ -172,6 +176,42 @@ function fillOONI(v) {
   c.show(o.installBox, state === 'accepted');
   c.show(o.withdrawBox, state !== 'not_accepted');
   if (v.program === 'fetching') n.wait = Math.max(n.wait, 1);
+  c.show(o.runBox, state === 'installed');
+  if (state === 'installed') ooniResults(o);
+}
+
+// ooniResults lists the last runs: when, the counts, OONI's blocking types; a run still in
+// progress or one that did not end by itself is said so.
+async function ooniResults(o) {
+  const mine = c;
+  try {
+    const [st, r] = [c.obj(await c.api('/api/ooni/status')), c.obj(await c.api('/api/ooni/results'))];
+    if (c !== mine || !n) return;
+    o.runs.replaceChildren();
+    if (st.running) o.runs.appendChild(c.el('li', '', c.t('engines.ooni_running')));
+    for (const x of Array.isArray(r.runs) ? r.runs : []) {
+      const s = c.obj(x.summary);
+      const cats = Object.entries(c.obj(s.categories)).map(([k, v]) => k + ' ' + v).join(', ');
+      o.runs.appendChild(c.el('li', '', c.t('engines.ooni_result', { time: stamp(c.str(x.started_utc)), n: String(s.total || 0), a: String(s.anomalies || 0) }) +
+        (cats ? ' (' + cats + ')' : '') + (x.outcome === 'ok' ? '' : ' · ' + c.t('engines.ooni_incomplete'))));
+    }
+  } catch (e) {
+    if (c === mine && n) refused(e, o.msg);
+  }
+}
+
+async function ooniRun(o) {
+  const mine = c;
+  c.say(o.msg, '');
+  try {
+    await c.post('/api/ooni/run', {});
+    if (c === mine && n) {
+      c.say(o.msg, 'engines.ooni_running');
+      ooniResults(o);
+    }
+  } catch (e) {
+    if (c === mine && n) e.code === 'busy' ? c.say(o.msg, 'engines.ooni_running') : refused(e, o.msg);
+  }
 }
 
 function fill(v) {
@@ -194,7 +234,7 @@ async function load() {
 }
 
 function refused(e, msg) {
-  if (e.code === 'bad_credentials') return c.say(msg, 'engines.bad_password');
+  if (e.code === 'bad_credentials') return c.say(msg, 'common.bad_password');
   if ((e.code === 'rate_limited' || e.code === 'login_locked') && e.retry !== null) return c.say(msg, 'shell.retry_after', { n: e.retry });
   if (e.code === 'conflict') return c.say(msg, 'engines.rtr_changed');
   if (e.code === 'unavailable') return c.say(msg, msg === n.rtr.msg ? 'engines.rtr_unreachable' : msg === n.ooni.msg ? 'engines.ooni_no_runner' : 'engines.helper_missing');

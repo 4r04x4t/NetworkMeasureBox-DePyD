@@ -51,6 +51,8 @@ func BoxKeys() []string {
 		"iperf.extra_servers",
 		// the measuring uplink (package G5c): read by nmbd's runner at every run (fulld.uplinkConf)
 		"network.measurement_link",
+		// OONI's weekly run (package M-13): read by nmbd's schedule at every check (fulld.ooniConf)
+		"ooni.schedule_cron",
 	}
 }
 
@@ -151,7 +153,7 @@ func CheckBoxValue(keys *schema.Table, name, text string) (string, string) {
 		return "", "too_long"
 	case name == "web.language" && canon != "" && !slices.Contains(uiLanguages(), canon):
 		return "", "not_allowed"
-	case name == "speedtest.schedule_cron":
+	case name == "speedtest.schedule_cron" || name == "ooni.schedule_cron":
 		if _, err := cron.Parse(canon); err != nil {
 			return "", "type"
 		}
