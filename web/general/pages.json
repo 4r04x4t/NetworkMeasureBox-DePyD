@@ -104,6 +104,15 @@
       ]
     },
     {
+      "id": "system",
+      "path": "/system",
+      "title_key": "page.system.title",
+      "label_key": "page.system.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "devlog",
       "path": "/devlog",
       "title_key": "page.devlog.title",

@@ -1,0 +1,38 @@
+# Root helper of the owner's system actions (package G1). Allow-listed only: an orderly reboot,
+# a restart of NMB's own services, a read-only task list (no command lines, no signals), one NMB
+# unit's journal or the boot's warnings, and a package update check from the cached lists
+# (apt-get -s, dnf --cacheonly, rpm-ostree status). It publishes results in its own folder (0644)
+# for nmbd, which itself sees only its own processes and no journal.
+# It needs root for systemctl and the journal; no address is reachable (no network), /usr and /etc
+# are read-only, nothing is written outside its folder and the package managers' caches.
+[Unit]
+Description=NetworkMeasureBox system actions (root helper)
+After=nmbd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nmbd/nmb-sysact-apply
+TimeoutStartSec=3min
+UMask=0022
+StateDirectory=nmb-sysact
+StateDirectoryMode=0755
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectClock=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
