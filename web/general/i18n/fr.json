@@ -1510,5 +1510,20 @@
   "dashboard.box.addresses": "Adresses",
   "dashboard.box.addr_text": "{role} · {link} · {addr}",
   "dashboard.box.services": "Services",
-  "dashboard.box.svc_text": "{name}: {state}"
+  "dashboard.box.svc_text": "{name}: {state}",
+  "export.title": "Fichiers de données",
+  "export.window": "Période",
+  "export.24h": "Dernières 24 heures",
+  "export.7d": "7 derniers jours",
+  "export.31d": "31 derniers jours",
+  "export.ping_csv": "Ping par minute (CSV)",
+  "export.speed_csv": "Tests de débit (CSV)",
+  "export.speed_detailed_csv": "Tests de débit, tous les détails (CSV)",
+  "export.outages_csv": "Coupures (CSV)",
+  "export.events_csv": "Journal des événements (CSV)",
+  "export.speedlog_open": "Ouvrir le journal des tests",
+  "export.speedlog_download": "Télécharger le journal des tests (HTML)",
+  "export.hint": "Les fichiers contiennent les mesures de ce boîtier sur la période et portent sa signature.",
+  "speed.detail_title": "Détails du test",
+  "speed.detail_hint": "Cliquez sur une ligne pour voir toutes les valeurs du test."
 }

@@ -11,7 +11,9 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"nmb/internal/clock"
@@ -24,8 +26,11 @@ import (
 const (
 	RouteDossier = "report.dossier"
 	RouteCSV     = "report.csv"
-	pathDossier  = "/api/report/dossier"
-	pathCSV      = "/api/report/csv/{kind}"
+	// RouteSpeedLog is the detailed speed test log (package EXPORTS): one signed HTML file.
+	RouteSpeedLog = "report.speedlog"
+	pathSpeedLog  = "/api/report/speedlog"
+	pathDossier   = "/api/report/dossier"
+	pathCSV       = "/api/report/csv/{kind}"
 )
 
 // CSV kinds.
@@ -33,6 +38,10 @@ const (
 	KindPing    = "ping"
 	KindSpeed   = "speed"
 	KindOutages = "outages"
+	// KindSpeedDetailed is every stored column of the speed tests and the engines' raw answers
+	// flattened (package EXPORTS); KindEvents the box's event log.
+	KindSpeedDetailed = "speed_detailed"
+	KindEvents        = "events"
 )
 
 // MaxWebWindow bounds a window on the web route: a longer dossier cannot be held in memory before
@@ -90,11 +99,14 @@ type Registrar interface{ Register(server.Route) error }
 // Register adds the routes (owner only).
 func (a *Area) Register(r Registrar) error {
 	win := server.Field{Name: "window", Kind: server.KindStr, Min: 2, Max: 5, Check: window.MatchString}
+	dl := server.Field{Name: "download", Kind: server.KindStr, Min: 1, Max: 1, Check: func(s string) bool { return s == "1" }}
 	for _, rt := range []server.Route{
 		{ID: RouteDossier, Method: http.MethodGet, Pattern: pathDossier, Role: server.RoleOwner, Rate: server.RateAction,
 			Lang: true, Query: []server.Field{win}, Handler: a.serveDossier},
 		{ID: RouteCSV, Method: http.MethodGet, Pattern: pathCSV, Role: server.RoleOwner, Rate: server.RateAction,
 			Query: []server.Field{win}, Handler: a.serveCSV},
+		{ID: RouteSpeedLog, Method: http.MethodGet, Pattern: pathSpeedLog, Role: server.RoleOwner, Rate: server.RateAction,
+			Lang: true, Query: []server.Field{win, dl}, Handler: a.serveSpeedLog},
 	} {
 		if err := r.Register(rt); err != nil {
 			return err
@@ -162,7 +174,7 @@ func (a *Area) serveDossier(r *server.Request) server.Answer {
 	if !r.Query.Has("window") {
 		q = "?window=24h"
 	}
-	d.CSV = dossier.CSVLinks{Ping: "/api/report/csv/ping" + q, Speed: "/api/report/csv/speed" + q, Outages: "/api/report/csv/outages" + q}
+	d.CSV = csvLinks(q)
 	s := a.signer()
 	if s != nil {
 		d.KeyFingerprint = s.Fingerprint()
@@ -180,7 +192,7 @@ func (a *Area) serveDossier(r *server.Request) server.Answer {
 
 func (a *Area) serveCSV(r *server.Request) server.Answer {
 	kind := r.Path["kind"]
-	if kind != KindPing && kind != KindSpeed && kind != KindOutages {
+	if !slices.Contains([]string{KindPing, KindSpeed, KindOutages, KindSpeedDetailed, KindEvents}, kind) {
 		return refuse(server.CodeNotFound, "", "no such file")
 	}
 	start, end, bad := a.span(r)
@@ -201,6 +213,63 @@ func (a *Area) serveCSV(r *server.Request) server.Answer {
 	}
 	return server.Answer{Body: server.Document{Type: server.DocCSV, Bytes: out,
 		FileName: "nmb-" + kind + "_" + stamp(start) + "_" + stamp(end) + ".csv"}}
+}
+
+// csvLinks are the window's data files (q: "?window=...").
+func csvLinks(q string) dossier.CSVLinks {
+	return dossier.CSVLinks{Ping: pathCSVBase + KindPing + q, Speed: pathCSVBase + KindSpeed + q, Outages: pathCSVBase + KindOutages + q,
+		SpeedDetailed: pathCSVBase + KindSpeedDetailed + q, Events: pathCSVBase + KindEvents + q}
+}
+
+const pathCSVBase = "/api/report/csv/"
+
+// serveSpeedLog is the detailed speed test log of the window in ?lang, signed like the dossier;
+// ?download=1 sends it as an attachment.
+func (a *Area) serveSpeedLog(r *server.Request) server.Answer {
+	w := "24h"
+	if r.Query.Has("window") {
+		w = r.Query.Str("window")
+	}
+	lang := ""
+	if r.Query.Has("lang") {
+		lang = r.Query.Str("lang")
+	}
+	return a.speedLog(r.Ctx, w, lang, r.Query.Has("download"))
+}
+
+// speedLog makes the log of the window w ending now in lang.
+func (a *Area) speedLog(ctx context.Context, w, lang string, download bool) server.Answer {
+	if !dossier.Known(lang) {
+		return refuse(server.CodeMissingField, "lang", "the log's language is required")
+	}
+	dur, ok := ParseWindow(w, MaxWebWindow)
+	if !ok {
+		return refuse(server.CodeRange, "window", "the window is 1 h to 31 d")
+	}
+	end := a.d.Clock.Wall().UnixMilli()
+	start := end - dur.Milliseconds()
+	if !a.enter(ctx) {
+		return refuse(server.CodeOverloaded, "", "another report is being made")
+	}
+	defer a.leave()
+	d, err := a.d.Load(ctx, start, end)
+	if err != nil {
+		return refuse(server.CodeUnavailable, "", "the stored measurements cannot be read")
+	}
+	d.CSV = csvLinks("?window=" + w)
+	s := a.signer()
+	if s != nil {
+		d.KeyFingerprint = s.Fingerprint()
+	}
+	b, err := dossier.RenderSpeedLog(ctx, a.d.Catalogue, lang, d)
+	if err != nil {
+		return refuse(server.CodeInternal, "", "the log could not be made")
+	}
+	if s != nil {
+		b = s.Seal(b, sign.HTML)
+	}
+	name := strings.Replace(FileName(d.BoxID, start, end, lang), "nmb-dossier_", "nmb-speedlog_", 1)
+	return server.Answer{Body: server.Document{Type: server.DocHTML, Inline: !download, Bytes: b, FileName: name}}
 }
 
 // signer is the export key, nil when there is none (the file then says it is not signed).

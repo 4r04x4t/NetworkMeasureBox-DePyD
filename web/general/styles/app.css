@@ -170,3 +170,6 @@ button[type="submit"]:disabled { color: var(--nmb-text_muted); background: var(-
   .login button { width: 100%; }
   button + button { margin-left: 0; margin-top: .5rem; }
 }
+.kv { display: grid; grid-template-columns: minmax(10rem, max-content) 1fr; gap: .125rem 1rem; }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; }

@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>{{.Title}}</title><style>{{template "css"}}
+details{border-bottom:1px solid #262626;padding:4px 0}summary{cursor:pointer}details.failed summary{color:#ff6b5e}dl.kv{display:grid;grid-template-columns:minmax(160px,max-content) 1fr;gap:2px 12px;margin:6px 0 6px 16px;font-size:13px}dl.kv dt{font-size:13px}dl.kv dd{font-size:13px;margin:0;overflow-wrap:anywhere}h3{font-size:14px;margin:8px 0 4px 16px}
+@media print{details{break-inside:avoid}}</style></head>
+<body><header><h1>{{.Title}}</h1><p class="sub">{{.Subtitle}}</p>
+<dl class="facts">{{range .Facts}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl></header>
+{{if .Chart}}<section><h2>{{.ChartTitle}}</h2><figure>{{.Chart}}</figure></section>{{end}}
+<section><h2>{{.EnginesTitle}}</h2>{{template "table" .Engines}}</section>
+<section><h2>{{.TestsTitle}}</h2>{{if .TestsNone}}<p>{{.TestsNone}}</p>{{end}}{{if .TestsCut}}<p class="note">{{.TestsCut}}</p>{{end}}
+{{range .Tests}}<details class="{{.Class}}"><summary>{{.Summary}}</summary><h3>{{$.FieldsTitle}}</h3><dl class="kv">{{range .Fields}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl><h3>{{$.RawTitle}}</h3>{{if .Raw}}<dl class="kv">{{range .Raw}}<dt>{{.Label}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{else}}<p class="note">{{$.RawNone}}</p>{{end}}{{if .RawCut}}<p class="note">{{.RawCut}}</p>{{end}}</details>
+{{end}}</section>
+{{if .Downloads}}<section class="noprint"><h2>{{.DownloadsTitle}}</h2><ul>{{range .Downloads}}<li><a href="{{.Href}}" rel="noopener noreferrer">{{.Text}}</a></li>{{end}}</ul></section>{{end}}
+<footer><p>{{.Footer}}</p><p>{{.Unsigned}}</p></footer></body></html>
+{{define "table"}}<table><thead><tr>{{range .Head}}<th>{{.}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr>{{range .}}<td{{if .Class}} class="{{.Class}}"{{end}}>{{.Text}}</td>{{end}}</tr>{{end}}</tbody></table>{{end}}

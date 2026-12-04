@@ -1510,5 +1510,20 @@
   "dashboard.box.addresses": "Indirizzi",
   "dashboard.box.addr_text": "{role} · {link} · {addr}",
   "dashboard.box.services": "Servizi",
-  "dashboard.box.svc_text": "{name}: {state}"
+  "dashboard.box.svc_text": "{name}: {state}",
+  "export.title": "File di dati",
+  "export.window": "Periodo",
+  "export.24h": "Ultime 24 ore",
+  "export.7d": "Ultimi 7 giorni",
+  "export.31d": "Ultimi 31 giorni",
+  "export.ping_csv": "Ping al minuto (CSV)",
+  "export.speed_csv": "Test di velocità (CSV)",
+  "export.speed_detailed_csv": "Test di velocità, tutti i dettagli (CSV)",
+  "export.outages_csv": "Interruzioni (CSV)",
+  "export.events_csv": "Registro eventi (CSV)",
+  "export.speedlog_open": "Apri il registro dei test",
+  "export.speedlog_download": "Scarica il registro dei test (HTML)",
+  "export.hint": "I file contengono le misure di questo box nel periodo e ne portano la firma.",
+  "speed.detail_title": "Dettagli del test",
+  "speed.detail_hint": "Fai clic su una riga per vedere tutti i valori del test."
 }

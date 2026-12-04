@@ -1529,3 +1529,29 @@ test('header: box name and network mode', async () => {
   assert.equal(env.byId.mode.text, 'Router');
   assert.equal(env.byId.mode.dataset.state, 'router');
 });
+
+// EXPORTS: the data files of a chosen period on the speed page (CSV, detailed CSV, the HTML log
+// opened and downloaded) and a click on a row shows every value of that test.
+test('speed page: export links follow the period; a row click shows the test details', async () => {
+  const env = await boot('/speed', { api: (u) => (u.startsWith('/api/speed/results') ? results(status.speed_tests) : null) });
+  const href = (text) => env.byId.main.all().find((e) => e.tagName === 'A' && e.text === text).getAttribute('href');
+  assert.equal(href('Speed tests, every detail (CSV)'), '/api/report/csv/speed_detailed?window=24h');
+  assert.equal(href('Open the speed test log'), '/api/report/speedlog?window=24h&lang=en');
+  const pick = env.byId.main.all().find((e) => e.tagName === 'SELECT' && e.name === 'export_window');
+  pick.value = '7d';
+  pick.on.change();
+  assert.equal(href('Download the speed test log (HTML)'), '/api/report/speedlog?window=7d&lang=en&download=1');
+  assert.equal(href('Speed tests (CSV)'), '/api/report/csv/speed?window=7d');
+  const body = env.byId.main.all().find((e) => e.tagName === 'TBODY');
+  body.on.click({ target: body.children[1].children[3] });
+  for (const want of ['Test details', 'engine', 'iperf3']) has(env, want);
+});
+
+test('dashboard and outages pages: the CSV files of the period', async () => {
+  const env = await boot('/');
+  for (const kind of ['ping', 'speed', 'outages', 'events']) {
+    assert.ok(env.byId.main.all().some((e) => e.tagName === 'A' && e.getAttribute('href') === '/api/report/csv/' + kind + '?window=24h'), kind);
+  }
+  const out = await boot('/outages', { api: (u) => (u.startsWith('/api/events') ? { events: [] } : null) });
+  assert.ok(out.byId.main.all().some((e) => e.tagName === 'A' && e.getAttribute('href') === '/api/report/csv/events?window=24h'));
+});

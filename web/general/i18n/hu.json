@@ -1510,5 +1510,20 @@
   "dashboard.box.addresses": "Címek",
   "dashboard.box.addr_text": "{role} · {link} · {addr}",
   "dashboard.box.services": "Szolgáltatások",
-  "dashboard.box.svc_text": "{name}: {state}"
+  "dashboard.box.svc_text": "{name}: {state}",
+  "export.title": "Adatfájlok",
+  "export.window": "Időszak",
+  "export.24h": "Utolsó 24 óra",
+  "export.7d": "Utolsó 7 nap",
+  "export.31d": "Utolsó 31 nap",
+  "export.ping_csv": "Ping percenként (CSV)",
+  "export.speed_csv": "Sebességmérések (CSV)",
+  "export.speed_detailed_csv": "Sebességmérések, minden részlet (CSV)",
+  "export.outages_csv": "Kimaradások (CSV)",
+  "export.events_csv": "Eseménynapló (CSV)",
+  "export.speedlog_open": "Sebességmérési napló megnyitása",
+  "export.speedlog_download": "Sebességmérési napló letöltése (HTML)",
+  "export.hint": "A fájlok a doboz saját méréseit tartalmazzák az időszakra, és a doboz aláírását viselik.",
+  "speed.detail_title": "A mérés részletei",
+  "speed.detail_hint": "Kattintson egy sorra a mérés összes értékéhez."
 }
