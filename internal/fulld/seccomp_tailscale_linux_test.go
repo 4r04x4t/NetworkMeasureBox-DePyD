@@ -53,5 +53,5 @@ func tailscaleChild(t testing.TB) {
 	if _, err := sandbox.Require(st); err != nil {
 		t.Fatalf("Install(On): state %s, %v", st.State(), err)
 	}
-	fmt.Print(readTailscale(path, fake.New(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), nil)).line())
+	fmt.Print(readTailscale(path, fake.New(time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), nil), false).line())
 }

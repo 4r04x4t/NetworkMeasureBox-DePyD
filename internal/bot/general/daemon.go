@@ -106,6 +106,8 @@ type Deps struct {
 	// VPN is nmb-wg's link and Photos the client's photo calls (/vpn; nil: none).
 	VPN    chat.VPN
 	Photos chat.Photos
+	// Tailscale reads tailscaled for /tailscale (SystemTSRead; nil: the command is not there).
+	Tailscale TSRead
 }
 
 // Run runs the daemon until a stop signal and returns the exit code. The settings must be
@@ -146,7 +148,7 @@ func Run(d Deps) int {
 	go func() { defer wg.Done(); qualityLoop(ctx, d, send) }()
 	go func() { defer wg.Done(); goneLoop(ctx, d, send) }() // OOKLA-FAILOVER
 	go func() { defer wg.Done(); poll(ctx, d, cb, work) }()
-	go func() { defer wg.Done(); worker(ctx, cb, work) }()
+	go func() { defer wg.Done(); worker(ctx, cb, newTSCmd(d, send), work) }()
 	go func() { defer wg.Done(); summaries(ctx, d, cb, send) }()
 	if d.DailyReport {
 		wg.Add(1)
@@ -274,12 +276,15 @@ func nextBackoff(back time.Duration) time.Duration {
 }
 
 // worker answers the updates one after another.
-func worker(ctx context.Context, cb *chat.Bot, work <-chan job) {
+func worker(ctx context.Context, cb *chat.Bot, ts *tsCmd, work <-chan job) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case j := <-work:
+			if ts.handle(ctx, j) {
+				continue
+			}
 			cb.Handle(ctx, j.u, j.date, j.fresh)
 		}
 	}

@@ -99,6 +99,39 @@ nmb.conf (default 8) is the hour of the daily summary; restart nmb-bot after cha
 5. `install -m 0644 systemd/nmb-bot.service /etc/systemd/system/ && systemctl daemon-reload &&
    systemctl enable --now nmb-bot`.
 
+## Tailscale (general build, package TS-INSTALL)
+
+For a box with no display, Tailscale is the way in. `tailscale/install-tailscale.sh` (root)
+installs it from Tailscale's own package repository: apt on Debian, Ubuntu and Raspberry Pi OS
+(by `VERSION_CODENAME`), dnf on Fedora, rpm-ostree on Fedora Atomic/Bazzite (layered: exit 3,
+reboot, run it again), apk on Alpine and opkg on OpenWrt (their own signed feeds). The
+repository key is fetched over https only and must have the pinned fingerprint
+`2596A99EAAB33821893C0A79458CA832957F5868` (gpg; without gpg, the pinned sha256 of the key file);
+anything else aborts before a package source is written. No script is piped to a shell. An
+installed tailscaled is left as it is (a second run changes nothing but the operator). It
+enables tailscaled and sets `nmbd` as its operator (the web page's changes need it); the
+Tailscale host name stays the machine's own.
+
+The first login without a display, least exposure first:
+
+1. An auth key (one-off, from the Tailscale admin console): `install-tailscale.sh
+   --authkey-file PATH` copies it to `/etc/nmb/tailscale-authkey` (root, 0600), or put it on the
+   boot partition as `nmb-tailscale-authkey` (Raspberry Pi: `/boot/firmware`). Install
+   `systemd/nmb-tailscale-key.service` (enabled): at boot it runs `nmbd --tailscale-key-login`
+   (root, no capability, AF_UNIX only), which sends the key once to tailscaled's LocalAPI and
+   overwrites and removes the file, also when the key was refused; only while tailscaled is not
+   running is it kept for the next start. The key is never printed, logged or kept.
+2. No key: as soon as tailscaled waits for a login, the login link is on the web page (Network,
+   Tailscale), in `sudo nmbd --status` (root only: `tailscale: needs_login login=https://...`)
+   and in the bot's `/tailscale` (the owner's private chat only).
+
+Manual steps (the NMB installer does them with `--tailscale`, and by default when the machine
+has no graphical session; `--no-tailscale` skips them):
+
+1. `install -m 0644 systemd/nmb-tailscale-key.service /etc/systemd/system/ && systemctl
+   daemon-reload && systemctl enable nmb-tailscale-key`.
+2. `sh tailscale/install-tailscale.sh [--authkey-file PATH]`.
+
 ## Software update (general build, package P-02)
 
 nmbd checks and fetches a release only when the owner asks (web page or `nmbd --update-check`,
