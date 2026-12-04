@@ -61,6 +61,11 @@ func (a *Area) setFields() []server.Field {
 		f.Alias = e.alias
 		out = append(out, f)
 	}
+	for _, g := range a.groups {
+		for _, e := range g.keys {
+			out = append(out, text(e.api))
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(a.names.forbidden)) {
 		out = append(out, text(name))
 	}

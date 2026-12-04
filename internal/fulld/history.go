@@ -3,7 +3,6 @@ package fulld
 import (
 	"context"
 	"net/netip"
-	"nmb/internal/config/speedconf"
 	"os"
 	"path/filepath"
 	"sync"
@@ -44,7 +43,7 @@ type History struct {
 	// imports is the one-time import and the Wi-Fi sampler (wifisample.go); Close waits for them.
 	imports sync.WaitGroup
 	// conf is the settings file the report reads ([isp], [system]); reports the bot's reports.
-	conf    speedconf.Source
+	conf    ispConf
 	reports reportCache
 	// key is the box's export key that signs the reports (brief R-03 B4); nil: unsigned.
 	key *exportKey
@@ -216,7 +215,7 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 		return nil, err
 	}
 	h.closeStore, h.db, h.files = st.Close, st, filepath.Join(p.StateRoot, folderName)
-	h.conf = p.speedconfSource()
+	h.conf = ispConf{src: p.speedconfSource(), box: boxConf{p}}
 	h.importStaged(filepath.Join(p.StateRoot, historyFolder)) // package C-02c
 	h.bot = &botConf{p}                                       // package BOTCONF
 	h.key = p.exportKey()                                     // brief R-03 B4

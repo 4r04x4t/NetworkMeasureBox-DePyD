@@ -43,9 +43,36 @@ type apply struct {
 type plan struct {
 	view           []speedconf.WebValue
 	changed, reset []string
-	// the bot's keys (package BOTCONF): the new stored map and the API names it changes
-	bot                  map[string]string
-	botChanged, botReset []string
+	// the keys of nmbd's own files (BOTCONF, SETWEB), by group name
+	groups map[string]*groupPlan
+}
+
+// groupPlan is one group's new stored map and the API names it changes (F-04a keys in keys).
+type groupPlan struct {
+	values         map[string]string
+	changed, reset []string
+	keys           []string
+}
+
+func (p *plan) group(name string) *groupPlan {
+	if p.groups == nil {
+		p.groups = map[string]*groupPlan{}
+	}
+	if p.groups[name] == nil {
+		p.groups[name] = &groupPlan{}
+	}
+	return p.groups[name]
+}
+
+// groupNames are the API names a plan's groups change, in group order.
+func (a *Area) groupNames(p plan) []string {
+	var out []string
+	for _, g := range a.groups {
+		if gp := p.groups[g.name]; gp != nil {
+			out = append(out, slices.Concat(gp.changed, gp.reset)...)
+		}
+	}
+	return out
 }
 
 // serveSet is config.set: one save at a time; the area's limit; every member checked; the
@@ -129,35 +156,9 @@ func (a *Area) check(r *server.Request, conf *speedconf.Settings) (plan, *server
 		v.Value, v.Source = canon, speedconf.SourceWeb
 		p.changed = append(p.changed, n.api)
 	}
-	if len(a.names.bot) > 0 {
-		stored, err := a.readBot()
-		if err != nil {
-			return plan{}, &server.Error{Code: codeSaveFailed, Detail: "the bot settings could not be read"}
-		}
-		p.bot = stored
-		for _, n := range a.names.bot {
-			if slices.Contains(botCleared, n.key) {
-				if r.Body.Has(n.api) {
-					issue(n.api, server.CodeInvalid)
-				} else if _, ok := p.bot[n.key]; ok {
-					delete(p.bot, n.key)
-					p.botReset = append(p.botReset, n.api)
-				}
-				continue
-			}
-			if !r.Body.Has(n.api) || strings.TrimSpace(r.Body.Str(n.api)) == keepMark {
-				continue
-			}
-			canon, code := CheckBotValue(a.keys, n.key, r.Body.Str(n.api))
-			if code != "" {
-				issue(n.api, code)
-				continue
-			}
-			if cur, src := botValue(a.keys, p.bot, n.key); cur == canon && src == sourceWeb {
-				continue
-			}
-			p.bot[n.key] = canon
-			p.botChanged = append(p.botChanged, n.api)
+	for gi := range a.groups {
+		if e := a.checkGroup(r, &a.groups[gi], &p, botCleared, issue); e != nil {
+			return plan{}, e
 		}
 	}
 	if len(issues) > 0 {
@@ -165,6 +166,41 @@ func (a *Area) check(r *server.Request, conf *speedconf.Settings) (plan, *server
 			Detail: strconv.Itoa(len(issues)) + " refused; nothing was saved"}
 	}
 	return p, nil
+}
+
+// checkGroup checks the members of one group's keys into p.
+func (a *Area) checkGroup(r *server.Request, g *group, p *plan, cleared []string, issue func(field, code string)) *server.Error {
+	stored, err := g.read()
+	if err != nil {
+		return &server.Error{Code: codeSaveFailed, Detail: "the settings of nmbd could not be read"}
+	}
+	gp := p.group(g.name)
+	gp.values = stored
+	for _, n := range g.keys {
+		if slices.Contains(cleared, n.key) {
+			if r.Body.Has(n.api) {
+				issue(n.api, server.CodeInvalid)
+			} else if _, ok := gp.values[n.key]; ok {
+				delete(gp.values, n.key)
+				gp.reset, gp.keys = append(gp.reset, n.api), append(gp.keys, n.key)
+			}
+			continue
+		}
+		if !r.Body.Has(n.api) || strings.TrimSpace(r.Body.Str(n.api)) == keepMark {
+			continue
+		}
+		canon, code := g.check(a.keys, n.key, r.Body.Str(n.api))
+		if code != "" {
+			issue(n.api, code)
+			continue
+		}
+		if cur, src := g.value(a.keys, gp.values, n.key); cur == canon && src == sourceWeb {
+			continue
+		}
+		gp.values[n.key] = canon
+		gp.changed, gp.keys = append(gp.changed, n.api), append(gp.keys, n.key)
+	}
+	return nil
 }
 
 // forbiddenSent is 403 for the first member (in name order) that names a key the web may not
@@ -197,8 +233,8 @@ func (a *Area) clearList(r *server.Request, issue func(field, code string)) ([]i
 		if key, ok := a.names.forbidden[name]; ok {
 			return nil, nil, forbidden(name, key)
 		}
-		if b := slices.IndexFunc(a.names.bot, func(e entry) bool { return e.api == name }); b >= 0 {
-			bot = append(bot, a.names.bot[b].key)
+		if _, ge := a.groupOf(name, false); ge != nil {
+			bot = append(bot, ge.key)
 			continue
 		}
 		at := slices.IndexFunc(a.names.web, func(e entry) bool { return e.api == name || e.alias != "" && e.alias == name })
@@ -233,12 +269,16 @@ func loginRefusal(ans lite.LoginAnswer) *server.Error {
 // write stores the plan: nothing when it changes nothing, the override file when web values
 // remain, else the file removed (clear of every key = the old reset).
 func (a *Area) write(p plan) *server.Error {
-	if len(p.botChanged)+len(p.botReset) > 0 {
-		if err := a.d.Bot.Write(p.bot); err != nil {
-			return &server.Error{Code: codeSaveFailed, Detail: "the bot settings could not be saved"}
+	for _, g := range a.groups {
+		gp := p.groups[g.name]
+		if gp == nil || len(gp.changed)+len(gp.reset) == 0 {
+			continue
+		}
+		if err := g.store.Write(gp.values); err != nil {
+			return &server.Error{Code: codeSaveFailed, Detail: "the settings of nmbd could not be saved"}
 		}
 		if a.d.Audit != nil {
-			a.d.Audit(eventChanged, slices.Concat(p.botChanged, p.botReset))
+			a.d.Audit(eventChanged, slices.Concat(gp.changed, gp.reset)) // names only, never a value
 		}
 	}
 	if len(p.changed)+len(p.reset) == 0 {
@@ -268,7 +308,7 @@ func (a *Area) write(p plan) *server.Error {
 
 // answer is the body of an accepted save.
 func (a *Area) answer(p plan) setAnswer {
-	ans := setAnswer{SavedKeys: slices.Concat(p.changed, p.reset, p.botChanged, p.botReset), Warnings: []string{},
+	ans := setAnswer{SavedKeys: slices.Concat(p.changed, p.reset, a.groupNames(p)), Warnings: []string{},
 		Apply: apply{Reload: []string{}, Restart: []string{}}}
 	if ans.SavedKeys == nil {
 		ans.SavedKeys = []string{}
@@ -276,8 +316,19 @@ func (a *Area) answer(p plan) setAnswer {
 	if len(p.changed)+len(p.reset) > 0 {
 		ans.Apply.Reload = []string{componentSpeed}
 	}
-	if len(p.botChanged)+len(p.botReset) > 0 {
-		ans.Apply.Restart = []string{componentBot}
+	for _, g := range a.groups {
+		gp := p.groups[g.name]
+		if gp == nil {
+			continue
+		}
+		for _, key := range gp.keys {
+			switch {
+			case g.name == componentBot && !slices.Contains(ans.Apply.Restart, componentBot):
+				ans.Apply.Restart = append(ans.Apply.Restart, componentBot)
+			case g.name == componentBox && !slices.Contains(ans.Apply.Reload, reloadOf(key)):
+				ans.Apply.Reload = append(ans.Apply.Reload, reloadOf(key))
+			}
+		}
 	}
 	return ans
 }

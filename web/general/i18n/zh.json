@@ -1,4 +1,6 @@
 {
+  "account.intro": "本设备的网页登录。用户名仍为 admin。更改后，其他所有会话都会结束。",
+  "account.managed": "密码由 root 在设备上设置（nmb.conf），无法在此更改。",
   "backup.after_restore": "文件中不包含：在新设备上恢复后，需要重新输入机器人的令牌，VPN 服务器的密钥会重新生成；之后设备需要新的配置文件。",
   "backup.bad_file": "这不是本设备的设置备份。",
   "backup.col_item": "设置",
@@ -960,6 +962,8 @@
   "outages.to": "截止（日期，UTC，含全天）",
   "outages.unsynced": "{time}（时钟未同步）",
   "outages.unsynced_hint": "标为未同步的时间是在设备时钟设置之前记录的，可能不准确。",
+  "page.account.label": "密码",
+  "page.account.title": "更改密码",
   "page.backup.label": "备份",
   "page.backup.title": "设置备份",
   "page.remote.label": "远程",
@@ -1016,6 +1020,7 @@
   "page.vpn.label": "VPN",
   "page.vpn.title": "WireGuard VPN",
   "password.bad_current": "当前密码错误。",
+  "password.changed": "密码已更改。其他会话已结束。",
   "password.changed_login": "密码已更改。请用新密码重新登录。",
   "password.control_char": "新密码包含无法使用的字符。",
   "password.current": "当前密码",

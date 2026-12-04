@@ -113,7 +113,7 @@ func (g *generalWeb) build(p routerd.GeneralParts) (routerd.GeneralServer, error
 		return nil, err
 	}
 	cfg := server.Config{Clock: p.Clock, UI: p.UI, Auth: g.login, Health: health(p.Record),
-		Trust: trust.Trust, Interface: trust.Interface, Notice: p.Notice}
+		Trust: trust.Trust, Interface: trust.Interface, Notice: p.Notice, Audit: p.Audit}
 	if area != nil {
 		cfg.Jobs = area
 	}

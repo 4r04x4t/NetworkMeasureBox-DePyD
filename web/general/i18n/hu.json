@@ -1,4 +1,6 @@
 {
+  "account.intro": "A doboz webes bejelentkezése. A felhasználónév admin marad. A módosítás után minden más munkamenet véget ér.",
+  "account.managed": "A jelszót a root állítja be a dobozon (nmb.conf); itt nem módosítható.",
   "backup.after_restore": "Nincs a fájlban: új dobozra visszaállítás után a bot tokenjét újra meg kell adni, a VPN-kiszolgáló kulcsa újra létrejön; az eszközöknek ekkor új profil kell.",
   "backup.bad_file": "Ez nem ennek a doboznak a beállításmentése.",
   "backup.col_item": "Beállítás",
@@ -960,6 +962,8 @@
   "outages.to": "Eddig (nap, UTC, a teljes nap)",
   "outages.unsynced": "{time} (az óra nem volt szinkronban)",
   "outages.unsynced_hint": "A nem szinkronnak jelölt időpontok az eszköz órájának beállítása előttről valók, és hibásak lehetnek.",
+  "page.account.label": "Jelszó",
+  "page.account.title": "Jelszó módosítása",
   "page.backup.label": "Mentés",
   "page.backup.title": "Beállítások mentése",
   "page.remote.label": "Távoli",
@@ -1016,6 +1020,7 @@
   "page.vpn.label": "VPN",
   "page.vpn.title": "WireGuard VPN",
   "password.bad_current": "A jelenlegi jelszó hibás.",
+  "password.changed": "A jelszó megváltozott. A többi munkamenet véget ért.",
   "password.changed_login": "A jelszó megváltozott. Jelentkezzen be újra az új jelszóval.",
   "password.control_char": "Az új jelszó nem használható karaktert tartalmaz.",
   "password.current": "Jelenlegi jelszó",

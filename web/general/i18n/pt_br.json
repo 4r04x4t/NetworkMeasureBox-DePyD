@@ -1,4 +1,6 @@
 {
+  "account.intro": "O login web desta caixa. O nome de usuário continua admin. Depois da alteração, todas as outras sessões são encerradas.",
+  "account.managed": "A senha é definida pelo root na caixa (nmb.conf); não pode ser alterada aqui.",
   "backup.after_restore": "Não está no arquivo: após restaurar em uma caixa nova, o token do bot é digitado de novo e a chave do servidor VPN é criada de novo; os dispositivos precisam então de novos perfis.",
   "backup.bad_file": "Isto não é um backup de configurações desta caixa.",
   "backup.col_item": "Configuração",
@@ -960,6 +962,8 @@
   "outages.to": "Até (dia, UTC, dia inteiro)",
   "outages.unsynced": "{time} (relógio não sincronizado)",
   "outages.unsynced_hint": "Os horários marcados como não sincronizados foram registrados antes de o relógio do equipamento ser ajustado e podem estar errados.",
+  "page.account.label": "Senha",
+  "page.account.title": "Alterar a senha",
   "page.backup.label": "Backup",
   "page.backup.title": "Backup das configurações",
   "page.remote.label": "Remoto",
@@ -1016,6 +1020,7 @@
   "page.vpn.label": "VPN",
   "page.vpn.title": "VPN WireGuard",
   "password.bad_current": "A senha atual está errada.",
+  "password.changed": "A senha foi alterada. As outras sessões foram encerradas.",
   "password.changed_login": "A senha foi alterada. Entre novamente com a nova senha.",
   "password.control_char": "A nova senha contém um caractere que não pode ser usado.",
   "password.current": "Senha atual",

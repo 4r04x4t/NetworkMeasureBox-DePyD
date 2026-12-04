@@ -68,7 +68,7 @@ func Config(d ConfigDeps, op ConfigOp, arg string, stdout, stderr io.Writer) int
 		return refuse(1, d.Places.Reason)
 	}
 	ws := d.Places.webSettings()
-	area, err := config.New(config.Deps{Clock: d.Clock, Settings: ws, Table: speedconf.NewWebTable(ws.ws.Limits), Root: ws.src, Bot: ws.bot})
+	area, err := config.New(config.Deps{Clock: d.Clock, Settings: ws, Table: speedconf.NewWebTable(ws.ws.Limits), Root: ws.src, Bot: ws.bot, Box: ws.box})
 	if err != nil {
 		return refuse(1, "settings_table")
 	}

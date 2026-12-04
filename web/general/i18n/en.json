@@ -1,4 +1,6 @@
 {
+  "account.intro": "The web login of this box. The user name stays admin. After the change, every other session ends.",
+  "account.managed": "The password is set by root on the box (nmb.conf); it cannot be changed here.",
   "backup.after_restore": "Not in the file: the bot's token is entered again and the VPN server's key is made again after a restore on a new box; devices then need their profiles again.",
   "backup.bad_file": "This is not a settings backup of this box.",
   "backup.col_item": "Setting",
@@ -960,6 +962,8 @@
   "outages.to": "To (day, UTC, whole day)",
   "outages.unsynced": "{time} (clock not synced)",
   "outages.unsynced_hint": "Times marked as not synced were taken before the clock of the box was set and may be wrong.",
+  "page.account.label": "Password",
+  "page.account.title": "Change the password",
   "page.backup.label": "Backup",
   "page.backup.title": "Settings backup",
   "page.remote.label": "Remote",
@@ -1016,6 +1020,7 @@
   "page.vpn.label": "VPN",
   "page.vpn.title": "WireGuard VPN",
   "password.bad_current": "The current password is wrong.",
+  "password.changed": "The password is changed. Other sessions have ended.",
   "password.changed_login": "The password is changed. Log in again with the new password.",
   "password.control_char": "The new password contains a character that cannot be used.",
   "password.current": "Current password",

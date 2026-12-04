@@ -95,9 +95,9 @@ function password(name) {
   return pw;
 }
 
-function control(m) {
+function control(m, k) { // a choice of allowed words; a text field otherwise and for a list of words
   const allowed = words(m.allowed);
-  if (!allowed.length) return c.el('input');
+  if (!allowed.length || str(k && k.type).startsWith('list')) return c.el('input');
   const sel = c.el('select');
   for (const o of allowed) {
     const opt = c.el('option', '', pick(n.w.option, o) || o);
@@ -216,7 +216,7 @@ function fill(body) {
     const m = obj(metas[api]);
     let f = n.inputs.get(api);
     if (!f) {
-      f = { input: control(m), source: '' };
+      f = { input: control(m, k), source: '' };
       f.input.name = api;
       n.inputs.set(api, f);
       c.add(r.head, f.input);

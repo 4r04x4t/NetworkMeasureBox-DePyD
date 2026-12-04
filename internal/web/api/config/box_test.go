@@ -1,0 +1,108 @@
+//go:build !router
+
+package config_test
+
+import (
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"nmb/internal/config/schema"
+	"nmb/internal/web/api/config"
+)
+
+const actionsAll = "[web]\nenabled = true\nactions = all\n"
+
+func boxBed(t *testing.T, root string) (*bed, *botStore) {
+	t.Helper()
+	bs := &botStore{m: map[string]string{}}
+	b := newBed(t, root, func(d *config.Deps) { d.Box = bs })
+	return b, bs
+}
+
+// SETWEB slices 2-3: the box keys are set by nmbd --config-set, checked by value.Check and the
+// speed reader's own check, stored in the box store; a same value writes nothing.
+func TestBoxKeysSetOne(t *testing.T) {
+	b, bs := boxBed(t, actionsAll)
+	for _, tc := range []struct {
+		key, text, code string
+		changed         bool
+	}{
+		{"isp.contract_down_mbps", "500", "", true},
+		{"isp.contract_down_mbps", "500.0", "", false},
+		{"isp.contract_down_mbps", "-1", "range", false},
+		{"isp.name", "Example Net", "", true},
+		{"isp.name", strings.Repeat("x", 129), "too_long", false},
+		{"isp.account_id", "4711-A", "", true},
+		{"isp.connection_type", "fiber", "", true},
+		{"isp.connection_type", "pigeon", "not_allowed", false},
+		{"speedtest.automated_engine", "cloudflare", "", true},
+		{"speedtest.mixed_engines", "rtr,iperf3", "", true},
+		{"speedtest.schedule_mode", "manual", "", true},
+		{"speedtest.server_id", "1234", "", true},
+		{"speedtest.server_id", "x", "type", false},
+	} {
+		r, err := b.area.SetOne(tc.key, tc.text)
+		if err != nil || r.Changed != tc.changed || (tc.code == "") != (r.Code == "") || r.Bot {
+			t.Errorf("%s=%q: %+v %v", tc.key, tc.text, r, err)
+		}
+	}
+	if bs.m["isp.contract_down_mbps"] != "500.0" || bs.m["speedtest.mixed_engines"] == "" || len(bs.m) != 8 {
+		t.Fatalf("stored %v", bs.m)
+	}
+	if _, err := b.area.SetOne("speedtest.schedule_cron", "0 * * * *"); err == nil {
+		t.Fatal("a key the runner does not read was set")
+	}
+}
+
+// The web page sets box keys with config.set (password re-check, all or nothing); the answer says
+// what applies them; the audit names the keys and never a value, also of a personal key.
+func TestBoxKeysWeb(t *testing.T) {
+	b, bs := boxBed(t, actionsAll)
+	a := b.set(`"isp.account_id":"SECRET-4711","isp.contract_up_mbps":"50","speedtest.schedule_mode":"manual"`)
+	if a.status != 200 {
+		t.Fatalf("set: %d %s", a.status, a.body)
+	}
+	m := a.json(t)
+	apply := m["apply"].(map[string]any)
+	reload := apply["reload"].([]any)
+	if !slices.Contains(reload, any("report")) || !slices.Contains(reload, any("speed")) {
+		t.Fatalf("apply %v", apply)
+	}
+	for _, line := range b.audits {
+		if strings.Contains(line, "SECRET") {
+			t.Fatalf("a value in the audit: %s", line)
+		}
+	}
+	if bs.m["isp.account_id"] != "SECRET-4711" {
+		t.Fatalf("stored %v", bs.m)
+	}
+	if a := b.set(`"isp.contract_up_mbps":"50","speedtest.automated_engine":"carrier-pigeon"`); a.status != 400 || bs.writes != 1 {
+		t.Fatalf("a refused member saved: %d writes %d", a.status, bs.writes)
+	}
+	got := b.get()
+	if got["isp.contract_up_mbps"] != 50.0 || got["speedtest.schedule_mode"] != "manual" {
+		t.Fatalf("config.get %v", got)
+	}
+	if a := b.set(`"clear":["isp.account_id"]`); a.status != 200 || maps.Equal(bs.m, map[string]string{}) || bs.m["isp.account_id"] != "" {
+		t.Fatalf("clear: %d %v", a.status, bs.m)
+	}
+	conf := b.st.Read()
+	for _, e := range b.area.Catalog(&conf) {
+		if slices.Contains(config.BoxKeys(), e.Key) && e.State != config.StateEditable {
+			t.Errorf("%s: %s", e.Key, e.State)
+		}
+	}
+}
+
+// Every box key is writable from the page by the spec's rules (no secret, access or timed key).
+func TestBoxKeysAreWritable(t *testing.T) {
+	keys := schema.Load()
+	for _, name := range config.BoxKeys() {
+		k, ok := keys.Lookup(name)
+		if !ok || k.Class == schema.ClassSecret || k.AccessKey || k.Confirm != "none" {
+			t.Errorf("%s: %+v", name, k)
+		}
+	}
+}

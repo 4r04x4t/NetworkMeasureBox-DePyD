@@ -41,7 +41,7 @@ func (p Places) reportArea() area {
 		if err != nil {
 			return err
 		}
-		src := p.speedconfSource()
+		src := ispConf{src: p.speedconfSource(), box: boxConf{p}}
 		a, err := report.New(report.Deps{Clock: gp.Clock, Catalogue: cat,
 			Load: func(ctx context.Context, start, end int64) (*dossier.Data, error) {
 				return loadDossier(ctx, h.db, src, start, end, gp.Clock.Wall().UnixMilli())
@@ -62,15 +62,35 @@ type ispFacts struct {
 	contract      statuscode.Contract
 }
 
-func readISP(src speedconf.Source) ispFacts {
+// ispConf is where the report's [isp] facts come from: root's nmb.conf, and the box settings
+// file over it (package SETWEB; the contract set from the web page or nmbd --config-set).
+type ispConf struct {
+	src speedconf.Source
+	box boxConf
+}
+
+// ispKeys are the [isp] keys the report reads.
+func ispKeys() []string {
+	return []string{"name", "contract_down_mbps", "contract_up_mbps", "guaranteed_down_mbps", "guaranteed_up_mbps"}
+}
+
+func readISP(c ispConf) ispFacts {
 	var f ispFacts
-	if v, code := speedconf.SectionValues(src, "isp", []string{"name", "contract_down_mbps", "contract_up_mbps",
-		"guaranteed_down_mbps", "guaranteed_up_mbps"}); code == "" {
+	v, code := speedconf.SectionValues(c.src, "isp", ispKeys())
+	if code != "" {
+		v = map[string]string{}
+	}
+	for key, text := range c.box.stored() {
+		if name, ok := strings.CutPrefix(key, "isp."); ok && slices.Contains(ispKeys(), name) {
+			v[name] = text
+		}
+	}
+	if len(v) > 0 {
 		f.provider = cleanText(v["name"], 128)
 		f.contract = statuscode.Contract{OfferedDown: mbpsToBps(v["contract_down_mbps"]), OfferedUp: mbpsToBps(v["contract_up_mbps"]),
 			GuaranteedDown: mbpsToBps(v["guaranteed_down_mbps"]), GuaranteedUp: mbpsToBps(v["guaranteed_up_mbps"])}
 	}
-	if v, code := speedconf.SectionValues(src, "system", []string{"box_id"}); code == "" {
+	if v, code := speedconf.SectionValues(c.src, "system", []string{"box_id"}); code == "" {
 		f.box = cleanText(v["box_id"], 64)
 	}
 	return f
@@ -178,7 +198,7 @@ func speedRows(ctx context.Context, st *sqlite.Store, start, end int64) ([]speed
 	}
 }
 
-func loadDossier(ctx context.Context, st *sqlite.Store, src speedconf.Source, start, end, now int64) (*dossier.Data, error) {
+func loadDossier(ctx context.Context, st *sqlite.Store, src ispConf, start, end, now int64) (*dossier.Data, error) {
 	ts, err := loadTargets(ctx, st)
 	if err != nil {
 		return nil, err
@@ -229,7 +249,7 @@ func (p *slicePager[T]) Next(_ context.Context, _ export.Key, limit int) ([]T, e
 	return out, p.key(&out[len(out)-1]), nil
 }
 
-func writeCSV(ctx context.Context, st *sqlite.Store, src speedconf.Source, kind string, start, end int64, out *bytes.Buffer) error {
+func writeCSV(ctx context.Context, st *sqlite.Store, src ispConf, kind string, start, end int64, out *bytes.Buffer) error {
 	f := readISP(src)
 	o := export.Options{Contract: f.contract, ISPName: f.provider, BoxID: f.box}
 	switch kind {
@@ -267,7 +287,7 @@ func writeCSV(ctx context.Context, st *sqlite.Store, src speedconf.Source, kind 
 
 // outageCSVRows are the outage CSV's rows: R-01's outages of the window (the dossier's figures),
 // joined by start time to the stored rows for the id and the setup at the start.
-func outageCSVRows(ctx context.Context, st *sqlite.Store, src speedconf.Source, start, end int64) ([]export.Outage, error) {
+func outageCSVRows(ctx context.Context, st *sqlite.Store, src ispConf, start, end int64) ([]export.Outage, error) {
 	d, err := loadDossier(ctx, st, src, start, end, end)
 	if err != nil {
 		return nil, err

@@ -58,14 +58,17 @@ type Deps struct {
 	Audit func(event string, names []string)
 	// Bot is the bot settings file (package BOTCONF); nil: the bot's keys are not set here.
 	Bot BotSettings
+	// Box is the box settings file (package SETWEB, BoxKeys); nil: those keys are not set here.
+	Box BotSettings
 }
 
 // Area is the settings area: its name map, its limit and its one-save-at-a-time lock.
 type Area struct {
-	d     Deps
-	names names
-	keys  *schema.Table
-	base  clock.Mono
+	d      Deps
+	names  names
+	groups []group // the keys of nmbd's own files (bot, box)
+	keys   *schema.Table
+	base   clock.Mono
 
 	save    sync.Mutex // one save at a time: the read, the check, the re-check and the write
 	mu      sync.Mutex // guards changes
@@ -82,11 +85,12 @@ func New(d Deps) (*Area, error) {
 	if err != nil {
 		return nil, err
 	}
-	if d.Bot != nil {
-		if n.bot, err = botEntries(keys); err != nil {
-			return nil, err
-		}
-		for _, e := range n.bot {
+	groups, err := newGroups(d, keys)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range groups {
+		for _, e := range g.keys {
 			for name, key := range n.forbidden {
 				if key == e.key {
 					delete(n.forbidden, name)
@@ -94,7 +98,8 @@ func New(d Deps) (*Area, error) {
 			}
 		}
 	}
-	return &Area{d: d, names: n, keys: keys, base: d.Clock.Mono(), changes: newWindow(settingsGap, settingsWindow, settingsPerHour)}, nil
+	return &Area{d: d, names: n, groups: groups, keys: keys, base: d.Clock.Mono(),
+		changes: newWindow(settingsGap, settingsWindow, settingsPerHour)}, nil
 }
 
 // Register adds the area's routes.

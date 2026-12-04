@@ -1,4 +1,6 @@
 {
+  "account.intro": "O início de sessão web desta caixa. O nome de utilizador continua admin. Depois da alteração, todas as outras sessões terminam.",
+  "account.managed": "A palavra-passe é definida pelo root na caixa (nmb.conf); não pode ser alterada aqui.",
   "backup.after_restore": "Não está no ficheiro: após um restauro numa caixa nova, o token do bot é introduzido de novo e a chave do servidor VPN é criada de novo; os dispositivos precisam então de novos perfis.",
   "backup.bad_file": "Isto não é uma cópia de definições desta caixa.",
   "backup.col_item": "Definição",
@@ -960,6 +962,8 @@
   "outages.to": "Até (dia, UTC, dia inteiro)",
   "outages.unsynced": "{time} (relógio não sincronizado)",
   "outages.unsynced_hint": "As horas marcadas como não sincronizadas foram registadas antes de o relógio do equipamento ser acertado e podem estar erradas.",
+  "page.account.label": "Palavra-passe",
+  "page.account.title": "Alterar a palavra-passe",
   "page.backup.label": "Cópia",
   "page.backup.title": "Cópia das definições",
   "page.remote.label": "Remoto",
@@ -1016,6 +1020,7 @@
   "page.vpn.label": "VPN",
   "page.vpn.title": "VPN WireGuard",
   "password.bad_current": "A palavra-passe atual está errada.",
+  "password.changed": "A palavra-passe foi alterada. As outras sessões terminaram.",
   "password.changed_login": "A palavra-passe foi alterada. Inicie sessão de novo com a nova palavra-passe.",
   "password.control_char": "A nova palavra-passe contém um carácter que não pode ser usado.",
   "password.current": "Palavra-passe atual",

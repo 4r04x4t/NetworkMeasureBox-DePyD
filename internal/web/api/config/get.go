@@ -44,11 +44,20 @@ func (a *Area) flatMap(s *speedconf.Settings) map[string]any {
 		}
 		metas[e.api] = m
 	}
-	stored, _ := a.readBot()
-	for _, e := range a.names.bot {
-		v, src := botValue(a.keys, stored, e.key)
-		out[e.api] = typed(e.typ, v)
-		metas[e.api] = meta{Source: src, Allowed: slices.Clone(e.allowed)}
+	stored, root := a.readGroups(), readRoot(a.d.Root)
+	for gi := range a.groups {
+		g := &a.groups[gi]
+		for _, e := range g.keys {
+			k, _ := a.keys.Lookup(e.key)
+			var x Entry
+			a.groupFill(&x, k, root, g, stored[g.name])
+			v := ""
+			if x.Value != nil {
+				v = *x.Value
+			}
+			out[e.api] = typed(e.typ, v)
+			metas[e.api] = meta{Source: x.Source, Allowed: slices.Clone(e.allowed)}
+		}
 	}
 	out["config_meta"] = metas
 	// web_settings is the override's state (speedconf's Override* codes, as RT-WEB-2's page had):
