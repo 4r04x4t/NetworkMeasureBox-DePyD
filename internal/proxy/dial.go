@@ -50,51 +50,67 @@ func happy(ctx context.Context, dial DialFunc, as []netip.Addr, port uint16, aft
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	type res struct {
-		c   net.Conn
-		err error
-	}
-	ch := make(chan res, len(as))
-	next, running := 0, 0
-	start := func() {
-		a := as[next]
-		next++
-		running++
-		go func() {
-			c, err := dial(ctx, netip.AddrPortFrom(a, port))
-			ch <- res{c, err}
-		}()
-	}
-	start()
+	r := &race{ctx: ctx, dial: dial, as: as, port: port, ch: make(chan dialResult, len(as))}
+	r.start()
 	var lastErr error = ErrNoTarget
-	for running > 0 {
+	for r.running > 0 {
 		var tick <-chan time.Time
-		if next < len(as) {
+		if r.next < len(as) {
 			tick = after(Stagger)
 		}
 		select {
-		case r := <-ch:
-			running--
-			if r.err == nil {
+		case res := <-r.ch:
+			r.running--
+			if res.err == nil {
 				cancel()
-				go func(n int) { // close the losers
-					for ; n > 0; n-- {
-						if x := <-ch; x.c != nil {
-							_ = x.c.Close()
-						}
-					}
-				}(running)
-				return r.c, nil
+				go closeLosers(r.ch, r.running)
+				return res.c, nil
 			}
-			lastErr = r.err
-			if next < len(as) {
-				start()
+			lastErr = res.err
+			if r.next < len(as) {
+				r.start()
 			}
 		case <-tick:
-			start()
+			r.start()
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
 	}
 	return nil, lastErr
+}
+
+// dialResult is the outcome of one dial attempt of a race.
+type dialResult struct {
+	c   net.Conn
+	err error
+}
+
+// race holds the attempts of one Happy Eyeballs dial.
+type race struct {
+	ctx           context.Context
+	dial          DialFunc
+	as            []netip.Addr
+	port          uint16
+	ch            chan dialResult
+	next, running int
+}
+
+// start dials the next address in the background.
+func (r *race) start() {
+	a := r.as[r.next]
+	r.next++
+	r.running++
+	go func() {
+		c, err := r.dial(r.ctx, netip.AddrPortFrom(a, r.port))
+		r.ch <- dialResult{c, err}
+	}()
+}
+
+// closeLosers waits for the n attempts still running and closes any connection they made.
+func closeLosers(ch <-chan dialResult, n int) {
+	for ; n > 0; n-- {
+		if x := <-ch; x.c != nil {
+			_ = x.c.Close()
+		}
+	}
 }

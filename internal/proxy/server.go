@@ -142,41 +142,8 @@ func (s *Server) handle(ctx context.Context, c net.Conn) {
 	s.total.Add(1)
 	_ = c.SetDeadline(s.Now().Add(HeadTimeout))
 	br := bufio.NewReaderSize(c, 1024)
-	head, err := ReadHead(br)
-	if err != nil {
-		s.refused.Add(1)
-		if errors.Is(err, ErrTooLarge) {
-			reply(c, "431 Request Header Fields Too Large", "")
-		}
-		return
-	}
-	r, err := ParseHead(head)
-	switch {
-	case errors.Is(err, ErrMethod):
-		s.refused.Add(1)
-		reply(c, "405 Method Not Allowed", "Allow: CONNECT\r\n")
-		return
-	case err != nil:
-		s.refused.Add(1)
-		reply(c, "400 Bad Request", "")
-		return
-	}
-	if s.lock.locked(peer, s.Now()) {
-		s.locked.Add(1)
-		reply(c, "407 Proxy Authentication Required", challenge)
-		return
-	}
-	if !r.Auth || !s.auth.check(s.Creds(), r.User, r.Pass, s.Random) {
-		s.authFailed.Add(1)
-		s.lock.fail(peer, s.Now())
-		s.log("proxy_auth_failed")
-		reply(c, "407 Proxy Authentication Required", challenge)
-		return
-	}
-	s.lock.ok(peer)
-	if !slices.Contains(s.Ports(), r.Port) {
-		s.refused.Add(1)
-		reply(c, "403 Forbidden", "")
+	r, ok := s.readRequest(c, br)
+	if !ok || !s.admit(c, peer, r) {
 		return
 	}
 	up, status := s.connect(ctx, r)
@@ -191,6 +158,54 @@ func (s *Server) handle(ctx context.Context, c net.Conn) {
 		return
 	}
 	s.splice(c, br, up)
+}
+
+// readRequest reads and parses the CONNECT head; on failure it has already answered the client.
+func (s *Server) readRequest(c net.Conn, br *bufio.Reader) (Request, bool) {
+	head, err := ReadHead(br)
+	if err != nil {
+		s.refused.Add(1)
+		if errors.Is(err, ErrTooLarge) {
+			reply(c, "431 Request Header Fields Too Large", "")
+		}
+		return Request{}, false
+	}
+	r, err := ParseHead(head)
+	switch {
+	case errors.Is(err, ErrMethod):
+		s.refused.Add(1)
+		reply(c, "405 Method Not Allowed", "Allow: CONNECT\r\n")
+		return Request{}, false
+	case err != nil:
+		s.refused.Add(1)
+		reply(c, "400 Bad Request", "")
+		return Request{}, false
+	}
+	return r, true
+}
+
+// admit applies the lockout, the credentials and the port list; on refusal it has already
+// answered the client.
+func (s *Server) admit(c net.Conn, peer netip.Addr, r Request) bool {
+	if s.lock.locked(peer, s.Now()) {
+		s.locked.Add(1)
+		reply(c, "407 Proxy Authentication Required", challenge)
+		return false
+	}
+	if !r.Auth || !s.auth.check(s.Creds(), r.User, r.Pass, s.Random) {
+		s.authFailed.Add(1)
+		s.lock.fail(peer, s.Now())
+		s.log("proxy_auth_failed")
+		reply(c, "407 Proxy Authentication Required", challenge)
+		return false
+	}
+	s.lock.ok(peer)
+	if !slices.Contains(s.Ports(), r.Port) {
+		s.refused.Add(1)
+		reply(c, "403 Forbidden", "")
+		return false
+	}
+	return true
 }
 
 // connect resolves (a literal is taken as it is), applies the policy to every address and dials
