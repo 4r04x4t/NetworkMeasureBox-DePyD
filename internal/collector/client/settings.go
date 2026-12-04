@@ -24,6 +24,7 @@ const (
 	MaxURL      = 300
 	MaxToken    = 200
 	MaxCaseID   = 80
+	MaxPin      = 95 // 64 hex digits, or 32 pairs with colons as nmb-collector fingerprint prints them
 	MinInterval = 5
 	MaxInterval = 1440
 	defInterval = 15
@@ -36,6 +37,9 @@ type Settings struct {
 	Token       string // printable ASCII, at most MaxToken bytes; a secret
 	CaseID      string
 	IntervalMin int64
+	// Fingerprint pins the collector's certificate (SHA-256, hex, colons allowed): "" verifies
+	// the chain and name against the system's roots; set, only that certificate is taken.
+	Fingerprint string
 	// ShareDiagnostics and AllowRemoteControl are the owner's wishes as set; this form refuses
 	// both (never acted on, always sent false). The page shows them as not available.
 	ShareDiagnostics   bool
@@ -84,8 +88,41 @@ func printable(s string) bool {
 	return true
 }
 
-// Ready: an upload can be sent (on, a valid address and a token).
-func (s Settings) Ready() bool { return ValidURL(s.URL) && ValidToken(s.Token) }
+// Ready: an upload can be sent (a valid address and a token, and no pin or a valid one: a
+// broken pin stops the upload, it never turns the check off).
+func (s Settings) Ready() bool {
+	return ValidURL(s.URL) && ValidToken(s.Token) && (s.Fingerprint == "" || ValidFingerprint(s.Fingerprint))
+}
+
+// NormalFingerprint is the pin as 64 lowercase hex digits (colons dropped).
+func NormalFingerprint(s string) string { return strings.ToLower(strings.ReplaceAll(s, ":", "")) }
+
+// ValidFingerprint: at most MaxPin bytes; without colons, 64 hex digits; colons, when used,
+// between every pair.
+func ValidFingerprint(s string) bool {
+	if len(s) > MaxPin || (strings.Contains(s, ":") && len(s) != MaxPin) {
+		return false
+	}
+	h := NormalFingerprint(s)
+	if len(h) != 64 {
+		return false
+	}
+	for i := 0; i < len(h); i++ {
+		if !(h[i] >= '0' && h[i] <= '9' || h[i] >= 'a' && h[i] <= 'f') {
+			return false
+		}
+	}
+	return !strings.Contains(s, ":") || colonsBetweenPairs(s)
+}
+
+func colonsBetweenPairs(s string) bool {
+	for i := 2; i < len(s); i += 3 {
+		if s[i] != ':' {
+			return false
+		}
+	}
+	return true
+}
 
 // Key is the digest of the address and the token: a cursor belongs to one collector and one
 // token, and is started again when either changes. The token itself is never stored with it.
@@ -115,6 +152,10 @@ func Apply(s Settings, m map[string]string) Settings {
 			if v == "" || ValidToken(v) {
 				s.Token = v
 			}
+		case "fingerprint":
+			if len(v) <= MaxPin && printable(v) {
+				s.Fingerprint = v // kept as given: an invalid one makes Ready false, so nothing is sent
+			}
 		case "case_id":
 			if ValidCaseID(v) {
 				s.CaseID = v
@@ -143,6 +184,6 @@ func setFlag(s Settings, k string, on bool) Settings {
 // Values are s as key = value text (key names without "collector.").
 func (s Settings) Values() map[string]string {
 	return map[string]string{"enabled": strconv.FormatBool(s.Enabled), "url": s.URL, "token": s.Token, "case_id": s.CaseID,
-		"interval_min": strconv.FormatInt(s.IntervalMin, 10), "share_diagnostics": strconv.FormatBool(s.ShareDiagnostics),
+		"interval_min": strconv.FormatInt(s.IntervalMin, 10), "fingerprint": s.Fingerprint, "share_diagnostics": strconv.FormatBool(s.ShareDiagnostics),
 		"allow_remote_control": strconv.FormatBool(s.AllowRemoteControl)}
 }

@@ -25,6 +25,7 @@ const NAME = {
   'proxy': ['page.proxy.label', 'components.d_proxy'],
   'tailscale': ['components.c_tailscale', 'components.d_tailscale'],
   'capture': ['page.capture.title', 'components.d_capture'],
+  'collector': ['components.c_collector', 'components.d_collector'],
   'ookla': ['common.ookla_title', 'components.d_ookla'],
 };
 

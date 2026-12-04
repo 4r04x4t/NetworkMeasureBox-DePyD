@@ -32,9 +32,10 @@ const DefaultPort = 8600
 
 // Log event codes of serve.
 const (
-	evStart    = "collector_start"
-	evSettings = "collector_settings_broken"
-	evStop     = "collector_stop"
+	evStart      = "collector_start"
+	evSettings   = "collector_settings_broken"
+	evStop       = "collector_stop"
+	evNoPassword = "collector_no_password"
 )
 
 type serveFlags struct {
@@ -42,6 +43,7 @@ type serveFlags struct {
 	port                          int
 	plain                         bool
 	maxBody                       int64
+	keepDays, quietHours          int64
 }
 
 func parseServe(e env, args []string) (serveFlags, bool) {
@@ -55,7 +57,9 @@ func parseServe(e env, args []string) (serveFlags, bool) {
 	fs.StringVar(&f.names, "name", "", "host names for the self-signed certificate, comma-separated")
 	fs.StringVar(&f.trust, "trust-proxy", "", "the proxy address whose X-Forwarded-For is read")
 	fs.Int64Var(&f.maxBody, "max-body", 0, "largest upload in bytes (default and most 8 MiB)")
-	if fs.Parse(args) != nil || fs.NArg() != 0 || f.port < 1 || f.port > 65535 || (f.cert == "") != (f.key == "") {
+	fs.Int64Var(&f.keepDays, "keep-days", 0, "delete measurements older than this many days, once a day (0: keep all)")
+	fs.Int64Var(&f.quietHours, "quiet-hours", 24, "warn in the log about a box silent this long (0: off)")
+	if fs.Parse(args) != nil || fs.NArg() != 0 || f.keepDays < 0 || f.keepDays > 36500 || f.quietHours < 0 || f.quietHours > 8760 || f.port < 1 || f.port > 65535 || (f.cert == "") != (f.key == "") {
 		return f, false
 	}
 	return f, true
@@ -119,7 +123,7 @@ func serve(e env, f serveFlags, addr string) error {
 	}
 	defer func() { _ = st.Close() }()
 	var srv *server.Server
-	o := server.Options{Clock: clk, Settings: hold, Store: st, Log: log, MaxBody: f.maxBody}
+	o := server.Options{Clock: clk, Settings: hold, Store: st, Log: log, MaxBody: f.maxBody, Space: server.StatSpace(e.data)}
 	o.Pages = pages.New(pages.Options{Store: st, Settings: hold, Gate: auth.NewGate(clk),
 		Peer: func(r *http.Request) string { return srv.PeerKey(r) }})
 	if f.trust != "" {
@@ -133,6 +137,12 @@ func serve(e env, f serveFlags, addr string) error {
 	}
 	log.Info(evStart, "collector listening", obslog.Bool("tls", !f.plain))
 	srv = server.New(o)
+	if snap, ok := hold.Current(); ok && snap.AdminPassword == "" {
+		log.Warn(evNoPassword, "no admin password: the pages answer 503 until nmb-collector set-password")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go newUpkeep(st, clk, log, f.keepDays, f.quietHours).run(ctx)
 	return serveUntilSignal(srv.HTTPServer(), ln, log)
 }
 

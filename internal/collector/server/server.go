@@ -52,6 +52,8 @@ type Options struct {
 	BodyBudget int64
 	// TrustProxy is the one proxy address whose X-Forwarded-For is read (rightmost entry).
 	TrustProxy netip.Addr
+	// Space reads the data folder's free space; nil: never short.
+	Space Space
 	// Pages answers every path that is not a box route or /health (the owner's view); nil: 404.
 	Pages http.Handler
 }
@@ -67,6 +69,7 @@ type Server struct {
 	boxRate *windows // requests per (token, box)
 	flight  gauges   // requests in flight per token
 	routes  map[string]route
+	space   spaceCheck
 }
 
 type route struct {
@@ -85,6 +88,7 @@ func New(o Options) *Server {
 	s := &Server{o: o, bodies: newBudget(o.BodyBudget), decodes: newBudget(decodeSlots),
 		drains: newBudget(drainSlots), fails: newWindows(o.Clock, lockoutWindow),
 		tokRate: newWindows(o.Clock, rateWindow), boxRate: newWindows(o.Clock, rateWindow)}
+	s.space.read = o.Space
 	s.routes = map[string]route{
 		"/health":       {http.MethodGet, (*Server).health},
 		wire.PathIngest: {http.MethodPost, (*Server).ingest},

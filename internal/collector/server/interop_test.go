@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -53,16 +54,41 @@ func TestInteropNativeClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	post := client.NewHTTPS(pool, "test")
-	ans, err := post(context.Background(), "https://"+addr+"/api/ingest", key1, b)
+	ans, err := post(context.Background(), "https://"+addr+"/api/ingest", key1, "", b)
 	if err != nil || ans.Status != 200 {
 		t.Fatalf("native upload: %v %d %s", err, ans.Status, ans.Body)
 	}
 	if !strings.Contains(string(ans.Body), `"speedtests": 2`) {
 		t.Fatalf("answer %s", ans.Body)
 	}
-	ans, _ = post(context.Background(), "https://"+addr+"/api/ingest", key2, b)
+	ans, _ = post(context.Background(), "https://"+addr+"/api/ingest", key2, "", b)
 	if ans.Status != 403 {
 		t.Errorf("the same box with another token: %d, want 403", ans.Status)
+	}
+}
+
+// TestInteropPinnedSelfSigned: a native box with collector.fingerprint set to what
+// "nmb-collector fingerprint" prints takes the server's self-signed certificate without any
+// root; a wrong pin sends nothing.
+func TestInteropPinnedSelfSigned(t *testing.T) {
+	f := newFixture(t)
+	addr, _ := liveTLS(t, f)
+	cert, err := SelfSigned(f.dir, nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := client.NormalFingerprint(Fingerprint(cert))
+	post := client.NewHTTPS(nil, "test")
+	ans, err := post(context.Background(), "https://"+addr+"/api/ingest", key1, pin, []byte(body))
+	if err != nil || ans.Status != 200 {
+		t.Fatalf("pinned upload: %v %d", err, ans.Status)
+	}
+	wrong := strings.Repeat("0", 64)
+	if _, err := post(context.Background(), "https://"+addr+"/api/ingest", key1, wrong, []byte(body)); !errors.Is(err, client.ErrPin) {
+		t.Fatalf("wrong pin: %v", err)
+	}
+	if _, err := post(context.Background(), "https://"+addr+"/api/ingest", key1, "", []byte(body)); err == nil {
+		t.Fatal("no pin and no root: the self-signed certificate was taken")
 	}
 }
 
@@ -121,4 +147,5 @@ func pythonPost(t *testing.T, addr string, pool *x509.CertPool, token, payload s
 func TestHarnessCollectorUnit(t *testing.T) {
 	TestInteropPythonClientFormat(t)
 	TestInteropNativeClient(t)
+	TestInteropPinnedSelfSigned(t)
 }

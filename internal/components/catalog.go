@@ -52,6 +52,9 @@ func Catalog() []Component {
 		// OONI (package M-13): the runner is installed here; it does nothing before the owner's
 		// consent on the terms page, which also fetches the pinned program.
 		{ID: "ooni", Binaries: []string{"nmb-ooni"}, Units: []string{"nmb-ooni.service"}, Sysusers: []string{"nmb-ooni.conf"}},
+		// Results collector (package S-13b): a server of its own for the owner's other boxes; it
+		// listens on 8600 only after a device key and its admin password are set by hand.
+		{ID: "collector", Binaries: []string{"nmb-collector"}, Units: []string{"nmb-collector.service"}, Sysusers: []string{"nmb-collector.conf"}},
 		{ID: "ookla", Units: []string{"nmb-ookla.service"}, Delegated: "/speed/engines"},
 	}
 }

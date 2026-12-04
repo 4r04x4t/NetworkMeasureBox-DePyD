@@ -36,11 +36,24 @@ type Limits struct {
 	SpeedPerBox int64
 	PingPerBox  int64
 	EventPerBox int64
+	// Imported is the storage of all boxes of a token without a box limit together.
+	Imported struct{ SpeedPerBox, PingPerBox, EventPerBox int64 }
+}
+
+// forToken is the storage quota of a token: the per-box caps times its box limit, or the
+// Imported figures for a token without one (made by a Python server).
+func (l Limits) forToken(maxBoxes int64) Limits {
+	if maxBoxes <= 0 {
+		return Limits{SpeedPerBox: l.Imported.SpeedPerBox, PingPerBox: l.Imported.PingPerBox, EventPerBox: l.Imported.EventPerBox}
+	}
+	return Limits{SpeedPerBox: l.SpeedPerBox * maxBoxes, PingPerBox: l.PingPerBox * maxBoxes, EventPerBox: l.EventPerBox * maxBoxes}
 }
 
 // DefaultLimits are the brief's defaults.
 func DefaultLimits() Limits {
-	return Limits{SpeedPerBox: 500_000, PingPerBox: 2_000_000, EventPerBox: 200_000}
+	l := Limits{SpeedPerBox: 500_000, PingPerBox: 2_000_000, EventPerBox: 200_000}
+	l.Imported.SpeedPerBox, l.Imported.PingPerBox, l.Imported.EventPerBox = 10_000_000, 40_000_000, 4_000_000
+	return l
 }
 
 // Open opens or makes dir/collector.db, file mode 0600, with the defensive settings for a file

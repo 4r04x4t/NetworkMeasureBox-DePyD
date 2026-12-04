@@ -67,6 +67,7 @@ func (a *Area) Register(r Registrar) error {
 		{Name: "token", Kind: server.KindStr, Max: client.MaxToken},
 		{Name: "clear_token", Kind: server.KindBool},
 		{Name: "case_id", Kind: server.KindStr, Max: client.MaxCaseID},
+		{Name: "fingerprint", Kind: server.KindStr, Max: client.MaxPin},
 		{Name: "interval_min", Kind: server.KindInt, Min: client.MinInterval, Max: client.MaxInterval},
 		{Name: "share_diagnostics", Kind: server.KindBool},
 		{Name: "allow_remote_control", Kind: server.KindBool},
@@ -89,6 +90,7 @@ type view struct {
 	URL         string `json:"url"`
 	TokenSet    bool   `json:"token_set"`
 	CaseID      string `json:"case_id"`
+	Fingerprint string `json:"fingerprint"`
 	IntervalMin int64  `json:"interval_min"`
 	Ready       bool   `json:"ready"`
 	BoxID       bool   `json:"box_id"`
@@ -101,8 +103,8 @@ func (a *Area) answer() server.Answer {
 	if err != nil {
 		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "the collector settings cannot be read or written"}}
 	}
-	v := view{Enabled: s.Enabled, URL: s.URL, TokenSet: s.Token != "", CaseID: s.CaseID, IntervalMin: s.IntervalMin,
-		Ready: s.Ready(), BoxID: a.d.BoxUID() != "", Ignored: []string{}}
+	v := view{Enabled: s.Enabled, URL: s.URL, TokenSet: s.Token != "", CaseID: s.CaseID, Fingerprint: s.Fingerprint,
+		IntervalMin: s.IntervalMin, Ready: s.Ready(), BoxID: a.d.BoxUID() != "", Ignored: []string{}}
 	if s.ShareDiagnostics {
 		v.Ignored = append(v.Ignored, "share_diagnostics")
 	}
@@ -144,6 +146,12 @@ func merged(cur client.Settings, b server.Values) (client.Settings, server.Answe
 			return cur, invalid("case_id", server.CodeInvalid), false
 		}
 		s.CaseID = b.Str("case_id")
+	}
+	if b.Has("fingerprint") {
+		if f := b.Str("fingerprint"); f != "" && !client.ValidFingerprint(f) {
+			return cur, invalid("fingerprint", server.CodeInvalid), false
+		}
+		s.Fingerprint = b.Str("fingerprint")
 	}
 	if b.Has("enabled") {
 		s.Enabled = b.Bool("enabled")

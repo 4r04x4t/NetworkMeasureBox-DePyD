@@ -309,17 +309,17 @@ func TestHolds(t *testing.T) {
 func TestTransport(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:1")
 	col := newCollector(t)
-	if _, err := NewHTTPS(col.roots(), "t")(context.Background(), "http://"+strings.TrimPrefix(col.srv.URL, "https://")+"/api/ingest", token, []byte("{}")); err == nil {
+	if _, err := NewHTTPS(col.roots(), "t")(context.Background(), "http://"+strings.TrimPrefix(col.srv.URL, "https://")+"/api/ingest", token, "", []byte("{}")); err == nil {
 		t.Fatal("http taken")
 	}
-	if a, err := NewHTTPS(nil, "t")(context.Background(), col.srv.URL+"/api/ingest", token, []byte("{}")); err == nil || a.Status != 0 || col.count() != 0 {
+	if a, err := NewHTTPS(nil, "t")(context.Background(), col.srv.URL+"/api/ingest", token, "", []byte("{}")); err == nil || a.Status != 0 || col.count() != 0 {
 		t.Fatal("an unknown certificate was taken")
 	}
-	if a, err := NewHTTPS(col.roots(), "t")(context.Background(), col.srv.URL+"/api/ingest", token, []byte("{}")); err != nil || a.Status != 200 {
+	if a, err := NewHTTPS(col.roots(), "t")(context.Background(), col.srv.URL+"/api/ingest", token, "", []byte("{}")); err != nil || a.Status != 200 {
 		t.Fatalf("through the proxy variable? %v %d", err, a.Status)
 	}
 	big := []byte(`{"x":"` + strings.Repeat("a", expectFrom+10) + `"}`)
-	if _, err := NewHTTPS(col.roots(), "t")(context.Background(), col.srv.URL+"/api/ingest", token, big); err != nil ||
+	if _, err := NewHTTPS(col.roots(), "t")(context.Background(), col.srv.URL+"/api/ingest", token, "", big); err != nil ||
 		col.reqs[len(col.reqs)-1].Header.Get("Expect") != "100-continue" {
 		t.Fatalf("expect: %v", err)
 	}

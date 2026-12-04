@@ -56,6 +56,21 @@
       "type": "bool",
       "writers": ["api", "cli"]
     },
+    "collector.fingerprint": {
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "",
+      "desc": "native key: SHA-256 of the collector's certificate (64 hex digits, colons allowed); set, only that certificate is taken (a self-signed one works), a mismatch refuses, an invalid value stops the upload",
+      "doc": "config.collector.fingerprint",
+      "empty_allowed": true,
+      "maxlen": 95,
+      "owner": "S-12",
+      "python": "none",
+      "status": "active",
+      "type": "str",
+      "writers": ["api", "cli"]
+    },
     "collector.interval_min": {
       "apply": "live",
       "class": "plain",

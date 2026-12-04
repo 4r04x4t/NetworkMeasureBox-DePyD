@@ -22,6 +22,7 @@ const (
 	StateNotConfigured    = "not_configured"
 	StateNoBoxID          = "no_box_id"
 	StateUnreachable      = "unreachable"
+	StateCertRefused      = "certificate_refused" // the pinned fingerprint did not match
 	StateTokenRefused     = "token_refused"
 	StateBoundOther       = "bound_to_other_token"
 	StateRefused          = "refused"
@@ -222,10 +223,17 @@ func (w *Worker) send(ctx context.Context, s Settings, uid string, cur Cursor) S
 func (w *Worker) post(ctx context.Context, s Settings, body []byte) (string, Answer) {
 	cctx, cancel := w.d.Clock.WithTimeout(ctx, RequestTimeout)
 	defer cancel()
-	ans, err := w.d.Post(cctx, s.Endpoint(), s.Token, body)
+	pin := ""
+	if s.Fingerprint != "" {
+		pin = NormalFingerprint(s.Fingerprint)
+	}
+	ans, err := w.d.Post(cctx, s.Endpoint(), s.Token, pin, body)
 	w.mu.Lock()
 	w.st.LastTS = w.d.Clock.Wall().Unix()
 	w.mu.Unlock()
+	if errors.Is(err, ErrPin) {
+		return StateCertRefused, ans
+	}
 	if err != nil && ans.Status == 0 {
 		return StateUnreachable, ans
 	}

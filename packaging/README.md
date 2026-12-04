@@ -476,6 +476,19 @@ over HTTPS with the Python wire protocol (protocol 1, unchanged). `nmb-collector
    log in as `admin`. Read only: box list and search, each box's speed tests with filters, a
    chart and the CSV export; 11 languages. 5 wrong logins in 15 minutes lock that address.
 
+6. Operations: `serve --keep-days N` (retention, default keep all), `--quiet-hours N` (log a box
+   silent that long, default 24). `backup FILE` (a checked 0600 copy, also while serving; it
+   holds every box's data). `box-rebind UID KEY --yes`, `upload-remove UID --upload ID --yes`
+   (`--dry-run` first), `box-delete UID --yes`, `check` (what needs you; exit 1 with findings).
+   A box's reports and events go 24 hours after its owner withdrew the consent. Below 1 GiB or a
+   tenth free, uploads get 503 until there is room.
+7. Self-signed certificate: give each box owner the `fingerprint` line; on the box set the
+   collector address and `collector.fingerprint` (Network → Remote), so the box takes exactly
+   that certificate.
+
+Also part of the install kit: `install/install.sh --components collector` installs the binary, the
+unit and the user (the service waits for a key and `set-password` to be useful).
+
 Limits: 8 MiB a body, 64 MiB of bodies in memory, 4 decodes at once, 512 connections (32 per
 address, IPv6 per /64), 20 requests without a valid key from one address lock it out for 10
 minutes, 60 requests a minute per one-box key and 40 per box, 500,000 speed tests, 2,000,000 ping
