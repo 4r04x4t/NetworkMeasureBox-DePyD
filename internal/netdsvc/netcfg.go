@@ -69,6 +69,7 @@ type NetReply struct {
 	MAC       *MACView          `json:"mac,omitempty"`   // net.mac
 	Ports     []PortView        `json:"ports,omitempty"` // net.ports
 	Wired     []string          `json:"wired,omitempty"` // net.wired: the ports given the wired route
+	DNS       []DNSCheck        `json:"dns,omitempty"`   // net.dns_test
 }
 
 // Codes of the verbs, beside mode's.
@@ -445,6 +446,13 @@ func (s *Server) netVerb(line []byte) []byte {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), modeBound)
 	defer cancel()
+	if r.Op == OpNetDNSTest { // network I/O: here, never in the loop
+		if s.DNSTest == nil {
+			return []byte(`{"refused":"bad_request"}`)
+		}
+		b, _ := json.Marshal(s.DNSTest(ctx)) // plain types
+		return b
+	}
 	b, _ := json.Marshal(s.Net(ctx, r)) // plain types
 	return b
 }

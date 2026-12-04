@@ -54,6 +54,7 @@ type NetReply struct {
 	MAC       any               `json:"mac,omitempty"`   // mac: the WAN link's addresses
 	Ports     any               `json:"ports,omitempty"` // ports: the wired ports
 	Wired     []string          `json:"wired,omitempty"` // wired: the ports given the wired route
+	DNS       any               `json:"dns,omitempty"`   // dns_test: each resolver's result
 }
 
 func (a *Area) settingsRoutes() []server.Route {
@@ -93,14 +94,17 @@ func (a *Area) serveSettingsSet(r *server.Request) server.Answer {
 
 // applyValues checks the password again and sends vals as one timed change (route: the audit's).
 func (a *Area) applyValues(r *server.Request, vals map[string]string, route string) server.Answer {
-	return a.withPassword(r, func() server.Answer {
-		id, err := a.d.ID()
-		if err != nil {
-			return server.Answer{Err: &server.Error{Code: server.CodeInternal, Detail: "no change id"}}
-		}
-		rep, err := a.d.Net(r.Ctx, NetRequest{Op: "set", ChangeID: id, Values: vals})
-		return a.settingsAnswer(rep, err, id, route)
-	})
+	return a.withPassword(r, func() server.Answer { return a.setValues(r, vals, route) })
+}
+
+// setValues sends vals as one timed change; the caller has checked the password.
+func (a *Area) setValues(r *server.Request, vals map[string]string, route string) server.Answer {
+	id, err := a.d.ID()
+	if err != nil {
+		return server.Answer{Err: &server.Error{Code: server.CodeInternal, Detail: "no change id"}}
+	}
+	rep, err := a.d.Net(r.Ctx, NetRequest{Op: "set", ChangeID: id, Values: vals})
+	return a.settingsAnswer(rep, err, id, route)
 }
 
 // withPassword runs change, one network change at a time, once the password is checked again.

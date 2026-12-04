@@ -49,6 +49,8 @@ type Server struct {
 	Wifi func(ctx context.Context) WifiStatus
 	// Net runs the network settings verbs (net.get, net.set, net.confirm); nil: refused.
 	Net func(ctx context.Context, r NetRequest) NetReply
+	// DNSTest runs net.dns_test (DNSTester.Run); nil: refused.
+	DNSTest func(ctx context.Context) NetReply
 	// Station runs the Wi-Fi station verbs (wifi.scan, wifi.connect, wifi.disconnect); nil: refused.
 	Station func(ctx context.Context, r WifiRequest) WifiReply
 	// Forward sets the port forwards (firewall.forward.set); nil: refused.

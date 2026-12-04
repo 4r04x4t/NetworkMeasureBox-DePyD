@@ -7,6 +7,8 @@
 // random locally administered address or "" (the factory one) into the wan_mac field.
 // GET /api/network/lan-topology lists the wired ports with cable and speed; "Prefer the cable" sends
 // POST /api/network/enforce-wired-priority {current_password} (the settings' password field).
+// DNS: POST /api/network/dns/test {} lists each resolver's time and answer; /dns/fallback and
+// /dns/restore {current_password} are timed settings changes kept with "Keep".
 // Every value is text.
 
 let c = null;
@@ -122,6 +124,43 @@ async function preferCable() {
   if (c === mine && n) loadPorts();
 }
 
+function buildDNS() {
+  n.dns = c.el('ul');
+  n.dnsMsg = c.el('p', 'notice');
+  card(c.add(c.el('p'), c.button(c.t('lanwan.dns_test'), () => dnsTest()), c.button(c.t('lanwan.dns_use_fallback'), () => dnsChange('fallback')),
+    c.button(c.t('lanwan.dns_restore'), () => dnsChange('restore'))), n.dns, n.dnsMsg);
+}
+
+function dnsLine(d) {
+  const line = d.ok === true ? c.t('lanwan.dns_ok', { server: c.str(d.server), ms: c.num(d.ms) ?? '-', answer: c.str(d.answer) })
+    : c.t('lanwan.dns_fail', { server: c.str(d.server) });
+  return d.role === 'fallback' ? line + ' · ' + c.t('lanwan.dns_fallback_enabled') : line;
+}
+
+async function dnsTest() {
+  const mine = c;
+  c.say(n.dnsMsg, '');
+  try {
+    const list = c.arr(c.obj(await c.post('/api/network/dns/test', {})).dns).map(c.obj);
+    if (c === mine && n) c.refill(n.dns, list, (d) => c.el('li', '', dnsLine(d)));
+  } catch (e) {
+    if (c === mine && n) c.say(n.dnsMsg, e.code === 'not_configured' ? 'lanwan.dns_none' : e.key || 'error.unreachable');
+  }
+}
+
+async function dnsChange(what) {
+  const mine = c;
+  const pw = n.set.pw.value;
+  n.set.pw.value = '';
+  try {
+    n.set.change = c.str(c.obj(await c.post('/api/network/dns/' + what, { current_password: pw })).change_id);
+    if (c === mine && n) c.say(n.dnsMsg, 'lanwan.settings_applied');
+  } catch (e) {
+    if (c === mine && n) c.say(n.dnsMsg, e.code === 'bad_credentials' ? 'common.wrong_pw' : e.code === 'busy' ? 'common.code_confirm_pending' : 'lanwan.settings_bad');
+  }
+  if (c === mine && n) loadSettings();
+}
+
 function fillSettings(v) {
   const s = n.set;
   const vals = c.obj(v.values);
@@ -215,6 +254,7 @@ export default {
     buildSettings();
     buildMAC();
     buildPorts();
+    buildDNS();
     loadSettings();
     loadPorts();
   },

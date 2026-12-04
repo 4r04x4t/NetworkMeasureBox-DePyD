@@ -62,6 +62,9 @@ func netmodeArea(dial netdsvc.Dial, clk clock.Clock) area {
 func netReply(a netdsvc.NetReply) netmode.NetReply {
 	r := netmode.NetReply{Applied: a.Applied, Code: a.Code, Key: a.Key, ConfirmBy: a.ConfirmBy, Values: a.Values,
 		Locked: a.Locked, Pending: a.Pending, Wired: a.Wired}
+	if a.DNS != nil {
+		r.DNS = a.DNS
+	}
 	if a.Ports != nil {
 		r.Ports = a.Ports
 	}
