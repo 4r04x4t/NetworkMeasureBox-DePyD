@@ -1314,3 +1314,31 @@ test('outages page: the SLA report link follows the chosen period and opens apar
   pick.on.change();
   assert.equal(link.href, '/api/report/dossier?window=31d&lang=en');
 });
+
+// P-02: the update page fetches nothing until Check; Install appears only for an available
+// release and sends the password; a box without a release key says so.
+test('update page: check, install with the password, no release key', async () => {
+  let state = { state: 'idle' };
+  const env = await boot('/update', { api: (u) => (u === '/api/update' ? state : null) });
+  assert.equal(env.posts.length, 0, 'the page posted on its own');
+  has(env, 'No update check yet.');
+  const avail = { state: 'available', available: true, version: '1.2.0', commit: 'b'.repeat(40), installed: 'a'.repeat(40) };
+  env.box.post = (u, b) => (u === '/api/update/check' ? json(200, avail)
+    : u === '/api/update/apply' ? json(200, { ...avail, state: 'staged', got: b }) : null);
+  button(env, 'Check for update').on.click();
+  await env.settle();
+  has(env, 'Version 1.2.0 (bbbbbbbbbbbb) is available.');
+  const install = button(env, 'Install');
+  assert.equal(install.hidden, false);
+  env.inputs().find((i) => i.name === 'current_password').value = 'right-password';
+  install.on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/update/apply');
+  assert.equal(p.body.current_password, 'right-password');
+  has(env, 'Version 1.2.0 is being installed; the box restarts its measuring service.');
+  env.box.post = (u) => (u === '/api/update/check' ? json(200, { state: 'failed', error: 'no_release_key' }) : null);
+  button(env, 'Check for update').on.click();
+  await env.settle();
+  has(env, 'The update did not succeed. No release key is set in this version yet, so no update is accepted.');
+  assert.equal(button(env, 'Install').hidden, true);
+});

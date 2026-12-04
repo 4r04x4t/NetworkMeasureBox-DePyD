@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/ipc"
 	"nmb/internal/probe/outage"
 	"nmb/internal/probe/result"
 	"nmb/internal/routerd"
@@ -62,6 +63,7 @@ type History struct {
 	db *sqlite.Store
 	// bot is the bot settings file served as bot.settings (package BOTCONF); nil in tests.
 	bot *botConf
+	upd []ipc.Verb // package P-02
 	// closeStore closes the store after the last flush (openHistory); nil: the caller's.
 	closeStore func() error
 }
@@ -217,6 +219,7 @@ func (p Places) openHistory(clk clock.Clock) (routerd.HistorySink, error) {
 	h.importStaged(filepath.Join(p.StateRoot, historyFolder)) // package C-02c
 	h.bot = &botConf{p}                                       // package BOTCONF
 	h.key = p.exportKey()                                     // brief R-03 B4
+	h.upd = p.updateVerbs(clk)                                // package P-02
 	h.startWifi(netdDial)                                     // brief N-07a
 	return h, nil
 }

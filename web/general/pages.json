@@ -59,6 +59,15 @@
       ]
     },
     {
+      "id": "update",
+      "path": "/update",
+      "title_key": "page.update.title",
+      "label_key": "page.update.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "outages",
       "path": "/outages",
       "title_key": "page.outages.title",

@@ -41,6 +41,8 @@ func Allowed() []Place {
 		{"internal/testbed/...", KindBoth, []string{RuleManualSource}, "FakeClock takes its Mono values from clock.NewManualSource (F-04d 4.9.5, O-F04-453)"},
 		{"platform/linux/exec", KindProduct, []string{RuleExec}, "F-04's command runner: the one product place that runs tools (F-04d 4.0.6)"},
 		{"internal/speed/ookla", KindProduct, []string{RuleExec}, "M-10: one-shot run of the pinned, hash-checked Ookla program (brief M-10 B-01 until F-04d's runner takes HOME/XDG/TMPDIR)"},
+		{"cmd/nmb-update-apply", KindProduct, []string{RuleExec, RuleRealClock}, "P-02's root helper: runs systemctl and the new and installed nmbd --version/--status by absolute path, no shell, empty environment, each bounded by a real-time timeout"},
+		{"internal/update", KindTest, []string{RuleLiteral}, "the release host rule's tests name the two allowed hosts (owner decision D2) as data; nothing is fetched or dialled"},
 		{"tools/depcheck", KindBoth, f00Rules(), "F-00's tool, written before the test bed and checked by F-00's own gate"},
 		{"tools/depcheck", KindTest, []string{RuleLiteral}, "its table tests carry the project addresses of real dependencies (go.dev, git-scm.com) as data of the DEPENDENCIES.md rows they parse; nothing is fetched or dialled"},
 		{"tools/privscan", KindBoth, append(f00Rules(), RuleLiteral, RuleBareSkip), "F-00's tool, written before the test bed and checked by F-00's own gate; the privacy scanner's tests need addresses and MACs that are not reserved, and skip the history case without git"},

@@ -98,3 +98,19 @@ nmb.conf (default 8) is the hour of the daily summary; restart nmb-bot after cha
 4. `install -d -m 0755 /etc/nmb`, then `nmb-bot --set-secret` as root (stdin, no echo; end with Ctrl-D).
 5. `install -m 0644 systemd/nmb-bot.service /etc/systemd/system/ && systemctl daemon-reload &&
    systemctl enable --now nmb-bot`.
+
+## Software update (general build, package P-02)
+
+nmbd checks and fetches a release only when the owner asks (web page or `nmbd --update-check`,
+`--update-apply`), verifies the Ed25519 signature and the SHA-256, and stages it in its own
+`/var/lib/nmbd/update`. It never writes `/usr`. `nmb-update.path` sees the staged `ready` and
+starts `nmb-update.service`, the root helper `/usr/lib/nmbd/nmb-update-apply`, which checks
+everything again, keeps `/usr/bin/nmbd.previous`, installs the new binary, restarts nmbd and puts
+the previous one back when nmbd is not healthy within 90 s. Until the owner's release key is in
+the build (`go run ./tools/release-sign -howto`), every update is refused with "no release key".
+Install steps, as root, after nmbd:
+
+1. `install -d -o nmbd -g nmbd -m 0700 /var/lib/nmbd/update` (nmbd's filter refuses mkdir)
+2. `install -d -m 0755 /usr/lib/nmbd && install -m 0755 nmb-update-apply /usr/lib/nmbd/`
+3. `install -m 0644 systemd/nmb-update.path systemd/nmb-update.service /etc/systemd/system/`
+4. `systemctl daemon-reload && systemctl enable --now nmb-update.path`
