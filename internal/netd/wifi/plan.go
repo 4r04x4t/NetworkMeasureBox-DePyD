@@ -24,7 +24,7 @@ import (
 var (
 	KeysWifi    = []string{"manage"}
 	KeysUplink  = []string{"enabled", "ssid", "password", "hidden"}
-	KeysNetwork = []string{"wifi_country_code"}
+	KeysNetwork = append([]string{"wifi_country_code"}, KeysAP...)
 )
 
 // Plan is the checked Wi-Fi plan.
@@ -35,7 +35,11 @@ type Plan struct {
 	Pass    Secret // 8..63 printable ASCII characters, 64 hex digits, or "" (open network)
 	Hidden  bool
 	Country string // "" leave the kernel's domain; "00" world; else two capital letters
-	Sum     [32]byte
+	// AP is the access point's plan (ap.go); the caller keeps it only while router mode runs.
+	// With an AP the interface serves it, not the uplink network.
+	AP    *AP
+	APErr string // the access point's values do not pass their checks (the AP stays off)
+	Sum   [32]byte
 }
 
 // Secret is printed as "set" or "unset" only.
@@ -86,6 +90,16 @@ func Load(wifiSec, uplink, network map[string]string) (Plan, error) {
 	p.Pass = Secret(read("wifi_uplink", uplink, "password"))
 	p.Hidden = read("wifi_uplink", uplink, "hidden") == "true"
 	p.Country = country(read("network", network, "wifi_country_code"))
+	var apErrs []error
+	ap, err := loadAP(func(k string) string {
+		v, e := get("network", network, k)
+		apErrs = append(apErrs, e)
+		return v
+	})
+	if err = errors.Join(append(apErrs, err)...); err != nil {
+		p.APErr, ap = "ap_plan_invalid", nil // the uplink station is not held back by the access point's values
+	}
+	p.AP = ap
 	if err := errors.Join(errs...); err != nil {
 		return Plan{}, err
 	}
@@ -93,7 +107,7 @@ func Load(wifiSec, uplink, network map[string]string) (Plan, error) {
 		return Plan{}, err
 	}
 	p.Sum = sha256.Sum256([]byte(strings.Join([]string{p.Manage, fmt.Sprint(p.Enabled), p.SSID, string(p.Pass),
-		fmt.Sprint(p.Hidden), p.Country}, "\x00")))
+		fmt.Sprint(p.Hidden), p.Country, p.AP.sum()}, "\x00")))
 	return p, nil
 }
 

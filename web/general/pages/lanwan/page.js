@@ -27,9 +27,15 @@ const SETTINGS = [
   ['pppoe_service_name', () => c.t('lanwan.pppoe_service_name')], ['pppoe_vlan', () => c.t('lanwan.pppoe_vlan')],
   ['dns_mode', () => c.t('lanwan.dns_mode')], ['dns_primary', () => c.t('lanwan.dns_primary')], ['dns_secondary', () => c.t('lanwan.dns_secondary')],
   ['dns_fallback_enabled', () => c.t('lanwan.dns_fallback_enabled')], ['dns_fallback_servers', () => c.t('lanwan.dns_fallback_servers')],
+  ['wifi_country_code', () => c.t('lanwan.wifi_country_code')], ['wifi_enabled', () => c.t('lanwan.wifi_enabled')], ['wifi_ssid', () => c.t('lanwan.wifi_ssid')], ['wifi_psk', () => c.t('lanwan.wifi_psk')], ['wifi_security', () => c.t('lanwan.wifi_security')], ['wifi_band', () => c.t('lanwan.wifi_band')], ['wifi_channel', () => c.t('lanwan.wifi_channel')], ['wifi_channel_width', () => c.t('lanwan.wifi_channel_width')], ['wifi_standard', () => c.t('lanwan.wifi_standard')],
 ];
 
-const CHOICES = { wan_proto: ['dhcp', 'static', 'pppoe'], dhcp_enabled: ['true', 'false'], dns_mode: ['auto', 'custom'], dns_fallback_enabled: ['true', 'false'] };
+const CHOICES = {
+  wan_proto: ['dhcp', 'static', 'pppoe'], dhcp_enabled: ['true', 'false'], dns_mode: ['auto', 'custom'], dns_fallback_enabled: ['true', 'false'],
+  wifi_enabled: ['true', 'false'], wifi_security: ['wpa2', 'wpa3', 'mixed', 'open'], wifi_band: ['auto', '2.4ghz', '5ghz'],
+  wifi_channel_width: ['auto'], wifi_standard: ['auto'],
+};
+const SECRETS = ['pppoe_password', 'wifi_psk'];
 
 function buildSettings() {
   const s = { f: {}, was: {}, pw: c.el('input'), apply: c.el('button', '', c.t('lanwan.settings_apply')),
@@ -44,7 +50,7 @@ function buildSettings() {
       i = c.el('input');
       i.maxLength = 256;
       i.autocomplete = 'off';
-      if (key === 'pppoe_password') { i.type = 'password'; i.autocomplete = 'new-password'; }
+      if (SECRETS.includes(key)) { i.type = 'password'; i.autocomplete = 'new-password'; }
     }
     i.name = key;
     s.f[key] = i;
@@ -70,13 +76,13 @@ function fillSettings(v) {
   for (const [key] of SETTINGS) {
     const i = s.f[key];
     const val = str(vals[key]);
-    if (key === 'pppoe_password') {
+    if (SECRETS.includes(key)) {
       i.value = '';
       i.placeholder = val ? c.t('lanwan.secret_set') : c.t('lanwan.secret_unset');
     } else {
       i.value = val || (i.tagName === 'SELECT' ? i.value : '');
     }
-    s.was[key] = key === 'pppoe_password' ? '' : i.value;
+    s.was[key] = SECRETS.includes(key) ? '' : i.value;
     i.disabled = locked.includes(key);
     i.title = i.disabled ? c.t('lanwan.settings_locked') : '';
   }
@@ -122,7 +128,7 @@ async function saveSettings() {
   try {
     const a = obj(await c.post('/api/network/settings', body));
     if (c !== mine || !n) return undefined;
-    s.f.pppoe_password.value = '';
+    for (const k of SECRETS) s.f[k].value = '';
     s.change = str(a.change_id);
     c.say(s.msg, 'lanwan.settings_applied');
   } catch (e) {

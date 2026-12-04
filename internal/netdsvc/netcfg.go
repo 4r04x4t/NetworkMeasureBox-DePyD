@@ -18,6 +18,7 @@ import (
 	"nmb/internal/config/value"
 	"nmb/internal/netd/lan"
 	wanplan "nmb/internal/netd/wan"
+	"nmb/internal/netd/wifi"
 	"nmb/netd/link"
 	"nmb/netd/mode"
 )
@@ -42,10 +43,10 @@ const (
 )
 
 // NetKeys are the [network] keys the web may set: the ones netd applies.
-var NetKeys = slices.Concat(lan.Keys, wanplan.Keys, DNSKeys)
+var NetKeys = slices.Concat(lan.Keys, wanplan.Keys, DNSKeys, wifi.KeysNetwork)
 
 // netSecret are the keys whose value is never answered.
-var netSecret = map[string]bool{"pppoe_password": true}
+var netSecret = map[string]bool{"pppoe_password": true, "wifi_psk": true}
 
 // NetRequest is one verb. Values holds only the keys to change; "" puts a key back to its
 // default.
@@ -313,6 +314,9 @@ func (m *ModeCtl) netSet(ctx context.Context, r NetRequest, now clock.Mono) NetR
 		return m.netUndo(ctx, prev, mode.CodeInvalid)
 	}
 	if _, err := n.dnsPlan(); err != nil {
+		return m.netUndo(ctx, prev, mode.CodeInvalid)
+	}
+	if p, err := n.wifiPlan(); err == nil && p.APErr != "" { // the access point's values must pass
 		return m.netUndo(ctx, prev, mode.CodeInvalid)
 	}
 	if err := m.reapply(ctx); err != nil {

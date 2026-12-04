@@ -38,6 +38,7 @@ const (
 	PendingFile    = "/var/lib/nmb-netd/pending.json"
 	ModeFile       = "/var/lib/nmb-netd/mode.json"
 	LeaseFile      = "/var/lib/nmb-netd/leases.json"
+	APLeaseFile    = "/var/lib/nmb-netd/leases-ap.json" // the access point's DHCP service
 	WANLeaseFile   = "/var/lib/nmb-netd/wan_lease.json"
 	LANFile        = "/run/nmb-netd/lan.json"
 )
@@ -120,7 +121,7 @@ func ServeSystem(stderr io.Writer) int {
 	loop := newLoop(kernel{b, w}, sys, fw, fwd, clk, stderr)
 	go func() { _ = w.Run(ctx); stop() }()
 	go loop.Run(ctx)
-	sc := newStation()
+	sc := newStation(loop.Mode.net, func() bool { st := loop.Status(); return st.Mode != nil && st.Mode.Active == link.ModeRouter })
 	stationDone := make(chan struct{})
 	go func() { sc.run(ctx, clk); close(stationDone) }()
 	defer func() { stop(); <-stationDone }() // wpa_supplicant ends with netd
@@ -181,6 +182,9 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 		WithWANLease(WANLeaseFile, func(link string, mac [6]byte) dhcpc.Prober { return dhcpc.ARPProber(link, mac, clk) }).
 		WithNet(speedconf.Source{Folder: ConfFolder}, NetFile, NetPendingFile)
 	mc.WithLAN(mc.net.lanPlan)
+	mc.WithAP(mc.net.apLink, func(link string, mac [6]byte, p dhcpd.Plan) DHCPServer {
+		return dhcpd.NewService(link, mac, p, clk, &dhcpd.LeaseFile{Path: APLeaseFile})
+	})
 	mc.ap.wanPlan = mc.net.wanPlan
 	l := &Loop{Kernel: k, Tuner: sys, Clock: clk, Logf: logf, Firewall: ctl, Mode: mc, ForwardsFile: ForwardsFile,
 		Memory: link.MemoryProfile("auto", MemTotal(readSmall(meminfoPath)))}

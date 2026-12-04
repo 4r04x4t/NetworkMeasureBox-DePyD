@@ -7,7 +7,9 @@
 # under NoNewPrivileges, the system call filter and ProtectSystem.
 #
 #   tools/wifi-harness.sh build        as the user: builds the test binary
-#   sudo tools/wifi-harness.sh run     as root
+#   sudo tools/wifi-harness.sh run     as root: the station joins an access point
+#   sudo tools/wifi-harness.sh run-ap  as root: netd's access point (mode=2) under the sandbox,
+#                                      a plain wpa_supplicant client joins it
 #
 # It leaves nothing behind: the namespaces go, and the module is unloaded when it was not
 # loaded before. No interface of the machine is touched (the radios are new ones).
@@ -46,6 +48,7 @@ cleanup() {
 }
 
 run() {
+	local role=${1:-sta}
 	[ "$(id -u)" = 0 ] || { echo "run needs root (sudo)" >&2; exit 2; }
 	[ -x "$OUT/wifi.test" ] || { echo "run '$0 build' first" >&2; exit 2; }
 	id nmb-netd >/dev/null || { echo "no nmb-netd user: install packaging/sysusers.d/nmb-netd.conf" >&2; exit 2; }
@@ -90,23 +93,40 @@ network={
 }
 C
 	mkdir -m 0700 "$RUN/ap"
+	if [ "$role" = ap ]; then # the other side is the client of netd's access point
+		cat >"$RUN/ap.conf" <<C
+ctrl_interface=$RUN/ap/ctl
+country=HU
+sae_pwe=2
+network={
+	ssid="nmb ap"
+	key_mgmt=SAE
+	sae_password="harness pass 1"
+	ieee80211w=2
+	scan_ssid=1
+}
+C
+	fi
 	ip netns exec "$NS_AP" "$bin" -i "$ap" -D nl80211 -c "$RUN/ap.conf" >"$RUN/ap.log" 2>&1 &
 	AP_PID=$!
 	sleep 2
 	local rc=0
 	local -a p
 	mapfile -d '' p < <(props)
+	local test='^TestHarnessStation$' apside=""
+	if [ "$role" = ap ]; then test='^TestHarnessAP$' apside=$sta sta=""; fi
 	systemd-run --quiet --wait --pipe --collect --unit=nmb-wifi-harness-sta \
 		-p NetworkNamespacePath="/run/netns/$NS_STA" "${p[@]}" \
-		--setenv=NMB_WIFI_HARNESS="$sta" --setenv=NMB_WIFI_BIN="$bin" --setenv=HOME=/tmp --setenv=TMPDIR=/tmp \
-		"$RUN/wifi.test" -test.run '^TestHarnessStation$' -test.v -test.count=1 || rc=$?
-	echo "--- access point log (tail)"
+		--setenv=NMB_WIFI_HARNESS="$sta" --setenv=NMB_WIFI_HARNESS_AP="$apside" --setenv=NMB_WIFI_BIN="$bin" --setenv=HOME=/tmp --setenv=TMPDIR=/tmp \
+		"$RUN/wifi.test" -test.run "$test" -test.v -test.count=1 || rc=$?
+	echo "--- other side's log (tail)"
 	tail -5 "$RUN/ap.log"
-	if [ "$rc" = 0 ]; then echo "PASS: station joined the WPA2/WPA3 network over the control socket, under the nmb-netd unit sandbox"; else echo FAIL; exit 1; fi
+	if [ "$rc" = 0 ]; then echo "PASS ($role): WPA2/WPA3 over the control socket, under the nmb-netd unit sandbox"; else echo FAIL; exit 1; fi
 }
 
 case "${1:-}" in
 build) build ;;
-run) run ;;
-*) echo "usage: $0 build | run" >&2; exit 2 ;;
+run) run sta ;;
+run-ap) run ap ;;
+*) echo "usage: $0 build | run | run-ap" >&2; exit 2 ;;
 esac

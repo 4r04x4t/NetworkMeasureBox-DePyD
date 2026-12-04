@@ -47,7 +47,7 @@ func TestNetSetInNamespace(t *testing.T) {
 		clk := clock.New(time.Unix(1700000000, 0), time.UTC)
 		k := &tee{Backend: be, Watcher: w, loop: make(chan struct{})}
 		dir, rootDir := t.TempDir(), t.TempDir()
-		if err := os.Chmod(rootDir, 0o700); err != nil {
+		if err := os.Chmod(rootDir, 0o700); err != nil { // #nosec G302 -- a folder: owner only
 			t.Fatal(err)
 		}
 		mc := NewModeCtl(ctl, k, be, mode.FileStore{Path: dir + "/pending.json"}, dir+"/mode.json", func() int64 { return 1 }, nil).

@@ -26,6 +26,7 @@ const (
 	StateConnected  = "connected"    // COMPLETED
 	StateFailed     = "failed"       // wpa_supplicant did not start or did not answer
 	StateNoPlan     = "plan_invalid" // the settings do not pass their checks
+	StateAP         = "access_point" // serving the access point (router mode, ap.go)
 )
 
 // Status is the station's state for netd's answers; no passphrase, no hardware address.
@@ -104,23 +105,51 @@ func (s *Station) Apply(ctx context.Context, p Plan, perr error) {
 		}
 		return
 	}
-	if s.running && (p.Manage != s.plan.Manage || p.Country != s.plan.Country) {
-		s.stopLocked()
+	if s.running && (p.Manage != s.plan.Manage || p.Country != s.plan.Country || (p.AP == nil) != (s.plan.AP == nil)) {
+		s.stopLocked() // another interface, domain or role: a fresh wpa_supplicant
 	}
+	apChanged := p.AP.sum() != s.plan.AP.sum()
 	s.plan = p
 	if p.Manage == "" {
 		s.stopLocked()
 		s.st = Status{State: StateOff}
 		return
 	}
+	fresh := !s.running
 	if !s.running {
 		if err := s.startLocked(ctx); err != nil {
 			return
 		}
 	}
-	if p.Enabled && p.SSID != "" {
+	switch {
+	case p.AP != nil:
+		if fresh || apChanged {
+			_ = s.apLocked(ctx)
+		}
+	case p.Enabled && p.SSID != "":
 		_ = s.connectLocked(ctx)
 	}
+}
+
+// apLocked replaces netd's one network block with the access point and selects it.
+func (s *Station) apLocked(ctx context.Context) error {
+	c := s.ctrl
+	if _, err := c.Request(ctx, "REMOVE_NETWORK all"); err != nil {
+		return s.cmdFail(err)
+	}
+	id, err := c.Request(ctx, "ADD_NETWORK")
+	id = strings.TrimSpace(id)
+	if err != nil || !numeric(id) {
+		return s.cmdFail(fmt.Errorf("%w: ADD_NETWORK", ErrCtrl))
+	}
+	for _, cmd := range s.plan.AP.apCommands(id) {
+		if err := c.ok(ctx, cmd); err != nil {
+			return s.cmdFail(err)
+		}
+	}
+	s.netID = id
+	s.st.State = StateStarting
+	return nil
 }
 
 // startLocked checks the interface is free and starts wpa_supplicant on it.
@@ -141,7 +170,7 @@ func (s *Station) startLocked(ctx context.Context) error {
 		return s.failLocked("runtime_folder", err)
 	}
 	conf := filepath.Join(s.paths.Dir, "wpa.conf")
-	if err := os.WriteFile(conf, []byte(confText(ctrlDir, p.Country)), 0o600); err != nil {
+	if err := os.WriteFile(conf, []byte(confText(ctrlDir, p.Country, p.AP != nil)), 0o600); err != nil {
 		return s.failLocked("runtime_folder", err)
 	}
 	proc, err := s.start(ctx, s.paths.Binary, p.Manage, conf)
@@ -160,10 +189,15 @@ func (s *Station) startLocked(ctx context.Context) error {
 	return nil
 }
 
-// confText is the generated file: the control socket folder, no network, no secret.
-func confText(ctrlDir, country string) string {
+// confText is the generated file: the control socket folder, no network, no secret. An access
+// point takes SAE's hash-to-element and hunting-and-pecking both (sae_pwe=2), so WPA3 clients of
+// either kind join.
+func confText(ctrlDir, country string, ap bool) string {
 	var b strings.Builder
 	b.WriteString("ctrl_interface=" + ctrlDir + "\nupdate_config=0\nap_scan=1\n")
+	if ap {
+		b.WriteString("sae_pwe=2\n")
+	}
 	if country != "" {
 		b.WriteString("country=" + country + "\n")
 	}
@@ -232,12 +266,18 @@ func (s *Station) Stop() {
 // failed).
 var ErrNotRunning = errors.New("wifi: the station is not running")
 
+// ErrAPMode is a station command while the interface serves the access point.
+var ErrAPMode = errors.New("wifi: the interface serves the access point")
+
 // Connect joins the planned network (the settings' SSID and passphrase).
 func (s *Station) Connect(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.running {
 		return ErrNotRunning
+	}
+	if s.plan.AP != nil {
+		return ErrAPMode
 	}
 	if s.plan.SSID == "" {
 		return errors.New("wifi: no network name in the settings")
@@ -295,6 +335,9 @@ func (s *Station) Disconnect(ctx context.Context) error {
 	defer s.mu.Unlock()
 	if !s.running {
 		return ErrNotRunning
+	}
+	if s.plan.AP != nil {
+		return ErrAPMode
 	}
 	if err := s.ctrl.ok(ctx, "DISCONNECT"); err != nil {
 		return err
@@ -355,6 +398,12 @@ func (s *Station) fromStatus(kv map[string]string) {
 	s.st.SSID, s.st.FreqMHz, s.st.Reason = "", 0, ""
 	switch kv["wpa_state"] {
 	case "COMPLETED":
+		if kv["mode"] == "AP" {
+			s.st.State = StateAP
+			s.st.SSID = printableSSID(kv["ssid"])
+			s.st.FreqMHz, _ = strconv.Atoi(kv["freq"])
+			return
+		}
 		s.st.State = StateConnected
 		s.st.SSID = printableSSID(kv["ssid"])
 		s.st.FreqMHz, _ = strconv.Atoi(kv["freq"])

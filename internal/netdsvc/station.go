@@ -45,23 +45,34 @@ type WifiReply struct {
 // stationCtl keeps the station on the settings: it reads the plan at start, every 30 s and
 // before a connect, and applies it when it changed.
 type stationCtl struct {
-	st   *wifi.Station
-	plan func() (wifi.Plan, error)
-	mu   sync.Mutex
-	sum  [32]byte
-	set  bool
+	st     *wifi.Station
+	plan   func() (wifi.Plan, error)
+	router func() bool // router mode runs: the access point may serve (nil: never)
+	mu     sync.Mutex
+	sum    [32]byte
+	onAP   bool
+	set    bool
 }
+
+// routerEvery is how often the station looks whether router mode started or ended.
+const routerEvery = 2 * time.Second
+
+func (c *stationCtl) routerOn() bool { return c.router != nil && c.router() }
 
 func (c *stationCtl) sync(ctx context.Context) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	p, err := c.plan()
-	if err == nil && c.set && p.Sum == c.sum {
+	on := c.routerOn()
+	if !on {
+		p.AP = nil // the access point serves in router mode only
+	}
+	if err == nil && c.set && p.Sum == c.sum && on == c.onAP {
 		return
 	}
 	c.st.Apply(ctx, p, err)
 	if err == nil {
-		c.sum, c.set = p.Sum, true
+		c.sum, c.onAP, c.set = p.Sum, on, true
 	}
 }
 
@@ -69,6 +80,8 @@ func (c *stationCtl) run(ctx context.Context, clk clock.Clock) {
 	c.sync(ctx)
 	t := clk.NewTicker(stationEvery)
 	defer t.Stop()
+	r := clk.NewTicker(routerEvery)
+	defer r.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -76,6 +89,13 @@ func (c *stationCtl) run(ctx context.Context, clk clock.Clock) {
 			return
 		case <-t.C():
 			c.sync(ctx)
+		case <-r.C():
+			c.mu.Lock()
+			changed := c.routerOn() != c.onAP
+			c.mu.Unlock()
+			if changed {
+				c.sync(ctx)
+			}
 		}
 	}
 }
@@ -141,18 +161,34 @@ func CallWifiOp(ctx context.Context, dial Dial, clk clock.Clock, op string) (Wif
 	return a.WifiReply, nil
 }
 
-// stationPlan reads the three sections of root's file.
-func stationPlan() (wifi.Plan, error) {
-	src := speedconf.Source{Folder: ConfFolder}
-	w, c1 := speedconf.SectionValues(src, "wifi", wifi.KeysWifi)
-	u, c2 := speedconf.SectionValues(src, "wifi_uplink", wifi.KeysUplink)
-	n, c3 := speedconf.SectionValues(src, "network", wifi.KeysNetwork)
-	for _, c := range []string{c1, c2, c3} {
+// wifiPlan reads [wifi] and [wifi_uplink] of root's file and the [network] Wi-Fi keys with the
+// web's values (netcfg.go).
+func (n *netCtl) wifiPlan() (wifi.Plan, error) {
+	w, c1 := speedconf.SectionValues(n.root, "wifi", wifi.KeysWifi)
+	u, c2 := speedconf.SectionValues(n.root, "wifi_uplink", wifi.KeysUplink)
+	for _, c := range []string{c1, c2} {
 		if c != "" {
 			return wifi.Plan{}, fmt.Errorf("settings: %s", c)
 		}
 	}
-	return wifi.Load(w, u, n)
+	nv, _, err := netValues(n.root, n.store, wifi.KeysNetwork)
+	if err != nil {
+		return wifi.Plan{}, err
+	}
+	return wifi.Load(w, u, nv)
+}
+
+// apLink is the access point's interface while the plan has one and no other manager holds it.
+func (n *netCtl) apLink() string {
+	p, err := n.wifiPlan()
+	if err != nil || p.AP == nil || p.Manage == "" {
+		return ""
+	}
+	ifi, err := net.InterfaceByName(p.Manage)
+	if err != nil || wifi.Foreign(os.DirFS("/"), p.Manage, ifi.Index) != "" {
+		return ""
+	}
+	return p.Manage
 }
 
 // wpaBinary is the first wpa_supplicant of the usual places ("" none: the station fails with
@@ -166,8 +202,8 @@ func wpaBinary() string {
 	return "/usr/sbin/wpa_supplicant"
 }
 
-// newStation is the system's station.
-func newStation() *stationCtl {
+// newStation is the system's station over the settings of n.
+func newStation(n *netCtl, router func() bool) *stationCtl {
 	idx := func(name string) (int, error) {
 		ifi, err := net.InterfaceByName(name)
 		if err != nil {
@@ -176,5 +212,5 @@ func newStation() *stationCtl {
 		return ifi.Index, nil
 	}
 	st := wifi.New(wifi.Paths{Dir: StationDir, Root: "/", Binary: wpaBinary()}, nil, idx)
-	return &stationCtl{st: st, plan: stationPlan}
+	return &stationCtl{st: st, plan: n.wifiPlan, router: router}
 }

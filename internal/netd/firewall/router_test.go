@@ -93,3 +93,25 @@ func TestForwardingOwners(t *testing.T) {
 		t.Fatal("a failed write reported forwarding")
 	}
 }
+
+// The access point is a second LAN segment: it reaches the box, the WAN, the DMZ and the LAN;
+// the WAN and the DMZ never open connections into it.
+func TestRouterModelWLAN(t *testing.T) {
+	txt := routerText(RouterLinks{LAN: "docker0", WAN: "eth0", DMZ: "wg0", WLAN: "wlan9"})
+	for _, want := range []string{`iifname "wlan9" accept`, `iifname "wlan9" oifname "eth0" accept`, `iifname "wlan9" oifname "wg0" accept`,
+		`iifname "wlan9" oifname "docker0" accept`, `iifname "docker0" oifname "wlan9" accept`} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("router model lacks %q", want)
+		}
+	}
+	for _, bad := range []string{`iifname "eth0" oifname "wlan9" accept`, `iifname "wg0" oifname "wlan9" accept`} {
+		if strings.Contains(txt, bad) {
+			t.Errorf("router model has %q", bad)
+		}
+	}
+	for _, r := range []RouterLinks{{LAN: "a", WAN: "b", WLAN: "a"}, {LAN: "a", WAN: "b", WLAN: "b"}, {LAN: "a", WAN: "b", DMZ: "c", WLAN: "c"}, {LAN: "a", WAN: "b", WLAN: "x y"}} {
+		if r.Valid() {
+			t.Errorf("%+v accepted", r)
+		}
+	}
+}

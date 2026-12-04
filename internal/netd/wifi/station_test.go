@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -28,13 +29,17 @@ type fakeWPA struct {
 	killed bool
 }
 
-func (f *fakeWPA) serve(t *testing.T, path string) {
+func (f *fakeWPA) serve(t *testing.T, path string) Proc {
 	t.Helper()
+	_ = os.Remove(path) // the socket of an earlier start
 	c, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: path, Net: "unixgram"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.conn = c
+	f.mu.Lock()
+	f.conn, f.done, f.killed = c, make(chan struct{}), false
+	done := f.done
+	f.mu.Unlock()
 	go func() {
 		buf := make([]byte, 4096)
 		for {
@@ -48,12 +53,26 @@ func (f *fakeWPA) serve(t *testing.T, path string) {
 			_, _ = c.WriteToUnix([]byte(a), from)
 			if cmd == "TERMINATE" {
 				_ = c.Close()
-				close(f.done)
+				f.mu.Lock()
+				if !f.killed {
+					f.killed = true
+					close(done)
+				}
+				f.mu.Unlock()
 				return
 			}
 		}
 	}()
+	return fakeProc{f, done}
 }
+
+type fakeProc struct {
+	f    *fakeWPA
+	done chan struct{}
+}
+
+func (p fakeProc) Wait() error { <-p.done; return nil }
+func (p fakeProc) Kill() error { return p.f.Kill() }
 
 func (f *fakeWPA) answer(cmd string) string {
 	f.mu.Lock()
@@ -76,7 +95,6 @@ func (f *fakeWPA) answer(cmd string) string {
 	return "OK\n"
 }
 
-func (f *fakeWPA) Wait() error { <-f.done; return nil }
 func (f *fakeWPA) Kill() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -104,7 +122,7 @@ type bed struct {
 
 func newBed(t *testing.T) *bed {
 	t.Helper()
-	b := &bed{dir: shortDir(t), fake: &fakeWPA{state: "DISCONNECTED", done: make(chan struct{})}}
+	b := &bed{dir: shortDir(t), fake: &fakeWPA{state: "DISCONNECTED"}}
 	root := t.TempDir()
 	starter := func(_ context.Context, bin, iface, conf string) (Proc, error) {
 		b.start++
@@ -113,8 +131,7 @@ func newBed(t *testing.T) *bed {
 			return nil, err
 		}
 		b.conf = string(raw)
-		b.fake.serve(t, filepath.Join(b.dir, "ctrl", iface))
-		return b.fake, nil
+		return b.fake.serve(t, filepath.Join(b.dir, "ctrl", iface)), nil
 	}
 	b.st = New(Paths{Dir: b.dir, Root: root, Binary: "/x/wpa_supplicant"}, starter, func(string) (int, error) { return 7, nil })
 	t.Cleanup(b.st.Stop)
@@ -276,5 +293,72 @@ func TestPlanLoad(t *testing.T) {
 	}
 	if _, err := Load(map[string]string{"manage": "wl an"}, nil, nil); err == nil {
 		t.Error("bad interface accepted")
+	}
+}
+
+func TestAPCommands(t *testing.T) {
+	b := newBed(t)
+	ctx := context.Background()
+	p := plan("")
+	p.AP = &AP{SSID: "nmb ap", PSK: "ap pass 123", Security: "mixed", FreqMHz: 2437}
+	b.st.Apply(ctx, p, nil)
+	if !strings.Contains(b.conf, "sae_pwe=2\n") || strings.Contains(b.conf, "ap pass") {
+		t.Fatalf("conf %q", b.conf)
+	}
+	got := strings.Join(b.fake.commands(), "|")
+	want := strings.Join([]string{"SET_NETWORK 0 mode 2", "SET_NETWORK 0 frequency 2437", "SET_NETWORK 0 ssid 6e6d62206170",
+		"SET_NETWORK 0 key_mgmt WPA-PSK SAE", `SET_NETWORK 0 psk "ap pass 123"`, `SET_NETWORK 0 sae_password "ap pass 123"`,
+		"SET_NETWORK 0 ieee80211w 1", "SET_NETWORK 0 proto RSN", "SET_NETWORK 0 pairwise CCMP", "SET_NETWORK 0 group CCMP", "SELECT_NETWORK 0"}, "|")
+	if !strings.Contains(got, want) || strings.Contains(got, "6e6d6220686f6d65") {
+		t.Fatalf("commands %s", got)
+	}
+	if err := b.st.Connect(ctx); !errors.Is(err, ErrAPMode) {
+		t.Fatal(err)
+	}
+	if err := b.st.Disconnect(ctx); !errors.Is(err, ErrAPMode) {
+		t.Fatal(err)
+	}
+	// back to a station: a fresh wpa_supplicant
+	b.st.Apply(ctx, plan("correct horse 1"), nil)
+	if got := b.fake.commands(); !slices.Contains(got, "TERMINATE") {
+		t.Fatalf("no restart: %q", got)
+	}
+}
+
+func TestAPPlan(t *testing.T) {
+	nw := func(kv ...string) map[string]string {
+		m := map[string]string{"wifi_enabled": "true", "wifi_ssid": "nmb ap", "wifi_psk": "ap pass 123"}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	for _, c := range []struct {
+		net  map[string]string
+		freq int
+		err  bool
+	}{
+		{nw(), 2437, false},
+		{nw("wifi_band", "5ghz"), 5180, false},
+		{nw("wifi_channel", "11"), 2462, false},
+		{nw("wifi_band", "5ghz", "wifi_channel", "6"), 0, true},
+		{nw("wifi_band", "6ghz"), 0, true},
+		{nw("wifi_channel_width", "80"), 0, true},
+		{nw("wifi_psk", ""), 0, true},
+		{nw("wifi_security", "wpa3", "wifi_psk", strings.Repeat("ab", 32)), 0, true},
+		{nw("wifi_security", "open", "wifi_psk", ""), 2437, false},
+	} {
+		p, err := Load(map[string]string{"manage": "wlan0"}, nil, c.net)
+		switch {
+		case err != nil:
+			t.Errorf("%v: %v", c.net, err)
+		case c.err && (p.AP != nil || p.APErr == ""):
+			t.Errorf("%v: accepted %+v", c.net, p.AP)
+		case !c.err && (p.AP == nil || p.AP.FreqMHz != c.freq):
+			t.Errorf("%v: %+v %s", c.net, p.AP, p.APErr)
+		}
+	}
+	if p, _ := Load(nil, nil, map[string]string{"wifi_ssid": ""}); p.AP != nil {
+		t.Error("an AP without a name")
 	}
 }

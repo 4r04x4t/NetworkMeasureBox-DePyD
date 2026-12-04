@@ -5,6 +5,7 @@ package wifi
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -39,6 +40,40 @@ func TestHarnessStation(t *testing.T) {
 	if err := st.Disconnect(ctx); err != nil {
 		t.Fatal(err)
 	}
+	st.Apply(ctx, Plan{}, nil)
+	if s := st.Status(); s.State != StateOff {
+		t.Fatalf("not off: %+v", s)
+	}
+}
+
+// TestHarnessAP is the other way round: the station serves the access point (mode=2), and a
+// plain wpa_supplicant client in the other namespace joins it with WPA3 or WPA2.
+func TestHarnessAP(t *testing.T) {
+	iface := os.Getenv("NMB_WIFI_HARNESS_AP")
+	if iface == "" {
+		t.Skip("run by tools/wifi-harness.sh only")
+	}
+	st := New(Paths{Dir: shortDir(t), Root: t.TempDir(), Binary: os.Getenv("NMB_WIFI_BIN")}, nil, func(string) (int, error) { return 0, nil })
+	defer st.Stop()
+	ctx := context.Background()
+	st.Apply(ctx, Plan{Manage: iface, Country: "HU", AP: &AP{SSID: "nmb ap", PSK: "harness pass 1", Security: "mixed", FreqMHz: 2437}}, nil)
+	deadline := time.Now().Add(45 * time.Second)
+	joined := ""
+	for time.Now().Before(deadline) && joined == "" {
+		if s := st.Refresh(ctx); s.State == StateAP {
+			st.mu.Lock()
+			a, err := st.ctrl.Request(ctx, "STA-FIRST")
+			st.mu.Unlock()
+			if err == nil && strings.Contains(a, "flags=") && strings.Contains(a, "[AUTHORIZED]") {
+				joined = strings.SplitN(a, "\n", 2)[0]
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if joined == "" {
+		t.Fatalf("no client joined: %+v", st.Refresh(ctx))
+	}
+	t.Logf("access point up, a client joined: %+v", st.Refresh(ctx))
 	st.Apply(ctx, Plan{}, nil)
 	if s := st.Status(); s.State != StateOff {
 		t.Fatalf("not off: %+v", s)

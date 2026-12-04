@@ -121,6 +121,7 @@ type saved struct {
 	Router *firewall.RouterLinks `json:"router,omitempty"`
 	LAN    *ownAddr              `json:"lan_addr,omitempty"`
 	WANMAC *macRecord            `json:"wan_mac,omitempty"`
+	AP     *ownAddr              `json:"ap_addr,omitempty"`
 }
 
 // start converges on the saved mode, then lets the switcher revert a change left pending.
@@ -137,6 +138,9 @@ func (m *ModeCtl) start(ctx context.Context) {
 	}
 	if sv.WANMAC != nil && nft.ValidName(sv.WANMAC.Link) {
 		m.ap.wanMAC = sv.WANMAC
+	}
+	if sv.AP != nil && sv.AP.Prefix.IsValid() && nft.ValidName(sv.AP.Link) {
+		m.ap.apAddr = sv.AP
 	}
 	running := link.ModeStandalone
 	if sv.Mode == link.ModeRouter && m.ap.Apply(ctx, link.ModeRouter) == nil {
@@ -213,7 +217,7 @@ func (m *ModeCtl) save() {
 	if m.stateFile == "" {
 		return
 	}
-	sv := saved{Mode: m.sw.Active(), Router: m.ap.last, LAN: m.ap.lan, WANMAC: m.ap.wanMAC}
+	sv := saved{Mode: m.sw.Active(), Router: m.ap.last, LAN: m.ap.lan, WANMAC: m.ap.wanMAC, AP: m.ap.apAddr}
 	b, _ := json.Marshal(sv) // plain types
 	tmp := m.stateFile + ".tmp"
 	if os.WriteFile(tmp, b, 0o600) == nil {
@@ -246,6 +250,10 @@ type applier struct {
 	wan        *wanRun
 	wanMAC     *macRecord              // the WAN link whose address NMB set (wanmac.go)
 	dnsPlan    func() (DNSPlan, error) // the forwarder's upstream choice, published in lanFile
+	apLink     func() string           // the access point's interface while planned (apseg.go)
+	newAPDHCP  NewDHCP
+	apAddr     *ownAddr
+	apDHCP     *dhcpRun
 }
 
 // ownAddr is the LAN address NMB added.
@@ -258,10 +266,11 @@ type checkpoint struct {
 	rt     rtnl.Checkpoint
 	router *firewall.RouterLinks
 	lan    *ownAddr
+	ap     *ownAddr
 }
 
 func (a *applier) Checkpoint(ctx context.Context) (any, error) {
-	cp := checkpoint{router: a.cur, lan: a.lan}
+	cp := checkpoint{router: a.cur, lan: a.lan, ap: a.apAddr}
 	if a.cp != nil {
 		rt, err := a.cp.Checkpoint(ctx)
 		if err != nil {
@@ -278,13 +287,14 @@ func (a *applier) Rollback(ctx context.Context, saved any) error {
 		return errors.New("checkpoint")
 	}
 	a.stopDHCP()
+	a.stopAPDHCP()
 	a.stopWAN(ctx)
 	if a.cp != nil {
 		if err := a.cp.Rollback(ctx, cp.rt); err != nil {
 			return err
 		}
 	}
-	a.lan = cp.lan
+	a.lan, a.apAddr = cp.lan, cp.ap
 	a.setRouter(ctx, cp.router)
 	a.publish()
 	return nil
@@ -295,6 +305,7 @@ func (a *applier) Apply(ctx context.Context, m string) error {
 	switch m {
 	case link.ModeStandalone:
 		a.stopDHCP()
+		a.dropAP(ctx)
 		a.stopWAN(ctx)
 		a.restoreMAC(ctx)
 		a.setRouter(ctx, nil)
@@ -317,7 +328,8 @@ func (a *applier) router(ctx context.Context) error {
 	if err := a.ensureLAN(ctx, s, rl.LAN); err != nil {
 		return err
 	}
-	a.setRouter(ctx, rl)
+	full := a.withAP(s, rl) // the router's links with the access point
+	a.setRouter(ctx, full)
 	st := a.fw.Status()
 	if st.State != firewall.StateVerified || (a.fw.Forward != nil && !st.Forwarding) {
 		return errors.New(CodeGuard)
@@ -325,6 +337,7 @@ func (a *applier) router(ctx context.Context) error {
 	a.last = rl
 	a.startWAN(ctx, s, rl.WAN)
 	a.startDHCP(s, rl.LAN)
+	a.ensureAP(ctx, s, full)
 	return nil
 }
 

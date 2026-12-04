@@ -25,6 +25,17 @@ type RouterLinks struct {
 	// PPP is the PPPoE session's link over the WAN (wan_proto pppoe): it is the uplink the
 	// LAN's traffic leaves by, masqueraded and clamped as the WAN is.
 	PPP string `json:"ppp,omitempty"`
+	// WLAN is the box's own Wi-Fi access point (brief N-07c): a second LAN segment with the
+	// LAN's trust, its own subnet and DHCP service.
+	WLAN string `json:"wlan,omitempty"`
+}
+
+// lans are the links with the LAN's trust: the LAN and the access point.
+func (r RouterLinks) lans() []string {
+	if r.WLAN == "" {
+		return []string{r.LAN}
+	}
+	return []string{r.LAN, r.WLAN}
 }
 
 // uplinks are the links the LAN's traffic leaves by: the WAN and, with PPPoE, its session.
@@ -43,6 +54,9 @@ func (r RouterLinks) Valid() bool {
 	if r.PPP != "" && (!nft.ValidName(r.PPP) || r.PPP == r.LAN || r.PPP == r.WAN || r.PPP == r.DMZ) {
 		return false
 	}
+	if r.WLAN != "" && (!nft.ValidName(r.WLAN) || r.WLAN == r.LAN || r.WLAN == r.WAN || r.WLAN == r.DMZ || r.WLAN == r.PPP) {
+		return false
+	}
 	return r.DMZ == "" || (nft.ValidName(r.DMZ) && r.DMZ != r.LAN && r.DMZ != r.WAN)
 }
 
@@ -53,6 +67,10 @@ func WithRouter(links []Link, r RouterLinks) []Link {
 		switch out[i].Name {
 		case r.LAN:
 			out[i].Role = RoleLAN
+		case r.WLAN:
+			if r.WLAN != "" {
+				out[i].Role = RoleLAN
+			}
 		case r.WAN, r.PPP:
 			out[i].Role = RoleUplink
 		case r.DMZ:
@@ -82,7 +100,10 @@ func udp(port uint16) []nft.Match {
 
 // routerInput: the LAN reaches the box; the DMZ only its DHCP and DNS (REQ-CL-0094).
 func routerInput(r RouterLinks) []nft.Rule {
-	out := []nft.Rule{rule(nft.Accept, iif(r.LAN))}
+	var out []nft.Rule
+	for _, l := range r.lans() {
+		out = append(out, rule(nft.Accept, iif(l)))
+	}
 	if r.DMZ == "" {
 		return out
 	}
@@ -102,13 +123,20 @@ func natTable(r RouterLinks, fwds []PortForward) nft.Table {
 	fwd = append(fwd, rule(nft.Accept, nft.Match{Kind: nft.CtState, U32: nft.StateEstablished | nft.StateRelated}),
 		rule(nft.Drop, nft.Match{Kind: nft.CtState, U32: nft.StateInvalid}))
 	for _, up := range r.uplinks() {
-		fwd = append(fwd, rule(nft.Accept, iif(up), oif(r.LAN), nft.Match{Kind: nft.CtStatus, U32: nft.StatusDNAT}), rule(nft.Accept, iif(r.LAN), oif(up)))
+		for _, l := range r.lans() {
+			fwd = append(fwd, rule(nft.Accept, iif(up), oif(l), nft.Match{Kind: nft.CtStatus, U32: nft.StatusDNAT}), rule(nft.Accept, iif(l), oif(up)))
+		}
 		if r.DMZ != "" {
 			fwd = append(fwd, rule(nft.Accept, iif(r.DMZ), oif(up)))
 		}
 	}
 	if r.DMZ != "" {
-		fwd = append(fwd, rule(nft.Accept, iif(r.LAN), oif(r.DMZ)))
+		for _, l := range r.lans() {
+			fwd = append(fwd, rule(nft.Accept, iif(l), oif(r.DMZ)))
+		}
+	}
+	if r.WLAN != "" { // one LAN in two segments
+		fwd = append(fwd, rule(nft.Accept, iif(r.LAN), oif(r.WLAN)), rule(nft.Accept, iif(r.WLAN), oif(r.LAN)))
 	}
 	fwd = append(fwd, rule(nft.Drop))
 	// The box's own DHCP client on the WAN sends from 0.0.0.0 before it has an address:

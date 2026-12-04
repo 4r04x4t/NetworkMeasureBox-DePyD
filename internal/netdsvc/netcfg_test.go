@@ -26,7 +26,7 @@ func (s *memStore) Clear() error                 { s.p = nil; return nil }
 func netBed(t *testing.T, rootConf string) (*ModeCtl, string) {
 	t.Helper()
 	root, dir := t.TempDir(), t.TempDir()
-	if err := os.Chmod(root, 0o700); err != nil { // a umask of 002 leaves it group-writable: refused as root's folder
+	if err := os.Chmod(root, 0o700); err != nil { // #nosec G302 -- a folder; a umask of 002 leaves it group-writable, refused as root's
 		t.Fatal(err)
 	}
 	if rootConf != "" {
