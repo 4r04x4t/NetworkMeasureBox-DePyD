@@ -5731,6 +5731,20 @@
         "usb"
       ]
     },
+    "usb_uplink.priority": {
+      "allowed": ["backup", "preferred"],
+      "apply": "live",
+      "class": "plain",
+      "confirm": "none",
+      "default": "backup",
+      "desc": "native key (package USBUP): backup = the USB uplink is the WAN only when the cable has no router; preferred = before the cable",
+      "doc": "config.usb_uplink.priority",
+      "owner": "N-10",
+      "python": "none",
+      "status": "active",
+      "type": "enum",
+      "writers": ["api", "cli", "reset", "revert"]
+    },
     "web.admin_password": {
       "apply": "live",
       "class": "secret",

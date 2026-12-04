@@ -78,6 +78,7 @@ type ModeCtl struct {
 	auto      *autoCtl                 // nil: no auto mode
 	sysRead   func(path string) []byte // the ports' sysfs speed (wired.go)
 	portNames portNames                // the wired ports (wired.go)
+	classNet  string                   // the sysfs class folder of the USB uplink (usbup.go; "": none)
 }
 
 type modeCall struct {

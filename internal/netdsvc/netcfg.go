@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"slices"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"nmb/internal/config/speedconf"
 	"nmb/internal/config/value"
 	"nmb/internal/netd/lan"
+	"nmb/internal/netd/usbwan"
 	wanplan "nmb/internal/netd/wan"
 	"nmb/internal/netd/wifi"
 	"nmb/netd/link"
@@ -44,7 +44,7 @@ const (
 )
 
 // NetKeys are the [network] keys the web may set: the ones netd applies.
-var NetKeys = slices.Concat(lan.Keys, wanplan.Keys, DNSKeys, wifi.KeysNetwork, uplink.WebKeys, ModeKeys)
+var NetKeys = slices.Concat(lan.Keys, wanplan.Keys, DNSKeys, wifi.KeysNetwork, uplink.WebKeys, ModeKeys, usbwan.Keys)
 
 // netSecret are the keys whose value is never answered.
 var netSecret = map[string]bool{"pppoe_password": true, "wifi_psk": true}
@@ -157,9 +157,9 @@ func (s netStore) savePending(p *netPending) error {
 // netValues are the [network] keys of root's file, with the web's values for the keys root's
 // file does not set. locked are the keys root's file sets.
 func netValues(root speedconf.Source, st netStore, keys []string) (vals map[string]string, locked []string, err error) {
-	raw, code := speedconf.SectionValues(root, "network", keys)
-	if code != "" {
-		return nil, nil, fmt.Errorf("settings: %s", code)
+	raw, err := rootValues(root, keys)
+	if err != nil {
+		return nil, nil, err
 	}
 	web := st.values()
 	for _, k := range keys {
@@ -282,7 +282,8 @@ func (n *netCtl) check(vals map[string]string) NetReply {
 			}
 			continue
 		}
-		key, ok := t.Lookup("network." + k)
+		sec, short := splitKey(k)
+		key, ok := t.Lookup(sec + "." + short)
 		if !ok || !value.Check(key, vals[k]).OK {
 			return NetReply{Code: CodeBadValue, Key: k}
 		}
@@ -351,7 +352,11 @@ func (n *netCtl) plansLoad() bool {
 	_, errD := n.dnsPlan()
 	_, errU := n.uplinkPlan()
 	p, errA := n.wifiPlan()
-	return errL == nil && errW == nil && errD == nil && errU == nil && (errA != nil || p.APErr == "")
+	raw, _, errB := netValues(n.root, n.store, usbwan.Keys)
+	if errB == nil {
+		_, errB = usbwan.Load(raw)
+	}
+	return errB == nil && errL == nil && errW == nil && errD == nil && errU == nil && (errA != nil || p.APErr == "")
 }
 
 func (m *ModeCtl) netUndo(ctx context.Context, prev map[string]string, code string) NetReply {

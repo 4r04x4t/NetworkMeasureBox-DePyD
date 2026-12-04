@@ -23,6 +23,7 @@ type netmodeView struct {
 	DHCP      any `json:"dhcp_server"`
 	Uplinks   any `json:"uplinks"`
 	Choice    any `json:"mode_choice"` // network.mode, in auto with its reason (MODE-AUTO)
+	USB       any `json:"usb_uplink"`  // package USBUP
 }
 
 // netmodeArea registers netmode.* over nmb-netd's socket (package N-03 part 3).
@@ -34,7 +35,7 @@ func netmodeArea(dial netdsvc.Dial, clk clock.Clock) area {
 				if err != nil {
 					return nil, err
 				}
-				return netmodeView{Mode: st.Mode, Firewall: st.Firewall, Measuring: st.Measuring, Dead: st.Dead, DHCP: st.DHCP, Uplinks: st.Uplinks, Choice: st.Choice}, nil
+				return netmodeView{Mode: st.Mode, Firewall: st.Firewall, Measuring: st.Measuring, Dead: st.Dead, DHCP: st.DHCP, Uplinks: st.Uplinks, Choice: st.Choice, USB: st.USB}, nil
 			},
 			Call: func(ctx context.Context, q netmode.Request) (netmode.Reply, error) {
 				r := netdsvc.ModeRequest{Op: netdsvc.OpModeSet, Mode: q.Mode, LAN: q.LAN, WAN: q.WAN, DMZ: q.DMZ, ChangeID: q.ChangeID}
@@ -47,6 +48,13 @@ func netmodeArea(dial netdsvc.Dial, clk clock.Clock) area {
 			Net: func(ctx context.Context, q netmode.NetRequest) (netmode.NetReply, error) {
 				a, err := netdsvc.CallNet(ctx, dial, clk, netdsvc.NetRequest{Op: "net." + q.Op, ChangeID: q.ChangeID, Values: q.Values})
 				return netReply(a), err
+			},
+			Part: func(ctx context.Context, name string) (any, error) {
+				st, err := netdsvc.Read(ctx, dial, clk)
+				if err != nil {
+					return nil, err
+				}
+				return statusPart(st, name), nil
 			},
 			ID:    newChangeID,
 			Audit: p.Audit,
@@ -72,4 +80,12 @@ func netReply(a netdsvc.NetReply) netmode.NetReply {
 		r.MAC = a.MAC
 	}
 	return r
+}
+
+// statusPart is one part of nmb-netd's status (nil: unknown or absent).
+func statusPart(st netdsvc.Status, name string) any {
+	if name == netmode.PartUSB && st.USB != nil {
+		return st.USB
+	}
+	return nil
 }

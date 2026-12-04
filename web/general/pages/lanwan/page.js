@@ -9,6 +9,7 @@
 // POST /api/network/enforce-wired-priority {current_password} (the settings' password field).
 // DNS: POST /api/network/dns/test {} lists each resolver's time and answer; /dns/fallback and
 // /dns/restore {current_password} are timed settings changes kept with "Keep".
+// usb_uplink.* (USBUP) go the same way; /api/network/mode's usb_uplink part shows the device found.
 // Every value is text.
 
 let c = null;
@@ -33,12 +34,14 @@ const SETTINGS = [
   ['wifi_country_code', () => c.t('lanwan.wifi_country_code')], ['wifi_enabled', () => c.t('lanwan.wifi_enabled')], ['wifi_ssid', () => c.t('lanwan.wifi_ssid')], ['wifi_psk', () => c.t('lanwan.wifi_psk')], ['wifi_security', () => c.t('lanwan.wifi_security')], ['wifi_band', () => c.t('lanwan.wifi_band')], ['wifi_channel', () => c.t('lanwan.wifi_channel')], ['wifi_channel_width', () => c.t('lanwan.wifi_channel_width')], ['wifi_standard', () => c.t('lanwan.wifi_standard')],
   ['wan_interface', () => c.t('lanwan.wan_interface')], ['wan2_interface', () => c.t('lanwan.wan2_interface')],
   ['wan_mode', () => c.t('lanwan.wan_mode')], ['wan2_gateway', () => c.t('lanwan.wan2_gateway')],
+  ['usb_uplink.enabled', () => c.t('lanwan.usb_enabled')], ['usb_uplink.priority', () => c.t('lanwan.usb_priority')],
 ];
 
 const CHOICES = {
   wan_proto: ['dhcp', 'static', 'pppoe'], dhcp_enabled: ['true', 'false'], dns_mode: ['auto', 'custom'], dns_fallback_enabled: ['true', 'false'],
   wifi_enabled: ['true', 'false'], wifi_security: ['wpa2', 'wpa3', 'mixed', 'open'], wifi_band: ['auto', '2.4ghz', '5ghz'],
   wifi_channel_width: ['auto'], wifi_standard: ['auto'], wan_mode: ['single', 'failover', 'loadbalance'], mode: Object.keys(MODES),
+  'usb_uplink.enabled': ['false', 'true'], 'usb_uplink.priority': ['backup', 'preferred'],
 };
 const SECRETS = ['pppoe_password', 'wifi_psk'];
 // network.mode (MODE-AUTO): '' keeps the mode last switched to.
@@ -48,6 +51,8 @@ const WHY = { router_lease: () => c.t('lanwan.why_lease'), router_answers: () =>
   internet_no_dhcp: () => c.t('lanwan.why_internet'), no_cable: () => c.t('lanwan.why_no_cable'),
   no_router: () => c.t('lanwan.why_no_router'), still_no_router: () => c.t('lanwan.why_no_router'),
   pppoe_answers: () => c.t('lanwan.why_pppoe') };
+const USB = { off: () => c.t('lanwan.usb_off'), ready: () => c.t('lanwan.usb_ready'), wan: () => c.t('lanwan.usb_wan'),
+  no_carrier: () => c.t('lanwan.usb_no_carrier') };
 
 function buildSettings() {
   const s = { f: {}, was: {}, pw: c.el('input'), apply: c.el('button', '', c.t('lanwan.settings_apply')),
@@ -78,7 +83,8 @@ function buildSettings() {
   c.show(s.pending, false);
   n.set = s;
   n.mode = c.el('p');
-  card( c.el('p', 'muted', c.t('lanwan.settings_note')), n.mode, form,
+  n.usb = c.el('p');
+  card( c.el('p', 'muted', c.t('lanwan.settings_note')), n.mode, n.usb, form,
     c.add(c.el('label', '', c.t('login.password')), s.pw), c.add(c.el('p'), s.apply, s.keep), s.pending, s.msg);
 }
 
@@ -190,6 +196,11 @@ function fillMode(v) {
   const ch = c.obj(v.mode_choice);
   const why = ch.reason === 'router_missing' ? c.t('lanwan.why_waiting', { n: c.num(ch.wait_s) ?? '-' }) : (WHY[ch.reason] || (() => ''))();
   c.bind(n.mode, m ? c.t('lanwan.mode_now', { mode: (MODES[m] || (() => m))(), why }) : '');
+  // The USB uplink (USBUP): the link picked, else the first found, with its state.
+  const u = c.obj(v.usb_uplink);
+  const l = c.obj(c.arr(u.links).find((x) => c.obj(x).link === u.link) || c.arr(u.links)[0]);
+  const st = USB[u.state];
+  c.bind(n.usb, !u.state ? '' : l.link && st ? c.t('lanwan.usb_line', { link: c.str(l.link), driver: c.str(l.driver), state: st() }) : c.t('lanwan.usb_none'));
 }
 
 function loadSettings() {
