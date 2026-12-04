@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"nmb/internal/statefile/kernrand"
 	"nmb/internal/testbed/host"
 	"nmb/internal/testbed/tier"
+	"nmb/internal/web/api/boxinfo"
 	"nmb/internal/web/api/events"
 	"nmb/internal/web/gui"
 	"nmb/internal/web/login"
@@ -69,6 +71,9 @@ func generalWebChild(t testing.TB) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(dir, folderName), 0o700); err != nil { // the data folder of boxUnderFilter
+		t.Fatal(err)
+	}
 	st := sandbox.Install(sandbox.On)
 	if st.State() == sandbox.Unsupported {
 		fmt.Printf("%s (state %s)\n", noFilterLine, st.State())
@@ -83,6 +88,7 @@ func generalWebChild(t testing.TB) {
 	}
 	srv := webUnderFilter(t, dir, u)
 	defer srv.Close()
+	boxUnderFilter(t, dir)
 	fmt.Println("general web ok")
 }
 
@@ -129,5 +135,19 @@ func ask(t testing.TB, method, url, body string, want int) {
 	_ = resp.Body.Close()
 	if resp.StatusCode != want {
 		t.Fatalf("%s %s under the filter: %d, want %d", method, url, resp.StatusCode, want)
+	}
+}
+
+// boxUnderFilter gathers "This box" (package BOXINFO) under the filter from the machine's own
+// /proc, /sys and /etc, a data folder (fstatfs and the walk), the kernel's addresses and the
+// services' sockets (absent here: stopped).
+func boxUnderFilter(t testing.TB, dir string) {
+	clk := clock.New(nil, nil)
+	p := Places{StateRoot: dir}
+	g := &boxGatherer{p: p, files: boxinfo.System(), started: clk.Wall(), clk: clk, links: kernelLinks,
+		lanFile: filepath.Join(dir, "lan.json"), services: p.productServices(), build: debug.ReadBuildInfo}
+	in := g.Gather(context.Background())
+	if in.Hostname == "" || in.Kernel == "" || in.RAMTotal == nil || in.BoxUptimeS == nil || in.Disk == nil || len(in.Services) != 7 {
+		t.Fatalf("box info under the filter: %+v", in)
 	}
 }

@@ -16,6 +16,9 @@ import (
 	"nmb/internal/web/server"
 )
 
+// adblockSocket is the service's control socket (the "This box" card's state check).
+const adblockSocket = ctlproto.SocketPath
+
 const adblockBound = 3 * time.Second
 
 // adblockArea registers adblock.* over nmb-adblock's control socket (brief N-12, slice a). nmbd

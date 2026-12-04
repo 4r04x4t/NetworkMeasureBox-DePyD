@@ -176,8 +176,8 @@ func (c collectorStore) boxUID() string {
 	return identity.Resolve(boxFiles{c}, identity.Facts{Writes: true, CollectorNative: true}, rand.Reader).ID
 }
 
-// boxName is root's [system] box_id, the box's own name.
-func (c collectorStore) boxName() string { return c.rootSection(systemSection)["box_id"] }
+// boxName is the box's own name: the owner's (box group), else root's [system] box_id.
+func (c collectorStore) boxName() string { return c.p.boxName() }
 
 // scrubber masks the token in every free text that leaves (support profile).
 func (c collectorStore) scrub(s string) string {

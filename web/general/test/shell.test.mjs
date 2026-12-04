@@ -71,7 +71,8 @@ async function boot(address, box = {}) {
   const env = { made: [], pushed: [], fetched: [], posts: [], sources: [], listeners: {},
     box: { session: true, mustChange: false, stream: true, ...box } };
   const byId = { live: new Element('span'), notice: new Element('p'), main: new Element('main'), logout: new Element('button'),
-    menu: new Element('nav'), navtoggle: new Element('button'), toasts: new Element('div'), busy: new Element('div') };
+    menu: new Element('nav'), navtoggle: new Element('button'), toasts: new Element('div'), busy: new Element('div'),
+    boxname: new Element('span'), mode: new Element('span') };
   byId.busy.hidden = true;
   byId.logout.hidden = true;
   byId.notice.hidden = true;
@@ -1504,4 +1505,27 @@ test('stacked rows: each cell of a keyed table carries its column heading for na
 test('help text: the network mode fields each say what to enter under them', async () => {
   const env = await boot('/network');
   for (const k of ['network.lan_help', 'network.wan_help', 'network.dmz_help']) assert.ok(mainText(env).includes(texts[k]), k);
+});
+// BOXINFO: "This box" from GET /api/box/info; nothing of a MAC; missing facts are "not known".
+test('dashboard: the This box card shows GET /api/box/info', async () => {
+  const info = { name: 'pi-living', hostname: 'nmb-pi', model: 'Raspberry Pi 4 Model B', arch: 'arm64', cores: 4, ram_total_bytes: 4 * 2 ** 30,
+    ram_available_bytes: 2 * 2 ** 30, os: 'Ubuntu 26.04 LTS', kernel: '6.8.0', version: '', commit: 'fedcba987654', commit_ts: null, box_uptime_s: 90061,
+    nmbd_uptime_s: 61, box_id: 'abc123', mode: 'standalone', cpu_temp_c: 47.2, data_disk: { total_bytes: 32 * 2 ** 30, free_bytes: 20 * 2 ** 30,
+      used_bytes: 12 * 2 ** 30, folder_bytes: 5 * 2 ** 20 }, addresses: [{ role: 'wan', link: 'eth0', addr: '10.0.0.5/24' }],
+    services: [{ name: 'netd', state: 'running' }, { name: 'bot', state: 'stopped' }] };
+  const env = await boot('/', { api: (u) => (u === '/api/box/info' ? info : null) });
+  await env.settle();
+  for (const want of ['This box', 'pi-living', 'nmb-pi', 'arm64, 4 cores', '4.0 GiB (2.0 GiB free)', 'Ubuntu 26.04 LTS', 'fedcba987654', '1 d 1 h',
+    '1 min 1 s', 'abc123', '12.0 GiB of 32.0 GiB used, 20.0 GiB free; NMB data 5.0 MiB', '47.2 °C', 'WAN · eth0 · 10.0.0.5/24', 'netd: running',
+    'bot: stopped']) has(env, want);
+});
+
+// BOXINFO: the header shows the name and the network mode badge of GET /api/box/info.
+test('header: box name and network mode', async () => {
+  const env = await boot('/speed', { api: (u) => (u === '/api/box/info' ? { name: 'pi-living', mode: 'router' } : u.startsWith('/api/speed/results') ? { results: [] } : null) });
+  await env.settle();
+  assert.equal(env.byId.boxname.text, 'pi-living');
+  assert.equal(env.byId.boxname.hidden, false);
+  assert.equal(env.byId.mode.text, 'Router');
+  assert.equal(env.byId.mode.dataset.state, 'router');
 });

@@ -184,6 +184,25 @@ function header(status) {
   state(pill, s);
   bind(pill, code('line', s));
 }
+// boxHeader (package BOXINFO): the name and network mode of the box in the header, from GET
+// /api/box/info (owner only), asked at most once a minute when a page opens.
+let boxAt = 0;
+function boxHeader() {
+  if (Date.now() - boxAt < 60000) return null;
+  boxAt = Date.now();
+  return api('/api/box/info').then((b) => {
+    const m = word(b.mode);
+    head('boxname', typeof b.name === 'string' ? b.name.slice(0, 64) : '', '');
+    head('mode', m ? code('mode', m) : '', m);
+  }, () => { boxAt = 0; });
+}
+function head(id, text, st) {
+  const e = doc.getElementById(id);
+  if (!e) return;
+  bind(e, text);
+  state(e, st);
+  show(e, Boolean(text));
+}
 function pageOf(pathname) { return man.pages.find((p) => p.path === pathname) || null; }
 function langQuery() {
   const lang = new URLSearchParams(location.search).get('lang');
@@ -371,11 +390,11 @@ async function enter(url) {
   try { s = await readSession(); } catch (e) { notice(e.key); return; }
   if (s.authenticated !== true) { loginView(''); return; }
   show(doc.getElementById('logout'), true);
-  open(url.pathname);
+  open(url.pathname).then(boxHeader);
 }
 function go(url, push) {
   if (push) history.pushState(null, '', url.pathname + withLang(url.search));
-  open(url.pathname).then(() => doc.getElementById('main').focus());
+  open(url.pathname).then(() => doc.getElementById('main').focus()).then(boxHeader);
 }
 function onClick(e) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
