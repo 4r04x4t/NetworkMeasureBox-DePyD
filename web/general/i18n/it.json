@@ -1789,7 +1789,7 @@
   "system.rebooting": "Il dispositivo si sta riavviando. La pagina torna tra circa un minuto.",
   "system.restarting": "Il servizio si sta riavviando.",
   "page.devices.title": "Dispositivi LAN",
-  "devices.hint": "I dispositivi che questo box ha visto sulla rete locale. I nomi provengono dai lease DHCP del box; il produttore dall'elenco IEEE.",
+  "devices.hint": "I dispositivi che questo box ha visto sulla rete locale. I nomi provengono dai lease DHCP del box o dagli annunci mDNS (.local) dei dispositivi; il produttore dall'elenco IEEE.",
   "devices.failed": "Impossibile leggere l'elenco dei dispositivi.",
   "devices.no_lan": "Nessun collegamento di rete locale ancora noto.",
   "devices.count": "Dispositivi:",

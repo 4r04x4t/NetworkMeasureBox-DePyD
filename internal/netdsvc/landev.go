@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/netip"
 	"os"
+	"slices"
 	"time"
 
 	"nmb/internal/clock"
@@ -39,11 +40,14 @@ type LANDevices struct {
 	LANFile string
 	OUI     *landev.OUI
 	Scanner *landev.Scanner
+	// MDNS are the names the LAN's hosts announced (mdns.go); nil: none. Now is its clock.
+	MDNS *landev.MDNSCache
+	Now  func() clock.Mono
 }
 
 // NewLANDevices wires the verbs on the real kernel and clock.
 func NewLANDevices(k neighReader, status func() Status, clk clock.Clock) *LANDevices {
-	return &LANDevices{K: k, Status: status, LANFile: LANFile, OUI: landev.NewOUI(nil),
+	return &LANDevices{K: k, Status: status, LANFile: LANFile, OUI: landev.NewOUI(nil), MDNS: &landev.MDNSCache{}, Now: clk.Mono,
 		Scanner: &landev.Scanner{Probe: landev.UDPProbe, Now: func() int64 { return clk.Wall().Unix() },
 			Pace: func(ctx context.Context) error { return clk.Sleep(ctx, scanGap) }}}
 }
@@ -78,6 +82,9 @@ func (l *LANDevices) list(ctx context.Context, sc landev.Scope) landev.List {
 		return landev.List{State: landev.StateFailed, Scan: l.Scanner.Status()}
 	}
 	out := landev.Build(sc, ns, l.leaseNames(), l.OUI)
+	if l.MDNS != nil {
+		out.AddNames(l.MDNS.Names(l.Now()), "mdns") // a lease's name comes first
+	}
 	out.Scan = l.Scanner.Status()
 	return out
 }
@@ -126,6 +133,26 @@ func (l *LANDevices) scope(ctx context.Context) (landev.Scope, error) {
 const afInet = 2
 
 func (l *LANDevices) lanLinks() map[string]bool {
+	out := l.servedLinks()
+	if len(out) == 0 {
+		if m := l.Status().Measuring.Link; m != "" {
+			out[m] = true
+		}
+	}
+	return out
+}
+
+// ServedLinks are router mode's served LAN links (the published file), sorted; none outside it.
+func (l *LANDevices) ServedLinks() []string {
+	var out []string
+	for k := range l.servedLinks() {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (l *LANDevices) servedLinks() map[string]bool {
 	out := map[string]bool{}
 	if f, err := os.Open(l.LANFile); err == nil {
 		var doc struct {
@@ -141,11 +168,7 @@ func (l *LANDevices) lanLinks() map[string]bool {
 			for _, s := range doc.Segments {
 				out[s.Link] = true
 			}
-			return out
 		}
-	}
-	if m := l.Status().Measuring.Link; m != "" {
-		out[m] = true
 	}
 	return out
 }

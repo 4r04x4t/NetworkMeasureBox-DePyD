@@ -1789,7 +1789,7 @@
   "system.rebooting": "The box is rebooting. This page comes back in about a minute.",
   "system.restarting": "The service is restarting.",
   "page.devices.title": "LAN devices",
-  "devices.hint": "The devices this box has seen on its local network. Names come from the box's DHCP leases; the vendor from the IEEE list.",
+  "devices.hint": "The devices this box has seen on its local network. Names come from the box's DHCP leases or the devices' own mDNS (.local) announcements; the vendor from the IEEE list.",
   "devices.failed": "The device list could not be read.",
   "devices.no_lan": "No local network link is known yet.",
   "devices.count": "Devices:",

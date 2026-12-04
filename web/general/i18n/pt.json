@@ -1789,7 +1789,7 @@
   "system.rebooting": "O equipamento está a reiniciar. Esta página volta dentro de cerca de um minuto.",
   "system.restarting": "O serviço está a reiniciar.",
   "page.devices.title": "Dispositivos LAN",
-  "devices.hint": "Os dispositivos que esta caixa viu na rede local. Os nomes vêm das concessões DHCP da caixa; o fabricante, da lista do IEEE.",
+  "devices.hint": "Os dispositivos que esta caixa viu na rede local. Os nomes vêm das concessões DHCP da caixa ou dos anúncios mDNS (.local) dos dispositivos; o fabricante, da lista do IEEE.",
   "devices.failed": "Não foi possível ler a lista de dispositivos.",
   "devices.no_lan": "Ainda não se conhece nenhuma ligação de rede local.",
   "devices.count": "Dispositivos:",

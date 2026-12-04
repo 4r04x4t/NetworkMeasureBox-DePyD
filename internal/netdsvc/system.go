@@ -124,6 +124,7 @@ func ServeSystem(stderr io.Writer) int {
 	lanDev := NewLANDevices(b, loop.Status, clk)
 	defer lanDev.Scanner.Stop()
 	s.LAN = lanDev.Call
+	go (&MDNS{Links: lanDev.ServedLinks, Cache: lanDev.MDNS, Clock: clk, Open: listenMDNS}).Run(ctx) // listens only
 	if lerr == nil {
 		s.Log = lg
 	}

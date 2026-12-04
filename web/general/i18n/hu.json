@@ -1789,7 +1789,7 @@
   "system.rebooting": "A doboz újraindul. Ez az oldal kb. egy perc múlva újra elérhető.",
   "system.restarting": "A szolgáltatás újraindul.",
   "page.devices.title": "LAN-eszközök",
-  "devices.hint": "Az eszközök, amelyeket a doboz a helyi hálózaton látott. A nevek a doboz DHCP-bérleteiből, a gyártó az IEEE listájából származik.",
+  "devices.hint": "Az eszközök, amelyeket a doboz a helyi hálózaton látott. A nevek a doboz DHCP-bérleteiből vagy az eszközök saját mDNS (.local) bejelentéseiből, a gyártó az IEEE listájából származik.",
   "devices.failed": "Az eszközlista nem olvasható.",
   "devices.no_lan": "Még nem ismert helyi hálózati kapcsolat.",
   "devices.count": "Eszközök:",

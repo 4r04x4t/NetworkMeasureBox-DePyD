@@ -1789,7 +1789,7 @@
   "system.rebooting": "Die Box startet neu. Diese Seite ist in etwa einer Minute wieder da.",
   "system.restarting": "Der Dienst startet neu.",
   "page.devices.title": "LAN-Geräte",
-  "devices.hint": "Die Geräte, die diese Box im lokalen Netz gesehen hat. Namen stammen aus den DHCP-Zuweisungen der Box, der Hersteller aus der IEEE-Liste.",
+  "devices.hint": "Die Geräte, die diese Box im lokalen Netz gesehen hat. Namen stammen aus den DHCP-Zuweisungen der Box oder den mDNS-Ankündigungen (.local) der Geräte, der Hersteller aus der IEEE-Liste.",
   "devices.failed": "Die Geräteliste konnte nicht gelesen werden.",
   "devices.no_lan": "Noch keine lokale Netzverbindung bekannt.",
   "devices.count": "Geräte:",

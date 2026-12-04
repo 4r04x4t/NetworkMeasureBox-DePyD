@@ -40,7 +40,7 @@ type Device struct {
 	MAC    string `json:"mac"` // full; the route is owner-only
 	Vendor string `json:"vendor,omitempty"`
 	Name   string `json:"name,omitempty"`
-	Source string `json:"name_source,omitempty"` // "dhcp"
+	Source string `json:"name_source,omitempty"` // "dhcp", "mdns"
 	Link   string `json:"link"`
 	State  string `json:"state"` // reachable, stale, delay, probe, permanent
 }

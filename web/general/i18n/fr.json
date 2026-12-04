@@ -1789,7 +1789,7 @@
   "system.rebooting": "Le boîtier redémarre. Cette page revient dans environ une minute.",
   "system.restarting": "Le service redémarre.",
   "page.devices.title": "Appareils du LAN",
-  "devices.hint": "Les appareils que ce boîtier a vus sur son réseau local. Les noms viennent des baux DHCP du boîtier ; le fabricant, de la liste de l'IEEE.",
+  "devices.hint": "Les appareils que ce boîtier a vus sur son réseau local. Les noms viennent des baux DHCP du boîtier ou des annonces mDNS (.local) des appareils ; le fabricant, de la liste de l'IEEE.",
   "devices.failed": "La liste des appareils n'a pas pu être lue.",
   "devices.no_lan": "Aucun lien de réseau local n'est encore connu.",
   "devices.count": "Appareils :",

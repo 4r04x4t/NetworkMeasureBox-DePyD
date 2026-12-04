@@ -1789,7 +1789,7 @@
   "system.rebooting": "Dispozitivul repornește. Pagina revine în circa un minut.",
   "system.restarting": "Serviciul repornește.",
   "page.devices.title": "Dispozitive LAN",
-  "devices.hint": "Dispozitivele pe care această cutie le-a văzut în rețeaua locală. Numele provin din alocările DHCP ale cutiei; producătorul, din lista IEEE.",
+  "devices.hint": "Dispozitivele pe care această cutie le-a văzut în rețeaua locală. Numele provin din alocările DHCP ale cutiei sau din anunțurile mDNS (.local) ale dispozitivelor; producătorul, din lista IEEE.",
   "devices.failed": "Lista de dispozitive nu a putut fi citită.",
   "devices.no_lan": "Nu se cunoaște încă nicio legătură de rețea locală.",
   "devices.count": "Dispozitive:",

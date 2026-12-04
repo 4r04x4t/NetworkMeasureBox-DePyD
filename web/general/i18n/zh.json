@@ -1789,7 +1789,7 @@
   "system.rebooting": "设备正在重启。本页面约一分钟后恢复。",
   "system.restarting": "服务正在重启。",
   "page.devices.title": "局域网设备",
-  "devices.hint": "本设备在局域网中见到的设备。名称来自本设备的 DHCP 租约，厂商来自 IEEE 列表。",
+  "devices.hint": "本设备在局域网中见到的设备。名称来自本设备的 DHCP 租约或设备自身的 mDNS（.local）广播，厂商来自 IEEE 列表。",
   "devices.failed": "无法读取设备列表。",
   "devices.no_lan": "尚未识别到局域网连接。",
   "devices.count": "设备：",
