@@ -2060,3 +2060,24 @@ test('settings: the SD card import line from /api/system/maintenance', async () 
   const none = await bootPage('/speed/settings', { api: settingsBox(CONFIG, { '/api/system/maintenance': () => ({}) }) });
   assert.ok(!mainText(none).includes('SD card'), 'a line without an import');
 });
+
+// LEFTOVERS-1 item 4: an OONI run of one group; a website address goes only with the websites group.
+test('engines: OONI run with a group and, for websites only, an address', async () => {
+  const st = { ookla: { state: 'running', version: '1.2.0', helper: 'ok', links: {} },
+    ooni: { state: 'installed', version: 'v3.31.1', upload: false, service: 'ok', program: 'ready' } };
+  const env = await boot('/speed/engines', { api: (u) => (u === '/api/speed/terms' ? structuredClone(st) : u === '/api/ooni/status' || u === '/api/ooni/results' ? {} : null),
+    post: (u) => (u === '/api/ooni/run' ? json(202, {}) : null) });
+  const sel = env.byId.main.all().find((e) => e.tagName === 'SELECT' && e.parentNode.textContent.startsWith('Tests'));
+  const url = env.inputs().find((i) => i.name === 'ooni_url');
+  const run = env.byId.main.all().find((e) => e.tagName === 'BUTTON' && e.textContent === 'Run now');
+  const runs = [];
+  for (const [group, want] of [['', {}], ['websites', { group: 'websites', url: 'https://example.com/' }], ['im', { group: 'im' }]]) {
+    sel.value = group;
+    sel.on.change();
+    url.value = ' https://example.com/ ';
+    run.on.click();
+    await env.settle();
+    runs.push([env.posts.filter((x) => x.u === '/api/ooni/run').at(-1).body, want]);
+  }
+  for (const [got, want] of runs) assert.deepEqual(got, want);
+});

@@ -93,7 +93,8 @@ function ooniCard() {
     sure: tick(c.t('engines.withdraw_sure')), ok: tick(c.t('engines.ooni_ok_risks')), up: tick(c.t('engines.ooni_ok_upload')),
     acceptBox: c.el('div', 'login'), installBox: c.el('div', 'login'), withdrawBox: c.el('div', 'login'), runBox: c.el('div', 'login'),
     runs: c.el('ul') };
-  c.add(o.runBox, c.button(c.t('engines.ooni_run'), () => ooniRun(o)), o.runs);
+  ooniPicker(o);
+  c.add(o.runBox, c.add(c.el('label', '', c.t('engines.ooni_group')), o.group), o.urlBox, c.button(c.t('engines.ooni_run'), () => ooniRun(o)), o.runs);
   o.msg.setAttribute('role', 'alert');
   for (const text of [c.t('engines.ooni_sum_risk'), c.t('engines.ooni_sum_visible'), c.t('engines.ooni_sum_upload')]) o.terms.appendChild(c.el('li', '', text));
   c.show(o.terms, false);
@@ -104,6 +105,34 @@ function ooniCard() {
     c.button(c.t('engines.read_terms'), () => c.show(o.terms, true)), o.terms, c.add(c.el('label', '', c.t('common.password')), o.pw),
     o.acceptBox, o.installBox, o.runBox, o.withdrawBox, o.msg);
   return o;
+}
+
+// ooniPicker: one group of a run (none: the weekly groups) and, for the websites group only, an
+// optional website address; the box checks both.
+const GROUPS = ['websites', 'im', 'middlebox', 'circumvention'];
+function ooniPicker(o) {
+  o.group = c.el('select');
+  const names = [c.t('engines.ooni_g_weekly'), c.t('engines.ooni_g_websites'), c.t('engines.ooni_g_im'), c.t('engines.ooni_g_middlebox'),
+    c.t('engines.ooni_g_circumvention')];
+  for (const [i, g] of [''].concat(GROUPS).entries()) {
+    const opt = c.el('option', '', names[i]);
+    opt.value = g;
+    o.group.appendChild(opt);
+  }
+  o.url = c.el('input');
+  [o.url.type, o.url.name, o.url.maxLength] = ['url', 'ooni_url', 2048];
+  o.urlBox = c.add(c.el('label', '', c.t('engines.ooni_url')), o.url);
+  c.show(o.urlBox, false);
+  o.group.addEventListener('change', () => c.show(o.urlBox, o.group.value === 'websites'));
+}
+
+// ooniBody: the run's request of the picker.
+function ooniBody(o) {
+  const body = {};
+  if (GROUPS.includes(o.group.value)) body.group = o.group.value;
+  const url = o.url.value.trim();
+  if (body.group === 'websites' && url) body.url = url;
+  return body;
 }
 
 function build() {
@@ -204,7 +233,7 @@ async function ooniRun(o) {
   const mine = c;
   c.say(o.msg, '');
   try {
-    await c.post('/api/ooni/run', {});
+    await c.post('/api/ooni/run', ooniBody(o));
     if (c === mine && n) {
       c.say(o.msg, 'engines.ooni_running');
       ooniResults(o);
