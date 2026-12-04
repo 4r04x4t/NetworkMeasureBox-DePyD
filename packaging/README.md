@@ -365,3 +365,33 @@ Nothing to install beyond nmbd itself.
 The owner's Port check page (Network menu) runs inside nmbd over ordinary outbound TCP
 connections to a fixed table of public servers (1.1.1.1, 8.8.8.8, portquiz.net); no unit, helper,
 capability or seccomp change. Nothing to install beyond nmbd itself.
+
+## Results collector (nmb-collector, package S-13b)
+
+A server of its own for a VPS or a home server, not part of nmbd and never in the router build.
+Boxes running the Python version and native boxes upload their speed tests and ping hours to it
+over HTTPS with the Python wire protocol (protocol 1, unchanged). `nmb-collector.service` runs
+`/usr/bin/nmb-collector --data /var/lib/nmb-collector serve --port 8443` as user
+`nmb-collector` (sysusers `nmb-collector.conf`): no capability, writes only its data folder
+(StateDirectory, 0700; files 0600), makes no outgoing connection.
+
+1. Install the binary and the unit: `install -m 0755 nmb-collector /usr/bin/nmb-collector`,
+   `install -m 0644 packaging/systemd/nmb-collector.service /etc/systemd/system/`,
+   `install -m 0644 packaging/sysusers.d/nmb-collector.conf /usr/lib/sysusers.d/`, then
+   `systemd-sysusers` and `systemctl daemon-reload`.
+2. Start it once so systemd makes the folder (`systemctl enable --now nmb-collector`).
+3. Device keys, as root: `nmb-collector --data /var/lib/nmb-collector token-add shop-1` prints the
+   key once (the file keeps only its SHA-256). One key holds one box; `--max-boxes N` for a shared
+   one. `token-list`, `token-revoke NAME` (in effect within a quarter second, no restart; the
+   name stays reserved and its boxes are refused).
+4. TLS: `tls-set CERT KEY` uses your certificate (readable by `nmb-collector`; restart after).
+   Without one the server makes a self-signed certificate in its folder; `fingerprint` prints its
+   SHA-256 for the box owners. Plain HTTP only with `--plain` on a loopback address, for a TLS
+   proxy on the same machine (then pass `--trust-proxy 127.0.0.1` so the per-address limits use
+   the proxy's `X-Forwarded-For`).
+
+Limits: 8 MiB a body, 64 MiB of bodies in memory, 4 decodes at once, 512 connections (32 per
+address, IPv6 per /64), 20 requests without a valid key from one address lock it out for 10
+minutes, 60 requests a minute per one-box key and 40 per box, 500,000 speed tests, 2,000,000 ping
+hours and 200,000 events per box (then 507). A Python collector's `collector.json` and
+`collector.db` open as they are (stop the Python service first).
