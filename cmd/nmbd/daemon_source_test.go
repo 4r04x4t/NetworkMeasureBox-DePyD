@@ -189,7 +189,7 @@ func TestRouterdNamesAreTheReviewedOnes(t *testing.T) {
 		// are given is built by internal/fulld, which names no way in (its TestOnlyValuesOfRouterd).
 		fullSource + " Run": 1, fullSource + " Status": 1, fullSource + " Results": 1, fullSource + " SpeedTest": 1,
 		fullSource + " CallRoot":    1,  // P-02: updateEntry; N-07: wifiEntry asks the daemon, behind Require
-		fullSource + " RefuseStart": 13, // SETTINGS-ALL: startConfig; M-10: --ookla-*; N-03: modeEntry; C-02c: importPython; P-02: updateEntry; N-07: wifiEntry
+		fullSource + " RefuseStart": 14, // SETTINGS-ALL: startConfig; M-10: --ookla-*; N-03: modeEntry; C-02c: importPython; P-02: updateEntry; N-07: wifiEntry; P-09s: addonCheck
 		// RT-WEB-2: where the web page's own speed settings live (the stick's mount-checked opener,
 		// the file's rule, the engine's limits): the result type of routerWebSettings and its literal.
 		// It is handed into WebDeps and its reader into the settings read; nothing is opened here.
@@ -246,7 +246,7 @@ var reviewedFiles = map[string]struct {
 	// M-17: --speedtest runs LibreSpeed (general); P-10a: the daemon body and its clients
 	// (routerd, behind sandbox.Require), their values (fulld), the refusal's clock, and the web
 	// page's login client on standard input (login, os, fmt)
-	"profile_full.go": {"!router", []string{"context", "errors", "fmt", "io", "nmb/internal/clock", "nmb/internal/fulld", "nmb/internal/routerd",
+	"profile_full.go": {"!router", []string{"context", "errors", "fmt", "io", "nmb/internal/addons/check", "nmb/internal/clock", "nmb/internal/fulld", "nmb/internal/routerd",
 		"nmb/internal/sandbox", "nmb/internal/speed/general", "nmb/internal/web/login", "os", "strings"}},
 	// SETTINGS-ALL: the parser of --config-list, --config-get and --config-set (the run is
 	// profile_full.go's startConfig, behind sandbox.Require)

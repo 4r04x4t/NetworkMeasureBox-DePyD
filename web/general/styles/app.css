@@ -173,3 +173,8 @@ button[type="submit"]:disabled { color: var(--nmb-text_muted); background: var(-
 .kv { display: grid; grid-template-columns: minmax(10rem, max-content) 1fr; gap: .125rem 1rem; }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+/* theme add-ons (package P-09s): the list rows, the colour swatches (disabled colour fields holding a checked #rrggbb) */
+.themes { display: flex; flex-direction: column; gap: .75rem; }
+.theme-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .5rem 0; border-top: 1px solid var(--nmb-border); }
+.swatches { display: flex; gap: 2px; }
+.swatch { width: 1.5rem; height: 1.5rem; padding: 0; min-height: 0; }

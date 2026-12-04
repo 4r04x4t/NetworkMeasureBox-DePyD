@@ -122,6 +122,15 @@
       ]
     },
     {
+      "id": "appearance",
+      "path": "/appearance",
+      "title_key": "page.appearance.title",
+      "label_key": "page.appearance.label",
+      "topics": [
+        "status"
+      ]
+    },
+    {
       "id": "outages",
       "path": "/outages",
       "title_key": "page.outages.title",

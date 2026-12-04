@@ -1,0 +1,19 @@
+# The add-on checker's socket (package P-09s; brief P-09 5.2). nmbd has no fork or exec under its
+# seccomp filter, so it cannot start the checker itself: it connects here and systemd starts one
+# throw-away nmb-addon-check@.service per connection, the connection on its standard input and
+# output. Only user nmbd may connect (the socket is 0600, owned by nmbd).
+[Unit]
+Description=NetworkMeasureBox add-on checker socket
+
+[Socket]
+ListenStream=/run/nmb-addon-check/check.sock
+SocketUser=nmbd
+SocketGroup=nmbd
+SocketMode=0600
+DirectoryMode=0755
+Accept=yes
+MaxConnections=2
+MaxConnectionsPerSource=2
+
+[Install]
+WantedBy=sockets.target

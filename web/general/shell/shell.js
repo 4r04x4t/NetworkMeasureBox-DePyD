@@ -230,7 +230,7 @@ function notFound(main) {
 }
 function context(root, def) {
   return {
-    root, t, code, fmt, el, add, bind, state, show, rows, api, post, notice, say, toast, refresh: readSession,
+    root, t, code, fmt, el, add, bind, state, show, rows, api, post, notice, say, toast, refresh: readSession, theme: applyTheme,
     param(name) {
       return def.params && def.params.includes(name) ? new URLSearchParams(location.search).get(name) : null;
     },
@@ -277,6 +277,17 @@ async function open(pathname) {
   }
   return undefined;
 }
+// Theme add-ons (package P-09s): the owner's chosen theme is a style sheet the box writes from checked colours (GET /api/theme/active.css, owner only, empty for the built-in look). It is linked after app.css only after a login, fetched anew on each login and on a choice, and switched off in the login view and after a logout. Nothing is kept in the browser.
+let themeTurn = 0;
+function clearTheme() { const l = byId('theme'); if (l) l.disabled = true; }
+function applyTheme() {
+  const l = byId('theme');
+  if (!l) return Promise.resolve();
+  themeTurn += 1;
+  l.href = '/api/theme/active.css?v=' + themeTurn;
+  l.disabled = false;
+  return Promise.resolve();
+}
 // readSession: the session answer; its CSRF token is kept for the POSTs of this tab, in memory only.
 async function readSession() {
   const s = await api('/api/auth/session');
@@ -298,6 +309,7 @@ function form(titleKey, introKey) {
 }
 // loginView(why): the login form in place of the page; the address is kept, so the page the address names opens after the login. The password goes in a POST body only.
 function loginView(why) {
+  clearTheme();
   csrf = '';
   mustChange = false;
   show(doc.getElementById('logout'), false);
@@ -390,6 +402,7 @@ async function enter(url) {
   try { s = await readSession(); } catch (e) { notice(e.key); return; }
   if (s.authenticated !== true) { loginView(''); return; }
   show(doc.getElementById('logout'), true);
+  if (!mustChange) applyTheme();
   open(url.pathname).then(boxHeader);
 }
 function go(url, push) {
