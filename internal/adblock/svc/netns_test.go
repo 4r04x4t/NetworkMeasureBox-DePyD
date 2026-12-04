@@ -32,14 +32,7 @@ func TestServeInNamespace(t *testing.T) {
 		lanIP, wanIP, ispIP := topology(b, box, cl, isp)
 		stopFake := resolverIn(t, isp, ispIP)
 		defer stopFake()
-		dir := t.TempDir()
-		s := New(nmbclock.New(nil, nil), Store{Dir: dir})
-		s.LANPath = filepath.Join(dir, "lan.json")
-		s.pool.Exchange = func(ctx context.Context, to netip.AddrPort, q upstream.Question, dl func(time.Duration) time.Time) (a *dns.Msg, err error) {
-			err = box.Do(func() (e error) { a, e = upstream.Exchange(ctx, to, q, dl); return e })
-			return a, err
-		}
-		s.pool.Set([]netip.AddrPort{netip.AddrPortFrom(ispIP, 53)}, nil)
+		s := bedService(t, box, ispIP)
 		s.Resolver = func() []netip.Addr { return []netip.Addr{ispIP} } // the line's resolver, chosen again when the file changes
 		s.h.Policy.Store(&serve.Policy{Blocking: true, Rules: &match.Rules{List: match.Build([]string{"ads.example.com"})}})
 		ctx, cancel := context.WithCancel(context.Background())
@@ -49,46 +42,23 @@ func TestServeInNamespace(t *testing.T) {
 		if l, _ := s.ls.where(); l.Link != "" {
 			t.Fatal("listening without a published LAN")
 		}
-		raw, _ := json.Marshal(LAN{Link: "lan0", Addr: netip.PrefixFrom(lanIP, 24).String()})
-		if err := os.WriteFile(s.LANPath, raw, 0o600); err != nil {
-			t.Fatal(err)
-		}
+		publishLAN(t, s, lanIP)
 		follow()
 		lan := netip.AddrPortFrom(lanIP, 53)
-		for _, tcp := range []bool{false, true} {
-			if a := askIn(t, cl, lan, "ads.example.com.", tcp); a == nil || a.Answer[0].(*dns.A).A.String() != "0.0.0.0" {
-				t.Fatalf("tcp %v: not blocked: %v", tcp, a)
-			}
-			if a := askIn(t, cl, lan, "www.example.com.", tcp); a == nil || a.Answer[0].(*dns.A).A.String() != "192.0.2.7" {
-				t.Fatalf("tcp %v: not forwarded: %v", tcp, a)
-			}
-		}
+		expectFiltered(t, "lan", cl, lan)
 		if a := askIn(t, isp, netip.AddrPortFrom(wanIP, 53), "www.example.com.", false); a != nil {
 			t.Fatal("answered on the WAN")
 		}
 		// the access point's segment: listed in segments, served on its own link and address
 		apIP, apc := segment(b, box)
-		raw, _ = json.Marshal(LAN{Link: "lan0", Addr: netip.PrefixFrom(lanIP, 24).String(), Segments: []Segment{{Link: "ap0", Addr: netip.PrefixFrom(apIP, 24).String()}}})
-		if err := os.WriteFile(s.LANPath, raw, 0o600); err != nil {
-			t.Fatal(err)
-		}
+		publishLAN(t, s, lanIP, Segment{Link: "ap0", Addr: netip.PrefixFrom(apIP, 24).String()})
 		follow()
 		ap := netip.AddrPortFrom(apIP, 53)
-		for _, tcp := range []bool{false, true} {
-			if a := askIn(t, apc, ap, "ads.example.com.", tcp); a == nil || a.Answer[0].(*dns.A).A.String() != "0.0.0.0" {
-				t.Fatalf("ap tcp %v: not blocked: %v", tcp, a)
-			}
-			if a := askIn(t, apc, ap, "www.example.com.", tcp); a == nil || a.Answer[0].(*dns.A).A.String() != "192.0.2.7" {
-				t.Fatalf("ap tcp %v: not forwarded: %v", tcp, a)
-			}
-		}
+		expectFiltered(t, "ap", apc, ap)
 		if a := askIn(t, cl, lan, "www.example.com.", false); a == nil {
 			t.Fatal("the LAN stopped answering with the segment")
 		}
-		raw, _ = json.Marshal(LAN{Link: "lan0", Addr: netip.PrefixFrom(lanIP, 24).String()})
-		if err := os.WriteFile(s.LANPath, raw, 0o600); err != nil {
-			t.Fatal(err)
-		}
+		publishLAN(t, s, lanIP)
 		follow()
 		if a := askIn(t, apc, ap, "www.example.com.", false); a != nil {
 			t.Fatal("still answering on the segment after it left the file")
@@ -99,6 +69,48 @@ func TestServeInNamespace(t *testing.T) {
 			t.Fatal("still answering after the LAN went away")
 		}
 	})
+}
+
+// Answers of the fake resolver and the block list.
+const (
+	blockedA   = "0.0.0.0"
+	forwardedA = "192.0.2.7"
+)
+
+// expectFiltered: over UDP and TCP the client node n gets the blocked name sinkholed and the
+// other name forwarded from the server at to.
+func expectFiltered(t *testing.T, where string, n *netns.Node, to netip.AddrPort) {
+	t.Helper()
+	for _, tcp := range []bool{false, true} {
+		if a := askIn(t, n, to, "ads.example.com.", tcp); a == nil || a.Answer[0].(*dns.A).A.String() != blockedA {
+			t.Fatalf("%s tcp %v: not blocked: %v", where, tcp, a)
+		}
+		if a := askIn(t, n, to, "www.example.com.", tcp); a == nil || a.Answer[0].(*dns.A).A.String() != forwardedA {
+			t.Fatalf("%s tcp %v: not forwarded: %v", where, tcp, a)
+		}
+	}
+}
+
+// bedService is a service whose upstream pool exchanges from the box node with the ISP resolver.
+func bedService(t *testing.T, box *netns.Node, ispIP netip.Addr) *Service {
+	dir := t.TempDir()
+	s := New(nmbclock.New(nil, nil), Store{Dir: dir})
+	s.LANPath = filepath.Join(dir, "lan.json")
+	s.pool.Exchange = func(ctx context.Context, to netip.AddrPort, q upstream.Question, dl func(time.Duration) time.Time) (a *dns.Msg, err error) {
+		err = box.Do(func() (e error) { a, e = upstream.Exchange(ctx, to, q, dl); return e })
+		return a, err
+	}
+	s.pool.Set([]netip.AddrPort{netip.AddrPortFrom(ispIP, 53)}, nil)
+	return s
+}
+
+// publishLAN writes the LAN file netd publishes: the LAN on lan0 and the given segments.
+func publishLAN(t *testing.T, s *Service, lanIP netip.Addr, segs ...Segment) {
+	t.Helper()
+	raw, _ := json.Marshal(LAN{Link: "lan0", Addr: netip.PrefixFrom(lanIP, 24).String(), Segments: segs})
+	if err := os.WriteFile(s.LANPath, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // topology: box lan0 to the client, box wan0 to the ISP node; it gives the box's LAN and WAN
