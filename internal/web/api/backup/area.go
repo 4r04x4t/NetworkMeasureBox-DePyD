@@ -58,6 +58,11 @@ type Deps struct {
 	AdblockDo func(context.Context, Op) (bool, string, error)
 	WGDo      func(context.Context, Op) (bool, string, error)
 	Audit     func(event string, names []string) // nil: none
+	// Files is the state folder's stored backups (brief GAPS 1); nil: the stored routes answer
+	// unavailable.
+	Files Files
+	// Reset is what a factory reset may erase besides the override file.
+	Reset Reset
 }
 
 // Registrar is where the area puts its routes (*server.Server).
@@ -92,6 +97,11 @@ func (a *Area) Register(r Registrar) error {
 		{ID: RouteRestore, Method: http.MethodPost, Pattern: base + "/restore", Role: server.RoleOwner, Rate: server.RateAction, MaxBody: body,
 			Body: []server.Field{file, {Name: memberPW, Kind: server.KindStr, Required: true, Min: 1, Max: maxPassword}}, Handler: a.serveRestore},
 	} {
+		if err := r.Register(rt); err != nil {
+			return err
+		}
+	}
+	for _, rt := range a.storedRoutes() {
 		if err := r.Register(rt); err != nil {
 			return err
 		}

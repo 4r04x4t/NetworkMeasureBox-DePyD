@@ -175,6 +175,7 @@ func (p Places) LoginOwner() login.Owner {
 // Deps wires the daemon body to the machine on the places p, without the signals (WithSignals).
 // The clock is made inside the body from the boot source.
 func Deps(p Places, stdout, stderr io.Writer) routerd.Deps {
+	p.eraseMarkedHistory() // a factory reset's history erase (brief GAPS 1), before anything is opened
 	return routerd.Deps{
 		Boot:            routerd.NewBootSource(),
 		Folder:          p.Folder(),
@@ -378,7 +379,7 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	g := p.newGeneralWeb(gl)
 	g.areas = append(g.areas, p.updateArea(clk)) // package P-02
 	if links != nil {
-		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), adblockArea(clk), wgArea(clk), p.backupArea(clk))
+		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), adblockArea(clk), wgArea(clk), p.backupArea(clk), p.dyndnsArea(clk))
 	}
 	w := &loginWatch{state: p.WebLoginState, clk: clk}
 	d.General, d.Outages, d.Status = g.build, g.setOutages, g.setFeed
