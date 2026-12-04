@@ -189,10 +189,25 @@ func startClearSecret(stdout, stderr io.Writer) int {
 	return general.ClearSecret(secretPath, lock, stdout, stderr)
 }
 
-// --pair and --check are the router's: in this build a chat that is not listed is told its id
-// when it writes to the bot.
-func startPair(_, stderr io.Writer) int  { return notInBuild("--pair", stderr) }
-func startCheck(_, stderr io.Writer) int { return notInBuild("--check", stderr) }
+// --pair and --check of this build (package BOT-WEB): as root, with the root secret file, the
+// seccomp filter on before the first call to Telegram. The web page's root helper runs them.
+func startPair(stdout, stderr io.Writer) int  { return general.Pair(rootCommand(stdout, stderr)) }
+func startCheck(stdout, stderr io.Writer) int { return general.Check(rootCommand(stdout, stderr)) }
+
+func rootCommand(stdout, stderr io.Writer) general.Command {
+	clk := clock.New(nmbdlink.NewBootSource(), nil)
+	return general.Command{
+		Secret: func() (secret.Settings, secret.Reason) {
+			if os.Geteuid() != rootUID {
+				return secret.Settings{}, secret.ReasonNotRoot
+			}
+			return secret.Read(secretPath, secret.Owner{UID: rootUID, GID: rootUID})
+		},
+		Lock: lock,
+		API:  func(t secret.Token) general.CommandAPI { return tgapi.New(clk, t, userAgent) },
+		Now:  clk.Wall, Stdout: stdout, Stderr: stderr,
+	}
+}
 
 // botSettings asks nmbd once for the bot's settings set from the web page or the CLI (package
 // BOTCONF); without an answer (nmbd not up yet) none: the watch applies them when nmbd answers.

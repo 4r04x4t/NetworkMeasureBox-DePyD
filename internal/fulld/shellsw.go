@@ -34,13 +34,16 @@ func (p Places) shellArea(clk clock.Clock) area {
 }
 
 // writeWant replaces the request file atomically inside nmbd's own folder.
-func writeWant(dir string, b []byte) error {
+func writeWant(dir string, b []byte) error { return writeIn(dir, "want", b) }
+
+// writeIn replaces the file name in dir atomically, mode 0600, without leaving dir.
+func writeIn(dir, name string, b []byte) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	const tmp, name = "want.tmp", "want"
+	tmp := name + ".tmp"
 	_ = root.Remove(tmp)
 	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
