@@ -49,7 +49,7 @@ func (p Places) backupDeps(dial netdsvc.Dial, clk clock.Clock, audit func(string
 		WGDo:      func(ctx context.Context, op backup.Op) (bool, string, error) { return wgDo(ctx, clk, op) },
 		Audit:     audit,
 		Files:     storedFiles{p},
-		Reset:     backup.Reset{EraseHistory: p.markHistoryErase, PageFiles: func() error { return p.removePageFiles(dial, clk) }},
+		Reset:     p.resetDeps(func() error { return p.removePageFiles(dial, clk) }),
 	}
 }
 

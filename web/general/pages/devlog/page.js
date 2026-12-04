@@ -4,7 +4,8 @@
 // each service; POST /api/dev/log-level {component, level, minutes} raises a level for a while
 // (minutes 0 resets; never saved); GET /api/dev/diagnostics the bundle the page downloads. The
 // level buttons count the lines shown; "clear view" hides the lines read so far; the live tail
-// follows the status feed. Every value is text.
+// follows the status feed. Every value is text. GET /api/crashes lists the crashes nmbd found
+// at its start (masked first lines of the trace); POST /api/crashes/clear deletes the list.
 
 let c = null;
 let n = null;
@@ -61,6 +62,32 @@ function build() {
     c.add(c.el('div', 'scroll'), c.add(c.el('table'), c.add(c.el('thead'), head), w.lvTable)), w.lvMsg);
   c.rootCard(c.t('devlog.lines_title'), pills,
     c.add(c.el('p'), w.svc, w.q, w.pause, w.dl, w.clear, w.diag), w.missing, w.msg, w.out);
+  w.crash = c.el('pre', 'log');
+  w.cmsg = c.el('p', 'notice');
+  w.cmsg.setAttribute('role', 'alert');
+  c.rootCard(c.t('devlog.crash_title'), c.el('p', 'muted', c.t('devlog.crash_hint')),
+    c.add(c.el('p'), c.button(c.t('devlog.download'), () => save('nmb-crashes-' + stamp() + '.log', 'text/plain', w.crash.textContent)),
+      c.button(c.t('devlog.crash_clear'), () => crashes('/api/crashes/clear'))), w.cmsg, w.crash);
+  crashes('');
+}
+
+function crashText(x) {
+  const e = c.obj(x);
+  return [c.fmt.time(c.num(e.found_ts) * 1000) || '', c.str(e.program), c.str(e.version)].join(' ') + '\n' + c.str(e.head);
+}
+
+async function crashes(clear) {
+  const mine = c;
+  const w = n.w;
+  try {
+    const v = c.obj(clear ? await c.post(clear, { confirm: 'YES' }) : await c.api('/api/crashes'));
+    if (c !== mine || !n) return;
+    const l = c.arr(v.crashes);
+    c.bind(w.crash, l.map(crashText).join('\n\n'));
+    c.say(w.cmsg, l.length ? '' : 'devlog.crash_none');
+  } catch {
+    if (c === mine && n) c.say(w.cmsg, 'devlog.unreachable');
+  }
 }
 
 const lastTime = (lines) => (lines.length ? c.str(c.obj(c.obj(lines[lines.length - 1]).record).time) : '');
