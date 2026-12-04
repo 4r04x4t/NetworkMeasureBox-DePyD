@@ -76,6 +76,12 @@ func TestCheckForwards(t *testing.T) {
 	if _, code := CheckForwards(long, lan24(), 0); code != "too_many" {
 		t.Errorf("too many: %q", code)
 	}
+}
+
+// TestActiveForwards: the controller takes only a valid list and turns each forward off for
+// the reason that applies (no LAN, the VPN's port, a LAN that moved).
+func TestActiveForwards(t *testing.T) {
+	ok := PortForward{Proto: ProtoTCP, Port: 8443, To: lanHost(10), ToPort: 443}
 	c := &Controller{}
 	if c.SetForwards([]PortForward{ok, ok}) || !c.SetForwards([]PortForward{ok}) || len(c.Forwards()) != 1 {
 		t.Error("controller list")

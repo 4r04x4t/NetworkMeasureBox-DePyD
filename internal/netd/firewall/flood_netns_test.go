@@ -14,32 +14,31 @@ import (
 	"nmb/platform/linux/sockdiag"
 )
 
+// Flood sizes and the forward cap the namespace tests use.
+const (
+	floodSYNs     = 5000
+	floodEchoes   = 2000
+	floodEchoSeen = 1000
+	floodClosed   = 4444 // a WAN port nothing listens on
+	fwdLimit      = 10
+	fwdExtra      = 5
+	fwdPort       = 8443
+	fwdSvc        = 9443
+)
+
 // SEC-FLOOD T-FLOOD-1: router mode under a SYN flood and an ICMP echo flood from the WAN: the
 // LAN client still reaches the box and the internet, the counters rise, the alert rises, and
 // the WAN's own service still answers a normal client afterwards.
 func TestRouterFloodInNamespace(t *testing.T) {
 	tier.Need(t, tier.Netns, tier.Feature("box"))
 	netns.Run(t, func(b *netns.Bed) {
-		box, cl, up := b.Node("box"), b.Node("cl"), b.Node("up")
-		b.Cable(box, "lan0", cl, "c0")
-		b.Cable(box, "wan0", up, "u0")
-		b.Addr(box, "lan0", netip.PrefixFrom(lanIP(1), 24))
-		b.Addr(cl, "c0", netip.PrefixFrom(lanIP(2), 24))
-		b.Addr(box, "wan0", netip.PrefixFrom(wan(1), 24))
-		b.Addr(up, "u0", netip.PrefixFrom(wan(2), 24))
-		b.Route(cl, netip.MustParsePrefix("0.0.0.0/0"), lanIP(1))
+		box, cl, up := routerBed(b)
 		listenAt(t, box, netip.AddrPortFrom(lanIP(1), PortSSH), false)
 		listenAt(t, box, netip.AddrPortFrom(wan(1), PortIperf3), false)
 		listenAt(t, up, netip.AddrPortFrom(wan(2), echoPort), true)
 		ctx := tier.RealDeadline(t, 60*time.Second)
 		c := &Controller{Enforce: func() (bool, string) { return false, "off" }, Conns: sockdiag.Established, Clock: clock.New(nil, nil)}
-		var held net.Conn
-		if err := cl.Do(func() (err error) {
-			held, err = net.Dial("tcp", netip.AddrPortFrom(lanIP(1), PortSSH).String())
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
+		held := ownerSession(t, cl)
 		defer func() { _ = held.Close() }()
 		c.SetRouter(&RouterLinks{LAN: "lan0", WAN: "wan0"})
 		if err := fwdStep(box, ctx, c); err != nil {
@@ -49,17 +48,7 @@ func TestRouterFloodInNamespace(t *testing.T) {
 			t.Fatalf("flood table: %+v", st.Flood)
 		}
 		time.Sleep(time.Second)
-		if err := up.Do(func() error {
-			for _, port := range []uint16{PortIperf3, 4444} {
-				if n, err := flood.SYN(wan(2), netip.AddrPortFrom(wan(1), port), 5000); err != nil || n == 0 {
-					return fmt.Errorf("syn flood: %d %v", n, err)
-				}
-			}
-			if n, err := flood.Echo(wan(1), 2000); err != nil || n == 0 {
-				return fmt.Errorf("echo flood: %d %v", n, err)
-			}
-			return nil
-		}); err != nil {
+		if err := up.Do(floodWAN); err != nil {
 			t.Fatal(err)
 		}
 		if seen, err := via(cl); err != nil || seen == "" { // the LAN keeps working
@@ -69,21 +58,27 @@ func TestRouterFloodInNamespace(t *testing.T) {
 			t.Fatal(err)
 		}
 		f := c.Status().Flood
-		if f == nil || f.Counters[CountSynSrc] < 5000 || f.Counters[CountEcho] < 1000 || !f.Alert || f.Alerts != 1 {
+		if f == nil || f.Counters[CountSynSrc] < floodSYNs || f.Counters[CountEcho] < floodEchoSeen || !f.Alert || f.Alerts != 1 {
 			t.Fatalf("after the flood: %+v", f)
 		}
 		time.Sleep(2 * time.Second) // the source's bucket refills
-		if err := up.Do(func() error {
-			d := net.Dialer{Timeout: time.Second}
-			cn, err := d.Dial("tcp", netip.AddrPortFrom(wan(1), PortIperf3).String())
-			if err == nil {
-				_ = cn.Close()
-			}
-			return err
-		}); err == nil {
+		if reach(up, PortIperf3) == nil {
 			t.Error("iperf3 open on the WAN in router mode") // still closed: the flood table opens nothing
 		}
 	})
+}
+
+// floodWAN sends the SYN floods and the echo flood at the box's WAN address.
+func floodWAN() error {
+	for _, port := range []uint16{PortIperf3, floodClosed} {
+		if n, err := flood.SYN(wan(2), netip.AddrPortFrom(wan(1), port), floodSYNs); err != nil || n == 0 {
+			return fmt.Errorf("syn flood: %d %v", n, err)
+		}
+	}
+	if n, err := flood.Echo(wan(1), floodEchoes); err != nil || n == 0 {
+		return fmt.Errorf("echo flood: %d %v", n, err)
+	}
+	return nil
 }
 
 // SEC-FLOOD2 T-FLOOD-2: a forwarded port's open connections per source are capped at
@@ -92,33 +87,15 @@ func TestRouterFloodInNamespace(t *testing.T) {
 func TestForwardConnLimitInNamespace(t *testing.T) {
 	tier.Need(t, tier.Netns, tier.Feature("box"))
 	netns.Run(t, func(b *netns.Bed) {
-		box, cl, up := b.Node("box"), b.Node("cl"), b.Node("up")
-		b.Cable(box, "lan0", cl, "c0")
-		b.Cable(box, "wan0", up, "u0")
-		b.Addr(box, "lan0", netip.PrefixFrom(lanIP(1), 24))
-		b.Addr(cl, "c0", netip.PrefixFrom(lanIP(2), 24))
-		b.Addr(box, "wan0", netip.PrefixFrom(wan(1), 24))
-		b.Addr(up, "u0", netip.PrefixFrom(wan(2), 24))
-		b.Route(cl, netip.MustParsePrefix("0.0.0.0/0"), lanIP(1))
-		const svc = 9443
-		listenAt(t, cl, netip.AddrPortFrom(lanIP(2), svc), false) // holds every connection open
+		box, cl, up := routerBed(b)
+		listenAt(t, cl, netip.AddrPortFrom(lanIP(2), fwdSvc), false) // holds every connection open
 		ctx := tier.RealDeadline(t, 60*time.Second)
-		const limit = 10
-		c := &Controller{Enforce: func() (bool, string) { return false, "off" }, Conns: sockdiag.Established, Clock: clock.New(nil, nil),
-			Flood: func() FloodConfig { f := DefaultFlood(); f.ConnsPerSource = limit; return f }}
-		lan := netip.PrefixFrom(lanIP(1), 24)
-		c.LAN = func() netip.Prefix { return lan }
+		c := connLimitController()
 		listenAt(t, box, netip.AddrPortFrom(lanIP(1), PortSSH), false)
-		var guard net.Conn // the owner's session the guard keeps
-		if err := cl.Do(func() (err error) {
-			guard, err = net.Dial("tcp", netip.AddrPortFrom(lanIP(1), PortSSH).String())
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
+		guard := ownerSession(t, cl)
 		defer func() { _ = guard.Close() }()
 		c.SetRouter(&RouterLinks{LAN: "lan0", WAN: "wan0"})
-		if !c.SetForwards([]PortForward{{Proto: ProtoTCP, Port: 8443, To: lanIP(2), ToPort: svc}}) {
+		if !c.SetForwards([]PortForward{{Proto: ProtoTCP, Port: fwdPort, To: lanIP(2), ToPort: fwdSvc}}) {
 			t.Fatal("forward not taken")
 		}
 		if err := fwdStep(box, ctx, c); err != nil {
@@ -127,46 +104,57 @@ func TestForwardConnLimitInNamespace(t *testing.T) {
 		if st := c.Status(); st.State != StateVerified || st.PortForwards != 1 {
 			t.Fatalf("status %+v", st)
 		}
-		var held []net.Conn
-		defer func() {
-			for _, h := range held {
-				_ = h.Close()
-			}
-		}()
-		failed := 0
-		_ = up.Do(func() error {
-			d := net.Dialer{Timeout: 700 * time.Millisecond}
-			for range limit + 5 {
-				cn, err := d.Dial("tcp", netip.AddrPortFrom(wan(1), 8443).String())
-				if err != nil {
-					failed++
-					continue
-				}
-				held = append(held, cn)
-			}
-			return nil
-		})
-		if len(held) != limit || failed != 5 {
-			t.Fatalf("%d connections open, %d refused; want %d and 5", len(held), failed, limit)
+		held, failed := dialForwards(up, fwdLimit+fwdExtra)
+		defer closeAll(&held)
+		if len(held) != fwdLimit || failed != fwdExtra {
+			t.Fatalf("%d connections open, %d refused; want %d and %d", len(held), failed, fwdLimit, fwdExtra)
 		}
 		if err := step(box, ctx, c); err != nil {
 			t.Fatal(err)
 		}
-		if f := c.Status().Flood; f == nil || f.Counters[CountFwdConn] < 5 {
+		if f := c.Status().Flood; f == nil || f.Counters[CountFwdConn] < fwdExtra {
 			t.Fatalf("forward_conns not counted: %+v", f)
 		}
 		_ = held[0].Close() // one closes: one more fits
 		held = held[1:]
 		time.Sleep(300 * time.Millisecond)
-		if err := up.Do(func() error {
-			d := net.Dialer{Timeout: time.Second}
-			cn, err := d.Dial("tcp", netip.AddrPortFrom(wan(1), 8443).String())
-			if err == nil {
-				held = append(held, cn)
-			}
-			return err
-		}); err != nil {
-			t.Errorf("a connection under the cap again: %v", err)
+		more, failed := dialForwards(up, 1)
+		held = append(held, more...)
+		if failed != 0 {
+			t.Error("a connection under the cap again: refused")
 		}
 	})
+}
+
+// connLimitController is a controller with the forward cap at fwdLimit and the LAN of routerBed.
+func connLimitController() *Controller {
+	lan := netip.PrefixFrom(lanIP(1), 24)
+	return &Controller{Enforce: func() (bool, string) { return false, "off" }, Conns: sockdiag.Established, Clock: clock.New(nil, nil),
+		Flood: func() FloodConfig { f := DefaultFlood(); f.ConnsPerSource = fwdLimit; return f },
+		LAN:   func() netip.Prefix { return lan }}
+}
+
+// dialForwards opens n connections from the upstream to the forwarded port and keeps the ones
+// that connect; it returns them and how many were refused.
+func dialForwards(up *netns.Node, n int) (held []net.Conn, failed int) {
+	_ = up.Do(func() error {
+		d := net.Dialer{Timeout: 700 * time.Millisecond}
+		for range n {
+			cn, err := d.Dial("tcp", netip.AddrPortFrom(wan(1), fwdPort).String())
+			if err != nil {
+				failed++
+				continue
+			}
+			held = append(held, cn)
+		}
+		return nil
+	})
+	return held, failed
+}
+
+// closeAll closes every connection in *held.
+func closeAll(held *[]net.Conn) {
+	for _, h := range *held {
+		_ = h.Close()
+	}
 }

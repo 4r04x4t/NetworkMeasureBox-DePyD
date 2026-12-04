@@ -59,6 +59,32 @@ func via(n *netns.Node) (string, error) {
 	return seen, err
 }
 
+// routerBed cables the box between a LAN client (cl) and an upstream host on the WAN (up).
+func routerBed(b *netns.Bed) (box, cl, up *netns.Node) {
+	box, cl, up = b.Node("box"), b.Node("cl"), b.Node("up")
+	b.Cable(box, "lan0", cl, "c0")
+	b.Cable(box, "wan0", up, "u0")
+	b.Addr(box, "lan0", netip.PrefixFrom(lanIP(1), 24))
+	b.Addr(cl, "c0", netip.PrefixFrom(lanIP(2), 24))
+	b.Addr(box, "wan0", netip.PrefixFrom(wan(1), 24))
+	b.Addr(up, "u0", netip.PrefixFrom(wan(2), 24))
+	b.Route(cl, netip.MustParsePrefix("0.0.0.0/0"), lanIP(1))
+	return box, cl, up
+}
+
+// ownerSession opens the owner's SSH session from the LAN client, the one the guard keeps.
+func ownerSession(t *testing.T, cl *netns.Node) net.Conn {
+	t.Helper()
+	var held net.Conn
+	if err := cl.Do(func() (err error) {
+		held, err = net.Dial("tcp", netip.AddrPortFrom(lanIP(1), PortSSH).String())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return held
+}
+
 // fwdStep is step with ip_forward of the box's namespace as the forwarding target.
 func fwdStep(n *netns.Node, ctx context.Context, c *Controller) error {
 	if err := n.Do(func() error {
@@ -76,14 +102,7 @@ func fwdStep(n *netns.Node, ctx context.Context, c *Controller) error {
 func TestRouterInNamespace(t *testing.T) {
 	tier.Need(t, tier.Netns, tier.Feature("box"))
 	netns.Run(t, func(b *netns.Bed) {
-		box, cl, up := b.Node("box"), b.Node("cl"), b.Node("up")
-		b.Cable(box, "lan0", cl, "c0")
-		b.Cable(box, "wan0", up, "u0")
-		b.Addr(box, "lan0", netip.PrefixFrom(lanIP(1), 24))
-		b.Addr(cl, "c0", netip.PrefixFrom(lanIP(2), 24))
-		b.Addr(box, "wan0", netip.PrefixFrom(wan(1), 24))
-		b.Addr(up, "u0", netip.PrefixFrom(wan(2), 24))
-		b.Route(cl, netip.MustParsePrefix("0.0.0.0/0"), lanIP(1))
+		box, cl, up := routerBed(b)
 		listenAt(t, box, netip.AddrPortFrom(lanIP(1), PortSSH), false)
 		listenAt(t, box, netip.AddrPortFrom(wan(1), PortIperf3), false)
 		listenAt(t, up, netip.AddrPortFrom(wan(2), echoPort), true)
@@ -142,14 +161,7 @@ func routerCheck(ctx context.Context, box, cl, up *netns.Node, c *Controller) er
 func TestPortForwardInNamespace(t *testing.T) {
 	tier.Need(t, tier.Netns, tier.Feature("box"))
 	netns.Run(t, func(b *netns.Bed) {
-		box, cl, up := b.Node("box"), b.Node("cl"), b.Node("up")
-		b.Cable(box, "lan0", cl, "c0")
-		b.Cable(box, "wan0", up, "u0")
-		b.Addr(box, "lan0", netip.PrefixFrom(lanIP(1), 24))
-		b.Addr(cl, "c0", netip.PrefixFrom(lanIP(2), 24))
-		b.Addr(box, "wan0", netip.PrefixFrom(wan(1), 24))
-		b.Addr(up, "u0", netip.PrefixFrom(wan(2), 24))
-		b.Route(cl, netip.MustParsePrefix("0.0.0.0/0"), lanIP(1))
+		box, cl, up := routerBed(b)
 		listenAt(t, box, netip.AddrPortFrom(lanIP(1), PortSSH), false)
 		listenAt(t, cl, netip.AddrPortFrom(lanIP(2), echoPort), true)
 		ctx := tier.RealDeadline(t, 30*time.Second)
