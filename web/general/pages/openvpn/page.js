@@ -10,44 +10,23 @@
 let c = null;
 let n = null;
 
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const str = (v) => (typeof v === 'string' ? v : '');
-const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const list = (v) => (Array.isArray(v) ? v : []);
-
-function input(name, max, type) {
-  const i = c.el('input');
-  i.name = name;
-  i.maxLength = max;
-  i.autocomplete = type === 'password' ? 'current-password' : 'off';
-  if (type) i.type = type;
-  return i;
-}
-
-function button(text, fn) {
-  const b = c.el('button', '', text);
-  b.type = 'button';
-  b.addEventListener('click', fn);
-  return b;
-}
-
 const row = (text, el) => c.add(c.el('label', '', text), el);
 
 function build() {
   const w = { state: c.el('p'), facts: c.el('p', 'muted'), count: c.el('p', 'muted'), note: c.el('p', 'notice'), msg: c.el('p', 'notice'),
     fwd: c.el('p'), lan: c.el('p', 'muted'), dns: c.el('p', 'muted'),
-    on: button(c.t('ovpn.switch_on'), () => toggle('on')), off: button(c.t('ovpn.switch_off'), () => toggle('off')),
+    on: c.button(c.t('ovpn.switch_on'), () => toggle('on')), off: c.button(c.t('ovpn.switch_off'), () => toggle('off')),
     clients: c.table([c.t('ovpn.col_name'), c.t('ovpn.peer_address'), c.t('ovpn.peer_online'), c.t('ovpn.peer_traffic'), c.t('ovpn.col_until'),
       c.t('ovpn.peer_action')]),
-    name: input('name', 64), endpoint: input('endpoint', 260), pw: input('current_password', 128, 'password'),
+    name: c.fieldInput('name', 64), endpoint: c.fieldInput('endpoint', 260), pw: c.fieldInput('current_password', 128, 'password'),
     issued: c.el('div'), file: c.el('p', 'muted') };
   n.w = w;
   w.msg.setAttribute('role', 'alert');
   w.profile = { name: '', text: '' };
-  c.add(w.issued, c.el('p', 'notice', c.t('ovpn.once')), w.file, c.add(c.el('p'), button(c.t('ovpn.download'), () => download()), button(c.t('ovpn.hide'), () => hideIssued())));
+  c.add(w.issued, c.el('p', 'notice', c.t('ovpn.once')), w.file, c.add(c.el('p'), c.button(c.t('ovpn.download'), () => download()), c.button(c.t('ovpn.hide'), () => hideIssued())));
   c.show(w.issued, false);
   const form = c.add(c.el('div', 'login'), c.el('h3', '', c.t('ovpn.add_title')), row(c.t('ovpn.name'), w.name),
-    row(c.t('ovpn.endpoint'), w.endpoint), row(c.t('ovpn.password'), w.pw), button(c.t('ovpn.add'), () => addClient()));
+    row(c.t('ovpn.endpoint'), w.endpoint), row(c.t('ovpn.password'), w.pw), c.button(c.t('ovpn.add'), () => addClient()));
   c.add(c.root, c.el('h1', '', c.t('page.openvpn.title')));
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('ovpn.title')), w.state, w.facts, w.count, w.note, w.fwd, w.lan, w.dns,
     c.add(c.el('p'), w.on, w.off), w.clients.el, form, w.issued, w.msg));
@@ -66,31 +45,31 @@ function buildSettings(w) {
   const lan = c.el('input');
   lan.type = 'checkbox';
   lan.name = 'lan_access';
-  w.set = { proto, lan, port: input('port', 5), subnet: input('subnet', 18), subnet6: input('subnet_ipv6', 43), dns: input('dns', 170),
-    endpoint: input('public_endpoint', 260), msg: c.el('p', 'notice') };
+  w.set = { proto, lan, port: c.fieldInput('port', 5), subnet: c.fieldInput('subnet', 18), subnet6: c.fieldInput('subnet_ipv6', 43), dns: c.fieldInput('dns', 170),
+    endpoint: c.fieldInput('public_endpoint', 260), msg: c.el('p', 'notice') };
   const s = w.set;
   s.port.inputMode = 'numeric';
   s.msg.setAttribute('role', 'alert');
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('ovpn.settings_title')),
     c.add(c.el('div', 'login'), row(c.t('ovpn.proto'), s.proto), row(c.t('ovpn.port'), s.port), row(c.t('ovpn.subnet'), s.subnet),
       row(c.t('ovpn.subnet6'), s.subnet6), row(c.t('ovpn.dns'), s.dns), row(c.t('ovpn.public_endpoint'), s.endpoint),
-      row(c.t('ovpn.lan_access'), s.lan), button(c.t('ovpn.save'), () => saveSettings())),
+      row(c.t('ovpn.lan_access'), s.lan), c.button(c.t('ovpn.save'), () => saveSettings())),
     c.el('p', 'muted', c.t('ovpn.settings_note')), s.msg));
 }
 
 function stateText(v) {
-  const st = str(v.state);
+  const st = c.str(v.state);
   if (st === 'not_installed') return c.t('ovpn.not_installed');
   if (st === 'running') return c.t('ovpn.state', { state: c.t('ovpn.running') });
-  if (st === 'failed') return c.t('ovpn.state', { state: c.t('ovpn.failed', { code: str(v.reason) }) });
+  if (st === 'failed') return c.t('ovpn.state', { state: c.t('ovpn.failed', { code: c.str(v.reason) }) });
   return c.t('ovpn.state', { state: c.t('ovpn.off') });
 }
 
 // forwarding: netd's word on the rules that let the clients out, and where they may go.
 function forwarding(v, set) {
-  const f = obj(v.forwarding);
-  const st = str(f.state);
-  if (str(v.state) !== 'running') return ['', ''];
+  const f = c.obj(v.forwarding);
+  const st = c.str(f.state);
+  if (c.str(v.state) !== 'running') return ['', ''];
   if (st === 'unreachable' || st === 'refused') return [c.t('ovpn.fwd_unreachable'), ''];
   if (st !== 'active') return [c.t('ovpn.fwd_wait', { state: st || 'off' }), ''];
   if (f.forwarding !== true) return [c.t('ovpn.fwd_off'), ''];
@@ -98,7 +77,7 @@ function forwarding(v, set) {
 }
 
 function dnsText(v) {
-  if (str(v.dns_source) === 'box') return c.t('ovpn.dns_box');
+  if (c.str(v.dns_source) === 'box') return c.t('ovpn.dns_box');
   return c.t('ovpn.dns_list');
 }
 
@@ -109,9 +88,9 @@ function online(p) {
 }
 
 function traffic(p) {
-  const s = obj(p.session);
-  const rx = num(s.rx_bytes);
-  const tx = num(s.tx_bytes);
+  const s = c.obj(p.session);
+  const rx = c.num(s.rx_bytes);
+  const tx = c.num(s.tx_bytes);
   return p.session && rx !== null && tx !== null ? c.t('ovpn.traffic', { rx, tx }) : '';
 }
 
@@ -119,43 +98,43 @@ function fillSettings(set) {
   const s = n.w.set;
   if (s.filled) return;
   s.filled = true;
-  s.proto.value = str(set.proto) === 'tcp' ? 'tcp' : 'udp';
-  s.port.value = String(num(set.port) ?? '');
-  s.subnet.value = str(set.subnet);
-  s.subnet6.value = str(set.subnet_ipv6);
-  s.dns.value = list(set.dns).map(str).join(', ');
-  s.endpoint.value = str(set.public_endpoint);
+  s.proto.value = c.str(set.proto) === 'tcp' ? 'tcp' : 'udp';
+  s.port.value = String(c.num(set.port) ?? '');
+  s.subnet.value = c.str(set.subnet);
+  s.subnet6.value = c.str(set.subnet_ipv6);
+  s.dns.value = c.arr(set.dns).map(c.str).join(', ');
+  s.endpoint.value = c.str(set.public_endpoint);
   s.lan.checked = set.lan_access === true;
 }
 
 function clientRow(p) {
   const tr = c.el('tr');
-  const s = obj(p.session);
-  const addr = [str(s.virtual4), str(s.virtual6)].filter(Boolean).join(', ');
-  for (const text of [str(p.name), addr, online(p), traffic(p), c.fmt.time((num(p.not_after) ?? 0) * 1000) || '']) {
+  const s = c.obj(p.session);
+  const addr = [c.str(s.virtual4), c.str(s.virtual6)].filter(Boolean).join(', ');
+  for (const text of [c.str(p.name), addr, online(p), traffic(p), c.fmt.time((c.num(p.not_after) ?? 0) * 1000) || '']) {
     tr.appendChild(c.el('td', '', text));
   }
-  return c.add(tr, c.add(c.el('td'), button(c.t('ovpn.delete'), () => deleteClient(str(p.name)))));
+  return c.add(tr, c.add(c.el('td'), c.button(c.t('ovpn.delete'), () => deleteClient(c.str(p.name)))));
 }
 
 function fill(v) {
   const w = n.w;
-  const set = obj(v.settings);
-  const running = str(v.state) === 'running';
-  const clients = list(v.clients).map(obj);
+  const set = c.obj(v.settings);
+  const running = c.str(v.state) === 'running';
+  const clients = c.arr(v.clients).map(c.obj);
   c.bind(w.state, stateText(v));
-  c.bind(w.facts, c.t('ovpn.facts', { proto: str(set.proto).toUpperCase(), port: num(set.port) ?? '', subnet: str(set.subnet), ula: str(set.subnet_ipv6) }));
+  c.bind(w.facts, c.t('ovpn.facts', { proto: c.str(set.proto).toUpperCase(), port: c.num(set.port) ?? '', subnet: c.str(set.subnet), ula: c.str(set.subnet_ipv6) }));
   const known = clients.filter((p) => typeof p.online === 'boolean');
   const total = clients.length;
   c.bind(w.count, running && known.length === total
     ? c.t('ovpn.count', { total, online: known.filter((p) => p.online).length }) : c.t('ovpn.count_unknown', { total }));
-  c.bind(w.note, str(v.reason) === 'register_invalid' ? c.t('ovpn.register_invalid') : '');
+  c.bind(w.note, c.str(v.reason) === 'register_invalid' ? c.t('ovpn.register_invalid') : '');
   const [fwd, lan] = forwarding(v, set);
   c.bind(w.fwd, fwd);
   c.bind(w.lan, lan);
   c.bind(w.dns, running ? dnsText(v) : '');
   fillSettings(set);
-  c.show(w.on, str(v.state) !== 'not_installed' && !running);
+  c.show(w.on, c.str(v.state) !== 'not_installed' && !running);
   c.show(w.off, running);
   c.refill(w.clients.body, clients, clientRow);
 }
@@ -163,7 +142,7 @@ function fill(v) {
 async function load() {
   const mine = c;
   try {
-    const v = obj(await c.api('/api/openvpn'));
+    const v = c.obj(await c.api('/api/openvpn'));
     if (c === mine && n) fill(v);
   } catch (e) {
     if (c === mine && n) {
@@ -194,7 +173,7 @@ async function call(path, body, after, msg) {
   c.say(out, '');
   try {
     const res = await c.post(path, body);
-    if (c === mine && n) after(obj(res));
+    if (c === mine && n) after(c.obj(res));
   } catch (e) {
     if (c === mine && n) c.say(out, errorKey(e));
   }
@@ -209,7 +188,7 @@ function addClient() {
   const body = { name: w.name.value.trim(), endpoint: w.endpoint.value.trim(), current_password: w.pw.value };
   w.pw.value = '';
   return call('/api/openvpn/clients', body, (out) => {
-    w.profile = { name: /^[A-Za-z0-9_-]{1,64}\.ovpn$/.test(str(out.file_name)) ? str(out.file_name) : 'client.ovpn', text: str(out.profile) };
+    w.profile = { name: /^[A-Za-z0-9_-]{1,64}\.ovpn$/.test(c.str(out.file_name)) ? c.str(out.file_name) : 'client.ovpn', text: c.str(out.profile) };
     c.bind(w.file, w.profile.name);
     c.show(w.issued, w.profile.text !== '');
     w.name.value = '';

@@ -15,6 +15,8 @@
 #   IPAddressDeny=           the program measures the line: it must reach Ookla's servers.
 #   PrivateNetwork=          the same.
 [Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper (tiers 1 and 3).
+OnFailure=nmb-maint.service
 Description=NetworkMeasureBox Ookla runner (native, full profile)
 StartLimitIntervalSec=60
 StartLimitBurst=5

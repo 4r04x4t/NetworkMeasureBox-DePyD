@@ -178,3 +178,108 @@ function failed(b, err) {
   const before = n && !n.hidden ? n.textContent : '';
   wait(0).then(() => { if (!placed && !said(before)) toast(err.key, 'fail', { n: err.retry === null ? '' : err.retry }); });
 }
+// actionButton(text, fn): a plain button that runs fn on a click (the pages' c.button).
+function actionButton(text, fn) {
+  const b = el('button', '', text);
+  b.type = 'button';
+  b.addEventListener('click', fn);
+  return b;
+}
+// exportCard(files) (package EXPORTS; the pages' c.exportCard): the data files of a chosen period, owner only and signed by the box; files are [text, path, csv] with csv true (a CSV download), 'dl' (a download of the report) or false (opened in a new tab).
+function exportCard(files) {
+  const pick = el('select');
+  for (const [w, text] of [['24h', t('export.24h')], ['7d', t('export.7d')], ['31d', t('export.31d')]]) {
+    const o = el('option', '', text);
+    o.value = w;
+    pick.appendChild(o);
+  }
+  pick.name = 'export_window';
+  pick.value = '24h';
+  const lang = (document.documentElement.lang || 'en').toLowerCase().replace('-', '_');
+  const links = files.map(([text, path, csv]) => {
+    const a = el('a', 'button', text);
+    a.dataset.path = path;
+    a.dataset.kind = csv === true ? 'csv' : csv || 'open';
+    if (csv === true) a.setAttribute('download', '');
+    else a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noreferrer');
+    return a;
+  });
+  const href = () => links.forEach((a) => {
+    const q = '?window=' + encodeURIComponent(pick.value) + (a.dataset.kind === 'csv' ? '' : '&lang=' + encodeURIComponent(lang)) +
+      (a.dataset.kind === 'dl' ? '&download=1' : '');
+    a.setAttribute('href', a.dataset.path + q);
+  });
+  pick.addEventListener('change', href);
+  href();
+  return add(el('section', 'card'), el('h2', '', t('export.title')), add(el('p'), add(el('label', '', t('export.window')), pick)),
+    add(el('p', 'actions'), ...links), el('p', 'hint', t('export.hint')));
+}
+// The pages' readers of an answer's untrusted values (c.str, c.obj, c.num, c.arr, c.isNum): a value of the wrong type reads as empty.
+const textOf = (v) => (typeof v === 'string' ? v : '');
+const objectOf = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const numberOf = (v) => (isNum(v) ? v : null);
+const arrayOf = (v) => (Array.isArray(v) ? v : []);
+const pickOf = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
+function pairOf(dl, label) {
+  const dd = el('dd');
+  add(dl, el('dt', '', label), dd);
+  return dd;
+}
+const pauseFor = (ms) => new Promise((done) => AbortSignal.timeout(ms).addEventListener('abort', done));
+const wordsOf = (v) => (Array.isArray(v) ? v.filter((o) => typeof o === 'string').slice(0, 64) : []);
+function addOption(sel, value, text) {
+  const o = el('option', '', text);
+  o.value = value;
+  sel.appendChild(o);
+}
+function clearNode(el) {
+  while (el.firstChild) el.removeChild(el.firstChild);
+}
+function saidEl(tag, key) {
+  const e = el(tag);
+  say(e, key);
+  return e;
+}
+function sectionOf(title, ...body) {
+  return add(el('section', 'card'), el('h2', '', title), ...body);
+}
+const knownOr = (v, text) => (v === null ? t('common.not_known') : v === undefined ? '' : text);
+function keyButton(key, fn) {
+  const b = el('button');
+  say(b, key);
+  b.type = 'button';
+  b.addEventListener('click', fn);
+  return b;
+}
+function passwordInput() {
+  const i = el('input');
+  i.type = 'password';
+  i.maxLength = 128;
+  i.autocomplete = 'current-password';
+  return i;
+}
+function keyCard(titleKey, ...kids) {
+  const h = el('h2');
+  say(h, titleKey);
+  return add(el('section', 'card'), h, ...kids);
+}
+function kvRow(label, value) {
+  return add(el('div', 'kv'), el('span', 'muted', label), el('span', '', value));
+}
+function fieldInput(name, max, type) {
+  const i = el('input');
+  i.name = name;
+  i.maxLength = max;
+  i.autocomplete = type === 'password' ? 'current-password' : 'off';
+  if (type) i.type = type;
+  return i;
+}
+function typedInput(type, name) {
+  const i = el('input');
+  i.type = type;
+  i.name = name;
+  return i;
+}
+const wordOf = (v) => (typeof v === 'string' && /^[a-z_]{1,40}$/.test(v) ? v : '');
+function textRow(texts) { return add(el('tr'), ...texts.map((text) => el('td', '', text))); }

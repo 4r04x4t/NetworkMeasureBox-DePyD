@@ -39,7 +39,8 @@ func commands() map[string]handler {
 		"kill": (*Bot).cmdKill, "backup": (*Bot).cmdBackup, "purge": (*Bot).cmdPurge,
 		"lang": (*Bot).cmdLang, "language": (*Bot).cmdLang,
 		"report": (*Bot).cmdReport, "dossier": (*Bot).cmdReport,
-		"sla":    (*Bot).cmdSLA,
+		"sla":  (*Bot).cmdSLA,
+		"heal": (*Bot).cmdHeal, "audit": (*Bot).cmdAudit, "repair": (*Bot).cmdRepair, // package HEAL
 		"donate": (*Bot).cmdDonate, "support": (*Bot).cmdDonate,
 	}
 	for _, n := range notYet {

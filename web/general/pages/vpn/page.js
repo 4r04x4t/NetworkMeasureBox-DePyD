@@ -9,30 +9,12 @@
 let c = null;
 let n = null;
 
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const str = (v) => (typeof v === 'string' ? v : '');
-const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const list = (v) => (Array.isArray(v) ? v : []);
-
-function card(title, ...parts) {
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', title), ...parts));
-}
-
-function input(name, max, type) {
-  const i = c.el('input');
-  i.name = name;
-  i.maxLength = max;
-  i.autocomplete = type === 'password' ? 'current-password' : 'off';
-  if (type) i.type = type;
-  return i;
-}
-
 function buildWG() {
   const w = { state: c.el('p'), facts: c.el('p', 'muted'), count: c.el('p', 'muted'), note: c.el('p', 'notice'), msg: c.el('p', 'notice'),
     on: c.el('button', '', c.t('vpn.switch_on')), off: c.el('button', '', c.t('vpn.switch_off')),
     peers: c.table([c.t('vpn.peer_name'), c.t('vpn.peer_address'), c.t('vpn.peer_online'), c.t('vpn.peer_handshake'),
       c.t('vpn.peer_traffic'), c.t('vpn.peer_action')]),
-    name: input('name', 32), endpoint: input('endpoint', 260), pw: input('current_password', 128, 'password'),
+    name: c.fieldInput('name', 32), endpoint: c.fieldInput('endpoint', 260), pw: c.fieldInput('current_password', 128, 'password'),
     add: c.el('button', '', c.t('vpn.add')), hide: c.el('button', '', c.t('vpn.hide')),
     issued: c.el('div'), qr: c.el('img', 'qr'), profile: c.el('pre'), applied: c.el('p', 'muted'), fwd: c.el('p'), fwd6: c.el('p', 'muted') };
   n.wg = w;
@@ -49,66 +31,66 @@ function buildWG() {
     c.add(c.el('label', '', c.t('vpn.name')), w.name), c.add(c.el('label', '', c.t('vpn.endpoint')), w.endpoint),
     c.add(c.el('label', '', c.t('vpn.password')), w.pw), w.add);
   c.add(c.root, c.el('h1', '', c.t('page.vpn.title')));
-  card(c.t('vpn.title'), w.state, w.facts, w.count, w.note, w.fwd, w.fwd6, c.add(c.el('p'), w.on, w.off), w.peers.el, form, w.issued, w.msg);
+  c.rootCard(c.t('vpn.title'), w.state, w.facts, w.count, w.note, w.fwd, w.fwd6, c.add(c.el('p'), w.on, w.off), w.peers.el, form, w.issued, w.msg);
   buildSettings(w);
 }
 
 // buildSettings: port, ranges, DNS and the public address (POST /api/wg/settings).
 function buildSettings(w) {
-  w.set = { port: input('port', 5), subnet: input('subnet', 18), subnet6: input('subnet_ipv6', 43), dns: input('dns', 170),
-    endpoint: input('public_endpoint', 260), save: c.el('button', '', c.t('vpn.save')), msg: c.el('p', 'notice') };
+  w.set = { port: c.fieldInput('port', 5), subnet: c.fieldInput('subnet', 18), subnet6: c.fieldInput('subnet_ipv6', 43), dns: c.fieldInput('dns', 170),
+    endpoint: c.fieldInput('public_endpoint', 260), save: c.el('button', '', c.t('vpn.save')), msg: c.el('p', 'notice') };
   const s = w.set;
   s.port.inputMode = 'numeric';
   s.save.type = 'button';
   s.msg.setAttribute('role', 'alert');
   s.save.addEventListener('click', () => saveSettings());
   const row = (text, el) => c.add(c.el('label', '', text), el);
-  card(c.t('vpn.settings_title'), c.add(c.el('div', 'login'), row(c.t('vpn.port'), s.port), row(c.t('vpn.subnet'), s.subnet),
+  c.rootCard(c.t('vpn.settings_title'), c.add(c.el('div', 'login'), row(c.t('vpn.port'), s.port), row(c.t('vpn.subnet'), s.subnet),
     row(c.t('vpn.subnet6'), s.subnet6), row(c.t('vpn.dns'), s.dns), row(c.t('vpn.public_endpoint'), s.endpoint), s.save),
   c.el('p', 'muted', c.t('vpn.settings_note')), s.msg);
 }
 
 function wgState(v) {
   if (v.supported !== true) return c.t('vpn.unsupported');
-  if (str(v.state) === 'running') return c.t('vpn.state', { state: c.t('vpn.running') });
-  if (str(v.state) === 'failed') return c.t('vpn.state', { state: c.t('vpn.failed', { code: str(v.code) }) });
+  if (c.str(v.state) === 'running') return c.t('vpn.state', { state: c.t('vpn.running') });
+  if (c.str(v.state) === 'failed') return c.t('vpn.state', { state: c.t('vpn.failed', { code: c.str(v.code) }) });
   return c.t('vpn.state', { state: c.t('vpn.off') });
 }
 
 function wgNote(v) {
-  if (str(v.register) === 'invalid') return c.t('vpn.register_invalid');
-  if (str(v.mismatch) === 'running_while_off') return c.t('vpn.running_while_off');
+  if (c.str(v.register) === 'invalid') return c.t('vpn.register_invalid');
+  if (c.str(v.mismatch) === 'running_while_off') return c.t('vpn.running_while_off');
   return '';
 }
 
 function online(p) {
   if (p.online === true) return c.t('vpn.yes');
   if (p.online === false) return c.t('vpn.no');
-  if (str(p.state) === 'removing') return c.t('vpn.removing');
+  if (c.str(p.state) === 'removing') return c.t('vpn.removing');
   return c.t('vpn.unknown');
 }
 
 function handshake(p) {
-  const age = num(p.handshake_age_s);
+  const age = c.num(p.handshake_age_s);
   if (age !== null) return c.t('vpn.ago', { s: age });
-  return num(p.rx_bytes) === 0 ? c.t('vpn.never') : c.t('vpn.unknown');
+  return c.num(p.rx_bytes) === 0 ? c.t('vpn.never') : c.t('vpn.unknown');
 }
 
 function traffic(p) {
-  const rx = num(p.rx_bytes);
-  const tx = num(p.tx_bytes);
+  const rx = c.num(p.rx_bytes);
+  const tx = c.num(p.tx_bytes);
   return rx === null || tx === null ? c.t('vpn.unknown') : c.t('vpn.traffic', { rx, tx });
 }
 
 // forwarding: netd's word on the rules that let the clients out (brief N-13 4.9).
 function forwarding(v) {
-  const f = obj(v.forwarding);
-  const st = str(f.state);
-  if (str(v.state) !== 'running' && !str(v.mismatch)) return ['', ''];
+  const f = c.obj(v.forwarding);
+  const st = c.str(f.state);
+  if (c.str(v.state) !== 'running' && !c.str(v.mismatch)) return ['', ''];
   if (st === 'unreachable' || st === 'refused') return [c.t('vpn.fwd_unreachable'), ''];
   if (st !== 'active') return [c.t('vpn.fwd_wait', { state: st || 'off' }), ''];
   if (f.forwarding !== true) return [c.t('vpn.fwd_off'), ''];
-  const six = f.forwarding6 === true ? c.t('vpn.fwd_v6') : (str(f.reason6) === 'accept_ra' ? c.t('vpn.fwd_no_v6') : '');
+  const six = f.forwarding6 === true ? c.t('vpn.fwd_v6') : (c.str(f.reason6) === 'accept_ra' ? c.t('vpn.fwd_no_v6') : '');
   return [c.t('vpn.fwd_on'), six];
 }
 
@@ -116,20 +98,20 @@ function fillSettings(v) {
   const s = n.wg.set;
   if (s.filled) return;
   s.filled = true;
-  s.port.value = String(num(v.port) ?? '');
-  s.subnet.value = str(v.subnet);
-  s.subnet6.value = str(v.subnet_ipv6);
-  s.dns.value = list(v.dns).map(str).join(', ');
-  s.endpoint.value = str(v.public_endpoint);
+  s.port.value = String(c.num(v.port) ?? '');
+  s.subnet.value = c.str(v.subnet);
+  s.subnet6.value = c.str(v.subnet_ipv6);
+  s.dns.value = c.arr(v.dns).map(c.str).join(', ');
+  s.endpoint.value = c.str(v.public_endpoint);
 }
 
 function fillWG(v) {
   const w = n.wg;
-  const running = str(v.state) === 'running';
+  const running = c.str(v.state) === 'running';
   c.bind(w.state, wgState(v));
-  c.bind(w.facts, c.t('vpn.facts', { port: num(v.port) ?? '', subnet: str(v.subnet), ula: str(v.subnet_ipv6) }));
-  const total = num(v.peers_total) ?? 0;
-  const on = num(v.peers_online);
+  c.bind(w.facts, c.t('vpn.facts', { port: c.num(v.port) ?? '', subnet: c.str(v.subnet), ula: c.str(v.subnet_ipv6) }));
+  const total = c.num(v.peers_total) ?? 0;
+  const on = c.num(v.peers_online);
   c.bind(w.count, on === null ? c.t('vpn.count_unknown', { total }) : c.t('vpn.count', { total, online: on }));
   c.bind(w.note, wgNote(v));
   const [fwd, fwd6] = forwarding(v);
@@ -138,14 +120,14 @@ function fillWG(v) {
   fillSettings(v);
   c.show(w.on, v.supported === true && !running);
   c.show(w.off, running);
-  if (!w.endpoint.value) w.endpoint.value = str(v.endpoint_suggestion);
-  c.refill(w.peers.body, list(v.peers).map(obj), (p) => {
+  if (!w.endpoint.value) w.endpoint.value = c.str(v.endpoint_suggestion);
+  c.refill(w.peers.body, c.arr(v.peers).map(c.obj), (p) => {
     const tr = c.el('tr');
-    const addr = [str(p.ipv4), str(p.ipv6)].filter(Boolean).join(', ');
-    for (const text of [str(p.name), addr, online(p), handshake(p), traffic(p)]) tr.appendChild(c.el('td', '', text));
+    const addr = [c.str(p.ipv4), c.str(p.ipv6)].filter(Boolean).join(', ');
+    for (const text of [c.str(p.name), addr, online(p), handshake(p), traffic(p)]) tr.appendChild(c.el('td', '', text));
     const del = c.el('button', '', c.t('vpn.delete'));
     del.type = 'button';
-    del.addEventListener('click', () => deletePeer(str(p.name)));
+    del.addEventListener('click', () => deletePeer(c.str(p.name)));
     return c.add(tr, c.add(c.el('td'), del));
   });
 }
@@ -153,7 +135,7 @@ function fillWG(v) {
 async function loadWG() {
   const mine = c;
   try {
-    const v = obj(await c.api('/api/wg'));
+    const v = c.obj(await c.api('/api/wg'));
     if (c === mine && n) fillWG(v);
   } catch (e) {
     if (c === mine && n) {
@@ -184,7 +166,7 @@ async function wgCall(path, body, after, msg) {
   c.say(out, '');
   try {
     const res = await c.post(path, body);
-    if (c === mine && n) after(obj(res));
+    if (c === mine && n) after(c.obj(res));
   } catch (e) {
     if (c === mine && n) c.say(out, wgError(e));
   }
@@ -199,8 +181,8 @@ function addPeer() {
   const body = { name: w.name.value.trim(), endpoint: w.endpoint.value.trim(), current_password: w.pw.value };
   w.pw.value = '';
   return wgCall('/api/wg/peers', body, (out) => {
-    w.qr.src = str(out.qr_png).startsWith('data:image/png;base64,') ? str(out.qr_png) : '';
-    c.bind(w.profile, str(out.profile));
+    w.qr.src = c.str(out.qr_png).startsWith('data:image/png;base64,') ? c.str(out.qr_png) : '';
+    c.bind(w.profile, c.str(out.profile));
     c.bind(w.applied, out.applied === true ? '' : c.t('vpn.not_applied'));
     c.show(w.issued, true);
     w.name.value = '';

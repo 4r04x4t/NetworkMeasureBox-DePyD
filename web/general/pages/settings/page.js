@@ -17,21 +17,14 @@ let c = null;
 let n = null;
 let loaded = null;
 
-
-// pick: a word for a code the box sent; only the table's own keys (no prototype member).
-const pick = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const str = (v) => (typeof v === 'string' ? v : '');
 const keyName = (v) => (typeof v === 'string' && /^[a-z0-9_]{1,40}\.[a-z0-9_]{1,40}$/.test(v) ? v : '');
-const words = (v) => (Array.isArray(v) ? v.filter((o) => typeof o === 'string').slice(0, 64) : []);
 
 function vocabulary() {
   return {
     option: {
       both: c.t('settings.opt_both'), download: c.t('settings.opt_download'), upload: c.t('settings.opt_upload'),
       true: c.t('settings.opt_true'), false: c.t('settings.opt_false'),
-      auto: c.t('settings.opt_auto'), ethernet: c.t('settings.opt_ethernet'), wifi: c.t('settings.opt_wifi'), usb: c.t('settings.opt_usb'),
+      auto: c.t('common.opt_auto'), ethernet: c.t('settings.opt_ethernet'), wifi: c.t('common.wifi_title'), usb: c.t('settings.opt_usb'),
     },
     source: {
       file: c.t('settings.source_file'), web: c.t('settings.source_web'), default: c.t('settings.source_default'),
@@ -49,7 +42,7 @@ function build() {
     state: c.el('p', 'muted'), inputs: new Map(), keys: [], byApi: new Map(), rows: new Map(), heads: new Map(), absent: false };
   n.msg.setAttribute('role', 'alert');
   n.pw = password('current_password');
-  n.save = c.el('button', '', c.t('settings.save'));
+  n.save = c.el('button', '', c.t('common.dd_save'));
   n.save.type = 'submit';
   n.reset = c.el('button', '', c.t('settings.reset'));
   n.reset.type = 'button';
@@ -64,7 +57,7 @@ function build() {
   c.show(n.issues, false);
   c.show(n.form, false);
   c.add(n.form, c.add(c.el('label'), n.filter, c.el('span', '', c.t('settings.filter_absent'))), n.sections,
-    c.add(c.el('label', '', c.t('settings.password')), n.pw), n.save, n.reset, n.issues, n.msg, c.el('p', 'hint', c.t('login.hint_plain_http')));
+    c.add(c.el('label', '', c.t('login.password')), n.pw), n.save, n.reset, n.issues, n.msg, c.el('p', 'hint', c.t('login.hint_plain_http')));
   n.form.addEventListener('submit', (e) => {
     e.preventDefault();
     send(changed());
@@ -86,11 +79,11 @@ function password(name) {
 }
 
 function control(m, k) { // a choice of allowed words; a text field otherwise and for a list of words
-  const allowed = words(m.allowed);
-  if (!allowed.length || str(k && k.type).startsWith('list')) return c.el('input');
+  const allowed = c.words(m.allowed);
+  if (!allowed.length || c.str(k && k.type).startsWith('list')) return c.el('input');
   const sel = c.el('select');
   for (const o of allowed) {
-    const opt = c.el('option', '', pick(n.w.option, o) || o);
+    const opt = c.el('option', '', c.pick(n.w.option, o) || o);
     opt.value = o;
     sel.appendChild(opt);
   }
@@ -99,14 +92,14 @@ function control(m, k) { // a choice of allowed words; a text field otherwise an
 
 // limits: the type, range, allowed words and length limits of a key, as one line.
 function limits(k) {
-  const parts = [c.t('settings.type', { type: str(k.type) })];
-  if (isNum(k.min) && isNum(k.max)) parts.push(c.t('settings.range', { min: k.min, max: k.max }));
-  else if (isNum(k.min)) parts.push(c.t('settings.at_least', { min: k.min }));
-  else if (isNum(k.max)) parts.push(c.t('settings.at_most', { max: k.max }));
-  const allowed = words(k.allowed);
-  if (allowed.length) parts.push(c.t('settings.allowed', { list: allowed.map((o) => pick(n.w.option, o) || o).join(', ') }));
-  if (isNum(k.maxlen) && k.maxlen > 0) parts.push(c.t('settings.max_len', { n: k.maxlen }));
-  if (isNum(k.maxitems) && k.maxitems > 0) parts.push(c.t('settings.max_items', { n: k.maxitems }));
+  const parts = [c.t('settings.type', { type: c.str(k.type) })];
+  if (c.isNum(k.min) && c.isNum(k.max)) parts.push(c.t('settings.range', { min: k.min, max: k.max }));
+  else if (c.isNum(k.min)) parts.push(c.t('settings.at_least', { min: k.min }));
+  else if (c.isNum(k.max)) parts.push(c.t('settings.at_most', { max: k.max }));
+  const allowed = c.words(k.allowed);
+  if (allowed.length) parts.push(c.t('settings.allowed', { list: allowed.map((o) => c.pick(n.w.option, o) || o).join(', ') }));
+  if (c.isNum(k.maxlen) && k.maxlen > 0) parts.push(c.t('settings.max_len', { n: k.maxlen }));
+  if (c.isNum(k.maxitems) && k.maxitems > 0) parts.push(c.t('settings.max_items', { n: k.maxitems }));
   return parts.join(' · ');
 }
 
@@ -114,11 +107,11 @@ function defaultText(k) {
   if (k.default_rule === 'detect') return c.t('settings.default_detect');
   if (k.default_rule === 'generated') return c.t('settings.default_generated');
   if (typeof k.default !== 'string') return '';
-  return c.t('settings.default', { value: k.default === '' ? c.t('settings.empty') : pick(n.w.option, k.default) || k.default });
+  return c.t('settings.default', { value: k.default === '' ? c.t('settings.empty') : c.pick(n.w.option, k.default) || k.default });
 }
 
 function applyText(k) {
-  const a = str(k.apply);
+  const a = c.str(k.apply);
   const parts = [a.startsWith('restart:') ? c.t('settings.apply_restart', { component: a.slice(8) }) : c.t('settings.apply_live')];
   if (k.confirm === 'timed') parts.push(c.t('settings.confirm_timed'));
   return parts.join(' · ');
@@ -127,9 +120,9 @@ function applyText(k) {
 function valueText(k) {
   if (k.set === true) return c.t('settings.secret_set');
   if (k.set === false) return c.t('settings.secret_unset');
-  const src = pick(n.w.source, k.source) || '';
+  const src = c.pick(n.w.source, k.source) || '';
   if (typeof k.value !== 'string') return src;
-  const v = k.value === '' ? c.t('settings.empty') : pick(n.w.option, k.value) || k.value;
+  const v = k.value === '' ? c.t('settings.empty') : c.pick(n.w.option, k.value) || k.value;
   return [c.t('settings.value', { value: v }), src].filter(Boolean).join(' · ');
 }
 
@@ -144,8 +137,8 @@ function row(k) {
 }
 
 function fillRow(r, k) {
-  r.box.dataset.state = str(k.state);
-  c.bind(r.meta, [pick(n.w.kind, k.state) || '', limits(k), defaultText(k), applyText(k)].filter(Boolean).join(' · '));
+  r.box.dataset.state = c.str(k.state);
+  c.bind(r.meta, [c.pick(n.w.kind, k.state) || '', limits(k), defaultText(k), applyText(k)].filter(Boolean).join(' · '));
   c.bind(r.value, k.state === 'editable' ? '' : valueText(k));
   c.show(r.box, k.state !== 'not_in_build' || n.absent);
 }
@@ -184,9 +177,9 @@ function fillKeys(list) {
 }
 
 function hint(m) {
-  const parts = [pick(n.w.source, m.source) || ''];
-  if (isNum(m.min) && isNum(m.max)) parts.push(c.t('settings.range', { min: m.min, max: m.max }));
-  if (m.locked === true) parts.push(c.t('settings.locked'));
+  const parts = [c.pick(n.w.source, m.source) || ''];
+  if (c.isNum(m.min) && c.isNum(m.max)) parts.push(c.t('settings.range', { min: m.min, max: m.max }));
+  if (m.locked === true) parts.push(c.t('code.issue.locked_by_file'));
   return parts.filter(Boolean).join(' · ');
 }
 
@@ -198,12 +191,12 @@ function text(v) {
 
 // fill(body): the inputs of config.get, put into the rows of their keys.
 function fill(body) {
-  const metas = obj(body.config_meta);
+  const metas = c.obj(body.config_meta);
   loaded = new Map();
   for (const [api, k] of n.byApi) {
     const r = n.rows.get(keyName(k.key));
     if (!r || !Object.hasOwn(body, api) || !Object.hasOwn(metas, api)) continue;
-    const m = obj(metas[api]);
+    const m = c.obj(metas[api]);
     let f = n.inputs.get(api);
     if (!f) {
       f = { input: control(m, k), source: '' };
@@ -219,7 +212,7 @@ function fill(body) {
     loaded.set(api, text(body[api]));
   }
   const off = body.web_settings === 'off';
-  c.bind(n.state, pick(n.w.state, body.web_settings) || '');
+  c.bind(n.state, c.pick(n.w.state, body.web_settings) || '');
   n.save.disabled = off || n.inputs.size === 0;
   n.reset.disabled = off || fromWeb().length === 0;
   c.show(n.form, true);
@@ -256,7 +249,7 @@ function refused(e, msg) {
     return c.say(msg, 'settings.not_saved');
   }
   if ((e.code === 'rate_limited' || e.code === 'login_locked') && e.retry !== null) return c.say(msg, 'shell.retry_after', { n: e.retry });
-  if (e.code === 'bad_credentials') return c.say(msg, 'settings.bad_password');
+  if (e.code === 'bad_credentials') return c.say(msg, 'common.bad_password');
   return c.say(msg, e.key || 'error.unreachable');
 }
 
@@ -274,7 +267,7 @@ async function send(fields) {
     if (c !== mine || !n) return;
     const saved = Array.isArray(body.saved_keys) ? body.saved_keys.length : 0;
     await load();
-    if (c === mine && n) c.say(n.msg, saved ? 'settings.saved' : 'settings.unchanged');
+    if (c === mine && n) c.say(n.msg, saved ? 'common.dd_saved' : 'common.unchanged');
   } catch (e) {
     fields.current_password = '';
     if (c !== mine || !n) return;

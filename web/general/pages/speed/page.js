@@ -21,20 +21,18 @@ const ACTIVE = ['queued', 'running', 'stopping'];
 const FILTERS = ['all', 'ok', 'error'];
 const COLS = 11;
 const NUMS = [3, 4, 5];
-const str = (v) => (typeof v === 'string' ? v : '');
 const word = (v) => (typeof v === 'string' && /^[a-z0-9_]{1,40}$/.test(v) ? v : '');
 const obj = (v) => (v && typeof v === 'object' ? v : null);
-// known(v, text): null is "not known" (as the dashboard); an absent member is empty.
-const known = (v, text) => (v === null ? c.t('common.not_known') : v === undefined ? '' : text);
+// c.known(v, text): null is "not known" (as the dashboard); an absent member is empty.
 
 function build() {
   const head = c.el('tr');
-  [c.t('speed.time'), c.t('speed.result'), c.t('speed.reason'), c.t('speed.down'), c.t('speed.up'), c.t('speed.ping'), c.t('speed.server'),
+  [c.t('common.speed_time'), c.t('common.speed_result'), c.t('speed.reason'), c.t('common.speed_down'), c.t('common.speed_up'), c.t('speed.ping'), c.t('speed.server'),
     c.t('speed.engine'), c.t('speed.trigger'), c.t('speed.client_ip'), c.t('speed.bound_ip')].forEach((h, i) => {
     head.appendChild(c.el('th', NUMS.includes(i) ? 'num' : '', h));
   });
   n = { body: c.el('tbody'), empty: c.el('p', 'muted', c.t('speed.none')), now: c.el('p', 'muted'), paused: c.el('section', 'card'), skipped: c.el('p', 'muted'),
-    start: c.el('button', '', c.t('speed.start')), stop: c.el('button', '', c.t('speed.stop')), settings: c.el('a', '', c.t('speed.settings')),
+    start: c.el('button', '', c.t('speed.start')), stop: c.el('button', '', c.t('speed.stop')), settings: c.el('a', '', c.t('page.settings.title')),
     more: c.el('button', '', c.t('speed.more')), filter: c.el('select'), cursor: '', next: null,
     detail: c.el('section', 'card'), detailList: c.el('dl', 'kv') };
   c.add(n.detail, c.el('h2', '', c.t('speed.detail_title')), n.detailList);
@@ -64,7 +62,7 @@ function build() {
   const tb = c.add(c.el('table'), c.add(c.el('thead'), head), n.body);
   c.add(c.root, c.el('h1', '', c.t('page.speed.title')), n.now, n.paused, c.add(c.el('p'), n.start, n.stop), c.add(c.el('p'), n.settings),
     c.add(c.el('label', '', c.t('speed.filter')), n.filter), c.el('p', 'hint', c.t('speed.detail_hint')),
-    c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty, n.skipped, n.more), n.detail, exportCard([[c.t('export.speed_csv'), '/api/report/csv/speed', true], [c.t('export.speed_detailed_csv'), '/api/report/csv/speed_detailed', true], [c.t('export.speedlog_open'), '/api/report/speedlog', false],
+    c.add(c.el('section', 'card'), c.add(c.el('div', 'scroll'), tb), n.empty, n.skipped, n.more), n.detail, c.exportCard([[c.t('export.speed_csv'), '/api/report/csv/speed', true], [c.t('export.speed_detailed_csv'), '/api/report/csv/speed_detailed', true], [c.t('export.speedlog_open'), '/api/report/speedlog', false],
     [c.t('export.speedlog_download'), '/api/report/speedlog', 'dl']]));
 }
 
@@ -74,7 +72,7 @@ function makeRow() {
   return tr;
 }
 
-const joined = (...v) => v.map(str).filter(Boolean).join(' · ');
+const joined = (...v) => v.map(c.str).filter(Boolean).join(' · ');
 // fallback: an Ookla row whose chosen server failed (OOKLA-FAILOVER): "fallback from #id (reason)".
 function fallback(v) {
   const f = v && typeof v === 'object' ? v : {};
@@ -95,9 +93,9 @@ function fillRow(tr, r) {
   c.bind(cells[1], word(r.status) ? c.code('speed', r.status) : '');
   c.state(cells[1], ok ? 'ok' : 'failed');
   c.bind(cells[2], joined(!ok && word(r.reason_code) ? c.code('reason', r.reason_code) : '', crossText(r)));
-  c.bind(cells[3], known(r.down_bps, c.fmt.mbit(r.down_bps)));
-  c.bind(cells[4], known(r.up_bps, c.fmt.mbit(r.up_bps)));
-  c.bind(cells[5], known(r.ping_us, c.fmt.ms(r.ping_us)));
+  c.bind(cells[3], c.known(r.down_bps, c.fmt.mbit(r.down_bps)));
+  c.bind(cells[4], c.known(r.up_bps, c.fmt.mbit(r.up_bps)));
+  c.bind(cells[5], c.known(r.ping_us, c.fmt.ms(r.ping_us)));
   c.bind(cells[6], joined(r.server_name, r.server_ip, fallback(r.server_fallback)));
   c.bind(cells[7], word(r.engine) ? c.code('engine', r.engine) : '');
   c.bind(cells[8], word(r.trigger) ? c.code('trigger', r.trigger) : '');
@@ -121,7 +119,7 @@ function detail(r) {
   if (n.detail.scrollIntoView) n.detail.scrollIntoView({ block: 'nearest' });
 }
 
-function rowKey(r) { return Number.isInteger(r.id) ? 'id' + r.id : 'ts' + String(r.ts) + '/' + str(r.engine); }
+function rowKey(r) { return Number.isInteger(r.id) ? 'id' + r.id : 'ts' + String(r.ts) + '/' + c.str(r.engine); }
 
 function showPage(body, first) {
   const got = Array.isArray(body.results) ? body.results.filter((r) => r && typeof r === 'object') : [];
@@ -269,7 +267,7 @@ function showPaused(list) {
     const left = typeof e.left_ms === 'number' && e.left_ms > 0 ? Math.ceil(e.left_ms / 60000) : null;
     const text = left === null ? c.t('speed.paused', { engine: c.code('engine', e.engine), time: until })
       : c.t('speed.paused_left', { engine: c.code('engine', e.engine), time: until, min: left });
-    n.paused.appendChild(c.add(c.el('p'), c.el('span', '', text + ' '), clearButton(e.engine, c.t('speed.pause_clear'))));
+    n.paused.appendChild(c.add(c.el('div', 'actions'), c.el('p', '', text), clearButton(e.engine, c.t('speed.pause_clear'))));
     shown++;
   }
   if (shown > 1) n.paused.appendChild(c.add(c.el('p'), clearButton('all', c.t('speed.pause_clear_all'))));
@@ -310,40 +308,6 @@ function speedTopic(v) {
   const id = latest && Number.isInteger(latest.id) ? latest.id : null;
   if (id !== null && latestId !== null && id !== latestId) load(true);
   if (id !== null) latestId = id;
-}
-
-
-// exportCard (package EXPORTS): the data files of a chosen period, owner only and signed by the
-// box: CSV files (downloaded) and, on the speed page, the detailed speed test log (HTML, opened
-// or downloaded). An entry is [text, path, true for a CSV | false to open | 'dl' to download].
-function exportCard(files) {
-  const pick = c.el('select');
-  for (const [w, text] of [['24h', c.t('export.24h')], ['7d', c.t('export.7d')], ['31d', c.t('export.31d')]]) {
-    const o = c.el('option', '', text);
-    o.value = w;
-    pick.appendChild(o);
-  }
-  pick.name = 'export_window';
-  pick.value = '24h';
-  const lang = (document.documentElement.lang || 'en').toLowerCase().replace('-', '_');
-  const links = files.map(([text, path, csv]) => {
-    const a = c.el('a', 'button', text);
-    a.dataset.path = path;
-    a.dataset.kind = csv === true ? 'csv' : csv || 'open';
-    if (csv === true) a.setAttribute('download', '');
-    else a.setAttribute('target', '_blank');
-    a.setAttribute('rel', 'noreferrer');
-    return a;
-  });
-  const href = () => links.forEach((a) => {
-    const q = '?window=' + encodeURIComponent(pick.value) + (a.dataset.kind === 'csv' ? '' : '&lang=' + encodeURIComponent(lang)) +
-      (a.dataset.kind === 'dl' ? '&download=1' : '');
-    a.setAttribute('href', a.dataset.path + q);
-  });
-  pick.addEventListener('change', href);
-  href();
-  return c.add(c.el('section', 'card'), c.el('h2', '', c.t('export.title')), c.add(c.el('p'), c.add(c.el('label', '', c.t('export.window')), pick)),
-    c.add(c.el('p', 'actions'), ...links), c.el('p', 'hint', c.t('export.hint')));
 }
 
 export default {

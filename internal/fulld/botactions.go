@@ -4,8 +4,6 @@ package fulld
 
 import (
 	"context"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strconv"
@@ -79,7 +77,14 @@ func (p Places) realBotActions(clk clock.Clock, db *sqlite.Store) botActions {
 			for i := 0; i+1 < len(kv); i += 2 {
 				fs = append(fs, log.Str(kv[i], kv[i+1]))
 			}
-			lg.Info(event, "owner action from the bot", fs...)
+			switch event { // loglint: each event code a constant at its call
+			case eventBotRestart:
+				lg.Info(eventBotRestart, "owner action from the bot", fs...)
+			case eventBotBackup:
+				lg.Info(eventBotBackup, "owner action from the bot", fs...)
+			case eventBotPurge:
+				lg.Info(eventBotPurge, "owner action from the bot", fs...)
+			}
 		},
 	}
 	if ar, err := backup.New(p.backupDeps(netdDial, clk, nil)); err == nil {
@@ -150,18 +155,11 @@ func (a botActions) restart(_ context.Context, r *ipc.Request) (any, error) {
 	if !botstat.UnitAllowed(args.Unit) {
 		return botstat.Done{Code: codeNotAllowed}, nil
 	}
-	id := make([]byte, 8)
-	if a.random(id) != nil {
-		return botstat.Done{Code: codeFailed}, nil
-	}
-	b, err := json.Marshal(maint.Want{ID: hex.EncodeToString(id), Action: maint.ActRestart, Unit: args.Unit})
-	if err != nil {
-		return botstat.Done{Code: codeFailed}, nil
-	}
-	if _, err := maint.ParseWant(b); err != nil {
+	_, err := sendWant(a.random, a.want, maint.Want{By: maint.ByBot, Action: maint.ActRestart, Unit: args.Unit})
+	if errors.Is(err, errWantRefused) {
 		return botstat.Done{Code: codeNotAllowed}, nil
 	}
-	if a.want(b) != nil {
+	if err != nil {
 		return botstat.Done{Code: codeFailed}, nil
 	}
 	a.audit(eventBotRestart, "unit", args.Unit)

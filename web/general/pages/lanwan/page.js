@@ -8,10 +8,6 @@
 let c = null;
 let n = null;
 
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const str = (v) => (typeof v === 'string' ? v : '');
-const list = (v) => (Array.isArray(v) ? v : []);
-
 function card(...parts) {
   c.add(c.root, c.add(c.el('section', 'card'), ...parts));
 }
@@ -41,7 +37,7 @@ const SECRETS = ['pppoe_password', 'wifi_psk'];
 
 function buildSettings() {
   const s = { f: {}, was: {}, pw: c.el('input'), apply: c.el('button', '', c.t('lanwan.settings_apply')),
-    keep: c.el('button', '', c.t('lanwan.keep')), pending: c.el('p', 'notice'), msg: c.el('p', 'notice'), change: '' };
+    keep: c.el('button', '', c.t('common.keep')), pending: c.el('p', 'notice'), msg: c.el('p', 'notice'), change: '' };
   const form = c.el('div', 'login');
   for (const [key, label] of SETTINGS) {
     let i;
@@ -68,16 +64,16 @@ function buildSettings() {
   c.show(s.pending, false);
   n.set = s;
   card( c.el('p', 'muted', c.t('lanwan.settings_note')), form,
-    c.add(c.el('label', '', c.t('lanwan.password')), s.pw), c.add(c.el('p'), s.apply, s.keep), s.pending, s.msg);
+    c.add(c.el('label', '', c.t('login.password')), s.pw), c.add(c.el('p'), s.apply, s.keep), s.pending, s.msg);
 }
 
 function fillSettings(v) {
   const s = n.set;
-  const vals = obj(v.values);
-  const locked = list(v.locked);
+  const vals = c.obj(v.values);
+  const locked = c.arr(v.locked);
   for (const [key] of SETTINGS) {
     const i = s.f[key];
-    const val = str(vals[key]);
+    const val = c.str(vals[key]);
     if (SECRETS.includes(key)) {
       i.value = '';
       i.placeholder = val ? c.t('lanwan.secret_set') : c.t('lanwan.secret_unset');
@@ -88,7 +84,7 @@ function fillSettings(v) {
     i.disabled = locked.includes(key);
     i.title = i.disabled ? c.t('lanwan.settings_locked') : '';
   }
-  s.change = str(v.pending_change);
+  s.change = c.str(v.pending_change);
   c.show(s.keep, s.change !== '');
   c.show(s.pending, s.change !== '');
   if (s.change) c.bind(s.pending, c.t('lanwan.settings_waiting'));
@@ -97,19 +93,19 @@ function fillSettings(v) {
 async function loadSettings() {
   const mine = c;
   try {
-    const v = obj(await c.api('/api/network/settings'));
+    const v = c.obj(await c.api('/api/network/settings'));
     if (c === mine && n) fillSettings(v);
   } catch (e) {
-    if (c === mine && n) c.say(n.set.msg, 'lanwan.unreachable');
+    if (c === mine && n) c.say(n.set.msg, 'common.unreachable');
   }
 }
 
 function settingsRefused(e) {
   const s = n.set;
-  if (e.code === 'bad_credentials') return c.say(s.msg, 'lanwan.bad_password');
-  if (e.code === 'busy') return c.say(s.msg, 'lanwan.code_confirm_pending');
+  if (e.code === 'bad_credentials') return c.say(s.msg, 'common.wrong_pw');
+  if (e.code === 'busy') return c.say(s.msg, 'common.code_confirm_pending');
   if (e.code === 'invalid' && e.reason === 'locked_by_file') return c.say(s.msg, 'lanwan.settings_locked');
-  if (e.code === 'invalid' && e.reason === 'invalid_plan') return c.say(s.msg, 'lanwan.code_invalid_plan');
+  if (e.code === 'invalid' && e.reason === 'invalid_plan') return c.say(s.msg, 'common.code_invalid_plan');
   if (e.code === 'invalid' || e.code === 'pattern' || e.code === 'missing_field') return c.say(s.msg, 'lanwan.settings_bad');
   if ((e.code === 'rate_limited' || e.code === 'login_locked') && e.retry !== null) return c.say(s.msg, 'shell.retry_after', { n: e.retry });
   return c.say(s.msg, e.key || 'error.unreachable');
@@ -128,10 +124,10 @@ async function saveSettings() {
   body.current_password = s.pw.value;
   s.pw.value = '';
   try {
-    const a = obj(await c.post('/api/network/settings', body));
+    const a = c.obj(await c.post('/api/network/settings', body));
     if (c !== mine || !n) return undefined;
     for (const k of SECRETS) s.f[k].value = '';
-    s.change = str(a.change_id);
+    s.change = c.str(a.change_id);
     c.say(s.msg, 'lanwan.settings_applied');
   } catch (e) {
     if (c === mine && n) settingsRefused(e);
@@ -145,13 +141,12 @@ async function keepSettings() {
   const mine = c;
   try {
     await c.post('/api/network/settings/confirm', { change_id: n.set.change });
-    if (c === mine && n) c.say(n.set.msg, 'lanwan.kept');
+    if (c === mine && n) c.say(n.set.msg, 'common.kept');
   } catch (e) {
     if (c === mine && n) settingsRefused(e);
   }
   if (c === mine && n) await loadSettings();
 }
-
 
 export default {
   id: 'lanwan',

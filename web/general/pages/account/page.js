@@ -11,8 +11,6 @@ let n = null;
 const OWNER = 'admin';
 const MIN_PASSWORD = 10;
 
-const pick = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
-
 function password(name, auto) {
   const pw = c.el('input');
   pw.type = 'password';
@@ -53,7 +51,7 @@ function fault(cur, next, again) {
 }
 
 function refused(p, e) {
-  const key = pick(KEYS, e.code === 'invalid' ? e.reason : e.code);
+  const key = c.pick(KEYS, e.code === 'invalid' ? e.reason : e.code);
   if (key) return c.say(p.msg, key, { n: MIN_PASSWORD });
   if (WAITS.includes(e.code) && e.retry !== null) return c.say(p.msg, 'shell.retry_after', { n: e.retry });
   return c.say(p.msg, e.key || 'error.unreachable');

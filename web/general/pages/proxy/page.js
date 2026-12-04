@@ -6,10 +6,7 @@
 let c = null;
 let n = null;
 
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const str = (v) => (typeof v === 'string' ? v : '');
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-const list = (v) => (Array.isArray(v) ? v : []);
 
 function input(name, max, type) {
   const i = c.el('input');
@@ -24,7 +21,7 @@ function build() {
   const w = { state: c.el('p'), facts: c.el('p', 'muted'), counts: c.el('p', 'muted'), warn: c.el('p', 'notice', c.t('proxy.tls_warning')),
     msg: c.el('p', 'notice'), enabled: c.el('input'), user: input('username', 64), pw: input('password', 128, 'password'),
     port: input('port', 5), ports: input('ports', 48), cur: input('current_password', 128, 'password'),
-    save: c.el('button', '', c.t('proxy.save')) };
+    save: c.el('button', '', c.t('common.dd_save')) };
   n.w = w;
   w.msg.setAttribute('role', 'alert');
   w.enabled.type = 'checkbox';
@@ -37,7 +34,7 @@ function build() {
     c.add(c.el('label', '', c.t('proxy.username')), w.user), c.add(c.el('label', '', c.t('proxy.password')), w.pw),
     c.el('p', 'muted', c.t('proxy.password_hint')),
     c.add(c.el('label', '', c.t('proxy.port')), w.port), c.add(c.el('label', '', c.t('proxy.ports')), w.ports),
-    c.add(c.el('label', '', c.t('proxy.current_password')), w.cur), w.save);
+    c.add(c.el('label', '', c.t('common.password')), w.cur), w.save);
   c.add(c.root, c.el('h1', '', c.t('page.proxy.title')));
   c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', c.t('proxy.title')), c.el('p', 'muted', c.t('proxy.what')), w.state, w.facts, w.counts,
     w.warn, form, w.msg));
@@ -46,20 +43,20 @@ function build() {
 function fill(v) {
   const w = n.w;
   c.bind(w.state, v.enabled === true ? (num(v.listening) > 0 ? c.t('proxy.on') : c.t('proxy.on_no_network')) : c.t('proxy.off'));
-  c.bind(w.facts, c.t('proxy.where') + ' ' + String(num(v.port)) + ' · ' + c.t('proxy.ports') + ' ' + list(v.ports).map(String).join(', '));
+  c.bind(w.facts, c.t('proxy.where') + ' ' + String(num(v.port)) + ' · ' + c.t('proxy.ports') + ' ' + c.arr(v.ports).map(String).join(', '));
   c.bind(w.counts, c.t('proxy.counts') + ' ' + String(num(v.active)) + ' / ' + String(num(v.total)) + ' · ' +
     c.t('proxy.refused') + ' ' + String(num(v.refused) + num(v.auth_failed) + num(v.locked)));
   c.show(w.warn, v.enabled === true && v.tls !== true);
   w.enabled.checked = v.enabled === true;
-  w.user.value = str(v.user);
+  w.user.value = c.str(v.user);
   w.port.value = String(num(v.port) || 8443);
-  w.ports.value = list(v.ports).map(String).join(', ') || '443';
+  w.ports.value = c.arr(v.ports).map(String).join(', ') || '443';
 }
 
 async function load() {
   const mine = c;
   try {
-    const v = obj(await c.api('/api/proxy'));
+    const v = c.obj(await c.api('/api/proxy'));
     if (c === mine && n) fill(v);
   } catch (e) {
     if (c === mine && n) c.bind(n.w.state, c.t('proxy.unreachable'));
@@ -85,10 +82,10 @@ async function save() {
   w.cur.value = '';
   c.say(w.msg, '');
   try {
-    const v = obj(await c.post('/api/proxy/settings', body));
+    const v = c.obj(await c.post('/api/proxy/settings', body));
     if (c === mine && n) {
       fill(v);
-      c.say(w.msg, 'proxy.saved');
+      c.say(w.msg, 'common.dd_saved');
     }
   } catch (e) {
     if (c === mine && n) c.say(w.msg, errKey(e));

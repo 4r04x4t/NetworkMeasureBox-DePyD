@@ -12,12 +12,6 @@ function card(title, ...body) {
   return c.add(c.el('section', 'card'), c.el('h2', '', title), ...body);
 }
 
-function pair(dl, label) {
-  const dd = c.el('dd');
-  c.add(dl, c.el('dt', '', label), dd);
-  return dd;
-}
-
 // tile: one value of the first screen, with a line under it.
 function tile(title, cls) {
   const t = { big: c.el('p', 'big'), sub: c.el('p', 'sub') };
@@ -41,12 +35,12 @@ function build() {
   const [ping, out, sp, dv] = [c.el('dl'), c.el('dl'), c.el('dl'), c.el('dl')];
   n = {
     rows: body,
-    loss: pair(ping, c.t('dashboard.loss')), avg: pair(ping, c.t('dashboard.rtt_avg')), p95: pair(ping, c.t('dashboard.rtt_p95')), jitter: pair(ping, c.t('dashboard.jitter')),
-    count: pair(out, c.t('dashboard.outage_count')), total: pair(out, c.t('dashboard.outage_time')), uptime: pair(out, c.t('dashboard.uptime_pct')),
-    spTime: pair(sp, c.t('dashboard.speed_time')), spStatus: pair(sp, c.t('dashboard.speed_result')), spDown: pair(sp, c.t('dashboard.speed_down')),
-    spUp: pair(sp, c.t('dashboard.speed_up')), measuring: pair(sp, c.t('dashboard.measuring')),
-    line: pair(out, c.t('dashboard.line')), since: pair(out, c.t('dashboard.line_since')),
-    model: pair(dv, c.t('dashboard.model')), version: pair(dv, c.t('dashboard.version')), clock: pair(dv, c.t('dashboard.box_time')),
+    loss: c.pair(ping, c.t('dashboard.loss')), avg: c.pair(ping, c.t('dashboard.rtt_avg')), p95: c.pair(ping, c.t('dashboard.rtt_p95')), jitter: c.pair(ping, c.t('dashboard.jitter')),
+    count: c.pair(out, c.t('dashboard.outage_count')), total: c.pair(out, c.t('dashboard.outage_time')), uptime: c.pair(out, c.t('dashboard.uptime_pct')),
+    spTime: c.pair(sp, c.t('common.speed_time')), spStatus: c.pair(sp, c.t('common.speed_result')), spDown: c.pair(sp, c.t('common.speed_down')),
+    spUp: c.pair(sp, c.t('common.speed_up')), measuring: c.pair(sp, c.t('dashboard.measuring')),
+    line: c.pair(out, c.t('dashboard.line')), since: c.pair(out, c.t('dashboard.line_since')),
+    model: c.pair(dv, c.t('dashboard.model')), version: c.pair(dv, c.t('common.version')), clock: c.pair(dv, c.t('dashboard.box_time')),
   };
   const tb = c.add(c.el('table'), c.add(c.el('thead'), head), body);
   n.g = glance();
@@ -55,9 +49,9 @@ function build() {
   n.gone = c.el('p', 'notice');
   c.show(n.gone, false);
   c.add(c.root, c.el('h1', '', c.t('page.dashboard.title')), n.auto, n.gone, n.g.box,
-    c.add(c.el('div', 'grid'), card(c.t('dashboard.ping'), ping), card(c.t('dashboard.outage'), out), card(c.t('dashboard.speed'), sp),
+    c.add(c.el('div', 'grid'), card(c.t('dashboard.ping'), ping), card(c.t('page.outages.label'), out), card(c.t('dashboard.speed'), sp),
       card(c.t('dashboard.device'), dv), boxCard()), card(c.t('dashboard.targets'), c.add(c.el('div', 'scroll'), tb)),
-    exportCard([[c.t('export.ping_csv'), '/api/report/csv/ping', true], [c.t('export.speed_csv'), '/api/report/csv/speed', true],
+    c.exportCard([[c.t('export.ping_csv'), '/api/report/csv/ping', true], [c.t('export.speed_csv'), '/api/report/csv/speed', true],
       [c.t('export.outages_csv'), '/api/report/csv/outages', true], [c.t('export.events_csv'), '/api/report/csv/events', true]]));
 }
 
@@ -69,14 +63,14 @@ function boxCard() {
   const svc = c.el('ul', 'services');
   const addrs = c.el('ul', 'addresses');
   n.box = {
-    name: pair(dl, c.t('dashboard.box.name')), host: pair(dl, c.t('dashboard.box.hostname')), model: pair(dl, c.t('dashboard.box.model')),
-    sys: pair(dl, c.t('dashboard.box.system')), ram: pair(dl, c.t('dashboard.box.ram')), os: pair(dl, c.t('dashboard.box.os')),
-    kernel: pair(dl, c.t('dashboard.box.kernel')), version: pair(dl, c.t('dashboard.box.version')),
-    up: pair(dl, c.t('dashboard.box.uptime')), nmbd: pair(dl, c.t('dashboard.box.nmbd_uptime')), id: pair(dl, c.t('dashboard.box.box_id')),
-    disk: pair(dl, c.t('dashboard.box.disk')), temp: pair(dl, c.t('dashboard.box.cpu_temp')),
+    name: c.pair(dl, c.t('common.box.name')), host: c.pair(dl, c.t('dashboard.box.hostname')), model: c.pair(dl, c.t('dashboard.box.model')),
+    sys: c.pair(dl, c.t('dashboard.box.system')), ram: c.pair(dl, c.t('dashboard.box.ram')), os: c.pair(dl, c.t('dashboard.box.os')),
+    kernel: c.pair(dl, c.t('dashboard.box.kernel')), version: c.pair(dl, c.t('dashboard.box.version')),
+    up: c.pair(dl, c.t('dashboard.box.uptime')), nmbd: c.pair(dl, c.t('dashboard.box.nmbd_uptime')), id: c.pair(dl, c.t('dashboard.box.box_id')),
+    disk: c.pair(dl, c.t('dashboard.box.disk')), temp: c.pair(dl, c.t('dashboard.box.cpu_temp')),
     addrs, svc,
   };
-  return card(c.t('dashboard.box.title'), dl, c.el('h3', '', c.t('dashboard.box.addresses')), addrs,
+  return card(c.t('dashboard.box.title'), dl, c.el('h3', '', c.t('common.link_addresses')), addrs,
     c.el('h3', '', c.t('dashboard.box.services')), svc);
 }
 
@@ -106,30 +100,30 @@ const orNot = (v) => (v === null || v === undefined || v === '' ? c.t('common.no
 
 function boxInfo(b) {
   const x = n.box;
-  c.bind(x.name, orNot(str(b.name)));
-  c.bind(x.host, orNot(str(b.hostname)));
-  c.bind(x.model, orNot(str(b.model)));
-  c.bind(x.sys, c.t('dashboard.box.system_text', { arch: str(b.arch) || '-', n: num(b.cores) ? b.cores : '-' }));
+  c.bind(x.name, orNot(c.str(b.name)));
+  c.bind(x.host, orNot(c.str(b.hostname)));
+  c.bind(x.model, orNot(c.str(b.model)));
+  c.bind(x.sys, c.t('dashboard.box.system_text', { arch: c.str(b.arch) || '-', n: num(b.cores) ? b.cores : '-' }));
   c.bind(x.ram, num(b.ram_total_bytes) ? c.t('dashboard.box.ram_text', { total: bytes(b.ram_total_bytes),
     avail: num(b.ram_available_bytes) ? bytes(b.ram_available_bytes) : '-' }) : c.t('common.not_known'));
-  c.bind(x.os, orNot(str(b.os)));
-  c.bind(x.kernel, orNot(str(b.kernel)));
-  const ver = [str(b.version), str(b.commit)].filter(Boolean).join(' · ');
+  c.bind(x.os, orNot(c.str(b.os)));
+  c.bind(x.kernel, orNot(c.str(b.kernel)));
+  const ver = [c.str(b.version), c.str(b.commit)].filter(Boolean).join(' · ');
   c.bind(x.version, ver ? ver + (num(b.commit_ts) ? ' (' + c.fmt.time(b.commit_ts * 1000) + ')' : '') : c.t('common.not_known'));
   c.bind(x.up, num(b.box_uptime_s) ? c.fmt.duration(b.box_uptime_s * 1000) : c.t('common.not_known'));
   c.bind(x.nmbd, num(b.nmbd_uptime_s) ? c.fmt.duration(b.nmbd_uptime_s * 1000) : c.t('common.not_known'));
-  c.bind(x.id, orNot(str(b.box_id)));
+  c.bind(x.id, orNot(c.str(b.box_id)));
   const d = b.data_disk && typeof b.data_disk === 'object' ? b.data_disk : null;
   c.bind(x.disk, d && num(d.total_bytes) ? c.t('dashboard.box.disk_text', { used: bytes(d.used_bytes) || '-',
     total: bytes(d.total_bytes), free: bytes(d.free_bytes) || '-', folder: bytes(d.folder_bytes) || '-' }) : c.t('common.not_known'));
   c.bind(x.temp, num(b.cpu_temp_c) ? c.t('dashboard.box.temp_text', { n: b.cpu_temp_c.toFixed(1) }) : c.t('dashboard.box.no_sensor'));
   const list = (v) => (Array.isArray(v) ? v.slice(0, 64).filter((r) => r && typeof r === 'object') : []);
-  c.rows(x.addrs, list(b.addresses), (r) => str(r.link) + ' ' + str(r.addr), () => c.el('li'), (li, r) => {
-    c.bind(li, c.t('dashboard.box.addr_text', { role: c.code('addrrole', str(r.role) || 'other'), link: str(r.link), addr: str(r.addr) }));
+  c.rows(x.addrs, list(b.addresses), (r) => c.str(r.link) + ' ' + c.str(r.addr), () => c.el('li'), (li, r) => {
+    c.bind(li, c.t('dashboard.box.addr_text', { role: c.code('addrrole', c.str(r.role) || 'other'), link: c.str(r.link), addr: c.str(r.addr) }));
   });
-  c.rows(x.svc, list(b.services), (r) => str(r.name), () => c.el('li'), (li, r) => {
-    const st = /^[a-z_]{1,32}$/.test(str(r.state)) ? r.state : 'unknown';
-    c.bind(li, c.t('dashboard.box.svc_text', { name: str(r.name), state: c.code('svc', st) }));
+  c.rows(x.svc, list(b.services), (r) => c.str(r.name), () => c.el('li'), (li, r) => {
+    const st = /^[a-z_]{1,32}$/.test(c.str(r.state)) ? r.state : 'unknown';
+    c.bind(li, c.t('dashboard.box.svc_text', { name: c.str(r.name), state: c.code('svc', st) }));
     c.state(li, st === 'running' ? 'ok' : st === 'stopped' || st === 'not_answering' || st === 'failed' ? 'failed' : '');
   });
 }
@@ -138,9 +132,7 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const msText = (v) => (num(v) ? c.fmt.ms(v * 1000) : null);
 const pct = (v) => (num(v) ? c.fmt.percent(v, 100) : null);
 const obj = (v) => (v && typeof v === 'object' ? v : {});
-const str = (v) => (typeof v === 'string' ? v : '');
-// known(v, text): the text of a value; null is "not known"; absent is empty.
-const known = (v, text) => (v === null ? c.t('common.not_known') : v === undefined ? '' : text);
+// c.known(v, text): the text of a value; null is "not known"; absent is empty.
 
 function targetRow() {
   const tr = c.el('tr');
@@ -152,41 +144,41 @@ function targets(list) {
   const rows = Array.isArray(list) ? list.filter((r) => r && typeof r === 'object') : [];
   c.rows(n.rows, rows, (r) => r.target_id, targetRow, (tr, r) => {
     const cells = tr.children;
-    c.bind(cells[0], str(r.addr) || c.t('dashboard.target_n', { n: r.target_id }));
+    c.bind(cells[0], c.str(r.addr) || c.t('dashboard.target_n', { n: r.target_id }));
     c.bind(cells[1], num(r.sent) ? c.fmt.int(r.sent) : c.t('dashboard.no_data'));
     const measured = num(r.sent);
-    c.bind(cells[2], measured ? known(r.lost, c.fmt.int(r.lost)) : '');
-    c.bind(cells[3], measured ? known(r.loss_pct, pct(r.loss_pct)) : '');
-    c.bind(cells[4], measured ? known(r.avg_rtt_ms, msText(r.avg_rtt_ms)) : '');
-    c.bind(cells[5], measured ? known(r.p95_rtt_ms, msText(r.p95_rtt_ms)) : '');
+    c.bind(cells[2], measured ? c.known(r.lost, c.fmt.int(r.lost)) : '');
+    c.bind(cells[3], measured ? c.known(r.loss_pct, pct(r.loss_pct)) : '');
+    c.bind(cells[4], measured ? c.known(r.avg_rtt_ms, msText(r.avg_rtt_ms)) : '');
+    c.bind(cells[5], measured ? c.known(r.p95_rtt_ms, msText(r.p95_rtt_ms)) : '');
   });
 }
 
 function speed(l, measuring) {
   c.bind(n.spTime, l ? c.fmt.time(l.ts) : c.t('dashboard.speed_none'));
-  c.bind(n.spStatus, l && str(l.status) ? c.code('speed', l.status) : '');
+  c.bind(n.spStatus, l && c.str(l.status) ? c.code('speed', l.status) : '');
   c.state(n.spStatus, l && l.status === 'ok' ? 'ok' : l ? 'failed' : '');
-  c.bind(n.spDown, l ? known(l.down_bps, c.fmt.mbit(l.down_bps)) : '');
-  c.bind(n.spUp, l ? known(l.up_bps, c.fmt.mbit(l.up_bps)) : '');
-  c.bind(n.measuring, measuring === true ? c.code('speedstate', 'running') : measuring === false ? c.t('dashboard.not_measuring') : known(measuring, ''));
+  c.bind(n.spDown, l ? c.known(l.down_bps, c.fmt.mbit(l.down_bps)) : '');
+  c.bind(n.spUp, l ? c.known(l.up_bps, c.fmt.mbit(l.up_bps)) : '');
+  c.bind(n.measuring, measuring === true ? c.code('speedstate', 'running') : measuring === false ? c.t('dashboard.not_measuring') : c.known(measuring, ''));
 }
 
 function status(v) {
   const ping = v.ping === null ? { loss_pct: null, avg_rtt_ms: null, p95_rtt_ms: null, jitter_ms: null } : obj(v.ping);
-  c.bind(n.loss, known(ping.loss_pct, pct(ping.loss_pct)));
-  c.bind(n.avg, known(ping.avg_rtt_ms, msText(ping.avg_rtt_ms)));
-  c.bind(n.p95, known(ping.p95_rtt_ms, msText(ping.p95_rtt_ms)));
-  c.bind(n.jitter, known(ping.jitter_ms, msText(ping.jitter_ms)));
+  c.bind(n.loss, c.known(ping.loss_pct, pct(ping.loss_pct)));
+  c.bind(n.avg, c.known(ping.avg_rtt_ms, msText(ping.avg_rtt_ms)));
+  c.bind(n.p95, c.known(ping.p95_rtt_ms, msText(ping.p95_rtt_ms)));
+  c.bind(n.jitter, c.known(ping.jitter_ms, msText(ping.jitter_ms)));
   targets(v.target_stats);
-  c.bind(n.count, known(v.outages_count, c.fmt.int(v.outages_count)));
-  c.bind(n.total, known(v.total_outage_sec, num(v.total_outage_sec) ? c.fmt.duration(v.total_outage_sec * 1000) : null));
-  c.bind(n.uptime, known(v.uptime_pct, pct(v.uptime_pct)));
+  c.bind(n.count, c.known(v.outages_count, c.fmt.int(v.outages_count)));
+  c.bind(n.total, c.known(v.total_outage_sec, num(v.total_outage_sec) ? c.fmt.duration(v.total_outage_sec * 1000) : null));
+  c.bind(n.uptime, c.known(v.uptime_pct, pct(v.uptime_pct)));
   line(v.line);
   speed(v.latest_speedtest && typeof v.latest_speedtest === 'object' ? v.latest_speedtest : null, v.is_measuring);
   const sys = obj(v.system_info);
-  c.bind(n.model, known(sys.device_model, str(sys.device_model)));
-  c.bind(n.version, known(sys.firmware_version, str(sys.firmware_version)));
-  c.bind(n.clock, known(sys.system_time_ms, c.fmt.time(sys.system_time_ms)));
+  c.bind(n.model, c.known(sys.device_model, c.str(sys.device_model)));
+  c.bind(n.version, c.known(sys.firmware_version, c.str(sys.firmware_version)));
+  c.bind(n.clock, c.known(sys.system_time_ms, c.fmt.time(sys.system_time_ms)));
   atGlance(v, ping);
 }
 
@@ -198,25 +190,25 @@ function atGlance(v, ping) {
   c.state(g.line.big, n.line.dataset.state);
   c.bind(g.line.sub, n.since.textContent);
   const ok = l && l.status === 'ok';
-  c.bind(g.speed.big, ok ? c.t('dashboard.glance_down_up', { down: known(l.down_bps, c.fmt.mbit(l.down_bps)), up: known(l.up_bps, c.fmt.mbit(l.up_bps)) })
-    : l ? c.code('speed', str(l.status)) : c.t('dashboard.speed_none'));
+  c.bind(g.speed.big, ok ? c.t('dashboard.glance_down_up', { down: c.known(l.down_bps, c.fmt.mbit(l.down_bps)), up: c.known(l.up_bps, c.fmt.mbit(l.up_bps)) })
+    : l ? c.code('speed', c.str(l.status)) : c.t('dashboard.speed_none'));
   c.state(g.speed.big, l && !ok ? 'failed' : '');
   c.bind(g.speed.sub, l ? c.fmt.time(l.ts) : '');
-  c.bind(g.ping.big, known(ping.avg_rtt_ms, msText(ping.avg_rtt_ms)));
-  c.bind(g.ping.sub, ping.loss_pct === undefined ? '' : c.t('dashboard.glance_pair', { label: c.t('dashboard.loss'), value: known(ping.loss_pct, pct(ping.loss_pct)) }));
+  c.bind(g.ping.big, c.known(ping.avg_rtt_ms, msText(ping.avg_rtt_ms)));
+  c.bind(g.ping.sub, ping.loss_pct === undefined ? '' : c.t('dashboard.glance_pair', { label: c.t('dashboard.loss'), value: c.known(ping.loss_pct, pct(ping.loss_pct)) }));
   c.state(g.ping.sub, num(ping.loss_pct) && ping.loss_pct > 0 ? 'warn' : '');
-  c.bind(g.out.big, known(v.outages_count, c.fmt.int(v.outages_count)));
+  c.bind(g.out.big, c.known(v.outages_count, c.fmt.int(v.outages_count)));
   c.state(g.out.big, num(v.outages_count) && v.outages_count > 0 ? 'warn' : '');
-  c.bind(g.out.sub, v.uptime_pct === undefined ? '' : c.t('dashboard.glance_pair', { label: c.t('dashboard.uptime_pct'), value: known(v.uptime_pct, pct(v.uptime_pct)) }));
+  c.bind(g.out.sub, v.uptime_pct === undefined ? '' : c.t('dashboard.glance_pair', { label: c.t('dashboard.uptime_pct'), value: c.known(v.uptime_pct, pct(v.uptime_pct)) }));
 }
 
 // line: status.line {state, since_ts}; since_ts null while the state is unknown since the start.
 function line(l) {
   const x = l && typeof l === 'object' ? l : null;
   const s = x && typeof x.state === 'string' && /^[a-z_]{1,32}$/.test(x.state) ? x.state : 'unknown';
-  c.bind(n.line, x ? c.code('line', s) : known(l, ''));
+  c.bind(n.line, x ? c.code('line', s) : c.known(l, ''));
   c.state(n.line, x ? s : '');
-  c.bind(n.since, x ? known(x.since_ts, c.fmt.time(x.since_ts)) : '');
+  c.bind(n.since, x ? c.known(x.since_ts, c.fmt.time(x.since_ts)) : '');
 }
 
 // autoBadge: the measurement automation's mode (package AUTO, GET /api/automation): the
@@ -232,7 +224,7 @@ async function autoBadge() {
   if (c !== mine || !n) return;
   const s = obj(a.schedule);
   const parts = [s.mode === 'manual' ? c.t('dashboard.auto_manual') : s.kind === 'cron'
-    ? c.t('dashboard.auto_cron', { cron: str(s.cron) }) : c.t('dashboard.auto_interval')];
+    ? c.t('dashboard.auto_cron', { cron: c.str(s.cron) }) : c.t('dashboard.auto_interval')];
   const g = obj(a.gate);
   if (num(g.effective_kbps)) parts.push(c.t('dashboard.auto_gate', { kbps: g.effective_kbps }));
   const o = obj(a.ookla);
@@ -246,39 +238,6 @@ async function autoBadge() {
   c.bind(n.gone, isGone ? c.t('dashboard.ookla_gone', { id: gone }) : '');
   c.state(n.gone, isGone ? 'failed' : '');
   c.show(n.gone, isGone);
-}
-
-// exportCard (package EXPORTS): the data files of a chosen period, owner only and signed by the
-// box: CSV files (downloaded) and, on the speed page, the detailed speed test log (HTML, opened
-// or downloaded). An entry is [text, path, true for a CSV | false to open | 'dl' to download].
-function exportCard(files) {
-  const pick = c.el('select');
-  for (const [w, text] of [['24h', c.t('export.24h')], ['7d', c.t('export.7d')], ['31d', c.t('export.31d')]]) {
-    const o = c.el('option', '', text);
-    o.value = w;
-    pick.appendChild(o);
-  }
-  pick.name = 'export_window';
-  pick.value = '24h';
-  const lang = (document.documentElement.lang || 'en').toLowerCase().replace('-', '_');
-  const links = files.map(([text, path, csv]) => {
-    const a = c.el('a', 'button', text);
-    a.dataset.path = path;
-    a.dataset.kind = csv === true ? 'csv' : csv || 'open';
-    if (csv === true) a.setAttribute('download', '');
-    else a.setAttribute('target', '_blank');
-    a.setAttribute('rel', 'noreferrer');
-    return a;
-  });
-  const href = () => links.forEach((a) => {
-    const q = '?window=' + encodeURIComponent(pick.value) + (a.dataset.kind === 'csv' ? '' : '&lang=' + encodeURIComponent(lang)) +
-      (a.dataset.kind === 'dl' ? '&download=1' : '');
-    a.setAttribute('href', a.dataset.path + q);
-  });
-  pick.addEventListener('change', href);
-  href();
-  return c.add(c.el('section', 'card'), c.el('h2', '', c.t('export.title')), c.add(c.el('p'), c.add(c.el('label', '', c.t('export.window')), pick)),
-    c.add(c.el('p', 'actions'), ...links), c.el('p', 'hint', c.t('export.hint')));
 }
 
 export default {

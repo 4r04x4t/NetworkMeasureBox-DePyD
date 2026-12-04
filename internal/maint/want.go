@@ -22,8 +22,13 @@ const (
 	ActRestart      = "restart"
 	ActSysctlApply  = "sysctl_apply"
 	ActSysctlRevert = "sysctl_revert"
-	WantMax         = 2048
-	idLen           = 16
+	// ActSettingsRestore is tier 2: a settings file of SettingsFiles that fails its check is
+	// put back from the last good copy the helper keeps.
+	ActSettingsRestore = "settings_restore"
+	// ActAutoPolicy sets the automatic tier 1 (Policy; off by default).
+	ActAutoPolicy = "auto_policy"
+	WantMax       = 2048
+	idLen         = 16
 )
 
 // Want is the request nmbd writes.
@@ -32,7 +37,17 @@ type Want struct {
 	Action string            `json:"action"`
 	Unit   string            `json:"unit,omitempty"`
 	Sysctl map[string]string `json:"sysctl,omitempty"`
+	File   string            `json:"file,omitempty"`
+	Auto   *Policy           `json:"auto,omitempty"`
+	By     string            `json:"by,omitempty"` // who asked: ByWeb or ByBot
 }
+
+// Who asked (the helper's own automatic steps are ByAuto, never in a request).
+const (
+	ByWeb  = "web"
+	ByBot  = "bot"
+	ByAuto = "auto"
+)
 
 // ErrWant is any request that is not exactly the closed form.
 var ErrWant = errors.New("maint: request refused")
@@ -50,23 +65,31 @@ func ParseWant(b []byte) (Want, error) {
 	if d.Decode(&w) != nil || d.More() || !IDOK(w.ID) {
 		return Want{}, ErrWant
 	}
-	switch w.Action {
-	case ActAudit, ActSysctlRevert:
-		if w.Unit != "" || len(w.Sysctl) != 0 {
-			return Want{}, ErrWant
-		}
-	case ActRestart:
-		if !UnitAllowed(w.Unit) || len(w.Sysctl) != 0 {
-			return Want{}, ErrWant
-		}
-	case ActSysctlApply:
-		if w.Unit != "" || len(w.Sysctl) == 0 || CheckSysctl(w.Sysctl) != nil {
-			return Want{}, ErrWant
-		}
-	default:
+	if w.By != "" && w.By != ByWeb && w.By != ByBot {
+		return Want{}, ErrWant
+	}
+	if !wantShape(w) {
 		return Want{}, ErrWant
 	}
 	return w, nil
+}
+
+// wantShape: each action carries exactly its own members, each checked.
+func wantShape(w Want) bool {
+	unit, sysctl, file, auto := w.Unit != "", len(w.Sysctl) != 0, w.File != "", w.Auto != nil
+	switch w.Action {
+	case ActAudit, ActSysctlRevert:
+		return !unit && !sysctl && !file && !auto
+	case ActRestart:
+		return UnitAllowed(w.Unit) && !sysctl && !file && !auto
+	case ActSysctlApply:
+		return !unit && sysctl && CheckSysctl(w.Sysctl) == nil && !file && !auto
+	case ActSettingsRestore:
+		return !unit && !sysctl && SettingAllowed(w.File) && !auto
+	case ActAutoPolicy:
+		return !unit && !sysctl && !file && auto && w.Auto.Valid()
+	}
+	return false
 }
 
 // IDOK reports 16 lower-case hex digits.

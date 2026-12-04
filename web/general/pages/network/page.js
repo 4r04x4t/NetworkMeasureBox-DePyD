@@ -21,16 +21,11 @@ let n = null;
 const POLL_MS = 2000;
 const CODES = {
   link_missing: 'network.code_link_missing', guard_unverified: 'network.code_guard_unverified', unsupported: 'network.code_unsupported',
-  invalid_plan: 'network.code_invalid_plan', confirm_pending: 'network.code_confirm_pending', rules_failed: 'network.code_rules_failed',
+  invalid_plan: 'common.code_invalid_plan', confirm_pending: 'common.code_confirm_pending', rules_failed: 'network.code_rules_failed',
   rollback_failed: 'network.code_rollback_failed', unknown_change: 'network.code_unknown_change',
 };
 const pick = (key) => (typeof key === 'string' && Object.hasOwn(CODES, key) ? CODES[key] : '');
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const str = (v) => (typeof v === 'string' ? v : '');
-const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const list = (v) => (Array.isArray(v) ? v : []);
-const fam = (v) => (num(v) === 6 ? 'IPv6' : 'IPv4');
-const pause = (ms) => new Promise((done) => AbortSignal.timeout(ms).addEventListener('abort', done));
+const fam = (v) => (c.num(v) === 6 ? 'IPv6' : 'IPv4');
 
 function field(name, text, help) { // help: the hint under the field
   const i = c.el('input');
@@ -49,7 +44,7 @@ function build() {
     lan: field('lan', c.t('network.lan'), c.t('network.lan_help')), wan: field('wan', c.t('network.wan'), c.t('network.wan_help')),
     dmz: field('dmz', c.t('network.dmz'), c.t('network.dmz_help')),
     router: c.el('button', '', c.t('network.try_router')), back: c.el('button', '', c.t('network.back_standalone')),
-    keep: c.el('button', '', c.t('network.keep')), change: '', polling: false };
+    keep: c.el('button', '', c.t('common.keep')), change: '', polling: false };
   n.msg.setAttribute('role', 'alert');
   for (const b of [n.router, n.back, n.keep]) b.type = 'button';
   c.show(n.keep, false);
@@ -58,18 +53,13 @@ function build() {
   n.back.addEventListener('click', () => send({ mode: 'standalone' }));
   n.keep.addEventListener('click', () => keep());
   const form = c.add(c.el('div', 'login'), n.lan.label, n.wan.label, n.dmz.label,
-    c.add(c.el('label', '', c.t('network.password')), n.pw), n.router, n.back);
+    c.add(c.el('label', '', c.t('login.password')), n.pw), n.router, n.back);
   c.add(c.root, c.el('h1', '', c.t('page.network.title')), c.el('p', 'muted', c.t('network.intro')), n.state, n.fw, n.pending, n.keep, form, n.msg);
   buildViews();
 }
 
-
-function card(title, ...parts) {
-  c.add(c.root, c.add(c.el('section', 'card'), c.el('h2', '', title), ...parts));
-}
-
 function buildViews() {
-  n.links = c.table([c.t('network.link_name'), c.t('network.link_kind'), c.t('network.link_state'), c.t('network.link_addresses'), c.t('network.link_routes')]);
+  n.links = c.table([c.t('common.link_name'), c.t('network.link_kind'), c.t('iperfsrv.col_state'), c.t('common.link_addresses'), c.t('network.link_routes')]);
   n.linksNote = c.el('p', 'muted');
   n.measuring = c.el('p');
   n.dead = c.el('ul');
@@ -83,12 +73,12 @@ function buildViews() {
   n.dhcpNote = c.el('p', 'notice');
   n.leases = c.table([c.t('network.lease_ip'), c.t('network.lease_host'), c.t('network.lease_mac'), c.t('network.lease_expires')]);
   n.leasesNote = c.el('p', 'muted');
-  n.uplinks = c.table([c.t('network.uplink_priority'), c.t('network.link_name'), c.t('network.uplink_role'), c.t('network.link_state'), c.t('network.uplink_health'), c.t('network.uplink_metric')]);
+  n.uplinks = c.table([c.t('network.uplink_priority'), c.t('common.link_name'), c.t('network.uplink_role'), c.t('iperfsrv.col_state'), c.t('network.uplink_health'), c.t('network.uplink_metric')]);
   n.uplinksMode = c.el('p');
   n.uplinksFailover = c.el('p');
   n.uplinksNote = c.el('p', 'muted');
-  card(c.t('network.uplinks_title'), c.el('p', 'muted', c.t('network.uplinks_intro')), n.uplinksMode, n.uplinksFailover, n.uplinks.el, n.uplinksNote);
-  card(c.t('network.links_title'), n.links.el, n.linksNote);
+  c.rootCard(c.t('network.uplinks_title'), c.el('p', 'muted', c.t('network.uplinks_intro')), n.uplinksMode, n.uplinksFailover, n.uplinks.el, n.uplinksNote);
+  c.rootCard(c.t('network.links_title'), n.links.el, n.linksNote);
   n.wifi = c.el('div');
   n.wifiNote = c.el('p', 'muted');
   const w = { state: c.el('p'), pw: c.el('input'), msg: c.el('p', 'notice') };
@@ -96,22 +86,21 @@ function buildViews() {
   w.pw.autocomplete = 'current-password';
   const wb = (text, path, pw) => { const b = c.el('button', '', text); b.type = 'button'; b.addEventListener('click', () => wifiCall(path, pw)); return b; };
   n.st = w;
-  card(c.t('network.wifi_title'), n.wifi, n.wifiNote, w.state, c.add(c.el('label', '', c.t('network.password')), w.pw),
+  c.rootCard(c.t('common.wifi_title'), n.wifi, n.wifiNote, w.state, c.add(c.el('label', '', c.t('login.password')), w.pw),
     c.add(c.el('p'), wb(c.t('network.wifi_scan'), '/api/wifi/scan', false), wb(c.t('network.wifi_connect'), '/api/wifi/connect', true),
       wb(c.t('network.wifi_disconnect'), '/api/wifi/disconnect', true)), w.msg);
-  card(c.t('network.measuring_title'), n.measuring, n.dead, n.deadNote);
-  card(c.t('network.firewall_title'), n.fwState, n.fwRules, n.fwOwners);
-  card(c.t('network.mode_title'), n.modeState, n.modeLast);
-  card(c.t('network.dhcp_title'), n.dhcp, n.dhcpNote, n.leases.el, n.leasesNote);
+  c.rootCard(c.t('network.measuring_title'), n.measuring, n.dead, n.deadNote);
+  c.rootCard(c.t('network.firewall_title'), n.fwState, n.fwRules, n.fwOwners);
+  c.rootCard(c.t('common.mode_title'), n.modeState, n.modeLast);
+  c.rootCard(c.t('network.dhcp_title'), n.dhcp, n.dhcpNote, n.leases.el, n.leasesNote);
 }
 
-// textRow(texts): a row of text cells.
-function textRow(texts) { return c.add(c.el('tr'), ...texts.map((text) => c.el('td', '', text))); }
+// c.textRow(texts): a row of text cells.
 
-function rows(body, items, cells) { c.refill(body, items.map(obj), (x) => textRow(cells(x))); }
+function rows(body, items, cells) { c.refill(body, items.map(c.obj), (x) => c.textRow(cells(x))); }
 
 function linkState(l) {
-  const o = str(l.operstate);
+  const o = c.str(l.operstate);
   const op = o === 'up' ? c.t('network.op_up') : ['down', 'dormant', 'lowerlayerdown'].includes(o) ? c.t('network.op_down') : c.t('network.op_unknown');
   const parts = [l.admin_up === true ? op : c.t('network.op_admin_down')];
   if (l.carrier === false) parts.push(c.t('network.no_carrier'));
@@ -119,23 +108,23 @@ function linkState(l) {
 }
 
 function route(r) {
-  const line = c.t('network.route_line', { family: fam(r.family), gateway: str(r.gateway) || '-', metric: num(r.metric) ?? '-' });
+  const line = c.t('network.route_line', { family: fam(r.family), gateway: c.str(r.gateway) || '-', metric: c.num(r.metric) ?? '-' });
   return r.linkdown === true ? line + ' · ' + c.t('network.route_dead') : line;
 }
 
 function fillLinks(v) {
-  const links = list(v.links);
-  rows(n.links.body, links, (l) => [str(l.name), str(l.kind), linkState(l), list(l.addresses).map(str).join(', '), list(l.default_routes).map((r) => route(obj(r))).join('; ')]);
+  const links = c.arr(v.links);
+  rows(n.links.body, links, (l) => [c.str(l.name), c.str(l.kind), linkState(l), c.arr(l.addresses).map(c.str).join(', '), c.arr(l.default_routes).map((r) => route(c.obj(r))).join('; ')]);
   c.bind(n.linksNote, v.state === 'ok' ? (links.length ? '' : c.t('network.links_none')) : c.t('network.links_unknown'));
 }
 
 function fillMeasuring(m, dead) {
-  const link = str(m.link);
-  c.bind(n.measuring, link ? c.t('network.measuring_line', { link, state: str(m.state) || '-' }) : c.t('network.measuring_none', { reason: str(m.reason) || '-' }));
+  const link = c.str(m.link);
+  c.bind(n.measuring, link ? c.t('network.measuring_line', { link, state: c.str(m.state) || '-' }) : c.t('network.measuring_none', { reason: c.str(m.reason) || '-' }));
   for (const li of [...n.dead.children]) n.dead.removeChild(li);
-  for (const d of dead.map(obj)) {
+  for (const d of dead.map(c.obj)) {
     const marks = [d.foreign === true ? c.t('network.dead_foreign') : '', d.removed === true ? c.t('network.dead_removed') : ''].filter(Boolean);
-    const text = c.t('network.dead_row', { link: str(d.link) || '-', family: fam(d.family), metric: num(d.metric) ?? '-' });
+    const text = c.t('network.dead_row', { link: c.str(d.link) || '-', family: fam(d.family), metric: c.num(d.metric) ?? '-' });
     n.dead.appendChild(c.el('li', '', [text, ...marks].join(' · ')));
   }
   c.bind(n.deadNote, dead.length ? '' : c.t('network.dead_none'));
@@ -172,27 +161,27 @@ function uplinkHealth(v) {
 
 // failoverLine: the WAN failover's state (package G5b); '' when it is off or not reported.
 function failoverLine(f) {
-  if (f.state === 'standby') return c.t('network.failover_standby', { target: str(f.target) || '-' });
-  if (f.state === 'on_backup') return c.t('network.failover_active', { min: Math.floor((num(f.since_sec) ?? 0) / 60) });
+  if (f.state === 'standby') return c.t('network.failover_standby', { target: c.str(f.target) || '-' });
+  if (f.state === 'on_backup') return c.t('network.failover_active', { min: Math.floor((c.num(f.since_sec) ?? 0) / 60) });
   return '';
 }
 
 // fillUplinks: nmb-netd's uplinks (package G5a); u is absent when nmb-netd does not report them.
 function fillUplinks(u) {
-  const links = list(u.links);
-  rows(n.uplinks.body, links, (l) => [String(num(l.priority) ?? '-'), str(l.name),
+  const links = c.arr(u.links);
+  rows(n.uplinks.body, links, (l) => [String(c.num(l.priority) ?? '-'), c.str(l.name),
     uplinkRole(l.role), uplinkState(l.state) + (l.active === true ? ' · ' + c.t('network.uplink_in_use') : ''),
-    uplinkHealth(l.health), String(num(l.metric) ?? '-')]);
-  c.bind(n.uplinksFailover, u.state === 'ok' ? failoverLine(obj(u.failover)) : '');
+    uplinkHealth(l.health), String(c.num(l.metric) ?? '-')]);
+  c.bind(n.uplinksFailover, u.state === 'ok' ? failoverLine(c.obj(u.failover)) : '');
   c.bind(n.uplinksMode, u.state === 'ok' ? c.t('network.uplinks_mode', { mode: wanMode(u.wan_mode) }) : '');
   const note = u.state === 'ok' ? (links.length ? '' : c.t('network.uplinks_none')) : u.state === 'config_invalid' ? c.t('network.uplinks_invalid') : c.t('network.uplinks_unknown');
   c.bind(n.uplinksNote, note);
 }
 
 function fillFirewall(fw) {
-  c.bind(n.fwState, c.t('network.firewall', { state: str(fw.state) || '-' }) + ' · ' + (fw.enforce === true ? c.t('network.fw_enforcing') : c.t('network.fw_not_enforcing')));
-  c.bind(n.fwRules, c.t('network.fw_rules', { n: num(fw.rules) ?? 0 }));
-  const owners = list(fw.owner_links).map(str).filter(Boolean);
+  c.bind(n.fwState, c.t('network.firewall', { state: c.str(fw.state) || '-' }) + ' · ' + (fw.enforce === true ? c.t('network.fw_enforcing') : c.t('network.fw_not_enforcing')));
+  c.bind(n.fwRules, c.t('network.fw_rules', { n: c.num(fw.rules) ?? 0 }));
+  const owners = c.arr(fw.owner_links).map(c.str).filter(Boolean);
   c.bind(n.fwOwners, owners.length ? c.t('network.fw_owner_links', { links: owners.join(', ') }) : c.t('network.fw_owner_none'));
 }
 
@@ -206,13 +195,13 @@ function dhcpState(st, ids) {
 }
 
 function fillDHCP(d) {
-  const st = str(d.state);
-  const foreign = list(d.foreign_servers).map(str).join(', ');
+  const st = c.str(d.state);
+  const foreign = c.arr(d.foreign_servers).map(c.str).join(', ');
   if (!st) c.bind(n.dhcp, c.t('network.dhcp_off'));
-  else c.bind(n.dhcp, dhcpState(st, foreign || '-') + ' · ' + c.t('network.dhcp_leases', { n: num(d.leases) ?? 0 }));
+  else c.bind(n.dhcp, dhcpState(st, foreign || '-') + ' · ' + c.t('network.dhcp_leases', { n: c.num(d.leases) ?? 0 }));
   c.bind(n.dhcpNote, d.warning === 'foreign_server_seen' ? c.t('network.dhcp_warning', { ids: foreign || '-' }) : '');
-  const leases = list(d.lease_list);
-  rows(n.leases.body, leases, (l) => [str(l.ip), str(l.hostname) || '-', str(l.mac), num(l.expires_ts) ? c.fmt.time(l.expires_ts * 1000) : c.t('network.lease_infinite')]);
+  const leases = c.arr(d.lease_list);
+  rows(n.leases.body, leases, (l) => [c.str(l.ip), c.str(l.hostname) || '-', c.str(l.mac), c.num(l.expires_ts) ? c.fmt.time(l.expires_ts * 1000) : c.t('network.lease_infinite')]);
   const note = d.lease_list_truncated === true ? c.t('network.leases_truncated', { n: leases.length }) : leases.length ? '' : c.t('network.leases_none');
   c.bind(n.leasesNote, st ? note : '');
 }
@@ -220,7 +209,7 @@ function fillDHCP(d) {
 async function loadLinks() {
   const mine = c;
   try {
-    const v = obj(await c.api('/api/links'));
+    const v = c.obj(await c.api('/api/links'));
     if (c === mine && n) fillLinks(v);
   } catch (e) {
     if (c === mine && n) {
@@ -231,32 +220,32 @@ async function loadLinks() {
 }
 
 function wifiIface(x) {
-  const l = obj(x.link);
-  const mbit = (v) => (num(v) ? (v / 1000).toFixed(1) : '-');
-  const head = c.el('p', '', c.t('network.wifi_iface', { name: str(x.name) || '-', type: str(x.type) || '-', mhz: num(x.freq_mhz) ?? '-' }));
-  const link = str(x.type) !== 'station' ? null : c.el('p', l.connected === true ? '' : 'muted', l.connected === true
-    ? c.t('network.wifi_link', { dbm: num(l.signal_dbm) ?? '-', tx: mbit(l.tx_kbps), rx: mbit(l.rx_kbps) }) : c.t('network.wifi_not_connected'));
-  const scan = list(x.scan);
+  const l = c.obj(x.link);
+  const mbit = (v) => (c.num(v) ? (v / 1000).toFixed(1) : '-');
+  const head = c.el('p', '', c.t('network.wifi_iface', { name: c.str(x.name) || '-', type: c.str(x.type) || '-', mhz: c.num(x.freq_mhz) ?? '-' }));
+  const link = c.str(x.type) !== 'station' ? null : c.el('p', l.connected === true ? '' : 'muted', l.connected === true
+    ? c.t('network.wifi_link', { dbm: c.num(l.signal_dbm) ?? '-', tx: mbit(l.tx_kbps), rx: mbit(l.rx_kbps) }) : c.t('network.wifi_not_connected'));
+  const scan = c.arr(x.scan);
   const t = c.table([c.t('network.wifi_scan_name'), c.t('network.wifi_scan_freq'), c.t('network.wifi_scan_signal')]);
-  rows(t.body, scan, (b) => [(str(b.ssid) || c.t('network.wifi_hidden')) + (b.associated === true ? ' · ' + c.t('network.wifi_joined') : ''),
-    String(num(b.freq_mhz) ?? '-'), String(num(b.signal_dbm) ?? '-')]);
+  rows(t.body, scan, (b) => [(c.str(b.ssid) || c.t('network.wifi_hidden')) + (b.associated === true ? ' · ' + c.t('network.wifi_joined') : ''),
+    String(c.num(b.freq_mhz) ?? '-'), String(c.num(b.signal_dbm) ?? '-')]);
   return [head, link, scan.length ? t.el : c.el('p', 'muted', c.t('network.wifi_scan_none'))].filter(Boolean);
 }
 
 function fillWifi(v) {
   for (const el of [...n.wifi.children]) n.wifi.removeChild(el);
-  const ifaces = list(v.ifaces);
-  if (str(v.state) === 'ok' && ifaces.length) c.add(n.wifi, ...ifaces.flatMap((x) => wifiIface(obj(x))));
-  const none = str(v.state) === 'none' ? c.t('network.wifi_none') : c.t('network.wifi_unknown');
-  c.bind(n.wifiNote, str(v.state) === 'ok' && ifaces.length ? c.t('network.wifi_note') : none);
+  const ifaces = c.arr(v.ifaces);
+  if (c.str(v.state) === 'ok' && ifaces.length) c.add(n.wifi, ...ifaces.flatMap((x) => wifiIface(c.obj(x))));
+  const none = c.str(v.state) === 'none' ? c.t('network.wifi_none') : c.t('network.wifi_unknown');
+  c.bind(n.wifiNote, c.str(v.state) === 'ok' && ifaces.length ? c.t('network.wifi_note') : none);
 }
 
 function fillStation(s) {
-  const st = str(s.state) || 'off';
-  const where = str(s.iface) ? str(s.iface) + ': ' : '';
-  const extra = st === 'connected' ? ' · ' + [str(s.ssid), num(s.freq_mhz) ? s.freq_mhz + ' MHz' : '', str(s.key_mgmt)].filter(Boolean).join(' · ') : '';
+  const st = c.str(s.state) || 'off';
+  const where = c.str(s.iface) ? c.str(s.iface) + ': ' : '';
+  const extra = st === 'connected' ? ' · ' + [c.str(s.ssid), c.num(s.freq_mhz) ? s.freq_mhz + ' MHz' : '', c.str(s.key_mgmt)].filter(Boolean).join(' · ') : '';
   const word = (Object.hasOwn(STATION, st) ? STATION[st] : STATION.failed)();
-  c.bind(n.st.state, where + word + extra + (str(s.reason) ? ' (' + str(s.reason) + ')' : ''));
+  c.bind(n.st.state, where + word + extra + (c.str(s.reason) ? ' (' + c.str(s.reason) + ')' : ''));
 }
 
 const STATION = {
@@ -270,14 +259,14 @@ async function wifiCall(path, pw) {
   const mine = c;
   c.say(n.st.msg, '');
   try {
-    const a = obj(await c.post(path, pw ? { current_password: n.st.pw.value } : {}));
+    const a = c.obj(await c.post(path, pw ? { current_password: n.st.pw.value } : {}));
     if (c === mine && n) {
       n.st.pw.value = '';
-      fillStation(obj(a.station));
-      c.say(n.st.msg, str(a.error) === 'not_running' ? 'network.wifi_not_running' : str(a.error) ? 'network.wifi_failed' : 'network.wifi_done');
+      fillStation(c.obj(a.station));
+      c.say(n.st.msg, c.str(a.error) === 'not_running' ? 'network.wifi_not_running' : c.str(a.error) ? 'network.wifi_failed' : 'network.wifi_done');
     }
   } catch (e) {
-    if (c === mine && n) c.say(n.st.msg, e.code === 'bad_credentials' ? 'network.bad_password' : e.key || 'error.unreachable');
+    if (c === mine && n) c.say(n.st.msg, e.code === 'bad_credentials' ? 'common.wrong_pw' : e.key || 'error.unreachable');
   }
   if (c === mine && n) await loadWifi();
 }
@@ -285,36 +274,36 @@ async function wifiCall(path, pw) {
 async function loadWifi() {
   const mine = c;
   try {
-    const v = obj(await c.api('/api/wifi'));
-    if (c === mine && n) { fillWifi(v); fillStation(obj(v.station)); }
+    const v = c.obj(await c.api('/api/wifi'));
+    if (c === mine && n) { fillWifi(v); fillStation(c.obj(v.station)); }
   } catch (e) {
     if (c === mine && n) fillWifi({});
   }
 }
 
 function modeName(m) {
-  if (m === 'router') return c.t('network.mode_router');
+  if (m === 'router') return c.t('code.mode.router');
   if (m === 'bridge') return c.t('network.mode_bridge');
   return c.t('network.mode_standalone');
 }
 
 function fill(body) {
-  const m = obj(body.mode);
-  const fw = obj(body.firewall);
-  c.bind(n.state, c.t('network.active', { mode: modeName(str(m.active)) }));
-  c.bind(n.fw, c.t('network.firewall', { state: str(fw.state) || '-' }) + (fw.forwarding === true ? ' · ' + c.t('network.forwarding_on') : ''));
-  const last = obj(m.last_switch);
-  c.bind(n.modeState, c.t('network.mode_state', { mode: modeName(str(m.active)), state: str(m.state) || '-' }));
-  c.bind(n.modeLast, str(last.to) ? c.t('network.mode_last', { from: modeName(str(last.from)), to: modeName(str(last.to)),
-    result: [str(last.result), str(last.code)].filter(Boolean).join(' · ') || '-' }) : c.t('network.mode_last_none'));
+  const m = c.obj(body.mode);
+  const fw = c.obj(body.firewall);
+  c.bind(n.state, c.t('network.active', { mode: modeName(c.str(m.active)) }));
+  c.bind(n.fw, c.t('network.firewall', { state: c.str(fw.state) || '-' }) + (fw.forwarding === true ? ' · ' + c.t('network.forwarding_on') : ''));
+  const last = c.obj(m.last_switch);
+  c.bind(n.modeState, c.t('network.mode_state', { mode: modeName(c.str(m.active)), state: c.str(m.state) || '-' }));
+  c.bind(n.modeLast, c.str(last.to) ? c.t('network.mode_last', { from: modeName(c.str(last.from)), to: modeName(c.str(last.to)),
+    result: [c.str(last.result), c.str(last.code)].filter(Boolean).join(' · ') || '-' }) : c.t('network.mode_last_none'));
   fillFirewall(fw);
-  fillMeasuring(obj(body.measuring), list(body.dead_routes));
-  fillUplinks(obj(body.uplinks));
-  fillDHCP(obj(body.dhcp_server));
-  const p = obj(m.pending_confirm);
+  fillMeasuring(c.obj(body.measuring), c.arr(body.dead_routes));
+  fillUplinks(c.obj(body.uplinks));
+  fillDHCP(c.obj(body.dhcp_server));
+  const p = c.obj(m.pending_confirm);
   const left = typeof p.left_ms === 'number' && p.left_ms > 0 ? Math.ceil(p.left_ms / 1000) : 0;
-  const waiting = str(p.change_id) !== '' && left > 0;
-  if (waiting) n.change = str(p.change_id);
+  const waiting = c.str(p.change_id) !== '' && left > 0;
+  if (waiting) n.change = c.str(p.change_id);
   c.show(n.pending, waiting);
   c.show(n.keep, waiting);
   if (waiting) c.bind(n.pending, c.t('network.pending', { s: left }));
@@ -324,7 +313,7 @@ function fill(body) {
 function refused(e) {
   if (e.code === 'invalid' && e.field === 'mode' && pick(e.reason)) return c.say(n.msg, pick(e.reason));
   if (e.code === 'invalid' || e.code === 'missing_field' || e.code === 'pattern') return c.say(n.msg, 'network.bad_links');
-  if (e.code === 'bad_credentials') return c.say(n.msg, 'network.bad_password');
+  if (e.code === 'bad_credentials') return c.say(n.msg, 'common.wrong_pw');
   if ((e.code === 'rate_limited' || e.code === 'login_locked') && e.retry !== null) return c.say(n.msg, 'shell.retry_after', { n: e.retry });
   return c.say(n.msg, e.key || 'error.unreachable');
 }
@@ -336,10 +325,10 @@ async function send(body) {
   n.pw.value = '';
   c.say(n.msg, '');
   try {
-    const a = obj(await c.post('/api/network/mode', body));
+    const a = c.obj(await c.post('/api/network/mode', body));
     body.current_password = '';
     if (c !== mine || !n) return;
-    n.change = str(a.change_id);
+    n.change = c.str(a.change_id);
     c.say(n.msg, 'network.done');
     poll(mine);
   } catch (e) {
@@ -352,7 +341,7 @@ async function keep() {
   const mine = c;
   try {
     await c.post('/api/network/mode/confirm', { change_id: n.change });
-    if (c === mine && n) c.say(n.msg, 'network.kept');
+    if (c === mine && n) c.say(n.msg, 'common.kept');
   } catch (e) {
     if (c === mine && n) refused(e);
   }
@@ -364,7 +353,7 @@ async function poll(mine) {
   if (n.polling) return;
   n.polling = true;
   try {
-    while (c === mine && n && (await load())) await pause(POLL_MS);
+    while (c === mine && n && (await load())) await c.pause(POLL_MS);
   } finally {
     if (n) n.polling = false;
   }
@@ -374,9 +363,9 @@ async function load() {
   const mine = c;
   try {
     const body = await c.api('/api/network/mode');
-    return c === mine && n ? fill(obj(body)) : false;
+    return c === mine && n ? fill(c.obj(body)) : false;
   } catch (e) {
-    if (c === mine && n) c.say(n.msg, 'network.unreachable');
+    if (c === mine && n) c.say(n.msg, 'common.unreachable');
     return false;
   }
 }

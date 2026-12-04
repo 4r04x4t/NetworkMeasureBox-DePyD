@@ -1828,6 +1828,32 @@ test('maintenance: a read-only image says so; a writable folder shows its free r
   assert.ok(!mainText(env).includes('0 % · 0 MiB'));
 });
 
+// HEAL slice 3: the self test's lines, a broken settings file with a good copy gets a Put back
+// button that posts the file of the list; the automatic restart is saved as numbers; the heal
+// steps are listed with who asked.
+test('maintenance: self-heal audit, restore of a broken settings file, automatic restart, steps', async () => {
+  const st = { files: ['bot-settings.conf', 'box-settings.conf'], audit: [{ verdict: 'FAIL', name: 'settings box-settings.conf', detail: 'broken' }],
+    heal: { policy: { on: false, failures: 3, minutes: 10 }, rollback: 'no_previous',
+      settings: [{ file: 'bot-settings.conf', state: 'ok', good: true }, { file: 'box-settings.conf', state: 'broken', good: true, good_at: 1764800000 }],
+      history: [{ at: 1764800000, tier: 3, action: 'nmbd_rollback', target: 'nmbd', by: 'auto', result: 'refused', reason: 'no_previous' }] } };
+  const env = await boot('/maintenance', { api: (u) => (u === '/api/system/maintenance' ? structuredClone(st) : null) });
+  has(env, 'settings box-settings.conf');
+  has(env, 'nmbd crash-looped and no previous version is kept.');
+  has(env, 'no previous version is kept');
+  has(env, 'automatic');
+  const puts = env.byId.main.all().filter((e) => e.tagName === 'BUTTON' && e.text === 'Put back');
+  assert.equal(puts.length, 1, 'only the broken file has a Put back button');
+  env.box.confirm = true;
+  puts[0].on.click();
+  await env.settle();
+  const p = env.posts.find((x) => x.u === '/api/system/maintenance/settings_restore');
+  assert.deepEqual(p && p.body, { file: 'box-settings.conf', confirm: 'YES' });
+  button(env, 'Save').on.click();
+  await env.settle();
+  const a = env.posts.find((x) => x.u === '/api/system/maintenance/auto');
+  assert.deepEqual(a && a.body, { on: false, failures: 3, minutes: 10, confirm: 'YES' });
+});
+
 // P-09t: the theme package's layout, density and icon set become classes of fixed lists on the html element.
 test('theme frame: the active theme\'s layout, density and icons are html classes; a word outside the lists is the first word', async () => {
   const active = { id: 'pkg', layout: 'top', density: 'compact', icons: 'solid' };

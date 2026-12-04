@@ -65,6 +65,32 @@ func (l Link) Drivers(ctx context.Context) (botstat.Drivers, error) {
 	return v, l.stat(ctx, botstat.VerbDrivers, &v)
 }
 
+// Heal asks for heal.status (package HEAL).
+func (l Link) Heal(ctx context.Context) (botstat.Heal, error) {
+	var v botstat.Heal
+	return v, l.stat(ctx, botstat.VerbHeal, &v)
+}
+
+// HealRequest asks nmbd to write one self-heal request for the maintenance helper.
+func (l Link) HealRequest(ctx context.Context, a botstat.HealArgs) (botstat.HealAnswer, error) {
+	var v botstat.HealAnswer
+	if !a.Valid() {
+		return v, ErrBadAnswer
+	}
+	cl, err := l.dial(ctx, []ipc.Spec{{Name: botstat.VerbHealRequest, AnswerTimeout: runTimeout}})
+	if err != nil {
+		return v, err
+	}
+	defer func() { _ = cl.Close() }()
+	if err := cl.Call(ctx, botstat.VerbHealRequest, a, &v); err != nil {
+		return v, callError(err)
+	}
+	if !v.Check() {
+		return v, ErrBadAnswer
+	}
+	return v, nil
+}
+
 // The owner's service commands (package BOTP, slice 3). An action may take a while (a purge of
 // a large history): actionTimeout is nmbd's own bound and some more.
 const actionTimeout = 150 * time.Second

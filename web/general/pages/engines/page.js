@@ -12,8 +12,6 @@
 let c = null;
 let n = null;
 
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const str = (v) => (typeof v === 'string' ? v : '');
 // secure: a link of the box's answer, only when it is an https address of a named host.
 function secure(v) {
   if (typeof v !== 'string' || v.length > 300) return '';
@@ -30,21 +28,6 @@ const WAIT_UPDATES = 40;
 const STATE = { not_accepted: 'engines.state_not_accepted', accepted: 'engines.state_accepted', installed: 'engines.state_installed',
   running: 'engines.state_running' };
 const OUTCOME = { ok: 'engines.done_ok', failed: 'engines.done_failed', stale: 'engines.done_stale', refused: 'engines.done_failed' };
-
-function button(text, fn) {
-  const b = c.el('button', '', text);
-  b.type = 'button';
-  b.addEventListener('click', fn);
-  return b;
-}
-
-function password() {
-  const i = c.el('input');
-  i.type = 'password';
-  i.maxLength = 128;
-  i.autocomplete = 'current-password';
-  return i;
-}
 
 function tick(text) {
   const box = c.el('input');
@@ -64,7 +47,7 @@ function link(text, href) {
 // ooklaCard: the state, the terms (hidden until asked), accept, install and withdraw.
 function ooklaCard() {
   const o = { state: c.el('p', ''), meta: c.el('p', 'muted'), last: c.el('p', 'muted'), msg: c.el('p', 'notice'),
-    terms: c.el('div', 'terms'), links: c.el('ul'), pw: password(), sure: tick(c.t('engines.withdraw_sure')),
+    terms: c.el('div', 'terms'), links: c.el('ul'), pw: c.passwordInput(), sure: tick(c.t('engines.withdraw_sure')),
     ticks: [c.t('engines.ok_personal'), c.t('engines.ok_licence'), c.t('engines.ok_privacy')].map(tick), acceptBox: c.el('div', 'login'),
     installBox: c.el('div', 'login'), withdrawBox: c.el('div', 'login') };
   o.msg.setAttribute('role', 'alert');
@@ -74,11 +57,11 @@ function ooklaCard() {
   }
   c.add(o.terms, c.el('p', '', c.t('engines.ookla_sum_intro')), o.links, sum);
   c.show(o.terms, false);
-  c.add(o.acceptBox, ...o.ticks.map((x) => x.label), button(c.t('engines.accept'), () => accept(o)));
-  c.add(o.installBox, c.el('p', 'hint', c.t('engines.install_hint')), button(c.t('engines.install'), () => install(o)));
-  c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.withdraw_hint')), o.sure.label, button(c.t('engines.withdraw'), () => withdraw(o)));
-  const read = button(c.t('engines.read_terms'), () => c.show(o.terms, true));
-  o.card = c.add(c.el('section', 'card'), c.el('h2', '', c.t('engines.ookla_title')), o.state, o.meta, read, o.terms,
+  c.add(o.acceptBox, ...o.ticks.map((x) => x.label), c.button(c.t('engines.accept'), () => accept(o)));
+  c.add(o.installBox, c.el('p', 'hint', c.t('engines.install_hint')), c.button(c.t('common.install'), () => install(o)));
+  c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.withdraw_hint')), o.sure.label, c.button(c.t('engines.withdraw'), () => withdraw(o)));
+  const read = c.button(c.t('engines.read_terms'), () => c.show(o.terms, true));
+  o.card = c.add(c.el('section', 'card'), c.el('h2', '', c.t('common.ookla_title')), o.state, o.meta, read, o.terms,
     c.add(c.el('label', '', c.t('engines.password')), o.pw), o.acceptBox, o.installBox, o.withdrawBox, o.last, o.msg);
   return o;
 }
@@ -87,14 +70,14 @@ function ooklaCard() {
 // read can be accepted.
 function rtrCard() {
   const o = { state: c.el('p', ''), meta: c.el('p', 'muted'), msg: c.el('p', 'notice'), terms: c.el('div'), shown: 0,
-    pw: password(), sure: tick(c.t('engines.withdraw_sure')), ok: tick(c.t('engines.rtr_ok')), acceptBox: c.el('div', 'login'),
+    pw: c.passwordInput(), sure: tick(c.t('engines.withdraw_sure')), ok: tick(c.t('engines.rtr_ok')), acceptBox: c.el('div', 'login'),
     withdrawBox: c.el('div', 'login') };
   o.msg.setAttribute('role', 'alert');
-  c.add(o.acceptBox, o.ok.label, button(c.t('engines.accept'), () => rtrAccept(o)));
-  c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.rtr_withdraw_hint')), o.sure.label, button(c.t('engines.withdraw'), () => rtrWithdraw(o)));
+  c.add(o.acceptBox, o.ok.label, c.button(c.t('engines.accept'), () => rtrAccept(o)));
+  c.add(o.withdrawBox, c.el('p', 'hint', c.t('engines.rtr_withdraw_hint')), o.sure.label, c.button(c.t('engines.withdraw'), () => rtrWithdraw(o)));
   c.show(o.acceptBox, false);
   o.card = c.add(c.el('section', 'card'), c.el('h2', '', c.t('engines.rtr_title')), c.el('p', 'muted', c.t('engines.rtr_intro')), o.state, o.meta,
-    button(c.t('engines.read_terms'), () => rtrRead(o)), o.terms, c.add(c.el('label', '', c.t('engines.password')), o.pw), o.acceptBox, o.withdrawBox, o.msg);
+    c.button(c.t('engines.read_terms'), () => rtrRead(o)), o.terms, c.add(c.el('label', '', c.t('engines.password')), o.pw), o.acceptBox, o.withdrawBox, o.msg);
   return o;
 }
 
@@ -124,14 +107,14 @@ function fillOokla(v) {
   const state = Object.hasOwn(STATE, v.state) ? v.state : 'not_accepted';
   o.card.dataset.state = state;
   c.say(o.state, STATE[state]);
-  const at = stamp(str(v.accepted_at));
-  c.bind(o.meta, [c.t('engines.version', { version: str(v.version) }), at ? c.t('engines.accepted_at', { time: at }) : ''].filter(Boolean).join(' · '));
-  fillLinks(o, obj(v.links));
+  const at = stamp(c.str(v.accepted_at));
+  c.bind(o.meta, [c.t('engines.version', { version: c.str(v.version) }), at ? c.t('engines.accepted_at', { time: at }) : ''].filter(Boolean).join(' · '));
+  fillLinks(o, c.obj(v.links));
   c.show(o.acceptBox, state === 'not_accepted');
   c.show(o.installBox, state === 'accepted' || state === 'installed');
   c.show(o.withdrawBox, state !== 'not_accepted');
-  const r = obj(v.install);
-  const w = obj(v.withdraw);
+  const r = c.obj(v.install);
+  const w = c.obj(v.withdraw);
   const last = (w.done || 0) > (r.done || 0) ? w : r;
   c.say(o.last, Object.hasOwn(OUTCOME, last.outcome) ? OUTCOME[last.outcome] : '');
   c.say(n.helper, v.helper === 'missing' ? 'engines.helper_missing' : '');
@@ -142,8 +125,8 @@ function fillRTR(v) {
   const accepted = v.state === 'accepted';
   o.card.dataset.state = accepted ? 'accepted' : 'not_accepted';
   c.say(o.state, accepted ? 'engines.rtr_accepted' : 'engines.state_not_accepted');
-  const at = stamp(str(v.accepted_at));
-  const parts = [str(v.service)];
+  const at = stamp(c.str(v.accepted_at));
+  const parts = [c.str(v.service)];
   if (accepted && Number.isInteger(v.version)) parts.push(c.t('engines.version', { version: String(v.version) }));
   if (accepted && at) parts.push(c.t('engines.accepted_at', { time: at }));
   c.bind(o.meta, parts.filter(Boolean).join(' · '));
@@ -152,7 +135,7 @@ function fillRTR(v) {
 }
 
 function fill(v) {
-  fillOokla(obj(v.ookla));
+  fillOokla(c.obj(v.ookla));
   const r = v.rtr && typeof v.rtr === 'object' ? v.rtr : null;
   c.show(n.rtr.card, r !== null);
   if (r) fillRTR(r);
@@ -161,7 +144,7 @@ function fill(v) {
 async function load() {
   const mine = c;
   try {
-    const v = obj(await c.api('/api/speed/terms'));
+    const v = c.obj(await c.api('/api/speed/terms'));
     if (c === mine && n) fill(v);
   } catch (e) {
     if (c === mine && n) c.say(n.ookla.msg, 'engines.unreachable');
@@ -182,7 +165,7 @@ async function send(o, path, body, doneKey) {
   body.current_password = o.pw.value;
   o.pw.value = '';
   try {
-    const ans = obj(await c.post('/api/speed/terms' + path, body));
+    const ans = c.obj(await c.post('/api/speed/terms' + path, body));
     body.current_password = '';
     if (c !== mine || !n) return;
     c.say(o.msg, ans.id ? 'engines.sent' : doneKey);
@@ -212,7 +195,7 @@ async function rtrRead(o) {
   const mine = c;
   c.say(o.msg, '');
   try {
-    const t = obj(await c.api('/api/speed/terms/rtr/terms'));
+    const t = c.obj(await c.api('/api/speed/terms/rtr/terms'));
     if (c !== mine || !n) return;
     const href = secure(t.url);
     o.terms.replaceChildren();

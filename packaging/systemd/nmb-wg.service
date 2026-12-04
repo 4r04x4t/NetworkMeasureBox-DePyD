@@ -11,6 +11,8 @@
 # (its uid may send those two verbs and nothing else); nmb-netd alone writes the packet rules
 # and switches routing for the VPN clients on, after those rules are in place.
 [Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper (tiers 1 and 3).
+OnFailure=nmb-maint.service
 Description=NetworkMeasureBox WireGuard server (native, general build)
 After=nmb-netd.service
 StartLimitIntervalSec=60

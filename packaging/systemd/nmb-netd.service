@@ -29,6 +29,8 @@
 # over at that moment (kept in /var/lib/nmb-netd/owner_links.json) and applies nothing when it
 # cannot tell them. Off, it removes its own tables and touches nothing else.
 [Unit]
+# Self-heal (package HEAL): a failure starts the maintenance helper (tiers 1 and 3).
+OnFailure=nmb-maint.service
 Description=NetworkMeasureBox network daemon (native, general build)
 Before=nmbd.service
 StartLimitIntervalSec=60

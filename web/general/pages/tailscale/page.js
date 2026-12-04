@@ -14,49 +14,18 @@ const POLL_MS = 3000;
 const POLL_MAX = 200;
 const MAX_PEERS = 100;
 
-const pick = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
-const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const str = (v) => (typeof v === 'string' ? v : '');
-const words = (v) => (Array.isArray(v) ? v.filter((o) => typeof o === 'string').slice(0, 64) : []);
-const pause = (ms) => new Promise((done) => AbortSignal.timeout(ms).addEventListener('abort', done));
-
 function states() {
   return {
     not_running: c.t('tailscale.state_not_running'), starting: c.t('tailscale.state_starting'), needs_login: c.t('tailscale.state_needs_login'),
     needs_approval: c.t('tailscale.state_needs_approval'), running: c.t('tailscale.state_running'), stopped: c.t('tailscale.state_stopped'),
     key_expired: c.t('tailscale.state_key_expired'), in_use_other_user: c.t('tailscale.state_in_use_other_user'),
-    error: c.t('tailscale.state_error'), unknown: c.t('tailscale.state_unknown'),
+    error: c.t('common.state_error'), unknown: c.t('ovpn.unknown'),
   };
 }
 
-function input(type, name) {
-  const i = c.el('input');
-  i.type = type;
-  i.name = name;
-  return i;
-}
-
 function check(name, label) {
-  const box = input('checkbox', name);
+  const box = c.typedInput('checkbox', name);
   return { box, label: c.add(c.el('label'), box, c.el('span', '', label)) };
-}
-
-function button(text, fn) {
-  const b = c.el('button', '', text);
-  b.type = 'button';
-  b.addEventListener('click', fn);
-  return b;
-}
-
-function pair(dl, label) {
-  const dd = c.el('dd');
-  c.add(dl, c.el('dt', '', label), dd);
-  return dd;
-}
-
-function section(title, ...body) {
-  return c.add(c.el('section', 'card'), c.el('h2', '', title), ...body);
 }
 
 function build() {
@@ -64,11 +33,11 @@ function build() {
     login: c.el('a', 'button', c.t('tailscale.login')), loginHint: c.el('p', 'hint', c.t('tailscale.login_hint')), exit: c.el('select'),
     adv: check('advertise_exit_node', c.t('tailscale.advertise_exit')), accept: check('accept_routes', c.t('tailscale.accept_routes')),
     ssh: check('tailscale_ssh', c.t('tailscale.ssh')), dns: check('accept_dns', c.t('tailscale.accept_dns')),
-    routes: c.el('textarea'), pw: input('password', 'ts_password'), key: input('password', 'auth_key'), form: c.el('div', 'login'),
+    routes: c.el('textarea'), pw: c.typedInput('password', 'ts_password'), key: c.typedInput('password', 'auth_key'), form: c.el('div', 'login'),
     peersLine: c.el('p', 'muted'), peersMore: c.el('p', 'hint'), peers: c.el('tbody'), polling: false, last: null, loaded: {} };
-  n.f = { ipv4: pair(n.facts, c.t('tailscale.ipv4')), ipv6: pair(n.facts, c.t('tailscale.ipv6')), dns: pair(n.facts, c.t('tailscale.magic_dns_name')),
-    host: pair(n.facts, c.t('tailscale.hostname')), suffix: pair(n.facts, c.t('tailscale.dns')), version: pair(n.facts, c.t('tailscale.version')),
-    expiry: pair(n.facts, c.t('tailscale.key_expiry')) };
+  n.f = { ipv4: c.pair(n.facts, c.t('tailscale.ipv4')), ipv6: c.pair(n.facts, c.t('tailscale.ipv6')), dns: c.pair(n.facts, c.t('tailscale.magic_dns_name')),
+    host: c.pair(n.facts, c.t('tailscale.hostname')), suffix: c.pair(n.facts, c.t('tailscale.dns')), version: c.pair(n.facts, c.t('common.version')),
+    expiry: c.pair(n.facts, c.t('tailscale.key_expiry')) };
   n.msg.setAttribute('role', 'alert');
   n.login.setAttribute('target', '_blank');
   n.login.setAttribute('rel', 'noreferrer');
@@ -80,22 +49,22 @@ function build() {
   n.key.autocomplete = 'off';
   n.key.maxLength = 200;
   n.key.placeholder = 'tskey-auth-…';
-  n.on = button(c.t('tailscale.on'), () => send('/api/tailscale/up', {}));
-  n.off = button(c.t('tailscale.off'), () => send('/api/tailscale/down', {}));
-  n.logout = button(c.t('tailscale.logout'), () => send('/api/tailscale/logout', {}));
+  n.on = c.button(c.t('iperfsrv.on'), () => send('/api/tailscale/up', {}));
+  n.off = c.button(c.t('iperfsrv.off'), () => send('/api/tailscale/down', {}));
+  n.logout = c.button(c.t('tailscale.logout'), () => send('/api/tailscale/logout', {}));
   n.keyBox = c.add(c.el('div'), c.add(c.el('label', '', c.t('tailscale.auth_key')), n.key), c.el('p', 'hint', c.t('tailscale.auth_key_hint')),
-    button(c.t('tailscale.auth_key_send'), sendKey));
+    c.button(c.t('tailscale.auth_key_send'), sendKey));
   for (const x of [n.via, n.msg, n.login, n.loginHint, n.form, n.on, n.off, n.logout, n.keyBox]) c.show(x, false);
   c.add(n.form, c.add(c.el('label', '', c.t('tailscale.exit_node')), n.exit), n.adv.label, n.accept.label, n.ssh.label, n.dns.label,
-    c.add(c.el('label', '', c.t('tailscale.routes', { n: MAX_ROUTES })), n.routes), button(c.t('tailscale.apply'), apply));
+    c.add(c.el('label', '', c.t('tailscale.routes', { n: MAX_ROUTES })), n.routes), c.button(c.t('tailscale.apply'), apply));
   const head = c.el('tr');
-  for (const k of [c.t('tailscale.peer_name'), c.t('tailscale.peer_ips'), c.t('tailscale.peer_os'), c.t('tailscale.peer_seen'), c.t('tailscale.peer_exit')]) {
+  for (const k of [c.t('common.box.name'), c.t('common.link_addresses'), c.t('tailscale.peer_os'), c.t('tailscale.peer_seen'), c.t('tailscale.peer_exit')]) {
     head.appendChild(c.el('th', '', k));
   }
   c.add(c.root, c.el('h1', '', c.t('page.tailscale.title')), c.el('p', 'muted', c.t('tailscale.intro')),
-    section(c.t('tailscale.status'), n.state, n.facts, n.open, n.via, n.login, n.loginHint),
-    section(c.t('tailscale.control'), n.on, n.off, n.logout, n.keyBox, n.form, c.add(c.el('label', '', c.t('tailscale.password')), n.pw), n.msg),
-    section(c.t('tailscale.peers'), n.peersLine, n.peersMore, c.add(c.el('table'), c.add(c.el('thead'), head), n.peers)));
+    c.section(c.t('common.status'), n.state, n.facts, n.open, n.via, n.login, n.loginHint),
+    c.section(c.t('tailscale.control'), n.on, n.off, n.logout, n.keyBox, n.form, c.add(c.el('label', '', c.t('login.password')), n.pw), n.msg),
+    c.section(c.t('tailscale.peers'), n.peersLine, n.peersMore, c.add(c.el('table'), c.add(c.el('thead'), head), n.peers)));
 }
 
 // loginLink: the status answer's login link when it is an https address without credentials.
@@ -113,8 +82,8 @@ function loginLink(v) {
 // MagicDNS name with the web port), each kept only when it parses and names one of those hosts.
 function openLinks(st) {
   n.open.replaceChildren();
-  const hosts = [str(st.tailscale_ipv4), str(st.magic_dns_name).toLowerCase()].filter(Boolean);
-  for (const v of words(st.open_urls).slice(0, 2)) {
+  const hosts = [c.str(st.tailscale_ipv4), c.str(st.magic_dns_name).toLowerCase()].filter(Boolean);
+  for (const v of c.words(st.open_urls).slice(0, 2)) {
     let u = null;
     try {
       u = new URL(v);
@@ -140,19 +109,19 @@ function fill(st) {
   if (st.online === false) line = c.t('tailscale.state_offline', word);
   c.bind(n.state, line);
   n.state.dataset.state = state;
-  const none = c.t('tailscale.none');
-  c.bind(n.f.ipv4, str(st.tailscale_ipv4) || none);
-  c.bind(n.f.ipv6, str(st.tailscale_ipv6) || none);
-  c.bind(n.f.dns, str(st.magic_dns_name) || none);
-  c.bind(n.f.host, str(st.hostname) || none);
-  const suffix = str(st.magic_dns_suffix);
+  const none = c.t('common.none');
+  c.bind(n.f.ipv4, c.str(st.tailscale_ipv4) || none);
+  c.bind(n.f.ipv6, c.str(st.tailscale_ipv6) || none);
+  c.bind(n.f.dns, c.str(st.magic_dns_name) || none);
+  c.bind(n.f.host, c.str(st.hostname) || none);
+  const suffix = c.str(st.magic_dns_suffix);
   let dns = suffix || none;
   if (st.magic_dns_enabled === true) dns = c.t('tailscale.dns_on', { suffix: dns });
   if (st.magic_dns_enabled === false) dns = c.t('tailscale.dns_off', { suffix: dns });
   c.bind(n.f.suffix, dns);
-  c.bind(n.f.version, str(st.version) || none);
-  const exp = Date.parse(str(st.key_expiry));
-  c.bind(n.f.expiry, isNum(exp) ? c.fmt.time(exp) : none);
+  c.bind(n.f.version, c.str(st.version) || none);
+  const exp = Date.parse(c.str(st.key_expiry));
+  c.bind(n.f.expiry, c.isNum(exp) ? c.fmt.time(exp) : none);
   openLinks(state === 'running' ? st : {});
   const link = state === 'needs_login' ? loginLink(st.login_url) : '';
   if (link) n.login.setAttribute('href', link);
@@ -173,17 +142,17 @@ function fill(st) {
 
 function peers(st) {
   n.peers.replaceChildren();
-  const list = (Array.isArray(st.peers) ? st.peers : []).slice(0, MAX_PEERS).map(obj);
-  if (isNum(st.peers_count)) {
-    c.bind(n.peersLine, c.t('tailscale.peers_count', { online: isNum(st.peers_online) ? st.peers_online : 0, count: st.peers_count }));
+  const list = (Array.isArray(st.peers) ? st.peers : []).slice(0, MAX_PEERS).map(c.obj);
+  if (c.isNum(st.peers_count)) {
+    c.bind(n.peersLine, c.t('tailscale.peers_count', { online: c.isNum(st.peers_online) ? st.peers_online : 0, count: st.peers_count }));
   } else c.bind(n.peersLine, c.t('tailscale.peers_unknown'));
-  const more = list.length > 0 && isNum(st.peers_count) && list.length < st.peers_count;
+  const more = list.length > 0 && c.isNum(st.peers_count) && list.length < st.peers_count;
   c.bind(n.peersMore, more ? c.t('tailscale.peers_shown', { n: list.length }) : '');
   c.show(n.peersMore, more);
   for (const p of list) {
-    const seen = p.online === true ? c.t('tailscale.online') : (Date.parse(str(p.last_seen)) ? c.t('tailscale.last_seen', { time: c.fmt.time(Date.parse(p.last_seen)) }) : c.t('tailscale.offline'));
+    const seen = p.online === true ? c.t('tailscale.online') : (Date.parse(c.str(p.last_seen)) ? c.t('tailscale.last_seen', { time: c.fmt.time(Date.parse(p.last_seen)) }) : c.t('tailscale.offline'));
     const tr = c.el('tr');
-    for (const v of [str(p.name) || str(p.dns_name), words(p.ips).slice(0, 4).join(', '), str(p.os), seen, p.exit_node === true ? c.t('tailscale.peer_is_exit') : ''])
+    for (const v of [c.str(p.name) || c.str(p.dns_name), c.words(p.ips).slice(0, 4).join(', '), c.str(p.os), seen, p.exit_node === true ? c.t('common.peer_is_exit') : ''])
       tr.appendChild(c.el('td', '', v));
     n.peers.appendChild(tr);
   }
@@ -191,7 +160,7 @@ function peers(st) {
 
 // prefs: the exit node picker (only the peers that offer themselves) and the switches.
 function prefs(st, running) {
-  const p = obj(st.prefs);
+  const p = c.obj(st.prefs);
   const opts = (Array.isArray(st.exit_node_options) ? st.exit_node_options : [])
     .filter((o) => o && typeof o.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(o.id)).slice(0, 256);
   n.exit.replaceChildren();
@@ -208,7 +177,7 @@ function prefs(st, running) {
   n.accept.box.checked = p.accept_routes === true;
   n.ssh.box.checked = p.tailscale_ssh === true;
   n.dns.box.checked = p.accept_dns === true;
-  n.routes.value = words(p.advertise_routes).filter((r) => r !== '0.0.0.0/0' && r !== '::/0').join('\n');
+  n.routes.value = c.words(p.advertise_routes).filter((r) => r !== '0.0.0.0/0' && r !== '::/0').join('\n');
   n.loaded = { exit: n.exit.value, adv: n.adv.box.checked, accept: n.accept.box.checked, ssh: n.ssh.box.checked, dns: n.dns.box.checked, routes: n.routes.value };
   c.show(n.form, running);
 }
@@ -234,7 +203,7 @@ function apply() {
     if (r.err) return c.say(n.msg, r.err, { n: MAX_ROUTES });
     body.advertise_routes = r.list;
   }
-  if (!Object.keys(body).length) return c.say(n.msg, 'tailscale.unchanged');
+  if (!Object.keys(body).length) return c.say(n.msg, 'common.unchanged');
   return send('/api/tailscale/set', body);
 }
 
@@ -259,18 +228,18 @@ async function send(path, body) {
     body.current_password = '';
     body.auth_key = '';
     if (c !== mine || !n) return;
-    fill(obj(st));
+    fill(c.obj(st));
     c.say(n.msg, 'tailscale.done');
     if (path.endsWith('/up') || path.endsWith('/login_key')) poll(mine);
   } catch (e) {
     body.current_password = '';
     body.auth_key = '';
     if (c !== mine || !n) return;
-    if (e.code === 'invalid' && pick(FIELDS, e.field)) return c.say(n.msg, pick(FIELDS, e.field));
-    const key = pick(CODES, e.code);
+    if (e.code === 'invalid' && c.pick(FIELDS, e.field)) return c.say(n.msg, c.pick(FIELDS, e.field));
+    const key = c.pick(CODES, e.code);
     if (key) return c.say(n.msg, key);
     if ((e.code === 'rate_limited' || e.code === 'login_locked') && e.retry !== null) return c.say(n.msg, 'shell.retry_after', { n: e.retry });
-    if (e.code === 'bad_credentials') return c.say(n.msg, 'tailscale.bad_password');
+    if (e.code === 'bad_credentials') return c.say(n.msg, 'common.bad_password');
     c.say(n.msg, e.key || 'error.unreachable');
   }
 }
@@ -283,7 +252,7 @@ async function poll(mine) {
     for (let i = 0; i < POLL_MAX && c === mine && n; i++) {
       const st = n.last ? n.last.state : '';
       if (st === 'running' || st === 'stopped' || st === 'not_running' || st === 'error') return;
-      await pause(POLL_MS);
+      await c.pause(POLL_MS);
       if (c !== mine || !n) return;
       await load();
     }
@@ -296,7 +265,7 @@ async function load() {
   const mine = c;
   try {
     const st = await c.api('/api/tailscale');
-    if (c === mine && n) fill(obj(st));
+    if (c === mine && n) fill(c.obj(st));
   } catch (e) {
     if (c === mine && n) c.notice(e.key || 'error.unreachable');
   }
