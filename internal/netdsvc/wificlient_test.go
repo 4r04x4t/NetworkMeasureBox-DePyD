@@ -243,3 +243,63 @@ func TestWifiOpVerbClient(t *testing.T) {
 		t.Fatalf("saved: %s", got)
 	}
 }
+
+// LEFTOVERS-1 item 5: a waiting join survives a restart of nmb-netd: the new station waits for
+// the time left and then goes back; the state file is root's alone and goes with the revert.
+func TestJoinPendingSurvivesRestart(t *testing.T) {
+	b := newClientBed(t, false)
+	b.sc.pendFile = filepath.Join(t.TempDir(), "wifi-pending.json")
+	b.call(WifiRequest{Op: OpWifiScan})
+	if r := b.call(WifiRequest{Op: OpWifiJoin, SSID: "cafe", Pass: "cafe pass 1"}); r.Error != "" {
+		t.Fatalf("join %+v", r)
+	}
+	if fi, err := os.Stat(b.sc.pendFile); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("state file: %v", err)
+	}
+	b.clk.Advance(100 * time.Second)
+	again := &stationCtl{st: b.sc.st, plan: b.sc.plan, saved: b.sc.saved, clk: b.clk, pendFile: b.sc.pendFile,
+		logf: func(s string) { b.logs = append(b.logs, s) }}
+	again.restorePending()
+	if again.pendingBy() != 1700000300 {
+		t.Fatalf("after the restart: by %d", again.pendingBy())
+	}
+	b.clk.Advance(199 * time.Second)
+	again.revertDue(context.Background())
+	if b.wpa.last() != "cafe" {
+		t.Fatal("reverted before the deadline")
+	}
+	b.clk.Advance(2 * time.Second)
+	again.revertDue(context.Background())
+	if b.wpa.last() != "home" {
+		t.Fatalf("not reverted after the restart: %s", b.wpa.last())
+	}
+	if _, err := os.Stat(b.sc.pendFile); !os.IsNotExist(err) {
+		t.Fatal("state file kept after the revert")
+	}
+}
+
+// A kept join that does not parse, names no valid network or lies about its time is not taken
+// as it is: the file is removed, or the wait is at most 300 s.
+func TestJoinPendingRefusals(t *testing.T) {
+	clk := clock.New(time.Unix(1700000000, 0), time.UTC)
+	for name, body := range map[string]string{"garbage": "{", "no network": `{"prev":{"ssid":""},"by":1700000100}`, "no time": `{"prev":{"ssid":"home","pass":"home pass 1"}}`} {
+		f := filepath.Join(t.TempDir(), "p.json")
+		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c := &stationCtl{clk: clk, pendFile: f}
+		c.restorePending()
+		if _, err := os.Stat(f); c.pending != nil || !os.IsNotExist(err) {
+			t.Errorf("%s: taken or kept", name)
+		}
+	}
+	f := filepath.Join(t.TempDir(), "p.json")
+	if err := os.WriteFile(f, []byte(`{"prev":{"ssid":"home","pass":"home pass 1"},"by":1800000000}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &stationCtl{clk: clk, pendFile: f}
+	c.restorePending()
+	if c.pendingBy() != 1700000300 {
+		t.Fatalf("a far time not cut: %d", c.pendingBy())
+	}
+}

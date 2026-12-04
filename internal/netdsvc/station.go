@@ -61,9 +61,11 @@ type stationCtl struct {
 	mu     sync.Mutex
 	// pending is a join waiting for its confirm (wificlient.go).
 	pending *joinPending
-	sum     [32]byte
-	onAP    bool
-	set     bool
+	// pendFile keeps pending across a restart (wifipending.go); "": not kept.
+	pendFile string
+	sum      [32]byte
+	onAP     bool
+	set      bool
 }
 
 // routerEvery is how often the station looks whether router mode started or ended.
@@ -240,5 +242,8 @@ func newStation(n *netCtl, router func() bool, clk clock.Clock, logf func(string
 		return ifi.Index, nil
 	}
 	st := wifi.New(wifi.Paths{Dir: StationDir, Root: "/", Binary: wpaBinary()}, nil, idx)
-	return &stationCtl{st: st, plan: n.wifiPlan, router: router, saved: &savedStore{file: SavedFile}, clk: clk, logf: logf}
+	c := &stationCtl{st: st, plan: n.wifiPlan, router: router, saved: &savedStore{file: SavedFile}, clk: clk, logf: logf,
+		pendFile: WifiPendingFile}
+	c.restorePending()
+	return c
 }

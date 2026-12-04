@@ -187,6 +187,7 @@ func (c *stationCtl) join(ctx context.Context, n wifi.Network, rep *WifiReply) s
 	if connected {
 		c.pending = &joinPending{prev: prev, deadline: c.clk.Mono().Add(mode.DefaultDeadline),
 			by: c.clk.Wall().Add(mode.DefaultDeadline).Unix()}
+		c.savePending()
 		rep.ConfirmBy = c.pending.by
 	}
 	return ""
@@ -199,6 +200,7 @@ func (c *stationCtl) confirm() string {
 		return ErrCodeNoPending
 	}
 	c.pending = nil
+	c.dropPending()
 	return ""
 }
 
@@ -211,6 +213,7 @@ func (c *stationCtl) revertDue(ctx context.Context) {
 	}
 	prev := c.pending.prev
 	c.pending = nil
+	c.dropPending()
 	msg := "wifi_join_reverted"
 	if c.st.Join(ctx, prev) != nil {
 		msg = "wifi_join_revert_failed"
