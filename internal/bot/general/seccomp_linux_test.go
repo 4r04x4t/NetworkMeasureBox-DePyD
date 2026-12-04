@@ -70,18 +70,7 @@ func botChild(t testing.TB) {
 	defer n.Stop()
 	f := bottest.StartAPITLS(bottest.Token())
 	defer f.Close()
-	stateRoot, err := host.Layout(t).Dir(host.RootState)
-	if err != nil {
-		t.Fatal(err)
-	}
-	me := uint32(os.Getuid()) // #nosec G115 -- a uid fits
-	if err := os.Mkdir(filepath.Join(stateRoot, "nmb-bot"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	langs := &LangFile{Root: stateRoot, RootRule: statefile.DirRule{UID: me, GID: statefile.AnyGroup}, Name: "nmb-bot",
-		Rule: statefile.DirRule{UID: me, GID: statefile.AnyGroup, Mode: 0o700},
-		File: statefile.FileRule{UID: me, GID: statefile.AnyGroup, Mode: 0o600}, Owners: []int64{4242}}
-	langs.Load()
+	langs := childLangs(t)
 	st := sandbox.Install(sandbox.On)
 	if st.State() == sandbox.Unsupported {
 		fmt.Printf("%s (state %s)\n", noFilterLine, st.State())
@@ -96,18 +85,12 @@ func botChild(t testing.TB) {
 	}
 	var out bytes.Buffer
 	stop := make(chan os.Signal, 1)
-	link := nmbdctl.Link{Clock: clk, Folder: nmbdlink.Folder{Root: n.Root, RootRule: statefile.DirRule{UID: n.UID, GID: statefile.AnyGroup},
-		Name: n.Name, Rule: statefile.DirRule{UID: n.UID, GID: statefile.AnyGroup, Mode: 0o750}}}
-	d := Deps{Clock: clk, API: tgapi.NewAt(clk, f.Server.URL, f.Server.Client(), set.Token, "test"), Nmbd: link, Settings: set,
+	d := Deps{Clock: clk, API: tgapi.NewAt(clk, f.Server.URL, f.Server.Client(), set.Token, "test"), Nmbd: nmbdLinkOf(clk, n), Settings: set,
 		Log: bot.NewLogger(&lockedBuf{b: &out}, clk, 1), Stop: stop, Pace: DefaultPace(), Location: time.UTC,
 		Languages: langs}
 	code := make(chan int, 1)
 	go func() { code <- Run(d) }()
-	date := strconv.FormatInt(bottest.APIDate().Unix(), 10)
-	f.Queue(`[{"update_id":1,"message":{"message_id":1,"date":` + date + `,"chat":{"id":4242,"type":"private"},"from":{"id":4242},"text":"/status"}},` +
-		`{"update_id":2,"message":{"message_id":2,"date":` + date + `,"chat":{"id":4242,"type":"private"},"from":{"id":4242},"text":"/results"}},` +
-		`{"update_id":3,"message":{"message_id":3,"date":` + date + `,"chat":{"id":4242,"type":"private"},"from":{"id":4242},"text":"/lang de"}},` +
-		`{"update_id":4,"callback_query":{"id":"9","from":{"id":4242},"data":"/ping","message":{"message_id":3,"chat":{"id":4242,"type":"private"}}}}]`)
+	f.Queue(childUpdates())
 	wait, cancel := clk.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	f.Wait(wait, func() bool { return len(f.Sent()) >= 4 })
@@ -124,4 +107,36 @@ func botChild(t testing.TB) {
 		t.Fatalf("press not answered: %v", methods)
 	}
 	fmt.Println("bot under filter ok")
+}
+
+// childLangs is the chat language file under the layout's state root, owned by the test's user.
+func childLangs(t testing.TB) *LangFile {
+	stateRoot, err := host.Layout(t).Dir(host.RootState)
+	if err != nil {
+		t.Fatal(err)
+	}
+	me := uint32(os.Getuid()) // #nosec G115 -- a uid fits
+	if err := os.Mkdir(filepath.Join(stateRoot, "nmb-bot"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	langs := &LangFile{Root: stateRoot, RootRule: statefile.DirRule{UID: me, GID: statefile.AnyGroup}, Name: "nmb-bot",
+		Rule: statefile.DirRule{UID: me, GID: statefile.AnyGroup, Mode: 0o700},
+		File: statefile.FileRule{UID: me, GID: statefile.AnyGroup, Mode: 0o600}, Owners: []int64{4242}}
+	langs.Load()
+	return langs
+}
+
+// childUpdates are the owner's /status, /results, /lang de and a press of the ping button.
+func childUpdates() string {
+	date := strconv.FormatInt(bottest.APIDate().Unix(), 10)
+	return `[{"update_id":1,"message":{"message_id":1,"date":` + date + `,"chat":{"id":4242,"type":"private"},"from":{"id":4242},"text":"/status"}},` +
+		`{"update_id":2,"message":{"message_id":2,"date":` + date + `,"chat":{"id":4242,"type":"private"},"from":{"id":4242},"text":"/results"}},` +
+		`{"update_id":3,"message":{"message_id":3,"date":` + date + `,"chat":{"id":4242,"type":"private"},"from":{"id":4242},"text":"/lang de"}},` +
+		`{"update_id":4,"callback_query":{"id":"9","from":{"id":4242},"data":"/ping","message":{"message_id":3,"chat":{"id":4242,"type":"private"}}}}]`
+}
+
+// nmbdLinkOf is the bot's link to the fake nmbd's folder.
+func nmbdLinkOf(clk clock.Clock, n *bottest.FakeNmbd) nmbdctl.Link {
+	return nmbdctl.Link{Clock: clk, Folder: nmbdlink.Folder{Root: n.Root, RootRule: statefile.DirRule{UID: n.UID, GID: statefile.AnyGroup},
+		Name: n.Name, Rule: statefile.DirRule{UID: n.UID, GID: statefile.AnyGroup, Mode: 0o750}}}
 }

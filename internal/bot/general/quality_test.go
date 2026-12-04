@@ -111,13 +111,7 @@ func TestQualityTextsAndSettings(t *testing.T) {
 		t.Fatalf("%d languages %v", len(all), err)
 	}
 	for lang, tx := range all {
-		for _, k := range []string{"loss_high", "loss_ok", "latency_high", "latency_ok"} {
-			for _, p := range []string{"{name}", "{value}", "{limit}", "{time}"} {
-				if strings.Count(tx[k], p) != 1 {
-					t.Errorf("%s %s: %s", lang, k, p)
-				}
-			}
-		}
+		checkPlaceholders(t, lang, tx)
 	}
 	msg := qualityText(qualityTextsOf("de"), "Box", qualityNote{key: "loss_high", value: "7.5", limit: "5", label: "2026-12-04 10:03:00"})
 	if !strings.Contains(msg, "Box") || !strings.Contains(msg, "7.5 %") {
@@ -130,6 +124,18 @@ func TestQualityTextsAndSettings(t *testing.T) {
 	ApplyQuality(map[string]string{keyOnLoss: "false", keyLatencyMs: "250", keyLossPct: "900"}, &q)
 	if q.OnLoss || q.LatencyMs != 250 || q.LossPct != 5 {
 		t.Fatalf("applied %+v", q)
+	}
+}
+
+// checkPlaceholders: each of the four texts of one language holds every placeholder once.
+func checkPlaceholders(t *testing.T, lang string, tx map[string]string) {
+	t.Helper()
+	for _, k := range []string{"loss_high", "loss_ok", "latency_high", "latency_ok"} {
+		for _, p := range []string{"{name}", "{value}", "{limit}", "{time}"} {
+			if strings.Count(tx[k], p) != 1 {
+				t.Errorf("%s %s: %s", lang, k, p)
+			}
+		}
 	}
 }
 

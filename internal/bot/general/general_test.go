@@ -204,6 +204,14 @@ func TestDaemonAgainstFakeTelegram(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("no stop")
 	}
+	checkDaemonAnswers(t, f, n)
+	checkNoTokenLeak(t, f, out.String())
+}
+
+// checkDaemonAnswers: the owner got the status, the stranger its id, the group nothing, and no
+// job was run.
+func checkDaemonAnswers(t *testing.T, f *bottest.FakeAPI, n *fakeNmbd) {
+	t.Helper()
 	sent := f.Sent()
 	if len(sent) != 2 || n.runs != 0 {
 		t.Fatalf("sent %+v, runs %d", sent, n.runs)
@@ -215,6 +223,12 @@ func TestDaemonAgainstFakeTelegram(t *testing.T) {
 	if !strings.Contains(byChat[4242], "Box: status") || !strings.Contains(byChat[4243], "4243") || !strings.Contains(byChat[4243], "nincs engedélyezve") {
 		t.Fatalf("answers %+v", byChat)
 	}
+}
+
+// checkNoTokenLeak: the token is only in the request paths, and the log holds neither it nor
+// a chat id.
+func checkNoTokenLeak(t *testing.T, f *bottest.FakeAPI, log string) {
+	t.Helper()
 	methods, paths := f.Requests()
 	if methods[0] != "getMe" || !slices.Contains(methods, "getUpdates") {
 		t.Errorf("methods %v", methods)
@@ -224,11 +238,11 @@ func TestDaemonAgainstFakeTelegram(t *testing.T) {
 			t.Errorf("path %q", p)
 		}
 	}
-	if leak := bottest.Leak(out.String()); leak != "" {
+	if leak := bottest.Leak(log); leak != "" {
 		t.Errorf("log holds %q", leak)
 	}
 	for _, id := range []string{"4242", "4243"} {
-		if strings.Contains(out.String(), id) {
+		if strings.Contains(log, id) {
 			t.Errorf("log holds chat id %s", id)
 		}
 	}
@@ -305,15 +319,7 @@ func TestReadCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, CredentialName)
-	write := func(text string, mode os.FileMode) {
-		_ = os.Remove(path)
-		if err := os.WriteFile(path, []byte(text), mode); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chmod(path, mode); err != nil {
-			t.Fatal(err)
-		}
-	}
+	write := func(text string, mode os.FileMode) { writeCredential(t, path, text, mode) }
 	write(bottest.SecretFile("chat_ids = 4242"), 0o400)
 	s, why := ReadCredential(dir, uid)
 	if why != "" || s.Usable() != "" || s.ChatIDs[0] != 4242 {
@@ -339,6 +345,13 @@ func TestReadCredential(t *testing.T) {
 		}
 	}
 	write(bottest.SecretFile(), 0o400)
+	checkCredentialPlace(t, dir, uid)
+}
+
+// checkCredentialPlace: a good file is refused for another owner, in a group-writable folder
+// and in a folder that is not a clean absolute path.
+func checkCredentialPlace(t *testing.T, dir string, uid uint32) {
+	t.Helper()
 	if _, why := ReadCredential(dir, uid+1); why != secret.ReasonWrongOwner {
 		t.Errorf("another owner: %q", why)
 	}
@@ -352,6 +365,18 @@ func TestReadCredential(t *testing.T) {
 		if _, why := ReadCredential(bad, uid); why == "" {
 			t.Errorf("%q taken", bad)
 		}
+	}
+}
+
+// writeCredential replaces the file at path with text in the given mode.
+func writeCredential(t *testing.T, path, text string, mode os.FileMode) {
+	t.Helper()
+	_ = os.Remove(path)
+	if err := os.WriteFile(path, []byte(text), mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
 	}
 }
 
