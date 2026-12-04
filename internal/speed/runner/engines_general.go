@@ -83,6 +83,7 @@ type generalState struct {
 	pauses      map[string]PauseRecord
 	cron        cronState
 	gate        GateStatus
+	restarted   bool   // restartFirst has looked at the store's newest run (SCHEDFIX)
 	rotate      uint64 // the scheduled iPerf3 runs' first server (the fleet's rotation)
 }
 
@@ -161,6 +162,7 @@ func (r *Runner) planFor(conf *speedconf.Settings, o budget.Origin, asked string
 
 // generalConfig is the general build's schedule (B1): the cycle of the plannable engines.
 func (r *Runner) generalConfig(c *sched.Config, conf *speedconf.Settings) {
+	r.restartFirst()
 	if !r.multi() {
 		return
 	}

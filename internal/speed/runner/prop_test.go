@@ -131,7 +131,7 @@ func (w *propWorld) checkScheduled(req speed.Request, now clock.Mono) {
 	// the restart rule, exactly: what was known at the start gives the first wait; a fresh boot
 	// whose last run was not known then may learn it later, never under the floor
 	since, want := now.Sub(w.lifeStart), sched.FirstWait(iv, w.lifeFirst)
-	if w.lifeFirst.Fresh && !w.lifeFirst.AgeKnown {
+	if w.lifeFirst.Fresh && !w.lifeFirst.AgeKnown && !restartAge {
 		want = min(iv, sched.FreshBoot)
 	}
 	if since < want {
@@ -177,7 +177,7 @@ func (w *propWorld) restart(reboot bool) {
 // store's newest measured row when the clock is synced and the row is not in the future.
 func (w *propWorld) startFacts() sched.Start {
 	b, _ := w.clk.Boot()
-	f := sched.Start{Fresh: b.Ms < sched.FreshBoot.Milliseconds()}
+	f := sched.Start{Fresh: b.Ms < sched.FreshBoot.Milliseconds() || restartAge}
 	if !f.Fresh || !w.sync {
 		return f
 	}
