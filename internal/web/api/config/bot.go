@@ -40,7 +40,7 @@ func BoxKeys() []string {
 		"data_cap.period", "data_cap.reset_day", "data_cap.wired_mb", "data_cap.wifi_mb", "data_cap.usb_mb", "data_cap.lag_mb",
 		"data_cap.decision_wired", "data_cap.decision_wifi", "data_cap.decision_usb", "data_cap.decision_lag", "data_cap.by_type",
 		"storage.keep_days", "storage.min_free_mb", "storage.auto_cleanup",
-		"web.language",
+		"web.language", "system.box_id",
 	}
 }
 

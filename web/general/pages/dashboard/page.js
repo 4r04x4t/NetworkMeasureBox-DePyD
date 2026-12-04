@@ -36,7 +36,80 @@ function build() {
   const tb = c.add(c.el('table'), c.add(c.el('thead'), head), body);
   c.add(c.root, c.el('h1', '', c.t('page.dashboard.title')), card(c.t('dashboard.ping'), ping),
     card(c.t('dashboard.targets'), c.add(c.el('div', 'scroll'), tb)), card(c.t('dashboard.outage'), out),
-    card(c.t('dashboard.speed'), sp), card(c.t('dashboard.device'), dv));
+    card(c.t('dashboard.speed'), sp), card(c.t('dashboard.device'), dv), boxCard());
+}
+
+// boxCard: "This box" from GET /api/box/info (owner only, read only), asked at the mount and
+// every BOX_MS while the page is open. No MAC address and nothing secret is in the answer.
+const BOX_MS = 30000;
+function boxCard() {
+  const dl = c.el('dl');
+  const svc = c.el('ul', 'services');
+  const addrs = c.el('ul', 'addresses');
+  n.box = {
+    name: pair(dl, c.t('dashboard.box.name')), host: pair(dl, c.t('dashboard.box.hostname')), model: pair(dl, c.t('dashboard.box.model')),
+    sys: pair(dl, c.t('dashboard.box.system')), ram: pair(dl, c.t('dashboard.box.ram')), os: pair(dl, c.t('dashboard.box.os')),
+    kernel: pair(dl, c.t('dashboard.box.kernel')), version: pair(dl, c.t('dashboard.box.version')),
+    up: pair(dl, c.t('dashboard.box.uptime')), nmbd: pair(dl, c.t('dashboard.box.nmbd_uptime')), id: pair(dl, c.t('dashboard.box.box_id')),
+    disk: pair(dl, c.t('dashboard.box.disk')), temp: pair(dl, c.t('dashboard.box.cpu_temp')),
+    addrs, svc,
+  };
+  return card(c.t('dashboard.box.title'), dl, c.el('h3', '', c.t('dashboard.box.addresses')), addrs,
+    c.el('h3', '', c.t('dashboard.box.services')), svc);
+}
+
+async function askBox() {
+  const me = c;
+  try {
+    const b = await me.api('/api/box/info');
+    if (c === me && n) boxInfo(obj(b));
+  } catch (e) {
+    // not answered: the card stays as it was (empty before the first answer)
+  }
+}
+
+// boxLoop asks while this mount's context is the open one.
+async function boxLoop(me) {
+  while (c === me) {
+    await askBox();
+    await new Promise((done) => AbortSignal.timeout(BOX_MS).addEventListener('abort', done));
+  }
+}
+
+const GIB = 2 ** 30;
+const MIB = 2 ** 20;
+const fix1 = (v) => v.toFixed(1).replace('.', c.t('fmt.decimal'));
+const bytes = (v) => (!num(v) || v < 0 ? null : v >= GIB ? c.t('fmt.gib', { n: fix1(v / GIB) }) : c.t('fmt.mib', { n: v < 10 * MIB ? fix1(v / MIB) : Math.round(v / MIB) }));
+const orNot = (v) => (v === null || v === undefined || v === '' ? c.t('common.not_known') : v);
+
+function boxInfo(b) {
+  const x = n.box;
+  c.bind(x.name, orNot(str(b.name)));
+  c.bind(x.host, orNot(str(b.hostname)));
+  c.bind(x.model, orNot(str(b.model)));
+  c.bind(x.sys, c.t('dashboard.box.system_text', { arch: str(b.arch) || '-', n: num(b.cores) ? b.cores : '-' }));
+  c.bind(x.ram, num(b.ram_total_bytes) ? c.t('dashboard.box.ram_text', { total: bytes(b.ram_total_bytes),
+    avail: num(b.ram_available_bytes) ? bytes(b.ram_available_bytes) : '-' }) : c.t('common.not_known'));
+  c.bind(x.os, orNot(str(b.os)));
+  c.bind(x.kernel, orNot(str(b.kernel)));
+  const ver = [str(b.version), str(b.commit)].filter(Boolean).join(' · ');
+  c.bind(x.version, ver ? ver + (num(b.commit_ts) ? ' (' + c.fmt.time(b.commit_ts * 1000) + ')' : '') : c.t('common.not_known'));
+  c.bind(x.up, num(b.box_uptime_s) ? c.fmt.duration(b.box_uptime_s * 1000) : c.t('common.not_known'));
+  c.bind(x.nmbd, num(b.nmbd_uptime_s) ? c.fmt.duration(b.nmbd_uptime_s * 1000) : c.t('common.not_known'));
+  c.bind(x.id, orNot(str(b.box_id)));
+  const d = b.data_disk && typeof b.data_disk === 'object' ? b.data_disk : null;
+  c.bind(x.disk, d && num(d.total_bytes) ? c.t('dashboard.box.disk_text', { used: bytes(d.used_bytes) || '-',
+    total: bytes(d.total_bytes), free: bytes(d.free_bytes) || '-', folder: bytes(d.folder_bytes) || '-' }) : c.t('common.not_known'));
+  c.bind(x.temp, num(b.cpu_temp_c) ? c.t('dashboard.box.temp_text', { n: b.cpu_temp_c.toFixed(1) }) : c.t('dashboard.box.no_sensor'));
+  const list = (v) => (Array.isArray(v) ? v.slice(0, 64).filter((r) => r && typeof r === 'object') : []);
+  c.rows(x.addrs, list(b.addresses), (r) => str(r.link) + ' ' + str(r.addr), () => c.el('li'), (li, r) => {
+    c.bind(li, c.t('dashboard.box.addr_text', { role: c.code('addrrole', str(r.role) || 'other'), link: str(r.link), addr: str(r.addr) }));
+  });
+  c.rows(x.svc, list(b.services), (r) => str(r.name), () => c.el('li'), (li, r) => {
+    const st = /^[a-z_]{1,32}$/.test(str(r.state)) ? r.state : 'unknown';
+    c.bind(li, c.t('dashboard.box.svc_text', { name: str(r.name), state: c.code('svc', st) }));
+    c.state(li, st === 'running' ? 'ok' : st === 'stopped' || st === 'not_answering' || st === 'failed' ? 'failed' : '');
+  });
 }
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -108,6 +181,7 @@ export default {
   mount(ctx) {
     c = ctx;
     build();
+    boxLoop(ctx);
   },
   update(topic, value) {
     if (n && topic === 'status') status(obj(value));

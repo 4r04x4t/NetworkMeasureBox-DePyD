@@ -93,6 +93,9 @@ func readISP(c ispConf) ispFacts {
 	if v, code := speedconf.SectionValues(c.src, "system", []string{"box_id"}); code == "" {
 		f.box = cleanText(v["box_id"], 64)
 	}
+	if name := c.box.stored()[boxNameKey]; name != "" { // the owner's name (box group) wins
+		f.box = cleanText(name, 64)
+	}
 	return f
 }
 

@@ -16,6 +16,9 @@ import (
 	"nmb/internal/wg/ctlproto"
 )
 
+// wgSocket is the service's control socket (the "This box" card's state check).
+const wgSocket = ctlproto.SocketPath
+
 // wgBound covers a change: the kernel calls of nmb-wg are bounded at 5 s each.
 const wgBound = 15 * time.Second
 

@@ -377,7 +377,7 @@ func (p Places) Web(clk clock.Clock) routerd.WebDeps {
 	}
 	d.Login = gl
 	g := p.newGeneralWeb(gl)
-	g.areas = append(g.areas, p.updateArea(clk)) // package P-02
+	g.areas = append(g.areas, p.updateArea(clk), p.boxInfoArea(clk, links != nil)) // packages P-02, BOXINFO
 	if links != nil {
 		g.areas = append(g.areas, linksArea(links), netmodeArea(netdDial, clk), wifiArea(netdDial, clk), adblockArea(clk), wgArea(clk), p.backupArea(netdDial, clk), p.dyndnsArea(clk), p.collectorArea(clk), p.portfwdArea(netdDial, clk))
 	}

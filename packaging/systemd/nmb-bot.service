@@ -32,6 +32,9 @@ LoadCredential=bot-secret:/etc/nmb/bot-secret
 # the chats' own languages (/lang): /var/lib/nmb-bot/languages, this user's, 0600
 StateDirectory=nmb-bot
 StateDirectoryMode=0700
+# empty; its presence tells nmbd's "This box" card that the bot runs (systemd removes it at the stop)
+RuntimeDirectory=nmb-bot
+RuntimeDirectoryMode=0700
 Restart=on-failure
 RestartSec=10s
 UMask=0077

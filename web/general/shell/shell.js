@@ -160,10 +160,7 @@ async function call(path, init) {
   if (ok) return body;
   const err = failure(r.status, body);
   if (r.status === 401 && err.code !== 'bad_credentials') loginView('error.' + (err.code || 'unauthenticated'));
-  if (r.status === 403 && err.code === 'password_change_required' && !mustChange) {
-    mustChange = true;
-    passwordView();
-  }
+  if (r.status === 403 && err.code === 'password_change_required' && !mustChange) { mustChange = true; passwordView(); }
   throw err;
 }
 
@@ -189,12 +186,7 @@ function onEvent(topic, data) {
   if (current && current.mod && current.def.topics.includes(topic)) current.mod.update(topic, value);
 }
 
-function stopLive() {
-  if (stream) stream.close();
-  stream = null;
-  streamTopics = '';
-  polling++;
-}
+function stopLive() { if (stream) stream.close(); stream = null; streamTopics = ''; polling++; }
 
 // openLive: one EventSource for what the open page shows; nothing while the tab is hidden.
 function openLive() {
@@ -247,12 +239,20 @@ async function poll(turn, topics) {
 
 // header(status): status.line.state (contract addition, U-01 report); else unknown.
 function header(status) {
-  const pill = doc.getElementById('live');
   const line = status && typeof status.line === 'object' ? status.line : null;
   const s = line && typeof line.state === 'string' && /^[a-z_]{1,32}$/.test(line.state) ? line.state : 'unknown';
-  state(pill, s);
-  bind(pill, code('line', s));
+  head('live', code('line', s), s);
 }
+
+// boxHeader: the box's name and network mode (GET /api/box/info, owner only), at most once a minute.
+let boxAt = 0;
+function boxHeader() {
+  if (Date.now() - boxAt < 60000) return null;
+  boxAt = Date.now();
+  return api('/api/box/info').then((b) => [head('boxname', typeof b.name === 'string' ? b.name.slice(0, 64) : ''),
+    head('boxmode', word(b.mode) && code('mode', b.mode), word(b.mode))], () => { boxAt = 0; });
+}
+function head(id, text, st) { const e = doc.getElementById(id); if (!e) return; bind(e, text || ''); state(e, st); show(e, Boolean(text)); }
 
 function pageOf(pathname) { return man.pages.find((p) => p.path === pathname) || null; }
 
@@ -468,12 +468,12 @@ async function enter(url) {
     return;
   }
   show(doc.getElementById('logout'), true);
-  open(url.pathname);
+  open(url.pathname).then(boxHeader);
 }
 
 function go(url, push) {
   if (push) history.pushState(null, '', url.pathname + withLang(url.search));
-  open(url.pathname).then(() => doc.getElementById('main').focus());
+  open(url.pathname).then(() => doc.getElementById('main').focus()).then(boxHeader);
 }
 
 function onClick(e) {

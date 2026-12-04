@@ -25,6 +25,7 @@ a { color: var(--nmb-accent); }
 a:focus-visible, main:focus-visible { outline: 2px solid var(--nmb-focus); outline-offset: 2px; }
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .75rem 0; border-bottom: 1px solid var(--nmb-border); }
 .brand { color: var(--nmb-text); font-weight: 700; text-decoration: none; }
+.boxname { font-weight: 600; overflow-wrap: anywhere; }
 .menu { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-left: auto; }
 .menu a { text-decoration: none; padding: .25rem 0; border-bottom: 2px solid transparent; }
 .menu a[aria-current] { color: var(--nmb-text); border-bottom-color: var(--nmb-accent); }
