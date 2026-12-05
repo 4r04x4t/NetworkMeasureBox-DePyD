@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/clock/bootfile"
 	"nmb/internal/statefile"
 	"nmb/internal/status"
 	"nmb/internal/testbed/netns"
@@ -40,7 +41,7 @@ func usersFolder(root string) Folder {
 
 // usersClock is a machine clock on the bed's fixture files.
 func usersClock(root string) clock.Clock {
-	return clock.New(bootFiles{idPath: filepath.Join(root, "boot_id"), uptimePath: filepath.Join(root, "uptime")}, nil)
+	return clock.New(bootfile.Files{IDPath: filepath.Join(root, "boot_id"), UptimePath: filepath.Join(root, "uptime")}, nil)
 }
 
 func TestStatusPathWithTwoRealUsers(t *testing.T) {

@@ -26,6 +26,9 @@ import (
 	"nmb/internal/ooklasvc"
 )
 
+// bootDir is the unit's RuntimeDirectory, where it binds the boot id and uptime files.
+const bootDir = "/run/nmb-proxy"
+
 // The machine's places.
 const (
 	SocketPath = "/run/nmb-proxy/ctl.sock"
@@ -55,7 +58,7 @@ func segments() []Segment {
 // ServeSystem is nmb-proxy --serve until SIGTERM or SIGINT.
 func ServeSystem(stderr io.Writer) int {
 	logf := func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-proxy: %s\n", code) }
-	lg, lerr := svclog.Open(obslog.CompRemote(), svclog.Options{Out: stderr, Journal: svclog.OnJournal(os.Stderr)})
+	lg, lerr := svclog.Open(obslog.CompRemote(), svclog.Options{Out: stderr, Journal: svclog.OnJournal(os.Stderr), BootDir: bootDir})
 	if lerr == nil {
 		defer lg.Close()
 		logf = func(code string) { lg.Logf("proxy %s", code) }

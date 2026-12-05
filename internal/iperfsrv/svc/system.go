@@ -22,6 +22,9 @@ import (
 	"nmb/internal/ooklasvc"
 )
 
+// bootDir is the unit's RuntimeDirectory, where it binds the boot id and uptime files.
+const bootDir = "/run/nmb-iperf3"
+
 // Fixed system places.
 const (
 	StateDir   = "/var/lib/nmb-iperf3"
@@ -34,7 +37,7 @@ const (
 // ServeSystem is nmb-iperf3 --serve until SIGTERM or SIGINT.
 func ServeSystem(stderr io.Writer) int {
 	logf := func(code string) { _, _ = fmt.Fprintf(stderr, "nmb-iperf3: %s\n", code) }
-	if lg, err := svclog.Open(obslog.CompSpeed(), svclog.Options{Out: stderr, Journal: svclog.OnJournal(os.Stderr)}); err == nil {
+	if lg, err := svclog.Open(obslog.CompSpeed(), svclog.Options{Out: stderr, Journal: svclog.OnJournal(os.Stderr), BootDir: bootDir}); err == nil {
 		defer lg.Close()
 		logf = func(code string) { lg.Logf("iperf3 %s", code) }
 	}
