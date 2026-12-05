@@ -1,0 +1,10 @@
+{
+ "engine": "ookla",
+ "server_id": 2276,
+ "server_name": "OPC NETWORKS Kft.",
+ "server_location": "Kecskemét, Hungary",
+ "server_host": "speedtest.opcnet.hu:8080",
+ "ping_us": 9941,
+ "jitter_us": 507,
+ "client_ip": "203.0.113.7"
+}

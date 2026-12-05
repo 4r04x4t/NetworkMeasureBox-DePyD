@@ -1,0 +1,10 @@
+{
+ "engine": "librespeed",
+ "server_id": 79,
+ "server_name": "Prague, Czech Republic (CESNET)",
+ "server_location": "Prague, Czech Republic",
+ "server_host": "speedtest.cesnet.cz",
+ "ping_us": 16010,
+ "jitter_us": 353,
+ "client_ip": "203.0.113.7"
+}

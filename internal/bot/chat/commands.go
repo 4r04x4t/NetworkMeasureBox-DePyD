@@ -257,7 +257,7 @@ func (x *Texts) jobText(v nmbdctl.Job, job string) string {
 	}
 	lines := []string{x.fill("test_done", "{job}", job)}
 	for _, r := range v.Rows {
-		lines = append(lines, x.rowLine(r.Engine, r.Status, r.ReasonCode, r.DownBps, r.UpBps, nil, ""))
+		lines = append(lines, x.rowLine(r.Engine, r.Status, r.ReasonCode, r.DownBps, r.UpBps, nil, "")+serverText(r.ServerName, r.ServerLoc))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -279,7 +279,23 @@ func (x *Texts) lineState(line string, open *watchOutage, synced bool) string {
 // resultLine is one stored row in words.
 func (x *Texts) resultLine(r nmbdctl.SpeedRow) string {
 	at := x.at(time.UnixMilli(r.TS), r.TS > 0)
-	return x.rowLine(r.Engine, r.Status, "", r.DownBps, r.UpBps, r.PingUs, at)
+	return x.rowLine(r.Engine, r.Status, "", r.DownBps, r.UpBps, r.PingUs, at) + serverText(r.ServerName, r.ServerLoc)
+}
+
+// serverText is the server of a result as a second line, " · " between name and location, ""
+// when neither is known (package SRVLOC). The texts are the box's cleaned columns; the bot sends
+// plain text, so nothing is interpreted.
+func serverText(name, location string) string {
+	var parts []string
+	for _, p := range []string{name, location} {
+		if p = strings.TrimSpace(p); p != "" {
+			parts = append(parts, p)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "\n  " + strings.Join(parts, " · ")
 }
 
 // rowLine is one result: the rates and the ping, each "--" when not measured, or that it did

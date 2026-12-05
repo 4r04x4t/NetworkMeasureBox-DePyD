@@ -142,7 +142,7 @@ func boxSpeeds() []speedstore.Row {
 		{TS: at(2 * time.Hour), Engine: "iperf3", Trigger: "manual", Status: "ok", DownBps: p64(940_000_000), ServerHost: ps("192.168.1.30:5201")},
 		{TS: at(time.Hour), Engine: "ookla", Trigger: "manual", Status: "ok", DownBps: p64(500_000_000), UpBps: p64(50_000_000),
 			PingUs: p64(8000), JitterUs: p64(500), BufferbloatGrade: ps("B"), BufferbloatDeltaMs: pf(22.5), DownLoadedLatMs: pf(30.5),
-			ClientIP: ps(publicAddr.String()), ServerName: ps("Example ISP"), ServerHost: ps(reserved.Host("speed") + ":8080"),
+			ClientIP: ps(publicAddr.String()), ServerName: ps("Example ISP"), ServerLocation: ps("Budapest, HU"), ServerHost: ps(reserved.Host("speed") + ":8080"),
 			RawJSON: ps(raw), BoxMode: ps("standalone"), UplinkKind: ps("ethernet"), ISPPath: ps("behind_router"), SetupSource: ps("recorded")},
 	}
 }

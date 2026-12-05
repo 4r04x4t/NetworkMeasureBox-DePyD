@@ -1,0 +1,10 @@
+{
+ "engine": "cloudflare",
+ "server_name": "Cloudflare Edge (BUD)",
+ "server_location": "Budapest, HU (BUD)",
+ "server_host": "speed.cloudflare.com",
+ "colo": "BUD",
+ "ping_us": 7463,
+ "jitter_us": 1960,
+ "client_ip": "203.0.113.7"
+}

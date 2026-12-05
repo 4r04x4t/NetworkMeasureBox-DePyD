@@ -113,12 +113,12 @@ func methodRecord() method {
 		ByteCount: "tcp_info", TLSOverheadNt: "removed_by_checkpoints"}
 }
 
-// setMeta fills the server and client fields (brief 4.1): no city in server_location, no
-// coordinates, postal code or time zone anywhere (M06-R11).
+// setMeta fills the server and client fields (brief 4.1): server_location is the edge's city
+// (package SRVLOC), never the client's; no coordinates, postal code or time zone (M06-R11).
 func (rec *record) setMeta(m meta) {
 	rec.ServerName = "Cloudflare Edge"
 	if m.Colo != "" {
-		c, loc := m.Colo, "Cloudflare "+m.Colo
+		c, loc := m.Colo, coloLocation(m.Colo)
 		rec.Colo, rec.ServerLocation = &c, &loc
 		rec.ServerName = "Cloudflare Edge (" + m.Colo + ")"
 	}

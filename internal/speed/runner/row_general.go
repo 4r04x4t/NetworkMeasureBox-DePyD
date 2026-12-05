@@ -111,17 +111,23 @@ type httpRecord struct {
 	PingUs   *int64 `json:"ping_us"`
 	JitterUs *int64 `json:"jitter_us"`
 	ClientIP string `json:"client_ip"`
+	serverRecord
 }
 
 // rowExtras maps an HTTP engine's record to its row: ping and jitter when measured, and the
 // client address only when it is a public one (REQ-CL-0175, REQ-CL-0199; else NULL).
 func (r *Runner) rowExtras(row *speedstore.Row, res speed.Result, j *job) {
 	r.boundColumns(row)
-	if !r.multi() || r.codeOf(j) == engineCode || len(res.RawJSON) == 0 {
+	if r.codeOf(j) == engineCode {
+		iperfColumns(row, iperfList())
 		return
 	}
 	var rec httpRecord
-	if json.Unmarshal(res.RawJSON, &rec) != nil {
+	if len(res.RawJSON) == 0 || json.Unmarshal(res.RawJSON, &rec) != nil {
+		return
+	}
+	serverColumns(row, rec.serverRecord)
+	if !r.multi() {
 		return
 	}
 	if rec.PingUs != nil && *rec.PingUs >= 0 {

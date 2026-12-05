@@ -5,6 +5,7 @@ import (
 	"context"
 	"html/template"
 	"strconv"
+	"strings"
 	"time"
 
 	"nmb/internal/report/figures"
@@ -260,10 +261,7 @@ func (r renderer) tests(v *view, d *Data, rep *figures.Report) {
 			down = r.share(down, t.DownShare, t, statuscode.Down)
 			up = r.share(up, t.UpShare, t, statuscode.Up)
 		}
-		server := ""
-		if row.ServerName != nil {
-			server = *row.ServerName
-		}
+		server := serverCell(row.ServerName, row.ServerLocation)
 		v.Tests.Rows = append(v.Tests.Rows, []cell{{Text: r.time(row.TS)}, {Text: status}, down, up, {Text: r.us(row.PingUs)},
 			{Text: row.Engine}, {Text: server}})
 	}
@@ -360,4 +358,15 @@ func (r renderer) downloads(v *view, d *Data) {
 	if len(v.Downloads) > 0 {
 		v.DownloadsTitle = r.t("report.downloads.title")
 	}
+}
+
+// serverCell is a row's server: its name and location joined by " · " (package SRVLOC).
+func serverCell(name, location *string) string {
+	var parts []string
+	for _, p := range []*string{name, location} {
+		if p != nil && *p != "" {
+			parts = append(parts, *p)
+		}
+	}
+	return strings.Join(parts, " · ")
 }
