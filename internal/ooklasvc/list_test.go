@@ -13,8 +13,8 @@ import (
 )
 
 const listOut = `{"type":"serverList","timestamp":"2026-12-04T08:46:25Z","servers":[` +
-	`{"id":2265,"host":"speedtest.example.hu","port":8080,"name":"SzemerNet","location":"Szeged","country":"Hungary"},` +
-	`{"id":47964,"host":"s.example.hu","port":8080,"name":"WiNext","location":"Szeged","country":"Hungary"}]}`
+	`{"id":2265,"host":"speedtest.example.test","port":8080,"name":"SzemerNet","location":"Szeged","country":"Hungary"},` +
+	`{"id":47964,"host":"s.example.test","port":8080,"name":"WiNext","location":"Szeged","country":"Hungary"}]}`
 
 // AUTO follow-up: the list is one program run at most a minute, a good list is kept an hour,
 // a list never runs beside a test, and a run's request may not carry list members.

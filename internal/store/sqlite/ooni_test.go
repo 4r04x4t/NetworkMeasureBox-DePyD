@@ -38,7 +38,7 @@ func TestMigrateV4(t *testing.T) {
 }
 
 func ooniRow(seq int64, at time.Time) OONIMeasurement {
-	return OONIMeasurement{Seq: seq, TS: at, Test: "web_connectivity", Input: store.Some("https://example.com/"),
+	return OONIMeasurement{Seq: seq, TS: at, Test: "web_connectivity", Input: store.Some("https://www.example.test/"),
 		Outcome: "anomaly", Category: store.Some("dns"), ASN: store.Some("AS3320"), CC: store.Some("DE")}
 }
 

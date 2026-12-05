@@ -16,7 +16,7 @@ func speedWith(id int, engine string, down int) string {
 }
 
 func pingWith(sent int) string {
-	return `{"box_uid": "` + uid + `", "ping_hours": [{"hour": 1799996400000, "target": "1.1.1.1", "sent": ` +
+	return `{"box_uid": "` + uid + `", "ping_hours": [{"hour": 1799996400000, "target": "192.0.2.53", "sent": ` +
 		strconv.Itoa(sent) + `, "lost": 1}]}`
 }
 

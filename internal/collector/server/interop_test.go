@@ -100,7 +100,7 @@ const pythonBody = `{"protocol": 1, "box_uid": "` + uid + `", "box_name": "Café
 	`"speedtests": [{"id": 41, "ts": 1799999000000, "trigger": "schedule", "status": "ok", "engine": "ookla", ` +
 	`"server_id": 1234, "server_name": "Example", "down_bps": 87000000, "up_bps": 9000000, "ping_us": 11000, ` +
 	`"jitter_us": 800, "loss_pct": 0.0, "error": null, "setup_source": "recorded"}], ` +
-	`"ping_hours": [{"hour": 1799996400000, "target": "1.1.1.1", "label": "Cloudflare", "sent": 3600, ` +
+	`"ping_hours": [{"hour": 1799996400000, "target": "192.0.2.53", "label": "Cloudflare", "sent": 3600, ` +
 	`"lost": 2, "rtt_min_us": 9000, "rtt_avg_us": 11000, "rtt_max_us": 40000, "jitter_us": 900}], ` +
 	`"corrections": [], "share_diagnostics": false, "allow_remote_control": false}`
 

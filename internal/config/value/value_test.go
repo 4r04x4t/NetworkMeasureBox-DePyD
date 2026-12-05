@@ -122,7 +122,7 @@ func TestListSeparators(t *testing.T) {
 	for _, c := range []struct{ key, in, want string }{
 		{"speedtest.mixed_engines", "iperf3 librespeed", "iperf3,librespeed"},
 		{"speedtest.mixed_engines", "rtr;cloudflare  fastcom", "cloudflare,fastcom,rtr"},
-		{"probe.targets", "1.1.1.1; 8.8.8.8 example.com", "1.1.1.1,8.8.8.8,example.com"},
+		{"probe.targets", "192.0.2.53; 198.51.100.53 probe.example.test", "192.0.2.53,198.51.100.53,probe.example.test"},
 		{"iperf.extra_servers", "a.example:5201 b.example:5202;c.example:5203", "a.example:5201,b.example:5202,c.example:5203"},
 		{"speedtest.librespeed_servers", "https://a.example/ https://b.example/", "https://a.example/,https://b.example/"},
 	} {
