@@ -175,33 +175,13 @@ func (c *controlConn) testRequest(ctx context.Context, body testRequestBody) (pa
 }
 
 func checkParams(a testAnswer) (params, error) {
-	bad := func(what string) (params, error) {
-		return params{}, ctlFail(ReasonBadParameters, errors.New(what))
+	for _, fault := range [...]func(testAnswer) string{identityFault, serverFault, runFault} {
+		if what := fault(a); what != "" {
+			return params{}, ctlFail(ReasonBadParameters, errors.New(what))
+		}
 	}
 	p := params{token: a.Token, testUUID: a.TestUUID, openUUID: a.OpenUUID, address: a.Address,
 		serverType: a.ServerType, serverName: a.ServerName, provider: a.Provider}
-	switch {
-	case a.Port.bad || a.Duration.bad || a.Threads.bad || a.Pings.bad || a.Wait.bad:
-		return bad("number")
-	case !printableNoSpace(a.Token) || len(a.Token) > 512:
-		return bad("token")
-	case !isUUID(a.TestUUID) || !(len(a.OpenUUID) == 37 && a.OpenUUID[0] == 'O' && isUUID(a.OpenUUID[1:])):
-		return bad("test uuid")
-	case !serverAddress(a.Address):
-		return bad("server address")
-	case !a.Port.set || a.Port.v < 1 || a.Port.v > 65535:
-		return bad("server port")
-	case !a.Encryption.set || !a.Encryption.v:
-		return bad("unencrypted test server") // D9
-	case a.ServerType != serverTypeHTTP && a.ServerType != serverTypeRMBT:
-		return bad("server type")
-	case !a.Duration.set || a.Duration.v < 1 || a.Duration.v > maxDuration:
-		return bad("duration")
-	case !a.Threads.set || a.Threads.v < 1 || a.Threads.v > maxThreads:
-		return bad("threads")
-	case a.Wait.v < 0 || a.Wait.v > maxWait || (a.Pings.set && (a.Pings.v < 1 || a.Pings.v > maxPingsReq)):
-		return bad("wait or pings")
-	}
 	p.port, p.threads, p.pings = int(a.Port.v), int(a.Threads.v), defaultPing
 	p.duration, p.wait = time.Duration(a.Duration.v)*time.Second, time.Duration(a.Wait.v)*time.Second
 	if a.Pings.set {
@@ -218,7 +198,49 @@ func checkParams(a testAnswer) (params, error) {
 	return p, nil
 }
 
-// serverAddress: a host name (RFC 1123 labels, any case) or an IP literal, at most 253 bytes.
+// identityFault is what is wrong with the numbers' form, the token or the test ids ("" when
+// nothing); checkParams asks it first.
+func identityFault(a testAnswer) string {
+	switch {
+	case a.Port.bad || a.Duration.bad || a.Threads.bad || a.Pings.bad || a.Wait.bad:
+		return "number"
+	case !printableNoSpace(a.Token) || len(a.Token) > 512:
+		return "token"
+	case !isUUID(a.TestUUID) || !(len(a.OpenUUID) == 37 && a.OpenUUID[0] == 'O' && isUUID(a.OpenUUID[1:])):
+		return "test uuid"
+	}
+	return ""
+}
+
+// serverFault is what is wrong with the test server's address, port, encryption or type.
+func serverFault(a testAnswer) string {
+	switch {
+	case !serverAddress(a.Address):
+		return "server address"
+	case !a.Port.set || a.Port.v < 1 || a.Port.v > 65535:
+		return "server port"
+	case !a.Encryption.set || !a.Encryption.v:
+		return "unencrypted test server" // D9
+	case a.ServerType != serverTypeHTTP && a.ServerType != serverTypeRMBT:
+		return "server type"
+	}
+	return ""
+}
+
+// runFault is what is wrong with the run's duration, threads, wait or pings.
+func runFault(a testAnswer) string {
+	switch {
+	case !a.Duration.set || a.Duration.v < 1 || a.Duration.v > maxDuration:
+		return "duration"
+	case !a.Threads.set || a.Threads.v < 1 || a.Threads.v > maxThreads:
+		return "threads"
+	case a.Wait.v < 0 || a.Wait.v > maxWait || (a.Pings.set && (a.Pings.v < 1 || a.Pings.v > maxPingsReq)):
+		return "wait or pings"
+	}
+	return ""
+}
+
+// serverAddress:a host name (RFC 1123 labels, any case) or an IP literal, at most 253 bytes.
 func serverAddress(s string) bool {
 	if len(s) == 0 || len(s) > 253 {
 		return false

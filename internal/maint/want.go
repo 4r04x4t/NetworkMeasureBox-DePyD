@@ -80,25 +80,70 @@ func ParseWant(b []byte) (Want, error) {
 
 // wantShape: each action carries exactly its own members, each checked.
 func wantShape(w Want) bool {
-	unit, sysctl, file, auto := w.Unit != "", len(w.Sysctl) != 0, w.File != "", w.Auto != nil
 	if w.Clear != nil && w.Action != ActFactoryReset {
 		return false
 	}
-	switch w.Action {
-	case ActAudit, ActSysctlRevert:
-		return !unit && !sysctl && !file && !auto
+	need, known := actionMembers(w.Action)
+	return known && w.members() == need && w.membersValid()
+}
+
+// wantMember is one optional member of a Want (Clear is checked apart: only a factory reset
+// may carry it).
+type wantMember uint8
+
+const (
+	memberUnit wantMember = 1 << iota
+	memberSysctl
+	memberFile
+	memberAuto
+)
+
+// actionMembers is the exact set of members an action carries; false for an unknown action.
+func actionMembers(action string) (wantMember, bool) {
+	switch action {
+	case ActAudit, ActSysctlRevert, ActFactoryReset:
+		return 0, true
 	case ActRestart:
-		return UnitAllowed(w.Unit) && !sysctl && !file && !auto
+		return memberUnit, true
 	case ActSysctlApply:
-		return !unit && sysctl && CheckSysctl(w.Sysctl) == nil && !file && !auto
+		return memberSysctl, true
 	case ActSettingsRestore:
-		return !unit && !sysctl && SettingAllowed(w.File) && !auto
+		return memberFile, true
 	case ActAutoPolicy:
-		return !unit && !sysctl && !file && auto && w.Auto.Valid()
-	case ActFactoryReset:
-		return !unit && !sysctl && !file && !auto && ClearOK(w.Clear)
+		return memberAuto, true
 	}
-	return false
+	return 0, false
+}
+
+// members is the set of members w carries.
+func (w Want) members() wantMember {
+	var m wantMember
+	for _, p := range [...]struct {
+		has bool
+		bit wantMember
+	}{{w.Unit != "", memberUnit}, {len(w.Sysctl) != 0, memberSysctl}, {w.File != "", memberFile}, {w.Auto != nil, memberAuto}} {
+		if p.has {
+			m |= p.bit
+		}
+	}
+	return m
+}
+
+// membersValid checks the members of w's action (their presence is checked by wantShape).
+func (w Want) membersValid() bool {
+	switch w.Action {
+	case ActRestart:
+		return UnitAllowed(w.Unit)
+	case ActSysctlApply:
+		return CheckSysctl(w.Sysctl) == nil
+	case ActSettingsRestore:
+		return SettingAllowed(w.File)
+	case ActAutoPolicy:
+		return w.Auto.Valid()
+	case ActFactoryReset:
+		return ClearOK(w.Clear)
+	}
+	return true
 }
 
 // IDOK reports 16 lower-case hex digits.

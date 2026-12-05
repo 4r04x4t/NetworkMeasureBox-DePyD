@@ -34,34 +34,47 @@ func (c *Controller) RequestForwarding(owner string, on bool) {
 // forwarding is the VPN's alone, for its ULA range, and only when the uplinks keep their router
 // adverts (KF-0158).
 func (c *Controller) forwarding() {
-	router := c.fwdOwners["router"] && c.router != nil && c.st.State == StateVerified
 	vpn := c.fwdOwners[OwnerVPN] && c.vpnOK
 	ovpn := c.fwdOwners[OwnerOVPN] && c.ovpnOK
-	want := router || vpn || ovpn
-	want6 := c.raOK && ((vpn && c.vpn != nil && c.vpn.Subnet6.IsValid()) || (ovpn && c.ovpn != nil && c.ovpn.Subnet6.IsValid()))
-	c.st.FwdOwners = []string{}
-	for o := range c.fwdOwners {
-		c.st.FwdOwners = append(c.st.FwdOwners, o)
-	}
-	sort.Strings(c.st.FwdOwners)
-	if c.st.VPN != nil && vpn && c.vpn.Subnet6.IsValid() && !c.raOK {
-		c.st.VPN.Reason6 = VPNRAUnsafe
-	}
-	if c.st.OVPN != nil && ovpn && c.ovpn.Subnet6.IsValid() && !c.raOK {
-		c.st.OVPN.Reason6 = VPNRAUnsafe
-	}
+	want := c.fwdOwners["router"] && c.router != nil && c.st.State == StateVerified || vpn || ovpn
+	want6 := c.raOK && (vpn && c.vpn != nil && c.vpn.Subnet6.IsValid() || ovpn && c.ovpn != nil && c.ovpn.Subnet6.IsValid())
+	c.noteOwners(vpn, ovpn)
 	if c.Forward == nil {
 		c.st.Forwarding = false
 		return
 	}
 	c.fwdOn = c.set(nft.FwdIPv4, want, c.fwdOn)
 	c.fwd6On = c.set(nft.FwdIPv6, want6, c.fwd6On)
+	c.noteForwarding()
+}
+
+// noteForwarding records the keys as written in the status.
+func (c *Controller) noteForwarding() {
 	c.st.Forwarding = c.fwdOn
 	if c.st.VPN != nil {
 		c.st.VPN.Forwarding6 = c.fwd6On
 	}
 	if c.st.OVPN != nil {
 		c.st.OVPN.Forwarding6 = c.fwd6On
+	}
+}
+
+// noteOwners records the owners of the wish in the status, and why a VPN's IPv6 stays off
+// when the uplinks take router adverts.
+func (c *Controller) noteOwners(vpn, ovpn bool) {
+	c.st.FwdOwners = []string{}
+	for o := range c.fwdOwners {
+		c.st.FwdOwners = append(c.st.FwdOwners, o)
+	}
+	sort.Strings(c.st.FwdOwners)
+	if c.raOK {
+		return
+	}
+	if c.st.VPN != nil && vpn && c.vpn.Subnet6.IsValid() {
+		c.st.VPN.Reason6 = VPNRAUnsafe
+	}
+	if c.st.OVPN != nil && ovpn && c.ovpn.Subnet6.IsValid() {
+		c.st.OVPN.Reason6 = VPNRAUnsafe
 	}
 }
 
