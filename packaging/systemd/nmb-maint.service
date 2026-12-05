@@ -8,9 +8,9 @@
 # CAP_CHOWN and CAP_DAC_OVERRIDE); when nmbd crash-loops it renames nmbd.previous back to nmbd
 # in the folder nmbd.service's ExecStart names (tier 3: /usr/bin or /usr/local/bin) and starts
 # nmbd again. nmbd.service and the listed units start it on their failure (OnFailure=).
-# Boot settings (package MISCGAPS b): it reads nmb.conf of the FAT boot partition (/boot/firmware or
-# /boot) as untrusted input, renames it to nmb.conf.imported (or .refused) and hands the checked,
-# secret-free key lines to nmbd in /var/lib/nmbd/bootconf-import.conf; hence the two boot folders.
+# Boot settings (package MISCGAPS b): it reads nmb.conf of the FAT boot partition (/boot/firmware only;
+# owner 2026-12-05: never /boot, which holds the kernels) as untrusted input, renames it to nmb.conf.imported (or .refused) and hands the checked,
+# secret-free key lines to nmbd in /var/lib/nmbd/bootconf-import.conf; hence /boot/firmware.
 # Crash traces (package LEFTOVERS-1): it reads the journal of a fixed list of NMB units
 # (journalctl -u <unit> -o cat, from its cursor file in its state folder) and hands the masked trace
 # of a crash (exit 70 or 2) to nmbd in /var/lib/nmbd/crash-<unit>.trace.
@@ -31,7 +31,7 @@ StateDirectory=nmb-maint
 StateDirectoryMode=0755
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/nmbd /usr/bin -/usr/local/bin -/etc/nmb -/var/lib/nmb-wg -/var/lib/nmb-ovpn -/boot/firmware -/boot
+ReadWritePaths=/var/lib/nmbd /usr/bin -/usr/local/bin -/etc/nmb -/var/lib/nmb-wg -/var/lib/nmb-ovpn -/boot/firmware
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

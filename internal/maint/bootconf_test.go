@@ -159,8 +159,8 @@ func TestWriteImportOwned(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(dir, BootImportName)); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("handed-over file %v %v", fi, err)
 	}
-	if len(BootConfDirs()) != 2 {
-		t.Fatal(BootConfDirs())
+	if d := BootConfDirs(); len(d) != 1 || d[0] != "/boot/firmware" { // owner 2026-12-05: never /boot
+		t.Fatal(d)
 	}
 }
 

@@ -7,7 +7,7 @@ import "nmb/internal/config"
 // BootConfDirs are the card's folders looked in, in order: Raspberry Pi OS and Ubuntu mount
 // the FAT boot partition at /boot/firmware, others at /boot. The store's package names, reads
 // and retires the settings file in them (config.BootFiles; T-30).
-func BootConfDirs() []string { return []string{"/boot/firmware", "/boot"} }
+func BootConfDirs() []string { return []string{"/boot/firmware"} }
 
 func bootFiles() config.BootFiles { return config.BootFiles{Dirs: BootConfDirs()} }
 

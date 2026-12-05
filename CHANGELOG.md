@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- Boot-partition import limited to `/boot/firmware` (owner 2026-12-05): nmb-maint.service no longer may write `/boot`, which holds the kernels on a Pi; a card without `/boot/firmware` is not imported.
 - golang.org/x/net v0.57.0 -> v0.62.0 (govulncheck: GO-2026-6866, GO-2026-6860, GO-2026-6617, GO-2026-6612, GO-2026-6611, GO-2026-6610, GO-2026-6603). The router build does not link x/net and is byte-identical (package RELGATE).
 
 ### Fixed
