@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"nmb/internal/clock"
 	"syscall"
 	"time"
 )
@@ -41,25 +42,26 @@ var (
 
 // Client talks to one tailscaled socket.
 type Client struct {
-	hc *http.Client
+	hc  *http.Client
+	clk clock.Clock // bounds each call
 }
 
 // New is a client of the socket at path (Socket on a device; a test's own socket otherwise).
-func New(path string) *Client {
+func New(path string, clk clock.Clock) *Client {
 	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
 		var d net.Dialer
 		return d.DialContext(ctx, "unix", path)
 	}
 	tr := &http.Transport{DialContext: dial, DisableKeepAlives: true, Proxy: nil,
 		MaxResponseHeaderBytes: 16 << 10, ResponseHeaderTimeout: WriteTimeout}
-	return &Client{hc: &http.Client{Transport: tr, CheckRedirect: noRedirect}}
+	return &Client{hc: &http.Client{Transport: tr, CheckRedirect: noRedirect}, clk: clk}
 }
 
 func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 // call makes one request and gives the body (at most limit bytes) of a 2xx answer.
 func (c *Client) call(ctx context.Context, method, name string, body []byte, timeout time.Duration, limit int64) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := c.clk.WithTimeout(ctx, timeout)
 	defer cancel()
 	var rd io.Reader
 	if body != nil {

@@ -7,8 +7,8 @@ package main
 
 import (
 	"fmt"
+	"nmb/internal/clock"
 	"os"
-	"time"
 
 	"nmb/internal/sysact"
 )
@@ -22,8 +22,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "nmb-sysact-apply: must run as root")
 		os.Exit(1)
 	}
-	a := &sysact.Applier{Sys: sysact.Machine{}, Store: sysact.FileStore{Dir: sysact.StateDir},
-		Now: func() int64 { return time.Now().Unix() }}
+	clk := clock.New(nil, nil)
+	a := &sysact.Applier{Sys: sysact.Machine{Clock: clk}, Store: sysact.FileStore{Dir: sysact.StateDir},
+		Now: func() int64 { return clk.Wall().Unix() }}
 	r, done := a.Run(sysact.ReadWant())
 	if !done {
 		fmt.Println("nmb-sysact-apply: nothing to do")

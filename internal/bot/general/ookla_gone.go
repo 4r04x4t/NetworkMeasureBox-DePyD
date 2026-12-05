@@ -71,15 +71,15 @@ func goneLoop(ctx context.Context, d Deps, send *Paced) {
 	texts := qualityTextsOf(d.Settings.Language)
 	w := &goneWatch{}
 	base := d.Clock.Mono()
-	tick := time.NewTicker(qualityEvery)
+	tick := d.Clock.NewTicker(qualityEvery)
 	defer tick.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
+		case <-tick.C():
 		}
-		ask, cancel := context.WithTimeout(ctx, qualityAskLimit)
+		ask, cancel := d.Clock.WithTimeout(ctx, qualityAskLimit)
 		details, ok := d.Details(ask)
 		cancel()
 		if !ok {

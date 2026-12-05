@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"nmb/internal/clock"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,17 +52,19 @@ type Machine struct {
 	Exec func(stdin []byte, prog string, args ...string) ([]byte, error)
 	// Dir is nmbd's request folder; "" is WantDir.
 	Dir string
+	// Clock bounds each real program run.
+	Clock clock.Clock
 }
 
 func (m Machine) exec(stdin []byte, prog string, args ...string) ([]byte, error) {
 	if m.Exec != nil {
 		return m.Exec(stdin, prog, args...)
 	}
-	return run(stdin, prog, args...)
+	return m.run(stdin, prog, args...)
 }
 
-func run(stdin []byte, prog string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
+func (m Machine) run(stdin []byte, prog string, args ...string) ([]byte, error) {
+	ctx, cancel := m.Clock.WithTimeout(context.Background(), runTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, prog, args...) // #nosec G204 -- fixed absolute programs, fixed arguments
 	cmd.Env, cmd.Dir = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C", "LC_ALL=C"}, "/"

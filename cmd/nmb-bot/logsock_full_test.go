@@ -28,7 +28,7 @@ func TestBotLogSocket(t *testing.T) {
 	sock := filepath.Join(dir, "log.sock")
 	var out bytes.Buffer
 	me := uint32(os.Getuid()) // #nosec G115 -- a uid
-	w, serve := openLogSocket(&out, me, dir, sock)
+	w, serve := openLogSocket(&out, clock.New(nil, nil), me, dir, sock)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go serve(ctx)
@@ -62,7 +62,7 @@ func TestBotLogSocket(t *testing.T) {
 func TestBotLogSocketStranger(t *testing.T) {
 	dir := t.TempDir()
 	sock := filepath.Join(dir, "log.sock")
-	_, serve := openLogSocket(&bytes.Buffer{}, uint32(os.Getuid())+1, dir, sock) // #nosec G115 -- a uid
+	_, serve := openLogSocket(&bytes.Buffer{}, clock.New(nil, nil), uint32(os.Getuid())+1, dir, sock) // #nosec G115 -- a uid
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go serve(ctx)
@@ -79,7 +79,7 @@ func TestHarnessBotLogSocketLocked(t *testing.T) {
 	tier.Require(t, "NMB_UNIT_HARNESS") // tools/unit-harness.sh
 	dir := t.TempDir()
 	sock := filepath.Join(dir, "log.sock")
-	w, serve := openLogSocket(&bytes.Buffer{}, uint32(os.Getuid()), dir, sock) // #nosec G115 -- a uid
+	w, serve := openLogSocket(&bytes.Buffer{}, clock.New(nil, nil), uint32(os.Getuid()), dir, sock) // #nosec G115 -- a uid
 	if err := lock(); err != nil {
 		t.Fatalf("seccomp: %v", err)
 	}

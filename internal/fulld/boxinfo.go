@@ -130,7 +130,7 @@ func (p Places) boxInfoArea(clk clock.Clock, withNet bool) area {
 		g.netd, g.links = netdDial, kernelLinks
 	}
 	return func(srv *server.Server, _ routerd.GeneralParts) error {
-		a, err := boxinfo.New(boxinfo.Deps{Gather: g.Gather, Now: func() int64 { return clk.Wall().UnixMilli() }})
+		a, err := boxinfo.New(boxinfo.Deps{Gather: g.Gather, Clock: clk})
 		if err != nil {
 			return err
 		}

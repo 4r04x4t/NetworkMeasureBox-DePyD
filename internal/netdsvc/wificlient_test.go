@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net"
+	nmbclock "nmb/internal/clock"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,7 +104,7 @@ func newClientBed(t *testing.T, ap bool) *clientBed {
 		b.wpa.serve(t, filepath.Join(dir, "ctrl", iface))
 		return b.wpa, nil
 	}
-	st := wifi.New(wifi.Paths{Dir: dir, Root: t.TempDir()}, start, func(string) (int, error) { return 7, nil })
+	st := wifi.New(wifi.Paths{Dir: dir, Root: t.TempDir()}, nmbclock.New(nil, nil), start, func(string) (int, error) { return 7, nil })
 	p := wifi.Plan{Manage: "wlan9", Enabled: true, SSID: "home", Pass: "home pass 1"}
 	if ap {
 		p = wifi.Plan{Manage: "wlan9", AP: &wifi.AP{SSID: "box", PSK: "box pass 12", Security: "wpa2", FreqMHz: 2437}}
@@ -235,7 +236,7 @@ func TestSavedNetworks(t *testing.T) {
 // The verb line is checked: unknown fields and ops are refused.
 func TestWifiOpVerbClient(t *testing.T) {
 	b := newClientBed(t, false)
-	s := &Server{Station: b.sc.call}
+	s := &Server{Station: b.sc.call, Clock: b.clk}
 	if got := string(s.wifiOpVerb([]byte(`{"op":"wifi.join","ssid":"a","psk":"x"}`))); got != `{"refused":"bad_request"}` {
 		t.Fatalf("unknown field: %s", got)
 	}

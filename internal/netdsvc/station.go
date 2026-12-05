@@ -155,7 +155,7 @@ func (s *Server) wifiOpVerb(line []byte) []byte {
 	if s.Station == nil || d.Decode(&r) != nil || d.More() || !(isClientOp(r.Op) || r.Op == OpWifiScan || r.Op == OpWifiConnect || r.Op == OpWifiDisconnect) {
 		return []byte(`{"refused":"bad_request"}`)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), wifiOpBound)
+	ctx, cancel := s.Clock.WithTimeout(context.Background(), wifiOpBound)
 	defer cancel()
 	b, _ := json.Marshal(s.Station(ctx, r)) // plain types
 	return b
@@ -241,7 +241,7 @@ func newStation(n *netCtl, router func() bool, clk clock.Clock, logf func(string
 		}
 		return ifi.Index, nil
 	}
-	st := wifi.New(wifi.Paths{Dir: StationDir, Root: "/", Binary: wpaBinary()}, nil, idx)
+	st := wifi.New(wifi.Paths{Dir: StationDir, Root: "/", Binary: wpaBinary()}, clk, nil, idx)
 	c := &stationCtl{st: st, plan: n.wifiPlan, router: router, saved: &savedStore{file: SavedFile}, clk: clk, logf: logf,
 		pendFile: WifiPendingFile}
 	c.restorePending()

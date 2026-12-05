@@ -15,7 +15,7 @@ var (
 	macA = [6]byte{2, 0, 0, 0, 0, 0xa}
 	macB = [6]byte{2, 0, 0, 0, 0, 0xb}
 	own  = [6]byte{2, 0, 0, 0, 0, 1}
-	t0   = time.Unix(1700000000, 0)
+	t0   = time.Date(2023, 11, 14, 22, 13, 20, 0, time.UTC) // Unix 1700000000
 )
 
 func plan() Plan {

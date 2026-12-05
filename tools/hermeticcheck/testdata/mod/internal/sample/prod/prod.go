@@ -125,3 +125,15 @@ func Use() {
 	_ = time.Until(time.Time{})      // want:realclock
 	_, _ = files, re
 }
+
+// devNull is a constant: a const declaration refers to constants only, so its names run no code.
+const devNull = os.DevNull
+
+// typed refers to os only in its type: a composite literal's type is no reference to code.
+var typed = []os.FileMode{0o600}
+
+// opener refers to os only in its parameter type; its body has no call.
+var opener = func(m os.FileMode) bool { return m != 0 }
+
+// openerIO is a closure whose body does I/O: still refused, as if it ran.
+var openerIO = func(m os.FileMode) error { return os.Chmod(devNull, m) } // want:init

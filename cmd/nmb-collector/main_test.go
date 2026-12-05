@@ -5,17 +5,20 @@ package main
 import (
 	"bytes"
 	"go/build"
+	"nmb/internal/clock"
+	fakeclock "nmb/internal/testbed/clock"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 func runCmd(t *testing.T, dir string, args ...string) (int, string, string) {
 	t.Helper()
 	var out, errb bytes.Buffer
-	code := run(append([]string{"--data", dir}, args...), env{stdout: &out, stderr: &errb})
+	code := run(append([]string{"--data", dir}, args...), env{stdout: &out, stderr: &errb, clk: testClock()})
 	return code, out.String(), errb.String()
 }
 
@@ -152,4 +155,9 @@ func moduleRoot(t *testing.T) string {
 		}
 		dir = up
 	}
+}
+
+// testClock is the commands' fake clock at a fixed day (2026-01-01 UTC).
+func testClock() clock.Clock {
+	return fakeclock.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.UTC)
 }

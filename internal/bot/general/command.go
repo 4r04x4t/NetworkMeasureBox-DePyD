@@ -14,6 +14,7 @@ import (
 	"nmb/internal/bot/secret"
 	"nmb/internal/bot/tg"
 	"nmb/internal/bot/tgapi"
+	"nmb/internal/clock"
 )
 
 // The general build's one-shot verbs (package BOT-WEB): "nmb-bot --pair" and "nmb-bot --check"
@@ -32,7 +33,7 @@ type Command struct {
 	Secret func() (secret.Settings, secret.Reason) // root's secret file
 	Lock   func() error                            // the seccomp filter, before any network
 	API    func(secret.Token) CommandAPI
-	Now    func() time.Time
+	Clock  clock.Clock
 	Stdout io.Writer
 	Stderr io.Writer
 }
@@ -69,7 +70,7 @@ func Pair(c Command) int {
 	}
 	defer api.Close()
 	defer set.Token.Wipe()
-	ctx, cancel := context.WithTimeout(context.Background(), commandBound)
+	ctx, cancel := c.Clock.WithTimeout(context.Background(), commandBound)
 	defer cancel()
 	batch, res := api.GetUpdates(ctx, 0, 0)
 	if res.Outcome != tg.OK {
@@ -82,7 +83,7 @@ func Pair(c Command) int {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-	now := c.Now().Unix()
+	now := c.Clock.Wall().Unix()
 	for _, id := range ids {
 		line := fmt.Sprintf("id %d", id)
 		if age := now - seen[id]; age >= 0 && age <= int64(pairMaxAge/time.Second) {
@@ -131,7 +132,7 @@ func Check(c Command) int {
 	}
 	sent := 0
 	for _, chat := range set.ChatIDs {
-		ctx, cancel := context.WithTimeout(context.Background(), commandBound)
+		ctx, cancel := c.Clock.WithTimeout(context.Background(), commandBound)
 		res := api.SendMessage(ctx, chat, texts.Check())
 		cancel()
 		if res.Outcome == tg.OK {

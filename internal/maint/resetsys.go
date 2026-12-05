@@ -10,7 +10,7 @@ import (
 
 // RemoveFile removes a file of ResetFiles (checked again here). Only a regular file or a link
 // is removed (a link itself, never what it names); a missing file is done.
-func (Machine) RemoveFile(path string) error {
+func (m Machine) RemoveFile(path string) error {
 	if !ResetFileAllowed(path) {
 		return ErrWant
 	}
@@ -31,7 +31,7 @@ func (Machine) RemoveFile(path string) error {
 
 // ResetRestart restarts a unit of ResetUnitAllowed without waiting: nmbd always, a part's
 // service only when it runs (try-restart).
-func (Machine) ResetRestart(unit string) error {
+func (m Machine) ResetRestart(unit string) error {
 	if !ResetUnitAllowed(unit) {
 		return ErrWant
 	}
@@ -39,6 +39,6 @@ func (Machine) ResetRestart(unit string) error {
 	if unit == DaemonUnit {
 		verb = "restart"
 	}
-	_, err := run(systemctl, "--no-block", verb, "--", unit)
+	_, err := m.run(systemctl, "--no-block", verb, "--", unit)
 	return err
 }

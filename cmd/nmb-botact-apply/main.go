@@ -6,7 +6,9 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"nmb/internal/clock"
 	"os"
 	"time"
 
@@ -22,8 +24,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "nmb-botact-apply: must run as root")
 		os.Exit(1)
 	}
-	a := &botact.Applier{Sys: botact.Machine{}, Store: botact.FileStore{Dir: botact.StateDir},
-		Now: func() int64 { return time.Now().Unix() }, Sleep: time.Sleep}
+	clk := clock.New(nil, nil)
+	a := &botact.Applier{Sys: botact.Machine{Clock: clk}, Store: botact.FileStore{Dir: botact.StateDir},
+		Now: func() int64 { return clk.Wall().Unix() }, Sleep: func(d time.Duration) { _ = clk.Sleep(context.Background(), d) }}
 	r, done := a.Run(botact.ReadWant())
 	if !done {
 		fmt.Println("nmb-botact-apply: nothing to do")

@@ -5,6 +5,7 @@ package netdsvc
 import (
 	"context"
 	"net/netip"
+	nmbclock "nmb/internal/clock"
 	"testing"
 	"time"
 
@@ -90,7 +91,7 @@ func failoverBed(b *netns.Bed) (a *netns.Node, c1 *netns.Cable, gw2, target neti
 func echoIn(a *netns.Node) func(string, netip.Addr, time.Duration) error {
 	return func(ln string, tg netip.Addr, wait time.Duration) error {
 		var e error
-		_ = a.Do(func() error { e = uplink.Check(ln, tg, wait); return nil })
+		_ = a.Do(func() error { e = uplink.Check(nmbclock.New(nil, nil), ln, tg, wait); return nil })
 		return e
 	}
 }

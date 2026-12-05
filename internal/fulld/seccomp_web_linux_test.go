@@ -119,7 +119,7 @@ func webUnderFilter(t testing.TB, dir string, u *ui.UI) routerd.GeneralServer {
 }
 
 func ask(t testing.TB, method, url, body string, want int) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithCancel(tier.RealDeadline(t, 20*time.Second))
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, url, strings.NewReader(body))
 	if err != nil {

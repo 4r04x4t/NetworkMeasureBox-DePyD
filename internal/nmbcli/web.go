@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"nmb/internal/clock"
 	"strings"
 	"time"
 )
@@ -34,20 +35,13 @@ const (
 type Web struct {
 	Base   string // "http://127.0.0.1:8080": loopback only
 	Client *http.Client
-}
-
-// webPath is each read's fixed address.
-func webPath(name string) string {
-	return map[string]string{
-		"status": "/api/status", "speed results": "/api/speed/results", "outages": "/api/outages",
-		"config list": "/api/config", "config get": "/api/config", "report": "/api/report/dossier",
-	}[name]
+	Clock  clock.Clock // bounds each command and the logout
 }
 
 // errLogin is a refused login (wrong password, lockout): one text whatever the reason.
 var errLogin = errors.New("login refused")
 
-// viaWeb runs a read through the web API.
+// viaWeb runs a read through the web API: one login, the plan's fixed addresses, logout.
 func viaWeb(d Deps, c call) int {
 	fail := func(reason string) int {
 		_, _ = fmt.Fprintf(d.Stderr, "nmb-cli: %s: refused: %s\n", c.name, reason)
@@ -61,43 +55,23 @@ func viaWeb(d Deps, c call) int {
 	if err != nil {
 		return fail(err.Error())
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), webTimeout)
+	ctx, cancel := d.Web.Clock.WithTimeout(context.Background(), webTimeout)
 	defer cancel()
 	s, err := d.Web.login(ctx, pw)
 	if err != nil {
 		return fail(err.Error())
 	}
 	defer d.Web.logout(s)
-	body, err := d.Web.get(ctx, s, webPath(c.name))
-	if err != nil {
-		return fail(err.Error())
-	}
-	return show(d, c, body)
-}
-
-// show prints an answer: JSON as it came (one member for config get), the report as it is.
-func show(d Deps, c call, body []byte) int {
-	if c.name == "config get" {
-		var all map[string]json.RawMessage
-		v, ok := json.RawMessage(nil), false
-		if json.Unmarshal(body, &all) == nil {
-			v, ok = all[c.arg]
+	plan := planFor(c)
+	bodies := make([][]byte, 0, len(plan.paths))
+	for _, p := range plan.paths {
+		body, err := d.Web.get(ctx, s, p)
+		if err != nil {
+			return fail(err.Error())
 		}
-		if !ok {
-			_, _ = fmt.Fprintf(d.Stderr, "nmb-cli: config get: refused: unknown_key\n")
-			return ExitFailure
-		}
-		body, _ = json.Marshal(map[string]json.RawMessage{c.arg: v})
+		bodies = append(bodies, body)
 	}
-	if c.name != "report" && !json.Valid(body) {
-		_, _ = fmt.Fprintf(d.Stderr, "nmb-cli: %s: refused: bad_answer\n", c.name)
-		return ExitFailure
-	}
-	_, _ = d.Stdout.Write(body)
-	if c.name != "report" {
-		_, _ = io.WriteString(d.Stdout, "\n")
-	}
-	return ExitOK
+	return plan.print(d, c, bodies)
 }
 
 // readPassword takes the first line of standard input.
@@ -178,7 +152,7 @@ func (w Web) get(ctx context.Context, s session, path string) ([]byte, error) {
 
 // logout ends the session (best effort, with its own short bound).
 func (w Web) logout(s session) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := w.Clock.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.Base+"/api/auth/logout", nil)
 	if err != nil {

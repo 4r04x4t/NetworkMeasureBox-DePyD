@@ -1,17 +1,19 @@
 //go:build !router
 
-// Package nmbcli is nmb-cli, the box's command-line program (package GAPS-LAST, owner
-// 2026-12-05: "Fill still missing"). It mirrors the parts of Python's nmb-cli (nmb/tui/cli.py)
-// that fit the native build: the status, a speed test and its results, the outages, the
-// settings and the report.
+// Package nmbcli is nmb-cli, the box's command-line program (packages GAPS-LAST and CLI-2).
+// It mirrors Python's nmb-cli (nmb/tui/cli.py) where it fits the native build: the status, a
+// speed test and its results, the newest result per engine, the outages, the settings, the
+// report, the logs, the screens' data, an allow-listed API read, the software update, the
+// donation addresses and a numbered menu (the owner excluded the full-screen TUI).
 //
 // Two ways in, no new privilege:
-//   - root uses nmbd's own clients: the control socket for the status, the speed test and the
-//     rows (the bodies of nmbd --status, --speedtest, --results, --outages), and the settings
-//     area of nmbd --config-* (Socket);
+//   - root uses nmbd's own clients: the control socket for the status, the speed test, the rows
+//     and the update (the bodies of nmbd --status, --speedtest, --results, --outages,
+//     --update-*), and the settings area of nmbd --config-* (Socket);
 //   - any other user reads through the box's web API on 127.0.0.1 with the owner's login, the
 //     password on standard input (never an argument or a variable), as Python's CLI read
-//     through the API (Web). A change (speed run or cancel, config set) is root's only.
+//     through the API (Web). A change (speed run or cancel, config set, run, update --apply) is
+//     root's only.
 //
 // Colour follows nmbd --status (internal/addons/termcolor: NO_COLOR, no terminal, JSON win).
 package nmbcli
@@ -19,8 +21,6 @@ package nmbcli
 import (
 	"fmt"
 	"io"
-	"slices"
-	"strings"
 )
 
 // Exit codes (docs/cli/nmb-cli.md).
@@ -47,6 +47,8 @@ type Socket struct {
 	Results func(outages bool, stdout, stderr io.Writer) int
 	Speed   func(cancel bool, stdout, stderr io.Writer) int
 	Config  func(op ConfigOp, arg string, stdout, stderr io.Writer) int
+	// Update is nmbd --update-check (apply false) or --update-apply --yes (apply true).
+	Update func(apply bool, stdout, stderr io.Writer) int
 }
 
 // Deps are everything the program takes from outside.
@@ -59,16 +61,19 @@ type Deps struct {
 	Socket        Socket
 	Web           Web
 	Version       string
+	// ReadSecret reads one line from the terminal without echo (the menu's web password);
+	// nil: the menu asks for none and its web reads are refused.
+	ReadSecret func(prompt string) (string, error)
 }
 
-// call is one parsed command.
-type call struct {
-	name  string // the command's words, e.g. "speed results"
-	arg   string // its one argument ("" none)
-	json  bool
-	web   bool // --web: the web API even for root
-	write bool // the command changes something (root only)
-}
+// route says how a command is served.
+type route int
+
+const (
+	routeLocal route = iota // in the program itself
+	routeRoot               // root: nmbd's clients; others: the web API (reads only)
+	routeWeb                // always the web API
+)
 
 // command is one row of the table.
 type command struct {
@@ -76,96 +81,50 @@ type command struct {
 	minArg int
 	maxArg int
 	write  bool
-	json   bool // takes --json
+	route  route
+	flags  string // the options it takes besides --json and --web, e.g. "yes apply"
+	help   string // its line of the usage text
 }
 
-// commands is the whole surface; usage lists the same rows.
-func commands() []command {
-	return []command{
-		{name: "status", json: true},
-		{name: "speed run", write: true},
-		{name: "speed cancel", write: true},
-		{name: "speed results"},
-		{name: "outages"},
-		{name: "config list", maxArg: 1},
-		{name: "config get", minArg: 1, maxArg: 1},
-		{name: "config set", minArg: 1, maxArg: 1, write: true},
-		{name: "report"},
-		{name: "version"},
-		{name: "help"},
-	}
+// call is one parsed command.
+type call struct {
+	cmd   command
+	name  string   // the command's words, e.g. "speed results"
+	args  []string // its arguments
+	arg   string   // its first argument ("" none)
+	json  bool
+	web   bool // --web: the web API even for root
+	write bool // the command changes something (root only)
+	opt   options
 }
 
 // Main runs one command and returns the exit code.
 func Main(d Deps, args []string) int {
 	c, err := parse(args)
 	if err != nil {
-		_, _ = fmt.Fprintf(d.Stderr, "nmb-cli: %v\n%s", err, usage)
+		_, _ = fmt.Fprintf(d.Stderr, "nmb-cli: %v\n%s", err, usage())
 		return ExitUsage
 	}
-	switch c.name {
-	case "help":
-		_, _ = io.WriteString(d.Stdout, usage)
-		return ExitOK
-	case "version":
-		_, _ = fmt.Fprintf(d.Stdout, "nmb-cli %s\n", d.Version)
-		return ExitOK
-	}
-	if d.Root && !c.web && c.name != "report" {
+	return dispatch(d, c)
+}
+
+// dispatch runs a parsed command on its route.
+func dispatch(d Deps, c call) int {
+	switch {
+	case c.cmd.route == routeLocal:
+		return local(d, c)
+	case d.Root && !c.web && c.cmd.route == routeRoot && !needsWebForJSON(c):
 		return viaSocket(d, c)
-	}
-	if c.write {
+	case c.write:
 		_, _ = fmt.Fprintf(d.Stderr, "nmb-cli: %s: refused: root only (run it with sudo)\n", c.name)
 		return ExitFailure
 	}
 	return viaWeb(d, c)
 }
 
-// parse reads [--web] [--json] <command words> [argument]; flags may stand anywhere.
-func parse(args []string) (call, error) {
-	var c call
-	var words []string
-	for _, a := range args {
-		switch {
-		case a == "--json":
-			c.json = true
-		case a == "--web":
-			c.web = true
-		case a == "-h" || a == "--help":
-			words = []string{"help"}
-		case strings.HasPrefix(a, "-"):
-			return c, fmt.Errorf("unknown option %q", a)
-		default:
-			words = append(words, a)
-		}
-	}
-	return match(c, words)
-}
-
-// match finds the longest command name the words start with and checks its arguments.
-func match(c call, words []string) (call, error) {
-	if len(words) == 0 {
-		return c, fmt.Errorf("no command")
-	}
-	for _, cmd := range slices.Backward(commands()) {
-		n := len(strings.Fields(cmd.name))
-		if len(words) < n || strings.Join(words[:n], " ") != cmd.name {
-			continue
-		}
-		rest := words[n:]
-		if len(rest) < cmd.minArg || len(rest) > cmd.maxArg {
-			return c, fmt.Errorf("%s: wrong number of arguments", cmd.name)
-		}
-		if c.json && !cmd.json {
-			return c, fmt.Errorf("%s: --json is not taken (the output is JSON or the daemon's text already)", cmd.name)
-		}
-		c.name, c.write = cmd.name, cmd.write
-		if len(rest) == 1 {
-			c.arg = rest[0]
-		}
-		return c, nil
-	}
-	return c, fmt.Errorf("unknown command %q", strings.Join(words, " "))
+// needsWebForJSON: the settings area prints text; their JSON comes from the web API.
+func needsWebForJSON(c call) bool {
+	return c.json && (c.name == "config list" || c.name == "config get")
 }
 
 // viaSocket runs a command with nmbd's own clients (root).
@@ -182,7 +141,11 @@ func viaSocket(d Deps, c call) int {
 		return s.Config(ConfigList, c.arg, o, e)
 	case "config get":
 		return s.Config(ConfigGet, c.arg, o, e)
-	default: // config set: the table has no other row left
+	case "config set":
 		return s.Config(ConfigSet, c.arg, o, e)
+	case "update":
+		return s.Update(c.opt.apply, o, e)
+	default: // run: parse checked the action
+		return runAction(d, c)
 	}
 }

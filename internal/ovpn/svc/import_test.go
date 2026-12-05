@@ -76,8 +76,8 @@ func TestImportPythonPKI(t *testing.T) {
 
 func TestImportRefusesForeignServer(t *testing.T) {
 	src, _ := pyBox(t)
-	other, _ := ovpn.NewCA(rand.Reader, time.Now())
-	srv, _ := other.IssueServer(rand.Reader, time.Now())
+	other, _ := ovpn.NewCA(rand.Reader, time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC))
+	srv, _ := other.IssueServer(rand.Reader, time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC))
 	kp, _ := ovpn.KeyPEM(srv.Key)
 	_ = os.WriteFile(filepath.Join(src, "pki", "server.crt"), ovpn.CertPEM(srv.Cert), 0o600)
 	_ = os.WriteFile(filepath.Join(src, "pki", "server.key"), kp, 0o600)

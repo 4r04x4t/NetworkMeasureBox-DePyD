@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"nmb/internal/clock"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -62,6 +63,7 @@ type Proc interface {
 // Station is the one managed interface's wpa_supplicant and its client.
 type Station struct {
 	paths   Paths
+	clk     clock.Clock
 	start   Starter
 	index   func(string) (int, error)
 	mu      sync.Mutex
@@ -77,11 +79,11 @@ type Station struct {
 }
 
 // New makes the station; nothing starts until Apply.
-func New(p Paths, start Starter, index func(string) (int, error)) *Station {
+func New(p Paths, clk clock.Clock, start Starter, index func(string) (int, error)) *Station {
 	if start == nil {
 		start = ExecStarter
 	}
-	s := &Station{paths: p, start: start, index: index, st: Status{State: StateOff}}
+	s := &Station{paths: p, clk: clk, start: start, index: index, st: Status{State: StateOff}}
 	s.last.Store(s.st)
 	return s
 }
@@ -207,12 +209,12 @@ func confText(ctrlDir, country string, ap bool) string {
 
 // dialLocked waits for the control socket (wpa_supplicant makes it after its start).
 func (s *Station) dialLocked(ctx context.Context, path string) (*Ctrl, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := s.clk.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	t := time.NewTicker(100 * time.Millisecond)
+	t := s.clk.NewTicker(100 * time.Millisecond)
 	defer t.Stop()
 	for {
-		c, err := Dial(path, s.paths.Dir)
+		c, err := Dial(path, s.paths.Dir, s.clk)
 		if err == nil {
 			if a, err := c.Request(ctx, "PING"); err == nil && strings.TrimSpace(a) == "PONG" {
 				return c, nil
@@ -224,7 +226,7 @@ func (s *Station) dialLocked(ctx context.Context, path string) (*Ctrl, error) {
 			return nil, errors.New("wifi: the control socket did not answer")
 		case <-s.exited:
 			return nil, errors.New("wifi: wpa_supplicant ended")
-		case <-t.C:
+		case <-t.C():
 		}
 	}
 }
@@ -240,15 +242,17 @@ func (s *Station) stopLocked() {
 		return
 	}
 	if s.ctrl != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := s.clk.WithTimeout(context.Background(), 2*time.Second)
 		_, _ = s.ctrl.Request(ctx, "TERMINATE")
 		cancel()
 		_ = s.ctrl.Close()
 		s.ctrl = nil
 	}
+	kill := s.clk.NewTimer(3 * time.Second)
+	defer kill.Stop()
 	select {
 	case <-s.exited:
-	case <-time.After(3 * time.Second):
+	case <-kill.C():
 		_ = s.proc.Kill()
 		<-s.exited
 	}

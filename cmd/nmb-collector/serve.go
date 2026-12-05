@@ -124,7 +124,7 @@ func serve(e env, f serveFlags, addr string) error {
 	defer func() { _ = st.Close() }()
 	var srv *server.Server
 	o := server.Options{Clock: clk, Settings: hold, Store: st, Log: log, MaxBody: f.maxBody, Space: server.StatSpace(e.data)}
-	o.Pages = pages.New(pages.Options{Store: st, Settings: hold, Gate: auth.NewGate(clk),
+	o.Pages = pages.New(pages.Options{Store: st, Settings: hold, Gate: auth.NewGate(clk), Now: e.clk.Wall,
 		Peer: func(r *http.Request) string { return srv.PeerKey(r) }})
 	if f.trust != "" {
 		if o.TrustProxy, err = netip.ParseAddr(f.trust); err != nil {
@@ -143,7 +143,7 @@ func serve(e env, f serveFlags, addr string) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go newUpkeep(st, clk, log, f.keepDays, f.quietHours).run(ctx)
-	return serveUntilSignal(srv.HTTPServer(), ln, log)
+	return serveUntilSignal(e.clk, srv.HTTPServer(), ln, log)
 }
 
 // listen opens the listener with the connection limits, TLS unless --plain.
@@ -177,11 +177,11 @@ func certificate(e env, f serveFlags, hold *settings.Holder) (tls.Certificate, e
 	if f.names != "" {
 		names = strings.Split(f.names, ",")
 	}
-	return server.SelfSigned(e.data, names, time.Now())
+	return server.SelfSigned(e.data, names, e.now())
 }
 
 // serveUntilSignal serves until SIGTERM or SIGINT, then lets requests in progress end (at most 30 s).
-func serveUntilSignal(srv *http.Server, ln net.Listener, log *obslog.Logger) error {
+func serveUntilSignal(clk clock.Clock, srv *http.Server, ln net.Listener, log *obslog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	done := make(chan error, 1)
@@ -191,7 +191,7 @@ func serveUntilSignal(srv *http.Server, ln net.Listener, log *obslog.Logger) err
 		return err
 	case <-ctx.Done():
 	}
-	sctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	sctx, cancel := clk.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	log.Info(evStop, "collector stopping")
 	return srv.Shutdown(sctx)

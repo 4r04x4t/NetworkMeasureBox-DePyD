@@ -9,6 +9,7 @@ package main
 
 import (
 	"fmt"
+	"nmb/internal/clock"
 	"os"
 	"strings"
 
@@ -29,16 +30,17 @@ func main() {
 		fmt.Fprintln(os.Stderr, "nmb-maint-apply: must run as root")
 		os.Exit(1)
 	}
-	crash := &maint.CrashScanner{Sys: maint.Machine{}, Scrub: crashScrub(), Lock: maint.Machine{}.CrashLock}
+	sys := maint.Machine{Clock: clock.New(nil, nil)}
+	crash := &maint.CrashScanner{Sys: sys, Scrub: crashScrub(), Lock: sys.CrashLock}
 	if crashesOnly {
 		crash.Run()
 		printCrashes(crash)
 		return
 	}
 	store := maint.FileStore{Dir: maint.StateDir}
-	heal := &maint.Healer{Sys: maint.Machine{}, Store: store, Valid: settingsCheck(schema.Load())}
-	boot := &maint.BootImporter{Sys: maint.Machine{}, Dirs: maint.BootConfDirs(), Names: maint.BootConfNames(), Check: bootCheck(schema.Load())}
-	a := &maint.Applier{Sys: maint.Machine{}, Store: store, Heal: heal, Boot: boot, Crash: crash}
+	heal := &maint.Healer{Sys: sys, Store: store, Valid: settingsCheck(schema.Load())}
+	boot := &maint.BootImporter{Sys: sys, Dirs: maint.BootConfDirs(), Names: maint.BootConfNames(), Check: bootCheck(schema.Load())}
+	a := &maint.Applier{Sys: sys, Store: store, Heal: heal, Boot: boot, Crash: crash}
 	st := a.Run(maint.ReadWant())
 	fmt.Printf("nmb-maint-apply: action=%s result=%s %s\n", st.LastAction, st.LastResult, st.Reason)
 	if boot.Done != nil {

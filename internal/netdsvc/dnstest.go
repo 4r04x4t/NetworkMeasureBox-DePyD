@@ -122,7 +122,7 @@ func dnsTargets(conf, fallback []netip.Addr) []dnsTarget {
 
 func (t DNSTester) check(ctx context.Context, tg dnsTarget) DNSCheck {
 	c := DNSCheck{Server: tg.addr.String(), Role: tg.role}
-	ctx, cancel := context.WithTimeout(ctx, dnsWait)
+	ctx, cancel := t.Clock.WithTimeout(ctx, dnsWait)
 	defer cancel()
 	start := t.Clock.Mono()
 	a, err := t.Ask(ctx, tg.addr, dnsProbeName)

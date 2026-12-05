@@ -21,14 +21,15 @@ const offlineMax = 1 << 16
 // one JSON object per line, oldest first. False: nothing could be read.
 func (p Places) offline(outages bool) func(io.Writer) bool {
 	return func(out io.Writer) bool {
+		clk := clock.New(nil, nil)
 		st, err := sqlite.Open(sqlite.Options{Dir: filepath.Join(p.RunRoot, historyFolder),
 			PersistDir: filepath.Join(p.StateRoot, historyFolder), Mode: sqlite.ModeReadonly,
-			Profile: sqlite.Profiles[historyProfile], Clock: clock.New(nil, nil)})
+			Profile: sqlite.Profiles[historyProfile], Clock: clk})
 		if err != nil {
 			return false
 		}
 		defer func() { _ = st.Close() }()
-		ctx, cancel := context.WithTimeout(context.Background(), readTimeout*6)
+		ctx, cancel := clk.WithTimeout(context.Background(), readTimeout*6)
 		defer cancel()
 		if outages {
 			return printDBOutages(ctx, st, out)

@@ -5,6 +5,7 @@ package tailscale
 import (
 	"context"
 	"encoding/json"
+	nmbclock "nmb/internal/clock"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +14,7 @@ import (
 // TS-UI: the DNS facts, the SSH and accept-DNS prefs, and the auth key login.
 func TestTSUIStatusAndPrefs(t *testing.T) {
 	f := newFake(t, statusRunning, `{"WantRunning": true, "RunSSH": true, "CorpDNS": true}`)
-	c := New(f.path)
+	c := New(f.path, nmbclock.New(nil, nil))
 	st, err := c.Read(context.Background(), time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC), true)
 	if err != nil || st.DNSSuffix == nil || *st.DNSSuffix != "tail1234.ts.net" || st.MagicDNS == nil || !*st.MagicDNS {
 		t.Fatalf("%+v %v", st, err)
@@ -31,7 +32,7 @@ func TestTSUIStatusAndPrefs(t *testing.T) {
 func applyPrefs(t *testing.T, c *Client, f *fakeAPI) {
 	t.Helper()
 	off, on := false, true
-	if err := c.Apply(context.Background(), Change{RunSSH: &off, AcceptDNS: &on}, time.Now()); err != nil {
+	if err := c.Apply(context.Background(), Change{RunSSH: &off, AcceptDNS: &on}, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	m := f.lastPatch()
@@ -42,7 +43,7 @@ func applyPrefs(t *testing.T, c *Client, f *fakeAPI) {
 
 func TestLoginAuthKey(t *testing.T) {
 	f := newFake(t, statusRunning, prefsPlain)
-	c := New(f.path)
+	c := New(f.path, nmbclock.New(nil, nil))
 	for _, bad := range []string{"", "tskey-short", "nokey-auth-0123456789abcdef", "tskey-auth-0123456789\nabc", "tskey-auth-" + strings.Repeat("a", 200), "tskey-auth-k1;rm"} {
 		if err := c.LoginAuthKey(context.Background(), bad); err != ErrBadAuthKey {
 			t.Errorf("%q: %v", bad, err)

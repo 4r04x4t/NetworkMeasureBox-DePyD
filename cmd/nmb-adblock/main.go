@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"nmb/internal/clock"
 	"os"
 	"strconv"
 	"time"
@@ -52,7 +53,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprint(stderr, usage)
 		return 2
 	}
-	rep, err := ctlproto.Call(context.Background(), svc.SocketPath, r, time.Now().Add(5*time.Second))
+	rep, err := ctlproto.Call(context.Background(), svc.SocketPath, r, clock.New(nil, nil).Wall().Add(5*time.Second))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "nmb-adblock: the blocker does not answer: %v\n", err)
 		return 1

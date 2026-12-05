@@ -74,7 +74,7 @@ func (p Places) devlogArea(clk clock.Clock) area {
 				}
 				return *a.Tail, nil
 			}})
-		sources = append(sources, p.moreSources(bound)...)
+		sources = append(sources, p.moreSources(clk, bound)...)
 		a, err := devlog.New(p.devlogDeps(clk, gp, sources))
 		if err == nil {
 			p.md.set(a.Markdown) // the bot's /diag (package GAPS-4)

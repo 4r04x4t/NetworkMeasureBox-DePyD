@@ -57,7 +57,7 @@ func (f themeFiles) Write(b []byte) error {
 // themeArea registers theme.* (owner only).
 func (p Places) themeArea(clk clock.Clock) area {
 	return func(srv *server.Server, gp routerd.GeneralParts) error {
-		st, err := store.New(store.Deps{Files: themeFiles{p}, Checker: store.SocketChecker{Path: AddonCheckSocket},
+		st, err := store.New(store.Deps{Files: themeFiles{p}, Checker: store.SocketChecker{Path: AddonCheckSocket, Clock: clk},
 			Clock: clk, Keys: addons.Keys(), Shipped: p.shippedThemes()})
 		if err != nil {
 			return err

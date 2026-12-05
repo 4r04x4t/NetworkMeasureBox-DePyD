@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"nmb/internal/clock"
 	"time"
 
 	"nmb/internal/web/api/boxinfo"
@@ -62,7 +63,7 @@ type Deps struct {
 	// Cleanup runs the history database's cleanup now; nil: no database (the route answers
 	// unavailable).
 	Cleanup func(ctx context.Context) (Cleaned, error)
-	Now     func() time.Time
+	Clock   clock.Clock // the view's time and the cleanup's bound
 	Audit   func(event string, names []string)
 }
 
@@ -74,7 +75,7 @@ type Area struct{ d Deps }
 
 // New makes the area.
 func New(d Deps) (*Area, error) {
-	if d.Disk == nil || d.Stores == nil || d.Settings == nil || d.Now == nil {
+	if d.Disk == nil || d.Stores == nil || d.Settings == nil || d.Clock == nil {
 		return nil, errors.New("storage area: disk, stores, settings and clock are needed")
 	}
 	return &Area{d: d}, nil
@@ -109,7 +110,7 @@ func (a *Area) view() View {
 	if st == nil {
 		st = []Store{}
 	}
-	return View{Disk: a.d.Disk(), Stores: st, Settings: a.d.Settings(), Cleanup: a.d.Cleanup != nil, Now: a.d.Now().Unix()}
+	return View{Disk: a.d.Disk(), Stores: st, Settings: a.d.Settings(), Cleanup: a.d.Cleanup != nil, Now: a.d.Clock.Wall().Unix()}
 }
 
 func (a *Area) serveGet(*server.Request) server.Answer { return server.Answer{Body: a.view()} }
@@ -125,7 +126,7 @@ func (a *Area) serveCleanup(r *server.Request) server.Answer {
 	if a.d.Cleanup == nil {
 		return server.Answer{Err: &server.Error{Code: server.CodeUnavailable, Detail: "no history database"}}
 	}
-	ctx, cancel := context.WithTimeout(r.Ctx, cleanupWait)
+	ctx, cancel := a.d.Clock.WithTimeout(r.Ctx, cleanupWait)
 	defer cancel()
 	c, err := a.d.Cleanup(ctx)
 	if a.d.Audit != nil {
