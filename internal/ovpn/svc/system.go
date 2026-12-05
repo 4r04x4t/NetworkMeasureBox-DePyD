@@ -66,10 +66,11 @@ func ServeSystem(stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	s := &Service{Clock: clock.New(nil, nil), Store: Store{Dir: StateDir}, Bin: FindBin(), MgmtPath: MgmtSocket,
-		User: serviceUser, Mgmt: ovpn.Mgmt{Path: MgmtSocket}, Netd: NetdSocketClient{Path: NetdSocket},
+	clk := clock.New(nil, nil)
+	s := &Service{Clock: clk, Store: Store{Dir: StateDir}, Bin: FindBin(), MgmtPath: MgmtSocket,
+		User: serviceUser, Mgmt: ovpn.Mgmt{Path: MgmtSocket, Clock: clk}, Netd: NetdSocketClient{Path: NetdSocket},
 		Rand: rand.Reader, Logf: logf, Forwarder: ForwarderFile(LANFile)}
-	s.Runner = execRunner{bin: s.Bin, out: stderr}
+	s.Runner = execRunner{bin: s.Bin, out: stderr, clk: clk}
 	if rt, err := rtnl.Open(); err == nil {
 		defer func() { _ = rt.Close() }()
 		s.Kernel = rtKernel{rt}
@@ -90,6 +91,7 @@ func ServeSystem(stderr io.Writer) int {
 type execRunner struct {
 	bin string
 	out io.Writer
+	clk clock.Clock
 }
 
 func (r execRunner) Start(conf string) (Proc, error) {
@@ -100,7 +102,7 @@ func (r execRunner) Start(conf string) (Proc, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	p := &child{cmd: cmd, done: make(chan struct{})}
+	p := &child{cmd: cmd, done: make(chan struct{}), clk: r.clk}
 	go func() { _ = cmd.Wait(); close(p.done) }()
 	return p, nil
 }
@@ -108,6 +110,7 @@ func (r execRunner) Start(conf string) (Proc, error) {
 type child struct {
 	cmd  *exec.Cmd
 	done chan struct{}
+	clk  clock.Clock
 }
 
 func (c *child) Done() <-chan struct{} { return c.done }
@@ -115,9 +118,11 @@ func (c *child) Done() <-chan struct{} { return c.done }
 // Stop sends SIGTERM and, after a grace time, SIGKILL.
 func (c *child) Stop() {
 	_ = c.cmd.Process.Signal(syscall.SIGTERM)
+	grace := c.clk.NewTimer(stopGrace)
+	defer grace.Stop()
 	select {
 	case <-c.done:
-	case <-time.After(stopGrace):
+	case <-grace.C():
 		_ = c.cmd.Process.Kill()
 	}
 }
