@@ -26,6 +26,14 @@ const (
 	DefaultHost = "speed.cloudflare.com"
 )
 
+// The page the service's own test runs on, sent as Python's engine did (nmb/speed/cloudflare.py
+// _cf_headers): without them the edge answers __down with HTTP 429 (live, 2026-12-05). Owner
+// decision 2026-12-05 (options A and C): this engine only; it supersedes M06-R8 / D2 here.
+const (
+	referer = "https://speed.cloudflare.com/"
+	origin  = "https://speed.cloudflare.com"
+)
+
 // Method constants (brief 4.2).
 const (
 	streams          = 4
@@ -35,10 +43,10 @@ const (
 	idleSamples      = 20
 	idleInterval     = 80 * time.Millisecond
 	probeInterval    = 500 * time.Millisecond
-	maxRequest       = 25_000_000 // no request above 25 MB (orchestrator, 2026-12-03)
-	stallTimeout     = 5 * time.Second
+	maxRequest       = 25_000_000       // no request above 25 MB (orchestrator, 2026-12-03)
+	stallTimeout     = 15 * time.Second // owner, 2026-12-05 (option C): the edge's first byte can take 3-18 s
 	connectTimeout   = 5 * time.Second
-	headTimeout      = 5 * time.Second
+	headTimeout      = 15 * time.Second // as stallTimeout
 	reconnectPause   = 200 * time.Millisecond
 	reconnectsPerStr = 2
 	runDeadline      = 60 * time.Second

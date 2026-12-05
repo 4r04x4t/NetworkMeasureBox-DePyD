@@ -230,16 +230,23 @@ func TestLinesCarryTheBoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Logf("hello")
-	var line struct {
-		Boot  string `json:"boot"`
-		Mono  int64  `json:"mono"`
-		Clock string `json:"clock"`
-	}
+	s.Close() // the sync point: Close drains the writer before it returns
 	text := strings.TrimSpace(out.String())
-	if err := json.Unmarshal([]byte(text), &line); err != nil {
-		t.Fatalf("%v: %q", err, text)
+	lines := strings.Split(text, "\n")
+	for _, l := range lines {
+		var line struct {
+			Boot  string `json:"boot"`
+			Mono  int64  `json:"mono"`
+			Clock string `json:"clock"`
+		}
+		if err := json.Unmarshal([]byte(l), &line); err != nil {
+			t.Fatalf("%v: %q", err, l)
+		}
+		if line.Boot != id[:8] || line.Mono < 4242000 || line.Clock != "" {
+			t.Fatalf("line %q", l)
+		}
 	}
-	if line.Boot != id[:8] || line.Mono < 4242000 || line.Clock != "" {
-		t.Fatalf("line %q", text)
+	if !strings.Contains(text, `"msg":"hello"`) {
+		t.Fatalf("no hello line: %q", text)
 	}
 }

@@ -265,6 +265,10 @@ Answer (owner, 2026-11-11): B: the maintenance mode does not start without a log
 or the hub of the remote paths); each entry is sent as it is written; the hash-chained local log stays as a second record.
 Rows: REQ-PP-0135 restated (S-13 added under *Also in*); new REQ-PP-0199 (P-05).
 
+## Owner decisions after 2026-11-11
+
+- **2026-12-05, Cloudflare page headers and timeouts (package LOGFIX, options A and C):** the Cloudflare engine sends `Referer: https://speed.cloudflare.com/` and `Origin: https://speed.cloudflare.com` (as Python's engine did) and waits 15 s for a response head or a stalled stream. This supersedes M06-R8 and the Orchestrator's D2 of 2026-11-11 for the Cloudflare engine only; every other engine keeps no browser header.
+
 ## For the owner
 
 None open. The six questions of round 4 (Q-01, Q-05, Q-12, Q-15, Q-16, Q-17) were answered on 2026-11-11 (section above).
