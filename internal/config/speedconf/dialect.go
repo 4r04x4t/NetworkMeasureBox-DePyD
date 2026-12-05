@@ -263,12 +263,13 @@ func (p *parser) option(n int, trimmed []byte, indent int) {
 	p.cont, p.indent = true, indent
 	if p.section == "" {
 		p.lose("", n, CodeIgnoredLine) // an option before the first header belongs to no section
+		return                         // and is not kept (its continuations neither)
 	}
 	// of [web], enabled and actions are kept; of [telegram], enabled (speedconf.go). The web
 	// page's own file (strict) has neither section.
 	alone := aloneSection(p.section) && !p.strict
-	if p.section == "" || (!p.want[p.section] && !alone) {
-		return // text before the first header, or a section not kept (its continuations too)
+	if !p.want[p.section] && !alone {
+		return // a section not kept (its continuations too)
 	}
 	key := strings.ToLower(string(bytes.TrimSpace(trimmed[:at])))
 	if alone && !keptAlone(p.section, key) {
@@ -280,12 +281,6 @@ func (p *parser) option(n int, trimmed []byte, indent int) {
 		p.lose(p.section, n, CodeUnknownKey) // not a key the page may set: refused before it is kept
 		return
 	}
-	p.keep(key, string(bytes.TrimSpace(trimmed[at+1:])), n)
-}
-
-// keep stores key = value of line n in the current section; a key seen before is an issue and
-// the later value wins.
-func (p *parser) keep(key, value string, n int) {
 	sec := p.doc.keys[p.section]
 	if sec == nil {
 		sec = map[string]*entry{}
@@ -294,7 +289,7 @@ func (p *parser) keep(key, value string, n int) {
 	if _, dup := sec[key]; dup {
 		p.issue(p.section, key, n, CodeDuplicateKey)
 	}
-	e := &entry{value: value, line: n}
+	e := &entry{value: string(bytes.TrimSpace(trimmed[at+1:])), line: n}
 	sec[key] = e
 	p.last = e
 }
