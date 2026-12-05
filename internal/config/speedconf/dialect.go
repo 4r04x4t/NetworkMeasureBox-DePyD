@@ -280,6 +280,12 @@ func (p *parser) option(n int, trimmed []byte, indent int) {
 		p.lose(p.section, n, CodeUnknownKey) // not a key the page may set: refused before it is kept
 		return
 	}
+	p.keep(key, string(bytes.TrimSpace(trimmed[at+1:])), n)
+}
+
+// keep stores key = value of line n in the current section; a key seen before is an issue and
+// the later value wins.
+func (p *parser) keep(key, value string, n int) {
 	sec := p.doc.keys[p.section]
 	if sec == nil {
 		sec = map[string]*entry{}
@@ -288,7 +294,7 @@ func (p *parser) option(n int, trimmed []byte, indent int) {
 	if _, dup := sec[key]; dup {
 		p.issue(p.section, key, n, CodeDuplicateKey)
 	}
-	e := &entry{value: string(bytes.TrimSpace(trimmed[at+1:])), line: n}
+	e := &entry{value: value, line: n}
 	sec[key] = e
 	p.last = e
 }

@@ -300,29 +300,40 @@ func counterOf(order binary.ByteOrder, m nl.Message) (string, Counts, bool, erro
 		return "", Counts{}, false, err
 	}
 	for _, el := range elems {
-		ea, err := el.Attrs()
+		c, found, err := exprCounter(el)
 		if err != nil {
 			return "", Counts{}, false, err
 		}
-		if n, ok := nl.Find(ea, unix.NFTA_EXPR_NAME); !ok || n.String() != "counter" {
-			continue
+		if found {
+			return name, c, true, nil
 		}
-		d, ok := nl.Find(ea, unix.NFTA_EXPR_DATA)
-		if !ok {
-			continue
-		}
-		da, err := d.Attrs()
-		if err != nil {
-			return "", Counts{}, false, err
-		}
-		var c Counts
-		if p, ok := nl.Find(da, unix.NFTA_COUNTER_PACKETS); ok && len(p.Data) == 8 {
-			c.Packets = binary.BigEndian.Uint64(p.Data)
-		}
-		if p, ok := nl.Find(da, unix.NFTA_COUNTER_BYTES); ok && len(p.Data) == 8 {
-			c.Bytes = binary.BigEndian.Uint64(p.Data)
-		}
-		return name, c, true, nil
 	}
 	return "", Counts{}, false, nil
+}
+
+// exprCounter reads one rule expression: found is true when it is a counter with its data.
+func exprCounter(el nl.Attr) (Counts, bool, error) {
+	ea, err := el.Attrs()
+	if err != nil {
+		return Counts{}, false, err
+	}
+	if n, ok := nl.Find(ea, unix.NFTA_EXPR_NAME); !ok || n.String() != "counter" {
+		return Counts{}, false, nil
+	}
+	d, ok := nl.Find(ea, unix.NFTA_EXPR_DATA)
+	if !ok {
+		return Counts{}, false, nil
+	}
+	da, err := d.Attrs()
+	if err != nil {
+		return Counts{}, false, err
+	}
+	var c Counts
+	if p, ok := nl.Find(da, unix.NFTA_COUNTER_PACKETS); ok && len(p.Data) == 8 {
+		c.Packets = binary.BigEndian.Uint64(p.Data)
+	}
+	if p, ok := nl.Find(da, unix.NFTA_COUNTER_BYTES); ok && len(p.Data) == 8 {
+		c.Bytes = binary.BigEndian.Uint64(p.Data)
+	}
+	return c, true, nil
 }

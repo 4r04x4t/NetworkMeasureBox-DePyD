@@ -86,18 +86,9 @@ func issue(field, code string) server.Answer {
 }
 
 func (a *Area) serveSave(r *server.Request) server.Answer {
-	s := proxy.Settings{Enabled: r.Body.Bool("enabled"), User: r.Body.Str("username"), Port: uint16(r.Body.Int("port"))} // #nosec G115 -- 1024..65535
-	ports, ok := parsePorts(r.Body.List("ports"))
-	if !ok {
-		return issue("ports", "invalid")
-	}
-	s.Ports = ports
-	pw := r.Body.Str("password")
-	if s.Enabled && s.User == "" {
-		return issue("username", "required")
-	}
-	if pw != "" && len(pw) < 8 {
-		return issue("password", "too_short")
+	s, pw, bad := readSave(r)
+	if bad != nil {
+		return *bad
 	}
 	st, err := a.d.Call(r.Ctx, proxy.CtlRequest{Verb: "status"})
 	if err != nil || st.Status == nil {
@@ -119,7 +110,32 @@ func (a *Area) serveSave(r *server.Request) server.Answer {
 	if !s.Check() && !(s.Hash == "" && st.Status.Configured) {
 		return issue("ports", "invalid")
 	}
-	rep, err := a.d.Call(r.Ctx, proxy.CtlRequest{Verb: "settings.set", Settings: &s})
+	return a.commitSave(r, &s)
+}
+
+// readSave reads the form's settings and new password; the answer is set when the form is refused.
+func readSave(r *server.Request) (proxy.Settings, string, *server.Answer) {
+	s := proxy.Settings{Enabled: r.Body.Bool("enabled"), User: r.Body.Str("username"), Port: uint16(r.Body.Int("port"))} // #nosec G115 -- 1024..65535
+	ports, ok := parsePorts(r.Body.List("ports"))
+	pw := r.Body.Str("password")
+	var bad server.Answer
+	switch {
+	case !ok:
+		bad = issue("ports", "invalid")
+	case s.Enabled && s.User == "":
+		bad = issue("username", "required")
+	case pw != "" && len(pw) < 8:
+		bad = issue("password", "too_short")
+	default:
+		s.Ports = ports
+		return s, pw, nil
+	}
+	return s, pw, &bad
+}
+
+// commitSave hands the checked settings to the proxy service and audits the change.
+func (a *Area) commitSave(r *server.Request, s *proxy.Settings) server.Answer {
+	rep, err := a.d.Call(r.Ctx, proxy.CtlRequest{Verb: "settings.set", Settings: s})
 	if err != nil {
 		return unavailable()
 	}

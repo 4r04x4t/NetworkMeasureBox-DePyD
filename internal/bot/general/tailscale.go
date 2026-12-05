@@ -58,14 +58,7 @@ func (t *tsCmd) handle(ctx context.Context, j job) bool {
 	if t == nil || t.d.Tailscale == nil || j.u.Callback != nil || m == nil {
 		return false
 	}
-	if chat.Judge(m, t.d.Settings.ChatIDs) != chat.Owner {
-		return false
-	}
-	name, _, _ := strings.Cut(strings.TrimPrefix(strings.Fields(m.Text + " x")[0], "/"), "@")
-	if !strings.HasPrefix(m.Text, "/") || (!strings.EqualFold(name, tsCommand) && !strings.EqualFold(name, tsAlias)) {
-		return false
-	}
-	if _, ok := chat.Parse(m.Text, botNameOf(m.Text)); !ok {
+	if chat.Judge(m, t.d.Settings.ChatIDs) != chat.Owner || !isTSCommand(m.Text) {
 		return false
 	}
 	ref := j.date
@@ -79,12 +72,7 @@ func (t *tsCmd) handle(ctx context.Context, j job) bool {
 	if !t.may(m.Chat.ID) {
 		return true
 	}
-	lang := t.d.Settings.Language
-	if t.d.Languages != nil {
-		if l, ok := t.d.Languages.Get(m.Chat.ID); ok {
-			lang = l
-		}
-	}
+	lang := t.langOf(m.Chat.ID)
 	ask, cancel := context.WithTimeout(ctx, tsAsk)
 	st, err := t.d.Tailscale(ask, t.d.Clock.Wall())
 	cancel()
@@ -92,6 +80,26 @@ func (t *tsCmd) handle(ctx context.Context, j job) bool {
 	t.d.Log.Emit(bot.LevelInfo, EventTailscale, bot.Code("state", tsState(st, err)))
 	t.send.SendMessage(ctx, m.Chat.ID, text)
 	return true
+}
+
+// isTSCommand: the text is /tailscale or its alias (a bot name allowed) in the command form.
+func isTSCommand(text string) bool {
+	name, _, _ := strings.Cut(strings.TrimPrefix(strings.Fields(text + " x")[0], "/"), "@")
+	if !strings.HasPrefix(text, "/") || (!strings.EqualFold(name, tsCommand) && !strings.EqualFold(name, tsAlias)) {
+		return false
+	}
+	_, ok := chat.Parse(text, botNameOf(text))
+	return ok
+}
+
+// langOf is the chat's own language, else the bot's.
+func (t *tsCmd) langOf(chatID int64) string {
+	if t.d.Languages != nil {
+		if l, ok := t.d.Languages.Get(chatID); ok {
+			return l
+		}
+	}
+	return t.d.Settings.Language
 }
 
 // may: at most one answer per chat in tsQuiet (the clock's monotonic time).

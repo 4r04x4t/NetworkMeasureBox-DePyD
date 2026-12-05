@@ -229,19 +229,7 @@ func (r *run) overall(ctx context.Context, down, up *dirResult) speed.Reason {
 		}
 		return speed.ReasonCancelled
 	}
-	var measured, asked int
-	var first *dirResult
-	for _, d := range []*dirResult{down, up} {
-		if d == nil {
-			continue
-		}
-		asked++
-		if d.rate != nil {
-			measured++
-		} else if first == nil {
-			first = d
-		}
-	}
+	measured, asked, first := tally(down, up)
 	if r.budget.Load() && down != nil && down.rate == nil {
 		return speed.ReasonDataBudget
 	}
@@ -258,6 +246,22 @@ func (r *run) overall(ctx context.Context, down, up *dirResult) speed.Reason {
 		return speed.ReasonPartial
 	}
 	return first.reason
+}
+
+// tally counts the asked and measured directions and finds the first that was not measured.
+func tally(down, up *dirResult) (measured, asked int, first *dirResult) {
+	for _, d := range []*dirResult{down, up} {
+		if d == nil {
+			continue
+		}
+		asked++
+		if d.rate != nil {
+			measured++
+		} else if first == nil {
+			first = d
+		}
+	}
+	return measured, asked, first
 }
 
 func dirName(d *dirResult) string {

@@ -169,6 +169,17 @@ func (m *ModeCtl) shareSync(ctx context.Context) {
 	v := m.shareTarget(s)
 	owned := m.shareOwned()
 	built := owned && m.share.State == ShareActive // router mode is the share's, not the owner's
+	v = m.shareApply(ctx, v, built)
+	if (m.share.State == ShareActive) != (v.State == ShareActive) {
+		m.share = v
+		m.save() // the state file says whether router mode is the share's
+	}
+	m.share = v
+}
+
+// shareApply enters, keeps or leaves router mode for the target v; built is router mode the
+// share's own.
+func (m *ModeCtl) shareApply(ctx context.Context, v ShareView, built bool) ShareView {
 	switch {
 	case v.State == ShareActive && built && m.ap.cur.WAN == v.WiFi && m.ap.cur.LAN == v.LAN:
 	case v.State == ShareActive && (built || m.sw.Active() == link.ModeStandalone):
@@ -181,11 +192,7 @@ func (m *ModeCtl) shareSync(ctx context.Context) {
 	case built:
 		v.Code = m.sw.Enter(ctx, link.ModeStandalone, mode.ReasonSetting)
 	}
-	if (m.share.State == ShareActive) != (v.State == ShareActive) {
-		m.share = v
-		m.save() // the state file says whether router mode is the share's
-	}
-	m.share = v
+	return v
 }
 
 // shareEnter builds router mode over rl (again when it runs over other links).

@@ -97,6 +97,11 @@ func (h Heal) Check() bool {
 		len(h.Steps) > maxList || !in(int64(h.AutoN), 100) || !in(int64(h.AutoMin), 100000) || !optCode(h.Nmbd) || !optCode(h.Rollback) {
 		return false
 	}
+	return h.listsCheck()
+}
+
+// listsCheck holds the failed units, the files and the steps to their forms.
+func (h Heal) listsCheck() bool {
 	for _, u := range h.Failed {
 		if !name(u) {
 			return false

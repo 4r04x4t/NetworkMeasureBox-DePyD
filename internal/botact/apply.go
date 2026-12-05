@@ -269,16 +269,8 @@ func joinIDs(ids []int64) string {
 func NewChat(out []byte, listed []int64, maxAge int64) (int64, bool) {
 	var found []int64
 	for _, line := range strings.Split(string(out), "\n") {
-		f := strings.Fields(line)
-		if len(f) != 6 || f[0] != "id" || f[2] != "seen" || f[4] != "s" || f[5] != "ago" {
-			continue // no age (too old) or "(listed)": not taken
-		}
-		id, err1 := strconv.ParseInt(f[1], 10, 64)
-		age, err2 := strconv.ParseInt(f[3], 10, 64)
-		if err1 != nil || err2 != nil || id <= 0 || id > 1<<53-1 || age < 0 || age > maxAge || slices.Contains(listed, id) {
-			continue
-		}
-		if !slices.Contains(found, id) {
+		id, ok := pairLine(line, maxAge)
+		if ok && !slices.Contains(listed, id) && !slices.Contains(found, id) {
 			found = append(found, id)
 		}
 	}
@@ -286,6 +278,18 @@ func NewChat(out []byte, listed []int64, maxAge int64) (int64, bool) {
 		return 0, false
 	}
 	return found[0], true
+}
+
+// pairLine reads "id <n> seen <s> s ago" with an id that fits a float and an age at most maxAge;
+// a line without an age (too old) or with "(listed)" is not taken.
+func pairLine(line string, maxAge int64) (int64, bool) {
+	f := strings.Fields(line)
+	if len(f) != 6 || f[0] != "id" || f[2] != "seen" || f[4] != "s" || f[5] != "ago" {
+		return 0, false
+	}
+	id, err1 := strconv.ParseInt(f[1], 10, 64)
+	age, err2 := strconv.ParseInt(f[3], 10, 64)
+	return id, err1 == nil && err2 == nil && id > 0 && id <= 1<<53-1 && age >= 0 && age <= maxAge
 }
 
 // ParseSent reads nmb-bot --check's "sent <n> of <m>"; 0, 0 without it.

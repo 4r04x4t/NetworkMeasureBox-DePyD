@@ -162,24 +162,28 @@ func fieldText(r renderer, name string, f reflect.Value) (string, bool) {
 		}
 		return s, true
 	case reflect.Int64:
-		n := f.Int()
-		switch {
-		case name == "ts" || strings.HasSuffix(name, "_ts"):
-			return r.time(n), true
-		case strings.HasSuffix(name, "_bps"):
-			return r.mbps(&n), true
-		case strings.HasSuffix(name, "_us"):
-			return r.us(&n), true
-		case strings.HasSuffix(name, "_ms"):
-			return strconv.FormatInt(n, 10) + " ms", true
-		case strings.HasSuffix(name, "_kbps"):
-			return strconv.FormatInt(n, 10) + " kbit/s", true
-		case strings.HasPrefix(name, "bytes_"):
-			return strconv.FormatInt(n, 10) + " B", true
-		}
-		return strconv.FormatInt(n, 10), true
+		return intText(r, name, f.Int()), true
 	}
 	return "", false
+}
+
+// intText is an integer column's shown value; the name's suffix gives the unit.
+func intText(r renderer, name string, n int64) string {
+	switch {
+	case name == "ts" || strings.HasSuffix(name, "_ts"):
+		return r.time(n)
+	case strings.HasSuffix(name, "_bps"):
+		return r.mbps(&n)
+	case strings.HasSuffix(name, "_us"):
+		return r.us(&n)
+	case strings.HasSuffix(name, "_ms"):
+		return strconv.FormatInt(n, 10) + " ms"
+	case strings.HasSuffix(name, "_kbps"):
+		return strconv.FormatInt(n, 10) + " kbit/s"
+	case strings.HasPrefix(name, "bytes_"):
+		return strconv.FormatInt(n, 10) + " B"
+	}
+	return strconv.FormatInt(n, 10)
 }
 
 // logEntries are the log's test entries; ctx is checked every 500 rows.

@@ -197,17 +197,25 @@ func (f *ooklaFO) Report(chosen uint32, r ookla.Report) {
 	h.Debt = len(r.Tries) - 1
 	f.saveLocked()
 	f.mu.Unlock()
-	if lg := f.lg; lg != nil {
-		if len(r.Tries) > 1 {
-			last := r.Tries[len(r.Tries)-1]
-			lg.Info("ookla_server_fallback", "the chosen Ookla server failed; another was used",
-				log.Str("from", strconv.FormatUint(uint64(first.ID), 10)), log.Str("to", strconv.FormatUint(uint64(last.ID), 10)),
-				log.Str("reason", string(first.Class)), log.Bool("measured", r.Measured))
-		}
-		if newlyGone {
-			lg.Warn("ookla_server_gone", "the chosen Ookla server failed in 3 runs in a row",
-				log.Str("server_id", strconv.FormatUint(uint64(chosen), 10)))
-		}
+	f.logReport(chosen, r, newlyGone)
+}
+
+// logReport logs a fallback to another server and a chosen server newly counted as gone.
+func (f *ooklaFO) logReport(chosen uint32, r ookla.Report, newlyGone bool) {
+	lg := f.lg
+	if lg == nil {
+		return
+	}
+	first := r.Tries[0]
+	if len(r.Tries) > 1 {
+		last := r.Tries[len(r.Tries)-1]
+		lg.Info("ookla_server_fallback", "the chosen Ookla server failed; another was used",
+			log.Str("from", strconv.FormatUint(uint64(first.ID), 10)), log.Str("to", strconv.FormatUint(uint64(last.ID), 10)),
+			log.Str("reason", string(first.Class)), log.Bool("measured", r.Measured))
+	}
+	if newlyGone {
+		lg.Warn("ookla_server_gone", "the chosen Ookla server failed in 3 runs in a row",
+			log.Str("server_id", strconv.FormatUint(uint64(chosen), 10)))
 	}
 }
 

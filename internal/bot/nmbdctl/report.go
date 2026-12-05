@@ -55,7 +55,20 @@ func (l Link) Report(ctx context.Context, window, lang string) ([]byte, string, 
 		made.Size < 1 || made.Size > maxReportBytes {
 		return nil, "", ErrBadAnswer
 	}
-	out := make([]byte, 0, made.Size)
+	out, err := readParts(ctx, cl, made.Token, made.Size)
+	if err != nil {
+		return nil, "", err
+	}
+	sum := sha256.Sum256(out)
+	if len(out) != made.Size || hex.EncodeToString(sum[:]) != made.SHA256 {
+		return nil, "", ErrBadAnswer
+	}
+	return out, made.Name, nil
+}
+
+// readParts reads the made report's parts, at most size bytes in all.
+func readParts(ctx context.Context, cl *ipc.Client, token string, size int) ([]byte, error) {
+	out := make([]byte, 0, size)
 	for range maxReportParts {
 		var p struct {
 			Data []byte `json:"data"`
@@ -64,22 +77,18 @@ func (l Link) Report(ctx context.Context, window, lang string) ([]byte, string, 
 		if err := cl.Call(ctx, VerbReportPart, struct {
 			Token  string `json:"token"`
 			Offset int    `json:"offset"`
-		}{made.Token, len(out)}, &p); err != nil {
-			return nil, "", callError(err)
+		}{token, len(out)}, &p); err != nil {
+			return nil, callError(err)
 		}
-		if len(p.Data) == 0 && !p.Last || len(out)+len(p.Data) > made.Size {
-			return nil, "", ErrBadAnswer
+		if len(p.Data) == 0 && !p.Last || len(out)+len(p.Data) > size {
+			return nil, ErrBadAnswer
 		}
 		out = append(out, p.Data...)
 		if p.Last {
 			break
 		}
 	}
-	sum := sha256.Sum256(out)
-	if len(out) != made.Size || hex.EncodeToString(sum[:]) != made.SHA256 {
-		return nil, "", ErrBadAnswer
-	}
-	return out, made.Name, nil
+	return out, nil
 }
 
 // VerbBotSettings is nmbd's bot settings verb (internal/routerd/botverbs_general.go).

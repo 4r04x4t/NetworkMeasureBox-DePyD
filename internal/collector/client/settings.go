@@ -138,35 +138,51 @@ func (s Settings) Endpoint() string { return strings.TrimRight(s.URL, "/") + "/a
 // left out, so a bad line never changes the setting.
 func Apply(s Settings, m map[string]string) Settings {
 	for k, v := range m {
-		v = strings.TrimSpace(v)
-		switch k {
-		case "enabled", "share_diagnostics", "allow_remote_control":
-			if v == "true" || v == "false" {
-				s = setFlag(s, k, v == "true")
-			}
-		case "url":
-			if v == "" || ValidURL(v) {
-				s.URL = v
-			}
-		case "token":
-			if v == "" || ValidToken(v) {
-				s.Token = v
-			}
-		case "fingerprint":
-			if len(v) <= MaxPin && printable(v) {
-				s.Fingerprint = v // kept as given: an invalid one makes Ready false, so nothing is sent
-			}
-		case "case_id":
-			if ValidCaseID(v) {
-				s.CaseID = v
-			}
-		case "interval_min":
-			if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= MinInterval && n <= MaxInterval {
-				s.IntervalMin = n
-			}
+		if set, ok := applyKeys[k]; ok {
+			set(&s, strings.TrimSpace(v))
 		}
 	}
 	return s
+}
+
+// applyKeys sets one key's value when it is valid and leaves the setting as it is otherwise.
+var applyKeys = map[string]func(*Settings, string){
+	"enabled":              applyFlag("enabled"),
+	"share_diagnostics":    applyFlag("share_diagnostics"),
+	"allow_remote_control": applyFlag("allow_remote_control"),
+	"url": func(s *Settings, v string) {
+		if v == "" || ValidURL(v) {
+			s.URL = v
+		}
+	},
+	"token": func(s *Settings, v string) {
+		if v == "" || ValidToken(v) {
+			s.Token = v
+		}
+	},
+	"fingerprint": func(s *Settings, v string) {
+		if len(v) <= MaxPin && printable(v) {
+			s.Fingerprint = v // kept as given: an invalid one makes Ready false, so nothing is sent
+		}
+	},
+	"case_id": func(s *Settings, v string) {
+		if ValidCaseID(v) {
+			s.CaseID = v
+		}
+	},
+	"interval_min": func(s *Settings, v string) {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= MinInterval && n <= MaxInterval {
+			s.IntervalMin = n
+		}
+	},
+}
+
+func applyFlag(k string) func(*Settings, string) {
+	return func(s *Settings, v string) {
+		if v == "true" || v == "false" {
+			*s = setFlag(*s, k, v == "true")
+		}
+	}
 }
 
 func setFlag(s Settings, k string, on bool) Settings {

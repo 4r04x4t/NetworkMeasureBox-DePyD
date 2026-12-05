@@ -75,20 +75,26 @@ func ParseRequest(b []byte) (Request, error) {
 	if err := dec.Decode(&r); err != nil || dec.More() {
 		return Request{}, errRequest
 	}
-	switch {
-	case svclog.IsVerb(r.Op):
-		if r.Iface != "" || r.ServerID != 0 {
-			return Request{}, errRequest
-		}
-		line, _ := json.Marshal(r.logOnly())
-		if _, err := logsock.ParseRequest(line); err != nil {
-			return Request{}, errRequest
-		}
-	case r.hasLog():
-		return Request{}, errRequest
-	case r.Op == opServers && r.Iface == "" && r.ServerID == 0:
-	case r.Op != opRun || (r.Iface != "" && !ookla.ValidIface(r.Iface)) || r.ServerID > maxServerID:
+	if !r.valid() {
 		return Request{}, errRequest
 	}
 	return r, nil
+}
+
+// valid holds a decoded request to its op's form.
+func (r Request) valid() bool {
+	switch {
+	case svclog.IsVerb(r.Op):
+		if r.Iface != "" || r.ServerID != 0 {
+			return false
+		}
+		line, _ := json.Marshal(r.logOnly())
+		_, err := logsock.ParseRequest(line)
+		return err == nil
+	case r.hasLog():
+		return false
+	case r.Op == opServers && r.Iface == "" && r.ServerID == 0:
+		return true
+	}
+	return r.Op == opRun && (r.Iface == "" || ookla.ValidIface(r.Iface)) && r.ServerID <= maxServerID
 }

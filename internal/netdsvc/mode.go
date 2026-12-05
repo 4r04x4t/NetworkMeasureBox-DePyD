@@ -145,6 +145,22 @@ func (m *ModeCtl) start(ctx context.Context) {
 	if mode.Valid(undone) { // a change of network.mode nobody confirmed: its mode is undone too
 		sv.Mode = undone
 	}
+	m.restoreSaved(sv)
+	running := link.ModeStandalone
+	if sv.Mode == link.ModeRouter && m.ap.Apply(ctx, link.ModeRouter) == nil {
+		running = link.ModeRouter
+	} else {
+		_ = m.ap.Apply(ctx, link.ModeStandalone)
+	}
+	m.sw.Start(ctx, running)
+	if code := m.applyChoice(ctx); code != "" {
+		m.net.logf("netd mode: network.mode not applied at start: %s", code)
+	}
+	m.save()
+}
+
+// restoreSaved takes back the saved router links, addresses and Wi-Fi share that hold their form.
+func (m *ModeCtl) restoreSaved(sv saved) {
 	if sv.Router != nil && sv.Router.Valid() { // also kept outside router mode, for a revert to it
 		m.ap.last = sv.Router
 	}
@@ -160,17 +176,6 @@ func (m *ModeCtl) start(ctx context.Context) {
 	if sv.Share {
 		m.share.State = ShareActive // the next look keeps or ends it
 	}
-	running := link.ModeStandalone
-	if sv.Mode == link.ModeRouter && m.ap.Apply(ctx, link.ModeRouter) == nil {
-		running = link.ModeRouter
-	} else {
-		_ = m.ap.Apply(ctx, link.ModeStandalone)
-	}
-	m.sw.Start(ctx, running)
-	if code := m.applyChoice(ctx); code != "" {
-		m.net.logf("netd mode: network.mode not applied at start: %s", code)
-	}
-	m.save()
 }
 
 func (m *ModeCtl) handle(ctx context.Context, c modeCall, now clock.Mono) ModeReply {

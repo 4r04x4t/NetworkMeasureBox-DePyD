@@ -103,17 +103,26 @@ func parseProbeLine(line string) (PingRow, bool) {
 		if f[i] != "rtt_us" {
 			continue
 		}
-		parts := strings.Split(f[i+1], "/")
-		if len(parts) != 4 {
-			return PingRow{}, false
-		}
-		avg, err := strconv.ParseInt(parts[1], 10, 64)
-		if err != nil || avg < 0 || avg > maxRTTUs {
+		avg, ok := parseRTTMean(f[i+1])
+		if !ok {
 			return PingRow{}, false
 		}
 		r.AvgUs = &avg
 	}
 	return r, true
+}
+
+// parseRTTMean reads the mean of "min/avg/max/mdev" in microseconds, within maxRTTUs.
+func parseRTTMean(v string) (int64, bool) {
+	parts := strings.Split(v, "/")
+	if len(parts) != 4 {
+		return 0, false
+	}
+	avg, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || avg < 0 || avg > maxRTTUs {
+		return 0, false
+	}
+	return avg, true
 }
 
 // maxRTTUs bounds a round trip time (one hour).

@@ -94,13 +94,19 @@ func serverOf(r listServer) (ServerInfo, bool) {
 		return ServerInfo{}, false
 	}
 	if r.Distance != nil {
-		d, err := r.Distance.Float64()
-		if err != nil || math.IsNaN(d) || d < 0 || d > maxDistance {
+		d, ok := distanceOf(*r.Distance)
+		if !ok {
 			return ServerInfo{}, false
 		}
 		s.Distance = &d
 	}
 	return s, true
+}
+
+// distanceOf is a listed distance within 0..maxDistance.
+func distanceOf(n json.Number) (float64, bool) {
+	d, err := n.Float64()
+	return d, err == nil && !math.IsNaN(d) && d >= 0 && d <= maxDistance
 }
 
 // text: valid UTF-8, at most max bytes, no control character.

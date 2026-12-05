@@ -86,14 +86,8 @@ func (a *Area) page(before export.Key, limit int, want string) (resultsBody, err
 			return out, err
 		}
 		budget -= top - lo
-		for i := len(rows) - 1; i >= 0 && len(out.Results) < limit; i-- {
-			row := &rows[i]
-			last = export.Key{TS: row.TS, ID: row.ID, Valid: true}
-			if listed(row.Status, want) {
-				out.Results = append(out.Results, publicRow(row))
-			} else if row.Status != statusOK && row.Status != statusError {
-				out.SkippedCount++
-			}
+		if k := out.take(rows, limit, want); k.Valid {
+			last = k
 		}
 		if len(out.Results) < limit {
 			last = export.Key{TS: last.TS, ID: lo + 1, Valid: true} // the whole span was scanned
@@ -104,6 +98,21 @@ func (a *Area) page(before export.Key, limit int, want string) (resultsBody, err
 		out.NextCursor = encodeCursor(a.cursorV(), last)
 	}
 	return out, nil
+}
+
+// take adds the listed rows, newest first, until limit; the key of the last row looked at.
+func (out *resultsBody) take(rows []speedstore.Row, limit int, want string) export.Key {
+	var last export.Key
+	for i := len(rows) - 1; i >= 0 && len(out.Results) < limit; i-- {
+		row := &rows[i]
+		last = export.Key{TS: row.TS, ID: row.ID, Valid: true}
+		if listed(row.Status, want) {
+			out.Results = append(out.Results, publicRow(row))
+		} else if row.Status != statusOK && row.Status != statusError {
+			out.SkippedCount++
+		}
+	}
+	return last
 }
 
 // oldestID is the id of the oldest row the store still has (0: none).

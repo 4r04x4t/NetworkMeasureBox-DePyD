@@ -55,23 +55,9 @@ func buildNames(t *speedconf.WebTable, keys *schema.Table) (names, error) {
 	}
 	seen := map[string]bool{}
 	for i, form := range forms {
-		key, err := keyOfField(t, len(forms), i)
+		e, err := webEntry(t, keys, len(forms), i, form)
 		if err != nil {
 			return n, err
-		}
-		k, ok := keys.Lookup(key)
-		if !ok || len(k.APIAliases) > 1 {
-			return n, errors.New("web/api/config: no single key row for field " + form)
-		}
-		if err := webWritable(k); err != nil {
-			return n, err
-		}
-		e := entry{form: form, key: key, api: k.APIName, typ: k.Type, allowed: slices.Clone(k.Allowed)}
-		if e.api == "" {
-			e.api = key // pending api_name in keys.json
-		}
-		if len(k.APIAliases) == 1 {
-			e.alias = k.APIAliases[0]
 		}
 		for _, name := range []string{e.api, e.alias} {
 			if name != "" && seen[name] {
@@ -81,22 +67,53 @@ func buildNames(t *speedconf.WebTable, keys *schema.Table) (names, error) {
 		}
 		n.web = append(n.web, e)
 	}
+	n.forbidden = forbiddenNames(n.web, keys, seen)
+	return n, nil
+}
+
+// webEntry is the entry of web field i: its key row must exist, have at most one alias and be
+// writable from the web.
+func webEntry(t *speedconf.WebTable, keys *schema.Table, count, i int, form string) (entry, error) {
+	key, err := keyOfField(t, count, i)
+	if err != nil {
+		return entry{}, err
+	}
+	k, ok := keys.Lookup(key)
+	if !ok || len(k.APIAliases) > 1 {
+		return entry{}, errors.New("web/api/config: no single key row for field " + form)
+	}
+	if err := webWritable(k); err != nil {
+		return entry{}, err
+	}
+	e := entry{form: form, key: key, api: k.APIName, typ: k.Type, allowed: slices.Clone(k.Allowed)}
+	if e.api == "" {
+		e.api = key // pending api_name in keys.json
+	}
+	if len(k.APIAliases) == 1 {
+		e.alias = k.APIAliases[0]
+	}
+	return e, nil
+}
+
+// forbiddenNames maps every name of a key not on the web form (its F-04a name too, M6, and its API
+// names and aliases) to the key, unless a web entry uses the name.
+func forbiddenNames(webEntries []entry, keys *schema.Table, seen map[string]bool) map[string]string {
+	out := map[string]string{}
 	web := map[string]bool{}
-	for _, e := range n.web {
+	for _, e := range webEntries {
 		web[e.key] = true
 	}
 	for _, k := range keys.Keys() {
 		if web[k.Name] {
 			continue
 		}
-		// its F-04a name too (M6), and its API names and aliases
 		for _, name := range append([]string{k.Name, k.APIName}, k.APIAliases...) {
 			if name != "" && !seen[name] {
-				n.forbidden[name] = k.Name
+				out[name] = k.Name
 			}
 		}
 	}
-	return n, nil
+	return out
 }
 
 // keyOfField is the F-04a key of field i: the one "[section]" and "key = value" the table's

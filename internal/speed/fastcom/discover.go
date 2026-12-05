@@ -223,10 +223,7 @@ func validateTarget(raw string, https bool) (*target, bool) {
 	if u.Scheme != scheme || (u.Port() != "" && u.Port() != strconv.Itoa(int(port))) {
 		return nil, false
 	}
-	if u.EscapedPath() != "/speedtest" && !strings.HasPrefix(u.EscapedPath(), "/speedtest/") {
-		return nil, false
-	}
-	if len(u.RawQuery) > queryMax || strings.ContainsAny(u.RawQuery, " \t\r\n") {
+	if !speedtestPathQuery(u) {
 		return nil, false
 	}
 	host := u.Hostname()
@@ -235,6 +232,14 @@ func validateTarget(raw string, https bool) (*target, bool) {
 	}
 	return &target{ep: endpoint{host: host, port: port, https: https}, path: strings.TrimSuffix(u.EscapedPath(), "/"),
 		query: u.RawQuery}, true
+}
+
+// speedtestPathQuery: a path under /speedtest and a bounded query without blanks.
+func speedtestPathQuery(u *url.URL) bool {
+	if u.EscapedPath() != "/speedtest" && !strings.HasPrefix(u.EscapedPath(), "/speedtest/") {
+		return false
+	}
+	return len(u.RawQuery) <= queryMax && !strings.ContainsAny(u.RawQuery, " \t\r\n")
 }
 
 // request is the path of a range request with the server's query.

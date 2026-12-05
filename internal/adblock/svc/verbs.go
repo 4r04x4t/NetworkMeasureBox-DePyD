@@ -84,6 +84,11 @@ func (s *Service) Call(r Request) Reply {
 		}
 		return Reply{OK: true, Log: st}
 	}
+	return s.callVerb(r)
+}
+
+// callVerb runs one verb that is not a log verb.
+func (s *Service) callVerb(r Request) Reply {
 	switch r.Verb {
 	case "status":
 		st := s.Status()
@@ -97,6 +102,20 @@ func (s *Service) Call(r Request) Reply {
 			return Reply{Code: "busy"}
 		}
 		return Reply{OK: true}
+	case "querylog":
+		return Reply{OK: true, QueryLog: s.h.Log.Find(serve.Filter{Client: r.Addr, Name: r.Q, Limit: r.Limit})}
+	case "querylog.set":
+		return s.setQueryLog(r.Enabled)
+	case "stats":
+		st := s.h.Query.Report(s.Clock.Wall())
+		return Reply{OK: true, Stats: &st}
+	}
+	return s.callSet(r)
+}
+
+// callSet runs one of the list, rule and record setters.
+func (s *Service) callSet(r Request) Reply {
+	switch r.Verb {
 	case "lists.set":
 		return s.setPreset(r.Preset, r.Enabled)
 	case "rules.set":
@@ -107,13 +126,6 @@ func (s *Service) Call(r Request) Reply {
 		return s.setRecord(r.Name, r.Addr, r.Enabled)
 	case "lists.active":
 		return s.setActive(r.Preset, r.Enabled)
-	case "querylog":
-		return Reply{OK: true, QueryLog: s.h.Log.Find(serve.Filter{Client: r.Addr, Name: r.Q, Limit: r.Limit})}
-	case "querylog.set":
-		return s.setQueryLog(r.Enabled)
-	case "stats":
-		st := s.h.Query.Report(s.Clock.Wall())
-		return Reply{OK: true, Stats: &st}
 	}
 	return Reply{Code: "invalid"}
 }
@@ -185,21 +197,29 @@ func (s *Service) setRule(kind, name string, on *bool) Reply {
 	if kind == kindDeny {
 		rules = &s.st.Deny
 	}
-	i := slices.Index(*rules, name)
-	switch {
-	case *on && i < 0 && len(*rules) >= MaxRules:
-		s.mu.Unlock()
-		return Reply{Code: "full"}
-	case *on && i < 0:
-		*rules = append(*rules, name)
-		slices.Sort(*rules)
-	case !*on && i >= 0:
-		*rules = slices.Delete(*rules, i, i+1)
-	}
+	full := !setName(rules, name, *on)
 	s.mu.Unlock()
+	if full {
+		return Reply{Code: "full"}
+	}
 	s.rebuild()
 	s.saveDay()
 	return Reply{OK: true}
+}
+
+// setName adds (sorted) or removes name in rules; false when it would be added to a full list.
+func setName(rules *[]string, name string, on bool) bool {
+	i := slices.Index(*rules, name)
+	switch {
+	case on && i < 0 && len(*rules) >= MaxRules:
+		return false
+	case on && i < 0:
+		*rules = append(*rules, name)
+		slices.Sort(*rules)
+	case !on && i >= 0:
+		*rules = slices.Delete(*rules, i, i+1)
+	}
+	return true
 }
 
 // Status is the newest status.
