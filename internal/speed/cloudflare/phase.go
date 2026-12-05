@@ -126,11 +126,18 @@ func (r *run) judge(ctx context.Context, res *dirResult) {
 		res.reason = ReasonWindowShort
 		return
 	}
+	// Python's shape (owner, 2026-12-05): the bytes of every stream in the window count, and a
+	// stream that lost its connection or waited for the edge's first byte (3-18 s live on the
+	// Pi) only lowers the sum. The direction is lost only when no stream carried its window.
+	covered := 0
 	for _, st := range res.streams {
-		if !st.covered(res.windowNs) {
-			res.reason = ReasonStreamLoss
-			return
+		if st.covered(res.windowNs) {
+			covered++
 		}
+	}
+	if covered == 0 {
+		res.reason = ReasonStreamLoss
+		return
 	}
 	if res.bytes == 0 {
 		res.reason = speed.ReasonNoData // nothing moved in the window: no value, never 0 bit/s

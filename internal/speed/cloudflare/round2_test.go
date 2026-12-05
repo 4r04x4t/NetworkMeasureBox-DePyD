@@ -11,7 +11,7 @@ import (
 
 // Stall (brief 4.2 stall_timeout, 15 s since the owner's decision of 2026-12-05): a stream
 // that gets no byte for longer than the phase is not cut inside it, but its silent time counts
-// as uncovered, so the run is stream_loss, not a measurement.
+// as uncovered; the other streams still carry the window (owner, 2026-12-05: Python's shape).
 func TestStallTimeout(t *testing.T) {
 	if stallTimeout != 15*time.Second || headTimeout != 15*time.Second {
 		t.Fatalf("timeouts %v %v, want 15 s (owner, 2026-12-05)", stallTimeout, headTimeout)
@@ -22,7 +22,7 @@ func TestStallTimeout(t *testing.T) {
 	req := b.request()
 	req.Plan.Direction = speed.DirectionDown
 	res := b.run(req)
-	if res.DownBps != nil || res.Reason != ReasonStreamLoss {
+	if res.DownBps == nil || res.Reason != "" { // the other three streams carry the window (Python's shape)
 		t.Fatalf("reason %q %s", res.Reason, res.RawJSON)
 	}
 }
