@@ -24,16 +24,7 @@ func TestRenderSpeedLog(t *testing.T) {
 		if err != nil {
 			t.Fatal(l, err)
 		}
-		s := string(b)
-		for _, bad := range []string{"<script", "<img", "<b>", "javascript:", "https://", "speedlog."} {
-			if strings.Contains(s, bad) {
-				t.Errorf("%s: contains %q", l, bad)
-			}
-		}
-		if strings.Count(s, "<details") != 3 || strings.Count(s, "<svg") != 1 || !strings.Contains(s, "server.name") ||
-			!strings.Contains(s, "tcp.rtt_us") || !strings.Contains(s, "streams.1") || !strings.Contains(s, `href="/api/report/csv/speed_detailed?window=24h"`) {
-			t.Errorf("%s: sections, raw members or links wrong", l)
-		}
+		checkSpeedLogLang(t, l, string(b))
 	}
 	b, err := RenderSpeedLog(context.Background(), c, "en", d)
 	if err != nil {
@@ -55,5 +46,24 @@ func TestRenderSpeedLog(t *testing.T) {
 	}
 	if _, err := RenderSpeedLog(context.Background(), c, "xx", d); err == nil {
 		t.Error("unknown language rendered")
+	}
+}
+
+// checkSpeedLogLang: no hostile text or foreign link, three sections, the raw members and the
+// box's own CSV link.
+func checkSpeedLogLang(t *testing.T, l, s string) {
+	t.Helper()
+	for _, bad := range []string{"<script", "<img", "<b>", "javascript:", "https://", "speedlog."} {
+		if strings.Contains(s, bad) {
+			t.Errorf("%s: contains %q", l, bad)
+		}
+	}
+	for _, want := range []string{"server.name", "tcp.rtt_us", "streams.1", `href="/api/report/csv/speed_detailed?window=24h"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("%s: no %q", l, want)
+		}
+	}
+	if strings.Count(s, "<details") != 3 || strings.Count(s, "<svg") != 1 {
+		t.Errorf("%s: sections wrong", l)
 	}
 }
