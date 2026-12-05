@@ -35,19 +35,20 @@ const (
 
 // BootSys is the machine side of the import.
 type BootSys interface {
-	// ReadBootConf reads the card's file in a folder (a regular file, no link) of at most max
-	// bytes; os.ErrNotExist when there is none.
-	ReadBootConf(dir string, max int) ([]byte, error)
-	// Retire renames the card's file in a folder next to itself: imported, else refused.
-	Retire(dir string, imported bool) error
+	// ReadBootConf reads the card's file of a name in a folder (a regular file, no link) of at
+	// most max bytes; os.ErrNotExist when there is none.
+	ReadBootConf(dir, name string, max int) ([]byte, error)
+	// Retire renames the card's file of a name in a folder next to itself: imported, else refused.
+	Retire(dir, name string, imported bool) error
 	// WriteImport writes BootImportName in nmbd's folder, owned as the folder.
 	WriteImport(b []byte) error
 }
 
 // BootReport is the import's outcome for the status (names and codes, never a value).
 type BootReport struct {
-	Dir     string   `json:"dir"`    // the card's folder the file was in
-	Result  string   `json:"result"` // imported, refused, failed
+	Dir     string   `json:"dir"`            // the card's folder the file was in
+	File    string   `json:"file,omitempty"` // its name: nmb.conf, or Python's nmb.ini
+	Result  string   `json:"result"`         // imported, refused, failed
 	Keys    []string `json:"keys"`
 	Refused []string `json:"refused"`      // "section.key:code"
 	At      int64    `json:"at,omitempty"` // Unix seconds of the import (package LEFTOVERS-1)
@@ -57,6 +58,7 @@ type BootReport struct {
 type BootImporter struct {
 	Sys   BootSys
 	Dirs  []string // the card's folders, in order
+	Names []string // the file's names, in order (BootConfNames)
 	Check func(name, value string) string
 	// Done is this run's report (nil: no file was found), for the helper's journal line.
 	Done *BootReport
@@ -65,31 +67,34 @@ type BootImporter struct {
 // ErrBootConf is a file that does not parse; nothing of it is taken.
 var ErrBootConf = errors.New("maint: the boot settings file does not parse")
 
-// Run imports the first file found; nil when there is none.
+// Run imports the first file found (each folder in order, each name in order in it); nil when
+// there is none. One file a run: a second is taken at the next boot.
 func (b *BootImporter) Run() *BootReport {
 	for _, p := range b.Dirs {
-		raw, err := b.Sys.ReadBootConf(p, bootConfMax)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
+		for _, n := range b.Names {
+			raw, err := b.Sys.ReadBootConf(p, n, bootConfMax)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			b.Done = b.take(p, n, raw, err)
+			return b.Done
 		}
-		b.Done = b.take(p, raw, err)
-		return b.Done
 	}
 	return nil
 }
 
-func (b *BootImporter) take(path string, raw []byte, readErr error) *BootReport {
-	rep := &BootReport{Dir: path, Keys: []string{}, Refused: []string{}}
+func (b *BootImporter) take(path, name string, raw []byte, readErr error) *BootReport {
+	rep := &BootReport{Dir: path, File: name, Keys: []string{}, Refused: []string{}}
 	lines, err := ParseBootConf(raw)
 	if readErr != nil || err != nil {
 		rep.Result = "refused"
-		if b.Sys.Retire(path, false) != nil {
+		if b.Sys.Retire(path, name, false) != nil {
 			rep.Result = "failed"
 		}
 		return rep
 	}
 	// renamed first: whatever happens next, the file is never taken again
-	if b.Sys.Retire(path, true) != nil {
+	if b.Sys.Retire(path, name, true) != nil {
 		rep.Result = "failed"
 		return rep
 	}

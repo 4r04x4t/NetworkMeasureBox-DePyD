@@ -25,20 +25,28 @@ const (
 // ErrBootFile is a card file outside the given folders, not a regular file or too large.
 var ErrBootFile = errors.New("config: the boot settings file is not a regular file of the allowed size in a given folder")
 
-// BootFiles reads and retires FileName in the card's folders, in the order given.
+// BootFiles reads and retires the card's file (BootNames) in its folders, in the order given.
 type BootFiles struct{ Dirs []string }
 
-// path is FileName in dir, one of Dirs.
-func (b BootFiles) path(dir string) (string, error) {
-	if !slices.Contains(b.Dirs, dir) {
+// IniFileName is Python's other drive file name (config.py DRIVE_CONFIG_LOCATIONS): read with
+// the same rules, after FileName (package GAPS-LAST; owner 2026-12-05: from /boot/firmware only,
+// which is the caller's Dirs).
+const IniFileName = "nmb.ini"
+
+// BootNames are the card file's names, in the order looked for.
+func BootNames() []string { return []string{FileName, IniFileName} }
+
+// path is name, one of BootNames, in dir, one of Dirs.
+func (b BootFiles) path(dir, name string) (string, error) {
+	if !slices.Contains(b.Dirs, dir) || !slices.Contains(BootNames(), name) {
 		return "", ErrBootFile
 	}
-	return dir + "/" + FileName, nil
+	return dir + "/" + name, nil
 }
 
-// Read reads FileName in dir: os.ErrNotExist when there is none.
-func (b BootFiles) Read(dir string, max int) ([]byte, error) {
-	path, err := b.path(dir)
+// Read reads name (one of BootNames) in dir: os.ErrNotExist when there is none.
+func (b BootFiles) Read(dir, name string, max int) ([]byte, error) {
+	path, err := b.path(dir, name)
 	if err != nil {
 		return nil, err
 	}
@@ -61,9 +69,9 @@ func (b BootFiles) Read(dir string, max int) ([]byte, error) {
 	return data, err
 }
 
-// Retire renames FileName in dir to .imported (taken) or .refused.
-func (b BootFiles) Retire(dir string, imported bool) error {
-	path, err := b.path(dir)
+// Retire renames name (one of BootNames) in dir to .imported (taken) or .refused.
+func (b BootFiles) Retire(dir, name string, imported bool) error {
+	path, err := b.path(dir, name)
 	if err != nil {
 		return err
 	}

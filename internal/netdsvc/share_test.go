@@ -80,7 +80,7 @@ func TestShareOnOff(t *testing.T) {
 		t.Fatalf("share: %+v %s", v, b.ctl.sw.Active())
 	}
 	checkShareRouter(t, b)
-	checkDHCPStarted(t, b)
+	checkShareDHCP(t, b, "192.168.77.1/24", "192.168.77.100", "192.168.77.200")
 	if v := b.share(); v.State != ShareActive || b.ctl.sw.Active() != link.ModeRouter {
 		t.Fatalf("kept: %+v", v)
 	}
@@ -136,5 +136,64 @@ func TestShareTimed(t *testing.T) {
 	b.ctl.tick(ctx, b.clk.Mono())
 	if b.ctl.sw.Active() != link.ModeStandalone || b.ctl.shareView().State != ShareOff {
 		t.Fatalf("not undone: %s %+v", b.ctl.sw.Active(), b.ctl.shareView())
+	}
+}
+
+// checkShareDHCP: the shared port is served from the share's own address and range.
+func checkShareDHCP(t *testing.T, b *bed, addr, start, end string) {
+	t.Helper()
+	if b.dhcp == nil || b.dhcp.link != "eth0" || b.dhcp.plan.Addr.String() != addr || b.dhcp.plan.Start.String() != start || b.dhcp.plan.End.String() != end {
+		t.Fatalf("DHCP: %+v", b.dhcp)
+	}
+	<-b.dhcp.running
+}
+
+// GAPS-LAST: wifi_share.address is the shared port's own address (Python's range from it); a
+// public address is refused before anything changes; the owner's own router mode keeps the
+// [network] plan.
+func TestShareAddress(t *testing.T) {
+	b := shareBed(t, map[string]string{"wifi_share.enabled": "true", "wifi_share.lan_interface": "eth0", "wifi_share.address": "10.77.0.1/16"}, false)
+	if v := b.share(); v.State != ShareActive || v.Upstream != UpstreamWiFi {
+		t.Fatalf("share: %+v", v)
+	}
+	checkShareDHCP(t, b, "10.77.0.1/16", "10.77.0.100", "10.77.0.200")
+	bad := shareBed(t, map[string]string{"wifi_share.enabled": "true", "wifi_share.address": "203.0.113.1/24"}, false)
+	if v := bad.share(); v.State != ShareInvalid || bad.ctl.sw.Active() != link.ModeStandalone {
+		t.Fatalf("public address: %+v", v)
+	}
+	if a := bad.ctl.netCall(context.Background(), NetRequest{Op: OpNetSet, ChangeID: "c1", Values: map[string]string{"wifi_share.address": "8.8.8.1/24"}}, bad.clk.Mono()); a.Code != CodeBadValue {
+		t.Fatalf("set public address: %+v", a)
+	}
+	own := shareBed(t, map[string]string{"wifi_share.address": "10.77.0.1/16"}, false)
+	if a := own.call(ModeRequest{Op: OpModeSet, Mode: link.ModeRouter, LAN: "eth0", WAN: "wlp1", ChangeID: "c1", DeadlineS: 60}); !a.Applied {
+		t.Fatalf("owner's router: %+v", a)
+	}
+	checkDHCPStarted(t, own)
+}
+
+// GAPS-LAST: without a Wi-Fi uplink the USB uplink is the share's upstream (Python); router
+// mode runs its WAN client on it. USB turned off: no upstream.
+func TestShareOverUSB(t *testing.T) {
+	web := map[string]string{"wifi_share.enabled": "true", "wifi_share.lan_interface": "eth0", "usb_uplink.enabled": "true"}
+	b := shareBed(t, web, false)
+	b.kern.snap.Routes = b.kern.snap.Routes[1:] // the station lost its route
+	b.kern.snap.Links[4] = rtnl.Link{Index: 4, Name: "enx1", ARPType: 1, Flags: 1, Carrier: true}
+	b.ctl.WithUSB(fakeSys(t, t.TempDir(), map[string][2]string{"enx1": {"rndis_host", "18d1"}}))
+	v := b.share()
+	if v.State != ShareActive || v.Upstream != UpstreamUSB || v.WiFi != "enx1" || b.ctl.ap.cur == nil || b.ctl.ap.cur.WAN != "enx1" {
+		t.Fatalf("share over USB: %+v %+v", v, b.ctl.ap.cur)
+	}
+	if b.ctl.ap.external("enx1") {
+		t.Fatal("the USB link taken as the station's: no WAN client would run on it")
+	}
+	checkShareDHCP(t, b, "192.168.77.1/24", "192.168.77.100", "192.168.77.200")
+	if !b.ctl.shareOwned() {
+		t.Fatal("router mode over USB not the share's")
+	}
+	web["usb_uplink.enabled"] = "false"
+	raw, _ := json.Marshal(web)
+	writeFile(t, b.ctl.net.store.file, string(raw))
+	if v := b.share(); v.State != ShareNoWiFi || b.ctl.sw.Active() != link.ModeStandalone {
+		t.Fatalf("USB off: %+v %s", v, b.ctl.sw.Active())
 	}
 }

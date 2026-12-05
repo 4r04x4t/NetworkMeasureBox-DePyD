@@ -20,7 +20,7 @@ func TestWifiDDLInSchema(t *testing.T) {
 func toV2(t *testing.T, b *bed) {
 	t.Helper()
 	c := b.raw(t)
-	if err := c.Exec("DROP TABLE wifi_sample; UPDATE schema_history SET to_version = 2; PRAGMA user_version=2"); err != nil {
+	if err := c.Exec("DROP TABLE wifi_sample; DROP TABLE ooni_measurement; UPDATE schema_history SET to_version = 2; PRAGMA user_version=2"); err != nil {
 		t.Fatal(err)
 	}
 }

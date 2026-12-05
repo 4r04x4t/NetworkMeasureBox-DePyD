@@ -22,7 +22,7 @@ import (
 
 // ADB-LISTS on the resolver path: a LAN client in its own namespace is blocked by a deny pattern,
 // let through by a never-block name that a deny name and pattern also cover, and the query log
-// names it by its address.
+// names it by its anonymous code, never its address.
 func TestOwnRulesInNamespace(t *testing.T) {
 	tier.Need(t, tier.Netns, tier.Feature("box"))
 	netns.Run(t, func(b *netns.Bed) {
@@ -63,7 +63,7 @@ func TestOwnRulesInNamespace(t *testing.T) {
 			t.Fatalf("never-block did not win: %v", a)
 		}
 		log := s.Call(Request{Verb: "querylog"}).QueryLog
-		if len(log) != 2 || log[0].Why != "allow" || log[1].Why != "deny_regex" || log[0].Client != reserved.IPv4(reserved.BlockISP, 50).String() {
+		if len(log) != 2 || log[0].Why != "allow" || log[1].Why != "deny_regex" || log[0].Client != s.h.Query.ClientCode(reserved.IPv4(reserved.BlockISP, 50)) || log[0].Client == "" {
 			t.Fatalf("log: %+v", log)
 		}
 	})

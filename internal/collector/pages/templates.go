@@ -17,7 +17,7 @@ const layout = `{{define "head"}}<!DOCTYPE html><html lang="{{.Lang}}"><head><me
 	`<a href="{{.Href}}" hreflang="{{.Code}}">{{.Name}}</a> {{end}}{{end}}</nav>{{end}}` +
 	`{{define "foot"}}</main></body></html>{{end}}` +
 	`{{define "msg"}}{{template "head" .}}<h1>{{call .T "title"}}</h1><p>{{.Msg}}</p>{{template "foot"}}{{end}}` +
-	listPage + boxPage
+	listPage + boxPage + diagPage + cmdPage
 
 const listPage = `{{define "list"}}{{template "head" .}}<h1>{{call .T "title"}}</h1>` +
 	`<form method="get" action="/"><input type="hidden" name="lang" value="{{.Lang}}">` +
@@ -34,7 +34,7 @@ const boxPage = `{{define "box"}}{{template "head" .}}{{$l := .Lang}}{{$d := .Da
 	`<p><a href="/?lang={{$l}}">← {{call .T "back"}}</a></p><h1>{{call .T "box"}} <code>{{$d.Box.UID}}</code> {{$d.Box.Name}}</h1>` +
 	`<p class="muted">{{call .T "isp"}}: {{$d.Box.ISP}} · {{call .T "customer"}}: {{$d.Box.Account}} · {{call .T "case"}}: ` +
 	`{{$d.Box.Case}} · {{call .T "last_seen"}}: {{at $d.Box.LastSeen}} · {{call .T "version"}}: {{$d.Box.Version}}</p>` +
-	filterPart + chartPart +
+	figPart + filterPart + chartPart +
 	`<h2>{{call .T "recent"}}</h2><p><a href="{{$d.CSV}}">{{call .T "csv"}}</a></p>` +
 	`{{if $d.Rows}}<p class="muted">{{rep (call .T "shown") "{n}" (n (len $d.Rows))}}</p><div class="wrap"><table>` +
 	`<tr><th>{{call .T "time"}}</th><th>{{call .T "engine"}}</th><th>{{call .T "status"}}</th><th>{{call .T "down"}}</th>` +
@@ -77,6 +77,6 @@ func parseTemplates() *template.Template {
 
 func serveCSS(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	w.Header().Set("Content-Length", strconv.Itoa(len(css)))
-	_, _ = w.Write([]byte(css))
+	w.Header().Set("Content-Length", strconv.Itoa(len(css)+len(cssBox)))
+	_, _ = w.Write([]byte(css + cssBox))
 }

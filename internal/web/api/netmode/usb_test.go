@@ -58,7 +58,7 @@ func TestShareRoutes(t *testing.T) {
 		t.Fatalf("anonymous: %d", w.Code)
 	}
 	b.signIn()
-	save := `{"current_password":"` + password + `","enabled":"true","lan_interface":"eth0"}`
+	save := `{"current_password":"` + password + `","enabled":"true","lan_interface":"eth0","address":"192.168.80.1/24"}`
 	if w := b.do("POST", "/api/wifi-share/save", save, false); errCode(w) != server.CodeCSRF {
 		t.Fatalf("no CSRF: %d", w.Code)
 	}
@@ -67,13 +67,18 @@ func TestShareRoutes(t *testing.T) {
 			t.Fatalf("%s: %d", bad, w.Code)
 		}
 	}
+	for _, addr := range []string{"x", "fd00::1/64", "192.168.80.1", "192.168.080.1/24"} { // the address's form
+		if w := b.do("POST", "/api/wifi-share/save", `{"current_password":"`+password+`","address":"`+addr+`"}`, true); w.Code != 400 || len(b.nets) != 0 {
+			t.Fatalf("address %s: %d %+v", addr, w.Code, b.nets)
+		}
+	}
 	if w := b.do("POST", "/api/wifi-share/save", `{"current_password":"`+password+`"}`, true); errCode(w) != server.CodeMissingField || len(b.nets) != 0 {
 		t.Fatalf("nothing to change: %d %+v", w.Code, b.nets)
 	}
 	b.nreply = area.NetReply{Applied: true}
 	w := b.do("POST", "/api/wifi-share/save", save, true)
 	q := b.nets[len(b.nets)-1]
-	if w.Code != 200 || q.Op != "set" || q.Values["wifi_share.enabled"] != "true" || q.Values["wifi_share.lan_interface"] != "eth0" || !strings.Contains(b.audits[len(b.audits)-1], area.RouteShareSave) {
+	if w.Code != 200 || q.Op != "set" || q.Values["wifi_share.enabled"] != "true" || q.Values["wifi_share.lan_interface"] != "eth0" || q.Values["wifi_share.address"] != "192.168.80.1/24" || !strings.Contains(b.audits[len(b.audits)-1], area.RouteShareSave) {
 		t.Fatalf("save: %d %s %+v", w.Code, w.Body, q)
 	}
 	if w := b.do("GET", "/api/wifi-share/status", "", false); w.Code != 200 || !strings.Contains(w.Body.String(), `"part":"wifi_share"`) {

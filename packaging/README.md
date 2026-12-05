@@ -424,12 +424,16 @@ ranges (runtime only, nothing under `/etc`; the values before the first change a
 values back), and read kernel messages and `/sys` for missing firmware and devices without a
 driver (nothing is downloaded). It publishes `/var/lib/nmb-maint/status.json`. `nmbd --selftest`
 prints the read-only checks of the daemon and of this audit (exit 1 when one fails).
+`nmb-crashscan.timer` runs the same helper as `nmb-maint-apply --crashes` every 30 s
+(`nmb-crashscan.service`, fewer rights than `nmb-maint.service`: no network, only `/var/lib/nmbd`
+writable): it only reads the listed NMB units' journal for new crash traces, so a crash is on the
+Crashes page within a minute even where `OnFailure=` of a restarting unit does not fire.
 Install steps, as root, after nmbd:
 
 1. `install -d -o nmbd -g nmbd -m 0700 /var/lib/nmbd/maint` (nmbd's filter refuses mkdir)
 2. `install -m 0755 nmb-maint-apply /usr/lib/nmbd/`
-3. `install -m 0644 systemd/nmb-maint.path systemd/nmb-maint.service systemd/nmb-maint.timer /etc/systemd/system/`
-4. `systemctl daemon-reload && systemctl enable --now nmb-maint.path nmb-maint.timer`
+3. `install -m 0644 systemd/nmb-maint.path systemd/nmb-maint.service systemd/nmb-maint.timer systemd/nmb-crashscan.service systemd/nmb-crashscan.timer /etc/systemd/system/`
+4. `systemctl daemon-reload && systemctl enable --now nmb-maint.path nmb-maint.timer nmb-crashscan.timer`
 
 ## Traceroute (general build, package G3a)
 
@@ -478,7 +482,7 @@ over HTTPS with the Python wire protocol (protocol 1, unchanged). `nmb-collector
 
 6. Operations: `serve --keep-days N` (retention, default keep all), `--quiet-hours N` (log a box
    silent that long, default 24). `backup FILE` (a checked 0600 copy, also while serving; it
-   holds every box's data). `box-rebind UID KEY --yes`, `upload-remove UID --upload ID --yes`
+   holds every box's data). `box-rebind UID KEY --yes`, `upload-remove UID (--upload ID | --from-address ADDR | --since TIME [--until TIME]) --yes` (also puts back the rows that waited under the ids it frees), `row-swap UID (speedtest | event) ID --yes` (exchanges a stored row with the row that arrived under its id with other content)
    (`--dry-run` first), `box-delete UID --yes`, `check` (what needs you; exit 1 with findings).
    A box's reports and events go 24 hours after its owner withdrew the consent. Below 1 GiB or a
    tenth free, uploads get 503 until there is room.
@@ -494,3 +498,11 @@ address, IPv6 per /64), 20 requests without a valid key from one address lock it
 minutes, 60 requests a minute per one-box key and 40 per box, 500,000 speed tests, 2,000,000 ping
 hours and 200,000 events per box (then 507). A Python collector's `collector.json` and
 `collector.db` open as they are (stop the Python service first).
+
+## Command line (nmb-cli, general build, package GAPS-LAST)
+
+`nmb-cli` is the optional part `cli` (recommended): one binary from the kit's `bin/`, no unit,
+no user of its own. As root it uses nmbd's control socket and settings (`status`, `speed run`,
+`speed cancel`, `speed results`, `outages`, `config list|get|set`); any other user reads through
+the web API on `127.0.0.1:8080` with the web password on standard input. Reference:
+[docs/cli/nmb-cli.md](../docs/cli/nmb-cli.md).

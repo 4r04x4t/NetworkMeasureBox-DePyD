@@ -4,7 +4,6 @@ package adblock
 
 import (
 	"encoding/json"
-	"net/netip"
 	"strings"
 
 	"nmb/internal/web/server"
@@ -34,7 +33,7 @@ type LogEntry struct {
 	Why     string `json:"why"`
 }
 
-// LogFilter is a query log request: an exact client address and a part of the name.
+// LogFilter is a query log request: an exact anonymous client code and a part of the name.
 type LogFilter struct{ Client, Name string }
 
 func (a *Area) serveQueryLog(r *server.Request) server.Answer {
@@ -42,12 +41,8 @@ func (a *Area) serveQueryLog(r *server.Request) server.Answer {
 		return unavailable()
 	}
 	client := r.Query.Str("client")
-	if client != "" {
-		ad, err := netip.ParseAddr(client)
-		if err != nil || ad.Zone() != "" {
-			return server.Answer{Err: &server.Error{Code: server.CodeInvalid, Detail: "not an address", Issues: []server.Issue{{Field: "client", Code: "invalid"}}}}
-		}
-		client = ad.String()
+	if client != "" && !hashKey(client) {
+		return server.Answer{Err: &server.Error{Code: server.CodeInvalid, Detail: "not a client code", Issues: []server.Issue{{Field: "client", Code: "invalid"}}}}
 	}
 	raw, err := a.d.QueryLog(r.Ctx, LogFilter{Client: client, Name: strings.ToLower(r.Query.Str("q"))})
 	var in []LogEntry
@@ -68,13 +63,8 @@ func logRows(in []LogEntry) []LogEntry {
 	return out
 }
 
-func clientOK(s string) bool {
-	if s == "" {
-		return true
-	}
-	a, err := netip.ParseAddr(s)
-	return err == nil && a.String() == s
-}
+// clientOK is an anonymous client code or "": an address never reaches the page.
+func clientOK(s string) bool { return s == "" || hashKey(s) }
 
 // typeWord is a DNS type mnemonic: upper case letters and digits, 1..16.
 func typeWord(s string) bool {

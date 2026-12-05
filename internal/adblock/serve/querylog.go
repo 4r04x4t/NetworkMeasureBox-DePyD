@@ -14,7 +14,9 @@ import (
 )
 
 // The query log (package ADB-LISTS 3): the last LogCap answered queries in a ring in the
-// blocker's memory, never written to disk; a restart starts empty. It is on by default, as
+// blocker's memory, never written to disk; a restart starts empty. A client is kept only as the
+// anonymous code the statistics card shows (QueryStats.ClientCode), never as its address, so
+// neither the page nor the control socket's export can name it. It is on by default, as
 // Python's query_logging was (adblock.py@ad3758c:210); the owner can switch it off, which also
 // empties it. The owner's page reads it over the control socket (verb "querylog").
 
@@ -28,7 +30,7 @@ const (
 // package match when a rule decided, else how it was answered).
 type LogEntry struct {
 	Time    int64  `json:"ts"`
-	Client  string `json:"client"` // the source address; "" when unknown
+	Client  string `json:"client"` // the anonymous client code; "" when unknown
 	Name    string `json:"name"`   // lower case, without the final dot
 	Type    string `json:"type"`   // "A", "AAAA", ... or "TYPE65"
 	Blocked bool   `json:"blocked"`
@@ -37,15 +39,17 @@ type LogEntry struct {
 
 type logSlot struct {
 	at      int64
-	client  netip.Addr
+	client  string // anonymous code, never an address
 	name    string
 	qtype   uint16
 	blocked bool
 	why     string
 }
 
-// QueryLog is safe for concurrent use; the zero value is an empty log that is on.
+// QueryLog is safe for concurrent use; the zero value is an empty log that is on and keeps no
+// client (Code nil: fail closed).
 type QueryLog struct {
+	Code func(netip.Addr) string // the statistics' anonymous client code
 	off  atomic.Bool
 	mu   sync.Mutex
 	ring [LogCap]logSlot
@@ -71,7 +75,11 @@ func (l *QueryLog) Add(now time.Time, from netip.Addr, name string, qtype uint16
 	if !l.On() {
 		return
 	}
-	s := logSlot{at: now.Unix(), client: from, name: strings.TrimSuffix(name, "."), qtype: qtype, blocked: blocked, why: why}
+	code := ""
+	if l.Code != nil {
+		code = l.Code(from)
+	}
+	s := logSlot{at: now.Unix(), client: code, name: strings.TrimSuffix(name, "."), qtype: qtype, blocked: blocked, why: why}
 	l.mu.Lock()
 	l.ring[l.next] = s
 	l.next = (l.next + 1) % LogCap
@@ -79,7 +87,7 @@ func (l *QueryLog) Add(now time.Time, from netip.Addr, name string, qtype uint16
 	l.mu.Unlock()
 }
 
-// Filter selects entries: Client is an exact address ("" any), Name a part of the name ("" any).
+// Filter selects entries: Client is an exact anonymous code ("" any), Name a part of the name ("" any).
 type Filter struct {
 	Client string
 	Name   string
@@ -112,9 +120,7 @@ func (s logSlot) entry() LogEntry {
 	if e.Type == "" {
 		e.Type = "TYPE" + strconv.Itoa(int(s.qtype))
 	}
-	if s.client.IsValid() {
-		e.Client = s.client.String()
-	}
+	e.Client = s.client
 	return e
 }
 

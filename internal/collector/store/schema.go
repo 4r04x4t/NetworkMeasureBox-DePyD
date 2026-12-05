@@ -5,7 +5,7 @@ package store
 // schema is the Python server's seven tables column for column (nmb/collector/server.py,
 // constant SCHEMA and the columns function connect adds), so a Python collector's database
 // opens here and this one opens in Python again. Native additions are additive only (brief
-// S-13 6.3): received and upload_id on the stored rows, the tables upload_log and
+// S-13 6.3): received and upload_id on the stored rows, the tables upload_log, row_conflict and
 // collector_meta, and an index for retention.
 const schema = `
 CREATE TABLE IF NOT EXISTS box (
@@ -54,6 +54,11 @@ CREATE TABLE IF NOT EXISTS upload_log (
     diagnostics INTEGER, corrected INTEGER, repeats INTEGER, refusal TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_upload_box ON upload_log(box_uid, id);
+CREATE TABLE IF NOT EXISTS row_conflict (
+    id INTEGER PRIMARY KEY, box_uid TEXT NOT NULL, kind TEXT NOT NULL, src_id INTEGER NOT NULL, target TEXT,
+    received INTEGER, upload_id INTEGER, row TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_conflict_box ON row_conflict(box_uid, kind, src_id);
 `
 
 // addedColumns are the columns added to a database that lacks them: the Python server's own
@@ -72,4 +77,5 @@ var addedColumns = []struct{ table, column, typ string }{
 	{"event", "received", "INTEGER"}, {"event", "upload_id", "INTEGER"},
 	{"ping_hour", "received", "INTEGER"}, {"ping_hour", "upload_id", "INTEGER"},
 	{"diagnostics", "received", "INTEGER"}, {"diagnostics", "upload_id", "INTEGER"},
+	{"upload_log", "id_conflicts", "INTEGER"}, {"upload_log", "ping_replaced", "INTEGER"},
 }

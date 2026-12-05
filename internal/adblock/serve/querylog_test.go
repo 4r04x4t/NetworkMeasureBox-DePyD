@@ -36,3 +36,29 @@ func TestQueryLogRing(t *testing.T) {
 		t.Fatal("nil log")
 	}
 }
+
+// Owner 2026-12-05: the log keeps a client only as the statistics' anonymous code, never its
+// address; without a code function it keeps no client at all (fail closed).
+func TestQueryLogAnonymousClients(t *testing.T) {
+	q := NewQueryStats()
+	l := QueryLog{Code: q.ClientCode}
+	at := time.Unix(1700000000, 0)
+	from := netip.MustParseAddr("192.0.2.77")
+	l.Add(at, from, "a.example.", dns.TypeA, false, "forwarded")
+	q.Note("a.example.", false, from, at)
+	e := l.Find(Filter{})[0]
+	if e.Client == "" || e.Client == from.String() || e.Client != q.Report(at).TopClients[0].Key {
+		t.Fatalf("client %q, stats %+v", e.Client, q.Report(at).TopClients)
+	}
+	if f := l.Find(Filter{Client: from.String()}); len(f) != 0 {
+		t.Fatalf("found by address: %+v", f)
+	}
+	if f := l.Find(Filter{Client: e.Client}); len(f) != 1 {
+		t.Fatalf("not found by code: %+v", f)
+	}
+	var bare QueryLog
+	bare.Add(at, from, "b.example.", dns.TypeA, false, "forwarded")
+	if c := bare.Find(Filter{})[0].Client; c != "" {
+		t.Fatalf("kept %q without a code function", c)
+	}
+}

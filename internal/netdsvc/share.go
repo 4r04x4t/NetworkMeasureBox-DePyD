@@ -4,12 +4,15 @@ package netdsvc
 
 import (
 	"context"
+	"errors"
+	"net/netip"
 	"slices"
 
 	"nmb/internal/clock"
 	"nmb/internal/config/schema"
 	"nmb/internal/config/value"
 	"nmb/internal/netd/firewall"
+	"nmb/internal/netd/lan"
 	"nmb/internal/netd/usbwan"
 	"nmb/netd/link"
 	"nmb/netd/mode"
@@ -24,10 +27,13 @@ import (
 // started on it and its MAC is never changed). Off by default; the settings are the web's
 // timed ones (300 s, then undone, which ends the share). network.mode auto or router decides
 // the mode itself, so the share waits (mode_owned). A wired port with its own default route
-// (another router on the cable) is never served (own_internet).
+// (another router on the cable) is never served (own_internet). As in Python, the upstream is
+// the Wi-Fi uplink when it is up, else the USB uplink (usb_uplink.enabled, a picked link with
+// carrier; router mode runs its WAN client on it), and the shared port gets its own address
+// wifi_share.address (default 192.168.77.1/24) with Python's DHCP range (package GAPS-LAST).
 
 // ShareKeys are the web's keys of the Wi-Fi share.
-var ShareKeys = []string{"wifi_share.enabled", "wifi_share.lan_interface"}
+var ShareKeys = []string{"wifi_share.enabled", "wifi_share.lan_interface", "wifi_share.address"}
 
 // Share states.
 const (
@@ -39,20 +45,26 @@ const (
 	ShareActive      = "active"
 	ShareFailed      = "failed"
 	ShareInvalid     = "config_invalid"
+
+	UpstreamWiFi = "wifi"
+	UpstreamUSB  = "usb"
+	keyShareAddr = "wifi_share.address"
 )
 
 // ShareView is the Wi-Fi share in the status.
 type ShareView struct {
-	Enabled bool   `json:"enabled"`
-	State   string `json:"state"`
-	WiFi    string `json:"wifi,omitempty"`
-	LAN     string `json:"lan,omitempty"`
-	Code    string `json:"code,omitempty"` // the last switch's refusal
+	Enabled  bool   `json:"enabled"`
+	State    string `json:"state"`
+	WiFi     string `json:"wifi,omitempty"`     // the upstream link (Python's name, also for USB)
+	Upstream string `json:"upstream,omitempty"` // wifi or usb
+	LAN      string `json:"lan,omitempty"`
+	Code     string `json:"code,omitempty"` // the last switch's refusal
 }
 
 type shareConf struct {
 	enabled bool
 	lan     string // "": the first free wired port
+	addr    netip.Prefix
 }
 
 // shareConfig reads and checks wifi_share.*.
@@ -71,7 +83,29 @@ func (m *ModeCtl) shareConfig() (shareConf, bool) {
 			return shareConf{}, false
 		}
 	}
-	return shareConf{enabled: raw["wifi_share.enabled"] == "true", lan: raw["wifi_share.lan_interface"]}, true
+	text := raw[keyShareAddr]
+	if key, found := t.Lookup(keyShareAddr); found && text == "" {
+		text, _ = key.Effective()
+	}
+	addr, err := netip.ParsePrefix(text)
+	if err != nil {
+		return shareConf{}, false
+	}
+	return shareConf{enabled: raw["wifi_share.enabled"] == "true", lan: raw["wifi_share.lan_interface"], addr: addr}, true
+}
+
+// lanPlan is router mode's LAN: the share's own address and range while router mode is the
+// share's (network.mode standalone or manual), else the [network] plan.
+func (m *ModeCtl) lanPlan() (lan.Config, error) {
+	base, err := m.basePlan()
+	if !m.shareLAN || m.choice() == ChoiceAuto || m.choice() == ChoiceRouter {
+		return base, err
+	}
+	c, ok := m.shareConfig()
+	if err != nil || !ok {
+		return lan.Config{}, errors.New(mode.CodeInvalid)
+	}
+	return lan.SharePlan(c.addr, base.Lease)
 }
 
 // isWiFiLink: name is a Wi-Fi link (its sysfs DEVTYPE; without a class folder its wl* name).
@@ -82,9 +116,9 @@ func (m *ModeCtl) isWiFiLink(name string) bool {
 	return usbwan.Wireless(m.classNet, name)
 }
 
-// shareOwned: router mode runs over a Wi-Fi WAN, so the share built it.
+// shareOwned: router mode runs over a Wi-Fi WAN, or the share built it over USB.
 func (m *ModeCtl) shareOwned() bool {
-	return m.sw.Active() == link.ModeRouter && m.ap.cur != nil && m.isWiFiLink(m.ap.cur.WAN)
+	return m.sw.Active() == link.ModeRouter && m.ap.cur != nil && (m.isWiFiLink(m.ap.cur.WAN) || m.shareLAN)
 }
 
 // shareTarget is the share's links, or why there are none.
@@ -98,10 +132,13 @@ func (m *ModeCtl) shareTarget(s *rtnl.Snapshot) ShareView {
 	case m.choice() == ChoiceAuto || m.choice() == ChoiceRouter:
 		return ShareView{Enabled: true, State: ShareModeOwned}
 	}
-	v := ShareView{Enabled: true, WiFi: m.wifiUplink(s)}
+	v := ShareView{Enabled: true, WiFi: m.wifiUplink(s), Upstream: UpstreamWiFi}
 	if v.WiFi == "" {
-		v.State = ShareNoWiFi
-		return v
+		v.WiFi, _ = m.usbPick(s)
+		v.Upstream = UpstreamUSB
+	}
+	if v.WiFi == "" {
+		return ShareView{Enabled: true, State: ShareNoWiFi}
 	}
 	v.LAN = m.sharePort(s, c.lan, v.WiFi)
 	switch {
@@ -191,6 +228,7 @@ func (m *ModeCtl) shareApply(ctx context.Context, v ShareView, built bool) Share
 		v.State = ShareModeOwned // router mode of the owner's own links runs
 	case built:
 		v.Code = m.sw.Enter(ctx, link.ModeStandalone, mode.ReasonSetting)
+		m.shareLAN = m.sw.Active() == link.ModeRouter
 	}
 	return v
 }
@@ -198,7 +236,8 @@ func (m *ModeCtl) shareApply(ctx context.Context, v ShareView, built bool) Share
 // shareEnter builds router mode over rl (again when it runs over other links).
 func (m *ModeCtl) shareEnter(ctx context.Context, rl *firewall.RouterLinks) string {
 	m.ap.next = rl
-	defer func() { m.ap.next = nil }()
+	m.shareLAN = true
+	defer func() { m.ap.next = nil; m.shareLAN = m.sw.Active() == link.ModeRouter }()
 	if m.sw.Active() == link.ModeRouter {
 		if err := m.ap.Apply(ctx, link.ModeRouter); err != nil {
 			return err.Error()
