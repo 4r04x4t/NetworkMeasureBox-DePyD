@@ -86,6 +86,7 @@ func (p Places) devlogArea(clk clock.Clock) area {
 			return err
 		}
 		p.llm.setBuilder(b) // the AI summary of the web route and the bot's /ai and /llm (LLMB)
+		p.startSnapshot(clk)
 		return a.Register(srv)
 	}
 }
