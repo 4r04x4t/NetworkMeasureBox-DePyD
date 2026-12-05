@@ -5,6 +5,7 @@ package llmbundle
 import (
 	"context"
 	"errors"
+	"nmb/internal/netd/geoip"
 	"strings"
 	"sync"
 	"time"
@@ -74,6 +75,8 @@ type input struct {
 	linkErr error
 	routes  routes
 	act     active
+	geo     geoip.Info
+	geoErr  error
 }
 
 // gather reads the shared sources and, for a fresh bundle, runs the active probes.
@@ -87,6 +90,9 @@ func (b *Builder) gather(ctx context.Context, o Options) *input {
 		in.linkErr = errNoSource
 	}
 	in.routes = readRoutes(b.d.Files)
+	if b.d.Geo != nil {
+		in.geo, in.geoErr = b.d.Geo(ctx)
+	}
 	if o.Fresh {
 		in.act = b.activeOnce(ctx, in)
 	}
@@ -181,6 +187,7 @@ func publicNeedles(in *input) redact.Needles {
 	for _, r := range in.hist.Speeds {
 		vals = append(vals, str(r.ClientIP), str(r.ClientIPv6))
 	}
+	vals = append(vals, in.geo.IP)
 	var out redact.Needles
 	for _, v := range vals {
 		if v != "" {

@@ -85,3 +85,27 @@ func TestWritersValidate(t *testing.T) {
 		t.Errorf("route protocol %d %v", body[5], err)
 	}
 }
+
+// A multipath route NMB writes reads back as the same hops (GAPS-6 item 2).
+func TestMultipathRoundTrip(t *testing.T) {
+	r := Route{Dst: netip.MustParsePrefix("0.0.0.0/0"), Metric: 10, Hops: []Hop{
+		{Link: 2, Gateway: netip.MustParseAddr("192.0.2.1")}, {Link: 3, Gateway: netip.MustParseAddr("198.51.100.1"), Weight: 1}}}
+	body, err := routeBody(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := decodeRoute(body)
+	if err != nil || len(got.Hops) != 2 || got.Hops[0] != r.Hops[0] || got.Hops[1] != r.Hops[1] || got.Metric != 10 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, bad := range []Route{
+		{Dst: r.Dst, Hops: r.Hops[:1]},
+		{Dst: r.Dst, Link: 2, Hops: r.Hops},
+		{Dst: r.Dst, Hops: []Hop{r.Hops[0], {Link: 0, Gateway: r.Hops[1].Gateway}}},
+		{Dst: netip.MustParsePrefix("::/0"), Hops: r.Hops},
+	} {
+		if _, err := routeBody(bad); err == nil {
+			t.Errorf("bad multipath encoded: %+v", bad)
+		}
+	}
+}

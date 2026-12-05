@@ -86,6 +86,11 @@ type ModeCtl struct {
 	// shareLAN: router mode is being built or runs for the share (its own LAN address).
 	shareLAN bool
 	basePlan func() (lan.Config, error) // the [network] LAN plan (WithLAN)
+	// topoK, topoHeld, topo and topoFile are LAN passthrough and aggregation (topo.go).
+	topoK    TopoKernel
+	topoHeld func(port string, index int32) string
+	topo     *topoRun
+	topoFile string
 }
 
 type modeCall struct {
@@ -208,6 +213,7 @@ func (m *ModeCtl) tick(ctx context.Context, now clock.Mono) {
 	m.netTick(ctx, now)
 	m.autoTick(ctx, now)
 	m.shareTick(ctx, now)
+	m.topoSync(ctx, now)
 	before := m.sw.Active()
 	m.sw.Tick(ctx, now)
 	if m.sw.Active() != before {

@@ -116,13 +116,14 @@ func ServeSystem(stderr io.Writer) int {
 	sc := newStation(loop.Mode.net, func() bool { st := loop.Status(); return st.Mode != nil && st.Mode.Active == link.ModeRouter }, clk, logf)
 	stationDone := make(chan struct{})
 	go func() { sc.run(ctx, clk); close(stationDone) }()
-	defer func() { stop(); <-stationDone }() // wpa_supplicant ends with netd
-	wifiRead := sc.wifiReader()
+	gc, guestDone := startGuest(ctx, loop, kernel{b, h.w}, clk, logf)
+	defer func() { stop(); <-stationDone; <-guestDone }() // wpa_supplicant ends with netd
 	s := &Server{Listener: ln, PeerUIDs: []uint32{0, uid}, VPNUIDs: vpnUIDs(uid), Iperf3UIDs: serviceUIDs(iperf3User, uid), Iperf3: loop.Iperf3Set,
 		OVPNUIDs: serviceUIDs(ovpnUser, uid), OVPN: loop.OVPNCall, Status: loop.Status, Mode: loop.Mode.Call,
-		VPN: loop.VPNCall, Net: loop.Mode.NetCall, Forward: loop.ForwardCall, Flood: loop.FloodSet, Wifi: wifiRead, Station: sc.call, Clock: clk, Logf: logf}
+		VPN: loop.VPNCall, Net: loop.Mode.NetCall, Forward: loop.ForwardCall, Flood: loop.FloodSet, Wifi: sc.wifiReader(), Station: sc.call, Guest: gc.call, Portal: gc.portal.call, Clock: clk, Logf: logf}
 	s.DNSTest = DNSTester{Plan: loop.Mode.net.dnsPlan, Line: func() []netip.Addr { return dhcpd.DNSFrom(readSmall) }, Ask: AskUDP, Clock: clk}.Run
 	lanDev := NewLANDevices(b, loop.Status, clk)
+	lanDev.Extra = gc.linkUp
 	defer lanDev.Scanner.Stop()
 	s.LAN = lanDev.Call
 	go (&MDNS{Links: lanDev.ServedLinks, Cache: lanDev.MDNS, Clock: clk, Open: listenMDNS}).Run(ctx) // listens only
@@ -133,6 +134,14 @@ func ServeSystem(stderr io.Writer) int {
 		return refuse("serve", err)
 	}
 	return 0
+}
+
+// startGuest runs the guest receiver (GAPS-6 item 1) until ctx ends; done closes then.
+func startGuest(ctx context.Context, loop *Loop, k kernel, clk clock.Clock, logf func(string)) (*guestCtl, chan struct{}) {
+	gc := newGuest(loop.Mode.net, k, func() string { return loop.Status().Measuring.Link }, clk, logf)
+	done := make(chan struct{})
+	go func() { gc.run(ctx); close(done) }()
+	return gc, done
 }
 
 // wifiReader reads the Wi-Fi status with this station's state filled in.
@@ -244,7 +253,9 @@ func newLoop(k kernel, sys *tune.Sysctl, fw *nft.Conn, fwd *nft.Forwarding, clk 
 				return int32(ifi.Index), nil // #nosec G115 -- an interface index
 			}}).
 		WithWANLease(WANLeaseFile, func(link string, mac [6]byte) dhcpc.Prober { return dhcpc.ARPProber(link, mac, clk) }).
-		WithNet(speedconf.Source{Folder: ConfFolder}, NetFile, NetPendingFile)
+		WithNet(speedconf.Source{Folder: ConfFolder}, NetFile, NetPendingFile).
+		WithTopo(k.Backend, heldWired(os.DirFS("/")))
+	mc.topoFile = TopoFile
 	mc.WithLAN(mc.net.lanPlan)
 	mc.WithAP(mc.net.apLink, func(link string, mac [6]byte, p dhcpd.Plan) DHCPServer {
 		return dhcpd.NewService(link, mac, p, clk, &dhcpd.LeaseFile{Path: APLeaseFile})

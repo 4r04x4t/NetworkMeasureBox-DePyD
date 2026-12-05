@@ -46,6 +46,7 @@ func main() {
 	if boot.Done != nil {
 		fmt.Println(bootAudit(boot.Done))
 	}
+	mirrorSnapshot()
 	printCrashes(crash)
 }
 
@@ -108,5 +109,18 @@ func settingsCheck(keys *schema.Table) func(name string, b []byte) bool {
 			canon, code := r.check(keys, k, v)
 			return code == "" && canon == v
 		})
+	}
+}
+
+// mirrorSnapshot copies nmbd's debug snapshot to the boot partition (GAPS-6 item 5).
+func mirrorSnapshot() {
+	for _, dir := range maint.BootConfDirs() {
+		copied, err := maint.SnapshotMirror{SrcDir: maint.SettingsDir, Dir: dir}.Run()
+		switch {
+		case err != nil:
+			fmt.Printf("nmb-maint-apply: debug snapshot not copied to %s: %v\n", dir, err)
+		case copied:
+			fmt.Printf("nmb-maint-apply: debug snapshot copied to %s/%s\n", dir, maint.BootSnapshot)
+		}
 	}
 }

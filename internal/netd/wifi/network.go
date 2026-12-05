@@ -10,6 +10,9 @@ type Network struct {
 	SSID   string `json:"ssid"`
 	Pass   Secret `json:"pass,omitempty"`
 	Hidden bool   `json:"hidden,omitempty"`
+	// Sec narrows the key management: "" or "auto" WPA2 and WPA3 (SAE) both, "wpa2" WPA-PSK
+	// only (radios whose driver rejects the mixed set), "wpa3" SAE only with PMF required.
+	Sec string `json:"sec,omitempty"`
 }
 
 // The refusals of Network.Check.
@@ -32,7 +35,9 @@ func (n Network) Check() error {
 // Open says the network has no passphrase.
 func (n Network) Open() bool { return n.Pass == "" }
 
-func (p Plan) network() Network { return Network{SSID: p.SSID, Pass: p.Pass, Hidden: p.Hidden} }
+func (p Plan) network() Network {
+	return Network{SSID: p.SSID, Pass: p.Pass, Hidden: p.Hidden, Sec: p.Sec}
+}
 
 // ssidOK: at most 32 bytes, no control character (the bytes go to wpa_supplicant as hex).
 func ssidOK(s string) bool {

@@ -334,6 +334,12 @@ func (s *Station) connectLocked(ctx context.Context, p Network) error {
 	case len(pass) == 64:
 		cmds = append(cmds, "SET_NETWORK "+id+" key_mgmt WPA-PSK WPA-PSK-SHA256", "SET_NETWORK "+id+" psk "+pass,
 			"SET_NETWORK "+id+" ieee80211w 1")
+	case p.Sec == "wpa2":
+		cmds = append(cmds, "SET_NETWORK "+id+" key_mgmt WPA-PSK", "SET_NETWORK "+id+" psk "+quote(pass),
+			"SET_NETWORK "+id+" ieee80211w 1")
+	case p.Sec == "wpa3":
+		cmds = append(cmds, "SET_NETWORK "+id+" key_mgmt SAE", "SET_NETWORK "+id+" sae_password "+quote(pass),
+			"SET_NETWORK "+id+" ieee80211w 2")
 	default:
 		cmds = append(cmds, "SET_NETWORK "+id+" key_mgmt WPA-PSK WPA-PSK-SHA256 SAE", "SET_NETWORK "+id+" psk "+quote(pass),
 			"SET_NETWORK "+id+" sae_password "+quote(pass), "SET_NETWORK "+id+" ieee80211w 1")

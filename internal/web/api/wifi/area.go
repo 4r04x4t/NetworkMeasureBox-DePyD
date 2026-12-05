@@ -46,6 +46,8 @@ type Area struct {
 	read   func(ctx context.Context) (any, error)
 	op     Op
 	client *Client
+	guest  *Client
+	portal *portalArea
 	mu     sync.Mutex
 }
 
@@ -72,6 +74,8 @@ func (a *Area) Register(r Registrar) error {
 				MaxBody: maxBody, Body: pw, Handler: a.verb(RouteDisconnect, true)})
 	}
 	routes = append(routes, a.clientRoutes()...)
+	routes = append(routes, a.guestRoutes()...)
+	routes = append(routes, a.portalRoutes()...)
 	for _, rt := range routes {
 		if err := r.Register(rt); err != nil {
 			return err

@@ -66,6 +66,16 @@ func (b *Bot) cmdWifi(ctx context.Context, chat int64, _ []string, _ bool) {
 			}
 			text += "\n" + x.fill("wifi_station", "{state}", x.word(w.Station), "{freq}", freq)
 		}
+		if w.Guest != "" {
+			iso, rtt := Unknown, Unknown
+			if w.GuestIso != "" {
+				iso = x.word(w.GuestIso)
+			}
+			if w.GuestRTTms > 0 {
+				rtt = strconv.Itoa(w.GuestRTTms) + " ms"
+			}
+			text += "\n" + x.fill("wifi_guest", "{state}", x.word(w.Guest), "{iso}", iso, "{rtt}", rtt)
+		}
 		return text, nil
 	})
 }

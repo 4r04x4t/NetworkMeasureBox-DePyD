@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -38,9 +39,35 @@ func (l SysLinks) Route(family int) (string, error) {
 	return rt.Link, nil
 }
 
-// Bytes is rx_bytes + tx_bytes of the link (netx.LinkCounters).
+// TopoFile is nmb-netd's published LAN topology (netdsvc.TopoFile, package GAPS-6 item 7).
+var TopoFile = "/run/nmb-netd/topology.json"
+
+// topoMax bounds the topology file.
+const topoMax = 512
+
+// monitorOf is the device whose counters include the traffic forwarded through link: when link
+// holds the box's address in netd's bridge or bond, its uplink (a bridge counts only frames for
+// the box itself); else link.
+func monitorOf(link string) string {
+	f, err := os.Open(TopoFile) // #nosec G304 -- netd's fixed runtime file
+	if err != nil {
+		return link
+	}
+	defer func() { _ = f.Close() }()
+	var t struct {
+		IP      string `json:"ip_device"`
+		Monitor string `json:"monitor_device"`
+	}
+	if json.NewDecoder(io.LimitReader(f, topoMax)).Decode(&t) != nil || t.IP != link || !netx.ValidLink(t.Monitor) {
+		return link
+	}
+	return t.Monitor
+}
+
+// Bytes is rx_bytes + tx_bytes of the link (netx.LinkCounters); a bridge or bond of netd's
+// topology is read at its uplink (monitorOf).
 func (l SysLinks) Bytes(link string) (uint64, error) {
-	c, err := netx.LinkCounters(l.Src, link)
+	c, err := netx.LinkCounters(l.Src, monitorOf(link))
 	if err != nil {
 		return 0, err
 	}

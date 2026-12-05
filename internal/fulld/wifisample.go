@@ -109,6 +109,21 @@ func wifiArea(dial netdsvc.Dial, clk clock.Clock) area {
 		if err != nil {
 			return err
 		}
+		err = a.WithGuest(wifi.Client{Audit: gp.Audit, Call: func(ctx context.Context, r wifi.ClientRequest) (any, error) {
+			return netdsvc.CallGuest(ctx, dial, clk, netdsvc.WifiRequest{Op: r.Op, SSID: r.SSID, Pass: r.Pass, Hidden: r.Hidden, Open: r.Open, Save: r.Save})
+		}})
+		if err != nil {
+			return err
+		}
+		err = a.WithPortal(func(ctx context.Context, r wifi.PortalRequest) (any, []byte, error) {
+			v, err := netdsvc.CallPortal(ctx, dial, clk, netdsvc.PortalRequest{Op: r.Op, Form: r.Form, Values: r.Values, Save: r.Save, On: r.On})
+			page := v.HTML
+			v.HTML = nil // the page goes only to the sandboxed frame
+			return v, page, err
+		}, gp.Audit)
+		if err != nil {
+			return err
+		}
 		return a.Register(srv)
 	}
 }

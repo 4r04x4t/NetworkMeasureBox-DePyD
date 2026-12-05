@@ -9,3 +9,4 @@
 authorized_keys
 /tools/router/image-files/etc/dropbear/
 /.claude/
+/nmbd

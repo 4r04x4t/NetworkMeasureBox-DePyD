@@ -18,3 +18,25 @@
 - Ping targets are fixed at nmbd's start; the minute ring is keyed by target index (id = index + 1). All targets count as line targets (no gateway role yet); `label` absent.
 - Absent on this build: Wi-Fi, clients, live traffic, port checks, chart, ISP, public address, `latest_script` (no M-10), `system_info.setup` (until C-11).
 - Tests: `go test ./internal/web/api/status/` (`TestS02a_*`, `TestS02_*`); routerd hand-off `TestStatusFeedHandOff`.
+
+### GAPS-6 item 6: captive portal on the guest Wi-Fi link (NOT OFFERED yet)
+
+State: detection and the "behind a captive portal" marking run on every box; the relay
+(portal page in the sandboxed frame, the box's own form), the saved login and the automatic
+re-login are **not offered**: netd answers `not_offered` and the Web UI says so. They are
+switched on for a test only by the owner, as root on the box: `sudo touch /var/lib/nmb-netd/portal-trial`
+(remove the file to switch them off again).
+
+Tested so far (2026-12-05): unit tests with a stand-in portal (redirect, 204, page, RFC 8908
+API, payment and CAPTCHA pages, the terms fingerprint, the sealed store, the whole flow of
+check, page, send, saved login, expiry and automatic login), and on the Pi and the VPS that the
+check reports "open" on a link with no portal. **Not yet tested on a real portal.**
+
+To do before it is offered (roadmap 6B.6), each with the result written here:
+
+| Portal | Expected | Result |
+| :--- | :--- | :--- |
+| accept-only (tick a box, press Connect) | detected; page shown without scripts; sent by the user; passed; the time it took logged | not tested |
+| voucher / room number | as above; saved login sealed; automatic re-login after the session ends only with auto on and unchanged terms | not tested |
+| paid | detected; payment page marked; nothing saved; no automatic login | not tested |
+| a portal that needs scripts | the box shows the portal address and its own MAC; the user logs in from another device | not tested |

@@ -149,6 +149,10 @@ func classifyOutage(r outage.Row, end int64, tb timeBase) (Outage, []spans.Span)
 		o.EndTS = some(end)
 	}
 	o.OwnMs = (span.End - span.Start) - ispMs
+	if r.Cause == outage.CausePortal { // a captive portal held the uplink: not the line's outage
+		o.Own, o.OwnMs = true, span.End-span.Start
+		return o, nil
+	}
 	if o.OwnMs > 0 && spans.Contains(tb.ownRaw, r.StartTS) && ispMs < MinISPOutageMs {
 		o.Own, o.OwnMs = true, span.End-span.Start
 		return o, nil

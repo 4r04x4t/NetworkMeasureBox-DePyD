@@ -68,6 +68,9 @@
 - **DNS Interception Test** (query to `192.0.2.53`, where no server exists): not run (passive bundle; ask for a fresh one)
 
 ### 4.1 Wi-Fi Radio (Measuring Link)
+- **Public address GeoIP**: Country `HU`, City `Szeged`, Network `AS64500 Example ISP`
+- **Kernel regulatory domain**: `00 DFS-UNSET`
+- **Effective Wi-Fi regulatory domain**: `HU` (Auto-detected via GeoIP (set when the access point starts))
 - **Guest Wi-Fi isolation probe**: not applicable (the native build has no guest Wi-Fi client probe)
 - **`wlan0`** (sample of 2026-12-05 11:59 UTC): RSSI `-61 dBm` | Frequency `5180 MHz, channel 36` | TX Rate 144.4 Mb/s | RX Rate not measured
 - **`wlan0`** kernel counters: TX Retries `12` | Missed Beacons `3`

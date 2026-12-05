@@ -1,0 +1,99 @@
+#!/bin/sh
+# nmb-guest-probe: the guest Wi-Fi receiver's measurement on the NMB router image (package GAPS-6
+# item 1; the general build's guest.probe). The Wi-Fi station of nmb-wifi (network wwan, device
+# wlan0, metric 30 behind the WAN's 20, zone wwan input REJECT) joins the upstream guest Wi-Fi as
+# a client while the cable WAN stays the router's route. This command, run by root by hand (never
+# at boot, never from a hook), pings each side's gateway over its own device and checks whether
+# the guest Wi-Fi reaches the cable side: the WAN gateway and up to three other hosts the router
+# has seen on the WAN, each by two pings over wlan0. It changes nothing and prints fixed words and
+# numbers only (no network name, no MAC):
+#   guest <avg_ms|none> <got>/<sent>
+#   wan <avg_ms|none> <got>/<sent>
+#   isolation isolated|router_only|reachable|shared|not_checked
+# Exit: 0 printed, 1 the station has no address (not connected), 2 usage.
+# shellcheck shell=sh
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+[ $# -eq 0 ] || { echo 'usage: nmb-guest-probe' >&2; exit 2; }
+COUNT=5
+
+# field IFACE KEY: one value of ifstatus (jsonfilter), or nothing
+field() { ifstatus "$1" 2>/dev/null | jsonfilter -e "$2" 2>/dev/null | sed -n 1p; }
+
+# gw IFACE: the IPv4 default route's next hop of the interface
+gw() { field "$1" '@.route[@.target="0.0.0.0"].nexthop'; }
+
+# net IFACE: address/mask of the interface's first IPv4 address
+net() {
+	a=$(field "$1" '@["ipv4-address"][0].address')
+	m=$(field "$1" '@["ipv4-address"][0].mask')
+	[ -n "$a" ] && [ -n "$m" ] && printf '%s/%s\n' "$a" "$m"
+}
+
+# echo_line NAME DEV DST: the round trip line of one side
+echo_line() {
+	if [ -z "$2" ] || [ -z "$3" ]; then
+		printf '%s none 0/0\n' "$1"
+		return
+	fi
+	ping -q -I "$2" -c "$COUNT" -W 1 "$3" 2>/dev/null | awk -v n="$1" -v c="$COUNT" '
+		/packets transmitted/ { got = $4 }
+		/min\/avg\/max/ { split($4, t, "/"); avg = t[2] }
+		END { if (got + 0 > 0 && avg != "") printf "%s %s %d/%d\n", n, avg, got, c; else printf "%s none 0/%d\n", n, c }'
+}
+
+# answers DEV DST: 0 when DST answers a ping over DEV
+answers() { ping -q -I "$1" -c 2 -W 2 "$2" >/dev/null 2>&1; }
+
+# ipnum A.B.C.D: the address as a number; masked ADDR/BITS: the network's number
+ipnum() { echo "$1" | awk -F. '{ printf "%d\n", (($1 * 256 + $2) * 256 + $3) * 256 + $4 }'; }
+masked() {
+	n=$(ipnum "${1%/*}")
+	b=${1#*/}
+	awk -v n="$n" -v b="$b" 'BEGIN { s = 2 ^ (32 - b); printf "%d\n", int(n / s) * s }'
+}
+
+GDEV=$(field wwan '@.l3_device')
+GGW=$(gw wwan)
+GNET=$(net wwan)
+if [ -z "$GDEV" ] || [ -z "$GNET" ]; then
+	echo 'guest none 0/0'
+	echo 'nmb-guest-probe: the Wi-Fi station has no address' >&2
+	exit 1
+fi
+WDEV=$(field wan '@.l3_device')
+WGW=$(gw wan)
+WNET=$(net wan)
+
+echo_line guest "$GDEV" "$GGW"
+echo_line wan "$WDEV" "$WGW"
+
+if [ -z "$WNET" ] || [ -z "$WDEV" ]; then
+	echo 'isolation not_checked'
+	exit 0
+fi
+# overlap: the smaller prefix's network holds the other's address
+gb=${GNET#*/}
+wb=${WNET#*/}
+b=$gb
+[ "$wb" -lt "$b" ] && b=$wb
+if [ "$(masked "${GNET%/*}/$b")" = "$(masked "${WNET%/*}/$b")" ]; then
+	echo 'isolation shared'
+	exit 0
+fi
+verdict=isolated
+if [ -n "$WGW" ] && answers "$GDEV" "$WGW"; then
+	verdict=router_only
+fi
+wn=$(masked "$WNET")
+for h in $(ip -4 neigh show dev "$WDEV" 2>/dev/null | awk '$1 ~ /^[0-9.]+$/ && $0 ~ /lladdr/ { print $1 }' | head -n 8); do
+	[ "$h" != "$WGW" ] || continue
+	[ "$(masked "$h/$wb")" = "$wn" ] || continue
+	if answers "$GDEV" "$h"; then
+		verdict=reachable
+		break
+	fi
+	tries=$((${tries:-0} + 1))
+	[ "$tries" -lt 3 ] || break
+done
+echo "isolation $verdict"

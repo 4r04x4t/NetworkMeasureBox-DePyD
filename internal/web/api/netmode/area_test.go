@@ -176,7 +176,7 @@ func checkSettingsRefused(t *testing.T, b *bed, set string) {
 		{"wrong password", strings.Replace(set, password, "wrong", 1), true,
 			func(w *httptest.ResponseRecorder) bool { return errCode(w) == server.CodeBadCredentials }},
 		{"nothing to change", "{" + cur + "}", true, func(w *httptest.ResponseRecorder) bool { return w.Code == 400 }},
-		{"unknown member", `{"lag_mode":"x",` + cur + "}", true, func(w *httptest.ResponseRecorder) bool { return w.Code == 400 }},
+		{"unknown member", `{"lacp_rate":"x",` + cur + "}", true, func(w *httptest.ResponseRecorder) bool { return w.Code == 400 }},
 	} {
 		if w := b.do("POST", "/api/network/settings", c.body, c.csrf); !c.ok(w) {
 			t.Fatalf("%s: %d %s", c.name, w.Code, w.Body)

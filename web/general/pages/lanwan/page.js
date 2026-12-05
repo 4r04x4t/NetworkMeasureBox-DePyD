@@ -39,6 +39,9 @@ const SETTINGS = [
   ['usb_uplink.priority', () => c.t('lanwan.usb_priority')],
   ['wifi_share.enabled', () => c.t('lanwan.share_enabled')], ['wifi_share.lan_interface', () => c.t('lanwan.share_lan')],
   ['wifi_share.address', () => c.t('lanwan.share_address')],
+  ['lan_passthrough_enabled', () => c.t('lanwan.pt_enabled')], ['passthrough_ports', () => c.t('lanwan.pt_ports')],
+  ['lag_enabled', () => c.t('lanwan.lag_enabled')], ['lag_ports', () => c.t('lanwan.lag_ports')],
+  ['lag_mode', () => c.t('lanwan.lag_mode')], ['lag_hash_policy', () => c.t('lanwan.lag_hash')],
 ];
 
 // network.mode (MODE-AUTO): '' keeps the mode last switched to.
@@ -49,7 +52,17 @@ const CHOICES = {
   wifi_enabled: ['true', 'false'], wifi_security: ['wpa2', 'wpa3', 'mixed', 'open'], wifi_band: ['auto', '2.4ghz', '5ghz'],
   wifi_channel_width: ['auto'], wifi_standard: ['auto'], wan_mode: ['single', 'failover', 'loadbalance'], mode: Object.keys(MODES),
   'usb_uplink.enabled': ['false', 'true'], 'usb_uplink.priority': ['backup', 'preferred'], 'wifi_share.enabled': ['false', 'true'],
+  lan_passthrough_enabled: ['false', 'true'], lag_enabled: ['false', 'true'],
+  lag_mode: ['802.3ad', 'active-backup', 'balance-rr', 'balance-xor', 'balance-tlb', 'balance-alb'], lag_hash_policy: ['layer3+4', 'layer2+3', 'layer2'],
 };
+// LAN passthrough and aggregation (GAPS-6 item 7): netd's state and its refusal codes.
+const TOPO = { up: (v) => c.t('lanwan.topo_up', { dev: c.str(v.ip_device), addr: c.str(v.addr) }), building: () => c.t('lanwan.topo_building'),
+  refused: () => c.t('lanwan.topo_refused'), failed: () => c.t('lanwan.topo_failed'), rolled_back: () => c.t('lanwan.topo_rolled_back') };
+const TOPO_CODE = { lag_needs_two_ports: () => c.t('lanwan.tc_lag_two'), passthrough_needs_a_port: () => c.t('lanwan.tc_no_port'),
+  port_not_wired: () => c.t('lanwan.tc_not_wired'), uplink_not_wired: () => c.t('lanwan.tc_uplink_wired'),
+  port_both_uplink_and_passthrough: () => c.t('lanwan.tc_overlap'), port_named_twice: () => c.t('lanwan.tc_twice'),
+  port_held_by_other_manager: () => c.t('lanwan.tc_held'), no_uplink: () => c.t('lanwan.tc_no_uplink'),
+  standalone_mode_only: () => c.t('lanwan.tc_standalone'), lag_mode_unknown: () => c.t('lanwan.tc_mode') };
 const SECRETS = ['pppoe_password', 'wifi_psk'];
 const WHY = { router_lease: () => c.t('lanwan.why_lease'), router_answers: () => c.t('lanwan.why_offer'),
   internet_no_dhcp: () => c.t('lanwan.why_internet'), no_cable: () => c.t('lanwan.why_no_cable'),
@@ -93,7 +106,8 @@ function buildSettings() {
   n.mode = c.el('p');
   n.usb = c.el('p');
   n.share = c.el('p');
-  card( c.el('p', 'muted', c.t('lanwan.settings_note')), n.mode, n.usb, n.share, form,
+  n.topo = c.el('p');
+  card( c.el('p', 'muted', c.t('lanwan.settings_note')), n.mode, n.usb, n.share, n.topo, form,
     c.add(c.el('label', '', c.t('login.password')), s.pw), c.add(c.el('p'), s.apply, s.keep), s.pending, s.msg);
 }
 
@@ -212,6 +226,9 @@ function fillMode(v) {
   c.bind(n.usb, !u.state ? '' : l.link && st ? c.t('lanwan.usb_line', { link: c.str(l.link), driver: c.str(l.driver), state: st() }) : c.t('lanwan.usb_none'));
   const sh = c.obj(v.wifi_share);
   c.bind(n.share, (SHARE[sh.state] || (() => ''))(sh));
+  const tp = c.obj(v.lan_topology);
+  const codes = c.arr(tp.codes).map((x) => (TOPO_CODE[c.str(x)] || (() => ''))()).filter(Boolean).join(' ');
+  c.bind(n.topo, tp.state ? ((TOPO[tp.state] || (() => ''))(tp) + (codes ? ' ' + codes : '')) : '');
 }
 
 function loadSettings() {
@@ -224,6 +241,7 @@ function settingsRefused(e) {
   if (e.code === 'bad_credentials') return c.say(s.msg, 'common.wrong_pw');
   if (e.code === 'busy') return c.say(s.msg, 'common.code_confirm_pending');
   if (e.code === 'invalid' && e.reason === 'locked_by_file') return c.say(s.msg, 'lanwan.settings_locked');
+  if (e.code === 'invalid' && TOPO_CODE[e.field]) return c.bind(s.msg, TOPO_CODE[e.field]());
   if (e.code === 'invalid' && e.reason === 'invalid_plan') return c.say(s.msg, 'common.code_invalid_plan');
   if (e.code === 'invalid' || e.code === 'pattern' || e.code === 'missing_field') return c.say(s.msg, 'lanwan.settings_bad');
   if ((e.code === 'rate_limited' || e.code === 'login_locked') && e.retry !== null) return c.say(s.msg, 'shell.retry_after', { n: e.retry });

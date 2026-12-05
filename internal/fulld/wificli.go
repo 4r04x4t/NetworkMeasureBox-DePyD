@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 
 	"nmb/internal/clock"
 	"nmb/internal/netdsvc"
@@ -28,6 +29,9 @@ func Wifi(uid int, dial netdsvc.Dial, clk clock.Clock, verb string, stdout, stde
 		return refuse("root only")
 	}
 	ctx := context.Background()
+	if g, ok := strings.CutPrefix(verb, "guest-"); ok {
+		return guestCLI(ctx, dial, clk, g, stdout, refuse)
+	}
 	var out any
 	if verb == "status" {
 		st, err := netdsvc.CallWifi(ctx, dial, clk)
@@ -48,6 +52,21 @@ func Wifi(uid int, dial netdsvc.Dial, clk clock.Clock, verb string, stdout, stde
 	}
 	if err := json.NewEncoder(stdout).Encode(out); err != nil {
 		return 1
+	}
+	return 0
+}
+
+// guestCLI runs one guest receiver verb (GAPS-6 item 1): its answer as one JSON line.
+func guestCLI(ctx context.Context, dial netdsvc.Dial, clk clock.Clock, verb string, stdout io.Writer, refuse func(string) int) int {
+	a, err := netdsvc.CallGuest(ctx, dial, clk, netdsvc.WifiRequest{Op: "guest." + verb})
+	if err != nil {
+		return refuse("netd_unreachable")
+	}
+	if err := json.NewEncoder(stdout).Encode(a); err != nil {
+		return 1
+	}
+	if a.Error != "" {
+		return refuse(a.Error)
 	}
 	return 0
 }

@@ -8,6 +8,7 @@ import (
 
 	"nmb/internal/clock"
 	"nmb/internal/ipc"
+	"nmb/internal/netd/portalstate"
 	"nmb/internal/probe/engine"
 	"nmb/internal/probe/outage"
 	"nmb/internal/probe/result"
@@ -118,7 +119,8 @@ func (dm *daemon) newOutage(cfg *ProbeConfig) *outageWatch {
 		nextID: 1, begin: dm.clock.Mono(), store: outageMemory, usbCode: dm.durable.placeCode(outageUSB)}
 	ow.dayEnd = ow.begin.Add(untilMidnight(dm.clock.Wall().UnixMilli()))
 	ow.det = outage.New(outage.Config{Roles: oc.Roles, Threshold: oc.Threshold, MaxGap: outageGapTick * cfg.Interval,
-		RefMono: ow.begin, RefBoot: boot, BootOK: bootOK, InFlight: ow.oldestInFlight, Window: outageWindow(cfg.Interval)})
+		RefMono: ow.begin, RefBoot: boot, BootOK: bootOK, InFlight: ow.oldestInFlight, Window: outageWindow(cfg.Interval),
+		Portal: func() bool { return portalstate.HeldUplink(portalstate.File) }})
 	if ow.det == nil || len(oc.Roles) != len(cfg.Targets) {
 		return nil
 	}

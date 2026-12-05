@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"nmb/internal/clock"
+	"nmb/internal/netd/portalstate"
 	"nmb/internal/speed"
 	"nmb/internal/speed/budget"
 )
@@ -185,9 +186,18 @@ func (r *Runner) sampleRate(j *job) (int64, bool) {
 	return int64(float64(b1-b0) * bitsPerByte / kbitPerMbit / secs), true
 }
 
+// ReasonCaptivePortal is the skip reason of a job while a captive portal holds the uplink.
+const ReasonCaptivePortal speed.Reason = "captive_portal"
+
+// PortalHeld says whether a captive portal holds the uplink (nmb-netd's published state).
+var PortalHeld = func() bool { return portalstate.HeldUplink(portalstate.File) }
+
 // gateRow books a gated job: a skipped row at most once an hour, the summary otherwise.
-func (r *Runner) gateRow(j *job) {
-	key := "gate|" + string(ReasonTrafficGated)
+func (r *Runner) gateRow(j *job) { r.noteRow(j, ReasonTrafficGated) }
+
+// noteRow books a skipped job: a skipped row of reason at most once an hour, the summary otherwise.
+func (r *Runner) noteRow(j *job, reason speed.Reason) {
+	key := "gate|" + string(reason)
 	now := r.o.Clock.Mono()
 	r.mu.Lock()
 	if r.gen.configNotes == nil {
@@ -200,8 +210,8 @@ func (r *Runner) gateRow(j *job) {
 	}
 	r.mu.Unlock()
 	if note {
-		r.skipRow(j, "", ReasonTrafficGated)
+		r.skipRow(j, "", reason)
 		return
 	}
-	r.noRow(j, ReasonTrafficGated, "")
+	r.noRow(j, reason, "")
 }

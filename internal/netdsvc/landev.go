@@ -43,6 +43,8 @@ type LANDevices struct {
 	// MDNS are the names the LAN's hosts announced (mdns.go); nil: none. Now is its clock.
 	MDNS *landev.MDNSCache
 	Now  func() clock.Mono
+	// Extra is one more link to explore (the guest receiver's while it holds a lease); nil: none.
+	Extra func() string
 }
 
 // NewLANDevices wires the verbs on the real kernel and clock.
@@ -137,6 +139,11 @@ func (l *LANDevices) lanLinks() map[string]bool {
 	if len(out) == 0 {
 		if m := l.Status().Measuring.Link; m != "" {
 			out[m] = true
+		}
+	}
+	if l.Extra != nil {
+		if x := l.Extra(); x != "" {
+			out[x] = true
 		}
 	}
 	return out
