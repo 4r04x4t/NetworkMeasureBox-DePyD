@@ -27,9 +27,10 @@ func TestHarnessTunnel(t *testing.T) {
 	out := tier.Require(t, "NMB_OVPN_HARNESS") // tools/ovpn-harness.sh
 	dir := t.TempDir()
 	mgmt := filepath.Join(out, "mgmt.sock")
-	s := &Service{Clock: clock.New(nil, nil), Store: Store{Dir: dir}, Bin: FindBin(), MgmtPath: mgmt,
-		User: tier.Require(t, "NMB_OVPN_USER"), Mgmt: ovpn.Mgmt{Path: mgmt}, Rand: rand.Reader, Logf: func(c string) { t.Log(c) }}
-	s.Runner = execRunner{bin: s.Bin, out: os.Stderr}
+	clk := clock.New(nil, nil)
+	s := &Service{Clock: clk, Store: Store{Dir: dir}, Bin: FindBin(), MgmtPath: mgmt,
+		User: tier.Require(t, "NMB_OVPN_USER"), Mgmt: ovpn.Mgmt{Path: mgmt, Clock: clk}, Rand: rand.Reader, Logf: func(c string) { t.Log(c) }}
+	s.Runner = execRunner{bin: s.Bin, out: os.Stderr, clk: clk}
 	rt, err := rtnl.Open()
 	if err != nil {
 		t.Fatal(err)

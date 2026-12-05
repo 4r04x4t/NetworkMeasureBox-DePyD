@@ -29,11 +29,11 @@ const (
 func binDirs() []string { return []string{"/usr/bin", "/usr/local/bin"} }
 
 // FailedSince reads the unit's ActiveState and its failure mark.
-func (Machine) FailedSince(unit string) (uint64, bool) {
+func (m Machine) FailedSince(unit string) (uint64, bool) {
 	if !UnitAllowed(unit) {
 		return 0, false
 	}
-	b, err := run(systemctl, "show", "-p", "ActiveState", "-p", "InactiveEnterTimestampMonotonic", "--", unit)
+	b, err := m.run(systemctl, "show", "-p", "ActiveState", "-p", "InactiveEnterTimestampMonotonic", "--", unit)
 	if err != nil {
 		return 0, false
 	}
@@ -43,8 +43,8 @@ func (Machine) FailedSince(unit string) (uint64, bool) {
 }
 
 // Nmbd reads nmbd.service's state.
-func (Machine) Nmbd() NmbdState {
-	b, err := run(systemctl, "show", "-p", "ActiveState", "-p", "Result", "-p", "NRestarts", "--", nmbdUnit)
+func (m Machine) Nmbd() NmbdState {
+	b, err := m.run(systemctl, "show", "-p", "ActiveState", "-p", "Result", "-p", "NRestarts", "--", nmbdUnit)
 	if err != nil {
 		return NmbdState{Active: "unknown"}
 	}
@@ -69,8 +69,8 @@ func ParseNmbd(b []byte) NmbdState {
 
 // Rollback puts nmbd.previous back as nmbd in the folder nmbd.service's ExecStart names (the
 // crashing binary is kept as nmbd.failed) and starts nmbd.service again.
-func (Machine) Rollback() error {
-	b, err := run(systemctl, "show", "-p", "ExecStart", "--", nmbdUnit)
+func (m Machine) Rollback() error {
+	b, err := m.run(systemctl, "show", "-p", "ExecStart", "--", nmbdUnit)
 	if err != nil {
 		return err
 	}
@@ -81,8 +81,8 @@ func (Machine) Rollback() error {
 	if err := swapPrevious(dir); err != nil {
 		return err
 	}
-	_, _ = run(systemctl, "reset-failed", "--", nmbdUnit)
-	_, err = run(systemctl, "restart", "--", nmbdUnit)
+	_, _ = m.run(systemctl, "reset-failed", "--", nmbdUnit)
+	_, err = m.run(systemctl, "restart", "--", nmbdUnit)
 	return err
 }
 
@@ -123,7 +123,7 @@ func swapPrevious(dir string) error {
 }
 
 // ReadSetting reads a settings file of nmbd's folder (a regular file only, no link followed).
-func (Machine) ReadSetting(name string) ([]byte, error) {
+func (m Machine) ReadSetting(name string) ([]byte, error) {
 	return readSettingIn(SettingsDir, name)
 }
 
@@ -152,7 +152,7 @@ func readSettingIn(dir, name string) ([]byte, error) {
 }
 
 // RestoreSetting replaces a settings file of nmbd's folder atomically, owned as the folder.
-func (Machine) RestoreSetting(name string, b []byte) error {
+func (m Machine) RestoreSetting(name string, b []byte) error {
 	return restoreSettingIn(SettingsDir, name, b)
 }
 

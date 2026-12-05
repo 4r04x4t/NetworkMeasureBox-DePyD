@@ -34,9 +34,10 @@ const (
 // TSRead reads tailscaled's state with the login link (tailscale.Client.Read).
 type TSRead func(ctx context.Context, now time.Time) (tailscale.Status, error)
 
-// SystemTSRead is the reader of the system tailscaled's socket.
-func SystemTSRead(ctx context.Context, now time.Time) (tailscale.Status, error) {
-	return tailscale.New(tailscale.Socket).Read(ctx, now, true)
+// SystemTSRead is the reader of the system tailscaled's socket, its calls bounded by clk.
+func SystemTSRead(clk clock.Clock) TSRead {
+	c := tailscale.New(tailscale.Socket, clk)
+	return func(ctx context.Context, now time.Time) (tailscale.Status, error) { return c.Read(ctx, now, true) }
 }
 
 // tsCmd answers /tailscale.
@@ -73,7 +74,7 @@ func (t *tsCmd) handle(ctx context.Context, j job) bool {
 		return true
 	}
 	lang := t.langOf(m.Chat.ID)
-	ask, cancel := context.WithTimeout(ctx, tsAsk)
+	ask, cancel := t.d.Clock.WithTimeout(ctx, tsAsk)
 	st, err := t.d.Tailscale(ask, t.d.Clock.Wall())
 	cancel()
 	text := tsAnswer(qualityTextsOf(lang), st, err)

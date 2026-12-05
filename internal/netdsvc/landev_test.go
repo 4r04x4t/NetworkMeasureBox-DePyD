@@ -10,9 +10,11 @@ import (
 	"runtime"
 	"sync"
 	"testing"
+	"time"
 
 	"nmb/internal/landev"
 	"nmb/internal/netd/dhcpd"
+	"nmb/internal/testbed/clock"
 	"nmb/platform/linux/rtnl"
 )
 
@@ -92,7 +94,7 @@ func TestLANDevicesMeasuringScope(t *testing.T) {
 
 // T-G2-09: an unknown lan verb is refused.
 func TestLANVerbRefused(t *testing.T) {
-	s := &Server{LAN: func(context.Context, string) landev.List { return landev.List{State: "ok"} }}
+	s := &Server{Clock: clock.New(time.Unix(1700000000, 0), time.UTC), LAN: func(context.Context, string) landev.List { return landev.List{State: "ok"} }}
 	if string(s.lanVerb([]byte(`{"op":"lan.flood"}`))) != `{"refused":"bad_request"}` {
 		t.Fatal("unknown verb accepted")
 	}

@@ -4,6 +4,7 @@ package wifi
 
 import (
 	"context"
+	"nmb/internal/clock"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,7 @@ func TestHarnessStation(t *testing.T) {
 	tier.Need(t, tier.Harness)
 	iface := tier.Require(t, "NMB_WIFI_HARNESS") // tools/wifi-harness.sh
 	dir := shortDir(t)
-	st := New(Paths{Dir: dir, Root: t.TempDir(), Binary: tier.Require(t, "NMB_WIFI_BIN")}, nil, func(string) (int, error) { return 0, nil })
+	st := New(Paths{Dir: dir, Root: t.TempDir(), Binary: tier.Require(t, "NMB_WIFI_BIN")}, clock.New(nil, nil), nil, func(string) (int, error) { return 0, nil })
 	defer st.Stop()
 	ctx := context.Background()
 	st.Apply(ctx, Plan{Manage: iface, Enabled: true, SSID: "nmb harness", Pass: Secret("harness pass 1"), Country: "HU"}, nil)
@@ -51,7 +52,7 @@ func TestHarnessStation(t *testing.T) {
 func TestHarnessAP(t *testing.T) {
 	tier.Need(t, tier.Harness)
 	iface := tier.Require(t, "NMB_WIFI_HARNESS_AP") // tools/wifi-harness.sh
-	st := New(Paths{Dir: shortDir(t), Root: t.TempDir(), Binary: tier.Require(t, "NMB_WIFI_BIN")}, nil, func(string) (int, error) { return 0, nil })
+	st := New(Paths{Dir: shortDir(t), Root: t.TempDir(), Binary: tier.Require(t, "NMB_WIFI_BIN")}, clock.New(nil, nil), nil, func(string) (int, error) { return 0, nil })
 	defer st.Stop()
 	ctx := context.Background()
 	st.Apply(ctx, Plan{Manage: iface, Country: "HU", AP: &AP{SSID: "nmb ap", PSK: "harness pass 1", Security: "mixed", FreqMHz: 2437}}, nil)

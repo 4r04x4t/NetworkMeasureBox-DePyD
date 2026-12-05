@@ -111,7 +111,7 @@ func Render(ctx context.Context, c Catalogue, lang string, d *Data) ([]byte, err
 		return nil, err
 	}
 	var b bytes.Buffer
-	if err := page.Execute(&b, &v); err != nil {
+	if err := page.get().Execute(&b, &v); err != nil {
 		return nil, err
 	}
 	return b.Bytes(), nil

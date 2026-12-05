@@ -142,7 +142,7 @@ func TestImportPythonRefusals(t *testing.T) {
 		}
 	}
 	link := filepath.Join(t.TempDir(), "link.db")
-	if err := os.Symlink(pyFixture(t, time.Now()), link); err != nil {
+	if err := os.Symlink(pyFixture(t, time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)), link); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqlite.OpenPython(link); err == nil {

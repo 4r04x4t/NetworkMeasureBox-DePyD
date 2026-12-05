@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	nmbclock "nmb/internal/clock"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,7 +65,7 @@ func newPubBed(t *testing.T) *pubBed {
 	b.pick = &iperfpub.Picker{Path: filepath.Join(dir, "iperf-best"), List: []iperfpub.Server{
 		{Host: "a.example", Port: 5201, Continent: "Europe", Site: "Paris"},
 		{Host: "b.example", Port: 9200, Continent: "Asia", Site: "Tokyo"}},
-		Prober: iperfpub.Prober{Connect: func(_ context.Context, addr string) (time.Duration, error) {
+		Prober: iperfpub.Prober{Clock: nmbclock.New(nil, nil), Connect: func(_ context.Context, addr string) (time.Duration, error) {
 			b.dialed = append(b.dialed, addr)
 			if addr == "b.example:9200" {
 				return 5 * time.Millisecond, nil

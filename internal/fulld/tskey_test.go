@@ -6,10 +6,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	tclock "nmb/internal/testbed/clock"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"nmb/internal/tailscale"
 )
@@ -41,7 +43,7 @@ func TestTailscaleKeyLogin(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) { checkKeyLogin(t, c) })
 	}
 	var out bytes.Buffer
-	if tsKeyLogin([]string{filepath.Join(t.TempDir(), "none")}, nil, &out, &out) != 0 || !strings.Contains(out.String(), "no key file") {
+	if tsKeyLogin([]string{filepath.Join(t.TempDir(), "none")}, nil, tclock.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.UTC), &out, &out) != 0 || !strings.Contains(out.String(), "no key file") {
 		t.Fatal(out.String())
 	}
 }
@@ -52,7 +54,7 @@ func checkKeyLogin(t *testing.T, c keyCase) {
 	var got []string
 	login := func(_ context.Context, k string) error { got = append(got, k); return c.err }
 	var out, errb bytes.Buffer
-	code := tsKeyLogin([]string{filepath.Join(dir, "none"), f}, login, &out, &errb)
+	code := tsKeyLogin([]string{filepath.Join(dir, "none"), f}, login, tclock.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.UTC), &out, &errb)
 	if code != c.code || len(got) != c.calls {
 		t.Fatalf("code %d calls %d; out %q err %q", code, len(got), out.String(), errb.String())
 	}

@@ -3,6 +3,7 @@
 package config_test
 
 import (
+	"nmb/internal/testbed/tier"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +26,7 @@ func TestS02d_ConcurrentSavesOneWrite(t *testing.T) {
 			if a.status != 409 || a.code(t) != "busy" {
 				t.Fatalf("save %d: %d %s", i, a.status, a.body)
 			}
-		case <-time.After(30 * time.Second): // hang guard only
+		case <-tier.RealDeadline(t, 30*time.Second).Done(): // hang guard only
 			t.Fatalf("save %d waited for the first", i)
 		}
 	}

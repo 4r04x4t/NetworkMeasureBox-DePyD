@@ -37,15 +37,12 @@ type Options struct {
 	Gate     *auth.Gate
 	// Peer gives the request's address key for the login limit.
 	Peer func(*http.Request) string
-	// Now is the wall clock of the figure cards and of a queued command (nil: time.Now).
+	// Now is the wall clock of the figure cards and of a queued command (required).
 	Now func() time.Time
 }
 
 // nowMs is the pages' wall time in Unix milliseconds.
 func (h *Handler) nowMs() int64 {
-	if h.o.Now == nil {
-		return time.Now().UnixMilli()
-	}
 	return h.o.Now().UnixMilli()
 }
 

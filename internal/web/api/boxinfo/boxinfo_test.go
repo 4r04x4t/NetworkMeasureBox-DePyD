@@ -5,10 +5,12 @@ package boxinfo
 import (
 	"context"
 	"net/http"
+	tclock "nmb/internal/testbed/clock"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"nmb/internal/web/server"
 )
@@ -119,8 +121,9 @@ func TestDisk(t *testing.T) {
 }
 
 func TestCacheAndRoute(t *testing.T) {
-	now, calls := int64(1000), 0
-	a, err := New(Deps{Gather: func(context.Context) Info { calls++; return Info{Name: "box"} }, Now: func() int64 { return now }})
+	calls := 0
+	clk := tclock.New(time.UnixMilli(1000), time.UTC)
+	a, err := New(Deps{Gather: func(context.Context) Info { calls++; return Info{Name: "box"} }, Clock: clk})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,17 +131,17 @@ func TestCacheAndRoute(t *testing.T) {
 	if first.Addresses == nil || first.Services == nil || first.GeneratedTS != 1000 {
 		t.Errorf("lists must be [] and ts set: %+v", first)
 	}
-	now += 9000
+	clk.Advance(9 * time.Second)
 	a.Get(context.Background())
 	if calls != 1 {
 		t.Errorf("gathered %d times within the cache time", calls)
 	}
-	now += 2000
+	clk.Advance(2 * time.Second)
 	a.Get(context.Background())
 	if calls != 2 {
 		t.Errorf("gathered %d times after the cache time", calls)
 	}
-	now -= 60000 // the wall clock stepped back: gather again
+	clk.StepWall(-time.Minute) // the wall clock stepped back: gather again
 	a.Get(context.Background())
 	if calls != 3 {
 		t.Errorf("gathered %d times after a step back", calls)

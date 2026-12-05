@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"nmb/internal/clock"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,19 +43,23 @@ type Machine struct {
 	// Exec runs one program with its arguments within the bound; nil is the real one. Tests
 	// record the calls through it.
 	Exec func(bound time.Duration, prog string, args ...string) ([]byte, int, error)
+	// Clock bounds each real program run.
+	Clock clock.Clock
 }
 
 func (m Machine) exec(bound time.Duration, prog string, args ...string) ([]byte, int, error) {
 	if m.Exec != nil {
 		return m.Exec(bound, prog, args...)
 	}
-	return runFor(bound, prog, args...)
+	return m.runFor(bound, prog, args...)
 }
 
-func run(prog string, args ...string) ([]byte, int, error) { return runFor(runTimeout, prog, args...) }
+func (m Machine) run(prog string, args ...string) ([]byte, int, error) {
+	return m.runFor(runTimeout, prog, args...)
+}
 
-func runFor(bound time.Duration, prog string, args ...string) ([]byte, int, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), bound)
+func (m Machine) runFor(bound time.Duration, prog string, args ...string) ([]byte, int, error) {
+	ctx, cancel := m.Clock.WithTimeout(context.Background(), bound)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, prog, args...) // #nosec G204 -- fixed absolute programs, allow-listed arguments
 	cmd.Env, cmd.Dir = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C", "LC_ALL=C"}, "/"
@@ -82,31 +87,31 @@ func (l *limited) Write(p []byte) (int, error) {
 }
 
 // Loaded reports a unit systemd knows.
-func (Machine) Loaded(unit string) bool {
-	b, _, _ := run(systemctl, "show", "-p", "LoadState", "--value", "--", unit)
+func (m Machine) Loaded(unit string) bool {
+	b, _, _ := m.run(systemctl, "show", "-p", "LoadState", "--value", "--", unit)
 	return strings.TrimSpace(string(b)) == "loaded"
 }
 
 // Restart restarts one unit of the allow list.
-func (Machine) Restart(unit string) error {
+func (m Machine) Restart(unit string) error {
 	if !RestartUnitOK(unit) || unit == UnitAll {
 		return ErrWant
 	}
-	_, _, err := run(systemctl, "restart", "--no-block", "--", unit)
+	_, _, err := m.run(systemctl, "restart", "--no-block", "--", unit)
 	return err
 }
 
 // Reboot asks systemd for an orderly reboot.
-func (Machine) Reboot() error { _, _, err := run(systemctl, "reboot"); return err }
+func (m Machine) Reboot() error { _, _, err := m.run(systemctl, "reboot"); return err }
 
 // Tasks lists the processes (the helper sees every one; nmbd sees only its own).
-func (Machine) Tasks() ([]Task, error) {
+func (m Machine) Tasks() ([]Task, error) {
 	b, _ := readBounded(passwdFile, readMax)
 	return TasksFrom(os.DirFS("/proc"), ParsePasswd(b)), nil
 }
 
 // Journal reads one allow-listed unit's journal, or the boot's warnings and worse.
-func (Machine) Journal(unit string, lines int) ([]Line, error) {
+func (m Machine) Journal(unit string, lines int) ([]Line, error) {
 	if !JournalUnitOK(unit) || lines < LinesMin || lines > LinesMax {
 		return nil, ErrWant
 	}
@@ -116,7 +121,7 @@ func (Machine) Journal(unit string, lines int) ([]Line, error) {
 	} else {
 		args = append(args, "-u", unit)
 	}
-	b, _, err := run(journalctl, args...)
+	b, _, err := m.run(journalctl, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -125,22 +130,22 @@ func (Machine) Journal(unit string, lines int) ([]Line, error) {
 
 // Updates checks the base's package manager without changing anything and without the network
 // (the helper's unit denies every address): the cached lists only.
-func (Machine) Updates() (Updates, error) {
+func (m Machine) Updates() (Updates, error) {
 	switch {
 	case exists(ostreeMark) && exists(rpmOstree):
-		b, _, err := run(rpmOstree, "status", "--json")
+		b, _, err := m.run(rpmOstree, "status", "--json")
 		if u, ok := ParseOstree(b); err == nil && ok {
 			return u, nil
 		}
 		return Updates{Manager: "rpm-ostree"}, errors.New("sysact: rpm-ostree status unreadable")
 	case exists(aptGet):
-		b, _, err := run(aptGet, "-s", "-q", "-o", "Debug::NoLocking=true", "upgrade")
+		b, _, err := m.run(aptGet, "-s", "-q", "-o", "Debug::NoLocking=true", "upgrade")
 		if err != nil {
 			return Updates{Manager: "apt"}, err
 		}
 		return ParseApt(b), nil
 	case exists(dnf):
-		b, code, err := run(dnf, "-q", "--cacheonly", "check-update")
+		b, code, err := m.run(dnf, "-q", "--cacheonly", "check-update")
 		if err != nil && code != 100 {
 			return Updates{Manager: "dnf"}, err
 		}

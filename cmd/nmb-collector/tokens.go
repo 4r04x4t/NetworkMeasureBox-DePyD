@@ -30,7 +30,7 @@ func runTokenAdd(e env, args []string) int {
 		return fail(e, "random source: %v", err)
 	}
 	err = settings.Update(e.data, func(s *settings.Snapshot) (*settings.Snapshot, error) {
-		return s.WithToken(name, settings.Digest(value), time.Now().Unix(), *maxBoxes)
+		return s.WithToken(name, settings.Digest(value), e.now().Unix(), *maxBoxes)
 	})
 	if err != nil {
 		return fail(e, "%v", err)
@@ -132,7 +132,7 @@ func runFingerprint(e env, args []string) int {
 // makes one, so root never leaves a key file the service cannot read.
 func selfSignedFor(e env) (tls.Certificate, error) {
 	if err := checkServeFolder(e.data); err == nil {
-		return server.SelfSigned(e.data, nil, time.Now())
+		return server.SelfSigned(e.data, nil, e.now())
 	}
 	if err := checkAdmin(e.data); err != nil {
 		return tls.Certificate{}, err

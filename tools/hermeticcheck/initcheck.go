@@ -2,6 +2,7 @@ package main
 
 import (
 	"go/ast"
+	"go/token"
 	"regexp"
 	"slices"
 	"strings"
@@ -29,6 +30,8 @@ func initAllowSome() map[string][]string {
 		"time":          append([]string{"Date", "FixedZone", "Duration", "Month", "Weekday", "Time", "Location", "UTC"}, timeConstants()...),
 		"text/template": tmpl,
 		"html/template": tmpl,
+		// RR types and classes (RFC 1035 3.2.2, 3.2.4): constants, CamelCase as the library names them.
+		"github.com/miekg/dns": {"TypeA", "TypeAAAA", "ClassINET"},
 	}
 }
 
@@ -84,7 +87,12 @@ func (ic *initChecker) decl(pk *pkg, f *file, d ast.Decl) {
 	}
 }
 
+// walkVars walks the initialisers of a var declaration. A const declaration is skipped: Go
+// allows only constants in it, so every name it refers to is a constant and runs no code.
 func (ic *initChecker) walkVars(pk *pkg, f *file, gd *ast.GenDecl) {
+	if gd.Tok == token.CONST {
+		return
+	}
 	for _, spec := range gd.Specs {
 		vs, ok := spec.(*ast.ValueSpec)
 		if !ok {
@@ -108,6 +116,12 @@ func (ic *initChecker) walk(pk *pkg, f *file, n ast.Node) {
 		case *ast.SelectorExpr:
 			ic.selector(pk, f, x)
 			return false
+		case *ast.CompositeLit:
+			walkAll(x.Elts, func(e ast.Expr) { ic.walk(pk, f, e) }) // its type is no reference to code
+			return false
+		case *ast.FuncLit:
+			ic.walk(pk, f, x.Body) // the parameter and result types are no reference to code
+			return false
 		case *ast.KeyValueExpr:
 			if _, isField := x.Key.(*ast.Ident); isField {
 				ic.walk(pk, f, x.Value) // a field name of a composite literal is no reference
@@ -118,6 +132,12 @@ func (ic *initChecker) walk(pk *pkg, f *file, n ast.Node) {
 		}
 		return true
 	})
+}
+
+func walkAll(es []ast.Expr, walk func(ast.Expr)) {
+	for _, e := range es {
+		walk(e)
+	}
 }
 
 // call notes a call whose function is a selector, so that selector checks it as a call.
@@ -242,12 +262,12 @@ func lastArgIsUTC(f *file, c *ast.CallExpr) bool {
 }
 
 // module checks a reference into another package of the module: allowed when the target is
-// marked //nmb:initsafe (or its package is on initModuleAllowed) and its body passes the rule.
+// on initModuleAllowed, or marked //nmb:initsafe and its body passes the rule.
 func (ic *initChecker) module(f *file, s *ast.SelectorExpr, p, name string) {
-	target := ic.m.pkgs[p]
-	if target == nil && slices.Contains(initModuleAllowed(), p) {
-		return
+	if slices.Contains(initModuleAllowed(), p) {
+		return // the list says its functions do no I/O; their bodies are not followed
 	}
+	target := ic.m.pkgs[p]
 	if target == nil {
 		ic.rep(f).add(s.Pos(), RuleInit, "package initialisation refers to "+p+"."+name+", a package the checker did not load")
 		return

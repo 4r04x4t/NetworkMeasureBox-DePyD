@@ -195,7 +195,7 @@ func (b *Bot) vpnSend(ctx context.Context, chat int64, token string, known bool)
 	go func() {
 		defer b.follow.Done()
 		_ = b.cfg.Clock.Sleep(ctx, qrFor) // the bot's end deletes it at once
-		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		dctx, cancel := b.cfg.Clock.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 		defer cancel()
 		_ = b.cfg.Photos.DeleteMessage(dctx, chat, id)
 	}()

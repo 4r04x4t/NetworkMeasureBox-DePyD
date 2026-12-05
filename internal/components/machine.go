@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"nmb/internal/clock"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,9 +51,10 @@ type Exec func(bound time.Duration, prog string, args, env []string) ([]byte, in
 // Machine is the real place: every path below Root ("/" on the box, a fake tree in tests), fixed
 // programs through Exec (nil is the real runner: no shell, a fixed environment, cwd /).
 type Machine struct {
-	Root string
-	UID  int // the owner every target folder must have (0 on the box)
-	Exec Exec
+	Root  string
+	UID   int // the owner every target folder must have (0 on the box)
+	Exec  Exec
+	Clock clock.Clock // bounds each real program run
 }
 
 func (m Machine) p(rel string) string { return filepath.Join(m.Root, rel) }
@@ -60,7 +62,7 @@ func (m Machine) p(rel string) string { return filepath.Join(m.Root, rel) }
 func (m Machine) run(bound time.Duration, prog string, args []string, env ...string) error {
 	ex := m.Exec
 	if ex == nil {
-		ex = realExec
+		ex = m.realExec
 	}
 	_, _, err := ex(bound, prog, args, env)
 	return err
@@ -68,8 +70,8 @@ func (m Machine) run(bound time.Duration, prog string, args []string, env ...str
 
 func (m Machine) ok(prog string, args ...string) bool { return m.run(runTimeout, prog, args) == nil }
 
-func realExec(bound time.Duration, prog string, args, env []string) ([]byte, int, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), bound)
+func (m Machine) realExec(bound time.Duration, prog string, args, env []string) ([]byte, int, error) {
+	ctx, cancel := m.Clock.WithTimeout(context.Background(), bound)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, prog, args...) // #nosec G204 -- fixed absolute programs, catalog names
 	cmd.Env = append([]string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C", "LC_ALL=C"}, env...)

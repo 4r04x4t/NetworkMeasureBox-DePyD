@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"nmb/internal/clock"
 	"os"
 	"syscall"
 	"time"
@@ -29,7 +30,7 @@ var (
 // replies to it (the probe's socket, internal/probe/sock). A check that cannot be
 // made is ErrUnavailable (the caller calls the health unknown, never failing); a bind to a link
 // that is gone, a send error and a missing reply are failures.
-func Check(link string, target netip.Addr, wait time.Duration) error {
+func Check(clk clock.Clock, link string, target netip.Addr, wait time.Duration) error {
 	if !validLink(link) || !target.Is4() {
 		return fmt.Errorf("%w: link %q target %v", ErrUnavailable, link, target)
 	}
@@ -46,7 +47,7 @@ func Check(link string, target netip.Addr, wait time.Duration) error {
 	if err != nil {
 		return err
 	}
-	if err := f.SetDeadline(time.Now().Add(wait)); err != nil {
+	if err := f.SetDeadline(clk.Wall().Add(wait)); err != nil {
 		return err
 	}
 	var nonce [8]byte

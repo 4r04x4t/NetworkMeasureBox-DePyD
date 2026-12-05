@@ -4,6 +4,7 @@ package addons
 
 import (
 	"errors"
+	"nmb/internal/testbed/tier"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,7 +51,7 @@ func TestReadShippedRefusals(t *testing.T) {
 	var got []Shipped
 	select {
 	case got = <-done:
-	case <-time.After(5 * time.Second):
+	case <-tier.RealDeadline(t, 5*time.Second).Done():
 		t.Fatal("blocked on a FIFO")
 	}
 	if len(got) != 2 || got[0].Name != "navy.json" || len(got[0].Sig) != 64 || got[1].Name != "short.json" || got[1].Sig != nil {

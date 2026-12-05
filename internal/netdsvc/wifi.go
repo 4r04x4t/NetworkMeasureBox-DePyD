@@ -53,12 +53,17 @@ type wifiReader interface {
 	Close() error
 }
 
-// openWifi opens the real backend; a seam for the tests.
-var openWifi = func(ctx context.Context) (wifiReader, error) { return nl80211.Open(ctx) }
+// openWifi is a seam for the tests: nil opens the real backend (set in no package initialisation,
+// so starting the package opens nothing; F-06 5.8).
+var openWifi func(ctx context.Context) (wifiReader, error)
 
 // ReadWifi reads the Wi-Fi state once; the socket lives for this read only.
 func ReadWifi(ctx context.Context) WifiStatus {
-	b, err := openWifi(ctx)
+	open := openWifi
+	if open == nil {
+		open = func(ctx context.Context) (wifiReader, error) { return nl80211.Open(ctx) }
+	}
+	b, err := open(ctx)
 	if err != nil {
 		return WifiStatus{State: WifiNone} // no cfg80211: nothing to show
 	}
@@ -116,7 +121,7 @@ func (s *Server) wifi() []byte {
 	if s.Wifi == nil {
 		return []byte(`{"refused":"bad_request"}`)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), ioBound)
+	ctx, cancel := s.Clock.WithTimeout(context.Background(), ioBound)
 	defer cancel()
 	b, _ := json.Marshal(s.Wifi(ctx)) // plain types
 	return b

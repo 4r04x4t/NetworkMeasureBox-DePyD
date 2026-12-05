@@ -450,7 +450,7 @@ func (s *Server) netVerb(line []byte) []byte {
 	if s.Net == nil || d.Decode(&r) != nil || d.More() || len(r.Values) > len(NetKeys) {
 		return []byte(`{"refused":"bad_request"}`)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), modeBound)
+	ctx, cancel := s.Clock.WithTimeout(context.Background(), modeBound)
 	defer cancel()
 	if r.Op == OpNetDNSTest { // network I/O: here, never in the loop
 		if s.DNSTest == nil {

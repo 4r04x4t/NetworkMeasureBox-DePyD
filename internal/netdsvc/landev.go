@@ -194,7 +194,7 @@ func (s *Server) lanVerb(line []byte) []byte {
 	if s.LAN == nil || (op != OpLANDevices && op != OpLANScan && op != OpLANScanStop) {
 		return []byte(`{"refused":"bad_request"}`)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), ioBound)
+	ctx, cancel := s.Clock.WithTimeout(context.Background(), ioBound)
 	defer cancel()
 	b, _ := json.Marshal(s.LAN(ctx, op)) // plain types
 	return b

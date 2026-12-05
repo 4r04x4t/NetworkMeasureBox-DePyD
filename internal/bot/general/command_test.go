@@ -13,6 +13,7 @@ import (
 	"nmb/internal/bot/secret"
 	"nmb/internal/bot/tg"
 	"nmb/internal/bot/tgapi"
+	"nmb/internal/testbed/clock"
 )
 
 const cmdToken = "123456789:AAEhBP0av28bQ2Y8C1z0c3QF9WLyP6n2Gjk"
@@ -49,7 +50,7 @@ func cmdBed(t *testing.T, api *cmdAPI, chats []int64, lock error) (Command, *byt
 		},
 		Lock:   func() error { return lock },
 		API:    func(secret.Token) CommandAPI { return api },
-		Now:    func() time.Time { return time.Unix(1_000_000, 0) },
+		Clock:  clock.New(time.Unix(1_000_000, 0), time.UTC),
 		Stdout: &out, Stderr: &errOut,
 	}, &out, &errOut
 }

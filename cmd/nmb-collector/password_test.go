@@ -15,7 +15,7 @@ import (
 func runIn(t *testing.T, dir, stdin string, args ...string) (int, string) {
 	t.Helper()
 	var out, errb bytes.Buffer
-	code := run(append([]string{"--data", dir}, args...), env{stdout: &out, stderr: &errb, stdin: strings.NewReader(stdin)})
+	code := run(append([]string{"--data", dir}, args...), env{stdout: &out, stderr: &errb, stdin: strings.NewReader(stdin), clk: testClock()})
 	return code, errb.String()
 }
 

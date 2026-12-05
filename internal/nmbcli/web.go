@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"nmb/internal/clock"
 	"strings"
 	"time"
 )
@@ -34,6 +35,7 @@ const (
 type Web struct {
 	Base   string // "http://127.0.0.1:8080": loopback only
 	Client *http.Client
+	Clock  clock.Clock // bounds each command and the logout
 }
 
 // webPath is each read's fixed address.
@@ -61,7 +63,7 @@ func viaWeb(d Deps, c call) int {
 	if err != nil {
 		return fail(err.Error())
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), webTimeout)
+	ctx, cancel := d.Web.Clock.WithTimeout(context.Background(), webTimeout)
 	defer cancel()
 	s, err := d.Web.login(ctx, pw)
 	if err != nil {
@@ -178,7 +180,7 @@ func (w Web) get(ctx context.Context, s session, path string) ([]byte, error) {
 
 // logout ends the session (best effort, with its own short bound).
 func (w Web) logout(s session) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := w.Clock.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.Base+"/api/auth/logout", nil)
 	if err != nil {
