@@ -110,7 +110,7 @@ type FilePlace struct {
 // build tools merged after F-06b, each for the rule or call it needs.
 func AllowedFiles() []FilePlace {
 	const ref = "it drives the Python reference / the golden capture (F-05a)"
-	return []FilePlace{
+	return append([]FilePlace{
 		{"tests/golden/p0_test.go", []string{RuleExec, RuleBareSkip, RuleInit, RuleGetenv + ":os.Getenv", RuleGetenv + ":os.Environ"},
 			ref + ": TestP0 re-executes the test binary as the planted gate package with its case folder in the environment; TestP0Helper is that child and skips outside it; init registers the planted group"},
 		{"tests/golden/goldenfile/suite.go", []string{RuleGetenv + ":os.Getenv"}, ref + ": the gate names the package under test in NMB_GATE_PACKAGE"},
@@ -145,6 +145,25 @@ func AllowedFiles() []FilePlace {
 			"TestNTPHotplugMarker sources a copy of the package's /etc/hotplug.d/ntp/90-nmbd with sh, as hotplug-call does, its marker moved into t.TempDir; PATH is passed on so sh finds rm and mv (FIX-clock)"},
 		{"tools/speccheck/schema/bounds_test.go", []string{RuleRealClock + ":time.After"},
 			"within bounds each of several runs in one test by its own real limit; tier.RealDeadline would last the whole test (INT-1)"},
+	}, rootHelperFiles()...)
+}
+
+// rootHelperFiles are the real program runners of the root helpers and services (GATE-5): each is
+// the nil default of the package's Exec or Starter seam, which the tests replace; fixed absolute
+// programs, argument lists, no shell, a fixed environment, bounded by the injected clock.
+func rootHelperFiles() []FilePlace {
+	const seam = "the real runner behind the package's Exec seam (tests pass a recording Exec): "
+	return []FilePlace{
+		{"internal/botact/machine.go", []string{RuleExec}, seam + "nmb-botact-apply runs systemctl for the bot's start, stop and restart"},
+		{"internal/sysact/machine.go", []string{RuleExec}, seam + "nmb-sysact-apply runs systemctl, journalctl and the base's package manager in check mode"},
+		{"internal/components/machine.go", []string{RuleExec}, seam + "nmb-components-apply runs systemctl, systemd-sysusers and the base's package manager"},
+		{"internal/maint/system.go", []string{RuleExec}, seam + "nmb-maint-apply runs systemctl, timedatectl and journalctl"},
+		{"internal/netd/wifi/station.go", []string{RuleExec}, "ExecStarter is the Starter seam's nil default: wpa_supplicant by absolute path with its own config; tests pass a fake starter"},
+		{"internal/ovpn/svc/system.go", []string{RuleExec}, "System starts the pinned openvpn by absolute path with an argument list; the service's tests pass a fake runner"},
+		{"tools/addoncheck/probe/main.go", []string{RuleExec + ":syscall.Exec"}, "the sandbox probe tries execve(/bin/true) to prove the add-on sandbox refuses it; it runs only inside that sandbox"},
+		{"internal/addons/termcolor/decide.go", []string{RuleGetenv + ":os.Getenv"}, "System hands os.Getenv to Env as a function (NO_COLOR, TERM, COLORTERM); Decide's tests give their own"},
+		{"cmd/nmb-collector/main.go", []string{RuleGetenv + ":os.Getenv"}, "main is the composition root: it reads NMB_COLLECTOR_DATA once into env; run's tests set the folder"},
+		{"tools/terms-harness/main.go", []string{RuleRealClock + ":context.WithTimeout"}, "the harness bounds its one real dial attempt inside the sandbox under test; nothing to fake"},
 	}
 }
 
