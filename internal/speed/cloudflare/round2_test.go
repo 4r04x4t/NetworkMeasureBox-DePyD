@@ -3,26 +3,27 @@
 package cloudflare
 
 import (
-	"strings"
 	"testing"
+	"time"
 
 	"nmb/internal/speed"
 )
 
-// Stall (brief 4.2 stall_timeout): a stream that gets no byte for 5 s is dropped as "stall"
-// and reconnects; the run still measures.
+// Stall (brief 4.2 stall_timeout, 15 s since the owner's decision of 2026-12-05): a stream
+// that gets no byte for longer than the phase is not cut inside it, but its silent time counts
+// as uncovered, so the run is stream_loss, not a measurement.
 func TestStallTimeout(t *testing.T) {
+	if stallTimeout != 15*time.Second || headTimeout != 15*time.Second {
+		t.Fatalf("timeouts %v %v, want 15 s (owner, 2026-12-05)", stallTimeout, headTimeout)
+	}
 	b := newBed(t)
 	b.step = 50_000_000 // 50 ms
 	b.edge.stall = func(conn, req int) bool { return conn == 2+idleSamples && req == 0 }
 	req := b.request()
 	req.Plan.Direction = speed.DirectionDown
 	res := b.run(req)
-	if !strings.Contains(strings.Join(b.logged(), ","), "cloudflare_stream_dropped:stall") {
-		t.Fatalf("no stall drop: %v %s", b.logged(), res.RawJSON)
-	}
-	if res.DownBps == nil && res.Reason != ReasonStreamLoss {
-		t.Fatalf("reason %q", res.Reason)
+	if res.DownBps != nil || res.Reason != ReasonStreamLoss {
+		t.Fatalf("reason %q %s", res.Reason, res.RawJSON)
 	}
 }
 

@@ -71,7 +71,7 @@ func checkMethod(t *testing.T, m map[string]any) {
 	}
 }
 
-// T-M06-21 (M06-R8, REQ-CT-0007): own agent, no browser headers; T-M06-23 (M06-R12): no
+// T-M06-21 (M06-R8 as changed by the owner 2026-12-05, REQ-CT-0007): own agent, the two page headers only; T-M06-23 (M06-R12): no
 // __results, no measId.
 func TestIdentityAndNothingSent(t *testing.T) {
 	b := newBed(t)
@@ -81,9 +81,13 @@ func TestIdentityAndNothingSent(t *testing.T) {
 		if rq.Header.Get("User-Agent") != testUA {
 			t.Fatalf("agent %q", rq.Header.Get("User-Agent"))
 		}
+		// owner, 2026-12-05 (supersedes M06-R8 for this engine only): exactly Referer and Origin
+		// of the service's own page, as Python sent them; no other browser header
+		if rq.Header.Get("Referer") != "https://speed.cloudflare.com/" || rq.Header.Get("Origin") != "https://speed.cloudflare.com" {
+			t.Fatalf("page headers %q %q", rq.Header.Get("Referer"), rq.Header.Get("Origin"))
+		}
 		for name := range rq.Header {
-			l := strings.ToLower(name)
-			if l == "origin" || l == "referer" || strings.HasPrefix(l, "sec-fetch-") {
+			if strings.HasPrefix(strings.ToLower(name), "sec-fetch-") {
 				t.Fatalf("browser header %s", name)
 			}
 		}

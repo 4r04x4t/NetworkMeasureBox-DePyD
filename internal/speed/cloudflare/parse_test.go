@@ -162,7 +162,7 @@ func TestSourceRules(t *testing.T) {
 		}
 		s := string(b)
 		for _, bad := range []string{`"os/exec"`, "InsecureSkipVerify", `"plugin"`, "ForkExec", "syscall.Exec",
-			"__results", "measId", "Origin:", "Referer", "Sec-Fetch"} {
+			"__results", "measId", "Sec-Fetch"} {
 			if strings.Contains(s, bad) {
 				t.Errorf("%s holds %q", f, bad)
 			}
