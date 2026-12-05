@@ -25,6 +25,11 @@ type Place struct {
 
 // Allowed lists the allowed places (brief F-06 5.8, and the entries F-06a adds with their reasons).
 func Allowed() []Place {
+	return slices.Concat(basePlaces(), literalPlacesA(), literalPlacesB())
+}
+
+// basePlaces are the places of F-06 and the packages after it.
+func basePlaces() []Place {
 	return []Place{
 		{"internal/testbed/clock", KindProduct, []string{RuleRealClock}, "BlockUntilWaiters waits in real time, bounded by its limit (5.1.2)"},
 		{"internal/testbed/tier", KindProduct, []string{RuleRealClock, RuleGetenv}, "RealDeadline fails a hung test; reading NMB_TESTBED_TIERS and NMB_TESTBED_ON_BOX is its job (5.7.2)"},
@@ -70,55 +75,6 @@ func Allowed() []Place {
 		{"internal/testbed/host", KindTest, []string{RuleGetenv}, "the environment guard's own test must see whether the process still has a variable (TestEnvClearsAndRefusesUnsetReads)"},
 		{"cmd/nmbd", KindTest, []string{RuleGetenv}, "F-00's TestHelpChangesNothing (F00-R09) compares the whole environment before and after --help with os.Environ; it checks that nothing changed and depends on no value"},
 		{"internal/testbed/reserved", KindTest, []string{RuleLiteral}, "the negative cases of the reserved-value checks are addresses and MACs that are not reserved, by design"},
-		{"cmd/nmb-collector", KindTest, []string{RuleLiteral}, "GATE-4: --from-address refuses a link-local address with a zone (fe80::1%eth0) as data; nothing is dialled"},
-		{"internal/adblock/lists", KindTest, []string{RuleLiteral}, "GATE-4: list lines naming link-local, multicast, public and example.com targets are the data the parser must refuse or keep; nothing is resolved"},
-		{"internal/adblock/serve", KindTest, []string{RuleLiteral}, "GATE-4: the client limit and query statistics key on private LAN clients (RFC 1918) and mapped forms (::ffff:) as data; served only on loopback"},
-		{"internal/adblock/svc", KindTest, []string{RuleLiteral}, "GATE-4: local records and served LAN prefixes are private (RFC 1918) by rule, and the refused kinds (multicast, link-local, 198.51.101-105 outside the documentation /24) are data; nothing is dialled"},
-		{"internal/adblock/upstream", KindTest, []string{RuleLiteral}, "GATE-4: a link-local upstream (fe80::1) is the data the upstream check refuses; nothing is dialled"},
-		{"internal/addons/format", KindTest, []string{RuleLiteral}, "GATE-4: \"1.0.0.0\" is a four-part version string the format must refuse, not an address"},
-		{"internal/addons/termcolor", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: url(http://x) is a colour value the check refuses and /dev/null is named in a message; nothing is fetched or opened"},
-		{"internal/addons", KindTest, []string{RuleAbsPath}, "GATE-4: /etc/passwd is the target of a planted link the shipped-file check must not follow; never opened"},
-		{"internal/addons/check", KindTest, []string{RuleAbsPath}, "GATE-4: the check socket's product path /run/nmb-addon-check/check.sock is compared as a pinned constant; never opened"},
-		{"internal/bot/general", KindTest, []string{RuleLiteral}, "GATE-4: the Tailscale status shown in chat carries a CGNAT 100.64/10 address, a *.ts.net name and login.tailscale.com, the forms tailscaled reports; nothing is dialled"},
-		{"internal/botact", KindTest, []string{RuleAbsPath}, "GATE-4: TestHarnessUnit (tier.Harness) reads its own /proc/self/status for its capabilities under the unit's sandbox"},
-		{"internal/collector/pages", KindTest, []string{RuleLiteral}, "GATE-4: a LAN iPerf3 server (192.168.1.2, RFC 1918) must not be counted, and example.com origins are the cross-site Origin values the command page refuses; nothing is dialled"},
-		{"internal/collector/settings", KindTest, []string{RuleAbsPath}, "GATE-4: /etc/passwd is the target of a planted link Load must refuse; never opened"},
-		{"internal/components", KindTest, []string{RuleAbsPath}, "GATE-4: /etc is the target of a planted link the installer must refuse to follow; never opened or written"},
-		{"internal/config/speedconf", KindTest, []string{RuleLiteral}, "GATE-4: gateway_ip values of two sections (a public one in [web], private RFC 1918 ones in [network]) show that only [network]'s last one is read; nothing is dialled"},
-		{"internal/fulld", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: LAN, WireGuard, OpenVPN and Tailscale plans are private (RFC 1918) or CGNAT (RFC 6598) by product rule, with netmasks, broadcast and fe80:: forms; /run/tailscale/tailscaled.sock and /var/lib/nmbd are product path pins compared as strings; the LocalAPI fake makes a short folder under /tmp (MkdirTemp) to keep its Unix socket path under 108 bytes; nothing else is opened, nothing dialled"},
-		{"internal/iperfpub", KindTest, []string{RuleLiteral}, "GATE-4: private and link-local addresses are the data the public-server list refuses; nothing is dialled"},
-		{"internal/landev", KindTest, []string{RuleLiteral}, "GATE-4: LAN devices are private (RFC 1918) addresses with a Raspberry Pi vendor prefix (b8:27:eb) for the vendor lookup; nothing is dialled"},
-		{"internal/maint", KindTest, []string{RuleAbsPath}, "GATE-4: product paths (/etc/nmb/*, /var/lib/nmbd, /var/lib/nmb-wg, /var, /var/log, /proc/sys/net/core/rmem_max) are pins of what reset and the disk view name, compared as strings; the tests work in t.TempDir"},
-		{"internal/netd/dhcpc", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: DHCP sends to 255.255.255.255 by RFC 2131; the netns test sets rp_filter under /proc/sys of its own namespace bed"},
-		{"internal/netd/firewall", KindTest, []string{RuleLiteral}, "GATE-4: the OpenVPN rules drop the private ranges (RFC 1918, fc00::/7) by name; nothing is dialled"},
-		{"internal/netd/lan", KindTest, []string{RuleLiteral}, "GATE-4: the LAN plan and DHCP ranges are private (RFC 1918) by product rule, with network and broadcast addresses; nothing is dialled"},
-		{"internal/netd/wan", KindTest, []string{RuleLiteral}, "GATE-4: netmasks (255.255.255.0, a non-contiguous 255.0.255.0) and broadcast are the static WAN values the config checks"},
-		{"internal/netdsvc", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: LAN, share and VPN plans are private (RFC 1918) by product rule; MACs (zero, multicast 01:00:5e, vendor) are the classes the MAC check refuses; /sys/class/net/*/speed are names of fakesys files; nothing is dialled or opened on the host"},
-		{"internal/ovpn", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: the server's tunnel nets are private (RFC 1918, fd42::/48 ULA) with netmasks, the pushed DNS servers are public by design (1.1.1.1, 2606:4700:4700::1111), a public net is the refused case; /run/nmb-ovpn and /var/lib/nmb-ovpn are product path pins written into the config text"},
-		{"internal/ovpn/svc", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: the tunnel and LAN nets are private (RFC 1918) and the DNS servers public by design; /run/nmb-ovpn/mgmt.sock and /etc/nmb/nmb.conf are product path pins; nothing is dialled"},
-		{"internal/report/chart", KindTest, []string{RuleLiteral}, "GATE-4: www.w3.org is the SVG namespace URI the chart must carry; nothing is fetched"},
-		{"internal/report/dossier", KindTest, []string{RuleLiteral}, "GATE-4: www.w3.org is the SVG namespace URI the dossier must carry; nothing is fetched"},
-		{"internal/speed/cloudflare", KindTest, []string{RuleLiteral}, "GATE-4: the server address class vectors (private, CGNAT edges, link-local, ULA, public) and cloudflare.com are what the engine refuses or takes; nothing is dialled"},
-		{"internal/speed/fastcom", KindTest, []string{RuleLiteral}, "GATE-4: the OCA target class vectors (private, CGNAT, link-local, multicast, ULA, public) are what the engine refuses or takes; nothing is dialled"},
-		{"internal/speed/runner", KindTest, []string{RuleLiteral}, "GATE-4: the general build's target limits refuse private, CGNAT and link-local addresses and take public ones; the vectors are data; nothing is dialled"},
-		{"internal/sysact", KindTest, []string{RuleLiteral}, "GATE-4: https://x is a malformed action URL the record must refuse; nothing is fetched"},
-		{"internal/tailscale", KindTest, []string{RuleLiteral}, "GATE-4: tailscaled's status names CGNAT 100.64/10 and fd7a:115c:a1e0::/48 addresses, *.ts.net names, login.tailscale.com and advertised private routes; the vectors are its forms; nothing is dialled"},
-		{"internal/web/api/adblock", KindTest, []string{RuleLiteral}, "GATE-4: query log and statistics refuse a client address (fe80::1, RFC 1918) where only a client code is taken"},
-		{"internal/web/api/auto", KindTest, []string{RuleLiteral}, "GATE-4: a link-local iPerf3 host is refused and iperf.example.net is a taken host name, as data; nothing is dialled"},
-		{"internal/web/api/backup", KindTest, []string{RuleLiteral}, "GATE-4: a private (RFC 1918) VPN net in the restored settings is data the area checks"},
-		{"internal/web/api/boxinfo", KindTest, []string{RuleAbsPath}, "GATE-4: /etc/passwd is the target of a planted link the box view must not follow; never opened"},
-		{"internal/web/api/config", KindTest, []string{RuleLiteral}, "GATE-4: iperf.example.net is a host value the settings area takes; nothing is dialled"},
-		{"internal/web/api/events", KindTest, []string{RuleLiteral}, "GATE-4: v1.0.3.4 is a version string the update event refuses, not an address"},
-		{"internal/web/api/iperf", KindTest, []string{RuleLiteral}, "GATE-4: a private (RFC 1918) server is the data the public-server route refuses"},
-		{"internal/web/api/netmode", KindTest, []string{RuleLiteral}, "GATE-4: the LAN plan is private (RFC 1918, ULA) and MACs (zero, multicast, locally administered) are the classes the area refuses"},
-		{"internal/web/api/ovpn", KindTest, []string{RuleLiteral}, "GATE-4: the tunnel net is private (RFC 1918) by product rule"},
-		{"internal/web/api/terms", KindTest, []string{RuleLiteral}, "GATE-4: the speed services' own hosts (netztest.at, speedtest.net) are the pinned terms links the page shows; nothing is fetched"},
-		{"internal/web/api/ts", KindTest, []string{RuleLiteral}, "GATE-4: tailscaled's forms (CGNAT address, *.ts.net name, login.tailscale.com) and a private route as data; nothing is dialled"},
-		{"internal/web/server", KindTest, []string{RuleLiteral}, "GATE-4: the LAN-only and owner-net checks take RFC 1918 and CGNAT (RFC 6598) addresses and refuse their edges, benchmarking (198.18/15) and mapped forms; requests come over loopback or httptest"},
-		{"internal/wg/svc", KindTest, []string{RuleLiteral}, "GATE-4: WireGuard tunnel and LAN nets are private (RFC 1918) by product rule"},
-		{"netd/uplink", KindTest, []string{RuleLiteral}, "GATE-4: the uplink's gateway is private (RFC 1918) and its probe target a public DNS server by design; the probe is faked"},
-		{"platform/linux/nft", KindTest, []string{RuleLiteral}, "GATE-4: rule expressions name private and link-local prefixes (RFC 1918, fc00::/7, fe80::/10) as set elements; only encoded, nothing is sent"},
-		{"tools/general/fullprobe", KindTest, []string{RuleAbsPath}, "GATE-4: /etc/passwd is the target of a planted link the probe must not follow; never opened"},
 	}
 }
 
@@ -314,4 +270,66 @@ func printFiles(places []FilePlace) string {
 		fmt.Fprintf(&b, "%s\tfile\t%s\t%s\n", p.File, strings.Join(p.Rules, ","), p.Reason)
 	}
 	return b.String()
+}
+
+// literalPlacesA and literalPlacesB are GATE-4's test places: addresses that carry meaning
+// (RFC 1918 and RFC 6598 plans, netmasks, broadcast, fe80::, the classes a check refuses) and
+// product path pins compared as strings, each with its reason.
+func literalPlacesA() []Place {
+	return []Place{
+		{"cmd/nmb-collector", KindTest, []string{RuleLiteral}, "GATE-4: --from-address refuses a link-local address with a zone (fe80::1%eth0) as data; nothing is dialled"},
+		{"internal/adblock/lists", KindTest, []string{RuleLiteral}, "GATE-4: list lines naming link-local, multicast, public and example.com targets are the data the parser must refuse or keep; nothing is resolved"},
+		{"internal/adblock/serve", KindTest, []string{RuleLiteral}, "GATE-4: the client limit and query statistics key on private LAN clients (RFC 1918) and mapped forms (::ffff:) as data; served only on loopback"},
+		{"internal/adblock/svc", KindTest, []string{RuleLiteral}, "GATE-4: local records and served LAN prefixes are private (RFC 1918) by rule, and the refused kinds (multicast, link-local, 198.51.101-105 outside the documentation /24) are data; nothing is dialled"},
+		{"internal/adblock/upstream", KindTest, []string{RuleLiteral}, "GATE-4: a link-local upstream (fe80::1) is the data the upstream check refuses; nothing is dialled"},
+		{"internal/addons/format", KindTest, []string{RuleLiteral}, "GATE-4: \"1.0.0.0\" is a four-part version string the format must refuse, not an address"},
+		{"internal/addons/termcolor", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: url(http://x) is a colour value the check refuses and /dev/null is named in a message; nothing is fetched or opened"},
+		{"internal/addons", KindTest, []string{RuleAbsPath}, "GATE-4: /etc/passwd is the target of a planted link the shipped-file check must not follow; never opened"},
+		{"internal/addons/check", KindTest, []string{RuleAbsPath}, "GATE-4: the check socket's product path /run/nmb-addon-check/check.sock is compared as a pinned constant; never opened"},
+		{"internal/bot/general", KindTest, []string{RuleLiteral}, "GATE-4: the Tailscale status shown in chat carries a CGNAT 100.64/10 address, a *.ts.net name and login.tailscale.com, the forms tailscaled reports; nothing is dialled"},
+		{"internal/botact", KindTest, []string{RuleAbsPath}, "GATE-4: TestHarnessUnit (tier.Harness) reads its own /proc/self/status for its capabilities under the unit's sandbox"},
+		{"internal/collector/pages", KindTest, []string{RuleLiteral}, "GATE-4: a LAN iPerf3 server (192.168.1.2, RFC 1918) must not be counted, and example.com origins are the cross-site Origin values the command page refuses; nothing is dialled"},
+		{"internal/collector/settings", KindTest, []string{RuleAbsPath}, "GATE-4: /etc/passwd is the target of a planted link Load must refuse; never opened"},
+		{"internal/components", KindTest, []string{RuleAbsPath}, "GATE-4: /etc is the target of a planted link the installer must refuse to follow; never opened or written"},
+		{"internal/config/speedconf", KindTest, []string{RuleLiteral}, "GATE-4: gateway_ip values of two sections (a public one in [web], private RFC 1918 ones in [network]) show that only [network]'s last one is read; nothing is dialled"},
+		{"internal/fulld", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: LAN, WireGuard, OpenVPN and Tailscale plans are private (RFC 1918) or CGNAT (RFC 6598) by product rule, with netmasks, broadcast and fe80:: forms; /run/tailscale/tailscaled.sock and /var/lib/nmbd are product path pins compared as strings; the LocalAPI fake makes a short folder under /tmp (MkdirTemp) to keep its Unix socket path under 108 bytes; nothing else is opened, nothing dialled"},
+		{"internal/iperfpub", KindTest, []string{RuleLiteral}, "GATE-4: private and link-local addresses are the data the public-server list refuses; nothing is dialled"},
+		{"internal/landev", KindTest, []string{RuleLiteral}, "GATE-4: LAN devices are private (RFC 1918) addresses with a Raspberry Pi vendor prefix (b8:27:eb) for the vendor lookup; nothing is dialled"},
+		{"internal/maint", KindTest, []string{RuleAbsPath}, "GATE-4: product paths (/etc/nmb/*, /var/lib/nmbd, /var/lib/nmb-wg, /var, /var/log, /proc/sys/net/core/rmem_max) are pins of what reset and the disk view name, compared as strings; the tests work in t.TempDir"},
+		{"internal/netd/dhcpc", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: DHCP sends to 255.255.255.255 by RFC 2131; the netns test sets rp_filter under /proc/sys of its own namespace bed"},
+		{"internal/netd/firewall", KindTest, []string{RuleLiteral}, "GATE-4: the OpenVPN rules drop the private ranges (RFC 1918, fc00::/7) by name; nothing is dialled"},
+		{"internal/netd/lan", KindTest, []string{RuleLiteral}, "GATE-4: the LAN plan and DHCP ranges are private (RFC 1918) by product rule, with network and broadcast addresses; nothing is dialled"},
+		{"internal/netd/wan", KindTest, []string{RuleLiteral}, "GATE-4: netmasks (255.255.255.0, a non-contiguous 255.0.255.0) and broadcast are the static WAN values the config checks"},
+		{"internal/netdsvc", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: LAN, share and VPN plans are private (RFC 1918) by product rule; MACs (zero, multicast 01:00:5e, vendor) are the classes the MAC check refuses; /sys/class/net/*/speed are names of fakesys files; nothing is dialled or opened on the host"},
+	}
+}
+
+func literalPlacesB() []Place {
+	return []Place{
+		{"internal/ovpn", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: the server's tunnel nets are private (RFC 1918, fd42::/48 ULA) with netmasks, the pushed DNS servers are public by design (1.1.1.1, 2606:4700:4700::1111), a public net is the refused case; /run/nmb-ovpn and /var/lib/nmb-ovpn are product path pins written into the config text"},
+		{"internal/ovpn/svc", KindTest, []string{RuleLiteral, RuleAbsPath}, "GATE-4: the tunnel and LAN nets are private (RFC 1918) and the DNS servers public by design; /run/nmb-ovpn/mgmt.sock and /etc/nmb/nmb.conf are product path pins; nothing is dialled"},
+		{"internal/report/chart", KindTest, []string{RuleLiteral}, "GATE-4: www.w3.org is the SVG namespace URI the chart must carry; nothing is fetched"},
+		{"internal/report/dossier", KindTest, []string{RuleLiteral}, "GATE-4: www.w3.org is the SVG namespace URI the dossier must carry; nothing is fetched"},
+		{"internal/speed/cloudflare", KindTest, []string{RuleLiteral}, "GATE-4: the server address class vectors (private, CGNAT edges, link-local, ULA, public) and cloudflare.com are what the engine refuses or takes; nothing is dialled"},
+		{"internal/speed/fastcom", KindTest, []string{RuleLiteral}, "GATE-4: the OCA target class vectors (private, CGNAT, link-local, multicast, ULA, public) are what the engine refuses or takes; nothing is dialled"},
+		{"internal/speed/runner", KindTest, []string{RuleLiteral}, "GATE-4: the general build's target limits refuse private, CGNAT and link-local addresses and take public ones; the vectors are data; nothing is dialled"},
+		{"internal/sysact", KindTest, []string{RuleLiteral}, "GATE-4: https://x is a malformed action URL the record must refuse; nothing is fetched"},
+		{"internal/tailscale", KindTest, []string{RuleLiteral}, "GATE-4: tailscaled's status names CGNAT 100.64/10 and fd7a:115c:a1e0::/48 addresses, *.ts.net names, login.tailscale.com and advertised private routes; the vectors are its forms; nothing is dialled"},
+		{"internal/web/api/adblock", KindTest, []string{RuleLiteral}, "GATE-4: query log and statistics refuse a client address (fe80::1, RFC 1918) where only a client code is taken"},
+		{"internal/web/api/auto", KindTest, []string{RuleLiteral}, "GATE-4: a link-local iPerf3 host is refused and iperf.example.net is a taken host name, as data; nothing is dialled"},
+		{"internal/web/api/backup", KindTest, []string{RuleLiteral}, "GATE-4: a private (RFC 1918) VPN net in the restored settings is data the area checks"},
+		{"internal/web/api/boxinfo", KindTest, []string{RuleAbsPath}, "GATE-4: /etc/passwd is the target of a planted link the box view must not follow; never opened"},
+		{"internal/web/api/config", KindTest, []string{RuleLiteral}, "GATE-4: iperf.example.net is a host value the settings area takes; nothing is dialled"},
+		{"internal/web/api/events", KindTest, []string{RuleLiteral}, "GATE-4: v1.0.3.4 is a version string the update event refuses, not an address"},
+		{"internal/web/api/iperf", KindTest, []string{RuleLiteral}, "GATE-4: a private (RFC 1918) server is the data the public-server route refuses"},
+		{"internal/web/api/netmode", KindTest, []string{RuleLiteral}, "GATE-4: the LAN plan is private (RFC 1918, ULA) and MACs (zero, multicast, locally administered) are the classes the area refuses"},
+		{"internal/web/api/ovpn", KindTest, []string{RuleLiteral}, "GATE-4: the tunnel net is private (RFC 1918) by product rule"},
+		{"internal/web/api/terms", KindTest, []string{RuleLiteral}, "GATE-4: the speed services' own hosts (netztest.at, speedtest.net) are the pinned terms links the page shows; nothing is fetched"},
+		{"internal/web/api/ts", KindTest, []string{RuleLiteral}, "GATE-4: tailscaled's forms (CGNAT address, *.ts.net name, login.tailscale.com) and a private route as data; nothing is dialled"},
+		{"internal/web/server", KindTest, []string{RuleLiteral}, "GATE-4: the LAN-only and owner-net checks take RFC 1918 and CGNAT (RFC 6598) addresses and refuse their edges, benchmarking (198.18/15) and mapped forms; requests come over loopback or httptest"},
+		{"internal/wg/svc", KindTest, []string{RuleLiteral}, "GATE-4: WireGuard tunnel and LAN nets are private (RFC 1918) by product rule"},
+		{"netd/uplink", KindTest, []string{RuleLiteral}, "GATE-4: the uplink's gateway is private (RFC 1918) and its probe target a public DNS server by design; the probe is faked"},
+		{"platform/linux/nft", KindTest, []string{RuleLiteral}, "GATE-4: rule expressions name private and link-local prefixes (RFC 1918, fc00::/7, fe80::/10) as set elements; only encoded, nothing is sent"},
+		{"tools/general/fullprobe", KindTest, []string{RuleAbsPath}, "GATE-4: /etc/passwd is the target of a planted link the probe must not follow; never opened"},
+	}
 }
