@@ -43,7 +43,7 @@ func (r *recorder) system() system {
 		}
 	}
 	return system{build: fakeInfo, daemon: mode("daemon", 31), setSecret: mode("set-secret", 32), clearSecret: mode("clear-secret", 33),
-		pair: mode("pair", 34), check: mode("check", 35)}
+		pair: mode("pair", 34), check: mode("check", 35), checkToken: mode("check-token", 36)}
 }
 
 func call(r *recorder, args ...string) (code int, stdout, stderr string) {
@@ -57,7 +57,7 @@ func TestEachOptionRunsItsMode(t *testing.T) {
 	for option, want := range map[string]struct {
 		mode string
 		code int
-	}{"--daemon": {"daemon", 31}, "--set-secret": {"set-secret", 32}, "--clear-secret": {"clear-secret", 33}, "--pair": {"pair", 34}, "--check": {"check", 35}} {
+	}{"--daemon": {"daemon", 31}, "--set-secret": {"set-secret", 32}, "--clear-secret": {"clear-secret", 33}, "--pair": {"pair", 34}, "--check": {"check", 35}, "--check-token": {"check-token", 36}} {
 		r := &recorder{}
 		code, out, errOut := call(r, option)
 		if code != want.code || strings.Join(r.calls, " ") != want.mode || out != "" || errOut != "" {

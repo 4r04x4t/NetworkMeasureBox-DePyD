@@ -1636,6 +1636,7 @@
   "automation.health_ok": "rendben",
   "automation.health_failing": "hibázik",
   "dashboard.ookla_gone": "A választott Ookla-szerver (#{id}) megszűntnek tűnik: válassz másikat az Automatizálás oldalon.",
+  "dashboard.bot_unset": "A Telegram-bot nincs beállítva: itt állíthatod be, hogy a telefonodra kapj riasztásokat.",
   "speed.fallback": "tartalék #{id} helyett ({reason})",
   "speed.cross_disturbed": "egyéb forgalom {rate}",
   "page.appearance.title": "Megjelenés",

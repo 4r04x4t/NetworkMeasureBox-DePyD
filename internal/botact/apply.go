@@ -25,6 +25,8 @@ type System interface {
 	Pair() ([]byte, error)
 	// Check runs nmb-bot --check and gives its standard output.
 	Check() ([]byte, error)
+	// CheckToken asks Telegram about a token: TokenGood, TokenRefused or TokenUnknown.
+	CheckToken(tok []byte) string
 	// Secret reads the stored secret file (root's); the caller wipes the token.
 	Secret() (secret.Settings, secret.Reason)
 	// Token reads the token file nmbd staged and deletes it; DropToken deletes it unread.
@@ -140,7 +142,7 @@ func (a *Applier) save(w Want, r *Result) error {
 		}
 		t, ok := secret.NewToken(tok)
 		t.Wipe()
-		if !ok {
+		if !ok || a.Sys.CheckToken(tok) == TokenRefused {
 			return refuse(r, ReasonBadToken)
 		}
 		lines.WriteString("token = ")
@@ -250,6 +252,26 @@ func (a *Applier) start(r *Result) error {
 		return refuse(r, ReasonNoChats)
 	}
 	return a.Sys.Start()
+}
+
+// Telegram's word on a token (nmb-bot --check-token). Unknown (Telegram not reached) does not
+// refuse the save: the bot asks again when it starts.
+const (
+	TokenGood    = "good"
+	TokenRefused = "refused"
+	TokenUnknown = "unknown"
+)
+
+// TokenVerdict reads nmb-bot --check-token's one line: "token ok" or "token refused"; anything
+// else, or no line, is unknown.
+func TokenVerdict(out []byte, _ error) string {
+	switch strings.TrimSpace(string(out)) {
+	case "token ok":
+		return TokenGood
+	case "token refused":
+		return TokenRefused
+	}
+	return TokenUnknown
 }
 
 // MaxChats is the secret file's limit of chat ids.

@@ -1636,6 +1636,7 @@
   "automation.health_ok": "ok",
   "automation.health_failing": "en échec",
   "dashboard.ookla_gone": "Votre serveur Ookla choisi #{id} semble avoir disparu : choisissez-en un autre sur la page Automatisation.",
+  "dashboard.bot_unset": "Bot Telegram non configuré : configurez-le ici pour recevoir les alertes sur votre téléphone.",
   "speed.fallback": "secours à la place de #{id} ({reason})",
   "speed.cross_disturbed": "autre trafic {rate}",
   "page.appearance.title": "Apparence",

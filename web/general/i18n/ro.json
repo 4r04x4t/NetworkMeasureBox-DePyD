@@ -1636,6 +1636,7 @@
   "automation.health_ok": "ok",
   "automation.health_failing": "eșuează",
   "dashboard.ookla_gone": "Serverul Ookla ales #{id} pare să fi dispărut: alege altul pe pagina Automatizare.",
+  "dashboard.bot_unset": "Botul Telegram nu este configurat: configurează-l aici pentru alerte pe telefon.",
   "speed.fallback": "rezervă în locul #{id} ({reason})",
   "speed.cross_disturbed": "alt trafic {rate}",
   "page.appearance.title": "Aspect",

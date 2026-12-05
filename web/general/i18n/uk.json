@@ -1636,6 +1636,7 @@
   "automation.health_ok": "гаразд",
   "automation.health_failing": "збоїть",
   "dashboard.ookla_gone": "Вибраний сервер Ookla #{id}, схоже, зник: виберіть інший на сторінці «Автоматизація».",
+  "dashboard.bot_unset": "Telegram-бот не налаштовано: налаштуйте його тут, щоб отримувати сповіщення на телефон.",
   "speed.fallback": "резерв замість #{id} ({reason})",
   "speed.cross_disturbed": "інший трафік {rate}",
   "page.appearance.title": "Вигляд",

@@ -1636,6 +1636,7 @@
   "automation.health_ok": "ok",
   "automation.health_failing": "failing",
   "dashboard.ookla_gone": "Your chosen Ookla server #{id} seems gone: pick another on the Automation page.",
+  "dashboard.bot_unset": "Telegram bot not set up: set it up here for alerts on your phone.",
   "speed.fallback": "fallback from #{id} ({reason})",
   "speed.cross_disturbed": "other traffic {rate}",
   "page.appearance.title": "Appearance",

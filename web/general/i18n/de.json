@@ -1636,6 +1636,7 @@
   "automation.health_ok": "in Ordnung",
   "automation.health_failing": "fällt aus",
   "dashboard.ookla_gone": "Ihr gewählter Ookla-Server #{id} scheint weg zu sein: bitte auf der Seite Automatisierung einen anderen wählen.",
+  "dashboard.bot_unset": "Telegram-Bot nicht eingerichtet: hier einrichten, um Meldungen aufs Handy zu bekommen.",
   "speed.fallback": "Ersatz für #{id} ({reason})",
   "speed.cross_disturbed": "Fremdverkehr {rate}",
   "page.appearance.title": "Darstellung",

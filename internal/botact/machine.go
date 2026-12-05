@@ -32,7 +32,7 @@ const (
 	TokenName  = "token"
 	StateDir   = "/var/lib/nmb-botact" // the helper's StateDirectory (0755): results 0644
 	secretPath = "/etc/nmb/bot-secret" // #nosec G101 -- the secret file's path, not the secret
-	botProg    = "/usr/bin/nmb-bot"
+	botName    = "nmb-bot"
 	systemctl  = "/usr/bin/systemctl"
 	journalctl = "/usr/bin/journalctl"
 	passwdFile = "/etc/passwd"
@@ -121,15 +121,42 @@ func (m Machine) ctl(verb string) error {
 
 // SetSecret hands the lines to nmb-bot --set-secret on its standard input.
 func (m Machine) SetSecret(lines []byte) error {
-	_, err := m.exec(lines, botProg, "--set-secret")
+	_, err := m.exec(lines, botProg(), "--set-secret")
 	return err
 }
 
 // Pair runs nmb-bot --pair.
-func (m Machine) Pair() ([]byte, error) { return m.exec(nil, botProg, "--pair") }
+func (m Machine) Pair() ([]byte, error) { return m.exec(nil, botProg(), "--pair") }
 
 // Check runs nmb-bot --check; its exit code fails when a chat did not take the message.
-func (m Machine) Check() ([]byte, error) { return m.exec(nil, botProg, "--check") }
+func (m Machine) Check() ([]byte, error) { return m.exec(nil, botProg(), "--check") }
+
+// CheckToken asks Telegram (getMe) about the token, given to nmb-bot --check-token on its
+// standard input: TokenGood, TokenRefused (401/404) or TokenUnknown (no answer).
+func (m Machine) CheckToken(tok []byte) string {
+	in := append([]byte("token = "), tok...)
+	in = append(in, '\n')
+	defer clear(in)
+	out, err := m.exec(in, botProg(), "--check-token")
+	return TokenVerdict(out, err)
+}
+
+// botProg is nmb-bot in the first of the fixed program folders that holds it as root's, not
+// writable by group or others (/usr/local/bin on a system whose /usr is read-only, ostree).
+func botProg() string { return findProg([]string{"/usr/bin", "/usr/local/bin"}, botName, 0) }
+
+// findProg is the first dir/name that is a regular file owned by uid with no group or other
+// write bit; without one, the first folder's (the run then fails and says so).
+func findProg(dirs []string, name string, uid uint32) string {
+	for _, d := range dirs {
+		p := filepath.Join(d, name)
+		var st syscall.Stat_t
+		if syscall.Stat(p, &st) == nil && st.Mode&syscall.S_IFMT == syscall.S_IFREG && st.Uid == uid && st.Mode&0o022 == 0 {
+			return p
+		}
+	}
+	return filepath.Join(dirs[0], name)
+}
 
 // Secret reads root's secret file with the bot's own checks.
 func (Machine) Secret() (secret.Settings, secret.Reason) {

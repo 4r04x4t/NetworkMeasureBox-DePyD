@@ -1636,6 +1636,7 @@
   "automation.health_ok": "正常",
   "automation.health_failing": "失败中",
   "dashboard.ookla_gone": "所选的 Ookla 服务器 #{id} 似乎已不存在：请在“自动化”页面另选一个。",
+  "dashboard.bot_unset": "Telegram 机器人尚未设置：在此设置，即可在手机上收到提醒。",
   "speed.fallback": "代替 #{id} 的备用（{reason}）",
   "speed.cross_disturbed": "其他流量 {rate}",
   "page.appearance.title": "外观",

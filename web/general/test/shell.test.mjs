@@ -2096,3 +2096,20 @@ test('lanwan: USB uplink interface field', async () => {
   await env.settle();
   assert.deepEqual(env.posts.find((x) => x.u === '/api/network/settings').body, { 'usb_uplink.interface': 'usb0', current_password: 'pw' });
 });
+
+// BOT-LIVE: the dashboard says "Telegram bot not set up" with a link to its page while the
+// helper is installed and the bot is not configured; not once it is, nor without the helper.
+test('dashboard: Telegram bot not set up hint links to its page', async () => {
+  const hint = async (tg) => {
+    const env = await boot('/', { api: (u) => (u === '/api/telegram' ? tg : null) });
+    await env.settle();
+    const a = env.byId.main.all().find((e) => e.tagName === 'A' && e.getAttribute('href') === '/system/telegram');
+    assert.ok(a, 'no link');
+    assert.equal(a.text, texts['dashboard.bot_unset']);
+    return !a.parentNode.hidden;
+  };
+  assert.equal(await hint({ helper: 'ok' }), true);
+  assert.equal(await hint({ helper: 'ok', status: { installed: true, configured: false } }), true);
+  assert.equal(await hint({ helper: 'ok', status: { installed: true, configured: true } }), false);
+  assert.equal(await hint({ helper: 'missing' }), false);
+});

@@ -48,7 +48,11 @@ function build() {
   c.show(n.auto, false);
   n.gone = c.el('p', 'notice');
   c.show(n.gone, false);
-  c.add(c.root, c.el('h1', '', c.t('page.dashboard.title')), n.auto, n.gone, n.g.box,
+  const bot = c.el('a', '', c.t('dashboard.bot_unset'));
+  bot.setAttribute('href', '/system/telegram');
+  n.bot = c.add(c.el('p', 'notice'), bot);
+  c.show(n.bot, false);
+  c.add(c.root, c.el('h1', '', c.t('page.dashboard.title')), n.auto, n.gone, n.bot, n.g.box,
     c.add(c.el('div', 'grid'), card(c.t('dashboard.ping'), ping), card(c.t('page.outages.label'), out), card(c.t('dashboard.speed'), sp),
       card(c.t('dashboard.device'), dv), boxCard()), card(c.t('dashboard.targets'), c.add(c.el('div', 'scroll'), tb)),
     c.exportCard([[c.t('export.ping_csv'), '/api/report/csv/ping', true], [c.t('export.speed_csv'), '/api/report/csv/speed', true],
@@ -240,12 +244,28 @@ async function autoBadge() {
   c.show(n.gone, isGone);
 }
 
+// botHint (package BOT-LIVE): "Telegram bot not set up" with a link to its page while the bot's
+// root helper is installed and the bot has no token and chat yet (GET /api/telegram, owner only).
+async function botHint() {
+  const mine = c;
+  let v;
+  try {
+    v = obj(await c.api('/api/telegram'));
+  } catch (e) {
+    return;
+  }
+  if (c !== mine || !n) return;
+  const s = obj(v.status);
+  c.show(n.bot, v.helper === 'ok' && s.configured !== true && s.installed !== false);
+}
+
 export default {
   id: 'dashboard',
   mount(ctx) {
     c = ctx;
     build();
     autoBadge();
+    botHint();
     boxLoop(ctx);
   },
   update(topic, value) {
