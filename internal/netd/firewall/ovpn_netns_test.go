@@ -157,7 +157,7 @@ func TestOVPNTunnelInNamespace(t *testing.T) {
 	tier.Need(t, tier.Netns, tier.Feature("box"))
 	bin := os.Getenv(EnvOpenVPN)
 	if !filepath.IsAbs(bin) {
-		tier.NotRun(t, tier.TierNetns, "box", tier.ReasonKnobUnset, EnvOpenVPN+" (absolute path of openvpn)")
+		tier.NotRun(t, tier.TierNetns, "box", tier.ReasonHostToolMissing, EnvOpenVPN+" unset or not absolute (the openvpn program)")
 	}
 	netns.Run(t, func(b *netns.Bed) {
 		b.NeedKind("tap") // the tun module

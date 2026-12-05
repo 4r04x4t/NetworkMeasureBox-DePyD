@@ -41,7 +41,7 @@ func TestScheduledRunEndToEnd(t *testing.T) {
 			nb.T().Fatal("the bed's test is not a *testing.T")
 		}
 		if _, err := os.Stat(iperf3Path); err != nil {
-			tier.NotRun(t, tier.TierNetns, "-", tier.ReasonProfileMissing, iperf3Path+" not installed (the partner)")
+			tier.NotRun(t, tier.TierNetns, "-", tier.ReasonHostToolMissing, iperf3Path+" not installed (the partner)")
 			return
 		}
 		box, srv, srvAddr := e2eCable(nb)

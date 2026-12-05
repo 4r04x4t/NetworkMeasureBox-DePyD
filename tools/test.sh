@@ -27,6 +27,17 @@ nmb_init
 readonly OTHER_TZ=Pacific/Chatham
 readonly WHERE_N="PC amd64, own namespace per test (netns.Run)"
 readonly WHERE_NBOX="PC amd64, own namespace per test (netns.Run), box mode: no module loading"
+# NMB_GATE_HOST_RUN=1: a run on a developer's host that must not be changed (owner rule): a test
+# that needs a missing host program, device or knob (/usr/bin/iperf3, /dev/ppp, NMB_OPENVPN_BIN:
+# reason host-tool-missing) is then an accepted not-run, named in the log and counted, never
+# silent. Unset (the full gate): host-tool-missing is a finding like every other refused reason.
+HOST_RUN_REASON=
+case ${NMB_GATE_HOST_RUN:-} in
+'') ;;
+1) HOST_RUN_REASON=,host-tool-missing ;;
+*) nmb_die "NMB_GATE_HOST_RUN must be 1 or unset" ;;
+esac
+readonly HOST_RUN_REASON
 readonly WHERE_NARM="PC amd64 bed, arm64 and arm v7 probes under QEMU user mode (N-arm)"
 
 # repo_state: the status of the tracked files, and name, size and modification time of every
@@ -185,7 +196,7 @@ run_N() {
 	printf 'starting process: uid %s, uid_map %s\n' "$(id -u)" "$(tr -s ' \n' ' ' </proc/self/uid_map)"
 	before=$(nmb_host_facts)
 	netns_go "$1" "$json" N NMB_TESTBED_ALLOW_MODULE_LOAD=1 || rc=1
-	"$NMB_BIN/tierreport" check -mode netns -list "$1" -allow-notrun knob-unset -tsv "$NMB_OUT/testbed.tsv" "$json" || rc=1
+	"$NMB_BIN/tierreport" check -mode netns -list "$1" -allow-notrun "knob-unset$HOST_RUN_REASON" -tsv "$NMB_OUT/testbed.tsv" "$json" || rc=1
 	after=$(nmb_host_facts)
 	nmb_host_check N "$before" "$after" || rc=1
 	cat -- "$json.left"
@@ -201,7 +212,7 @@ run_N_box() {
 	nmb_build_helper tierreport
 	before=$(nmb_host_facts)
 	netns_go "$1" "$json" N-box NMB_TESTBED_ON_BOX=1 || rc=1
-	"$NMB_BIN/tierreport" check -mode netns -box -list "$1" -allow-notrun not-a-box-test,module-not-loaded -tsv "$NMB_OUT/testbed-box.tsv" "$json" || rc=1
+	"$NMB_BIN/tierreport" check -mode netns -box -list "$1" -allow-notrun "not-a-box-test,module-not-loaded$HOST_RUN_REASON" -tsv "$NMB_OUT/testbed-box.tsv" "$json" || rc=1
 	after=$(nmb_host_facts)
 	nmb_host_check N-box "$before" "$after" || rc=1
 	cat -- "$json.left"

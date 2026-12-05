@@ -63,7 +63,7 @@ func TestWindowAtLongRTT(t *testing.T) {
 		t := b.T()
 		for _, p := range []string{iperf3Path, tcPath} {
 			if _, err := os.Stat(p); err != nil {
-				tier.NotRun(t, tier.TierNetns, "-", tier.ReasonProfileMissing, p+" not installed")
+				tier.NotRun(t, tier.TierNetns, "-", tier.ReasonHostToolMissing, p+" not installed")
 				return
 			}
 		}

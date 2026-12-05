@@ -27,6 +27,11 @@ const (
 	ReasonDebianDisk       Reason = "debian-disk-changed-since-built"
 	ReasonProfileMissing   Reason = "profile-missing"
 	ReasonImageChecksum    Reason = "image-checksum"
+	// ReasonHostToolMissing: a program, device or knob of the machine the test needs is not
+	// there (/usr/bin/iperf3, /dev/ppp, NMB_OPENVPN_BIN). The full gate refuses it; only a host
+	// run (tools/test.sh with NMB_GATE_HOST_RUN=1, owner rule: change nothing on the host)
+	// accepts it, named and counted in the log.
+	ReasonHostToolMissing Reason = "host-tool-missing"
 )
 
 // Reasons lists every reason.
@@ -34,7 +39,7 @@ func Reasons() []Reason {
 	return []Reason{ReasonTierNotInRun, ReasonBoxScope, ReasonUserNSRefused, ReasonNewuidmapMissing,
 		ReasonNoSubordinateIDs, ReasonNewuidmapRefused, ReasonLockHeld, ReasonMemory, ReasonDiskSpace,
 		ReasonKnobUnset, ReasonKVMNotUsable, ReasonModuleNotLoaded, ReasonDebianDisk,
-		ReasonProfileMissing, ReasonImageChecksum}
+		ReasonProfileMissing, ReasonImageChecksum, ReasonHostToolMissing}
 }
 
 // knownReason reports whether r is one of Reasons().
