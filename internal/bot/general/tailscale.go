@@ -34,9 +34,10 @@ const (
 // TSRead reads tailscaled's state with the login link (tailscale.Client.Read).
 type TSRead func(ctx context.Context, now time.Time) (tailscale.Status, error)
 
-// SystemTSRead is the reader of the system tailscaled's socket.
-func SystemTSRead(ctx context.Context, now time.Time) (tailscale.Status, error) {
-	return tailscale.New(tailscale.Socket).Read(ctx, now, true)
+// SystemTSRead is the reader of the system tailscaled's socket, its calls bounded by clk.
+func SystemTSRead(clk clock.Clock) TSRead {
+	c := tailscale.New(tailscale.Socket, clk)
+	return func(ctx context.Context, now time.Time) (tailscale.Status, error) { return c.Read(ctx, now, true) }
 }
 
 // tsCmd answers /tailscale.

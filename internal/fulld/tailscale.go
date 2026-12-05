@@ -25,7 +25,7 @@ import (
 // tailscaleArea registers the Tailscale area over the socket at path.
 func tailscaleArea(path string) area {
 	return func(srv *server.Server, p routerd.GeneralParts) error {
-		a, err := ts.New(ts.Deps{Clock: p.Clock, Client: tailscale.New(path), Audit: p.Audit, WebPort: WebPort})
+		a, err := ts.New(ts.Deps{Clock: p.Clock, Client: tailscale.New(path, p.Clock), Audit: p.Audit, WebPort: WebPort})
 		if err != nil {
 			return err
 		}
@@ -55,7 +55,7 @@ type tsSummary struct {
 func readTailscale(path string, clk clock.Clock, withLink bool) tsSummary {
 	ctx, cancel := clk.WithTimeout(context.Background(), tailscale.ReadTimeout)
 	defer cancel()
-	st, err := tailscale.New(path).Read(ctx, clk.Wall(), withLink)
+	st, err := tailscale.New(path, clk).Read(ctx, clk.Wall(), withLink)
 	switch {
 	case errors.Is(err, tailscale.ErrNotRunning):
 		return tsSummary{State: tailscale.StateNotRunning}

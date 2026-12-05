@@ -118,7 +118,7 @@ func startDaemon(stdout, stderr io.Writer) int {
 	api := tgapi.New(clk, set.Token, userAgent)
 	return general.Run(general.Deps{Clock: clk, API: api, Nmbd: link, Settings: set, Log: log,
 		Stop: stopSignals(), Pace: general.DefaultPace(), Location: time.Local, FreeMemory: debug.FreeOSMemory,
-		SummaryHour: hour, DailyReport: daily, BotSettings: link.BotSettings, Started: started, Languages: langs, VPN: wglink.Link{Path: ctlproto.SocketPath, Now: clk.Wall}, Photos: api, Tailscale: general.SystemTSRead,
+		SummaryHour: hour, DailyReport: daily, BotSettings: link.BotSettings, Started: started, Languages: langs, VPN: wglink.Link{Path: ctlproto.SocketPath, Now: clk.Wall}, Photos: api, Tailscale: general.SystemTSRead(clk),
 		Quality: quality, Details: func(ctx context.Context) ([]byte, bool) { return nmbdlink.AskDetails(ctx, clk, link.Folder) }})
 }
 

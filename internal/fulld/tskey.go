@@ -42,8 +42,9 @@ func TailscaleKeySystem(stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "nmbd: --tailscale-key-login: root only")
 		return 1
 	}
-	c := tailscale.New(System().TailscaleSocket)
-	return tsKeyLogin(tsKeyFiles(), c.LoginAuthKey, clock.New(nil, nil), stdout, stderr)
+	clk := clock.New(nil, nil)
+	c := tailscale.New(System().TailscaleSocket, clk)
+	return tsKeyLogin(tsKeyFiles(), c.LoginAuthKey, clk, stdout, stderr)
 }
 
 // tsKeyLogin uses the first key file found in files. Exit 0: handed to tailscaled, or no file; 1: refused
